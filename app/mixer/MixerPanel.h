@@ -19,7 +19,7 @@ namespace iconsequence {
 // what kind each band of an EQ is, nor yet anything about the effects of Master.
 //
 // The row above the settings names the effect that somebody touched last, and the preset that it has. The list of all
-// presets for it takes the place of the settings.
+// presets for it takes the place of the settings. It also shows where a preset goes that is being saved.
 //
 // An effect can have a large view. It takes the place of the sends to all others, and one with settings of its own also
 // the place of all other effects. Only one is open at a time.
@@ -58,11 +58,22 @@ private:
     void goTo(int place);
     void touch(int place);
     int touchedPlace() const;
-    void showPresets(bool areShown);
+    void showPresets(bool areWanted);
+    void showList(bool isShown);
     void showPreset();
-    mixer::PresetInUse presetNow() const;
+    void presetHasChanged();
+    void endNamingOfOther();
+    SoundFolder folderForArrows() const;
+    SoundFolder folderForSaving() const;
     void stepPreset(int direction);
-    void choose(const mixer::EffectPreset&);
+    void savePreset();
+    void showSaved(const mixer::OpenEffect::SaveAnswer&, const mixer::OpenEffect::At& pressedFor);
+    // `asked` is the answer of the button Save when it has led here.
+    void startSavingAs(const SoundFolder&, const juce::String& suggestion,
+                       const mixer::OpenEffect::SaveAnswer& asked = {});
+    void startRenaming();
+    void startNewFolder();
+    void startRenamingFolder(const std::string& folder);
     void openLargeView(int place);
     bool closeLargeView();
     void openOrClose(int place);
@@ -129,11 +140,18 @@ private:
 
     // Last, because a slider that is held when the panel closes still says that it was let go.
     mixer::MixerBoard board;
-    mixer::EffectBar effectBar;
+    mixer::OpenEffect openEffect{context, positions}; // The one that somebody touched last.
+    mixer::EffectBar effectBar{openEffect};
     juce::OwnedArray<mixer::EffectCard> cards; // As in mixer::AllEffects. Each `place` here counts like that.
     std::vector<std::pair<mixer::SliderBox*, ControlName>> boxes; // In both parts, and what each of them moves.
     mixer::EffectShelf shelf;
-    mixer::EffectPresetList presets;
+    mixer::EffectPresetList presets{openEffect};
+    bool wantsPresets = false; // The list is there, too, while a preset is being saved.
+    struct Naming {
+        mixer::OpenEffect::At at;
+        std::optional<SoundId> renamed; // This preset gets another name.
+    };
+    std::optional<Naming> naming; // What the line is for that somebody is typing a name on.
 
     struct OpenView {
         mixer::LargeView& view;

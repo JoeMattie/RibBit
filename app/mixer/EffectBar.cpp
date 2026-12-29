@@ -49,7 +49,8 @@ void EffectBar::NameButton::paintButton(juce::Graphics& g, bool isHovered, bool 
     g.drawText(word, words.withTrimmedLeft(between), juce::Justification::centredLeft, false);
 }
 
-EffectBar::EffectBar()
+EffectBar::EffectBar(const NamesInList& namesOfPresets)
+    : lineForPreset(namesOfPresets, NameEntry::Names::sounds), lineForFolder(namesOfPresets, NameEntry::Names::folders)
 {
     setTitle("Effect");
     setFocusContainerType(FocusContainerType::focusContainer);
@@ -59,24 +60,97 @@ EffectBar::EffectBar()
     previousPreset.onClick = [this] { onStepPreset(-1); };
     preset.onClick = [this] { onPreset(); };
     nextPreset.onClick = [this] { onStepPreset(1); };
-    for (auto* button :
-         std::initializer_list<juce::Button*>{&previous, &name, &next, &previousPreset, &preset, &nextPreset})
+    save.setTitle("Save preset"); // The song has a Save too.
+    save.setTooltip("Keeps your changes in your own preset. One of Defaults asks for a name first.");
+    save.onClick = [this] { onSave(); };
+    saveAs.setTitle("Save preset as");
+    saveAs.setTooltip("Keeps these settings under a name, in a folder of your own");
+    saveAs.onClick = [this] { onSaveAs(); };
+    lineForPreset.onClose = [this] { lineHasClosed(namesPreset); };
+    lineForFolder.onClose = [this] { lineHasClosed(namesFolder); };
+    for (auto* button : std::initializer_list<juce::Button*>{&previous, &name, &next, &previousPreset, &preset,
+                                                             &nextPreset, &save, &saveAs})
         addAndMakeVisible(button);
+    addChildComponent(lineForPreset);
+    addChildComponent(lineForFolder);
 }
 
-void EffectBar::show(const Song& song, int place, const PresetInUse& inUse, bool isListOpen)
+NameEntry& EffectBar::openLineForPreset()
 {
-    shown = place;
+    namesPreset = true;
+    namesFolder = false;
+    showLine();
+    return lineForPreset;
+}
+
+// What is hidden cannot keep the keyboard, and JUCE would give it to an arrow, where Return goes on to the next effect.
+void EffectBar::lineHasClosed(bool& namesIt)
+{
+    const bool hadKeyboard = lineForPreset.hasKeyboardFocus(true) || lineForFolder.hasKeyboardFocus(true);
+    namesIt = false;
+    showLine();
+    if (isNaming())
+        lineForPreset.takeKeyboard();
+    else if (hadKeyboard)
+        focusPreset();
+    onNamingEnd();
+}
+
+NameEntry& EffectBar::openLineForFolder()
+{
+    namesFolder = true;
+    showLine();
+    return lineForFolder;
+}
+
+void EffectBar::closeLines()
+{
+    if (!isNaming())
+        return;
+    const bool hadKeyboard = lineForPreset.hasKeyboardFocus(true) || lineForFolder.hasKeyboardFocus(true);
+    namesPreset = namesFolder = false;
+    showLine();
+    if (hadKeyboard)
+        name.grabKeyboardFocus();
+}
+
+std::optional<SoundFolder> EffectBar::folderToSaveIn() const
+{
+    return namesPreset ? lineForPreset.folderToSaveIn() : std::nullopt;
+}
+
+void EffectBar::listChanged()
+{
+    if (namesPreset)
+        lineForPreset.listChanged();
+    if (namesFolder)
+        lineForFolder.listChanged();
+}
+
+void EffectBar::showLine()
+{
+    lineForFolder.setVisible(namesFolder);
+    lineForPreset.setVisible(namesPreset && !namesFolder);
+    for (auto* button : std::initializer_list<juce::Button*>{&previousPreset, &preset, &nextPreset, &save, &saveAs})
+        button->setVisible(!isNaming());
+}
+
+void EffectBar::show(const Song& song, const State& state)
+{
+    const int place = shown = state.place;
     const auto& effect = effectIn(song, place);
     name.show(nameOfPlace(place), effect);
     before = nextOnShelf(song, place, -1);
     after = nextOnShelf(song, place, 1);
     allow(previous, before.has_value());
     allow(next, after.has_value());
-    preset.showName(inUse.shownName(), isListOpen ? "Shows the effects again" : "Shows all presets to choose from");
-    preset.setToggleState(isListOpen, juce::dontSendNotification);
-    for (auto* button : std::initializer_list<juce::Button*>{&previousPreset, &preset, &nextPreset})
-        allow(*button, kindOf(effect) != nullptr);
+    preset.showName(state.preset, state.isListOpen ? "Shows the effects again" : "Shows all presets to choose from");
+    preset.setToggleState(state.isListOpen, juce::dontSendNotification);
+    allow(preset, kindOf(effect) != nullptr);
+    allow(saveAs, kindOf(effect) != nullptr);
+    allow(save, state.canSave);
+    for (auto* arrow : {&previousPreset, &nextPreset})
+        allow(*arrow, state.canStep);
 }
 
 // JUCE takes the keyboard from a button that goes gray and gives it to nobody.
@@ -90,6 +164,7 @@ void EffectBar::allow(juce::Button& button, bool isThereOne)
 void EffectBar::resized()
 {
     constexpr int nameWidth = 136, gapInGroup = 4, leftOfPreset = 326, presetWidth = 224;
+    constexpr int gapBeforeSave = 9, saveWidth = 60, saveAsWidth = 78;
     auto area = getLocalBounds();
     const auto place = [&area](juce::Component& part, int width) {
         part.setBounds(area.removeFromLeft(width));
@@ -102,6 +177,11 @@ void EffectBar::resized()
     place(previousPreset, look::size::touchTarget);
     place(preset, presetWidth);
     place(nextPreset, look::size::touchTarget);
+    area.removeFromLeft(gapBeforeSave - gapInGroup);
+    place(save, saveWidth);
+    place(saveAs, saveAsWidth);
+    for (auto* line : {&lineForPreset, &lineForFolder})
+        line->setBounds(getLocalBounds().withTrimmedLeft(leftOfPreset));
 }
 
 } // namespace iconsequence::mixer

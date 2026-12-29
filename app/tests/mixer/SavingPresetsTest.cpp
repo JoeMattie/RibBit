@@ -1,0 +1,429 @@
+// The person's own presets for effects: Save and Save as in the row, and their folders in the list.
+
+#include "../TimeGoesBy.h"
+#include "PresetPage.h"
+
+using namespace iconsequence;
+using namespace iconsequence::test;
+
+namespace {
+using Own = OwnPresetOf<NamedEffect>;
+
+Own own(const char* name, int depth, const char* folder = "")
+{
+    return {{name, Pumper{.depth = PumperDepth{depth}}}, folder};
+}
+
+// Two own presets for a Pumper, and one in a folder of its own. The Pumper in FX 5 is as it came into the rack.
+struct SavingPage : PresetPage {
+    SavingPage()
+    {
+        REQUIRE(kept().save(own("Soft", 20)));
+        REQUIRE(kept().save(own("Hard", 90)));
+        REQUIRE(kept().save(own("Tour", 60, "Live")));
+        settle();
+    }
+
+    OwnEffects::List& kept(const Effect& kind = Pumper{}) { return app.ownEffects.of(kind); }
+    // Such as "Soft 20, Live/Tour 60".
+    juce::String shownKept()
+    {
+        juce::StringArray all;
+        for (const auto& preset : kept().all())
+            all.add((preset.folder.empty() ? "" : toText(preset.folder) + "/") + toText(preset.sound.name) + " " +
+                    juce::String{std::get<Pumper>(preset.sound.settings).depth.value()});
+        return all.joinIntoString(", ");
+    }
+
+    juce::TextEditor* line()
+    {
+        for (auto* editor : all<juce::TextEditor>())
+            if (editor->isShowing() && editor->getTitle().startsWith("Name of the "))
+                return editor;
+        return nullptr;
+    }
+    juce::String typed()
+    {
+        auto* const now = line();
+        return now == nullptr ? juce::String{"no line"} : now->getText();
+    }
+    void typeName(const juce::String& name)
+    {
+        REQUIRE(line() != nullptr);
+        line()->setText(name);
+        settle();
+    }
+    void pressWord(const juce::String& word)
+    {
+        auto* const button = wordButton(word);
+        REQUIRE_MESSAGE(button != nullptr, "No button says ", word);
+        clickAt(*button, button->getLocalBounds().toFloat().getCentre());
+        settle();
+    }
+    // The one in the row, and not the one of the song.
+    void save() { press("Save preset"); }
+    void saveAs() { press("Save preset as"); }
+    void acceptLine()
+    {
+        type(juce::KeyPress::returnKey);
+        settle();
+    }
+    void pickOwn(const juce::String& name, const juce::String& folder = "My presets")
+    {
+        if (!isListOpen())
+            openList();
+        pressWord(folder);
+        choose(name);
+        REQUIRE(preset() == name);
+    }
+    int depth() const { return std::get<Pumper>(effect()).depth.value(); }
+    void moveDepth()
+    {
+        if (isListOpen()) {
+            wayBack().onClick();
+            settle();
+        }
+        const auto before = depth();
+        moveSlider("FX 5 Pumper Depth");
+        REQUIRE(depth() != before);
+    }
+};
+const juce::String asIs = "Soft 20, Hard 90, Live/Tour 60";
+} // namespace
+
+TEST_CASE("Save on one of Defaults asks for a name, and the preset goes into My presets")
+{
+    SavingPage rig;
+    rig.press(arrowOn);
+    REQUIRE(rig.preset() == "A little");
+    CHECK_FALSE(find(rig.page, "Save preset").isEnabled()); // Nothing has changed.
+    rig.moveDepth();
+    const auto depth = rig.depth();
+    rig.save();
+    CHECK(rig.typed() == "A little 1");
+    CHECK(rig.isListOpen());
+    CHECK(rig.wordButton("My presets")->getToggleState());
+    CHECK(rig.shownKept() == asIs);
+
+    SUBCASE("Return keeps it")
+    {
+        rig.acceptLine();
+        CHECK(rig.typed() == "no line");
+        CHECK(rig.shownKept() == asIs + ", A little 1 " + juce::String{depth});
+        CHECK(rig.preset() == "A little 1");
+        CHECK(rig.depth() == depth);
+        CHECK_FALSE(rig.isListOpen());
+        rig.undo();
+        CHECK(rig.preset() == "A little (changed)");
+        CHECK(rig.depth() == depth);
+    }
+    SUBCASE("in another folder, which takes one more press")
+    {
+        rig.pressWord("Live");
+        rig.typeName("Stage");
+        rig.acceptLine();
+        CHECK(rig.shownKept() == asIs + ", Live/Stage " + juce::String{depth});
+        CHECK(rig.preset() == "Stage");
+    }
+    SUBCASE("Escape keeps nothing")
+    {
+        rig.type(juce::KeyPress::escapeKey);
+        rig.settle();
+        CHECK(rig.typed() == "no line");
+        CHECK(rig.shownKept() == asIs);
+        CHECK(rig.preset() == "A little (changed)");
+    }
+    SUBCASE("the name was not meant for another effect")
+    {
+        rig.press(previous);
+        CHECK(rig.typed() == "no line");
+        CHECK(rig.shownKept() == asIs);
+    }
+}
+
+TEST_CASE("Save writes into the own preset that was picked, without a question and without a step for Undo")
+{
+    SavingPage rig;
+    rig.pickOwn("Hard");
+    CHECK(rig.depth() == 90);
+    rig.moveDepth();
+    REQUIRE(rig.preset() == "Hard (changed)");
+    const auto depth = rig.depth();
+    Ear ear{rig.workspace};
+    rig.save();
+    CHECK(rig.typed() == "no line");
+    CHECK(rig.shownKept() == "Soft 20, Hard " + juce::String{depth} + ", Live/Tour 60");
+    CHECK(rig.preset() == "Hard");
+    CHECK(ear.message == juce::String::fromUTF8("Saved “Hard” in My presets."));
+
+    SUBCASE("and again after Undo of the slider")
+    {
+        rig.undo();
+        CHECK(rig.preset() == "Hard (changed)");
+        rig.save();
+        CHECK(rig.typed() == "no line");
+        CHECK(rig.shownKept() == asIs);
+    }
+    SUBCASE("but before the choice, another one is in use, and Save asks")
+    {
+        rig.undo();
+        rig.undo();
+        CHECK(rig.preset() == "On every beat");
+        rig.moveDepth();
+        rig.save();
+        CHECK(rig.typed() == "On every beat 1");
+        CHECK(rig.shownKept() == "Soft 20, Hard " + juce::String{depth} + ", Live/Tour 60");
+    }
+}
+
+TEST_CASE("Save asks when nobody has picked the preset, or when something else is in it now")
+{
+    SavingPage rig;
+    juce::String why;
+    SUBCASE("an effect that only has the same settings")
+    {
+        rig.putEffect(5, Pumper{.depth = PumperDepth{90}});
+        REQUIRE(rig.preset() == "Hard");
+        why = " may be another preset.";
+    }
+    SUBCASE("somebody has saved something else in it")
+    {
+        rig.pickOwn("Hard");
+        const auto number = rig.kept().all()[1].number;
+        REQUIRE(rig.kept().replace(number, own("Hard", 80)));
+        rig.settle();
+        REQUIRE(rig.preset() == "Hard (changed)");
+        why = " has changed.";
+    }
+    rig.moveDepth();
+    const auto depth = rig.depth();
+    const auto before = rig.shownKept();
+    Ear ear{rig.workspace};
+    rig.save();
+    CHECK(rig.typed() == "Hard");
+    CHECK(rig.shownKept() == before);
+    CHECK(ear.message == juce::String::fromUTF8("“Hard” in My presets") + why + " Choose a name for yours.");
+
+    SUBCASE("Return does not replace it")
+    {
+        rig.acceptLine();
+        CHECK(rig.typed() == "Hard");
+        CHECK(rig.shownKept() == before);
+    }
+    SUBCASE("a press on Replace does, and from then on Save does not ask")
+    {
+        letTimeGoBy(1100); // So that the press was meant.
+        rig.pressWord("Replace");
+        CHECK(rig.typed() == "no line");
+        CHECK(rig.shownKept() == "Soft 20, Hard " + juce::String{depth} + ", Live/Tour 60");
+        rig.moveDepth();
+        rig.save();
+        CHECK(rig.typed() == "no line");
+        CHECK(rig.shownKept() == "Soft 20, Hard " + juce::String{rig.depth()} + ", Live/Tour 60");
+    }
+    SUBCASE("another name keeps both")
+    {
+        rig.typeName("Harder");
+        rig.acceptLine();
+        CHECK(rig.shownKept() == before + ", Harder " + juce::String{depth});
+        CHECK(rig.preset() == "Harder");
+    }
+}
+
+TEST_CASE("the arrows step through the open folder")
+{
+    SavingPage rig;
+    SUBCASE("of the preset in use, while the list is closed")
+    {
+        rig.pickOwn("Soft");
+        rig.wayBack().onClick();
+        rig.settle();
+        REQUIRE_FALSE(rig.isListOpen());
+        for (const juce::String name : {"Hard", "Soft", "Hard"}) {
+            rig.press(arrowOn);
+            CHECK(rig.preset() == name);
+        }
+    }
+    SUBCASE("that the list shows")
+    {
+        rig.openList();
+        rig.pressWord("Live");
+        CHECK(rig.preset() == "On every beat");
+        rig.press(arrowBack);
+        CHECK(rig.preset() == "Tour");
+        rig.press(arrowBack);
+        CHECK(rig.preset() == "Tour");
+    }
+    SUBCASE("and are gray for one without presets")
+    {
+        REQUIRE(rig.kept().makeFolder("Empty"));
+        rig.settle();
+        rig.openList();
+        rig.pressWord("Empty");
+        for (const auto& title : {arrowBack, arrowOn})
+            CHECK_FALSE(find(rig.page, title).isEnabled());
+        rig.pressWord("Defaults");
+        for (const auto& title : {arrowBack, arrowOn})
+            CHECK(find(rig.page, title).isEnabled());
+    }
+}
+
+TEST_CASE("Save as begins with the own folder that is open, and otherwise with My presets")
+{
+    SavingPage rig;
+    juce::String expected = "My presets";
+    SUBCASE("while the list is closed") {}
+    SUBCASE("while the list shows Defaults")
+    {
+        rig.openList();
+    }
+    SUBCASE("while the list shows a folder of the person")
+    {
+        rig.openList();
+        rig.pressWord("Live");
+        expected = "Live";
+    }
+    rig.saveAs();
+    CHECK(rig.typed() == "On every beat 1");
+    for (const juce::String name : {"My presets", "Live"}) {
+        CAPTURE(name);
+        REQUIRE(rig.wordButton(name) != nullptr);
+        CHECK(rig.wordButton(name)->getToggleState() == (name == expected));
+    }
+    CHECK_FALSE(rig.wordButton("Defaults")->isEnabled());
+}
+
+TEST_CASE("another name for an own preset changes no song, and the row has it at once")
+{
+    SavingPage rig;
+    rig.pickOwn("Hard");
+    const auto song = rig.app.editor.song();
+    rig.pressWord("Rename");
+    CHECK(rig.typed() == "Hard");
+    SUBCASE("one that is free")
+    {
+        rig.typeName("Harder");
+        rig.acceptLine();
+        CHECK(rig.app.editor.song() == song);
+        CHECK(rig.shownKept() == "Soft 20, Harder 90, Live/Tour 60");
+        CHECK(rig.preset() == "Harder");
+        CHECK(rig.lit() == "Harder");
+        rig.moveDepth();
+        rig.save(); // It is still the one that was picked.
+        CHECK(rig.typed() == "no line");
+        CHECK(rig.shownKept() == "Soft 20, Harder " + juce::String{rig.depth()} + ", Live/Tour 60");
+    }
+    SUBCASE("one that another preset has")
+    {
+        rig.typeName("Soft");
+        rig.acceptLine();
+        CHECK(rig.typed() == "Soft");
+        CHECK(rig.shownKept() == asIs);
+        CHECK(rig.app.editor.song() == song);
+    }
+}
+
+TEST_CASE("Delete takes an own preset out of the list after a question, and the effect keeps its settings")
+{
+    SavingPage rig;
+    rig.pickOwn("Hard");
+    const auto song = rig.app.editor.song();
+    rig.pressWord("Delete");
+    CHECK(rig.shownKept() == asIs);
+    letTimeGoBy(1100);
+    rig.pressWord("Really delete?");
+    CHECK(rig.shownKept() == "Soft 20, Live/Tour 60");
+    CHECK(rig.app.editor.song() == song);
+    CHECK(rig.depth() == 90);
+    CHECK(rig.preset() == "No preset");
+}
+
+TEST_CASE("folders for presets can be made, renamed and deleted in the list")
+{
+    SavingPage rig;
+    rig.openList();
+    SUBCASE("a new one is open at once")
+    {
+        rig.pressWord("New folder");
+        rig.typeName("Bass");
+        rig.acceptLine();
+        REQUIRE(rig.wordButton("Bass") != nullptr);
+        CHECK(rig.wordButton("Bass")->getToggleState());
+        CHECK(rig.inList().empty());
+    }
+    SUBCASE("a new one for a preset that is being saved")
+    {
+        rig.saveAs();
+        rig.typeName("Mine");
+        rig.pressWord("New folder");
+        rig.typeName("Bass");
+        rig.acceptLine();
+        CHECK(rig.typed() == "Mine");
+        rig.acceptLine();
+        CHECK(rig.shownKept() == asIs + ", Bass/Mine 70");
+    }
+    SUBCASE("another name")
+    {
+        rig.pressWord("Live");
+        rig.pressWord("Rename folder");
+        rig.typeName("Stage");
+        rig.acceptLine();
+        CHECK(rig.shownKept() == "Soft 20, Hard 90, Stage/Tour 60");
+        CHECK(rig.wordButton("Stage")->getToggleState());
+    }
+    SUBCASE("with all presets in it")
+    {
+        rig.pressWord("Live");
+        rig.pressWord("Delete folder");
+        letTimeGoBy(1100);
+        rig.pressWord("Really delete?");
+        CHECK(rig.shownKept() == "Soft 20, Hard 90");
+        CHECK(rig.wordButton("Live") == nullptr);
+    }
+}
+
+TEST_CASE("each kind of effect has its own presets and folders")
+{
+    SavingPage rig;
+    rig.press(previous);
+    REQUIRE(rig.shown() == "FX 4 EQ");
+    rig.openList();
+    CHECK(rig.wordButton("Live") == nullptr);
+    rig.pressWord("My presets");
+    CHECK(rig.inList().empty());
+}
+
+TEST_CASE("another kind of effect in the same place does not get the name of a preset of the one before")
+{
+    SavingPage rig;
+    for (const auto* name : {"Far", "Near"}) // As many as for the Pumper, so that they have the same numbers.
+        REQUIRE(rig.kept(Delay{}).save({{name, Delay{.repeats = Repeats{80}}}}));
+    rig.pickOwn("Hard");
+    rig.putEffect(5, Delay{.repeats = Repeats{33}});
+    CHECK(rig.preset() == "No preset");
+}
+
+TEST_CASE("an armed note cannot be kept as a preset, so Save as says why")
+{
+    SavingPage rig;
+    rig.workspace.showSide(PatternSide::automation);
+    rig.workspace.putAutomationNote({5, 0});
+    rig.workspace.setArmed(true);
+    REQUIRE(rig.workspace.isArmed());
+    rig.settle();
+    rig.saveAs();
+    rig.acceptLine();
+    CHECK(rig.typed() == "On every beat 1");
+    CHECK(rig.shownKept() == asIs);
+}
+
+TEST_CASE("the folders of the files keep their names for ever, or nobody would find their presets")
+{
+    const std::vector<std::pair<Effect, std::string>> names{
+        {Delay{}, "Delay"},           {Reverb{}, "Reverb"},        {TrackFilter{}, "Filter"}, {Eq{}, "EQ"},
+        {Compressor{}, "Compressor"}, {TubeDrive{}, "Tube drive"}, {Pumper{}, "Pumper"},      {Gate{}, "Gate"},
+        {Maximizer{}, "Maximizer"}};
+    CHECK(names.size() == std::variant_size_v<Effect> - 1); // All but the empty place.
+    for (const auto& [kind, name] : names)
+        CHECK(OwnEffects::folderOf(kind) == name);
+}

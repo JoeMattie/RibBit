@@ -8,7 +8,7 @@
 using namespace iconsequence;
 
 namespace {
-using OwnEffects = OwnPresetsOnDiskOf<NamedEffect>;
+using PresetsOnDisk = OwnPresetsOnDiskOf<NamedEffect>;
 
 const auto ending = toText(effectFile.ending);
 
@@ -25,10 +25,10 @@ struct EffectsRig {
         restart();
     }
 
-    std::unique_ptr<OwnEffects> listFor(const Effect& effect, const char* folder)
+    std::unique_ptr<PresetsOnDisk> listFor(const Effect& effect, const char* folder)
     {
-        return std::make_unique<OwnEffects>(
-            folders, OwnEffects::Rules{effect.index(), folder}, settings,
+        return std::make_unique<PresetsOnDisk>(
+            folders, PresetsOnDisk::Rules{effect.index(), folder}, settings,
             [this](const Question& question, const auto&) { asked.push_back(question); });
     }
 
@@ -51,14 +51,14 @@ struct EffectsRig {
         } while (pumpers->isWorking() || delays->isWorking());
     }
 
-    static juce::String shown(const OwnEffects& list)
+    static juce::String shown(const PresetsOnDisk& list)
     {
         juce::StringArray all;
         for (const auto& preset : list.all())
             all.add(shownFolderName(preset.folder, wordsForPresets) + "/" + toText(preset.sound.name));
         return all.joinIntoString(", ");
     }
-    static juce::String shownFolders(const OwnEffects& list)
+    static juce::String shownFolders(const PresetsOnDisk& list)
     {
         juce::StringArray all;
         for (const auto& folder : list.folders())
@@ -72,8 +72,8 @@ struct EffectsRig {
     AppFolders folders = disk.appFolders();
     juce::PropertySet settings;
     std::vector<Question> asked;
-    std::unique_ptr<OwnEffects> pumpers;
-    std::unique_ptr<OwnEffects> delays;
+    std::unique_ptr<PresetsOnDisk> pumpers;
+    std::unique_ptr<PresetsOnDisk> delays;
 };
 } // namespace
 

@@ -21,6 +21,7 @@ iconsequence_app_test(mixer SOURCES
     PedalTest.cpp
     PictureTest.cpp
     ReverbNeedlesTest.cpp
+    SavingPresetsTest.cpp
     SelectedNoteTest.cpp
     SquashHistoryTest.cpp
     StereoPumperTest.cpp

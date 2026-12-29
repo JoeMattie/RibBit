@@ -24,6 +24,8 @@
 #include "MixerButton.cpp"
 #include "MixerPanel.cpp"
 #include "MixerSlider.cpp"
+#include "OpenEffect.cpp"
+#include "OwnEffects.cpp"
 #include "RackButton.cpp"
 #include "ReverbNeedles.cpp"
 #include "SliderBox.cpp"

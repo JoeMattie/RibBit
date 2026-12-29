@@ -65,6 +65,11 @@ public:
     void lookForNew() override;
     void newFilesGoTo(const juce::File& chosen) override;
 
+    // Called once at the start, when nobody can read the folder. It asks as for everything else. Lists that are in one
+    // folder can say it only once.
+    std::function<void(const Error&)> isNotReadable = [this](const Error& error) { sayItIsNotReadable(error); };
+    void sayItIsNotReadable(const Error&) const;
+
     // For tests, which have to wait for it, but not for the timer.
     bool isWorking() const { return background.isRunning(); }
     void tryAgainNow() { timerCallback(); }

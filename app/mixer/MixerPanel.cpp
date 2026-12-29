@@ -1,4 +1,5 @@
 #include "MixerPanel.h"
+#include "../synth/ToText.h"
 
 namespace iconsequence {
 
@@ -92,8 +93,24 @@ MixerPanel::MixerPanel(AppContext& contextToUse, mixer::ShelfPositions& position
     effectBar.onPreset = [this] { showPresets(!presets.isVisible()); };
     effectBar.onStepPreset = [this](int direction) { stepPreset(direction); };
     addChildComponent(presets);
-    presets.onChoose = [this](const mixer::EffectPreset& preset) { choose(preset); };
+    presets.onChange = [this] { presetHasChanged(); };
     presets.onDone = [this] { showPresets(false); };
+    presets.onRename = [this] { startRenaming(); };
+    presets.onNewFolder = [this] { startNewFolder(); };
+    presets.onRenameFolder = [this](const std::string& folder) { startRenamingFolder(folder); };
+    presets.onSaveInto = [this](const SoundFolder& folder) {
+        effectBar.namingLine().saveInto(folder, openEffect.suggestName(folder));
+        showPreset();
+    };
+    effectBar.onSave = [this] { savePreset(); };
+    effectBar.onSaveAs = [this] {
+        showSong(); // The news of a change from elsewhere may still be on its way.
+        if (openEffect.isThere())
+            startSavingAs(folderForSaving(), openEffect.suggestName(folderForSaving()));
+    };
+    effectBar.onNamingEnd = [this] { showPreset(); };
+    for (const auto& list : context.ownEffects.all())
+        list->changes.addChangeListener(this);
 
     context.songChanges.addChangeListener(this);
     context.workspace.addListener(this);
@@ -110,6 +127,8 @@ MixerPanel::~MixerPanel()
     context.sound.removeChangeListener(this);
     context.workspace.removeListener(this);
     context.songChanges.removeChangeListener(this);
+    for (const auto& list : context.ownEffects.all())
+        list->changes.removeChangeListener(this);
     endUndoStep(); // The panel can close while a slider is held.
 }
 
@@ -221,61 +240,181 @@ int MixerPanel::touchedPlace() const
     return positions[shownSong].lastTouched;
 }
 
-/// In the place of the settings, also of those that a large view has.
-void MixerPanel::showPresets(bool areShown)
+void MixerPanel::showPresets(bool areWanted)
 {
-    if (areShown == presets.isVisible())
+    wantsPresets = areWanted;
+    if (!areWanted)
+        effectBar.closeLines();
+    showPreset();
+}
+
+/// In the place of the settings, also of those that a large view has.
+void MixerPanel::showList(bool isShown)
+{
+    if (isShown == presets.isVisible())
         return;
     auto* settings = open ? open->view.settings() : nullptr;
     const auto hasFocus = [](const juce::Component* part) { return part != nullptr && part->hasKeyboardFocus(true); };
     if (hasFocus(&presets) || hasFocus(&shelf) || hasFocus(settings))
         effectBar.focusPreset(); // What is hidden cannot keep it.
-    presets.setVisible(areShown);
-    shelf.setVisible(!areShown);
+    presets.setVisible(isShown);
+    shelf.setVisible(!isShown);
     if (settings != nullptr)
-        settings->setVisible(!areShown);
-    showPreset();
+        settings->setVisible(!isShown);
 }
 
 void MixerPanel::showPreset()
 {
-    const int place = touchedPlace();
-    const auto& effect = effectIn(context.editor.song(), place);
-    const auto now = presetNow();
-    if (now.preset != nullptr)
-        positions[shownSong].lastPresets[static_cast<size_t>(place)] = now.preset->id;
-    if (presets.isVisible() && mixer::kindOf(effect) == nullptr)
-        return showPresets(false); // There is nothing to choose for an empty place.
-    effectBar.show(context.editor.song(), place, now, presets.isVisible());
+    if (!openEffect.isThere())
+        wantsPresets = false; // There is nothing to choose for an empty place.
+    endNamingOfOther();
+    if (const auto folder = effectBar.folderToSaveIn(); folder && !openEffect.hasOwnFolder(folder->name)) {
+        const SoundFolder usual{SoundFolder::Kind::own}; // That one could not be made on the disk.
+        effectBar.namingLine().saveInto(usual, openEffect.suggestName(usual));
+    }
+    openEffect.rememberInUse();
+    const auto folderToSaveIn = effectBar.folderToSaveIn();
+    showList(wantsPresets || folderToSaveIn);
     if (presets.isVisible())
-        presets.show(place, effect, now);
+        presets.refresh(folderToSaveIn);
+    effectBar.show(context.editor.song(), {.place = touchedPlace(),
+                                           .preset = openEffect.inUse().shownName(),
+                                           .canStep = !openEffect.presets().in(folderForArrows()).empty(),
+                                           .canSave = openEffect.canSave(),
+                                           .isListOpen = presets.isVisible()});
 }
 
-mixer::PresetInUse MixerPanel::presetNow() const
+/// The name that somebody is typing was not meant for another effect or preset.
+void MixerPanel::endNamingOfOther()
 {
-    const int place = touchedPlace();
-    return mixer::presetInUse(context.editor.song(), place,
-                              positions[shownSong].lastPresets[static_cast<size_t>(place)]);
+    const auto now = openEffect.inUse();
+    const auto isStillThere = [&] {
+        return naming->at == openEffect.here() &&
+               (!naming->renamed || (now.preset && now.preset->id == *naming->renamed));
+    };
+    if (effectBar.isNaming() && !isStillThere())
+        effectBar.closeLines();
+}
+
+void MixerPanel::presetHasChanged()
+{
+    showOnShelf(mixer::EffectShelf::ChangedBy::hand);
+    showSong();
+}
+
+/// They step through the open folder. While the list is closed, that is the one of the preset in use.
+SoundFolder MixerPanel::folderForArrows() const
+{
+    const auto now = openEffect.inUse();
+    return presets.isVisible() ? presets.openFolder() : now.preset ? now.preset->folder : SoundFolder{};
+}
+
+SoundFolder MixerPanel::folderForSaving() const
+{
+    const auto now = folderForArrows();
+    return now.kind == SoundFolder::Kind::own ? now : SoundFolder{SoundFolder::Kind::own};
 }
 
 void MixerPanel::stepPreset(int direction)
 {
     showSong(); // The news of a change from elsewhere may still be on its way.
-    const auto& effect = effectIn(context.editor.song(), touchedPlace());
-    if (const auto* next = mixer::nextPreset(effect, presetNow(), direction))
-        choose(*next);
+    openEffect.chooseNext(folderForArrows(), direction);
+    presetHasChanged();
 }
 
-/// One that the effect has already, just as it is, would leave a step to undo in which nothing changes.
-void MixerPanel::choose(const mixer::EffectPreset& preset)
+namespace {
+void saySaved(Workspace& workspace, const juce::String& whereItIs)
 {
-    const auto now = presetNow();
-    const bool isThereAlready = now.preset == &preset && !now.isChanged;
-    // While a finger holds the grid, a second one must not change the song.
-    if (!isThereAlready && !context.workspace.isGridHeld() && !context.workspace.refusesWhileArmed())
-        context.workspace.change(chooseEffectPreset(touchedPlace(), preset.settings, preset.id));
-    showOnShelf(mixer::EffectShelf::ChangedBy::hand);
+    workspace.say("Saved " + whereItIs + ".");
+}
+} // namespace
+
+void MixerPanel::savePreset()
+{
+    showSong(); // The news of a change from elsewhere may still be on its way.
+    openEffect.save([panel = SafePointer<MixerPanel>{this}, &space = context.workspace,
+                     pressedFor = openEffect.here()](const mixer::OpenEffect::SaveAnswer& answer) {
+        if (answer.whereItIs.isNotEmpty())
+            saySaved(space, answer.whereItIs);
+        else if (answer.whyNot.isNotEmpty())
+            space.say(answer.whyNot); // Also when somebody has closed the mixer meanwhile.
+        if (panel != nullptr)
+            panel->showSaved(answer, pressedFor);
+    });
     showSong();
+}
+
+void MixerPanel::showSaved(const mixer::OpenEffect::SaveAnswer& answer, const mixer::OpenEffect::At& pressedFor)
+{
+    showSong();
+    if (answer.onlyWhenAsked && pressedFor == openEffect.here() && !effectBar.isNaming())
+        startSavingAs(answer.onlyWhenAsked->folder, toText(answer.onlyWhenAsked->name), answer);
+}
+
+void MixerPanel::startSavingAs(const SoundFolder& folder, const juce::String& suggestion,
+                               const mixer::OpenEffect::SaveAnswer& asked)
+{
+    const bool isFileGone = asked.onlyWhenAsked && asked.onlyWhenAsked->isFileGone;
+    naming = Naming{openEffect.here(), {}};
+    effectBar.openLineForPreset().openForSaving(
+        folder, suggestion,
+        [this, whyAsked = asked.whyNot](const juce::String& chosen, const auto& toReplace) -> Status {
+            endNamingOfOther(); // The news of a change may still be on its way.
+            const auto wanted = effectBar.folderToSaveIn();
+            if (!wanted)
+                return Done{};
+            const auto saved = openEffect.saveAs(chosen, *wanted, toReplace);
+            if (saved && whyAsked.isNotEmpty()) {
+                context.workspace.takeBack(whyAsked); // It has its name now.
+                openEffect.whenSaved(
+                    [&space = context.workspace](const juce::String& whereItIs) { saySaved(space, whereItIs); });
+            }
+            return saved;
+        },
+        isFileGone);
+    showPreset();
+}
+
+void MixerPanel::startRenaming()
+{
+    showSong();
+    const auto now = openEffect.inUse();
+    if (!now.preset || !now.preset->isOwn())
+        return;
+    naming = Naming{openEffect.here(), now.preset->id};
+    effectBar.openLineForPreset().openForRenaming(
+        toText(now.preset->name), now.preset->folder, [this](const juce::String& chosen, const auto&) -> Status {
+            endNamingOfOther();
+            return effectBar.isNaming() ? openEffect.renamePreset(chosen) : Status{Done{}};
+        });
+    showPreset();
+}
+
+void MixerPanel::startNewFolder()
+{
+    if (effectBar.isNamingNewFolder())
+        return effectBar.goOnNamingFolder(); // With what somebody has typed so far.
+    if (!effectBar.isNamingPreset())
+        naming = Naming{openEffect.here(), {}};
+    effectBar.openLineForFolder().openForFolder(
+        openEffect.suggestFolderName(), [this](const juce::String& chosen, const auto&) -> Status {
+            if (const auto made = openEffect.makeFolder(chosen); !made)
+                return made;
+            presets.choose({SoundFolder::Kind::own, folderNamed(chosen.toStdString(), wordsForPresets)});
+            return Done{};
+        });
+}
+
+void MixerPanel::startRenamingFolder(const std::string& folder)
+{
+    naming = Naming{openEffect.here(), {}};
+    effectBar.openLineForFolder().openForRenamingFolder(
+        folder, [this, folder](const juce::String& chosen, const auto&) -> Status {
+            if (const auto renamed = openEffect.renameFolder(folder, chosen); !renamed)
+                return renamed;
+            presets.choose({SoundFolder::Kind::own, folderNamed(chosen.toStdString(), wordsForPresets)});
+            return Done{};
+        });
 }
 
 /// From the view of another effect, this goes straight there.
@@ -320,6 +459,11 @@ void MixerPanel::openLargeView(int place)
 
 bool MixerPanel::goBack()
 {
+    if (effectBar.isNaming()) {
+        effectBar.closeLines();
+        showPreset();
+        return true;
+    }
     if (!presets.isVisible())
         return closeLargeView();
     showPresets(false);
@@ -594,9 +738,9 @@ void MixerPanel::endUndoStep()
 void MixerPanel::changeListenerCallback(juce::ChangeBroadcaster* changed)
 {
     if (changed == &context.sound)
-        useSampleRate(); // The sound device has begun anew.
-    else
-        showSong();
+        return useSampleRate(); // The sound device has begun anew.
+    effectBar.listChanged();
+    showSong();
 }
 
 void MixerPanel::useSampleRate()

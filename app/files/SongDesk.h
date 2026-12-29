@@ -147,8 +147,11 @@ public:
     // is in front goes, and one behind it is shown. For any other question it does nothing, except that
     // isClosingHeldUp() is true from then on.
     void close(std::function<void()> then);
-    // They have to be there for as long as close() can be called. They get spare copies like songs.
+    // They have to be there for as long as close() can be called. They get spare copies like songs. Call it once for
+    // each of them.
     void finishBeforeClosing(OtherFiles&);
+    // The same for the sounds. New ones go into the folder that the person has chosen for sounds.
+    void finishSoundsBeforeClosing(OtherFiles&);
 
     // So long, the first Save of a recovered song waits for songs that are still coming. Then it says that nothing was
     // saved. Their drive can be slow, or not answer at all.
@@ -343,7 +346,7 @@ private:
     void stayWith(const std::vector<Leaving>&);
     void readMessageInFront();
     void leaveExport(const Then& close);
-    void finishOtherFiles(const Then& close);
+    void finishOtherFiles(const Then& close, std::size_t first = 0);
     void closeSong(const Then& close);
     void noteAtLast(const Then& then);
     void closeAtLast(const std::vector<Leaving>&, const Then& close);
@@ -459,7 +462,8 @@ private:
     const std::function<std::unique_ptr<SongKeeper>()> makeKeeperForB;
     const BrowsedDisk browsed;
     Disk& disk;
-    OtherFiles* otherFiles = nullptr;
+    std::vector<OtherFiles*> otherFiles;
+    OtherFiles* soundFiles = nullptr; // One of them.
 
     std::deque<Asked> questions;
     Then afterAllAnswers;

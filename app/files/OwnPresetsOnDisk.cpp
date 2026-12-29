@@ -1088,9 +1088,15 @@ void OwnPresetsOnDiskOf<Content>::show(const Found& found)
     isRead = true;
     changes.sendChangeMessage();
     if (found.error)
-        ask(questions::soundsNotRead(*found.error, words), {});
+        isNotReadable(*found.error);
     tellAboutUnreadable(found, toldSoundsSetting);
     tell(found.news);
+}
+
+template <typename Content>
+void OwnPresetsOnDiskOf<Content>::sayItIsNotReadable(const Error& error) const
+{
+    ask(questions::soundsNotRead(error, words), {});
 }
 
 // It is on the disk as long as there are own sounds. So nothing else says that somebody has renamed or deleted it.
