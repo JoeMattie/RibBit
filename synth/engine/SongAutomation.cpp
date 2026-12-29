@@ -66,6 +66,8 @@ std::optional<float> switchFrom(const ControlValue& stored)
 /// How much further on the same control of the next row is.
 std::size_t controlsPerRow(Owner owner)
 {
+    if (owner == Owner::ownGroupEffect)
+        return chainPlaceCount * effectControlCount;
     if (owner == Owner::ownTrackGroup)
         return automated::controlsOfGroup;
     return owner == Owner::ownTrack ? tracksInPattern * automated::controlsOfTrack : 0;
@@ -91,7 +93,8 @@ std::optional<PreparedChange> changeOfEffect(const ControlName& name, const Cont
     const auto value = effectControls()[*control].from(stored);
     if (!value)
         return std::nullopt;
-    return PreparedChange{static_cast<std::uint16_t>(*automated::numberOf(name)), 0, static_cast<float>(*value)};
+    return PreparedChange{static_cast<std::uint16_t>(*automated::numberOf(name)),
+        static_cast<std::uint16_t>(controlsPerRow(name.owner)), static_cast<float>(*value)};
 }
 
 /// Empty for a control or a value that only a newer app has. The song keeps it, and whoever opened it was told.
@@ -111,6 +114,8 @@ std::optional<PreparedChange> prepared(const std::string& control, const Control
         return changeOfTrack(*name, stored);
     case Owner::effect:
     case Owner::masterEffect:
+    case Owner::groupEffect:
+    case Owner::ownGroupEffect:
         return changeOfEffect(*name, stored);
     case Owner::master:
         break;
@@ -174,29 +179,30 @@ std::pair<Waveform, float> waveAndWidth(const OscillatorSound& sound)
 
 std::optional<std::size_t> automated::numberOf(const ControlName& name)
 {
+    if (name.isOwn())
+        return numberOf(name.inRow(0));
     const std::size_t owner = static_cast<std::size_t>(name.number) - 1;
     if (name.owner == Owner::master)
         return name.setting == "volume" ? std::optional(masterVolume) : std::nullopt;
     if (name.isOfEffect()) {
         const auto control = findEffectControl(name.kind, name.setting);
-        const std::size_t place = name.owner == Owner::masterEffect ? effectPlaceCount + owner : owner;
+        const auto place = static_cast<std::size_t>(name.placeOfEffect().value());
         return control ? std::optional(EffectSetting{place, *control}.number()) : std::nullopt;
     }
-    if (name.owner == Owner::instrument || name.owner == Owner::ownInstrument) {
+    if (name.owner == Owner::instrument) {
         const auto control = findControl(name.setting);
         if (!control || (name.oscillator > 1 && controlInfo(*control).ofWholeSound))
             return std::nullopt;
         return Setting{owner, static_cast<std::size_t>(name.oscillator - 1), *control}.number();
     }
-    const bool isOfGroup = name.owner == Owner::trackGroup || name.owner == Owner::ownTrackGroup;
+    const bool isOfGroup = name.owner == Owner::trackGroup;
     const auto send = placeOfSend(name.setting);
     const auto other = std::ranges::find(othersOfTrack, name.setting);
     if (other == othersOfTrack.end() && (!send || isOfGroup))
         return std::nullopt;
     const std::size_t inStrip =
         send ? firstSend + static_cast<std::size_t>(*send) : static_cast<std::size_t>(other - othersOfTrack.begin());
-    const std::size_t index = name.owner == Owner::ownTrackGroup ? 0 : owner;
-    return StripSetting{isOfGroup, index, static_cast<TrackControl>(inStrip)}.number();
+    return StripSetting{isOfGroup, owner, static_cast<TrackControl>(inStrip)}.number();
 }
 
 ControlName automated::nameOf(std::size_t number)
@@ -206,10 +212,7 @@ ControlName automated::nameOf(std::size_t number)
     if (number >= firstOfEffects) {
         const auto setting = EffectSetting::from(number);
         const EffectControl& info = effectControls()[setting.control];
-        return {.owner = setting.isOnMaster() ? Owner::masterEffect : Owner::effect,
-            .number = static_cast<int>(setting.inItsRow()) + 1,
-            .setting = std::string(info.setting),
-            .kind = std::string(info.kind)};
+        return ControlName::ofEffect(static_cast<int>(setting.place), info.kind, info.setting);
     }
     if (number >= firstOfTracks) {
         const auto [isOfGroup, index, control] = StripSetting::from(number);
@@ -251,9 +254,7 @@ std::optional<float> valueInSong(std::size_t control, const Song& song, std::spa
         return static_cast<float>(song.masterVolume.value());
     if (control >= automated::firstOfEffects) {
         const auto setting = automated::EffectSetting::from(control);
-        const Effect& effect =
-            setting.isOnMaster() ? song.masterEffects[setting.inItsRow()] : song.effects[setting.inItsRow()];
-        const auto value = effectControls()[setting.control].valueIn(effect);
+        const auto value = effectControls()[setting.control].valueIn(effectAt(song, static_cast<int>(setting.place)));
         return value ? std::optional(static_cast<float>(*value)) : std::nullopt;
     }
     if (control >= automated::firstOfTracks) {

@@ -57,7 +57,7 @@ std::shared_ptr<const PedalDesign> oceanReverb()
         .buttonOff = PedalPicture{{reverbbuttonoff_png, reverbbuttonoff_pngSize}, cornerOfFace},
         .litLetters = PedalLetters{.colour = juce::Colour{0xff06222b}, .edge = juce::Colour{0x60ffffff}},
         .place = {52, 121, 34, 16},
-        .kind = {86, 121, 80, 16}, // Up to the screw. It moves on when the place is one of Master.
+        .kind = {86, 121, 80, 16}, // Up to the screw. It moves on when the name of the place is longer.
         .remove = {447, 28, 24, 24},
         .onField = {60, 64, 78, 46},
         .onWord = {108, 86, 24, 16},

@@ -11,6 +11,7 @@
 #include <doctest/doctest.h>
 
 #include <algorithm>
+#include <array>
 #include <random>
 #include <string>
 #include <utility>
@@ -94,8 +95,10 @@ std::pair<std::string, ControlValue> randomChange(std::mt19937& random)
     case 2: return {"track." + std::to_string(1 + below(16)) + "." + strip.first, strip.second};
     case 3: return {"master.volume", static_cast<double>(below(101))};
     case 4: {
-        const std::string place =
-            below(3) == 0 ? "master.effect." + std::to_string(1 + below(4)) : "effect." + std::to_string(1 + below(8));
+        const std::array<std::string, 5> racks{
+            "", "", "master.", "group." + std::to_string(1 + below(4)) + ".", "own_group."};
+        const std::string& rack = racks[below(racks.size())];
+        const std::string place = rack + "effect." + std::to_string(1 + below(rack.empty() ? 8 : 4));
         if (below(3) == 0)
             return {place + ".chorus.depth", UnknownValue{"\"a \\\" b\""}};
         const EffectControl& control = effectControls()[below(effectControlCount)];
@@ -169,7 +172,7 @@ TEST_CASE("a song whose notes change sends or effects gets the number of that, s
     CHECK(automatedBandTypesVersion > automatedBandsVersion);
     CHECK(songFile.version >= automatedBandTypesVersion);
     CHECK(automatedBandTypesVersion == trackGroupsVersion); // They came with the same release.
-    CHECK(ampVersion > trackGroupsVersion); // And that one does not know the amp.
+    CHECK(ampVersion > groupEffectsVersion); // A release that reads up to this one does not know the amp.
     CHECK(songFile.version >= ampVersion);
     const auto numberOf = [](const std::string& control, const ControlValue& value) {
         const std::string text = textOf(songWith({.changes = {{"track.1.volume", 5.0}, {control, value}}}));
@@ -202,15 +205,21 @@ TEST_CASE("a song whose notes change sends or effects gets the number of that, s
         if (control.kind == "maximizer")
             wanted = maximizerVersion;
         CHECK(numberOf(name, control.stored(control.highest)) == wanted);
-        CHECK(numberOf("master." + name.replace(name.find('8'), 1, "4"), control.stored(control.highest))
+        name.replace(name.find('8'), 1, "4");
+        CHECK(numberOf("master." + name, control.stored(control.highest))
             == std::max(automatedMasterEffectsVersion, wanted));
+        CHECK(numberOf("group.4." + name, control.stored(control.highest)) == groupEffectsVersion);
+        CHECK(numberOf("own_group." + name, control.stored(control.highest)) == groupEffectsVersion);
     }
+    CHECK(groupEffectsVersion > trackGroupsVersion);
+    CHECK(groupEffectsVersion > automatedMasterEffectsVersion);
     CHECK(automatedMasterEffectsVersion >= masterEffectsVersion);
     CHECK(automatedMasterEffectsVersion >= maximizerVersion);
     CHECK(numberOf("effect.8.eq.band.6.gain", UnknownValue{"5"}) == automationVersion);
     CHECK(numberOf("effect.8.eq.band.2.type", std::string("pass")) == automationVersion);
     CHECK(numberOf("effect.8.chorus.depth", UnknownValue{"5"}) == automationVersion);
     CHECK(numberOf("master.effect.4.chorus.depth", UnknownValue{"5"}) == automationVersion);
+    CHECK(numberOf("group.4.effect.4.chorus.depth", UnknownValue{"5"}) == automationVersion);
     // What this app does not know has the number of a newer one, which is not known here.
     CHECK(numberOf("track.16.send_9", UnknownValue{"5"}) == automationVersion);
     CHECK(numberOf("master.send_1", UnknownValue{"5"}) == automationVersion);
@@ -314,6 +323,9 @@ TEST_CASE("wrong values are moved into range, and a change that makes no sense i
              {R"("track.1.send_1": "on")", {}},
              {R"("group.3.volume": 100.6)", {{"group.3.volume", 100.0}}},
              {R"("own_group.volume": "on")", {}},
+             {R"("group.3.effect.4.filter.cutoff": 5)", {{"group.3.effect.4.filter.cutoff", 20.0}}},
+             {R"("own_group.effect.1.eq.band.2.gain": -3.3)", {{"own_group.effect.1.eq.band.2.gain", -3.5}}},
+             {R"("group.3.effect.4.filter.on": 1)", {}},
              {R"("group.3.mute": true)", {}},
              {R"("effect.3.filter.cutoff": 5)", {{"effect.3.filter.cutoff", 20.0}}},
              {R"("effect.3.reverb.gap_steps": 20.6)", {{"effect.3.reverb.gap_steps", 2.0}}},

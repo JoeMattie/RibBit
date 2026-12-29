@@ -30,7 +30,7 @@ inline constexpr int tremoloVersion = 23;
 /// The same for a note that makes a band of an EQ a Pass, a Shelf or a Bell.
 inline constexpr int automatedBandTypesVersion = 23;
 /// The same for an amp.
-inline constexpr int ampVersion = 24;
+inline constexpr int ampVersion = 25;
 
 /// How Glide gets a setting to its new value.
 enum class SlideBy {

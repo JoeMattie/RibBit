@@ -75,6 +75,14 @@ bool knowsKeptSounds(const Song& song)
                                [&](const Instrument& instrument) { return song.originOf(instrument).isKept(); });
 }
 
+bool knowsStatesOfKeptSounds(const Song& song)
+{
+    return std::ranges::any_of(song.instruments, [&](const Instrument& instrument) {
+        const SoundOrigin origin = song.originOf(instrument);
+        return origin.isKept() && !origin.state.empty();
+    });
+}
+
 /// Remembers whether everything it wrote kept to the limits, and writes no more once it did not.
 class FileWriter {
 public:
@@ -488,6 +496,8 @@ void FileWriter::writeOrigin(const SoundOrigin& origin)
     if (origin.isKept()) {
         text("place", nameInFile(origin.place));
         text("name", origin.name);
+        if (!origin.state.empty())
+            text("state", origin.state);
     }
     json.endObject();
 }
@@ -819,7 +829,7 @@ std::optional<std::string> writeFinishedSong(const Song& song, const SoundRules&
         for (const Effect& effect : song.masterEffects)
             version = std::max({version, masterEffectsVersion, versionFor(effect)});
     if (knowsKeptSounds(song))
-        version = std::max(version, soundOriginVersion);
+        version = std::max(version, knowsStatesOfKeptSounds(song) ? soundStateVersion : soundOriginVersion);
     FileWriter writer(rules);
     writer.beginFile(songFile, version);
     writer.writeSong(song);

@@ -20,7 +20,10 @@ Song songWithAllPlacesFull()
     for (int place = 0; place < effectPlaceCount; ++place)
         song.effects.at(place) = echoOf(place);
     for (int place = 0; place < chainPlaceCount; ++place)
-        song.masterEffects.at(place) = echoOf(effectPlaceCount + place);
+        song.masterEffects.at(place) = echoOf(8 + place);
+    for (int row = 0; row < rowCount; ++row)
+        for (int place = 0; place < chainPlaceCount; ++place)
+            song.trackGroups.at(row).effects.at(place) = echoOf(12 + 4 * row + place);
     return song;
 }
 
@@ -45,7 +48,21 @@ TEST_CASE("the places of all racks count in one row, and each belongs to one rac
 
     CHECK(firstPlaceOf(Rack::tracks) == 0);
     CHECK(firstPlaceOf(Rack::master) == 8);
+    CHECK(firstPlaceOf(Rack::group1) == 12);
+    CHECK(firstPlaceOf(Rack::group4) == 24);
+    CHECK(allRacks.front() == Rack::tracks);
     CHECK(allRacks.back() == Rack::master);
+}
+
+TEST_CASE("each row of four tracks has a rack, and the buttons for them stand in the order of the rows")
+{
+    for (int row = 0; row < rowCount; ++row) {
+        CAPTURE(row);
+        CHECK(rowOfGroup(rackOfGroup(row)) == row);
+        CHECK(allRacks.at(row + 1) == rackOfGroup(row));
+    }
+    CHECK(rowOfGroup(Rack::tracks) == std::nullopt);
+    CHECK(rowOfGroup(Rack::master) == std::nullopt);
 }
 
 TEST_CASE("the effect in a place is the one that the song has there")
@@ -64,14 +81,14 @@ TEST_CASE("the effect in a place is the one that the song has there")
     }
 }
 
-TEST_CASE("every effect can stand on Master, and all but a Maximizer among FX 1 to 8")
+TEST_CASE("every effect can stand on Master and on four tracks, and all but a Maximizer among FX 1 to 8")
 {
     for (const Effect& effect : {Effect{NoEffect{}}, Effect{Delay{}}, Effect{Reverb{}}, Effect{TrackFilter{}},
              Effect{Eq{}}, Effect{Compressor{}}, Effect{TubeDrive{}}, Effect{Pumper{}}, Effect{Gate{}}}) {
         CAPTURE(effect.index());
-        CHECK(canStandIn(effect, Rack::tracks));
-        CHECK(canStandIn(effect, Rack::master));
+        for (const Rack rack : allRacks)
+            CHECK(canStandIn(effect, rack));
     }
-    CHECK_FALSE(canStandIn(Maximizer{}, Rack::tracks));
-    CHECK(canStandIn(Maximizer{}, Rack::master));
+    for (const Rack rack : allRacks)
+        CHECK(canStandIn(Maximizer{}, rack) == (rack != Rack::tracks));
 }
