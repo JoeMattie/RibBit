@@ -17,3 +17,6 @@ iconsequence_app_test(songs SOURCES
     SongRig.cpp
     SLOW MouseTest.cpp PlayingTest.cpp ScrollingTest.cpp SongOnPageTest.cpp
     ALONE ChipTimeTest.cpp PictureTest.cpp SongPictureTest.cpp StripTest.cpp)
+
+# More than the others have: a slow machine at GitHub needed 101 seconds.
+set_tests_properties(app_songs_tests_MouseTest PROPERTIES TIMEOUT 240)
