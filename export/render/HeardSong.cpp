@@ -197,6 +197,8 @@ LeftOutTracks leftOutTracks(const Song& song)
 Song withoutSilentTracks(Song song)
 {
     takeOutUnheard(song.effects, song, "effect.");
+    for (std::size_t group = 0; group < song.trackGroups.size(); ++group)
+        takeOutUnheard(song.trackGroups[group].effects, song, "group." + std::to_string(group + 1) + ".effect.");
     takeOutUnheard(song.masterEffects, song, "master.effect.");
 
     // A pattern that stands in two rows can be silent in only one of them. So there is one of it for each way in which

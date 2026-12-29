@@ -232,6 +232,22 @@ TEST_CASE("an effect on Master that is turned down or off adds no silence at the
     CHECK(exported(song).left != dry.left);
 }
 
+TEST_CASE("an effect of four tracks that is turned down or off adds no silence at the end")
+{
+    Song song = twoRows();
+    song.masterVolume = Volume{20};
+    const Sound dry = exported(song);
+    Effect& effect = song.trackGroups[1].effects[2];
+    for (const Effect& unheard : {Effect{Delay{.repeats = Repeats{80}, .volume = Volume{0}}},
+             Effect{Delay{.repeats = Repeats{80}, .isOn = false}}, Effect{Reverb{.isOn = false}},
+             Effect{Maximizer{.isOn = false}}}) {
+        effect = unheard;
+        CHECK(exported(song).left == dry.left);
+    }
+    effect = Delay{.repeats = Repeats{80}, .volume = Volume{1}};
+    CHECK(exported(song).left.size() > dry.left.size() + 44100);
+}
+
 TEST_CASE("only tracks with notes that play are named as left out, with the reason")
 {
     Song song = twoTracks();

@@ -4,6 +4,7 @@
 #include "synth/mix/EffectChain.h"
 #include "synth/mix/EffectRack.h"
 #include "synth/mix/ExtraDelay.h"
+#include "synth/mix/GroupEffects.h"
 #include "synth/mix/Limiter.h"
 #include "synth/mix/SmoothGain.h"
 #include "synth/mix/TrackBuffers.h"
@@ -69,6 +70,7 @@ struct MixSettings {
     HeardRack rack;
     double stepFrames; ///< The length of a step now, for the effects.
     HeardChain masterEffects{};
+    HeardGroups groupEffects{};
     std::optional<PlaceInPattern> place = std::nullopt; ///< See EffectRack::filter(). Also for Master.
     EffectsOnScreen onScreen{}; ///< It changes nothing of the sound.
 };
@@ -76,22 +78,26 @@ struct MixSettings {
 /// Who keeps the result at or below -1 dBFS. When several mixes are added together, only the sum can be limited.
 enum class Limiting { byMixer, byCaller };
 
-/// Applies MUTE, SOLO and the track volumes, and after the effects that the tracks go through, the volumes of the
-/// groups. Then it adds the tracks and what comes back from the other effects together, lets the sum go through the
-/// effects of Master, applies the master volume and limits the result. Safe on the sound thread, apart from the
-/// constructor and makeRoomFor().
+/// Applies MUTE, SOLO and the track volumes, and after the effects that the tracks go through, the effects and the
+/// volumes of the groups. Then it adds the tracks and what comes back from the other effects together, lets the sum go
+/// through the effects of Master, applies the master volume and limits the result. Safe on the sound thread, apart from
+/// the constructor and makeRoomFor().
+///
+/// What a track sends to an effect has the volume of its group in it, but has not gone through the effects of the
+/// group.
 class Mixer {
 public:
     Mixer(double sampleRate, int mostFrames, Limiting limiting = Limiting::byMixer);
 
-    /// See EffectChain::makeRoomFor(). It is for the effects of Master.
-    void makeRoomFor(const ChainPlaces& ofMaster) { masterEffects.makeRoomFor(ofMaster); }
+    /// See EffectChain::makeRoomFor(). It is for the effects of the groups and of Master.
+    void makeRoomFor(const Song& song);
 
     /// Replaces what is in `out`. All blocks have the same length, `mostFrames` at most. `tracks` get their faders and
     /// filters, and stay like that. `earlier` is what each track still plays of a song that was open before. It has its
     /// faders in it already, so the settings leave it alone, and it goes through the filters of its own song and the
-    /// effects of its Master. Nothing of use is left in it. Only its own volume and the limiter change `click`, and it
-    /// shows on no track and goes to no effect. A caller that limits the result also measures its left and right level.
+    /// effects of its groups and its Master. Nothing of use is left in it. Only its own volume and the limiter change
+    /// `click`, and it shows on no track and goes to no effect. A caller that limits the result also measures its left
+    /// and right level.
     Levels mix(const MixSettings& settings,
         const TrackBlocks& tracks,
         const TrackBlocks& earlier,
@@ -109,28 +115,42 @@ public:
     void startAfresh();
 
     /// See EffectRack.
-    bool goesBySteps() const { return effects.goesBySteps() || masterEffects.goesBySteps(); }
+    bool goesBySteps() const { return effects.goesBySteps() || groups.goesBySteps() || masterEffects.goesBySteps(); }
 
     /// Ends what still comes back from the effects with a short fade.
     void endEffects();
 
     /// Whether the effects have nothing left to play, also not after a gap.
-    bool isSilent() const { return effects.isSilent() && masterEffects.isSilent() && ends.isEmpty(); }
+    bool isSilent() const
+    {
+        return effects.isSilent() && groups.isSilent() && masterEffects.isSilent() && ends.isEmpty();
+    }
 
     /// The same, and whatever comes next is mixed as after a long silence.
     bool isAtRest() const
     {
-        return effects.isAtRest() && masterEffects.isAtRest() && ends.isEmpty() && clickDelay.isSilent();
+        return effects.isAtRest() && groups.isAtRest() && masterEffects.isAtRest() && ends.isEmpty()
+            && clickDelay.isSilent();
     }
 
-    /// How many samples late everything comes out with these effects on Master, also the click. The limiter looks
-    /// ahead, and so does each Maximizer.
-    int delayFrames(const HeardChain& ofMaster) const
+    /// How many samples late everything comes out with these effects, also the click. The limiter looks ahead, and so
+    /// does each Maximizer. Of the groups, the latest one counts, because the others wait for it.
+    int delayFrames(const HeardGroups& ofGroups, const HeardChain& ofMaster) const
     {
-        return masterEffects.delayFrames(ofMaster) + (limiter ? limiter->delayFrames() : 0);
+        return delayOfEffects(ofGroups, ofMaster) + (limiter ? limiter->delayFrames() : 0);
+    }
+    /// Without the limiter.
+    static int mostDelayFrames(double sampleRate)
+    {
+        return GroupEffects::mostDelayFrames(sampleRate) + EffectChain::mostDelayFrames(sampleRate);
     }
 
 private:
+    int delayOfEffects(const HeardGroups& ofGroups, const HeardChain& ofMaster) const
+    {
+        return groups.delayFrames(ofGroups) + masterEffects.delayFrames(ofMaster);
+    }
+    GroupEffects::Gains volumesOfGroups() const;
     void turnDownGroups(const TrackBlocks& tracks);
     /// How the effects end. It is empty now.
     StereoBlock roomForEnd();
@@ -138,17 +158,18 @@ private:
 
     int gainFrames;
     bool isFirstMix = true;
-    bool groupsJump = true; ///< In the first mix.
+    std::array<bool, rowCount> groupsJump{true, true, true, true}; ///< In the first mix.
     bool masterJumps = true; ///< The same.
     std::array<SmoothGain, trackCount> gains;
     std::array<SmoothGain, rowCount> groupGains;
     EffectRack effects;
+    GroupEffects groups;
     EffectChain masterEffects;
     std::vector<float> ending; ///< First the left side and then the right one.
     Leftovers ends;            ///< Of the effects, with the master volume that they had.
     SmoothGain masterGain;
     SmoothGain clickGain;
-    ExtraDelay clickDelay;     ///< The click goes past the effects of Master, but comes as late as the song.
+    ExtraDelay clickDelay;     ///< The click goes past all effects, but comes as late as the song.
     std::vector<float> clicks; ///< Room for them, first the left side and then the right one.
     std::optional<Limiter> limiter; ///< Empty for Limiting::byCaller.
 };

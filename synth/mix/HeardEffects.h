@@ -144,6 +144,9 @@ struct HeardRack {
 /// Everything that an EffectChain goes by.
 using HeardChain = std::array<HeardEffect, chainPlaceCount>;
 
+/// Everything that a GroupEffects goes by.
+using HeardGroups = std::array<HeardChain, rowCount>;
+
 /// Sets the one with this place in effectControls(). Does nothing when the effect is of another kind.
 void writeToEffect(HeardEffect& effect, std::size_t control, HeardValue value);
 
@@ -160,5 +163,6 @@ HeardGate asHeard(const Gate& gate);
 /// As the song has it, without any automation. Safe on the sound thread.
 HeardRack rackOf(const Song& song);
 HeardChain chainOf(const ChainPlaces& effects);
+HeardGroups groupEffectsOf(const Song& song);
 
 } // namespace iconsequence

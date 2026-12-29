@@ -52,6 +52,7 @@ public:
     std::span<const InstrumentSound> instruments() const { return sounds; }
     const FaderPlaces& faders() const { return faderPlaces; }
     const HeardRack& rack() const { return heardRack; }
+    const HeardGroups& groupEffects() const { return heardGroupEffects; }
     const HeardChain& masterEffects() const { return heardMasterEffects; }
 
 private:
@@ -115,6 +116,7 @@ private:
     std::array<TrackGroupSettings, rowCount> switchesOfGroups{};
     FaderPlaces faderPlaces;
     HeardRack heardRack;
+    HeardGroups heardGroupEffects;
     HeardChain heardMasterEffects;
 };
 

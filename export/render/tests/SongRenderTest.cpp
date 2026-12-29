@@ -86,7 +86,7 @@ std::vector<float> playedLeft(const Song& song, double sampleRate, int frames)
     std::vector<float> left(static_cast<std::size_t>(frames));
     std::vector<float> right(static_cast<std::size_t>(frames));
     player.render(PlayableSong(std::make_shared<const Song>(song)), {left, right});
-    left.erase(left.begin(), left.begin() + player.delayFrames(song.masterEffects));
+    left.erase(left.begin(), left.begin() + player.delayFrames(song));
     return left;
 }
 
@@ -383,6 +383,37 @@ TEST_CASE("a render does not begin later or get longer with a maximizer on Maste
         };
         CHECK(beginning(louder) == beginning(dry));
         CHECK(loudestSample(louder) > 1.5f * loudestSample(dry));
+    }
+    checkEndMatchesPlayback(song, 48000);
+}
+
+TEST_CASE("a render with effects of four tracks begins and ends in time, and has every sample of playback")
+{
+    const Song dry = shortNoteInLastBlock();
+    Song song = dry;
+    ChainPlaces& effects = song.trackGroups[0].effects;
+    SUBCASE("a delay")
+    {
+        effects[1] = Delay{.left = EchoSteps{4}, .repeats = Repeats{50}};
+        CHECK(renderedLeft(song, 48000).size() > renderedLeft(dry, 48000).size() + 24000);
+    }
+    SUBCASE("maximizers that have nothing to do")
+    {
+        song.masterVolume = Volume{20};
+        const auto expected = renderedLeft(song, 48000);
+        constexpr Maximizer calm{.loudness = MaximizerLoudness{0}};
+        effects[0] = calm;
+        song.trackGroups[2].effects = {calm, calm};
+        song.masterEffects[3] = calm;
+        CHECK((renderedLeft(song, 48000) == expected));
+    }
+    SUBCASE("a pumper")
+    {
+        song.shuffle = Shuffle{40}; // So the steps begin somewhere in a block.
+        const auto plain = renderedLeft(song, 48000);
+        effects[0] = Pumper{.steps = PumperSteps{2}, .depth = PumperDepth{100}};
+        CHECK(renderedLeft(song, 48000).size() == plain.size());
+        CHECK(renderedLeft(song, 48000) != plain);
     }
     checkEndMatchesPlayback(song, 48000);
 }

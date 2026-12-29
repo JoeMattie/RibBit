@@ -119,6 +119,7 @@ void HeardSettings::takeOver(const PlayableSong& song)
     switchesOfGroups = song.song().trackGroups;
     faderPlaces = fadersOf(song.song());
     heardRack = rackOf(song.song());
+    heardGroupEffects = groupEffectsOf(song.song());
     heardMasterEffects = chainOf(song.song().masterEffects);
 
     for (std::size_t control = 0; changesThatHold > 0 && control < changes.size(); ++control)

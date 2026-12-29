@@ -9,7 +9,7 @@
 namespace iconsequence {
 
 // An export keeps a player on the stack of its thread. A Mac gives that 512 KB, and Windows gives a program 1 MB.
-static_assert(sizeof(SongPlayer) <= 24 * 1024);
+static_assert(sizeof(SongPlayer) <= 28 * 1024);
 
 namespace {
 
@@ -45,6 +45,13 @@ bool isPumperOn(const Effect& effect)
 {
     const auto* pumper = std::get_if<Pumper>(&effect);
     return pumper && pumper->isOn;
+}
+
+bool hasPumperOn(const Song& song)
+{
+    const auto isIn = [](const auto& effects) { return std::ranges::any_of(effects, isPumperOn); };
+    return isIn(song.effects) || std::ranges::any_of(song.trackGroups, isIn, &TrackGroupSettings::effects)
+        || isIn(song.masterEffects);
 }
 
 Layer layerOf(const Touch& touch)
@@ -139,8 +146,7 @@ void SongPlayer::beginSlice(const Song& song)
 int SongPlayer::framesOfSlice(const PlayableSong& song, int framesLeft) const
 {
     const int most = std::min(sliceFrames, framesLeft);
-    const bool goesBySteps = !song.automation().isEmpty() || std::ranges::any_of(song.song().effects, isPumperOn)
-        || std::ranges::any_of(song.song().masterEffects, isPumperOn) || mixer.goesBySteps();
+    const bool goesBySteps = !song.automation().isEmpty() || hasPumperOn(song.song()) || mixer.goesBySteps();
     if (!goesBySteps || sequencer.state() != PlayState::playing)
         return most;
     const std::int64_t untilNextStep = sequencer.framesLeftInStep(song.song());
@@ -177,6 +183,7 @@ Levels SongPlayer::renderSlice(
         .rack = isAutomated ? heard.rack() : rackOf(saved),
         .stepFrames = stepFrames,
         .masterEffects = isAutomated ? heard.masterEffects() : chainOf(saved.masterEffects),
+        .groupEffects = isAutomated ? heard.groupEffects() : groupEffectsOf(saved),
         .place = placeSince(saved, out.frames()),
         .onScreen = {.sound = watchedSound,
             .compressors = compressorsToShow(),

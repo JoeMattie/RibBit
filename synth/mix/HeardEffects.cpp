@@ -238,4 +238,12 @@ HeardChain chainOf(const ChainPlaces& effects)
     return chain;
 }
 
+HeardGroups groupEffectsOf(const Song& song)
+{
+    HeardGroups groups;
+    std::ranges::transform(
+        song.trackGroups, groups.begin(), [](const TrackGroupSettings& group) { return chainOf(group.effects); });
+    return groups;
+}
+
 } // namespace iconsequence

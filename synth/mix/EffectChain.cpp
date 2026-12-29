@@ -231,11 +231,13 @@ bool EffectChain::leaveSong(StereoBlock last, bool isAnything, float gain)
     for (Place& place : places) {
         place.passageOfSongBefore = place.passage;
         place.passageOfSongBefore.turnDown(gain); // It is already in the notes that ring on.
-        const StereoBlock goingIn = twoSides(ending, fadeFrames);
-        goingIn.clear();
-        place.endsGoingIn.addTo(goingIn, gain);
         place.endsGoingInOfSongBefore.clear();
-        add(place.endsGoingInOfSongBefore.roomForAnother(), goingIn);
+        if (!place.endsGoingIn.isEmpty()) { // Or it would ring until somebody lets something through.
+            const StereoBlock goingIn = twoSides(ending, fadeFrames);
+            goingIn.clear();
+            place.endsGoingIn.addTo(goingIn, gain);
+            add(place.endsGoingInOfSongBefore.roomForAnother(), goingIn);
+        }
         place.passage = EffectRack::Passage(sampleRate, zeroDecibels);
         std::swap(place.maximizer, place.maximizerOfSongBefore);
         place.maximizerOfSongBefore.turnDown(gain);
@@ -249,6 +251,12 @@ void EffectChain::startAfresh(bool ringsBefore)
 {
     startsAfresh = true;
     soundRingsBefore = ringsBefore;
+}
+
+void EffectChain::beginAgain(bool isInMidSound)
+{
+    for (Place& place : places)
+        place.maximizer.beginAgain(isInMidSound);
 }
 
 bool EffectChain::goesBySteps() const
