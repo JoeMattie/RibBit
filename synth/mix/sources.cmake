@@ -9,6 +9,7 @@ set(sources
     ExtraDelay.cpp
     FilterEffect.cpp
     GateEffect.cpp
+    GroupEffects.cpp
     HeardEffects.cpp
     Limiter.cpp
     MaximizerEffect.cpp
@@ -24,6 +25,7 @@ set(sources
     Tubes.cpp
     WatchedPieces.cpp
     WatchedPlaces.cpp
+    WatchedSends.cpp
     WatchedSound.cpp)
 
 set(tests
@@ -36,6 +38,7 @@ set(tests
     tests/ExtraDelayTest.cpp
     tests/FilterEffectTest.cpp
     tests/GateEffectTest.cpp
+    tests/GroupEffectsTest.cpp
     tests/HeardEffectsTest.cpp
     tests/MaximizerEffectTest.cpp
     tests/MixerTest.cpp

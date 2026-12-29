@@ -127,7 +127,7 @@ std::shared_ptr<const PedalDesign> toadFilter()
         .buttonOff = PedalPicture{{filterbuttonoff_png, filterbuttonoff_pngSize}, cornerOfFace},
         .letters = {.colour = juce::Colour{0xff14302a}, .edge = juce::Colour{0x80ffffff}},
         .place = {48, 8, 34, 16},
-        .kind = {82, 8, 60, 16},
+        .kind = {82, 8, 60, 16}, // Up to the picture of the name. It moves on when the name of the place is longer.
         .remove = {296, 10, 24, 24},
         .onField = {290, 36, 44, 70},
         .onWord = {308, 39, 22, 16},

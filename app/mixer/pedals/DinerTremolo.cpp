@@ -84,7 +84,8 @@ std::shared_ptr<const PedalDesign> dinerTremolo()
     }
 
     design.neon = {PedalPicture{{tremoloneon_jpg, tremoloneon_jpgSize}, {tremoloneonmask_png, tremoloneonmask_pngSize}},
-                   {4, 1, 472, 147}};
+                   {4, 1, 472, 147},
+                   {104, 1, 372, 147}};
 
     design.screen = {cornerOfScreenX, cornerOfScreenY, 90, 36};
     const PedalPicture lit{{tremoloscreenlit_png, tremoloscreenlit_pngSize}};

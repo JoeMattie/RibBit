@@ -83,8 +83,11 @@ int versionOfControl(std::string_view text)
     using Owner = ControlName::Owner;
     if (name && name->isOfEffect()) {
         const auto control = findEffectControl(name->kind, name->setting);
-        const int onMaster = name->owner == Owner::masterEffect ? automatedMasterEffectsVersion : automationVersion;
-        return control ? std::max(effectControls()[*control].songVersion, onMaster) : automationVersion;
+        const bool isOfGroup = name->owner == Owner::groupEffect || name->owner == Owner::ownGroupEffect;
+        const int ofRack = isOfGroup            ? groupEffectsVersion
+            : name->owner == Owner::masterEffect ? automatedMasterEffectsVersion
+                                                 : automationVersion;
+        return control ? std::max(effectControls()[*control].songVersion, ofRack) : automationVersion;
     }
     if (name && isOfFourTracks(*name) && ruleOfMixer(*name))
         return trackGroupsVersion;

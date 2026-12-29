@@ -267,6 +267,12 @@ void takeWaysIn(HeardChain& chain, const HeardChain& from)
         takeWayIn(chain[place], from[place]);
 }
 
+void takeWaysIn(HeardGroups& groups, const HeardGroups& from)
+{
+    for (std::size_t group = 0; group < groups.size(); ++group)
+        takeWaysIn(groups[group], from[group]);
+}
+
 HeardRack rackOf(const Song& song)
 {
     HeardRack rack;
@@ -281,6 +287,14 @@ HeardChain chainOf(const ChainPlaces& effects)
     HeardChain chain;
     std::ranges::transform(effects, chain.begin(), heardKind);
     return chain;
+}
+
+HeardGroups groupEffectsOf(const Song& song)
+{
+    HeardGroups groups;
+    std::ranges::transform(
+        song.trackGroups, groups.begin(), [](const TrackGroupSettings& group) { return chainOf(group.effects); });
+    return groups;
 }
 
 } // namespace iconsequence

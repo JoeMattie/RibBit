@@ -26,7 +26,9 @@ public:
     void showNeedle(float decibels); // How loud a reverb is at this moment, on its gauge.
     void swimOn(double seconds);     // The fish in its window. They rest while it is switched off.
     void shine(float light);         // How strongly the neon tube of a tremolo shines at this moment, from 0 to 1.
-    void setSampleRate(double);      // Of the sound device.
+    bool hasDoors() const { return std::holds_alternative<Gate>(shown); }
+    void showOpening(float share); // How far a gate is open at this moment, from 0 for shut to 1.
+    void setSampleRate(double);    // Of the sound device.
     void showLargeViewOpen(bool, const juce::String& hint = {}); // The hint stands in the card meanwhile.
     void standAsBox(bool); // Instead of the pedal, while the settings of the large view stand beside it.
     void showEditInNote(bool); // An automation note changes something that only the large view shows.
@@ -34,7 +36,8 @@ public:
     void focusNearby(); // For when the keyboard comes from the card beside it. Return changes nothing there.
     void forgetInput(); // Forgets a drag, and closes the list. For another song, which they were not meant for.
 
-    // Its title, such as FX 1 and Delay, and the room for both. Empty on a pedal without one.
+    // Its title, such as FX 1 and Delay, and the room for both. Empty on a pedal without one. A kind that has no room
+    // beside a long name is left out.
     struct Title {
         juce::Rectangle<int> place, kind;
         juce::String nameOfKind;
@@ -56,7 +59,7 @@ public:
 private:
     class PlusButton final : public juce::Button {
     public:
-        PlusButton(const juce::String& placeName, bool isMaster);
+        explicit PlusButton(int place);
         void paintButton(juce::Graphics&, bool isHovered, bool isPressed) override;
     };
 
@@ -72,12 +75,16 @@ private:
     };
 
     bool isEmpty() const { return kindOf(shown) == nullptr; }
-    bool hasLargeView() const { return !isEmpty() && opensLarge(*kindOf(shown), isMaster); }
+    bool hasLargeView() const { return !isEmpty() && kindOf(shown)->makeLargeView != nullptr; }
     void changeKind();
     void nameEdit();
+    Title wholeTitle() const;
     void paintPedal(juce::Graphics&);
 
-    const bool isMaster;
+    const Rack rack;
+    const juce::String shortName; // Of the place, for the pedal.
+    // Where no track sends anything, and all of the sound goes through it instead. Empty in FX 1 to 8.
+    const juce::String whatGoesThrough;
     Effect shown;
     SoundNow sound;
     juce::OwnedArray<EffectControls> controls; // As in effectKinds().

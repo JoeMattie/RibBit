@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/model/Racks.h"
 #include "core/playback/PlaceInPattern.h"
 #include "synth/mix/DelayEffect.h"
 #include "synth/mix/EffectRack.h"
@@ -25,7 +26,8 @@ struct EffectsOnScreen {
     WatchedPlaces* compressors = nullptr;
     WatchedCompressor* compressor = nullptr;
     WatchedPlaces* reverbs = nullptr;
-    WatchedSends* sends = nullptr; ///< Only of the rack.
+    WatchedPlaces* gates = nullptr;
+    WatchedSends* sends = nullptr;
 };
 
 /// The sound of a ChainPlaces. One whole sound goes through all of its effects, from the first to the last. A delay and
@@ -34,7 +36,8 @@ struct EffectsOnScreen {
 class EffectChain {
 public:
     /// No block may be longer than `mostFrames`. `zeroDecibels` is the level that a person sees as 0 dB in this sound.
-    EffectChain(double sampleRateToUse, int mostFrames, float zeroDecibelsToUse);
+    /// `rack` says which places these are on the screen.
+    EffectChain(double sampleRateToUse, int mostFrames, float zeroDecibelsToUse, Rack rack = Rack::master);
 
     /// Allocates the memory for each delay and reverb that has none in its place yet. A place without it lets the sound
     /// go past. Call it for each song before the sound thread gets it, from one thread at a time. The sound thread may
@@ -46,8 +49,7 @@ public:
     static int mostDelayFrames(double sampleRate);
 
     /// Changes `sound` where it is. `stepFrames` is the length of a step now, also while the song is stopped. `place`
-    /// is for the pumpers and tremolos, as in EffectRack::filter(). On the screen, the places of a chain count on after
-    /// the rack.
+    /// is for the pumpers and tremolos, as in EffectRack::filter().
     void letThrough(StereoBlock sound,
         const HeardChain& wanted,
         double stepFrames,
@@ -69,6 +71,10 @@ public:
     /// The next block has its settings at once, because the song starts again. As for EffectRack::startAfresh(),
     /// nothing jumps that something rings into. `ringsBefore` says whether the sound that goes in still rings.
     void startAfresh(bool ringsBefore);
+
+    /// The sound has not gone through here for some time, and does from now on. `isInMidSound` says whether it goes on
+    /// from there. Then a Maximizer comes as smoothly as if all of it had gone through here. The others always do.
+    void beginAgain(bool isInMidSound);
 
     /// See EffectRack::goesBySteps().
     bool goesBySteps() const;
@@ -146,21 +152,28 @@ private:
     };
 
     void follow(Place& place, const HeardEffect& wanted);
-    /// `shown` is for how much a compressor or a pumper takes away.
+    /// `shown` is for how much a compressor or a pumper takes away, and `shownDoors` for how far a gate is open.
     void letThroughPassage(Place& place,
         std::size_t onScreenNumber,
         StereoBlock sound,
         const std::optional<PlaceInPattern>& songPlace,
         const EffectsOnScreen& onScreen,
-        Squash* shown);
+        Squash* shown,
+        Opening* shownDoors);
     /// `loudestOfReverb` rises to its loudest sample, if there is one.
-    void addEchoes(
-        Place& place, const HeardEffect& wanted, StereoBlock sound, double stepFrames, float* loudestOfReverb);
+    void addEchoes(Place& place,
+        std::size_t onScreenNumber,
+        const HeardEffect& wanted,
+        StereoBlock sound,
+        double stepFrames,
+        WatchedSends* watched,
+        float* loudestOfReverb);
     StereoBlock goingInto(Place& place, StereoBlock sound);
     void endEchoes(Place& place);
 
     double sampleRate;
     float zeroDecibels;
+    std::size_t firstOnScreen; ///< The number of its first place, as in Racks.h.
     int fadeFrames;
     bool isFirstBlock = true;
     bool startsAfresh = false;

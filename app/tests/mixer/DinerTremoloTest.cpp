@@ -5,6 +5,7 @@
 #include "WantsDrawing.h"
 #include "mixer/pedals/DinerTremolo.h"
 #include "mixer/pedals/NeonLight.h"
+#include "tests/support/Songs.h"
 
 using namespace iconsequence;
 
@@ -161,7 +162,7 @@ Tremolo waveOf(int steps)
 struct ShiningRig : test::InMadeUpTime<DinerRig> {
     explicit ShiningRig(const Tremolo& tremolo, int count = 1)
     {
-        Song song;
+        Song song = songWithFourPatterns();
         song.tempo = Tempo{60};
         for (int place = 0; place < count; ++place)
             song.effects[static_cast<std::size_t>(place)] = tremolo;
@@ -282,7 +283,7 @@ TEST_CASE("only the neon is drawn again while it glows, and nothing while it res
     rig.card().setCachedComponentImage(new test::WantsDrawing{inView}); // The cards own them.
     test::find<mixer::EffectCard>(*rig.panel, "FX 4").setCachedComponentImage(new test::WantsDrawing{outOfView});
     rig.hear(500);
-    CHECK(inView == mixer::dinerTremolo()->neon.value().place);
+    CHECK(inView == mixer::dinerTremolo()->neon.value().glow);
     CHECK(outOfView.isEmpty());
 
     rig.app.workspace.togglePlay();

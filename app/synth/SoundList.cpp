@@ -4,13 +4,6 @@
 namespace iconsequence {
 
 namespace {
-constexpr int sideWidth = 180;
-constexpr int foldersWidth = 290; // Two in a row. What is left shows all 21 built-in sounds without scrolling.
-constexpr int leastButtonWidth = 105;
-constexpr int rowsInView = 3;
-constexpr int gapBetweenButtons = 4;
-constexpr int shelfHeadingHeight = 15;
-constexpr int gapBetweenLists = 14;
 constexpr int secondsToConfirm = 4;
 constexpr int secondsToRead = 6;
 constexpr auto howToMove = "\nDrag it onto one of your folders to move it there, or onto This song to copy it";
@@ -49,107 +42,6 @@ juce::String SoundList::Owned::words() const
                                          : juce::String(soundsInside) + " sounds and their";
     return start + " folder " + shownName;
 }
-
-// A heading, and buttons below it in rows that scroll up and down when there are many.
-class SoundList::Shelf final : public juce::Component {
-public:
-    using Buttons = std::vector<std::unique_ptr<juce::TextButton>>;
-
-    Shelf()
-    {
-        viewport.setViewedComponent(&content, false);
-        viewport.setScrollBarsShown(true, false);
-        viewport.setScrollOnDragMode(juce::Viewport::ScrollOnDragMode::nonHover);
-        addAndMakeVisible(viewport);
-    }
-
-    void setWords(const juce::String& newHeading, const juce::String& newWordsWhenEmpty)
-    {
-        heading = newHeading;
-        wordsWhenEmpty = newWordsWhenEmpty;
-        repaint();
-    }
-
-    void fill(Buttons newButtons)
-    {
-        buttons = std::move(newButtons);
-        for (const auto& button : buttons)
-            content.addAndMakeVisible(*button);
-        placeButtons();
-    }
-
-    void scrollToTop() { viewport.setViewPosition(0, 0); }
-
-    const Buttons& all() const { return buttons; }
-    bool isScrolling() const { return viewport.isCurrentlyScrollingOnDrag(); }
-
-    juce::Viewport& view() { return viewport; }
-    const juce::TextButton* buttonAt(juce::Point<int> placeInView) const
-    {
-        const auto place = content.getLocalPoint(&viewport, placeInView);
-        const auto found =
-            std::ranges::find_if(buttons, [&](const auto& button) { return button->getBounds().contains(place); });
-        return found == buttons.end() ? nullptr : found->get();
-    }
-    // Of this button, in the view.
-    std::optional<juce::Rectangle<int>> areaAt(juce::Point<int> placeInView) const
-    {
-        const auto* button = buttonAt(placeInView);
-        if (button == nullptr)
-            return std::nullopt;
-        return viewport.getLocalArea(&content, button->getBounds());
-    }
-
-    void showChosen()
-    {
-        for (const auto& button : buttons) {
-            if (!button->getToggleState())
-                continue;
-            const auto view = viewport.getViewArea();
-            if (button->getY() < view.getY())
-                viewport.setViewPosition(0, button->getY());
-            else if (button->getBottom() > view.getBottom())
-                viewport.setViewPosition(0, button->getBottom() - view.getHeight());
-        }
-    }
-
-    void resized() override
-    {
-        viewport.setBounds(getLocalBounds().withTrimmedTop(shelfHeadingHeight));
-        placeButtons();
-        showChosen();
-    }
-
-    void paint(juce::Graphics& g) override
-    {
-        auto area = getLocalBounds();
-        g.setColour(look::colour::textQuiet);
-        g.setFont(look::font::label());
-        g.drawText(heading, area.removeFromTop(shelfHeadingHeight), juce::Justification::centredLeft);
-        if (buttons.empty())
-            g.drawText(wordsWhenEmpty, area, juce::Justification::centred);
-    }
-
-private:
-    // The room for the scroll bar stays free, so that no button moves when it comes.
-    void placeButtons()
-    {
-        const auto width = viewport.getWidth() - viewport.getScrollBarThickness();
-        const auto columns = juce::jmax(1, width / leastButtonWidth);
-        const auto columnWidth = width / columns;
-        const auto rowHeight = viewport.getHeight() / rowsInView;
-        for (int index = 0; index < static_cast<int>(buttons.size()); ++index)
-            buttons[static_cast<size_t>(index)]->setBounds(index % columns * columnWidth, index / columns * rowHeight,
-                                                           columnWidth - gapBetweenButtons,
-                                                           rowHeight - gapBetweenButtons);
-        content.setSize(width, buttons.empty() ? 0 : buttons.back()->getBottom());
-    }
-
-    juce::String heading, wordsWhenEmpty;
-    juce::Viewport viewport;
-    juce::Component content;
-    Buttons buttons;
-};
 
 class SoundList::FolderButton final : public juce::TextButton {
 public:
@@ -405,25 +297,25 @@ void SoundList::mouseUp(const juce::MouseEvent& event)
 void SoundList::resized()
 {
     auto area = getLocalBounds();
-    auto side = area.removeFromRight(sideWidth);
+    auto side = area.removeFromRight(Shelf::sideWidth);
     area.removeFromRight(2 * look::size::gap);
-    folders->setBounds(area.removeFromLeft(foldersWidth));
-    area.removeFromLeft(gapBetweenLists);
+    folders->setBounds(area.removeFromLeft(Shelf::foldersWidth));
+    area.removeFromLeft(Shelf::gapBetweenShelves);
     if (instruments->isVisible()) {
-        instruments->setBounds(area.removeFromLeft((area.getWidth() - gapBetweenLists) / 2));
-        area.removeFromLeft(gapBetweenLists);
+        instruments->setBounds(area.removeFromLeft((area.getWidth() - Shelf::gapBetweenShelves) / 2));
+        area.removeFromLeft(Shelf::gapBetweenShelves);
     }
     sounds->setBounds(area);
 
-    heading.setBounds(side.removeFromTop(shelfHeadingHeight));
-    const auto rowHeight = side.getHeight() / rowsInView;
-    const auto takeRow = [&] { return side.removeFromTop(rowHeight).withTrimmedBottom(gapBetweenButtons); };
+    heading.setBounds(side.removeFromTop(Shelf::headingHeight));
+    const auto rowHeight = side.getHeight() / Shelf::rowsInView;
+    const auto takeRow = [&] { return side.removeFromTop(rowHeight).withTrimmedBottom(Shelf::gapBetweenButtons); };
     done.setBounds(takeRow());
     newFolder.setBounds(takeRow());
     auto ownRow = takeRow();
     questionArea = newFolder.getBounds().withTop(done.getBottom() + 1).withBottom(ownRow.getY() - 1);
-    rename.setBounds(ownRow.removeFromLeft((ownRow.getWidth() - gapBetweenButtons) / 2));
-    ownRow.removeFromLeft(gapBetweenButtons);
+    rename.setBounds(ownRow.removeFromLeft((ownRow.getWidth() - Shelf::gapBetweenButtons) / 2));
+    ownRow.removeFromLeft(Shelf::gapBetweenButtons);
     remove.setBounds(ownRow);
 }
 

@@ -1,6 +1,7 @@
 #include "SynthRig.h"
 #include "core/edit/SlotCommands.h"
 #include "synth/SongSounds.h"
+#include "synth/ToText.h"
 
 using namespace iconsequence;
 using namespace iconsequence::test;
@@ -350,4 +351,151 @@ TEST_CASE("the heading names the note whose chord is in view, and is whole with 
     const auto room = static_cast<float>(rig.tile("arpeggio_3")->getRight() - rig.tile("arpeggio_2")->getX());
     for (const auto* name : {"ARPEGGIATOR: G-2", "ARPEGGIATOR: G#6"})
         CHECK(juce::GlyphArrangement::getStringWidth(look::font::label(), name) <= room);
+}
+
+namespace {
+/// Keys on the piano, all of the same moment, with Arp on.
+struct HeldKeysRig : BoxesRig {
+    HeldKeysRig()
+    {
+        instrument.setArpeggiator(true);
+        app.workspace.keyClock = [] { return LiveEngine::Clock::time_point{std::chrono::seconds{1}}; };
+        settle();
+        soundBefore = sound();
+    }
+
+    void press(int pitch)
+    {
+        keys.push_back(app.workspace.pressKey(Pitch{pitch}));
+        settle();
+    }
+    void letGo()
+    {
+        for (const auto key : keys)
+            app.workspace.letGo(key);
+        keys.clear();
+        settle();
+    }
+
+    std::vector<Press> keys;
+};
+} // namespace
+
+TEST_CASE("while a chord is held with Arp on, the boxes show it, also with an arp note at the cursor")
+{
+    const auto& second = controlInfo(Control::arpeggio2);
+    HeldKeysRig rig;
+    rig.app.workspace.setWriting(false);
+    for (const auto slot : {emptySlot, otherArpSlot}) {
+        CAPTURE(slot.step);
+        rig.click(slot);
+        const auto before = rig.shownPitches();
+        rig.press(59);
+        CHECK(rig.shownPitches() == before); // One key is no chord.
+        rig.press(55);
+        CHECK(rig.shown("arpeggio_2") == "+4 st");
+        CHECK(rig.shown("arpeggio_3") == "Off");
+        CHECK(rig.tile("arpeggio_2")->getTitle() == toText(second.group) + " " + toText(second.name) + " of G-1");
+        rig.press(62);
+        CHECK(rig.shownPitches() == pitchesOfMajor);
+        rig.letGo();
+        CHECK(rig.shownPitches() == before);
+    }
+    rig.checkSoundIsAsBefore();
+}
+
+TEST_CASE("nothing but the keys changes a chord while it is held")
+{
+    HeldKeysRig rig;
+    rig.app.workspace.setWriting(false);
+    rig.click(otherArpSlot);
+    const auto before = rig.app.editor.song();
+    for (const int pitch : {55, 59, 62})
+        rig.press(pitch);
+    rig.drag("arpeggio_2", -60);
+    rig.typeInto("arpeggio_3", "9");
+    CHECK(rig.shownPitches() == pitchesOfMajor);
+    CHECK(rig.app.editor.song() == before);
+    rig.letGo();
+    rig.drag("arpeggio_2", 60);
+    CHECK(rig.chordAt(otherArpSlot).at(1).value() < 12);
+    rig.checkSoundIsAsBefore();
+}
+
+TEST_CASE("a turn that has begun ends when keys make a chord, whether it went into the sound or into a note")
+{
+    for (const auto slot : {emptySlot, otherArpSlot}) {
+        CAPTURE(slot.step);
+        HeldKeysRig rig;
+        rig.app.workspace.setWriting(false);
+        rig.click(slot);
+        const auto before = rig.app.editor.song();
+        Pointer pointer{*rig.tile("arpeggio_2")};
+        pointer.press();
+        pointer.moveBy(0, -30);
+        rig.settle();
+        const auto turned = rig.app.editor.song();
+        CHECK(turned != before);
+        rig.press(55);
+        rig.press(59);
+        pointer.moveBy(0, -30);
+        rig.settle();
+        CHECK(rig.shown("arpeggio_2") == "+4 st");
+        rig.letGo();
+        pointer.moveBy(0, -30);
+        pointer.release();
+        rig.settle();
+        CHECK(rig.app.editor.song() == turned);
+    }
+}
+
+TEST_CASE("the boxes of another instrument show its own pitches while a chord is held on the first one")
+{
+    HeldKeysRig rig;
+    rig.app.workspace.setWriting(false);
+    rig.instrument.addCopy();
+    const auto open = [&](int number) {
+        rig.instrument.open(number);
+        rig.settle();
+    };
+    open(1);
+    rig.press(55);
+    rig.press(59);
+    REQUIRE(rig.shown("arpeggio_2") == "+4 st");
+
+    open(2);
+    CHECK(rig.shownPitches() == pitchesOfSound);
+    CHECK(rig.tile("arpeggio_2")->getTitle() == "Arpeggiator Pitch 1");
+    rig.typeInto("arpeggio_2", "9");
+    CHECK(rig.shown("arpeggio_2") == "+9 st");
+    rig.instrument.setArpeggiator(false);
+    rig.settle();
+    CHECK_FALSE(rig.tile("arpeggio_2")->isEnabled());
+
+    open(1);
+    CHECK(rig.shown("arpeggio_2") == "+4 st"); // The keys are still down.
+    rig.letGo();
+    CHECK(rig.shownPitches() == pitchesOfSound);
+    rig.checkSoundIsAsBefore();
+}
+
+TEST_CASE("nobody can type into a box while it shows a chord that is held")
+{
+    HeldKeysRig rig;
+    rig.app.workspace.setWriting(false);
+    auto& box = *rig.tile("arpeggio_2");
+    typeKey(box, juce::KeyPress{juce::KeyPress::returnKey});
+    REQUIRE(box.isTyping());
+    rig.press(55);
+    CHECK(box.isTyping()); // One key is no chord.
+    rig.press(59);
+    CHECK_FALSE(box.isTyping());
+    for (const int key : {juce::KeyPress::returnKey, static_cast<int>('9')}) {
+        typeKey(box, juce::KeyPress{key, {}, static_cast<juce::juce_wchar>(key)});
+        CHECK_FALSE(box.isTyping());
+    }
+    rig.letGo();
+    typeKey(box, juce::KeyPress{juce::KeyPress::returnKey});
+    CHECK(box.isTyping());
+    rig.checkSoundIsAsBefore();
 }
