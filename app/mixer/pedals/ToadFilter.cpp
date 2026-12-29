@@ -42,6 +42,25 @@ juce::Path edgeOfGlass()
     return edge;
 }
 
+// Darker than the curve, which stands in front of it.
+void drawTones(juce::Graphics& g, const TonesOnPedal& tones)
+{
+    if (tones == TonesOnPedal{})
+        return;
+    const auto under = glass.getBottom() + 1; // So that silence leaves no line.
+    const auto left = placeOf(HeardTones::lowestHertz);
+    const auto width = (placeOf(HeardTones::highestHertz) - left) / static_cast<float>(tones.size());
+    juce::Path sound;
+    sound.startNewSubPath(glass.getX(), under);
+    sound.lineTo(glass.getX(), under - glass.getHeight() * tones.front());
+    for (size_t column = 0; column < tones.size(); ++column)
+        sound.lineTo(left + (static_cast<float>(column) + 0.5f) * width, under - glass.getHeight() * tones[column]);
+    sound.lineTo(glass.getRight(), under);
+    sound.closeSubPath();
+    g.setColour(juce::Colour{0xff1fb8a8}.withAlpha(0.75f));
+    g.fillPath(sound);
+}
+
 void drawCurve(juce::Graphics& g, const TrackFilter& filter, double sampleRate)
 {
     const juce::Colour line{0xffe3f25a};
@@ -55,8 +74,6 @@ void drawCurve(juce::Graphics& g, const TrackFilter& filter, double sampleRate)
     below.lineTo(glass.getBottomLeft());
     below.closeSubPath();
 
-    const juce::Graphics::ScopedSaveState withoutClip{g};
-    g.reduceClipRegion(edgeOfGlass());
     g.setColour(line.withAlpha(0.3f));
     g.fillPath(below);
     const auto draw = [&](juce::Colour colour, float width) {
@@ -159,8 +176,12 @@ std::shared_ptr<const PedalDesign> toadFilter()
     design.screen = {46, 33, 122, 26};
     const PedalPicture shine{{filterscreenshine_png, filterscreenshine_pngSize}};
     design.paintScreen = [shine](juce::Graphics& g, const Effect& effect, const SoundNow& sound) {
-        if (const auto* filter = std::get_if<TrackFilter>(&effect); filter != nullptr && filter->isOn)
+        if (const auto* filter = std::get_if<TrackFilter>(&effect); filter != nullptr && filter->isOn) {
+            const juce::Graphics::ScopedSaveState withoutClip{g};
+            g.reduceClipRegion(edgeOfGlass());
+            drawTones(g, sound.tones);
             drawCurve(g, *filter, sound.sampleRate);
+        }
         shine.draw(g, {46, 33});
     };
 

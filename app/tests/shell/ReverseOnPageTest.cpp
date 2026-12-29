@@ -116,7 +116,7 @@ TEST_CASE("Reverse changes nothing in the song, makes no Undo step, and stays on
 TEST_CASE("the app starts forwards the next time")
 {
     Rig first;
-    first.app.workspace.setReversed(true);
+    first.app.workspace.setReverse(Reverse::notes);
     Rig second{std::make_unique<juce::PropertySet>(first.app.settings)};
     CHECK_FALSE(second.app.workspace.isReversed());
     second.app.workspace.togglePlay();

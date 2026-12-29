@@ -75,10 +75,12 @@ public:
     using Rates = AmpRates;
 
     /// A few frames, each with all lanes. A sound of 1 is as loud as 0 dB. `amounts` is the share that comes out of the
-    /// amps, and the rest goes past them.
+    /// amps, and the rest goes past them. `loudest` rises to the loudest sample of that share. It is null when nobody
+    /// wants to know.
     struct Stretch {
         std::array<Lanes, mostFrames> sounds{};
         std::array<Lanes, mostFrames> amounts{};
+        Lanes* loudest = nullptr;
     };
 
     /// Changes the sounds where they are. There is one of the knobs for each frame.

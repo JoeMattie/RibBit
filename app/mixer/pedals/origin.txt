@@ -6,5 +6,5 @@ The sea behind the window of the reverb is drawn from numbers by a script of our
 Two more scripts of our own make reverb-water.svg, the outline of that window, and reverb-dark.png, the sea with its light out: make_water_outline.py and make_reverb_dark.py.
 The frogs on the screen of the pumper are our own as well: a script of our own draws them, point by point.
 The shadow over the doors of the gate, gate-window-shade.png, is drawn from numbers by a script of our own.
-The names compressor-name.png, reverb-name.png, pumper-name.png, drive-name.png, gate-name.png and maximizer-name.png are pictures of letters that we drew ourselves, without a font, too.
+The names compressor-name.png, reverb-name.png, pumper-name.png, drive-name.png, gate-name.png, maximizer-name.png and amp-name.png are pictures of letters that we drew ourselves, without a font, too.
 So is the name Milkshake on the tremolo. It is part of tremolo-body.jpg, and lit in tremolo-neon.jpg.

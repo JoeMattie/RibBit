@@ -110,4 +110,17 @@ bool HeardTones::update(const WatchedSound& sound, double sampleRate, Clock::tim
     return std::exchange(shown, levels) != levels;
 }
 
+TonesOnPedal tonesOnPedal(const HeardTones::Levels& levels)
+{
+    constexpr int inEach = HeardTones::columnCount / static_cast<int>(std::tuple_size_v<TonesOnPedal>);
+    TonesOnPedal tones;
+    auto from = levels.begin();
+    for (auto& tone : tones) {
+        const auto loudest = std::round(*std::max_element(from, from + inEach));
+        tone = std::clamp(1 - loudest / HeardTones::bottom, 0.0f, 1.0f);
+        from += inEach;
+    }
+    return tones;
+}
+
 } // namespace iconsequence::mixer

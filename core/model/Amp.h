@@ -11,7 +11,7 @@ using AmpMid = Bounded<struct AmpMidTag, 0, 100>;
 using AmpTreble = Bounded<struct AmpTrebleTag, 0, 100>;
 
 /// In halves of a decibel.
-using AmpVolume = Bounded<struct AmpVolumeTag, -24, 24>;
+using AmpVolume = Bounded<struct AmpVolumeTag, -24, 48>;
 
 /// Makes whole tracks sound as if they came out of a guitar amplifier with its loudspeaker. Each track goes through by
 /// itself.

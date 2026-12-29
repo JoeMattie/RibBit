@@ -44,4 +44,29 @@ void WatchedSound::add(std::span<const float> left, std::span<const float> right
     written.store(start + left.size(), std::memory_order_release);
 }
 
+void SoundToScreen::add(std::span<const float> left, std::span<const float> right) const
+{
+    for (WatchedSound* watcher : watchers)
+        if (watcher != nullptr)
+            watcher->add(left, right);
+}
+
+void WatchedSounds::handOverTo(WatchedSounds& other)
+{
+    const auto handOver = [](WatchedSound& from, WatchedSound& to) {
+        const std::optional<int> place = from.place();
+        from.watch(std::nullopt);
+        to.watch(place);
+    };
+    handOver(inLargeView, other.inLargeView);
+    for (std::size_t number = 0; number < onPedals.size(); ++number)
+        handOver(onPedals[number], other.onPedals[number]);
+}
+
+SoundToScreen WatchedSounds::watchersOf(std::size_t place)
+{
+    const auto ifWatched = [place](WatchedSound& sound) { return sound.isWatched(place) ? &sound : nullptr; };
+    return {ifWatched(inLargeView), ifWatched(onPedal(numberInRack(static_cast<int>(place)) - 1))};
+}
+
 } // namespace iconsequence

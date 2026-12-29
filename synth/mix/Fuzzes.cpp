@@ -29,7 +29,9 @@ constexpr float widestBelow = 0.28f;
 constexpr double secondsToGetLouder = 0.002;
 constexpr double secondsToGetQuieter = 0.12; // The gap stays wide for a moment when a note dies away.
 
-constexpr double secondsOfLoudness = 0.03;
+// With a longer one, a quiet note right after a loud one starts too loud. A shorter one moves within each wave of a
+// deep note, and changes how it sounds.
+constexpr double secondsOfLoudness = 0.015;
 constexpr float highsCount = 0.58f; // So much more than the rest, which makes 4 dB.
 constexpr float faintest = 1e-9f;   // Of the power of 0 dB. Below it, nothing is evened out.
 constexpr double restSeconds = 0.2;

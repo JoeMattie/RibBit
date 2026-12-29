@@ -170,7 +170,7 @@ void EqCurve::mouseDrag(const juce::MouseEvent& event)
 EqBand EqCurve::movedBy(EqBand band, juce::Point<float> distance) const
 {
     if (held->isForWidth) {
-        band.q = narrower(band.q, juce::roundToInt(-distance.y / dragForStepOfQ));
+        band.q = narrower(band.q, juce::roundToInt((distance.x - distance.y) / dragForStepOfQ)); // Right or up.
         return band;
     }
     band.frequency = point::timesHigher(band.frequency, plot().timesHigher(distance.x));
