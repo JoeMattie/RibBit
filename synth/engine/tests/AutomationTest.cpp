@@ -9,6 +9,7 @@
 #include <doctest/doctest.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <functional>
 #include <map>
@@ -559,6 +560,40 @@ TEST_CASE("own names mean the tracks of the row, so one pattern in two rows chan
     CHECK(isSame(sound, played(named, 10 * framesInStep)));
     CHECK(sound != played(withoutAutomation(song), 10 * framesInStep));
     CHECK(sound != played(onlyFirst, 10 * framesInStep));
+}
+
+TEST_CASE("notes can hold MUTE of four tracks and of one of them at once, and none of the two ends the other")
+{
+    Song song = ringingSong();
+    auto& notes = song.patterns[0].automation;
+    notes[{0, 2}].changes = {{"group.1.mute", "on"}, {"track.1.mute", "on"}};
+    using Heard = std::array<bool, 3>; // Tracks 1 and 2, and track 6, which is not one of the four.
+    Heard afterOne{};
+    SUBCASE("that of the four ends first")
+    {
+        notes[{0, 14}].changes = {{"group.1.mute", "off"}};
+        notes[{0, 22}].changes = {{"track.1.mute", "off"}};
+        afterOne = {false, true, true};
+    }
+    SUBCASE("that of the one ends first")
+    {
+        notes[{0, 14}].changes = {{"track.1.mute", "off"}};
+        notes[{0, 22}].changes = {{"group.1.mute", "off"}};
+        afterOne = {false, false, true};
+    }
+
+    const auto same = playable(song);
+    Recorder recorder;
+    recorder.player->play({0, 0});
+    const auto heardDuring = [&](int step) {
+        recorder.record(*same, step * framesInStep - recorder.frames());
+        recorder.record(*same, framesInStep);
+        return Heard{recorder.levels.tracks[0] > 0, recorder.levels.tracks[1] > 0, recorder.levels.tracks[5] > 0};
+    };
+    CHECK(heardDuring(1) == Heard{true, true, true});
+    CHECK(heardDuring(12) == Heard{false, false, true});
+    CHECK(heardDuring(16) == afterOne);
+    CHECK(heardDuring(24) == Heard{true, true, true});
 }
 
 TEST_CASE("what a person changes while the song plays is heard at once, and holds until the next automation note")
