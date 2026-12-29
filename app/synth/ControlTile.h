@@ -91,6 +91,7 @@ private:
     void openChoices();
     void stopTyping(bool keepValue);
     void endDoubleTapInField();
+    juce::String howToTakeOut() const;
     void describe(const Shown&);
     double unitsForWholeRange() const;
     juce::Rectangle<int> valueBounds() const;

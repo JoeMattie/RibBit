@@ -46,26 +46,12 @@ void SliderBox::showZero(bool isShown)
         repaint();
 }
 
-void SliderBox::mouseDown(const juce::MouseEvent& event)
-{
-    if (isPressFromOther(event))
-        return;
-    isMoving = false;
-    slipped = {};
-    MixerSlider::mouseDown(event);
-}
-
 void SliderBox::mouseDrag(const juce::MouseEvent& event)
 {
     if (isFromOther(event))
         return;
-    const auto moved = event.position - event.mouseDownPosition;
-    const auto distance = moved.getDistanceFromOrigin();
-    if (!isMoving && distance < tapSlip)
-        return;
-    if (!std::exchange(isMoving, true))
-        slipped = moved * (tapSlip / distance); // Without a jump, and also a fast first movement counts.
-    MixerSlider::mouseDrag(event.withNewPosition(event.position - slipped));
+    if (const auto way = wayOf(event.position - event.mouseDownPosition, afterTap()))
+        MixerSlider::mouseDrag(event.withNewPosition(event.mouseDownPosition + *way));
 }
 
 void SliderBox::enablementChanged()

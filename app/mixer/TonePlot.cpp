@@ -19,6 +19,13 @@ TonePlot::TonePlot(juce::Rectangle<int> bounds)
 {
 }
 
+TonePlot TonePlot::withoutNumbers(juce::Rectangle<float> area)
+{
+    TonePlot plot{juce::Rectangle<int>{}};
+    plot.inside = area;
+    return plot;
+}
+
 float TonePlot::xOf(double hertz) const
 {
     return inside.getX() +

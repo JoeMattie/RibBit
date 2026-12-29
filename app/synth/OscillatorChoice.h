@@ -15,6 +15,8 @@ public:
     std::function<void()> onLeave = [] {};
     // The controls show another oscillator now. The song has not changed, so nothing else tells.
     std::function<void()> onOpen = [] {};
+    // Right before the values of an oscillator leave the automation note, so that a typed number still goes into it.
+    std::function<void()> beforeTakeOut = [] {};
 
     // Call when the song or the open instrument changed.
     void refresh();

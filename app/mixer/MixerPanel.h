@@ -100,9 +100,9 @@ private:
     void openLargeView(int place);
     bool closeLargeView();
     void openOrClose(int place);
-    void connect(mixer::LargeView&, int place);
-    void grabPoint(int place, const mixer::LargeView::Settings&);
-    void movePoint(mixer::LargeView&, int place, const mixer::LargeView::Settings&, const Effect&);
+    void connect(mixer::PointsOfEffect&, int place);
+    void grabPoint(mixer::PointsOfEffect&, int place, const mixer::PointsOfEffect::Settings&);
+    void movePoint(mixer::PointsOfEffect&, int place, const mixer::PointsOfEffect::Settings&, const Effect&);
     void takePointBack();
     void closeLargeViewUnlessItFits(const Song&);
     void move(const juce::Component& slider, const ControlName&, const ControlValue&);
@@ -163,7 +163,7 @@ private:
     const juce::Component* turned = nullptr; // By the wheel or the arrow keys, a moment ago.
     std::vector<HeardControls::Token> handOnTurned;
 
-    // What a hand on a point of a large view holds.
+    // What a hand on a point holds, in a large view or on the small screen of a pedal.
     struct Held {
         ControlName name;
         EffectControl control;
@@ -176,7 +176,9 @@ private:
         bool isBack = false; // At the start, after it had moved.
     };
     void putBack(Held&);
+    Effect asInHand(const mixer::PointsOfEffect&, Effect) const;
     std::vector<Held> heldAtPoint;
+    mixer::PointsOfEffect* pointsInHand = nullptr; // Where that point is.
 
     // Last, because a slider that is held when the panel closes still says that it was let go.
     mixer::MixerBoard board;
