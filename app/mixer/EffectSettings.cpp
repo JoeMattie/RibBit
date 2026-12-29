@@ -269,9 +269,14 @@ EffectButton filterType(TrackFilter::Type type, const char* name, const char* ex
 EffectKind filter()
 {
     using Type = TrackFilter::Type;
+    auto gain = setting<&TrackFilter::gain>("gain", "Gain",
+                                            "Makes what comes out of the filter louder again. For a track at 50%, only "
+                                            "the half that goes through",
+                                            gainText);
+    gain.afterDoubleClick = 0;
     EffectKind result{
         "Filter",
-        TrackFilter{},
+        TrackFilter{.gain = FilterGain{5}}, // As much as it takes away from most sounds at its usual Cutoff.
         {
             {{},
              {filterType(Type::low, "Low", "Lets everything below Cutoff through."),
@@ -280,10 +285,7 @@ EffectKind filter()
             {{frequency<&TrackFilter::cutoff>("cutoff", "Cutoff", "Where the filter begins to make sounds quieter")}},
             {{setting<&TrackFilter::resonance>("resonance", "Resonance",
                                                "Makes what is near Cutoff louder, up to a whistle", percent)}},
-            {{setting<&TrackFilter::gain>("gain", "Gain",
-                                          "Makes what comes out of the filter louder again. For a track at 50%, only "
-                                          "the half that goes through",
-                                          gainText)}},
+            {{gain}},
         },
         "Tracks go through this effect"};
     result.width = toadFilterWidth;

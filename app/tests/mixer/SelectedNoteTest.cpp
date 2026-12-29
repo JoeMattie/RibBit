@@ -151,13 +151,13 @@ TEST_CASE("a setting of an effect that a selected note changes goes into the not
     CHECK(rig.changeAt(place, "effect.3.filter.cutoff") == ControlValue{500.0});
 
     // What the note shows does not get into the song along with something else.
-    const TrackFilter usual;
+    auto expected = std::get<TrackFilter>(mixer::kindOf(TrackFilter{})->usual); // As it came from the list.
     FaderMouse{resonance}.turnWheel(1);
-    const Resonance higher{usual.resonance.value() + 1};
-    CHECK(rig.app.editor.song().effects[1] == Effect{TrackFilter{.resonance = higher}});
+    expected.resonance = Resonance{expected.resonance.value() + 1};
+    CHECK(rig.app.editor.song().effects[1] == Effect{expected});
     click(*rig.panel, "FX 2 Filter High");
-    CHECK(rig.app.editor.song().effects[1] ==
-          Effect{TrackFilter{.type = TrackFilter::Type::high, .resonance = higher}});
+    expected.type = TrackFilter::Type::high;
+    CHECK(rig.app.editor.song().effects[1] == Effect{expected});
 
     rig.workspace.tapSlot(empty);
     rig.deliverChanges();
