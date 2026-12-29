@@ -124,6 +124,10 @@ constexpr std::array<EffectControl, effectControlCount> all{
     control<&Compressor::attack>("compressor", "attack_ms", SlideBy::octaves),
     control<&Compressor::release>("compressor", "release_ms", SlideBy::octaves),
     control<&Compressor::gain>("compressor", "gain", SlideBy::even, 2),
+    choice<&TubeDrive::isOn, offAndOn>("tube_drive", "on", tubeDriveVersion),
+    control<&TubeDrive::drive>("tube_drive", "drive", SlideBy::even, 1, tubeDriveVersion),
+    control<&TubeDrive::tone>("tube_drive", "tone", SlideBy::even, 1, tubeDriveVersion),
+    control<&TubeDrive::volume>("tube_drive", "volume", SlideBy::even, 2, tubeDriveVersion),
     choice<&Pumper::isOn, offAndOn>("pumper", "on", pumperVersion),
     ofPumper<&Pumper::depth>("depth", SlideBy::even),
     ofPumper<&Pumper::steps>("speed_steps", SlideBy::jump),
@@ -134,6 +138,10 @@ constexpr std::array<EffectControl, effectControlCount> all{
     ofPumper<&Pumper::release>("release", SlideBy::even),
     ofPumper<&Pumper::shape>("shape", SlideBy::even),
     ofPumper<&Pumper::shift>("shift", SlideBy::even),
+    choice<&Maximizer::isOn, offAndOn>("maximizer", "on", maximizerVersion),
+    control<&Maximizer::loudness>("maximizer", "loudness", SlideBy::even, 2, maximizerVersion),
+    control<&Maximizer::ceiling>("maximizer", "ceiling", SlideBy::even, 2, maximizerVersion),
+    control<&Maximizer::release>("maximizer", "release_ms", SlideBy::octaves, 1, maximizerVersion),
 };
 
 } // namespace

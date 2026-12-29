@@ -1,14 +1,15 @@
 #pragma once
 
 #include "LargeView.h"
+#include "MasterStrip.h"
 #include "TrackStrip.h"
 #include "synth/mix/Mixer.h"
 
 namespace iconsequence::mixer {
 
 // The part of the mixer over the grid: the strips of all tracks and Master, with the names of the places of the rack
-// beside the sends. The picture of one effect can take the place of the sends to all others. All FX, above Master, is
-// the way back from it.
+// beside the sends. The picture of one effect can take the place of the sends to all others, and of the effects of
+// Master. All FX, above the fader of Master, is the way back from it.
 class MixerBoard final : public juce::Component {
 public:
     MixerBoard();
@@ -19,7 +20,8 @@ public:
     // come and go while the song plays. Call it before show().
     void findUsedPlaces(const Song&);
     void showMeters(const MeterPlaces&);
-    // Of the effect in this place. Without All FX when there is another way back beside the settings of that effect.
+    // Of the effect in this place, which counts as in PlaceOfEffect.h. Without All FX when there is another way back
+    // beside the settings of that effect.
     void showPicture(juce::Component&, int place, bool hasWayBack);
     void showAllSends(); // Takes the picture away.
     bool hasFocusAtPicture() const;
@@ -28,10 +30,10 @@ public:
 
     // Whether the names of the places lead to their effects. They need to only while not all of these are in view.
     void linkNames(bool);
-    std::function<void(int place)> onShowEffect = [](int) {};
+    std::function<void(int place)> onShowEffect = [](int) {}; // Also one of Master.
 
     const juce::OwnedArray<TrackStrip>& strips() const { return tracks; }
-    VolumeControl& masterStrip() { return master; }
+    MasterStrip& masterStrip() { return master; }
 
     void paint(juce::Graphics&) override;
     void resized() override;
@@ -40,7 +42,7 @@ private:
     // Lies over the name of a place, which the board draws.
     class NameLink final : public juce::Button {
     public:
-        explicit NameLink(int number);
+        explicit NameLink(int place);
         void paintButton(juce::Graphics&, bool isHovered, bool isPressed) override;
     };
 
@@ -52,7 +54,7 @@ private:
     juce::OwnedArray<NameLink> links;
     bool areNamesLinks = false;
     juce::TextButton wayBack;
-    VolumeControl master;
+    MasterStrip master;
     EffectPlaces shownEffects;
     std::array<bool, effectPlaceCount> isPlaceUsed{};
     juce::Component* picture = nullptr;

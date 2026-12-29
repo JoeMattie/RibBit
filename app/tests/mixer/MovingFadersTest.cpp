@@ -538,10 +538,14 @@ TEST_CASE("all that automation can move in the mixer moves, also after an edit, 
     REQUIRE(rig.workspace.change(setEffect(3, Reverb{})));
     REQUIRE(rig.workspace.change(setEffect(4, Compressor{})));
     REQUIRE(rig.workspace.change(setEffect(5, Eq{})));
+    REQUIRE(rig.workspace.change(setEffect(2, TubeDrive{})));
     REQUIRE(rig.workspace.change(setEffect(6, Pumper{})));
     REQUIRE(rig.workspace.change(setEffect(7, TrackFilter{})));
     const auto all = changesOfAll(rig.app.editor.song());
-    REQUIRE(all.size() == trackCount * (3 + effectPlaceCount) + 1 + effectControlCount); // One effect of each kind.
+    // One effect of each kind that can stand in the rack.
+    const auto ofRack = std::ranges::count_if(
+        effectControls(), [](const EffectControl& control) { return !control.valueIn(Maximizer{}); });
+    REQUIRE(static_cast<int>(all.size()) == trackCount * (3 + effectPlaceCount) + 1 + static_cast<int>(ofRack));
     // They are too many for one note.
     const auto middle = std::next(all.begin(), std::ssize(all) / 2);
     rig.putNote(2, ControlChanges(all.begin(), middle));

@@ -33,4 +33,10 @@ void PeaksBetween::raise(std::span<float> levels, std::span<const float> sound)
     std::copy_n(samples.begin() + static_cast<std::ptrdiff_t>(sound.size()), reach - 1, samples.begin());
 }
 
+void PeaksBetween::turnDown(float gain)
+{
+    for (float& sample : samples)
+        sample *= gain;
+}
+
 } // namespace iconsequence

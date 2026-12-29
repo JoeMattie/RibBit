@@ -45,7 +45,7 @@ struct Desk {
 
     MixSettings settingsWith(const FaderPlaces& faders) const
     {
-        return {faders, rackOf(song), framesPerStep(song.tempo, sampleRate)};
+        return {faders, rackOf(song), framesPerStep(song.tempo, sampleRate), chainOf(song.masterEffects)};
     }
 
     Song song;
@@ -474,4 +474,100 @@ TEST_CASE("the limiter does not bend a steady loud tone")
     const float factor = desk.left[22050 + 110] / static_cast<float>(toneOf(22050 + 22));
     for (int frame = 22050; frame < 44100; ++frame)
         REQUIRE(std::abs(desk.left[frame] - factor * static_cast<float>(toneOf(frame - 88))) < 0.05f);
+}
+
+TEST_CASE("the effects of Master change all tracks together, before the master volume")
+{
+    const auto loud = [](int frame) { return 0.4 * toneOf(frame); };
+    Desk plain(2000);
+    const Levels dry = plain.mix(loud);
+    Desk full(2000);
+    full.song.masterEffects[2] = Compressor{.threshold = CompressorThreshold{-20}, .attack = CompressorAttack{1}};
+    Desk half(2000);
+    half.song.masterEffects = full.song.masterEffects;
+    half.master = Volume{50};
+
+    const Levels squashed = full.mix(loud);
+    CHECK(squashed.song < 0.8f * dry.song);
+    CHECK(squashed.tracks == dry.tracks);
+    CHECK(half.mix(loud).song == squashed.song / 2);
+    for (std::size_t frame = 0; frame < half.left.size(); ++frame)
+        REQUIRE(half.left[frame] == full.left[frame] / 2);
+}
+
+TEST_CASE("0 dB of a compressor on Master is the top of its meter")
+{
+    const auto meterAt = [](double decibels) {
+        Desk desk(8000);
+        const float open = Desk(8000).mix([](int) { return 1.0; }).song;
+        desk.song.masterEffects[0] = Compressor{.threshold = CompressorThreshold{-12},
+            .ratio = CompressorRatio{CompressorRatio::highest},
+            .attack = CompressorAttack{1},
+            .gain = CompressorGain{0}};
+        const double loudness = std::pow(10.0, decibels / 20) * Limiter::ceiling / open;
+        desk.mix([&](int) { return loudness; });
+        return 20 * std::log10(metersOf(desk.mix([&](int) { return loudness; })).master);
+    };
+    CHECK(meterAt(-13) == doctest::Approx(-13).epsilon(0.001));
+    CHECK(meterAt(-2) == doctest::Approx(-11.5).epsilon(0.05)); // 20:1 leaves half a decibel of ten.
+}
+
+TEST_CASE("the metronome's click goes past the effects of Master")
+{
+    Desk desk(2000);
+    desk.song.masterEffects[0] = TrackFilter{.type = TrackFilter::Type::high, .cutoff = Cutoff{18000}};
+    const std::vector<float> click(2000, 0.4f);
+    desk.mixer.mix(desk.settingsNow(),
+        desk.buffers.blocks(2000),
+        desk.silence.blocks(2000),
+        {desk.left, desk.right},
+        {click, Volume{100}});
+    CHECK(desk.left.back() == 0.4f);
+}
+
+TEST_CASE("behind a maximizer, the metronome's click is as late as the song")
+{
+    constexpr int frames = 4000;
+    const auto mixWith = [](int maximizers) {
+        Desk desk(frames);
+        std::fill_n(desk.song.masterEffects.begin(), maximizers, Maximizer{.loudness = MaximizerLoudness{0}});
+        std::vector<float> click(1000, 0);
+        click.resize(frames, 0.25f);
+        desk.mixer.mix(desk.settingsNow(),
+            desk.buffers.blocks(frames),
+            desk.silence.blocks(frames),
+            {desk.left, desk.right},
+            {click, Volume{100}});
+        CHECK(desk.mixer.delayFrames(chainOf(desk.song.masterEffects)) == 88 + maximizers * 132); // 2 and 3 ms.
+        const auto first = std::ranges::find_if(desk.left, [](float sample) { return sample != 0; });
+        REQUIRE(first != desk.left.end());
+        CHECK(*first == 0.25f);
+        const auto framesBefore = first - desk.left.begin();
+        CHECK_FALSE(desk.mixer.isAtRest()); // The last of the click is still to come.
+        desk.mix([](int) { return 0; });
+        CHECK(desk.mixer.isAtRest());
+        return framesBefore;
+    };
+    for (const int maximizers : {0, 1, 4})
+        CHECK(mixWith(maximizers) == 1000 + 88 + maximizers * 132);
+}
+
+TEST_CASE("echoes of the tracks that are ended go through the effects of Master to their last sample")
+{
+    Desk desk(2000);
+    desk.song.effects[0] = Delay{.left = EchoSteps{1}, .right = EchoSteps{1}, .highCut = HighCut{HighCut::highest}};
+    desk.settings[0].sends[0] = Volume{100};
+    desk.song.masterEffects[1] = TrackFilter{.type = TrackFilter::Type::high, .cutoff = Cutoff{2000}};
+    for (int block = 0; block < 12; ++block)
+        desk.mix([](int) { return 0.5; });
+    REQUIRE(std::abs(desk.left.back()) < 0.001f); // The filter leaves nothing of a steady sound.
+    SUBCASE("in the same song") { desk.mixer.endEffects(); }
+    SUBCASE("because another song is opened") { desk.mixer.leaveSong(); }
+    CHECK_FALSE(desk.mixer.isSilent());
+    desk.mix([](int) { return 0.5; });
+    const std::span<const float> end = std::span(desk.left).subspan(100);
+    float loudest = 0;
+    for (const float sample : end)
+        loudest = std::max(loudest, std::abs(sample));
+    CHECK(loudest < 0.01f);
 }

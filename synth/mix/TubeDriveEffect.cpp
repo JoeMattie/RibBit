@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <functional>
 #include <span>
 
 namespace iconsequence {
@@ -36,9 +37,12 @@ bool hasSound(const StereoBlock& track)
 
 } // namespace
 
-TubeDriveEffect::TubeDriveEffect(double sampleRateToUse)
-    : moveFrames(static_cast<int>(moveSeconds * sampleRateToUse)), full(fullLevel), rates(sampleRateToUse)
+TubeDriveEffect::TubeDriveEffect(double sampleRateToUse) : TubeDriveEffect(sampleRateToUse, fullLevel) {}
+
+TubeDriveEffect::TubeDriveEffect(double sampleRateToUse, float levelOfZero)
+    : moveFrames(static_cast<int>(moveSeconds * sampleRateToUse)), rates(sampleRateToUse)
 {
+    full.fill(levelOfZero);
     drive.jumpTo(settings.drive.now);
     tone.jumpTo(settings.tone.now);
     volume.jumpTo(settings.volume.now);
@@ -53,10 +57,7 @@ void TubeDriveEffect::follow(const HeardTubeDrive& wanted, const Amounts& amount
         tone.follow(withinRange<TubeDriveTone>(wanted.tone), moveFrames);
         volume.follow(withinRange<TubeDriveVolume>(wanted.volume, 2), moveFrames);
     }
-    bool isAnyUsed = false;
-    for (std::size_t track = 0; track < inside.size(); ++track)
-        isAnyUsed = isAnyUsed || isUsed(track);
-    if (!isAnyUsed) // Nobody can hear a jump.
+    if (!isAnyUsed()) // Nobody can hear a jump.
         arrive();
     moveTo(amounts);
     isIn = true;
@@ -71,12 +72,13 @@ void TubeDriveEffect::leave()
 void TubeDriveEffect::moveTo(const Amounts& amounts)
 {
     for (std::size_t track = 0; track < amounts.size(); ++track) {
-        const float isInside = amounts[track].now != 0 ? 1.0f : 0.0f;
+        const float amount = std::min(std::max(0.0f, amounts[track].now), 1.0f); // 0 for something that is no number.
+        const float isInside = amount != 0 ? 1.0f : 0.0f;
         if (isNew) {
-            amountOf[track].jumpTo(amounts[track].now);
+            amountOf[track].jumpTo(amount);
             inside[track].jumpTo(isInside);
         } else {
-            amountOf[track].follow({amounts[track].now, amounts[track].slides && isIn}, moveFrames);
+            amountOf[track].follow({amount, amounts[track].slides && isIn}, moveFrames);
             inside[track].moveTo(isInside, moveFrames);
         }
     }
@@ -101,24 +103,25 @@ void TubeDriveEffect::letThrough(const TrackBlocks& tracks)
         Stretch stretch;
         stretch.frames = static_cast<std::size_t>(std::min(mostAtOnce, frames - done));
         for (std::size_t track = 0; track < tracks.size(); ++track)
-            stretch.tracks[track] = tracks[track].part(done, static_cast<int>(stretch.frames));
+            if (isUsed(track))
+                stretch.tracks[track] = tracks[track].part(done, static_cast<int>(stretch.frames));
         letThrough(stretch);
     }
 }
 
 void TubeDriveEffect::letThrough(Stretch& stretch)
 {
-    bool isAnyUsed = false;
+    bool isAny = false;
     for (std::size_t track = 0; track < trackCount; ++track) {
         Way& way = stretch.ways[track];
         way.isUsed = isUsed(track);
-        isAnyUsed = isAnyUsed || way.isUsed;
+        isAny = isAny || way.isUsed;
         for (std::size_t frame = 0; way.isUsed && frame < stretch.frames; ++frame) {
             way.inside[frame] = softly(inside[track].next());
             way.amount[frame] = amountOf[track].next();
         }
     }
-    if (!isAnyUsed && isSilent())
+    if (!isAny && isSilent())
         return;
     for (std::size_t frame = 0; frame < stretch.frames; ++frame) {
         if (!drive.isStill() || !tone.isStill() || !volume.isStill())
@@ -138,11 +141,12 @@ void TubeDriveEffect::letThrough(std::size_t row, const Stretch& stretch)
     if (!isNeeded)
         return; // Silence would come out.
 
-    const float toFull = full > 0 ? 1 / full : 0.0f;
     Tubes::Stretch lanes;
     for (std::size_t n = 0; n < tracksInRow; ++n) {
         const Way& way = stretch.ways[firstTrack + n];
         const StereoBlock& track = stretch.tracks[firstTrack + n];
+        const float zeroDecibels = full[firstTrack + n];
+        const float toFull = zeroDecibels > 0 ? 1 / zeroDecibels : 0.0f;
         for (std::size_t frame = 0; way.isUsed && frame < stretch.frames; ++frame) {
             lanes.sounds[frame][2 * n] = toFull * track.left[frame];
             lanes.sounds[frame][2 * n + 1] = toFull * track.right[frame];
@@ -157,15 +161,23 @@ void TubeDriveEffect::letThrough(std::size_t row, const Stretch& stretch)
         for (std::size_t frame = 0; way.isUsed && frame < stretch.frames; ++frame) {
             if (way.inside[frame] == 0)
                 continue; // Its samples stay as they are.
-            track.left[frame] = full * lanes.sounds[frame][2 * n];
-            track.right[frame] = full * lanes.sounds[frame][2 * n + 1];
+            track.left[frame] = full[firstTrack + n] * lanes.sounds[frame][2 * n];
+            track.right[frame] = full[firstTrack + n] * lanes.sounds[frame][2 * n + 1];
         }
     }
 }
 
-void TubeDriveEffect::turnDown(float gain)
+void TubeDriveEffect::turnDown(const std::array<float, trackCount>& gains)
 {
-    full *= gain;
+    std::ranges::transform(full, gains, full.begin(), std::multiplies{});
+}
+
+bool TubeDriveEffect::isAnyUsed() const
+{
+    for (std::size_t track = 0; track < inside.size(); ++track)
+        if (isUsed(track))
+            return true;
+    return false;
 }
 
 bool TubeDriveEffect::isSilent() const

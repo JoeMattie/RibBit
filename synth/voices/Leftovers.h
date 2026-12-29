@@ -18,6 +18,7 @@ public:
 
     void addTo(StereoBlock out, float gain = 1);
 
+    void clear() { framesLeft = 0; }
     bool isEmpty() const { return framesLeft == 0; }
 
 private:

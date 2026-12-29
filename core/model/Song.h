@@ -60,6 +60,7 @@ struct Song {
     std::array<TrackSettings, trackCount> tracks{};
     std::array<TrackGroupSettings, rowCount> trackGroups{}; ///< That of a track is at rowOf(track).
     EffectPlaces effects = usualEffects();
+    ChainPlaces masterEffects{}; ///< For all tracks and effects together, before the master volume.
     Volume masterVolume{100};
 
     /// Instrument number 1 is the first. A note may name a number that has no instrument yet: it is silent.

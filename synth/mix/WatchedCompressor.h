@@ -11,7 +11,7 @@ namespace iconsequence {
 
 /// What a compressor did with a short piece of sound.
 struct CompressedPiece {
-    float before = 0;   ///< How loud all together was, as the compressor measures it. 1 is 0 dB on a track.
+    float before = 0;   ///< How loud all together was, as the compressor measures it. 1 is 0 dB there.
     float squashed = 0; ///< The most that it took away, in decibels. Its Gain does not count.
     float after = 0;    ///< The loudest sample that came out, also with its Gain.
 
@@ -29,7 +29,7 @@ public:
     /// Before the sound begins, or while it rests.
     void prepare(double sampleRate);
 
-    /// From now on, the one in this place of the rack, or none. Screen's thread.
+    /// From now on, the one in this place, or none. They count as in SquashOfPlaces. Screen's thread.
     void watch(std::optional<int> place);
     /// The one that is watched. Screen's thread.
     std::optional<int> place() const;
