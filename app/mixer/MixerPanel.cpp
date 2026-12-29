@@ -99,6 +99,7 @@ MixerPanel::MixerPanel(AppContext& contextToUse, mixer::ShelfPositions& position
         addCard(place);
     addAndMakeVisible(racks);
     addAndMakeVisible(shelf);
+    followMovedEffects(); // Undo can have moved some while the mixer was closed. The row below remembers presets.
     showRack(Rack::tracks);
     shelf.onSlide = [this] { onShelf(shelf.rack()).position = shelf.position(); };
     shelf.onTouch = [this](size_t place) { touch(static_cast<int>(place)); };

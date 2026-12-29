@@ -251,6 +251,24 @@ TEST_CASE("the name of its preset and the keyboard go along with an effect, and 
     CHECK(rig.preset() == name);
 }
 
+TEST_CASE("the name of its preset is there again when a move is undone while the mixer is closed")
+{
+    DragPage rig;
+    rig.moveSlider("FX 5 Pumper Shape");
+    const auto name = rig.preset();
+    REQUIRE(name.endsWith("(changed)"));
+    rig.drag(4, 0);
+    REQUIRE(rig.shown() == "FX 1 Pumper");
+    rig.openOrCloseMixer();
+    rig.undo();
+    rig.openOrCloseMixer();
+    REQUIRE(rig.shown() == "FX 1 Delay");
+    for (int presses = 0; presses < 4; ++presses)
+        rig.press(test::next);
+    REQUIRE(rig.shown() == "FX 5 Pumper");
+    CHECK(rig.preset() == name);
+}
+
 TEST_CASE("the band on the pedal of an EQ and its large view go along when the EQ moves, also by Undo")
 {
     DragPage rig;
