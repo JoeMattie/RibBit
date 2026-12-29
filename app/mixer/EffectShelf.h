@@ -30,6 +30,7 @@ struct RackOnShelf {
 struct SongOnShelf {
     std::map<Rack, RackOnShelf> racks;
     std::array<std::optional<LastPreset>, allEffectPlaceCount> lastPresets{}; // See EffectPresets::inUse().
+    std::array<int, allEffectPlaceCount> chosenBands{};                       // Of an EQ, from 0. The pedal shows it.
 };
 using ShelfPositions = std::map<Identity, SongOnShelf>;
 
@@ -54,22 +55,18 @@ public:
     void show(const AllEffects&, ChangedBy);
     // Which effect is another one than on the shelf, also in a rack that nobody sees. Empty for several at once.
     std::optional<size_t> onlyChange(const AllEffects&) const;
+    const AllEffects& effects() const { return shown; } // As the last call of show() or showRack() had them.
 
-    // For another rack, and for another song with its own effects. Not while a large view has the room.
+    // For another rack, and for another song with its own effects.
     void showRack(Rack, const AllEffects&, int position);
     Rack rack() const { return shownRack; }
-
-    // For the large view of an effect, which takes the room of the others. The effect stands at the left end, and
-    // nothing slides. When all come back, they stand where they were, with this one as a whole in view.
-    void showOnly(size_t place, int width);
-    void showAll();
 
     bool canSlide() const { return row.getWidth() > getWidth(); }
     bool isInView(const EffectCard& card) const // Or a part of it.
     {
         return isVisible() && card.isVisible() && getViewArea().intersects(card.getBounds());
     }
-    int position() const { return only ? only->position : getViewPositionX(); }
+    int position() const { return getViewPositionX(); }
     void slideTo(int position); // Or as far as there is something. It can come before the shelf has a size.
     void glideTo(size_t place); // Takes a moment, so that the eye can follow. It ends with all of it in view.
     std::function<void()> onSlide = [] {};
@@ -119,12 +116,6 @@ private:
     AllEffects shown{};
     Rack shownRack = Rack::tracks;
     PlacesOnShelf places; // Of this rack.
-    struct Only {
-        size_t place;
-        int width;
-        int position; // Of the shelf, for when all come back.
-    };
-    std::optional<Only> only;
     std::optional<int> positionToCome; // Once the shelf has a size.
     int lastPosition = 0;
     struct Glide {

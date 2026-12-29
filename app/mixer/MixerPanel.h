@@ -27,9 +27,12 @@ namespace iconsequence {
 // The row above the settings names the effect that somebody touched last, and the preset that it has. The list of all
 // presets for it takes the place of the settings. It also shows where a preset goes that is being saved.
 //
-// An effect can have a large view. It takes the place of the sends to all others, and one with settings of its own also
-// the place of all other effects and of the choice between the racks. Only one is open at a time. It stays while a
-// person uses other effects, also those of another rack, so that one can watch it meanwhile.
+// An effect can have a large view. It takes the place of the sends to all others. Only one is open at a time. It stays
+// while a person uses other effects, also those of another rack, so that one can watch it meanwhile.
+//
+// The pedal of an effect with several bands shows one of them, and so does its large view. That band is no part of the
+// song: it is no step to undo, and no automation note holds it. A hand chooses it, or Undo when it changes another one.
+// While a hand holds a slider of the pedal, another band ends that drag. What it has changed stays, in its own band.
 class MixerPanel final : public juce::Component,
                          public PanelWithoutTitle,
                          public PanelOverGrid,
@@ -92,6 +95,9 @@ private:
     void move(const juce::Component& slider, const ControlName&, const ControlValue&);
     void putInto(int place, const Effect&);
     void putIntoStrip(int place, const Effect&);
+    int bandShownAt(int place) const;
+    void chooseBand(int place, int band);
+    void chooseBandChangedBy(const AllEffects& now);
     void showRack(Rack);
     void showEffect(int place);
     void linkNames();
@@ -110,7 +116,6 @@ private:
     void showSong();
     void showEffects(const Song&);
     void showOnShelf(mixer::EffectShelf::ChangedBy);
-    bool hidesShelf() const; // The large view.
     void moveWithSound();
     void followSquash(LiveEngine::Clock::time_point now);
     void showSquash();

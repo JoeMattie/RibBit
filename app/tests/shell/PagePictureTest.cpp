@@ -31,6 +31,8 @@ juce::Button& buttonThatSays(juce::Component& parent, const juce::String& text)
     juce::Button* found = nullptr;
     const std::function<void(juce::Component&)> search = [&](juce::Component& component) {
         for (auto* child : component.getChildren()) {
+            if (!child->isVisible()) // Such as the effects in a rack that is not on the shelf.
+                continue;
             if (auto* button = dynamic_cast<juce::Button*>(child); button && button->getButtonText() == text)
                 found = button;
             search(*child);
@@ -187,7 +189,7 @@ TEST_CASE("pictures of the two rows of controls: the mixer closed and open, the 
     REQUIRE(workspace.change(setMasterEffect(0, Compressor{})));
     rig.deliverChanges();
     rig.keepInEverySize("rows-mixer-master");
-    workspace.undo(); // It has a button Edit of its own.
+    REQUIRE(workspace.change(setMasterEffect(0, NoEffect{}))); // It has a button Edit of its own.
     rig.deliverChanges();
     pressText(*rig.page, "Edit");
     rig.keepInEverySize("rows-synth-open");

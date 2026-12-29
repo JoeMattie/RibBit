@@ -25,6 +25,7 @@
 #include "PlayButton.cpp"
 #include "RecordedKeys.cpp"
 #include "ShelfHotkeys.cpp"
+#include "ShortMessage.cpp"
 #include "SideCommands.cpp"
 #include "SilentNotes.cpp"
 #include "SongAside.cpp"
