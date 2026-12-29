@@ -280,6 +280,11 @@ TEST_CASE("equal patterns, places or sounds that change places are equal, but no
     reloaded.instruments[0].sound = Identity();
     CHECK(reloaded == song);
     CHECK_FALSE(haveSameIdentities(song, reloaded));
+
+    Song belongsElsewhere = song;
+    belongsElsewhere.instruments[0].origin = Identity();
+    CHECK(belongsElsewhere == song);
+    CHECK_FALSE(haveSameIdentities(song, belongsElsewhere));
 }
 
 TEST_CASE("a copy that did not get its own identity is a problem")

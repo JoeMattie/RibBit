@@ -116,11 +116,20 @@ void setInstrument(TrackSlots& slots, InstrumentNumber instrument)
 
 } // namespace
 
+SoundOrigin Song::originOf(const Instrument& instrument) const
+{
+    const auto found = std::ranges::find_if(origins.value, [&](const SoundOrigin& known) {
+        return known.sound == instrument.sound && known.origin == instrument.origin;
+    });
+    return found == origins.value.end() ? SoundOrigin{instrument.sound, instrument.origin} : *found;
+}
+
 bool haveSameIdentities(const Song& one, const Song& other)
 {
     return std::ranges::equal(one.order, other.order, {}, &Column::identity, &Column::identity)
         && std::ranges::equal(one.patterns, other.patterns, {}, &Pattern::identity, &Pattern::identity)
         && std::ranges::equal(one.instruments, other.instruments, {}, &Instrument::sound, &Instrument::sound)
+        && std::ranges::equal(one.instruments, other.instruments, {}, &Instrument::origin, &Instrument::origin)
         && one.effectPresets.value == other.effectPresets.value;
 }
 
