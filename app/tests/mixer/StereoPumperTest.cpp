@@ -1711,3 +1711,92 @@ TEST_CASE("the frogs keep the time of their song while the other one is in view"
     rig.hear(100);
     CHECK(areAlike(rig.frogs(), DancingRig::frogsAt(11)));
 }
+
+namespace {
+struct GlowingRig : DancingRig {
+    using DancingRig::DancingRig;
+
+    static double blueIn(const juce::Image& picture)
+    {
+        double all = 0;
+        for (int y = 0; y < picture.getHeight(); ++y)
+            for (int x = 0; x < picture.getWidth(); ++x)
+                all += picture.getPixelAt(x, y).getBlue();
+        return all;
+    }
+    // How strongly it shines, from 0 to 1.
+    double lightOf(juce::Rectangle<int> ring)
+    {
+        const auto alone = [&](float strength) {
+            mixer::EffectCard card{1};
+            card.setSize(mixer::stereoPumperWidth, 150);
+            card.show(pumper());
+            card.glow(strength);
+            return blueIn(card.createComponentSnapshot(ring, true, 2.0f));
+        };
+        const auto dark = alone(0);
+        return (blueIn(picture(ring)) - dark) / (alone(1) - dark);
+    }
+    bool shines(double wanted)
+    {
+        const auto isNear = [&](juce::Rectangle<int> ring) { return std::abs(lightOf(ring) - wanted) < 0.03; };
+        return isNear(ringOfDial) && isNear(ringOfPad);
+    }
+
+    static inline const juce::Rectangle<int> ringOfDial{60, 62, 16, 6}, ringOfPad{350, 32, 45, 45};
+};
+} // namespace
+
+TEST_CASE("the rings of the stereo glow with the beat of the song, whatever its Speed is")
+{
+    GlowingRig rig{Tempo{60}, Pumper{.steps = PumperSteps{16}}};
+    rig.hear(5);
+    CHECK(rig.shines(1));
+    juce::Rectangle<int> drawn;
+    rig.card().setCachedComponentImage(new test::WantsDrawing{drawn}); // The card owns it, and wants all drawn at once.
+    drawn = {};
+    rig.hear(500);
+    CHECK(drawn.contains(GlowingRig::ringOfDial));
+    CHECK(drawn.contains(GlowingRig::ringOfPad));
+    rig.card().setCachedComponentImage(nullptr);
+    CHECK(rig.shines(0.7));
+
+    SUBCASE("they are never dark, and have all their light on the next beat")
+    {
+        rig.hear(450);
+        CHECK(rig.shines(0.4));
+        rig.hear(50);
+        CHECK(rig.shines(1));
+    }
+    SUBCASE("after Stop, they shine evenly")
+    {
+        rig.app.workspace.togglePlay();
+        rig.hear(100);
+        CHECK(rig.shines(1));
+    }
+    SUBCASE("with less movement, they shine evenly")
+    {
+        rig.panel->showsLessMovement = [] { return true; };
+        rig.hear(100);
+        CHECK(rig.shines(1));
+    }
+    SUBCASE("while the effect is off, they are dark")
+    {
+        rig.panel->showsLessMovement = [] { return true; }; // The dial is in at once.
+        rig.set(Pumper{.isOn = false});
+        const auto off = rig.picture(GlowingRig::ringOfPad);
+        rig.panel->showsLessMovement = [] { return false; };
+        rig.hear(450);
+        CHECK(areAlike(rig.picture(GlowingRig::ringOfPad), off));
+    }
+}
+
+TEST_CASE("the rings of the stereo shine evenly in a song with more than three beats in a second")
+{
+    GlowingRig rig{Tempo{200}};
+    for (int look = 0; look < 8; ++look) {
+        rig.hear(50);
+        CAPTURE(rig.time);
+        CHECK(rig.shines(1));
+    }
+}

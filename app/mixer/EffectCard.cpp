@@ -24,6 +24,13 @@ int widthOfName(const juce::String& name)
     return juce::GlyphArrangement::getStringWidthInt(look::font::heading(), name) + spaceBehind;
 }
 
+// Nobody sees a smaller difference, and the pedal is drawn again for each.
+float roundedLight(float light)
+{
+    constexpr float kinds = 64;
+    return std::round(light * kinds) / kinds;
+}
+
 // The name and the kind side by side, in the middle of the room for both.
 std::pair<juce::Rectangle<int>, juce::Rectangle<int>> placesInMiddle(juce::Rectangle<int> room,
                                                                      const juce::String& name, const juce::String& kind)
@@ -251,6 +258,13 @@ void EffectCard::showPump(bool isPump)
         repaint(pedal->screen);
 }
 
+void EffectCard::glow(float strength)
+{
+    for (const auto* each : controls)
+        if (auto* parts = each->partsOfPedal())
+            parts->glow(roundedLight(strength));
+}
+
 void EffectCard::showRound(const HeardRound::Picture& round)
 {
     const bool isNew = std::exchange(sound.round, round) != round;
@@ -280,8 +294,7 @@ void EffectCard::swimOn(double seconds)
 
 void EffectCard::shine(float light)
 {
-    constexpr float steps = 64; // Nobody sees less.
-    const auto seen = std::round(light * steps) / steps;
+    const auto seen = roundedLight(light);
     const bool isNew = !juce::exactlyEqual(std::exchange(sound.neon, seen), seen);
     if (isNew && isSwitchedOn(shown) && pedal != nullptr && pedal->neon)
         repaint(pedal->neon->glow);

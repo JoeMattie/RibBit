@@ -59,6 +59,7 @@
 #include "VolumeSlider.cpp"
 #include "WavePicture.cpp"
 #include "WavePlot.cpp"
+#include "pedals/BeatGlow.cpp"
 #include "pedals/BoardEq.cpp"
 #include "pedals/DinerTremolo.cpp"
 #include "pedals/EditButton.cpp"
