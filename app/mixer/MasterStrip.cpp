@@ -35,7 +35,7 @@ void MasterStrip::PlaceButton::describe()
     }
     const auto what = getName() + " " + kind->name;
     setTitle("Show " + what + (isOn ? "" : ", off"));
-    setTooltip("Slides to the settings of " + what + (isOn ? "." : ", which is off."));
+    setTooltip("Shows the settings of " + what + (isOn ? "." : ", which is off."));
 }
 
 void MasterStrip::PlaceButton::paintButton(juce::Graphics& g, bool isHovered, bool isPressed)
@@ -65,8 +65,9 @@ MasterStrip::MasterStrip() : VolumeControl("Master", "Master volume", Song{}.mas
 
 void MasterStrip::press(PlaceButton& button, int place)
 {
+    onShowEffect(place);
     if (!button.isEmpty())
-        return onShowEffect(place);
+        return;
     const auto isStillEmpty = [this, &button] {
         beforePutIn();
         return button.isEmpty();
@@ -91,11 +92,6 @@ void MasterStrip::showPlaces(bool areShown)
     for (auto* button : places)
         button->setVisible(areShown);
     placeLabel(areShown ? 0 : TrackStrip::spaceForSends);
-}
-
-void MasterStrip::focusPlace(int place)
-{
-    places[numberOf(place) - 1]->grabKeyboardFocus();
 }
 
 bool MasterStrip::hasFocusAt(int place) const
