@@ -122,10 +122,18 @@ void store(ControlValues& settings, const ControlInfo& info, const OpenInstrumen
         store(settings, drawnWaveSetting, setting.drawnWave);
 }
 
+// The chord that held keys make with the instrument whose controls are shown. After another one was opened, the keys go
+// on with theirs.
+std::optional<Note> heldOnControls(const Workspace& workspace)
+{
+    const auto held = workspace.heldArpNote();
+    return held && held->instrument == workspace.instrument() ? held : std::nullopt;
+}
+
 // Whose chord the pitches of the arpeggiator show, if any. What somebody plays goes before what is chosen in the grid.
 std::optional<Note> shownArpNote(const Workspace& workspace)
 {
-    const auto held = workspace.heldArpNote();
+    const auto held = heldOnControls(workspace);
     return held ? held : workspace.chosenArpNote();
 }
 
@@ -286,7 +294,7 @@ std::optional<OpenInstrument::ArpNoteAt> OpenInstrument::arpNoteHere() const
 {
     if (!shownArpNote(workspace))
         return std::nullopt;
-    return ArpNoteAt{workspace.shownColumn().identity, workspace.cursor(), workspace.heldArpNote().has_value()};
+    return ArpNoteAt{workspace.shownColumn().identity, workspace.cursor(), heldOnControls(workspace).has_value()};
 }
 
 juce::String OpenInstrument::arpNoteName() const
@@ -302,7 +310,7 @@ bool OpenInstrument::showsArpNote(const ControlInfo& info) const
 
 bool OpenInstrument::showsHeldKeys(const ControlInfo& info) const
 {
-    return arpPitchOf(info) && workspace.heldArpNote();
+    return arpPitchOf(info) && heldOnControls(workspace);
 }
 
 std::optional<OpenInstrument::PitchOfNote> OpenInstrument::pitchOfNote(const ControlInfo& info) const
@@ -942,9 +950,15 @@ bool OpenInstrument::canChange(const ControlInfo& info) const
 {
     if (showsArpNote(info))
         return !isEmptySlot() && !workspace.isHalfDone();
+    // The panel shows the sound with one note alone. In the song, what earlier notes changed counts as well.
+    const auto canComeFromEarlierNote = [&](Control control) {
+        return goesIntoNote(info) && !isInNote(controlInfo(control));
+    };
     // While Arp is off, nobody hears the pitches of the arpeggiator. They still count as a part of the sound.
-    const auto isIdle = arpPitchOf(info) && !isArpeggiatorOn();
-    return !isIdle && canPlay(info) && matters(info, settingsWith(info, *shownSound(), oscillator()));
+    const auto isIdle = arpPitchOf(info) && !isArpeggiatorOn() && !canComeFromEarlierNote(Control::arpeggio);
+    if (isIdle || !canPlay(info))
+        return false;
+    return canComeFromEarlierNote(Control::waveform) || matters(info, settingsWith(info, *shownSound(), oscillator()));
 }
 
 bool OpenInstrument::canPlay(const ControlInfo& info) const

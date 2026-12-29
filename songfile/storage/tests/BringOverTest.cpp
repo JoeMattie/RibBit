@@ -135,7 +135,7 @@ Names missingIn(const BroughtOver& end)
 }
 
 /// Songs with everything that can make them difficult: the same name with the same and with other content, a name with
-/// a number that is taken, two equal files, subfolders, a folder outside Songs, and a sound.
+/// a number that is taken, two equal files, subfolders, a folder outside Songs, a sound and a preset.
 struct ManySongs : Rig {
     explicit ManySongs(bool toNewCopy)
     {
@@ -146,6 +146,7 @@ struct ManySongs : Rig {
         put(older, "Songs/Twin B.rib", "twins");
         put(older, "Songs/Band/2024/Deep.rib", "deep");
         put(older, "Sounds/Bass.bit", "a bass");
+        put(older, "Effects/Delay/Soft.pedal", "a preset");
         put(older, "Exports/Bus.wav", "an export");
         put(older, "Band/Tour.rib", "saved outside Songs");
         disk.put(noteIn(older.folder), savedInLine("Band"));
@@ -164,6 +165,7 @@ struct ManySongs : Rig {
         expect("Songs/Twin B.rib", "twins");
         expect("Songs/Band/2024/Deep.rib", "deep");
         expect("Sounds/Bass.bit", "a bass");
+        expect("Effects/Delay/Soft.pedal", "a preset");
         expect("Band/Tour.rib", "saved outside Songs");
     }
 
@@ -183,7 +185,7 @@ struct ManySongs : Rig {
         // What has the name of a song is a whole one.
         for (const fs::path& path : disk.filesIn(newer.folder)) {
             const std::string ending = textOf(path.extension());
-            if (ending != ".rib" && ending != ".bit")
+            if (ending != ".rib" && ending != ".bit" && ending != ".pedal")
                 continue;
             CAPTURE(path);
             const auto isThis = [&](const auto& each) { return each.second.contents == disk.at(path); };
