@@ -211,7 +211,8 @@ TEST_CASE("Escape brings back a setting of an effect exactly, also from between 
     eq.bands[1] = {.frequency = EqFrequency{441}, .gain = EqGain{-1}, .q = EqQ{17}};
     const Reverb reverb{.length = ReverbLength{2345}, .lowCut = LowCut{123}, .highCut = HighCut{4321}};
     const Compressor compressor{CompressorThreshold{-23}, CompressorRatio{7}, CompressorAttack{43},
-                                CompressorRelease{678}, CompressorGain{15}};
+                                CompressorRelease{678}, CompressorGain{15},     CompressorMix{43},
+                                CompressorSidechain{5}};
     const TubeDrive drive{TubeDriveAmount{23}, TubeDriveTone{34}, TubeDriveVolume{-5}};
     const Amp amp{AmpGain{23}, AmpBass{34}, AmpMid{45}, AmpTreble{56}, AmpVolume{-5}};
     const Fuzz fuzz{FuzzDrive{23}, FuzzAmount{34}, FuzzTone{45}, FuzzVolume{-5}};
@@ -233,6 +234,8 @@ TEST_CASE("Escape brings back a setting of an effect exactly, also from between 
         {"FX 4 Compressor Attack", compressor},
         {"FX 4 Compressor Release", compressor},
         {"FX 4 Compressor Gain", compressor},
+        {"FX 4 Compressor Mix", compressor},
+        {"FX 4 Compressor Sidechain", compressor},
         {"FX 4 Tube drive Drive", drive},
         {"FX 4 Tube drive Tone", drive},
         {"FX 4 Tube drive Volume", drive},
