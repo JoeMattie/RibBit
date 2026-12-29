@@ -266,6 +266,13 @@ void EffectCard::glow(float strength)
             parts->glow(roundedLight(strength));
 }
 
+void EffectCard::flash(float strength)
+{
+    for (const auto* each : controls)
+        if (auto* parts = each->partsOfPedal())
+            parts->flash(roundedLight(strength));
+}
+
 void EffectCard::showRound(const HeardRound::Picture& round)
 {
     const bool isNew = std::exchange(sound.round, round) != round;
@@ -464,12 +471,26 @@ void EffectCard::showDrag(const DraggedEffect* dragged)
     repaint();
 }
 
+void EffectCard::lightUp()
+{
+    constexpr int milliseconds = 500;
+    greenEdge.startTimer(milliseconds);
+    repaint();
+}
+
+void EffectCard::putOutLight()
+{
+    greenEdge.stopTimer();
+    repaint();
+}
+
 void EffectCard::paintOverChildren(juce::Graphics& g)
 {
     using Role = DraggedEffect::Role;
-    if (role != Role::canTake && role != Role::below)
+    if (role != Role::canTake && role != Role::below && !greenEdge.isTimerRunning())
         return;
-    const auto edge = getLocalBounds().toFloat().reduced(look::size::outline / 2);
+    const float thickness = greenEdge.isTimerRunning() ? 2 * look::size::outline : look::size::outline;
+    const auto edge = getLocalBounds().toFloat().reduced(thickness / 2);
     if (role == Role::below) {
         g.setColour(look::colour::boxFill.withAlpha(0.9f));
         g.fillRoundedRectangle(edge, look::size::corner);
@@ -478,7 +499,7 @@ void EffectCard::paintOverChildren(juce::Graphics& g)
         g.drawFittedText(namesOfDragged, getLocalBounds(), juce::Justification::centred, 2);
     }
     g.setColour(look::colour::active);
-    g.drawRoundedRectangle(edge, look::size::corner, look::size::outline);
+    g.drawRoundedRectangle(edge, look::size::corner, thickness);
 }
 
 void EffectCard::paintPedal(juce::Graphics& g)

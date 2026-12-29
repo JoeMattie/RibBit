@@ -22,6 +22,7 @@ struct TubeRig {
         LoudnessIntoDelays sound;
         sound.left[0] = loudness.left;
         sound.right[0] = loudness.right;
+        sound.heldBack[0] = heldBack;
         for (int time = 0; time < forMilliseconds; time += milliseconds) {
             now += std::chrono::milliseconds{milliseconds};
             echoes.follow(sound, now, delayOfDevice);
@@ -48,6 +49,7 @@ struct TubeRig {
 
     Delay delay{.left = EchoSteps{4}, .right = EchoSteps{6}, .repeats = Repeats{90}};
     double delayOfDevice = 0;
+    float heldBack = 0; // By Duck.
     EchoesForTheEye echoes;
     EchoesForTheEye::Clock::time_point now{std::chrono::seconds{1000}};
 };
@@ -122,4 +124,35 @@ TEST_CASE("there is a light for each echo that the tube shows, and none is left 
     rig.echoes.forget();
     rig.hear({}, 500);
     CHECK(rig.echoes.lightsOf(0, rig.delay, secondsOfStep).left == std::vector<float>(5, 0.0f));
+}
+
+TEST_CASE("with Ping-pong, the lights jump from side to side, also for a sound that is only on one side")
+{
+    TubeRig rig;
+    rig.delay.pingPong = true;
+    for (const auto& sound : {onBothSides, onTheLeft, LoudnessOfSides{0, 0.5f}}) {
+        const auto isAt = [&](int found, int expected) {
+            CAPTURE(found);
+            CHECK(std::abs(found - expected) <= milliseconds);
+        };
+        isAt(rig.shinesAfter(true, 0, sound), 400);
+        isAt(rig.shinesAfter(false, 0, sound), 1000);
+        isAt(rig.shinesAfter(true, 1, sound), 1400);
+        isAt(rig.shinesAfter(false, 1, sound), 2000);
+    }
+}
+
+TEST_CASE("an echo that Duck holds back stays dark, and the next one in the gap shines")
+{
+    TubeRig rig;
+    rig.hear({}, 100);
+    rig.hear(onBothSides);
+    rig.heldBack = 1;
+    rig.hear({}, 450);
+    CHECK(rig.light(true, 0) == 0); // It came 400 ms after the sound.
+    rig.heldBack = 0;
+    rig.hear({}, 100);
+    CHECK(rig.light(true, 0) == 0); // It does not come up later.
+    rig.hear({}, 270);
+    CHECK(rig.light(true, 1) == 1);
 }
