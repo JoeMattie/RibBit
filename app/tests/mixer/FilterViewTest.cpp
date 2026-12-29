@@ -149,7 +149,6 @@ TEST_CASE("the way from the large view of an EQ to that of a filter and back is 
     CHECK(rig.curveIfOpen() == nullptr);
     CHECK(rig.pictureOf<mixer::EqCurve>() != nullptr);
     CHECK(rig.app.engine.watchedSound().place() == 4);
-    rig.press("Back to all effects");
     rig.press("Edit FX 6");
     CHECK(rig.curve().getDescription() == "Low, Cutoff 300 Hz, Resonance 50%");
     CHECK(rig.app.engine.watchedSound().place() == 5);

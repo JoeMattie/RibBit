@@ -130,15 +130,14 @@ TEST_CASE("the large view of an EQ of four tracks changes its bands, hides all p
     RackRig rig;
     rig.change(setEffectAt(firstPlaceOf(Rack::group4) + 3, Eq{}));
     const auto& above = test::find(rig.board(), "Show Tracks 13-16 FX 4 EQ");
-    const auto& ofMaster = test::find(rig.board(), "Add an effect to Master 1");
+    const auto& ofMaster = test::find(rig.board(), "Add an effect to Master 2");
     REQUIRE(above.isShowing());
     rig.showRack("Tracks 13-16");
     rig.press("Edit Tracks 13-16 FX 4");
     CHECK_FALSE(above.isShowing());
     CHECK_FALSE(ofMaster.isShowing());
-    const auto title = rig.card("Tracks 13-16 FX 4").titleNow(); // In the narrow box beside the bands.
-    CHECK(juce::GlyphArrangement::getStringWidthInt(look::font::label(), title.nameOfKind) <= title.kind.getWidth());
-    test::FaderMouse{test::find<mixer::SliderBox>(*rig.panel, "Band 2 Gain")}.turnWheel(2);
+    CHECK(rig.namesOnShelf() == placesOf("Tracks 13-16"));
+    test::FaderMouse{test::find<mixer::SliderBox>(*rig.panel, "Tracks 13-16 FX 4 EQ Band 1 Gain")}.turnWheel(2);
     rig.settle();
     CHECK(effectOf(rig, 3, 4) != Effect{Eq{}});
     rig.press("Back to all effects");
