@@ -11,7 +11,7 @@ std::shared_ptr<const PedalDesign> glassDelay();
 
 // A filament of the tube. Those of the left side stand up from the middle of the tube, those of the right hang down.
 struct Filament {
-    int steps; // So long after the sound comes this echo.
+    double steps; // So long after the sound comes this echo.
     float x, height;
     float strength; // Beside the first echo, which has 1. Weaker ones are more orange.
 };

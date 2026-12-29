@@ -60,7 +60,8 @@ int versionFor(const Effect& effect)
         const int ofDuck = delay->duck == Delay{}.duck ? effectsVersion : duckVersion;
         const int ofPingPong = delay->pingPong ? pingPongVersion : effectsVersion;
         const int ofTape = delay->tape == Delay{}.tape ? effectsVersion : tapeVersion;
-        return std::max({ofDuck, ofPingPong, ofTape});
+        const int ofTimes = delay->left.isWhole() && delay->right.isWhole() ? effectsVersion : partsOfStepVersion;
+        return std::max({ofDuck, ofPingPong, ofTape, ofTimes});
     }
     if (const auto* reverb = std::get_if<Reverb>(&effect))
         return reverb->duck == Reverb{}.duck ? reverbVersion : duckVersion;
@@ -156,6 +157,7 @@ private:
 
     void text(std::string_view name, std::string_view value);
     void whole(std::string_view name, int value);
+    void steps(std::string_view name, StepLength value);
     void flag(std::string_view name, bool value);
     void colour(std::string_view name, const std::optional<OwnColour>& value);
 
@@ -360,8 +362,8 @@ void FileWriter::writeEffect(const Delay& delay)
     writeKind("delay", delay.isOn);
     json.name("settings");
     json.beginObject();
-    whole("left", delay.left.value());
-    whole("right", delay.right.value());
+    steps("left", delay.left);
+    steps("right", delay.right);
     whole("repeats", delay.repeats.value());
     whole("high_cut", delay.highCut.value());
     whole("volume", delay.volume.value());
@@ -665,10 +667,11 @@ void FileWriter::writeSetting(const SettingRule* rule, const ControlValue& value
         json.compact(drawnWaveText(*wave), mostSize);
     else if (const auto* choice = std::get_if<std::string>(&value))
         json.text(*choice);
-    else if (rule && rule->whole && rule->partsInOne == 1)
-        json.whole(std::llround(std::get<double>(value)));
+    else if (const double number = std::get<double>(value);
+             rule && ((rule->whole && rule->partsInOne == 1) || (rule->isStepLength && number == std::round(number))))
+        json.whole(std::llround(number));
     else
-        json.number(std::get<double>(value));
+        json.number(number);
 }
 
 void FileWriter::writePattern(const Pattern& pattern)
@@ -763,6 +766,16 @@ void FileWriter::text(std::string_view name, std::string_view value)
 {
     json.name(name);
     json.text(value);
+}
+
+/// Whole ones have no decimals, as they always had.
+void FileWriter::steps(std::string_view name, StepLength value)
+{
+    json.name(name);
+    if (value.isWhole())
+        json.whole(std::llround(value.inSteps()));
+    else
+        json.number(value.inSteps());
 }
 
 void FileWriter::whole(std::string_view name, int value)

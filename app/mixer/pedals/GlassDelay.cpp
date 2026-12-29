@@ -24,19 +24,56 @@ void forEachRing(float farthest, const Function& function)
         function(farthest * static_cast<float>(ring) / rings);
 }
 
-// All of them shine where nothing says how brightly each one does.
-void drawFilaments(juce::Graphics& g, const std::vector<Filament>& all, bool standUp, juce::Colour bright,
-                   juce::Colour weak, const std::vector<float>* lights)
+// How bright each filament of one side is, and in which colour.
+struct Shine {
+    juce::Colour bright, weak;
+    const std::vector<float>* lights; // Null where nothing says how brightly each one shines, so all of them do.
+
+    float lightOf(size_t echo) const
+    {
+        return lights == nullptr ? 1 : echo < lights->size() ? (*lights)[echo] : 0;
+    }
+    juce::Colour colourOf(const Filament& filament, float light) const
+    {
+        constexpr float weakest = 0.25f, inTheDark = 0.3f;
+        return weak.interpolatedWith(bright, std::max(0.0f, (filament.strength - weakest) / (1 - weakest)))
+            .withAlpha(inTheDark + (1 - inTheDark) * light);
+    }
+};
+
+// For echoes that follow each other so quickly that nobody could see one beside the other.
+void drawAsOneShape(juce::Graphics& g, const std::vector<Filament>& all, bool standUp, const Shine& shine)
 {
-    constexpr float weakest = 0.25f;
-    constexpr float inTheDark = 0.3f, leastGlow = 0.05f;
+    const float begin = all.front().x, end = all.back().x;
+    const float halfOfGap = (all[1].x - begin) / 2;
+    juce::ColourGradient colours{shine.colourOf(all.front(), shine.lightOf(0)), begin, 0,
+                                 shine.colourOf(all.back(), shine.lightOf(all.size() - 1)), end, 0, false};
+    juce::Path shape;
+    shape.startNewSubPath(begin - halfOfGap, middleOfTube);
+    for (size_t echo = 0; echo < all.size(); ++echo) {
+        const auto& each = all[echo];
+        shape.lineTo(each.x, middleOfTube + (standUp ? -each.height : each.height));
+        if (echo > 0 && echo + 1 < all.size())
+            colours.addColour((each.x - begin) / (end - begin), shine.colourOf(each, shine.lightOf(echo)));
+    }
+    shape.lineTo(end + halfOfGap, middleOfTube);
+    shape.closeSubPath();
+    g.setGradientFill(colours);
+    g.fillPath(shape);
+}
+
+void drawFilaments(juce::Graphics& g, const std::vector<Filament>& all, bool standUp, const Shine& shine)
+{
+    constexpr float leastGlow = 0.05f, leastGap = 2;
     const juce::Colour glow{0xffffc83c};
     // Where echoes follow each other quickly, thinner ones still stand apart.
     const float gap = all.size() > 1 ? all[1].x - all[0].x : tubeEnd - tubeBegin;
+    if (gap < leastGap)
+        return drawAsOneShape(g, all, standUp, shine);
     const float width = std::min(4.0f, gap * 0.7f);
     for (size_t echo = 0; echo < all.size(); ++echo) {
         const auto& each = all[echo];
-        const float light = lights == nullptr ? 1 : echo < lights->size() ? (*lights)[echo] : 0;
+        const float light = shine.lightOf(echo);
         const juce::Rectangle<float> wire{each.x - width / 2, middleOfTube - (standUp ? each.height : 0), width,
                                           each.height};
         if (light > leastGlow) {
@@ -45,18 +82,17 @@ void drawFilaments(juce::Graphics& g, const std::vector<Filament>& all, bool sta
                 g.fillRoundedRectangle(wire.expanded(wider), width / 2 + wider);
             });
         }
-        g.setColour(weak.interpolatedWith(bright, std::max(0.0f, (each.strength - weakest) / (1 - weakest)))
-                        .withAlpha(inTheDark + (1 - inTheDark) * light));
+        g.setColour(shine.colourOf(each, light));
         g.fillRoundedRectangle(wire, std::min(width, each.height) / 2);
     }
 }
 
 void drawEchoes(juce::Graphics& g, const Delay& delay, const std::optional<EchoLights>& lights)
 {
-    drawFilaments(g, filaments(delay, true), true, juce::Colour{0xffffff6e}, juce::Colour{0xffffad41},
-                  lights ? &lights->left : nullptr);
-    drawFilaments(g, filaments(delay, false), false, juce::Colour{0xffffffde}, juce::Colour{0xffffd682},
-                  lights ? &lights->right : nullptr);
+    drawFilaments(g, filaments(delay, true), true,
+                  {juce::Colour{0xffffff6e}, juce::Colour{0xffffad41}, lights ? &lights->left : nullptr});
+    drawFilaments(g, filaments(delay, false), false,
+                  {juce::Colour{0xffffffde}, juce::Colour{0xffffd682}, lights ? &lights->right : nullptr});
 }
 } // namespace
 
