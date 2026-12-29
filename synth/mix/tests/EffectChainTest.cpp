@@ -32,6 +32,7 @@ constexpr TrackFilter onlyHigh{.type = TrackFilter::Type::high, .cutoff = Cutoff
 constexpr Compressor strong{.threshold = CompressorThreshold{-30}, .ratio = CompressorRatio{CompressorRatio::highest}};
 constexpr TubeDrive dirty{.drive = TubeDriveAmount{80}};
 constexpr Amp cranked{.gain = AmpGain{80}};
+constexpr Fuzz torn{.drive = FuzzDrive{80}, .fuzz = FuzzAmount{60}};
 constexpr Gate atHalf{.threshold = GateThreshold{-6}, .hold = GateHold{GateHold::lowest}}; ///< Opens over about 0.4.
 constexpr Tremolo swaying{.steps = TremoloSteps{1}, .depth = TremoloDepth{100}, .shape = TremoloShape{100}};
 constexpr Maximizer calm{.loudness = MaximizerLoudness{0}}; ///< Lets everything here pass as it is, but late.
@@ -190,12 +191,15 @@ TEST_CASE("the sound goes through all places, from the first to the last")
     CHECK((Chain({NoEffect{}, NoEffect{}, strong, onlyHigh}).play(sound) == filterLast));
 }
 
-TEST_CASE("a tube drive makes the whole sound dirty, by the level that the chain has for 0 dB")
+TEST_CASE("a tube drive and a fuzz make the whole sound dirty, by the level that the chain has for 0 dB")
 {
     const Sound sound = tone(step);
     const Sound driven = through(TubeDriveEffect(sampleRate, zeroDecibels), dirty, sound);
     REQUIRE((driven != through(TubeDriveEffect(sampleRate, zeroDecibels / 2), dirty, sound)));
     CHECK((Chain({dirty}).play(sound) == driven));
+    const Sound fuzzy = through(FuzzEffect(sampleRate, zeroDecibels), torn, sound);
+    REQUIRE((fuzzy != through(FuzzEffect(sampleRate, zeroDecibels / 2), torn, sound)));
+    CHECK((Chain({torn}).play(sound) == fuzzy));
     CHECK((Chain({onlyHigh, dirty}).play(sound)
            == through(TubeDriveEffect(sampleRate, zeroDecibels), dirty, filtered(sound))));
 }
@@ -465,6 +469,7 @@ TEST_CASE("blocks of any size give the same sound")
     SUBCASE("with an EQ") {}
     SUBCASE("with a tube drive") { first = dirty; }
     SUBCASE("with an amp") { first = cranked; }
+    SUBCASE("with a fuzz") { first = torn; }
     SUBCASE("with a gate") { first = atHalf; }
     SUBCASE("with a tremolo") { first = swaying; }
     const Sound whole = playWith(longestBlock);
@@ -503,6 +508,8 @@ TEST_CASE("nothing jumps when an effect comes, goes, is switched over or makes w
                                   switchedOff(dirty),
                                   cranked,
                                   switchedOff(cranked),
+                                  torn,
+                                  switchedOff(torn),
                                   atHalf,
                                   switchedOff(atHalf),
                                   Gate{.threshold = GateThreshold{0}}, // Nothing here opens it.
@@ -522,7 +529,9 @@ TEST_CASE("nothing jumps when an effect comes, goes, is switched over or makes w
             second.insert(second.begin(), first.back());
             // Without an echo that may begin one step later, or the start of a reverb, which are no clicks.
             second.resize(1000);
-            CHECK(steepest(second) < 0.02f);
+            // A Fuzz makes one of its own edges where a level falls. In a tone of 220 Hz, each is four times as steep.
+            const bool isTorn = std::holds_alternative<Fuzz>(all[before]) || std::holds_alternative<Fuzz>(all[after]);
+            CHECK(steepest(second) < (isTorn ? 0.04f : 0.02f));
         }
 }
 
@@ -677,6 +686,10 @@ TEST_CASE("an end goes into what needs the whole sound together with the sound t
     SUBCASE("an amp") // For the same reason.
     {
         checkEndGoesInWithTheRest(cranked);
+    }
+    SUBCASE("a fuzz") // The same.
+    {
+        checkEndGoesInWithTheRest(torn);
     }
     SUBCASE("a gate") // The rest is too quiet to hold it open alone, so it would begin to shut too early.
     {

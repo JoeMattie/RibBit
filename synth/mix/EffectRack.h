@@ -6,6 +6,7 @@
 #include "synth/mix/DelayEffect.h"
 #include "synth/mix/EqEffect.h"
 #include "synth/mix/FilterEffect.h"
+#include "synth/mix/FuzzEffect.h"
 #include "synth/mix/GateEffect.h"
 #include "synth/mix/HeardEffects.h"
 #include "synth/mix/PumperEffect.h"
@@ -97,6 +98,7 @@ public:
             , gate(sampleRate)
             , tremolo(sampleRate)
             , amp(sampleRate)
+            , fuzz(sampleRate)
         {
         }
         /// `zeroDecibels` is the level that a person sees as 0 dB. For tracks, it is fullLevel.
@@ -109,6 +111,7 @@ public:
             , gate(sampleRate, zeroDecibels)
             , tremolo(sampleRate)
             , amp(sampleRate, zeroDecibels)
+            , fuzz(sampleRate, zeroDecibels)
         {
         }
 
@@ -131,11 +134,17 @@ public:
         void beginSteps() { eq.beginSteps(); }
         /// Whether it bends what goes through, or goes by how loud all of that is. Two sounds that go through one by
         /// one then do not add up to what both together would give.
-        bool needsWholeSound() const { return tubeDrive.isAnyUsed() || gate.isAnyUsed() || amp.isAnyUsed(); }
+        bool needsWholeSound() const
+        {
+            return tubeDrive.isAnyUsed() || gate.isAnyUsed() || amp.isAnyUsed() || fuzz.isAnyUsed();
+        }
         /// See EffectRack::goesBySteps().
         bool goesBySteps() const { return pumper.hasTracks() || tremolo.hasTracks(); }
         /// The other ones hold no sound.
-        bool isSilent() const { return filter.isSilent() && eq.isSilent() && tubeDrive.isSilent() && amp.isSilent(); }
+        bool isSilent() const
+        {
+            return filter.isSilent() && eq.isSilent() && tubeDrive.isSilent() && amp.isSilent() && fuzz.isSilent();
+        }
         bool isAtRest() const
         {
             return isSilent() && compressor.isAtRest() && pumper.isAtRest() && gate.isAtRest() && tremolo.isAtRest();
@@ -149,6 +158,7 @@ public:
         GateEffect gate;
         TremoloEffect tremolo;
         AmpEffect amp;
+        FuzzEffect fuzz;
     };
 
 private:
