@@ -121,6 +121,7 @@ private:
     Pumper readPumper(const std::string& part, JsonValue source);
     Gate readGate(const std::string& part, JsonValue source);
     Tremolo readTremolo(const std::string& part, JsonValue source);
+    Amp readAmp(const std::string& part, JsonValue source);
     Fuzz readFuzz(const std::string& part, JsonValue source);
     Maximizer readMaximizer(const std::string& part, JsonValue source);
     void readMaster();
@@ -416,6 +417,8 @@ Effect SongReader::readEffect(const std::string& part, FieldReader& fields)
         return withSwitch(readGate(part, fields.object("settings")));
     if (kind.text() == "tremolo")
         return withSwitch(readTremolo(part, fields.object("settings")));
+    if (kind.text() == "amp")
+        return withSwitch(readAmp(part, fields.object("settings")));
     if (kind.text() == "fuzz")
         return withSwitch(readFuzz(part, fields.object("settings")));
     if (kind.text() == "maximizer")
@@ -590,6 +593,21 @@ Tremolo SongReader::readTremolo(const std::string& part, JsonValue source)
     tremolo.stereo = fields.bounded("stereo", tremolo.stereo);
     notes.add(part, fields);
     return tremolo;
+}
+
+Amp SongReader::readAmp(const std::string& part, JsonValue source)
+{
+    Amp amp;
+    if (!source.exists())
+        return amp;
+    FieldReader fields(source, {"gain", "bass", "mid", "treble", "volume"});
+    amp.gain = fields.bounded("gain", amp.gain);
+    amp.bass = fields.bounded("bass", amp.bass);
+    amp.mid = fields.bounded("mid", amp.mid);
+    amp.treble = fields.bounded("treble", amp.treble);
+    amp.volume = readParts(fields, "volume", amp.volume, 2);
+    notes.add(part, fields);
+    return amp;
 }
 
 Fuzz SongReader::readFuzz(const std::string& part, JsonValue source)

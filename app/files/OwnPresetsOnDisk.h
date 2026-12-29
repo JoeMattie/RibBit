@@ -18,6 +18,9 @@ namespace iconsequence {
 struct OwnPlace {
     juce::File folder;
     juce::File inDocuments; // The same folder in AppFolders::homeInDocuments.
+    // For FileSaver, and for this list alone. The first one that looks there at the start goes on with the saves that a
+    // crash has cut short, and a list has to know which of its files still wait for that.
+    juce::File saves;
     int levelsBelowHome = 1;
     juce::String settings = {}; // Ends the names of the settings that are only about these files.
 };
@@ -64,6 +67,11 @@ public:
     bool areFinished() const override;
     void lookForNew() override;
     void newFilesGoTo(const juce::File& chosen) override;
+
+    // Called once at the start, when nobody can read the folder. It asks as for everything else. Lists that are in one
+    // folder can say it only once.
+    std::function<void(const Error&)> isNotReadable = [this](const Error& error) { sayItIsNotReadable(error); };
+    void sayItIsNotReadable(const Error&) const;
 
     // For tests, which have to wait for it, but not for the timer.
     bool isWorking() const { return background.isRunning(); }

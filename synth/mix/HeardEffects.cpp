@@ -128,6 +128,12 @@ constexpr std::array<void (*)(HeardEffect&, HeardValue), effectControlCount> wri
     write<&HeardTremolo::depth>,
     write<&HeardTremolo::shape>,
     write<&HeardTremolo::stereo>,
+    write<&HeardAmp::isOn>,
+    write<&HeardAmp::gain>,
+    write<&HeardAmp::bass>,
+    write<&HeardAmp::mid>,
+    write<&HeardAmp::treble>,
+    write<&HeardAmp::volume, 2>,
     write<&HeardFuzz::isOn>,
     write<&HeardFuzz::drive>,
     write<&HeardFuzz::fuzz>,
@@ -226,6 +232,16 @@ HeardPumper asHeard(const Pumper& pumper)
         .shape = valueOf(pumper.shape),
         .shift = valueOf(pumper.shift),
         .isOn = pumper.isOn};
+}
+
+HeardAmp asHeard(const Amp& amp)
+{
+    return {.gain = valueOf(amp.gain),
+        .bass = valueOf(amp.bass),
+        .mid = valueOf(amp.mid),
+        .treble = valueOf(amp.treble),
+        .volume = halvesOf(amp.volume),
+        .isOn = amp.isOn};
 }
 
 HeardFuzz asHeard(const Fuzz& fuzz)

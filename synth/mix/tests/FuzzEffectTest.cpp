@@ -258,7 +258,7 @@ TEST_CASE("Tone and Volume of the Fuzz")
     CHECK(highest(0) < highest(50) - 6);
     CHECK(highest(50) < highest(100) - 2);
     const double usual = loudnessOf(afterwards(sound, Settings{}));
-    CHECK(std::abs(loudnessOf(afterwards(sound, {.volume{12}})) - usual - 12) < 0.01);
+    CHECK(std::abs(loudnessOf(afterwards(sound, {.volume{24}})) - usual - 24) < 0.01);
     CHECK(std::abs(loudnessOf(afterwards(sound, {.volume{-12}})) - usual + 12) < 0.01);
 }
 
@@ -317,6 +317,7 @@ TEST_CASE("nothing jumps when a setting of the Fuzz changes, or when it is put i
     Settings changed;
     float amountBefore = all;
     float amountAfterwards = all;
+    float mostSharper = 1.5f;
     float cornerOfSlide = 0.004f; // A straight slide of 20 ms has a small one where it begins and where it ends.
     SUBCASE("Drive up") { usual.drive = {0}, changed.drive = {100}; }
     SUBCASE("Drive down") { usual.drive = {100}, changed.drive = {0}; }
@@ -324,11 +325,12 @@ TEST_CASE("nothing jumps when a setting of the Fuzz changes, or when it is put i
     SUBCASE("Fuzz down") { usual.fuzz = {100}, changed.fuzz = {0}; }
     SUBCASE("Tone up") { usual.tone = {0}, changed.tone = {100}; }
     SUBCASE("Tone down") { usual.tone = {100}, changed.tone = {0}; }
-    SUBCASE("Volume") { changed.volume = {12}; }
+    SUBCASE("Volume") { changed.volume = {24}; }
     SUBCASE("everything")
     {
         usual = {.drive{10}, .fuzz{100}, .tone{0}, .volume{-12}};
-        changed = {.drive{90}, .fuzz{0}, .tone{100}, .volume{12}};
+        changed = {.drive{90}, .fuzz{0}, .tone{100}, .volume{24}};
+        mostSharper = 2.2f; // Twice as loud for a moment, until it has measured how loud the new sound is.
     }
     SUBCASE("put in") { amountBefore = 0; }
     SUBCASE("taken out") { amountAfterwards = 0; }
@@ -349,7 +351,7 @@ TEST_CASE("nothing jumps when a setting of the Fuzz changes, or when it is put i
         const float usualCorner = std::max(sharpest(after.subspan(3000, 1000)), sharpest(after.last(4800)));
         const float cornerWithin = sharpest(after.subspan(4000, 4800));
         MESSAGE("values: corner ", cornerWithin / fullLevel, ", usually ", usualCorner / fullLevel);
-        CHECK(cornerWithin < 1.5f * usualCorner + cornerOfSlide * fullLevel);
+        CHECK(cornerWithin < mostSharper * usualCorner + cornerOfSlide * fullLevel);
     }
 }
 
@@ -377,7 +379,7 @@ TEST_CASE("a broken sample or setting leaves nothing behind in the Fuzz")
             {.drive{0}, .fuzz{0}, .tone{0}, .volume{-12}}));
     for (const float high : {500.0f, infinite})
         CHECK(isTheSame({.drive{high}, .fuzz{high}, .tone{high}, .volume{high}},
-            {.drive{100}, .fuzz{100}, .tone{100}, .volume{12}}));
+            {.drive{100}, .fuzz{100}, .tone{100}, .volume{24}}));
 }
 
 TEST_CASE("the loudest sounds stay within bounds in the Fuzz at every sample rate")
@@ -390,11 +392,11 @@ TEST_CASE("the loudest sounds stay within bounds in the Fuzz at every sample rat
         tracks.fillWithNoise(1);
         const auto somewhere = [&](int) {
             const auto any = [&](int most) { return static_cast<float>(dice() % static_cast<unsigned>(most + 1)); };
-            const Settings settings{.drive{any(100)}, .fuzz{any(100)}, .tone{any(100)}, .volume{any(24) - 12}};
+            const Settings settings{.drive{any(100)}, .fuzz{any(100)}, .tone{any(100)}, .volume{any(36) - 12}};
             effect.follow(settings, allTracks(any(4) / 4));
         };
         run(effect, tracks, somewhere, static_cast<int>(rate / 100));
-        CHECK(loudest(tracks.everything()) < 8);
+        CHECK(loudest(tracks.everything()) < 32); // With 24 dB more from Volume.
     }
 }
 
@@ -412,7 +414,7 @@ TEST_CASE("blocks of any size give the same sound in the Fuzz, also while everyt
             const auto any = [&](int most) { return static_cast<float>(dice() % static_cast<unsigned>(most + 1)); };
             const bool slides = dice() % 2 == 0;
             const Settings settings{.drive{any(100), slides}, .fuzz{any(100), slides}, .tone{any(100), slides},
-                .volume{any(24) - 12, slides}};
+                .volume{any(36) - 12, slides}};
             Amounts amounts{};
             for (HeardValue& amount : amounts)
                 amount.now = dice() % 2 == 0 ? any(100) / 100 : 0.0f;

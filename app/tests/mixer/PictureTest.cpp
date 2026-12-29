@@ -137,6 +137,7 @@ constexpr double canBeRead = 4.5; // Between two colours, each of them filling w
 // A thin stroke of a letter that fills no pixel is paler than its colour. How pale depends on the font of the system
 // and on where between the pixels the letter happens to stand. In its own size this much has to be left of it.
 constexpr double isLeftOfThinStroke = 3;
+constexpr double isLeftOfFaintStroke = 2.5; // The 0% of an effect that no track uses is paler on purpose.
 constexpr float untilStrokesFillPixels = 4;
 const auto windowSizes = {juce::Point{960, 600}, juce::Point{1280, 800}, juce::Point{1920, 1200}};
 } // namespace
@@ -324,7 +325,7 @@ TEST_CASE("the faint 0% beside an effect that no track uses can be read in every
             const auto faint = strongestIn("Track 4 send to FX 2", untilStrokesFillPixels);
             CHECK(faint >= canBeRead);
             CHECK(faint < 0.7 * strongestIn("Track 6 send to FX 1", untilStrokesFillPixels));
-            CHECK(strongestIn("Track 4 send to FX 2", 1) >= isLeftOfThinStroke);
+            CHECK(strongestIn("Track 4 send to FX 2", 1) >= isLeftOfFaintStroke);
             keepToLookAt(page, "faint-zero-" + name + "-" + juce::String(size.x) + "x" + juce::String(size.y));
         }
     }

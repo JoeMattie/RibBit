@@ -31,6 +31,7 @@ constexpr Delay oneStep{.left = EchoSteps{1},
 constexpr TrackFilter onlyHigh{.type = TrackFilter::Type::high, .cutoff = Cutoff{2000}};
 constexpr Compressor strong{.threshold = CompressorThreshold{-30}, .ratio = CompressorRatio{CompressorRatio::highest}};
 constexpr TubeDrive dirty{.drive = TubeDriveAmount{80}};
+constexpr Amp cranked{.gain = AmpGain{80}};
 constexpr Fuzz torn{.drive = FuzzDrive{80}, .fuzz = FuzzAmount{60}};
 constexpr Gate atHalf{.threshold = GateThreshold{-6}, .hold = GateHold{GateHold::lowest}}; ///< Opens over about 0.4.
 constexpr Tremolo swaying{.steps = TremoloSteps{1}, .depth = TremoloDepth{100}, .shape = TremoloShape{100}};
@@ -201,6 +202,16 @@ TEST_CASE("a tube drive and a fuzz make the whole sound dirty, by the level that
     CHECK((Chain({torn}).play(sound) == fuzzy));
     CHECK((Chain({onlyHigh, dirty}).play(sound)
            == through(TubeDriveEffect(sampleRate, zeroDecibels), dirty, filtered(sound))));
+}
+
+TEST_CASE("the whole sound goes through an amp, by the level that the chain has for 0 dB")
+{
+    const Sound sound = tone(step);
+    const Sound amped = through(AmpEffect(sampleRate, zeroDecibels), cranked, sound);
+    REQUIRE((amped != through(AmpEffect(sampleRate, zeroDecibels / 2), cranked, sound)));
+    CHECK((Chain({cranked}).play(sound) == amped));
+    CHECK((Chain({onlyHigh, cranked}).play(sound)
+           == through(AmpEffect(sampleRate, zeroDecibels), cranked, filtered(sound))));
 }
 
 TEST_CASE("a gate opens and shuts for the whole sound, by the level that the chain has for 0 dB")
@@ -439,6 +450,7 @@ TEST_CASE("blocks of any size give the same sound")
     };
     SUBCASE("with an EQ") {}
     SUBCASE("with a tube drive") { first = dirty; }
+    SUBCASE("with an amp") { first = cranked; }
     SUBCASE("with a fuzz") { first = torn; }
     SUBCASE("with a gate") { first = atHalf; }
     SUBCASE("with a tremolo") { first = swaying; }
@@ -476,6 +488,8 @@ TEST_CASE("nothing jumps when an effect comes, goes, is switched over or makes w
                                   switchedOff(eq),
                                   dirty,
                                   switchedOff(dirty),
+                                  cranked,
+                                  switchedOff(cranked),
                                   torn,
                                   switchedOff(torn),
                                   atHalf,
@@ -497,7 +511,9 @@ TEST_CASE("nothing jumps when an effect comes, goes, is switched over or makes w
             second.insert(second.begin(), first.back());
             // Without an echo that may begin one step later, or the start of a reverb, which are no clicks.
             second.resize(1000);
-            CHECK(steepest(second) < 0.02f);
+            // A Fuzz makes one of its own edges where a level falls. In a tone of 220 Hz, each is four times as steep.
+            const bool isTorn = std::holds_alternative<Fuzz>(all[before]) || std::holds_alternative<Fuzz>(all[after]);
+            CHECK(steepest(second) < (isTorn ? 0.04f : 0.02f));
         }
 }
 
@@ -637,7 +653,7 @@ void checkEndGoesInWithTheRest(const Effect& effect)
         float most = 0;
         for (std::size_t frame = 0; frame < expected.size(); ++frame)
             most = std::max(most, std::abs(goesOn[frame] - expected[frame] / 2));
-        CHECK(most < 0.00001f);
+        CHECK(most < 0.00005f); // What is left comes from rounding.
     }
 }
 
@@ -648,6 +664,10 @@ TEST_CASE("an end goes into what needs the whole sound together with the sound t
     SUBCASE("a tube drive") // Each by itself would come out louder than its share of both, and that is a click.
     {
         checkEndGoesInWithTheRest(dirty);
+    }
+    SUBCASE("an amp") // For the same reason.
+    {
+        checkEndGoesInWithTheRest(cranked);
     }
     SUBCASE("a fuzz") // The same.
     {

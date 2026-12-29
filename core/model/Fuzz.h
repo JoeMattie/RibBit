@@ -10,7 +10,7 @@ using FuzzAmount = Bounded<struct FuzzAmountTag, 0, 100>;
 using FuzzTone = Bounded<struct FuzzToneTag, 0, 100>;
 
 /// In halves of a decibel.
-using FuzzVolume = Bounded<struct FuzzVolumeTag, -24, 24>;
+using FuzzVolume = Bounded<struct FuzzVolumeTag, -24, 48>;
 
 /// Cuts whole tracks off hard, so that they buzz. TubeDrive is the warm one. Each track goes through by itself.
 struct Fuzz {

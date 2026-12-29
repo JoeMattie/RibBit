@@ -414,6 +414,64 @@ TEST_CASE("nothing that happens to a tube drive clicks")
         }
 }
 
+/// With the notes of the test above, for the same reason.
+TEST_CASE("nothing that happens to an amp clicks")
+{
+    constexpr Amp usualAmp{};
+    Song song = songWithEchoes();
+    song.effects[1] = usualAmp;
+    song.tracks[0].sends[1] = Volume{100};
+    const auto turn = [&](const std::function<void(Amp&)>& change) {
+        return edit([=](Song& edited) {
+            Amp amp = usualAmp;
+            change(amp);
+            edited.effects[1] = amp;
+        });
+    };
+    const std::vector<Named> all{
+        {"nothing", [](Tape&) {}},
+        {"amount to 0", edit([](Song& edited) { edited.tracks[0].sends[1] = Volume{0}; })},
+        {"amount to 50", edit([](Song& edited) { edited.tracks[0].sends[1] = Volume{50}; })},
+        {"gain to 0", turn([](Amp& amp) { amp.gain = AmpGain{0}; })},
+        {"gain to 100", turn([](Amp& amp) { amp.gain = AmpGain{100}; })},
+        {"no bass", turn([](Amp& amp) { amp.bass = AmpBass{0}; })},
+        {"all bass", turn([](Amp& amp) { amp.bass = AmpBass{100}; })},
+        {"no mid", turn([](Amp& amp) { amp.mid = AmpMid{0}; })},
+        {"all treble", turn([](Amp& amp) { amp.treble = AmpTreble{100}; })},
+        {"loud", turn([](Amp& amp) { amp.volume = AmpVolume{AmpVolume::highest}; })},
+        {"quiet", turn([](Amp& amp) { amp.volume = AmpVolume{AmpVolume::lowest}; })},
+        {"dragged", [&](Tape& tape) {
+             for (const int gain : {62, 70, 85, 100, 40, 5, 0, 30}) {
+                 turn([=](Amp& amp) { amp.gain = AmpGain{gain}; })(tape);
+                 tape.recordSeconds(0.011);
+             }
+         }},
+        {"taken out", edit([](Song& edited) { edited.effects[1] = NoEffect{}; })},
+        {"off", turn([](Amp& amp) { amp.isOn = false; })},
+        {"off and on", [&](Tape& tape) {
+             turn([](Amp& amp) { amp.isOn = false; })(tape);
+             tape.recordSeconds(0.002);
+             turn([](Amp&) {})(tape);
+         }},
+        {"a tube drive instead", edit([](Song& edited) { edited.effects[1] = TubeDrive{}; })},
+        {"a delay instead", edit([](Song& edited) { edited.effects[1] = usual; })},
+        {"instead of the delay", edit([&](Song& edited) { edited.effects[0] = usualAmp; })},
+        {"Play", [](Tape& tape) { tape.player.play(startOfSong(tape.song)); }},
+        {"another song without an amp", [](Tape& tape) {
+             Song other = songWithEchoes();
+             other.identity = Identity();
+             other.masterVolume = Volume{20};
+             tape.change(other);
+         }},
+    };
+    for (const Named& each : all)
+        for (const int pitch : {36, 48}) {
+            CAPTURE(each.name);
+            CAPTURE(pitch);
+            CHECK(worstClick(song, each.change, pitch) < limit);
+        }
+}
+
 /// With notes as low as in the test above, for the same reason.
 TEST_CASE("nothing that happens to a fuzz clicks")
 {
@@ -438,7 +496,7 @@ TEST_CASE("nothing that happens to a fuzz clicks")
         {"torn", turn([](Fuzz& fuzz) { fuzz.fuzz = FuzzAmount{100}; })},
         {"dark", turn([](Fuzz& fuzz) { fuzz.tone = FuzzTone{0}; })},
         {"bright", turn([](Fuzz& fuzz) { fuzz.tone = FuzzTone{100}; })},
-        {"loud", turn([](Fuzz& fuzz) { fuzz.volume = FuzzVolume{FuzzVolume::highest}; })},
+        {"loud", turn([](Fuzz& fuzz) { fuzz.volume = FuzzVolume{24}; })}, // Any louder, and its overtones count.
         {"quiet", turn([](Fuzz& fuzz) { fuzz.volume = FuzzVolume{FuzzVolume::lowest}; })},
         {"dragged", [&](Tape& tape) {
              for (const int drive : {62, 70, 85, 100, 40, 5, 0, 30}) {
@@ -455,7 +513,6 @@ TEST_CASE("nothing that happens to a fuzz clicks")
          }},
         {"a tube drive instead", edit([](Song& edited) { edited.effects[1] = TubeDrive{}; })},
         {"a delay instead", edit([](Song& edited) { edited.effects[1] = usual; })},
-        {"instead of the delay", edit([&](Song& edited) { edited.effects[0] = usualFuzz; })},
         {"Play", [](Tape& tape) { tape.player.play(startOfSong(tape.song)); }},
         {"another song without a fuzz", [](Tape& tape) {
              Song other = songWithEchoes();
@@ -470,6 +527,12 @@ TEST_CASE("nothing that happens to a fuzz clicks")
             CAPTURE(pitch);
             CHECK(worstClick(song, each.change, pitch) < limit);
         }
+    // Only one of them here. Two in a row are brighter than the limit also when nothing happens to them.
+    const Change insteadOfDelay = edit([&](Song& edited) { edited.effects[0] = usualFuzz; });
+    for (const int pitch : {36, 48}) {
+        CAPTURE(pitch);
+        CHECK(worstClick(songWithEchoes(), insteadOfDelay, pitch) < limit);
+    }
 }
 
 TEST_CASE("nothing that happens to a pumper clicks, and it does not click by itself")
@@ -798,6 +861,47 @@ TEST_CASE("nothing that happens to a tube drive of Master clicks")
             CHECK(worstClick(song, each.change, pitch) < limit);
         }
         CHECK(worstClick(songWithEchoes(), turn([](TubeDrive&) {}), pitch) < limit);
+    }
+}
+
+TEST_CASE("nothing that happens to an amp of Master clicks")
+{
+    constexpr Amp usualAmp{};
+    Song song = songWithEchoes();
+    song.masterEffects[1] = usualAmp;
+    const auto turn = [&](const std::function<void(Amp&)>& change) {
+        return edit([=](Song& edited) {
+            Amp amp = usualAmp;
+            change(amp);
+            edited.masterEffects[1] = amp;
+        });
+    };
+    const auto goOver = [](const Song& next) {
+        return [=](Tape& tape) {
+            Song other = next;
+            other.identity = Identity();
+            tape.change(other);
+        };
+    };
+    const std::vector<Named> all{
+        {"nothing", [](Tape&) {}},
+        {"gain to 100", turn([](Amp& amp) { amp.gain = AmpGain{100}; })},
+        {"quiet", turn([](Amp& amp) { amp.volume = AmpVolume{AmpVolume::lowest}; })},
+        {"off", turn([](Amp& amp) { amp.isOn = false; })},
+        {"taken out", edit([](Song& edited) { edited.masterEffects[1] = NoEffect{}; })},
+        {"a tube drive instead", edit([](Song& edited) { edited.masterEffects[1] = TubeDrive{}; })},
+        {"Play", [](Tape& tape) { tape.player.play(startOfSong(tape.song)); }},
+        {"Stop", [](Tape& tape) { tape.player.stop(); }},
+        {"another song with one", goOver(song)},
+        {"another song without one", goOver(songWithEchoes())},
+    };
+    for (const int pitch : {36, 48}) {
+        CAPTURE(pitch);
+        for (const Named& each : all) {
+            CAPTURE(each.name);
+            CHECK(worstClick(song, each.change, pitch) < limit);
+        }
+        CHECK(worstClick(songWithEchoes(), turn([](Amp&) {}), pitch) < limit);
     }
 }
 

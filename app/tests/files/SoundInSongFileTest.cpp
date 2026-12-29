@@ -13,9 +13,10 @@ namespace {
 struct SoundsApp {
     explicit SoundsApp(const AppFolders& folders) : rig(folders) {}
 
-    void waitForSound(const std::string& name)
+    // One of the person's own. A built-in sound can have the same name, and it is there before the own ones are read.
+    void waitForOwnSound(const std::string& name)
     {
-        REQUIRE(rig.waitUntil([&] { return !presets.allNamed(name).empty(); }));
+        REQUIRE(rig.waitUntil([&] { return presets.ownNumber({name}) != 0; }));
         instrument.followSong(); // As the page does when it hears of it.
     }
     void saveSong(const juce::File& file)
@@ -78,7 +79,7 @@ TEST_CASE("after the app starts again, Save writes over the sound that the song 
     REQUIRE(song.soundInFile() == "own Snare");
     SoundsApp app{song.folders};
     app.rig.open(song.bus);
-    app.waitForSound("Snare");
+    app.waitForOwnSound("Snare");
     const auto before = song.soundFileOf("Snare").loadFileAsString();
     app.instrument.set(controlInfo(Control::tune), 7);
     std::optional<OpenInstrument::SaveAnswer> answer;
@@ -94,7 +95,7 @@ TEST_CASE("a sound that gets another name while its song is not in view has that
 {
     const SongWithSnare song;
     SoundsApp app{song.folders};
-    app.waitForSound("Snare");
+    app.waitForOwnSound("Snare");
     app.rig.open(song.bus);
     app.show(WhichSong::b);
     REQUIRE(app.rig.app.ownPresets.makeFolder("Drums").ok());

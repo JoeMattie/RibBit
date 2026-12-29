@@ -173,8 +173,8 @@ TEST_CASE("a song whose notes change sends or effects gets the number of that, s
     CHECK(automatedBandTypesVersion > automatedBandsVersion);
     CHECK(songFile.version >= automatedBandTypesVersion);
     CHECK(automatedBandTypesVersion == trackGroupsVersion); // They came with the same release.
-    CHECK(fuzzVersion > automatedBandTypesVersion); // It comes with a later one.
-    CHECK(songFile.version >= fuzzVersion);
+    CHECK(ampVersion > groupEffectsVersion); // A release that reads up to this one knows neither the amp nor the fuzz.
+    CHECK(songFile.version >= std::max(ampVersion, fuzzVersion));
     const auto numberOf = [](const std::string& control, const ControlValue& value) {
         const std::string text = textOf(songWith({.changes = {{"track.1.volume", 5.0}, {control, value}}}));
         const std::string field = "\"formatVersion\": ";
@@ -197,6 +197,8 @@ TEST_CASE("a song whose notes change sends or effects gets the number of that, s
             wanted = pumperVersion;
         if (control.kind == "tube_drive")
             wanted = tubeDriveVersion;
+        if (control.kind == "amp")
+            wanted = ampVersion;
         if (control.kind == "fuzz")
             wanted = fuzzVersion;
         if (control.kind == "gate")
@@ -209,9 +211,9 @@ TEST_CASE("a song whose notes change sends or effects gets the number of that, s
         name.replace(name.find('8'), 1, "4");
         CHECK(numberOf("master." + name, control.stored(control.highest))
             == std::max(automatedMasterEffectsVersion, wanted));
-        const int ofGroup = std::max(groupEffectsVersion, wanted);
-        CHECK(numberOf("group.4." + name, control.stored(control.highest)) == ofGroup);
-        CHECK(numberOf("own_group." + name, control.stored(control.highest)) == ofGroup);
+        const int wantedInGroup = std::max(groupEffectsVersion, wanted);
+        CHECK(numberOf("group.4." + name, control.stored(control.highest)) == wantedInGroup);
+        CHECK(numberOf("own_group." + name, control.stored(control.highest)) == wantedInGroup);
     }
     CHECK(groupEffectsVersion > trackGroupsVersion);
     CHECK(groupEffectsVersion > automatedMasterEffectsVersion);
