@@ -213,7 +213,8 @@ Levels Mixer::mix(const MixSettings& settings,
         settings.onScreen.compressor,
         settings.onScreen.gates,
         settings.onScreen.reverbs,
-        settings.onScreen.loudnessIn);
+        settings.onScreen.loudnessIn,
+        settings.onScreen.rounds);
     groups.letThrough(tracks, settings.groupEffects, settings.stepFrames, settings.place, settings.onScreen);
     for (std::size_t group = 0; group < groupGains.size(); ++group)
         follow(groupGains[group], faders.groups[group], isFirstMix && groupsJump[group]);

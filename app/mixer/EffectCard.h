@@ -25,6 +25,8 @@ public:
     void showSquashed(float decibels);          // How much quieter either of them makes the sound at this moment.
     // How far the song is in its pattern, for the picture of a pumper. Empty for the one that rests.
     void danceTo(std::optional<int> halfSteps);
+    void showPump(bool);                         // What the pumping does to the sound, in place of the frogs.
+    void showRound(const HeardRound::Picture&); // For that.
     bool hasOcean() const { return std::holds_alternative<Reverb>(shown); }
     bool hasNeedle() const { return pedal != nullptr && !pedal->gauge.isEmpty(); }
     void showNeedle(float decibels); // How loud a reverb or an amp is at this moment, on its gauge.
@@ -71,6 +73,7 @@ public:
     PointsOnBoard& points() { return pointsOfBands; } // They have no parent while no EQ is here, or it is off.
 
     std::function<bool()> showsLessMovement = [] { return false; };
+    std::function<void()> onView;                 // The key for the other picture on the screen was pressed.
     std::function<void(const Effect&)> onReplace; // Something was put in or taken out.
     std::function<void()> onEdit;                 // Edit, the glass or the frog, to open or close the large view.
     std::function<bool()> onRightClickEdit;       // Only while Edit has the edge. Says whether there was something.

@@ -840,7 +840,7 @@ TEST_CASE("a pumper from the list of the plus has its usual settings, and Undo t
     rig.add("Pumper", 6);
     CHECK(rig.effect(6) == Effect{Pumper{}});
     CHECK_FALSE(rig.plus(6).isVisible());
-    CHECK(rig.onButton(6).getToggleState());
+    CHECK(rig.effectButton("FX 6 Dolphin Jumper (Pumper)").getToggleState());
     CHECK(rig.send(1, 6).isEnabled());
     CHECK(rig.send(1, 6).getTooltip().contains(note));
     juce::StringArray texts{textOf(speedOf(rig, 6))};

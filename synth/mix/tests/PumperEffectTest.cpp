@@ -83,13 +83,13 @@ struct Playing {
         const TrackBlocks tracks = buffers.blocks(frames);
         for (const StereoBlock& track : tracks)
             for (const auto side : {track.left, track.right})
-                std::ranges::fill(side, 1.0f);
+                std::ranges::fill(side, level);
         const auto place = sequencer.state() == PlayState::playing
             ? std::optional(sequencer.placeSince(song, frames))
             : std::nullopt;
         const std::size_t allocations = allocationsOnThisThread();
         effect.follow(settings, amounts);
-        effect.letThrough(tracks, place, isOnScreen ? &shown : nullptr);
+        effect.letThrough(tracks, place, isOnScreen ? &shown : nullptr, isOnScreen ? &round : nullptr);
         CHECK(allocationsOnThisThread() == allocations);
         sound.insert(sound.end(), tracks[0].left.begin(), tracks[0].left.end());
     }
@@ -108,8 +108,10 @@ struct Playing {
     std::vector<NoteEvent> events;
     std::vector<StepStart> stepStarts;
     int framesPlayed = 0;
+    float level = 1; ///< Of what goes in.
     bool isOnScreen = false;
     Squash shown;
+    WatchedRound round;
 };
 
 /// The frames at which the sound is down.
@@ -638,6 +640,57 @@ TEST_CASE("the screen gets how far the sound is down, also while no track goes t
     heard.effect.leave();
     heard.effect.letThrough(heard.buffers.blocks(64), std::nullopt, &heard.shown);
     CHECK(heard.shown.last == 3); // Whatever comes in its place shows its own.
+}
+
+TEST_CASE("the gain in a picture of a whole round is the one that is heard")
+{
+    for (const Pumper& pumper : {Pumper{},
+             tooLong,
+             Pumper{.depth = PumperDepth{100}, .attack = PumperAttack{20}, .hold = PumperHold{10},
+                 .release = PumperRelease{40}, .shape = PumperShape{20}, .shift = PumperShift{30}},
+             Pumper{.depth = PumperDepth{45}, .attack = PumperAttack{0}, .hold = PumperHold{30},
+                 .release = PumperRelease{0}, .shift = PumperShift{-25}}}) {
+        const Sound heard = part(Playing(pumper).play(2 * beat), beat, beat);
+        for (int frame = 0; frame < beat; frame += 50) {
+            CAPTURE(frame);
+            const double share = static_cast<double>(frame) / beat;
+            const float drawn = gainInRound(pumper, share, static_cast<double>(shortestWay) / beat);
+            CHECK(std::abs(heard[static_cast<std::size_t>(frame)] - drawn) < 0.01f);
+        }
+    }
+}
+
+TEST_CASE("the screen gets how loud the sound comes in at each place of a round, and where the song is")
+{
+    for (const auto direction : {PlayDirection::forwards, PlayDirection::backwards}) {
+        CAPTURE(static_cast<int>(direction));
+        Playing playing({.depth = PumperDepth{100}}, songWithFourPatterns(), direction);
+        playing.isOnScreen = true;
+        playing.amounts = allTracks(0.5f);
+        const bool isForwards = direction == PlayDirection::forwards;
+        playing.level = 0;
+        playing.play(isForwards ? 0 : 3 * step); // To the first beat.
+        for (int quarter = 0; quarter < 8; ++quarter) { // Loud in the first one after a beat.
+            playing.level = quarter % 4 == 0 ? 1.0f : 0.25f;
+            playing.play(step);
+        }
+        const WatchedRound::Seen seen = playing.round.look();
+        CHECK(seen.seconds == doctest::Approx(0.5));
+        CHECK(seen.share.value() == doctest::Approx(isForwards ? 1 : 0).epsilon(0.01));
+        const auto loudnessAfter = [&](int points) { // As the song goes.
+            return seen.loudness[static_cast<std::size_t>(isForwards ? points : WatchedRound::pointCount - 1 - points)];
+        };
+        CHECK(loudnessAfter(1) == 0.5f);
+        CHECK(loudnessAfter(11) == 0.5f);
+        CHECK(loudnessAfter(14) < 0.5f); // It goes down softly.
+        CHECK(loudnessAfter(14) > 0.125f);
+        CHECK(loudnessAfter(40) == 0.125f);
+
+        playing.sequencer.stop();
+        playing.play(1000);
+        CHECK_FALSE(playing.round.look().share.has_value());
+        CHECK(playing.round.look().loudness == seen.loudness);
+    }
 }
 
 TEST_CASE("the screen gets a number at every moment while Depth slides to 100% and nothing is heard")

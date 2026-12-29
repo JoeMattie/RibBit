@@ -37,8 +37,8 @@ public:
     /// Lets the tracks go through everything but the delays and reverbs, one after the other. Comes before addTo(), so
     /// that those get what is left. `earlier` is what each track still plays of the song before, and goes through the
     /// effects of that song. `place` is that of the first frame, for the pumpers and tremolos. No step may begin after
-    /// that frame. It is empty while the song stands still. `stepFrames` is as for addTo(). The last six are for the
-    /// screen, if there is one. `watchedReverbs` gets how loud the amps are, and addTo() leaves their places alone.
+    /// that frame. It is empty while the song stands still. `stepFrames` is as for addTo(). The last seven are for
+    /// the screen, if there is one. `watchedReverbs` gets how loud the amps are, and addTo() leaves their places alone.
     void filter(const TrackBlocks& tracks,
         const TrackBlocks& earlier,
         const HeardRack& wanted,
@@ -49,7 +49,8 @@ public:
         WatchedCompressor* watchedCompressor = nullptr,
         WatchedPlaces* watchedGates = nullptr,
         WatchedPlaces* watchedReverbs = nullptr,
-        WatchedPlaces* watchedLoudnessIn = nullptr);
+        WatchedPlaces* watchedLoudnessIn = nullptr,
+        WatchedRounds* watchedRounds = nullptr);
 
     /// Adds what comes back from all places. `heard` is each track after its volume, MUTE and SOLO. `stepFrames` is
     /// the length of a step now, also while the song is stopped. The last three are for the screen, if there is one.
@@ -129,7 +130,8 @@ public:
             Squash* shown = nullptr,
             WatchedCompressor* watchedCompressor = nullptr,
             Opening* shownDoors = nullptr,
-            float* loudestOfAmp = nullptr);
+            float* loudestOfAmp = nullptr,
+            WatchedRound* shownRound = nullptr);
         void turnDown(float gain, const std::array<float, rowCount>& groupGains = {1, 1, 1, 1});
         /// Nothing of what has gone through rings on. A compressor goes on squashing as it does.
         void forgetSound();

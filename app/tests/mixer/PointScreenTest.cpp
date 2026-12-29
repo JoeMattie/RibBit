@@ -158,7 +158,7 @@ TEST_CASE("a screen of points shows exactly the same picture after a move by who
             juce::Image image{juce::Image::ARGB, size.x, size.y, true};
             juce::Graphics g{image};
             g.addTransform(juce::AffineTransform::scale(perUnit));
-            screen.drawPoints(g, 0, juce::Colours::white, {perUnit, origin});
+            screen.drawPoints(g, screen.picture(0), juce::Colours::white, {perUnit, origin});
             return image;
         };
         const auto countOther = [](const juce::Image& one, const juce::Image& other) {

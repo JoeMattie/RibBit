@@ -58,7 +58,7 @@ TEST_CASE("the arrows go through all presets in turn, each is one step for Undo,
     for (const bool isOn : {true, false}) {
         CAPTURE(isOn);
         if (!isOn)
-            rig.press("FX 5 on");
+            rig.press("FX 5 Dolphin Jumper (Pumper)");
         const auto before = rig.app.editor.song();
         const auto& presets = mixer::defaultPresetsFor(Pumper{});
         const auto check = [&](const mixer::EffectPreset& now) {
