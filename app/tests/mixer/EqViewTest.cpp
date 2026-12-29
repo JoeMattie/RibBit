@@ -577,8 +577,7 @@ TEST_CASE("the tones that go through the EQ move behind its curve, and only whil
     CHECK(watched.framesHeard() == 0);
     rig.open();
     CHECK(isGround(ofTheNote, low));
-    letItPlay(2);
-    CHECK_FALSE(isGround(ofTheNote, low));
+    CHECK(rig.playUntil([&] { return !isGround(ofTheNote, low); }));
 
     SUBCASE("they go down to the bottom")
     {
@@ -597,8 +596,7 @@ TEST_CASE("the tones that go through the EQ move behind its curve, and only whil
             rig.deliverChanges();
         }
         REQUIRE(rig.isOpen());
-        letItPlay(30);
-        CHECK(isGround(ofTheNote, low));
+        CHECK(rig.playUntil([&] { return isGround(ofTheNote, low); }));
     }
     SUBCASE("another effect in its place ends it")
     {
@@ -624,9 +622,8 @@ TEST_CASE("the tones that go through the EQ move behind its curve, and only whil
         CHECK(isSilent());
         CHECK(isGround(ofTheNote, low));
         CHECK(watched.place() == 3);
-        letItPlay(2);
+        CHECK(rig.playUntil([&] { return !isGround(ofTheNote, low); }));
         CHECK_FALSE(isSilent());
-        CHECK_FALSE(isGround(ofTheNote, low));
     }
     SUBCASE("the way back ends it")
     {

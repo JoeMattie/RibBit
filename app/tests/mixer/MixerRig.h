@@ -91,6 +91,23 @@ struct MixerRig : Rig {
         return left;
     }
 
+    // Lets the sound go on until this is so. False when it is not after ten seconds of the song.
+    // Looks often: on a busy computer, silence runs into the pictures between two blocks of sound.
+    template <typename Condition>
+    bool playUntil(const Condition& isSo)
+    {
+        constexpr int mostBlocks = 100, framesOfBlock = 4800, looksPerBlock = 5; // A block is 100 ms.
+        for (int block = 0; block < mostBlocks; ++block) {
+            run(framesOfBlock);
+            for (int look = 0; look < looksPerBlock; ++look) {
+                letTimeGoBy(100 / looksPerBlock);
+                if (isSo())
+                    return true;
+            }
+        }
+        return false;
+    }
+
     // Each control shows what the song says, in both places.
     void checkThatThePanelShowsTheSong()
     {

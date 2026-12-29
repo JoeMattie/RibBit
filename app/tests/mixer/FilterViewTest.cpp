@@ -481,20 +481,17 @@ TEST_CASE("the tones that the filter lets through move behind its curve, and onl
     CHECK(watched.framesHeard() == 0);
     rig.open();
     const auto silent = colourAtTheNote();
-    letItPlay(2);
-    CHECK(colourAtTheNote() != silent);
+    CHECK(rig.playUntil([&] { return colourAtTheNote() != silent; }));
 
     SUBCASE("they go down after a stop")
     {
         rig.app.workspace.togglePlay();
-        letItPlay(30);
-        CHECK(colourAtTheNote() == silent);
+        CHECK(rig.playUntil([&] { return colourAtTheNote() == silent; }));
     }
     SUBCASE("they go down when the filter takes them away")
     {
         rig.change(with(18000, 0, Type::high));
-        letItPlay(30);
-        CHECK(colourAtTheNote() == look::colour::page); // The curve is far below, too.
+        CHECK(rig.playUntil([&] { return colourAtTheNote() == look::colour::page; })); // The curve is far below, too.
     }
     SUBCASE("the way back ends it")
     {
@@ -517,8 +514,7 @@ TEST_CASE("the tones that the filter lets through move behind its curve, and onl
         rig.app.sound.sendChangeMessage();
         deliverMessages();
         CHECK(colourAtTheNote() == silent);
-        letItPlay(2);
-        CHECK(colourAtTheNote() != silent);
+        CHECK(rig.playUntil([&] { return colourAtTheNote() != silent; }));
     }
 }
 
