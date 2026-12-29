@@ -17,14 +17,29 @@ void FootSwitch::paintButton(juce::Graphics& g, bool isHovered, bool isPressed)
     {
         const juce::Graphics::ScopedSaveState inField{g};
         g.setOrigin(-design->onField.getPosition());
-        const bool isOn = getToggleState();
-        (isPressed ? design->switchPressed : design->switchUp).draw(g, design->footSwitch);
-        (isOn ? design->lampOn : design->lampOff).draw(g, design->lamp);
         g.setFont(design->fontOfButtons());
-        const auto word = isOn ? "On" : "Off";
-        drawOnPedal(g, design->lettersOfSwitch(), word, design->onWord, juce::Justification::centredLeft);
+        if (design->slideSwitch)
+            paintSlide(g, *design->slideSwitch);
+        else
+            paintForFoot(g, isPressed);
     }
     drawEdgesOnPedal(g, getLocalBounds(), {.hasKeyboard = hasKeyboardFocus(false), .isInNote = hasPurpleEdge()});
+}
+
+void FootSwitch::paintForFoot(juce::Graphics& g, bool isPressed)
+{
+    const bool isOn = getToggleState();
+    (isPressed ? design->switchPressed : design->switchUp).value().draw(g, design->footSwitch);
+    (isOn ? design->lampOn : design->lampOff).draw(g, design->lamp);
+    const auto word = isOn ? "On" : "Off";
+    drawOnPedal(g, design->lettersOfSwitch(), word, design->onWord, juce::Justification::centredLeft);
+}
+
+void FootSwitch::paintSlide(juce::Graphics& g, const PedalDesign::SlideSwitch& slide)
+{
+    (getToggleState() ? slide.on : slide.off).draw(g, slide.corner);
+    drawOnPedal(g, design->lettersOfSwitch(), "On", slide.onWord, juce::Justification::centred);
+    drawOnPedal(g, design->lettersOfSwitch(), "Off", slide.offWord, juce::Justification::centred);
 }
 
 void FootSwitch::paintOverChildren(juce::Graphics& g)

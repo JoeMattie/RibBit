@@ -546,7 +546,7 @@ bool fits(const PedalDesign& design, const EffectKind& kind)
     const bool hasButtonPictures = buttons == 0 || (design.buttonOn.has_value() && design.buttonOff.has_value());
     const bool canBeDrawn = design.paintScreen != nullptr && design.paintName != nullptr;
     return (design.makeParts != nullptr || hasEachSlider) && design.buttons.size() == buttons && hasButtonPictures &&
-           canBeDrawn && (kind.makeLargeView == nullptr || !design.glass.isEmpty());
+           canBeDrawn && design.hasSwitch() && (kind.makeLargeView == nullptr || !design.glass.isEmpty());
 }
 
 std::shared_ptr<const PedalDesign> pedalOf(const EffectKind& kind)
