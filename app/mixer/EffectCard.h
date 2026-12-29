@@ -5,6 +5,7 @@
 #include "ListOfKinds.h"
 #include "pedals/EditButton.h"
 #include "pedals/FootSwitch.h"
+#include "pedals/PointsOnBoard.h"
 
 namespace iconsequence::mixer {
 
@@ -12,7 +13,8 @@ namespace iconsequence::mixer {
 //
 // An effect that has a large view has the button Edit. On a pedal, Edit is a hatch and the glass does the same. Both
 // open and close the view, and show that it is open. When an automation note changes a band that the pedal does not
-// show, Edit has the edge for that.
+// show, Edit has the edge for that. On an EQ, the frog takes the part of the glass, because the mouse can take the
+// point of each band on the screen.
 class EffectCard final : public juce::Component, public juce::SettableTooltipClient {
 public:
     explicit EffectCard(int place); // As in PlaceOfEffect.h.
@@ -53,7 +55,7 @@ public:
     void showEditInNote(bool); // An automation note changes a band that the pedal does not show.
     void focusEdit();
     void focusNearby(); // For when the keyboard comes from the card beside it. Return changes nothing there.
-    void showDrag(DraggedEffect::Role, const juce::String& nameOfDragged); // While an effect is on its way.
+    void showDrag(const DraggedEffect*); // Null when it is over.
     void forgetInput(); // Forgets a drag, and closes the list. For another song, which they were not meant for.
 
     // Its title, such as FX 1 and Delay, and the room for both. Empty on a pedal without one. A kind that has no room
@@ -68,11 +70,12 @@ public:
     std::vector<BoxOfSetting> boxes() const;
     std::vector<SliderBox*> allSliders() const; // Also those that choose a band.
     std::vector<ButtonOfSetting> rackButtons();
+    PointsOnBoard& points() { return pointsOfBands; } // They have no parent while no EQ is here, or it is off.
 
     std::function<bool()> showsLessMovement = [] { return false; };
     std::function<void()> onView;                 // The key for the other picture on the screen was pressed.
     std::function<void(const Effect&)> onReplace; // Something was put in or taken out.
-    std::function<void()> onEdit;                 // Edit or the glass was pressed, to open or close the large view.
+    std::function<void()> onEdit;                 // Edit, the glass or the frog, to open or close the large view.
     std::function<bool()> onRightClickEdit;       // Only while Edit has the edge. Says whether there was something.
     std::function<void()> beforePress;            // For a last call of show().
     std::function<void(int band)> onChooseBand;   // By a hand on the slider for it.
@@ -102,6 +105,7 @@ private:
     bool isEmpty() const { return kindOf(shown) == nullptr; }
     bool hasLargeView() const { return !isEmpty() && kindOf(shown)->makeLargeView != nullptr; }
     void changeKind();
+    void showOrTakeAway(juce::Component&, bool isHere);
     void explain();
     void nameEdit();
     Title wholeTitle() const;
@@ -121,11 +125,12 @@ private:
     bool isEditInNote = false;
     EditButton edit;
     GlassButton glass;
+    PointsOnBoard pointsOfBands;
     RemoveButton takeOut;
     PlusButton plus;
     ListOfKinds list;
     DraggedEffect::Role role = DraggedEffect::Role::none;
-    juce::String nameOfDragged;
+    juce::String namesOfDragged;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(EffectCard)
 };

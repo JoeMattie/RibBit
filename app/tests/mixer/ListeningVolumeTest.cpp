@@ -85,15 +85,11 @@ struct VolumePage : Rig {
     {
         pressedAt = hand = placeOf(place);
         volumeAtPress = volume();
-        slip = 0;
         window.pressAt(fader(), hand, time += later);
     }
-    void dragTo(double amount) // From wherever the press was. The first units could still be a tap.
+    void dragTo(double amount) // From wherever the press was. A short way could still be a tap.
     {
-        const float way = along(amount) - along(volumeAtPress);
-        if (juce::exactlyEqual(slip, 0.0f))
-            slip = std::copysign(5.0f, way);
-        hand = pressedAt.translated(way + slip, 0);
+        hand = pressedAt.translated(along(amount) - along(volumeAtPress), 0);
         window.dragTo(fader(), hand, time += 10);
     }
     void release() { window.releaseAt(fader(), hand, time += 10); }
@@ -148,7 +144,6 @@ struct VolumePage : Rig {
 
     juce::Point<float> pressedAt, hand;
     int volumeAtPress = 0;
-    float slip = 0;
 
     const bool isMixerOpen;
     const DoubleClickTime doubleClickTime{500};
@@ -369,7 +364,7 @@ TEST_CASE("the first click of two may slip and move the fader, and the volume fr
 {
     VolumePage rig;
     rig.press(50);
-    rig.dragTo(atFirst - 4);
+    rig.dragTo(atFirst - 10);
     rig.release();
     REQUIRE(rig.volume() < atFirst);
     rig.click(50, VolumePage::soon);

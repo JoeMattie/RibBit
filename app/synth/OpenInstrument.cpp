@@ -666,7 +666,6 @@ OpenInstrument::Setting OpenInstrument::setting(const ControlInfo& info) const
     return stored;
 }
 
-/// The controls that this one shows and hides, such as the two for Length.
 std::vector<const ControlInfo*> OpenInstrument::switchedBy(const ControlInfo& info) const
 {
     std::vector<const ControlInfo*> found;

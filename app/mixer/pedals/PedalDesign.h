@@ -105,7 +105,8 @@ struct PedalDesign {
     std::function<void(juce::Graphics&, const SoundNow&)> paintFrog = {};
 
     // For the large view of its effect, if there is one. A press on the glass opens and closes it, and this is the edge
-    // of the glass. A hatch with the word Edit does the same. Without a hatch, the keyboard has the glass.
+    // of the glass. A hatch with the word Edit does the same. Without a hatch, the keyboard has the glass. On an EQ, it
+    // is the chip with the frog, because the mouse has other things to do on the screen.
     juce::Path glass = {};
     std::optional<Hatch> hatch = {};
 

@@ -20,6 +20,8 @@ public:
     void paintOverChildren(juce::Graphics&) override {} // The edge of a note comes with that of the keyboard.
 
 private:
+    AfterTap afterTap() const override { return AfterTap::catchesUp; }
+
     const juce::String name;
     const std::shared_ptr<const PedalDesign> design;
     const size_t index;
