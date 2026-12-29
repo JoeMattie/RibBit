@@ -67,7 +67,8 @@ void EffectRack::filter(const TrackBlocks& tracks,
     WatchedPlaces* watchedGates,
     WatchedPlaces* watchedReverbs,
     WatchedPlaces* watchedLoudnessIn,
-    WatchedRounds* watchedRounds)
+    WatchedRounds* watchedRounds,
+    const Sidechains& sidechains)
 {
     bool isQuiet = true; // Nothing rings yet up to here. What rings in one place goes into all after it.
     for (std::size_t number = 0; number < places.size(); ++number) {
@@ -99,7 +100,8 @@ void EffectRack::filter(const TrackBlocks& tracks,
             isCompressorOnScreen ? watchedCompressor : nullptr,
             showsDoors ? &opening : nullptr,
             hasAmpOnScreen && isSwitchedOn(wanted.effects[number]) ? &loudestOfAmp : nullptr,
-            roundToShow(watchedRounds, number, wanted.effects[number]));
+            roundToShow(watchedRounds, number, wanted.effects[number]),
+            sidechains);
         if (watchedCompressors != nullptr)
             watchedCompressors->show(number, squash.most, squash.last);
         if (watchedGates != nullptr)
@@ -158,12 +160,13 @@ void EffectRack::Passage::letThrough(const TrackBlocks& tracks,
     WatchedCompressor* watchedCompressor,
     Opening* shownDoors,
     float* loudestOfAmp,
-    WatchedRound* shownRound)
+    WatchedRound* shownRound,
+    const Sidechains& sidechains)
 {
     // While one of the two takes the place of the other, both sound for a moment. The picture gets only the new one.
     filter.letThrough(tracks, eq.hasLeft() ? soundToScreen : SoundToScreen{});
     eq.letThrough(tracks, filter.hasLeft() ? soundToScreen : SoundToScreen{});
-    compressor.letThrough(tracks, shown, watchedCompressor);
+    compressor.letThrough(tracks, shown, watchedCompressor, sidechains);
     tubeDrive.letThrough(tracks);
     pumper.letThrough(tracks, place, shown, shownRound);
     gate.letThrough(tracks, shownDoors);

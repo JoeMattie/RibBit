@@ -264,6 +264,8 @@ void fillAtRandom(Dice& dice, std::span<Effect> effects)
                 .attack = CompressorAttack(dice.from(CompressorAttack::lowest, CompressorAttack::highest)),
                 .release = CompressorRelease(dice.from(CompressorRelease::lowest, CompressorRelease::highest)),
                 .gain = CompressorGain(dice.from(CompressorGain::lowest, CompressorGain::highest)),
+                .mix = CompressorMix(dice.from(CompressorMix::lowest, CompressorMix::highest)),
+                .sidechain = CompressorSidechain(dice.from(0, trackCount)),
                 .isOn = dice.oneIn(2)};
         else if (dice.oneIn(2))
             effect = randomEq(dice);

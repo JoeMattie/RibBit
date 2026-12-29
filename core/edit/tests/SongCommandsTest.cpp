@@ -975,6 +975,24 @@ TEST_CASE("a preset gives an effect its settings, leaves On as it is, and the so
     CHECK(editor.song().effects[0] == Effect{Delay{}});
 }
 
+TEST_CASE("a preset brings its Mix, and the compressor goes on listening to the same track, until Undo")
+{
+    Editor editor;
+    const Compressor before{.sidechain = CompressorSidechain{5}, .isOn = false};
+    const Compressor ofPreset{.threshold = CompressorThreshold{-20}, .mix = CompressorMix{40}};
+    for (const int place : {2, firstPlaceOf(Rack::master), firstPlaceOf(Rack::group3) + 1}) {
+        CAPTURE(place);
+        REQUIRE(editor.apply(setEffectAt(place, before)).ok());
+        REQUIRE(editor.apply(chooseEffectPreset(place, ofPreset, Identity{})).ok());
+        Compressor expected = ofPreset;
+        expected.sidechain = before.sidechain;
+        expected.isOn = false;
+        CHECK(effectAt(editor.song(), place) == Effect{expected});
+        editor.undo();
+        CHECK(effectAt(editor.song(), place) == Effect{before});
+    }
+}
+
 TEST_CASE("the same settings from another preset are a step of their own")
 {
     Editor editor;

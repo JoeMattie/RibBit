@@ -361,10 +361,11 @@ Command chooseEffectPreset(int place, Effect settings, Identity preset)
                 Effect& effect = effectAt(song, place);
                 if (effect.index() != settings.index())
                     return refused("This preset is for another effect.");
-                const bool isOn = isSwitchedOn(effect);
-                effect = settings;
+                const Effect before = std::exchange(effect, settings);
+                if (auto* compressor = std::get_if<Compressor>(&effect))
+                    compressor->sidechain = std::get<Compressor>(before).sidechain;
                 song.effectPresets.value.at(place) = preset;
-                return switchTo(isOn, effect);
+                return switchTo(isSwitchedOn(before), effect);
             }};
 }
 

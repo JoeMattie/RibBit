@@ -5,16 +5,7 @@ namespace iconsequence::mixer {
 
 bool haveSameSettings(const Effect& one, const Effect& other)
 {
-    const auto switchedOn = [](Effect effect) {
-        std::visit(
-            [](auto& kind) {
-                if constexpr (!std::is_same_v<decltype(kind), NoEffect&>)
-                    kind.isOn = true;
-            },
-            effect);
-        return effect;
-    };
-    return switchedOn(one) == switchedOn(other);
+    return settingsOfPreset(one) == settingsOfPreset(other);
 }
 
 juce::String PresetInUse::shownName() const

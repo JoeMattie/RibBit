@@ -59,7 +59,8 @@ Effect randomEffect(std::mt19937& dice)
         return Compressor{CompressorThreshold{pick(dice, CompressorThreshold::lowest, CompressorThreshold::highest)},
             CompressorRatio{pick(dice, CompressorRatio::lowest, CompressorRatio::highest)},
             CompressorAttack{pick(dice, CompressorAttack::lowest, CompressorAttack::highest)},
-            CompressorRelease{pick(dice, CompressorRelease::lowest, 300)}, CompressorGain{pick(dice, 0, 12)}};
+            CompressorRelease{pick(dice, CompressorRelease::lowest, 300)}, CompressorGain{pick(dice, 0, 12)},
+            CompressorMix{pick(dice, 0, 100)}, CompressorSidechain{pick(dice, 0, trackCount)}};
     if (pick(dice, 0, 3) == 0)
         return Pumper{pick(dice, 0, 1) == 1, PumperSteps{pick(dice, PumperSteps::lowest, PumperSteps::highest)},
             PumperSpeed{pick(dice, PumperSpeed::lowest, PumperSpeed::highest)},

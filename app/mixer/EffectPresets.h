@@ -23,7 +23,7 @@ struct EffectPreset {
 // the rack. Empty for an empty place.
 const std::vector<EffectPreset>& defaultPresetsFor(const Effect&);
 
-bool haveSameSettings(const Effect&, const Effect&); // Whether they are on or off.
+bool haveSameSettings(const Effect&, const Effect&); // As far as a preset has them.
 
 // Where the settings of an effect come from.
 struct PresetInUse {

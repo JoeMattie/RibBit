@@ -7,6 +7,7 @@
 #include "synth/mix/HeardEffects.h"
 #include "synth/mix/MaximizerPlace.h"
 #include "synth/mix/ReverbEffect.h"
+#include "synth/mix/Sidechains.h"
 #include "synth/mix/SmoothGain.h"
 #include "synth/mix/StereoBlock.h"
 #include "synth/voices/Leftovers.h"
@@ -53,12 +54,14 @@ public:
     static int mostDelayFrames(double sampleRate, Rack rack);
 
     /// Changes `sound` where it is. `stepFrames` is the length of a step now, also while the song is stopped. `place`
-    /// is for the pumpers and tremolos, as in EffectRack::filter().
+    /// is for the pumpers and tremolos, as in EffectRack::filter(), and `sidechains` for the compressors, as they are
+    /// for the sound that comes in. Behind an effect that brings it later, they wait as long.
     void letThrough(StereoBlock sound,
         HeardChain wanted,
         double stepFrames,
         const std::optional<PlaceInPattern>& place = std::nullopt,
-        const EffectsOnScreen& onScreen = {});
+        const EffectsOnScreen& onScreen = {},
+        const Sidechains& sidechains = {});
 
     /// The same for what still sounds of the song before, with the effects of that song. It makes no new echoes.
     void letThroughOfSongBefore(StereoBlock sound);
@@ -155,6 +158,7 @@ private:
         MaximizerPlace maximizerOfSongBefore;
     };
 
+    int framesLateAfter(const HeardEffect& effect) const;
     void follow(Place& place, const HeardEffect& wanted);
     /// `shown` is for how much a compressor or a pumper takes away, and `shownDoors` for how far a gate is open.
     /// `loudestOfAmp` is as in AmpEffect, and `shownRound` as in PumperEffect.
@@ -166,7 +170,8 @@ private:
         Squash* shown,
         Opening* shownDoors,
         float* loudestOfAmp,
-        WatchedRound* shownRound);
+        WatchedRound* shownRound,
+        const Sidechains& sidechains);
     /// `loudestOfReverb` rises to its loudest sample, if there is one, and `intoDelay` gets how loud the sound is that
     /// goes into a delay.
     void addEchoes(Place& place,
