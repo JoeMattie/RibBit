@@ -43,8 +43,8 @@ struct PedalDesign {
     struct Neon {
         PedalPicture lit;
         juce::Rectangle<int> place;
-        juce::Rectangle<int> glow; // The part of `place` that is drawn again while the light changes. Outside, nobody sees it.
-};
+        juce::Rectangle<int> glow; // Is drawn again while the light changes. Outside of it, nobody sees a change.
+    };
     struct Hatch {
         PedalPicture up, pressed;
         juce::Point<float> corner;        // Of both pictures.

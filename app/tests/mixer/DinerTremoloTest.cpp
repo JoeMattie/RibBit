@@ -238,17 +238,18 @@ TEST_CASE("after a jump in the song and after Stop, the neon takes its time too"
 TEST_CASE("without Sync, a turn of Speed takes the neon on from where it is, and each pattern begins bright")
 {
     using namespace std::chrono_literals;
-    auto free = waveOf(4);
-    free.sync = false;
-    free.speed = TremoloSpeed{10}; // One wave a second.
+    auto tremolo = waveOf(4);
+    tremolo.sync = false;
+    tremolo.speed = TremoloSpeed{10}; // One wave a second.
     mixer::NeonLight neon;
-    LiveEngine::Clock::time_point now{};
+    LiveEngine::Clock::time_point heardAt{};
     const auto lightAt = [&](int step, double over) {
-        return neon.next(free, Shuffle{0}, LineMotion::Step{.number = step, .over = over, .seconds = 0.25}, now += 40ms);
+        const LineMotion::Step now{.number = step, .over = over, .seconds = 0.25};
+        return neon.next(tremolo, Shuffle{0}, now, heardAt += 40ms);
     };
     lightAt(16, 0.84);
     CHECK(lightAt(17, 0) == doctest::Approx(0.575).epsilon(0.01));
-    free.speed = TremoloSpeed{13};
+    tremolo.speed = TremoloSpeed{13};
     CHECK(lightAt(17, 0.16) == doctest::Approx(0.44).epsilon(0.05)); // Not where a wave of this Speed would be by now.
     for (int look = 0; look < 3; ++look)
         lightAt(0, 0);
