@@ -565,7 +565,7 @@ TEST_CASE("backwards, every control stands on each step where it stands there fo
 {
     std::mt19937 random(11);
     const auto second = static_cast<int>(sampleRate);
-    for (const Mixing mixing : {Mixing::faders, Mixing::effectsOfMaster}) {
+    for (const Mixing mixing : {Mixing::faders, Mixing::effects}) {
         const Song song = randomAutomatedSong(random, mixing);
         checkAgainstHands(song, {3, 5}, {}, 6 * second, {}, PlayDirection::backwards);
         checkAgainstHands(song, {1, 7}, {.loopPattern = true}, 3 * second, {}, PlayDirection::backwards);
