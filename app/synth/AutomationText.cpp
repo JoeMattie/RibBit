@@ -5,6 +5,7 @@
 
 #include "../mixer/EffectSettings.h"
 #include "core/model/EffectControls.h"
+#include "core/model/Racks.h"
 
 #include <algorithm>
 #include <array>
@@ -261,17 +262,6 @@ juce::String shortNameOf(const std::optional<ControlName>& name)
     return nameOf(*info).upToFirstOccurrenceOf(" ", false, false);
 }
 
-struct AllPlaces {
-    EffectPlaces rack;
-    ChainPlaces ofMaster;
-
-    Effect& at(const ControlName& name)
-    {
-        const auto place = static_cast<std::size_t>(name.number - 1);
-        return name.owner == Owner::masterEffect ? ofMaster.at(place) : rack.at(place);
-    }
-};
-
 // Empty for an effect without Sync.
 std::optional<bool> isSynced(const Effect& effect)
 {
@@ -284,12 +274,12 @@ std::optional<bool> isSynced(const Effect& effect)
 
 // Another effect can stand in the place now, or none. A reverb has two Gaps and a pumper has two Speeds, of which Sync
 // chooses one. And a band of an EQ can be a Pass.
-juce::String whyItDoesNothing(const std::optional<ControlName>& name, AllPlaces& effects)
+juce::String whyItDoesNothing(const std::optional<ControlName>& name, const AllEffects& effects)
 {
     const auto inRack = name ? settingInRack(*name) : std::nullopt;
     if (!inRack)
         return {};
-    const auto& effect = effects.at(*name);
+    const auto& effect = effects.at(static_cast<std::size_t>(name->placeOfEffect().value()));
     if (!inRack->control.valueIn(effect))
         return juce::String{"no "} + inRack->kind.name + " in " + placeText(*name) + " now";
     const auto* slider = inRack->slider;
@@ -310,11 +300,11 @@ std::vector<ChangeText> textOf(const ControlChanges& changes, const Song& song)
     std::ranges::stable_sort(all, {}, [](const auto& each) { return placeOf(each.first); });
 
     // As this note leaves them, because it can switch Sync over itself.
-    AllPlaces effects{song.effects, song.masterEffects};
+    auto effects = allEffectsOf(song);
     for (const auto& [name, value] : all)
         if (const auto inRack = name ? settingInRack(*name) : std::nullopt)
             if (const auto number = inRack->control.from(*value))
-                inRack->control.write(effects.at(*name), *number);
+                inRack->control.write(effects.at(static_cast<std::size_t>(name->placeOfEffect().value())), *number);
 
     std::vector<ChangeText> texts;
     for (const auto& [name, value] : all) {
