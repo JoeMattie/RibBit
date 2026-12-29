@@ -102,18 +102,19 @@ void forEachEffect(const MixSettings& settings, Look look)
 /// Who keeps the result at or below -1 dBFS. When several mixes are added together, only the sum can be limited.
 enum class Limiting { byMixer, byCaller };
 
-/// Applies MUTE, SOLO and the track volumes, and after the effects that the tracks go through, the effects and the
-/// volumes of the groups. Then it adds the tracks and what comes back from the other effects together, lets the sum go
-/// through the effects of Master, applies the master volume and limits the result. Safe on the sound thread, apart from
-/// the constructor and makeRoomFor().
+/// Applies MUTE, SOLO and the track volumes, and after the effects that the tracks go through come those that they send
+/// a copy to. Then the groups, with what goes there, get their effects and volumes. All that is left goes together
+/// through the effects of Master, and gets the master volume and the limiter. Safe on the sound thread, apart from the
+/// constructor and makeRoomFor().
 ///
 /// What a track sends to an effect has the volume of its group in it, but has not gone through the effects of the
-/// group. A compressor that listens to a track gets it as it comes in here, before all of that.
+/// group. When it comes back to the same group, that volume counts only there. A compressor that listens to a track
+/// gets it as it comes in here, before all of that.
 class Mixer {
 public:
     Mixer(double sampleRate, int mostFrames, Limiting limiting = Limiting::byMixer);
 
-    /// See EffectChain::makeRoomFor(). It is for the effects of the groups and of Master.
+    /// See EffectChain::makeRoomFor(). It is for the effects of all racks.
     void makeRoomFor(const Song& song);
 
     /// Replaces what is in `out`. All blocks have the same length, `mostFrames` at most. `tracks` get their faders and
@@ -177,11 +178,16 @@ private:
     {
         return groups.delayFrames(ofGroups) + masterEffects.delayFrames(ofMaster);
     }
+    /// How the effects end, for Master and for each group. All of it is empty now.
+    struct Ends {
+        StereoBlock master;
+        GroupBlocks groups;
+    };
+
     GroupEffects::Gains volumesOfGroups() const;
-    void turnDownGroups(const TrackBlocks& tracks);
     std::array<float, rowCount> levelsOfGroups(const TrackBlocks& tracks, const TrackBlocks& earlier);
-    /// How the effects end. It is empty now.
-    StereoBlock roomForEnd();
+    TrackBlocks copyOf(const TrackBlocks& tracks);
+    Ends roomForEnds();
     void addClick(StereoBlock out, std::span<const float> samples);
 
     int gainFrames;
@@ -194,8 +200,9 @@ private:
     RecentLevels levelsOfTracks; ///< Before their faders.
     EffectRack effects;
     GroupEffects groups;
+    TrackBuffers beforeGroups; ///< The tracks before the volumes of the groups.
     EffectChain masterEffects;
-    std::vector<float> ending; ///< First the left side and then the right one.
+    std::vector<float> ending; ///< Room for all Ends.
     Leftovers ends;            ///< Of the effects, with the master volume that they had.
     SmoothGain masterGain;
     SmoothGain clickGain;
