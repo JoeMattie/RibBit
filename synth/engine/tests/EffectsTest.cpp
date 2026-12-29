@@ -268,7 +268,19 @@ TEST_CASE("blocks of any size give the same effects while automation changes and
     song.effects[4] = Pumper{.sync = false};
     song.effects[5] = Pumper{};
     song.effects[6] = TubeDrive{.drive = TubeDriveAmount{10}};
-    song.effects[7] = Fuzz{.drive = FuzzDrive{10}};
+    ControlChanges ofLast;
+    SUBCASE("with a gate")
+    {
+        song.effects[7] = Gate{};
+        ofLast = {{"effect.8.gate.threshold", -40.0}, {"effect.8.gate.attack_ms", 40.0},
+                  {"effect.8.gate.hold_ms", 300.0}, {"effect.8.gate.release_ms", 900.0}};
+    }
+    SUBCASE("with a fuzz")
+    {
+        song.effects[7] = Fuzz{.drive = FuzzDrive{10}};
+        ofLast = {{"effect.8.fuzz.drive", 95.0}, {"effect.8.fuzz.fuzz", 80.0}, {"effect.8.fuzz.tone", 20.0},
+                  {"effect.8.fuzz.volume", 3.5}};
+    }
     std::fill_n(song.tracks[0].sends.begin() + 1, 7, Volume{50});
     automation[{2, 2}].changes = {{"effect.1.reverb.length_ms", 3000.0}, {"effect.2.delay.left", 2.0}};
     automation[{2, 8}] = {.changes = {{"effect.1.reverb.length_ms", 200.0}, {"effect.1.reverb.low_cut", 900.0},
@@ -282,10 +294,9 @@ TEST_CASE("blocks of any size give the same effects while automation changes and
                                       {"effect.5.pumper.shape", 90.0}, {"effect.6.pumper.speed_steps", 3.0},
                                       {"effect.6.pumper.hold", 30.0}, {"effect.6.pumper.release", 20.0},
                                       {"effect.6.pumper.shift", -40.0}, {"effect.7.tube_drive.drive", 90.0},
-                                      {"effect.7.tube_drive.tone", 20.0}, {"effect.7.tube_drive.volume", -4.5},
-                                      {"effect.8.fuzz.drive", 95.0}, {"effect.8.fuzz.fuzz", 80.0},
-                                      {"effect.8.fuzz.tone", 20.0}, {"effect.8.fuzz.volume", 3.5}},
+                                      {"effect.7.tube_drive.tone", 20.0}, {"effect.7.tube_drive.volume", -4.5}},
                           .glide = true};
+    automation[{2, 8}].changes.insert(ofLast.begin(), ofLast.end());
     const std::vector<float> whole = soundOf(song, 12 * step);
     CHECK(whole != soundOf(shortNoteWithEchoes(), 12 * step));
     for (const int block : {77, 512, 5000}) {
@@ -721,6 +732,11 @@ TEST_CASE("the first note has its effects as its automation note says from its f
         automated.patterns[0].automation[{0, 0}].changes = {
             {"effect.1.pumper.speed_hz", 6.5}, {"effect.1.pumper.depth", 100.0}};
     }
+    SUBCASE("a send through a gate")
+    {
+        byHand.effects[0] = Gate{.attack = GateAttack{20}};
+        sendsByNote();
+    }
     const std::vector<float> expected = soundOf(byHand, 10 * step);
     REQUIRE(expected != soundOf(withoutAutomation(automated), 10 * step));
 
@@ -1055,12 +1071,20 @@ TEST_CASE("Play out of silence has the faders at once, also in a song without an
     CHECK(soundAfterChange(song, changed, 2 * step) == expected);
 }
 
-TEST_CASE("the last note of a song that is left stays squashed as it was")
+TEST_CASE("the last note of a song that is left stays squashed as it was, and a gate ends it as it would have")
 {
     Song song = shortNoteWithEchoes();
-    song.instruments[0].controls = {{"release", 2000.0}};
     song.masterVolume = Volume{20};
-    song.effects[0] = Compressor{.threshold = CompressorThreshold{-36}};
+    SUBCASE("a compressor")
+    {
+        song.instruments[0].controls = {{"release", 2000.0}};
+        song.effects[0] = Compressor{.threshold = CompressorThreshold{-36}};
+    }
+    SUBCASE("a gate")
+    {
+        song.instruments[0].controls = {{"release", 1000.0}};
+        song.effects[0] = Gate{};
+    }
     const auto lastNote = [&](bool isLeft) {
         Playing playing(song);
         playing.player.play(startOfSong(song));

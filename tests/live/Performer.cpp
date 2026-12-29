@@ -69,6 +69,10 @@ Effect randomEffect(std::mt19937& dice)
             PumperRelease{pick(dice, PumperRelease::lowest, PumperRelease::highest)},
             PumperShape{pick(dice, PumperShape::lowest, PumperShape::highest)},
             PumperShift{pick(dice, PumperShift::lowest, PumperShift::highest)}};
+    if (pick(dice, 0, 3) == 0)
+        return Gate{GateThreshold{pick(dice, GateThreshold::lowest, GateThreshold::highest)},
+            GateAttack{pick(dice, GateAttack::lowest, GateAttack::highest)},
+            GateHold{pick(dice, GateHold::lowest, 300)}, GateRelease{pick(dice, GateRelease::lowest, 300)}};
     if (pick(dice, 0, 3) == 0) {
         Eq eq;
         for (EqBand& band : eq.bands)
@@ -98,7 +102,10 @@ Effect randomMasterEffect(std::mt19937& dice)
         return Maximizer{MaximizerLoudness{pick(dice, MaximizerLoudness::lowest, MaximizerLoudness::highest)},
             MaximizerCeiling{pick(dice, MaximizerCeiling::lowest, MaximizerCeiling::highest)},
             MaximizerRelease{pick(dice, MaximizerRelease::lowest, MaximizerRelease::highest)}, pick(dice, 0, 3) > 0};
-    return randomEffect(dice);
+    Effect effect = randomEffect(dice);
+    if (auto* gate = std::get_if<Gate>(&effect)) // Higher up, the whole song could stay silent.
+        gate->threshold = GateThreshold{std::min(gate->threshold.value(), -40)};
+    return effect;
 }
 
 } // namespace

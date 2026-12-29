@@ -3,6 +3,7 @@
 #include "core/model/Compressor.h"
 #include "core/model/Eq.h"
 #include "core/model/Fuzz.h"
+#include "core/model/Gate.h"
 #include "core/model/Maximizer.h"
 #include "core/model/Pumper.h"
 #include "core/model/Reverb.h"
@@ -37,7 +38,8 @@ struct NoEffect {
 };
 
 /// What stands in one place, of the rack or of Master.
-using Effect = std::variant<NoEffect, Delay, Reverb, TrackFilter, Eq, Compressor, TubeDrive, Fuzz, Pumper, Maximizer>;
+using Effect =
+    std::variant<NoEffect, Delay, Reverb, TrackFilter, Eq, Compressor, TubeDrive, Fuzz, Pumper, Gate, Maximizer>;
 using EffectPlaces = std::array<Effect, effectPlaceCount>;
 
 /// An effect that is off keeps its settings and what the tracks send to it. It takes nothing in, so it is heard like an
@@ -71,8 +73,8 @@ inline constexpr int allEffectPlaceCount = effectPlaceCount + chainPlaceCount;
 /// Delay and a Reverb leave the sound as it is and add what they make of it, and every other effect changes it.
 using ChainPlaces = std::array<Effect, chainPlaceCount>;
 
-/// How much of a track goes to each place. For a TrackFilter, an Eq, a Compressor, a TubeDrive, a Fuzz and a Pumper, it
-/// is how much goes through them.
+/// How much of a track goes to each place. For a TrackFilter, an Eq, a Compressor, a TubeDrive, a Fuzz, a Pumper and a
+/// Gate, it is how much goes through them.
 using Sends = std::array<Volume, effectPlaceCount>;
 inline constexpr Sends noSends{
     Volume{0}, Volume{0}, Volume{0}, Volume{0}, Volume{0}, Volume{0}, Volume{0}, Volume{0}};

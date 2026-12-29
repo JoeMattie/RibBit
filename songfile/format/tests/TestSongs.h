@@ -61,6 +61,7 @@ std::string songWithEq();         ///< The same with an EQ.
 std::string songWithTubeDrive();  ///< The same with a tube drive.
 std::string songWithFuzz();       ///< The same with a fuzz.
 std::string songWithPumper();     ///< The same with a pumper.
+std::string songWithGate();       ///< The same with a gate.
 std::string songWithMaximizer();  ///< With one on Master, in place 1.
 
 /// songWithEffects() with a filter in the second place of Master and a delay in the fourth that is off. Not written by

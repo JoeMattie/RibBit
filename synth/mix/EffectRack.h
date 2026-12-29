@@ -6,6 +6,7 @@
 #include "synth/mix/EqEffect.h"
 #include "synth/mix/FilterEffect.h"
 #include "synth/mix/FuzzEffect.h"
+#include "synth/mix/GateEffect.h"
 #include "synth/mix/HeardEffects.h"
 #include "synth/mix/PumperEffect.h"
 #include "synth/mix/ReverbEffect.h"
@@ -23,18 +24,18 @@
 namespace iconsequence {
 
 /// The rack of effects that all tracks share. Each place gets a share of every track, and only what its effect makes
-/// of that comes back. Through a filter, an EQ, a compressor, a tube drive, a fuzz and a pumper, the tracks go
+/// of that comes back. Through a filter, an EQ, a compressor, a tube drive, a fuzz, a pumper and a gate, the tracks go
 /// themselves. Safe on the sound thread, apart from the constructor.
 class EffectRack {
 public:
     /// Allocates the memory for every kind of effect in every place. No block may be longer than `mostFrames`.
     EffectRack(double sampleRateToUse, int mostFrames);
 
-    /// Lets the tracks go through the filters, EQs, compressors, tube drives, fuzzes and pumpers, one after the other.
-    /// Comes before addTo(), so that the other effects get what is left. `earlier` is what each track still plays of
-    /// the song before, and goes through those of that song. `place` is that of the first frame, for the pumpers. No
-    /// step may begin after that frame. It is empty while the song stands still. The last three are for the screen, if
-    /// there is one.
+    /// Lets the tracks go through the filters, EQs, compressors, tube drives, fuzzes, pumpers and gates, one after the
+    /// other. Comes before addTo(), so that the other effects get what is left. `earlier` is what each track still
+    /// plays of the song before, and goes through those of that song. `place` is that of the first frame, for the
+    /// pumpers. No step may begin after that frame. It is empty while the song stands still. The last three are for the
+    /// screen, if there is one.
     void filter(const TrackBlocks& tracks,
         const TrackBlocks& earlier,
         const HeardRack& wanted,
@@ -60,8 +61,8 @@ public:
     bool leaveSong(StereoBlock last, float masterGain);
 
     /// The next block has its sends and amounts at once, because the song starts again and no track sounds. The
-    /// compressors begin anew with it. What rings goes on, and no amount jumps in what it goes through, or that would
-    /// click.
+    /// compressors begin anew with it, and the gates shut. What rings goes on, and no amount jumps in what it goes
+    /// through, or that would click.
     void startAfresh() { startsAfresh = true; }
 
     /// Whether a pumper has tracks, also one that is on its way out. It needs each step to begin with a block.
@@ -70,7 +71,8 @@ public:
     /// Whether anything can still come from addTo() without new sound.
     bool isRinging() const;
     bool isSilent() const;
-    /// The same, and each compressor and pumper has let go completely. That can take longer than the last sound.
+    /// The same, and each compressor and pumper has let go completely, and each gate is shut. That can take longer
+    /// than the last sound.
     bool isAtRest() const;
 
     /// What the tracks go through in one place. When another kind of effect comes there, they still take a moment to
@@ -83,6 +85,7 @@ public:
             , tubeDrive(sampleRate)
             , fuzz(sampleRate)
             , pumper(sampleRate)
+            , gate(sampleRate)
         {
         }
         /// `zeroDecibels` is the level that a person sees as 0 dB. For tracks, it is fullLevel.
@@ -93,6 +96,7 @@ public:
             , tubeDrive(sampleRate, zeroDecibels)
             , fuzz(sampleRate, zeroDecibels)
             , pumper(sampleRate)
+            , gate(sampleRate, zeroDecibels)
         {
         }
 
@@ -109,12 +113,12 @@ public:
         /// Nothing of what has gone through rings on. A compressor goes on squashing as it does.
         void forgetSound();
         void beginSteps() { eq.beginSteps(); }
-        /// Whether it bends what goes through. Two sounds that go through one by one then do not add up to what both
-        /// together would give.
-        bool bends() const { return tubeDrive.isAnyUsed() || fuzz.isAnyUsed(); }
-        /// A compressor and a pumper hold no sound.
+        /// Whether it bends what goes through, or goes by how loud all of that is. Two sounds that go through one by
+        /// one then do not add up to what both together would give.
+        bool needsWholeSound() const { return tubeDrive.isAnyUsed() || fuzz.isAnyUsed() || gate.isAnyUsed(); }
+        /// A compressor, a pumper and a gate hold no sound.
         bool isSilent() const { return filter.isSilent() && eq.isSilent() && tubeDrive.isSilent() && fuzz.isSilent(); }
-        bool isAtRest() const { return isSilent() && compressor.isAtRest() && pumper.isAtRest(); }
+        bool isAtRest() const { return isSilent() && compressor.isAtRest() && pumper.isAtRest() && gate.isAtRest(); }
 
         FilterEffect filter;
         EqEffect eq;
@@ -122,6 +126,7 @@ public:
         TubeDriveEffect tubeDrive;
         FuzzEffect fuzz;
         PumperEffect pumper;
+        GateEffect gate;
     };
 
 private:

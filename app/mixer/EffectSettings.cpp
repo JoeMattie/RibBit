@@ -14,6 +14,7 @@
 #include <array>
 #include <cmath>
 #include <cstdlib>
+#include <span>
 
 namespace iconsequence::mixer {
 
@@ -124,50 +125,50 @@ EffectSetting frequency(const char* id, const char* name, const char* explanatio
             Scale::text};
 }
 
-// The times of a slider. They sound about equally far apart. A song from elsewhere can have any other one.
-struct Attacks {
-    static constexpr std::array all{1,  2,  3,  4,  5,  6,  7,  8,  9,  10, 12, 14, 16, 18,
-                                    20, 22, 25, 30, 35, 40, 45, 50, 55, 60, 70, 80, 90, 100};
-};
-struct Releases {
-    static constexpr std::array all{20,  22,  25,  30,  35,  40,  45,   50,   55,   60,   70,   80,   90,  100,
-                                    110, 120, 130, 140, 150, 160, 180,  200,  220,  250,  300,  350,  400, 450,
-                                    500, 550, 600, 700, 800, 900, 1000, 1100, 1200, 1400, 1600, 1800, 2000};
-};
-struct MaximizerReleases {
-    static constexpr std::array all{10,  12,  14,  16,  18,  20,  22,  25,  30,  35,  40,  45,  50,  55,  60,
-                                    70,  80,  90,  100, 110, 120, 130, 140, 150, 160, 180, 200, 220, 250, 300,
-                                    350, 400, 450, 500, 550, 600, 700, 800, 900, 1000};
-};
+// In milliseconds, about equally far apart for the ear. Each slider has those between its own ends. A song from
+// elsewhere can have any other one.
+constexpr std::array allTimes{1,   2,   3,   4,   5,   6,   7,    8,    9,    10,   12,   14,   16,  18,
+                              20,  22,  25,  30,  35,  40,  45,   50,   55,   60,   70,   80,   90,  100,
+                              110, 120, 130, 140, 150, 160, 180,  200,  220,  250,  300,  350,  400, 450,
+                              500, 550, 600, 700, 800, 900, 1000, 1100, 1200, 1400, 1600, 1800, 2000};
 
-template <typename Times>
-int placeNearest(int wanted)
+template <typename Time>
+constexpr std::span<const int> timesOf()
 {
-    const auto isNearer = [wanted](int one, int other) { return std::abs(one - wanted) < std::abs(other - wanted); };
-    const auto place = std::min_element(Times::all.begin(), Times::all.end(), isNearer) - Times::all.begin();
-    // A time in between is never at an end of the slider, so that it can go both ways.
-    const int last = static_cast<int>(Times::all.size()) - 1;
-    return std::clamp(static_cast<int>(place), wanted == Times::all.front() ? 0 : 1,
-                      wanted == Times::all.back() ? last : last - 1);
+    constexpr auto first = std::ranges::find(allTimes, Time::lowest);
+    constexpr auto last = std::ranges::find(allTimes, Time::highest);
+    static_assert(first != allTimes.end() && last != allTimes.end());
+    return {first, last + 1};
 }
 
-template <auto member, typename Times>
-EffectSetting timeAmong(const char* id, const char* name, const char* explanation)
+template <typename Time>
+int placeNearest(int wanted)
+{
+    const auto times = timesOf<Time>();
+    const auto isNearer = [wanted](int one, int other) { return std::abs(one - wanted) < std::abs(other - wanted); };
+    const auto place = std::min_element(times.begin(), times.end(), isNearer) - times.begin();
+    // A time in between is never at an end of the slider, so that it can go both ways.
+    const int last = static_cast<int>(times.size()) - 1;
+    return std::clamp(static_cast<int>(place), wanted == times.front() ? 0 : 1,
+                      wanted == times.back() ? last : last - 1);
+}
+
+template <auto member>
+EffectSetting duration(const char* id, const char* name, const char* explanation)
 {
     using Kind = decltype(kindWith(member));
     using Value = decltype(valueIn(member));
-    static_assert(Times::all.front() == Value::lowest && Times::all.back() == Value::highest);
     EffectSetting result{
         id,
         name,
         explanation,
         0,
-        static_cast<int>(Times::all.size()) - 1,
-        [](const Effect& effect) { return placeNearest<Times>((std::get<Kind>(effect).*member).value()); },
+        static_cast<int>(timesOf<Value>().size()) - 1,
+        [](const Effect& effect) { return placeNearest<Value>((std::get<Kind>(effect).*member).value()); },
         [](Effect& effect, int place) {
-            std::get<Kind>(effect).*member = Value{Times::all[static_cast<size_t>(place)]};
+            std::get<Kind>(effect).*member = Value{timesOf<Value>()[static_cast<size_t>(place)]};
         },
-        [](int place) { return milliseconds(Times::all[static_cast<size_t>(place)]); }};
+        [](int place) { return milliseconds(timesOf<Value>()[static_cast<size_t>(place)]); }};
     result.exactText = [](const Effect& effect) { return milliseconds((std::get<Kind>(effect).*member).value()); };
     return result;
 }
@@ -294,11 +295,11 @@ EffectKind compressor()
                                           "How much quieter they get. At 4:1, 4 dB over Threshold become 1 dB. At "
                                           "1:1, only Gain changes something",
                                           ratioText)}},
-            {{timeAmong<&Compressor::attack, Attacks>(
+            {{duration<&Compressor::attack>(
                 "attack_ms", "Attack",
                 "How long it takes to get quieter. A longer one keeps the beginning of each sound")}},
-            {{timeAmong<&Compressor::release, Releases>("release_ms", "Release",
-                                                        "How long it takes to come back after a loud sound")}},
+            {{duration<&Compressor::release>("release_ms", "Release",
+                                             "How long it takes to come back after a loud sound")}},
             {{setting<&Compressor::gain>("gain", "Gain", "Makes everything that goes through louder again", gainText)}},
         },
         "Tracks go through this effect together"};
@@ -404,6 +405,28 @@ EffectKind pumper()
     return result;
 }
 
+EffectKind gate()
+{
+    return {
+        "Gate",
+        Gate{},
+        {
+            {{setting<&Gate::threshold>(
+                "threshold", "Threshold",
+                "You hear a track or the song only once it is louder than this. The gate then stays open until the sound "
+                "has been 6 dB below this for as long as Hold says. At 0 dB, a track or the song fills its level meter. "
+                "If you turn a track down, turn this down with it",
+                wholeDecibels)}},
+            {{duration<&Gate::attack>("attack_ms", "Attack", "How long the gate takes to open when a sound begins")}},
+            {{duration<&Gate::hold>(
+                "hold_ms", "Hold",
+                "How long the sound has to stay 6 dB below Threshold until the gate begins to close")}},
+            {{duration<&Gate::release>("release_ms", "Release",
+                                       "How long the gate takes to close, until nothing is left")}},
+        },
+        "Tracks go through this effect"};
+}
+
 EffectKind maximizer()
 {
     EffectKind result{
@@ -415,7 +438,7 @@ EffectKind maximizer()
                 "How much louder the song gets. Only the peaks that would get above Ceiling are held back", gainText)}},
             {{setting<&Maximizer::ceiling>(
                 "ceiling", "Ceiling", "How loud the highest peaks can get, as they are in an export", gainText)}},
-            {{timeAmong<&Maximizer::release, MaximizerReleases>(
+            {{duration<&Maximizer::release>(
                 "release_ms", "Release",
                 "How long it takes to let go after a peak. A short one is louder and rougher, a long one is calmer")}},
         }};
@@ -477,8 +500,8 @@ std::shared_ptr<const PedalDesign> pedalOf(const EffectKind& kind)
 
 const std::vector<EffectKind>& effectKinds()
 {
-    static const std::vector<EffectKind> kinds{delay(),      reverb(),    filter(), eq(),    compressor(),
-                                               tubeDrive(), fuzz(),      pumper(), maximizer()};
+    static const std::vector<EffectKind> kinds{delay(),     reverb(), filter(), eq(),   compressor(),
+                                               tubeDrive(), fuzz(),   pumper(), gate(), maximizer()};
     return kinds;
 }
 
@@ -546,6 +569,8 @@ std::vector<const EffectControl*> controlsBehindEdit(const Effect& effect)
     if (kind == nullptr)
         return {};
     std::vector<const EffectControl*> behind;
+    if (kind == nullptr) // A song can already have it, although there is no box for it yet.
+        return behind;
     for (const auto& control : effectControls())
         if (control.valueIn(effect) && !isInRack(*kind, control))
             behind.push_back(&control);
