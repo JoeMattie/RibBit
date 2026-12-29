@@ -5,6 +5,7 @@
 #include "FaderMouse.h"
 #include "MixerRig.h"
 #include "core/edit/AutomationCommands.h"
+#include "core/model/Racks.h"
 #include "mixer/FilterCurve.h"
 #include "mixer/pedals/HotRodDrive.h"
 
@@ -232,7 +233,7 @@ TEST_CASE("the name of each place and of its effect has room on the pedal or box
         CAPTURE(name);
         rig.put(4, kind.usual); // It has the widest number.
         check("Master 4");
-        if (isOnlyForMaster(kind.usual))
+        if (!canStandIn(kind.usual, Rack::tracks))
             continue;
         rig.change(setEffect(3, kind.usual));
         check("FX 4");

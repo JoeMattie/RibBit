@@ -5,6 +5,7 @@
 #include "core/edit/Refused.h"
 #include "core/edit/SongCommands.h"
 #include "core/model/EffectControls.h"
+#include "core/model/Racks.h"
 
 #include <algorithm>
 #include <cmath>
@@ -185,10 +186,8 @@ Error notForThisControl()
 
 Command setEffectControl(const ControlName& name, const EffectControl& control, int value)
 {
-    const bool isOfMaster = name.owner == ControlName::Owner::masterEffect;
-    const auto place = static_cast<std::size_t>(name.number - 1);
-    return {"Effect", std::nullopt, [isOfMaster, place, &control, value](Song& song) -> Status {
-                Effect& effect = isOfMaster ? song.masterEffects.at(place) : song.effects.at(place);
+    return {"Effect", std::nullopt, [place = name.placeOfEffect().value(), &control, value](Song& song) -> Status {
+                Effect& effect = effectAt(song, place);
                 if (!control.valueIn(effect))
                     return refused("There is another effect in this place now.");
                 control.write(effect, value);
