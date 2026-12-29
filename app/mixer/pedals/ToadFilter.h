@@ -5,7 +5,7 @@
 namespace iconsequence::mixer {
 
 // "Hot Toad": mint and cream enamel with a chrome bumper. Its screen shows which tones go through.
-inline constexpr int toadFilterWidth = 426;
+inline constexpr int toadFilterWidth = 654;
 std::shared_ptr<const PedalDesign> toadFilter();
 
 // What the filter does to a tone, in dB. Below 0, it makes the tone quieter. The large view of the filter has it too.

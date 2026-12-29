@@ -290,27 +290,42 @@ EffectButton filterType(TrackFilter::Type type, const char* name, const char* ex
     return {"type", name, name, explanation, static_cast<int>(type)};
 }
 
+EffectButton wobbleShape(TrackFilter::Shape shape, const char* text, const char* name, const char* explanation)
+{
+    return {"shape", text, name, explanation, static_cast<int>(shape)};
+}
+
+// They stand in one column on the pedal, in this order.
+EffectRow wobbleWaves()
+{
+    using Shape = TrackFilter::Shape;
+    return {{},
+            {wobbleShape(Shape::sine, "Sine", "Sine wave", "Wobble swings softly up and down."),
+             wobbleShape(Shape::ramp, "Ramp", "Ramp wave", "Wobble falls slowly and jumps back up."),
+             wobbleShape(Shape::square, "Square", "Square wave", "Wobble jumps up and down."),
+             wobbleShape(Shape::random, "Random", "Random wave", "Wobble jumps to a new place with each wave."),
+             {"sync", "Sync", "Speed sync", "On, Speed is in steps of the song. Off, it is in hertz."}}};
+}
+
 // It is in steps, or in hertz without Sync. Each has an amount of its own, as the speed of a pumper.
 EffectRow wobbleSpeed()
 {
-    auto inSteps = stepLength<&TrackFilter::steps>(
-        "speed_steps", "Speed",
-        "The time from one wave of Wobble to the next. It follows the tempo. Four steps are one beat");
+    auto inSteps = stepLength<&TrackFilter::steps>("speed_steps", "Speed",
+                                                   "How long a wave of Wobble takes. Four steps are one beat");
     inSteps.isShown = [](const Effect& effect) { return std::get<TrackFilter>(effect).sync; };
-    auto inHertz = setting<&TrackFilter::speed>("speed_hz", "Speed",
-                                                "How many waves of Wobble there are in a second, whatever the tempo is",
+    auto inHertz = setting<&TrackFilter::speed>("speed_hz", "Speed", "How many waves of Wobble there are in a second",
                                                 hundredthsOfHertz);
     inHertz.isShown = [](const Effect& effect) { return !std::get<TrackFilter>(effect).sync; };
+    inHertz.perNotch = 10; // As the speed of a pumper and of a tremolo.
+    inHertz.skew = 0.35;   // Slow sweeps get as much of the way as fast ones.
     return {{inSteps, inHertz}};
 }
 
 EffectKind filter()
 {
     using Type = TrackFilter::Type;
-    auto gain = setting<&TrackFilter::gain>("gain", "Gain",
-                                            "Makes what comes out of the filter louder again. For a track at 50%, only "
-                                            "the half that goes through",
-                                            gainText);
+    auto gain =
+        setting<&TrackFilter::gain>("gain", "Gain", "Makes what comes out of the filter louder again", gainText);
     gain.afterDoubleClick = 0;
     EffectKind result{
         "Filter",
@@ -319,28 +334,22 @@ EffectKind filter()
             {{},
              {filterType(Type::low, "Low", "Lets everything below Cutoff through."),
               filterType(Type::band, "Band", "Lets only what is near Cutoff through."),
-              filterType(Type::high, "High", "Lets everything above Cutoff through.")}},
+              filterType(Type::high, "High", "Lets everything above Cutoff through."),
+              {"slope", "24 dB", "24 dB", "On, the filter cuts twice as steeply."}}},
             {{frequency<&TrackFilter::cutoff>("cutoff", "Cutoff", "Where the filter begins to make sounds quieter")}},
             {{setting<&TrackFilter::resonance>("resonance", "Resonance",
                                                "Makes what is near Cutoff louder, up to a whistle", percent)}},
+            wobbleWaves(),
+            {{setting<&TrackFilter::wobble>(
+                "wobble", "Wobble", "How far the wave moves Cutoff. Below 0% it is upside down", signedPercent)}},
+            wobbleSpeed(),
+            {{setting<&TrackFilter::follow>(
+                "follow", "Follow", "How far a loud sound opens the filter. Below 0% it closes it", signedPercent)}},
+            {{setting<&TrackFilter::sidechain>(
+                "sidechain", "Sidechain", "Follow listens to this track. Off, to all that goes through", trackOrOff)}},
             {{gain}},
         },
         "Tracks go through this effect"};
-    result.notOnPedalYet = {
-        {{setting<&TrackFilter::wobble>("wobble", "Wobble",
-                                        "How far Cutoff swings up and down by itself. At 100% it goes 4 octaves each "
-                                        "way. Below 0% the wave is upside down",
-                                        signedPercent)}},
-        wobbleSpeed(),
-        {{setting<&TrackFilter::follow>("follow", "Follow",
-                                        "How far a loud sound opens the filter. At 100% Cutoff goes up by as much as 5 "
-                                        "octaves. Below 0% it goes down",
-                                        signedPercent)}},
-        {{setting<&TrackFilter::sidechain>("sidechain", "Sidechain",
-                                           "The track that Follow listens to, also while it is muted. Off, it listens "
-                                           "to the sound that goes through",
-                                           trackOrOff)}},
-    };
     result.width = toadFilterWidth;
     result.pedal = toadFilter;
     result.makeLargeView = [](AppContext& context) -> std::unique_ptr<LargeView> {
@@ -609,11 +618,10 @@ EffectKind eq()
 
 const EffectSetting* sliderIn(const EffectKind& kind, const EffectControl& control)
 {
-    for (const auto* rows : {&kind.rows, &kind.notOnPedalYet})
-        for (const auto& row : *rows)
-            for (const auto& setting : row.settings)
-                if (control.valueIn(kind.usual) && control.setting == setting.id)
-                    return &setting;
+    for (const auto& row : kind.rows)
+        for (const auto& setting : row.settings)
+            if (control.valueIn(kind.usual) && control.setting == setting.id)
+                return &setting;
     return nullptr;
 }
 } // namespace
@@ -629,7 +637,9 @@ bool fits(const PedalDesign& design, const EffectKind& kind)
         design.sliders.size() == rowsWithSlider && std::ranges::all_of(design.sliders, [&design](const auto& slider) {
             return (slider.isUpright() ? design.cap : design.lyingCap).has_value();
         });
-    const bool hasButtonPictures = buttons == 0 || (design.buttonOn.has_value() && design.buttonOff.has_value());
+    const bool hasButtonPictures = std::ranges::all_of(design.buttons, [&design](const auto& button) {
+        return button.pictures != nullptr || (design.buttonOn.has_value() && design.buttonOff.has_value());
+    });
     const bool canBeDrawn = design.paintScreen != nullptr && design.paintName != nullptr;
     return (design.makeParts != nullptr || hasEachSlider) && design.buttons.size() == buttons && hasButtonPictures &&
            canBeDrawn && (kind.makeLargeView == nullptr || !design.glass.isEmpty());

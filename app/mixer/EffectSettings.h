@@ -66,9 +66,6 @@ struct EffectKind {
     // if two take turns, as isShown() says.
     int bandCount = 0;
     int bandOf(size_t placeInRow) const { return static_cast<int>(placeInRow) % bandCount; } // Both count from 0.
-    // What automation notes can change already, although the pedal has no place for it yet. They have their words from
-    // here.
-    std::vector<EffectRow> notOnPedalYet = {};
     int width = boxWidth;            // On the shelf.
     const char* shortName = nullptr; // For the head of its box and beside the sends, if the name is too long for these.
     // Null as long as it is only a box with rows.

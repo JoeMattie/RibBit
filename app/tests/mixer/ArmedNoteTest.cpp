@@ -182,9 +182,9 @@ TEST_CASE("the rest of a drag of a send goes nowhere when its note is not armed 
 
 TEST_CASE("each slider of each effect goes into an armed note, and Undo takes it out again")
 {
-    for (const Effect& effect : std::vector<Effect>{Delay{}, Reverb{}, Reverb{.gapSync = true}, TrackFilter{},
-                                                    Compressor{}, TubeDrive{}, Amp{}, Fuzz{}, Gate{}, Tremolo{},
-                                                    Tremolo{.sync = false}}) {
+    for (const Effect& effect :
+         std::vector<Effect>{Delay{}, Reverb{}, Reverb{.gapSync = true}, TrackFilter{}, Compressor{}, TubeDrive{},
+                             Amp{}, Fuzz{}, Gate{}, Tremolo{}, Tremolo{.sync = false}, TrackFilter{.sync = false}}) {
         const auto& kind = *mixer::kindOf(effect);
         for (const auto& row : kind.rows)
             for (const auto& setting : row.settings) {
@@ -327,6 +327,20 @@ TEST_CASE("On, the types of a filter and Sync go into an armed note, also what i
             CHECK(filter.effectButton("FX 1 Filter " + each).getToggleState() == (each == name));
     }
     filter.checkSettingsStay();
+    for (const auto& [name, setting, word] : {std::tuple{"24 dB", "slope", "24"},
+                                              {"Sine wave", "shape", "sine"},
+                                              {"Ramp wave", "shape", "ramp"},
+                                              {"Square wave", "shape", "square"},
+                                              {"Random wave", "shape", "random"},
+                                              {"Speed sync", "sync", "off"}}) {
+        CAPTURE(name);
+        ArmedMixer other{TrackFilter{}};
+        click(*other.panel, juce::String{"FX 1 Filter "} + name);
+        other.deliverChanges();
+        CHECK(other.changes() == ControlChanges{{std::string{"effect.1.filter."} + setting, std::string{word}}});
+        CHECK(other.effectButton(juce::String{"FX 1 Filter "} + name).getToggleState() == (std::string{word} != "off"));
+        other.checkSettingsStay();
+    }
 
     ArmedMixer eq{Eq{}};
     click(*eq.panel, "FX 1 on");

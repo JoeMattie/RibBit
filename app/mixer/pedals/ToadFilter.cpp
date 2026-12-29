@@ -1,4 +1,5 @@
 #include "ToadFilter.h"
+#include "synth/instruments/LfoWave.h"
 #include "synth/mix/FilterEffect.h"
 
 #include <PedalData.h>
@@ -10,10 +11,10 @@ namespace iconsequence::mixer {
 
 namespace {
 // What can be seen of the screen. Its ends are rounded wider than high, because the pedal leans back.
-const juce::Rectangle<float> glass{46.5f, 33.75f, 121.0f, 24.25f};
+const juce::Rectangle<float> glass{46.25f, 33.75f, 109.5f, 24.25f};
 constexpr float endOfGlassWidth = 18;
 
-constexpr float cutoffBegin = 53, cutoffEnd = 161, cutoffY = 95.54f; // Where its cap can stand.
+constexpr float cutoffBegin = 53, cutoffEnd = 149, cutoffY = 95.54f; // Where its cap can stand.
 constexpr float unchangedY = 44, unitsPerDecibel = 0.6f;
 constexpr double flatQ = 0.7071; // Without any Resonance.
 
@@ -84,6 +85,109 @@ void drawCurve(juce::Graphics& g, const TrackFilter& filter, double sampleRate)
     draw(line.withAlpha(0.18f), 3.6f);
     draw(line, 1.4f);
 }
+
+// Cutoff lies below the screen. The others stand side by side, as wide as their words need it, and end where the gold
+// name begins.
+std::vector<PedalDesign::Slider> slidersOfToad()
+{
+    std::vector<PedalDesign::Slider> sliders{{.field = {40, 62, 121, 42},
+                                              .lowest = {cutoffBegin, cutoffY},
+                                              .highest = {cutoffEnd, cutoffY},
+                                              .name = {46, 65, 46, 14},
+                                              .value = {92, 63, 64, 17},
+                                              .nameAt = juce::Justification::centredLeft,
+                                              .valueAt = juce::Justification::centredRight}};
+    struct SlotOnPedal {
+        int middle, left, width;
+    };
+    // Resonance, Wobble, Speed, Follow, Sidechain and Gain. The small keys stand close to Wobble at the left.
+    for (const auto& [middle, left, width] :
+         {SlotOnPedal{240, 211, 58}, SlotOnPedal{327, 305, 50}, SlotOnPedal{384, 355, 58}, SlotOnPedal{441, 413, 56},
+          SlotOnPedal{498, 470, 56}, SlotOnPedal{555, 527, 56}}) {
+        const int widthOfWords = 2 * (middle - left);
+        const auto x = static_cast<float>(middle);
+        sliders.push_back({.field = {left, 8, width, 96},
+                           .lowest = {x, 68.41f},
+                           .highest = {x, 20.92f},
+                           .name = {left, 75, widthOfWords, 14},
+                           .value = {left, 86, widthOfWords, 17}}); // Just above the ring of the keyboard.
+    }
+    return sliders;
+}
+
+std::shared_ptr<const PedalDesign::PicturesOfButton> picturesOf(PedalPicture::File on, PedalPicture::File off,
+                                                                juce::Point<float> corner)
+{
+    return std::make_shared<const PedalDesign::PicturesOfButton>(
+        PedalDesign::PicturesOfButton{.on = PedalPicture{on, corner}, .off = PedalPicture{off, corner}});
+}
+
+// Low, Band and High in a column, and 24 dB below them on the front of the pedal, with chrome around it.
+std::vector<PedalDesign::Button> typesOfToad()
+{
+    using namespace PedalData;
+    const juce::Rectangle<float> face{164, 23.35f, 45, 22.47f};
+    const juce::Point cornerInChrome{6.0f, 3.16f};
+    return {{.field = {162, 22, 49, 27}, .face = face},
+            {.field = {162, 49, 49, 26}, .face = face.withY(48.8f)},
+            {.field = {162, 75, 49, 26}, .face = face.withY(74.24f)},
+            {.field = {161, 105, 51, 21},
+             .face = {164, 108.16f, 45, 13.37f},
+             .pictures = picturesOf({filterslopeon_png, filterslopeon_pngSize},
+                                    {filterslopeoff_png, filterslopeoff_pngSize}, cornerInChrome)}};
+}
+
+// As the LFO of a sound makes it, because Wobble is the same thing. A wave that comes again and again begins and ends
+// with its jump.
+juce::Path waveOn(juce::Rectangle<float> face, LfoShape shape)
+{
+    constexpr int points = 60;
+    constexpr double besideJump = 1e-6;
+    const RandomStream random{2025}; // Its first steps go far up and down.
+    const auto area = face.withSizeKeepingCentre(16, 7.5f);
+    const bool comesAgain = shape != LfoShape::random;
+    const int waves = shape == LfoShape::random ? 5 : shape == LfoShape::ramp ? 2 : 1;
+    juce::Path line;
+    const auto goTo = [&](int point, double place) {
+        const auto height = static_cast<float>(lfoWave(shape, place, random));
+        const juce::Point next{area.getX() + area.getWidth() * static_cast<float>(point) / points,
+                               area.getCentreY() - height * area.getHeight() / 2};
+        constexpr float samePoint = 0.01f;
+        if (line.isEmpty())
+            line.startNewSubPath(next);
+        else if (next.getDistanceFrom(line.getCurrentPosition()) > samePoint)
+            line.lineTo(next);
+    };
+    for (int point = 0; point <= points; ++point) {
+        const double place = static_cast<double>(waves * point) / points;
+        if (point > 0 || comesAgain)
+            goTo(point, place - besideJump);
+        if (point < points || comesAgain)
+            goTo(point, place + besideJump);
+    }
+    return outlineOf(line, {1.5f, juce::PathStrokeType::mitered, juce::PathStrokeType::butt});
+}
+
+// Sine, Ramp, Square, Random and Sync, one below the other.
+std::vector<PedalDesign::Button> wavesOfToad()
+{
+    using namespace PedalData;
+    const auto pictures = picturesOf({filtershapeon_png, filtershapeon_pngSize},
+                                     {filtershapeoff_png, filtershapeoff_pngSize}, {8.0f, 8.01f});
+    const auto smallLetters = look::font::label().withHeight(12).boldened();
+    std::vector<PedalDesign::Button> buttons;
+    for (int number = 0; number < 5; ++number)
+        buttons.push_back({.field = {269, 13 + 17 * number, 36, 17},
+                           .face = {271, 13.01f + 16.96f * static_cast<float>(number), 32, 14.42f},
+                           .pictures = pictures,
+                           .font = smallLetters});
+    size_t next = 0;
+    for (const auto shape : {LfoShape::sine, LfoShape::ramp, LfoShape::square, LfoShape::random}) {
+        auto& button = buttons[next++];
+        button.sign = waveOn(button.face, shape);
+    }
+    return buttons;
+}
 } // namespace
 
 // As FilterEffect does it in synth/mix, for a tone that goes on. A test compares them.
@@ -150,38 +254,22 @@ std::shared_ptr<const PedalDesign> toadFilter()
         .lyingCap = PedalPicture{{filtercaplying_png, filtercaplying_pngSize}, juce::Point{13.9f, 20.04f}},
         .buttonOn = PedalPicture{{filterbuttonon_png, filterbuttonon_pngSize}, cornerOfFace},
         .buttonOff = PedalPicture{{filterbuttonoff_png, filterbuttonoff_pngSize}, cornerOfFace},
-        .letters = {.colour = juce::Colour{0xff14302a}, .edge = juce::Colour{0x80ffffff}},
-        .place = {48, 8, 34, 16},
-        .kind = {82, 8, 60, 16}, // Up to the picture of the name. It moves on when the name of the place is longer.
-        .remove = {356, 10, 24, 24},
-        .onField = {350, 36, 44, 70},
-        .onWord = {368, 39, 22, 16},
-        .footSwitch = {374, 83.67f},
-        .lamp = {359, 46.36f},
+        .letters = {.colour = juce::Colour{0xff18342d}, .edge = juce::Colour{0x80ffffff}},
+        .hasBoldLitButtons = true,
+        .place = {46, 8, 34, 16},
+        .kind = {80, 8, 76, 16}, // It moves on when the name of the place is longer.
+        .remove = {584, 11, 24, 22},
+        .onField = {583, 37, 40, 69},
+        .onWord = {598, 39, 22, 16},
+        .footSwitch = {602, 83.67f},
+        .lamp = {587, 46.36f},
+        .sliders = slidersOfToad(),
+        .buttons = typesOfToad(),
     };
-    design.sliders = {
-        {.field = {38, 62, 134, 46}, // Cutoff
-         .lowest = {cutoffBegin, cutoffY},
-         .highest = {cutoffEnd, cutoffY},
-         .name = {46, 65, 46, 14},
-         .value = {92, 63, 76, 17},
-         .nameAt = juce::Justification::centredLeft,
-         .valueAt = juce::Justification::centredRight},
-    };
-    for (const int left : {229, 289}) { // Resonance and Gain
-        const auto middle = static_cast<float>(left + 30);
-        design.sliders.push_back({.field = {left, 8, 60, 98},
-                                  .lowest = {middle, 68.41f},
-                                  .highest = {middle, 20.92f},
-                                  .name = {left, 76, 60, 14},
-                                  .value = {left, 88, 60, 17}}); // Just above the ring of the keyboard.
-    }
-    const juce::Rectangle<float> firstFace{176, 23.35f, 50, 22.47f};
-    design.buttons = {{{174, 22, 54, 25}, firstFace},
-                      {{174, 47, 54, 26}, firstFace.withY(48.8f)},
-                      {{174, 73, 54, 26}, firstFace.withY(74.24f)}};
+    for (auto& button : wavesOfToad())
+        design.buttons.push_back(std::move(button));
 
-    design.screen = {46, 33, 122, 26};
+    design.screen = {46, 33, 110, 26};
     const PedalPicture shine{{filterscreenshine_png, filterscreenshine_pngSize}};
     design.paintScreen = [shine](juce::Graphics& g, const Effect& effect, const SoundNow& sound) {
         if (const auto* filter = std::get_if<TrackFilter>(&effect); filter != nullptr && filter->isOn) {
@@ -196,10 +284,8 @@ std::shared_ptr<const PedalDesign> toadFilter()
     };
 
     design.glass = edgeOfGlass();
-    const juce::PathStrokeType pen{2.4f, juce::PathStrokeType::mitered, juce::PathStrokeType::butt};
-    design.paintName = [name = outlineOf(lineFrom({filtername_svg, filtername_svgSize}), pen)](juce::Graphics& g) {
-        g.setColour(juce::Colour{0xff1f8a68});
-        g.fillPath(name);
+    design.paintName = [name = PedalPicture{{filtername_png, filtername_pngSize}}](juce::Graphics& g) {
+        name.draw(g, {331, 103.5f});
     };
 
     const auto kept = std::make_shared<const PedalDesign>(std::move(design));

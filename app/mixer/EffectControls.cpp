@@ -6,6 +6,13 @@ namespace {
 constexpr int spaceBetweenRows = 3;
 constexpr int buttonWidth = 36;
 constexpr int rowsInHeight = 5;
+
+// All that the picture of a button on a pedal can cover.
+juce::Rectangle<int> around(const PedalDesign::Button& button)
+{
+    constexpr int widestShadow = 8;
+    return button.field.expanded(widestShadow);
+}
 } // namespace
 
 EffectControls::EffectControls(const EffectKind& kindToShow, const juce::String& title)
@@ -173,10 +180,20 @@ void EffectControls::show(const Effect& effect)
                 box->explain(setting.explanationNow(effect) + (setting.counts(effect) ? "\n" + way : juce::String{}));
         }
         for (const auto& button : row.buttons)
-            buttons[nextButton++]->setToggleState(isLit(button, effect), juce::dontSendNotification);
+            light(nextButton++, isLit(button, effect));
     }
     if (parts != nullptr)
         parts->show(effect);
+}
+
+void EffectControls::light(int number, bool isOn)
+{
+    auto& button = *buttons[number];
+    if (button.getToggleState() == isOn)
+        return;
+    button.setToggleState(isOn, juce::dontSendNotification);
+    if (pedal != nullptr)
+        repaint(around(pedal->buttons[static_cast<size_t>(number)]));
 }
 
 // The settings of a row take turns in one place, such as the gap of a reverb in milliseconds and in steps. When one
@@ -218,12 +235,22 @@ int EffectControls::rowHeight() const
 void EffectControls::paint(juce::Graphics& g)
 {
     if (pedal != nullptr)
-        return;
+        return paintButtons(g);
     g.setColour(look::colour::textQuiet);
     g.setFont(look::font::label());
     const auto underRows = getLocalBounds().withTrimmedTop(static_cast<int>(kind.rows.size()) * rowHeight());
     // Under four rows, two lines need all the height that is left, or their letters get tiny.
     g.drawFittedText(note, underRows.reduced(2, 0), juce::Justification::centredLeft, 2, 1.0f);
+}
+
+// In their order, so that each stands in the shadow of the one above it.
+void EffectControls::paintButtons(juce::Graphics& g) const
+{
+    for (int number = 0; number < buttons.size(); ++number) {
+        const auto& button = pedal->buttons[static_cast<size_t>(number)];
+        if (g.clipRegionIntersects(around(button)))
+            pedal->pictureOf(button, buttons[number]->getToggleState()).draw(g, button.face.getPosition());
+    }
 }
 
 void EffectControls::resized()

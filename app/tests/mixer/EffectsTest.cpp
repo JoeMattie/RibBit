@@ -526,6 +526,51 @@ TEST_CASE("a filter has a type, Cutoff and Resonance, and says what the amounts 
     CHECK_FALSE(rig.send(3, 5).getTooltip().contains(note));
 }
 
+TEST_CASE("the keys of a filter choose its slope and its wave, and Sync chooses which Speed counts")
+{
+    using Shape = TrackFilter::Shape;
+    EffectsRig rig;
+    rig.add("Filter", 5);
+    auto expected = std::get<TrackFilter>(rig.effect(5));
+    const auto key = [&](const juce::String& name) -> juce::Button& {
+        return test::find(*rig.panel, "FX 5 Filter " + name);
+    };
+    const auto pressAndCheck = [&](const juce::String& name) {
+        CAPTURE(name.toStdString());
+        rig.press(key(name));
+        CHECK(rig.effect(5) == Effect{expected});
+    };
+    const auto speed = [&]() -> mixer::SliderBox& { return shownOf(rig, 5, "Speed", "Filter"); };
+
+    CHECK_FALSE(key("24 dB").getToggleState());
+    expected.slope = TrackFilter::Slope::of24;
+    pressAndCheck("24 dB");
+    CHECK(key("24 dB").getToggleState());
+    CHECK(key("Low").getToggleState()); // It is no fourth type.
+    expected.slope = TrackFilter::Slope::of12;
+    pressAndCheck("24 dB");
+
+    CHECK(key("Sine wave").getToggleState());
+    for (const auto& [name, shape] : {std::pair{"Random wave", Shape::random},
+                                      {"Square wave", Shape::square},
+                                      {"Ramp wave", Shape::ramp},
+                                      {"Sine wave", Shape::sine}}) {
+        expected.shape = shape;
+        pressAndCheck(name);
+        for (const auto* each : {"Sine wave", "Ramp wave", "Square wave", "Random wave"})
+            CHECK(key(each).getToggleState() == (juce::String{each} == name));
+    }
+
+    CHECK(key("Speed sync").getToggleState());
+    CHECK(textOf(speed()) == "4 steps");
+    expected.sync = false;
+    pressAndCheck("Speed sync");
+    CHECK_FALSE(key("Speed sync").getToggleState());
+    CHECK(textOf(speed()) == "5 Hz");
+    FaderMouse{speed()}.turnWheel(1);
+    CHECK(textOf(speed()) == "5.1 Hz");
+}
+
 TEST_CASE("a compressor from the list of the plus has its usual settings, and Undo takes it out again")
 {
     EffectsRig rig;
@@ -1075,10 +1120,21 @@ TEST_CASE("an effect that comes back while the list is open is not written over"
 
 TEST_CASE("every setting shows again what it has set")
 {
-    const std::vector<Effect> effects{Delay{},      Reverb{},    Reverb{.gapSync = true}, TrackFilter{},
-                                      Compressor{}, TubeDrive{}, Amp{},                   Fuzz{},
-                                      Pumper{},     Pumper{.sync = false},                Gate{},
-                                      Tremolo{},    Tremolo{.sync = false},               Maximizer{}};
+    const std::vector<Effect> effects{Delay{},
+                                      Reverb{},
+                                      Reverb{.gapSync = true},
+                                      TrackFilter{},
+                                      Compressor{},
+                                      TubeDrive{},
+                                      Amp{},
+                                      Fuzz{},
+                                      Pumper{},
+                                      Pumper{.sync = false},
+                                      Gate{},
+                                      Tremolo{},
+                                      Tremolo{.sync = false},
+                                      Maximizer{},
+                                      TrackFilter{.sync = false}};
     for (const auto& effect : effects) {
         const auto* kind = mixer::kindOf(effect);
         REQUIRE(kind != nullptr);

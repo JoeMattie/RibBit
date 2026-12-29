@@ -980,6 +980,50 @@ TEST_CASE("pictures of the pedal of the tremolo, alone and on the page")
     keepToLookAt(test::find<mixer::EffectCard>(page, "FX 2"), "tremolo-without-sync", 4.0f);
 }
 
+TEST_CASE("pictures of the pedal of the filter, new, with Wobble turned up and switched off, alone and on the page")
+{
+    AppLook look;
+    test::Rig rig;
+    PageView page{rig.model};
+    REQUIRE(rig.app.workspace.openSong(songToMix()).ok());
+    const TrackFilter wobbling{.type = TrackFilter::Type::band,
+                               .cutoff = Cutoff{900},
+                               .resonance = Resonance{55},
+                               .gain = FilterGain{25},
+                               .slope = TrackFilter::Slope::of24,
+                               .wobble = Wobble{80},
+                               .shape = TrackFilter::Shape::ramp,
+                               .follow = Follow{40}};
+    auto inHertz = wobbling;
+    inHertz.shape = TrackFilter::Shape::random;
+    inHertz.sync = false;
+    auto off = wobbling;
+    off.isOn = false;
+    REQUIRE(rig.app.workspace.change(setEffect(1, Reverb{})));
+    for (const int track : {0, 1, 2, 5})
+        REQUIRE(rig.app.workspace.change(setSend(track, 0, Volume{100})));
+    buttonWithText(page, "Mixer").onClick();
+    rig.app.workspace.togglePlay();
+    auto& pedal = test::find<mixer::EffectCard>(page, "FX 1");
+    for (const auto& [name, filter] : {std::pair{"new", TrackFilter{}},
+                                       {"off", TrackFilter{.isOn = false}},
+                                       {"wobble", wobbling},
+                                       {"wobble-in-hertz", inHertz},
+                                       {"wobble-off", off}}) {
+        REQUIRE(rig.app.workspace.change(setEffect(0, filter)));
+        rig.run(test::Rig::framesPerStep);
+        test::letTimeGoBy(60);
+        const auto beginning = "filter-" + juce::String(name);
+        for (const auto& size : {juce::Point{960, 600}, juce::Point{1280, 800}}) {
+            page.setSize(size.x, size.y);
+            const auto named = beginning + "-" + juce::String(size.x) + "x" + juce::String(size.y);
+            keepToLookAt(page, named);
+            keepToLookAt(page, named + "-sharp-screen", 2.0f);
+        }
+        keepToLookAt(pedal, beginning, 4.0f);
+    }
+}
+
 TEST_CASE("pictures of a pumper and a tremolo with a part of a step, alone and on the page")
 {
     AppLook look;

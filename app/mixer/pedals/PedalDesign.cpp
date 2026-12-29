@@ -54,6 +54,20 @@ juce::Font PedalDesign::fontOfButtons() const
     return hasBoldButtons ? look::font::label().boldened() : look::font::label();
 }
 
+juce::Font PedalDesign::fontOf(const Button& button, bool isOn) const
+{
+    if (button.font)
+        return *button.font;
+    return isOn && hasBoldLitButtons ? fontOfButtons().boldened() : fontOfButtons();
+}
+
+const PedalPicture& PedalDesign::pictureOf(const Button& button, bool isOn) const
+{
+    if (button.pictures != nullptr)
+        return isOn ? button.pictures->on : button.pictures->off;
+    return (isOn ? buttonOn : buttonOff).value();
+}
+
 void drawOnPedal(juce::Graphics& g, const PedalLetters& letters, const juce::String& text,
                  juce::Rectangle<int> area, juce::Justification where)
 {
@@ -62,6 +76,14 @@ void drawOnPedal(juce::Graphics& g, const PedalLetters& letters, const juce::Str
     g.drawText(text, area.translated(0, 1), where, endsWithDots);
     g.setColour(letters.colour);
     g.drawText(text, area, where, endsWithDots);
+}
+
+void drawOnPedal(juce::Graphics& g, const PedalLetters& letters, const juce::Path& sign)
+{
+    g.setColour(letters.edge);
+    g.fillPath(sign, juce::AffineTransform::translation(0, 1));
+    g.setColour(letters.colour);
+    g.fillPath(sign);
 }
 
 void drawTouched(juce::Graphics& g, const PedalLetters& letters, juce::Rectangle<int> field, bool isHeld)
