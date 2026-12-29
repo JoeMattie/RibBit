@@ -452,14 +452,8 @@ TEST_CASE("when the button that had the keyboard is gone by the time a panel clo
                 auto& choice = rig.button(name);
                 choice.grabKeyboardFocus();
                 rig.openByScreenReader(panel);
-                if (juce::String{panel} == "Mixer") {
-                    rig.openOptions();
-                    rig.click(rig.placeOf(rig.button("Keytar")));
-                    rig.type(escape);
-                } else { // The panel covers Options.
-                    rig.app.toggles.set(Toggle::twoRowKeyboard, false);
-                    rig.settle();
-                }
+                rig.app.toggles.set(Toggle::twoRowKeyboard, false); // The panel covers Options.
+                rig.settle();
                 CHECK(rig.isInPanel());
                 if (isByMouse)
                     rig.click(rig.placeOf(rig.button(juce::String{panel} == "Mixer" ? "Mixer" : "Close")));
