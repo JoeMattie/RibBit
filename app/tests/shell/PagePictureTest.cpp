@@ -1,6 +1,7 @@
 #include "../Messages.h"
 #include "../controls/Rig.h"
 #include "../HiddenWindow.h"
+#include "core/model/Racks.h"
 #include "files/OwnPresetsOnDisk.h"
 #include "files/Paths.h"
 #include "grid/GridPicture.h"
@@ -297,6 +298,37 @@ TEST_CASE("pictures of the row above the effects: a Pumper, an EQ, an empty plac
     rig.app.workspace.showSide(PatternSide::automation);
     rig.app.workspace.say("An automation note cannot change this. Switch Armed off first.");
     rig.keepInEverySize("effect-row-message");
+}
+
+TEST_CASE("pictures of the presets for effects: the name in the row, the list, the list below an open EQ, four tracks")
+{
+    PageWithNotes rig;
+    REQUIRE(rig.app.workspace.change(setEffect(1, Pumper{})));
+    REQUIRE(rig.app.workspace.change(setEffect(2, Eq{})));
+    pressText(*rig.page, "Mixer");
+    click(*rig.page, "Next effect");
+    rig.keepInEverySize("presets-row");
+    click(*rig.page, "Preset: On every beat");
+    rig.keepInEverySize("presets-list");
+    pressText(*rig.page, "Deep");
+    REQUIRE(rig.app.workspace.change(setEffect(1, Pumper{.depth = PumperDepth{90}})));
+    rig.deliverChanges();
+    rig.keepInEverySize("presets-list-changed");
+    click(*rig.page, "Next effect");
+    pressText(*rig.page, "Back to the pedals");
+    click(*rig.page, "Edit FX 3");
+    click(*rig.page, "Preset: Flat");
+    pressText(*rig.page, "More bass");
+    rig.keepInEverySize("presets-list-eq");
+
+    click(*rig.page, "Tracks 13-16 rack");
+    for (int presses = 0; presses < 3; ++presses)
+        click(*rig.page, "Next effect");
+    REQUIRE(rig.app.workspace.change(setEffectAt(firstPlaceOf(Rack::group4) + 3, Tremolo{})));
+    rig.deliverChanges();
+    rig.keepInEverySize("presets-row-of-four-tracks");
+    click(*rig.page, "Preset: Gentle");
+    rig.keepInEverySize("presets-list-of-four-tracks");
 }
 
 TEST_CASE("pictures of the page at half speed")

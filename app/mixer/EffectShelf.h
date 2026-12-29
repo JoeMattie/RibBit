@@ -22,6 +22,7 @@ struct RackOnShelf {
 // It outlives the mixer, which is made anew each time that it opens.
 struct SongOnShelf {
     std::map<Rack, RackOnShelf> racks;
+    std::array<std::optional<Identity>, allEffectPlaceCount> lastPresets{}; // See presetInUse().
 };
 using ShelfPositions = std::map<Identity, SongOnShelf>;
 
@@ -59,7 +60,7 @@ public:
     bool canSlide() const { return row.getWidth() > getWidth(); }
     bool isInView(const EffectCard& card) const // Or a part of it.
     {
-        return card.isVisible() && getViewArea().intersects(card.getBounds());
+        return isVisible() && card.isVisible() && getViewArea().intersects(card.getBounds());
     }
     int position() const { return only ? only->position : getViewPositionX(); }
     void slideTo(int position); // Or as far as there is something. It can come before the shelf has a size.

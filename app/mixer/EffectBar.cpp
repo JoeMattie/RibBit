@@ -1,5 +1,4 @@
 #include "EffectBar.h"
-#include "EffectSettings.h"
 
 namespace iconsequence::mixer {
 
@@ -9,6 +8,13 @@ std::optional<int> nextInRack(int place, int direction)
 {
     const int next = place + direction;
     return isPlaceOfEffect(next) && rackOf(next) == rackOf(place) ? std::optional{next} : std::nullopt;
+}
+
+// The keyboard stays on an arrow, so a screen reader would not say where it led.
+void sayNameOf(const juce::Button& button)
+{
+    juce::AccessibilityHandler::postAnnouncement(button.getTitle(),
+                                                 juce::AccessibilityHandler::AnnouncementPriority::medium);
 }
 } // namespace
 
@@ -59,40 +65,53 @@ EffectBar::EffectBar(PanelHost& panels) : hotkeys(panels)
     previous.onClick = [this] { step(*before); };
     name.onClick = [this] { onGoTo(shown); };
     next.onClick = [this] { step(*after); };
-    for (auto* button : std::initializer_list<juce::Button*>{&previous, &name, &next})
+    previousPreset.onClick = [this] { stepPreset(-1); };
+    preset.onClick = [this] { onPreset(); };
+    nextPreset.onClick = [this] { stepPreset(1); };
+    for (auto* button :
+         std::initializer_list<juce::Button*>{&previous, &name, &next, &previousPreset, &preset, &nextPreset})
         addAndMakeVisible(button);
     addAndMakeVisible(hotkeys);
 }
 
-// The keyboard stays on the arrow, so a screen reader would not say where it led.
 void EffectBar::step(int place)
 {
     onGoTo(place);
-    juce::AccessibilityHandler::postAnnouncement(name.getTitle(),
-                                                 juce::AccessibilityHandler::AnnouncementPriority::medium);
+    sayNameOf(name);
 }
 
-void EffectBar::show(const Song& song, int place)
+void EffectBar::stepPreset(int direction)
+{
+    onStepPreset(direction);
+    sayNameOf(preset);
+}
+
+void EffectBar::show(const Song& song, int place, const PresetInUse& inUse, bool isListOpen)
 {
     shown = place;
-    name.show(place, effectIn(song, place));
+    const auto& effect = effectIn(song, place);
+    name.show(place, effect);
     before = nextInRack(place, -1);
     after = nextInRack(place, 1);
     allow(previous, before.has_value());
     allow(next, after.has_value());
+    preset.showName(inUse.shownName(), isListOpen ? "Shows the effects again" : "Shows all presets to choose from");
+    preset.setToggleState(isListOpen, juce::dontSendNotification);
+    for (auto* button : std::initializer_list<juce::Button*>{&previousPreset, &preset, &nextPreset})
+        allow(*button, kindOf(effect) != nullptr);
 }
 
 // JUCE takes the keyboard from a button that goes gray and gives it to nobody.
-void EffectBar::allow(ArrowButton& arrow, bool isThereOne)
+void EffectBar::allow(juce::Button& button, bool isThereOne)
 {
-    if (!isThereOne && arrow.hasKeyboardFocus(false))
+    if (!isThereOne && button.hasKeyboardFocus(false))
         name.grabKeyboardFocus();
-    arrow.setEnabled(isThereOne);
+    button.setEnabled(isThereOne);
 }
 
 void EffectBar::resized()
 {
-    constexpr int nameWidth = 136, gapInGroup = 4, ofThisEffect = 326; // Where the rest of the row begins.
+    constexpr int nameWidth = 136, gapInGroup = 4, leftOfPreset = 326, presetWidth = 224;
     auto area = getLocalBounds();
     const auto place = [&area](juce::Component& part, int width) {
         part.setBounds(area.removeFromLeft(width));
@@ -101,7 +120,11 @@ void EffectBar::resized()
     place(previous, look::size::touchTarget);
     place(name, nameWidth);
     place(next, look::size::touchTarget);
-    hotkeys.setBounds(getLocalBounds().withX(ofThisEffect - KeysField::width).withWidth(KeysField::width));
+    hotkeys.setBounds(getLocalBounds().withX(leftOfPreset - KeysField::width).withWidth(KeysField::width));
+    area = getLocalBounds().withTrimmedLeft(leftOfPreset);
+    place(previousPreset, look::size::touchTarget);
+    place(preset, presetWidth);
+    place(nextPreset, look::size::touchTarget);
 }
 
 } // namespace iconsequence::mixer

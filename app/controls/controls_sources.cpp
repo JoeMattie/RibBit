@@ -2,6 +2,7 @@
 #include "ArmButton.cpp"
 #include "ArpKeys.cpp"
 #include "ButtonKey.cpp"
+#include "ButtonShelf.cpp"
 #include "ChordTracks.cpp"
 #include "ColourSliders.cpp"
 #include "ControlsArea.cpp"
