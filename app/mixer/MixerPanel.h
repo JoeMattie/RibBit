@@ -76,6 +76,7 @@ private:
     void connectStrip(mixer::SwitchedStrip&, ControlName::Owner, int number);
     void connectSend(int track, int place);
     void connectSetting(int place, const mixer::BoxOfSetting&);
+    void connectWithoutNotes(int place, const mixer::BoxOfSetting&);
     void connectButton(int place, const mixer::ButtonOfSetting&);
     mixer::SwitchPlace placeOf(const ControlName&, bool isOn) const;
     void addCard(int place);

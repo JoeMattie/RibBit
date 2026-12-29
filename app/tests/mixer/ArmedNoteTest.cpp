@@ -182,6 +182,7 @@ TEST_CASE("the rest of a drag of a send goes nowhere when its note is not armed 
 
 TEST_CASE("each slider of each effect goes into an armed note, and Undo takes it out again")
 {
+    juce::StringArray notYet;
     for (const Effect& effect : std::vector<Effect>{Delay{}, Reverb{}, Reverb{.gapSync = true}, TrackFilter{},
                                                     Compressor{}, TubeDrive{}, Amp{}, Fuzz{}, Gate{}, Tremolo{},
                                                     Tremolo{.sync = false}}) {
@@ -190,6 +191,10 @@ TEST_CASE("each slider of each effect goes into an armed note, and Undo takes it
             for (const auto& setting : row.settings) {
                 if (!setting.isShown(effect))
                     continue;
+                if (mixer::controlOf(effect, setting.id) == nullptr) {
+                    notYet.add(setting.name);
+                    continue;
+                }
                 CAPTURE(kind.name);
                 CAPTURE(setting.id);
                 ArmedMixer rig{effect};
@@ -212,6 +217,29 @@ TEST_CASE("each slider of each effect goes into an armed note, and Undo takes it
                 CHECK_FALSE(box.isInNote());
             }
     }
+    CHECK(notYet.joinIntoString(", ") == "Mix, Sidechain");
+}
+
+TEST_CASE("an armed note refuses Mix and Sidechain of a compressor, on the pedal and in the large view")
+{
+    ArmedMixer rig{Compressor{.mix = CompressorMix{60}, .sidechain = CompressorSidechain{4}}};
+    find<juce::Button>(*rig.panel, "Edit FX 1").onClick();
+    for (auto* box : {&find<mixer::SliderBox>(*rig.panel, "FX 1 Compressor Mix"),
+                      &find<mixer::SliderBox>(*rig.panel, "FX 1 Compressor Sidechain"),
+                      &find<mixer::SliderBox>(rig.board(), "Mix"), &find<mixer::SliderBox>(rig.board(), "Sidechain")}) {
+        CAPTURE(box->getTitle());
+        const int before = box->amount();
+        FaderMouse{*box}.turnWheel(1);
+        FaderMouse{*box}.drag(-60);
+        rig.deliverChanges();
+        CHECK(box->amount() == before);
+        CHECK(rig.changes().empty());
+        rig.checkSettingsStay();
+    }
+    rig.app.workspace.setArmed(false);
+    rig.deliverChanges();
+    FaderMouse{find<mixer::SliderBox>(*rig.panel, "FX 1 Compressor Mix")}.turnWheel(1);
+    CHECK(std::get<Compressor>(rig.app.editor.song().effects[0]).mix == CompressorMix{61});
 }
 
 TEST_CASE("a drag of Gap puts the milliseconds that the pedal shows into an armed note, all along its uneven way")
