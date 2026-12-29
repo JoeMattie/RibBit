@@ -99,6 +99,10 @@ double worstClick(const Song& song, const Change& change, int pitch, bool songPl
     return decibels(highsAround(song, change, pitch, songPlays).all);
 }
 
+/// In dB. A setting of a Fuzz slides, and on the way a note can have a few more overtones than at both ends. On top of
+/// overtones of -46 dBFS, this is less than -60 dBFS.
+constexpr double mostAboveFuzz = 1;
+
 /// The overtones of a Fuzz can be louder than the limit while nothing happens. So this is how far a change stands above
 /// the limit or, when they are louder, above those of the note before the change and long after it. In dB.
 double clickAboveFuzz(const Song& song, const Change& change, int pitch)
@@ -656,13 +660,13 @@ TEST_CASE("nothing that happens to a fuzz clicks")
         for (const int pitch : {36, 48}) {
             CAPTURE(each.name);
             CAPTURE(pitch);
-            CHECK(clickAboveFuzz(song, each.change, pitch) < 0.5);
+            CHECK(clickAboveFuzz(song, each.change, pitch) < mostAboveFuzz);
         }
     // Only one of them here, and none before.
     const Change insteadOfDelay = edit([&](Song& edited) { edited.effects[0] = usualFuzz; });
     for (const int pitch : {36, 48}) {
         CAPTURE(pitch);
-        CHECK(clickAboveFuzz(songWithEchoes(), insteadOfDelay, pitch) < 0.5);
+        CHECK(clickAboveFuzz(songWithEchoes(), insteadOfDelay, pitch) < mostAboveFuzz);
     }
 }
 
@@ -1063,9 +1067,9 @@ TEST_CASE("nothing that happens to a fuzz of Master clicks")
         CAPTURE(pitch);
         for (const Named& each : all) {
             CAPTURE(each.name);
-            CHECK(clickAboveFuzz(song, each.change, pitch) < 0.5);
+            CHECK(clickAboveFuzz(song, each.change, pitch) < mostAboveFuzz);
         }
-        CHECK(clickAboveFuzz(songWithEchoes(), put(Fuzz{}), pitch) < 0.5);
+        CHECK(clickAboveFuzz(songWithEchoes(), put(Fuzz{}), pitch) < mostAboveFuzz);
     }
 }
 
