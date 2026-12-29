@@ -48,12 +48,6 @@ inline bool isSwitchedOn(const Effect& effect)
     return std::visit([]([[maybe_unused]] const auto& kind) { return kind.isOn; }, effect); // NoEffect needs no object.
 }
 
-/// A Maximizer looks ahead, so what goes through it comes out later. In the rack, it would be late beside the rest.
-inline bool isOnlyForMaster(const Effect& effect)
-{
-    return std::holds_alternative<Maximizer>(effect);
-}
-
 /// FX 1 is a delay. Nothing is heard of it until a track sends to it.
 inline EffectPlaces usualEffects()
 {
@@ -65,7 +59,7 @@ inline EffectPlaces usualEffects()
 /// The places of a ChainPlaces.
 inline constexpr int chainPlaceCount = 4;
 
-/// Of the rack and of Master together, for what counts them in one row: first FX 1 to 8, then those of Master.
+/// Of all racks together. See Racks.h for how they count in one row.
 inline constexpr int allEffectPlaceCount = effectPlaceCount + chainPlaceCount;
 
 /// Effects that a sound goes through as a whole, from the first place to the last. Nobody sends anything to them. A
