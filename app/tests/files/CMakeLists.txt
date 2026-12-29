@@ -35,6 +35,9 @@ set_source_files_properties(NewerSoundsTest.cpp OldChordsTest.cpp RealDiskTest.c
     SelectedPictureTest.cpp SongPreviewTest.cpp
     PROPERTIES COMPILE_DEFINITIONS SONGFILE_FORMAT_TESTS="${PROJECT_SOURCE_DIR}/songfile/format/tests")
 
+# More than the others have: a slow machine at GitHub needed 76 seconds.
+set_tests_properties(app_files_tests PROPERTIES TIMEOUT 300)
+
 if(WIN32)
     set_tests_properties(app_files_tests_RecycleBinTest app_files_tests_RecycleBinOffTest
         PROPERTIES RESOURCE_LOCK recycle_bin)

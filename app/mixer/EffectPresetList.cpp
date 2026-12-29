@@ -88,7 +88,7 @@ void EffectPresetList::refresh(const std::optional<SoundFolder>& folderToSaveIn)
     showPresets(now);
     shownFor = here;
     lastInUse = inUse;
-    const auto usual = "Preset for " + nameOfPlace(here.place) + " " + kindOf(effect.effect())->name;
+    const auto usual = "For " + shortNameOfPlace(here.place) + " " + kindOf(effect.effect())->name;
     side.refresh(isSaving ? juce::String{"Choose a folder for the preset"} : usual, isSaving, true);
 }
 

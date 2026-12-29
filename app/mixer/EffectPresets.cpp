@@ -70,7 +70,7 @@ PresetInUse EffectPresets::inUse(const Song& song, int place, const std::optiona
         return {chosen, !isAsIn(*chosen), picked != nullptr && picked->knows(chosen->settings)};
     if (const auto same = first(isAsIn))
         return {same};
-    const auto seen = lastSeen ? withId(*lastSeen) : std::nullopt;
+    const auto seen = lastSeen && !inSong ? withId(*lastSeen) : std::nullopt; // Whoever deletes a chosen one has none.
     return {seen, seen.has_value()};
 }
 

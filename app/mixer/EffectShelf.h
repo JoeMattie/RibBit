@@ -134,7 +134,7 @@ private:
     juce::TimedCallback glideStep{[this] { glide(); }};
     std::optional<WheelTurn> turn;
     bool isFlickOver = false;              // What a trackpad still reports of it does not count.
-    SafePointer<juce::Component> pressed;  // The last press was here, and it takes the focus with it.
+    SafePointer<juce::Component> pressed;  // The last press was here, and it has taken the focus with it.
     SafePointer<juce::Component> followed; // It had the focus when the shelf looked last.
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(EffectShelf)

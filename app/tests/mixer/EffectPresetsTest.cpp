@@ -325,6 +325,46 @@ TEST_CASE("an effect of Master has presets, too, and those in the rack stay as t
     CHECK(rig.preset() == "Punch");
 }
 
+TEST_CASE("an effect of four tracks has presets, too, and those of the other racks stay as they are")
+{
+    PresetPage rig;
+    const Song before = rig.app.editor.song();
+    const int place = firstPlaceOf(Rack::group4) + 3;
+    rig.putAt(place, Compressor{});
+    REQUIRE(rig.shown() == "Tracks 13-16 FX 4 Compressor");
+    CHECK(rig.preset() == "Even out");
+    rig.press(arrowOn);
+    CHECK(rig.preset() == "A little");
+    rig.openList();
+    CHECK(rig.namesInList() == namesFor(Compressor{}));
+    const auto& heading = rig.heading();
+    CHECK(heading.getText() == "For 13-16 FX 4 Compressor");
+    CHECK(juce::GlyphArrangement::getStringWidthInt(heading.getFont(), heading.getText()) < heading.getWidth());
+    rig.choose("Punch");
+    CHECK(rig.lit() == "Punch");
+    rig.press("Tracks 13-16 rack");
+    CHECK_FALSE(rig.isListOpen());
+    CHECK(rig.preset() == "Punch");
+
+    Song expected = before;
+    effectAt(expected, place) = defaultPreset(Compressor{}, "Punch").settings;
+    CHECK(rig.app.editor.song() == expected);
+    rig.undo();
+    CHECK(rig.preset() == "A little");
+}
+
+TEST_CASE("Undo of the first preset leaves an effect without one as it was, also its name")
+{
+    PresetPage rig;
+    rig.putEffect(7, Pumper{.depth = PumperDepth{42}});
+    REQUIRE(rig.preset() == "No preset");
+    rig.openList();
+    rig.choose("Deep");
+    CHECK(rig.preset() == "Deep");
+    rig.undo();
+    CHECK(rig.preset() == "No preset");
+}
+
 TEST_CASE("the buttons of the racks stand beside the list, and each of them leads back to the effects")
 {
     PresetPage rig;

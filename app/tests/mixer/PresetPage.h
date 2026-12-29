@@ -76,6 +76,13 @@ struct PresetPage : BarPage {
             }
         FAIL("The list has no ", name);
     }
+    const juce::Label& heading()
+    {
+        for (const auto* label : all<juce::Label>())
+            if (list().isParentOf(label) && dynamic_cast<const ListSide*>(label->getParentComponent()) != nullptr)
+                return *label;
+        throw std::runtime_error("The list has no heading");
+    }
     // One that can be seen, by the word on it.
     juce::TextButton* wordButton(const juce::String& word)
     {

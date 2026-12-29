@@ -31,6 +31,7 @@
 #include "MixerSlider.cpp"
 #include "OpenEffect.cpp"
 #include "OwnEffects.cpp"
+#include "PlacesOfChain.cpp"
 #include "PointInPlot.cpp"
 #include "RackButton.cpp"
 #include "RackChoice.cpp"
