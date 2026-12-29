@@ -280,10 +280,10 @@ TEST_CASE("the neon of a tremolo glows with the song that is heard, and is fully
 TEST_CASE("only the neon is drawn again while it glows, and nothing while it rests or while nobody sees it")
 {
     ShiningRig rig{waveOf(4), 4};
-    rig.hear(55); // The screens are drawn once more when the sound begins.
     juce::Rectangle<int> inView, outOfView;
     rig.card().setCachedComponentImage(new test::WantsDrawing{inView}); // The cards own them.
     test::find<mixer::EffectCard>(*rig.panel, "FX 4").setCachedComponentImage(new test::WantsDrawing{outOfView});
+    inView = outOfView = {}; // The new images want all drawn at once.
     rig.hear(500);
     CHECK(inView == mixer::dinerTremolo()->neon.value().glow);
     CHECK(outOfView.isEmpty());
