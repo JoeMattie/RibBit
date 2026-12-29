@@ -271,6 +271,10 @@ void MixerPanel::connect(mixer::LargeView& view, int place)
     using Settings = mixer::LargeView::Settings;
     for (const auto& each : view.boxes())
         connectSetting(place, each);
+    view.isInNote = [this, place](std::string_view id) {
+        const auto* control = mixer::controlOf(effectIn(context.editor.song(), place), id);
+        return control != nullptr && context.workspace.valueInNote(ofEffect(place, *control)).has_value();
+    };
     view.onPress = [this, place](const mixer::EffectButton& button) {
         if (open) // Another effect can have come there a moment ago.
             press(place, button);
