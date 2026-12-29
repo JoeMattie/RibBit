@@ -342,12 +342,12 @@ TEST_CASE("an effect gets a newer number only for what older apps do not know of
 {
     CHECK(filterGainVersion > groupEffectsVersion); // Releases without them read up to this one.
     CHECK(louderTubeDriveVersion > groupEffectsVersion);
-    CHECK(sidechainVersion > eqTypesVersion);
+    CHECK(std::min(sidechainVersion, pumperSidechainVersion) > eqTypesVersion);
     CHECK(filterSlopeVersion > sidechainVersion);
     CHECK(filterWobbleVersion > sidechainVersion);
     CHECK(duckVersion > sidechainVersion);
     CHECK(songFile.version >= std::max({filterGainVersion, louderTubeDriveVersion, sidechainVersion,
-              filterSlopeVersion, filterWobbleVersion, duckVersion}));
+              pumperSidechainVersion, filterSlopeVersion, filterWobbleVersion, duckVersion}));
     const auto check = [](const Effect& effect, int number, bool isNew) {
         const Song plain = opened(test::sampleSong()).song;
         for (int rack = 0; rack < 3; ++rack) {
@@ -381,6 +381,8 @@ TEST_CASE("an effect gets a newer number only for what older apps do not know of
     check(Compressor{.mix = CompressorMix{99}}, sidechainVersion, true);
     check(Compressor{.sidechain = CompressorSidechain{1}}, sidechainVersion, true);
     check(Compressor{.gain = CompressorGain{1}}, sidechainVersion, false);
+    check(Pumper{.sidechain = Sidechain{1}}, pumperSidechainVersion, true);
+    check(Pumper{.shift = PumperShift{1}}, pumperSidechainVersion, false);
     check(Delay{.duck = DuckAmount{1}}, duckVersion, true);
     check(Delay{.repeats = Repeats{1}}, duckVersion, false);
     check(Reverb{.duck = DuckAmount{100}, .isOn = false}, duckVersion, true);
@@ -560,7 +562,7 @@ TEST_CASE("a song with a pumper opens, and is written back as it is")
     CHECK(withoutAppVersion(textOfSong(song.song)) == withoutAppVersion(text));
     CHECK(song.song.effects[7]
         == Effect{Pumper{false, PumperSteps{12}, PumperSpeed{37}, PumperDepth{85}, PumperAttack{7}, PumperHold{13},
-            PumperRelease{45}, PumperShape{23}, PumperShift{-9}, false}});
+            PumperRelease{45}, PumperShape{23}, PumperShift{-9}, Sidechain{0}, false}});
 }
 
 TEST_CASE("only a song with a pumper gets the number of that, also beside an EQ")
@@ -580,6 +582,20 @@ TEST_CASE("each tenth of a hertz of a pumper comes back from the file as it was"
     for (int tenths = PumperSpeed::lowest; tenths <= PumperSpeed::highest; ++tenths) {
         song.effects[7] = Pumper{.sync = tenths % 2 == 0, .speed = PumperSpeed{tenths}};
         const OpenedSong again = opened(textOfSong(song));
+        CHECK_FALSE(again.report.keepOriginal());
+        CHECK(again.song == song);
+    }
+}
+
+TEST_CASE("each Sidechain of a pumper comes back from the file, which has it only when it is not off")
+{
+    Song song = opened(test::songWithPumper()).song;
+    for (int track = 0; track <= trackCount; ++track) {
+        CAPTURE(track);
+        song.effects[7] = Pumper{.sidechain = Sidechain{track}};
+        const std::string text = textOfSong(song);
+        CHECK(has(text, "\"sidechain\"") == (track > 0));
+        const OpenedSong again = opened(text);
         CHECK_FALSE(again.report.keepOriginal());
         CHECK(again.song == song);
     }
@@ -612,6 +628,8 @@ TEST_CASE("the settings of a pumper that another program has written wrong are r
         [](Pumper& pumper) { pumper.release = Pumper{}.release; });
     check("\"shape\": 23", "\"shape\": -1", "shape", [](Pumper& pumper) { pumper.shape = PumperShape{0}; });
     check("\"shift\": -9", "\"shift\": -90", "shift", [](Pumper& pumper) { pumper.shift = PumperShift{-50}; });
+    check("\"shift\": -9", "\"shift\": -9, \"sidechain\": 17", "sidechain",
+        [](Pumper& pumper) { pumper.sidechain = Sidechain{16}; });
     check("\"on\": false", "\"on\": \"no\"", "on", [](Pumper& pumper) { pumper.isOn = true; });
 }
 

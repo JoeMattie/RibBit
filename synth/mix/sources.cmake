@@ -4,6 +4,7 @@ set(sources
     CompressorEffect.cpp
     DelayEffect.cpp
     Duck.cpp
+    DucksByNotes.cpp
     EffectChain.cpp
     EffectRack.cpp
     EffectWays.cpp

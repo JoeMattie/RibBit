@@ -637,8 +637,8 @@ Pumper SongReader::readPumper(const std::string& part, JsonValue source)
     Pumper pumper;
     if (!source.exists())
         return pumper;
-    FieldReader fields(
-        source, {"sync", "speed_steps", "speed_hz", "depth", "attack", "hold", "release", "shape", "shift"});
+    FieldReader fields(source,
+        {"sync", "speed_steps", "speed_hz", "depth", "attack", "hold", "release", "shape", "shift", "sidechain"});
     pumper.sync = fields.flag("sync", pumper.sync);
     pumper.steps = readSteps(fields, "speed_steps", pumper.steps);
     pumper.speed = readParts(fields, "speed_hz", pumper.speed, 10);
@@ -648,6 +648,8 @@ Pumper SongReader::readPumper(const std::string& part, JsonValue source)
     pumper.release = fields.bounded("release", pumper.release);
     pumper.shape = fields.bounded("shape", pumper.shape);
     pumper.shift = fields.bounded("shift", pumper.shift);
+    if (fields.has("sidechain")) // A file leaves it out when it is off.
+        pumper.sidechain = fields.bounded("sidechain", pumper.sidechain);
     notes.add(part, fields);
     return pumper;
 }

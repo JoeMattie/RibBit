@@ -112,6 +112,7 @@ struct HeardPumper {
     HeardValue release;
     HeardValue shape;
     HeardValue shift;
+    Sidechain sidechain{0}; ///< As in Pumper.
     bool isOn = true;
 
     friend bool operator==(const HeardPumper&, const HeardPumper&) = default;

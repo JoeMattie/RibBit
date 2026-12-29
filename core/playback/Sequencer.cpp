@@ -403,6 +403,39 @@ std::optional<Sequencer::StepAfter> Sequencer::stepAfter(const Song& song) const
     return beginningAt(next, next && startsOver(*next));
 }
 
+std::span<const StepAhead> Sequencer::stepsAhead(const Song& song, int framesAgo, std::span<StepAhead> room) const
+{
+    const auto next = playState == PlayState::playing ? stepAfter(song) : std::nullopt;
+    if (!next)
+        return {};
+    const int stepsInColumn = playedStepCount(playingSlots);
+    std::optional<PlayPosition> position = next->position;
+    bool isInColumn = next->isInSameColumn;
+    std::int64_t tick = columnStartTick + stepStartTick(lineOfExit(current.step, heading), song.shuffle);
+    std::size_t count = 0;
+    for (; position && count < room.size(); ++count) {
+        const int step = position->step;
+        StepAhead& ahead = room[count];
+        ahead.framesUntil = framesAgo + clock.framesUntil(tick, song.tempo);
+        for (int track = 0; track < trackCount; ++track) {
+            const Slot& slot = isInColumn
+                ? playingSlots.at({track, step})
+                : slotAt(song, song.order[static_cast<std::size_t>(position->place.value())], {track, step});
+            ahead.notes.set(static_cast<std::size_t>(track), std::holds_alternative<Note>(slot));
+        }
+        tick += stepStartTick(lineOfExit(step, heading), song.shuffle) - tickOfEntry(step, song.shuffle, heading);
+        if (!isInColumn) {
+            position = iconsequence::nextStep(song, *position, options, heading);
+        } else if (const auto after = nextStepInColumn(step, stepsInColumn, heading)) {
+            position->step = *after;
+        } else {
+            isInColumn = false;
+            position = afterColumnEnd(song);
+        }
+    }
+    return room.first(count);
+}
+
 /// False when there is nothing left to play.
 bool Sequencer::goToNextStep(const Song& song)
 {

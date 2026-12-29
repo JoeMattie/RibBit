@@ -695,6 +695,12 @@ TEST_CASE("nothing that happens to a pumper clicks, and it does not click by its
         {"speed", turn([](Pumper& pumper) { pumper.steps = PumperSteps{16}; })},
         {"a quarter of a step", turn([](Pumper& pumper) { pumper.steps = PumperSteps{1, 4}; })},
         {"without Sync", turn([](Pumper& pumper) { pumper.sync = false; })},
+        {"sidechain", turn([](Pumper& pumper) { pumper.sidechain = Sidechain{1}; })},
+        {"sidechain and back", [&](Tape& tape) {
+             turn([](Pumper& pumper) { pumper.sidechain = Sidechain{1}; })(tape);
+             tape.recordSeconds(0.13); // A duck of its note is on its way.
+             turn([](Pumper&) {})(tape);
+         }},
         {"taken out", edit([](Song& edited) { edited.effects[1] = NoEffect{}; })},
         {"off and on", [&](Tape& tape) {
              turn([](Pumper& pumper) { pumper.isOn = false; })(tape);

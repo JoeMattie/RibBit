@@ -52,6 +52,8 @@ inline constexpr int duckVersion = 28;
 /// The same for a song in which something of an effect takes a part of a step, such as 1/3 or 1 1/2, or gets that from
 /// a note. Until then, there were only whole steps. See StepLength.
 inline constexpr int partsOfStepVersion = 28;
+/// The same for a pumper with a Sidechain.
+inline constexpr int pumperSidechainVersion = 28;
 
 /// How Glide gets a setting to its new value.
 enum class SlideBy {

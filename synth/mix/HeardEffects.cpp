@@ -274,6 +274,7 @@ HeardPumper asHeard(const Pumper& pumper)
         .release = valueOf(pumper.release),
         .shape = valueOf(pumper.shape),
         .shift = valueOf(pumper.shift),
+        .sidechain = pumper.sidechain,
         .isOn = pumper.isOn};
 }
 

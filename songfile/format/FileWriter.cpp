@@ -87,8 +87,10 @@ int versionFor(const Effect& effect)
         return hasLaterBand(*eq) ? eqTypesVersion : eqVersion;
     if (const auto* drive = std::get_if<TubeDrive>(&effect))
         return drive->volume > oldTopOfTubeDrive ? louderTubeDriveVersion : tubeDriveVersion;
-    if (const auto* pumper = std::get_if<Pumper>(&effect))
-        return pumper->steps.isWhole() ? pumperVersion : partsOfStepVersion;
+    if (const auto* pumper = std::get_if<Pumper>(&effect)) {
+        const int ofSidechain = pumper->sidechain == Pumper{}.sidechain ? pumperVersion : pumperSidechainVersion;
+        return std::max(ofSidechain, pumper->steps.isWhole() ? pumperVersion : partsOfStepVersion);
+    }
     if (std::holds_alternative<Gate>(effect))
         return gateVersion;
     if (const auto* tremolo = std::get_if<Tremolo>(&effect))
@@ -509,6 +511,8 @@ void FileWriter::writeEffect(const Pumper& pumper)
     whole("release", pumper.release.value());
     whole("shape", pumper.shape.value());
     whole("shift", pumper.shift.value());
+    if (pumper.sidechain != Pumper{}.sidechain) // Older apps do not know this field.
+        whole("sidechain", pumper.sidechain.value());
     json.endObject();
 }
 
@@ -977,4 +981,3 @@ std::optional<std::string> writeFinishedPreset(const NamedEffect& preset)
     return writer.finish();
 }
 
-} // namespace iconsequence
