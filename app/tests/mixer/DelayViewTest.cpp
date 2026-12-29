@@ -76,6 +76,11 @@ struct EchoesOfSound {
         history.clear();
         history.update(all, {}, 0, 0.125);
     }
+    void soundGoesOn() // Without an end.
+    {
+        history.clear();
+        history.update(std::vector<SentPiece>(1000, {1, 1, 0.125f}), {}, 0, 0.125);
+    }
     juce::Colour colourAt(int step, bool isLeft)
     {
         const mixer::EchoPlot plot{picture.getLocalBounds()};
@@ -662,11 +667,30 @@ TEST_CASE("an echo that Duck holds back does not light up")
     EchoesOfSound echoes{with(3, 5, 80, 100)};
     echoes.soundWas(3);
     const auto lit = echoes.colourAt(3, true);
-    echoes.picture.showHeldBack(1);
+    echoes.picture.showHeldBack(1, LiveEngine::Clock::time_point{std::chrono::seconds{1}});
     const auto heldBack = echoes.colourAt(3, true);
     CHECK(heldBack.getPerceivedBrightness() < lit.getPerceivedBrightness() - 0.1f);
     echoes.soundWas(20);
     CHECK(echoes.colourAt(3, true) == heldBack);
+}
+
+TEST_CASE("what Duck lets through four times a second shines on, and what it holds back for longer goes out")
+{
+    const auto changeOfLight = [](int millisecondsHeld) { // And then it lets it through for as long.
+        EchoesOfSound echoes{with(3, 5, 80, 100)};
+        echoes.soundGoesOn();
+        LiveEngine::Clock::time_point now{std::chrono::seconds{1000}};
+        juce::Range<float> lights;
+        for (int time = 0; time < 2000; time += 25, now += std::chrono::milliseconds{25}) {
+            const bool isHeldBack = time / millisecondsHeld % 2 == 1;
+            echoes.picture.showHeldBack(isHeldBack ? 1.0f : 0.0f, now);
+            const auto light = echoes.lightAt(3, true);
+            lights = time == 0 ? juce::Range<float>{light, light} : lights.getUnionWith(light);
+        }
+        return lights.getLength();
+    };
+    CHECK(changeOfLight(125) < 0.01f);
+    CHECK(changeOfLight(500) > 0.1f);
 }
 
 TEST_CASE("the sound runs through the echoes while the song plays, and only while the large view is open")

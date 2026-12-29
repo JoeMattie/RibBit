@@ -1199,7 +1199,7 @@ void MixerPanel::followEchoes(LiveEngine::Clock::time_point now)
     if (isSounding)
         echoes.follow(workedOut, now, context.heard.delaySeconds());
     if (open)
-        open->view.showHeldBack(echoes.heldBackIn(static_cast<size_t>(open->place)));
+        open->view.showHeldBack(echoes.heldBackIn(static_cast<size_t>(open->place)), now);
     const bool isPlaying = isPlayingNow(now);
     const auto step = mixer::secondsOfStep(context);
     for (int place = 0; place < cards.size(); ++place)

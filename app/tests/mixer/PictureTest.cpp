@@ -172,7 +172,9 @@ struct DelayThatPlays {
         REQUIRE(rig.app.workspace.openSong(song).ok());
         page.setSize(1280, 800);
         buttonWithText(page, "Mixer").onClick();
-        partOf<MixerPanel>(page).clock = [this] { return now; };
+        auto& panel = partOf<MixerPanel>(page);
+        panel.clock = [this] { return now; };
+        panel.showsLessMovement = [] { return false; }; // Whatever this computer is set to.
     }
 
     void playOn(int pictures)

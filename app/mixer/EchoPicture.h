@@ -22,7 +22,8 @@ public:
     explicit EchoPicture(const SentHistory&); // It has to outlive the picture.
 
     void followSound(bool hasMoved, double secondsOfStep); // For each picture, when the history is up to date.
-    void showHeldBack(float share) { heldBack = share; }   // By Duck, from 0 to 1. For the next movement of the sound.
+    // Before that: the share that Duck takes away at this moment, from 0 to 1.
+    void showHeldBack(float share, LiveEngine::Clock::time_point now);
 
     juce::Point<float> placeOf(Point) const override;
     LargeView::Settings settingsOf(Point) const override;
@@ -67,9 +68,16 @@ private:
     std::vector<Kept::Echo> echoesOf(const EchoPlot&, bool isLeft, float scale) const;
     point::WordsBeside wordsOf(const EchoPlot&, bool isLeft, bool saysVolume) const;
     void paintEcho(juce::Graphics&, const Kept::Echo&) const;
+    float lightNow(const Kept::Echo&) const;
+
+    struct Look {
+        LiveEngine::Clock::time_point at;
+        float heldBack;
+    };
 
     const SentHistory& history;
-    float heldBack = 0;
+    std::deque<Look> looks{Look{{}, 0}}; // As long as something of them can still be seen. The newest first.
+    double secondsOfStep = 0.125;
     Kept kept;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(EchoPicture)

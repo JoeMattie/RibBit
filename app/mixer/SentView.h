@@ -46,10 +46,10 @@ public:
 
     void forgetInput() override { points.forgetInput(); }
 
-    void showHeldBack(float share) override
+    void showHeldBack(float share, LiveEngine::Clock::time_point now) override
     {
-        if constexpr (requires { points.showHeldBack(share); })
-            points.showHeldBack(share);
+        if constexpr (requires { points.showHeldBack(share, now); })
+            points.showHeldBack(share, now);
     }
 
     void moveWithSound() override

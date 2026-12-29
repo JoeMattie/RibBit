@@ -1,6 +1,7 @@
 #include "EchoPicture.h"
 #include "EchoesOfDelay.h"
 #include "EffectSettings.h"
+#include "pedals/SwingForTheEye.h"
 
 #include <cmath>
 
@@ -35,6 +36,11 @@ float radiusOf(Point point)
 EchoSteps timeOf(const Delay& delay, bool isLeft)
 {
     return isLeft ? delay.left : delay.right;
+}
+
+double secondsBetween(LiveEngine::Clock::time_point from, LiveEngine::Clock::time_point to)
+{
+    return std::chrono::duration<double>(to - from).count();
 }
 
 float share(int percent)
@@ -136,8 +142,16 @@ juce::String EchoPicture::describe() const
            (now.pingPong ? ", Ping-pong" : "");
 }
 
-void EchoPicture::followSound(bool hasMoved, double)
+void EchoPicture::showHeldBack(float heldBack, LiveEngine::Clock::time_point now)
 {
+    looks.push_front({now, heldBack});
+    while (staysAfter(secondsBetween(looks.back().at, now)) <= 0)
+        looks.pop_back();
+}
+
+void EchoPicture::followSound(bool hasMoved, double secondsOfStepNow)
+{
+    secondsOfStep = secondsOfStepNow;
     if (hasMoved)
         repaint(plot().area().getSmallestIntegerContainer());
 }
@@ -280,15 +294,26 @@ void EchoPicture::paintEcho(juce::Graphics& g, const Kept::Echo& echo) const
     constexpr float inTheDark = 0.7f, leastLight = 0.01f;
     g.setColour(onGround(echo.colour, inTheDark));
     g.fillRoundedRectangle(echo.bar, cornerOf(echo.bar));
-    const auto heard = history.at(echo.after);
-    const auto ofSide = echo.isLeft ? heard.left : heard.right;
-    // With Ping-pong, both sides go in together, half of each.
-    const auto level = effect().pingPong ? (heard.left + heard.right) / 2 : ofSide;
-    const auto light = lightOf(level * (1 - heldBack));
+    const auto light = lightNow(echo);
     if (echo.inFullLight.isNull() || light < leastLight)
         return;
     g.setOpacity(light);
     g.drawImage(echo.inFullLight, echo.bar.expanded(farthestLight));
+}
+
+// As in the tube, what is too fast for the eye shines on: short notes, and Duck between them.
+float EchoPicture::lightNow(const Kept::Echo& echo) const
+{
+    float light = 0;
+    for (const auto& look : looks) {
+        const auto ago = secondsBetween(look.at, looks.front().at);
+        const auto heard = history.at(echo.after + static_cast<float>(ago / secondsOfStep));
+        const auto ofSide = echo.isLeft ? heard.left : heard.right;
+        // With Ping-pong, both sides go in together, half of each.
+        const auto level = effect().pingPong ? (heard.left + heard.right) / 2 : ofSide;
+        light = std::max(light, staysAfter(ago) * lightOf(level * (1 - look.heldBack)));
+    }
+    return light;
 }
 
 // Whoever holds the first point also sees the Volume.
