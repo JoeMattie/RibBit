@@ -1401,6 +1401,11 @@ TEST_CASE("the needle rises when a song plays into the reverb, and rests again w
 TEST_CASE("the needle of the amp rises while a song plays into it, and rests again when it is switched off")
 {
     NeedleRig rig{Amp{}};
+    SUBCASE("with all movement") {}
+    SUBCASE("with less movement, because it shows what the effect does")
+    {
+        rig.panel->showsLessMovement = [] { return true; };
+    }
     const auto resting = rig.dial();
     rig.goOn();
     CHECK(areAlike(rig.dial(), resting));
