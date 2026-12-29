@@ -160,6 +160,8 @@ Effect anyEffect(Dice& dice)
     if (dice.oneIn(3))
         return Compressor{.threshold = CompressorThreshold{dice.between(-36, 0)}, .isOn = dice.oneIn(2)};
     if (dice.oneIn(3))
+        return TubeDrive{.drive = TubeDriveAmount{dice.between(0, 100)}, .isOn = dice.oneIn(2)};
+    if (dice.oneIn(3))
         return Pumper{.sync = dice.oneIn(2), .depth = PumperDepth{dice.between(0, 100)}, .isOn = dice.oneIn(2)};
     if (dice.oneIn(3)) // Only Master takes it.
         return Maximizer{.loudness = MaximizerLoudness{dice.between(0, 48)}, .isOn = dice.oneIn(2)};

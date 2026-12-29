@@ -144,6 +144,15 @@ TEST_CASE("an effect that is turned down or off adds no silence at the end")
     eq.isOn = false;
     song.effects[0] = eq;
     CHECK(exported(song).left == dry.left);
+    song.effects[0] = TubeDrive{}; // Its Volume of 0 dB silences nothing, and neither does a lower one.
+    const Sound dirty = exported(song);
+    CHECK(dirty.left != dry.left);
+    song.effects[0] = TubeDrive{.volume = TubeDriveVolume{TubeDriveVolume::lowest}};
+    const Sound dirtyAndQuiet = exported(song);
+    CHECK(dirtyAndQuiet.left != dry.left);
+    CHECK(dirtyAndQuiet.left != dirty.left);
+    song.effects[0] = TubeDrive{.isOn = false};
+    CHECK(exported(song).left == dry.left);
     song.effects[0] = Reverb{.volume = Volume{1}};
     CHECK(exported(song).left.size() > dry.left.size() + 44100);
 }

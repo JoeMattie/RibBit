@@ -379,6 +379,23 @@ TEST_CASE("a render waits for an EQ that rings, and has every sample of playback
     CHECK(renderedLeft(song, 48000).size() > renderedLeft(dry, 48000).size() + 24000);
 }
 
+TEST_CASE("a render waits a moment for the tubes of a tube drive, and has every sample of playback")
+{
+    const Song dry = shortNoteInLastBlock();
+    Song song = dry;
+    constexpr TubeDrive dirty{.drive = TubeDriveAmount{100}};
+    SUBCASE("in the rack")
+    {
+        song.effects[0] = dirty;
+        song.tracks[0].sends[0] = Volume{100};
+    }
+    SUBCASE("on Master") { song.masterEffects[0] = dirty; }
+    checkEndMatchesPlayback(song, 48000);
+    const auto sound = renderedLeft(song, 48000);
+    CHECK(sound != renderedLeft(dry, 48000));
+    CHECK(sound.size() < renderedLeft(dry, 48000).size() + 24000);
+}
+
 TEST_CASE("echoes that ring for longer than the longest tail are faded out there")
 {
     const Song song = withEchoes(shortNoteInLastBlock(), Repeats::highest);

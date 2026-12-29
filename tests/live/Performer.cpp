@@ -76,6 +76,9 @@ Effect randomEffect(std::mt19937& dice)
                 EqGain{pick(dice, EqGain::lowest, 12)}, EqQ{pick(dice, EqQ::lowest, 40)}};
         return eq;
     }
+    if (pick(dice, 0, 3) == 0)
+        return TubeDrive{TubeDriveAmount{pick(dice, 0, 100)}, TubeDriveTone{pick(dice, 0, 100)},
+            TubeDriveVolume{pick(dice, TubeDriveVolume::lowest, TubeDriveVolume::highest)}};
     if (pick(dice, 0, 2) == 0)
         return Reverb{ReverbLength{pick(dice, ReverbLength::lowest, 600)}, pick(dice, 0, 1) == 1,
             ReverbGap{pick(dice, ReverbGap::lowest, ReverbGap::highest)}, ReverbGapSteps{pick(dice, 1, 5)},

@@ -265,6 +265,11 @@ void fillAtRandom(Dice& dice, std::span<Effect> effects)
         else if (dice.oneIn(2))
             effect = randomEq(dice);
         else if (dice.oneIn(2))
+            effect = TubeDrive{.drive = TubeDriveAmount(dice.from(TubeDriveAmount::lowest, TubeDriveAmount::highest)),
+                .tone = TubeDriveTone(dice.from(TubeDriveTone::lowest, TubeDriveTone::highest)),
+                .volume = TubeDriveVolume(dice.from(TubeDriveVolume::lowest, TubeDriveVolume::highest)),
+                .isOn = dice.oneIn(2)};
+        else if (dice.oneIn(2))
             effect = Pumper{.sync = dice.oneIn(2),
                 .steps = PumperSteps(dice.from(PumperSteps::lowest, PumperSteps::highest)),
                 .speed = PumperSpeed(dice.from(PumperSpeed::lowest, PumperSpeed::highest)),
@@ -513,6 +518,17 @@ std::string songWithCompressor()
         "attack_ms": 45,
         "release_ms": 678,
         "gain": 7.5
+      })");
+}
+
+std::string songWithTubeDrive()
+{
+    return songWithEffect(tubeDriveVersion, R"("kind": "tube_drive",
+      "on": false,
+      "settings": {
+        "drive": 78,
+        "tone": 34,
+        "volume": -4.5
       })");
 }
 

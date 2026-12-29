@@ -18,16 +18,18 @@ constexpr double brightestTone = 20000;
 
 constexpr float thinning = 0.7f;
 // The bias of the first tube grows with its gain, or a loud sound would clip on both sides alike. Then nothing of the
-// second harmonic would be left with much Drive.
+// second harmonic would be left with much Drive. With more of it, a quiet sound would no longer get out of the cold
+// part of the tube, and the more Drive, the quieter it would be.
 constexpr float leastBias = 0.3f;
-constexpr float coldness = 0.13f; // As a share of the level that counts as 0 dB.
+constexpr float coldness = 0.1f; // As a share of the level that counts as 0 dB.
 constexpr float secondBias = 0.3f;
 constexpr double restSeconds = 0.2;
 constexpr float loudestSound = 1e12f; // No sound gets there, also not through several compressors with all their Gain.
 
 /// How many decibels louder or quieter the tubes have to be at each tenth of the way of Drive, so that a sound stays as
-/// loud as it was. This is the middle of what our own sounds need.
-constexpr std::array<float, 11> makeup{5.7f, 1.7f, -2.0f, -4.8f, -6.7f, -7.9f, -8.6f, -9.0f, -9.3f, -9.5f, -9.6f};
+/// loud as it was. This is the middle of what our own sounds need with the fader of their track at 60%, and from the
+/// half of the way on 0.3 dB more, because a loud lead loses the most there.
+constexpr std::array<float, 11> makeup{5.2f, 1.2f, -2.7f, -5.3f, -7.1f, -8.1f, -8.8f, -9.3f, -9.7f, -9.9f, -10.1f};
 
 float gainOf(float decibels)
 {
