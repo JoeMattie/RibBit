@@ -18,6 +18,8 @@ public:
 
     /// One value for each side of each track.
     using Lanes = std::array<float, 2 * trackCount>;
+    /// The same for the first two tracks. A processor does four values at once, so fewer would save nothing.
+    using FewLanes = std::array<float, 4>;
 
     EqBandFilter(int bandNumber, double sampleRateToUse);
 
@@ -29,8 +31,9 @@ public:
     void arrive();
 
     /// Call this before the first frame of each step. `loudestBefore` is what went into the first band in the step
-    /// before, and `liftAfter` is how much louder the bands after this one can make a tone.
-    void beginStep(const Lanes& isUsed, const Lanes& loudestBefore, float liftAfter);
+    /// before, and `liftAfter` is how much louder the bands after this one can make a tone. From `laneCount` on, no
+    /// lane is in use now, and none was in the step before.
+    void beginStep(const Lanes& isUsed, const Lanes& loudestBefore, float liftAfter, std::size_t laneCount);
 
     /// The step before ends after this many frames, and what moves goes on from there.
     void cutStep(std::size_t frames);
@@ -41,8 +44,10 @@ public:
     /// Whether it changes anything in this step.
     bool isAtWork() const { return countNow > 0; }
 
-    /// Goes through frames that lie in one step. `first` is the number of the first one in it.
-    void letThrough(std::span<Lanes> frames, std::size_t first);
+    /// Goes through frames that lie in one step. `first` is the number of the first one in it. They are Lanes, or
+    /// FewLanes while no other lane is in use.
+    template <typename Frame>
+    void letThrough(std::span<Frame> frames, std::size_t first);
 
     void turnDown(const std::array<float, trackCount>& gains);
     bool isSilent() const;
@@ -57,8 +62,10 @@ private:
 
     /// One of those that the sound goes through.
     struct Filter {
-        void letThrough(std::span<Lanes> frames, std::size_t firstFrame, bool isMoving);
-        void forgetSilence(const Lanes& isUsed, const Lanes& loudestBefore, float liftAfter);
+        template <typename Frame>
+        void letThrough(std::span<Frame> frames, std::size_t firstFrame, bool isMoving);
+        void forgetSilence(
+            const Lanes& isUsed, const Lanes& loudestBefore, float liftAfter, std::size_t laneCount);
         void forget();
         bool isSilent() const;
 
