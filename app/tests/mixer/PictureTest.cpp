@@ -549,12 +549,19 @@ TEST_CASE("pictures of both names of an effect, in the list, in a tooltip and in
         const auto size = juce::String(page.getWidth()) + "x" + juce::String(page.getHeight());
         keepToLookAt(page, "both-names-" + name + "-" + size + "-sharp", 2.0f);
     };
+    const auto above = [&page]() -> juce::Button& {
+        return test::find<juce::Button>(page, "Show Tracks 13-16 FX 4 Dolphin Jumper (Pumper)");
+    };
+    const auto showIt = [&above] {
+        above().onClick();
+        test::letTimeGoBy(300);
+    };
     for (const auto& size : sizes) {
         page.setSize(size.x, size.y);
-        auto& above = test::find<juce::Button>(page, "Show Tracks 13-16 FX 4 Dolphin Jumper (Pumper)");
+        showIt();
         auto& scaled = *page.getChildComponent(1); // It has the size of the page, whatever that of the window is.
         juce::TooltipWindow tooltips{&scaled};
-        tooltips.displayTip(above.localPointToGlobal(above.getLocalBounds().getCentre()), above.getTooltip());
+        tooltips.displayTip(above().localPointToGlobal(above().getLocalBounds().getCentre()), above().getTooltip());
         keep("tooltip");
         auto& send = test::find<mixer::SliderBox>(page, "Track 1 send to FX 4");
         tooltips.displayTip(send.localPointToGlobal(send.getLocalBounds().getCentre()), send.getTooltip());
@@ -567,6 +574,7 @@ TEST_CASE("pictures of both names of an effect, in the list, in a tooltip and in
         juce::PopupMenu::dismissAllActiveMenus();
         test::letTimeGoBy(300);
     }
+    showIt();
     for (const auto& [button, name] : {std::pair{"Preset: On every beat", "presets"}, {"Save preset as", "line"}}) {
         test::find<juce::Button>(page, button).onClick();
         for (const auto& size : sizes) {
