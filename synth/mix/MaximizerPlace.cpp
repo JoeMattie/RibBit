@@ -30,10 +30,7 @@ void MaximizerPlace::follow(const HeardMaximizer* wanted, bool startsAfresh)
         arrive();
     if (wanted == nullptr)
         return;
-    if (wanted->isOn)
-        effect.follow(*wanted);
-    else
-        effect.leave();
+    effect.follow(*wanted);
     if (startsAfresh)
         effect.startAfresh();
 }

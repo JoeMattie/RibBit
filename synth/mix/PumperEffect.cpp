@@ -22,15 +22,6 @@ bool isUsed(const SmoothGain& amount)
     return !amount.isStill() || amount.now() != 0;
 }
 
-/// The lowest, for something that is not a number. `partsInOne` is how the song counts this setting.
-template <typename Setting>
-HeardValue withinRange(HeardValue value, float partsInOne = 1)
-{
-    const float lowest = static_cast<float>(Setting::lowest) / partsInOne;
-    const float highest = static_cast<float>(Setting::highest) / partsInOne;
-    return {std::min(std::max(lowest, value.now), highest), value.slides};
-}
-
 /// Silence has no number of decibels, so it counts as 100. A gain can be a hair below 0 while Depth slides to 100%.
 float decibelsBelowWhole(float gain)
 {

@@ -1,5 +1,7 @@
 #pragma once
 
+#include <algorithm>
+
 namespace iconsequence {
 
 /// So often a control moves that automation slides, counted from the start of the step.
@@ -25,6 +27,15 @@ struct HeardValue {
 constexpr HeardValue shareOf(HeardValue percent)
 {
     return {percent.now / 100, percent.slides};
+}
+
+/// The lowest, for something that is not a number. `partsInOne` is how the song counts this setting.
+template <typename Setting>
+constexpr HeardValue withinRange(HeardValue value, float partsInOne = 1)
+{
+    const float lowest = static_cast<float>(Setting::lowest) / partsInOne;
+    const float highest = static_cast<float>(Setting::highest) / partsInOne;
+    return {std::min(std::max(lowest, value.now), highest), value.slides};
 }
 
 } // namespace iconsequence

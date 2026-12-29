@@ -371,7 +371,7 @@ TEST_CASE("drawing any narrow strip again, upright or lying, leaves the picture 
     const auto selected = picture.cursor;
     picture.selection = SlotRect::single(selected);
     picture.playheadStep = selected.step + 1;
-    picture.isSilent.fill(true); // Then empty slots are hollow.
+    picture.isSilent.fill(true);
     SUBCASE("around the selected slot") {}
     SUBCASE("around a block that is being copied")
     {
