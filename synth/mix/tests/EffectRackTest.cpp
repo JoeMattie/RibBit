@@ -805,6 +805,53 @@ TEST_CASE("nothing goes to the screen from a place that no delay and no reverb i
     }
 }
 
+TEST_CASE("the screen gets how loud the loudest of the amps in a place is, and nothing while the place is off")
+{
+    WatchedPlaces screen;
+    screen.watch(true);
+    Song song;
+    song.effects.fill(NoEffect{});
+    song.effects[1] = Amp{};
+    song.effects[6] = Reverb{};
+    song.tracks[0].sends[1] = song.tracks[0].sends[6] = Volume{100};
+    song.tracks[4].sends[1] = Volume{25};
+    EffectRack rack(sampleRate, RackRig::blockFrames);
+    TrackBuffers buffers{RackRig::blockFrames}, earlierBuffers{RackRig::blockFrames};
+    const auto loudestAfter = [&](int blocks) {
+        float most = 0;
+        for (int block = 0; block < blocks; ++block) {
+            const TrackBlocks tracks = buffers.blocks(RackRig::blockFrames);
+            const TrackBlocks earlier = earlierBuffers.blocks(RackRig::blockFrames);
+            for (std::size_t track = 0; track < tracks.size(); ++track) {
+                earlier[track].clear();
+                for (const auto side : {tracks[track].left, tracks[track].right})
+                    for (std::size_t frame = 0; frame < side.size(); ++frame)
+                        side[frame] = frame % 50 < 25 ? 0.1f : -0.1f;
+            }
+            const HeardRack wanted = rackOf(song);
+            rack.filter(tracks, earlier, wanted, std::nullopt, step, nullptr, nullptr, nullptr, nullptr, &screen);
+            for (const float sample : tracks[0].left)
+                most = std::max(most, std::abs(sample));
+            std::vector<float> left(RackRig::blockFrames), right(RackRig::blockFrames);
+            rack.addTo({left, right}, tracks, wanted, step, &screen);
+        }
+        return most;
+    };
+    const float most = loudestAfter(50);
+    const LoudnessOfPlaces loud = screen.take();
+    CHECK(loud[1] * fullLevel == doctest::Approx(most));
+    CHECK(loud[6] > 0);
+    CHECK(std::ranges::count(loud, 0.0f) == allEffectPlaceCount - 2);
+
+    SUBCASE("it is switched off") { std::get<Amp>(song.effects[1]).isOn = false; }
+    SUBCASE("it is taken out") { song.effects[1] = NoEffect{}; }
+    SUBCASE("another effect takes its place") { song.effects[1] = Eq{}; }
+    loudestAfter(1);
+    const LoudnessOfPlaces after = screen.take();
+    CHECK(after[1] == 0);
+    CHECK(after[6] > 0);
+}
+
 TEST_CASE("another song has new compressors")
 {
     SlowCompressor one(NoEffect{});
