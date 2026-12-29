@@ -1010,7 +1010,7 @@ void MixerPanel::followHits(LiveEngine::Clock::time_point now)
     }
 }
 
-// They go on with less movement as well. When the last echo has died away after Stop, the tube shows all echoes of its
+// They go on with less movement as well. When the last light has gone out after Stop, the tube shows all echoes of its
 // delay again.
 void MixerPanel::followEchoes(LiveEngine::Clock::time_point now)
 {
@@ -1027,10 +1027,9 @@ void MixerPanel::followEchoes(LiveEngine::Clock::time_point now)
     const auto step = mixer::secondsOfStep(context);
     for (int place = 0; place < cards.size(); ++place)
         if (const auto* delay = cards[place]->delay()) {
-            const bool isRinging = echoes.letRing(static_cast<size_t>(place), *delay, step);
-            const bool isMoving = delay->isOn && (isPlaying || isRinging);
-            cards[place]->showEchoes(isMoving ? std::optional{echoes.lightsOf(static_cast<size_t>(place), *delay, step)}
-                                              : std::nullopt);
+            const auto index = static_cast<size_t>(place);
+            const bool isMoving = delay->isOn && (isPlaying || echoes.goesOn(index, *delay, step));
+            cards[place]->showEchoes(isMoving ? std::optional{echoes.lightsOf(index, *delay, step)} : std::nullopt);
         }
 }
 
