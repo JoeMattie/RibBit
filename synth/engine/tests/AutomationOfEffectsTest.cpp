@@ -111,8 +111,8 @@ TEST_CASE("every setting of an amp changes on the first sample of its step in th
         .volume = AmpVolume{6}};
     song.tracks[0].sends[1] = Volume{100};
     const std::vector<std::pair<std::string, ControlValue>> all{{"effect.2.amp.on", "off"}, {"effect.2.amp.gain", 30.0},
-        {"effect.2.amp.bass", 40.0}, {"effect.2.amp.mid", 70.0}, {"effect.2.amp.treble", 20.0},
-        {"effect.2.amp.volume", -4.5}};
+        {"effect.2.amp.bass", 40.0}, {"effect.2.amp.mid", 70.0}, {"effect.2.amp.sweet_spot", 2000.0},
+        {"effect.2.amp.treble", 20.0}, {"effect.2.amp.volume", -4.5}};
     CHECK(heardWhenChanged(song, all) == static_cast<int>(all.size()));
 }
 

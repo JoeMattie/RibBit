@@ -125,6 +125,15 @@ struct Notches {
     static constexpr double range = static_cast<double>(Frequency::highest) / Frequency::lowest;
 };
 
+// The one with which the effect comes is a notch too, so that a hand finds back to it.
+template <auto member>
+int frequencyAt(int notch)
+{
+    constexpr auto usual = decltype(kindWith(member)){}.*member;
+    using Scale = Notches<decltype(valueIn(member))>;
+    return notch == Scale::of(usual) ? usual.value() : Scale::frequencyAt(notch);
+}
+
 template <auto member>
 EffectSetting frequency(const char* id, const char* name, const char* explanation)
 {
@@ -138,8 +147,8 @@ EffectSetting frequency(const char* id, const char* name, const char* explanatio
         0,
         Scale::highest(),
         [](const Effect& effect) { return Scale::of(std::get<Kind>(effect).*member); },
-        [](Effect& effect, int notch) { std::get<Kind>(effect).*member = Value{Scale::frequencyAt(notch)}; },
-        [](int notch) { return hertzText(Scale::frequencyAt(notch)); }};
+        [](Effect& effect, int notch) { std::get<Kind>(effect).*member = Value{frequencyAt<member>(notch)}; },
+        [](int notch) { return hertzText(frequencyAt<member>(notch)); }};
     // The point in the large view of a filter goes to every frequency.
     result.exactText = [](const Effect& effect) { return hertzText((std::get<Kind>(effect).*member).value()); };
     return result;
@@ -415,6 +424,9 @@ EffectKind amp()
                 "bass", "Bass", "How much of the low tones there is. More of it also growls more", percent)}},
             {{setting<&Amp::mid>(
                 "mid", "Mid", "How much of the middle tones there is. Less of it sounds hollow", percent)}},
+            {{frequency<&Amp::sweetSpot>(
+                "sweet_spot", "Sweet spot",
+                "Which middle tones Mid makes louder or quieter. With Mid at 50%, it changes nothing")}},
             {{setting<&Amp::treble>("treble", "Treble",
                                     "How much of the high tones there is. More of it takes a little from Bass and Mid",
                                     percent)}},
@@ -423,6 +435,7 @@ EffectKind amp()
         },
         "Tracks go through this effect"};
     kind.width = grandTouringAmpWidth;
+    kind.onlyModel = "British crunch";
     kind.pedal = grandTouringAmp;
     return kind;
 }
@@ -660,7 +673,10 @@ bool fits(const PedalDesign& design, const EffectKind& kind)
             return (slider.isUpright() ? design.cap : design.lyingCap).has_value();
         });
     const bool hasButtonPictures = buttons == 0 || (design.buttonOn.has_value() && design.buttonOff.has_value());
-    const bool canBeDrawn = design.paintScreen != nullptr && design.paintName != nullptr;
+    const bool hasWholeLever = !design.lever || (design.lever->pictures.size() > 1 && design.lever->way > 0);
+    const bool hasNameForList = !design.list || (kind.onlyModel != nullptr && design.list->paintName != nullptr);
+    const bool canBeDrawn =
+        design.paintScreen != nullptr && design.paintName != nullptr && hasWholeLever && hasNameForList;
     return (design.makeParts != nullptr || hasEachSlider) && design.buttons.size() == buttons && hasButtonPictures &&
            canBeDrawn && design.hasSwitch() && (kind.makeLargeView == nullptr || !design.glass.isEmpty());
 }
