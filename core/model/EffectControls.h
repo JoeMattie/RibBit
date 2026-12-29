@@ -29,8 +29,8 @@ inline constexpr int maximizerVersion = 22;
 inline constexpr int tremoloVersion = 23;
 /// The same for a note that makes a band of an EQ a Pass, a Shelf or a Bell.
 inline constexpr int automatedBandTypesVersion = 23;
-/// The same for a fuzz.
-inline constexpr int fuzzVersion = 24;
+/// The same for a fuzz. Whatever else comes out together with it can share this number.
+inline constexpr int fuzzVersion = 25;
 
 /// How Glide gets a setting to its new value.
 enum class SlideBy {
