@@ -871,9 +871,11 @@ TEST_CASE("a flick ends when anything slides the shelf on purpose")
     SUBCASE("a new effect")
     {
         rig.flickToTheLeft();
-        rig.add("Delay", 4);
+        rig.put(4, Delay{}); // Not from the list of its plus, because each movement of the shelf closes that.
+        CHECK(rig.isWhole(4));
+        const int position = rig.shelf().position();
         test::letTimeGoBy(1000);
-        CHECK(rig.placeOf(4).getEnd() == room);
+        CHECK(rig.shelf().position() == position);
         return;
     }
     test::letTimeGoBy(1000);
