@@ -706,11 +706,11 @@ TEST_CASE("the screen gets how loud the sound is that goes into each Tube drive:
     LoudnessIntoPlaces expected{};
     expected[3] = 0.75f; // And not the half of track 1.
     CHECK(now(fullLevel) == expected);
+    CHECK(now(0) == LoudnessIntoPlaces{});
     song.tracks[0].sends[1] = Volume{100};
     expected[1] = 1;
     CHECK(now(fullLevel) == expected);
 
-    SUBCASE("nothing sounds") { CHECK(now(0) == LoudnessIntoPlaces{}); }
     const auto checkThatOnlyTheOtherIsLeft = [&] {
         expected[1] = 0;
         CHECK(now(fullLevel) == expected);
