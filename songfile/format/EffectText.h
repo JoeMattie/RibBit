@@ -13,7 +13,7 @@ namespace iconsequence {
 // they are in a song, so that both always know the same effects and settings.
 
 /// A preset that a person has saved. Whether the effect is on belongs to the song, so here it always is. The same goes
-/// for the track that a compressor listens to, so here it is none.
+/// for the track that the effect listens to, so here it is none.
 struct NamedEffect {
     std::string name;
     Effect settings;

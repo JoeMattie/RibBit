@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/model/StepLength.h"
 #include "core/playback/PlaceInPattern.h"
 
 #include <algorithm>
@@ -15,14 +16,20 @@ inline double sCurve(double share)
     return x * x * (3 - 2 * x);
 }
 
+/// The place so many twelfths of a step after the start of the pattern, in ticks. The parts of a step share its time,
+/// so they are longer or shorter with it when there is shuffle.
+double tickOfTwelfth(int twelfth, Shuffle shuffle);
+
 /// Rounds that follow the song, such as from one duck of a Pumper to the next, or from one wave of a Tremolo to the
 /// next. They go by the place in the song alone, so each place is the same whenever it is played. Backwards, they run
 /// back, and the beat lies at the right edge of its step, where the note begins then. Safe on the sound thread.
 class RoundsInSong {
 public:
     struct Length {
-        bool sync = true;  ///< Which of the next two counts.
-        int steps = 1;     ///< Its beat falls on the beginning of its first step, so also late by the shuffle.
+        bool sync = true; ///< Which of the next two counts.
+        /// Of a step. They count from the start of the pattern, so after three thirds comes a step, however long the
+        /// song plays. A beat on the beginning of a step is late by the shuffle with it.
+        int twelfths = StepLength::twelfthsInStep;
         double frames = 1; ///< A time of its own, whatever the tempo is.
     };
 
@@ -57,7 +64,8 @@ private:
         double ticks;
     };
 
-    Round roundOf(const PlaceInPattern& place, int step, double roundsAhead) const;
+    /// The one that the step is in at this tick.
+    Round roundOf(const PlaceInPattern& place, int step, double tick, double roundsAhead) const;
 
     Length length;
 

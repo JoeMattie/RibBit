@@ -282,7 +282,7 @@ TEST_CASE("blocks of any size give the same effects while automation changes and
                                       {"effect.4.compressor.attack_ms", 40.0}, {"effect.4.compressor.gain", 9.5},
                                       {"effect.4.compressor.release_ms", 900.0}, {"effect.5.pumper.speed_hz", 9.5},
                                       {"effect.5.pumper.depth", 100.0}, {"effect.5.pumper.attack", 40.0},
-                                      {"effect.5.pumper.shape", 90.0}, {"effect.6.pumper.speed_steps", 3.0},
+                                      {"effect.5.pumper.shape", 90.0}, {"effect.6.pumper.speed_steps", 1.0 / 3},
                                       {"effect.6.pumper.hold", 30.0}, {"effect.6.pumper.release", 20.0},
                                       {"effect.6.pumper.shift", -40.0}, {"effect.7.tube_drive.drive", 90.0},
                                       {"effect.7.tube_drive.tone", 20.0}, {"effect.7.tube_drive.volume", -4.5},
@@ -293,7 +293,7 @@ TEST_CASE("blocks of any size give the same effects while automation changes and
                                       {"master.effect.2.tremolo.speed_hz", 13.5},
                                       {"master.effect.2.tremolo.depth", 100.0},
                                       {"master.effect.2.tremolo.shape", 90.0},
-                                      {"master.effect.3.tremolo.speed_steps", 3.0},
+                                      {"master.effect.3.tremolo.speed_steps", 0.75},
                                       {"master.effect.3.tremolo.stereo", 100.0}},
                           .glide = true};
     SUBCASE("with a tube drive") {}
@@ -1078,7 +1078,7 @@ TEST_CASE("a fuzz changes the tracks that go through it, before all echoes, and 
     const Effect echoes = song.effects[0];
     song.effects.fill(NoEffect{});
     const std::vector<float> dry = soundOf(song, 2 * step);
-    Fuzz fuzz{.drive = FuzzDrive{100}, .volume = FuzzVolume{FuzzVolume::lowest}};
+    Fuzz fuzz{.drive = FuzzDrive{100}, .volume = FuzzVolume{FuzzVolume::highest}};
     song.effects[4] = fuzz;
     song.tracks[1].sends[4] = Volume{100};
     CHECK(soundOf(song, 2 * step) == dry);
@@ -1096,7 +1096,7 @@ TEST_CASE("a fuzz changes the tracks that go through it, before all echoes, and 
     const float before = firstEcho();
     fuzz.isOn = true;
     song.effects[4] = fuzz;
-    CHECK(firstEcho() < 0.7f * before);
+    CHECK(firstEcho() > 2 * before);
 }
 
 TEST_CASE("each Play out of silence sounds the same through a fuzz")
@@ -1126,6 +1126,32 @@ TEST_CASE("each Play out of silence sounds the same, although a compressor takes
     REQUIRE_FALSE(playing.player.isAtRest());
     playing.player.play(startOfSong(song));
     CHECK(playing.record(2 * step) == first);
+}
+
+TEST_CASE("each Play out of silence sounds the same, although Duck has not let go yet")
+{
+    Song song = shortNoteWithEchoes();
+    const Delay ducked{.left = EchoSteps{1}, .right = EchoSteps{1}, .repeats = Repeats{0}, .duck = DuckAmount{100}};
+    song.effects[0] = ducked;
+    SUBCASE("in the rack") {}
+    SUBCASE("on Master")
+    {
+        song.effects[0] = NoEffect{};
+        song.masterEffects[0] = ducked;
+    }
+    Playing playing(song);
+    playing.player.makeRoomFor(song); // Or there would be no delay on Master.
+    playing.player.play(startOfSong(song));
+    const std::vector<float> first = playing.record(2 * step);
+    playing.player.stop();
+    playing.record(4 * step);
+    REQUIRE(playing.player.isSilent());
+    REQUIRE_FALSE(playing.player.isAtRest());
+    playing.player.play(startOfSong(song));
+    CHECK(playing.record(2 * step) == first);
+    playing.player.stop();
+    playing.record(20 * step);
+    CHECK(playing.player.isAtRest());
 }
 
 TEST_CASE("Play out of silence has the faders and the settings of a compressor at once, as an export does")

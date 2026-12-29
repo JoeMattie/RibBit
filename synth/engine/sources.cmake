@@ -34,6 +34,7 @@ set(tests
     tests/OscillatorSoloTest.cpp
     tests/PlayedByHandTest.cpp
     tests/PreviewTest.cpp
+    tests/PumperSidechainTest.cpp
     tests/PumperTest.cpp
     tests/SameStepTest.cpp
     tests/SeveralOscillatorsTest.cpp
