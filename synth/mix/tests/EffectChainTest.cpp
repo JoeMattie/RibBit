@@ -7,6 +7,7 @@
 #include <doctest/doctest.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <functional>
@@ -189,6 +190,27 @@ TEST_CASE("the sound goes through all places, from the first to the last")
     CHECK((Chain({onlyHigh, strong}).play(sound) == filterFirst));
     CHECK((Chain({NoEffect{}, onlyHigh, NoEffect{}, strong}).play(sound) == filterFirst));
     CHECK((Chain({NoEffect{}, NoEffect{}, strong, onlyHigh}).play(sound) == filterLast));
+}
+
+TEST_CASE("the sound goes through eight effects on Master, one after the other")
+{
+    using Sides = std::array<Sound, 2>;
+    const auto playedThrough = [](const MasterPlaces& effects, Sides sides) {
+        EffectChain chain(sampleRate, 2 * step, zeroDecibels);
+        chain.makeRoomFor(effects);
+        chain.letThrough({sides[0], sides[1]}, chainOf(effects), step);
+        return sides;
+    };
+    Eq louder;
+    louder.bands[1].gain = EqGain{12};
+    const MasterPlaces eight{strong, dirty, onlyHigh, Reverb{}, torn, oneStep, louder, raised};
+    const Sides sound{tone(2 * step), tone(2 * step, 0.2f)};
+    Sides oneByOne = sound;
+    for (const Effect& effect : eight) {
+        const Sides before = std::exchange(oneByOne, playedThrough({effect}, oneByOne));
+        REQUIRE((oneByOne != before));
+    }
+    CHECK((playedThrough(eight, sound) == oneByOne));
 }
 
 TEST_CASE("a tube drive and a fuzz make the whole sound dirty, by the level that the chain has for 0 dB")

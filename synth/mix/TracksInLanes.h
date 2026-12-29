@@ -49,6 +49,8 @@ public:
     /// All tracks go past it from now on, also without a click.
     void leave()
     {
+        if (!isIn && !isNew)
+            return; // They are on their way, or gone.
         moveTo({});
         isIn = false;
     }

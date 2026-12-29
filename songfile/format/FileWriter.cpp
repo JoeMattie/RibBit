@@ -855,6 +855,8 @@ std::optional<std::string> writeFinishedSong(const Song& song, const SoundRules&
     if (hasMasterEffect(song))
         for (const Effect& effect : song.masterEffects)
             version = std::max({version, masterEffectsVersion, versionFor(effect)});
+    if (std::ranges::any_of(std::span(song.masterEffects).subspan(oldMasterPlaceCount), isAnyEffect))
+        version = std::max(version, moreMasterPlacesVersion);
     if (knowsKeptSounds(song))
         version = std::max(version, knowsStatesOfKeptSounds(song) ? soundStateVersion : soundOriginVersion);
     FileWriter writer(rules);

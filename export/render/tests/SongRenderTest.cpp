@@ -295,6 +295,12 @@ TEST_CASE("a render waits for the last echo and the reverb of Master, and has ev
     Song song = dry;
     SUBCASE("a delay") { song.masterEffects[0] = Delay{.left = EchoSteps{4}, .repeats = Repeats{50}}; }
     SUBCASE("a reverb") { song.masterEffects[3] = Reverb{.length = ReverbLength{1500}}; }
+    SUBCASE("eight effects")
+    {
+        song.masterEffects = {Eq{}, Compressor{.threshold = CompressorThreshold{-30}}, TubeDrive{}, Tremolo{},
+            Pumper{}, TrackFilter{.cutoff = Cutoff{3000}}, Maximizer{},
+            Delay{.left = EchoSteps{4}, .repeats = Repeats{50}}};
+    }
     CHECK(renderedLeft(song, 48000).size() > renderedLeft(dry, 48000).size() + 24000);
     checkEndMatchesPlayback(song, 48000);
 }
@@ -367,7 +373,7 @@ TEST_CASE("a render does not begin later or get longer with a maximizer on Maste
     {
         constexpr Maximizer calm{.loudness = MaximizerLoudness{0}};
         SUBCASE("one") { song.masterEffects[0] = calm; }
-        SUBCASE("four") { song.masterEffects.fill(calm); }
+        SUBCASE("eight") { song.masterEffects.fill(calm); }
         SUBCASE("one that is off")
         {
             song.masterEffects[3] = Maximizer{.loudness = MaximizerLoudness{48}, .isOn = false};

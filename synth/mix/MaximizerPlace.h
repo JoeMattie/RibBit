@@ -43,7 +43,6 @@ private:
     bool isUsed() const { return share.target() != 0 || !share.isStill(); }
     void arrive();
     void countSilence(float left, float right);
-    void countSilence(StereoBlock sound);
 
     int moveFrames;
     int delayFrames; ///< Of the Maximizer.
@@ -52,8 +51,8 @@ private:
     float gainOfEnds = 1;
     SmoothGain share;     ///< Of the sound that comes out of the Maximizer. The rest has gone past it.
     int framesToFill = 0; ///< Until something comes out of it. The share waits for that.
-    /// Since the last sample that came in and was not 0, up to all that wait in a Maximizer. Counted in samples,
-    /// and not in blocks, or the size of the blocks would change the sound.
+    /// Since the last sample that came in and was not 0, up to all that wait in a Maximizer. Counted for each sample,
+    /// and not for each block, or the size of the blocks would change the sound.
     int silentFrames;
 };
 
