@@ -26,6 +26,7 @@ set(sources
     MaximizerEffect.cpp
     MaximizerPlace.cpp
     Mixer.cpp
+    OctaveUp.cpp
     PeaksBetween.cpp
     PumperEffect.cpp
     RecentLevels.cpp
@@ -64,6 +65,7 @@ set(tests
     tests/LoudnessTest.cpp
     tests/MaximizerEffectTest.cpp
     tests/MixerTest.cpp
+    tests/OctaveUpTest.cpp
     tests/OnSendTest.cpp
     tests/PeaksBetweenTest.cpp
     tests/PumperEffectTest.cpp

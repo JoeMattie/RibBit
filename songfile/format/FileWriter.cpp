@@ -55,6 +55,16 @@ bool hasLaterBand(const Eq& eq)
     return false;
 }
 
+int versionFor(const Reverb& reverb)
+{
+    int version = reverbVersion;
+    if (reverb.duck != Reverb{}.duck)
+        version = std::max(version, duckVersion);
+    if (reverb.shimmer != Reverb{}.shimmer)
+        version = std::max(version, shimmerVersion);
+    return version;
+}
+
 /// What the file says about each of FX 1 to 8. Empty for one that stands there as usual.
 using GoalsInFile = std::array<std::string, effectPlaceCount>;
 
@@ -86,7 +96,7 @@ int versionFor(const Effect& effect)
         return std::max({ofDuck, ofPingPong, ofTape, ofTimes});
     }
     if (const auto* reverb = std::get_if<Reverb>(&effect))
-        return reverb->duck == Reverb{}.duck ? reverbVersion : duckVersion;
+        return versionFor(*reverb);
     if (const auto* filter = std::get_if<TrackFilter>(&effect)) {
         if (filter->slope != TrackFilter{}.slope)
             return filterSlopeVersion;
@@ -419,6 +429,8 @@ void FileWriter::writeEffect(const Reverb& reverb)
     whole("high_cut", reverb.highCut.value());
     whole("volume", reverb.volume.value());
     writeDuck(reverb.duck);
+    if (reverb.shimmer != Reverb{}.shimmer)
+        whole("shimmer", reverb.shimmer.value());
     json.endObject();
 }
 

@@ -242,6 +242,27 @@ TEST_CASE("a preset of a pumper leaves the track that it listens to alone, but B
     CHECK(rig.preset() == names[1] + " (changed)");
 }
 
+TEST_CASE("a preset of a gate leaves the track that it listens to alone, but Range belongs to it")
+{
+    PresetPage rig;
+    const auto names = namesFor(Gate{});
+    auto listening = std::get<Gate>(defaultPreset(Gate{}, names[0]).settings);
+    listening.sidechain = Sidechain{3};
+    rig.putEffect(6, listening);
+    CHECK(rig.preset() == names[0]);
+    rig.press(arrowOn);
+    CHECK(rig.preset() == names[1]);
+    auto chosen = std::get<Gate>(rig.effect(6));
+    CHECK(chosen.sidechain == listening.sidechain);
+
+    chosen.sidechain = Sidechain{4};
+    rig.putEffect(6, chosen);
+    CHECK(rig.preset() == names[1]);
+    chosen.range = GateRange{12};
+    rig.putEffect(6, chosen);
+    CHECK(rig.preset() == names[1] + " (changed)");
+}
+
 TEST_CASE("another effect in the same place starts without the preset of the one before")
 {
     PresetPage rig;
