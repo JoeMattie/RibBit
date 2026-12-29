@@ -65,11 +65,14 @@ inline constexpr int automatedMasterEffectsVersion = 22;
 inline constexpr int trackGroupsVersion = 23;
 /// Of a song with an effect for four tracks together, or with an automation note that changes one.
 inline constexpr int groupEffectsVersion = 24;
+/// Of a song that also says which state a kept sound had, because the instrument has other settings by now.
+inline constexpr int soundStateVersion = 24;
 
 /// Version 2 of a song has patterns of a few tracks that play together, and says how many rows, tracks and steps there
 /// are.
 inline constexpr FileKind songFile{".rib", "pattern-song", "song",
-    std::max({groupEffectsVersion, tremoloVersion, automatedBandTypesVersion}), 2, 3, 4, 7, 8, 10, 13, 2};
+    std::max({groupEffectsVersion, tremoloVersion, automatedBandTypesVersion, soundStateVersion}),
+    2, 3, 4, 7, 8, 10, 13, 2};
 inline constexpr FileKind soundFile{".bit", "pattern-sound", "sound", 7, 1, 2, 3, 4, 5, 6, 7, 1};
 
 } // namespace iconsequence

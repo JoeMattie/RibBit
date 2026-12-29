@@ -30,3 +30,6 @@ iconsequence_app_test(mixer SOURCES
     VolumeFaderTest.cpp
     SLOW EffectBarTest.cpp EffectShelfTest.cpp MasterPlacesTest.cpp
     ALONE MixerPanelTest.cpp)
+
+# More than the others have: a slow machine at GitHub needed 109 seconds.
+set_tests_properties(app_mixer_tests PROPERTIES TIMEOUT 300)
