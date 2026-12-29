@@ -20,6 +20,8 @@ void keepLoudest(Levels& loudest, const Levels& levels)
 {
     for (std::size_t track = 0; track < levels.tracks.size(); ++track)
         loudest.tracks[track] = std::max(loudest.tracks[track], levels.tracks[track]);
+    for (std::size_t group = 0; group < levels.groups.size(); ++group)
+        loudest.groups[group] = std::max(loudest.groups[group], levels.groups[group]);
     loudest.song = std::max(loudest.song, levels.song);
     loudest.left = std::max(loudest.left, levels.left);
     loudest.right = std::max(loudest.right, levels.right);

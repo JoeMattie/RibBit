@@ -75,21 +75,25 @@ Faders mostOpenFaders(const Song& song)
 {
     Faders faders{song.tracks, song.trackGroups};
     bool isSoloMoved = false; // Of any track, because the others hang on it.
+    const auto open = [&](auto& strip, const std::string& setting) {
+        if (setting == "solo")
+            isSoloMoved = true;
+        else if (setting == "mute")
+            strip.mute = false;
+        else if (setting == "volume")
+            strip.volume = Volume{Volume::highest};
+    };
     std::set<std::pair<PatternId, int>> seen;
     const auto look = [&](const std::string& control, int row) {
         const auto name = ControlName::from(control);
         if (!name)
             return;
         const ControlName inRow = name->inRow(row);
-        if (inRow.owner != ControlName::Owner::track)
-            return;
-        TrackSettings& track = faders.tracks[static_cast<std::size_t>(inRow.number - 1)];
-        if (inRow.setting == "solo")
-            isSoloMoved = true;
-        else if (inRow.setting == "mute")
-            track.mute = false;
-        else if (inRow.setting == "volume")
-            track.volume = Volume{Volume::highest};
+        const auto index = static_cast<std::size_t>(inRow.number - 1);
+        if (inRow.owner == ControlName::Owner::track)
+            open(faders.tracks[index], inRow.setting);
+        else if (inRow.owner == ControlName::Owner::trackGroup)
+            open(faders.groups[index], inRow.setting);
     };
     for (const Column& column : song.order)
         for (int row = 0; row < rowCount; ++row)
@@ -126,12 +130,13 @@ std::array<bool, trackCount> idleTracks(const Song& song)
     return idle;
 }
 
-/// Also those of a group at 0.
+/// Also those of a group that is at 0 all the time.
 std::array<bool, trackCount> neverHeardTracks(const Song& song)
 {
+    const Faders faders = mostOpenFaders(song);
     auto unheard = idleTracks(song);
     for (std::size_t track = 0; track < unheard.size(); ++track)
-        unheard[track] = unheard[track] || song.trackGroups[track / tracksInPattern].volume.value() == 0;
+        unheard[track] = unheard[track] || faders.groups[track / tracksInPattern].volume.value() == 0;
     return unheard;
 }
 

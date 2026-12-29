@@ -27,13 +27,13 @@ std::array<bool, trackCount> tracksSilentThroughSolo(const Song& song)
     return silentTracks(tracks, groups);
 }
 
-// Such as "tracks 5-8".
-juce::String nameOfGroup(size_t group)
-{
-    const auto first = static_cast<int>(group) * tracksInPattern + 1;
-    return "tracks " + juce::String{first} + "-" + juce::String{first + tracksInPattern - 1};
-}
 } // namespace
+
+juce::String tracksInRow(int row)
+{
+    const auto first = row * tracksInPattern + 1;
+    return juce::String{first} + "-" + juce::String{first + tracksInPattern - 1};
+}
 
 juce::String whySilent(const Song& song, int track)
 {
@@ -48,7 +48,7 @@ juce::String whySilent(const Song& song, int track)
 
     auto why = trackIs + " muted";
     if (isGroupMuted)
-        why << (isMuted ? ", also together with " : " together with ") << nameOfGroup(group);
+        why << (isMuted ? ", also together with " : " together with ") << "tracks " + tracksInRow(rowOf(track));
     return why + (isThroughSolo ? ", and another track is on solo." : ".");
 }
 
