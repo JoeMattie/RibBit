@@ -24,9 +24,15 @@ double tickOfTwelfth(int twelfth, Shuffle shuffle)
     return begins + ticks * (twelfth - step * twelfthsInStep) / twelfthsInStep;
 }
 
+<<<<<<< HEAD
 /// Without Sync, the place in a round is the time since the pattern or the song began. When Speed or the tempo changes
 /// late in it, that would run through many rounds in a moment, and a slide would buzz. So the round goes on from where
 /// it is. A new pattern, a jump, Play and a track that comes in after silence take it back to where the song has it. So
+=======
+/// Without Sync, the place in a round is the time since the pattern began. When Speed or the tempo changes late in a
+/// pattern, that would run through many rounds in a moment, and a slide would buzz. So the round goes on from where it
+/// is. A new pattern, a jump, Play and a track that comes in after silence take it back to where the song has it. So
+>>>>>>> JoeMattie/filter-24-db
 /// it is the same in every run.
 void RoundsInSong::beginBlock(const std::optional<PlaceInPattern>& place)
 {
@@ -65,7 +71,8 @@ RoundsInSong::Place RoundsInSong::at(const PlaceInPattern& place, int frame) con
     Place result{.now = now, .next = std::nullopt, .over = sCurve((tick - begins) / (ends - begins))};
     if (place.nextStep) {
         const auto entry = static_cast<double>(tickOfEntry(*place.nextStep, place.shuffle, place.direction));
-        const double onItsWay = entry + tick - ends;
+        // A short jump goes straight to where the next step begins, not through a turn just before it.
+        const double onItsWay = length.framesOfJump > 0 ? entry : entry + tick - ends;
         result.next = momentIn(roundOf(place, place.nextStart, *place.nextStep, onItsWay, 0), onItsWay);
     }
     return result;

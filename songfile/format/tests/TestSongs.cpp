@@ -73,6 +73,16 @@ SettingRule arpeggioSpeed()
     return rule;
 }
 
+SettingRule lfoSteps()
+{
+    SettingRule rule = choice("lfo_steps",
+        {"32_steps", "16_steps", "12_steps", "8_steps", "6_steps", "4_steps", "3_steps", "2.67_steps", "2_steps",
+            "1.33_steps", "1_steps", "0.5_steps", "0.33_steps", "0.25_steps"},
+        "4_steps");
+    rule.laterChoices = {"0.33_steps", "0.25_steps"};
+    return rule;
+}
+
 SettingRule arpeggioPitch(std::string id, ControlValue normal)
 {
     SettingRule rule = ofArpeggiator(numberOrOff(std::move(id), -24, 24));
@@ -288,6 +298,7 @@ void fillAtRandom(Dice& dice, std::span<Effect> effects)
                 .mid = AmpMid(dice.from(AmpMid::lowest, AmpMid::highest)),
                 .treble = AmpTreble(dice.from(AmpTreble::lowest, AmpTreble::highest)),
                 .volume = AmpVolume(dice.from(AmpVolume::lowest, AmpVolume::highest)),
+                .sweetSpot = AmpSweetSpot(dice.from(AmpSweetSpot::lowest, AmpSweetSpot::highest)),
                 .isOn = dice.oneIn(2)};
         else if (dice.oneIn(2))
             effect = Fuzz{.drive = FuzzDrive(dice.from(FuzzDrive::lowest, FuzzDrive::highest)),
@@ -397,10 +408,7 @@ const SoundRules& synthRules()
                    "off"),
             choice("lfo_shape", {"sine", "ramp", "square", "random"}, "sine"),
             number("lfo_hz", 0.05, 20, 5),
-            choice("lfo_steps",
-                   {"32_steps", "16_steps", "12_steps", "8_steps", "6_steps", "4_steps", "3_steps", "2.67_steps",
-                    "2_steps", "1.33_steps", "1_steps", "0.5_steps"},
-                   "4_steps"),
+            lfoSteps(),
             choice("lfo_sync", {"off", "on"}, "off"),
             choice("lfo_target", {"pitch", "cutoff", "volume", "pan"}, "pitch"),
             number("lfo_amount", -100, 100, 0),

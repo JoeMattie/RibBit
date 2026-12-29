@@ -249,7 +249,7 @@ public:
     /// This is from before Volume on the main page, so a meter stays up while a person listens quietly.
     Levels takeLevels();
 
-    /// What comes out of one EQ or filter of the song in view, for a picture of it. Nothing at first. After
+    /// What comes out of one EQ, filter or pumper of the song in view, for a picture of it. Nothing at first. After
     /// changeSongs(), it is the one in the same place of the other song. Only its functions for the screen are for
     /// here.
     WatchedSound& watchedSound() { return inView->soundsOnScreen.inLargeView; }

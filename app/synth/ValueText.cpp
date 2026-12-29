@@ -94,8 +94,12 @@ const ControlChoice& choiceAt(const ControlInfo& info, double value)
 juce::String choiceText(const ControlInfo& info, double value)
 {
     const auto& choice = choiceAt(info, value);
+    const auto name = toText(choice.name);
     const auto isAmount = choice.amount > 0; // Unlike "Off" in a list of steps.
-    return withUnitText(toText(choice.name), isAmount ? toText(info.unit) : juce::String{}, choice.amount);
+    const auto isFraction = isAmount && choice.amount < 1 && !name.containsChar('.'); // Such as "⅓", but not "0.3".
+    if (info.unit == "steps" && isFraction)
+        return name + " step";
+    return withUnitText(name, isAmount ? toText(info.unit) : juce::String{}, choice.amount);
 }
 
 struct TypedNumber {

@@ -10,6 +10,7 @@
 #include "synth/mix/TrackBuffers.h"
 #include "synth/mix/WatchedPlaces.h"
 #include "synth/mix/WatchedRounds.h"
+#include "synth/mix/WatchedSound.h"
 
 #include <array>
 #include <cstddef>
@@ -49,6 +50,8 @@ public:
 
     /// All tracks go past it from now on, also without a click.
     void leave();
+    /// Whether it has left, or never came. What still goes through it is on its way out.
+    bool hasLeft() const { return !isIn; }
 
     /// Changes the tracks where they are. `place` is that of the first frame, and no step may begin after that. It is
     /// empty while the song stands still. Then the sound comes back and stays whole, unless there is a Sidechain.
@@ -56,12 +59,14 @@ public:
     /// `shown` is for the screen. It gets the duck also while no track goes through, because the song alone makes it.
     /// After leave(), it stays as it is. `shownRound` gets how loud the tracks come in, in the same way. With a
     /// Sidechain, the round is that of the duck that goes on, and it stands still between two ducks. It also gets each
-    /// note of that track.
+    /// note of that track. `screen` gets what comes out, all tracks together and each by its amount, and nothing while
+    /// no track goes through.
     void letThrough(const TrackBlocks& tracks,
         const std::optional<PlaceInPattern>& place,
         Squash* shown = nullptr,
         WatchedRound* shownRound = nullptr,
-        const Sidechains& sidechains = {});
+        const Sidechains& sidechains = {},
+        SoundToScreen screen = {});
 
     /// Is at once where it was going, also with the amounts. That clicks while anything goes through a track.
     void arrive();
@@ -92,11 +97,23 @@ private:
         std::array<float, mostAtOnce> shares; ///< Of the split, in what is heard.
     };
 
+    /// What comes out in a short stretch, all tracks together, for a picture.
+    struct ComingOut {
+        bool isWatched; ///< Or it stays empty.
+        std::array<float, mostAtOnce> left{};
+        std::array<float, mostAtOnce> right{};
+    };
+
     void set(const HeardPumper& wanted);
     void moveTo(const Amounts& amounts);
-    void letThrough(const TrackBlocks& tracks, const std::optional<PlaceInPattern>& place, int start, int frames);
-    void letThroughSplit(const TrackBlocks& tracks, int start, std::span<const float> changes);
-    void letRowThrough(std::size_t row, const TrackBlocks& tracks, int start, const SplitWay& way);
+    void letThrough(const TrackBlocks& tracks,
+        const std::optional<PlaceInPattern>& place,
+        int start,
+        int frames,
+        SoundToScreen screen);
+    void letThroughWhole(const TrackBlocks& tracks, int start, std::span<const float> changes, ComingOut& out);
+    void letThroughSplit(const TrackBlocks& tracks, int start, std::span<const float> changes, ComingOut& out);
+    void letRowThrough(std::size_t row, const TrackBlocks& tracks, int start, const SplitWay& way, ComingOut& out);
     float next(const std::optional<PlaceInPattern>& place, int frame);
     float gainUnheard(const std::optional<PlaceInPattern>& place, int frame) const;
     double openness(const PlaceInPattern& place, int frame, const PumperDuck& duck) const;

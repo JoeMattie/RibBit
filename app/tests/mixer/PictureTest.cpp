@@ -592,6 +592,15 @@ TEST_CASE("pictures of the mixer with a fuzz beside other effects")
         page.setSize(size.x, size.y);
         keepToLookAt(page, "mixer-fuzz-" + juce::String(size.x) + "x" + juce::String(size.y));
     }
+    page.setSize(1280, 800);
+    keepToLookAt(page, "mixer-fuzz-sharp-screen", 2.0f);
+    const Fuzz lit{FuzzDrive{60}, FuzzAmount{75}, FuzzTone{40}, FuzzVolume{0}};
+    const Fuzz dark{FuzzDrive{100}, FuzzAmount{0}, FuzzTone{100}, FuzzVolume{FuzzVolume::lowest}, false};
+    for (const auto& [name, fuzz] : {std::pair{"fuzz-alone", lit}, std::pair{"fuzz-alone-off", dark}}) {
+        REQUIRE(rig.app.workspace.change(setMasterEffect(3, fuzz)));
+        test::letTimeGoBy(50);
+        keepToLookAt(test::find<mixer::EffectCard>(page, "Master 4"), name, 4.0f);
+    }
 }
 
 TEST_CASE("the faint 0% beside an effect that no track uses can be read in every skin, and is paler than an amount")
@@ -1095,7 +1104,8 @@ TEST_CASE("pictures of the pedal of the pumper, alone and on the page")
     auto& pedal = test::find<mixer::EffectCard>(page, "FX 1");
     keepToLookAt(pedal, "pumper", 4.0f);
     keepToLookAt(pedal, "pumper-in-its-own-size");
-    test::find<juce::Button>(pedal, "FX 1 View").onClick();
+    for (int press = 0; press < 2; ++press) // Past the spectrum, which has pictures of its own.
+        test::find<juce::Button>(pedal, "FX 1 View").onClick();
     keepToLookAt(pedal, "pumper-with-frogs", 4.0f);
     test::find<juce::Button>(pedal, "FX 1 View").onClick();
     change(setEffect(0, Pumper{.sync = false}));
@@ -1188,6 +1198,51 @@ TEST_CASE("pictures of the pump view while a song plays, then with Shift turned,
     REQUIRE(rig.app.workspace.change(setEffect(0, Pumper{.isOn = false})));
     playOn(6);
     CHECK(isOther(keep("off"), shifted));
+}
+
+TEST_CASE("pictures of the spectrum of a pumper while a song plays, on a drum and after it")
+{
+    AppLook look;
+    test::Rig rig;
+    PageView page{rig.model};
+    Song song = songForLargeViews();
+    const auto builtIn = [](std::string_view name) {
+        return std::ranges::find(builtInPresets(), name, [](const Preset& each) { return each.sound.name; })->sound;
+    };
+    song.instruments[2] = builtIn("Hat");
+    song.instruments[3] = builtIn("Pluck");
+    auto& pattern = song.patterns[0];
+    for (int step = 0; step < stepCount; ++step) {
+        pattern.at({2, step}) = step % 4 == 2 ? Slot{Note{.instrument = InstrumentNumber{3}}} : Slot{};
+        pattern.at({3, step}) =
+            step % 3 == 0 ? Slot{Note{.pitch = Pitch{60 + step % 7}, .instrument = InstrumentNumber{4}}} : Slot{};
+    }
+    song.effects = {Pumper{.depth = PumperDepth{40}, .sidechain = Sidechain{1}}, Compressor{}, Reverb{}};
+    for (size_t track = 0; track < 4; ++track)
+        song.tracks[track].sends[0] = Volume{100};
+    REQUIRE(rig.app.workspace.openSong(song).ok());
+    page.setSize(1280, 800);
+    buttonWithText(page, "Mixer").onClick();
+    auto& pedal = test::find<mixer::EffectCard>(page, "FX 1");
+    test::find<juce::Button>(pedal, "FX 1 View").onClick();
+    rig.app.workspace.togglePlay();
+    constexpr int picture = 2400;
+    int played = 0;
+    for (const auto& [moment, pictures] : {std::pair{"on-a-drum", 41}, {"after-a-drum", 48}}) {
+        for (; played < pictures; ++played) {
+            rig.run(picture);
+            test::letTimeGoBy(50);
+        }
+        rig.deliverChanges();
+        for (const auto& size : {juce::Point{960, 600}, juce::Point{1280, 800}}) {
+            page.setSize(size.x, size.y);
+            keepToLookAt(page,
+                         "spectrum-" + juce::String(moment) + "-" + juce::String(size.x) + "x" + juce::String(size.y),
+                         2.0f);
+        }
+        keepToLookAt(pedal, "spectrum-" + juce::String(moment), 4.0f);
+    }
+    CHECK(rig.app.engine.watchedSoundOnPedal(0).framesHeard() > 0);
 }
 
 TEST_CASE("pictures of the rings of a pumper on a beat and between two beats")

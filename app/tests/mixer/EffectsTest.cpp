@@ -746,7 +746,7 @@ TEST_CASE("a fuzz from the list of the plus has its usual settings, and Undo tak
         CHECK(rig.isShown(rig.setting(6, name, "Fuzz")));
         texts.add(textOf(rig.setting(6, name, "Fuzz")));
     }
-    CHECK(texts.joinIntoString(", ") == "70%, 30%, 60%, 0.0 dB");
+    CHECK(texts.joinIntoString(", ") == "60%, 0%, 50%, 0.0 dB");
 
     rig.app.workspace.undo();
     rig.deliverChanges();
@@ -764,7 +764,7 @@ TEST_CASE("each setting of a fuzz changes only what it is called, and one drag i
     const auto check = [&](const juce::String& name, const juce::String& text, const Fuzz& expected) {
         CAPTURE(name);
         auto& box = rig.setting(1, name, "Fuzz");
-        FaderMouse{box}.drag(-500.0f);
+        FaderMouse{box}.dragBy({500.0f, 0.0f}); // It lies on its pedal.
         rig.deliverChanges();
         CHECK(rig.effect(1) == Effect{expected});
         CHECK(textOf(box) == text);
@@ -1268,7 +1268,7 @@ TEST_CASE("every box lies in its part of the mixer, and none covers another")
         for (std::size_t one = 0; one < places.size(); ++one) {
             CAPTURE(places[one].toString());
             CHECK(part.getLocalBounds().contains(places[one]));
-            CHECK(places[one].getHeight() >= 20);
+            CHECK(places[one].getHeight() >= 19); // The rows of the fuzz are the lowest.
             for (std::size_t other = one + 1; other < places.size(); ++other)
                 CHECK_FALSE(places[one].intersects(places[other]));
         }

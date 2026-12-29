@@ -30,10 +30,16 @@ struct Settings {
     HeardValue mid{50};
     HeardValue treble{50};
     HeardValue volume{0};
+    HeardValue sweetSpot{525};
 
     operator HeardAmp() const
     {
-        return {.gain = gain, .bass = bass, .mid = mid, .treble = treble, .volume = volume};
+        return {.gain = gain,
+            .bass = bass,
+            .mid = mid,
+            .treble = treble,
+            .volume = volume,
+            .sweetSpot = sweetSpot};
     }
 };
 
@@ -57,9 +63,16 @@ Sound afterwards(const Sound& sound, const Settings& settings, float amount = al
 
 TEST_CASE("the amp hears its sliders as the song has them, and the volume in whole decibels")
 {
-    const Amp amp{.gain{10}, .bass{20}, .mid{30}, .treble{40}, .volume{-7}, .isOn = false};
+    const Amp amp{
+        .gain{10}, .bass{20}, .mid{30}, .treble{40}, .volume{-7}, .sweetSpot = AmpSweetSpot{800}, .isOn = false};
     CHECK(asHeard(amp)
-        == HeardAmp{.gain = {10}, .bass = {20}, .mid = {30}, .treble = {40}, .volume = {-3.5f}, .isOn = false});
+        == HeardAmp{.gain = {10},
+            .bass = {20},
+            .mid = {30},
+            .treble = {40},
+            .volume = {-3.5f},
+            .sweetSpot = {800},
+            .isOn = false});
     CHECK(asHeard(Amp{}) == HeardAmp(Settings{}));
 }
 
@@ -174,6 +187,46 @@ TEST_CASE("Bass, Mid and Treble act on each other")
         const double least = change(hundreds, {.bass{0}, .mid{0}, .treble{0}});
         CHECK(least < -10);
         CHECK(least > -40);
+    }
+}
+
+TEST_CASE("Sweet spot says which tones Mid takes away or lifts")
+{
+    for (const double rate : {44100.0, 48000.0, 96000.0}) {
+        CAPTURE(rate);
+        // How much louder a quiet tone comes out than with Mid at 50%.
+        const auto change = [&](int hundreds, float mid, float sweetSpot) {
+            const Sound sound = tone(Wave::sine, hundreds, static_cast<int>(rate / 100), -40);
+            const auto loudnessWith = [&](const Settings& settings) {
+                return loudnessOf(afterwards(sound, settings, all, rate));
+            };
+            const double difference
+                = loudnessWith({.gain{0}, .mid{mid}, .sweetSpot{sweetSpot}}) - loudnessWith({.gain{0}});
+            MESSAGE("values: ", rate, " Hz, Mid ", mid, ", Sweet spot ", sweetSpot, " Hz, a tone of ", 100 * hundreds,
+                " Hz: ", difference, " dB");
+            return difference;
+        };
+        CHECK(change(2, 0, 200) < -8);
+        CHECK(change(5, 0, 525) < -8);
+        CHECK(change(20, 0, 2000) < -8);
+        CHECK(change(5, 0, 2000) > -2);
+        CHECK(change(20, 0, 525) > -2);
+        CHECK(change(20, 0, 200) > -2);
+
+        CHECK(change(2, 100, 200) > 6);
+        CHECK(change(20, 100, 2000) > 6);
+        CHECK(change(2, 100, 2000) < 0);
+        CHECK(change(20, 100, 200) < 0);
+    }
+}
+
+TEST_CASE("with Mid at 50%, Sweet spot changes not one sample")
+{
+    const Sound sound = tone(Wave::saw, 2, 480, -6, 20);
+    const Sound usual = afterwards(sound, {.gain{80}, .bass{70}, .treble{30}});
+    for (const float sweetSpot : {150.0f, 1000.0f, 4000.0f}) {
+        CAPTURE(sweetSpot);
+        CHECK(afterwards(sound, {.gain{80}, .bass{70}, .treble{30}, .sweetSpot{sweetSpot}}) == usual);
     }
 }
 
@@ -371,7 +424,7 @@ TEST_CASE("after a silence, a sound comes out as from a new amp")
     Sound twice = sound;
     twice.resize(sound.size() + 14400);
     twice.insert(twice.end(), sound.begin(), sound.end());
-    const Sound after = afterwards(twice, {.gain{90}});
+    const Sound after = afterwards(twice, {.gain{90}, .mid{0}, .sweetSpot{2000}});
     CHECK(std::ranges::equal(std::span(after).first(sound.size()), std::span(after).last(sound.size())));
 }
 
@@ -385,7 +438,8 @@ TEST_CASE("a track that leaves and comes back soon brings nothing along of what 
             both[frame] = levelBefore * sound[frame % sound.size()];
         both.insert(both.end(), sound.begin(), sound.end());
         const Sound after = afterwards(both, [](AmpEffect& effect, int frame) {
-            effect.follow(Settings{.gain{90}}, allTracks(frame < 4800 || frame >= 7200 ? all : 0.0f));
+            const bool isIn = frame < 4800 || frame >= 7200;
+            effect.follow(Settings{.gain{90}, .mid{0}, .sweetSpot{2000}}, allTracks(isIn ? all : 0.0f));
         });
         return Sound(after.end() - static_cast<std::ptrdiff_t>(sound.size()), after.end());
     };
@@ -428,6 +482,11 @@ TEST_CASE("nothing jumps when an amount or a setting changes, or when the effect
         usual = {.gain{80}, .bass{0}, .mid{100}, .treble{0}};
         changed = {.gain{80}, .bass{100}, .mid{0}, .treble{100}};
     }
+    SUBCASE("Sweet spot")
+    {
+        usual = {.gain{80}, .mid{0}, .sweetSpot{150}};
+        changed = {.gain{80}, .mid{0}, .sweetSpot{4000}};
+    }
     SUBCASE("Volume")
     {
         changed.volume = {24};
@@ -435,8 +494,8 @@ TEST_CASE("nothing jumps when an amount or a setting changes, or when the effect
     }
     SUBCASE("everything")
     {
-        usual = {.gain{10}, .bass{0}, .mid{100}, .treble{0}, .volume{-12}};
-        changed = {.gain{90}, .bass{100}, .mid{0}, .treble{100}, .volume{24}};
+        usual = {.gain{10}, .bass{0}, .mid{100}, .treble{0}, .volume{-12}, .sweetSpot{4000}};
+        changed = {.gain{90}, .bass{100}, .mid{0}, .treble{100}, .volume{24}, .sweetSpot{150}};
     }
     SUBCASE("the amount up")
     {
@@ -537,7 +596,7 @@ TEST_CASE("what automation slides has arrived soon after its last value, and wha
         for (int piece = 0; piece <= pieces; ++piece) { // In silence, so that only where it has got to is heard later.
             const float way = pieces == 0 ? 1 : static_cast<float>(piece) / static_cast<float>(pieces);
             settings = {.gain{80 * way, slides}, .bass{100 - 60 * way, slides}, .mid{70 * way, slides},
-                .treble{20 + 60 * way, slides}, .volume{-6 * way, slides}};
+                .treble{20 + 60 * way, slides}, .volume{-6 * way, slides}, .sweetSpot{4000 - 3000 * way, slides}};
             amounts.fill({0.2f + 0.7f * way, slides});
             Tracks nothing(framesPerSlide);
             run(effect, nothing, [&](int) { effect.follow(settings, amounts); });
@@ -559,7 +618,8 @@ TEST_CASE("while automation slides all sliders without a pause, the sound change
     const auto settingsAt = [](float way) {
         const bool slides = true;
         return Settings{.gain{100 * way, slides}, .bass{100 * way, slides}, .mid{100 - 100 * way, slides},
-            .treble{100 * way, slides}, .volume{6 * way - 6, slides}};
+            .treble{100 * way, slides}, .volume{6 * way - 6, slides},
+            .sweetSpot{150 * std::exp2(4.5f * way), slides}};
     };
     const auto soundIn = [&](int cut) { // Each piece of a slide comes in two blocks when there is a cut.
         AmpEffect effect(usualRate);
@@ -603,7 +663,8 @@ TEST_CASE("settings that change while no track goes through count at once")
         const std::span<const float> end = tracks.left(0).last(4800);
         return Sound(end.begin(), end.end());
     };
-    CHECK(soundAfter({.gain{0}, .bass{0}, .mid{0}, .treble{0}, .volume{12}}) == soundAfter({.gain{70}}));
+    CHECK(soundAfter({.gain{0}, .bass{0}, .mid{0}, .treble{0}, .volume{12}, .sweetSpot{4000}})
+        == soundAfter({.gain{70}}));
 }
 
 TEST_CASE("when a track gets quieter, the amps make it as dirty as before, and the track beside it does not change")
@@ -677,6 +738,7 @@ TEST_CASE("a setting outside of its range counts as the end of the range")
         CHECK(isTheSame({.mid{low}}, {.mid{0}}));
         CHECK(isTheSame({.treble{low}}, {.treble{0}}));
         CHECK(isTheSame({.volume{low}}, {.volume{-12}}));
+        CHECK(isTheSame({.mid{0}, .sweetSpot{low}}, {.mid{0}, .sweetSpot{150}}));
     }
     for (const float high : {500.0f, infinite}) {
         CAPTURE(high);
@@ -685,6 +747,7 @@ TEST_CASE("a setting outside of its range counts as the end of the range")
         CHECK(isTheSame({.mid{high}}, {.mid{100}}));
         CHECK(isTheSame({.treble{high}}, {.treble{100}}));
         CHECK(isTheSame({.volume{high}}, {.volume{24}}));
+        CHECK(isTheSame({.mid{0}, .sweetSpot{10 * high}}, {.mid{0}, .sweetSpot{4000}}));
     }
 }
 
@@ -722,8 +785,8 @@ TEST_CASE("the loudest sounds stay within bounds at every sample rate")
         tracks.fillWithNoise(1);
         const auto somewhere = [&](int) {
             const auto any = [&](int most) { return static_cast<float>(dice() % static_cast<unsigned>(most + 1)); };
-            const Settings settings{
-                .gain{any(100)}, .bass{any(100)}, .mid{any(100)}, .treble{any(100)}, .volume{any(36) - 12}};
+            const Settings settings{.gain{any(100)}, .bass{any(100)}, .mid{any(100)}, .treble{any(100)},
+                .volume{any(36) - 12}, .sweetSpot{150 + any(3850)}};
             effect.follow(settings, allTracks(any(4) / 4));
         };
         run(effect, tracks, somewhere, static_cast<int>(rate / 100));
@@ -747,8 +810,8 @@ TEST_CASE("blocks of any size give the same sound, also while everything changes
         int done = 0;
         while (done < tracks.frames) {
             const auto any = [&](int most) { return static_cast<float>(dice() % static_cast<unsigned>(most + 1)); };
-            const Settings settings{
-                .gain{any(100)}, .bass{any(100)}, .mid{any(100)}, .treble{any(100)}, .volume{any(36) - 12}};
+            const Settings settings{.gain{any(100)}, .bass{any(100)}, .mid{any(100)}, .treble{any(100)},
+                .volume{any(36) - 12}, .sweetSpot{150 + any(3850)}};
             Amounts amounts{};
             const bool isUsed = dice() % 3 != 0;
             for (HeardValue& amount : amounts)

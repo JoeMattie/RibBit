@@ -128,7 +128,8 @@ struct HeardAmp {
     HeardValue bass;
     HeardValue mid;
     HeardValue treble;
-    HeardValue volume; ///< In decibels.
+    HeardValue volume;    ///< In decibels.
+    HeardValue sweetSpot; ///< In hertz.
     bool isOn = true;
 
     friend bool operator==(const HeardAmp&, const HeardAmp&) = default;

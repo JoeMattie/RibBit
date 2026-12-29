@@ -33,6 +33,8 @@ inline constexpr int automatedBandTypesVersion = 23;
 /// The same for an amp and a fuzz. Whatever else comes out together with them can share this number.
 inline constexpr int ampVersion = 25;
 inline constexpr int fuzzVersion = ampVersion;
+/// The same for an amp whose Sweet spot is not where it is at the start.
+inline constexpr int sweetSpotVersion = 28;
 /// The same for a filter with a Gain, and for a note that changes it.
 inline constexpr int filterGainVersion = 25;
 /// The same for a tube drive with a Volume above the one at which it ended before.

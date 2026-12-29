@@ -1065,7 +1065,7 @@ TEST_CASE("a fuzz changes the tracks that go through it, before all echoes, and 
     const Effect echoes = song.effects[0];
     song.effects.fill(NoEffect{});
     const std::vector<float> dry = soundOf(song, 2 * step);
-    Fuzz fuzz{.drive = FuzzDrive{100}, .volume = FuzzVolume{FuzzVolume::lowest}};
+    Fuzz fuzz{.drive = FuzzDrive{100}, .volume = FuzzVolume{FuzzVolume::highest}};
     song.effects[4] = fuzz;
     song.tracks[1].sends[4] = Volume{100};
     CHECK(soundOf(song, 2 * step) == dry);
@@ -1083,7 +1083,7 @@ TEST_CASE("a fuzz changes the tracks that go through it, before all echoes, and 
     const float before = firstEcho();
     fuzz.isOn = true;
     song.effects[4] = fuzz;
-    CHECK(firstEcho() < 0.7f * before);
+    CHECK(firstEcho() > 2 * before);
 }
 
 TEST_CASE("each Play out of silence sounds the same through a fuzz")
