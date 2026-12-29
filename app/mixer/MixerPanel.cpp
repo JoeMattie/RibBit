@@ -101,7 +101,7 @@ MixerPanel::MixerPanel(AppContext& contextToUse, mixer::ShelfPositions& position
     showRack(Rack::tracks);
     shelf.onSlide = [this] { onShelf(shelf.rack()).position = shelf.position(); };
     shelf.onTouch = [this](size_t place) { touch(static_cast<int>(place)); };
-    racks.onChoose = [this](Rack rack) {
+    racks.onChoose = board.onChooseRack = [this](Rack rack) {
         showPresets(false);
         showRack(rack);
     };
