@@ -433,7 +433,7 @@ TEST_CASE("a picture of the mixer while a delay is dragged")
     AppLook look;
     test::Rig rig;
     PageView page{rig.model};
-    page.setSize(960, 600);
+    page.setSize(1280, 800);
     test::HiddenWindow window{page};
     REQUIRE(rig.app.workspace.openSong(songToMix()).ok());
     constexpr int ofLast = firstPlaceOf(Rack::group4);
@@ -453,15 +453,15 @@ TEST_CASE("a picture of the mixer while a delay is dragged")
     const auto dragOnto = [&](const juce::Component& to, const juce::String& name) {
         window.dragTo(to, to.getLocalBounds().getCentre().toFloat(), time + 40);
         test::deliverMessages();
-        keepToLookAt(page, name, 2.0f);
+        keepToLookAt(page, name);
     };
     SUBCASE("above a fader")
     {
-        dragOnto(test::find<juce::Button>(page, "Add an effect to Tracks 5-8 FX 2"), "mixer-drag");
+        dragOnto(test::find<juce::Button>(page, "Add an effect to Tracks 5-8 FX 2"), "mixer-drag-1280x800");
     }
     SUBCASE("on the shelf")
     {
-        dragOnto(test::find<mixer::EffectCard>(page, "Tracks 13-16 FX 1"), "mixer-drag-on-shelf");
+        dragOnto(test::find<mixer::EffectCard>(page, "Tracks 13-16 FX 1"), "mixer-drag-on-shelf-1280x800");
     }
     window.release(from, time + 60);
 }
