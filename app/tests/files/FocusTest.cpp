@@ -88,7 +88,7 @@ const auto windows = {"Song", "Mixer", "Edit", "Settings", "About"};
 
 TEST_CASE("Tab goes round inside a window or a panel, and never to the page behind")
 {
-    constexpr std::size_t moreThanItHas = 120;
+    constexpr std::size_t moreThanItHas = 160;
     for (const auto* name : windows)
         for (const auto& key : {tab, tabBack}) {
             CAPTURE(std::string{name});
@@ -452,14 +452,8 @@ TEST_CASE("when the button that had the keyboard is gone by the time a panel clo
                 auto& choice = rig.button(name);
                 choice.grabKeyboardFocus();
                 rig.openByScreenReader(panel);
-                if (juce::String{panel} == "Mixer") {
-                    rig.openOptions();
-                    rig.click(rig.placeOf(rig.button("Keytar")));
-                    rig.type(escape);
-                } else { // The panel covers Options.
-                    rig.app.toggles.set(Toggle::twoRowKeyboard, false);
-                    rig.settle();
-                }
+                rig.app.toggles.set(Toggle::twoRowKeyboard, false); // The panel covers Options.
+                rig.settle();
                 CHECK(rig.isInPanel());
                 if (isByMouse)
                     rig.click(rig.placeOf(rig.button(juce::String{panel} == "Mixer" ? "Mixer" : "Close")));
@@ -570,7 +564,7 @@ TEST_CASE("Tab and a screen reader go through the left shelf row by row, and the
     rig.app.workspace.copy(); // Now none of the buttons is grey.
     rig.settle();
 
-    const juce::StringArray numbers{"Velocity number", "Volume number", "Shuffle % number", "Tempo number"};
+    const juce::StringArray numbers{"Velocity number", "Shuffle % number", "Tempo number"};
     const juce::StringArray shelf{"Back to start", "Play", "Loop", "Undo", "Redo",
                                   "Clear", "Clone notes", "Clone notes to the right", "Step back", "Step forward",
                                   "Rotate left", "Rotate right", "Select between two slots", "Pattern break",
@@ -581,7 +575,7 @@ TEST_CASE("Tab and a screen reader go through the left shelf row by row, and the
                                   "Transpose down 3 semitones", "Transpose down 5 semitones",
                                   "Transpose down an octave"};
     const juce::StringArray upperRow{"Record", "Select track", "Select all", "Dragging moves notes and patterns",
-                                     "Velocity number", "Glide", "Automation", "Volume number", "Mixer"};
+                                     "Velocity number", "Glide", "Automation", "Playback Volume", "Mixer"};
     const juce::StringArray lowerRow{"Cut", "Copy", "Paste", "Options", "Shuffle % number", "Slower", "Faster",
                                      "Tempo number"};
     juce::StringArray order{shelf};
