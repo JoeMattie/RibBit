@@ -102,7 +102,9 @@ Difference between(const juce::Image& one, const juce::Image& other, int whatCou
     Difference found;
     for (int y = 0; y < one.getHeight(); ++y)
         for (int x = 0; x < one.getWidth(); ++x) {
-            const auto first = one.getPixelAt(x, y), second = other.getPixelAt(x, y);
+            // The colours as far as they are seen, so multiplied with the opacity. In a pixel that is nearly
+            // transparent, a rounding by one would otherwise be the difference between black and white.
+            const auto first = one.getPixelAt(x, y).getPixelARGB(), second = other.getPixelAt(x, y).getPixelARGB();
             const int difference = std::max({std::abs(first.getAlpha() - second.getAlpha()),
                                              std::abs(first.getRed() - second.getRed()),
                                              std::abs(first.getGreen() - second.getGreen()),
