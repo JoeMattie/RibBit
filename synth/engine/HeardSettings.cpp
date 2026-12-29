@@ -69,7 +69,7 @@ void HeardSettings::follow(const PlayableSong& song)
     if (followed == song.identity())
         return;
     followed = song.identity();
-    followEffects(song.song());
+    followEffects(effects, song.song().effectIdentities, [this](int one, int other) { exchangeEffects(one, other); });
     const auto own = song.instruments();
     const auto hasAnotherSound = [&](std::size_t control) {
         const std::size_t index = Setting::from(control).instrument;
@@ -94,23 +94,9 @@ void HeardSettings::follow(const PlayableSong& song)
     takeOver(song);
 }
 
-/// Each place gets what the effect that stands there now had at its old one.
-void HeardSettings::followEffects(const Song& song)
-{
-    const auto& now = song.effectIdentities.value;
-    for (std::size_t place = 0; place < now.size(); ++place)
-        if (const auto before = std::ranges::find(effects, now[place]); before != effects.end()) {
-            exchangeEffects(static_cast<int>(place), static_cast<int>(before - effects.begin()));
-            std::swap(effects[place], *before);
-        }
-    effects = now;
-}
-
 /// Among FX 1 to 8, the amounts of the tracks go along.
 void HeardSettings::exchangeEffects(int one, int other)
 {
-    if (one == other)
-        return;
     const auto exchange = [this](std::size_t first, std::size_t second) {
         std::swap(changes[first], changes[second]);
         std::swap(slideStarts[first], slideStarts[second]);
