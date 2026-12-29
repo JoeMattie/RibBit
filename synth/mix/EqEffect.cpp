@@ -112,9 +112,12 @@ void EqEffect::beginSteps()
     frameInStep = 0;
 }
 
-void EqEffect::letThrough(const TrackBlocks& tracks, SoundToScreen screen)
+void EqEffect::letThrough(const TrackBlocks& tracks, SoundToScreen screen, EqReaction* shown)
 {
     const std::size_t frames = tracks.front().left.size();
+    if (shown != nullptr)
+        for (std::size_t number = 0; number < bands.size(); ++number)
+            shown->most[number] = shown->last[number] = bands[number].reactionNow();
     if (!isInUse()) { // That stays so until follow() changes it, and an EQ that nobody uses must cost nothing.
         frameInStep = (frameInStep + frames) % framesInStep;
         return;
@@ -124,12 +127,17 @@ void EqEffect::letThrough(const TrackBlocks& tracks, SoundToScreen screen)
             beginStep();
         const std::size_t count = std::min(framesInStep - frameInStep, frames - done);
         if (laneCount() == FewLanes{}.size())
-            letThrough<FewLanes>(tracks, done, count, screen);
+            letThrough<FewLanes>(tracks, done, count, screen, shown);
         else
-            letThrough<Lanes>(tracks, done, count, screen);
+            letThrough<Lanes>(tracks, done, count, screen, shown);
         done += count;
         frameInStep = (frameInStep + count) % framesInStep;
     }
+    if (shown != nullptr)
+        for (std::size_t number = 0; number < bands.size(); ++number) {
+            shown->last[number] = bands[number].reactionNow();
+            shown->most[number] = std::max(shown->most[number], shown->last[number]);
+        }
 }
 
 void EqEffect::beginStep()
@@ -153,7 +161,7 @@ void EqEffect::beginStep()
 /// at once. The one sound of Master or of four tracks is the first track, and with FewLanes nothing works on the others.
 template <typename Frame>
 void EqEffect::letThrough(
-    const TrackBlocks& tracks, std::size_t start, std::size_t frames, SoundToScreen screen)
+    const TrackBlocks& tracks, std::size_t start, std::size_t frames, SoundToScreen screen, EqReaction* shown)
 {
     if (!isInUse())
         return;
@@ -190,9 +198,10 @@ void EqEffect::letThrough(
     const auto heard = anyListens ? std::span<const EqBandFilter::StereoFrame>(incoming).first(frames)
                                   : std::span<const EqBandFilter::StereoFrame>{};
     std::array<Frame, framesInStep> wet = dry;
-    for (EqBandFilter& band : bands)
-        if (band.isAtWork())
-            band.letThrough(std::span(wet).first(frames), frameInStep, heard);
+    for (std::size_t number = 0; number < bands.size(); ++number)
+        if (bands[number].isAtWork())
+            bands[number].letThrough(
+                std::span(wet).first(frames), frameInStep, heard, shown != nullptr ? &shown->most[number] : nullptr);
     if (solo.isAtWork())
         solo.letThrough<Frame>(std::span<const Frame>(dry).first(frames), std::span(wet).first(frames), frameInStep);
     if (screen.isWatched())

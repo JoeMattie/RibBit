@@ -187,6 +187,8 @@ public:
 
     /// And for the round of each pumper.
     void showRoundsTo(WatchedRounds& watched) { watchedRounds = &watched; }
+    /// And for how far each band of each EQ is reacting to its Threshold.
+    void showEqsTo(WatchedEqs& watched) { watchedEqs = &watched; }
 
     /// Replaces what is in `out`, which may be of any length.
     /// `times` learns when each step plays. `lastCommand` is the number of the last command from add().
@@ -299,6 +301,7 @@ private:
     WatchedDelays* watchedDelays = nullptr;
     WatchedSends* watchedSends = nullptr;
     WatchedRounds* watchedRounds = nullptr;
+    WatchedEqs* watchedEqs = nullptr;
     HeardSettings heard; ///< Only for a song with automation.
     std::uint32_t stepSeen = 0; ///< As Sequencer::stepsStarted() counts.
     int framesInStep = 0; ///< Since the step began that plays now. 0 while nothing plays.

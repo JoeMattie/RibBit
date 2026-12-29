@@ -158,3 +158,31 @@ TEST_CASE("EQ Solo arrives when the command inbox is full, and survives a change
     CHECK(normalAt44k > quietAt48k * 3.0);
     CHECK(normalAt44k > quietAt44k * 3.0);
 }
+
+TEST_CASE("watchEqs reports band reaction only while watched, and follows loud sounds over Threshold")
+{
+    Song song = songWithEqIn(Rack::tracks, 1);
+    auto& eq = std::get<Eq>(song.effects[1]);
+    eq.bands[1] = {.type = EqBand::Type::bell,
+        .frequency = EqFrequency{1000},
+        .gain = EqGain{-24},
+        .q = EqQ{10},
+        .threshold = EqThreshold{-30}};
+    Player player(song);
+    player.engine.keyDown(0, highNote);
+    player.hear(4800);
+    CHECK(player.engine.takeEqReactions()[1][1] == 0.0f); // Unwatched.
+
+    player.engine.watchEqs(true);
+    player.hear(4800);
+    CHECK(player.engine.takeEqReactions()[1][1] > 0.5f);
+
+    player.engine.keyUp(0);
+    player.hear(48000);
+    (void)player.engine.takeEqReactions(); // Drain the peak from before the note finished releasing.
+    player.hear(4800);
+    CHECK(player.engine.takeEqReactions()[1][1] < 0.05f);
+
+    player.engine.watchEqs(false);
+    CHECK(player.engine.takeEqReactions()[1][1] == 0.0f);
+}

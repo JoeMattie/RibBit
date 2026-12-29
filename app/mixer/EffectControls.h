@@ -55,8 +55,9 @@ private:
     juce::String add(SliderBox&, const char* explanation, size_t placeOnPedal);
     void add(const EffectSetting&, const juce::String& title, size_t placeOnPedal);
     void addChoiceOfBand();
-    void add(const EffectButton&);
+    void add(const EffectButton&, const juce::String& title, size_t placeOnPedal);
     void handOverKeyboard(const EffectRow&, int firstBox);
+    void handOverButtonKeyboard(const EffectRow&, int firstButton);
     bool isHere() const { return shown.index() == kind.usual.index(); }
     // Whether it is the one of its row that is shown.
     bool isInTurn(const EffectRow&, const EffectSetting&) const;

@@ -7,6 +7,7 @@
 #include "../HeardTones.h"
 #include "../../grid/RaisedKey.h"
 #include "core/model/Effects.h"
+#include "synth/mix/WatchedPlaces.h"
 
 namespace iconsequence::mixer {
 
@@ -41,6 +42,7 @@ struct SoundNow {
     TonesOnPedal tones = {};           // How loud each tone is that comes out of a filter or an EQ.
     bool isHeard = false;              // Whether anything has come out of it in the last moment.
     bool hasOpenMouth = false;         // The frog of an EQ.
+    EqBandReactions eqReactions = {};  // How far each band of an EQ reacts to its Threshold, 0 to 1.
     std::optional<EchoLights> echoes = {}; // Of a delay. Empty at rest, when all of them shine.
     grid::Pixels pixels = {};          // How the pedal lies on those of the monitor.
 };
@@ -58,6 +60,8 @@ struct PedalDesign {
     struct Button {
         juce::Rectangle<int> field;
         juce::Rectangle<float> face;
+        std::optional<PedalPicture> on = {}, off = {}; // When each button has pictures of its own.
+        std::optional<juce::Point<float>> corner = {}; // Of on/off, if not face.getPosition().
     };
     // A tube with light in it, and all that this light falls on. It lies over the dark body while the effect is on.
     struct Neon {
@@ -105,6 +109,7 @@ struct PedalDesign {
     bool hasTitleInMiddle = false;    // Of both its places together. Without it, the title begins at the left.
     std::vector<Slider> sliders = {}; // One for each row of settings in effectKinds().
     std::vector<Button> buttons = {}; // One for each button there.
+    std::optional<Button> solo = {};  // Live-only Solo key of an EQ.
     std::function<std::unique_ptr<PedalParts>()> makeParts = {}; // What a pedal has instead of sliders.
 
     // What shows the settings, such as a small screen. It draws only in here.

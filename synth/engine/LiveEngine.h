@@ -301,6 +301,11 @@ public:
     void watchRounds(bool areOnScreen) { inView->roundsOnScreen.watch(areOnScreen); }
     WatchedRound::Seen roundIn(std::size_t place) const { return inView->roundsOnScreen.at(place).look(); }
 
+    /// How far each band of each EQ reacts to its Threshold, from 0 (at rest) to 1 (at full Gain). Hold it back until
+    /// it is heard, like the others.
+    void watchEqs(bool areOnScreen) { inView->eqsOnScreen.watch(areOnScreen); }
+    EqReactionsOfPlaces takeEqReactions() { return inView->eqsOnScreen.take(); }
+
     /// What the tracks send to one delay or reverb of the song in view, for a picture of it, with the length of a step.
     /// The same as with watchedCompressor(), but after Stop it goes on until nothing comes back any more. Pieces of
     /// silence can come even longer, while a compressor with a long Release still lets go.
@@ -387,6 +392,7 @@ private:
         WatchedDelays delaysOnScreen; ///< The same.
         WatchedSends sendsOnScreen; ///< The same.
         WatchedRounds roundsOnScreen; ///< The same.
+        WatchedEqs eqsOnScreen; ///< The same.
 
     private:
         void take(const PlayFromStep& play, OpenSong* other) noexcept;

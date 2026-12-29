@@ -2,6 +2,7 @@
 
 #include "synth/mix/EqBandFilter.h"
 #include "synth/mix/TrackBuffers.h"
+#include "synth/mix/WatchedPlaces.h"
 #include "synth/mix/WatchedSound.h"
 
 #include <array>
@@ -32,7 +33,8 @@ public:
     void arrive();
 
     /// Changes the tracks where they are. `screen` gets what comes out, and changes nothing of it.
-    void letThrough(const TrackBlocks& tracks, SoundToScreen screen = {});
+    /// `shown` gets how far each band reacted in this block when given.
+    void letThrough(const TrackBlocks& tracks, SoundToScreen screen = {}, EqReaction* shown = nullptr);
 
     /// Its steps of a few frames begin anew with the next frame. A song that starts here sounds the same each time.
     void beginSteps();
@@ -55,7 +57,8 @@ private:
     void moveTo(const Amounts& amounts);
     void beginStep();
     template <typename Frame>
-    void letThrough(const TrackBlocks& tracks, std::size_t start, std::size_t frames, SoundToScreen screen);
+    void letThrough(
+        const TrackBlocks& tracks, std::size_t start, std::size_t frames, SoundToScreen screen, EqReaction* shown);
     bool isInUse() const;
     std::size_t laneCount() const;
     bool wouldChangeNothing(const TrackBlocks& tracks, std::size_t start, std::size_t frames) const;

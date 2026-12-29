@@ -79,7 +79,8 @@ TEST_CASE("each setting of each band goes into an armed note, and Undo takes it 
                                                                {"Gain", &mixer::EqBandSettings::gain},
                                                                {"Q", &mixer::EqBandSettings::q},
                                                                {"Slope", &mixer::EqBandSettings::slope},
-                                                               {"Shift", &mixer::EqBandSettings::shift}};
+                                                               {"Shift", &mixer::EqBandSettings::shift},
+                                                               {"Threshold", &mixer::EqBandSettings::threshold}};
     Eq passes, shelves; // The only types with a Slope, and with a Shift.
     for (auto& band : passes.bands)
         band.type = EqBand::Type::highPass;
@@ -1023,4 +1024,31 @@ TEST_CASE("while a song plays, Type goes with it, and a hand changes only the ty
     Eq expected;
     expected.bands[0].type = EqBand::Type::bell;
     CHECK(rig.eq() == expected);
+}
+
+TEST_CASE("Stereo, Middle and Sides go into an armed note, and Solo never does")
+{
+    EqWithNote rig{{}, true};
+    rig.choose(2);
+    auto& middle = test::find<juce::Button>(*rig.panel, "FX 4 EQ Band 2 Middle");
+    auto& solo = test::find<juce::Button>(*rig.panel, "FX 4 Solo");
+
+    rig.press("FX 4 Solo");
+    CHECK(solo.getToggleState());
+    CHECK(rig.changes().empty());
+    CHECK(rig.eq() == Eq{});
+
+    rig.press("FX 4 EQ Band 2 Middle");
+    CHECK(rig.changes() == ControlChanges{{"effect.4.eq.band.2.part", word("middle")}});
+    CHECK(middle.getToggleState());
+    CHECK(isPurple(middle));
+    CHECK(rig.eq() == Eq{});
+
+    // Edit gets the purple edge when another band's part is in the note.
+    rig.choose(3);
+    CHECK(isPurple(test::find<juce::TextButton>(*rig.panel, titleWithOthers)));
+
+    rig.undo();
+    CHECK(rig.changes().empty());
+    CHECK_FALSE(isPurple(middle));
 }

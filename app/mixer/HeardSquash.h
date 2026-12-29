@@ -24,4 +24,18 @@ private:
     SquashOfPlaces shown{};
 };
 
+// How far each band of each EQ reacts to its Threshold at the moment that is heard.
+class HeardEqReactions {
+public:
+    using Clock = LiveEngine::Clock;
+
+    bool update(const EqReactionsOfPlaces& workedOut, Clock::time_point now, double delaySeconds);
+    const EqReactionsOfPlaces& reactions() const { return shown; }
+    void clear();
+
+private:
+    UntilHeard<EqReactionsOfPlaces> waiting;
+    EqReactionsOfPlaces shown{};
+};
+
 } // namespace iconsequence::mixer

@@ -21,14 +21,21 @@ EffectControls::EffectControls(const EffectKind& kindToShow, const juce::String&
     if (kind.bandCount > 0)
         addChoiceOfBand();
     size_t placeOnPedal = kind.bandCount > 0 ? 1 : 0;
+    size_t buttonOnPedal = 0;
     for (const auto& row : kind.rows) {
         for (size_t place = 0; place < row.settings.size(); ++place) {
             const auto ofBand = kind.bandCount > 0 ? " Band " + juce::String(kind.bandOf(place) + 1) : juce::String{};
             add(row.settings[place], getTitle() + ofBand + " " + row.settings[place].name, placeOnPedal);
         }
         placeOnPedal += row.settings.empty() ? 0 : 1;
-        for (const auto& button : row.buttons)
-            add(button);
+        for (size_t place = 0; place < row.buttons.size(); ++place) {
+            const auto ofBand = kind.bandCount > 0 ? " Band " + juce::String(kind.bandOf(place) + 1) : juce::String{};
+            add(row.buttons[place], getTitle() + ofBand + " " + row.buttons[place].name, buttonOnPedal);
+            if (kind.bandCount == 0)
+                ++buttonOnPedal;
+        }
+        if (kind.bandCount > 0 && !row.buttons.empty())
+            ++buttonOnPedal;
     }
 }
 
@@ -92,16 +99,18 @@ juce::String EffectControls::add(SliderBox& box, const char* explanation, size_t
     return how;
 }
 
-void EffectControls::add(const EffectButton& button)
+void EffectControls::add(const EffectButton& button, const juce::String& title, size_t placeOnPedal)
 {
-    const auto placeOnPedal = static_cast<size_t>(buttons.size());
     const bool isOneOfSeveral = button.choice.has_value();
     auto* added = buttons.add(
         pedal != nullptr ? new PedalButton(button.text, button.explanation, isOneOfSeveral, pedal, placeOnPedal)
                          : new RackButton(button.text, button.explanation, isOneOfSeveral));
-    added->setTitle(getTitle() + " " + button.name);
+    added->setTitle(title);
     added->setExplicitFocusOrder(getNumChildComponents() + 1);
-    addAndMakeVisible(added);
+    if (kind.bandCount > 0)
+        addChildComponent(added);
+    else
+        addAndMakeVisible(added);
 }
 
 std::vector<BoxOfSetting> EffectControls::boxes() const
@@ -172,11 +181,38 @@ void EffectControls::show(const Effect& effect)
             if (setting.explanationNow != nullptr)
                 box->explain(setting.explanationNow(effect) + (setting.counts(effect) ? "\n" + way : juce::String{}));
         }
-        for (const auto& button : row.buttons)
-            buttons[nextButton++]->setToggleState(isLit(button, effect), juce::dontSendNotification);
+        handOverButtonKeyboard(row, nextButton);
+        for (size_t place = 0; place < row.buttons.size(); ++place) {
+            auto* control = buttons[nextButton++];
+            if (kind.bandCount > 0)
+                control->setVisible(kind.bandOf(place) == band);
+            control->setToggleState(isLit(row.buttons[place], effect), juce::dontSendNotification);
+        }
     }
     if (parts != nullptr)
         parts->show(effect);
+}
+
+void EffectControls::handOverButtonKeyboard(const EffectRow& row, int firstButton)
+{
+    if (kind.bandCount == 0 || row.buttons.empty())
+        return;
+    const RackButton* leaves = nullptr;
+    RackButton* comes = nullptr;
+    int next = firstButton;
+    for (size_t place = 0; place < row.buttons.size(); ++place) {
+        auto* control = buttons[next++];
+        if (kind.bandOf(place) == band) {
+            control->setToggleState(isLit(row.buttons[place], shown), juce::dontSendNotification);
+            comes = control;
+        } else if (control->hasKeyboardFocus(true)) {
+            leaves = control;
+        }
+    }
+    if (leaves == nullptr || comes == nullptr)
+        return;
+    comes->setVisible(true);
+    comes->grabKeyboardFocus();
 }
 
 // The settings of a row take turns in one place, such as the gap of a reverb in milliseconds and in steps. When one
@@ -234,8 +270,10 @@ void EffectControls::resized()
         else
             for (auto* each : allSliders())
                 each->setBounds(static_cast<PedalSlider*>(each)->place().field);
-        for (int button = 0; button < buttons.size(); ++button)
-            buttons[button]->setBounds(pedal->buttons[static_cast<size_t>(button)].field);
+        for (auto* button : buttons) {
+            const auto place = static_cast<PedalButton*>(button)->placeOnPedal();
+            button->setBounds(pedal->buttons[place].field);
+        }
         return;
     }
     auto area = getLocalBounds();

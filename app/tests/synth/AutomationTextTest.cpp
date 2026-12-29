@@ -298,8 +298,11 @@ TEST_CASE("a note says that a Slope needs a Pass and a Shift needs a Shelf")
 
 TEST_CASE("a note says when the band whose settings it changes is off, or another note switches it off")
 {
-    const ControlChanges three{
-        {"effect.4.eq.band.2.frequency", 500.0}, {"effect.4.eq.band.2.gain", 3.0}, {"effect.4.eq.band.2.q", 2.0}};
+    const ControlChanges three{{"effect.4.eq.band.2.frequency", 500.0},
+                               {"effect.4.eq.band.2.gain", 3.0},
+                               {"effect.4.eq.band.2.q", 2.0},
+                               {"effect.4.eq.band.2.part", std::string{"sides"}},
+                               {"effect.4.eq.band.2.threshold", -30.0}};
     Song song;
     song.effects[3] = Eq{};
     song.patterns.resize(1);
@@ -309,20 +312,21 @@ TEST_CASE("a note says when the band whose settings it changes is off, or anothe
             all.add(change.remark);
         return all;
     };
-    const juce::StringArray none{"", "", ""};
-    const juce::StringArray whileOff{"not while Type is Off", "only with Shelf or Bell", "not while Type is Off"};
+    const juce::StringArray none{"", "", "", "", ""};
+    const juce::StringArray whileOff{"not while Type is Off", "only with Shelf or Bell", "not while Type is Off",
+                                     "not while Type is Off", "only with Shelf or Bell"};
     CHECK(remarks(three) == none);
 
     song.patterns[0].automation[{2, 5}].changes = {{"effect.4.eq.band.2.type", std::string{"off"}}};
     CHECK(remarks(three) == whileOff);
     song.patterns[0].automation[{2, 5}].changes = {{"effect.4.eq.band.2.type", std::string{"low_pass"}}};
-    CHECK(remarks(three) == juce::StringArray{"", "only with Shelf or Bell", ""});
+    CHECK(remarks(three) == juce::StringArray{"", "only with Shelf or Bell", "", "", "only with Shelf or Bell"});
     song.patterns[0].automation.clear();
     std::get<Eq>(song.effects[3]).bands[1].type = EqBand::Type::off;
     CHECK(remarks(three) == whileOff);
     auto withBell = three;
     withBell["effect.4.eq.band.2.type"] = std::string{"bell"};
-    CHECK(remarks(withBell) == juce::StringArray{"", "", "", ""});
+    CHECK(remarks(withBell) == juce::StringArray{"", "", "", "", "", ""});
 }
 
 TEST_CASE("a note says which of its Gaps counts only with Sync, and which only without")

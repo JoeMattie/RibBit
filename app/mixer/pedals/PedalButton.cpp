@@ -10,14 +10,16 @@ PedalButton::PedalButton(const juce::String& text, const juce::String& whatItDoe
 
 void PedalButton::paintButton(juce::Graphics& g, bool isHovered, bool isPressed)
 {
-    const auto& [field, face] = design->buttons[index];
+    const auto& button = design->buttons[index];
     {
         const juce::Graphics::ScopedSaveState inField{g};
-        g.setOrigin(-field.getPosition()); // From here on, places are those on the pedal.
+        g.setOrigin(-button.field.getPosition()); // From here on, places are those on the pedal.
         const bool isOn = getToggleState();
-        (isOn ? design->buttonOn : design->buttonOff).value().draw(g, face.getPosition());
+        const auto& picture = isOn ? (button.on ? *button.on : design->buttonOn.value())
+                                   : (button.off ? *button.off : design->buttonOff.value());
+        picture.draw(g, button.corner.value_or(button.face.getPosition()));
         const auto& letters = design->lettersOfButton(isOn);
-        const auto inside = face.getSmallestIntegerContainer();
+        const auto inside = button.face.getSmallestIntegerContainer();
         if (isHovered)
             drawTouched(g, letters, inside, isPressed);
         g.setFont(design->fontOfButtons(isOn));

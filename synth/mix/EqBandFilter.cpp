@@ -390,9 +390,12 @@ void EqBandFilter::beginStep(
 }
 
 template <typename Frame>
-void EqBandFilter::letThrough(std::span<Frame> frames, std::size_t firstFrame, std::span<const StereoFrame> incoming)
+void EqBandFilter::letThrough(
+    std::span<Frame> frames, std::size_t firstFrame, std::span<const StereoFrame> incoming, float* peakReaction)
 {
     if (!listensNow && !inMidSide) {
+        if (peakReaction != nullptr)
+            *peakReaction = std::max(*peakReaction, reaction);
         for (std::size_t number = 0; number < countNow; ++number)
             filters[number].letThrough(frames, firstFrame, moves);
         return;
@@ -434,6 +437,12 @@ void EqBandFilter::letThrough(std::span<Frame> frames, std::size_t firstFrame, s
                 reaction = 1;
             reactions[frame] = reaction;
         }
+        if (peakReaction != nullptr)
+            for (std::size_t frame = 0; frame < frames.size(); ++frame)
+                *peakReaction = std::max(*peakReaction, reactions[frame]);
+    }
+    else if (peakReaction != nullptr) {
+        *peakReaction = std::max(*peakReaction, reaction);
     }
     constexpr std::size_t lanes = std::tuple_size_v<Frame>;
     if (!inMidSide) {
@@ -564,8 +573,8 @@ bool EqBandFilter::isAtRest() const
     return isThresholdOn() ? loudness.isNothing() && reaction == 0.0f : reaction == 1.0f;
 }
 
-template void EqBandFilter::letThrough(std::span<Lanes>, std::size_t, std::span<const StereoFrame>);
-template void EqBandFilter::letThrough(std::span<FewLanes>, std::size_t, std::span<const StereoFrame>);
+template void EqBandFilter::letThrough(std::span<Lanes>, std::size_t, std::span<const StereoFrame>, float*);
+template void EqBandFilter::letThrough(std::span<FewLanes>, std::size_t, std::span<const StereoFrame>, float*);
 
 namespace {
 

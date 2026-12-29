@@ -653,13 +653,16 @@ bool fits(const PedalDesign& design, const EffectKind& kind)
     size_t rowsWithSlider = kind.bandCount > 0 ? 1 : 0, buttons = 0;
     for (const auto& row : kind.rows) {
         rowsWithSlider += row.settings.empty() ? 0 : 1;
-        buttons += row.buttons.size();
+        buttons += kind.bandCount > 0 ? row.buttons.size() / static_cast<size_t>(kind.bandCount) : row.buttons.size();
     }
     const bool hasEachSlider =
         design.sliders.size() == rowsWithSlider && std::ranges::all_of(design.sliders, [&design](const auto& slider) {
             return (slider.isUpright() ? design.cap : design.lyingCap).has_value();
         });
-    const bool hasButtonPictures = buttons == 0 || (design.buttonOn.has_value() && design.buttonOff.has_value());
+    const bool hasOwnButtonPictures =
+        std::ranges::all_of(design.buttons, [](const auto& each) { return each.on.has_value() && each.off.has_value(); });
+    const bool hasButtonPictures =
+        buttons == 0 || (design.buttonOn.has_value() && design.buttonOff.has_value()) || hasOwnButtonPictures;
     const bool canBeDrawn = design.paintScreen != nullptr && design.paintName != nullptr;
     return (design.makeParts != nullptr || hasEachSlider) && design.buttons.size() == buttons && hasButtonPictures &&
            canBeDrawn && design.hasSwitch() && (kind.makeLargeView == nullptr || !design.glass.isEmpty());
@@ -736,7 +739,8 @@ juce::String gainText(int halfDecibels)
 const EffectSetting* sliderFor(const EffectControl& control)
 {
     for (const auto& band : eqBandSettings()) // First, because the names are shorter on the pedal.
-        for (const auto* setting : {&band.type, &band.frequency, &band.gain, &band.q, &band.slope, &band.shift})
+        for (const auto* setting :
+             {&band.type, &band.frequency, &band.gain, &band.q, &band.slope, &band.shift, &band.threshold})
             if (control.valueIn(Eq{}) && control.setting == setting->id)
                 return setting;
     for (const auto& kind : effectKinds())
@@ -765,11 +769,17 @@ std::vector<const EffectControl*> controlsOfOtherBands(const Effect& effect, int
     std::vector<const EffectControl*> found;
     if (kind == nullptr) // A song can already have it, although there is no box for it yet.
         return found;
-    for (const auto& row : kind->rows)
+    const auto addOther = [&](const char* id, size_t place) {
+        if (const auto* control = controlOf(effect, id))
+            if (kind->bandOf(place) != shownBand && std::ranges::find(found, control) == found.end())
+                found.push_back(control);
+    };
+    for (const auto& row : kind->rows) {
         for (size_t place = 0; kind->bandCount > 0 && place < row.settings.size(); ++place)
-            if (const auto* control = controlOf(effect, row.settings[place].id))
-                if (kind->bandOf(place) != shownBand)
-                    found.push_back(control);
+            addOther(row.settings[place].id, place);
+        for (size_t place = 0; kind->bandCount > 0 && place < row.buttons.size(); ++place)
+            addOther(row.buttons[place].id, place);
+    }
     return found;
 }
 

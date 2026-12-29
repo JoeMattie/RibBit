@@ -1425,3 +1425,55 @@ TEST_CASE("the sign of a silent track can be read in every window")
     test::deliverMessages();
     picture("one-muted-one-solo");
 }
+
+TEST_CASE("pictures of the Voodoo FX 3000 EQ pedal with Threshold, Solo, Middle and Sides")
+{
+    AppLook look;
+    test::Rig rig;
+    PageView page{rig.model};
+    REQUIRE(rig.app.workspace.openSong(songForLargeViews()).ok());
+    Eq eq;
+    eq.bands[0] = {.type = EqBand::Type::highPass,
+                   .frequency = EqFrequency{120},
+                   .q = EqQ{7},
+                   .part = EqBand::Part::sides};
+    eq.bands[2] = {.type = EqBand::Type::bell,
+                   .frequency = EqFrequency{1000},
+                   .gain = EqGain{10},
+                   .q = EqQ{12},
+                   .part = EqBand::Part::middle};
+    eq.bands[4] = {.type = EqBand::Type::highShelf,
+                   .frequency = EqFrequency{6000},
+                   .gain = EqGain{-12},
+                   .q = EqQ{7},
+                   .part = EqBand::Part::middle,
+                   .threshold = EqThreshold{-30}};
+    Eq offEq = eq;
+    offEq.isOn = false;
+    REQUIRE(rig.app.workspace.change(setEffect(0, eq)));
+    REQUIRE(rig.app.workspace.change(setEffect(1, offEq)));
+    buttonWithText(page, "Mixer").onClick();
+    test::deliverMessages();
+
+    auto& card = test::find<mixer::EffectCard>(page, "FX 1");
+    card.chooseBand(4);
+    card.showEqReaction({1.0f, 1.0f, 1.0f, 1.0f, 0.45f});
+    test::find<juce::Button>(page, "FX 1 Solo").onClick();
+    test::deliverMessages();
+
+    for (const auto& size : {juce::Point{960, 600}, juce::Point{1280, 800}}) {
+        page.setSize(size.x, size.y);
+        keepToLookAt(page, "eq-voodoo-pedal-" + juce::String(size.x) + "x" + juce::String(size.y));
+    }
+    page.setSize(1280, 800);
+    keepToLookAt(card, "eq-voodoo-alone-on", 4.0f);
+    keepToLookAt(test::find<mixer::EffectCard>(page, "FX 2"), "eq-voodoo-alone-off", 4.0f);
+
+    test::find<juce::Button>(page, "Edit FX 1").onClick();
+    test::deliverMessages();
+    partOf<mixer::EqCurve>(page).showReaction({1.0f, 1.0f, 1.0f, 1.0f, 0.45f});
+    for (const auto& size : {juce::Point{960, 600}, juce::Point{1280, 800}}) {
+        page.setSize(size.x, size.y);
+        keepToLookAt(page, "eq-voodoo-large-" + juce::String(size.x) + "x" + juce::String(size.y));
+    }
+}

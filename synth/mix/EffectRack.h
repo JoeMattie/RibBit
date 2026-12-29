@@ -55,7 +55,8 @@ public:
         WatchedPlaces* watchedReverbs = nullptr,
         WatchedPlaces* watchedLoudnessIn = nullptr,
         WatchedRounds* watchedRounds = nullptr,
-        const Sidechains& sidechains = {});
+        const Sidechains& sidechains = {},
+        WatchedEqs* watchedEqs = nullptr);
 
     /// Adds what comes back from all places. What goes into another place first goes through that one, which adds its
     /// own sound to it. `heard` is each track after its volume, MUTE and SOLO. `stepFrames` is
@@ -138,7 +139,8 @@ public:
             Opening* shownDoors = nullptr,
             float* loudestOfAmp = nullptr,
             WatchedRound* shownRound = nullptr,
-            const Sidechains& sidechains = {});
+            const Sidechains& sidechains = {},
+            EqReaction* shownEq = nullptr);
         void turnDown(float gain, const std::array<float, rowCount>& groupGains = {1, 1, 1, 1});
         /// Nothing of what has gone through rings on. A compressor goes on squashing as it does.
         void forgetSound();

@@ -233,7 +233,8 @@ Levels Mixer::mix(const MixSettings& settings,
         settings.onScreen.reverbs,
         settings.onScreen.loudnessIn,
         settings.onScreen.rounds,
-        sidechains);
+        sidechains,
+        settings.onScreen.eqs);
     groups.letThrough(
         tracks, settings.groupEffects, settings.stepFrames, settings.place, settings.onScreen, sidechains);
     for (std::size_t group = 0; group < groupGains.size(); ++group)

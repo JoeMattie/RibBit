@@ -49,6 +49,8 @@ public:
         return (std::holds_alternative<TrackFilter>(shown) || std::holds_alternative<Eq>(shown)) && isSwitchedOn(shown);
     }
     void showTones(const HeardTones::Levels&, bool isHeard);
+    void showEqReaction(const EqBandReactions&);
+    void showSolo(bool); // Live-only Solo key of an EQ.
     bool hasFrog() const { return std::holds_alternative<Eq>(shown); }
     void openMouth(bool);
     const Delay* delay() const { return std::get_if<Delay>(&shown); }
@@ -81,6 +83,7 @@ public:
     std::function<void()> onView;                 // The key for the next view on the screen was pressed.
     std::function<void(const Effect&)> onReplace; // Something was put in or taken out.
     std::function<void()> onEdit;                 // Edit, the glass or the frog, to open or close the large view.
+    std::function<void()> onSolo;                 // Solo key on an EQ pedal.
     std::function<bool()> onRightClickEdit;       // Only while Edit has the edge. Says whether there was something.
     std::function<void()> beforePress;            // For a last call of show().
     std::function<void(int band)> onChooseBand;   // By a hand on the slider for it.
@@ -101,6 +104,17 @@ private:
     public:
         RemoveButton() : TextButton(juce::String::charToString(0xd7)) {}
         void standOn(std::shared_ptr<const PedalDesign>); // Null for what is no pedal.
+        void paintButton(juce::Graphics&, bool isHovered, bool isPressed) override;
+
+    private:
+        std::shared_ptr<const PedalDesign> pedal;
+    };
+
+    // Live-only Solo key of an EQ pedal, never in the song or automation notes.
+    class SoloButton final : public juce::TextButton {
+    public:
+        SoloButton() : TextButton("Solo") {}
+        void standOn(std::shared_ptr<const PedalDesign>);
         void paintButton(juce::Graphics&, bool isHovered, bool isPressed) override;
 
     private:
@@ -130,6 +144,7 @@ private:
     bool isLargeViewOpen = false;
     bool isEditInNote = false;
     EditButton edit;
+    SoloButton solo;
     GlassButton glass;
     PointsOnBoard pointsOfBands;
     RemoveButton takeOut;

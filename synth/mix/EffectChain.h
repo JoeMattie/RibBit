@@ -33,6 +33,7 @@ struct EffectsOnScreen {
     WatchedDelays* delays = nullptr;
     WatchedSends* sends = nullptr;
     WatchedRounds* rounds = nullptr; ///< Also while nobody looks, see roundToShow().
+    WatchedEqs* eqs = nullptr;
 };
 
 /// The sound of the effects of Master or of four tracks. One whole sound goes through all of them, from the first to
@@ -193,7 +194,8 @@ private:
         Opening* shownDoors,
         float* loudestOfAmp,
         WatchedRound* shownRound,
-        const Sidechains& sidechains);
+        const Sidechains& sidechains,
+        EqReaction* shownEq);
     /// `playedHere` is for Duck::next(). `loudestOfReverb` rises to its loudest sample, if there is one, and
     /// `intoDelay` gets how loud the sound is that goes into a delay.
     void addEchoes(Place& place,

@@ -79,6 +79,33 @@ void EffectCard::RemoveButton::paintButton(juce::Graphics& g, bool isHovered, bo
         drawFocusOnPedal(g, getLocalBounds());
 }
 
+void EffectCard::SoloButton::standOn(std::shared_ptr<const PedalDesign> pedalToUse)
+{
+    pedal = std::move(pedalToUse);
+    repaint();
+}
+
+void EffectCard::SoloButton::paintButton(juce::Graphics& g, bool isHovered, bool isPressed)
+{
+    if (pedal == nullptr || !pedal->solo)
+        return TextButton::paintButton(g, isHovered, isPressed);
+    const auto& button = *pedal->solo;
+    {
+        const juce::Graphics::ScopedSaveState inField{g};
+        g.setOrigin(-button.field.getPosition());
+        const bool isOn = getToggleState();
+        (isOn ? button.on : button.off).value().draw(g, button.corner.value_or(button.face.getPosition()));
+        const auto& letters = pedal->lettersOfButton(isOn);
+        const auto inside = button.face.getSmallestIntegerContainer();
+        if (isHovered)
+            drawTouched(g, letters, inside, isPressed);
+        g.setFont(pedal->fontOfButtons(isOn));
+        g.addTransform(juce::AffineTransform::translation(0, isOn ? -pedal->litWordHigher : 0));
+        drawOnPedal(g, letters, getButtonText(), inside, juce::Justification::centred);
+    }
+    drawEdgesOnPedal(g, getLocalBounds(), {.hasKeyboard = hasKeyboardFocus(false)});
+}
+
 EffectCard::EffectCard(int place)
     : number(place),
       rack(rackOf(place)),
@@ -112,16 +139,23 @@ EffectCard::EffectCard(int place)
     takeOut.setTitle("Remove " + getName());
     takeOut.onClick = [this] { onReplace(NoEffect{}); };
     edit.onClick = glass.onClick = [this] { onEdit(); };
+    solo.onClick = [this] {
+        if (onSolo)
+            onSolo();
+    };
+    solo.setTitle(getName() + " Solo");
+    solo.setToggleable(true);
+    solo.setTooltip("You hear only the band that is chosen, before its Gain. Never saved or exported.");
     edit.rightClick.action = [this] { return edit.isInNote() && onRightClickEdit(); };
     glass.setMouseClickGrabsKeyboardFocus(false);
     glass.setViewportIgnoreDragFlag(true);
     glass.setMouseCursor(juce::MouseCursor::PointingHandCursor);
     nameEdit();
-    for (auto* button : std::initializer_list<juce::TextButton*>{&edit, &takeOut}) {
+    for (auto* button : std::initializer_list<juce::TextButton*>{&edit, &solo, &takeOut}) {
         look::setSmallWords(*button);
         button->setMouseClickGrabsKeyboardFocus(false);
     }
-    for (auto* button : std::initializer_list<juce::Component*>{&on, &edit, &takeOut})
+    for (auto* button : std::initializer_list<juce::Component*>{&on, &edit, &solo, &takeOut})
         button->setViewportIgnoreDragFlag(true); // Only the empty parts of the card are for the shelf.
     plus.onClick = [this, place] {
         const auto isStillEmpty = [this] {
@@ -202,8 +236,11 @@ void EffectCard::changeKind()
     takeOut.standOn(pedal);
     const bool hasHatch = pedal != nullptr && pedal->hatch;
     edit.standOn(hasHatch ? pedal : nullptr);
+    const bool hasSolo = pedal != nullptr && pedal->solo.has_value();
+    solo.standOn(hasSolo ? pedal : nullptr);
     glass.standOn(pedal);
     showOrTakeAway(edit, hasLargeView() && (hasHatch || pedal == nullptr));
+    showOrTakeAway(solo, hasSolo);
     showOrTakeAway(glass, hasLargeView() && pedal != nullptr);
     glass.setWantsKeyboardFocus(!hasHatch); // Or the keyboard and a screen reader would find the same thing twice.
     glass.setAccessible(!hasHatch);
@@ -341,6 +378,21 @@ void EffectCard::showTones(const HeardTones::Levels& levels, bool isHeard)
     const bool hasBegunOrEnded = std::exchange(sound.isHeard, isHeard) != isHeard;
     if ((hasOtherTones || hasBegunOrEnded) && showsTones() && pedal != nullptr)
         repaint(pedal->screen);
+}
+
+void EffectCard::showEqReaction(const EqBandReactions& reactions)
+{
+    EqBandReactions seen{};
+    constexpr float steps = 64;
+    for (size_t band = 0; band < seen.size(); ++band)
+        seen[band] = std::round(reactions[band] * steps) / steps;
+    if (std::exchange(sound.eqReactions, seen) != seen && hasFrog() && isSwitchedOn(shown) && pedal != nullptr)
+        repaint(pedal->screen);
+}
+
+void EffectCard::showSolo(bool isSolo)
+{
+    solo.setToggleState(isSolo, juce::dontSendNotification);
 }
 
 void EffectCard::openMouth(bool isOpen)
@@ -548,6 +600,8 @@ void EffectCard::resized()
         pointsOfBands.picture().setBounds(pedal->screen);
         if (pedal->hatch)
             edit.setBounds(pedal->hatch->field);
+        if (pedal->solo)
+            solo.setBounds(pedal->solo->field);
         for (auto* each : controls)
             each->setBounds(getLocalBounds());
         return;

@@ -19,6 +19,7 @@ public:
     void show(const Effect&) override;
     void forgetInput() override;
     void moveWithSound() override;
+    void showEqReaction(const EqBandReactions& reactions) override { curve.showReaction(reactions); }
     void chooseBand(int band) override { curve.choose(band); }
 
 private:

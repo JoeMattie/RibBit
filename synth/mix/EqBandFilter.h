@@ -49,12 +49,17 @@ public:
     bool isAtWork() const { return countNow > 0; }
     /// Whether this band needs the sum of all tracks in this step, because Threshold is in use or letting go.
     bool listens() const { return listensNow; }
+    /// How far this band is reacting right now, from 0 (resting at 0 dB) to 1 (at full Gain).
+    float reactionNow() const { return reaction; }
 
     /// Goes through frames that lie in one step. `first` is the number of the first one in it. They are Lanes, or
     /// FewLanes while no other lane is in use. `incoming` is the sum of all tracks before any band, or empty when
-    /// listens() is false.
+    /// listens() is false. `peakReaction` rises to the highest reaction in these frames when given.
     template <typename Frame>
-    void letThrough(std::span<Frame> frames, std::size_t first, std::span<const StereoFrame> incoming = {});
+    void letThrough(std::span<Frame> frames,
+        std::size_t first,
+        std::span<const StereoFrame> incoming = {},
+        float* peakReaction = nullptr);
 
     void turnDown(const std::array<float, trackCount>& gains, float overallGain);
     void startAfresh();

@@ -114,9 +114,12 @@ void EffectChain::letThrough(StereoBlock sound,
         // One that is switched off rings out, but its picture shows that it is off.
         const bool showsLoudness = onScreen.reverbs != nullptr && isSwitchedOn(wanted[number]);
         const bool isAmp = std::holds_alternative<HeardAmp>(wanted[number]);
+        const bool showsEq =
+            onScreen.eqs != nullptr && std::holds_alternative<HeardEq>(wanted[number]) && isSwitchedOn(wanted[number]);
         Squash squash;
         Opening opening;
         float loudest = 0;
+        EqReaction eqReaction;
         letThroughPassage(place,
             onScreenNumber,
             sound,
@@ -126,10 +129,13 @@ void EffectChain::letThrough(StereoBlock sound,
             showsDoors ? &opening : nullptr,
             showsLoudness && isAmp ? &loudest : nullptr,
             roundToShow(onScreen.rounds, onScreenNumber, wanted[number]),
-            sidechains.later(framesLate));
+            sidechains.later(framesLate),
+            showsEq ? &eqReaction : nullptr);
         framesLate += framesLateAfter(wanted[number]);
         if (onScreen.gates != nullptr)
             onScreen.gates->show(onScreenNumber, opening.most, opening.last);
+        if (onScreen.eqs != nullptr)
+            onScreen.eqs->show(onScreenNumber, eqReaction);
         follow(place, wanted[number]);
         if (looksForPlayed && takesSends(wanted[number])) {
             std::ranges::fill(playedHere, 0.0f);
@@ -172,7 +178,8 @@ void EffectChain::letThroughPassage(Place& place,
     Opening* shownDoors,
     float* loudestOfAmp,
     WatchedRound* shownRound,
-    const Sidechains& sidechains)
+    const Sidechains& sidechains,
+    EqReaction* shownEq)
 {
     const bool isCompressorOnScreen =
         onScreen.compressor != nullptr && onScreen.compressor->isWatched(onScreenNumber);
@@ -184,7 +191,8 @@ void EffectChain::letThroughPassage(Place& place,
         shownDoors,
         loudestOfAmp,
         shownRound,
-        sidechains);
+        sidechains,
+        shownEq);
 }
 
 bool EffectChain::isAnyDucking(HeardChain wanted) const
