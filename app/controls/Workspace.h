@@ -216,6 +216,9 @@ public:
     /// song, and over them what automation has made of them. This is for the screen alone. Whatever saves or copies
     /// something takes it from the song. Good until the next edit or screen refresh.
     const Song& songOnControls() const;
+    /// The same, but it leaves out what an armed or a selected note changes: what is heard while the song plays, and
+    /// otherwise the song.
+    const Song& songAsHeard() const;
     /// Moves a control by hand, in the song or in the note that noteFor() gives. See change() about the slider.
     bool moveControl(const ControlName&, const ControlValue&, HeldSlider = nullptr);
     /// The same with the value that the song has already. The song stays as it is, but while an automation note lets

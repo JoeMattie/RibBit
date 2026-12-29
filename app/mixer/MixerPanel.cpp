@@ -367,8 +367,10 @@ bool MixerPanel::closeLargeView()
     if (board.hasFocusAtPicture() || (settings != nullptr && settings->hasKeyboardFocus(true))) {
         if (presets.isVisible())
             effectBar.focusPreset();
-        else
+        else if (rackOf(closing.place) == shelf.rack())
             cards[closing.place]->focusEdit(); // JUCE would give it to On, where Return switches the effect off.
+        else
+            racks.focusChosen();
     }
     board.showAllSends();
     resized(); // The shelf has to be as wide as before, to slide back to where it was.
@@ -802,24 +804,28 @@ bool MixerPanel::hidesShelf() const
     return open && open->view.settings() != nullptr;
 }
 
-/// What Undo changes in another rack comes into view as well. While a large view is open, it does not take that away.
+/// What Undo changes in another rack comes into view as well, unless the large view shows it already.
 void MixerPanel::showOnShelf(mixer::EffectShelf::ChangedBy by)
 {
     const auto effects = mixer::allEffectsOf(context.editor.song());
     const auto changed = shelf.onlyChange(effects);
-    const bool canGoThere = by == mixer::EffectShelf::ChangedBy::elsewhere && !open;
-    if (canGoThere && changed && rackOf(static_cast<int>(*changed)) != shelf.rack())
-        return showEffect(static_cast<int>(*changed));
+    if (by == mixer::EffectShelf::ChangedBy::elsewhere && changed && !hidesShelf()) {
+        const auto place = static_cast<int>(*changed);
+        const bool isInLargeView = open && open->place == place;
+        if (rackOf(place) != shelf.rack() && !isInLargeView)
+            return showEffect(place);
+    }
     shelf.show(effects, by);
     linkNames();
     touch(changed ? static_cast<int>(*changed) : touchedPlace()); // It can be of another kind now.
 }
 
 /// Also for another song that has come into view. The keyboard never stays on something that nobody sees, or JUCE would
-/// give it to any other control.
+/// give it to any other control. A large view stays, also of an effect in another rack.
 void MixerPanel::showRack(Rack rack)
 {
-    closeLargeView();
+    if (hidesShelf())
+        closeLargeView();
     racks.show(rack);
     if (rack != shelf.rack() && shelf.hasKeyboardFocus(true))
         racks.focusChosen();

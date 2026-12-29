@@ -156,7 +156,7 @@ TEST_CASE("the glass of a filter of four tracks opens its curve, with the sound 
     CHECK(rig.app.engine.watchedSound().place() == place);
     CHECK_FALSE(rig.send(1, 1).isVisible());
     CHECK(rig.namesOnShelf() == placesOf("Tracks 5-8"));
-    rig.showRack("Master");
+    rig.press("Back to all effects");
     CHECK_FALSE(rig.app.engine.watchedSound().place().has_value());
     CHECK(rig.send(1, 1).isVisible());
 }

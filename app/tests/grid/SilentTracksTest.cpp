@@ -1,6 +1,7 @@
 #include "Drawing.h"
 #include "ExamplePatterns.h"
 #include "TestGrid.h"
+#include "core/edit/AutomationCommands.h"
 
 #include <doctest/doctest.h>
 
@@ -83,6 +84,35 @@ grid::GridPicture withoutSigns(grid::GridPicture picture)
     picture.isSilent = {};
     return picture;
 }
+
+// Track 2 is muted in the song. The notes on the back change that while the song plays.
+struct GridWithNotes : GridWithTracks {
+    GridWithNotes()
+    {
+        mute(1);
+        const ControlValue on{std::string{"on"}}, off{std::string{"off"}};
+        putNote(2, {{"track.3.mute", on}});
+        putNote(4, {{"track.2.mute", off}, {"track.3.mute", off}, {"group.2.mute", on}});
+        putNote(6, {{"group.2.mute", off}, {"track.5.solo", on}});
+        putNote(8, {{"track.5.solo", off}, {"group.4.solo", on}});
+    }
+    void putNote(int at, ControlChanges changes)
+    {
+        const AutomationNote note{.changes = std::move(changes)};
+        change(setAutomationNote(context.workspace.shownPlace(), {0, at}, note));
+    }
+    // Until the middle of this step.
+    void playTo(int wanted)
+    {
+        constexpr int framesPerStep = 5513; // At 120 beats per minute.
+        if (!context.workspace.isPlaying())
+            context.workspace.togglePlay();
+        for (; step < wanted; ++step)
+            listen(step < 0 ? framesPerStep / 2 : framesPerStep);
+    }
+
+    int step = -1;
+};
 
 juce::Image part(const juce::Image& image, juce::Rectangle<float> area, float scale)
 {
@@ -252,6 +282,72 @@ TEST_CASE("the signs stay while the song plays, and while a note is dragged")
     CHECK(t.marked() == only(3));
     t.finger.release();
     CHECK(t.marked() == only(3));
+}
+
+TEST_CASE("while the song plays, the signs follow the notes that change MUTE and SOLO, and after Stop the song")
+{
+    GridWithNotes t;
+    CHECK(t.marked() == only(1));
+    t.playTo(1);
+    CHECK(t.marked() == only(1));
+    CHECK(t.spoken() == "Track 2 is muted.");
+
+    t.playTo(2);
+    CHECK(t.marked() == allBut({0, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15}));
+    CHECK(t.spoken() == "Tracks 2 and 3 are muted.");
+    CHECK(t.tooltip(2) == "Track 3 is muted.");
+
+    t.playTo(4);
+    CHECK(t.marked() == allBut({0, 1, 2, 3, 8, 9, 10, 11, 12, 13, 14, 15}));
+    CHECK(t.spoken() == "Tracks 5-8 are muted together.");
+    CHECK(t.tooltip(1).isEmpty());
+
+    t.playTo(6);
+    CHECK(t.marked() == allBut({4}));
+    CHECK(t.tooltip(1) == "Track 2 is silent because another track is on solo.");
+
+    t.playTo(8);
+    CHECK(t.marked() == allBut({12, 13, 14, 15}));
+
+    t.context.workspace.togglePlay();
+    t.listen(1);
+    CHECK(t.marked() == only(1));
+    CHECK(t.spoken() == "Track 2 is muted.");
+    CHECK(t.tooltip(1) == "Track 2 is muted.");
+    CHECK(t.tooltip(2).isEmpty());
+}
+
+TEST_CASE("a change of MUTE by hand is marked at once while the song plays")
+{
+    GridWithNotes t;
+    t.playTo(2);
+    REQUIRE(t.tooltip(2) == "Track 3 is muted.");
+    t.mute(1, false);
+    CHECK(t.marked() == only(2));
+    CHECK(t.spoken() == "Track 3 is muted.");
+    t.mute(5);
+    CHECK(t.spoken() == "Tracks 3 and 6 are muted.");
+}
+
+TEST_CASE("beside a note on the controls, the signs show the song while it stands still, and what is heard in play")
+{
+    GridWithNotes t;
+    auto& workspace = t.context.workspace;
+    workspace.showSide(PatternSide::automation);
+    workspace.tapSlot({0, 2});
+    t.settle();
+    REQUIRE(workspace.songOnControls().tracks[2].mute);
+    CHECK(t.marked() == only(1));
+    workspace.setArmed(true);
+    REQUIRE(workspace.isArmed());
+    t.settle();
+    CHECK(t.marked() == only(1));
+    CHECK(t.spoken() == "Track 2 is muted.");
+
+    t.playTo(4);
+    REQUIRE(workspace.isArmed());
+    CHECK(t.spoken() == "Tracks 5-8 are muted together.");
+    CHECK(t.tooltip(5) == "Track 6 is muted together with tracks 5-8.");
 }
 
 TEST_CASE("only the number of a silent track has a tooltip")

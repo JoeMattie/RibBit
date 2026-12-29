@@ -114,4 +114,9 @@ bool isNamedLike(const FileKind& kind, std::string_view fileName)
     return withSmallLetters(fileName).ends_with(kind.ending) && !fileName.starts_with(hiddenOnMac);
 }
 
+bool isNamedLikeOurs(std::string_view fileName)
+{
+    return isNamedLike(songFile, fileName) || isNamedLike(soundFile, fileName) || isNamedLike(effectFile, fileName);
+}
+
 } // namespace iconsequence
