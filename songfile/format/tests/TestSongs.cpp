@@ -289,7 +289,7 @@ void fillAtRandom(Dice& dice, std::span<Effect> effects)
                 .isOn = dice.oneIn(2)};
         else if (dice.oneIn(2))
             effect = Pumper{.sync = dice.oneIn(2),
-                .steps = PumperSteps(dice.from(PumperSteps::lowest, PumperSteps::highest)),
+                .steps = PumperSteps::at(dice.from(0, PumperSteps::count - 1)),
                 .speed = PumperSpeed(dice.from(PumperSpeed::lowest, PumperSpeed::highest)),
                 .depth = PumperDepth(dice.from(PumperDepth::lowest, PumperDepth::highest)),
                 .attack = PumperAttack(dice.from(PumperAttack::lowest, PumperAttack::highest)),
@@ -306,7 +306,7 @@ void fillAtRandom(Dice& dice, std::span<Effect> effects)
                 .isOn = dice.oneIn(2)};
         else if (dice.oneIn(2))
             effect = Tremolo{.sync = dice.oneIn(2),
-                .steps = TremoloSteps(dice.from(TremoloSteps::lowest, TremoloSteps::highest)),
+                .steps = TremoloSteps::at(dice.from(0, TremoloSteps::count - 1)),
                 .speed = TremoloSpeed(dice.from(TremoloSpeed::lowest, TremoloSpeed::highest)),
                 .depth = TremoloDepth(dice.from(TremoloDepth::lowest, TremoloDepth::highest)),
                 .shape = TremoloShape(dice.from(TremoloShape::lowest, TremoloShape::highest)),

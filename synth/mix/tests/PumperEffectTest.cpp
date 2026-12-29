@@ -94,6 +94,22 @@ struct Playing {
         sound.insert(sound.end(), tracks[0].left.begin(), tracks[0].left.end());
     }
 
+    /// Without the effect, so an hour takes no time.
+    void goOnUnheard(int frames)
+    {
+        for (const int end = framesPlayed + frames; framesPlayed < end;) {
+            events.clear();
+            const std::uint32_t stepsBefore = sequencer.stepsStarted();
+            sequencer.carryOutRequests(song, events);
+            const std::int64_t due = sequencer.framesLeftInStep(song);
+            const int slice = static_cast<int>(std::min<std::int64_t>(due == 0 ? 512 : due, end - framesPlayed));
+            sequencer.render(song, slice, events);
+            if (sequencer.stepsStarted() != stepsBefore)
+                stepStarts.push_back({framesPlayed, sequencer.position().step});
+            framesPlayed += slice;
+        }
+    }
+
     struct StepStart {
         int frame;
         int step;
@@ -301,6 +317,70 @@ TEST_CASE("Speed counts the steps, and each pattern begins with a duck")
     CHECK(ducks(16) == std::vector{0, 6 * step});
 }
 
+TEST_CASE("a duck comes after each length in the list, on its exact sample at any tempo")
+{
+    for (const int tempo : {60, 120, 137})
+        for (int place = 0; place < PumperSteps::count; ++place) {
+            const PumperSteps length = PumperSteps::at(place);
+            CAPTURE(tempo);
+            CAPTURE(length.inSteps());
+            Song song = songWithFourPatterns();
+            song.tempo = Tempo{tempo};
+            const double stepFrames = framesPerStep(song.tempo, sampleRate);
+            constexpr int steps = 4;
+            const auto ducks =
+                ducksIn(Playing(Pumper{.steps = length}, song).play(static_cast<int>(steps * stepFrames)), 0.3f);
+            REQUIRE(static_cast<int>(ducks.size())
+                == (steps * PumperSteps::twelfthsInStep + length.twelfths() - 1) / length.twelfths());
+            for (std::size_t number = 0; number < ducks.size(); ++number)
+                CHECK(std::abs(ducks[number] - static_cast<double>(number) * length.of(stepFrames)) <= 1);
+        }
+}
+
+TEST_CASE("with a third of a step, each third duck is on a step again, also after an hour")
+{
+    constexpr int hour = 3600 * static_cast<int>(sampleRate), tempo = 137, stepsInHour = 60 * 4 * tempo;
+    for (const PumperSteps length : {PumperSteps{1, 3}, PumperSteps{2, 3}, PumperSteps{4, 3}})
+        for (const int hours : {0, 1}) {
+            CAPTURE(length.inSteps());
+            CAPTURE(hours);
+            Song song = songWithFourPatterns();
+            song.tempo = Tempo{tempo};
+            const double stepFrames = framesPerStep(song.tempo, sampleRate);
+            Playing playing(Pumper{.steps = length}, song);
+            playing.goOnUnheard(hours * hour);
+            const auto stepsBefore = static_cast<int>(playing.stepStarts.size());
+            CHECK(stepsBefore == hours * stepsInHour);
+            const Sound sound = playing.play(static_cast<int>(stepCount * stepFrames));
+            const auto ducks = ducksIn(sound, 0.3f);
+            int together = 0;
+            for (int number = stepsBefore; number < static_cast<int>(playing.stepStarts.size()); ++number) {
+                const auto& start = playing.stepStarts[static_cast<std::size_t>(number)];
+                CHECK(std::abs(start.frame - number * stepFrames) <= 0.5);
+                if (start.step * PumperSteps::twelfthsInStep % length.twelfths() != 0)
+                    continue;
+                ++together;
+                CHECK(std::ranges::count(ducks, start.frame - hours * hour) == 1);
+            }
+            CHECK(together >= stepCount / 4);
+            const double all = stepCount / length.inSteps();
+            CHECK(std::abs(static_cast<double>(ducks.size()) - all) <= 1);
+        }
+}
+
+TEST_CASE("with shuffle, the parts of a step share the time that the step has")
+{
+    Song song = songWithFourPatterns();
+    song.shuffle = Shuffle{100}; // The first step is half as long again, and the second one half as long.
+    const auto ducks = [&](PumperSteps length) {
+        return ducksIn(Playing(Pumper{.steps = length}, song).play(4 * step), 0.3f);
+    };
+    CHECK(ducks(PumperSteps{1, 2})
+        == std::vector{0, step * 3 / 4, step * 3 / 2, step * 7 / 4, 2 * step, step * 11 / 4, step * 7 / 2,
+            step * 15 / 4});
+    CHECK(ducks(PumperSteps{3, 2}) == std::vector{0, step * 7 / 4, step * 7 / 2});
+}
+
 TEST_CASE("without Sync, Speed counts the time, whatever the tempo is")
 {
     for (const int tempo : {60, 120, 240}) {
@@ -391,25 +471,27 @@ TEST_CASE("without Sync, a new tempo and half speed in the middle of a pattern l
 
 TEST_CASE("it is down at the moment in which a step is heard, with shuffle, at half speed and after a new tempo")
 {
-    for (const PlayDirection direction : {PlayDirection::forwards, PlayDirection::backwards}) {
-        Playing playing(Pumper{.steps = PumperSteps{1}}, songWithFourPatterns(), direction);
-        playing.song.shuffle = Shuffle{100};
-        Sound sound = playing.play(2 * step);
-        const auto add = [&](int frames) {
-            const Sound more = playing.play(frames);
-            sound.insert(sound.end(), more.begin(), more.end());
-        };
-        playing.sequencer.setHalfSpeed(true);
-        add(5 * step);
-        playing.song.tempo = Tempo{97};
-        playing.song.shuffle = Shuffle{30};
-        add(5 * step);
-        REQUIRE(playing.stepStarts.size() > 5);
-        const bool isForwards = direction == PlayDirection::forwards;
-        CHECK(playing.stepStarts[1].frame == (isForwards ? step + step / 2 : step / 2)); // Late by the shuffle.
-        for (const auto& start : playing.stepStarts)
-            CHECK(sound[static_cast<std::size_t>(start.frame)] == doctest::Approx(0.3).epsilon(0.001));
-    }
+    for (const PumperSteps length : {PumperSteps{1}, PumperSteps{1, 3}})
+        for (const PlayDirection direction : {PlayDirection::forwards, PlayDirection::backwards}) {
+            CAPTURE(length.inSteps());
+            Playing playing(Pumper{.steps = length}, songWithFourPatterns(), direction);
+            playing.song.shuffle = Shuffle{100};
+            Sound sound = playing.play(2 * step);
+            const auto add = [&](int frames) {
+                const Sound more = playing.play(frames);
+                sound.insert(sound.end(), more.begin(), more.end());
+            };
+            playing.sequencer.setHalfSpeed(true);
+            add(5 * step);
+            playing.song.tempo = Tempo{97};
+            playing.song.shuffle = Shuffle{30};
+            add(5 * step);
+            REQUIRE(playing.stepStarts.size() > 5);
+            const bool isForwards = direction == PlayDirection::forwards;
+            CHECK(playing.stepStarts[1].frame == (isForwards ? step + step / 2 : step / 2)); // Late by the shuffle.
+            for (const auto& start : playing.stepStarts)
+                CHECK(sound[static_cast<std::size_t>(start.frame)] == doctest::Approx(0.3).epsilon(0.001));
+        }
 }
 
 TEST_CASE("blocks of any size give exactly the same samples")
@@ -420,7 +502,7 @@ TEST_CASE("blocks of any size give exactly the same samples")
         .attack = PumperAttack{0},
         .release = PumperRelease{0}};
     Pumper moved = tooLong;
-    moved.steps = quick.steps;
+    moved.steps = PumperSteps{4, 3};
     moved.speed = quick.speed;
     moved.shape = PumperShape{15};
     moved.shift = PumperShift{-35};
@@ -532,7 +614,7 @@ TEST_CASE("nothing that happens makes the sound jump")
         case 3: playing.song.shuffle = Shuffle{upTo(100)}; break;
         case 4:
             playing.settings = asHeard(Pumper{.sync = upTo(1) == 1,
-                .steps = PumperSteps{1 + upTo(15)},
+                .steps = PumperSteps::at(upTo(PumperSteps::count - 1)),
                 .speed = PumperSpeed{PumperSpeed::lowest + upTo(90)},
                 .depth = PumperDepth{upTo(100)},
                 .attack = PumperAttack{upTo(50)},
@@ -587,8 +669,8 @@ TEST_CASE("a setting that is no number or out of range counts as the nearest one
     const float noNumber = std::numeric_limits<float>::quiet_NaN();
     for (const bool sync : {true, false}) {
         Playing broken(Pumper{});
-        broken.settings = {.sync = sync, .steps{noNumber}, .speed{noNumber}, .depth{1000}, .attack{noNumber},
-            .hold{-1}, .release{noNumber}, .shape{-5}, .shift{-51}};
+        broken.settings = {.sync = sync, .steps = PumperSteps{1}, .speed{noNumber}, .depth{1000},
+            .attack{noNumber}, .hold{-1}, .release{noNumber}, .shape{-5}, .shift{-51}};
         Playing right(Pumper{.sync = sync,
             .steps = PumperSteps{1},
             .speed = PumperSpeed{PumperSpeed::lowest},

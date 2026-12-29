@@ -137,17 +137,19 @@ TEST_CASE("each setting changes only what it is called")
     CHECK(dragUp("Volume") == expected);
 }
 
-TEST_CASE("the times of a delay go from a quarter of a step to 16 steps, each with the same part of the slider")
+TEST_CASE("the times of a delay and the Speed of a tremolo go from a quarter of a step to 16 steps, each with the "
+          "same part of the slider")
 {
     EffectsRig rig;
+    rig.add("Tremolo", 2);
     const auto expected = juce::StringArray::fromTokens(
         juce::String::fromUTF8("¼ step,⅓ step,½ step,⅔ step,¾ step,1 step,1⅓ steps,1½ steps,2 steps,2⅔ steps,3 steps,"
                                "4 steps,5 steps,6 steps,7 steps,8 steps,9 steps,10 steps,11 steps,12 steps,13 steps,"
                                "14 steps,15 steps,16 steps"),
         ",", "");
-    for (const juce::String side : {"Left", "Right"}) {
-        CAPTURE(side);
-        auto& box = rig.setting(1, side);
+    for (auto* shown : {&rig.setting(1, "Left"), &rig.setting(1, "Right"), &shownOf(rig, 2, "Speed", "Tremolo")}) {
+        auto& box = *shown;
+        CAPTURE(box.getName());
         box.setValue(box.getMinimum(), juce::sendNotificationSync);
         juce::StringArray texts;
         for (int notch = 0; notch < expected.size(); ++notch) {
@@ -159,6 +161,7 @@ TEST_CASE("the times of a delay go from a quarter of a step to 16 steps, each wi
         CHECK(texts == expected);
     }
     CHECK(rig.delay() == Delay{.left = EchoSteps{16}, .right = EchoSteps{16}});
+    CHECK(rig.effect(2) == Effect{Tremolo{.steps = TremoloSteps{16}}});
     rig.setting(1, "Left").setValue(EchoSteps{1, 2}.place(), juce::sendNotificationSync);
     rig.setting(1, "Right").setValue(EchoSteps{2, 3}.place(), juce::sendNotificationSync);
     CHECK(rig.delay() == Delay{.left = EchoSteps{1, 2}, .right = EchoSteps{2, 3}});
@@ -933,7 +936,7 @@ TEST_CASE("Sync changes Speed of a pumper between steps and hertz, and each keep
     rig.add("Pumper", 2);
     auto& sync = test::find(*rig.panel, "FX 2 Pumper Speed sync");
     CHECK(sync.getToggleState());
-    speedOf(rig, 2).setValue(8, juce::sendNotificationSync);
+    speedOf(rig, 2).setValue(PumperSteps{8}.place(), juce::sendNotificationSync);
     rig.press(sync);
     CHECK_FALSE(sync.getToggleState());
     CHECK(rig.effect(2) == Effect{Pumper{.sync = false, .steps = PumperSteps{8}}});
@@ -1019,7 +1022,7 @@ TEST_CASE("Sync changes Speed of a tremolo between steps and hertz, and each kee
     const auto speed = [&]() -> mixer::SliderBox& { return shownOf(rig, 2, "Speed", "Tremolo"); };
     auto& sync = test::find(*rig.panel, "FX 2 Tremolo Speed sync");
     CHECK(sync.getToggleState());
-    speed().setValue(8, juce::sendNotificationSync);
+    speed().setValue(TremoloSteps{8}.place(), juce::sendNotificationSync);
     rig.press(sync);
     CHECK_FALSE(sync.getToggleState());
     CHECK(rig.effect(2) == Effect{Tremolo{.sync = false, .steps = TremoloSteps{8}}});

@@ -140,6 +140,8 @@ TEST_CASE("the preset of a filter has the new number only with a Gain, and an ol
     CHECK_FALSE(back.report.keepOriginal());
     CHECK(numberIn(textOf({"Deep", TrackFilter{.gain = FilterGain{1}}})) == filterGainVersion);
     CHECK(numberIn(textOf({"Quick", Delay{.left = EchoSteps{1, 2}}})) == partsOfStepVersion);
+    CHECK(numberIn(textOf({"Quick", Pumper{.steps = PumperSteps{1, 2}}})) == partsOfStepVersion);
+    CHECK(numberIn(textOf({"Quick", Tremolo{.steps = TremoloSteps{1, 2}}})) == partsOfStepVersion);
 }
 
 TEST_CASE("the preset of a compressor has its Mix but not its Sidechain, and an older one without Mix has 100%")

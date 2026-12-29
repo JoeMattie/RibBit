@@ -195,7 +195,13 @@ TEST_CASE("the tremolo hears each setting of the song")
         .stereo = TremoloStereo{56},
         .isOn = false});
     CHECK((heard
-        == HeardTremolo{.sync = false, .steps{3}, .speed{4.7f}, .depth{12}, .shape{34}, .stereo{56}, .isOn = false}));
+        == HeardTremolo{.sync = false,
+            .steps = TremoloSteps{3},
+            .speed{4.7f},
+            .depth{12},
+            .shape{34},
+            .stereo{56},
+            .isOn = false}));
 }
 
 TEST_CASE("Depth goes from the exact samples to silence between the waves")
@@ -314,6 +320,31 @@ TEST_CASE("Speed counts the steps, and each pattern begins a wave")
     CHECK(tops(16) == std::vector{0, 6});
 }
 
+TEST_CASE("a wave begins after each length in the list, on its exact sample at any tempo, with and without the song")
+{
+    for (const int tempo : {60, 120, 137})
+        for (int place = 0; place < TremoloSteps::count; ++place)
+            for (const bool plays : {true, false}) {
+                Tremolo tremolo = hard;
+                tremolo.steps = TremoloSteps::at(place);
+                CAPTURE(tempo);
+                CAPTURE(tremolo.steps.inSteps());
+                CAPTURE(plays);
+                Song song = songWithFourPatterns();
+                song.tempo = Tempo{tempo};
+                const double stepFrames = framesPerStep(song.tempo, sampleRate);
+                constexpr int steps = 4;
+                const auto tops = topsIn(Playing(tremolo, song, plays).play(static_cast<int>(steps * stepFrames)).left);
+                const double length = tremolo.steps.of(stepFrames);
+                const auto waves = static_cast<std::size_t>(
+                    (steps * TremoloSteps::twelfthsInStep + tremolo.steps.twelfths() - 1) / tremolo.steps.twelfths());
+                // The next one is already loud a moment before it begins.
+                REQUIRE((tops.size() == waves || tops.size() == waves + 1));
+                for (std::size_t number = 0; number < waves; ++number)
+                    CHECK(std::abs(tops[number] - static_cast<double>(number) * length) <= 5);
+            }
+}
+
 TEST_CASE("without Sync, Speed counts the time, whatever the tempo is")
 {
     Tremolo tremolo = hard;
@@ -351,22 +382,24 @@ TEST_CASE("without Sync, the wave goes on while Speed slides")
 TEST_CASE("it is loud at the moment in which a step is heard, with shuffle, at half speed and after a new tempo")
 {
     Tremolo tremolo = soft;
-    tremolo.steps = TremoloSteps{1};
-    for (const PlayDirection direction : {PlayDirection::forwards, PlayDirection::backwards}) {
-        Playing playing(tremolo, songWithFourPatterns(), true, direction);
-        playing.song.shuffle = Shuffle{100};
-        Stereo sound = playing.play(2 * step);
-        playing.sequencer.setHalfSpeed(true);
-        add(sound, playing.play(5 * step));
-        playing.song.tempo = Tempo{97};
-        playing.song.shuffle = Shuffle{30};
-        add(sound, playing.play(5 * step));
-        REQUIRE(playing.stepStarts.size() > 5);
-        const bool isForwards = direction == PlayDirection::forwards;
-        CHECK(playing.stepStarts[1] == (isForwards ? step + step / 2 : step / 2)); // Late by the shuffle.
-        for (const int start : playing.stepStarts)
-            CHECK(sound.left[start] == doctest::Approx(1).epsilon(0.001));
-    }
+    for (const TremoloSteps length : {TremoloSteps{1}, TremoloSteps{1, 3}})
+        for (const PlayDirection direction : {PlayDirection::forwards, PlayDirection::backwards}) {
+            CAPTURE(length.inSteps());
+            tremolo.steps = length;
+            Playing playing(tremolo, songWithFourPatterns(), true, direction);
+            playing.song.shuffle = Shuffle{100};
+            Stereo sound = playing.play(2 * step);
+            playing.sequencer.setHalfSpeed(true);
+            add(sound, playing.play(5 * step));
+            playing.song.tempo = Tempo{97};
+            playing.song.shuffle = Shuffle{30};
+            add(sound, playing.play(5 * step));
+            REQUIRE(playing.stepStarts.size() > 5);
+            const bool isForwards = direction == PlayDirection::forwards;
+            CHECK(playing.stepStarts[1] == (isForwards ? step + step / 2 : step / 2)); // Late by the shuffle.
+            for (const int start : playing.stepStarts)
+                CHECK(sound.left[start] == doctest::Approx(1).epsilon(0.001));
+        }
 }
 
 TEST_CASE("a place in the song sounds the same in the next round, after a jump and after a new Play")
@@ -397,7 +430,7 @@ TEST_CASE("a place in the song sounds the same in the next round, after a jump a
 TEST_CASE("blocks of any size give exactly the same samples, also after Stop and with keys")
 {
     std::mt19937 dice(1);
-    for (Tremolo tremolo : {hard, Tremolo{.steps = TremoloSteps{3}, .speed = TremoloSpeed{47}}})
+    for (Tremolo tremolo : {hard, Tremolo{.steps = TremoloSteps{4, 3}, .speed = TremoloSpeed{47}}})
         for (const bool sync : {true, false}) {
             tremolo.sync = sync;
             Song song = songOfSteps(7);
@@ -546,7 +579,7 @@ TEST_CASE("nothing that happens makes the sound jump")
         case 3: playing.song.shuffle = Shuffle{upTo(100)}; break;
         case 4:
             playing.settings = asHeard(Tremolo{.sync = upTo(1) == 1,
-                .steps = TremoloSteps{1 + upTo(15)},
+                .steps = TremoloSteps::at(upTo(TremoloSteps::count - 1)),
                 .speed = TremoloSpeed{TremoloSpeed::lowest + upTo(195)},
                 .depth = TremoloDepth{upTo(100)},
                 .shape = TremoloShape{upTo(100)},
@@ -627,7 +660,12 @@ TEST_CASE("a setting that is no number or out of range counts as the nearest one
     const float noNumber = std::numeric_limits<float>::quiet_NaN();
     for (const bool sync : {true, false}) {
         Playing broken(Tremolo{});
-        broken.settings = {.sync = sync, .steps{noNumber}, .speed{-3}, .depth{1000}, .shape{noNumber}, .stereo{101}};
+        broken.settings = {.sync = sync,
+            .steps = TremoloSteps{1},
+            .speed{-3},
+            .depth{1000},
+            .shape{noNumber},
+            .stereo{101}};
         Playing right(Tremolo{.sync = sync,
             .steps = TremoloSteps{1},
             .speed = TremoloSpeed{TremoloSpeed::lowest},

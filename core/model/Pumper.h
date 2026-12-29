@@ -1,11 +1,12 @@
 #pragma once
 
+#include "core/model/StepLength.h"
 #include "core/support/Bounded.h"
 
 namespace iconsequence {
 
-/// A round goes from one duck to the next. This many steps of the song.
-using PumperSteps = Bounded<struct PumperStepsTag, 1, 16>;
+/// A round goes from one duck to the next. It takes this long.
+using PumperSteps = StepLength;
 
 /// Rounds in ten seconds, so 20 is 2 Hz.
 using PumperSpeed = Bounded<struct PumperSpeedTag, 5, 100>;

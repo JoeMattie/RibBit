@@ -62,7 +62,7 @@ Effect randomEffect(std::mt19937& dice)
             CompressorRelease{pick(dice, CompressorRelease::lowest, 300)}, CompressorGain{pick(dice, 0, 12)},
             CompressorMix{pick(dice, 0, 100)}, CompressorSidechain{pick(dice, 0, trackCount)}};
     if (pick(dice, 0, 3) == 0)
-        return Pumper{pick(dice, 0, 1) == 1, PumperSteps{pick(dice, PumperSteps::lowest, PumperSteps::highest)},
+        return Pumper{pick(dice, 0, 1) == 1, PumperSteps::at(pick(dice, 0, PumperSteps::count - 1)),
             PumperSpeed{pick(dice, PumperSpeed::lowest, PumperSpeed::highest)},
             PumperDepth{pick(dice, PumperDepth::lowest, PumperDepth::highest)},
             PumperAttack{pick(dice, PumperAttack::lowest, PumperAttack::highest)},
@@ -75,7 +75,7 @@ Effect randomEffect(std::mt19937& dice)
             GateAttack{pick(dice, GateAttack::lowest, GateAttack::highest)},
             GateHold{pick(dice, GateHold::lowest, 300)}, GateRelease{pick(dice, GateRelease::lowest, 300)}};
     if (pick(dice, 0, 3) == 0)
-        return Tremolo{pick(dice, 0, 1) == 1, TremoloSteps{pick(dice, TremoloSteps::lowest, TremoloSteps::highest)},
+        return Tremolo{pick(dice, 0, 1) == 1, TremoloSteps::at(pick(dice, 0, TremoloSteps::count - 1)),
             TremoloSpeed{pick(dice, TremoloSpeed::lowest, TremoloSpeed::highest)},
             TremoloDepth{pick(dice, TremoloDepth::lowest, TremoloDepth::highest)},
             TremoloShape{pick(dice, TremoloShape::lowest, TremoloShape::highest)},
