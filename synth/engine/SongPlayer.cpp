@@ -123,13 +123,15 @@ Levels SongPlayer::render(const PlayableSong& song,
     StereoBlock out,
     StepTimes* times,
     std::uint64_t lastCommand,
-    std::optional<StereoBlock> clicks)
+    const std::optional<ClicksApart>& clicks)
 {
     Levels loudest;
     for (int start = 0; start < out.frames();) {
         beginSlice(song.song());
         const StereoBlock slice = out.part(start, framesOfSlice(song, out.frames() - start));
-        const auto clicksOfSlice = clicks ? std::optional(clicks->part(start, slice.frames())) : std::nullopt;
+        std::optional<ClicksApart> clicksOfSlice = clicks;
+        if (clicksOfSlice)
+            clicksOfSlice->block = clicks->block.part(start, slice.frames());
         keepLoudest(loudest, renderSlice(song, slice, times, lastCommand, clicksOfSlice));
         sliceHasBegun = false;
         start += slice.frames();
@@ -187,7 +189,7 @@ Levels SongPlayer::renderSlice(const PlayableSong& song,
     StereoBlock out,
     StepTimes* times,
     std::uint64_t lastCommand,
-    const std::optional<StereoBlock>& clicks)
+    const std::optional<ClicksApart>& clicks)
 {
     const std::size_t firstSongEvent = events.size();
     if (times)

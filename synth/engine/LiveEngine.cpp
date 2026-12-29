@@ -198,9 +198,16 @@ void LiveEngine::OpenSong::takeOver(OpenSong* playing) noexcept
         playing->player->stop();
 }
 
+void LiveEngine::OpenSong::waitForOther(int delayOfBoth) noexcept
+{
+    framesUntilOther = delayOfBoth - delayFrames();
+    untilOther->waitFor(framesUntilOther);
+}
+
 void LiveEngine::OpenSong::render(StereoBlock out, const std::optional<StereoBlock>& clicks) noexcept
 {
-    const Levels levels = player->render(*playable, out, &stepTimes, inbox.commandsTaken(), clicks);
+    const auto clicksApart = clicks ? std::optional(ClicksApart{*clicks, framesUntilOther}) : std::nullopt;
+    const Levels levels = player->render(*playable, out, &stepTimes, inbox.commandsTaken(), clicksApart);
     untilOther->letThrough(out);
     for (std::size_t track = 0; track < trackLevels.size(); ++track)
         keepLoudest(trackLevels[track], levels.tracks[track]);

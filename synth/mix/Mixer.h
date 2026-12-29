@@ -62,12 +62,18 @@ struct MeterPlaces {
 
 MeterPlaces metersOf(const Levels& levels);
 
+/// Where the click goes instead of into the song.
+struct ClicksApart {
+    StereoBlock block;
+    int framesLater = 0; ///< Than the song comes out of the mixer, when the song still waits for another one after it.
+};
+
 /// What the metronome adds, for both sides. It has a volume of its own, because automation moves the master volume of
 /// the song, and the click must not go with it.
 struct MetronomeClick {
     std::span<const float> samples; ///< Empty when there is none.
     Volume volume{Volume::highest};
-    std::optional<StereoBlock> apart = std::nullopt; ///< Where it is added to instead of the song.
+    std::optional<ClicksApart> apart = std::nullopt;
 };
 
 /// What the mixer goes by.

@@ -306,7 +306,7 @@ private:
         /// How many samples late its player is by itself.
         int delayFrames() const noexcept { return player->delayFrames(playable->song()); }
         /// From now on, it is as late as the later one of both songs, which can be itself.
-        void waitForOther(int delayOfBoth) noexcept { untilOther->waitFor(delayOfBoth - delayFrames()); }
+        void waitForOther(int delayOfBoth) noexcept;
         /// Begins to play now, with the next step of the other song if that one plays.
         void takeOver(OpenSong* playing) noexcept;
         /// Whether render() would give silence now, and change nothing. Call pass() then.
@@ -333,6 +333,7 @@ private:
         // prepare() and the sound thread only.
         std::unique_ptr<SongPlayer> player;
         std::optional<ExtraDelay> untilOther;   ///< Made with the player.
+        int framesUntilOther = 0;               ///< How long it waits in there.
         const PlayableSong* playable = nullptr; ///< Since the last look().
         std::optional<Identity> heardSong;
         bool plays = false;                       ///< With the commands that it has taken so far.
