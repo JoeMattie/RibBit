@@ -129,7 +129,7 @@ double PumperEffect::roundFrames() const
 {
     if (!settings.sync)
         return sampleRate / static_cast<double>(withinRange<PumperSpeed>(settings.speed, 10).now);
-    return static_cast<double>(std::lround(withinRange<PumperSteps>(settings.steps).now)) * stepFrames;
+    return settings.steps.of(stepFrames);
 }
 
 void PumperEffect::moveTo(const Amounts& amounts)

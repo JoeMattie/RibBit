@@ -184,8 +184,8 @@ void EffectRack::Passage::letThrough(const TrackBlocks& tracks,
 }
 
 /// A pumper and a tremolo go by the song or its notes and not by the sound, so they stay as they are. A compressor goes
-/// by all tracks together. So where a group is quieter, it lets go a little, with its Release. A filter with Follow does
-/// the same.
+/// by all tracks together. So where a group is quieter, it lets go a little, with its Release. So does a filter with
+/// Follow.
 void EffectRack::Passage::turnDown(float gain, const std::array<float, rowCount>& groupGains)
 {
     std::array<float, trackCount> gains{};

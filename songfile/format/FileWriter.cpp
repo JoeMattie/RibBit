@@ -987,3 +987,4 @@ std::optional<std::string> writeFinishedPreset(const NamedEffect& preset)
     return writer.finish();
 }
 
+} // namespace iconsequence
