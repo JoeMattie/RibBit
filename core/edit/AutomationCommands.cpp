@@ -5,6 +5,7 @@
 #include "core/edit/Refused.h"
 #include "core/edit/SongCommands.h"
 #include "core/model/EffectControls.h"
+#include "core/model/Racks.h"
 
 #include <algorithm>
 #include <cmath>
@@ -37,9 +38,7 @@ ControlChanges renamed(const ControlChanges& changes, Rename rename)
     for (const bool isOwn : {false, true}) // When both names mean the same control, the own one counts.
         for (const auto& [text, value] : changes) {
             const auto name = ControlName::from(text);
-            const bool hasOwnName = name
-                && (name->owner == ControlName::Owner::ownInstrument || name->owner == ControlName::Owner::ownTrack);
-            if (hasOwnName == isOwn)
+            if ((name && name->isOwn()) == isOwn)
                 result.insert_or_assign(name ? rename(*name).text() : text, value);
         }
     return result;
@@ -137,7 +136,7 @@ bool isAmount(const ControlName& control)
 {
     using Owner = ControlName::Owner;
     const bool isOfTrack = control.owner == Owner::track || control.owner == Owner::ownTrack;
-    return ((isOfTrack || control.owner == Owner::master) && control.setting == "volume")
+    return (!isOfInstrument(control) && !control.isOfEffect() && control.setting == "volume")
         || (isOfTrack && placeOfSend(control.setting));
 }
 
@@ -168,6 +167,15 @@ bool canHave(const ControlName& control, const ControlValue& value)
     return isSwitch && control.owner != ControlName::Owner::master && asSwitch(value).has_value();
 }
 
+Command setOfTrackGroup(const ControlName& control, const ControlValue& value)
+{
+    const int row = control.number - 1;
+    if (control.setting == "volume")
+        return setTrackGroupVolume(row, *asVolume(value));
+    const bool isOn = *asSwitch(value);
+    return control.setting == "mute" ? setTrackGroupMuted(row, isOn) : setTrackGroupSolo(row, isOn);
+}
+
 Error notForThisControl()
 {
     return refused("This control cannot be set to that.");
@@ -175,10 +183,8 @@ Error notForThisControl()
 
 Command setEffectControl(const ControlName& name, const EffectControl& control, int value)
 {
-    const bool isOfMaster = name.owner == ControlName::Owner::masterEffect;
-    const auto place = static_cast<std::size_t>(name.number - 1);
-    return {"Effect", std::nullopt, [isOfMaster, place, &control, value](Song& song) -> Status {
-                Effect& effect = isOfMaster ? song.masterEffects.at(place) : song.effects.at(place);
+    return {"Effect", std::nullopt, [place = name.placeOfEffect().value(), &control, value](Song& song) -> Status {
+                Effect& effect = effectAt(song, place);
                 if (!control.valueIn(effect))
                     return refused("There is another effect in this place now.");
                 control.write(effect, value);
@@ -302,6 +308,8 @@ Command setControl(const ControlName& control, const ControlValue& value)
                     : setOscillatorControl(*number, control.oscillator, control.setting, value);
         if (control.owner == Owner::master)
             return setMasterVolume(*asVolume(value));
+        if (control.owner == Owner::trackGroup)
+            return setOfTrackGroup(control, value);
         if (const EffectControl* ofEffect = effectControlFor(control))
             return setEffectControl(control, *ofEffect, *ofEffect->from(value));
         if (control.owner == Owner::track && control.setting == "volume")

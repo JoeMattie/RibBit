@@ -1,3 +1,4 @@
+#include "core/model/Racks.h"
 #include "songfile/format/ArpeggiatorUse.h"
 #include "songfile/format/AutomationRules.h"
 #include "songfile/format/CleanText.h"
@@ -118,6 +119,7 @@ private:
     TubeDrive readTubeDrive(const std::string& part, JsonValue source);
     Pumper readPumper(const std::string& part, JsonValue source);
     Gate readGate(const std::string& part, JsonValue source);
+    Tremolo readTremolo(const std::string& part, JsonValue source);
     Maximizer readMaximizer(const std::string& part, JsonValue source);
     void readMaster();
     bool readInstruments();
@@ -356,7 +358,7 @@ void SongReader::readEffects()
     song.effects.fill(NoEffect{});
     readEffects(song.effects, list, "FX ");
     for (int number = 1; Effect& effect : song.effects) {
-        if (isOnlyForMaster(effect)) {
+        if (!canStandIn(effect, Rack::tracks)) {
             leaveOutEffect("FX " + std::to_string(number), "maximizer");
             effect = NoEffect{};
         }
@@ -407,6 +409,8 @@ Effect SongReader::readEffect(const std::string& part, FieldReader& fields)
         return withSwitch(readPumper(part, fields.object("settings")));
     if (kind.text() == "gate")
         return withSwitch(readGate(part, fields.object("settings")));
+    if (kind.text() == "tremolo")
+        return withSwitch(readTremolo(part, fields.object("settings")));
     if (kind.text() == "maximizer")
         return withSwitch(readMaximizer(part, fields.object("settings")));
     if (const auto laterKind = kind.text())
@@ -563,6 +567,22 @@ Gate SongReader::readGate(const std::string& part, JsonValue source)
     gate.release = fields.bounded("release_ms", gate.release);
     notes.add(part, fields);
     return gate;
+}
+
+Tremolo SongReader::readTremolo(const std::string& part, JsonValue source)
+{
+    Tremolo tremolo;
+    if (!source.exists())
+        return tremolo;
+    FieldReader fields(source, {"sync", "speed_steps", "speed_hz", "depth", "shape", "stereo"});
+    tremolo.sync = fields.flag("sync", tremolo.sync);
+    tremolo.steps = fields.bounded("speed_steps", tremolo.steps);
+    tremolo.speed = readParts(fields, "speed_hz", tremolo.speed, 10);
+    tremolo.depth = fields.bounded("depth", tremolo.depth);
+    tremolo.shape = fields.bounded("shape", tremolo.shape);
+    tremolo.stereo = fields.bounded("stereo", tremolo.stereo);
+    notes.add(part, fields);
+    return tremolo;
 }
 
 Maximizer SongReader::readMaximizer(const std::string& part, JsonValue source)
