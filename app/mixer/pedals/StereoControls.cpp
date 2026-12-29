@@ -18,6 +18,13 @@ constexpr int besideKey = 5, aboveKey = 3; // Room for the frame.
 constexpr int topOfWords = 78, heightOfWords = 11;
 constexpr size_t speedPlace = 1;
 
+// How far a hand has gone towards more. Up or right is more, as on the other sliders.
+float wayToMore(juce::Point<float> moved)
+{
+    return moved.x - moved.y;
+}
+constexpr float degreesOfMark = 3; // For each page unit of that.
+
 juce::Rectangle<int> fieldOfKey(size_t place)
 {
     return {keyEdges[place], 79, keyEdges[place + 1] - keyEdges[place], 18};
@@ -41,22 +48,22 @@ StereoKey::StereoKey(const juce::String& nameToShow, const Range& range, std::fu
                      size_t placeToUse, const StereoArt& artToUse)
     : SliderBox(nameToShow, range, std::move(textOf)), name(nameToShow), place(placeToUse), art(artToUse)
 {
-    setMouseDragSensitivity(juce::roundToInt(degreesForOne() * static_cast<float>(range.highest - range.lowest)));
+    setMouseDragSensitivity(juce::roundToInt(wayForOne() * static_cast<float>(range.highest - range.lowest)));
     setMouseCursor(juce::MouseCursor::PointingHandCursor);
     setBounds(fieldOfKey(place).expanded(besideKey, aboveKey));
 }
 
-// One percent is the same everywhere. All of Speed takes as much turning as 0 to 100%.
-float StereoKey::degreesForOne() const
+// One percent is the same everywhere. All of Speed takes as long a way as 0 to 100%.
+float StereoKey::wayForOne() const
 {
-    constexpr float forOnePercent = 6;
+    constexpr float forOnePercent = 2;
     return place == speedPlace ? 100 * forOnePercent / static_cast<float>(getMaximum() - getMinimum()) : forOnePercent;
 }
 
-juce::Range<float> StereoKey::degreesLeft()
+juce::Range<float> StereoKey::wayLeft()
 {
-    return {static_cast<float>(getMinimum() - getValue()) * degreesForOne(),
-            static_cast<float>(getMaximum() - getValue()) * degreesForOne()};
+    return {static_cast<float>(getMinimum() - getValue()) * wayForOne(),
+            static_cast<float>(getMaximum() - getValue()) * wayForOne()};
 }
 
 void StereoKey::showChosen(bool isNowChosen)
@@ -65,15 +72,14 @@ void StereoKey::showChosen(bool isNowChosen)
         repaint();
 }
 
-// For the slider, a degree is a movement of 1.
 void StereoKey::hold(const juce::MouseEvent& event)
 {
     MixerSlider::mouseDown(event.withNewPosition(juce::Point<float>{}));
 }
 
-void StereoKey::turn(const juce::MouseEvent& event, float degreesSinceHold)
+void StereoKey::turn(const juce::MouseEvent& event, float waySinceHold)
 {
-    MixerSlider::mouseDrag(event.withNewPosition(juce::Point{degreesSinceHold, 0.0f}));
+    MixerSlider::mouseDrag(event.withNewPosition(juce::Point{waySinceHold, 0.0f}));
 }
 
 void StereoKey::letGo(const juce::MouseEvent& event)
@@ -173,7 +179,8 @@ void StereoKey::paint(juce::Graphics& g)
 StereoDial::StereoDial(const StereoArt& artToUse, std::function<StereoKey&()> chosenKey)
     : art(artToUse), chosen(std::move(chosenKey))
 {
-    setTooltip("Changes the value of the lit key. Double-click to return to its usual amount.");
+    setTooltip("Changes the value of the lit key. Drag up or right for more. Double-click to return to its usual "
+               "amount.");
     setMouseCursor(juce::MouseCursor::DraggingHandCursor);
     setMouseClickGrabsKeyboardFocus(false); // The shelf would slide to the keyboard, and the dial leave the hand.
     setRepaintsOnMouseActivity(true);
@@ -226,15 +233,6 @@ bool StereoDial::hitTest(int x, int y)
     return place.y >= -halfHeight && place.y <= halfHeight + dialGrip;
 }
 
-std::optional<float> StereoDial::angleOf(juce::Point<float> place) const
-{
-    constexpr float tooNear = 6; // A small movement there would be half a turn.
-    const auto way = place + getPosition().toFloat() - dialMiddle;
-    if (way.getDistanceFromOrigin() < tooNear)
-        return std::nullopt;
-    return juce::radiansToDegrees(std::atan2(way.x, -way.y / stereoLean));
-}
-
 void StereoDial::mouseDown(const juce::MouseEvent& event)
 {
     if (held != nullptr) {
@@ -246,7 +244,7 @@ void StereoDial::mouseDown(const juce::MouseEvent& event)
     held->hold(event);
     isTurning = false;
     turned = 0;
-    leeway = held->degreesLeft();
+    leeway = held->wayLeft();
 }
 
 void StereoDial::mouseDrag(const juce::MouseEvent& event)
@@ -259,14 +257,11 @@ void StereoDial::mouseDrag(const juce::MouseEvent& event)
         if (distance < StereoKey::tapSlip)
             return;
         isTurning = true;
-        hand = angleOf(event.mouseDownPosition + moved * (StereoKey::tapSlip / distance));
+        hand = event.mouseDownPosition + moved * (StereoKey::tapSlip / distance);
     }
-    const auto before = std::exchange(hand, angleOf(event.position));
-    if (!before || !hand)
-        return;
-    const auto by = std::remainder(*hand - *before, 360.0f); // The short way round.
-    moveMark(by);
-    turned = leeway.clipValue(turned + by); // At an end, a turn back counts at once.
+    const auto by = wayToMore(event.position - std::exchange(hand, event.position));
+    const auto before = std::exchange(turned, leeway.clipValue(turned + by)); // At an end, a way back counts at once.
+    moveMark((turned - before) * degreesOfMark);
     held->turn(event, turned);
 }
 
@@ -289,7 +284,7 @@ void StereoDial::mouseWheelMove(const juce::MouseEvent& event, const juce::Mouse
     auto& key = chosen();
     const int before = key.amount();
     key.turnWheel(event, wheel);
-    moveMark(static_cast<float>(key.amount() - before) * key.degreesForOne());
+    moveMark(static_cast<float>(key.amount() - before) * key.wayForOne() * degreesOfMark);
 }
 
 // The pad
@@ -477,7 +472,7 @@ std::unique_ptr<SliderBox> StereoControls::boxFor(const juce::String& name, cons
 
 juce::String StereoControls::howToChange(const juce::String& usual) const
 {
-    return "Turn the dial to change it. Double-click the dial to return to " + usual + ".";
+    return "Drag the dial up or right for more. Double-click the dial to return to " + usual + ".";
 }
 
 StereoKey& StereoControls::chosen() const
