@@ -10,7 +10,9 @@
 #include "mixer/pedals/StereoPumper.h"
 
 #include <cmath>
+#include <functional>
 #include <map>
+#include <vector>
 
 using namespace iconsequence;
 
@@ -360,6 +362,42 @@ TEST_CASE("Escape brings back the value from before the turn, and the rest of th
     rig.release();
     CHECK(rig.depth() == 70);
     CHECK(rig.value() == "Depth 70%");
+}
+
+TEST_CASE("the mark of the dial goes back with the value, whatever brings it back")
+{
+    const std::vector<std::pair<const char*, std::function<void(StereoRig&)>>> waysBack{
+        {"Escape",
+         [](StereoRig& rig) {
+             rig.window.getPeer()->handleKeyPress(juce::KeyPress{juce::KeyPress::escapeKey});
+             rig.settle();
+             rig.release();
+         }},
+        {"Undo",
+         [](StereoRig& rig) {
+             rig.release();
+             rig.undo();
+         }},
+        {"a change from elsewhere, while a hand is on the dial", [](StereoRig& rig) {
+             rig.set(Pumper{});
+             rig.release();
+         }}};
+    for (const auto* setting : {"Depth", "Speed"})
+        for (const auto& [name, goBack] : waysBack) {
+            CAPTURE(setting);
+            CAPTURE(name);
+            StereoRig rig;
+            rig.click(rig.key(setting));
+            const auto mark = [&] { return rig.stereo().dial.mark(); };
+            const auto before = mark();
+            rig.pressDial();
+            rig.dragUp(46);
+            REQUIRE(rig.pumper() != Pumper{});
+            REQUIRE(mark() != before);
+            goBack(rig);
+            CHECK(rig.pumper() == Pumper{});
+            CHECK(mark() == doctest::Approx(before));
+        }
 }
 
 TEST_CASE("a double-click on the dial brings back the start value of the setting that is chosen")
