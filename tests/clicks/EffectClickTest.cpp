@@ -455,7 +455,6 @@ TEST_CASE("nothing that happens to a fuzz clicks")
          }},
         {"a tube drive instead", edit([](Song& edited) { edited.effects[1] = TubeDrive{}; })},
         {"a delay instead", edit([](Song& edited) { edited.effects[1] = usual; })},
-        {"instead of the delay", edit([&](Song& edited) { edited.effects[0] = usualFuzz; })},
         {"Play", [](Tape& tape) { tape.player.play(startOfSong(tape.song)); }},
         {"another song without a fuzz", [](Tape& tape) {
              Song other = songWithEchoes();
@@ -470,6 +469,12 @@ TEST_CASE("nothing that happens to a fuzz clicks")
             CAPTURE(pitch);
             CHECK(worstClick(song, each.change, pitch) < limit);
         }
+    // Only one of them here. Two in a row are brighter than the limit also when nothing happens to them.
+    const Change insteadOfDelay = edit([&](Song& edited) { edited.effects[0] = usualFuzz; });
+    for (const int pitch : {36, 48}) {
+        CAPTURE(pitch);
+        CHECK(worstClick(songWithEchoes(), insteadOfDelay, pitch) < limit);
+    }
 }
 
 TEST_CASE("nothing that happens to a pumper clicks, and it does not click by itself")

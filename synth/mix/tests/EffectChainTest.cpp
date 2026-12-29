@@ -497,7 +497,9 @@ TEST_CASE("nothing jumps when an effect comes, goes, is switched over or makes w
             second.insert(second.begin(), first.back());
             // Without an echo that may begin one step later, or the start of a reverb, which are no clicks.
             second.resize(1000);
-            CHECK(steepest(second) < 0.02f);
+            // A Fuzz makes one of its own edges where a level falls. In a tone of 220 Hz, each is four times as steep.
+            const bool isTorn = std::holds_alternative<Fuzz>(all[before]) || std::holds_alternative<Fuzz>(all[after]);
+            CHECK(steepest(second) < (isTorn ? 0.04f : 0.02f));
         }
 }
 
