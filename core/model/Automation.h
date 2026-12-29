@@ -28,9 +28,10 @@ namespace iconsequence {
 ///                             stands there, it does nothing.
 ///   effect.4.eq.band.2.gain   the same for a band of the EQ in FX 4, 1 to 5
 ///   master.effect.2.eq.on     the same for an effect of Master, in its places 1 to 4
+///   group.2.effect.1.eq.on    the same for the second four tracks together, in their places 1 to 4
 ///   own_instrument.2.cutoff   the same for the second of the four tracks that the pattern stands on, and for the
 ///   own_track.2.volume        instrument with the number of that track. These go along to another row.
-///   own_group.volume          and for these four tracks together
+///   own_group.volume          and for these four tracks together, also own_group.effect.1.eq.on
 ///
 /// Numbers count from 1, as on screen. The own ones are for Instrument Track Lock Mode. A name that this app does not
 /// know comes from a newer one. It is kept, and does nothing.
@@ -51,7 +52,8 @@ struct AutomationNote {
 /// What a name in ControlChanges says.
 struct ControlName {
     enum class Owner {
-        instrument, track, master, ownInstrument, ownTrack, effect, masterEffect, trackGroup, ownTrackGroup
+        instrument, track, master, ownInstrument, ownTrack, effect, masterEffect, trackGroup, ownTrackGroup,
+        groupEffect, ownGroupEffect
     };
 
     Owner owner = Owner::master;
@@ -61,6 +63,7 @@ struct ControlName {
     std::string setting; ///< Only that of an effect can have dots, as in "band.2.gain".
     int oscillator = 1; ///< Of an instrument, 1 to 4. Settings of the whole sound stand with the first.
     std::string kind{}; ///< Of an effect, such as "filter". It may be one that this app does not have.
+    int group = 0;      ///< Of an effect of four tracks together, the number of their row from 1. Otherwise 0.
 
     /// Empty when the name has another form. There is only one way to write each name, so two different names never mean
     /// the same thing. The setting may still be one that this app does not have. A few settings of an instrument have no
@@ -68,18 +71,18 @@ struct ControlName {
     static std::optional<ControlName> from(std::string_view text);
     std::string text() const;
 
-    /// Of FX 1 to 8 or of Master.
-    bool isOfEffect() const { return owner == Owner::effect || owner == Owner::masterEffect; }
+    /// Of any rack.
+    bool isOfEffect() const;
 
     /// A setting of an effect, by its names in EffectControls.h. The places of all racks count as in Racks.h.
     static ControlName ofEffect(int place, std::string_view kind, std::string_view setting);
-    /// The way back. Empty for the name of anything else.
+    /// The way back. Empty for the name of anything else, and for an own one, which has a place only in a row.
     std::optional<int> placeOfEffect() const;
 
     /// What an own name means while the pattern plays in this row, which counts from 0. Other names stay as they are.
     ControlName inRow(int row) const;
-    /// The way back: the own name, when the control belongs to a track of this row, to the instrument of one or to all
-    /// four tracks.
+    /// The way back: the own name, when the control belongs to a track of this row, to the instrument of one, or to all
+    /// four tracks or an effect of them.
     ControlName ownOf(int row) const;
     bool isOwn() const;
 

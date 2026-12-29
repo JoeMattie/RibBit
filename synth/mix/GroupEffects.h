@@ -41,7 +41,8 @@ public:
     void letThrough(const TrackBlocks& tracks,
         const HeardGroups& wanted,
         double stepFrames,
-        const std::optional<PlaceInPattern>& place);
+        const std::optional<PlaceInPattern>& place,
+        const EffectsOnScreen& onScreen = {});
 
     /// Whether the groups have gone through their effects in this block. If so, no track goes into the mix by itself.
     bool isInUse() const { return isUsed; }
@@ -100,7 +101,7 @@ private:
     };
 
     struct Group {
-        Group(double sampleRate, int mostFrames, int longestEnd);
+        Group(double sampleRate, int mostFrames, int longestEnd, Rack rack);
 
         EffectChain effects;
         Waiting waiting;

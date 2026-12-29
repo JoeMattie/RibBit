@@ -34,6 +34,11 @@ public:
     static constexpr int spaceForSends = effectPlaceCount * sendStep + 12;
     // How much stays free above a single send and the name.
     static constexpr int aboveOnlySend = (effectPlaceCount - 1) * sendStep;
+    // Where a strip of this width has its sends, or the places for its own effects.
+    static juce::Rectangle<int> areaOfSends(int width)
+    {
+        return {besideStrip, aboveSends, width - 2 * besideStrip, effectPlaceCount * sendStep};
+    }
 
 protected:
     // The label is what the eye sees, such as "3". The name is for screen readers and tooltips, such as "Track 3".
