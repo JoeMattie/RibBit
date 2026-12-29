@@ -396,6 +396,23 @@ TEST_CASE("a render waits a moment for the tubes of a tube drive, and has every 
     CHECK(sound.size() < renderedLeft(dry, 48000).size() + 24000);
 }
 
+TEST_CASE("a render waits a moment for a fuzz, and has every sample of playback")
+{
+    const Song dry = shortNoteInLastBlock();
+    Song song = dry;
+    constexpr Fuzz torn{.drive = FuzzDrive{100}, .fuzz = FuzzAmount{100}};
+    SUBCASE("in the rack")
+    {
+        song.effects[0] = torn;
+        song.tracks[0].sends[0] = Volume{100};
+    }
+    SUBCASE("on Master") { song.masterEffects[0] = torn; }
+    checkEndMatchesPlayback(song, 48000);
+    const auto sound = renderedLeft(song, 48000);
+    CHECK(sound != renderedLeft(dry, 48000));
+    CHECK(sound.size() < renderedLeft(dry, 48000).size() + 24000);
+}
+
 TEST_CASE("echoes that ring for longer than the longest tail are faded out there")
 {
     const Song song = withEchoes(shortNoteInLastBlock(), Repeats::highest);

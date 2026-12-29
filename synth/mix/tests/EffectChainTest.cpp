@@ -31,6 +31,7 @@ constexpr Delay oneStep{.left = EchoSteps{1},
 constexpr TrackFilter onlyHigh{.type = TrackFilter::Type::high, .cutoff = Cutoff{2000}};
 constexpr Compressor strong{.threshold = CompressorThreshold{-30}, .ratio = CompressorRatio{CompressorRatio::highest}};
 constexpr TubeDrive dirty{.drive = TubeDriveAmount{80}};
+constexpr Fuzz torn{.drive = FuzzDrive{80}, .fuzz = FuzzAmount{60}};
 constexpr Maximizer calm{.loudness = MaximizerLoudness{0}}; ///< Lets everything here pass as it is, but late.
 constexpr Maximizer raised{.loudness = MaximizerLoudness{24}};
 constexpr int late = 144; ///< Each Maximizer, and 3 ms.
@@ -187,12 +188,15 @@ TEST_CASE("the sound goes through all places, from the first to the last")
     CHECK((Chain({NoEffect{}, NoEffect{}, strong, onlyHigh}).play(sound) == filterLast));
 }
 
-TEST_CASE("a tube drive makes the whole sound dirty, by the level that the chain has for 0 dB")
+TEST_CASE("a tube drive and a fuzz make the whole sound dirty, by the level that the chain has for 0 dB")
 {
     const Sound sound = tone(step);
     const Sound driven = through(TubeDriveEffect(sampleRate, zeroDecibels), dirty, sound);
     REQUIRE((driven != through(TubeDriveEffect(sampleRate, zeroDecibels / 2), dirty, sound)));
     CHECK((Chain({dirty}).play(sound) == driven));
+    const Sound fuzzy = through(FuzzEffect(sampleRate, zeroDecibels), torn, sound);
+    REQUIRE((fuzzy != through(FuzzEffect(sampleRate, zeroDecibels / 2), torn, sound)));
+    CHECK((Chain({torn}).play(sound) == fuzzy));
     CHECK((Chain({onlyHigh, dirty}).play(sound)
            == through(TubeDriveEffect(sampleRate, zeroDecibels), dirty, filtered(sound))));
 }
@@ -297,10 +301,9 @@ TEST_CASE("blocks of any size give the same sound")
 {
     Eq eq;
     eq.bands[1].gain = EqGain{20};
-    bool hasTubes = false;
+    Effect first = eq;
     const auto playWith = [&](int blockFrames) {
-        Chain chain({eq, oneStep, raised, strong});
-        chain.effects[0] = hasTubes ? Effect{dirty} : Effect{eq};
+        Chain chain({first, oneStep, raised, strong});
         Sound sound = chain.play(tone(step), blockFrames);
         const auto goOn = [&] {
             const Sound more = chain.play(tone(3000), blockFrames);
@@ -320,7 +323,8 @@ TEST_CASE("blocks of any size give the same sound")
         return sound;
     };
     SUBCASE("with an EQ") {}
-    SUBCASE("with a tube drive") { hasTubes = true; }
+    SUBCASE("with a tube drive") { first = dirty; }
+    SUBCASE("with a fuzz") { first = torn; }
     const Sound whole = playWith(longestBlock);
     for (const int blockFrames : {1, 37, 100})
         CHECK((playWith(blockFrames) == whole));
@@ -355,6 +359,8 @@ TEST_CASE("nothing jumps when an effect comes, goes, is switched over or makes w
                                   switchedOff(eq),
                                   dirty,
                                   switchedOff(dirty),
+                                  torn,
+                                  switchedOff(torn),
                                   calm,
                                   raised,
                                   switchedOff(raised)};
@@ -472,8 +478,11 @@ TEST_CASE("an end is squashed as much as the sound before it")
     CHECK(steepest(after) < 0.005f);
 }
 
-TEST_CASE("an end goes into a tube drive together with the sound that goes on")
+TEST_CASE("an end goes into a tube drive or a fuzz together with the sound that goes on")
 {
+    Effect bending;
+    SUBCASE("a tube drive") { bending = dirty; }
+    SUBCASE("a fuzz") { bending = torn; }
     // Each by itself would come out louder than its share of both, and that is a click.
     const auto sidesOf = [](Sound left) {
         Sound right = left;
@@ -486,7 +495,7 @@ TEST_CASE("an end goes into a tube drive together with the sound that goes on")
     fadeOut(last);
     Sound together = steady(step, 0.3f);
     std::ranges::transform(left, together, together.begin(), std::plus{});
-    Chain whole({NoEffect{}, dirty, onlyHigh}), chain(whole.effects);
+    Chain whole({NoEffect{}, bending, onlyHigh}), chain(whole.effects);
     whole.play(steady(step));
     chain.play(steady(step));
     const Sound expected = whole.play(together);

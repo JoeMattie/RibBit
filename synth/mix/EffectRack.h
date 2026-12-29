@@ -5,6 +5,7 @@
 #include "synth/mix/DelayEffect.h"
 #include "synth/mix/EqEffect.h"
 #include "synth/mix/FilterEffect.h"
+#include "synth/mix/FuzzEffect.h"
 #include "synth/mix/HeardEffects.h"
 #include "synth/mix/PumperEffect.h"
 #include "synth/mix/ReverbEffect.h"
@@ -22,18 +23,18 @@
 namespace iconsequence {
 
 /// The rack of effects that all tracks share. Each place gets a share of every track, and only what its effect makes
-/// of that comes back. Through a filter, an EQ, a compressor, a tube drive and a pumper, the tracks go themselves. Safe
-/// on the sound thread, apart from the constructor.
+/// of that comes back. Through a filter, an EQ, a compressor, a tube drive, a fuzz and a pumper, the tracks go
+/// themselves. Safe on the sound thread, apart from the constructor.
 class EffectRack {
 public:
     /// Allocates the memory for every kind of effect in every place. No block may be longer than `mostFrames`.
     EffectRack(double sampleRateToUse, int mostFrames);
 
-    /// Lets the tracks go through the filters, EQs, compressors, tube drives and pumpers, one after the other. Comes
-    /// before addTo(), so that the other effects get what is left. `earlier` is what each track still plays of the song
-    /// before, and goes through those of that song. `place` is that of the first frame, for the pumpers. No step may
-    /// begin after that frame. It is empty while the song stands still. The last three are for the screen, if there is
-    /// one.
+    /// Lets the tracks go through the filters, EQs, compressors, tube drives, fuzzes and pumpers, one after the other.
+    /// Comes before addTo(), so that the other effects get what is left. `earlier` is what each track still plays of
+    /// the song before, and goes through those of that song. `place` is that of the first frame, for the pumpers. No
+    /// step may begin after that frame. It is empty while the song stands still. The last three are for the screen, if
+    /// there is one.
     void filter(const TrackBlocks& tracks,
         const TrackBlocks& earlier,
         const HeardRack& wanted,
@@ -80,6 +81,7 @@ public:
             , eq(sampleRate)
             , compressor(sampleRate)
             , tubeDrive(sampleRate)
+            , fuzz(sampleRate)
             , pumper(sampleRate)
         {
         }
@@ -89,6 +91,7 @@ public:
             , eq(sampleRate)
             , compressor(sampleRate, zeroDecibels)
             , tubeDrive(sampleRate, zeroDecibels)
+            , fuzz(sampleRate, zeroDecibels)
             , pumper(sampleRate)
         {
         }
@@ -108,15 +111,16 @@ public:
         void beginSteps() { eq.beginSteps(); }
         /// Whether it bends what goes through. Two sounds that go through one by one then do not add up to what both
         /// together would give.
-        bool bends() const { return tubeDrive.isAnyUsed(); }
+        bool bends() const { return tubeDrive.isAnyUsed() || fuzz.isAnyUsed(); }
         /// A compressor and a pumper hold no sound.
-        bool isSilent() const { return filter.isSilent() && eq.isSilent() && tubeDrive.isSilent(); }
+        bool isSilent() const { return filter.isSilent() && eq.isSilent() && tubeDrive.isSilent() && fuzz.isSilent(); }
         bool isAtRest() const { return isSilent() && compressor.isAtRest() && pumper.isAtRest(); }
 
         FilterEffect filter;
         EqEffect eq;
         CompressorEffect compressor;
         TubeDriveEffect tubeDrive;
+        FuzzEffect fuzz;
         PumperEffect pumper;
     };
 

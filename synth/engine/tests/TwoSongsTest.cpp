@@ -370,6 +370,7 @@ TEST_CASE("after any silence a song sounds just as if it had been worked out all
         song.effects[0] = TrackFilter{.cutoff = Cutoff{40}, .resonance = Resonance{100}};
     }
     SUBCASE("with a tube drive") { song.effects[0] = TubeDrive{.drive = TubeDriveAmount{80}}; }
+    SUBCASE("with a fuzz") { song.effects[0] = Fuzz{.drive = FuzzDrive{80}, .fuzz = FuzzAmount{80}}; }
     SUBCASE("with an LFO")
     {
         song.instruments[0].controls["lfo_target"] = std::string("cutoff");

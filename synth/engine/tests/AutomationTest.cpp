@@ -88,6 +88,7 @@ TEST_CASE("every control changes on the first sample of its step, exactly as if 
 TEST_CASE("every setting of the effects and every send changes on the first sample of its step in the same way")
 {
     Song song = ringingSong();
+    song.effects[1] = Fuzz{.volume = FuzzVolume{6}};
     song.effects[2] = Reverb{};
     Eq eq; // As it comes into the rack, it changes nothing.
     for (EqBand& band : eq.bands)
@@ -98,6 +99,7 @@ TEST_CASE("every setting of the effects and every send changes on the first samp
     song.effects[6] = TubeDrive{.tone = TubeDriveTone{90}, .volume = TubeDriveVolume{6}};
     song.effects[7] = TrackFilter{};
     song.tracks[0].sends[0] = Volume{60};
+    song.tracks[0].sends[1] = Volume{100};
     song.tracks[0].sends[3] = Volume{50};
     song.tracks[0].sends[4] = Volume{100};
     song.tracks[1].sends[3] = Volume{100};
@@ -108,8 +110,8 @@ TEST_CASE("every setting of the effects and every send changes on the first samp
     std::vector<std::pair<std::string, ControlValue>> all{
         {"track.2.send_1", 50.0}, {"track.6.send_3", 80.0}, {"track.2.send_8", 100.0}};
     const std::map<std::string_view, std::string> places{
-        {"delay", "1"}, {"reverb", "3"}, {"eq", "4"}, {"compressor", "5"}, {"pumper", "6"}, {"tube_drive", "7"},
-        {"filter", "8"}};
+        {"delay", "1"}, {"fuzz", "2"}, {"reverb", "3"}, {"eq", "4"}, {"compressor", "5"}, {"pumper", "6"},
+        {"tube_drive", "7"}, {"filter", "8"}};
     for (const EffectControl& control : effectControls()) {
         if (control.kind == "maximizer") // Only Master can have one, and no note changes its effects yet.
             continue;

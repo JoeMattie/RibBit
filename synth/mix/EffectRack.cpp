@@ -91,6 +91,7 @@ void EffectRack::Passage::follow(const HeardEffect& wanted, const std::array<Hea
     followIfWanted<HeardEq>(eq, wanted, amounts);
     followIfWanted<HeardCompressor>(compressor, wanted, amounts);
     followIfWanted<HeardTubeDrive>(tubeDrive, wanted, amounts);
+    followIfWanted<HeardFuzz>(fuzz, wanted, amounts);
     followIfWanted<HeardPumper>(pumper, wanted, amounts);
 }
 
@@ -109,6 +110,8 @@ bool EffectRack::Passage::arriveInSilence(bool isQuiet)
     arriveIfQuiet(compressor);
     isQuiet = isQuiet && tubeDrive.isSilent();
     arriveIfQuiet(tubeDrive);
+    isQuiet = isQuiet && fuzz.isSilent();
+    arriveIfQuiet(fuzz);
     arriveIfQuiet(pumper);
     return isQuiet;
 }
@@ -123,6 +126,7 @@ void EffectRack::Passage::letThrough(const TrackBlocks& tracks,
     eq.letThrough(tracks, watchedEq);
     compressor.letThrough(tracks, shown, watchedCompressor);
     tubeDrive.letThrough(tracks);
+    fuzz.letThrough(tracks);
     pumper.letThrough(tracks, place, shown);
 }
 
@@ -133,6 +137,7 @@ void EffectRack::Passage::turnDown(float gain)
     eq.turnDown(gain);
     compressor.turnDown(gain);
     tubeDrive.turnDown(gain);
+    fuzz.turnDown(gain);
 }
 
 void EffectRack::Passage::forgetSound()

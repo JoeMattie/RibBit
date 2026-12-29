@@ -268,7 +268,8 @@ TEST_CASE("blocks of any size give the same effects while automation changes and
     song.effects[4] = Pumper{.sync = false};
     song.effects[5] = Pumper{};
     song.effects[6] = TubeDrive{.drive = TubeDriveAmount{10}};
-    std::fill_n(song.tracks[0].sends.begin() + 1, 6, Volume{50});
+    song.effects[7] = Fuzz{.drive = FuzzDrive{10}};
+    std::fill_n(song.tracks[0].sends.begin() + 1, 7, Volume{50});
     automation[{2, 2}].changes = {{"effect.1.reverb.length_ms", 3000.0}, {"effect.2.delay.left", 2.0}};
     automation[{2, 8}] = {.changes = {{"effect.1.reverb.length_ms", 200.0}, {"effect.1.reverb.low_cut", 900.0},
                                       {"effect.1.reverb.gap_steps", 0.2}, {"effect.1.reverb.volume", 60.0},
@@ -281,7 +282,9 @@ TEST_CASE("blocks of any size give the same effects while automation changes and
                                       {"effect.5.pumper.shape", 90.0}, {"effect.6.pumper.speed_steps", 3.0},
                                       {"effect.6.pumper.hold", 30.0}, {"effect.6.pumper.release", 20.0},
                                       {"effect.6.pumper.shift", -40.0}, {"effect.7.tube_drive.drive", 90.0},
-                                      {"effect.7.tube_drive.tone", 20.0}, {"effect.7.tube_drive.volume", -4.5}},
+                                      {"effect.7.tube_drive.tone", 20.0}, {"effect.7.tube_drive.volume", -4.5},
+                                      {"effect.8.fuzz.drive", 95.0}, {"effect.8.fuzz.fuzz", 80.0},
+                                      {"effect.8.fuzz.tone", 20.0}, {"effect.8.fuzz.volume", 3.5}},
                           .glide = true};
     const std::vector<float> whole = soundOf(song, 12 * step);
     CHECK(whole != soundOf(shortNoteWithEchoes(), 12 * step));
@@ -705,6 +708,11 @@ TEST_CASE("the first note has its effects as its automation note says from its f
         byHand.effects[0] = TubeDrive{.drive = TubeDriveAmount{80}};
         sendsByNote();
     }
+    SUBCASE("a send through a fuzz")
+    {
+        byHand.effects[0] = Fuzz{.drive = FuzzDrive{80}};
+        sendsByNote();
+    }
     SUBCASE("the settings of a pumper")
     {
         byHand.effects[0] = Pumper{.sync = false, .speed = PumperSpeed{65}, .depth = PumperDepth{100}};
@@ -881,7 +889,7 @@ TEST_CASE("a tube drive makes the tracks that go through it dirty, and changes n
     CHECK(soundOf(song, 2 * step) == dry);
 }
 
-TEST_CASE("no bass or lead of the app loses more than 6 dB in a tube drive, down to a fader at 30%")
+TEST_CASE("no bass or lead of the app loses more than 6 dB in a tube drive or a fuzz, down to a fader at 30%")
 {
     constexpr int noteFrames = 3 * step;
     constexpr int late = 96; // The limiter is 2 ms late.
@@ -913,10 +921,12 @@ TEST_CASE("no bass or lead of the app loses more than 6 dB in a tube drive, down
             CAPTURE(fader);
             song.tracks[0].volume = Volume{fader};
             const auto before = levelsOf(song);
-            for (const int drive : {40, 100}) {
-                CAPTURE(drive);
+            const std::array<Effect, 4> dirty{TubeDrive{.drive = TubeDriveAmount{40}},
+                TubeDrive{.drive = TubeDriveAmount{100}}, Fuzz{.drive = FuzzDrive{40}}, Fuzz{.drive = FuzzDrive{100}}};
+            for (std::size_t kind = 0; kind < dirty.size(); ++kind) {
+                CAPTURE(kind);
                 Song driven = song;
-                driven.effects[0] = TubeDrive{.drive = TubeDriveAmount{drive}};
+                driven.effects[0] = dirty[kind];
                 driven.tracks[0].sends[0] = Volume{100};
                 const auto after = levelsOf(driven);
                 for (std::size_t note = 0; note < pitches.size(); ++note) {
@@ -954,6 +964,47 @@ TEST_CASE("each Play out of silence sounds the same through a tube drive")
 {
     Song song = shortNoteWithEchoes();
     song.effects[0] = TubeDrive{.drive = TubeDriveAmount{100}};
+    Playing playing(song);
+    playing.player.play(startOfSong(song));
+    const std::vector<float> first = playing.record(2 * step);
+    playing.player.stop();
+    playing.record(4 * step);
+    REQUIRE(playing.player.isSilent());
+    playing.player.play(startOfSong(song));
+    CHECK(playing.record(2 * step) == first);
+}
+
+TEST_CASE("a fuzz changes the tracks that go through it, before all echoes, and no sample of the others")
+{
+    Song song = shortNoteWithEchoes();
+    const Effect echoes = song.effects[0];
+    song.effects.fill(NoEffect{});
+    const std::vector<float> dry = soundOf(song, 2 * step);
+    Fuzz fuzz{.drive = FuzzDrive{100}, .volume = FuzzVolume{FuzzVolume::lowest}};
+    song.effects[4] = fuzz;
+    song.tracks[1].sends[4] = Volume{100};
+    CHECK(soundOf(song, 2 * step) == dry);
+    song.tracks[0].sends[4] = Volume{100};
+    CHECK(soundOf(song, 2 * step) != dry);
+    fuzz.isOn = false;
+    song.effects[4] = fuzz;
+    CHECK(soundOf(song, 2 * step) == dry);
+
+    song.effects[0] = echoes;
+    const auto firstEcho = [&] {
+        const std::vector<float> sound = soundOf(song, 5 * step);
+        return loudest(std::span(sound).last(step));
+    };
+    const float before = firstEcho();
+    fuzz.isOn = true;
+    song.effects[4] = fuzz;
+    CHECK(firstEcho() < 0.7f * before);
+}
+
+TEST_CASE("each Play out of silence sounds the same through a fuzz")
+{
+    Song song = shortNoteWithEchoes();
+    song.effects[0] = Fuzz{.drive = FuzzDrive{100}, .fuzz = FuzzAmount{100}};
     Playing playing(song);
     playing.player.play(startOfSong(song));
     const std::vector<float> first = playing.record(2 * step);

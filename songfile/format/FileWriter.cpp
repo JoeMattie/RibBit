@@ -44,6 +44,8 @@ int versionFor(const Effect& effect)
         return eqVersion;
     if (std::holds_alternative<TubeDrive>(effect))
         return tubeDriveVersion;
+    if (std::holds_alternative<Fuzz>(effect))
+        return fuzzVersion;
     if (std::holds_alternative<Pumper>(effect))
         return pumperVersion;
     if (std::holds_alternative<Maximizer>(effect))
@@ -75,6 +77,7 @@ private:
     void writeEffect(const Compressor& compressor);
     void writeEffect(const Eq& eq);
     void writeEffect(const TubeDrive& drive);
+    void writeEffect(const Fuzz& fuzz);
     void writeEffect(const Pumper& pumper);
     void writeEffect(const Maximizer& maximizer);
     void writeInstrument(int number, const Instrument& sound, bool arpIsPlayed);
@@ -342,6 +345,19 @@ void FileWriter::writeEffect(const TubeDrive& drive)
     whole("tone", drive.tone.value());
     json.name("volume");
     json.number(drive.volume.value() / 2.0);
+    json.endObject();
+}
+
+void FileWriter::writeEffect(const Fuzz& fuzz)
+{
+    writeKind("fuzz", fuzz.isOn);
+    json.name("settings");
+    json.beginObject();
+    whole("drive", fuzz.drive.value());
+    whole("fuzz", fuzz.fuzz.value());
+    whole("tone", fuzz.tone.value());
+    json.name("volume");
+    json.number(fuzz.volume.value() / 2.0);
     json.endObject();
 }
 
