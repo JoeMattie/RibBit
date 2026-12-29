@@ -1,4 +1,4 @@
-#include "EqSpectrum.h"
+#include "HeardTones.h"
 #include "LevelMeters.h"
 #include "core/model/Eq.h"
 #include "synth/instruments/WaveTable.h"
@@ -30,7 +30,7 @@ public:
         : tonesPerHertz(static_cast<double>(sound.left.size()) / sampleRate), decibels(sound.left.size() / 2 + 1)
     {
         const auto size = sound.left.size();
-        static const auto window = softEdges(WatchedEq::mostFrames);
+        static const auto window = softEdges(WatchedSound::mostFrames);
         const auto stride = window.size() / size; // A shorter piece takes every second or fourth value of it, or fewer.
         jassert(stride * size == window.size());
         // Both sides go through together. Afterwards, a tone and its mirror image hold the power of both.
@@ -61,7 +61,7 @@ private:
     {
         const auto below = static_cast<size_t>(place);
         if (below + 1 >= decibels.size())
-            return EqSpectrum::bottom; // Such high tones do not exist at this sample rate.
+            return HeardTones::bottom; // Such high tones do not exist at this sample rate.
         return std::lerp(decibels[below], decibels[below + 1], static_cast<float>(place - std::floor(place)));
     }
 
@@ -74,10 +74,10 @@ size_t framesOfPicture(double sampleRate)
 {
     constexpr size_t fewest = 4096; // Or the bass gets coarse at a low rate, as of a headset with a microphone.
     const auto betweenPictures = static_cast<size_t>(sampleRate / meterPicturesPerSecond);
-    return std::clamp(std::bit_ceil(betweenPictures), fewest, WatchedEq::mostFrames);
+    return std::clamp(std::bit_ceil(betweenPictures), fewest, WatchedSound::mostFrames);
 }
 
-EqSpectrum::Levels levelsOfNewest(const WatchedEq& sound, double sampleRate)
+HeardTones::Levels levelsOfNewest(const WatchedSound& sound, double sampleRate)
 {
     std::vector<float> left(framesOfPicture(sampleRate)), right(left.size());
     sound.copyNewest({left, right});
@@ -85,16 +85,16 @@ EqSpectrum::Levels levelsOfNewest(const WatchedEq& sound, double sampleRate)
 
     constexpr double lowest = EqFrequency::lowest, highest = EqFrequency::highest;
     const auto hertzAt = [](int column) {
-        return lowest * std::pow(highest / lowest, static_cast<double>(column) / EqSpectrum::columnCount);
+        return lowest * std::pow(highest / lowest, static_cast<double>(column) / HeardTones::columnCount);
     };
-    EqSpectrum::Levels levels;
-    for (int column = 0; column < EqSpectrum::columnCount; ++column)
+    HeardTones::Levels levels;
+    for (int column = 0; column < HeardTones::columnCount; ++column)
         levels[static_cast<size_t>(column)] = tones.loudestBetween(hertzAt(column), hertzAt(column + 1));
     return levels;
 }
 } // namespace
 
-bool EqSpectrum::update(const WatchedEq& sound, double sampleRate, Clock::time_point now, double delaySeconds)
+bool HeardTones::update(const WatchedSound& sound, double sampleRate, Clock::time_point now, double delaySeconds)
 {
     const auto frames = sound.framesHeard();
     if (std::exchange(framesSeen, frames) != frames) // Without new sound, the old one must not stay.

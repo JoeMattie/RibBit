@@ -10,6 +10,7 @@
 #include <cmath>
 #include <complex>
 #include <cstddef>
+#include <cstdint>
 #include <functional>
 #include <numbers>
 #include <random>
@@ -257,6 +258,61 @@ TEST_CASE("each track goes through by its own amount, and that part is no longer
                 std::abs(mixed.right(track)[frame] - right)});
         }
     CHECK(furthest < 0.000001f);
+}
+
+TEST_CASE("the screen gets what comes out of the filter, each track by its amount, and nothing heard changes")
+{
+    constexpr int frames = 4000; // More than one step, and no more than can be copied.
+    constexpr double seconds = frames / sampleRate;
+    Tracks all(seconds), unwatched(seconds), watched(seconds);
+    for (Tracks* tracks : {&all, &unwatched, &watched})
+        fillWithNoise(*tracks);
+    const TrackFilter filter{.type = Type::high, .cutoff = Cutoff{40}, .resonance = Resonance{60}};
+    Amounts amounts{};
+    amounts[1] = {0.25f};
+    amounts[15] = {1};
+    FilterEffect first(sampleRate), second(sampleRate), third(sampleRate);
+    run(first, all, filter, allTracks(1));
+    run(second, unwatched, filter, amounts);
+    WatchedSound screen;
+    for (int done = 0; done < frames; done += 250) {
+        third.follow(asHeard(filter), amounts);
+        third.letThrough(watched.part(done, 250), &screen);
+    }
+    for (std::size_t track = 0; track < amounts.size(); ++track) {
+        CHECK(copyOf(watched.left(track)) == copyOf(unwatched.left(track)));
+        CHECK(copyOf(watched.right(track)) == copyOf(unwatched.right(track)));
+    }
+
+    CHECK(screen.framesHeard() == frames);
+    std::vector<float> left(frames), right(left);
+    screen.copyNewest({left, right});
+    float furthest = 0;
+    for (std::size_t frame = 0; frame < left.size(); ++frame)
+        furthest = std::max({furthest,
+            std::abs(left[frame] - 0.25f * all.left(1)[frame] - all.left(15)[frame]),
+            std::abs(right[frame] - 0.25f * all.right(1)[frame] - all.right(15)[frame])});
+    CHECK(furthest < 0.00001f);
+    CHECK(loudest(left) > 0.1f);
+}
+
+TEST_CASE("the screen gets silence from a filter in a pause, and nothing from one that no track goes through")
+{
+    FilterEffect effect(sampleRate);
+    Tracks tracks(0.05);
+    WatchedSound screen;
+    effect.follow(asHeard(TrackFilter{}), {});
+    effect.letThrough(tracks.blocks(), &screen);
+    CHECK(screen.framesHeard() == 0);
+
+    FilterEffect other(sampleRate);
+    other.follow(asHeard(TrackFilter{}), onlyTrack(3));
+    other.letThrough(tracks.blocks(), &screen);
+    CHECK(screen.framesHeard() == static_cast<std::uint64_t>(tracks.frames));
+    std::vector<float> left(100, 1), right(left);
+    screen.copyNewest({left, right});
+    CHECK(loudest(left) == 0);
+    CHECK(loudest(right) == 0);
 }
 
 TEST_CASE("two filters one after the other leave what both let through")
@@ -521,9 +577,11 @@ TEST_CASE("the filter takes no memory on the sound thread")
     Tracks tracks(0.1);
     fillWithNoise(tracks);
     const TrackBlocks blocks = tracks.blocks();
+    WatchedSound screen;
     const std::size_t before = allocationsOnThisThread();
     effect.follow(asHeard(TrackFilter{}), allTracks(0.5f));
     effect.letThrough(blocks);
+    effect.letThrough(blocks, &screen);
     effect.follow(asHeard(TrackFilter{.type = Type::high, .cutoff = Cutoff{50}}), allTracks(1));
     effect.letThrough(blocks);
     effect.leave();

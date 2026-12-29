@@ -149,7 +149,7 @@ Levels Mixer::mix(const MixSettings& settings,
         earlier,
         settings.rack,
         settings.place,
-        settings.onScreen.eq,
+        settings.onScreen.sound,
         settings.onScreen.compressors,
         settings.onScreen.compressor);
 

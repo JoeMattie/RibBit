@@ -63,7 +63,7 @@ void EffectRack::filter(const TrackBlocks& tracks,
     const TrackBlocks& earlier,
     const HeardRack& wanted,
     const std::optional<PlaceInPattern>& place,
-    WatchedEq* watchedEq,
+    WatchedSound* watchedSound,
     WatchedPlaces* watchedCompressors,
     WatchedCompressor* watchedCompressor)
 {
@@ -76,7 +76,7 @@ void EffectRack::filter(const TrackBlocks& tracks,
         passage.follow(wanted.effects[number], amounts);
         if (startsAfresh)
             isQuiet = passage.arriveInSilence(isQuiet);
-        const bool isEqOnScreen = watchedEq != nullptr && watchedEq->isWatched(number);
+        const bool isSoundOnScreen = watchedSound != nullptr && watchedSound->isWatched(number);
         const bool isCompressorOnScreen = watchedCompressor != nullptr && watchedCompressor->isWatched(number);
         // One that is switched off or taken out still lets go, but does nothing any more to what is heard.
         const bool showsSquash =
@@ -84,7 +84,7 @@ void EffectRack::filter(const TrackBlocks& tracks,
         Squash squash;
         passage.letThrough(tracks,
             place,
-            isEqOnScreen ? watchedEq : nullptr,
+            isSoundOnScreen ? watchedSound : nullptr,
             showsSquash ? &squash : nullptr,
             isCompressorOnScreen ? watchedCompressor : nullptr);
         if (watchedCompressors != nullptr)
@@ -127,12 +127,13 @@ bool EffectRack::Passage::arriveInSilence(bool isQuiet)
 
 void EffectRack::Passage::letThrough(const TrackBlocks& tracks,
     const std::optional<PlaceInPattern>& place,
-    WatchedEq* watchedEq,
+    WatchedSound* watchedSound,
     Squash* shown,
     WatchedCompressor* watchedCompressor)
 {
-    filter.letThrough(tracks);
-    eq.letThrough(tracks, watchedEq);
+    // While one of the two takes the place of the other, the picture gets a short piece of each in turn.
+    filter.letThrough(tracks, watchedSound);
+    eq.letThrough(tracks, watchedSound);
     compressor.letThrough(tracks, shown, watchedCompressor);
     tubeDrive.letThrough(tracks);
     pumper.letThrough(tracks, place, shown);

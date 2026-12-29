@@ -178,7 +178,7 @@ Levels SongPlayer::renderSlice(
         .stepFrames = stepFrames,
         .masterEffects = isAutomated ? heard.masterEffects() : chainOf(saved.masterEffects),
         .place = placeSince(saved, out.frames()),
-        .onScreen = {.eq = watchedEq,
+        .onScreen = {.sound = watchedSound,
             .compressors = compressorsToShow(),
             .compressor = hasNotes() ? watchedCompressor : nullptr,
             .reverbs = ifOnScreen(watchedReverbs),
