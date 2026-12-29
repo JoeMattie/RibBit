@@ -11,6 +11,7 @@
 #include <map>
 #include <set>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -159,31 +160,47 @@ std::vector<ControlValue> valuesInNotes(const Song& song, int place, const Effec
     return values;
 }
 
-/// For each place, which tracks the effect there listens to at some time in the song, as in core/model/Sidechain.h.
-/// Empty for an effect that listens to none.
+/// What this setting of the effect in this place is at some time in the song.
+std::set<int> valuesAtSomeTime(const Song& song, int place, std::string_view setting, int inSong)
+{
+    std::set<int> found{inSong};
+    for (const EffectControl& control : effectControls())
+        if (control.setting == setting && control.valueIn(effectAt(song, place)))
+            for (const ControlValue& stored : valuesInNotes(song, place, control))
+                if (const auto value = control.from(stored))
+                    found.insert(*value);
+    return found;
+}
+
+/// Whether the effect in this place goes by how loud all is that goes through it, as long as it has no Sidechain.
+bool hearsWhatGoesThrough(const Song& song, int place)
+{
+    return std::holds_alternative<Compressor>(effectAt(song, place));
+}
+
+/// For each place, the Sidechains that the effect there has at some time in the song. 0 is for what goes through it.
+/// Empty for an effect that listens to nothing.
 using Sidechains = std::array<std::set<int>, allEffectPlaceCount>;
 
 Sidechains sidechainsIn(const Song& song)
 {
     Sidechains all;
-    for (int place = 0; place < allEffectPlaceCount; ++place)
-        for (const EffectControl& control : effectControls()) {
-            const auto inSong = control.setting == "sidechain" ? control.valueIn(effectAt(song, place)) : std::nullopt;
-            if (!inSong)
-                continue;
-            auto& found = all[static_cast<std::size_t>(place)];
-            found.insert(*inSong);
-            for (const ControlValue& stored : valuesInNotes(song, place, control))
-                if (const auto value = control.from(stored))
-                    found.insert(*value);
-        }
+    for (int place = 0; place < allEffectPlaceCount; ++place) {
+        const Sidechain* inSong = sidechainOf(effectAt(song, place));
+        if (inSong == nullptr)
+            continue;
+        auto& found = all[static_cast<std::size_t>(place)];
+        found = valuesAtSomeTime(song, place, "sidechain", inSong->value());
+        if (!hearsWhatGoesThrough(song, place))
+            found.erase(0);
+    }
     return all;
 }
 
-/// Whether an effect listens to this track, which is never heard itself, and turns down one that is. With a Sidechain,
-/// it hears that track also when it is silent. Without one, only a compressor hears anything: what goes through, also
-/// from a group at 0.
-bool squashesOthers(std::size_t track, const Song& song, const Sidechains& sidechains, const Faders& faders)
+/// Whether an effect listens to this track, which is never heard itself, and changes how one that is heard sounds. With
+/// a Sidechain, it hears that track also when it is silent. Without one, it can hear what goes through, also from a
+/// group at 0.
+bool changesOthers(std::size_t track, const Sidechains& sidechains, const Faders& faders)
 {
     const bool isSilent = silentOnTheirOwn(faders)[track];
     const auto unheard = neverHeardTracks(faders);
@@ -196,10 +213,8 @@ bool squashesOthers(std::size_t track, const Song& song, const Sidechains& sidec
                 return !unheard[each];
             return rack == rackOfGroup(static_cast<int>(each) / tracksInPattern);
         };
-        const bool hearsWhatGoesThrough =
-            std::holds_alternative<Compressor>(effectAt(song, place)) && !isSilent && goesThrough(track);
         const auto hearsIt = [&](int sidechain) {
-            return sidechain > 0 ? track == static_cast<std::size_t>(sidechain - 1) : hearsWhatGoesThrough;
+            return sidechain > 0 ? track == static_cast<std::size_t>(sidechain - 1) : !isSilent && goesThrough(track);
         };
         if (std::ranges::none_of(sidechains[static_cast<std::size_t>(place)], hearsIt))
             continue;
@@ -217,7 +232,7 @@ std::array<bool, trackCount> idleTracks(const Song& song)
     const Sidechains sidechains = sidechainsIn(song);
     auto idle = neverHeardTracks(faders);
     for (std::size_t track = 0; track < idle.size(); ++track)
-        idle[track] = idle[track] && !squashesOthers(track, song, sidechains, faders);
+        idle[track] = idle[track] && !changesOthers(track, sidechains, faders);
     return idle;
 }
 
