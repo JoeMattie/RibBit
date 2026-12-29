@@ -127,6 +127,10 @@ void EffectChain::letThrough(StereoBlock sound,
         framesLate += framesLateAfter(wanted[number]);
         if (onScreen.gates != nullptr)
             onScreen.gates->show(onScreenNumber, opening.most, opening.last);
+        if (onScreen.cutoffs != nullptr) {
+            const float cutoff = place.passage.filter.cutoffNow();
+            onScreen.cutoffs->show(onScreenNumber, cutoff, cutoff);
+        }
         follow(place, wanted[number]);
         const bool showsDelay = onScreen.delays != nullptr && std::holds_alternative<HeardDelay>(wanted[number]);
         LoudnessOfSides intoDelay;

@@ -67,6 +67,7 @@ void EffectRack::filter(const TrackBlocks& tracks,
     WatchedPlaces* watchedGates,
     WatchedPlaces* watchedReverbs,
     WatchedPlaces* watchedLoudnessIn,
+    WatchedPlaces* watchedCutoffs,
     WatchedRounds* watchedRounds,
     const Sidechains& sidechains)
 {
@@ -106,6 +107,10 @@ void EffectRack::filter(const TrackBlocks& tracks,
             watchedCompressors->show(number, squash.most, squash.last);
         if (watchedGates != nullptr)
             watchedGates->show(number, opening.most, opening.last);
+        if (watchedCutoffs != nullptr) {
+            const float cutoff = passage.filter.cutoffNow();
+            watchedCutoffs->show(number, cutoff, cutoff);
+        }
         if (hasAmpOnScreen)
             watchedReverbs->show(number, loudestOfAmp / fullLevel, loudestOfAmp / fullLevel);
         places[number].passageOfSongBefore.letThrough(earlier, std::nullopt); // That song stands still.

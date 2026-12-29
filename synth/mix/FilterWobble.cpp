@@ -71,7 +71,7 @@ float FilterWobble::next(const std::optional<PlaceInPattern>& place, int frame, 
     value = jumps ? aim : value + std::clamp(aim - value, -mostPerFrame, mostPerFrame);
     jumps = false;
     const float octaves = amount.next() * static_cast<float>(value);
-    if (!place && quietFrames == framesUntilRest)
+    if (!place && isAtRest())
         rest();
     return octaves;
 }

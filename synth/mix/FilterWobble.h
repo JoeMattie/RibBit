@@ -43,6 +43,9 @@ public:
     /// Nobody hears it now, so it is at once where it should be when somebody does again.
     void rest();
 
+    /// Whether the next sound begins a new wave, unless the song plays.
+    bool isAtRest() const { return quietFrames == framesUntilRest; }
+
 private:
     /// A moment in a wave, in the direction in which it goes.
     struct Moment {
