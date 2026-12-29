@@ -210,6 +210,7 @@ int kindOfOwner(Owner owner)
     case Owner::track:
     case Owner::ownTrack:
     case Owner::trackGroup:
+    case Owner::ownTrackGroup:
         return 1;
     case Owner::effect:
         return 2;
