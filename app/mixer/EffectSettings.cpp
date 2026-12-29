@@ -330,6 +330,23 @@ EffectKind tubeDrive()
     return kind;
 }
 
+EffectKind fuzz()
+{
+    return {
+        "Fuzz",
+        Fuzz{},
+        {
+            {{setting<&Fuzz::drive>(
+                "drive", "Drive", "How hard the sound is cut off. At 0%, it stays as it was", percent)}},
+            {{setting<&Fuzz::fuzz>(
+                "fuzz", "Fuzz", "From tight to torn. With more of it, a fading note spits and breaks off", percent)}},
+            {{setting<&Fuzz::tone>("tone", "Tone", "How bright the buzz is", percent)}},
+            {{setting<&Fuzz::volume>("volume", "Volume",
+                                     "How loud it comes out. More Drive alone hardly makes it louder", gainText)}},
+        },
+        "Tracks go through this effect"};
+}
+
 juce::String signedPercent(int amount)
 {
     const auto sign = amount > 0 ? juce::String{"+"} : amount < 0 ? juce::String::charToString(0x2212) : juce::String{};
@@ -460,8 +477,8 @@ std::shared_ptr<const PedalDesign> pedalOf(const EffectKind& kind)
 
 const std::vector<EffectKind>& effectKinds()
 {
-    static const std::vector<EffectKind> kinds{delay(),      reverb(),    filter(), eq(),
-                                               compressor(), tubeDrive(), pumper(), maximizer()};
+    static const std::vector<EffectKind> kinds{delay(),      reverb(),    filter(), eq(),    compressor(),
+                                               tubeDrive(), fuzz(),      pumper(), maximizer()};
     return kinds;
 }
 

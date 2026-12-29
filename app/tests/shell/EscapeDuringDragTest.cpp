@@ -210,6 +210,7 @@ TEST_CASE("Escape brings back a setting of an effect exactly, also from between 
     const Compressor compressor{CompressorThreshold{-23}, CompressorRatio{7}, CompressorAttack{43},
                                 CompressorRelease{678}, CompressorGain{15}};
     const TubeDrive drive{TubeDriveAmount{23}, TubeDriveTone{34}, TubeDriveVolume{-5}};
+    const Fuzz fuzz{FuzzDrive{23}, FuzzAmount{34}, FuzzTone{45}, FuzzVolume{-5}};
     const std::vector<std::pair<const char*, Effect>> boxes{
         {"Band 2 Frequency", eq},
         {"Band 2 Gain", eq},
@@ -225,6 +226,10 @@ TEST_CASE("Escape brings back a setting of an effect exactly, also from between 
         {"FX 4 Tube drive Drive", drive},
         {"FX 4 Tube drive Tone", drive},
         {"FX 4 Tube drive Volume", drive},
+        {"FX 4 Fuzz Drive", fuzz},
+        {"FX 4 Fuzz Fuzz", fuzz},
+        {"FX 4 Fuzz Tone", fuzz},
+        {"FX 4 Fuzz Volume", fuzz},
     };
     for (const auto& [name, effect] : boxes)
         for (const bool comesBack : {false, true}) {

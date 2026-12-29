@@ -31,6 +31,7 @@ const juce::StringArray settingNames{"Left", "Right", "Repeats", "High cut", "Vo
 const juce::StringArray reverbSettingNames{"Length", "Gap", "Low cut", "High cut", "Volume"};
 const juce::StringArray compressorSettingNames{"Threshold", "Ratio", "Attack", "Release", "Gain"};
 const juce::StringArray tubeDriveSettingNames{"Drive", "Tone", "Volume"};
+const juce::StringArray fuzzSettingNames{"Drive", "Fuzz", "Tone", "Volume"};
 const juce::StringArray pumperSettingNames{"Depth", "Attack", "Hold", "Release", "Shape", "Shift"}; // Beside Speed.
 
 juce::String textOf(mixer::SliderBox& box)
@@ -202,6 +203,7 @@ TEST_CASE("one notch of the wheel changes Gap in milliseconds by 5, and all else
     rig.add("Filter", 3);
     rig.add("Compressor", 4);
     rig.add("Tube drive", 5);
+    rig.add("Fuzz", 6);
     const auto check = [&](mixer::SliderBox& box, int step) {
         CAPTURE(box.getTitle());
         FaderMouse mouse{box};
@@ -224,6 +226,8 @@ TEST_CASE("one notch of the wheel changes Gap in milliseconds by 5, and all else
         check(rig.setting(4, name, "Compressor"), 1);
     for (const auto& name : tubeDriveSettingNames)
         check(rig.setting(5, name, "Tube drive"), 1);
+    for (const auto& name : fuzzSettingNames)
+        check(rig.setting(6, name, "Fuzz"), 1);
 }
 
 TEST_CASE("a box with a larger step for the wheel goes to the next multiple of it, and an arrow key still by 1")
@@ -561,6 +565,60 @@ TEST_CASE("each setting of a tube drive changes only what it is called, and one 
     check("Volume", "+12.0 dB", expected);
 }
 
+TEST_CASE("a fuzz from the list of the plus has its usual settings, and Undo takes it out again")
+{
+    EffectsRig rig;
+    rig.add("Fuzz", 6);
+    CHECK(rig.effect(6) == Effect{Fuzz{}});
+    CHECK(rig.remove(6).isVisible());
+    CHECK(rig.onButton(6).getToggleState());
+    CHECK(rig.send(1, 6).isEnabled());
+    CHECK(rig.send(1, 6).getTooltip().contains("Tracks go through this effect"));
+    juce::StringArray texts;
+    for (const auto& name : fuzzSettingNames) {
+        CHECK(rig.isShown(rig.setting(6, name, "Fuzz")));
+        texts.add(textOf(rig.setting(6, name, "Fuzz")));
+    }
+    CHECK(texts.joinIntoString(", ") == "70%, 30%, 60%, 0.0 dB");
+
+    rig.app.workspace.undo();
+    rig.deliverChanges();
+    CHECK(rig.effect(6) == Effect{NoEffect{}});
+    CHECK(rig.plus(6).isVisible());
+    CHECK_FALSE(rig.isShown(rig.setting(6, "Drive", "Fuzz")));
+}
+
+TEST_CASE("each setting of a fuzz changes only what it is called, and one drag is one step to undo")
+{
+    EffectsRig rig;
+    const Fuzz before{FuzzDrive{20}, FuzzAmount{30}, FuzzTone{40}, FuzzVolume{-5}};
+    REQUIRE(rig.app.workspace.change(setEffect(0, before)));
+    rig.deliverChanges();
+    const auto check = [&](const juce::String& name, const juce::String& text, const Fuzz& expected) {
+        CAPTURE(name);
+        auto& box = rig.setting(1, name, "Fuzz");
+        FaderMouse{box}.drag(-500.0f);
+        rig.deliverChanges();
+        CHECK(rig.effect(1) == Effect{expected});
+        CHECK(textOf(box) == text);
+        rig.app.workspace.undo();
+        rig.deliverChanges();
+        CHECK(rig.effect(1) == Effect{before});
+    };
+    Fuzz expected = before;
+    expected.drive = FuzzDrive{100};
+    check("Drive", "100%", expected);
+    expected = before;
+    expected.fuzz = FuzzAmount{100};
+    check("Fuzz", "100%", expected);
+    expected = before;
+    expected.tone = FuzzTone{100};
+    check("Tone", "100%", expected);
+    expected = before;
+    expected.volume = FuzzVolume{24};
+    check("Volume", "+12.0 dB", expected);
+}
+
 TEST_CASE("Attack and Release show any time of a song exactly, and a double-click brings back the usual one")
 {
     EffectsRig rig;
@@ -700,8 +758,8 @@ TEST_CASE("an effect that comes back while the list is open is not written over"
 TEST_CASE("every setting shows again what it has set")
 {
     const std::vector<Effect> effects{Delay{},      Reverb{},    Reverb{.gapSync = true}, TrackFilter{},
-                                      Compressor{}, TubeDrive{}, Pumper{},                Pumper{.sync = false},
-                                      Maximizer{}};
+                                      Compressor{}, TubeDrive{}, Fuzz{},                  Pumper{},
+                                      Pumper{.sync = false},     Maximizer{}};
     for (const auto& effect : effects) {
         const auto* kind = mixer::kindOf(effect);
         REQUIRE(kind != nullptr);
@@ -826,6 +884,7 @@ TEST_CASE("every box lies in its part of the mixer, and none covers another")
     for (int place = 2; place <= effectPlaceCount; ++place)
         rig.add(place == 8       ? "Compressor"
                 : place == 7     ? "Tube drive"
+                : place == 6     ? "Fuzz"
                 : place > 4      ? "Filter"
                 : place % 2 == 0 ? "Reverb"
                                  : "Delay",
@@ -856,8 +915,8 @@ TEST_CASE("every box lies in its part of the mixer, and none covers another")
     // Each track has a fader, a number, MUTE and SOLO beside its sends, and Master the first two and its places. The
     // name of each place leads to its effect, because not all of them are in view.
     CHECK(check(rig.board()) == trackCount * (effectPlaceCount + 4) + 2 + chainPlaceCount + effectPlaceCount);
-    // Two delays, two reverbs with Sync, two filters with three types, a tube drive, and a compressor with its glass
-    // and Edit. Each has On and Remove.
+    // Two delays, two reverbs with Sync, a filter with three types, a fuzz, a tube drive, and a compressor with its
+    // glass and Edit. Each has On and Remove.
     auto& allOnShelf = *test::find<mixer::EffectCard>(*rig.panel, "FX 1").getParentComponent();
-    CHECK(check(allOnShelf) == 2 * 7 + 2 * 8 + 2 * 7 + 5 + 9);
+    CHECK(check(allOnShelf) == 2 * 7 + 2 * 8 + 7 + 6 + 5 + 9);
 }

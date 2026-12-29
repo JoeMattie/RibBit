@@ -260,6 +260,22 @@ TEST_CASE("pictures of the mixer with a tube drive beside other effects")
     keepToLookAt(test::find<mixer::EffectCard>(page, "FX 4"), "tube-drive-alone-off", 4.0f);
 }
 
+TEST_CASE("pictures of the mixer with a fuzz beside other effects")
+{
+    AppLook look;
+    test::Rig rig;
+    PageView page{rig.model};
+    REQUIRE(rig.app.workspace.openSong(songToMix()).ok());
+    for (const auto& command : {setEffect(0, Fuzz{}), setEffect(1, TubeDrive{}), setEffect(2, Fuzz{.isOn = false}),
+                                setSend(0, 0, Volume{100}), setSend(4, 1, Volume{35})})
+        REQUIRE(rig.app.workspace.change(command));
+    buttonWithText(page, "Mixer").onClick();
+    for (const auto& size : windowSizes) {
+        page.setSize(size.x, size.y);
+        keepToLookAt(page, "mixer-fuzz-" + juce::String(size.x) + "x" + juce::String(size.y));
+    }
+}
+
 TEST_CASE("the faint 0% beside an effect that no track uses can be read in every skin, and is paler than an amount")
 {
     AppLook look;
