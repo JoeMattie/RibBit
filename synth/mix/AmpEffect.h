@@ -6,6 +6,8 @@
 #include "synth/mix/TrackBuffers.h"
 #include "synth/mix/TracksInLanes.h"
 
+#include <array>
+
 namespace iconsequence {
 
 /// The sound of an Amp. Each track goes through an amp of its own, and what goes through is no longer heard without it.
@@ -32,8 +34,8 @@ public:
     /// sample that comes out of one of the amps, without what goes past it, and changes nothing of the sound.
     void letThrough(const TrackBlocks& tracks, float* loudest = nullptr);
 
-    /// All tracks are this much quieter from now on, and it makes them as dirty as before.
-    void turnDown(float gainOfAll);
+    /// Each track is this much quieter from now on, and it makes them as dirty as before.
+    void turnDown(const std::array<float, trackCount>& gains);
 
     /// If not, nobody can hear what changes in it.
     bool isAnyUsed() const;

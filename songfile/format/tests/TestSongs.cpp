@@ -734,6 +734,35 @@ std::string songWithSavedSound()
                 "  \"savedSounds\": [\n    " + sound + "\n  ],\n" + patterns);
 }
 
+std::string songWithTrackGroups()
+{
+    const std::string number = "\"formatVersion\": ";
+    return with(with(sampleSong(), number + "2", number + std::to_string(trackGroupsVersion)), "  \"master\": {",
+        R"(  "trackGroups": [
+    {
+      "volume": 100,
+      "mute": false,
+      "solo": false
+    },
+    {
+      "volume": 37,
+      "mute": true,
+      "solo": false
+    },
+    {
+      "volume": 0,
+      "mute": false,
+      "solo": true
+    },
+    {
+      "volume": 99,
+      "mute": true,
+      "solo": true
+    }
+  ],
+  "master": {)");
+}
+
 std::string withoutAppVersion(const std::string& text)
 {
     const std::size_t start = text.find("  \"savedBy\"");
@@ -781,6 +810,9 @@ Song randomSong(std::mt19937& random)
     }
     if (dice.oneIn(2))
         addRandomEffects(dice, song);
+    if (dice.oneIn(2))
+        for (TrackGroupSettings& group : song.trackGroups)
+            group = {.volume = Volume(dice.from(0, 100)), .mute = dice.oneIn(4), .solo = dice.oneIn(4)};
     return song;
 }
 

@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <array>
 #include <cstddef>
+#include <functional>
 #include <span>
 
 namespace iconsequence {
@@ -28,8 +29,9 @@ public:
 
     /// `levelOfZero` is what a person sees as 0 dB. For tracks, it is fullLevel.
     TracksInLanes(double sampleRate, float levelOfZero)
-        : moveFrames(static_cast<int>(moveSeconds * sampleRate)), full(levelOfZero), allRates(sampleRate)
+        : moveFrames(static_cast<int>(moveSeconds * sampleRate)), allRates(sampleRate)
     {
+        full.fill(levelOfZero);
     }
 
     const Rates& rates() const { return allRates; }
@@ -92,8 +94,11 @@ public:
         }
     }
 
-    /// All tracks are this much quieter from now on, and it treats them as before.
-    void turnDown(float gain) { full *= gain; }
+    /// Each track is this much quieter from now on, and it treats them as before.
+    void turnDown(const std::array<float, trackCount>& gains)
+    {
+        std::ranges::transform(full, gains, full.begin(), std::multiplies{});
+    }
 
     /// Whether nothing would come any more without a new sound.
     bool isSilent() const
@@ -183,11 +188,12 @@ private:
         if (!isNeeded)
             return; // Silence would come out.
 
-        const float toFull = full > 0 ? 1 / full : 0.0f;
         typename Row::Stretch lanes;
         for (std::size_t n = 0; n < tracksInRow; ++n) {
             const Way& way = stretch.ways[firstTrack + n];
             const StereoBlock& track = stretch.tracks[firstTrack + n];
+            const float level = full[firstTrack + n];
+            const float toFull = level > 0 ? 1 / level : 0.0f;
             for (std::size_t frame = 0; way.isUsed && frame < stretch.frames; ++frame) {
                 lanes.sounds[frame][2 * n] = toFull * track.left[frame];
                 lanes.sounds[frame][2 * n + 1] = toFull * track.right[frame];
@@ -208,8 +214,8 @@ private:
             for (std::size_t frame = 0; way.isUsed && frame < stretch.frames; ++frame) {
                 if ((comesLate ? way.inside[frame] : way.amount[frame]) == 0)
                     continue; // Its samples stay as they are.
-                track.left[frame] = full * lanes.sounds[frame][2 * n];
-                track.right[frame] = full * lanes.sounds[frame][2 * n + 1];
+                track.left[frame] = full[firstTrack + n] * lanes.sounds[frame][2 * n];
+                track.right[frame] = full[firstTrack + n] * lanes.sounds[frame][2 * n + 1];
             }
         }
     }
@@ -217,7 +223,7 @@ private:
     int moveFrames;
     bool isNew = true;
     bool isIn = false; ///< If not, an amount comes all the way from 0, also while it slides.
-    float full; ///< The level that counts as 0 dB. Lower after turnDown().
+    std::array<float, trackCount> full; ///< The level of each track that counts as 0 dB. Lower after turnDown().
 
     /// 1 as soon as anything of a track goes through.
     std::array<SmoothGain, trackCount> inside;

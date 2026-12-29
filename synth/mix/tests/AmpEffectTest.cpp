@@ -7,6 +7,7 @@
 #include <doctest/doctest.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <functional>
@@ -350,7 +351,8 @@ TEST_CASE("nothing comes out of silence, and it is silent again soon after the l
 
 TEST_CASE("after a silence, a sound comes out as from a new amp")
 {
-    const Sound sound = tone(Wave::saw, 3, 480, -3, 10);
+    Sound sound = tone(Wave::saw, 3, 480, -3, 10);
+    sound.erase(sound.begin()); // Its first sample is silent, and a new amp has to be ready for a loud one.
     Sound twice = sound;
     twice.resize(sound.size() + 14400);
     twice.insert(twice.end(), sound.begin(), sound.end());
@@ -552,7 +554,7 @@ TEST_CASE("settings that change while no track goes through count at once")
     CHECK(soundAfter({.gain{0}, .bass{0}, .mid{0}, .treble{0}, .volume{12}}) == soundAfter({.gain{70}}));
 }
 
-TEST_CASE("when all tracks get quieter, the amps make them as dirty as before")
+TEST_CASE("when a track gets quieter, the amps make it as dirty as before, and the track beside it does not change")
 {
     constexpr float quieter = 0.25f; // A power of two, so that not even the last digit is another one.
     const Sound sound = tone(Wave::saw, 2, 480, -3, 20);
@@ -560,26 +562,34 @@ TEST_CASE("when all tracks get quieter, the amps make them as dirty as before")
         AmpEffect effect(usualRate);
         Tracks tracks(static_cast<int>(sound.size()));
         tracks.put(0, sound);
+        tracks.put(1, sound);
         const int half = tracks.frames / 2;
         effect.follow(Settings{.gain{90}}, allTracks(all));
         effect.letThrough(tracks.part(0, half));
         if (isQuieter) {
-            effect.turnDown(quieter);
+            std::array<float, trackCount> gains;
+            gains.fill(1);
+            gains[0] = quieter;
+            effect.turnDown(gains);
             for (float& sample : tracks.part(half, half)[0].left)
                 sample *= quieter;
         }
         effect.letThrough(tracks.part(half, half));
-        const std::span<const float> end = tracks.left(0).last(static_cast<std::size_t>(half));
-        return Sound(end.begin(), end.end());
+        const auto endOf = [&](int track) {
+            const std::span<const float> end = tracks.left(track).last(static_cast<std::size_t>(half));
+            return Sound(end.begin(), end.end());
+        };
+        return std::array{endOf(0), endOf(1)};
     };
-    Sound expected = soundWith(false);
-    for (float& sample : expected)
+    auto expected = soundWith(false);
+    REQUIRE(loudest(expected[1]) > 0);
+    for (float& sample : expected[0])
         sample *= quieter;
     CHECK(soundWith(true) == expected);
 
     AmpEffect effect(usualRate);
     Tracks tracks(480);
-    effect.turnDown(0);
+    effect.turnDown({});
     run(effect, tracks, Settings{}, allTracks(all));
     CHECK(loudest(tracks.everything()) == 0.0f);
 }
