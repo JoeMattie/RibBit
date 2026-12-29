@@ -99,15 +99,15 @@ TEST_CASE("while an effect is dragged, a small picture of it hangs at the pointe
             looks[place] = rig.look(place);
     };
     lookAtAll(usual);
-    const int partsOfPage = rig.page.getNumChildComponents();
+    const int partsOfWindow = rig.window.getNumChildComponents();
 
     const auto isAsUsual = [&](int place) { return isSame(usual.at(place), inDrag.at(place)); };
-    SUBCASE("an EQ can go everywhere")
+    SUBCASE("an EQ in FX 4 can go everywhere, but not change places with a Maximizer")
     {
         rig.pickUp(3);
         lookAtAll(inDrag);
         for (const int place : all)
-            CHECK_FALSE(isAsUsual(place));
+            CHECK(isAsUsual(place) == (place == onMaster + 1));
     }
     SUBCASE("a Maximizer can go everywhere but to FX 1 to 8")
     {
@@ -116,20 +116,20 @@ TEST_CASE("while an effect is dragged, a small picture of it hangs at the pointe
         for (const int place : all)
             CHECK(isAsUsual(place) == (rackOf(place) == Rack::tracks));
     }
-    REQUIRE(rig.page.getNumChildComponents() == partsOfPage + 1);
-    const auto* picture = rig.page.getChildComponent(partsOfPage);
+    REQUIRE(rig.window.getNumChildComponents() == partsOfWindow + 1);
+    const auto* picture = rig.window.getChildComponent(partsOfWindow);
     CHECK(picture->getHeight() * 2 == rig.card(1).getHeight());
     const auto canTake = rig.look(onMaster + 2);
     rig.moveTo(onMaster + 2);
     CHECK_FALSE(isSame(rig.look(onMaster + 2), canTake)); // It says what comes there.
-    CHECK(rig.page.getLocalBounds().contains(picture->getBounds())); // Although Master is far to the right.
-    const auto pointer = rig.page.getLocalPoint(&rig.board, rig.areaOf(onMaster + 2).getCentre());
+    CHECK(rig.window.getLocalBounds().contains(picture->getBounds())); // Although Master is far to the right.
+    const auto pointer = rig.window.getLocalPoint(&rig.board, rig.areaOf(onMaster + 2).getCentre());
     CHECK_FALSE(picture->getBounds().contains(pointer));
 
     rig.moveTo(rig.besideAllPlaces());
     CHECK(isSame(rig.look(onMaster + 2), canTake));
     rig.release(rig.besideAllPlaces());
-    CHECK(rig.page.getNumChildComponents() == partsOfPage);
+    CHECK(rig.window.getNumChildComponents() == partsOfWindow);
     lookAtAll(inDrag);
     for (const int place : all)
         CHECK(isAsUsual(place));
@@ -197,7 +197,7 @@ TEST_CASE("a Maximizer that is dropped on FX 1 to 8 stays where it is, and a mes
     }
 }
 
-TEST_CASE("the name of its preset goes along with an effect, also after a slider has moved, and Undo brings it back")
+TEST_CASE("the name of its preset and the keyboard go along with an effect, and Undo brings them back")
 {
     DragPage rig;
     SUBCASE("one that somebody chose") { rig.press(test::arrowOn); }
@@ -209,9 +209,9 @@ TEST_CASE("the name of its preset goes along with an effect, also after a slider
     CHECK(rig.shown() == "FX 7 Pumper");
     CHECK(rig.preset() == name);
     CHECK(rig.isWhole(7));
+    CHECK(rig.card(7).hasKeyboardFocus(true));
     rig.undo();
-    rig.clickAt(rig.card(5), test::besideControls);
-    rig.settle();
+    CHECK(rig.card(5).hasKeyboardFocus(true));
     CHECK(rig.shown() == "FX 5 Pumper");
     CHECK(rig.preset() == name);
 }

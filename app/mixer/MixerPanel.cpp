@@ -775,29 +775,40 @@ void MixerPanel::stopDragOfAnother()
         drag.stop();
 }
 
+std::optional<int> MixerPanel::placeWithKeyboard() const
+{
+    for (int place = 0; place < cards.size(); ++place)
+        if (cards[place]->hasKeyboardFocus(true))
+            return place;
+    return {};
+}
+
 /// The song has the settings, and only the screen knows these: the last preset that it has named, the band on the
-/// pedal, and the large view.
-void MixerPanel::followMovedEffects()
+/// pedal, and the large view. Gives the new place of an effect that has the keyboard.
+std::optional<int> MixerPanel::followMovedEffects()
 {
     auto& onScreen = positions[shownSong];
     auto placeOfView = open ? std::optional{open->place} : std::nullopt;
+    auto keyboard = placeWithKeyboard();
     bool hasMoved = false;
     followEffects(onScreen.effects, context.editor.song().effectIdentities, [&](int one, int other) {
         const auto first = static_cast<size_t>(one), second = static_cast<size_t>(other);
         std::swap(onScreen.lastPresets.at(first), onScreen.lastPresets.at(second));
         std::swap(onScreen.chosenBands.at(first), onScreen.chosenBands.at(second));
-        if (placeOfView == one || placeOfView == other)
-            placeOfView = placeOfView == one ? other : one;
+        for (auto* place : {&placeOfView, &keyboard})
+            if (*place == one || *place == other)
+                *place = *place == one ? other : one;
         hasMoved = true;
     });
     if (!hasMoved)
-        return;
+        return {};
     for (int place = 0; place < cards.size(); ++place)
         cards[place]->chooseBand(bandShownAt(place));
     if (open && placeOfView != open->place) {
         closeLargeView();
         openLargeView(*placeOfView);
     }
+    return keyboard;
 }
 
 /// Moves that follow each other quickly are one step to undo, as long as they are of the same slider.
@@ -918,7 +929,7 @@ void MixerPanel::showSong()
         tones.rest();
     }
     stopDragOfAnother();
-    followMovedEffects();
+    const auto movedWithKeyboard = followMovedEffects();
     closeLargeViewUnlessItFits(context.editor.song());
     board.findUsedPlaces(context.editor.song());
     board.show(song);
@@ -927,6 +938,8 @@ void MixerPanel::showSong()
         showRack(chosenRacks[shownSong]);
     else
         showOnShelf(heldSliders > 0 ? mixer::EffectShelf::ChangedBy::hand : mixer::EffectShelf::ChangedBy::elsewhere);
+    if (movedWithKeyboard && cards[*movedWithKeyboard]->isShowing())
+        cards[*movedWithKeyboard]->focusNearby(); // Or the row would name what stands in its old place.
     showWhatIsInNote();
 }
 

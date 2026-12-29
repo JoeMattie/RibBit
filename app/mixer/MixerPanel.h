@@ -108,7 +108,8 @@ private:
     void showDrag(const mixer::DraggedEffect*);
     void drop(int from, int to);
     void stopDragOfAnother();
-    void followMovedEffects();
+    std::optional<int> followMovedEffects();
+    std::optional<int> placeWithKeyboard() const; // On the shelf.
     int bandShownAt(int place) const;
     void chooseBand(int place, int band);
     void chooseBandChangedBy(const AllEffects& now);
