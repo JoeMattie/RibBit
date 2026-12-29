@@ -275,6 +275,10 @@ TEST_CASE("each control of a pedal has a field of its own, and its words fit")
             fields.push_back(design->slideSwitch->lampField);
         if (std::holds_alternative<Eq>(effect))
             fields.push_back(mixer::boardEqName);
+        if (!design->light.isEmpty())
+            fields.push_back(design->light);
+        if (design->list)
+            addFieldOf(test::find<mixer::ListScreen>(*rig.panel, rig.place + " " + kind.name + " Model"));
         if (design->hatch) {
             addFieldOf(test::find(*rig.panel, "Edit " + rig.place));
             CHECK(fits(look::font::label(), "Edit", design->hatch->face));
@@ -285,7 +289,7 @@ TEST_CASE("each control of a pedal has a field of its own, and its words fit")
             for (size_t other = one + 1; other < fields.size(); ++other)
                 CHECK_FALSE(fields[one].intersects(fields[other]));
         }
-        if (!std::holds_alternative<Amp>(effect)) { // It shows only the name of the pedal.
+        if (!std::holds_alternative<Amp>(effect)) { // It shows the kind, and not the place.
             CHECK(fits(look::font::heading(), canStandIn(effect, Rack::tracks) ? "FX 8" : "Master 4", design->place));
             const auto title = design->saysWholeName ? juce::String(kind.name) : mixer::shortNameOf(effect);
             CHECK(fits(look::font::label(), title, design->kind));
@@ -1133,9 +1137,9 @@ TEST_CASE("the needles of the reverb and the amp rest at the lowest line of thei
     CHECK_FALSE(isRed({109, 40.7f}));
     CHECK_FALSE(isRed({96, 19}));
     rig.set(Amp{});
-    CHECK(isRed({47, 35.1f}));
-    CHECK_FALSE(isRed({69, 35.1f}));
-    CHECK_FALSE(isRed({58, 16}));
+    CHECK(isRed({49.5f, 35.1f}));
+    CHECK_FALSE(isRed({71.5f, 35.1f}));
+    CHECK_FALSE(isRed({60.5f, 16}));
 }
 
 // The filter
@@ -1737,7 +1741,7 @@ TEST_CASE("the needle and the settings of a reverb do not draw all of its sea ag
     rig.card().setCachedComponentImage(nullptr);
 }
 
-TEST_CASE("the tooltip on the dial of an amp begins with its place and kind, which the pedal does not show")
+TEST_CASE("the tooltip on the dial of an amp begins with its place and kind, because the pedal does not show its place")
 {
     NeedleRig rig{Amp{}};
     const auto dial = mixer::grandTouringAmp()->gauge.getCentre();
@@ -1757,8 +1761,113 @@ TEST_CASE("the needle and the settings of an amp draw only their own part of the
     drawn = {};
     rig.set(Amp{.treble = AmpTreble{20}});
     CHECK_FALSE(drawn.isEmpty());
-    CHECK(mixer::grandTouringAmp()->sliders[3].field.contains(drawn));
+    CHECK(mixer::grandTouringAmp()->sliders[4].field.contains(drawn));
+    drawn = {};
+    rig.set(Amp{.treble = AmpTreble{20}, .isOn = false});
+    CHECK(drawn.contains(mixer::grandTouringAmp()->light));
+    CHECK(drawn.contains(mixer::grandTouringAmp()->list->field)); // Its letters get dim.
     rig.card().setCachedComponentImage(nullptr);
+}
+
+TEST_CASE("the screen of an amp says which amplifier it sounds like, and gets dim when the amp is off")
+{
+    PedalRig rig;
+    const auto design = mixer::grandTouringAmp();
+    const auto glass = design->list->glass;
+    const auto drawn = [&](const juce::String& name) {
+        juce::Image picture{juce::Image::ARGB, glass.getWidth() * 2, glass.getHeight() * 2, true,
+                            juce::SoftwareImageType{}};
+        juce::Graphics g{picture};
+        g.addTransform(juce::AffineTransform::translation(-glass.getPosition().toFloat()).scaled(2));
+        design->list->paintName(g, name, true);
+        return picture;
+    };
+    for (const auto* name : {"British crunch", "American tweed"}) { // The second one is the longest of all to come.
+        CAPTURE(name);
+        const auto words = between(drawn(name), drawn({})).where;
+        CHECK(words.getHeight() < glass.getHeight() * 2 - 8); // In one line that does not touch the frame.
+        CHECK(std::abs(words.getCentreX() - glass.getWidth()) <= 3);
+        CHECK(std::abs(words.getCentreY() - glass.getHeight()) <= 5);
+    }
+
+    const auto brightest = [&] {
+        const auto picture = rig.picture(glass.reduced(2));
+        float found = 0;
+        for (int y = 0; y < picture.getHeight(); ++y)
+            for (int x = 0; x < picture.getWidth(); ++x)
+                found = std::max(found, picture.getPixelAt(x, y).getBrightness());
+        return found;
+    };
+    rig.set(Amp{});
+    auto& screen = test::find<mixer::ListScreen>(*rig.panel, "FX 1 Amp Model");
+    CHECK(screen.getTextFromValue(screen.getValue()) == "British crunch");
+    CHECK(brightest() > 0.9f);
+    rig.set(Amp{.isOn = false});
+    CHECK(brightest() < 0.6f);
+}
+
+TEST_CASE("with only one amplifier, the arrows and the glass of its screen do nothing")
+{
+    PedalRig rig;
+    rig.set(Amp{});
+    test::HiddenWindow window{*rig.panel};
+    auto& screen = test::find<mixer::ListScreen>(*rig.panel, "FX 1 Amp Model");
+    const auto place = mixer::grandTouringAmp()->list->field;
+    const auto before = rig.picture(place);
+    juce::int64 now = 1000;
+    for (const float x : {10.0f, 59.0f, 108.0f}) {
+        CAPTURE(x);
+        window.pressAt(screen, {x, 18}, now += 1000);
+        CHECK(areAlike(rig.picture(place), before));
+        window.releaseAt(screen, {x, 18}, now += 50);
+        rig.deliverChanges();
+        CHECK(areAlike(rig.picture(place), before));
+        CHECK_FALSE(juce::PopupMenu::dismissAllActiveMenus());
+    }
+    CHECK(rig.app.editor.song().effects[0] == Effect{Amp{}});
+    screen.grabKeyboardFocus();
+    CHECK_FALSE(screen.hasKeyboardFocus(true));
+}
+
+TEST_CASE("the lever of an amp switches it with a click and a drag, and the light beside the dial goes with it")
+{
+    PedalRig rig;
+    rig.set(Amp{});
+    test::HiddenWindow window{*rig.panel};
+    auto& lever = dynamic_cast<mixer::FootSwitch&>(rig.on());
+    const auto place = mixer::grandTouringAmp()->light;
+    const auto isOn = [&] { return isSwitchedOn(rig.app.editor.song().effects[0]); };
+    const auto settle = [&rig] {
+        rig.deliverChanges();
+        test::letTimeGoBy(200);
+    };
+    const auto lit = rig.picture(place);
+    CHECK(lever.leverAt() == 1.0f);
+    CHECK_FALSE(lever.hitTest(30, 30)); // Beside its plate is wood.
+
+    const juce::Point<float> tip{12, 33};
+    window.clickAt(lever, tip, 1000);
+    settle();
+    CHECK_FALSE(isOn());
+    CHECK(lever.leverAt() == 0.0f);
+    CHECK_FALSE(areAlike(rig.picture(place), lit));
+
+    window.pressAt(lever, tip, 3000);
+    window.dragTo(lever, tip.translated(0, -8), 3010);
+    CHECK_FALSE(isOn());
+    window.dragTo(lever, tip.translated(0, -16), 3020);
+    settle();
+    CHECK(isOn());
+    CHECK(lever.leverAt() == 1.0f);
+    CHECK(areAlike(rig.picture(place), lit));
+    window.releaseAt(lever, tip.translated(0, -16), 3300);
+    settle();
+    CHECK(isOn());
+
+    rig.app.workspace.undo();
+    settle();
+    CHECK_FALSE(isOn());
+    CHECK(lever.leverAt() == 0.0f);
 }
 
 TEST_CASE("the needle stays inside the part of the pedal that is drawn again for it")
