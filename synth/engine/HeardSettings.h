@@ -50,10 +50,20 @@ public:
     void forgetChanges();
 
     std::span<const InstrumentSound> instruments() const { return sounds; }
-    const FaderPlaces& faders() const { return faderPlaces; }
-    const HeardRack& rack() const { return heardRack; }
-    const HeardGroups& groupEffects() const { return heardGroupEffects; }
-    const HeardChain& masterEffects() const { return heardMasterEffects; }
+
+    /// Faders and effects.
+    struct Mix {
+        FaderPlaces faders;
+        HeardRack rack;
+        HeardGroups groupEffects;
+        HeardChain masterEffects;
+    };
+    const Mix& mix() const { return heardMix.mix; }
+
+    /// The same as it will be when the step after this one begins. Only while playing. Faders and effects take a moment
+    /// to get to a new setting, or they would click. So they set out with this a moment before the step, and its notes
+    /// begin with the new sound. What changes in a sound itself needs no such time, and a new note has it at once.
+    const Mix& mixOfNextStep(const PlayableSong& song, const Sequencer& sequencer);
 
 private:
     struct Change {
@@ -69,9 +79,10 @@ private:
     void beginColumn(const PlayableSong& song, const Sequencer& sequencer);
     void changeOnStep(const PlayableSong& song, const Sequencer& sequencer, int step);
     bool hasSlidTo(std::size_t control, float value, std::int64_t tick) const;
+    void startComingMixAnew(const PlayableSong& song, const PlayPosition& position);
+    void slideComingMix(const PlayableSong& song, const PlayPosition& position);
     void change(std::size_t control, HeardValue value, const PlayableSong& song);
     void write(std::size_t control, HeardValue value);
-    void writeToStrip(const automated::StripSetting& setting, HeardValue value);
     void writeSetting(const automated::Setting& setting, float value);
     bool hasOtherWave(std::size_t instrument, std::size_t oscillator) const;
     void writeWave(std::size_t instrument, std::size_t oscillator, const PlayableSong& song);
@@ -111,13 +122,19 @@ private:
     std::optional<int> lastPlace;
 
     std::vector<InstrumentSound> sounds;
-    // Of these two, only MUTE and SOLO count here.
-    std::array<TrackSettings, trackCount> switches{};
-    std::array<TrackGroupSettings, rowCount> switchesOfGroups{};
-    FaderPlaces faderPlaces;
-    HeardRack heardRack;
-    HeardGroups heardGroupEffects;
-    HeardChain heardMasterEffects;
+
+    struct MixWithSwitches {
+        void takeOver(const Song& song);
+        /// Does nothing for a control of an instrument.
+        void write(std::size_t control, HeardValue value);
+
+        Mix mix;
+        // Of these two, only MUTE and SOLO count here.
+        std::array<TrackSettings, trackCount> switches{};
+        std::array<TrackGroupSettings, rowCount> switchesOfGroups{};
+    };
+    MixWithSwitches heardMix;
+    std::vector<MixWithSwitches> comingMix; ///< The one from mixOfNextStep(). Not in here, or a player gets too large.
 };
 
 } // namespace iconsequence

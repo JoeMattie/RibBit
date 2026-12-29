@@ -465,7 +465,8 @@ TEST_CASE("the effects of four tracks can change while automation notes play")
     CHECK(soundOf(changed) != soundOf(song));
     Song byHand = changed;
     byHand.patterns[0].automation.clear();
-    CHECK(soundOf(changed, step) == soundOf(byHand, step));
+    constexpr int until = step - step / 5; // Then the volume of Master sets out, to be there on its step.
+    CHECK(soundOf(changed, until) == soundOf(byHand, until));
 }
 
 TEST_CASE("a song sounds the same with automation notes that change nothing, up to each of their steps")

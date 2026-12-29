@@ -38,6 +38,8 @@ struct FaderPlaces {
     std::array<bool, trackCount> isSilent{}; ///< By MUTE and SOLO.
     std::array<float, rowCount> groups{1, 1, 1, 1}; ///< See Song::trackGroups.
     float master = 1;
+
+    friend bool operator==(const FaderPlaces&, const FaderPlaces&) = default;
 };
 
 FaderPlaces fadersOf(const Song& song);
@@ -75,6 +77,7 @@ struct MixSettings {
     HeardChain masterEffects{};
     HeardGroups groupEffects{};
     std::optional<PlaceInPattern> place = std::nullopt; ///< See EffectRack::filter(). Also for Master.
+    bool fadersAreQuick = false; ///< To get there just before a step. See Mixer::framesOfQuickMoves().
     EffectsOnScreen onScreen{}; ///< It changes nothing of the sound.
 };
 
@@ -136,6 +139,9 @@ public:
             && clickDelay.isSilent();
     }
 
+    /// A fader or a send that has moved takes 20 ms, or 5 ms when it has to be quick.
+    int framesOfQuickMoves() const { return quickFrames; }
+
     /// How many samples late everything comes out with these effects, also the click. The limiter looks ahead, and so
     /// does each Maximizer. Of the groups, the latest one counts, because the others wait for it.
     int delayFrames(const HeardGroups& ofGroups, const HeardChain& ofMaster) const
@@ -161,6 +167,7 @@ private:
     void addClick(StereoBlock out, std::span<const float> samples);
 
     int gainFrames;
+    int quickFrames;
     bool isFirstMix = true;
     std::array<bool, rowCount> groupsJump{true, true, true, true}; ///< In the first mix.
     bool masterJumps = true; ///< The same.

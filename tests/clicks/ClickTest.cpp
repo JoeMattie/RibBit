@@ -400,7 +400,7 @@ TEST_CASE("when the song starts over, what automation has changed goes back with
             tape.player.play({1, 0});
             const int oneColumn = tape.framesIn(4 * 0.125);
             tape.record(3 * oneColumn);
-            CHECK(decibels(loudestAbove8kHz(tape, oneColumn - tape.framesIn(0.005), oneColumn + tape.framesIn(0.06)))
+            CHECK(decibels(loudestAbove8kHz(tape, oneColumn - tape.framesIn(0.03), oneColumn + tape.framesIn(0.06)))
                 < limit);
             CHECK(std::ranges::any_of(tape.part(oneColumn + tape.framesIn(0.06), 1000),
                 [](float sample) { return std::abs(sample) > 0.01f; })); // It is heard again.
