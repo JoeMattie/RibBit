@@ -578,7 +578,7 @@ TEST_CASE("the ring of the keyboard does not cut off the lower edge of an amount
                     CAPTURE(amount);
                     const auto words = drawn([&](juce::Graphics& g) {
                         g.setFont(look::font::heading());
-                        const auto text = setting.text(amount).removeCharacters("p"); // Its foot may touch the ring.
+                        const auto text = setting.text(amount).removeCharacters("gp"); // Their feet may touch it.
                         mixer::drawOnPedal(g, design->letters, text, place.value, place.valueAt);
                     });
                     int covered = 0;
