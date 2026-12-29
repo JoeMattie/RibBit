@@ -169,11 +169,18 @@ Effect anyEffect(Dice& dice)
     if (dice.oneIn(3))
         return Fuzz{.fuzz = FuzzAmount{dice.between(0, 100)}, .isOn = dice.oneIn(2)};
     if (dice.oneIn(3))
-        return Pumper{.sync = dice.oneIn(2), .depth = PumperDepth{dice.between(0, 100)}, .isOn = dice.oneIn(2)};
+        return Pumper{.sync = dice.oneIn(2),
+            .depth = PumperDepth{dice.between(0, 100)},
+            .sidechain = Sidechain{dice.between(0, trackCount)},
+            .bassOnly = dice.oneIn(2) ? std::optional(PumperBass{dice.between(60, 500)}) : std::nullopt,
+            .isOn = dice.oneIn(2)};
     if (dice.oneIn(3)) // Only Master takes it.
         return Maximizer{.loudness = MaximizerLoudness{dice.between(0, 48)}, .isOn = dice.oneIn(2)};
     if (dice.oneIn(3))
-        return Gate{.threshold = GateThreshold{dice.between(-60, 0)}, .isOn = dice.oneIn(2)};
+        return Gate{.threshold = GateThreshold{dice.between(-60, 0)},
+            .range = GateRange{dice.between(GateRange::lowest, GateRange::highest)},
+            .sidechain = Sidechain{dice.between(0, trackCount)},
+            .isOn = dice.oneIn(2)};
     if (dice.oneIn(3))
         return Tremolo{.sync = dice.oneIn(2), .depth = TremoloDepth{dice.between(0, 100)}, .isOn = dice.oneIn(2)};
     if (dice.oneIn(3))
@@ -240,6 +247,8 @@ Command anySongEdit(Dice& dice, const Song& song)
     case 32: return setTrackGroupMuted(dice.between(0, rowCount), dice.oneIn(2));
     case 33: return setTrackGroupSolo(dice.between(0, rowCount), dice.oneIn(2));
     case 34:
+        if (dice.oneIn(4))
+            return putOnInsert(dice.between(0, effectPlaceCount));
         return setEffectGoal(dice.between(0, effectPlaceCount), ToEffect{dice.between(0, effectPlaceCount)});
     case 35: return moveEffect(dice.between(0, allEffectPlaceCount), dice.between(0, allEffectPlaceCount));
     default: return renameSong("Song " + std::to_string(dice.between(0, 999)));

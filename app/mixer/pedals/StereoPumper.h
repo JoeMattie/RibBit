@@ -5,8 +5,8 @@
 
 namespace iconsequence::mixer {
 
-// "Dolphin Jumper": a car stereo with frogs on its screen. Seven keys choose a setting, and one dial changes it.
-inline constexpr int stereoPumperWidth = 452;
+// "Dolphin Jumper": a car stereo with frogs on its screen. Nine keys choose a setting, and one dial changes it.
+inline constexpr int stereoPumperWidth = 532;
 std::shared_ptr<const PedalDesign> stereoPumper();
 
 // How many steps of its bars are lit, up to 10, while it takes away so many decibels.

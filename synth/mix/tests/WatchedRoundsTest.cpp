@@ -44,6 +44,9 @@ TEST_CASE("while the song stands still, the sound of a round stays, and only the
     CHECK(round.look().loudness[24] == 0.5f);
     round.show(0.5, 1, 0.25f); // Play begins at the same point.
     CHECK(round.look().loudness[24] == 0.25f);
+    round.hit();
+    round.hit();
+    CHECK(round.look().hits == 2);
     round.clear();
     CHECK(round.look() == WatchedRound::Seen{});
 }

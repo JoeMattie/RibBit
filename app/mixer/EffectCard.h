@@ -20,6 +20,7 @@ public:
     explicit EffectCard(int place); // As in PlaceOfEffect.h.
 
     void show(const Effect&);
+    void explainWith(const char* whatTracksDo); // Only in FX 1 to 8.
     bool hasRadar() const { return std::holds_alternative<Compressor>(shown); }
     bool hasStereo() const { return std::holds_alternative<Pumper>(shown); }
     void showSquashed(float decibels);          // How much quieter either of them makes the sound at this moment.
@@ -27,7 +28,10 @@ public:
     void danceTo(std::optional<int> halfSteps);
     void showView(ViewOfPumper);                 // On the screen of a pumper.
     void showRound(const HeardRound::Picture&); // For the one of the pump.
+    bool showsSpectrum() const { return hasStereo() && sound.view == ViewOfPumper::spectrum && isSwitchedOn(shown); }
+    void showBars(const FallingBars::Picture&); // For that.
     void glow(float strength); // The rings of a pumper, which go with the beat of the song, from 0 to 1.
+    void flash(float strength); // Its drum, which goes with the notes of its Sidechain, from 0 to 1.
     bool hasOcean() const { return std::holds_alternative<Reverb>(shown); }
     bool hasNeedle() const { return pedal != nullptr && !pedal->gauge.isEmpty(); }
     void showNeedle(float decibels); // How loud a reverb or an amp is at this moment, on its gauge.
@@ -118,8 +122,7 @@ private:
     const int number; // Of its place, as in PlaceOfEffect.h.
     const Rack rack;
     const juce::String shortName; // Of the place, for the pedal.
-    // Where no track sends anything, and all of the sound goes through it instead. Empty in FX 1 to 8.
-    const juce::String whatGoesThrough;
+    juce::String whatGoesThrough; // In words, where that is not what people expect.
     Effect shown;
     SoundNow sound;
     juce::OwnedArray<EffectControls> controls; // As in effectKinds().

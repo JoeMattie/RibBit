@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <functional>
+#include <optional>
 #include <string>
 #include <utility>
 #include <variant>
@@ -60,14 +61,16 @@ TEST_CASE("the sample song with effects opens, and is written back as it is")
     expected.effects.fill(NoEffect{});
     expected.effects[0] = Delay{EchoSteps{1}, EchoSteps{16}, Repeats{90}, HighCut{200}, Volume{100}};
     expected.effects[7] =
-        Delay{EchoSteps{6}, EchoSteps{4}, Repeats{45}, HighCut{12345}, Volume{61}, DuckAmount{0}, false};
+        Delay{EchoSteps{6}, EchoSteps{4}, Repeats{45}, HighCut{12345}, Volume{61}, DuckAmount{0}, false,
+            TapeAmount{0}, false};
     CHECK(song.song == expected);
 }
 
 TEST_CASE("the usual effects have the values that all songs without a word about them were saved with")
 {
     EffectPlaces always; // Never to be changed, or old songs would sound different.
-    always[0] = Delay{EchoSteps{2}, EchoSteps{3}, Repeats{30}, HighCut{4000}, Volume{70}, DuckAmount{0}, true};
+    always[0] = Delay{EchoSteps{2}, EchoSteps{3}, Repeats{30}, HighCut{4000}, Volume{70}, DuckAmount{0}, false,
+        TapeAmount{0}, true};
     CHECK(usualEffects() == always);
     CHECK(opened(test::sampleSong()).song.effects == always);
     CHECK(TrackSettings{}.sends == noSends);
@@ -293,6 +296,26 @@ TEST_CASE("Shimmer comes back from the file, which has it only when it does some
     }
 }
 
+TEST_CASE("the file has Ping-pong only when it is on, and a wrong one is off")
+{
+    Song song = opened(test::songWithEffects()).song;
+    CHECK_FALSE(has(textOfSong(song), "ping_pong"));
+    song.effects[7] = Delay{.pingPong = true};
+    const OpenedSong again = opened(with(textOfSong(song), "\"ping_pong\": true", "\"ping_pong\": \"yes\""));
+    CHECK(again.song.effects[7] == Effect{Delay{}});
+    CHECK(again.report.repairs.kept() == Lines{"FX 8: ping_pong"});
+}
+
+TEST_CASE("the file has Tape only when it does something, and a wrong one is repaired")
+{
+    Song song = opened(test::songWithEffects()).song;
+    CHECK_FALSE(has(textOfSong(song), "\"tape\""));
+    song.effects[7] = Delay{.tape = TapeAmount{40}};
+    const OpenedSong again = opened(with(textOfSong(song), "\"tape\": 40", "\"tape\": 101"));
+    CHECK(again.song.effects[7] == Effect{Delay{.tape = TapeAmount{100}}});
+    CHECK(again.report.repairs.kept() == Lines{"FX 8: tape"});
+}
+
 TEST_CASE("a song with a filter opens, and is written back as it is, with each type")
 {
     using Type = TrackFilter::Type;
@@ -350,10 +373,15 @@ TEST_CASE("an effect gets a newer number only for what older apps do not know of
     CHECK(filterGainVersion > groupEffectsVersion); // Releases without them read up to this one.
     CHECK(louderTubeDriveVersion > groupEffectsVersion);
     CHECK(sidechainVersion > eqTypesVersion);
-    CHECK(duckVersion > sidechainVersion);
-    CHECK(shimmerVersion > sidechainVersion);
+    CHECK(std::min({duckVersion, pingPongVersion, tapeVersion, pumperSidechainVersion, pumperBassVersion,
+              shimmerVersion})
+        > sidechainVersion);
+    CHECK(std::min(gateRangeVersion, gateSidechainVersion)
+        > std::max({automatedSidechainVersion, pumperBassVersion, tapeVersion, partsOfStepVersion}));
     CHECK(songFile.version
-        >= std::max({filterGainVersion, louderTubeDriveVersion, sidechainVersion, duckVersion, shimmerVersion}));
+        >= std::max({filterGainVersion, louderTubeDriveVersion, sidechainVersion, duckVersion, pingPongVersion,
+            tapeVersion, pumperSidechainVersion, pumperBassVersion, gateRangeVersion, gateSidechainVersion,
+            shimmerVersion}));
     const auto check = [](const Effect& effect, int number, bool isNew) {
         const Song plain = opened(test::sampleSong()).song;
         for (int rack = 0; rack < 3; ++rack) {
@@ -376,11 +404,26 @@ TEST_CASE("an effect gets a newer number only for what older apps do not know of
     check(Compressor{.mix = CompressorMix{99}}, sidechainVersion, true);
     check(Compressor{.sidechain = CompressorSidechain{1}}, sidechainVersion, true);
     check(Compressor{.gain = CompressorGain{1}}, sidechainVersion, false);
+    check(Pumper{.sidechain = Sidechain{1}}, pumperSidechainVersion, true);
+    check(Pumper{.bassOnly = PumperBass{60}}, pumperBassVersion, true);
+    check(Pumper{.shift = PumperShift{1}}, std::min(pumperSidechainVersion, pumperBassVersion), false);
     check(Delay{.duck = DuckAmount{1}}, duckVersion, true);
     check(Delay{.repeats = Repeats{1}}, duckVersion, false);
+    check(Delay{.pingPong = true, .isOn = false}, pingPongVersion, true);
+    check(Delay{.left = EchoSteps{7}}, pingPongVersion, false);
+    check(Delay{.tape = TapeAmount{1}}, tapeVersion, true);
+    check(Delay{.duck = DuckAmount{1}, .pingPong = true, .tape = TapeAmount{100}}, tapeVersion, true);
+    check(Delay{.volume = Volume{100}}, tapeVersion, false);
     check(Reverb{.duck = DuckAmount{100}, .isOn = false}, duckVersion, true);
     check(Reverb{.shimmer = ShimmerAmount{1}}, shimmerVersion, true);
     check(Reverb{.length = ReverbLength{1000}}, std::min(duckVersion, shimmerVersion), false);
+    check(Gate{.range = GateRange{60}}, gateRangeVersion, true);
+    check(Gate{.sidechain = Sidechain{1}}, gateSidechainVersion, true);
+    check(Gate{.release = GateRelease{51}}, std::min(gateRangeVersion, gateSidechainVersion), false);
+    CHECK(sweetSpotVersion > 27); // Test 67 reads up to this one, and would lose the Sweet spot.
+    for (const int hertz : {AmpSweetSpot::lowest, 524, 526, AmpSweetSpot::highest})
+        check(Amp{.sweetSpot = AmpSweetSpot{hertz}}, sweetSpotVersion, true);
+    check(Amp{.mid = AmpMid{0}}, ampVersion, true);
     CHECK(partsOfStepVersion > sidechainVersion);
     CHECK(songFile.version >= partsOfStepVersion);
     for (int place = 0; place < EchoSteps::count; ++place) {
@@ -388,16 +431,24 @@ TEST_CASE("an effect gets a newer number only for what older apps do not know of
         const EchoSteps time = EchoSteps::at(place);
         check(Delay{.left = time}, partsOfStepVersion, !time.isWhole());
         check(Delay{.right = time}, partsOfStepVersion, !time.isWhole());
+        for (const bool sync : {true, false}) { // Speed in steps stays in the file without Sync, too.
+            check(Pumper{.sync = sync, .steps = time}, partsOfStepVersion, !time.isWhole());
+            check(Tremolo{.sync = sync, .steps = time}, partsOfStepVersion, !time.isWhole());
+        }
     }
 }
 
-TEST_CASE("a delay with whole steps is written as it always was, and a third as the number that it is")
+TEST_CASE("whole steps are written as they always were, and a third as the number that it is")
 {
     Song song = opened(test::sampleSong()).song;
     song.effects[0] = Delay{.left = EchoSteps{5}, .right = EchoSteps{1, 3}};
     const std::string text = textOfSong(song);
     CHECK(has(text, "\"left\": 5,"));
     CHECK(has(text, "\"right\": 0.3333333333333333,"));
+    song.effects[0] = Pumper{.steps = PumperSteps{8, 3}};
+    song.effects[1] = Tremolo{.steps = TremoloSteps{5}};
+    CHECK(has(textOfSong(song), "\"speed_steps\": 2.6666666666666665,"));
+    CHECK(has(textOfSong(song), "\"speed_steps\": 5,"));
 }
 
 TEST_CASE("each half decibel of the Gain of a filter comes back from the file as it was")
@@ -548,7 +599,7 @@ TEST_CASE("a song with a pumper opens, and is written back as it is")
     CHECK(withoutAppVersion(textOfSong(song.song)) == withoutAppVersion(text));
     CHECK(song.song.effects[7]
         == Effect{Pumper{false, PumperSteps{12}, PumperSpeed{37}, PumperDepth{85}, PumperAttack{7}, PumperHold{13},
-            PumperRelease{45}, PumperShape{23}, PumperShift{-9}, false}});
+            PumperRelease{45}, PumperShape{23}, PumperShift{-9}, Sidechain{0}, std::nullopt, false}});
 }
 
 TEST_CASE("only a song with a pumper gets the number of that, also beside an EQ")
@@ -573,6 +624,34 @@ TEST_CASE("each tenth of a hertz of a pumper comes back from the file as it was"
     }
 }
 
+TEST_CASE("each Sidechain of a pumper comes back from the file, which has it only when it is not off")
+{
+    Song song = opened(test::songWithPumper()).song;
+    for (int track = 0; track <= trackCount; ++track) {
+        CAPTURE(track);
+        song.effects[7] = Pumper{.sidechain = Sidechain{track}};
+        const std::string text = textOfSong(song);
+        CHECK(has(text, "\"sidechain\"") == (track > 0));
+        const OpenedSong again = opened(text);
+        CHECK_FALSE(again.report.keepOriginal());
+        CHECK(again.song == song);
+    }
+}
+
+TEST_CASE("Bass only of a pumper comes back from the file, which has it only when it is not off")
+{
+    Song song = opened(test::songWithPumper()).song;
+    for (const std::optional<PumperBass> bass :
+        {std::optional<PumperBass>(), std::optional(PumperBass{60}), std::optional(PumperBass{500})}) {
+        song.effects[7] = Pumper{.bassOnly = bass};
+        const std::string text = textOfSong(song);
+        CHECK(has(text, "\"bass_only\"") == bass.has_value());
+        const OpenedSong again = opened(text);
+        CHECK_FALSE(again.report.keepOriginal());
+        CHECK(again.song == song);
+    }
+}
+
 TEST_CASE("the settings of a pumper that another program has written wrong are repaired")
 {
     const Pumper good = std::get<Pumper>(opened(test::songWithPumper()).song.effects[7]);
@@ -587,7 +666,7 @@ TEST_CASE("the settings of a pumper that another program has written wrong are r
     };
     check("\"sync\": false", "\"sync\": 1", "sync", [](Pumper& pumper) { pumper.sync = true; });
     check("\"speed_steps\": 12", "\"speed_steps\": 0", "speed_steps",
-        [](Pumper& pumper) { pumper.steps = PumperSteps{1}; });
+        [](Pumper& pumper) { pumper.steps = PumperSteps::shortest(); });
     check("\"speed_hz\": 3.7", "\"speed_hz\": 3.71", "speed_hz", [](Pumper&) {});
     check("\"speed_hz\": 3.7", "\"speed_hz\": 1e300", "speed_hz",
         [](Pumper& pumper) { pumper.speed = PumperSpeed{100}; });
@@ -600,6 +679,11 @@ TEST_CASE("the settings of a pumper that another program has written wrong are r
         [](Pumper& pumper) { pumper.release = Pumper{}.release; });
     check("\"shape\": 23", "\"shape\": -1", "shape", [](Pumper& pumper) { pumper.shape = PumperShape{0}; });
     check("\"shift\": -9", "\"shift\": -90", "shift", [](Pumper& pumper) { pumper.shift = PumperShift{-50}; });
+    check("\"shift\": -9", "\"shift\": -9, \"sidechain\": 17", "sidechain",
+        [](Pumper& pumper) { pumper.sidechain = Sidechain{16}; });
+    check("\"shift\": -9", "\"shift\": -9, \"bass_only\": 20", "bass_only",
+        [](Pumper& pumper) { pumper.bassOnly = PumperBass{60}; });
+    check("\"shift\": -9", "\"shift\": -9, \"bass_only\": \"much\"", "bass_only", [](Pumper&) {});
     check("\"on\": false", "\"on\": \"no\"", "on", [](Pumper& pumper) { pumper.isOn = true; });
 }
 
@@ -723,7 +807,11 @@ TEST_CASE("a song with a gate opens, and is written back as it is")
     CHECK_FALSE(song.report.keepOriginal());
     CHECK(withoutAppVersion(textOfSong(song.song)) == withoutAppVersion(text));
     CHECK(song.song.effects[7]
-        == Effect{Gate{GateThreshold{-23}, GateAttack{45}, GateHold{123}, GateRelease{678}, false}});
+        == Effect{Gate{.threshold = GateThreshold{-23},
+            .attack = GateAttack{45},
+            .hold = GateHold{123},
+            .release = GateRelease{678},
+            .isOn = false}});
 }
 
 TEST_CASE("only a song with a gate gets the number of that, also beside a pumper")
@@ -741,12 +829,32 @@ TEST_CASE("only a song with a gate gets the number of that, also beside a pumper
 TEST_CASE("a gate on Master comes back from the file as it was, with the number of the effects there")
 {
     Song song = opened(test::sampleSong()).song;
-    song.masterEffects[1] = Gate{GateThreshold{-23}, GateAttack{45}, GateHold{123}, GateRelease{678}, false};
+    song.masterEffects[1] = Gate{.threshold = GateThreshold{-23}, .hold = GateHold{123}, .isOn = false};
     const std::string text = textOfSong(song);
     CHECK(has(text, numbered(masterEffectsVersion) + ","));
     const OpenedSong again = opened(text);
     CHECK_FALSE(again.report.keepOriginal());
     CHECK(again.song == song);
+}
+
+TEST_CASE("the Range and the Sidechain of a gate come back from the file, which has them only when they do something")
+{
+    Song song = opened(test::songWithGate()).song;
+    const auto check = [&](int range, int track) {
+        CAPTURE(range);
+        CAPTURE(track);
+        song.effects[7] = Gate{.range = GateRange{range}, .sidechain = Sidechain{track}};
+        const std::string text = textOfSong(song);
+        CHECK(has(text, "\"range\"") == (range < GateRange::highest));
+        CHECK(has(text, "\"sidechain\"") == (track > 0));
+        const OpenedSong again = opened(text);
+        CHECK_FALSE(again.report.keepOriginal());
+        CHECK(again.song == song);
+    };
+    for (int range = GateRange::lowest; range <= GateRange::highest; ++range)
+        check(range, range % 2);
+    for (int track = 0; track <= trackCount; ++track)
+        check(GateRange::highest, track);
 }
 
 TEST_CASE("the settings of a gate that another program has written wrong are repaired")
@@ -772,6 +880,11 @@ TEST_CASE("the settings of a gate that another program has written wrong are rep
         [](Gate& gate) { gate.release = GateRelease{10}; });
     check("\"release_ms\": 678", "\"release_ms\": null", "release_ms",
         [](Gate& gate) { gate.release = Gate{}.release; });
+    check("\"release_ms\": 678", "\"release_ms\": 678, \"range\": 0", "range",
+        [](Gate& gate) { gate.range = GateRange{1}; });
+    check("\"release_ms\": 678", "\"release_ms\": 678, \"range\": \"half\"", "range", [](Gate&) {});
+    check("\"release_ms\": 678", "\"release_ms\": 678, \"sidechain\": 17", "sidechain",
+        [](Gate& gate) { gate.sidechain = Sidechain{16}; });
     check("\"on\": false", "\"on\": \"no\"", "on", [](Gate& gate) { gate.isOn = true; });
 }
 
@@ -1004,7 +1117,8 @@ TEST_CASE("a song with effects on Master opens, and is written back as it is")
     Song expected = opened(test::songWithEffects()).song;
     expected.masterEffects[1] = TrackFilter{TrackFilter::Type::high, Cutoff{45}, Resonance{12}};
     expected.masterEffects[3] =
-        Delay{EchoSteps{3}, EchoSteps{5}, Repeats{25}, HighCut{4321}, Volume{19}, DuckAmount{0}, false};
+        Delay{EchoSteps{3}, EchoSteps{5}, Repeats{25}, HighCut{4321}, Volume{19}, DuckAmount{0}, false,
+            TapeAmount{0}, false};
     CHECK(song.song == expected);
 }
 
@@ -1221,7 +1335,7 @@ TEST_CASE("a song with an amp opens, and is written back as it is")
     CHECK_FALSE(song.report.keepOriginal());
     CHECK(withoutAppVersion(textOfSong(song.song)) == withoutAppVersion(text));
     CHECK(song.song.effects[7]
-        == Effect{Amp{AmpGain{78}, AmpBass{34}, AmpMid{12}, AmpTreble{91}, AmpVolume{7}, false}});
+        == Effect{Amp{AmpGain{78}, AmpBass{34}, AmpMid{12}, AmpTreble{91}, AmpVolume{7}, AmpSweetSpot{525}, false}});
 }
 
 TEST_CASE("a song with a fuzz opens, and is written back as it is")
@@ -1288,7 +1402,7 @@ TEST_CASE("an amp on Master and each half decibel of its Volume come back from t
     Song song = opened(test::sampleSong()).song;
     for (int half = AmpVolume::lowest; half <= AmpVolume::highest; ++half) {
         song.masterEffects[1] =
-            Amp{AmpGain{78}, AmpBass{34}, AmpMid{12}, AmpTreble{91}, AmpVolume{half}, half % 2 == 0};
+            Amp{AmpGain{78}, AmpBass{34}, AmpMid{12}, AmpTreble{91}, AmpVolume{half}, AmpSweetSpot{525}, half % 2 == 0};
         const std::string text = textOfSong(song);
         CHECK(has(text, numbered(ampVersion) + ","));
         const OpenedSong again = opened(text);
@@ -1316,6 +1430,9 @@ TEST_CASE("the settings of an amp that another program has written wrong are rep
     check("\"treble\": 91", "\"treble\": 1e300", "treble", [](Amp& amp) { amp.treble = AmpTreble{100}; });
     check("\"volume\": 3.5", "\"volume\": -99", "volume",
         [](Amp& amp) { amp.volume = AmpVolume{AmpVolume::lowest}; });
+    check("\"volume\": 3.5", "\"volume\": 3.5, \"sweet_spot\": 100", "sweet_spot",
+        [](Amp& amp) { amp.sweetSpot = AmpSweetSpot{AmpSweetSpot::lowest}; });
+    check("\"volume\": 3.5", "\"volume\": 3.5, \"sweet_spot\": \"low\"", "sweet_spot", [](Amp&) {});
     check("\"on\": false", "\"on\": \"no\"", "on", [](Amp& amp) { amp.isOn = true; });
 }
 

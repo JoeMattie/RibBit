@@ -42,7 +42,7 @@ void writeTo(Value& setting, HeardValue value)
         setting = {value.now / partsInOne, value.slides};
     else if constexpr (std::is_same_v<Value, StepLength>)
         setting = StepLength::at(static_cast<int>(value.now));
-    else // A switch or a choice.
+    else // A switch, a choice or the number of a track.
         setting = static_cast<Value>(static_cast<int>(value.now));
 }
 
@@ -65,8 +65,11 @@ constexpr std::array<void (*)(HeardEffect&, HeardValue), effectControlCount> wri
     write<&HeardDelay::isOn>,
     write<&HeardDelay::left>,
     write<&HeardDelay::right>,
+    write<&HeardDelay::pingPong>,
     write<&HeardDelay::repeats>,
     write<&HeardDelay::highCut>,
+    write<&HeardDelay::tape>,
+    write<&HeardDelay::duck>,
     write<&HeardDelay::volume>,
     write<&HeardReverb::isOn>,
     write<&HeardReverb::length>,
@@ -121,6 +124,8 @@ constexpr std::array<void (*)(HeardEffect&, HeardValue), effectControlCount> wri
     write<&HeardCompressor::attack>,
     write<&HeardCompressor::release>,
     write<&HeardCompressor::gain, 2>,
+    write<&HeardCompressor::mix>,
+    write<&HeardCompressor::sidechain>,
     write<&HeardTubeDrive::isOn>,
     write<&HeardTubeDrive::drive>,
     write<&HeardTubeDrive::tone>,
@@ -135,11 +140,15 @@ constexpr std::array<void (*)(HeardEffect&, HeardValue), effectControlCount> wri
     write<&HeardPumper::release>,
     write<&HeardPumper::shape>,
     write<&HeardPumper::shift>,
+    write<&HeardPumper::sidechain>,
+    write<&HeardPumper::bassOnly>,
     write<&HeardGate::isOn>,
     write<&HeardGate::threshold>,
     write<&HeardGate::attack>,
     write<&HeardGate::hold>,
     write<&HeardGate::release>,
+    write<&HeardGate::range>,
+    write<&HeardGate::sidechain>,
     write<&HeardTremolo::isOn>,
     write<&HeardTremolo::steps>,
     write<&HeardTremolo::speed, 10>,
@@ -151,6 +160,7 @@ constexpr std::array<void (*)(HeardEffect&, HeardValue), effectControlCount> wri
     write<&HeardAmp::gain>,
     write<&HeardAmp::bass>,
     write<&HeardAmp::mid>,
+    write<&HeardAmp::sweetSpot>,
     write<&HeardAmp::treble>,
     write<&HeardAmp::volume, 2>,
     write<&HeardFuzz::isOn>,
@@ -163,14 +173,18 @@ constexpr std::array<void (*)(HeardEffect&, HeardValue), effectControlCount> wri
     write<&HeardMaximizer::ceiling, 2>,
     write<&HeardMaximizer::release>,
 };
+static_assert(writers.back() != nullptr, "There is not one for each setting.");
 
-void takeWayIn(HeardEffect& effect, const HeardEffect& from)
+void switchAs(const HeardEffect& from, HeardEffect& effect)
 {
-    if (auto* delay = std::get_if<HeardDelay>(&effect))
-        delay->isOn = isSwitchedOn(from);
-    else if (auto* reverb = std::get_if<HeardReverb>(&effect)) {
+    std::visit(
+        [&]<typename Kind>([[maybe_unused]] Kind& kind) {
+            if constexpr (!std::is_same_v<Kind, NoEffect>)
+                kind.isOn = isSwitchedOn(from);
+        },
+        effect);
+    if (auto* reverb = std::get_if<HeardReverb>(&effect)) {
         const auto* before = std::get_if<HeardReverb>(&from);
-        reverb->isOn = isSwitchedOn(from);
         reverb->isFrozen = before != nullptr && before->isFrozen;
     }
 }
@@ -204,6 +218,8 @@ HeardDelay asHeard(const Delay& delay)
         .highCut = valueOf(delay.highCut),
         .volume = valueOf(delay.volume),
         .duck = valueOf(delay.duck),
+        .pingPong = delay.pingPong,
+        .tape = valueOf(delay.tape),
         .isOn = delay.isOn};
 }
 
@@ -268,7 +284,7 @@ HeardTubeDrive asHeard(const TubeDrive& drive)
 HeardPumper asHeard(const Pumper& pumper)
 {
     return {.sync = pumper.sync,
-        .steps = valueOf(pumper.steps),
+        .steps = pumper.steps,
         .speed = {static_cast<float>(pumper.speed.value()) / 10},
         .depth = valueOf(pumper.depth),
         .attack = valueOf(pumper.attack),
@@ -276,6 +292,8 @@ HeardPumper asHeard(const Pumper& pumper)
         .release = valueOf(pumper.release),
         .shape = valueOf(pumper.shape),
         .shift = valueOf(pumper.shift),
+        .sidechain = pumper.sidechain,
+        .bassOnly = pumper.bassOnly ? valueOf(*pumper.bassOnly) : HeardValue{0},
         .isOn = pumper.isOn};
 }
 
@@ -286,6 +304,7 @@ HeardAmp asHeard(const Amp& amp)
         .mid = valueOf(amp.mid),
         .treble = valueOf(amp.treble),
         .volume = halvesOf(amp.volume),
+        .sweetSpot = valueOf(amp.sweetSpot),
         .isOn = amp.isOn};
 }
 
@@ -312,13 +331,15 @@ HeardGate asHeard(const Gate& gate)
         .attack = valueOf(gate.attack),
         .hold = valueOf(gate.hold),
         .release = valueOf(gate.release),
+        .range = valueOf(gate.range),
+        .sidechain = gate.sidechain,
         .isOn = gate.isOn};
 }
 
 HeardTremolo asHeard(const Tremolo& tremolo)
 {
     return {.sync = tremolo.sync,
-        .steps = valueOf(tremolo.steps),
+        .steps = tremolo.steps,
         .speed = {static_cast<float>(tremolo.speed.value()) / 10},
         .depth = valueOf(tremolo.depth),
         .shape = valueOf(tremolo.shape),
@@ -328,18 +349,21 @@ HeardTremolo asHeard(const Tremolo& tremolo)
 
 void takeWaysIn(HeardRack& rack, const HeardRack& from)
 {
+    rack.mutedGroups = from.mutedGroups;
     for (std::size_t place = 0; place < rack.effects.size(); ++place) {
-        takeWayIn(rack.effects[place], from.effects[place]);
-        if (takesSends(rack.effects[place]))
-            for (std::size_t track = 0; track < rack.sends.size(); ++track)
-                rack.sends[track][place] = from.sends[track][place];
+        if (!isOnSend(rack, place) && !makesEchoes(rack.effects[place]))
+            continue;
+        switchAs(from.effects[place], rack.effects[place]);
+        for (std::size_t track = 0; track < rack.sends.size(); ++track)
+            rack.sends[track][place] = from.sends[track][place];
     }
 }
 
 void takeWaysIn(std::span<HeardEffect> chain, HeardChain from)
 {
     for (std::size_t place = 0; place < chain.size(); ++place)
-        takeWayIn(chain[place], from[place]);
+        if (makesEchoes(chain[place]))
+            switchAs(from[place], chain[place]);
 }
 
 void takeWaysIn(HeardGroups& groups, const HeardGroups& from)
@@ -355,6 +379,8 @@ HeardRack rackOf(const Song& song)
     for (std::size_t track = 0; track < rack.sends.size(); ++track)
         std::ranges::transform(song.tracks[track].sends, rack.sends[track].begin(), valueOf<Volume>);
     rack.goals = song.effectGoals;
+    rack.turnedAround = song.effectsTurnedAround;
+    std::ranges::transform(song.trackGroups, rack.mutedGroups.begin(), &TrackGroupSettings::mute);
     return rack;
 }
 

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/model/Pattern.h"
+#include "synth/mix/SidechainNotes.h"
 
 #include <array>
 #include <cstddef>
@@ -13,9 +14,11 @@ namespace iconsequence {
 /// and the ones before them are for a sound that is late. Empty for a track that nothing listens to.
 using SidechainLevels = std::array<std::span<const float>, trackCount>;
 
-/// What the effects with a Sidechain go by in one place.
+/// What the effects with a Sidechain go by in one place: a compressor and a gate by how loud their track is, and
+/// a pumper by the notes of it.
 struct Sidechains {
     SidechainLevels levels;
+    SidechainNotes notes{};
     /// So many samples later than the tracks the sound comes into this place, because something before it is late. What
     /// an effect goes by has to wait as long, or a dip would come before its kick.
     int framesLate = 0;

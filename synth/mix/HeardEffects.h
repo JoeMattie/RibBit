@@ -27,6 +27,8 @@ struct HeardDelay {
     HeardValue highCut;
     HeardValue volume;
     HeardValue duck;
+    bool pingPong = false;
+    HeardValue tape;
     bool isOn = true;
 
     friend bool operator==(const HeardDelay&, const HeardDelay&) = default;
@@ -100,7 +102,7 @@ struct HeardTubeDrive {
 
 struct HeardPumper {
     bool sync = true;
-    HeardValue steps; ///< It is rounded to whole ones.
+    PumperSteps steps = Pumper{}.steps;
     HeardValue speed; ///< In hertz, so no longer in tenths.
     HeardValue depth; ///< In percent, as all that follow.
     HeardValue attack;
@@ -108,6 +110,8 @@ struct HeardPumper {
     HeardValue release;
     HeardValue shape;
     HeardValue shift;
+    Sidechain sidechain{0}; ///< As in Pumper.
+    HeardValue bassOnly{0}; ///< In hertz. 0 is off.
     bool isOn = true;
 
     friend bool operator==(const HeardPumper&, const HeardPumper&) = default;
@@ -118,7 +122,8 @@ struct HeardAmp {
     HeardValue bass;
     HeardValue mid;
     HeardValue treble;
-    HeardValue volume; ///< In decibels.
+    HeardValue volume;    ///< In decibels.
+    HeardValue sweetSpot; ///< In hertz.
     bool isOn = true;
 
     friend bool operator==(const HeardAmp&, const HeardAmp&) = default;
@@ -147,7 +152,9 @@ struct HeardGate {
     HeardValue threshold; ///< In decibels. At 0, a sound reaches fullLevel.
     HeardValue attack;    ///< In milliseconds, as all that follow. For the whole way.
     HeardValue hold;
-    HeardValue release; ///< For the whole way back.
+    HeardValue release;                    ///< For the whole way back.
+    HeardValue range{GateRange::highest}; ///< In decibels. The highest is Full.
+    Sidechain sidechain{0};               ///< As in Gate.
     bool isOn = true;
 
     friend bool operator==(const HeardGate&, const HeardGate&) = default;
@@ -155,7 +162,7 @@ struct HeardGate {
 
 struct HeardTremolo {
     bool sync = true;
-    HeardValue steps; ///< It is rounded to whole ones.
+    TremoloSteps steps = Tremolo{}.steps;
     HeardValue speed; ///< In hertz, so no longer in tenths.
     HeardValue depth; ///< In percent, as the next two.
     HeardValue shape;
@@ -180,10 +187,16 @@ inline bool isGateOn(const HeardEffect& effect)
     return std::holds_alternative<HeardGate>(effect) && isSwitchedOn(effect);
 }
 
-/// Whether the tracks send to it, and do not go through it themselves. What goes in comes back later.
-inline bool takesSends(const HeardEffect& effect)
+/// Whether it plays what goes in again later, and leaves the sound itself as it is.
+inline bool makesEchoes(const HeardEffect& effect)
 {
     return std::holds_alternative<HeardDelay>(effect) || std::holds_alternative<HeardReverb>(effect);
+}
+
+/// Whether it works at a higher rate, which brings its sound HigherRate::framesLate later.
+inline bool goesHigher(const HeardEffect& effect)
+{
+    return std::holds_alternative<HeardTubeDrive>(effect) || std::holds_alternative<HeardFuzz>(effect);
 }
 
 /// Whether it is a delay or a reverb that anything new is heard of: it is on, and its Volume is not 0.
@@ -210,9 +223,30 @@ struct HeardRack {
     std::array<HeardEffect, effectPlaceCount> effects;
     std::array<std::array<HeardValue, effectPlaceCount>, trackCount> sends; ///< What each track sends to each place.
     EffectGoals goals{};
-    /// Those to a delay or a reverb take 5 ms instead of 20, to get there just before a step.
+    EffectSwitches turnedAround{};            ///< As Song::effectsTurnedAround.
+    std::array<bool, rowCount> mutedGroups{}; ///< Nothing comes to these four tracks. See TrackGroupSettings::mute.
+    /// Those to an effect on Send, and MUTE of four tracks, take 5 ms instead of 20, to get there just before a step.
     bool sendsAreQuick = false;
 };
+
+/// Whether an effect here gets a copy of the tracks, and leaves them as they are.
+inline bool isOnSend(const HeardRack& rack, std::size_t place)
+{
+    const HeardEffect& effect = rack.effects[place];
+    return !std::holds_alternative<NoEffect>(effect) && makesEchoes(effect) != rack.turnedAround[place];
+}
+
+/// The same, and all of the copy goes through the effect, as the tracks would on Insert.
+inline bool changesCopies(const HeardRack& rack, std::size_t place)
+{
+    return isOnSend(rack, place) && !makesEchoes(rack.effects[place]);
+}
+
+/// Whether each track that goes through this place gets echoes of its own there, and keeps them.
+inline bool echoesOnInsert(const HeardRack& rack, std::size_t place)
+{
+    return makesEchoes(rack.effects[place]) && !isOnSend(rack, place);
+}
 
 /// Everything that an EffectChain goes by.
 using HeardChain = std::span<const HeardEffect>;
@@ -222,7 +256,8 @@ using HeardGroup = std::array<HeardEffect, groupPlaceCount>;
 /// Everything that a GroupEffects goes by.
 using HeardGroups = std::array<HeardGroup, rowCount>;
 
-/// Takes over what lets sound into a delay or a reverb: its sends and its On. Both have the same effects.
+/// Takes over what lets sound into an effect on Send, and into a delay or a reverb: its sends and its On. Both have the
+/// same effects.
 void takeWaysIn(HeardRack& rack, const HeardRack& from);
 void takeWaysIn(std::span<HeardEffect> chain, HeardChain from);
 void takeWaysIn(HeardGroups& groups, const HeardGroups& from);

@@ -8,6 +8,7 @@
 #include "mixer/EchoPicture.h"
 #include "mixer/FilterCurve.h"
 #include "mixer/WavePicture.h"
+#include "mixer/pedals/ConsoleFuzz.h"
 #include "mixer/pedals/GrandTouringAmp.h"
 #include "mixer/pedals/HotRodDrive.h"
 
@@ -592,6 +593,22 @@ TEST_CASE("an Amp can stand on Master, and the strip says so, because its pedal 
           look::withHeader("MASTER 4 - Grand Touring (Amp)", "The whole song goes through this effect"));
 }
 
+TEST_CASE("a Fuzz can stand on Master, and Master 4 Fuzz has room on its pedal")
+{
+    MasterRig rig;
+    rig.choose("Fuzz", 4);
+    rig.setting(4, "Fuzz Fuzz").setValue(75, juce::sendNotificationSync);
+    rig.settle();
+    CHECK(rig.effect(4) == Effect{Fuzz{.fuzz = FuzzAmount{75}}});
+    CHECK(placeInStrip(rig, "Show Master 4 16-Bit Master (Fuzz)").isVisible());
+
+    const auto design = mixer::consoleFuzz();
+    const auto widthOf = juce::GlyphArrangement::getStringWidth;
+    const auto name = widthOf(look::font::heading(), "Master 4"), kind = widthOf(look::font::label(), "Fuzz");
+    constexpr float between = 6;
+    CHECK(name + between + kind <= static_cast<float>(design->place.getWidth() + design->kind.getWidth()));
+}
+
 TEST_CASE("a Gate can stand on Master, and no text of it speaks only of a track")
 {
     MasterRig rig;
@@ -600,7 +617,7 @@ TEST_CASE("a Gate can stand on Master, and no text of it speaks only of a track"
     rig.settle();
     CHECK(rig.effect(3) == Effect{Gate{.threshold = GateThreshold{-30}}});
     CHECK(placeInStrip(rig, "Show Master 3 The Black (Gate)").isVisible());
-    for (const char* name : {"Threshold", "Attack", "Hold", "Release"}) {
+    for (const char* name : {"Threshold", "Attack", "Hold", "Release", "Range"}) { // Sidechain names a track.
         const auto tip = rig.setting(3, juce::String{"Gate "} + name).getTooltip();
         CAPTURE(tip);
         CHECK(tip.isNotEmpty());

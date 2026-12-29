@@ -33,37 +33,45 @@ float unlessTiny(float value)
 
 } // namespace
 
-OctaveUp::OctaveUp(double sampleRate)
-    : length(std::bit_ceil(static_cast<std::size_t>(wayFor(std::ranges::max(waySeconds), sampleRate))))
+OctaveUp::OctaveUp(double sampleRateToUse)
+    : sampleRate(sampleRateToUse)
+    , length(std::bit_ceil(static_cast<std::size_t>(wayFor(std::ranges::max(waySeconds), sampleRateToUse))))
     , samples(std::make_unique<float[]>(waySeconds.size() * length))
 {
     for (std::size_t n = 0; n < sides.size(); ++n) {
-        sides[n].frames = wayFor(waySeconds[n], sampleRate);
+        sides[n].frames = wayFor(waySeconds[n], sampleRateToUse);
         sides[n].turnSine = std::sin(2 * std::numbers::pi / sides[n].frames);
         sides[n].turnCosine = std::cos(2 * std::numbers::pi / sides[n].frames);
     }
-    const double hertz = std::min(highestTone, sampleRate / 6);
+    const double hertz = std::min(highestTone, sampleRateToUse / 6);
     for (std::size_t n = 0; n < filters.size(); ++n)
-        filters[n] = designFilter(EqBand::Type::lowPass, hertz, 0, widths[n], sampleRate);
-    decay.jumpTo(1);
+        filters[n] = designFilter(EqBand::Type::lowPass, hertz, 0, widths[n], sampleRateToUse);
+    fresh.jumpTo(1);
     forget();
 }
 
 void OctaveUp::follow(HeardValue share, int frames)
 {
-    sine.follow({std::sqrt(share.now), share.slides}, frames);
+    sine.follow({std::sqrt(std::clamp(share.now, 0.0f, 1.0f)), share.slides}, frames);
 }
 
-void OctaveUp::ringFor(double framesOfLength, bool slides, int frames)
+void OctaveUp::ringFor(double framesOfLength, double highCut, bool slides, int frames)
 {
     const double usualWay = (sides[0].frames + sides[1].frames) / 4.0; // A sound waits for half of it.
-    decay.follow({static_cast<float>(std::pow(10.0, -3 * usualWay / framesOfLength)), slides}, frames);
+    const double gain = std::pow(10.0, -3 * usualWay / framesOfLength);
+    const double turn = std::cos(2 * std::numbers::pi * std::min(0.5, highCut / sampleRate));
+    const double lost = 1 - gain * gain;
+    const double half = 1 - gain * gain * turn;
+    const double smear = (half - std::sqrt(std::max(0.0, half * half - lost * lost))) / lost;
+    fresh.follow({static_cast<float>(gain * (1 - smear)), slides}, frames);
+    held.follow({static_cast<float>(smear), slides}, frames);
 }
 
 void OctaveUp::arrive()
 {
     sine.arrive();
-    decay.arrive();
+    fresh.arrive();
+    held.arrive();
 }
 
 void OctaveUp::forget()
@@ -72,6 +80,7 @@ void OctaveUp::forget()
     for (Side& side : sides) {
         side.step = 0;
         side.lowPass = {};
+        side.dampened = 0;
     }
 }
 
@@ -113,16 +122,18 @@ float OctaveUp::read(Side& side, const float* line) const
 
 void OctaveUp::addTo(std::array<float, 16>& next, const std::array<float, 16>& now)
 {
-    const float turned = sine.next();
-    const float left = std::sqrt(1 - turned * turned);
-    const float ring = decay.next();
+    const float turned = std::clamp(sine.next(), 0.0f, 1.0f);
+    const float left = std::sqrt(std::max(0.0f, 1.0f - turned * turned));
+    const float shareOfNew = fresh.next();
+    const float shareOfOld = held.next();
     for (std::size_t n = 0; n < sides.size(); ++n) {
         float* line = samples.get() + n * length;
         float below = 0;
         for (std::size_t echo = 0; echo < signs[n].size(); ++echo)
             below += signs[n][echo] * now[2 * echo + n];
         below *= shareOfEight;
-        const float risen = ring * read(sides[n], line);
+        const float risen = sides[n].dampened =
+            unlessTiny(shareOfNew * read(sides[n], line) + shareOfOld * sides[n].dampened);
         const float change = shareOfEight * ((left - 1) * below + turned * risen);
         for (std::size_t echo = 0; echo < signs[n].size(); ++echo)
             next[2 * echo + n] += signs[n][echo] * change;

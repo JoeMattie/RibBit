@@ -993,6 +993,22 @@ TEST_CASE("a preset brings its Mix, and the compressor goes on listening to the 
     }
 }
 
+TEST_CASE("a pumper or a gate goes on listening to the same track with another preset, until Undo")
+{
+    const auto check = [](const Effect& before, const Effect& ofPreset, const Effect& expected) {
+        Editor editor;
+        REQUIRE(editor.apply(setEffectAt(2, before)).ok());
+        REQUIRE(editor.apply(chooseEffectPreset(2, ofPreset, Identity{})).ok());
+        CHECK(editor.song().effects[2] == expected);
+        editor.undo();
+        CHECK(editor.song().effects[2] == before);
+    };
+    constexpr Sidechain kick{5};
+    check(Pumper{.sidechain = kick}, Pumper{.depth = PumperDepth{90}},
+        Pumper{.depth = PumperDepth{90}, .sidechain = kick});
+    check(Gate{.sidechain = kick}, Gate{.range = GateRange{12}}, Gate{.range = GateRange{12}, .sidechain = kick});
+}
+
 TEST_CASE("the same settings from another preset are a step of their own")
 {
     Editor editor;

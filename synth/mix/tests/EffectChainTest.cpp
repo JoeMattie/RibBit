@@ -10,6 +10,7 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <functional>
 #include <numbers>
 #include <utility>
@@ -409,6 +410,26 @@ TEST_CASE("the screen gets what comes out of a filter, too, and only while that 
     sound.watch(1); // One in the rack.
     seen.play(tone(step));
     CHECK(sound.framesHeard() == heard.size());
+}
+
+TEST_CASE("the screen gets what comes out of a pumper as well, and of it alone once it has taken the place of an EQ")
+{
+    WatchedSounds sounds;
+    WatchedSound& sound = sounds.inLargeView;
+    sound.watch(effectPlaceCount);
+    Chain chain({Eq{}});
+    chain.onScreen.sounds = &sounds;
+    std::uint64_t played = 0;
+    for (const Effect& next : {Effect{Eq{}}, Effect{Pumper{}}, Effect{onlyHigh}, Effect{Pumper{}}, Effect{Eq{}}}) {
+        chain.effects[0] = next;
+        const Sound heard = chain.play(tone(step));
+        played += heard.size();
+        CHECK(sound.framesHeard() == played); // For a moment, both sound.
+        Sound left(256);
+        Sound right(256);
+        sound.copyNewest({left, right});
+        CHECK((left == Sound(heard.end() - 256, heard.end())));
+    }
 }
 
 TEST_CASE("the screen gets how loud a reverb is as a part of 0 dB")
@@ -856,7 +877,7 @@ TEST_CASE("each maximizer brings the sound 3 ms later, also while it is off")
     }
 }
 
-TEST_CASE("a compressor hears its Sidechain as late as the sound comes to it from the places before")
+TEST_CASE("a compressor or a gate hears its Sidechain as late as the sound comes to it from the places before")
 {
     // How many frames after the kick the compressor in the last place begins to take anything away.
     const auto framesUntilDip = [](MasterPlaces effects) {
@@ -883,6 +904,28 @@ TEST_CASE("a compressor hears its Sidechain as late as the sound comes to it fro
         }
         return -1;
     };
+    // And how many after it a gate there begins to open.
+    const auto framesUntilOpen = [](MasterPlaces effects) {
+        constexpr int longestWait = 1000;
+        constexpr int kick = 3000; // By then, the first sound is long through the places before.
+        effects.back() = Gate{.sidechain = Sidechain{1}};
+        EffectChain chain{sampleRate, longestBlock, zeroDecibels};
+        chain.makeRoomFor(effects);
+        Sound levels = steady(longestWait + kick, 0);
+        levels.resize(2 * levels.size(), 1);
+        for (int frame = 0; frame < kick + longestWait; ++frame) {
+            float left = 0.1f;
+            float right = 0.1f;
+            Sidechains sidechains;
+            sidechains.levels.front() = std::span(levels).first(static_cast<std::size_t>(longestWait + frame + 1));
+            chain.letThrough({{&left, 1}, {&right, 1}}, chainOf(effects), step, std::nullopt, {}, sidechains);
+            if (left != 0)
+                return frame - kick;
+        }
+        return -1;
+    };
+    CHECK(framesUntilOpen({}) == 0);
+    CHECK(framesUntilOpen({calm}) == late);
     CHECK(framesUntilDip({}) == 0);
     CHECK(framesUntilDip({calm}) == late);
     CHECK(framesUntilDip({switchedOff(calm), NoEffect{}, raised}) == 2 * late);

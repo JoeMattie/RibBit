@@ -112,7 +112,7 @@ void fillWaves(juce::Graphics& g, const Fading& tone, const juce::Path& waves)
     g.fillPath(waves);
 }
 
-float secondsBetween(SentHistory::Clock::time_point one, SentHistory::Clock::time_point other)
+float secondsSince(SentHistory::Clock::time_point one, SentHistory::Clock::time_point other)
 {
     return std::chrono::duration<float>(other - one).count();
 }
@@ -192,8 +192,8 @@ void WavePicture::followFreeze()
         return;
     if (!isFrozen && !held->letGo)
         held->letGo = now;
-    held->rolled = secondsBetween(held->began, now);
-    held->ringing = held->letGo ? secondsBetween(*held->letGo, now) : 0;
+    held->rolled = secondsSince(held->began, now);
+    held->ringing = held->letGo ? secondsSince(*held->letGo, now) : 0;
     if (held->ringing > WavePlot::longest) // Nothing that came during Freeze is in the picture any more.
         held.reset();
 }

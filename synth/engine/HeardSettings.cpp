@@ -59,6 +59,7 @@ HeardSettings::HeardSettings()
     , slideStarts(automated::count)
     , ways(automated::count - automated::firstOfTracks)
     , standing(automated::count)
+    , heardMix(1)
     , comingMix(1)
 {
     sounds.reserve(InstrumentNumber::highest);
@@ -146,7 +147,7 @@ void HeardSettings::endFreezes()
     for (int place = 0; hasChanges() && place < allEffectPlaceCount; ++place)
         if (const std::size_t control = automated::freezeOf(place); changes[control].holds) {
             end(control);
-            heardMix.write(control, {0});
+            heardMix.front().write(control, {0});
         }
 }
 
@@ -204,7 +205,7 @@ void HeardSettings::takeOver(const PlayableSong& song)
         }
     }
     sounds.erase(sounds.begin() + static_cast<std::ptrdiff_t>(own.size()), sounds.end());
-    heardMix.takeOver(song.song());
+    heardMix.front().takeOver(song.song());
 
     for (std::size_t control = 0; changesThatHold > 0 && control < changes.size(); ++control)
         if (changes[control].holds) {
@@ -399,7 +400,7 @@ void HeardSettings::changeOnStep(const PlayableSong& song, const Sequencer& sequ
 const HeardSettings::Mix& HeardSettings::mixOfNextStep(const PlayableSong& song, const Sequencer& sequencer)
 {
     MixWithSwitches& next = comingMix.front();
-    next = heardMix;
+    next = heardMix.front();
     const auto after = sequencer.stepAfter(song.song());
     if (!after)
         return next.mix;
@@ -527,7 +528,7 @@ void HeardSettings::write(std::size_t control, HeardValue value)
     if (isOfInstrument(control))
         writeSetting(Setting::from(control), value.now);
     else
-        heardMix.write(control, value);
+        heardMix.front().write(control, value);
 }
 
 /// All oscillators hold the settings of the whole sound. One that is off has none.
@@ -579,6 +580,7 @@ void HeardSettings::MixWithSwitches::write(std::size_t control, HeardValue value
         return;
     }
     mix.faders.isSilent = silentTracks(switches, switchesOfGroups);
+    std::ranges::transform(switchesOfGroups, mix.rack.mutedGroups.begin(), &TrackGroupSettings::mute);
 }
 
 HeardEffect& HeardSettings::MixWithSwitches::effectAt(int place)

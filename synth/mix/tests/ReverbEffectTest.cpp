@@ -757,9 +757,12 @@ TEST_CASE("a reverb that is held while it is empty stays silent, and has its rev
     CHECK(loudest(reverbOf(effect, frozen(plain), tone(100, 0.5))) == 0.0f);
     CHECK(effect.isSilent());
     const Sound sound = reverbOf(effect, plain, tone(100, 0.5)); // It goes on in the middle of the tone.
-    CHECK(level(between(sound.left, 0.2, 0.5)) > -10);
-    ReverbEffect usual(sampleRate);
-    CHECK(steepest(sound.left) < 2 * steepest(reverbOf(usual, plain, tone(100, 0.5)).left));
+    const Sound usual = reverbOf(plain, tone(100, 0.5));
+    CHECK(level(between(sound.right, 0.2, 0.5)) > -10);
+    CHECK(std::abs(level(between(sound.left, 0.2, 0.5)) - level(between(usual.left, 0.2, 0.5))) < 1);
+    CHECK(std::abs(level(between(sound.right, 0.2, 0.5)) - level(between(usual.right, 0.2, 0.5))) < 1);
+    CHECK(steepest(sound.left) < 2 * steepest(usual.left));
+    CHECK(steepest(sound.right) < 2 * steepest(usual.right));
 }
 
 TEST_CASE("with Shimmer a tone comes back an octave higher too, and High cut also works on what has risen")
@@ -824,13 +827,38 @@ TEST_CASE("Shimmer comes and goes without a jump")
     Reverb bright = without;
     bright.shimmer = ShimmerAmount{100};
     ReverbEffect still(sampleRate);
-    const float usual = steepest(reverbOf(still, bright, tone(100, 2, 0.5f)).left);
+    const Sound usual = reverbOf(still, bright, tone(100, 2, 0.5f));
     ReverbEffect effect(sampleRate);
     Sound heard = reverbOf(effect, without, tone(100, 0.5, 0.5f));
     for (const Reverb& reverb : {bright, without, frozen(bright), bright})
         heard.append(reverbOf(effect, reverb, tone(100, 0.5, 0.5f)));
-    CHECK(steepest(heard.left) < 1.5f * usual);
-    CHECK(steepest(heard.right) < 1.5f * usual);
+    CHECK(steepest(heard.left) < 1.5f * steepest(usual.left));
+    CHECK(steepest(heard.right) < 1.5f * steepest(usual.right));
+}
+
+TEST_CASE("turning Shimmer up to 100% on a short reverb never makes numbers that are not numbers")
+{
+    const auto allFinite = [](const Sound& sound) {
+        const auto isFinite = [](float sample) { return std::isfinite(sample); };
+        return std::ranges::all_of(sound.left, isFinite) && std::ranges::all_of(sound.right, isFinite);
+    };
+    for (const int start : {95, 96, 97, 98, 99}) {
+        CAPTURE(start);
+        Reverb reverb = plain;
+        reverb.length = ReverbLength{500};
+        reverb.shimmer = ShimmerAmount{start};
+        ReverbEffect effect(sampleRate);
+        reverbOf(effect, reverb, noise(0.1));
+        reverb.shimmer = ShimmerAmount{100};
+        CHECK(allFinite(reverbOf(effect, reverb, noise(0.1))));
+    }
+    Reverb reverb = plain;
+    reverb.length = ReverbLength{2000};
+    reverb.shimmer = ShimmerAmount{100};
+    ReverbEffect effect(sampleRate);
+    reverbOf(effect, reverb, noise(0.1));
+    reverb.length = ReverbLength{500};
+    CHECK(allFinite(reverbOf(effect, reverb, noise(0.1))));
 }
 
 TEST_CASE("the longest settings fit at every sample rate")

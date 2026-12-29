@@ -403,13 +403,15 @@ void SongReader::readEffects()
 /// Comes after all effects. What only a later version can play goes to Master, and so does what closes a circle.
 void SongReader::readGoals(const GoalNames& names)
 {
+    for (std::size_t place = 0; place < names.size(); ++place) // First, because an effect only goes into one on Send.
+        song.effectsTurnedAround[place] = names[place] && !std::holds_alternative<NoEffect>(song.effects[place])
+            && (*names[place] == insertName) == isUsuallyOnSend(song.effects[place]);
     for (std::size_t place = 0; place < names.size(); ++place) {
-        if (!names[place])
-            continue;
         const int number = static_cast<int>(place);
+        if (!names[place] || (*names[place] == insertName && !isOnSend(song, number)))
+            continue;
         const auto goal = goalNamed(*names[place]);
-        const auto other = goal ? placeOf(*goal) : std::nullopt;
-        if (goal && (!other || canGoInto(song.effects, song.effectGoals, number, *other)))
+        if (goal && canGoTo(song, number, *goal))
             song.effectGoals[place] = *goal;
         else
             leaveOut("FX " + std::to_string(number + 1), goesToField);
@@ -492,7 +494,7 @@ Delay SongReader::readDelay(const std::string& part, JsonValue source)
     Delay delay;
     if (!source.exists())
         return delay;
-    FieldReader fields(source, {"left", "right", "repeats", "high_cut", "volume", "duck"});
+    FieldReader fields(source, {"left", "right", "repeats", "high_cut", "volume", "duck", "ping_pong", "tape"});
     delay.left = readSteps(fields, "left", delay.left);
     delay.right = readSteps(fields, "right", delay.right);
     delay.repeats = fields.bounded("repeats", delay.repeats);
@@ -500,6 +502,10 @@ Delay SongReader::readDelay(const std::string& part, JsonValue source)
     delay.volume = fields.bounded("volume", delay.volume);
     if (fields.has("duck")) // A file leaves out 0%.
         delay.duck = fields.bounded("duck", delay.duck);
+    if (fields.has("ping_pong"))
+        delay.pingPong = fields.flag("ping_pong", delay.pingPong);
+    if (fields.has("tape"))
+        delay.tape = fields.bounded("tape", delay.tape);
     notes.add(part, fields);
     return delay;
 }
@@ -620,10 +626,11 @@ Pumper SongReader::readPumper(const std::string& part, JsonValue source)
     Pumper pumper;
     if (!source.exists())
         return pumper;
-    FieldReader fields(
-        source, {"sync", "speed_steps", "speed_hz", "depth", "attack", "hold", "release", "shape", "shift"});
+    FieldReader fields(source,
+        {"sync", "speed_steps", "speed_hz", "depth", "attack", "hold", "release", "shape", "shift", "sidechain",
+            "bass_only"});
     pumper.sync = fields.flag("sync", pumper.sync);
-    pumper.steps = fields.bounded("speed_steps", pumper.steps);
+    pumper.steps = readSteps(fields, "speed_steps", pumper.steps);
     pumper.speed = readParts(fields, "speed_hz", pumper.speed, 10);
     pumper.depth = fields.bounded("depth", pumper.depth);
     pumper.attack = fields.bounded("attack", pumper.attack);
@@ -631,6 +638,12 @@ Pumper SongReader::readPumper(const std::string& part, JsonValue source)
     pumper.release = fields.bounded("release", pumper.release);
     pumper.shape = fields.bounded("shape", pumper.shape);
     pumper.shift = fields.bounded("shift", pumper.shift);
+    if (fields.has("sidechain")) // A file leaves it out when it is off.
+        pumper.sidechain = fields.bounded("sidechain", pumper.sidechain);
+    if (const auto hertz = fields.has("bass_only")
+            ? fields.nearest("bass_only", PumperBass::lowest, PumperBass::highest)
+            : std::nullopt)
+        pumper.bassOnly = PumperBass{*hertz};
     notes.add(part, fields);
     return pumper;
 }
@@ -640,11 +653,15 @@ Gate SongReader::readGate(const std::string& part, JsonValue source)
     Gate gate;
     if (!source.exists())
         return gate;
-    FieldReader fields(source, {"threshold", "attack_ms", "hold_ms", "release_ms"});
+    FieldReader fields(source, {"threshold", "attack_ms", "hold_ms", "release_ms", "range", "sidechain"});
     gate.threshold = fields.bounded("threshold", gate.threshold);
     gate.attack = fields.bounded("attack_ms", gate.attack);
     gate.hold = fields.bounded("hold_ms", gate.hold);
     gate.release = fields.bounded("release_ms", gate.release);
+    if (fields.has("range")) // A file leaves it out when it is Full, and the next one when it is off.
+        gate.range = fields.bounded("range", gate.range);
+    if (fields.has("sidechain"))
+        gate.sidechain = fields.bounded("sidechain", gate.sidechain);
     notes.add(part, fields);
     return gate;
 }
@@ -656,7 +673,7 @@ Tremolo SongReader::readTremolo(const std::string& part, JsonValue source)
         return tremolo;
     FieldReader fields(source, {"sync", "speed_steps", "speed_hz", "depth", "shape", "stereo"});
     tremolo.sync = fields.flag("sync", tremolo.sync);
-    tremolo.steps = fields.bounded("speed_steps", tremolo.steps);
+    tremolo.steps = readSteps(fields, "speed_steps", tremolo.steps);
     tremolo.speed = readParts(fields, "speed_hz", tremolo.speed, 10);
     tremolo.depth = fields.bounded("depth", tremolo.depth);
     tremolo.shape = fields.bounded("shape", tremolo.shape);
@@ -670,12 +687,14 @@ Amp SongReader::readAmp(const std::string& part, JsonValue source)
     Amp amp;
     if (!source.exists())
         return amp;
-    FieldReader fields(source, {"gain", "bass", "mid", "treble", "volume"});
+    FieldReader fields(source, {"gain", "bass", "mid", "treble", "volume", "sweet_spot"});
     amp.gain = fields.bounded("gain", amp.gain);
     amp.bass = fields.bounded("bass", amp.bass);
     amp.mid = fields.bounded("mid", amp.mid);
     amp.treble = fields.bounded("treble", amp.treble);
     amp.volume = readParts(fields, "volume", amp.volume, 2);
+    if (fields.has("sweet_spot")) // A file leaves it out where it is at the start.
+        amp.sweetSpot = fields.bounded("sweet_spot", amp.sweetSpot);
     notes.add(part, fields);
     return amp;
 }

@@ -174,6 +174,7 @@ TEST_CASE("a slider of every pedal has the purple edge while a selected note cha
     REQUIRE(rig.workspace.change(setEffect(4, Reverb{.gapSync = true})));
     REQUIRE(rig.workspace.change(setEffect(5, TubeDrive{})));
     REQUIRE(rig.workspace.change(setEffect(6, Gate{})));
+    REQUIRE(rig.workspace.change(setEffect(7, Fuzz{})));
     rig.deliverChanges();
     rig.before = rig.app.editor.song();
     struct Case {
@@ -192,7 +193,10 @@ TEST_CASE("a slider of every pedal has the purple edge while a selected note cha
                                   {6, "Tube drive", "Drive", "Volume", "effect.6.tube_drive.drive", 20.0, 21.0},
                                   {6, "Tube drive", "Volume", "Tone", "effect.6.tube_drive.volume", -3.0, -2.5},
                                   {7, "Gate", "Threshold", "Hold", "effect.7.gate.threshold", -30.0, -29.0},
-                                  {7, "Gate", "Hold", "Release", "effect.7.gate.hold_ms", 100.0, 110.0}};
+                                  {7, "Gate", "Hold", "Release", "effect.7.gate.hold_ms", 100.0, 110.0},
+                                  {7, "Gate", "Range", "Sidechain", "effect.7.gate.range", 12.0, 13.0},
+                                  {7, "Gate", "Sidechain", "Range", "effect.7.gate.sidechain", 0.0, 1.0},
+                                  {8, "Fuzz", "Fuzz", "Volume", "effect.8.fuzz.fuzz", 20.0, 21.0}};
     for (const auto& each : cases) {
         CAPTURE(each.control);
         auto& slider =
@@ -249,6 +253,7 @@ TEST_CASE("the foot switch of every pedal and Sync have the purple edge while a 
     REQUIRE(rig.workspace.change(setEffect(3, Reverb{.gapSync = true})));
     REQUIRE(rig.workspace.change(setEffect(4, TubeDrive{})));
     REQUIRE(rig.workspace.change(setEffect(5, Gate{})));
+    REQUIRE(rig.workspace.change(setEffect(6, Fuzz{})));
     rig.deliverChanges();
     for (const auto& [name, title] : std::vector<std::pair<std::string, juce::String>>{
              {"effect.1.delay.on", "FX 1 on"},
@@ -258,6 +263,7 @@ TEST_CASE("the foot switch of every pedal and Sync have the purple edge while a 
              {"effect.4.reverb.gap_sync", "FX 4 Reverb Gap sync"},
              {"effect.5.tube_drive.on", "FX 5 on"},
              {"effect.6.gate.on", "FX 6 on"},
+             {"effect.7.fuzz.on", "FX 7 on"},
          }) {
         CAPTURE(name);
         auto& button = rig.effectButton(title);
@@ -437,8 +443,20 @@ struct ClickedMixer : SelectedMixer {
         return panel->isParentOf(&target) ? windowOfEffects : windowOfBoard;
     }
 
+    // Not every pedal fits beside the others, so the shelf has to slide to some of them.
+    static void bringIntoView(const juce::Component& target)
+    {
+        auto* shelf = target.findParentComponentOfClass<mixer::EffectShelf>();
+        if (shelf == nullptr)
+            return;
+        const auto area = shelf->getLocalArea(&target, target.getLocalBounds());
+        if (!shelf->getLocalBounds().contains(area))
+            shelf->slideTo(shelf->position() + area.getCentreX() - shelf->getWidth() / 2);
+    }
+
     void rightClick(const juce::Component& target, int clicks = 1)
     {
+        bringIntoView(target);
         auto& window = windowOf(target);
         window.button = juce::ModifierKeys::rightButtonModifier;
         time += 5000; // Much later than the last one.
