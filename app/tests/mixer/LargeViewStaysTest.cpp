@@ -95,7 +95,7 @@ TEST_CASE("a large view stays while other effects come and go and the shelf is s
         lists.choose("Filter");
         rig.settle();
     }
-    CHECK(rig.song().masterEffects[2] == Effect{TrackFilter{}});
+    CHECK(rig.song().masterEffects[2] == mixer::kindOf(TrackFilter{})->usual);
     CHECK(rig.placesInView() == std::vector{ofTracks});
     rig.press("Remove Master 2");
     CHECK(rig.song().masterEffects[1] == Effect{NoEffect{}});

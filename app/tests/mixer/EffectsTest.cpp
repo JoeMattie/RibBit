@@ -422,12 +422,12 @@ TEST_CASE("Sync changes Gap between milliseconds and steps, and each keeps its a
 TEST_CASE("a filter has a type, Cutoff and Resonance, and says what the amounts of the tracks mean")
 {
     EffectsRig rig;
-    const TrackFilter usual;
+    const TrackFilter fresh{.gain = FilterGain{5}};
     rig.add("Filter", 5);
-    CHECK(rig.effect(5) == Effect{usual});
+    CHECK(rig.effect(5) == Effect{fresh});
     CHECK(textOf(rig.setting(5, "Cutoff", "Filter")) == "1 kHz");
     CHECK(textOf(rig.setting(5, "Resonance", "Filter")) == "20%");
-    CHECK(textOf(rig.setting(5, "Gain", "Filter")) == "0.0 dB");
+    CHECK(textOf(rig.setting(5, "Gain", "Filter")) == "+2.5 dB");
     const auto button = [&](const juce::String& type) -> juce::Button& {
         return test::find(*rig.panel, "FX 5 Filter " + type);
     };
@@ -443,7 +443,7 @@ TEST_CASE("a filter has a type, Cutoff and Resonance, and says what the amounts 
     for (const auto& [name, type] : {std::pair{"High", Type::high}, {"Band", Type::band}, {"Low", Type::low}}) {
         rig.press(button(name));
         CHECK(lit() == name);
-        CHECK(rig.effect(5) == Effect{TrackFilter{.type = type}});
+        CHECK(rig.effect(5) == Effect{TrackFilter{.type = type, .gain = fresh.gain}});
     }
     rig.app.workspace.undo();
     rig.deliverChanges();
