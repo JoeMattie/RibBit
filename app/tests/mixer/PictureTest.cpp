@@ -1106,10 +1106,15 @@ TEST_CASE("pictures of the rings of a pumper on a beat and between two beats")
     test::Rig rig;
     PageView page{rig.model};
     Song song = songForLargeViews();
+    song.tempo = Tempo{60};
     song.effects = {Pumper{}, Compressor{}, Reverb{}};
     REQUIRE(rig.app.workspace.openSong(song).ok());
     page.setSize(1280, 800);
     buttonWithText(page, "Mixer").onClick();
+    auto& panel = partOf<MixerPanel>(page);
+    panel.showsLessMovement = [] { return false; }; // Whatever this computer is set to.
+    auto now = LiveEngine::Clock::now();
+    panel.clock = [&now] { return now; };
     auto& pedal = test::find<mixer::EffectCard>(page, "FX 1");
     const auto blueOf = [](mixer::EffectCard& card) {
         const auto ring = card.createComponentSnapshot({350, 32, 45, 45});
@@ -1129,12 +1134,15 @@ TEST_CASE("pictures of the rings of a pumper on a beat and between two beats")
     const int bright = blueWith(0.95f), soft = blueWith(0.45f);
     REQUIRE(soft < bright);
     rig.app.workspace.togglePlay();
-    const auto playUntil = [&](const std::function<bool()>& isThere) {
-        for (int look = 0; look < 60 && !isThere(); ++look) {
-            rig.run(2400);
-            test::letTimeGoBy(50);
+    const auto playOn = [&](int pictures) {
+        std::vector<float> left(2400), right(left.size());
+        for (int each = 0; each < pictures; ++each) {
+            rig.app.engine.process(left.data(), right.data(), static_cast<int>(left.size()), now);
+            rig.model.refreshHeardPlayhead();
+            now += std::chrono::milliseconds{50};
+            test::letTimeGoBy(60);
         }
-        CHECK(isThere());
+        rig.deliverChanges();
     };
     const auto keep = [&](const juce::String& moment) {
         for (const auto& size : {juce::Point{960, 600}, juce::Point{1280, 800}}) {
@@ -1144,9 +1152,11 @@ TEST_CASE("pictures of the rings of a pumper on a beat and between two beats")
         }
         keepToLookAt(pedal, "pumper-rings-" + moment, 4.0f);
     };
-    playUntil([&] { return blueOf(pedal) <= soft; });
+    playOn(19); // A beat has 20 of these pictures.
+    CHECK(blueOf(pedal) <= soft);
     keep("between-beats");
-    playUntil([&] { return blueOf(pedal) >= bright; });
+    playOn(2);
+    CHECK(blueOf(pedal) >= bright);
     keep("on-a-beat");
 }
 
