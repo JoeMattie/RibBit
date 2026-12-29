@@ -54,12 +54,7 @@ void MaximizerEffect::follow(const HeardMaximizer& maximizer)
 {
     if (maximizer != settings)
         set(maximizer);
-    moveInside(1);
-}
-
-void MaximizerEffect::leave()
-{
-    moveInside(0);
+    moveInside(maximizer.isOn ? 1.0f : 0.0f);
 }
 
 void MaximizerEffect::moveInside(float target)
