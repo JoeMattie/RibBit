@@ -29,9 +29,8 @@ public:
     /// A way down or back takes at least so many frames.
     explicit DucksByNotes(double shortestWayInFrames) : shortestWay(shortestWayInFrames) {}
 
-    /// Comes before next(), for a block of so many frames. `roundFrames` is how long a round is now, and `shift` is as
-    /// in PumperDuck.
-    void beginBlock(const Sidechains& sidechains, int track, int frames, double roundFrames, double shift);
+    /// Comes before next(), for the frames of one block. `roundFrames` is how long a round is now.
+    void beginBlock(const Sidechains& sidechains, int track, double roundFrames);
 
     /// For one frame after the other: how far the sound is back, from 0 to 1.
     double next(const PumperDuck& duck);
@@ -49,6 +48,12 @@ private:
     /// Many more than there are steps in the longest shift. Whatever is played above that has no duck of its own.
     static constexpr std::size_t mostWaiting = 32;
 
+    /// A note that is known before it begins.
+    struct NoteAhead {
+        double noteAt;
+        std::uint64_t bit; ///< In `hadTheirs`.
+    };
+
     void wait(double noteAt);
     bool takeWhatIsDue(double shift);
     double openness(const PumperDuck& duck) const;
@@ -59,8 +64,11 @@ private:
     double now = 0;
     double perFrame = 0;
     double late = 0; ///< So much later than the notes the sound comes. See Sidechains::framesLate.
-    std::array<double, mostWaiting> waiting{}; ///< When the notes begin whose duck is still to come.
+    std::array<double, mostWaiting> waiting{}; ///< When the notes began whose duck is still to come.
     std::size_t waitingCount = 0;
+    std::array<NoteAhead, SidechainNotes::mostAhead> coming{}; ///< The next one first. Only for the block of now.
+    std::size_t comingCount = 0;
+    std::size_t comingTaken = 0; ///< So many of them have started their duck.
     std::optional<double> since; ///< The duck that is heard now has begun. Empty when there is none.
     double openBefore = 1;       ///< How far the sound was back then.
 

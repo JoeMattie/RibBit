@@ -22,7 +22,7 @@ double wayBack(double share, double shape)
     return sCurve(x / ((1 / (1 - halfAt) - 2) * (1 - x) + 1));
 }
 
-void DucksByNotes::beginBlock(const Sidechains& sidechains, int track, int frames, double roundFrames, double shift)
+void DucksByNotes::beginBlock(const Sidechains& sidechains, int track, double roundFrames)
 {
     const SidechainNotes& notes = sidechains.notes;
     static_assert(SidechainNotes::mostAhead < std::numeric_limits<decltype(hadTheirs)>::digits);
@@ -39,22 +39,18 @@ void DucksByNotes::beginBlock(const Sidechains& sidechains, int track, int frame
     const bool hadItsDuck = (std::exchange(hadTheirs, hadTheirs & ~std::uint64_t{1}) & 1) != 0;
     if (notes.begin.test(index) && !hadItsDuck)
         wait(now);
+    comingCount = comingTaken = 0;
     std::uint64_t bit = 1;
-    for (const StepAhead& ahead : notes.ahead) {
+    for (const StepAhead& ahead : notes.ahead.first(std::min(notes.ahead.size(), coming.size()))) {
         bit <<= 1;
-        const double noteAt = now + static_cast<double>(ahead.framesUntil) * perFrame;
-        if (noteAt + shift + late >= now + frames * perFrame)
-            break;
-        if (!ahead.notes.test(index) || (hadTheirs & bit) != 0)
-            continue;
-        hadTheirs |= bit;
-        wait(noteAt);
+        if (ahead.notes.test(index) && (hadTheirs & bit) == 0)
+            coming[comingCount++] = {now + static_cast<double>(ahead.framesUntil) * perFrame, bit};
     }
 }
 
 double DucksByNotes::next(const PumperDuck& duck)
 {
-    if (waitingCount > 0 && takeWhatIsDue(duck.shift)) {
+    if ((waitingCount > 0 || comingTaken < comingCount) && takeWhatIsDue(duck.shift)) {
         openBefore = openness(duck);
         since = 0;
     }
@@ -76,7 +72,7 @@ std::optional<double> DucksByNotes::shareOfRound(const PumperDuck& duck) const
 
 void DucksByNotes::startAfresh()
 {
-    waitingCount = 0;
+    waitingCount = comingCount = comingTaken = 0;
     since.reset();
 }
 
@@ -86,14 +82,20 @@ void DucksByNotes::wait(double noteAt)
         waiting[waitingCount++] = noteAt;
 }
 
-/// What is due within half a frame is due now, or the last digit would say on which of two frames a duck begins.
+/// The shift can move with each frame, so this is asked at each one, also for the notes to come.
 bool DucksByNotes::takeWhatIsDue(double shift)
 {
+    // What is due within half a frame is due now, or the last digit would say on which of two frames a duck begins.
+    const auto isDue = [&](double noteAt) { return noteAt + shift + late < now + perFrame / 2; };
     const auto end = waiting.begin() + static_cast<std::ptrdiff_t>(waitingCount);
-    const auto left =
-        std::remove_if(waiting.begin(), end, [&](double noteAt) { return noteAt + shift + late < now + perFrame / 2; });
+    const auto left = std::remove_if(waiting.begin(), end, isDue);
     waitingCount = static_cast<std::size_t>(left - waiting.begin());
-    return left != end;
+    bool isAnyDue = left != end;
+    for (; comingTaken < comingCount && isDue(coming[comingTaken].noteAt); ++comingTaken) {
+        hadTheirs |= coming[comingTaken].bit;
+        isAnyDue = true;
+    }
+    return isAnyDue;
 }
 
 double DucksByNotes::openness(const PumperDuck& duck) const

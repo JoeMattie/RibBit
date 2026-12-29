@@ -164,7 +164,7 @@ void PumperEffect::letThrough(const TrackBlocks& tracks,
     const int frames = tracks.front().frames();
     rounds.beginBlock(place);
     if (hasSidechain()) {
-        ducks.beginBlock(sidechains, settings.sidechain.value(), frames, roundFrames(), double{shift.now()});
+        ducks.beginBlock(sidechains, settings.sidechain.value(), roundFrames());
         const bool isHit = sidechains.notes.begin.test(static_cast<std::size_t>(settings.sidechain.value() - 1));
         if (shownRound != nullptr && isIn && isHit)
             shownRound->hit();
