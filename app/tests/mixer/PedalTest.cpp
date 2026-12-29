@@ -1409,7 +1409,8 @@ TEST_CASE("the needle and the settings of an amp draw only their own part of the
 {
     NeedleRig rig{Amp{}};
     juce::Rectangle<int> drawn;
-    rig.card().setCachedComponentImage(new test::WantsDrawing{drawn}); // The card owns it.
+    rig.card().setCachedComponentImage(new test::WantsDrawing{drawn}); // The card owns it, and all of it is drawn once.
+    drawn = {};
     rig.card().showNeedle(-20);
     CHECK(drawn == mixer::grandTouringAmp()->gauge);
     drawn = {};

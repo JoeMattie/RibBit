@@ -289,13 +289,13 @@ TEST_CASE("pictures of the mixer with an amp in the rack and one on Master")
           setSend(4, 0, Volume{60}), setMasterEffect(3, quiet)})
         REQUIRE(rig.app.workspace.change(command));
     buttonWithText(page, "Mixer").onClick();
+    page.setSize(1280, 800);
     test::deliverMessages();
     const auto keepAlone = [&page](const juce::String& place, const juce::String& name, float loudness) {
         auto& card = test::find<mixer::EffectCard>(page, place);
         card.showNeedle(loudness);
         keepToLookAt(card, name, 4.0f);
     };
-    keepAlone("Master 4", "amp-on-master", -27); // About in the middle of its dial.
     keepAlone("FX 1", "amp-alone", 0);
     keepAlone("FX 3", "amp-alone-off", mixer::ampDial.getStart());
     for (const auto& size : windowSizes) {
@@ -304,6 +304,10 @@ TEST_CASE("pictures of the mixer with an amp in the rack and one on Master")
     }
     page.setSize(1280, 800);
     keepToLookAt(page, "mixer-amp-sharp-screen", 2.0f);
+    test::find<juce::Button>(page, "Show Master 4 Amp").onClick(); // Until then, the effects of Master have no size.
+    test::letTimeGoBy(300);
+    keepAlone("Master 4", "amp-on-master", -27); // About in the middle of its dial.
+    keepToLookAt(page, "mixer-amp-on-master-1280x800");
 }
 
 TEST_CASE("the faint 0% beside an effect that no track uses can be read in every skin, and is paler than an amount")
