@@ -27,7 +27,7 @@ bool hasNoSound(std::span<const float> samples)
 }
 
 /// Adds up what comes out of the EQ. `sound` is what each track is with all of it.
-void show(WatchedEq& watched,
+void show(WatchedSound& watched,
     std::span<const EqBandFilter::Lanes> sound,
     std::span<const EqBandFilter::Lanes> shares)
 {
@@ -92,7 +92,7 @@ void EqEffect::beginSteps()
     frameInStep = 0;
 }
 
-void EqEffect::letThrough(const TrackBlocks& tracks, WatchedEq* watched)
+void EqEffect::letThrough(const TrackBlocks& tracks, WatchedSound* watched)
 {
     const std::size_t frames = tracks.front().left.size();
     if (!isInUse()) { // That stays so until follow() changes it, and an EQ that nobody uses must cost nothing.
@@ -126,7 +126,7 @@ void EqEffect::beginStep()
 /// The frames lie in one step. All tracks go through together, because the processor can do the same for several values
 /// at once.
 void EqEffect::letThrough(
-    const TrackBlocks& tracks, std::size_t start, std::size_t frames, WatchedEq* watched)
+    const TrackBlocks& tracks, std::size_t start, std::size_t frames, WatchedSound* watched)
 {
     if (!isInUse())
         return;

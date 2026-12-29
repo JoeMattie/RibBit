@@ -126,9 +126,7 @@ bool isOfInstrument(const ControlName& control)
 
 const EffectControl* effectControlFor(const ControlName& control)
 {
-    using Owner = ControlName::Owner;
-    const bool isOfEffect = control.owner == Owner::effect || control.owner == Owner::masterEffect;
-    const auto found = isOfEffect ? findEffectControl(control.kind, control.setting) : std::nullopt;
+    const auto found = control.isOfEffect() ? findEffectControl(control.kind, control.setting) : std::nullopt;
     return found ? &effectControls()[*found] : nullptr;
 }
 
@@ -137,7 +135,7 @@ bool isAmount(const ControlName& control)
 {
     using Owner = ControlName::Owner;
     const bool isOfTrack = control.owner == Owner::track || control.owner == Owner::ownTrack;
-    return (!isOfInstrument(control) && control.owner != Owner::effect && control.setting == "volume")
+    return (!isOfInstrument(control) && !control.isOfEffect() && control.setting == "volume")
         || (isOfTrack && placeOfSend(control.setting));
 }
 

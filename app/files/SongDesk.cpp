@@ -216,6 +216,7 @@ void SongDesk::OpenSong::leaveSaveToSaveAs()
 
 void SongDesk::listenTo(OpenSong& own)
 {
+    own.keeper->asWritten = [this](const SongState& song) { return asWritten ? asWritten(song) : song; };
     own.keeper->onChange = [this, &own] {
         changed();
         if (own.openSaveAs || own.toldFile != own.file()) // This can come in the middle of a call.
