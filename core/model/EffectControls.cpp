@@ -104,6 +104,23 @@ constexpr EffectControl ofPumper(std::string_view setting, SlideBy slides, int p
     return control<member>("pumper", setting, slides, partsInOne, pumperVersion);
 }
 
+/// One below the lowest frequency, so a slide to it goes down to there first.
+constexpr int noCleanBass = CrusherBass::lowest - 1;
+
+constexpr EffectControl cleanBassOfCrusher()
+{
+    return {"crusher", "clean_bass", noCleanBass, CrusherBass::highest, SlideBy::octaves, crusherVersion,
+        [](const Effect& effect) {
+            const auto* found = std::get_if<Crusher>(&effect);
+            return found ? std::optional(found->cleanBass ? found->cleanBass->value() : noCleanBass) : std::nullopt;
+        },
+        [](Effect& effect, int value) {
+            if (auto* found = std::get_if<Crusher>(&effect))
+                found->cleanBass = value <= noCleanBass ? std::nullopt : std::optional(CrusherBass::clamped(value));
+        },
+        1, {}, false, true};
+}
+
 template <std::size_t band, auto member, const auto& words>
 constexpr EffectControl choiceOfBand(std::string_view setting, int songVersion)
 {
@@ -240,6 +257,7 @@ constexpr std::array<EffectControl, effectControlCount> all{
     control<&Crusher::rate>("crusher", "rate_hz", SlideBy::octaves, 1, crusherVersion),
     control<&Crusher::jitter>("crusher", "jitter", SlideBy::even, 1, crusherVersion),
     control<&Crusher::tone>("crusher", "tone", SlideBy::even, 1, crusherVersion),
+    cleanBassOfCrusher(),
     control<&Crusher::volume>("crusher", "volume", SlideBy::even, 2, crusherVersion),
     choice<&Maximizer::isOn, offAndOn>("maximizer", "on", maximizerVersion),
     control<&Maximizer::loudness>("maximizer", "loudness", SlideBy::even, 2, maximizerVersion),
@@ -253,6 +271,8 @@ ControlValue EffectControl::stored(int value) const
 {
     if (isStepLength)
         return StepLength::at(value).inSteps();
+    if (isOffAtLowest && value == lowest)
+        return std::string(offAndOn.front());
     if (words.empty())
         return static_cast<double>(value) / partsInOne;
     return std::string(words[static_cast<std::size_t>(value)]);
@@ -261,6 +281,8 @@ ControlValue EffectControl::stored(int value) const
 std::optional<int> EffectControl::from(const ControlValue& stored) const
 {
     if (const auto* word = std::get_if<std::string>(&stored)) {
+        if (isOffAtLowest)
+            return *word == offAndOn.front() ? std::optional(lowest) : std::nullopt;
         const auto found = std::ranges::find(words, *word);
         return found == words.end() ? std::nullopt : std::optional(static_cast<int>(found - words.begin()));
     }
@@ -271,7 +293,8 @@ std::optional<int> EffectControl::from(const ControlValue& stored) const
         return isInList ? std::optional(StepLength::nearest(*number).place()) : std::nullopt;
     }
     const double parts = number ? *number * partsInOne : 0.0;
-    const bool fits = number && words.empty() && parts >= lowest && parts <= highest;
+    const int lowestNumber = isOffAtLowest ? lowest + 1 : lowest;
+    const bool fits = number && words.empty() && parts >= lowestNumber && parts <= highest;
     return fits ? std::optional(static_cast<int>(std::lround(parts))) : std::nullopt;
 }
 

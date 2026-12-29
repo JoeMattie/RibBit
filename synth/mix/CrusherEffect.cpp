@@ -34,7 +34,7 @@ void CrusherEffect::set(const HeardCrusher& wanted)
 
 void CrusherEffect::followBass(HeardValue wanted)
 {
-    const bool isOn = wanted.now > 0 && !isPlain;
+    const bool isOn = wanted.now >= CrusherBass::lowest && !isPlain;
     if (isOn) {
         const float octaves = std::log2(withinRange<CrusherBass>(wanted).now);
         if (cleanBass.isStill() && cleanBass.now() == 0)

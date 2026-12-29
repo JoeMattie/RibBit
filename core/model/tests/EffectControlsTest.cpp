@@ -105,8 +105,24 @@ TEST_CASE("a note holds the number itself, as the song file does, and a word for
     CHECK(called("fuzz", "volume").stored(7) == ControlValue(3.5));
     CHECK(called("crusher", "rate_hz").stored(8000) == ControlValue(8000.0));
     CHECK(called("crusher", "volume").stored(-7) == ControlValue(-3.5));
+    CHECK(called("crusher", "clean_bass").stored(60) == ControlValue(60.0));
     CHECK(called("maximizer", "loudness").stored(13) == ControlValue(6.5));
     CHECK(called("maximizer", "ceiling").stored(-3) == ControlValue(-1.5));
+}
+
+TEST_CASE("a note can turn Clean bass of a crusher off, and has a word for that")
+{
+    const EffectControl& control = effectControls()[findEffectControl("crusher", "clean_bass").value()];
+    const Effect with = Crusher{.cleanBass = CrusherBass{60}}, without = Crusher{};
+    Effect changed = with;
+    control.write(changed, control.from(std::string("off")).value());
+    CHECK(changed == without);
+    CHECK(control.stored(control.valueIn(without).value()) == ControlValue(std::string("off")));
+    control.write(changed, control.from(60.0).value());
+    CHECK(changed == with);
+    CHECK(control.stored(control.valueIn(with).value()) == ControlValue(60.0));
+    CHECK(control.from(59.0) == std::nullopt); // No frequency says Off.
+    CHECK(control.from(std::string("on")) == std::nullopt);
 }
 
 TEST_CASE("a note can give each type to each band of an EQ, and the other bands stay as they are")
@@ -193,7 +209,8 @@ TEST_CASE("times of echoes and whole steps change on the step, and frequencies, 
         const bool isTime = std::set<std::string_view>{"left", "right", "gap_ms", "gap_steps", "speed_steps"}.contains(
             control.setting);
         const bool isFrequency = control.setting == "cutoff" || control.setting.ends_with("_cut")
-            || control.setting.ends_with(".frequency") || control.setting == "rate_hz";
+            || control.setting.ends_with(".frequency") || control.setting == "rate_hz"
+            || control.setting == "clean_bass";
         const bool isSpeed = std::set<std::string_view>{"speed_hz", "attack_ms", "hold_ms", "release_ms"}.contains(
             control.setting);
         const bool isWidth = control.setting.ends_with(".q");
