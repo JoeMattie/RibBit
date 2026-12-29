@@ -83,7 +83,7 @@ struct Tried {
 };
 
 Tried tryFolder(Disk& disk, const std::filesystem::path& folder, const std::filesystem::path& usual,
-                const juce::String& whyNotInUsual)
+                const juce::String& whyNotInUsual, const juce::String& files)
 {
     if (disk.look(folder) != Found::folder)
         return {"The app cannot reach it."};
@@ -92,7 +92,7 @@ Tried tryFolder(Disk& disk, const std::filesystem::path& folder, const std::file
     if (whyNotInUsual.isNotEmpty() && isFolderInsideResolved(disk, folder, usual))
         return {whyNotInUsual};
     if (whyNotInUsual.isNotEmpty() && isFolderInsideResolved(disk, usual, folder))
-        return {"It holds the usual folder, so it cannot be used for your sounds."};
+        return {"It holds the usual folder, so it cannot be used for your " + files + "."};
     if (!disk.canSaveSafely(folder))
         return {"Files cannot be saved safely on this drive. On a Mac, that is so for some network drives."};
     return {canWriteIn(disk, folder) ? "" : "The app may not save files in it."};
@@ -184,8 +184,8 @@ void ChosenFolder::choose(const juce::File& folder, std::function<void(const juc
     };
     waitForTry.gaveUp = [end] { end({}); };
     waitForTry.begin(browsed);
-    trying.ask([&disk = browsed.disk, folder = pathTo(folder), usual = pathTo(now.usual),
-                whyNotInUsual = whyNotInUsual] { return tryFolder(disk, folder, usual, whyNotInUsual); },
+    trying.ask([&disk = browsed.disk, folder = pathTo(folder), usual = pathTo(now.usual), whyNotInUsual = whyNotInUsual,
+                files = files] { return tryFolder(disk, folder, usual, whyNotInUsual, files); },
                end);
 }
 
