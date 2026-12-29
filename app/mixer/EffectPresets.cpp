@@ -23,7 +23,7 @@ juce::String PresetInUse::shownName() const
 
 PresetInUse presetInUse(const Song& song, int place, const std::optional<Identity>& lastSeen)
 {
-    const auto& effect = song.effects.at(static_cast<size_t>(place));
+    const auto& effect = effectIn(song, place);
     const auto& presets = defaultPresetsFor(effect);
     const auto numbered = [&](const std::optional<Identity>& id) {
         const auto found = std::ranges::find_if(presets, [&](const EffectPreset& preset) { return preset.id == id; });

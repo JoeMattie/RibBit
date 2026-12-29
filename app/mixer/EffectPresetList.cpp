@@ -55,7 +55,7 @@ void EffectPresetList::show(int place, const Effect& effect, const PresetInUse& 
         button->setToggleState(presetOn(button) == now.preset, juce::dontSendNotification);
     if (std::exchange(shownInUse, now.preset) != now.preset || isOtherKind)
         presets.showChosen();
-    heading.setText("Preset for FX " + juce::String(place + 1) + " " + kind, juce::dontSendNotification);
+    heading.setText("Preset for " + nameOfPlace(place) + " " + kind, juce::dontSendNotification);
 }
 
 void EffectPresetList::resized()

@@ -6,13 +6,14 @@
 namespace iconsequence::mixer {
 
 // The row right above the effects while the mixer is open: number and name of the effect that was touched last, with
-// arrows to the one before it and the one after. An empty place has a number, too. Beside that stands the preset that
-// this effect has, with arrows as well. All of it is where the editor of an instrument has the same for its sound.
+// arrows to the one before it and the one after. An empty place of the rack has a number, too, but the arrows pass by
+// those of Master, because they stand in its strip. Beside that stands the preset that this effect has, with arrows as
+// well. All of it is where the editor of an instrument has the same for its sound.
 class EffectBar final : public juce::Component {
 public:
     EffectBar();
 
-    void show(int place, const Effect&, const PresetInUse&, bool isListOpen); // The place counts from 0.
+    void show(const Song&, int place, const PresetInUse&, bool isListOpen); // As in PlaceOfEffect.h.
     void focusPreset() { preset.grabKeyboardFocus(); }
 
     // An arrow or the name was pressed. The name is for an effect that has slid out of view.
@@ -27,17 +28,18 @@ private:
     class NameButton final : public juce::Button {
     public:
         NameButton();
-        void show(const juce::String& number, const juce::String& effect); // Without a name for an empty place.
+        void show(const juce::String& number, const Effect&);
 
     private:
         void paintButton(juce::Graphics&, bool isHovered, bool isPressed) override;
 
-        juce::String place, kind;
+        juce::String place, kind, shortKind; // No kind for an empty place.
     };
 
     void allow(juce::Button&, bool isThereOne);
 
     int shown = 0;
+    std::optional<int> before, after; // Where the arrows lead.
     ArrowButton previous{"Previous effect", ArrowButton::Points::left};
     NameButton name;
     ArrowButton next{"Next effect", ArrowButton::Points::right};

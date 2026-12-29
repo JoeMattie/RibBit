@@ -185,9 +185,10 @@ Command changeTrack(std::string label, int track, std::function<void(TrackSettin
             }};
 }
 
-bool isInRack(int place)
+template <std::size_t count>
+bool isIn(const std::array<Effect, count>& effects, int place)
 {
-    return place >= 0 && place < effectPlaceCount;
+    return place >= 0 && static_cast<std::size_t>(place) < effects.size();
 }
 
 Error noSuchEffectPlace()
@@ -206,6 +207,40 @@ Status switchTo(bool isOn, Effect& effect)
         }
     };
     return std::visit(change, effect);
+}
+
+/// `place` counts the rack and Master in one row, as Song::effectPresets does. Null when there is no such place.
+Effect* findEffect(Song& song, int place)
+{
+    const int onMaster = place - effectPlaceCount;
+    if (isIn(song.masterEffects, onMaster))
+        return &song.masterEffects.at(onMaster);
+    return isIn(song.effects, place) ? &song.effects.at(place) : nullptr;
+}
+
+/// `effects` is a list of places in the song, and `first` is where it begins when all are counted in one row.
+template <typename Places>
+Command putEffect(Places Song::*effects, int first, int place, Effect effect)
+{
+    return {"Effect", std::nullopt, [effects, first, place, effect](Song& song) -> Status {
+                if (!isIn(song.*effects, place))
+                    return noSuchEffectPlace();
+                auto& there = (song.*effects).at(place);
+                if (there.index() != effect.index())
+                    song.effectPresets.value.at(first + place).reset(); // It was for the other kind.
+                there = effect;
+                return Done{};
+            }};
+}
+
+template <typename Places>
+Command switchOver(Places Song::*effects, int place, bool isOn)
+{
+    return {isOn ? "Effect on" : "Effect off", std::nullopt, [effects, place, isOn](Song& song) -> Status {
+                if (!isIn(song.*effects, place))
+                    return noSuchEffectPlace();
+                return switchTo(isOn, (song.*effects).at(place));
+            }};
 }
 
 } // namespace
@@ -280,7 +315,7 @@ Command setSend(int track, int place, Volume amount)
     return {"Send", std::nullopt, [track, place, amount](Song& song) -> Status {
                 if (!isTrack(track))
                     return noSuchTrack();
-                if (!isInRack(place))
+                if (!isIn(song.effects, place))
                     return noSuchEffectPlace();
                 song.tracks.at(track).sends.at(place) = amount;
                 return Done{};
@@ -289,37 +324,36 @@ Command setSend(int track, int place, Volume amount)
 
 Command setEffect(int place, Effect effect)
 {
-    return {"Effect", std::nullopt, [place, effect](Song& song) -> Status {
-                if (!isInRack(place))
-                    return noSuchEffectPlace();
-                if (song.effects.at(place).index() != effect.index())
-                    song.effectPresets.value.at(place).reset(); // It was for the other kind.
-                song.effects.at(place) = effect;
-                return Done{};
-            }};
+    return putEffect(&Song::effects, 0, place, effect);
+}
+
+Command switchEffect(int place, bool isOn)
+{
+    return switchOver(&Song::effects, place, isOn);
+}
+
+Command setMasterEffect(int place, Effect effect)
+{
+    return putEffect(&Song::masterEffects, effectPlaceCount, place, effect);
+}
+
+Command switchMasterEffect(int place, bool isOn)
+{
+    return switchOver(&Song::masterEffects, place, isOn);
 }
 
 Command chooseEffectPreset(int place, Effect settings, Identity preset)
 {
     return {"Preset", std::nullopt, [place, settings, preset](Song& song) -> Status {
-                if (!isInRack(place))
+                Effect* effect = findEffect(song, place);
+                if (effect == nullptr)
                     return noSuchEffectPlace();
-                auto& effect = song.effects.at(place);
-                if (effect.index() != settings.index())
+                if (effect->index() != settings.index())
                     return refused("This preset is for another effect.");
-                const bool isOn = isSwitchedOn(effect);
-                effect = settings;
+                const bool isOn = isSwitchedOn(*effect);
+                *effect = settings;
                 song.effectPresets.value.at(place) = preset;
-                return switchTo(isOn, effect);
-            }};
-}
-
-Command switchEffect(int place, bool isOn)
-{
-    return {isOn ? "Effect on" : "Effect off", std::nullopt, [place, isOn](Song& song) -> Status {
-                if (!isInRack(place))
-                    return noSuchEffectPlace();
-                return switchTo(isOn, song.effects.at(place));
+                return switchTo(isOn, *effect);
             }};
 }
 

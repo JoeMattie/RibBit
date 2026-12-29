@@ -15,7 +15,7 @@ public:
     std::function<void(const EffectPreset&)> onChoose = [](const EffectPreset&) {};
     std::function<void()> onDone = [] {};
 
-    void show(int place, const Effect&, const PresetInUse&); // The place counts from 0, and has an effect.
+    void show(int place, const Effect&, const PresetInUse&); // The place has an effect.
 
     void resized() override;
 

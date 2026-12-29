@@ -69,6 +69,9 @@ TEST_CASE("every control of the Mixer has a number and a name, and one leads to 
     }
     CHECK(names.size() == automated::count - automated::firstOfTracks);
     CHECK(names.contains("track.16.send_8"));
+    // One of the settings is called like a control of a track.
+    CHECK_FALSE(automated::numberOf(
+        {.owner = ControlName::Owner::masterEffect, .number = 1, .setting = "volume", .kind = "delay"}));
 }
 
 TEST_CASE("the screen gets each value that an automation note makes, from its step on")

@@ -376,6 +376,28 @@ TEST_CASE("the open list goes along to the next effect, and closes where it woul
     }
 }
 
+TEST_CASE("an effect of Master has presets, too, and those in the rack stay as they are")
+{
+    PresetPage rig;
+    const auto rack = rig.app.editor.song().effects;
+    REQUIRE(rig.workspace.change(setMasterEffect(2, Compressor{})));
+    rig.settle();
+    REQUIRE(rig.shown() == "Master 3 Compressor");
+    CHECK(rig.preset() == "Even out");
+    rig.press(arrowOn);
+    CHECK(rig.preset() == "A little");
+    rig.openList();
+    CHECK(rig.namesInList() == namesFor(Compressor{}));
+    rig.choose("Punch");
+    CHECK(rig.app.editor.song().masterEffects[2] == defaultPreset(Compressor{}, "Punch").settings);
+    CHECK(rig.app.editor.song().effects == rack);
+    CHECK(rig.lit() == "Punch");
+
+    rig.press("Show Master 3 Compressor");
+    CHECK_FALSE(rig.isListOpen());
+    CHECK(rig.preset() == "Punch");
+}
+
 TEST_CASE("beside the large picture of an EQ, the list takes only the place of its settings")
 {
     PresetPage rig;

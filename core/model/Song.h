@@ -50,6 +50,7 @@ struct Song {
     Shuffle shuffle{0};
     std::array<TrackSettings, trackCount> tracks{};
     EffectPlaces effects = usualEffects();
+    ChainPlaces masterEffects{}; ///< For all tracks and effects together, before the master volume.
     Volume masterVolume{100};
 
     /// Instrument number 1 is the first. A note may name a number that has no instrument yet: it is silent.
@@ -74,10 +75,10 @@ struct Song {
     /// Not saved, and left out of ==.
     Uncompared<std::optional<Identity>> trackLockSwitch;
 
-    /// Which preset somebody chose last for each place of the rack, so that its name stays after a slider has moved.
-    /// Empty as long as nobody has chosen one for the effect that is there. Not saved, and left out of ==, but Undo
-    /// brings it back.
-    Uncompared<std::array<std::optional<Identity>, effectPlaceCount>> effectPresets;
+    /// Which preset somebody chose last for each effect, so that its name stays after a slider has moved. The rack and
+    /// Master are counted in one row, see allEffectPlaceCount. Empty as long as nobody has chosen one for the effect
+    /// that is there. Not saved, and left out of ==, but Undo brings it back.
+    Uncompared<std::array<std::optional<Identity>, allEffectPlaceCount>> effectPresets;
 
     /// Tells an edit of this song from another song that is opened. Every edit and undo keeps it.
     UncomparedIdentity identity{};

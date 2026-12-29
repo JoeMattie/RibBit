@@ -965,13 +965,35 @@ TEST_CASE("settings that change keep the chosen preset, and another kind of effe
     CHECK(editor.song().effectPresets.value[0] == preset);
 }
 
+TEST_CASE("the places of Master have presets of their own, counted behind those of the rack")
+{
+    Editor editor;
+    const Identity ofRack, ofMaster;
+    const Delay slow{.left = EchoSteps{8}};
+    REQUIRE(editor.apply(setMasterEffect(1, Delay{.isOn = false})).ok());
+    REQUIRE(editor.apply(setEffect(1, Delay{})).ok());
+    REQUIRE(editor.apply(chooseEffectPreset(1, Delay{}, ofRack)).ok());
+    REQUIRE(editor.apply(chooseEffectPreset(effectPlaceCount + 1, slow, ofMaster)).ok());
+    Delay slowButOff = slow;
+    slowButOff.isOn = false;
+    CHECK(editor.song().masterEffects[1] == Effect{slowButOff});
+    CHECK(editor.song().effects[1] == Effect{Delay{}});
+    CHECK(editor.song().effectPresets.value[1] == ofRack);
+    CHECK(editor.song().effectPresets.value[effectPlaceCount + 1] == ofMaster);
+
+    REQUIRE(editor.apply(setMasterEffect(1, Reverb{})).ok());
+    CHECK(editor.song().effectPresets.value[1] == ofRack);
+    CHECK(editor.song().effectPresets.value[effectPlaceCount + 1] == std::nullopt);
+}
+
 TEST_CASE("a preset for another kind of effect, for an empty place or for no place is refused")
 {
     Editor editor;
     CHECK_FALSE(editor.check(chooseEffectPreset(0, Reverb{}, Identity{})).ok());
     CHECK_FALSE(editor.check(chooseEffectPreset(1, Delay{}, Identity{})).ok());
     CHECK_FALSE(editor.check(chooseEffectPreset(1, NoEffect{}, Identity{})).ok());
-    for (const int noPlace : {-1, effectPlaceCount})
+    CHECK_FALSE(editor.check(chooseEffectPreset(effectPlaceCount, Delay{}, Identity{})).ok()); // Master has none yet.
+    for (const int noPlace : {-1, allEffectPlaceCount})
         CHECK_FALSE(editor.check(chooseEffectPreset(noPlace, Delay{}, Identity{})).ok());
 }
 
@@ -991,4 +1013,35 @@ TEST_CASE("an effect that is switched off keeps its settings, and an empty place
     CHECK_FALSE(editor.check(switchEffect(1, true)).ok());
     for (const int noPlace : {-1, effectPlaceCount})
         CHECK_FALSE(editor.check(switchEffect(noPlace, true)).ok());
+}
+
+TEST_CASE("a new song has no effects on Master")
+{
+    CHECK(Editor().song().masterEffects == ChainPlaces{});
+    CHECK(ChainPlaces{}[0] == Effect{NoEffect{}});
+}
+
+TEST_CASE("each effect on Master is set and switched by itself, and Undo brings back the one before")
+{
+    Editor editor;
+    const Song before = editor.song();
+    const Compressor strong{.threshold = CompressorThreshold{-30}};
+    REQUIRE(editor.apply(setMasterEffect(3, strong)).ok());
+    CHECK(editor.song().masterEffects == ChainPlaces{NoEffect{}, NoEffect{}, NoEffect{}, strong});
+    CHECK(editor.song().effects == before.effects);
+
+    Compressor off = strong;
+    off.isOn = false;
+    REQUIRE(editor.apply(switchMasterEffect(3, false)).ok());
+    CHECK(editor.song().masterEffects[3] == Effect{off});
+    CHECK(editor.undo()->label == "Effect off");
+    CHECK(editor.song().masterEffects[3] == Effect{strong});
+    CHECK(editor.undo()->label == "Effect");
+    CHECK(editor.song() == before);
+
+    CHECK_FALSE(editor.check(switchMasterEffect(0, true)).ok());
+    for (const int noPlace : {-1, chainPlaceCount}) {
+        CHECK_FALSE(editor.check(setMasterEffect(noPlace, NoEffect{})).ok());
+        CHECK_FALSE(editor.check(switchMasterEffect(noPlace, true)).ok());
+    }
 }

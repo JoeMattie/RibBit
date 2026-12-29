@@ -24,10 +24,14 @@ Command setMasterVolume(Volume volume);
 /// Places in the rack count from 0.
 Command setSend(int track, int place, Volume amount);
 Command setEffect(int place, Effect effect);
-/// Gives an effect all the settings of a preset. It stays on or off. There must be an effect of this kind in the place.
-Command chooseEffectPreset(int place, Effect settings, Identity preset);
 /// Leaves its settings alone. There must be an effect in this place.
 Command switchEffect(int place, bool isOn);
+/// The same for the places of Song::masterEffects.
+Command setMasterEffect(int place, Effect effect);
+Command switchMasterEffect(int place, bool isOn);
+/// Gives an effect all the settings of a preset. It stays on or off. There must be an effect of this kind in the place,
+/// which counts the rack and Master in one row, see allEffectPlaceCount.
+Command chooseEffectPreset(int place, Effect settings, Identity preset);
 
 // In the playing order, places and rows count from 0. A new pattern gets the lowest number that is not played and holds
 // nothing. A column that holds no pattern any more goes away. The last pattern of a song cannot be taken out.

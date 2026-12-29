@@ -2,14 +2,27 @@
 
 namespace iconsequence::mixer {
 
+namespace {
+std::optional<int> nextOnShelf(const Song& song, int place, int direction)
+{
+    do {
+        place += direction;
+    } while (isOnMaster(place) && place < allEffectPlaceCount && kindOf(effectIn(song, place)) == nullptr);
+    return place >= 0 && place < allEffectPlaceCount ? std::optional{place} : std::nullopt;
+}
+} // namespace
+
 EffectBar::NameButton::NameButton() : Button({}) {}
 
-void EffectBar::NameButton::show(const juce::String& number, const juce::String& effect)
+void EffectBar::NameButton::show(const juce::String& number, const Effect& effect)
 {
-    if (number == place && effect == kind)
+    const auto* found = kindOf(effect);
+    const juce::String newKind = found != nullptr ? found->name : "";
+    if (number == place && newKind == kind)
         return;
     place = number;
-    kind = effect;
+    kind = newKind;
+    shortKind = shortNameOf(effect);
     setTitle("Effect: " + place + " " + (kind.isEmpty() ? "empty" : kind));
     setTooltip("The effect that you touched last. Press to bring " + place + " into view.");
     repaint();
@@ -19,10 +32,14 @@ void EffectBar::NameButton::paintButton(juce::Graphics& g, bool isHovered, bool 
 {
     getLookAndFeel().drawButtonBackground(g, *this, look::colour::control, isHovered, isPressed);
     constexpr int between = 8;
-    const auto word = kind.isEmpty() ? juce::String("Empty") : kind;
     const auto light = look::font::body(), strong = light.boldened();
-    const int widthOfPlace = juce::GlyphArrangement::getStringWidthInt(strong, place) + 1;
-    const int widthOfWord = juce::GlyphArrangement::getStringWidthInt(light, word) + 1;
+    const auto widthIn = [](const juce::Font& font, const juce::String& text) {
+        return juce::GlyphArrangement::getStringWidthInt(font, text) + 1;
+    };
+    const int widthOfPlace = widthIn(strong, place);
+    const bool isRoom = widthOfPlace + between + widthIn(light, kind) <= getWidth() - between;
+    const auto word = kind.isEmpty() ? juce::String("Empty") : isRoom ? kind : shortKind;
+    const int widthOfWord = widthIn(light, word);
     auto words = getLocalBounds().withSizeKeepingCentre(widthOfPlace + between + widthOfWord, getHeight());
     g.setColour(look::colour::text);
     g.setFont(strong);
@@ -36,9 +53,9 @@ EffectBar::EffectBar()
 {
     setTitle("Effect");
     setFocusContainerType(FocusContainerType::focusContainer);
-    previous.onClick = [this] { onGoTo(shown - 1); };
+    previous.onClick = [this] { onGoTo(*before); };
     name.onClick = [this] { onGoTo(shown); };
-    next.onClick = [this] { onGoTo(shown + 1); };
+    next.onClick = [this] { onGoTo(*after); };
     previousPreset.onClick = [this] { onStepPreset(-1); };
     preset.onClick = [this] { onPreset(); };
     nextPreset.onClick = [this] { onStepPreset(1); };
@@ -47,17 +64,19 @@ EffectBar::EffectBar()
         addAndMakeVisible(button);
 }
 
-void EffectBar::show(int place, const Effect& effect, const PresetInUse& inUse, bool isListOpen)
+void EffectBar::show(const Song& song, int place, const PresetInUse& inUse, bool isListOpen)
 {
     shown = place;
-    const auto* kind = kindOf(effect);
-    name.show("FX " + juce::String(place + 1), kind != nullptr ? kind->name : "");
-    allow(previous, place > 0);
-    allow(next, place < effectPlaceCount - 1);
+    const auto& effect = effectIn(song, place);
+    name.show(nameOfPlace(place), effect);
+    before = nextOnShelf(song, place, -1);
+    after = nextOnShelf(song, place, 1);
+    allow(previous, before.has_value());
+    allow(next, after.has_value());
     preset.showName(inUse.shownName(), isListOpen ? "Shows the effects again" : "Shows all presets to choose from");
     preset.setToggleState(isListOpen, juce::dontSendNotification);
     for (auto* button : std::initializer_list<juce::Button*>{&previousPreset, &preset, &nextPreset})
-        allow(*button, kind != nullptr);
+        allow(*button, kindOf(effect) != nullptr);
 }
 
 // JUCE takes the keyboard from a button that goes gray and gives it to nobody.

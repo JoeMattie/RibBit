@@ -1,6 +1,7 @@
 set(sources
     CompressorEffect.cpp
     DelayEffect.cpp
+    EffectChain.cpp
     EffectRack.cpp
     EqBandFilter.cpp
     EqDesign.cpp
@@ -24,6 +25,7 @@ set(sources
 set(tests
     tests/CompressorEffectTest.cpp
     tests/DelayEffectTest.cpp
+    tests/EffectChainTest.cpp
     tests/EffectRackTest.cpp
     tests/EqDesignTest.cpp
     tests/EqEffectTest.cpp

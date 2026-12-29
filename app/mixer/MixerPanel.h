@@ -13,9 +13,10 @@
 
 namespace iconsequence {
 
-// The volume of every track, with MUTE, SOLO and what it sends to each effect, and of the whole song. They lie over the
-// grid, and the settings of the effects under the controls. MixerButton opens it. All of that can go into an automation
-// note, see Workspace::noteFor(). It cannot hold which effects there are, nor what kind each band of an EQ is.
+// The volume of every track, with MUTE, SOLO and what it sends to each effect, and of the whole song, with the effects
+// that it goes through. They lie over the grid, and the settings of the effects under the controls. MixerButton opens
+// it. All of that can go into an automation note, see Workspace::noteFor(). It cannot hold which effects there are, nor
+// what kind each band of an EQ is, nor yet anything about the effects of Master.
 //
 // The row above the settings names the effect that somebody touched last, and the preset that it has. The list of all
 // presets for it takes the place of the settings.
@@ -71,7 +72,8 @@ private:
     void takePointBack();
     void closeLargeViewUnlessItFits(const Song&);
     void move(const juce::Component& slider, const ControlName&, const ControlValue&);
-    void putIntoRack(int place, const Effect&);
+    void putInto(int place, const Effect&);
+    void keepKeyboardAtMaster();
     void press(const ControlName&, const ControlValue&);
     void press(int place, const mixer::EffectButton&);
     void beginOrGoOn(const juce::Component& slider);
@@ -126,7 +128,7 @@ private:
     // Last, because a slider that is held when the panel closes still says that it was let go.
     mixer::MixerBoard board;
     mixer::EffectBar effectBar;
-    juce::OwnedArray<mixer::EffectCard> cards;
+    juce::OwnedArray<mixer::EffectCard> cards; // As in mixer::AllEffects. Each `place` here counts like that.
     std::vector<std::pair<mixer::SliderBox*, ControlName>> boxes; // In both parts, and what each of them moves.
     mixer::EffectShelf shelf;
     mixer::EffectPresetList presets;

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "EffectSettings.h"
+#include "PlaceOfEffect.h"
 
 namespace iconsequence::mixer {
 
@@ -27,8 +28,9 @@ struct PresetInUse {
     juce::String shownName() const;
 };
 
-// It is the one that somebody chose. When nobody has, it is one with the same settings. `lastSeen` is what was in use
-// here before, so that such a one keeps its name, too, after a slider has moved.
+// `place` counts as in PlaceOfEffect.h. It is the one that somebody chose. When nobody has, it is one with the same
+// settings. `lastSeen` is what was in use here before, so that such a one keeps its name, too, after a slider has
+// moved.
 PresetInUse presetInUse(const Song&, int place, const std::optional<Identity>& lastSeen);
 
 // The one after it or before it. After the last one comes the first. For an empty place there is none.
