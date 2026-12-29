@@ -57,19 +57,40 @@ TEST_CASE("the fader moves as far as the hand, wherever it was grabbed")
         rig.mouse.press(start);
         rig.mouse.moveTo(start - 5.0f); // Up to here it could still be a tap.
         CHECK(rig.amount() == 25);
-        rig.mouse.moveTo(start - 5.0f - quarter);
+        rig.mouse.moveTo(start - quarter);
         CHECK(rig.amount() == 56); // 0.75 squared.
-        rig.mouse.moveTo(start - 5.0f + quarter);
+        rig.mouse.moveTo(start + quarter);
         CHECK(rig.amount() == 6); // 0.25 squared.
+        rig.mouse.moveTo(start);
+        CHECK(rig.amount() == 25);
         rig.mouse.release();
     }
 }
 
-TEST_CASE("one quick movement counts in full, less the part that could be a tap")
+TEST_CASE("a small movement begins without a jump, and then the fader catches up with the hand")
+{
+    FaderRig rig;
+    rig.fader.show(Volume{25}); // Halfway up.
+    rig.mouse.press(80.0f);
+    for (const auto& [hand, line] : {std::pair{5.0f, 0.0f},
+                                     {6.0f, 2.0f},
+                                     {8.0f, 6.0f},
+                                     {10.0f, 10.0f},
+                                     {11.0f, 11.0f},
+                                     {7.0f, 7.0f},
+                                     {2.0f, 2.0f}}) { // The way back goes with the hand.
+        CAPTURE(hand);
+        rig.mouse.moveTo(80.0f - hand);
+        const float position = 0.5f + line / rig.fader.travel();
+        CHECK(rig.amount() == juce::roundToInt(100.0f * position * position));
+    }
+}
+
+TEST_CASE("one quick movement counts in full")
 {
     FaderRig rig;
     const auto after = [&](float movedUp) {
-        const float position = 0.5f + (movedUp - 5.0f * (movedUp > 0 ? 1.0f : -1.0f)) / rig.fader.travel();
+        const float position = 0.5f + movedUp / rig.fader.travel();
         return juce::roundToInt(100.0f * position * position);
     };
     for (const float end : {40.0f, 110.0f}) {
@@ -389,8 +410,8 @@ TEST_CASE("a fader on its side goes as far as the hand to the right or left, and
     };
     CHECK(dragBy({4.0f, 0.0f}) == 25);
     CHECK(dragBy({0.0f, -80.0f}) == 25);
-    CHECK(dragBy({5.0f + quarter, 0.0f}) == 56); // 0.75 squared.
-    CHECK(dragBy({-5.0f - quarter, 0.0f}) == 6); // 0.25 squared.
+    CHECK(dragBy({quarter, 0.0f}) == 56); // 0.75 squared.
+    CHECK(dragBy({-quarter, 0.0f}) == 6); // 0.25 squared.
     CHECK(dragBy({500.0f, 0.0f}) == 100);
     CHECK(dragBy({-500.0f, 0.0f}) == 0);
 }
