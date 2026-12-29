@@ -1,4 +1,6 @@
 set(sources
+    AmpEffect.cpp
+    Amps.cpp
     CompressorEffect.cpp
     DelayEffect.cpp
     EffectChain.cpp
@@ -12,6 +14,7 @@ set(sources
     GroupEffects.cpp
     HeardEffects.cpp
     Limiter.cpp
+    Loudspeaker.cpp
     MaximizerEffect.cpp
     MaximizerPlace.cpp
     Mixer.cpp
@@ -29,6 +32,7 @@ set(sources
     WatchedSound.cpp)
 
 set(tests
+    tests/AmpEffectTest.cpp
     tests/CompressorEffectTest.cpp
     tests/DelayEffectTest.cpp
     tests/EffectChainTest.cpp
@@ -45,6 +49,7 @@ set(tests
     tests/PeaksBetweenTest.cpp
     tests/PumperEffectTest.cpp
     tests/ReverbEffectTest.cpp
+    tests/TracksInLanesTest.cpp
     tests/TremoloEffectTest.cpp
     tests/TubeDriveEffectTest.cpp
     tests/WatchedCompressorTest.cpp
