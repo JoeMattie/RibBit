@@ -29,6 +29,7 @@
 #include "MixerButton.cpp"
 #include "MixerPanel.cpp"
 #include "MixerSlider.cpp"
+#include "PlacesOfChain.cpp"
 #include "PointInPlot.cpp"
 #include "RackButton.cpp"
 #include "RackChoice.cpp"
