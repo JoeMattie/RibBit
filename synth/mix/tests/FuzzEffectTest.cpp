@@ -208,7 +208,7 @@ TEST_CASE("high notes bring up next to no false tones in the Fuzz, also with all
         return most;
     };
     for (const float fuzz : {0.0f, 100.0f}) {
-        CHECK(worst(11, fuzz) < -75 + more);
+        CHECK(worst(11, fuzz) < -68 + more); // At 44.1 kHz, 100 Hz beside the note.
         CHECK(worst(23, fuzz) < -75 + more);
         CHECK(worst(41, fuzz) < -68 + more);
         CHECK(worst(83, fuzz) < -62 + more); // The highest note.
@@ -232,6 +232,21 @@ TEST_CASE("a sound stays about as loud in the Fuzz, whatever the sliders say")
                         CHECK(std::abs(loudnessOf(after) - loudnessOf(before)) < 4); // The highs count more there.
                     }
             }
+}
+
+TEST_CASE("a quieter note right after a loud one soon has its own loudness in the Fuzz")
+{
+    Sound sound = tone(Wave::saw, 2, 480, -12, 50);
+    const std::size_t startOfQuiet = sound.size();
+    const Sound quiet = tone(Wave::saw, 2, 480, -22, 50);
+    sound.insert(sound.end(), quiet.begin(), quiet.end());
+    for (const float drive : {40.0f, 70.0f, 100.0f}) {
+        CAPTURE(drive);
+        const Sound after = afterwards(sound, {.drive{drive}});
+        const std::span<const float> note = std::span(after).subspan(startOfQuiet);
+        const double fromFortyToSixty = loudnessOf(note.subspan(960, 1920)); // The last half of it counts.
+        CHECK(std::abs(fromFortyToSixty - loudnessOf(note)) < 2);
+    }
 }
 
 TEST_CASE("the Fuzz brings up no noise after a note")
@@ -330,7 +345,7 @@ TEST_CASE("nothing jumps when a setting of the Fuzz changes, or when it is put i
     {
         usual = {.drive{10}, .fuzz{100}, .tone{0}, .volume{-12}};
         changed = {.drive{90}, .fuzz{0}, .tone{100}, .volume{24}};
-        mostSharper = 2.2f; // Twice as loud for a moment, until it has measured how loud the new sound is.
+        mostSharper = 1.9f; // Too loud for a moment, until it has measured how loud the new sound is.
     }
     SUBCASE("put in") { amountBefore = 0; }
     SUBCASE("taken out") { amountAfterwards = 0; }

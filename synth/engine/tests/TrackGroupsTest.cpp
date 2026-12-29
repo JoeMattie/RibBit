@@ -202,6 +202,11 @@ TEST_CASE("what rings on of a song that is left keeps the volume of its four tra
         slotIn(song, 0, {0, 0}) = slotIn(song, 0, {1, 1}) = Note{}; // Loud enough to open it.
         song.effects[0] = Gate{};
     }
+    SUBCASE("a fuzz")
+    {
+        song.instruments[0].controls = {{"release", 2000.0}};
+        song.effects[0] = Fuzz{.drive = FuzzDrive{90}};
+    }
     for (const std::size_t track : {0, 1, 4})
         for (std::size_t place = 0; place < 3; ++place)
             song.tracks[track].sends[place] = Volume{100};

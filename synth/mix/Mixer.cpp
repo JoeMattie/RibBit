@@ -28,14 +28,6 @@ StereoBlock twoSides(std::span<float> samples)
 
 } // namespace
 
-float loudestSample(std::span<const float> samples)
-{
-    float loudest = 0;
-    for (const float sample : samples)
-        loudest = std::max(loudest, std::abs(sample));
-    return loudest;
-}
-
 FaderPlaces fadersOf(const Song& song)
 {
     FaderPlaces places{.isSilent = silentTracks(song), .master = placeOf(song.masterVolume)};
@@ -216,10 +208,12 @@ Levels Mixer::mix(const MixSettings& settings,
         settings.rack,
         settings.place,
         settings.stepFrames,
-        settings.onScreen.sound,
+        settings.onScreen.sounds,
         settings.onScreen.compressors,
         settings.onScreen.compressor,
-        settings.onScreen.gates);
+        settings.onScreen.gates,
+        settings.onScreen.reverbs,
+        settings.onScreen.loudnessIn);
     groups.letThrough(tracks, settings.groupEffects, settings.stepFrames, settings.place, settings.onScreen);
     for (std::size_t group = 0; group < groupGains.size(); ++group)
         follow(groupGains[group], faders.groups[group], isFirstMix && groupsJump[group]);
@@ -253,10 +247,11 @@ Levels Mixer::mix(const MixSettings& settings,
     masterEffects.letThroughOfSongBefore(songBefore);
     add(out, songBefore);
     ends.addTo(out);
-    levels.song = std::max(loudestSample(out.left), loudestSample(out.right));
+    levels.song = out.loudest();
     follow(clickGain, placeOf(click.volume), isFirstMix);
-    clickDelay.waitFor(delayOfEffects(settings.groupEffects, settings.masterEffects));
-    addClick(out, click.samples);
+    const ClicksApart place = click.apart.value_or(ClicksApart{out});
+    clickDelay.waitFor(delayOfEffects(settings.groupEffects, settings.masterEffects) + place.framesLater);
+    addClick(place.block, click.samples);
     isFirstMix = false;
 
     if (!limiter)

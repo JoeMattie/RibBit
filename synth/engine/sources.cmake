@@ -2,11 +2,14 @@ set(sources
     HeardSettings.cpp
     HeardValues.cpp
     Inbox.cpp
+    KeptSound.cpp
     LiveEngine.cpp
     Metronome.cpp
     PlayableSong.cpp
     SongAutomation.cpp
     SongPlayer.cpp
+    SoundAhead.cpp
+    SoundRecording.cpp
     StepTimes.cpp
     Synth.cpp)
 set(tests
@@ -21,6 +24,7 @@ set(tests
     tests/HalfSpeedTest.cpp
     tests/HeardValuesTest.cpp
     tests/InboxTest.cpp
+    tests/KeptSoundTest.cpp
     tests/LiveEngineTest.cpp
     tests/MasterEffectsTest.cpp
     tests/MetronomeTest.cpp
@@ -32,6 +36,7 @@ set(tests
     tests/PumperTest.cpp
     tests/SameStepTest.cpp
     tests/SeveralOscillatorsTest.cpp
+    tests/SoundAheadTest.cpp
     tests/StepTimesTest.cpp
     tests/TakeoverTest.cpp
     tests/TrackGroupsTest.cpp

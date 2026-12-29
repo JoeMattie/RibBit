@@ -20,6 +20,16 @@ StereoBlock twoSides(std::vector<float>& samples, int frames)
     return StereoBlock{all.first(half), all.last(half)}.part(0, frames);
 }
 
+/// The loudest sample that any track lets into a place with these amounts.
+float loudestOf(const TrackBlocks& tracks, const std::array<HeardValue, trackCount>& amounts)
+{
+    float loudest = 0;
+    for (std::size_t track = 0; track < tracks.size(); ++track)
+        if (amounts[track].now > 0)
+            loudest = std::max(loudest, amounts[track].now * tracks[track].loudest());
+    return loudest;
+}
+
 template <typename Settings, typename Sound, typename... More>
 void followIfWanted(
     Sound& sound, const HeardEffect& wanted, const std::array<HeardValue, trackCount>& amounts, More... more)
@@ -51,10 +61,12 @@ void EffectRack::filter(const TrackBlocks& tracks,
     const HeardRack& wanted,
     const std::optional<PlaceInPattern>& place,
     double stepFrames,
-    WatchedSound* watchedSound,
+    WatchedSounds* watchedSounds,
     WatchedPlaces* watchedCompressors,
     WatchedCompressor* watchedCompressor,
-    WatchedPlaces* watchedGates)
+    WatchedPlaces* watchedGates,
+    WatchedPlaces* watchedReverbs,
+    WatchedPlaces* watchedLoudnessIn)
 {
     bool isQuiet = true; // Nothing rings yet up to here. What rings in one place goes into all after it.
     for (std::size_t number = 0; number < places.size(); ++number) {
@@ -65,24 +77,33 @@ void EffectRack::filter(const TrackBlocks& tracks,
         passage.follow(wanted.effects[number], amounts, stepFrames);
         if (startsAfresh)
             isQuiet = passage.arriveInSilence(isQuiet);
-        const bool isSoundOnScreen = watchedSound != nullptr && watchedSound->isWatched(number);
         const bool isCompressorOnScreen = watchedCompressor != nullptr && watchedCompressor->isWatched(number);
         // One that is switched off or taken out still lets go, but does nothing any more to what is heard.
         const bool showsSquash =
             watchedCompressors != nullptr && squashes(wanted.effects[number]) && isSwitchedOn(wanted.effects[number]);
         const bool showsDoors = watchedGates != nullptr && isGateOn(wanted.effects[number]);
+        if (watchedLoudnessIn != nullptr) {
+            const float loudest = showsLoudnessIn(wanted.effects[number]) ? loudestOf(tracks, amounts) : 0;
+            watchedLoudnessIn->show(number, loudest / fullLevel, loudest / fullLevel);
+        }
+        const bool hasAmpOnScreen =
+            watchedReverbs != nullptr && std::holds_alternative<HeardAmp>(wanted.effects[number]);
         Squash squash;
         Opening opening;
+        float loudestOfAmp = 0;
         passage.letThrough(tracks,
             place,
-            isSoundOnScreen ? watchedSound : nullptr,
+            watchedSounds != nullptr ? watchedSounds->watchersOf(number) : SoundToScreen{},
             showsSquash ? &squash : nullptr,
             isCompressorOnScreen ? watchedCompressor : nullptr,
-            showsDoors ? &opening : nullptr);
+            showsDoors ? &opening : nullptr,
+            hasAmpOnScreen && isSwitchedOn(wanted.effects[number]) ? &loudestOfAmp : nullptr);
         if (watchedCompressors != nullptr)
             watchedCompressors->show(number, squash.most, squash.last);
         if (watchedGates != nullptr)
             watchedGates->show(number, opening.most, opening.last);
+        if (hasAmpOnScreen)
+            watchedReverbs->show(number, loudestOfAmp / fullLevel, loudestOfAmp / fullLevel);
         places[number].passageOfSongBefore.letThrough(earlier, std::nullopt); // That song stands still.
     }
 }
@@ -98,6 +119,7 @@ void EffectRack::Passage::follow(
     followIfWanted<HeardGate>(gate, wanted, amounts);
     followIfWanted<HeardTremolo>(tremolo, wanted, amounts, stepFrames);
     followIfWanted<HeardAmp>(amp, wanted, amounts);
+    followIfWanted<HeardFuzz>(fuzz, wanted, amounts);
 }
 
 bool EffectRack::Passage::arriveInSilence(bool isQuiet)
@@ -122,25 +144,29 @@ bool EffectRack::Passage::arriveInSilence(bool isQuiet)
     arriveIfQuiet(tremolo);
     isQuiet = isQuiet && amp.isSilent();
     arriveIfQuiet(amp);
+    isQuiet = isQuiet && fuzz.isSilent();
+    arriveIfQuiet(fuzz);
     return isQuiet;
 }
 
 void EffectRack::Passage::letThrough(const TrackBlocks& tracks,
     const std::optional<PlaceInPattern>& place,
-    WatchedSound* watchedSound,
+    SoundToScreen soundToScreen,
     Squash* shown,
     WatchedCompressor* watchedCompressor,
-    Opening* shownDoors)
+    Opening* shownDoors,
+    float* loudestOfAmp)
 {
     // While one of the two takes the place of the other, both sound for a moment. The picture gets only the new one.
-    filter.letThrough(tracks, eq.hasLeft() ? watchedSound : nullptr);
-    eq.letThrough(tracks, filter.hasLeft() ? watchedSound : nullptr);
+    filter.letThrough(tracks, eq.hasLeft() ? soundToScreen : SoundToScreen{});
+    eq.letThrough(tracks, filter.hasLeft() ? soundToScreen : SoundToScreen{});
     compressor.letThrough(tracks, shown, watchedCompressor);
     tubeDrive.letThrough(tracks);
     pumper.letThrough(tracks, place, shown);
     gate.letThrough(tracks, shownDoors);
     tremolo.letThrough(tracks, place);
-    amp.letThrough(tracks);
+    amp.letThrough(tracks, loudestOfAmp);
+    fuzz.letThrough(tracks);
 }
 
 /// A pumper and a tremolo go by the song and not by the sound, so they stay as they are. A compressor goes by all
@@ -156,6 +182,7 @@ void EffectRack::Passage::turnDown(float gain, const std::array<float, rowCount>
     tubeDrive.turnDown(gains);
     gate.turnDown(gains);
     amp.turnDown(gains);
+    fuzz.turnDown(gains);
 }
 
 void EffectRack::Passage::forgetSound()
@@ -188,7 +215,7 @@ void EffectRack::addTo(StereoBlock out,
             if (isUsed || !place.isSilent())
                 place.addTo(out, in, stepFrames, showsLoudness ? &loudest : nullptr);
         }
-        if (watchedReverbs != nullptr)
+        if (watchedReverbs != nullptr && !std::holds_alternative<HeardAmp>(place.effect))
             watchedReverbs->show(number, loudest / fullLevel, loudest / fullLevel);
     }
     leftovers.addTo(out);

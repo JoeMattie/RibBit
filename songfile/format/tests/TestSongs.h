@@ -60,6 +60,7 @@ std::string songWithCompressor(); ///< The same with a compressor.
 std::string songWithEq();         ///< The same with an EQ.
 std::string songWithTubeDrive();  ///< The same with a tube drive.
 std::string songWithAmp();        ///< The same with an amp.
+std::string songWithFuzz();       ///< The same with a fuzz.
 std::string songWithPumper();     ///< The same with a pumper.
 std::string songWithGate();       ///< The same with a gate.
 std::string songWithTremolo();    ///< The same with a tremolo.

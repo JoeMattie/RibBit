@@ -35,6 +35,7 @@ std::vector<Effect> oneOfEach()
         Gate{.hold = GateHold{140}},
         Tremolo{.depth = TremoloDepth{85}},
         Amp{.gain = AmpGain{80}},
+        Fuzz{.tone = FuzzTone{15}},
         Maximizer{.loudness = MaximizerLoudness{17}},
     };
 }

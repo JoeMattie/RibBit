@@ -1039,6 +1039,15 @@ TEST_CASE("a song with an amp opens, and is written back as it is")
         == Effect{Amp{AmpGain{78}, AmpBass{34}, AmpMid{12}, AmpTreble{91}, AmpVolume{7}, false}});
 }
 
+TEST_CASE("a song with a fuzz opens, and is written back as it is")
+{
+    const std::string text = test::songWithFuzz();
+    const OpenedSong song = opened(text);
+    CHECK_FALSE(song.report.keepOriginal());
+    CHECK(withoutAppVersion(textOfSong(song.song)) == withoutAppVersion(text));
+    CHECK(song.song.effects[7] == Effect{Fuzz{FuzzDrive{82}, FuzzAmount{45}, FuzzTone{37}, FuzzVolume{7}, false}});
+}
+
 TEST_CASE("only a song with an amp gets its number, also beside a tube drive")
 {
     CHECK(ampVersion > groupEffectsVersion); // Releases without the amp read up to this one, and call the song newer.
@@ -1049,6 +1058,44 @@ TEST_CASE("only a song with an amp gets its number, also beside a tube drive")
     CHECK(has(textOfSong(song), "\"oldestReader\": 2,"));
     song.effects[3] = NoEffect{};
     CHECK(has(textOfSong(song), numbered(tubeDriveVersion) + ","));
+}
+
+TEST_CASE("only a song with a fuzz gets its number, also beside a tube drive")
+{
+    CHECK(songFile.version >= fuzzVersion);
+    CHECK(fuzzVersion > 24); // Test 63 knows songs up to that one, so it says that a song with a fuzz is newer.
+    Song song = opened(test::songWithTubeDrive()).song;
+    song.effects[3] = Fuzz{.isOn = false};
+    CHECK(has(textOfSong(song), numbered(fuzzVersion) + ","));
+    CHECK(has(textOfSong(song), "\"oldestReader\": 2,"));
+    song.effects[3] = Tremolo{};
+    CHECK(has(textOfSong(song), numbered(tremoloVersion) + ","));
+    song.effects[3] = NoEffect{};
+    CHECK(has(textOfSong(song), numbered(tubeDriveVersion) + ","));
+    song.trackGroups[2].effects[1] = Fuzz{};
+    CHECK(has(textOfSong(song), numbered(fuzzVersion) + ","));
+}
+
+TEST_CASE("a fuzz on Master comes back from the file as it was, with its own number and not that of the effects there")
+{
+    Song song = opened(test::sampleSong()).song;
+    song.masterEffects[1] = Fuzz{FuzzDrive{82}, FuzzAmount{45}, FuzzTone{37}, FuzzVolume{7}, false};
+    const std::string text = textOfSong(song);
+    CHECK(has(text, numbered(std::max(fuzzVersion, masterEffectsVersion)) + ","));
+    const OpenedSong again = opened(text);
+    CHECK_FALSE(again.report.keepOriginal());
+    CHECK(again.song == song);
+}
+
+TEST_CASE("each half decibel of a fuzz comes back from the file as it was")
+{
+    Song song = opened(test::songWithFuzz()).song;
+    for (int half = FuzzVolume::lowest; half <= FuzzVolume::highest; ++half) {
+        song.effects[7] = Fuzz{.volume = FuzzVolume{half}};
+        const OpenedSong again = opened(textOfSong(song));
+        CHECK_FALSE(again.report.keepOriginal());
+        CHECK(again.song == song);
+    }
 }
 
 TEST_CASE("an amp on Master and each half decibel of its Volume come back from the file as they were")
@@ -1085,4 +1132,25 @@ TEST_CASE("the settings of an amp that another program has written wrong are rep
     check("\"volume\": 3.5", "\"volume\": -99", "volume",
         [](Amp& amp) { amp.volume = AmpVolume{AmpVolume::lowest}; });
     check("\"on\": false", "\"on\": \"no\"", "on", [](Amp& amp) { amp.isOn = true; });
+}
+
+TEST_CASE("the settings of a fuzz that another program has written wrong are repaired")
+{
+    const Fuzz good = std::get<Fuzz>(opened(test::songWithFuzz()).song.effects[7]);
+    const auto check = [&](const std::string& right, const std::string& wrong, const std::string& name,
+                           const std::function<void(Fuzz&)>& change) {
+        CAPTURE(wrong);
+        const OpenedSong song = opened(with(test::songWithFuzz(), right, wrong));
+        Fuzz expected = good;
+        change(expected);
+        CHECK(song.song.effects[7] == Effect{expected});
+        CHECK(song.report.repairs.kept() == Lines{"FX 8: " + name});
+    };
+    check("\"drive\": 82", "\"drive\": 101", "drive", [](Fuzz& fuzz) { fuzz.drive = FuzzDrive{100}; });
+    check("\"fuzz\": 45", "\"fuzz\": -1", "fuzz", [](Fuzz& fuzz) { fuzz.fuzz = FuzzAmount{0}; });
+    check("\"fuzz\": 45,", "", "fuzz missing", [](Fuzz& fuzz) { fuzz.fuzz = Fuzz{}.fuzz; });
+    check("\"tone\": 37", "\"tone\": \"dark\"", "tone", [](Fuzz& fuzz) { fuzz.tone = Fuzz{}.tone; });
+    check("\"volume\": 3.5", "\"volume\": 3.6", "volume", [](Fuzz&) {});
+    check("\"volume\": 3.5", "\"volume\": -1e300", "volume", [](Fuzz& fuzz) { fuzz.volume = FuzzVolume{-24}; });
+    check("\"on\": false", "\"on\": \"no\"", "on", [](Fuzz& fuzz) { fuzz.isOn = true; });
 }

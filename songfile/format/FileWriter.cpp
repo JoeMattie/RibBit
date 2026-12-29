@@ -72,6 +72,8 @@ int versionFor(const Effect& effect)
         return tremoloVersion;
     if (std::holds_alternative<Amp>(effect))
         return ampVersion;
+    if (std::holds_alternative<Fuzz>(effect))
+        return fuzzVersion;
     if (std::holds_alternative<Maximizer>(effect))
         return maximizerVersion;
     return effectsVersion;
@@ -122,6 +124,7 @@ private:
     void writeEffect(const Gate& gate);
     void writeEffect(const Tremolo& tremolo);
     void writeEffect(const Amp& amp);
+    void writeEffect(const Fuzz& fuzz);
     void writeEffect(const Maximizer& maximizer);
     void writeInstrument(int number, const Instrument& sound, bool arpIsPlayed, const SoundOrigin& origin);
     void writeOrigin(const SoundOrigin& origin);
@@ -481,6 +484,19 @@ void FileWriter::writeEffect(const Amp& amp)
     whole("treble", amp.treble.value());
     json.name("volume");
     json.number(amp.volume.value() / 2.0);
+    json.endObject();
+}
+
+void FileWriter::writeEffect(const Fuzz& fuzz)
+{
+    writeKind("fuzz", fuzz.isOn);
+    json.name("settings");
+    json.beginObject();
+    whole("drive", fuzz.drive.value());
+    whole("fuzz", fuzz.fuzz.value());
+    whole("tone", fuzz.tone.value());
+    json.name("volume");
+    json.number(fuzz.volume.value() / 2.0);
     json.endObject();
 }
 
