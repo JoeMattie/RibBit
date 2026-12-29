@@ -517,6 +517,51 @@ TEST_CASE("with the edge of a note around it, the ring of the keyboard can still
     }
 }
 
+TEST_CASE("the ring of the keyboard leaves the name and the amount of each slider whole")
+{
+    const PedalRig rig;
+    constexpr int pixelsForUnit = 2, seen = 100;
+    for (const auto& effect : withSliders) {
+        const auto& kind = *mixer::kindOf(effect);
+        CAPTURE(std::string{kind.name});
+        const auto design = kind.pedal();
+        size_t row = 0;
+        for (const auto& [settings, buttons] : kind.rows)
+            for (const auto& setting : settings) {
+                if (!setting.isShown(effect))
+                    continue;
+                CAPTURE(std::string{setting.name});
+                const auto& place = design->sliders.at(row++);
+                const auto drawn = [&](const std::function<void(juce::Graphics&)>& draw) {
+                    juce::Image picture{juce::Image::ARGB, place.field.getWidth() * pixelsForUnit,
+                                        place.field.getHeight() * pixelsForUnit, true};
+                    juce::Graphics g{picture};
+                    g.addTransform(juce::AffineTransform::scale(pixelsForUnit));
+                    g.setOrigin(-place.field.getPosition());
+                    draw(g);
+                    return picture;
+                };
+                const auto ring = drawn([&](juce::Graphics& g) { mixer::drawFocusOnPedal(g, place.field); });
+                for (const int amount : {setting.lowest, setting.read(effect), setting.highest}) {
+                    CAPTURE(amount);
+                    const auto words = drawn([&](juce::Graphics& g) {
+                        g.setFont(look::font::label());
+                        mixer::drawOnPedal(g, design->letters, setting.name, place.name, place.nameAt);
+                        g.setFont(look::font::heading());
+                        const auto text = setting.text(amount).removeCharacters("p"); // Its foot may touch the ring.
+                        mixer::drawOnPedal(g, design->letters, text, place.value, place.valueAt);
+                    });
+                    int covered = 0;
+                    for (int y = 0; y < words.getHeight(); ++y)
+                        for (int x = 0; x < words.getWidth(); ++x)
+                            if (words.getPixelAt(x, y).getAlpha() > seen && ring.getPixelAt(x, y).getAlpha() > seen)
+                                ++covered;
+                    CHECK(covered == 0);
+                }
+            }
+    }
+}
+
 TEST_CASE("every effect with something behind Edit says what a right click there takes out of a note")
 {
     for (const auto& kind : mixer::effectKinds()) {

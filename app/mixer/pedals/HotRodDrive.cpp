@@ -54,7 +54,7 @@ std::shared_ptr<const PedalDesign> hotRodDrive()
                                   .lowest = {middle, 65.43f},
                                   .highest = {middle, 17.94f},
                                   .name = {slot - 27, 75, 54, 14},
-                                  .value = {slot - 27, 88, 54, 17}});
+                                  .value = {slot - 27, 87, 54, 17}}); // Just above the ring of the keyboard.
     }
 
     design.screen = {18, 20, 112, 36}; // The three openings of the engine.

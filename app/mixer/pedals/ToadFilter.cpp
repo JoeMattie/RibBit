@@ -135,7 +135,7 @@ std::shared_ptr<const PedalDesign> toadFilter()
          .lowest = {259, 68.41f},
          .highest = {259, 20.92f},
          .name = {229, 76, 60, 14},
-         .value = {229, 89, 60, 17}},
+         .value = {229, 88, 60, 17}}, // Just above the ring of the keyboard.
     };
     const juce::Rectangle<float> firstFace{176, 23.35f, 50, 22.47f};
     design.buttons = {{{174, 22, 54, 25}, firstFace},
