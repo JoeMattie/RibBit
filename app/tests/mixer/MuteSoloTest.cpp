@@ -103,7 +103,7 @@ TEST_CASE(
     for (auto* child : rig.fader("Master").getParentComponent()->getChildren())
         if (auto* button = dynamic_cast<juce::Button*>(child))
             CHECK((button->getTitle().startsWith("Add an effect to Master") || // It has nothing else to press.
-                   button->getTitle() == "Show Master 1 EQ"));
+                   button->getTitle() == "Show Master 1 Voodoo FX 3000 (EQ)"));
 }
 
 namespace {

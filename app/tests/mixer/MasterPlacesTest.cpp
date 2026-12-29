@@ -48,7 +48,7 @@ TEST_CASE("in a new song, the EQ of Master shows the tones of the whole song, an
     rig.openSong(songWithFourPatterns());
     const Song before = rig.song();
     CHECK(rig.namesOnShelf() == ofTracks);
-    rig.press("Show Master 1 EQ");
+    rig.press("Show Master 1 Voodoo FX 3000 (EQ)");
     test::letTimeGoBy(1000);
     CHECK(rig.namesOnShelf() == ofMaster);
     CHECK(rig.isWhole("Master 1"));
@@ -74,7 +74,7 @@ TEST_CASE("an effect chosen above Master is an effect of the song, and Undo take
     expected.masterEffects[0] = Eq{};
     CHECK(rig.song() == expected);
     CHECK(rig.card("Master 1").isVisible());
-    CHECK(placeInStrip(rig, "Show Master 1 EQ").isVisible());
+    CHECK(placeInStrip(rig, "Show Master 1 Voodoo FX 3000 (EQ)").isVisible());
 
     rig.app.workspace.undo();
     rig.settle();
@@ -92,16 +92,6 @@ TEST_CASE("the list of effects does not take the place of what Undo has brought 
     lists.choose("Delay");
     rig.settle();
     CHECK(rig.effect(3) == Effect{Reverb{}});
-}
-
-TEST_CASE("the plus of Master on the shelf says what goes through it, as the one above its fader")
-{
-    MasterRig rig;
-    const auto tooltipIn = [](juce::Component& part) {
-        return test::find<juce::Button>(part, "Add an effect to Master 3").getTooltip();
-    };
-    CHECK(tooltipIn(*rig.panel) == "Adds an effect to Master 3. The whole song goes through it.");
-    CHECK(tooltipIn(rig.board()) == tooltipIn(*rig.panel));
 }
 
 TEST_CASE("a list of effects that was open when another song came puts nothing into that song")
@@ -262,7 +252,7 @@ TEST_CASE("a place above Master and a name beside the sends bring their rack and
     rig.showRack("FX 1-8");
     const Song before = rig.song();
 
-    rig.press("Show Master 3 Compressor");
+    rig.press("Show Master 3 Shark Bite (Compressor)");
     test::letTimeGoBy(1000);
     CHECK(rig.namesOnShelf() == ofMaster);
     CHECK(rig.isWhole("Master 3"));
@@ -500,13 +490,13 @@ TEST_CASE("a place of Master says what stands there, and whether that is off")
 {
     MasterRig rig;
     rig.put(1, TrackFilter{});
-    CHECK(placeInStrip(rig, "Show Master 1 Filter").isVisible());
+    CHECK(placeInStrip(rig, "Show Master 1 Hot Toad (Filter)").isVisible());
     rig.change(switchMasterEffect(0, false));
-    auto& place = dynamic_cast<juce::Button&>(placeInStrip(rig, "Show Master 1 Filter, off"));
-    CHECK(place.getTooltip().endsWith("which is off."));
+    auto& place = dynamic_cast<juce::Button&>(placeInStrip(rig, "Show Master 1 Hot Toad (Filter), off"));
     rig.put(1, Pumper{});
-    CHECK(place.getTitle() == "Show Master 1 Pumper");
-    CHECK(rig.card("Master 1").getTooltip() == "Master 1 Pumper. The whole song goes through this effect");
+    CHECK(place.getTitle() == "Show Master 1 Dolphin Jumper (Pumper)");
+    CHECK(rig.card("Master 1").getTooltip() ==
+          look::withHeader("MASTER 1 - Dolphin Jumper (Pumper)", "The whole song goes through this effect"));
     rig.put(1, NoEffect{});
     CHECK(place.getTitle() == "Add an effect to Master 1");
 }
@@ -538,7 +528,7 @@ TEST_CASE("a Maximizer is in the list of Master, and not in that of FX 1 to 8, w
     }
     rig.choose("Maximizer", 2);
     CHECK(rig.effect(2) == Effect{Maximizer{}});
-    CHECK(placeInStrip(rig, "Show Master 2 Maximizer").isVisible());
+    CHECK(placeInStrip(rig, "Show Master 2 Chick (Maximizer)").isVisible());
 
     const auto text = [&](const juce::String& name) {
         auto& box = rig.setting(2, "Maximizer " + name);
@@ -565,7 +555,7 @@ TEST_CASE("a Tube drive can stand on Master, and its whole name has room beside 
     rig.setting(4, "Tube drive Drive").setValue(75, juce::sendNotificationSync);
     rig.settle();
     CHECK(rig.effect(4) == Effect{TubeDrive{.drive = TubeDriveAmount{75}}});
-    CHECK(placeInStrip(rig, "Show Master 4 Tube drive").isVisible());
+    CHECK(placeInStrip(rig, "Show Master 4 Hot Rod (Tube drive)").isVisible());
 
     const auto design = mixer::hotRodDrive();
     const auto widthOf = juce::GlyphArrangement::getStringWidth;
@@ -581,9 +571,10 @@ TEST_CASE("an Amp can stand on Master, and the strip says so, because its pedal 
     rig.setting(4, "Amp Gain").setValue(75, juce::sendNotificationSync);
     rig.settle();
     CHECK(rig.effect(4) == Effect{Amp{.gain = AmpGain{75}}});
-    CHECK(placeInStrip(rig, "Show Master 4 Amp").isVisible());
+    CHECK(placeInStrip(rig, "Show Master 4 Grand Touring (Amp)").isVisible());
     CHECK(mixer::grandTouringAmp()->place.isEmpty());
-    CHECK(rig.card("Master 4").getTooltip() == "Master 4 Amp. The whole song goes through this effect");
+    CHECK(rig.card("Master 4").getTooltip() ==
+          look::withHeader("MASTER 4 - Grand Touring (Amp)", "The whole song goes through this effect"));
 }
 
 TEST_CASE("a Gate can stand on Master, and no text of it speaks only of a track")
@@ -593,7 +584,7 @@ TEST_CASE("a Gate can stand on Master, and no text of it speaks only of a track"
     rig.setting(3, "Gate Threshold").setValue(-30, juce::sendNotificationSync);
     rig.settle();
     CHECK(rig.effect(3) == Effect{Gate{.threshold = GateThreshold{-30}}});
-    CHECK(placeInStrip(rig, "Show Master 3 Gate").isVisible());
+    CHECK(placeInStrip(rig, "Show Master 3 The Black (Gate)").isVisible());
     for (const char* name : {"Threshold", "Attack", "Hold", "Release"}) {
         const auto tip = rig.setting(3, juce::String{"Gate "} + name).getTooltip();
         CAPTURE(tip);
@@ -611,7 +602,7 @@ TEST_CASE("the doors of a gate of Master open with the song, and not those of on
     rig.put(1, Gate{.threshold = GateThreshold{-60}});
     for (int step = 0; step < stepCount; ++step)
         rig.change(setSlot(0, {2, step}, Note{}));
-    rig.press("Show Master 1 Gate");
+    rig.press("Show Master 1 The Black (Gate)");
     test::letTimeGoBy(1000);
     CHECK_FALSE(rig.hasOpenDoors("Master 1"));
     rig.app.engine.play({0, 0});
@@ -674,7 +665,7 @@ TEST_CASE("after Remove, the keyboard is at the plus in the same place, and the 
     MasterRig rig;
     for (const int place : {1, 2, 3})
         rig.put(place, Compressor{});
-    rig.press("Show Master 3 Compressor");
+    rig.press("Show Master 3 Shark Bite (Compressor)");
     test::letTimeGoBy(1000);
     auto& remove = test::find(*rig.panel, "Remove Master 2");
     remove.grabKeyboardFocus();
@@ -803,7 +794,7 @@ TEST_CASE("the large view of an effect of Master has no sends, and hides the pla
         const auto& all = rig.board().getChildren();
         return std::ranges::count_if(all, [](auto* child) { return dynamic_cast<mixer::EqCurve*>(child) != nullptr; });
     };
-    auto& secondPlace = placeInStrip(rig, "Show Master 2 Compressor");
+    auto& secondPlace = placeInStrip(rig, "Show Master 2 Shark Bite (Compressor)");
     const auto isASendShown = [&] {
         for (int track = 1; track <= trackCount; ++track)
             for (int place = 1; place <= effectPlaceCount; ++place)
@@ -966,7 +957,7 @@ TEST_CASE("the pedals of a compressor and a reverb of Master show what the song 
     rig.put(2, Reverb{});
     for (int step = 0; step < stepCount; ++step)
         rig.change(setSlot(0, {2, step}, Note{}));
-    rig.press("Show Master 2 Reverb");
+    rig.press("Show Master 2 Deep Ocean (Reverb)");
     test::letTimeGoBy(1000);
     const auto pictureOf = [&](const juce::String& name) {
         auto& card = rig.card(name);

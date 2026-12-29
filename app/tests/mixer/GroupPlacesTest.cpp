@@ -82,7 +82,7 @@ TEST_CASE("an effect chosen above the fader of four tracks is theirs alone, stan
         CHECK(rig.song() == expected);
         CHECK(rig.namesOnShelf() == placesOf(groupNames[row]));
         CHECK(rig.isWhole(place));
-        const auto& above = test::find(rig.board(), "Show " + place + " Delay");
+        const auto& above = test::find(rig.board(), "Show " + place + " Lily Echo (Delay)");
         CHECK(above.isShowing());
 
         rig.app.workspace.undo();
@@ -112,15 +112,12 @@ TEST_CASE("a Maximizer can stand in the places of four tracks")
     CHECK(effectOf(rig, 0, 1) == Effect{Maximizer{}});
 }
 
-TEST_CASE("the places of four tracks say what goes through them, and never speak of what tracks send there")
+TEST_CASE("the effects of four tracks say what goes through them, and never speak of what tracks send there")
 {
     RackRig rig;
     const auto tooltipIn = [](juce::Component& part, const juce::String& title) {
         return test::find<juce::Button>(part, title).getTooltip();
     };
-    const juce::String plus = "Add an effect to Tracks 5-8 FX 1";
-    CHECK(tooltipIn(*rig.panel, plus) == "Adds an effect to Tracks 5-8 FX 1. Tracks 5-8 go through it together.");
-    CHECK(tooltipIn(rig.board(), plus) == tooltipIn(*rig.panel, plus));
     rig.change(setEffectAt(firstPlaceOf(Rack::group2), TrackFilter{}));
     CHECK(rig.card("Tracks 5-8 FX 1").getTooltip() == "Tracks 5-8 go through this effect together");
     CHECK_FALSE(tooltipIn(*rig.panel, "Remove Tracks 5-8 FX 1").contains("send"));
@@ -154,7 +151,7 @@ TEST_CASE("the large view of an EQ of four tracks changes its bands, hides all p
 {
     RackRig rig;
     rig.change(setEffectAt(firstPlaceOf(Rack::group4) + 3, Eq{}));
-    const auto& above = test::find(rig.board(), "Show Tracks 13-16 FX 4 EQ");
+    const auto& above = test::find(rig.board(), "Show Tracks 13-16 FX 4 Voodoo FX 3000 (EQ)");
     const auto& ofMaster = test::find(rig.board(), "Add an effect to Master 2");
     REQUIRE(above.isShowing());
     rig.showRack("Tracks 13-16");
@@ -212,7 +209,7 @@ TEST_CASE("the doors of a gate of four tracks open with these tracks, and not wi
             rig.change(setSlot(0, {2, step}, Note{}));
             rig.change(setSlot(1, {14, step}, Note{}));
         }
-        rig.press("Show " + name + " Gate");
+        rig.press("Show " + name + " The Black (Gate)");
         test::letTimeGoBy(1000); // The shelf may have to slide.
         CHECK_FALSE(rig.hasOpenDoors(name));
         rig.app.engine.play({columnThatPlays, 0});

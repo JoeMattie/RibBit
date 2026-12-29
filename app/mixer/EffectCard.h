@@ -88,10 +88,12 @@ private:
     bool isEmpty() const { return kindOf(shown) == nullptr; }
     bool hasLargeView() const { return !isEmpty() && kindOf(shown)->makeLargeView != nullptr; }
     void changeKind();
+    void explain();
     void nameEdit();
     Title wholeTitle() const;
     void paintPedal(juce::Graphics&);
 
+    const int number; // Of its place, as in PlaceOfEffect.h.
     const Rack rack;
     const juce::String shortName; // Of the place, for the pedal.
     // Where no track sends anything, and all of the sound goes through it instead. Empty in FX 1 to 8.

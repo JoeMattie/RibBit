@@ -1,5 +1,6 @@
 #include "MixerBoard.h"
 #include "../look/SilentTrackText.h"
+#include "EffectNames.h"
 #include "EffectSettings.h"
 #include "RackChoice.h"
 
@@ -61,8 +62,7 @@ MixerBoard::MixerBoard()
     for (int row = 0; row < rowCount; ++row)
         addAndMakeVisible(groups.add(new GroupStrip(row)));
     for (int place = 0; place < effectPlaceCount; ++place) {
-        const auto name = nameOfPlace(place);
-        auto* link = links.add(new NameLink(name, "Shows the settings of " + name + ".", {0, 0, 0, 3}));
+        auto* link = links.add(new NameLink(nameOfPlace(place), tooltipOfLink(place, NoEffect{}), {0, 0, 0, 3}));
         link->onClick = [this, place] { onShowEffect(place); };
         addChildComponent(link);
     }
@@ -102,8 +102,11 @@ void MixerBoard::show(const Song& song)
     master.show(song.masterVolume);
     master.effects().show(song.masterEffects);
     const auto effectsBefore = std::exchange(shownEffects, song.effects);
-    if (!std::ranges::equal(effectsBefore, shownEffects, haveSameName))
+    if (!std::ranges::equal(effectsBefore, shownEffects, haveSameName)) {
         repaint(getLocalBounds().removeFromLeft(namesWidth));
+        for (int place = 0; place < links.size(); ++place)
+            links[place]->setTooltip(tooltipOfLink(place, shownEffects[static_cast<size_t>(place)]));
+    }
     showWhereToDrag();
 }
 

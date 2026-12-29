@@ -10,6 +10,8 @@ class RackButton : public MeantSwitch<juce::TextButton, SwitchPlace> {
 public:
     RackButton(const juce::String& text, const juce::String& explanation, bool isOneOfSeveral = false);
 
+    void explain(const juce::String&);
+
     // The automation note on the controls changes what this stands for. Of several choices, only the one that it
     // chooses gets the purple edge.
     void showInNote(bool);
@@ -21,7 +23,9 @@ protected:
     bool hasPurpleEdge() const { return isInNote() && (getToggleState() || !isChoice); }
 
 private:
-    const juce::String explanation;
+    void describe();
+
+    juce::String explanation;
     const bool isChoice;
     bool isChangedByNote = false;
 
