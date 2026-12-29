@@ -533,20 +533,31 @@ ControlChanges changesOfAll(const Song& song)
 
 TEST_CASE("all that automation can move in the mixer moves, also after an edit, and stays as it is without the mixer")
 {
+    Effect second, leftOut; // Nine kinds can stand in the rack, and it has eight places.
+    SUBCASE("with a gate")
+    {
+        second = Gate{};
+        leftOut = Fuzz{};
+    }
+    SUBCASE("with a fuzz")
+    {
+        second = Fuzz{};
+        leftOut = Gate{};
+    }
     PlayingMixer rig;
     REQUIRE(rig.workspace.change(setEffect(0, Delay{})));
-    REQUIRE(rig.workspace.change(setEffect(1, Gate{})));
+    REQUIRE(rig.workspace.change(setEffect(1, second)));
     REQUIRE(rig.workspace.change(setEffect(3, Reverb{})));
-    REQUIRE(rig.workspace.change(setEffect(1, Fuzz{})));
     REQUIRE(rig.workspace.change(setEffect(4, Compressor{})));
     REQUIRE(rig.workspace.change(setEffect(5, Eq{})));
     REQUIRE(rig.workspace.change(setEffect(2, TubeDrive{})));
     REQUIRE(rig.workspace.change(setEffect(6, Pumper{})));
     REQUIRE(rig.workspace.change(setEffect(7, TrackFilter{})));
     const auto all = changesOfAll(rig.app.editor.song());
-    // One effect of each kind that can stand in the rack.
-    const auto ofRack = std::ranges::count_if(
-        effectControls(), [](const EffectControl& control) { return !control.valueIn(Maximizer{}); });
+    // One effect of each other kind that can stand in the rack.
+    const auto ofRack = std::ranges::count_if(effectControls(), [&](const EffectControl& control) {
+        return !control.valueIn(Maximizer{}) && !control.valueIn(leftOut);
+    });
     REQUIRE(static_cast<int>(all.size()) == trackCount * (3 + effectPlaceCount) + 1 + static_cast<int>(ofRack));
     // They are too many for one note.
     const auto middle = std::next(all.begin(), std::ssize(all) / 2);
