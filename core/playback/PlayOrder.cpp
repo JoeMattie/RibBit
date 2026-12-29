@@ -52,6 +52,21 @@ PlayPosition startOfSong(const Song& song)
     return {song.order.empty() ? std::nullopt : std::optional(0), 0};
 }
 
+std::vector<PatternStart> startsOfPatterns(const Song& song, std::span<const Column> before)
+{
+    std::vector<PatternStart> starts(1);
+    starts.reserve(song.order.size() + 1);
+    const auto pass = [&](const Column& column) {
+        const int steps = playedStepCount(song, column);
+        return PatternStart{starts.back().steps + steps, starts.back().ticks + stepStartTick(steps, song.shuffle)};
+    };
+    for (const Column& column : before)
+        starts.back() = pass(column);
+    for (const Column& column : song.order)
+        starts.push_back(pass(column));
+    return starts;
+}
+
 bool canPlay(const Song& song, const PlayPosition& position)
 {
     const auto place = position.place;

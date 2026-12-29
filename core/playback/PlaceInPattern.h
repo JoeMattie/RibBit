@@ -9,6 +9,14 @@
 
 namespace iconsequence {
 
+/// Where a place of the playing order begins, when the song plays from its start.
+struct PatternStart {
+    std::int64_t steps = 0; ///< Before it.
+    std::int64_t ticks = 0; ///< The same with the shuffle.
+
+    friend bool operator==(const PatternStart&, const PatternStart&) = default;
+};
+
 /// Where the song is from one frame on, until the step that plays then ends. It is for what goes by the steps and not
 /// by the notes. A frame has the same place in blocks of any size.
 struct PlaceInPattern {
@@ -20,6 +28,8 @@ struct PlaceInPattern {
     Shuffle shuffle;
     MusicClock::Count ticks; ///< From the start of the pattern.
     PlayDirection direction = PlayDirection::forwards;
+    PatternStart start{};     ///< Of the pattern.
+    PatternStart nextStart{}; ///< Of the one that nextStep is in.
 
     /// Never before the step begins, which is moved to a whole sample.
     double tickAt(int frame) const

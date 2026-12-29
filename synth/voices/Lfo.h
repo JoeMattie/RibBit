@@ -1,6 +1,7 @@
 #pragma once
 
 #include "synth/instruments/Choices.h"
+#include "synth/instruments/LfoWave.h"
 #include "synth/instruments/Random.h"
 #include "synth/voices/LastResult.h"
 #include "synth/voices/PlayedControls.h"
@@ -40,7 +41,7 @@ private:
     using Amounts = std::array<double, static_cast<std::size_t>(LfoTarget::count)>;
 
     void chooseAmounts(const PlayedControls& controls);
-    double shapeAt(double place) const;
+    double shapeAt(double place) const { return lfoWave(shape, place, random); }
     double amount(LfoTarget target) const { return amounts[static_cast<std::size_t>(target)]; }
 
     double sampleRate = 44100;

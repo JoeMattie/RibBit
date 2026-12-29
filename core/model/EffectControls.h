@@ -68,6 +68,12 @@ inline constexpr int gateSidechainVersion = 29;
 inline constexpr int freezeVersion = 29;
 /// Of a song with a reverb that has a Shimmer.
 inline constexpr int shimmerVersion = freezeVersion;
+/// The same for a filter with 24 dB per octave.
+inline constexpr int filterSlopeVersion = 29;
+/// And for one with Wobble, or with another start value of what belongs to it.
+inline constexpr int filterWobbleVersion = 29;
+/// The same for one with Follow or a Sidechain.
+inline constexpr int filterFollowVersion = 29;
 
 /// How Glide gets a setting to its new value.
 enum class SlideBy {

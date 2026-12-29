@@ -173,8 +173,9 @@ public:
     /// sample.
     double ticksInColumn(const Song& song, int framesAgo) const;
 
-    /// The same as something that counts on by itself, and with what comes next.
-    PlaceInPattern placeSince(const Song& song, int framesAgo) const;
+    /// The same as something that counts on by itself, and with what comes next. `starts` are those of
+    /// startsOfPatterns(), for what has to know where the patterns are in the whole song.
+    PlaceInPattern placeSince(const Song& song, int framesAgo, std::span<const PatternStart> starts = {}) const;
 
     /// True while a jump waits for the step that plays now to end.
     bool isJumpWaiting() const { return waitingJump.has_value(); }

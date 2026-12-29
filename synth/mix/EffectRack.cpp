@@ -78,6 +78,10 @@ void letThroughOnScreen(EffectRack::Passage& passage,
         onScreen.compressors->show(number, squash.most, squash.last);
     if (onScreen.gates != nullptr)
         onScreen.gates->show(number, opening.most, opening.last);
+    if (onScreen.cutoffs != nullptr) {
+        const float cutoff = passage.filter.cutoffNow();
+        onScreen.cutoffs->show(number, cutoff, cutoff);
+    }
     if (hasAmpOnScreen)
         onScreen.reverbs->show(number, loudestOfAmp / fullLevel, loudestOfAmp / fullLevel);
 }
@@ -199,7 +203,7 @@ void EffectRack::filter(const TrackBlocks& tracks,
 
 void EffectRack::Passage::follow(const HeardEffect& wanted, const Amounts& amounts, double stepFrames)
 {
-    followIfWanted<HeardFilter>(filter, wanted, amounts);
+    followIfWanted<HeardFilter>(filter, wanted, amounts, stepFrames);
     followIfWanted<HeardEq>(eq, wanted, amounts);
     followIfWanted<HeardCompressor>(compressor, wanted, amounts);
     followIfWanted<HeardTubeDrive>(tubeDrive, wanted, amounts);
@@ -252,7 +256,7 @@ void EffectRack::Passage::letThrough(const TrackBlocks& tracks,
 {
     // While one of these takes the place of another, both sound for a moment. The picture gets only the new one.
     const auto toScreenUnless = [&](bool isAnotherIn) { return isAnotherIn ? SoundToScreen{} : soundToScreen; };
-    filter.letThrough(tracks, toScreenUnless(!eq.hasLeft() || !pumper.hasLeft()));
+    filter.letThrough(tracks, toScreenUnless(!eq.hasLeft() || !pumper.hasLeft()), place, sidechains);
     eq.letThrough(tracks, toScreenUnless(!filter.hasLeft() || !pumper.hasLeft()));
     compressor.letThrough(tracks, shown, watchedCompressor, sidechains);
     tubeDrive.letThrough(tracks);
@@ -265,11 +269,12 @@ void EffectRack::Passage::letThrough(const TrackBlocks& tracks,
 }
 
 /// A pumper and a tremolo go by the song or its notes and not by the sound, so their gain stays as it is. A compressor
-/// goes by all tracks together. So where a group is quieter, it lets go a little, with its Release.
+/// goes by all tracks together. So where a group is quieter, it lets go a little, with its Release. A filter with Follow
+/// does the same.
 void EffectRack::Passage::turnDown(float gain, const std::array<float, rowCount>& groupGains)
 {
     const std::array<float, trackCount> gains = gainsOfTracks(gain, groupGains);
-    filter.turnDown(gains);
+    filter.turnDown(gains, gain);
     eq.turnDown(gains);
     compressor.turnDown(gain);
     tubeDrive.turnDown(gains);
@@ -281,7 +286,7 @@ void EffectRack::Passage::turnDown(float gain, const std::array<float, rowCount>
 
 void EffectRack::Passage::forgetSound()
 {
-    filter.turnDown({});
+    filter.turnDown({}, 1);
     eq.turnDown({});
     pumper.turnDown({});
 }

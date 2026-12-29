@@ -145,6 +145,42 @@ TEST_CASE("the preset of a filter has the new number only with a Gain, and an ol
     CHECK(numberIn(textOf({"Quick", Tremolo{.steps = TremoloSteps{1, 2}}})) == partsOfStepVersion);
 }
 
+TEST_CASE("the preset of a filter keeps its 24 dB, and says nothing of 12 dB")
+{
+    const NamedEffect steep{"Steep", TrackFilter{.slope = TrackFilter::Slope::of24}};
+    const std::string text = textOf(steep);
+    CHECK(text.find("\"slope\": 24") != std::string::npos);
+    CHECK(text.find("\"formatVersion\": " + std::to_string(filterSlopeVersion) + ",") != std::string::npos);
+    CHECK(opened(text).preset == steep);
+    CHECK(textOf({"Steep", TrackFilter{}}).find("\"slope\"") == std::string::npos);
+}
+
+TEST_CASE("the preset of a filter keeps Wobble and all that belongs to it, and says nothing of it at the start values")
+{
+    const NamedEffect wobbling{"Wob", TrackFilter{.wobble = Wobble{-60},
+                                          .shape = TrackFilter::Shape::random,
+                                          .sync = false,
+                                          .steps = WobbleSteps{128},
+                                          .speed = WobbleSpeed{5}}};
+    const std::string text = textOf(wobbling);
+    for (const char* field : {"\"wobble\": -60", "\"shape\": \"random\"", "\"sync\": false",
+             "\"speed_steps\": 128", "\"speed_hz\": 0.05"})
+        CHECK(text.find(field) != std::string::npos);
+    CHECK(text.find("\"formatVersion\": " + std::to_string(filterWobbleVersion) + ",") != std::string::npos);
+    CHECK(opened(text).preset == wobbling);
+    const std::string usual = textOf({"Wob", TrackFilter{}});
+    for (const char* name : {"wobble", "shape", "sync", "speed", "follow", "sidechain"})
+        CHECK(usual.find(name) == std::string::npos);
+}
+
+TEST_CASE("the preset of a filter keeps Follow but not its Sidechain")
+{
+    const std::string text = textOf({"Wah", TrackFilter{.follow = Follow{70}, .sidechain = Sidechain{1}}});
+    CHECK(text.find("\"follow\": 70") != std::string::npos);
+    CHECK(text.find("sidechain") == std::string::npos);
+    CHECK(opened(text).preset == NamedEffect{"Wah", TrackFilter{.follow = Follow{70}}});
+}
+
 TEST_CASE("the preset of a compressor has its Mix but not its Sidechain, and an older one without Mix has 100%")
 {
     constexpr CompressorSidechain kick{1};

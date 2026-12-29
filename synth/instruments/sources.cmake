@@ -1,6 +1,7 @@
 set(sources
     Chords.cpp
     ControlTable.cpp
+    LfoWave.cpp
     OldChords.cpp
     Presets.cpp
     Waveforms.cpp

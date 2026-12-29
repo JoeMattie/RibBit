@@ -16,6 +16,7 @@ struct EffectsOnScreen {
     WatchedPlaces* reverbs = nullptr; ///< And amps.
     WatchedPlaces* gates = nullptr;
     WatchedPlaces* loudnessIn = nullptr;
+    WatchedPlaces* cutoffs = nullptr;
     WatchedDelays* delays = nullptr;
     WatchedSends* sends = nullptr;
     WatchedRounds* rounds = nullptr; ///< Also while nobody looks, see roundToShow().

@@ -179,7 +179,7 @@ TEST_CASE("the last note of a song that is left keeps the effects of its Master"
     CHECK(difference(stays, lastNote(song, true)) < 0.01f * loudest);
 }
 
-TEST_CASE("a pumper or a tremolo on Master goes by the song exactly as one that the only track goes through")
+TEST_CASE("an effect on Master goes by the song exactly as one that the only track goes through")
 {
     Pumper pumper{.steps = PumperSteps{3}, .depth = PumperDepth{100}, .shift = PumperShift{-15}};
     Tremolo tremolo{.steps = TremoloSteps{3}, .depth = TremoloDepth{100}};
@@ -196,6 +196,8 @@ TEST_CASE("a pumper or a tremolo on Master goes by the song exactly as one that 
         tremolo.sync = false;
         effect = tremolo;
     }
+    SUBCASE("a filter with Wobble") { effect = TrackFilter{.wobble = Wobble{60}, .steps = WobbleSteps{3}}; }
+    SUBCASE("a filter with a long sweep") { effect = TrackFilter{.wobble = Wobble{60}, .steps = WobbleSteps{64}}; }
     Song dry = songWithFourPatterns();
     dry.effects.fill(NoEffect{});
     dry.instruments[0].controls = {{"sustain", 100.0}, {"release", 300.0}};

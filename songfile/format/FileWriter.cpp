@@ -55,6 +55,14 @@ bool hasLaterBand(const Eq& eq)
     return false;
 }
 
+/// Also when only something that belongs to it is not as in a new filter.
+bool hasWobble(const TrackFilter& filter)
+{
+    constexpr TrackFilter usual;
+    return filter.wobble != usual.wobble || filter.shape != usual.shape || filter.sync != usual.sync
+        || filter.steps != usual.steps || filter.speed != usual.speed;
+}
+
 int versionFor(const Reverb& reverb)
 {
     int version = reverbVersion;
@@ -97,8 +105,15 @@ int versionFor(const Effect& effect)
     }
     if (const auto* reverb = std::get_if<Reverb>(&effect))
         return versionFor(*reverb);
-    if (const auto* filter = std::get_if<TrackFilter>(&effect))
+    if (const auto* filter = std::get_if<TrackFilter>(&effect)) {
+        if (filter->follow != TrackFilter{}.follow || filter->sidechain != TrackFilter{}.sidechain)
+            return filterFollowVersion;
+        if (hasWobble(*filter))
+            return filterWobbleVersion;
+        if (filter->slope != TrackFilter{}.slope)
+            return filterSlopeVersion;
         return filter->gain == TrackFilter{}.gain ? filterVersion : filterGainVersion;
+    }
     if (const auto* compressor = std::get_if<Compressor>(&effect)) {
         const bool isAsBefore =
             compressor->mix == Compressor{}.mix && compressor->sidechain == Compressor{}.sidechain;
@@ -167,6 +182,7 @@ private:
     void writeEffect(const Delay& delay);
     void writeEffect(const Reverb& reverb);
     void writeEffect(const TrackFilter& filter);
+    void writeWobble(const TrackFilter& filter);
     void writeEffect(const Compressor& compressor);
     void writeEffect(const Eq& eq);
     void writeEffect(const TubeDrive& drive);
@@ -194,7 +210,8 @@ private:
 
     void text(std::string_view name, std::string_view value);
     void whole(std::string_view name, int value);
-    void steps(std::string_view name, StepLength value);
+    template <typename Length>
+    void steps(std::string_view name, Length value);
     void flag(std::string_view name, bool value);
     void colour(std::string_view name, const std::optional<OwnColour>& value);
 
@@ -443,7 +460,32 @@ void FileWriter::writeEffect(const TrackFilter& filter)
         json.name("gain");
         json.number(filter.gain.value() / 2.0);
     }
+    if (filter.slope != TrackFilter{}.slope) // The same.
+        whole("slope", decibelsPerOctave(filter.slope));
+    writeWobble(filter);
+    if (filter.follow != TrackFilter{}.follow)
+        whole("follow", filter.follow.value());
+    if (filter.sidechain != TrackFilter{}.sidechain)
+        whole("sidechain", filter.sidechain.value());
     json.endObject();
+}
+
+/// Each of the fields only when it is not as in a new filter.
+void FileWriter::writeWobble(const TrackFilter& filter)
+{
+    constexpr TrackFilter usual;
+    if (filter.wobble != usual.wobble)
+        whole("wobble", filter.wobble.value());
+    if (filter.shape != usual.shape)
+        text("shape", nameInFile(filter.shape));
+    if (filter.sync != usual.sync)
+        flag("sync", filter.sync);
+    if (filter.steps != usual.steps)
+        steps("speed_steps", filter.steps);
+    if (filter.speed != usual.speed) {
+        json.name("speed_hz");
+        json.number(filter.speed.value() / 100.0);
+    }
 }
 
 void FileWriter::writeEffect(const Compressor& compressor)
@@ -818,7 +860,8 @@ void FileWriter::text(std::string_view name, std::string_view value)
 }
 
 /// Whole ones have no decimals, as they always had.
-void FileWriter::steps(std::string_view name, StepLength value)
+template <typename Length>
+void FileWriter::steps(std::string_view name, Length value)
 {
     json.name(name);
     if (value.isWhole())

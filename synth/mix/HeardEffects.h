@@ -55,6 +55,14 @@ struct HeardFilter {
     HeardValue cutoff;
     HeardValue resonance;
     HeardValue gain; ///< In decibels.
+    TrackFilter::Slope slope = TrackFilter::Slope::of12;
+    HeardValue wobble; ///< In percent.
+    TrackFilter::Shape shape = TrackFilter::Shape::sine;
+    bool sync = true;
+    WobbleSteps steps = TrackFilter{}.steps;
+    HeardValue speed; ///< In hertz, so no longer in hundredths.
+    HeardValue follow; ///< In percent.
+    Sidechain sidechain{0}; ///< As in TrackFilter.
     bool isOn = true;
 
     friend bool operator==(const HeardFilter&, const HeardFilter&) = default;
