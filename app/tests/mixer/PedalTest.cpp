@@ -1224,6 +1224,25 @@ struct SharkRig : PedalRig {
 };
 } // namespace
 
+TEST_CASE("Mix and Sidechain stand in the last two slots of the compressor, and the cross to the right of them")
+{
+    SharkRig rig;
+    CHECK(rig.card().getWidth() == 664);
+    constexpr float below = 65.43f, above = 17.94f;
+    const auto stands = [&](const char* name, juce::Point<float> place) {
+        CAPTURE(name);
+        CHECK(rig.slider(name).capOnPedal().getDistanceFrom(place) < 0.01f);
+    };
+    stands("Gain", {484, below});
+    stands("Mix", {544, above});
+    stands("Sidechain", {604, below});
+    rig.set(Compressor{.mix = CompressorMix{0}, .sidechain = CompressorSidechain{16}});
+    stands("Mix", {544, below});
+    stands("Sidechain", {604, above});
+    for (const char* name : {"Mix", "Sidechain"})
+        CHECK(rig.slider(name).getRight() <= test::find(*rig.panel, "Remove FX 1").getX());
+}
+
 TEST_CASE("the rings of the radar stand for 3, 6 and 12 dB")
 {
     CHECK(mixer::radarReach(0) == 0);
@@ -1314,7 +1333,7 @@ TEST_CASE("the radar and the hatch of the compressor are the buttons of its larg
     auto& edit = test::find(*rig.panel, "Edit FX 1");
     auto& glass = test::find(*rig.panel, "Glass of FX 1");
     CHECK(rig.card().getComponentAt(rig.design->screen.getCentre()) == &glass);
-    CHECK(rig.card().getComponentAt(juce::Point{481, 120}) == &edit);
+    CHECK(rig.card().getComponentAt(juce::Point{601, 120}) == &edit);
     CHECK(rig.card().getComponentAt(rig.design->screen.getTopLeft() + juce::Point{1, 1}) == &rig.card());
 
     const auto middleOfRadar = rig.design->screen.withSizeKeepingCentre(10, 10);
