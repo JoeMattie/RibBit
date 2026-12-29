@@ -414,13 +414,18 @@ TEST_CASE("the question before Delete shows the folder too, and shortens only th
     CHECK(looksTheSame(lastRowOf(tooLong), lastRowOf(questionAbout("Zoom", "Pads")))); // Nothing goes over the edge.
 }
 
-TEST_CASE("saving a sound again after it was deleted is no step for Undo")
+TEST_CASE("Undo after a deleted sound was saved again takes back whose sound it is, and nothing else")
 {
     AlfaRig rig;
     const auto steps = test::undoStepsIn(rig.app.editor);
+    const auto before = rig.app.editor.song();
     rig.deleteSound("Alfa");
     CHECK(rig.presetName() == "none");
     REQUIRE(rig.instrument.saveAs("Alfa").ok());
     CHECK(rig.presetName() == "Alfa");
-    CHECK(test::undoStepsIn(rig.app.editor) == steps);
+    CHECK(test::undoStepsIn(rig.app.editor) == steps + 1);
+    CHECK(rig.app.editor.song() == before);
+    rig.undo(1);
+    CHECK(rig.presetName() == "none"); // Or Save would write older settings over the new file.
+    CHECK(rig.kept() == "Alfa: 1");
 }

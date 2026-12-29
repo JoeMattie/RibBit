@@ -351,6 +351,9 @@ private:
         std::optional<SoundOrigin> missing{};
         bool canStillCome = false; // Until somebody changes the sounds here. One that comes after that is another one.
     };
+    // By Instrument::sound and Instrument::origin. Undo brings back the second one, and a copy has another first one.
+    using Link = std::pair<Identity, Identity>;
+    static Link linkOf(const Instrument& instrument) { return {instrument.sound, instrument.origin}; }
     const Origin* originOf(const Instrument&) const; // Null when nobody has said anything about it yet.
     bool isSureOfOrigin() const;
     void remember(const SoundId&);
@@ -365,9 +368,10 @@ private:
     SongState withOrigins(const SongState&) const; // For its file, with the names that the sounds have now.
     bool isSameVersion(const Instrument&, const Instrument&) const;
     bool isVersionOfOpen(const Instrument& kept) const;
+    bool mayWriteOver(const SoundId& kept) const; // Without a question.
     void addVersion(const Instrument&);
     // Gives the open instrument this name, and lets it belong to this sound of the list. Nothing stands for one that is
-    // not in the list yet. Call remember() afterwards.
+    // not in the list yet. Call it before the sound changes, and remember() after the command.
     Command nameCommand(const std::string&, const std::optional<SoundId>&) const;
     void takeName(const std::string&);
     const Instrument* shownSound() const;
@@ -389,11 +393,10 @@ private:
     PresetList& allPresets;
     const PresetList allWaves;
     std::vector<DrawnWave> deletedWaves; // Since the app started.
-    // By Instrument::sound and Instrument::origin. Undo brings back the second one, and a copy has another first one.
-    std::map<std::pair<Identity, Identity>, Origin> origins;
+    std::map<Link, Origin> origins;
     // What each instrument came from or was saved as: how it was when this class first saw it, such as when its song
     // was opened or somebody chose the sound, and then each time that somebody saved it.
-    std::map<Identity, std::vector<Instrument>> versions;
+    std::map<Link, std::vector<Instrument>> versions;
     std::optional<Told> toldAbout; // While its sound is open, the message may stay.
     std::weak_ptr<const Turn> turnByFinger;
     std::optional<Seen> lastSeen; // By followSong(), or after a change that was made here.
