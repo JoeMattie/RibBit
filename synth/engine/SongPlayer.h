@@ -80,6 +80,9 @@ struct SetMetronome {
 struct SetHalfSpeed {
     bool isOn;
 };
+struct SetDirection {
+    PlayDirection direction;
+};
 /// In this visit, the song leaves the track alone.
 struct LeaveOutStep {
     int track;
@@ -100,11 +103,12 @@ using PlayerCommand = std::variant<PlayFromStep,
     LeaveOutStep,
     SetMetronome,
     SetHalfSpeed,
+    SetDirection,
     KeepByHand>;
 
 /// Plays a song into memory: sequencer, synth and mixer together. The live engine and the exporters
 /// both use it, so an exported song sounds like the one in the app. Only the live engine turns on the click of
-/// the metronome, half speed and the solo of an oscillator, so an export never has them.
+/// the metronome, half speed, another direction and the solo of an oscillator, so an export never has them.
 ///
 /// It uses no threads or locks. After the constructor, every function is safe on the sound thread, as
 /// long as no more than mostWaiting commands are given between two blocks.
@@ -238,6 +242,7 @@ private:
     void carryOut(const LeaveOutStep& command, const Song& song);
     void carryOut(const SetMetronome& command, const Song& song);
     void carryOut(const SetHalfSpeed& command, const Song& song);
+    void carryOut(const SetDirection& command, const Song& song);
     void carryOut(const KeepByHand& command, const Song& song);
     void letSequencerAct(const Song& song);
     void noticeOtherSong(const Song& song);
