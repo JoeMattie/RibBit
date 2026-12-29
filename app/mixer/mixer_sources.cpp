@@ -1,6 +1,9 @@
 // Every .cpp in this folder is listed here and nowhere else.
 #include "CompressorPicture.cpp"
 #include "CompressorView.cpp"
+#include "DelayView.cpp"
+#include "EchoPicture.cpp"
+#include "EchoPlot.cpp"
 #include "EffectCard.cpp"
 #include "EffectControls.cpp"
 #include "EffectSettings.cpp"
@@ -25,6 +28,7 @@
 #include "PointInPlot.cpp"
 #include "RackButton.cpp"
 #include "ReverbNeedles.cpp"
+#include "SentHistory.cpp"
 #include "SliderBox.cpp"
 #include "SquashHistory.cpp"
 #include "ThresholdLine.cpp"

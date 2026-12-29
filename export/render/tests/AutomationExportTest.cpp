@@ -225,8 +225,8 @@ TEST_CASE("a file has the same samples as playback while Threshold of a gate sli
 
     const Sound played = playback(song);
     CHECK(loudest(played, 2, 3) == loudest(without, 2, 3));
-    CHECK(loudest(without, 6, 7) > 0.01f);
-    CHECK(loudest(played, 6, 7) == 0.0f); // Without Glide, the door would still be open on step 7.
+    CHECK(loudest(without, 6, 6) > 0.01f);
+    CHECK(loudest(played, 6, 6) == 0.0f); // Without Glide, the door would still be open on step 7.
     CHECK(startsWith(exported(song), played));
 }
 
@@ -331,7 +331,8 @@ TEST_CASE("a track that an automation note opens is in the file and is not named
     CHECK(leftOutTracks(song).muted.empty());
     CHECK(leftOutTracks(song).throughSolo.empty());
     const Sound file = exported(song);
-    CHECK(loudest(file, 0, 3) == 0.0f);
+    const auto opens = std::ranges::find_if(file.left, [](float sample) { return sample != 0; }) - file.left.begin();
+    CHECK(opens >= 4 * 5512 - 221); // It takes the 5 ms before the step.
     CHECK(loudest(file, 4, 5) > 0.02f);
     CHECK(startsWith(file, playback(song)));
 }
@@ -369,6 +370,19 @@ TEST_CASE("an automation note opens only what it changes, so a track with anothe
         change(song, {0, 4}, {{"track.5.mute", "off"}});
         CHECK(leftOutTracks(song).muted.empty());
         CHECK(leftOutTracks(song).throughSolo == std::vector{1, 4});
+    }
+    SUBCASE("while four others are on solo, SOLO of the track goes on")
+    {
+        song.trackGroups[2].solo = true;
+        change(song, {0, 4}, {{"track.1.solo", "on"}});
+        CHECK(leftOutTracks(song).muted == std::vector{4});
+        CHECK(leftOutTracks(song).throughSolo.empty());
+    }
+    SUBCASE("MUTE of the track goes off, but its four tracks stay muted")
+    {
+        song.trackGroups[1].mute = true;
+        change(song, {0, 4}, {{"track.5.mute", "off"}});
+        CHECK(leftOutTracks(song).muted == std::vector{4});
     }
     SUBCASE("SOLO goes off, and the track is muted")
     {

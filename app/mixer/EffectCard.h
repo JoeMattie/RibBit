@@ -72,7 +72,7 @@ private:
     };
 
     bool isEmpty() const { return kindOf(shown) == nullptr; }
-    bool hasLargeView() const { return !isEmpty() && kindOf(shown)->makeLargeView != nullptr; }
+    bool hasLargeView() const { return !isEmpty() && opensLarge(*kindOf(shown), isMaster); }
     void changeKind();
     void nameEdit();
     void paintPedal(juce::Graphics&);

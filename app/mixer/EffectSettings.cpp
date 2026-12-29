@@ -1,5 +1,6 @@
 #include "EffectSettings.h"
 #include "CompressorView.h"
+#include "DelayView.h"
 #include "EqSettings.h"
 #include "EqView.h"
 #include "FilterView.h"
@@ -194,6 +195,10 @@ EffectKind delay()
         }};
     result.width = glassDelayWidth;
     result.pedal = glassDelay;
+    result.makeLargeView = [](AppContext& context) -> std::unique_ptr<LargeView> {
+        return std::make_unique<DelayView>(context);
+    };
+    result.isLargeOnlyInRack = true;
     return result;
 }
 
@@ -443,7 +448,7 @@ EffectKind eq()
     kind.makeLargeView = [](AppContext& context) -> std::unique_ptr<LargeView> {
         return std::make_unique<EqView>(context);
     };
-    kind.behindEdit = "Frequency and Q of all bands"; // Each Gain has a slider on the pedal.
+    kind.behindEdit = "Frequency, Q and the type of all bands"; // Each Gain has a slider on the pedal.
     return kind;
 }
 
@@ -458,7 +463,7 @@ const EffectSetting* sliderIn(const EffectKind& kind, const EffectControl& contr
 
 bool isInRack(const EffectKind& kind, const EffectControl& control)
 {
-    const auto isIt = [&](const EffectButton& button) { return button.id != nullptr && control.setting == button.id; };
+    const auto isIt = [&](const EffectButton& button) { return control.setting == button.id; };
     return isIt(onButton()) || sliderIn(kind, control) != nullptr ||
            std::ranges::any_of(kind.rows, [&](const EffectRow& row) { return std::ranges::any_of(row.buttons, isIt); });
 }
@@ -546,8 +551,6 @@ const EffectControl* controlOf(const Effect& effect, std::string_view id)
 
 bool isLit(const EffectButton& button, const Effect& effect)
 {
-    if (button.id == nullptr)
-        return button.isOn(effect);
     const auto* control = controlOf(effect, button.id);
     return control != nullptr && control->valueIn(effect) == button.choice.value_or(1);
 }

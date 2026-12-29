@@ -15,6 +15,7 @@ namespace {
 
 constexpr int longestSlice = 512;
 constexpr double shortestTapSeconds = 0.01; // A key that goes down and up between two blocks is still heard.
+constexpr double secondsAhead = 0.022; // Effects take 20 ms to a new setting, and some of them go in pieces.
 
 void keepLoudest(Levels& loudest, const Levels& levels)
 {
@@ -67,6 +68,7 @@ SongPlayer::SongPlayer(double sampleRateToUse, PlayOptions options, Limiting lim
     , mixer(sampleRateToUse, longestSlice, limiting)
     , buffers(longestSlice)
     , earlierBuffers(longestSlice)
+    , framesAhead(static_cast<int>(secondsAhead * sampleRateToUse))
     , metronome(sampleRateToUse, longestSlice)
     , sliceFrames(std::clamp(static_cast<int>(Sequencer::shortestStep(sampleRateToUse)), 1, longestSlice))
 {
@@ -135,21 +137,27 @@ void SongPlayer::beginSlice(const Song& song)
 }
 
 /// With automation or a pumper, every step begins with a slice, so that everything comes exactly on time. A pumper that
-/// has just been switched off or taken out needs that until it has let go.
+/// has just been switched off or taken out needs that until it has let go. The mix also sets out for the next step at
+/// the beginning of a slice, and never in the first few frames of a step.
 int SongPlayer::framesOfSlice(const PlayableSong& song, int framesLeft) const
 {
-    const int most = std::min(sliceFrames, framesLeft);
+    std::int64_t most = std::min(sliceFrames, framesLeft);
     const bool goesBySteps = !song.automation().isEmpty() || std::ranges::any_of(song.song().effects, isPumperOn)
         || std::ranges::any_of(song.song().masterEffects, isPumperOn) || mixer.goesBySteps();
     if (!goesBySteps || sequencer.state() != PlayState::playing)
-        return most;
+        return static_cast<int>(most);
     const std::int64_t untilNextStep = sequencer.framesLeftInStep(song.song());
     if (untilNextStep == 0)
-        return song.automation().allSlides().empty() ? most : std::min(most, framesPerSlide);
+        return static_cast<int>(std::min<std::int64_t>(most, framesPerSlide));
     const auto& place = sequencer.position().place;
-    const bool slides = place && !song.automation().slidesIn(*place).empty();
-    const int untilNextSlide = slides ? framesPerSlide - framesSinceSlide : most;
-    return static_cast<int>(std::min<std::int64_t>({most, untilNextSlide, untilNextStep}));
+    const int framesBefore = stepSeen == sequencer.stepsStarted() ? framesInStep : 0; // A new Play has just begun it.
+    const bool isInPieces = framesBefore < framesPerSlide || (place && !song.automation().slidesIn(*place).empty());
+    if (isInPieces)
+        most = std::min<std::int64_t>(most, framesPerSlide - framesBefore % framesPerSlide);
+    for (const int ahead : {framesAhead, mixer.framesOfQuickMoves(), 0})
+        if (untilNextStep > ahead)
+            most = std::min(most, untilNextStep - ahead);
+    return static_cast<int>(most);
 }
 
 Levels SongPlayer::renderSlice(
@@ -172,19 +180,15 @@ Levels SongPlayer::renderSlice(
     const TrackBlocks earlier = earlierBuffers.blocks(out.frames());
     const double stepFrames = sequencer.stepLength(song.song());
     synth.render(events, isAutomated ? heard.instruments() : song.instruments(), stepFrames, tracks, earlier);
-    const Song& saved = song.song();
-    const MixSettings settings{.faders = isAutomated ? heard.faders() : fadersOf(saved.tracks, saved.masterVolume),
-        .rack = isAutomated ? heard.rack() : rackOf(saved),
-        .stepFrames = stepFrames,
-        .masterEffects = isAutomated ? heard.masterEffects() : chainOf(saved.masterEffects),
-        .place = placeSince(saved, out.frames()),
-        .onScreen = {.sound = watchedSound,
-            .compressors = compressorsToShow(),
-            .compressor = hasNotes() ? watchedCompressor : nullptr,
-            .reverbs = ifOnScreen(watchedReverbs),
-            .sends = watchedSends}};
+    MixSettings settings = mixToHear(song, out.frames(), isAutomated);
+    settings.place = placeSince(song.song(), out.frames());
+    settings.onScreen = {.sound = watchedSound,
+        .compressors = compressorsToShow(),
+        .compressor = hasNotes() ? watchedCompressor : nullptr,
+        .reverbs = ifOnScreen(watchedReverbs),
+        .sends = watchedSends};
     return mixer.mix(settings, tracks, earlier, out,
-                     {click, saved.masterVolume}); // So that automation never hides the click.
+                     {click, song.song().masterVolume}); // So that automation never hides the click.
 }
 
 /// Empty when the song stands still, or when it has ended in the slice that began so many frames ago.
@@ -210,16 +214,54 @@ WatchedPlaces* SongPlayer::compressorsToShow() const
 /// Makes the changes of a step that has begun, before its notes are heard. False when the song sounds as it is.
 bool SongPlayer::followAutomation(const PlayableSong& song, int frameCount, bool stepHasBegun)
 {
-    const int framesBefore = stepHasBegun ? 0 : framesSinceSlide;
-    framesSinceSlide = (framesBefore + frameCount) % framesPerSlide;
+    const bool isPlaying = sequencer.state() == PlayState::playing;
+    const int framesBefore = stepHasBegun ? 0 : framesInStep;
+    framesInStep = isPlaying ? framesBefore + frameCount : 0;
     if (song.automation().isEmpty() && !heard.hasChanges())
         return false;
     heard.follow(song);
     if (stepHasBegun)
         heard.beginStep(song, sequencer);
-    if (sequencer.state() == PlayState::playing && framesBefore == 0)
+    if (isPlaying && framesBefore % framesPerSlide == 0)
         heard.slide(song, sequencer, sequencer.ticksInColumn(song.song(), frameCount));
     return true;
+}
+
+/// For the slice that has just been played. A note must not begin while faders and effects are still on their way to
+/// what its own step changes, so they get there before it. What they open lets old notes through too. That is easy to
+/// hear with the faders, and with all that lets sound into a delay or a reverb, which plays it again. So these set out
+/// last.
+MixSettings SongPlayer::mixToHear(const PlayableSong& song, int frameCount, bool isAutomated)
+{
+    const Song& saved = song.song();
+    const double stepFrames = sequencer.stepLength(saved);
+    if (!isAutomated)
+        return {.faders = fadersOf(saved),
+            .rack = rackOf(saved),
+            .stepFrames = stepFrames,
+            .masterEffects = chainOf(saved.masterEffects)};
+    MixSettings settings{.faders = heard.mix().faders,
+        .rack = heard.mix().rack,
+        .stepFrames = stepFrames,
+        .masterEffects = heard.mix().masterEffects};
+    const bool canSetOut = sequencer.state() == PlayState::playing && !song.automation().isEmpty()
+        && framesInStep - frameCount >= framesPerSlide;
+    const std::int64_t untilNextStep = canSetOut ? sequencer.framesLeftInStep(saved) + frameCount : framesAhead + 1;
+    if (untilNextStep > framesAhead)
+        return settings;
+    const HeardSettings::Mix& now = heard.mix();
+    const HeardSettings::Mix& next = heard.mixOfNextStep(song, sequencer);
+    settings.rack = next.rack;
+    settings.masterEffects = next.masterEffects;
+    if (untilNextStep > mixer.framesOfQuickMoves()) {
+        takeWaysIn(settings.rack, now.rack);
+        takeWaysIn(settings.masterEffects, now.masterEffects);
+        return settings;
+    }
+    settings.rack.sendsAreQuick = next.rack.sends != now.rack.sends;
+    settings.fadersAreQuick = next.faders != now.faders;
+    settings.faders = next.faders;
+    return settings;
 }
 
 /// What still sounds belongs to the song before, and must not change to the sounds and faders of this one.
