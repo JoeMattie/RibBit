@@ -103,6 +103,7 @@ TEST_CASE("a note holds the number itself, as the song file does, and a word for
     CHECK(called("filter", "sidechain").stored(16) == ControlValue(16.0)); // The track. 0 is Off.
     CHECK(called("compressor", "ratio").stored(8) == ControlValue(4.0));
     CHECK(called("compressor", "gain").stored(7) == ControlValue(3.5));
+    CHECK(called("compressor", "sidechain").stored(16) == ControlValue(16.0)); // The track. 0 is Off.
     CHECK(called("eq", "band.1.frequency").stored(400) == ControlValue(400.0));
     CHECK(called("eq", "band.2.gain").stored(-7) == ControlValue(-3.5));
     CHECK(called("eq", "band.5.q").stored(14) == ControlValue(1.4));

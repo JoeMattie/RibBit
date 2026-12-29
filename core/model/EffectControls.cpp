@@ -209,6 +209,8 @@ constexpr std::array<EffectControl, effectControlCount> all{
     control<&Compressor::attack>("compressor", "attack_ms", SlideBy::octaves),
     control<&Compressor::release>("compressor", "release_ms", SlideBy::octaves),
     control<&Compressor::gain>("compressor", "gain", SlideBy::even, 2),
+    control<&Compressor::mix>("compressor", "mix", SlideBy::even, 1, automatedSidechainVersion),
+    control<&Compressor::sidechain>("compressor", "sidechain", SlideBy::jump, 1, automatedSidechainVersion),
     choice<&TubeDrive::isOn, offAndOn>("tube_drive", "on", tubeDriveVersion),
     control<&TubeDrive::drive>("tube_drive", "drive", SlideBy::even, 1, tubeDriveVersion),
     control<&TubeDrive::tone>("tube_drive", "tone", SlideBy::even, 1, tubeDriveVersion),

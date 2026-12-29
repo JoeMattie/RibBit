@@ -179,6 +179,8 @@ TEST_CASE("a song whose notes change sends or effects gets the number of that, s
     CHECK(automatedBandTypesVersion == trackGroupsVersion); // They came with the same release.
     CHECK(ampVersion > groupEffectsVersion); // A release that reads up to this one knows neither the amp nor the fuzz.
     CHECK(songFile.version >= std::max(ampVersion, fuzzVersion));
+    CHECK(automatedSidechainVersion > sidechainVersion); // The first release with a Sidechain knows no notes for it.
+    CHECK(songFile.version >= automatedSidechainVersion);
     const auto numberOf = [](const std::string& control, const ControlValue& value) {
         const std::string text = textOf(songWith({.changes = {{"track.1.volume", 5.0}, {control, value}}}));
         const std::string field = "\"formatVersion\": ";
@@ -210,6 +212,8 @@ TEST_CASE("a song whose notes change sends or effects gets the number of that, s
             wanted = filterWobbleVersion;
         if (control.kind == "filter" && (control.setting == "follow" || control.setting == "sidechain"))
             wanted = filterFollowVersion;
+        if (control.kind == "compressor" && (control.setting == "mix" || control.setting == "sidechain"))
+            wanted = automatedSidechainVersion;
         if (control.kind == "tube_drive")
             wanted = control.setting == "volume" ? louderTubeDriveVersion : tubeDriveVersion;
         if (control.kind == "amp")
