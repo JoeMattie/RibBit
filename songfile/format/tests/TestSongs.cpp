@@ -228,7 +228,7 @@ Eq randomEq(Dice& dice)
 {
     Eq eq{.isOn = dice.oneIn(2)};
     for (EqBand& band : eq.bands)
-        band = {.type = static_cast<EqBand::Type>(dice.from(0, 2)),
+        band = {.type = static_cast<EqBand::Type>(dice.from(0, 6)),
             .frequency = EqFrequency(dice.from(EqFrequency::lowest, EqFrequency::highest)),
             .gain = EqGain(dice.from(EqGain::lowest, EqGain::highest)),
             .q = EqQ(dice.from(EqQ::lowest, EqQ::highest))};

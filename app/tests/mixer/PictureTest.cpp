@@ -765,7 +765,7 @@ TEST_CASE("pictures of an EQ on the shelf, and of its large view with a band tha
     test::Rig rig;
     PageView page{rig.model};
     Eq eq;
-    eq.bands[0] = {.type = EqBand::Type::pass, .frequency = EqFrequency{45}, .q = EqQ{7}};
+    eq.bands[0] = {.type = EqBand::Type::highPass, .frequency = EqFrequency{45}, .q = EqQ{7}};
     eq.bands[1] = {.frequency = EqFrequency{180}, .gain = EqGain{11}, .q = EqQ{12}};
     eq.bands[2] = {.frequency = EqFrequency{700}, .gain = EqGain{-15}, .q = EqQ{14}};
     eq.bands[3] = {.frequency = EqFrequency{3200}, .gain = EqGain{8}, .q = EqQ{10}};

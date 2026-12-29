@@ -889,7 +889,7 @@ TEST_CASE("the screen of the EQ shows how loud it makes each tone, up to what th
             return 20 * std::pow(1000, (static_cast<double>(column) + 0.5) / columns);
         };
         for (size_t column = 0; column < lit.size(); ++column) {
-            const double decibels = eqGainAt(asHeard(eq), hertzOf(column), rate);
+            const double decibels = EqResponse(asHeard(eq), rate).gainAt(hertzOf(column));
             CHECK(lit[column] == doctest::Approx(std::clamp(0.5 + decibels / 36, 0.0, 1.0)).epsilon(0.001));
         }
         CHECK((lit.size() == columns) == (rate > 40000));

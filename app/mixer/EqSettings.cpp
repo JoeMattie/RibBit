@@ -57,6 +57,52 @@ const EqBand& bandIn(const Effect& effect)
     return std::get<Eq>(effect).bands[number];
 }
 
+// From the lowest place of the slider to the highest.
+constexpr std::array typesInWords{"Off", "Bell", "Low pass", "High pass", "Band pass", "Low shelf", "High shelf"};
+static_assert(typesInWords.size() == static_cast<size_t>(EqBand::Type::highShelf) + 1);
+
+// Which tones a band changes or leaves, such as "the tones below 80 Hz".
+juce::String tonesOf(const EqBand& band)
+{
+    using Type = EqBand::Type;
+    const bool isBelow = band.type == Type::highPass || band.type == Type::lowShelf;
+    const bool isAbove = band.type == Type::lowPass || band.type == Type::highShelf;
+    const auto* where = isBelow ? "below " : isAbove ? "above " : "around ";
+    return "the tones " + juce::String(where) + hertzText(band.frequency.value());
+}
+
+juce::String explanationOf(const EqBand& band)
+{
+    if (band.type == EqBand::Type::off)
+        return "Changes nothing. The band keeps its settings.";
+    const bool isBandPass = band.type == EqBand::Type::bandPass;
+    return (hasGain(band.type) ? "Changes " : isBandPass ? "Leaves only " : "Takes away ") + tonesOf(band) + ".";
+}
+
+template <size_t number>
+bool isBandOn(const Effect& effect)
+{
+    return bandIn<number>(effect).type != EqBand::Type::off;
+}
+
+constexpr auto whileOff = "This band is off. Another Type switches it on.";
+
+template <size_t number>
+EffectSetting typeOfBand(const char* id)
+{
+    EffectSetting setting{
+        id,
+        "Type",
+        "What the band does",
+        0,
+        static_cast<int>(typesInWords.size()) - 1,
+        [](const Effect& effect) { return static_cast<int>(bandIn<number>(effect).type); },
+        [](Effect& effect, int place) { bandIn<number>(effect).type = static_cast<EqBand::Type>(place); },
+        [](int place) { return textOf(static_cast<EqBand::Type>(place)); }};
+    setting.explanationNow = [](const Effect& effect) { return explanationOf(bandIn<number>(effect)); };
+    return setting;
+}
+
 template <size_t number>
 EffectSetting frequencyOfBand(const char* id)
 {
@@ -69,61 +115,10 @@ EffectSetting frequencyOfBand(const char* id)
         [](const Effect& effect) { return notchOf(bandIn<number>(effect).frequency); },
         [](Effect& effect, int notch) { bandIn<number>(effect).frequency = EqFrequency{frequencyAt(notch)}; },
         [](int notch) { return hertzText(frequencyAt(notch)); }};
+    setting.counts = isBandOn<number>;
     setting.exactText = [](const Effect& effect) { return hertzText(bandIn<number>(effect).frequency.value()); };
-    return setting;
-}
-
-// Which tones a band changes, such as "the tones below 80 Hz".
-template <size_t number>
-juce::String tonesOf(const EqBand& band)
-{
-    const auto* where = band.type == EqBand::Type::bell ? "around " : number == 0 ? "below " : "above ";
-    return "the tones " + juce::String(where) + hertzText(band.frequency.value());
-}
-
-// From the lowest place of the slider to the highest.
-constexpr std::array inOrder{EqBand::Type::bell, EqBand::Type::pass, EqBand::Type::shelf};
-
-// Only the first and the last band have a choice.
-constexpr bool hasTypes(size_t number)
-{
-    return number == 0 || number + 1 == Eq::bandCount;
-}
-
-juce::String nameOfType(EqBand::Type type, bool isLowest)
-{
-    switch (type) {
-    case EqBand::Type::bell:
-        return "Bell";
-    case EqBand::Type::shelf:
-        return isLowest ? "Low shelf" : "High shelf";
-    case EqBand::Type::pass:
-        return isLowest ? "High pass" : "Low pass"; // It is called after what is left.
-    }
-    return {};
-}
-
-template <size_t number>
-EffectSetting typeOfBand(const char* id)
-{
-    EffectSetting setting{
-        id,
-        "Type",
-        "What the band does",
-        0,
-        static_cast<int>(inOrder.size()) - 1,
-        [](const Effect& effect) {
-            return static_cast<int>(std::ranges::find(inOrder, bandIn<number>(effect).type) - inOrder.begin());
-        },
-        [](Effect& effect, int place) { bandIn<number>(effect).type = inOrder[static_cast<size_t>(place)]; },
-        [](int place) { return nameOfType(inOrder[static_cast<size_t>(place)], number == 0); }};
-    setting.counts = [](const Effect&) { return hasTypes(number); };
     setting.explanationNow = [](const Effect& effect) -> juce::String {
-        if (!hasTypes(number))
-            return "This band is always a Bell. Bands 1 and 5 have other types.";
-        const auto& band = bandIn<number>(effect);
-        const auto changes = band.type == EqBand::Type::pass ? "Takes away " : "Changes ";
-        return changes + tonesOf<number>(band) + ".";
+        return isBandOn<number>(effect) ? "The tones that this band changes." : whileOff;
     };
     return setting;
 }
@@ -139,20 +134,14 @@ EffectSetting gainOfBand(const char* id)
                           [](const Effect& effect) { return bandIn<number>(effect).gain.value(); },
                           [](Effect& effect, int amount) { bandIn<number>(effect).gain = EqGain{amount}; },
                           [](int amount) { return gainText(EqGain{amount}); }};
-    setting.counts = [](const Effect& effect) { return bandIn<number>(effect).type != EqBand::Type::pass; };
-    setting.explanationNow = [](const Effect& effect) {
+    setting.counts = [](const Effect& effect) { return hasGain(bandIn<number>(effect).type); };
+    setting.explanationNow = [](const Effect& effect) -> juce::String {
         const auto& band = bandIn<number>(effect);
-        if (band.type != EqBand::Type::pass)
-            return "Makes " + tonesOf<number>(band) + " louder or quieter.";
-        return "A " + nameOfType(band.type, number == 0) + " has no Gain. Another Type has one.";
+        if (hasGain(band.type))
+            return "Makes " + tonesOf(band) + " louder or quieter.";
+        return isBandOn<number>(effect) ? "A " + textOf(band.type) + " has no Gain. Another Type has one." : whileOff;
     };
     return setting;
-}
-
-template <size_t number>
-juce::String offWithoutGain(const Effect& effect)
-{
-    return bandIn<number>(effect).type == EqBand::Type::pass ? "off" : "";
 }
 
 template <size_t number>
@@ -167,7 +156,11 @@ EffectSetting widthOfBand(const char* id)
         [](const Effect& effect) { return nearestWidth(bandIn<number>(effect).q); },
         [](Effect& effect, int amount) { bandIn<number>(effect).q = EqQ{widths[static_cast<size_t>(amount)]}; },
         [](int amount) { return tenths(widths[static_cast<size_t>(amount)]); }};
+    setting.counts = isBandOn<number>;
     setting.exactText = [](const Effect& effect) { return tenths(bandIn<number>(effect).q.value()); };
+    setting.explanationNow = [](const Effect& effect) -> juce::String {
+        return isBandOn<number>(effect) ? "How narrow the band is. More makes it narrower." : whileOff;
+    };
     return setting;
 }
 
@@ -177,6 +170,24 @@ EqBandSettings settingsOf(const char* type, const char* frequency, const char* g
 {
     return {typeOfBand<number>(type), frequencyOfBand<number>(frequency), gainOfBand<number>(gain),
             widthOfBand<number>(width)};
+}
+
+// On the pedal, a slider that does nothing says "off".
+template <auto setting, size_t number>
+juce::String offOrExact(const Effect& effect)
+{
+    const auto& shown = eqBandSettings()[number].*setting;
+    if (!shown.counts(effect))
+        return "off";
+    return shown.exactText != nullptr ? shown.exactText(effect) : juce::String{};
+}
+
+template <auto setting, size_t... number>
+EffectRow bandsInRow(std::index_sequence<number...>)
+{
+    EffectRow row{{eqBandSettings()[number].*setting...}};
+    ((row.settings[number].exactText = offOrExact<setting, number>), ...);
+    return row;
 }
 } // namespace
 
@@ -192,17 +203,11 @@ const std::array<EqBandSettings, Eq::bandCount>& eqBandSettings()
 
 std::vector<EffectRow> eqRows()
 {
-    std::vector<EffectRow> rows;
-    for (const auto setting :
-         {&EqBandSettings::type, &EqBandSettings::frequency, &EqBandSettings::gain, &EqBandSettings::q}) {
-        auto& row = rows.emplace_back();
-        for (const auto& band : eqBandSettings())
-            row.settings.push_back(band.*setting);
-    }
+    constexpr auto bands = std::make_index_sequence<Eq::bandCount>{};
+    std::vector<EffectRow> rows{bandsInRow<&EqBandSettings::type>(bands), bandsInRow<&EqBandSettings::frequency>(bands),
+                                bandsInRow<&EqBandSettings::gain>(bands), bandsInRow<&EqBandSettings::q>(bands)};
     for (auto& frequency : rows[1].settings)
         frequency.name = "Freq";
-    rows[2].settings.front().exactText = offWithoutGain<0>;
-    rows[2].settings.back().exactText = offWithoutGain<Eq::bandCount - 1>;
     return rows;
 }
 
@@ -212,9 +217,9 @@ EqQ narrower(EqQ q, int steps)
     return EqQ{widths[static_cast<size_t>(juce::jlimit(0, highest, nearestWidth(q) + steps))]};
 }
 
-juce::String typeOf(const Eq& eq, int band)
+juce::String textOf(EqBand::Type type)
 {
-    return nameOfType(eq.bands[static_cast<size_t>(band)].type, band == 0);
+    return typesInWords[static_cast<size_t>(type)];
 }
 
 juce::String hertzText(int hertz)

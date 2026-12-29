@@ -693,11 +693,11 @@ TEST_CASE("a song with an EQ opens, and is written back as it is")
     const OpenedSong song = opened(text);
     CHECK_FALSE(song.report.keepOriginal());
     CHECK(withoutAppVersion(textOfSong(song.song)) == withoutAppVersion(text));
-    const Eq expected{.bands = {{{Type::pass, EqFrequency{20}, EqGain{0}, EqQ{3}},
+    const Eq expected{.bands = {{{Type::highPass, EqFrequency{20}, EqGain{0}, EqQ{3}},
                           {Type::bell, EqFrequency{345}, EqGain{-15}, EqQ{13}},
                           {Type::bell, EqFrequency{1000}, EqGain{1}, EqQ{10}},
                           {Type::bell, EqFrequency{6789}, EqGain{36}, EqQ{100}},
-                          {Type::shelf, EqFrequency{20000}, EqGain{-36}, EqQ{7}}}},
+                          {Type::highShelf, EqFrequency{20000}, EqGain{-36}, EqQ{7}}}},
         .isOn = false};
     CHECK(song.song.effects[7] == Effect{expected});
 }
@@ -712,6 +712,70 @@ TEST_CASE("only a song with an EQ gets the number of the EQ, also beside a filte
     CHECK(has(textOfSong(song), "\"oldestReader\": 2,"));
     song.effects[3] = NoEffect{};
     CHECK(has(textOfSong(song), numbered(filterVersion) + ","));
+}
+
+TEST_CASE("each band of an EQ comes back with each type, and only a type that older apps do not know there needs a new number")
+{
+    using Type = EqBand::Type;
+    struct Case {
+        Type type;
+        std::string atTheLowEnd, inTheMiddle, atTheHighEnd; ///< What the file calls it on band 1, 2 to 4 and 5.
+        std::vector<std::size_t> oldPlaces;
+    };
+    const std::vector<Case> all{{Type::off, "off", "off", "off", {}},
+        {Type::bell, "bell", "bell", "bell", {0, 1, 2, 3, 4}},
+        {Type::lowPass, "low_pass", "low_pass", "pass", {4}},
+        {Type::highPass, "pass", "high_pass", "high_pass", {0}},
+        {Type::bandPass, "band_pass", "band_pass", "band_pass", {}},
+        {Type::lowShelf, "shelf", "low_shelf", "low_shelf", {0}},
+        {Type::highShelf, "high_shelf", "high_shelf", "shelf", {4}}};
+    for (const Case& each : all)
+        for (std::size_t band = 0; band < Eq::bandCount; ++band) {
+            CAPTURE(each.inTheMiddle);
+            CAPTURE(band);
+            Eq eq;
+            for (EqBand& other : eq.bands)
+                other.type = Type::bell;
+            eq.bands[band] = {each.type, EqFrequency{345}, EqGain{-7}, EqQ{13}};
+            Song song = opened(test::songWithEq()).song;
+            song.effects[7] = eq;
+            const std::string text = textOfSong(song);
+            const OpenedSong again = opened(text);
+            CHECK_FALSE(again.report.keepOriginal());
+            CHECK(again.song == song);
+            const std::string& name = band == 0 ? each.atTheLowEnd : band == 4 ? each.atTheHighEnd : each.inTheMiddle;
+            CHECK(has(text, "\"type\": \"" + name + "\",\n            \"frequency\": 345,"));
+            const bool isOld = std::ranges::find(each.oldPlaces, band) != each.oldPlaces.end();
+            CHECK(has(text, numbered(isOld ? eqVersion : eqTypesVersion) + ","));
+        }
+    CHECK(eqTypesVersion > trackGroupsVersion);
+    CHECK(songFile.version >= eqTypesVersion);
+}
+
+TEST_CASE("an EQ on Master with a new type gives the song the new number too")
+{
+    Song song = opened(test::songWithMasterEffects()).song;
+    Eq eq;
+    song.masterEffects[0] = eq;
+    CHECK(has(textOfSong(song), numbered(masterEffectsVersion) + ","));
+    eq.bands[1].type = EqBand::Type::bandPass;
+    song.masterEffects[0] = eq;
+    CHECK(has(textOfSong(song), numbered(eqTypesVersion) + ","));
+}
+
+TEST_CASE("a file may use the new name of a type on every band, and an old one in the middle is a Bell, as it sounded")
+{
+    const std::string old = with(test::songWithEq(), "\"type\": \"pass\"", "\"type\": \"high_pass\"");
+    const OpenedSong same = opened(old);
+    CHECK_FALSE(same.report.keepOriginal());
+    CHECK(same.song == opened(test::songWithEq()).song);
+    for (const std::string wrong : {"shelf", "pass"}) {
+        const std::string second = "\"type\": \"bell\",\n            \"frequency\": 345";
+        const OpenedSong song = opened(
+            with(test::songWithEq(), second, "\"type\": \"" + wrong + "\",\n            \"frequency\": 345"));
+        CHECK(song.report.repairs.kept() == Lines{"FX 8, band 2: type"});
+        CHECK(song.song == same.song);
+    }
 }
 
 TEST_CASE("each gain and each Q of an EQ comes back from the file as it was")
@@ -752,7 +816,7 @@ TEST_CASE("the bands of an EQ that another program has written wrong are repaire
         withSecond([](EqBand& band) { band.frequency = EqFrequency{20}; }));
 
     Eq usualType = good;
-    usualType.bands[0].type = EqBand::Type::shelf;
+    usualType.bands[0].type = EqBand::Type::lowShelf;
     check("\"type\": \"pass\"", "\"type\": \"wall\"", "FX 8, band 1: type", usualType);
 
     const std::string text = test::songWithEq();

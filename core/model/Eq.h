@@ -18,9 +18,13 @@ using EqQ = Bounded<struct EqQTag, 3, 100>;
 /// One part of what an EQ does.
 struct EqBand {
     enum class Type {
-        bell,  ///< Makes the tones around the frequency louder or softer.
-        shelf, ///< The same for all tones beyond the frequency. Only the lowest and the highest band have it.
-        pass   ///< Takes the tones beyond the frequency away. The same two have it, and the gain does not count.
+        off,       ///< Changes nothing. The band keeps its settings.
+        bell,      ///< Makes the tones around the frequency louder or softer.
+        lowPass,   ///< Takes the tones above the frequency away.
+        highPass,  ///< Takes the tones below it away.
+        bandPass,  ///< Leaves only the tones around it. They are as wide as the frequency divided by Q.
+        lowShelf,  ///< Makes all tones below the frequency louder or softer.
+        highShelf  ///< The same for all tones above it.
     };
 
     Type type = Type::bell;
@@ -31,18 +35,24 @@ struct EqBand {
     friend bool operator==(const EqBand&, const EqBand&) = default;
 };
 
+/// Whether the gain of a band counts. A pass has none.
+constexpr bool hasGain(EqBand::Type type)
+{
+    using Type = EqBand::Type;
+    return type == Type::bell || type == Type::lowShelf || type == Type::highShelf;
+}
+
 /// Makes low, middle and high tones of whole tracks louder or softer. A new one changes nothing.
 struct Eq {
     static constexpr int bandCount = 5;
 
-    /// Shelf and pass of the first one count for the tones below its frequency, those of the last one for the tones
-    /// above it. Every band can stand anywhere.
+    /// Every band can stand anywhere and have any type.
     std::array<EqBand, bandCount> bands{{
-        {.type = EqBand::Type::shelf, .frequency = EqFrequency{80}, .q = EqQ{7}},
+        {.type = EqBand::Type::lowShelf, .frequency = EqFrequency{80}, .q = EqQ{7}},
         {.frequency = EqFrequency{250}},
         {.frequency = EqFrequency{1000}},
         {.frequency = EqFrequency{4000}},
-        {.type = EqBand::Type::shelf, .frequency = EqFrequency{10000}, .q = EqQ{7}},
+        {.type = EqBand::Type::highShelf, .frequency = EqFrequency{10000}, .q = EqQ{7}},
     }};
     bool isOn = true;
 

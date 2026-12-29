@@ -10,7 +10,7 @@
 
 namespace iconsequence {
 
-/// One band of an EqEffect, for all tracks at once. It works in steps of a few frames and designs its filter anew for
+/// One band of an EqEffect, for all tracks at once. It works in steps of a few frames and designs its filters anew for
 /// each step in which something moves. Between two designs it goes in a straight line.
 class EqBandFilter {
 public:
@@ -36,10 +36,10 @@ public:
     void cutStep(std::size_t frames);
 
     /// About how much louder it can make a tone, and never less than 1.
-    float mostLift() const { return works ? lift : 1.0f; }
+    float mostLift() const { return isAtWork() ? lift : 1.0f; }
 
     /// Whether it changes anything in this step.
-    bool isAtWork() const { return works; }
+    bool isAtWork() const { return countNow > 0; }
 
     /// Goes through frames that lie in one step. `first` is the number of the first one in it.
     void letThrough(std::span<Lanes> frames, std::size_t first);
@@ -50,10 +50,28 @@ public:
 private:
     bool isStill() const;
     bool changesSound() const;
-    EqCoefficients design(double octaves, double decibels, double octavesOfQ) const;
-    void forgetSilence(const Lanes& isUsed, const Lanes& loudestBefore, float liftAfter);
+    std::size_t filtersInUse() const;
+    EqFilters design(double octaves, double decibels, double octavesOfQ) const;
+    void tuneThoseThatComeIn();
+    void goTo(const EqFilters& wanted, float shareOfChange);
 
-    int number;
+    /// One of those that the sound goes through.
+    struct Filter {
+        void letThrough(std::span<Lanes> frames, std::size_t firstFrame, bool isMoving);
+        void forgetSilence(const Lanes& isUsed, const Lanes& loudestBefore, float liftAfter);
+        void forget();
+        bool isSilent() const;
+
+        EqCoefficients beforeChange; ///< Of the type.
+        EqCoefficients begin;        ///< Of this step
+        EqCoefficients end;
+
+        // What the two halves of the filter remember of the sound so far.
+        Lanes first{};
+        Lanes second{};
+        bool isEmpty = true; ///< Then both are 0, and nobody has to look.
+    };
+
     double sampleRate;
     int stepsOfMove;
 
@@ -63,17 +81,12 @@ private:
     SmoothGain gain;   ///< In decibels.
     SmoothGain width;  ///< Q in octaves.
     SmoothGain change; ///< From 0 to 1 after another type was chosen.
-    EqCoefficients typeBefore;
+    std::size_t countBeforeChange = 0;
 
-    EqCoefficients begin; ///< Of this step
-    EqCoefficients end;
+    std::array<Filter, EqFilters::most> filters;
+    std::size_t countNow = 0; ///< Of the filters that the sound goes through in this step.
     bool moves = false;
-    bool wasCut = false; ///< So `end` is not yet where it was going.
-    bool works = false;
-
-    // What the two halves of the filter remember of the sound so far.
-    Lanes first{};
-    Lanes second{};
+    bool wasCut = false; ///< So no filter is yet where it was going.
 };
 
 } // namespace iconsequence

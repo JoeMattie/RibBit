@@ -190,9 +190,9 @@ TEST_CASE("a song whose notes change sends or effects gets the number of that, s
         CAPTURE(control.setting);
         std::string name = "effect.8." + std::string(control.kind) + "." + std::string(control.setting);
         const int numberOfAmount = control.kind == "eq" ? automatedBandsVersion : automatedSettingsVersion;
-        const int numberOfWord = control.kind == "eq" && control.setting != "on" ? automatedBandTypesVersion
-                                                                                 : automatedSwitchesVersion;
-        int wanted = control.words.empty() ? numberOfAmount : numberOfWord;
+        int wanted = control.words.empty() ? numberOfAmount : automatedSwitchesVersion;
+        if (control.setting.starts_with("band.") && !control.words.empty()) // Its highest is a High shelf.
+            wanted = control.setting == "band.5.type" ? automatedBandTypesVersion : eqTypesVersion;
         if (control.kind == "pumper")
             wanted = pumperVersion;
         if (control.kind == "filter" && control.setting == "gain")
@@ -224,7 +224,7 @@ TEST_CASE("a song whose notes change sends or effects gets the number of that, s
     CHECK(automatedMasterEffectsVersion >= masterEffectsVersion);
     CHECK(automatedMasterEffectsVersion >= maximizerVersion);
     CHECK(numberOf("effect.8.eq.band.6.gain", UnknownValue{"5"}) == automationVersion);
-    CHECK(numberOf("effect.8.eq.band.2.type", std::string("pass")) == automationVersion);
+    CHECK(numberOf("effect.8.eq.band.6.type", UnknownValue{"\"bell\""}) == automationVersion);
     CHECK(numberOf("effect.8.chorus.depth", UnknownValue{"5"}) == automationVersion);
     CHECK(numberOf("master.effect.4.chorus.depth", UnknownValue{"5"}) == automationVersion);
     CHECK(numberOf("group.4.effect.4.chorus.depth", UnknownValue{"5"}) == automationVersion);
@@ -233,15 +233,56 @@ TEST_CASE("a song whose notes change sends or effects gets the number of that, s
     CHECK(numberOf("master.send_1", UnknownValue{"5"}) == automationVersion);
 }
 
-TEST_CASE("a note calls the types of a filter and of a band as the list of effects does")
+TEST_CASE("a note calls the types of a filter as the list of effects does")
 {
     const EffectControl& type = effectControls()[findEffectControl("filter", "type").value()];
     for (const auto each : {TrackFilter::Type::low, TrackFilter::Type::band, TrackFilter::Type::high})
         CHECK(type.stored(static_cast<int>(each)) == ControlValue(std::string(nameInFile(each))));
-    for (const auto* setting : {"band.1.type", "band.5.type"})
-        for (const auto each : {EqBand::Type::bell, EqBand::Type::shelf, EqBand::Type::pass})
-            CHECK(effectControls()[findEffectControl("eq", setting).value()].stored(static_cast<int>(each))
-                == ControlValue(std::string(nameInFile(each))));
+}
+
+TEST_CASE("the types of a band that older apps can have in a note keep their names in the file and their number")
+{
+    struct Case {
+        std::string control, word, inFile;
+        int number;
+    };
+    const std::vector<Case> all{
+        {"effect.4.eq.band.1.type", "bell", "bell", automatedBandTypesVersion},
+        {"effect.4.eq.band.1.type", "low_shelf", "shelf", automatedBandTypesVersion},
+        {"effect.4.eq.band.1.type", "high_pass", "pass", automatedBandTypesVersion},
+        {"effect.4.eq.band.1.type", "low_pass", "low_pass", eqTypesVersion},
+        {"effect.4.eq.band.1.type", "high_shelf", "high_shelf", eqTypesVersion},
+        {"effect.4.eq.band.1.type", "band_pass", "band_pass", eqTypesVersion},
+        {"effect.4.eq.band.1.type", "off", "off", eqTypesVersion},
+        {"master.effect.4.eq.band.5.type", "high_shelf", "shelf", automatedBandTypesVersion},
+        {"master.effect.4.eq.band.5.type", "low_pass", "pass", automatedBandTypesVersion},
+        {"master.effect.4.eq.band.5.type", "high_pass", "high_pass", eqTypesVersion},
+        {"master.effect.4.eq.band.5.type", "low_shelf", "low_shelf", eqTypesVersion},
+        {"effect.8.eq.band.3.type", "bell", "bell", eqTypesVersion}, // No older app has this control.
+        {"effect.8.eq.band.3.type", "low_shelf", "low_shelf", eqTypesVersion}};
+    for (const Case& each : all) {
+        CAPTURE(each.control);
+        CAPTURE(each.word);
+        const Song song = songWith({.changes = {{each.control, each.word}}});
+        const std::string text = textOf(song);
+        CHECK(has(text, "\"" + each.control + "\": \"" + each.inFile + "\""));
+        CHECK(has(text, "\"formatVersion\": " + std::to_string(each.number) + ","));
+        const OpenedSong again = opened(text);
+        CHECK_FALSE(again.report.keepOriginal());
+        CHECK(automationOf(again.song) == automationOf(song));
+    }
+}
+
+TEST_CASE("a word for a type that this app does not know stays in the note, also an old one where it never was")
+{
+    const std::string changes = R"("effect.4.eq.band.1.type": "notch", "effect.4.eq.band.2.type": "shelf",
+        "effect.4.filter.type": "pass")";
+    const OpenedSong song = opened(songWithChanges(changes));
+    CHECK(changesOf(song.song) == ControlChanges{{"effect.4.eq.band.1.type", "notch"},
+                                                 {"effect.4.eq.band.2.type", "shelf"},
+                                                 {"effect.4.filter.type", "pass"}});
+    CHECK(song.report.repairs.empty());
+    CHECK(opened(textOf(song.song)).song == song.song);
 }
 
 TEST_CASE("songs with random automation come back with every value the same")
