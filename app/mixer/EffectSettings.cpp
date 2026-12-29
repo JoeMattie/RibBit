@@ -1,9 +1,11 @@
 #include "EffectSettings.h"
 #include "CompressorView.h"
-#include "DelayView.h"
+#include "EchoPicture.h"
 #include "EqSettings.h"
 #include "EqView.h"
 #include "FilterView.h"
+#include "SentView.h"
+#include "WavePicture.h"
 #include "pedals/BoardEq.h"
 #include "pedals/GlassDelay.h"
 #include "pedals/HotRodDrive.h"
@@ -192,7 +194,7 @@ EffectKind delay()
     result.width = glassDelayWidth;
     result.pedal = glassDelay;
     result.makeLargeView = [](AppContext& context) -> std::unique_ptr<LargeView> {
-        return std::make_unique<DelayView>(context);
+        return std::make_unique<SentView<EchoPicture>>(context);
     };
     result.isLargeOnlyInRack = true;
     return result;
@@ -249,6 +251,10 @@ EffectKind reverb()
         }};
     result.width = oceanReverbWidth;
     result.pedal = oceanReverb;
+    result.makeLargeView = [](AppContext& context) -> std::unique_ptr<LargeView> {
+        return std::make_unique<SentView<WavePicture>>(context);
+    };
+    result.isLargeOnlyInRack = true;
     return result;
 }
 
