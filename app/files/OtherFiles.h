@@ -36,6 +36,9 @@ public:
     virtual void lookForNew() {}
     // New files go into this folder from now on, or into the usual one when it is empty. It is there right now.
     virtual void newFilesGoTo(const juce::File&) {}
+    // SongDesk sets this, too. Asks the app to look at the chosen folder before new files go there, and calls `then`
+    // when it knows.
+    std::function<void(std::function<void()>)> lookBeforeNewFile = [](std::function<void()> then) { then(); };
     // SongDesk sets this, too. That folder was gone, so something new went to the usual one.
     std::function<void()> chosenFolderIsGone = [] {};
 };

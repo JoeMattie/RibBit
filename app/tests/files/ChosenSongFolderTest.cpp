@@ -2,10 +2,12 @@
 
 #include "ChosenFolderRig.h"
 #include "OtherSongRig.h"
+#include "SoundsRig.h"
 #include "TwoCopies.h"
 #include "shell/Picture.h"
 
 using namespace iconsequence;
+using test::soundCalled;
 
 namespace {
 const juce::String saveGoesOn = "Waiting for the chosen folder. Save goes on after that.";
@@ -597,4 +599,43 @@ TEST_CASE("pictures of the rows for the usual and the chosen folder")
         save("gallery-usual");
     }
     juce::LookAndFeel::setDefaultLookAndFeel(nullptr);
+}
+
+
+TEST_CASE("chosen folder for songs: one that cannot be listed still counts as there")
+{
+    auto& disk = test::newDisk();
+    const test::TemporaryFolder stick;
+    const auto band = stick.folder.getChildFile("Band");
+    REQUIRE(band.createDirectory().wasOk());
+    juce::PropertySet settings;
+    settings.setValue("files.chosenSongFolder", band.getFullPathName());
+    disk.insteadOfList = [&](const auto& folder) {
+        return folder == pathTo(band) ? std::optional{DiskResult::notAllowed} : std::nullopt;
+    };
+    SongsRig rig{settings, std::nullopt, disk};
+    rig.start();
+    CHECK(rig.asked().isEmpty());
+    CHECK(rig.begins() == band);
+}
+
+TEST_CASE("chosen folder for songs: saving a sound during a slow song folder does not drop Save new")
+{
+    SongsRig rig;
+    const auto band = rig.make("Band");
+    rig.choose(band);
+    rig.edit();
+    test::SlowFolder slow{rig.chosenDisk, band};
+    slow.stop();
+    rig.desk.save();
+    REQUIRE(rig.app.ownPresets.save({.sound = soundCalled("Air")}).ok());
+    rig.saveInSongWindow("Bus");
+    slow.answer();
+    rig.settle();
+    REQUIRE(rig.windows->isOpen());
+    rig.windows->cancel();
+    rig.settle();
+    CHECK(rig.saves() == "Bus.rib");
+    CHECK(rig.desk.file() == rig.song("Bus"));
+    CHECK_FALSE(rig.desk.hasUnsavedChanges());
 }

@@ -449,3 +449,21 @@ TEST_CASE("chosen folder: inside the folder of the app, it moves along with that
     moved.exportTo(live);
     CHECK(moved.begins() == live);
 }
+
+
+TEST_CASE("chosen folder: an export folder that cannot be listed still counts as there")
+{
+    auto& disk = test::newDisk();
+    const test::TemporaryFolder stick;
+    const auto mixes = stick.folder.getChildFile("Mixes");
+    REQUIRE(mixes.createDirectory().wasOk());
+    juce::PropertySet settings;
+    settings.setValue(setting, mixes.getFullPathName());
+    disk.insteadOfList = [&](const auto& folder) {
+        return folder == pathTo(mixes) ? std::optional{DiskResult::notAllowed} : std::nullopt;
+    };
+    ExportsRig rig{settings, std::nullopt, disk};
+    rig.start();
+    CHECK(rig.asked().isEmpty());
+    CHECK(rig.begins() == mixes);
+}

@@ -472,6 +472,7 @@ private:
     bool isMovingSong = false;   // Only for the second of these, and always together with it.
     bool isChoosingFile = false; // In one of the system's windows, or the app looks at the folder for it.
     bool waitsForFolder = false; // For the second of these. Only a message shows it.
+    bool waitsForSoundFolder = false; // A look before a new sound. It does not hold up a song.
     juce::String waitMessage;    // Taken back when there is nothing left to wait for.
     juce::String nameAwaited;    // Of a song that opens, while its drive has not answered.
     DriveWait waitForSong;       // For that answer.
