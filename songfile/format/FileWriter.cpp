@@ -26,7 +26,7 @@ namespace {
 
 bool usesEffects(const Song& song)
 {
-    return song.effects != usualEffects()
+    return song.effects != usualEffects() || song.effectGoals != EffectGoals{}
         || std::ranges::any_of(song.tracks, [](const TrackSettings& track) { return track.sends != noSends; });
 }
 

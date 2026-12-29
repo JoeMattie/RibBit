@@ -80,6 +80,13 @@ TEST_CASE("an effect that goes to four tracks comes back, and only then the file
     CHECK(again.song == song);
 }
 
+TEST_CASE("the delay of a new song keeps where it goes, also before any track sends to it")
+{
+    Song song = makeNewSong();
+    song.effectGoals[0] = ToGroup{1};
+    CHECK(opened(textOfSong(song)).song.effectGoals == song.effectGoals);
+}
+
 TEST_CASE("a song whose effects all go to Master is written as before")
 {
     Song song = songWithGoals();
