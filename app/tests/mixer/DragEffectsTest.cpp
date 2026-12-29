@@ -18,6 +18,7 @@ struct DragPage : test::PresetPage {
     const juce::ScopedValueSetter<bool (*)()> notLost{MouseCarry::isMouseLost, +[] { return false; }};
     mixer::MixerBoard& board = *all<mixer::MixerBoard>().front();
 
+    DragPage() { shelf().slideTo(0); } // So that FX 1 and FX 2 are in view.
     const Song& now() const { return app.editor.song(); }
 
     juce::Rectangle<int> areaOf(int place)
@@ -55,6 +56,7 @@ struct DragPage : test::PresetPage {
         window.pressAt(cardAt(place), test::besideControls, time += 1000);
         settle();
         moveTo(cardAt(place), test::besideControls.toInt().translated(6, 14));
+        REQUIRE(cardAt(place).getAlpha() < 0.5f); // It is on its way.
     }
     void moveOntoShelf(int place)
     {
@@ -402,7 +404,7 @@ TEST_CASE("a finger slides the shelf, and carries a pedal that it has held for a
     DragPage rig;
     rig.shelf().isFinger = [](const auto&) { return true; };
     const Song before = rig.now();
-    const int partsOfPage = rig.page.getNumChildComponents();
+    const int partsOfWindow = rig.window.getNumChildComponents();
     auto& card = rig.cardAt(1);
     const auto start = rig.shelf().getLocalPoint(&card, test::besideControls);
     rig.window.pressAt(rig.shelf(), start, rig.time += 1000);
@@ -412,7 +414,7 @@ TEST_CASE("a finger slides the shelf, and carries a pedal that it has held for a
             rig.window.dragTo(rig.shelf(), start.translated(-way, 0), rig.time += 20);
         test::letTimeGoBy(400);
         CHECK(rig.shelf().position() > 50);
-        CHECK(rig.page.getNumChildComponents() == partsOfPage);
+        CHECK(rig.window.getNumChildComponents() == partsOfWindow);
         rig.window.releaseAt(rig.shelf(), start.translated(-100.0f, 0), rig.time += 20);
         rig.settle();
         CHECK(rig.now() == before);
@@ -420,7 +422,7 @@ TEST_CASE("a finger slides the shelf, and carries a pedal that it has held for a
     SUBCASE("a pedal that it holds")
     {
         test::letTimeGoBy(400);
-        CHECK(rig.page.getNumChildComponents() == partsOfPage + 1); // The picture of the pedal.
+        CHECK(rig.window.getNumChildComponents() == partsOfWindow + 1); // The picture of the pedal.
         rig.moveOntoShelf(0);
         CHECK(rig.shelf().position() == 0);
         rig.releaseOnShelf();
@@ -433,7 +435,7 @@ TEST_CASE("a finger slides the shelf, and carries a pedal that it has held for a
         rig.window.releaseAt(rig.shelf(), start, rig.time += 100);
         rig.settle();
         test::letTimeGoBy(400);
-        CHECK(rig.page.getNumChildComponents() == partsOfPage);
+        CHECK(rig.window.getNumChildComponents() == partsOfWindow);
         CHECK(rig.now() == before);
         CHECK(rig.shown() == "FX 2 Filter");
     }
@@ -456,7 +458,6 @@ TEST_CASE("on the shelf, the old place is dim, and each other one says whether t
     SUBCASE("a Filter")
     {
         rig.pickUpFromShelf(1);
-        CHECK(rig.cardAt(1).getAlpha() < 0.5f);
         const auto canTake = look(0);
         CHECK_FALSE(isSame(canTake, pedal));
         CHECK_FALSE(isSame(look(6), empty));
