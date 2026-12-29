@@ -107,6 +107,23 @@ std::optional<std::string> findProblemInAutomation(const std::vector<Pattern>& p
     return std::nullopt;
 }
 
+std::optional<std::string> findProblemInGoals(const Song& song)
+{
+    for (int place = 0; place < effectPlaceCount; ++place) {
+        const std::optional<int> goal = placeOf(song.effectGoals.at(static_cast<std::size_t>(place)));
+        if (!goal)
+            continue;
+        const auto isOnSendAt = [&](int which) {
+            return which >= 0 && which < effectPlaceCount && isOnSend(song.effects.at(static_cast<std::size_t>(which)));
+        };
+        if (!isOnSendAt(place) || !isOnSendAt(*goal))
+            return "Only a Delay and a Reverb can go into each other.";
+        if (goesInto(song.effectGoals, *goal, place))
+            return "An effect goes into itself.";
+    }
+    return std::nullopt;
+}
+
 void setInstrument(TrackSlots& slots, InstrumentNumber instrument)
 {
     for (Slot& slot : slots)
@@ -210,6 +227,8 @@ std::optional<std::string> findProblem(const Song& song)
         return problem;
 
     if (auto problem = findProblemInAutomation(song.patterns))
+        return problem;
+    if (auto problem = findProblemInGoals(song))
         return problem;
 
     std::optional<PatternId> before;
