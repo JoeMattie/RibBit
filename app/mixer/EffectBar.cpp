@@ -14,17 +14,20 @@ std::optional<int> nextInRack(int place, int direction)
 
 EffectBar::NameButton::NameButton() : Button({}) {}
 
-void EffectBar::NameButton::show(const juce::String& number, const Effect& effect)
+void EffectBar::NameButton::show(int newPlace, const Effect& effect)
 {
     const auto* found = kindOf(effect);
     const juce::String newKind = found != nullptr ? found->name : "";
-    if (number == place && newKind == kind)
+    const auto newName = shortNameOfPlace(newPlace);
+    if (newName == place && newKind == kind)
         return;
-    place = number;
+    place = newName;
+    isLongPlace = rowOfGroup(rackOf(newPlace)).has_value();
     kind = newKind;
     shortKind = shortNameOf(effect);
-    setTitle("Effect: " + place + " " + (kind.isEmpty() ? "empty" : kind));
-    setTooltip("The effect that you touched last. Press to bring " + place + " into view.");
+    const auto wholeName = nameOfPlace(newPlace);
+    setTitle("Effect: " + wholeName + " " + (kind.isEmpty() ? "empty" : kind));
+    setTooltip("The effect that you touched last. Press to bring " + wholeName + " into view.");
     repaint();
 }
 
@@ -32,7 +35,7 @@ void EffectBar::NameButton::paintButton(juce::Graphics& g, bool isHovered, bool 
 {
     getLookAndFeel().drawButtonBackground(g, *this, look::colour::control, isHovered, isPressed);
     constexpr int between = 8;
-    const auto light = look::font::body(), strong = light.boldened();
+    const auto light = isLongPlace ? look::font::label() : look::font::body(), strong = light.boldened();
     const auto widthIn = [](const juce::Font& font, const juce::String& text) {
         return juce::GlyphArrangement::getStringWidthInt(font, text) + 1;
     };
@@ -72,7 +75,7 @@ void EffectBar::step(int place)
 void EffectBar::show(const Song& song, int place)
 {
     shown = place;
-    name.show(nameOfPlace(place), effectIn(song, place));
+    name.show(place, effectIn(song, place));
     before = nextInRack(place, -1);
     after = nextInRack(place, 1);
     allow(previous, before.has_value());

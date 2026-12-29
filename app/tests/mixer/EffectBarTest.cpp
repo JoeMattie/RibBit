@@ -9,7 +9,7 @@ using namespace iconsequence::test;
 
 namespace {
 const juce::Point<float> besideControls{120.0f, 10.0f}; // On a Filter.
-const juce::String previous = "Previous effect", next = "Next effect";
+const juce::String previous = "Previous effect", next = "Next effect", beforeName = "Effect: ";
 
 // The open mixer with a Delay, two Filters and an EQ, and four empty places after them.
 struct BarPage : PageWithButtons {
@@ -38,24 +38,43 @@ struct BarPage : PageWithButtons {
         REQUIRE(workspace.change(setMasterEffect(place - 1, effect)));
         settle();
     }
+    void putAt(int place, const Effect& effect) // As in Racks.h.
+    {
+        REQUIRE(workspace.change(setEffectAt(place, effect)));
+        settle();
+    }
     void settle()
     {
         deliverMessages();
         deliverChanges();
     }
 
-    // What the row says, such as "FX 2 Filter".
-    juce::String shown()
+    juce::Button& nameButton()
     {
         const auto bars = all<mixer::EffectBar>();
         REQUIRE(bars.size() == 1);
-        const juce::String before = "Effect: ";
-        for (const auto* child : bars.front()->getChildren())
-            if (child->getTitle().startsWith(before))
-                return child->getTitle().substring(before.length());
-        FAIL("The row names nothing");
-        return {};
+        for (auto* child : bars.front()->getChildren())
+            if (child->getTitle().startsWith(beforeName))
+                return dynamic_cast<juce::Button&>(*child);
+        throw std::runtime_error("The row names nothing");
     }
+    // What the row says, such as "FX 2 Filter".
+    juce::String shown() { return nameButton().getTitle().substring(beforeName.length()); }
+    // The columns of the button that have something of the name in them.
+    juce::Range<int> drawn()
+    {
+        auto& button = nameButton();
+        const auto image = button.createComponentSnapshot(button.getLocalBounds(), false);
+        const float ground = look::colour::control.getBrightness();
+        constexpr int edge = 3;
+        juce::Range<int> columns;
+        for (int x = edge; x < image.getWidth() - edge; ++x)
+            for (int y = image.getHeight() / 4; y < image.getHeight() * 3 / 4; ++y)
+                if (std::abs(image.getPixelAt(x, y).getBrightness() - ground) > 0.3f)
+                    columns = columns.isEmpty() ? juce::Range{x, x + 1} : columns.getUnionWith({x, x + 1});
+        return columns;
+    }
+    bool isLargeViewOpen() { return find(*all<mixer::MixerBoard>().front(), "Back to all effects").isShowing(); }
 
     mixer::EffectShelf& shelf() { return *all<mixer::EffectShelf>().front(); }
     mixer::EffectCard& card(int place) { return find<mixer::EffectCard>(page, "FX " + juce::String(place)); }
@@ -258,6 +277,48 @@ TEST_CASE("the row belongs to the rack on the shelf, which keeps the effect that
     CHECK(rig.shown() == "Master 1 empty");
 }
 
+TEST_CASE("the arrows stay within the four places of four tracks, and each four tracks keep their own")
+{
+    BarPage rig;
+    rig.putAt(firstPlaceOf(Rack::group2) + 1, TrackFilter{});
+    CHECK(rig.shown() == "Tracks 5-8 FX 2 Filter");
+    for (const auto* place : {"Tracks 5-8 FX 3 empty", "Tracks 5-8 FX 4 empty"}) {
+        rig.clickButton(next);
+        CHECK(rig.shown() == place);
+    }
+    CHECK_FALSE(find(rig.page, next).isEnabled());
+
+    rig.clickButton("Tracks 9-12 rack");
+    CHECK(rig.shown() == "Tracks 9-12 FX 1 empty");
+    CHECK_FALSE(find(rig.page, previous).isEnabled());
+    rig.clickButton(next);
+    CHECK(rig.shown() == "Tracks 9-12 FX 2 empty");
+
+    rig.clickButton("Tracks 5-8 rack");
+    CHECK(rig.shown() == "Tracks 5-8 FX 4 empty");
+    for (const auto* place : {"Tracks 5-8 FX 3 empty", "Tracks 5-8 FX 2 Filter", "Tracks 5-8 FX 1 empty"}) {
+        rig.clickButton(previous);
+        CHECK(rig.shown() == place);
+    }
+    CHECK_FALSE(find(rig.page, previous).isEnabled());
+}
+
+TEST_CASE("each kind has room beside the longest name of a place, which the tooltip has in full")
+{
+    BarPage rig;
+    const int place = firstPlaceOf(Rack::group4) + 3;
+    for (const auto& kind : mixer::effectKinds()) {
+        CAPTURE(kind.name);
+        rig.putAt(place, kind.usual);
+        CHECK(rig.shown() == "Tracks 13-16 FX 4 " + juce::String(kind.name));
+        CHECK(rig.nameButton().getTooltip().contains("Tracks 13-16 FX 4"));
+        const auto columns = rig.drawn();
+        CHECK(columns.getLength() > rig.nameButton().getWidth() / 2);
+        CHECK(columns.getStart() >= 4);
+        CHECK(columns.getEnd() <= rig.nameButton().getWidth() - 4);
+    }
+}
+
 TEST_CASE("the row goes along when a name or Undo brings the other rack")
 {
     BarPage rig;
@@ -289,6 +350,26 @@ TEST_CASE("the name leads back to an effect that has slid out of view, and a nam
     letTimeGoBy(300);
     CHECK(rig.shown() == "FX 4 EQ");
     CHECK(rig.isWhole(4));
+}
+
+TEST_CASE("a large view stays open while the arrows and the name go to other effects")
+{
+    BarPage rig;
+    rig.clickButton("Edit FX 2");
+    rig.settle();
+    REQUIRE(rig.isLargeViewOpen());
+    CHECK(rig.shown() == "FX 2 Filter");
+    for (const auto* place : {"FX 3 Filter", "FX 4 EQ", "FX 5 empty"}) {
+        rig.clickButton(next);
+        CHECK(rig.shown() == place);
+        CHECK(rig.isLargeViewOpen());
+    }
+    rig.shelf().slideTo(0);
+    REQUIRE_FALSE(rig.isWhole(5));
+    rig.clickButton("Effect: FX 5 empty");
+    letTimeGoBy(300);
+    CHECK(rig.isWhole(5));
+    CHECK(rig.isLargeViewOpen());
 }
 
 TEST_CASE("the row belongs to the effect whose settings stand alone, and the arrows lead back to all")

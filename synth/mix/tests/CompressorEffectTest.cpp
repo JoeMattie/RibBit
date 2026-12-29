@@ -13,6 +13,7 @@
 #include <limits>
 #include <numbers>
 #include <numeric>
+#include <optional>
 #include <random>
 #include <span>
 #include <vector>
@@ -724,6 +725,23 @@ TEST_CASE("when all tracks are turned down, they are squashed as before")
         sample *= 0.5f;
     CHECK(secondHalf(0.5f) == expected);
     CHECK(loudest(secondHalf(0)) == 0);
+}
+
+TEST_CASE("after a volume of 0, another sound is squashed as if it had not been turned down")
+{
+    const auto endOf = [](std::optional<float> gain) {
+        CompressorEffect effect(sampleRate);
+        Tracks silence(12000), tracks(12000);
+        effect.follow(Settings{}, allTracks(all));
+        if (gain)
+            effect.turnDown(*gain);
+        effect.letThrough(silence.part(0, 12000));
+        tracks.put(0, tone(110, 0.25, 0));
+        effect.letThrough(tracks.part(0, 12000));
+        return tracks.everything();
+    };
+    REQUIRE(endOf(0.5f) != endOf({}));
+    CHECK(endOf(0.0f) == endOf({}));
 }
 
 TEST_CASE("the compressor takes no memory on the sound thread")
