@@ -177,10 +177,11 @@ TEST_CASE("the keyboard goes to the first control of an effect that it has put o
         const auto* focused = juce::Component::getCurrentlyFocusedComponent();
         return focused != nullptr ? focused->getTitle().replace(place, "") : juce::String{};
     };
+    rig.change(setEffect(0, NoEffect{})); // A new song has a delay there.
     int number = 0;
-    for (const auto* kind : {"Reverb", "Compressor", "EQ", "Tube drive"}) {
+    for (const auto* name : {"Reverb", "Compressor", "EQ", "Tube drive"}) {
+        const juce::String kind{name}, place{++number};
         CAPTURE(kind);
-        const juce::String place{++number};
         const auto expected = focusedAfterChoice(kind, "FX " + place);
         REQUIRE(expected.isNotEmpty());
         CHECK(focusedAfterChoice(kind, "Master " + place) == expected);
@@ -219,15 +220,19 @@ TEST_CASE("the name of each place and of its effect has room on the pedal or box
         CHECK(width <= title.kind.getWidth());
         const auto words = title.place.getUnion(title.kind.withWidth(width));
         CHECK(card.getLocalBounds().contains(words));
+        const auto letters = words.reduced(0, 2); // They do not fill the height of their line.
+        const auto& remove = test::find(card, "Remove " + place);
+        CHECK_FALSE(card.getLocalArea(&remove, remove.getLocalBounds()).intersects(letters));
         for (const auto& each : card.rackButtons())
             if (each.button.isShowing())
-                CHECK_FALSE(card.getLocalArea(&each.button, each.button.getLocalBounds()).intersects(words));
+                CHECK_FALSE(card.getLocalArea(&each.button, each.button.getLocalBounds()).intersects(letters));
         for (const auto& each : card.boxes())
             if (each.box.isShowing())
-                CHECK_FALSE(card.getLocalArea(&each.box, each.box.getLocalBounds()).intersects(words));
+                CHECK_FALSE(card.getLocalArea(&each.box, each.box.getLocalBounds()).intersects(letters));
     };
     for (const auto& kind : mixer::effectKinds()) {
-        CAPTURE(kind.name);
+        const juce::String name{kind.name};
+        CAPTURE(name);
         rig.put(4, kind.usual); // It has the widest number.
         check("Master 4");
         if (isOnlyForMaster(kind.usual))
