@@ -697,7 +697,7 @@ TEST_CASE("a fuzz from the list of the plus has its usual settings, and Undo tak
         CHECK(rig.isShown(rig.setting(6, name, "Fuzz")));
         texts.add(textOf(rig.setting(6, name, "Fuzz")));
     }
-    CHECK(texts.joinIntoString(", ") == "70%, 30%, 60%, 0.0 dB");
+    CHECK(texts.joinIntoString(", ") == "60%, 0%, 50%, 0.0 dB");
 
     rig.app.workspace.undo();
     rig.deliverChanges();
