@@ -1,5 +1,6 @@
 #pragma once
 
+#include "../synth/NamesInList.h"
 #include "EffectCard.h"
 #include "PlaceOfEffect.h"
 
@@ -13,6 +14,12 @@ namespace iconsequence::mixer {
 using PlacesOnShelf = std::vector<juce::Range<int>>;
 PlacesOnShelf placesOnShelf(const std::vector<std::optional<int>>& widths, int room);
 
+// A preset that an effect had. Each kind of effect numbers its own ones, so an id alone could mean another one.
+struct LastPreset {
+    size_t kind; // As in Effect.
+    SoundId id;
+};
+
 // What the shelf knows about a rack that is not on it now.
 struct RackOnShelf {
     int position = 0;    // How far it was slid.
@@ -22,8 +29,8 @@ struct RackOnShelf {
 // It outlives the mixer, which is made anew each time that it opens.
 struct SongOnShelf {
     std::map<Rack, RackOnShelf> racks;
-    std::array<std::optional<Identity>, allEffectPlaceCount> lastPresets{}; // See presetInUse().
-    std::array<int, allEffectPlaceCount> chosenBands{};                     // Of an EQ, from 0. The pedal shows it.
+    std::array<std::optional<LastPreset>, allEffectPlaceCount> lastPresets{}; // See EffectPresets::inUse().
+    std::array<int, allEffectPlaceCount> chosenBands{};                       // Of an EQ, from 0. The pedal shows it.
 };
 using ShelfPositions = std::map<Identity, SongOnShelf>;
 
