@@ -95,8 +95,11 @@ EffectCard::EffectCard(int place)
         addChildComponent(each);
     }
     for (const auto* each : controls)
-        if (auto* parts = each->partsOfPedal())
+        if (auto* parts = each->partsOfPedal()) {
             parts->switchWith(on, [this] { return showsLessMovement(); });
+            parts->onView = [this] { onView(); };
+            parts->nameWith(getName());
+        }
     on.setTitle(getName() + " " + onButton().name);
     addChildComponent(on);
     takeOut.setTitle("Remove " + getName());
@@ -160,7 +163,7 @@ void EffectCard::show(const Effect& effect)
     takeOut.setVisible(!isEmpty());
     for (auto* each : controls)
         each->show(effect);
-    const bool showsNoSettings = hasNeedle() || hasStereo() || hasDoors() || hasRacer();
+    const bool showsNoSettings = hasNeedle() || (hasStereo() && !sound.showsPump) || hasDoors() || hasRacer();
     const bool isSamePicture = showsNoSettings && isSwitchedOn(before) == isSwitchedOn(effect);
     if (before.index() != effect.index())
         changeKind();
@@ -182,6 +185,8 @@ void EffectCard::changeKind()
         if (each->isVisible())
             pedal = each->design();
     on.standOn(pedal);
+    const bool hasOtherSwitch = pedal != nullptr && pedal->hasSwitchInParts;
+    on.setTitle(getName() + " " + (hasOtherSwitch ? bothNamesOf(*kindOf(shown)) : juce::String{onButton().name}));
     takeOut.standOn(pedal);
     const bool hasHatch = pedal != nullptr && pedal->hatch;
     edit.standOn(hasHatch ? pedal : nullptr);
@@ -232,7 +237,24 @@ void EffectCard::showSquashed(float decibels)
 void EffectCard::danceTo(std::optional<int> halfSteps)
 {
     const bool isNew = std::exchange(sound.halfSteps, halfSteps) != halfSteps;
-    if (isNew && hasStereo() && isSwitchedOn(shown) && pedal != nullptr)
+    if (isNew && hasStereo() && !sound.showsPump && isSwitchedOn(shown) && pedal != nullptr)
+        repaint(pedal->screen);
+}
+
+void EffectCard::showPump(bool isPump)
+{
+    sound.showsPump = isPump;
+    for (const auto* each : controls)
+        if (auto* parts = each->partsOfPedal())
+            parts->showView(isPump);
+    if (hasStereo() && pedal != nullptr)
+        repaint(pedal->screen);
+}
+
+void EffectCard::showRound(const HeardRound::Picture& round)
+{
+    const bool isNew = std::exchange(sound.round, round) != round;
+    if (isNew && hasStereo() && sound.showsPump && isSwitchedOn(shown) && pedal != nullptr)
         repaint(pedal->screen);
 }
 

@@ -8,6 +8,7 @@
 #include "WantsDrawing.h"
 #include "core/edit/AutomationCommands.h"
 #include "look/Skins.h"
+#include "mixer/EffectNames.h"
 #include "mixer/pedals/BoardEq.h"
 #include "mixer/pedals/GlassDelay.h"
 #include "mixer/pedals/GrandTouringAmp.h"
@@ -38,12 +39,14 @@ struct PedalRig : test::MixerRig {
     {
         return test::find<PedalSlider>(*panel, place + " " + kind + " " + name);
     }
-    juce::Button& on() { return test::find(*panel, place + " on"); }
+    juce::Button& on() { return test::find(*panel, place + " " + nameOfSwitch); }
 
     void set(const Effect& effect)
     {
         const bool goesOnMaster = !canStandIn(effect, Rack::tracks);
         place = goesOnMaster ? "Master 1" : "FX 1";
+        const auto design = mixer::pedalOf(*mixer::kindOf(effect));
+        nameOfSwitch = design != nullptr && design->hasSwitchInParts ? mixer::bothNamesOf(*mixer::kindOf(effect)) : "on";
         REQUIRE(app.workspace.change(goesOnMaster ? setMasterEffect(0, effect) : setEffect(0, effect)));
         deliverChanges();
     }
@@ -68,7 +71,7 @@ struct PedalRig : test::MixerRig {
         app.engine.process(left.data(), right.data(), static_cast<int>(left.size()), aSecondAgo);
     }
 
-    juce::String place = "FX 1"; // Of the effect that was set last.
+    juce::String place = "FX 1", nameOfSwitch = "on"; // Of the effect that was set last.
 };
 
 // A song that plays through the pedal, with a picture after each 50 ms of made-up time.
