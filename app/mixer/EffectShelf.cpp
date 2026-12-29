@@ -58,6 +58,13 @@ std::optional<size_t> onlyChange(const AllEffects& before, const AllEffects& now
         return std::nullopt;
     return static_cast<size_t>(change.in1 - before.begin());
 }
+
+// A box has a longer name there, such as Master 4 instead of FX 4. A pedal has room for both.
+int widthOnMaster(const EffectKind& kind)
+{
+    constexpr int more = 12;
+    return kind.width == boxWidth ? boxWidth + more : kind.width;
+}
 } // namespace
 
 PlacesOnShelf placesOnShelf(const std::vector<std::optional<int>>& widths, int room)
@@ -184,7 +191,7 @@ int EffectShelf::placeAll()
         if (!isOnMaster(static_cast<int>(place)))
             ofRack.push_back(kind != nullptr ? std::optional{kind->width} : std::nullopt);
         else if (kind != nullptr)
-            ofMaster += spaceBetweenPlaces + kind->width;
+            ofMaster += spaceBetweenPlaces + widthOnMaster(*kind);
     }
     masterSign.setVisible(ofMaster > 0);
     if (ofMaster > 0)
@@ -194,8 +201,9 @@ int EffectShelf::placeAll()
     int x = now.back().getEnd() + (ofMaster > 0 ? spaceBetweenPlaces + MasterSign::width : 0);
     for (size_t place = effectPlaceCount; place < shown.size(); ++place) {
         const auto* kind = kindOf(shown[place]);
-        now.push_back(kind != nullptr ? juce::Range<int>::withStartAndLength(x + spaceBetweenPlaces, kind->width)
-                                      : juce::Range<int>::emptyRange(x));
+        now.push_back(kind != nullptr
+                          ? juce::Range<int>::withStartAndLength(x + spaceBetweenPlaces, widthOnMaster(*kind))
+                          : juce::Range<int>::emptyRange(x));
         x = now.back().getEnd();
     }
     if (std::exchange(places, std::move(now)) != places)

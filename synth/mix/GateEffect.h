@@ -32,8 +32,8 @@ public:
     /// Changes the tracks where they are.
     void letThrough(const TrackBlocks& tracks);
 
-    /// All tracks are this much quieter from now on, and the doors open and shut as before.
-    void turnDown(float gain);
+    /// Each track is this much quieter from now on, and the doors open and shut as before.
+    void turnDown(const std::array<float, trackCount>& gains);
 
     /// If not, nobody can hear what changes in it.
     bool isAnyUsed() const;
@@ -60,8 +60,8 @@ private:
 
     void moveTo(const Amounts& amounts);
     void set(const HeardGate& wanted);
-    void letThrough(StereoBlock track, SmoothGain& amount, Door& door, const Frames& lines) const;
-    Frames nextLines(int count);
+    void letThrough(StereoBlock track, std::size_t number, const Frames& thresholds);
+    Frames nextThresholds(int count);
     void move(Door& door, float level, float line) const;
 
     double sampleRate;
@@ -77,7 +77,8 @@ private:
     float releaseStep = 0; ///< The same for the way back.
     int holdFrames = 0;
 
-    float zeroDecibels; ///< The level that counts as 0 dB. Lower after turnDown().
+    /// The level of each track that counts as 0 dB. Lower after turnDown().
+    std::array<float, trackCount> zeroDecibels;
 };
 
 } // namespace iconsequence
