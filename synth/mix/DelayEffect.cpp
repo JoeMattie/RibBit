@@ -48,8 +48,8 @@ void EchoLine::addTo(std::span<float> out, std::span<const float> in, std::span<
             continue;
         const float before = echo();
         take(in[frame], before);
-        const float now = heard(before);
-        out[frame] += gains.empty() ? now : gains[frame] * now;
+        const float share = nextVolume();
+        out[frame] += (gains.empty() ? share : gains[frame] * share) * before; // Rounds as without `gains`.
     }
 }
 
@@ -184,8 +184,8 @@ void DelayEffect::addCrossing(StereoBlock out, StereoBlock in, std::span<const f
         left.take(stays * in.left[frame] + over * both, stays * ofLeft + over * ofRight);
         right.take(stays * in.right[frame], stays * ofRight + over * ofLeft);
         const float gain = gains.empty() ? 1.0f : gains[frame];
-        out.left[frame] += gain * left.heard(ofLeft);
-        out.right[frame] += gain * right.heard(ofRight);
+        out.left[frame] += gain * left.nextVolume() * ofLeft; // Rounds as in EchoLine::addTo().
+        out.right[frame] += gain * right.nextVolume() * ofRight;
     }
 }
 

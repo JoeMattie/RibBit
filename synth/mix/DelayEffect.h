@@ -35,7 +35,8 @@ public:
     float echo();
     /// `before` is the echo that the next one is made from.
     void take(float sound, float before);
-    float heard(float sound) { return volume.next() * sound; }
+    /// What is heard of that echo. Only after take().
+    float nextVolume() { return volume.next(); }
 
     /// Forgets everything that would still come.
     void clear();
