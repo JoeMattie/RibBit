@@ -65,6 +65,7 @@ public:
 private:
     OwnEffects::List& list() const { return own.of(effect()); }
     Status checkCanBeSaved() const;
+    Status checkIsFree(const OwnPresetId&, OwnPresetNumber = 0) const; // 0 for a new preset.
     void saveOver(const EffectPreset&, const std::function<void(const SaveAnswer&)>& then);
     OwnEffects::List::OwnPreset presetFromHere(const OwnPresetId&) const;
     std::optional<OwnPresetNumber> ownInUse() const;

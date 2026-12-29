@@ -157,6 +157,15 @@ void OpenEffect::saveOver(const EffectPreset& old, const std::function<void(cons
                     });
 }
 
+// In fewer words than the list has for it, because the row of the mixer has less room than that of the sounds.
+Status OpenEffect::checkIsFree(const OwnPresetId& id, OwnPresetNumber number) const
+{
+    if (list().mayTake(id, number))
+        return Done{};
+    return Error{ErrorKind::refused,
+                 "An earlier change still uses this name. Try again in a moment, or choose another name."};
+}
+
 Status OpenEffect::saveAs(const juce::String& name, const SoundFolder& folder, const std::optional<SoundId>& toReplace)
 {
     if (const auto problem = problemWithName(name))
@@ -172,7 +181,7 @@ Status OpenEffect::saveAs(const juce::String& name, const SoundFolder& folder, c
         if (const auto saved = list().replace(std::get<OwnPresetNumber>(*toReplace), presetFromHere(id)); !saved)
             return saved;
     } else {
-        if (const auto isFree = list().mayTake(id, 0); !isFree)
+        if (const auto isFree = checkIsFree(id); !isFree)
             return isFree;
         if (const auto saved = list().save(presetFromHere(id)); !saved)
             return saved;
@@ -204,7 +213,7 @@ Status OpenEffect::renamePreset(const juce::String& name)
     const OwnPresetId id{name.trim().toStdString(), old.folder.name};
     if (const auto other = soundNamed(name.trim(), old.folder); other && other != old.id)
         return Error{ErrorKind::refused, "This folder already has a preset with this name."};
-    if (const auto isFree = list().mayTake(id, *number); !isFree)
+    if (const auto isFree = checkIsFree(id, *number); !isFree)
         return isFree;
     return list().rename({old.name, old.folder.name}, id.name);
 }

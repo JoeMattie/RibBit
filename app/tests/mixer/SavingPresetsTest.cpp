@@ -260,11 +260,11 @@ TEST_CASE("everything that the line for a name says can be read, above all that 
           "Renames \xe2\x80\x9c"
           "A long name that a pers\xe2\x80\xa6\xe2\x80\x9d in Everything from the sum\xe2\x80\xa6.",
           "The last save of this preset is not finished yet. The app tells you when it is. Then you can try again.",
-          "This name is still in use while an earlier change is being saved. Try again in a moment, or choose another "
-          "name."}) {
-        CAPTURE(text);
+          "An earlier change still uses this name. Try again in a moment, or choose another name."}) {
+        const auto shown = juce::String::fromUTF8(text);
+        CAPTURE(shown);
         CAPTURE(message->getWidth());
-        message->setText(juce::String::fromUTF8(text), juce::dontSendNotification);
+        message->setText(shown, juce::dontSendNotification);
         CHECK(isReadInFull(*message));
     }
 }
