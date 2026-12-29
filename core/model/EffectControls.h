@@ -41,7 +41,7 @@ inline constexpr TubeDriveVolume oldTopOfTubeDrive{24};
 /// The same for a song in which a band of an EQ has any other type, another slope than 12 or a shift, or gets it from a
 /// note. Until then, the bands in the middle were always a Bell. See BandNames.h.
 inline constexpr int eqTypesVersion = 26;
-/// Of a song with a compressor that has a Mix below 100% or a Sidechain.
+/// Of a song with a compressor that has a Mix below 100% or a Sidechain, or with a note that changes one of them.
 inline constexpr int sidechainVersion = 27;
 /// The same for a pumper with a Sidechain.
 inline constexpr int pumperSidechainVersion = 27;
@@ -80,7 +80,7 @@ struct EffectControl {
     std::optional<int> from(const ControlValue& stored) const;
 };
 
-inline constexpr std::size_t effectControlCount = 97;
+inline constexpr std::size_t effectControlCount = 99;
 
 /// The settings of each kind in the order that they have on screen.
 std::span<const EffectControl, effectControlCount> effectControls();

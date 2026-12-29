@@ -214,6 +214,28 @@ TEST_CASE("each slider of each effect goes into an armed note, and Undo takes it
     }
 }
 
+TEST_CASE("Mix and Sidechain in the large view of a compressor go into an armed note, too")
+{
+    ArmedMixer rig{Compressor{.mix = CompressorMix{60}, .sidechain = CompressorSidechain{4}}};
+    find<juce::Button>(*rig.panel, "Edit FX 1").onClick();
+    auto& mix = find<mixer::SliderBox>(rig.board(), "Mix");
+    auto& sidechain = find<mixer::SliderBox>(rig.board(), "Sidechain");
+    FaderMouse{mix}.turnWheel(-1);
+    FaderMouse{sidechain}.drag(300);
+    rig.deliverChanges();
+    CHECK(rig.changes() ==
+          ControlChanges{{"effect.1.compressor.mix", 59.0}, {"effect.1.compressor.sidechain", 0.0}});
+    CHECK((mix.amount() == 59 && sidechain.amount() == 0));
+    CHECK((mix.isInNote() && sidechain.isInNote()));
+    CHECK(find<mixer::SliderBox>(*rig.panel, "FX 1 Compressor Sidechain").amount() == 0);
+    rig.checkSettingsStay();
+
+    rig.app.workspace.undo();
+    rig.deliverChanges();
+    CHECK(rig.changes() == ControlChanges{{"effect.1.compressor.mix", 59.0}});
+    CHECK(sidechain.amount() == 4);
+}
+
 TEST_CASE("a drag of Gap puts the milliseconds that the pedal shows into an armed note, all along its uneven way")
 {
     ArmedMixer rig{Reverb{}};
