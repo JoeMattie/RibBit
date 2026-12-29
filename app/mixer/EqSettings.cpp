@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
+#include <utility>
 
 namespace iconsequence::mixer {
 
@@ -124,40 +125,26 @@ EffectSetting widthOfBand(const char* id)
     return setting;
 }
 
-template <size_t number, EqBand::Type type>
-EffectButton choice(const char* name, const char* explanation)
+// Only the first and the last band have a choice.
+std::vector<EffectRow> typesOf(const char* id, bool isFirst)
 {
-    return {nullptr,
-            name,
-            name,
-            explanation,
-            static_cast<int>(type),
-            [](const Effect& effect) { return bandIn<number>(effect).type == type; },
-            [](Effect& effect) { bandIn<number>(effect).type = type; }};
-}
-
-template <size_t number>
-std::vector<EffectRow> typesOf()
-{
-    using Type = EqBand::Type;
-    constexpr bool isFirst = number == 0;
-    if constexpr (isFirst || number + 1 == Eq::bandCount)
-        return {{{},
-                 {choice<number, Type::shelf>("Shelf", isFirst ? "Changes everything below Frequency."
-                                                               : "Changes everything above Frequency."),
-                  choice<number, Type::pass>("Pass", isFirst ? "Takes away everything below Frequency."
-                                                             : "Takes away everything above Frequency."),
-                  choice<number, Type::bell>("Bell", "Changes only what is near Frequency.")}}};
-    else
-        return {};
+    const auto choice = [id](EqBand::Type type, const char* name, const char* explanation) {
+        return EffectButton{id, name, name, explanation, static_cast<int>(type)};
+    };
+    return {{{},
+             {choice(EqBand::Type::shelf, "Shelf",
+                     isFirst ? "Changes everything below Frequency." : "Changes everything above Frequency."),
+              choice(EqBand::Type::pass, "Pass",
+                     isFirst ? "Takes away everything below Frequency." : "Takes away everything above Frequency."),
+              choice(EqBand::Type::bell, "Bell", "Changes only what is near Frequency.")}}};
 }
 
 // The names are those of the settings in automation notes.
 template <size_t number>
-EqBandSettings settingsOf(const char* frequency, const char* gain, const char* width)
+EqBandSettings settingsOf(const char* frequency, const char* gain, const char* width, std::vector<EffectRow> types = {})
 {
     return {
-        .types = {"", Eq{}, typesOf<number>()},
+        .types = {"", Eq{}, std::move(types)},
         .amounts = {
             "",
             Eq{},
@@ -188,11 +175,12 @@ std::vector<EffectRow> eqGainRows()
 
 const std::array<EqBandSettings, Eq::bandCount>& eqBandSettings()
 {
-    static const std::array all{settingsOf<0>("band.1.frequency", "band.1.gain", "band.1.q"),
-                                settingsOf<1>("band.2.frequency", "band.2.gain", "band.2.q"),
-                                settingsOf<2>("band.3.frequency", "band.3.gain", "band.3.q"),
-                                settingsOf<3>("band.4.frequency", "band.4.gain", "band.4.q"),
-                                settingsOf<4>("band.5.frequency", "band.5.gain", "band.5.q")};
+    static const std::array all{
+        settingsOf<0>("band.1.frequency", "band.1.gain", "band.1.q", typesOf("band.1.type", true)),
+        settingsOf<1>("band.2.frequency", "band.2.gain", "band.2.q"),
+        settingsOf<2>("band.3.frequency", "band.3.gain", "band.3.q"),
+        settingsOf<3>("band.4.frequency", "band.4.gain", "band.4.q"),
+        settingsOf<4>("band.5.frequency", "band.5.gain", "band.5.q", typesOf("band.5.type", false))};
     return all;
 }
 

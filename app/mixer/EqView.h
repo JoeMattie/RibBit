@@ -15,6 +15,7 @@ public:
     juce::Component& picture() override { return curve; }
     juce::Component* settings() override { return &bands; }
     std::vector<BoxOfSetting> boxes() override { return bands.boxes(); }
+    std::vector<ButtonOfSetting> buttons() override { return bands.buttons(); }
     void showWhatIsInNote() override;
 
     void open(int place) override;

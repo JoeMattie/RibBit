@@ -224,7 +224,7 @@ TEST_CASE("at half speed, automation slides for twice as long and arrives at the
         CHECK(first >= 4 * step);
         CHECK(first < 4 * step + framesInStep / 2); // The volume moves by whole numbers.
         CHECK(last >= 12 * step);
-        CHECK(last < 12 * step + 1200); // The jump takes 20 ms, and the limiter has a delay of 2 ms.
+        CHECK(last < 12 * step + 200); // The last piece takes 64 samples, and the limiter has a delay of 2 ms.
     }
 }
 

@@ -453,6 +453,44 @@ TEST_CASE("a jump counts for the next step of another song as soon as it is aske
     CHECK(sequencer.nextStep(song).step == 20);
 }
 
+TEST_CASE("a song says which step comes after this one, and then that one plays")
+{
+    Song song = songWithNoteOnEveryStep();
+    song.patterns[0].at({0, 12}) = PatternBreak{};
+    song.order.resize(3, song.order.front());
+    for (Column& column : song.order)
+        column.identity = Identity();
+    std::mt19937 random(8);
+    const auto below = [&](int limit) { return static_cast<int>(random() % static_cast<unsigned>(limit)); };
+    for (const PlayOptions& options : {PlayOptions{}, PlayOptions{.loopPattern = true},
+             PlayOptions{.repeatSong = false}, PlayOptions{.loopPattern = true, .group = PlaceRange{1, 2}}}) {
+        Sequencer sequencer(44100);
+        sequencer.setOptions(options);
+        std::vector<NoteEvent> events;
+        for (int visit = 0; visit < 300; ++visit) {
+            CAPTURE(visit);
+            if (sequencer.state() != PlayState::playing)
+                sequencer.play({1, 3});
+            sequencer.render(song, 10, events);
+            if (below(8) == 0)
+                sequencer.jumpTo({below(4), below(15)}); // Some of these do not exist.
+            if (below(12) == 0)
+                sequencer.jumpToPlace(below(4));
+            if (below(2) == 0)
+                sequencer.render(song, 10, events);
+            const int step = sequencer.position().step;
+            const auto after = sequencer.stepAfter(song);
+            sequencer.render(song, static_cast<int>(sequencer.framesLeftInStep(song)) + 1, events);
+            REQUIRE(after.has_value() == (sequencer.state() == PlayState::playing));
+            if (!after)
+                continue;
+            CHECK(sequencer.position() == after->position);
+            CHECK(sequencer.startedAnew() == after->startsAnew);
+            CHECK(after->isInSameColumn == (!after->startsAnew && after->position.step == step + 1));
+        }
+    }
+}
+
 TEST_CASE("a song that takes the place of a late step makes that one shorter, and then its own shuffle counts")
 {
     // At 120 beats a minute a step is 6000 samples at this rate, and a tick is 30.
