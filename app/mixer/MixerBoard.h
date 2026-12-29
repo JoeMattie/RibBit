@@ -31,6 +31,8 @@ public:
 
     // Whether the names of the places lead to their effects. They need to only while not all of these are in view.
     void linkNames(bool);
+    bool hasFocusAtName(int place) const { return links[place]->hasKeyboardFocus(false); }
+    void showRack(Rack); // The column whose effects stand on the shelf gets a frame. FX 1 to 8 have none.
     std::function<void(int place)> onShowEffect = [](int) {}; // Also one of Master.
 
     const juce::OwnedArray<TrackStrip>& strips() const { return tracks; }
@@ -38,6 +40,7 @@ public:
     MasterStrip& masterStrip() { return master; }
 
     void paint(juce::Graphics&) override;
+    void paintOverChildren(juce::Graphics&) override;
     void resized() override;
 
 private:
@@ -50,12 +53,14 @@ private:
 
     void showWhereToDrag();
     int topOfName(int place) const;
+    juce::Rectangle<int> frame() const;
     void placeLinks();
 
     juce::OwnedArray<TrackStrip> tracks;
     juce::OwnedArray<GroupStrip> groups;
     juce::OwnedArray<NameLink> links;
     bool areNamesLinks = false;
+    Rack shownRack = Rack::tracks;
     juce::TextButton wayBack;
     MasterStrip master;
     EffectPlaces shownEffects;

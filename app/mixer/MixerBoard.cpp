@@ -30,7 +30,7 @@ std::optional<int> placeSentTo(const std::string& control)
 MixerBoard::NameLink::NameLink(int place) : Button(nameOfPlace(place))
 {
     setTitle("Show " + getName());
-    setTooltip("Slides to the settings of " + getName() + ".");
+    setTooltip("Shows the settings of " + getName() + ".");
     setMouseClickGrabsKeyboardFocus(false);
     setMouseCursor(juce::MouseCursor::PointingHandCursor);
 }
@@ -163,6 +163,19 @@ void MixerBoard::linkNames(bool areLinks)
     placeLinks();
 }
 
+void MixerBoard::showRack(Rack rack)
+{
+    if (std::exchange(shownRack, rack) != rack)
+        repaint(frame());
+}
+
+/// In the units that the strip of Master leaves free on both sides. Under a picture, around what is left of the strip.
+juce::Rectangle<int> MixerBoard::frame() const
+{
+    const int top = picture != nullptr ? TrackStrip::aboveOnlySend : 0;
+    return master.getBounds().withTop(top);
+}
+
 // Beside a picture stands only the name of its effect.
 int MixerBoard::topOfName(int place) const
 {
@@ -229,6 +242,15 @@ void MixerBoard::paint(juce::Graphics& g)
              group->getWidth(), getHeight());
         fill(look::colour::textQuiet, group->getRight() - 1, 2, getHeight());
     }
+}
+
+void MixerBoard::paintOverChildren(juce::Graphics& g)
+{
+    if (shownRack != Rack::master || !g.clipRegionIntersects(frame()))
+        return;
+    constexpr float thickness = VolumeControl::besideStrip;
+    g.setColour(look::colour::active);
+    g.drawRoundedRectangle(frame().toFloat().reduced(thickness / 2), look::size::corner, thickness);
 }
 
 void MixerBoard::resized()
