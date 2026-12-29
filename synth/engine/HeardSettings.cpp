@@ -368,20 +368,19 @@ void HeardSettings::MixWithSwitches::write(std::size_t control, HeardValue value
         writeToEffect(effect, setting.control, value);
         return;
     }
-    const std::size_t track = (control - automated::firstOfTracks) / automated::controlsOfTrack;
-    const auto ofTrack = static_cast<TrackControl>((control - automated::firstOfTracks) % automated::controlsOfTrack);
-    switch (ofTrack) {
+    const auto [isOfGroup, index, ofStrip] = automated::StripSetting::from(control);
+    switch (ofStrip) {
     case TrackControl::mute:
-        switches[track].mute = value.now != 0;
+        (isOfGroup ? switchesOfGroups[index].mute : switches[index].mute) = value.now != 0;
         break;
     case TrackControl::solo:
-        switches[track].solo = value.now != 0;
+        (isOfGroup ? switchesOfGroups[index].solo : switches[index].solo) = value.now != 0;
         break;
     case TrackControl::volume:
-        mix.faders.tracks[track] = placeOfFader(value.now);
+        (isOfGroup ? mix.faders.groups[index] : mix.faders.tracks[index]) = placeOfFader(value.now);
         return;
     default:
-        mix.rack.sends[track][automated::placeOf(ofTrack)] = value;
+        mix.rack.sends[index][automated::placeOf(ofStrip)] = value;
         return;
     }
     mix.faders.isSilent = silentTracks(switches, switchesOfGroups);

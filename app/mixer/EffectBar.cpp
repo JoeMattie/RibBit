@@ -4,12 +4,11 @@
 namespace iconsequence::mixer {
 
 namespace {
-std::optional<int> nextOnShelf(const Song& song, int place, int direction)
+/// Nothing at the end of its rack. The buttons beside the shelf lead to the others.
+std::optional<int> nextInRack(int place, int direction)
 {
-    do {
-        place += direction;
-    } while (isOnMaster(place) && place < allEffectPlaceCount && kindOf(effectIn(song, place)) == nullptr);
-    return place >= 0 && place < allEffectPlaceCount ? std::optional{place} : std::nullopt;
+    const int next = place + direction;
+    return isPlaceOfEffect(next) && rackOf(next) == rackOf(place) ? std::optional{next} : std::nullopt;
 }
 } // namespace
 
@@ -65,8 +64,8 @@ void EffectBar::show(const Song& song, int place)
 {
     shown = place;
     name.show(nameOfPlace(place), effectIn(song, place));
-    before = nextOnShelf(song, place, -1);
-    after = nextOnShelf(song, place, 1);
+    before = nextInRack(place, -1);
+    after = nextInRack(place, 1);
     allow(previous, before.has_value());
     allow(next, after.has_value());
 }

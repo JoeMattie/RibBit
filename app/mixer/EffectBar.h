@@ -6,9 +6,8 @@
 namespace iconsequence::mixer {
 
 // The row right above the effects while the mixer is open: number and name of the effect that was touched last, with
-// arrows to the one before it and the one after. An empty place of the rack has a number, too, but the arrows pass by
-// those of Master, because they stand in its strip. These buttons stand at the left. The rest of the row is for what
-// belongs to this effect.
+// arrows to the one before it in its rack and the one after. An empty place has a number, too. These buttons stand at
+// the left. The rest of the row is for what belongs to this effect.
 class EffectBar final : public juce::Component {
 public:
     EffectBar();
