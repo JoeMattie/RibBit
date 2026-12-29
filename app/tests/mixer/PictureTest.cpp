@@ -681,6 +681,24 @@ TEST_CASE("pictures of the mixer with a gate beside other effects")
     keepToLookAt(pedal, "gate-alone-half-open", 4.0f);
     keepToLookAt(test::find<mixer::EffectCard>(page, "FX 2"), "gate-alone-off", 4.0f);
     keepToLookAt(page, "mixer-gate-sharp-screen", 2.0f);
+    pedal.showOpening(0);
+    const auto keepOnPage = [&](const juce::String& name, const Gate& gate) {
+        REQUIRE(rig.app.workspace.change(setEffect(0, gate)));
+        test::letTimeGoBy(50);
+        for (const auto& size : {juce::Point{960, 600}, juce::Point{1280, 800}}) {
+            page.setSize(size.x, size.y);
+            keepToLookAt(page, name + "-on-page-" + juce::String(size.x) + "x" + juce::String(size.y));
+            keepToLookAt(page, name + "-on-page-" + juce::String(size.x) + "x" + juce::String(size.y) + "-sharp", 2.0f);
+        }
+        keepToLookAt(pedal, name, 4.0f);
+        keepToLookAt(pedal, name + "-in-its-own-size");
+    };
+    keepOnPage("gate-usual", Gate{});
+    keepOnPage("gate-off", Gate{.isOn = false});
+    keepOnPage("gate-with-range", Gate{.range = GateRange{12}, .sidechain = Sidechain{16}});
+    keepOnPage("gate-with-least-range", Gate{.range = GateRange{60}, .sidechain = Sidechain{2}});
+    pedal.showOpening(0.08f);
+    keepToLookAt(pedal, "gate-with-letters", 4.0f);
     // The reverb is out of view until then.
     test::find<juce::Button>(page, "Show FX 5 Deep Ocean (Reverb)").onClick();
     test::letTimeGoBy(300);

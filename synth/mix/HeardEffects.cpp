@@ -79,6 +79,7 @@ constexpr std::array<void (*)(HeardEffect&, HeardValue), effectControlCount> wri
     write<&HeardReverb::lowCut>,
     write<&HeardReverb::highCut>,
     write<&HeardReverb::volume>,
+    write<&HeardReverb::isFrozen>,
     write<&HeardFilter::isOn>,
     write<&HeardFilter::type>,
     write<&HeardFilter::cutoff>,
@@ -180,6 +181,10 @@ void switchAs(const HeardEffect& from, HeardEffect& effect)
                 kind.isOn = isSwitchedOn(from);
         },
         effect);
+    if (auto* reverb = std::get_if<HeardReverb>(&effect)) {
+        const auto* before = std::get_if<HeardReverb>(&from);
+        reverb->isFrozen = before != nullptr && before->isFrozen;
+    }
 }
 
 } // namespace
@@ -226,7 +231,9 @@ HeardReverb asHeard(const Reverb& reverb)
         .highCut = valueOf(reverb.highCut),
         .volume = valueOf(reverb.volume),
         .duck = valueOf(reverb.duck),
-        .isOn = reverb.isOn};
+        .shimmer = valueOf(reverb.shimmer),
+        .isOn = reverb.isOn,
+        .isFrozen = reverb.isFrozen};
 }
 
 HeardFilter asHeard(const TrackFilter& filter)
