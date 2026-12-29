@@ -30,7 +30,7 @@ inline int nearestCrusherHertz(double hertz)
 using CrusherTone = Bounded<struct CrusherToneTag, 0, 100>;
 
 /// In halves of a decibel.
-using CrusherVolume = Bounded<struct CrusherVolumeTag, -24, 24>;
+using CrusherVolume = Bounded<struct CrusherVolumeTag, -24, 48>;
 
 /// Makes whole tracks rough and small, like an old game console: fewer steps of loudness, and fewer samples each
 /// second. Each track goes through by itself. With Bits and Rate at their highest, a sound stays exactly as it was.

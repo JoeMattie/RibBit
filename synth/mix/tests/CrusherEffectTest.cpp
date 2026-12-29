@@ -259,7 +259,7 @@ TEST_CASE("Tone and Volume of the crusher")
     CHECK(highest(0) < highest(70) - 10);
     CHECK(highest(70) < highest(100) - 2);
     const double usual = loudnessOf(afterwards(sound, Settings{}));
-    CHECK(std::abs(loudnessOf(afterwards(sound, {.volume{12}})) - usual - 12) < 0.01);
+    CHECK(std::abs(loudnessOf(afterwards(sound, {.volume{24}})) - usual - 24) < 0.01);
     CHECK(std::abs(loudnessOf(afterwards(sound, {.volume{-12}})) - usual + 12) < 0.01);
 }
 
@@ -346,7 +346,11 @@ TEST_CASE("nothing jumps when Tone, Volume or an amount of the crusher changes, 
     float cornerOfSlide = 0.004f; // A straight slide of 20 ms has a small one where it begins and where it ends.
     SUBCASE("Tone up") { usual.tone = {0}, changed.tone = {100}; }
     SUBCASE("Tone down") { usual.tone = {100}, changed.tone = {0}; }
-    SUBCASE("Volume") { changed.volume = {12}; }
+    SUBCASE("Volume")
+    {
+        changed.volume = {24};
+        cornerOfSlide = 0.03f; // The sound is 16 times as loud where the slide ends.
+    }
     SUBCASE("put in") { amountBefore = 0; }
     SUBCASE("taken out") { amountAfterwards = 0; }
     SUBCASE("half of it") { amountAfterwards = 0.5f; }
@@ -438,7 +442,7 @@ TEST_CASE("a broken sample or setting leaves nothing behind in the crusher")
             {.bits{low}, .rate{low}, .tone{low}, .volume{low}}, {.bits{1}, .rate{1000}, .tone{0}, .volume{-12}}));
     for (const float high : {100'000.0f, infinite})
         CHECK(isTheSame({.bits{high}, .rate{high}, .tone{high}, .volume{high}},
-            {.bits{allBits}, .rate{fullRate}, .tone{100}, .volume{12}}));
+            {.bits{allBits}, .rate{fullRate}, .tone{100}, .volume{24}}));
 }
 
 TEST_CASE("the loudest sounds stay within bounds in the crusher at every sample rate")
@@ -452,11 +456,11 @@ TEST_CASE("the loudest sounds stay within bounds in the crusher at every sample 
         const auto somewhere = [&](int) {
             const auto any = [&](int most) { return static_cast<float>(dice() % static_cast<unsigned>(most + 1)); };
             const Settings settings{
-                .bits{1 + any(15)}, .rate{1000 + any(47000)}, .tone{any(100)}, .volume{any(24) - 12}};
+                .bits{1 + any(15)}, .rate{1000 + any(47000)}, .tone{any(100)}, .volume{any(36) - 12}};
             effect.follow(settings, allTracks(any(4) / 4));
         };
         run(effect, tracks, somewhere, static_cast<int>(rate / 100));
-        CHECK(loudest(tracks.everything()) < 10);
+        CHECK(loudest(tracks.everything()) < 32); // With 24 dB more from Volume.
     }
 }
 
@@ -476,7 +480,7 @@ TEST_CASE("blocks of any size give the same sound in the crusher, also while eve
             const Settings settings{.bits{1 + any(15), slides},
                 .rate{1000 + any(47000), slides},
                 .tone{any(100), slides},
-                .volume{any(24) - 12, slides}};
+                .volume{any(36) - 12, slides}};
             Amounts amounts{};
             for (HeardValue& amount : amounts)
                 amount.now = dice() % 2 == 0 ? any(100) / 100 : 0.0f;
