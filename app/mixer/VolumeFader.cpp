@@ -6,12 +6,13 @@ namespace iconsequence::mixer {
 
 namespace {
 constexpr float spaceBesideBar = 4.0f; // Between it and the number. A press there moves the fader as well.
+constexpr float thicknessOfLyingBar = 17.0f;
 constexpr float barCorner = 3.0f;
 constexpr float barEdge = 1.0f;
 constexpr float insideBar = 2.0f; // From its outside to the blocks.
 } // namespace
 
-VolumeFader::VolumeFader(Volume usual) : VolumeSlider(LinearVertical, usual)
+VolumeFader::VolumeFader(Volume usual, SliderStyle style) : VolumeSlider(style, usual)
 {
     setSliderSnapsToMousePosition(false);
     setWantsKeyboardFocus(true);
@@ -36,20 +37,45 @@ void VolumeFader::mouseDrag(const juce::MouseEvent& event)
 {
     if (isFromOther(event))
         return;
-    const auto moved = event.position.y - event.mouseDownPosition.y;
+    const auto way = event.position - event.mouseDownPosition;
+    const auto moved = isHorizontal() ? way.x : way.y;
     if (!isMoving && std::abs(moved) < tapSlip)
         return;
     if (!std::exchange(isMoving, true))
         slipped = std::copysign(tapSlip, moved); // Begins where it stands, without a jump.
-    VolumeSlider::mouseDrag(event.withNewPosition(event.position.translated(0, -slipped)));
+    const auto slip = isHorizontal() ? juce::Point{slipped, 0.0f} : juce::Point{0.0f, slipped};
+    VolumeSlider::mouseDrag(event.withNewPosition(event.position - slip));
+}
+
+juce::Rectangle<float> VolumeFader::upright() const
+{
+    const auto area = getLocalBounds().toFloat();
+    return isHorizontal() ? area.withSize(area.getHeight(), area.getWidth()) : area;
+}
+
+// The top goes to the right.
+juce::AffineTransform VolumeFader::turn() const
+{
+    return isHorizontal() ? juce::AffineTransform{0, -1, upright().getHeight(), 1, 0, 0} : juce::AffineTransform{};
+}
+
+// As the upright drawing finds them, so that a turned one lies on whole pixels too.
+grid::Pixels VolumeFader::pixelsUnder(const juce::Graphics& g) const
+{
+    auto pixels = grid::Pixels::under(*this, g);
+    if (isHorizontal())
+        pixels.origin = {pixels.origin.y, -pixels.origin.x - upright().getHeight() * pixels.perUnit};
+    return pixels;
 }
 
 juce::Rectangle<float> VolumeFader::bar() const
 {
-    return getLocalBounds().toFloat().withTrimmedRight(spaceBesideBar);
+    const auto area = upright();
+    return isHorizontal() ? area.withSizeKeepingCentre(thicknessOfLyingBar, area.getHeight())
+                          : area.withTrimmedRight(spaceBesideBar);
 }
 
-// Draws only the blocks that go on or off, over the whole width: beside the blocks, a place would end within the
+// Draws only the blocks that go on or off, over the whole thickness: beside the blocks, a place would end within the
 // outline of the bar, and in a small window a part of the outline would be missing there.
 void VolumeFader::showLevel(float level)
 {
@@ -60,7 +86,8 @@ void VolumeFader::showLevel(float level)
     if (lowest == end)
         return;
     const auto changed = blocks->block(lowest).getUnion(blocks->block(end - 1)).expanded(1);
-    repaint(changed.getSmallestIntegerContainer().withX(0).withWidth(getWidth()));
+    const auto across = changed.withX(0).withWidth(upright().getWidth());
+    repaint(across.transformedBy(turn()).getSmallestIntegerContainer());
 }
 
 juce::String VolumeFader::getTooltip()
@@ -70,6 +97,8 @@ juce::String VolumeFader::getTooltip()
 
 void VolumeFader::paint(juce::Graphics& g)
 {
+    const auto pixels = pixelsUnder(g);
+    g.addTransform(turn());
     g.setColour(look::fixed::meterGround);
     g.fillRoundedRectangle(bar(), barCorner);
 
@@ -77,7 +106,7 @@ void VolumeFader::paint(juce::Graphics& g)
     g.setColour(look::colour::outline.interpolatedWith(look::colour::text, shade));
     g.drawRoundedRectangle(bar().reduced(barEdge / 2), barCorner, barEdge);
 
-    blocks.emplace(bar().reduced(insideBar), grid::Pixels::under(*this, g));
+    blocks.emplace(bar().reduced(insideBar), pixels);
     const int lit = blocks->litAt(shownLevel);
     for (int index = 0; index < blocks->count(); ++index) {
         g.setColour(blocks->colourOf(index, index < lit));

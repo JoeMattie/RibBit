@@ -298,3 +298,98 @@ TEST_CASE("a meter draws only the blocks that go on or off")
     CHECK(drawn.toFloat().contains(picture.blocks.block(23)));
     CHECK(drawn.getHeight() <= 6);
 }
+
+namespace {
+// Two pictures of one volume and one level: a fader that stands upright, and one that lies on its side.
+struct TwoWays {
+    TwoWays()
+    {
+        upright.setBounds(0, 0, 21, 170);
+        lying.setBounds(0, 0, 170, 27);
+        for (auto* fader : {&upright, &lying})
+            fader->setVisible(true);
+    }
+
+    static juce::Image pictureOf(VolumeFader& fader) { return fader.createComponentSnapshot(fader.getLocalBounds()); }
+
+    // Without the free space beside the bar.
+    static juce::Rectangle<int> drawnIn(const juce::Image& picture)
+    {
+        juce::RectangleList<int> drawn;
+        for (int y = 0; y < picture.getHeight(); ++y)
+            for (int x = 0; x < picture.getWidth(); ++x)
+                if (picture.getPixelAt(x, y).getAlpha() > 0)
+                    drawn.add({x, y, 1, 1});
+        return drawn.getBounds();
+    }
+
+    VolumeFader upright{Volume{80}}, lying{Volume{80}, juce::Slider::LinearHorizontal};
+    FaderMouse mouse{lying};
+};
+} // namespace
+
+TEST_CASE("a fader on its side looks like the upright one, turned so that silence is at the left")
+{
+    TwoWays both;
+    for (const auto& [amount, level] : {std::pair{64, 0.4f}, {100, 1.0f}, {0, 0.0f}, {7, 0.02f}}) {
+        CAPTURE(amount);
+        for (auto* fader : {&both.upright, &both.lying}) {
+            fader->show(Volume{amount});
+            fader->showLevel(level);
+        }
+        const auto upright = TwoWays::pictureOf(both.upright), lying = TwoWays::pictureOf(both.lying);
+        const auto from = TwoWays::drawnIn(upright), to = TwoWays::drawnIn(lying);
+        REQUIRE(from.getHeight() == 170);
+        REQUIRE(to.getWidth() == from.getHeight());
+        REQUIRE(to.getHeight() == from.getWidth());
+        int different = 0;
+        for (int up = 0; up < from.getHeight(); ++up)
+            for (int across = 0; across < from.getWidth(); ++across) {
+                const auto before = upright.getPixelAt(from.getX() + across, from.getBottom() - 1 - up);
+                const auto turned = lying.getPixelAt(to.getX() + up, to.getY() + across);
+                const auto isClose = [](juce::uint8 one, juce::uint8 other) { return std::abs(one - other) <= 3; };
+                different += isClose(before.getRed(), turned.getRed()) && isClose(before.getGreen(), turned.getGreen()) &&
+                                     isClose(before.getBlue(), turned.getBlue())
+                                 ? 0
+                                 : 1;
+            }
+        CHECK(different == 0);
+    }
+}
+
+TEST_CASE("a fader on its side goes as far as the hand to the right or left, and a tap changes nothing")
+{
+    TwoWays both;
+    const float quarter = both.lying.travel() / 4;
+    CHECK(both.lying.travel() == both.upright.travel());
+    const auto dragBy = [&](juce::Point<float> way) {
+        both.lying.show(Volume{25}); // In the middle.
+        both.mouse.dragBy(way);
+        return both.lying.volume().value();
+    };
+    CHECK(dragBy({4.0f, 0.0f}) == 25);
+    CHECK(dragBy({0.0f, -80.0f}) == 25);
+    CHECK(dragBy({5.0f + quarter, 0.0f}) == 56);  // 0.75 squared.
+    CHECK(dragBy({-5.0f - quarter, 0.0f}) == 6); // 0.25 squared.
+    CHECK(dragBy({500.0f, 0.0f}) == 100);
+    CHECK(dragBy({-500.0f, 0.0f}) == 0);
+}
+
+TEST_CASE("a meter on its side draws only the blocks that go on or off")
+{
+    TwoWays both;
+    TwoWays::pictureOf(both.lying); // So that it has been drawn once.
+    juce::Rectangle<int> drawn;
+    both.lying.setCachedComponentImage(new test::WantsDrawing(drawn)); // The component deletes it.
+    drawn = {};                                                       // That alone wants to draw everything.
+    both.lying.showLevel(0.25f);
+    CHECK(drawn.getX() <= 3);
+    CHECK(drawn.getRight() >= 83);
+    CHECK(drawn.getRight() <= 90);
+    CHECK(drawn.getHeight() == both.lying.getHeight());
+
+    drawn = {};
+    both.lying.showLevel(0.23f);
+    CHECK(drawn.getX() >= 76);
+    CHECK(drawn.getWidth() <= 14);
+}

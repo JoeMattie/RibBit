@@ -4,19 +4,27 @@
 namespace iconsequence {
 
 namespace {
+// Not only "Volume", or people would take it for Master.
+constexpr auto nameOfVolume = "Playback Volume";
+
 // A double click mutes, and another one brings the volume back.
 //
-// The first press can move the slider already, so what counts is the setting from before it. JUCE calls every quick
-// click after the first one a double click, also the third, so the clicks are paired here.
-class SliderThatMutes final : public mixer::VolumeSlider {
+// The hand can slip during the first click and move the fader, so what counts is the setting from before it. JUCE calls
+// every quick click after the first one a double click, also the third, so the clicks are paired here.
+class FaderThatMutes final : public mixer::VolumeFader {
 public:
-    explicit SliderThatMutes(ListeningVolume& volumeToMute)
-        : VolumeSlider(LinearHorizontal, Volume{Volume::highest}), listeningVolume(volumeToMute)
+    explicit FaderThatMutes(ListeningVolume& volumeToMute)
+        : VolumeFader(Volume{Volume::highest}, LinearHorizontal), listeningVolume(volumeToMute)
     {
         onTakeBack = [this, moveBack = onTakeBack](double valueBefore) {
             moveBack(valueBefore);
             listeningVolume.put(beforePress);
         };
+    }
+
+    juce::String getTooltip() override
+    {
+        return juce::String{nameOfVolume} + ": " + getTextFromValue(getValue()) + ". " + VolumeFader::getTooltip();
     }
 
     void mouseDown(const juce::MouseEvent& event) override
@@ -27,7 +35,7 @@ public:
         isSecondClick = event.getNumberOfClicks() > 1 && !isSecondClick;
         if (!isSecondClick)
             beforeClicks = beforePress;
-        VolumeSlider::mouseDown(event);
+        VolumeFader::mouseDown(event);
     }
 
     void mouseDoubleClick(const juce::MouseEvent& event) override
@@ -46,28 +54,37 @@ private:
 };
 } // namespace
 
-ListeningVolumeControl::ListeningVolumeControl(ListeningVolume& listeningVolume)
-    : VolumeControl("Volume", "Volume", std::make_unique<SliderThatMutes>(listeningVolume))
+ListeningVolumeControl::ListeningVolumeControl(ListeningVolume& volumeToSet, const HeardPlayhead& heardPlayhead)
+    : listeningVolume(volumeToSet), heard(heardPlayhead), fader(std::make_unique<FaderThatMutes>(volumeToSet))
 {
-    const juce::String what = "How loud you hear RibBit", note = "Not saved in the song.";
-    explain(what, note);
-    slider->explain(what + ", from 0 to 100%. " + note + " Double-click to mute, and again to unmute.");
-    slider->setMouseClickGrabsKeyboardFocus(false);
-    number.setFont(look::font::readout());
+    setName(nameOfVolume);
+    fader->setTitle(nameOfVolume);
+    fader->explain("How loud you hear RibBit. Not saved in the song. Double-click to mute, and again to unmute.");
+    fader->setMouseClickGrabsKeyboardFocus(false);
+    fader->show(listeningVolume.now());
+    fader->onValueChange = [this] { listeningVolume.set(fader->volume()); };
+    addAndMakeVisible(*fader);
+    meterPace.startTimerHz(mixer::meterPicturesPerSecond);
+}
 
-    onChange = onType = [&listeningVolume](Volume volume) { listeningVolume.set(volume); };
-    onGrab = beforeMove = onLetGo = [] {};
-    show(listeningVolume.now());
+void ListeningVolumeControl::moveWithSound()
+{
+    const Levels levels{.song = listeningVolume.takeLevel()}; // So it moves as the meter of Master does.
+    if (meters.update(levels, LiveEngine::Clock::now(), heard.delaySeconds()))
+        fader->showLevel(meters.places().master);
 }
 
 void ListeningVolumeControl::paint(juce::Graphics& g)
 {
-    NumberControl::paintName(g, getName(), number.getBounds());
+    NumberControl::paintName(g, getName(), fader->getBounds());
 }
 
 void ListeningVolumeControl::resized()
 {
-    NumberControl::place(getLocalBounds(), number, *slider);
+    constexpr int height = 27; // Odd as the thickness of the bar, which is then on whole pixels.
+    constexpr int beyondTrack = 9; // So far the sliders below and beside it go on after what can be seen of them.
+    fader->setBounds(getLocalBounds().withTrimmedTop(NumberControl::captionHeight).withHeight(height)
+                         .withTrimmedRight(beyondTrack));
 }
 
 } // namespace iconsequence

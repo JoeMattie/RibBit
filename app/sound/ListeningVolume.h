@@ -30,15 +30,20 @@ public:
     Setting setting() const { return current; }
     void put(const Setting&);
 
+    /// The loudest sample that came out since the last call, so after the volume. 1 is the full level.
+    float takeLevel() { return loudest.exchange(0, std::memory_order_relaxed); }
+
     /// Called while no sound is running.
     void prepare(double sampleRate);
     /// The sound thread. Must not allocate, lock, wait, read files or log.
     void process(float* left, float* right, int frameCount) noexcept;
 
 private:
+    void turnDown(float* left, float* right, int frameCount) noexcept;
+
     juce::PropertySet& stored; // Has the amount without the mute, so RibBit never starts muted.
     Setting current;
-    std::atomic<float> wantedGain;
+    std::atomic<float> wantedGain, loudest = 0;
     juce::LinearSmoothedValue<float> gain; // For the sound thread.
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(ListeningVolume)

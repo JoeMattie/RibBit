@@ -16,7 +16,7 @@ struct Control {
     const char* panel; // The button that opens it, or nothing.
 };
 
-// Volume is not here, because it is not in the song.
+// Playback Volume is not here, because it is not in the song.
 constexpr std::array controls{
     Control{"Tempo", ""},
     Control{"Shuffle %", ""},
@@ -308,7 +308,8 @@ TEST_CASE("Escape ends no Clone and closes no panel during a drag, however long 
     static bool isDown = false;
     const juce::ScopedValueSetter key{EscapeWhileHeld::isEscapeDown, +[] { return isDown; }};
     // Clone is off while the mixer covers the notes, and the Synth panel covers Tempo.
-    for (const auto& [title, panel] : {std::pair{"Volume", "Edit"}, {"Tempo", "Mixer"}, {"Master volume", "Mixer"}}) {
+    for (const auto& [title, panel] :
+         {std::pair{"Playback Volume", "Edit"}, {"Tempo", "Mixer"}, {"Master volume", "Mixer"}}) {
         CAPTURE(juce::String{title});
         DragPage rig{panel};
         const bool isCloning = juce::String{panel} == "Edit";

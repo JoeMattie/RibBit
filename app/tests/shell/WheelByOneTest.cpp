@@ -1,4 +1,4 @@
-// One notch of the mouse wheel changes a value by exactly 1, with the pointer over its number or over its slider. Every
+// One notch of the mouse wheel changes a value by exactly 1, with the pointer over its slider or over its number. Every
 // event goes the whole way through JUCE, on the whole page.
 
 #include "../DoubleClickTime.h"
@@ -7,7 +7,7 @@
 #include "controls/NumberControl.h"
 #include "mixer/VolumeControl.h"
 
-#include <array>
+#include <vector>
 
 using namespace iconsequence;
 using namespace iconsequence::test;
@@ -18,7 +18,7 @@ struct Value {
     const char* name;
     int lowest, highest;
     std::function<int(const Rig&)> amount;
-    bool isInMixer = false;
+    bool isInMixer = false, hasNumber = true;
 };
 
 int velocityOf(const Rig& rig)
@@ -55,9 +55,9 @@ const std::vector<Value> valuesOfSong{velocity,
                                       shuffle,
                                       {"Master volume", 0, 100, masterOf, true},
                                       {"Track 3 volume", 0, 100, thirdTrackOf, true}};
-const std::vector<Value> allValues = [] { // Volume is only for listening, so Undo does not know it.
+const std::vector<Value> allValues = [] { // Playback Volume is only for listening, so Undo does not know it.
     auto values = valuesOfSong;
-    values.push_back({"Volume", 0, 100, volumeOf});
+    values.push_back({.name = "Playback Volume", .lowest = 0, .highest = 100, .amount = volumeOf, .hasNumber = false});
     return values;
 }();
 
@@ -76,11 +76,17 @@ struct WheelPage : PageWithButtons {
 
     juce::Slider& slider() { return find<juce::Slider>(page, value.name); }
     juce::Label& number() { return find<juce::Label>(page, juce::String(value.name) + " number"); }
-    std::array<juce::Component*, 2> places() { return {&slider(), &number()}; }
+    std::vector<juce::Component*> places()
+    {
+        return value.hasNumber ? std::vector<juce::Component*>{&slider(), &number()} : std::vector<juce::Component*>{&slider()};
+    }
 
     void set(int amount)
     {
-        number().setText(juce::String(amount), juce::sendNotificationSync);
+        if (value.hasNumber)
+            number().setText(juce::String(amount), juce::sendNotificationSync);
+        else
+            slider().setValue(amount, juce::sendNotificationSync);
         settle();
     }
     void turn(const juce::Component& over, const juce::MouseWheelDetails& wheel)
@@ -107,7 +113,8 @@ struct WheelPage : PageWithButtons {
     {
         CHECK(value.amount(*this) == amount);
         CHECK(juce::roundToInt(slider().getValue()) == amount);
-        CHECK(number().getText().getIntValue() == amount);
+        if (value.hasNumber)
+            CHECK(number().getText().getIntValue() == amount);
     }
 
     const Value value;
@@ -121,7 +128,7 @@ struct Behind : juce::Component { // Such as a list that scrolls.
 
 } // namespace
 
-TEST_CASE("one notch of the wheel over a number or over its slider changes the number by exactly 1")
+TEST_CASE("one notch of the wheel over a slider or over its number changes the value by exactly 1")
 {
     for (const auto& value : allValues) {
         CAPTURE(value.name);
@@ -293,7 +300,7 @@ TEST_CASE("the wheel over Velocity makes a step for each note")
 
 TEST_CASE("the wheel leaves a number alone while somebody types there")
 {
-    for (const auto& value : allValues) {
+    for (const auto& value : valuesOfSong) {
         CAPTURE(value.name);
         WheelPage rig{value};
         auto& number = rig.number();
