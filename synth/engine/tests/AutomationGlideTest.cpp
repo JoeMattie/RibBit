@@ -550,6 +550,7 @@ TEST_CASE("a setting of an effect on Master slides as in the rack")
     check(TrackFilter{}, "filter.cutoff", 200, 9000);
     check(Eq{}, "eq.band.3.gain", -18, 18);
     check(Pumper{}, "pumper.depth", 0, 100);
+    check(Tremolo{}, "tremolo.depth", 0, 100);
 }
 
 TEST_CASE("with Glide and shuffle, blocks of any size give the same samples")

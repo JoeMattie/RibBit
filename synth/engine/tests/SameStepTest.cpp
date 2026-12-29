@@ -105,7 +105,7 @@ std::vector<Effect> oneOfEach()
     return {Delay{}, Reverb{}, eq, Compressor{.threshold = CompressorThreshold{-30}},
         TrackFilter{.cutoff = Cutoff{2000}}, // The pumper goes down in the middle of the note.
         Pumper{.speed = PumperSpeed{35}, .shape = PumperShape{20}, .shift = PumperShift{30}},
-        TubeDrive{.tone = TubeDriveTone{90}, .volume = TubeDriveVolume{6}}, Gate{}};
+        TubeDrive{.tone = TubeDriveTone{90}, .volume = TubeDriveVolume{6}}, Gate{}, Tremolo{}};
 }
 
 /// Changes one after the other on the step of a note, and says how many are heard. Each has to sound as if the song had
@@ -131,19 +131,25 @@ int heardOnStepOfNote(Song song, const Changes& all)
 
 TEST_CASE("whatever an automation note changes in the mixer, a note on its step has it from its first sample on")
 {
-    Song song = emptySong();
-    Changes all{{"track.1.volume", 20.0}, {"track.1.mute", "on"}, {"track.2.solo", "on"}, {"master.volume", 20.0},
-        {"group.1.volume", 20.0}, {"group.1.mute", "on"}, {"group.2.solo", "on"}};
-    const std::vector<Effect> rack = oneOfEach();
-    for (std::size_t place = 0; place < rack.size(); ++place) {
-        const std::string number = std::to_string(place + 1);
-        song.effects.at(place) = rack[place];
-        song.tracks[0].sends[place] = Volume{60};
-        all.emplace_back("track.1.send_" + number, place % 2 == 0 ? 0.0 : 100.0);
-        addOtherValues(all, "effect." + number + ".", rack[place]);
+    const std::vector<Effect> effects = oneOfEach();
+    int count = 0;
+    int heard = 0;
+    for (std::size_t first = 0; first < effects.size(); first += effectPlaceCount) { // They are too many for one rack.
+        Song song = emptySong();
+        Changes all{{"track.1.volume", 20.0}, {"track.1.mute", "on"}, {"track.2.solo", "on"}, {"master.volume", 20.0},
+            {"group.1.volume", 20.0}, {"group.1.mute", "on"}, {"group.2.solo", "on"}};
+        for (std::size_t place = 0; place < song.effects.size() && first + place < effects.size(); ++place) {
+            const std::string number = std::to_string(place + 1);
+            song.effects[place] = effects[first + place];
+            song.tracks[0].sends[place] = Volume{60};
+            all.emplace_back("track.1.send_" + number, place % 2 == 0 ? 0.0 : 100.0);
+            addOtherValues(all, "effect." + number + ".", song.effects[place]);
+        }
+        count += static_cast<int>(all.size());
+        heard += heardOnStepOfNote(song, all);
     }
-    // Gap in steps counts only with Sync, and Speed in hertz only without.
-    CHECK(heardOnStepOfNote(song, all) >= static_cast<int>(all.size()) - 2);
+    // Gap in steps counts only with Sync, and the Speeds of a pumper and a tremolo in hertz only without.
+    CHECK(heard >= count - 3);
 }
 
 TEST_CASE("a note on the step of a change also begins with the volume, MUTE and SOLO of its four tracks")
@@ -218,7 +224,7 @@ TEST_CASE("a note also has what an automation note on its step changes in the ef
         heard += heardOnStepOfNote(song, all);
     }
     CHECK(count == static_cast<int>(effectControlCount));
-    CHECK(heard >= count - 2); // As in the rack.
+    CHECK(heard >= count - 3); // As in the rack.
 }
 
 TEST_CASE("an echo that opens on a step gets only the last 5 ms of the note before, and it shuts as late")
