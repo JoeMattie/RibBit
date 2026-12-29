@@ -43,6 +43,10 @@ struct HeldInPlace {
 
 constexpr int settingsPerProcess = 40;
 constexpr int longestWait = 30'000; // Milliseconds.
+// A copy that closes waits this long for the others, and then it writes anyway. So it can take a setting of another one
+// away when the computer was stuck for that long. The test says so in a file and tries again.
+constexpr int waitOfACopy = 900; // A little less than the second in SharedSettings.cpp.
+constexpr auto waitedTooLong = "waited too long";
 
 bool waitUntil(const std::function<bool()>& isSo)
 {
@@ -117,8 +121,12 @@ TEST_CASE("another process that writes settings" * doctest::skip())
         return;
     const auto own = juce::Uuid{}.toString();
     REQUIRE(saysReadyAndMayGo(own));
-    for (int i = 0; i < settingsPerProcess; ++i)
-        SharedSettings{here(SettingsFile::name)}.setValue(own + juce::String{i}, i);
+    for (int i = 0; i < settingsPerProcess; ++i) {
+        auto copy = std::make_unique<SharedSettings>(here(SettingsFile::name));
+        copy->setValue(own + juce::String{i}, i);
+        if (millisecondsToClose(std::move(copy)) >= waitOfACopy)
+            here(waitedTooLong).create();
+    }
 }
 
 TEST_CASE("another process that holds the lock" * doctest::skip())
@@ -133,11 +141,17 @@ TEST_CASE("another process that holds the lock" * doctest::skip())
 
 TEST_CASE("three processes that write at the same time lose no setting")
 {
-    const SettingsFile settings;
-    settings.open()->setValue("old", "from the start");
-    const OtherProcesses others{settings, "another process that writes settings", 3};
-    others.letGo();
-    CHECK(settings.open()->getAllProperties().size() == 1 + 3 * settingsPerProcess);
+    constexpr int tries = 10;
+    for (int i = 1; i <= tries; ++i) {
+        const SettingsFile settings;
+        settings.open()->setValue("old", "from the start");
+        const OtherProcesses others{settings, "another process that writes settings", 3};
+        others.letGo();
+        if (i < tries && settings.disk.folder.getChildFile(waitedTooLong).exists())
+            continue;
+        CHECK(settings.open()->getAllProperties().size() == 1 + 3 * settingsPerProcess);
+        return;
+    }
 }
 
 TEST_CASE("only a copy that has something to write waits for the lock as it closes")
@@ -149,7 +163,7 @@ TEST_CASE("only a copy that has something to write waits for the lock as it clos
 
     auto changed = settings.open();
     changed->setValue("new", "yes");
-    CHECK(millisecondsToClose(std::move(changed)) >= 900);
+    CHECK(millisecondsToClose(std::move(changed)) >= waitOfACopy);
     CHECK(inFile(settings, "new") == "yes"); // It does not wait for ever.
     others.letGo();
 }
