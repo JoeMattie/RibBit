@@ -22,7 +22,7 @@ struct OwnerWord {
 };
 
 /// "master." comes after "master.effect.", which starts with it.
-constexpr std::array<OwnerWord, 7> ownerWords{{
+constexpr std::array<OwnerWord, 9> ownerWords{{
     {Owner::instrument, "instrument.", InstrumentNumber::highest},
     {Owner::track, "track.", trackCount},
     {Owner::masterEffect, "master.effect.", chainPlaceCount},
@@ -30,6 +30,8 @@ constexpr std::array<OwnerWord, 7> ownerWords{{
     {Owner::ownInstrument, "own_instrument.", tracksInPattern},
     {Owner::ownTrack, "own_track.", tracksInPattern},
     {Owner::effect, "effect.", effectPlaceCount},
+    {Owner::trackGroup, "group.", rowCount},
+    {Owner::ownTrackGroup, "own_group.", 0},
 }};
 
 /// The first two make other notes, and the last one only keeps older chords as they were.
@@ -124,8 +126,10 @@ std::optional<int> ControlName::placeOfEffect() const
 
 ControlName ControlName::inRow(int row) const
 {
-    if (owner != Owner::ownInstrument && owner != Owner::ownTrack)
+    if (!isOwn())
         return *this;
+    if (owner == Owner::ownTrackGroup)
+        return {.owner = Owner::trackGroup, .number = row + 1, .setting = setting};
     // In Instrument Track Lock Mode, an instrument has the number of its track.
     return {owner == Owner::ownInstrument ? Owner::instrument : Owner::track, row * tracksInPattern + number, setting,
             oscillator};
@@ -133,10 +137,17 @@ ControlName ControlName::inRow(int row) const
 
 ControlName ControlName::ownOf(int row) const
 {
+    if (owner == Owner::trackGroup && number == row + 1)
+        return {.owner = Owner::ownTrackGroup, .setting = setting};
     const int inPattern = number - row * tracksInPattern;
     if ((owner != Owner::instrument && owner != Owner::track) || inPattern < 1 || inPattern > tracksInPattern)
         return *this;
     return {owner == Owner::instrument ? Owner::ownInstrument : Owner::ownTrack, inPattern, setting, oscillator};
+}
+
+bool ControlName::isOwn() const
+{
+    return owner == Owner::ownInstrument || owner == Owner::ownTrack || owner == Owner::ownTrackGroup;
 }
 
 std::string nameOfSend(int place)

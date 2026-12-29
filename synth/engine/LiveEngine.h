@@ -324,6 +324,7 @@ private:
         std::atomic<std::uint64_t> commandsCarriedOut{0};
         std::atomic<bool> jumpWasRefused{false};
         std::array<std::atomic<float>, trackCount> trackLevels{};
+        std::array<std::atomic<float>, rowCount> groupLevels{};
         std::atomic<float> songLevel{0};
         WatchedSound soundOnScreen; ///< Watched only while its song is in view.
         WatchedPlaces compressorsOnScreen; ///< The same.

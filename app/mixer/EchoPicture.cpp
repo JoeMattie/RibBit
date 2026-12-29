@@ -1,6 +1,5 @@
 #include "EchoPicture.h"
 #include "EffectSettings.h"
-#include "PointInPlot.h"
 
 #include <cmath>
 
@@ -242,6 +241,7 @@ void EchoPicture::mouseDown(const juce::MouseEvent& event)
         return;
     // On a Mac, a click with Ctrl counts as one with the right button.
     held.emplace(Held{event.source.getIndex(), event.mods.isPopupMenu(), *there, shown});
+    chosen = *there;
     turned.reset();
     escape.pressed();
     onGrab(*there);
@@ -286,6 +286,27 @@ Delay EchoPicture::movedBy(juce::Point<float> distance) const
         point::nearest<EchoSteps>(timeOf(before, isLeft).value() + stepsFurther);
     delay.volume = point::nearest<Volume>(percentAt(share(before.volume.value())));
     return delay;
+}
+
+// As on the screen. The echoes of the right side hang down from the middle, so there a key down makes them longer.
+void EchoPicture::stepBy(juce::Point<int> way)
+{
+    if (held)
+        return; // By a hand, which goes on from where it began.
+    beforeMove();
+    if (getParentComponent() == nullptr) // The delay may be gone.
+        return;
+    const bool isLeft = isOfLeft(chosen);
+    const int longer = isLeft ? way.y : -way.y;
+    auto delay = shown;
+    if (isRepeats(chosen)) {
+        delay.repeats = point::nearest<Repeats>(delay.repeats.value() + longer);
+    } else {
+        auto& time = isLeft ? delay.left : delay.right;
+        time = point::nearest<EchoSteps>(time.value() + way.x);
+        delay.volume = point::nearest<Volume>(delay.volume.value() + longer);
+    }
+    change(chosen, delay);
 }
 
 void EchoPicture::change(Point point, const Delay& delay)
@@ -442,6 +463,8 @@ void EchoPicture::paintPoint(juce::Graphics& g, Point point) const
         g.setFont(look::font::heading());
         g.drawText(isOfLeft(point) ? "L" : "R", circle, juce::Justification::centred, false);
     }
+    if (point == chosen && hasKeyboardFocus(false))
+        point::drawRing(g, middle, true);
     if (isInNote(point))
         point::drawInNote(g, middle);
 }

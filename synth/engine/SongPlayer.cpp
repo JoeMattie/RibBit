@@ -21,6 +21,8 @@ void keepLoudest(Levels& loudest, const Levels& levels)
 {
     for (std::size_t track = 0; track < levels.tracks.size(); ++track)
         loudest.tracks[track] = std::max(loudest.tracks[track], levels.tracks[track]);
+    for (std::size_t group = 0; group < levels.groups.size(); ++group)
+        loudest.groups[group] = std::max(loudest.groups[group], levels.groups[group]);
     loudest.song = std::max(loudest.song, levels.song);
     loudest.left = std::max(loudest.left, levels.left);
     loudest.right = std::max(loudest.right, levels.right);
@@ -42,10 +44,10 @@ bool isGlide(const NoteEvent& event)
     return start && start->note.glide;
 }
 
-bool isPumperOn(const Effect& effect)
+/// Whether it follows the place in the song.
+bool goesByPlace(const Effect& effect)
 {
-    const auto* pumper = std::get_if<Pumper>(&effect);
-    return pumper && pumper->isOn;
+    return isSwitchedOn(effect) && (std::holds_alternative<Pumper>(effect) || std::holds_alternative<Tremolo>(effect));
 }
 
 Layer layerOf(const Touch& touch)
@@ -136,14 +138,14 @@ void SongPlayer::beginSlice(const Song& song)
     carryOutWaiting(song);
 }
 
-/// With automation or a pumper, every step begins with a slice, so that everything comes exactly on time. A pumper that
-/// has just been switched off or taken out needs that until it has let go. The mix also sets out for the next step at
-/// the beginning of a slice, and never in the first few frames of a step.
+/// With automation, a pumper or a tremolo, every step begins with a slice, so that everything comes exactly on time. An
+/// effect that has just been switched off or taken out needs that until no track goes through it any more. The mix also
+/// sets out for the next step at the beginning of a slice, and never in the first few frames of a step.
 int SongPlayer::framesOfSlice(const PlayableSong& song, int framesLeft) const
 {
     std::int64_t most = std::min(sliceFrames, framesLeft);
-    const bool goesBySteps = !song.automation().isEmpty() || std::ranges::any_of(song.song().effects, isPumperOn)
-        || std::ranges::any_of(song.song().masterEffects, isPumperOn) || mixer.goesBySteps();
+    const bool goesBySteps = !song.automation().isEmpty() || std::ranges::any_of(song.song().effects, goesByPlace)
+        || std::ranges::any_of(song.song().masterEffects, goesByPlace) || mixer.goesBySteps();
     if (!goesBySteps || sequencer.state() != PlayState::playing)
         return static_cast<int>(most);
     const std::int64_t untilNextStep = sequencer.framesLeftInStep(song.song());
