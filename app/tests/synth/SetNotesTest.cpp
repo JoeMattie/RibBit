@@ -1,11 +1,13 @@
 #include "../ButtonLook.h"
 #include "../ListsInside.h"
+#include "../ReadInFull.h"
 #include "SynthRig.h"
 #include "synth/SynthArea.h"
 #include "synth/ToText.h"
 #include "tests/support/Songs.h"
 
 using namespace iconsequence;
+using test::isReadInFull;
 using test::ListsInside;
 using test::SynthRig;
 
@@ -91,20 +93,6 @@ juce::String readOut(juce::Component& component)
 {
     const auto reader = component.createAccessibilityHandler();
     return reader->getTitle() + ". " + reader->getHelp();
-}
-
-// A text that is too long for its label ends with dots instead of its last words.
-bool isReadInFull(const juce::Label& label)
-{
-    const auto room = label.getBorderSize().subtractedFrom(label.getLocalBounds()).toFloat();
-    const auto lines = static_cast<int>(room.getHeight() / label.getFont().getHeight());
-    juce::GlyphArrangement drawn;
-    drawn.addFittedText(label.getFont(), label.getText(), room.getX(), room.getY(), room.getWidth(), room.getHeight(),
-                        label.getJustificationType(), lines, label.getMinimumHorizontalScale());
-    juce::String end;
-    for (int glyph = drawn.getNumGlyphs() - 4; glyph < drawn.getNumGlyphs(); ++glyph)
-        end += drawn.getGlyph(glyph).getCharacter();
-    return label.getText().endsWith(end);
 }
 } // namespace
 
