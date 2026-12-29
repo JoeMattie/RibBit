@@ -530,7 +530,8 @@ TEST_CASE("an EQ whose Edit is purple can be taken out or replaced, and Undo bri
                 rig.press("Back to all effects");
             rig.change(next);
             CHECK_FALSE(rig.isOpen());
-            CHECK(button.getParentComponent() == nullptr);
+            const bool hasEdit = button.getParentComponent() != nullptr;
+            CHECK(hasEdit == std::holds_alternative<Compressor>(next)); // That one has an Edit, too.
             CHECK_FALSE(button.getTooltip().contains("out of the note"));
             rig.undo();
             CHECK(rig.app.editor.song() == rig.before);
