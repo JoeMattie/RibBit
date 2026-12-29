@@ -321,8 +321,10 @@ void EffectCard::paint(juce::Graphics& g)
 void EffectCard::paintPedal(juce::Graphics& g)
 {
     pedal->body.draw(g, {});
-    if (g.clipRegionIntersects(pedal->screen))
+    if (g.clipRegionIntersects(pedal->screen)) {
+        sound.pixels = grid::Pixels::under(*this, g);
         pedal->paintScreen(g, shown, sound);
+    }
     if (!pedal->place.isEmpty()) {
         const auto title = titleNow();
         g.setFont(look::font::heading());

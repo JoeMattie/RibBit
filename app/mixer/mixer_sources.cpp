@@ -51,6 +51,7 @@
 #include "pedals/PedalDesign.cpp"
 #include "pedals/PedalPicture.cpp"
 #include "pedals/PedalSlider.cpp"
+#include "pedals/PointScreen.cpp"
 #include "pedals/SharkCompressor.cpp"
 #include "pedals/StepPictures.cpp"
 #include "pedals/StereoControls.cpp"
