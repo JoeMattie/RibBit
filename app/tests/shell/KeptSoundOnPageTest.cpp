@@ -244,4 +244,10 @@ TEST_CASE("the kept sound comes while the song plays, and afterwards the song go
     rig.runSteps(3);
     CHECK(rig.app.engine.playhead().position.step == 5);
     CHECK(rig.workspace.isPlaying());
+
+    rig.workspace.setReverse(Reverse::sound);
+    rig.runSteps(2);
+    rig.clickButton("Back to start");
+    rig.runSteps(1);
+    CHECK(rig.app.engine.playhead().position.step == stepCount - 1);
 }
