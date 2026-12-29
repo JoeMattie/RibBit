@@ -126,6 +126,7 @@ TEST_CASE("Freeze by hand lasts over a jump, but not over a new Play")
 {
     Song song = songWithReverb(0);
     song.order.push_back(song.order.front());
+    song.order.back().identity = Identity();
     Rig rig(song);
     rig.play();
     rig.run(4.5);

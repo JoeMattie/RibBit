@@ -184,7 +184,7 @@ void Sway::next(Block& more, int frames)
                 place += share * (std::round(place) - place);
             more[frame][n] = static_cast<float>(place);
         }
-        if (stands)
+        if (stands || share > 0) // Moves on only once it is back off the rounded place, or rounding could jump.
             continue;
         const double before = sine;
         sine = before * turnCosine + cosine * turnSine;

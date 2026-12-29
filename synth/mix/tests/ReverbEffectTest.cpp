@@ -757,9 +757,12 @@ TEST_CASE("a reverb that is held while it is empty stays silent, and has its rev
     CHECK(loudest(reverbOf(effect, frozen(plain), tone(100, 0.5))) == 0.0f);
     CHECK(effect.isSilent());
     const Sound sound = reverbOf(effect, plain, tone(100, 0.5)); // It goes on in the middle of the tone.
-    CHECK(level(between(sound.left, 0.2, 0.5)) > -10);
-    ReverbEffect usual(sampleRate);
-    CHECK(steepest(sound.left) < 2 * steepest(reverbOf(usual, plain, tone(100, 0.5)).left));
+    const Sound usual = reverbOf(plain, tone(100, 0.5));
+    CHECK(level(between(sound.right, 0.2, 0.5)) > -10);
+    CHECK(std::abs(level(between(sound.left, 0.2, 0.5)) - level(between(usual.left, 0.2, 0.5))) < 1);
+    CHECK(std::abs(level(between(sound.right, 0.2, 0.5)) - level(between(usual.right, 0.2, 0.5))) < 1);
+    CHECK(steepest(sound.left) < 2 * steepest(usual.left));
+    CHECK(steepest(sound.right) < 2 * steepest(usual.right));
 }
 
 TEST_CASE("with Shimmer a tone comes back an octave higher too, and High cut also works on what has risen")
