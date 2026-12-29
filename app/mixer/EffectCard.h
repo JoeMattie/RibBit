@@ -20,6 +20,7 @@ public:
     explicit EffectCard(int place); // As in PlaceOfEffect.h.
 
     void show(const Effect&);
+    void explainWith(const char* whatTracksDo); // Only in FX 1 to 8.
     bool hasRadar() const { return std::holds_alternative<Compressor>(shown); }
     bool hasStereo() const { return std::holds_alternative<Pumper>(shown); }
     void showSquashed(float decibels);          // How much quieter either of them makes the sound at this moment.
@@ -27,7 +28,10 @@ public:
     void danceTo(std::optional<int> halfSteps);
     void showView(ViewOfPumper);                 // On the screen of a pumper.
     void showRound(const HeardRound::Picture&); // For the one of the pump.
+    bool showsSpectrum() const { return hasStereo() && sound.view == ViewOfPumper::spectrum && isSwitchedOn(shown); }
+    void showBars(const FallingBars::Picture&); // For that.
     void glow(float strength); // The rings of a pumper, which go with the beat of the song, from 0 to 1.
+    void flash(float strength); // Its drum, which goes with the notes of its Sidechain, from 0 to 1.
     bool hasOcean() const { return std::holds_alternative<Reverb>(shown); }
     bool hasNeedle() const { return pedal != nullptr && !pedal->gauge.isEmpty(); }
     void showNeedle(float decibels); // How loud a reverb or an amp is at this moment, on its gauge.
@@ -59,6 +63,7 @@ public:
     void focusEdit();
     void focusNearby(); // For when the keyboard comes from the card beside it. Return changes nothing there.
     void showDrag(const DraggedEffect*); // Null when it is over.
+    void lightUp(); // A green edge for a moment, for a hand that looks for an effect that is in view already.
     void forgetInput(); // Forgets a drag, and closes the list. For another song, which they were not meant for.
 
     // Its title, such as FX 1 and Delay, and the room for both. Empty on a pedal without one. A kind that has no room
@@ -113,12 +118,12 @@ private:
     void nameEdit();
     Title wholeTitle() const;
     void paintPedal(juce::Graphics&);
+    void putOutLight();
 
     const int number; // Of its place, as in PlaceOfEffect.h.
     const Rack rack;
     const juce::String shortName; // Of the place, for the pedal.
-    // Where no track sends anything, and all of the sound goes through it instead. Empty in FX 1 to 8.
-    const juce::String whatGoesThrough;
+    juce::String whatGoesThrough; // In words, where that is not what people expect.
     Effect shown;
     SoundNow sound;
     juce::OwnedArray<EffectControls> controls; // As in effectKinds().
@@ -134,6 +139,7 @@ private:
     ListOfKinds list;
     DraggedEffect::Role role = DraggedEffect::Role::none;
     juce::String namesOfDragged;
+    juce::TimedCallback greenEdge{[this] { putOutLight(); }}; // It is there as long as this runs.
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(EffectCard)
 };

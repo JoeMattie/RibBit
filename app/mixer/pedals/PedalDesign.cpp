@@ -49,16 +49,15 @@ juce::Path outlineOf(const juce::Path& line, const juce::PathStrokeType& stroke)
     return outline;
 }
 
-juce::Font PedalDesign::fontOfButtons() const
+juce::Font PedalDesign::fontOfButtons(bool isLit) const
 {
-    return hasBoldButtons ? look::font::label().boldened() : look::font::label();
+    const bool isBold = hasBoldButtons || (isLit && hasBoldLitButtons);
+    return isBold ? look::font::label().boldened() : look::font::label();
 }
 
 juce::Font PedalDesign::fontOf(const Button& button, bool isOn) const
 {
-    if (button.font)
-        return *button.font;
-    return isOn && hasBoldLitButtons ? fontOfButtons().boldened() : fontOfButtons();
+    return button.font ? *button.font : fontOfButtons(isOn);
 }
 
 const PedalPicture& PedalDesign::pictureOf(const Button& button, bool isOn) const
@@ -84,6 +83,14 @@ void drawOnPedal(juce::Graphics& g, const PedalLetters& letters, const juce::Pat
     g.fillPath(sign, juce::AffineTransform::translation(0, 1));
     g.setColour(letters.colour);
     g.fillPath(sign);
+}
+
+void drawLampApart(juce::Graphics& g, const PedalDesign& pedal, bool isOn)
+{
+    if (const auto& picture = isOn ? pedal.lampOn : pedal.lampOff)
+        picture->draw(g, pedal.lamp);
+    g.setFont(pedal.fontOfButtons());
+    drawOnPedal(g, pedal.lettersOfSwitch(), "On", pedal.slideSwitch->wordOfLamp, juce::Justification::centred);
 }
 
 void drawTouched(juce::Graphics& g, const PedalLetters& letters, juce::Rectangle<int> field, bool isHeld)

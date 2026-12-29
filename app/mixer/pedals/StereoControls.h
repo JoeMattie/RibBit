@@ -3,6 +3,7 @@
 #include "../../controls/Tooltips.h"
 #include "PedalParts.h"
 #include "PedalDesign.h"
+#include "StereoReadout.h"
 
 #include <array>
 #include <vector>
@@ -19,11 +20,14 @@ struct StereoArt {
     std::array<std::optional<PedalPicture>, 5> dials; // By DialHeight. Empty for `in`, which is on the body.
     PedalPicture ringOfDial, ringOfPad;               // These are lights, and so are the keys.
     std::array<PedalPicture, 4> heldSides; // Of the pad: right, down, left and up.
-    std::array<PedalPicture, 7> keys;
+    std::array<PedalPicture, 9> keys;
     PedalPicture view;
+    juce::Colour light; // Of the points on the screen.
 };
 
-// One of the seven keys. It is the slider of its setting, but a press only chooses that. The dial, the pad and the
+juce::Font fontOfKeys();
+
+// One of the nine keys. It is the slider of its setting, but a press only chooses that. The dial, the pad and the
 // wheel change the one that is chosen, and the arrow keys the one with the keyboard, which is the same.
 class StereoKey final : public SliderBox {
 public:
@@ -70,6 +74,7 @@ private:
     juce::Font fontOfWord() const;
 
     const StereoArt& art;
+    const juce::String word; // On the pedal. A long name has a shorter one.
     bool isChosen = false;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(StereoKey)
@@ -212,16 +217,20 @@ public:
     void show(const Effect&) override;
     void showView(ViewOfPumper) override;
     void glow(float strength) override;
+    void flash(float strength) override { drum.flash(strength); }
     void nameWith(const juce::String& place) override { view.setTitle(place + " " + view.getName()); }
     void forgetInput() override;
     void paintBelowScreen(juce::Graphics& g) const override { dial.paintBelowScreen(g); }
     juce::String howToChange(const juce::String& usual) const override;
+
+    void paint(juce::Graphics&) override;
 
     StereoKey& chosen() const;
 
     StereoDial dial{*art, [this]() -> StereoKey& { return chosen(); }};
     StereoPad pad{*art};
     StereoView view{*art};
+    StereoReadout drum{StereoReadout::Picture::drum, *art}, curve{StereoReadout::Picture::curve, *art};
     StereoValue value{*art, [this]() -> StereoKey& { return chosen(); }};
 
 private:

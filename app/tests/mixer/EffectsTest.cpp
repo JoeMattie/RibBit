@@ -27,14 +27,15 @@ struct EffectsRig : MixerRig {
     }
 };
 
-const juce::StringArray settingNames{"Left", "Right", "Repeats", "High cut", "Volume"};
+const juce::StringArray settingNames{"Left", "Right", "Repeats", "High cut", "Tape", "Duck", "Volume"};
 const juce::StringArray reverbSettingNames{"Length", "Gap", "Low cut", "High cut", "Volume"};
 const juce::StringArray compressorSettingNames{"Threshold", "Ratio", "Attack", "Release",
                                                "Gain",      "Mix",   "Sidechain"};
 const juce::StringArray tubeDriveSettingNames{"Drive", "Tone", "Volume"};
-const juce::StringArray ampSettingNames{"Gain", "Bass", "Mid", "Treble", "Volume"};
+const juce::StringArray ampSettingNames{"Gain", "Bass", "Mid", "Sweet spot", "Treble", "Volume"};
 const juce::StringArray fuzzSettingNames{"Drive", "Fuzz", "Tone", "Volume"};
-const juce::StringArray pumperSettingNames{"Depth", "Attack", "Hold", "Release", "Shape", "Shift"}; // Beside Speed.
+const juce::StringArray pumperSettingNames{"Depth", "Attack", "Hold",      "Release",
+                                           "Shape", "Shift",  "Sidechain", "Bass only"}; // Beside Speed.
 const juce::StringArray gateSettingNames{"Threshold", "Attack", "Hold", "Release"};
 const juce::StringArray tremoloSettingNames{"Speed", "Depth", "Shape", "Stereo"};
 
@@ -69,6 +70,8 @@ TEST_CASE("a new song has a delay in FX 1, and no track sends anything")
     CHECK(says("Right") == "3 steps");
     CHECK(says("Repeats") == "30%");
     CHECK(says("High cut") == "4 kHz");
+    CHECK(says("Tape") == "0%");
+    CHECK(says("Duck") == "0%");
     CHECK(says("Volume") == "70%");
 }
 
@@ -133,8 +136,31 @@ TEST_CASE("each setting changes only what it is called")
     expected.highCut = HighCut{HighCut::highest};
     CHECK(dragUp("High cut") == expected);
     expected = {};
+    expected.tape = TapeAmount{TapeAmount::highest};
+    CHECK(dragUp("Tape") == expected);
+    expected = {};
+    expected.duck = DuckAmount{DuckAmount::highest};
+    CHECK(dragUp("Duck") == expected);
+    expected = {};
     expected.volume = Volume{Volume::highest};
     CHECK(dragUp("Volume") == expected);
+}
+
+TEST_CASE("the button for Ping-pong switches it on and off, and Undo takes that back")
+{
+    EffectsRig rig;
+    auto& button = test::find<juce::Button>(*rig.panel, "FX 1 Delay Ping-pong");
+    CHECK(rig.isShown(button));
+    rig.press(button);
+    CHECK(rig.delay() == Delay{.pingPong = true});
+    CHECK(button.getToggleState());
+    CHECK(rig.setting(1, "Right").getTooltip().contains("from each echo on the left side to the next one"));
+    rig.press(button);
+    CHECK(rig.delay() == Delay{});
+    rig.app.workspace.undo();
+    rig.deliverChanges();
+    CHECK(rig.delay().pingPong);
+    CHECK(button.getToggleState());
 }
 
 TEST_CASE("the times of a delay and the Speed of a tremolo go from a quarter of a step to 16 steps, each with the "
@@ -708,13 +734,39 @@ TEST_CASE("an amp from the list of the plus has its usual settings, and Undo tak
         CHECK(rig.isShown(rig.setting(6, name, "Amp")));
         texts.add(textOf(rig.setting(6, name, "Amp")));
     }
-    CHECK(texts.joinIntoString(", ") == "50%, 50%, 50%, 50%, 0.0 dB");
+    CHECK(texts.joinIntoString(", ") == "50%, 50%, 50%, 525 Hz, 50%, 0.0 dB");
 
     rig.app.workspace.undo();
     rig.deliverChanges();
     CHECK(rig.effect(6) == Effect{NoEffect{}});
     CHECK(rig.plus(6).isVisible());
     CHECK_FALSE(rig.isShown(rig.setting(6, "Gain", "Amp")));
+}
+
+TEST_CASE("Sweet spot goes from 150 Hz to 4 kHz, and a hand and a double click find back to where it began")
+{
+    EffectsRig rig;
+    rig.add("Amp", 2);
+    auto& box = rig.setting(2, "Sweet spot", "Amp");
+    CHECK(box.getTooltip().contains("Which middle tones Mid makes louder or quieter."));
+    FaderMouse mouse{box};
+    const auto turn = [&](int notches) {
+        mouse.turnWheel(notches);
+        rig.deliverChanges();
+        return textOf(box);
+    };
+    CHECK(turn(1) == "580 Hz");
+    CHECK(turn(-1) == "525 Hz");
+    CHECK(rig.effect(2) == Effect{Amp{}});
+    CHECK(turn(-1) == "470 Hz");
+    CHECK(turn(1) == "525 Hz");
+    CHECK(turn(-100) == "150 Hz");
+    CHECK(rig.effect(2) == Effect{Amp{.sweetSpot = AmpSweetSpot{150}}});
+    CHECK(turn(100) == "4 kHz");
+    CHECK(rig.effect(2) == Effect{Amp{.sweetSpot = AmpSweetSpot{4000}}});
+    mouse.doubleClick();
+    rig.deliverChanges();
+    CHECK(rig.effect(2) == Effect{Amp{}});
 }
 
 TEST_CASE("each setting of an amp changes only what it is called, and one drag is one step to undo")
@@ -744,6 +796,9 @@ TEST_CASE("each setting of an amp changes only what it is called, and one drag i
     expected.mid = AmpMid{100};
     check("Mid", "100%", expected);
     expected = before;
+    expected.sweetSpot = AmpSweetSpot{4000};
+    check("Sweet spot", "4 kHz", expected);
+    expected = before;
     expected.treble = AmpTreble{100};
     check("Treble", "100%", expected);
     expected = before;
@@ -765,7 +820,7 @@ TEST_CASE("a fuzz from the list of the plus has its usual settings, and Undo tak
         CHECK(rig.isShown(rig.setting(6, name, "Fuzz")));
         texts.add(textOf(rig.setting(6, name, "Fuzz")));
     }
-    CHECK(texts.joinIntoString(", ") == "70%, 30%, 60%, 0.0 dB");
+    CHECK(texts.joinIntoString(", ") == "60%, 0%, 50%, 0.0 dB");
 
     rig.app.workspace.undo();
     rig.deliverChanges();
@@ -783,7 +838,7 @@ TEST_CASE("each setting of a fuzz changes only what it is called, and one drag i
     const auto check = [&](const juce::String& name, const juce::String& text, const Fuzz& expected) {
         CAPTURE(name);
         auto& box = rig.setting(1, name, "Fuzz");
-        FaderMouse{box}.drag(-500.0f);
+        FaderMouse{box}.dragBy({500.0f, 0.0f}); // It lies on its pedal.
         rig.deliverChanges();
         CHECK(rig.effect(1) == Effect{expected});
         CHECK(textOf(box) == text);
@@ -952,7 +1007,7 @@ TEST_CASE("a pumper from the list of the plus has its usual settings, and Undo t
         CHECK(rig.isShown(rig.setting(6, name, "Pumper")));
         texts.add(textOf(rig.setting(6, name, "Pumper")));
     }
-    CHECK(texts.joinIntoString(", ") == "4 steps, 70%, 2%, 0%, 60%, 50%, 0%");
+    CHECK(texts.joinIntoString(", ") == "4 steps, 70%, 2%, 0%, 60%, 50%, 0%, Off, Off");
     CHECK(speedOf(rig, 6).getParentComponent()->getDescription() == note);
 
     rig.app.workspace.undo();
@@ -1298,7 +1353,7 @@ TEST_CASE("every box lies in its part of the mixer, and none covers another")
         for (std::size_t one = 0; one < places.size(); ++one) {
             CAPTURE(places[one].toString());
             CHECK(part.getLocalBounds().contains(places[one]));
-            CHECK(places[one].getHeight() >= 20);
+            CHECK(places[one].getHeight() >= 19); // The rows of the fuzz are the lowest.
             for (std::size_t other = one + 1; other < places.size(); ++other)
                 CHECK_FALSE(places[one].intersects(places[other]));
         }
@@ -1309,8 +1364,8 @@ TEST_CASE("every box lies in its part of the mixer, and none covers another")
     // columns lead to their racks.
     constexpr int inTracks = trackCount * (effectPlaceCount + 4), inGroups = rowCount * (groupPlaceCount + 4);
     CHECK(check(rig.board()) == inTracks + inGroups + 2 + masterPlaceCount + effectPlaceCount + rowCount + 2);
-    // A delay with a glass, a reverb with Sync and a glass, a fuzz, a tremolo with Sync, a filter with three types and
-    // a glass, a tube drive, a gate, and a compressor with its glass and Edit. Each has On and Remove.
+    // A delay with Ping-pong and a glass, a reverb with Sync and a glass, a fuzz, a tremolo with Sync, a filter with
+    // three types and a glass, a tube drive, a gate, and a compressor with its glass and Edit. Each has On and Remove.
     auto& allOnShelf = *test::find<mixer::EffectCard>(*rig.panel, "FX 1").getParentComponent();
-    CHECK(check(allOnShelf) == 8 + 9 + 6 + 7 + 9 + 5 + 6 + 11);
+    CHECK(check(allOnShelf) == 11 + 9 + 6 + 7 + 9 + 5 + 6 + 11);
 }

@@ -100,6 +100,7 @@ bool haveSameNotes(const Song& before, Song after)
     after.trackGroups = before.trackGroups;
     after.effects = before.effects;
     after.effectGoals = before.effectGoals;
+    after.effectsTurnedAround = before.effectsTurnedAround;
     after.masterEffects = before.masterEffects;
     after.masterVolume = before.masterVolume;
     for (std::size_t index = 0; index < after.instruments.size(); ++index) {

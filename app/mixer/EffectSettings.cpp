@@ -6,7 +6,9 @@
 #include "FilterView.h"
 #include "SentView.h"
 #include "WavePicture.h"
+#include "core/model/EffectGoals.h"
 #include "pedals/BoardEq.h"
+#include "pedals/ConsoleFuzz.h"
 #include "pedals/DinerTremolo.h"
 #include "pedals/GlassDelay.h"
 #include "pedals/GrandTouringAmp.h"
@@ -135,6 +137,15 @@ struct Notches {
     static constexpr double range = static_cast<double>(Frequency::highest) / Frequency::lowest;
 };
 
+// The one with which the effect comes is a notch too, so that a hand finds back to it.
+template <auto member>
+int frequencyAt(int notch)
+{
+    constexpr auto usual = decltype(kindWith(member)){}.*member;
+    using Scale = Notches<decltype(valueIn(member))>;
+    return notch == Scale::of(usual) ? usual.value() : Scale::frequencyAt(notch);
+}
+
 template <auto member>
 EffectSetting frequency(const char* id, const char* name, const char* explanation)
 {
@@ -148,8 +159,8 @@ EffectSetting frequency(const char* id, const char* name, const char* explanatio
         0,
         Scale::highest(),
         [](const Effect& effect) { return Scale::of(std::get<Kind>(effect).*member); },
-        [](Effect& effect, int notch) { std::get<Kind>(effect).*member = Value{Scale::frequencyAt(notch)}; },
-        [](int notch) { return hertzText(Scale::frequencyAt(notch)); }};
+        [](Effect& effect, int notch) { std::get<Kind>(effect).*member = Value{frequencyAt<member>(notch)}; },
+        [](int notch) { return hertzText(frequencyAt<member>(notch)); }};
     // The point in the large view of a filter goes to every frequency.
     result.exactText = [](const Effect& effect) { return hertzText((std::get<Kind>(effect).*member).value()); };
     return result;
@@ -205,19 +216,43 @@ EffectSetting duration(const char* id, const char* name, const char* explanation
 
 EffectKind delay()
 {
+    auto left = stepLength<&Delay::left>(
+        "left", "Left", "The time from a sound to its echo on the left side. Four steps are one beat");
+    left.explanationNow = [](const Effect& effect) -> juce::String {
+        return std::get<Delay>(effect).pingPong
+                   ? "The time from a sound to its first echo, which is on the left side, and from each echo on the "
+                     "right side to the next one. Four steps are one beat."
+                   : "The time from a sound to its echo on the left side. Four steps are one beat.";
+    };
+    auto right = stepLength<&Delay::right>(
+        "right", "Right", "The time from a sound to its echo on the right side. Four steps are one beat");
+    right.explanationNow = [](const Effect& effect) -> juce::String {
+        return std::get<Delay>(effect).pingPong
+                   ? "The time from each echo on the left side to the next one, which is on the right side. Four steps "
+                     "are one beat."
+                   : "The time from a sound to its echo on the right side. Four steps are one beat.";
+    };
+    const EffectButton pingPong{"ping_pong", "Ping-pong", "Ping-pong",
+                                "On, each echo jumps to the other side, and the first one is on the left. Off, each "
+                                "side has echoes of its own."};
     EffectKind result{
         "Delay",
         Delay{},
         {
-            {{stepLength<&Delay::left>(
-                "left", "Left", "The time from a sound to its echo on the left side. Four steps are one beat")}},
-            {{stepLength<&Delay::right>(
-                "right", "Right", "The time from a sound to its echo on the right side. Four steps are one beat")}},
+            {{left}},
+            {{right}, {pingPong}},
             {{setting<&Delay::repeats>("repeats", "Repeats",
                                        "How loud each echo is compared with the one before it. At 0% there is only one",
                                        percent)}},
             {{frequency<&Delay::highCut>("high_cut", "High cut",
                                          "Makes everything above this quieter, and more so with each echo")}},
+            {{setting<&Delay::tape>("tape", "Tape",
+                                    "How worn the tape is that the echoes come from. They wobble and get rounder, and "
+                                    "more so with each echo",
+                                    percent)}},
+            {{setting<&Delay::duck>(
+                "duck", "Duck", "How much the echoes step back while somebody plays. They come up in the gaps",
+                percent)}},
             {{setting<&Delay::volume>("volume", "Volume", "How loud the echoes are", percent)}},
         }};
     result.width = glassDelayWidth;
@@ -434,6 +469,9 @@ EffectKind amp()
                 "bass", "Bass", "How much of the low tones there is. More of it also growls more", percent)}},
             {{setting<&Amp::mid>(
                 "mid", "Mid", "How much of the middle tones there is. Less of it sounds hollow", percent)}},
+            {{frequency<&Amp::sweetSpot>(
+                "sweet_spot", "Sweet spot",
+                "Which middle tones Mid makes louder or quieter. With Mid at 50%, it changes nothing")}},
             {{setting<&Amp::treble>("treble", "Treble",
                                     "How much of the high tones there is. More of it takes a little from Bass and Mid",
                                     percent)}},
@@ -442,25 +480,30 @@ EffectKind amp()
         },
         "Tracks go through this effect"};
     kind.width = grandTouringAmpWidth;
+    kind.onlyModel = "British crunch";
     kind.pedal = grandTouringAmp;
     return kind;
 }
 
 EffectKind fuzz()
 {
-    return {
+    EffectKind kind{
         "Fuzz",
         Fuzz{},
         {
-            {{setting<&Fuzz::drive>(
-                "drive", "Drive", "How hard the sound is cut off. At 0%, it stays as it was", percent)}},
-            {{setting<&Fuzz::fuzz>(
-                "fuzz", "Fuzz", "From tight to torn. With more of it, a fading note spits and breaks off", percent)}},
-            {{setting<&Fuzz::tone>("tone", "Tone", "How bright the buzz is", percent)}},
+            {{setting<&Fuzz::drive>("drive", "Drive",
+                                    "How thick the sound is, and how long it holds a note. At 0%, it stays as it was",
+                                    percent)}},
+            {{setting<&Fuzz::fuzz>("fuzz", "Fuzz", "From smooth to torn", percent)}},
+            {{setting<&Fuzz::tone>(
+                "tone", "Tone", "From dark to bright. Halfway, the tones in the middle are quieter", percent)}},
             {{setting<&Fuzz::volume>("volume", "Volume",
                                      "How loud it comes out. More Drive alone hardly makes it louder", gainText)}},
         },
         "Tracks go through this effect"};
+    kind.width = consoleFuzzWidth;
+    kind.pedal = consoleFuzz;
+    return kind;
 }
 
 // It is in steps, or in hertz without Sync. Each has an amount of its own, as the gap of a reverb.
@@ -477,6 +520,44 @@ EffectRow pumperSpeed()
     return {{inSteps, inHertz}, {sync}};
 }
 
+// Off, or below one of these, which are about equally far apart for the ear. A song from elsewhere can have any other
+// one.
+constexpr std::array topsOfBass{60,  65,  70,  75,  80,  85,  90,  95,  100, 110, 120, 130, 140, 150, 160, 170, 180,
+                                190, 200, 220, 240, 260, 280, 300, 320, 340, 360, 380, 400, 420, 440, 460, 480, 500};
+
+std::optional<PumperBass> bassAt(int place)
+{
+    if (place == 0)
+        return std::nullopt;
+    return PumperBass{topsOfBass[static_cast<size_t>(place - 1)]};
+}
+
+juce::String belowOrOff(std::optional<PumperBass> bass)
+{
+    return bass ? "below " + hertzText(bass->value()) : juce::String{"Off"};
+}
+
+EffectSetting pumperBass()
+{
+    EffectSetting result{
+        "bass_only",
+        "Bass only",
+        "Only the tones below this go down in each dip",
+        0,
+        static_cast<int>(topsOfBass.size()),
+        [](const Effect& effect) {
+            const auto bass = std::get<Pumper>(effect).bassOnly;
+            if (!bass)
+                return 0;
+            const auto distance = [bass](int top) { return std::abs(top - bass->value()); };
+            return 1 + static_cast<int>(std::ranges::min_element(topsOfBass, {}, distance) - topsOfBass.begin());
+        },
+        [](Effect& effect, int place) { std::get<Pumper>(effect).bassOnly = bassAt(place); },
+        [](int place) { return belowOrOff(bassAt(place)); }};
+    result.exactText = [](const Effect& effect) { return belowOrOff(std::get<Pumper>(effect).bassOnly); };
+    return result;
+}
+
 EffectKind pumper()
 {
     EffectKind result{
@@ -489,9 +570,7 @@ EffectKind pumper()
                 "plays. At 100% there is silence",
                 percent)}},
             pumperSpeed(),
-            {{setting<&Pumper::attack>("attack", "Attack",
-                                       "How long the sound takes to go down, in percent of the time from one dip to "
-                                       "the next. Without Shift, it is down exactly on the beat",
+            {{setting<&Pumper::attack>("attack", "Attack", "How long the sound takes to go down in each dip",
                                        percent)}},
             {{setting<&Pumper::hold>(
                 "hold", "Hold", "How long the sound stays down, in percent of the time from one dip to the next",
@@ -504,10 +583,11 @@ EffectKind pumper()
                                       "How the sound comes back. At 0% most of it comes early, at 100% most of it "
                                       "comes late",
                                       percent)}},
-            {{setting<&Pumper::shift>("shift", "Shift",
-                                      "Moves each dip against the beat, in percent of the time from one dip to the "
-                                      "next. Below 0% it comes earlier",
+            {{setting<&Pumper::shift>("shift", "Shift", "How much later each dip comes. Below 0% it comes earlier",
                                       signedPercent)}},
+            {{setting<&Pumper::sidechain>("sidechain", "Sidechain",
+                                          "The track whose notes start the dips, also while muted", trackOrOff)}},
+            {{pumperBass()}},
         },
         "Tracks go through this effect"};
     result.width = stereoPumperWidth;
@@ -640,9 +720,12 @@ bool fits(const PedalDesign& design, const EffectKind& kind)
     const bool hasButtonPictures = std::ranges::all_of(design.buttons, [&design](const auto& button) {
         return button.pictures != nullptr || (design.buttonOn.has_value() && design.buttonOff.has_value());
     });
-    const bool canBeDrawn = design.paintScreen != nullptr && design.paintName != nullptr;
+    const bool hasWholeLever = !design.lever || (design.lever->pictures.size() > 1 && design.lever->way > 0);
+    const bool hasNameForList = !design.list || (kind.onlyModel != nullptr && design.list->paintName != nullptr);
+    const bool canBeDrawn =
+        design.paintScreen != nullptr && design.paintName != nullptr && hasWholeLever && hasNameForList;
     return (design.makeParts != nullptr || hasEachSlider) && design.buttons.size() == buttons && hasButtonPictures &&
-           canBeDrawn && (kind.makeLargeView == nullptr || !design.glass.isEmpty());
+           canBeDrawn && design.hasSwitch() && (kind.makeLargeView == nullptr || !design.glass.isEmpty());
 }
 
 std::shared_ptr<const PedalDesign> pedalOf(const EffectKind& kind)
@@ -673,6 +756,18 @@ const EffectKind* kindOf(const Effect& effect)
     const auto kind = std::find_if(kinds.begin(), kinds.end(),
                                    [&effect](const EffectKind& each) { return each.usual.index() == effect.index(); });
     return kind == kinds.end() ? nullptr : &*kind;
+}
+
+const char* whatTracksDoIn(const Song& song, int place)
+{
+    const auto& effect = song.effects.at(static_cast<size_t>(place));
+    const auto* kind = kindOf(effect);
+    if (kind == nullptr)
+        return "";
+    const bool isSent = isOnSend(song, place);
+    if (isSent == isUsuallyOnSend(effect))
+        return kind->note;
+    return isSent ? "A copy of the tracks goes through this effect" : "Tracks go through this effect";
 }
 
 juce::String shortNameOf(const Effect& effect)

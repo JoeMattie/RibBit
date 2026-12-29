@@ -13,9 +13,10 @@
 
 namespace iconsequence {
 
-/// What comes out of an EQ or a filter that is on screen: all its tracks together, each by its amount. It is for a
-/// picture, so the sound thread writes on without a look at who reads. A reader that is very late gets a mix of old and
-/// new sound. While nobody watches, all this costs the sound thread one look at one number for each place in a block.
+/// What comes out of an EQ, a filter or a pumper that is on screen: all its tracks together, each by its amount. It is
+/// for a picture, so the sound thread writes on without a look at who reads. A reader that is very late gets a mix of
+/// old and new sound. While nobody watches, all this costs the sound thread one look at one number for each place in a
+/// block.
 class WatchedSound {
 public:
     /// The most that copyNewest() can give. The memory holds more, so that nothing is written over while it is copied.
@@ -52,8 +53,7 @@ private:
     std::uint64_t watchedSince = 0; ///< Screen's thread only.
 };
 
-/// Where the sound of one EQ or filter goes in this block. A large view and a pedal can show the same one. Sound
-/// thread.
+/// Where the sound of one of these goes in this block. A large view and a pedal can show the same one. Sound thread.
 class SoundToScreen {
 public:
     SoundToScreen() = default; ///< To nobody.
@@ -67,7 +67,7 @@ private:
     Watchers watchers{};
 };
 
-/// Every picture of what comes out of the EQs and filters of one song.
+/// Every picture of what comes out of the EQs, filters and pumpers of one song.
 class WatchedSounds {
 public:
     WatchedSound inLargeView;

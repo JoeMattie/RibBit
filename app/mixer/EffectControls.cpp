@@ -21,7 +21,6 @@ EffectControls::EffectControls(const EffectKind& kindToShow, const juce::String&
       parts(pedal != nullptr && pedal->makeParts != nullptr ? pedal->makeParts() : nullptr)
 {
     setTitle(title);
-    setNote(kind.note);
     setInterceptsMouseClicks(pedal == nullptr, true); // They cover all of a pedal, and its card has the hint.
     if (parts != nullptr)
         addAndMakeVisible(*parts);
@@ -37,6 +36,20 @@ EffectControls::EffectControls(const EffectKind& kindToShow, const juce::String&
         for (const auto& button : row.buttons)
             add(button);
     }
+    if (pedal != nullptr && pedal->list)
+        addOnlyModel();
+}
+
+// There is nothing to choose yet. A slider needs two amounts all the same.
+void EffectControls::addOnlyModel()
+{
+    const SliderBox::Range range{0, 1, 0};
+    onlyModel = std::make_unique<ListScreen>(
+        "Model", range, [name = kind.onlyModel](int) { return juce::String{name}; }, pedal);
+    onlyModel->setTitle(getTitle() + " Model");
+    onlyModel->setEnabled(false);
+    onlyModel->explain("Which amplifier it sounds like. There is only one at the moment.");
+    addAndMakeVisible(*onlyModel);
 }
 
 void EffectControls::setNote(const juce::String& text)
@@ -182,6 +195,8 @@ void EffectControls::show(const Effect& effect)
         for (const auto& button : row.buttons)
             light(nextButton++, isLit(button, effect));
     }
+    if (onlyModel != nullptr)
+        onlyModel->showEffectOn(isSwitchedOn(effect));
     if (parts != nullptr)
         parts->show(effect);
 }
@@ -263,6 +278,8 @@ void EffectControls::resized()
                 each->setBounds(static_cast<PedalSlider*>(each)->place().field);
         for (int button = 0; button < buttons.size(); ++button)
             buttons[button]->setBounds(pedal->buttons[static_cast<size_t>(button)].field);
+        if (onlyModel != nullptr)
+            onlyModel->setBounds(pedal->list->field);
         return;
     }
     auto area = getLocalBounds();

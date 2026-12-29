@@ -49,6 +49,8 @@ struct Playing {
         : song(std::move(songToPlay)), starts(startsOfPatterns(song)), settings(asHeard(filter))
     {
         sequencer.setDirection(direction);
+        wobble.follow(settings, sequencer.stepLength(song));
+        wobble.arrive();
     }
 
     Octaves play(int frames, int mostFrames = 512)

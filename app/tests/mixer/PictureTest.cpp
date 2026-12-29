@@ -157,6 +157,66 @@ Song songForLargeViews()
     return song;
 }
 
+// A single kick that goes into a delay in FX 1. The clock is made up, so a step takes five pictures of the page.
+struct DelayThatPlays {
+    DelayThatPlays(const Delay& delay, juce::String nameOfPictures) : name(std::move(nameOfPictures))
+    {
+        Song song = songForLargeViews();
+        song.tempo = Tempo{60};
+        for (int number = 0; number < 2; ++number)
+            for (int step = 1; step < stepCount; ++step)
+                song.patterns[static_cast<size_t>(number)].at({0, step}) = Slot{};
+        song.effects = {delay, Reverb{}, Compressor{}, TubeDrive{}};
+        song.tracks[0].sends[0] = Volume{100};
+        song.tracks[1].sends[0] = Volume{0};
+        REQUIRE(rig.app.workspace.openSong(song).ok());
+        page.setSize(1280, 800);
+        buttonWithText(page, "Mixer").onClick();
+        auto& panel = partOf<MixerPanel>(page);
+        panel.clock = [this] { return now; };
+        panel.showsLessMovement = [] { return false; }; // Whatever this computer is set to.
+    }
+
+    void playOn(int pictures)
+    {
+        std::vector<float> left(2400), right(left.size());
+        for (int each = 0; each < pictures; ++each) {
+            rig.app.engine.process(left.data(), right.data(), static_cast<int>(left.size()), now);
+            rig.model.refreshHeardPlayhead();
+            now += std::chrono::milliseconds{50};
+            test::letTimeGoBy(60);
+        }
+        rig.deliverChanges();
+    }
+
+    // Gives the tube of the pedal.
+    juce::Image keep(const juce::String& moment)
+    {
+        for (const auto& size : {juce::Point{960, 600}, juce::Point{1280, 800}}) {
+            page.setSize(size.x, size.y);
+            keepToLookAt(page, name + moment + "-" + juce::String(size.x) + "x" + juce::String(size.y));
+        }
+        auto& pedal = test::find<mixer::EffectCard>(page, "FX 1");
+        keepToLookAt(pedal, name + moment, 4.0f);
+        return pedal.createComponentSnapshot(mixer::glassDelay()->screen);
+    }
+
+    AppLook look;
+    juce::String name;
+    test::Rig rig;
+    PageView page{rig.model};
+    LiveEngine::Clock::time_point now = LiveEngine::Clock::now();
+};
+
+int brightPixelsOf(const juce::Image& picture)
+{
+    int bright = 0;
+    for (int y = 0; y < picture.getHeight(); ++y)
+        for (int x = 0; x < picture.getWidth(); ++x)
+            bright += picture.getPixelAt(x, y).getBrightness() > 0.85f ? 1 : 0;
+    return bright;
+}
+
 constexpr double canBeRead = 4.5; // Between two colours, each of them filling whole pixels.
 // A thin stroke of a letter that fills no pixel is paler than its colour. How pale depends on the font of the system
 // and on where between the pixels the letter happens to stand. In its own size this much has to be left of it.
@@ -343,57 +403,36 @@ TEST_CASE("pictures of a tube drive while a song plays, at a kick and before the
 
 TEST_CASE("pictures of a delay while a song plays, when two echoes are heard and when none is")
 {
-    AppLook look;
-    test::Rig rig;
-    PageView page{rig.model};
-    Song song = songForLargeViews();
-    song.tempo = Tempo{60};
-    for (int number = 0; number < 2; ++number)
-        for (int step = 1; step < stepCount; ++step) // One kick and then nothing, so that one can follow it.
-            song.patterns[static_cast<size_t>(number)].at({0, step}) = Slot{};
-    song.effects = {Delay{.left = EchoSteps{4}, .right = EchoSteps{6}, .repeats = Repeats{70}}, Reverb{}, Compressor{},
-                    TubeDrive{}};
-    song.tracks[0].sends[0] = Volume{100};
-    song.tracks[1].sends[0] = Volume{0};
-    REQUIRE(rig.app.workspace.openSong(song).ok());
-    page.setSize(1280, 800);
-    buttonWithText(page, "Mixer").onClick();
-    auto now = LiveEngine::Clock::now();
-    partOf<MixerPanel>(page).clock = [&now] { return now; };
-    const auto playOn = [&](int pictures) {
-        std::vector<float> left(2400), right(left.size());
-        for (int each = 0; each < pictures; ++each) {
-            rig.app.engine.process(left.data(), right.data(), static_cast<int>(left.size()), now);
-            rig.model.refreshHeardPlayhead();
-            now += std::chrono::milliseconds{50};
-            test::letTimeGoBy(60);
-        }
-        rig.deliverChanges();
-    };
-    const auto keep = [&](const juce::String& moment) {
-        for (const auto& size : {juce::Point{960, 600}, juce::Point{1280, 800}}) {
-            page.setSize(size.x, size.y);
-            keepToLookAt(page, "delay-" + moment + "-" + juce::String(size.x) + "x" + juce::String(size.y));
-        }
-        auto& pedal = test::find<mixer::EffectCard>(page, "FX 1");
-        keepToLookAt(pedal, "delay-" + moment, 4.0f);
-        return pedal.createComponentSnapshot(mixer::glassDelay()->screen);
-    };
-    const auto atRest = keep("at-rest");
-    rig.app.workspace.togglePlay();
-    playOn(64); // A step has 5 of these pictures. After 12 steps, one hears the third echo left and the second right.
-    const auto loud = keep("loud");
-    playOn(13); // The next one comes after 16 steps.
-    const auto quiet = keep("quiet");
-    const auto brightPixelsOf = [](const juce::Image& picture) {
-        int bright = 0;
-        for (int y = 0; y < picture.getHeight(); ++y)
-            for (int x = 0; x < picture.getWidth(); ++x)
-                bright += picture.getPixelAt(x, y).getBrightness() > 0.85f ? 1 : 0;
-        return bright;
-    };
+    DelayThatPlays play{{.left = EchoSteps{4}, .right = EchoSteps{6}, .repeats = Repeats{70}}, "delay-"};
+    const auto atRest = play.keep("at-rest");
+    play.rig.app.workspace.togglePlay();
+    play.playOn(64); // After 12 steps, one hears the third echo left and the second right.
+    const auto loud = play.keep("loud");
+    play.playOn(13); // The next one comes after 16 steps.
+    const auto quiet = play.keep("quiet");
     CHECK(brightPixelsOf(atRest) > brightPixelsOf(loud));
     CHECK(brightPixelsOf(loud) > brightPixelsOf(quiet) + 10);
+}
+
+TEST_CASE("pictures of a delay with Ping-pong, Tape and Duck while a song plays, on the pedal and in the large view")
+{
+    DelayThatPlays play{{.left = EchoSteps{3},
+                         .right = EchoSteps{5},
+                         .repeats = Repeats{70},
+                         .duck = DuckAmount{60},
+                         .pingPong = true,
+                         .tape = TapeAmount{40}},
+                        "ping-pong-"};
+    play.keep("at-rest");
+    play.rig.app.workspace.togglePlay();
+    play.playOn(44); // After 8 steps, one hears the first echo right.
+    play.keep("right");
+    play.playOn(15); // After 11 steps, the second one left.
+    play.keep("left");
+    test::find<juce::Button>(play.page, "Edit FX 1").onClick();
+    test::letTimeGoBy(300);
+    play.playOn(25); // After 16 steps, the second one right.
+    play.keep("large");
 }
 
 TEST_CASE("pictures of a delay with parts of a step, on its pedal and in its large view")
@@ -434,7 +473,11 @@ TEST_CASE("pictures of the mixer with an amp in the rack and one on Master")
     test::Rig rig;
     PageView page{rig.model};
     REQUIRE(rig.app.workspace.openSong(songToMix()).ok());
-    const Amp dirty{.gain = AmpGain{70}, .bass = AmpBass{55}, .mid = AmpMid{35}, .treble = AmpTreble{60}};
+    const Amp dirty{.gain = AmpGain{70},
+                    .bass = AmpBass{55},
+                    .mid = AmpMid{35},
+                    .treble = AmpTreble{60},
+                    .sweetSpot = AmpSweetSpot{920}};
     Amp quiet = dirty;
     quiet.volume = AmpVolume{-24}; // In half decibels.
     for (const auto& command :
@@ -457,13 +500,31 @@ TEST_CASE("pictures of the mixer with an amp in the rack and one on Master")
     }
     page.setSize(1280, 800);
     keepToLookAt(page, "mixer-amp-sharp-screen", 2.0f);
-    test::find<juce::Button>(page, "Show Master 4 Grand Touring (Amp)").onClick(); // Until then, the effects of Master have no size.
-    test::letTimeGoBy(300);
+    const auto keepShown = [&page](const juce::String& link, const juce::String& name) {
+        for (const auto& size : {juce::Point{960, 600}, juce::Point{1280, 800}}) {
+            page.setSize(size.x, size.y);
+            test::find<juce::Button>(page, link).onClick();
+            test::letTimeGoBy(1000);
+            keepToLookAt(page, "mixer-amp-" + name + "-" + juce::String(size.x) + "x" + juce::String(size.y));
+        }
+    };
+    keepShown("Show FX 3 Grand Touring (Amp), off", "off");
+    keepShown("Show Master 4 Grand Touring (Amp)", "on-master"); // Until then, the effects of Master have no size.
     keepAlone("Master 4", "amp-on-master", -27); // About in the middle of its dial.
-    keepToLookAt(page, "mixer-amp-on-master-1280x800");
+    REQUIRE(rig.app.workspace.change(setMasterEffect(3, Amp{.isOn = false})));
+    test::deliverMessages();
+    keepShown("Show Master 4 Grand Touring (Amp), off", "off-on-master");
+
+    test::HiddenWindow window{page};
+    auto& lever = test::find<mixer::FootSwitch>(page, "Master 4 on");
+    window.pressAt(lever, {12, 33}, 1000);
+    window.dragTo(lever, {12, 21}, 1010); // Not quite to the middle.
+    keepToLookAt(page, "mixer-amp-lever-in-hand-1280x800");
+    keepToLookAt(test::find<mixer::EffectCard>(page, "Master 4"), "amp-lever-in-hand", 4.0f);
+    window.releaseAt(lever, {12, 21}, 1020);
 }
 
-TEST_CASE("pictures of the column of FX 1 to 8")
+TEST_CASE("pictures of the places of effects in all columns, with effects that are on and off")
 {
     AppLook look;
     test::Rig rig;
@@ -472,7 +533,11 @@ TEST_CASE("pictures of the column of FX 1 to 8")
     const int last = firstPlaceOf(Rack::group4) + 3; // It has the longest name.
     for (const auto& command :
          {setEffect(0, Tremolo{.isOn = false}), setEffect(1, Compressor{}), setEffect(2, Reverb{}),
-          setEffect(3, Tremolo{}), setEffectAt(last, Eq{}), setMasterEffect(0, Eq{}), setMasterEffect(1, Tremolo{})})
+          setEffect(3, Tremolo{}), setEffectAt(firstPlaceOf(Rack::group1), Compressor{}),
+          setEffectAt(firstPlaceOf(Rack::group2), TrackFilter{}),
+          setEffectAt(firstPlaceOf(Rack::group2) + 1, Tremolo{}),
+          setEffectAt(firstPlaceOf(Rack::group2) + 2, Pumper{.isOn = false}), setEffectAt(last, Eq{}),
+          setMasterEffect(0, Eq{}), setMasterEffect(1, Tremolo{}), setMasterEffect(2, TubeDrive{.isOn = false})})
         REQUIRE(rig.app.workspace.change(command));
     buttonWithText(page, "Mixer").onClick();
     test::find<juce::Button>(page, "FX 1-8 rack").onClick();
@@ -480,7 +545,7 @@ TEST_CASE("pictures of the column of FX 1 to 8")
         test::letTimeGoBy(300);
         for (const auto& size : {juce::Point{960, 600}, juce::Point{1280, 800}}) {
             page.setSize(size.x, size.y);
-            const auto picture = "fx-buttons-" + name + "-" + juce::String(size.x) + "x" + juce::String(size.y);
+            const auto picture = "places-" + name + "-" + juce::String(size.x) + "x" + juce::String(size.y);
             keepToLookAt(page, picture);
             keepToLookAt(page, picture + "-sharp", 2.0f);
         }
@@ -492,6 +557,9 @@ TEST_CASE("pictures of the column of FX 1 to 8")
     test::find<juce::Button>(page, "Back to all effects").onClick();
     test::find<juce::Button>(page, "Master rack").onClick();
     keep("beside-master");
+    const test::SkinForATest usualAfterwards{{}};
+    look::changeSkin(look::readyMadeSkin("Daylight")->skin, page);
+    keep("in-daylight");
 }
 
 TEST_CASE("a picture of the mixer while a delay is dragged")
@@ -545,6 +613,15 @@ TEST_CASE("pictures of the mixer with a fuzz beside other effects")
     for (const auto& size : windowSizes) {
         page.setSize(size.x, size.y);
         keepToLookAt(page, "mixer-fuzz-" + juce::String(size.x) + "x" + juce::String(size.y));
+    }
+    page.setSize(1280, 800);
+    keepToLookAt(page, "mixer-fuzz-sharp-screen", 2.0f);
+    const Fuzz lit{FuzzDrive{60}, FuzzAmount{75}, FuzzTone{40}, FuzzVolume{0}};
+    const Fuzz dark{FuzzDrive{100}, FuzzAmount{0}, FuzzTone{100}, FuzzVolume{FuzzVolume::lowest}, false};
+    for (const auto& [name, fuzz] : {std::pair{"fuzz-alone", lit}, std::pair{"fuzz-alone-off", dark}}) {
+        REQUIRE(rig.app.workspace.change(setMasterEffect(3, fuzz)));
+        test::letTimeGoBy(50);
+        keepToLookAt(test::find<mixer::EffectCard>(page, "Master 4"), name, 4.0f);
     }
 }
 
@@ -811,8 +888,9 @@ TEST_CASE("pictures of the row that says where an effect goes, beside the longes
         const auto saved = std::ranges::find(own.all(), name, [](const auto& each) { return each.sound.name; });
         choose(name, rig.app.ownEffects.pick(saved->number, longest->settings));
     }
-    for (const auto& goal : {EffectGoal{ToMaster{}}, EffectGoal{ToEffect{0}}}) {
-        const juce::String name = placeOf(goal) ? "into-another" : "to-master";
+    for (const auto& [name, goal] : {std::pair<juce::String, EffectGoal>{"to-master", ToMaster{}},
+                                     {"to-four-tracks", ToGroup{3}},
+                                     {"into-another", ToEffect{0}}}) {
         REQUIRE(rig.app.workspace.change(setEffectGoal(1, goal)));
         for (const auto& size : sizes) {
             test::letTimeGoBy(300);
@@ -825,13 +903,20 @@ TEST_CASE("pictures of the row that says where an effect goes, beside the longes
             tooltips.hideTip();
             test::ListsInside lists{scaled};
             button.onClick();
-            CHECK(lists.has("Send to Master")); // Without waiting, or JUCE closes the list of a test.
+            CHECK(lists.has("Insert")); // Without waiting, or JUCE closes the list of a test.
             keep(name + "-list");
             juce::PopupMenu::dismissAllActiveMenus();
         }
     }
     test::find<juce::Button>(page, "Next effect").onClick();
     keepInBothSizes("compressor");
+    {
+        test::ListsInside lists{*page.getChildComponent(1)};
+        bar.goalButton().onClick();
+        CHECK(lists.has("Insert"));
+        keep("compressor-list");
+        juce::PopupMenu::dismissAllActiveMenus();
+    }
     test::find<juce::Button>(page, "Tracks 13-16 rack").onClick();
     test::find<juce::Button>(page, "Show Tracks 13-16 FX 4 Dolphin Jumper (Pumper)").onClick();
     keepInBothSizes("pumper-of-four-tracks");
@@ -1093,12 +1178,29 @@ TEST_CASE("pictures of the pedal of the pumper, alone and on the page")
     auto& pedal = test::find<mixer::EffectCard>(page, "FX 1");
     keepToLookAt(pedal, "pumper", 4.0f);
     keepToLookAt(pedal, "pumper-in-its-own-size");
-    test::find<juce::Button>(pedal, "FX 1 View").onClick();
+    for (int press = 0; press < 2; ++press) // Past the spectrum, which has pictures of its own.
+        test::find<juce::Button>(pedal, "FX 1 View").onClick();
     keepToLookAt(pedal, "pumper-with-frogs", 4.0f);
     test::find<juce::Button>(pedal, "FX 1 View").onClick();
     change(setEffect(0, Pumper{.sync = false}));
     test::find<mixer::SliderBox>(page, "FX 1 Pumper Release").setValue(45, juce::sendNotificationSync); // Chooses it.
     keepToLookAt(pedal, "pumper-release", 4.0f);
+    const auto keepSizes = [&](const juce::String& name) {
+        for (const auto& size : {juce::Point{960, 600}, juce::Point{1280, 800}}) {
+            page.setSize(size.x, size.y);
+            keepToLookAt(page, name + "-on-page-" + juce::String(size.x) + "x" + juce::String(size.y), 2.0f);
+        }
+        keepToLookAt(pedal, name, 4.0f);
+        keepToLookAt(pedal, name + "-in-its-own-size");
+    };
+    change(setEffect(0, Pumper{}));
+    test::find<mixer::SliderBox>(page, "FX 1 Pumper Sidechain").setValue(1, juce::sendNotificationSync);
+    pedal.flash(1);
+    keepSizes("pumper-sidechain");
+    change(setEffect(0, Pumper{.sidechain = Sidechain{16}, .bassOnly = PumperBass{480}}));
+    pedal.flash(0);
+    test::find<mixer::SliderBox>(page, "FX 1 Pumper Bass only").setValue(34, juce::sendNotificationSync); // The widest.
+    keepSizes("pumper-bass-only");
     change(setEffect(0, Pumper{}));
     test::HiddenWindow window{page};
     const auto press = [&] { window.pressAt(pedal, {68.5f, 60}, 1000); };
@@ -1172,6 +1274,51 @@ TEST_CASE("pictures of the pump view while a song plays, then with Shift turned,
     CHECK(isOther(keep("off"), shifted));
 }
 
+TEST_CASE("pictures of the spectrum of a pumper while a song plays, on a drum and after it")
+{
+    AppLook look;
+    test::Rig rig;
+    PageView page{rig.model};
+    Song song = songForLargeViews();
+    const auto builtIn = [](std::string_view name) {
+        return std::ranges::find(builtInPresets(), name, [](const Preset& each) { return each.sound.name; })->sound;
+    };
+    song.instruments[2] = builtIn("Hat");
+    song.instruments[3] = builtIn("Pluck");
+    auto& pattern = song.patterns[0];
+    for (int step = 0; step < stepCount; ++step) {
+        pattern.at({2, step}) = step % 4 == 2 ? Slot{Note{.instrument = InstrumentNumber{3}}} : Slot{};
+        pattern.at({3, step}) =
+            step % 3 == 0 ? Slot{Note{.pitch = Pitch{60 + step % 7}, .instrument = InstrumentNumber{4}}} : Slot{};
+    }
+    song.effects = {Pumper{.depth = PumperDepth{40}, .sidechain = Sidechain{1}}, Compressor{}, Reverb{}};
+    for (size_t track = 0; track < 4; ++track)
+        song.tracks[track].sends[0] = Volume{100};
+    REQUIRE(rig.app.workspace.openSong(song).ok());
+    page.setSize(1280, 800);
+    buttonWithText(page, "Mixer").onClick();
+    auto& pedal = test::find<mixer::EffectCard>(page, "FX 1");
+    test::find<juce::Button>(pedal, "FX 1 View").onClick();
+    rig.app.workspace.togglePlay();
+    constexpr int picture = 2400;
+    int played = 0;
+    for (const auto& [moment, pictures] : {std::pair{"on-a-drum", 41}, {"after-a-drum", 48}}) {
+        for (; played < pictures; ++played) {
+            rig.run(picture);
+            test::letTimeGoBy(50);
+        }
+        rig.deliverChanges();
+        for (const auto& size : {juce::Point{960, 600}, juce::Point{1280, 800}}) {
+            page.setSize(size.x, size.y);
+            keepToLookAt(page,
+                         "spectrum-" + juce::String(moment) + "-" + juce::String(size.x) + "x" + juce::String(size.y),
+                         2.0f);
+        }
+        keepToLookAt(pedal, "spectrum-" + juce::String(moment), 4.0f);
+    }
+    CHECK(rig.app.engine.watchedSoundOnPedal(0).framesHeard() > 0);
+}
+
 TEST_CASE("pictures of the rings of a pumper on a beat and between two beats")
 {
     AppLook look;
@@ -1189,7 +1336,7 @@ TEST_CASE("pictures of the rings of a pumper on a beat and between two beats")
     panel.clock = [&now] { return now; };
     auto& pedal = test::find<mixer::EffectCard>(page, "FX 1");
     const auto blueOf = [](mixer::EffectCard& card) {
-        const auto ring = card.createComponentSnapshot({350, 32, 45, 45});
+        const auto ring = card.createComponentSnapshot({430, 32, 45, 45});
         int all = 0;
         for (int x = 0; x < ring.getWidth(); ++x)
             for (int y = 0; y < ring.getHeight(); ++y)

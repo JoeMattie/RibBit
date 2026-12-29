@@ -78,10 +78,10 @@ double toneOf(int frame)
 }
 
 /// A bass on track 6 that goes through a compressor, which can listen to a kick on another track.
-struct Duck : Desk {
+struct BassUnderKick : Desk {
     static constexpr std::size_t bass = 5;
 
-    explicit Duck(int frameCount = 8000) : Desk(frameCount)
+    explicit BassUnderKick(int frameCount = 8000) : Desk(frameCount)
     {
         settings.fill({});
         settings[bass].sends[2] = Volume{100};
@@ -283,21 +283,21 @@ TEST_CASE("the metronome's click gets its own volume and the limiter, but no fad
 
 TEST_CASE("the meter of a sound at full level stands as high as its fader, and an empty one at the bottom")
 {
-    const auto fullLevel = [](int) { return 1.0; };
+    const auto full = [](int) { return 1.0; };
     for (const int volume : {1, 25, 60, 100}) {
         CAPTURE(volume);
         Desk desk(2000);
         desk.settings.fill({.volume = Volume{0}});
         desk.settings[3] = {.volume = Volume{volume}};
         desk.settings[4] = {.volume = Volume{100}, .mute = true};
-        const MeterPlaces places = metersOf(desk.mix(fullLevel));
+        const MeterPlaces places = metersOf(desk.mix(full));
         CHECK(places.tracks[3] == doctest::Approx(volume / 100.0));
         CHECK(places.tracks[2] == 0.0f);
         CHECK(places.tracks[4] == 0.0f);
 
         desk.settings[4].solo = true; // Now neither of them is heard.
-        desk.mix(fullLevel);          // The faders are still on their way.
-        CHECK(metersOf(desk.mix(fullLevel)) == MeterPlaces{});
+        desk.mix(full);               // The faders are still on their way.
+        CHECK(metersOf(desk.mix(full)) == MeterPlaces{});
     }
 }
 
@@ -624,15 +624,15 @@ TEST_CASE("0 dB of a compressor on Master is the top of its meter")
 
 TEST_CASE("in every rack, a compressor listens to a muted track, which makes room without being heard")
 {
-    Duck plain;
+    BassUnderKick plain;
     plain.play(trackCount);
     for (const Rack rack : {Rack::tracks, Rack::group2, Rack::master})
         for (std::size_t kick = 0; kick < trackCount; ++kick) {
-            if (kick == Duck::bass)
+            if (kick == BassUnderKick::bass)
                 continue;
             CAPTURE(firstPlaceOf(rack));
             CAPTURE(kick);
-            Duck duck;
+            BassUnderKick duck;
             duck.put(firstPlaceOf(rack) + 2, kick);
             duck.settings[kick].mute = true;
             const Levels levels = duck.play(kick);
@@ -640,7 +640,7 @@ TEST_CASE("in every rack, a compressor listens to a muted track, which makes roo
             // The top of the meter of a track is 20 dB over the threshold, and one of these is left.
             CHECK(20 * std::log10(duck.loudness() / plain.loudness()) == doctest::Approx(-19).epsilon(0.005));
 
-            Duck silent;
+            BassUnderKick silent;
             silent.put(firstPlaceOf(rack) + 2, kick);
             silent.settings[kick].mute = true;
             silent.play(trackCount);
@@ -651,24 +651,24 @@ TEST_CASE("in every rack, a compressor listens to a muted track, which makes roo
 TEST_CASE("a compressor listens to a track before its fader, MUTE, SOLO and effects")
 {
     constexpr std::size_t kick = 0;
-    const auto levelOfBass = [](Duck& duck) {
+    const auto levelOfBass = [](BassUnderKick& duck) {
         duck.play(kick);
-        return duck.play(kick).tracks[Duck::bass]; // When it has settled.
+        return duck.play(kick).tracks[BassUnderKick::bass]; // When it has settled.
     };
-    Duck plain;
-    Duck muted;
+    BassUnderKick plain;
+    BassUnderKick muted;
     muted.put(2, kick);
     muted.settings[kick].mute = true;
     const float squashed = levelOfBass(muted);
     REQUIRE(squashed < 0.2f * levelOfBass(plain));
 
-    Duck duck;
+    BassUnderKick duck;
     duck.put(2, kick);
     TrackSettings& track = duck.settings[kick];
     SUBCASE("heard") {}
     SUBCASE("a low fader") { track.volume = Volume{10}; }
     SUBCASE("a fader at 0") { track.volume = Volume{0}; }
-    SUBCASE("the bass on SOLO") { duck.settings[Duck::bass].solo = true; }
+    SUBCASE("the bass on SOLO") { duck.settings[BassUnderKick::bass].solo = true; }
     SUBCASE("its four tracks muted") { duck.song.trackGroups[0].mute = true; }
     SUBCASE("its four tracks at 0") { duck.song.trackGroups[0].volume = Volume{0}; }
     SUBCASE("an effect that leaves next to nothing")
@@ -682,13 +682,13 @@ TEST_CASE("a compressor listens to a track before its fader, MUTE, SOLO and effe
 TEST_CASE("a track that goes through and is its own Sidechain sounds as without one, sample by sample")
 {
     const auto play = [](CompressorSidechain sidechain) {
-        Duck duck;
+        BassUnderKick duck;
         duck.song.effects[2] = Compressor{.threshold = CompressorThreshold{-36}, .sidechain = sidechain};
-        duck.settings[Duck::bass].volume = Volume{100};
+        duck.settings[BassUnderKick::bass].volume = Volume{100};
         duck.play(trackCount);
         return duck.left;
     };
-    CHECK(play(CompressorSidechain{Duck::bass + 1}) == play(CompressorSidechain{0}));
+    CHECK(play(CompressorSidechain{BassUnderKick::bass + 1}) == play(CompressorSidechain{0}));
     CHECK(play(CompressorSidechain{1}) != play(CompressorSidechain{0}));
 }
 
@@ -698,7 +698,7 @@ TEST_CASE("behind a Maximizer, a bass makes room when the kick comes, and not be
     const auto play = [](Rack rack, std::initializer_list<int> maximizers) {
         constexpr int framesOfBlock = 50;
         constexpr std::size_t kick = 0;
-        Duck duck(framesOfBlock);
+        BassUnderKick duck(framesOfBlock);
         duck.put(firstPlaceOf(rack) + 2, kick);
         duck.settings[kick].mute = true;
         for (const int place : maximizers)

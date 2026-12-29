@@ -71,12 +71,13 @@ struct SettingInRack {
     {
         if (slider != nullptr)
             return slider->name;
-        return control.setting == "on"         ? ""
-               : control.setting == "gap_sync" ? "Gap sync"
-               : control.setting == "sync"     ? "Speed sync"
-               : control.setting == "slope"    ? "24 dB"
-               : control.setting == "shape"    ? "Shape"
-                                               : "Type";
+        return control.setting == "on"          ? ""
+               : control.setting == "gap_sync"  ? "Gap sync"
+               : control.setting == "sync"      ? "Speed sync"
+               : control.setting == "ping_pong" ? "Ping-pong"
+               : control.setting == "slope"     ? "24 dB"
+               : control.setting == "shape"     ? "Shape"
+                                                : "Type";
     }
 
     // Empty for something that only a newer version has.
@@ -269,8 +270,14 @@ juce::String shortNameOf(const SettingInRack& inRack)
         return "Freq";
     if (name == "Loudness")
         return "Loud";
+    if (name == "Sweet spot")
+        return "Sweet";
     if (name == "Sidechain")
         return "Side";
+    if (name == "Bass only")
+        return "Bass";
+    if (name == "Ping-pong")
+        return "Ping";
     return name.replace("High ", "Hi ")
         .replace("Low ", "Lo ")
         .replace("Gap sync", "Sync")

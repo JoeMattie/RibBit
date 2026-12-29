@@ -5,23 +5,23 @@
 
 # RibBit
 
-RibBit is a free, open-source pattern sequencer with a built-in synthesizer for Windows and Mac. iPad and Android are planned later. Write notes, arrange patterns, shape sounds, mix 16 tracks, and export WAV, MP3 or MIDI.
+RibBit is a free, open-source pattern sequencer with a built-in synthesizer for Windows and Mac. iPad and Android are planned later. Write notes, arrange patterns, shape sounds, mix, and export WAV, MP3 or MIDI.
 
 **RibBit is early and may have bugs.** Test builds save songs and sounds.
 
-**Download:** [RibBit 0.1.0-test.66 for 64-bit Windows](https://github.com/JoeMattie/RibBit/releases/tag/0.1.0-test.66), for Windows 10 version 1607 or later or Windows 11. No installer. The Mac zip is not for testers yet: it is signed and checked by Apple, but nobody has opened a downloaded copy yet.
+**Download:** [RibBit 0.1.0-test.68 for 64-bit Windows](https://github.com/JoeMattie/RibBit/releases/tag/0.1.0-test.68), for Windows 10 version 1607 or later or Windows 11. No installer. The Mac zip is not for testers yet: it is signed and checked by Apple, but nobody has opened a downloaded copy yet.
 
 ![RibBit main window.](docs/images/main-window.png)
 
-![RibBit Mixer with eight Master places.](docs/images/mixer.png)
+![RibBit Mixer with FX 1 to FX 8 buttons and a routing box.](docs/images/mixer.png)
 
 **Start here:** [First song](docs/manual/first-song.md) · [RibBit manual](docs/manual.md) · [Windows setup](#test-it-on-windows) · [Recover songs](docs/manual/recovery.md)
 
 ## What it can do
 
-- **Patterns and songs:** Write 4-track, 32-step patterns and play four at once, 16 tracks in all. Copy, clone, and move patterns in the [Pattern Grid](docs/manual/patterns.md).
+- **Patterns and songs:** Write 4-track, 32-step patterns and play four at once, 16 tracks. Copy, clone, and move patterns in the [Pattern Grid](docs/manual/patterns.md).
 - **Notes and keyboards:** Enter and edit notes with the piano, Keytar, computer, or MIDI keyboard. See [Write and edit notes](docs/manual/write-notes.md), [Move, copy, and change notes](docs/manual/copy-notes.md), and [Set up sound and MIDI keyboards](docs/manual/sound-and-midi.md).
-- **Sounds and mixing:** Choose from 21 sounds and edit the synth in [Choose and shape a sound](docs/manual/sounds.md). Mix 16 tracks, four together, drag effects between places, use eight Master places, and shape an EQ with every band type, **Slope** and **Shift**, in [Mix tracks](docs/manual/mixing.md).
+- **Sounds and mixing:** Shape 21 sounds in [Choose and shape a sound](docs/manual/sounds.md). Mix 16 tracks, four together, choose effects in **FX 1** to **FX 8**, use **Ping-pong**, **Tape** and **Duck** on **Lily Echo** (Delay), **Sidechain** and **Bass only** on **Dolphin Jumper** (Pumper), set **Mix** and **Sidechain**, use eight Master places, shape EQ bands, and try the **16-Bit Master** (Fuzz) pedal in [Mix tracks](docs/manual/mixing.md).
 - **Playback, files, and recovery:** Play and loop in [Play and loop a song](docs/manual/playback.md). Save and export songs in [Save, open, and export songs](docs/manual/saving.md) and recover work in [Recover unsaved or missing songs](docs/manual/recovery.md).
 
 ## Test it on Windows
@@ -29,23 +29,23 @@ RibBit is a free, open-source pattern sequencer with a built-in synthesizer for 
 Test builds are pre-releases on the [Releases](https://github.com/JoeMattie/RibBit/releases) page. They need 64-bit Windows 10 version 1607 or later, or Windows 11.
 
 1. Read the release notes on what is new, missing, and wrong.
-2. Under **Assets**, download **RibBit-0.1.0-test.66-Windows.zip**.
+2. Under **Assets**, download **RibBit-0.1.0-test.68-Windows.zip**.
 3. Close RibBit.
 4. Right-click the zip, choose **Extract All**, and keep it in a folder such as `Music`, not inside the zip.
 5. Open the RibBit folder and start RibBit.
 6. Check the title bar and **Options** > **About** for the release version and the first 7 characters of its commit.
 
-Unpacking a new release over the same folder keeps your songs and updates the files. Songs and your own sounds are in `Songs` and `Sounds` beside `RibBit.exe`, or in `Documents\RibBit` if it cannot save beside itself. Your own skins are in `Documents\RibBit\Skins`; RibBit also reads a folder `Skins` beside `RibBit.exe`, such as on a USB stick. Do not keep the folder in Downloads, because Windows can delete old files there. Removing the folder removes its songs and sounds.
+Unpacking a new release over the same folder keeps your songs and updates files. Songs and your own sounds are in `Songs` and `Sounds` beside `RibBit.exe`, or in `Documents\RibBit` if it cannot save beside itself. Your own skins are in `Documents\RibBit\Skins`; RibBit also reads a folder `Skins` beside `RibBit.exe`, such as on a USB stick. Do not keep it in Downloads, where Windows deletes old files. Removing the folder removes its songs and sounds.
 
-If RibBit read a song outside its folder only in part, Save, Save as, and Export project file will not replace a file inside the RibBit folder, which could be the only complete copy. Choose a new name.
+If RibBit read a song outside its folder only in part, Save, Save as, and Export project file will not replace a file inside its folder, even the only complete copy. Choose a new name.
 
 Windows may warn that the app is unsigned. Download only from that page. Report security holes privately, as [SECURITY.md](SECURITY.md) says, not in a public issue.
 
-The Mac zip is signed with a Developer ID and checked by Apple. A downloaded copy has not been opened yet. [Builds for testers](docs/test-builds.md) explains how a release is made.
+The Mac zip is signed with a Developer ID and checked by Apple. [Builds for testers](docs/test-builds.md) explains how releases are made.
 
-**Windows 10 is not tested automatically.** Hosted builds test on Windows Server 2022. Please [report](../../issues) what you see, with the version and commit from **About**.
+**Windows 10 is not tested automatically.** Hosted builds test on Windows Server 2022. Please [report](../../issues) what you see, with the version and commit.
 
-If the sound crackles, choose a larger buffer in **Options** > **Settings**. Report other bugs on the [issues page](../../issues) with your version and commit.
+If the sound crackles, choose a larger buffer in **Options** > **Settings**. Report other bugs on the [issues page](../../issues).
 
 ## Build it
 
@@ -70,7 +70,7 @@ cmake --build --preset release
 ctest --preset release
 ```
 
-On Apple silicon, [app/mac/README.md](app/mac/README.md) shows how to make the Mac app. [AGENTS.md](AGENTS.md) lists more commands, and [docs/architecture.md](docs/architecture.md) explains the parts.
+On Apple silicon, [app/mac/README.md](app/mac/README.md) shows how to make the Mac app. [AGENTS.md](AGENTS.md) lists commands, and [docs/architecture.md](docs/architecture.md) explains the parts.
 
 ## Where to read more
 

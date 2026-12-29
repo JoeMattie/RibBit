@@ -210,14 +210,24 @@ TEST_CASE("a song whose notes change sends or effects gets the number of that, s
         const std::set<std::string_view> ofWobble{"wobble", "shape", "speed_steps", "speed_hz", "sync"};
         if (control.kind == "filter" && ofWobble.contains(control.setting))
             wanted = filterWobbleVersion;
-        if (control.kind == "filter" && (control.setting == "follow" || control.setting == "sidechain"))
+        if (control.kind == "filter" && control.setting == "follow")
             wanted = filterFollowVersion;
-        if (control.kind == "compressor" && (control.setting == "mix" || control.setting == "sidechain"))
-            wanted = automatedSidechainVersion;
+        if (control.setting == "mix" || control.setting == "sidechain")
+            wanted = control.kind == "pumper"   ? pumperSidechainVersion
+                     : control.kind == "filter" ? filterFollowVersion
+                                                : automatedSidechainVersion;
+        if (control.setting == "bass_only")
+            wanted = pumperBassVersion;
+        if (control.setting == "duck")
+            wanted = duckVersion;
+        if (control.setting == "ping_pong")
+            wanted = pingPongVersion;
+        if (control.setting == "tape")
+            wanted = tapeVersion;
         if (control.kind == "tube_drive")
             wanted = control.setting == "volume" ? louderTubeDriveVersion : tubeDriveVersion;
         if (control.kind == "amp")
-            wanted = ampVersion;
+            wanted = control.setting == "sweet_spot" ? sweetSpotVersion : ampVersion;
         if (control.kind == "fuzz")
             wanted = fuzzVersion;
         if (control.kind == "gate")

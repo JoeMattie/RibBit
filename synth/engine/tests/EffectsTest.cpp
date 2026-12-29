@@ -304,7 +304,7 @@ TEST_CASE("blocks of any size give the same effects while automation changes and
         for (const auto* setting : {"drive", "tone", "volume"})
             slid.erase(std::string("effect.7.tube_drive.") + setting);
         slid.insert({{"effect.7.amp.gain", 90.0}, {"effect.7.amp.bass", 10.0}, {"effect.7.amp.mid", 90.0},
-            {"effect.7.amp.treble", 70.0}, {"effect.7.amp.volume", -3.5}});
+            {"effect.7.amp.sweet_spot", 3000.0}, {"effect.7.amp.treble", 70.0}, {"effect.7.amp.volume", -3.5}});
     }
     const std::vector<float> whole = soundOf(song, 12 * step);
     CHECK(whole != soundOf(shortNoteWithEchoes(), 12 * step));
@@ -1065,7 +1065,7 @@ TEST_CASE("a fuzz changes the tracks that go through it, before all echoes, and 
     const Effect echoes = song.effects[0];
     song.effects.fill(NoEffect{});
     const std::vector<float> dry = soundOf(song, 2 * step);
-    Fuzz fuzz{.drive = FuzzDrive{100}, .volume = FuzzVolume{FuzzVolume::lowest}};
+    Fuzz fuzz{.drive = FuzzDrive{100}, .volume = FuzzVolume{FuzzVolume::highest}};
     song.effects[4] = fuzz;
     song.tracks[1].sends[4] = Volume{100};
     CHECK(soundOf(song, 2 * step) == dry);
@@ -1083,7 +1083,7 @@ TEST_CASE("a fuzz changes the tracks that go through it, before all echoes, and 
     const float before = firstEcho();
     fuzz.isOn = true;
     song.effects[4] = fuzz;
-    CHECK(firstEcho() < 0.7f * before);
+    CHECK(firstEcho() > 2 * before);
 }
 
 TEST_CASE("each Play out of silence sounds the same through a fuzz")
@@ -1127,6 +1127,7 @@ TEST_CASE("each Play out of silence sounds the same, although Duck has not let g
         song.masterEffects[0] = ducked;
     }
     Playing playing(song);
+    playing.player.makeRoomFor(song); // Or there would be no delay on Master.
     playing.player.play(startOfSong(song));
     const std::vector<float> first = playing.record(2 * step);
     playing.player.stop();

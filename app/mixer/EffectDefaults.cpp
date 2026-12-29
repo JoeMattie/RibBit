@@ -192,6 +192,26 @@ Presets presetsOf(const Amp& usual)
     };
 }
 
+Presets presetsOf(const Fuzz& usual)
+{
+    const auto dirt = [](int drive, int torn, int tone, int decibels = 0) {
+        return Fuzz{.drive = FuzzDrive{drive},
+                    .fuzz = FuzzAmount{torn},
+                    .tone = FuzzTone{tone},
+                    .volume = FuzzVolume{2 * decibels}};
+    };
+    return {
+        {"Thick", "Full lows and soft highs, and each note sings on", usual},
+        {"A little", "Some dirt around the clean sound", dirt(25, 0, 45, 1)},
+        {"Endless", "Holds a note as long as it can, for a melody", dirt(100, 0, 60)},
+        {"Heavy", "Dark and full, for a bass", dirt(75, 0, 15)},
+        {"Bright", "Cuts through the others and keeps its lows", dirt(65, 0, 85)},
+        {"Rough", "Thick, with torn edges", dirt(60, 40, 50)},
+        {"Torn", "Two notes at once tear each other", dirt(75, 85, 65)},
+        {"All the way", "As dirty and torn as it gets", dirt(100, 100, 75)},
+    };
+}
+
 Presets presetsOf(const Gate& usual)
 {
     const auto door = [](int threshold, int attack, int hold, int release) {

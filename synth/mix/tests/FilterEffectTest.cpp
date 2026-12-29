@@ -261,7 +261,11 @@ TEST_CASE("every tone is as loud as the formula of the filter says")
             CAPTURE(decibelsPerOctave(filter.slope));
             CAPTURE(tones[n]);
             CAPTURE(rate);
-            CHECK(std::abs(levels[n] - levelByFormula(filter, tones[n], rate)) < 0.2);
+            const double expected = levelByFormula(filter, tones[n], rate);
+            if (expected < -120) // Below what single floats can hold, and far below anything audible.
+                CHECK(levels[n] < -120);
+            else
+                CHECK(std::abs(levels[n] - expected) < 0.2);
         }
     };
     for (const Slope slope : slopes)

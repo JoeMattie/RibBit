@@ -407,13 +407,15 @@ void SongReader::readEffects()
 /// Comes after all effects. What only a later version can play goes to Master, and so does what closes a circle.
 void SongReader::readGoals(const GoalNames& names)
 {
+    for (std::size_t place = 0; place < names.size(); ++place) // First, because an effect only goes into one on Send.
+        song.effectsTurnedAround[place] = names[place] && !std::holds_alternative<NoEffect>(song.effects[place])
+            && (*names[place] == insertName) == isUsuallyOnSend(song.effects[place]);
     for (std::size_t place = 0; place < names.size(); ++place) {
-        if (!names[place])
-            continue;
         const int number = static_cast<int>(place);
+        if (!names[place] || (*names[place] == insertName && !isOnSend(song, number)))
+            continue;
         const auto goal = goalNamed(*names[place]);
-        const auto other = goal ? placeOf(*goal) : std::nullopt;
-        if (goal && (!other || canGoInto(song.effects, song.effectGoals, number, *other)))
+        if (goal && canGoTo(song, number, *goal))
             song.effectGoals[place] = *goal;
         else
             leaveOut("FX " + std::to_string(number + 1), goesToField);
@@ -496,7 +498,7 @@ Delay SongReader::readDelay(const std::string& part, JsonValue source)
     Delay delay;
     if (!source.exists())
         return delay;
-    FieldReader fields(source, {"left", "right", "repeats", "high_cut", "volume", "duck"});
+    FieldReader fields(source, {"left", "right", "repeats", "high_cut", "volume", "duck", "ping_pong", "tape"});
     delay.left = readSteps(fields, "left", delay.left);
     delay.right = readSteps(fields, "right", delay.right);
     delay.repeats = fields.bounded("repeats", delay.repeats);
@@ -504,6 +506,10 @@ Delay SongReader::readDelay(const std::string& part, JsonValue source)
     delay.volume = fields.bounded("volume", delay.volume);
     if (fields.has("duck")) // A file leaves out 0%.
         delay.duck = fields.bounded("duck", delay.duck);
+    if (fields.has("ping_pong"))
+        delay.pingPong = fields.flag("ping_pong", delay.pingPong);
+    if (fields.has("tape"))
+        delay.tape = fields.bounded("tape", delay.tape);
     notes.add(part, fields);
     return delay;
 }
@@ -643,7 +649,8 @@ Pumper SongReader::readPumper(const std::string& part, JsonValue source)
     if (!source.exists())
         return pumper;
     FieldReader fields(source,
-        {"sync", "speed_steps", "speed_hz", "depth", "attack", "hold", "release", "shape", "shift", "sidechain"});
+        {"sync", "speed_steps", "speed_hz", "depth", "attack", "hold", "release", "shape", "shift", "sidechain",
+            "bass_only"});
     pumper.sync = fields.flag("sync", pumper.sync);
     pumper.steps = readSteps(fields, "speed_steps", pumper.steps);
     pumper.speed = readParts(fields, "speed_hz", pumper.speed, 10);
@@ -655,6 +662,10 @@ Pumper SongReader::readPumper(const std::string& part, JsonValue source)
     pumper.shift = fields.bounded("shift", pumper.shift);
     if (fields.has("sidechain")) // A file leaves it out when it is off.
         pumper.sidechain = fields.bounded("sidechain", pumper.sidechain);
+    if (const auto hertz = fields.has("bass_only")
+            ? fields.nearest("bass_only", PumperBass::lowest, PumperBass::highest)
+            : std::nullopt)
+        pumper.bassOnly = PumperBass{*hertz};
     notes.add(part, fields);
     return pumper;
 }
@@ -694,12 +705,14 @@ Amp SongReader::readAmp(const std::string& part, JsonValue source)
     Amp amp;
     if (!source.exists())
         return amp;
-    FieldReader fields(source, {"gain", "bass", "mid", "treble", "volume"});
+    FieldReader fields(source, {"gain", "bass", "mid", "treble", "volume", "sweet_spot"});
     amp.gain = fields.bounded("gain", amp.gain);
     amp.bass = fields.bounded("bass", amp.bass);
     amp.mid = fields.bounded("mid", amp.mid);
     amp.treble = fields.bounded("treble", amp.treble);
     amp.volume = readParts(fields, "volume", amp.volume, 2);
+    if (fields.has("sweet_spot")) // A file leaves it out where it is at the start.
+        amp.sweetSpot = fields.bounded("sweet_spot", amp.sweetSpot);
     notes.add(part, fields);
     return amp;
 }

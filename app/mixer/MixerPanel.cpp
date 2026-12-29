@@ -113,8 +113,12 @@ MixerPanel::MixerPanel(AppContext& contextToUse, mixer::ShelfPositions& position
         showRack(rack);
     };
     board.onShowEffect = [this](int place) {
+        auto& card = *cards[place];
+        const bool isThere = shelf.isWhole(card) && mixer::kindOf(effectIn(context.editor.song(), place)) != nullptr;
         showPresets(false);
         showEffect(place);
+        if (isThere) // Or nothing would tell that the click has arrived.
+            card.lightUp();
     };
     board.onWayBack = [this] { closeLargeView(); };
     for (const auto rack : allRacks) {
@@ -137,7 +141,7 @@ MixerPanel::MixerPanel(AppContext& contextToUse, mixer::ShelfPositions& position
     };
     effectBar.onPreset = [this] { showPresets(!presets.isVisible()); };
     effectBar.goalButton().beforeChoice = [this] { showSong(); };
-    effectBar.goalButton().onChoose = [this](int place, const EffectGoal& goal) { send(place, goal); };
+    effectBar.goalButton().onChoose = [this](int place, const auto& goal) { chooseWay(place, goal); };
     effectBar.onStepPreset = [this](int direction) { stepPreset(direction); };
     addChildComponent(presets);
     presets.onChange = [this] { presetHasChanged(); };
@@ -217,10 +221,7 @@ void MixerPanel::connectSend(int track, int place)
 
 void MixerPanel::connectSetting(int place, const mixer::BoxOfSetting& each)
 {
-    const auto* found = mixer::controlOf(each.kind.usual, each.setting.id);
-    if (found == nullptr)
-        return connectWithoutNotes(place, each);
-    const auto& control = *found;
+    const auto& control = *mixer::controlOf(each.kind.usual, each.setting.id);
     const auto valueIn = [place, &control](const Song& song) { return storedIn(effectIn(song, place), control); };
     const auto stored = [each, &control](int amount) {
         Effect effect = each.kind.usual;
@@ -228,28 +229,6 @@ void MixerPanel::connectSetting(int place, const mixer::BoxOfSetting& each)
         return storedIn(effect, control).value();
     };
     connect(each.box, ofEffect(place, control), valueIn, stored);
-}
-
-/// For a setting that no automation note can hold yet. A hand always changes the song, and not while a note is armed.
-void MixerPanel::connectWithoutNotes(int place, const mixer::BoxOfSetting& each)
-{
-    auto& box = each.box;
-    box.onDragStart = [this] { grab(); };
-    box.beforeMove = [this] { showSong(); };
-    box.onDragEnd = [this] { letGo(); };
-    box.onValueChange = [this, place, each] {
-        Effect effect = effectIn(context.editor.song(), place);
-        const bool isStillThere = effect.index() == each.kind.usual.index();
-        bool isDone = false;
-        if (isStillThere && !context.workspace.refusesWhileArmed()) {
-            beginOrGoOn(each.box);
-            each.setting.write(effect, each.box.amount());
-            isDone = context.workspace.change(setEffectAt(place, effect), this);
-        }
-        showOnShelf(mixer::EffectShelf::ChangedBy::hand);
-        if (!isDone)
-            showSong(); // As in move().
-    };
 }
 
 void MixerPanel::connectButton(int place, const mixer::ButtonOfSetting& each)
@@ -778,11 +757,11 @@ void MixerPanel::putIntoColumn(int place, const Effect& effect)
         cards[place]->grabKeyboardFocus();
 }
 
-void MixerPanel::send(int place, const EffectGoal& goal)
+void MixerPanel::chooseWay(int place, const std::optional<EffectGoal>& goal)
 {
     // While a finger holds the grid, a second one must not change the song.
     if (!context.workspace.isGridHeld() && !context.workspace.refusesWhileArmed())
-        context.workspace.change(setEffectGoal(place, goal));
+        context.workspace.change(goal ? setEffectGoal(place, *goal) : putOnInsert(place));
     showSong();
 }
 
@@ -961,6 +940,8 @@ void MixerPanel::heardControlsMoved()
 
 void MixerPanel::showEffects(const Song& song)
 {
+    for (int place = 0; place < effectPlaceCount; ++place)
+        cards[place]->explainWith(mixer::whatTracksDoIn(song, place));
     for (int place = 0; place < cards.size(); ++place)
         cards[place]->show(asInHand(cards[place]->points(), effectIn(song, place)));
     if (open && mixer::kindOf(effectIn(song, open->place)) == &open->kind)
@@ -1189,7 +1170,10 @@ void MixerPanel::followHits(LiveEngine::Clock::time_point now)
 // delay again.
 void MixerPanel::followEchoes(LiveEngine::Clock::time_point now)
 {
-    const auto isOneInView = [this](const auto* card) { return card->delay() != nullptr && shelf.isInView(*card); };
+    const auto isOneInView = [this](const auto* card) {
+        const bool isInLargeView = open && card == cards[open->place];
+        return card->delay() != nullptr && (isInLargeView || shelf.isInView(*card));
+    };
     context.engine.watchIntoDelays(std::any_of(cards.begin(), cards.end(), isOneInView));
     const auto workedOut = context.engine.takeIntoDelays();
     const bool hasBegun = !std::exchange(wasPlaying, context.workspace.isPlaying()) && wasPlaying;
@@ -1198,6 +1182,8 @@ void MixerPanel::followEchoes(LiveEngine::Clock::time_point now)
         echoes.forget(); // Play ends all that still rings.
     if (isSounding)
         echoes.follow(workedOut, now, context.heard.delaySeconds());
+    if (open)
+        open->view.showHeldBack(echoes.heldBackIn(static_cast<size_t>(open->place)), now);
     const bool isPlaying = isPlayingNow(now);
     const auto step = mixer::secondsOfStep(context);
     for (int place = 0; place < cards.size(); ++place)
@@ -1220,6 +1206,7 @@ void MixerPanel::followRounds(LiveEngine::Clock::time_point now)
         const auto number = static_cast<size_t>(place);
         rounds[number].update(context.engine.roundIn(number), now, context.heard.delaySeconds());
         cards[place]->showRound(rounds[number].picture(showsPlace));
+        cards[place]->flash(rounds[number].lightOfHit(now));
     }
 }
 

@@ -21,6 +21,8 @@ public:
     virtual void close() = 0;             // A drag ends as well.
     virtual void show(const Effect&) = 0; // Always of the kind that the view belongs to.
     virtual void moveWithSound() = 0;     // Called for each picture while it is open.
+    // Before that: the share that Duck takes away from a delay at this moment.
+    virtual void showHeldBack(float, LiveEngine::Clock::time_point) {}
 
     // For a filter: where its cutoff is while it swings, as on its pedal. Empty while it stands still.
     virtual void showCutoff(std::optional<Cutoff>) {}

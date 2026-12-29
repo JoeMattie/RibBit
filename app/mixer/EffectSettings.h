@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/model/EffectControls.h"
+#include "core/model/Song.h"
 #include "pedals/PedalDesign.h"
 
 #include <vector>
@@ -68,6 +69,7 @@ struct EffectKind {
     int bandOf(size_t placeInRow) const { return static_cast<int>(placeInRow) % bandCount; } // Both count from 0.
     int width = boxWidth;            // On the shelf.
     const char* shortName = nullptr; // For the head of its box and beside the sends, if the name is too long for these.
+    const char* onlyModel = nullptr; // Stands on the screen for its models, as long as there is one alone.
     // Null as long as it is only a box with rows.
     std::shared_ptr<const PedalDesign> (*pedal)() = [] { return std::shared_ptr<const PedalDesign>{}; };
 };
@@ -82,6 +84,8 @@ const std::vector<EffectKind>& effectKinds();
 const EffectButton& onButton(); // Every kind has it.
 
 const EffectKind* kindOf(const Effect&); // Null for an empty place.
+// In FX 1 to 8: the note of the kind, or what is so instead because somebody has chosen Insert or Send.
+const char* whatTracksDoIn(const Song&, int place);
 juce::String shortNameOf(const Effect&); // Empty for an empty place.
 
 juce::String stepsText(int twelfths); // Such as "1⅓ steps" for 16
