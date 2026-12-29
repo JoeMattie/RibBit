@@ -69,7 +69,16 @@ std::optional<PlayPosition> firstPlayable(const Song& song, const PlayPosition& 
 enum class PlayFrom { patternStart, whereItStopped };
 
 /// Where Play should start. `shown` is step 1 of the pattern on screen. `stoppedAt` is the last
-/// playhead, or empty after a rewind.
-PlayPosition choosePlayStart(PlayFrom from, const PlayPosition& shown, const std::optional<PlayPosition>& stoppedAt);
+/// playhead, or empty after a rewind. Backwards, a pattern starts at its end.
+PlayPosition choosePlayStart(PlayFrom from, const PlayPosition& shown, const std::optional<PlayPosition>& stoppedAt,
+    PlayDirection direction = PlayDirection::forwards);
+
+/// Whether this is the first step that plays in the song, or in what Loop repeats.
+bool isVeryFirst(const Song& song, const PlayPosition& position, const PlayOptions& options);
+
+/// The step with which Play begins when it should start at `wanted`: see firstPlayable(). But nothing stands before the
+/// very first step of the playing order, so backwards Play begins at the end from there.
+std::optional<PlayPosition> firstOfPlay(
+    const Song& song, const PlayPosition& wanted, const PlayOptions& options, PlayDirection direction);
 
 } // namespace iconsequence

@@ -411,6 +411,25 @@ TEST_CASE("pictures of the effects of four tracks, above their faders and on the
     keep("effects");
     test::find<juce::Button>(page, "Edit Tracks 13-16 FX 1").onClick();
     keep("eq-large");
+    test::find<juce::Button>(page, "Back to all effects").onClick();
+    for (const juce::String name : {"Tracks 1-4 solo", "Tracks 5-8 mute"})
+        test::find<juce::TextButton>(page, name).onClick();
+    test::deliverMessages();
+    keep("mute-and-solo");
+    const test::SkinForATest usualAfterwards{{}};
+    auto skins = look::readyMadeSkins();
+    look::OwnSkin own{.name = "Own light one", .madeFrom = "RibBit"};
+    own.background = juce::Colour{0xffd9e4d4};
+    own.panels = juce::Colour{0xffeef6ea};
+    own.buttons = juce::Colour{0xffcfe0c8};
+    own.words = juce::Colour{0xff16240f};
+    skins.push_back({own.name, look::skinOf(own)});
+    own = {.name = "Own dark one", .madeFrom = "Lavender", .panels = juce::Colour{0xff3a1210}};
+    skins.push_back({own.name, look::skinOf(own)});
+    for (const auto& [name, skin] : skins) {
+        look::changeSkin(skin, page);
+        keepToLookAt(page, "four-tracks-" + name + "-1280x800-sharp", 2.0f);
+    }
 }
 
 TEST_CASE("pictures of the large views of a compressor and of a filter while a song plays")

@@ -107,7 +107,8 @@ TEST_CASE("the neon tube and the name are lit while the tremolo is on, and dark 
     const auto litName = rig.picture(ofName);
 
     juce::Rectangle<int> drawn;
-    rig.card().setCachedComponentImage(new test::WantsDrawing{drawn}); // The card owns it.
+    rig.card().setCachedComponentImage(new test::WantsDrawing{drawn}); // The card owns it, and wants all drawn at once.
+    drawn = {};
     test::find(*rig.panel, "FX 1 on").onClick();
     rig.deliverChanges();
     REQUIRE_FALSE(isSwitchedOn(rig.app.editor.song().effects[0]));
@@ -226,7 +227,7 @@ TEST_CASE("after a jump in the song and after Stop, the neon takes its time too"
     mixer::NeonLight neon;
     LiveEngine::Clock::time_point now{};
     const auto lightAt = [&](std::optional<LineMotion::Step> step) {
-        return neon.next(waveOf(4), Shuffle{0}, step, now += 20ms);
+        return neon.next(waveOf(4), {}, step, now += 20ms);
     };
     CHECK(lightAt(LineMotion::Step{.number = 0, .over = 0, .seconds = 0.25}) == doctest::Approx(1));
     for (const float expected : {0.75f, 0.5f, 0.25f, darkest, darkest})
@@ -245,7 +246,7 @@ TEST_CASE("without Sync, a turn of Speed takes the neon on from where it is, and
     LiveEngine::Clock::time_point heardAt{};
     const auto lightAt = [&](int step, double over) {
         const LineMotion::Step now{.number = step, .over = over, .seconds = 0.25};
-        return neon.next(tremolo, Shuffle{0}, now, heardAt += 40ms);
+        return neon.next(tremolo, {}, now, heardAt += 40ms);
     };
     lightAt(16, 0.84);
     CHECK(lightAt(17, 0) == doctest::Approx(0.575).epsilon(0.01));
@@ -254,6 +255,22 @@ TEST_CASE("without Sync, a turn of Speed takes the neon on from where it is, and
     for (int look = 0; look < 3; ++look)
         lightAt(0, 0);
     CHECK(lightAt(0, 0) == doctest::Approx(1));
+}
+
+TEST_CASE("while the song goes backwards, the neon is bright where a note begins, at the right edge of its step")
+{
+    using namespace std::chrono_literals;
+    LiveEngine::Clock::time_point now{};
+    const auto lightAtRightEdgeOf = [&](int number) {
+        mixer::NeonLight neon;
+        const LineMotion::Step step{.number = number, .over = 1, .seconds = 0.25};
+        neon.next(waveOf(4), {.direction = PlayDirection::backwards}, step, now += 100ms);
+        return neon.next(waveOf(4), {.direction = PlayDirection::backwards}, step, now += 100ms);
+    };
+    for (const int beat : {0, 4, 28})
+        CHECK(lightAtRightEdgeOf(beat) == doctest::Approx(1));
+    for (const int between : {2, 6, 30})
+        CHECK(lightAtRightEdgeOf(between) == doctest::Approx(darkest));
 }
 
 TEST_CASE("the neon of a tremolo glows with the song that is heard, and is fully lit when that stands still")

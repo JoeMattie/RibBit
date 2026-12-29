@@ -772,15 +772,16 @@ void MixerPanel::followPlace(LiveEngine::Clock::time_point now)
     motion.update(context.engine, now, context.heard.delaySeconds());
     const auto& heard = context.heard.heard();
     const int step = context.workspace.playhead().step;
+    const PlayDirection direction = context.workspace.direction();
     // From Stop on, although the end of the sound can take a moment to the ears.
     const bool isHeard = context.workspace.isPlaying() && heard.state == PlayState::playing;
     std::optional<LineMotion::Step> stepNow;
     if (isHeard && isMakingSound(context.engine, now))
         stepNow = motion.stepNow(heard);
     if (stepNow)
-        pumperPictures.play(step, mixer::halfStepsAt(*stepNow));
+        pumperPictures.play(step, mixer::halfStepsAt(*stepNow, direction), direction);
     else
-        pumperPictures.stand(step);
+        pumperPictures.stand(step, direction);
     const bool rests = showsLessMovement();
     const auto halfSteps = rests ? std::nullopt : pumperPictures.seen();
     if (rests)
@@ -793,7 +794,7 @@ void MixerPanel::followPlace(LiveEngine::Clock::time_point now)
         if (card.hasStereo())
             card.danceTo(halfSteps);
         if (const auto* tremolo = std::get_if<Tremolo>(&effectIn(song, place)))
-            card.shine(neons[static_cast<size_t>(place)].next(*tremolo, song.shuffle, stepNow, now));
+            card.shine(neons[static_cast<size_t>(place)].next(*tremolo, {song.shuffle, direction}, stepNow, now));
     }
 }
 

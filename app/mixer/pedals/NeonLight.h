@@ -15,13 +15,17 @@ float neonAt(const Tremolo&, double share, double wavesPerSecond);
 class NeonLight {
 public:
     using Clock = LiveEngine::Clock;
+    struct Way { // How the song goes over its steps.
+        Shuffle shuffle{0};
+        PlayDirection direction = PlayDirection::forwards;
+    };
 
     // For each picture, with the step that is heard. That is empty while the song stands still, or when nothing should
     // move. Then the light is full.
-    float next(const Tremolo&, Shuffle, const std::optional<LineMotion::Step>&, Clock::time_point now);
+    float next(const Tremolo&, const Way&, const std::optional<LineMotion::Step>&, Clock::time_point now);
 
 private:
-    float lightIn(const Tremolo&, Shuffle, const LineMotion::Step&);
+    float lightIn(const Tremolo&, const Way&, const LineMotion::Step&);
 
     RoundsInSong waves;
     std::uint32_t stretch = 0; // Of steps that follow on each other, for the waves.

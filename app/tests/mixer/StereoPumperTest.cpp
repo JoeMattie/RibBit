@@ -242,7 +242,7 @@ TEST_CASE("a press beside the keys never chooses another setting, wherever the k
     for (int click = 0; click < 5; ++click)
         rig.click(padRight); // The pad leaves the keyboard where it is.
     REQUIRE(rig.value() == "Shape 50%");
-    rig.window.setSize(1248, 165 + 377); // As in the app, the sends are in the same window.
+    rig.window.setSize(1248, 165 + 381); // As in the app, the sends are in the same window.
     rig.window.addAndMakeVisible(rig.board());
     rig.board().setTopLeftPosition(0, 165);
     auto& send = rig.send(3, 1);
@@ -1225,6 +1225,53 @@ TEST_CASE("a picture waits for the step that Play begins anew, but not for a jum
     pictures.stand(20);
     CHECK(pictures.seen() == 40);
     CHECK(play(3, 6) == 6);
+}
+
+TEST_CASE("backwards, a picture waits in the same way")
+{
+    mixer::StepPictures pictures;
+    const auto play = [&](int step, int halfSteps) {
+        pictures.play(step, halfSteps, PlayDirection::backwards);
+        return pictures.seen();
+    };
+    const auto stand = [&](int step) {
+        pictures.stand(step, PlayDirection::backwards);
+        return pictures.seen();
+    };
+    CHECK(play(6, 13) == 13);
+    CHECK(stand(5) == 13); // The song has gone on a little before Stop.
+    CHECK(play(5, 11) == 11);
+    CHECK(play(5, 10) == 10);
+    CHECK(stand(5) == 10);
+    CHECK(play(5, 11) == 10);
+    CHECK(play(5, 10) == 10);
+    CHECK(play(4, 9) == 9);
+    CHECK(play(5, 10) == 10);
+    CHECK(stand(5) == 10);
+    CHECK(stand(20) == 41); // Play begins at the right edge of the step.
+}
+
+TEST_CASE("backwards, the frogs dance backwards")
+{
+    DancingRig rig; // A step has 250 ms.
+    rig.app.toggles.set(Toggle::playFromPatternStart, false);
+    rig.hear(1055);
+    CHECK(rig.number() == 8);
+    rig.app.workspace.setReversed(true);
+    rig.hear(150); // Step 5 had gone on for 55 ms, and it goes back to its left edge first.
+    CHECK(rig.number() == 7);
+    rig.hear(125);
+    CHECK(rig.number() == 6);
+    rig.hear(125);
+    CHECK(rig.number() == 5);
+    rig.app.workspace.togglePlay();
+    rig.hear(100);
+    CHECK(rig.number() == 5);
+    rig.app.workspace.togglePlay();
+    rig.hear(50);
+    CHECK(rig.number() == 5);
+    rig.hear(250);
+    CHECK(rig.number() == 3);
 }
 
 TEST_CASE("each step has two pictures of the same length whenever the mixer looks, and a very short step has one")

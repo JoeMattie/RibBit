@@ -12,6 +12,7 @@ set(sources
 set(tests
     tests/ArpeggioInSongTest.cpp
     tests/AutomationGlideTest.cpp
+    tests/AutomationOfEffectsTest.cpp
     tests/AutomationTest.cpp
     tests/CommandOrderTest.cpp
     tests/EffectsTest.cpp

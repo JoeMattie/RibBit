@@ -171,8 +171,10 @@ bool TremoloEffect::hasSound(const TrackBlocks& tracks, int frame) const
 TremoloGains TremoloEffect::next(const PlaceInPattern& place, int frame)
 {
     const double ticksPerFrame = place.ticks.perFrame();
+    // Backwards too, a wave is loud from its beat on. Or a sharp one would cut off the note there.
+    const double way = place.direction == PlayDirection::forwards ? 1 : -1;
     const auto momentOf = [&](const RoundsInSong::Moment& moment) {
-        return Moment{.share = moment.share, .frames = moment.ticks / ticksPerFrame};
+        return Moment{.share = way * moment.share, .frames = moment.ticks / ticksPerFrame};
     };
     const RoundsInSong::Place at = waves.at(place, frame);
     const Moment now = momentOf(at.now);
