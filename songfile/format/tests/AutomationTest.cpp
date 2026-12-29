@@ -163,6 +163,7 @@ TEST_CASE("a song whose notes change sends or effects gets the number of that, s
     CHECK(songFile.version >= tubeDriveVersion);
     CHECK(automatedBandTypesVersion > automatedBandsVersion);
     CHECK(songFile.version >= automatedBandTypesVersion);
+    CHECK(automatedBandTypesVersion == trackGroupsVersion); // They came with the same release.
     const auto numberOf = [](const std::string& control, const ControlValue& value) {
         const std::string text = textOf(songWith({.changes = {{"track.1.volume", 5.0}, {control, value}}}));
         const std::string field = "\"formatVersion\": ";

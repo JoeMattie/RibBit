@@ -164,6 +164,25 @@ TEST_CASE("every setting of the effects of Master changes on the first sample of
     CHECK(heard == count - 2); // As in the rack.
 }
 
+TEST_CASE("a note makes a band of an EQ a Pass, a Shelf or a Bell, and each sounds as if a hand had done it")
+{
+    for (const std::string type : {"pass", "shelf", "bell"}) {
+        CAPTURE(type);
+        Eq eq;
+        for (EqBand* band : {&eq.bands.front(), &eq.bands.back()}) {
+            band->type = type == "pass" ? EqBand::Type::bell : EqBand::Type::pass;
+            band->gain = EqGain{12};
+        }
+        Song song = ringingSong();
+        song.effects[0] = song.masterEffects[0] = eq;
+        song.tracks[1].sends[0] = Volume{100};
+        const std::vector<std::pair<std::string, ControlValue>> all{
+            {"effect.1.eq.band.1.type", type}, {"effect.1.eq.band.5.type", type},
+            {"master.effect.1.eq.band.1.type", type}, {"master.effect.1.eq.band.5.type", type}};
+        CHECK(heardWhenChanged(song, all) == 4);
+    }
+}
+
 TEST_CASE("every control of another oscillator changes in the same way, and a control of the whole sound changes for all")
 {
     Song song = songWithOscillators();
