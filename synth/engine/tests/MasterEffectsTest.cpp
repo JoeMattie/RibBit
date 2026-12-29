@@ -9,7 +9,10 @@
 #include <atomic>
 #include <cmath>
 #include <cstddef>
+#include <initializer_list>
+#include <string>
 #include <thread>
+#include <utility>
 #include <vector>
 
 using namespace iconsequence;
@@ -103,6 +106,33 @@ TEST_CASE("a delay on Master has its memory, whatever comes first")
         engine.prepare(sampleRate, blockFrames);
     }
     CHECK(played(engine) == expected);
+}
+
+TEST_CASE("notes for Master change their own song and nothing of the other one, whichever of them is in view")
+{
+    const auto withNotes = [](int pitch, std::initializer_list<std::pair<const std::string, ControlValue>> changes) {
+        Song song = withMaster(songWithNotes(pitch), filterAndDelay);
+        song.patterns[0].automation[{3, 1}].changes = changes;
+        return song;
+    };
+    const Song first =
+        withNotes(40, {{"master.effect.1.filter.cutoff", 400.0}, {"master.effect.3.delay.volume", 20.0}});
+    const Song second = withNotes(60, {{"master.effect.1.filter.on", std::string("off")}});
+    Rig firstAlone(first), firstPlain(withMaster(songWithNotes(40), filterAndDelay)), secondAlone(second), both(first);
+    for (Rig* rig : {&firstAlone, &firstPlain, &both})
+        rig->engine.play({0, 0});
+    both.openSecond(second);
+    for (Rig* rig : {&secondAlone, &both})
+        rig->engine.keyDown(3, Note{});
+    const auto goOn = [&] {
+        for (Rig* rig : {&firstAlone, &firstPlain, &secondAlone, &both})
+            rig->sound.hear(rig->engine, 3 * blocksInStep);
+    };
+    goOn();
+    both.engine.changeSongs();
+    goOn();
+    REQUIRE(firstAlone.sound != firstPlain.sound);
+    CHECK(both.sound == sumOf(firstAlone.sound, secondAlone.sound));
 }
 
 TEST_CASE("the last note of a song that is left keeps the effects of its Master")

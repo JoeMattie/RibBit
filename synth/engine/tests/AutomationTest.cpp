@@ -380,6 +380,7 @@ Song randomAutomatedSong(std::mt19937& random)
     song.tempo = Tempo{140 + below(60)};
     song.shuffle = Shuffle{below(60)};
     song.tracks[0].volume = Volume{70};
+    song.masterEffects = {TrackFilter{}, Eq{}, Delay{}, Maximizer{.loudness = MaximizerLoudness{12}}};
     song.patterns.resize(4);
     for (int number = 0; number < 4; ++number) {
         Pattern& pattern = song.patterns[static_cast<std::size_t>(number)];
@@ -397,10 +398,17 @@ Song randomAutomatedSong(std::mt19937& random)
             {"master.volume", 40.0 + below(60)}, {"instrument.1.pan", below(200) - 100.0},
             {"instrument.2.oscillator.2.width", 5.0 + below(45)},
             {"instrument.2.oscillator.2.waveform", below(2) ? "triangle" : "saw"},
-            {"own_instrument.2.oscillator.4.cutoff", 200.0 + below(8000)}, {"instrument.2.sound_volume", below(200) / 100.0}};
-        for (int count = 0; count < 7; ++count)
+            {"own_instrument.2.oscillator.4.cutoff", 200.0 + below(8000)}, {"instrument.2.sound_volume", below(200) / 100.0},
+            {"master.effect.1.filter.cutoff", 300.0 + below(8000)},
+            {"master.effect.1.filter.on", below(3) ? "on" : "off"},
+            {"master.effect.2.eq.band.3.gain", below(12) * 1.0}, {"master.effect.3.delay.volume", below(101) * 1.0},
+            {"master.effect.4.maximizer.loudness", below(24) * 1.0},
+            {"master.effect.4.maximizer.on", below(3) ? "on" : "off"}};
+        const int kinds = static_cast<int>(changes.size());
+        for (int count = 0; count < 10; ++count)
             for (int each = 0; each < 1 + below(3); ++each)
-                pattern.automation[{below(4), below(14)}].changes.insert(changes[static_cast<std::size_t>(below(14))]);
+                pattern.automation[{below(4), below(14)}].changes.insert(
+                    changes[static_cast<std::size_t>(below(kinds))]);
     }
     song.order.clear();
     for (int place = 0; place < 4; ++place) {
@@ -588,13 +596,17 @@ TEST_CASE("an oscillator that is switched on while the song plays has the automa
 
 TEST_CASE("an effect that is put in while the song plays has the automation notes that have passed, until it is moved")
 {
-    const Settings changes{{"effect.3.filter.cutoff", 300.0}, {"effect.3.filter.resonance", 80.0},
-                           {"effect.3.reverb.volume", 100.0}};
+    bool isOnMaster = false;
+    SUBCASE("in the rack") { isOnMaster = false; }
+    SUBCASE("on Master") { isOnMaster = true; }
+    const std::string place = isOnMaster ? "master.effect.3." : "effect.3.";
+    const Settings changes{{place + "filter.cutoff", 300.0}, {place + "filter.resonance", 80.0},
+                           {place + "reverb.volume", 100.0}};
     Song song = ringingSong();
     song.tracks[0].sends[2] = Volume{100};
     song.patterns[0].automation[{3, 2}].changes = changes;
-    const auto with = [](Song changed, const Effect& effect) {
-        changed.effects[2] = effect;
+    const auto with = [isOnMaster](Song changed, const Effect& effect) {
+        (isOnMaster ? changed.masterEffects[2] : changed.effects[2]) = effect;
         return changed;
     };
     const Effect moved = TrackFilter{.cutoff = Cutoff{5000}};
@@ -615,7 +627,7 @@ TEST_CASE("an effect that is put in while the song plays has the automation note
     for (const auto& [frame, effect] : until) {
         Song now = setByHand(with(plain, effect), changes);
         if (effect == moved)
-            now.effects[2] = TrackFilter{.cutoff = Cutoff{5000}, .resonance = Resonance{80}};
+            now = with(now, TrackFilter{.cutoff = Cutoff{5000}, .resonance = Resonance{80}});
         byHand.record(*playable(now), frame - byHand.frames());
     }
     CHECK(isSame(automated.sound, byHand.sound));
@@ -624,8 +636,10 @@ TEST_CASE("an effect that is put in while the song plays has the automation note
 TEST_CASE("a control that a person sets to the value that is saved already is heard with it again")
 {
     Song song = ringingSong();
+    song.masterEffects[3] = TrackFilter{};
     song.patterns[0].automation[{0, 2}].changes = {{"instrument.1.cutoff", 400.0}, {"instrument.2.waveform", "pulse"},
-        {"track.2.volume", 30.0}, {"track.6.mute", "on"}, {"master.volume", 40.0}};
+        {"track.2.volume", 30.0}, {"track.6.mute", "on"}, {"master.volume", 40.0},
+        {"master.effect.4.filter.cutoff", 500.0}};
     song.patterns[0].automation[{0, 20}].changes = {{"instrument.1.cutoff", 600.0}};
     constexpr int handMoves = 13 * framesInStep + 1234;
 
@@ -633,7 +647,7 @@ TEST_CASE("a control that a person sets to the value that is saved already is he
     automated.player->play({0, 0});
     automated.record(*playable(song), handMoves);
     for (const char* name : {"instrument.1.cutoff", "instrument.2.waveform", "track.6.mute", "master.volume",
-             "track.9.volume"}) // Nothing has changed the last one.
+             "master.effect.4.filter.cutoff", "track.9.volume"}) // Nothing has changed the last one.
         automated.player->add(KeepByHand{*automated::numberOf(*ControlName::from(name))});
     automated.record(*playable(song), 26 * framesInStep - handMoves);
 
@@ -727,7 +741,9 @@ TEST_CASE("when the pattern that plays is deleted, its changes hold like its not
 TEST_CASE("an automation note that is erased while its change holds has done its work until the next start")
 {
     Song song = ringingSong();
-    song.patterns[0].automation[{0, 2}].changes = {{"instrument.1.waveform", "organ"}, {"instrument.1.width", 20.0}};
+    song.masterEffects[0] = TrackFilter{};
+    song.patterns[0].automation[{0, 2}].changes = {{"instrument.1.waveform", "organ"}, {"instrument.1.width", 20.0},
+                                                   {"master.effect.1.filter.cutoff", 700.0}};
     constexpr int erased = 9 * framesInStep;
     Recorder recorder;
     recorder.player->play({0, 0});
@@ -745,7 +761,10 @@ TEST_CASE("an automation note that is erased while its change holds has done its
 TEST_CASE("after Stop, a key sounds as the song is saved, and Play begins without anything from before")
 {
     Song song = ringingSong();
-    song.patterns[0].automation[{0, 2}].changes = {{"instrument.1.cutoff", 200.0}, {"track.1.volume", 10.0}};
+    song.masterEffects = {TrackFilter{}, NoEffect{}, Maximizer{}};
+    song.patterns[0].automation[{0, 2}].changes = {{"instrument.1.cutoff", 200.0}, {"track.1.volume", 10.0},
+                                                   {"master.effect.1.filter.cutoff", 300.0},
+                                                   {"master.effect.3.maximizer.loudness", 20.0}};
     const auto same = playable(song);
     Recorder recorder;
     recorder.player->play({0, 0});
@@ -819,8 +838,11 @@ TEST_CASE("the first note is as loud as its automation note says from its first 
 TEST_CASE("another song begins without the changes of the one before")
 {
     Song song = ringingSong();
-    song.patterns[0].automation[{0, 0}].changes = {{"instrument.1.cutoff", 200.0}, {"master.volume", 5.0}};
-    const Song other = withoutAutomation(ringingSong());
+    song.masterEffects[0] = TrackFilter{};
+    song.patterns[0].automation[{0, 0}].changes = {{"instrument.1.cutoff", 200.0}, {"master.volume", 5.0},
+                                                   {"master.effect.1.filter.cutoff", 300.0}};
+    Song other = withoutAutomation(ringingSong());
+    other.masterEffects[0] = TrackFilter{};
     Recorder recorder;
     recorder.player->play({0, 0});
     recorder.record(*playable(song), 3 * framesInStep);
