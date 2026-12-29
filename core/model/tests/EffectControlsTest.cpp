@@ -197,7 +197,7 @@ TEST_CASE("a note switches Bass only of a pumper off with 0, and no frequency is
     CHECK(after(501) == PumperBass{PumperBass::highest});
 }
 
-TEST_CASE("echo times, whole steps, a Sidechain and Bass only change on the step, and frequencies, speeds and a Q in octaves")
+TEST_CASE("echo times, steps, a Sidechain and Bass only change on the step, and frequencies, speeds and a Q in octaves")
 {
     for (const EffectControl& control : effectControls()) {
         CAPTURE(control.setting);

@@ -8,8 +8,8 @@
 
 namespace iconsequence::mixer {
 
-// Points that touch each other, row after row, each with its own light from 0 to 1. Where a pixel of the monitor lies on
-// more than one of them, it has their mean, so no seam can be seen between two that are alike.
+// Points that touch each other, row after row, each with its own light from 0 to 1. Where a pixel of the monitor lies
+// on more than one of them, it has their mean, so no seam can be seen between two that are alike.
 void drawTouchingPoints(juce::Graphics&, juce::Rectangle<float> area, int columns, const std::vector<float>& lights,
                         juce::Colour, const grid::Pixels&);
 

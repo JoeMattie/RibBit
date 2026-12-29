@@ -1982,7 +1982,7 @@ TEST_CASE("a press on the picture of a key or on the value under it is one on th
 {
     const Pumper before{.sidechain = Sidechain{3}, .bassOnly = PumperBass{200}};
     StereoRig rig{before};
-    const auto check = [&](const char* name, const char* value, const mixer::StereoReadout& readout, const Pumper& off) {
+    const auto check = [&](const char* name, const char* value, mixer::StereoReadout& readout, const Pumper& off) {
         CAPTURE(name);
         const auto across = static_cast<float>(readout.getBounds().getCentreX());
         for (const float y : {44.0f, 66.0f}) {
@@ -1997,7 +1997,7 @@ TEST_CASE("a press on the picture of a key or on the value under it is one on th
             rig.undo();
             CHECK(rig.pumper() == before);
         }
-        CHECK(const_cast<mixer::StereoReadout&>(readout).getTooltip() == rig.key(name).getTooltip());
+        CHECK(readout.getTooltip() == rig.key(name).getTooltip());
         CHECK_FALSE(readout.isAccessible()); // It would only say all of the key once more.
     };
     check("Sidechain", "Sidechain Track 3", rig.stereo().drum, Pumper{.bassOnly = PumperBass{200}});

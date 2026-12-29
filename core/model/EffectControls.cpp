@@ -89,7 +89,12 @@ constexpr EffectControl ofPumper(std::string_view setting, SlideBy slides, int p
 }
 
 /// In hertz. 0 is Off.
-constexpr EffectControl bassOnlyOfPumper{"pumper", "bass_only", 0, PumperBass::highest, SlideBy::jump, pumperBassVersion,
+constexpr EffectControl bassOnlyOfPumper{"pumper",
+    "bass_only",
+    0,
+    PumperBass::highest,
+    SlideBy::jump,
+    pumperBassVersion,
     [](const Effect& effect) -> std::optional<int> {
         const auto* pumper = std::get_if<Pumper>(&effect);
         if (pumper == nullptr)
