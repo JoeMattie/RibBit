@@ -20,15 +20,16 @@ struct OwnerWord {
     int highest; ///< 0 when there is only one, without a number.
 };
 
+/// "master." comes after "master.effect.", which starts with it.
 constexpr std::array<OwnerWord, 8> ownerWords{{
     {Owner::instrument, "instrument.", InstrumentNumber::highest},
     {Owner::track, "track.", trackCount},
+    {Owner::masterEffect, "master.effect.", chainPlaceCount},
     {Owner::master, "master.", 0},
     {Owner::ownInstrument, "own_instrument.", tracksInPattern},
     {Owner::ownTrack, "own_track.", tracksInPattern},
     {Owner::effect, "effect.", effectPlaceCount},
     {Owner::trackGroup, "group.", rowCount},
-    {Owner::masterEffect, "master.effect.", chainPlaceCount},
 }};
 
 /// The first two make other notes, and the last one only keeps older chords as they were.
@@ -59,8 +60,7 @@ bool hasEmptyPart(std::string_view text)
 std::optional<ControlName> ControlName::from(std::string_view text)
 {
     const auto starts = [&](const OwnerWord& word) {
-        const bool isOnlyForHands = word.owner == Owner::trackGroup || word.owner == Owner::masterEffect;
-        return !isOnlyForHands && text.starts_with(word.start);
+        return word.owner != Owner::trackGroup && text.starts_with(word.start); // Notes cannot change that one yet.
     };
     const auto word = std::ranges::find_if(ownerWords, starts);
     if (word == ownerWords.end())
@@ -81,14 +81,14 @@ std::optional<ControlName> ControlName::from(std::string_view text)
             return std::nullopt;
         name.oscillator = *oscillator;
     }
-    if (name.owner == Owner::effect) {
+    if (name.isOfEffect()) {
         const std::size_t dot = rest.find('.');
         if (dot == 0 || dot == std::string_view::npos)
             return std::nullopt;
         name.kind = rest.substr(0, dot);
         rest.remove_prefix(dot + 1);
     }
-    const bool canHaveParts = name.owner == Owner::effect; // As a band of an EQ.
+    const bool canHaveParts = name.isOfEffect(); // As a band of an EQ.
     if (hasEmptyPart(rest) || (!canHaveParts && rest.find('.') != std::string_view::npos))
         return std::nullopt;
     name.setting = rest;
@@ -105,7 +105,7 @@ std::string ControlName::text() const
         start += std::to_string(number) + '.';
     if (oscillator > 1)
         start += std::string(oscillatorStart) + std::to_string(oscillator) + '.';
-    if (owner == Owner::effect || owner == Owner::masterEffect)
+    if (isOfEffect())
         start += kind + '.';
     return start + setting;
 }

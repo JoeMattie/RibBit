@@ -9,8 +9,11 @@
 #include <doctest/doctest.h>
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <cmath>
+#include <cstddef>
+#include <cstdint>
 #include <memory>
 #include <thread>
 #include <vector>
@@ -133,14 +136,18 @@ TEST_CASE("the level of the song has what still fades of the song that was open 
     CHECK(levels.song == doctest::Approx(levels.tracks[2]));
 }
 
-TEST_CASE("what comes out of an EQ goes to the screen only while that one is watched, also after another sample rate")
+TEST_CASE("what comes out of an EQ or a filter goes to the screen only while that one is watched, also after another "
+          "sample rate")
 {
+    Effect effect;
+    SUBCASE("an EQ") { effect = Eq{}; }
+    SUBCASE("a filter") { effect = TrackFilter{}; }
     Editor editor;
     REQUIRE(editor.apply(setSlot(0, {2, 0}, Note{})).ok());
-    REQUIRE(editor.apply(setEffect(3, Eq{})).ok());
+    REQUIRE(editor.apply(setEffect(3, effect)).ok());
     REQUIRE(editor.apply(setSend(2, 3, Volume{100})).ok());
     Rig rig(editor);
-    WatchedEq& watched = rig.engine.watchedEq();
+    WatchedSound& watched = rig.engine.watchedSound();
     rig.engine.play({0, 0});
     rig.loudestOf(480);
     CHECK(watched.framesHeard() == 0);
@@ -165,29 +172,58 @@ TEST_CASE("what comes out of an EQ goes to the screen only while that one is wat
     CHECK(watched.framesHeard() == 960);
 }
 
-TEST_CASE("nothing more goes to the screen once the watched EQ is off, replaced or without a track")
+TEST_CASE("nothing more goes to the screen once the watched EQ or filter is off, replaced or without a track")
 {
-    Editor editor;
-    REQUIRE(editor.apply(setSlot(0, {2, 0}, Note{})).ok());
-    REQUIRE(editor.apply(setEffect(3, Eq{})).ok());
-    REQUIRE(editor.apply(setSend(2, 3, Volume{100})).ok());
-    Rig rig(editor);
-    WatchedEq& watched = rig.engine.watchedEq();
-    watched.watch(3);
-    rig.engine.play({0, 0});
-    rig.loudestOf(480);
-    REQUIRE(watched.framesHeard() == 480);
+    const std::array ends{switchEffect(3, false), setEffect(3, Delay{}), setSend(2, 3, Volume{0})};
+    for (const Effect& effect : {Effect{Eq{}}, Effect{TrackFilter{}}})
+        for (std::size_t end = 0; end < ends.size(); ++end) {
+            CAPTURE(effect.index());
+            CAPTURE(end);
+            Editor editor;
+            REQUIRE(editor.apply(setSlot(0, {2, 0}, Note{})).ok());
+            REQUIRE(editor.apply(setEffect(3, effect)).ok());
+            REQUIRE(editor.apply(setSend(2, 3, Volume{100})).ok());
+            Rig rig(editor);
+            WatchedSound& watched = rig.engine.watchedSound();
+            watched.watch(3);
+            rig.engine.play({0, 0});
+            rig.loudestOf(480);
+            REQUIRE(watched.framesHeard() == 480);
 
-    SUBCASE("off") { REQUIRE(editor.apply(switchEffect(3, false)).ok()); }
-    SUBCASE("replaced") { REQUIRE(editor.apply(setEffect(3, Delay{})).ok()); }
-    SUBCASE("without a track") { REQUIRE(editor.apply(setSend(2, 3, Volume{0})).ok()); }
-    rig.engine.setSong(editor.snapshot());
-    rig.loudestOf(4800);
-    const std::uint64_t atTheEnd = watched.framesHeard();
-    CHECK(atTheEnd > 480); // The short way out can still be heard.
-    CHECK(atTheEnd < 480 + 4800);
-    rig.loudestOf(4800);
-    CHECK(watched.framesHeard() == atTheEnd);
+            REQUIRE(editor.apply(ends[end]).ok());
+            rig.engine.setSong(editor.snapshot());
+            rig.loudestOf(4800);
+            const std::uint64_t atTheEnd = watched.framesHeard();
+            CHECK(atTheEnd > 480); // The short way out can still be heard.
+            CHECK(atTheEnd < 480 + 4800);
+            rig.loudestOf(4800);
+            CHECK(watched.framesHeard() == atTheEnd);
+        }
+}
+
+TEST_CASE("while an EQ and a filter trade places, the screen gets only the new one")
+{
+    const std::array both{setEffect(3, Eq{}), setEffect(3, TrackFilter{})};
+    for (const std::size_t first : {0u, 1u}) {
+        CAPTURE(first);
+        Editor editor;
+        REQUIRE(editor.apply(setSlot(0, {2, 0}, Note{})).ok());
+        REQUIRE(editor.apply(both[first]).ok());
+        REQUIRE(editor.apply(setSend(2, 3, Volume{100})).ok());
+        Rig rig(editor);
+        WatchedSound& watched = rig.engine.watchedSound();
+        watched.watch(3);
+        rig.engine.play({0, 0});
+        rig.loudestOf(480);
+        REQUIRE(watched.framesHeard() == 480);
+
+        REQUIRE(editor.apply(both[1 - first]).ok());
+        rig.engine.setSong(editor.snapshot());
+        rig.loudestOf(480);
+        CHECK(watched.framesHeard() == 480 + 480); // Both can be heard in here.
+        rig.loudestOf(4800);
+        CHECK(watched.framesHeard() == 480 + 480 + 4800);
+    }
 }
 
 TEST_CASE("how much a compressor squashes goes to the screen only while it is watched, and is 0 after a stop")
@@ -307,6 +343,36 @@ TEST_CASE("what goes through a compressor goes to the screen while that one is w
     watched.watch(std::nullopt);
     rig.loudestOf(4410);
     CHECK(watched.takeNew().empty());
+}
+
+TEST_CASE("what goes through an EQ and a compressor on Master goes to the screen as well, in the places after the rack")
+{
+    Editor editor;
+    REQUIRE(editor.apply(setSlot(0, {2, 0}, Note{})).ok());
+    REQUIRE(editor.apply(setMasterEffect(0, Eq{})).ok());
+    REQUIRE(editor.apply(setMasterEffect(1, Compressor{.threshold = CompressorThreshold{-36}})).ok());
+    Rig rig(editor);
+    WatchedSound& tones = rig.engine.watchedSound();
+    WatchedCompressor& pieces = rig.engine.watchedCompressor();
+    rig.engine.play({0, 0});
+    rig.loudestOf(4800);
+    CHECK(tones.framesHeard() == 0);
+    CHECK(pieces.takeNew().empty());
+
+    tones.watch(effectPlaceCount);
+    pieces.watch(effectPlaceCount + 1);
+    const std::size_t before = allocationsOnThisThread();
+    rig.engine.process(rig.left.data(), rig.right.data(), 480);
+    CHECK(allocationsOnThisThread() == before);
+    CHECK(tones.framesHeard() == 480);
+    std::vector<float> left(480), right(480);
+    tones.copyNewest({left, right});
+    CHECK(std::ranges::any_of(left, [](float sample) { return std::abs(sample) > 0.01f; }));
+    const auto heard = pieces.takeNew();
+    REQUIRE(heard.size() == 2);
+    CHECK(heard[1].before > 0.1f);
+    CHECK(heard[1].squashed > 1);
+    CHECK(heard[1].after < heard[1].before);
 }
 
 TEST_CASE("how loud a reverb is goes to the screen only while it is watched, and follows its tail after a stop")
