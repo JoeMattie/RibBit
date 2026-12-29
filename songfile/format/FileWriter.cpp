@@ -57,9 +57,10 @@ bool hasLaterBand(const Eq& eq)
 int versionFor(const Effect& effect)
 {
     if (const auto* delay = std::get_if<Delay>(&effect)) {
-        const int withDuck = delay->duck == Delay{}.duck ? effectsVersion : duckVersion;
-        const int withPingPong = delay->pingPong ? pingPongVersion : withDuck;
-        return delay->tape == Delay{}.tape ? withPingPong : std::max(withPingPong, tapeVersion);
+        const int ofDuck = delay->duck == Delay{}.duck ? effectsVersion : duckVersion;
+        const int ofPingPong = delay->pingPong ? pingPongVersion : effectsVersion;
+        const int ofTape = delay->tape == Delay{}.tape ? effectsVersion : tapeVersion;
+        return std::max({ofDuck, ofPingPong, ofTape});
     }
     if (const auto* reverb = std::get_if<Reverb>(&effect))
         return reverb->duck == Reverb{}.duck ? reverbVersion : duckVersion;
