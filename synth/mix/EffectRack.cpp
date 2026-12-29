@@ -173,12 +173,14 @@ void EffectRack::Passage::letThrough(const TrackBlocks& tracks,
     WatchedRound* shownRound,
     const Sidechains& sidechains)
 {
-    // While one of the two takes the place of the other, both sound for a moment. The picture gets only the new one.
-    filter.letThrough(tracks, eq.hasLeft() ? soundToScreen : SoundToScreen{}, place);
-    eq.letThrough(tracks, filter.hasLeft() ? soundToScreen : SoundToScreen{});
+    // While one of these takes the place of another, both sound for a moment. The picture gets only the new one.
+    const auto toScreenUnless = [&](bool isAnotherIn) { return isAnotherIn ? SoundToScreen{} : soundToScreen; };
+    filter.letThrough(tracks, toScreenUnless(!eq.hasLeft() || !pumper.hasLeft()), place);
+    eq.letThrough(tracks, toScreenUnless(!filter.hasLeft() || !pumper.hasLeft()));
     compressor.letThrough(tracks, shown, watchedCompressor, sidechains);
     tubeDrive.letThrough(tracks);
-    pumper.letThrough(tracks, place, shown, shownRound, sidechains);
+    pumper.letThrough(
+        tracks, place, shown, shownRound, sidechains, toScreenUnless(!filter.hasLeft() || !eq.hasLeft()));
     gate.letThrough(tracks, shownDoors);
     tremolo.letThrough(tracks, place);
     amp.letThrough(tracks, loudestOfAmp);

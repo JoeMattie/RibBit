@@ -295,6 +295,7 @@ HeardAmp asHeard(const Amp& amp)
         .mid = valueOf(amp.mid),
         .treble = valueOf(amp.treble),
         .volume = halvesOf(amp.volume),
+        .sweetSpot = valueOf(amp.sweetSpot),
         .isOn = amp.isOn};
 }
 

@@ -24,9 +24,15 @@ double tickOfTwelfth(int twelfth, Shuffle shuffle)
     return begins + ticks * (twelfth - step * twelfthsInStep) / twelfthsInStep;
 }
 
+<<<<<<< HEAD
 /// Without Sync, the place in a round is the time since the pattern or the song began. When Speed or the tempo changes
 /// late in it, that would run through many rounds in a moment, and a slide would buzz. So the round goes on from where
 /// it is. A new pattern, a jump, Play and a track that comes in after silence take it back to where the song has it. So
+=======
+/// Without Sync, the place in a round is the time since the pattern began. When Speed or the tempo changes late in a
+/// pattern, that would run through many rounds in a moment, and a slide would buzz. So the round goes on from where it
+/// is. A new pattern, a jump, Play and a track that comes in after silence take it back to where the song has it. So
+>>>>>>> JoeMattie/filter-24-db
 /// it is the same in every run.
 void RoundsInSong::beginBlock(const std::optional<PlaceInPattern>& place)
 {

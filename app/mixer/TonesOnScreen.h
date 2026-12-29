@@ -4,8 +4,8 @@
 
 namespace iconsequence::mixer {
 
-// How loud each tone is that comes out of the EQ or the filter in one place of a rack, while its large view is open or
-// its pedal is in view.
+// How loud each tone is that comes out of the effect in one place of a rack, while its large view is open or its pedal
+// is in view.
 class TonesOnScreen final : private juce::ChangeListener {
 public:
     // For a large view, or for the pedal with this number on the shelf, which counts from 0.
@@ -18,6 +18,7 @@ public:
     bool update(); // For each picture. Returns true when a tone has moved.
 
     const HeardTones::Levels& levels() const { return tones.levels(); }
+    const HeardTones::Levels& justHeard() const { return tones.justHeard(); }
     double sampleRate() const { return rate; } // Of the sound device.
 
     std::function<void()> onNewDevice; // The sample rate may be another one, and no tone is heard any more.
