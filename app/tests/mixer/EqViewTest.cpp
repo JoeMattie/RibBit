@@ -164,8 +164,8 @@ TEST_CASE("every band can have every type, and Type says what the band does to w
 
 TEST_CASE("every setting of a band shows again what it has set")
 {
-    for (const auto& [type, frequency, gain, q] : mixer::eqBandSettings())
-        for (const auto* setting : {&type, &frequency, &gain, &q}) {
+    for (const auto& [type, frequency, gain, q, slope] : mixer::eqBandSettings())
+        for (const auto* setting : {&type, &frequency, &gain, &q, &slope}) {
             CAPTURE(setting->id);
             Effect changed = Eq{};
             setting->write(changed, setting->read(changed));

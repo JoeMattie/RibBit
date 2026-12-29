@@ -23,7 +23,7 @@ juce::String linesOf(const ControlChanges& changes, const Song& song = {})
 TEST_CASE("the changes of an automation note in words")
 {
     const std::string on = "on", off = "off", steps = "8_steps", low = "low", never = "never", together = "all_at_once",
-                      highPass = "high_pass", bandPass = "band_pass";
+                      highPass = "high_pass", bandPass = "band_pass", steep = "48";
     CHECK(linesOf({{"instrument.6.lfo_steps", steps}}) == "Instrument 6, LFO speed = 8 steps");
     CHECK(linesOf({{"instrument.6.length_steps", steps}}) == "Instrument 6, Length = 8 steps (1/2)");
     CHECK(linesOf({{"instrument.2.cutoff", 400.0}}) == "Instrument 2, Cutoff = 400 Hz");
@@ -55,6 +55,7 @@ TEST_CASE("the changes of an automation note in words")
     CHECK(linesOf({{"effect.4.eq.band.1.type", highPass}}) == "FX 4 EQ, band 1 Type = High pass");
     CHECK(linesOf({{"effect.4.eq.band.3.type", bandPass}}) == "FX 4 EQ, band 3 Type = Band pass");
     CHECK(linesOf({{"effect.4.eq.band.5.type", off}}) == "FX 4 EQ, band 5 Type = Off");
+    CHECK(linesOf({{"effect.4.eq.band.5.slope", steep}}) == "FX 4 EQ, band 5 Slope = 48 dB/oct");
     CHECK(linesOf({{"effect.3.filter.type", low}}) == "FX 3 Filter, Type = Low");
     CHECK(linesOf({{"effect.3.filter.on", off}}) == "FX 3 Filter = Off");
     CHECK(linesOf({{"effect.8.reverb.gap_sync", on}}) == "FX 8 Reverb, Gap sync = On");
@@ -245,6 +246,22 @@ TEST_CASE("for the Gain in an EQ of four tracks, a note counts whose own names m
     CHECK(hasRemark());
     other = {{"own_group.effect.2.eq.band.1.type", pass}};
     CHECK_FALSE(hasRemark());
+}
+
+TEST_CASE("a note says that a Slope needs a Pass")
+{
+    Song song;
+    Eq eq;
+    const auto remarkWith = [&](EqBand::Type type) {
+        eq.bands[2].type = type;
+        song.effects[3] = eq;
+        return textOf({{"effect.4.eq.band.3.slope", std::string{"24"}}}, song).front().remark;
+    };
+    using Type = EqBand::Type;
+    for (const auto type : {Type::lowPass, Type::highPass, Type::bandPass})
+        CHECK(remarkWith(type).isEmpty());
+    for (const auto type : {Type::off, Type::bell, Type::lowShelf, Type::highShelf})
+        CHECK(remarkWith(type) == "only with a Pass");
 }
 
 TEST_CASE("a note says when the band whose settings it changes is off, or another note switches it off")

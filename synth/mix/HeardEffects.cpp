@@ -84,22 +84,27 @@ constexpr std::array<void (*)(HeardEffect&, HeardValue), effectControlCount> wri
     writeToBand<0, &HeardEqBand::frequency>,
     writeToBand<0, &HeardEqBand::gain, 2>,
     writeToBand<0, &HeardEqBand::q, 10>,
+    writeToBand<0, &HeardEqBand::slope>,
     writeToBand<1, &HeardEqBand::type>,
     writeToBand<1, &HeardEqBand::frequency>,
     writeToBand<1, &HeardEqBand::gain, 2>,
     writeToBand<1, &HeardEqBand::q, 10>,
+    writeToBand<1, &HeardEqBand::slope>,
     writeToBand<2, &HeardEqBand::type>,
     writeToBand<2, &HeardEqBand::frequency>,
     writeToBand<2, &HeardEqBand::gain, 2>,
     writeToBand<2, &HeardEqBand::q, 10>,
+    writeToBand<2, &HeardEqBand::slope>,
     writeToBand<3, &HeardEqBand::type>,
     writeToBand<3, &HeardEqBand::frequency>,
     writeToBand<3, &HeardEqBand::gain, 2>,
     writeToBand<3, &HeardEqBand::q, 10>,
+    writeToBand<3, &HeardEqBand::slope>,
     writeToBand<4, &HeardEqBand::type>,
     writeToBand<4, &HeardEqBand::frequency>,
     writeToBand<4, &HeardEqBand::gain, 2>,
     writeToBand<4, &HeardEqBand::q, 10>,
+    writeToBand<4, &HeardEqBand::slope>,
     write<&HeardCompressor::isOn>,
     write<&HeardCompressor::threshold>,
     write<&HeardCompressor::ratio, 2>,
@@ -202,7 +207,8 @@ HeardEq asHeard(const Eq& eq)
         return HeardEqBand{.type = band.type,
             .frequency = valueOf(band.frequency),
             .gain = {static_cast<float>(band.gain.value()) / 2},
-            .q = {static_cast<float>(band.q.value()) / 10}};
+            .q = {static_cast<float>(band.q.value()) / 10},
+            .slope = band.slope};
     });
     return heard;
 }

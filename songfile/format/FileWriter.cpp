@@ -44,10 +44,10 @@ bool usesTrackGroups(const Song& song)
     return song.trackGroups != Song{}.trackGroups;
 }
 
-bool hasLaterType(const Eq& eq)
+bool hasLaterBand(const Eq& eq)
 {
     for (std::size_t band = 0; band < eq.bands.size(); ++band)
-        if (isLaterType(eq.bands[band].type, band))
+        if (isLaterType(eq.bands[band].type, band) || eq.bands[band].slope != EqBand{}.slope)
             return true;
     return false;
 }
@@ -61,7 +61,7 @@ int versionFor(const Effect& effect)
     if (std::holds_alternative<Compressor>(effect))
         return compressorVersion;
     if (const auto* eq = std::get_if<Eq>(&effect))
-        return hasLaterType(*eq) ? eqTypesVersion : eqVersion;
+        return hasLaterBand(*eq) ? eqTypesVersion : eqVersion;
     if (const auto* drive = std::get_if<TubeDrive>(&effect))
         return drive->volume > oldTopOfTubeDrive ? louderTubeDriveVersion : tubeDriveVersion;
     if (std::holds_alternative<Pumper>(effect))
@@ -410,6 +410,8 @@ void FileWriter::writeEffect(const Eq& eq)
         json.number(band.gain.value() / 2.0);
         json.name("q");
         json.number(band.q.value() / 10.0);
+        if (band.slope != EqBand{}.slope) // Older apps do not know the field.
+            whole("slope", decibelsPerOctave(band.slope));
         json.endObject();
     }
     json.endList();

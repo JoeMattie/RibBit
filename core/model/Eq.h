@@ -27,10 +27,15 @@ struct EqBand {
         highShelf  ///< The same for all tones above it.
     };
 
+    /// By how many decibels per octave a pass turns down the tones beyond its frequency. A Band pass does it on both
+    /// sides.
+    enum class Slope { of12, of24, of36, of48 };
+
     Type type = Type::bell;
     EqFrequency frequency{1000};
     EqGain gain{0};
     EqQ q{10};
+    Slope slope = Slope::of12;
 
     friend bool operator==(const EqBand&, const EqBand&) = default;
 };
@@ -40,6 +45,18 @@ constexpr bool hasGain(EqBand::Type type)
 {
     using Type = EqBand::Type;
     return type == Type::bell || type == Type::lowShelf || type == Type::highShelf;
+}
+
+/// Whether the slope of a band counts. Only a pass has one.
+constexpr bool hasSlope(EqBand::Type type)
+{
+    using Type = EqBand::Type;
+    return type == Type::lowPass || type == Type::highPass || type == Type::bandPass;
+}
+
+constexpr int decibelsPerOctave(EqBand::Slope slope)
+{
+    return 12 * (static_cast<int>(slope) + 1);
 }
 
 /// Makes low, middle and high tones of whole tracks louder or softer. A new one changes nothing.

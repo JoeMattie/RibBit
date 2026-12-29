@@ -83,7 +83,8 @@ Effect randomEffect(std::mt19937& dice)
         Eq eq;
         for (EqBand& band : eq.bands)
             band = {static_cast<EqBand::Type>(pick(dice, 0, 6)), EqFrequency{pick(dice, 300, EqFrequency::highest)},
-                EqGain{pick(dice, EqGain::lowest, 12)}, EqQ{pick(dice, EqQ::lowest, 40)}};
+                EqGain{pick(dice, EqGain::lowest, 12)}, EqQ{pick(dice, EqQ::lowest, 40)},
+                static_cast<EqBand::Slope>(pick(dice, 0, 3))};
         return eq;
     }
     if (pick(dice, 0, 3) == 0)
