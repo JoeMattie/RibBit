@@ -1,6 +1,7 @@
 #include "synth/engine/LiveEngine.h"
 
 #include "core/playback/PlaceMemory.h"
+#include "synth/mix/ShortFade.h"
 
 #include <algorithm>
 #include <limits>
@@ -197,9 +198,9 @@ void LiveEngine::OpenSong::takeOver(OpenSong* playing) noexcept
         playing->player->stop();
 }
 
-void LiveEngine::OpenSong::render(StereoBlock out) noexcept
+void LiveEngine::OpenSong::render(StereoBlock out, const std::optional<StereoBlock>& clicks) noexcept
 {
-    const Levels levels = player->render(*playable, out, &stepTimes, inbox.commandsTaken());
+    const Levels levels = player->render(*playable, out, &stepTimes, inbox.commandsTaken(), clicks);
     untilOther->letThrough(out);
     for (std::size_t track = 0; track < trackLevels.size(); ++track)
         keepLoudest(trackLevels[track], levels.tracks[track]);
@@ -236,10 +237,20 @@ Playhead LiveEngine::OpenSong::playhead() const
     return playhead;
 }
 
+void LiveEngine::keepSound(std::size_t mostFrames)
+{
+    kept = std::make_unique<KeptSound>(mostFrames);
+    clickLeft.resize(framesAtOnce);
+    clickRight.resize(framesAtOnce);
+    first.stepTimes.tell(kept.get(), 0);
+}
+
 void LiveEngine::prepare(double sampleRate, int)
 {
     const std::scoped_lock lock(preparing);
     preparedRate = sampleRate;
+    if (kept)
+        kept->prepare(sampleRate);
     first.prepare(sampleRate);
     if (second)
         second->prepare(sampleRate);
@@ -253,7 +264,8 @@ void LiveEngine::changeSongs()
         auto made = std::make_unique<OpenSong>();
         made->inbox.send(SetMetronome{hasMetronome});
         made->inbox.send(SetHalfSpeed{hasHalfSpeed});
-        made->inbox.send(SetDirection{heading});
+        made->inbox.send(heading);
+        made->stepTimes.tell(kept.get(), 1);
         const std::scoped_lock lock(preparing);
         if (preparedRate)
             made->prepare(*preparedRate);
@@ -336,6 +348,7 @@ void LiveEngine::keepTogether(const Songs& songs) noexcept
     for (OpenSong* song : songs)
         if (song)
             song->waitForOther(latest);
+    framesLate = latest;
     framesOfDelay.store(limiter->delayFrames() + latest, std::memory_order_relaxed);
 }
 
@@ -361,8 +374,9 @@ void LiveEngine::takeCommands(const Songs& songs) noexcept
 void LiveEngine::render(const Songs& songs, StereoBlock out) noexcept
 {
     takeCommands(songs);
+    const int mostFrames = kept ? framesAtOnce : out.frames();
     for (int start = 0; start < out.frames();) {
-        const int count = framesUntilTakeover(songs, out.frames() - start);
+        const int count = framesUntilTakeover(songs, std::min(mostFrames, out.frames() - start));
         renderPart(songs, out.part(start, count));
         start += count;
     }
@@ -383,32 +397,45 @@ int LiveEngine::framesUntilTakeover(const Songs& songs, int most) noexcept
     return most;
 }
 
+void LiveEngine::renderPart(const Songs& songs, StereoBlock out) noexcept
+{
+    if (!kept)
+        return renderSongs(songs, out, std::nullopt);
+    const StereoBlock clicks = StereoBlock{clickLeft, clickRight}.part(0, out.frames());
+    clicks.clear();
+    renderSongs(songs, out, clicks);
+    const float loudest = kept->process(out, framesLate);
+    for (OpenSong* song : songs)
+        if (song && song->player->state() == PlayState::playing)
+            keepLoudest(song->songLevel, loudest);
+    add(out, clicks);
+}
+
 /// A song in which nothing happens costs nothing.
-void LiveEngine::renderPart(Songs songs, StereoBlock out) noexcept
+void LiveEngine::renderSongs(Songs songs, StereoBlock out, const std::optional<StereoBlock>& clicks) noexcept
 {
     for (OpenSong*& song : songs)
         if (song && song->isAsleep())
             std::exchange(song, nullptr)->pass(out.frames());
     if (songs[0] && songs[1])
-        renderBoth(*songs[0], *songs[1], out);
+        renderBoth(*songs[0], *songs[1], out, clicks);
     else if (OpenSong* awake = songs[0] ? songs[0] : songs[1])
-        awake->render(out);
+        awake->render(out, clicks);
     else
         out.clear();
 }
 
-void LiveEngine::renderBoth(OpenSong& one, OpenSong& other, StereoBlock out) noexcept
+void LiveEngine::renderBoth(
+    OpenSong& one, OpenSong& other, StereoBlock out, const std::optional<StereoBlock>& clicks) noexcept
 {
     for (int start = 0; start < out.frames();) {
         const int count = std::min(framesAtOnce, out.frames() - start);
         const StereoBlock part = out.part(start, count);
         const StereoBlock beside = StereoBlock{besideLeft, besideRight}.part(0, count);
-        one.render(part);
-        other.render(beside);
-        for (std::size_t frame = 0; frame < part.left.size(); ++frame) {
-            part.left[frame] += beside.left[frame];
-            part.right[frame] += beside.right[frame];
-        }
+        const auto clicksOfPart = clicks ? std::optional(clicks->part(start, count)) : std::nullopt;
+        one.render(part, clicksOfPart);
+        other.render(beside, clicksOfPart);
+        add(part, beside);
         start += count;
     }
 }
@@ -533,8 +560,18 @@ bool LiveEngine::setHalfSpeed(bool isOn)
 
 bool LiveEngine::setDirection(PlayDirection direction)
 {
-    const bool isSent = sendToAll(SetDirection{direction});
-    heading = isSent ? direction : heading;
+    return turn({direction});
+}
+
+bool LiveEngine::playSoundBackwards()
+{
+    return turn({PlayDirection::backwards, true});
+}
+
+bool LiveEngine::turn(const SetDirection& command)
+{
+    const bool isSent = sendToAll(command);
+    heading = isSent ? command : heading;
     return isSent;
 }
 
