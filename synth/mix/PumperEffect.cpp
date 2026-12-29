@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <functional>
 #include <span>
 #include <utility>
 
@@ -272,12 +273,12 @@ void PumperEffect::letRowThrough(std::size_t row, const TrackBlocks& tracks, int
     BassSplit& splitNow = splitOfRow[row];
     const std::size_t frames = way.changes.size();
     std::array<Lanes, mostAtOnce> sounds{}, changes{}, insides{};
-    bool isAnyUsed = false;
+    std::array<bool, laneCount> isLaneUsed{}; // From here on. A track can have left at the end.
     for (std::size_t lane = 0; lane < laneCount; lane += 2) {
         const std::size_t track = row * tracksInRow + lane / 2;
         if (!isUsed(track))
             continue; // Without a share, the split forgets what these lanes still hold.
-        isAnyUsed = true;
+        isLaneUsed[lane] = isLaneUsed[lane + 1] = true;
         const StereoBlock block = tracks[track].part(start, static_cast<int>(frames));
         for (std::size_t frame = 0; frame < frames; ++frame) {
             sounds[frame][lane] = block.left[frame];
@@ -286,7 +287,7 @@ void PumperEffect::letRowThrough(std::size_t row, const TrackBlocks& tracks, int
             insides[frame][lane] = insides[frame][lane + 1] = way.shares[frame] * softly(insideOf[track].next());
         }
     }
-    if (!isAnyUsed) {
+    if (std::ranges::none_of(isLaneUsed, std::identity{})) {
         splitNow = {};
         return;
     }
@@ -305,9 +306,9 @@ void PumperEffect::letRowThrough(std::size_t row, const TrackBlocks& tracks, int
         sounds[frame] = after;
     }
     for (std::size_t lane = 0; lane < laneCount; ++lane) {
-        const std::size_t track = row * tracksInRow + lane / 2;
-        if (!isUsed(track))
+        if (!isLaneUsed[lane])
             continue;
+        const std::size_t track = row * tracksInRow + lane / 2;
         const StereoBlock block = tracks[track].part(start, static_cast<int>(frames));
         const std::span<float> side = lane % 2 == 0 ? block.left : block.right;
         for (std::size_t frame = 0; frame < frames; ++frame)

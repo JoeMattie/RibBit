@@ -1016,6 +1016,22 @@ TEST_CASE("with Bass only, a sound rings on for a moment when it ends, unless so
     CHECK(playing.effect.isSilent());
 }
 
+TEST_CASE("with Bass only, the tracks leave the pumper in 20 ms without a jump, whatever the size of the blocks is")
+{
+    const auto leaving = [](int mostFrames) {
+        Playing playing(Pumper{.depth = PumperDepth{100}, .release = PumperRelease{98}, .bassOnly = PumperBass{500}});
+        playing.play(step);
+        playing.amounts = allTracks(0);
+        return playing.play(step, mostFrames);
+    };
+    const Sound sound = leaving(512);
+    CHECK(sound[900] != 1);
+    CHECK(sound[960] == 1);
+    CHECK(steepest(sound) < 1.0f / 500);
+    CHECK(leaving(1) == sound);
+    CHECK(leaving(333) == sound);
+}
+
 TEST_CASE("Bass only gives the same samples in blocks of any size, also after a sound that ends")
 {
     const auto play = [](int mostFrames) {
