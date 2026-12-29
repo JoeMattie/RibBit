@@ -7,11 +7,11 @@ using namespace iconsequence;
 using mixer::ViewOfPumper;
 
 namespace {
-const juce::Rectangle<int> pointsOnPedal{127, 30, 196, 46};
+const juce::Rectangle<int> onlyPoints{145, 32, 160, 44}; // Not the letters above them, nor the light at both sides.
 
 juce::Image pictureOf(mixer::EffectCard& card)
 {
-    return card.createComponentSnapshot(pointsOnPedal, true, 2);
+    return card.createComponentSnapshot(onlyPoints, true, 2);
 }
 
 bool areAlike(const juce::Image& one, const juce::Image& other)
@@ -47,13 +47,14 @@ struct SpectrumRig : test::RackRig {
 
     mixer::EffectCard& pumper() { return card("FX 1"); }
     bool isEmpty() { return areAlike(pictureOf(pumper()), emptySpectrum()); }
-    // In the lowest row, in the middle of this bar.
-    bool isLit(int bar)
+    // Whether this bar goes up to more than half of the height. The rows have 3 dB each.
+    bool isHigh(int bar)
     {
         constexpr float widthOfPoint = 196.2f / 72, heightOfPoint = 46.22f / 20;
-        const auto x = juce::roundToInt((4 * static_cast<float>(bar) + 1.5f) * widthOfPoint * 2);
-        const auto y = juce::roundToInt(19.5f * heightOfPoint * 2);
-        return pictureOf(pumper()).getPixelAt(x, y).getGreen() > 100;
+        const juce::Point<float> inBar{126.9f + (4 * static_cast<float>(bar) + 1.5f) * widthOfPoint,
+                                       29.8f + 9.5f * heightOfPoint};
+        const auto pixel = ((inBar - onlyPoints.getPosition().toFloat()) * 2).toInt();
+        return pictureOf(pumper()).getPixelAt(pixel.x, pixel.y).getGreen() > 100;
     }
     void play()
     {
@@ -68,7 +69,7 @@ struct SpectrumRig : test::RackRig {
     }
 };
 
-constexpr int barOfNote = 2, highestBar = 17; // The note has 82 Hz.
+constexpr int barOfNote = 2, barOfFaintTones = 15; // The note has 82 Hz.
 } // namespace
 
 TEST_CASE("the spectrum shows the song in bars, also with less movement, and the screen is empty again after Stop")
@@ -80,8 +81,8 @@ TEST_CASE("the spectrum shows the song in bars, also with less movement, and the
         rig.hearAWhile();
         CHECK(rig.isEmpty());
         rig.play();
-        CHECK(rig.isLit(barOfNote));
-        CHECK_FALSE(rig.isLit(highestBar));
+        CHECK(rig.isHigh(barOfNote));
+        CHECK_FALSE(rig.isHigh(barOfFaintTones));
         rig.app.engine.stop();
         for (int times = 0; times < 20; ++times)
             rig.hearAWhile();
@@ -94,8 +95,8 @@ TEST_CASE("the spectrum shows the song with Bass only as well")
     SpectrumRig rig;
     rig.change(setEffect(0, Pumper{.depth = PumperDepth{0}, .bassOnly = PumperBass{100}}));
     rig.play();
-    CHECK(rig.isLit(barOfNote));
-    CHECK_FALSE(rig.isLit(highestBar));
+    CHECK(rig.isHigh(barOfNote));
+    CHECK_FALSE(rig.isHigh(barOfFaintTones));
 }
 
 TEST_CASE("nobody works the spectrum out while the pumper is off, out of view or shows something else")
