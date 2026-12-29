@@ -244,7 +244,8 @@ TEST_CASE("pictures of the mixer with a tube drive beside other effects")
     test::Rig rig;
     PageView page{rig.model};
     REQUIRE(rig.app.workspace.openSong(songToMix()).ok());
-    const TubeDrive dirty{TubeDriveAmount{75}, TubeDriveTone{40}, TubeDriveVolume{-6}};
+    // One slider stands at the top of its slot, one in the middle and one at the bottom.
+    const TubeDrive dirty{TubeDriveAmount{100}, TubeDriveTone{50}, TubeDriveVolume{-24}};
     for (const auto& command :
          {setEffect(0, dirty), setEffect(1, Delay{}), setEffect(2, Reverb{}), setEffect(3, TubeDrive{.isOn = false}),
           setSend(0, 0, Volume{100}), setSend(4, 0, Volume{60}), setSend(4, 1, Volume{35})})
