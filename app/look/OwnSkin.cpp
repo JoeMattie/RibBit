@@ -65,7 +65,9 @@ struct Words {
 };
 constexpr std::array wordsOnColours{Words{&Skin::textOnActive, &Skin::active},
                                     Words{&Skin::textOnHeldDarkKey, &Skin::heldDarkKey},
-                                    Words{&Skin::textOnMute, &Skin::muteOn}, Words{&Skin::textOnHotkey, &Skin::hotkey},
+                                    Words{&Skin::textOnMute, &Skin::muteOn},
+                                    Words{&Skin::textOnMuteOnGroup, &Skin::muteOnGroup},
+                                    Words{&Skin::textOnHotkey, &Skin::hotkey},
                                     Words{&Skin::textOnAutomation, &Skin::automation}};
 
 Oklab operator+(const Oklab& one, const Oklab& other)
@@ -111,6 +113,13 @@ juce::Colour asFarBetween(const BetweenTwo& between, const Skin& skin, const Ski
     return toColour(newFrom + share * (oklabOf(skin.*other) - newFrom) + besideTheWay);
 }
 
+void mixForGroups(Skin& skin)
+{
+    const Skin mixed{.panel = skin.panel, .outline = skin.outline, .text = skin.text, .muteOn = skin.muteOn};
+    skin.groupOutline = mixed.groupOutline;
+    skin.muteOnGroup = mixed.muteOnGroup;
+}
+
 // While somebody drags a colour, everything goes along with it without a jump. The only exception are words on a
 // colour, which are either dark or light.
 void followPicked(Skin& skin, const Skin& usual)
@@ -133,6 +142,7 @@ void followPicked(Skin& skin, const Skin& usual)
         follow(follower, 1.0);
     for (const auto& follower : darkFollowers)
         follow(follower, brightestOfDark);
+    mixForGroups(skin);
 
     for (const auto& [words, behind] : wordsOnColours) {
         const auto isDark =
@@ -141,13 +151,6 @@ void followPicked(Skin& skin, const Skin& usual)
         if (isChanged(behind) && contrastOf(opposite, skin.*behind) > contrastOf(usual.*words, skin.*behind))
             skin.*words = opposite;
     }
-}
-
-void mixForGroups(Skin& skin)
-{
-    const Skin mixed{.panel = skin.panel, .outline = skin.outline, .text = skin.text, .muteOn = skin.muteOn};
-    skin.groupOutline = mixed.groupOutline;
-    skin.muteOnGroup = mixed.muteOnGroup;
 }
 
 // Lies on this way from the first one, and further if need be, until both can be told apart. Where the way ends before
@@ -241,7 +244,6 @@ Skin skinOf(const OwnSkin& own)
     for (const auto& [value, colour] : pickedColours)
         skin.*colour = (own.*value).value_or(usual.*colour);
     followPicked(skin, usual);
-    mixForGroups(skin);
     changeSlots(skin, usual);
     if (own.automationPage)
         changeAutomationPage(skin, *own.automationPage);

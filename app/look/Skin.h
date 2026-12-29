@@ -63,6 +63,7 @@ struct Skin {
     // to the words, because `muteOn` would hardly stand out there.
     juce::Colour groupOutline = panel.interpolatedWith(outline, 0.73f);
     juce::Colour muteOnGroup = muteOn.interpolatedWith(text, 0.33f);
+    juce::Colour textOnMuteOnGroup = textOnMute;
     juce::Colour mixerGreen = ribbitGreen; // The edge of the button, and two of its faders
     juce::Colour mixerPink{0xffff4b7d};    // These two only for the other faders
     juce::Colour mixerWhite{0xffe8edf2};

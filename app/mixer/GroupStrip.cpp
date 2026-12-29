@@ -5,7 +5,8 @@ namespace iconsequence::mixer {
 
 GroupStrip::GroupStrip(int row)
     : SwitchedStrip(look::tracksInRow(row), "Tracks " + look::tracksInRow(row), TrackGroupSettings{}.volume,
-                    "these four tracks", "these four tracks and others on solo", &look::Skin::muteOnGroup),
+                    "these four tracks", "these four tracks and others on solo",
+                    {.fill = &look::Skin::muteOnGroup, .word = &look::Skin::textOnMuteOnGroup}),
       places(rackOfGroup(row))
 {
     addAndMakeVisible(places);

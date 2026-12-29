@@ -53,8 +53,8 @@ TEST_CASE("in every skin, all words are easy to read")
         }
         CHECK(contrast(skin.textOnActive, skin.active) >= easyToRead);
         CHECK(contrast(skin.text, skin.boxFill) >= easyToRead);
-        for (const auto litMute : {skin.muteOn, skin.muteOnGroup})
-            CHECK(contrast(skin.textOnMute, litMute) >= readable);
+        CHECK(contrast(skin.textOnMute, skin.muteOn) >= readable);
+        CHECK(contrast(skin.textOnMuteOnGroup, skin.muteOnGroup) >= readable);
         CHECK(contrast(skin.text, skin.groupOutline) >= readable);
         CHECK(contrast(skin.textOnSolo, skin.soloOn) >= easyToRead);
         CHECK(contrast(skin.mixerWord, skin.control) >= easyToRead);

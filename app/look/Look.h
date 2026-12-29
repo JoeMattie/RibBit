@@ -37,6 +37,7 @@ inline const juce::Colour& soloOn = detail::current.soloOn;
 inline const juce::Colour& textOnSolo = detail::current.textOnSolo;
 inline const juce::Colour& groupOutline = detail::current.groupOutline;
 inline const juce::Colour& muteOnGroup = detail::current.muteOnGroup;
+inline const juce::Colour& textOnMuteOnGroup = detail::current.textOnMuteOnGroup;
 inline const juce::Colour& mixerGreen = detail::current.mixerGreen;
 inline const juce::Colour& mixerPink = detail::current.mixerPink;
 inline const juce::Colour& mixerWhite = detail::current.mixerWhite;

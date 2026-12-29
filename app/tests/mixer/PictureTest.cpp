@@ -409,7 +409,7 @@ TEST_CASE("pictures of the effects of four tracks, above their faders and on the
     keep("effects");
     test::find<juce::Button>(page, "Edit Tracks 13-16 FX 1").onClick();
     keep("eq-large");
-    test::find<juce::Button>(page, "Tracks 13-16 rack").onClick(); // Closes it.
+    test::find<juce::Button>(page, "Back to all effects").onClick();
     for (const juce::String name : {"Tracks 1-4 solo", "Tracks 5-8 mute"})
         test::find<juce::TextButton>(page, name).onClick();
     test::deliverMessages();

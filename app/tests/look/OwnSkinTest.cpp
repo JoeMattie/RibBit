@@ -137,6 +137,7 @@ TEST_CASE("a skin that is turned from dark to light has edges, quiet words and s
     CHECK(contrast(skin.pattern, skin.emptyPlace) >= 1.5);
     CHECK(contrast(skin.text, skin.groupOutline) >= readable);
     CHECK(contrast(skin.muteOnGroup, skin.groupOutline) >= 2.0);
+    CHECK(contrast(skin.textOnMuteOnGroup, skin.muteOnGroup) >= readable);
 }
 
 TEST_CASE("in a light own skin, SOLO stays easy to see on the buttons, whatever skin it was made from")
