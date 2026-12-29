@@ -24,6 +24,8 @@ public:
     void danceTo(std::optional<int> halfSteps);
     bool hasOcean() const { return std::holds_alternative<Reverb>(shown); }
     void showNeedle(float decibels); // How loud a reverb is at this moment, on its gauge.
+    bool hasRacer() const { return std::holds_alternative<Maximizer>(shown); }
+    void showHeldBack(float decibels); // How much a maximizer takes away from the peaks at this moment, on its gauge.
     void swimOn(double seconds);     // The fish in its window. They rest while it is switched off.
     void shine(float light);         // How strongly the neon tube of a tremolo shines at this moment, from 0 to 1.
     bool hasDoors() const { return std::holds_alternative<Gate>(shown); }

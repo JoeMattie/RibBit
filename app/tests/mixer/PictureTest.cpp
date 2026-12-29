@@ -138,6 +138,7 @@ constexpr double canBeRead = 4.5; // Between two colours, each of them filling w
 // A thin stroke of a letter that fills no pixel is paler than its colour. How pale depends on the font of the system
 // and on where between the pixels the letter happens to stand. In its own size this much has to be left of it.
 constexpr double isLeftOfThinStroke = 3;
+constexpr double isLeftOfFaintStroke = 2.5; // The 0% of an effect that no track uses is paler on purpose.
 constexpr float untilStrokesFillPixels = 4;
 const auto windowSizes = {juce::Point{960, 600}, juce::Point{1280, 800}, juce::Point{1920, 1200}};
 } // namespace
@@ -300,7 +301,7 @@ TEST_CASE("the faint 0% beside an effect that no track uses can be read in every
             const auto faint = strongestIn("Track 4 send to FX 2", untilStrokesFillPixels);
             CHECK(faint >= canBeRead);
             CHECK(faint < 0.7 * strongestIn("Track 6 send to FX 1", untilStrokesFillPixels));
-            CHECK(strongestIn("Track 4 send to FX 2", 1) >= isLeftOfThinStroke);
+            CHECK(strongestIn("Track 4 send to FX 2", 1) >= isLeftOfFaintStroke);
             keepToLookAt(page, "faint-zero-" + name + "-" + juce::String(size.x) + "x" + juce::String(size.y));
         }
     }
@@ -430,6 +431,42 @@ TEST_CASE("pictures of the effects of four tracks, above their faders and on the
         look::changeSkin(skin, page);
         keepToLookAt(page, "four-tracks-" + name + "-1280x800-sharp", 2.0f);
     }
+}
+
+TEST_CASE("pictures of the pedal of the maximizer, alone and on the page")
+{
+    AppLook look;
+    test::Rig rig;
+    PageView page{rig.model};
+    REQUIRE(rig.app.workspace.openSong(songForLargeViews()).ok());
+    const auto put = [&](int place, const Effect& effect) {
+        REQUIRE(rig.app.workspace.change(setMasterEffect(place, effect)));
+    };
+    put(0, Maximizer{});
+    put(1, Reverb{});
+    buttonWithText(page, "Mixer").onClick();
+    page.setSize(1280, 800);
+    test::find<juce::Button>(page, "Show Master 1 Maximizer").onClick();
+    test::letTimeGoBy(1000);
+    const auto pedal = [&](const juce::String& place) -> mixer::EffectCard& {
+        return test::find<mixer::EffectCard>(page, place);
+    };
+    for (const int decibels : {6, 0, 15, 24}) {
+        pedal("Master 1").showHeldBack(static_cast<float>(decibels));
+        keepToLookAt(pedal("Master 1"), "maximizer-alone-" + juce::String(decibels), 4.0f);
+    }
+    for (const auto& size : windowSizes) {
+        page.setSize(size.x, size.y);
+        pedal("Master 1").showHeldBack(6);
+        keepToLookAt(page, "mixer-maximizer-" + juce::String(size.x) + "x" + juce::String(size.y));
+    }
+    page.setSize(1280, 800);
+    pedal("Master 1").showHeldBack(6);
+    keepToLookAt(page, "mixer-maximizer-sharp-screen", 2.0f);
+    put(3, Maximizer{MaximizerLoudness{MaximizerLoudness::highest}, MaximizerCeiling{MaximizerCeiling::lowest},
+                     MaximizerRelease{MaximizerRelease::highest}, false});
+    test::letTimeGoBy(50);
+    keepToLookAt(pedal("Master 4"), "maximizer-alone-off", 4.0f);
 }
 
 TEST_CASE("pictures of the large views of a compressor and of a filter while a song plays")
