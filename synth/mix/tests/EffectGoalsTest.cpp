@@ -26,6 +26,11 @@ constexpr int mostFrames = 512;
 constexpr int moveFrames = 960; // 20 ms.
 constexpr Reverb hall{.length = ReverbLength{2000}, .volume = Volume{80}};
 constexpr Delay echo{.left = EchoSteps{1}, .right = EchoSteps{2}, .repeats = Repeats{40}, .volume = Volume{70}};
+constexpr Delay duckedEcho{.left = echo.left,
+    .right = echo.right,
+    .repeats = echo.repeats,
+    .volume = echo.volume,
+    .duck = DuckAmount{100}};
 /// It takes in what comes, but adds nothing. So only what goes through it is heard.
 constexpr Delay unheard{.volume = Volume{0}};
 
@@ -125,6 +130,12 @@ float furthestApart(const TwoSides& one, const TwoSides& other)
 float loudestOf(const TwoSides& sound)
 {
     return std::max(loudestSample(sound.left), loudestSample(sound.right));
+}
+
+TwoSides between(const TwoSides& sound, int from, int until)
+{
+    return {{sound.left.begin() + from, sound.left.begin() + until},
+        {sound.right.begin() + from, sound.right.begin() + until}};
 }
 
 float steepest(const std::vector<float>& sound, std::size_t from)
@@ -348,4 +359,63 @@ TEST_CASE("an end takes the echoes of both effects, and the next song starts wit
     Rig alone{{hall}};
     alone.play(24000);
     CHECK(furthestApart(rig.heard, alone.heard) == 0);
+}
+
+constexpr int heldBack = 2400; // After 50 ms.
+constexpr int soundEnds = 48000;
+
+TEST_CASE("Duck holds back the echoes while a track plays into a delay, however little it sends, and then they come up")
+{
+    for (const int send : {100, 10}) {
+        CAPTURE(send);
+        Rig plain{{echo}}, ducked{{duckedEcho}};
+        for (Rig* rig : {&plain, &ducked}) {
+            rig->song.tracks[0].sends[0] = Volume{send};
+            rig->play(soundEnds + step);
+        }
+        const auto shareIn = [&](int from, int until) {
+            return loudestOf(between(ducked.heard, from, until)) / loudestOf(between(plain.heard, from, until));
+        };
+        CHECK(shareIn(heldBack, soundEnds) < 0.002f);
+        CHECK(shareIn(soundEnds + 2000, soundEnds + step) > 0.3f);
+    }
+}
+
+TEST_CASE("the echoes of a reverb are held back while somebody plays into that, and come up while it still rings")
+{
+    Rig alone{{hall}}, rig{{hall, duckedEcho}};
+    rig.goes(fx(1), ToEffect{fx(2)});
+    alone.play(soundEnds + 2 * step);
+    rig.play(soundEnds + 2 * step);
+    const auto apart = [&](int from, int until) {
+        return furthestApart(between(rig.heard, from, until), between(alone.heard, from, until));
+    };
+    CHECK(apart(heldBack, soundEnds) < 0.001f);
+    REQUIRE(loudestOf(between(alone.heard, soundEnds + step, soundEnds + 2 * step)) > 0.01f);
+    CHECK(apart(soundEnds + step, soundEnds + 2 * step) > 0.01f);
+}
+
+TEST_CASE("back at 0%, Duck leaves every sample as it is")
+{
+    Rig plain{{echo}}, rig{{echo}};
+    plain.play(soundEnds);
+    rig.play(step);
+    rig.song.effects[0] = duckedEcho;
+    rig.play(2 * step);
+    rig.song.effects[0] = echo;
+    rig.play(soundEnds - 3 * step);
+    const auto apart = [&](int from, int until) {
+        return furthestApart(between(rig.heard, from, until), between(plain.heard, from, until));
+    };
+    CHECK(apart(step, 3 * step) > 0.05f);
+    CHECK(apart(3 * step + moveFrames, soundEnds) == 0);
+}
+
+TEST_CASE("echoes that are held back do not get loud when their delay is taken out")
+{
+    Rig rig{{duckedEcho}};
+    rig.play(2 * step);
+    rig.song.effects[0] = NoEffect{};
+    rig.play(1000);
+    CHECK(loudestOf(between(rig.heard, heldBack, 2 * step + 1000)) < 0.001f);
 }
