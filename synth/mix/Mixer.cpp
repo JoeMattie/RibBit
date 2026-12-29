@@ -256,7 +256,7 @@ Levels Mixer::mix(const MixSettings& settings,
     levels.song = std::max(loudestSample(out.left), loudestSample(out.right));
     follow(clickGain, placeOf(click.volume), isFirstMix);
     clickDelay.waitFor(delayOfEffects(settings.groupEffects, settings.masterEffects));
-    addClick(out, click.samples);
+    addClick(click.apart.value_or(out), click.samples);
     isFirstMix = false;
 
     if (!limiter)

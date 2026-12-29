@@ -67,6 +67,7 @@ MeterPlaces metersOf(const Levels& levels);
 struct MetronomeClick {
     std::span<const float> samples; ///< Empty when there is none.
     Volume volume{Volume::highest};
+    std::optional<StereoBlock> apart = std::nullopt; ///< Where it is added to instead of the song.
 };
 
 /// What the mixer goes by.
