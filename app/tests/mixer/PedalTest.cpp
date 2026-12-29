@@ -81,7 +81,7 @@ std::shared_ptr<const mixer::PedalDesign> changedFilter(void (*change)(mixer::Pe
 const std::vector<Effect> withSliders{Delay{},       Reverb{},     Reverb{.gapSync = true},
                                       TrackFilter{}, Compressor{}, TubeDrive{},
                                       Gate{},        Eq{},         Maximizer{},
-                                      Fuzz{}};
+                                      Tremolo{},     Tremolo{.sync = false}, Fuzz{}};
 const std::vector<Effect> onPedals = [] {
     auto all = withSliders;
     all.push_back(Pumper{});

@@ -21,6 +21,7 @@ void PedalButton::paintButton(juce::Graphics& g, bool isHovered, bool isPressed)
         if (isHovered)
             drawTouched(g, letters, inside, isPressed);
         g.setFont(design->fontOfButtons());
+        g.addTransform(juce::AffineTransform::translation(0, isOn ? -design->litWordHigher : 0));
         drawOnPedal(g, letters, getButtonText(), inside, juce::Justification::centred);
     }
     drawEdgesOnPedal(g, getLocalBounds(), {.hasKeyboard = hasKeyboardFocus(false), .isInNote = hasPurpleEdge()});
