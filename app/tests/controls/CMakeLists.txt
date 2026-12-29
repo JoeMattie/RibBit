@@ -37,3 +37,6 @@ iconsequence_app_test(controls SOURCES
     WritingWhilePlayingTest.cpp
     SLOW ChordTest.cpp ChosenSoundTest.cpp DeliberatePressTest.cpp FingersTest.cpp MelodyTest.cpp MovedPlaceTest.cpp
     RowWithoutPatternTest.cpp TransportModelTest.cpp WorkspacePlayingTest.cpp WritingChordsTest.cpp)
+
+# More than the others have: a slow machine at GitHub needed 87 seconds.
+set_tests_properties(app_controls_tests PROPERTIES TIMEOUT 300)

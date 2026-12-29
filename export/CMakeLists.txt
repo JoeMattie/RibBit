@@ -8,4 +8,6 @@ if(WIN32 AND ICONSEQUENCE_BUILD_TESTS)
     # Without a match for the suite, the program runs nothing and is content.
     set_tests_properties(windows_mp3 PROPERTIES LABELS export SKIP_REGULAR_EXPRESSION "This Windows has no MP3 encoder"
         FAIL_REGULAR_EXPRESSION "test cases: +0 ")
+    # More than the 120 seconds that GitHub gives a test: a slow machine there needed 107.
+    set_tests_properties(export_tests PROPERTIES TIMEOUT 300)
 endif()

@@ -11,6 +11,7 @@ set(sources
     FuzzEffect.cpp
     Fuzzes.cpp
     GateEffect.cpp
+    GroupEffects.cpp
     HeardEffects.cpp
     Limiter.cpp
     MaximizerEffect.cpp
@@ -39,6 +40,7 @@ set(tests
     tests/FilterEffectTest.cpp
     tests/FuzzEffectTest.cpp
     tests/GateEffectTest.cpp
+    tests/GroupEffectsTest.cpp
     tests/HeardEffectsTest.cpp
     tests/MaximizerEffectTest.cpp
     tests/MixerTest.cpp

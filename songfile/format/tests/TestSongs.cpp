@@ -315,6 +315,9 @@ void addRandomEffects(Dice& dice, Song& song)
     fillAtRandom(dice, song.effects);
     if (dice.oneIn(2))
         fillAtRandom(dice, song.masterEffects);
+    for (TrackGroupSettings& group : song.trackGroups)
+        if (dice.oneIn(8))
+            fillAtRandom(dice, group.effects);
     if (dice.oneIn(3))
         song.masterEffects[2] = Maximizer{
             .loudness = MaximizerLoudness(dice.from(MaximizerLoudness::lowest, MaximizerLoudness::highest)),
@@ -809,8 +812,11 @@ Song randomSong(std::mt19937& random)
     if (dice.oneIn(2))
         addRandomEffects(dice, song);
     if (dice.oneIn(2))
-        for (TrackGroupSettings& group : song.trackGroups)
-            group = {.volume = Volume(dice.from(0, 100)), .mute = dice.oneIn(4), .solo = dice.oneIn(4)};
+        for (TrackGroupSettings& group : song.trackGroups) {
+            group.volume = Volume(dice.from(0, 100));
+            group.mute = dice.oneIn(4);
+            group.solo = dice.oneIn(4);
+        }
     return song;
 }
 

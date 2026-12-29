@@ -991,3 +991,51 @@ TEST_CASE("nothing that happens to four tracks together clicks, whatever they go
                 CHECK(worstClick(song, each.change, pitch) < limit);
             }
 }
+
+TEST_CASE("nothing that happens to the effects of four tracks together clicks")
+{
+    constexpr Maximizer strong{.loudness = MaximizerLoudness{40}, .release = MaximizerRelease{50}};
+    const auto put = [](std::size_t group, const Effect& effect) {
+        return edit([=](Song& edited) { edited.trackGroups[group].effects[1] = effect; });
+    };
+    const auto goOver = [](const Song& next) -> Change {
+        return [=](Tape& tape) {
+            Song other = next;
+            other.identity = Identity();
+            tape.change(other);
+        };
+    };
+    const std::vector<std::pair<std::string, Effect>> kinds{{"a delay", usual},
+        {"a filter", TrackFilter{.cutoff = Cutoff{400}, .resonance = Resonance{80}}},
+        {"a compressor", Compressor{.threshold = CompressorThreshold{-30}, .attack = CompressorAttack{10}}},
+        {"a maximizer", strong}};
+    for (const auto& [kind, effect] : kinds) {
+        CAPTURE(kind);
+        Song song = songWithEchoes();
+        song.trackGroups[0].effects[1] = effect;
+        const std::vector<Named> all{
+            {"nothing", [](Tape&) {}},
+            {"taken out", put(0, NoEffect{})},
+            {"taken out and back", [&](Tape& tape) {
+                 put(0, NoEffect{})(tape);
+                 tape.recordSeconds(0.002);
+                 put(0, effect)(tape);
+             }},
+            {"a maximizer instead", put(0, strong)},
+            {"a maximizer for four others", put(2, strong)},
+            {"volume to 0", edit([](Song& edited) { edited.trackGroups[0].volume = Volume{0}; })},
+            {"Play", [](Tape& tape) { tape.player.play(startOfSong(tape.song)); }},
+            {"Stop", [](Tape& tape) { tape.player.stop(); }},
+            {"another song with one", goOver(song)},
+            {"another song without one", goOver(songWithEchoes())},
+        };
+        for (const int pitch : {60, 108}) {
+            CAPTURE(pitch);
+            for (const Named& each : all) {
+                CAPTURE(each.name);
+                CHECK(worstClick(song, each.change, pitch) < limit);
+            }
+            CHECK(worstClick(songWithEchoes(), put(0, effect), pitch) < limit);
+        }
+    }
+}
