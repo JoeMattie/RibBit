@@ -7,6 +7,7 @@
 #include "SentView.h"
 #include "WavePicture.h"
 #include "pedals/BoardEq.h"
+#include "pedals/DinerTremolo.h"
 #include "pedals/GlassDelay.h"
 #include "pedals/GrandTouringAmp.h"
 #include "pedals/HotRodDrive.h"
@@ -470,7 +471,7 @@ EffectRow tremoloSpeed()
 
 EffectKind tremolo()
 {
-    return {
+    EffectKind result{
         "Tremolo",
         Tremolo{},
         {
@@ -490,6 +491,9 @@ EffectKind tremolo()
                                         percent)}},
         },
         "Tracks go through this effect"};
+    result.width = dinerTremoloWidth;
+    result.pedal = dinerTremolo;
+    return result;
 }
 
 EffectKind maximizer()
