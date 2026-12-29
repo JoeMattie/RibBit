@@ -16,6 +16,7 @@
 #include "HeardSteps.cpp"
 #include "HeldNotes.cpp"
 #include "Icons.cpp"
+#include "KeysField.cpp"
 #include "LeftShelf.cpp"
 #include "MousePress.cpp"
 #include "NoteChanges.cpp"
