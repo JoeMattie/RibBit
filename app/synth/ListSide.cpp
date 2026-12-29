@@ -48,6 +48,7 @@ ListSide::ListSide(Texts itsTexts) : texts(std::move(itsTexts)), done(texts.done
             onRename();
     };
     remove.onClick = [this] { pressDelete(); };
+    remove.setMouseClickGrabsKeyboardFocus(true); // A click that asks leads the focus to Edit, see askBeforeDeleting().
 
     addAndMakeVisible(heading);
     addAndMakeVisible(newFolder);
