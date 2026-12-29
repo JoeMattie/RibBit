@@ -170,7 +170,12 @@ void LeftShelf::refresh()
     rotateLeft.setEnabled(canRotate);
     rotateRight.setEnabled(canRotate);
     const bool canTranspose = canEdit && workspace.isNoteSelected();
+    const auto neededFirst = neededToReachNotes(workspace);
+    for (auto* button : {&clear, &clone, &cloneToTheRight, &select, &stepBack, &stepForward, &patternBreak, &stopNote,
+                         &rotateLeft, &rotateRight})
+        button->setNeededFirst(neededFirst);
     for (auto* button : pitchButtons) {
+        button->setNeededFirst(neededFirst);
         button->setEnabled(canTranspose);
         button->setVisible(showsNotes);
     }

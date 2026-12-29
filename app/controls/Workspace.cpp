@@ -3114,12 +3114,17 @@ void Workspace::movePlayheadTo(int step)
 
 void Workspace::startPlaying()
 {
-    const auto from = toggles.isOn(Toggle::playFromPatternStart) ? PlayFrom::patternStart : PlayFrom::whereItStopped;
+    const Song& song = editor.song();
+    const PlayOptions options = playOptions();
+    // With Reverse, Play goes from the very first step to the end of the song, whatever the toggle says.
+    const bool startsWithPattern =
+        toggles.isOn(Toggle::playFromPatternStart) && !isVeryFirst(song, waitingPlayhead, options);
+    const auto from = startsWithPattern ? PlayFrom::patternStart : PlayFrom::whereItStopped;
+    const PlayPosition start = choosePlayStart(from, shownPosition(), waitingPlayhead, direction());
     // While the other song plays, the engine goes on with its next step, whatever this says.
-    const PlayPosition start = isPlayingInBackground()
-                                   ? PlayPosition{shownPlace(), waitingPlayhead.step}
-                                   : choosePlayStart(from, shownPosition(), waitingPlayhead, direction());
-    const auto firstStep = firstOfPlay(editor.song(), start, playOptions(), direction());
+    const PlayPosition withOtherSong{shownPlace(), waitingPlayhead.step};
+    const auto firstStep = isPlayingInBackground() ? firstPlayable(song, withOtherSong, options, direction())
+                                                   : firstOfPlay(song, start, options, direction());
     if (!firstStep)
         return sayNothingToPlay();
     if (armed || soundInNote)

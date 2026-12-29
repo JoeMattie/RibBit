@@ -84,6 +84,10 @@ TEST_CASE("with Reverse on, Play begins where the playhead waits, or at the end"
     CHECK(rig.playFrom({1, 0}) == PlayPosition{1, lastStep});
     rig.app.toggles.set(Toggle::playFromPatternStart, true);
     CHECK(rig.playFrom({1, 9}) == PlayPosition{1, lastStep});
+    CHECK(rig.playFrom({0, 0}) == PlayPosition{0, lastStep});
+    rig.workspace.setLooping(false);
+    CHECK(rig.playFrom({0, 0}) == PlayPosition{last, lastStep});
+    CHECK(rig.playFrom({0, 9}) == PlayPosition{0, lastStep});
     rig.press();
     CHECK(rig.playFrom({1, 9}) == PlayPosition{1, 0});
 }
