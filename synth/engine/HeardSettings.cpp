@@ -116,7 +116,8 @@ void HeardSettings::takeOver(const PlayableSong& song)
     }
     sounds.erase(sounds.begin() + static_cast<std::ptrdiff_t>(own.size()), sounds.end());
     switches = song.song().tracks;
-    faderPlaces = fadersOf(switches, song.song().masterVolume);
+    switchesOfGroups = song.song().trackGroups;
+    faderPlaces = fadersOf(song.song());
     heardRack = rackOf(song.song());
     heardMasterEffects = chainOf(song.song().masterEffects);
 
@@ -312,7 +313,7 @@ void HeardSettings::writeToTrack(std::size_t control, HeardValue value)
         heardRack.sends[track][automated::placeOf(ofTrack)] = value;
         return;
     }
-    faderPlaces.isSilent = silentTracks(switches);
+    faderPlaces.isSilent = silentTracks(switches, switchesOfGroups);
 }
 
 bool HeardSettings::hasOtherWave(std::size_t instrument, std::size_t oscillator) const
