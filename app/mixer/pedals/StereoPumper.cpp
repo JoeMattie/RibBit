@@ -12,7 +12,7 @@ namespace {
 const juce::Colour stereoCyan{0xff3ee8f6};
 const juce::Rectangle<float> dolphinPoints{126.9f, 29.8f, 196.2f, 46.22f}; // All of them.
 constexpr int pointsAcross = 72, pointsDown = 20;
-constexpr int restingDolphins = 21; // While nothing moves.
+constexpr int restingDolphins = 21; // With less movement, and before the song has moved at all.
 constexpr int stepsOfLevel = 10;
 
 // A list of pictures, one under the other. Each pixel is one point of the screen, in one of four greys.
