@@ -16,6 +16,7 @@ public:
         std::string folder = {};      // Nothing for a sound.
         juce::String shownName;       // That of a sound says its folder too.
         size_t soundsInside = 0;
+        size_t list = 0; // Each kind of effect numbers its own presets, so a number alone could mean another one.
 
         bool isFolder() const { return !sound; }
         bool operator==(const Owned&) const = default;

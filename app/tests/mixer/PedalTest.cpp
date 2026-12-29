@@ -10,6 +10,7 @@
 #include "look/Skins.h"
 #include "mixer/pedals/BoardEq.h"
 #include "mixer/pedals/GlassDelay.h"
+#include "mixer/pedals/GrandTouringAmp.h"
 #include "mixer/pedals/HotRodDrive.h"
 #include "mixer/pedals/OceanLife.h"
 #include "mixer/pedals/OceanReverb.h"
@@ -79,7 +80,8 @@ std::shared_ptr<const mixer::PedalDesign> changedFilter(void (*change)(mixer::Pe
 // All pedals with sliders. With Sync, another Gap stands in the same place.
 const std::vector<Effect> withSliders{Delay{},       Reverb{},     Reverb{.gapSync = true},
                                       TrackFilter{}, Compressor{}, TubeDrive{},
-                                      Gate{},        Eq{},         Maximizer{}};
+                                      Amp{},         Gate{},       Eq{},
+                                      Maximizer{},   Tremolo{},    Tremolo{.sync = false}};
 const std::vector<Effect> onPedals = [] {
     auto all = withSliders;
     all.push_back(Pumper{});
@@ -228,9 +230,11 @@ TEST_CASE("each control of a pedal has a field of its own, and its words fit")
             for (size_t other = one + 1; other < fields.size(); ++other)
                 CHECK_FALSE(fields[one].intersects(fields[other]));
         }
-        CHECK(fits(look::font::heading(), canStandIn(effect, Rack::tracks) ? "FX 8" : "Master 4", design->place));
-        const auto title = design->saysWholeName ? juce::String(kind.name) : mixer::shortNameOf(effect);
-        CHECK(fits(look::font::label(), title, design->kind));
+        if (!std::holds_alternative<Amp>(effect)) { // It shows only the name of the pedal.
+            CHECK(fits(look::font::heading(), canStandIn(effect, Rack::tracks) ? "FX 8" : "Master 4", design->place));
+            const auto title = design->saysWholeName ? juce::String(kind.name) : mixer::shortNameOf(effect);
+            CHECK(fits(look::font::label(), title, design->kind));
+        }
         CHECK(fits(look::font::label(), "Off", design->onWord));
     }
 }
@@ -632,7 +636,7 @@ TEST_CASE("an effect whose pedal does not fit it stands in a box with all its co
         controls.setSize(149, 125);
         controls.show(kind.usual);
         CHECK(controls.design() == nullptr);
-        CHECK(controls.getNumChildComponents() == 5);
+        CHECK(controls.getNumChildComponents() == 6);
         for (const auto* control : controls.getChildren()) {
             CAPTURE(control->getTitle().toStdString());
             CHECK(control->isVisible());
@@ -845,20 +849,23 @@ TEST_CASE("the word on Sync is dark while the button is lit, and light while it 
     CHECK(lightestWith(true) < litFace + softEdge);
 }
 
-TEST_CASE("the needle of the reverb rests at the lowest line of its dial")
+TEST_CASE("the needles of the reverb and the amp rest at the lowest line of their dials")
 {
     PedalRig rig;
-    rig.set(Reverb{});
-    const auto dial = mixer::oceanReverb()->screen;
-    const auto picture = rig.picture(dial);
-    const auto isRed = [&](juce::Point<float> place) {
-        const auto inDial = (place - dial.getPosition().toFloat()) * 2;
-        const auto colour = picture.getPixelAt(juce::roundToInt(inDial.x), juce::roundToInt(inDial.y));
+    const auto isRed = [&rig](juce::Point<float> place) {
+        const juce::Rectangle dials{30, 5, 100, 60}; // Both lie in it.
+        const auto spot = ((place - dials.getPosition().toFloat()) * 2).roundToInt();
+        const auto colour = rig.picture(dials).getPixelAt(spot.x, spot.y);
         return colour.getRed() > 150 && colour.getGreen() < 80;
     };
+    rig.set(Reverb{});
     CHECK(isRed({83, 40.7f}));
     CHECK_FALSE(isRed({109, 40.7f}));
     CHECK_FALSE(isRed({96, 19}));
+    rig.set(Amp{});
+    CHECK(isRed({47, 35.1f}));
+    CHECK_FALSE(isRed({69, 35.1f}));
+    CHECK_FALSE(isRed({58, 16}));
 }
 
 // The filter
@@ -871,6 +878,7 @@ struct ToadRig : PedalRig {
     ToadRig() { set(TrackFilter{}); }
     PedalSlider& cutoff() { return slider("Cutoff", "Filter"); }
     PedalSlider& resonance() { return slider("Resonance", "Filter"); }
+    PedalSlider& gain() { return slider("Gain", "Filter"); }
     juce::Button& type(const juce::String& name) { return test::find(*panel, "FX 1 Filter " + name); }
     juce::Rectangle<int> placeOf(const juce::Component& control)
     {
@@ -1023,7 +1031,7 @@ TEST_CASE("the keyboard goes through the filter pedal in the order of its settin
     for (auto* control : parent.createKeyboardFocusTraverser()->getAllComponents(&parent))
         order.push_back(control);
     const std::vector<juce::Component*> expected{&rig.type("Low"), &rig.type("Band"), &rig.type("High"),
-                                                 &rig.cutoff(), &rig.resonance()};
+                                                 &rig.cutoff(), &rig.resonance(), &rig.gain()};
     CHECK(order == expected);
 }
 
@@ -1177,20 +1185,31 @@ TEST_CASE("the radar and the hatch of the compressor are the buttons of its larg
     }
 }
 
-// The window of the reverb
+// The dials that show how loud a reverb or an amp is, and the window of the reverb
 
 namespace {
-struct OceanRig : PedalRig {
-    OceanRig()
+// Each step has a note that goes into the effect.
+struct NeedleRig : PedalRig {
+    explicit NeedleRig(const Effect& effect)
     {
         for (int step = 0; step < stepCount; ++step)
             REQUIRE(app.workspace.change(setSlot(0, {2, step}, Note{})));
         REQUIRE(app.workspace.change(setSend(2, 0, Volume{100})));
-        set(Reverb{});
+        set(effect);
     }
 
-    juce::Image dial() { return picture({78, 17, 36, 34}); } // No water is in its corners.
-    juce::Image sea(int place = 1)                           // Without the dial.
+    // Where the needle of its effect is drawn. No water is in the corners of that of the reverb.
+    juce::Image dial()
+    {
+        const bool isAmp = std::holds_alternative<Amp>(app.editor.song().effects[0]);
+        return picture(isAmp ? mixer::grandTouringAmp()->gauge : juce::Rectangle{78, 17, 36, 34});
+    }
+};
+
+struct OceanRig : NeedleRig {
+    OceanRig() : NeedleRig(Reverb{}) {}
+
+    juce::Image sea(int place = 1) // Without the dial.
     {
         auto& pedal = test::find<mixer::EffectCard>(*panel, "FX " + juce::String(place));
         return pedal.createComponentSnapshot({140, 14, 290, 48}, true, 2.0f);
@@ -1206,13 +1225,18 @@ struct OceanRig : PedalRig {
 };
 } // namespace
 
-TEST_CASE("red begins on the dial of the reverb at the full level of a track")
+TEST_CASE("red begins on the dials of the reverb and the amp at the full level of a track")
 {
     CHECK(mixer::needleAngle(-100) == -120);
     CHECK(mixer::needleAngle(-48) == -120);
     CHECK(mixer::needleAngle(0) == doctest::Approx(72));
     CHECK(mixer::needleAngle(12) == 120);
     CHECK(mixer::needleAngle(30) == 120);
+    const mixer::PedalGauge onAmp{.middle = {}, .height = 1, .toTip = 1, .dial = mixer::ampDial};
+    CHECK(onAmp.angleAt(-54) == -120);
+    CHECK(onAmp.angleAt(-24) == doctest::Approx(0).epsilon(0.001));
+    CHECK(onAmp.angleAt(0) == doctest::Approx(96)); // Its last three marks are red, and they are 12 degrees apart.
+    CHECK(onAmp.angleAt(6) == 120);
 }
 
 TEST_CASE("fish, manta and bubbles are drawn only in the water, wherever they are")
@@ -1366,6 +1390,27 @@ TEST_CASE("the needle rises when a song plays into the reverb, and rests again w
     }
 }
 
+TEST_CASE("the needle of the amp rises while a song plays into it, and rests again when it is switched off")
+{
+    NeedleRig rig{Amp{}};
+    SUBCASE("with all movement") {}
+    SUBCASE("with less movement, because it shows what the effect does")
+    {
+        rig.panel->showsLessMovement = [] { return true; };
+    }
+    const auto resting = rig.dial();
+    rig.goOn();
+    CHECK(areAlike(rig.dial(), resting));
+    rig.app.workspace.togglePlay();
+    rig.goOn(20);
+    CHECK_FALSE(areAlike(rig.dial(), resting));
+
+    rig.set(Amp{.isOn = false});
+    rig.goOn(40);
+    REQUIRE(rig.app.workspace.isPlaying());
+    CHECK(areAlike(rig.dial(), resting));
+}
+
 TEST_CASE("the needle falls and comes to rest when the sound device stops in the middle of a sound")
 {
     OceanRig rig;
@@ -1403,24 +1448,55 @@ TEST_CASE("the needle and the settings of a reverb do not draw all of its sea ag
     rig.card().setCachedComponentImage(nullptr);
 }
 
+TEST_CASE("the tooltip on the dial of an amp begins with its place and kind, which the pedal does not show")
+{
+    NeedleRig rig{Amp{}};
+    const auto dial = mixer::grandTouringAmp()->gauge.getCentre();
+    CHECK(rig.card().getComponentAt(dial) == &rig.card()); // So the pointer finds it.
+    CHECK(rig.card().getTooltip() == "FX 1 Amp. Tracks go through this effect");
+    CHECK(rig.card().getTitle() == "FX 1");
+}
+
+TEST_CASE("the needle and the settings of an amp draw only their own part of the pedal again")
+{
+    NeedleRig rig{Amp{}};
+    juce::Rectangle<int> drawn;
+    rig.card().setCachedComponentImage(new test::WantsDrawing{drawn}); // The card owns it, and all of it is drawn once.
+    drawn = {};
+    rig.card().showNeedle(-20);
+    CHECK(drawn == mixer::grandTouringAmp()->gauge);
+    drawn = {};
+    rig.set(Amp{.treble = AmpTreble{20}});
+    CHECK_FALSE(drawn.isEmpty());
+    CHECK(mixer::grandTouringAmp()->sliders[3].field.contains(drawn));
+    rig.card().setCachedComponentImage(nullptr);
+}
+
 TEST_CASE("the needle stays inside the part of the pedal that is drawn again for it")
 {
-    OceanRig rig;
-    const auto around = mixer::oceanGauge.expanded(10);
-    const auto gauge = (mixer::oceanGauge - around.getPosition()) * 2;
-    const auto resting = rig.picture(around);
-    for (int decibels = -46; decibels <= 12; decibels += 2) {
-        CAPTURE(decibels);
-        rig.card().showNeedle(static_cast<float>(decibels));
-        const auto changed = between(rig.picture(around), resting, 0).where;
-        CHECK_FALSE(changed.isEmpty());
-        CHECK(gauge.contains(changed));
+    for (const Effect& effect : std::vector<Effect>{Reverb{}, Amp{}}) {
+        CAPTURE(std::string{mixer::kindOf(effect)->name});
+        NeedleRig rig{effect};
+        const auto drawnAgain = mixer::kindOf(effect)->pedal()->gauge;
+        const auto around = drawnAgain.expanded(10);
+        const auto gauge = (drawnAgain - around.getPosition()) * 2;
+        const auto resting = rig.picture(around);
+        for (int decibels = -46; decibels <= 12; decibels += 2) {
+            CAPTURE(decibels);
+            rig.card().showNeedle(static_cast<float>(decibels));
+            const auto changed = between(rig.picture(around), resting, 0).where;
+            CHECK_FALSE(changed.isEmpty());
+            CHECK(gauge.contains(changed));
+        }
     }
 }
 
-TEST_CASE("nobody works out how loud a reverb is while its pedal is out of view")
+TEST_CASE("nobody works out how loud a reverb or an amp is while its pedal is out of view")
 {
-    OceanRig rig;
+    Effect effect = Reverb{};
+    SUBCASE("a reverb") {}
+    SUBCASE("an amp") { effect = Amp{}; }
+    NeedleRig rig{effect};
     rig.app.workspace.togglePlay();
     for (int place = 1; place < 4; ++place)
         REQUIRE(rig.app.workspace.change(setEffect(place, Delay{})));

@@ -7,7 +7,9 @@
 #include "SentView.h"
 #include "WavePicture.h"
 #include "pedals/BoardEq.h"
+#include "pedals/DinerTremolo.h"
 #include "pedals/GlassDelay.h"
+#include "pedals/GrandTouringAmp.h"
 #include "pedals/HotRodDrive.h"
 #include "pedals/OceanReverb.h"
 #include "pedals/RacerMaximizer.h"
@@ -266,9 +268,14 @@ EffectButton filterType(TrackFilter::Type type, const char* name, const char* ex
 EffectKind filter()
 {
     using Type = TrackFilter::Type;
+    auto gain = setting<&TrackFilter::gain>("gain", "Gain",
+                                            "Makes what comes out of the filter louder again. For a track at 50%, only "
+                                            "the half that goes through",
+                                            gainText);
+    gain.afterDoubleClick = 0;
     EffectKind result{
         "Filter",
-        TrackFilter{},
+        TrackFilter{.gain = FilterGain{5}}, // As much as it takes away from most sounds at its usual Cutoff.
         {
             {{},
              {filterType(Type::low, "Low", "Lets everything below Cutoff through."),
@@ -277,6 +284,7 @@ EffectKind filter()
             {{frequency<&TrackFilter::cutoff>("cutoff", "Cutoff", "Where the filter begins to make sounds quieter")}},
             {{setting<&TrackFilter::resonance>("resonance", "Resonance",
                                                "Makes what is near Cutoff louder, up to a whistle", percent)}},
+            {{gain}},
         },
         "Tracks go through this effect"};
     result.width = toadFilterWidth;
@@ -339,6 +347,30 @@ EffectKind tubeDrive()
     kind.width = hotRodDriveWidth;
     kind.shortName = "Drive";
     kind.pedal = hotRodDrive;
+    return kind;
+}
+
+EffectKind amp()
+{
+    EffectKind kind{
+        "Amp",
+        Amp{},
+        {
+            {{setting<&Amp::gain>(
+                "gain", "Gain", "From clean to a lot of dirt. A soft note stays cleaner than a loud one", percent)}},
+            {{setting<&Amp::bass>(
+                "bass", "Bass", "How much of the low tones there is. More of it also growls more", percent)}},
+            {{setting<&Amp::mid>(
+                "mid", "Mid", "How much of the middle tones there is. Less of it sounds hollow", percent)}},
+            {{setting<&Amp::treble>("treble", "Treble",
+                                    "How much of the high tones there is. More of it takes a little from Bass and Mid",
+                                    percent)}},
+            {{setting<&Amp::volume>(
+                "volume", "Volume", "How loud it comes out. More Gain alone hardly makes it louder", gainText)}},
+        },
+        "Tracks go through this effect"};
+    kind.width = grandTouringAmpWidth;
+    kind.pedal = grandTouringAmp;
     return kind;
 }
 
@@ -445,7 +477,7 @@ EffectRow tremoloSpeed()
 
 EffectKind tremolo()
 {
-    return {
+    EffectKind result{
         "Tremolo",
         Tremolo{},
         {
@@ -465,6 +497,9 @@ EffectKind tremolo()
                                         percent)}},
         },
         "Tracks go through this effect"};
+    result.width = dinerTremoloWidth;
+    result.pedal = dinerTremolo;
+    return result;
 }
 
 EffectKind maximizer()
@@ -535,8 +570,9 @@ std::shared_ptr<const PedalDesign> pedalOf(const EffectKind& kind)
 
 const std::vector<EffectKind>& effectKinds()
 {
-    static const std::vector<EffectKind> kinds{delay(),     reverb(), filter(), eq(),      compressor(),
-                                               tubeDrive(), pumper(), gate(),   tremolo(), maximizer()};
+    static const std::vector<EffectKind> kinds{delay(),     reverb(), filter(), eq(),   compressor(),
+                                               tubeDrive(), amp(),    pumper(), gate(), tremolo(),
+                                               maximizer()};
     return kinds;
 }
 

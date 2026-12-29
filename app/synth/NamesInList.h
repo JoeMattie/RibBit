@@ -33,6 +33,11 @@ public:
     virtual juce::String noun() const { return words().noun; } // What messages call one of them.
     // Whether the person's own ones are still there the next time the app starts.
     virtual bool areKeptForNextTime() const = 0;
+    // What the person has to know when they are not.
+    virtual juce::String whatIsLost() const
+    {
+        return "For now, your own " + noun() + "s are gone when the app closes. The song keeps the ones it uses.";
+    }
     virtual std::vector<SoundFolder> folders() const = 0; // In the order of the list.
     // The one that a new sound with this name would replace in this folder.
     virtual std::optional<SoundId> soundNamed(const juce::String& name, const SoundFolder&) const = 0;

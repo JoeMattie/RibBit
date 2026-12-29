@@ -84,6 +84,12 @@ TrackFilter with(int cutoff, int resonance, Type type = Type::low)
     return {.type = type, .cutoff = Cutoff{cutoff}, .resonance = Resonance{resonance}};
 }
 
+// The one that a FilterRig starts with.
+TrackFilter fromList()
+{
+    return std::get<TrackFilter>(mixer::kindOf(TrackFilter{})->usual);
+}
+
 std::vector<std::string> namesIn(const ControlChanges& changes)
 {
     std::vector<std::string> names;
@@ -185,6 +191,32 @@ TEST_CASE("the curve goes where the sound does, and the point lies on it at Cuto
             const auto onCurve = plot.placeOf(1000, mixer::loudnessAt(filter, 1000, 48000));
             CHECK(rig.point().getDistanceFrom(onCurve) < 0.1f);
         }
+}
+
+TEST_CASE("the curve shows the filter without its Gain, and a drag of the point leaves Gain as it is")
+{
+    auto filter = with(1000, 20);
+    FilterRig rig{filter};
+    const auto point = rig.point();
+    const auto isAsBefore = [image = rig.drawn()](const juce::Image& other) {
+        for (int y = 0; y < image.getHeight(); ++y)
+            for (int x = 0; x < image.getWidth(); ++x)
+                if (image.getPixelAt(x, y) != other.getPixelAt(x, y))
+                    return false;
+        return true;
+    };
+    filter.gain = FilterGain{30};
+    rig.change(filter);
+    CHECK(isAsBefore(rig.drawn()));
+    CHECK(rig.point() == point);
+
+    Hand hand{rig.curve()};
+    hand.press(point);
+    hand.moveBy(80.0f, -40.0f);
+    hand.release();
+    CHECK(rig.filter().cutoff > Cutoff{1000});
+    CHECK(rig.filter().resonance > Resonance{20});
+    CHECK(rig.filter().gain == FilterGain{30});
 }
 
 TEST_CASE("the curve is grey while the filter is off")
@@ -542,7 +574,7 @@ TEST_CASE("the point of a filter puts into an armed note only what the hand chan
         }
         hand.release();
         CHECK(namesIn(rig.changes()) == names);
-        CHECK(rig.filter() == TrackFilter{});
+        CHECK(rig.filter() == fromList());
         rig.undo();
         CHECK(rig.app.editor.song() == rig.before);
     }
@@ -555,7 +587,7 @@ TEST_CASE("the wheel and a double-click on the point of a filter go into the not
     CHECK(rig.changes() == ControlChanges{{cutoffName, 300.0}, {resonanceName, 22.0}});
     Hand{rig.curve()}.doubleClick(rig.point());
     CHECK(rig.changes() == ControlChanges{{cutoffName, 1000.0}, {resonanceName, 20.0}});
-    CHECK(rig.filter() == TrackFilter{});
+    CHECK(rig.filter() == fromList());
 }
 
 TEST_CASE("the point has the purple edge while the note changes Cutoff or Resonance, and a right click takes both out")
@@ -649,7 +681,9 @@ TEST_CASE("while a song plays, the curve and the point of a filter move with it,
     hand.moveBy(0, -30);
     rig.playStepByStep(1);
     hand.release();
-    CHECK(rig.filter() == with(1000, rig.filter().resonance.value())); // Not what automation has made of Cutoff.
+    auto expected = fromList();
+    expected.resonance = rig.filter().resonance;
+    CHECK(rig.filter() == expected); // Not what automation has made of Cutoff.
     CHECK(rig.filter().resonance > Resonance{20});
     rig.undo();
     CHECK(rig.app.editor.song() == song);

@@ -30,8 +30,9 @@ public:
     /// Is at once where it was going. That clicks while anything sounds in it.
     void arrive();
 
-    /// Changes the tracks where they are. One that does not go through needs no samples.
-    void letThrough(const TrackBlocks& tracks);
+    /// Changes the tracks where they are. One that does not go through needs no samples. `loudest` rises to the loudest
+    /// sample that comes out of one of the amps, without what goes past it, and changes nothing of the sound.
+    void letThrough(const TrackBlocks& tracks, float* loudest = nullptr);
 
     /// Each track is this much quieter from now on, and it makes them as dirty as before.
     void turnDown(const std::array<float, trackCount>& gains);
@@ -54,6 +55,8 @@ private:
     SmoothGain mid;
     SmoothGain treble;
     SmoothGain volume; ///< In decibels.
+    float makeup;      ///< In decibels too. When Gain falls far, it takes a little longer.
+    float mostRise;    ///< Of that in one frame.
     AmpKnobs settled;
 };
 

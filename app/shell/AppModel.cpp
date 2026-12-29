@@ -55,7 +55,7 @@ std::unique_ptr<OwnEffects> AppModel::openEffects()
             if (!std::exchange(*wasTold, true))
                 all->sayItIsNotReadable(error);
         };
-        desk.finishBeforeClosing(*list);
+        desk.finishPresetsBeforeClosing(*list);
         return list;
     });
 }
@@ -67,6 +67,8 @@ void AppModel::useChosenSkin() const
 
 void AppModel::openSound()
 {
+    engine.keepSound();
+    soundAhead = std::make_unique<SoundAheadThread>(engine);
     sound.open(SoundChoice::load(*settings));
     sound.addChangeListener(this);
 }

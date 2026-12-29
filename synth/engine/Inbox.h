@@ -18,8 +18,8 @@ namespace iconsequence {
 ///     after a Stop is not heard before that Stop.
 class Inbox {
 public:
-    /// Screen's thread.
-    void send(PlayableSong song);
+    /// Screen's thread. Songs that sound the same can have the same number.
+    void send(PlayableSong song, std::uint64_t soundNumber = 0);
 
     /// Screen's thread. False when no more commands fit, and this one is then lost.
     bool send(const PlayerCommand& command);
@@ -44,11 +44,15 @@ public:
     /// Sound thread. The number of the song from newestSong(). Those before it are out of use.
     std::uint64_t songsTaken() const { return takenSong; }
 
+    /// Sound thread. What came with it.
+    std::uint64_t soundNumber() const { return takenSound; }
+
 private:
     struct SentSong {
         PlayableSong song;
         std::uint64_t commandsBefore;
         std::uint64_t number;
+        std::uint64_t soundNumber;
     };
 
     Handover<SentSong> songs;
@@ -61,6 +65,7 @@ private:
     // Sound thread only.
     std::uint64_t taken = 0;
     std::uint64_t takenSong = 0;
+    std::uint64_t takenSound = 0;
     std::uint64_t due = 0; ///< How many of all commands to take before the song is used.
 };
 

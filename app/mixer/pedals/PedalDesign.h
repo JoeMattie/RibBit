@@ -16,11 +16,12 @@ struct PedalLetters {
 struct SoundNow {
     float squashed = 0;        // By how many dB a compressor makes the sound quieter at this moment.
     double sampleRate = 48000; // Of the sound device, because very high tones sound a little different with each.
-    float needle = -48;        // How loud a reverb is, in dB. 0 is the full level of a track.
+    float needle = -100;       // How loud a reverb or an amp is, in dB. This is below each dial, so the needle rests.
     float heldBack = 0;        // How much a maximizer takes away from the peaks, in dB.
     double swum = 0;           // For how many seconds the fish have swum.
     int stereoLevel = 10;      // How much of the sound a pumper lets through, in tenths.
     std::optional<int> halfSteps = {}; // How far the song has come in its pattern. Empty for a picture that rests.
+    float neon = 1;                    // How strongly a neon tube shines while its effect is on. 0 is dark.
     float opened = 0;                  // How far a gate is open, from 0 for shut to 1.
     grid::Pixels pixels = {};          // How the pedal lies on those of the monitor.
 };
@@ -39,6 +40,12 @@ struct PedalDesign {
         juce::Rectangle<int> field;
         juce::Rectangle<float> face;
     };
+    // A tube with light in it, and all that this light falls on. It lies over the dark body while the effect is on.
+    struct Neon {
+        PedalPicture lit;
+        juce::Rectangle<int> place;
+        juce::Rectangle<int> glow; // Is drawn again while the light changes. Outside of it, nobody sees a change.
+    };
     struct Hatch {
         PedalPicture up, pressed;
         juce::Point<float> corner;        // Of both pictures.
@@ -53,8 +60,10 @@ struct PedalDesign {
     PedalLetters letters = {};
     std::optional<PedalLetters> titleLetters = {}; // If the title and the cross stand on another material.
     std::optional<PedalLetters> crossLetters = {}; // If the cross stands on another one than the title.
+    std::optional<PedalLetters> sliderLetters = {}; // If names and amounts stand on another material than the rest.
     std::optional<PedalLetters> switchLetters = {}; // If the word On stands on another material than the sliders.
     std::optional<PedalLetters> litLetters = {};   // If a button that is on needs others, because it is so light.
+    float litWordHigher = 0;                       // By how much the word goes up with a button that is on.
     bool hasBoldButtons = false;                   // On and Sync, for example.
 
     juce::Rectangle<int> place = {}, kind = {}; // The title, such as FX 1 and Delay, if a pedal has one.
@@ -72,14 +81,18 @@ struct PedalDesign {
     // A design has to say how both are drawn, also when there is nothing to draw. Without that it fits no effect.
     std::function<void(juce::Graphics&, const Effect&, const SoundNow&)> paintScreen = {};
     std::function<void(juce::Graphics&)> paintName = {};
+    juce::Rectangle<int> gauge = {}; // What is drawn again when the needle moves, if there is one.
 
     // For the large view of its effect, if there is one. A press on the glass opens and closes it, and this is the edge
     // of the glass. A hatch with the word Edit does the same. Without a hatch, the keyboard has the glass.
     juce::Path glass = {};
     std::optional<Hatch> hatch = {};
 
+    std::optional<Neon> neon = {};
+
     const PedalLetters& lettersOfTitle() const { return titleLetters ? *titleLetters : letters; }
     const PedalLetters& lettersOfCross() const { return crossLetters ? *crossLetters : lettersOfTitle(); }
+    const PedalLetters& lettersOfSliders() const { return sliderLetters ? *sliderLetters : letters; }
     const PedalLetters& lettersOfSwitch() const { return switchLetters ? *switchLetters : letters; }
     const PedalLetters& lettersOfButton(bool isOn) const { return isOn && litLetters ? *litLetters : letters; }
     juce::Font fontOfButtons() const;

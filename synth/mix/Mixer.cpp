@@ -212,6 +212,7 @@ Levels Mixer::mix(const MixSettings& settings,
         settings.onScreen.compressors,
         settings.onScreen.compressor,
         settings.onScreen.gates,
+        settings.onScreen.reverbs,
         settings.onScreen.loudnessIn);
     groups.letThrough(tracks, settings.groupEffects, settings.stepFrames, settings.place, settings.onScreen);
     for (std::size_t group = 0; group < groupGains.size(); ++group)
@@ -248,8 +249,9 @@ Levels Mixer::mix(const MixSettings& settings,
     ends.addTo(out);
     levels.song = out.loudest();
     follow(clickGain, placeOf(click.volume), isFirstMix);
-    clickDelay.waitFor(delayOfEffects(settings.groupEffects, settings.masterEffects));
-    addClick(out, click.samples);
+    const ClicksApart place = click.apart.value_or(ClicksApart{out});
+    clickDelay.waitFor(delayOfEffects(settings.groupEffects, settings.masterEffects) + place.framesLater);
+    addClick(place.block, click.samples);
     isFirstMix = false;
 
     if (!limiter)

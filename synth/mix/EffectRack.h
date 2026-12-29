@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/playback/PlaceInPattern.h"
+#include "synth/mix/AmpEffect.h"
 #include "synth/mix/CompressorEffect.h"
 #include "synth/mix/DelayEffect.h"
 #include "synth/mix/EqEffect.h"
@@ -35,8 +36,8 @@ public:
     /// Lets the tracks go through everything but the delays and reverbs, one after the other. Comes before addTo(), so
     /// that those get what is left. `earlier` is what each track still plays of the song before, and goes through the
     /// effects of that song. `place` is that of the first frame, for the pumpers and tremolos. No step may begin after
-    /// that frame. It is empty while the song stands still. `stepFrames` is as for addTo(). The last five are for the
-    /// screen, if there is one.
+    /// that frame. It is empty while the song stands still. `stepFrames` is as for addTo(). The last six are for the
+    /// screen, if there is one. `watchedReverbs` gets how loud the amps are, and addTo() leaves their places alone.
     void filter(const TrackBlocks& tracks,
         const TrackBlocks& earlier,
         const HeardRack& wanted,
@@ -46,6 +47,7 @@ public:
         WatchedPlaces* watchedCompressors = nullptr,
         WatchedCompressor* watchedCompressor = nullptr,
         WatchedPlaces* watchedGates = nullptr,
+        WatchedPlaces* watchedReverbs = nullptr,
         WatchedPlaces* watchedLoudnessIn = nullptr);
 
     /// Adds what comes back from all places. `heard` is each track after its volume, MUTE and SOLO. `stepFrames` is
@@ -95,6 +97,7 @@ public:
             , pumper(sampleRate)
             , gate(sampleRate)
             , tremolo(sampleRate)
+            , amp(sampleRate)
         {
         }
         /// `zeroDecibels` is the level that a person sees as 0 dB. For tracks, it is fullLevel.
@@ -106,6 +109,7 @@ public:
             , pumper(sampleRate)
             , gate(sampleRate, zeroDecibels)
             , tremolo(sampleRate)
+            , amp(sampleRate, zeroDecibels)
         {
         }
 
@@ -114,23 +118,25 @@ public:
         /// Whatever holds no sound stands where it goes at once, unless something rings into it. `isQuiet` says whether
         /// nothing rings in the places before, and the answer says the same for the next place.
         bool arriveInSilence(bool isQuiet);
+        /// `loudestOfAmp` is as in AmpEffect.
         void letThrough(const TrackBlocks& tracks,
             const std::optional<PlaceInPattern>& place,
             WatchedSound* watchedSound = nullptr,
             Squash* shown = nullptr,
             WatchedCompressor* watchedCompressor = nullptr,
-            Opening* shownDoors = nullptr);
+            Opening* shownDoors = nullptr,
+            float* loudestOfAmp = nullptr);
         void turnDown(float gain, const std::array<float, rowCount>& groupGains = {1, 1, 1, 1});
         /// Nothing of what has gone through rings on. A compressor goes on squashing as it does.
         void forgetSound();
         void beginSteps() { eq.beginSteps(); }
         /// Whether it bends what goes through, or goes by how loud all of that is. Two sounds that go through one by
         /// one then do not add up to what both together would give.
-        bool needsWholeSound() const { return tubeDrive.isAnyUsed() || gate.isAnyUsed(); }
+        bool needsWholeSound() const { return tubeDrive.isAnyUsed() || gate.isAnyUsed() || amp.isAnyUsed(); }
         /// See EffectRack::goesBySteps().
         bool goesBySteps() const { return pumper.hasTracks() || tremolo.hasTracks(); }
         /// The other ones hold no sound.
-        bool isSilent() const { return filter.isSilent() && eq.isSilent() && tubeDrive.isSilent(); }
+        bool isSilent() const { return filter.isSilent() && eq.isSilent() && tubeDrive.isSilent() && amp.isSilent(); }
         bool isAtRest() const
         {
             return isSilent() && compressor.isAtRest() && pumper.isAtRest() && gate.isAtRest() && tremolo.isAtRest();
@@ -143,6 +149,7 @@ public:
         PumperEffect pumper;
         GateEffect gate;
         TremoloEffect tremolo;
+        AmpEffect amp;
     };
 
 private:

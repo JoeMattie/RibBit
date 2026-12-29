@@ -1,101 +1,12 @@
 // Presets for the effects: those that come with the app, their name and arrows in the row, and the list of all.
 
-#include "EffectBarPage.h"
+#include "PresetPage.h"
 #include "mixer/EqCurve.h"
 
 using namespace iconsequence;
 using namespace iconsequence::test;
 
 namespace {
-const juce::String arrowBack = "Previous preset", arrowOn = "Next preset";
-
-// The mixer with a Pumper in FX 5, which the row shows.
-struct PresetPage : BarPage {
-    PresetPage()
-    {
-        putEffect(5, Pumper{});
-        REQUIRE(shown() == "FX 5 Pumper");
-    }
-
-    const Effect& effect(int place = 5) const { return app.editor.song().effects.at(static_cast<size_t>(place - 1)); }
-    juce::String preset() { return inRowAfter("Preset: "); }
-    void press(const juce::String& title)
-    {
-        clickButton(title);
-        settle();
-    }
-    void undo()
-    {
-        workspace.undo();
-        settle();
-    }
-    void moveSlider(const juce::String& name)
-    {
-        slider(name).grabKeyboardFocus();
-        type(juce::KeyPress::upKey);
-        settle();
-    }
-
-    mixer::EffectPresetList& list() { return *all<mixer::EffectPresetList>().front(); }
-    bool isListOpen() { return list().isShowing(); }
-    void pressName() { press("Preset: " + preset()); }
-    void openList()
-    {
-        pressName();
-        REQUIRE(isListOpen());
-    }
-
-    // The buttons in the list, without its folders.
-    const ButtonShelf::Buttons& inList()
-    {
-        const ButtonShelf* last = nullptr;
-        for (auto* child : list().getChildren())
-            if (const auto* found = dynamic_cast<ButtonShelf*>(child))
-                last = found;
-        REQUIRE(last != nullptr);
-        return last->all();
-    }
-    juce::StringArray namesInList()
-    {
-        juce::StringArray names;
-        for (const auto& button : inList())
-            names.add(button->getButtonText());
-        return names;
-    }
-    juce::String lit()
-    {
-        juce::StringArray names;
-        for (const auto& button : inList())
-            if (button->getToggleState())
-                names.add(button->getButtonText());
-        return names.joinIntoString(" and ");
-    }
-    void choose(const juce::String& name)
-    {
-        for (const auto& button : inList())
-            if (button->getButtonText() == name) {
-                clickAt(*button, button->getLocalBounds().toFloat().getCentre());
-                return settle();
-            }
-        FAIL("The list has no ", name);
-    }
-    const juce::Label& heading()
-    {
-        for (const auto* child : list().getChildren())
-            if (const auto* label = dynamic_cast<const juce::Label*>(child))
-                return *label;
-        throw std::runtime_error("The list has no heading");
-    }
-    juce::TextButton& wayBack()
-    {
-        for (auto* button : all<juce::TextButton>())
-            if (button->getButtonText() == "Back to the pedals")
-                return *button;
-        FAIL("The list has no way back");
-        std::abort();
-    }
-};
-
 juce::StringArray namesFor(const Effect& effect)
 {
     juce::StringArray names;
@@ -200,6 +111,29 @@ TEST_CASE("the row names a preset by its settings, and says so when there is non
         rig.openList();
         CHECK(rig.lit().isEmpty());
     }
+}
+
+TEST_CASE("the presets of the filter make up for the loudness that they take away")
+{
+    PresetPage rig;
+    const std::vector<std::pair<juce::String, int>> gains{
+        // In halves of a decibel.
+        {"Darker", 5},       {"Under water", 7}, {"Only bass", 4}, {"Thinner", 3},
+        {"Only treble", 15}, {"Telephone", 16},  {"Whistle", 14}};
+    rig.putEffect(6, mixer::kindOf(TrackFilter{})->usual);
+    REQUIRE(rig.shown() == "FX 6 Filter");
+    for (const auto& [name, gain] : gains) {
+        CAPTURE(name);
+        CHECK(rig.preset() == name);
+        CHECK(rig.slider("FX 6 Filter Gain").amount() == gain);
+        rig.press(arrowOn);
+    }
+    CHECK(rig.preset() == "Darker"); // Those were all.
+
+    // In a song from before there was a Gain, the same numbers are another sound.
+    rig.putEffect(7, TrackFilter{});
+    CHECK(rig.slider("FX 7 Filter Gain").amount() == 0);
+    CHECK(rig.preset() == "No preset");
 }
 
 TEST_CASE("an empty place has no preset to choose")

@@ -1,6 +1,5 @@
 #include "EffectCard.h"
 #include "PlaceOfEffect.h"
-#include "pedals/OceanReverb.h"
 #include "pedals/StereoPumper.h"
 
 #include <cmath>
@@ -160,12 +159,14 @@ void EffectCard::show(const Effect& effect)
     takeOut.setVisible(!isEmpty());
     for (auto* each : controls)
         each->show(effect);
-    const bool showsNoSettings = hasOcean() || hasStereo() || hasDoors() || hasRacer();
+    const bool showsNoSettings = hasNeedle() || hasStereo() || hasDoors() || hasRacer();
     const bool isSamePicture = showsNoSettings && isSwitchedOn(before) == isSwitchedOn(effect);
     if (before.index() != effect.index())
         changeKind();
     else if (pedal != nullptr && before != effect && !isSamePicture)
         repaint(pedal->screen);
+    if (pedal != nullptr && pedal->neon && isSwitchedOn(before) != isSwitchedOn(effect))
+        repaint(pedal->neon->place);
     // Last, when the controls of a new effect are there. JUCE gives the keyboard from the plus to the first of them, or
     // else to one in another place, and the shelf would slide there.
     plus.setVisible(isEmpty());
@@ -222,8 +223,8 @@ void EffectCard::danceTo(std::optional<int> halfSteps)
 
 void EffectCard::showNeedle(float decibels)
 {
-    if (!juce::exactlyEqual(std::exchange(sound.needle, decibels), decibels) && hasOcean() && pedal != nullptr)
-        repaint(oceanGauge);
+    if (!juce::exactlyEqual(std::exchange(sound.needle, decibels), decibels) && hasNeedle())
+        repaint(pedal->gauge);
 }
 
 void EffectCard::showHeldBack(float decibels)
@@ -238,6 +239,15 @@ void EffectCard::swimOn(double seconds)
         return;
     sound.swum += seconds;
     repaint(pedal->screen);
+}
+
+void EffectCard::shine(float light)
+{
+    constexpr float steps = 64; // Nobody sees less.
+    const auto seen = std::round(light * steps) / steps;
+    const bool isNew = !juce::exactlyEqual(std::exchange(sound.neon, seen), seen);
+    if (isNew && isSwitchedOn(shown) && pedal != nullptr && pedal->neon)
+        repaint(pedal->neon->glow);
 }
 
 void EffectCard::showOpening(float share)
@@ -362,6 +372,8 @@ void EffectCard::paint(juce::Graphics& g)
 void EffectCard::paintPedal(juce::Graphics& g)
 {
     pedal->body.draw(g, {});
+    if (pedal->neon && isSwitchedOn(shown) && g.clipRegionIntersects(pedal->neon->place))
+        pedal->neon->lit.draw(g, pedal->neon->place.getPosition().toFloat(), sound.neon);
     if (g.clipRegionIntersects(pedal->screen)) {
         sound.pixels = grid::Pixels::under(*this, g);
         pedal->paintScreen(g, shown, sound);

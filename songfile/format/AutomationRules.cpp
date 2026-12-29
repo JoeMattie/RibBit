@@ -77,6 +77,9 @@ const SettingRule* ruleForControl(std::string_view text, const SoundRules& rules
     return rule && rule->ofWholeSound && name->oscillator > 1 ? nullptr : rule;
 }
 
+namespace {
+
+/// The version of a song in which a note first could change this control.
 int versionOfControl(std::string_view text)
 {
     const auto name = ControlName::from(text);
@@ -93,6 +96,22 @@ int versionOfControl(std::string_view text)
         return trackGroupsVersion;
     const bool isOfTrack = name && (name->owner == Owner::track || name->owner == Owner::ownTrack);
     return isOfTrack && placeOfSend(name->setting) ? automatedSendsVersion : automationVersion;
+}
+
+/// Whether a note turns a tube drive up farther than it could go before.
+bool isLouderTubeDrive(std::string_view text, const ControlValue& value)
+{
+    const auto name = ControlName::from(text);
+    const auto* decibels = std::get_if<double>(&value);
+    return name && name->isOfEffect() && name->kind == "tube_drive" && name->setting == "volume" && decibels
+        && 2 * *decibels > oldTopOfTubeDrive.value();
+}
+
+} // namespace
+
+int versionOfChange(std::string_view name, const ControlValue& value)
+{
+    return isLouderTubeDrive(name, value) ? louderTubeDriveVersion : versionOfControl(name);
 }
 
 bool isOfRightKind(const SettingRule& rule, const ControlValue& value)

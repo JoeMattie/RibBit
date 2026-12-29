@@ -3,6 +3,8 @@
 #include "core/playback/PlayOrder.h"
 #include "synth/engine/HeardValues.h"
 #include "synth/engine/Inbox.h"
+#include "synth/engine/KeptSound.h"
+#include "synth/engine/SoundAhead.h"
 #include "synth/engine/SongPlayer.h"
 #include "synth/engine/StepTimes.h"
 #include "synth/mix/Limiter.h"
@@ -71,6 +73,10 @@ enum class StepReader { line, recording, mixer };
 class LiveEngine {
 public:
     using Clock = std::chrono::steady_clock;
+
+    /// Makes room for so many frames of the sound that is heard, so that playSoundBackwards() has something to play.
+    /// Before the first prepare(). Without it, nothing is kept.
+    void keepSound(std::size_t mostFrames = KeptSound::usualFrames);
 
     /// Allocates all memory for playing. When it is called again, as for a new sample rate, a song that
     /// plays goes on from the beginning of the current step, and keys that are held down fall silent.
@@ -142,6 +148,21 @@ public:
     /// Backwards, the notes play in the other order, each with its normal sound. Forwards at first. It can change while
     /// the song plays, and the playhead turns around where it is. No export has it. It counts for both songs.
     bool setDirection(PlayDirection direction);
+
+    /// The sound itself runs backwards from now on, as on a tape, with all that was played by hand. It turns round at
+    /// the sample that was made last. Keys and previews sound over it as always, and so does the click. What was not
+    /// heard lately, or sounds different since a change of the song, comes in as soon as it is worked out. After
+    /// setDirection(), it runs on to the left edge of its step. There the notes come back. It counts for both songs.
+    bool playSoundBackwards();
+
+    /// Whether playSoundBackwards() may come soon, so that what is missing for it is worked out already. False also
+    /// ends that work while the sound runs backwards.
+    void prepareSoundBackwards(bool isLikely);
+
+    /// Works out one column of what playSoundBackwards() needs. It takes up to some seconds, but gives up soon when
+    /// nobody needs it any more. Call it again and again from one thread that may do that, neither the sound thread nor
+    /// the screen's. False when nothing was to do.
+    bool workOutSound();
 
     /// Only this oscillator of its sound is heard from now on, whoever plays the note, or all of them again. Nothing at
     /// first. It belongs to what is heard here and not to the song, so no export has it. Unlike a command it always
@@ -247,8 +268,8 @@ public:
     /// After Stop, nothing more comes as soon as the last note is over.
     WatchedCompressor& watchedCompressor() { return inView->compressorOnScreen; }
 
-    /// The same for how loud the reverb in each place is by itself, as in LoudnessOfPlaces. After Stop it goes on until
-    /// the reverb has ended. One that is switched off is 0 at once, although it still rings out.
+    /// The same for how loud the reverb or the amp in each place is by itself, as in LoudnessOfPlaces. After Stop it
+    /// goes on until that has ended. One that is switched off is 0 at once, although it still rings out.
     void watchReverbs(bool areOnScreen) { inView->reverbsOnScreen.watch(areOnScreen); }
     LoudnessOfPlaces takeReverbLoudness() { return inView->reverbsOnScreen.take(); }
 
@@ -291,13 +312,13 @@ private:
         /// How many samples late its player is by itself.
         int delayFrames() const noexcept { return player->delayFrames(playable->song()); }
         /// From now on, it is as late as the later one of both songs, which can be itself.
-        void waitForOther(int delayOfBoth) noexcept { untilOther->waitFor(delayOfBoth - delayFrames()); }
+        void waitForOther(int delayOfBoth) noexcept;
         /// Begins to play now, with the next step of the other song if that one plays.
         void takeOver(OpenSong* playing) noexcept;
         /// Whether render() would give silence now, and change nothing. Call pass() then.
         bool isAsleep() const { return framesAtRest >= framesUntilSleep; }
-        /// Replaces what is in `out`.
-        void render(StereoBlock out) noexcept;
+        /// Replaces what is in `out`. The click goes there too, unless there is a block for it.
+        void render(StereoBlock out, const std::optional<StereoBlock>& clicks) noexcept;
         void pass(int frameCount) noexcept { stepTimes.pass(frameCount); }
         void publish() noexcept;
 
@@ -312,11 +333,13 @@ private:
         // Screen's thread only.
         std::shared_ptr<const Song> onScreen;
         PlayOptions sentOptions; ///< Its group counts in onScreen.
+        std::uint64_t soundsSent = 0; ///< Songs that sound the same count once.
         std::array<std::deque<StepCrossing>, 3> crossings; ///< For each StepReader.
 
         // prepare() and the sound thread only.
         std::unique_ptr<SongPlayer> player;
         std::optional<ExtraDelay> untilOther;   ///< Made with the player.
+        int framesUntilOther = 0;               ///< How long it waits in there.
         const PlayableSong* playable = nullptr; ///< Since the last look().
         std::optional<Identity> heardSong;
         bool plays = false;                       ///< With the commands that it has taken so far.
@@ -357,6 +380,9 @@ private:
     OpenSong* inBackground() { return inView == &first ? second.get() : &first; }
     const OpenSong* inBackground() const { return inView == &first ? second.get() : &first; }
     bool sendToAll(const PlayerCommand& command);
+    bool turn(const SetDirection& command);
+    void send(OpenSong& song, bool soundsTheSame);
+    int numberOf(const OpenSong& song) const { return &song == &first ? 0 : 1; }
     bool sound(int place, SlotPosition position, Touch by, std::optional<int> steps = std::nullopt);
     void followGroup(const Song& next);
     static void beginToCount(const Songs& songs) noexcept;
@@ -364,8 +390,10 @@ private:
     void takeCommands(const Songs& songs) noexcept;
     void render(const Songs& songs, StereoBlock out) noexcept;
     static int framesUntilTakeover(const Songs& songs, int most) noexcept;
-    void renderPart(Songs songs, StereoBlock out) noexcept;
-    void renderBoth(OpenSong& one, OpenSong& other, StereoBlock out) noexcept;
+    void renderPart(const Songs& songs, StereoBlock out) noexcept;
+    void renderSongs(Songs songs, StereoBlock out, const std::optional<StereoBlock>& clicks) noexcept;
+    void renderBoth(
+        OpenSong& one, OpenSong& other, StereoBlock out, const std::optional<StereoBlock>& clicks) noexcept;
     void publishSoundClock(Clock::time_point now, double secondsBefore, double secondsAfter) noexcept;
 
     OpenSong first;
@@ -378,7 +406,7 @@ private:
     // Screen's thread only, for a second song that is made later.
     bool hasMetronome = false;
     bool hasHalfSpeed = false;
-    PlayDirection heading = PlayDirection::forwards;
+    SetDirection heading{PlayDirection::forwards};
 
     /// So that a song, a second one and another sample rate never come at once. The sound thread stays away from it.
     std::mutex preparing;
@@ -387,6 +415,10 @@ private:
     // prepare() and process() only.
     std::optional<Limiter> limiter; ///< For the sum of both, which could be too loud even when neither is.
     std::vector<float> besideLeft, besideRight; ///< One slice of the second song. Made with it.
+    std::unique_ptr<KeptSound> kept;            ///< Of the sum of both, before the limiter.
+    SoundAhead ahead;                           ///< Knows the songs also without `kept`, but does nothing then.
+    std::vector<float> clickLeft, clickRight;   ///< One slice of the metronome, which is not kept.
+    int framesLate = 0;                         ///< How late both songs are, without the limiter.
 
     std::atomic<std::uint64_t> packedSolo{0};
     std::atomic<int> framesOfDelay{0};

@@ -54,7 +54,7 @@ Effect randomEffect(std::mt19937& dice)
         return NoEffect{};
     if (pick(dice, 0, 3) == 0)
         return TrackFilter{static_cast<TrackFilter::Type>(pick(dice, 0, 2)),
-            Cutoff{pick(dice, 300, Cutoff::highest)}, Resonance{pick(dice, 0, 100)}};
+            Cutoff{pick(dice, 300, Cutoff::highest)}, Resonance{pick(dice, 0, 100)}, FilterGain{pick(dice, 0, 12)}};
     if (pick(dice, 0, 3) == 0)
         return Compressor{CompressorThreshold{pick(dice, CompressorThreshold::lowest, CompressorThreshold::highest)},
             CompressorRatio{pick(dice, CompressorRatio::lowest, CompressorRatio::highest)},
@@ -89,6 +89,9 @@ Effect randomEffect(std::mt19937& dice)
     if (pick(dice, 0, 3) == 0)
         return TubeDrive{TubeDriveAmount{pick(dice, 0, 100)}, TubeDriveTone{pick(dice, 0, 100)},
             TubeDriveVolume{pick(dice, TubeDriveVolume::lowest, TubeDriveVolume::highest)}};
+    if (pick(dice, 0, 3) == 0)
+        return Amp{AmpGain{pick(dice, 0, 100)}, AmpBass{pick(dice, 0, 100)}, AmpMid{pick(dice, 0, 100)},
+            AmpTreble{pick(dice, 0, 100)}, AmpVolume{pick(dice, AmpVolume::lowest, AmpVolume::highest)}};
     if (pick(dice, 0, 2) == 0)
         return Reverb{ReverbLength{pick(dice, ReverbLength::lowest, 600)}, pick(dice, 0, 1) == 1,
             ReverbGap{pick(dice, ReverbGap::lowest, ReverbGap::highest)}, ReverbGapSteps{pick(dice, 1, 5)},

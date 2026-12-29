@@ -4,10 +4,12 @@
 #include "../TimeGoesBy.h"
 #include "../controls/Rig.h"
 #include "EqRig.h"
+#include "InMadeUpTime.h"
 #include "core/model/Racks.h"
 #include "look/Skins.h"
 #include "mixer/EffectCard.h"
 #include "mixer/TrackStrip.h"
+#include "mixer/pedals/GrandTouringAmp.h"
 #include "synth/instruments/Presets.h"
 #include "tests/support/Songs.h"
 
@@ -275,6 +277,41 @@ TEST_CASE("pictures of the mixer with a tube drive beside other effects")
     keepToLookAt(test::find<mixer::EffectCard>(page, "FX 4"), "tube-drive-alone-off", 4.0f);
 }
 
+TEST_CASE("pictures of the mixer with an amp in the rack and one on Master")
+{
+    AppLook look;
+    test::Rig rig;
+    PageView page{rig.model};
+    REQUIRE(rig.app.workspace.openSong(songToMix()).ok());
+    const Amp dirty{.gain = AmpGain{70}, .bass = AmpBass{55}, .mid = AmpMid{35}, .treble = AmpTreble{60}};
+    Amp quiet = dirty;
+    quiet.volume = AmpVolume{-24}; // In half decibels.
+    for (const auto& command :
+         {setEffect(0, dirty), setEffect(1, Reverb{}), setEffect(2, Amp{.isOn = false}), setSend(0, 0, Volume{100}),
+          setSend(4, 0, Volume{60}), setMasterEffect(3, quiet)})
+        REQUIRE(rig.app.workspace.change(command));
+    buttonWithText(page, "Mixer").onClick();
+    page.setSize(1280, 800);
+    test::deliverMessages();
+    const auto keepAlone = [&page](const juce::String& place, const juce::String& name, float loudness) {
+        auto& card = test::find<mixer::EffectCard>(page, place);
+        card.showNeedle(loudness);
+        keepToLookAt(card, name, 4.0f);
+    };
+    keepAlone("FX 1", "amp-alone", 0);
+    keepAlone("FX 3", "amp-alone-off", mixer::ampDial.getStart());
+    for (const auto& size : windowSizes) {
+        page.setSize(size.x, size.y);
+        keepToLookAt(page, "mixer-amp-" + juce::String(size.x) + "x" + juce::String(size.y));
+    }
+    page.setSize(1280, 800);
+    keepToLookAt(page, "mixer-amp-sharp-screen", 2.0f);
+    test::find<juce::Button>(page, "Show Master 4 Amp").onClick(); // Until then, the effects of Master have no size.
+    test::letTimeGoBy(300);
+    keepAlone("Master 4", "amp-on-master", -27); // About in the middle of its dial.
+    keepToLookAt(page, "mixer-amp-on-master-1280x800");
+}
+
 TEST_CASE("the faint 0% beside an effect that no track uses can be read in every skin, and is paler than an amount")
 {
     AppLook look;
@@ -507,33 +544,58 @@ TEST_CASE("pictures of the large views of a compressor and of a filter while a s
     }
 }
 
-TEST_CASE("pictures of the mixer with a tremolo beside other effects")
+TEST_CASE("pictures of the pedal of the tremolo, alone and on the page")
 {
     AppLook look;
     test::Rig rig;
     PageView page{rig.model};
     REQUIRE(rig.app.workspace.openSong(songToMix()).ok());
+    const auto change = [&](const Command& command) {
+        REQUIRE(rig.app.workspace.change(command));
+        test::letTimeGoBy(50);
+    };
     const Tremolo chopped{.sync = false,
                           .speed = TremoloSpeed{65},
                           .depth = TremoloDepth{100},
                           .shape = TremoloShape{80},
                           .stereo = TremoloStereo{100}};
-    for (const auto& command : {setEffect(0, Tremolo{}), setEffect(1, chopped), setEffect(2, Gate{}),
-                                setEffect(3, Tremolo{.isOn = false}), setSend(0, 0, Volume{100}),
-                                setSend(4, 1, Volume{60})})
-        REQUIRE(rig.app.workspace.change(command));
+    change(setEffect(0, Tremolo{}));
+    change(setEffect(1, chopped));
+    change(setEffect(2, Gate{}));
+    for (const int track : {0, 1, 2, 5})
+        change(setSend(track, 0, Volume{100}));
     buttonWithText(page, "Mixer").onClick();
-    auto& depth = test::find<juce::Slider>(page, "FX 1 Tremolo Depth");
-    CHECK(layout::areaBounds().largePanel.contains(page.getLocalArea(&depth, depth.getLocalBounds())));
-    for (const auto& size : windowSizes) {
-        page.setSize(size.x, size.y);
-        keepToLookAt(page, "mixer-tremolo-" + juce::String(size.x) + "x" + juce::String(size.y));
+    auto& pedal = test::find<mixer::EffectCard>(page, "FX 1");
+    for (const bool isOn : {true, false}) {
+        change(switchEffect(0, isOn));
+        const juce::String state{isOn ? "on" : "off"};
+        for (const auto& size : {juce::Point{960, 600}, juce::Point{1280, 800}}) {
+            page.setSize(size.x, size.y);
+            const auto name = "tremolo-" + state + "-" + juce::String(size.x) + "x" + juce::String(size.y);
+            keepToLookAt(page, name);
+            keepToLookAt(page, name + "-sharp-screen", 2.0f);
+        }
+        keepToLookAt(pedal, "tremolo-" + state, 4.0f);
     }
-    page.setSize(1280, 800);
-    keepToLookAt(page, "mixer-tremolo-sharp-screen", 2.0f);
-    REQUIRE(rig.app.workspace.change(setMasterEffect(3, Tremolo{})));
-    test::letTimeGoBy(300);
-    keepToLookAt(page, "mixer-tremolo-on-master", 2.0f);
+    keepToLookAt(test::find<mixer::EffectCard>(page, "FX 2"), "tremolo-without-sync", 4.0f);
+}
+
+TEST_CASE("pictures of the neon of the tremolo over one glow, at a wave a second and at four")
+{
+    AppLook look;
+    for (const auto& [steps, glow, pause] : {std::tuple{4, 1000, 100}, {1, 500, 50}}) {
+        test::InMadeUpTime<test::MixerRig> rig;
+        Song song = songWithFourPatterns();
+        song.tempo = Tempo{60};
+        song.effects[0] = Tremolo{.steps = TremoloSteps{steps}, .depth = TremoloDepth{100}};
+        rig.play(song);
+        rig.hear(1005);
+        for (int time = 0; time <= glow; time += pause) {
+            keepToLookAt(test::find<mixer::EffectCard>(*rig.panel, "FX 1"),
+                         "tremolo-wave-of-" + juce::String(250 * steps) + "-ms-at-" + juce::String(time), 2.0f);
+            rig.hear(pause);
+        }
+    }
 }
 
 TEST_CASE("pictures of the pedal of the pumper, alone and on the page")

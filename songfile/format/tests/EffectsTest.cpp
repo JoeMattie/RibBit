@@ -245,7 +245,7 @@ TEST_CASE("a song with a filter opens, and is written back as it is, with each t
         const OpenedSong song = opened(text);
         CHECK_FALSE(song.report.keepOriginal());
         CHECK(withoutAppVersion(textOfSong(song.song)) == withoutAppVersion(text));
-        CHECK(song.song.effects[7] == Effect{TrackFilter{type, Cutoff{2345}, Resonance{67}, false}});
+        CHECK(song.song.effects[7] == Effect{TrackFilter{type, Cutoff{2345}, Resonance{67}, FilterGain{0}, false}});
     }
 }
 
@@ -270,7 +270,7 @@ TEST_CASE("the settings of a filter that another program has written wrong are r
         CHECK(song.song.effects[7] == Effect{expected});
         CHECK(song.report.repairs.kept() == Lines{"FX 8: " + name});
     };
-    const TrackFilter good{TrackFilter::Type::band, Cutoff{2345}, Resonance{67}, false};
+    const TrackFilter good{TrackFilter::Type::band, Cutoff{2345}, Resonance{67}, FilterGain{0}, false};
     TrackFilter usualType = good;
     usualType.type = TrackFilter::Type::low;
     check("\"type\": \"band\"", "\"type\": \"comb\"", "type", usualType);
@@ -281,6 +281,49 @@ TEST_CASE("the settings of a filter that another program has written wrong are r
     TrackFilter highest = good;
     highest.resonance = Resonance{100};
     check("\"resonance\": 67", "\"resonance\": 101", "resonance", highest);
+    TrackFilter loudest = good;
+    loudest.gain = FilterGain{FilterGain::highest};
+    check("\"resonance\": 67", "\"resonance\": 67, \"gain\": 30", "gain", loudest);
+    check("\"resonance\": 67", "\"resonance\": 67, \"gain\": \"loud\"", "gain", good);
+}
+
+TEST_CASE("only a filter with a Gain and a tube drive above +12 dB get the new number, wherever they stand")
+{
+    CHECK(filterGainVersion > groupEffectsVersion); // Releases without them read up to this one.
+    CHECK(louderTubeDriveVersion > groupEffectsVersion);
+    CHECK(songFile.version >= std::max(filterGainVersion, louderTubeDriveVersion));
+    const auto check = [](const Effect& effect, int number, bool isNew) {
+        const Song plain = opened(test::sampleSong()).song;
+        for (int rack = 0; rack < 3; ++rack) {
+            CAPTURE(rack);
+            Song song = plain;
+            (rack == 0       ? song.effects[3]
+                : rack == 1 ? song.trackGroups[2].effects[1]
+                            : song.masterEffects[0]) = effect;
+            const std::string text = textOfSong(song);
+            CHECK(has(text, numbered(number) + ",") == isNew);
+            const OpenedSong again = opened(text);
+            CHECK_FALSE(again.report.keepOriginal());
+            CHECK(again.song == song);
+        }
+    };
+    check(TrackFilter{.gain = FilterGain{1}}, filterGainVersion, true);
+    check(TrackFilter{}, filterGainVersion, false);
+    check(TubeDrive{.volume = TubeDriveVolume{25}}, louderTubeDriveVersion, true);
+    check(TubeDrive{.volume = TubeDriveVolume{24}}, louderTubeDriveVersion, false);
+}
+
+TEST_CASE("each half decibel of the Gain of a filter comes back from the file as it was")
+{
+    Song song = opened(test::songWithFilter()).song;
+    for (int half = 0; half <= FilterGain::highest; ++half) {
+        song.effects[7] = TrackFilter{.gain = FilterGain{half}};
+        const std::string text = textOfSong(song);
+        CHECK(has(text, "\"gain\"") == (half > 0)); // An older RibBit does not know the field.
+        const OpenedSong again = opened(text);
+        CHECK_FALSE(again.report.keepOriginal());
+        CHECK(again.song == song);
+    }
 }
 
 TEST_CASE("a song with a compressor opens, and is written back as it is")
@@ -918,6 +961,64 @@ TEST_CASE("the settings of a tube drive that another program has written wrong a
     check("\"tone\": 34", "\"tone\": \"dark\"", "tone", [](TubeDrive& drive) { drive.tone = TubeDrive{}.tone; });
     check("\"volume\": -4.5", "\"volume\": -4.4", "volume", [](TubeDrive&) {});
     check("\"volume\": -4.5", "\"volume\": 1e300", "volume",
-        [](TubeDrive& drive) { drive.volume = TubeDriveVolume{24}; });
+        [](TubeDrive& drive) { drive.volume = TubeDriveVolume{48}; });
     check("\"on\": false", "\"on\": \"no\"", "on", [](TubeDrive& drive) { drive.isOn = true; });
+}
+
+TEST_CASE("a song with an amp opens, and is written back as it is")
+{
+    const std::string text = test::songWithAmp();
+    const OpenedSong song = opened(text);
+    CHECK_FALSE(song.report.keepOriginal());
+    CHECK(withoutAppVersion(textOfSong(song.song)) == withoutAppVersion(text));
+    CHECK(song.song.effects[7]
+        == Effect{Amp{AmpGain{78}, AmpBass{34}, AmpMid{12}, AmpTreble{91}, AmpVolume{7}, false}});
+}
+
+TEST_CASE("only a song with an amp gets its number, also beside a tube drive")
+{
+    CHECK(ampVersion > groupEffectsVersion); // Releases without the amp read up to this one, and call the song newer.
+    CHECK(songFile.version >= ampVersion);
+    Song song = opened(test::songWithTubeDrive()).song;
+    song.effects[3] = Amp{.isOn = false};
+    CHECK(has(textOfSong(song), numbered(ampVersion) + ","));
+    CHECK(has(textOfSong(song), "\"oldestReader\": 2,"));
+    song.effects[3] = NoEffect{};
+    CHECK(has(textOfSong(song), numbered(tubeDriveVersion) + ","));
+}
+
+TEST_CASE("an amp on Master and each half decibel of its Volume come back from the file as they were")
+{
+    Song song = opened(test::sampleSong()).song;
+    for (int half = AmpVolume::lowest; half <= AmpVolume::highest; ++half) {
+        song.masterEffects[1] =
+            Amp{AmpGain{78}, AmpBass{34}, AmpMid{12}, AmpTreble{91}, AmpVolume{half}, half % 2 == 0};
+        const std::string text = textOfSong(song);
+        CHECK(has(text, numbered(ampVersion) + ","));
+        const OpenedSong again = opened(text);
+        CHECK_FALSE(again.report.keepOriginal());
+        CHECK(again.song == song);
+    }
+}
+
+TEST_CASE("the settings of an amp that another program has written wrong are repaired")
+{
+    const Amp good = std::get<Amp>(opened(test::songWithAmp()).song.effects[7]);
+    const auto check = [&](const std::string& right, const std::string& wrong, const std::string& name,
+                           const std::function<void(Amp&)>& change) {
+        CAPTURE(wrong);
+        const OpenedSong song = opened(with(test::songWithAmp(), right, wrong));
+        Amp expected = good;
+        change(expected);
+        CHECK(song.song.effects[7] == Effect{expected});
+        CHECK(song.report.repairs.kept() == Lines{"FX 8: " + name});
+    };
+    check("\"gain\": 78", "\"gain\": 101", "gain", [](Amp& amp) { amp.gain = AmpGain{100}; });
+    check("\"gain\": 78,", "", "gain missing", [](Amp& amp) { amp.gain = Amp{}.gain; });
+    check("\"bass\": 34", "\"bass\": -1", "bass", [](Amp& amp) { amp.bass = AmpBass{0}; });
+    check("\"mid\": 12", "\"mid\": \"some\"", "mid", [](Amp& amp) { amp.mid = Amp{}.mid; });
+    check("\"treble\": 91", "\"treble\": 1e300", "treble", [](Amp& amp) { amp.treble = AmpTreble{100}; });
+    check("\"volume\": 3.5", "\"volume\": -99", "volume",
+        [](Amp& amp) { amp.volume = AmpVolume{AmpVolume::lowest}; });
+    check("\"on\": false", "\"on\": \"no\"", "on", [](Amp& amp) { amp.isOn = true; });
 }
