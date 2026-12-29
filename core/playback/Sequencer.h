@@ -5,12 +5,14 @@
 #include "core/playback/PlaceInPattern.h"
 #include "core/playback/PlaceMemory.h"
 #include "core/playback/PlayOrder.h"
+#include "core/playback/StepAhead.h"
 
 #include <array>
 #include <bitset>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <span>
 #include <vector>
 
 namespace iconsequence {
@@ -161,6 +163,10 @@ public:
     };
     /// Only while playing. Empty when nothing comes any more.
     std::optional<StepAfter> stepAfter(const Song& song) const;
+
+    /// The steps that come after the one that plays now, one after the other, as many as `room` has place for. Fewer
+    /// when the song ends, and none while it stands still. Their frames count from so many frames ago.
+    std::span<const StepAhead> stepsAhead(const Song& song, int framesAgo, std::span<StepAhead> room) const;
 
     /// While playing, where in the column the playhead was so many frames ago, in ticks from its left edge. The step
     /// that plays now must have begun by then. It is never before the beginning of that step, which is moved to a whole

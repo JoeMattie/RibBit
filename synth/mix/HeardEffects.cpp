@@ -42,7 +42,7 @@ void writeTo(Value& setting, HeardValue value)
         setting = {value.now / partsInOne, value.slides};
     else if constexpr (std::is_same_v<Value, StepLength>)
         setting = StepLength::at(static_cast<int>(value.now));
-    else // A switch or a choice.
+    else // A switch, a choice or the number of a track.
         setting = static_cast<Value>(static_cast<int>(value.now));
 }
 
@@ -65,8 +65,11 @@ constexpr std::array<void (*)(HeardEffect&, HeardValue), effectControlCount> wri
     write<&HeardDelay::isOn>,
     write<&HeardDelay::left>,
     write<&HeardDelay::right>,
+    write<&HeardDelay::pingPong>,
     write<&HeardDelay::repeats>,
     write<&HeardDelay::highCut>,
+    write<&HeardDelay::tape>,
+    write<&HeardDelay::duck>,
     write<&HeardDelay::volume>,
     write<&HeardReverb::isOn>,
     write<&HeardReverb::length>,
@@ -119,6 +122,8 @@ constexpr std::array<void (*)(HeardEffect&, HeardValue), effectControlCount> wri
     write<&HeardCompressor::attack>,
     write<&HeardCompressor::release>,
     write<&HeardCompressor::gain, 2>,
+    write<&HeardCompressor::mix>,
+    write<&HeardCompressor::sidechain>,
     write<&HeardTubeDrive::isOn>,
     write<&HeardTubeDrive::drive>,
     write<&HeardTubeDrive::tone>,
@@ -133,6 +138,8 @@ constexpr std::array<void (*)(HeardEffect&, HeardValue), effectControlCount> wri
     write<&HeardPumper::release>,
     write<&HeardPumper::shape>,
     write<&HeardPumper::shift>,
+    write<&HeardPumper::sidechain>,
+    write<&HeardPumper::bassOnly>,
     write<&HeardGate::isOn>,
     write<&HeardGate::threshold>,
     write<&HeardGate::attack>,
@@ -202,6 +209,8 @@ HeardDelay asHeard(const Delay& delay)
         .highCut = valueOf(delay.highCut),
         .volume = valueOf(delay.volume),
         .duck = valueOf(delay.duck),
+        .pingPong = delay.pingPong,
+        .tape = valueOf(delay.tape),
         .isOn = delay.isOn};
 }
 
@@ -265,7 +274,7 @@ HeardTubeDrive asHeard(const TubeDrive& drive)
 HeardPumper asHeard(const Pumper& pumper)
 {
     return {.sync = pumper.sync,
-        .steps = valueOf(pumper.steps),
+        .steps = pumper.steps,
         .speed = {static_cast<float>(pumper.speed.value()) / 10},
         .depth = valueOf(pumper.depth),
         .attack = valueOf(pumper.attack),
@@ -273,6 +282,8 @@ HeardPumper asHeard(const Pumper& pumper)
         .release = valueOf(pumper.release),
         .shape = valueOf(pumper.shape),
         .shift = valueOf(pumper.shift),
+        .sidechain = pumper.sidechain,
+        .bassOnly = pumper.bassOnly ? valueOf(*pumper.bassOnly) : HeardValue{0},
         .isOn = pumper.isOn};
 }
 
@@ -283,6 +294,7 @@ HeardAmp asHeard(const Amp& amp)
         .mid = valueOf(amp.mid),
         .treble = valueOf(amp.treble),
         .volume = halvesOf(amp.volume),
+        .sweetSpot = valueOf(amp.sweetSpot),
         .isOn = amp.isOn};
 }
 
@@ -315,7 +327,7 @@ HeardGate asHeard(const Gate& gate)
 HeardTremolo asHeard(const Tremolo& tremolo)
 {
     return {.sync = tremolo.sync,
-        .steps = valueOf(tremolo.steps),
+        .steps = tremolo.steps,
         .speed = {static_cast<float>(tremolo.speed.value()) / 10},
         .depth = valueOf(tremolo.depth),
         .shape = valueOf(tremolo.shape),

@@ -37,6 +37,9 @@ using HighCut = Bounded<struct HighCutTag, 200, 20000>;
 /// In percent. So much of what a delay or a reverb adds goes away while somebody plays into it. It comes up in gaps.
 using DuckAmount = Bounded<struct DuckAmountTag, 0, 100>;
 
+/// In percent. How worn the tape is that the echoes of a delay come from.
+using TapeAmount = Bounded<struct TapeAmountTag, 0, 100>;
+
 /// Which version of the synth's rules an instrument was made with, so that a later change to the synth
 /// leaves old songs alone.
 using SynthVersion = Bounded<struct SynthVersionTag, 1, 999'999>;

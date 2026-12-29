@@ -210,13 +210,15 @@ TEST_CASE("four tracks that are turned down to 0 make a file longer only where t
     CHECK((file.left.size() > without.left.size() + 44100) == isNeeded); // Track 2 rings on for more than a second.
 }
 
-TEST_CASE("a silent track that a compressor listens to works it in the file, as in playback")
+TEST_CASE("a silent track that a compressor or a pumper listens to works it in the file, as in playback")
 {
     Song song = twoRows();
-    const auto listenIn = [&song](int place) {
-        effectAt(song, place) = Compressor{
-            .threshold = CompressorThreshold{-36}, .ratio = CompressorRatio{40}, .sidechain = CompressorSidechain{1}};
+    const auto listenIn = [&song](int place, int sidechain = 1) {
+        effectAt(song, place) = Compressor{.threshold = CompressorThreshold{-36},
+            .ratio = CompressorRatio{40},
+            .sidechain = CompressorSidechain{sidechain}};
     };
+    const auto duckIn = [&song](int place) { effectAt(song, place) = Pumper{.sidechain = Sidechain{1}}; };
     const auto check = [&song](bool isNeeded) {
         const Sound file = exported(song), played = playback(song, 0);
         REQUIRE(*std::ranges::max_element(played.left) > 0.001f);
@@ -245,6 +247,8 @@ TEST_CASE("a silent track that a compressor listens to works it in the file, as 
         checkSilenced(false); // Nothing goes through.
         song.tracks[4].sends[2] = Volume{100};
         checkSilenced(true);
+        duckIn(2);
+        checkSilenced(true);
     }
     SUBCASE("for four tracks")
     {
@@ -262,6 +266,33 @@ TEST_CASE("a silent track that a compressor listens to works it in the file, as 
         checkSilenced(true);
         std::get<Compressor>(song.masterEffects[0]).isOn = false;
         checkSilenced(false);
+        duckIn(firstPlaceOf(Rack::master));
+        checkSilenced(true);
+    }
+    const auto listenFromNoteOn = [&song](const std::string& name, int track) {
+        song.patterns[1].automation[{0, 0}].changes[name] = static_cast<double>(track);
+    };
+    SUBCASE("on Master, from an automation note on")
+    {
+        listenIn(firstPlaceOf(Rack::master), 0);
+        listenFromNoteOn("master.effect.1.compressor.sidechain", 2);
+        checkSilenced(true);
+    }
+    SUBCASE("in the rack, from an automation note of a pumper on")
+    {
+        effectAt(song, 2) = Pumper{};
+        song.tracks[4].sends[2] = Volume{100};
+        checkSilenced(false);
+        listenFromNoteOn("effect.3.pumper.sidechain", 1);
+        checkSilenced(true);
+    }
+    SUBCASE("for four tracks, from an automation note on that calls them its own")
+    {
+        listenIn(firstPlaceOf(Rack::group2), 0);
+        listenFromNoteOn("own_group.effect.2.compressor.sidechain", 1); // There is none.
+        checkSilenced(false);
+        listenFromNoteOn("own_group.effect.1.compressor.sidechain", 1);
+        checkSilenced(true);
     }
 }
 

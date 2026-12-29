@@ -19,7 +19,7 @@ TEST_CASE("the list of effects says the name of each pedal and what it is")
     for (const juce::String both :
          {"Lily Echo (Delay)", "Deep Ocean (Reverb)", "Hot Toad (Filter)", "Voodoo FX 3000 (EQ)",
           "Shark Bite (Compressor)", "Hot Rod (Tube drive)", "Grand Touring (Amp)", "Dolphin Jumper (Pumper)",
-          "The Black (Gate)", "Milkshake (Tremolo)", "Chick (Maximizer)"}) {
+          "The Black (Gate)", "Milkshake (Tremolo)", "Chick (Maximizer)", "16-Bit Master (Fuzz)"}) {
         CAPTURE(both);
         CHECK(lists.has(both));
     }

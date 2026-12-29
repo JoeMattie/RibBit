@@ -23,7 +23,7 @@ TEST_CASE("each setting that a note can change is heard at its own place in the 
         CAPTURE(control.setting);
         for (std::size_t place = 0; place < song.effects.size(); ++place) {
             const auto before = control.valueIn(song.effects[place]);
-            const int another = before == control.lowest ? control.lowest + 1 : control.lowest;
+            const int another = before == control.highest ? control.lowest : control.highest;
             Song changed = song;
             control.write(changed.effects[place], another);
             HeardEffect heard = rackOf(song).effects[place];

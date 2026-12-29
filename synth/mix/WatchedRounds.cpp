@@ -6,7 +6,7 @@
 
 namespace iconsequence {
 
-static_assert(std::atomic<float>::is_always_lock_free);
+static_assert(std::atomic<float>::is_always_lock_free && std::atomic<std::uint32_t>::is_always_lock_free);
 
 WatchedRound::Seen WatchedRound::look() const
 {
@@ -16,6 +16,7 @@ WatchedRound::Seen WatchedRound::look() const
     if (const float share = shareNow.load(std::memory_order_relaxed); share != nowhere)
         seen.share = share;
     seen.seconds = secondsOfRound.load(std::memory_order_relaxed);
+    seen.hits = hits.load(std::memory_order_relaxed);
     return seen;
 }
 
@@ -38,12 +39,19 @@ void WatchedRound::standStill()
     lastPoint = -1;
 }
 
+void WatchedRound::hit()
+{
+    hits.fetch_add(1, std::memory_order_relaxed);
+    isEmpty = false;
+}
+
 void WatchedRound::clear()
 {
     if (isEmpty)
         return;
     standStill();
     secondsOfRound.store(0, std::memory_order_relaxed);
+    hits.store(0, std::memory_order_relaxed);
     for (std::atomic<float>& there : loudness)
         there.store(0, std::memory_order_relaxed);
     isEmpty = true;

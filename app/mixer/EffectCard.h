@@ -27,7 +27,10 @@ public:
     void danceTo(std::optional<int> halfSteps);
     void showView(ViewOfPumper);                 // On the screen of a pumper.
     void showRound(const HeardRound::Picture&); // For the one of the pump.
+    bool showsSpectrum() const { return hasStereo() && sound.view == ViewOfPumper::spectrum && isSwitchedOn(shown); }
+    void showBars(const FallingBars::Picture&); // For that.
     void glow(float strength); // The rings of a pumper, which go with the beat of the song, from 0 to 1.
+    void flash(float strength); // Its drum, which goes with the notes of its Sidechain, from 0 to 1.
     bool hasOcean() const { return std::holds_alternative<Reverb>(shown); }
     bool hasNeedle() const { return pedal != nullptr && !pedal->gauge.isEmpty(); }
     void showNeedle(float decibels); // How loud a reverb or an amp is at this moment, on its gauge.

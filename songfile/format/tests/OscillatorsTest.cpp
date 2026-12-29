@@ -110,6 +110,35 @@ TEST_CASE("the sample files with four oscillators open with every value, and are
     CHECK_FALSE(hasOtherOscillators(song.song.instruments[1]));
 }
 
+TEST_CASE("only an LFO of less than half a step makes a file newer, in each oscillator and in a note")
+{
+    const SettingRule& lengths = *rules.find("lfo_steps");
+    CHECK(lengths.laterChoices == std::vector<std::string>{"0.33_steps", "0.25_steps"});
+    for (const std::string& length : lengths.choices) {
+        CAPTURE(length);
+        const bool isNew = isLaterChoice(lengths, length);
+        const Instrument first{.name = "Test", .controls = {{"lfo_steps", length}}};
+        const Instrument third = soundWith({}, {{"lfo_steps", length}});
+        for (const Instrument& sound : {first, third}) {
+            const std::string file = textOf(sound);
+            CHECK(has(file, version(8)) == isNew);
+            CHECK_FALSE(opened(file).report.keepOriginal());
+            CHECK(opened(file).sound == finishedSound(sound, rules));
+        }
+        Song inSound = songWith(first), inThird = songWith(third), saved = test::songWithoutMasterEffects(),
+             automated = saved;
+        saved.savedSounds = {third};
+        automated.patterns[0].automation[{0, 4}].changes = {{"instrument.1.lfo_steps", length}};
+        for (const Song& song : {inSound, inThird, saved, automated}) {
+            const Song finished = finishedSong(song, rules);
+            const std::string text = songToText(finished, rules).value();
+            CHECK(has(text, version(partsOfStepVersion)) == isNew);
+            CHECK(openedSong(text).song == finished);
+            CHECK_FALSE(openedSong(text).report.keepOriginal());
+        }
+    }
+}
+
 TEST_CASE("only a sound that uses them makes a file newer, so older releases open all others without a message")
 {
     const auto check = [](const Instrument& sound, int soundVersion, int songVersion) {
