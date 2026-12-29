@@ -437,8 +437,20 @@ struct ClickedMixer : SelectedMixer {
         return panel->isParentOf(&target) ? windowOfEffects : windowOfBoard;
     }
 
+    // Not every pedal fits beside the others, so the shelf has to slide to some of them.
+    static void bringIntoView(const juce::Component& target)
+    {
+        auto* shelf = target.findParentComponentOfClass<mixer::EffectShelf>();
+        if (shelf == nullptr)
+            return;
+        const auto place = shelf->getLocalArea(&target, target.getLocalBounds());
+        if (!shelf->getLocalBounds().contains(place))
+            shelf->slideTo(shelf->position() + place.getCentreX() - shelf->getWidth() / 2);
+    }
+
     void rightClick(const juce::Component& target, int clicks = 1)
     {
+        bringIntoView(target);
         auto& window = windowOf(target);
         window.button = juce::ModifierKeys::rightButtonModifier;
         time += 5000; // Much later than the last one.
