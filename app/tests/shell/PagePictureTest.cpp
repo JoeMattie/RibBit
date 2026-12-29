@@ -482,7 +482,7 @@ TEST_CASE("pictures of all hotkeys, with the pointer on the field beside Cut or 
         const juce::String name = playsNotes ? "hotkeys-beside-piano" : "hotkeys";
         keep("Cut", -14.0f, name);
         pressText(*rig.page, "Mixer");
-        keep("Next effect", 62.0f, name + "-mixer-open");
+        keep("Next effect", 158.0f, name + "-mixer-open");
     }
 }
 
