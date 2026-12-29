@@ -41,4 +41,7 @@ inline std::optional<int> placeOf(const EffectGoal& goal)
 /// Whether the sound of the effect at `from` comes to the one at `to`, also through others. An effect comes to itself.
 bool goesInto(const EffectGoals& goals, int from, int to);
 
+/// Whether the effect at `place` may go into the `other` one: both have to be on Send, and nothing goes in a circle.
+bool canGoInto(const EffectPlaces& effects, const EffectGoals& goals, int place, int other);
+
 } // namespace iconsequence
