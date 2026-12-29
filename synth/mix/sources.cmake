@@ -40,6 +40,7 @@ set(tests
     tests/PeaksBetweenTest.cpp
     tests/PumperEffectTest.cpp
     tests/ReverbEffectTest.cpp
+    tests/TracksInLanesTest.cpp
     tests/TubeDriveEffectTest.cpp
     tests/WatchedCompressorTest.cpp
     tests/WatchedEqTest.cpp
