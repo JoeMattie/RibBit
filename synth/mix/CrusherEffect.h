@@ -33,8 +33,8 @@ public:
     /// Changes the tracks where they are. One that does not go through needs no samples.
     void letThrough(const TrackBlocks& tracks);
 
-    /// All tracks are this much quieter from now on, and it makes them as rough as before.
-    void turnDown(float gain);
+    /// Each track is this much quieter from now on, and it makes them as rough as before.
+    void turnDown(const std::array<float, trackCount>& gains);
 
     /// If not, nobody can hear what changes in it.
     bool isAnyUsed() const;
