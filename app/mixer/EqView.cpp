@@ -13,7 +13,7 @@ static LargeView::Settings settingsOf(int band)
     return all;
 }
 
-EqView::EqView(AppContext& contextToUse) : context(contextToUse)
+EqView::EqView(AppContext& context) : tones(context)
 {
     bands.onTouch = [this](int band) { choose(band); };
     bands.onPress = [this](const EffectButton& button) { onPress(button); };
@@ -26,39 +26,29 @@ EqView::EqView(AppContext& contextToUse) : context(contextToUse)
     curve.onRightClick = [this](int band) { onTakeOutOfNote(settingsOf(band)); };
     curve.beforeMove = [this] { beforePress(); };
     choose(0);
-    context.sound.addChangeListener(this);
-    useSampleRate();
-}
-
-EqView::~EqView()
-{
-    context.sound.removeChangeListener(this);
-    context.engine.watchedEq().watch(std::nullopt); // The panel can close while the view is open.
+    curve.setSampleRate(tones.sampleRate());
+    tones.onNewDevice = [this] {
+        curve.setSampleRate(tones.sampleRate());
+        curve.showTones(tones.levels());
+    };
 }
 
 void EqView::open(int place)
 {
-    context.engine.watchedEq().watch(place);
+    tones.open(place);
 }
 
 void EqView::close()
 {
-    context.engine.watchedEq().watch(std::nullopt);
+    tones.close();
     forgetInput();
-    clearSpectrum();
-}
-
-void EqView::clearSpectrum()
-{
-    spectrum = {};
-    curve.showSpectrum(spectrum.levels());
+    curve.showTones(tones.levels());
 }
 
 void EqView::moveWithSound()
 {
-    const auto now = EqSpectrum::Clock::now();
-    if (spectrum.update(context.engine.watchedEq(), sampleRate, now, context.heard.delaySeconds()))
-        curve.showSpectrum(spectrum.levels());
+    if (tones.update())
+        curve.showTones(tones.levels());
 }
 
 void EqView::show(const Effect& effect)
@@ -91,22 +81,6 @@ void EqView::choose(int band)
 {
     curve.choose(band);
     bands.choose(band);
-}
-
-// The sound device has begun anew, maybe with another sample rate. What came before does not fit to that.
-void EqView::changeListenerCallback(juce::ChangeBroadcaster*)
-{
-    useSampleRate();
-    auto& watched = context.engine.watchedEq();
-    watched.watch(watched.place());
-    clearSpectrum();
-}
-
-void EqView::useSampleRate()
-{
-    if (const auto rate = context.sound.status().sampleRate; rate > 0)
-        sampleRate = rate;
-    curve.setSampleRate(sampleRate);
 }
 
 } // namespace iconsequence::mixer

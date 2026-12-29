@@ -2,6 +2,7 @@
 #include "CompressorView.h"
 #include "EqSettings.h"
 #include "EqView.h"
+#include "FilterView.h"
 #include "pedals/BoardEq.h"
 #include "pedals/GlassDelay.h"
 #include "pedals/HotRodDrive.h"
@@ -273,6 +274,9 @@ EffectKind filter()
         "Tracks go through this effect"};
     result.width = toadFilterWidth;
     result.pedal = toadFilter;
+    result.makeLargeView = [](AppContext& context) -> std::unique_ptr<LargeView> {
+        return std::make_unique<FilterView>(context);
+    };
     return result;
 }
 
