@@ -31,12 +31,15 @@ struct HomeOfSongs {
 
 inline constexpr std::string_view songsInHome = "Songs";
 inline constexpr std::string_view soundsInHome = "Sounds";
+inline constexpr std::string_view effectsInHome = "Effects"; ///< The presets, with a folder for each kind of effect.
 inline constexpr std::string_view exportsInHome = "Exports";
+/// Those with something that a person has made here.
+inline constexpr std::string_view partsOfHome[]{songsInHome, soundsInHome, effectsInHome};
 
 /// The folder of a file or folder with such a name. Empty at the top.
 std::string folderOfName(std::string_view name);
-/// Whether it is one of these two folders, or something in it.
-bool isInSongsOrSounds(std::string_view name);
+/// Whether it is one of partsOfHome, or something in it.
+bool isInPartOfHome(std::string_view name);
 
 /// A file could not get its own name, because another one has it.
 struct NewName {
@@ -46,15 +49,15 @@ struct NewName {
     friend bool operator==(const NewName&, const NewName&) = default;
 };
 
-/// What the app has written down in a home folder about songs and sounds from others. It lies in that folder, so it is
-/// still there when the folder has been moved, or when a stick is in another computer.
+/// What the app has written down in a home folder about songs, sounds and presets from others. It lies in that folder,
+/// so it is still there when the folder has been moved, or when a stick is in another computer.
 struct FolderNote {
     /// Tells this home folder from every other one, also when they have the same path at different times. Empty when it
     /// has none yet.
     std::string mark;
     std::set<std::string> marksBefore; ///< Of the folder from which somebody has copied this one.
 
-    /// Songs and sounds that are to be brought here. It counts until it is noted that nothing is missing any more.
+    /// Files that are to be brought here. It counts until it is noted that nothing is missing any more.
     struct Unfinished {
         NotedFolder from;
         bool isOnlyOurs = false; ///< As in HomeOfSongs.
@@ -99,7 +102,7 @@ struct FolderNote {
     /// The same answer, but given in another copy of the app, from which songs came or could have come.
     std::vector<Refused> refusedThrough;
 
-    /// Folders with songs or sounds in them, besides Songs and Sounds. An empty name is the home folder itself.
+    /// Folders with songs, sounds or presets in them, besides partsOfHome. An empty name is the home folder itself.
     std::set<std::string> otherFolders;
 };
 

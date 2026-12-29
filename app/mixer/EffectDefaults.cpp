@@ -114,7 +114,7 @@ Presets presetsOf(const Eq& usual)
         {"Flat", "Changes nothing", usual},
         {"More bass", "Louder low tones", with({{lowest, Type::shelf, 100, 10}, {low, Type::bell, 300, -4}})},
         {"Clearer", "Less of what makes a sound muddy",
-         with({{low, Type::bell, 300, -8}, {high, Type::bell, 3500, 4}})},
+         with({{low, Type::bell, 300, -8}, {high, Type::bell, 3550, 4}})},
         {"Brighter", "Louder high tones", with({{highest, Type::shelf, 8000, 10}})},
         {"Warmer", "More low tones and fewer high ones",
          with({{lowest, Type::shelf, 150, 6}, {highest, Type::shelf, 6000, -8}})},
@@ -122,7 +122,7 @@ Presets presetsOf(const Eq& usual)
          with({{low, Type::bell, 250, -4}, {high, Type::bell, 3000, 8}})},
         {"No rumble", "Takes only the lowest tones away", with({{lowest, Type::pass, 100, 0}})},
         {"Old radio", "Only the middle is left",
-         with({{lowest, Type::pass, 400, 0}, {middle, Type::bell, 1500, 12}, {highest, Type::pass, 3500, 0}})},
+         with({{lowest, Type::pass, 400, 0}, {middle, Type::bell, 1500, 12}, {highest, Type::pass, 3550, 0}})},
     };
 }
 

@@ -167,7 +167,7 @@ TEST_CASE("the row belongs to the rack on the shelf, which keeps the effect that
     rig.clickButton(next);
     CHECK(rig.shown() == "Master 4 empty");
     CHECK_FALSE(find(rig.page, next).isEnabled());
-    for (const auto* place : {"Master 3 Reverb", "Master 2 empty", "Master 1 empty"}) {
+    for (const auto* place : {"Master 3 Reverb", "Master 2 empty", "Master 1 EQ"}) {
         rig.clickButton(previous);
         CHECK(rig.shown() == place);
     }
@@ -176,7 +176,7 @@ TEST_CASE("the row belongs to the rack on the shelf, which keeps the effect that
     rig.clickButton("FX 1-8 rack");
     CHECK(rig.shown() == "FX 2 Filter");
     rig.clickButton("Master rack");
-    CHECK(rig.shown() == "Master 1 empty");
+    CHECK(rig.shown() == "Master 1 EQ");
 }
 
 TEST_CASE("the arrows stay within the four places of four tracks, and each four tracks keep their own")
@@ -274,21 +274,16 @@ TEST_CASE("a large view stays open while the arrows and the name go to other eff
     CHECK(rig.isLargeViewOpen());
 }
 
-TEST_CASE("the row belongs to the effect whose settings stand alone, and the arrows lead back to all")
+TEST_CASE("the large view of an EQ stays open as well, and the row names the effect that the arrows choose")
 {
     BarPage rig;
     find(rig.page, "Edit FX 4").onClick();
     rig.settle();
-    REQUIRE_FALSE(rig.card(1).isVisible());
+    REQUIRE(rig.isLargeViewOpen());
     CHECK(rig.shown() == "FX 4 EQ");
-    rig.putEffect(1, Delay{.isOn = false});
-    CHECK(rig.shown() == "FX 4 EQ");
-
-    rig.clickButton("Effect: FX 4 EQ"); // It is in view.
-    CHECK_FALSE(rig.card(1).isVisible());
     rig.clickButton(previous);
     CHECK(rig.shown() == "FX 3 Filter");
-    CHECK(rig.card(1).isVisible());
+    CHECK(rig.isLargeViewOpen());
     letTimeGoBy(300);
     CHECK(rig.isWhole(3));
 }

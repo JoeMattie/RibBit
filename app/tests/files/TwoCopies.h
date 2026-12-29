@@ -14,6 +14,7 @@ struct TwoCopies {
         return {.songs = home.getChildFile("Songs"),
                 .exports = home.getChildFile("Exports"),
                 .sounds = home.getChildFile("Sounds"),
+                .effects = home.getChildFile("Effects"),
                 .recovery = disk.folder.getChildFile("Recovery"),
                 .saves = disk.folder.getChildFile("Saves"),
                 .home = home,

@@ -170,6 +170,7 @@ Song makeNewSong()
     song.instruments.push_back({.name = "Instrument 1", .isDrum = false, .controls = {}});
     song.patterns.push_back({.id = patternWithNumber(0)});
     song.order.push_back(Column::with(patternWithNumber(0)));
+    song.masterEffects.front() = Eq{};
     return song;
 }
 

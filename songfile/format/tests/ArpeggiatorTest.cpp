@@ -86,6 +86,7 @@ ArpPitches arpOf(const std::vector<std::optional<int>>& pitches)
 Song songWithNote(const std::optional<ArpPitches>& arp)
 {
     Song song = songWithFourPatterns();
+    song.masterEffects = {}; // The EQ of a new song has a version of its own.
     song.patterns.front().at(place) = Note{.pitch = Pitch{67}, .velocity = Velocity{90}, .arp = arp};
     return song;
 }
@@ -160,7 +161,7 @@ TEST_CASE("a file has all settings of the arpeggiator as soon as one is not as i
         CHECK(back.sound == sound);
         CHECK_FALSE(back.report.keepOriginal());
 
-        Song song = makeNewSong();
+        Song song = test::songWithoutMasterEffects();
         song.savedSounds = {sound};
         const std::string songText = songToText(song, rules).value();
         CHECK(has(songText, version(songFile.arpeggiatorVersion)));
@@ -282,7 +283,8 @@ TEST_CASE("a file has a newer version only with one of the later speeds, whereve
         CHECK(opened(sound).sound.controls.at("arpeggio_speed") == ControlValue(speed));
         CHECK_FALSE(opened(sound).report.keepOriginal());
 
-        Song inSound = makeNewSong(), saved = makeNewSong(), automated = makeNewSong(), own = makeNewSong();
+        const Song empty = test::songWithoutMasterEffects();
+        Song inSound = empty, saved = empty, automated = empty, own = empty;
         inSound.instruments[0].controls["arpeggio_speed"] = speed;
         saved.savedSounds = {{.name = "Saved", .controls = {{"arpeggio_speed", speed}}}};
         automated.patterns[0].automation[{0, 4}].changes = {{"instrument.1.arpeggio_speed", speed}};

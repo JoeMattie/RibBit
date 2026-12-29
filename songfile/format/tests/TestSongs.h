@@ -96,6 +96,9 @@ std::string withoutAppVersion(const std::string& text);
 /// The text with one part replaced, which must be there exactly once.
 std::string with(std::string text, std::string_view old, std::string_view replacement);
 
+/// A new song without the EQ on Master, which would give its file a newer version whatever else it holds.
+Song songWithoutMasterEffects();
+
 /// Any song that passes findProblem(), with names, notes and settings of every kind.
 Song randomSong(std::mt19937& random);
 
