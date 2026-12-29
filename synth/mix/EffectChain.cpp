@@ -36,9 +36,10 @@ std::array<HeardValue, trackCount> allOfFirstTrack()
 
 } // namespace
 
-EffectChain::EffectChain(double sampleRateToUse, int mostFrames, float zeroDecibelsToUse)
+EffectChain::EffectChain(double sampleRateToUse, int mostFrames, float zeroDecibelsToUse, Rack rack)
     : sampleRate(sampleRateToUse)
     , zeroDecibels(zeroDecibelsToUse)
+    , firstOnScreen(static_cast<std::size_t>(firstPlaceOf(rack)))
     , fadeFrames(shortFadeFrames(sampleRateToUse))
     , incoming(2 * static_cast<std::size_t>(mostFrames))
     , ending(2 * static_cast<std::size_t>(fadeFrames))
@@ -86,11 +87,21 @@ void EffectChain::letThrough(StereoBlock sound,
         const auto* maximizer = std::get_if<HeardMaximizer>(&wanted[number]);
         place.maximizer.follow(maximizer, isFirstBlock || (startsAfresh && isQuiet));
 
-        const std::size_t onScreenNumber = effectPlaceCount + number;
+        const std::size_t onScreenNumber = firstOnScreen + number;
         const bool showsSquash =
             onScreen.compressors != nullptr && squashes(wanted[number]) && isSwitchedOn(wanted[number]);
+        const bool showsDoors = onScreen.gates != nullptr && isGateOn(wanted[number]);
         Squash squash;
-        letThroughPassage(place, onScreenNumber, sound, songPlace, onScreen, showsSquash ? &squash : nullptr);
+        Opening opening;
+        letThroughPassage(place,
+            onScreenNumber,
+            sound,
+            songPlace,
+            onScreen,
+            showsSquash ? &squash : nullptr,
+            showsDoors ? &opening : nullptr);
+        if (onScreen.gates != nullptr)
+            onScreen.gates->show(onScreenNumber, opening.most, opening.last);
         follow(place, wanted[number]);
         // One that is switched off rings out, but its picture shows that it is off.
         const bool showsLoudness = onScreen.reverbs != nullptr && isSwitchedOn(wanted[number]);
@@ -113,7 +124,8 @@ void EffectChain::letThroughPassage(Place& place,
     StereoBlock sound,
     const std::optional<PlaceInPattern>& songPlace,
     const EffectsOnScreen& onScreen,
-    Squash* shown)
+    Squash* shown,
+    Opening* shownDoors)
 {
     const bool isSoundOnScreen = onScreen.sound != nullptr && onScreen.sound->isWatched(onScreenNumber);
     const bool isCompressorOnScreen =
@@ -122,7 +134,8 @@ void EffectChain::letThroughPassage(Place& place,
         songPlace,
         isSoundOnScreen ? onScreen.sound : nullptr,
         shown,
-        isCompressorOnScreen ? onScreen.compressor : nullptr);
+        isCompressorOnScreen ? onScreen.compressor : nullptr,
+        shownDoors);
 }
 
 void EffectChain::follow(Place& place, const HeardEffect& wanted)
@@ -231,11 +244,13 @@ bool EffectChain::leaveSong(StereoBlock last, bool isAnything, float gain)
     for (Place& place : places) {
         place.passageOfSongBefore = place.passage;
         place.passageOfSongBefore.turnDown(gain); // It is already in the notes that ring on.
-        const StereoBlock goingIn = twoSides(ending, fadeFrames);
-        goingIn.clear();
-        place.endsGoingIn.addTo(goingIn, gain);
         place.endsGoingInOfSongBefore.clear();
-        add(place.endsGoingInOfSongBefore.roomForAnother(), goingIn);
+        if (!place.endsGoingIn.isEmpty()) { // Or it would ring until somebody lets something through.
+            const StereoBlock goingIn = twoSides(ending, fadeFrames);
+            goingIn.clear();
+            place.endsGoingIn.addTo(goingIn, gain);
+            add(place.endsGoingInOfSongBefore.roomForAnother(), goingIn);
+        }
         place.passage = EffectRack::Passage(sampleRate, zeroDecibels);
         std::swap(place.maximizer, place.maximizerOfSongBefore);
         place.maximizerOfSongBefore.turnDown(gain);
@@ -249,6 +264,12 @@ void EffectChain::startAfresh(bool ringsBefore)
 {
     startsAfresh = true;
     soundRingsBefore = ringsBefore;
+}
+
+void EffectChain::beginAgain(bool isInMidSound)
+{
+    for (Place& place : places)
+        place.maximizer.beginAgain(isInMidSound);
 }
 
 bool EffectChain::goesBySteps() const

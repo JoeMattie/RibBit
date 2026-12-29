@@ -1,5 +1,6 @@
 #include "synth/engine/HeardSettings.h"
 
+#include "core/model/Racks.h"
 #include "core/playback/SilentTracks.h"
 #include "core/playback/Timing.h"
 
@@ -350,6 +351,7 @@ void HeardSettings::MixWithSwitches::takeOver(const Song& song)
     switchesOfGroups = song.trackGroups;
     mix = {.faders = fadersOf(song),
         .rack = rackOf(song),
+        .groupEffects = groupEffectsOf(song),
         .masterEffects = chainOf(song.masterEffects)};
 }
 
@@ -363,9 +365,7 @@ void HeardSettings::MixWithSwitches::write(std::size_t control, HeardValue value
     }
     if (control >= automated::firstOfEffects) {
         const auto setting = automated::EffectSetting::from(control);
-        HeardEffect& effect = setting.isOnMaster() ? mix.masterEffects[setting.inItsRow()]
-                                                   : mix.rack.effects[setting.inItsRow()];
-        writeToEffect(effect, setting.control, value);
+        writeToEffect(effectAt(static_cast<int>(setting.place)), setting.control, value);
         return;
     }
     const auto [isOfGroup, index, ofStrip] = automated::StripSetting::from(control);
@@ -384,6 +384,15 @@ void HeardSettings::MixWithSwitches::write(std::size_t control, HeardValue value
         return;
     }
     mix.faders.isSilent = silentTracks(switches, switchesOfGroups);
+}
+
+HeardEffect& HeardSettings::MixWithSwitches::effectAt(int place)
+{
+    const auto index = static_cast<std::size_t>(numberInRack(place) - 1);
+    const Rack rack = rackOf(place);
+    if (const auto row = rowOfGroup(rack))
+        return mix.groupEffects[static_cast<std::size_t>(*row)][index];
+    return rack == Rack::master ? mix.masterEffects[index] : mix.rack.effects[index];
 }
 
 bool HeardSettings::hasOtherWave(std::size_t instrument, std::size_t oscillator) const

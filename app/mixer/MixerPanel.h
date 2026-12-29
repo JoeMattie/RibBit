@@ -64,7 +64,7 @@ private:
     void closeLargeViewUnlessItFits(const Song&);
     void move(const juce::Component& slider, const ControlName&, const ControlValue&);
     void putInto(int place, const Effect&);
-    void putIntoMaster(int place, const Effect&);
+    void putIntoStrip(int place, const Effect&);
     void showRack(Rack);
     void showEffect(int place);
     void linkNames();
@@ -89,6 +89,8 @@ private:
     void followReverbs(LiveEngine::Clock::time_point now);
     void followPumpers(LiveEngine::Clock::time_point now);
     void showNeedles();
+    void followGates(LiveEngine::Clock::time_point now);
+    void showOpenings();
     void useSampleRate();
     const EffectControl* controlOf(int place, const mixer::EffectButton&) const; // Null when nothing here has it now.
 
@@ -139,6 +141,7 @@ private:
     mixer::LevelMeters meters;
     mixer::HeardSquash squash;
     mixer::ReverbNeedles needles;
+    mixer::HeardSquash openings;                 // Of the gates. It holds back any number until it is heard.
     LiveEngine::Clock::time_point lastPicture{}; // Of the fish.
     LineMotion motion{StepReader::mixer};        // For the pumpers.
     mixer::StepPictures pumperPictures;

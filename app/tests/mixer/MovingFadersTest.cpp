@@ -550,8 +550,7 @@ ControlChanges changesOfAll(const Song& song)
     for (std::size_t control = automated::firstOfEffects; control < automated::count; ++control) {
         const auto which = automated::EffectSetting::from(control);
         const auto& setting = effectControls()[which.control];
-        const auto row = which.inItsRow();
-        if (const auto inSong = setting.valueIn(which.isOnMaster() ? song.masterEffects.at(row) : song.effects.at(row)))
+        if (const auto inSong = setting.valueIn(effectAt(song, static_cast<int>(which.place))))
             change(control, static_cast<float>(*inSong == setting.lowest ? setting.highest : setting.lowest));
     }
     return changes;
@@ -575,8 +574,8 @@ TEST_CASE("all that automation can move in the mixer moves, also after an edit, 
         REQUIRE(rig.workspace.change(setMasterEffect(place, onMaster.at(static_cast<std::size_t>(place)))));
     const auto all = changesOfAll(rig.app.editor.song());
     const auto settingsOf = [](const Effect& effect) {
-        return std::ranges::count_if(effectControls(),
-                                     [&](const EffectControl& control) { return control.valueIn(effect).has_value(); });
+        return static_cast<int>(std::ranges::count_if(
+            effectControls(), [&](const EffectControl& control) { return control.valueIn(effect).has_value(); }));
     };
     auto expected = (trackCount + rowCount) * 3 + trackCount * effectPlaceCount + 1;
     for (const auto& effect : rig.app.editor.song().effects)

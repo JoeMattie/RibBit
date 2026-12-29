@@ -7,6 +7,7 @@
 #include "core/playback/Timing.h"
 #include "songfile/format/SongText.h"
 #include "songfile/format/SoundText.h"
+#include "songfile/storage/SoundState.h"
 
 #include <algorithm>
 #include <array>
@@ -121,6 +122,13 @@ void store(ControlValues& settings, const ControlInfo& info, const OpenInstrumen
         store(settings, drawnWaveSetting, setting.drawnWave);
 }
 
+// Whose chord the pitches of the arpeggiator show, if any. What somebody plays goes before what is chosen in the grid.
+std::optional<Note> shownArpNote(const Workspace& workspace)
+{
+    const auto held = workspace.heldArpNote();
+    return held ? held : workspace.chosenArpNote();
+}
+
 // For the texts of a pitch in a note, which can be further away than the control goes.
 ControlInfo withPitchesOfNotes(ControlInfo info)
 {
@@ -173,6 +181,7 @@ OpenInstrument::OpenInstrument(AppContext& context, std::span<const ControlInfo>
       workspace(context.workspace),
       engine(context.engine),
       allControls(controls),
+      soundRules(soundRulesOf(controls)),
       allPresets(presets),
       allWaves(PresetList::ofWaves(presets.own())),
       emptySlotIsOpen(isEmptySlot())
@@ -275,14 +284,14 @@ bool OpenInstrument::isStillOn(const std::optional<OscillatorAt>& place) const
 
 std::optional<OpenInstrument::ArpNoteAt> OpenInstrument::arpNoteHere() const
 {
-    if (!workspace.chosenArpNote())
+    if (!shownArpNote(workspace))
         return std::nullopt;
-    return ArpNoteAt{workspace.shownColumn().identity, workspace.cursor()};
+    return ArpNoteAt{workspace.shownColumn().identity, workspace.cursor(), workspace.heldArpNote().has_value()};
 }
 
 juce::String OpenInstrument::arpNoteName() const
 {
-    const auto note = workspace.chosenArpNote();
+    const auto note = shownArpNote(workspace);
     return note ? piano::nameOf(note->pitch) : juce::String{};
 }
 
@@ -291,10 +300,15 @@ bool OpenInstrument::showsArpNote(const ControlInfo& info) const
     return pitchOfNote(info).has_value();
 }
 
+bool OpenInstrument::showsHeldKeys(const ControlInfo& info) const
+{
+    return arpPitchOf(info) && workspace.heldArpNote();
+}
+
 std::optional<OpenInstrument::PitchOfNote> OpenInstrument::pitchOfNote(const ControlInfo& info) const
 {
     const auto which = arpPitchOf(info);
-    const auto note = which ? workspace.chosenArpNote() : std::nullopt;
+    const auto note = which ? shownArpNote(workspace) : std::nullopt;
     return note ? std::optional{PitchOfNote{note->arp->at(*which)}} : std::nullopt;
 }
 
@@ -665,6 +679,8 @@ void OpenInstrument::put(const ControlInfo& info, const Setting& wanted, const T
         return;
     }
     const HeldSlider slider = turn != nullptr ? &turn->slider : nullptr;
+    if (showsHeldKeys(info))
+        return;
     if (showsArpNote(info)) {
         std::optional<int> semitones; // Nothing for "off".
         if (const auto* number = wanted.value ? std::get_if<double>(&*wanted.value) : nullptr)
@@ -1026,6 +1042,15 @@ std::optional<PresetList::Entry> OpenInstrument::presetOf(const Instrument& inst
     return std::nullopt;
 }
 
+std::optional<PresetList::Entry> OpenInstrument::keptWithItsName() const
+{
+    if (isSureOfOrigin())
+        return std::nullopt;
+    const auto named = allNamedLike(*sound());
+    const auto kept = std::ranges::find_if(named, [](const PresetList::Entry& entry) { return !entry.isBuiltIn(); });
+    return kept == named.end() ? std::nullopt : std::optional{*kept};
+}
+
 bool OpenInstrument::haveSameSettings(const Instrument& one, const Instrument& other) const
 {
     const auto haveSameWave = [](const DrawnWave* drawn, const DrawnWave* otherDrawn) {
@@ -1127,7 +1152,7 @@ SongSounds::Also OpenInstrument::checkOfSizeWith(const Instrument& added) const
 {
     if (!hasUnknownSetting(added, allControls))
         return {};
-    return [rules = soundRulesOf(allControls)](Song& song) { return checkSongFits(song, rules); };
+    return [rules = soundRules](Song& song) { return checkSongFits(song, rules); };
 }
 
 // In a message that goes away by itself, so that going through the list stays quick.
@@ -1198,9 +1223,12 @@ bool OpenInstrument::isDeleted(const SoundId& id) const
 void OpenInstrument::rememberPresetOf(const Instrument& instrument)
 {
     lookAtInstruments();
-    if (const auto* known = originOf(instrument); known != nullptr && known->isSure)
+    const auto* known = originOf(instrument);
+    if (known != nullptr && known->isSure)
         return;
-    if (const auto from = presetOf(instrument); from && haveSameSettings(instrument, *from->sound))
+    const auto from = presetOf(instrument);
+    const auto isKnown = from && known != nullptr && known->sound == from->id; // With what its file says.
+    if (from && !isKnown && haveSameSettings(instrument, *from->sound))
         origins.insert_or_assign(linkOf(instrument), Origin{from->id, false});
 }
 
@@ -1241,10 +1269,45 @@ void OpenInstrument::lookAtOriginsIn(const Song& song)
         const auto* known = originOf(instrument);
         if (known != nullptr && !known->canStillCome)
             continue;
-        const auto inFile = known != nullptr ? *known->missing : song.originOf(instrument);
-        if (inFile.place != SoundOrigin::Place::unknown)
-            origins.insert_or_assign(linkOf(instrument), originFrom(inFile, instrument, song));
+        const auto inFile = known != nullptr ? *known->asRead : song.originOf(instrument);
+        if (inFile.place == SoundOrigin::Place::unknown)
+            continue;
+        origins.insert_or_assign(linkOf(instrument), originFrom(inFile, instrument, song));
+        lookAtStateOf(instrument, inFile, song);
     }
+}
+
+// Somebody can have changed the instrument and saved only the song. Its file then notes the state of the kept sound,
+// and otherwise the instrument has the settings of that state itself.
+void OpenInstrument::lookAtStateOf(const Instrument& instrument, const SoundOrigin& inFile, const Song& song)
+{
+    const auto* known = originOf(instrument);
+    const auto* kept = known->isSure ? keptSound(known->sound, song) : nullptr;
+    if (kept == nullptr)
+        return;
+    auto& own = versions[linkOf(instrument)];
+    if (own.empty())
+        own.push_back(instrument);
+    // The app can read the sounds a moment later than the song, so the instrument may have changed already.
+    if (stateOf(*kept, soundRules) == (inFile.state.empty() ? stateOf(own.front(), soundRules) : inFile.state))
+        knowAsVersion(instrument, *kept);
+}
+
+const Instrument* OpenInstrument::keptSound(const SoundId& id, const Song& song) const
+{
+    if (const auto* identity = std::get_if<Identity>(&id)) {
+        const auto kept = std::ranges::find(song.savedSounds, *identity, &Instrument::sound);
+        return kept == song.savedSounds.end() ? nullptr : &*kept;
+    }
+    const auto own = allPresets.numbered(std::get<OwnPresetNumber>(id));
+    return own ? own->sound : nullptr;
+}
+
+std::vector<PresetList::Entry> OpenInstrument::ownNamed(const std::string& name) const
+{
+    auto named = allPresets.allNamed(name);
+    std::erase_if(named, [](const PresetList::Entry& entry) { return !entry.isOwn(); });
+    return named;
 }
 
 OpenInstrument::Origin OpenInstrument::originFrom(const SoundOrigin& inFile, const Instrument& instrument,
@@ -1252,22 +1315,24 @@ OpenInstrument::Origin OpenInstrument::originFrom(const SoundOrigin& inFile, con
 {
     if (inFile.place == SoundOrigin::Place::none)
         return {.sound = SoundId{}, .isSure = true};
-    Origin missing{.sound = Identity(), .isSure = true, .missing = inFile};
+    Origin missing{.sound = Identity(), .isSure = true, .asRead = inFile};
     if (inFile.place == SoundOrigin::Place::song) {
         const auto kept = std::ranges::find(song.savedSounds, inFile.name, &Instrument::name);
         return kept == song.savedSounds.end() ? missing : Origin{.sound = kept->sound, .isSure = true};
     }
-    auto named = allPresets.allNamed(inFile.name);
-    std::erase_if(named, [](const PresetList::Entry& entry) { return !entry.isOwn(); });
+    const auto named = ownNamed(inFile.name);
     if (named.empty()) {
         missing.canStillCome = true; // The app reads the person's sounds while a song is opened.
         return missing;
     }
-    // The file names no folder, because people give songs to others. So of several with the name, none is sure. The one
-    // with these settings can be another one, when the right one has changed since.
+    // The file names no folder, because people give songs to others. So of several with the name, none is sure, and
+    // neither is the last one that is left of them. The one with these settings can be another one, when the right one
+    // has changed since.
     const auto fits = [&](const PresetList::Entry& entry) { return haveSameSettings(instrument, *entry.sound); };
     const auto best = std::ranges::find_if(named, fits);
-    return {.sound = (best == named.end() ? named.front() : *best).id, .isSure = named.size() == 1};
+    const auto id = (best == named.end() ? named.front() : *best).id;
+    return named.size() == 1 && inFile.state != oneOfSeveral ? Origin{.sound = id, .isSure = true}
+                                                             : Origin{.sound = id, .isSure = false, .asRead = inFile};
 }
 
 SoundOrigin OpenInstrument::originForFile(const Instrument& instrument, const Song& song) const
@@ -1276,23 +1341,47 @@ SoundOrigin OpenInstrument::originForFile(const Instrument& instrument, const So
     if (known == nullptr) // Nobody has looked at it, so what its file said still counts.
         return song.originOf(instrument);
     SoundOrigin now{.sound = instrument.sound, .origin = instrument.origin};
+    const auto* kept = keptSound(known->sound, song);
+    if (known->asRead) {
+        // While several have the name, that is only good as long as the one that looks right is there and still has it.
+        if (!known->isSure && (kept == nullptr || !isSameName(kept->name, known->asRead->name)))
+            return now;
+        now.place = known->asRead->place;
+        now.name = known->asRead->name;
+        now.state = known->isSure ? stateAsRead(instrument, known->asRead->state) : std::string{oneOfSeveral};
+        return now;
+    }
     if (!known->isSure)
         return now;
-    const auto keptAs = [&now](SoundOrigin::Place place, const std::string& name) {
-        now.place = place;
-        now.name = name;
+    now.place = SoundOrigin::Place::none;
+    if (kept == nullptr)
         return now;
-    };
-    if (known->missing)
-        return keptAs(known->missing->place, known->missing->name);
-    if (const auto* identity = std::get_if<Identity>(&known->sound)) {
-        const auto kept = std::ranges::find(song.savedSounds, *identity, &Instrument::sound);
-        if (kept != song.savedSounds.end())
-            return keptAs(SoundOrigin::Place::song, kept->name);
-    } else if (const auto own = allPresets.numbered(std::get<OwnPresetNumber>(known->sound))) {
-        return keptAs(SoundOrigin::Place::own, own->sound->name);
-    }
-    return keptAs(SoundOrigin::Place::none, {});
+    now.place = std::holds_alternative<Identity>(known->sound) ? SoundOrigin::Place::song : SoundOrigin::Place::own;
+    now.name = kept->name;
+    if (now.place == SoundOrigin::Place::own && ownNamed(now.name).size() > 1)
+        now.state = oneOfSeveral;
+    else if (isVersionOf(instrument, *kept)) // Or somebody else has changed the sound, and Save has to ask later too.
+        now.state = stateForFile(instrument, *kept);
+    return now;
+}
+
+std::string OpenInstrument::stateForFile(const Instrument& instrument, const Instrument& kept) const
+{
+    return isSameVersion(instrument, kept) ? std::string{} : stateForFile(instrument, stateOf(kept, soundRules));
+}
+
+std::string OpenInstrument::stateForFile(const Instrument& instrument, const std::string& state) const
+{
+    return state == stateOf(instrument, soundRules) ? std::string{} : state;
+}
+
+// Without a state in the file, the instrument had the settings of the kept sound when the song was opened.
+std::string OpenInstrument::stateAsRead(const Instrument& instrument, const std::string& state) const
+{
+    if (!state.empty())
+        return stateForFile(instrument, state);
+    const auto opened = versions.find(linkOf(instrument));
+    return opened == versions.end() ? std::string{} : stateForFile(instrument, opened->second.front());
 }
 
 SongState OpenInstrument::withOrigins(const SongState& song) const
@@ -1315,17 +1404,22 @@ bool OpenInstrument::isSameVersion(const Instrument& one, const Instrument& othe
            (!isNewer || (one.controls == other.controls && one.otherOscillators == other.otherOscillators));
 }
 
-bool OpenInstrument::isVersionOfOpen(const Instrument& kept) const
+bool OpenInstrument::isVersionOf(const Instrument& instrument, const Instrument& kept) const
 {
-    const auto known = versions.find(linkOf(*sound()));
+    const auto known = versions.find(linkOf(instrument));
     return known != versions.end() &&
            std::ranges::any_of(known->second, [&](const Instrument& version) { return isSameVersion(version, kept); });
 }
 
 void OpenInstrument::addVersion(const Instrument& saved)
 {
-    if (!isVersionOfOpen(saved))
-        versions[linkOf(*sound())].push_back(saved);
+    knowAsVersion(*sound(), saved);
+}
+
+void OpenInstrument::knowAsVersion(const Instrument& instrument, const Instrument& kept)
+{
+    if (!isVersionOf(instrument, kept))
+        versions[linkOf(instrument)].push_back(kept);
 }
 
 bool OpenInstrument::mayWriteOver(const SoundId& kept) const
@@ -1380,7 +1474,9 @@ void OpenInstrument::save(const std::function<void(const SaveAnswer&)>& then)
     if (!canSave())
         return;
     rememberAllPresets();
-    const auto from = preset();
+    auto from = preset();
+    if (!from)
+        from = keptWithItsName();
     if (from && !from->isBuiltIn() && !mayWriteOver(from->id))
         return then(
             onlyWhenAsked({from->folder, from->sound->name},
@@ -1494,7 +1590,7 @@ Result<OwnPreset> OpenInstrument::ownPresetFrom(const Instrument& from, const Ow
     auto own = from;
     own.colour.reset(); // It belongs to the number.
     own.name = id.name;
-    OwnPreset preset{own, id.folder, reportOnceSaved(own, soundRulesOf(allControls))};
+    OwnPreset preset{own, id.folder, reportOnceSaved(own, soundRules)};
     if (ownWaveIn(preset) != nullptr)
         return Error{ErrorKind::refused, "This folder is for your waves. Choose another folder."};
     return preset;

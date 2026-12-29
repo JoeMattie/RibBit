@@ -25,6 +25,7 @@
 #include "MixerButton.cpp"
 #include "MixerPanel.cpp"
 #include "MixerSlider.cpp"
+#include "PlacesOfChain.cpp"
 #include "PointInPlot.cpp"
 #include "RackButton.cpp"
 #include "RackChoice.cpp"
@@ -59,4 +60,5 @@
 #include "pedals/StepPictures.cpp"
 #include "pedals/StereoControls.cpp"
 #include "pedals/StereoPumper.cpp"
+#include "pedals/TheBlack.cpp"
 #include "pedals/ToadFilter.cpp"

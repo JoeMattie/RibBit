@@ -28,6 +28,7 @@ set(sources
     SongPlace.cpp
     SongsAtStart.cpp
     SoundFolders.cpp
+    SoundState.cpp
     SpareCopies.cpp
     UsedFolders.cpp
     VersionName.cpp
@@ -70,6 +71,7 @@ set(tests
     tests/SongPlaceTest.cpp
     tests/SongsAtStartTest.cpp
     tests/SoundFoldersTest.cpp
+    tests/SoundStateTest.cpp
     tests/SongsWithVersionsTest.cpp
     tests/SpareCopiesTest.cpp
     tests/TrackLockCopyTest.cpp

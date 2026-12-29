@@ -12,6 +12,7 @@
 #include "pedals/OceanReverb.h"
 #include "pedals/SharkCompressor.h"
 #include "pedals/StereoPumper.h"
+#include "pedals/TheBlack.h"
 #include "pedals/ToadFilter.h"
 
 #include <algorithm>
@@ -196,7 +197,7 @@ EffectKind delay()
     result.makeLargeView = [](AppContext& context) -> std::unique_ptr<LargeView> {
         return std::make_unique<SentView<EchoPicture>>(context);
     };
-    result.isLargeOnlyInRack = true;
+    result.isLargeOnlyWithSends = true;
     return result;
 }
 
@@ -254,7 +255,7 @@ EffectKind reverb()
     result.makeLargeView = [](AppContext& context) -> std::unique_ptr<LargeView> {
         return std::make_unique<SentView<WavePicture>>(context);
     };
-    result.isLargeOnlyInRack = true;
+    result.isLargeOnlyWithSends = true;
     return result;
 }
 
@@ -403,7 +404,7 @@ EffectKind pumper()
 
 EffectKind gate()
 {
-    return {
+    EffectKind result{
         "Gate",
         Gate{},
         {
@@ -421,6 +422,9 @@ EffectKind gate()
                                        "How long the gate takes to close, until nothing is left")}},
         },
         "Tracks go through this effect"};
+    result.width = theBlackWidth;
+    result.pedal = theBlack;
+    return result;
 }
 
 // It is in steps, or in hertz without Sync. Each has an amount of its own, as the speed of a pumper.
@@ -604,8 +608,6 @@ std::vector<const EffectControl*> controlsBehindEdit(const Effect& effect)
     if (kind == nullptr)
         return {};
     std::vector<const EffectControl*> behind;
-    if (kind == nullptr) // A song can already have it, although there is no box for it yet.
-        return behind;
     for (const auto& control : effectControls())
         if (control.valueIn(effect) && !isInRack(*kind, control))
             behind.push_back(&control);
