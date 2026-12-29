@@ -881,9 +881,22 @@ TEST_CASE("each control of the stereo is where one sees it, and the pad has the 
     CHECK(at(225, 50) == &card); // The screen is no control, and has the hint of the effect.
     // The pedal does not show the first part.
     CHECK(card.getTooltip() == look::withHeader("FX 1 - Dolphin Jumper (Pumper)", "Tracks go through this effect"));
-    CHECK(rig.key("Hold").getTooltip().contains("Drag the dial up or right for more. Double-click this key to return "
-                                                "to 0%."));
+    CHECK(rig.key("Hold").getTooltip().endsWith(".\nDrag the dial to change. Double-click to return to 0%."));
     CHECK(rig.stereo().dial.getTooltip().startsWith("Switches the effect on or off."));
+}
+
+TEST_CASE("the tooltips of the newer keys and of those that go with them have two lines, or they cover too much")
+{
+    StereoRig rig;
+    look::AppLookAndFeel drawing;
+    const auto heightOf = [&](const juce::String& text) {
+        return drawing.getTooltipBounds(text, {}, {0, 0, 1280, 800}).getHeight();
+    };
+    for (const auto* name : {"Attack", "Shift", "Sidechain", "Bass only"}) {
+        const auto tooltip = rig.key(name).getTooltip();
+        CAPTURE(tooltip);
+        CHECK(heightOf(tooltip) == heightOf("one\ntwo"));
+    }
 }
 
 TEST_CASE("the tooltips of the stereo speak of dips, Depth says what a dip is, and the pad speaks of settings")
