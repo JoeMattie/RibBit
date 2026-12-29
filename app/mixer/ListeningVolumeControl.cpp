@@ -81,10 +81,10 @@ void ListeningVolumeControl::paint(juce::Graphics& g)
 
 void ListeningVolumeControl::resized()
 {
-    constexpr int height = 27; // Odd as the thickness of the bar, which is then on whole pixels.
-    constexpr int beyondTrack = 9; // So far the sliders below and beside it go on after what can be seen of them.
-    fader->setBounds(getLocalBounds().withTrimmedTop(NumberControl::captionHeight).withHeight(height)
-                         .withTrimmedRight(beyondTrack));
+    constexpr int height = 27;     // Odd, as the thickness of the bar in its middle, which is on whole pixels then.
+    constexpr int besideTrack = 9; // It ends where the track of the slider below ends, and not the room for its knob.
+    const auto underName = getLocalBounds().withTrimmedTop(NumberControl::captionHeight);
+    fader->setBounds(underName.withHeight(height).withTrimmedRight(besideTrack));
 }
 
 } // namespace iconsequence

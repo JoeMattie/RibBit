@@ -78,7 +78,10 @@ struct WheelPage : PageWithButtons {
     juce::Label& number() { return find<juce::Label>(page, juce::String(value.name) + " number"); }
     std::vector<juce::Component*> places()
     {
-        return value.hasNumber ? std::vector<juce::Component*>{&slider(), &number()} : std::vector<juce::Component*>{&slider()};
+        std::vector<juce::Component*> all{&slider()};
+        if (value.hasNumber)
+            all.push_back(&number());
+        return all;
     }
 
     void set(int amount)

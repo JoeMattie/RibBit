@@ -70,8 +70,14 @@ struct VolumePage : Rig {
         CHECK(fader().getTooltip().startsWith("Playback Volume: " + juce::String(amount) + "%."));
     }
 
-    float along(double amount) { return static_cast<float>(fader().valueToProportionOfLength(amount)) * fader().travel(); }
-    juce::Point<float> placeOf(double amount) { return {along(amount), fader().getLocalBounds().toFloat().getCentreY()}; }
+    float along(double amount)
+    {
+        return static_cast<float>(fader().valueToProportionOfLength(amount)) * fader().travel();
+    }
+    juce::Point<float> placeOf(double amount)
+    {
+        return {along(amount), fader().getLocalBounds().toFloat().getCentreY()};
+    }
 
     static constexpr int muchLater = 5000, soon = 150; // In milliseconds. Soon enough for a double-click.
 

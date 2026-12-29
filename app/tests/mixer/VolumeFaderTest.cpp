@@ -342,18 +342,16 @@ TEST_CASE("a fader on its side looks like the upright one, turned so that silenc
         REQUIRE(from.getHeight() == 170);
         REQUIRE(to.getWidth() == from.getHeight());
         REQUIRE(to.getHeight() == from.getWidth());
-        int different = 0;
+        int furthest = 0; // Between two colours, of 255.
         for (int up = 0; up < from.getHeight(); ++up)
             for (int across = 0; across < from.getWidth(); ++across) {
                 const auto before = upright.getPixelAt(from.getX() + across, from.getBottom() - 1 - up);
                 const auto turned = lying.getPixelAt(to.getX() + up, to.getY() + across);
-                const auto isClose = [](juce::uint8 one, juce::uint8 other) { return std::abs(one - other) <= 3; };
-                different += isClose(before.getRed(), turned.getRed()) && isClose(before.getGreen(), turned.getGreen()) &&
-                                     isClose(before.getBlue(), turned.getBlue())
-                                 ? 0
-                                 : 1;
+                furthest = std::max({furthest, std::abs(before.getRed() - turned.getRed()),
+                                     std::abs(before.getGreen() - turned.getGreen()),
+                                     std::abs(before.getBlue() - turned.getBlue())});
             }
-        CHECK(different == 0);
+        CHECK(furthest <= 3);
     }
 }
 
@@ -369,7 +367,7 @@ TEST_CASE("a fader on its side goes as far as the hand to the right or left, and
     };
     CHECK(dragBy({4.0f, 0.0f}) == 25);
     CHECK(dragBy({0.0f, -80.0f}) == 25);
-    CHECK(dragBy({5.0f + quarter, 0.0f}) == 56);  // 0.75 squared.
+    CHECK(dragBy({5.0f + quarter, 0.0f}) == 56); // 0.75 squared.
     CHECK(dragBy({-5.0f - quarter, 0.0f}) == 6); // 0.25 squared.
     CHECK(dragBy({500.0f, 0.0f}) == 100);
     CHECK(dragBy({-500.0f, 0.0f}) == 0);

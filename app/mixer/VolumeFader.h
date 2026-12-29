@@ -7,8 +7,8 @@
 
 namespace iconsequence::mixer {
 
-// A fader for a volume, so its middle is 25%. It is a white line across a level meter, which shows how loud it is at the
-// moment, on the scale of the fader. It stands upright, or lies on its side with silence at the left.
+// A fader for a volume, so its middle is 25%. It is a white line across a level meter, which shows how loud it is at
+// the moment, on the scale of the fader. It stands upright, or lies on its side with silence at the left.
 //
 // It moves by as much as the finger or the mouse does, wherever that began. A tap alone changes nothing, so the
 // volume never jumps by accident.
