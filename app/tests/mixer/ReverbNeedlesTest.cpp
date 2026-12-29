@@ -56,6 +56,22 @@ TEST_CASE("the needle falls slowly when its reverb ends at once, and then rests"
     CHECK_FALSE(moving.hasMoved);
 }
 
+TEST_CASE("each place of the rack and of Master has a needle, which moves with its own reverb only")
+{
+    for (size_t place = 0; place < LoudnessOfPlaces{}.size(); ++place) {
+        CAPTURE(place);
+        LoudnessOfPlaces loudness{};
+        loudness[place] = 1;
+        MovingNeedles moving;
+        for (int picture = 0; picture < 10; ++picture)
+            moving.next(loudness);
+        const auto& decibels = moving.needles.decibels();
+        REQUIRE(decibels.size() == static_cast<size_t>(allEffectPlaceCount));
+        CHECK(decibels[place] == doctest::Approx(0));
+        CHECK(std::ranges::count(decibels, mixer::oceanDial.getStart()) == allEffectPlaceCount - 1);
+    }
+}
+
 TEST_CASE("the needle waits until the reverb is heard, and stops at both ends of its dial")
 {
     MovingNeedles moving;

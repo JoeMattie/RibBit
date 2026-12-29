@@ -250,7 +250,7 @@ TEST_CASE("how far a pumper is down goes to the screen while the song plays, als
     rig.engine.play({0, 0});
     const SquashOfPlaces onBeat = next();
     CHECK(onBeat[4] > 40);
-    CHECK(std::ranges::count(onBeat, 0.0f) == effectPlaceCount - 1);
+    CHECK(std::ranges::count(onBeat, 0.0f) == allEffectPlaceCount - 1);
     rig.loudestOf(20000);
     CHECK(next()[4] < 0.1f); // Just before the next beat.
 
@@ -412,6 +412,46 @@ TEST_CASE("with what goes into a delay, the screen gets how long a step is at ev
     CHECK(stepNow() == doctest::Approx(0.5));
     rig.engine.setHalfSpeed(false);
     CHECK(stepNow() == doctest::Approx(0.25));
+}
+
+TEST_CASE("the screen gets what a compressor and a reverb on Master do, in the places after those of the rack")
+{
+    Editor editor;
+    REQUIRE(editor.apply(setSlot(0, {2, 0}, Note{})).ok());
+    REQUIRE(editor.apply(setMasterEffect(1, Compressor{.threshold = CompressorThreshold{-36}})).ok());
+    REQUIRE(editor.apply(setMasterEffect(3, Reverb{})).ok());
+    Rig rig(editor);
+    rig.engine.watchCompressors(true);
+    rig.engine.watchReverbs(true);
+    rig.engine.play({0, 0});
+    rig.loudestOf(4800); // The reverb begins after its Gap.
+    const std::size_t before = allocationsOnThisThread();
+    rig.engine.process(rig.left.data(), rig.right.data(), 480);
+    CHECK(allocationsOnThisThread() == before);
+    const SquashOfPlaces squash = rig.engine.takeSquash();
+    CHECK(squash[effectPlaceCount + 1] > 1);
+    CHECK(std::ranges::count(squash, 0.0f) == allEffectPlaceCount - 1);
+    const LoudnessOfPlaces loudness = rig.engine.takeReverbLoudness();
+    CHECK(loudness[effectPlaceCount + 3] > 0);
+    CHECK(std::ranges::count(loudness, 0.0f) == allEffectPlaceCount - 1);
+}
+
+TEST_CASE("the screen gets how much a pumper on Master ducks the song, and nothing while it is off")
+{
+    Editor editor;
+    REQUIRE(editor.apply(setMasterEffect(2, Pumper{})).ok());
+    Rig rig(editor);
+    rig.engine.watchCompressors(true);
+    rig.engine.play({0, 0});
+    rig.loudestOf(4800);
+    CHECK(rig.engine.takeSquash()[effectPlaceCount + 2] > 1);
+
+    REQUIRE(editor.apply(switchMasterEffect(2, false)).ok());
+    rig.engine.setSong(editor.snapshot());
+    rig.loudestOf(4800);
+    rig.engine.takeSquash(); // Of the time before.
+    rig.loudestOf(4800);
+    CHECK(rig.engine.takeSquash() == SquashOfPlaces{});
 }
 
 TEST_CASE("the first picture after another song has opened shows nothing of the one before")

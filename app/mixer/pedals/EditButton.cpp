@@ -32,10 +32,7 @@ void EditButton::paintButton(juce::Graphics& g, bool isHovered, bool isPressed)
         g.setFont(look::font::label());
         drawOnPedal(g, design->letters, getButtonText(), hatch.face, juce::Justification::centred);
     }
-    if (hasKeyboardFocus(false))
-        drawFocusOnPedal(g, getLocalBounds());
-    if (isInNote())
-        drawInNoteOnPedal(g, getLocalBounds());
+    drawEdgesOnPedal(g, getLocalBounds(), {.hasKeyboard = hasKeyboardFocus(false), .isInNote = isInNote()});
 }
 
 void GlassButton::standOn(std::shared_ptr<const PedalDesign> pedal)

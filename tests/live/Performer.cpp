@@ -106,6 +106,9 @@ Song randomSong(std::mt19937& dice)
         slotIn(song, 0, {track, 0}) = randomNote(dice);
     for (Effect& effect : song.effects)
         effect = randomEffect(dice);
+    for (Effect& effect : song.masterEffects)
+        if (pick(dice, 0, 1) == 0)
+            effect = randomEffect(dice);
     for (TrackSettings& track : song.tracks)
         track.sends.at(static_cast<std::size_t>(pick(dice, 0, effectPlaceCount - 1))) = Volume{pick(dice, 0, 100)};
     return song;
@@ -127,7 +130,7 @@ void Performer::editSong()
     Pattern& pattern = current.patterns[static_cast<std::size_t>(between(0, 4))];
     TrackSettings& track = current.tracks[static_cast<std::size_t>(between(0, trackCount - 1))];
     const auto effectPlace = static_cast<std::size_t>(between(0, effectPlaceCount - 1));
-    switch (between(0, 8)) {
+    switch (between(0, 9)) {
     case 0: current.tempo = Tempo{between(Tempo::lowest, Tempo::highest)}; break;
     case 1: current.shuffle = Shuffle{between(Shuffle::lowest, Shuffle::highest)}; break;
     case 2: track.volume = Volume{between(0, 100)}; break;
@@ -135,6 +138,7 @@ void Performer::editSong()
     case 4: std::reverse(current.order.begin(), current.order.end()); break;
     case 5: track.sends[effectPlace] = Volume{between(0, 100)}; break;
     case 6: current.effects[effectPlace] = randomEffect(dice); break;
+    case 7: current.masterEffects[effectPlace % chainPlaceCount] = randomEffect(dice); break;
     default: {
         const int step = between(0, stepCount - 1);
         pattern.at({between(0, tracksInPattern - 1), step}) = randomSlot(dice, step);

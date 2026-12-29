@@ -47,6 +47,29 @@ struct SelectedMixer : MixerRig {
     Song before;
 };
 
+// Whether the edge of a note and the ring of the keyboard can both be seen, in this order from outside. It looks at the
+// middle of the left and of the right side, where no word is as close.
+bool hasRingInsidePurple(juce::Component& control)
+{
+    constexpr int pixelsForUnit = 2, widest = 4 * pixelsForUnit, enough = 2;
+    // With what stands beside it, because the frames of two keys of the Pumper meet.
+    const auto picture =
+        control.getParentComponent()->createComponentSnapshot(control.getBounds(), true, pixelsForUnit);
+    const auto isSideRight = [&](int from, int way) {
+        const auto drawnAt = [&](int step) { return picture.getPixelAt(from + way * step, picture.getHeight() / 2); };
+        int step = 0;
+        while (step < picture.getWidth() / 2 && !isNearPurple(drawnAt(step)))
+            ++step; // A key of the Pumper has some room around its frame.
+        int purple = 0, ring = 0;
+        for (const int end = step + widest; step < end; ++step) {
+            purple += ring == 0 && isNearPurple(drawnAt(step)) ? 1 : 0;
+            ring += isNear(drawnAt(step), look::colour::focus) ? 1 : 0;
+        }
+        return purple >= enough && ring >= enough;
+    };
+    return isSideRight(0, 1) && isSideRight(picture.getWidth() - 1, -1);
+}
+
 } // namespace
 
 TEST_CASE("the mixer shows what a selected note changes, and the song again when another slot is selected")
@@ -239,6 +262,41 @@ TEST_CASE("the foot switch of every pedal and Sync have the purple edge while a 
         CHECK(button.getToggleState());
         rig.workspace.tapSlot(place);
         rig.deliverChanges();
+    }
+}
+
+TEST_CASE("a control of a pedal that a note changes and that has the keyboard shows both edges, one inside the other")
+{
+    SelectedMixer rig; // FX 1 is a delay already.
+    int effect = 1;
+    for (const Effect& each : std::vector<Effect>{TrackFilter{}, Compressor{}, Reverb{}, Eq{}, Pumper{}})
+        REQUIRE(rig.workspace.change(setEffect(effect++, each)));
+    rig.putNote(place, {{"effect.1.delay.repeats", 20.0},
+                        {"effect.1.delay.on", std::string{"on"}},
+                        {"effect.2.filter.cutoff", 500.0},
+                        {"effect.2.filter.type", std::string{"high"}},
+                        {"effect.3.compressor.threshold", -20.0},
+                        {"effect.4.reverb.length_ms", 2000.0},
+                        {"effect.4.reverb.gap_sync", std::string{"off"}},
+                        {"effect.5.eq.band.1.gain", 3.0},
+                        {"effect.5.eq.band.1.q", 3.0},
+                        {"effect.6.pumper.hold", 30.0},
+                        {"effect.6.pumper.release", 30.0}});
+    rig.deliverChanges();
+    const HiddenWindow window{*rig.panel};
+    const std::vector<std::string> names{
+        "FX 1 Delay Repeats", "FX 1 on", "FX 2 Filter Cutoff", "FX 2 Filter High", "FX 3 Compressor Threshold",
+        "FX 4 Reverb Length", "FX 4 Reverb Gap sync", "FX 5 EQ Band 1", "Edit FX 5, changed by the note",
+        "FX 6 Pumper Hold", "FX 6 Pumper Release"};
+    for (const auto& name : names) {
+        CAPTURE(name);
+        auto& control = find<juce::Component>(*rig.panel, name);
+        CHECK_FALSE(hasRingInsidePurple(control));
+        control.grabKeyboardFocus();
+        REQUIRE(control.hasKeyboardFocus(false));
+        CHECK(hasRingInsidePurple(control));
+        juce::Component::unfocusAllComponents();
+        CHECK_FALSE(hasRingInsidePurple(control));
     }
 }
 

@@ -2,6 +2,7 @@
 
 #include "core/playback/SilentTracks.h"
 #include "synth/mix/Headroom.h"
+#include "synth/mix/ShortFade.h"
 
 #include <algorithm>
 #include <cmath>
@@ -50,22 +51,44 @@ MeterPlaces metersOf(const Levels& levels)
 }
 
 Mixer::Mixer(double sampleRate, int mostFrames, Limiting limiting)
-    : gainFrames(static_cast<int>(gainSeconds * sampleRate)), effects(sampleRate, mostFrames)
+    : gainFrames(static_cast<int>(gainSeconds * sampleRate))
+    , effects(sampleRate, mostFrames)
+    , masterEffects(sampleRate, mostFrames, Limiter::ceiling)
+    , ending(2 * static_cast<std::size_t>(shortFadeFrames(sampleRate)))
 {
+    ends.prepare(shortFadeFrames(sampleRate));
     if (limiting == Limiting::byMixer)
         limiter.emplace(sampleRate);
 }
 
+StereoBlock Mixer::roomForEnd()
+{
+    std::ranges::fill(ending, 0.0f);
+    const std::span<float> all(ending);
+    return {all.first(all.size() / 2), all.last(all.size() / 2)};
+}
+
+void Mixer::endEffects()
+{
+    const StereoBlock last = roomForEnd();
+    if (masterEffects.end(last, effects.end(last)))
+        add(ends.roomForAnother(), last, masterGain.now());
+}
+
 void Mixer::leaveSong()
 {
-    effects.leaveSong(masterGain.now());
+    const StereoBlock last = roomForEnd();
+    const float gain = masterGain.now();
+    if (masterEffects.leaveSong(last, effects.leaveSong(last, gain), gain))
+        add(ends.roomForAnother(), last, gain);
     startAfresh();
 }
 
 void Mixer::startAfresh()
 {
     isFirstMix = true;
-    masterJumps = !effects.isRinging();
+    masterJumps = !effects.isRinging() && !masterEffects.isRinging();
+    masterEffects.startAfresh(effects.isRinging());
     effects.startAfresh();
 }
 
@@ -106,9 +129,9 @@ Levels Mixer::mix(const MixSettings& settings,
         earlier,
         settings.rack,
         settings.place,
-        settings.watchedEq,
-        settings.watchedCompressors,
-        settings.watchedCompressor);
+        settings.onScreen.eq,
+        settings.onScreen.compressors,
+        settings.onScreen.compressor);
 
     out.clear();
     Levels levels;
@@ -123,18 +146,21 @@ Levels Mixer::mix(const MixSettings& settings,
                 std::abs(right + earlier[track].right[frame])});
         }
     }
-    effects.addTo(out, tracks, settings.rack, settings.stepFrames, settings.watchedReverbs, settings.watchedSends);
+    effects.addTo(out, tracks, settings.rack, settings.stepFrames, settings.onScreen.reverbs, settings.onScreen.sends);
+    masterEffects.letThrough(
+        out, settings.masterEffects, settings.stepFrames, settings.place, settings.onScreen);
     follow(masterGain, faders.master, isFirstMix && masterJumps);
     for (std::size_t frame = 0; frame < out.left.size(); ++frame) {
         const float now = masterGain.next();
         out.left[frame] *= now;
         out.right[frame] *= now;
-        for (const StereoBlock& track : earlier) {
-            out.left[frame] += track.left[frame];
-            out.right[frame] += track.right[frame];
-        }
     }
-    effects.addEndsTo(out);
+    const StereoBlock& songBefore = earlier.front();
+    for (std::size_t track = 1; track < earlier.size(); ++track)
+        add(songBefore, earlier[track]);
+    masterEffects.letThroughOfSongBefore(songBefore);
+    add(out, songBefore);
+    ends.addTo(out);
     levels.song = std::max(loudestSample(out.left), loudestSample(out.right));
     follow(clickGain, placeOf(click.volume), isFirstMix);
     for (std::size_t frame = 0; frame < out.left.size(); ++frame) {
