@@ -502,7 +502,7 @@ TEST_CASE("pictures of the mixer with an amp in the rack and one on Master")
     keepToLookAt(page, "mixer-amp-on-master-1280x800");
 }
 
-TEST_CASE("pictures of the column of FX 1 to 8")
+TEST_CASE("pictures of the places of effects in all columns, with effects that are on and off")
 {
     AppLook look;
     test::Rig rig;
@@ -511,7 +511,11 @@ TEST_CASE("pictures of the column of FX 1 to 8")
     const int last = firstPlaceOf(Rack::group4) + 3; // It has the longest name.
     for (const auto& command :
          {setEffect(0, Tremolo{.isOn = false}), setEffect(1, Compressor{}), setEffect(2, Reverb{}),
-          setEffect(3, Tremolo{}), setEffectAt(last, Eq{}), setMasterEffect(0, Eq{}), setMasterEffect(1, Tremolo{})})
+          setEffect(3, Tremolo{}), setEffectAt(firstPlaceOf(Rack::group1), Compressor{}),
+          setEffectAt(firstPlaceOf(Rack::group2), TrackFilter{}),
+          setEffectAt(firstPlaceOf(Rack::group2) + 1, Tremolo{}),
+          setEffectAt(firstPlaceOf(Rack::group2) + 2, Pumper{.isOn = false}), setEffectAt(last, Eq{}),
+          setMasterEffect(0, Eq{}), setMasterEffect(1, Tremolo{}), setMasterEffect(2, TubeDrive{.isOn = false})})
         REQUIRE(rig.app.workspace.change(command));
     buttonWithText(page, "Mixer").onClick();
     test::find<juce::Button>(page, "FX 1-8 rack").onClick();
@@ -519,7 +523,7 @@ TEST_CASE("pictures of the column of FX 1 to 8")
         test::letTimeGoBy(300);
         for (const auto& size : {juce::Point{960, 600}, juce::Point{1280, 800}}) {
             page.setSize(size.x, size.y);
-            const auto picture = "fx-buttons-" + name + "-" + juce::String(size.x) + "x" + juce::String(size.y);
+            const auto picture = "places-" + name + "-" + juce::String(size.x) + "x" + juce::String(size.y);
             keepToLookAt(page, picture);
             keepToLookAt(page, picture + "-sharp", 2.0f);
         }
@@ -531,6 +535,9 @@ TEST_CASE("pictures of the column of FX 1 to 8")
     test::find<juce::Button>(page, "Back to all effects").onClick();
     test::find<juce::Button>(page, "Master rack").onClick();
     keep("beside-master");
+    const test::SkinForATest usualAfterwards{{}};
+    look::changeSkin(look::readyMadeSkin("Daylight")->skin, page);
+    keep("in-daylight");
 }
 
 TEST_CASE("a picture of the mixer while a delay is dragged")
