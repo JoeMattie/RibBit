@@ -197,6 +197,7 @@ TEST_CASE("a place of Master says what stands there, and whether that is off")
     CHECK(place.getTooltip().endsWith("which is off."));
     rig.put(1, Pumper{});
     CHECK(place.getTitle() == "Show Master 1 Pumper");
+    CHECK(rig.card("Master 1").getTooltip() == "Master 1 Pumper. The whole song goes through this effect");
     rig.put(1, NoEffect{});
     CHECK(place.getTitle() == "Add an effect to Master 1");
 }

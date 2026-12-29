@@ -1,5 +1,6 @@
 #pragma once
 
+#include "../../controls/Tooltips.h"
 #include "PedalParts.h"
 #include "PedalDesign.h"
 
@@ -70,12 +71,13 @@ private:
 };
 
 // It has no end, because it serves all settings. The hand goes around its middle, and the mark goes with it.
-class StereoDial final : public juce::Component, public juce::SettableTooltipClient {
+class StereoDial final : public juce::Component, public juce::SettableTooltipClient, public ShowsBeside {
 public:
     StereoDial(const StereoArt&, std::function<StereoKey&()> chosen);
 
     void setLit(bool);
     float mark() const { return markAt; } // In degrees from straight up, clockwise.
+    juce::Rectangle<int> placeBeside() const override;
 
     void paint(juce::Graphics&) override;
     bool hitTest(int x, int y) override;

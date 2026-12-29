@@ -680,6 +680,33 @@ TEST_CASE("each slider of the EQ changes the gain of its band, and one that is a
     CHECK(pass.getTextFromValue(pass.getValue()) == "0.0 dB");
 }
 
+TEST_CASE("the tooltip of each slider of the EQ says which tones the band changes now, and why a Pass has no gain")
+{
+    PedalRig rig;
+    Eq eq;
+    rig.set(eq);
+    const auto tooltip = [&](int band) { return rig.slider("Band " + juce::String(band), "EQ").getTooltip(); };
+    const juce::String how = "\nDrag up or down to change. Double-click to return to 0.0 dB.";
+    CHECK(tooltip(1) == "Makes the tones below 80 Hz louder or quieter." + how);
+    CHECK(tooltip(2) == "Makes the tones around 250 Hz louder or quieter." + how);
+    CHECK(tooltip(3) == "Makes the tones around 1 kHz louder or quieter." + how);
+    CHECK(tooltip(4) == "Makes the tones around 4 kHz louder or quieter." + how);
+    CHECK(tooltip(5) == "Makes the tones above 10 kHz louder or quieter." + how);
+
+    eq.bands[0] = {.type = EqBand::Type::bell, .frequency = EqFrequency{100}};
+    eq.bands[1].frequency = EqFrequency{3150};
+    eq.bands[4].type = EqBand::Type::pass;
+    rig.set(eq);
+    CHECK(tooltip(1) == "Makes the tones around 100 Hz louder or quieter." + how);
+    CHECK(tooltip(2) == "Makes the tones around 3.15 kHz louder or quieter." + how);
+    CHECK(tooltip(5) == "Takes away the tones above 10 kHz. A band on Pass has no Gain. Edit changes the kind of the "
+                        "band.");
+
+    eq.bands[4].type = EqBand::Type::shelf;
+    rig.set(eq);
+    CHECK(tooltip(5) == "Makes the tones above 10 kHz louder or quieter." + how);
+}
+
 TEST_CASE("the screen of the EQ shows how loud it makes each tone, up to what the sound device can play")
 {
     Eq eq;

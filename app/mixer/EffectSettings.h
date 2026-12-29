@@ -25,6 +25,9 @@ struct EffectSetting {
     // For a setting that can also stand between two amounts of the slider: what the box shows then instead of the
     // nearest amount.
     juce::String (*exactText)(const Effect&) = nullptr;
+
+    // For a setting whose tooltip depends on the effect: what it says now instead of the explanation, in sentences.
+    juce::String (*explanationNow)(const Effect&) = nullptr;
 };
 
 // A button of an effect. It switches something on and off, or it is one of several of which only one is lit.

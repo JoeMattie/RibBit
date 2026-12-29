@@ -111,6 +111,10 @@ TEST_CASE("the first and the last band can be a shelf, a pass or a bell, and a p
             rig.press("Band " + juce::String(band) + " " + name);
             CHECK(rig.eq().bands[static_cast<std::size_t>(band - 1)].type == type);
             CHECK(rig.box(band, "Gain").isEnabled() == (type != Type::pass));
+            const auto tooltip = rig.box(band, "Gain").getTooltip();
+            CHECK(tooltip.contains(band == 1 ? "80 Hz" : "10 kHz"));
+            CHECK(tooltip.contains("Drag") == (type != Type::pass));
+            CHECK(tooltip.endsWith("A band on Pass has no Gain. Shelf and Bell have one.") == (type == Type::pass));
             CHECK(rig.box(band, "Q").isEnabled());
         }
     }

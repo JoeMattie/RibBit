@@ -66,6 +66,7 @@ private:
     bool isBox = false; // Instead of the pedal.
     // Both are in the order of the rows.
     juce::OwnedArray<SliderBox> sliders;
+    juce::StringArray waysToChange; // For the tooltip of each slider.
     juce::OwnedArray<RackButton> buttons;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(EffectControls)
