@@ -20,11 +20,15 @@ void PlayButton::refresh()
     const bool isPlaying = workspace.isPlaying();
     const juce::String word = isPlaying ? "Stop" : "Play";
     juce::String label = word, explanation = "The space bar does the same";
-    if (workspace.isAtHalfSpeed()) { // The button that switches it off can be covered, and this one never is.
+    // The buttons that switch these off can be covered, and this one never is.
+    if (workspace.isAtHalfSpeed()) {
         label << juce::String::fromUTF8(" ½");
         explanation << juce::String::fromUTF8(". The song plays at half speed until you switch off ½ Speed");
     }
-    change(isPlaying ? Icon::stop : Icon::play, label, word, explanation);
+    if (workspace.isReversed())
+        explanation << ". The song plays backwards until you switch off Reverse";
+    const auto triangle = workspace.isReversed() ? Icon::playBackwards : Icon::play;
+    change(isPlaying ? Icon::stop : triangle, label, word, explanation);
     setOn(isPlaying);
 }
 

@@ -50,10 +50,17 @@ struct Looping {
     {
         while (newest < visit) {
             const Song& song = editor.song();
-            next = next ? nextStep(song, *next, options) : startOfSong(song);
+            next = next ? nextStep(song, *next, options, direction)
+                        : firstPlayable(song, {0, isBackwards() ? stepCount - 1 : 0}, options, direction);
             take.reach({++newest, namePlace(song, next->place.value()), next->step});
         }
     }
+    void turn(PlayDirection wanted)
+    {
+        direction = wanted;
+        take.turn(wanted);
+    }
+    bool isBackwards() const { return direction == PlayDirection::backwards; }
     void jumpTo(int place, int step)
     {
         take.jump();
@@ -76,6 +83,7 @@ struct Looping {
 
     Editor editor;
     PlayOptions options;
+    PlayDirection direction = PlayDirection::forwards;
     int steps = 8;
     std::vector<std::string> before;
     std::uint32_t newest = 0;
@@ -683,6 +691,89 @@ TEST_CASE("what plays already when a key goes down for an earlier step is wiped,
     CHECK(loop.press('a', 2)); // The ears are later than the engine.
     CHECK(loop.pattern() == Rows{".a..ee.."});
     CHECK(loop.silenceNow() == Take::Silence{5, {0}});
+}
+
+TEST_CASE("backwards, a note goes to the step that plays, and the key writes no stop when it goes up")
+{
+    Looping loop{{"........"}};
+    loop.turn(PlayDirection::backwards);
+    loop.reach(3);
+    CHECK(loop.press('a', 3));
+    CHECK(loop.pattern() == Rows{".....a.."});
+    loop.reach(5);
+    CHECK(loop.release(5) == 5);
+    CHECK_FALSE(loop.take.isWaiting());
+    loop.reach(20);
+    CHECK(loop.pattern() == Rows{".....a.."});
+}
+
+TEST_CASE("backwards, a note for the next step waits until that begins, also when the key is up by then")
+{
+    Looping loop{{"........"}};
+    loop.turn(PlayDirection::backwards);
+    loop.reach(1);
+    CHECK(loop.press('a', 2));
+    CHECK(loop.release(2) == 3);
+    CHECK(loop.pattern() == loop.before);
+    CHECK(loop.take.isWaiting());
+    SUBCASE("which it does")
+    {
+        loop.reach(2);
+    }
+    SUBCASE("or until the music stops")
+    {
+        loop.take.finishInSilence();
+    }
+    CHECK_FALSE(loop.take.isWaiting());
+    CHECK(loop.pattern() == Rows{"......a."});
+}
+
+TEST_CASE("a stop that waits when the song turns around is written where the song would have gone")
+{
+    Looping loop{{"........"}};
+    loop.reach(3);
+    CHECK(loop.press('a', 3));
+    loop.reach(5);
+    CHECK(loop.release(6) == 6);
+    CHECK(loop.pattern() == Rows{"..a....."});
+    loop.turn(PlayDirection::backwards);
+    CHECK(loop.pattern() == Rows{"..a..-.."});
+    CHECK_FALSE(loop.take.isWaiting());
+    loop.reach(20);
+    CHECK(loop.pattern() == Rows{"..a..-.."});
+}
+
+TEST_CASE("a key that is held while the song turns around gets no stop, and the next one goes where the song goes")
+{
+    Looping loop{{"........"}};
+    loop.reach(3);
+    CHECK(loop.press('a', 3));
+    CHECK(loop.press('c', 4, 1));
+    loop.turn(PlayDirection::backwards);
+    loop.reach(4);
+    CHECK(loop.pattern(2) == Rows{"..a.....", ".c......"});
+    CHECK(loop.release(4) == 4);
+    loop.turn(PlayDirection::forwards);
+    loop.reach(6);
+    CHECK(loop.release(6, 1) == 6);
+    CHECK(loop.press('e', 6));
+    CHECK(loop.release(7) == 7);
+    loop.reach(12);
+    CHECK(loop.pattern(2) == Rows{"..ae-...", ".c......"}); // Forwards again, a key writes its stop.
+}
+
+TEST_CASE("backwards, it wipes the old notes that the playhead reaches")
+{
+    Looping loop{{"a-c.e.g."}};
+    loop.turn(PlayDirection::backwards);
+    loop.take.wipeOn({0});
+    loop.take.setWiping(true);
+    loop.reach(3); // Step 6.
+    CHECK(loop.pattern() == Rows{"a-c.e..."});
+    CHECK(loop.silenceNow() == Take::Silence{.visit = 4, .tracks = {0}});
+    loop.reach(4);
+    CHECK(loop.pattern() == Rows{"a-c....."});
+    CHECK(loop.silenceNow().tracks.empty());
 }
 
 TEST_CASE("a note stores the key without glide")

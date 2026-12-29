@@ -29,6 +29,9 @@ struct StepVisit {
 /// counts: the one that is heard or the next one, whichever starts nearest to it. That may have begun a while ago,
 /// because the ears are later than the engine. A note or stop for a visit that has not begun waits for it, wherever the
 /// song goes meanwhile.
+///
+/// While the song plays backwards, a key that goes up writes no stop. It would stand before its note when the song
+/// plays forwards, and cut off another one.
 class Take {
 public:
     /// Makes one edit of the song. Returns false when it cannot be made.
@@ -52,6 +55,10 @@ public:
 
     /// The song goes on somewhere else than it would have.
     void jump();
+
+    /// From now on, the song goes this way. Forwards at first. A stop that waits is written where the song would have
+    /// gone next, and a key that is held gets none.
+    void turn(PlayDirection);
 
     /// While this is on, every old note and stop is deleted that the playhead reaches on the tracks of wipeOn(). Off at
     /// first.
@@ -93,6 +100,7 @@ private:
         std::optional<std::uint32_t> endedBy = {}; ///< The first visit after that with something that ends it.
         std::optional<std::uint32_t> until = {};   ///< The visit for its stop. Empty while the key is down.
         std::vector<StepVisit> glides = {};        ///< Those that the stop has met.
+        bool getsNoStop = false;                   ///< It was held while the song played backwards.
     };
 
     std::optional<Key>& keyOn(int track) { return keys.at(static_cast<std::size_t>(track)); }
@@ -123,6 +131,7 @@ private:
     std::vector<Place> newNotes, newStops; ///< Where this take has put them.
     std::vector<int> wipedTracks;
     bool isWiping = false;
+    PlayDirection direction = PlayDirection::forwards;
 };
 
 } // namespace iconsequence

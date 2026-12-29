@@ -17,7 +17,7 @@ struct MixerRig : Rig {
     MixerRig()
     {
         panel->setSize(1248, 165); // What a large panel gives its content.
-        board().setSize(1248, 377);
+        board().setSize(1248, 381);
         panel->showsLessMovement = [] { return false; }; // Whatever this computer is set to.
     }
 
@@ -89,6 +89,23 @@ struct MixerRig : Rig {
         std::vector<float> left(static_cast<std::size_t>(frames)), right(left.size());
         app.engine.process(left.data(), right.data(), frames);
         return left;
+    }
+
+    // Lets the sound go on until this is so. False when it is not after ten seconds of the song.
+    // Looks often: on a busy computer, silence runs into the pictures between two blocks of sound.
+    template <typename Condition>
+    bool playUntil(const Condition& isSo)
+    {
+        constexpr int mostBlocks = 100, framesOfBlock = 4800, looksPerBlock = 5; // A block is 100 ms.
+        for (int block = 0; block < mostBlocks; ++block) {
+            run(framesOfBlock);
+            for (int look = 0; look < looksPerBlock; ++look) {
+                letTimeGoBy(100 / looksPerBlock);
+                if (isSo())
+                    return true;
+            }
+        }
+        return false;
     }
 
     // Each control shows what the song says, in both places.

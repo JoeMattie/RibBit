@@ -1,17 +1,18 @@
 #pragma once
 
 #include "../controls/DeliberatePress.h"
-#include "PresetList.h"
+#include "NamesInList.h"
 #include "TextField.h"
 
 namespace iconsequence {
 
-// A line to type a name for a sound, a wave or a folder, with a button to agree and one to go back.
+// A line to type a name for a sound, a wave, a preset for an effect or a folder, with a button to agree and one to go
+// back.
 class NameEntry final : public juce::Component {
 public:
-    enum class Names { sounds, folders }; // With a list of waves, the sounds are waves.
+    enum class Names { sounds, folders }; // What the list has counts as sounds here, also waves or presets.
 
-    NameEntry(const PresetList&, Names);
+    NameEntry(const NamesInList&, Names);
 
     // Says what went wrong, or nothing when the name was taken. `toReplace` is the sound with this name in the folder,
     // when the line has warned about it, or nothing for a new sound.
@@ -49,7 +50,6 @@ private:
     void open(const juce::String& name, const SoundFolder&, Purpose, Accept);
     bool isForFolder() const { return purpose == Purpose::newFolder || purpose == Purpose::oldFolder; }
     bool mayReplace() const { return purpose == Purpose::newSound || purpose == Purpose::newWave; }
-    std::optional<juce::String> problemWithSoundName(const juce::String& typed) const;
     void showWhatNameMeans();
     juce::String wordOnButton() const;
     juce::String whatButtonDoes() const;
@@ -58,7 +58,7 @@ private:
     void accept();
     void say(const juce::String&, look::ColourName = &look::Skin::warning);
 
-    const PresetList& presets;
+    const NamesInList& list;
     juce::String startName; // The one that the line began with.
     SoundFolder folder;
     Purpose purpose;

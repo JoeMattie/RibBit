@@ -14,13 +14,13 @@ constexpr int cancelWidth = 88;
 constexpr int longestInMessage = 24; // Letters, so that the words around a name are still there.
 } // namespace
 
-NameEntry::NameEntry(const PresetList& allPresets, Names names)
-    : presets(allPresets),
+NameEntry::NameEntry(const NamesInList& allNames, Names names)
+    : list(allNames),
       purpose(names == Names::folders ? Purpose::newFolder : Purpose::newSound),
-      name("Name of the " + (names == Names::folders ? "folder" : allPresets.noun()))
+      name("Name of the " + (names == Names::folders ? "folder" : allNames.noun()))
 {
     name.setJustification(juce::Justification::centredLeft);
-    name.setInputRestrictions(PresetList::longestName);
+    name.setInputRestrictions(NamesInList::longestName);
     name.onTextChange = [this] { showWhatNameMeans(); };
     name.onReturnKey = [this] {
         showWhatNameMeans(); // The last letter may be so new that nobody has looked at the name yet.
@@ -52,7 +52,7 @@ void NameEntry::openForSaving(const SoundFolder& target, const juce::String& sug
     open(suggestion, target, Purpose::newSound, std::move(whatToDo));
     if (!isFileGone)
         return;
-    withoutFile = presets.soundNamed(suggestion, target);
+    withoutFile = list.soundNamed(suggestion, target);
     showWhatNameMeans();
 }
 
@@ -91,7 +91,8 @@ void NameEntry::openForFolder(const juce::String& suggestion, Accept whatToDo)
 
 void NameEntry::openForRenamingFolder(const std::string& old, Accept whatToDo)
 {
-    open(shownFolderName(old), {SoundFolder::Kind::own, old}, Purpose::oldFolder, std::move(whatToDo));
+    const SoundFolder target{SoundFolder::Kind::own, old};
+    open(list.shownName(target), target, Purpose::oldFolder, std::move(whatToDo));
 }
 
 void NameEntry::openForMoving(const std::string& target, const juce::String& suggestion, Accept whatToDo)
@@ -119,7 +120,7 @@ void NameEntry::open(const juce::String& newName, const SoundFolder& newFolder, 
     isReady = purpose != Purpose::newWave;
     toReplace.reset(); // Nobody has been warned yet since the line is open.
     withoutFile.reset();
-    name.setTitle("Name of the " + (isForFolder() ? "folder" : presets.noun()));
+    name.setTitle("Name of the " + (isForFolder() ? "folder" : list.noun()));
     name.setText(startName, false);
     showWhatNameMeans();
     if (!isReady)
@@ -128,19 +129,14 @@ void NameEntry::open(const juce::String& newName, const SoundFolder& newFolder, 
     name.selectAll();
 }
 
-std::optional<juce::String> NameEntry::problemWithSoundName(const juce::String& typed) const
-{
-    return folder.kind == SoundFolder::Kind::song ? PresetList::problemWithName(typed)
-                                                  : presets.problemWith({typed.toStdString(), folder.name});
-}
-
 void NameEntry::showWhatNameMeans()
 {
     const auto typed = name.getText().trim();
     const auto oldFolder = purpose == Purpose::oldFolder ? std::optional{folder.name} : std::nullopt;
-    const auto problem = isForFolder() ? presets.problemWithFolderName(typed, oldFolder) : problemWithSoundName(typed);
+    const auto problem =
+        isForFolder() ? list.problemWithFolderName(typed, oldFolder) : list.problemWithNameIn(folder, typed);
     const auto isItsOwn = purpose == Purpose::oldSound && isSameName(typed.toStdString(), startName.toStdString());
-    const auto other = problem || isItsOwn || isForFolder() ? std::nullopt : presets.soundNamed(typed, folder);
+    const auto other = problem || isItsOwn || isForFolder() ? std::nullopt : list.soundNamed(typed, folder);
     if (const auto lost = mayReplace() ? other : std::nullopt;
         lost != toReplace) { // A warning about another sound is a new one.
         toReplace = lost;
@@ -153,18 +149,18 @@ void NameEntry::showWhatNameMeans()
     acceptButton.setButtonText(wordOnButton());
     acceptButton.setTooltip(whatButtonDoes());
 
-    const auto isKept = folder.kind == SoundFolder::Kind::song || presets.own().areKeptForNextTime();
+    const auto isKept = folder.kind == SoundFolder::Kind::song || list.areKeptForNextTime();
     if (problem)
         say(typed.isEmpty() ? juce::String{} : *problem);
     else if (other && !mayReplace()) // The list can show another folder.
-        say(shortened(folder.shownName(), longestInMessage) + " already has a sound with this name.");
+        say(shortened(list.shownName(folder), longestInMessage) + " already has a " + list.noun() + " with this name.");
     else if (other && !losesOther())
-        say("The file of this sound is gone. This saves it again.", &look::Skin::textQuiet);
+        say("The file of this " + list.noun() + " is gone. This saves it again.", &look::Skin::textQuiet);
     else if (other)
-        say((purpose == Purpose::newWave ? "You already have a wave" : "This folder already has a sound") +
-            juce::String{" with this name. This replaces it."});
+        say((purpose == Purpose::newWave ? "You already have a " : "This folder already has a ") + list.noun() +
+            " with this name. This replaces it.");
     else if (purpose != Purpose::movedSound && !isKept)
-        say("For now, your own " + presets.noun() + "s are gone when the app closes. The song keeps the ones it uses.");
+        say("For now, your own " + list.noun() + "s are gone when the app closes. The song keeps the ones it uses.");
     else
         say(whatHappens(), &look::Skin::textQuiet);
 }
@@ -192,20 +188,20 @@ juce::String NameEntry::whatButtonDoes() const
     case Purpose::oldFolder:
         return "Gives your folder this name";
     case Purpose::oldSound:
-        return "Gives your " + presets.noun() + " this name";
+        return "Gives your " + list.noun() + " this name";
     case Purpose::movedSound:
-        return "Moves your sound and gives it this name";
+        return "Moves your " + list.noun() + " and gives it this name";
     default:
-        return "Keeps this " + presets.noun() + " under this name";
+        return "Keeps this " + list.noun() + " under this name";
     }
 }
 
 juce::String NameEntry::whatHappens() const
 {
-    const auto shownFolder = shortened(folder.shownName(), longestInMessage);
+    const auto shownFolder = shortened(list.shownName(folder), longestInMessage);
     switch (purpose) {
     case Purpose::newSound:
-        return "Goes into " + folder.shownName() + ".";
+        return "Goes into " + list.shownName(folder) + ".";
     case Purpose::oldSound:
         return "Renames " + nameWithFolder(shortened(startName, longestInMessage), shownFolder) + ".";
     case Purpose::movedSound:
