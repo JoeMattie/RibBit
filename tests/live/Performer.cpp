@@ -99,7 +99,10 @@ Effect randomMasterEffect(std::mt19937& dice)
         return Maximizer{MaximizerLoudness{pick(dice, MaximizerLoudness::lowest, MaximizerLoudness::highest)},
             MaximizerCeiling{pick(dice, MaximizerCeiling::lowest, MaximizerCeiling::highest)},
             MaximizerRelease{pick(dice, MaximizerRelease::lowest, MaximizerRelease::highest)}, pick(dice, 0, 3) > 0};
-    return randomEffect(dice);
+    Effect effect = randomEffect(dice);
+    if (auto* gate = std::get_if<Gate>(&effect)) // Higher up, the whole song could stay silent.
+        gate->threshold = GateThreshold{std::min(gate->threshold.value(), -40)};
+    return effect;
 }
 
 } // namespace
