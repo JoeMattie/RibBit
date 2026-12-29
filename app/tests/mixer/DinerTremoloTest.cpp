@@ -104,7 +104,8 @@ TEST_CASE("the neon tube and the name are lit while the tremolo is on, and dark 
     const auto litName = rig.picture(ofName);
 
     juce::Rectangle<int> drawn;
-    rig.card().setCachedComponentImage(new test::WantsDrawing{drawn}); // The card owns it.
+    rig.card().setCachedComponentImage(new test::WantsDrawing{drawn}); // The card owns it, and wants all drawn at once.
+    drawn = {};
     test::find(*rig.panel, "FX 1 on").onClick();
     rig.deliverChanges();
     REQUIRE_FALSE(isSwitchedOn(rig.app.editor.song().effects[0]));
