@@ -177,7 +177,7 @@ bool OscillatorChoice::takeOutOfNote(int oscillator)
 {
     if (!instrument.isOscillatorInNote(oscillator))
         return false;
-    onLeave();
+    beforeTakeOut();
     return instrument.takeOscillatorOutOfNote(oscillator);
 }
 

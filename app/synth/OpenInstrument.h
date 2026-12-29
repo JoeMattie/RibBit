@@ -193,6 +193,8 @@ public:
     void setColour(std::optional<juce::Colour>, const Turn* = nullptr);
 
     bool isShown(const ControlInfo&) const;
+    // The controls that this one shows and hides, such as the two for Length.
+    std::vector<const ControlInfo*> switchedBy(const ControlInfo&) const;
     // The choices of a list count from 0, and the place of one is also its value. Only the list of waves goes on after
     // the built-in ones: with the person's own by name, and then with the drawn one of the open oscillator when it is
     // none of them.
@@ -399,7 +401,6 @@ private:
     ControlName nameOf(const ControlInfo& info) const { return nameOf(info, oscillator()); }
     ControlName nameOf(const ControlInfo&, int oscillator) const;
     bool goesIntoNote(const ControlInfo& info) const { return workspace.noteFor(nameOf(info)).has_value(); }
-    std::vector<const ControlInfo*> switchedBy(const ControlInfo&) const;
     void putIntoNote(const ControlInfo&, const Setting& wanted, HeldSlider);
     bool canCountAgain(const ControlInfo&, const ControlInfo& itsSwitch) const;
     bool countsWithoutNote(const ControlInfo&, const ControlInfo& itsSwitch) const;

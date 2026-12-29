@@ -630,6 +630,20 @@ TEST_CASE("a right click on Sync takes the Length or Speed along that does not c
         }
 }
 
+TEST_CASE("the tooltip of a purple Sync says that a right click takes the Length or Speed along")
+{
+    ClickedSynth rig{{changeOf(Control::lengthSync, 1), changeOf(Control::lfoSync, 1), changeOf(Control::cutoff, 400)}};
+    const auto saysThatItTakes = [&](const char* id, const char* other) {
+        const auto wanted = " A " + juce::String{other} + " that only counts with it goes too.";
+        return rig.tile(id)->getTooltip().endsWith("A right click takes it out of the note." + wanted);
+    };
+    CHECK(saysThatItTakes("length_sync", "Length"));
+    CHECK(saysThatItTakes("lfo_sync", "Speed"));
+    CHECK(rig.tile("cutoff")->getTooltip().endsWith("A right click takes it out of the note."));
+    rig.rightClick(*rig.tile("length_sync"));
+    CHECK_FALSE(rig.tile("length_sync")->getTooltip().contains("goes too"));
+}
+
 TEST_CASE("a right click on Sync leaves the Length or Speed in the note that counts without it")
 {
     struct Reason {
