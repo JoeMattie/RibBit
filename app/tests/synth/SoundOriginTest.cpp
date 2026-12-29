@@ -5,6 +5,7 @@
 #include "core/edit/InstrumentCommands.h"
 #include "files/SynthRules.h"
 #include "songfile/format/SongText.h"
+#include "songfile/format/SoundText.h"
 #include "synth/ToText.h"
 
 using namespace iconsequence;
@@ -208,7 +209,7 @@ TEST_CASE("a sound that the app reads later than the song is still the one that 
     CHECK(rig.kept() == "Snare in Drums 5");
 }
 
-TEST_CASE("of two own sounds with the name in the file, the one with the settings counts, and otherwise Save asks")
+TEST_CASE("of two own sounds with the name in the file, the one with the settings is shown, and Save asks")
 {
     OriginRig rig;
     rig.choose("Snare", drums);
@@ -217,8 +218,9 @@ TEST_CASE("of two own sounds with the name in the file, the one with the setting
     {
         REQUIRE(rig.own.save({tuned("Snare", 2), "Bass"}).ok()); // Before Drums in the list.
         rig.open(file);
-        CHECK_FALSE(rig.changeAndSave(5));
-        CHECK(rig.kept() == "Snare in Bass 2, Snare in Drums 5");
+        CHECK(rig.instrument.preset()->folder == drums);
+        CHECK(rig.changeAndSave(5));
+        CHECK(rig.kept() == "Snare in Bass 2, Snare in Drums 1");
     }
     SUBCASE("both have them")
     {
@@ -237,6 +239,38 @@ TEST_CASE("of two own sounds with the name in the file, the one with the setting
         CHECK(rig.changeAndSave(5));
         CHECK(rig.kept() == "Snare in Bass 2, Snare in Drums 1");
     }
+}
+
+TEST_CASE("Save asks when the sound of the song has changed, and another one with the name has the older settings")
+{
+    OriginRig rig;
+    REQUIRE(rig.own.save({tuned("Snare", 1), "Pads"}).ok());
+    rig.choose("Snare", drums);
+    const auto file = rig.file();
+    const auto inPads = [&rig] {
+        const auto found = std::ranges::find(rig.own.all(), "Pads", &OwnPreset::folder);
+        REQUIRE(found != rig.own.all().end());
+        return soundToText(found->sound, rules()).value(); // As in its file.
+    };
+    const auto before = inPads();
+    // While the song is closed, somebody saves the one in Drums from another song.
+    REQUIRE(rig.own.replace(rig.presets.ownNumber({"Snare", "Drums"}), {tuned("Snare", 4), "Drums"}).ok());
+    rig.open(file);
+    CHECK(rig.changeAndSave(5));
+    CHECK(inPads() == before);
+    CHECK(rig.kept() == "Snare in Drums 4, Snare in Pads 1");
+}
+
+TEST_CASE("a sound that went into another folder while its song was closed is found without a question")
+{
+    OriginRig rig;
+    rig.choose("Snare", drums);
+    const auto file = rig.file();
+    REQUIRE(rig.own.makeFolder("Pads").ok());
+    REQUIRE(rig.own.move(rig.presets.ownNumber({"Snare", "Drums"}), {"Snare", "Pads"}).ok());
+    rig.open(file);
+    CHECK_FALSE(rig.changeAndSave(5));
+    CHECK(rig.kept() == "Snare in Pads 5");
 }
 
 TEST_CASE("when the own sound has changed since the song was saved, Save asks")

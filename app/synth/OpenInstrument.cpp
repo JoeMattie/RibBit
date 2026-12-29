@@ -1263,11 +1263,11 @@ OpenInstrument::Origin OpenInstrument::originFrom(const SoundOrigin& inFile, con
         missing.canStillCome = true; // The app reads the person's sounds while a song is opened.
         return missing;
     }
-    // The file names no folder, because people give songs to others.
+    // The file names no folder, because people give songs to others. So of several with the name, none is sure. The one
+    // with these settings can be another one, when the right one has changed since.
     const auto fits = [&](const PresetList::Entry& entry) { return haveSameSettings(instrument, *entry.sound); };
     const auto best = std::ranges::find_if(named, fits);
-    const auto isOnlyOne = named.size() == 1 || std::ranges::count_if(named, fits) == 1;
-    return {.sound = (best == named.end() ? named.front() : *best).id, .isSure = isOnlyOne};
+    return {.sound = (best == named.end() ? named.front() : *best).id, .isSure = named.size() == 1};
 }
 
 SoundOrigin OpenInstrument::originForFile(const Instrument& instrument, const Song& song) const

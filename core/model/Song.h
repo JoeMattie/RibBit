@@ -39,9 +39,6 @@ struct TrackSettings {
     friend bool operator==(const TrackSettings&, const TrackSettings&) = default;
 };
 
-/// Everything that is saved in a project file and covered by undo.
-///
-/// Change a song through Editor in core/edit, never directly, or undo will miss the change.
 /// Which kept sound an instrument belongs to, as the file of its song says it.
 struct SoundOrigin {
     enum class Place {
@@ -59,6 +56,9 @@ struct SoundOrigin {
     bool isKept() const { return place == Place::own || place == Place::song; }
 };
 
+/// Everything that is saved in a project file and covered by undo.
+///
+/// Change a song through Editor in core/edit, never directly, or undo will miss the change.
 struct Song {
     std::string name;
     std::string author;
