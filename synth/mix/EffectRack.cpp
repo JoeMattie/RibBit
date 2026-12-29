@@ -1,9 +1,9 @@
 #include "synth/mix/EffectRack.h"
 
 #include "synth/mix/Headroom.h"
+#include "synth/mix/ShortFade.h"
 
 #include <algorithm>
-#include <cmath>
 #include <span>
 #include <variant>
 
@@ -11,19 +11,13 @@ namespace iconsequence {
 
 namespace {
 
-constexpr double fadeSeconds = 0.005; // As for a note that is cut off.
-constexpr double moveSeconds = 0.02;  // As for a fader.
+constexpr double moveSeconds = 0.02; // As for a fader.
 
 StereoBlock twoSides(std::vector<float>& samples, int frames)
 {
     const std::span<float> all(samples);
     const std::size_t half = all.size() / 2;
     return StereoBlock{all.first(half), all.last(half)}.part(0, frames);
-}
-
-bool isSwitchedOn(const HeardEffect& effect)
-{
-    return std::visit([]([[maybe_unused]] const auto& kind) { return kind.isOn; }, effect); // NoEffect needs no object.
 }
 
 /// Whether the tracks send to it, and do not go through it themselves.
@@ -51,7 +45,7 @@ void followIfWanted(Sound& sound, const HeardEffect& wanted, const std::array<He
 
 EffectRack::EffectRack(double sampleRateToUse, int mostFrames)
     : sampleRate(sampleRateToUse)
-    , fadeFrames(static_cast<int>(std::ceil(fadeSeconds * sampleRate)))
+    , fadeFrames(shortFadeFrames(sampleRate))
     , moveFrames(static_cast<int>(moveSeconds * sampleRate))
     , incoming(2 * static_cast<std::size_t>(mostFrames))
     , ending(2 * static_cast<std::size_t>(fadeFrames))
@@ -61,7 +55,6 @@ EffectRack::EffectRack(double sampleRateToUse, int mostFrames)
     for (int number = 0; number < effectPlaceCount; ++number)
         places.emplace_back(sampleRate);
     leftovers.prepare(fadeFrames);
-    endsAfterMaster.prepare(fadeFrames);
 }
 
 void EffectRack::filter(const TrackBlocks& tracks,
@@ -141,6 +134,12 @@ void EffectRack::Passage::turnDown(float gain)
     filter.turnDown(gain);
     eq.turnDown(gain);
     compressor.turnDown(gain);
+}
+
+void EffectRack::Passage::forgetSound()
+{
+    filter.turnDown(0);
+    eq.turnDown(0);
 }
 
 void EffectRack::addTo(StereoBlock out,
@@ -240,25 +239,27 @@ bool EffectRack::collect(Place& place, const TrackBlocks& heard, StereoBlock in)
     return isUsed;
 }
 
-void EffectRack::end(float masterGain)
+bool EffectRack::end(StereoBlock last)
 {
     for (Place& place : places) {
         end(place);
         place.passage.beginSteps();
     }
-    if (!leftovers.isEmpty())
-        leftovers.addTo(endsAfterMaster.roomForAnother(), masterGain);
+    const bool isAnything = !leftovers.isEmpty();
+    leftovers.addTo(last);
+    return isAnything;
 }
 
-void EffectRack::leaveSong(float masterGain)
+bool EffectRack::leaveSong(StereoBlock last, float masterGain)
 {
-    end(masterGain);
+    const bool isAnything = end(last);
     for (Place& place : places) {
         place.passageOfSongBefore = place.passage;
         place.passageOfSongBefore.turnDown(masterGain); // The faders are already in the notes that ring on.
         place.passage = Passage(sampleRate);
     }
     isFirstBlock = true;
+    return isAnything;
 }
 
 /// Works out at once how the place goes on without any new sound, and fades that.
@@ -270,13 +271,8 @@ void EffectRack::end(Place& place)
     last.clear();
     place.addLastTo(last, {silence, silence});
     place.entrance.jumpTo(0);
-
-    const StereoBlock room = leftovers.roomForAnother();
-    for (std::size_t frame = 0; frame < last.left.size(); ++frame) {
-        const float share = 1 - static_cast<float>(frame + 1) / static_cast<float>(fadeFrames);
-        room.left[frame] += share * last.left[frame];
-        room.right[frame] += share * last.right[frame];
-    }
+    fadeOut(last);
+    add(leftovers.roomForAnother(), last);
 }
 
 bool EffectRack::goesBySteps() const
@@ -293,7 +289,7 @@ bool EffectRack::isRinging() const
 
 bool EffectRack::isSilent() const
 {
-    return !isRinging() && endsAfterMaster.isEmpty()
+    return !isRinging()
         && std::ranges::all_of(places, [](const Place& place) { return place.passageOfSongBefore.isSilent(); });
 }
 
