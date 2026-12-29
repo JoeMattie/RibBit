@@ -136,12 +136,8 @@ SoundList::SoundList(OpenInstrument& openInstrument, NotePreview& notePreview)
     side.inHand = [this] { return inHand(); };
     side.onDone = [this] { onDone(); };
     side.onNewFolder = [this] { onNewFolder(); };
-    side.onRename = [this](const ListSide::Owned& owned) {
-        if (owned.isFolder())
-            onRenameFolder(owned.folder);
-        else
-            onRename();
-    };
+    side.onRename = [this] { onRename(); };
+    side.onRenameFolder = [this](const std::string& folder) { onRenameFolder(folder); };
     side.onDelete = [this](const ListSide::Owned& owned) { return deleteOwned(owned); };
     for (auto* sound : {&drag, &dragInUse}) {
         sound->changed = [this] { showTarget(); };
