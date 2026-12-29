@@ -10,6 +10,8 @@ set(sources
     EqEffect.cpp
     ExtraDelay.cpp
     FilterEffect.cpp
+    FuzzEffect.cpp
+    Fuzzes.cpp
     GateEffect.cpp
     GroupEffects.cpp
     HeardEffects.cpp
@@ -41,6 +43,7 @@ set(tests
     tests/EqEffectTest.cpp
     tests/ExtraDelayTest.cpp
     tests/FilterEffectTest.cpp
+    tests/FuzzEffectTest.cpp
     tests/GateEffectTest.cpp
     tests/GroupEffectsTest.cpp
     tests/HeardEffectsTest.cpp
