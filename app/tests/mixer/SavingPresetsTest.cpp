@@ -188,12 +188,47 @@ TEST_CASE("Save writes into the own preset that was picked, without a question a
 TEST_CASE("Save asks when nobody has picked the preset, or when something else is in it now")
 {
     SavingPage rig;
-    juce::String why;
+    // In here, so that each of these answers comes after each of the reasons below.
+    const auto saveAndAnswer = [&](const juce::String& why) {
+        rig.moveDepth();
+        const auto depth = rig.depth();
+        const auto before = rig.shownKept();
+        Ear ear{rig.workspace};
+        rig.save();
+        CHECK(rig.typed() == "Hard");
+        CHECK(rig.shownKept() == before);
+        CHECK(ear.message == juce::String::fromUTF8("“Hard” in My presets") + why + " Choose a name for yours.");
+
+        SUBCASE("Return does not replace it")
+        {
+            rig.acceptLine();
+            CHECK(rig.typed() == "Hard");
+            CHECK(rig.shownKept() == before);
+        }
+        SUBCASE("a press on Replace does, and from then on Save does not ask")
+        {
+            letTimeGoBy(1100); // So that the press was meant.
+            rig.pressWord("Replace");
+            CHECK(rig.typed() == "no line");
+            CHECK(rig.shownKept() == "Soft 20, Hard " + juce::String{depth} + ", Live/Tour 60");
+            rig.moveDepth();
+            rig.save();
+            CHECK(rig.typed() == "no line");
+            CHECK(rig.shownKept() == "Soft 20, Hard " + juce::String{rig.depth()} + ", Live/Tour 60");
+        }
+        SUBCASE("another name keeps both")
+        {
+            rig.typeName("Harder");
+            rig.acceptLine();
+            CHECK(rig.shownKept() == before + ", Harder " + juce::String{depth});
+            CHECK(rig.preset() == "Harder");
+        }
+    };
     SUBCASE("an effect that only has the same settings")
     {
         rig.putEffect(5, Pumper{.depth = PumperDepth{90}});
         REQUIRE(rig.preset() == "Hard");
-        why = " may be another preset.";
+        saveAndAnswer(" may be another preset.");
     }
     SUBCASE("somebody has saved something else in it")
     {
@@ -202,40 +237,7 @@ TEST_CASE("Save asks when nobody has picked the preset, or when something else i
         rig.kept().changes.sendChangeMessage(); // As the list of the files does when somebody else has saved.
         rig.settle();
         REQUIRE(rig.preset() == "Hard (changed)");
-        why = " has changed.";
-    }
-    rig.moveDepth();
-    const auto depth = rig.depth();
-    const auto before = rig.shownKept();
-    Ear ear{rig.workspace};
-    rig.save();
-    CHECK(rig.typed() == "Hard");
-    CHECK(rig.shownKept() == before);
-    CHECK(ear.message == juce::String::fromUTF8("“Hard” in My presets") + why + " Choose a name for yours.");
-
-    SUBCASE("Return does not replace it")
-    {
-        rig.acceptLine();
-        CHECK(rig.typed() == "Hard");
-        CHECK(rig.shownKept() == before);
-    }
-    SUBCASE("a press on Replace does, and from then on Save does not ask")
-    {
-        letTimeGoBy(1100); // So that the press was meant.
-        rig.pressWord("Replace");
-        CHECK(rig.typed() == "no line");
-        CHECK(rig.shownKept() == "Soft 20, Hard " + juce::String{depth} + ", Live/Tour 60");
-        rig.moveDepth();
-        rig.save();
-        CHECK(rig.typed() == "no line");
-        CHECK(rig.shownKept() == "Soft 20, Hard " + juce::String{rig.depth()} + ", Live/Tour 60");
-    }
-    SUBCASE("another name keeps both")
-    {
-        rig.typeName("Harder");
-        rig.acceptLine();
-        CHECK(rig.shownKept() == before + ", Harder " + juce::String{depth});
-        CHECK(rig.preset() == "Harder");
+        saveAndAnswer(" has changed.");
     }
 }
 
