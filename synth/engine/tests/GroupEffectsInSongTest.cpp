@@ -428,6 +428,35 @@ TEST_CASE("the player rests after another song has been opened, with and without
         }
 }
 
+TEST_CASE("a note rings on when two songs are opened, also when the first of them is at volume 0 and squashes it")
+{
+    Song ringing = songWithFourPatterns();
+    ringing.instruments[0].controls = {{"release", 2000.0}};
+    slotIn(ringing, 0, {0, 0}) = Note{};
+    Song silent = songWithFourPatterns();
+    const ChainPlaces effects{Compressor{.threshold = CompressorThreshold{-36}}, onlyHigh};
+    SUBCASE("four tracks")
+    {
+        silent.trackGroups[0].volume = Volume{0};
+        silent.trackGroups[0].effects = effects;
+    }
+    SUBCASE("Master")
+    {
+        silent.masterVolume = Volume{0};
+        silent.masterEffects = effects;
+    }
+    Playing playing(ringing);
+    playing.play();
+    const float loudest = loudestSample(playing.record(step + 480));
+    playing.player->stop();
+    playing.change(silent);
+    playing.record(1920);
+    playing.change(songWithFourPatterns());
+    const std::vector<float> sound = playing.record(4 * step);
+    CHECK(std::ranges::all_of(sound, [&](float sample) { return std::abs(sample) <= loudest; }));
+    CHECK(loudestSample(sound) > 0.01f * loudest);
+}
+
 TEST_CASE("the effects of four tracks can change while automation notes play")
 {
     Song song = quietSong();
