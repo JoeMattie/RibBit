@@ -174,17 +174,20 @@ TEST_CASE("the grid also marks tracks that are silent together with others, and 
     GridWithTracks t;
     t.change(setTrackGroupMuted(1, true));
     CHECK(t.marked() == allBut({0, 1, 2, 3, 8, 9, 10, 11, 12, 13, 14, 15}));
-    CHECK(t.spoken() == "Tracks 5, 6, 7 and 8 are muted.");
+    CHECK(t.spoken() == "Tracks 5-8 are muted together.");
     CHECK(t.tooltip(4) == "Track 5 is muted together with tracks 5-8.");
     CHECK(t.tooltip(3).isEmpty());
 
     t.mute(6);
     CHECK(t.tooltip(6) == "Track 7 is muted, also together with tracks 5-8.");
+    CHECK(t.spoken() == "Track 7 is muted. Tracks 5-8 are muted together.");
     t.solo(5); // Mute wins, also over a solo of its own.
     CHECK(t.marked() == all());
     CHECK(t.tooltip(5) == "Track 6 is muted together with tracks 5-8.");
     CHECK(t.tooltip(6) == "Track 7 is muted, also together with tracks 5-8, and another track is on solo.");
     CHECK(t.tooltip(0) == "Track 1 is silent because another track is on solo.");
+    CHECK(t.spoken() == "Track 7 is muted, and another track is on solo. Tracks 5-8 are muted together. " +
+                            tracksBut({6, 7}) + " are silent because another track is on solo.");
 
     t.change(setTrackGroupMuted(1, false));
     CHECK(t.marked() == allBut({5}));

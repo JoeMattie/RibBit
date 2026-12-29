@@ -28,11 +28,12 @@ void showWhatGoesIn(WatchedSends& watched, StereoBlock in, double stepSeconds)
             .stepSeconds = static_cast<float>(stepSeconds)});
 }
 
-template <typename Settings, typename Sound>
-void followIfWanted(Sound& sound, const HeardEffect& wanted, const std::array<HeardValue, trackCount>& amounts)
+template <typename Settings, typename Sound, typename... More>
+void followIfWanted(
+    Sound& sound, const HeardEffect& wanted, const std::array<HeardValue, trackCount>& amounts, More... more)
 {
     if (const auto* settings = std::get_if<Settings>(&wanted); settings && settings->isOn)
-        sound.follow(*settings, amounts);
+        sound.follow(*settings, amounts, more...);
     else
         sound.leave();
 }
@@ -57,6 +58,7 @@ void EffectRack::filter(const TrackBlocks& tracks,
     const TrackBlocks& earlier,
     const HeardRack& wanted,
     const std::optional<PlaceInPattern>& place,
+    double stepFrames,
     WatchedSound* watchedSound,
     WatchedPlaces* watchedCompressors,
     WatchedCompressor* watchedCompressor)
@@ -67,7 +69,7 @@ void EffectRack::filter(const TrackBlocks& tracks,
         std::array<HeardValue, trackCount> amounts;
         for (std::size_t track = 0; track < amounts.size(); ++track)
             amounts[track] = shareOf(wanted.sends[track][number]);
-        passage.follow(wanted.effects[number], amounts);
+        passage.follow(wanted.effects[number], amounts, stepFrames);
         if (startsAfresh)
             isQuiet = passage.arriveInSilence(isQuiet);
         const bool isSoundOnScreen = watchedSound != nullptr && watchedSound->isWatched(number);
@@ -87,7 +89,8 @@ void EffectRack::filter(const TrackBlocks& tracks,
     }
 }
 
-void EffectRack::Passage::follow(const HeardEffect& wanted, const std::array<HeardValue, trackCount>& amounts)
+void EffectRack::Passage::follow(
+    const HeardEffect& wanted, const std::array<HeardValue, trackCount>& amounts, double stepFrames)
 {
     followIfWanted<HeardFilter>(filter, wanted, amounts);
     followIfWanted<HeardEq>(eq, wanted, amounts);
@@ -95,6 +98,7 @@ void EffectRack::Passage::follow(const HeardEffect& wanted, const std::array<Hea
     followIfWanted<HeardTubeDrive>(tubeDrive, wanted, amounts);
     followIfWanted<HeardPumper>(pumper, wanted, amounts);
     followIfWanted<HeardGate>(gate, wanted, amounts);
+    followIfWanted<HeardTremolo>(tremolo, wanted, amounts, stepFrames);
 }
 
 bool EffectRack::Passage::arriveInSilence(bool isQuiet)
@@ -116,6 +120,7 @@ bool EffectRack::Passage::arriveInSilence(bool isQuiet)
     if (isQuiet)
         gate.startAfresh();
     arriveIfQuiet(gate);
+    arriveIfQuiet(tremolo);
     return isQuiet;
 }
 
@@ -132,10 +137,11 @@ void EffectRack::Passage::letThrough(const TrackBlocks& tracks,
     tubeDrive.letThrough(tracks);
     pumper.letThrough(tracks, place, shown);
     gate.letThrough(tracks);
+    tremolo.letThrough(tracks, place);
 }
 
-/// A pumper goes by the song and not by the sound, so it stays as it is. A compressor goes by all tracks together. So
-/// where a group is quieter, it lets go a little, with its Release.
+/// A pumper and a tremolo go by the song and not by the sound, so they stay as they are. A compressor goes by all
+/// tracks together. So where a group is quieter, it lets go a little, with its Release.
 void EffectRack::Passage::turnDown(float gain, const std::array<float, rowCount>& groupGains)
 {
     std::array<float, trackCount> gains{};
@@ -296,7 +302,7 @@ void EffectRack::end(Place& place)
 
 bool EffectRack::goesBySteps() const
 {
-    return std::ranges::any_of(places, [](const Place& place) { return place.passage.pumper.hasTracks(); });
+    return std::ranges::any_of(places, [](const Place& place) { return place.passage.goesBySteps(); });
 }
 
 bool EffectRack::isRingingInTracks() const

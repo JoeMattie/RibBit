@@ -57,13 +57,13 @@ juce::Image drawn(juce::Component& page, const juce::Component& owner, juce::Rec
 juce::Rectangle<int> wordOf(const juce::Button& button)
 {
     constexpr int edge = 5;
-    return button.getLocalBounds().reduced(edge).withTrimmedBottom(3);
+    return look::drawnPart(button).reduced(edge).withTrimmedBottom(3);
 }
 
 // Where a lit button has the bar that says "on", without its ends.
 juce::Rectangle<int> barOf(const juce::Button& button)
 {
-    return button.getLocalBounds().reduced(10, 2).removeFromBottom(3);
+    return look::drawnPart(button).reduced(10, 2).removeFromBottom(3);
 }
 
 // The strongest contrast between what is behind and any pixel.
@@ -161,7 +161,8 @@ TEST_CASE("the Mixer button opens the mixer over the grid, and the settings of t
     type("Track 5", "5");
     type("Track 6", "0");
     type("Master", "90");
-    for (const char* name : {"Track 2 mute", "Track 5 solo", "Track 7 mute", "Track 7 solo"})
+    type("Tracks 5-8", "70");
+    for (const char* name : {"Track 2 mute", "Track 5 solo", "Track 7 mute", "Track 7 solo", "Tracks 13-16 mute"})
         test::click(page, name);
     for (const auto& command : {setEffect(1, Delay{}), setEffect(2, Reverb{})})
         REQUIRE(rig.app.workspace.change(command));
@@ -218,6 +219,15 @@ TEST_CASE("pictures of the mixer over a song that plays, with every kind of effe
     for (const auto& size : windowSizes) {
         page.setSize(size.x, size.y);
         keepToLookAt(page, "mixer-with-song-" + juce::String(size.x) + "x" + juce::String(size.y));
+    }
+    for (const auto& command :
+         {setTrackGroupVolume(0, Volume{65}), setTrackGroupMuted(1, true), setTrackGroupVolume(3, Volume{35})})
+        REQUIRE(rig.app.workspace.change(command));
+    rig.run(test::Rig::framesPerStep);
+    test::letTimeGoBy(50);
+    for (const auto& size : windowSizes) {
+        page.setSize(size.x, size.y);
+        keepToLookAt(page, "mixer-four-tracks-" + juce::String(size.x) + "x" + juce::String(size.y));
     }
 
     page.setSize(1280, 800);
@@ -403,6 +413,35 @@ TEST_CASE("pictures of the large views of a compressor and of a filter while a s
         edit.onClick();
         keep("in-the-rack-1280x800");
     }
+}
+
+TEST_CASE("pictures of the mixer with a tremolo beside other effects")
+{
+    AppLook look;
+    test::Rig rig;
+    PageView page{rig.model};
+    REQUIRE(rig.app.workspace.openSong(songToMix()).ok());
+    const Tremolo chopped{.sync = false,
+                          .speed = TremoloSpeed{65},
+                          .depth = TremoloDepth{100},
+                          .shape = TremoloShape{80},
+                          .stereo = TremoloStereo{100}};
+    for (const auto& command : {setEffect(0, Tremolo{}), setEffect(1, chopped), setEffect(2, Gate{}),
+                                setEffect(3, Tremolo{.isOn = false}), setSend(0, 0, Volume{100}),
+                                setSend(4, 1, Volume{60})})
+        REQUIRE(rig.app.workspace.change(command));
+    buttonWithText(page, "Mixer").onClick();
+    auto& depth = test::find<juce::Slider>(page, "FX 1 Tremolo Depth");
+    CHECK(layout::areaBounds().largePanel.contains(page.getLocalArea(&depth, depth.getLocalBounds())));
+    for (const auto& size : windowSizes) {
+        page.setSize(size.x, size.y);
+        keepToLookAt(page, "mixer-tremolo-" + juce::String(size.x) + "x" + juce::String(size.y));
+    }
+    page.setSize(1280, 800);
+    keepToLookAt(page, "mixer-tremolo-sharp-screen", 2.0f);
+    REQUIRE(rig.app.workspace.change(setMasterEffect(3, Tremolo{})));
+    test::letTimeGoBy(300);
+    keepToLookAt(page, "mixer-tremolo-on-master", 2.0f);
 }
 
 TEST_CASE("pictures of the pedal of the pumper, alone and on the page")
