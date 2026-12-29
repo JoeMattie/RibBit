@@ -575,10 +575,12 @@ TEST_CASE("a song with a crusher opens, and is written back as it is")
 
 TEST_CASE("only a song with a crusher gets the number of that, also on Master")
 {
-    CHECK(crusherVersion > gateVersion);
+    constexpr int newestOfTest62 = 23; // With a higher number, it says that a newer version has made the song.
+    CHECK(crusherVersion > newestOfTest62);
     CHECK(songFile.version >= crusherVersion);
-    Song song = opened(test::songWithGate()).song;
-    CHECK(has(textOfSong(song), numbered(gateVersion) + ","));
+    Song song = opened(test::songWithTremolo()).song;
+    const std::string before = textOfSong(song);
+    CHECK(has(before, numbered(tremoloVersion) + ","));
     song.effects[3] = Crusher{.isOn = false};
     CHECK(has(textOfSong(song), numbered(crusherVersion) + ","));
     CHECK(has(textOfSong(song), "\"oldestReader\": 2,"));
@@ -587,6 +589,8 @@ TEST_CASE("only a song with a crusher gets the number of that, also on Master")
     const std::string text = textOfSong(song);
     CHECK(has(text, numbered(crusherVersion) + ","));
     CHECK(opened(text).song == song);
+    song.masterEffects[1] = NoEffect{};
+    CHECK(textOfSong(song) == before);
 }
 
 TEST_CASE("each rate of a crusher comes back from the file as it was, also one that no slider has")
