@@ -28,6 +28,16 @@ void showWhatGoesIn(WatchedSends& watched, StereoBlock in, double stepSeconds)
             .stepSeconds = static_cast<float>(stepSeconds)});
 }
 
+/// The loudest sample that any track lets into a place with these amounts.
+float loudestOf(const TrackBlocks& tracks, const std::array<HeardValue, trackCount>& amounts)
+{
+    float loudest = 0;
+    for (std::size_t track = 0; track < tracks.size(); ++track)
+        if (amounts[track].now > 0)
+            loudest = std::max(loudest, amounts[track].now * tracks[track].loudest());
+    return loudest;
+}
+
 template <typename Settings, typename Sound, typename... More>
 void followIfWanted(
     Sound& sound, const HeardEffect& wanted, const std::array<HeardValue, trackCount>& amounts, More... more)
@@ -62,7 +72,8 @@ void EffectRack::filter(const TrackBlocks& tracks,
     WatchedSound* watchedSound,
     WatchedPlaces* watchedCompressors,
     WatchedCompressor* watchedCompressor,
-    WatchedPlaces* watchedGates)
+    WatchedPlaces* watchedGates,
+    WatchedPlaces* watchedLoudnessIn)
 {
     bool isQuiet = true; // Nothing rings yet up to here. What rings in one place goes into all after it.
     for (std::size_t number = 0; number < places.size(); ++number) {
@@ -79,6 +90,10 @@ void EffectRack::filter(const TrackBlocks& tracks,
         const bool showsSquash =
             watchedCompressors != nullptr && squashes(wanted.effects[number]) && isSwitchedOn(wanted.effects[number]);
         const bool showsDoors = watchedGates != nullptr && isGateOn(wanted.effects[number]);
+        if (watchedLoudnessIn != nullptr) {
+            const float loudest = showsLoudnessIn(wanted.effects[number]) ? loudestOf(tracks, amounts) : 0;
+            watchedLoudnessIn->show(number, loudest / fullLevel, loudest / fullLevel);
+        }
         Squash squash;
         Opening opening;
         passage.letThrough(tracks,

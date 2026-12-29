@@ -35,7 +35,7 @@ public:
     /// Lets the tracks go through everything but the delays and reverbs, one after the other. Comes before addTo(), so
     /// that those get what is left. `earlier` is what each track still plays of the song before, and goes through the
     /// effects of that song. `place` is that of the first frame, for the pumpers and tremolos. No step may begin after
-    /// that frame. It is empty while the song stands still. `stepFrames` is as for addTo(). The last four are for the
+    /// that frame. It is empty while the song stands still. `stepFrames` is as for addTo(). The last five are for the
     /// screen, if there is one.
     void filter(const TrackBlocks& tracks,
         const TrackBlocks& earlier,
@@ -45,7 +45,8 @@ public:
         WatchedSound* watchedSound = nullptr,
         WatchedPlaces* watchedCompressors = nullptr,
         WatchedCompressor* watchedCompressor = nullptr,
-        WatchedPlaces* watchedGates = nullptr);
+        WatchedPlaces* watchedGates = nullptr,
+        WatchedPlaces* watchedLoudnessIn = nullptr);
 
     /// Adds what comes back from all places. `heard` is each track after its volume, MUTE and SOLO. `stepFrames` is
     /// the length of a step now, also while the song is stopped. The last two are for the screen, if there is one.

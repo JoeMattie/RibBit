@@ -22,6 +22,10 @@ using SquashOfPlaces = std::array<float, allEffectPlaceCount>;
 /// 0 dB, as for the meters: of the tracks in the rack, and of Master in its places. 0 where none is at work.
 using LoudnessOfPlaces = std::array<float, allEffectPlaceCount>;
 
+/// For the same places, how loud the sound is that goes into the effect there. Where tracks go through, it is the
+/// loudest of them, each with its amount. 1 is 0 dB, as above. 0 for an effect without a picture of it.
+using LoudnessIntoPlaces = std::array<float, allEffectPlaceCount>;
+
 /// How far a gate is open, from 0 for shut to 1. It is the share of the sound that its door lets through. When several
 /// tracks go through, the one that is open furthest counts.
 struct Opening {

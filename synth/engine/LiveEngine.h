@@ -253,6 +253,12 @@ public:
     void watchGates(bool areOnScreen) { inView->gatesOnScreen.watch(areOnScreen); }
     OpeningOfPlaces takeGateOpenings() { return inView->gatesOnScreen.take(); }
 
+    /// The same for how loud the sound is that goes into the effect in each place, as in LoudnessIntoPlaces. It is only
+    /// for the effects with a picture of it, which are those of showsLoudnessIn(). After Stop it goes on until nothing
+    /// sounds any more. One that is switched off is 0 at once.
+    void watchLoudnessIn(bool isOnScreen) { inView->loudnessInOnScreen.watch(isOnScreen); }
+    LoudnessIntoPlaces takeLoudnessIn() { return inView->loudnessInOnScreen.take(); }
+
     /// What the tracks send to one delay or reverb of the song in view, for a picture of it, with the length of a step.
     /// The same as with watchedCompressor(), but after Stop it goes on until nothing comes back any more. Pieces of
     /// silence can come even longer, while a compressor with a long Release still lets go.
@@ -332,6 +338,7 @@ private:
         WatchedCompressor compressorOnScreen; ///< The same.
         WatchedPlaces reverbsOnScreen; ///< The same.
         WatchedPlaces gatesOnScreen; ///< The same.
+        WatchedPlaces loudnessInOnScreen; ///< The same.
         WatchedSends sendsOnScreen; ///< The same.
 
     private:

@@ -90,6 +90,10 @@ void EffectChain::letThrough(StereoBlock sound,
         const bool showsSquash =
             onScreen.compressors != nullptr && squashes(wanted[number]) && isSwitchedOn(wanted[number]);
         const bool showsDoors = onScreen.gates != nullptr && isGateOn(wanted[number]);
+        if (onScreen.loudnessIn != nullptr) {
+            const float loudest = showsLoudnessIn(wanted[number]) ? sound.loudest() / zeroDecibels : 0;
+            onScreen.loudnessIn->show(onScreenNumber, loudest, loudest);
+        }
         Squash squash;
         Opening opening;
         letThroughPassage(place,
