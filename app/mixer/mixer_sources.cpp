@@ -1,6 +1,7 @@
 // Every .cpp in this folder is listed here and nowhere else.
 #include "CompressorPicture.cpp"
 #include "CompressorView.cpp"
+#include "CutoutDeck.cpp"
 #include "EchoPicture.cpp"
 #include "EchoPlot.cpp"
 #include "EchoesForTheEye.cpp"

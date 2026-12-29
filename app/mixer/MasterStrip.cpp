@@ -17,13 +17,13 @@ void MasterStrip::forgetInput()
 void MasterStrip::showPlaces(bool areShown)
 {
     places.setVisible(areShown);
-    placeLabel(areShown ? 0 : TrackStrip::spaceForSends);
+    placeLabel(areShown ? 0 : TrackStrip::spaceAboveDeck - 3);
 }
 
 void MasterStrip::resized()
 {
     places.setBounds(SwitchedStrip::areaOfSends(getWidth()));
-    placeFader(TrackStrip::spaceForSends);
+    placeFader(TrackStrip::spaceAboveDeck);
 }
 
 } // namespace iconsequence::mixer

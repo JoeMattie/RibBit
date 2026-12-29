@@ -18,7 +18,7 @@ public:
 class TrackStrip final : public SwitchedStrip {
 public:
     // The number counts from 1, as on screen.
-    explicit TrackStrip(int number);
+    TrackStrip(int number, GlassSign& switchGlass);
 
     // The last one says why MUTE or SOLO silences the track. It is empty while the track can be heard.
     void show(const TrackSettings&, const juce::String& whySilent);

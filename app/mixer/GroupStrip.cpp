@@ -3,10 +3,10 @@
 
 namespace iconsequence::mixer {
 
-GroupStrip::GroupStrip(int row)
+GroupStrip::GroupStrip(int row, GlassSign& switchGlass)
     : SwitchedStrip(look::tracksInRow(row), "Tracks " + look::tracksInRow(row), TrackGroupSettings{}.volume,
-                    "these four tracks", "these four tracks and others on solo",
-                    {.fill = &look::Skin::muteOnGroup, .word = &look::Skin::textOnMuteOnGroup}),
+                    "these four tracks", "these four tracks and others on solo", switchGlass,
+                    VolumeFader::Appearance::lightDeck),
       places(rackOfGroup(row))
 {
     addAndMakeVisible(places);
