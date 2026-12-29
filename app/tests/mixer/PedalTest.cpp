@@ -170,6 +170,10 @@ TEST_CASE("each control of a pedal has a field of its own, and its words fit")
                 CHECK(fits(look::font::label(), each.text, place.face.toNearestInt()));
             }
         }
+        for (const auto& field : fields) {
+            CAPTURE(field.toString());
+            CHECK_FALSE(field.intersects(design->place)); // There is the title.
+        }
         auto toLookAt = design->screen; // No control may stand in front of it.
         if (std::holds_alternative<Reverb>(effect))
             toLookAt = mixer::oceanGauge; // The sea reaches behind the sliders.

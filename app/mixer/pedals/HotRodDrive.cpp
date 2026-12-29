@@ -38,10 +38,10 @@ std::shared_ptr<const PedalDesign> hotRodDrive()
         .lampOn = PedalPicture{{drivelampon_png, drivelampon_pngSize}, middleOfLamp},
         .lampOff = PedalPicture{{drivelampoff_png, drivelampoff_pngSize}, middleOfLamp},
         .letters = {.colour = juce::Colour{0xfffff1d6}, .edge = juce::Colour{0xb3200304}},
-        .place = {62, 109, 34, 16},
-        .kind = {96, 109, 78, 16},
+        .place = {62, 111, 34, 12},
+        .kind = {96, 111, 108, 12}, // Up to the picture of the name. It moves on when the place is one of Master.
         .remove = {317, 28, 24, 24},
-        .onField = {14, 74, 94, 40}, // As far down as the shadow of the switch.
+        .onField = {14, 74, 94, 37}, // The shadow of the switch ends there, and the title begins.
         .onWord = {80, 76, 24, 16},
         .footSwitch = {38, 92},
         .lamp = {72, 84},

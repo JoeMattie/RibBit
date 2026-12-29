@@ -317,11 +317,11 @@ EffectKind tubeDrive()
         "Tube drive",
         TubeDrive{},
         {
-            {{setting<&TubeDrive::drive>("drive", "Drive", "From warm to really dirty. At 0%, a track sounds as it did",
-                                         percent)}},
+            {{setting<&TubeDrive::drive>(
+                "drive", "Drive", "From warm to really dirty. At 0%, the sound stays as it was", percent)}},
             {{setting<&TubeDrive::tone>("tone", "Tone", "How bright the dirt is", percent)}},
             {{setting<&TubeDrive::volume>(
-                "volume", "Volume", "How loud a track comes out. More Drive alone hardly makes it louder", gainText)}},
+                "volume", "Volume", "How loud it comes out. More Drive alone hardly makes it louder", gainText)}},
         },
         "Tracks go through this effect"};
     kind.width = hotRodDriveWidth;
