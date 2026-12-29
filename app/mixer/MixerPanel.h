@@ -10,7 +10,9 @@
 #include "MixerBoard.h"
 #include "RackChoice.h"
 #include "ReverbNeedles.h"
+#include "pedals/GrandTouringAmp.h"
 #include "pedals/NeonLight.h"
+#include "pedals/OceanReverb.h"
 #include "pedals/StepPictures.h"
 #include "../grid/LineMotion.h"
 #include "../shell/LessMovement.h"
@@ -186,7 +188,7 @@ private:
 
     mixer::LevelMeters meters;
     mixer::HeardSquash squash;
-    mixer::ReverbNeedles needles;
+    mixer::ReverbNeedles needles{mixer::oceanDial}, ampNeedles{mixer::ampDial};
     mixer::HeardSquash openings;                 // Of the gates. It holds back any number until it is heard.
     mixer::GaugeNeedles maximizerNeedles{mixer::racerDial};
     LiveEngine::Clock::time_point lastPicture{}; // Of the fish.

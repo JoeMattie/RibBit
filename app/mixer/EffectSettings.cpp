@@ -9,6 +9,7 @@
 #include "pedals/BoardEq.h"
 #include "pedals/DinerTremolo.h"
 #include "pedals/GlassDelay.h"
+#include "pedals/GrandTouringAmp.h"
 #include "pedals/HotRodDrive.h"
 #include "pedals/OceanReverb.h"
 #include "pedals/RacerMaximizer.h"
@@ -343,6 +344,30 @@ EffectKind tubeDrive()
     return kind;
 }
 
+EffectKind amp()
+{
+    EffectKind kind{
+        "Amp",
+        Amp{},
+        {
+            {{setting<&Amp::gain>(
+                "gain", "Gain", "From clean to a lot of dirt. A soft note stays cleaner than a loud one", percent)}},
+            {{setting<&Amp::bass>(
+                "bass", "Bass", "How much of the low tones there is. More of it also growls more", percent)}},
+            {{setting<&Amp::mid>(
+                "mid", "Mid", "How much of the middle tones there is. Less of it sounds hollow", percent)}},
+            {{setting<&Amp::treble>("treble", "Treble",
+                                    "How much of the high tones there is. More of it takes a little from Bass and Mid",
+                                    percent)}},
+            {{setting<&Amp::volume>(
+                "volume", "Volume", "How loud it comes out. More Gain alone hardly makes it louder", gainText)}},
+        },
+        "Tracks go through this effect"};
+    kind.width = grandTouringAmpWidth;
+    kind.pedal = grandTouringAmp;
+    return kind;
+}
+
 EffectKind fuzz()
 {
     return {
@@ -556,8 +581,9 @@ std::shared_ptr<const PedalDesign> pedalOf(const EffectKind& kind)
 
 const std::vector<EffectKind>& effectKinds()
 {
-    static const std::vector<EffectKind> kinds{delay(), reverb(), filter(), eq(),      compressor(), tubeDrive(),
-                                               fuzz(),  pumper(), gate(),   tremolo(), maximizer()};
+    static const std::vector<EffectKind> kinds{delay(),     reverb(), filter(), eq(),     compressor(),
+                                               tubeDrive(), amp(),    fuzz(),   pumper(), gate(),
+                                               tremolo(),   maximizer()};
     return kinds;
 }
 

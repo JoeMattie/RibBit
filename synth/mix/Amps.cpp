@@ -42,6 +42,19 @@ float opened(float percent)
     return 0.02f + 0.98f * way * way;
 }
 
+/// `awake` is 0 for a lane that rests, and 1 for the others.
+void raise(Lanes& loudest, std::span<const Lanes> amped, std::span<const Lanes> amounts, const Lanes& awake)
+{
+    Lanes most = loudest;
+    for (std::size_t frame = 0; frame < amped.size(); ++frame) {
+        const Lanes amount = amounts[frame];
+        const Lanes out = amped[frame];
+        for (std::size_t lane = 0; lane < laneCount; ++lane)
+            most[lane] = std::max(most[lane], amount[lane] * awake[lane] * std::abs(out[lane]));
+    }
+    loudest = most;
+}
+
 } // namespace
 
 float makeupFor(float gain)
@@ -126,6 +139,8 @@ void Amps::letThrough(Stretch& stretch, std::span<const AmpKnobs> knobs, const A
                 result[lane] = (1 - amount[lane]) * clean[lane] + amount[lane] * awake[lane] * amped[lane];
             stretch.sounds[start + frame] = result;
         }
+        if (stretch.loudest != nullptr)
+            raise(*stretch.loudest, through, std::span(stretch.amounts).subspan(start, frames), awake);
         start += frames;
     }
 }
