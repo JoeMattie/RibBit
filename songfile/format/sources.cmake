@@ -35,6 +35,7 @@ set(tests
     tests/ReadingRulesTest.cpp
     tests/RoundTripTest.cpp
     tests/SavedSoundsTest.cpp
+    tests/SoundOriginTest.cpp
     tests/TestSongs.cpp
     tests/TrackLockTest.cpp
     tests/VersionOneTest.cpp

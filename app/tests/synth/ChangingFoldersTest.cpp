@@ -132,13 +132,20 @@ struct FoldersOnPage : SynthRig {
         instrument.open(instrument.instrumentCount());
         settle();
     }
-    void changeAndSave(double tune)
+    // The line for the name asks when nobody has said yet where the instrument belongs, such as in an opened song.
+    void changeAndSave(double tune, bool asks = false)
     {
         REQUIRE(app.workspace.change(setInstrumentControl(instrument.number(), "tune", tune)));
         settle();
+        const auto before = kept() + keptInSong();
         test::press(page->titleRow(), "Save sound");
         settle();
-        CHECK(line() == nullptr); // Nobody is asked.
+        REQUIRE((line() != nullptr) == asks);
+        if (!asks)
+            return;
+        CHECK(kept() + keptInSong() == before);
+        test::letTimeGoBy(600);
+        agree("Replace");
     }
 
     // With the mouse
@@ -387,7 +394,7 @@ TEST_CASE("an instrument still belongs to its own sound after that was copied in
     }
     if (!isSame)
         return;
-    rig.changeAndSave(5);
+    rig.changeAndSave(5, true);
     CHECK(rig.kept() == "Kick in Bass 3, Kick in Drums 1, Snare in Drums 5");
     CHECK(rig.keptInSong() == "Snare 2 2");
 }
@@ -428,7 +435,7 @@ TEST_CASE("an instrument still belongs to the sound in the song after that was c
         const juce::String kept = "Kick in Bass 3, Kick in Drums 1, Snare in Drums 2, Zap in Pads 2";
         CHECK(rig.kept() == kept);
         rig.openAgain();
-        rig.changeAndSave(5);
+        rig.changeAndSave(5, true);
         CHECK(rig.kept() == kept);
         CHECK(rig.keptInSong() == "Zap 5");
     }
