@@ -142,15 +142,17 @@ std::array<bool, trackCount> neverHeardTracks(const Faders& faders)
     return unheard;
 }
 
-/// Whether a compressor listens to this track, which is never heard itself, and squashes one that is. With a Sidechain,
-/// it hears that track also when it is silent. Without one, it hears what goes through, also from a group at 0.
+/// Whether an effect listens to this track, which is never heard itself, and turns down one that is. With a Sidechain,
+/// it hears that track also when it is silent. Without one, only a compressor hears anything: what goes through, also
+/// from a group at 0.
 bool squashesOthers(std::size_t track, const Song& song, const Faders& faders)
 {
     const bool isSilent = silentOnTheirOwn(faders)[track];
     const auto unheard = neverHeardTracks(faders);
     for (int place = 0; place < allEffectPlaceCount; ++place) {
-        const auto* compressor = std::get_if<Compressor>(&effectAt(song, place));
-        if (compressor == nullptr)
+        const Effect& effect = effectAt(song, place);
+        const Sidechain* listensTo = sidechainOf(effect);
+        if (listensTo == nullptr)
             continue;
         const Rack rack = rackOf(place);
         const auto goesThrough = [&](std::size_t each) {
@@ -160,8 +162,9 @@ bool squashesOthers(std::size_t track, const Song& song, const Faders& faders)
                 return !unheard[each];
             return rack == rackOfGroup(static_cast<int>(each) / tracksInPattern);
         };
-        const int sidechain = compressor->sidechain.value();
-        if (sidechain > 0 ? track != static_cast<std::size_t>(sidechain - 1) : isSilent || !goesThrough(track))
+        const int sidechain = listensTo->value();
+        const bool hearsWhatGoesThrough = std::holds_alternative<Compressor>(effect) && !isSilent && goesThrough(track);
+        if (sidechain > 0 ? track != static_cast<std::size_t>(sidechain - 1) : !hearsWhatGoesThrough)
             continue;
         for (std::size_t other = 0; other < unheard.size(); ++other)
             if (!unheard[other] && goesThrough(other))
