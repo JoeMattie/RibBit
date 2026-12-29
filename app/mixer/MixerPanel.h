@@ -150,6 +150,7 @@ private:
     void followHits(LiveEngine::Clock::time_point now);
     void followEchoes(LiveEngine::Clock::time_point now);
     void followRounds(LiveEngine::Clock::time_point now);
+    mixer::ViewOfPumper viewOfPumpers() const;
     void changeViewOfPumpers();
     bool isPlayingNow(LiveEngine::Clock::time_point now) const; // As the ears have it.
     void useSampleRate();

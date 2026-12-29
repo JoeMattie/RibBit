@@ -1005,6 +1005,7 @@ TEST_CASE("the name of the stereo ends well before the words at its right, also 
 TEST_CASE("the screen of the stereo shows the frogs and two full bars, and is dark while it is off")
 {
     StereoRig rig;
+    rig.card().showView(mixer::ViewOfPumper::frogs);
     const auto screen = mixer::stereoPumper()->screen;
     const juce::Point<float> backOfFrog{166.4f, 49.4f}, skyAbove{135, 32};
 
@@ -1216,6 +1217,7 @@ struct DancingRig : test::InMadeUpTime<StereoRig> {
     {
         song.tempo = tempo;
         song.effects[0] = pumper;
+        card().showView(mixer::ViewOfPumper::frogs);
         play(song);
     }
 
@@ -1227,6 +1229,7 @@ struct DancingRig : test::InMadeUpTime<StereoRig> {
         mixer::EffectCard card{1};
         card.setSize(mixer::stereoPumperWidth, 150);
         card.show(Pumper{});
+        card.showView(mixer::ViewOfPumper::frogs);
         card.danceTo(halfSteps);
         return card.createComponentSnapshot(noBars, true, 2.0f);
     }
@@ -1256,7 +1259,6 @@ juce::Image pumpViewOf(const Pumper& pumper)
     mixer::EffectCard card{1};
     card.setSize(mixer::stereoPumperWidth, 150);
     card.show(pumper);
-    card.showPump(true);
     return card.createComponentSnapshot(DancingRig::noBars, true, 2.0f);
 }
 
@@ -1265,7 +1267,10 @@ juce::Image pumpViewOf(const Pumper& pumper)
 constexpr Pumper withWideDip{.depth = PumperDepth{100}, .hold = PumperHold{20}, .release = PumperRelease{30}};
 
 struct PumpRig : DancingRig {
-    PumpRig() : DancingRig(Tempo{60}, withWideDip, songWithSound()) { click(keyView); }
+    PumpRig() : DancingRig(Tempo{60}, withWideDip, songWithSound())
+    {
+        card().showView(mixer::ViewOfPumper::pump);
+    }
 
     static Song songWithSound()
     {
@@ -1296,7 +1301,7 @@ struct PumpRig : DancingRig {
 };
 } // namespace
 
-TEST_CASE("View changes the picture on the screen of each pumper, and that is no part of the song")
+TEST_CASE("each pumper shows the pump first, then View shows the frogs, and that is no part of the song")
 {
     StereoRig rig;
     REQUIRE(rig.app.workspace.change(setEffect(1, Pumper{})));
@@ -1304,31 +1309,57 @@ TEST_CASE("View changes the picture on the screen of each pumper, and that is no
     auto& other = test::find<mixer::EffectCard>(*rig.panel, "FX 2");
     const auto ofOther = [&] { return other.createComponentSnapshot(DancingRig::noBars, true, 2.0f); };
     const auto song = rig.app.editor.song();
-    const auto frogs = rig.picture(DancingRig::noBars), darkKey = rig.picture(fieldOfView);
-    const auto pump = pumpViewOf(Pumper{});
+    const auto pump = pumpViewOf(Pumper{}), frogs = DancingRig::frogsAt({});
+    const auto key = rig.picture(fieldOfView);
     REQUIRE_FALSE(areAlike(frogs, pump));
-    CHECK(areAlike(ofOther(), frogs));
-
-    rig.click(keyView);
     CHECK(areAlike(rig.picture(DancingRig::noBars), pump));
     CHECK(areAlike(ofOther(), pump));
-    rig.takeHandAway();
-    CHECK_FALSE(areAlike(rig.picture(fieldOfView), darkKey));
-    CHECK(rig.stereo().view.getToggleState());
-    CHECK(rig.app.editor.song() == song);
-    MixerPanel next{rig.app, rig.positions}; // As when the mixer opens again.
-    next.setSize(1248, 165);
-    CHECK(areAlike(test::find<mixer::EffectCard>(next, "FX 1").createComponentSnapshot(DancingRig::noBars, true, 2.0f),
-                   pump));
-
-    rig.undo(); // The second pumper. The view is no step.
-    CHECK(std::holds_alternative<NoEffect>(rig.app.editor.song().effects[1]));
-    CHECK(areAlike(rig.picture(DancingRig::noBars), pump));
+    CHECK(rig.stereo().view.getTooltip() == "Shows the frogs on the screen.");
 
     rig.click(keyView);
     CHECK(areAlike(rig.picture(DancingRig::noBars), frogs));
+    CHECK(areAlike(ofOther(), frogs));
+    CHECK(rig.stereo().view.getTooltip() == "Shows on the screen what the pumping does to the sound.");
     rig.takeHandAway();
-    CHECK(areAlike(rig.picture(fieldOfView), darkKey));
+    CHECK(areAlike(rig.picture(fieldOfView), key)); // It goes on shining.
+    CHECK(rig.app.editor.song() == song);
+
+    rig.undo(); // The second pumper. The view is no step.
+    CHECK(std::holds_alternative<NoEffect>(rig.app.editor.song().effects[1]));
+    CHECK(areAlike(rig.picture(DancingRig::noBars), frogs));
+
+    rig.click(keyView);
+    CHECK(areAlike(rig.picture(DancingRig::noBars), pump));
+}
+
+TEST_CASE("a view that somebody has chosen is there again when the mixer opens, also one from an older RibBit")
+{
+    StereoRig rig;
+    const auto isShownNext = [&](const juce::Image& view) { // As when the mixer opens again.
+        MixerPanel next{rig.app, rig.positions};
+        next.setSize(1248, 165);
+        auto& card = test::find<mixer::EffectCard>(next, "FX 1");
+        return areAlike(card.createComponentSnapshot(DancingRig::noBars, true, 2.0f), view);
+    };
+    const auto pump = pumpViewOf(Pumper{}), frogs = DancingRig::frogsAt({});
+    CHECK(isShownNext(pump));
+    SUBCASE("in this one")
+    {
+        rig.click(keyView);
+        CHECK(isShownNext(frogs));
+        rig.click(keyView);
+        CHECK(isShownNext(pump));
+    }
+    SUBCASE("in an older one, where the frogs came first")
+    {
+        constexpr auto older = "mixer.pumpersShowTheSound";
+        rig.app.settings.setValue(older, false);
+        CHECK(isShownNext(frogs));
+        rig.app.settings.setValue(older, true);
+        CHECK(isShownNext(pump));
+        rig.click(keyView); // From now on, that one has nothing to say.
+        CHECK(isShownNext(frogs));
+    }
 }
 
 TEST_CASE("while a pumper is off, its screen and View are dark, and a click on View counts for later")
@@ -1339,12 +1370,11 @@ TEST_CASE("while a pumper is off, its screen and View are dark, and a click on V
     rig.click(keyView);
     rig.takeHandAway();
     CHECK(rig.pumper() == Pumper{.isOn = false});
-    CHECK(rig.stereo().view.getToggleState());
     CHECK(areAlike(rig.picture(mixer::stereoPumper()->screen), screen));
     CHECK(areAlike(rig.picture(fieldOfView), key));
     rig.set(Pumper{});
     test::letTimeGoBy(160);
-    CHECK(areAlike(rig.picture(DancingRig::noBars), pumpViewOf(Pumper{})));
+    CHECK(areAlike(rig.picture(DancingRig::noBars), DancingRig::frogsAt({})));
     CHECK_FALSE(areAlike(rig.picture(fieldOfView), key));
 }
 

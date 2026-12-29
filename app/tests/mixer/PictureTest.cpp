@@ -880,6 +880,9 @@ TEST_CASE("pictures of the pedal of the pumper, alone and on the page")
     auto& pedal = test::find<mixer::EffectCard>(page, "FX 1");
     keepToLookAt(pedal, "pumper", 4.0f);
     keepToLookAt(pedal, "pumper-in-its-own-size");
+    test::find<juce::Button>(pedal, "FX 1 View").onClick();
+    keepToLookAt(pedal, "pumper-with-frogs", 4.0f);
+    test::find<juce::Button>(pedal, "FX 1 View").onClick();
     change(setEffect(0, Pumper{.sync = false}));
     test::find<mixer::SliderBox>(page, "FX 1 Pumper Release").setValue(45, juce::sendNotificationSync); // Chooses it.
     keepToLookAt(pedal, "pumper-release", 4.0f);
@@ -922,7 +925,6 @@ TEST_CASE("pictures of the pump view while a song plays, then with Shift turned,
     page.setSize(1280, 800);
     buttonWithText(page, "Mixer").onClick();
     auto& pedal = test::find<mixer::EffectCard>(page, "FX 1");
-    test::find<juce::Button>(pedal, "FX 1 View").onClick();
     rig.app.workspace.togglePlay();
     const auto playOn = [&](int pictures) {
         for (int each = 0; each < pictures; ++each) {
