@@ -658,6 +658,7 @@ TEST_CASE("pictures of the pedal of the crusher, with little and with much crush
         page.setSize(1280, 800);
     }
     REQUIRE(rig.app.workspace.change(setEffect(0, little)));
+    test::deliverMessages();
     keepToLookAt(page, "crusher-sharp-screen", 2.0f);
     keepToLookAt(page, "crusher-screen-at-125", 1.25f);
     REQUIRE(rig.app.workspace.change(setMasterEffect(3, Crusher{})));

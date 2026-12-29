@@ -82,6 +82,14 @@ void letThroughOnScreen(EffectRack::Passage& passage,
         onScreen.reverbs->show(number, loudestOfAmp / fullLevel, loudestOfAmp / fullLevel);
 }
 
+/// How many samples late the sound comes out of this effect on Send.
+int framesLateOf(const HeardEffect& effect)
+{
+    if (std::holds_alternative<HeardCrusher>(effect))
+        return static_cast<int>(Crushers::framesLate);
+    return goesHigher(effect) ? HigherRate::framesLate : 0;
+}
+
 /// How many samples late the sound comes to this place from the effects that go into it, or where nothing is given, to
 /// Master and to the groups. All that comes together there waits for the latest one.
 int framesLateInto(const HeardRack& rack, std::optional<int> place)
@@ -91,13 +99,13 @@ int framesLateInto(const HeardRack& rack, std::optional<int> place)
         const auto index = static_cast<std::size_t>(from);
         if (!isOnSend(rack, index) || placeOf(rack.goals[index]) != place)
             continue;
-        const int ofItself = goesHigher(rack.effects[index]) ? HigherRate::framesLate : 0;
-        latest = std::max(latest, framesLateInto(rack, from) + ofItself);
+        latest = std::max(latest, framesLateInto(rack, from) + framesLateOf(rack.effects[index]));
     }
     return latest;
 }
 
-constexpr int mostFramesLate = effectPlaceCount * HigherRate::framesLate;
+constexpr int mostFramesLate =
+    effectPlaceCount * std::max(HigherRate::framesLate, static_cast<int>(Crushers::framesLate));
 
 /// Of each track with its group and everything after that.
 std::array<float, trackCount> gainsOfTracks(float gain, const std::array<float, rowCount>& groupGains)
@@ -532,7 +540,7 @@ void EffectRack::followCopies(
     if (startsInSilence || (isUnheard && copies.passage.isSilent()))
         copies.passage.arriveInSilence(true);
     const int framesLateIn = framesLateInto(wanted, static_cast<int>(number));
-    const int framesLateOut = framesLateIn + (goesHigher(place.effect) ? HigherRate::framesLate : 0);
+    const int framesLateOut = framesLateIn + framesLateOf(place.effect);
     copies.waitingToGoIn.waitFor(framesLateIn);
     copies.waitingToGoOn.waitFor(framesLateInto(wanted, placeOf(wanted.goals[number])) - framesLateOut);
 }
