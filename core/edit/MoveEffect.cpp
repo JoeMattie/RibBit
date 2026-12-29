@@ -125,6 +125,7 @@ Status exchangeNames(Song& song, const Exchange& exchange)
 void exchangeGoals(Song& song, const Exchange& exchange)
 {
     std::swap(song.effectGoals.at(exchange.one), song.effectGoals.at(exchange.other));
+    std::swap(song.effectsTurnedAround.at(exchange.one), song.effectsTurnedAround.at(exchange.other));
     for (EffectGoal& goal : song.effectGoals)
         if (const auto place = exchange.partnerOf(placeOf(goal)))
             goal = ToEffect{*place};

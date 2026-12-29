@@ -1,5 +1,6 @@
 #pragma once
 
+#include "synth/mix/SmoothGain.h"
 #include "synth/mix/StereoBlock.h"
 
 #include <cmath>
@@ -20,6 +21,15 @@ inline void fadeOut(StereoBlock sound)
         const float share = 1 - static_cast<float>(frame + 1) / static_cast<float>(sound.frames());
         sound.left[frame] *= share;
         sound.right[frame] *= share;
+    }
+}
+
+inline void turnDown(StereoBlock sound, SmoothGain& gain)
+{
+    for (std::size_t frame = 0; frame < sound.left.size(); ++frame) {
+        const float now = gain.next();
+        sound.left[frame] *= now;
+        sound.right[frame] *= now;
     }
 }
 

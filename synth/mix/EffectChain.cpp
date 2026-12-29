@@ -20,21 +20,6 @@ StereoBlock twoSides(std::vector<float>& samples, int frames)
     return StereoBlock{all.first(half), all.last(half)}.part(0, frames);
 }
 
-/// What goes through a place is the first track here. Nothing goes through on any other one, so those have no samples.
-TrackBlocks onFirstTrack(StereoBlock sound)
-{
-    TrackBlocks tracks;
-    tracks.front() = sound;
-    return tracks;
-}
-
-std::array<HeardValue, trackCount> allOfFirstTrack()
-{
-    std::array<HeardValue, trackCount> amounts;
-    amounts.front() = {1};
-    return amounts;
-}
-
 } // namespace
 
 EffectChain::EffectChain(double sampleRateToUse, int mostFrames, float zeroDecibelsToUse, Rack rack)
@@ -78,8 +63,7 @@ int EffectChain::framesLateAfter(const HeardEffect& effect) const
 {
     if (std::holds_alternative<HeardMaximizer>(effect))
         return MaximizerEffect::delayFrames(sampleRate);
-    const bool goesHigher = std::holds_alternative<HeardTubeDrive>(effect) || std::holds_alternative<HeardFuzz>(effect);
-    return goesHigher && isSwitchedOn(effect) ? HigherRate::framesLate : 0;
+    return goesHigher(effect) && isSwitchedOn(effect) ? HigherRate::framesLate : 0;
 }
 
 void EffectChain::letThrough(StereoBlock sound,
@@ -131,7 +115,7 @@ void EffectChain::letThrough(StereoBlock sound,
         if (onScreen.gates != nullptr)
             onScreen.gates->show(onScreenNumber, opening.most, opening.last);
         follow(place, wanted[number]);
-        if (looksForPlayed && takesSends(wanted[number])) {
+        if (looksForPlayed && makesEchoes(wanted[number])) {
             std::ranges::fill(playedHere, 0.0f);
             keepLouder(playedHere, sound);
             looksForPlayed = !addsSound(wanted[number]); // After it, there are echoes in the sound.
