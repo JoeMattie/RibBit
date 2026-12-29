@@ -20,6 +20,7 @@ set(sources
     RecentPeak.cpp
     ReverbEffect.cpp
     RoundsInSong.cpp
+    TremoloEffect.cpp
     TubeDriveEffect.cpp
     Tubes.cpp
     WatchedPieces.cpp
@@ -43,6 +44,7 @@ set(tests
     tests/PeaksBetweenTest.cpp
     tests/PumperEffectTest.cpp
     tests/ReverbEffectTest.cpp
+    tests/TremoloEffectTest.cpp
     tests/TubeDriveEffectTest.cpp
     tests/WatchedCompressorTest.cpp
     tests/WatchedPlacesTest.cpp
