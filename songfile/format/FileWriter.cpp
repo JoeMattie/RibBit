@@ -58,8 +58,11 @@ int versionFor(const Effect& effect)
 {
     if (std::holds_alternative<Reverb>(effect))
         return reverbVersion;
-    if (const auto* filter = std::get_if<TrackFilter>(&effect))
+    if (const auto* filter = std::get_if<TrackFilter>(&effect)) {
+        if (filter->slope != TrackFilter{}.slope)
+            return filterSlopeVersion;
         return filter->gain == TrackFilter{}.gain ? filterVersion : filterGainVersion;
+    }
     if (const auto* compressor = std::get_if<Compressor>(&effect)) {
         const bool isAsBefore =
             compressor->mix == Compressor{}.mix && compressor->sidechain == Compressor{}.sidechain;
@@ -383,6 +386,8 @@ void FileWriter::writeEffect(const TrackFilter& filter)
         json.name("gain");
         json.number(filter.gain.value() / 2.0);
     }
+    if (filter.slope != TrackFilter{}.slope) // The same.
+        whole("slope", decibelsPerOctave(filter.slope));
     json.endObject();
 }
 

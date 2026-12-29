@@ -58,7 +58,7 @@ void FilterEffect::follow(const HeardFilter& wanted, const Amounts& amounts)
 void FilterEffect::arrive()
 {
     for (SmoothGain* value :
-        {&tuning, &damping, &inputGain, &outputGain, &typeShares[0], &typeShares[1], &typeShares[2]})
+        {&tuning, &damping, &inputGain, &outputGain, &typeShares[0], &typeShares[1], &typeShares[2], &steepness})
         value->arrive();
     for (SmoothGain& amount : amountOf)
         amount.arrive();
@@ -95,6 +95,7 @@ void FilterEffect::set(const HeardFilter& wanted)
     outputGain.follow({std::pow(10.0f, decibels.now / 20), decibels.slides}, moveFrames);
     for (std::size_t type = 0; type < typeShares.size(); ++type)
         typeShares[type].moveTo(type == static_cast<std::size_t>(wanted.type) ? 1.0f : 0.0f, moveFrames);
+    steepness.moveTo(wanted.slope == TrackFilter::Slope::of24 ? 1.0f : 0.0f, moveFrames);
 }
 
 void FilterEffect::letThrough(const TrackBlocks& tracks, SoundToScreen screen)
@@ -167,7 +168,10 @@ void FilterEffect::filter(Lanes& sounds, const Lanes& shares)
     const float lowShare = typeShares[0].next();
     const float bandShare = typeShares[1].next();
     const float highShare = typeShares[2].next();
+    if (isUsed(steepness))
+        return filterTwice(sounds, shares, g, k, {gain, louder, lowShare, bandShare, highShare}, steepness.next());
 
+    auto& [first, second] = memory;
     for (std::size_t lane = 0; lane < sounds.size(); ++lane) {
         const float driven = gain * sounds[lane];
         const float band = open * (first[lane] + g * (driven - second[lane]));
@@ -186,24 +190,69 @@ void FilterEffect::filter(Lanes& sounds, const Lanes& shares)
     }
 }
 
+/// The same with 24 dB per octave, or on the way there or back. `steep` is how much of the second filter is heard.
+void FilterEffect::filterTwice(
+    Lanes& sounds, const Lanes& shares, float g, float k, const Outputs& outputs, float steep)
+{
+    const DampingOfTwo both(k);
+    const float firstK = std::lerp(k, both.first, steep);
+    const float firstOpen = 1 / (1 + g * (g + firstK));
+    const float secondOpen = 1 / (1 + g * (g + both.second));
+    // The processor does several lanes at once only with copies, because nothing else can overlap with them.
+    Memory once = memory, twice = memoryOfSecond;
+    Lanes heard = sounds;
+    for (std::size_t lane = 0; lane < heard.size(); ++lane) {
+        const auto next = [&](float in, Memory& held, float damped, float open) {
+            const float band = open * (held.first[lane] + g * (in - held.second[lane]));
+            const float low = held.second[lane] + g * band;
+            const float high = in - damped * band - low;
+            held.first[lane] = 2 * band - held.first[lane];
+            held.second[lane] = 2 * low - held.second[lane];
+            return low * outputs.low + band * outputs.band + high * outputs.high;
+        };
+        const float driven = outputs.before * heard[lane];
+        const float gentle = next(driven, once, firstK, firstOpen);
+        const float steeper = next(gentle, twice, both.second, secondOpen);
+        const float filtered = outputs.after * (gentle + steep * (steeper - gentle));
+        heard[lane] += shares[lane] * (filtered - heard[lane]);
+
+        // As in filter().
+        const float heldOnce = std::max(std::abs(once.first[lane]), std::abs(once.second[lane]));
+        const float heldTwice = std::max(std::abs(twice.first[lane]), std::abs(twice.second[lane]));
+        const float loudest = std::max(std::max(std::abs(driven), heldOnce), heldTwice);
+        const bool goesOn = shares[lane] != 0 && outputs.after * loudest >= silence;
+        const bool goesOnTwice = goesOn && steep != 0;
+        once.first[lane] = goesOn ? once.first[lane] : 0.0f;
+        once.second[lane] = goesOn ? once.second[lane] : 0.0f;
+        twice.first[lane] = goesOnTwice ? twice.first[lane] : 0.0f;
+        twice.second[lane] = goesOnTwice ? twice.second[lane] : 0.0f;
+    }
+    sounds = heard;
+    memory = once;
+    memoryOfSecond = twice;
+}
+
 bool FilterEffect::isMoving() const
 {
     const auto isStill = [](const SmoothGain& value) { return value.isStill(); };
-    return !(tuning.isStill() && damping.isStill() && inputGain.isStill() && outputGain.isStill()
+    return !(tuning.isStill() && damping.isStill() && inputGain.isStill() && outputGain.isStill() && steepness.isStill()
         && std::ranges::all_of(typeShares, isStill) && std::ranges::all_of(amountOf, isStill));
 }
 
 void FilterEffect::turnDown(const std::array<float, trackCount>& gains)
 {
-    for (Lanes* half : {&first, &second})
+    for (Lanes* half : {&memory.first, &memory.second, &memoryOfSecond.first, &memoryOfSecond.second})
         for (std::size_t lane = 0; lane < half->size(); ++lane)
             (*half)[lane] *= gains[lane / 2];
 }
 
 bool FilterEffect::isSilent() const
 {
-    const auto isNothing = [](float value) { return value == 0; };
-    return std::ranges::all_of(first, isNothing) && std::ranges::all_of(second, isNothing);
+    const auto holdsNothing = [](const Memory& held) {
+        const auto isZero = [](float value) { return value == 0; };
+        return std::ranges::all_of(held.first, isZero) && std::ranges::all_of(held.second, isZero);
+    };
+    return holdsNothing(memory) && holdsNothing(memoryOfSecond);
 }
 
 } // namespace iconsequence

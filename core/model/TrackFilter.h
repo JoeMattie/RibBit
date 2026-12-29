@@ -21,13 +21,22 @@ struct TrackFilter {
         high
     };
 
+    /// How much quieter a tone gets with each octave, in decibels.
+    enum class Slope { of12, of24 };
+
     Type type = Type::low;
     Cutoff cutoff{1000};
     Resonance resonance{20}; ///< Boosts the tones at the cutoff, up to a whistle.
     FilterGain gain{0};      ///< Makes up for what the filter takes away.
+    Slope slope = Slope::of12;
     bool isOn = true;
 
     friend bool operator==(const TrackFilter&, const TrackFilter&) = default;
 };
+
+constexpr int decibelsPerOctave(TrackFilter::Slope slope)
+{
+    return slope == TrackFilter::Slope::of24 ? 24 : 12;
+}
 
 } // namespace iconsequence

@@ -1124,6 +1124,12 @@ TEST_CASE("nothing that happens to a filter clicks")
         {"cutoff up", turn([](TrackFilter& filter) { filter.cutoff = Cutoff{Cutoff::highest}; })},
         {"cutoff down", turn([](TrackFilter& filter) { filter.cutoff = Cutoff{Cutoff::lowest}; })},
         {"resonance", turn([](TrackFilter& filter) { filter.resonance = Resonance{100}; })},
+        {"24 dB", turn([](TrackFilter& filter) { filter.slope = TrackFilter::Slope::of24; })},
+        {"24 dB and back", [&](Tape& tape) {
+             turn([](TrackFilter& filter) { filter.slope = TrackFilter::Slope::of24; })(tape);
+             tape.recordSeconds(stepSeconds);
+             turn([](TrackFilter&) {})(tape);
+         }},
         {"taken out", edit([](Song& edited) { edited.effects[1] = NoEffect{}; })},
         {"off and on", [&](Tape& tape) {
              turn([](TrackFilter& filter) { filter.isOn = false; })(tape);

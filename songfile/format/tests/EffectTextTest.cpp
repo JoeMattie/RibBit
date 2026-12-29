@@ -141,6 +141,16 @@ TEST_CASE("the preset of a filter has the new number only with a Gain, and an ol
     CHECK(numberIn(textOf({"Deep", TrackFilter{.gain = FilterGain{1}}})) == filterGainVersion);
 }
 
+TEST_CASE("the preset of a filter keeps its 24 dB, and says nothing of 12 dB")
+{
+    const NamedEffect steep{"Steep", TrackFilter{.slope = TrackFilter::Slope::of24}};
+    const std::string text = textOf(steep);
+    CHECK(text.find("\"slope\": 24") != std::string::npos);
+    CHECK(text.find("\"formatVersion\": " + std::to_string(filterSlopeVersion) + ",") != std::string::npos);
+    CHECK(opened(text).preset == steep);
+    CHECK(textOf({"Steep", TrackFilter{}}).find("\"slope\"") == std::string::npos);
+}
+
 TEST_CASE("the preset of a compressor has its Mix but not its Sidechain, and an older one without Mix has 100%")
 {
     constexpr CompressorSidechain kick{1};

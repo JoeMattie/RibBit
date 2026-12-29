@@ -49,6 +49,7 @@ struct HeardFilter {
     HeardValue cutoff;
     HeardValue resonance;
     HeardValue gain; ///< In decibels.
+    TrackFilter::Slope slope = TrackFilter::Slope::of12;
     bool isOn = true;
 
     friend bool operator==(const HeardFilter&, const HeardFilter&) = default;

@@ -202,6 +202,7 @@ HeardFilter asHeard(const TrackFilter& filter)
         .cutoff = valueOf(filter.cutoff),
         .resonance = valueOf(filter.resonance),
         .gain = halvesOf(filter.gain),
+        .slope = filter.slope,
         .isOn = filter.isOn};
 }
 

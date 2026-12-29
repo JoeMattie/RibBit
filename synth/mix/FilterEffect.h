@@ -10,6 +10,20 @@
 
 namespace iconsequence {
 
+/// With 24 dB per octave, a second filter follows the first one. Between them, they share the resonance so that a tone
+/// at the cutoff is exactly as loud as with 12 dB, and the peak there is about as wide. A pedal draws its curve with
+/// this too. `damping` is that of the one filter with 12 dB, 1 / Q.
+struct DampingOfTwo {
+    explicit constexpr DampingOfTwo(float damping) : first(1 + firstAtRest * damping), second(damping / first) {}
+
+    float first;
+    float second;
+
+private:
+    /// Without any resonance, both together are as flat as can be (a Butterworth filter of the 4th order).
+    static constexpr float firstAtRest = 0.59945f;
+};
+
 /// The sound of a TrackFilter. Each track goes through it by itself, and what goes through is no longer heard
 /// without it. Safe on the sound thread.
 class FilterEffect {
@@ -43,11 +57,22 @@ private:
     /// One value for each side of each track.
     using Lanes = std::array<float, 2 * trackCount>;
 
+    /// What the two halves of a filter remember of the sound so far.
+    struct Memory {
+        Lanes first{};
+        Lanes second{};
+    };
+    /// What a sound is multiplied by before and after the filter, and how much of each Type is heard.
+    struct Outputs {
+        float before, after, low, band, high;
+    };
+
     void moveTo(const Amounts& amounts);
     void set(const HeardFilter& filter);
     void letThrough(const TrackBlocks& tracks, std::size_t start, std::size_t frames, SoundToScreen screen);
     bool isMoving() const;
     void filter(Lanes& sounds, const Lanes& shares);
+    void filterTwice(Lanes& sounds, const Lanes& shares, float g, float k, const Outputs& outputs, float steep);
 
     double sampleRate;
     int moveFrames;
@@ -62,10 +87,10 @@ private:
     SmoothGain inputGain;
     SmoothGain outputGain; ///< The Gain of the filter, no longer in decibels.
     std::array<SmoothGain, 3> typeShares; ///< How much of each Type is heard, because a switch would click.
+    SmoothGain steepness;                 ///< From 0 with 12 dB per octave to 1 with 24 dB.
 
-    // What the two halves of the filter remember of the sound so far.
-    Lanes first{};
-    Lanes second{};
+    Memory memory;
+    Memory memoryOfSecond; ///< It rests with 12 dB, and holds nothing then.
 };
 
 } // namespace iconsequence

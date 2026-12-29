@@ -256,6 +256,7 @@ void fillAtRandom(Dice& dice, std::span<Effect> effects)
                 .cutoff = Cutoff(dice.from(Cutoff::lowest, Cutoff::highest)),
                 .resonance = Resonance(dice.from(Resonance::lowest, Resonance::highest)),
                 .gain = FilterGain(dice.from(FilterGain::lowest, FilterGain::highest)),
+                .slope = static_cast<TrackFilter::Slope>(dice.from(0, 1)),
                 .isOn = dice.oneIn(2)};
         else if (dice.oneIn(2))
             effect = Compressor{

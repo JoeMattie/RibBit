@@ -245,7 +245,8 @@ TEST_CASE("a song with a filter opens, and is written back as it is, with each t
         const OpenedSong song = opened(text);
         CHECK_FALSE(song.report.keepOriginal());
         CHECK(withoutAppVersion(textOfSong(song.song)) == withoutAppVersion(text));
-        CHECK(song.song.effects[7] == Effect{TrackFilter{type, Cutoff{2345}, Resonance{67}, FilterGain{0}, false}});
+        CHECK(song.song.effects[7]
+            == Effect{TrackFilter{.type = type, .cutoff = Cutoff{2345}, .resonance = Resonance{67}, .isOn = false}});
     }
 }
 
@@ -270,7 +271,8 @@ TEST_CASE("the settings of a filter that another program has written wrong are r
         CHECK(song.song.effects[7] == Effect{expected});
         CHECK(song.report.repairs.kept() == Lines{"FX 8: " + name});
     };
-    const TrackFilter good{TrackFilter::Type::band, Cutoff{2345}, Resonance{67}, FilterGain{0}, false};
+    const TrackFilter good{
+        .type = TrackFilter::Type::band, .cutoff = Cutoff{2345}, .resonance = Resonance{67}, .isOn = false};
     TrackFilter usualType = good;
     usualType.type = TrackFilter::Type::low;
     check("\"type\": \"band\"", "\"type\": \"comb\"", "type", usualType);
@@ -285,6 +287,8 @@ TEST_CASE("the settings of a filter that another program has written wrong are r
     loudest.gain = FilterGain{FilterGain::highest};
     check("\"resonance\": 67", "\"resonance\": 67, \"gain\": 30", "gain", loudest);
     check("\"resonance\": 67", "\"resonance\": 67, \"gain\": \"loud\"", "gain", good);
+    check("\"resonance\": 67", "\"resonance\": 67, \"slope\": 36", "slope", good);
+    check("\"resonance\": 67", "\"resonance\": 67, \"slope\": \"steep\"", "slope", good);
 }
 
 TEST_CASE("an effect gets a newer number only for what older apps do not know of it, wherever it stands")
@@ -292,7 +296,9 @@ TEST_CASE("an effect gets a newer number only for what older apps do not know of
     CHECK(filterGainVersion > groupEffectsVersion); // Releases without them read up to this one.
     CHECK(louderTubeDriveVersion > groupEffectsVersion);
     CHECK(sidechainVersion > eqTypesVersion);
-    CHECK(songFile.version >= std::max({filterGainVersion, louderTubeDriveVersion, sidechainVersion}));
+    CHECK(filterSlopeVersion > sidechainVersion);
+    CHECK(songFile.version
+        >= std::max({filterGainVersion, louderTubeDriveVersion, sidechainVersion, filterSlopeVersion}));
     const auto check = [](const Effect& effect, int number, bool isNew) {
         const Song plain = opened(test::sampleSong()).song;
         for (int rack = 0; rack < 3; ++rack) {
@@ -310,6 +316,8 @@ TEST_CASE("an effect gets a newer number only for what older apps do not know of
     };
     check(TrackFilter{.gain = FilterGain{1}}, filterGainVersion, true);
     check(TrackFilter{}, filterGainVersion, false);
+    check(TrackFilter{.slope = TrackFilter::Slope::of24}, filterSlopeVersion, true);
+    check(TrackFilter{.gain = FilterGain{1}}, filterSlopeVersion, false);
     check(TubeDrive{.volume = TubeDriveVolume{25}}, louderTubeDriveVersion, true);
     check(TubeDrive{.volume = TubeDriveVolume{24}}, louderTubeDriveVersion, false);
     check(Compressor{.mix = CompressorMix{99}}, sidechainVersion, true);
