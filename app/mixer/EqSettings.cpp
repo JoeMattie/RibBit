@@ -72,6 +72,24 @@ EffectSetting frequencyOfBand(const char* id)
     return setting;
 }
 
+// Which tones a band changes, such as "the tones below 80 Hz".
+template <size_t number>
+juce::String tonesOf(const EqBand& band)
+{
+    const auto* where = band.type == EqBand::Type::bell ? "around " : number == 0 ? "below " : "above ";
+    return "the tones " + juce::String(where) + hertzText(band.frequency.value());
+}
+
+// A Pass has no Gain, so its tooltip ends with what a person can do instead.
+template <size_t number>
+juce::String gainExplained(const Effect& effect, const char* insteadOnPass)
+{
+    const auto& band = bandIn<number>(effect);
+    if (band.type != EqBand::Type::pass)
+        return "Makes " + tonesOf<number>(band) + " louder or quieter.";
+    return "Takes away " + tonesOf<number>(band) + ". A band on Pass has no Gain. " + insteadOnPass;
+}
+
 template <size_t number>
 EffectSetting gainOfBand(const char* id)
 {
@@ -84,6 +102,9 @@ EffectSetting gainOfBand(const char* id)
                           [](Effect& effect, int amount) { bandIn<number>(effect).gain = EqGain{amount}; },
                           [](int amount) { return gainText(EqGain{amount}); }};
     setting.counts = [](const Effect& effect) { return bandIn<number>(effect).type != EqBand::Type::pass; };
+    setting.explanationNow = [](const Effect& effect) {
+        return gainExplained<number>(effect, "Shelf and Bell have one.");
+    };
     return setting;
 }
 
@@ -151,6 +172,9 @@ EffectRow gainOnPedal(const char* name)
     setting.name = name;
     setting.exactText = [](const Effect& effect) {
         return bandIn<number>(effect).type == EqBand::Type::pass ? nameOf(EqBand::Type::pass) : juce::String{};
+    };
+    setting.explanationNow = [](const Effect& effect) {
+        return gainExplained<number>(effect, "Edit changes the kind of the band.");
     };
     return {{setting}};
 }

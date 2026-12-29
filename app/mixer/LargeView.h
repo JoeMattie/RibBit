@@ -36,6 +36,8 @@ public:
     virtual void forgetInput() = 0;       // Forgets a drag. For another song, or when the view closes.
     virtual void moveWithSound() = 0;     // Called for each picture while it is open.
 
+    std::function<bool(std::string_view)> isInNote; // Whether that note changes what has this EffectSetting::id.
+
     std::function<void(const EffectButton&)> onPress;
     std::function<void()> beforePress; // For a last call of show().
 
