@@ -30,6 +30,9 @@ public:
 
     // Whether the names of the places lead to their effects. They need to only while not all of these are in view.
     void linkNames(bool);
+    // Of any rack, by its name beside the sends or by its place above a fader. Empty where no place is in view.
+    std::optional<int> placeAt(juce::Point<int>);
+    void showDrag(const DraggedEffect*); // Null when it is over.
     std::optional<int> nameWithFocus() const; // Its place, from 0.
     void showRack(Rack); // The column whose effects stand on the shelf gets a frame. FX 1 to 8 have none.
     std::function<void(int place)> onShowEffect = [](int) {}; // Of any rack.
@@ -54,6 +57,9 @@ private:
     void showWhereToDrag();
     int topOfOutlines() const; // Below a picture, they begin with the names of the tracks.
     int topOfName(int place) const;
+    juce::Rectangle<int> areaOfName(int place) const;
+    bool isNameShown(int place) const { return picture == nullptr || place == placeOfPicture; }
+    void drawName(juce::Graphics&, int place) const;
     juce::Rectangle<int> frame() const; // Empty for FX 1 to 8.
     void drawOutline(juce::Graphics&, int row) const;
     void placeLinks();
@@ -69,6 +75,7 @@ private:
     std::array<bool, effectPlaceCount> isPlaceUsed{};
     juce::Component* picture = nullptr;
     int placeOfPicture = 0;
+    std::optional<DraggedEffect> dragged;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(MixerBoard)
 };

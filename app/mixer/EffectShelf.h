@@ -29,6 +29,7 @@ struct RackOnShelf {
 // It outlives the mixer, which is made anew each time that it opens.
 struct SongOnShelf {
     std::map<Rack, RackOnShelf> racks;
+    EffectIdentities effects; // Whose the next two are. They go along when an effect moves.
     std::array<std::optional<LastPreset>, allEffectPlaceCount> lastPresets{}; // See EffectPresets::inUse().
     std::array<int, allEffectPlaceCount> chosenBands{};                       // Of an EQ, from 0. The pedal shows it.
 };
@@ -66,6 +67,7 @@ public:
     {
         return isVisible() && card.isVisible() && getViewArea().intersects(card.getBounds());
     }
+    juce::Image pictureOf(size_t place); // Of a whole pedal, also of one that is not in view or in another rack.
     int position() const { return getViewPositionX(); }
     void slideTo(int position); // Or as far as there is something. It can come before the shelf has a size.
     void glideTo(size_t place); // Takes a moment, so that the eye can follow. It ends with all of it in view.

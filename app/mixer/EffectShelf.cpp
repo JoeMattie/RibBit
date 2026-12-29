@@ -178,6 +178,14 @@ PlacesOnShelf EffectShelf::placesNow() const
     return placesOnShelf(widths, getWidth());
 }
 
+juce::Image EffectShelf::pictureOf(size_t place)
+{
+    auto& card = *cards[place];
+    if (const auto* kind = kindOf(shown[place]); kind != nullptr && !isInRack(place))
+        card.setSize(widthIn(rackOf(static_cast<int>(place)), *kind), row.getHeight());
+    return card.createComponentSnapshot(card.getLocalBounds());
+}
+
 void EffectShelf::resized()
 {
     Viewport::resized();

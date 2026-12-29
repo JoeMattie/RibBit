@@ -1,5 +1,6 @@
 #include "MixerPanel.h"
 #include "../synth/ToText.h"
+#include "core/edit/MoveEffect.h"
 
 namespace iconsequence {
 
@@ -113,6 +114,8 @@ MixerPanel::MixerPanel(AppContext& contextToUse, mixer::ShelfPositions& position
             places->beforePutIn = [this] { showSong(); }; // The news of a change may still be on its way.
             places->onPutIn = [this](int place, const Effect& effect) { putIntoStrip(place, effect); };
         }
+    drag.onMove = [this](const mixer::DraggedEffect* effect) { showDrag(effect); };
+    drag.onDrop = [this](int from, int to) { drop(from, to); };
     effectBar.onGoTo = [this](int place) {
         if (place == openEffect.place()) // With the arrows, the list goes along.
             showPresets(false);
@@ -728,6 +731,75 @@ void MixerPanel::putIntoStrip(int place, const Effect& effect)
         cards[place]->grabKeyboardFocus();
 }
 
+std::optional<mixer::DraggedEffect> MixerPanel::pickUp(int place)
+{
+    showSong(); // The news of a change from elsewhere may still be on its way.
+    const auto& song = context.editor.song();
+    if (mixer::kindOf(effectIn(song, place)) == nullptr)
+        return {};
+    draggedIdentity = song.effectIdentities.value.at(static_cast<size_t>(place));
+    mixer::DraggedEffect effect{.from = place, .name = mixer::shortNameOf(effectIn(song, place))};
+    for (int to = 0; to < allEffectPlaceCount; ++to)
+        effect.takes.at(static_cast<size_t>(to)) = to != place && checkEffectMove(song, place, to).ok();
+    return effect;
+}
+
+void MixerPanel::showDrag(const mixer::DraggedEffect* effect)
+{
+    board.showDrag(effect);
+    for (int place = 0; place < cards.size(); ++place)
+        cards[place]->setAlpha(effect != nullptr && effect->from == place ? mixer::alphaOfOldPlace : 1.0f);
+}
+
+/// The shelf keeps the rack that it shows, so that a person can go on with the next effect of it.
+void MixerPanel::drop(int from, int to)
+{
+    // While a finger holds the grid, a second one must not change the song.
+    const bool isFree = !context.workspace.isGridHeld() && !context.workspace.refusesWhileArmed();
+    const bool isMoved = isFree && context.workspace.change(moveEffect(from, to));
+    showSong();
+    if (!isMoved)
+        return;
+    touch(to);
+    if (rackOf(to) == shelf.rack())
+        shelf.glideTo(static_cast<size_t>(to));
+}
+
+/// A key can undo what has brought the effect here.
+void MixerPanel::stopDragOfAnother()
+{
+    const auto& song = context.editor.song();
+    const auto& effect = drag.dragged();
+    if (effect && (song.effectIdentities.value.at(static_cast<size_t>(effect->from)) != draggedIdentity
+                   || mixer::kindOf(effectIn(song, effect->from)) == nullptr))
+        drag.stop();
+}
+
+/// The song has the settings, and only the screen knows these: the last preset that it has named, the band on the
+/// pedal, and the large view.
+void MixerPanel::followMovedEffects()
+{
+    auto& onScreen = positions[shownSong];
+    auto placeOfView = open ? std::optional{open->place} : std::nullopt;
+    bool hasMoved = false;
+    followEffects(onScreen.effects, context.editor.song().effectIdentities, [&](int one, int other) {
+        const auto first = static_cast<size_t>(one), second = static_cast<size_t>(other);
+        std::swap(onScreen.lastPresets.at(first), onScreen.lastPresets.at(second));
+        std::swap(onScreen.chosenBands.at(first), onScreen.chosenBands.at(second));
+        if (placeOfView == one || placeOfView == other)
+            placeOfView = placeOfView == one ? other : one;
+        hasMoved = true;
+    });
+    if (!hasMoved)
+        return;
+    for (int place = 0; place < cards.size(); ++place)
+        cards[place]->chooseBand(bandShownAt(place));
+    if (open && placeOfView != open->place) {
+        closeLargeView();
+        openLargeView(*placeOfView);
+    }
+}
+
 /// Moves that follow each other quickly are one step to undo, as long as they are of the same slider.
 void MixerPanel::beginOrGoOn(const juce::Component& slider)
 {
@@ -828,6 +900,7 @@ void MixerPanel::showSong()
             open->view.forgetInput();
     }
     if (isOtherSong) {
+        drag.stop();
         closeLargeView(); // The shelf still belongs to the song before.
         shownSong = song.identity.value;
         showPresets(false);
@@ -844,6 +917,8 @@ void MixerPanel::showSong()
         showHeldBack();
         tones.rest();
     }
+    stopDragOfAnother();
+    followMovedEffects();
     closeLargeViewUnlessItFits(context.editor.song());
     board.findUsedPlaces(context.editor.song());
     board.show(song);

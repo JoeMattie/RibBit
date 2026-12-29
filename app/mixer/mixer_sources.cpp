@@ -7,6 +7,7 @@
 #include "EffectCard.cpp"
 #include "EffectControls.cpp"
 #include "EffectDefaults.cpp"
+#include "EffectDrag.cpp"
 #include "EffectPresetList.cpp"
 #include "EffectPresets.cpp"
 #include "EffectSettings.cpp"
