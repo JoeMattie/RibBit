@@ -14,7 +14,7 @@ constexpr float neverSquashed = 1.0f;
 const juce::Identifier warningProperty{"warning"};
 const juce::Identifier smallWordsProperty{"smallWords"};
 const juce::Identifier freeAtRightProperty{"freeAtRight"};
-const juce::Identifier marginProperty{"marginAboveAndBelow"};
+const juce::Identifier marginsProperty{"margins"};
 
 // Both ship with their system, so there is no font to download or license.
 juce::String systemFontName()
@@ -198,8 +198,23 @@ void setFreeAtRight(juce::TextButton& button, int width)
 
 void setMarginsAboveAndBelow(juce::TextButton& button, int margin)
 {
-    button.getProperties().set(marginProperty, margin);
+    setMargins(button, {margin, 0, margin, 0});
+}
+
+void setMargins(juce::TextButton& button, juce::BorderSize<int> margins)
+{
+    button.getProperties().set(marginsProperty, juce::Array<juce::var>{margins.getTop(), margins.getLeft(),
+                                                                      margins.getBottom(), margins.getRight()});
     button.repaint();
+}
+
+juce::Rectangle<int> drawnPart(const juce::Button& button)
+{
+    const auto* margins = button.getProperties()[marginsProperty].getArray();
+    if (margins == nullptr)
+        return button.getLocalBounds();
+    const auto margin = [margins](int side) { return static_cast<int>(margins->getReference(side)); };
+    return juce::BorderSize<int>{margin(0), margin(1), margin(2), margin(3)}.subtractedFrom(button.getLocalBounds());
 }
 
 void drawPlaceholder(juce::Graphics& g, juce::Rectangle<int> bounds, const juce::String& title,
@@ -286,8 +301,7 @@ juce::Font AppLookAndFeel::getLabelFont(juce::Label& label)
 void AppLookAndFeel::drawButtonBackground(juce::Graphics& g, juce::Button& button, const juce::Colour& fill,
                                           bool isHovered, bool isPressed)
 {
-    const auto drawn = button.getLocalBounds().reduced(0, button.getProperties()[marginProperty]);
-    drawButtonBody(g, button, drawn, fill, hasWarning(button) ? colour::warning : colour::outline,
+    drawButtonBody(g, button, drawnPart(button), fill, hasWarning(button) ? colour::warning : colour::outline,
                    isHovered, isPressed);
 }
 
@@ -313,7 +327,7 @@ void drawButtonBody(juce::Graphics& g, const juce::Button& button, juce::Rectang
 void AppLookAndFeel::drawButtonText(juce::Graphics& g, juce::TextButton& button, bool, bool)
 {
     const auto isOn = button.getToggleState();
-    auto area = button.getLocalBounds().reduced(button.getProperties()[smallWordsProperty] ? 3 : 6, 2);
+    auto area = drawnPart(button).reduced(button.getProperties()[smallWordsProperty] ? 2 : 6, 2);
 
     const auto usual = button.findColour(isOn ? juce::TextButton::textColourOnId : juce::TextButton::textColourOffId);
     g.setColour((hasWarning(button) ? colour::warning : usual).withMultipliedAlpha(button.isEnabled() ? 1.0f : 0.6f));

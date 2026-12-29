@@ -46,7 +46,8 @@ public:
     static int mostDelayFrames(double sampleRate);
 
     /// Changes `sound` where it is. `stepFrames` is the length of a step now, also while the song is stopped. `place`
-    /// is for the pumpers, as in EffectRack::filter(). On the screen, the places of a chain count on after the rack.
+    /// is for the pumpers and tremolos, as in EffectRack::filter(). On the screen, the places of a chain count on after
+    /// the rack.
     void letThrough(StereoBlock sound,
         const HeardChain& wanted,
         double stepFrames,
@@ -75,7 +76,7 @@ public:
     /// Whether anything can still come without new sound.
     bool isRinging() const;
     bool isSilent() const;
-    /// The same, and each compressor, pumper and maximizer has let go completely, and each gate is shut.
+    /// The same, and nothing here goes on after the last sound. See EffectRack::isAtRest().
     bool isAtRest() const;
 
 private:
