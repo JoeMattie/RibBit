@@ -122,7 +122,7 @@ TEST_CASE("every setting of the effects and how much goes through them is change
         {"delay", "1"}, {"gate", "2"}, {"reverb", "3"}, {"eq", "4"}, {"compressor", "5"}, {"pumper", "6"},
         {"tube_drive", "7"}, {"filter", "8"}};
     for (const EffectControl& control : effectControls()) {
-        if (control.kind == "maximizer") // Only Master can have one.
+        if (!places.contains(control.kind)) // The next test has it on Master.
             continue;
         const std::string place = places.at(control.kind);
         const int now = control.valueIn(song.effects[std::stoul(place) - 1]).value();
@@ -143,7 +143,8 @@ TEST_CASE("every setting of the effects of Master changes on the first sample of
     const std::vector<Effect> effects{Delay{}, Reverb{}, eq, Compressor{.threshold = CompressorThreshold{-30}},
         Pumper{.speed = PumperSpeed{35}, .shape = PumperShape{20}, .shift = PumperShift{20}}, TrackFilter{},
         Maximizer{.loudness = MaximizerLoudness{40}},
-        TubeDrive{.tone = TubeDriveTone{90}, .volume = TubeDriveVolume{6}}, Gate{}};
+        TubeDrive{.tone = TubeDriveTone{90}, .volume = TubeDriveVolume{6}}, Gate{},
+        Tremolo{.speed = TremoloSpeed{35}, .shape = TremoloShape{60}}};
     int count = 0;
     int heard = 0;
     for (std::size_t number = 0; number < effects.size(); ++number) {
@@ -167,7 +168,7 @@ TEST_CASE("every setting of the effects of Master changes on the first sample of
         count += static_cast<int>(all.size());
     }
     CHECK(count == static_cast<int>(effectControlCount));
-    CHECK(heard == count - 2); // As in the rack.
+    CHECK(heard == count - 3); // As in the rack. A tremolo has two kinds of Speed, too.
 }
 
 TEST_CASE("a note makes a band of an EQ a Pass, a Shelf or a Bell, and each sounds as if a hand had done it")

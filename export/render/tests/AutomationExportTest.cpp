@@ -130,12 +130,15 @@ TEST_CASE("a file has the same samples as playback when automation notes change 
         song.tracks[1].sends[4] = Volume{100};
         song.effects[5] = Eq{};
         song.tracks[0].sends[5] = Volume{100};
-        change(song, {2, 0}, {{"effect.2.delay.repeats", 80.0}, {"effect.5.filter.cutoff", 300.0}});
+        song.effects[6] = Tremolo{.steps = TremoloSteps{3}};
+        song.tracks[0].sends[6] = Volume{100};
+        change(song, {2, 0}, {{"effect.2.delay.repeats", 80.0}, {"effect.5.filter.cutoff", 300.0},
+                              {"effect.7.tremolo.depth", 10.0}});
         change(song, {0, 1}, {{"effect.6.eq.band.3.gain", 18.0}});
         change(song, {0, 5}, {{"effect.6.eq.band.3.frequency", 4000.0}});
         song.patterns[0].automation[{0, 5}].glide = true;
         change(song, {2, 6}, {{"effect.2.delay.volume", 100.0}, {"effect.5.filter.cutoff", 5000.0},
-                              {"effect.5.filter.type", std::string("band")}});
+                              {"effect.5.filter.type", std::string("band")}, {"effect.7.tremolo.depth", 100.0}});
         song.patterns[0].automation[{2, 6}].glide = true;
     }
     SUBCASE("and settings of effects on Master")

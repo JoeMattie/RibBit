@@ -193,6 +193,8 @@ TEST_CASE("a song whose notes change sends or effects gets the number of that, s
             wanted = tubeDriveVersion;
         if (control.kind == "gate")
             wanted = gateVersion;
+        if (control.kind == "tremolo")
+            wanted = tremoloVersion;
         if (control.kind == "maximizer")
             wanted = maximizerVersion;
         CHECK(numberOf(name, control.stored(control.highest)) == wanted);
@@ -320,6 +322,8 @@ TEST_CASE("wrong values are moved into range, and a change that makes no sense i
              {R"("effect.3.eq.band.2.gain": "bell")", {}},
              {R"("effect.3.gate.threshold": -60.6)", {{"effect.3.gate.threshold", -60.0}}},
              {R"("effect.3.gate.hold_ms": 5)", {{"effect.3.gate.hold_ms", 10.0}}},
+             {R"("effect.3.tremolo.speed_hz": 20.6)", {{"effect.3.tremolo.speed_hz", 20.0}}},
+             {R"("effect.3.tremolo.stereo": -1)", {{"effect.3.tremolo.stereo", 0.0}}},
              {R"("effect.3.delay.left": "2_steps")", {}},
              {R"("effect.3.filter.on": 1)", {}},
              {R"("instrument.1.cutoff": "loud")", {}},
