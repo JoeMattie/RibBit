@@ -102,9 +102,9 @@ struct Song {
     /// Not saved, and left out of ==.
     Uncompared<std::optional<Identity>> trackLockSwitch;
 
-    /// Which preset somebody chose last for each effect, so that its name stays after a slider has moved. The rack and
-    /// Master are counted in one row, see allEffectPlaceCount. Empty as long as nobody has chosen one for the effect
-    /// that is there. Not saved, and left out of ==, but Undo brings it back.
+    /// Which preset somebody chose last for each effect, so that its name stays after a slider has moved. The
+    /// places count as in Racks.h. Empty as long as nobody has chosen one for the effect that is there. Not saved, and
+    /// left out of ==, but Undo brings it back.
     Uncompared<std::array<std::optional<Identity>, allEffectPlaceCount>> effectPresets;
 
     /// Only right in a song that has just been read or goes to be written. In between, kept sounds get other names, and
