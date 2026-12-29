@@ -8,6 +8,7 @@
 #include "WantsDrawing.h"
 #include "core/edit/AutomationCommands.h"
 #include "look/Skins.h"
+#include "mixer/EffectNames.h"
 #include "mixer/pedals/BoardEq.h"
 #include "mixer/pedals/ConsoleFuzz.h"
 #include "mixer/pedals/GlassDelay.h"
@@ -22,6 +23,7 @@
 #include "mixer/pedals/StereoPumper.h"
 #include "mixer/pedals/TheBlack.h"
 #include "mixer/pedals/ToadFilter.h"
+#include "synth/instruments/Presets.h"
 #include "synth/mix/EqDesign.h"
 #include "synth/mix/FilterEffect.h"
 
@@ -38,12 +40,14 @@ struct PedalRig : test::MixerRig {
     {
         return test::find<PedalSlider>(*panel, place + " " + kind + " " + name);
     }
-    juce::Button& on() { return test::find(*panel, place + " on"); }
+    juce::Button& on() { return test::find(*panel, place + " " + nameOfSwitch); }
 
     void set(const Effect& effect)
     {
         const bool goesOnMaster = !canStandIn(effect, Rack::tracks);
         place = goesOnMaster ? "Master 1" : "FX 1";
+        const auto design = mixer::pedalOf(*mixer::kindOf(effect));
+        nameOfSwitch = design != nullptr && design->hasSwitchInParts ? mixer::bothNamesOf(*mixer::kindOf(effect)) : "on";
         REQUIRE(app.workspace.change(goesOnMaster ? setMasterEffect(0, effect) : setEffect(0, effect)));
         deliverChanges();
     }
@@ -68,7 +72,48 @@ struct PedalRig : test::MixerRig {
         app.engine.process(left.data(), right.data(), static_cast<int>(left.size()), aSecondAgo);
     }
 
-    juce::String place = "FX 1"; // Of the effect that was set last.
+    juce::String place = "FX 1", nameOfSwitch = "on"; // Of the effect that was set last.
+};
+
+// A song that plays through the pedal, with a picture after each 50 ms of made-up time.
+struct PlayingRig : PedalRig {
+    PlayingRig()
+    {
+        panel->clock = [this] { return now; };
+    }
+
+    // A kick after each so many steps goes into the pedal. Eight steps are a second.
+    void putKicks(int stepsApart)
+    {
+        Song song = app.editor.song();
+        const auto& presets = builtInPresets();
+        const auto kick = std::ranges::find(presets, "Kick", [](const Preset& each) { return each.sound.name; });
+        REQUIRE(kick != presets.end());
+        song.instruments[0] = kick->sound;
+        for (int step = 0; step < stepCount; step += stepsApart)
+            slotIn(song, 0, {2, step}) = Note{.instrument = InstrumentNumber{1}};
+        song.tracks[2].sends[0] = Volume{100};
+        REQUIRE(app.workspace.openSong(song).ok());
+        deliverChanges();
+    }
+    // In made-up time, or the pictures would come later after each other on a slow computer.
+    void playOn(int pictures = 1)
+    {
+        std::vector<float> left(2400), right(left.size());
+        for (int each = 0; each < pictures; ++each) {
+            app.engine.process(left.data(), right.data(), static_cast<int>(left.size()), now);
+            model.refreshHeardPlayhead();
+            look();
+        }
+        deliverChanges();
+    }
+    void look()
+    {
+        now += std::chrono::milliseconds{50};
+        test::letTimeGoBy(60);
+    }
+
+    LiveEngine::Clock::time_point now{std::chrono::seconds{1000}};
 };
 
 std::shared_ptr<const mixer::PedalDesign> changedFilter(void (*change)(mixer::PedalDesign&))
@@ -103,7 +148,9 @@ Difference between(const juce::Image& one, const juce::Image& other, int whatCou
     Difference found;
     for (int y = 0; y < one.getHeight(); ++y)
         for (int x = 0; x < one.getWidth(); ++x) {
-            const auto first = one.getPixelAt(x, y), second = other.getPixelAt(x, y);
+            // The colours as far as they are seen, so multiplied with the opacity. In a pixel that is nearly
+            // transparent, a rounding by one would otherwise be the difference between black and white.
+            const auto first = one.getPixelAt(x, y).getPixelARGB(), second = other.getPixelAt(x, y).getPixelARGB();
             const int difference = std::max({std::abs(first.getAlpha() - second.getAlpha()),
                                              std::abs(first.getRed() - second.getRed()),
                                              std::abs(first.getGreen() - second.getGreen()),
@@ -178,7 +225,7 @@ TEST_CASE("each control of a pedal has a field of its own, and its words fit")
             const auto& place = design->sliders.at(settings.empty() ? 0 : row++);
             for (size_t number = 0; number < settings.size(); ++number) {
                 const auto& setting = settings[number];
-                const int band = kind.bandCount > 0 ? static_cast<int>(number) : 0;
+                const int band = kind.bandCount > 0 ? kind.bandOf(number) : 0;
                 card.chooseBand(band);
                 if (!setting.isShown(effect))
                     continue;
@@ -259,8 +306,8 @@ TEST_CASE("the cap goes exactly with the hand, wherever on its field that began"
     auto& volume = rig.slider("Volume");
     volume.setValue(50, juce::sendNotificationSync);
     const auto before = volume.capOnPedal();
-    constexpr float lostToTap = 5, way = 15;
-    FaderMouse{volume}.drag(-(way + lostToTap));
+    constexpr float way = 20;
+    FaderMouse{volume}.drag(-way);
     const auto after = volume.capOnPedal();
     CHECK(before.y - after.y == doctest::Approx(way).epsilon(0.04)); // Whole percents are half a unit apart.
     CHECK(after.x == doctest::Approx(before.x));
@@ -281,17 +328,18 @@ TEST_CASE("the hand goes by small steps through the short gaps of a reverb, and 
     const auto lowest = gap.capOnPedal();
     FaderMouse mouse{gap};
     mouse.press(80);
-    constexpr int lostToTap = 5;
-    mouse.moveTo(80.0f - lostToTap);
+    constexpr int couldBeTap = 5, caughtUp = 10;
+    mouse.moveTo(80.0f - couldBeTap);
     int before = gap.amount();
     CHECK(before == 0);
-    for (int units = 1; units <= 47; ++units) {
+    for (int units = couldBeTap + 1; units <= 47; ++units) {
         CAPTURE(units);
-        mouse.moveTo(static_cast<float>(80 - lostToTap - units));
+        mouse.moveTo(static_cast<float>(80 - units));
         if (before < 20)
-            CHECK(gap.amount() - before <= 3);
+            CHECK(gap.amount() - before <= (units <= caughtUp ? 6 : 3)); // It goes twice as far while it catches up.
         before = gap.amount();
-        CHECK(std::abs(lowest.y - gap.capOnPedal().y - static_cast<float>(units)) < 1.2f); // It has whole milliseconds.
+        const auto way = static_cast<float>(units < caughtUp ? 2 * (units - couldBeTap) : units);
+        CHECK(std::abs(lowest.y - gap.capOnPedal().y - way) < 1.2f); // It has whole milliseconds.
     }
     mouse.release();
     CHECK(gap.amount() == ReverbGap::highest);
@@ -318,11 +366,14 @@ TEST_CASE("the filaments of the tube show how often, how loud and how long the e
     changed = loud;
     changed.volume = Volume{0};
     CHECK(of(changed).empty());
-    for (int steps = EchoSteps::lowest; steps <= EchoSteps::highest; ++steps) {
+    for (int place = 0; place < EchoSteps::count; ++place) {
         changed = loud;
-        changed.left = EchoSteps{steps};
+        changed.left = EchoSteps::at(place);
         CHECK_FALSE(of(changed).empty()); // At least the first echo is in the tube.
     }
+    changed = loud;
+    changed.left = EchoSteps{1, 3};
+    CHECK(of(changed)[2].steps == 1); // After three of them comes a step.
 }
 
 TEST_CASE("the tube of the delay pedal follows its settings, and is dark while the pedal is off")
@@ -347,6 +398,140 @@ TEST_CASE("the tube of the delay pedal follows its settings, and is dark while t
     other.isOn = false;
     rig.set(other);
     CHECK(areAlike(rig.picture(tube), dark)); // Nothing glows, whatever the settings are.
+}
+
+TEST_CASE("echoes too close together to be seen apart are one shape, which ends where the last of them is")
+{
+    PedalRig rig;
+    const auto tube = mixer::glassDelay()->screen;
+    // The other side has its first echo far behind them.
+    Delay delay{.left = EchoSteps{1, 4}, .right = EchoSteps{16}, .repeats = Repeats{80}, .volume = Volume{100}};
+    const auto all = mixer::filaments(delay, delay.left, mixer::tallestLeft);
+    rig.set(delay);
+    const auto picture = rig.picture(tube);
+    delay.volume = Volume{0};
+    rig.set(delay);
+    const auto empty = rig.picture(tube);
+    const auto colourIn = [&](const juce::Image& image, float x) { // Right above the middle of the tube.
+        const auto place = ((juce::Point{x, 47.0f} - tube.getPosition().toFloat()) * 2).roundToInt();
+        return image.getPixelAt(place.x, place.y);
+    };
+    constexpr float endOfMetal = 63; // It covers the beginning of the tube.
+    REQUIRE(all[all.size() / 2].x > endOfMetal + 3);
+    for (float x = endOfMetal; x < all[all.size() / 2].x; x += 0.5f) { // Without a gap.
+        CAPTURE(x);
+        CHECK(colourIn(picture, x).getBrightness() > 0.7f);
+    }
+    const float afterLast = all.back().x + 2;
+    CHECK(colourIn(picture, afterLast) == colourIn(empty, afterLast));
+}
+
+namespace {
+// In a picture of the tube in double size, in the middle of the left echo that comes so many steps after the sound.
+float brightnessOfEcho(const juce::Image& tube, int steps)
+{
+    const juce::Point<float> middleOfEcho{57.75f + 2.875f * static_cast<float>(steps), 44};
+    const auto place = ((middleOfEcho - mixer::glassDelay()->screen.getPosition().toFloat()) * 2).roundToInt();
+    return tube.getPixelAt(place.x, place.y).getBrightness();
+}
+} // namespace
+
+TEST_CASE("while a song plays, the echoes in the tube light up one after the other")
+{
+    PlayingRig rig;
+    rig.panel->showsLessMovement = [] { return true; }; // They go on, because they show what the delay does.
+    rig.set(Delay{.left = EchoSteps{4}, .right = EchoSteps{6}, .repeats = Repeats{80}});
+    rig.putKicks(16); // One every two seconds.
+    const auto tube = mixer::glassDelay()->screen;
+    const auto atRest = rig.picture(tube);
+    rig.app.workspace.togglePlay();
+    std::vector<juce::Image> pictures;
+    for (int each = 0; each < 40; ++each) {
+        rig.playOn();
+        pictures.push_back(rig.picture(tube));
+    }
+    const auto firstLitAt = [&](int steps) {
+        const auto isLit = [&](const juce::Image& picture) {
+            return juce::approximatelyEqual(brightnessOfEcho(picture, steps), brightnessOfEcho(atRest, steps));
+        };
+        return static_cast<int>(std::ranges::find_if(pictures, isLit) - pictures.begin());
+    };
+    const int first = firstLitAt(4);
+    CHECK(first >= 10); // After half a second, and not at the kick itself.
+    CHECK(first <= 13);
+    CHECK(firstLitAt(8) == first + 10);
+    CHECK(firstLitAt(12) == first + 20);
+    CHECK(brightnessOfEcho(pictures[static_cast<size_t>(first) + 16], 4) < brightnessOfEcho(atRest, 4) - 0.2f);
+}
+
+TEST_CASE("after Stop, the echoes in the tube light up until the last light has gone out, and then all of them shine")
+{
+    PlayingRig rig;
+    rig.set(Delay{.left = EchoSteps{4}, .right = EchoSteps{4}, .repeats = Repeats{90}});
+    rig.putKicks(16);
+    const auto tube = mixer::glassDelay()->screen;
+    const auto atRest = rig.picture(tube);
+    rig.app.workspace.togglePlay();
+    rig.playOn(4);
+    rig.app.workspace.togglePlay(); // Before the first echo of the only kick.
+    int pictures = 0, withThirdEcho = 0;
+    for (; pictures < 200; ++pictures) {
+        rig.playOn();
+        const auto now = rig.picture(tube);
+        if (areAlike(now, atRest))
+            break;
+        withThirdEcho += juce::approximatelyEqual(brightnessOfEcho(now, 12), brightnessOfEcho(atRest, 12)) ? 1 : 0;
+    }
+    CHECK(withThirdEcho > 4);
+    CHECK(pictures > 50); // The tube has room for 20 steps, and that takes 2.5 seconds.
+    CHECK(pictures < 90); // One can hear the echoes for much longer.
+    rig.playOn(20);
+    CHECK(areAlike(rig.picture(tube), atRest));
+}
+
+TEST_CASE("the tube is drawn again only when a light in it changes, and nothing else of the pedal is")
+{
+    PedalRig rig;
+    rig.set(Delay{});
+    juce::Rectangle<int> drawn;
+    rig.card().setCachedComponentImage(new test::WantsDrawing{drawn}); // The card owns it.
+    const auto drawnBy = [&](std::optional<mixer::EchoLights> lights) {
+        drawn = {};
+        rig.card().showEchoes(std::move(lights));
+        return drawn;
+    };
+    const auto tube = mixer::glassDelay()->screen;
+    CHECK(drawnBy(std::nullopt).isEmpty());
+    CHECK(drawnBy(mixer::EchoLights{{0.0f, 1.0f}, {0.0f}}) == tube);
+    CHECK(drawnBy(mixer::EchoLights{{0.0f, 1.0f}, {0.0f}}).isEmpty());
+    CHECK(drawnBy(mixer::EchoLights{{1.0f, 1.0f}, {0.0f}}) == tube);
+    CHECK(drawnBy(std::nullopt) == tube);
+    rig.card().setCachedComponentImage(nullptr);
+}
+
+TEST_CASE("nobody works out how loud the sound is that goes into a delay while its pedal is out of view")
+{
+    PlayingRig rig;
+    rig.set(Delay{});
+    rig.putKicks(1);
+    for (int place = 1; place < 4; ++place)
+        REQUIRE(rig.app.workspace.change(setEffect(place, TubeDrive{})));
+    rig.deliverChanges();
+    rig.app.workspace.togglePlay();
+    auto& shelf = *rig.card().findParentComponentOfClass<mixer::EffectShelf>();
+    const auto loudnessAfterAPicture = [&] {
+        rig.playOn();
+        rig.run(4800);
+        return rig.app.engine.takeIntoDelays().left[0];
+    };
+    shelf.slideTo(0); // The new effects have come into view.
+    CHECK(loudnessAfterAPicture() > 0);
+    shelf.slideTo(shelf.getViewedComponent()->getWidth());
+    CHECK(loudnessAfterAPicture() == 0);
+    shelf.slideTo(0);
+    CHECK(loudnessAfterAPicture() > 0);
+    rig.panel.reset();
+    CHECK(loudnessAfterAPicture() == 0); // Nor after the Mixer has closed.
 }
 
 TEST_CASE("the first echo glows in full colour however quiet the delay is, and later ones are more orange")
@@ -757,7 +942,7 @@ TEST_CASE("the screen of the EQ shows how loud it makes each tone, up to what th
             return 20 * std::pow(1000, (static_cast<double>(column) + 0.5) / columns);
         };
         for (size_t column = 0; column < lit.size(); ++column) {
-            const double decibels = eqGainAt(asHeard(eq), hertzOf(column), rate);
+            const double decibels = EqResponse(asHeard(eq), rate).gainAt(hertzOf(column));
             CHECK(lit[column] == doctest::Approx(std::clamp(0.5 + decibels / 36, 0.0, 1.0)).epsilon(0.001));
         }
         CHECK((lit.size() == columns) == (rate > 40000));
@@ -782,7 +967,7 @@ TEST_CASE("the screen of the EQ is orange below its curve and dark above, and bl
         return red / (part.getWidth() * part.getHeight());
     };
     const auto middle = screen.getCentre();
-    const auto above = middle.translated(0, -21), inHill = middle.translated(0, -9), atSide = inHill.translated(-52, 0);
+    const auto above = middle.translated(12, -21), inHill = middle.translated(0, -9), atSide = inHill.translated(-52, 0);
     CHECK(redAt(inHill) > 110);
     CHECK(redAt(middle.translated(0, 18)) > 110);
     CHECK(redAt(above) < 60);
@@ -1008,8 +1193,8 @@ TEST_CASE("the cap of Cutoff goes exactly with the hand to the side, and does no
     ToadRig rig;
     auto& cutoff = rig.cutoff();
     const auto before = cutoff.capOnPedal();
-    constexpr float lostToTap = 5, way = 20;
-    FaderMouse{cutoff}.dragBy({way + lostToTap, 0});
+    constexpr float way = 20;
+    FaderMouse{cutoff}.dragBy({way, 0});
     const auto after = cutoff.capOnPedal();
     CHECK(std::abs(after.x - before.x - way) <= 1); // One step is almost 2 units.
     CHECK(after.y == doctest::Approx(before.y));
@@ -1087,6 +1272,25 @@ struct SharkRig : PedalRig {
     const std::shared_ptr<const mixer::PedalDesign> design = mixer::sharkCompressor();
 };
 } // namespace
+
+TEST_CASE("Mix and Sidechain stand in the last two slots of the compressor, and the cross to the right of them")
+{
+    SharkRig rig;
+    CHECK(rig.card().getWidth() == 664);
+    constexpr float below = 65.43f, above = 17.94f;
+    const auto stands = [&](const char* name, juce::Point<float> place) {
+        CAPTURE(name);
+        CHECK(rig.slider(name).capOnPedal().getDistanceFrom(place) < 0.01f);
+    };
+    stands("Gain", {484, below});
+    stands("Mix", {544, above});
+    stands("Sidechain", {604, below});
+    rig.set(Compressor{.mix = CompressorMix{0}, .sidechain = CompressorSidechain{16}});
+    stands("Mix", {544, below});
+    stands("Sidechain", {604, above});
+    for (const char* name : {"Mix", "Sidechain"})
+        CHECK(rig.slider(name).getRight() <= test::find(*rig.panel, "Remove FX 1").getX());
+}
 
 TEST_CASE("the rings of the radar stand for 3, 6 and 12 dB")
 {
@@ -1178,7 +1382,7 @@ TEST_CASE("the radar and the hatch of the compressor are the buttons of its larg
     auto& edit = test::find(*rig.panel, "Edit FX 1");
     auto& glass = test::find(*rig.panel, "Glass of FX 1");
     CHECK(rig.card().getComponentAt(rig.design->screen.getCentre()) == &glass);
-    CHECK(rig.card().getComponentAt(juce::Point{481, 120}) == &edit);
+    CHECK(rig.card().getComponentAt(juce::Point{601, 120}) == &edit);
     CHECK(rig.card().getComponentAt(rig.design->screen.getTopLeft() + juce::Point{1, 1}) == &rig.card());
 
     const auto middleOfRadar = rig.design->screen.withSizeKeepingCentre(10, 10);
@@ -1473,7 +1677,7 @@ TEST_CASE("the tooltip on the dial of an amp begins with its place and kind, whi
     NeedleRig rig{Amp{}};
     const auto dial = mixer::grandTouringAmp()->gauge.getCentre();
     CHECK(rig.card().getComponentAt(dial) == &rig.card()); // So the pointer finds it.
-    CHECK(rig.card().getTooltip() == "FX 1 Amp. Tracks go through this effect");
+    CHECK(rig.card().getTooltip() == look::withHeader("FX 1 - Grand Touring (Amp)", "Tracks go through this effect"));
     CHECK(rig.card().getTitle() == "FX 1");
 }
 
@@ -1538,13 +1742,24 @@ TEST_CASE("nobody works out how loud a reverb or an amp is while its pedal is ou
 // The tube drive
 
 namespace {
-struct HotRodRig : PedalRig {
+struct HotRodRig : PlayingRig {
     juce::Image flapsWith(const TubeDrive& drive)
     {
         set(drive);
         return flaps();
     }
     juce::Image flaps() { return picture(design->screen); }
+
+    // How many of the next pictures look like this one. There are 20 in a second.
+    int countAlike(const juce::Image& wanted, int pictures = 40)
+    {
+        int alike = 0;
+        for (int each = 0; each < pictures; ++each) {
+            playOn();
+            alike += areAlike(flaps(), wanted) ? 1 : 0;
+        }
+        return alike;
+    }
 
     const std::shared_ptr<const mixer::PedalDesign> design = mixer::hotRodDrive();
 };
@@ -1602,23 +1817,116 @@ TEST_CASE("the flaps open with the Drive that is heard, and after Stop they show
 {
     HotRodRig rig;
     const auto open = rig.flapsWith(driveOf(100)), shut = rig.flapsWith(driveOf(0));
+    rig.putKicks(1); // So many hold the flaps open.
     auto& workspace = rig.app.workspace;
     const AutomationNote note{.changes = {{"effect.1.tube_drive.drive", 100.0}}};
     REQUIRE(workspace.change(setAutomationNote(workspace.shownPlace(), SlotPosition{0, 2}, note)));
     rig.deliverChanges();
     workspace.togglePlay();
-    const auto playSteps = [&](int steps) {
-        rig.playStepByStep(steps);
-        rig.deliverChanges();
-    };
-    playSteps(1);
+    rig.playOn(3); // The note begins with the sixth picture.
     CHECK(areAlike(rig.flaps(), shut));
-    playSteps(3);
+    rig.playOn(7);
     CHECK(areAlike(rig.flaps(), open));
     CHECK(rig.app.editor.song().effects[0] == Effect{driveOf(0)});
     workspace.togglePlay();
-    playSteps(1);
+    rig.playOn(3);
     CHECK(areAlike(rig.flaps(), shut));
+}
+
+TEST_CASE("while a song plays, the flaps open as far as Drive with each hit and shut in between, also with less movement")
+{
+    for (const bool isLess : {false, true}) {
+        CAPTURE(isLess);
+        HotRodRig rig;
+        rig.panel->showsLessMovement = [isLess] { return isLess; };
+        const auto shut = rig.flapsWith(driveOf(0)), forDrive = rig.flapsWith(driveOf(60));
+        rig.putKicks(4); // On each beat, at 120 beats per minute.
+        CHECK(rig.countAlike(forDrive, 5) == 5); // Nothing plays yet.
+        rig.app.workspace.togglePlay();
+        rig.playOn(2);
+        CHECK(rig.countAlike(forDrive) >= 8); // Of 40, with four kicks.
+        CHECK(rig.countAlike(shut) >= 10);
+    }
+}
+
+TEST_CASE("after Stop, the flaps go with the sound until it has ended, and then they show Drive again")
+{
+    HotRodRig rig;
+    const auto shut = rig.flapsWith(driveOf(0)), forDrive = rig.flapsWith(driveOf(60));
+    rig.putKicks(4);
+    rig.app.workspace.togglePlay();
+    rig.playOn(12);
+    rig.app.workspace.togglePlay();
+    CHECK(rig.countAlike(shut, 20) > 5); // They shut behind the last kick.
+    rig.playOn(40);
+    CHECK(rig.countAlike(forDrive, 5) == 5);
+}
+
+TEST_CASE("the flaps stay open while hits come so fast that they would flash")
+{
+    HotRodRig rig;
+    const auto open = rig.flapsWith(driveOf(100));
+    rig.putKicks(1);
+    rig.app.workspace.togglePlay();
+    rig.playOn(8);
+    CHECK(rig.countAlike(open) == 40);
+}
+
+TEST_CASE("the flaps show Drive again when the sound device stops while the song plays")
+{
+    HotRodRig rig;
+    const auto shut = rig.flapsWith(driveOf(0)), open = rig.flapsWith(driveOf(100));
+    rig.app.workspace.togglePlay();
+    rig.playOn(4);
+    REQUIRE(areAlike(rig.flaps(), shut)); // The song is empty.
+    for (int picture = 0; picture < 10; ++picture)
+        rig.look();
+    REQUIRE(rig.app.workspace.isPlaying());
+    CHECK(areAlike(rig.flaps(), open));
+}
+
+TEST_CASE("the flaps are drawn again only when they show another picture, and nothing else of the pedal is")
+{
+    HotRodRig rig;
+    rig.set(driveOf(10));
+    juce::Rectangle<int> drawn;
+    rig.card().setCachedComponentImage(new test::WantsDrawing{drawn}); // The card owns it.
+    const auto drawnBy = [&](std::optional<float> hit) {
+        drawn = {};
+        rig.card().showHit(hit);
+        return drawn;
+    };
+    CHECK(drawnBy(1.0f).isEmpty()); // As wide as at rest.
+    CHECK(drawnBy(0.0f) == rig.design->screen);
+    CHECK(drawnBy(0.1f).isEmpty()); // There are only two pictures for so little Drive.
+    CHECK(drawnBy(0.5f) == rig.design->screen);
+    CHECK(drawnBy(std::nullopt) == rig.design->screen);
+    rig.card().setCachedComponentImage(nullptr);
+}
+
+TEST_CASE("nobody works out how loud the sound is that goes into a tube drive while its pedal is out of view")
+{
+    HotRodRig rig;
+    rig.set(driveOf(50));
+    rig.putKicks(1);
+    for (int place = 1; place < 4; ++place)
+        REQUIRE(rig.app.workspace.change(setEffect(place, Delay{})));
+    rig.deliverChanges();
+    rig.app.workspace.togglePlay();
+    auto& shelf = *rig.card().findParentComponentOfClass<mixer::EffectShelf>();
+    const auto loudnessAfterAPicture = [&] {
+        test::letTimeGoBy(100);
+        rig.run(4800);
+        return rig.app.engine.takeLoudnessIn()[0];
+    };
+    shelf.slideTo(0); // The new effects have come into view.
+    CHECK(loudnessAfterAPicture() > 0);
+    shelf.slideTo(shelf.getViewedComponent()->getWidth());
+    CHECK(loudnessAfterAPicture() == 0);
+    shelf.slideTo(0);
+    CHECK(loudnessAfterAPicture() > 0);
+    rig.panel.reset();
+    CHECK(loudnessAfterAPicture() == 0); // Nor after the Mixer has closed.
 }
 
 // The gate
@@ -1656,6 +1964,34 @@ struct BlackRig : PedalRig {
     const std::shared_ptr<const mixer::PedalDesign> design = mixer::theBlack();
 };
 } // namespace
+
+TEST_CASE("the cap of Hold is at its end when the hand is at the end of the slot, and gets there without a jump")
+{
+    BlackRig rig;
+    auto& hold = rig.slider("Hold", "Gate");
+    for (const bool goesDown : {true, false}) {
+        CAPTURE(goesDown);
+        hold.setValue((hold.getMinimum() + hold.getMaximum()) / 2, juce::sendNotificationSync);
+        const int middle = hold.amount();
+        const auto from = hold.capOnPedal().y;
+        const auto end = (goesDown ? hold.place().lowest : hold.place().highest).y;
+        FaderMouse hand{hold};
+        hand.press(from);
+        int before = middle;
+        for (float gone = 1; gone < std::abs(end - from); ++gone) {
+            CAPTURE(gone);
+            hand.moveTo(goesDown ? from + gone : from - gone);
+            if (gone < 5)
+                CHECK(hold.amount() == middle); // It could still be a tap.
+            CHECK(std::abs(hold.amount() - before) <= 2);
+            before = hold.amount();
+        }
+        hand.moveTo(end);
+        CHECK(hold.getTextFromValue(hold.getValue()) == (goesDown ? "10 ms" : "1000 ms"));
+        hand.release();
+        CHECK(hold.capOnPedal().y == doctest::Approx(end));
+    }
+}
 
 TEST_CASE("the doors stand as far apart as the gate is open, with green light between them")
 {
@@ -2014,7 +2350,7 @@ TEST_CASE("each cap of the fuzz goes to the right with the hand, also when that 
 {
     ConsoleRig rig;
     test::HiddenWindow window{*rig.panel};
-    constexpr float lostToTap = 5, way = 20;
+    constexpr float way = 20;
     const Fuzz quarter{FuzzDrive{25}, FuzzAmount{25}, FuzzTone{25}, FuzzVolume{-6}};
     juce::int64 now = 1'000'000;
     for (const char* name : {"Drive", "Fuzz", "Tone", "Volume"})
@@ -2026,10 +2362,10 @@ TEST_CASE("each cap of the fuzz goes to the right with the hand, also when that 
             const auto before = slider.capOnPedal();
             window.pressAt(slider, {begin, 10}, now += 5000);
             CHECK(slider.capOnPedal() == before);
-            for (const float gone : {5.0f, 10.0f, 15.0f, way + lostToTap})
+            for (const float gone : {5.0f, 10.0f, 15.0f, way})
                 window.dragTo(slider, {begin + gone, 10}, now += 50);
             CHECK(std::abs(slider.capOnPedal().x - before.x - way) < 1.4f); // One step of Volume is 1.375 units.
             CHECK(juce::approximatelyEqual(slider.capOnPedal().y, before.y));
-            window.releaseAt(slider, {begin + way + lostToTap, 10}, now += 50);
+            window.releaseAt(slider, {begin + way, 10}, now += 50);
         }
 }

@@ -65,14 +65,21 @@ inline constexpr int automatedMasterEffectsVersion = 22;
 inline constexpr int trackGroupsVersion = 23;
 /// Of a song with an effect for four tracks together, or with an automation note that changes one.
 inline constexpr int groupEffectsVersion = 24;
+/// Of a song with an effect in one of the places of Master that came later, or with an automation note for one. Before,
+/// Master had `oldMasterPlaceCount` places.
+inline constexpr int moreMasterPlacesVersion = 26;
+inline constexpr int oldMasterPlaceCount = 4;
+/// Of a song in which an effect goes into another one. It came together with the Sidechain of a compressor.
+inline constexpr int effectGoalsVersion = 27;
 /// Of a song that also says which state a kept sound had, because the instrument has other settings by now.
 inline constexpr int soundStateVersion = 24;
 
 /// Version 2 of a song has patterns of a few tracks that play together, and says how many rows, tracks and steps there
 /// are.
 inline constexpr FileKind songFile{".rib", "pattern-song", "song",
-    std::max({groupEffectsVersion, tremoloVersion, automatedBandTypesVersion, soundStateVersion, ampVersion,
-        fuzzVersion, filterGainVersion, louderTubeDriveVersion}),
+    std::max({groupEffectsVersion, tremoloVersion, soundStateVersion, ampVersion, fuzzVersion, filterGainVersion,
+              louderTubeDriveVersion, eqTypesVersion, moreMasterPlacesVersion, sidechainVersion,
+              effectGoalsVersion, partsOfStepVersion}),
     2, 3, 4, 7, 8, 10, 13, 2};
 inline constexpr FileKind soundFile{".bit", "pattern-sound", "sound", 7, 1, 2, 3, 4, 5, 6, 7, 1};
 /// Of an effect preset. Its numbers are those of a song with this effect, so a new effect needs none of its own here.

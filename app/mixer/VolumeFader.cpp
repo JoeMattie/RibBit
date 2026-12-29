@@ -24,27 +24,14 @@ void VolumeFader::resized()
     setMouseDragSensitivity(juce::jmax(1, juce::roundToInt(travel())));
 }
 
-void VolumeFader::mouseDown(const juce::MouseEvent& event)
-{
-    if (isPressFromOther(event))
-        return;
-    isMoving = false;
-    slipped = 0;
-    VolumeSlider::mouseDown(event);
-}
-
 void VolumeFader::mouseDrag(const juce::MouseEvent& event)
 {
     if (isFromOther(event))
         return;
-    const auto way = event.position - event.mouseDownPosition;
-    const auto moved = isHorizontal() ? way.x : way.y;
-    if (!isMoving && std::abs(moved) < tapSlip)
-        return;
-    if (!std::exchange(isMoving, true))
-        slipped = std::copysign(tapSlip, moved); // Begins where it stands, without a jump.
-    const auto slip = isHorizontal() ? juce::Point{slipped, 0.0f} : juce::Point{0.0f, slipped};
-    VolumeSlider::mouseDrag(event.withNewPosition(event.position - slip));
+    const auto moved = event.position - event.mouseDownPosition;
+    const auto along = isHorizontal() ? juce::Point{moved.x, 0.0f} : juce::Point{0.0f, moved.y};
+    if (const auto way = wayOf(along, AfterTap::catchesUp))
+        VolumeSlider::mouseDrag(event.withNewPosition(event.mouseDownPosition + *way));
 }
 
 juce::Rectangle<float> VolumeFader::upright() const

@@ -2,11 +2,13 @@
 
 #include "songfile/format/ArpeggiatorUse.h"
 #include "songfile/format/AutomationRules.h"
+#include "songfile/format/BandNames.h"
 #include "songfile/format/ColourText.h"
 #include "songfile/format/DrawnWaveText.h"
 #include "songfile/format/FileKind.h"
 #include "songfile/format/FileLimits.h"
 #include "songfile/format/FilterNames.h"
+#include "songfile/format/GoalNames.h"
 #include "songfile/format/JsonWriter.h"
 #include "songfile/format/OriginNames.h"
 #include "songfile/format/WaveNames.h"
@@ -30,7 +32,7 @@ bool usesEffects(const Song& song)
 
 bool hasMasterEffect(const Song& song)
 {
-    return song.masterEffects != ChainPlaces{};
+    return song.masterEffects != MasterPlaces{};
 }
 
 bool isAnyEffect(const Effect& effect)
@@ -43,16 +45,30 @@ bool usesTrackGroups(const Song& song)
     return song.trackGroups != Song{}.trackGroups;
 }
 
+bool hasLaterBand(const Eq& eq)
+{
+    for (std::size_t band = 0; band < eq.bands.size(); ++band)
+        if (isLaterType(eq.bands[band].type, band) || eq.bands[band].slope != EqBand{}.slope
+            || eq.bands[band].shift != EqBand{}.shift)
+            return true;
+    return false;
+}
+
 int versionFor(const Effect& effect)
 {
+    if (const auto* delay = std::get_if<Delay>(&effect))
+        return delay->left.isWhole() && delay->right.isWhole() ? effectsVersion : partsOfStepVersion;
     if (std::holds_alternative<Reverb>(effect))
         return reverbVersion;
     if (const auto* filter = std::get_if<TrackFilter>(&effect))
         return filter->gain == TrackFilter{}.gain ? filterVersion : filterGainVersion;
-    if (std::holds_alternative<Compressor>(effect))
-        return compressorVersion;
-    if (std::holds_alternative<Eq>(effect))
-        return eqVersion;
+    if (const auto* compressor = std::get_if<Compressor>(&effect)) {
+        const bool isAsBefore =
+            compressor->mix == Compressor{}.mix && compressor->sidechain == Compressor{}.sidechain;
+        return isAsBefore ? compressorVersion : sidechainVersion;
+    }
+    if (const auto* eq = std::get_if<Eq>(&effect))
+        return hasLaterBand(*eq) ? eqTypesVersion : eqVersion;
     if (const auto* drive = std::get_if<TubeDrive>(&effect))
         return drive->volume > oldTopOfTubeDrive ? louderTubeDriveVersion : tubeDriveVersion;
     if (std::holds_alternative<Pumper>(effect))
@@ -102,7 +118,7 @@ private:
     void writeShape();
     void writeTrack(const TrackSettings& track);
     void writeTrackGroups(const Song& song);
-    void writeEffects(std::span<const Effect> effects);
+    void writeEffects(std::span<const Effect> effects, const EffectGoals& goals = {});
     void writeKind(std::string_view kind, bool isOn);
     void writeEffect(const NoEffect&) {}
     void writeEffect(const Delay& delay);
@@ -135,6 +151,7 @@ private:
 
     void text(std::string_view name, std::string_view value);
     void whole(std::string_view name, int value);
+    void steps(std::string_view name, StepLength value);
     void flag(std::string_view name, bool value);
     void colour(std::string_view name, const std::optional<OwnColour>& value);
 
@@ -189,7 +206,7 @@ void FileWriter::writeSong(const Song& song)
     if (usesTrackGroups(song))
         writeTrackGroups(song);
     if (usesEffects(song))
-        writeEffects(song.effects);
+        writeEffects(song.effects, song.effectGoals);
 
     json.name("master");
     json.beginObject();
@@ -303,8 +320,8 @@ void FileWriter::writeTrackGroups(const Song& song)
     json.endList();
 }
 
-/// Only the places that hold something.
-void FileWriter::writeEffects(std::span<const Effect> effects)
+/// Only the places that hold something. Only FX 1 to 8 can have other goals than the usual ones.
+void FileWriter::writeEffects(std::span<const Effect> effects, const EffectGoals& goals)
 {
     json.name("effects");
     json.beginList();
@@ -314,6 +331,8 @@ void FileWriter::writeEffects(std::span<const Effect> effects)
         json.beginObject();
         whole("place", static_cast<int>(place) + 1);
         std::visit([this](const auto& effect) { writeEffect(effect); }, effects[place]);
+        if (goals.at(place) != EffectGoal{})
+            text(goesToField, nameOf(goals.at(place)));
         json.endObject();
     }
     json.endList();
@@ -331,8 +350,8 @@ void FileWriter::writeEffect(const Delay& delay)
     writeKind("delay", delay.isOn);
     json.name("settings");
     json.beginObject();
-    whole("left", delay.left.value());
-    whole("right", delay.right.value());
+    steps("left", delay.left);
+    steps("right", delay.right);
     whole("repeats", delay.repeats.value());
     whole("high_cut", delay.highCut.value());
     whole("volume", delay.volume.value());
@@ -382,6 +401,10 @@ void FileWriter::writeEffect(const Compressor& compressor)
     whole("release_ms", compressor.release.value());
     json.name("gain");
     json.number(compressor.gain.value() / 2.0);
+    if (compressor.mix != Compressor{}.mix) // Older apps do not know this field and the next one.
+        whole("mix", compressor.mix.value());
+    if (compressor.sidechain != Compressor{}.sidechain)
+        whole("sidechain", compressor.sidechain.value());
     json.endObject();
 }
 
@@ -392,14 +415,19 @@ void FileWriter::writeEffect(const Eq& eq)
     json.beginObject();
     json.name("bands");
     json.beginList();
-    for (const EqBand& band : eq.bands) {
+    for (std::size_t number = 0; number < eq.bands.size(); ++number) {
+        const EqBand& band = eq.bands[number];
         json.beginObject();
-        text("type", nameInFile(band.type));
+        text("type", nameInFile(band.type, number));
         whole("frequency", band.frequency.value());
         json.name("gain");
         json.number(band.gain.value() / 2.0);
         json.name("q");
         json.number(band.q.value() / 10.0);
+        if (band.slope != EqBand{}.slope) // Older apps do not know this field and the next one.
+            whole("slope", decibelsPerOctave(band.slope));
+        if (band.shift != EqBand{}.shift)
+            whole("shift", band.shift.value());
         json.endObject();
     }
     json.endList();
@@ -621,10 +649,11 @@ void FileWriter::writeSetting(const SettingRule* rule, const ControlValue& value
         json.compact(drawnWaveText(*wave), mostSize);
     else if (const auto* choice = std::get_if<std::string>(&value))
         json.text(*choice);
-    else if (rule && rule->whole && rule->partsInOne == 1)
-        json.whole(std::llround(std::get<double>(value)));
+    else if (const double number = std::get<double>(value);
+             rule && ((rule->whole && rule->partsInOne == 1) || (rule->isStepLength && number == std::round(number))))
+        json.whole(std::llround(number));
     else
-        json.number(std::get<double>(value));
+        json.number(number);
 }
 
 void FileWriter::writePattern(const Pattern& pattern)
@@ -671,7 +700,10 @@ void FileWriter::writeChanges(const ControlChanges& changes)
             break;
         const std::size_t before = json.size();
         json.name(control);
-        writeSetting(rule, value, before + mostUnknownAutomationBytes);
+        if (const auto* word = std::get_if<std::string>(&value))
+            json.text(wordInFile(control, *word));
+        else
+            writeSetting(rule, value, before + mostUnknownAutomationBytes);
         if (counts)
             unknownAutomationBytes += json.size() - before;
     }
@@ -716,6 +748,16 @@ void FileWriter::text(std::string_view name, std::string_view value)
 {
     json.name(name);
     json.text(value);
+}
+
+/// Whole ones have no decimals, as they always had.
+void FileWriter::steps(std::string_view name, StepLength value)
+{
+    json.name(name);
+    if (value.isWhole())
+        json.whole(std::llround(value.inSteps()));
+    else
+        json.number(value.inSteps());
 }
 
 void FileWriter::whole(std::string_view name, int value)
@@ -852,9 +894,13 @@ std::optional<std::string> writeFinishedSong(const Song& song, const SoundRules&
     if (usesEffects(song))
         for (const Effect& effect : song.effects)
             version = std::max(version, versionFor(effect));
+    if (song.effectGoals != EffectGoals{})
+        version = std::max(version, effectGoalsVersion);
     if (hasMasterEffect(song))
         for (const Effect& effect : song.masterEffects)
             version = std::max({version, masterEffectsVersion, versionFor(effect)});
+    if (std::ranges::any_of(std::span(song.masterEffects).subspan(oldMasterPlaceCount), isAnyEffect))
+        version = std::max(version, moreMasterPlacesVersion);
     if (knowsKeptSounds(song))
         version = std::max(version, knowsStatesOfKeptSounds(song) ? soundStateVersion : soundOriginVersion);
     FileWriter writer(rules);

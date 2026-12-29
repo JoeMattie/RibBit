@@ -1,6 +1,7 @@
 #include "core/model/Racks.h"
 #include "songfile/format/ArpeggiatorUse.h"
 #include "songfile/format/AutomationRules.h"
+#include "songfile/format/BandNames.h"
 #include "songfile/format/CleanText.h"
 #include "songfile/format/EffectText.h"
 #include "songfile/format/FieldReader.h"
@@ -8,6 +9,7 @@
 #include "songfile/format/FileNotes.h"
 #include "songfile/format/FileWriter.h"
 #include "songfile/format/FilterNames.h"
+#include "songfile/format/GoalNames.h"
 #include "songfile/format/OldSongs.h"
 #include "songfile/format/OriginNames.h"
 #include "songfile/format/SongText.h"
@@ -86,6 +88,28 @@ Number readParts(FieldReader& fields, std::string_view name, Number fallback, do
     return Number(static_cast<int>(parts));
 }
 
+StepLength readSteps(FieldReader& fields, std::string_view name, StepLength fallback)
+{
+    const JsonValue value = fields.any(name);
+    const auto number = value.number();
+    const StepLength length = number ? StepLength::nearest(*number) : fallback;
+    if (value.exists() && number != length.inSteps())
+        fields.markRepaired(name);
+    return length;
+}
+
+/// One that this app does not have counts as a new band's.
+EqBand::Slope readSlope(FieldReader& fields)
+{
+    using Slope = EqBand::Slope;
+    const auto number = fields.any("slope").number();
+    for (const Slope slope : {Slope::of12, Slope::of24, Slope::of36, Slope::of48})
+        if (number == decibelsPerOctave(slope))
+            return slope;
+    fields.markRepaired("slope");
+    return EqBand{}.slope;
+}
+
 /// Reads the parts of a song file one after the other. It keeps the song within limits while it reads, so
 /// that a small file cannot make a huge song.
 class SongReader {
@@ -109,14 +133,16 @@ private:
     void readSends(Sends& sends, FieldReader& fields);
     void readTrackGroups();
     void readEffects();
-    void readEffects(std::span<Effect> effects, JsonValue list, const std::string& rack);
-    void leaveOutEffect(const std::string& part, std::string_view kind);
+    using GoalNames = std::array<std::optional<std::string>, effectPlaceCount>;
+    void readEffects(std::span<Effect> effects, JsonValue list, const std::string& rack, GoalNames* goals = nullptr);
+    void readGoals(const GoalNames& names);
+    void leaveOut(const std::string& part, std::string_view kind);
     Delay readDelay(const std::string& part, JsonValue source);
     Reverb readReverb(const std::string& part, JsonValue source);
     TrackFilter readFilter(const std::string& part, JsonValue source);
     Compressor readCompressor(const std::string& part, JsonValue source);
     Eq readEq(const std::string& part, JsonValue source);
-    void readEqBand(EqBand& band, const std::string& part, JsonValue source);
+    void readEqBand(EqBand& band, std::size_t number, const std::string& part, JsonValue source);
     TubeDrive readTubeDrive(const std::string& part, JsonValue source);
     Pumper readPumper(const std::string& part, JsonValue source);
     Gate readGate(const std::string& part, JsonValue source);
@@ -362,23 +388,42 @@ void SongReader::readEffects()
     if (!list.exists())
         return;
     song.effects.fill(NoEffect{});
-    readEffects(song.effects, list, "FX ");
+    GoalNames goals;
+    readEffects(song.effects, list, "FX ", &goals);
     for (int number = 1; Effect& effect : song.effects) {
         if (!canStandIn(effect, Rack::tracks)) {
-            leaveOutEffect("FX " + std::to_string(number), "maximizer");
+            leaveOut("FX " + std::to_string(number), "maximizer");
             effect = NoEffect{};
         }
         ++number;
     }
+    readGoals(goals);
 }
 
-/// `rack` stands before the number of the place in a message.
-void SongReader::readEffects(std::span<Effect> effects, JsonValue list, const std::string& rack)
+/// Comes after all effects. What only a later version can play goes to Master, and so does what closes a circle.
+void SongReader::readGoals(const GoalNames& names)
+{
+    for (std::size_t place = 0; place < names.size(); ++place) {
+        if (!names[place])
+            continue;
+        const int number = static_cast<int>(place);
+        const auto goal = goalNamed(*names[place]);
+        const auto other = goal ? placeOf(*goal) : std::nullopt;
+        if (goal && (!other || canGoInto(song.effects, song.effectGoals, number, *other)))
+            song.effectGoals[place] = *goal;
+        else
+            leaveOut("FX " + std::to_string(number + 1), goesToField);
+    }
+}
+
+/// `rack` stands before the number of the place in a message. `goals` gets the names that stand there. Without it, the
+/// rack has no goals.
+void SongReader::readEffects(std::span<Effect> effects, JsonValue list, const std::string& rack, GoalNames* goals)
 {
     std::set<int> found;
     int leftOut = 0;
     for (const JsonMember& member : list.members()) {
-        FieldReader fields(member.value, {"place", "kind", "on", "settings"});
+        FieldReader fields(member.value, {"place", "kind", "on", "settings", goesToField});
         const auto place = fields.exact("place", 1, static_cast<int>(effects.size()));
         if (!place || !found.insert(*place).second) {
             ++leftOut;
@@ -386,6 +431,10 @@ void SongReader::readEffects(std::span<Effect> effects, JsonValue list, const st
         }
         const std::string part = rack + std::to_string(*place);
         effects[static_cast<std::size_t>(*place - 1)] = readEffect(part, fields);
+        if (fields.has(goesToField) && goals)
+            goals->at(static_cast<std::size_t>(*place - 1)) = fields.any(goesToField).text().value_or("");
+        else if (fields.has(goesToField))
+            leaveOut(part, goesToField);
         notes.add(part, fields);
     }
     notes.addLeftOut(leftOut, "effect without a valid place of its own", "effects without a valid place of their own");
@@ -424,14 +473,14 @@ Effect SongReader::readEffect(const std::string& part, FieldReader& fields)
     if (kind.text() == "maximizer")
         return withSwitch(readMaximizer(part, fields.object("settings")));
     if (const auto laterKind = kind.text())
-        leaveOutEffect(part, *laterKind);
+        leaveOut(part, *laterKind);
     else if (kind.exists())
         fields.markRepaired("kind");
     return NoEffect{};
 }
 
 /// It is one of a later version, or it stands where only a later version can have it.
-void SongReader::leaveOutEffect(const std::string& part, std::string_view kind)
+void SongReader::leaveOut(const std::string& part, std::string_view kind)
 {
     NameList unknown;
     unknown.add(kind);
@@ -444,8 +493,8 @@ Delay SongReader::readDelay(const std::string& part, JsonValue source)
     if (!source.exists())
         return delay;
     FieldReader fields(source, {"left", "right", "repeats", "high_cut", "volume"});
-    delay.left = fields.bounded("left", delay.left);
-    delay.right = fields.bounded("right", delay.right);
+    delay.left = readSteps(fields, "left", delay.left);
+    delay.right = readSteps(fields, "right", delay.right);
     delay.repeats = fields.bounded("repeats", delay.repeats);
     delay.highCut = fields.bounded("high_cut", delay.highCut);
     delay.volume = fields.bounded("volume", delay.volume);
@@ -491,12 +540,16 @@ Compressor SongReader::readCompressor(const std::string& part, JsonValue source)
     Compressor compressor;
     if (!source.exists())
         return compressor;
-    FieldReader fields(source, {"threshold", "ratio", "attack_ms", "release_ms", "gain"});
+    FieldReader fields(source, {"threshold", "ratio", "attack_ms", "release_ms", "gain", "mix", "sidechain"});
     compressor.threshold = fields.bounded("threshold", compressor.threshold);
     compressor.ratio = readParts(fields, "ratio", compressor.ratio, 2);
     compressor.attack = fields.bounded("attack_ms", compressor.attack);
     compressor.release = fields.bounded("release_ms", compressor.release);
     compressor.gain = readParts(fields, "gain", compressor.gain, 2);
+    if (fields.has("mix")) // A file leaves out 100%, and also a Sidechain that is off.
+        compressor.mix = fields.bounded("mix", compressor.mix);
+    if (fields.has("sidechain"))
+        compressor.sidechain = fields.bounded("sidechain", compressor.sidechain);
     notes.add(part, fields);
     return compressor;
 }
@@ -515,22 +568,30 @@ Eq SongReader::readEq(const std::string& part, JsonValue source)
         for (const JsonMember& member : list.members()) {
             if (number == eq.bands.size())
                 break;
-            EqBand& band = eq.bands.at(number++);
-            readEqBand(band, part + ", band " + std::to_string(number), member.value);
+            readEqBand(eq.bands[number], number, part + ", band " + std::to_string(number + 1), member.value);
+            ++number;
         }
     }
     notes.add(part, fields);
     return eq;
 }
 
-void SongReader::readEqBand(EqBand& band, const std::string& part, JsonValue source)
+/// `number` counts from 0.
+void SongReader::readEqBand(EqBand& band, std::size_t number, const std::string& part, JsonValue source)
 {
-    using Type = EqBand::Type;
-    FieldReader fields(source, {"type", "frequency", "gain", "q"});
-    band.type = readType(fields, {Type::bell, Type::shelf, Type::pass}, band.type);
+    FieldReader fields(source, {"type", "frequency", "gain", "q", "slope", "shift"});
+    const JsonValue name = fields.any("type");
+    const auto type = typeFromFile(name.text().value_or(""), number);
+    if (name.exists() && !type)
+        fields.markRepaired("type");
+    band.type = type.value_or(band.type);
     band.frequency = fields.bounded("frequency", band.frequency);
     band.gain = readParts(fields, "gain", band.gain, 2);
     band.q = readParts(fields, "q", band.q, 10);
+    if (fields.has("slope"))
+        band.slope = readSlope(fields);
+    if (fields.has("shift"))
+        band.shift = fields.bounded("shift", band.shift);
     notes.add(part, fields);
 }
 
@@ -862,6 +923,8 @@ bool SongReader::readChanges(const std::string& part, JsonValue source, ControlC
         if (!value || (!rule && member.name.size() > room))
             return false;
         std::string control(member.name);
+        if (auto* word = std::get_if<std::string>(&*value))
+            *word = wordFromFile(control, *word);
         if (found.contains(control) || (rule && !isOfRightKind(*rule, *value))) {
             repaired.add(member.name);
             continue;
@@ -1059,12 +1122,7 @@ Status checkSongFits(const Song& song, const SoundRules& rules)
 NamedEffect finishedEffect(NamedEffect preset)
 {
     preset.name = std::string(firstCharacters(validText(preset.name), longestInstrumentName));
-    std::visit(
-        [](auto& effect) {
-            if constexpr (!std::is_same_v<decltype(effect), NoEffect&>)
-                effect.isOn = true;
-        },
-        preset.settings);
+    preset.settings = settingsOfPreset(preset.settings);
     return preset;
 }
 

@@ -1,5 +1,6 @@
 #include "MixerSlider.h"
 
+#include <algorithm>
 #include <cmath>
 
 namespace iconsequence::mixer {
@@ -70,10 +71,25 @@ void MixerSlider::mouseDown(const juce::MouseEvent& event)
 {
     if (isPressFromOther(event))
         return;
+    slipped.reset();
+    behind = 1;
     if (rightClick.uses(event))
         return endDrag();
     beforeMove();
     EscapableSlider::mouseDown(event);
+}
+
+std::optional<juce::Point<float>> MixerSlider::wayOf(juce::Point<float> moved, AfterTap afterTap)
+{
+    constexpr float catchUpWithin = 5.0f; // The cap goes twice as far as the hand there, and then exactly with it.
+    const auto distance = moved.getDistanceFromOrigin();
+    if (!slipped && distance < tapSlip)
+        return {};
+    if (!slipped)
+        slipped = moved * (tapSlip / distance); // Also a fast first movement counts.
+    if (afterTap == AfterTap::catchesUp)        // And stays there on the way back.
+        behind = std::min(behind, std::max(0.0f, 1 - (distance - tapSlip) / catchUpWithin));
+    return moved - *slipped * behind;
 }
 
 void MixerSlider::mouseDrag(const juce::MouseEvent& event)

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/model/Racks.h"
+#include "synth/mix/StereoBlock.h"
 
 #include <array>
 #include <atomic>
@@ -22,6 +23,10 @@ using SquashOfPlaces = std::array<float, allEffectPlaceCount>;
 /// Master. In the rack each track has an amp of its own, and the loudest one counts. 1 is 0 dB, as for the meters: of
 /// the tracks in the rack, and otherwise of Master or of four tracks. 0 where none is at work.
 using LoudnessOfPlaces = std::array<float, allEffectPlaceCount>;
+
+/// For the same places, how loud the sound is that goes into the effect there. Where tracks go through, it is the
+/// loudest of them, each with its amount. 1 is 0 dB, as above. 0 for an effect without a picture of it.
+using LoudnessIntoPlaces = std::array<float, allEffectPlaceCount>;
 
 /// How far a gate is open, from 0 for shut to 1. It is the share of the sound that its door lets through. When several
 /// tracks go through, the one that is open furthest counts.
@@ -58,6 +63,30 @@ private:
 
     std::array<Place, allEffectPlaceCount> places;
     std::atomic<bool> onScreen{false};
+};
+
+/// For the same places, how loud each side of the sound is that goes into the delay there: what the tracks send to it,
+/// or all the sound of the four tracks or of Master. 1 is 0 dB, as above. 0 for every other effect.
+struct LoudnessIntoDelays {
+    std::array<float, allEffectPlaceCount> left{};
+    std::array<float, allEffectPlaceCount> right{};
+
+    friend bool operator==(const LoudnessIntoDelays&, const LoudnessIntoDelays&) = default;
+};
+
+/// The same as WatchedPlaces, with a number for each side.
+class WatchedDelays {
+public:
+    void watch(bool areOnScreen);
+    bool areWatched() const { return left.areWatched(); }
+    LoudnessIntoDelays take() { return {left.take(), right.take()}; }
+
+    void show(std::size_t place, LoudnessOfSides loudestOfBlock);
+    void clear();
+
+private:
+    WatchedPlaces left;
+    WatchedPlaces right;
 };
 
 } // namespace iconsequence

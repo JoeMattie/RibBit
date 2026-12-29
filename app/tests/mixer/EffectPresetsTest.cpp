@@ -58,7 +58,7 @@ TEST_CASE("the arrows go through all presets in turn, each is one step for Undo,
     for (const bool isOn : {true, false}) {
         CAPTURE(isOn);
         if (!isOn)
-            rig.press("FX 5 on");
+            rig.press("FX 5 Dolphin Jumper (Pumper)");
         const auto before = rig.app.editor.song();
         const auto& presets = mixer::defaultPresetsFor(Pumper{});
         const auto check = [&](const mixer::EffectPreset& now) {
@@ -200,6 +200,27 @@ TEST_CASE("after a slider has moved, the name stays and says that it is changed,
     }
 }
 
+TEST_CASE("a preset of a compressor leaves the track that it listens to alone, but Mix belongs to it")
+{
+    PresetPage rig;
+    const auto names = namesFor(Compressor{});
+    auto listening = std::get<Compressor>(defaultPreset(Compressor{}, names[0]).settings);
+    listening.sidechain = CompressorSidechain{3};
+    rig.putEffect(6, listening);
+    CHECK(rig.preset() == names[0]);
+    rig.press(arrowOn);
+    CHECK(rig.preset() == names[1]);
+    auto chosen = std::get<Compressor>(rig.effect(6));
+    CHECK(chosen.sidechain == listening.sidechain);
+
+    chosen.sidechain = CompressorSidechain{4};
+    rig.putEffect(6, chosen);
+    CHECK(rig.preset() == names[1]);
+    chosen.mix = CompressorMix{70};
+    rig.putEffect(6, chosen);
+    CHECK(rig.preset() == names[1] + " (changed)");
+}
+
 TEST_CASE("another effect in the same place starts without the preset of the one before")
 {
     PresetPage rig;
@@ -274,7 +295,7 @@ TEST_CASE("four ways lead from the list back to the effects")
     }
     SUBCASE("the name of the effect")
     {
-        rig.press("Effect: FX 5 Pumper");
+        rig.press("Effect: FX 5 Dolphin Jumper (Pumper)");
     }
     rig.settle();
     REQUIRE(rig.isPanelOpen());
@@ -321,7 +342,7 @@ TEST_CASE("the open list goes along to the next effect, and closes where it woul
     }
     SUBCASE("a name beside the sends")
     {
-        rig.press("Show FX 2");
+        rig.press("Show FX 2 Hot Toad (Filter)");
         CHECK_FALSE(rig.isListOpen());
         CHECK(rig.shown() == "FX 2 Filter");
     }
@@ -343,7 +364,7 @@ TEST_CASE("an effect of Master has presets, too, and those in the rack stay as t
     CHECK(rig.app.editor.song().effects == rack);
     CHECK(rig.lit() == "Punch");
 
-    rig.press("Show Master 3 Compressor");
+    rig.press("Show Master 3 Shark Bite (Compressor)");
     CHECK_FALSE(rig.isListOpen());
     CHECK(rig.preset() == "Punch");
 }
@@ -361,7 +382,7 @@ TEST_CASE("an effect of four tracks has presets, too, and those of the other rac
     rig.openList();
     CHECK(rig.namesInList() == namesFor(Compressor{}));
     const auto& heading = rig.heading();
-    CHECK(heading.getText() == "For 13-16 FX 4 Compressor");
+    CHECK(heading.getText() == "For Shark Bite (Compressor)");
     CHECK(juce::GlyphArrangement::getStringWidthInt(heading.getFont(), heading.getText()) < heading.getWidth());
     rig.choose("Punch");
     CHECK(rig.lit() == "Punch");

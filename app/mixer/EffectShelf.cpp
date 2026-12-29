@@ -111,11 +111,13 @@ void EffectShelf::add(EffectCard& card)
         control.setViewportIgnoreDragFlag(true); // A press there is not for the shelf.
         control.addKeyListener(this);
     });
+    const auto takeWheelOverControl = [this](const auto& event, const auto& wheel) {
+        constexpr bool isOverSlider = true;
+        return takeWheel(event, wheel, isOverSlider);
+    };
     for (auto* slider : card.allSliders())
-        slider->isWheelTaken = [this](const auto& event, const auto& wheel) {
-            constexpr bool isOverSlider = true;
-            return takeWheel(event, wheel, isOverSlider);
-        };
+        slider->isWheelTaken = takeWheelOverControl;
+    card.points().picture().isWheelTaken = takeWheelOverControl;
 }
 
 std::optional<size_t> EffectShelf::onlyChange(const AllEffects& now) const
@@ -176,6 +178,31 @@ PlacesOnShelf EffectShelf::placesNow() const
         widths.push_back(kind != nullptr ? std::optional{widthIn(shownRack, *kind)} : std::nullopt);
     }
     return placesOnShelf(widths, getWidth());
+}
+
+juce::Image EffectShelf::pictureOf(size_t place)
+{
+    auto& card = *cards[place];
+    if (const auto* kind = kindOf(shown[place]); kind != nullptr && !isInRack(place))
+        card.setSize(widthIn(rackOf(static_cast<int>(place)), *kind), row.getHeight());
+    return card.createComponentSnapshot(card.getLocalBounds());
+}
+
+std::optional<int> EffectShelf::placeAt(juce::Point<int> point) const
+{
+    if (!isVisible() || !getLocalBounds().contains(point))
+        return {};
+    const auto onRow = row.getLocalPoint(this, point);
+    for (size_t place = 0; place < cards.size(); ++place)
+        if (isInRack(place) && cards[place]->getBounds().contains(onRow))
+            return static_cast<int>(place);
+    return {};
+}
+
+std::optional<int> EffectShelf::pressedBesideControls(const juce::MouseEvent& press) const
+{
+    const auto place = placeWith(*press.eventComponent);
+    return place && !isForControl(*press.eventComponent) ? std::optional{static_cast<int>(*place)} : std::nullopt;
 }
 
 void EffectShelf::resized()
@@ -290,7 +317,7 @@ void EffectShelf::mouseDown(const juce::MouseEvent& event)
 {
     stopSliding();
     if (!isCurrentlyScrollingOnDrag()) // A second finger does not give the shelf back to the first.
-        row.setViewportIgnoreDragFlag(false);
+        row.setViewportIgnoreDragFlag(!isFinger(event) && pressedBesideControls(event));
     Viewport::mouseDown(event);
     // JUCE moves the keyboard before this. When it has stayed, its next step is not from this press.
     const bool hasTakenKeyboard = event.eventComponent->getMouseClickGrabsKeyboardFocus() &&

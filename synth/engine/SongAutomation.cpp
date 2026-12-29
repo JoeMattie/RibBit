@@ -67,7 +67,7 @@ std::optional<float> switchFrom(const ControlValue& stored)
 std::size_t controlsPerRow(Owner owner)
 {
     if (owner == Owner::ownGroupEffect)
-        return chainPlaceCount * effectControlCount;
+        return groupPlaceCount * effectControlCount;
     if (owner == Owner::ownTrackGroup)
         return automated::controlsOfGroup;
     return owner == Owner::ownTrack ? tracksInPattern * automated::controlsOfTrack : 0;

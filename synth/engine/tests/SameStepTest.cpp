@@ -111,7 +111,7 @@ std::vector<Effect> oneOfEach()
             .mid = AmpMid{80},
             .treble = AmpTreble{20},
             .volume = AmpVolume{6}},
-        Gate{}, Tremolo{}, Fuzz{.volume = FuzzVolume{6}}};
+        Gate{}, Tremolo{}, Fuzz{.tone = FuzzTone{90}, .volume = FuzzVolume{6}}};
 }
 
 /// Changes one after the other on the step of a note, and says how many are heard. Each has to sound as if the song had
@@ -155,7 +155,8 @@ TEST_CASE("whatever an automation note changes in the mixer, a note on its step 
         heard += heardOnStepOfNote(song, all);
     }
     // Gap in steps counts only with Sync, and the Speeds of a pumper and a tremolo in hertz only without.
-    CHECK(heard >= count - 3);
+    // A Bell has no slope and no shift.
+    CHECK(heard >= count - 3 - 2 * Eq::bandCount);
 }
 
 TEST_CASE("a note on the step of a change also begins with the volume, MUTE and SOLO of its four tracks")
@@ -224,9 +225,9 @@ TEST_CASE("a note also has what an automation note on its step changes in the ef
     int count = 0;
     int heard = 0;
     for (std::size_t number = 0; number < effects.size(); ++number) {
-        const std::size_t place = number % chainPlaceCount;
+        const std::size_t place = number % (isOnMaster ? masterPlaceCount : groupPlaceCount);
         Song song = emptySong();
-        (isOnMaster ? song.masterEffects : song.trackGroups[0].effects)[place] = effects[number];
+        (isOnMaster ? song.masterEffects[place] : song.trackGroups[0].effects[place]) = effects[number];
         Changes all;
         const std::string row = isOnMaster ? "master" : "group.1";
         addOtherValues(all, row + ".effect." + std::to_string(place + 1) + ".", effects[number]);
@@ -234,7 +235,7 @@ TEST_CASE("a note also has what an automation note on its step changes in the ef
         heard += heardOnStepOfNote(song, all);
     }
     CHECK(count == static_cast<int>(effectControlCount));
-    CHECK(heard >= count - 3); // As in the rack.
+    CHECK(heard >= count - 3 - 2 * Eq::bandCount); // As in the rack.
 }
 
 TEST_CASE("an echo that opens on a step gets only the last 5 ms of the note before, and it shuts as late")

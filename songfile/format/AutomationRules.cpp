@@ -1,6 +1,7 @@
 #include "songfile/format/AutomationRules.h"
 
 #include "core/model/EffectControls.h"
+#include "songfile/format/BandNames.h"
 #include "songfile/format/FileKind.h"
 #include "songfile/format/FileLimits.h"
 #include "songfile/format/FileNotes.h"
@@ -30,10 +31,16 @@ const SettingRule* ruleOfEffect(const ControlName& name)
     static const std::vector<SettingRule> all = [] {
         std::vector<SettingRule> made;
         for (const EffectControl& control : effectControls())
-            made.push_back({.id = std::string(control.setting),
-                            .lowest = static_cast<double>(control.lowest) / control.partsInOne,
-                            .highest = static_cast<double>(control.highest) / control.partsInOne, .whole = true,
-                            .partsInOne = control.partsInOne, .choices = {control.words.begin(), control.words.end()}});
+            if (control.isStepLength)
+                made.push_back({.id = std::string(control.setting),
+                                .lowest = StepLength::shortest().inSteps(),
+                                .highest = StepLength::longest().inSteps(), .isStepLength = true});
+            else
+                made.push_back({.id = std::string(control.setting),
+                                .lowest = static_cast<double>(control.lowest) / control.partsInOne,
+                                .highest = static_cast<double>(control.highest) / control.partsInOne, .whole = true,
+                                .partsInOne = control.partsInOne,
+                                .choices = {control.words.begin(), control.words.end()}});
         return made;
     }();
     const auto control = findEffectControl(name.kind, name.setting);
@@ -79,6 +86,17 @@ const SettingRule* ruleForControl(std::string_view text, const SoundRules& rules
 
 namespace {
 
+/// The version of a song in which a note first could change an effect in this place.
+int versionOfPlace(const ControlName& name)
+{
+    using Owner = ControlName::Owner;
+    if (name.owner == Owner::groupEffect || name.owner == Owner::ownGroupEffect)
+        return groupEffectsVersion;
+    if (name.owner != Owner::masterEffect)
+        return automationVersion;
+    return name.number > oldMasterPlaceCount ? moreMasterPlacesVersion : automatedMasterEffectsVersion;
+}
+
 /// The version of a song in which a note first could change this control.
 int versionOfControl(std::string_view text)
 {
@@ -86,11 +104,7 @@ int versionOfControl(std::string_view text)
     using Owner = ControlName::Owner;
     if (name && name->isOfEffect()) {
         const auto control = findEffectControl(name->kind, name->setting);
-        const bool isOfGroup = name->owner == Owner::groupEffect || name->owner == Owner::ownGroupEffect;
-        const int ofRack = isOfGroup            ? groupEffectsVersion
-            : name->owner == Owner::masterEffect ? automatedMasterEffectsVersion
-                                                 : automationVersion;
-        return control ? std::max(effectControls()[*control].songVersion, ofRack) : automationVersion;
+        return control ? std::max(effectControls()[*control].songVersion, versionOfPlace(*name)) : automationVersion;
     }
     if (name && isOfFourTracks(*name) && ruleOfMixer(*name))
         return trackGroupsVersion;
@@ -107,11 +121,26 @@ bool isLouderTubeDrive(std::string_view text, const ControlValue& value)
         && 2 * *decibels > oldTopOfTubeDrive.value();
 }
 
+/// Whether a note gives an effect a part of a step, where it could only have whole ones before.
+bool isPartOfStep(std::string_view text, const ControlValue& value)
+{
+    const auto name = ControlName::from(text);
+    const auto* steps = std::get_if<double>(&value);
+    const auto control = name && name->isOfEffect() ? findEffectControl(name->kind, name->setting) : std::nullopt;
+    return control && steps && effectControls()[*control].isStepLength && !StepLength::nearest(*steps).isWhole();
+}
+
 } // namespace
 
 int versionOfChange(std::string_view name, const ControlValue& value)
 {
-    return isLouderTubeDrive(name, value) ? louderTubeDriveVersion : versionOfControl(name);
+    int version = versionOfControl(name);
+    if (isLouderTubeDrive(name, value))
+        version = std::max(version, louderTubeDriveVersion);
+    if (isPartOfStep(name, value))
+        version = std::max(version, partsOfStepVersion);
+    const auto* word = std::get_if<std::string>(&value);
+    return word && isLaterWord(name, *word) ? std::max(version, eqTypesVersion) : version;
 }
 
 bool isOfRightKind(const SettingRule& rule, const ControlValue& value)

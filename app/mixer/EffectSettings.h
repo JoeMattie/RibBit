@@ -62,8 +62,10 @@ struct EffectKind {
     // on a pedal its glass opens the view.
     std::unique_ptr<LargeView> (*makeLargeView)(AppContext&) = nullptr;
     // For an effect with several bands. Its pedal shows one at a time, and has a slider before the others that chooses
-    // it. Each row then has one setting for each band, in their order.
+    // it. Each row then has one setting for each band, in their order. It can have a second one for each after these,
+    // if two take turns, as isShown() says.
     int bandCount = 0;
+    int bandOf(size_t placeInRow) const { return static_cast<int>(placeInRow) % bandCount; } // Both count from 0.
     int width = boxWidth;            // On the shelf.
     const char* shortName = nullptr; // For the head of its box and beside the sends, if the name is too long for these.
     // Null as long as it is only a box with rows.
@@ -82,7 +84,9 @@ const EffectButton& onButton(); // Every kind has it.
 const EffectKind* kindOf(const Effect&); // Null for an empty place.
 juce::String shortNameOf(const Effect&); // Empty for an empty place.
 
+juce::String stepsText(StepLength);      // Such as "1⅓ steps"
 juce::String gainText(int halfDecibels); // Such as "+3.5 dB"
+juce::String signedPercent(int amount);  // Such as "+40%"
 
 // The slider for what an automation note changes, also one that stands only in a large view. Null for something without
 // a slider.

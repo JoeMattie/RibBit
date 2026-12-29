@@ -99,6 +99,7 @@ bool haveSameNotes(const Song& before, Song after)
     after.tracks = before.tracks;
     after.trackGroups = before.trackGroups;
     after.effects = before.effects;
+    after.effectGoals = before.effectGoals;
     after.masterEffects = before.masterEffects;
     after.masterVolume = before.masterVolume;
     for (std::size_t index = 0; index < after.instruments.size(); ++index) {
@@ -2550,9 +2551,7 @@ void Workspace::togglePlay()
 void Workspace::backToStart()
 {
     closeChord();
-    PlayPosition start = startOfSong(editor.song());
-    if (playing)
-        start = firstPlayable(editor.song(), start, {}).value_or(start);
+    const PlayPosition start = playing ? whereToStartAgain() : startOfSong(editor.song());
     if (shownPlace() != start.place.value_or(0))
         choice = ++latestChoice;
     showPlace(start.place.value_or(0));
@@ -3130,6 +3129,18 @@ void Workspace::movePlayheadTo(int step)
     else
         waitAt(wanted);
     followPlayback();
+}
+
+/// Nothing stands before the first step, so backwards it begins at the end, as Play does from there.
+PlayPosition Workspace::whereToStartAgain() const
+{
+    const Song& song = editor.song();
+    const PlayPosition start = startOfSong(song);
+    if (!isReversed())
+        return firstPlayable(song, start, {}).value_or(start);
+    constexpr int beforeAll = -1; // Backwards, the last place comes after it.
+    const PlayOptions options{.loopPattern = looping, .group = loopedPlaces()};
+    return nextPlayable(song, beforeAll, options, PlayDirection::backwards).value_or(start);
 }
 
 void Workspace::startPlaying()

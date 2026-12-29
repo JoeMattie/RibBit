@@ -7,6 +7,7 @@
 #include "synth/mix/HeardEffects.h"
 #include "synth/mix/MaximizerPlace.h"
 #include "synth/mix/ReverbEffect.h"
+#include "synth/mix/Sidechains.h"
 #include "synth/mix/SmoothGain.h"
 #include "synth/mix/StereoBlock.h"
 #include "synth/voices/Leftovers.h"
@@ -16,45 +17,51 @@
 #include <deque>
 #include <memory>
 #include <optional>
+#include <span>
 #include <vector>
 
 namespace iconsequence {
 
 /// What the pictures of effects want to know. Null for each that nobody looks at.
 struct EffectsOnScreen {
-    WatchedSound* sound = nullptr;
+    WatchedSounds* sounds = nullptr;
     WatchedPlaces* compressors = nullptr;
     WatchedCompressor* compressor = nullptr;
     WatchedPlaces* reverbs = nullptr; ///< And amps.
     WatchedPlaces* gates = nullptr;
+    WatchedPlaces* loudnessIn = nullptr;
+    WatchedDelays* delays = nullptr;
     WatchedSends* sends = nullptr;
+    WatchedRounds* rounds = nullptr; ///< Also while nobody looks, see roundToShow().
 };
 
-/// The sound of a ChainPlaces. One whole sound goes through all of its effects, from the first to the last. A delay and
-/// a reverb add to it, and leave it as it is otherwise. A Maximizer brings it later. Safe on the sound thread, apart
-/// from the constructor and makeRoomFor().
+/// The sound of the effects of Master or of four tracks. One whole sound goes through all of them, from the first to
+/// the last. A delay and a reverb add to it, and leave it as it is otherwise. A Maximizer brings it later. Safe on the
+/// sound thread, apart from the constructor and makeRoomFor().
 class EffectChain {
 public:
     /// No block may be longer than `mostFrames`. `zeroDecibels` is the level that a person sees as 0 dB in this sound.
-    /// `rack` says which places these are on the screen.
+    /// `rack` says how many places these are, and which ones on the screen.
     EffectChain(double sampleRateToUse, int mostFrames, float zeroDecibelsToUse, Rack rack = Rack::master);
 
     /// Allocates the memory for each delay and reverb that has none in its place yet. A place without it lets the sound
     /// go past. Call it for each song before the sound thread gets it, from one thread at a time. The sound thread may
     /// go on meanwhile.
-    void makeRoomFor(const ChainPlaces& effects);
+    void makeRoomFor(std::span<const Effect> effects);
 
     /// How many samples late the sound comes out with these effects.
-    int delayFrames(const HeardChain& wanted) const;
-    static int mostDelayFrames(double sampleRate);
+    int delayFrames(HeardChain wanted) const;
+    static int mostDelayFrames(double sampleRate, Rack rack);
 
     /// Changes `sound` where it is. `stepFrames` is the length of a step now, also while the song is stopped. `place`
-    /// is for the pumpers and tremolos, as in EffectRack::filter().
+    /// is for the pumpers and tremolos, as in EffectRack::filter(), and `sidechains` for the compressors, as they are
+    /// for the sound that comes in. Behind an effect that brings it later, they wait as long.
     void letThrough(StereoBlock sound,
-        const HeardChain& wanted,
+        HeardChain wanted,
         double stepFrames,
         const std::optional<PlaceInPattern>& place = std::nullopt,
-        const EffectsOnScreen& onScreen = {});
+        const EffectsOnScreen& onScreen = {},
+        const Sidechains& sidechains = {});
 
     /// The same for what still sounds of the song before, with the effects of that song. It makes no new echoes.
     void letThroughOfSongBefore(StereoBlock sound);
@@ -151,9 +158,10 @@ private:
         MaximizerPlace maximizerOfSongBefore;
     };
 
+    int framesLateAfter(const HeardEffect& effect) const;
     void follow(Place& place, const HeardEffect& wanted);
     /// `shown` is for how much a compressor or a pumper takes away, and `shownDoors` for how far a gate is open.
-    /// `loudestOfAmp` is as in AmpEffect.
+    /// `loudestOfAmp` is as in AmpEffect, and `shownRound` as in PumperEffect.
     void letThroughPassage(Place& place,
         std::size_t onScreenNumber,
         StereoBlock sound,
@@ -161,15 +169,19 @@ private:
         const EffectsOnScreen& onScreen,
         Squash* shown,
         Opening* shownDoors,
-        float* loudestOfAmp);
-    /// `loudestOfReverb` rises to its loudest sample, if there is one.
+        float* loudestOfAmp,
+        WatchedRound* shownRound,
+        const Sidechains& sidechains);
+    /// `loudestOfReverb` rises to its loudest sample, if there is one, and `intoDelay` gets how loud the sound is that
+    /// goes into a delay.
     void addEchoes(Place& place,
         std::size_t onScreenNumber,
         const HeardEffect& wanted,
         StereoBlock sound,
         double stepFrames,
         WatchedSends* watched,
-        float* loudestOfReverb);
+        float* loudestOfReverb,
+        LoudnessOfSides* intoDelay);
     StereoBlock goingInto(Place& place, StereoBlock sound);
     void endEchoes(Place& place);
 
@@ -180,7 +192,7 @@ private:
     bool isFirstBlock = true;
     bool startsAfresh = false;
     bool soundRingsBefore = false; ///< Only counts together with startsAfresh.
-    std::deque<Place> places;      ///< Always chainPlaceCount. No place ever moves to other memory.
+    std::deque<Place> places;      ///< As many as the rack has. None ever moves to other memory.
     std::vector<float> incoming;   ///< Room for one place, first the left side and then the right one.
     std::vector<float> ending;
     std::vector<float> silence;

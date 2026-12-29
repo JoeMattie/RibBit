@@ -12,6 +12,7 @@
 
 #include <array>
 #include <cstddef>
+#include <span>
 #include <variant>
 
 namespace iconsequence {
@@ -20,8 +21,8 @@ namespace iconsequence {
 // setting means stands with the effect of the song.
 
 struct HeardDelay {
-    HeardValue left;
-    HeardValue right;
+    EchoSteps left;
+    EchoSteps right;
     HeardValue repeats;
     HeardValue highCut;
     HeardValue volume;
@@ -58,6 +59,8 @@ struct HeardEqBand {
     HeardValue frequency;
     HeardValue gain; ///< In decibels.
     HeardValue q;    ///< No longer in tenths.
+    EqBand::Slope slope = EqBand::Slope::of12;
+    HeardValue shift; ///< From -1 to 1.
 
     friend bool operator==(const HeardEqBand&, const HeardEqBand&) = default;
 };
@@ -75,6 +78,8 @@ struct HeardCompressor {
     HeardValue attack;    ///< In milliseconds. After this time, it has gone about two thirds of the way.
     HeardValue release;   ///< The same for the way back.
     HeardValue gain;      ///< In decibels.
+    HeardValue mix{100};  ///< In percent.
+    CompressorSidechain sidechain{0}; ///< As in Compressor.
     bool isOn = true;
 
     friend bool operator==(const HeardCompressor&, const HeardCompressor&) = default;
@@ -184,23 +189,32 @@ inline bool squashes(const HeardEffect& effect)
         || std::holds_alternative<HeardMaximizer>(effect);
 }
 
+/// Whether it is switched on and has a picture of how loud the sound is that goes into it.
+inline bool showsLoudnessIn(const HeardEffect& effect)
+{
+    return std::holds_alternative<HeardTubeDrive>(effect) && isSwitchedOn(effect);
+}
+
 /// Everything that the rack goes by.
 struct HeardRack {
     std::array<HeardEffect, effectPlaceCount> effects;
     std::array<std::array<HeardValue, effectPlaceCount>, trackCount> sends; ///< What each track sends to each place.
+    EffectGoals goals{};
     /// Those to a delay or a reverb take 5 ms instead of 20, to get there just before a step.
     bool sendsAreQuick = false;
 };
 
 /// Everything that an EffectChain goes by.
-using HeardChain = std::array<HeardEffect, chainPlaceCount>;
+using HeardChain = std::span<const HeardEffect>;
+using HeardMaster = std::array<HeardEffect, masterPlaceCount>;
+using HeardGroup = std::array<HeardEffect, groupPlaceCount>;
 
 /// Everything that a GroupEffects goes by.
-using HeardGroups = std::array<HeardChain, rowCount>;
+using HeardGroups = std::array<HeardGroup, rowCount>;
 
 /// Takes over what lets sound into a delay or a reverb: its sends and its On. Both have the same effects.
 void takeWaysIn(HeardRack& rack, const HeardRack& from);
-void takeWaysIn(HeardChain& chain, const HeardChain& from);
+void takeWaysIn(std::span<HeardEffect> chain, HeardChain from);
 void takeWaysIn(HeardGroups& groups, const HeardGroups& from);
 
 /// Sets the one with this place in effectControls(). Does nothing when the effect is of another kind.
@@ -221,7 +235,8 @@ HeardTremolo asHeard(const Tremolo& tremolo);
 
 /// As the song has it, without any automation. Safe on the sound thread.
 HeardRack rackOf(const Song& song);
-HeardChain chainOf(const ChainPlaces& effects);
+HeardMaster chainOf(const MasterPlaces& effects);
+HeardGroup chainOf(const GroupPlaces& effects);
 HeardGroups groupEffectsOf(const Song& song);
 
 } // namespace iconsequence

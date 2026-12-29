@@ -1,5 +1,6 @@
-# Builds the Windows app, runs every test once, shared among three machines, and proves that the app starts. It is
-# part of release.yml, for the commit of a release. Otherwise it is started by hand, for the newest commit of a branch:
+# Builds the Windows app and proves that it starts. Then five machines each compile their share of the test programs,
+# link them with the libraries of that same build, and run them, so that every test runs once. It is part of
+# release.yml, for the commit of a release. Otherwise it is started by hand, for the newest commit of a branch:
 #   gh workflow run build.yml --ref <branch>
 # Pull requests and merges do not start it. mac.yml runs the tests on a Mac.
 name: Build
@@ -38,6 +39,7 @@ jobs:
       commit: ${{ steps.commit.outputs.commit }}
       tree: ${{ steps.commit.outputs.tree }}
       python: ${{ steps.tests.outputs.python }}
+      compiler: ${{ steps.tests.outputs.compiler }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -89,6 +91,7 @@ jobs:
           python=$(sed -nE 's|^_Python3_EXECUTABLE:.*/Python/([0-9.]+)/x64/.*|\1|p' build/app-release/CMakeCache.txt)
           [[ -n $python ]]
           echo "python=$python" >> "$GITHUB_OUTPUT"
+          echo "compiler=$VCToolsVersion" >> "$GITHUB_OUTPUT"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -98,29 +101,36 @@ jobs:
           retention-days: 1
           overwrite: true
 
-      # The whole folder without what only the compiler and the linker need, so that a new test finds its files.
+      # The whole build folder. In a tar file, because the zip of an artifact does not keep when a file was made, and
+      # Ninja would build everything again.
+      - name: Pack the libraries for the test programs
+        if: ${{ !inputs.tested_in }}
+        shell: bash
+        run: |
+          find build/app-release '(' -name '*.lib' -o -name '*.exe' ')' -exec sha256sum {} + > built.sha256
+          mv built.sha256 build/app-release
+          tar --format=posix -cf build/app-release.tar build/app-release
+
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !inputs.tested_in }}
         with:
           name: Files-for-the-tests
-          path: |
-            build/app-release
-            !build/app-release/**/*.obj
-            !build/app-release/**/*.lib
+          path: build/app-release.tar
           if-no-files-found: error
           retention-days: 1
           overwrite: true
 
-  # On machines of their own. ctest runs the tests that measure time alone, and the others side by side.
+  # Each on a machine of its own. share_tests.py says which programs it compiles and which tests it runs.
   tests:
-    name: Tests ${{ matrix.machine }} of 3
+    name: Tests ${{ matrix.machine }} of 5
     needs: build
     if: ${{ !inputs.tested_in }}
     runs-on: windows-2022
-    timeout-minutes: 20
+    timeout-minutes: 45
     strategy:
       fail-fast: false # One run reports every failure.
       matrix:
-        machine: [1, 2, 3]
+        machine: [1, 2, 3, 4, 5]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -128,18 +138,47 @@ jobs:
           submodules: true
           persist-credentials: false
 
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: Files-for-the-tests
-          path: build/app-release
-
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: ${{ needs.build.outputs.python }}
           update-environment: false
 
+      - uses: ./.github/actions/windows-compiler
+
+      - name: Stop if the libraries come from another compiler
+        if: env.VCToolsVersion != needs.build.outputs.compiler
+        shell: bash
+        run: |
+          echo "::error title=Two compilers::The libraries come from compiler ${{ needs.build.outputs.compiler }}, and this machine has $VCToolsVersion. GitHub is changing its machines, so start the whole run again."
+          exit 1
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: Files-for-the-tests
+          path: build
+
+      # A fresh checkout looks newer than the libraries, and Ninja would build them again. They were made from this same
+      # commit, so a fixed date is safe.
+      - name: Take over the libraries
+        shell: bash
+        run: |
+          git ls-files --recurse-submodules -z | xargs -0 touch -d 2020-01-01
+          tar -xf build/app-release.tar
+
+      # -k 0 carries on after an error, so one run reports every problem.
+      - name: Build the test programs of this machine
+        shell: pwsh
+        run: >
+          cmake --build --preset app-release --parallel 4
+          --target (Get-Content build/app-release/programs-${{ matrix.machine }}.txt) -- -k 0
+
+      - name: Check that the app and its libraries were not built again
+        shell: bash
+        run: sha256sum --check --quiet build/app-release/built.sha256
+
       # The limit stops a test that hangs. It is not there to find slow ones: on a slow machine a good test needed
-      # 44 seconds. One that comes near 60 should be split. A test with a TIMEOUT of its own keeps that.
+      # 44 seconds. One that comes near 60 should be split. A test with a TIMEOUT of its own keeps that. ctest runs the
+      # tests that measure time alone, and the others side by side.
       - name: Test
         run: >
           ctest --preset app-release --timeout 120 --parallel 4
@@ -197,7 +236,7 @@ jobs:
         run: |
           python3 .github/scripts/share_tests.py check tests | tee -a "$GITHUB_STEP_SUMMARY"
           if [[ ${{ needs.tests.result }} != success ]]; then
-            echo "::error title=Not every machine finished::The three machines ended with: ${{ needs.tests.result }}"
+            echo "::error title=Not every machine finished::The five machines ended with: ${{ needs.tests.result }}"
             exit 1
           fi
 

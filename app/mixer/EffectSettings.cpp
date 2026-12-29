@@ -84,6 +84,21 @@ EffectSetting setting(const char* id, const char* name, const char* explanation,
             text};
 }
 
+// Each length has the same part of the slider.
+template <auto member>
+EffectSetting stepLength(const char* id, const char* name, const char* explanation)
+{
+    using Kind = decltype(kindWith(member));
+    return {id,
+            name,
+            explanation,
+            0,
+            StepLength::count - 1,
+            [](const Effect& effect) { return (std::get<Kind>(effect).*member).place(); },
+            [](Effect& effect, int place) { std::get<Kind>(effect).*member = StepLength::at(place); },
+            [](int place) { return stepsText(StepLength::at(place)); }};
+}
+
 // A frequency goes from its lowest to its highest in notches that sound equally large.
 template <typename Frequency>
 struct Notches {
@@ -184,11 +199,10 @@ EffectKind delay()
         "Delay",
         Delay{},
         {
-            {{setting<&Delay::left>(
-                "left", "Left", "The time from a sound to its echo on the left side. Four steps are one beat", steps)}},
-            {{setting<&Delay::right>("right", "Right",
-                                     "The time from a sound to its echo on the right side. Four steps are one beat",
-                                     steps)}},
+            {{stepLength<&Delay::left>(
+                "left", "Left", "The time from a sound to its echo on the left side. Four steps are one beat")}},
+            {{stepLength<&Delay::right>(
+                "right", "Right", "The time from a sound to its echo on the right side. Four steps are one beat")}},
             {{setting<&Delay::repeats>("repeats", "Repeats",
                                        "How loud each echo is compared with the one before it. At 0% there is only one",
                                        percent)}},
@@ -301,6 +315,11 @@ juce::String ratioText(int halves)
     return juce::String(halves / 2) + (halves % 2 == 0 ? ":1" : ".5:1");
 }
 
+juce::String trackOrOff(int number)
+{
+    return number == 0 ? juce::String{"Off"} : "Track " + juce::String(number);
+}
+
 EffectKind compressor()
 {
     EffectKind kind{
@@ -321,6 +340,15 @@ EffectKind compressor()
             {{duration<&Compressor::release>("release_ms", "Release",
                                              "How long it takes to come back after a loud sound")}},
             {{setting<&Compressor::gain>("gain", "Gain", "Makes everything that goes through louder again", gainText)}},
+            {{setting<&Compressor::mix>("mix", "Mix",
+                                        "How much of the squashed sound you hear. The rest is the sound as it came "
+                                        "in. The radar shows how much gets quieter as if Mix were at 100%",
+                                        percent)}},
+            {{setting<&Compressor::sidechain>(
+                "sidechain", "Sidechain",
+                "The track that decides how much gets quieter, also while it is muted. So a kick can push a bass down "
+                "with each hit. Off, the sound that goes through decides",
+                trackOrOff)}},
         },
         "Tracks go through this effect together"};
     kind.width = sharkCompressorWidth;
@@ -381,11 +409,12 @@ EffectKind fuzz()
         "Fuzz",
         Fuzz{},
         {
-            {{setting<&Fuzz::drive>(
-                "drive", "Drive", "How hard the sound is cut off. At 0%, it stays as it was", percent)}},
-            {{setting<&Fuzz::fuzz>(
-                "fuzz", "Fuzz", "From tight to torn. With more of it, a fading note spits and breaks off", percent)}},
-            {{setting<&Fuzz::tone>("tone", "Tone", "How bright the buzz is", percent)}},
+            {{setting<&Fuzz::drive>("drive", "Drive",
+                                    "How thick the sound is, and how long it holds a note. At 0%, it stays as it was",
+                                    percent)}},
+            {{setting<&Fuzz::fuzz>("fuzz", "Fuzz", "From smooth to torn", percent)}},
+            {{setting<&Fuzz::tone>(
+                "tone", "Tone", "From dark to bright. Halfway, the tones in the middle are quieter", percent)}},
             {{setting<&Fuzz::volume>("volume", "Volume",
                                      "How loud it comes out. More Drive alone hardly makes it louder", gainText)}},
         },
@@ -393,12 +422,6 @@ EffectKind fuzz()
     kind.width = consoleFuzzWidth;
     kind.pedal = consoleFuzz;
     return kind;
-}
-
-juce::String signedPercent(int amount)
-{
-    const auto sign = amount > 0 ? juce::String{"+"} : amount < 0 ? juce::String::charToString(0x2212) : juce::String{};
-    return sign + percent(std::abs(amount));
 }
 
 // It is in steps, or in hertz without Sync. Each has an amount of its own, as the gap of a reverb.
@@ -621,6 +644,29 @@ juce::String shortNameOf(const Effect& effect)
     return kind->shortName != nullptr ? kind->shortName : kind->name;
 }
 
+juce::String signedPercent(int amount)
+{
+    const auto sign = amount > 0 ? juce::String{"+"} : amount < 0 ? juce::String::charToString(0x2212) : juce::String{};
+    return sign + percent(std::abs(amount));
+}
+
+juce::String stepsText(StepLength length)
+{
+    const int whole = length.twelfths() / StepLength::twelfthsInStep;
+    const auto* rest = [&length] {
+        switch (length.twelfths() % StepLength::twelfthsInStep) {
+        case 3: return "¼";
+        case 4: return "⅓";
+        case 6: return "½";
+        case 8: return "⅔";
+        case 9: return "¾";
+        default: return "";
+        }
+    }();
+    return (whole > 0 ? juce::String{whole} : juce::String{}) + juce::String::fromUTF8(rest) +
+           (length <= StepLength{1} ? " step" : " steps");
+}
+
 juce::String gainText(int halfDecibels)
 {
     const auto minus = juce::String::charToString(0x2212);
@@ -631,7 +677,7 @@ juce::String gainText(int halfDecibels)
 const EffectSetting* sliderFor(const EffectControl& control)
 {
     for (const auto& band : eqBandSettings()) // First, because the names are shorter on the pedal.
-        for (const auto* setting : {&band.type, &band.frequency, &band.gain, &band.q})
+        for (const auto* setting : {&band.type, &band.frequency, &band.gain, &band.q, &band.slope, &band.shift})
             if (control.valueIn(Eq{}) && control.setting == setting->id)
                 return setting;
     for (const auto& kind : effectKinds())
@@ -661,9 +707,9 @@ std::vector<const EffectControl*> controlsOfOtherBands(const Effect& effect, int
     if (kind == nullptr) // A song can already have it, although there is no box for it yet.
         return found;
     for (const auto& row : kind->rows)
-        for (int band = 0; band < kind->bandCount; ++band)
-            if (const auto* control = controlOf(effect, row.settings[static_cast<size_t>(band)].id))
-                if (band != shownBand)
+        for (size_t place = 0; kind->bandCount > 0 && place < row.settings.size(); ++place)
+            if (const auto* control = controlOf(effect, row.settings[place].id))
+                if (kind->bandOf(place) != shownBand)
                     found.push_back(control);
     return found;
 }

@@ -11,8 +11,8 @@ constexpr int cornerOfTubeX = 39, cornerOfTubeY = 23;
 constexpr float middleOfTube = 48.32f;
 constexpr float tubeBegin = 57.75f, tubeEnd = 118.5f; // Between these, a filament can be seen as a whole.
 constexpr float perStep = 2.875f;
-constexpr float tallestLeft = 20, tallestRight = 18;
 constexpr float shortest = 1; // A lower one could not be seen.
+static_assert(tubeBegin + stepsInTube * perStep <= tubeEnd && tubeBegin + (stepsInTube + 1) * perStep > tubeEnd);
 
 // Light gets weaker towards the outside, in rings that overlap. The widest comes first.
 template <typename Function>
@@ -23,31 +23,76 @@ void forEachRing(float farthest, const Function& function)
         function(farthest * static_cast<float>(ring) / rings);
 }
 
-void drawFilaments(juce::Graphics& g, const std::vector<Filament>& all, bool standUp, juce::Colour bright,
-                   juce::Colour weak)
+// How bright each filament of one side is, and in which colour.
+struct Shine {
+    juce::Colour bright, weak;
+    const std::vector<float>* lights; // Null where nothing says how brightly each one shines, so all of them do.
+
+    float lightOf(size_t echo) const
+    {
+        return lights == nullptr ? 1 : echo < lights->size() ? (*lights)[echo] : 0;
+    }
+    juce::Colour colourOf(const Filament& filament, float light) const
+    {
+        constexpr float weakest = 0.25f, inTheDark = 0.3f;
+        return weak.interpolatedWith(bright, std::max(0.0f, (filament.strength - weakest) / (1 - weakest)))
+            .withAlpha(inTheDark + (1 - inTheDark) * light);
+    }
+};
+
+// For echoes that follow each other so quickly that nobody could see one beside the other.
+void drawAsOneShape(juce::Graphics& g, const std::vector<Filament>& all, bool standUp, const Shine& shine)
 {
-    constexpr float weakest = 0.25f;
+    const float begin = all.front().x, end = all.back().x;
+    const float halfOfGap = (all[1].x - begin) / 2;
+    juce::ColourGradient colours{shine.colourOf(all.front(), shine.lightOf(0)), begin, 0,
+                                 shine.colourOf(all.back(), shine.lightOf(all.size() - 1)), end, 0, false};
+    juce::Path shape;
+    shape.startNewSubPath(begin - halfOfGap, middleOfTube);
+    for (size_t echo = 0; echo < all.size(); ++echo) {
+        const auto& each = all[echo];
+        shape.lineTo(each.x, middleOfTube + (standUp ? -each.height : each.height));
+        if (echo > 0 && echo + 1 < all.size())
+            colours.addColour((each.x - begin) / (end - begin), shine.colourOf(each, shine.lightOf(echo)));
+    }
+    shape.lineTo(end + halfOfGap, middleOfTube);
+    shape.closeSubPath();
+    g.setGradientFill(colours);
+    g.fillPath(shape);
+}
+
+void drawFilaments(juce::Graphics& g, const std::vector<Filament>& all, bool standUp, const Shine& shine)
+{
+    constexpr float leastGlow = 0.05f, leastGap = 2;
     const juce::Colour glow{0xffffc83c};
     // Where echoes follow each other quickly, thinner ones still stand apart.
     const float gap = all.size() > 1 ? all[1].x - all[0].x : tubeEnd - tubeBegin;
+    if (gap < leastGap)
+        return drawAsOneShape(g, all, standUp, shine);
     const float width = std::min(4.0f, gap * 0.7f);
-    for (const auto& each : all) {
+    for (size_t echo = 0; echo < all.size(); ++echo) {
+        const auto& each = all[echo];
+        const float light = shine.lightOf(echo);
         const juce::Rectangle<float> wire{each.x - width / 2, middleOfTube - (standUp ? each.height : 0), width,
                                           each.height};
-        g.setColour(glow.withAlpha(0.04f));
-        forEachRing(3.0f, [&](float wider) {
-            g.fillRoundedRectangle(wire.expanded(wider), width / 2 + wider);
-        });
-        g.setColour(weak.interpolatedWith(bright, std::max(0.0f, (each.strength - weakest) / (1 - weakest))));
+        if (light > leastGlow) {
+            g.setColour(glow.withAlpha(0.04f * light));
+            forEachRing(3.0f, [&](float wider) {
+                g.fillRoundedRectangle(wire.expanded(wider), width / 2 + wider);
+            });
+        }
+        g.setColour(shine.colourOf(each, light));
         g.fillRoundedRectangle(wire, std::min(width, each.height) / 2);
     }
 }
 
-void drawEchoes(juce::Graphics& g, const Delay& delay)
+void drawEchoes(juce::Graphics& g, const Delay& delay, const std::optional<EchoLights>& lights)
 {
     const auto left = filaments(delay, delay.left, tallestLeft), right = filaments(delay, delay.right, tallestRight);
-    drawFilaments(g, left, true, juce::Colour{0xffffff6e}, juce::Colour{0xffffad41});
-    drawFilaments(g, right, false, juce::Colour{0xffffffde}, juce::Colour{0xffffd682});
+    drawFilaments(
+        g, left, true, {juce::Colour{0xffffff6e}, juce::Colour{0xffffad41}, lights ? &lights->left : nullptr});
+    drawFilaments(
+        g, right, false, {juce::Colour{0xffffffde}, juce::Colour{0xffffd682}, lights ? &lights->right : nullptr});
 }
 } // namespace
 
@@ -58,7 +103,8 @@ std::vector<Filament> filaments(const Delay& delay, EchoSteps side, float talles
     std::vector<Filament> all;
     float strength = 1;
     for (int echo = 1;; ++echo) {
-        const Filament next{tubeBegin + static_cast<float>(echo * side.value()) * perStep, first * strength, strength};
+        const double steps = side.of(echo);
+        const Filament next{steps, tubeBegin + static_cast<float>(steps) * perStep, first * strength, strength};
         if (next.x > tubeEnd || next.height < shortest)
             return all;
         all.push_back(next);
@@ -103,9 +149,9 @@ std::shared_ptr<const PedalDesign> glassDelay()
 
     design.screen = {cornerOfTubeX, cornerOfTubeY, 100, 61};
     const PedalPicture frontOfTube{{delaytubefront_png, delaytubefront_pngSize}};
-    design.paintScreen = [frontOfTube](juce::Graphics& g, const Effect& effect, const SoundNow&) {
+    design.paintScreen = [frontOfTube](juce::Graphics& g, const Effect& effect, const SoundNow& sound) {
         if (const auto* delay = std::get_if<Delay>(&effect); delay != nullptr && delay->isOn)
-            drawEchoes(g, *delay);
+            drawEchoes(g, *delay, sound.echoes);
         frontOfTube.draw(g, {cornerOfTubeX, cornerOfTubeY});
     };
 

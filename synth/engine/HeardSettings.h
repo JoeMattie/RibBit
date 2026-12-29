@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/model/Racks.h"
 #include "core/playback/Sequencer.h"
 #include "synth/engine/HeardValues.h"
 #include "synth/engine/PlayableSong.h"
@@ -17,11 +18,12 @@ namespace iconsequence {
 /// The sounds, faders and effects that are heard: those of the song, and over them what automation notes have changed.
 /// The song itself never changes through this.
 ///
-/// A change holds until another automation note changes the same control, or until a person does, also by putting another
-/// sound into the slot. It also holds for an oscillator that is off, until it is switched on, and for an effect that is
-/// gone, until it is back. A step that does not simply follow the one before it begins with everything as if the song
-/// had played from its beginning up to there. Backwards, every step does. Only what a person has changed holds there
-/// too, until the playhead comes to another automation note for the same control.
+/// A change holds until another automation note changes the same control, or until a person does, also by putting
+/// another sound into the slot. It also holds for an oscillator that is off, until it is switched on, and for an effect
+/// that is gone, until it is back. When an effect moves to another place, its changes go along. A step that does not
+/// simply follow the one before it begins with everything as if the song had played from its beginning up to there.
+/// Backwards, every step does. Only what a person has changed holds there too, until the playhead comes to another
+/// automation note for the same control.
 ///
 /// After the constructor, every function is safe on the sound thread.
 class HeardSettings {
@@ -57,7 +59,7 @@ public:
         FaderPlaces faders;
         HeardRack rack;
         HeardGroups groupEffects;
-        HeardChain masterEffects;
+        HeardMaster masterEffects;
     };
     const Mix& mix() const { return heardMix.mix; }
 
@@ -96,6 +98,7 @@ private:
     void show(std::size_t control);
     void endByHand(std::size_t control);
     void takeOver(const PlayableSong& song);
+    void exchangeEffects(int one, int other);
     void beginColumn(const PlayableSong& song, const Sequencer& sequencer);
     void changeOnStep(const PlayableSong& song, const Sequencer& sequencer, int step);
     void goBack(const PlayableSong& song, const Sequencer& sequencer);
@@ -118,6 +121,7 @@ private:
     std::size_t changesThatHold = 0;
     bool isAnyByHand = false;
     std::optional<Identity> followed;
+    EffectIdentities effects; ///< In the last song.
 
     /// In a loop, changes stay. So a slide that is under way when a loop goes back, or that begins with a column, begins
     /// from what is heard there, whatever the song had when it came there first.

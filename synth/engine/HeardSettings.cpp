@@ -69,6 +69,7 @@ void HeardSettings::follow(const PlayableSong& song)
     if (followed == song.identity())
         return;
     followed = song.identity();
+    followEffects(effects, song.song().effectIdentities, [this](int one, int other) { exchangeEffects(one, other); });
     const auto own = song.instruments();
     const auto hasAnotherSound = [&](std::size_t control) {
         const std::size_t index = Setting::from(control).instrument;
@@ -91,6 +92,31 @@ void HeardSettings::follow(const PlayableSong& song)
             change.inSong = valueInSong(control, song);
     }
     takeOver(song);
+}
+
+/// Among FX 1 to 8, the amounts of the tracks go along.
+void HeardSettings::exchangeEffects(int one, int other)
+{
+    const auto exchange = [this](std::size_t first, std::size_t second) {
+        std::swap(changes[first], changes[second]);
+        std::swap(slideStarts[first], slideStarts[second]);
+        std::swap(ways[first - automated::firstOfTracks], ways[second - automated::firstOfTracks]);
+        show(first);
+        show(second);
+    };
+    const auto setting = [](int place, std::size_t control) {
+        return automated::EffectSetting{static_cast<std::size_t>(place), control}.number();
+    };
+    for (std::size_t control = 0; control < effectControlCount; ++control)
+        exchange(setting(one, control), setting(other, control));
+    if (rackOf(one) != Rack::tracks || rackOf(other) != Rack::tracks)
+        return;
+    const auto send = [](int track, int place) {
+        const auto control = static_cast<TrackControl>(static_cast<int>(TrackControl::firstSend) + place);
+        return automated::StripSetting{false, static_cast<std::size_t>(track), control}.number();
+    };
+    for (int track = 0; track < trackCount; ++track)
+        exchange(send(track, one), send(track, other));
 }
 
 void HeardSettings::keepByHand(std::size_t control)

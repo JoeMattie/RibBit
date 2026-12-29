@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/model/Column.h"
+#include "core/model/EffectGoals.h"
 #include "core/model/Effects.h"
 #include "core/model/Identity.h"
 #include "core/model/Instrument.h"
@@ -45,7 +46,7 @@ struct TrackGroupSettings {
     bool mute = false;  ///< All four are silent.
     bool solo = false;  ///< As if each of the four had it on.
     /// For the four tracks together, after the effects that each goes through and before the volume.
-    ChainPlaces effects{};
+    GroupPlaces effects{};
 
     friend bool operator==(const TrackGroupSettings&, const TrackGroupSettings&) = default;
 };
@@ -71,7 +72,7 @@ struct SoundOrigin {
 };
 
 /// In all racks together. Racks.h says which place is where.
-inline constexpr int allEffectPlaceCount = effectPlaceCount + (1 + rowCount) * chainPlaceCount;
+inline constexpr int allEffectPlaceCount = effectPlaceCount + masterPlaceCount + rowCount * groupPlaceCount;
 
 /// Everything that is saved in a project file and covered by undo.
 ///
@@ -85,7 +86,8 @@ struct Song {
     std::array<TrackSettings, trackCount> tracks{};
     std::array<TrackGroupSettings, rowCount> trackGroups{}; ///< That of a track is at rowOf(track).
     EffectPlaces effects = usualEffects();
-    ChainPlaces masterEffects{}; ///< For all tracks and effects together, before the master volume.
+    EffectGoals effectGoals{}; ///< Of the effects above. The commands are in core/edit/EffectGoalCommands.h.
+    MasterPlaces masterEffects{}; ///< For all tracks and effects together, before the master volume.
     Volume masterVolume{100};
 
     /// Instrument number 1 is the first. A note may name a number that has no instrument yet: it is silent.
@@ -114,6 +116,10 @@ struct Song {
     /// places count as in Racks.h. Empty as long as nobody has chosen one for the effect that is there. Not saved, and
     /// left out of ==, but Undo brings it back.
     Uncompared<std::array<std::optional<Identity>, allEffectPlaceCount>> effectPresets;
+
+    /// Tells where an effect has gone: this goes along when it moves to another place, and Undo brings it back. An
+    /// effect that is put into a place takes over what stands there. Not saved, and left out of ==.
+    Uncompared<std::array<Identity, allEffectPlaceCount>> effectIdentities;
 
     /// Only right in a song that has just been read or goes to be written. In between, kept sounds get other names, and
     /// only the app knows them. One that is missing here is unknown.

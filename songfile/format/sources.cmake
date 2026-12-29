@@ -1,6 +1,7 @@
 set(sources
     ArpeggiatorUse.cpp
     AutomationRules.cpp
+    BandNames.cpp
     CleanText.cpp
     ColourText.cpp
     DrawnWaveText.cpp
@@ -24,6 +25,7 @@ set(tests
     tests/EffectTextTest.cpp
     tests/EffectsTest.cpp
     tests/Environment.cpp
+    tests/GoalsTest.cpp
     tests/JsonTest.cpp
     tests/LaterSoundsTest.cpp
     tests/LimitsTest.cpp

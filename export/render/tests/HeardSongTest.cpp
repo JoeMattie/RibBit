@@ -2,6 +2,7 @@
 
 #include "core/edit/Editor.h"
 #include "core/edit/TrackLockCommands.h"
+#include "core/model/Racks.h"
 #include "export/render/RenderForExport.h"
 #include "export/render/tests/TestSound.h"
 #include "tests/support/Songs.h"
@@ -11,6 +12,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <initializer_list>
+#include <span>
 #include <string>
 #include <variant>
 #include <vector>
@@ -208,6 +210,61 @@ TEST_CASE("four tracks that are turned down to 0 make a file longer only where t
     CHECK((file.left.size() > without.left.size() + 44100) == isNeeded); // Track 2 rings on for more than a second.
 }
 
+TEST_CASE("a silent track that a compressor listens to works it in the file, as in playback")
+{
+    Song song = twoRows();
+    const auto listenIn = [&song](int place) {
+        effectAt(song, place) = Compressor{
+            .threshold = CompressorThreshold{-36}, .ratio = CompressorRatio{40}, .sidechain = CompressorSidechain{1}};
+    };
+    const auto check = [&song](bool isNeeded) {
+        const Sound file = exported(song), played = playback(song, 0);
+        REQUIRE(*std::ranges::max_element(played.left) > 0.001f);
+        REQUIRE(file.left.size() >= played.left.size());
+        CHECK(std::equal(played.left.begin(), played.left.end(), file.left.begin()));
+        CHECK((file.left == exported(withoutNotesOfFirstPattern(song)).left) == !isNeeded);
+    };
+    const auto checkSilenced = [&](bool isNeeded) {
+        const Song heard = song;
+        song.tracks[0].mute = song.tracks[1].mute = true;
+        check(isNeeded);
+        CHECK(leftOutTracks(song).muted == std::vector{0, 1}); // Nobody hears them.
+        song = heard;
+        song.tracks[4].solo = true;
+        check(isNeeded);
+        song = heard;
+        song.tracks[0].volume = song.tracks[1].volume = Volume{0};
+        check(isNeeded);
+        song = heard;
+        song.trackGroups[0].volume = Volume{0};
+        check(isNeeded);
+    };
+    SUBCASE("in FX 1 to 8")
+    {
+        listenIn(2);
+        checkSilenced(false); // Nothing goes through.
+        song.tracks[4].sends[2] = Volume{100};
+        checkSilenced(true);
+    }
+    SUBCASE("for four tracks")
+    {
+        listenIn(firstPlaceOf(Rack::group2));
+        checkSilenced(true);
+    }
+    SUBCASE("for four other tracks, which are silent")
+    {
+        listenIn(firstPlaceOf(Rack::group3));
+        checkSilenced(false);
+    }
+    SUBCASE("on Master")
+    {
+        listenIn(firstPlaceOf(Rack::master));
+        checkSilenced(true);
+        std::get<Compressor>(song.masterEffects[0]).isOn = false;
+        checkSilenced(false);
+    }
+}
+
 TEST_CASE("a silent track adds no silence at the end")
 {
     Song song = twoTracks();
@@ -250,7 +307,7 @@ TEST_CASE("an effect that is turned down or off adds no silence at the end")
     song.effects[0] = Compressor{.threshold = strongest.threshold, .ratio = strongest.ratio, .isOn = false};
     CHECK(exported(song).left == dry.left);
     Eq eq;
-    eq.bands[0].type = EqBand::Type::pass;
+    eq.bands[0].type = EqBand::Type::highPass;
     song.effects[0] = eq;
     CHECK(exported(song).left != dry.left);
     eq.isOn = false;
@@ -284,6 +341,39 @@ TEST_CASE("an effect that is turned down or off adds no silence at the end")
     CHECK(exported(song).left == dry.left);
     song.effects[0] = Reverb{.volume = Volume{1}};
     CHECK(exported(song).left.size() > dry.left.size() + 44100);
+}
+
+TEST_CASE("a file has the same samples as playback when a reverb goes into a delay, also through one that is not heard")
+{
+    Song song = shortSong();
+    song.effects = {Delay{}, Delay{.volume = Volume{40}}, Reverb{}, Delay{.left = EchoSteps{5}}};
+    for (Volume& amount : song.tracks[0].sends)
+        amount = Volume{70};
+    song.effectGoals[2] = ToEffect{0};
+    const Sound without = exported(song);
+    song.effectGoals[0] = ToEffect{3};
+    SUBCASE("three that are heard") {}
+    SUBCASE("the middle one is off") { std::get<Delay>(song.effects[0]).isOn = false; }
+    SUBCASE("the middle one is turned down") { std::get<Delay>(song.effects[0]).volume = Volume{0}; }
+    const Sound file = exported(song);
+    const Sound live = playback(song, 30);
+    REQUIRE(file.left.size() <= live.left.size());
+    CHECK(std::ranges::equal(file.left, std::span(live.left).first(file.left.size())));
+    CHECK(std::ranges::equal(file.right, std::span(live.right).first(file.right.size())));
+    CHECK(file.left != without.left);
+}
+
+TEST_CASE("a delay that is turned down adds no silence at the end, also when a reverb goes into it")
+{
+    Song song = shortSong();
+    song.effects = {Reverb{.length = ReverbLength{300}}, Delay{.repeats = Repeats{80}, .volume = Volume{0}}};
+    song.tracks[0].sends[0] = Volume{100};
+    const Sound toMaster = exported(song);
+    song.effectGoals[0] = ToEffect{1};
+    const Sound intoDelay = exported(song);
+    REQUIRE(intoDelay.left.size() == toMaster.left.size());
+    for (std::size_t frame = 0; frame < toMaster.left.size(); ++frame)
+        REQUIRE(intoDelay.left[frame] == doctest::Approx(toMaster.left[frame]).epsilon(1e-5).scale(1));
 }
 
 TEST_CASE("an effect on Master that is turned down or off adds no silence at the end")

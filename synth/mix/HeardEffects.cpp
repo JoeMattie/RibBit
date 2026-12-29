@@ -40,6 +40,8 @@ void writeTo(Value& setting, HeardValue value)
 {
     if constexpr (std::is_same_v<Value, HeardValue>)
         setting = {value.now / partsInOne, value.slides};
+    else if constexpr (std::is_same_v<Value, StepLength>)
+        setting = StepLength::at(static_cast<int>(value.now));
     else // A switch or a choice.
         setting = static_cast<Value>(static_cast<int>(value.now));
 }
@@ -84,19 +86,32 @@ constexpr std::array<void (*)(HeardEffect&, HeardValue), effectControlCount> wri
     writeToBand<0, &HeardEqBand::frequency>,
     writeToBand<0, &HeardEqBand::gain, 2>,
     writeToBand<0, &HeardEqBand::q, 10>,
+    writeToBand<0, &HeardEqBand::slope>,
+    writeToBand<0, &HeardEqBand::shift, 100>,
+    writeToBand<1, &HeardEqBand::type>,
     writeToBand<1, &HeardEqBand::frequency>,
     writeToBand<1, &HeardEqBand::gain, 2>,
     writeToBand<1, &HeardEqBand::q, 10>,
+    writeToBand<1, &HeardEqBand::slope>,
+    writeToBand<1, &HeardEqBand::shift, 100>,
+    writeToBand<2, &HeardEqBand::type>,
     writeToBand<2, &HeardEqBand::frequency>,
     writeToBand<2, &HeardEqBand::gain, 2>,
     writeToBand<2, &HeardEqBand::q, 10>,
+    writeToBand<2, &HeardEqBand::slope>,
+    writeToBand<2, &HeardEqBand::shift, 100>,
+    writeToBand<3, &HeardEqBand::type>,
     writeToBand<3, &HeardEqBand::frequency>,
     writeToBand<3, &HeardEqBand::gain, 2>,
     writeToBand<3, &HeardEqBand::q, 10>,
+    writeToBand<3, &HeardEqBand::slope>,
+    writeToBand<3, &HeardEqBand::shift, 100>,
     writeToBand<4, &HeardEqBand::type>,
     writeToBand<4, &HeardEqBand::frequency>,
     writeToBand<4, &HeardEqBand::gain, 2>,
     writeToBand<4, &HeardEqBand::q, 10>,
+    writeToBand<4, &HeardEqBand::slope>,
+    writeToBand<4, &HeardEqBand::shift, 100>,
     write<&HeardCompressor::isOn>,
     write<&HeardCompressor::threshold>,
     write<&HeardCompressor::ratio, 2>,
@@ -163,8 +178,8 @@ void writeToEffect(HeardEffect& effect, std::size_t control, HeardValue value)
 
 HeardDelay asHeard(const Delay& delay)
 {
-    return {.left = valueOf(delay.left),
-        .right = valueOf(delay.right),
+    return {.left = delay.left,
+        .right = delay.right,
         .repeats = valueOf(delay.repeats),
         .highCut = valueOf(delay.highCut),
         .volume = valueOf(delay.volume),
@@ -199,7 +214,9 @@ HeardEq asHeard(const Eq& eq)
         return HeardEqBand{.type = band.type,
             .frequency = valueOf(band.frequency),
             .gain = {static_cast<float>(band.gain.value()) / 2},
-            .q = {static_cast<float>(band.q.value()) / 10}};
+            .q = {static_cast<float>(band.q.value()) / 10},
+            .slope = band.slope,
+            .shift = {static_cast<float>(band.shift.value()) / 100}};
     });
     return heard;
 }
@@ -211,6 +228,8 @@ HeardCompressor asHeard(const Compressor& compressor)
         .attack = valueOf(compressor.attack),
         .release = valueOf(compressor.release),
         .gain = halvesOf(compressor.gain),
+        .mix = valueOf(compressor.mix),
+        .sidechain = compressor.sidechain,
         .isOn = compressor.isOn};
 }
 
@@ -293,7 +312,7 @@ void takeWaysIn(HeardRack& rack, const HeardRack& from)
     }
 }
 
-void takeWaysIn(HeardChain& chain, const HeardChain& from)
+void takeWaysIn(std::span<HeardEffect> chain, HeardChain from)
 {
     for (std::size_t place = 0; place < chain.size(); ++place)
         takeWayIn(chain[place], from[place]);
@@ -311,12 +330,20 @@ HeardRack rackOf(const Song& song)
     std::ranges::transform(song.effects, rack.effects.begin(), heardKind);
     for (std::size_t track = 0; track < rack.sends.size(); ++track)
         std::ranges::transform(song.tracks[track].sends, rack.sends[track].begin(), valueOf<Volume>);
+    rack.goals = song.effectGoals;
     return rack;
 }
 
-HeardChain chainOf(const ChainPlaces& effects)
+HeardMaster chainOf(const MasterPlaces& effects)
 {
-    HeardChain chain;
+    HeardMaster chain;
+    std::ranges::transform(effects, chain.begin(), heardKind);
+    return chain;
+}
+
+HeardGroup chainOf(const GroupPlaces& effects)
+{
+    HeardGroup chain;
     std::ranges::transform(effects, chain.begin(), heardKind);
     return chain;
 }

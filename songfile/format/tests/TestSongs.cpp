@@ -228,10 +228,12 @@ Eq randomEq(Dice& dice)
 {
     Eq eq{.isOn = dice.oneIn(2)};
     for (EqBand& band : eq.bands)
-        band = {.type = static_cast<EqBand::Type>(dice.from(0, 2)),
+        band = {.type = static_cast<EqBand::Type>(dice.from(0, 6)),
             .frequency = EqFrequency(dice.from(EqFrequency::lowest, EqFrequency::highest)),
             .gain = EqGain(dice.from(EqGain::lowest, EqGain::highest)),
-            .q = EqQ(dice.from(EqQ::lowest, EqQ::highest))};
+            .q = EqQ(dice.from(EqQ::lowest, EqQ::highest)),
+            .slope = static_cast<EqBand::Slope>(dice.from(0, 3)),
+            .shift = EqShift(dice.from(EqShift::lowest, EqShift::highest))};
     return eq;
 }
 
@@ -262,6 +264,8 @@ void fillAtRandom(Dice& dice, std::span<Effect> effects)
                 .attack = CompressorAttack(dice.from(CompressorAttack::lowest, CompressorAttack::highest)),
                 .release = CompressorRelease(dice.from(CompressorRelease::lowest, CompressorRelease::highest)),
                 .gain = CompressorGain(dice.from(CompressorGain::lowest, CompressorGain::highest)),
+                .mix = CompressorMix(dice.from(CompressorMix::lowest, CompressorMix::highest)),
+                .sidechain = CompressorSidechain(dice.from(0, trackCount)),
                 .isOn = dice.oneIn(2)};
         else if (dice.oneIn(2))
             effect = randomEq(dice);
@@ -309,8 +313,8 @@ void fillAtRandom(Dice& dice, std::span<Effect> effects)
                 .stereo = TremoloStereo(dice.from(TremoloStereo::lowest, TremoloStereo::highest)),
                 .isOn = dice.oneIn(2)};
         else
-            effect = Delay{.left = EchoSteps(dice.from(EchoSteps::lowest, EchoSteps::highest)),
-                .right = EchoSteps(dice.from(EchoSteps::lowest, EchoSteps::highest)),
+            effect = Delay{.left = EchoSteps::at(dice.from(0, EchoSteps::count - 1)),
+                .right = EchoSteps::at(dice.from(0, EchoSteps::count - 1)),
                 .repeats = Repeats(dice.from(Repeats::lowest, Repeats::highest)),
                 .highCut = HighCut(dice.from(HighCut::lowest, HighCut::highest)),
                 .volume = Volume(dice.from(0, 100)),
@@ -336,6 +340,10 @@ void addRandomEffects(Dice& dice, Song& song)
         if (dice.oneIn(3))
             for (Volume& amount : track.sends)
                 amount = Volume(dice.from(0, 100));
+    for (int place = 0; place < effectPlaceCount; ++place)
+        if (const int other = dice.from(0, effectPlaceCount - 1);
+            canGoInto(song.effects, song.effectGoals, place, other))
+            song.effectGoals[static_cast<std::size_t>(place)] = ToEffect{other};
 }
 
 std::string testFile(const std::string& name)

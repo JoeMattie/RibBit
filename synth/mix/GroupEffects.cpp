@@ -12,7 +12,7 @@ namespace iconsequence {
 
 namespace {
 
-bool hasEffect(const HeardChain& chain)
+bool hasEffect(HeardChain chain)
 {
     return std::ranges::any_of(
         chain, [](const HeardEffect& effect) { return !std::holds_alternative<NoEffect>(effect); });
@@ -134,7 +134,8 @@ void GroupEffects::letThrough(const TrackBlocks& tracks,
     const HeardGroups& wanted,
     double stepFrames,
     const std::optional<PlaceInPattern>& place,
-    const EffectsOnScreen& onScreen)
+    const EffectsOnScreen& onScreen,
+    const Sidechains& sidechains)
 {
     blockFrames = tracks.front().frames();
     isWanted = std::ranges::any_of(wanted, hasEffect);
@@ -148,7 +149,8 @@ void GroupEffects::letThrough(const TrackBlocks& tracks,
         if (isUsed)
             addUp(sound, tracksOf(number, tracks));
         // Also without a sound, or an effect that comes later would begin with a jump, as at the start of a song.
-        group.effects.letThrough(sound.part(0, isUsed ? blockFrames : 0), wanted[number], stepFrames, place, onScreen);
+        group.effects.letThrough(
+            sound.part(0, isUsed ? blockFrames : 0), wanted[number], stepFrames, place, onScreen, sidechains);
         group.waiting.delay.waitFor(latest - group.effects.delayFrames(wanted[number]));
     }
 }

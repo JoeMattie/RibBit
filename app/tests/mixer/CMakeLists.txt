@@ -1,18 +1,27 @@
 iconsequence_app_test(mixer SOURCES
     ArmedNoteTest.cpp
+    BeatGlowTest.cpp
     CompressorViewTest.cpp
     DelayViewTest.cpp
     DinerTremoloTest.cpp
+    EchoesForTheEyeTest.cpp
+    EffectNamesTest.cpp
     EffectsTest.cpp
     EqInNoteTest.cpp
     EqOnPedalTest.cpp
+    EqPointsOnPedalTest.cpp
     EqViewTest.cpp
     FaintZeroTest.cpp
     FilterViewTest.cpp
+    FrogMouthTest.cpp
     GaugeNeedlesTest.cpp
+    GlassPlacesTest.cpp
+    GoalButtonTest.cpp
     GroupPlacesTest.cpp
+    HeardRoundTest.cpp
     HeardSquashTest.cpp
     HeardTonesTest.cpp
+    HitsForTheEyeTest.cpp
     LargeViewStaysTest.cpp
     LevelBlocksTest.cpp
     LevelMetersTest.cpp
@@ -23,15 +32,18 @@ iconsequence_app_test(mixer SOURCES
     MuteSoloTest.cpp
     PictureTest.cpp
     PointScreenTest.cpp
+    PumpViewTest.cpp
+    RackColumnsTest.cpp
     ReverbNeedlesTest.cpp
     ReverbViewTest.cpp
     SelectedNoteTest.cpp
     SentHistoryTest.cpp
     SquashHistoryTest.cpp
+    TonesOnShelfTest.cpp
     TrackGroupsTest.cpp
     VolumeFaderTest.cpp
-    SLOW EffectBarTest.cpp EffectPresetsTest.cpp EffectShelfTest.cpp MasterPlacesTest.cpp PedalTest.cpp
-         SavingPresetsTest.cpp StereoPumperTest.cpp
+    SLOW DragEffectsTest.cpp EffectBarTest.cpp EffectPresetsTest.cpp EffectShelfTest.cpp MasterPlacesTest.cpp
+         PedalTest.cpp SavingPresetsTest.cpp StereoPumperTest.cpp
     ALONE MixerPanelTest.cpp)
 
 # More than the others have: a slow machine at GitHub needed 109 seconds.

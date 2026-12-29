@@ -66,7 +66,8 @@ void drawOnPedal(juce::Graphics& g, const PedalLetters& letters, const juce::Str
 
 void drawLampApart(juce::Graphics& g, const PedalDesign& pedal, bool isOn)
 {
-    (isOn ? pedal.lampOn : pedal.lampOff).draw(g, pedal.lamp);
+    if (const auto& picture = isOn ? pedal.lampOn : pedal.lampOff)
+        picture->draw(g, pedal.lamp);
     g.setFont(pedal.fontOfButtons());
     drawOnPedal(g, pedal.lettersOfSwitch(), "On", pedal.slideSwitch->wordOfLamp, juce::Justification::centred);
 }

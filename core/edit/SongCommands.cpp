@@ -1,5 +1,6 @@
 #include "core/edit/SongCommands.h"
 
+#include "core/edit/EffectGoalCommands.h"
 #include "core/edit/NewPattern.h"
 #include "core/edit/Refused.h"
 #include "core/model/Racks.h"
@@ -337,8 +338,10 @@ Command setEffectAt(int place, Effect effect)
                 if (!canStandIn(effect, rackOf(place)))
                     return refused("This effect is only for Master.");
                 Effect& there = effectAt(song, place);
-                if (there.index() != effect.index())
+                if (there.index() != effect.index()) {
                     song.effectPresets.value.at(place).reset(); // It was for the other kind.
+                    forgetGoalsOf(song, place);
+                }
                 there = effect;
                 return Done{};
             }};
@@ -361,10 +364,11 @@ Command chooseEffectPreset(int place, Effect settings, Identity preset)
                 Effect& effect = effectAt(song, place);
                 if (effect.index() != settings.index())
                     return refused("This preset is for another effect.");
-                const bool isOn = isSwitchedOn(effect);
-                effect = settings;
+                const Effect before = std::exchange(effect, settings);
+                if (auto* compressor = std::get_if<Compressor>(&effect))
+                    compressor->sidechain = std::get<Compressor>(before).sidechain;
                 song.effectPresets.value.at(place) = preset;
-                return switchTo(isOn, effect);
+                return switchTo(isSwitchedOn(before), effect);
             }};
 }
 

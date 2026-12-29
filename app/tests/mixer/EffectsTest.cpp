@@ -29,7 +29,8 @@ struct EffectsRig : MixerRig {
 
 const juce::StringArray settingNames{"Left", "Right", "Repeats", "High cut", "Volume"};
 const juce::StringArray reverbSettingNames{"Length", "Gap", "Low cut", "High cut", "Volume"};
-const juce::StringArray compressorSettingNames{"Threshold", "Ratio", "Attack", "Release", "Gain"};
+const juce::StringArray compressorSettingNames{"Threshold", "Ratio", "Attack", "Release",
+                                               "Gain",      "Mix",   "Sidechain"};
 const juce::StringArray tubeDriveSettingNames{"Drive", "Tone", "Volume"};
 const juce::StringArray ampSettingNames{"Gain", "Bass", "Mid", "Treble", "Volume"};
 const juce::StringArray fuzzSettingNames{"Drive", "Fuzz", "Tone", "Volume"};
@@ -120,10 +121,10 @@ TEST_CASE("each setting changes only what it is called")
         return rig.delay();
     };
     Delay expected;
-    expected.left = EchoSteps{EchoSteps::highest};
+    expected.left = EchoSteps::longest();
     CHECK(dragUp("Left") == expected);
     expected = {};
-    expected.right = EchoSteps{EchoSteps::highest};
+    expected.right = EchoSteps::longest();
     CHECK(dragUp("Right") == expected);
     expected = {};
     expected.repeats = Repeats{Repeats::highest};
@@ -136,10 +137,37 @@ TEST_CASE("each setting changes only what it is called")
     CHECK(dragUp("Volume") == expected);
 }
 
+TEST_CASE("the times of a delay go from a quarter of a step to 16 steps, each with the same part of the slider")
+{
+    EffectsRig rig;
+    const auto expected = juce::StringArray::fromTokens(
+        juce::String::fromUTF8("¼ step,⅓ step,½ step,⅔ step,¾ step,1 step,1⅓ steps,1½ steps,2 steps,2⅔ steps,3 steps,"
+                               "4 steps,5 steps,6 steps,7 steps,8 steps,9 steps,10 steps,11 steps,12 steps,13 steps,"
+                               "14 steps,15 steps,16 steps"),
+        ",", "");
+    for (const juce::String side : {"Left", "Right"}) {
+        CAPTURE(side);
+        auto& box = rig.setting(1, side);
+        box.setValue(box.getMinimum(), juce::sendNotificationSync);
+        juce::StringArray texts;
+        for (int notch = 0; notch < expected.size(); ++notch) {
+            texts.add(box.getTextFromValue(box.getValue()));
+            CHECK(box.valueToProportionOfLength(box.getValue()) == doctest::Approx(notch / (expected.size() - 1.0)));
+            FaderMouse{box}.turnWheel(1);
+            rig.deliverChanges();
+        }
+        CHECK(texts == expected);
+    }
+    CHECK(rig.delay() == Delay{.left = EchoSteps{16}, .right = EchoSteps{16}});
+    rig.setting(1, "Left").setValue(EchoSteps{1, 2}.place(), juce::sendNotificationSync);
+    rig.setting(1, "Right").setValue(EchoSteps{2, 3}.place(), juce::sendNotificationSync);
+    CHECK(rig.delay() == Delay{.left = EchoSteps{1, 2}, .right = EchoSteps{2, 3}});
+}
+
 TEST_CASE("two settings that change before the window has caught up both count")
 {
     EffectsRig rig;
-    rig.setting(1, "Left").setValue(5, juce::sendNotificationSync); // As a screen reader does it.
+    rig.setting(1, "Left").setValue(EchoSteps{5}.place(), juce::sendNotificationSync); // As a screen reader does it.
     rig.setting(1, "Repeats").setValue(50, juce::sendNotificationSync);
     CHECK(rig.delay() == Delay{.left = EchoSteps{5}, .repeats = Repeats{50}});
 }
@@ -167,7 +195,7 @@ TEST_CASE("High cut goes through even numbers from 200 Hz to 20 kHz, and shows a
     CHECK(texts[texts.size() - 1] == "20 kHz");
 }
 
-TEST_CASE("one notch of the wheel changes a send and each percent and number of steps of a delay by exactly 1")
+TEST_CASE("one notch of the wheel changes a send and each percent of a delay by 1, and brings its next time")
 {
     EffectsRig rig;
     REQUIRE(rig.app.workspace.change(setSend(2, 0, Volume{50})));
@@ -190,8 +218,8 @@ TEST_CASE("one notch of the wheel changes a send and each percent and number of 
         turn(0, now);
     };
     check(rig.send(3, 1), "51%", "50%", "49%");
-    check(rig.setting(1, "Left"), "3 steps", "2 steps", "1 step");
-    check(rig.setting(1, "Right"), "4 steps", "3 steps", "2 steps");
+    check(rig.setting(1, "Left"), juce::String::fromUTF8("2⅔ steps"), "2 steps", juce::String::fromUTF8("1½ steps"));
+    check(rig.setting(1, "Right"), "4 steps", "3 steps", juce::String::fromUTF8("2⅔ steps"));
     check(rig.setting(1, "Repeats"), "31%", "30%", "29%");
     check(rig.setting(1, "Volume"), "71%", "70%", "69%");
     check(rig.setting(1, "High cut"), "4.5 kHz", "4 kHz", "3.6 kHz"); // A frequency keeps its larger steps.
@@ -227,6 +255,8 @@ TEST_CASE("one notch of the wheel changes Gap in milliseconds by 5, and all else
     check(gapOf(rig, 2), 1);
     for (const char* name : {"Cutoff", "Resonance"})
         check(rig.setting(3, name, "Filter"), 1);
+    REQUIRE(rig.app.workspace.change(setEffect(3, Compressor{.mix = CompressorMix{60}}))); // With room above it.
+    rig.deliverChanges();
     for (const auto& name : compressorSettingNames)
         check(rig.setting(4, name, "Compressor"), 1);
     for (const auto& name : tubeDriveSettingNames)
@@ -271,7 +301,7 @@ TEST_CASE("turns of the wheel over a box are one step to undo until another one 
     repeats.turnWheel(1);
     CHECK(rig.delay().repeats == Repeats{31});
     left.turnWheel(1);
-    CHECK(rig.delay().left == EchoSteps{3});
+    CHECK(rig.delay().left == EchoSteps{8, 3});
 
     rig.app.workspace.undo();
     CHECK(rig.delay() == Delay{.repeats = Repeats{31}});
@@ -310,7 +340,7 @@ TEST_CASE("arrow keys change a box by the smallest amount, and a double-click re
     CHECK(send.keyPressed(juce::KeyPress{juce::KeyPress::upKey}));
     CHECK(rig.sent(2, 1) == 1);
     CHECK(left.keyPressed(juce::KeyPress{juce::KeyPress::rightKey}));
-    CHECK(rig.delay().left == EchoSteps{3});
+    CHECK(rig.delay().left == EchoSteps{8, 3});
     FaderMouse{send}.doubleClick();
     CHECK(rig.sent(2, 1) == 0);
     FaderMouse{left}.doubleClick();
@@ -491,7 +521,7 @@ TEST_CASE("a compressor from the list of the plus has its usual settings, and Un
         texts.add(textOf(rig.setting(6, name, "Compressor")));
     }
     const auto minus = juce::String::charToString(0x2212);
-    CHECK(texts.joinIntoString(", ") == minus + "9 dB, 4:1, 10 ms, 150 ms, 0.0 dB");
+    CHECK(texts.joinIntoString(", ") == minus + "9 dB, 4:1, 10 ms, 150 ms, 0.0 dB, 100%, Off");
     CHECK(rig.setting(6, "Gain", "Compressor").getParentComponent()->getDescription() == note);
 
     rig.app.workspace.undo();
@@ -505,7 +535,7 @@ TEST_CASE("each setting of a compressor changes only what it is called, and one 
 {
     EffectsRig rig;
     const Compressor before{CompressorThreshold{-20}, CompressorRatio{3}, CompressorAttack{20}, CompressorRelease{300},
-                            CompressorGain{5}};
+                            CompressorGain{5},        CompressorMix{40},  CompressorSidechain{3}};
     REQUIRE(rig.app.workspace.change(setEffect(0, before)));
     rig.deliverChanges();
     const auto check = [&](const juce::String& name, const juce::String& text, const Compressor& expected) {
@@ -534,6 +564,12 @@ TEST_CASE("each setting of a compressor changes only what it is called, and one 
     expected = before;
     expected.gain = CompressorGain{48};
     check("Gain", "+24.0 dB", expected);
+    expected = before;
+    expected.mix = CompressorMix{100};
+    check("Mix", "100%", expected);
+    expected = before;
+    expected.sidechain = CompressorSidechain{16};
+    check("Sidechain", "Track 16", expected);
 }
 
 TEST_CASE("a tube drive from the list of the plus has its usual settings, and Undo takes it out again")
@@ -661,7 +697,7 @@ TEST_CASE("a fuzz from the list of the plus has its usual settings, and Undo tak
         CHECK(rig.isShown(rig.setting(6, name, "Fuzz")));
         texts.add(textOf(rig.setting(6, name, "Fuzz")));
     }
-    CHECK(texts.joinIntoString(", ") == "70%, 30%, 60%, 0.0 dB");
+    CHECK(texts.joinIntoString(", ") == "60%, 0%, 50%, 0.0 dB");
 
     rig.app.workspace.undo();
     rig.deliverChanges();
@@ -840,7 +876,7 @@ TEST_CASE("a pumper from the list of the plus has its usual settings, and Undo t
     rig.add("Pumper", 6);
     CHECK(rig.effect(6) == Effect{Pumper{}});
     CHECK_FALSE(rig.plus(6).isVisible());
-    CHECK(rig.onButton(6).getToggleState());
+    CHECK(rig.effectButton("FX 6 Dolphin Jumper (Pumper)").getToggleState());
     CHECK(rig.send(1, 6).isEnabled());
     CHECK(rig.send(1, 6).getTooltip().contains(note));
     juce::StringArray texts{textOf(speedOf(rig, 6))};
@@ -1190,12 +1226,12 @@ TEST_CASE("every box lies in its part of the mixer, and none covers another")
         return static_cast<int>(places.size());
     };
     // Each track has a fader, a number, MUTE and SOLO beside its sends. Four tracks together have the same beside their
-    // places, and Master the first two and its places. The name of each place leads to its effect, because not all of
-    // them are in view.
-    constexpr int inTracks = trackCount * (effectPlaceCount + 4), inGroups = rowCount * (chainPlaceCount + 4);
-    CHECK(check(rig.board()) == inTracks + inGroups + 2 + chainPlaceCount + effectPlaceCount);
+    // places, and Master the first two and its places. FX 1 to 8 have only their places. The headings of these six
+    // columns lead to their racks.
+    constexpr int inTracks = trackCount * (effectPlaceCount + 4), inGroups = rowCount * (groupPlaceCount + 4);
+    CHECK(check(rig.board()) == inTracks + inGroups + 2 + masterPlaceCount + effectPlaceCount + rowCount + 2);
     // A delay with a glass, a reverb with Sync and a glass, a fuzz, a tremolo with Sync, a filter with three types and
     // a glass, a tube drive, a gate, and a compressor with its glass and Edit. Each has On and Remove.
     auto& allOnShelf = *test::find<mixer::EffectCard>(*rig.panel, "FX 1").getParentComponent();
-    CHECK(check(allOnShelf) == 8 + 9 + 6 + 7 + 9 + 5 + 6 + 9);
+    CHECK(check(allOnShelf) == 8 + 9 + 6 + 7 + 9 + 5 + 6 + 11);
 }

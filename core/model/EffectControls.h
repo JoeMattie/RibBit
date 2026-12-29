@@ -27,7 +27,8 @@ inline constexpr int gateVersion = 22;
 inline constexpr int maximizerVersion = 22;
 /// The same for a tremolo.
 inline constexpr int tremoloVersion = 23;
-/// The same for a note that makes a band of an EQ a Pass, a Shelf or a Bell.
+/// The same for a note that makes the first band of an EQ a Bell, a High pass or a Low shelf, or the last one a Bell, a
+/// Low pass or a High shelf.
 inline constexpr int automatedBandTypesVersion = 23;
 /// The same for an amp and a fuzz. Whatever else comes out together with them can share this number.
 inline constexpr int ampVersion = 25;
@@ -37,6 +38,14 @@ inline constexpr int filterGainVersion = 25;
 /// The same for a tube drive with a Volume above the one at which it ended before.
 inline constexpr int louderTubeDriveVersion = 25;
 inline constexpr TubeDriveVolume oldTopOfTubeDrive{24};
+/// The same for a song in which a band of an EQ has any other type, another slope than 12 or a shift, or gets it from a
+/// note. Until then, the bands in the middle were always a Bell. See BandNames.h.
+inline constexpr int eqTypesVersion = 26;
+/// Of a song with a compressor that has a Mix below 100% or a Sidechain.
+inline constexpr int sidechainVersion = 27;
+/// The same for a song in which something of an effect takes a part of a step, such as 1/3 or 1 1/2, or gets that from
+/// a note. Until then, there were only whole steps. See StepLength.
+inline constexpr int partsOfStepVersion = 28;
 
 /// How Glide gets a setting to its new value.
 enum class SlideBy {
@@ -63,6 +72,7 @@ struct EffectControl {
     void (*write)(Effect&, int);                  ///< Does nothing then.
     int partsInOne = 1; ///< More for a value in halves or tenths. The song file and a note have the number itself.
     std::span<const std::string_view> words{}; ///< What a note holds instead of a number, such as "off" and "on".
+    bool isStepLength = false; ///< The value is a place in the list of StepLength, and a note has the number of steps.
 
     /// What a note holds for this value, such as 1.5 for 15 tenths.
     ControlValue stored(int value) const;
@@ -70,7 +80,7 @@ struct EffectControl {
     std::optional<int> from(const ControlValue& stored) const;
 };
 
-inline constexpr std::size_t effectControlCount = 84;
+inline constexpr std::size_t effectControlCount = 97;
 
 /// The settings of each kind in the order that they have on screen.
 std::span<const EffectControl, effectControlCount> effectControls();

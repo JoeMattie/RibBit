@@ -86,8 +86,9 @@ TEST_CASE("what is no touch of an effect leaves the row as it is")
     rig.clickAt(rig.card(2), besideControls);
     REQUIRE(rig.shown() == "FX 2 Filter");
 
-    SUBCASE("a drag that slides the shelf")
+    SUBCASE("a swipe that slides the shelf")
     {
+        rig.shelf().isFinger = [](const auto&) { return true; };
         const int before = rig.shelf().position();
         rig.dragToTheLeft(rig.card(3), besideControls);
         CHECK(rig.shelf().position() > before);
@@ -109,18 +110,21 @@ TEST_CASE("what is no touch of an effect leaves the row as it is")
     CHECK(rig.shown() == "FX 2 Filter");
 }
 
-TEST_CASE("the row has the plain name of each kind, and says when a place is empty")
+TEST_CASE("the row has both names of each effect, and says when a place is empty")
 {
     BarPage rig;
     for (const auto& kind : mixer::effectKinds()) {
         if (!canStandIn(kind.usual, Rack::tracks)) {
             rig.putOnMaster(1, kind.usual);
-            CHECK(rig.shown() == juce::String{"Master 1 "} + kind.name);
+            CHECK(rig.inRowAfter(beforeName) == "Master 1 " + mixer::bothNamesOf(kind));
             continue;
         }
         rig.putEffect(8, kind.usual);
-        CHECK(rig.shown() == juce::String{"FX 8 "} + kind.name);
+        CHECK(rig.inRowAfter(beforeName) == "FX 8 " + mixer::bothNamesOf(kind));
     }
+    rig.putEffect(8, Compressor{});
+    CHECK(rig.inRowAfter(beforeName) == "FX 8 Shark Bite (Compressor)");
+    CHECK(rig.nameButton().getTooltip().startsWith("FX 8 - Shark Bite (Compressor)"));
     rig.putEffect(8, NoEffect{});
     CHECK(rig.shown() == "FX 8 empty");
 }
@@ -155,19 +159,20 @@ TEST_CASE("the arrows go to each place in turn, also an empty one, and the shelf
 TEST_CASE("the row belongs to the rack on the shelf, which keeps the effect that was touched last in it")
 {
     BarPage rig;
-    rig.putOnMaster(3, Reverb{});
-    REQUIRE(rig.shown() == "Master 3 Reverb");
+    rig.putOnMaster(7, Reverb{});
+    REQUIRE(rig.shown() == "Master 7 Reverb");
     rig.clickButton("FX 1-8 rack");
     CHECK(rig.shown() == "FX 1 Delay");
     rig.clickButton(next);
     REQUIRE(rig.shown() == "FX 2 Filter");
 
     rig.clickButton("Master rack");
-    CHECK(rig.shown() == "Master 3 Reverb");
+    CHECK(rig.shown() == "Master 7 Reverb");
     rig.clickButton(next);
-    CHECK(rig.shown() == "Master 4 empty");
+    CHECK(rig.shown() == "Master 8 empty");
     CHECK_FALSE(find(rig.page, next).isEnabled());
-    for (const auto* place : {"Master 3 Reverb", "Master 2 empty", "Master 1 EQ"}) {
+    for (const auto* place : {"Master 7 Reverb", "Master 6 empty", "Master 5 empty", "Master 4 empty",
+             "Master 3 empty", "Master 2 empty", "Master 1 EQ"}) {
         rig.clickButton(previous);
         CHECK(rig.shown() == place);
     }
@@ -205,7 +210,7 @@ TEST_CASE("the arrows stay within the four places of four tracks, and each four 
     CHECK_FALSE(find(rig.page, previous).isEnabled());
 }
 
-TEST_CASE("each kind has room beside the longest name of a place, which the tooltip has in full")
+TEST_CASE("both names of each effect have room below the longest name of a place, which the tooltip has in full")
 {
     BarPage rig;
     const int place = firstPlaceOf(Rack::group4) + 3;
@@ -215,7 +220,7 @@ TEST_CASE("each kind has room beside the longest name of a place, which the tool
         CHECK(rig.shown() == "Tracks 13-16 FX 4 " + juce::String(kind.name));
         CHECK(rig.nameButton().getTooltip().contains("Tracks 13-16 FX 4"));
         const auto columns = rig.drawn();
-        CHECK(columns.getLength() > rig.nameButton().getWidth() / 3); // How wide the letters are is up to the font.
+        CHECK(columns.getLength() > rig.nameButton().getWidth() / 5); // How wide the letters are is up to the font.
         CHECK(columns.getStart() >= 4);
         CHECK(columns.getEnd() <= rig.nameButton().getWidth() - 4);
     }
@@ -226,10 +231,10 @@ TEST_CASE("the row goes along when a name or Undo brings the other rack")
     BarPage rig;
     rig.putOnMaster(2, TrackFilter{});
     CHECK(rig.shown() == "Master 2 Filter");
-    rig.clickButton("Show FX 4");
+    rig.clickButton("Show FX 4 Voodoo FX 3000 (EQ)");
     rig.settle();
     CHECK(rig.shown() == "FX 4 EQ");
-    rig.clickButton("Show Master 2 Filter");
+    rig.clickButton("Show Master 2 Hot Toad (Filter)");
     rig.settle();
     CHECK(rig.shown() == "Master 2 Filter");
 
@@ -245,10 +250,10 @@ TEST_CASE("the name leads back to an effect that has slid out of view, and a nam
     BarPage rig;
     rig.shelf().slideTo(10'000);
     REQUIRE_FALSE(rig.isWhole(1));
-    rig.clickButton("Effect: FX 1 Delay");
+    rig.clickButton("Effect: FX 1 Lily Echo (Delay)");
     letTimeGoBy(300);
     CHECK(rig.isWhole(1));
-    rig.clickButton("Show FX 4");
+    rig.clickButton("Show FX 4 Voodoo FX 3000 (EQ)");
     letTimeGoBy(300);
     CHECK(rig.shown() == "FX 4 EQ");
     CHECK(rig.isWhole(4));
@@ -355,5 +360,5 @@ TEST_CASE("the keyboard goes to the name when the arrow that has it turns gray")
     REQUIRE(rig.shown() == "FX 2 Filter");
     rig.pressWithReturn(previous);
     CHECK(rig.shown() == "FX 1 Delay");
-    CHECK(find(rig.page, "Effect: FX 1 Delay").hasKeyboardFocus(false));
+    CHECK(find(rig.page, "Effect: FX 1 Lily Echo (Delay)").hasKeyboardFocus(false));
 }

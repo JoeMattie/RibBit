@@ -1,6 +1,7 @@
 // The same song always gives the same samples: in blocks of any size, played live or exported.
 
 #include "core/model/Racks.h"
+#include "export/render/NoTinyNumbers.h"
 #include "export/render/SongRender.h"
 #include "synth/mix/Mixer.h"
 #include "tests/live/Performer.h"
@@ -33,6 +34,7 @@ Sound playLive(const Song& song,
     const std::function<int()>& nextBlockFrames,
     std::optional<int> watched = std::nullopt)
 {
+    const NoTinyNumbers asInTheApp; // Its sound thread calculates like this, and so does an export.
     LiveEngine engine;
     engine.prepare(44100, 512);
     engine.watchedSound().watch(watched);
@@ -91,6 +93,7 @@ Sound playWithChanges(unsigned seed, int blockFrames)
         song.tracks[static_cast<std::size_t>(part % trackCount)].volume = Volume{part * 9};
         song.tracks[static_cast<std::size_t>(part % trackCount)].sends = other.tracks[0].sends;
         song.effects = other.effects;
+        song.effectGoals = other.effectGoals;
         song.masterEffects = other.masterEffects;
         song.trackGroups = other.trackGroups;
         engine.setSong(std::make_shared<const Song>(song));

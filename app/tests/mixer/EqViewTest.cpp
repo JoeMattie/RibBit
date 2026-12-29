@@ -58,12 +58,12 @@ TEST_CASE("another press, All FX and Escape each lead back from the large view, 
     REQUIRE(isAsBefore());
     const std::vector<std::pair<const char*, std::function<void()>>> ways{
         {"Edit", [&] { rig.press("Edit FX 4"); }},
-        {"the small screen", [&] { rig.press("Glass of FX 4"); }},
+        {"the frog", [&] { rig.press("Frog of FX 4"); }},
         {"All FX", [&] { wayBack.onClick(); }},
         {"Escape", [&] { CHECK(rig.panel->goBack()); }},
     };
     for (const auto& [name, goBack] : ways)
-        for (const auto* opens : {"Edit FX 4", "Glass of FX 4"}) {
+        for (const auto* opens : {"Edit FX 4", "Frog of FX 4"}) {
             CAPTURE(juce::String{name});
             CAPTURE(juce::String{opens});
             rig.press(opens);
@@ -89,9 +89,9 @@ TEST_CASE("the keyboard stays with its slider while the large view opens and clo
     auto& gain = rig.inHand(3, "Gain");
     gain.grabKeyboardFocus();
     REQUIRE(gain.hasKeyboardFocus(true));
-    rig.press("Glass of FX 4");
+    rig.press("Frog of FX 4");
     CHECK(gain.hasKeyboardFocus(true));
-    rig.press("Glass of FX 4");
+    rig.press("Frog of FX 4");
     CHECK(gain.hasKeyboardFocus(true));
 
     rig.open();
@@ -117,51 +117,65 @@ TEST_CASE("each setting of a band changes only what it is called")
         rig.inHand(band, "Q").setValue(0, juce::sendNotificationSync);
         changed.q = EqQ{EqQ::lowest};
         CHECK(rig.eq() == expected);
+        changed.type = EqBand::Type::lowPass;
+        rig.change(expected);
+        rig.inHand(band, "Slope").setValue(3, juce::sendNotificationSync);
+        changed.slope = EqBand::Slope::of48;
+        CHECK(rig.eq() == expected);
+        changed.type = EqBand::Type::highShelf;
+        rig.change(expected);
+        rig.inHand(band, "Shift").setValue(-40, juce::sendNotificationSync);
+        changed.shift = EqShift{-40};
+        CHECK(rig.eq() == expected);
     }
 }
 
-TEST_CASE("the first band can be a low shelf or a high pass, the last a high shelf or a low pass, and each a bell")
+TEST_CASE("every band can have every type, and Type says what the band does to which tones")
 {
     using Type = EqBand::Type;
     struct Choice {
         const char* name;
         Type type;
-        const char* tooltip; // Of Type.
+        const char* does;
+        const char* tones; // Empty for a band that is off.
     };
-    const std::vector<std::pair<int, std::vector<Choice>>> choices{
-        {1,
-         {{"High pass", Type::pass, "Takes away the tones below 80 Hz."},
-          {"Bell", Type::bell, "Changes the tones around 80 Hz."},
-          {"Low shelf", Type::shelf, "Changes the tones below 80 Hz."}}},
-        {5,
-         {{"Low pass", Type::pass, "Takes away the tones above 10 kHz."},
-          {"Bell", Type::bell, "Changes the tones around 10 kHz."},
-          {"High shelf", Type::shelf, "Changes the tones above 10 kHz."}}}};
+    const std::vector<Choice> types{{"Off", Type::off, "Changes nothing. The band keeps its settings.", ""},
+                                    {"Bell", Type::bell, "Changes the tones ", "around "},
+                                    {"Low pass", Type::lowPass, "Takes away the tones ", "above "},
+                                    {"High pass", Type::highPass, "Takes away the tones ", "below "},
+                                    {"Band pass", Type::bandPass, "Leaves only the tones ", "around "},
+                                    {"Low shelf", Type::lowShelf, "Changes the tones ", "below "},
+                                    {"High shelf", Type::highShelf, "Changes the tones ", "above "}};
+    const std::array usual{"80 Hz", "250 Hz", "1 kHz", "4 kHz", "10 kHz"};
     EqRig rig;
-    for (const auto& [band, types] : choices) {
+    for (int band = 1; band <= Eq::bandCount; ++band) {
         CAPTURE(band);
-        CHECK(rig.wordsOf(band, "Type") == types.back().name);
-        for (const auto& [name, type, tooltip] : types) {
+        const auto index = static_cast<std::size_t>(band - 1);
+        auto expected = rig.eq();
+        for (std::size_t place = 0; place < types.size(); ++place) {
+            const auto& [name, type, does, tones] = types[place];
             CAPTURE(name);
             rig.chooseType(band, name);
-            CHECK(rig.eq().bands[static_cast<std::size_t>(band - 1)].type == type);
-            CHECK(rig.box(band, "Type").getTooltip().upToFirstOccurrenceOf("\n", false, false) == tooltip);
-            auto& gain = rig.box(band, "Gain");
-            CHECK(gain.isEnabled() == (type != Type::pass));
-            CHECK((gain.getTooltip() == "A " + juce::String{name} + " has no Gain. Another Type has one.") ==
-                  (type == Type::pass));
-            CHECK((rig.wordsOf(band, "Gain") == "off") == (type == Type::pass));
-            CHECK(rig.box(band, "Freq").isEnabled());
-            CHECK(rig.box(band, "Q").isEnabled());
+            expected.bands[index].type = type;
+            CHECK(rig.eq() == expected); // Nothing else has changed.
+            CHECK(rig.box(band, "Type").amount() == static_cast<int>(place));
+            const auto range = type == Type::off ? juce::String{} : juce::String{tones} + usual[index] + ".";
+            CHECK(rig.box(band, "Type").getTooltip().upToFirstOccurrenceOf("\n", false, false) == does + range);
+            CHECK(rig.box(band, "Gain").isEnabled() == hasGain(type));
+            CHECK((rig.wordsOf(band, "Gain") == "off") == !hasGain(type));
+            for (const auto* setting : {"Freq", "Q"}) {
+                CAPTURE(juce::String{setting});
+                CHECK(rig.box(band, setting).isEnabled() == (type != Type::off));
+                CHECK((rig.wordsOf(band, setting) == "off") == (type == Type::off));
+            }
         }
     }
-    CHECK(rig.eq() == Eq{});
 }
 
 TEST_CASE("every setting of a band shows again what it has set")
 {
-    for (const auto& [type, frequency, gain, q] : mixer::eqBandSettings())
-        for (const auto* setting : {&type, &frequency, &gain, &q}) {
+    for (const auto& [type, frequency, gain, q, slope, shift] : mixer::eqBandSettings())
+        for (const auto* setting : {&type, &frequency, &gain, &q, &slope, &shift}) {
             CAPTURE(setting->id);
             Effect changed = Eq{};
             setting->write(changed, setting->read(changed));
@@ -246,7 +260,7 @@ TEST_CASE("the curve goes where the sound does")
 {
     EqRig rig;
     Eq eq;
-    eq.bands[0].type = EqBand::Type::pass;
+    eq.bands[0].type = EqBand::Type::highPass;
     eq.bands[1] = {.frequency = EqFrequency{300}, .gain = EqGain{-16}, .q = EqQ{15}};
     eq.bands[3] = {.frequency = EqFrequency{5000}, .gain = EqGain{20}, .q = EqQ{8}};
     rig.change(eq);
@@ -255,7 +269,7 @@ TEST_CASE("the curve goes where the sound does")
     const auto image = rig.curve()->createComponentSnapshot(curve.getLocalBounds());
     for (const int hertz : {60, 200, 500, 900, 3000, 7000, 15000}) {
         CAPTURE(hertz);
-        const auto place = curve.placeOf(hertz, eqGainAt(asHeard(eq), hertz, 48000)).toInt();
+        const auto place = curve.placeOf(hertz, EqResponse(asHeard(eq), 48000).gainAt(hertz)).toInt();
         const auto isOnCurve = [&](int y) { return image.getPixelAt(place.x, y) == look::colour::active; };
         CHECK((isOnCurve(place.y - 1) || isOnCurve(place.y) || isOnCurve(place.y + 1)));
         CHECK_FALSE(isOnCurve(place.y - 6));
@@ -297,7 +311,7 @@ TEST_CASE("after a press on a point of an EQ, the arrow keys move it by the step
 {
     EqRig rig;
     Eq eq;
-    eq.bands[4].type = EqBand::Type::pass;
+    eq.bands[4].type = EqBand::Type::lowPass;
     rig.change(eq);
     rig.open();
     test::HiddenWindow window{rig.board()};
@@ -354,7 +368,7 @@ TEST_CASE("a drag with the right button changes Q, up is narrower, and a click w
     CHECK(rig.eq().bands[2].q > EqQ{10});
     expected.bands[2].q = rig.eq().bands[2].q;
     CHECK(rig.eq() == expected);
-    hand.moveBy(40.0f, slip + 60.0f);
+    hand.moveBy(0.0f, slip + 60.0f);
     CHECK(rig.eq().bands[2].q < EqQ{10});
     expected.bands[2].q = rig.eq().bands[2].q;
     CHECK(rig.eq() == expected);
@@ -363,6 +377,29 @@ TEST_CASE("a drag with the right button changes Q, up is narrower, and a click w
     hand.release();
     rig.app.workspace.undo();
     CHECK(rig.eq() == Eq{});
+}
+
+TEST_CASE("a drag with the right button to the side changes Q as well, right is narrower, and both ways add up")
+{
+    const auto qAfter = [](float right, float down) {
+        EqRig rig;
+        rig.open();
+        Hand hand{*rig.curve(), juce::ModifierKeys::rightButtonModifier};
+        hand.press(rig.curve()->placeOf(1000, 0));
+        hand.moveBy(right, down);
+        hand.release();
+        Eq expected;
+        expected.bands[2].q = rig.eq().bands[2].q;
+        CHECK(rig.eq() == expected);
+        return expected.bands[2].q;
+    };
+    constexpr float way = slip + 30.0f;
+    CHECK(qAfter(way, 0) > EqQ{10});
+    CHECK(qAfter(way, 0) == qAfter(0, -way));
+    CHECK(qAfter(-way, 0) < EqQ{10});
+    CHECK(qAfter(-way, 0) == qAfter(0, way));
+    CHECK(qAfter(way, -way) == qAfter(0, -way - 30));
+    CHECK(qAfter(way, way) == EqQ{10});
 }
 
 TEST_CASE("the wheel over a point changes its Q, and elsewhere it changes nothing")
@@ -384,9 +421,21 @@ TEST_CASE("the wheel over a point changes its Q, and elsewhere it changes nothin
 
 TEST_CASE("the point of a pass goes up and down with its Q, and the wheel does not lose it")
 {
-    EqRig rig;
     Eq eq;
-    eq.bands[0] = {.type = EqBand::Type::pass, .frequency = EqFrequency{100}, .gain = EqGain{7}, .q = EqQ{10}};
+    eq.bands[0] = {.frequency = EqFrequency{100}, .gain = EqGain{7}, .q = EqQ{10}};
+    SUBCASE("High pass")
+    {
+        eq.bands[0].type = EqBand::Type::highPass;
+    }
+    SUBCASE("Low pass")
+    {
+        eq.bands[0].type = EqBand::Type::lowPass;
+    }
+    SUBCASE("Band pass")
+    {
+        eq.bands[0].type = EqBand::Type::bandPass;
+    }
+    EqRig rig;
     rig.change(eq);
     rig.open();
     auto& curve = *rig.curve();
@@ -415,7 +464,7 @@ TEST_CASE("the wheel goes on with the point of a pass while the pointer stands s
 {
     EqRig rig;
     Eq eq;
-    eq.bands[0] = {.type = EqBand::Type::pass, .frequency = EqFrequency{100}, .gain = EqGain{0}, .q = EqQ{7}};
+    eq.bands[0] = {.type = EqBand::Type::highPass, .frequency = EqFrequency{100}, .gain = EqGain{0}, .q = EqQ{7}};
     rig.change(eq);
     rig.open();
     auto& curve = *rig.curve();
@@ -433,7 +482,7 @@ TEST_CASE("the wheel does not lose the point of a pass when the mouse slips by a
 {
     EqRig rig;
     Eq eq;
-    eq.bands[0] = {.type = EqBand::Type::pass, .frequency = EqFrequency{100}, .gain = EqGain{0}, .q = EqQ{10}};
+    eq.bands[0] = {.type = EqBand::Type::highPass, .frequency = EqFrequency{100}, .gain = EqGain{0}, .q = EqQ{10}};
     rig.change(eq);
     rig.open();
     auto& curve = *rig.curve();
@@ -466,7 +515,7 @@ TEST_CASE("a double-click on the point of a pass leaves its gain, which counts a
 {
     EqRig rig;
     Eq eq;
-    eq.bands[0] = {.type = EqBand::Type::pass, .frequency = EqFrequency{100}, .gain = EqGain{7}, .q = EqQ{10}};
+    eq.bands[0] = {.type = EqBand::Type::highPass, .frequency = EqFrequency{100}, .gain = EqGain{7}, .q = EqQ{10}};
     rig.change(eq);
     rig.open();
     const auto step = rig.app.editor.undoStepNumber();

@@ -1,15 +1,20 @@
 #pragma once
 
+#include "EchoesForTheEye.h"
 #include "EffectBar.h"
+#include "EffectDrag.h"
 #include "EffectPresetList.h"
 #include "EffectShelf.h"
 #include "GaugeNeedles.h"
 #include "HeardSquash.h"
+#include "HitsForTheEye.h"
 #include "LargeView.h"
 #include "LevelMeters.h"
 #include "MixerBoard.h"
 #include "RackChoice.h"
+#include "ReachOfDrag.h"
 #include "ReverbNeedles.h"
+#include "TonesOnShelf.h"
 #include "pedals/GrandTouringAmp.h"
 #include "pedals/NeonLight.h"
 #include "pedals/OceanReverb.h"
@@ -23,14 +28,18 @@ namespace iconsequence {
 // The volume of every track, with MUTE, SOLO and what it sends to each effect, of each four tracks together and of the
 // whole song, with the effects that it goes through. They lie over the grid, and the settings of the effects under the
 // controls. MixerButton opens it. All of that can go into an automation note, see Workspace::noteFor(). It cannot hold
-// which effects there are, nor what kind each band of an EQ is, nor yet anything of four tracks together or about the
-// effects of Master.
+// which effects there are, nor where they go, nor what kind each band of an EQ is, nor yet anything of four tracks
+// together or about the effects of Master.
 //
 // Only one rack of effects stands under the controls: FX 1 to 8, or the effects of Master. The mixer opens with the
 // first. From then on, each song that comes into view has the rack that somebody chose for it.
 //
-// The row above the settings names the effect that somebody touched last, and the preset that it has. The list of all
-// presets for it takes the place of the settings. It also shows where a preset goes that is being saved.
+// The row above the settings names the effect that somebody touched last, where its sound goes, and the preset that it
+// has. The list of all presets for it takes the place of the settings. It also shows where a preset goes that is being
+// saved.
+//
+// An effect can be dragged from its place in the column of its rack, and from its place on the shelf, to any other of
+// these. Held over the button of a rack, it brings that rack onto the shelf.
 //
 // An effect can have a large view. It takes the place of the sends to all others. Only one is open at a time. It stays
 // while a person uses other effects, also those of another rack, so that one can watch it meanwhile.
@@ -68,6 +77,7 @@ private:
     void connectStrip(mixer::SwitchedStrip&, ControlName::Owner, int number);
     void connectSend(int track, int place);
     void connectSetting(int place, const mixer::BoxOfSetting&);
+    void connectWithoutNotes(int place, const mixer::BoxOfSetting&);
     void connectButton(int place, const mixer::ButtonOfSetting&);
     mixer::SwitchPlace placeOf(const ControlName&, bool isOn) const;
     void addCard(int place);
@@ -92,20 +102,28 @@ private:
     void openLargeView(int place);
     bool closeLargeView();
     void openOrClose(int place);
-    void connect(mixer::LargeView&, int place);
-    void grabPoint(int place, const mixer::LargeView::Settings&);
-    void movePoint(mixer::LargeView&, int place, const mixer::LargeView::Settings&, const Effect&);
+    void connect(mixer::PointsOfEffect&, int place);
+    void grabPoint(mixer::PointsOfEffect&, int place, const mixer::PointsOfEffect::Settings&);
+    void movePoint(mixer::PointsOfEffect&, int place, const mixer::PointsOfEffect::Settings&, const Effect&);
     void takePointBack();
     void closeLargeViewUnlessItFits(const Song&);
     void move(const juce::Component& slider, const ControlName&, const ControlValue&);
     void putInto(int place, const Effect&);
-    void putIntoStrip(int place, const Effect&);
+    void putIntoColumn(int place, const Effect&);
+    void send(int place, const EffectGoal&);
+    std::optional<mixer::EffectDrag::Grip> gripOf(const juce::MouseEvent& press);
+    std::optional<int> placeAt(juce::Point<float> onScreen);
+    std::optional<mixer::DraggedEffect> pickUp(int place);
+    void showDrag(const mixer::DraggedEffect*);
+    void drop(int from, int to);
+    void stopDragOfAnother();
+    std::optional<int> followMovedEffects();
+    std::optional<int> placeWithKeyboard() const; // On the shelf.
     int bandShownAt(int place) const;
     void chooseBand(int place, int band);
     void chooseBandChangedBy(const AllEffects& now);
     void showRack(Rack);
     void showEffect(int place);
-    void linkNames();
     void press(const ControlName&, const ControlValue&);
     void press(int place, const mixer::EffectButton&);
     void beginOrGoOn(const juce::Component& slider);
@@ -130,6 +148,12 @@ private:
     void showNeedles();
     void followGates(LiveEngine::Clock::time_point now);
     void showOpenings();
+    void followHits(LiveEngine::Clock::time_point now);
+    void followEchoes(LiveEngine::Clock::time_point now);
+    void followRounds(LiveEngine::Clock::time_point now);
+    mixer::ViewOfPumper viewOfPumpers() const;
+    void changeViewOfPumpers();
+    bool isPlayingNow(LiveEngine::Clock::time_point now) const; // As the ears have it.
     void useSampleRate();
     const EffectControl* controlOf(int place, const mixer::EffectButton&) const; // Null when nothing here has it now.
 
@@ -145,7 +169,7 @@ private:
     const juce::Component* turned = nullptr; // By the wheel or the arrow keys, a moment ago.
     std::vector<HeardControls::Token> handOnTurned;
 
-    // What a hand on a point of a large view holds.
+    // What a hand on a point holds, in a large view or on the small screen of a pedal.
     struct Held {
         ControlName name;
         EffectControl control;
@@ -158,7 +182,9 @@ private:
         bool isBack = false; // At the start, after it had moved.
     };
     void putBack(Held&);
+    Effect asInHand(const mixer::PointsOfEffect&, Effect) const;
     std::vector<Held> heldAtPoint;
+    mixer::PointsOfEffect* pointsInHand = nullptr; // Where that point is.
 
     // Last, because a slider that is held when the panel closes still says that it was let go.
     mixer::MixerBoard board;
@@ -185,16 +211,31 @@ private:
     using KindInPlace = std::pair<const mixer::EffectKind*, int>;
     std::map<KindInPlace, std::unique_ptr<mixer::LargeView>> largeViews; // Of each one that was open.
     std::optional<OpenView> open;
+    mixer::EffectDrag drag{{&board, &shelf}, {.gripOf = [this](const auto& press) { return gripOf(press); },
+                                              .placeAt = [this](auto onScreen) { return placeAt(onScreen); },
+                                              .pickUp = [this](int place) { return pickUp(place); },
+                                              .pictureOf = [this](int place) {
+                                                  return shelf.pictureOf(static_cast<size_t>(place));
+                                              }}};
+    mixer::ReachOfDrag reach{shelf, racks};
+    Identity draggedIdentity; // In Song::effectIdentities.
 
     mixer::LevelMeters meters;
     mixer::HeardSquash squash;
     mixer::ReverbNeedles needles{mixer::oceanDial}, ampNeedles{mixer::ampDial};
     mixer::HeardSquash openings;                 // Of the gates. It holds back any number until it is heard.
+    mixer::HeardSquash loudnessIn;               // The same, of what goes into the tube drives.
+    mixer::HitsForTheEye hits;
+    mixer::EchoesForTheEye echoes;
+    bool wasPlaying = false; // At the last picture of the echoes.
     mixer::GaugeNeedles maximizerNeedles{mixer::racerDial};
+    mixer::TonesOnShelf tones{context, shelf, cards};
     LiveEngine::Clock::time_point lastPicture{}; // Of the fish.
     LineMotion motion{StepReader::mixer};        // For the pumpers and the tremolos.
     mixer::StepPictures pumperPictures;
     std::array<mixer::NeonLight, allEffectPlaceCount> neons;
+    // Of the pumpers. They would take much of a small stack.
+    std::vector<mixer::HeardRound> rounds = std::vector<mixer::HeardRound>(allEffectPlaceCount);
     juce::TimedCallback meterPace{[this] { moveWithSound(); }};
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(MixerPanel)

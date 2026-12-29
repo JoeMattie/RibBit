@@ -77,26 +77,35 @@ TEST_CASE("each setting of each band goes into an armed note, and Undo takes it 
     using Setting = mixer::EffectSetting mixer::EqBandSettings::*;
     const std::vector<std::pair<const char*, Setting>> sliders{{"Freq", &mixer::EqBandSettings::frequency},
                                                                {"Gain", &mixer::EqBandSettings::gain},
-                                                               {"Q", &mixer::EqBandSettings::q}};
+                                                               {"Q", &mixer::EqBandSettings::q},
+                                                               {"Slope", &mixer::EqBandSettings::slope},
+                                                               {"Shift", &mixer::EqBandSettings::shift}};
+    Eq passes, shelves; // The only types with a Slope, and with a Shift.
+    for (auto& band : passes.bands)
+        band.type = EqBand::Type::highPass;
+    for (auto& band : shelves.bands)
+        band.type = EqBand::Type::lowShelf;
     for (int band = 1; band <= Eq::bandCount; ++band)
         for (const auto& [title, member] : sliders) {
             const auto& setting = mixer::eqBandSettings()[static_cast<std::size_t>(band - 1)].*member;
             CAPTURE(setting.id);
             constexpr bool isArmed = true;
             EqWithNote rig{{}, isArmed};
+            const Eq eq = juce::String{title} == "Slope" ? passes : juce::String{title} == "Shift" ? shelves : Eq{};
+            rig.change(eq);
             auto& box = rig.inHand(band, title);
             const int usual = box.amount();
             CHECK_FALSE(isPurple(box));
             FaderMouse{box}.turnWheel(1);
             rig.deliverChanges();
-            Effect moved = Eq{};
+            Effect moved = eq;
             setting.write(moved, usual + 1);
             const auto& control = *mixer::controlOf(moved, setting.id);
             const auto name = "effect.4.eq." + std::string{setting.id};
             CHECK(rig.changes() == ControlChanges{{name, control.stored(control.valueIn(moved).value())}});
             CHECK(box.amount() == usual + 1);
             CHECK(isPurple(box));
-            CHECK(rig.eq() == Eq{});
+            CHECK(rig.eq() == eq);
 
             rig.undo();
             CHECK(rig.changes().empty());
@@ -342,7 +351,7 @@ TEST_CASE("a point has the purple edge while the note changes anything of its ba
     CHECK_FALSE(tooltip(2).contains("out of the note"));
 
     Eq withPass;
-    withPass.bands[4].type = EqBand::Type::pass;
+    withPass.bands[4].type = EqBand::Type::lowPass;
     rig.change(withPass);
     Hand{curve}.hover(curve.placeOf(10000, -3));
     CHECK(curve.getTooltip() == "Band 5. Drag to change Frequency and Q.");
@@ -358,6 +367,8 @@ TEST_CASE("a right click on a purple point takes its whole band out of the note,
     all["effect.4.eq.band.3.frequency"] = 1500.0;
     all["effect.4.eq.band.3.gain"] = -6.0;
     all["effect.4.eq.band.3.q"] = 3.0;
+    all["effect.4.eq.band.3.slope"] = std::string{"36"};
+    all["effect.4.eq.band.3.shift"] = -40.0;
     for (const bool isArmed : {false, true}) {
         CAPTURE(isArmed);
         EqWithNote rig{all, isArmed};
@@ -491,40 +502,56 @@ static ControlValue word(const char* type)
     return std::string{type};
 }
 
-TEST_CASE("each type goes into an armed note, and Undo takes each out again")
+TEST_CASE("each type of each band goes into an armed note, and Undo takes it out again")
 {
-    const std::vector<std::pair<int, std::vector<std::pair<const char*, const char*>>>> bands{
-        {1, {{"High pass", "pass"}, {"Low shelf", "shelf"}, {"Bell", "bell"}}},
-        {5, {{"Low pass", "pass"}, {"High shelf", "shelf"}, {"Bell", "bell"}}}};
-    for (const auto& [band, types] : bands) {
+    // Each is another one than the one before, and none begins with the type of a new EQ.
+    const std::vector<std::pair<const char*, const char*>> types{
+        {"Off", "off"},             {"Low pass", "low_pass"},   {"High pass", "high_pass"},  {"Bell", "bell"},
+        {"Band pass", "band_pass"}, {"Low shelf", "low_shelf"}, {"High shelf", "high_shelf"}};
+    for (int band = 1; band <= Eq::bandCount; ++band) {
         CAPTURE(band);
         EqWithNote rig{{}, true};
         const auto name = "effect.4.eq.band." + std::to_string(band) + ".type";
-        const juce::String usual{types[1].first};
+        const auto usual = rig.wordsOf(band, "Type");
         for (const auto& [shown, type] : types) {
             CAPTURE(shown);
             rig.chooseType(band, shown);
-            letTimeGoBy(600); // Or the next one belongs to the same step.
             CHECK(rig.changes() == ControlChanges{{name, word(type)}});
             CHECK(isPurple(rig.box(band, "Type")));
-            CHECK(rig.box(band, "Gain").isEnabled() == (type != std::string{"pass"}));
+            CHECK((rig.wordsOf(band, "Gain") == "off") == !rig.box(band, "Gain").isEnabled());
             CHECK(rig.eq() == Eq{});
         }
-        rig.undo();
-        CHECK(rig.changes() == ControlChanges{{name, word("shelf")}});
-        CHECK(rig.wordsOf(band, "Type") == usual);
-        rig.undo();
-        CHECK(rig.wordsOf(band, "Type") == types[0].first);
-        rig.undo();
+        for (std::size_t steps = 0; steps < types.size() && !rig.changes().empty(); ++steps)
+            rig.undo(); // Those that came soon after each other are one step.
         CHECK(rig.changes().empty());
         CHECK(rig.wordsOf(band, "Type") == usual);
         CHECK_FALSE(isPurple(rig.box(band, "Type")));
     }
 }
 
+TEST_CASE("each type that goes into an armed note after a while is a step to undo of its own")
+{
+    EqWithNote rig{{}, true};
+    const auto name = "effect.4.eq.band.3.type";
+    for (const auto* shown : {"Off", "Band pass", "Low shelf"}) {
+        rig.chooseType(3, shown);
+        letTimeGoBy(600);
+    }
+    CHECK(rig.changes() == ControlChanges{{name, word("low_shelf")}});
+    rig.undo();
+    CHECK(rig.changes() == ControlChanges{{name, word("band_pass")}});
+    CHECK(rig.wordsOf(3, "Type") == "Band pass");
+    rig.undo();
+    CHECK(rig.changes() == ControlChanges{{name, word("off")}});
+    CHECK(rig.wordsOf(3, "Type") == "Off");
+    rig.undo();
+    CHECK(rig.changes().empty());
+    CHECK(rig.wordsOf(3, "Type") == "Bell");
+}
+
 TEST_CASE("a type that a selected note holds goes into the note, and that of the other band into the song")
 {
-    EqWithNote rig{{{"effect.4.eq.band.1.type", word("pass")}}};
+    EqWithNote rig{{{"effect.4.eq.band.1.type", word("high_pass")}}};
     CHECK(rig.wordsOf(1, "Type") == "High pass");
     CHECK(rig.box(1, "Type").isInNote());
     CHECK_FALSE(rig.box(5, "Type").isInNote());
@@ -532,7 +559,7 @@ TEST_CASE("a type that a selected note holds goes into the note, and that of the
     rig.chooseType(5, "Low pass");
     CHECK(rig.changes() == ControlChanges{{"effect.4.eq.band.1.type", word("bell")}});
     Eq expected;
-    expected.bands[4].type = EqBand::Type::pass;
+    expected.bands[4].type = EqBand::Type::lowPass;
     CHECK(rig.eq() == expected);
 }
 
@@ -833,14 +860,15 @@ TEST_CASE("a point that is held stays with the hand while automation moves its n
 TEST_CASE("while a song plays, what a hand brings back to where the drag began does not get into the song")
 {
     const auto gain = *ControlName::from("effect.4.eq.band.3.gain");
-    for (const bool isSlip : {true, false}) {
+    for (const auto& [isSlip, isOnPedal] : {std::pair{true, false}, {false, false}, {true, true}, {false, true}}) {
         CAPTURE(isSlip);
+        CAPTURE(isOnPedal); // Its small screen, or the large view.
         PlayingEq rig;
         rig.playTo(4.5);
         const int heard = rig.box(3, "Gain").amount();
         REQUIRE(heard != 0);
-        Hand hand{*rig.curve()};
-        hand.press(rig.point(3));
+        Hand hand{isOnPedal ? rig.pointsOnPedal() : *rig.curve()};
+        hand.press(isOnPedal ? rig.placeOnPedal(3) : rig.point(3));
         hand.moveBy(40, 0);
         const float aside = isSlip ? 4.0f : 40.0f;
         hand.moveBy(0, aside);
@@ -849,7 +877,8 @@ TEST_CASE("while a song plays, what a hand brings back to where the drag began d
         hand.moveBy(0, -aside);
         rig.playTo(5.5);
         CHECK(rig.eq().bands[2].gain == EqGain{0});
-        CHECK(rig.box(3, "Gain").amount() == (isSlip ? heard : 0)); // What the song has now.
+        // The pedal goes with the hand on it. Else it shows what the song has now.
+        CHECK(rig.box(3, "Gain").amount() == (isSlip || isOnPedal ? heard : 0));
         CHECK(rig.app.workspace.isChangedInPlay(gain) == isSlip);
 
         const auto before = rig.eq().bands[2].frequency;
@@ -956,7 +985,7 @@ TEST_CASE("another type changes only the type while automation moves the band")
     REQUIRE(rig.box(1, "Gain").amount() == 18);
     rig.chooseType(1, "High pass");
     Eq expected;
-    expected.bands[0].type = EqBand::Type::pass;
+    expected.bands[0].type = EqBand::Type::highPass;
     CHECK(rig.eq() == expected);
 }
 
@@ -974,13 +1003,13 @@ TEST_CASE("a note that switches the type of a band leaves the band alone while a
     hand.moveBy(-40, 0);
     hand.release();
     CHECK(rig.eq().bands[4].frequency < halfway);
-    CHECK(rig.eq().bands[4].type == EqBand::Type::shelf);
+    CHECK(rig.eq().bands[4].type == EqBand::Type::highShelf);
 }
 
 TEST_CASE("while a song plays, Type goes with it, and a hand changes only the type of the song")
 {
     PlayingEq rig;
-    rig.putNote(4, {{"effect.4.eq.band.1.type", word("pass")}});
+    rig.putNote(4, {{"effect.4.eq.band.1.type", word("high_pass")}});
     rig.before = rig.app.editor.song();
     rig.playTo(3.5);
     CHECK(rig.wordsOf(1, "Type") == "Low shelf");

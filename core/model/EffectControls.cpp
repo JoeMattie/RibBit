@@ -38,10 +38,11 @@ constexpr EffectControl control(std::string_view kind,
 
 /// A setting of one of the bands of an EQ, which count from 0 here.
 template <std::size_t band, auto member>
-constexpr EffectControl ofBand(std::string_view setting, SlideBy slides, int partsInOne = 1)
+constexpr EffectControl ofBand(
+    std::string_view setting, SlideBy slides, int partsInOne = 1, int songVersion = automatedBandsVersion)
 {
     using Value = decltype(valueWith(member));
-    return {"eq", setting, Value::lowest, Value::highest, slides, automatedBandsVersion,
+    return {"eq", setting, Value::lowest, Value::highest, slides, songVersion,
         [](const Effect& effect) {
             const auto* found = std::get_if<Eq>(&effect);
             return found ? std::optional((found->bands[band].*member).value()) : std::nullopt;
@@ -53,9 +54,28 @@ constexpr EffectControl ofBand(std::string_view setting, SlideBy slides, int par
         partsInOne};
 }
 
+template <auto member>
+constexpr EffectControl stepLength(std::string_view kind, std::string_view setting, int songVersion)
+{
+    using Kind = decltype(kindWith(member));
+    return {kind, setting, 0, StepLength::count - 1, SlideBy::jump, songVersion,
+        [](const Effect& effect) {
+            const auto* found = std::get_if<Kind>(&effect);
+            return found ? std::optional((found->*member).place()) : std::nullopt;
+        },
+        [](Effect& effect, int value) {
+            if (auto* found = std::get_if<Kind>(&effect))
+                found->*member = StepLength::at(value);
+        },
+        1, {}, true};
+}
+
 constexpr std::array<std::string_view, 2> offAndOn{"off", "on"};
 constexpr std::array<std::string_view, 3> filterTypes{"low", "band", "high"}; // As in TrackFilter::Type.
-constexpr std::array<std::string_view, 3> bandTypes{"bell", "shelf", "pass"}; // As in EqBand::Type.
+/// As in EqBand::Type.
+constexpr std::array<std::string_view, 7> bandTypes{
+    "off", "bell", "low_pass", "high_pass", "band_pass", "low_shelf", "high_shelf"};
+constexpr std::array<std::string_view, 4> slopes{"12", "24", "36", "48"}; // As in EqBand::Slope.
 
 template <const auto& words>
 constexpr int lastOf = static_cast<int>(words.size()) - 1;
@@ -84,33 +104,47 @@ constexpr EffectControl ofPumper(std::string_view setting, SlideBy slides, int p
     return control<member>("pumper", setting, slides, partsInOne, pumperVersion);
 }
 
+template <std::size_t band, auto member, const auto& words>
+constexpr EffectControl choiceOfBand(std::string_view setting, int songVersion)
+{
+    using Value = decltype(valueWith(member));
+    return {"eq", setting, 0, lastOf<words>, SlideBy::jump, songVersion,
+        [](const Effect& effect) {
+            const auto* found = std::get_if<Eq>(&effect);
+            return found ? std::optional(static_cast<int>(found->bands[band].*member)) : std::nullopt;
+        },
+        [](Effect& effect, int value) {
+            if (auto* found = std::get_if<Eq>(&effect))
+                found->bands[band].*member = static_cast<Value>(std::clamp(value, 0, lastOf<words>));
+        },
+        1, words};
+}
+
 template <auto member>
 constexpr EffectControl ofTremolo(std::string_view setting, SlideBy slides, int partsInOne = 1)
 {
     return control<member>("tremolo", setting, slides, partsInOne, tremoloVersion);
 }
 
-/// Only the first and the last band of an EQ have a choice.
+/// A note could change the first and the last band earlier than the others.
 template <std::size_t band>
 constexpr EffectControl typeOfBand(std::string_view setting)
 {
-    static_assert(band == 0 || band + 1 == Eq::bandCount);
-    return {"eq", setting, 0, lastOf<bandTypes>, SlideBy::jump, automatedBandTypesVersion,
-        [](const Effect& effect) {
-            const auto* found = std::get_if<Eq>(&effect);
-            return found ? std::optional(static_cast<int>(found->bands[band].type)) : std::nullopt;
-        },
-        [](Effect& effect, int value) {
-            if (auto* found = std::get_if<Eq>(&effect))
-                found->bands[band].type = static_cast<EqBand::Type>(std::clamp(value, 0, lastOf<bandTypes>));
-        },
-        1, bandTypes};
+    constexpr bool isAtAnEnd = band == 0 || band + 1 == Eq::bandCount;
+    return choiceOfBand<band, &EqBand::type, bandTypes>(
+        setting, isAtAnEnd ? automatedBandTypesVersion : eqTypesVersion);
+}
+
+template <std::size_t band>
+constexpr EffectControl slopeOfBand(std::string_view setting)
+{
+    return choiceOfBand<band, &EqBand::slope, slopes>(setting, eqTypesVersion);
 }
 
 constexpr std::array<EffectControl, effectControlCount> all{
     choice<&Delay::isOn, offAndOn>("delay", "on"),
-    control<&Delay::left>("delay", "left", SlideBy::jump),
-    control<&Delay::right>("delay", "right", SlideBy::jump),
+    stepLength<&Delay::left>("delay", "left", automatedSettingsVersion),
+    stepLength<&Delay::right>("delay", "right", automatedSettingsVersion),
     control<&Delay::repeats>("delay", "repeats", SlideBy::even),
     control<&Delay::highCut>("delay", "high_cut", SlideBy::octaves),
     control<&Delay::volume>("delay", "volume", SlideBy::even),
@@ -132,19 +166,32 @@ constexpr std::array<EffectControl, effectControlCount> all{
     ofBand<0, &EqBand::frequency>("band.1.frequency", SlideBy::octaves),
     ofBand<0, &EqBand::gain>("band.1.gain", SlideBy::even, 2),
     ofBand<0, &EqBand::q>("band.1.q", SlideBy::octaves, 10),
+    slopeOfBand<0>("band.1.slope"),
+    ofBand<0, &EqBand::shift>("band.1.shift", SlideBy::even, 1, eqTypesVersion),
+    typeOfBand<1>("band.2.type"),
     ofBand<1, &EqBand::frequency>("band.2.frequency", SlideBy::octaves),
     ofBand<1, &EqBand::gain>("band.2.gain", SlideBy::even, 2),
     ofBand<1, &EqBand::q>("band.2.q", SlideBy::octaves, 10),
+    slopeOfBand<1>("band.2.slope"),
+    ofBand<1, &EqBand::shift>("band.2.shift", SlideBy::even, 1, eqTypesVersion),
+    typeOfBand<2>("band.3.type"),
     ofBand<2, &EqBand::frequency>("band.3.frequency", SlideBy::octaves),
     ofBand<2, &EqBand::gain>("band.3.gain", SlideBy::even, 2),
     ofBand<2, &EqBand::q>("band.3.q", SlideBy::octaves, 10),
+    slopeOfBand<2>("band.3.slope"),
+    ofBand<2, &EqBand::shift>("band.3.shift", SlideBy::even, 1, eqTypesVersion),
+    typeOfBand<3>("band.4.type"),
     ofBand<3, &EqBand::frequency>("band.4.frequency", SlideBy::octaves),
     ofBand<3, &EqBand::gain>("band.4.gain", SlideBy::even, 2),
     ofBand<3, &EqBand::q>("band.4.q", SlideBy::octaves, 10),
+    slopeOfBand<3>("band.4.slope"),
+    ofBand<3, &EqBand::shift>("band.4.shift", SlideBy::even, 1, eqTypesVersion),
     typeOfBand<4>("band.5.type"),
     ofBand<4, &EqBand::frequency>("band.5.frequency", SlideBy::octaves),
     ofBand<4, &EqBand::gain>("band.5.gain", SlideBy::even, 2),
     ofBand<4, &EqBand::q>("band.5.q", SlideBy::octaves, 10),
+    slopeOfBand<4>("band.5.slope"),
+    ofBand<4, &EqBand::shift>("band.5.shift", SlideBy::even, 1, eqTypesVersion),
     choice<&Compressor::isOn, offAndOn>("compressor", "on"),
     control<&Compressor::threshold>("compressor", "threshold", SlideBy::even),
     control<&Compressor::ratio>("compressor", "ratio", SlideBy::even, 2),
@@ -198,6 +245,8 @@ constexpr std::array<EffectControl, effectControlCount> all{
 
 ControlValue EffectControl::stored(int value) const
 {
+    if (isStepLength)
+        return StepLength::at(value).inSteps();
     if (words.empty())
         return static_cast<double>(value) / partsInOne;
     return std::string(words[static_cast<std::size_t>(value)]);
@@ -210,6 +259,11 @@ std::optional<int> EffectControl::from(const ControlValue& stored) const
         return found == words.end() ? std::nullopt : std::optional(static_cast<int>(found - words.begin()));
     }
     const auto* number = std::get_if<double>(&stored);
+    if (isStepLength) {
+        const bool isInList =
+            number && *number >= StepLength::shortest().inSteps() && *number <= StepLength::longest().inSteps();
+        return isInList ? std::optional(StepLength::nearest(*number).place()) : std::nullopt;
+    }
     const double parts = number ? *number * partsInOne : 0.0;
     const bool fits = number && words.empty() && parts >= lowest && parts <= highest;
     return fits ? std::optional(static_cast<int>(std::lround(parts))) : std::nullopt;

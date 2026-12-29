@@ -1,6 +1,9 @@
 #pragma once
 
 #include "PedalPicture.h"
+#include "ViewsOfPumper.h"
+#include "../HeardRound.h"
+#include "../HeardTones.h"
 #include "../../grid/RaisedKey.h"
 #include "core/model/Effects.h"
 
@@ -12,6 +15,13 @@ struct PedalLetters {
     juce::Colour colour{0xffffffff}, edge{0xb30b0e12}; // The edge is a soft one, below them.
 };
 
+// How brightly each echo of a delay shines at this moment, from 0 for not at all to 1. The first one stands first.
+struct EchoLights {
+    std::vector<float> left, right;
+
+    bool operator==(const EchoLights&) const = default;
+};
+
 // What the picture on a screen goes by, besides the settings of its effect.
 struct SoundNow {
     float squashed = 0;        // By how many dB a compressor makes the sound quieter at this moment.
@@ -21,8 +31,15 @@ struct SoundNow {
     double swum = 0;           // For how many seconds the fish have swum.
     int stereoLevel = 10;      // How much of the sound a pumper lets through, in tenths.
     std::optional<int> halfSteps = {}; // How far the song has come in its pattern. Empty for a picture that rests.
+    ViewOfPumper view = viewsOfPumper.front().view;
+    HeardRound::Picture round = {};    // Of a pumper.
     float neon = 1;                    // How strongly a neon tube shines while its effect is on. 0 is dark.
     float opened = 0;                  // How far a gate is open, from 0 for shut to 1.
+    std::optional<float> hit = {};     // How far a hit opens the flaps, as a share of Drive. Empty at rest.
+    TonesOnPedal tones = {};           // How loud each tone is that comes out of a filter or an EQ.
+    bool isHeard = false;              // Whether anything has come out of it in the last moment.
+    bool hasOpenMouth = false;         // The frog of an EQ.
+    std::optional<EchoLights> echoes = {}; // Of a delay. Empty at rest, when all of them shine.
     grid::Pixels pixels = {};          // How the pedal lies on those of the monitor.
 };
 
@@ -60,8 +77,8 @@ struct PedalDesign {
 
     PedalPicture body;
     std::optional<PedalPicture> cap = {}; // For a pedal that has such a thing, as further down.
-    std::optional<PedalPicture> switchUp = {}, switchPressed = {}; // The switch for the foot.
-    PedalPicture lampOn, lampOff;
+    std::optional<PedalPicture> switchUp = {}, switchPressed = {}; // The switch for the foot, if there is one.
+    std::optional<PedalPicture> lampOn = {}, lampOff = {};         // Or the body has them.
     std::optional<PedalPicture> lyingCap = {}, buttonOn = {}, buttonOff = {};
 
     PedalLetters letters = {};
@@ -76,7 +93,8 @@ struct PedalDesign {
     juce::Rectangle<int> place = {}, kind = {}; // The title, such as FX 1 and Delay, if a pedal has one.
     juce::Rectangle<int> remove;      // The cross.
     juce::Rectangle<int> onField, onWord = {};
-    juce::Point<float> footSwitch = {}, lamp;
+    juce::Point<float> footSwitch = {}, lamp = {};
+    bool hasSwitchInParts = false; // At the field of On. Screen readers call it by both names of the effect.
     // Instead of the switch for the foot. It slides to the word On or to the word Off, and both words stay. The lamp is
     // somewhere else on the pedal, also with a word that stays.
     std::optional<SlideSwitch> slideSwitch = {};
@@ -93,8 +111,13 @@ struct PedalDesign {
     std::function<void(juce::Graphics&)> paintName = {};
     juce::Rectangle<int> gauge = {}; // What is drawn again when the needle moves, if there is one.
 
+    // Something small beside the screen that moves with the sound. It draws only in here.
+    juce::Rectangle<int> frog = {};
+    std::function<void(juce::Graphics&, const SoundNow&)> paintFrog = {};
+
     // For the large view of its effect, if there is one. A press on the glass opens and closes it, and this is the edge
-    // of the glass. A hatch with the word Edit does the same. Without a hatch, the keyboard has the glass.
+    // of the glass. A hatch with the word Edit does the same. Without a hatch, the keyboard has the glass. On an EQ, it
+    // is the chip with the frog, because the mouse has other things to do on the screen.
     juce::Path glass = {};
     std::optional<Hatch> hatch = {};
 

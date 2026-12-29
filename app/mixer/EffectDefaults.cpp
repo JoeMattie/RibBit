@@ -117,17 +117,17 @@ Presets presetsOf(const Eq& usual)
     };
     return {
         {"Flat", "Changes nothing", usual},
-        {"More bass", "Louder low tones", with({{lowest, Type::shelf, 100, 10}, {low, Type::bell, 300, -4}})},
+        {"More bass", "Louder low tones", with({{lowest, Type::lowShelf, 100, 10}, {low, Type::bell, 300, -4}})},
         {"Clearer", "Less of what makes a sound muddy",
          with({{low, Type::bell, 300, -8}, {high, Type::bell, 3550, 4}})},
-        {"Brighter", "Louder high tones", with({{highest, Type::shelf, 8000, 10}})},
+        {"Brighter", "Louder high tones", with({{highest, Type::highShelf, 8000, 10}})},
         {"Warmer", "More low tones and fewer high ones",
-         with({{lowest, Type::shelf, 150, 6}, {highest, Type::shelf, 6000, -8}})},
+         with({{lowest, Type::lowShelf, 150, 6}, {highest, Type::highShelf, 6000, -8}})},
         {"In front", "Louder where the ear is best, for a melody",
          with({{low, Type::bell, 250, -4}, {high, Type::bell, 3000, 8}})},
-        {"No rumble", "Takes only the lowest tones away", with({{lowest, Type::pass, 100, 0}})},
+        {"No rumble", "Takes only the lowest tones away", with({{lowest, Type::highPass, 100, 0}})},
         {"Old radio", "Only the middle is left",
-         with({{lowest, Type::pass, 400, 0}, {middle, Type::bell, 1500, 12}, {highest, Type::pass, 3550, 0}})},
+         with({{lowest, Type::highPass, 400, 0}, {middle, Type::bell, 1500, 12}, {highest, Type::lowPass, 3550, 0}})},
     };
 }
 
@@ -189,6 +189,26 @@ Presets presetsOf(const Amp& usual)
         {"Deep", "Round and nearly clean, for a bass", amp(35, 85, 40, 15, -6)},
         {"Small", "Without much bass, as from a very small amp", amp(60, 0, 85, 30, -3)},
         {"All the way", "As dirty as it gets", amp(100, 50, 60, 60, -1)},
+    };
+}
+
+Presets presetsOf(const Fuzz& usual)
+{
+    const auto dirt = [](int drive, int torn, int tone, int decibels = 0) {
+        return Fuzz{.drive = FuzzDrive{drive},
+                    .fuzz = FuzzAmount{torn},
+                    .tone = FuzzTone{tone},
+                    .volume = FuzzVolume{2 * decibels}};
+    };
+    return {
+        {"Thick", "Full lows and soft highs, and each note sings on", usual},
+        {"A little", "Some dirt around the clean sound", dirt(25, 0, 45, 1)},
+        {"Endless", "Holds a note as long as it can, for a melody", dirt(100, 0, 60)},
+        {"Heavy", "Dark and full, for a bass", dirt(75, 0, 15)},
+        {"Bright", "Cuts through the others and keeps its lows", dirt(65, 0, 85)},
+        {"Rough", "Thick, with torn edges", dirt(60, 40, 50)},
+        {"Torn", "Two notes at once tear each other", dirt(75, 85, 65)},
+        {"All the way", "As dirty and torn as it gets", dirt(100, 100, 75)},
     };
 }
 

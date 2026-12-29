@@ -252,7 +252,10 @@ public:
     /// What comes out of one EQ or filter of the song in view, for a picture of it. Nothing at first. After
     /// changeSongs(), it is the one in the same place of the other song. Only its functions for the screen are for
     /// here.
-    WatchedSound& watchedSound() { return inView->soundOnScreen; }
+    WatchedSound& watchedSound() { return inView->soundsOnScreen.inLargeView; }
+    /// The same for the small screen of a pedal, which goes on beside a large view. There is one for each place of the
+    /// rack on the shelf, and `number` counts from 0 there.
+    WatchedSound& watchedSoundOnPedal(int number) { return inView->soundsOnScreen.onPedal(number); }
 
     /// Whether a picture shows how much the compressors and the pumpers squash. Nothing is worked out for it before
     /// that. It goes on after changeSongs().
@@ -277,6 +280,22 @@ public:
     /// is shut. One that is switched off is 0 at once.
     void watchGates(bool areOnScreen) { inView->gatesOnScreen.watch(areOnScreen); }
     OpeningOfPlaces takeGateOpenings() { return inView->gatesOnScreen.take(); }
+
+    /// The same for how loud the sound is that goes into the effect in each place, as in LoudnessIntoPlaces. It is only
+    /// for the effects with a picture of it, which are those of showsLoudnessIn(). After Stop it goes on until nothing
+    /// sounds any more. One that is switched off is 0 at once.
+    void watchLoudnessIn(bool isOnScreen) { inView->loudnessInOnScreen.watch(isOnScreen); }
+    LoudnessIntoPlaces takeLoudnessIn() { return inView->loudnessInOnScreen.take(); }
+
+    /// The same for each side of what goes into each delay, as in LoudnessIntoDelays. Its echoes come later, and this
+    /// does not say when.
+    void watchIntoDelays(bool areOnScreen) { inView->delaysOnScreen.watch(areOnScreen); }
+    LoudnessIntoDelays takeIntoDelays() { return inView->delaysOnScreen.take(); }
+
+    /// The round of the pumper in one place, as in WatchedRound::Seen. While the song stands still, and while the pumper
+    /// is switched off or nobody watches, what came last stays. Hold it back until it is heard, like the others.
+    void watchRounds(bool areOnScreen) { inView->roundsOnScreen.watch(areOnScreen); }
+    WatchedRound::Seen roundIn(std::size_t place) const { return inView->roundsOnScreen.at(place).look(); }
 
     /// What the tracks send to one delay or reverb of the song in view, for a picture of it, with the length of a step.
     /// The same as with watchedCompressor(), but after Stop it goes on until nothing comes back any more. Pieces of
@@ -354,12 +373,15 @@ private:
         std::array<std::atomic<float>, trackCount> trackLevels{};
         std::array<std::atomic<float>, rowCount> groupLevels{};
         std::atomic<float> songLevel{0};
-        WatchedSound soundOnScreen; ///< Watched only while its song is in view.
+        WatchedSounds soundsOnScreen; ///< Watched only while its song is in view.
         WatchedPlaces compressorsOnScreen; ///< The same.
         WatchedCompressor compressorOnScreen; ///< The same.
         WatchedPlaces reverbsOnScreen; ///< The same.
         WatchedPlaces gatesOnScreen; ///< The same.
+        WatchedPlaces loudnessInOnScreen; ///< The same.
+        WatchedDelays delaysOnScreen; ///< The same.
         WatchedSends sendsOnScreen; ///< The same.
+        WatchedRounds roundsOnScreen; ///< The same.
 
     private:
         void take(const PlayFromStep& play, OpenSong* other) noexcept;

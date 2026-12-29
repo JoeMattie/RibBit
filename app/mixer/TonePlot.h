@@ -9,6 +9,7 @@ namespace iconsequence::mixer {
 class TonePlot {
 public:
     explicit TonePlot(juce::Rectangle<int> bounds); // With the numbers at the left and below.
+    static TonePlot withoutNumbers(juce::Rectangle<float> area);
 
     juce::Rectangle<float> area() const { return inside; } // Without them.
 

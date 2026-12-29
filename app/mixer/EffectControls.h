@@ -33,6 +33,7 @@ public:
 
     void show(const Effect&); // Whatever stands in the place now.
     void forgetInput();
+    PedalParts* partsOfPedal() const { return parts.get(); } // Null as below.
 
     // For an effect with several bands. The others hide, and a drag of one of their sliders ends. This does not call
     // onChooseBand, which is for a hand on the slider that chooses the band.

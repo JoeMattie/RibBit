@@ -6,6 +6,7 @@
 #include "synth/mix/ExtraDelay.h"
 #include "synth/mix/GroupEffects.h"
 #include "synth/mix/Limiter.h"
+#include "synth/mix/RecentLevels.h"
 #include "synth/mix/SmoothGain.h"
 #include "synth/mix/TrackBuffers.h"
 #include "synth/voices/Leftovers.h"
@@ -28,8 +29,6 @@ struct Levels {
     float left = 0; ///< Of everything that is heard.
     float right = 0;
 };
-
-float loudestSample(std::span<const float> samples);
 
 /// Where the faders stand, from 0 to 1. Those of a song stand on whole numbers from 0 to 100. While automation moves
 /// one, it can be anywhere between them, or a slow fade would end in steps that can be heard.
@@ -81,7 +80,7 @@ struct MixSettings {
     FaderPlaces faders;
     HeardRack rack;
     double stepFrames; ///< The length of a step now, for the effects.
-    HeardChain masterEffects{};
+    HeardMaster masterEffects{};
     HeardGroups groupEffects{};
     std::optional<PlaceInPattern> place = std::nullopt; ///< See EffectRack::filter(). Also for Master.
     bool fadersAreQuick = false; ///< To get there just before a step. See Mixer::framesOfQuickMoves().
@@ -97,7 +96,7 @@ enum class Limiting { byMixer, byCaller };
 /// the constructor and makeRoomFor().
 ///
 /// What a track sends to an effect has the volume of its group in it, but has not gone through the effects of the
-/// group.
+/// group. A compressor that listens to a track gets it as it comes in here, before all of that.
 class Mixer {
 public:
     Mixer(double sampleRate, int mostFrames, Limiting limiting = Limiting::byMixer);
@@ -151,18 +150,18 @@ public:
 
     /// How many samples late everything comes out with these effects, also the click. The limiter looks ahead, and so
     /// does each Maximizer. Of the groups, the latest one counts, because the others wait for it.
-    int delayFrames(const HeardGroups& ofGroups, const HeardChain& ofMaster) const
+    int delayFrames(const HeardGroups& ofGroups, HeardChain ofMaster) const
     {
         return delayOfEffects(ofGroups, ofMaster) + (limiter ? limiter->delayFrames() : 0);
     }
     /// Without the limiter.
     static int mostDelayFrames(double sampleRate)
     {
-        return GroupEffects::mostDelayFrames(sampleRate) + EffectChain::mostDelayFrames(sampleRate);
+        return GroupEffects::mostDelayFrames(sampleRate) + EffectChain::mostDelayFrames(sampleRate, Rack::master);
     }
 
 private:
-    int delayOfEffects(const HeardGroups& ofGroups, const HeardChain& ofMaster) const
+    int delayOfEffects(const HeardGroups& ofGroups, HeardChain ofMaster) const
     {
         return groups.delayFrames(ofGroups) + masterEffects.delayFrames(ofMaster);
     }
@@ -180,6 +179,7 @@ private:
     bool masterJumps = true; ///< The same.
     std::array<SmoothGain, trackCount> gains;
     std::array<SmoothGain, rowCount> groupGains;
+    RecentLevels levelsOfTracks; ///< Before their faders.
     EffectRack effects;
     GroupEffects groups;
     EffectChain masterEffects;

@@ -1,0 +1,13 @@
+name: Windows compiler
+description: Finds Microsoft's compiler and makes it ready for the steps after this one.
+
+runs:
+  using: composite
+  steps:
+    - name: Find the compiler
+      shell: pwsh
+      run: |
+        $studio = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath
+        cmd /c "`"$studio\VC\Auxiliary\Build\vcvars64.bat`" >nul && set" |
+          Where-Object { $_ -match '^(Path|INCLUDE|LIB|LIBPATH|VCToolsVersion|WindowsSDKVersion)=' } |
+          Out-File -Append -Encoding utf8 $env:GITHUB_ENV

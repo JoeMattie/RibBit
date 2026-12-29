@@ -11,7 +11,7 @@
 namespace iconsequence {
 
 // An export keeps a player on the stack of its thread. A Mac gives that 512 KB, and Windows gives a program 1 MB.
-static_assert(sizeof(SongPlayer) <= 28 * 1024);
+static_assert(sizeof(SongPlayer) <= 32 * 1024);
 
 namespace {
 
@@ -65,7 +65,8 @@ Layer layerOf(const Touch& touch)
 }
 
 /// Null while nobody looks.
-WatchedPlaces* ifOnScreen(WatchedPlaces* watched)
+template <typename Watched>
+Watched* ifOnScreen(Watched* watched)
 {
     return watched != nullptr && watched->areWatched() ? watched : nullptr;
 }
@@ -212,12 +213,15 @@ Levels SongPlayer::renderSlice(const PlayableSong& song,
     synth.render(events, isAutomated ? heard.instruments() : song.instruments(), stepFrames, tracks, earlier);
     MixSettings settings = mixToHear(song, out.frames(), isAutomated);
     settings.place = placeSince(song.song(), out.frames());
-    settings.onScreen = {.sound = watchedSound,
+    settings.onScreen = {.sounds = watchedSounds,
         .compressors = compressorsToShow(),
         .compressor = hasNotes() ? watchedCompressor : nullptr,
         .reverbs = ifOnScreen(watchedReverbs),
         .gates = ifOnScreen(watchedGates),
-        .sends = watchedSends};
+        .loudnessIn = ifOnScreen(watchedLoudnessIn),
+        .delays = ifOnScreen(watchedDelays),
+        .sends = watchedSends,
+        .rounds = watchedRounds};
     return mixer.mix(settings, tracks, earlier, out,
                      {click, song.song().masterVolume, clicks}); // So that automation never hides the click.
 }
@@ -304,9 +308,13 @@ void SongPlayer::noticeOtherSong(const Song& song)
 {
     if (playedSong && *playedSong != song.identity.value) {
         beginWithSavedSettings();
-        for (WatchedPlaces* watched : {watchedCompressors, watchedReverbs, watchedGates})
+        for (WatchedPlaces* watched : {watchedCompressors, watchedReverbs, watchedGates, watchedLoudnessIn})
             if (watched != nullptr)
                 watched->clear(); // Or the next picture would still show the song before.
+        if (watchedDelays != nullptr)
+            watchedDelays->clear();
+        if (watchedRounds != nullptr)
+            watchedRounds->clear();
     }
     playedSong = song.identity.value;
 }

@@ -265,6 +265,7 @@ TEST_CASE("the EQ or the filter on screen is always one of the song in view")
     const Song song = with(ofFirst, songWithNotes(40));
     Rig rig(song);
     rig.engine.watchedSound().watch(3);
+    rig.engine.watchedSoundOnPedal(3).watch(3);
     rig.engine.play(startOfSong(song));
     rig.sound.hear(rig.engine);
     const std::uint64_t framesOfFirst = rig.engine.watchedSound().framesHeard();
@@ -279,13 +280,16 @@ TEST_CASE("the EQ or the filter on screen is always one of the song in view")
     rig.engine.keyDown(0, Note{});
     rig.sound.hear(rig.engine);
     CHECK(rig.engine.watchedSound().framesHeard() == whileSilent + blockFrames);
+    CHECK(rig.engine.watchedSoundOnPedal(3).framesHeard() == whileSilent + blockFrames);
 
     rig.engine.changeSongs();
     CHECK(rig.engine.watchedSound().place() == 3);
     CHECK(rig.engine.watchedSound().framesHeard() == framesOfFirst);
+    CHECK(rig.engine.watchedSoundOnPedal(3).framesHeard() == framesOfFirst);
     rig.engine.watchedSound().watch(std::nullopt);
     rig.engine.changeSongs();
     CHECK_FALSE(rig.engine.watchedSound().place().has_value());
+    CHECK(rig.engine.watchedSoundOnPedal(3).place() == 3);
 }
 
 TEST_CASE("the compressor on screen is always one of the song in view")
@@ -354,7 +358,7 @@ TEST_CASE("the delay on screen is always one of the song in view")
     CHECK_FALSE(rig.engine.watchedSends().place().has_value());
 }
 
-TEST_CASE("what the compressors, the reverbs and the gates do on screen is always that of the song in view")
+TEST_CASE("what the effects do on screen is always that of the song in view")
 {
     const auto withAll = [](Song song, std::size_t place) {
         song.effects[place] = Compressor{.threshold = CompressorThreshold{-36}};
@@ -362,6 +366,9 @@ TEST_CASE("what the compressors, the reverbs and the gates do on screen is alway
         song.effects[place + 2] = Gate{.threshold = GateThreshold{-60}};
         for (TrackSettings& track : song.tracks)
             track.sends[place] = track.sends[place + 1] = track.sends[place + 2] = Volume{100};
+        song.masterEffects[place / 2] = TubeDrive{};
+        song.masterEffects[place / 2 + 1] = Delay{};
+        song.masterEffects[0] = Pumper{};
         return song;
     };
     const Song song = withAll(songWithNotes(40), 2);
@@ -369,19 +376,31 @@ TEST_CASE("what the compressors, the reverbs and the gates do on screen is alway
     rig.engine.watchCompressors(true);
     rig.engine.watchReverbs(true);
     rig.engine.watchGates(true);
+    rig.engine.watchLoudnessIn(true);
+    rig.engine.watchIntoDelays(true);
+    rig.engine.watchRounds(true);
+    const auto placeInRound = [&] { return rig.engine.roundIn(effectPlaceCount).share; };
     const auto isNothing = [&] {
         const bool isSquashed = rig.engine.takeSquash() != SquashOfPlaces{};
         const bool isOpen = rig.engine.takeGateOpenings() != OpeningOfPlaces{};
-        return rig.engine.takeReverbLoudness() == LoudnessOfPlaces{} && !isSquashed && !isOpen;
+        const bool isAnythingGoingIn = rig.engine.takeLoudnessIn() != LoudnessIntoPlaces{};
+        const bool isAnythingEchoed = rig.engine.takeIntoDelays() != LoudnessIntoDelays{};
+        return rig.engine.takeReverbLoudness() == LoudnessOfPlaces{} && !isSquashed && !isOpen && !isAnythingGoingIn &&
+               !isAnythingEchoed;
     };
     rig.engine.play(startOfSong(song));
     rig.sound.hear(rig.engine, blocksInStep);
     CHECK(rig.engine.takeSquash()[2] > 0);
     CHECK(rig.engine.takeReverbLoudness()[3] > 0);
     CHECK(rig.engine.takeGateOpenings()[4] == 1);
+    CHECK(rig.engine.takeLoudnessIn()[effectPlaceCount + 1] > 0);
+    CHECK(rig.engine.takeIntoDelays().left[effectPlaceCount + 2] > 0);
+    const auto placeBefore = placeInRound();
+    CHECK(placeBefore.has_value());
 
     rig.openSecond(withAll(songWithNotes(60), 5));
     CHECK(isNothing());
+    CHECK_FALSE(placeInRound().has_value());
     rig.sound.hear(rig.engine, blocksInStep);
     CHECK(isNothing()); // Only the other one plays.
     rig.engine.keyDown(0, Note{});
@@ -395,6 +414,12 @@ TEST_CASE("what the compressors, the reverbs and the gates do on screen is alway
     const OpeningOfPlaces gatesOfSecond = rig.engine.takeGateOpenings();
     CHECK(gatesOfSecond[4] == 0);
     CHECK(gatesOfSecond[7] == 1);
+    const LoudnessIntoPlaces drivesOfSecond = rig.engine.takeLoudnessIn();
+    CHECK(drivesOfSecond[effectPlaceCount + 1] == 0);
+    CHECK(drivesOfSecond[effectPlaceCount + 2] > 0);
+    const LoudnessIntoDelays delaysOfSecond = rig.engine.takeIntoDelays();
+    CHECK(delaysOfSecond.left[effectPlaceCount + 2] == 0);
+    CHECK(delaysOfSecond.left[effectPlaceCount + 3] > 0);
 
     rig.engine.changeSongs();
     CHECK(isNothing()); // Nothing from before.
@@ -408,6 +433,14 @@ TEST_CASE("what the compressors, the reverbs and the gates do on screen is alway
     const OpeningOfPlaces gatesOfFirst = rig.engine.takeGateOpenings();
     CHECK(gatesOfFirst[4] == 1);
     CHECK(gatesOfFirst[7] == 0);
+    CHECK(placeInRound().has_value());
+    CHECK(placeInRound() != placeBefore); // It has gone on with the song.
+    const LoudnessIntoPlaces drivesOfFirst = rig.engine.takeLoudnessIn();
+    CHECK(drivesOfFirst[effectPlaceCount + 1] > 0);
+    CHECK(drivesOfFirst[effectPlaceCount + 2] == 0);
+    const LoudnessIntoDelays delaysOfFirst = rig.engine.takeIntoDelays();
+    CHECK(delaysOfFirst.left[effectPlaceCount + 2] > 0);
+    CHECK(delaysOfFirst.left[effectPlaceCount + 3] == 0);
 }
 
 TEST_CASE("a solo counts for the sound that it names, whichever song is in view")
