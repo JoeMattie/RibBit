@@ -3,6 +3,7 @@
 #include "ToText.h"
 #include "ValueText.h"
 
+#include "../look/SilentTrackText.h"
 #include "../mixer/EffectSettings.h"
 #include "core/model/EffectControls.h"
 #include "core/model/Racks.h"
@@ -140,9 +141,13 @@ juce::String ownerText(const ControlName& name)
         const auto inRack = settingInRack(name);
         return placeText(name) + (inRack ? juce::String{" "} + inRack->kind.name : "");
     }
+    case Owner::trackGroup:
+        return "Tracks " + look::tracksInRow(name.number - 1);
     case Owner::ownInstrument:
     case Owner::ownTrack:
         break; // automationOf() has made numbers of the song from these.
+    case Owner::ownTrackGroup:
+        return "All tracks of the pattern"; // The same.
     }
     return "Track " + number + " of the pattern";
 }
@@ -210,6 +215,8 @@ int kindOfOwner(Owner owner)
         return 0;
     case Owner::track:
     case Owner::ownTrack:
+    case Owner::trackGroup:
+    case Owner::ownTrackGroup:
         return 1;
     case Owner::effect:
         return 2;
@@ -230,6 +237,8 @@ std::tuple<int, int, int, int, std::size_t> placeOf(const std::optional<ControlN
     const auto* info = infoOf(*name);
     const auto inMixer = name->isOfEffect() ? findEffectControl(name->kind, name->setting) : placeInStrip(*name);
     const auto inOwner = info ? static_cast<std::size_t>(info->control) : inMixer.value_or(controlCount);
+    if (name->owner == Owner::trackGroup) // Right behind the last of its tracks, as in the Mixer.
+        return {kindOfOwner(name->owner), name->number * tracksInPattern, name->oscillator + 1, last, inOwner};
     const auto section = info ? synthpage::sectionFromLeft(*info) : last;
     const auto oscillator = info && info->ofWholeSound ? 0 : name->oscillator;
     return {kindOfOwner(name->owner), name->number, oscillator, section, inOwner};
