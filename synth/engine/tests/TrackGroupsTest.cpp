@@ -79,10 +79,10 @@ Song withEffects(Song song)
     Eq louder;
     louder.bands[2] = {.frequency = EqFrequency{400}, .gain = EqGain{12}, .q = EqQ{EqQ::lowest}};
     song.effects = {Delay{.left = EchoSteps{1}, .right = EchoSteps{2}}, Reverb{},
-        TrackFilter{.cutoff = Cutoff{900}, .resonance = Resonance{60}}, louder, Pumper{}, NoEffect{}, NoEffect{},
-        NoEffect{}};
+        TrackFilter{.cutoff = Cutoff{900}, .resonance = Resonance{60}}, louder, Pumper{}, TubeDrive{},
+        NoEffect{}, NoEffect{}};
     for (const std::size_t track : {0, 1, 4})
-        for (std::size_t place = 0; place < 5; ++place)
+        for (std::size_t place = 0; place < 6; ++place)
             song.tracks[track].sends[place] = Volume{70};
     return song;
 }
@@ -182,7 +182,7 @@ TEST_CASE("a compressor still hears four tracks that are turned down together, b
     CHECK(lastLevels(song)[4] > 1.3f * before);
 }
 
-TEST_CASE("what rings on of a song that is left keeps the volume of its four tracks, also in a filter and an EQ")
+TEST_CASE("what rings on of a song that is left keeps the volume of its four tracks, also in effects")
 {
     Song song = songOnTwoRows();
     song.instruments[0].controls = {{"release", 2000.0}};
@@ -190,10 +190,11 @@ TEST_CASE("what rings on of a song that is left keeps the volume of its four tra
     song.trackGroups[0].volume = Volume{30};
     Eq louder;
     louder.bands[2] = {.frequency = EqFrequency{130}, .gain = EqGain{30}, .q = EqQ{EqQ::highest}};
-    song.effects = {TrackFilter{.cutoff = Cutoff{130}, .resonance = Resonance{90}}, louder, NoEffect{}, NoEffect{},
-        NoEffect{}, NoEffect{}, NoEffect{}, NoEffect{}};
+    song.effects = {TrackFilter{.cutoff = Cutoff{130}, .resonance = Resonance{90}}, louder,
+        TubeDrive{.drive = TubeDriveAmount{90}}, NoEffect{}, NoEffect{}, NoEffect{}, NoEffect{}, NoEffect{}};
     for (const std::size_t track : {0, 1, 4})
-        song.tracks[track].sends[0] = song.tracks[track].sends[1] = Volume{100};
+        for (std::size_t place = 0; place < 3; ++place)
+            song.tracks[track].sends[place] = Volume{100};
     const auto lastNotes = [&](bool isLeft) {
         Playing playing(song);
         playing.player.play(startOfSong(song));

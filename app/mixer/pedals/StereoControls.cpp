@@ -104,6 +104,7 @@ void StereoKey::mouseWheelMove(const juce::MouseEvent& event, const juce::MouseW
 
 void StereoKey::focusGained(FocusChangeType cause)
 {
+    toFront(false); // The edge that a note gives the next key would lie over the ring.
     if (cause == focusChangedByMouseClick)
         onKeyboardByPress(); // A press on this key chooses it after that.
     else
@@ -152,10 +153,8 @@ void StereoKey::paint(juce::Graphics& g)
         if (isChosen)
             art.keys[place].draw(g, {lightLefts[place], lightTop});
     }
-    if (hasKeyboardFocus(false))
-        drawFocusOnPedal(g, frame(), cornerOfFrame);
-    if (isInNote())
-        drawInNoteOnPedal(g, frame(), cornerOfFrame);
+    const EdgesOnPedal edges{.hasKeyboard = hasKeyboardFocus(false), .isInNote = isInNote()};
+    drawEdgesOnPedal(g, frame(), edges, cornerOfFrame);
     auto letters = art.letters;
     letters.colour = isChosen ? juce::Colours::white : juce::Colour{0xffc4ced2};
     g.setFont(fontOfWord());

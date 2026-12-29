@@ -111,6 +111,8 @@ std::optional<PreparedChange> prepared(const std::string& control, const Control
         return changeOfTrack(*name, stored);
     case Owner::effect:
         return changeOfEffect(*name, stored);
+    case Owner::masterEffect: // No note has this name.
+        return std::nullopt;
     case Owner::master:
         break;
     }
@@ -176,6 +178,8 @@ std::optional<std::size_t> automated::numberOf(const ControlName& name)
     const std::size_t owner = static_cast<std::size_t>(name.number) - 1;
     if (name.owner == Owner::master)
         return name.setting == "volume" ? std::optional(masterVolume) : std::nullopt;
+    if (name.owner == Owner::masterEffect)
+        return std::nullopt; // Automation does not change these yet.
     if (name.owner == Owner::effect) {
         const auto control = findEffectControl(name.kind, name.setting);
         return control ? std::optional(EffectSetting{owner, *control}.number()) : std::nullopt;

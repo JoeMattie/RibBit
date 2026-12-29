@@ -231,25 +231,25 @@ public:
     /// Whether a picture shows how much the compressors and the pumpers squash. Nothing is worked out for it before
     /// that. It goes on after changeSongs().
     void watchCompressors(bool areOnScreen) { inView->compressorsOnScreen.watch(areOnScreen); }
-    /// How many decibels the compressor or the pumper in each place of the rack takes away in the song in view, the
-    /// most since the last call. 0 for every other effect, for one that is switched off, and after Stop as soon as the
-    /// last note is over. It is the whole squashing, also for a track that sends only a small share. A pumper goes by
-    /// the song, so it has a number also while no track goes through. When no more sound is made, the last number
-    /// stays. Hold it back until it is heard, and call it from one place only.
+    /// How many decibels the compressor or the pumper in each place of the rack and of Master takes away in the song in
+    /// view, the most since the last call. 0 for every other effect, for one that is switched off, and after Stop as
+    /// soon as the last note is over. It is the whole squashing, also for a track that sends only a small share. A
+    /// pumper goes by the song, so it has a number also while no track goes through. When no more sound is made, the
+    /// last number stays. Hold it back until it is heard, and call it from one place only.
     SquashOfPlaces takeSquash() { return inView->compressorsOnScreen.take(); }
 
     /// What goes through one compressor of the song in view, for a picture of it. The same as with watchedEq(). After
     /// Stop, nothing more comes as soon as the last note is over.
     WatchedCompressor& watchedCompressor() { return inView->compressorOnScreen; }
 
-    /// The same for how loud the reverb in each place is by itself, after its Volume and before Master. 1 is 0 dB on a
-    /// track. After Stop it goes on until the reverb has ended. One that is switched off is 0 at once, although it
-    /// still rings out.
+    /// The same for how loud the reverb in each place is by itself, as in LoudnessOfPlaces. After Stop it goes on until
+    /// the reverb has ended. One that is switched off is 0 at once, although it still rings out.
     void watchReverbs(bool areOnScreen) { inView->reverbsOnScreen.watch(areOnScreen); }
     LoudnessOfPlaces takeReverbLoudness() { return inView->reverbsOnScreen.take(); }
 
-    /// How many samples late everything comes out, because the limiter looks ahead. Add it to the delay
-    /// that the sound card reports. It is 0 before prepare() and changes with the sample rate.
+    /// How many samples late everything comes out, because the limiter looks ahead, and each Maximizer on Master too.
+    /// Both songs are equally late. Add it to the delay that the sound card reports. It is 0 before prepare(), and can
+    /// change with the sample rate and with every song that process() gets.
     int delayFrames() const { return framesOfDelay.load(std::memory_order_relaxed); }
 
 private:
@@ -267,6 +267,10 @@ private:
         std::uint64_t takeUntilPress() noexcept;
         void takePress(OpenSong* other) noexcept;
         void followScreen(const std::optional<OscillatorSolo>& solo) noexcept;
+        /// How many samples late its player is by itself.
+        int delayFrames() const noexcept { return player->delayFrames(playable->song().masterEffects); }
+        /// From now on, it is as late as the later one of both songs, which can be itself.
+        void waitForOther(int delayOfBoth) noexcept { untilOther->waitFor(delayOfBoth - delayFrames()); }
         /// Begins to play now, with the next step of the other song if that one plays.
         void takeOver(OpenSong* playing) noexcept;
         /// Whether render() would give silence now, and change nothing. Call pass() then.
@@ -280,6 +284,10 @@ private:
         Playhead playhead() const;
         std::optional<StepCrossing> nextStepCrossing(StepReader reader);
 
+        // Never on the sound thread, and only under LiveEngine::preparing.
+        void makeRoomFor(const std::shared_ptr<const Song>& song);
+        std::shared_ptr<const Song> newestSong; ///< For a player that is made later.
+
         // Screen's thread only.
         std::shared_ptr<const Song> onScreen;
         PlayOptions sentOptions; ///< Its group counts in onScreen.
@@ -287,6 +295,7 @@ private:
 
         // prepare() and the sound thread only.
         std::unique_ptr<SongPlayer> player;
+        std::optional<ExtraDelay> untilOther;   ///< Made with the player.
         const PlayableSong* playable = nullptr; ///< Since the last look().
         std::optional<Identity> heardSong;
         bool plays = false;                       ///< With the commands that it has taken so far.
@@ -327,6 +336,7 @@ private:
     bool sound(int place, SlotPosition position, Touch by, std::optional<int> steps = std::nullopt);
     void followGroup(const Song& next);
     static void beginToCount(const Songs& songs) noexcept;
+    void keepTogether(const Songs& songs) noexcept;
     void takeCommands(const Songs& songs) noexcept;
     void render(const Songs& songs, StereoBlock out) noexcept;
     static int framesUntilTakeover(const Songs& songs, int most) noexcept;
@@ -345,7 +355,7 @@ private:
     bool hasMetronome = false;
     bool hasHalfSpeed = false;
 
-    /// So that a second song and another sample rate never come at once. The sound thread stays away from it.
+    /// So that a song, a second one and another sample rate never come at once. The sound thread stays away from it.
     std::mutex preparing;
     std::optional<double> preparedRate;
 

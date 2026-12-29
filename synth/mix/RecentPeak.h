@@ -5,13 +5,15 @@
 
 namespace iconsequence {
 
-/// The loudest sample of the last 12 ms. A low tone then has one loudness, and not a new one in each of its swings.
+/// The loudest sample of the last milliseconds. A low tone then has one loudness, and not a new one in each of its
+/// swings.
 ///
 /// It counts samples and never blocks. After silence it is like a new one, so the same sound gives the same values
 /// again.
 class RecentPeak {
 public:
-    explicit RecentPeak(double sampleRate);
+    /// Remembers this many milliseconds, up to 20.
+    explicit RecentPeak(double sampleRate, std::size_t milliseconds = 12);
 
     /// Takes the next sample without its sign, and says how loud it is now.
     float next(float level);
@@ -25,8 +27,9 @@ private:
     void beginPiece();
 
     int framesInPiece;
+    std::size_t pieceCount;
     int framesLeft = 0;             ///< In the piece that comes in now.
-    std::array<float, 12> pieces{}; ///< The loudest sample of each piece before that one. Each takes 1 ms.
+    std::array<float, 20> pieces{}; ///< The loudest sample of each piece before that one. Each takes 1 ms.
     std::size_t oldest = 0;
     float ofPieces = 0;
     float ofThisPiece = 0;

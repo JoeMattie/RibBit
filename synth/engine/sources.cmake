@@ -19,6 +19,7 @@ set(tests
     tests/HeardValuesTest.cpp
     tests/InboxTest.cpp
     tests/LiveEngineTest.cpp
+    tests/MasterEffectsTest.cpp
     tests/MetronomeTest.cpp
     tests/MuteSoloTest.cpp
     tests/NamedCommandsTest.cpp

@@ -46,6 +46,12 @@ inline Song setByHand(Song song, const Settings& settings)
             continue;
         }
         const auto number = static_cast<std::size_t>(std::stoi(owner.substr(owner.find('.') + 1))) - 1;
+        const auto setOnStrip = [&](auto& strip) { // A track, or four of them together.
+            if (setting == "volume")
+                strip.volume = Volume(static_cast<int>(std::get<double>(value)));
+            else
+                (setting == "mute" ? strip.mute : strip.solo) = value == ControlValue("on");
+        };
         if (owner.starts_with("effect.")) {
             const std::string ofPlace = owner.substr(owner.find('.', owner.find('.') + 1) + 1) + "." + setting;
             const std::size_t kindEnd = ofPlace.find('.');
@@ -64,13 +70,13 @@ inline Song setByHand(Song song, const Settings& settings)
                      !own.empty())
                 own[setting] = value;
         }
-        else if (setting == "volume")
-            song.tracks.at(number).volume = Volume(static_cast<int>(std::get<double>(value)));
         else if (setting.starts_with("send_"))
             song.tracks.at(number).sends.at(std::stoul(setting.substr(5)) - 1) =
                 Volume(static_cast<int>(std::get<double>(value)));
+        else if (owner.starts_with("group"))
+            setOnStrip(song.trackGroups.at(number));
         else
-            (setting == "mute" ? song.tracks.at(number).mute : song.tracks.at(number).solo) = value == ControlValue("on");
+            setOnStrip(song.tracks.at(number));
     }
     return song;
 }

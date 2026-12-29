@@ -100,8 +100,9 @@ TEST_CASE(
         }
         CHECK(mute.getBottom() <= solo.getY());
     }
-    for (const auto* child : rig.fader("Master").getParentComponent()->getChildren())
-        CHECK(dynamic_cast<const juce::Button*>(child) == nullptr);
+    for (auto* child : rig.fader("Master").getParentComponent()->getChildren())
+        if (auto* button = dynamic_cast<juce::Button*>(child))
+            CHECK(button->getTitle().startsWith("Add an effect to Master")); // It has nothing else to press.
 }
 
 namespace {

@@ -4,7 +4,9 @@
 
 namespace iconsequence {
 
-RecentPeak::RecentPeak(double sampleRate) : framesInPiece(std::max(1, static_cast<int>(sampleRate / 1000)))
+RecentPeak::RecentPeak(double sampleRate, std::size_t milliseconds)
+    : framesInPiece(std::max(1, static_cast<int>(sampleRate / 1000)))
+    , pieceCount(milliseconds)
 {
 }
 
@@ -25,7 +27,7 @@ float RecentPeak::next(float level)
 void RecentPeak::beginPiece()
 {
     pieces[oldest] = ofThisPiece;
-    oldest = (oldest + 1) % pieces.size();
+    oldest = (oldest + 1) % pieceCount;
     ofPieces = *std::ranges::max_element(pieces);
     ofThisPiece = 0;
     framesLeft = framesInPiece;

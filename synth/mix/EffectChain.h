@@ -1,0 +1,172 @@
+#pragma once
+
+#include "core/playback/PlaceInPattern.h"
+#include "synth/mix/DelayEffect.h"
+#include "synth/mix/EffectRack.h"
+#include "synth/mix/HeardEffects.h"
+#include "synth/mix/MaximizerPlace.h"
+#include "synth/mix/ReverbEffect.h"
+#include "synth/mix/SmoothGain.h"
+#include "synth/mix/StereoBlock.h"
+#include "synth/voices/Leftovers.h"
+
+#include <atomic>
+#include <cstddef>
+#include <deque>
+#include <memory>
+#include <optional>
+#include <vector>
+
+namespace iconsequence {
+
+/// What the pictures of effects want to know. Null for each that nobody looks at.
+struct EffectsOnScreen {
+    WatchedEq* eq = nullptr;
+    WatchedPlaces* compressors = nullptr;
+    WatchedCompressor* compressor = nullptr;
+    WatchedPlaces* reverbs = nullptr;
+};
+
+/// The sound of a ChainPlaces. One whole sound goes through all of its effects, from the first to the last. A delay and
+/// a reverb add to it, and leave it as it is otherwise. A Maximizer brings it later. Safe on the sound thread, apart
+/// from the constructor and makeRoomFor().
+class EffectChain {
+public:
+    /// No block may be longer than `mostFrames`. `zeroDecibels` is the level that a person sees as 0 dB in this sound.
+    EffectChain(double sampleRateToUse, int mostFrames, float zeroDecibelsToUse);
+
+    /// Allocates the memory for each delay and reverb that has none in its place yet. A place without it lets the sound
+    /// go past. Call it for each song before the sound thread gets it, from one thread at a time. The sound thread may
+    /// go on meanwhile.
+    void makeRoomFor(const ChainPlaces& effects);
+
+    /// How many samples late the sound comes out with these effects.
+    int delayFrames(const HeardChain& wanted) const;
+    static int mostDelayFrames(double sampleRate);
+
+    /// Changes `sound` where it is. `stepFrames` is the length of a step now, also while the song is stopped. `place`
+    /// is for the pumpers, as in EffectRack::filter(). On the screen, the places of a chain count on after the rack.
+    void letThrough(StereoBlock sound,
+        const HeardChain& wanted,
+        double stepFrames,
+        const std::optional<PlaceInPattern>& place = std::nullopt,
+        const EffectsOnScreen& onScreen = {});
+
+    /// The same for what still sounds of the song before, with the effects of that song. It makes no new echoes.
+    void letThroughOfSongBefore(StereoBlock sound);
+
+    /// Ends the echoes with a short fade. `last` is shortFadeFrames() long. It is how the sound ends that has gone in
+    /// so far, and it becomes the end of what comes out. `isAnything` says whether there is a sound in it, and the
+    /// answer says the same for what comes out. Everything else goes on.
+    bool end(StereoBlock last, bool isAnything);
+
+    /// The same, because another song is opened. The next block starts with its settings instead of moving there. From
+    /// now on, the sound of the song before is as much quieter as `gain` says.
+    bool leaveSong(StereoBlock last, bool isAnything, float gain);
+
+    /// The next block has its settings at once, because the song starts again. As for EffectRack::startAfresh(),
+    /// nothing jumps that something rings into. `ringsBefore` says whether the sound that goes in still rings.
+    void startAfresh(bool ringsBefore);
+
+    /// See EffectRack::goesBySteps().
+    bool goesBySteps() const;
+
+    /// Whether anything can still come without new sound.
+    bool isRinging() const;
+    bool isSilent() const;
+    /// The same, and each compressor, pumper and maximizer has let go completely.
+    bool isAtRest() const;
+
+private:
+    /// Something that needs much memory, and that most songs never use.
+    template <typename Sound>
+    class WhenNeeded {
+    public:
+        void make(double rate)
+        {
+            if (made)
+                return;
+            made = std::make_unique<Sound>(rate);
+            ready.store(made.get(), std::memory_order_release);
+        }
+        /// Null until it is made.
+        Sound* get() const { return ready.load(std::memory_order_acquire); }
+        bool isSilent() const
+        {
+            const Sound* sound = get();
+            return sound == nullptr || sound->isSilent();
+        }
+
+    private:
+        std::unique_ptr<Sound> made; ///< Not for the sound thread.
+        std::atomic<Sound*> ready{nullptr};
+    };
+
+    struct Place {
+        Place(double rate, float levelOfZero, int longestEnd)
+            : passage(rate, levelOfZero)
+            , passageOfSongBefore(rate, levelOfZero)
+            , maximizer(rate, longestEnd)
+            , maximizerOfSongBefore(rate, longestEnd)
+        {
+            leftovers.prepare(longestEnd);
+            endsGoingIn.prepare(longestEnd);
+            endsGoingInOfSongBefore.prepare(longestEnd);
+        }
+
+        bool isClosed() const { return entrance.isStill() && entrance.now() == 0; }
+        bool hasEchoes() const { return !delay.isSilent() || !reverb.isSilent(); }
+        bool isRinging() const
+        {
+            return !endsGoingIn.isEmpty() || !passage.isSilent() || hasEchoes() || !leftovers.isEmpty()
+                || !maximizer.isSilent();
+        }
+        bool isRingingOfSongBefore() const
+        {
+            return !endsGoingInOfSongBefore.isEmpty() || !passageOfSongBefore.isSilent()
+                || !maximizerOfSongBefore.isSilent();
+        }
+        /// Something that bends the sound gets an end together with what comes next. False when nothing does.
+        bool takeEnd(StereoBlock last);
+
+        Leftovers endsGoingIn; ///< See takeEnd().
+        Leftovers endsGoingInOfSongBefore;
+        EffectRack::Passage passage;
+        EffectRack::Passage passageOfSongBefore;
+        std::size_t kind = 0; ///< Of its HeardEffect, by HeardEffect::index().
+        // No more than one of them sounds, because another kind of effect ends the one before.
+        WhenNeeded<DelayEffect> delay;
+        WhenNeeded<ReverbEffect> reverb;
+        SmoothGain entrance; ///< Of what goes into them. As in EffectRack.
+        Leftovers leftovers; ///< Of echoes that another kind of effect has ended.
+        MaximizerPlace maximizer; ///< After everything else.
+        MaximizerPlace maximizerOfSongBefore;
+    };
+
+    void follow(Place& place, const HeardEffect& wanted);
+    /// `shown` is for how much a compressor or a pumper takes away.
+    void letThroughPassage(Place& place,
+        std::size_t onScreenNumber,
+        StereoBlock sound,
+        const std::optional<PlaceInPattern>& songPlace,
+        const EffectsOnScreen& onScreen,
+        Squash* shown);
+    /// `loudestOfReverb` rises to its loudest sample, if there is one.
+    void addEchoes(
+        Place& place, const HeardEffect& wanted, StereoBlock sound, double stepFrames, float* loudestOfReverb);
+    StereoBlock goingInto(Place& place, StereoBlock sound);
+    void endEchoes(Place& place);
+
+    double sampleRate;
+    float zeroDecibels;
+    int fadeFrames;
+    bool isFirstBlock = true;
+    bool startsAfresh = false;
+    bool soundRingsBefore = false; ///< Only counts together with startsAfresh.
+    std::deque<Place> places;      ///< Always chainPlaceCount. No place ever moves to other memory.
+    std::vector<float> incoming;   ///< Room for one place, first the left side and then the right one.
+    std::vector<float> ending;
+    std::vector<float> silence;
+};
+
+} // namespace iconsequence
