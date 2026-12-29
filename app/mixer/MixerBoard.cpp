@@ -1,29 +1,16 @@
 #include "MixerBoard.h"
 #include "../look/SilentTrackText.h"
-#include "EffectNames.h"
 #include "EffectSettings.h"
 #include "RackChoice.h"
 
 namespace iconsequence::mixer {
 
 namespace {
-constexpr int namesWidth = 72;
+constexpr int columnBesideSends = 70;
 constexpr int spaceUnderPicture = 4;
 constexpr int lineOfOutline = 2; // Beside, above and below the strips of the tracks.
 constexpr int betweenOutlines = 2;
 constexpr float cornerOfOutline = look::size::corner + lineOfOutline;
-
-// Beside the sends. While automation moves the settings of an effect, its name stays as it is.
-bool haveSameName(const Effect& one, const Effect& other)
-{
-    return kindOf(one) == kindOf(other) && isSwitchedOn(one) == isSwitchedOn(other);
-}
-
-juce::String tooltipOfName(int place, const Effect& effect)
-{
-    const auto* const kind = kindOf(effect);
-    return kind == nullptr ? tooltipAt(place, kind, "Click to go to this place") : tooltipOfLink(place, effect);
-}
 
 // Empty for a control that is not the amount of a track.
 std::optional<int> placeSentTo(const std::string& control)
@@ -67,18 +54,11 @@ MixerBoard::MixerBoard()
         addAndMakeVisible(tracks.add(new TrackStrip(number)));
     for (int row = 0; row < rowCount; ++row)
         addAndMakeVisible(groups.add(new GroupStrip(row)));
-    for (int place = 0; place < effectPlaceCount; ++place) {
-        auto* link = links.add(new NameLink(nameOfPlace(place), tooltipOfName(place, NoEffect{}), {0, 0, 0, 3}));
-        link->onClick = [this, place] { onShowEffect(place); };
-        addChildComponent(link);
-    }
+    addAndMakeVisible(besideSends);
     master.explain("Volume of the song, also in exports");
     addAndMakeVisible(master);
     for (const auto rack : allRacks)
-        if (auto* places = placesOf(rack)) {
-            places->onShowEffect = [this](int place) { onShowEffect(place); };
-            addLinkOfStrip(rack);
-        }
+        addColumn(rack);
     wayBack.setButtonText(juce::String::charToString(0x2039) + "  All FX"); // As on the page of a skin.
     wayBack.setTitle("Back to all effects");
     wayBack.setTooltip("Shows the sends to all effects again.");
@@ -88,13 +68,16 @@ MixerBoard::MixerBoard()
     addChildComponent(wayBack);
 }
 
-void MixerBoard::addLinkOfStrip(Rack rack)
+void MixerBoard::addColumn(Rack rack)
 {
+    placesOf(rack).onShowEffect = [this](int place) { onShowEffect(place); };
+    if (auto* strip = stripOf(rack))
+        strip->addMouseListener(this, false);
     const juce::BorderSize<int> margins{lineOfOutline, VolumeControl::besideStrip, 0, VolumeControl::besideStrip};
-    const auto added = stripLinks.try_emplace(rack, RackChoice::titleOf(rack), RackChoice::tooltipOf(rack), margins);
-    auto& link = added.first->second;
-    link.onClick = [this, rack] { onChooseRack(rack); };
-    addAndMakeVisible(link);
+    const auto added = headings.try_emplace(rack, RackChoice::titleOf(rack), RackChoice::tooltipOf(rack), margins);
+    auto& heading = added.first->second;
+    heading.onClick = [this, rack] { onChooseRack(rack); };
+    addAndMakeVisible(heading);
 }
 
 void MixerBoard::show(const Song& song)
@@ -107,12 +90,8 @@ void MixerBoard::show(const Song& song)
         groups[row]->show(song.trackGroups[static_cast<size_t>(row)]);
     master.show(song.masterVolume);
     master.effects().show(song.masterEffects);
-    const auto effectsBefore = std::exchange(shownEffects, song.effects);
-    if (!std::ranges::equal(effectsBefore, shownEffects, haveSameName)) {
-        repaint(getLocalBounds().removeFromLeft(namesWidth));
-        for (int place = 0; place < links.size(); ++place)
-            links[place]->setTooltip(tooltipOfName(place, shownEffects[static_cast<size_t>(place)]));
-    }
+    besideSends.show(song.effects);
+    shownEffects = song.effects;
     showWhereToDrag();
 }
 
@@ -162,6 +141,7 @@ void MixerBoard::showPicture(juce::Component& pictureToShow, int place)
     for (auto* group : groups)
         group->showPlaces(false);
     master.showPlaces(false);
+    besideSends.showOnly(place);
     resized();
     repaint();
 }
@@ -175,7 +155,8 @@ void MixerBoard::showAllSends()
     for (auto* group : groups)
         group->showPlaces(true);
     master.showPlaces(true);
-    placeLinks();
+    besideSends.showOnly({});
+    placeHeadings();
     repaint();
 }
 
@@ -184,27 +165,18 @@ bool MixerBoard::hasFocusAtPicture() const
     return wayBack.hasKeyboardFocus(false) || (picture != nullptr && picture->hasKeyboardFocus(true));
 }
 
-std::optional<int> MixerBoard::nameWithFocus() const
+bool MixerBoard::hasFocusAtPlaces()
 {
-    for (int place = 0; place < links.size(); ++place)
-        if (links[place]->hasKeyboardFocus(false))
-            return place;
-    return {};
-}
-
-void MixerBoard::linkNames(bool areLinks)
-{
-    areNamesLinks = areLinks;
-    placeLinks();
+    return std::ranges::any_of(allRacks, [this](Rack rack) { return placesOf(rack).hasKeyboardFocus(true); });
 }
 
 void MixerBoard::showRack(Rack rack)
 {
     if (rack == shownRack)
         return;
-    repaint(frame());
+    repaint(columnOf(shownRack));
     shownRack = rack;
-    repaint(frame());
+    repaint(columnOf(shownRack));
 }
 
 int MixerBoard::topOfOutlines() const
@@ -212,73 +184,72 @@ int MixerBoard::topOfOutlines() const
     return picture != nullptr ? TrackStrip::aboveOnlySend : 0;
 }
 
-/// In the units that a strip leaves free on both sides, and as high as the outlines.
-juce::Rectangle<int> MixerBoard::frame() const
-{
-    const auto* strip = stripOf(shownRack);
-    return strip == nullptr ? juce::Rectangle<int>{}
-                            : strip->getBounds().withTop(topOfOutlines()).withBottom(getHeight());
-}
-
-const VolumeControl* MixerBoard::stripOf(Rack rack) const
+VolumeControl* MixerBoard::stripOf(Rack rack)
 {
     if (const auto row = rowOfGroup(rack))
         return groups[*row];
     return rack == Rack::master ? &master : nullptr;
 }
 
-PlacesOfChain* MixerBoard::placesOf(Rack rack)
+PlacesOfChain& MixerBoard::placesOf(Rack rack)
 {
     if (const auto row = rowOfGroup(rack))
-        return &groups[*row]->effects();
-    return rack == Rack::master ? &master.effects() : nullptr;
+        return groups[*row]->effects();
+    return rack == Rack::master ? master.effects() : besideSends;
 }
 
-// Beside a picture stands only the name of its effect.
-int MixerBoard::topOfName(int place) const
+juce::Rectangle<int> MixerBoard::columnOf(Rack rack)
 {
-    const int aboveName = picture != nullptr ? topOfOutlines() : place * TrackStrip::sendStep;
-    return lineOfOutline + TrackStrip::aboveSends + aboveName;
+    const auto* strip = stripOf(rack);
+    const auto column = strip != nullptr ? strip->getBounds() : getLocalBounds().withWidth(columnBesideSends);
+    return column.withTop(topOfOutlines()).withBottom(getHeight());
 }
 
-juce::Rectangle<int> MixerBoard::areaOfName(int place) const
+juce::Rectangle<int> MixerBoard::headingOf(Rack rack)
 {
-    return {0, topOfName(place), namesWidth, TrackStrip::sendStep - 3};
+    if (const auto* strip = stripOf(rack))
+        return strip->labelRow() + strip->getPosition();
+    return {0, topOfOutlines() + lineOfOutline, columnBesideSends, TrackStrip::aboveSends - 1};
+}
+
+std::optional<Rack> MixerBoard::rackAt(juce::Point<int> point)
+{
+    const auto found = std::ranges::find_if(allRacks, [&](Rack rack) { return columnOf(rack).contains(point); });
+    return found != allRacks.end() ? std::optional{*found} : std::nullopt;
+}
+
+/// The places, the faders and the buttons keep their own presses, so this is only for what lies between them.
+void MixerBoard::mouseUp(const juce::MouseEvent& event)
+{
+    const auto here = event.getEventRelativeTo(this);
+    const auto rack = rackAt(here.getMouseDownPosition());
+    if (rack && rack == rackAt(here.getPosition()))
+        onChooseRack(*rack);
 }
 
 std::optional<int> MixerBoard::placeAt(juce::Point<int> point)
 {
-    for (int place = 0; place < effectPlaceCount; ++place)
-        if (isNameShown(place) && areaOfName(place).contains(point))
+    for (const auto rack : allRacks) {
+        const auto& places = placesOf(rack);
+        if (const auto place = places.placeAt(places.getLocalPoint(this, point)))
             return place;
-    for (const auto rack : allRacks)
-        if (const auto* places = placesOf(rack))
-            if (const auto place = places->placeAt(places->getLocalPoint(this, point)))
-                return place;
+    }
     return {};
 }
 
 void MixerBoard::showDrag(const DraggedEffect* effect)
 {
-    dragged = effect != nullptr ? std::optional{*effect} : std::nullopt;
     for (const auto rack : allRacks)
-        if (auto* places = placesOf(rack))
-            places->showDrag(effect);
-    repaint(getLocalBounds().removeFromLeft(namesWidth));
+        placesOf(rack).showDrag(effect);
 }
 
-void MixerBoard::placeLinks()
+void MixerBoard::placeHeadings()
 {
-    for (int place = 0; place < links.size(); ++place) {
-        links[place]->setVisible(areNamesLinks && isNameShown(place));
-        links[place]->setBounds(areaOfName(place));
-    }
-    for (auto& [rack, link] : stripLinks) {
-        const auto& strip = *stripOf(rack);
-        auto area = (strip.labelRow() + strip.getPosition()).withTrimmedTop(-lineOfOutline);
+    for (auto& [rack, heading] : headings) {
+        auto area = headingOf(rack).withTrimmedTop(-lineOfOutline);
         if (picture == nullptr) // Down to the places. Below a picture, the fader can begin right there.
-            area.setBottom(strip.getY() + TrackStrip::aboveSends);
-        link.setBounds(area);
+            area.setBottom(besideSends.getY());
+        heading.setBounds(area);
     }
 }
 
@@ -289,53 +260,21 @@ void MixerBoard::forgetInput()
     for (auto* group : groups)
         group->forgetInput();
     master.forgetInput();
+    besideSends.closeList();
 }
 
 void MixerBoard::paint(juce::Graphics& g)
 {
     g.setColour(look::colour::text);
-    g.setFont(look::font::label().boldened());
-    g.drawText("Track", 0, topOfOutlines() + lineOfOutline, namesWidth, TrackStrip::aboveSends - 1,
-               juce::Justification::centredLeft, false);
-
-    for (int place = 0; place < effectPlaceCount; ++place)
-        if (isNameShown(place))
-            drawName(g, place);
+    g.setFont(look::font::heading());
+    g.drawText(nameOf(Rack::tracks), headingOf(Rack::tracks), juce::Justification::centred, false);
     if (picture != nullptr && rackOf(placeOfPicture) != Rack::tracks) {
-        g.setColour(look::colour::text);
         g.setFont(look::font::label().boldened());
-        g.drawText(shortNameOfPlace(placeOfPicture), areaOfName(placeOfPicture), juce::Justification::centredLeft,
-                   false);
+        g.drawText(shortNameOfPlace(placeOfPicture), besideSends.getBounds().removeFromBottom(TrackStrip::sendStep),
+                   juce::Justification::centred, false);
     }
     for (int row = 0; row < groups.size(); ++row)
         drawOutline(g, row);
-}
-
-void MixerBoard::drawName(juce::Graphics& g, int place) const
-{
-    using Role = DraggedEffect::Role;
-    constexpr int widthOfNumber = 29, aroundName = 3;
-    const auto role = dragged ? dragged->roleOf(place) : Role::none;
-    const bool canTake = role == Role::canTake || role == Role::below;
-    auto area = areaOfName(place);
-    if (canTake) {
-        const auto box = area.withTrimmedRight(1).toFloat().reduced(look::size::outline / 2);
-        g.setColour(role == Role::below ? look::colour::boxFill : look::colour::panel);
-        g.fillRoundedRectangle(box, look::size::corner / 2);
-        g.setColour(look::colour::active);
-        g.drawRoundedRectangle(box, look::size::corner / 2, look::size::outline);
-        area.removeFromLeft(aroundName);
-    }
-    const auto& effect = shownEffects[static_cast<size_t>(place)];
-    const bool isLit = role == Role::below || isSwitchedOn(effect);
-    const auto shortName = shortNameOf(effect);
-    const auto name = role == Role::below ? dragged->name : shortName.isEmpty() ? "empty" : isLit ? shortName : "off";
-    g.setColour((isLit ? look::colour::text : look::colour::outline)
-                    .withMultipliedAlpha(role == Role::old ? alphaOfOldPlace : 1.0f));
-    g.setFont(look::font::label().boldened());
-    g.drawText(nameOfPlace(place), area, juce::Justification::centredLeft, false);
-    g.setFont(look::font::label());
-    g.drawText(name, area.withTrimmedLeft(widthOfNumber), juce::Justification::centredLeft, false);
 }
 
 void MixerBoard::drawOutline(juce::Graphics& g, int row) const
@@ -355,18 +294,20 @@ void MixerBoard::drawOutline(juce::Graphics& g, int row) const
 
 void MixerBoard::paintOverChildren(juce::Graphics& g)
 {
-    if (frame().isEmpty() || !g.clipRegionIntersects(frame()))
+    const auto frame = columnOf(shownRack);
+    if (!g.clipRegionIntersects(frame))
         return;
     constexpr float half = VolumeControl::besideStrip / 2.0f;
     g.setColour(look::colour::active);
-    g.drawRoundedRectangle(frame().toFloat().reduced(half), cornerOfOutline - half, 2 * half);
+    g.drawRoundedRectangle(frame.toFloat().reduced(half), cornerOfOutline - half, 2 * half);
 }
 
 void MixerBoard::resized()
 {
     if (picture != nullptr)
         picture->setBounds(getLocalBounds().withHeight(TrackStrip::aboveOnlySend - spaceUnderPicture));
-    auto area = getLocalBounds().withTrimmedLeft(namesWidth).withTrimmedTop(lineOfOutline);
+    besideSends.setBounds(TrackStrip::areaOfSends(columnBesideSends).translated(0, lineOfOutline));
+    auto area = getLocalBounds().withTrimmedLeft(columnBesideSends + betweenOutlines).withTrimmedTop(lineOfOutline);
     area.removeFromBottom(lineOfOutline + VolumeControl::besideStrip);
     for (int track = 0; track < tracks.size(); ++track) {
         if (track % tracksInPattern == 0)
@@ -380,7 +321,7 @@ void MixerBoard::resized()
     const auto aboveFader = area.withHeight(TrackStrip::spaceForSends).withTrimmedTop(TrackStrip::aboveOnlySend);
     wayBack.setBounds(aboveFader.withWidth(VolumeControl::width).reduced(VolumeControl::besideStrip, 2));
     master.setBounds(area.removeFromLeft(VolumeControl::width));
-    placeLinks();
+    placeHeadings();
 }
 
 } // namespace iconsequence::mixer
