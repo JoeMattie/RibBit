@@ -39,7 +39,7 @@ public:
         const bool isAfterFirst = lastPress && !isSecondClick && press.isSecondAfter(*lastPress);
         isSecondClick = isAfterFirst && event.getNumberOfClicks() > 1;
         lastPress = press;
-        const bool hasOtherVolume = beforePress != afterClick; // The wheel or a key has changed it since the first click.
+        const bool hasOtherVolume = beforePress != afterClick; // By the wheel or a key since the first click.
         if (!isSecondClick || hasOtherVolume)
             beforeClicks = beforePress;
         VolumeFader::mouseDown(event);
