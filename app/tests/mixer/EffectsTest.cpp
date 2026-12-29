@@ -969,8 +969,8 @@ TEST_CASE("every box lies in its part of the mixer, and none covers another")
     // them are in view.
     constexpr int inTracks = trackCount * (effectPlaceCount + 4), inGroups = rowCount * 4;
     CHECK(check(rig.board()) == inTracks + inGroups + 2 + chainPlaceCount + effectPlaceCount);
-    // Two delays, two reverbs with Sync, a filter with three types and a glass, a tube drive, a gate, and a compressor
-    // with its glass and Edit. Each has On and Remove.
+    // Two delays with a glass, two reverbs with Sync, a filter with three types and a glass, a tube drive, a gate, and
+    // a compressor with its glass and Edit. Each has On and Remove.
     auto& allOnShelf = *test::find<mixer::EffectCard>(*rig.panel, "FX 1").getParentComponent();
-    CHECK(check(allOnShelf) == 2 * 7 + 2 * 8 + 8 + 5 + 6 + 9);
+    CHECK(check(allOnShelf) == 2 * 8 + 2 * 8 + 8 + 5 + 6 + 9);
 }

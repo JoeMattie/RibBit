@@ -831,6 +831,26 @@ TEST_CASE("the large view of an effect of Master has no sends, and hides the pla
     }
 }
 
+TEST_CASE("the tube of a delay of Master is no button yet, and opens nothing when the delay has come a moment before")
+{
+    MasterRig rig;
+    const auto hasEdit = [&](const juce::String& name) {
+        const auto& all = rig.card(name).getChildren();
+        return std::ranges::any_of(all, [&](const auto* child) { return child->getTitle() == "Edit " + name; });
+    };
+    rig.change(setEffect(0, Delay{}));
+    rig.put(1, Delay{});
+    CHECK(hasEdit("FX 1"));
+    CHECK_FALSE(hasEdit("Master 1"));
+
+    rig.put(1, Compressor{});
+    CHECK(hasEdit("Master 1"));
+    REQUIRE(rig.app.workspace.change(setMasterEffect(0, Delay{}))); // The mixer has not heard of it yet.
+    rig.press("Edit Master 1");
+    CHECK(rig.send(1, 1).isVisible());
+    CHECK_FALSE(rig.app.engine.watchedSends().place().has_value());
+}
+
 TEST_CASE("a band of the EQ of Master changes in its large view, and not the EQ in the rack")
 {
     MasterRig rig;

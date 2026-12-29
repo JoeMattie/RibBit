@@ -353,7 +353,7 @@ void EffectCard::resized()
     takeOut.setBounds(header.removeFromRight(removeWidth));
     edit.setBounds(area.withTrimmedTop(spaceUnderHeader).withHeight(editHeight));
     for (int kind = 0; kind < controls.size(); ++kind) {
-        const bool isUnderEdit = effectKinds()[static_cast<size_t>(kind)].makeLargeView != nullptr;
+        const bool isUnderEdit = opensLarge(effectKinds()[static_cast<size_t>(kind)], isMaster);
         controls[kind]->setBounds(isUnderEdit ? area.withTop(edit.getBottom()) : area);
     }
 }

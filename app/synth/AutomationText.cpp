@@ -141,6 +141,8 @@ juce::String ownerText(const ControlName& name)
     case Owner::ownInstrument:
     case Owner::ownTrack:
         break; // automationOf() has made numbers of the song from these.
+    case Owner::ownTrackGroup:
+        return "All tracks of the pattern"; // The same.
     }
     return "Track " + number + " of the pattern";
 }
@@ -209,6 +211,7 @@ int kindOfOwner(Owner owner)
     case Owner::track:
     case Owner::ownTrack:
     case Owner::trackGroup:
+    case Owner::ownTrackGroup:
         return 1;
     case Owner::effect:
         return 2;
@@ -229,6 +232,8 @@ std::tuple<int, int, int, int, std::size_t> placeOf(const std::optional<ControlN
     const auto* info = infoOf(*name);
     const auto inMixer = name->isOfEffect() ? findEffectControl(name->kind, name->setting) : placeInStrip(*name);
     const auto inOwner = info ? static_cast<std::size_t>(info->control) : inMixer.value_or(controlCount);
+    if (name->owner == Owner::trackGroup) // Right behind the last of its tracks, as in the Mixer.
+        return {kindOfOwner(name->owner), name->number * tracksInPattern, name->oscillator + 1, last, inOwner};
     const auto section = info ? synthpage::sectionFromLeft(*info) : last;
     const auto oscillator = info && info->ofWholeSound ? 0 : name->oscillator;
     return {kindOfOwner(name->owner), name->number, oscillator, section, inOwner};

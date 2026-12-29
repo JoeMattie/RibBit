@@ -3,6 +3,7 @@
 #include "../Messages.h"
 #include "FaderMouse.h"
 #include "MixerRig.h"
+#include "core/edit/AutomationCommands.h"
 #include "mixer/EffectSettings.h"
 
 using namespace iconsequence;
@@ -139,11 +140,15 @@ TEST_CASE("the meter of four tracks shows them together, as they are heard")
     CHECK(rig.fader("Track 5").level() == 0.0f);
 }
 
-TEST_CASE("while an automation note is armed, nothing of four tracks together moves, and a message says why")
+TEST_CASE("when an armed note has no room for another change, nothing of four tracks moves, and a message says why")
 {
     MixerRig rig;
     rig.app.workspace.showSide(PatternSide::automation);
-    rig.app.workspace.putAutomationNote({5, 0});
+    AutomationNote full;
+    for (int number = 1; number <= mostChangesInNote; ++number)
+        full.changes["later." + std::to_string(number)] = 1.0;
+    REQUIRE(rig.app.workspace.change(setAutomationNote(rig.app.workspace.shownPlace(), {5, 0}, full)));
+    rig.app.workspace.tapSlot({5, 0});
     rig.app.workspace.setArmed(true);
     REQUIRE(rig.app.workspace.isArmed());
     rig.deliverChanges();
@@ -159,7 +164,7 @@ TEST_CASE("while an automation note is armed, nothing of four tracks together mo
         CAPTURE(name);
         ear.message = {};
         change();
-        CHECK(ear.message == "An automation note cannot change this. Switch Armed off first.");
+        CHECK(ear.message.contains("200 changes at most"));
         CHECK(rig.app.editor.song() == before);
         CHECK(rig.fader("Tracks 5-8").volume() == Volume{100});
         CHECK(rig.number("Tracks 5-8").getText() == "100%");

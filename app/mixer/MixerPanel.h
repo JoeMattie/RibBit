@@ -7,6 +7,7 @@
 #include "MixerBoard.h"
 #include "RackChoice.h"
 #include "ReverbNeedles.h"
+#include "pedals/StepPictures.h"
 #include "../grid/LineMotion.h"
 #include "../shell/LessMovement.h"
 
@@ -139,7 +140,8 @@ private:
     mixer::HeardSquash squash;
     mixer::ReverbNeedles needles;
     LiveEngine::Clock::time_point lastPicture{}; // Of the fish.
-    LineMotion motion{StepReader::mixer};        // For the dolphins.
+    LineMotion motion{StepReader::mixer};        // For the pumpers.
+    mixer::StepPictures pumperPictures;
     juce::TimedCallback meterPace{[this] { moveWithSound(); }};
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(MixerPanel)

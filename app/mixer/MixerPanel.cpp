@@ -221,7 +221,7 @@ void MixerPanel::openLargeView(int place)
 {
     showSong(); // The news of a change from elsewhere may still be on its way.
     const auto* kind = mixer::kindOf(effectIn(context.workspace.songOnControls(), place));
-    if (kind == nullptr || kind->makeLargeView == nullptr)
+    if (kind == nullptr || !mixer::opensLarge(*kind, mixer::isOnMaster(place)))
         return;
     auto& view = largeViews[{kind, place}];
     if (view == nullptr) {
@@ -641,15 +641,21 @@ void MixerPanel::followReverbs(LiveEngine::Clock::time_point now)
             card->swimOn(seconds);
 }
 
-// The dolphins go by the place in the song that is heard, and not by when the mixer looks. So they jump with the song.
+// Their pictures go by the place in the song that is heard, and not by when the mixer looks. So they jump with the
+// song, and stay when it stops.
 void MixerPanel::followPumpers(LiveEngine::Clock::time_point now)
 {
     // Also while none is in view, so that it is right at once when one comes.
     motion.update(context.engine, now, context.heard.delaySeconds());
     const auto& heard = context.heard.heard();
-    const bool dances =
-        heard.state == PlayState::playing && isMakingSound(context.engine, now) && !showsLessMovement();
-    const auto halfSteps = dances ? std::optional{mixer::halfStepsAt(motion.stepNow(heard))} : std::nullopt;
+    const int step = context.workspace.playhead().step;
+    // From Stop on, although the end of the sound can take a moment to the ears.
+    const bool isHeard = context.workspace.isPlaying() && heard.state == PlayState::playing;
+    if (isHeard && isMakingSound(context.engine, now))
+        pumperPictures.play(step, mixer::halfStepsAt(motion.stepNow(heard)));
+    else
+        pumperPictures.stand(step);
+    const auto halfSteps = showsLessMovement() ? std::nullopt : pumperPictures.seen();
     for (auto* card : cards)
         if (card->hasStereo() && shelf.isInView(*card))
             card->danceTo(halfSteps);
@@ -708,13 +714,14 @@ void MixerPanel::showWhatIsInNote()
     const auto show = [&](mixer::VolumeControl& control, const ControlName& name) {
         control.showInNote(isInNote(name), context.workspace.noteFor(name));
     };
-    for (int track = 0; track < trackCount; ++track) {
-        auto& strip = *board.strips()[track];
-        show(strip, ofTrack(track, "volume"));
-        strip.showSwitchesInNote(isInNote(ofTrack(track, "mute")), isInNote(ofTrack(track, "solo")));
-    }
-    for (int row = 0; row < rowCount; ++row)
-        show(*board.groupStrips()[row], ofStrip(ControlName::Owner::trackGroup, row + 1, "volume"));
+    const auto showStrip = [&](mixer::SwitchedStrip& strip, ControlName::Owner owner, int number) {
+        show(strip, ofStrip(owner, number, "volume"));
+        strip.showSwitchesInNote(isInNote(ofStrip(owner, number, "mute")), isInNote(ofStrip(owner, number, "solo")));
+    };
+    for (int track = 1; track <= trackCount; ++track)
+        showStrip(*board.strips()[track - 1], ControlName::Owner::track, track);
+    for (int row = 1; row <= rowCount; ++row)
+        showStrip(*board.groupStrips()[row - 1], ControlName::Owner::trackGroup, row);
     show(board.masterStrip(), mixer::masterVolume());
     for (const auto& [box, name] : boxes)
         box->showInNote(isInNote(name), context.workspace.noteFor(name));
