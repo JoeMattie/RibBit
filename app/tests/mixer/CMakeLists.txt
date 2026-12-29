@@ -2,6 +2,7 @@ iconsequence_app_test(mixer SOURCES
     ArmedNoteTest.cpp
     CompressorViewTest.cpp
     DelayViewTest.cpp
+    DinerTremoloTest.cpp
     EffectShelfTest.cpp
     EffectsTest.cpp
     EqInNoteTest.cpp

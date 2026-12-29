@@ -44,6 +44,7 @@
 #include "WavePicture.cpp"
 #include "WavePlot.cpp"
 #include "pedals/BoardEq.cpp"
+#include "pedals/DinerTremolo.cpp"
 #include "pedals/EditButton.cpp"
 #include "pedals/FootSwitch.cpp"
 #include "pedals/GlassDelay.cpp"
