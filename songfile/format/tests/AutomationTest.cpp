@@ -205,6 +205,12 @@ TEST_CASE("a song whose notes change sends or effects gets the number of that, s
             wanted = filterGainVersion;
         if (control.setting == "mix" || control.setting == "sidechain") // Of a compressor.
             wanted = automatedSidechainVersion;
+        if (control.setting == "duck")
+            wanted = duckVersion;
+        if (control.setting == "ping_pong")
+            wanted = pingPongVersion;
+        if (control.setting == "tape")
+            wanted = tapeVersion;
         if (control.kind == "tube_drive")
             wanted = control.setting == "volume" ? louderTubeDriveVersion : tubeDriveVersion;
         if (control.kind == "amp")
