@@ -47,8 +47,8 @@ void EchoLine::addTo(std::span<float> out, std::span<const float> in, std::span<
         if (isSilent() && std::abs(brightness.now() * in[frame]) < silence)
             continue;
         const float echo = next(in[frame]);
-        const float heard = volume.next() * echo;
-        out[frame] += gains.empty() ? heard : gains[frame] * heard;
+        const float share = volume.next();
+        out[frame] += (gains.empty() ? share : gains[frame] * share) * echo; // Rounds as without `gains`.
     }
 }
 

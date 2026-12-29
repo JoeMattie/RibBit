@@ -230,6 +230,7 @@ private:
     bool startsAfresh = false;
     std::vector<Place> places;
     std::vector<float> incoming; ///< For one place, first the left side and then the right one.
+    std::vector<float> sent;     ///< The same, only from the tracks, for a Duck.
     std::vector<float> played;   ///< For the Duck of each place: how loud each frame is that somebody plays into it.
     std::vector<float> ending;
     std::vector<float> silence;
