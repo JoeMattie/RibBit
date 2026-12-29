@@ -62,6 +62,12 @@ public:
 protected:
     static constexpr float tapSlip = 5.0f; // How far the mouse or a finger may slip during a tap.
 
+    // How much of the way of a hand since the press moves the slider. Nothing as long as it could be a tap. Then the
+    // slider begins where it stands, without a jump, and is behind the hand by as much. One with a cap makes up for
+    // that over the next piece of the way, or the hand would be at the end of the slot before the cap is.
+    enum class AfterTap { staysBehind, catchesUp };
+    std::optional<juce::Point<float>> wayOf(juce::Point<float> moved, AfterTap);
+
     void startedDragging() override;
     void stoppedDragging() override { hand.reset(); }
     void valueChanged() override;
@@ -73,6 +79,8 @@ private:
 
     const int perNotch;
     WheelNotches notches;
+    std::optional<juce::Point<float>> slipped; // The part of a drag that could still have been a tap.
+    float behind = 1;                          // How much of that is not made up for yet.
     juce::String explanation;
 
     bool isChangedByNote = false, wasInNoteBeforeDrag = false;

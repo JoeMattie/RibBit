@@ -289,8 +289,8 @@ TEST_CASE("the cap goes exactly with the hand, wherever on its field that began"
     auto& volume = rig.slider("Volume");
     volume.setValue(50, juce::sendNotificationSync);
     const auto before = volume.capOnPedal();
-    constexpr float lostToTap = 5, way = 15;
-    FaderMouse{volume}.drag(-(way + lostToTap));
+    constexpr float way = 20;
+    FaderMouse{volume}.drag(-way);
     const auto after = volume.capOnPedal();
     CHECK(before.y - after.y == doctest::Approx(way).epsilon(0.04)); // Whole percents are half a unit apart.
     CHECK(after.x == doctest::Approx(before.x));
@@ -311,17 +311,18 @@ TEST_CASE("the hand goes by small steps through the short gaps of a reverb, and 
     const auto lowest = gap.capOnPedal();
     FaderMouse mouse{gap};
     mouse.press(80);
-    constexpr int lostToTap = 5;
-    mouse.moveTo(80.0f - lostToTap);
+    constexpr int couldBeTap = 5, caughtUp = 10;
+    mouse.moveTo(80.0f - couldBeTap);
     int before = gap.amount();
     CHECK(before == 0);
-    for (int units = 1; units <= 47; ++units) {
+    for (int units = couldBeTap + 1; units <= 47; ++units) {
         CAPTURE(units);
-        mouse.moveTo(static_cast<float>(80 - lostToTap - units));
+        mouse.moveTo(static_cast<float>(80 - units));
         if (before < 20)
             CHECK(gap.amount() - before <= 3);
         before = gap.amount();
-        CHECK(std::abs(lowest.y - gap.capOnPedal().y - static_cast<float>(units)) < 1.2f); // It has whole milliseconds.
+        const auto way = static_cast<float>(units < caughtUp ? 2 * (units - couldBeTap) : units);
+        CHECK(std::abs(lowest.y - gap.capOnPedal().y - way) < 1.2f); // It has whole milliseconds.
     }
     mouse.release();
     CHECK(gap.amount() == ReverbGap::highest);
@@ -1140,8 +1141,8 @@ TEST_CASE("the cap of Cutoff goes exactly with the hand to the side, and does no
     ToadRig rig;
     auto& cutoff = rig.cutoff();
     const auto before = cutoff.capOnPedal();
-    constexpr float lostToTap = 5, way = 20;
-    FaderMouse{cutoff}.dragBy({way + lostToTap, 0});
+    constexpr float way = 20;
+    FaderMouse{cutoff}.dragBy({way, 0});
     const auto after = cutoff.capOnPedal();
     CHECK(std::abs(after.x - before.x - way) <= 1); // One step is almost 2 units.
     CHECK(after.y == doctest::Approx(before.y));
@@ -1892,6 +1893,34 @@ struct BlackRig : PedalRig {
     const std::shared_ptr<const mixer::PedalDesign> design = mixer::theBlack();
 };
 } // namespace
+
+TEST_CASE("the cap of Hold is at its end when the hand is at the end of the slot, and gets there without a jump")
+{
+    BlackRig rig;
+    auto& hold = rig.slider("Hold", "Gate");
+    for (const bool goesDown : {true, false}) {
+        CAPTURE(goesDown);
+        hold.setValue((hold.getMinimum() + hold.getMaximum()) / 2, juce::sendNotificationSync);
+        const int middle = hold.amount();
+        const auto from = hold.capOnPedal().y;
+        const auto end = (goesDown ? hold.place().lowest : hold.place().highest).y;
+        FaderMouse hand{hold};
+        hand.press(from);
+        int before = middle;
+        for (float gone = 1; gone < std::abs(end - from); ++gone) {
+            CAPTURE(gone);
+            hand.moveTo(goesDown ? from + gone : from - gone);
+            if (gone < 5)
+                CHECK(hold.amount() == middle); // It could still be a tap.
+            CHECK(std::abs(hold.amount() - before) <= 2);
+            before = hold.amount();
+        }
+        hand.moveTo(end);
+        CHECK(hold.getTextFromValue(hold.getValue()) == (goesDown ? "10 ms" : "2 s"));
+        hand.release();
+        CHECK(hold.capOnPedal().y == doctest::Approx(end));
+    }
+}
 
 TEST_CASE("the doors stand as far apart as the gate is open, with green light between them")
 {
