@@ -5,6 +5,7 @@
 #include "core/model/Song.h"
 #include "synth/engine/LiveEngine.h"
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <map>
@@ -26,8 +27,8 @@ public:
 
     explicit HeardControls(const LiveEngine& engineToFollow) : engine(engineToFollow) {}
 
-    /// The controls of the open instrument, or the volumes, MUTE and SOLO.
-    enum class Part { instrument, mixer };
+    /// The controls of the open instrument, all of the Mixer, or only MUTE and SOLO, which the grid shows as well.
+    enum class Part { instrument, mixer, muteAndSolo };
     /// These are in view.
     [[nodiscard]] Token show(Part);
     /// A hand is on this control, so it stays where it is, whatever is heard. Only the song can still move it.
@@ -39,7 +40,7 @@ public:
         std::uint64_t playCommand; ///< What is heard from before this one is out of date.
         Clock::time_point now;
         double delaySeconds; ///< Until the ears get what the engine works out.
-        bool isCovered = false; ///< An armed note has the controls for itself.
+        bool isCovered = false; ///< An armed note has the controls for itself. The grid still shows what is heard.
     };
     /// Call it once per screen refresh. Returns whether a control has to show something else than before.
     bool update(const Moment&);
@@ -67,8 +68,9 @@ private:
     struct View {
         std::optional<InstrumentNumber> instrument;
         bool hasMixer = false;
+        bool hasMuteAndSolo = false;
 
-        bool isEmpty() const { return !instrument && !hasMixer; }
+        bool isEmpty() const { return !instrument && !hasMixer && !hasMuteAndSolo; }
         friend bool operator==(const View&, const View&) = default;
     };
     struct Look {
@@ -85,11 +87,12 @@ private:
     Values valuesInView() const;
     void changedByHand(std::size_t control);
     bool isTakenIn(std::size_t control, const News&) const;
+    bool isInView(Part part) const { return !inView[static_cast<std::size_t>(part)].expired(); }
     template <typename Action>
     void forEachInView(Action) const;
 
     const LiveEngine& engine;
-    std::weak_ptr<const void> instrumentInView, mixerInView;
+    std::array<std::weak_ptr<const void>, 3> inView; ///< In the order of Part.
     View view;
     bool isPlaying = false;
 

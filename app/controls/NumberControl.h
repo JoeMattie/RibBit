@@ -35,6 +35,9 @@ public:
     /// changes nothing more until its next press.
     void forgetInput();
 
+    /// What somebody has to do before this can be changed, for the tooltips. Empty for nothing.
+    void setNeededFirst(const juce::String&);
+
     /// What typing this into the number does. Anything that is not a number changes nothing.
     void enterText(const juce::String&);
 
@@ -56,6 +59,7 @@ private:
 
     Range range;
     int current;
+    juce::String tooltip;
     bool isHeld = false;
     WheelNotches notches;
     TypedNumber number;

@@ -14,7 +14,6 @@ public:
                juce::Rectangle<int> rowPart = {});
 
     bool coversGrid() const { return overGrid != nullptr; }
-    juce::Component* rowOverControls() const { return overControls; } // Null when the content has none.
 
     // Whether one of its parts lies over this place on the page. What stays in reach between them is not covered.
     bool covers(juce::Rectangle<int> placeOnPage) const;

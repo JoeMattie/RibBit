@@ -44,18 +44,22 @@ struct Way {
 
 /// Plays the song without automation, while a person moves these sliders. `firstStep` is where the play begins.
 std::vector<float> movedByHand(const Song& song, const std::vector<Way>& ways, int steps, PlayOptions options = {},
-                               const PlayPosition& from = {0, 0}, int firstStep = 0)
+                               const PlayPosition& from = {0, 0}, int firstStep = 0,
+                               PlayDirection direction = PlayDirection::forwards)
 {
+    const bool isBackwards = direction == PlayDirection::backwards;
     Recorder hand(options);
+    hand.player->add(SetDirection{direction});
     hand.player->play(from);
     const Song plain = withoutAutomation(song);
     for (int frame = 0; frame < steps * framesInStep;) {
         const int inStep = frame % framesInStep;
         const int count = std::min(framesPerMove - inStep % framesPerMove, framesInStep - inStep);
-        const double step = firstStep + static_cast<double>(frame) / framesInStep;
+        const double played = static_cast<double>(frame) / framesInStep;
+        const double step = isBackwards ? firstStep + 1 - played : firstStep + played;
         Settings settings;
         for (const Way& way : ways)
-            if (step >= way.beginStep)
+            if (isBackwards ? step > way.beginStep : step >= way.beginStep)
                 settings[way.name] = way.at(step);
         hand.record(*playable(setByHand(plain, settings)), count);
         frame += count;
@@ -112,6 +116,8 @@ TEST_CASE("a control slides from the last automation note before to the one with
         song.patterns[1].automation[{0, 10}] = gliding(way.name, way.to);
         const std::vector<float> sound = played(song, 15 * framesInStep);
         CHECK(isSame(sound, movedByHand(song, {way}, 15)));
+        CHECK(isSame(played(song, 15 * framesInStep, {0, 14}, {}, PlayDirection::backwards),
+            movedByHand(song, {way}, 15, {}, {0, 14}, 14, PlayDirection::backwards)));
 
         Song jumping = song;
         jumping.patterns[1].automation[{0, 10}].glide = false;
@@ -246,6 +252,42 @@ TEST_CASE("a loop in the middle of a way begins its second round where the first
                  "track.1.volume"));
 }
 
+TEST_CASE("backwards, a way goes on over the start of a column, and what stood before it comes back")
+{
+    Song song = oneRow();
+    song.patterns[1].at({0, 6}) = Note{};
+    song.order.push_back(Column::with(patternWithNumber(1)));
+    song.patterns[0].automation[{0, 28}].changes["instrument.1.cutoff"] = 500.0;
+    song.patterns[1].automation[{0, 4}] = gliding("instrument.1.cutoff", 9000.0);
+    const std::vector<Way> ways{{"instrument.1.cutoff", 500, 9000, 28, 36}};
+    CHECK(isSame(played(song, 20 * framesInStep, {1, 8}, {}, PlayDirection::backwards),
+        movedByHand(song, ways, 20, {}, {1, 8}, 40, PlayDirection::backwards)));
+}
+
+TEST_CASE("a slide goes back along its way when the song turns around on it")
+{
+    Song song = ringingSong();
+    song.patterns[0].automation[{0, 2}].changes["instrument.1.cutoff"] = 500.0;
+    song.patterns[0].automation[{0, 18}] = gliding("instrument.1.cutoff", 15000.0);
+    HeardValues heard;
+    Recorder recorder;
+    recorder.player->showHeardOn(&heard);
+    const auto same = playable(song);
+    const auto cutoffAfter = [&](int frames) {
+        recorder.record(*same, frames);
+        return heard.at(automated::numberOf(ControlName::from("instrument.1.cutoff").value()).value()).value_or(0);
+    };
+    recorder.player->play({0, 0});
+    const float atStep6 = cutoffAfter(6 * framesInStep + 1);
+    const float atStep12 = cutoffAfter(6 * framesInStep);
+    CHECK(atStep6 > 500);
+    CHECK(atStep12 > atStep6);
+    recorder.player->add(SetDirection{PlayDirection::backwards});
+    CHECK(cutoffAfter(6 * framesInStep) == doctest::Approx(atStep6).epsilon(0.01));
+    recorder.player->add(SetDirection{PlayDirection::forwards});
+    CHECK(cutoffAfter(6 * framesInStep) == doctest::Approx(atStep12).epsilon(0.01));
+}
+
 TEST_CASE("a fader slides evenly, also near silence, and right after a jump")
 {
     const std::vector<Way> ways{{"track.1.volume", 8, 2, 4, 28},
@@ -257,31 +299,42 @@ TEST_CASE("a fader slides evenly, also near silence, and right after a jump")
     for (const Way& way : ways) {
         CAPTURE(way.name);
         CAPTURE(way.from);
+        constexpr int lastStep = 30;
         Song still = makeNewSong();
         still.order[0] = Column::with(patternWithNumber(0));
-        still.patterns[0].at({0, 0}) = Note{.velocity = Velocity{40}};
+        for (const int step : {0, lastStep})
+            still.patterns[0].at({0, step}) = Note{.velocity = Velocity{40}};
         still = setByHand(still, {{way.name, 50.0}});
         Song sliding = still;
         sliding.patterns[0].automation[{0, 4}].changes[way.name] = way.from;
         sliding.patterns[0].automation[{0, static_cast<int>(way.endStep)}] = gliding(way.name, way.to);
-        const std::vector<float> constant = played(still, 31 * framesInStep);
-        const std::vector<float> sound = played(sliding, 31 * framesInStep);
+        for (const PlayDirection direction : {PlayDirection::forwards, PlayDirection::backwards}) {
+            const bool isBackwards = direction == PlayDirection::backwards;
+            const PlayPosition from{0, isBackwards ? lastStep : 0};
+            const std::vector<float> constant = played(still, 31 * framesInStep, from, {}, direction);
+            const std::vector<float> sound = played(sliding, 31 * framesInStep, from, {}, direction);
 
-        // Both play the same note. So their loudness tells where the fader stands.
-        constexpr int partsOfStep = 4;
-        constexpr std::ptrdiff_t samples = 2 * framesInStep / partsOfStep;
-        const std::ptrdiff_t late = 2 * SongPlayer(sampleRate).delayFrames(); // All sound is.
-        const auto loudness = [late](const std::vector<float>& of, int part) {
-            const auto first = of.begin() + late + part * samples;
-            return std::accumulate(first, first + samples, 0.0,
-                [](double sum, float sample) { return sum + std::abs(double{sample}); });
-        };
-        for (int part = 4 * partsOfStep; part < 30 * partsOfStep; ++part) {
-            CAPTURE(part);
-            REQUIRE(loudness(constant, part) > 0);
-            const double share = std::clamp(((part + 0.5) / partsOfStep - 4) / (way.endStep - 4), 0.0, 1.0);
-            const double heard = 50 * loudness(sound, part) / loudness(constant, part);
-            CHECK(std::abs(heard - std::lerp(way.from, way.to, share)) < 0.01 * std::abs(way.to - way.from) + 0.05);
+            // Both play the same note. So their loudness tells where the fader stands.
+            constexpr int partsOfStep = 4;
+            constexpr std::ptrdiff_t samples = 2 * framesInStep / partsOfStep;
+            const std::ptrdiff_t late = 2 * SongPlayer(sampleRate).delayFrames(); // All sound is.
+            const auto loudness = [late](const std::vector<float>& of, int part) {
+                const auto first = of.begin() + late + part * samples;
+                return std::accumulate(first, first + samples, 0.0,
+                    [](double sum, float sample) { return sum + std::abs(double{sample}); });
+            };
+            // Backwards, the fader leaves the way a moment before step 4 begins, for what the song itself has.
+            const int firstPart = isBackwards ? 1 : 4 * partsOfStep;
+            const int endPart = isBackwards ? 27 * partsOfStep - 1 : 30 * partsOfStep;
+            for (int part = firstPart; part < endPart; ++part) {
+                CAPTURE(part);
+                REQUIRE(loudness(constant, part) > 0);
+                const double played = (part + 0.5) / partsOfStep;
+                const double step = isBackwards ? lastStep + 1 - played : played;
+                const double share = std::clamp((step - 4) / (way.endStep - 4), 0.0, 1.0);
+                const double heard = 50 * loudness(sound, part) / loudness(constant, part);
+                CHECK(std::abs(heard - std::lerp(way.from, way.to, share)) < 0.01 * std::abs(way.to - way.from) + 0.05);
+            }
         }
     }
 }

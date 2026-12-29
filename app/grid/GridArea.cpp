@@ -628,7 +628,7 @@ grid::GridPicture GridArea::pictureNow()
                               .playheadStep = std::nullopt,
                               .playheadStyle = toggles.playheadStyle(),
                               .liftedFrom = std::nullopt,
-                              .isSilent = silentTracks(editor.song()),
+                              .isSilent = silentTracks(workspace.songAsHeard()),
                               .instrumentColours = look::instrumentColours(editor.song()),
                               .arps = look::instrumentArps(editor.song())};
     if (workspace.side() == PatternSide::automation) {
@@ -742,13 +742,22 @@ void GridArea::changeListenerCallback(juce::ChangeBroadcaster*)
 // For screen readers, which cannot see the sign on a silent track.
 void GridArea::updateDescription()
 {
-    setDescription(look::describeSilentTracks(editor.song()));
+    setDescription(look::describeSilentTracks(workspace.songAsHeard()));
+}
+
+// Comes at each screen refresh while automation moves anything in the Mixer. Only MUTE and SOLO are of interest here.
+void GridArea::heardControlsMoved()
+{
+    if (look::describeSilentTracks(workspace.songAsHeard()) == getDescription())
+        return;
+    updateDescription();
+    refresh();
 }
 
 juce::String GridArea::tooltipAt(juce::Point<float> point) const
 {
     if (const auto track = places.trackLabelAt(point))
-        return look::whySilent(editor.song(), *track);
+        return look::whySilent(workspace.songAsHeard(), *track);
     const auto slot = places.slotAt(point);
     const auto contents = slot ? workspace.shownContents(*slot) : SideSlot{};
     const auto* note = std::get_if<AutomationNote>(&contents);

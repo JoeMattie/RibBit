@@ -67,11 +67,11 @@ bool isIn(const Song& song, std::size_t control)
 
 HeardControls::Token HeardControls::show(Part part)
 {
-    auto& inView = part == Part::instrument ? instrumentInView : mixerInView;
-    auto token = inView.lock();
+    auto& ofPart = inView[static_cast<std::size_t>(part)];
+    auto token = ofPart.lock();
     if (!token) {
         token = std::make_shared<const Part>(part);
-        inView = token;
+        ofPart = token;
     }
     return token;
 }
@@ -102,6 +102,10 @@ void HeardControls::forEachInView(Action action) const
     if (view.hasMixer)
         for (std::size_t control = automated::firstOfTracks; control < automated::count; ++control)
             action(control);
+    else if (view.hasMuteAndSolo)
+        for (std::size_t control = automated::firstOfTracks; control < automated::masterVolume; ++control)
+            if (automated::StripSetting::from(control).isSwitch())
+                action(control);
 }
 
 HeardControls::Values HeardControls::valuesInView() const
@@ -117,9 +121,9 @@ HeardControls::Values HeardControls::valuesInView() const
 /// Something that has just come into view shows at once what the engine has. It would jump otherwise.
 void HeardControls::look(const Moment& moment)
 {
-    const bool showsInstrument = !moment.isCovered && !instrumentInView.expired();
+    const bool showsInstrument = !moment.isCovered && isInView(Part::instrument);
     const View viewNow{showsInstrument ? std::optional{moment.instrument} : std::nullopt,
-                       !moment.isCovered && !mixerInView.expired()};
+                       !moment.isCovered && isInView(Part::mixer), isInView(Part::muteAndSolo)};
     const bool isOtherView = std::exchange(view, viewNow) != viewNow;
     const bool wasPlaying = std::exchange(isPlaying, moment.isPlaying);
     if (isOtherView || !isPlaying)
