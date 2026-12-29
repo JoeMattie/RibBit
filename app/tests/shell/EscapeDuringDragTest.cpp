@@ -209,6 +209,7 @@ TEST_CASE("Escape brings back a setting of an effect exactly, also from between 
     const Reverb reverb{.length = ReverbLength{2345}, .lowCut = LowCut{123}, .highCut = HighCut{4321}};
     const Compressor compressor{CompressorThreshold{-23}, CompressorRatio{7}, CompressorAttack{43},
                                 CompressorRelease{678}, CompressorGain{15}};
+    const TubeDrive drive{TubeDriveAmount{23}, TubeDriveTone{34}, TubeDriveVolume{-5}};
     const std::vector<std::pair<const char*, Effect>> boxes{
         {"Band 2 Frequency", eq},
         {"Band 2 Gain", eq},
@@ -221,6 +222,9 @@ TEST_CASE("Escape brings back a setting of an effect exactly, also from between 
         {"FX 4 Compressor Attack", compressor},
         {"FX 4 Compressor Release", compressor},
         {"FX 4 Compressor Gain", compressor},
+        {"FX 4 Tube drive Drive", drive},
+        {"FX 4 Tube drive Tone", drive},
+        {"FX 4 Tube drive Volume", drive},
     };
     for (const auto& [name, effect] : boxes)
         for (const bool comesBack : {false, true}) {

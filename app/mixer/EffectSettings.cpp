@@ -4,6 +4,7 @@
 #include "EqView.h"
 #include "pedals/BoardEq.h"
 #include "pedals/GlassDelay.h"
+#include "pedals/HotRodDrive.h"
 #include "pedals/OceanReverb.h"
 #include "pedals/SharkCompressor.h"
 #include "pedals/StereoPumper.h"
@@ -310,6 +311,25 @@ EffectKind compressor()
     return kind;
 }
 
+EffectKind tubeDrive()
+{
+    EffectKind kind{
+        "Tube drive",
+        TubeDrive{},
+        {
+            {{setting<&TubeDrive::drive>(
+                "drive", "Drive", "From warm to really dirty. At 0%, the sound stays as it was", percent)}},
+            {{setting<&TubeDrive::tone>("tone", "Tone", "How bright the dirt is", percent)}},
+            {{setting<&TubeDrive::volume>(
+                "volume", "Volume", "How loud it comes out. More Drive alone hardly makes it louder", gainText)}},
+        },
+        "Tracks go through this effect"};
+    kind.width = hotRodDriveWidth;
+    kind.shortName = "Drive";
+    kind.pedal = hotRodDrive;
+    return kind;
+}
+
 juce::String signedPercent(int amount)
 {
     const auto sign = amount > 0 ? juce::String{"+"} : amount < 0 ? juce::String::charToString(0x2212) : juce::String{};
@@ -440,8 +460,8 @@ std::shared_ptr<const PedalDesign> pedalOf(const EffectKind& kind)
 
 const std::vector<EffectKind>& effectKinds()
 {
-    static const std::vector<EffectKind> kinds{delay(),      reverb(), filter(),   eq(),
-                                               compressor(), pumper(), maximizer()};
+    static const std::vector<EffectKind> kinds{delay(),      reverb(),    filter(), eq(),
+                                               compressor(), tubeDrive(), pumper(), maximizer()};
     return kinds;
 }
 
