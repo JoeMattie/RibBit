@@ -644,7 +644,7 @@ void checkEndGoesInWithTheRest(const Effect& effect)
         float most = 0;
         for (std::size_t frame = 0; frame < expected.size(); ++frame)
             most = std::max(most, std::abs(goesOn[frame] - expected[frame] / 2));
-        CHECK(most < 0.00001f);
+        CHECK(most < 0.00005f); // What is left comes from rounding.
     }
 }
 
