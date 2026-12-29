@@ -1,5 +1,6 @@
 set(sources
     AmpEffect.cpp
+    AmpModels.cpp
     Amps.cpp
     CompressorEffect.cpp
     DelayEffect.cpp
@@ -35,6 +36,7 @@ set(sources
 
 set(tests
     tests/AmpEffectTest.cpp
+    tests/AmpModelsTest.cpp
     tests/CompressorEffectTest.cpp
     tests/DelayEffectTest.cpp
     tests/EffectChainTest.cpp

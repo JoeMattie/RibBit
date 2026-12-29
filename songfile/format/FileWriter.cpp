@@ -1,5 +1,6 @@
 #include "songfile/format/FileWriter.h"
 
+#include "songfile/format/AmpNames.h"
 #include "songfile/format/ArpeggiatorUse.h"
 #include "songfile/format/AutomationRules.h"
 #include "songfile/format/BandNames.h"
@@ -71,8 +72,11 @@ int versionFor(const Effect& effect)
         return gateVersion;
     if (std::holds_alternative<Tremolo>(effect))
         return tremoloVersion;
-    if (const auto* amp = std::get_if<Amp>(&effect))
+    if (const auto* amp = std::get_if<Amp>(&effect)) {
+        if (amp->model != Amp{}.model)
+            return ampModelVersion;
         return amp->sweetSpot == Amp{}.sweetSpot ? ampVersion : sweetSpotVersion;
+    }
     if (std::holds_alternative<Fuzz>(effect))
         return fuzzVersion;
     if (std::holds_alternative<Maximizer>(effect))
@@ -491,6 +495,8 @@ void FileWriter::writeEffect(const Amp& amp)
     json.number(amp.volume.value() / 2.0);
     if (amp.sweetSpot != Amp{}.sweetSpot) // Older apps do not know the field.
         whole("sweet_spot", amp.sweetSpot.value());
+    if (amp.model != Amp{}.model)
+        text("model", nameInFile(amp.model));
     json.endObject();
 }
 

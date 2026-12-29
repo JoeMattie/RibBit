@@ -34,7 +34,7 @@ std::vector<Effect> oneOfEach()
         Pumper{.steps = PumperSteps{2}},
         Gate{.hold = GateHold{140}},
         Tremolo{.depth = TremoloDepth{85}},
-        Amp{.gain = AmpGain{80}, .sweetSpot = AmpSweetSpot{2000}},
+        Amp{.gain = AmpGain{80}, .sweetSpot = AmpSweetSpot{2000}, .model = Amp::Model::tinyRadio},
         Fuzz{.tone = FuzzTone{15}},
         Maximizer{.loudness = MaximizerLoudness{17}},
     };

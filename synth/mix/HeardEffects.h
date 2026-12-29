@@ -114,6 +114,7 @@ struct HeardAmp {
     HeardValue treble;
     HeardValue volume;    ///< In decibels.
     HeardValue sweetSpot; ///< In hertz.
+    Amp::Model model = Amp::Model::britishCrunch;
     bool isOn = true;
 
     friend bool operator==(const HeardAmp&, const HeardAmp&) = default;
