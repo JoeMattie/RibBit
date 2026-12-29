@@ -931,3 +931,40 @@ TEST_CASE("an effect that is switched off keeps its settings, and an empty place
     for (const int noPlace : {-1, effectPlaceCount})
         CHECK_FALSE(editor.check(switchEffect(noPlace, true)).ok());
 }
+
+TEST_CASE("a new song has no effects on Master")
+{
+    CHECK(Editor().song().masterEffects == ChainPlaces{});
+    CHECK(ChainPlaces{}[0] == Effect{NoEffect{}});
+}
+
+TEST_CASE("each effect on Master is set and switched by itself, and Undo brings back the one before")
+{
+    Editor editor;
+    const Song before = editor.song();
+    const Compressor strong{.threshold = CompressorThreshold{-30}};
+    REQUIRE(editor.apply(setMasterEffect(3, strong)).ok());
+    CHECK(editor.song().masterEffects == ChainPlaces{NoEffect{}, NoEffect{}, NoEffect{}, strong});
+    CHECK(editor.song().effects == before.effects);
+
+    Compressor off = strong;
+    off.isOn = false;
+    REQUIRE(editor.apply(switchMasterEffect(3, false)).ok());
+    CHECK(editor.song().masterEffects[3] == Effect{off});
+    CHECK(editor.undo()->label == "Effect off");
+    CHECK(editor.song().masterEffects[3] == Effect{strong});
+    CHECK(editor.undo()->label == "Effect");
+    CHECK(editor.song() == before);
+
+    REQUIRE(editor.apply(setMasterEffect(0, Maximizer{})).ok());
+    CHECK(editor.song().masterEffects[0] == Effect{Maximizer{}});
+    CHECK_FALSE(editor.apply(setEffect(0, Maximizer{})).ok()); // It looks ahead, so it is only for Master.
+    CHECK(editor.song().effects == before.effects);
+    CHECK(editor.undo()->label == "Effect");
+
+    CHECK_FALSE(editor.check(switchMasterEffect(0, true)).ok());
+    for (const int noPlace : {-1, chainPlaceCount}) {
+        CHECK_FALSE(editor.check(setMasterEffect(noPlace, NoEffect{})).ok());
+        CHECK_FALSE(editor.check(switchMasterEffect(noPlace, true)).ok());
+    }
+}

@@ -1,6 +1,7 @@
 #include "synth/mix/MaximizerEffect.h"
 
 #include "synth/mix/Limiter.h"
+#include "synth/mix/PeaksBetween.h"
 #include "tests/support/AllocationCount.h"
 
 #include <doctest/doctest.h>
@@ -170,6 +171,30 @@ TEST_CASE("all sound comes out 3 ms late")
     }
 }
 
+TEST_CASE("at a very low rate, it looks ahead for a few samples more, and holds back all the same")
+{
+    for (const double rate : {1000.0, 2000.0, 8000.0}) {
+        CAPTURE(rate);
+        const int delay = MaximizerEffect::delayFrames(rate);
+        CHECK(delay >= PeaksBetween::lateBy);
+        const Stereo sound = noise(0.3f, 4800);
+        CHECK(afterwards(sound, {}, rate) == late(sound, delay));
+        const Stereo loud = afterwards(sound, {.loudness{24}}, rate);
+        CHECK(loudest(loud) > 0.5f);
+        CHECK(loudest(loud) <= Limiter::ceiling);
+    }
+}
+
+TEST_CASE("the values of a song are heard in decibels and milliseconds")
+{
+    const HeardMaximizer heard = asHeard(Maximizer{.loudness = MaximizerLoudness{13},
+        .ceiling = MaximizerCeiling{-5},
+        .release = MaximizerRelease{320},
+        .isOn = false});
+    CHECK(heard == HeardMaximizer{.loudness = {6.5f}, .ceiling = {-2.5f}, .release = {320}, .isOn = false});
+    CHECK(asHeard(Maximizer{}).isOn);
+}
+
 TEST_CASE("a sound keeps its exact samples")
 {
     SUBCASE("below Ceiling with Loudness at 0 dB, also between the samples")
@@ -266,9 +291,31 @@ TEST_CASE("peaks between two samples hardly get above Ceiling")
     }
 }
 
+TEST_CASE("the first peaks between two samples are held back as much as all after them")
+{
+    // Swings of four samples that all miss the peak. The right side is so quiet that it shows what both are multiplied
+    // by, also where the left one is kept at Ceiling.
+    constexpr int start = 4800;
+    Stereo sound = bothSides(9600, [](int frame) {
+        return frame < start ? 0 : 1.2 * std::sin(std::numbers::pi * (frame - start + 0.5) / 2);
+    });
+    for (float& sample : sound.right)
+        sample /= 100;
+    const Stereo after = afterwards(sound, {});
+    const auto gainAt = [&](int frame) {
+        const auto place = static_cast<std::size_t>(frame);
+        return after.right[place + usualDelay] / sound.right[place];
+    };
+    const float later = gainAt(start + 2400);
+    REQUIRE(later < 0.8f);
+    for (int frame = start; frame < start + 2400; ++frame)
+        if (gainAt(frame) > 1.001f * later)
+            FAIL_CHECK("too little is held back " << frame - start << " frames after the start");
+}
+
 TEST_CASE("a bass is held back evenly, so it stays clean")
 {
-    for (const double hertz : {41.2, 55.0, 110.0}) {
+    for (const double hertz : {27.5, 41.2, 55.0, 110.0}) {
         CAPTURE(hertz);
         for (const float release : {10.0f, 150.0f}) {
             CAPTURE(release);
@@ -290,8 +337,8 @@ TEST_CASE("it turns the sound down smoothly before a peak, holds it, and lets go
     for (std::size_t frame = 1; frame <= peakFrame; ++frame)
         if (gains[frame] > gains[frame - 1] + 1e-6 || gains[frame] < gains[frame - 1] - 0.005)
             FAIL_CHECK("a jump " << peakFrame - frame << " frames before the peak");
-    CHECK(gains[peakFrame + 432] == doctest::Approx(lowest).epsilon(0.001)); // 9 ms later.
-    CHECK(gains[peakFrame + 960] > lowest + 0.01);
+    CHECK(gains[peakFrame + 816] == doctest::Approx(lowest).epsilon(0.001)); // 17 ms later.
+    CHECK(gains[peakFrame + 1344] > lowest + 0.01);
 }
 
 TEST_CASE("after the time of Release, about two thirds have come back")
@@ -299,8 +346,8 @@ TEST_CASE("after the time of Release, about two thirds have come back")
     for (const float release : {10.0f, 150.0f, 1000.0f}) {
         CAPTURE(release);
         const std::vector<double> gains = gainsAround({.release{release}});
-        // It holds on for between 12 and 13 ms, and an average begins to change before that.
-        const auto later = static_cast<std::size_t>(usualRate * (0.0114 + static_cast<double>(release) / 1000));
+        // It holds on for between 20 and 21 ms, and an average begins to change before that.
+        const auto later = static_cast<std::size_t>(usualRate * (0.0194 + static_cast<double>(release) / 1000));
         const double left = (1 - gains[peakFrame + later]) / (1 - std::ranges::min(gains));
         CHECK(left == doctest::Approx(std::exp(-1)).epsilon(0.02));
     }
@@ -321,7 +368,7 @@ TEST_CASE("both sides are held back together")
 TEST_CASE("it says how many decibels it holds back, without Loudness")
 {
     MaximizerEffect effect(usualRate);
-    HeldBack shown;
+    Squash shown;
     Stereo quiet = tone(440, 0.1, 9600);
     effect.follow(Settings{.loudness{12}});
     effect.letThrough(quiet.part(0, 9600), &shown);
@@ -334,7 +381,7 @@ TEST_CASE("it says how many decibels it holds back, without Loudness")
     CHECK(std::abs(shown.last - 13) < 0.05f);
 
     quiet = tone(440, 0.1, 9600);
-    HeldBack later;
+    Squash later;
     effect.letThrough(quiet.part(0, 9600), &later);
     CHECK(std::abs(later.most - 13) < 0.05f); // Until it lets go.
     CHECK(later.last > 0);
@@ -367,6 +414,23 @@ TEST_CASE("nothing comes out of silence, and it is silent again soon after the l
     CHECK(loudest(std::span(nothing.left).subspan(usualDelay)) == 0);
 }
 
+TEST_CASE("it is silent exactly when its last sample is out, and at rest later")
+{
+    MaximizerEffect effect(usualRate);
+    Stereo sound = noise(1, 4800);
+    std::ranges::fill(sound.left, 0.0f); // One side is enough.
+    run(effect, sound, Settings{.loudness{24}});
+    Stereo nothing(usualDelay - 1), one(1);
+    run(effect, nothing, Settings{.loudness{24}});
+    CHECK_FALSE(effect.isSilent());
+    run(effect, one, Settings{.loudness{24}});
+    CHECK(one.right[0] != 0);
+    CHECK(effect.isSilent());
+    CHECK_FALSE(effect.isAtRest());
+    effect.clear();
+    CHECK(effect.isAtRest());
+}
+
 TEST_CASE("after a silence and a fresh start, a sound comes out as from a new one")
 {
     const Stereo sound = noise(1, 4800);
@@ -374,12 +438,17 @@ TEST_CASE("after a silence and a fresh start, a sound comes out as from a new on
     const Stereo expected = afterwards(sound, settings);
     MaximizerEffect effect(usualRate);
     Stereo before = noise(4, 5000);
-    Stereo pause(1000);
+    Stereo pause(usualDelay); // As short as it can be.
     run(effect, before, Settings{.loudness{24}, .ceiling{-12}});
     run(effect, pause, settings);
     MaximizerEffect other = effect;
 
     effect.startAfresh();
+    MaximizerEffect silent = effect;
+    Squash shown;
+    silent.letThrough(pause.part(0, usualDelay), &shown);
+    CHECK(shown.most == 0); // The screen shows nothing of the time before.
+    CHECK(shown.last == 0);
     Stereo after = sound;
     run(effect, after, settings);
     CHECK(after == expected);
@@ -524,7 +593,7 @@ TEST_CASE("the largest sample that is not broken is held back like any other")
     Stereo sound = noise(0.3f, 96000);
     sound.left[1000] = 0.9e12f;
     MaximizerEffect effect(usualRate);
-    HeldBack shown;
+    Squash shown;
     effect.follow(Settings{.loudness{24}, .release{10}});
     effect.letThrough(sound.part(0, sound.frames()), &shown);
     CHECK(loudest(sound) <= Limiter::ceiling);
@@ -590,7 +659,7 @@ TEST_CASE("it takes no memory on the sound thread")
     MaximizerEffect effect(usualRate);
     Stereo sound = noise(1, 4800);
     const StereoBlock block = sound.part(0, 4800);
-    HeldBack shown;
+    Squash shown;
     const std::size_t before = allocationsOnThisThread();
     effect.follow(Settings{.loudness{12}});
     effect.letThrough(block, &shown);

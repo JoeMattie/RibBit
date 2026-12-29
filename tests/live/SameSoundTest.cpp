@@ -1,6 +1,7 @@
 // The same song always gives the same samples: in blocks of any size, played live or exported.
 
 #include "export/render/SongRender.h"
+#include "synth/mix/Mixer.h"
 #include "tests/live/Performer.h"
 
 #include <doctest/doctest.h>
@@ -23,7 +24,7 @@ struct Sound {
 };
 
 /// Plays the song once in a fresh engine, in blocks of these sizes. The silence at the start, which comes from
-/// the delay of the limiter, is left out.
+/// the delay of the limiter and of a Maximizer, is left out.
 Sound playLive(const Song& song, int frames, const std::function<int()>& nextBlockFrames)
 {
     LiveEngine engine;
@@ -31,17 +32,17 @@ Sound playLive(const Song& song, int frames, const std::function<int()>& nextBlo
     engine.setSong(std::make_shared<const Song>(song));
     engine.setOptions({.repeatSong = false});
     engine.play(startOfSong(song));
-    const int delay = engine.delayFrames();
-    frames += delay;
-    const std::vector<float> silence(static_cast<std::size_t>(frames));
-    Sound sound{silence, silence};
-    for (int start = 0; start < frames;) {
-        const int count = std::min(nextBlockFrames(), frames - start);
-        engine.process(sound.left.data() + start, sound.right.data() + start, count);
-        start += count;
+    Sound sound;
+    int done = 0;
+    while (done < frames + engine.delayFrames()) { // It knows the delay of the song once some of it has played.
+        const int count = std::min(nextBlockFrames(), frames + engine.delayFrames() - done);
+        for (std::vector<float>* side : {&sound.left, &sound.right})
+            side->resize(static_cast<std::size_t>(done + count));
+        engine.process(sound.left.data() + done, sound.right.data() + done, count);
+        done += count;
     }
     for (std::vector<float>* side : {&sound.left, &sound.right})
-        side->erase(side->begin(), side->begin() + delay);
+        side->erase(side->begin(), side->end() - frames);
     return sound;
 }
 
@@ -83,6 +84,7 @@ Sound playWithChanges(unsigned seed, int blockFrames)
         song.tracks[static_cast<std::size_t>(part % trackCount)].volume = Volume{part * 9};
         song.tracks[static_cast<std::size_t>(part % trackCount)].sends = other.tracks[0].sends;
         song.effects = other.effects;
+        song.masterEffects = other.masterEffects;
         engine.setSong(std::make_shared<const Song>(song));
         engine.keyDown(part % trackCount, Note{.pitch = Pitch{50 + part}, .glide = part % 2 == 0});
         engine.keyUp((part + 1) % trackCount);
@@ -92,10 +94,10 @@ Sound playWithChanges(unsigned seed, int blockFrames)
     return sound;
 }
 
-/// Two silent sounds would also be the same. Some random sounds are very quiet.
+/// Two silent sounds would also be the same. Some random songs are very quiet, such as with an EQ on Master.
 bool isHeard(const Sound& sound)
 {
-    return *std::ranges::max_element(sound.left) > 0.001f;
+    return std::max(loudestSample(sound.left), loudestSample(sound.right)) > 0.0002f;
 }
 
 } // namespace

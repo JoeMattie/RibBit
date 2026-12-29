@@ -2,6 +2,7 @@ set(sources
     BackgroundJob.cpp
     Dither.cpp
     HeardSong.cpp
+    NoTinyNumbers.cpp
     RenderForExport.cpp
     RenderedSong.cpp
     SongRender.cpp)
@@ -10,6 +11,7 @@ set(tests
     tests/BackgroundJobTest.cpp
     tests/DitherTest.cpp
     tests/HeardSongTest.cpp
+    tests/NoTinyNumbersTest.cpp
     tests/RenderForExportTest.cpp
     tests/RenderedSongTest.cpp
     tests/SongRenderTest.cpp)
