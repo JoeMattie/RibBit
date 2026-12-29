@@ -428,6 +428,44 @@ TEST_CASE("pictures of the mixer with an amp in the rack and one on Master")
     keepToLookAt(page, "mixer-amp-on-master-1280x800");
 }
 
+TEST_CASE("a picture of the mixer while a delay is dragged")
+{
+    AppLook look;
+    test::Rig rig;
+    PageView page{rig.model};
+    page.setSize(1280, 800);
+    test::HiddenWindow window{page};
+    REQUIRE(rig.app.workspace.openSong(songToMix()).ok());
+    constexpr int ofLast = firstPlaceOf(Rack::group4);
+    for (const auto& command :
+         {setEffect(1, Reverb{}), setEffect(2, Compressor{}), setEffectAt(ofLast, Eq{}),
+          setEffectAt(ofLast + 1, Delay{.isOn = false}), setEffectAt(ofLast + 2, Maximizer{}),
+          setMasterEffect(3, Eq{})})
+        REQUIRE(rig.app.workspace.change(command));
+    buttonWithText(page, "Mixer").onClick();
+    test::deliverMessages();
+    const auto& from = test::find<juce::Button>(page, "Show Tracks 13-16 FX 2 Lily Echo (Delay), off");
+    test::find<juce::Button>(page, "Show Tracks 13-16 FX 2 Lily Echo (Delay), off").onClick();
+    test::letTimeGoBy(300);
+    const auto time = juce::Time::currentTimeMillis();
+    window.press(from, time);
+    window.dragTo(from, from.getLocalBounds().getCentre().translated(0, 14).toFloat(), time + 20);
+    const auto dragOnto = [&](const juce::Component& to, const juce::String& name) {
+        window.dragTo(to, to.getLocalBounds().getCentre().toFloat(), time + 40);
+        test::deliverMessages();
+        keepToLookAt(page, name);
+    };
+    SUBCASE("above a fader")
+    {
+        dragOnto(test::find<juce::Button>(page, "Add an effect to Tracks 5-8 FX 2"), "mixer-drag-1280x800");
+    }
+    SUBCASE("on the shelf")
+    {
+        dragOnto(test::find<mixer::EffectCard>(page, "Tracks 13-16 FX 1"), "mixer-drag-on-shelf-1280x800");
+    }
+    window.release(from, time + 60);
+}
+
 TEST_CASE("pictures of the mixer with a fuzz beside other effects")
 {
     AppLook look;

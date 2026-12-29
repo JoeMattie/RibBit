@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/model/Racks.h"
 #include "core/playback/Sequencer.h"
 #include "synth/engine/HeardValues.h"
 #include "synth/engine/PlayableSong.h"
@@ -97,7 +98,6 @@ private:
     void show(std::size_t control);
     void endByHand(std::size_t control);
     void takeOver(const PlayableSong& song);
-    void followEffects(const Song& song);
     void exchangeEffects(int one, int other);
     void beginColumn(const PlayableSong& song, const Sequencer& sequencer);
     void changeOnStep(const PlayableSong& song, const Sequencer& sequencer, int step);
@@ -121,7 +121,7 @@ private:
     std::size_t changesThatHold = 0;
     bool isAnyByHand = false;
     std::optional<Identity> followed;
-    std::array<Identity, allEffectPlaceCount> effects; ///< Which one stood in each place in the last song.
+    EffectIdentities effects; ///< In the last song.
 
     /// In a loop, changes stay. So a slide that is under way when a loop goes back, or that begins with a column, begins
     /// from what is heard there, whatever the song had when it came there first.

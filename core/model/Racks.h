@@ -2,8 +2,11 @@
 
 #include "core/model/Song.h"
 
+#include <algorithm>
 #include <array>
+#include <cstddef>
 #include <optional>
+#include <utility>
 
 namespace iconsequence {
 
@@ -69,6 +72,24 @@ Effect& effectAt(Song& song, int place);
 
 using AllEffects = std::array<Effect, allEffectPlaceCount>;
 AllEffects allEffectsOf(const Song& song);
+
+/// Song::effectIdentities, for whoever keeps something about each effect outside of the song.
+using EffectIdentities = std::array<Identity, allEffectPlaceCount>;
+
+/// Lets it go along with effects that have moved, also by Undo. exchange(one, other) has to exchange what is kept for
+/// these two places. `known` is how the effects stood before, and becomes `now`.
+template <typename Exchange>
+void followEffects(EffectIdentities& known, const EffectIdentities& now, const Exchange& exchange)
+{
+    for (std::size_t place = 0; place < now.size(); ++place) {
+        const auto before = static_cast<std::size_t>(std::ranges::find(known, now[place]) - known.begin());
+        if (before == known.size() || before == place)
+            continue;
+        exchange(static_cast<int>(place), static_cast<int>(before));
+        std::swap(known[place], known[before]);
+    }
+    known = now;
+}
 
 /// A Maximizer looks ahead, so what goes through it comes out later. Among FX 1 to 8, it would be late beside the rest.
 inline bool canStandIn(const Effect& effect, Rack rack)
