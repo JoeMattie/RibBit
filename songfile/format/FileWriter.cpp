@@ -8,6 +8,7 @@
 #include "songfile/format/FileKind.h"
 #include "songfile/format/FileLimits.h"
 #include "songfile/format/FilterNames.h"
+#include "songfile/format/GoalNames.h"
 #include "songfile/format/JsonWriter.h"
 #include "songfile/format/OriginNames.h"
 #include "songfile/format/WaveNames.h"
@@ -117,7 +118,7 @@ private:
     void writeShape();
     void writeTrack(const TrackSettings& track);
     void writeTrackGroups(const Song& song);
-    void writeEffects(std::span<const Effect> effects);
+    void writeEffects(std::span<const Effect> effects, const EffectGoals& goals = {});
     void writeKind(std::string_view kind, bool isOn);
     void writeEffect(const NoEffect&) {}
     void writeEffect(const Delay& delay);
@@ -204,7 +205,7 @@ void FileWriter::writeSong(const Song& song)
     if (usesTrackGroups(song))
         writeTrackGroups(song);
     if (usesEffects(song))
-        writeEffects(song.effects);
+        writeEffects(song.effects, song.effectGoals);
 
     json.name("master");
     json.beginObject();
@@ -318,8 +319,8 @@ void FileWriter::writeTrackGroups(const Song& song)
     json.endList();
 }
 
-/// Only the places that hold something.
-void FileWriter::writeEffects(std::span<const Effect> effects)
+/// Only the places that hold something. Only FX 1 to 8 can have other goals than the usual ones.
+void FileWriter::writeEffects(std::span<const Effect> effects, const EffectGoals& goals)
 {
     json.name("effects");
     json.beginList();
@@ -329,6 +330,8 @@ void FileWriter::writeEffects(std::span<const Effect> effects)
         json.beginObject();
         whole("place", static_cast<int>(place) + 1);
         std::visit([this](const auto& effect) { writeEffect(effect); }, effects[place]);
+        if (goals.at(place) != EffectGoal{})
+            text(goesToField, nameOf(goals.at(place)));
         json.endObject();
     }
     json.endList();
@@ -883,6 +886,8 @@ std::optional<std::string> writeFinishedSong(const Song& song, const SoundRules&
     if (usesEffects(song))
         for (const Effect& effect : song.effects)
             version = std::max(version, versionFor(effect));
+    if (song.effectGoals != EffectGoals{})
+        version = std::max(version, effectGoalsVersion);
     if (hasMasterEffect(song))
         for (const Effect& effect : song.masterEffects)
             version = std::max({version, masterEffectsVersion, versionFor(effect)});

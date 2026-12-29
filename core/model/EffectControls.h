@@ -44,9 +44,9 @@ inline constexpr int eqTypesVersion = 26;
 /// Of a song with a compressor that has a Mix below 100% or a Sidechain, or with a note that changes one of them.
 inline constexpr int sidechainVersion = 27;
 /// The same for a pumper with a Sidechain, or with a note that changes it.
-inline constexpr int pumperSidechainVersion = 27;
+inline constexpr int pumperSidechainVersion = 28;
 /// The same for Bass only.
-inline constexpr int pumperBassVersion = 27;
+inline constexpr int pumperBassVersion = 28;
 
 /// How Glide gets a setting to its new value.
 enum class SlideBy {

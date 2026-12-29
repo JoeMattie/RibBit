@@ -36,7 +36,19 @@ inline BassSplit::Filter BassSplit::Filter::next(const Lanes& samples, const Poi
     return now;
 }
 
-void BassSplit::letThrough(std::span<const Lanes> sounds, std::span<const Point> points, std::span<Parts> parts)
+inline float BassSplit::Filter::held(std::size_t lane) const
+{
+    return std::abs(band[lane]) + std::abs(low[lane]);
+}
+
+inline void BassSplit::Filter::forgetUnless(bool goesOn, std::size_t lane)
+{
+    band[lane] = goesOn ? band[lane] : 0.0f;
+    low[lane] = goesOn ? low[lane] : 0.0f;
+}
+
+void BassSplit::letThrough(std::span<const Lanes> sounds, std::span<const Lanes> shares, std::span<const Point> points,
+    std::span<Parts> parts)
 {
     // The processor does several lanes at once only with copies, because nothing else can overlap with them.
     Filter one = first, other = second;
@@ -49,15 +61,18 @@ void BassSplit::letThrough(std::span<const Lanes> sounds, std::span<const Point>
         for (std::size_t lane = 0; lane < laneCount; ++lane)
             both[lane] = samples[lane] - 2 * damping * once.band[lane];
         parts[frame] = {both, twice.low};
+
+        // The rest of a sound that has ended would never end by itself. This is decided at each frame, so that it does
+        // not depend on where a block ends.
+        for (std::size_t lane = 0; lane < laneCount; ++lane) {
+            const float loudness = std::abs(samples[lane]) + one.held(lane) + other.held(lane);
+            const bool goesOn = shares[frame][lane] != 0 && loudness >= silence && loudness <= mostKept; // Not for NaN.
+            one.forgetUnless(goesOn, lane);
+            other.forgetUnless(goesOn, lane);
+        }
     }
     first = one;
     second = other;
-}
-
-float BassSplit::held(std::size_t lane) const
-{
-    return std::abs(first.band[lane]) + std::abs(first.low[lane]) + std::abs(second.band[lane])
-        + std::abs(second.low[lane]);
 }
 
 void BassSplit::turnDown(std::size_t lane, float gain)
@@ -68,19 +83,10 @@ void BassSplit::turnDown(std::size_t lane, float gain)
     }
 }
 
-void BassSplit::forgetSilence(std::size_t lane, float loudest)
-{
-    const float rest = held(lane);
-    const bool goesOn = (loudest >= silence || rest >= silence) && rest <= mostKept; // Not for NaN.
-    if (!goesOn)
-        for (Filter* filter : {&first, &second})
-            filter->band[lane] = filter->low[lane] = 0;
-}
-
 bool BassSplit::isSilent() const
 {
     for (std::size_t lane = 0; lane < laneCount; ++lane)
-        if (held(lane) != 0)
+        if (first.held(lane) + second.held(lane) != 0)
             return false;
     return true;
 }

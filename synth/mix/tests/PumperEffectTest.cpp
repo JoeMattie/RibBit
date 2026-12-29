@@ -901,6 +901,24 @@ TEST_CASE("the ducks of notes are the same in blocks of any size, and nobody hea
     }
 }
 
+TEST_CASE("a duck begins on the same sample in blocks of any size, also while Shift moves over its note")
+{
+    const auto play = [](int mostFrames) {
+        Pumper pumper = listening;
+        pumper.steps = PumperSteps{2};
+        Playing playing(pumper, withNotes({1, 5}));
+        Sound sound = playing.play(4 * step, mostFrames);
+        playing.settings.shift = {-50}; // One step earlier. So the next duck is due before Shift has got there.
+        const Sound more = playing.play(4 * step, mostFrames);
+        sound.insert(sound.end(), more.begin(), more.end());
+        return sound;
+    };
+    const Sound sound = play(512);
+    CHECK(beginningsIn(sound).size() == 2);
+    CHECK(play(64) == sound);
+    CHECK(play(1) == sound);
+}
+
 TEST_CASE("the screen gets the ducks of notes, also while no track goes through, and a track comes in where they are")
 {
     const auto gainAt = [](float decibels) { return std::pow(10.0f, -decibels / 20); };
@@ -996,6 +1014,35 @@ TEST_CASE("with Bass only, a sound rings on for a moment when it ends, unless so
     SUBCASE("by itself") { playing.play(4800); }
     SUBCASE("at once") { playing.effect.turnDown({}); }
     CHECK(playing.effect.isSilent());
+}
+
+TEST_CASE("with Bass only, the tracks leave the pumper in 20 ms without a jump, whatever the size of the blocks is")
+{
+    const auto leaving = [](int mostFrames) {
+        Playing playing(Pumper{.depth = PumperDepth{100}, .release = PumperRelease{98}, .bassOnly = PumperBass{500}});
+        playing.play(step);
+        playing.amounts = allTracks(0);
+        return playing.play(step, mostFrames);
+    };
+    const Sound sound = leaving(512);
+    CHECK(sound[900] != 1);
+    CHECK(sound[960] == 1);
+    CHECK(steepest(sound) < 1.0f / 500);
+    CHECK(leaving(1) == sound);
+    CHECK(leaving(333) == sound);
+}
+
+TEST_CASE("Bass only gives the same samples in blocks of any size, also after a sound that ends")
+{
+    const auto play = [](int mostFrames) {
+        Playing playing(Pumper{.bassOnly = PumperBass{60}});
+        playing.goingIn = [](int frame) { return frame % 3001 < 100 ? 0.001f : 0.0f; };
+        return playing.play(beat, mostFrames);
+    };
+    const Sound sound = play(512);
+    CHECK(std::ranges::count(sound, 0.0f) > beat / 4); // The rest of each sound is forgotten before the next one.
+    CHECK(play(1) == sound);
+    CHECK(play(333) == sound);
 }
 
 TEST_CASE("Bass only gives the same samples in blocks of any size, also while its frequency moves")

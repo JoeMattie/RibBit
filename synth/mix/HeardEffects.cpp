@@ -334,6 +334,7 @@ HeardRack rackOf(const Song& song)
     std::ranges::transform(song.effects, rack.effects.begin(), heardKind);
     for (std::size_t track = 0; track < rack.sends.size(); ++track)
         std::ranges::transform(song.tracks[track].sends, rack.sends[track].begin(), valueOf<Volume>);
+    rack.goals = song.effectGoals;
     return rack;
 }
 
