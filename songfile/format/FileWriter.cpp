@@ -33,6 +33,11 @@ bool hasMasterEffect(const Song& song)
     return song.masterEffects != ChainPlaces{};
 }
 
+bool isAnyEffect(const Effect& effect)
+{
+    return !std::holds_alternative<NoEffect>(effect);
+}
+
 bool usesTrackGroups(const Song& song)
 {
     return song.trackGroups != Song{}.trackGroups;
@@ -66,6 +71,14 @@ bool knowsKeptSounds(const Song& song)
 {
     return std::ranges::any_of(song.instruments,
                                [&](const Instrument& instrument) { return song.originOf(instrument).isKept(); });
+}
+
+bool knowsStatesOfKeptSounds(const Song& song)
+{
+    return std::ranges::any_of(song.instruments, [&](const Instrument& instrument) {
+        const SoundOrigin origin = song.originOf(instrument);
+        return origin.isKept() && !origin.state.empty();
+    });
 }
 
 /// Remembers whether everything it wrote kept to the limits, and writes no more once it did not.
@@ -270,6 +283,8 @@ void FileWriter::writeTrackGroups(const Song& song)
         whole("volume", group.volume.value());
         flag("mute", group.mute);
         flag("solo", group.solo);
+        if (std::ranges::any_of(group.effects, isAnyEffect))
+            writeEffects(group.effects);
         json.endObject();
     }
     json.endList();
@@ -464,6 +479,8 @@ void FileWriter::writeOrigin(const SoundOrigin& origin)
     if (origin.isKept()) {
         text("place", nameInFile(origin.place));
         text("name", origin.name);
+        if (!origin.state.empty())
+            text("state", origin.state);
     }
     json.endObject();
 }
@@ -784,6 +801,10 @@ std::optional<std::string> writeFinishedSong(const Song& song, const SoundRules&
         version = std::max(version, versionFor(sound, songFile, rules, false));
     if (usesTrackGroups(song))
         version = std::max(version, trackGroupsVersion);
+    for (const TrackGroupSettings& group : song.trackGroups)
+        for (const Effect& effect : group.effects)
+            if (isAnyEffect(effect))
+                version = std::max({version, groupEffectsVersion, versionFor(effect)});
     if (usesEffects(song))
         for (const Effect& effect : song.effects)
             version = std::max(version, versionFor(effect));
@@ -791,7 +812,7 @@ std::optional<std::string> writeFinishedSong(const Song& song, const SoundRules&
         for (const Effect& effect : song.masterEffects)
             version = std::max({version, masterEffectsVersion, versionFor(effect)});
     if (knowsKeptSounds(song))
-        version = std::max(version, soundOriginVersion);
+        version = std::max(version, knowsStatesOfKeptSounds(song) ? soundStateVersion : soundOriginVersion);
     FileWriter writer(rules);
     writer.beginFile(songFile, version);
     writer.writeSong(song);
