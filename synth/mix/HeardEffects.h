@@ -53,8 +53,8 @@ struct HeardFilter {
     HeardValue wobble; ///< In percent.
     TrackFilter::Shape shape = TrackFilter::Shape::sine;
     bool sync = true;
-    WobbleSteps steps{4};
-    HeardValue speed{5}; ///< In hertz, so no longer in hundredths.
+    WobbleSteps steps = TrackFilter{}.steps;
+    HeardValue speed; ///< In hertz, so no longer in hundredths.
     bool isOn = true;
 
     friend bool operator==(const HeardFilter&, const HeardFilter&) = default;
@@ -102,7 +102,7 @@ struct HeardTubeDrive {
 
 struct HeardPumper {
     bool sync = true;
-    PumperSteps steps;
+    PumperSteps steps = Pumper{}.steps;
     HeardValue speed; ///< In hertz, so no longer in tenths.
     HeardValue depth; ///< In percent, as all that follow.
     HeardValue attack;
@@ -157,7 +157,7 @@ struct HeardGate {
 
 struct HeardTremolo {
     bool sync = true;
-    TremoloSteps steps;
+    TremoloSteps steps = Tremolo{}.steps;
     HeardValue speed; ///< In hertz, so no longer in tenths.
     HeardValue depth; ///< In percent, as the next two.
     HeardValue shape;
