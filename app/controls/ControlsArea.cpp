@@ -1,7 +1,6 @@
 #include "ControlsArea.h"
 #include "../options/OptionsArea.h"
 
-#include <algorithm>
 #include <vector>
 
 namespace iconsequence {
@@ -31,84 +30,13 @@ void placeRow(juce::Rectangle<int> row, const std::vector<Group>& groups)
 
 } // namespace
 
-class ControlsArea::Message final : public juce::Component, private juce::Timer {
-public:
-    Message()
-    {
-        setTitle("Message");
-        setAlwaysOnTop(true);
-    }
-
-    void say(const juce::String& newText)
-    {
-        constexpr int shortestTime = 5000, timeForEachLetter = 80; // In milliseconds, for slow readers.
-        text = newText;
-        setDescription(text);
-        setVisible(true);
-        repaint();
-        startTimer(juce::jmax(shortestTime, timeForEachLetter * text.length()));
-        juce::AccessibilityHandler::postAnnouncement(text, juce::AccessibilityHandler::AnnouncementPriority::medium);
-    }
-
-    void takeBack(const juce::String& oldText)
-    {
-        if (text == oldText)
-            hide();
-    }
-
-    void paint(juce::Graphics& g) override
-    {
-        const auto area = getLocalBounds().toFloat().reduced(look::size::outline);
-        g.setColour(look::colour::panel);
-        g.fillRect(getLocalBounds());
-        g.setColour(look::colour::warning);
-        g.drawRoundedRectangle(area, look::size::corner, look::size::outline);
-        g.setFont(look::font::body());
-        g.drawFittedText(text, getLocalBounds().reduced(besideText, 2), juce::Justification::centredLeft, lines);
-    }
-
-    /// Whether its lines hold all of the text with the letters as wide as usual. A line ends only between two words.
-    bool fitsIn(int width) const
-    {
-        const auto isTooLong = [room = static_cast<float>(width - 2 * besideText)](const juce::String& words) {
-            return juce::GlyphArrangement::getStringWidth(look::font::body(), words) > room;
-        };
-        int linesNeeded = 1;
-        juce::String line;
-        for (const auto& word : juce::StringArray::fromTokens(text, " ", {})) {
-            if (isTooLong(word))
-                return false;
-            const auto longer = line.isEmpty() ? word : line + " " + word;
-            linesNeeded += isTooLong(longer) ? 1 : 0;
-            line = isTooLong(longer) ? word : longer;
-        }
-        return linesNeeded <= lines;
-    }
-
-private:
-    static constexpr int besideText = 12;
-    static constexpr int lines = 2;
-
-    void mouseDown(const juce::MouseEvent&) override { hide(); }
-    void timerCallback() override { hide(); }
-
-    void hide()
-    {
-        stopTimer();
-        setVisible(false);
-    }
-
-    juce::String text;
-};
-
 ControlsArea::ControlsArea(AppContext& contextToUse)
     : context(contextToUse),
       workspace(contextToUse.workspace),
       arm(contextToUse.workspace),
       volume(contextToUse.listeningVolume, contextToUse.heard),
       mixer(contextToUse),
-      keysField(contextToUse.panels),
-      message(std::make_unique<Message>())
+      keysField(contextToUse.panels)
 {
     setTitle("Controls");
     setFocusContainerType(FocusContainerType::focusContainer);
@@ -121,7 +49,6 @@ ControlsArea::ControlsArea(AppContext& contextToUse)
     addAndMakeVisible(volume);
     addAndMakeVisible(mixer);
     addAndMakeVisible(keysField);
-    addChildComponent(*message);
 
     workspace.addListener(this);
     context.songChanges.addChangeListener(this);
@@ -252,8 +179,6 @@ void ControlsArea::refresh()
     paste.setEnabled(canEdit && workspace.canPaste());
     for (auto* button : {&cut, &copy, &selectTrack, &selectAll})
         button->setEnabled(canSelect);
-    if (message->isVisible())
-        placeMessage(); // The side can be another one now.
 }
 
 /// What a hand has begun here was meant for the song that was in view before.
@@ -282,44 +207,6 @@ void ControlsArea::refreshDragAction()
                           "Press to make dragging move them");
 }
 
-void ControlsArea::messageToShow(const juce::String& text)
-{
-    message->say(text);
-    placeMessage();
-}
-
-void ControlsArea::messageToTakeBack(const juce::String& text)
-{
-    message->takeBack(text);
-}
-
-/// In the first of these places that holds all of it, and never over Record, Volume or Tempo. On the back it can be
-/// about Arm or Automation, so it leaves the upper row free, unless a panel lies over the lower one. A panel with a row
-/// of its own there holds the message in that, or it would lie behind the panel.
-void ControlsArea::placeMessage()
-{
-    const auto from = [](const juce::Component& first, const juce::Component& last) {
-        return first.getBounds().withRight(last.getRight());
-    };
-    const bool isOnBack = workspace.side() == PatternSide::automation;
-    auto* row = isOnBack ? context.panels.rowOverControls() : nullptr;
-    auto& holder = row != nullptr ? *row : static_cast<juce::Component&>(*this);
-    if (message->getParentComponent() != &holder)
-        holder.addChildComponent(*message);
-    const auto placesInRow = [&] {
-        const auto all = row->getLocalBounds();
-        return std::vector{all.withLeft(row->getLocalPoint(this, cut.getPosition()).x), all};
-    };
-    const auto places =
-        row != nullptr ? placesInRow()
-        : isOnBack && !context.panels.coversLowerRow()
-            ? std::vector{from(shuffle, faster), from(cut, faster)}
-            : std::vector{from(velocity, glide), from(velocity, automation), from(selectTrack, automation)};
-    const auto fitting =
-        std::ranges::find_if(places, [this](const auto& place) { return message->fitsIn(place.getWidth()); });
-    message->setBounds(fitting != places.end() ? *fitting : places.back());
-}
-
 void ControlsArea::paint(juce::Graphics& g)
 {
     look::drawPanel(g, getLocalBounds());
@@ -346,7 +233,6 @@ void ControlsArea::resized()
                       {lastNumbers, {{&tempo, number}}}});
     arm.setBounds(velocity.getBounds());
     keysField.setBounds(bottom.withX(0).withWidth(KeysField::width));
-    placeMessage();
 }
 
 } // namespace iconsequence
