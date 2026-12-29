@@ -76,7 +76,7 @@ private:
     };
 
     bool isEmpty() const { return kindOf(shown) == nullptr; }
-    bool hasLargeView() const { return !isEmpty() && opensLarge(*kindOf(shown), rack); }
+    bool hasLargeView() const { return !isEmpty() && kindOf(shown)->makeLargeView != nullptr; }
     void changeKind();
     void nameEdit();
     Title wholeTitle() const;
