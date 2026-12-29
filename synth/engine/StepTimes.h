@@ -8,8 +8,8 @@
 
 namespace iconsequence {
 
-/// The way of the playhead across one step, at an even speed. When something, such as the tempo, changes on the
-/// way, a second one follows for the rest of the step.
+/// The way of the playhead across one step, at an even speed. When something, such as the tempo or the direction,
+/// changes on the way, a second one follows for the rest of the step.
 /// Times are seconds of sound, counted from the first sound that the engine ever made.
 struct StepCrossing {
     PlayPosition position;
@@ -18,13 +18,16 @@ struct StepCrossing {
     /// Counts the times that the playhead came to a step, one by one, as Sequencer::stepsStarted() does. The second
     /// crossing of a step belongs to the same visit.
     std::uint32_t visit = 0;
-    double from = 0;  ///< Where in the step it sets out: 0 is the start of the step and 1 its end.
+    PlayDirection direction = PlayDirection::forwards;
+    double from = 0;  ///< Where in the step it sets out: 0 is the left edge of the step and 1 the right one.
     double start = 0; ///< When it sets out.
-    double end = 0;   ///< When it reaches the end of the step.
+    double end = 0;   ///< When it reaches the edge where it leaves the step.
     /// Which Play it belongs to: the number of the last command when that began. See Playhead::command.
     std::uint64_t run = 0;
 
-    /// Where in the step the playhead is at this time. It waits at either end.
+    /// The edge where it leaves the step.
+    double to() const { return direction == PlayDirection::forwards ? 1 : 0; }
+    /// Where in the step the playhead is at this time. It waits at either end of its way.
     double placeAt(double time) const;
 };
 

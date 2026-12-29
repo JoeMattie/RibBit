@@ -585,18 +585,15 @@ TEST_CASE("the sound runs through the echoes while the song plays, and only whil
     CHECK(watched.takeNew().empty());
     rig.open();
     CHECK_FALSE(isSoundAt(rig, 1.5f));
-    letItPlay(4);
-    CHECK(isSoundAt(rig, 1.5f));
+    CHECK(rig.playUntil([&] { return isSoundAt(rig, 1.5f); }));
     CHECK_FALSE(isSoundAt(rig, 10.5f));
 
     SUBCASE("it runs on and out of the picture after a stop")
     {
         rig.app.workspace.togglePlay();
-        letItPlay(10);
-        CHECK(isSoundAt(rig, 10.5f));
+        CHECK(rig.playUntil([&] { return isSoundAt(rig, 10.5f); }));
         CHECK_FALSE(isSoundAt(rig, 1.5f));
-        letItPlay(40);
-        CHECK_FALSE(isSoundAt(rig, 10.5f));
+        CHECK(rig.playUntil([&] { return placeOfNewestSound(rig) == 0; }));
     }
     SUBCASE("the way back ends it, and the next time the picture begins empty")
     {
