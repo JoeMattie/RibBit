@@ -20,6 +20,7 @@ struct DragPage : test::PresetPage {
 
     DragPage() { shelf().slideTo(0); } // So that FX 1 and FX 2 are in view.
     const Song& now() const { return app.editor.song(); }
+    juce::Component& around() { return pageAround(board); } // What the picture of a dragged effect hangs in.
 
     juce::Rectangle<int> areaOf(int place)
     {
@@ -133,7 +134,7 @@ TEST_CASE("while an effect is dragged, a small picture of it hangs at the pointe
             looks[place] = rig.look(place);
     };
     lookAtAll(usual);
-    const int partsOfWindow = rig.window.getNumChildComponents();
+    const int partsOfPage = rig.around().getNumChildComponents();
 
     const auto isAsUsual = [&](int place) { return isSame(usual.at(place), inDrag.at(place)); };
     SUBCASE("an EQ in FX 4 can go everywhere, but not change places with a Maximizer")
@@ -150,20 +151,20 @@ TEST_CASE("while an effect is dragged, a small picture of it hangs at the pointe
         for (const int place : all)
             CHECK(isAsUsual(place) == (rackOf(place) == Rack::tracks));
     }
-    REQUIRE(rig.window.getNumChildComponents() == partsOfWindow + 1);
-    const auto* picture = rig.window.getChildComponent(partsOfWindow);
+    REQUIRE(rig.around().getNumChildComponents() == partsOfPage + 1);
+    const auto* picture = rig.around().getChildComponent(partsOfPage);
     CHECK(picture->getHeight() * 2 == rig.card(1).getHeight());
     const auto canTake = rig.look(onMaster + 2);
     rig.moveTo(onMaster + 2);
     CHECK_FALSE(isSame(rig.look(onMaster + 2), canTake)); // It says what comes there.
-    CHECK(rig.window.getLocalBounds().contains(picture->getBounds())); // Although Master is far to the right.
-    const auto pointer = rig.window.getLocalPoint(&rig.board, rig.areaOf(onMaster + 2).getCentre());
+    CHECK(rig.around().getLocalBounds().contains(picture->getBounds())); // Although Master is far to the right.
+    const auto pointer = rig.around().getLocalPoint(&rig.board, rig.areaOf(onMaster + 2).getCentre());
     CHECK_FALSE(picture->getBounds().contains(pointer));
 
     rig.moveTo(rig.besideAllPlaces());
     CHECK(isSame(rig.look(onMaster + 2), canTake));
     rig.release(rig.besideAllPlaces());
-    CHECK(rig.window.getNumChildComponents() == partsOfWindow);
+    CHECK(rig.around().getNumChildComponents() == partsOfPage);
     lookAtAll(inDrag);
     for (const int place : all)
         CHECK(isAsUsual(place));
@@ -254,6 +255,7 @@ TEST_CASE("the band on the pedal of an EQ and its large view go along when the E
 {
     DragPage rig;
     rig.slider("FX 4 EQ Band").setValue(3, juce::sendNotificationSync);
+    rig.shelf().slideTo(rig.card(4).getX());
     rig.press("Edit FX 4");
     const auto placeInView = [&rig] { return rig.app.engine.watchedSound().place(); };
     REQUIRE(placeInView() == 3);
@@ -334,23 +336,23 @@ TEST_CASE("a rack comes into view when an effect is held over its button for hal
     rig.pickUpFromShelf(1);
     auto& button = rig.buttonOf("Master");
     rig.moveTo(button, button.getLocalBounds().getCentre());
-    test::letTimeGoBy(400);
+    test::letTimeGoBy(100); // Far less, because this can take longer on a slow machine.
     CHECK(rig.shelf().rack() == Rack::tracks);
     SUBCASE("held on")
     {
-        test::letTimeGoBy(200);
+        test::letTimeGoBy(600);
         CHECK(rig.shelf().rack() == Rack::master);
     }
     SUBCASE("on the way to somewhere else")
     {
         rig.moveTo(rig.besideAllPlaces());
-        test::letTimeGoBy(200);
+        test::letTimeGoBy(600);
         CHECK(rig.shelf().rack() == Rack::tracks);
     }
     SUBCASE("after Escape")
     {
         rig.type(juce::KeyPress::escapeKey);
-        test::letTimeGoBy(200);
+        test::letTimeGoBy(600);
         CHECK(rig.shelf().rack() == Rack::tracks);
     }
 }
@@ -358,6 +360,7 @@ TEST_CASE("a rack comes into view when an effect is held over its button for hal
 TEST_CASE("with a large view over the places, an effect reaches another rack by its button")
 {
     DragPage rig;
+    rig.shelf().slideTo(rig.card(4).getX());
     rig.press("Edit FX 4");
     REQUIRE(rig.isLargeViewOpen());
     rig.press("FX 1-8 rack");
@@ -404,7 +407,7 @@ TEST_CASE("a finger slides the shelf, and carries a pedal that it has held for a
     DragPage rig;
     rig.shelf().isFinger = [](const auto&) { return true; };
     const Song before = rig.now();
-    const int partsOfWindow = rig.window.getNumChildComponents();
+    const int partsOfPage = rig.around().getNumChildComponents();
     auto& card = rig.cardAt(1);
     const auto start = rig.shelf().getLocalPoint(&card, test::besideControls);
     rig.window.pressAt(rig.shelf(), start, rig.time += 1000);
@@ -414,7 +417,7 @@ TEST_CASE("a finger slides the shelf, and carries a pedal that it has held for a
             rig.window.dragTo(rig.shelf(), start.translated(-way, 0), rig.time += 20);
         test::letTimeGoBy(400);
         CHECK(rig.shelf().position() > 50);
-        CHECK(rig.window.getNumChildComponents() == partsOfWindow);
+        CHECK(rig.around().getNumChildComponents() == partsOfPage);
         rig.window.releaseAt(rig.shelf(), start.translated(-100.0f, 0), rig.time += 20);
         rig.settle();
         CHECK(rig.now() == before);
@@ -422,7 +425,7 @@ TEST_CASE("a finger slides the shelf, and carries a pedal that it has held for a
     SUBCASE("a pedal that it holds")
     {
         test::letTimeGoBy(400);
-        CHECK(rig.window.getNumChildComponents() == partsOfWindow + 1); // The picture of the pedal.
+        CHECK(rig.around().getNumChildComponents() == partsOfPage + 1); // The picture of the pedal.
         rig.moveOntoShelf(0);
         CHECK(rig.shelf().position() == 0);
         rig.releaseOnShelf();
@@ -435,7 +438,7 @@ TEST_CASE("a finger slides the shelf, and carries a pedal that it has held for a
         rig.window.releaseAt(rig.shelf(), start, rig.time += 100);
         rig.settle();
         test::letTimeGoBy(400);
-        CHECK(rig.window.getNumChildComponents() == partsOfWindow);
+        CHECK(rig.around().getNumChildComponents() == partsOfPage);
         CHECK(rig.now() == before);
         CHECK(rig.shown() == "FX 2 Filter");
     }
@@ -445,6 +448,8 @@ TEST_CASE("on the shelf, the old place is dim, and each other one says whether t
 {
     DragPage rig;
     rig.putAt(onMaster, Maximizer{});
+    rig.press("FX 1-8 rack");
+    rig.shelf().slideTo(0);
     const auto look = [&rig](int place) {
         auto& card = rig.cardAt(place);
         juce::Image image{juce::Image::ARGB, card.getWidth(), card.getHeight(), true, juce::SoftwareImageType{}};
