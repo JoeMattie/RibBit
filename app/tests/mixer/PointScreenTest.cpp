@@ -15,6 +15,12 @@ namespace {
 const juce::Rectangle<float> areaOfPoints{126.9f, 29.8f, 196.2f, 46.22f}; // On the pedal.
 constexpr float lightOfLine = 0.24f * 0.25f; // What one takes away, for each pixel of the monitor in a unit.
 
+// JUCE itself draws into it, so it is the same on every system. Windows gives a line only whole eighths of a pixel.
+juce::Image blackPicture(int width, int height)
+{
+    return {juce::Image::RGB, width, height, true, juce::SoftwareImageType{}};
+}
+
 // How much darker each column of pixels is than the brightest one, and each row. Of each, the brightest pixel counts.
 struct Darkness {
     void add(const juce::Image& picture)
@@ -73,10 +79,12 @@ TEST_CASE("at each size of the window, all lines between the points of the pumpe
         for (int picture = 0; picture < 64; picture += 4) {
             card.danceTo(picture);
             // As a window draws it. createComponentSnapshot would squeeze the page a little to fit onto whole pixels.
-            juce::Image image{juce::Image::RGB, seen.getWidth(), seen.getHeight(), true};
-            juce::Graphics g{image};
-            g.addTransform(juce::AffineTransform::scale(pixels).translated(-seen.getPosition().toFloat()));
-            page.paintEntireComponent(g, true);
+            auto image = blackPicture(seen.getWidth(), seen.getHeight());
+            {
+                juce::Graphics g{image};
+                g.addTransform(juce::AffineTransform::scale(pixels).translated(-seen.getPosition().toFloat()));
+                page.paintEntireComponent(g, true);
+            }
             darkness.add(image);
         }
 
@@ -110,7 +118,7 @@ TEST_CASE("wherever a screen of points begins inside a pixel, all of its lines a
             CAPTURE(origin.toString());
             const auto points = areaOfPoints * perUnit + origin;
             const auto seen = points.getLargestIntegerWithin(); // At the edge, the lines end inside a pixel.
-            juce::Image image{juce::Image::RGB, seen.getRight(), seen.getBottom(), true};
+            auto image = blackPicture(seen.getRight(), seen.getBottom());
             {
                 juce::Graphics g{image};
                 g.fillAll(juce::Colours::white);
