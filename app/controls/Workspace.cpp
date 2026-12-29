@@ -1785,25 +1785,16 @@ void Workspace::setRecordOn(bool shouldRecord)
 /// something of that still waits for its step, the take goes on.
 void Workspace::beginOrEndTake()
 {
-    tellWhyNothingIsRecorded();
     if (isRecording() == take.has_value())
         return;
     if (!take)
         return beginTake();
     letGoOfAllRecorded(keyClock());
     take->setWiping(false);
-    // What is done on the back is no part of the take, nor of its Undo step. Backwards, the next step does not come.
-    if (!playing || showsBack() || reversed)
+    if (!playing || showsBack()) // What is done on the back is no part of the take, nor of its Undo step.
         take->finishInSilence();
     if (!take->isWaiting())
         endTake();
-}
-
-void Workspace::tellWhyNothingIsRecorded()
-{
-    const bool isHeldBack = wantsToRecord() && reversed;
-    if (!std::exchange(isRecordingHeldBack, isHeldBack) && isHeldBack)
-        say("Record writes nothing while Reverse is on.");
 }
 
 void Workspace::finishRecording()
@@ -1827,6 +1818,7 @@ void Workspace::beginTake()
         return edit(command);
     };
     take.emplace(editor, write, [this] { return playOptions(); });
+    take->turn(direction());
     hearSteps();
     constexpr int millisecondsBetweenLooks = 10; // Until the step comes round again, what waits must be in the song.
     hearStepsSoon.startTimer(millisecondsBetweenLooks);
@@ -2603,7 +2595,11 @@ void Workspace::setReversed(bool shouldBeReversed)
     if (!engine.setDirection(shouldBeReversed ? PlayDirection::backwards : PlayDirection::forwards))
         return sayEngineIsBehind();
     reversed = shouldBeReversed;
-    beginOrEndTake();
+    if (take) {
+        tellTakeOfSteps();
+        take->turn(direction());
+        goOnWiping();
+    }
     tellModeChanged();
 }
 
