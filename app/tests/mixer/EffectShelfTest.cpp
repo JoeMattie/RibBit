@@ -203,6 +203,20 @@ TEST_CASE("the wheel over a slider changes it up and down, and slides the shelf 
     }
 }
 
+TEST_CASE("the wheel does the same over the slider that chooses the band of an EQ")
+{
+    ShelfRig rig;
+    rig.put(1, Eq{});
+    auto& band = rig.setting(1, "Band", "EQ");
+    rig.turn(band, 0, oneNotch);
+    CHECK(band.amount() == 2);
+    CHECK(rig.shelf().position() == 0);
+    rig.pause();
+    rig.turn(band, -oneNotch, 0);
+    CHECK(band.amount() == 2);
+    CHECK(rig.shelf().position() > 0);
+}
+
 TEST_CASE("beside the sliders, the wheel slides the shelf in both directions")
 {
     ShelfRig rig;
@@ -546,7 +560,7 @@ TEST_CASE("a place where an effect comes or goes stays where it is, and all of i
 TEST_CASE("a chosen effect is in view with the keyboard on its first control, and Undo leaves the shelf there")
 {
     const std::vector<std::pair<Effect, const char*>> firstControls{
-        {Delay{}, "Left"}, {TrackFilter{}, "Low"}, {Reverb{}, "Length"}, {Compressor{}, "Threshold"}, {Eq{}, "Band 1"}};
+        {Delay{}, "Left"}, {TrackFilter{}, "Low"}, {Reverb{}, "Length"}, {Compressor{}, "Threshold"}, {Eq{}, "Band"}};
     for (const auto& [effect, first] : firstControls) {
         const juce::String kind{mixer::kindOf(effect)->name};
         CAPTURE(kind);
@@ -648,121 +662,31 @@ TEST_CASE("a setting that Undo changes comes into view, and one below a hand doe
     }
 }
 
-const juce::Point<float> besideControls{100.0f, 100.0f}; // On the box of an EQ, beside its large view.
-const juce::Point<float> belowSliders{100.0f, 130.0f};   // On a pedal.
-
-TEST_CASE("a flick ends when the large view of an effect opens")
+TEST_CASE("the shelf stays where it is when the large view of an effect opens and closes, and slides as ever meanwhile")
 {
     ShelfRig rig;
     rig.put(4, Eq{});
     rig.shelf().slideTo(600); // All of FX 4 is in view.
-    rig.flick(rig.card(4), belowSliders);
-    const int position = rig.shelf().position();
-    REQUIRE(position > 600);
-    rig.press("Edit FX 4");
-    rig.press("Back to all effects");
-    test::letTimeGoBy(300);
-    CHECK(rig.shelf().position() == position);
-}
-
-TEST_CASE("while the large view of an effect is open nothing slides, and afterwards the shelf is where it was")
-{
-    ShelfRig rig;
-    rig.put(4, Eq{});
-    constexpr int position = 600; // All of FX 4 is in view.
-    rig.shelf().slideTo(position);
     const auto before = rig.placeOf(3);
-    rig.press("Edit FX 4");
-    const auto standsAlone = [&] {
-        return rig.placeOf(4) == juce::Range<int>{0, mixer::boxWidth} && !rig.card(3).isVisible();
+    const auto staysThere = [&] {
+        test::letTimeGoBy(300);
+        return rig.shelf().position() == 600 && rig.placeOf(3) == before && rig.card(3).isVisible();
     };
-    REQUIRE(standsAlone());
-    CHECK_FALSE(test::find(rig.board(), "Show FX 8").isVisible());
-    SUBCASE("the wheel")
-    {
-        for (int notch = 0; notch < 5; ++notch)
-            rig.turnAt(rig.card(4), besideControls, -oneNotch, 0);
-    }
-    SUBCASE("a flick")
-    {
-        rig.flick(rig.card(4), besideControls);
-    }
-    SUBCASE("Undo in another effect")
-    {
-        rig.put(1, Delay{.volume = Volume{7}});
-        rig.app.workspace.undo();
-        rig.settle();
-    }
-    CHECK(standsAlone());
-    rig.press("Back to all effects");
+    auto& link = test::find(rig.board(), "Show FX 8");
+    rig.press("Edit FX 4");
+    CHECK(staysThere());
+    CHECK_FALSE(link.isVisible());
+    rig.press("Edit FX 4");
+    CHECK(staysThere());
+    CHECK(link.isVisible());
+
+    rig.press("Edit FX 4");
+    rig.turnAt(rig.card(3), besideName, 0, oneNotch);
+    const int position = rig.shelf().position();
+    CHECK(position < 600);
+    rig.press("Edit FX 4");
     test::letTimeGoBy(300);
     CHECK(rig.shelf().position() == position);
-    CHECK(rig.placeOf(3) == before);
-    CHECK(rig.card(3).isVisible());
-    CHECK(test::find(rig.board(), "Show FX 8").isVisible());
-}
-
-TEST_CASE("a hand that drags on while a large view closes does not take the shelf along")
-{
-    ShelfRig rig;
-    rig.put(4, Eq{});
-    rig.shelf().slideTo(600);
-    rig.press("Edit FX 4");
-    rig.window->pressAt(rig.shelf(), besideControls, rig.time += 1000);
-    rig.window->dragTo(rig.shelf(), besideControls.translated(-20.0f, 0), rig.time += 10);
-    rig.press("Back to all effects");
-    rig.window->dragTo(rig.shelf(), besideControls.translated(-40.0f, 0), rig.time += 10);
-    CHECK(rig.shelf().position() == 600);
-    rig.window->releaseAt(rig.shelf(), besideControls.translated(-40.0f, 0), rig.time += 10);
-
-    rig.window->pressAt(rig.shelf(), belowSliders, rig.time += 1000);
-    rig.window->dragTo(rig.shelf(), belowSliders.translated(-40.0f, 0), rig.time += 10);
-    CHECK(rig.shelf().position() == 640);
-    rig.window->releaseAt(rig.shelf(), belowSliders.translated(-40.0f, 0), rig.time += 10);
-}
-
-TEST_CASE("Tab does not reach an effect that has made room for the large view of another")
-{
-    ShelfRig rig;
-    rig.put(4, Eq{});
-    test::find(*rig.panel, "Edit FX 4").grabKeyboardFocus();
-    rig.press("Edit FX 4");
-    bool hasReachedLastBand = false;
-    for (int step = 0; step < 40; ++step) {
-        rig.window->getPeer()->handleKeyPress(juce::KeyPress{juce::KeyPress::tabKey});
-        rig.settle();
-        if (test::find<mixer::SliderBox>(*rig.panel, "Band 5 Q").hasKeyboardFocus(true))
-            hasReachedLastBand = true;
-        for (int place = 1; place <= effectPlaceCount; ++place)
-            CHECK_FALSE((place != 4 && rig.card(place).hasKeyboardFocus(true)));
-    }
-    CHECK(hasReachedLastBand);
-}
-
-TEST_CASE("Edit of an effect that is half out of view brings all of it into view")
-{
-    ShelfRig rig;
-    rig.put(4, Eq{});
-    rig.shelf().slideTo(50);
-    REQUIRE_FALSE(rig.isWhole(4));
-    rig.press("Edit FX 4");
-    rig.press("Back to all effects");
-    CHECK(rig.placeOf(4).getEnd() == rig.widthOfShelf());
-}
-
-TEST_CASE("an effect is in view as a whole after its large view, also when Undo has put a wide one before it")
-{
-    ShelfRig rig;
-    rig.put(4, Eq{});
-    rig.put(2, NoEffect{});
-    rig.put(3, NoEffect{});
-    rig.shelf().slideTo(0);
-    REQUIRE(rig.isWhole(4));
-    rig.press("Edit FX 4");
-    rig.app.workspace.undo();
-    rig.settle();
-    rig.press("Back to all effects");
-    CHECK(rig.placeOf(4).getEnd() == rig.widthOfShelf());
 }
 
 TEST_CASE("all effects and the links to them come back when the one with the large view goes")

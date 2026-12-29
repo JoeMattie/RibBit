@@ -54,7 +54,10 @@ public:
     /// The mouse or the finger that holds it now does nothing more until its next press.
     void endPress() { endedPresses.endAllOn(*this); }
 
-    /// Ends with its key, if it has one. JUCE gives this to screen readers too.
+    /// What somebody has to do first when this button is grey, such as "Close the Mixer first". Empty for nothing.
+    void setNeededFirst(const juce::String& what) { neededFirst = what; }
+
+    /// Ends with its key, if it has one, and with what is needed first. JUCE gives this to screen readers too.
     juce::String getTooltip() override;
 
 protected:
@@ -73,7 +76,7 @@ private:
 
     EndedPresses endedPresses;
     std::optional<Icon> icon;
-    juce::String letters;
+    juce::String letters, neededFirst;
     std::optional<look::ColourName> signColour, colourWhenOn, lampColour;
     look::ColourName litFill = &look::Skin::active, litInk = &look::Skin::textOnActive;
     juce::BorderSize<int> margins;
@@ -84,5 +87,8 @@ private:
 /// For a button that edits or selects: an action that does nothing while a finger holds the grid. A second finger would
 /// edit what the first one is dragging, or the selection from before it.
 std::function<void()> unlessDragging(const Workspace&, std::function<void()> action);
+
+/// What has to be done before anything can edit or select notes, as part of a tooltip. Empty when nothing covers them.
+juce::String neededToReachNotes(const Workspace&);
 
 } // namespace iconsequence

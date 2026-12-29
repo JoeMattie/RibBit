@@ -512,13 +512,13 @@ EffectKind maximizer()
 
 EffectKind eq()
 {
-    EffectKind kind{"EQ", Eq{}, eqGainRows(), "Tracks go through this effect"};
+    EffectKind kind{"EQ", Eq{}, eqRows(), "Tracks go through this effect"};
+    kind.bandCount = Eq::bandCount;
     kind.width = boardEqWidth;
     kind.pedal = boardEq;
     kind.makeLargeView = [](AppContext& context) -> std::unique_ptr<LargeView> {
         return std::make_unique<EqView>(context);
     };
-    kind.behindEdit = "Frequency, Q and the type of all bands"; // Each Gain has a slider on the pedal.
     return kind;
 }
 
@@ -530,18 +530,11 @@ const EffectSetting* sliderIn(const EffectKind& kind, const EffectControl& contr
                 return &setting;
     return nullptr;
 }
-
-bool isInRack(const EffectKind& kind, const EffectControl& control)
-{
-    const auto isIt = [&](const EffectButton& button) { return control.setting == button.id; };
-    return isIt(onButton()) || sliderIn(kind, control) != nullptr ||
-           std::ranges::any_of(kind.rows, [&](const EffectRow& row) { return std::ranges::any_of(row.buttons, isIt); });
-}
 } // namespace
 
 bool fits(const PedalDesign& design, const EffectKind& kind)
 {
-    size_t rowsWithSlider = 0, buttons = 0;
+    size_t rowsWithSlider = kind.bandCount > 0 ? 1 : 0, buttons = 0;
     for (const auto& row : kind.rows) {
         rowsWithSlider += row.settings.empty() ? 0 : 1;
         buttons += row.buttons.size();
@@ -603,9 +596,10 @@ juce::String gainText(int halfDecibels)
 
 const EffectSetting* sliderFor(const EffectControl& control)
 {
-    for (const auto& band : eqBandSettings()) // First, because on the pedal a gain has only the name of its band.
-        if (const auto* found = sliderIn(band.amounts, control))
-            return found;
+    for (const auto& band : eqBandSettings()) // First, because the names are shorter on the pedal.
+        for (const auto* setting : {&band.type, &band.frequency, &band.gain, &band.q})
+            if (control.valueIn(Eq{}) && control.setting == setting->id)
+                return setting;
     for (const auto& kind : effectKinds())
         if (const auto* found = sliderIn(kind, control))
             return found;
@@ -626,16 +620,18 @@ bool isLit(const EffectButton& button, const Effect& effect)
     return control != nullptr && control->valueIn(effect) == button.choice.value_or(1);
 }
 
-std::vector<const EffectControl*> controlsBehindEdit(const Effect& effect)
+std::vector<const EffectControl*> controlsOfOtherBands(const Effect& effect, int shownBand)
 {
     const auto* kind = kindOf(effect);
-    if (kind == nullptr)
-        return {};
-    std::vector<const EffectControl*> behind;
-    for (const auto& control : effectControls())
-        if (control.valueIn(effect) && !isInRack(*kind, control))
-            behind.push_back(&control);
-    return behind;
+    std::vector<const EffectControl*> found;
+    if (kind == nullptr) // A song can already have it, although there is no box for it yet.
+        return found;
+    for (const auto& row : kind->rows)
+        for (int band = 0; band < kind->bandCount; ++band)
+            if (const auto* control = controlOf(effect, row.settings[static_cast<size_t>(band)].id))
+                if (band != shownBand)
+                    found.push_back(control);
+    return found;
 }
 
 } // namespace iconsequence::mixer

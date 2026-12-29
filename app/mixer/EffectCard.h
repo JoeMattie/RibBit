@@ -9,9 +9,9 @@ namespace iconsequence::mixer {
 
 // One place of a rack: what stands there with its settings, or a large plus to put an effect there.
 //
-// An effect that has a large view has the button Edit. A box stands alone beside that view, and the button leads back.
-// When an automation note changes what only the large view shows, Edit has the edge for that.
-// On a pedal, Edit is a hatch and the glass does the same, and both show that the view is open.
+// An effect that has a large view has the button Edit. On a pedal, Edit is a hatch and the glass does the same. Both
+// open and close the view, and show that it is open. When an automation note changes a band that the pedal does not
+// show, Edit has the edge for that.
 class EffectCard final : public juce::Component, public juce::SettableTooltipClient {
 public:
     explicit EffectCard(int place); // As in PlaceOfEffect.h.
@@ -29,9 +29,9 @@ public:
     bool hasDoors() const { return std::holds_alternative<Gate>(shown); }
     void showOpening(float share); // How far a gate is open at this moment, from 0 for shut to 1.
     void setSampleRate(double);    // Of the sound device.
-    void showLargeViewOpen(bool, const juce::String& hint = {}); // The hint stands in the card meanwhile.
-    void standAsBox(bool); // Instead of the pedal, while the settings of the large view stand beside it.
-    void showEditInNote(bool); // An automation note changes something that only the large view shows.
+    void showLargeViewOpen(bool);
+    void chooseBand(int band); // For an effect with several. Its pedal shows this one from now on.
+    void showEditInNote(bool); // An automation note changes a band that the pedal does not show.
     void focusEdit();
     void focusNearby(); // For when the keyboard comes from the card beside it. Return changes nothing there.
     void forgetInput(); // Forgets a drag, and closes the list. For another song, which they were not meant for.
@@ -46,12 +46,14 @@ public:
 
     // Of all kinds of effects.
     std::vector<BoxOfSetting> boxes() const;
+    std::vector<SliderBox*> allSliders() const; // Also those that choose a band.
     std::vector<ButtonOfSetting> rackButtons();
 
     std::function<void(const Effect&)> onReplace; // Something was put in or taken out.
     std::function<void()> onEdit;                 // Edit or the glass was pressed, to open or close the large view.
     std::function<bool()> onRightClickEdit;       // Only while Edit has the edge. Says whether there was something.
     std::function<void()> beforePress;            // For a last call of show().
+    std::function<void(int band)> onChooseBand;   // By a hand on the slider for it.
 
     void paint(juce::Graphics&) override;
     void resized() override;

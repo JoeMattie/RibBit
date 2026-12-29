@@ -119,9 +119,9 @@ TEST_CASE("only a width that the old waves do not have makes a file newer, in a 
 {
     const auto isNewer = [](const Instrument& sound) {
         const std::string file = soundToText(sound, rules).value();
-        Song asInstrument = makeNewSong();
+        Song asInstrument = test::songWithoutMasterEffects();
         asInstrument.instruments[0] = sound;
-        Song asSaved = makeNewSong();
+        Song asSaved = test::songWithoutMasterEffects();
         asSaved.savedSounds = {sound};
         const bool newer = file.find("\"formatVersion\": 2") != std::string::npos;
         CHECK(newer != (file.find("\"formatVersion\": 1") != std::string::npos));

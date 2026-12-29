@@ -95,6 +95,8 @@ struct PageRig : Rig {
         juce::Button* found = nullptr;
         const std::function<void(juce::Component&)> search = [&](juce::Component& component) {
             for (auto* child : component.getChildren()) {
+                if (!child->isVisible()) // Such as the effects in a rack that is not on the shelf.
+                    continue;
                 if (auto* button = dynamic_cast<juce::Button*>(child); button && button->getButtonText() == text)
                     found = button;
                 search(*child);
