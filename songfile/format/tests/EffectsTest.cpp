@@ -60,14 +60,16 @@ TEST_CASE("the sample song with effects opens, and is written back as it is")
     expected.effects.fill(NoEffect{});
     expected.effects[0] = Delay{EchoSteps{1}, EchoSteps{16}, Repeats{90}, HighCut{200}, Volume{100}};
     expected.effects[7] =
-        Delay{EchoSteps{6}, EchoSteps{4}, Repeats{45}, HighCut{12345}, Volume{61}, DuckAmount{0}, false, false};
+        Delay{EchoSteps{6}, EchoSteps{4}, Repeats{45}, HighCut{12345}, Volume{61}, DuckAmount{0}, false,
+            TapeAmount{0}, false};
     CHECK(song.song == expected);
 }
 
 TEST_CASE("the usual effects have the values that all songs without a word about them were saved with")
 {
     EffectPlaces always; // Never to be changed, or old songs would sound different.
-    always[0] = Delay{EchoSteps{2}, EchoSteps{3}, Repeats{30}, HighCut{4000}, Volume{70}, DuckAmount{0}, false, true};
+    always[0] = Delay{EchoSteps{2}, EchoSteps{3}, Repeats{30}, HighCut{4000}, Volume{70}, DuckAmount{0}, false,
+        TapeAmount{0}, true};
     CHECK(usualEffects() == always);
     CHECK(opened(test::sampleSong()).song.effects == always);
     CHECK(TrackSettings{}.sends == noSends);
@@ -278,6 +280,16 @@ TEST_CASE("the file has Ping-pong only when it is on, and a wrong one is off")
     CHECK(again.report.repairs.kept() == Lines{"FX 8: ping_pong"});
 }
 
+TEST_CASE("the file has Tape only when it does something, and a wrong one is repaired")
+{
+    Song song = opened(test::songWithEffects()).song;
+    CHECK_FALSE(has(textOfSong(song), "\"tape\""));
+    song.effects[7] = Delay{.tape = TapeAmount{40}};
+    const OpenedSong again = opened(with(textOfSong(song), "\"tape\": 40", "\"tape\": 101"));
+    CHECK(again.song.effects[7] == Effect{Delay{.tape = TapeAmount{100}}});
+    CHECK(again.report.repairs.kept() == Lines{"FX 8: tape"});
+}
+
 TEST_CASE("a song with a filter opens, and is written back as it is, with each type")
 {
     using Type = TrackFilter::Type;
@@ -337,8 +349,9 @@ TEST_CASE("an effect gets a newer number only for what older apps do not know of
     CHECK(sidechainVersion > eqTypesVersion);
     CHECK(duckVersion > sidechainVersion);
     CHECK(pingPongVersion > duckVersion);
-    CHECK(songFile.version
-        >= std::max({filterGainVersion, louderTubeDriveVersion, sidechainVersion, duckVersion, pingPongVersion}));
+    CHECK(tapeVersion > pingPongVersion);
+    CHECK(songFile.version >= std::max({filterGainVersion, louderTubeDriveVersion, sidechainVersion, duckVersion,
+              pingPongVersion, tapeVersion}));
     const auto check = [](const Effect& effect, int number, bool isNew) {
         const Song plain = opened(test::sampleSong()).song;
         for (int rack = 0; rack < 3; ++rack) {
@@ -366,6 +379,9 @@ TEST_CASE("an effect gets a newer number only for what older apps do not know of
     check(Delay{.pingPong = true, .isOn = false}, pingPongVersion, true);
     check(Delay{.duck = DuckAmount{1}, .pingPong = true}, pingPongVersion, true);
     check(Delay{.duck = DuckAmount{1}}, pingPongVersion, false);
+    check(Delay{.tape = TapeAmount{1}}, tapeVersion, true);
+    check(Delay{.duck = DuckAmount{1}, .pingPong = true, .tape = TapeAmount{100}}, tapeVersion, true);
+    check(Delay{.pingPong = true}, tapeVersion, false);
     check(Reverb{.duck = DuckAmount{100}, .isOn = false}, duckVersion, true);
     check(Reverb{.length = ReverbLength{1000}}, duckVersion, false);
 }
@@ -974,7 +990,8 @@ TEST_CASE("a song with effects on Master opens, and is written back as it is")
     Song expected = opened(test::songWithEffects()).song;
     expected.masterEffects[1] = TrackFilter{TrackFilter::Type::high, Cutoff{45}, Resonance{12}};
     expected.masterEffects[3] =
-        Delay{EchoSteps{3}, EchoSteps{5}, Repeats{25}, HighCut{4321}, Volume{19}, DuckAmount{0}, false, false};
+        Delay{EchoSteps{3}, EchoSteps{5}, Repeats{25}, HighCut{4321}, Volume{19}, DuckAmount{0}, false,
+            TapeAmount{0}, false};
     CHECK(song.song == expected);
 }
 

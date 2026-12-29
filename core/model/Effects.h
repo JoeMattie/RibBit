@@ -33,6 +33,7 @@ struct Delay {
     /// Each echo jumps to the other side. The first one is on the left after `left`, the next one on the right, `right`
     /// after that, and so on.
     bool pingPong = false;
+    TapeAmount tape{0};
     bool isOn = true;
 
     friend bool operator==(const Delay&, const Delay&) = default;

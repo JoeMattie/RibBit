@@ -197,6 +197,7 @@ HeardDelay asHeard(const Delay& delay)
         .volume = valueOf(delay.volume),
         .duck = valueOf(delay.duck),
         .pingPong = delay.pingPong,
+        .tape = valueOf(delay.tape),
         .isOn = delay.isOn};
 }
 

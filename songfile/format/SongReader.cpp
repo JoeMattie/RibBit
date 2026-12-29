@@ -482,7 +482,7 @@ Delay SongReader::readDelay(const std::string& part, JsonValue source)
     Delay delay;
     if (!source.exists())
         return delay;
-    FieldReader fields(source, {"left", "right", "repeats", "high_cut", "volume", "duck", "ping_pong"});
+    FieldReader fields(source, {"left", "right", "repeats", "high_cut", "volume", "duck", "ping_pong", "tape"});
     delay.left = fields.bounded("left", delay.left);
     delay.right = fields.bounded("right", delay.right);
     delay.repeats = fields.bounded("repeats", delay.repeats);
@@ -492,6 +492,8 @@ Delay SongReader::readDelay(const std::string& part, JsonValue source)
         delay.duck = fields.bounded("duck", delay.duck);
     if (fields.has("ping_pong"))
         delay.pingPong = fields.flag("ping_pong", delay.pingPong);
+    if (fields.has("tape"))
+        delay.tape = fields.bounded("tape", delay.tape);
     notes.add(part, fields);
     return delay;
 }

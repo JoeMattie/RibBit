@@ -57,8 +57,9 @@ bool hasLaterBand(const Eq& eq)
 int versionFor(const Effect& effect)
 {
     if (const auto* delay = std::get_if<Delay>(&effect)) {
-        const int number = delay->duck == Delay{}.duck ? effectsVersion : duckVersion;
-        return delay->pingPong ? std::max(number, pingPongVersion) : number;
+        const int withDuck = delay->duck == Delay{}.duck ? effectsVersion : duckVersion;
+        const int withPingPong = delay->pingPong ? pingPongVersion : withDuck;
+        return delay->tape == Delay{}.tape ? withPingPong : std::max(withPingPong, tapeVersion);
     }
     if (const auto* reverb = std::get_if<Reverb>(&effect))
         return reverb->duck == Reverb{}.duck ? reverbVersion : duckVersion;
@@ -366,6 +367,8 @@ void FileWriter::writeEffect(const Delay& delay)
     writeDuck(delay.duck);
     if (delay.pingPong)
         flag("ping_pong", true);
+    if (delay.tape != Delay{}.tape)
+        whole("tape", delay.tape.value());
     json.endObject();
 }
 
