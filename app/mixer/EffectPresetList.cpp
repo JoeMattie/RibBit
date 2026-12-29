@@ -154,12 +154,14 @@ void EffectPresetList::showPresets(const PresetInUse& now)
 std::optional<ListSide::Owned> EffectPresetList::inHand() const
 {
     if (wasFolderPressed && chosen.kind == SoundFolder::Kind::own)
-        return ListSide::Owned{std::nullopt, chosen.name, effect.shownName(chosen), effect.presets().in(chosen).size()};
+        return ListSide::Owned{std::nullopt, chosen.name, effect.shownName(chosen), effect.presets().in(chosen).size(),
+                               effect.effect().index()};
     const auto now = effect.inUse();
     if (!now.preset || !now.preset->isOwn())
         return std::nullopt;
     return ListSide::Owned{.sound = now.preset->id,
-                           .shownName = nameWithFolder(toText(now.preset->name), effect.shownName(now.preset->folder))};
+                           .shownName = nameWithFolder(toText(now.preset->name), effect.shownName(now.preset->folder)),
+                           .list = effect.effect().index()};
 }
 
 Status EffectPresetList::deleteOwned(const ListSide::Owned& owned)

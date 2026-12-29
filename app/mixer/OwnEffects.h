@@ -4,6 +4,7 @@
 #include "core/model/Effects.h"
 
 #include <array>
+#include <functional>
 #include <map>
 #include <memory>
 #include <optional>
@@ -27,10 +28,8 @@ public:
 
     explicit OwnEffects(const ListFor& listFor = inMemory);
 
-    List& of(const Effect& kind) const
-    {
-        return *lists.at(kind.index());
-    } // An empty place has a list too, with nothing.
+    // An empty place has a list too, with nothing.
+    List& of(const Effect& kind) const { return *lists.at(kind.index()); }
     const auto& all() const { return lists; }
 
     struct Pick {

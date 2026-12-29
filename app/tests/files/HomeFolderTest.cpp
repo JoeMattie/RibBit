@@ -22,8 +22,8 @@ struct ShortFolder {
 constexpr std::array licences{"LICENSE.txt", "NOTICE.txt", "THIRD-PARTY-NOTICES.txt"};
 
 // Whoever has one of these beside the app has songs, own sounds or presets there.
-constexpr std::array theirFiles{"Songs/Bus.rib", "Songs/2026/Bus.RIB", "Sounds/Alfa.bit", "Sounds/Leads/Alfa.bit",
-                                "Effects/Delay/Deep.pedal"};
+constexpr std::array theirFiles{"Songs/Bus.rib",         "Songs/2026/Bus.RIB",       "Sounds/Alfa.bit",
+                                "Sounds/Leads/Alfa.bit", "Effects/Delay/Deep.pedal", "Effects/Delay/Live/Far.pedal"};
 
 // RibBit on Windows, as if all of it were in one folder. The real temporary folder is somewhere else in the system.
 struct Computer {
@@ -662,13 +662,15 @@ TEST_CASE("links to a drive that is out count as songs, because nobody can tell 
         const char* name;
         bool counts = true;
     };
-    for (const auto& link : {Link{"Songs", "Bus.rib"}, Link{"Songs", "Band"}, Link{"Songs/2026", "Bus.rib"},
-                             Link{"Sounds", "Alfa.bit"}, Link{"Sounds", "Leads"}, Link{"Sounds/Leads", "Alfa.bit"},
-                             Link{"Songs/2026", "Band", false}, Link{"Exports", "Bus.rib", false}}) {
+    for (const auto& link :
+         {Link{"Songs", "Bus.rib"}, Link{"Songs", "Band"}, Link{"Songs/2026", "Bus.rib"}, Link{"Sounds", "Alfa.bit"},
+          Link{"Sounds", "Leads"}, Link{"Sounds/Leads", "Alfa.bit"}, Link{"Songs/2026", "Band", false},
+          Link{"Exports", "Bus.rib", false}, Link{"Effects/Delay", "Live"}, Link{"Effects/Delay/Live", "Far.pedal"},
+          Link{"Effects/Delay/Live", "Band", false}}) {
         CAPTURE(link.folder);
         CAPTURE(link.name);
         Computer computer;
-        computer.removeLicences(); // Only songs or sounds keep the home folder of this copy beside it.
+        computer.removeLicences(); // Only work of a person keeps the home folder of this copy beside it.
         const auto folder = computer.app.getChildFile(link.folder);
         REQUIRE(folder.createDirectory());
         computer.checkThatItIsInDocuments(WhyDocuments::withoutItsFiles);

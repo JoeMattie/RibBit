@@ -52,11 +52,16 @@ bool mayHold(Disk& disk, const fs::path& folder, const FileKind& kind)
             disk.listLinksToMissingDrives(folder, away) != DiskResult::done || std::ranges::any_of(away, isOne));
 }
 
-bool mayHoldInside(Disk& disk, const fs::path& folder, const FileKind& kind)
+// Also in the folders inside it, as many steps down as `deep` says.
+bool mayHoldInside(Disk& disk, const fs::path& folder, const FileKind& kind, int deep)
 {
+    if (deep == 0)
+        return mayHold(disk, folder, kind);
     std::vector<std::string> inside;
     std::vector<std::string> away; // Each of them may lead to a folder with songs, whatever its name is.
-    const auto holdsOne = [&](const std::string& name) { return mayHold(disk, folder / pathOf(name), kind); };
+    const auto holdsOne = [&](const std::string& name) {
+        return mayHoldInside(disk, folder / pathOf(name), kind, deep - 1);
+    };
     return !isNoFolder(disk, folder) &&
            (mayHold(disk, folder, kind) || disk.listFolders(folder, inside) != DiskResult::done ||
             std::ranges::any_of(inside, holdsOne) || disk.listLinksToMissingDrives(folder, away) != DiskResult::done ||
@@ -66,9 +71,10 @@ bool mayHoldInside(Disk& disk, const fs::path& folder, const FileKind& kind)
 bool mayHoldWorkOfPerson(Disk& disk, const fs::path& home)
 {
     const auto folders = AppFolders::in(home);
-    return mayHoldInside(disk, pathTo(folders.songs), songFile) ||
-           mayHoldInside(disk, pathTo(folders.sounds), soundFile) ||
-           mayHoldInside(disk, pathTo(folders.effects), effectFile);
+    constexpr int inFolders = 1, inFoldersOfKinds = 2; // Each kind of effect has its own folder around those.
+    return mayHoldInside(disk, pathTo(folders.songs), songFile, inFolders) ||
+           mayHoldInside(disk, pathTo(folders.sounds), soundFile, inFolders) ||
+           mayHoldInside(disk, pathTo(folders.effects), effectFile, inFoldersOfKinds);
 }
 
 bool hasAllLicences(Disk& disk, const fs::path& app)

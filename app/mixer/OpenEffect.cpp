@@ -96,7 +96,7 @@ juce::String OpenEffect::suggestName(const SoundFolder& folder) const
 {
     const auto now = inUse();
     const auto isOwn = now.preset && now.preset->isOwn();
-    const auto name = now.preset ? toText(now.preset->name) : isThere() ? kindOf(effect())->name : juce::String{};
+    const auto name = toText(now.preset ? now.preset->name : OwnEffects::folderOf(effect())); // It goes into the file.
     const auto first = isOwn ? name : name + " 1";
     const auto isTaken = [&](const juce::String& wanted) { return soundNamed(wanted, folder).has_value(); };
     return isTaken(first) ? nextFreeName(first, isTaken) : first;

@@ -1,8 +1,6 @@
 // Presets for effects are kept by the same code as own sounds, whose tests have the hard cases for both.
 
-#include "DeskRig.h"
-#include "files/OwnPresetsOnDisk.h"
-#include "files/Paths.h"
+#include "SoundsRig.h"
 #include "songfile/storage/FolderNote.h"
 
 using namespace iconsequence;
@@ -24,31 +22,39 @@ struct EffectsRig {
         folders.effects = folders.sounds.getSiblingFile("Effects");
         restart();
     }
+    // Another copy of the app, or the same one with other lists.
+    explicit EffectsRig(const AppFolders& sameFolders, Disk& sameDisk = realDisk())
+        : folders(sameFolders), usedDisk(sameDisk)
+    {
+        restart();
+    }
 
     std::unique_ptr<PresetsOnDisk> listFor(const Effect& effect, const char* folder)
     {
         return std::make_unique<PresetsOnDisk>(
             folders, PresetsOnDisk::Rules{effect.index(), folder}, settings,
-            [this](const Question& question, const auto&) { asked.push_back(question); });
+            [this](const Question& question, const auto&) { asked.push_back(question); }, usedDisk);
     }
 
     void restart()
     {
         pumpers.reset(); // Finishes its work first.
         delays.reset();
-        pumpers = listFor(Pumper{}, "Pumper");
         delays = listFor(Delay{}, "Delay");
+        settle(); // So this one is always the first that looks for what the last run has left.
+        pumpers = listFor(Pumper{}, "Pumper");
         settle();
     }
 
     void settle() const
     {
         const auto end = juce::Time::getMillisecondCounter() + 5000;
+        const auto isWorking = [](const auto& list) { return list != nullptr && list->isWorking(); };
         do {
             test::deliverMessages();
             juce::Thread::sleep(1);
             REQUIRE(juce::Time::getMillisecondCounter() < end);
-        } while (pumpers->isWorking() || delays->isWorking());
+        } while (isWorking(pumpers) || isWorking(delays));
     }
 
     static juce::String shown(const PresetsOnDisk& list)
@@ -68,13 +74,38 @@ struct EffectsRig {
 
     juce::File pumperFile(const juce::String& path) const { return folders.effects.getChildFile("Pumper/" + path); }
 
+    // The number of the only preset for a Pumper with this name.
+    OwnPresetNumber numberOf(const std::string& name) const
+    {
+        const auto found = std::ranges::find_if(pumpers->all(), [&](const auto& one) { return one.sound.name == name; });
+        REQUIRE(found != pumpers->all().end());
+        return found->number;
+    }
+    SavedOver::End saveOver(const char* name, int depth)
+    {
+        std::optional<SavedOver::End> end;
+        pumpers->saveOver(numberOf(name), {pumperCalled(name, depth)}, [&](const SavedOver& how) { end = how.end; });
+        settle();
+        REQUIRE(end);
+        return *end;
+    }
+
     test::TemporaryFolder disk;
     AppFolders folders = disk.appFolders();
     juce::PropertySet settings;
     std::vector<Question> asked;
+    test::DiskWithOthers theDisk;
+    Disk& usedDisk = theDisk;
     std::unique_ptr<PresetsOnDisk> pumpers;
     std::unique_ptr<PresetsOnDisk> delays;
 };
+
+int depthIn(const juce::File& file)
+{
+    const auto opened = effectFromText(file.loadFileAsString().toStdString());
+    REQUIRE(opened);
+    return std::get<Pumper>(opened.value().preset.settings).depth.value();
+}
 } // namespace
 
 TEST_CASE(
@@ -248,4 +279,122 @@ TEST_CASE("a preset of another stick that came into the place of the first one s
     CHECK(rig.asked[0].text == "It has changed since the app asked. The file is still there.");
     CHECK(rig.pumperFile("Deep" + ending).existsAsFile());
     CHECK(rig.shown(*rig.pumpers) == "My presets/Deep");
+}
+
+TEST_CASE("a preset whose save has waited since the last run cannot be deleted before it has ended either")
+{
+    EffectsRig rig;
+    REQUIRE(rig.pumpers->save({pumperCalled("Deep", 50)}));
+    rig.settle();
+    std::atomic<int> looks = 0;
+    rig.theDisk.beforeChecksum = [&](const std::filesystem::path& path) -> std::optional<DiskResult> {
+        const auto works = path.filename() != pathTo(rig.pumperFile("Deep" + ending)).filename() || ++looks <= 2;
+        return works ? std::nullopt : std::optional{DiskResult::unreachable};
+    };
+    REQUIRE(rig.pumpers->replace(rig.numberOf("Deep"), {pumperCalled("Deep", 90)}));
+    rig.settle();
+    REQUIRE(rig.asked.size() == 1);
+    REQUIRE(rig.asked[0].title.contains("is not finished"));
+
+    rig.restart(); // The list for the Delay looks first, and leaves this alone.
+    REQUIRE(rig.shown(*rig.pumpers) == "My presets/Deep, My presets/Deep 2"); // What it was before is there too.
+    rig.asked.clear();
+    REQUIRE(rig.pumpers->remove({"Deep"}));
+    rig.settle();
+    REQUIRE(rig.asked.size() == 1);
+    CHECK(rig.asked[0].title.contains("was not deleted"));
+    CHECK(rig.shown(*rig.pumpers) == "My presets/Deep, My presets/Deep 2");
+
+    rig.theDisk.beforeChecksum = nullptr;
+    REQUIRE(rig.pumpers->remove({"Deep"}));
+    rig.settle();
+    rig.restart();
+    CHECK(rig.shown(*rig.pumpers).isEmpty());
+}
+
+TEST_CASE("the lists of presets leave a sound alone whose save has waited since the last run")
+{
+    test::SoundsRig sounds;
+    sounds.settle();
+    REQUIRE(sounds.own->save({test::soundCalled("A")}));
+    sounds.settle();
+    sounds.stopAnsweringAbout("A", 2);
+    REQUIRE(sounds.replace({test::soundCalled("A", 0.75)}));
+    sounds.settle();
+    REQUIRE(sounds.asked.size() == 1);
+    REQUIRE(sounds.asked[0].first.title.contains("is not finished"));
+    sounds.own.reset(); // The app closes, and at the next start the presets are read first.
+    sounds.folders.effects = sounds.folders.sounds.getSiblingFile("Effects");
+    const EffectsRig presets{sounds.folders, sounds.theDisk};
+    CHECK(presets.asked.empty());
+
+    sounds.restart();
+    REQUIRE(sounds.names() == "A, A 2");
+    sounds.asked.clear();
+    REQUIRE(sounds.own->remove({"A"})); // Or the save would bring it back later.
+    sounds.settle();
+    REQUIRE(sounds.asked.size() == 1);
+    CHECK(sounds.asked[0].first.title.contains("was not deleted"));
+    CHECK(sounds.names() == "A, A 2");
+}
+
+TEST_CASE("two copies of the app are open with the same presets, and neither loses what the other has saved")
+{
+    EffectsRig rig;
+    REQUIRE(rig.pumpers->save({pumperCalled("Deep", 50)}));
+    rig.settle();
+    EffectsRig other{rig.folders};
+    REQUIRE(other.shown(*other.pumpers) == "My presets/Deep");
+    REQUIRE(rig.saveOver("Deep", 70) == SavedOver::End::saved);
+    const auto deep = rig.pumperFile("Deep" + ending);
+
+    SUBCASE("Save asks for another name")
+    {
+        CHECK(other.saveOver("Deep", 20) == SavedOver::End::refused);
+        CHECK(depthIn(deep) == 70);
+    }
+    SUBCASE("replacing it gives a second file")
+    {
+        REQUIRE(other.pumpers->replace(other.numberOf("Deep"), {pumperCalled("Deep", 20)}));
+        other.settle();
+        CHECK(depthIn(deep) == 70);
+        CHECK(depthIn(rig.pumperFile("Deep 2" + ending)) == 20);
+    }
+    SUBCASE("a new one with the same name, but other capitals, gets a number")
+    {
+        REQUIRE(rig.pumpers->save({pumperCalled("Fast", 10)}));
+        rig.settle();
+        REQUIRE(other.pumpers->save({pumperCalled("fast", 30)}));
+        other.settle();
+        CHECK(depthIn(rig.pumperFile("Fast" + ending)) == 10);
+        CHECK(depthIn(rig.pumperFile("fast 2" + ending)) == 30);
+        CHECK(other.shown(*other.pumpers) == "My presets/Deep, My presets/fast 2");
+    }
+    SUBCASE("Delete leaves it")
+    {
+        REQUIRE(other.pumpers->remove({"Deep"}));
+        other.settle();
+        CHECK(depthIn(deep) == 70);
+        CHECK(other.shown(*other.pumpers) == "My presets/Deep");
+        CHECK(other.asked.size() == 1);
+    }
+    SUBCASE("Rename leaves it, and gives a second file")
+    {
+        REQUIRE(other.pumpers->rename({"Deep"}, "Low"));
+        other.settle();
+        CHECK(depthIn(deep) == 70);
+        CHECK(depthIn(rig.pumperFile("Low" + ending)) == 50);
+        CHECK(other.asked.size() == 1);
+    }
+    SUBCASE("after the other copy has deleted it, Save asks, and saving it again brings it back")
+    {
+        REQUIRE(rig.pumpers->remove({"Deep"}));
+        rig.settle();
+        REQUIRE_FALSE(deep.exists());
+        CHECK(other.saveOver("Deep", 20) == SavedOver::End::refused);
+        CHECK_FALSE(deep.exists());
+        REQUIRE(other.pumpers->replace(other.numberOf("Deep"), {pumperCalled("Deep", 20)}));
+        other.settle();
+        CHECK(depthIn(deep) == 20);
+    }
 }

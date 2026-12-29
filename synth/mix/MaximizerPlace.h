@@ -32,6 +32,9 @@ public:
 
     void clear();
 
+    /// See EffectChain::beginAgain().
+    void beginAgain(bool isInMidSound) { silentFrames = isInMidSound ? 0 : delayFrames; }
+
     bool isSilent() const { return effect.isSilent() && ends.isEmpty(); }
     /// The same, and it has let go completely.
     bool isAtRest() const { return effect.isAtRest() && ends.isEmpty(); }

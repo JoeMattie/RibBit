@@ -191,7 +191,7 @@ public:
           places(usual),
           hasHome(folders.home != juce::File{}),
           rules(std::move(soundRules)),
-          saver(disk, pathTo(folders.saves), pathTo(folders.home)),
+          saver(disk, pathTo(place.saves), pathTo(folders.home)),
           savedPlaces(disk, folders)
     {
     }
@@ -1051,14 +1051,16 @@ private:
 
 OwnPlace placeOf(const AppFolders& folders, const RulesFor<Instrument>&)
 {
-    return {folders.sounds, folders.homeInDocuments.getChildFile(folders.sounds.getFileName())};
+    return {folders.sounds, folders.homeInDocuments.getChildFile(folders.sounds.getFileName()), folders.saves};
 }
 
 OwnPlace placeOf(const AppFolders& folders, const RulesFor<NamedEffect>& rules)
 {
     const auto name = toText(rules.folder);
     const auto inDocuments = folders.homeInDocuments.getChildFile(folders.effects.getFileName());
-    return {folders.effects.getChildFile(name), inDocuments.getChildFile(name), 2, "." + name, name};
+    const auto saves = folders.saves.getSiblingFile("Saves of presets");
+    return {folders.effects.getChildFile(name), inDocuments.getChildFile(name), saves.getChildFile(name), 2, "." + name,
+            name};
 }
 
 template <typename Content>
