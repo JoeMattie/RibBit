@@ -1,10 +1,7 @@
 // The large view of a delay: how it opens and closes, its echoes, the points that a hand moves, and automation notes.
 // CompressorViewTest.cpp has more about the frame around it, and EqInNoteTest.cpp more about points in a note.
 
-#include "../HiddenWindow.h"
-#include "EqRig.h"
-#include "PurpleEdge.h"
-#include "core/edit/AutomationCommands.h"
+#include "SentViewRig.h"
 #include "mixer/EchoPicture.h"
 
 using namespace iconsequence;
@@ -12,7 +9,6 @@ using namespace iconsequence::test;
 using EchoPoint = mixer::EchoPicture::Point;
 
 namespace {
-constexpr SlotPosition slot{5, 0};
 const std::string leftName{"effect.4.delay.left"}, rightName{"effect.4.delay.right"},
     repeatsName{"effect.4.delay.repeats"}, volumeName{"effect.4.delay.volume"};
 
@@ -21,79 +17,16 @@ Delay with(int left, int right, int repeats = 30, int volume = 70)
     return {.left = EchoSteps{left}, .right = EchoSteps{right}, .repeats = Repeats{repeats}, .volume = Volume{volume}};
 }
 
-// The mixer with a delay in FX 4.
-struct DelayRig : MixerRig {
-    DelayRig() { add("Delay", 4); }
-    explicit DelayRig(const Delay& delay) : DelayRig()
-    {
-        change(delay);
-        open();
-    }
-    // An automation note is selected, too.
-    DelayRig(const ControlChanges& inNote, bool isArmed) : DelayRig()
-    {
-        app.workspace.showSide(PatternSide::automation);
-        REQUIRE(app.workspace.change(setAutomationNote(app.workspace.shownPlace(), slot, {.changes = inNote})));
-        deliverChanges();
-        app.workspace.tapSlot(slot);
-        app.workspace.setArmed(isArmed);
-        REQUIRE(app.workspace.isArmed() == isArmed);
-        open();
-        before = app.editor.song();
-    }
+// With a delay in FX 4.
+struct DelayRig : SentViewRig<mixer::EchoPicture> {
+    using SentViewRig::SentViewRig;
+    DelayRig(const ControlChanges& inNote, bool isArmed) : SentViewRig(Delay{}, inNote, isArmed) {}
 
-    Delay delay() const { return std::get<Delay>(app.editor.song().effects[3]); }
-    ControlChanges changes() const { return app.workspace.shownAutomation().at(slot).changes; }
-    void change(const Effect& effect)
-    {
-        REQUIRE(app.workspace.change(setEffect(3, effect)));
-        deliverChanges();
-    }
-    void undo()
-    {
-        app.workspace.undo();
-        deliverChanges();
-    }
-    void press(const juce::String& name)
-    {
-        find(*panel, name).onClick();
-        deliverChanges();
-    }
-    void open() { press("Edit FX 4"); }
-
-    mixer::EchoPicture* pictureIfOpen()
-    {
-        for (auto* child : board().getChildren())
-            if (auto* found = dynamic_cast<mixer::EchoPicture*>(child))
-                return found;
-        return nullptr;
-    }
-    mixer::EchoPicture& picture()
-    {
-        REQUIRE(pictureIfOpen() != nullptr);
-        return *pictureIfOpen();
-    }
-    juce::Point<float> at(EchoPoint point) { return picture().placeOf(point); }
     mixer::EchoPlot plot() { return mixer::EchoPlot{picture().getLocalBounds()}; }
     float stepWidth() { return plot().stepWidth(); }
-    /// How far away from the middle a loudness stands, in percent.
+    // How far away from the middle a loudness stands, in percent.
     float heightOf(int percent) { return plot().heightOf(static_cast<float>(percent) / 100); }
-
-    Song before;
 };
-
-std::vector<std::string> namesIn(const ControlChanges& changes)
-{
-    std::vector<std::string> names;
-    for (const auto& [name, value] : changes)
-        names.push_back(name);
-    return names;
-}
-
-juce::Image drawn(juce::Component& picture)
-{
-    return picture.createComponentSnapshot(picture.getLocalBounds());
-}
 
 // Whether there is sound so many steps after the bar. Ask for a place between two lines of the scale.
 bool isSoundAt(const juce::Image& picture, const mixer::EchoPlot& plot, float step)
@@ -144,7 +77,7 @@ struct EchoesOfSound {
     }
     float lightAt(int step, bool isLeft) { return colourAt(step, isLeft).getPerceivedBrightness(); }
 
-    mixer::SentHistory history;
+    mixer::SentHistory history{mixer::EchoPicture::unitOfHistory};
     mixer::EchoPicture picture{history};
 };
 } // namespace
@@ -237,22 +170,22 @@ TEST_CASE("the first echo of a side goes with the hand in whole steps, and one d
         Hand hand{rig.picture()};
         hand.press(from + juce::Point{10.0f, 4.0f}); // Not right on it.
         hand.moveBy(3.0f, 3.0f);                     // Still a tap.
-        CHECK(rig.delay() == start);
+        CHECK(rig.effect() == start);
         hand.moveBy(slip - 3.0f + rig.stepWidth() * 0.4f, 0.0f);
-        CHECK(rig.delay() == start);
+        CHECK(rig.effect() == start);
         hand.moveBy(rig.stepWidth() * 0.6f, 0.0f);
-        CHECK(rig.delay() == (isLeft ? with(4, 4) : with(3, 5)));
+        CHECK(rig.effect() == (isLeft ? with(4, 4) : with(3, 5)));
         hand.moveBy(rig.stepWidth() * 4, 0.0f);
         rig.deliverChanges();
         hand.release();
-        CHECK(rig.delay() == (isLeft ? with(8, 4) : with(3, 9)));
+        CHECK(rig.effect() == (isLeft ? with(8, 4) : with(3, 9)));
         CHECK(rig.at(point).getDistanceFrom(from.translated(rig.stepWidth() * 5, 0.0f)) < 0.1f);
         CHECK(rig.setting(4, isLeft ? "Left" : "Right").amount() == (isLeft ? 8 : 9));
 
         hand.moveBy(100.0f, 50.0f); // Nobody holds it any more.
-        CHECK(rig.delay() == (isLeft ? with(8, 4) : with(3, 9)));
+        CHECK(rig.effect() == (isLeft ? with(8, 4) : with(3, 9)));
         rig.undo();
-        CHECK(rig.delay() == start);
+        CHECK(rig.effect() == start);
     }
 }
 
@@ -267,18 +200,18 @@ TEST_CASE("away from the middle, the first echo gets louder on both sides, and t
         Hand hand{rig.picture()};
         hand.press(from);
         hand.moveBy(0.0f, away * (slip + rig.heightOf(81) - rig.heightOf(25)));
-        CHECK(rig.delay() == with(3, 4, 30, 81));
+        CHECK(rig.effect() == with(3, 4, 30, 81));
         CHECK(rig.at(EchoPoint::left).y == doctest::Approx(rig.plot().middle() - rig.heightOf(81)));
         CHECK(rig.at(EchoPoint::right).y == doctest::Approx(rig.plot().middle() + rig.heightOf(81)));
         hand.moveBy(0.0f, away * 500);
-        CHECK(rig.delay().volume == Volume{100});
+        CHECK(rig.effect().volume == Volume{100});
         hand.moveBy(0.0f, away * -900);
-        CHECK(rig.delay().volume == Volume{0});
+        CHECK(rig.effect().volume == Volume{0});
         hand.release();
         hand.press(rig.at(point)); // It can be taken there again.
         hand.moveBy(0.0f, away * (slip + rig.heightOf(49)));
         hand.release();
-        CHECK(rig.delay() == with(3, 4, 30, 49));
+        CHECK(rig.effect() == with(3, 4, 30, 49));
     }
 }
 
@@ -292,23 +225,23 @@ TEST_CASE("the second echo of a side changes only Repeats, and goes with the han
         Hand hand{rig.picture()};
         hand.press(rig.at(point));
         hand.moveBy(100.0f, 0.0f);
-        CHECK(rig.delay() == with(3, 4, 30, 80));
+        CHECK(rig.effect() == with(3, 4, 30, 80));
         hand.moveBy(0.0f, away * (slip + rig.heightOf(40) - rig.heightOf(24)));
-        CHECK(rig.delay() == with(3, 4, 50, 80));
+        CHECK(rig.effect() == with(3, 4, 50, 80));
         CHECK(rig.at(point).y == doctest::Approx(rig.plot().middle() + away * rig.heightOf(40)));
         hand.moveBy(0.0f, away * 300);
-        CHECK(rig.delay().repeats == Repeats{Repeats::highest});
+        CHECK(rig.effect().repeats == Repeats{Repeats::highest});
         hand.moveBy(0.0f, away * -600);
-        CHECK(rig.delay() == with(3, 4, 0, 80));
+        CHECK(rig.effect() == with(3, 4, 0, 80));
         hand.release();
         rig.undo();
-        CHECK(rig.delay() == with(3, 4, 30, 80));
+        CHECK(rig.effect() == with(3, 4, 30, 80));
     }
     DelayRig rig{with(3, 4, 0, 0)}; // Nobody hears anything, and still it can be moved.
     Hand hand{rig.picture()};
     hand.press(rig.at(EchoPoint::repeatsOfLeft));
     hand.moveBy(0.0f, -100.0f);
-    CHECK(rig.delay().repeats == Repeats{Repeats::highest});
+    CHECK(rig.effect().repeats == Repeats{Repeats::highest});
 }
 
 TEST_CASE("a tap on a point and a press beside all points change nothing, nor does a drag with the right button")
@@ -328,7 +261,7 @@ TEST_CASE("a tap on a point and a press beside all points change nothing, nor do
     right.press(rig.at(EchoPoint::left));
     right.moveBy(80.0f, 30.0f);
     right.release();
-    CHECK(rig.delay() == with(6, 6));
+    CHECK(rig.effect() == with(6, 6));
     CHECK(rig.app.editor.undoStepNumber() == step);
 }
 
@@ -336,13 +269,7 @@ TEST_CASE("whoever holds the first echo of a side reads its Volume beside its ti
 {
     DelayRig rig{with(6, 9)};
     const auto isAsBefore = [&, before = drawn(rig.picture())] {
-        const auto now = drawn(rig.picture());
-        const auto row = rig.plot().rowOfWords(true).toNearestInt();
-        for (int y = row.getY(); y < row.getBottom(); ++y)
-            for (int x = row.getX(); x < row.getRight(); ++x)
-                if (now.getPixelAt(x, y) != before.getPixelAt(x, y))
-                    return false;
-        return true;
+        return isSameIn(rig.plot().rowOfWords(true).toNearestInt(), before, drawn(rig.picture()));
     };
     Hand hand{rig.picture()};
     for (const auto point : {EchoPoint::left, EchoPoint::repeatsOfLeft}) {
@@ -360,15 +287,69 @@ TEST_CASE("the wheel over a point changes its time by one step or Repeats by 1%,
     const auto left = rig.at(EchoPoint::left);
     for (int notch = 0; notch < 5; ++notch)
         hand.turnWheel(left, 1); // JUCE also says after each turn that the mouse has moved.
-    CHECK(rig.delay() == with(8, 4));
+    CHECK(rig.effect() == with(8, 4));
     hand.turnWheel(left, -20);
-    CHECK(rig.delay() == with(1, 4));
+    CHECK(rig.effect() == with(1, 4));
     hand.turnWheel(rig.at(EchoPoint::right), 20);
-    CHECK(rig.delay() == with(1, 16));
+    CHECK(rig.effect() == with(1, 16));
     hand.turnWheel(rig.at(EchoPoint::repeatsOfRight), 5);
-    CHECK(rig.delay() == with(1, 16, 35));
+    CHECK(rig.effect() == with(1, 16, 35));
     hand.turnWheel({rig.plot().xOf(24), rig.plot().middle()}, 3); // No point is there.
-    CHECK(rig.delay() == with(1, 16, 35));
+    CHECK(rig.effect() == with(1, 16, 35));
+}
+
+TEST_CASE("the wheel over one point of a view is a step to undo of its own, right after another point")
+{
+    DelayRig rig{with(3, 4)};
+    Hand hand{rig.picture()};
+    hand.turnWheel(rig.at(EchoPoint::left), 1);
+    hand.turnWheel(rig.at(EchoPoint::left), 1);
+    hand.turnWheel(rig.at(EchoPoint::right), 2);
+    REQUIRE(rig.effect() == with(5, 6));
+    rig.undo();
+    CHECK(rig.effect() == with(5, 4));
+    rig.undo();
+    CHECK(rig.effect() == with(3, 4));
+}
+
+TEST_CASE("after a press on a point of a delay, the arrow keys move it as on the screen, and nothing else")
+{
+    DelayRig rig{with(4, 8)};
+    HiddenWindow window{rig.board()};
+    auto expected = rig.app.editor.song();
+    const auto isNow = [&](const Delay& delay) {
+        rig.deliverChanges();
+        expected.effects[3] = delay;
+        return rig.app.editor.song() == expected;
+    };
+    const auto press = [&](int key) { return window.getPeer()->handleKeyPress(juce::KeyPress{key}); };
+    const auto from = rig.at(EchoPoint::left), to = from.translated(slip + 2 * rig.stepWidth(), 0.0f);
+    window.pressAt(rig.picture(), from, 1000);
+    window.dragTo(rig.picture(), to, 1010);
+    CHECK(press(juce::KeyPress::upKey)); // The hand still holds it.
+    window.releaseAt(rig.picture(), to, 1020);
+    CHECK(isNow(with(6, 8)));
+    CHECK(rig.isRingAt(EchoPoint::left));
+    for (const int key : {juce::KeyPress::rightKey, juce::KeyPress::upKey, juce::KeyPress::upKey})
+        CHECK(press(key));
+    CHECK(isNow(with(7, 8, 30, 72)));
+    CHECK(press(juce::KeyPress::downKey));
+    CHECK(isNow(with(7, 8, 30, 71)));
+
+    const auto second = rig.at(EchoPoint::repeatsOfRight); // Below the middle, so down is away from it.
+    window.pressAt(rig.picture(), second, 3000);
+    window.releaseAt(rig.picture(), second, 3010);
+    CHECK(rig.isRingAt(EchoPoint::repeatsOfRight));
+    CHECK_FALSE(rig.isRingAt(EchoPoint::left));
+    for (const int key : {juce::KeyPress::downKey, juce::KeyPress::rightKey}) // It has no time of its own.
+        CHECK(press(key));
+    CHECK(isNow(with(7, 8, 31, 71)));
+    rig.undo();
+    CHECK(isNow(with(7, 8, 30, 71)));
+    rig.undo();
+    CHECK(isNow(with(6, 8)));
+    rig.undo();
+    CHECK(isNow(with(4, 8)));
 }
 
 TEST_CASE("a double-click on a point brings back what it stands for, and nothing else")
@@ -376,13 +357,13 @@ TEST_CASE("a double-click on a point brings back what it stands for, and nothing
     DelayRig rig{with(7, 9, 80, 20)};
     Hand hand{rig.picture()};
     hand.doubleClick(rig.at(EchoPoint::repeatsOfLeft));
-    CHECK(rig.delay() == with(7, 9, 30, 20));
+    CHECK(rig.effect() == with(7, 9, 30, 20));
     hand.doubleClick(rig.at(EchoPoint::left));
-    CHECK(rig.delay() == with(2, 9, 30, 70));
+    CHECK(rig.effect() == with(2, 9, 30, 70));
     hand.doubleClick(rig.at(EchoPoint::right));
-    CHECK(rig.delay() == with(2, 3, 30, 70));
+    CHECK(rig.effect() == with(2, 3, 30, 70));
     rig.undo();
-    CHECK(rig.delay() == with(2, 9, 30, 70));
+    CHECK(rig.effect() == with(2, 9, 30, 70));
 }
 
 TEST_CASE("a point of the delay lets go when something else moves it, but not when another setting changes")
@@ -391,12 +372,12 @@ TEST_CASE("a point of the delay lets go when something else moves it, but not wh
     Hand hand{rig.picture()};
     hand.press(rig.at(EchoPoint::left));
     hand.moveBy(slip + rig.stepWidth(), 0.0f);
-    REQUIRE(rig.delay() == with(4, 4));
+    REQUIRE(rig.effect() == with(4, 4));
     SUBCASE("Undo")
     {
         rig.undo();
         hand.moveBy(80.0f, 0.0f);
-        CHECK(rig.delay() == with(3, 4));
+        CHECK(rig.effect() == with(3, 4));
     }
     SUBCASE("the delay goes away")
     {
@@ -409,7 +390,7 @@ TEST_CASE("a point of the delay lets go when something else moves it, but not wh
     {
         rig.change(with(4, 9));
         hand.moveBy(rig.stepWidth(), 0.0f);
-        CHECK(rig.delay() == with(5, 9));
+        CHECK(rig.effect() == with(5, 9));
     }
     hand.release();
 }
@@ -461,7 +442,7 @@ TEST_CASE("a point of the delay puts into an armed note only what the hand chang
         }
         hand.release();
         CHECK(namesIn(rig.changes()) == names);
-        CHECK(rig.delay() == Delay{});
+        CHECK(rig.effect() == Delay{});
         rig.undo();
         CHECK(rig.app.editor.song() == rig.before);
     }

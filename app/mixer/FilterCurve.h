@@ -3,7 +3,7 @@
 #include "../controls/EscapeWhileHeld.h"
 #include "../controls/RightClick.h"
 #include "../controls/WheelNotches.h"
-#include "TonePlot.h"
+#include "PointInPlot.h"
 #include "core/model/TrackFilter.h"
 
 namespace iconsequence::mixer {
@@ -11,10 +11,10 @@ namespace iconsequence::mixer {
 // How much louder or quieter a filter makes each tone. Behind it stands how loud each tone is at the moment.
 //
 // It has one point, on the curve at Cutoff. A drag to the side changes Cutoff, and one up or down Resonance. The right
-// button and the wheel change only Resonance. The point moves by as much as the hand does, but the first bit in each
-// direction does not count. So a tap moves nothing, and a drag to the side leaves the height alone. A click with the
-// right button is for a point that an automation note changes.
-class FilterCurve final : public juce::Component, public juce::SettableTooltipClient {
+// button and the wheel change only Resonance. The arrow keys go by the steps of both sliders. The point moves by as
+// much as the hand does, but the first bit in each direction does not count. So a tap moves nothing, and a drag to the
+// side leaves the height alone. A click with the right button is for a point that an automation note changes.
+class FilterCurve final : public PictureWithPoints {
 public:
     FilterCurve();
 
@@ -56,6 +56,7 @@ private:
     bool isAtPoint(juce::Point<float>) const;
     bool isHeldBy(const juce::MouseEvent&) const;
     TrackFilter movedBy(juce::Point<float> distance) const;
+    void stepBy(juce::Point<int> way) override;
     void change(const TrackFilter&);
     void takeBack();
     void nameIt();

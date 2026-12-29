@@ -28,11 +28,13 @@ set(tests
     tests/PlayedByHandTest.cpp
     tests/PreviewTest.cpp
     tests/PumperTest.cpp
+    tests/SameStepTest.cpp
     tests/SeveralOscillatorsTest.cpp
     tests/StepTimesTest.cpp
     tests/TakeoverTest.cpp
     tests/TrackGroupsTest.cpp
     tests/TrackLockEditsTest.cpp
     tests/TrackLockTest.cpp
+    tests/TremoloTest.cpp
     tests/TwoSongsTest.cpp
     tests/UndoInstrumentTest.cpp)

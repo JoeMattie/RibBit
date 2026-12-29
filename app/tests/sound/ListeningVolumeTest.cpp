@@ -228,6 +228,19 @@ TEST_CASE("RibBit remembers Volume, and begins with 100 percent")
         CHECK_FALSE(key.startsWith("sound."));
 }
 
+TEST_CASE("a mute is silent, and is not remembered")
+{
+    juce::PropertySet settings;
+    ListeningVolume volume{settings};
+    volume.put({Volume{64}, true});
+    CHECK(volume.now() == Volume{0});
+    volume.prepare(sampleRate);
+    std::vector<float> left{1.0f}, right{1.0f};
+    volume.process(left.data(), right.data(), 1);
+    CHECK(left.front() == 0.0f);
+    CHECK(ListeningVolume{settings}.now() == Volume{64});
+}
+
 TEST_CASE("a volume that the settings cannot have counts as the nearest one")
 {
     juce::PropertySet settings;
