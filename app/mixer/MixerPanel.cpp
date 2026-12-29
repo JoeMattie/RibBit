@@ -1,5 +1,6 @@
 #include "MixerPanel.h"
 #include "../synth/ToText.h"
+#include "core/edit/EffectGoalCommands.h"
 #include "core/edit/MoveEffect.h"
 
 #include "EffectNames.h"
@@ -134,6 +135,8 @@ MixerPanel::MixerPanel(AppContext& contextToUse, mixer::ShelfPositions& position
         showEffect(place);
     };
     effectBar.onPreset = [this] { showPresets(!presets.isVisible()); };
+    effectBar.goalButton().beforeChoice = [this] { showSong(); };
+    effectBar.goalButton().onChoose = [this](int place, const EffectGoal& goal) { send(place, goal); };
     effectBar.onStepPreset = [this](int direction) { stepPreset(direction); };
     addChildComponent(presets);
     presets.onChange = [this] { presetHasChanged(); };
@@ -771,6 +774,14 @@ void MixerPanel::putIntoColumn(int place, const Effect& effect)
     const bool isThere = effectIn(context.editor.song(), place) == effect;
     if (hadKeyboard && isThere && cards[place]->isShowing()) // An armed note or a held grid can have refused it.
         cards[place]->grabKeyboardFocus();
+}
+
+void MixerPanel::send(int place, const EffectGoal& goal)
+{
+    // While a finger holds the grid, a second one must not change the song.
+    if (!context.workspace.isGridHeld() && !context.workspace.refusesWhileArmed())
+        context.workspace.change(setEffectGoal(place, goal));
+    showSong();
 }
 
 std::optional<mixer::EffectDrag::Grip> MixerPanel::gripOf(const juce::MouseEvent& press)
