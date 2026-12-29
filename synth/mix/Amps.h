@@ -19,7 +19,11 @@ struct AmpSliders {
     float mid;
     float treble;
     float volume; ///< In decibels.
+    float makeup; ///< In decibels too. It is where makeupFor() says, or on its way there.
 };
+
+/// How many decibels louder or quieter the amp has to be with this Gain, so that a sound stays as loud as it was.
+float makeupFor(float gain);
 
 /// What the sliders make of the parts of an amp.
 struct AmpKnobs {

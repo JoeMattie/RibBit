@@ -25,22 +25,14 @@ constexpr float coldness = 0.08f; // As a share of the level that counts as 0 dB
 constexpr float secondBias = 0.2f;
 constexpr double restSeconds = 0.2;
 
-/// How many decibels louder or quieter the amp has to be at each tenth of the way of Gain, so that a sound stays as
-/// loud as it was. This is the middle of what our own sounds need with the other sliders at 50% and the fader of their
-/// track at 60%.
+/// What makeupFor() says at each tenth of the way of Gain. This is the middle of what our own sounds need with the
+/// other sliders at 50% and the fader of their track at 60%.
 constexpr std::array<float, 11> makeup{20.8f, 14.2f, 8.9f, 4.0f, 0.4f, -2.2f, -4.1f, -5.3f, -6.2f, -6.9f, -7.3f};
 
 float gainOf(float decibels)
 {
     constexpr float octavesPerDecibel = 0.16609640f;
     return std::exp2(octavesPerDecibel * decibels);
-}
-
-float makeupAt(float gain)
-{
-    const float place = gain * static_cast<float>(makeup.size() - 1);
-    const auto before = std::min(static_cast<std::size_t>(place), makeup.size() - 2);
-    return std::lerp(makeup[before], makeup[before + 1], place - static_cast<float>(before));
 }
 
 /// How much a tone control lets through. The ear hears even steps this way, and at 0 a little is left.
@@ -51,21 +43,26 @@ float opened(float percent)
 }
 
 /// `awake` is 0 for a lane that rests, and 1 for the others.
-void raise(Lanes& loudest, std::span<const Lanes> amped, std::span<const Lanes> amounts, const Lanes& awake,
-    std::span<const AmpKnobs> knobs)
+void raise(Lanes& loudest, std::span<const Lanes> amped, std::span<const Lanes> amounts, const Lanes& awake)
 {
     Lanes most = loudest;
-    for (std::size_t frame = 0; frame < knobs.size(); ++frame) {
-        const float loudness = knobs[frame].loudness;
+    for (std::size_t frame = 0; frame < amped.size(); ++frame) {
         const Lanes amount = amounts[frame];
         const Lanes out = amped[frame];
         for (std::size_t lane = 0; lane < laneCount; ++lane)
-            most[lane] = std::max(most[lane], amount[lane] * awake[lane] * loudness * std::abs(out[lane]));
+            most[lane] = std::max(most[lane], amount[lane] * awake[lane] * std::abs(out[lane]));
     }
     loudest = most;
 }
 
 } // namespace
+
+float makeupFor(float gain)
+{
+    const float place = gain / 100 * static_cast<float>(makeup.size() - 1);
+    const auto before = std::min(static_cast<std::size_t>(place), makeup.size() - 2);
+    return std::lerp(makeup[before], makeup[before + 1], place - static_cast<float>(before));
+}
 
 AmpKnobs::AmpKnobs(const AmpSliders& sliders)
 {
@@ -85,7 +82,7 @@ AmpKnobs::AmpKnobs(const AmpSliders& sliders)
         *branch /= pull;
 
     thirdGain = 2.2f + 2 * gain;
-    loudness = gainOf(sliders.volume + makeupAt(gain));
+    loudness = gainOf(sliders.volume + sliders.makeup);
 }
 
 AmpRates::AmpRates(double sampleRate)
@@ -122,21 +119,28 @@ void Amps::letThrough(Stretch& stretch, std::span<const AmpKnobs> knobs, const A
         const std::span<Lanes> through = std::span(roomThrough).first(frames);
         higherRate.letThrough(heard, through, rates.momentsInFrame,
             [&](std::span<Lanes> moments) { glow(moments, knobsNow, rates); });
+        // What still rings in the loudspeaker keeps the loudness that it came with. A low note with all Gain would
+        // thump otherwise when Gain falls, because the loudness rises then.
+        for (std::size_t frame = 0; frame < frames; ++frame) {
+            Lanes louder = through[frame];
+            for (float& sample : louder)
+                sample *= knobsNow[frame].loudness;
+            through[frame] = louder;
+        }
         speaker.letThrough(through, rates.speaker);
 
         const Lanes awake = rests.awake(rates.framesOfRest);
         for (std::size_t frame = 0; frame < frames; ++frame) {
-            const float loudness = knobsNow[frame].loudness;
             const Lanes amount = stretch.amounts[start + frame];
             const Lanes clean = heard[frame];
             const Lanes amped = through[frame];
             Lanes result;
             for (std::size_t lane = 0; lane < laneCount; ++lane)
-                result[lane] = (1 - amount[lane]) * clean[lane] + amount[lane] * awake[lane] * loudness * amped[lane];
+                result[lane] = (1 - amount[lane]) * clean[lane] + amount[lane] * awake[lane] * amped[lane];
             stretch.sounds[start + frame] = result;
         }
         if (stretch.loudest != nullptr)
-            raise(*stretch.loudest, through, std::span(stretch.amounts).subspan(start, frames), awake, knobsNow);
+            raise(*stretch.loudest, through, std::span(stretch.amounts).subspan(start, frames), awake);
         start += frames;
     }
 }
