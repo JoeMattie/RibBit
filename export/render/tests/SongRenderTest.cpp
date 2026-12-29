@@ -504,7 +504,8 @@ TEST_CASE("a render has every sample of playback through a crusher, and waits on
 {
     const Song dry = shortNoteInLastBlock();
     Song song = dry;
-    constexpr Crusher rough{.bits = CrusherBits{1}, .rate = CrusherRate{2000}, .jitter = CrusherJitter{60}};
+    constexpr Crusher rough{.bits = CrusherBits{1}, .rate = CrusherRate{2000}, .jitter = CrusherJitter{60},
+        .cleanBass = CrusherBass{80}};
     SUBCASE("in the rack")
     {
         song.effects[0] = rough;

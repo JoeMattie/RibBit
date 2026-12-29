@@ -533,6 +533,8 @@ void FileWriter::writeEffect(const Crusher& crusher)
     whole("rate_hz", crusher.rate.value());
     whole("jitter", crusher.jitter.value());
     whole("tone", crusher.tone.value());
+    if (crusher.cleanBass)
+        whole("clean_bass", crusher.cleanBass->value());
     json.name("volume");
     json.number(crusher.volume.value() / 2.0);
     json.endObject();

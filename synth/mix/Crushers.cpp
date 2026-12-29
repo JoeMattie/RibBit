@@ -117,11 +117,12 @@ CrusherKnobs CrusherRates::knobsFor(int bits, int hertz, float jitter, float ton
 /// The two sides of a track take their samples at the same moments, or a sound in the middle would get wide.
 void Crushers::startAnew(std::size_t lane, const CrusherRates& rates)
 {
-    for (Ring* ring : {&past, &heldLater, &jumpsLater})
+    for (Ring* ring : {&past, &pastBass, &heldLater, &jumpsLater})
         for (Lanes& frame : *ring)
             frame[lane] = 0;
     for (Lanes* each : {&held, &loudest, &dulled, &still})
         (*each)[lane] = 0;
+    split.turnDown(lane, 0);
     if (rests.awake(rates.framesOfRest)[lane ^ 1] == 0) {
         untilNext[lane / trackSides] = 2; // The first one is the first sample of the sound.
         lateness[lane / trackSides] = 0;
@@ -163,6 +164,39 @@ void Crushers::takeNext(std::size_t track, const CrusherKnobs& knobs, const Crus
 
 // Where all lanes do the same, it works with copies, as in Tubes. So the compiler takes several of them at once.
 
+void Crushers::divide(std::span<const Lanes> sounds, std::span<const CrusherKnobs> knobs, Divided& divided)
+{
+    if (std::ranges::none_of(knobs, [](const CrusherKnobs& knob) { return knob.cleanBass != 0; })) {
+        split = {}; // What it still holds would be heard much later.
+        std::ranges::copy(sounds, divided.crushed.begin());
+        divided.bass.fill({});
+        return;
+    }
+    std::array<Lanes, mostFrames> shares;
+    std::array<BassSplit::Point, mostFrames> points;
+    for (std::size_t frame = 0; frame < knobs.size(); ++frame) {
+        shares[frame].fill(knobs[frame].cleanBass);
+        points[frame] = knobs[frame].split;
+    }
+    const std::size_t frames = sounds.size();
+    std::array<BassSplit::Parts, mostFrames> parts;
+    split.letThrough(sounds, std::span(shares).first(frames), std::span(points).first(frames),
+        std::span(parts).first(frames));
+    for (std::size_t frame = 0; frame < frames; ++frame) {
+        const Lanes sound = sounds[frame];
+        const BassSplit::Parts part = parts[frame];
+        const float share = knobs[frame].cleanBass;
+        Lanes crushed;
+        Lanes bass;
+        for (std::size_t lane = 0; lane < laneCount; ++lane) {
+            bass[lane] = share * part.bass[lane];
+            crushed[lane] = sound[lane] + share * (part.both[lane] - sound[lane]) - bass[lane];
+        }
+        divided.crushed[frame] = crushed;
+        divided.bass[frame] = bass;
+    }
+}
+
 void Crushers::letThrough(Stretch& stretch, std::span<const CrusherKnobs> knobs, const CrusherRates& rates)
 {
     for (std::size_t start = 0; start < knobs.size();) {
@@ -172,12 +206,16 @@ void Crushers::letThrough(Stretch& stretch, std::span<const CrusherKnobs> knobs,
             std::span(stretch.inside).subspan(start, most), heard, rates.framesOfRest,
             [&](std::size_t lane) { startAnew(lane, rates); });
         const Lanes awake = rests.awake(rates.framesOfRest);
+        Divided divided;
+        divide(std::span(heard).first(frames), knobs.subspan(start, frames), divided);
         for (std::size_t frame = 0; frame < frames; ++frame, ++now) {
             const CrusherKnobs knob = knobs[start + frame];
             const Lanes sound = heard[frame];
-            past[at(now)] = sound;
+            const Lanes toCrush = divided.crushed[frame];
+            past[at(now)] = toCrush;
+            pastBass[at(now)] = divided.bass[frame];
             for (std::size_t lane = 0; lane < laneCount; ++lane)
-                loudest[lane] = std::max(std::abs(sound[lane]), rates.louderLasts * loudest[lane]);
+                loudest[lane] = std::max(std::abs(toCrush[lane]), rates.louderLasts * loudest[lane]);
             for (std::size_t track = 0; track < untilNext.size(); ++track)
                 hold(track, knob, rates);
             heldLater[at(now + framesLate - 1)] = held;
@@ -185,7 +223,8 @@ void Crushers::letThrough(Stretch& stretch, std::span<const CrusherKnobs> knobs,
             const Lanes before = stretch.sounds[start + frame];
             const Lanes inside = stretch.inside[start + frame];
             const Lanes amount = stretch.amounts[start + frame];
-            const Lanes clean = past[at(now - framesLate)];
+            const Lanes uncrushed = past[at(now - framesLate)];
+            const Lanes bass = pastBass[at(now - framesLate)];
             const Lanes plain = heldLater[at(now)];
             const Lanes jumps = jumpsLater[at(now)];
             jumpsLater[at(now)] = {};
@@ -194,8 +233,9 @@ void Crushers::letThrough(Stretch& stretch, std::span<const CrusherKnobs> knobs,
                 const float crushed = plain[lane] + jumps[lane];
                 dulled[lane] = crushed + knob.dull * (dulled[lane] - crushed);
                 still[lane] += rates.stillStep * (dulled[lane] - still[lane]);
-                const float through = knob.gain * (dulled[lane] - still[lane]);
-                const float late = clean[lane] + amount[lane] * (through - clean[lane]);
+                const float through = knob.gain * (dulled[lane] - still[lane] + bass[lane]);
+                const float clean = uncrushed[lane] + bass[lane];
+                const float late = clean + amount[lane] * (through - clean);
                 const float mixed = sound[lane] + inside[lane] * (awake[lane] * late - sound[lane]);
                 result[lane] = inside[lane] != 0 ? mixed : before[lane];
             }

@@ -286,6 +286,7 @@ HeardCrusher asHeard(const Crusher& crusher)
         .rate = valueOf(crusher.rate),
         .jitter = valueOf(crusher.jitter),
         .tone = valueOf(crusher.tone),
+        .cleanBass = crusher.cleanBass ? valueOf(*crusher.cleanBass) : HeardValue{0},
         .volume = halvesOf(crusher.volume),
         .isOn = crusher.isOn};
 }

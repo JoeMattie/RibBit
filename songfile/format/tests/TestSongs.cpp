@@ -320,6 +320,7 @@ void fillAtRandom(Dice& dice, std::span<Effect> effects)
                 .rate = CrusherRate(dice.from(CrusherRate::lowest, CrusherRate::highest)),
                 .jitter = CrusherJitter(dice.from(CrusherJitter::lowest, CrusherJitter::highest)),
                 .tone = CrusherTone(dice.from(CrusherTone::lowest, CrusherTone::highest)),
+                .cleanBass = dice.oneIn(2) ? std::optional(CrusherBass(dice.from(60, 500))) : std::nullopt,
                 .volume = CrusherVolume(dice.from(CrusherVolume::lowest, CrusherVolume::highest)),
                 .isOn = dice.oneIn(2)};
         else
@@ -709,6 +710,7 @@ std::string songWithCrusher()
         "rate_hz": 11000,
         "jitter": 25,
         "tone": 35,
+        "clean_bass": 150,
         "volume": -4.5
       })");
 }

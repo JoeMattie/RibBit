@@ -12,7 +12,8 @@ namespace {
 
 constexpr Crusher rough{.bits = CrusherBits{2}, .rate = CrusherRate{2000}};
 constexpr Crusher coarsest{.bits = CrusherBits{1}, .rate = CrusherRate{1000}};
-constexpr Crusher nothingToCrush{.bits = CrusherBits{16}, .rate = CrusherRate{48000}};
+constexpr Crusher nothingToCrush{
+    .bits = CrusherBits{16}, .rate = CrusherRate{48000}, .cleanBass = CrusherBass{200}};
 
 constexpr int stepsToNextNote = 8;
 
@@ -85,7 +86,7 @@ TEST_CASE("the rests between the notes stay silent through a crusher, also at 1 
 
 TEST_CASE("each Play out of silence sounds the same through a crusher")
 {
-    constexpr Crusher shaky{.jitter = CrusherJitter{70}};
+    constexpr Crusher shaky{.jitter = CrusherJitter{70}, .cleanBass = CrusherBass{100}};
     Song song = notesThrough(shaky);
     SUBCASE("in the rack") {}
     SUBCASE("on Master") { song = onMaster(song, shaky); }

@@ -679,8 +679,8 @@ TEST_CASE("a song with a crusher opens, and is written back as it is")
     CHECK_FALSE(song.report.keepOriginal());
     CHECK(withoutAppVersion(textOfSong(song.song)) == withoutAppVersion(text));
     CHECK(song.song.effects[7]
-        == Effect{Crusher{
-            CrusherBits{6}, CrusherRate{11000}, CrusherJitter{25}, CrusherTone{35}, CrusherVolume{-9}, false}});
+        == Effect{Crusher{CrusherBits{6}, CrusherRate{11000}, CrusherJitter{25}, CrusherTone{35}, CrusherBass{150},
+            CrusherVolume{-9}, false}});
 }
 
 TEST_CASE("only a song with a crusher gets the number of that, also on Master")
@@ -728,6 +728,17 @@ TEST_CASE("each volume of a crusher comes back from the file as it was")
     }
 }
 
+TEST_CASE("the file of a crusher keeps Clean bass, and says nothing about it when it is off")
+{
+    Song song = opened(test::songWithCrusher()).song;
+    for (const std::optional<CrusherBass> bass :
+        {std::optional<CrusherBass>(), std::optional(CrusherBass{60}), std::optional(CrusherBass{500})}) {
+        song.effects[7] = Crusher{.cleanBass = bass};
+        CHECK(has(textOfSong(song), "clean_bass") == bass.has_value());
+        CHECK(opened(textOfSong(song)).song == song);
+    }
+}
+
 TEST_CASE("the settings of a crusher that another program has written wrong are repaired")
 {
     const Crusher good = std::get<Crusher>(opened(test::songWithCrusher()).song.effects[7]);
@@ -749,6 +760,8 @@ TEST_CASE("the settings of a crusher that another program has written wrong are 
     check("\"jitter\": 25", "\"jitter\": 101", "jitter",
         [](Crusher& crusher) { crusher.jitter = CrusherJitter{100}; });
     check("\"tone\": 35", "\"tone\": 101", "tone", [](Crusher& crusher) { crusher.tone = CrusherTone{100}; });
+    check("\"clean_bass\": 150", "\"clean_bass\": 20", "clean_bass",
+        [](Crusher& crusher) { crusher.cleanBass = CrusherBass{60}; });
     check("\"volume\": -4.5", "\"volume\": -13.0", "volume",
         [](Crusher& crusher) { crusher.volume = CrusherVolume{-24}; });
     check("\"on\": false", "\"on\": \"no\"", "on", [](Crusher& crusher) { crusher.isOn = true; });
@@ -771,6 +784,7 @@ TEST_CASE("a setting that a file lacks is as in a new crusher, and the report na
     check("\"rate_hz\": 11000,", {"FX 8: rate_hz missing"}, [&](Crusher& crusher) { crusher.rate = usual.rate; });
     check("\"jitter\": 25,", {"FX 8: jitter missing"}, [&](Crusher& crusher) { crusher.jitter = usual.jitter; });
     check("\"tone\": 35,", {"FX 8: tone missing"}, [&](Crusher& crusher) { crusher.tone = usual.tone; });
+    check("\"clean_bass\": 150,", {}, [&](Crusher& crusher) { crusher.cleanBass = usual.cleanBass; });
     check(",\n        \"volume\": -4.5", {"FX 8: volume missing"},
         [&](Crusher& crusher) { crusher.volume = usual.volume; });
     check("\"on\": false,", {}, [](Crusher& crusher) { crusher.isOn = true; });

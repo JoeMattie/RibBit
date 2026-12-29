@@ -822,6 +822,7 @@ TEST_CASE("nothing that happens to a crusher clicks")
          })},
         {"dark", turn([](Crusher& crusher) { crusher.tone = CrusherTone{0}; })},
         {"bright", turn([](Crusher& crusher) { crusher.tone = CrusherTone{100}; })},
+        {"clean bass", turn([](Crusher& crusher) { crusher.cleanBass = CrusherBass{200}; })},
         {"loud", turn([](Crusher& crusher) { crusher.volume = CrusherVolume{12}; })}, // The limiter leaves this alone.
         {"quiet", turn([](Crusher& crusher) { crusher.volume = CrusherVolume{CrusherVolume::lowest}; })},
         {"taken out", put(NoEffect{})},

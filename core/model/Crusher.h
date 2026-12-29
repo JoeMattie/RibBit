@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <optional>
 
 namespace iconsequence {
 
@@ -30,6 +31,9 @@ inline int nearestCrusherHertz(double hertz)
 using CrusherJitter = Bounded<struct CrusherJitterTag, 0, 100>;
 using CrusherTone = Bounded<struct CrusherToneTag, 0, 100>;
 
+/// In hertz.
+using CrusherBass = Bounded<struct CrusherBassTag, 60, 500>;
+
 /// In halves of a decibel.
 using CrusherVolume = Bounded<struct CrusherVolumeTag, -24, 48>;
 
@@ -40,6 +44,7 @@ struct Crusher {
     CrusherRate rate{8000};
     CrusherJitter jitter{0}; ///< Shakes the moments of the samples, so the false tones of Rate turn into a soft noise.
     CrusherTone tone{70};    ///< Takes the sharpest edge off the top. At 100, nothing of it.
+    std::optional<CrusherBass> cleanBass{}; ///< What lies below it goes past uncrushed. Empty when it is off.
     CrusherVolume volume{0}; ///< At 0, most sounds stay as loud as they were within 2 dB, whatever Bits says.
     bool isOn = true;
 

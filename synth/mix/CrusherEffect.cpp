@@ -28,7 +28,21 @@ void CrusherEffect::set(const HeardCrusher& wanted)
     openness.slides = openness.slides && !wasPlain;
     tone.follow(openness, way.framesOfMove());
     volume.follow(withinRange<CrusherVolume>(wanted.volume, 2), way.framesOfMove());
+    followBass(wanted.cleanBass);
     settled = knobsNow();
+}
+
+void CrusherEffect::followBass(HeardValue wanted)
+{
+    const bool isOn = wanted.now > 0 && !isPlain;
+    if (isOn) {
+        const float octaves = std::log2(withinRange<CrusherBass>(wanted).now);
+        if (cleanBass.isStill() && cleanBass.now() == 0)
+            splitOctaves.jumpTo(octaves);
+        else
+            splitOctaves.moveTo(octaves, way.framesOfMove());
+    }
+    cleanBass.moveTo(isOn ? 1.0f : 0.0f, way.framesOfMove());
 }
 
 void CrusherEffect::follow(const HeardCrusher& wanted, const Amounts& amounts)
@@ -50,8 +64,8 @@ void CrusherEffect::leave()
 
 void CrusherEffect::arrive()
 {
-    tone.arrive();
-    volume.arrive();
+    for (SmoothGain* value : {&tone, &volume, &cleanBass, &splitOctaves})
+        value->arrive();
     settled = knobsNow();
     way.arrive();
 }
@@ -61,15 +75,18 @@ CrusherKnobs CrusherEffect::knobsNow() const
     CrusherKnobs knobs = way.rates().knobsFor(bits, hertz, jitter, tone.now(), volume.now());
     if (isPlain)
         knobs.framesPerHold = 1; // At a high sample rate, there are more samples than the highest Rate takes.
+    knobs.cleanBass = cleanBass.now();
+    if (knobs.cleanBass != 0)
+        knobs.split = BassSplit::Point::at(splitOctaves.now(), way.rates().sampleRate);
     return knobs;
 }
 
 void CrusherEffect::letThrough(const TrackBlocks& tracks)
 {
     way.letThrough(tracks, [this] {
-        if (!tone.isStill() || !volume.isStill()) {
-            tone.next();
-            volume.next();
+        if (!tone.isStill() || !volume.isStill() || !cleanBass.isStill() || !splitOctaves.isStill()) {
+            for (SmoothGain* value : {&tone, &volume, &cleanBass, &splitOctaves})
+                value->next();
             settled = knobsNow();
         }
         return settled;

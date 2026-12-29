@@ -138,6 +138,7 @@ struct HeardCrusher {
     HeardValue rate;   ///< In hertz. The nearest of crusherHertz counts.
     HeardValue jitter; ///< In percent, as the next one.
     HeardValue tone;
+    HeardValue cleanBass{0}; ///< In hertz. 0 is off.
     HeardValue volume; ///< In decibels.
     bool isOn = true;
 

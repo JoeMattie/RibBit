@@ -146,7 +146,7 @@ TEST_CASE("a file has the same samples as playback when automation notes change 
     {
         song.effects[2] = Crusher{};
         song.tracks[1].sends[2] = Volume{100};
-        song.masterEffects[1] = Crusher{.bits = CrusherBits{12}};
+        song.masterEffects[1] = Crusher{.bits = CrusherBits{12}, .cleanBass = CrusherBass{150}};
         change(song, {2, 0}, {{"effect.3.crusher.rate_hz", 2000.0}, {"master.effect.2.crusher.tone", 20.0}});
         change(song, {2, 6}, {{"effect.3.crusher.rate_hz", 40000.0}, {"effect.3.crusher.bits", 9.0},
                               {"effect.3.crusher.jitter", 90.0},
