@@ -184,6 +184,12 @@ inline bool squashes(const HeardEffect& effect)
         || std::holds_alternative<HeardMaximizer>(effect);
 }
 
+/// Whether it is switched on and has a picture of how loud the sound is that goes into it.
+inline bool showsLoudnessIn(const HeardEffect& effect)
+{
+    return std::holds_alternative<HeardTubeDrive>(effect) && isSwitchedOn(effect);
+}
+
 /// Everything that the rack goes by.
 struct HeardRack {
     std::array<HeardEffect, effectPlaceCount> effects;

@@ -701,6 +701,38 @@ TEST_CASE("how far a gate is open goes to the screen only while it is watched, a
     CHECK(rig.engine.takeGateOpenings() == OpeningOfPlaces{});
 }
 
+TEST_CASE("how loud the sound is that goes into a Tube drive goes to the screen while it is watched, and ends with it")
+{
+    Editor editor;
+    REQUIRE(editor.apply(setSlot(0, {2, 0}, Note{})).ok());
+    REQUIRE(editor.apply(setEffect(3, TubeDrive{})).ok());
+    REQUIRE(editor.apply(setSend(2, 3, Volume{100})).ok());
+    REQUIRE(editor.apply(setMasterEffect(1, TubeDrive{})).ok());
+    const int ofFirstFour = firstPlaceOf(rackOfGroup(0)) + 2;
+    REQUIRE(editor.apply(setEffectAt(ofFirstFour, TubeDrive{})).ok());
+    Rig rig(editor);
+    rig.engine.play({0, 0});
+    rig.loudestOf(4800);
+    CHECK(rig.engine.takeLoudnessIn() == LoudnessIntoPlaces{});
+
+    rig.engine.watchLoudnessIn(true);
+    const std::size_t before = allocationsOnThisThread();
+    rig.engine.process(rig.left.data(), rig.right.data(), 480);
+    const LoudnessIntoPlaces first = rig.engine.takeLoudnessIn();
+    CHECK(allocationsOnThisThread() == before);
+    CHECK(first[3] > 0.01f);
+    CHECK(first[effectPlaceCount + 1] > 0.01f);
+    CHECK(first[static_cast<std::size_t>(ofFirstFour)] > 0.01f);
+    CHECK(std::ranges::count(first, 0.0f) == allEffectPlaceCount - 3);
+    CHECK(rig.engine.takeLoudnessIn() == first); // Another picture, before any new sound.
+
+    rig.engine.stop();
+    for (int second = 0; second < 6; ++second)
+        rig.loudestOf(48000);
+    rig.engine.takeLoudnessIn();
+    CHECK(rig.engine.takeLoudnessIn() == LoudnessIntoPlaces{});
+}
+
 TEST_CASE("the first picture after another song has opened shows nothing of the one before")
 {
     Editor editor;
@@ -710,26 +742,31 @@ TEST_CASE("the first picture after another song has opened shows nothing of the 
     REQUIRE(editor.apply(setSend(2, 3, Volume{100})).ok());
     REQUIRE(editor.apply(setSend(2, 4, Volume{100})).ok());
     REQUIRE(editor.apply(setMasterEffect(0, Gate{.threshold = GateThreshold{-60}})).ok());
+    REQUIRE(editor.apply(setMasterEffect(1, TubeDrive{})).ok());
     Rig rig(editor);
     rig.engine.watchReverbs(true);
     rig.engine.watchCompressors(true);
     rig.engine.watchGates(true);
+    rig.engine.watchLoudnessIn(true);
     rig.engine.play({0, 0});
     rig.loudestOf(4800);
     REQUIRE(rig.engine.takeReverbLoudness()[3] > 0);
     REQUIRE(rig.engine.takeSquash()[4] > 0);
     REQUIRE(rig.engine.takeGateOpenings()[effectPlaceCount] == 1);
+    REQUIRE(rig.engine.takeLoudnessIn()[effectPlaceCount + 1] > 0);
     rig.loudestOf(480);
 
     Editor other;
     REQUIRE(other.apply(setEffect(3, Reverb{})).ok());
     REQUIRE(other.apply(setEffect(4, Compressor{.threshold = CompressorThreshold{-36}})).ok());
     REQUIRE(other.apply(setMasterEffect(0, Gate{.threshold = GateThreshold{-60}})).ok());
+    REQUIRE(other.apply(setMasterEffect(1, TubeDrive{})).ok());
     rig.engine.setSong(other.snapshot());
     rig.loudestOf(480);
     CHECK(rig.engine.takeReverbLoudness() == LoudnessOfPlaces{});
     CHECK(rig.engine.takeSquash() == SquashOfPlaces{});
     CHECK(rig.engine.takeGateOpenings() == OpeningOfPlaces{});
+    CHECK(rig.engine.takeLoudnessIn() == LoudnessIntoPlaces{});
 }
 
 TEST_CASE("a slot can be heard while stopped, for one beat")

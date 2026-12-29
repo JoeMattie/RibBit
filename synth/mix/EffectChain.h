@@ -27,6 +27,7 @@ struct EffectsOnScreen {
     WatchedCompressor* compressor = nullptr;
     WatchedPlaces* reverbs = nullptr; ///< And amps.
     WatchedPlaces* gates = nullptr;
+    WatchedPlaces* loudnessIn = nullptr;
     WatchedSends* sends = nullptr;
 };
 
