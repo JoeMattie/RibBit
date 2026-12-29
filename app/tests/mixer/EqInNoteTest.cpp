@@ -77,26 +77,35 @@ TEST_CASE("each setting of each band goes into an armed note, and Undo takes it 
     using Setting = mixer::EffectSetting mixer::EqBandSettings::*;
     const std::vector<std::pair<const char*, Setting>> sliders{{"Freq", &mixer::EqBandSettings::frequency},
                                                                {"Gain", &mixer::EqBandSettings::gain},
-                                                               {"Q", &mixer::EqBandSettings::q}};
+                                                               {"Q", &mixer::EqBandSettings::q},
+                                                               {"Slope", &mixer::EqBandSettings::slope},
+                                                               {"Shift", &mixer::EqBandSettings::shift}};
+    Eq passes, shelves; // The only types with a Slope, and with a Shift.
+    for (auto& band : passes.bands)
+        band.type = EqBand::Type::highPass;
+    for (auto& band : shelves.bands)
+        band.type = EqBand::Type::lowShelf;
     for (int band = 1; band <= Eq::bandCount; ++band)
         for (const auto& [title, member] : sliders) {
             const auto& setting = mixer::eqBandSettings()[static_cast<std::size_t>(band - 1)].*member;
             CAPTURE(setting.id);
             constexpr bool isArmed = true;
             EqWithNote rig{{}, isArmed};
+            const Eq eq = juce::String{title} == "Slope" ? passes : juce::String{title} == "Shift" ? shelves : Eq{};
+            rig.change(eq);
             auto& box = rig.inHand(band, title);
             const int usual = box.amount();
             CHECK_FALSE(isPurple(box));
             FaderMouse{box}.turnWheel(1);
             rig.deliverChanges();
-            Effect moved = Eq{};
+            Effect moved = eq;
             setting.write(moved, usual + 1);
             const auto& control = *mixer::controlOf(moved, setting.id);
             const auto name = "effect.4.eq." + std::string{setting.id};
             CHECK(rig.changes() == ControlChanges{{name, control.stored(control.valueIn(moved).value())}});
             CHECK(box.amount() == usual + 1);
             CHECK(isPurple(box));
-            CHECK(rig.eq() == Eq{});
+            CHECK(rig.eq() == eq);
 
             rig.undo();
             CHECK(rig.changes().empty());

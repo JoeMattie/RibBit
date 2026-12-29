@@ -62,8 +62,10 @@ struct EffectKind {
     // on a pedal its glass opens the view.
     std::unique_ptr<LargeView> (*makeLargeView)(AppContext&) = nullptr;
     // For an effect with several bands. Its pedal shows one at a time, and has a slider before the others that chooses
-    // it. Each row then has one setting for each band, in their order.
+    // it. Each row then has one setting for each band, in their order. It can have a second one for each after these,
+    // if two take turns, as isShown() says.
     int bandCount = 0;
+    int bandOf(size_t placeInRow) const { return static_cast<int>(placeInRow) % bandCount; } // Both count from 0.
     int width = boxWidth;            // On the shelf.
     const char* shortName = nullptr; // For the head of its box and beside the sends, if the name is too long for these.
     // Null as long as it is only a box with rows.

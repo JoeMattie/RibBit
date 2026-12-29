@@ -657,9 +657,9 @@ std::vector<const EffectControl*> controlsOfOtherBands(const Effect& effect, int
     if (kind == nullptr) // A song can already have it, although there is no box for it yet.
         return found;
     for (const auto& row : kind->rows)
-        for (int band = 0; band < kind->bandCount; ++band)
-            if (const auto* control = controlOf(effect, row.settings[static_cast<size_t>(band)].id))
-                if (band != shownBand)
+        for (size_t place = 0; kind->bandCount > 0 && place < row.settings.size(); ++place)
+            if (const auto* control = controlOf(effect, row.settings[place].id))
+                if (kind->bandOf(place) != shownBand)
                     found.push_back(control);
     return found;
 }

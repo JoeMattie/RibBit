@@ -107,22 +107,22 @@ std::shared_ptr<const PedalDesign> boardEq()
     const juce::Point middleOfSwitch{26.0f, 26.0f}, middleOfLamp{7.0f, 8.0f};
     PedalDesign design{
         .body = PedalPicture{{eqbody_jpg, eqbody_jpgSize}, {eqbodymask_png, eqbodymask_pngSize}},
-        .cap = PedalPicture{{eqcapupright_png, eqcapupright_pngSize}, juce::Point{18.0f, 17.93f}},
+        .cap = PedalPicture{{eqcapupright_png, eqcapupright_pngSize}, juce::Point{18.0f, 18.05f}},
         .switchUp = PedalPicture{{eqswitchup_png, eqswitchup_pngSize}, middleOfSwitch},
         .switchPressed = PedalPicture{{eqswitchpressed_png, eqswitchpressed_pngSize}, middleOfSwitch},
         .lampOn = PedalPicture{{eqlampon_png, eqlampon_pngSize}, middleOfLamp},
         .lampOff = PedalPicture{{eqlampoff_png, eqlampoff_pngSize}, middleOfLamp},
         .place = {28, 113, 34, 16},
         .kind = {62, 113, 46, 16}, // Up to Edit. It moves on when the name of the place is longer.
-        .remove = {466, 28, 24, 24},
+        .remove = {526, 28, 24, 24},
         .onField = {34, 70, 76, 37},
         .onWord = {84, 87, 24, 16},
         .footSwitch = {56, 88},
         .lamp = {96, 79},
     };
-    constexpr int fieldWidth = 60;
-    for (int band = 0; band < Eq::bandCount; ++band) {
-        const juce::Rectangle field{166 + band * fieldWidth, 0, fieldWidth, 107};
+    constexpr int sliderCount = 6, fieldWidth = 60; // Band, and one for each row of eqRows().
+    for (int slider = 0; slider < sliderCount; ++slider) {
+        const juce::Rectangle field{166 + slider * fieldWidth, 0, fieldWidth, 107};
         const auto middle = static_cast<float>(field.getCentreX());
         design.sliders.push_back({.field = field,
                                   .lowest = {middle, 65.43f},

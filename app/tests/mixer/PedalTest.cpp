@@ -220,7 +220,7 @@ TEST_CASE("each control of a pedal has a field of its own, and its words fit")
             const auto& place = design->sliders.at(settings.empty() ? 0 : row++);
             for (size_t number = 0; number < settings.size(); ++number) {
                 const auto& setting = settings[number];
-                const int band = kind.bandCount > 0 ? static_cast<int>(number) : 0;
+                const int band = kind.bandCount > 0 ? kind.bandOf(number) : 0;
                 card.chooseBand(band);
                 if (!setting.isShown(effect))
                     continue;

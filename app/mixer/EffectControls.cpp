@@ -23,7 +23,7 @@ EffectControls::EffectControls(const EffectKind& kindToShow, const juce::String&
     size_t placeOnPedal = kind.bandCount > 0 ? 1 : 0;
     for (const auto& row : kind.rows) {
         for (size_t place = 0; place < row.settings.size(); ++place) {
-            const auto ofBand = kind.bandCount > 0 ? " Band " + juce::String(place + 1) : juce::String{};
+            const auto ofBand = kind.bandCount > 0 ? " Band " + juce::String(kind.bandOf(place) + 1) : juce::String{};
             add(row.settings[place], getTitle() + ofBand + " " + row.settings[place].name, placeOnPedal);
         }
         placeOnPedal += row.settings.empty() ? 0 : 1;
@@ -133,7 +133,8 @@ std::vector<ButtonOfSetting> EffectControls::rackButtons() const
 
 bool EffectControls::isInTurn(const EffectRow& row, const EffectSetting& setting) const
 {
-    return kind.bandCount > 0 ? &setting == &row.settings[static_cast<size_t>(band)] : setting.isShown(shown);
+    const auto place = static_cast<size_t>(&setting - row.settings.data());
+    return (kind.bandCount == 0 || kind.bandOf(place) == band) && setting.isShown(shown);
 }
 
 void EffectControls::chooseBand(int chosen)
@@ -189,6 +190,7 @@ void EffectControls::handOverKeyboard(const EffectRow& row, int firstBox)
         auto* box = sliders[next++];
         if (isInTurn(row, setting)) {
             box->showAmount(setting.read(shown)); // Before the keyboard comes, because a screen reader says it then.
+            box->setEnabled(setting.counts(shown)); // It takes no keyboard while it is grey.
             comes = box;
         } else if (box->hasKeyboardFocus(true)) {
             leaves = box;

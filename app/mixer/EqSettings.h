@@ -11,7 +11,8 @@ struct EqBandSettings {
 
 const std::array<EqBandSettings, Eq::bandCount>& eqBandSettings();
 
-// The same for the pedal, with all bands in each row. The names are shorter there. Slope and Shift are not on it yet.
+// The same for the pedal, with all bands in each row. Some words are shorter there. Slope and Shift share the last row:
+// a shelf shows its Shift, and any other type a Slope, which is grey without a pass.
 std::vector<EffectRow> eqRows();
 
 // So many steps of the box for Q further up, or down below 0.
