@@ -131,7 +131,6 @@ TEST_CASE("the name on a sign can be read wherever it stands on the glass, in ev
             }
 }
 
-
 TEST_CASE("a sign that goes dark soon after it lit stays lit until a third of a second is over")
 {
     GlassClock clock;
@@ -170,8 +169,11 @@ TEST_CASE("a sign that goes dark soon after it lit stays lit until a third of a 
         const int place = firstPlaceOf(Rack::tracks);
         const auto name = mixer::nameOfPlace(place);
         rig.change(setEffectAt(place, TrackFilter{.isOn = false}));
+        clock.advance(400); // FX 1 of a new song had a delay that was on, so the sign was lit until now.
+        rig.settle();
+        REQUIRE_FALSE(rig.isLit(place));
         bool isOn = false;
-        bool wasLit = rig.isLit(place);
+        bool wasLit = false;
         std::vector<double> litAt;
         for (int time = 0; time < 3000; time += 25) {
             const bool wanted = (time / 125) % 2 == 0;
