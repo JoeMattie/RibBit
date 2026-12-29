@@ -4,13 +4,13 @@ In this tutorial, you write a short phrase, clone its pattern, change the clone,
 
 RibBit opens with one song. If another song is open, choose **Song** and **New**. If RibBit asks whether to save changes, choose **Save** to keep them, **Don't save** to discard them, or **Cancel** to stay in the current song.
 
-![The RibBit main window from 0.1.0-test.58. The Pattern Grid is the top area with four rows of numbered columns, with chips that show the colours of notes and instruments, and the Note Grid is the middle area with 16 tracks and 32 steps with glass-topped notes and metal arp notes. At the top left, **Song** and **Save** are narrower, with **A** and **B** beside them and a green triangle on **A**. The two rows of controls are under it: Record, Track, All, Drag: Move, Velocity, Glide, Automation and Volume above, and the small keys field, Cut, Copy, Paste, Options, Shuffle %, Slower, Faster and Tempo below, with Mixer at the right and all four sliders equally long. The five-row left shelf is at the bottom left, with To start, Play, Loop, Undo, and Redo in its first row. The instrument row shows Lead with Metro and ½ Speed left of Edit, and the piano keyboard is at the bottom right. The test song Pond at midnight is open, with pattern 03 in the bottom row of column 5 chosen and the E-5 note at track 13, step 1 selected.](../images/main-window.png)
+![The RibBit main window from 0.1.0-test.59. The Pattern Grid is the top area with four rows of numbered columns, with chips that show the colours of notes and instruments, and the Note Grid is the middle area with 16 tracks and 32 steps with glass-topped notes and metal arp notes. At the top left, **Song** and **Save** are narrower, with **A** and **B** beside them. **A** has a green underline and no triangle, because the song is stopped. The two rows of controls are under it: Record, Track, All, Drag: Move, Velocity, Glide, Automation and Volume above, and the small keys field, Cut, Copy, Paste, Options, Shuffle %, Slower, Faster and Tempo below, with Mixer at the right and all four sliders equally long. The five-row left shelf is at the bottom left, with To start, Play, Loop, Undo, and Redo in its first row. The instrument row shows Lead with Metro and ½ Speed left of Edit, and the piano keyboard is at the bottom right. The test song Pond at midnight is open, with pattern 03 in the bottom row of column 5 chosen and the E-5 note at track 13, step 1 selected.](../images/main-window.png)
 
 ## 1. Find the Pattern Grid and the Note Grid
 
 The **Pattern Grid** is the upper grid. It has four rows, one for each group of four tracks, and numbered columns for the song. A new song has one blank pattern, 00, in the top row. It is selected, so its slot has a green frame. The rows below are empty. When you put a note on tracks 5 to 16, the pattern for it appears by itself.
 
-![The RibBit main window from 0.1.0-test.58 with a new song. The Pattern Grid has one numbered column, with pattern 00 in the top row chosen in green; the other rows and columns are empty. The Note Grid is empty, with the cursor on track 1, step 1. The top left has **Song** and **Save** narrower, with **A** and **B** beside them. The five-row left shelf is at the bottom left, the controls to its right, the instrument row shows Instrument 1 with Metro and ½ Speed left of Edit, and the piano keyboard is at the bottom right.](../images/new-song.png)
+![The RibBit main window from 0.1.0-test.59 with a new song. The Pattern Grid has one numbered column, with pattern 00 in the top row chosen in green; the other rows and columns are empty. The Note Grid is empty, with the cursor on track 1, step 1. The top left has **Song** and **Save** narrower, with **A** and **B** beside them. The five-row left shelf is at the bottom left, the controls to its right, the instrument row shows Instrument 1 with Metro and ½ Speed left of Edit, and the piano keyboard is at the bottom right.](../images/new-song.png)
 
 The **Note Grid** is below it. It shows the 32 steps and four tracks of the chosen pattern. Black lines separate tracks 1 to 4, 5 to 8, 9 to 12, and 13 to 16. The green frame marks the cursor and the selected slot. When a new song opens, the cursor is on track 1, step 1.
 
@@ -21,7 +21,7 @@ Under the **Note Grid** are the control rows. The left shelf is at the bottom le
 ## 2. Write a short phrase
 
 1. Click **Options** in the lower control row, right of **Paste**.
-2. Click **Auto step** so it lights up. Each note or stop moves the cursor one step to the right.
+2. Click **Auto step** so it lights up. Turn it on before you press any key: each note or stop then moves the cursor one step to the right. Without it, every key goes into the same slot.
 3. Click **Options** again to close the switches.
 4. Click a piano key at the bottom right. For example, click a white key near the middle of the keyboard. A note appears at the cursor on track 1, step 1, and the selected slot moves to step 2.
 5. Click three more piano keys to put notes on steps 2, 3, and 4. You hear each note as you press its key.
@@ -34,7 +34,7 @@ If a note is wrong, select its slot in the **Note Grid** and click another piano
 
 ## 3. Clone the pattern into a second column
 
-1. In the **Pattern Grid**, click pattern 00 in the top row so its green frame is on that pattern.
+1. In the **Pattern Grid**, click pattern 00 in the top row so its green frame is on that pattern. **CLONE** copies only the chosen pattern, not the whole column. To take the whole column first, click the number at the top of the column, such as 1; that selects all its patterns.
 2. Click **CLONE** beside the **Pattern Grid**.
 3. Click track 1, step 1 in the **Note Grid**.
 4. Click a different piano key to replace that note in the clone.

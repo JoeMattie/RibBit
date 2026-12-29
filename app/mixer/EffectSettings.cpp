@@ -417,6 +417,7 @@ EffectKind eq()
     kind.makeLargeView = [](AppContext& context) -> std::unique_ptr<LargeView> {
         return std::make_unique<EqView>(context);
     };
+    kind.behindEdit = "Frequency and Q of all bands"; // Each Gain has a slider on the pedal.
     return kind;
 }
 
