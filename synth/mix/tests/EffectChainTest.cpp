@@ -33,6 +33,7 @@ constexpr Compressor strong{.threshold = CompressorThreshold{-30}, .ratio = Comp
 constexpr TubeDrive dirty{.drive = TubeDriveAmount{80}};
 constexpr Fuzz torn{.drive = FuzzDrive{80}, .fuzz = FuzzAmount{60}};
 constexpr Gate atHalf{.threshold = GateThreshold{-6}, .hold = GateHold{GateHold::lowest}}; ///< Opens over about 0.4.
+constexpr Tremolo swaying{.steps = TremoloSteps{1}, .depth = TremoloDepth{100}, .shape = TremoloShape{100}};
 constexpr Maximizer calm{.loudness = MaximizerLoudness{0}}; ///< Lets everything here pass as it is, but late.
 constexpr Maximizer raised{.loudness = MaximizerLoudness{24}};
 constexpr int late = 144; ///< Each Maximizer, and 3 ms.
@@ -360,6 +361,7 @@ TEST_CASE("blocks of any size give the same sound")
     SUBCASE("with a tube drive") { first = dirty; }
     SUBCASE("with a fuzz") { first = torn; }
     SUBCASE("with a gate") { first = atHalf; }
+    SUBCASE("with a tremolo") { first = swaying; }
     const Sound whole = playWith(longestBlock);
     for (const int blockFrames : {1, 37, 100})
         CHECK((playWith(blockFrames) == whole));
@@ -399,6 +401,8 @@ TEST_CASE("nothing jumps when an effect comes, goes, is switched over or makes w
                                   atHalf,
                                   switchedOff(atHalf),
                                   Gate{.threshold = GateThreshold{0}}, // Nothing here opens it.
+                                  swaying,
+                                  switchedOff(swaying),
                                   calm,
                                   raised,
                                   switchedOff(raised)};

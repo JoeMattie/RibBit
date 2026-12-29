@@ -319,17 +319,18 @@ TEST_CASE("a render has every sample of playback through a compressor, and does 
     CHECK(sound != renderedLeft(dry, 48000));
 }
 
-TEST_CASE("a render has every sample of playback through a pumper, and is as long as without it")
+TEST_CASE("a render has every sample of playback through a pumper or a tremolo, and is as long as without it")
 {
     Song song = heldNoteSong(1000);
     const auto dry = renderedLeft(song, 48000);
     constexpr Pumper pumper{.steps = PumperSteps{2}, .depth = PumperDepth{100}};
-    SUBCASE("in the rack")
-    {
-        song.effects[0] = pumper;
-        song.tracks[0].sends[0] = Volume{100};
-    }
-    SUBCASE("on Master") { song.masterEffects[0] = pumper; }
+    constexpr Tremolo tremolo{.steps = TremoloSteps{3}, .shape = TremoloShape{50}};
+    song.tracks[0].sends[0] = Volume{100};
+    song.effects.fill(NoEffect{});
+    SUBCASE("a pumper in the rack") { song.effects[0] = pumper; }
+    SUBCASE("a pumper on Master") { song.masterEffects[0] = pumper; }
+    SUBCASE("a tremolo in the rack") { song.effects[0] = tremolo; }
+    SUBCASE("a tremolo on Master") { song.masterEffects[0] = tremolo; }
     song.shuffle = Shuffle{40};
     checkEndMatchesPlayback(song, 48000);
     const auto sound = renderedLeft(song, 48000);

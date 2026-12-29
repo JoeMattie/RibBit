@@ -538,6 +538,66 @@ TEST_CASE("nothing that happens to a pumper clicks, and it does not click by its
     }
 }
 
+TEST_CASE("nothing that happens to a tremolo clicks, and it does not click by itself")
+{
+    constexpr Tremolo strong{
+        .steps = TremoloSteps{1}, .depth = TremoloDepth{100}, .shape = TremoloShape{TremoloShape::highest}};
+    bool isOnMaster = false;
+    SUBCASE("in the rack") {}
+    SUBCASE("on Master") { isOnMaster = true; }
+    const auto placeIn = [=](Song& song) -> Effect& { return isOnMaster ? song.masterEffects[1] : song.effects[1]; };
+    Song song = songWithEchoes();
+    placeIn(song) = strong;
+    song.tracks[0].sends[1] = Volume{100};
+    const auto put = [&](const Effect& effect) { return edit([=](Song& edited) { placeIn(edited) = effect; }); };
+    const auto turn = [&](const std::function<void(Tremolo&)>& change) {
+        Tremolo tremolo = strong;
+        change(tremolo);
+        return put(tremolo);
+    };
+    const auto inTurn = [](const Change& first, double seconds, const Change& second) -> Change {
+        return [=](Tape& tape) {
+            first(tape);
+            tape.recordSeconds(seconds);
+            second(tape);
+        };
+    };
+    const Change off = turn([](Tremolo& tremolo) { tremolo.isOn = false; });
+    const Change stop = [](Tape& tape) { tape.player.stop(); };
+    const Change play = [](Tape& tape) { tape.player.play(startOfSong(tape.song)); };
+    const std::vector<Named> all{
+        {"nothing", [](Tape&) {}},
+        {"amount to 0", edit([](Song& edited) { edited.tracks[0].sends[1] = Volume{0}; })},
+        {"depth", turn([](Tremolo& tremolo) { tremolo.depth = TremoloDepth{0}; })},
+        {"shape", turn([](Tremolo& tremolo) { tremolo.shape = TremoloShape{0}; })},
+        {"stereo", turn([](Tremolo& tremolo) { tremolo.stereo = TremoloStereo{100}; })},
+        {"speed", turn([](Tremolo& tremolo) { tremolo.steps = TremoloSteps{7}; })},
+        {"without Sync", turn([](Tremolo& tremolo) { tremolo.sync = false; })},
+        {"taken out", put(NoEffect{})},
+        {"off and on", inTurn(off, 0.002, put(strong))},
+        {"off and on again later", inTurn(off, 0.05, put(strong))},
+        {"a filter instead", put(TrackFilter{.cutoff = Cutoff{400}})},
+        {"tempo", edit([](Song& edited) { edited.tempo = Tempo{93}; })},
+        {"shuffle", edit([](Song& edited) { edited.shuffle = Shuffle{70}; })},
+        {"a jump", [](Tape& tape) { tape.player.jumpTo({0, 11}); }},
+        {"Play again", play},
+        {"Stop", stop},
+        {"another song without a tremolo", [](Tape& tape) {
+             Song other = songWithEchoes();
+             other.identity = Identity();
+             tape.change(other);
+         }},
+    };
+    for (const int pitch : {60, 108}) {
+        CAPTURE(pitch);
+        for (const Named& each : all) {
+            CAPTURE(each.name);
+            CHECK(worstClick(song, each.change, pitch, true) < limit);
+            CHECK(worstClick(song, each.change, pitch) < limit); // While the song stands still.
+        }
+    }
+}
+
 TEST_CASE("nothing that happens to a gate clicks, and it does not click by itself")
 {
     constexpr Gate quick{.threshold = GateThreshold{-12},

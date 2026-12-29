@@ -115,7 +115,7 @@ TEST_CASE("every setting of the effects and every send changes on the first samp
         {"delay", "1"}, {"gate", "2"}, {"reverb", "3"}, {"eq", "4"}, {"compressor", "5"}, {"pumper", "6"},
         {"tube_drive", "7"}, {"filter", "8"}};
     for (const EffectControl& control : effectControls()) {
-        if (!places.contains(control.kind)) // The next test has all kinds.
+        if (!places.contains(control.kind)) // The next test has it on Master.
             continue;
         const std::string place = places.at(control.kind);
         const int now = control.valueIn(song.effects[std::stoul(place) - 1]).value();
@@ -136,7 +136,7 @@ TEST_CASE("every setting of the effects of Master changes on the first sample of
         Pumper{.speed = PumperSpeed{35}, .shape = PumperShape{20}, .shift = PumperShift{20}}, TrackFilter{},
         Maximizer{.loudness = MaximizerLoudness{40}},
         TubeDrive{.tone = TubeDriveTone{90}, .volume = TubeDriveVolume{6}}, Gate{},
-        Fuzz{.volume = FuzzVolume{6}}};
+        Tremolo{.speed = TremoloSpeed{35}, .shape = TremoloShape{60}}, Fuzz{.volume = FuzzVolume{6}}};
     int count = 0;
     int heard = 0;
     for (std::size_t number = 0; number < effects.size(); ++number) {
@@ -160,7 +160,7 @@ TEST_CASE("every setting of the effects of Master changes on the first sample of
         count += static_cast<int>(all.size());
     }
     CHECK(count == static_cast<int>(effectControlCount));
-    CHECK(heard == count - 2); // As in the rack.
+    CHECK(heard == count - 3); // As in the rack. A tremolo has two kinds of Speed, too.
 }
 
 TEST_CASE("every control of another oscillator changes in the same way, and a control of the whole sound changes for all")

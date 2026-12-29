@@ -73,6 +73,12 @@ Effect randomEffect(std::mt19937& dice)
         return Gate{GateThreshold{pick(dice, GateThreshold::lowest, GateThreshold::highest)},
             GateAttack{pick(dice, GateAttack::lowest, GateAttack::highest)},
             GateHold{pick(dice, GateHold::lowest, 300)}, GateRelease{pick(dice, GateRelease::lowest, 300)}};
+    if (pick(dice, 0, 3) == 0)
+        return Tremolo{pick(dice, 0, 1) == 1, TremoloSteps{pick(dice, TremoloSteps::lowest, TremoloSteps::highest)},
+            TremoloSpeed{pick(dice, TremoloSpeed::lowest, TremoloSpeed::highest)},
+            TremoloDepth{pick(dice, TremoloDepth::lowest, TremoloDepth::highest)},
+            TremoloShape{pick(dice, TremoloShape::lowest, TremoloShape::highest)},
+            TremoloStereo{pick(dice, TremoloStereo::lowest, TremoloStereo::highest)}};
     if (pick(dice, 0, 3) == 0) {
         Eq eq;
         for (EqBand& band : eq.bands)

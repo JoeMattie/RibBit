@@ -333,9 +333,9 @@ TEST_CASE("effects come and go while automation slides them just as they do at r
         effect.isOn = false;
         return effect;
     };
-    const std::vector<Effect> oneAfterTheOther{delay, off(delay), delay, NoEffect{}, filter, off(filter), filter, reverb,
-        off(reverb), reverb, filter, gate, off(gate), gate, filter, gate, tremolo, off(tremolo), tremolo, filter,
-        tremolo, delay, NoEffect{}, reverb, delay};
+    const std::vector<Effect> oneAfterTheOther{delay, off(delay), delay, NoEffect{}, filter, off(filter), filter,
+        reverb, off(reverb), reverb, filter, gate, off(gate), gate, filter, gate, tremolo, off(tremolo), tremolo,
+        filter, tremolo, delay, NoEffect{}, reverb, delay};
 
     // The slides stand still. So only their marks make a difference, if anything does.
     const auto wantedFor = [](const Song& song, bool slides) {
