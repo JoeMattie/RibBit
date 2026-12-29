@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/model/Column.h"
+#include "core/model/EffectGoals.h"
 #include "core/model/Effects.h"
 #include "core/model/Identity.h"
 #include "core/model/Instrument.h"
@@ -85,6 +86,7 @@ struct Song {
     std::array<TrackSettings, trackCount> tracks{};
     std::array<TrackGroupSettings, rowCount> trackGroups{}; ///< That of a track is at rowOf(track).
     EffectPlaces effects = usualEffects();
+    EffectGoals effectGoals{}; ///< Of the effects above. The commands are in core/edit/EffectGoalCommands.h.
     MasterPlaces masterEffects{}; ///< For all tracks and effects together, before the master volume.
     Volume masterVolume{100};
 

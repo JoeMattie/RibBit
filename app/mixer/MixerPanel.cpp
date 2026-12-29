@@ -1,9 +1,11 @@
 #include "MixerPanel.h"
 #include "../synth/ToText.h"
+#include "core/edit/EffectGoalCommands.h"
 #include "core/edit/MoveEffect.h"
 
 #include "EffectNames.h"
 #include "StepOfSong.h"
+#include "pedals/BeatGlow.h"
 
 namespace iconsequence {
 
@@ -133,6 +135,8 @@ MixerPanel::MixerPanel(AppContext& contextToUse, mixer::ShelfPositions& position
         showEffect(place);
     };
     effectBar.onPreset = [this] { showPresets(!presets.isVisible()); };
+    effectBar.goalButton().beforeChoice = [this] { showSong(); };
+    effectBar.goalButton().onChoose = [this](int place, const EffectGoal& goal) { send(place, goal); };
     effectBar.onStepPreset = [this](int direction) { stepPreset(direction); };
     addChildComponent(presets);
     presets.onChange = [this] { presetHasChanged(); };
@@ -772,6 +776,14 @@ void MixerPanel::putIntoStrip(int place, const Effect& effect)
         cards[place]->grabKeyboardFocus();
 }
 
+void MixerPanel::send(int place, const EffectGoal& goal)
+{
+    // While a finger holds the grid, a second one must not change the song.
+    if (!context.workspace.isGridHeld() && !context.workspace.refusesWhileArmed())
+        context.workspace.change(setEffectGoal(place, goal));
+    showSong();
+}
+
 std::optional<mixer::EffectDrag::Grip> MixerPanel::gripOf(const juce::MouseEvent& press)
 {
     using Grip = mixer::EffectDrag::Grip;
@@ -1077,8 +1089,8 @@ void MixerPanel::followReverbs(LiveEngine::Clock::time_point now)
             card->swimOn(seconds);
 }
 
-// The pictures of a pumper and the light of a tremolo go by the place in the song that is heard, and not by when the
-// mixer looks. So they jump with the song. When it stops, the pictures stay, and the light is full.
+// The pictures and the rings of a pumper and the light of a tremolo go by the place in the song that is heard, and not
+// by when the mixer looks. So they jump with the song. When it stops, the pictures stay, and all lights are full.
 void MixerPanel::followPlace(LiveEngine::Clock::time_point now)
 {
     // Also while none is in view, so that it is right at once when one comes.
@@ -1103,15 +1115,18 @@ void MixerPanel::followPlace(LiveEngine::Clock::time_point now)
                                      *playhead.place < static_cast<int>(song.order.size())
                                  ? playedStepCount(song, song.order[static_cast<size_t>(*playhead.place)])
                                  : stepCount;
+    const mixer::NeonLight::Way way{song.shuffle, direction, patternSteps};
+    const float beatGlow = stepNow ? mixer::glowOfBeat(*stepNow, way, mixer::secondsOfStep(context)) : 1.0f;
     for (int place = 0; place < cards.size(); ++place) {
         auto& card = *cards[place];
         if (!shelf.isInView(card))
             continue;
-        if (card.hasStereo())
+        if (card.hasStereo()) {
             card.danceTo(halfSteps);
+            card.glow(beatGlow);
+        }
         if (const auto* tremolo = std::get_if<Tremolo>(&effectIn(song, place)))
-            card.shine(neons[static_cast<size_t>(place)].next(
-                *tremolo, {song.shuffle, direction, patternSteps}, stepNow, now));
+            card.shine(neons[static_cast<size_t>(place)].next(*tremolo, way, stepNow, now));
     }
 }
 

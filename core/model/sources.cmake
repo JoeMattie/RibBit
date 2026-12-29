@@ -1,6 +1,7 @@
 set(sources
     Automation.cpp
     EffectControls.cpp
+    EffectGoals.cpp
     Identity.cpp
     Pattern.cpp
     Racks.cpp

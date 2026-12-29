@@ -73,8 +73,8 @@ jobs:
           [[ $COMMIT =~ ^[0-9a-f]{40}$ ]] || refuse "'$COMMIT' is not the full number of a commit, with 40 characters."
           [[ $(git cat-file -t "$COMMIT") == commit && -n $(git for-each-ref --contains "$COMMIT" refs/remotes/origin) ]] ||
             refuse "No branch here has a commit $COMMIT."
-          [[ -n $(git ls-tree "$COMMIT" .github/scripts/share_tests.py) ]] ||
-            refuse "Commit $COMMIT is too old: it has no .github/scripts/share_tests.py to share its tests among machines. Join main into its branch."
+          [[ -n $(git ls-tree "$COMMIT" .github/actions/windows-compiler/action.yml) ]] ||
+            refuse "Commit $COMMIT is too old: it has no .github/actions/windows-compiler to build its test programs on several machines. Join main into its branch."
 
           # GitHub refuses our tag at the end unless some branch has the same workflow files now.
           workflows=$(git rev-parse "$COMMIT:.github/workflows")

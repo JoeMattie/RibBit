@@ -1,11 +1,13 @@
 #include "../Contrast.h"
 #include "../HiddenWindow.h"
+#include "../ListsInside.h"
 #include "../Messages.h"
 #include "../OtherSkin.h"
 #include "../TimeGoesBy.h"
 #include "../controls/Rig.h"
 #include "EqRig.h"
 #include "InMadeUpTime.h"
+#include "core/edit/EffectGoalCommands.h"
 #include "core/model/Racks.h"
 #include "look/Skins.h"
 #include "mixer/EffectCard.h"
@@ -698,6 +700,79 @@ TEST_CASE("pictures of both names of an effect, in the list, in a tooltip and in
     page.setLookAndFeel(nullptr);
 }
 
+TEST_CASE("pictures of the row that says where an effect goes, beside the longest names, and of the list for it")
+{
+    AppLook look;
+    test::Rig rig;
+    PageView page{rig.model};
+    page.setLookAndFeel(&look.look); // Also while a list is open inside.
+    REQUIRE(rig.app.workspace.openSong(songForLargeViews()).ok());
+    const int last = firstPlaceOf(Rack::group4) + 3;
+    for (const auto& command : {setEffectAt(last, Pumper{}), setEffectAt(6, Reverb{}), setEffectGoal(6, ToEffect{1})})
+        REQUIRE(rig.app.workspace.change(command)); // The Pumper has the longest name of all effects.
+    buttonWithText(page, "Mixer").onClick();
+    auto& bar = partOf<mixer::EffectBar>(page);
+    const std::array sizes{juce::Point{960, 600}, juce::Point{1280, 800}};
+    const auto keep = [&](const juce::String& name) {
+        const auto size = juce::String(page.getWidth()) + "x" + juce::String(page.getHeight());
+        const auto picture = "goal-" + name + "-" + size;
+        keepToLookAt(page, picture + "-sharp", 2.0f);
+        keepToLookAt(bar, picture + "-row", 2.0f);
+    };
+    const auto keepInBothSizes = [&](const juce::String& name) {
+        test::letTimeGoBy(300);
+        for (const auto& size : sizes) {
+            page.setSize(size.x, size.y);
+            keep(name);
+        }
+    };
+    test::find<juce::Button>(page, "Next effect").onClick();
+    keepInBothSizes("reverb");
+    const auto& defaults = mixer::defaultPresetsFor(Reverb{});
+    const auto longest = std::ranges::find(defaults, "Thin and bright", &mixer::EffectPreset::name);
+    REQUIRE(longest != defaults.end());
+    auto& own = rig.app.ownEffects.of(Reverb{});
+    const auto choose = [&](const juce::String& name, Identity preset) {
+        REQUIRE(rig.app.workspace.change(chooseEffectPreset(1, longest->settings, preset)));
+        keepInBothSizes(name);
+        REQUIRE(rig.app.workspace.change(chooseEffectPreset(1, Reverb{.volume = Volume{33}}, preset)));
+        keepInBothSizes(name + "-changed");
+    };
+    choose("Thin and bright", std::get<Identity>(longest->id));
+    for (const std::string name :
+         {"My favourite chorus lead", "Countermelodies", "Electroencephalographically", // One word goes into one line.
+          "Electroacoustically", "Long tail for the last chorus and ending"}) {         // No name can be longer.
+        REQUIRE(own.save({{name, longest->settings}}));
+        const auto saved = std::ranges::find(own.all(), name, [](const auto& each) { return each.sound.name; });
+        choose(name, rig.app.ownEffects.pick(saved->number, longest->settings));
+    }
+    for (const auto& goal : {EffectGoal{ToMaster{}}, EffectGoal{ToEffect{0}}}) {
+        const juce::String name = placeOf(goal) ? "into-another" : "to-master";
+        REQUIRE(rig.app.workspace.change(setEffectGoal(1, goal)));
+        for (const auto& size : sizes) {
+            test::letTimeGoBy(300);
+            page.setSize(size.x, size.y);
+            auto& scaled = *page.getChildComponent(1); // It has the size of the page, whatever that of the window is.
+            juce::TooltipWindow tooltips{&scaled};
+            auto& button = bar.goalButton();
+            tooltips.displayTip(button.localPointToGlobal(button.getLocalBounds().getCentre()), button.getTooltip());
+            keep(name + "-tooltip");
+            tooltips.hideTip();
+            test::ListsInside lists{scaled};
+            button.onClick();
+            CHECK(lists.has("Send to Master")); // Without waiting, or JUCE closes the list of a test.
+            keep(name + "-list");
+            juce::PopupMenu::dismissAllActiveMenus();
+        }
+    }
+    test::find<juce::Button>(page, "Next effect").onClick();
+    keepInBothSizes("compressor");
+    test::find<juce::Button>(page, "Tracks 13-16 rack").onClick();
+    test::find<juce::Button>(page, "Show Tracks 13-16 FX 4 Dolphin Jumper (Pumper)").onClick();
+    keepInBothSizes("pumper-of-four-tracks");
+    page.setLookAndFeel(nullptr);
+}
+
 TEST_CASE("pictures of the pedal of the maximizer, alone and on the page")
 {
     AppLook look;
@@ -955,6 +1030,56 @@ TEST_CASE("pictures of the pump view while a song plays, then with Shift turned,
     REQUIRE(rig.app.workspace.change(setEffect(0, Pumper{.isOn = false})));
     playOn(6);
     CHECK(isOther(keep("off"), shifted));
+}
+
+TEST_CASE("pictures of the rings of a pumper on a beat and between two beats")
+{
+    AppLook look;
+    test::Rig rig;
+    PageView page{rig.model};
+    Song song = songForLargeViews();
+    song.effects = {Pumper{}, Compressor{}, Reverb{}};
+    REQUIRE(rig.app.workspace.openSong(song).ok());
+    page.setSize(1280, 800);
+    buttonWithText(page, "Mixer").onClick();
+    auto& pedal = test::find<mixer::EffectCard>(page, "FX 1");
+    const auto blueOf = [](mixer::EffectCard& card) {
+        const auto ring = card.createComponentSnapshot({350, 32, 45, 45});
+        int all = 0;
+        for (int x = 0; x < ring.getWidth(); ++x)
+            for (int y = 0; y < ring.getHeight(); ++y)
+                all += ring.getPixelAt(x, y).getBlue();
+        return all;
+    };
+    const auto blueWith = [&](float strength) {
+        mixer::EffectCard alone{1};
+        alone.setSize(pedal.getWidth(), pedal.getHeight());
+        alone.show(Pumper{});
+        alone.glow(strength);
+        return blueOf(alone);
+    };
+    const int bright = blueWith(0.95f), soft = blueWith(0.45f);
+    REQUIRE(soft < bright);
+    rig.app.workspace.togglePlay();
+    const auto playUntil = [&](const std::function<bool()>& isThere) {
+        for (int look = 0; look < 60 && !isThere(); ++look) {
+            rig.run(2400);
+            test::letTimeGoBy(50);
+        }
+        CHECK(isThere());
+    };
+    const auto keep = [&](const juce::String& moment) {
+        for (const auto& size : {juce::Point{960, 600}, juce::Point{1280, 800}}) {
+            page.setSize(size.x, size.y);
+            keepToLookAt(page, "pumper-rings-" + moment + "-" + juce::String(size.x) + "x" + juce::String(size.y),
+                         2.0f);
+        }
+        keepToLookAt(pedal, "pumper-rings-" + moment, 4.0f);
+    };
+    playUntil([&] { return blueOf(pedal) <= soft; });
+    keep("between-beats");
+    playUntil([&] { return blueOf(pedal) >= bright; });
+    keep("on-a-beat");
 }
 
 TEST_CASE("pictures of an EQ on the shelf, and of its large view with a band that a press on its point has chosen")

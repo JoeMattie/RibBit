@@ -12,6 +12,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <initializer_list>
+#include <span>
 #include <string>
 #include <variant>
 #include <vector>
@@ -358,6 +359,39 @@ TEST_CASE("an effect that is turned down or off adds no silence at the end")
     CHECK(exported(song).left == dry.left);
     song.effects[0] = Reverb{.volume = Volume{1}};
     CHECK(exported(song).left.size() > dry.left.size() + 44100);
+}
+
+TEST_CASE("a file has the same samples as playback when a reverb goes into a delay, also through one that is not heard")
+{
+    Song song = shortSong();
+    song.effects = {Delay{}, Delay{.volume = Volume{40}}, Reverb{}, Delay{.left = EchoSteps{5}}};
+    for (Volume& amount : song.tracks[0].sends)
+        amount = Volume{70};
+    song.effectGoals[2] = ToEffect{0};
+    const Sound without = exported(song);
+    song.effectGoals[0] = ToEffect{3};
+    SUBCASE("three that are heard") {}
+    SUBCASE("the middle one is off") { std::get<Delay>(song.effects[0]).isOn = false; }
+    SUBCASE("the middle one is turned down") { std::get<Delay>(song.effects[0]).volume = Volume{0}; }
+    const Sound file = exported(song);
+    const Sound live = playback(song, 30);
+    REQUIRE(file.left.size() <= live.left.size());
+    CHECK(std::ranges::equal(file.left, std::span(live.left).first(file.left.size())));
+    CHECK(std::ranges::equal(file.right, std::span(live.right).first(file.right.size())));
+    CHECK(file.left != without.left);
+}
+
+TEST_CASE("a delay that is turned down adds no silence at the end, also when a reverb goes into it")
+{
+    Song song = shortSong();
+    song.effects = {Reverb{.length = ReverbLength{300}}, Delay{.repeats = Repeats{80}, .volume = Volume{0}}};
+    song.tracks[0].sends[0] = Volume{100};
+    const Sound toMaster = exported(song);
+    song.effectGoals[0] = ToEffect{1};
+    const Sound intoDelay = exported(song);
+    REQUIRE(intoDelay.left.size() == toMaster.left.size());
+    for (std::size_t frame = 0; frame < toMaster.left.size(); ++frame)
+        REQUIRE(intoDelay.left[frame] == doctest::Approx(toMaster.left[frame]).epsilon(1e-5).scale(1));
 }
 
 TEST_CASE("an effect on Master that is turned down or off adds no silence at the end")

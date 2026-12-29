@@ -244,6 +244,27 @@ bool isHeard(const Song& song, int place)
     });
 }
 
+/// Whether it goes into another effect, or another one into it.
+bool isInChain(const Song& song, int place)
+{
+    return rackOf(place) == Rack::tracks
+        && (placeOf(song.effectGoals[static_cast<std::size_t>(place)])
+            || std::ranges::any_of(song.effectGoals, [&](const EffectGoal& goal) { return placeOf(goal) == place; }));
+}
+
+/// Takes the effect away, so that it adds no silence at the end. In a chain it is only off, because the sounds of
+/// others go through it, and without it they would be added up in another order.
+void silence(Song& song, int place)
+{
+    Effect& effect = effectAt(song, place);
+    if (!isInChain(song, place))
+        effect = NoEffect{};
+    else if (auto* delay = std::get_if<Delay>(&effect))
+        delay->isOn = false;
+    else if (auto* reverb = std::get_if<Reverb>(&effect))
+        reverb->isOn = false;
+}
+
 Error because(std::string why)
 {
     return {ErrorKind::refused, std::move(why)};
@@ -274,7 +295,7 @@ Song withoutSilentTracks(Song song)
 {
     for (int place = 0; place < allEffectPlaceCount; ++place)
         if (!isHeard(song, place))
-            effectAt(song, place) = NoEffect{};
+            silence(song, place);
 
     // A pattern that stands in two rows can be silent in only one of them. So there is one of it for each way in which
     // its tracks are left out.
