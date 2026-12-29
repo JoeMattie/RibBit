@@ -37,7 +37,7 @@ float toneOf(std::size_t group, int frame)
 struct Groups {
     Groups() : effects(sampleRate, blockFrames), buffers(blockFrames) {}
 
-    void play(const ChainPlaces& ofFirst, const ChainPlaces& ofLast, int blocks, bool firstSounds = true)
+    void play(const GroupPlaces& ofFirst, const GroupPlaces& ofLast, int blocks, bool firstSounds = true)
     {
         Song song;
         song.trackGroups[0].effects = ofFirst;
@@ -74,9 +74,9 @@ struct Groups {
 };
 
 /// What the first group should give: a chain that has had its sound from the start.
-Sound expectedOf(const ChainPlaces& ofFirst, int blocksBefore, int blocksWith, int blocksAfter)
+Sound expectedOf(const GroupPlaces& ofFirst, int blocksBefore, int blocksWith, int blocksAfter)
 {
-    EffectChain chain(sampleRate, blockFrames, Limiter::ceiling);
+    EffectChain chain(sampleRate, blockFrames, Limiter::ceiling, Rack::group1);
     chain.makeRoomFor(ofFirst);
     Sound left(static_cast<std::size_t>((blocksBefore + blocksWith + blocksAfter) * blockFrames)), right;
     for (std::size_t frame = 0; frame < left.size(); ++frame)
@@ -85,7 +85,7 @@ Sound expectedOf(const ChainPlaces& ofFirst, int blocksBefore, int blocksWith, i
     for (int block = 0; block < blocksBefore + blocksWith + blocksAfter; ++block) {
         const bool isThere = block >= blocksBefore && block < blocksBefore + blocksWith;
         chain.letThrough(StereoBlock{left, right}.part(block * blockFrames, blockFrames),
-            chainOf(isThere ? ofFirst : ChainPlaces{}), stepFrames);
+            chainOf(isThere ? ofFirst : GroupPlaces{}), stepFrames);
     }
     return left;
 }
@@ -100,7 +100,7 @@ TEST_CASE("an effect that comes to four tracks while they sound fades in as on M
     REQUIRE(kinds.size() == std::variant_size_v<Effect> - 1);
     for (const Effect& kind : kinds) {
         CAPTURE(kind.index());
-        const ChainPlaces effects{NoEffect{}, kind};
+        const GroupPlaces effects{NoEffect{}, kind};
         Groups groups;
         groups.play({}, {}, 40);
         groups.play(effects, {}, 80);
@@ -135,7 +135,7 @@ TEST_CASE("nothing clicks when a maximizer comes to four tracks that sound, or g
     };
     Groups plain;
     plain.play({}, {}, 200);
-    ChainPlaces before{}, ofLast{}, with{NoEffect{}, calm};
+    GroupPlaces before{}, ofLast{}, with{NoEffect{}, calm};
     int lateBefore = 0, lateWith = 144;
     SUBCASE("nothing") {}
     SUBCASE("nothing, and there is an EQ") { before = {Eq{}}; }

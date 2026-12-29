@@ -1,5 +1,6 @@
 #pragma once
 
+#include "../RackButton.h"
 #include "../SliderBox.h"
 #include "core/model/Effects.h"
 
@@ -17,7 +18,14 @@ public:
     virtual std::unique_ptr<SliderBox> boxFor(const juce::String& name, const SliderBox::Range&,
                                               std::function<juce::String(int)> textOf, size_t row) = 0;
 
+    // For a part that switches the whole effect, as this button does. The function says whether what moves by itself has
+    // to be there at once.
+    virtual void switchWith(RackButton&, std::function<bool()> /*showsLessMovement*/) {}
+
     virtual void show(const Effect&) = 0; // All boxes show it already.
+
+    // Right on the body, below the screen and all that is written on the pedal.
+    virtual void paintBelowScreen(juce::Graphics&) const {}
 
     // Something else can stand in this place from now on. What a hand still holds here was not meant for that.
     virtual void forgetInput() = 0;

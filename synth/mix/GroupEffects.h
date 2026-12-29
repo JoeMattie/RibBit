@@ -34,7 +34,7 @@ public:
 
     /// How many samples late the mix comes out with these effects. The group with the most Maximizers counts.
     int delayFrames(const HeardGroups& wanted) const;
-    static int mostDelayFrames(double sampleRate) { return EffectChain::mostDelayFrames(sampleRate); }
+    static int mostDelayFrames(double sampleRate) { return EffectChain::mostDelayFrames(sampleRate, Rack::group1); }
 
     /// First in each block. `tracks` are as they come out of the effects of the rack, and stay like that. `place` is as
     /// in EffectRack::filter().

@@ -201,7 +201,7 @@ TEST_CASE("an effect of a later version leaves its place for four tracks empty, 
     const std::string later =
         with(songWithGroupEffects(), numbered(groupEffectsVersion), numbered(songFile.version + 1));
     const OpenedSong song = opened(with(later, "\"kind\": \"filter\"", "\"kind\": \"shimmer\""));
-    ChainPlaces expected = opened(later).song.trackGroups[1].effects;
+    GroupPlaces expected = opened(later).song.trackGroups[1].effects;
     expected[0] = NoEffect{};
     CHECK(song.song.trackGroups[1].effects == expected);
     CHECK(song.report.losesParts);
@@ -212,9 +212,9 @@ TEST_CASE("an effect of a later version leaves its place for four tracks empty, 
 TEST_CASE("effects for four tracks that another program has written wrong are repaired")
 {
     const std::string text = songWithGroupEffects();
-    const ChainPlaces good = opened(text).song.trackGroups[1].effects;
+    const GroupPlaces good = opened(text).song.trackGroups[1].effects;
     const OpenedSong place = opened(with(text, "\"place\": 4", "\"place\": 5"));
-    CHECK(place.song.trackGroups[1].effects == ChainPlaces{good[0]});
+    CHECK(place.song.trackGroups[1].effects == GroupPlaces{good[0]});
     CHECK(place.report.keepOriginal());
     const OpenedSong setting = opened(with(text, "\"cutoff\": 1234", "\"cutoff\": 0"));
     CHECK(std::get<TrackFilter>(setting.song.trackGroups[1].effects[0]).cutoff == Cutoff{Cutoff::lowest});

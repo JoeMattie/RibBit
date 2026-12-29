@@ -248,7 +248,7 @@ std::tuple<int, int, int, int, std::size_t> placeOf(const std::optional<ControlN
     if (name->owner == Owner::groupEffect)
         return {kindOfOwner(name->owner), name->group * tracksInPattern, 1 + name->number, last, inOwner};
     if (name->owner == Owner::trackGroup)
-        return {kindOfOwner(name->owner), name->number * tracksInPattern, 2 + chainPlaceCount, last, inOwner};
+        return {kindOfOwner(name->owner), name->number * tracksInPattern, 2 + groupPlaceCount, last, inOwner};
     const auto section = info ? synthpage::sectionFromLeft(*info) : last;
     const auto oscillator = info && info->ofWholeSound ? 0 : name->oscillator;
     return {kindOfOwner(name->owner), name->number, oscillator, section, inOwner};

@@ -12,7 +12,7 @@ namespace iconsequence {
 
 namespace {
 
-bool hasEffect(const HeardChain& chain)
+bool hasEffect(HeardChain chain)
 {
     return std::ranges::any_of(
         chain, [](const HeardEffect& effect) { return !std::holds_alternative<NoEffect>(effect); });

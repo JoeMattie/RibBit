@@ -60,8 +60,17 @@ StereoArt stereoArt(const PedalLetters& letters)
 {
     using namespace PedalData;
     return {.letters = letters,
-            .dial = PedalPicture{{pumperdiallit_png, pumperdiallit_pngSize}},
-            .pad = PedalPicture{{pumperpadlit_png, pumperpadlit_pngSize}},
+            .dials = {PedalPicture{{pumperdialout_jpg, pumperdialout_jpgSize},
+                                   {pumperdialoutmask_png, pumperdialoutmask_pngSize}},
+                      PedalPicture{{pumperdialhalfout_jpg, pumperdialhalfout_jpgSize},
+                                   {pumperdialhalfoutmask_png, pumperdialhalfoutmask_pngSize}},
+                      PedalPicture{{pumperdialhalfin_jpg, pumperdialhalfin_jpgSize},
+                                   {pumperdialhalfinmask_png, pumperdialhalfinmask_pngSize}},
+                      std::nullopt,
+                      PedalPicture{{pumperdialdeep_jpg, pumperdialdeep_jpgSize},
+                                   {pumperdialdeepmask_png, pumperdialdeepmask_pngSize}}},
+            .ringOfDial = PedalPicture{{pumperdiallit_png, pumperdiallit_pngSize}},
+            .ringOfPad = PedalPicture{{pumperpadlit_png, pumperpadlit_pngSize}},
             .heldSides = {PedalPicture{{pumperpadright_png, pumperpadright_pngSize}},
                           PedalPicture{{pumperpaddown_png, pumperpaddown_pngSize}},
                           PedalPicture{{pumperpadleft_png, pumperpadleft_pngSize}},
@@ -97,16 +106,12 @@ std::shared_ptr<const PedalDesign> stereoPumper()
         return design;
 
     using namespace PedalData;
-    // On is a flat button here. Its light is the lamp, and it does not move.
-    const PedalPicture onDark{{pumperondark_png, pumperondark_pngSize}};
+    // On is a flat key here, on the body. Its light is the lamp, and it does not move. The dial does the same.
     const juce::Rectangle on{34, 85, 50, 14}, sync{366, 85, 50, 14};
     const PedalLetters onGlass{.colour = juce::Colour{0xfff0f4f6}};
     PedalDesign design{
         .body = PedalPicture{{pumperbody_jpg, pumperbody_jpgSize}, {pumperbodymask_png, pumperbodymask_pngSize}},
-        .switchUp = onDark,
-        .switchPressed = onDark,
         .lampOn = PedalPicture{{pumperonlit_png, pumperonlit_pngSize}},
-        .lampOff = onDark,
         .buttonOn = PedalPicture{{pumpersynclit_png, pumpersynclit_pngSize}},
         .buttonOff = PedalPicture{{pumpersyncdark_png, pumpersyncdark_pngSize}},
         .letters = {.colour = onGlass.colour, .edge = juce::Colours::transparentBlack}, // On keys of one colour.

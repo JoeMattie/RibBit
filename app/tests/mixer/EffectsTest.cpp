@@ -1192,8 +1192,8 @@ TEST_CASE("every box lies in its part of the mixer, and none covers another")
     // Each track has a fader, a number, MUTE and SOLO beside its sends. Four tracks together have the same beside their
     // places, and Master the first two and its places. The name of each place leads to its effect, because not all of
     // them are in view, and the names of these five strips to their racks.
-    constexpr int inTracks = trackCount * (effectPlaceCount + 4), inGroups = rowCount * (chainPlaceCount + 4);
-    CHECK(check(rig.board()) == inTracks + inGroups + 2 + chainPlaceCount + effectPlaceCount + rowCount + 1);
+    constexpr int inTracks = trackCount * (effectPlaceCount + 4), inGroups = rowCount * (groupPlaceCount + 4);
+    CHECK(check(rig.board()) == inTracks + inGroups + 2 + masterPlaceCount + effectPlaceCount + rowCount + 1);
     // A delay with a glass, a reverb with Sync and a glass, a fuzz, a tremolo with Sync, a filter with three types and
     // a glass, a tube drive, a gate, and a compressor with its glass and Edit. Each has On and Remove.
     auto& allOnShelf = *test::find<mixer::EffectCard>(*rig.panel, "FX 1").getParentComponent();
