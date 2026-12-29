@@ -195,6 +195,7 @@ TEST_CASE("each Play out of silence sounds the same with effects on Master")
         effects[3] = Compressor{.threshold = CompressorThreshold{-36}, .release = CompressorRelease{2000}};
     }
     SUBCASE("a tube drive") { effects[3] = TubeDrive{.drive = TubeDriveAmount{80}}; }
+    SUBCASE("a gate") { effects[3] = Gate{.threshold = GateThreshold{-40}, .attack = GateAttack{100}}; }
     Rig rig(withMaster(songWithNotes(50), effects));
     const Sound first = played(rig.engine);
     rig.engine.stop();

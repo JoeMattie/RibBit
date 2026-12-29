@@ -178,6 +178,24 @@ TEST_CASE("an effect that is off or at Volume 0 is in the file when a note turns
     CHECK(file.left.size() > without.left.size() + framesInStep); // The echoes ring on.
 }
 
+TEST_CASE("a file has the same samples as playback while Threshold of a gate slides past the sound")
+{
+    Song song = onlyTrackOne();
+    song.tracks[0].volume = Volume{20}; // So it is at about -14 dB.
+    song.tracks[0].sends[4] = Volume{100};
+    song.effects[4] = Gate{.threshold = GateThreshold{-40}};
+    const Sound without = playback(song);
+    change(song, {2, 0}, {{"effect.5.gate.threshold", -40.0}});
+    change(song, {2, 6}, {{"effect.5.gate.threshold", 0.0}});
+    song.patterns[0].automation[{2, 6}].glide = true;
+
+    const Sound played = playback(song);
+    CHECK(loudest(played, 2, 3) == loudest(without, 2, 3));
+    CHECK(loudest(without, 6, 7) > 0.01f);
+    CHECK(loudest(played, 6, 7) == 0.0f); // Without Glide, the door would still be open on step 7.
+    CHECK(startsWith(exported(song), played));
+}
+
 TEST_CASE("a part of a song sounds as it does in the whole song")
 {
     Song song = twoColumns();

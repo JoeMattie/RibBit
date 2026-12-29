@@ -77,7 +77,7 @@ juce::Colour colourOfEmptySlot(int place)
 {
     constexpr int columnsOfOneShade = 4;
     const bool isBright = place / columnsOfOneShade % 2 == 0;
-    return isBright ? look::colour::divider : look::colour::control.interpolatedWith(look::colour::panel, 0.4f);
+    return isBright ? look::colour::slotBright : look::colour::slotDark;
 }
 
 juce::String describe(const SlotFace& face)
