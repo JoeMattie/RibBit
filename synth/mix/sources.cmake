@@ -1,9 +1,11 @@
 set(sources
     AmpEffect.cpp
     Amps.cpp
+    BassSplit.cpp
     CompressorEffect.cpp
     DelayEffect.cpp
     Duck.cpp
+    DucksByNotes.cpp
     EffectChain.cpp
     EffectRack.cpp
     EffectWays.cpp
@@ -31,6 +33,7 @@ set(sources
     ReverbEffect.cpp
     RoundsInSong.cpp
     TremoloEffect.cpp
+    TapeWobble.cpp
     TubeDriveEffect.cpp
     Tubes.cpp
     WatchedPieces.cpp
@@ -41,6 +44,7 @@ set(sources
 
 set(tests
     tests/AmpEffectTest.cpp
+    tests/BassSplitTest.cpp
     tests/CompressorEffectTest.cpp
     tests/DelayEffectTest.cpp
     tests/DuckTest.cpp

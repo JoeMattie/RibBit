@@ -69,7 +69,7 @@ public:
         HeardGroups groupEffects;
         HeardMaster masterEffects;
     };
-    const Mix& mix() const { return heardMix.mix; }
+    const Mix& mix() const { return heardMix.front().mix; }
 
     /// The same as it will be when the step after this one begins. Only while playing. Faders and effects take a moment
     /// to get to a new setting, or they would click. So they set out with this a moment before the step, and its notes
@@ -183,8 +183,9 @@ private:
         std::array<TrackSettings, trackCount> switches{};
         std::array<TrackGroupSettings, rowCount> switchesOfGroups{};
     };
-    MixWithSwitches heardMix;
-    std::vector<MixWithSwitches> comingMix; ///< The one from mixOfNextStep(). Not in here, or a player gets too large.
+    // One of each. They have every setting of every effect in them, so inside of here a player would get too large.
+    std::vector<MixWithSwitches> heardMix;
+    std::vector<MixWithSwitches> comingMix; ///< The one from mixOfNextStep().
 };
 
 } // namespace iconsequence

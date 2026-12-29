@@ -1,11 +1,12 @@
 #pragma once
 
+#include "core/model/StepLength.h"
 #include "core/support/Bounded.h"
 
 namespace iconsequence {
 
-/// A wave goes from loud to quiet and back. This many steps of the song.
-using TremoloSteps = Bounded<struct TremoloStepsTag, 1, 16>;
+/// A wave goes from loud to quiet and back. It takes this long.
+using TremoloSteps = StepLength;
 
 /// Waves in ten seconds, so 50 is 5 Hz.
 using TremoloSpeed = Bounded<struct TremoloSpeedTag, 5, 200>;

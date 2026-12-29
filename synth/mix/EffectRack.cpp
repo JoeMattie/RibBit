@@ -121,7 +121,7 @@ void EffectRack::Passage::follow(
     followIfWanted<HeardEq>(eq, wanted, amounts);
     followIfWanted<HeardCompressor>(compressor, wanted, amounts);
     followIfWanted<HeardTubeDrive>(tubeDrive, wanted, amounts);
-    followIfWanted<HeardPumper>(pumper, wanted, amounts);
+    followIfWanted<HeardPumper>(pumper, wanted, amounts, stepFrames);
     followIfWanted<HeardGate>(gate, wanted, amounts);
     followIfWanted<HeardTremolo>(tremolo, wanted, amounts, stepFrames);
     followIfWanted<HeardAmp>(amp, wanted, amounts);
@@ -143,6 +143,9 @@ bool EffectRack::Passage::arriveInSilence(bool isQuiet)
     arriveIfQuiet(compressor);
     isQuiet = isQuiet && tubeDrive.isSilent();
     arriveIfQuiet(tubeDrive);
+    isQuiet = isQuiet && pumper.isSilent();
+    if (isQuiet)
+        pumper.startAfresh();
     arriveIfQuiet(pumper);
     if (isQuiet)
         gate.startAfresh();
@@ -165,20 +168,22 @@ void EffectRack::Passage::letThrough(const TrackBlocks& tracks,
     WatchedRound* shownRound,
     const Sidechains& sidechains)
 {
-    // While one of the two takes the place of the other, both sound for a moment. The picture gets only the new one.
-    filter.letThrough(tracks, eq.hasLeft() ? soundToScreen : SoundToScreen{});
-    eq.letThrough(tracks, filter.hasLeft() ? soundToScreen : SoundToScreen{});
+    // While one of these takes the place of another, both sound for a moment. The picture gets only the new one.
+    const auto toScreenUnless = [&](bool isAnotherIn) { return isAnotherIn ? SoundToScreen{} : soundToScreen; };
+    filter.letThrough(tracks, toScreenUnless(!eq.hasLeft() || !pumper.hasLeft()));
+    eq.letThrough(tracks, toScreenUnless(!filter.hasLeft() || !pumper.hasLeft()));
     compressor.letThrough(tracks, shown, watchedCompressor, sidechains);
     tubeDrive.letThrough(tracks);
-    pumper.letThrough(tracks, place, shown, shownRound);
+    pumper.letThrough(
+        tracks, place, shown, shownRound, sidechains, toScreenUnless(!filter.hasLeft() || !eq.hasLeft()));
     gate.letThrough(tracks, shownDoors);
     tremolo.letThrough(tracks, place);
     amp.letThrough(tracks, loudestOfAmp);
     fuzz.letThrough(tracks);
 }
 
-/// A pumper and a tremolo go by the song and not by the sound, so they stay as they are. A compressor goes by all
-/// tracks together. So where a group is quieter, it lets go a little, with its Release.
+/// A pumper and a tremolo go by the song or its notes and not by the sound, so their gain stays as it is. A compressor
+/// goes by all tracks together. So where a group is quieter, it lets go a little, with its Release.
 void EffectRack::Passage::turnDown(float gain, const std::array<float, rowCount>& groupGains)
 {
     std::array<float, trackCount> gains{};
@@ -188,6 +193,7 @@ void EffectRack::Passage::turnDown(float gain, const std::array<float, rowCount>
     eq.turnDown(gains);
     compressor.turnDown(gain);
     tubeDrive.turnDown(gains);
+    pumper.turnDown(gains);
     gate.turnDown(gains);
     amp.turnDown(gains);
     fuzz.turnDown(gains);
@@ -197,6 +203,7 @@ void EffectRack::Passage::forgetSound()
 {
     filter.turnDown({});
     eq.turnDown({});
+    pumper.turnDown({});
 }
 
 void EffectRack::addTo(StereoBlock out,
