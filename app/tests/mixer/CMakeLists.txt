@@ -2,8 +2,6 @@ iconsequence_app_test(mixer SOURCES
     ArmedNoteTest.cpp
     CompressorViewTest.cpp
     DelayViewTest.cpp
-    EffectBarTest.cpp
-    EffectShelfTest.cpp
     EffectsTest.cpp
     EqInNoteTest.cpp
     EqViewTest.cpp
@@ -14,7 +12,6 @@ iconsequence_app_test(mixer SOURCES
     LevelBlocksTest.cpp
     LevelMetersTest.cpp
     ListeningVolumeTest.cpp
-    MasterPlacesTest.cpp
     MixerButtonTest.cpp
     MovedByHandTest.cpp
     MovingFadersTest.cpp
@@ -30,4 +27,5 @@ iconsequence_app_test(mixer SOURCES
     StereoPumperTest.cpp
     TrackGroupsTest.cpp
     VolumeFaderTest.cpp
+    SLOW EffectBarTest.cpp EffectShelfTest.cpp MasterPlacesTest.cpp
     ALONE MixerPanelTest.cpp)
