@@ -5,7 +5,7 @@
 
 namespace iconsequence::mixer {
 
-// The sound that went into a delay in the last steps, as the ears got it. For each part of a step, it is known how loud
+// The sound that went into a delay or a reverb a short time ago, as the ears got it. It is known how loud each part of
 // it was. The parts go away from the sound as the time goes by, also after a stop, and also when the tempo changes.
 class SentHistory {
 public:
@@ -15,8 +15,10 @@ public:
         float left = 0, right = 0;
     };
 
-    static constexpr int partsInStep = 16;
-    static constexpr size_t partCount = 34 * partsInStep; // A little more than the picture shows.
+    enum class Unit { step, second }; // What all times here are counted in.
+    static constexpr int partsInStep = 16, partsInSecond = WatchedSends::piecesPerSecond;
+
+    explicit SentHistory(Unit);
 
     // See RunningPieces::next(). Sound says itself how long a step was. While none comes, a step takes the seconds that
     // one of the song takes now. Returns true when something has moved that can be seen.
@@ -25,21 +27,26 @@ public:
     // For when another song or another delay has come into view.
     void clear();
 
+    // Whether nothing can be seen of any sound.
+    bool isSilent() const { return isEmpty; }
+
     // The newest first. That one has only begun, and each of the others is one part older than the one before it.
     const std::deque<Loudness>& parts() const { return shown; }
-    // So many steps ago the newest one began.
-    float ageOfNewest() const { return static_cast<float>(partBegun) / partsInStep; }
+    // So long ago the newest one began.
+    float ageOfNewest() const { return static_cast<float>(partBegun) / static_cast<float>(partsInUnit()); }
 
-    // What went in so many steps ago.
-    Loudness at(float stepsAgo) const;
+    // What went in so long ago.
+    Loudness at(float ago) const;
+    // The same for a stretch of time. It has no steps from one part to the next.
+    Loudness loudestBetween(float ago, float longerAgo) const;
 
 private:
-    void add(const SentPiece&, double stepSeconds);
+    int partsInUnit() const { return unit == Unit::step ? partsInStep : partsInSecond; }
+    void add(const SentPiece&, double secondsOfUnit);
 
-    static constexpr double longestStep = 2 * 60.0 / Tempo::lowest / 4; // In seconds, at half speed.
-    RunningPieces<SentPiece> running{
-        static_cast<size_t>(longestStep * WatchedSends::piecesPerSecond) * partCount / partsInStep};
-    std::deque<Loudness> shown = std::deque<Loudness>(partCount);
+    Unit unit;
+    RunningPieces<SentPiece> running;
+    std::deque<Loudness> shown;
     double partBegun = 0; // How much of the newest one is over.
     bool isEmpty = true; // Of all that can be seen.
 };

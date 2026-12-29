@@ -1,0 +1,61 @@
+#include "RackChoice.h"
+
+namespace iconsequence::mixer {
+
+namespace {
+// Row by row, two in each. As long as there are no others, these two stand one above the other.
+constexpr std::array racksInRows{Rack::tracks, Rack::master};
+constexpr int rackCount = static_cast<int>(racksInRows.size());
+static_assert(racksInRows.size() == allRacks.size());
+constexpr int buttonsInRow = rackCount > 2 ? 2 : 1;
+constexpr int rowsOfButtons = (rackCount + buttonsInRow - 1) / buttonsInRow;
+constexpr int widthOfButton = 48, betweenButtons = 4;
+constexpr int groupOfRacks = 1; // Only tells screen readers that one of the buttons is on at a time.
+} // namespace
+
+RackChoice::RackChoice()
+{
+    setTitle("Racks of effects");
+    setFocusContainerType(FocusContainerType::focusContainer);
+    for (const auto rack : racksInRows) {
+        auto* button = buttons.add(new juce::TextButton(nameOf(rack)));
+        button->setTitle(nameOf(rack) + " rack");
+        button->setTooltip(rack == Rack::master ? "Shows the effects of Master. The whole song goes through them."
+                                                : "Shows " + nameOf(rack) + ", which tracks send to.");
+        button->setRadioGroupId(groupOfRacks, juce::dontSendNotification);
+        button->setMouseClickGrabsKeyboardFocus(false);
+        look::setSmallWords(*button);
+        button->onClick = [this, rack] { onChoose(rack); };
+        addAndMakeVisible(button);
+    }
+    show(chosen);
+}
+
+void RackChoice::show(Rack rack)
+{
+    chosen = rack;
+    for (int number = 0; number < rackCount; ++number)
+        buttons[number]->setToggleState(racksInRows[static_cast<size_t>(number)] == rack, juce::dontSendNotification);
+}
+
+void RackChoice::focusChosen()
+{
+    for (auto* button : buttons)
+        if (button->getToggleState())
+            button->grabKeyboardFocus();
+}
+
+int RackChoice::width()
+{
+    return buttonsInRow * (widthOfButton + betweenButtons) - betweenButtons;
+}
+
+void RackChoice::resized()
+{
+    const int step = (getHeight() + betweenButtons) / rowsOfButtons;
+    for (int number = 0; number < rackCount; ++number)
+        buttons[number]->setBounds(number % buttonsInRow * (widthOfButton + betweenButtons),
+                                   number / buttonsInRow * step, widthOfButton, step - betweenButtons);
+}
+
+} // namespace iconsequence::mixer

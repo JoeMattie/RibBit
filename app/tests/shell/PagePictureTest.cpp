@@ -186,6 +186,8 @@ TEST_CASE("pictures of the two rows of controls: the mixer closed and open, the 
     REQUIRE(workspace.change(setMasterEffect(0, Compressor{})));
     rig.deliverChanges();
     rig.keepInEverySize("rows-mixer-master");
+    workspace.undo(); // It has a button Edit of its own.
+    rig.deliverChanges();
     pressText(*rig.page, "Edit");
     rig.keepInEverySize("rows-synth-open");
     pressText(*rig.page, "Close");

@@ -1,6 +1,4 @@
 #include "EqCurve.h"
-#include "EqSettings.h"
-#include "PointInPlot.h"
 #include "synth/mix/EqDesign.h"
 
 #include <cmath>
@@ -169,13 +167,37 @@ EqBand EqCurve::movedBy(EqBand band, juce::Point<float> distance) const
         band.q = narrower(band.q, juce::roundToInt(-distance.y / dragForStepOfQ));
         return band;
     }
-    band.frequency = point::nearest<EqFrequency>(band.frequency.value() * plot().timesHigher(distance.x));
+    band.frequency = point::timesHigher(band.frequency, plot().timesHigher(distance.x));
     const double louder = plot().decibelsLouder(-distance.y);
     if (band.type == EqBand::Type::pass)
         band.q = point::nearest<EqQ>(band.q.value() * juce::Decibels::decibelsToGain(louder));
     else
         band.gain = point::nearest<EqGain>(band.gain.value() + 2 * louder);
     return band;
+}
+
+void EqCurve::stepBy(juce::Point<int> way)
+{
+    if (held)
+        return; // By a hand, which goes on from where it began.
+    beforeMove();
+    if (getParentComponent() == nullptr) // The EQ may be gone.
+        return;
+    const auto band = static_cast<size_t>(chosen);
+    const auto& rows = eqBandSettings()[band].amounts.rows;
+    const auto& frequency = rows[0].settings.front();
+    const auto& gainOrQ = rows[shown.bands[band].type == EqBand::Type::pass ? 2 : 1].settings.front();
+    const auto moved = point::stepped(point::stepped(shown, frequency, way.x), gainOrQ, way.y);
+    changeByStep(chosen, std::get<Eq>(moved).bands[band]);
+}
+
+void EqCurve::changeByStep(int band, const EqBand& changed)
+{
+    if (std::exchange(lastStepped, band) != band) {
+        onGrab(band); // Held for no time at all, it ends the step to undo before this one.
+        onLetGo();
+    }
+    change(band, changed);
 }
 
 void EqCurve::change(int band, const EqBand& changed)
@@ -231,7 +253,7 @@ void EqCurve::mouseDoubleClick(const juce::MouseEvent& event)
     if (changed.type == EqBand::Type::pass)
         return; // Its gain counts for nothing, and comes back with another type.
     changed.gain = EqGain{0};
-    lastTurned.reset(); // The wheel after this is another step to undo.
+    lastStepped.reset(); // The wheel after this is another step to undo.
     change(*band, changed);
 }
 
@@ -252,13 +274,9 @@ void EqCurve::mouseWheelMove(const juce::MouseEvent& event, const juce::MouseWhe
         return;
     const int band = underWheel->band;
     onTouch(band);
-    if (std::exchange(lastTurned, band) != band) {
-        onGrab(band); // Held for no time at all, it ends the step to undo before this one.
-        onLetGo();
-    }
     auto changed = shown.bands[static_cast<size_t>(band)];
     changed.q = narrower(changed.q, turned);
-    change(band, changed);
+    changeByStep(band, changed);
 }
 
 void EqCurve::workOut()
@@ -325,7 +343,7 @@ void EqCurve::paintPoint(juce::Graphics& g, int band) const
 {
     const auto middle = visiblePointOf(band);
     if (band == chosen)
-        point::drawRing(g, middle);
+        point::drawRing(g, middle, hasKeyboardFocus(false));
     drawBandNumber(g, band, middle, band == chosen);
     if (inNote[static_cast<size_t>(band)])
         point::drawInNote(g, middle);

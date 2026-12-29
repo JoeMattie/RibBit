@@ -81,6 +81,12 @@ Damping dampingFor(const Times& times, double highCut, double framesOfLength, do
     return damping;
 }
 
+/// A shorter reverb is a smaller room.
+double scaleFor(double milliseconds)
+{
+    return std::sqrt(milliseconds / ReverbLength::highest);
+}
+
 /// Lets each of them go into all of them, with the same strength, and changes nothing about the energy of the sum.
 void mix(Sixteen& values)
 {
@@ -287,7 +293,7 @@ void ReverbEffect::set(const HeardReverb& reverb, double newGap)
     const HeardReverb before = std::exchange(settings, reverb);
     gap = newGap;
     const double seconds = reverb.length.now / 1000.0;
-    const double scale = std::sqrt(static_cast<double>(reverb.length.now) / ReverbLength::highest);
+    const double scale = scaleFor(reverb.length.now);
     const Times times = timesFor(roundTimes, scale, 0, sampleRate);
     rounds.moveTo(times);
     // The first sound takes the shortest way in and the shortest round. Both are part of the gap, and with a shorter
@@ -430,6 +436,24 @@ void ReverbEffect::goRound(Sixteen& sounds, const Sixteen& comingIn)
     for (std::size_t n = 0; n < sounds.size(); ++n)
         sounds[n] = dampened[n] + signs[n] * comingIn[n];
     mix(sounds);
+}
+
+double decibelsLostPerSecond(const Reverb& reverb, double hertz, double sampleRate)
+{
+    const int milliseconds = reverb.length.value();
+    const Times times = timesFor(roundTimes, scaleFor(milliseconds), 0, sampleRate);
+    const Damping damping =
+        dampingFor(times, reverb.highCut.value(), sampleRate * milliseconds / 1000, sampleRate);
+    const double turn = std::cos(2 * std::numbers::pi * hertz / sampleRate);
+    double lost = 0;
+    double frames = 0;
+    for (std::size_t n = 0; n < times.size(); ++n) {
+        const double now = damping.shareOfNew[n];
+        const double old = damping.shareOfOld[n];
+        lost -= 10 * std::log10(now * now / (1 - 2 * old * turn + old * old));
+        frames += times[n];
+    }
+    return lost / frames * sampleRate;
 }
 
 } // namespace iconsequence

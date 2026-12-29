@@ -602,12 +602,12 @@ TEST_CASE("typing goes on while something else in the song changes")
     CHECK(rig.track(0) == 35);
 }
 
-TEST_CASE("every control has a name of its own and a tooltip, and all but the narrow faders have room for a finger")
+TEST_CASE("every control has a name of its own and a tooltip, and as much room for a finger as 21 strips leave")
 {
     MixerRig rig;
     juce::StringArray names;
     const auto check = [&](juce::Component& control, const juce::String& tooltip,
-                           int narrowest = look::size::touchTarget) {
+                           int narrowest) {
         CAPTURE(control.getTitle());
         CHECK(control.getTitle().isNotEmpty());
         CHECK_FALSE(names.contains(control.getTitle()));
@@ -620,14 +620,21 @@ TEST_CASE("every control has a name of its own and a tooltip, and all but the na
     juce::StringArray strips{"Master"};
     for (int track = 1; track <= trackCount; ++track)
         strips.add("Track " + juce::String(track));
+    for (const char* tracks : {"1-4", "5-8", "9-12", "13-16"})
+        strips.add("Tracks " + juce::String(tracks));
     for (const auto& strip : strips) {
-        constexpr int faderWidth = 21; // So that 16 tracks and the master stand beside the names of the effects.
-        check(rig.fader(strip), rig.fader(strip).getTooltip(), faderWidth);
-        check(rig.number(strip), rig.number(strip).getTooltip());
+        check(rig.fader(strip), rig.fader(strip).getTooltip(), 18);
+        check(rig.number(strip), rig.number(strip).getTooltip(), 36);
+        if (strip == "Master")
+            continue;
+        for (const char* name : {"mute", "solo"}) {
+            auto& button = rig.button(strip, name);
+            check(button, button.getTooltip(), 38);
+            CHECK(button.getHeight() >= 51);
+            CHECK(look::drawnPart(button).getWidth() == 36);
+            CHECK(look::drawnPart(button).getHeight() == look::size::touchTarget);
+        }
     }
-    for (int track = 1; track <= trackCount; ++track)
-        for (const char* name : {"mute", "solo"})
-            check(rig.button(track, name), rig.button(track, name).getTooltip());
     CHECK(rig.fader("Master").getTextFromValue(100) == "100%");
 }
 
@@ -636,6 +643,8 @@ TEST_CASE("the same height means the same volume on every fader")
     MixerRig rig;
     for (int track = 1; track <= trackCount; ++track)
         CHECK(rig.fader("Track " + juce::String(track)).travel() == rig.fader("Master").travel());
+    for (const char* tracks : {"1-4", "5-8", "9-12", "13-16"})
+        CHECK(rig.fader("Tracks " + juce::String(tracks)).travel() == rig.fader("Master").travel());
 }
 
 namespace {

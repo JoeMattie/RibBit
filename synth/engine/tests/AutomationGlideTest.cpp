@@ -251,7 +251,9 @@ TEST_CASE("a fader slides evenly, also near silence, and right after a jump")
     const std::vector<Way> ways{{"track.1.volume", 8, 2, 4, 28},
                                 {"master.volume", 8, 2, 4, 28},
                                 {"track.1.volume", 90, 10, 4, 11},
-                                {"master.volume", 20, 95, 4, 11}};
+                                {"master.volume", 20, 95, 4, 11},
+                                {"group.1.volume", 8, 2, 4, 28},
+                                {"group.1.volume", 90, 10, 4, 11}};
     for (const Way& way : ways) {
         CAPTURE(way.name);
         CAPTURE(way.from);
@@ -316,7 +318,8 @@ TEST_CASE("when the whole song starts over, everything begins as the song says, 
 TEST_CASE("a choice and a switch change on the step, also with Glide, and every other control of the note slides")
 {
     Song song = ringingSong();
-    AutomationNote note{.changes = {{"instrument.2.waveform", "pulse"}, {"track.1.mute", "on"}}, .glide = true};
+    AutomationNote note{.changes = {{"instrument.2.waveform", "pulse"}, {"track.1.mute", "on"}, {"group.2.mute", "on"}},
+                        .glide = true};
     song.patterns[0].automation[{0, 14}] = note;
     Song jumping = song;
     jumping.patterns[0].automation[{0, 14}].glide = false;
@@ -547,6 +550,7 @@ TEST_CASE("a setting of an effect on Master slides as in the rack")
     check(TrackFilter{}, "filter.cutoff", 200, 9000);
     check(Eq{}, "eq.band.3.gain", -18, 18);
     check(Pumper{}, "pumper.depth", 0, 100);
+    check(Tremolo{}, "tremolo.depth", 0, 100);
 }
 
 TEST_CASE("with Glide and shuffle, blocks of any size give the same samples")
