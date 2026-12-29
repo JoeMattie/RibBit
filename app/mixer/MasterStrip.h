@@ -19,7 +19,8 @@ public:
     void showPlaces(bool);
     bool showsPlaces() const { return places.getFirst()->isVisible(); }
     void focusPlace(int place); // They count as in PlaceOfEffect.h, here and below.
-    void forgetInput();         // The list that a plus has opened as well.
+    bool hasFocusAt(int place) const;
+    void forgetInput(); // The list that a plus has opened as well.
 
     std::function<void(int place)> onShowEffect = [](int) {};
     std::function<void(int place, const Effect&)> onPutIn;
