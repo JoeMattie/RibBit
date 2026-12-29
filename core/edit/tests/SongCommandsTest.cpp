@@ -1026,7 +1026,7 @@ TEST_CASE("a preset for another kind of effect, for an empty place or for no pla
     CHECK_FALSE(editor.check(chooseEffectPreset(0, Reverb{}, Identity{})).ok());
     CHECK_FALSE(editor.check(chooseEffectPreset(1, Delay{}, Identity{})).ok());
     CHECK_FALSE(editor.check(chooseEffectPreset(1, NoEffect{}, Identity{})).ok());
-    CHECK_FALSE(editor.check(chooseEffectPreset(effectPlaceCount, Delay{}, Identity{})).ok()); // Master has none yet.
+    CHECK_FALSE(editor.check(chooseEffectPreset(effectPlaceCount + 1, Delay{}, Identity{})).ok()); // Of Master.
     for (const int noPlace : {-1, allEffectPlaceCount})
         CHECK_FALSE(editor.check(chooseEffectPreset(noPlace, Delay{}, Identity{})).ok());
 }
@@ -1049,10 +1049,18 @@ TEST_CASE("an effect that is switched off keeps its settings, and an empty place
         CHECK_FALSE(editor.check(switchEffect(noPlace, true)).ok());
 }
 
-TEST_CASE("a new song has no effects on Master")
+TEST_CASE("a new song has an EQ on the first place of Master, which is on and flat, and nothing to undo or to save")
 {
-    CHECK(Editor().song().masterEffects == ChainPlaces{});
-    CHECK(ChainPlaces{}[0] == Effect{NoEffect{}});
+    const Editor editor;
+    CHECK(editor.song().masterEffects == ChainPlaces{Eq{}, NoEffect{}, NoEffect{}, NoEffect{}});
+    CHECK(Eq{}.isOn);
+    for (const EqBand& band : Eq{}.bands) {
+        CHECK(band.gain == EqGain{0});
+        CHECK(band.type != EqBand::Type::pass);
+    }
+    CHECK_FALSE(editor.canUndo());
+    CHECK_FALSE(editor.hasUnsavedChanges());
+    CHECK(Song{}.masterEffects == ChainPlaces{}); // As in the file of a song that says nothing about Master.
 }
 
 TEST_CASE("each effect on Master is set and switched by itself, and Undo brings back the one before")
@@ -1061,7 +1069,7 @@ TEST_CASE("each effect on Master is set and switched by itself, and Undo brings 
     const Song before = editor.song();
     const Compressor strong{.threshold = CompressorThreshold{-30}};
     REQUIRE(editor.apply(setMasterEffect(3, strong)).ok());
-    CHECK(editor.song().masterEffects == ChainPlaces{NoEffect{}, NoEffect{}, NoEffect{}, strong});
+    CHECK(editor.song().masterEffects == ChainPlaces{Eq{}, NoEffect{}, NoEffect{}, strong});
     CHECK(editor.song().effects == before.effects);
 
     Compressor off = strong;
@@ -1079,7 +1087,7 @@ TEST_CASE("each effect on Master is set and switched by itself, and Undo brings 
     CHECK(editor.song().effects == before.effects);
     CHECK(editor.undo()->label == "Effect");
 
-    CHECK_FALSE(editor.check(switchMasterEffect(0, true)).ok());
+    CHECK_FALSE(editor.check(switchMasterEffect(1, true)).ok()); // The place is empty.
     for (const int noPlace : {-1, chainPlaceCount}) {
         CHECK_FALSE(editor.check(setMasterEffect(noPlace, NoEffect{})).ok());
         CHECK_FALSE(editor.check(switchMasterEffect(noPlace, true)).ok());

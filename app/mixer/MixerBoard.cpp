@@ -67,7 +67,7 @@ MixerBoard::MixerBoard()
     for (const auto rack : allRacks)
         if (auto* places = placesOf(rack))
             places->onShowEffect = [this](int place) { onShowEffect(place); };
-    wayBack.setButtonText(wordsOfWayBack());
+    wayBack.setButtonText(juce::String::charToString(0x2039) + "  All FX"); // As on the page of a skin.
     wayBack.setTitle("Back to all effects");
     wayBack.setTooltip("Shows the sends to all effects again.");
     wayBack.setMouseClickGrabsKeyboardFocus(false);
@@ -127,12 +127,12 @@ void MixerBoard::showMeters(const MeterPlaces& places)
     master.showLevel(places.master);
 }
 
-void MixerBoard::showPicture(juce::Component& pictureToShow, int place, bool hasWayBack)
+void MixerBoard::showPicture(juce::Component& pictureToShow, int place)
 {
     picture = &pictureToShow;
     placeOfPicture = place;
     addAndMakeVisible(picture);
-    wayBack.setVisible(hasWayBack);
+    wayBack.setVisible(true);
     for (auto* track : tracks)
         track->showOnlySendTo(place);
     for (auto* group : groups)

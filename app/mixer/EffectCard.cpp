@@ -1,5 +1,4 @@
 #include "EffectCard.h"
-#include "LargeView.h"
 #include "PlaceOfEffect.h"
 #include "pedals/OceanReverb.h"
 #include "pedals/StereoPumper.h"
@@ -80,6 +79,7 @@ EffectCard::EffectCard(int place)
         auto* each = controls.add(new EffectControls(kind, getName() + " " + kind.name));
         if (whatGoesThrough.isNotEmpty())
             each->setNote(whatGoesThrough);
+        each->onChooseBand = [this](int band) { onChooseBand(band); };
         addChildComponent(each);
     }
     on.setTitle(getName() + " " + onButton().name);
@@ -117,6 +117,15 @@ std::vector<BoxOfSetting> EffectCard::boxes() const
     for (const auto* each : controls)
         for (const auto& box : each->boxes())
             all.push_back(box);
+    return all;
+}
+
+std::vector<SliderBox*> EffectCard::allSliders() const
+{
+    std::vector<SliderBox*> all;
+    for (const auto* each : controls)
+        for (auto* slider : each->allSliders())
+            all.push_back(slider);
     return all;
 }
 
@@ -227,19 +236,16 @@ void EffectCard::setSampleRate(double rate)
         repaint(pedal->screen);
 }
 
-void EffectCard::showLargeViewOpen(bool isOpen, const juce::String& hint)
+void EffectCard::showLargeViewOpen(bool isOpen)
 {
-    for (auto* each : controls)
-        each->showHint(hint);
     isLargeViewOpen = isOpen;
     nameEdit();
 }
 
-void EffectCard::standAsBox(bool isBox)
+void EffectCard::chooseBand(int band)
 {
     for (auto* each : controls)
-        each->standAsBox(isBox);
-    changeKind();
+        each->chooseBand(band);
 }
 
 void EffectCard::showEditInNote(bool isInNote)
@@ -250,26 +256,19 @@ void EffectCard::showEditInNote(bool isInNote)
 
 void EffectCard::nameEdit()
 {
-    const bool isOnPedal = pedal != nullptr;
-    const bool leadsBack = isLargeViewOpen && !isOnPedal; // On a pedal it keeps its name and shows that it is on.
-    edit.setButtonText(leadsBack ? wordsOfWayBack() : "Edit");
-    edit.showInNote(isEditInNote && !leadsBack); // The sliders beside the way back have the edge themselves.
-    edit.setTitle(leadsBack ? "Back to all effects"
-                            : "Edit " + getName() + (edit.isInNote() ? ", changed by the note" : ""));
-    glass.setTitle(isOnPedal && pedal->hatch ? "Glass of " + getName() : "Edit " + getName());
-    const juce::String opens = isOnPedal && controlsBehindEdit(shown).empty()
-                                   ? "Shows the sound in " + getName() + " large, over the sends."
-                                   : "Shows all settings of " + getName() + ".";
-    const juce::String closes = isOnPedal ? "Shows the sends again." : "Shows the sends and all effects again.";
+    edit.setButtonText("Edit");
+    edit.showInNote(isEditInNote);
+    edit.setTitle("Edit " + getName() + (isEditInNote ? ", another band changed by the note" : ""));
+    glass.setTitle(pedal != nullptr && pedal->hatch ? "Glass of " + getName() : "Edit " + getName());
     for (auto* button : std::initializer_list<juce::Button*>{&edit, &glass}) {
-        button->setTooltip(isLargeViewOpen ? closes : opens);
-        button->setToggleable(isOnPedal);
-        button->setToggleState(isLargeViewOpen && isOnPedal, juce::dontSendNotification);
+        button->setTooltip(isLargeViewOpen ? juce::String{"Shows the sends again."}
+                                           : "Shows the sound in " + getName() + " large, over the sends.");
+        button->setToggleable(true);
+        button->setToggleState(isLargeViewOpen, juce::dontSendNotification);
     }
-    // Another effect or none can stand here already, and what the note changes of it comes a moment later.
-    const auto* kind = kindOf(shown);
-    if (edit.isInNote() && kind != nullptr && kind->behindEdit != nullptr)
-        edit.setTooltip(edit.getTooltip() + "\nA right click takes " + kind->behindEdit + " out of the note.");
+    if (isEditInNote)
+        edit.setTooltip(edit.getTooltip() + "\nThe note changes bands that the pedal does not show. A right click "
+                                            "takes them out of the note.");
 }
 
 void EffectCard::focusEdit()
@@ -282,9 +281,9 @@ void EffectCard::focusNearby()
 {
     if (plus.isVisible())
         return plus.grabKeyboardFocus();
-    for (const auto& each : boxes())
-        if (each.box.isShowing())
-            return each.box.grabKeyboardFocus();
+    for (auto* slider : allSliders())
+        if (slider->isShowing())
+            return slider->grabKeyboardFocus();
     focusEdit();
 }
 
