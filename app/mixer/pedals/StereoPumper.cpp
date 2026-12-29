@@ -1,77 +1,47 @@
 #include "StereoPumper.h"
+#include "PointScreen.h"
 #include "StereoControls.h"
 #include "../LevelMeters.h"
 
 #include <PedalData.h>
 
-#include <array>
-
 namespace iconsequence::mixer {
 
 namespace {
 const juce::Colour stereoCyan{0xff3ee8f6};
-const juce::Rectangle<float> dolphinPoints{126.9f, 29.8f, 196.2f, 46.22f}; // All of them.
-constexpr int pointsAcross = 72, pointsDown = 20;
-constexpr int restingDolphins = 21; // With less movement, and before the song has moved at all.
+const juce::Rectangle<float> areaOfPoints{126.9f, 29.8f, 196.2f, 46.22f};
+constexpr int restingFrogs = 11; // With less movement, and before the song has moved at all.
 constexpr int stepsOfLevel = 10;
 
-// A list of pictures, one under the other. Each pixel is one point of the screen, in one of four greys.
-juce::Image readDolphins()
-{
-    using namespace PedalData;
-    const auto image = juce::ImageFileFormat::loadFrom(pumperdolphins_png, pumperdolphins_pngSize);
-    jassert(image.getWidth() == pointsAcross && image.getHeight() % pointsDown == 0);
-    return juce::SoftwareImageType{}.convert(image.convertedToFormat(juce::Image::ARGB));
-}
-
-void addDolphins(std::array<juce::RectangleList<float>, 4>& steps, const juce::Image& dolphins, int number)
-{
-    const auto width = dolphinPoints.getWidth() / pointsAcross, height = dolphinPoints.getHeight() / pointsDown;
-    constexpr float besidePoint = 0.38f, belowPoint = 0.35f;
-    const juce::Image::BitmapData pixels{dolphins, juce::Image::BitmapData::readOnly};
-    for (int y = 0; y < pointsDown; ++y)
-        for (int x = 0; x < pointsAcross; ++x) {
-            const auto grey = pixels.getPixelColour(x, number * pointsDown + y).getRed();
-            const juce::Rectangle point{dolphinPoints.getX() + static_cast<float>(x) * width,
-                                        dolphinPoints.getY() + static_cast<float>(y) * height, width, height};
-            steps[grey / 85u].addWithoutMerging(point.reduced(besidePoint / 2, belowPoint / 2));
-        }
-}
-
 // The two bars show the same.
-void addLevel(juce::RectangleList<float>& lit, juce::RectangleList<float>& unlit, int level)
+void drawLevel(juce::Graphics& g, int level)
 {
     constexpr float width = 4.5f, height = 3.37f, lowest = 75.27f, between = 4.6f;
+    juce::RectangleList<float> lit, unlit;
     for (int step = 0; step < stepsOfLevel; ++step)
         for (const float left : {118.9f, 326.6f})
             (step < level ? lit : unlit)
                 .addWithoutMerging({left, lowest - static_cast<float>(step) * between - height, width, height});
-}
-
-void drawLights(juce::Graphics& g, const juce::Image& dolphins, int number, int level)
-{
-    std::array<juce::RectangleList<float>, 4> steps;
-    addDolphins(steps, dolphins, number);
-    addLevel(steps[3], steps[0], level);
-    constexpr std::array strengths{0.04f, 0.32f, 0.63f, 1.0f};
-    for (size_t step = 0; step < steps.size(); ++step) {
-        g.setColour(stereoCyan.withAlpha(strengths[step]));
-        g.fillRectList(steps[step]);
-    }
+    g.setColour(stereoCyan);
+    g.fillRectList(lit);
+    g.setColour(stereoCyan.withAlpha(0.04f));
+    g.fillRectList(unlit);
 }
 
 // The light on the glass around the points, a tight one and a wide one. A small picture gets soft when it is drawn much
 // larger. That takes the most time, so both go into one.
-void drawGlow(juce::Graphics& g, juce::Rectangle<int> screen, const juce::Image& dolphins, int number, int level)
+void drawGlow(juce::Graphics& g, juce::Rectangle<int> screen, const PointScreen& frogs, int number, int level)
 {
     constexpr int unitsPerPixel = 2;
     juce::Image tight{juce::Image::ARGB, screen.getWidth() / unitsPerPixel, screen.getHeight() / unitsPerPixel, true,
                      juce::SoftwareImageType{}};
     {
         juce::Graphics onSmall{tight};
-        const auto fromCorner = juce::AffineTransform::translation(-screen.getPosition().toFloat());
-        onSmall.addTransform(fromCorner.scaled(1.0f / unitsPerPixel));
-        drawLights(onSmall, dolphins, number, level);
+        const auto corner = -screen.getPosition().toFloat();
+        constexpr float perUnit = 1.0f / unitsPerPixel;
+        onSmall.addTransform(juce::AffineTransform::translation(corner).scaled(perUnit));
+        frogs.drawPoints(onSmall, number, stereoCyan, {perUnit, corner * perUnit});
+        drawLevel(onSmall, level);
     }
     juce::Image both{juce::Image::ARGB, tight.getWidth(), tight.getHeight(), true, juce::SoftwareImageType{}};
     {
@@ -155,16 +125,18 @@ std::shared_ptr<const PedalDesign> stereoPumper()
 
     design.screen = {105, 16, 236, 63}; // From the name down to the keys.
     const PedalPicture name{{pumpername_png, pumpername_pngSize}};
-    design.paintScreen = [name, dolphins = readDolphins()](juce::Graphics& g, const Effect& effect,
-                                                           const SoundNow& sound) {
+    const PointScreen frogs{{pumperfrogs_png, pumperfrogs_pngSize}, areaOfPoints};
+    design.paintScreen = [name, frogs](juce::Graphics& g, const Effect& effect, const SoundNow& sound) {
         constexpr int left = 109, top = 23, width = 232, height = 56; // With the glow around the points.
         const juce::Point<float> placeOfName{108, 16}; // The light of the dial covers what is left of it.
         constexpr float withoutLight = 0.6f; // It can still be read.
         if (!isSwitchedOn(effect))
             return name.draw(g, placeOfName, withoutLight);
-        const int number = sound.halfSteps.value_or(restingDolphins) % (dolphins.getHeight() / pointsDown);
-        drawGlow(g, {left, top, width, height}, dolphins, number, sound.stereoLevel);
-        drawLights(g, dolphins, number, sound.stereoLevel);
+        const int number = sound.halfSteps.value_or(restingFrogs) % frogs.count();
+        drawGlow(g, {left, top, width, height}, frogs, number, sound.stereoLevel);
+        frogs.drawPoints(g, number, stereoCyan, sound.pixels);
+        frogs.drawLines(g, sound.pixels);
+        drawLevel(g, sound.stereoLevel);
         name.draw(g, placeOfName);
     };
     design.paintName = [](juce::Graphics&) {}; // It shines on the screen.

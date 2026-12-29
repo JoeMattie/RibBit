@@ -299,13 +299,16 @@ TEST_CASE("after a press on a point of a reverb, the arrow keys move it by the s
     }
 }
 
-TEST_CASE("with Sync, an arrow key moves the first point of a reverb by a tenth of a step")
+TEST_CASE("with Sync, an arrow key moves the first point of a reverb by a tenth of a step, up to the longest Gap")
 {
-    ReverbRig rig{inSteps(20)};
+    constexpr int longest = ReverbGapSteps::highest;
+    ReverbRig rig{inSteps(longest - 2)};
     HiddenWindow window{rig.board()};
     window.clickAt(rig.picture(), rig.at(WavePoint::begin), 1000);
-    CHECK(window.getPeer()->handleKeyPress(juce::KeyPress{juce::KeyPress::rightKey}));
-    CHECK(rig.effect() == inSteps(21));
+    for (const int tenths : {longest - 1, longest, longest}) {
+        CHECK(window.getPeer()->handleKeyPress(juce::KeyPress{juce::KeyPress::rightKey}));
+        CHECK(rig.effect() == inSteps(tenths));
+    }
 }
 
 TEST_CASE("the first point lets go when Sync gives it another place, and goes on when Length changes")

@@ -199,10 +199,22 @@ void StereoDial::setLit(bool isNowLit)
         repaint();
 }
 
-void StereoDial::moveMark(float degrees)
+void StereoDial::moveMark(float way)
 {
-    markAt = std::remainder(markAt + degrees, 360.0f);
+    wayOfMark += way;
+    markAt = std::remainder(markAt + way * degreesOfMark, 360.0f);
     repaint();
+}
+
+void StereoDial::follow(const StereoKey& lit)
+{
+    const auto way = static_cast<float>(lit.getValue()) * lit.wayForOne();
+    if (std::exchange(followed, &lit) != &lit)
+        wayOfMark = way;
+    // A hand moves it without steps.
+    const bool isInHand = held.getComponent() == &lit && isTurning && !lit.hasDragEnded();
+    if (!isInHand && !juce::exactlyEqual(way, wayOfMark))
+        moveMark(way - wayOfMark);
 }
 
 void StereoDial::paint(juce::Graphics& g)
@@ -261,7 +273,7 @@ void StereoDial::mouseDrag(const juce::MouseEvent& event)
     }
     const auto by = wayToMore(event.position - std::exchange(hand, event.position));
     const auto before = std::exchange(turned, leeway.clipValue(turned + by)); // At an end, a way back counts at once.
-    moveMark((turned - before) * degreesOfMark);
+    moveMark(turned - before);
     held->turn(event, turned);
 }
 
@@ -272,6 +284,7 @@ void StereoDial::mouseUp(const juce::MouseEvent& event)
         return;
     held->letGo(event);
     held = nullptr;
+    follow(chosen());
 }
 
 void StereoDial::mouseDoubleClick(const juce::MouseEvent& event)
@@ -281,10 +294,7 @@ void StereoDial::mouseDoubleClick(const juce::MouseEvent& event)
 
 void StereoDial::mouseWheelMove(const juce::MouseEvent& event, const juce::MouseWheelDetails& wheel)
 {
-    auto& key = chosen();
-    const int before = key.amount();
-    key.turnWheel(event, wheel);
-    moveMark(static_cast<float>(key.amount() - before) * key.wayForOne() * degreesOfMark);
+    chosen().turnWheel(event, wheel);
 }
 
 // The pad
@@ -512,6 +522,7 @@ void StereoControls::showValue()
 {
     auto& key = chosen();
     value.show(key.name, key.getTextFromValue(key.getValue()));
+    dial.follow(key);
 }
 
 void StereoControls::show(const Effect& effect)
