@@ -39,8 +39,8 @@ struct NoEffect {
 };
 
 /// What stands in one place, of the rack or of Master.
-using Effect =
-    std::variant<NoEffect, Delay, Reverb, TrackFilter, Eq, Compressor, TubeDrive, Pumper, Gate, Tremolo, Crusher, Maximizer>;
+using Effect = std::variant<NoEffect, Delay, Reverb, TrackFilter, Eq, Compressor, TubeDrive, Pumper, Gate, Tremolo,
+    Crusher, Maximizer>;
 using EffectPlaces = std::array<Effect, effectPlaceCount>;
 
 /// An effect that is off keeps its settings and what the tracks send to it. It takes nothing in, so it is heard like an
