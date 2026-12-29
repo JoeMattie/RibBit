@@ -2,6 +2,7 @@
 
 #include "core/model/EffectControls.h"
 #include "core/model/Song.h"
+#include "core/playback/Timing.h"
 #include "synth/instruments/ControlTable.h"
 
 #include <array>
@@ -108,9 +109,11 @@ struct Slide {
     std::optional<NoteAt> fromNote = {}; ///< Empty when the song itself has the value that the slide begins with.
     NoteAt toNote = {};
 
-    bool isUnderWay(double tick) const
+    /// Backwards it is under way from its end on, and over where it begins.
+    bool isUnderWay(double tick, PlayDirection direction = PlayDirection::forwards) const
     {
-        return tick >= static_cast<double>(begins) && tick < static_cast<double>(ends);
+        const auto first = static_cast<double>(begins), last = static_cast<double>(ends);
+        return direction == PlayDirection::forwards ? tick >= first && tick < last : tick > first && tick <= last;
     }
     float valueAt(double tick) const;
 };

@@ -179,9 +179,11 @@ inline bool isSilence(const std::vector<float>& sound)
     return std::ranges::all_of(sound, [](float sample) { return sample == 0.0f; });
 }
 
-inline std::vector<float> played(const Song& song, int frames, const PlayPosition& from = {0, 0}, PlayOptions options = {})
+inline std::vector<float> played(const Song& song, int frames, const PlayPosition& from = {0, 0},
+                                 PlayOptions options = {}, PlayDirection direction = PlayDirection::forwards)
 {
     Recorder recorder(options);
+    recorder.player->add(SetDirection{direction});
     recorder.player->play(from);
     recorder.record(*playable(song), frames);
     return recorder.sound;

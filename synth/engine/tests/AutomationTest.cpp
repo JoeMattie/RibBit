@@ -361,10 +361,11 @@ Settings heldBefore(const Song& song, const PlayPosition& until)
 /// Plays the song with its automation, and again without, while a person changes everything by hand at the right time.
 /// The faders of the two differ just before a step, and a limiter would remember that for 100 ms. So there is none.
 void checkAgainstHands(const Song& song, const PlayPosition& from, const PlayOptions& options, int frames,
-                       std::vector<Action> actions)
+                       std::vector<Action> actions, PlayDirection direction = PlayDirection::forwards)
 {
     Recorder automated(options, Limiting::byCaller);
     const auto withNotes = playable(song);
+    automated.player->add(SetDirection{direction});
     automated.player->play(from);
     for (Action& action : actions) {
         automated.record(*withNotes, action.frame - automated.frames());
@@ -378,6 +379,7 @@ void checkAgainstHands(const Song& song, const PlayPosition& from, const PlayOpt
 
     const Song plain = withoutAutomation(song);
     Recorder byHand(options, Limiting::byCaller);
+    byHand.player->add(SetDirection{direction});
     byHand.player->play(from);
     auto action = actions.begin();
     auto playableNow = playable(plain);
@@ -402,7 +404,7 @@ void checkAgainstHands(const Song& song, const PlayPosition& from, const PlayOpt
         const bool isOver = before && !options.loopPattern && *crossing->position.place < *before->position.place;
         const bool isSameAgain = before && !options.loopPattern && song.order.size() == 1 && crossing->position.step == 0;
         const Settings settingsBefore = settings;
-        if (!before || wasJump || isOver || isSameAgain)
+        if (!before || wasJump || isOver || isSameAgain || direction == PlayDirection::backwards)
             settings = heldBefore(song, crossing->position);
         addChangesOn(song, *crossing->position.place, crossing->position.step, settings);
         if (before) {
@@ -538,20 +540,70 @@ TEST_CASE("after a jump, everything is as if the song had played up to there")
     }
 }
 
+TEST_CASE("backwards, every control stands on each step where it stands there forwards")
+{
+    std::mt19937 random(11);
+    const auto second = static_cast<int>(sampleRate);
+    for (const Mixing mixing : {Mixing::faders, Mixing::effectsOfMaster}) {
+        const Song song = randomAutomatedSong(random, mixing);
+        checkAgainstHands(song, {3, 5}, {}, 6 * second, {}, PlayDirection::backwards);
+        checkAgainstHands(song, {1, 7}, {.loopPattern = true}, 3 * second, {}, PlayDirection::backwards);
+        checkAgainstHands(song, {2, 3}, {.loopPattern = true, .group = PlaceRange{1, 2}}, 5 * second,
+                          {{second, [](SongPlayer& player) { player.jumpTo({1, 6}); }},
+                           {2 * second + 1111, [](SongPlayer& player) { player.jumpToPlace(2); }}},
+                          PlayDirection::backwards);
+    }
+}
+
+TEST_CASE("backwards too, what a person changes holds until the playhead comes to an automation note")
+{
+    Song song = ringingSong();
+    song.patterns[0].automation[{0, 2}].changes = {{"instrument.1.cutoff", 400.0}, {"track.2.volume", 30.0}};
+    song.patterns[0].automation[{0, 20}].changes = {{"instrument.1.cutoff", 600.0}};
+    const Song plain = withoutAutomation(song);
+    const Settings hand{{"instrument.1.cutoff", 9000.0}};
+    constexpr int firstStep = 26;
+    constexpr int handMoves = 3 * framesInStep + 1234;
+    constexpr auto beginOf = [](int step) { return (firstStep - step) * framesInStep; };
+
+    Recorder automated;
+    automated.player->add(SetDirection{PlayDirection::backwards});
+    automated.player->play({0, firstStep});
+    automated.record(*playable(song), handMoves);
+    automated.record(*playable(setByHand(song, hand)), beginOf(-1) - handMoves);
+
+    Recorder byHand;
+    byHand.player->add(SetDirection{PlayDirection::backwards});
+    byHand.player->play({0, firstStep});
+    const auto until = [&](int frame, const Settings& settings) {
+        byHand.record(*playable(setByHand(plain, settings)), frame - byHand.frames());
+    };
+    until(handMoves, {{"instrument.1.cutoff", 600.0}, {"track.2.volume", 30.0}});
+    until(beginOf(20), {{"instrument.1.cutoff", 9000.0}, {"track.2.volume", 30.0}});
+    until(beginOf(19), {{"instrument.1.cutoff", 600.0}, {"track.2.volume", 30.0}});
+    until(beginOf(1) - framesAhead, {{"instrument.1.cutoff", 400.0}, {"track.2.volume", 30.0}});
+    until(beginOf(1), {{"instrument.1.cutoff", 400.0}});
+    until(beginOf(-1), hand); // As the song has it since then.
+    CHECK(isSameButBefore(automated.sound, byHand.sound, {beginOf(1)}, byHand.player->delayFrames()));
+}
+
 TEST_CASE("blocks of any size give the same samples")
 {
     std::mt19937 random(5);
     const Song song = randomAutomatedSong(random, Mixing::both);
     constexpr int frames = 100'000;
-    const std::vector<float> whole = played(song, frames);
-    for (const int block : {7, 64, 100, 4096}) {
-        CAPTURE(block);
-        Recorder recorder;
-        const auto same = playable(song);
-        recorder.player->play({0, 0});
-        while (recorder.frames() < frames)
-            recorder.record(*same, std::min(block, frames - recorder.frames()));
-        CHECK(isSame(recorder.sound, whole));
+    for (const PlayDirection direction : {PlayDirection::forwards, PlayDirection::backwards}) {
+        const std::vector<float> whole = played(song, frames, {0, 0}, {}, direction);
+        for (const int block : {7, 64, 100, 4096}) {
+            CAPTURE(block);
+            Recorder recorder;
+            const auto same = playable(song);
+            recorder.player->add(SetDirection{direction});
+            recorder.player->play({0, 0});
+            while (recorder.frames() < frames)
+                recorder.record(*same, std::min(block, frames - recorder.frames()));
+            CHECK(isSame(recorder.sound, whole));
+        }
     }
 }
 
@@ -971,4 +1023,5 @@ TEST_CASE("as many changes on one step as a song can have are made without alloc
     }
     REQUIRE(findProblem(song) == std::nullopt);
     CHECK_FALSE(isSilence(played(song, 3 * framesInStep))); // The recorder checks the allocations.
+    CHECK_FALSE(isSilence(played(song, 3 * framesInStep, {0, 2}, {}, PlayDirection::backwards)));
 }
