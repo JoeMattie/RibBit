@@ -78,7 +78,7 @@ bool AmpEffect::isStill() const
         && amplifiers[current].makeup >= makeupFor(settings.model, gain.now());
 }
 
-/// In the place of the one that sounds now.
+/// It takes the current place, without any sound in it yet.
 void AmpEffect::bringIn(Amp::Model model)
 {
     amplifiers[current] = {
