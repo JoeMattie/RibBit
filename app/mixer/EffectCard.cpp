@@ -170,13 +170,17 @@ void EffectCard::show(const Effect& effect)
     takeOut.setVisible(!isEmpty());
     for (auto* each : controls)
         each->show(effect);
-    const bool showsFrogs = hasStereo() && sound.view == ViewOfPumper::frogs;
-    const bool showsNoSettings = hasNeedle() || showsFrogs || hasDoors() || hasRacer();
+    const bool showsNoPump = hasStereo() && sound.view != ViewOfPumper::pump;
+    const bool showsNoSettings =
+        hasNeedle() || showsNoPump || hasDoors() || hasRacer() || std::holds_alternative<Fuzz>(shown);
     const bool isSamePicture = showsNoSettings && isSwitchedOn(before) == isSwitchedOn(effect);
     if (before.index() != effect.index())
         changeKind();
-    else if (pedal != nullptr && before != effect && !isSamePicture)
+    else if (pedal != nullptr && before != effect && !isSamePicture) {
         repaint(pedal->screen);
+        if (pedal->slideSwitch)
+            repaint(pedal->slideSwitch->lampField);
+    }
     if (pedal != nullptr && pedal->neon && isSwitchedOn(before) != isSwitchedOn(effect))
         repaint(pedal->neon->place);
     pointsOfBands.show(effect);
@@ -266,10 +270,23 @@ void EffectCard::glow(float strength)
             parts->glow(roundedLight(strength));
 }
 
+void EffectCard::flash(float strength)
+{
+    for (const auto* each : controls)
+        if (auto* parts = each->partsOfPedal())
+            parts->flash(roundedLight(strength));
+}
+
 void EffectCard::showRound(const HeardRound::Picture& round)
 {
     const bool isNew = std::exchange(sound.round, round) != round;
     if (isNew && hasStereo() && sound.view == ViewOfPumper::pump && isSwitchedOn(shown) && pedal != nullptr)
+        repaint(pedal->screen);
+}
+
+void EffectCard::showBars(const FallingBars::Picture& bars)
+{
+    if (std::exchange(sound.bars, bars) != bars && showsSpectrum() && pedal != nullptr)
         repaint(pedal->screen);
 }
 
@@ -507,6 +524,8 @@ void EffectCard::paintPedal(juce::Graphics& g)
         sound.pixels = grid::Pixels::under(*this, g);
         pedal->paintScreen(g, shown, sound);
     }
+    if (pedal->slideSwitch)
+        drawLampApart(g, *pedal, isSwitchedOn(shown));
     if (!pedal->place.isEmpty()) {
         const auto title = titleNow();
         g.setFont(look::font::heading());

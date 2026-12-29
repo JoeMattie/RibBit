@@ -1,5 +1,6 @@
 #include "StereoPumper.h"
 #include "PumpView.h"
+#include "SpectrumView.h"
 #include "StereoControls.h"
 #include "../LevelMeters.h"
 
@@ -28,35 +29,6 @@ void drawLevel(juce::Graphics& g, int level)
     g.fillRectList(unlit);
 }
 
-// The light on the glass around the points, a tight one and a wide one. A small picture gets soft when it is drawn much
-// larger. That takes the most time, so both go into one.
-void drawGlow(juce::Graphics& g, juce::Rectangle<int> screen, const PointScreen& glass,
-              const PointScreen::Points& points, int level)
-{
-    constexpr int unitsPerPixel = 2;
-    juce::Image tight{juce::Image::ARGB, screen.getWidth() / unitsPerPixel, screen.getHeight() / unitsPerPixel, true,
-                     juce::SoftwareImageType{}};
-    {
-        juce::Graphics onSmall{tight};
-        const auto corner = -screen.getPosition().toFloat();
-        constexpr float perUnit = 1.0f / unitsPerPixel;
-        onSmall.addTransform(juce::AffineTransform::translation(corner).scaled(perUnit));
-        glass.drawPoints(onSmall, points, stereoCyan, {perUnit, corner * perUnit});
-        drawLevel(onSmall, level);
-    }
-    juce::Image both{juce::Image::ARGB, tight.getWidth(), tight.getHeight(), true, juce::SoftwareImageType{}};
-    {
-        juce::Graphics onSmall{both};
-        for (const auto& [glow, strength] : {std::pair{tight, 0.2f}, {halfOf(halfOf(tight)), 0.1f}}) {
-            onSmall.setOpacity(strength);
-            onSmall.drawImage(glow, both.getBounds().toFloat());
-        }
-    }
-    const juce::Graphics::ScopedSaveState asBefore{g};
-    g.setOpacity(1);
-    g.drawImage(both, screen.toFloat());
-}
-
 StereoArt stereoArt(const PedalLetters& letters)
 {
     using namespace PedalData;
@@ -82,8 +54,11 @@ StereoArt stereoArt(const PedalLetters& letters)
                      PedalPicture{{pumperholdlit_png, pumperholdlit_pngSize}},
                      PedalPicture{{pumperreleaselit_png, pumperreleaselit_pngSize}},
                      PedalPicture{{pumpershapelit_png, pumpershapelit_pngSize}},
-                     PedalPicture{{pumpershiftlit_png, pumpershiftlit_pngSize}}},
-            .view = PedalPicture{{pumperviewlit_png, pumperviewlit_pngSize}}};
+                     PedalPicture{{pumpershiftlit_png, pumpershiftlit_pngSize}},
+                     PedalPicture{{pumpersidechainlit_png, pumpersidechainlit_pngSize}},
+                     PedalPicture{{pumperbasslit_png, pumperbasslit_pngSize}}},
+            .view = PedalPicture{{pumperviewlit_png, pumperviewlit_pngSize}},
+            .light = stereoCyan};
 }
 } // namespace
 
@@ -108,7 +83,7 @@ std::shared_ptr<const PedalDesign> stereoPumper()
         return design;
 
     using namespace PedalData;
-    const juce::Rectangle dial{27, 5, 81, 80}, sync{366, 85, 50, 14};
+    const juce::Rectangle dial{27, 5, 81, 80}, sync{446, 85, 50, 14};
     const PedalLetters onGlass{.colour = juce::Colour{0xfff0f4f6}};
     PedalDesign design{
         .body = PedalPicture{{pumperbody_jpg, pumperbody_jpgSize}, {pumperbodymask_png, pumperbodymask_pngSize}},
@@ -117,7 +92,7 @@ std::shared_ptr<const PedalDesign> stereoPumper()
         .letters = {.colour = onGlass.colour, .edge = juce::Colours::transparentBlack}, // On keys of one colour.
         .crossLetters = PedalLetters{.colour = juce::Colour{0xff181c20}, .edge = juce::Colour{0x60ffffff}},
         .hasBoldButtons = true,
-        .remove = {398, 6, 25, 25},
+        .remove = {478, 6, 25, 25},
         .onField = dial,
         .hasSwitchInParts = true,
         .buttons = {{sync, sync.withHeight(12).toFloat()}},
@@ -136,10 +111,18 @@ std::shared_ptr<const PedalDesign> stereoPumper()
         if (!isSwitchedOn(effect))
             return name.draw(g, placeOfName, withoutLight);
         const auto* pumper = std::get_if<Pumper>(&effect);
-        const auto points = sound.view == ViewOfPumper::pump && pumper != nullptr
-                                ? pumpView(*pumper, sound.round)
-                                : frogs.picture(sound.halfSteps.value_or(restingFrogs) % frogs.count());
-        drawGlow(g, {left, top, width, height}, frogs, points, sound.stereoLevel);
+        const auto pointsNow = [&]() -> PointScreen::Points {
+            if (sound.view == ViewOfPumper::pump && pumper != nullptr)
+                return pumpView(*pumper, sound.round);
+            if (sound.view == ViewOfPumper::spectrum)
+                return spectrumView(sound.bars);
+            return frogs.picture(sound.halfSteps.value_or(restingFrogs) % frogs.count());
+        };
+        const auto points = pointsNow();
+        drawGlowOf(g, {left, top, width, height}, [&](juce::Graphics& onSmall, const grid::Pixels& pixels) {
+            frogs.drawPoints(onSmall, points, stereoCyan, pixels);
+            drawLevel(onSmall, sound.stereoLevel);
+        });
         frogs.drawPoints(g, points, stereoCyan, sound.pixels);
         frogs.drawLines(g, sound.pixels);
         drawLevel(g, sound.stereoLevel);

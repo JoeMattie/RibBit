@@ -167,9 +167,8 @@ inline bool isNear(juce::Colour drawn, juce::Colour expected)
 
 // For a setting such as the Gap of a reverb. There are two of the same name, one for a time and one for steps, and only
 // one of them can be seen.
-inline mixer::SliderBox& shownOf(MixerRig& rig, int place, const juce::String& name, const juce::String& kind)
+inline mixer::SliderBox& shownOf(mixer::SliderBox& either)
 {
-    auto& either = rig.setting(place, name, kind);
     mixer::SliderBox* found = nullptr;
     for (auto* child : either.getParentComponent()->getChildren())
         if (child->isVisible() && child->getTitle() == either.getTitle()) {
@@ -178,6 +177,11 @@ inline mixer::SliderBox& shownOf(MixerRig& rig, int place, const juce::String& n
         }
     REQUIRE(found != nullptr);
     return *found;
+}
+
+inline mixer::SliderBox& shownOf(MixerRig& rig, int place, const juce::String& name, const juce::String& kind)
+{
+    return shownOf(rig.setting(place, name, kind));
 }
 
 inline mixer::SliderBox& gapOf(MixerRig& rig, int place)

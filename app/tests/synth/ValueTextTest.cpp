@@ -130,6 +130,15 @@ TEST_CASE("choices that are amounts are written with their unit")
     CHECK(valueText(test::smallTableControl("chord"), 1) == "Major");
 }
 
+TEST_CASE("the speed of the LFO goes down to a third and a quarter of a step")
+{
+    const auto& speed = controlInfo(Control::lfoSteps);
+    CHECK(valueText(speed, speed.highest) == juce::String::fromUTF8("¼ step"));
+    CHECK(valueText(speed, speed.highest - 1) == juce::String::fromUTF8("⅓ step"));
+    CHECK(valueText(speed, speed.highest - 2) == juce::String::fromUTF8("½ step"));
+    CHECK(valueText(speed, speed.defaultValue) == "4 steps");
+}
+
 TEST_CASE("a pitch of the arpeggiator can be Off, and two octaves down are not")
 {
     const auto& pitch = controlInfo(Control::arpeggio2);

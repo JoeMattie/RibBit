@@ -121,3 +121,19 @@ TEST_CASE("a tone waits until it is heard")
     CHECK(eq.hasMoved);
     CHECK(eq.levelOf(1000) > -10);
 }
+
+TEST_CASE("what has just come to the ears does not fall, and goes down to much softer tones")
+{
+    Watching pumper;
+    pumper.hear(1000, 0.5);
+    pumper.look(50ms);
+    const auto place = static_cast<size_t>(Watching::columnOf(1000));
+    CHECK(pumper.tones.justHeard()[place] == pumper.tones.levels()[place]);
+    pumper.look(50ms); // Nothing new.
+    CHECK(pumper.tones.justHeard()[place] == HeardTones::silence);
+    CHECK(pumper.tones.levels()[place] > -10);
+
+    pumper.hear(1000, 0.00003);
+    pumper.look(50ms);
+    CHECK(pumper.tones.justHeard()[place] == doctest::Approx(-90).epsilon(0.03));
+}
