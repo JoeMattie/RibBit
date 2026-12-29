@@ -239,7 +239,7 @@ TEST_CASE("the screen gets all tracks together, each by its amount, and that cha
     EqEffect first(sampleRate), second(sampleRate), third(sampleRate);
     run(first, all, eq);
     run(second, unwatched, eq, amounts);
-    WatchedEq screen;
+    WatchedSound screen;
     for (int done = 0; done < frames; done += 250) {
         third.follow(eq, amounts);
         third.letThrough(watched.part(done, 250), &screen);
@@ -264,7 +264,7 @@ TEST_CASE("the screen gets nothing from an EQ that no track goes through")
     EqEffect effect(sampleRate);
     Tracks tracks(0.1);
     fillWithNoise(tracks);
-    WatchedEq screen;
+    WatchedSound screen;
     effect.follow(withBand(2, band(Type::bell, 1000, 12, 1)), {});
     effect.letThrough(tracks.blocks(), &screen);
     CHECK(screen.framesHeard() == 0);
@@ -605,13 +605,15 @@ TEST_CASE("nothing rings on in an EQ that all tracks have left")
 
 TEST_CASE("what rings can be turned down")
 {
+    std::array<float, trackCount> half{};
+    half.fill(0.5f);
     const HeardEq eq = withBand(1, band(Type::bell, 60, 12, 10));
     EqEffect usual(sampleRate);
     Tracks tone(0.5);
     fillWithTone(tone.blocks()[0], 60);
     run(usual, tone, eq);
     EqEffect quieter = usual;
-    quieter.turnDown(0.5f);
+    quieter.turnDown(half);
     Tracks one(0.1), other(0.1);
     run(usual, one, eq);
     run(quieter, other, eq);
@@ -698,13 +700,15 @@ TEST_CASE("the EQ takes no memory on the sound thread")
     fillWithNoise(tracks);
     const TrackBlocks blocks = tracks.blocks();
     const HeardEq usual = asHeard(Eq{}), other = withBand(0, band(Type::pass, 300, 0, 2));
+    std::array<float, trackCount> half{};
+    half.fill(0.5f);
     const std::size_t before = allocationsOnThisThread();
     effect.follow(usual, allTracks(0.5f));
     effect.letThrough(blocks);
     effect.follow(other, allTracks(full));
     effect.letThrough(blocks);
     EqEffect ofSongBefore = effect;
-    ofSongBefore.turnDown(0.5f);
+    ofSongBefore.turnDown(half);
     effect.leave();
     effect.letThrough(blocks);
     CHECK(effect.isSilent());

@@ -71,9 +71,9 @@ void AmpEffect::letThrough(const TrackBlocks& tracks)
     });
 }
 
-void AmpEffect::turnDown(float gainOfAll)
+void AmpEffect::turnDown(const std::array<float, trackCount>& gains)
 {
-    way.turnDown(gainOfAll);
+    way.turnDown(gains);
 }
 
 bool AmpEffect::isAnyUsed() const

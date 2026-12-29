@@ -173,15 +173,16 @@ Levels SongPlayer::renderSlice(
     const double stepFrames = sequencer.stepLength(song.song());
     synth.render(events, isAutomated ? heard.instruments() : song.instruments(), stepFrames, tracks, earlier);
     const Song& saved = song.song();
-    const MixSettings settings{.faders = isAutomated ? heard.faders() : fadersOf(saved.tracks, saved.masterVolume),
+    const MixSettings settings{.faders = isAutomated ? heard.faders() : fadersOf(saved),
         .rack = isAutomated ? heard.rack() : rackOf(saved),
         .stepFrames = stepFrames,
-        .masterEffects = chainOf(saved.masterEffects),
+        .masterEffects = isAutomated ? heard.masterEffects() : chainOf(saved.masterEffects),
         .place = placeSince(saved, out.frames()),
-        .onScreen = {.eq = watchedEq,
+        .onScreen = {.sound = watchedSound,
             .compressors = compressorsToShow(),
             .compressor = hasNotes() ? watchedCompressor : nullptr,
-            .reverbs = ifOnScreen(watchedReverbs)}};
+            .reverbs = ifOnScreen(watchedReverbs),
+            .sends = watchedSends}};
     return mixer.mix(settings, tracks, earlier, out,
                      {click, saved.masterVolume}); // So that automation never hides the click.
 }

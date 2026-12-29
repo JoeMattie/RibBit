@@ -13,6 +13,7 @@
 #include "synth/mix/TrackBuffers.h"
 #include "synth/mix/TubeDriveEffect.h"
 #include "synth/mix/WatchedPlaces.h"
+#include "synth/mix/WatchedSends.h"
 #include "synth/voices/Leftovers.h"
 
 #include <array>
@@ -39,25 +40,27 @@ public:
         const TrackBlocks& earlier,
         const HeardRack& wanted,
         const std::optional<PlaceInPattern>& place,
-        WatchedEq* watchedEq = nullptr,
+        WatchedSound* watchedSound = nullptr,
         WatchedPlaces* watchedCompressors = nullptr,
         WatchedCompressor* watchedCompressor = nullptr);
 
     /// Adds what comes back from all places. `heard` is each track after its volume, MUTE and SOLO. `stepFrames` is
-    /// the length of a step now, also while the song is stopped. The last one is for the screen, if there is one.
+    /// the length of a step now, also while the song is stopped. The last two are for the screen, if there is one.
     void addTo(StereoBlock out,
         const TrackBlocks& heard,
         const HeardRack& wanted,
         double stepFrames,
-        WatchedPlaces* watchedReverbs = nullptr);
+        WatchedPlaces* watchedReverbs = nullptr,
+        WatchedSends* watchedSends = nullptr);
 
     /// Ends what still sounds in here with a short fade, and adds that end to `last`, which is shortFadeFrames() long.
     /// False when there is none. What begins now sounds the same each time, also in an export.
     bool end(StereoBlock last);
 
     /// The same, because another song is opened. The next block starts with its settings instead of moving there. The
-    /// tracks of the song before are as much quieter from now on as `masterGain` says.
-    bool leaveSong(StereoBlock last, float masterGain);
+    /// tracks of the song before are quieter from now on by `masterGain` and by `groupGains`, which is what they were
+    /// multiplied by after filter().
+    bool leaveSong(StereoBlock last, float masterGain, const std::array<float, rowCount>& groupGains = {1, 1, 1, 1});
 
     /// The next block has its sends and amounts at once, because the song starts again and no track sounds. The
     /// compressors begin anew with it, and the gates shut. What rings goes on, and no amount jumps in what it goes
@@ -67,7 +70,9 @@ public:
     /// Whether a pumper has tracks, also one that is on its way out. It needs each step to begin with a block.
     bool goesBySteps() const;
 
-    /// Whether anything can still come from addTo() without new sound.
+    /// Whether anything can still come from filter() without new sound.
+    bool isRingingInTracks() const;
+    /// The same, or from addTo().
     bool isRinging() const;
     bool isSilent() const;
     /// The same, and each compressor and pumper has let go completely, and each gate is shut. That can take longer
@@ -103,10 +108,10 @@ public:
         bool arriveInSilence(bool isQuiet);
         void letThrough(const TrackBlocks& tracks,
             const std::optional<PlaceInPattern>& place,
-            WatchedEq* watchedEq = nullptr,
+            WatchedSound* watchedSound = nullptr,
             Squash* shown = nullptr,
             WatchedCompressor* watchedCompressor = nullptr);
-        void turnDown(float gain);
+        void turnDown(float gain, const std::array<float, rowCount>& groupGains = {1, 1, 1, 1});
         /// Nothing of what has gone through rings on. A compressor goes on squashing as it does.
         void forgetSound();
         void beginSteps() { eq.beginSteps(); }

@@ -21,11 +21,13 @@ set(sources
     PumperEffect.cpp
     RecentPeak.cpp
     ReverbEffect.cpp
+    RoundsInSong.cpp
+    TremoloEffect.cpp
     TubeDriveEffect.cpp
     Tubes.cpp
-    WatchedCompressor.cpp
-    WatchedEq.cpp
-    WatchedPlaces.cpp)
+    WatchedPieces.cpp
+    WatchedPlaces.cpp
+    WatchedSound.cpp)
 
 set(tests
     tests/AmpEffectTest.cpp
@@ -45,7 +47,8 @@ set(tests
     tests/PumperEffectTest.cpp
     tests/ReverbEffectTest.cpp
     tests/TracksInLanesTest.cpp
+    tests/TremoloEffectTest.cpp
     tests/TubeDriveEffectTest.cpp
     tests/WatchedCompressorTest.cpp
-    tests/WatchedEqTest.cpp
-    tests/WatchedPlacesTest.cpp)
+    tests/WatchedPlacesTest.cpp
+    tests/WatchedSoundTest.cpp)

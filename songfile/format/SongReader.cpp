@@ -7,6 +7,7 @@
 #include "songfile/format/FileWriter.h"
 #include "songfile/format/FilterNames.h"
 #include "songfile/format/OldSongs.h"
+#include "songfile/format/OriginNames.h"
 #include "songfile/format/SongText.h"
 #include "songfile/format/SoundReader.h"
 #include "songfile/format/SoundText.h"
@@ -103,6 +104,7 @@ private:
     void readTracks();
     void readTrack(int track, JsonValue source);
     void readSends(Sends& sends, FieldReader& fields);
+    void readTrackGroups();
     void readEffects();
     void readEffects(std::span<Effect> effects, JsonValue list, const std::string& rack);
     Effect readEffect(const std::string& part, FieldReader& fields);
@@ -120,6 +122,7 @@ private:
     void readMaster();
     bool readInstruments();
     void fillInstruments(std::map<int, Instrument> found, bool listMissing);
+    SoundOrigin readOrigin(const std::string& part, FieldReader& fields);
     bool readSavedSounds();
     bool readPatterns(JsonValue list);
     ReadTracks readPattern(int number, FieldReader& fields);
@@ -170,6 +173,7 @@ std::optional<Error> SongReader::read()
 
     readSongFields(songFields);
     readTracks();
+    readTrackGroups();
     readEffects();
     readMaster();
     if (!readInstruments() || !readSavedSounds())
@@ -314,6 +318,31 @@ void SongReader::readSends(Sends& sends, FieldReader& fields)
     }
     if (!isWhole)
         fields.markRepaired("sends");
+}
+
+/// Without the list, all of them are as in a new song.
+void SongReader::readTrackGroups()
+{
+    if (!file.has("trackGroups"))
+        return;
+    const JsonValue list = file.list("trackGroups");
+    if (!list.exists())
+        return;
+    std::size_t row = 0;
+    for (const JsonMember& member : list.members()) {
+        if (row == song.trackGroups.size())
+            break;
+        const std::size_t first = row * tracksInPattern + 1;
+        const std::size_t last = first + tracksInPattern - 1;
+        TrackGroupSettings& settings = song.trackGroups[row++];
+        FieldReader fields(member.value, {"volume", "mute", "solo"});
+        settings.volume = fields.bounded("volume", settings.volume);
+        settings.mute = fields.flag("mute", settings.mute);
+        settings.solo = fields.flag("solo", settings.solo);
+        notes.add("Tracks " + std::to_string(first) + " to " + std::to_string(last), fields);
+    }
+    if (list.members().size() != song.trackGroups.size())
+        file.markRepaired("trackGroups");
 }
 
 /// Without the list, the song has the effects of a new one. With it, a place that is not named holds nothing.
@@ -568,7 +597,7 @@ bool SongReader::readInstruments()
     std::map<int, Instrument> found;
     int leftOut = 0;
     for (const JsonMember& member : list.members()) {
-        FieldReader fields(member.value, {"number", "colour", "name", "drum", "synthVersion", "settings"});
+        FieldReader fields(member.value, {"number", "colour", "from", "name", "drum", "synthVersion", "settings"});
         const auto number = fields.exact("number", InstrumentNumber::lowest, InstrumentNumber::highest);
         if (!number || found.contains(*number)) {
             ++leftOut;
@@ -579,13 +608,44 @@ bool SongReader::readInstruments()
         if (!sound)
             return false;
         sound->colour = fields.colour("colour");
+        auto& origin = song.origins.value.emplace_back(readOrigin(part, fields));
+        origin.sound = sound->sound;
+        origin.origin = sound->origin;
         found.emplace(*number, std::move(*sound));
         notes.add(part, fields);
     }
     notes.addLeftOut(leftOut, "instrument without a valid number of its own",
                      "instruments without a valid number of their own");
     fillInstruments(std::move(found), !list.exists());
+    // The app writes the field for one instrument or more, or for none at all.
+    if (std::ranges::all_of(song.origins.value,
+                            [](const SoundOrigin& origin) { return origin.place == SoundOrigin::Place::none; }))
+        song.origins.value.clear();
     return true;
+}
+
+/// A wrong one is unknown, so that nothing is ever written over a sound because of it.
+SoundOrigin SongReader::readOrigin(const std::string& part, FieldReader& fields)
+{
+    SoundOrigin origin{.place = SoundOrigin::Place::none};
+    if (!fields.has("from"))
+        return origin;
+    origin.place = SoundOrigin::Place::unknown;
+    const JsonValue source = fields.object("from");
+    if (!source.exists())
+        return origin;
+    FieldReader from(source, {"place", "name"});
+    if (from.has("place") || from.has("name")) {
+        const auto place = from.any("place").text();
+        const std::string name = from.text("name", longestInstrumentName, "");
+        for (const auto kept : {SoundOrigin::Place::own, SoundOrigin::Place::song})
+            if (place == nameInFile(kept) && !name.empty())
+                origin = {.place = kept, .name = name};
+        if (!origin.isKept())
+            from.markRepaired("place");
+    }
+    notes.add(part + ", its kept sound", from);
+    return origin;
 }
 
 /// Puts the instruments in a row. A gap gets the starting sound, and so does a song without any instrument. In
@@ -853,7 +913,8 @@ Result<OpenedSong> readParts(std::string_view text, const SoundRules& rules)
     if (!tree)
         return *error;
     FieldReader file(tree->root(), {"format", "formatVersion", "oldestReader", "savedBy", "song", "shape", "tracks",
-                                    "effects", "master", "instruments", "savedSounds", "patterns", "order"});
+                                    "trackGroups", "effects", "master", "instruments", "savedSounds", "patterns",
+                                    "order"});
     SongReader reader(file, rules);
     if (const auto refused = reader.read())
         return *refused;
