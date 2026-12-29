@@ -13,9 +13,9 @@ RackButton::RackButton(const juce::String& text, const juce::String& whatItDoes,
 
 void RackButton::showInNote(bool isNowInNote)
 {
-    if (std::exchange(isInNote, isNowInNote) == isNowInNote)
+    if (std::exchange(isChangedByNote, isNowInNote) == isNowInNote)
         return;
-    setTooltip(explanation + (isInNote ? howToTakeOutOfNote : ""));
+    setTooltip(explanation + (isInNote() ? howToTakeOutOfNote : ""));
     repaint();
 }
 

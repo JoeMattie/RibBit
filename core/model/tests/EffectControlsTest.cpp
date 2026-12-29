@@ -13,8 +13,8 @@ using namespace iconsequence;
 
 namespace {
 
-const std::array<Effect, 10> kinds{NoEffect{}, Delay{}, Reverb{}, TrackFilter{}, Eq{}, Compressor{}, TubeDrive{},
-    Pumper{}, Gate{}, Maximizer{}};
+const std::array<Effect, 11> kinds{NoEffect{}, Delay{}, Reverb{}, TrackFilter{}, Eq{}, Compressor{}, TubeDrive{},
+    Pumper{}, Gate{}, Tremolo{}, Maximizer{}};
 
 } // namespace
 
@@ -58,6 +58,7 @@ TEST_CASE("each setting has a name of its own that an automation note can hold")
     CHECK(names.size() == effectControlCount);
     CHECK(findEffectControl("filter", "volume") == std::nullopt);
     CHECK(findEffectControl("chorus", "volume") == std::nullopt);
+    CHECK(findEffectControl("eq", "band.2.type") == std::nullopt); // It has no choice.
 }
 
 TEST_CASE("a note holds the number itself, as the song file does, and a word for a button")
@@ -92,8 +93,11 @@ TEST_CASE("a note holds the number itself, as the song file does, and a word for
     CHECK(called("eq", "band.5.q").stored(14) == ControlValue(1.4));
     CHECK(called("tube_drive", "volume").stored(-9) == ControlValue(-4.5));
     CHECK(called("pumper", "speed_hz").stored(25) == ControlValue(2.5));
+    CHECK(called("tremolo", "speed_hz").stored(47) == ControlValue(4.7));
     CHECK(called("maximizer", "loudness").stored(13) == ControlValue(6.5));
     CHECK(called("maximizer", "ceiling").stored(-3) == ControlValue(-1.5));
+    const int pass = static_cast<int>(EqBand::Type::pass);
+    CHECK(called("eq", "band.5.type").stored(pass) == ControlValue(std::string("pass")));
 }
 
 TEST_CASE("times of echoes and whole steps change on the step, and frequencies, speeds and a Q slide in octaves")

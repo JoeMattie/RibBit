@@ -33,28 +33,29 @@ HeardEffect heardKind(const Effect& effect)
 
 template <typename Kind, typename Value>
 Kind kindWith(Value Kind::*);
-template <typename Kind, typename Value>
-Value valueWith(Value Kind::*);
 
 /// Some effects hear a number itself that the song has in halves or tenths.
+template <int partsInOne, typename Value>
+void writeTo(Value& setting, HeardValue value)
+{
+    if constexpr (std::is_same_v<Value, HeardValue>)
+        setting = {value.now / partsInOne, value.slides};
+    else // A switch or a choice.
+        setting = static_cast<Value>(static_cast<int>(value.now));
+}
+
 template <auto member, int partsInOne = 1>
 void write(HeardEffect& effect, HeardValue value)
 {
-    using Value = decltype(valueWith(member));
-    auto* found = std::get_if<decltype(kindWith(member))>(&effect);
-    if (!found)
-        return;
-    if constexpr (std::is_same_v<Value, HeardValue>)
-        found->*member = {value.now / partsInOne, value.slides};
-    else // A switch or a choice.
-        found->*member = static_cast<Value>(static_cast<int>(value.now));
+    if (auto* found = std::get_if<decltype(kindWith(member))>(&effect))
+        writeTo<partsInOne>(found->*member, value);
 }
 
 template <std::size_t band, auto member, int partsInOne = 1>
 void writeToBand(HeardEffect& effect, HeardValue value)
 {
     if (auto* found = std::get_if<HeardEq>(&effect))
-        found->bands[band].*member = {value.now / partsInOne, value.slides};
+        writeTo<partsInOne>(found->bands[band].*member, value);
 }
 
 /// In the order of effectControls(). A test compares the two.
@@ -78,6 +79,7 @@ constexpr std::array<void (*)(HeardEffect&, HeardValue), effectControlCount> wri
     write<&HeardFilter::cutoff>,
     write<&HeardFilter::resonance>,
     write<&HeardEq::isOn>,
+    writeToBand<0, &HeardEqBand::type>,
     writeToBand<0, &HeardEqBand::frequency>,
     writeToBand<0, &HeardEqBand::gain, 2>,
     writeToBand<0, &HeardEqBand::q, 10>,
@@ -90,6 +92,7 @@ constexpr std::array<void (*)(HeardEffect&, HeardValue), effectControlCount> wri
     writeToBand<3, &HeardEqBand::frequency>,
     writeToBand<3, &HeardEqBand::gain, 2>,
     writeToBand<3, &HeardEqBand::q, 10>,
+    writeToBand<4, &HeardEqBand::type>,
     writeToBand<4, &HeardEqBand::frequency>,
     writeToBand<4, &HeardEqBand::gain, 2>,
     writeToBand<4, &HeardEqBand::q, 10>,
@@ -118,11 +121,26 @@ constexpr std::array<void (*)(HeardEffect&, HeardValue), effectControlCount> wri
     write<&HeardGate::attack>,
     write<&HeardGate::hold>,
     write<&HeardGate::release>,
+    write<&HeardTremolo::isOn>,
+    write<&HeardTremolo::steps>,
+    write<&HeardTremolo::speed, 10>,
+    write<&HeardTremolo::sync>,
+    write<&HeardTremolo::depth>,
+    write<&HeardTremolo::shape>,
+    write<&HeardTremolo::stereo>,
     write<&HeardMaximizer::isOn>,
     write<&HeardMaximizer::loudness, 2>,
     write<&HeardMaximizer::ceiling, 2>,
     write<&HeardMaximizer::release>,
 };
+
+void takeWayIn(HeardEffect& effect, const HeardEffect& from)
+{
+    if (auto* delay = std::get_if<HeardDelay>(&effect))
+        delay->isOn = isSwitchedOn(from);
+    else if (auto* reverb = std::get_if<HeardReverb>(&effect))
+        reverb->isOn = isSwitchedOn(from);
+}
 
 } // namespace
 
@@ -241,6 +259,22 @@ HeardTremolo asHeard(const Tremolo& tremolo)
         .shape = valueOf(tremolo.shape),
         .stereo = valueOf(tremolo.stereo),
         .isOn = tremolo.isOn};
+}
+
+void takeWaysIn(HeardRack& rack, const HeardRack& from)
+{
+    for (std::size_t place = 0; place < rack.effects.size(); ++place) {
+        takeWayIn(rack.effects[place], from.effects[place]);
+        if (takesSends(rack.effects[place]))
+            for (std::size_t track = 0; track < rack.sends.size(); ++track)
+                rack.sends[track][place] = from.sends[track][place];
+    }
+}
+
+void takeWaysIn(HeardChain& chain, const HeardChain& from)
+{
+    for (std::size_t place = 0; place < chain.size(); ++place)
+        takeWayIn(chain[place], from[place]);
 }
 
 HeardRack rackOf(const Song& song)
