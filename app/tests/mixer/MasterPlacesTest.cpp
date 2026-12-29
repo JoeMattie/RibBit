@@ -144,7 +144,7 @@ TEST_CASE("the keyboard goes to the first control of an effect that it has put o
     };
     int number = 0;
     for (const auto& [kind, firstControl] :
-         {Choice{"Reverb", "Length"}, {"Compressor", "Threshold"}, {"EQ", "Band 1"}, {"Tube drive", "Drive"}}) {
+         {Choice{"Reverb", "Length"}, {"Compressor", "Threshold"}, {"EQ", "Band"}, {"Tube drive", "Drive"}}) {
         CAPTURE(kind);
         const juce::String place = "Master " + juce::String(++number);
         auto& plus = placeInStrip(rig, "Add an effect to " + place);
@@ -417,29 +417,23 @@ TEST_CASE("the buttons of the racks stay as long as the shelf does, also with a 
     const auto placeOfButton = [&] { return rig.content.getLocalArea(&master, master.getLocalBounds()); };
     const auto isViewOpen = [&] { return test::find(rig.board(), "Back to all effects").isVisible(); };
     const auto before = placeOfButton();
-    for (const auto* rack : {"Master", "FX 1-8"}) {
-        CAPTURE(rack);
-        rig.showRack("Master");
-        rig.press("Edit Master 1"); // The curve of a filter leaves the shelf where it is.
-        REQUIRE(isViewOpen());
-        CHECK(master.isShowing());
-        CHECK(placeOfButton() == before);
-        rig.showRack(rack);
-        CHECK(placeOfButton() == before);
-        CHECK(rig.namesOnShelf() == (juce::String{rack} == "Master" ? ofMaster : ofTracks));
-        rig.press("Back to all effects");
-        CHECK_FALSE(isViewOpen());
-    }
-
-    rig.showRack("Master");
-    master.grabKeyboardFocus();
-    rig.press("Edit Master 2"); // The bands of an EQ take the place of the shelf.
-    CHECK_FALSE(master.isShowing());
-    CHECK(test::find(*rig.panel, "Back to all effects").hasKeyboardFocus(false));
-    rig.press("Back to all effects");
-    CHECK(master.isShowing());
-    CHECK(placeOfButton() == before);
-    CHECK(rig.namesOnShelf() == ofMaster);
+    for (const auto* opens : {"Edit Master 1", "Edit Master 2"})
+        for (const auto* rack : {"Master", "FX 1-8"}) {
+            CAPTURE(opens);
+            CAPTURE(rack);
+            rig.showRack("Master");
+            rig.press(opens);
+            REQUIRE(isViewOpen());
+            CHECK(master.isShowing());
+            CHECK(placeOfButton() == before);
+            CHECK(rig.namesOnShelf() == ofMaster);
+            rig.showRack(rack);
+            CHECK(isViewOpen());
+            CHECK(placeOfButton() == before);
+            CHECK(rig.namesOnShelf() == (juce::String{rack} == "Master" ? ofMaster : ofTracks));
+            rig.press("Back to all effects");
+            CHECK_FALSE(isViewOpen());
+        }
 }
 
 TEST_CASE("Undo in the other rack brings that rack, and does not take a large view away")
@@ -750,15 +744,15 @@ TEST_CASE("an armed note cannot take out an effect of Master or put another ther
     checkRefusal("another effect", [&] { rig.choose("Reverb", 2); });
 }
 
-TEST_CASE("a band in the large view of Master goes into an armed note under the name of its own EQ")
+TEST_CASE("a band of the EQ of Master goes into an armed note under the name of its own EQ")
 {
     MasterRig rig;
     rig.change(setEffect(0, Eq{}));
     rig.put(1, Eq{});
     rig.putArmedNote();
     const Song before = rig.song();
-    rig.press("Edit Master 1");
-    FaderMouse{test::find<mixer::SliderBox>(*rig.panel, "Band 2 Gain")}.turnWheel(2);
+    FaderMouse{rig.setting(1, "EQ Band")}.turnWheel(1);
+    FaderMouse{rig.setting(1, "EQ Band 2 Gain")}.turnWheel(2);
     rig.settle();
     CHECK(rig.changes() == ControlChanges{{"master.effect.1.eq.band.2.gain", 1.0}});
     CHECK(rig.song().masterEffects == before.masterEffects);
@@ -806,34 +800,33 @@ TEST_CASE("the large view of an effect of Master has no sends, and hides the pla
     };
     struct View
     {
-        const char* opens;
-        const char* closes;
+        const char* edit; // It also closes the view.
         int curves;
     };
-    constexpr View ofEq{"Edit Master 1", "Back to all effects", 1};
-    constexpr View ofCompressor{"Edit Master 2", "Edit Master 2", 0}; // Its pedal stays there, with the same button.
+    constexpr View ofEq{"Edit Master 1", 1}, ofCompressor{"Edit Master 2", 0};
     for (const auto& view : {ofEq, ofCompressor}) {
-        CAPTURE(view.opens);
+        CAPTURE(view.edit);
         REQUIRE(isASendShown());
-        rig.press(view.opens);
+        rig.press(view.edit);
         CHECK(countCurves() == view.curves);
         CHECK_FALSE(isASendShown());
         CHECK_FALSE(secondPlace.isShowing());
-        rig.press(view.closes);
+        rig.press(view.edit);
         CHECK(countCurves() == 0);
         CHECK(isASendShown());
         CHECK(secondPlace.isShowing());
     }
 }
 
-TEST_CASE("a band of the EQ of Master changes in its large view, and not the EQ in the rack")
+TEST_CASE("a band of the EQ of Master changes only that one, and not the EQ in the rack")
 {
     MasterRig rig;
     rig.change(setEffect(0, Eq{}));
     rig.put(1, Eq{});
-    rig.press("Edit Master 1");
+    FaderMouse{rig.setting(1, "EQ Band")}.turnWheel(1);
+    CHECK(rig.MixerRig::setting(1, "Band", "EQ").amount() == 1); // Each has a band of its own.
     Song expected = rig.song();
-    auto& gain = test::find<mixer::SliderBox>(*rig.panel, "Band 2 Gain");
+    auto& gain = rig.setting(1, "EQ Band 2 Gain");
     gain.setValue(gain.getValue() + 10, juce::sendNotificationSync);
     rig.settle();
     CHECK(rig.song() != expected);
@@ -943,9 +936,11 @@ TEST_CASE("Undo closes the large view of an effect of Master that it takes out")
     MasterRig rig;
     rig.put(1, Eq{});
     rig.press("Edit Master 1");
-    REQUIRE(rig.namesOnShelf() == juce::StringArray{"Master 1"});
+    const auto& wayBack = test::find(rig.board(), "Back to all effects");
+    REQUIRE(wayBack.isVisible());
     rig.app.workspace.undo();
     rig.settle();
+    CHECK_FALSE(wayBack.isVisible());
     CHECK(rig.effect(1) == Effect{NoEffect{}});
     CHECK(rig.namesOnShelf() == ofMaster);
     CHECK(placeInStrip(rig, "Add an effect to Master 1").isVisible());
