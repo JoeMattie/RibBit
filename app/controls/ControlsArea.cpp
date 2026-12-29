@@ -140,7 +140,7 @@ ControlsArea::ControlsArea(AppContext& contextToUse)
     : context(contextToUse),
       workspace(contextToUse.workspace),
       arm(contextToUse.workspace),
-      volume(contextToUse.listeningVolume),
+      volume(contextToUse.listeningVolume, contextToUse.heard),
       mixer(contextToUse),
       keysField(std::make_unique<KeysField>(contextToUse.panels)),
       message(std::make_unique<Message>())

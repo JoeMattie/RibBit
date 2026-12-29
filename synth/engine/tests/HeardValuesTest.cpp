@@ -228,7 +228,8 @@ TEST_CASE("each number of a control leads back to its name, and a value to what 
 {
     for (const char* name : {"instrument.1.cutoff", "instrument.7.oscillator.3.tune", "instrument.99.sustain",
              "track.1.volume", "track.16.solo", "track.3.mute", "group.1.volume", "group.4.solo", "master.volume",
-             "effect.8.filter.cutoff"}) {
+             "effect.8.filter.cutoff", "master.effect.1.delay.on", "group.1.effect.1.eq.band.5.gain",
+             "group.4.effect.4.gate.release_ms"}) {
         CAPTURE(name);
         CHECK(automated::nameOf(automated::numberOf(named(name)).value()).text() == name);
     }
@@ -242,6 +243,8 @@ TEST_CASE("each number of a control leads back to its name, and a value to what 
     CHECK(stored("group.2.volume", 24.6f) == ControlValue(25.0));
     CHECK(stored("group.2.solo", 1.0f) == ControlValue(std::string("on")));
     CHECK(automated::numberOf(named("own_group.solo")) == automated::numberOf(named("group.1.solo")));
+    CHECK(automated::numberOf(named("own_group.effect.2.eq.on"))
+        == automated::numberOf(named("group.1.effect.2.eq.on")));
     CHECK(automated::numberOf(named("group.1.send_1")) == std::nullopt);
     CHECK(stored("instrument.1.cutoff", 400.0f) == ControlValue(400.0));
     CHECK(stored("effect.1.reverb.length_ms", 399.6f) == ControlValue(400.0));

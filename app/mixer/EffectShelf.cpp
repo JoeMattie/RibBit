@@ -51,11 +51,12 @@ juce::MouseEvent eventOn(juce::Component& component)
             &component, &component, now, {}, now, 1, false};
 }
 
-// A box of Master has a longer name, such as Master 4 instead of FX 4. A pedal has room for both.
+// Outside of FX 1 to 8, a box has a longer name, such as Master 4 or 13-16 FX 4 instead of FX 4. A pedal has room for
+// all of them.
 int widthIn(Rack rack, const EffectKind& kind)
 {
-    constexpr int more = 22;
-    return rack == Rack::master && kind.width == boxWidth ? boxWidth + more : kind.width;
+    const int more = rack == Rack::tracks ? 0 : rack == Rack::master ? 22 : 42;
+    return kind.width == boxWidth ? boxWidth + more : kind.width;
 }
 } // namespace
 
@@ -299,7 +300,10 @@ void EffectShelf::mouseDown(const juce::MouseEvent& event)
     if (!isCurrentlyScrollingOnDrag()) // A second finger does not give the shelf back to the first.
         row.setViewportIgnoreDragFlag(false);
     Viewport::mouseDown(event);
-    pressed = event.eventComponent->getMouseClickGrabsKeyboardFocus() ? event.eventComponent : nullptr;
+    // JUCE moves the keyboard before this. When it has stayed, its next step is not from this press.
+    const bool hasTakenKeyboard = event.eventComponent->getMouseClickGrabsKeyboardFocus() &&
+                                  followed != Component::getCurrentlyFocusedComponent();
+    pressed = hasTakenKeyboard ? event.eventComponent : nullptr;
 }
 
 // Also after a drag that has lost the shelf, JUCE goes on from where the hand had it.
