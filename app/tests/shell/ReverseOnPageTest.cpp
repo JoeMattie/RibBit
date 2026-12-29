@@ -1,5 +1,6 @@
 // The button that plays the song backwards, on the page of the app.
 
+#include "../ButtonLook.h"
 #include "PageWithButtons.h"
 #include "controls/ToolButton.h"
 
@@ -45,10 +46,10 @@ struct Page : PageWithButtons {
     bool isOn = false;
 };
 
-juce::MemoryBlock pictureOf(juce::Component& component)
+juce::MemoryBlock bytesOf(const juce::Image& image)
 {
     juce::MemoryOutputStream bytes;
-    juce::PNGImageFormat{}.writeImageToStream(component.createComponentSnapshot(component.getLocalBounds()), bytes);
+    juce::PNGImageFormat{}.writeImageToStream(image, bytes);
     return bytes.getMemoryBlock();
 }
 } // namespace
@@ -140,8 +141,8 @@ TEST_CASE("the triangle of Play points to the left while Reverse is on, and the 
         ToolButton other{icon, "Play", "Play"};
         other.setSignColour(&look::Skin::ribbitGreen);
         other.setOn(false);
-        other.setBounds(play.getLocalBounds());
-        return pictureOf(play) == pictureOf(other);
+        other.setSize(play.drawnBounds().getWidth(), play.drawnBounds().getHeight());
+        return bytesOf(pictureOf(play)) == bytesOf(pictureOf(other));
     };
     CHECK(looksLike(Icon::play));
     rig.press();
