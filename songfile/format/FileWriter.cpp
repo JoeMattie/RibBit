@@ -63,6 +63,16 @@ bool hasWobble(const TrackFilter& filter)
         || filter.steps != usual.steps || filter.speed != usual.speed;
 }
 
+int versionFor(const Reverb& reverb)
+{
+    int version = reverbVersion;
+    if (reverb.duck != Reverb{}.duck)
+        version = std::max(version, duckVersion);
+    if (reverb.shimmer != Reverb{}.shimmer)
+        version = std::max(version, shimmerVersion);
+    return version;
+}
+
 /// What the file says about each of FX 1 to 8. Empty for one that stands there as usual.
 using GoalsInFile = std::array<std::string, effectPlaceCount>;
 
@@ -94,7 +104,7 @@ int versionFor(const Effect& effect)
         return std::max({ofDuck, ofPingPong, ofTape, ofTimes});
     }
     if (const auto* reverb = std::get_if<Reverb>(&effect))
-        return reverb->duck == Reverb{}.duck ? reverbVersion : duckVersion;
+        return versionFor(*reverb);
     if (const auto* filter = std::get_if<TrackFilter>(&effect)) {
         if (filter->follow != TrackFilter{}.follow || filter->sidechain != TrackFilter{}.sidechain)
             return filterFollowVersion;
@@ -118,14 +128,18 @@ int versionFor(const Effect& effect)
             pumper->steps.isWhole() ? 0 : partsOfStepVersion,
             pumper->sidechain == Pumper{}.sidechain ? 0 : pumperSidechainVersion,
             pumper->bassOnly ? pumperBassVersion : 0});
-    if (std::holds_alternative<Gate>(effect))
-        return gateVersion;
+    if (const auto* gate = std::get_if<Gate>(&effect))
+        return std::max({gateVersion,
+            gate->range == Gate{}.range ? 0 : gateRangeVersion,
+            gate->sidechain == Gate{}.sidechain ? 0 : gateSidechainVersion});
     if (const auto* tremolo = std::get_if<Tremolo>(&effect))
         return tremolo->steps.isWhole() ? tremoloVersion : partsOfStepVersion;
     if (const auto* amp = std::get_if<Amp>(&effect))
         return amp->sweetSpot == Amp{}.sweetSpot ? ampVersion : sweetSpotVersion;
     if (std::holds_alternative<Fuzz>(effect))
         return fuzzVersion;
+    if (std::holds_alternative<Crusher>(effect))
+        return crusherVersion;
     if (std::holds_alternative<Maximizer>(effect))
         return maximizerVersion;
     return effectsVersion;
@@ -179,6 +193,7 @@ private:
     void writeEffect(const Tremolo& tremolo);
     void writeEffect(const Amp& amp);
     void writeEffect(const Fuzz& fuzz);
+    void writeEffect(const Crusher& crusher);
     void writeEffect(const Maximizer& maximizer);
     void writeInstrument(int number, const Instrument& sound, bool arpIsPlayed, const SoundOrigin& origin);
     void writeOrigin(const SoundOrigin& origin);
@@ -431,6 +446,8 @@ void FileWriter::writeEffect(const Reverb& reverb)
     whole("high_cut", reverb.highCut.value());
     whole("volume", reverb.volume.value());
     writeDuck(reverb.duck);
+    if (reverb.shimmer != Reverb{}.shimmer)
+        whole("shimmer", reverb.shimmer.value());
     json.endObject();
 }
 
@@ -562,6 +579,10 @@ void FileWriter::writeEffect(const Gate& gate)
     whole("attack_ms", gate.attack.value());
     whole("hold_ms", gate.hold.value());
     whole("release_ms", gate.release.value());
+    if (gate.range != Gate{}.range) // Older apps do not know these two.
+        whole("range", gate.range.value());
+    if (gate.sidechain != Gate{}.sidechain)
+        whole("sidechain", gate.sidechain.value());
     json.endObject();
 }
 
@@ -606,6 +627,22 @@ void FileWriter::writeEffect(const Fuzz& fuzz)
     whole("tone", fuzz.tone.value());
     json.name("volume");
     json.number(fuzz.volume.value() / 2.0);
+    json.endObject();
+}
+
+void FileWriter::writeEffect(const Crusher& crusher)
+{
+    writeKind("crusher", crusher.isOn);
+    json.name("settings");
+    json.beginObject();
+    whole("bits", crusher.bits.value());
+    whole("rate_hz", crusher.rate.value());
+    whole("jitter", crusher.jitter.value());
+    whole("tone", crusher.tone.value());
+    if (crusher.cleanBass)
+        whole("clean_bass", crusher.cleanBass->value());
+    json.name("volume");
+    json.number(crusher.volume.value() / 2.0);
     json.endObject();
 }
 

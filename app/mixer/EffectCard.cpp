@@ -1,8 +1,10 @@
 #include "EffectCard.h"
 #include "EffectNames.h"
 #include "PlaceOfEffect.h"
+#include "pedals/EightBitHero.h"
 #include "pedals/HotRodDrive.h"
 #include "pedals/StereoPumper.h"
+#include "pedals/TheBlack.h"
 
 #include <cmath>
 
@@ -171,9 +173,12 @@ void EffectCard::show(const Effect& effect)
     for (auto* each : controls)
         each->show(effect);
     const bool showsNoPump = hasStereo() && sound.view != ViewOfPumper::pump;
+    const bool hasSameDoors = hasDoors() && juce::exactlyEqual(leastOpening(before), leastOpening(effect));
     const bool showsNoSettings =
-        hasNeedle() || showsNoPump || hasDoors() || hasRacer() || std::holds_alternative<Fuzz>(shown);
-    const bool isSamePicture = showsNoSettings && isSwitchedOn(before) == isSwitchedOn(effect);
+        hasNeedle() || showsNoPump || hasSameDoors || hasRacer() || std::holds_alternative<Fuzz>(shown);
+    const bool isCrushedAlike =
+        std::holds_alternative<Crusher>(effect) && crushedScreenOf(before) == crushedScreenOf(effect);
+    const bool isSamePicture = isCrushedAlike || (showsNoSettings && isSwitchedOn(before) == isSwitchedOn(effect));
     if (before.index() != effect.index())
         changeKind();
     else if (pedal != nullptr && before != effect && !isSamePicture) {
@@ -334,7 +339,7 @@ void EffectCard::shine(float light)
 
 void EffectCard::showOpening(float share)
 {
-    constexpr float placesOfDoor = 92; // Half a page unit from one to the next, so a pixel on a sharp screen.
+    constexpr float placesOfDoor = 68; // Half a page unit from one to the next, so a pixel on a sharp screen.
     const auto seen = std::round(share * placesOfDoor) / placesOfDoor;
     if (!juce::exactlyEqual(std::exchange(sound.opened, seen), seen) && hasDoors() && pedal != nullptr)
         repaint(pedal->screen);

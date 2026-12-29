@@ -158,7 +158,7 @@ TEST_CASE("the tracks stay as they are, and all of their copies go through an ef
     eq.bands[2] = {.frequency = EqFrequency{400}, .gain = EqGain{18}, .q = EqQ{20}};
     const std::vector<Effect> all{TrackFilter{.cutoff = Cutoff{300}}, eq,
         Compressor{.threshold = CompressorThreshold{-36}, .ratio = CompressorRatio{40}}, TubeDrive{},
-        Tremolo{.sync = false}, Gate{.threshold = GateThreshold{-30}}, Amp{}, Fuzz{}};
+        Tremolo{.sync = false}, Gate{.threshold = GateThreshold{-30}}, Amp{}, Fuzz{}, Crusher{}};
     for (const Effect& effect : all) {
         CAPTURE(effect.index());
         Song song = songWith(effect);
@@ -199,9 +199,10 @@ TEST_CASE("all of what comes from another effect goes through one on Send, and p
     }
 }
 
-TEST_CASE("the tracks wait for a fuzz and a tube drive on Send, and for nothing else")
+TEST_CASE("the tracks wait for a fuzz, a tube drive and a crusher on Send, and for nothing else")
 {
     constexpr int frames = 30000;
+    constexpr int crusherLate = static_cast<int>(Crushers::framesLate);
     const Sound dry = heard(Song{}, frames);
     REQUIRE(loudest(dry) > 0.01f);
     CHECK(furthestApart(heard(songWith(idle, NoEffect{}, {0, 0}), frames), dry) == 0);
@@ -211,10 +212,16 @@ TEST_CASE("the tracks wait for a fuzz and a tube drive on Send, and for nothing 
     };
     comesLate(songWith(Fuzz{}, NoEffect{}, {0, 0}), late, 1);
     comesLate(songWith(Fuzz{.isOn = false}), late, 1);
+    comesLate(songWith(Crusher{}, NoEffect{}, {0, 0}), crusherLate, 1);
+    comesLate(songWith(Crusher{.isOn = false}), crusherLate, 1);
     Song song = songWith(Fuzz{}, TubeDrive{}, {0, 0});
     comesLate(song, late, 1); // Side by side.
     song.effectGoals[0] = ToEffect{1};
     comesLate(song, 2 * late, 1);
+    Song crusherWithFuzz = songWith(Crusher{}, Fuzz{}, {0, 0});
+    comesLate(crusherWithFuzz, crusherLate, 1); // Side by side: Crusher is later.
+    crusherWithFuzz.effectGoals[0] = ToEffect{1};
+    comesLate(crusherWithFuzz, crusherLate + late, 1);
     song.effectsTurnedAround = {};
     song.effectGoals = {};
     comesLate(song, 0, 1); // On Insert.
@@ -225,6 +232,9 @@ TEST_CASE("the tracks wait for a fuzz and a tube drive on Send, and for nothing 
     comesLate(withCopy, late, 2);
     withCopy.effectGoals[0] = ToEffect{1};
     comesLate(withCopy, late, 2);
+    Song crusherWithCopy = songWith(Crusher{}, idle, {0, 100});
+    crusherWithCopy.tracks[4].sends[1] = Volume{100};
+    comesLate(crusherWithCopy, crusherLate, 2);
 }
 
 TEST_CASE("the volume of four tracks counts once for a copy that comes back to them")

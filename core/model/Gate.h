@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/model/Sidechain.h"
 #include "core/support/Bounded.h"
 
 namespace iconsequence {
@@ -12,13 +13,19 @@ using GateAttack = Bounded<struct GateAttackTag, 1, 100>;
 using GateHold = Bounded<struct GateHoldTag, 10, 1000>; ///< Never shorter, or each wave of a low note could shut it.
 using GateRelease = Bounded<struct GateReleaseTag, 10, 2000>;
 
+/// How many decibels a shut door takes away. The highest is Full: nothing is left.
+using GateRange = Bounded<struct GateRangeTag, 1, 61>;
+
 /// Lets a track through only while it is loud, so that a sound that dies away is over earlier. Each track has a door of
-/// its own, and never opens that of another track.
+/// its own, and never opens that of another track. With a Sidechain, there is one door for all that goes through, and
+/// only that track opens it.
 struct Gate {
     GateThreshold threshold{-18}; ///< The door opens over it, and shuts when the track stays 6 dB below it.
     GateAttack attack{1};         ///< How long the door takes to open.
     GateHold hold{20};            ///< For how long the track has to be quiet until the door shuts.
-    GateRelease release{50};      ///< How long the door takes to shut, until nothing is left.
+    GateRelease release{50};      ///< How long the door takes to shut.
+    GateRange range{GateRange::highest};
+    Sidechain sidechain{0}; ///< It hears that track before its fader, MUTE, SOLO and effects.
     bool isOn = true;
 
     friend bool operator==(const Gate&, const Gate&) = default;

@@ -153,6 +153,7 @@ private:
     Tremolo readTremolo(const std::string& part, JsonValue source);
     Amp readAmp(const std::string& part, JsonValue source);
     Fuzz readFuzz(const std::string& part, JsonValue source);
+    Crusher readCrusher(const std::string& part, JsonValue source);
     Maximizer readMaximizer(const std::string& part, JsonValue source);
     void readMaster();
     bool readInstruments();
@@ -476,6 +477,8 @@ Effect SongReader::readEffect(const std::string& part, FieldReader& fields)
         return withSwitch(readAmp(part, fields.object("settings")));
     if (kind.text() == "fuzz")
         return withSwitch(readFuzz(part, fields.object("settings")));
+    if (kind.text() == "crusher")
+        return withSwitch(readCrusher(part, fields.object("settings")));
     if (kind.text() == "maximizer")
         return withSwitch(readMaximizer(part, fields.object("settings")));
     if (const auto laterKind = kind.text())
@@ -520,7 +523,7 @@ Reverb SongReader::readReverb(const std::string& part, JsonValue source)
     if (!source.exists())
         return reverb;
     FieldReader fields(
-        source, {"length_ms", "gap_sync", "gap_ms", "gap_steps", "low_cut", "high_cut", "volume", "duck"});
+        source, {"length_ms", "gap_sync", "gap_ms", "gap_steps", "low_cut", "high_cut", "volume", "duck", "shimmer"});
     reverb.length = fields.bounded("length_ms", reverb.length);
     reverb.gapSync = fields.flag("gap_sync", reverb.gapSync);
     reverb.gap = fields.bounded("gap_ms", reverb.gap);
@@ -530,6 +533,8 @@ Reverb SongReader::readReverb(const std::string& part, JsonValue source)
     reverb.volume = fields.bounded("volume", reverb.volume);
     if (fields.has("duck"))
         reverb.duck = fields.bounded("duck", reverb.duck);
+    if (fields.has("shimmer"))
+        reverb.shimmer = fields.bounded("shimmer", reverb.shimmer);
     notes.add(part, fields);
     return reverb;
 }
@@ -675,11 +680,15 @@ Gate SongReader::readGate(const std::string& part, JsonValue source)
     Gate gate;
     if (!source.exists())
         return gate;
-    FieldReader fields(source, {"threshold", "attack_ms", "hold_ms", "release_ms"});
+    FieldReader fields(source, {"threshold", "attack_ms", "hold_ms", "release_ms", "range", "sidechain"});
     gate.threshold = fields.bounded("threshold", gate.threshold);
     gate.attack = fields.bounded("attack_ms", gate.attack);
     gate.hold = fields.bounded("hold_ms", gate.hold);
     gate.release = fields.bounded("release_ms", gate.release);
+    if (fields.has("range")) // A file leaves it out when it is Full, and the next one when it is off.
+        gate.range = fields.bounded("range", gate.range);
+    if (fields.has("sidechain"))
+        gate.sidechain = fields.bounded("sidechain", gate.sidechain);
     notes.add(part, fields);
     return gate;
 }
@@ -729,6 +738,25 @@ Fuzz SongReader::readFuzz(const std::string& part, JsonValue source)
     fuzz.volume = readParts(fields, "volume", fuzz.volume, 2);
     notes.add(part, fields);
     return fuzz;
+}
+
+Crusher SongReader::readCrusher(const std::string& part, JsonValue source)
+{
+    Crusher crusher;
+    if (!source.exists())
+        return crusher;
+    FieldReader fields(source, {"bits", "rate_hz", "jitter", "tone", "clean_bass", "volume"});
+    crusher.bits = fields.bounded("bits", crusher.bits);
+    crusher.rate = fields.bounded("rate_hz", crusher.rate);
+    crusher.jitter = fields.bounded("jitter", crusher.jitter);
+    crusher.tone = fields.bounded("tone", crusher.tone);
+    if (const auto hertz = fields.has("clean_bass") // A file leaves it out when it is off.
+            ? fields.nearest("clean_bass", CrusherBass::lowest, CrusherBass::highest)
+            : std::nullopt)
+        crusher.cleanBass = CrusherBass{*hertz};
+    crusher.volume = readParts(fields, "volume", crusher.volume, 2);
+    notes.add(part, fields);
+    return crusher;
 }
 
 Maximizer SongReader::readMaximizer(const std::string& part, JsonValue source)

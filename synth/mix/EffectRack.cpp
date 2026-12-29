@@ -86,6 +86,14 @@ void letThroughOnScreen(EffectRack::Passage& passage,
         onScreen.reverbs->show(number, loudestOfAmp / fullLevel, loudestOfAmp / fullLevel);
 }
 
+/// How many samples late the sound comes out of this effect on Send.
+int framesLateOf(const HeardEffect& effect)
+{
+    if (std::holds_alternative<HeardCrusher>(effect))
+        return static_cast<int>(Crushers::framesLate);
+    return goesHigher(effect) ? HigherRate::framesLate : 0;
+}
+
 /// How many samples late the sound comes to this place from the effects that go into it, or where nothing is given, to
 /// Master and to the groups. All that comes together there waits for the latest one.
 int framesLateInto(const HeardRack& rack, std::optional<int> place)
@@ -95,13 +103,13 @@ int framesLateInto(const HeardRack& rack, std::optional<int> place)
         const auto index = static_cast<std::size_t>(from);
         if (!isOnSend(rack, index) || placeOf(rack.goals[index]) != place)
             continue;
-        const int ofItself = goesHigher(rack.effects[index]) ? HigherRate::framesLate : 0;
-        latest = std::max(latest, framesLateInto(rack, from) + ofItself);
+        latest = std::max(latest, framesLateInto(rack, from) + framesLateOf(rack.effects[index]));
     }
     return latest;
 }
 
-constexpr int mostFramesLate = effectPlaceCount * HigherRate::framesLate;
+constexpr int mostFramesLate =
+    effectPlaceCount * std::max(HigherRate::framesLate, static_cast<int>(Crushers::framesLate));
 
 /// Of each track with its group and everything after that.
 std::array<float, trackCount> gainsOfTracks(float gain, const std::array<float, rowCount>& groupGains)
@@ -212,6 +220,7 @@ void EffectRack::Passage::follow(const HeardEffect& wanted, const Amounts& amoun
     followIfWanted<HeardTremolo>(tremolo, wanted, amounts, stepFrames);
     followIfWanted<HeardAmp>(amp, wanted, amounts);
     followIfWanted<HeardFuzz>(fuzz, wanted, amounts);
+    followIfWanted<HeardCrusher>(crusher, wanted, amounts);
 }
 
 bool EffectRack::Passage::arriveInSilence(bool isQuiet)
@@ -241,6 +250,8 @@ bool EffectRack::Passage::arriveInSilence(bool isQuiet)
     arriveIfQuiet(amp);
     isQuiet = isQuiet && fuzz.isSilent();
     arriveIfQuiet(fuzz);
+    isQuiet = isQuiet && crusher.isSilent();
+    arriveIfQuiet(crusher);
     return isQuiet;
 }
 
@@ -262,10 +273,11 @@ void EffectRack::Passage::letThrough(const TrackBlocks& tracks,
     tubeDrive.letThrough(tracks);
     pumper.letThrough(
         tracks, place, shown, shownRound, sidechains, toScreenUnless(!filter.hasLeft() || !eq.hasLeft()));
-    gate.letThrough(tracks, shownDoors);
+    gate.letThrough(tracks, shownDoors, sidechains);
     tremolo.letThrough(tracks, place);
     amp.letThrough(tracks, loudestOfAmp);
     fuzz.letThrough(tracks);
+    crusher.letThrough(tracks);
 }
 
 /// A pumper and a tremolo go by the song or its notes and not by the sound, so their gain stays as it is. A compressor
@@ -282,6 +294,7 @@ void EffectRack::Passage::turnDown(float gain, const std::array<float, rowCount>
     gate.turnDown(gains);
     amp.turnDown(gains);
     fuzz.turnDown(gains);
+    crusher.turnDown(gains);
 }
 
 void EffectRack::Passage::forgetSound()
@@ -532,7 +545,7 @@ void EffectRack::followCopies(
     if (startsInSilence || (isUnheard && copies.passage.isSilent()))
         copies.passage.arriveInSilence(true);
     const int framesLateIn = framesLateInto(wanted, static_cast<int>(number));
-    const int framesLateOut = framesLateIn + (goesHigher(place.effect) ? HigherRate::framesLate : 0);
+    const int framesLateOut = framesLateIn + framesLateOf(place.effect);
     copies.waitingToGoIn.waitFor(framesLateIn);
     copies.waitingToGoOn.waitFor(framesLateInto(wanted, placeOf(wanted.goals[number])) - framesLateOut);
 }

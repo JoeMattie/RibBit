@@ -183,8 +183,9 @@ TEST_CASE("the rest of a drag of a send goes nowhere when its note is not armed 
 TEST_CASE("each slider of each effect goes into an armed note, and Undo takes it out again")
 {
     for (const Effect& effect :
-         std::vector<Effect>{Delay{}, Reverb{}, Reverb{.gapSync = true}, TrackFilter{}, Compressor{}, TubeDrive{},
-                             Amp{}, Fuzz{}, Gate{}, Tremolo{}, Tremolo{.sync = false}, TrackFilter{.sync = false}}) {
+         std::vector<Effect>{Delay{}, Reverb{}, Reverb{.gapSync = true}, TrackFilter{}, TrackFilter{.sync = false},
+                             Compressor{}, TubeDrive{}, Amp{}, Fuzz{}, Crusher{}, Gate{}, Tremolo{},
+                             Tremolo{.sync = false}}) {
         const auto& kind = *mixer::kindOf(effect);
         for (const auto& row : kind.rows)
             for (const auto& setting : row.settings) {
@@ -212,6 +213,18 @@ TEST_CASE("each slider of each effect goes into an armed note, and Undo takes it
                 CHECK_FALSE(box.isInNote());
             }
     }
+}
+
+TEST_CASE("an armed note can switch Clean bass of a crusher off")
+{
+    ArmedMixer rig{Crusher{.cleanBass = CrusherBass{CrusherBass::lowest}}};
+    auto& cleanBass = shownOf(rig, 1, "Clean bass", "Crusher");
+    FaderMouse{cleanBass}.turnWheel(-1);
+    rig.deliverChanges();
+    CHECK(rig.changes() == ControlChanges{{"effect.1.crusher.clean_bass", 0.0}});
+    CHECK(cleanBass.getTextFromValue(cleanBass.getValue()) == "Off");
+    CHECK(cleanBass.isInNote());
+    rig.checkSettingsStay();
 }
 
 TEST_CASE("Mix and Sidechain in the large view of a compressor go into an armed note, too")

@@ -84,6 +84,10 @@ TEST_CASE("the changes of an automation note in words")
     CHECK(linesOf({{"effect.6.pumper.bass_only", 123.0}}) == "FX 6 Pumper, Bass only = below 123 Hz");
     CHECK(linesOf({{"effect.6.pumper.bass_only", 0.0}}) == "FX 6 Pumper, Bass only = Off");
     CHECK(linesOf({{"effect.6.pumper.on", off}}) == "FX 6 Pumper = Off");
+    CHECK(linesOf({{"effect.6.gate.range", 12.0}}) == juce::String::fromUTF8("FX 6 Gate, Range = −12 dB"));
+    CHECK(linesOf({{"effect.6.gate.range", 61.0}}) == "FX 6 Gate, Range = Full");
+    CHECK(linesOf({{"effect.6.gate.sidechain", 2.0}}) == "FX 6 Gate, Sidechain = Track 2");
+    CHECK(linesOf({{"effect.6.gate.sidechain", 0.0}}) == "FX 6 Gate, Sidechain = Off");
     CHECK(linesOf({{"master.effect.2.eq.band.2.gain", 3.5}}) == "Master 2 EQ, band 2 Gain = +3.5 dB");
     CHECK(linesOf({{"master.effect.4.maximizer.loudness", 6.0}}) == "Master 4 Maximizer, Loudness = +6.0 dB");
     CHECK(linesOf({{"master.effect.1.delay.on", off}}) == "Master 1 Delay = Off");
@@ -99,6 +103,13 @@ TEST_CASE("the changes of an automation note in words")
           juce::String::fromUTF8("FX 8 Tremolo, Speed = 1½ steps"));
     CHECK(linesOf({{"effect.8.tremolo.speed_hz", 6.5}}) == "FX 8 Tremolo, Speed = 6.5 Hz");
     CHECK(linesOf({{"master.effect.3.tremolo.stereo", 80.0}}) == "Master 3 Tremolo, Stereo = 80%");
+    CHECK(linesOf({{"effect.1.crusher.bits", 1.0}}) == "FX 1 Crusher, Bits = 1");
+    CHECK(linesOf({{"effect.1.crusher.rate_hz", 11000.0}}) == "FX 1 Crusher, Rate = 11 kHz");
+    CHECK(linesOf({{"effect.1.crusher.jitter", 40.0}}) == "FX 1 Crusher, Jitter = 40%");
+    CHECK(linesOf({{"effect.1.crusher.clean_bass", 123.0}}) == "FX 1 Crusher, Clean bass = 123 Hz");
+    CHECK(linesOf({{"effect.1.crusher.clean_bass", 0.0}}) == "FX 1 Crusher, Clean bass = Off");
+    CHECK(shortTextOf({{"effect.1.crusher.clean_bass", 123.0}}) == "Bass");
+    CHECK(linesOf({{"master.effect.4.crusher.volume", 3.5}}) == "Master 4 Crusher, Volume = +3.5 dB");
     CHECK(linesOf({{"effect.8.fuzz.fuzz", 75.0}}) == "FX 8 Fuzz, Fuzz = 75%");
 
     // A song of a newer version can have these. They are kept, so they are shown.
@@ -526,9 +537,27 @@ TEST_CASE("in a slot of the grid, an automation note has one word or a number")
     CHECK(shortTextOf({{"effect.6.delay.ping_pong", std::string("on")}}) == "Ping");
     CHECK(shortTextOf({{"effect.6.delay.duck", 50.0}}) == "Duck");
     CHECK(shortTextOf({{"effect.6.pumper.sync", std::string("off")}}) == "Sync");
+    CHECK(shortTextOf({{"effect.6.crusher.clean_bass", 120.0}}) == "Bass");
     CHECK(shortTextOf({{"master.effect.4.maximizer.loudness", 6.0}}) == "Loud");
     CHECK(shortTextOf({{"effect.6.amp.sweet_spot", 900.0}}) == "Sweet");
     CHECK(shortTextOf({{"effect.6.chorus.volume", 1.0}}) == "?");
     CHECK(shortTextOf({{"nobody knows", 1.0}}) == "?");
     CHECK(shortTextOf({{"instrument.6.cutoff", 1.0}, {"track.6.volume", 1.0}, {"master.volume", 1.0}}) == "3");
+}
+
+TEST_CASE("a note says when a setting of a crusher changes nothing at 48 kHz or at 16 bits")
+{
+    Song song;
+    song.effects[0] = Crusher{.bits = CrusherBits{16}, .rate = CrusherRate{48000}};
+    const auto lineOf = [&song](const ControlChanges& changes) { return inOneLine(textOf(changes, song).front()); };
+    CHECK(lineOf({{"effect.1.crusher.jitter", 40.0}}) == "FX 1 Crusher, Jitter: 40% (only below 48 kHz)");
+    CHECK(lineOf({{"effect.1.crusher.tone", 50.0}}) == "FX 1 Crusher, Tone: 50% (not at 16 bits and 48 kHz)");
+    CHECK(lineOf({{"effect.1.crusher.clean_bass", 120.0}}) ==
+          "FX 1 Crusher, Clean bass: 120 Hz (not at 16 bits and 48 kHz)");
+    song.effects[0] = Crusher{.bits = CrusherBits{8}, .rate = CrusherRate{48000}};
+    CHECK(lineOf({{"effect.1.crusher.jitter", 40.0}}) == "FX 1 Crusher, Jitter: 40% (only below 48 kHz)");
+    CHECK(lineOf({{"effect.1.crusher.tone", 50.0}}) == "FX 1 Crusher, Tone: 50%");
+    CHECK(lineOf({{"effect.1.crusher.clean_bass", 120.0}}) == "FX 1 Crusher, Clean bass: 120 Hz");
+    song.effects[0] = Crusher{};
+    CHECK(lineOf({{"effect.1.crusher.jitter", 40.0}}) == "FX 1 Crusher, Jitter: 40%");
 }

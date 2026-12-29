@@ -564,6 +564,7 @@ TEST_CASE("all that automation can move in the mixer moves, also after an edit, 
     SUBCASE("with a gate") { second = Gate{}; }
     SUBCASE("with an amp") { second = Amp{}; }
     SUBCASE("with a fuzz") { second = Fuzz{}; }
+    SUBCASE("with a crusher") { second = Crusher{}; }
     PlayingMixer rig;
     REQUIRE(rig.workspace.change(setEffect(0, Delay{})));
     REQUIRE(rig.workspace.change(setEffect(1, second)));

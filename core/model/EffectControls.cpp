@@ -125,6 +125,24 @@ constexpr EffectControl bassOnlyOfPumper{"pumper",
             pumper->bassOnly = hertz > 0 ? std::optional(PumperBass::clamped(hertz)) : std::nullopt;
     }};
 
+/// In hertz. 0 is Off, as for Bass only of the pumper.
+constexpr EffectControl cleanBassOfCrusher{"crusher",
+    "clean_bass",
+    0,
+    CrusherBass::highest,
+    SlideBy::jump,
+    crusherVersion,
+    [](const Effect& effect) -> std::optional<int> {
+        const auto* crusher = std::get_if<Crusher>(&effect);
+        if (crusher == nullptr)
+            return std::nullopt;
+        return crusher->cleanBass ? crusher->cleanBass->value() : 0;
+    },
+    [](Effect& effect, int hertz) {
+        if (auto* crusher = std::get_if<Crusher>(&effect))
+            crusher->cleanBass = hertz > 0 ? std::optional(CrusherBass::clamped(hertz)) : std::nullopt;
+    }};
+
 template <std::size_t band, auto member, const auto& words>
 constexpr EffectControl choiceOfBand(std::string_view setting, int songVersion)
 {
@@ -180,6 +198,7 @@ constexpr std::array all{
     control<&Reverb::lowCut>("reverb", "low_cut", SlideBy::octaves),
     control<&Reverb::highCut>("reverb", "high_cut", SlideBy::octaves),
     control<&Reverb::volume>("reverb", "volume", SlideBy::even),
+    choice<&Reverb::isFrozen, offAndOn>("reverb", "freeze", freezeVersion),
     choice<&TrackFilter::isOn, offAndOn>("filter", "on"),
     choice<&TrackFilter::type, filterTypes>("filter", "type"),
     choice<&TrackFilter::slope, filterSlopes>("filter", "slope", filterSlopeVersion),
@@ -253,6 +272,8 @@ constexpr std::array all{
     control<&Gate::attack>("gate", "attack_ms", SlideBy::octaves, 1, gateVersion),
     control<&Gate::hold>("gate", "hold_ms", SlideBy::octaves, 1, gateVersion),
     control<&Gate::release>("gate", "release_ms", SlideBy::octaves, 1, gateVersion),
+    control<&Gate::range>("gate", "range", SlideBy::even, 1, gateRangeVersion),
+    control<&Gate::sidechain>("gate", "sidechain", SlideBy::jump, 1, gateSidechainVersion),
     choice<&Tremolo::isOn, offAndOn>("tremolo", "on", tremoloVersion),
     stepLength<&Tremolo::steps>("tremolo", "speed_steps", tremoloVersion),
     ofTremolo<&Tremolo::speed>("speed_hz", SlideBy::octaves, 10),
@@ -272,6 +293,13 @@ constexpr std::array all{
     control<&Fuzz::fuzz>("fuzz", "fuzz", SlideBy::even, 1, fuzzVersion),
     control<&Fuzz::tone>("fuzz", "tone", SlideBy::even, 1, fuzzVersion),
     control<&Fuzz::volume>("fuzz", "volume", SlideBy::even, 2, fuzzVersion),
+    choice<&Crusher::isOn, offAndOn>("crusher", "on", crusherVersion),
+    control<&Crusher::bits>("crusher", "bits", SlideBy::even, 1, crusherVersion),
+    control<&Crusher::rate>("crusher", "rate_hz", SlideBy::octaves, 1, crusherVersion),
+    control<&Crusher::jitter>("crusher", "jitter", SlideBy::even, 1, crusherVersion),
+    control<&Crusher::tone>("crusher", "tone", SlideBy::even, 1, crusherVersion),
+    cleanBassOfCrusher,
+    control<&Crusher::volume>("crusher", "volume", SlideBy::even, 2, crusherVersion),
     choice<&Maximizer::isOn, offAndOn>("maximizer", "on", maximizerVersion),
     control<&Maximizer::loudness>("maximizer", "loudness", SlideBy::even, 2, maximizerVersion),
     control<&Maximizer::ceiling>("maximizer", "ceiling", SlideBy::even, 2, maximizerVersion),

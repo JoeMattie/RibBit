@@ -236,6 +236,11 @@ TEST_CASE("a silent track that an effect listens to works it in the file, as in 
         effectAt(song, place) =
             TrackFilter{.cutoff = Cutoff{200}, .follow = Follow{percent}, .sidechain = Sidechain{1}};
     };
+    const auto gateIn = [&song](int place) {
+        // Range leaves a quieter sound without the sidechain track, or renderForExport refuses the silent song.
+        effectAt(song, place) =
+            Gate{.threshold = GateThreshold{-36}, .range = GateRange{12}, .sidechain = Sidechain{1}};
+    };
     const auto check = [&song](bool isNeeded) {
         const Sound file = exported(song), played = playback(song, 0);
         REQUIRE(*std::ranges::max_element(played.left) > 0.001f);
@@ -272,12 +277,17 @@ TEST_CASE("a silent track that an effect listens to works it in the file, as in 
         checkSilenced(false);
         song.patterns[1].automation[{0, 0}] = {.changes = {{"effect.3.filter.follow", 100.0}}};
         checkSilenced(true);
+        song.patterns[1].automation.clear();
+        gateIn(2);
+        checkSilenced(true);
     }
     SUBCASE("for four tracks")
     {
         listenIn(firstPlaceOf(Rack::group2));
         checkSilenced(true);
         followIn(firstPlaceOf(Rack::group2), 100);
+        checkSilenced(true);
+        gateIn(firstPlaceOf(Rack::group2));
         checkSilenced(true);
     }
     SUBCASE("for four other tracks, which are silent")
@@ -295,6 +305,8 @@ TEST_CASE("a silent track that an effect listens to works it in the file, as in 
         checkSilenced(true);
         followIn(firstPlaceOf(Rack::master), 100);
         checkSilenced(true);
+        gateIn(firstPlaceOf(Rack::master));
+        checkSilenced(true);
     }
     const auto listenFromNoteOn = [&song](const std::string& name, int track) {
         song.patterns[1].automation[{0, 0}].changes[name] = static_cast<double>(track);
@@ -311,6 +323,14 @@ TEST_CASE("a silent track that an effect listens to works it in the file, as in 
         song.tracks[4].sends[2] = Volume{100};
         checkSilenced(false);
         listenFromNoteOn("effect.3.pumper.sidechain", 1);
+        checkSilenced(true);
+    }
+    SUBCASE("in the rack, from an automation note of a gate on")
+    {
+        effectAt(song, 2) = Gate{.threshold = GateThreshold{-36}, .range = GateRange{12}};
+        song.tracks[4].sends[2] = Volume{100};
+        checkSilenced(false);
+        listenFromNoteOn("effect.3.gate.sidechain", 1);
         checkSilenced(true);
     }
     SUBCASE("for four tracks, from an automation note on that calls them its own")
@@ -379,6 +399,10 @@ TEST_CASE("an effect that is turned down or off adds no silence at the end")
     CHECK(exported(song).left != dry.left);
     CHECK(exported(song).left.size() == dry.left.size());
     song.effects[0] = Tremolo{.isOn = false};
+    CHECK(exported(song).left == dry.left);
+    song.effects[0] = Crusher{.volume = CrusherVolume{CrusherVolume::lowest}};
+    CHECK(exported(song).left != dry.left);
+    song.effects[0] = Crusher{.isOn = false};
     CHECK(exported(song).left == dry.left);
     song.effects[0] = TubeDrive{}; // Its Volume of 0 dB silences nothing, and neither does a lower one.
     const Sound dirty = exported(song);

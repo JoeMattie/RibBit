@@ -90,7 +90,7 @@ void drawCurve(juce::Graphics& g, const TrackFilter& filter, double sampleRate)
 // name begins.
 std::vector<PedalDesign::Slider> slidersOfToad()
 {
-    std::vector<PedalDesign::Slider> sliders{{.field = {40, 62, 121, 42},
+    std::vector<PedalDesign::Slider> sliders{{.field = {40, 61, 121, 44},
                                               .lowest = {cutoffBegin, cutoffY},
                                               .highest = {cutoffEnd, cutoffY},
                                               .name = {46, 65, 46, 14},
@@ -148,14 +148,16 @@ juce::Path waveOn(juce::Rectangle<float> face, LfoShape shape)
     const bool comesAgain = shape != LfoShape::random;
     const int waves = shape == LfoShape::random ? 5 : shape == LfoShape::ramp ? 2 : 1;
     juce::Path line;
+    bool hasPoint = false;
     const auto goTo = [&](int point, double place) {
         const auto height = static_cast<float>(lfoWave(shape, place, random));
         const juce::Point next{area.getX() + area.getWidth() * static_cast<float>(point) / points,
                                area.getCentreY() - height * area.getHeight() / 2};
         constexpr float samePoint = 0.01f;
-        if (line.isEmpty())
+        if (!hasPoint) {
+            hasPoint = true;
             line.startNewSubPath(next);
-        else if (next.getDistanceFrom(line.getCurrentPosition()) > samePoint)
+        } else if (next.getDistanceFrom(line.getCurrentPosition()) > samePoint)
             line.lineTo(next);
     };
     for (int point = 0; point <= points; ++point) {

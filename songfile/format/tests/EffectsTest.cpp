@@ -197,7 +197,7 @@ TEST_CASE("a song with a reverb opens, and is written back as it is")
     CHECK(withoutAppVersion(textOfSong(song.song)) == withoutAppVersion(text));
     CHECK(song.song.effects[7]
         == Effect{Reverb{ReverbLength{3210}, true, ReverbGap{123}, ReverbGapSteps{7}, LowCut{345}, HighCut{6789},
-            Volume{61}, DuckAmount{0}, false}});
+            Volume{61}, DuckAmount{0}, ShimmerAmount{0}, false}});
 }
 
 TEST_CASE("only a song with a reverb gets the number of the reverb")
@@ -271,6 +271,28 @@ TEST_CASE("each Duck comes back from the file, which has it only when it does so
             CHECK(again.song.effects[7] == withDuck(effect, DuckAmount{repaired}));
             CHECK(again.report.repairs.kept() == Lines{"FX 8: duck"});
         }
+    }
+}
+
+TEST_CASE("Shimmer comes back from the file, which has it only when it does something, and a wrong one is repaired")
+{
+    Song song = opened(test::songWithReverb()).song;
+    auto& reverb = std::get<Reverb>(song.effects[7]);
+    for (const int amount : {0, 1, 50, 100}) {
+        CAPTURE(amount);
+        reverb.shimmer = ShimmerAmount{amount};
+        const std::string text = textOfSong(song);
+        CHECK(has(text, "\"shimmer\"") == (amount > 0));
+        const OpenedSong again = opened(text);
+        CHECK_FALSE(again.report.keepOriginal());
+        CHECK(again.song == song);
+    }
+    const std::string right = "\"shimmer\": 100";
+    for (const auto& [wrong, repaired] : {std::pair{"101", 100}, {"-1", 0}, {"\"much\"", 0}}) {
+        CAPTURE(wrong);
+        const OpenedSong again = opened(with(textOfSong(song), right, "\"shimmer\": " + std::string(wrong)));
+        CHECK(std::get<Reverb>(again.song.effects[7]).shimmer == ShimmerAmount{repaired});
+        CHECK(again.report.repairs.kept() == Lines{"FX 8: shimmer"});
     }
 }
 
@@ -372,14 +394,16 @@ TEST_CASE("an effect gets a newer number only for what older apps do not know of
     CHECK(filterGainVersion > groupEffectsVersion); // Releases without them read up to this one.
     CHECK(louderTubeDriveVersion > groupEffectsVersion);
     CHECK(sidechainVersion > eqTypesVersion);
-    CHECK(std::min({duckVersion, pingPongVersion, tapeVersion, pumperSidechainVersion, pumperBassVersion})
+    CHECK(std::min({duckVersion, pingPongVersion, tapeVersion, pumperSidechainVersion, pumperBassVersion,
+              shimmerVersion})
         > sidechainVersion);
-    CHECK(std::min({filterSlopeVersion, filterWobbleVersion, filterFollowVersion})
-        > partsOfStepVersion); // One release later.
+    CHECK(std::min({gateRangeVersion, gateSidechainVersion, filterSlopeVersion, filterWobbleVersion,
+              filterFollowVersion})
+        > std::max({automatedSidechainVersion, pumperBassVersion, tapeVersion, partsOfStepVersion}));
     CHECK(songFile.version
         >= std::max({filterGainVersion, louderTubeDriveVersion, sidechainVersion, duckVersion, pingPongVersion,
-            tapeVersion, pumperSidechainVersion, pumperBassVersion, filterSlopeVersion, filterWobbleVersion,
-            filterFollowVersion}));
+            tapeVersion, pumperSidechainVersion, pumperBassVersion, gateRangeVersion, gateSidechainVersion,
+            shimmerVersion, filterSlopeVersion, filterWobbleVersion, filterFollowVersion}));
     const auto check = [](const Effect& effect, int number, bool isNew) {
         const Song plain = opened(test::sampleSong()).song;
         for (int rack = 0; rack < 3; ++rack) {
@@ -426,7 +450,11 @@ TEST_CASE("an effect gets a newer number only for what older apps do not know of
     check(Delay{.duck = DuckAmount{1}, .pingPong = true, .tape = TapeAmount{100}}, tapeVersion, true);
     check(Delay{.volume = Volume{100}}, tapeVersion, false);
     check(Reverb{.duck = DuckAmount{100}, .isOn = false}, duckVersion, true);
-    check(Reverb{.length = ReverbLength{1000}}, duckVersion, false);
+    check(Reverb{.shimmer = ShimmerAmount{1}}, shimmerVersion, true);
+    check(Reverb{.length = ReverbLength{1000}}, std::min(duckVersion, shimmerVersion), false);
+    check(Gate{.range = GateRange{60}}, gateRangeVersion, true);
+    check(Gate{.sidechain = Sidechain{1}}, gateSidechainVersion, true);
+    check(Gate{.release = GateRelease{51}}, std::min(gateRangeVersion, gateSidechainVersion), false);
     CHECK(sweetSpotVersion > 27); // Test 67 reads up to this one, and would lose the Sweet spot.
     for (const int hertz : {AmpSweetSpot::lowest, 524, 526, AmpSweetSpot::highest})
         check(Amp{.sweetSpot = AmpSweetSpot{hertz}}, sweetSpotVersion, true);
@@ -823,6 +851,124 @@ TEST_CASE("a setting that a file lacks is as in a new tremolo, and the report na
     check("\"on\": false,", {}, [](Tremolo& tremolo) { tremolo.isOn = true; });
 }
 
+TEST_CASE("a song with a crusher opens, and is written back as it is")
+{
+    const std::string text = test::songWithCrusher();
+    const OpenedSong song = opened(text);
+    CHECK_FALSE(song.report.keepOriginal());
+    CHECK(withoutAppVersion(textOfSong(song.song)) == withoutAppVersion(text));
+    CHECK(song.song.effects[7]
+        == Effect{Crusher{CrusherBits{6}, CrusherRate{11000}, CrusherJitter{25}, CrusherTone{35}, CrusherBass{150},
+            CrusherVolume{-9}, false}});
+}
+
+TEST_CASE("only a song with a crusher gets the number of that, also on Master")
+{
+    CHECK(crusherVersion > partsOfStepVersion); // A release that reads up to this one does not know the crusher.
+    CHECK(songFile.version >= crusherVersion);
+    Song song = opened(test::songWithTremolo()).song;
+    const std::string before = textOfSong(song);
+    CHECK(has(before, numbered(tremoloVersion) + ","));
+    song.effects[3] = Crusher{.isOn = false};
+    CHECK(has(textOfSong(song), numbered(crusherVersion) + ","));
+    CHECK(has(textOfSong(song), "\"oldestReader\": 2,"));
+    song.effects[3] = NoEffect{};
+    song.masterEffects[1] = Crusher{.bits = CrusherBits{1}, .rate = CrusherRate{1000}};
+    const std::string text = textOfSong(song);
+    CHECK(has(text, numbered(crusherVersion) + ","));
+    CHECK(opened(text).song == song);
+    song.masterEffects[1] = NoEffect{};
+    song.trackGroups[2].effects[1] = Crusher{};
+    CHECK(has(textOfSong(song), numbered(crusherVersion) + ","));
+    CHECK(opened(textOfSong(song)).song == song);
+    song.trackGroups[2].effects[1] = NoEffect{};
+    CHECK(textOfSong(song) == before);
+}
+
+TEST_CASE("each rate of a crusher comes back from the file as it was, also one that no slider has")
+{
+    Song song = opened(test::songWithCrusher()).song;
+    std::vector<int> rates(crusherHertz.begin(), crusherHertz.end());
+    rates.push_back(7777);
+    for (const int hertz : rates) {
+        song.effects[7] = Crusher{.rate = CrusherRate{hertz}};
+        const OpenedSong again = opened(textOfSong(song));
+        CHECK_FALSE(again.report.keepOriginal());
+        CHECK(again.song == song);
+    }
+}
+
+TEST_CASE("each volume of a crusher comes back from the file as it was")
+{
+    Song song = opened(test::songWithCrusher()).song;
+    for (int halves = CrusherVolume::lowest; halves <= CrusherVolume::highest; ++halves) {
+        song.effects[7] = Crusher{.volume = CrusherVolume{halves}};
+        CHECK(opened(textOfSong(song)).song == song);
+    }
+}
+
+TEST_CASE("the file of a crusher keeps Clean bass, and says nothing about it when it is off")
+{
+    Song song = opened(test::songWithCrusher()).song;
+    for (const std::optional<CrusherBass> bass :
+        {std::optional<CrusherBass>(), std::optional(CrusherBass{60}), std::optional(CrusherBass{500})}) {
+        song.effects[7] = Crusher{.cleanBass = bass};
+        CHECK(has(textOfSong(song), "clean_bass") == bass.has_value());
+        CHECK(opened(textOfSong(song)).song == song);
+    }
+}
+
+TEST_CASE("the settings of a crusher that another program has written wrong are repaired")
+{
+    const Crusher good = std::get<Crusher>(opened(test::songWithCrusher()).song.effects[7]);
+    const auto check = [&](const std::string& right, const std::string& wrong, const std::string& name,
+                           const std::function<void(Crusher&)>& change) {
+        CAPTURE(wrong);
+        const OpenedSong song = opened(with(test::songWithCrusher(), right, wrong));
+        Crusher expected = good;
+        change(expected);
+        CHECK(song.song.effects[7] == Effect{expected});
+        CHECK(song.report.repairs.kept() == Lines{"FX 8: " + name});
+    };
+    check("\"bits\": 6", "\"bits\": 0", "bits", [](Crusher& crusher) { crusher.bits = CrusherBits{1}; });
+    check("\"bits\": 6", "\"bits\": \"few\"", "bits", [](Crusher& crusher) { crusher.bits = Crusher{}.bits; });
+    check("\"rate_hz\": 11000", "\"rate_hz\": 96000", "rate_hz",
+        [](Crusher& crusher) { crusher.rate = CrusherRate{48000}; });
+    check("\"rate_hz\": 11000", "\"rate_hz\": null", "rate_hz",
+        [](Crusher& crusher) { crusher.rate = Crusher{}.rate; });
+    check("\"jitter\": 25", "\"jitter\": 101", "jitter",
+        [](Crusher& crusher) { crusher.jitter = CrusherJitter{100}; });
+    check("\"tone\": 35", "\"tone\": 101", "tone", [](Crusher& crusher) { crusher.tone = CrusherTone{100}; });
+    check("\"clean_bass\": 150", "\"clean_bass\": 20", "clean_bass",
+        [](Crusher& crusher) { crusher.cleanBass = CrusherBass{60}; });
+    check("\"volume\": -4.5", "\"volume\": -13.0", "volume",
+        [](Crusher& crusher) { crusher.volume = CrusherVolume{-24}; });
+    check("\"on\": false", "\"on\": \"no\"", "on", [](Crusher& crusher) { crusher.isOn = true; });
+}
+
+TEST_CASE("a setting that a file lacks is as in a new crusher, and the report names it")
+{
+    const Crusher good = std::get<Crusher>(opened(test::songWithCrusher()).song.effects[7]);
+    const auto check = [&](const std::string& leftOut, const Lines& repairs,
+                           const std::function<void(Crusher&)>& change) {
+        CAPTURE(leftOut);
+        const OpenedSong song = opened(with(test::songWithCrusher(), leftOut, ""));
+        Crusher expected = good;
+        change(expected);
+        CHECK(song.song.effects[7] == Effect{expected});
+        CHECK(song.report.repairs.kept() == repairs);
+    };
+    const Crusher usual;
+    check("\"bits\": 6,", {"FX 8: bits missing"}, [&](Crusher& crusher) { crusher.bits = usual.bits; });
+    check("\"rate_hz\": 11000,", {"FX 8: rate_hz missing"}, [&](Crusher& crusher) { crusher.rate = usual.rate; });
+    check("\"jitter\": 25,", {"FX 8: jitter missing"}, [&](Crusher& crusher) { crusher.jitter = usual.jitter; });
+    check("\"tone\": 35,", {"FX 8: tone missing"}, [&](Crusher& crusher) { crusher.tone = usual.tone; });
+    check("\"clean_bass\": 150,", {}, [&](Crusher& crusher) { crusher.cleanBass = usual.cleanBass; });
+    check(",\n        \"volume\": -4.5", {"FX 8: volume missing"},
+        [&](Crusher& crusher) { crusher.volume = usual.volume; });
+    check("\"on\": false,", {}, [](Crusher& crusher) { crusher.isOn = true; });
+}
+
 TEST_CASE("a song with a gate opens, and is written back as it is")
 {
     const std::string text = test::songWithGate();
@@ -830,7 +976,11 @@ TEST_CASE("a song with a gate opens, and is written back as it is")
     CHECK_FALSE(song.report.keepOriginal());
     CHECK(withoutAppVersion(textOfSong(song.song)) == withoutAppVersion(text));
     CHECK(song.song.effects[7]
-        == Effect{Gate{GateThreshold{-23}, GateAttack{45}, GateHold{123}, GateRelease{678}, false}});
+        == Effect{Gate{.threshold = GateThreshold{-23},
+            .attack = GateAttack{45},
+            .hold = GateHold{123},
+            .release = GateRelease{678},
+            .isOn = false}});
 }
 
 TEST_CASE("only a song with a gate gets the number of that, also beside a pumper")
@@ -848,12 +998,32 @@ TEST_CASE("only a song with a gate gets the number of that, also beside a pumper
 TEST_CASE("a gate on Master comes back from the file as it was, with the number of the effects there")
 {
     Song song = opened(test::sampleSong()).song;
-    song.masterEffects[1] = Gate{GateThreshold{-23}, GateAttack{45}, GateHold{123}, GateRelease{678}, false};
+    song.masterEffects[1] = Gate{.threshold = GateThreshold{-23}, .hold = GateHold{123}, .isOn = false};
     const std::string text = textOfSong(song);
     CHECK(has(text, numbered(masterEffectsVersion) + ","));
     const OpenedSong again = opened(text);
     CHECK_FALSE(again.report.keepOriginal());
     CHECK(again.song == song);
+}
+
+TEST_CASE("the Range and the Sidechain of a gate come back from the file, which has them only when they do something")
+{
+    Song song = opened(test::songWithGate()).song;
+    const auto check = [&](int range, int track) {
+        CAPTURE(range);
+        CAPTURE(track);
+        song.effects[7] = Gate{.range = GateRange{range}, .sidechain = Sidechain{track}};
+        const std::string text = textOfSong(song);
+        CHECK(has(text, "\"range\"") == (range < GateRange::highest));
+        CHECK(has(text, "\"sidechain\"") == (track > 0));
+        const OpenedSong again = opened(text);
+        CHECK_FALSE(again.report.keepOriginal());
+        CHECK(again.song == song);
+    };
+    for (int range = GateRange::lowest; range <= GateRange::highest; ++range)
+        check(range, range % 2);
+    for (int track = 0; track <= trackCount; ++track)
+        check(GateRange::highest, track);
 }
 
 TEST_CASE("the settings of a gate that another program has written wrong are repaired")
@@ -879,6 +1049,11 @@ TEST_CASE("the settings of a gate that another program has written wrong are rep
         [](Gate& gate) { gate.release = GateRelease{10}; });
     check("\"release_ms\": 678", "\"release_ms\": null", "release_ms",
         [](Gate& gate) { gate.release = Gate{}.release; });
+    check("\"release_ms\": 678", "\"release_ms\": 678, \"range\": 0", "range",
+        [](Gate& gate) { gate.range = GateRange{1}; });
+    check("\"release_ms\": 678", "\"release_ms\": 678, \"range\": \"half\"", "range", [](Gate&) {});
+    check("\"release_ms\": 678", "\"release_ms\": 678, \"sidechain\": 17", "sidechain",
+        [](Gate& gate) { gate.sidechain = Sidechain{16}; });
     check("\"on\": false", "\"on\": \"no\"", "on", [](Gate& gate) { gate.isOn = true; });
 }
 

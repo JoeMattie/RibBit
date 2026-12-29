@@ -6,7 +6,7 @@ using namespace iconsequence;
 using namespace iconsequence::test;
 
 namespace {
-constexpr int bothFilters = 200; // How far the shelf is slid when the left parts of FX 2 and FX 3 are in view.
+constexpr int bothFilters = 450; // How far the shelf is slid when the left parts of FX 2 and FX 3 are in view.
 } // namespace
 
 TEST_CASE("the row names the effect that somebody touched last")
@@ -22,6 +22,7 @@ TEST_CASE("the row names the effect that somebody touched last")
     }
     SUBCASE("a press on a button")
     {
+        rig.shelf().slideTo(bothFilters);
         rig.clickButton("FX 2 on");
         rig.settle();
         CHECK(rig.shown() == "FX 2 Filter");
