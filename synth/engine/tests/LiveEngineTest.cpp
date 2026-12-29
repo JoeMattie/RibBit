@@ -701,6 +701,36 @@ TEST_CASE("how far a gate is open goes to the screen only while it is watched, a
     CHECK(rig.engine.takeGateOpenings() == OpeningOfPlaces{});
 }
 
+TEST_CASE("how loud the sound is that goes into a delay goes to the screen while watched, and ends with the notes")
+{
+    Editor editor;
+    REQUIRE(editor.apply(setSlot(0, {2, 0}, Note{})).ok());
+    REQUIRE(editor.apply(setEffect(3, Delay{})).ok());
+    REQUIRE(editor.apply(setSend(2, 3, Volume{100})).ok());
+    REQUIRE(editor.apply(setMasterEffect(1, Delay{})).ok());
+    Rig rig(editor);
+    rig.engine.play({0, 0});
+    rig.loudestOf(4800);
+    CHECK(rig.engine.takeIntoDelays() == LoudnessIntoDelays{});
+
+    rig.engine.watchIntoDelays(true);
+    const std::size_t before = allocationsOnThisThread();
+    rig.engine.process(rig.left.data(), rig.right.data(), 480);
+    const LoudnessIntoDelays first = rig.engine.takeIntoDelays();
+    CHECK(allocationsOnThisThread() == before);
+    for (const auto& side : {first.left, first.right}) {
+        CHECK(side[3] > 0.01f);
+        CHECK(side[effectPlaceCount + 1] > 0.01f);
+        CHECK(std::ranges::count(side, 0.0f) == allEffectPlaceCount - 2);
+    }
+
+    rig.engine.stop();
+    for (int second = 0; second < 6; ++second)
+        rig.loudestOf(48000);
+    rig.engine.takeIntoDelays();
+    CHECK(rig.engine.takeIntoDelays().left[3] == 0);
+}
+
 TEST_CASE("how loud the sound is that goes into a Tube drive goes to the screen while it is watched, and ends with it")
 {
     Editor editor;

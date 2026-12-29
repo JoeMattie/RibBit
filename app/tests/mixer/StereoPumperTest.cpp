@@ -803,7 +803,8 @@ TEST_CASE("each control of the stereo is where one sees it, and the pad has the 
     CHECK(at(400, 22) == pad(3));
     CHECK(at(411, 18) == &test::find(card, "Remove FX 1"));
     CHECK(at(225, 50) == &card); // The screen is no control, and has the hint of the effect.
-    CHECK(card.getTooltip() == "FX 1 Pumper. Tracks go through this effect"); // The pedal does not show the first part.
+    // The pedal does not show the first part.
+    CHECK(card.getTooltip() == look::withHeader("FX 1 - Dolphin Jumper (Pumper)", "Tracks go through this effect"));
     CHECK(rig.key("Hold").getTooltip().contains("Drag the dial up or right for more. Double-click this key to return "
                                                 "to 0%."));
     CHECK(rig.stereo().dial.getTooltip().startsWith("Switches the effect on or off."));

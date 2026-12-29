@@ -1,11 +1,12 @@
 #include "PlacesOfChain.h"
+#include "EffectNames.h"
 
 namespace iconsequence::mixer {
 
 PlacesOfChain::PlaceButton::PlaceButton(int placeToShow) : Button(nameOfPlace(placeToShow)), place(placeToShow)
 {
     setMouseClickGrabsKeyboardFocus(false);
-    describe();
+    describe(NoEffect{});
 }
 
 void PlacesOfChain::PlaceButton::show(const Effect& effect)
@@ -15,20 +16,17 @@ void PlacesOfChain::PlaceButton::show(const Effect& effect)
     if (std::exchange(kind, kindNow) == kindNow && isOn == isOnNow)
         return;
     isOn = isOnNow;
-    describe();
+    describe(effect);
     repaint();
 }
 
-void PlacesOfChain::PlaceButton::describe()
+void PlacesOfChain::PlaceButton::describe(const Effect& effect)
 {
-    if (isEmpty()) {
+    setTooltip(tooltipOfLink(place, effect));
+    if (isEmpty())
         setTitle("Add an effect to " + getName());
-        setTooltip("Adds an effect to " + getName() + ". " + howToHear(place, "it"));
-        return;
-    }
-    const auto what = getName() + " " + kind->name;
-    setTitle("Show " + what + (isOn ? "" : ", off"));
-    setTooltip("Shows the settings of " + what + (isOn ? "." : ", which is off."));
+    else
+        setTitle("Show " + getName() + " " + bothNamesOf(*kind) + (isOn ? "" : ", off"));
 }
 
 void PlacesOfChain::PlaceButton::paintButton(juce::Graphics& g, bool isHovered, bool isPressed)

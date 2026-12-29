@@ -1,4 +1,5 @@
 #include "EffectPresetList.h"
+#include "EffectNames.h"
 #include "../synth/ToText.h"
 
 namespace iconsequence::mixer {
@@ -84,7 +85,7 @@ void EffectPresetList::refresh(const std::optional<SoundFolder>& folderToSaveIn)
     showPresets(now);
     shownFor = here;
     lastInUse = inUse;
-    const auto usual = "For " + shortNameOfPlace(here.place) + " " + kindOf(effect.effect())->name;
+    const auto usual = "For " + bothNamesOf(*kindOf(effect.effect())); // The row right above says its place.
     side.refresh(isSaving ? juce::String{"Choose a folder for the preset"} : usual, isSaving, true);
 }
 
@@ -132,8 +133,8 @@ void EffectPresetList::showPresets(const PresetInUse& now)
     // Large letters would only come out right from A to Z, so the name of an own folder stays as it was typed.
     const auto name = effect.shownName(chosen);
     const auto count = juce::String(all.size()) + (all.size() == 1 ? " PRESET" : " PRESETS");
-    presets.setWords((chosen.kind == SoundFolder::Kind::own ? name : name.toUpperCase()) + ", " + count + " FOR THE " +
-                         juce::String(kindOf(effect.effect())->name).toUpperCase(),
+    presets.setWords((chosen.kind == SoundFolder::Kind::own ? name : name.toUpperCase()) + ", " + count + " FOR " +
+                         bothNamesOf(*kindOf(effect.effect())).toUpperCase(),
                      "No presets in here yet. Save as can put one into this folder.");
     for (const auto& button : presets.all()) {
         const auto& preset = static_cast<const PresetButton&>(*button).preset;

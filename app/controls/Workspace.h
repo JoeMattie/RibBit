@@ -528,7 +528,8 @@ public:
     /// Whether the ears have got to the last Play. Until then, what is heard tells nothing about it.
     bool isPlayHeard() const;
     void togglePlay();
-    /// To step 1 of the song. While playing, the step that plays now ends first, and notes sound on.
+    /// To step 1 of the song. While playing, the step that plays now ends first, and notes sound on. While it plays
+    /// backwards, to the end of the song or of what Loop repeats.
     void backToStart();
     bool isLooping() const { return looping; }
     void setLooping(bool);
@@ -821,6 +822,7 @@ private:
     void undoOrRedo(bool isUndo);
     std::optional<HistoryStep> goThroughHistory(const std::function<std::optional<HistoryStep>()>& step);
     void movePlayheadTo(int step);
+    PlayPosition whereToStartAgain() const;
     void startPlaying();
     /// False when the engine refuses, and the song plays on. The other song ends too when it is about to take over from
     /// this one, unless it is told to go on.

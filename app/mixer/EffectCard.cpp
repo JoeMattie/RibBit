@@ -1,4 +1,5 @@
 #include "EffectCard.h"
+#include "EffectNames.h"
 #include "PlaceOfEffect.h"
 #include "pedals/HotRodDrive.h"
 #include "pedals/StereoPumper.h"
@@ -39,7 +40,7 @@ std::pair<juce::Rectangle<int>, juce::Rectangle<int>> placesInMiddle(juce::Recta
 EffectCard::PlusButton::PlusButton(int place) : Button(shortNameOfPlace(place))
 {
     setTitle("Add an effect to " + nameOfPlace(place));
-    setTooltip("Adds an effect to " + nameOfPlace(place) + ". " + howToHear(place, "it"));
+    setTooltip(tooltipOfLink(place, NoEffect{}));
 }
 
 void EffectCard::PlusButton::paintButton(juce::Graphics& g, bool isHovered, bool isPressed)
@@ -72,12 +73,11 @@ void EffectCard::RemoveButton::paintButton(juce::Graphics& g, bool isHovered, bo
 }
 
 EffectCard::EffectCard(int place)
-    : rack(rackOf(place)),
+    : number(place),
+      rack(rackOf(place)),
       shortName(shortNameOfPlace(place)),
       whatGoesThrough(rack == Rack::tracks ? juce::String{} : howToHear(place, "this effect").trimCharactersAtEnd(".")),
-      on(onButton().text, whatGoesThrough.isEmpty()
-                              ? onButton().explanation
-                              : "Off, the sound stays as it is without the effect. Its settings stay."),
+      on(onButton().text, onButton().explanation),
       plus(place)
 {
     constexpr double secondsApart = 3.7;
@@ -100,9 +100,6 @@ EffectCard::EffectCard(int place)
     on.setTitle(getName() + " " + onButton().name);
     addChildComponent(on);
     takeOut.setTitle("Remove " + getName());
-    takeOut.setTooltip(whatGoesThrough.isNotEmpty()
-                           ? "Takes the effect out."
-                           : "Takes the effect out. What the tracks send here stays as it is.");
     takeOut.onClick = [this] { onReplace(NoEffect{}); };
     edit.onClick = glass.onClick = [this] { onEdit(); };
     edit.rightClick.action = [this] { return edit.isInNote() && onRightClickEdit(); };
@@ -198,14 +195,24 @@ void EffectCard::changeKind()
     glass.setWantsKeyboardFocus(!hasHatch); // Or the keyboard and a screen reader would find the same thing twice.
     glass.setAccessible(!hasHatch);
     nameEdit();
-    juce::String tooltip; // A box shows all of this itself, and most pedals have the place and the kind on them.
-    if (pedal != nullptr && pedal->place.isEmpty())
-        tooltip << getName() << " " << kindOf(shown)->name << ". ";
-    if (pedal != nullptr)
-        tooltip << (whatGoesThrough.isNotEmpty() ? whatGoesThrough : juce::String{kindOf(shown)->note});
-    setTooltip(tooltip);
+    explain();
     resized();
     repaint();
+}
+
+void EffectCard::explain()
+{
+    const auto* kind = kindOf(shown);
+    const auto withNames = [this, kind](const juce::String& text) { return tooltipAt(number, kind, text); };
+    const bool isSentTo = rack == Rack::tracks;
+    on.explain(withNames(isSentTo ? onButton().explanation
+                                  : "Off, the sound stays as it is without the effect. Its settings stay."));
+    takeOut.setTooltip(withNames(isSentTo ? "Takes the effect out. What the tracks send here stays as it is."
+                                          : "Takes the effect out."));
+    if (pedal == nullptr) // A box shows all of this itself.
+        return setTooltip({});
+    const auto note = isSentTo ? juce::String{kind->note} : whatGoesThrough;
+    setTooltip(pedal->place.isEmpty() ? withNames(note) : note); // Most pedals have their names on them.
 }
 
 void EffectCard::showSquashed(float decibels)
@@ -283,6 +290,13 @@ void EffectCard::openMouth(bool isOpen)
 {
     if (std::exchange(sound.hasOpenMouth, isOpen) != isOpen && hasFrog() && pedal != nullptr)
         repaint(pedal->frog);
+}
+
+void EffectCard::showEchoes(std::optional<EchoLights> lights)
+{
+    const auto before = std::exchange(sound.echoes, std::move(lights));
+    if (before != sound.echoes && delay() != nullptr && pedal != nullptr)
+        repaint(pedal->screen);
 }
 
 void EffectCard::setSampleRate(double rate)

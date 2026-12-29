@@ -3,6 +3,8 @@ iconsequence_app_test(mixer SOURCES
     CompressorViewTest.cpp
     DelayViewTest.cpp
     DinerTremoloTest.cpp
+    EchoesForTheEyeTest.cpp
+    EffectNamesTest.cpp
     EffectsTest.cpp
     EqInNoteTest.cpp
     EqOnPedalTest.cpp

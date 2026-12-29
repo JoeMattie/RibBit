@@ -1,4 +1,5 @@
 #include "TrackStrip.h"
+#include "EffectNames.h"
 
 namespace iconsequence::mixer {
 
@@ -36,8 +37,10 @@ void TrackStrip::explainSend(int place)
     const auto* kind = shownKinds[static_cast<size_t>(place)];
     const juce::String note{kind == nullptr ? "" : kind->note};
     sends[place]->setEnabled(kind != nullptr);
-    sends[place]->explain(sends[place]->getTitle() + ", from 0 to 100%. " + (note.isEmpty() ? note : note + ". ") +
-                          "Drag to change. Double-click to return to 0%.");
+    sends[place]->explain(tooltipAt(place, kind,
+                                    sends[place]->getTitle() + ", from 0 to 100%. " +
+                                        (note.isEmpty() ? note : note + ". ") +
+                                        "Drag to change. Double-click to return to 0%."));
 }
 
 void TrackStrip::show(const TrackSettings& settings, const juce::String& whySilent)

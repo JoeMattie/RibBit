@@ -9,7 +9,9 @@
 #include "core/model/Racks.h"
 #include "look/Skins.h"
 #include "mixer/EffectCard.h"
+#include "mixer/MixerPanel.h"
 #include "mixer/TrackStrip.h"
+#include "mixer/pedals/GlassDelay.h"
 #include "mixer/pedals/GrandTouringAmp.h"
 #include "synth/instruments/Presets.h"
 #include "tests/support/Songs.h"
@@ -49,6 +51,23 @@ juce::Button& buttonWithText(juce::Component& parent, const juce::String& text)
     };
     search(parent);
     REQUIRE_MESSAGE(found, "No button says ", text);
+    return *found;
+}
+
+// The only one of its kind on the page.
+template <typename Kind>
+Kind& partOf(juce::Component& parent)
+{
+    Kind* found = nullptr;
+    const std::function<void(juce::Component&)> search = [&](juce::Component& component) {
+        for (auto* child : component.getChildren()) {
+            if (auto* part = dynamic_cast<Kind*>(child))
+                found = part;
+            search(*child);
+        }
+    };
+    search(parent);
+    REQUIRE(found != nullptr);
     return *found;
 }
 
@@ -319,6 +338,61 @@ TEST_CASE("pictures of a tube drive while a song plays, at a kick and before the
     CHECK(differs > 20);
 }
 
+TEST_CASE("pictures of a delay while a song plays, when two echoes are heard and when none is")
+{
+    AppLook look;
+    test::Rig rig;
+    PageView page{rig.model};
+    Song song = songForLargeViews();
+    song.tempo = Tempo{60};
+    for (int number = 0; number < 2; ++number)
+        for (int step = 1; step < stepCount; ++step) // One kick and then nothing, so that one can follow it.
+            song.patterns[static_cast<size_t>(number)].at({0, step}) = Slot{};
+    song.effects = {Delay{.left = EchoSteps{4}, .right = EchoSteps{6}, .repeats = Repeats{70}}, Reverb{}, Compressor{},
+                    TubeDrive{}};
+    song.tracks[0].sends[0] = Volume{100};
+    song.tracks[1].sends[0] = Volume{0};
+    REQUIRE(rig.app.workspace.openSong(song).ok());
+    page.setSize(1280, 800);
+    buttonWithText(page, "Mixer").onClick();
+    auto now = LiveEngine::Clock::now();
+    partOf<MixerPanel>(page).clock = [&now] { return now; };
+    const auto playOn = [&](int pictures) {
+        std::vector<float> left(2400), right(left.size());
+        for (int each = 0; each < pictures; ++each) {
+            rig.app.engine.process(left.data(), right.data(), static_cast<int>(left.size()), now);
+            rig.model.refreshHeardPlayhead();
+            now += std::chrono::milliseconds{50};
+            test::letTimeGoBy(60);
+        }
+        rig.deliverChanges();
+    };
+    const auto keep = [&](const juce::String& moment) {
+        for (const auto& size : {juce::Point{960, 600}, juce::Point{1280, 800}}) {
+            page.setSize(size.x, size.y);
+            keepToLookAt(page, "delay-" + moment + "-" + juce::String(size.x) + "x" + juce::String(size.y));
+        }
+        auto& pedal = test::find<mixer::EffectCard>(page, "FX 1");
+        keepToLookAt(pedal, "delay-" + moment, 4.0f);
+        return pedal.createComponentSnapshot(mixer::glassDelay()->screen);
+    };
+    const auto atRest = keep("at-rest");
+    rig.app.workspace.togglePlay();
+    playOn(64); // A step has 5 of these pictures. After 12 steps, one hears the third echo left and the second right.
+    const auto loud = keep("loud");
+    playOn(13); // The next one comes after 16 steps.
+    const auto quiet = keep("quiet");
+    const auto brightPixelsOf = [](const juce::Image& picture) {
+        int bright = 0;
+        for (int y = 0; y < picture.getHeight(); ++y)
+            for (int x = 0; x < picture.getWidth(); ++x)
+                bright += picture.getPixelAt(x, y).getBrightness() > 0.85f ? 1 : 0;
+        return bright;
+    };
+    CHECK(brightPixelsOf(atRest) > brightPixelsOf(loud));
+    CHECK(brightPixelsOf(loud) > brightPixelsOf(quiet) + 10);
+}
+
 TEST_CASE("pictures of the mixer with an amp in the rack and one on Master")
 {
     AppLook look;
@@ -348,7 +422,7 @@ TEST_CASE("pictures of the mixer with an amp in the rack and one on Master")
     }
     page.setSize(1280, 800);
     keepToLookAt(page, "mixer-amp-sharp-screen", 2.0f);
-    test::find<juce::Button>(page, "Show Master 4 Amp").onClick(); // Until then, the effects of Master have no size.
+    test::find<juce::Button>(page, "Show Master 4 Grand Touring (Amp)").onClick(); // Until then, the effects of Master have no size.
     test::letTimeGoBy(300);
     keepAlone("Master 4", "amp-on-master", -27); // About in the middle of its dial.
     keepToLookAt(page, "mixer-amp-on-master-1280x800");
@@ -452,7 +526,7 @@ TEST_CASE("pictures of the effects of Master, in its strip and on the shelf")
         }
     };
     keepBoth("effects");
-    test::find<juce::Button>(page, "Show Master 1 EQ").onClick();
+    test::find<juce::Button>(page, "Show Master 1 Voodoo FX 3000 (EQ)").onClick();
     test::letTimeGoBy(1000);
     rig.app.workspace.togglePlay();
     const auto playSixSteps = [&rig] { // A large view hears the song only from the moment that it opens.
@@ -504,6 +578,12 @@ TEST_CASE("pictures of the effects of four tracks, above their faders and on the
     keep("beside-fx-1-8");
     test::find<juce::Button>(page, "Tracks 13-16 rack").onClick();
     keep("effects");
+    auto& nameOfStrip = test::find<juce::Button>(page, "Show Tracks 1-4 rack");
+    nameOfStrip.onClick();
+    nameOfStrip.setState(juce::Button::buttonOver);
+    keep("name-under-the-mouse");
+    nameOfStrip.setState(juce::Button::buttonNormal);
+    test::find<juce::Button>(page, "Tracks 13-16 rack").onClick();
     test::find<juce::Button>(page, "Edit Tracks 13-16 FX 1").onClick();
     keep("eq-large");
     test::find<juce::Button>(page, "Back to all effects").onClick();
@@ -527,6 +607,59 @@ TEST_CASE("pictures of the effects of four tracks, above their faders and on the
     }
 }
 
+TEST_CASE("pictures of both names of an effect, in the list, in a tooltip and in the row")
+{
+    AppLook look;
+    test::Rig rig;
+    PageView page{rig.model};
+    page.setLookAndFeel(&look.look); // Also while a list is open inside.
+    REQUIRE(rig.app.workspace.openSong(songForLargeViews()).ok());
+    const int last = firstPlaceOf(Rack::group4) + 3;
+    REQUIRE(rig.app.workspace.change(setEffectAt(last, Pumper{}))); // It has the longest name.
+    buttonWithText(page, "Mixer").onClick();
+    test::find<juce::Button>(page, "Tracks 13-16 rack").onClick();
+    test::letTimeGoBy(300);
+    const std::array sizes{juce::Point{960, 600}, juce::Point{1280, 800}};
+    const auto keep = [&page](const juce::String& name) {
+        const auto size = juce::String(page.getWidth()) + "x" + juce::String(page.getHeight());
+        keepToLookAt(page, "both-names-" + name + "-" + size + "-sharp", 2.0f);
+    };
+    const auto above = [&page]() -> juce::Button& {
+        return test::find<juce::Button>(page, "Show Tracks 13-16 FX 4 Dolphin Jumper (Pumper)");
+    };
+    const auto showIt = [&above] {
+        above().onClick();
+        test::letTimeGoBy(300);
+    };
+    for (const auto& size : sizes) {
+        page.setSize(size.x, size.y);
+        showIt();
+        auto& scaled = *page.getChildComponent(1); // It has the size of the page, whatever that of the window is.
+        juce::TooltipWindow tooltips{&scaled};
+        tooltips.displayTip(above().localPointToGlobal(above().getLocalBounds().getCentre()), above().getTooltip());
+        keep("tooltip");
+        auto& send = test::find<mixer::SliderBox>(page, "Track 1 send to FX 4");
+        tooltips.displayTip(send.localPointToGlobal(send.getLocalBounds().getCentre()), send.getTooltip());
+        keep("tooltip-of-send");
+        tooltips.hideTip();
+        test::ListsInside lists{scaled};
+        test::find<juce::Button>(page, "Add an effect to Tracks 13-16 FX 2").onClick();
+        CHECK(lists.has("Dolphin Jumper (Pumper)")); // Without waiting, or JUCE closes the list of a test.
+        keep("list");
+        juce::PopupMenu::dismissAllActiveMenus();
+        test::letTimeGoBy(300);
+    }
+    showIt();
+    for (const auto& [button, name] : {std::pair{"Preset: On every beat", "presets"}, {"Save preset as", "line"}}) {
+        test::find<juce::Button>(page, button).onClick();
+        for (const auto& size : sizes) {
+            page.setSize(size.x, size.y);
+            keep(name);
+        }
+    }
+    page.setLookAndFeel(nullptr);
+}
+
 TEST_CASE("pictures of the pedal of the maximizer, alone and on the page")
 {
     AppLook look;
@@ -540,7 +673,7 @@ TEST_CASE("pictures of the pedal of the maximizer, alone and on the page")
     put(1, Reverb{});
     buttonWithText(page, "Mixer").onClick();
     page.setSize(1280, 800);
-    test::find<juce::Button>(page, "Show Master 1 Maximizer").onClick();
+    test::find<juce::Button>(page, "Show Master 1 Chick (Maximizer)").onClick();
     test::letTimeGoBy(1000);
     const auto pedal = [&](const juce::String& place) -> mixer::EffectCard& {
         return test::find<mixer::EffectCard>(page, place);
@@ -713,7 +846,7 @@ TEST_CASE("pictures of an EQ on the shelf, and of its large view with a band tha
     test::Rig rig;
     PageView page{rig.model};
     Eq eq;
-    eq.bands[0] = {.type = EqBand::Type::pass, .frequency = EqFrequency{45}, .q = EqQ{7}};
+    eq.bands[0] = {.type = EqBand::Type::highPass, .frequency = EqFrequency{45}, .q = EqQ{7}};
     eq.bands[1] = {.frequency = EqFrequency{180}, .gain = EqGain{11}, .q = EqQ{12}};
     eq.bands[2] = {.frequency = EqFrequency{700}, .gain = EqGain{-15}, .q = EqQ{14}};
     eq.bands[3] = {.frequency = EqFrequency{3200}, .gain = EqGain{8}, .q = EqQ{10}};
@@ -724,6 +857,15 @@ TEST_CASE("pictures of an EQ on the shelf, and of its large view with a band tha
     test::deliverMessages();
     auto& on = test::find<juce::Button>(page, "FX 1 on");
     keepToLookAt(*on.getParentComponent(), "eq-alone", 4.0f);
+    auto& band = test::find<mixer::SliderBox>(page, "FX 1 EQ Band");
+    const auto keepBand = [&](int number, const char* type) {
+        band.setValue(number, juce::sendNotificationSync);
+        test::deliverMessages();
+        keepToLookAt(*on.getParentComponent(), "eq-alone-" + juce::String(type), 4.0f);
+    };
+    keepBand(2, "bell");
+    keepBand(5, "shelf");
+    band.setValue(1, juce::sendNotificationSync);
     for (const bool isLarge : {false, true}) {
         if (isLarge)
             test::find<juce::Button>(page, "Edit FX 1").onClick();

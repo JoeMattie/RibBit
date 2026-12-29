@@ -13,6 +13,13 @@ struct PedalLetters {
     juce::Colour colour{0xffffffff}, edge{0xb30b0e12}; // The edge is a soft one, below them.
 };
 
+// How brightly each echo of a delay shines at this moment, from 0 for not at all to 1. The first one stands first.
+struct EchoLights {
+    std::vector<float> left, right;
+
+    bool operator==(const EchoLights&) const = default;
+};
+
 // What the picture on a screen goes by, besides the settings of its effect.
 struct SoundNow {
     float squashed = 0;        // By how many dB a compressor makes the sound quieter at this moment.
@@ -28,6 +35,7 @@ struct SoundNow {
     TonesOnPedal tones = {};           // How loud each tone is that comes out of a filter or an EQ.
     bool isHeard = false;              // Whether anything has come out of it in the last moment.
     bool hasOpenMouth = false;         // The frog of an EQ.
+    std::optional<EchoLights> echoes = {}; // Of a delay. Empty at rest, when all of them shine.
     grid::Pixels pixels = {};          // How the pedal lies on those of the monitor.
 };
 

@@ -3,14 +3,11 @@
 
 namespace iconsequence::mixer {
 
-// What the point of a band stands for. The type of a band that has no choice is nothing that anybody can set.
+// What the point of a band stands for.
 static LargeView::Settings settingsOf(int band)
 {
-    const auto& [type, frequency, gain, q] = eqBandSettings()[static_cast<size_t>(band)];
-    LargeView::Settings all{frequency.id, gain.id, q.id};
-    if (controlOf(Eq{}, type.id) != nullptr)
-        all.push_back(type.id);
-    return all;
+    const auto& [type, frequency, gain, q, slope, shift] = eqBandSettings()[static_cast<size_t>(band)];
+    return {type.id, frequency.id, gain.id, q.id, slope.id, shift.id};
 }
 
 EqView::EqView(AppContext& context) : tones(context)

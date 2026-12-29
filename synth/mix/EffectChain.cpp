@@ -112,15 +112,20 @@ void EffectChain::letThrough(StereoBlock sound,
         if (onScreen.gates != nullptr)
             onScreen.gates->show(onScreenNumber, opening.most, opening.last);
         follow(place, wanted[number]);
+        const bool showsDelay = onScreen.delays != nullptr && std::holds_alternative<HeardDelay>(wanted[number]);
+        LoudnessOfSides intoDelay;
         addEchoes(place,
             onScreenNumber,
             wanted[number],
             sound,
             stepFrames,
             onScreen.sends,
-            showsLoudness ? &loudest : nullptr);
+            showsLoudness ? &loudest : nullptr,
+            showsDelay ? &intoDelay : nullptr);
         if (onScreen.reverbs != nullptr)
             onScreen.reverbs->show(onScreenNumber, loudest / zeroDecibels, loudest / zeroDecibels);
+        if (onScreen.delays != nullptr)
+            onScreen.delays->show(onScreenNumber, intoDelay / zeroDecibels);
         place.leftovers.addTo(sound);
         place.maximizer.letThrough(
             sound, twoSides(incoming, sound.frames()), showsSquash && maximizer != nullptr ? &squash : nullptr);
@@ -170,7 +175,8 @@ void EffectChain::addEchoes(Place& place,
     StereoBlock sound,
     double stepFrames,
     WatchedSends* watched,
-    float* loudestOfReverb)
+    float* loudestOfReverb,
+    LoudnessOfSides* intoDelay)
 {
     const bool isOnScreen = watched != nullptr && watched->isWatched(onScreenNumber);
     const auto addOf = [&](auto& echoes, const auto& settings, auto... loudest) {
@@ -181,6 +187,8 @@ void EffectChain::addEchoes(Place& place,
         const StereoBlock in = goingInto(place, sound); // Silence while the place is closed.
         if (isOnScreen)
             showWhatGoesIn(*watched, in, zeroDecibels, stepFrames / sampleRate);
+        if (intoDelay != nullptr)
+            *intoDelay = in.loudestOfSides();
         if (!isAsleep)
             echoes.addTo(sound, in, loudest...);
     };

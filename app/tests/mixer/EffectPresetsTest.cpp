@@ -274,7 +274,7 @@ TEST_CASE("four ways lead from the list back to the effects")
     }
     SUBCASE("the name of the effect")
     {
-        rig.press("Effect: FX 5 Pumper");
+        rig.press("Effect: FX 5 Dolphin Jumper (Pumper)");
     }
     rig.settle();
     REQUIRE(rig.isPanelOpen());
@@ -343,7 +343,7 @@ TEST_CASE("an effect of Master has presets, too, and those in the rack stay as t
     CHECK(rig.app.editor.song().effects == rack);
     CHECK(rig.lit() == "Punch");
 
-    rig.press("Show Master 3 Compressor");
+    rig.press("Show Master 3 Shark Bite (Compressor)");
     CHECK_FALSE(rig.isListOpen());
     CHECK(rig.preset() == "Punch");
 }
@@ -361,7 +361,7 @@ TEST_CASE("an effect of four tracks has presets, too, and those of the other rac
     rig.openList();
     CHECK(rig.namesInList() == namesFor(Compressor{}));
     const auto& heading = rig.heading();
-    CHECK(heading.getText() == "For 13-16 FX 4 Compressor");
+    CHECK(heading.getText() == "For Shark Bite (Compressor)");
     CHECK(juce::GlyphArrangement::getStringWidthInt(heading.getFont(), heading.getText()) < heading.getWidth());
     rig.choose("Punch");
     CHECK(rig.lit() == "Punch");

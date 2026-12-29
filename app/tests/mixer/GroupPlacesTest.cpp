@@ -24,6 +24,31 @@ const Effect& effectOf(const RackRig& rig, int row, int number)
 {
     return rig.group(row).effects[static_cast<size_t>(number - 1)];
 }
+
+juce::StringArray namesOfStrips()
+{
+    auto names = groupNames;
+    names.add("Master");
+    return names;
+}
+
+mixer::VolumeControl& stripOf(RackRig& rig, const juce::String& name)
+{
+    return *rig.fader(name).findParentComponentOfClass<mixer::VolumeControl>();
+}
+
+// Those with a frame, which should be one at most.
+juce::StringArray stripsWithFrame(RackRig& rig)
+{
+    constexpr int aboveCorner = 60;
+    const auto picture = rig.board().createComponentSnapshot(rig.board().getLocalBounds());
+    juce::StringArray found;
+    for (const auto& name : namesOfStrips())
+        if (test::isNear(picture.getPixelAt(stripOf(rig, name).getX() + 1, picture.getHeight() - aboveCorner),
+                         look::colour::active))
+            found.add(name);
+    return found;
+}
 } // namespace
 
 TEST_CASE("each four tracks have a button that shows their own four places, and no other rack changes with them")
@@ -57,7 +82,7 @@ TEST_CASE("an effect chosen above the fader of four tracks is theirs alone, stan
         CHECK(rig.song() == expected);
         CHECK(rig.namesOnShelf() == placesOf(groupNames[row]));
         CHECK(rig.isWhole(place));
-        const auto& above = test::find(rig.board(), "Show " + place + " Delay");
+        const auto& above = test::find(rig.board(), "Show " + place + " Lily Echo (Delay)");
         CHECK(above.isShowing());
 
         rig.app.workspace.undo();
@@ -87,15 +112,12 @@ TEST_CASE("a Maximizer can stand in the places of four tracks")
     CHECK(effectOf(rig, 0, 1) == Effect{Maximizer{}});
 }
 
-TEST_CASE("the places of four tracks say what goes through them, and never speak of what tracks send there")
+TEST_CASE("the effects of four tracks say what goes through them, and never speak of what tracks send there")
 {
     RackRig rig;
     const auto tooltipIn = [](juce::Component& part, const juce::String& title) {
         return test::find<juce::Button>(part, title).getTooltip();
     };
-    const juce::String plus = "Add an effect to Tracks 5-8 FX 1";
-    CHECK(tooltipIn(*rig.panel, plus) == "Adds an effect to Tracks 5-8 FX 1. Tracks 5-8 go through it together.");
-    CHECK(tooltipIn(rig.board(), plus) == tooltipIn(*rig.panel, plus));
     rig.change(setEffectAt(firstPlaceOf(Rack::group2), TrackFilter{}));
     CHECK(rig.card("Tracks 5-8 FX 1").getTooltip() == "Tracks 5-8 go through this effect together");
     CHECK_FALSE(tooltipIn(*rig.panel, "Remove Tracks 5-8 FX 1").contains("send"));
@@ -129,7 +151,7 @@ TEST_CASE("the large view of an EQ of four tracks changes its bands, hides all p
 {
     RackRig rig;
     rig.change(setEffectAt(firstPlaceOf(Rack::group4) + 3, Eq{}));
-    const auto& above = test::find(rig.board(), "Show Tracks 13-16 FX 4 EQ");
+    const auto& above = test::find(rig.board(), "Show Tracks 13-16 FX 4 Voodoo FX 3000 (EQ)");
     const auto& ofMaster = test::find(rig.board(), "Add an effect to Master 2");
     REQUIRE(above.isShowing());
     rig.showRack("Tracks 13-16");
@@ -187,7 +209,7 @@ TEST_CASE("the doors of a gate of four tracks open with these tracks, and not wi
             rig.change(setSlot(0, {2, step}, Note{}));
             rig.change(setSlot(1, {14, step}, Note{}));
         }
-        rig.press("Show " + name + " Gate");
+        rig.press("Show " + name + " The Black (Gate)");
         test::letTimeGoBy(1000); // The shelf may have to slide.
         CHECK_FALSE(rig.hasOpenDoors(name));
         rig.app.engine.play({columnThatPlays, 0});
@@ -238,19 +260,42 @@ TEST_CASE_TEMPLATE("the large view of a delay or a reverb of four tracks moves w
 TEST_CASE("only the strip whose effects are on the shelf has a frame")
 {
     RackRig rig;
-    auto strips = groupNames;
-    strips.add("Master");
-    for (const auto& shown : strips) {
+    CHECK(stripsWithFrame(rig).isEmpty());
+    for (const auto& shown : namesOfStrips()) {
         CAPTURE(shown);
         rig.showRack(shown);
-        const auto picture = rig.board().createComponentSnapshot(rig.board().getLocalBounds());
-        for (const auto& each : strips) {
-            CAPTURE(each);
-            const auto strip = rig.fader(each).getParentComponent()->getBounds();
-            constexpr int besideCorner = 60;
-            CHECK(test::isNear(picture.getPixelAt(strip.getX() + 1, besideCorner), look::colour::active) ==
-                  (each == shown));
+        CHECK(stripsWithFrame(rig) == juce::StringArray{shown});
+    }
+}
+
+TEST_CASE("a click on the name of a strip shows its rack as the button does, also while a large view is open")
+{
+    RackRig rig;
+    rig.change(setEffect(0, Compressor{}));
+    juce::int64 when = 1000;
+    for (const bool isViewOpen : {false, true}) {
+        CAPTURE(isViewOpen);
+        rig.showRack("FX 1-8");
+        if (isViewOpen)
+            rig.press("Edit FX 1");
+        const Song before = rig.song();
+        for (const auto& name : namesOfStrips()) {
+            CAPTURE(name);
+            auto& strip = stripOf(rig, name);
+            const auto row = strip.labelRow().toFloat();
+            // All of the width counts. The second click changes nothing.
+            for (const float x : {row.getX() + 1, row.getRight() - 1}) {
+                rig.window->clickAt(strip, {x, row.getCentreY()}, when += 1000);
+                rig.settle();
+                CHECK(rig.isChosen(name));
+                CHECK(stripsWithFrame(rig) == juce::StringArray{name});
+                CHECK(rig.namesOnShelf()[0].startsWith(name));
+                CHECK(rig.app.engine.watchedCompressor().place().has_value() == isViewOpen);
+            }
+            CHECK(test::find<juce::Button>(rig.board(), "Show " + name + " rack").getTooltip() ==
+                  rig.buttonOf(name).getTooltip());
         }
+        CHECK(rig.song() == before);
     }
 }
 

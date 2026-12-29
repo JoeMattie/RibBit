@@ -250,7 +250,7 @@ TEST_CASE("an effect that is turned down or off adds no silence at the end")
     song.effects[0] = Compressor{.threshold = strongest.threshold, .ratio = strongest.ratio, .isOn = false};
     CHECK(exported(song).left == dry.left);
     Eq eq;
-    eq.bands[0].type = EqBand::Type::pass;
+    eq.bands[0].type = EqBand::Type::highPass;
     song.effects[0] = eq;
     CHECK(exported(song).left != dry.left);
     eq.isOn = false;

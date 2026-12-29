@@ -60,6 +60,8 @@ public:
     // note than before, or into none, this forgets a drag that was meant for that one.
     void showInNote(bool isInNote, const std::optional<AutomationNoteAt>& goesInto);
 
+    juce::Rectangle<int> labelRow() const; // As wide as the strip.
+
     void paint(juce::Graphics&) override;
     void paintOverChildren(juce::Graphics&) override;
     void resized() override;
@@ -77,7 +79,6 @@ public:
 protected:
     VolumeControl(const juce::String& label, const juce::String& name, std::unique_ptr<VolumeSlider>);
 
-    juce::Rectangle<int> labelRow() const;
     void placeLabel(int top);
     juce::Rectangle<int> spaceUnderNumber() const;
     void placeFader(int spaceUnderLabel);
