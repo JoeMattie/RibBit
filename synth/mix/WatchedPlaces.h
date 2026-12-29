@@ -18,9 +18,9 @@ struct Squash {
 /// The same for each place, as they count in Racks.h. Never below 0, and 0 where neither is at work.
 using SquashOfPlaces = std::array<float, allEffectPlaceCount>;
 
-/// For the same places, how loud the reverb there is by itself, after its Volume and before the volume of Master. 1 is
-/// 0 dB, as for the meters: of the tracks in the rack, and otherwise of Master or of four tracks. 0 where none is at
-/// work.
+/// For the same places, how loud the reverb or the amp there is by itself, after its Volume and before the volume of
+/// Master. In the rack each track has an amp of its own, and the loudest one counts. 1 is 0 dB, as for the meters: of
+/// the tracks in the rack, and otherwise of Master or of four tracks. 0 where none is at work.
 using LoudnessOfPlaces = std::array<float, allEffectPlaceCount>;
 
 /// How far a gate is open, from 0 for shut to 1. It is the share of the sound that its door lets through. When several

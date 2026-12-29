@@ -324,6 +324,35 @@ TEST_CASE(
     CHECK(bytesOf(later.wav) == bytesOf(rig.wav));
 }
 
+TEST_CASE("a track that goes through an amp sounds other in the exported file, and just the same after Save and Open")
+{
+    Mixed without{oneShortNote()};
+    without.exportTo(without.wav);
+
+    Mixed unused{oneShortNote()};
+    REQUIRE(unused.app.workspace.change(setEffect(1, Amp{})));
+    unused.exportTo(unused.wav); // The effect is there, but no track goes through it.
+    CHECK(bytesOf(unused.wav) == bytesOf(without.wav));
+
+    Mixed rig{oneShortNote()};
+    REQUIRE(rig.app.workspace.change(setEffect(1, Amp{})));
+    rig.settle();
+    rig.press(rig.page(), "Mixer");
+    rig.set("Track 1 send to FX 2", 100);
+    rig.set("FX 2 Amp Gain", 90);
+    rig.set("FX 2 Amp Bass", 70);
+    rig.set("FX 2 Amp Mid", 20);
+    rig.set("FX 2 Amp Treble", 80);
+    rig.set("FX 2 Amp Volume", -12);
+    rig.press(rig.page(), "Mixer");
+    rig.exportTo(rig.wav);
+    CHECK(bytesOf(rig.wav) != bytesOf(without.wav));
+
+    Mixed later{savedAndOpened(rig.app.editor.song())};
+    later.exportTo(later.wav);
+    CHECK(bytesOf(later.wav) == bytesOf(rig.wav));
+}
+
 TEST_CASE("a track that goes through a fuzz sounds other in the exported file, and just the same after Save and Open")
 {
     Mixed without{oneShortNote()};

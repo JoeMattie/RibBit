@@ -170,7 +170,7 @@ public:
     void showCompressorsTo(WatchedPlaces& watched) { watchedCompressors = &watched; }
     /// And for what goes through the one that is on screen.
     void showCompressorTo(WatchedCompressor& watched) { watchedCompressor = &watched; }
-    /// And for how loud each reverb is.
+    /// And for how loud each reverb and each amp is.
     void showReverbsTo(WatchedPlaces& watched) { watchedReverbs = &watched; }
     /// And for how far each gate is open.
     void showGatesTo(WatchedPlaces& watched) { watchedGates = &watched; }

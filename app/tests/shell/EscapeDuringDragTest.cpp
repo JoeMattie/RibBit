@@ -213,6 +213,7 @@ TEST_CASE("Escape brings back a setting of an effect exactly, also from between 
     const Compressor compressor{CompressorThreshold{-23}, CompressorRatio{7}, CompressorAttack{43},
                                 CompressorRelease{678}, CompressorGain{15}};
     const TubeDrive drive{TubeDriveAmount{23}, TubeDriveTone{34}, TubeDriveVolume{-5}};
+    const Amp amp{AmpGain{23}, AmpBass{34}, AmpMid{45}, AmpTreble{56}, AmpVolume{-5}};
     const Fuzz fuzz{FuzzDrive{23}, FuzzAmount{34}, FuzzTone{45}, FuzzVolume{-5}};
     const Gate gate{GateThreshold{-23}, GateAttack{43}, GateHold{123}, GateRelease{678}};
     const Tremolo tremolo{.sync = false, // Two boxes are called Speed, and the rig finds the one in hertz.
@@ -235,6 +236,11 @@ TEST_CASE("Escape brings back a setting of an effect exactly, also from between 
         {"FX 4 Tube drive Drive", drive},
         {"FX 4 Tube drive Tone", drive},
         {"FX 4 Tube drive Volume", drive},
+        {"FX 4 Amp Gain", amp},
+        {"FX 4 Amp Bass", amp},
+        {"FX 4 Amp Mid", amp},
+        {"FX 4 Amp Treble", amp},
+        {"FX 4 Amp Volume", amp},
         {"FX 4 Fuzz Drive", fuzz},
         {"FX 4 Fuzz Fuzz", fuzz},
         {"FX 4 Fuzz Tone", fuzz},
