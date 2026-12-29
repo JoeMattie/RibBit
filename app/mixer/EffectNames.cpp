@@ -19,6 +19,7 @@ constexpr Names namesOfPedals[]{
     {"Gate", "The Black"},
     {"Tremolo", "Milkshake"},
     {"Maximizer", "Chick"},
+    {"Fuzz", "16-Bit Master"},
 };
 } // namespace
 

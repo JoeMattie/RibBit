@@ -34,6 +34,7 @@ public:
 
     virtual juce::Point<float> placeOf(Point) const = 0;
     virtual LargeView::Settings settingsOf(Point) const = 0; // What it stands for.
+    virtual bool isThere(Point) const { return true; }       // Or else nobody sees it, and no hand can take it.
 
     // When the point that a hand holds has gone elsewhere, this ends the drag.
     void show(const Kind& now)
@@ -190,8 +191,10 @@ protected:
 
     void paintPoint(juce::Graphics& g, Point point, float radius, const juce::String& letter = {}) const
     {
+        if (!isThere(point))
+            return;
         point::drawEmpty(g, placeOf(point), radius, letter);
-        if (point == chosen && hasKeyboardFocus(false))
+        if (point == chosenNow() && hasKeyboardFocus(false))
             point::drawRing(g, placeOf(point), true);
         if (isInNote(point))
             point::drawInNote(g, placeOf(point));
@@ -213,13 +216,14 @@ private:
 
     bool isHeldBy(const juce::MouseEvent& event) const { return held && held->finger == event.source.getIndex(); }
     bool isInNote(Point point) const { return inNote[static_cast<size_t>(point)]; }
+    Point chosenNow() const { return isThere(chosen) ? chosen : allPoints.front(); }
 
     std::optional<Point> pointAt(juce::Point<float> place) const
     {
         std::optional<Point> nearest;
         float least = point::reach;
         for (const auto each : allPoints)
-            if (const auto distance = place.getDistanceFrom(placeOf(each)); distance < least) {
+            if (const auto distance = place.getDistanceFrom(placeOf(each)); isThere(each) && distance < least) {
                 nearest = each;
                 least = distance;
             }
@@ -240,7 +244,7 @@ private:
         beforeMove();
         if (getParentComponent() == nullptr) // The effect is gone.
             return;
-        changeByStep(chosen, steppedBy(chosen, way));
+        changeByStep(chosenNow(), steppedBy(chosenNow(), way));
     }
 
     void changeByStep(Point point, const Kind& now)
