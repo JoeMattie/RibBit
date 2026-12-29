@@ -1599,6 +1599,8 @@ TEST_CASE("nobody works out how loud the sound is that goes into a tube drive wh
     CHECK(loudnessAfterAPicture() == 0);
     shelf.slideTo(0);
     CHECK(loudnessAfterAPicture() > 0);
+    rig.panel.reset();
+    CHECK(loudnessAfterAPicture() == 0); // Nor after the Mixer has closed.
 }
 
 // The gate
