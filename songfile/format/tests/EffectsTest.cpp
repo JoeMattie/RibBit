@@ -161,8 +161,11 @@ TEST_CASE("effects that another program has written wrong are repaired")
     CHECK(repairsOf(tooMany) == Lines{"Track 1: sends"});
 
     const OpenedSong settings = opened(with(text, "\"left\": 6", "\"left\": 0"));
-    CHECK(std::get<Delay>(settings.song.effects[7]).left == EchoSteps{1});
+    CHECK(std::get<Delay>(settings.song.effects[7]).left == EchoSteps::shortest());
     CHECK(repairsOf(settings) == Lines{"FX 8: left"});
+    const OpenedSong rounded = opened(with(text, "\"left\": 6", "\"left\": 0.33"));
+    CHECK(std::get<Delay>(rounded.song.effects[7]).left == EchoSteps{1, 3});
+    CHECK(repairsOf(rounded) == Lines{"FX 8: left"});
 
     const OpenedSong places = opened(with(text, "\"place\": 8", "\"place\": 1"));
     CHECK(std::get<Delay>(places.song.effects[0]).repeats == Repeats{90});
@@ -321,6 +324,23 @@ TEST_CASE("an effect gets a newer number only for what older apps do not know of
     check(Pumper{.sidechain = Sidechain{1}}, pumperSidechainVersion, true);
     check(Pumper{.bassOnly = PumperBass{60}}, pumperBassVersion, true);
     check(Pumper{.shift = PumperShift{1}}, std::min(pumperSidechainVersion, pumperBassVersion), false);
+    CHECK(partsOfStepVersion > sidechainVersion);
+    CHECK(songFile.version >= partsOfStepVersion);
+    for (int place = 0; place < EchoSteps::count; ++place) {
+        CAPTURE(place);
+        const EchoSteps time = EchoSteps::at(place);
+        check(Delay{.left = time}, partsOfStepVersion, !time.isWhole());
+        check(Delay{.right = time}, partsOfStepVersion, !time.isWhole());
+    }
+}
+
+TEST_CASE("a delay with whole steps is written as it always was, and a third as the number that it is")
+{
+    Song song = opened(test::sampleSong()).song;
+    song.effects[0] = Delay{.left = EchoSteps{5}, .right = EchoSteps{1, 3}};
+    const std::string text = textOfSong(song);
+    CHECK(has(text, "\"left\": 5,"));
+    CHECK(has(text, "\"right\": 0.3333333333333333,"));
 }
 
 TEST_CASE("each half decibel of the Gain of a filter comes back from the file as it was")

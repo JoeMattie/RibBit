@@ -40,6 +40,8 @@ void writeTo(Value& setting, HeardValue value)
 {
     if constexpr (std::is_same_v<Value, HeardValue>)
         setting = {value.now / partsInOne, value.slides};
+    else if constexpr (std::is_same_v<Value, StepLength>)
+        setting = StepLength::at(static_cast<int>(value.now));
     else // A switch or a choice.
         setting = static_cast<Value>(static_cast<int>(value.now));
 }
@@ -182,8 +184,8 @@ void writeToEffect(HeardEffect& effect, std::size_t control, HeardValue value)
 
 HeardDelay asHeard(const Delay& delay)
 {
-    return {.left = valueOf(delay.left),
-        .right = valueOf(delay.right),
+    return {.left = delay.left,
+        .right = delay.right,
         .repeats = valueOf(delay.repeats),
         .highCut = valueOf(delay.highCut),
         .volume = valueOf(delay.volume),
