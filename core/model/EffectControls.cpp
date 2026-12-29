@@ -54,6 +54,22 @@ constexpr EffectControl ofBand(
         partsInOne};
 }
 
+template <auto member>
+constexpr EffectControl stepLength(std::string_view kind, std::string_view setting, int songVersion)
+{
+    using Kind = decltype(kindWith(member));
+    return {kind, setting, 0, StepLength::count - 1, SlideBy::jump, songVersion,
+        [](const Effect& effect) {
+            const auto* found = std::get_if<Kind>(&effect);
+            return found ? std::optional((found->*member).place()) : std::nullopt;
+        },
+        [](Effect& effect, int value) {
+            if (auto* found = std::get_if<Kind>(&effect))
+                found->*member = StepLength::at(value);
+        },
+        1, {}, true};
+}
+
 constexpr std::array<std::string_view, 2> offAndOn{"off", "on"};
 constexpr std::array<std::string_view, 3> filterTypes{"low", "band", "high"}; // As in TrackFilter::Type.
 /// As in EqBand::Type.
@@ -127,8 +143,8 @@ constexpr EffectControl slopeOfBand(std::string_view setting)
 
 constexpr std::array<EffectControl, effectControlCount> all{
     choice<&Delay::isOn, offAndOn>("delay", "on"),
-    control<&Delay::left>("delay", "left", SlideBy::jump),
-    control<&Delay::right>("delay", "right", SlideBy::jump),
+    stepLength<&Delay::left>("delay", "left", automatedSettingsVersion),
+    stepLength<&Delay::right>("delay", "right", automatedSettingsVersion),
     control<&Delay::repeats>("delay", "repeats", SlideBy::even),
     control<&Delay::highCut>("delay", "high_cut", SlideBy::octaves),
     control<&Delay::volume>("delay", "volume", SlideBy::even),
@@ -231,6 +247,8 @@ constexpr std::array<EffectControl, effectControlCount> all{
 
 ControlValue EffectControl::stored(int value) const
 {
+    if (isStepLength)
+        return StepLength::at(value).inSteps();
     if (words.empty())
         return static_cast<double>(value) / partsInOne;
     return std::string(words[static_cast<std::size_t>(value)]);
@@ -243,6 +261,11 @@ std::optional<int> EffectControl::from(const ControlValue& stored) const
         return found == words.end() ? std::nullopt : std::optional(static_cast<int>(found - words.begin()));
     }
     const auto* number = std::get_if<double>(&stored);
+    if (isStepLength) {
+        const bool isInList =
+            number && *number >= StepLength::shortest().inSteps() && *number <= StepLength::longest().inSteps();
+        return isInList ? std::optional(StepLength::nearest(*number).place()) : std::nullopt;
+    }
     const double parts = number ? *number * partsInOne : 0.0;
     const bool fits = number && words.empty() && parts >= lowest && parts <= highest;
     return fits ? std::optional(static_cast<int>(std::lround(parts))) : std::nullopt;

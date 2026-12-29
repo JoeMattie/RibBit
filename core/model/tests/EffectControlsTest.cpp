@@ -77,7 +77,8 @@ TEST_CASE("a note holds the number itself, as the song file does, and a word for
         CHECK(control.from(band).has_value() == (control.setting == "type"));
         for (const int value : {control.lowest - 1, control.highest + 1})
             CHECK(control.from(static_cast<double>(value) / control.partsInOne) == std::nullopt);
-        CHECK(control.from(static_cast<double>(control.highest) / control.partsInOne).has_value() == isNumber);
+        const double highest = control.isStepLength ? 16.0 : static_cast<double>(control.highest) / control.partsInOne;
+        CHECK(control.from(highest).has_value() == isNumber);
         CHECK((isNumber || control.slides == SlideBy::jump));
     }
     const auto called = [](std::string_view kind, std::string_view setting) -> const EffectControl& {
@@ -86,6 +87,11 @@ TEST_CASE("a note holds the number itself, as the song file does, and a word for
     CHECK(called("filter", "cutoff").from(400.4) == 400);
     CHECK(called("filter", "cutoff").stored(400) == ControlValue(400.0));
     CHECK(called("reverb", "gap_steps").stored(15) == ControlValue(1.5));
+    CHECK(called("delay", "left").from(1.0 / 3) == EchoSteps{1, 3}.place());
+    CHECK(called("delay", "right").stored(EchoSteps{8, 3}.place()) == ControlValue(8.0 / 3));
+    CHECK(called("delay", "right").stored(EchoSteps{5}.place()) == ControlValue(5.0));
+    CHECK(called("delay", "left").from(0.2) == std::nullopt);
+    CHECK(called("delay", "left").from(16.1) == std::nullopt);
     CHECK(called("compressor", "ratio").stored(8) == ControlValue(4.0));
     CHECK(called("compressor", "gain").stored(7) == ControlValue(3.5));
     CHECK(called("compressor", "sidechain").stored(16) == ControlValue(16.0)); // The track. 0 is Off.

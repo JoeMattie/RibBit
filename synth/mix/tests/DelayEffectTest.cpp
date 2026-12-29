@@ -1,3 +1,4 @@
+#include "core/playback/Timing.h"
 #include "synth/mix/DelayEffect.h"
 
 #include <doctest/doctest.h>
@@ -5,6 +6,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <numbers>
 #include <random>
 #include <span>
@@ -186,6 +188,42 @@ TEST_CASE("the longest time at the slowest tempo fits at half speed, too, at eve
         CHECK(loudest(std::span(echoes).first(static_cast<std::size_t>(due))) == 0.0f);
         CHECK(echoes[static_cast<std::size_t>(due)] > 0.1f);
     }
+}
+
+TEST_CASE("an echo after a part of a step comes on its exact sample, at any tempo and on each side")
+{
+    struct Fraction {
+        int above, below;
+    };
+    const std::vector<Fraction> all{
+        {1, 4}, {1, 3}, {1, 2}, {2, 3}, {3, 4}, {1, 1}, {4, 3}, {3, 2}, {2, 1}, {8, 3}, {3, 1}, {16, 1}};
+    for (const int rate : {44100, 48000})
+        for (const int tempo : {60, 120, 137})
+            for (std::size_t number = 0; number < all.size(); ++number) {
+                const Fraction left = all[number], right = all[(number + 1) % all.size()];
+                CAPTURE(rate);
+                CAPTURE(tempo);
+                CAPTURE(number);
+                // A step is a quarter of a beat. In whole numbers alone, with a half rounded up.
+                const auto framesOf = [&](const Fraction& steps) {
+                    const std::int64_t above = std::int64_t{60} * rate * steps.above, below = 4 * tempo * steps.below;
+                    return static_cast<std::size_t>((2 * above + below) / (2 * below));
+                };
+                const Delay delay{.left = EchoSteps{left.above, left.below},
+                    .right = EchoSteps{right.above, right.below},
+                    .repeats = Repeats{0},
+                    .highCut = wideOpen,
+                    .volume = Volume{100}};
+                DelayEffect effect(rate);
+                const auto frames = static_cast<int>(std::max(framesOf(left), framesOf(right))) + 100;
+                const Echoes echoes = echoesOf(effect, delay, click(frames), framesPerStep(Tempo{tempo}, rate));
+                const auto firstSound = [](const std::vector<float>& sound) {
+                    const auto isSound = [](float sample) { return sample != 0; };
+                    return static_cast<std::size_t>(std::ranges::find_if(sound, isSound) - sound.begin());
+                };
+                CHECK(firstSound(echoes.left) == framesOf(left));
+                CHECK(firstSound(echoes.right) == framesOf(right));
+            }
 }
 
 TEST_CASE("another tempo moves the echoes that are still to come, without a jump in the sound")

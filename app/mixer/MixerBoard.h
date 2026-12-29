@@ -71,6 +71,7 @@ private:
     juce::Rectangle<int> nameBesidePicture() const;
     std::optional<Rack> rackAt(juce::Point<int>);
     void drawOutline(juce::Graphics&, int row) const;
+    void paintLightOf(PlacesOfChain&, juce::Graphics&);
     void placeHeadings();
 
     juce::OwnedArray<TrackStrip> tracks;
