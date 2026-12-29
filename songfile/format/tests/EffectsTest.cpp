@@ -439,6 +439,14 @@ TEST_CASE("an effect gets a newer number only for what older apps do not know of
     check(Compressor{.mix = CompressorMix{99}}, sidechainVersion, true);
     check(Compressor{.sidechain = CompressorSidechain{1}}, sidechainVersion, true);
     check(Compressor{.gain = CompressorGain{1}}, sidechainVersion, false);
+    CHECK(bassCutVersion == 29);
+    CHECK(autoGainVersion == 29);
+    CHECK(songFile.version >= std::max(bassCutVersion, autoGainVersion));
+    check(Compressor{.bassCut = CompressorBassCut{30}}, bassCutVersion, true);
+    check(Compressor{.bassCut = CompressorBassCut{500}}, bassCutVersion, true);
+    check(Compressor{.autoGain = true}, autoGainVersion, true);
+    check(Compressor{.bassCut = CompressorBassCut{120}, .autoGain = true, .isOn = false}, bassCutVersion, true);
+    check(Compressor{.mix = CompressorMix{80}}, bassCutVersion, false);
     check(Pumper{.sidechain = Sidechain{1}}, pumperSidechainVersion, true);
     check(Pumper{.bassOnly = PumperBass{60}}, pumperBassVersion, true);
     check(Pumper{.shift = PumperShift{1}}, std::min(pumperSidechainVersion, pumperBassVersion), false);
@@ -507,7 +515,7 @@ TEST_CASE("a song with a compressor opens, and is written back as it is")
     CHECK(withoutAppVersion(textOfSong(song.song)) == withoutAppVersion(text));
     CHECK(song.song.effects[7]
         == Effect{Compressor{CompressorThreshold{-23}, CompressorRatio{7}, CompressorAttack{45}, CompressorRelease{678},
-            CompressorGain{15}, CompressorMix{100}, CompressorSidechain{0}, false}});
+            CompressorGain{15}, CompressorMix{100}, CompressorSidechain{0}, std::nullopt, false, false}});
 }
 
 TEST_CASE("only a song with a compressor gets the number of the compressor, also beside a filter")
@@ -564,6 +572,28 @@ TEST_CASE("each Mix and each Sidechain comes back from the file, which has them 
         check(100, track);
 }
 
+TEST_CASE("each Bass cut and Auto Gain comes back from the file, which has them only when they are on")
+{
+    Song song = opened(test::songWithCompressor()).song;
+    const auto check = [&](std::optional<CompressorBassCut> bassCut, bool autoGain) {
+        CAPTURE(bassCut.has_value());
+        CAPTURE(autoGain);
+        song.effects[7] = Compressor{.bassCut = bassCut, .autoGain = autoGain};
+        const std::string text = textOfSong(song);
+        CHECK(has(text, "\"bass_cut\"") == bassCut.has_value());
+        CHECK(has(text, "\"auto_gain\"") == autoGain);
+        const OpenedSong again = opened(text);
+        CHECK_FALSE(again.report.keepOriginal());
+        CHECK(again.song == song);
+    };
+    check(std::nullopt, false);
+    check(std::nullopt, true);
+    for (const int hertz : {30, 80, 120, 250, 500}) {
+        check(CompressorBassCut{hertz}, false);
+        check(CompressorBassCut{hertz}, true);
+    }
+}
+
 TEST_CASE("the settings of a compressor that another program has written wrong are repaired")
 {
     const Compressor good = std::get<Compressor>(opened(test::songWithCompressor()).song.effects[7]);
@@ -594,6 +624,12 @@ TEST_CASE("the settings of a compressor that another program has written wrong a
     check("\"gain\": 7.5", "\"gain\": 7.5, \"mix\": -1", "mix",
         [](Compressor& compressor) { compressor.mix = CompressorMix{0}; });
     check("\"gain\": 7.5", "\"gain\": 7.5, \"sidechain\": \"Kick\"", "sidechain", [](Compressor&) {});
+    check("\"gain\": 7.5", "\"gain\": 7.5, \"bass_cut\": 10", "bass_cut",
+        [](Compressor& compressor) { compressor.bassCut = CompressorBassCut{CompressorBassCut::lowest}; });
+    check("\"gain\": 7.5", "\"gain\": 7.5, \"bass_cut\": 900", "bass_cut",
+        [](Compressor& compressor) { compressor.bassCut = CompressorBassCut{CompressorBassCut::highest}; });
+    check("\"gain\": 7.5", "\"gain\": 7.5, \"bass_cut\": \"low\"", "bass_cut", [](Compressor&) {});
+    check("\"gain\": 7.5", "\"gain\": 7.5, \"auto_gain\": \"yes\"", "auto_gain", [](Compressor&) {});
     check("\"on\": false", "\"on\": \"no\"", "on", [](Compressor& compressor) { compressor.isOn = true; });
 }
 

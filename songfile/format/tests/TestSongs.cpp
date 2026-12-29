@@ -285,6 +285,10 @@ void fillAtRandom(Dice& dice, std::span<Effect> effects)
                 .gain = CompressorGain(dice.from(CompressorGain::lowest, CompressorGain::highest)),
                 .mix = CompressorMix(dice.from(CompressorMix::lowest, CompressorMix::highest)),
                 .sidechain = CompressorSidechain(dice.from(0, trackCount)),
+                .bassCut = dice.oneIn(2)
+                    ? std::optional(CompressorBassCut(dice.from(CompressorBassCut::lowest, CompressorBassCut::highest)))
+                    : std::nullopt,
+                .autoGain = dice.oneIn(2),
                 .isOn = dice.oneIn(2)};
         else if (dice.oneIn(2))
             effect = randomEq(dice);

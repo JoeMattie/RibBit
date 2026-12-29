@@ -166,7 +166,10 @@ Effect anyEffect(Dice& dice)
         return eq;
     }
     if (dice.oneIn(3))
-        return Compressor{.threshold = CompressorThreshold{dice.between(-36, 0)}, .isOn = dice.oneIn(2)};
+        return Compressor{.threshold = CompressorThreshold{dice.between(-36, 0)},
+            .bassCut = dice.oneIn(2) ? std::optional(CompressorBassCut{dice.between(30, 500)}) : std::nullopt,
+            .autoGain = dice.oneIn(2),
+            .isOn = dice.oneIn(2)};
     if (dice.oneIn(3))
         return TubeDrive{.drive = TubeDriveAmount{dice.between(0, 100)}, .isOn = dice.oneIn(2)};
     if (dice.oneIn(3))

@@ -755,3 +755,40 @@ TEST_CASE("a file sounds the same with Track Lock on, after switching it off, an
     const bool isSameWithoutCopies = exported(withoutCopies).left == expected.left;
     CHECK_FALSE(isSameWithoutCopies);
 }
+
+TEST_CASE("Shark Bite (Compressor) Bass cut and Auto Gain match identically between live playback and export")
+{
+    Song song = twoRows();
+    song.instruments[0].controls = {
+        {"waveform", "sine"}, {"attack", 1.0}, {"decay", 200.0}, {"sustain", 100.0}, {"release", 10.0}};
+    song.patterns[0].at({0, 0}) = Note{.pitch = Pitch{36}}; // 65 Hz bass note.
+    song.patterns[0].at({0, 8}) = Note{.pitch = Pitch{36}};
+    song.tracks[0].sends[0] = Volume{100};
+    song.effects[0] = Compressor{.threshold = CompressorThreshold{-24},
+        .ratio = CompressorRatio{8},
+        .attack = CompressorAttack{5},
+        .release = CompressorRelease{80},
+        .bassCut = CompressorBassCut{150},
+        .autoGain = true};
+    song.masterEffects[0] = Compressor{.threshold = CompressorThreshold{-18},
+        .ratio = CompressorRatio{6},
+        .bassCut = CompressorBassCut{120},
+        .autoGain = true};
+
+    const Sound file = exported(song);
+    const Sound live = playback(song, 0);
+    REQUIRE(file.left.size() >= live.left.size());
+    CHECK(std::equal(live.left.begin(), live.left.end(), file.left.begin()));
+    CHECK(std::equal(live.right.begin(), live.right.end(), file.right.begin()));
+
+    // Verify both features actually affect the exported file.
+    Song plain = song;
+    std::get<Compressor>(plain.effects[0]).bassCut = std::nullopt;
+    std::get<Compressor>(plain.masterEffects[0]).bassCut = std::nullopt;
+    CHECK(exported(plain).left != file.left);
+
+    Song noAuto = song;
+    std::get<Compressor>(noAuto.effects[0]).autoGain = false;
+    std::get<Compressor>(noAuto.masterEffects[0]).autoGain = false;
+    CHECK(exported(noAuto).left != file.left);
+}

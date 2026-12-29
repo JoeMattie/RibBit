@@ -975,11 +975,15 @@ TEST_CASE("a preset gives an effect its settings, leaves On as it is, and the so
     CHECK(editor.song().effects[0] == Effect{Delay{}});
 }
 
-TEST_CASE("a preset brings its Mix, and the compressor goes on listening to the same track, until Undo")
+TEST_CASE("a preset brings its Mix, Bass cut and Auto Gain, and the compressor goes on listening to the same track, until Undo")
 {
     Editor editor;
-    const Compressor before{.sidechain = CompressorSidechain{5}, .isOn = false};
-    const Compressor ofPreset{.threshold = CompressorThreshold{-20}, .mix = CompressorMix{40}};
+    const Compressor before{
+        .sidechain = CompressorSidechain{5}, .bassCut = CompressorBassCut{80}, .autoGain = false, .isOn = false};
+    const Compressor ofPreset{.threshold = CompressorThreshold{-20},
+        .mix = CompressorMix{40},
+        .bassCut = CompressorBassCut{150},
+        .autoGain = true};
     for (const int place : {2, firstPlaceOf(Rack::master), firstPlaceOf(Rack::group3) + 1}) {
         CAPTURE(place);
         REQUIRE(editor.apply(setEffectAt(place, before)).ok());

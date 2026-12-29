@@ -611,6 +611,47 @@ TEST_CASE("a setting of an effect on Master and on four tracks slides as in the 
     check(Tremolo{}, "tremolo.depth", 0, 100);
 }
 
+TEST_CASE("Bass cut glides in octaves in automation notes, including from Off and back, and Auto Gain switches on step")
+{
+    Song song = oneRow();
+    song.instruments[0].controls = {
+        {"waveform", "sine"}, {"attack", 1.0}, {"sustain", 100.0}, {"release", 10.0}};
+    song.patterns[0].at({0, 0}) = Note{.pitch = Pitch{40}}; // ~82 Hz low bass.
+    song.effects[2] = Compressor{.threshold = CompressorThreshold{-30}, .ratio = CompressorRatio{20}};
+    song.tracks[0].sends[2] = Volume{100};
+
+    // Auto Gain switches on step even with Glide set.
+    Song autoGliding = song;
+    autoGliding.patterns[0].automation[{0, 10}] = gliding("effect.3.compressor.auto_gain", std::string("on"));
+    Song autoJumping = autoGliding;
+    autoJumping.patterns[0].automation[{0, 10}].glide = false;
+    CHECK(isSame(played(autoGliding, 15 * framesInStep), played(autoJumping, 15 * framesInStep)));
+    CHECK((played(autoGliding, 15 * framesInStep) != played(song, 15 * framesInStep)));
+
+    // Bass cut glides smoothly from Off to 480 Hz (and 480 Hz back to Off), differing from a jump before the target step.
+    for (const auto& [from, to] : std::vector<std::pair<double, double>>{{0.0, 480.0}, {480.0, 0.0}, {60.0, 480.0}}) {
+        CAPTURE(from);
+        CAPTURE(to);
+        Song cutGliding = song;
+        cutGliding.patterns[0].automation[{0, 2}].changes["effect.3.compressor.bass_cut"] = from;
+        cutGliding.patterns[0].automation[{0, 12}] = gliding("effect.3.compressor.bass_cut", to);
+        Song cutJumping = cutGliding;
+        cutJumping.patterns[0].automation[{0, 12}].glide = false;
+        const std::vector<float> sGlide = played(cutGliding, 15 * framesInStep);
+        const std::vector<float> sJump = played(cutJumping, 15 * framesInStep);
+        const auto part = (std::ranges::mismatch(sGlide, sJump).in1 - sGlide.begin()) / 2;
+        CHECK(part >= 2 * framesInStep);
+        CHECK(part < 12 * framesInStep);
+        // Arbitrary block sizes match identically.
+        Recorder small;
+        const auto same = playable(cutGliding);
+        small.player->play({0, 0});
+        while (small.frames() < 15 * framesInStep)
+            small.record(*same, std::min(73, 15 * framesInStep - small.frames()));
+        CHECK(isSame(small.sound, sGlide));
+    }
+}
+
 TEST_CASE("with Glide and shuffle, blocks of any size give the same samples")
 {
     Song song = ringingSong();

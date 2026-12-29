@@ -30,7 +30,8 @@ std::vector<Effect> oneOfEach()
             .shimmer = ShimmerAmount{35}},
         TrackFilter{.type = TrackFilter::Type::band, .gain = FilterGain{15}},
         eq,
-        Compressor{.ratio = CompressorRatio{11}, .mix = CompressorMix{35}},
+        Compressor{.ratio = CompressorRatio{11}, .mix = CompressorMix{35}, .bassCut = CompressorBassCut{120},
+            .autoGain = true},
         TubeDrive{.volume = TubeDriveVolume{-3}},
         Pumper{.steps = PumperSteps{2}},
         Gate{.hold = GateHold{140}, .range = GateRange{12}},
@@ -196,6 +197,12 @@ TEST_CASE("the preset of a compressor has its Mix but not its Sidechain, and an 
     CHECK(opened(blended).preset == NamedEffect{"Tight", Compressor{.mix = CompressorMix{50}}});
     const std::string byHand = with(blended, "\"mix\": 50", "\"mix\": 50, \"sidechain\": 1");
     CHECK(opened(byHand).preset == NamedEffect{"Tight", Compressor{.mix = CompressorMix{50}}});
+
+    const std::string cutAndAuto = textOf({"Tight",
+        Compressor{.sidechain = kick, .bassCut = CompressorBassCut{120}, .autoGain = true}});
+    CHECK(cutAndAuto.find("\"formatVersion\": " + std::to_string(bassCutVersion) + ",") != std::string::npos);
+    CHECK(opened(cutAndAuto).preset
+        == NamedEffect{"Tight", Compressor{.bassCut = CompressorBassCut{120}, .autoGain = true}});
 }
 
 TEST_CASE("the preset of a pumper or a gate has no Sidechain, so older apps open it too")

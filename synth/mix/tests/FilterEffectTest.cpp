@@ -391,7 +391,7 @@ TEST_CASE("with a Sidechain, only that track opens the filter, and it does nothi
         Tracks tracks = tone(decibels);
         const std::vector<float> kick(static_cast<std::size_t>(tracks.frames), ofKick);
         Sidechains sidechains;
-        sidechains.levels[9] = kick;
+        sidechains.sounds[9] = {kick, kick};
         effect.follow(asHeard(following(percent, track)), onlyTrack(0));
         effect.letThrough(tracks.blocks(), {}, std::nullopt, sidechains);
         return copyOf(tracks.left(0));
@@ -883,7 +883,8 @@ TEST_CASE("blocks of any size give the same sound, also while everything changes
                 else
                     effect.follow(asHeard(filter), amounts, 1500);
                 Sidechains sidechains;
-                sidechains.levels[9] = std::span(kick).first(static_cast<std::size_t>(done + frames));
+                const auto kickSlice = std::span(kick).first(static_cast<std::size_t>(done + frames));
+                sidechains.sounds[9] = {kickSlice, kickSlice};
                 effect.letThrough(tracks.part(done, frames), {}, std::nullopt, sidechains);
                 done += frames;
             }
