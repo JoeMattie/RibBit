@@ -53,6 +53,7 @@ AppFolders TemporaryFolder::appFolders() const
     return {.songs = folder.getChildFile("Songs"),
             .exports = folder.getChildFile("Exports"),
             .sounds = folder.getChildFile("Sounds"),
+            .effects = folder.getChildFile("Effects"),
             .skins = folder.getChildFile("Skins"),
             .recovery = folder.getChildFile("Recovery"),
             .saves = folder.getChildFile("Saves")};

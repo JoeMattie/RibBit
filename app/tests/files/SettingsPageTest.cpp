@@ -142,19 +142,21 @@ TEST_CASE("the buttons for the sections are large enough to tap, and in reach be
     CHECK(rig.placeOf(folders).x < rig.placeOf(rig.button("Close")).x);
 }
 
-TEST_CASE(
-    "the section Folders has rows for songs, exports and sounds, and each chooses another folder or the usual one")
+TEST_CASE("the section Folders has rows for songs, exports, sounds and presets, and each chooses another folder or the "
+          "usual one")
 {
     SettingsRig rig;
     rig.open("Folders");
-    std::map<juce::String, juce::File> now{
-        {"songs", rig.folders.songs}, {"exports", rig.folders.exports}, {"sounds", rig.folders.sounds}};
+    std::map<juce::String, juce::File> now{{"songs", rig.folders.songs},
+                                           {"exports", rig.folders.exports},
+                                           {"sounds", rig.folders.sounds},
+                                           {"presets", rig.folders.effects}};
     const auto showsAll = [&] {
         for (const auto& [files, folder] : now)
             CHECK(rig.folderPath(rig.nameOfRow(files) + ": " + folder.getFullPathName()) != nullptr);
     };
     showsAll();
-    for (const auto* files : {"songs", "exports", "sounds"}) {
+    for (const auto* files : {"songs", "exports", "sounds", "presets"}) {
         CAPTURE(files);
         CHECK_FALSE(rig.usual(files).isEnabled());
         for (auto* button : {&rig.choose(files), &rig.usual(files)}) {
@@ -205,6 +207,10 @@ TEST_CASE("the section Folders looks each time whether the folder is there, and 
     {
         files = "sounds";
     }
+    SUBCASE("presets")
+    {
+        files = "presets";
+    }
     const auto chosen = rig.make("Chosen");
     rig.open("Folders");
     rig.chooseFolder(files, chosen);
@@ -247,6 +253,8 @@ TEST_CASE("pictures of the section Folders")
                               juce::File{documents}.getChildFile("Band/Mixes of this year").getFullPathName());
             settings.setValue("files.chosenSoundFolder",
                               juce::File{documents}.getChildFile("Band/Sounds").getFullPathName());
+            settings.setValue("files.chosenPresetFolder",
+                              juce::File{documents}.getChildFile("Band/Presets").getFullPathName());
             auto& disk = test::newDisk();
             disk.insteadOfLook = [](const auto&) { return std::optional{Found::folder}; };
             SettingsRig rig{{.disk = disk}, settings};

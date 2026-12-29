@@ -205,6 +205,20 @@ TEST_CASE("a Return that is held since before the window came back never presses
     }
 }
 
+TEST_CASE("a click between the buttons at the right of the list leaves the keyboard where it was")
+{
+    SoundPageBehind rig{true};
+    rig.press("Custom 1");
+    const auto* before = rig.focused();
+    REQUIRE(before == &rig.button("Custom 1"));
+    auto& edit = rig.editInList();
+    const auto below = rig.page.getLocalPoint(
+        &edit, juce::Point{edit.getWidth() / 2, edit.getHeight() + ButtonShelf::gapBetweenButtons / 2});
+    REQUIRE(dynamic_cast<ListSide*>(rig.page.getComponentAt(below)) != nullptr);
+    rig.click(below);
+    CHECK(rig.focused() == before);
+}
+
 TEST_CASE("after a click on Replace or Really delete? that did not count, Return does what it did before the click")
 {
     for (const juce::String warning : {replace, reallyDelete})

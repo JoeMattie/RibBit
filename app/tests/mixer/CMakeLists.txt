@@ -30,7 +30,7 @@ iconsequence_app_test(mixer SOURCES
     TrackGroupsTest.cpp
     VolumeFaderTest.cpp
     SLOW EffectBarTest.cpp EffectPresetsTest.cpp EffectShelfTest.cpp MasterPlacesTest.cpp PedalTest.cpp
-         StereoPumperTest.cpp
+         SavingPresetsTest.cpp StereoPumperTest.cpp
     ALONE MixerPanelTest.cpp)
 
 # More than the others have: a slow machine at GitHub needed 109 seconds.
