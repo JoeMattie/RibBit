@@ -16,7 +16,7 @@ using TremoloDepth = Bounded<struct TremoloDepthTag, 0, 100>;
 /// At 0 the wave is round. At 100 it is loud for half of the time and quiet for the other half.
 using TremoloShape = Bounded<struct TremoloShapeTag, 0, 100>;
 
-/// At 0 both sides move together. At 100 one is loud when the other is quiet.
+/// How much later the right side comes. At 0 both sides move together. At 100 one is loud when the other is quiet.
 using TremoloStereo = Bounded<struct TremoloStereoTag, 0, 100>;
 
 /// Makes whole tracks louder and quieter in an even wave. With Sync it follows the song, and a sound on the first step

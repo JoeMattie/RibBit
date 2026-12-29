@@ -11,9 +11,9 @@
 
 namespace iconsequence {
 
-/// The sound of a Tremolo. While the song plays, its wave goes by the place in the song alone, so each place sounds the
-/// same whenever it is played. While the song stands still, the wave goes on by itself, and the first sound after a
-/// short silence begins a new one.
+/// The sound of a Tremolo. While the song plays, its wave goes by the place in the song, so each place sounds the same
+/// whenever it is played. Without Sync, a new Speed or tempo within a pattern counts too, until the next pattern. While
+/// the song stands still, the wave goes on by itself, and the first sound after a short silence begins a new one.
 ///
 /// Where it does nothing, it gives back the exact samples. It holds no sound, and nothing comes later than before. Safe
 /// on the sound thread.
