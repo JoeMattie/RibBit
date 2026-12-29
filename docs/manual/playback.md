@@ -1,6 +1,6 @@
 # Play and loop a song
 
-This page covers playback, looping, jumping to a pattern or step, tempo, shuffle, **½ Speed**, **Metro**, and the playhead. For arranging patterns, see [Copy and arrange patterns](patterns.md). To record notes while the song plays, see [Record notes while the song plays](recording.md).
+This page covers playback, looping, jumping to a pattern or step, tempo, shuffle, **½ Speed**, **Reverse**, **Metro**, and the playhead. For arranging patterns, see [Copy and arrange patterns](patterns.md). To record notes while the song plays, see [Record notes while the song plays](recording.md).
 
 ## Start and stop playback
 
@@ -39,7 +39,7 @@ Clicking an empty slot while the song plays selects it and shows its column with
 
 **Shuffle %** is in the lower control row. It runs from 0 to 100 and starts at 0. Drag the slider, click to jump, turn the mouse wheel over it to change it by 1 for each notch, or click the number to type a value. A double click returns it to 0. Shuffle moves every second step later in proportion to the value. At 100% an even step comes half a step late. Shuffle belongs to the song.
 
-While the **Mixer** is open, **Options** and **Shuffle %** are hidden. Press **Mixer** again or Escape to get them back. **Tempo** and **Shuffle %** are saved with the song and can be undone. A right click on **Tempo** moves it too, and **Undo** brings it back. A message after a save or another action stands over the upper row for a few seconds, from **Velocity** to **Glide**, or to **Automation** if it is longer. Only a very long message also covers **Track**, **All** and **Drag**. None covers **Record**, **Playback Volume** or **Tempo**. On the back of a pattern it stands in the lower row, from **Shuffle %** to **Faster**, unless a panel lies there. Click the message to dismiss it.
+While the **Mixer** is open, **Options** and **Shuffle %** are hidden. Press **Mixer** again or Escape to get them back. **Tempo** and **Shuffle %** are saved with the song and can be undone. A right click on **Tempo** moves it too, and **Undo** brings it back. A message after a save or another action stands at the top left for a few seconds, over the logo and the song's name. There it covers no control. Click the message to dismiss it.
 
 ## Keep time with Metro
 
@@ -49,11 +49,19 @@ The click follows **Tempo** and **Shuffle %**. **Playback Volume** changes how l
 
 ## Play at half speed
 
-**½ Speed** is in the instrument row, between **Metro** and **Edit**. Click it to play the song at half the tempo, to record a hard part slowly. Click it again at any moment for full speed, also while the song plays.
+**½ Speed** is in the instrument row, between **Metro** and **Reverse**. Click it to play the song at half the tempo, to record a hard part slowly. Click it again at any moment for full speed, also while the song plays.
 
 The pitch stays the same, and what you record lands on the steps that you hear. **Metro** and **Shuffle %** slow down with the song. The song's **Tempo** does not change, and exported files are always at full speed. Half speed stays on when you open another song. It is off each time you start RibBit.
 
 While half speed is on, **Play** says **Play ½** and **Stop** says **Stop ½**, because the **Mixer** and the Synth panel cover **½ Speed**. Close them to switch half speed off.
+
+## Play backwards
+
+**Reverse** is in the instrument row, between **½ Speed** and **Edit**. Click it to play the song from right to left, with each note sounding as usual. Click it again at any moment to play forwards. The song turns around where the playhead is.
+
+A note begins at the right edge of its step and sounds until the playhead comes to the next note or **Stop note**. The triangle of **Play** points to the left while **Reverse** is on. **Play** then begins at the end of the pattern where it normally begins at its start. With the playhead on the first step of the song, it begins at the end of the song.
+
+**Reverse** works together with **½ Speed**, in loops and groups, and in both songs, **A** and **B**. It stays on when you open another song, and it is off each time you start RibBit. Playing backwards changes nothing in the song, and exported files always play forwards. The **Pumper** runs backwards too, with its lowest point where the note on the beat begins. The **Tremolo** is loud where the first note of each wave begins, in both directions. **Record** also works with **Reverse**; see [Record notes while the song plays](recording.md#record-backwards-with-reverse).
 
 ## Choose the playhead style
 
