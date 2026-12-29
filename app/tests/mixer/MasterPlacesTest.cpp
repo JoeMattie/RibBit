@@ -5,9 +5,12 @@
 #include "EqRig.h"
 #include "FaderMouse.h"
 #include "MixerRig.h"
+#include "SentViewRig.h"
 #include "core/edit/AutomationCommands.h"
 #include "core/model/Racks.h"
+#include "mixer/EchoPicture.h"
 #include "mixer/FilterCurve.h"
+#include "mixer/WavePicture.h"
 #include "mixer/pedals/HotRodDrive.h"
 #include "mixer/pedals/TheBlack.h"
 
@@ -124,6 +127,15 @@ const juce::StringArray ofMaster{"Master 1", "Master 2", "Master 3", "Master 4"}
 juce::Component& placeInStrip(MasterRig& rig, const juce::String& title)
 {
     return test::find<juce::Button>(rig.board(), title);
+}
+
+template <typename Picture>
+Picture& pictureIn(MasterRig& rig)
+{
+    const auto& all = rig.board().getChildren();
+    const auto found = std::ranges::find_if(all, [](auto* child) { return dynamic_cast<Picture*>(child) != nullptr; });
+    REQUIRE(found != all.end());
+    return dynamic_cast<Picture&>(**found);
 }
 } // namespace
 
@@ -863,29 +875,6 @@ TEST_CASE("the large view of an effect of Master has no sends, and hides the pla
     }
 }
 
-TEST_CASE("a delay and a reverb of Master have no large view yet, also when they have come a moment before a press")
-{
-    for (const Effect& effect : std::vector<Effect>{Delay{}, Reverb{}}) {
-        CAPTURE(mixer::kindOf(effect)->name);
-        MasterRig rig;
-        const auto hasEdit = [&](const juce::String& name) {
-            const auto& all = rig.card(name).getChildren();
-            return std::ranges::any_of(all, [&](const auto* child) { return child->getTitle() == "Edit " + name; });
-        };
-        rig.change(setEffect(0, effect));
-        rig.put(1, effect);
-        CHECK(hasEdit("FX 1"));
-        CHECK_FALSE(hasEdit("Master 1"));
-
-        rig.put(1, Compressor{});
-        CHECK(hasEdit("Master 1"));
-        REQUIRE(rig.app.workspace.change(setMasterEffect(0, effect))); // The mixer has not heard of it yet.
-        rig.press("Edit Master 1");
-        CHECK(rig.send(1, 1).isVisible());
-        CHECK_FALSE(rig.app.engine.watchedSends().place().has_value());
-    }
-}
-
 TEST_CASE("a band of the EQ of Master changes in its large view, and not the EQ in the rack")
 {
     MasterRig rig;
@@ -938,6 +927,66 @@ TEST_CASE("the point of the filter of Master changes it and not the one in the r
     CHECK(rig.song().effects == before.effects);
 }
 
+TEST_CASE_TEMPLATE("a point in the large view of a delay or a reverb of Master changes it and not the one in the rack",
+                   Picture, mixer::EchoPicture, mixer::WavePicture)
+{
+    using Kind = typename Picture::Kind;
+    MasterRig rig;
+    rig.change(setEffect(0, Kind{}));
+    rig.put(1, Kind{});
+    rig.press("Edit Master 1");
+    auto& picture = pictureIn<Picture>(rig);
+    const auto drag = [&](float x, float y) {
+        constexpr auto point = typename Picture::Point{}; // The first one, for the time and for Volume.
+        test::Hand hand{picture};
+        hand.press(picture.placeOf(point));
+        hand.moveBy(x, y);
+        hand.release();
+        rig.settle();
+    };
+    Song expected = rig.song();
+    drag(90.0f, -30.0f);
+    CHECK(std::get<Kind>(rig.effect(1)).volume > Kind{}.volume);
+    expected.masterEffects = rig.song().masterEffects;
+    CHECK(rig.song() == expected);
+
+    rig.putArmedNote();
+    const Song before = rig.song();
+    drag(-60.0f, 40.0f); // Back, because one of them can stand at its highest.
+    const auto isOfMaster = [](const auto& change) { return change.first.starts_with("master.effect.1."); };
+    CHECK(rig.changes().size() == 2);
+    CHECK(std::ranges::all_of(rig.changes(), isOfMaster));
+    CHECK(rig.song().masterEffects == before.masterEffects);
+    CHECK(rig.song().effects == before.effects);
+}
+
+TEST_CASE_TEMPLATE("the whole song runs through the large view of a delay or a reverb of Master, but not of the rack",
+                   Picture, mixer::EchoPicture, mixer::WavePicture)
+{
+    MasterRig rig;
+    rig.change(setEffect(0, typename Picture::Kind{})); // No track sends anything there.
+    rig.put(1, typename Picture::Kind{});
+    for (int step = 0; step < stepCount; ++step)
+        rig.change(setSlot(0, {2, step}, Note{}));
+    for (const bool isOnMaster : {false, true}) {
+        CAPTURE(isOnMaster);
+        const auto* name = isOnMaster ? "Edit Master 1" : "Edit FX 1";
+        rig.press(name);
+        auto& picture = pictureIn<Picture>(rig);
+        const auto quiet = test::drawn(picture);
+        rig.app.engine.play({0, 0});
+        bool hasMoved = false;
+        for (int tries = 0; tries < 40 && !hasMoved; ++tries) {
+            rig.record(2400);
+            test::letTimeGoBy(50);
+            hasMoved = !test::isSameIn(quiet.getBounds(), test::drawn(picture), quiet);
+        }
+        CHECK(hasMoved == isOnMaster);
+        rig.app.engine.stop();
+        rig.press(name); // Back to all effects.
+    }
+}
+
 TEST_CASE("Undo closes the large view of an effect of Master that it takes out")
 {
     MasterRig rig;
@@ -964,13 +1013,6 @@ TEST_CASE("the pedals of a compressor and a reverb of Master show what the song 
         auto& card = rig.card(name);
         return card.createComponentSnapshot(card.getLocalBounds());
     };
-    const auto isAsBefore = [](const juce::Image& one, const juce::Image& other) {
-        for (int y = 0; y < one.getHeight(); ++y)
-            for (int x = 0; x < one.getWidth(); ++x)
-                if (one.getPixelAt(x, y) != other.getPixelAt(x, y))
-                    return false;
-        return true;
-    };
     for (const auto* name : {"Master 1", "Master 2"}) {
         CAPTURE(name);
         const auto quiet = pictureOf(name);
@@ -979,7 +1021,7 @@ TEST_CASE("the pedals of a compressor and a reverb of Master show what the song 
         for (int tries = 0; tries < 100 && !hasMoved; ++tries) {
             rig.record(480);
             test::letTimeGoBy(50);
-            hasMoved = !isAsBefore(pictureOf(name), quiet);
+            hasMoved = !test::isSameIn(quiet.getBounds(), pictureOf(name), quiet);
         }
         CHECK(hasMoved);
     }

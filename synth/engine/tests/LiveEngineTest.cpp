@@ -454,6 +454,26 @@ TEST_CASE("what goes into a delay goes to the screen while that one is watched, 
     CHECK(watched.takeNew().empty());
 }
 
+TEST_CASE("what goes into a delay of Master goes to the screen, also when no track sends anything")
+{
+    Editor editor;
+    REQUIRE(editor.apply(setSlot(0, {2, 0}, Note{})).ok());
+    REQUIRE(editor.apply(setEffect(3, Delay{})).ok());
+    REQUIRE(editor.apply(setMasterEffect(3, Delay{})).ok());
+    Rig rig(editor);
+    WatchedSends& watched = rig.engine.watchedSends();
+    watched.watch(3);
+    rig.engine.play({0, 0});
+    rig.loudestOf(4800);
+    CHECK(watched.takeNew() == std::vector<SentPiece>(20, SentPiece{.stepSeconds = 0.125f}));
+
+    watched.watch(effectPlaceCount + 3);
+    rig.loudestOf(4800);
+    const auto pieces = watched.takeNew();
+    REQUIRE(pieces.size() == 20);
+    CHECK(std::ranges::max(pieces, {}, &SentPiece::left).left > 0.1f);
+}
+
 TEST_CASE("with what goes into a delay, the screen gets how long a step is at every speed and sample rate")
 {
     Editor editor;
