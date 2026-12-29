@@ -967,6 +967,7 @@ void MixerPanel::showRack(Rack rack)
         racks.focusChosen();
     chosenRacks[shownSong] = rack;
     shelf.showRack(rack, mixer::allEffectsOf(context.editor.song()), onShelf(rack).position);
+    openEffect.showRack(rack);
     board.showRack(rack);
     linkNames();
     touch(openEffect.place());

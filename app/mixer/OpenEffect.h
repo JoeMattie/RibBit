@@ -10,10 +10,11 @@ namespace iconsequence::mixer {
 // OpenInstrument does the same for a sound. The names in the list are those for its kind of effect.
 class OpenEffect final : public NamesInList {
 public:
-    OpenEffect(AppContext&, ShelfPositions&, const EffectShelf&);
+    OpenEffect(AppContext&, ShelfPositions&);
 
-    int place() const;            // As in PlaceOfEffect.h.
-    const Effect& effect() const; // As the song has it, whatever a note lets be heard.
+    void showRack(Rack shown) { rack = shown; } // Call it whenever the shelf has another one.
+    int place() const;                          // As in PlaceOfEffect.h.
+    const Effect& effect() const;               // As the song has it, whatever a note lets be heard.
     bool isThere() const { return kindOf(effect()) != nullptr; }
 
     // What somebody began to do for this effect must not go to another one.
@@ -72,7 +73,7 @@ private:
     Workspace& workspace;
     OwnEffects& own;
     ShelfPositions& positions;
-    const EffectShelf& shelf;
+    Rack rack = Rack::tracks; // Not asked of the shelf, which comes later than the row with the names.
 };
 
 } // namespace iconsequence::mixer
