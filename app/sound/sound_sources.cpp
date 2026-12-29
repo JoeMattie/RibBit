@@ -5,6 +5,7 @@
 #include "MidiSettings.cpp"
 #include "OverloadLine.cpp"
 #include "OverloadWatch.cpp"
+#include "SoundAheadThread.cpp"
 #include "SoundOutput.cpp"
 #include "SoundSettings.cpp"
 #include "SoundStatusText.cpp"
