@@ -1,4 +1,5 @@
-// A gate in the song that plays: it ends each drum early, and every Play finds its doors shut.
+// A gate in the song that plays: it ends each drum early, another track can open it, and every Play finds its doors
+// shut.
 
 #include "synth/engine/SongPlayer.h"
 #include "tests/support/AllocationCount.h"
@@ -100,6 +101,39 @@ TEST_CASE("a drum through a gate is whole while it is loud, and over long before
         // It falls by 60 dB in a second. So it is 6 dB under Threshold after 250 ms, and 70 ms later the door is shut.
         CHECK(loudest(part(dry, start + 17000, start + beat)) > 0.001f);
         CHECK(loudest(part(sound, start + 17000, start + beat)) == 0.0f);
+    }
+}
+
+TEST_CASE("a pad through a gate that listens to a hi-hat has the rhythm of that, also while the hat is muted")
+{
+    constexpr int late = 96; // The limiter is 2 ms late.
+    const auto padThrough = [](const Effect& effect) {
+        Song song = songWithFourPatterns();
+        song.instruments.resize(2, song.instruments.front());
+        song.instruments[0].controls = {{"attack", 1.0}, {"sustain", 100.0}};
+        song.instruments[1].controls = {{"attack", 1.0}, {"decay", 100.0}, {"sustain", 0.0}, {"release", 10.0}};
+        slotIn(song, 0, {0, 0}) = Note{};
+        for (int each = 0; each < stepCount; each += 4)
+            slotIn(song, 0, {1, each}) = Note{.instrument = InstrumentNumber{2}};
+        song.effects.fill(NoEffect{});
+        song.effects[1] = effect;
+        song.tracks[0].sends[1] = Volume{100};
+        song.tracks[1].mute = true;
+        return soundOf(song, pattern + late);
+    };
+    const Sound dry = padThrough(NoEffect{});
+    const Sound chopped = padThrough(Gate{.sidechain = Sidechain{2}});
+    const Sound quieter = padThrough(Gate{.range = GateRange{12}, .sidechain = Sidechain{2}});
+    CHECK(padThrough(Gate{}) != chopped);
+    for (int start = late; start < pattern; start += beat) {
+        CAPTURE(start);
+        CHECK(std::ranges::equal(part(chopped, start + 300, start + 1500), part(dry, start + 300, start + 1500)));
+        CHECK(std::ranges::equal(part(quieter, start + 300, start + 1500), part(dry, start + 300, start + 1500)));
+        const auto between = part(dry, start + 9000, start + beat);
+        CHECK(loudest(between) > 0.05f);
+        CHECK(loudest(part(chopped, start + 9000, start + beat)) == 0);
+        CHECK(20 * std::log10(loudest(part(quieter, start + 9000, start + beat)) / loudest(between))
+            == doctest::Approx(-12).epsilon(0.001));
     }
 }
 

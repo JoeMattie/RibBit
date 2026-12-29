@@ -551,6 +551,11 @@ EffectKind pumper()
     return result;
 }
 
+juce::String rangeText(int range)
+{
+    return range == GateRange::highest ? juce::String{"Full"} : wholeDecibels(-range);
+}
+
 EffectKind gate()
 {
     EffectKind result{
@@ -573,6 +578,15 @@ EffectKind gate()
         "Tracks go through this effect"};
     result.width = theBlackWidth;
     result.pedal = theBlack;
+    result.withoutPlace = {
+        setting<&Gate::range>("range", "Range",
+                              "How much quieter the sound gets while the gate is closed. At Full, nothing is left",
+                              rangeText),
+        setting<&Gate::sidechain>(
+            "sidechain", "Sidechain",
+            "The track that opens the gate for all that goes through, also while it is muted. So a hi-hat can chop a "
+            "long note. Off, each track opens the gate only for itself",
+            trackOrOff)};
     return result;
 }
 
@@ -658,6 +672,9 @@ const EffectSetting* sliderIn(const EffectKind& kind, const EffectControl& contr
         for (const auto& setting : row.settings)
             if (control.valueIn(kind.usual) && control.setting == setting.id)
                 return &setting;
+    for (const auto& setting : kind.withoutPlace)
+        if (control.valueIn(kind.usual) && control.setting == setting.id)
+            return &setting;
     return nullptr;
 }
 } // namespace
