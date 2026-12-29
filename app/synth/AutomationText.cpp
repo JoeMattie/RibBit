@@ -283,11 +283,13 @@ std::optional<bool> isSynced(const Effect& effect)
         return reverb->gapSync;
     if (const auto* pumper = std::get_if<Pumper>(&effect))
         return pumper->sync;
+    if (const auto* tremolo = std::get_if<Tremolo>(&effect))
+        return tremolo->sync;
     return std::nullopt;
 }
 
-// Another effect can stand in the place now, or none. A reverb has two Gaps and a pumper has two Speeds, of which Sync
-// chooses one. And a band of an EQ can be a Pass.
+// Another effect can stand in the place now, or none. A reverb has two Gaps, a pumper and a tremolo have two Speeds, of
+// which Sync chooses one. And a band of an EQ can be a Pass.
 juce::String whyItDoesNothing(const std::optional<ControlName>& name, const AllEffects& effects)
 {
     const auto inRack = name ? settingInRack(*name) : std::nullopt;

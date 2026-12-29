@@ -205,6 +205,29 @@ TEST_CASE("a note says the same of the two Speeds of a pumper")
           juce::StringArray{inSteps + " (only with Sync on)", inHertz, "FX 3 Pumper, Speed sync: Off"});
 }
 
+TEST_CASE("a note says the same of the two Speeds of a tremolo, also on Master")
+{
+    const ControlChanges both{{"effect.3.tremolo.speed_steps", 3.0}, {"effect.3.tremolo.speed_hz", 6.5}};
+    const ControlChanges bothOnMaster{{"master.effect.2.tremolo.speed_steps", 3.0},
+                                      {"master.effect.2.tremolo.speed_hz", 6.5}};
+    for (const bool isSynced : {true, false}) {
+        CAPTURE(isSynced);
+        Song song;
+        song.effects[2] = Tremolo{.sync = isSynced};
+        song.masterEffects[1] = Tremolo{.sync = isSynced};
+        const juce::String steps = isSynced ? "3 steps" : "3 steps (only with Sync on)";
+        const juce::String hertz = isSynced ? "6.5 Hz (only with Sync off)" : "6.5 Hz";
+        const auto check = [&](const ControlChanges& changes, const juce::String& place) {
+            juce::StringArray lines;
+            for (const auto& change : textOf(changes, song))
+                lines.add(inOneLine(change));
+            CHECK(lines == juce::StringArray{place + " Tremolo, Speed: " + steps, place + " Tremolo, Speed: " + hertz});
+        };
+        check(both, "FX 3");
+        check(bothOnMaster, "Master 2");
+    }
+}
+
 TEST_CASE("a note that chooses a drawn wave has the name of that wave in its list")
 {
     Song song;
