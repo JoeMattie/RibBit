@@ -1,40 +1,18 @@
 #include "OceanReverb.h"
 #include "OceanLife.h"
+#include "PedalGauge.h"
 
 #include <PedalData.h>
 
 namespace iconsequence::mixer {
 
 namespace {
-const juce::Point<float> middleOfDial{96, 34.3f};
-
-void drawNeedle(juce::Graphics& g, float degreesFromTop)
-{
-    constexpr float heightOfDial = 0.848f; // Beside its width, because the pedal leans back.
-    constexpr float tip = 23, tail = 7, halfOfTip = 0.4f, halfOfTail = 1.5f;
-    const auto shape = [](float wider) {
-        juce::Path outline;
-        outline.startNewSubPath(-halfOfTip - wider, -tip - wider);
-        outline.lineTo(halfOfTip + wider, -tip - wider);
-        outline.lineTo(halfOfTail + wider, tail + wider);
-        outline.lineTo(-halfOfTail - wider, tail + wider);
-        outline.closeSubPath();
-        return outline;
-    };
-    const auto onDial = juce::AffineTransform::rotation(juce::degreesToRadians(degreesFromTop))
-                            .scaled(1, heightOfDial)
-                            .translated(middleOfDial);
-    g.setColour(juce::Colours::black.withAlpha(0.12f));
-    for (const float wider : {0.8f, 0.4f, 0.0f})
-        g.fillPath(shape(wider), onDial.translated(0, 1.25f)); // Its soft shadow.
-    g.setColour(juce::Colour{0xffce161e});
-    g.fillPath(shape(0), onDial);
-}
+const PedalGauge gaugeInOcean{.middle = {96, 34.3f}, .height = 0.848f, .toTip = 23, .dial = oceanDial};
 } // namespace
 
 float needleAngle(float decibels)
 {
-    return juce::jmap(oceanDial.clipValue(decibels), oceanDial.getStart(), oceanDial.getEnd(), -120.0f, 120.0f);
+    return gaugeInOcean.angleAt(decibels);
 }
 
 std::shared_ptr<const PedalDesign> oceanReverb()
@@ -86,8 +64,8 @@ std::shared_ptr<const PedalDesign> oceanReverb()
             drawOceanLife(g, water, sound.swum);
         else
             darkness.draw(g, corner);
-        drawNeedle(g, needleAngle(sound.needle));
-        hub.draw(g, middleOfDial);
+        gaugeInOcean.drawNeedle(g, sound.needle);
+        hub.draw(g, gaugeInOcean.middle);
     };
     const PedalPicture name{{reverbname_png, reverbname_pngSize}};
     design.paintName = [name](juce::Graphics& g) { name.draw(g, {286, 120}); };
