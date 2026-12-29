@@ -3,6 +3,7 @@
 #include "core/playback/Timing.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <numbers>
@@ -40,13 +41,14 @@ void EchoLine::follow(const Settings& settings)
         arrive();
 }
 
-void EchoLine::addTo(std::span<float> out, std::span<const float> in)
+void EchoLine::addTo(std::span<float> out, std::span<const float> in, std::span<const float> gains)
 {
     for (std::size_t frame = 0; frame < out.size(); ++frame) {
         if (isSilent() && std::abs(brightness.now() * in[frame]) < silence)
             continue;
         const float echo = next(in[frame]);
-        out[frame] += volume.next() * echo;
+        const float heard = volume.next() * echo;
+        out[frame] += gains.empty() ? heard : gains[frame] * heard;
     }
 }
 
@@ -105,7 +107,7 @@ float EchoLine::soundBefore(int frames) const
 }
 
 DelayEffect::DelayEffect(double sampleRateToUse)
-    : sampleRate(sampleRateToUse), left(sampleRateToUse), right(sampleRateToUse)
+    : sampleRate(sampleRateToUse), left(sampleRateToUse), right(sampleRateToUse), duck(sampleRateToUse)
 {
 }
 
@@ -120,18 +122,33 @@ void DelayEffect::follow(const HeardDelay& delay, double stepFrames)
     };
     left.follow(settingsOf(delay.left));
     right.follow(settingsOf(delay.right));
+    duck.follow(delay.duck, isSilent());
 }
 
-void DelayEffect::addTo(StereoBlock out, StereoBlock in)
+void DelayEffect::addTo(StereoBlock out, StereoBlock in, std::span<const float> played)
 {
-    left.addTo(out.left, in.left);
-    right.addTo(out.right, in.right);
+    std::array<float, 64> room;
+    const int most = duck.isOff() ? out.frames() : static_cast<int>(room.size());
+    for (int done = 0; done < out.frames(); done += most) {
+        const int count = std::min(most, out.frames() - done);
+        const StereoBlock to = out.part(done, count);
+        const StereoBlock from = in.part(done, count);
+        std::span<float> gains;
+        if (!duck.isOff()) {
+            gains = std::span(room).first(to.left.size());
+            for (std::size_t frame = 0; frame < gains.size(); ++frame)
+                gains[frame] = duck.next(played, static_cast<std::size_t>(done) + frame);
+        }
+        left.addTo(to.left, from.left, gains);
+        right.addTo(to.right, from.right, gains);
+    }
 }
 
 void DelayEffect::clear()
 {
     left.clear();
     right.clear();
+    duck = Duck(sampleRate);
 }
 
 } // namespace iconsequence

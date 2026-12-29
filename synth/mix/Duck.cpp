@@ -12,14 +12,14 @@ namespace {
 
 constexpr double moveSeconds = 0.02; // As for a fader.
 
-// Fast enough that the start of a note is clear. After a short note, the first echo at 3 steps and 120 beats a minute has
-// come up to 3 dB below where it belongs. In a rest of one step it stays 10 dB below, so that it does not get between the
-// notes of a phrase.
+// Fast enough that the start of a note is clear. After a short note, the first echo at 3 steps and 120 beats a minute
+// has come up to 3 dB below where it belongs. In a rest of one step it stays 10 dB below, so that it does not get
+// between the notes of a phrase.
 constexpr double downSeconds = 0.01;
 constexpr double upSeconds = 0.2;
 
-// In decibels below the loudest of the last seconds. A note counts in full also where it is soft or has got quieter while
-// it is held. The end of its Release does not count any more.
+// In decibels below the loudest of the last seconds. A note counts in full also where it is soft or has got quieter
+// while it is held. The end of its Release does not count any more.
 constexpr float countsInFull = 12;
 constexpr float countsNoMore = 36;
 constexpr float usualFallsPerSecond = 3; // Slower than a long Release, or echoes would never come up over that.
@@ -34,9 +34,8 @@ float shareOfFrame(double seconds, double sampleRate)
 
 } // namespace
 
-Duck::Duck(double sampleRateToUse)
-    : sampleRate(sampleRateToUse)
-    , moveFrames(static_cast<int>(moveSeconds * sampleRate))
+Duck::Duck(double sampleRate)
+    : moveFrames(static_cast<int>(moveSeconds * sampleRate))
     , downStep(shareOfFrame(downSeconds, sampleRate))
     , upStep(shareOfFrame(upSeconds, sampleRate))
     , usualStep(static_cast<float>(usualFallsPerSecond / sampleRate))
@@ -47,21 +46,23 @@ Duck::Duck(double sampleRateToUse)
 
 void Duck::follow(HeardValue wanted, bool isEffectSilent)
 {
-    if (isOff() && wanted.now > 0) // It has not listened, so what it knows is old.
-        startAfresh(true);
+    if (isOff() && wanted.now > 0) { // It has not listened, so what it knows is old.
+        loudness.forget();
+        usual = quietestUsual;
+        held = 0;
+    }
     amount.follow(shareOf(wanted), moveFrames);
     if (isEffectSilent)
         amount.arrive();
 }
 
-void Duck::holdBack(StereoBlock sound, std::span<const float> played)
+float Duck::next(std::span<const float> played, std::size_t frame)
 {
-    for (std::size_t frame = 0; frame < sound.left.size(); ++frame) {
+    if (!played.empty()) {
         listenTo(played[frame]);
-        const float now = 1 - amount.next() * held;
-        sound.left[frame] *= now;
-        sound.right[frame] *= now;
+        amount.next();
     }
+    return gain();
 }
 
 void Duck::listenTo(float level)
@@ -75,14 +76,6 @@ void Duck::listenTo(float level)
         held = 0;
         usual = quietestUsual;
     }
-}
-
-void Duck::startAfresh(bool isEffectSilent)
-{
-    loudness.forget();
-    usual = quietestUsual;
-    if (isEffectSilent)
-        held = 0;
 }
 
 void keepLouder(std::span<float> levels, StereoBlock sound)

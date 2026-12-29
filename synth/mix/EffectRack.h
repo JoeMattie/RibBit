@@ -4,7 +4,6 @@
 #include "synth/mix/AmpEffect.h"
 #include "synth/mix/CompressorEffect.h"
 #include "synth/mix/DelayEffect.h"
-#include "synth/mix/Duck.h"
 #include "synth/mix/EffectWays.h"
 #include "synth/mix/EqEffect.h"
 #include "synth/mix/FilterEffect.h"
@@ -176,16 +175,18 @@ public:
 private:
     struct Place {
         explicit Place(double sampleRate)
-            : delay(sampleRate)
-            , reverb(sampleRate)
-            , duck(sampleRate)
-            , passage(sampleRate)
-            , passageOfSongBefore(sampleRate)
+            : delay(sampleRate), reverb(sampleRate), passage(sampleRate), passageOfSongBefore(sampleRate)
         {
         }
 
-        /// `loudestOfReverb` rises to its loudest sample, if there is one.
-        void addTo(StereoBlock out, StereoBlock in, double stepFrames, float* loudestOfReverb = nullptr);
+        /// `playedHere` is for Duck::next(). `loudestOfReverb` rises to its loudest sample, if there is one.
+        void addTo(StereoBlock out,
+            StereoBlock in,
+            std::span<const float> playedHere,
+            double stepFrames,
+            float* loudestOfReverb);
+        /// Whether a Duck listens, also while nothing goes in and nothing sounds.
+        bool needsPlayed() const;
         /// Goes on without any new sound for as long as `out` is, and then ends.
         void addLastTo(StereoBlock out, StereoBlock nothing);
         bool isSilent() const { return delay.isSilent() && reverb.isSilent(); }
@@ -200,7 +201,6 @@ private:
         // No more than one of them sounds, because another kind of effect ends the one before.
         DelayEffect delay;
         ReverbEffect reverb;
-        Duck duck; ///< For the one of the two that sounds.
         Passage passage;
         Passage passageOfSongBefore;
     };
@@ -219,13 +219,6 @@ private:
         std::optional<StereoBlock> others,
         StereoBlock in,
         std::span<float> playedHere);
-    void addDucked(Place& place,
-        bool isSounding,
-        StereoBlock out,
-        StereoBlock in,
-        std::span<const float> playedHere,
-        double stepFrames,
-        float* loudestOfReverb);
     std::span<float> playedInto(std::size_t place, int frames);
     void passPlayedOn(std::size_t from, int frames);
     void end(std::size_t number);
@@ -237,7 +230,6 @@ private:
     bool startsAfresh = false;
     std::vector<Place> places;
     std::vector<float> incoming; ///< For one place, first the left side and then the right one.
-    std::vector<float> ducked;   ///< The same.
     std::vector<float> played;   ///< For the Duck of each place: how loud each frame is that somebody plays into it.
     std::vector<float> ending;
     std::vector<float> silence;

@@ -47,7 +47,6 @@ EffectRack::EffectRack(double sampleRateToUse, int mostFrames)
     , fadeFrames(shortFadeFrames(sampleRate))
     , moveFrames(static_cast<int>(moveSeconds * sampleRate))
     , incoming(2 * static_cast<std::size_t>(mostFrames))
-    , ducked(incoming.size())
     , played(static_cast<std::size_t>(effectPlaceCount) * static_cast<std::size_t>(mostFrames))
     , ending(2 * static_cast<std::size_t>(fadeFrames))
     , silence(static_cast<std::size_t>(fadeFrames))
@@ -230,7 +229,7 @@ void EffectRack::addPartTo(StereoBlock out,
     WatchedDelays* watchedDelays)
 {
     ways.begin(out.frames());
-    const bool isAnyDucking = !std::ranges::all_of(places, [](const Place& place) { return place.duck.isOff(); });
+    const bool isAnyDucking = std::ranges::any_of(places, &Place::needsPlayed);
     for (std::size_t number = 0; isAnyDucking && number < places.size(); ++number)
         std::ranges::fill(playedInto(number, out.frames()), 0.0f);
     for (const std::size_t number : ways.order()) {
@@ -253,12 +252,9 @@ void EffectRack::addPartTo(StereoBlock out,
                 showWhatGoesIn(*watchedSends, in, fullLevel, stepFrames / sampleRate);
             if (watchedDelays != nullptr && std::holds_alternative<HeardDelay>(place.effect))
                 intoDelay = in.loudestOfSides();
-            const bool isSounding = isUsed || !place.isSilent();
-            float* const shown = showsLoudness ? &loudest : nullptr;
-            if (!place.duck.isOff())
-                addDucked(place, isSounding, ways.soundOf(number, out), in, playedHere, stepFrames, shown);
-            else if (isSounding)
-                place.addTo(ways.soundOf(number, out), in, stepFrames, shown);
+            if (isUsed || !place.isSilent() || place.needsPlayed())
+                place.addTo(
+                    ways.soundOf(number, out), in, playedHere, stepFrames, showsLoudness ? &loudest : nullptr);
         }
         if (isAnyDucking && isPlayedHeard)
             passPlayedOn(number, out.frames());
@@ -286,36 +282,25 @@ void EffectRack::passPlayedOn(std::size_t from, int frames)
             keepLouder(playedInto(to, frames), playedInto(from, frames));
 }
 
-/// The Duck listens also while nothing sounds.
-void EffectRack::addDucked(Place& place,
-    bool isSounding,
-    StereoBlock out,
+void EffectRack::Place::addTo(StereoBlock out,
     StereoBlock in,
     std::span<const float> playedHere,
     double stepFrames,
     float* loudestOfReverb)
 {
-    const StereoBlock sound = twoSides(ducked, out.frames());
-    sound.clear();
-    if (isSounding)
-        place.addTo(sound, in, stepFrames);
-    place.duck.holdBack(sound, playedHere);
-    if (!isSounding)
-        return;
-    add(out, sound);
-    if (loudestOfReverb != nullptr)
-        *loudestOfReverb = sound.loudest();
-}
-
-void EffectRack::Place::addTo(StereoBlock out, StereoBlock in, double stepFrames, float* loudestOfReverb)
-{
     if (const auto* settings = std::get_if<HeardDelay>(&effect)) {
         delay.follow(*settings, stepFrames);
-        delay.addTo(out, in);
+        delay.addTo(out, in, playedHere);
     } else if (const auto* room = std::get_if<HeardReverb>(&effect)) {
         reverb.follow(*room, stepFrames);
-        reverb.addTo(out, in, loudestOfReverb);
+        reverb.addTo(out, in, playedHere, loudestOfReverb);
     }
+}
+
+/// Also when Duck only begins now.
+bool EffectRack::Place::needsPlayed() const
+{
+    return duckOf(effect).now > 0 || delay.needsPlayed() || reverb.needsPlayed();
 }
 
 void EffectRack::Place::addLastTo(StereoBlock out, StereoBlock nothing)
@@ -338,9 +323,10 @@ void EffectRack::follow(std::size_t number, const HeardEffect& wanted)
     }
     place.effect = wanted;
     place.entrance.moveTo(opening, fadeFrames);
-    if (startsAfresh)
-        place.duck.startAfresh(place.isSilent());
-    place.duck.follow(duckOf(wanted), place.isSilent());
+    if (startsAfresh && place.isSilent()) {
+        place.delay.clear();
+        place.reverb.clear();
+    }
 }
 
 void EffectRack::followSends(Place& place, std::size_t number, const HeardRack& wanted)
@@ -436,15 +422,16 @@ bool EffectRack::leaveSong(StereoBlock last, float masterGain, const std::array<
 void EffectRack::end(std::size_t number)
 {
     Place& place = places[number];
-    const float gain = place.duck.gain();
-    place.duck.startAfresh(true);
-    if (place.isSilent())
+    if (place.isSilent()) {
+        place.delay.clear();
+        place.reverb.clear();
         return;
+    }
     const StereoBlock last = twoSides(ending, fadeFrames);
     last.clear();
     place.addLastTo(last, {silence, silence});
     place.entrance.jumpTo(0);
-    fadeOut(last, gain);
+    fadeOut(last);
     ways.end(number, last);
 }
 
@@ -473,7 +460,7 @@ bool EffectRack::isSilent() const
 bool EffectRack::isAtRest() const
 {
     return isSilent() && std::ranges::all_of(places, [](const Place& place) {
-        return place.passage.isAtRest() && place.duck.isAtRest();
+        return place.passage.isAtRest() && place.delay.isAtRest() && place.reverb.isAtRest();
     });
 }
 

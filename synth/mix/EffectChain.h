@@ -3,7 +3,6 @@
 #include "core/model/Racks.h"
 #include "core/playback/PlaceInPattern.h"
 #include "synth/mix/DelayEffect.h"
-#include "synth/mix/Duck.h"
 #include "synth/mix/EffectRack.h"
 #include "synth/mix/HeardEffects.h"
 #include "synth/mix/MaximizerPlace.h"
@@ -112,6 +111,21 @@ private:
             const Sound* sound = get();
             return sound == nullptr || sound->isSilent();
         }
+        bool isAtRest() const
+        {
+            const Sound* sound = get();
+            return sound == nullptr || sound->isAtRest();
+        }
+        bool needsPlayed() const
+        {
+            const Sound* sound = get();
+            return sound != nullptr && sound->needsPlayed();
+        }
+        void clear()
+        {
+            if (Sound* sound = get())
+                sound->clear();
+        }
 
     private:
         std::unique_ptr<Sound> made; ///< Not for the sound thread.
@@ -122,7 +136,6 @@ private:
         Place(double rate, float levelOfZero, int longestEnd)
             : passage(rate, levelOfZero)
             , passageOfSongBefore(rate, levelOfZero)
-            , duck(rate)
             , maximizer(rate, longestEnd)
             , maximizerOfSongBefore(rate, longestEnd)
         {
@@ -133,6 +146,12 @@ private:
 
         bool isClosed() const { return entrance.isStill() && entrance.now() == 0; }
         bool hasEchoes() const { return !delay.isSilent() || !reverb.isSilent(); }
+        bool needsPlayed() const { return delay.needsPlayed() || reverb.needsPlayed(); }
+        void clearEchoes()
+        {
+            delay.clear();
+            reverb.clear();
+        }
         bool isRinging() const
         {
             return !endsGoingIn.isEmpty() || !passage.isSilent() || hasEchoes() || !leftovers.isEmpty()
@@ -154,7 +173,6 @@ private:
         // No more than one of them sounds, because another kind of effect ends the one before.
         WhenNeeded<DelayEffect> delay;
         WhenNeeded<ReverbEffect> reverb;
-        Duck duck; ///< For the one of the two that sounds.
         SmoothGain entrance; ///< Of what goes into them. As in EffectRack.
         Leftovers leftovers; ///< Of echoes that another kind of effect has ended.
         MaximizerPlace maximizer; ///< After everything else.
@@ -176,8 +194,8 @@ private:
         float* loudestOfAmp,
         WatchedRound* shownRound,
         const Sidechains& sidechains);
-    /// `playedHere` is as in Duck. `loudestOfReverb` rises to its loudest sample, if there is one, and `intoDelay` gets
-    /// how loud the sound is that goes into a delay.
+    /// `playedHere` is for Duck::next(). `loudestOfReverb` rises to its loudest sample, if there is one, and
+    /// `intoDelay` gets how loud the sound is that goes into a delay.
     void addEchoes(Place& place,
         std::size_t onScreenNumber,
         const HeardEffect& wanted,
@@ -199,7 +217,6 @@ private:
     bool soundRingsBefore = false; ///< Only counts together with startsAfresh.
     std::deque<Place> places;      ///< As many as the rack has. None ever moves to other memory.
     std::vector<float> incoming;   ///< Room for one place, first the left side and then the right one.
-    std::vector<float> ducked;     ///< The same.
     std::vector<float> played;     ///< How loud each frame of the sound is, before any echoes that are made in here.
     std::vector<float> ending;
     std::vector<float> silence;

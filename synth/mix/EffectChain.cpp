@@ -43,7 +43,6 @@ EffectChain::EffectChain(double sampleRateToUse, int mostFrames, float zeroDecib
     , firstOnScreen(static_cast<std::size_t>(firstPlaceOf(rack)))
     , fadeFrames(shortFadeFrames(sampleRateToUse))
     , incoming(2 * static_cast<std::size_t>(mostFrames))
-    , ducked(incoming.size())
     , played(static_cast<std::size_t>(mostFrames))
     , ending(2 * static_cast<std::size_t>(fadeFrames))
     , silence(static_cast<std::size_t>(fadeFrames))
@@ -189,7 +188,7 @@ void EffectChain::letThroughPassage(Place& place,
 bool EffectChain::isAnyDucking(HeardChain wanted) const
 {
     return std::ranges::any_of(wanted, [](const HeardEffect& effect) { return duckOf(effect).now > 0; })
-        || !std::ranges::all_of(places, [](const Place& place) { return place.duck.isOff(); });
+        || std::ranges::any_of(places, &Place::needsPlayed);
 }
 
 void EffectChain::follow(Place& place, const HeardEffect& wanted)
@@ -203,9 +202,8 @@ void EffectChain::follow(Place& place, const HeardEffect& wanted)
     }
     place.kind = wanted.index();
     place.entrance.moveTo(opening, fadeFrames);
-    if (startsAfresh)
-        place.duck.startAfresh(!place.hasEchoes());
-    place.duck.follow(duckOf(wanted), !place.hasEchoes());
+    if (startsAfresh && !place.hasEchoes())
+        place.clearEchoes();
 }
 
 void EffectChain::addEchoes(Place& place,
@@ -219,32 +217,18 @@ void EffectChain::addEchoes(Place& place,
     LoudnessOfSides* intoDelay)
 {
     const bool isOnScreen = watched != nullptr && watched->isWatched(onScreenNumber);
-    const bool isDucking = !place.duck.isOff();
     const auto addOf = [&](auto& echoes, const auto& settings, auto... loudest) {
         echoes.follow(settings, stepFrames);
         const bool isAsleep = place.isClosed() && echoes.isSilent();
-        if (isAsleep && !isOnScreen && !isDucking)
+        if (isAsleep && !isOnScreen && !echoes.needsPlayed())
             return;
         const StereoBlock in = goingInto(place, sound); // Silence while the place is closed.
         if (isOnScreen)
             showWhatGoesIn(*watched, in, zeroDecibels, stepFrames / sampleRate);
         if (intoDelay != nullptr)
             *intoDelay = in.loudestOfSides();
-        if (!isDucking) {
-            if (!isAsleep)
-                echoes.addTo(sound, in, loudest...);
-            return;
-        }
-        const StereoBlock added = twoSides(ducked, sound.frames());
-        added.clear();
-        if (!isAsleep)
-            echoes.addTo(added, in);
-        place.duck.holdBack(added, playedHere); // It listens also while nothing sounds.
-        if (isAsleep)
-            return;
-        add(sound, added);
-        if (loudestOfReverb != nullptr && std::holds_alternative<HeardReverb>(wanted))
-            *loudestOfReverb = added.loudest();
+        if (!isAsleep || echoes.needsPlayed())
+            echoes.addTo(sound, in, playedHere, loudest...);
     };
     DelayEffect* delay = place.delay.get();
     ReverbEffect* reverb = place.reverb.get();
@@ -268,10 +252,10 @@ StereoBlock EffectChain::goingInto(Place& place, StereoBlock sound)
 /// Works out at once how they go on without any new sound, and fades that.
 void EffectChain::endEchoes(Place& place)
 {
-    const float gain = place.duck.gain();
-    place.duck.startAfresh(true);
-    if (!place.hasEchoes())
+    if (!place.hasEchoes()) {
+        place.clearEchoes();
         return;
+    }
     const StereoBlock last = twoSides(ending, fadeFrames);
     last.clear();
     const auto endOne = [&](auto* echoes) {
@@ -283,7 +267,7 @@ void EffectChain::endEchoes(Place& place)
     endOne(place.delay.get());
     endOne(place.reverb.get());
     place.entrance.jumpTo(0);
-    fadeOut(last, gain);
+    fadeOut(last);
     add(place.leftovers.roomForAnother(), last);
 }
 
@@ -378,7 +362,8 @@ bool EffectChain::isSilent() const
 bool EffectChain::isAtRest() const
 {
     return isSilent() && std::ranges::all_of(places, [](const Place& place) {
-        return place.passage.isAtRest() && place.duck.isAtRest() && place.maximizer.isAtRest();
+        return place.passage.isAtRest() && place.delay.isAtRest() && place.reverb.isAtRest()
+            && place.maximizer.isAtRest();
     });
 }
 

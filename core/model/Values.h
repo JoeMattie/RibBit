@@ -33,7 +33,7 @@ using Repeats = Bounded<struct RepeatsTag, 0, 90>;
 /// In hertz. An effect makes the sound above this quieter.
 using HighCut = Bounded<struct HighCutTag, 200, 20000>;
 
-/// In percent. So much of what a delay or a reverb adds goes away while somebody plays into it. It comes up in the gaps.
+/// In percent. So much of what a delay or a reverb adds goes away while somebody plays into it. It comes up in gaps.
 using DuckAmount = Bounded<struct DuckAmountTag, 0, 100>;
 
 /// Which version of the synth's rules an instrument was made with, so that a later change to the synth

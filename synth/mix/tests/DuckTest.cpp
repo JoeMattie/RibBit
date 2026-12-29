@@ -1,6 +1,8 @@
 #include "synth/mix/Duck.h"
 
+#include "synth/mix/DelayEffect.h"
 #include "synth/mix/Headroom.h"
+#include "synth/mix/ReverbEffect.h"
 #include "tests/support/AllocationCount.h"
 
 #include <doctest/doctest.h>
@@ -48,18 +50,30 @@ Duck duckAt(float percent)
     return duck;
 }
 
-/// What a Duck leaves of a steady sound of the effect while this is played.
-Levels leftBy(Duck& duck, const Levels& played, int blockFrames = 128)
+/// What a Duck leaves of each frame of the effect while this is played.
+Levels leftBy(Duck& duck, const Levels& played)
 {
-    Levels left(played.size(), 1.0f), right(played.size(), -1.0f);
-    const StereoBlock all{left, right};
+    Levels left(played.size());
     const std::size_t before = allocationsOnThisThread();
-    for (int start = 0; start < all.frames(); start += blockFrames) {
-        const StereoBlock block = all.part(start, std::min(blockFrames, all.frames() - start));
-        duck.holdBack(block, std::span(played).subspan(static_cast<std::size_t>(start), block.left.size()));
-    }
+    for (std::size_t frame = 0; frame < left.size(); ++frame)
+        left[frame] = duck.next(played, frame);
     CHECK(allocationsOnThisThread() == before);
-    CHECK(std::ranges::equal(left, right, [](float one, float other) { return one == -other; }));
+    return left;
+}
+
+/// What an effect with Duck adds when this is played into it, in blocks of this size.
+template <typename Sound, typename Settings>
+Levels addedBy(const Settings& settings, const Levels& played, int blockFrames)
+{
+    Sound effect{sampleRate};
+    Levels in = played, left(played.size()), right(played.size());
+    const StereoBlock out{left, right};
+    for (int start = 0; start < out.frames(); start += blockFrames) {
+        const StereoBlock to = out.part(start, std::min(blockFrames, out.frames() - start));
+        const auto now = std::span(in).subspan(static_cast<std::size_t>(start), to.left.size());
+        effect.follow(asHeard(settings), step);
+        effect.addTo(to, {now, now}, now);
+    }
     return left;
 }
 
@@ -85,7 +99,7 @@ TEST_CASE("while somebody plays, Duck takes its share away, however loud that is
             const Levels left = leftBy(duck, tone(3 * second, level * fullLevel));
             CHECK(at(left, second / 20) == doctest::Approx(1 - percent / 100).epsilon(0.02));
             CHECK(loudestFrom(left, second / 10) < 1 - percent / 100 + 0.001f);
-            CHECK(duck.gain() == doctest::Approx(1 - percent / 100).epsilon(0.001));
+            CHECK(duck.next({}, 0) == left.back());
         }
 }
 
@@ -117,14 +131,18 @@ TEST_CASE("quiet notes after loud ones hold the echoes back again a few seconds 
     CHECK(left.back() < 0.001f);
 }
 
-TEST_CASE("Duck gives the same samples for blocks of any size")
+TEST_CASE("with Duck, a delay and a reverb give the same samples for blocks of any size")
 {
-    const Levels played = joined({tone(step, 0.2f), tone(step, 0), tone(step, 0.05f)});
-    Duck one = duckAt(70);
-    const Levels expected = leftBy(one, played, 512);
-    for (const int frames : {1, 7, 128, 3 * step}) {
-        Duck other = duckAt(70);
-        CHECK(leftBy(other, played, frames) == expected);
+    const Levels played = joined({tone(step, 0.2f), tone(2 * step, 0), tone(step, 0.05f)});
+    const Delay delay{.left = EchoSteps{1}, .duck = DuckAmount{70}};
+    const Reverb reverb{.duck = DuckAmount{70}};
+    const Levels echoes = addedBy<DelayEffect>(delay, played, 512);
+    const Levels room = addedBy<ReverbEffect>(reverb, played, 512);
+    CHECK(echoes != addedBy<DelayEffect>(Delay{.left = EchoSteps{1}}, played, 512));
+    CHECK(room != addedBy<ReverbEffect>(Reverb{}, played, 512));
+    for (const int frames : {1, 7, 100, 4 * step}) {
+        CHECK(addedBy<DelayEffect>(delay, played, frames) == echoes);
+        CHECK(addedBy<ReverbEffect>(reverb, played, frames) == room);
     }
 }
 
@@ -142,5 +160,4 @@ TEST_CASE("Duck moves to another setting without a jump, and at 0% it has nothin
         REQUIRE(std::abs(left[frame] - left[frame - 1]) < 0.002f);
     CHECK(left.back() == 1);
     CHECK(duck.isOff());
-    CHECK(duck.gain() == 1);
 }
