@@ -552,7 +552,7 @@ TEST_CASE("pictures of both names of an effect, in the list, in a tooltip and in
     for (const auto& size : sizes) {
         page.setSize(size.x, size.y);
         auto& above = test::find<juce::Button>(page, "Show Tracks 13-16 FX 4 Dolphin Jumper (Pumper)");
-        auto& scaled = *page.getChildComponent(0); // It has the size of the page, whatever that of the window is.
+        auto& scaled = *page.getChildComponent(1); // It has the size of the page, whatever that of the window is.
         juce::TooltipWindow tooltips{&scaled};
         tooltips.displayTip(above.localPointToGlobal(above.getLocalBounds().getCentre()), above.getTooltip());
         keep("tooltip");
@@ -562,8 +562,7 @@ TEST_CASE("pictures of both names of an effect, in the list, in a tooltip and in
         tooltips.hideTip();
         test::ListsInside lists{scaled};
         test::find<juce::Button>(page, "Add an effect to Tracks 13-16 FX 2").onClick();
-        test::letTimeGoBy(50);
-        CHECK(lists.has("Dolphin Jumper (Pumper)"));
+        CHECK(lists.has("Dolphin Jumper (Pumper)")); // Without waiting, or JUCE closes the list of a test.
         keep("list");
         juce::PopupMenu::dismissAllActiveMenus();
         test::letTimeGoBy(300);
