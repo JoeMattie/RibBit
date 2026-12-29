@@ -63,6 +63,8 @@ TEST_CASE("the changes of an automation note in words")
     CHECK(linesOf({{"master.effect.2.eq.band.2.gain", 3.5}}) == "Master 2 EQ, band 2 Gain = +3.5 dB");
     CHECK(linesOf({{"master.effect.4.maximizer.loudness", 6.0}}) == "Master 4 Maximizer, Loudness = +6.0 dB");
     CHECK(linesOf({{"master.effect.1.delay.on", off}}) == "Master 1 Delay = Off");
+    CHECK(linesOf({{"effect.6.gate.hold_ms", 120.0}}) == "FX 6 Gate, Hold = 120 ms");
+    CHECK(linesOf({{"effect.7.tube_drive.drive", 75.0}}) == "FX 7 Tube drive, Drive = 75%");
 
     // A song of a newer version can have these. They are kept, so they are shown.
     CHECK(linesOf({{"instrument.2.wobble", 3.0}}) == "Instrument 2, a control of a newer version = 3");

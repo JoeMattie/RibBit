@@ -265,6 +265,11 @@ void fillAtRandom(Dice& dice, std::span<Effect> effects)
         else if (dice.oneIn(2))
             effect = randomEq(dice);
         else if (dice.oneIn(2))
+            effect = TubeDrive{.drive = TubeDriveAmount(dice.from(TubeDriveAmount::lowest, TubeDriveAmount::highest)),
+                .tone = TubeDriveTone(dice.from(TubeDriveTone::lowest, TubeDriveTone::highest)),
+                .volume = TubeDriveVolume(dice.from(TubeDriveVolume::lowest, TubeDriveVolume::highest)),
+                .isOn = dice.oneIn(2)};
+        else if (dice.oneIn(2))
             effect = Pumper{.sync = dice.oneIn(2),
                 .steps = PumperSteps(dice.from(PumperSteps::lowest, PumperSteps::highest)),
                 .speed = PumperSpeed(dice.from(PumperSpeed::lowest, PumperSpeed::highest)),
@@ -274,6 +279,12 @@ void fillAtRandom(Dice& dice, std::span<Effect> effects)
                 .release = PumperRelease(dice.from(PumperRelease::lowest, PumperRelease::highest)),
                 .shape = PumperShape(dice.from(PumperShape::lowest, PumperShape::highest)),
                 .shift = PumperShift(dice.from(PumperShift::lowest, PumperShift::highest)),
+                .isOn = dice.oneIn(2)};
+        else if (dice.oneIn(2))
+            effect = Gate{.threshold = GateThreshold(dice.from(GateThreshold::lowest, GateThreshold::highest)),
+                .attack = GateAttack(dice.from(GateAttack::lowest, GateAttack::highest)),
+                .hold = GateHold(dice.from(GateHold::lowest, GateHold::highest)),
+                .release = GateRelease(dice.from(GateRelease::lowest, GateRelease::highest)),
                 .isOn = dice.oneIn(2)};
         else
             effect = Delay{.left = EchoSteps(dice.from(EchoSteps::lowest, EchoSteps::highest)),
@@ -516,6 +527,17 @@ std::string songWithCompressor()
       })");
 }
 
+std::string songWithTubeDrive()
+{
+    return songWithEffect(tubeDriveVersion, R"("kind": "tube_drive",
+      "on": false,
+      "settings": {
+        "drive": 78,
+        "tone": 34,
+        "volume": -4.5
+      })");
+}
+
 std::string songWithMasterEffects()
 {
     const auto numbered = [](int number) { return "\"formatVersion\": " + std::to_string(number); };
@@ -581,6 +603,18 @@ std::string songWithPumper()
         "release": 45,
         "shape": 23,
         "shift": -9
+      })");
+}
+
+std::string songWithGate()
+{
+    return songWithEffect(gateVersion, R"("kind": "gate",
+      "on": false,
+      "settings": {
+        "threshold": -23,
+        "attack_ms": 45,
+        "hold_ms": 123,
+        "release_ms": 678
       })");
 }
 

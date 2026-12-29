@@ -95,18 +95,25 @@ TEST_CASE("every setting of the effects and every send changes on the first samp
     song.effects[3] = eq;
     song.effects[4] = Compressor{.threshold = CompressorThreshold{-30}};
     song.effects[5] = Pumper{.speed = PumperSpeed{35}, .shape = PumperShape{20}, .shift = PumperShift{20}};
+    song.effects[1] = Gate{};
+    song.effects[6] = TubeDrive{.tone = TubeDriveTone{90}, .volume = TubeDriveVolume{6}};
     song.effects[7] = TrackFilter{};
+    song.instruments[2].controls["decay"] = 300.0; // So the gate opens and shuts for every note of track 6.
+    song.instruments[2].controls["sustain"] = 0.0;
     song.tracks[0].sends[0] = Volume{60};
     song.tracks[0].sends[3] = Volume{50};
     song.tracks[0].sends[4] = Volume{100};
     song.tracks[1].sends[3] = Volume{100};
     song.tracks[5].sends[2] = Volume{30};
     song.tracks[1].sends[5] = Volume{100};
+    song.tracks[5].sends[1] = Volume{100};
+    song.tracks[0].sends[6] = Volume{100};
     song.tracks[1].sends[7] = Volume{40};
     std::vector<std::pair<std::string, ControlValue>> all{
         {"track.2.send_1", 50.0}, {"track.6.send_3", 80.0}, {"track.2.send_8", 100.0}};
     const std::map<std::string_view, std::string> places{
-        {"delay", "1"}, {"reverb", "3"}, {"eq", "4"}, {"compressor", "5"}, {"pumper", "6"}, {"filter", "8"}};
+        {"delay", "1"}, {"gate", "2"}, {"reverb", "3"}, {"eq", "4"}, {"compressor", "5"}, {"pumper", "6"},
+        {"tube_drive", "7"}, {"filter", "8"}};
     for (const EffectControl& control : effectControls()) {
         if (control.kind == "maximizer") // Only Master can have one.
             continue;

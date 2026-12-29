@@ -12,7 +12,11 @@ using namespace iconsequence;
 TEST_CASE("each setting that a note can change is heard at its own place in the effect")
 {
     Song song;
-    song.effects = {Delay{}, Reverb{}, TrackFilter{}, Eq{}, Compressor{}, Pumper{}, Maximizer{}, NoEffect{}};
+    SUBCASE("most kinds")
+    {
+        song.effects = {Delay{}, Reverb{}, TrackFilter{}, Eq{}, Compressor{}, TubeDrive{}, Pumper{}, Gate{}};
+    }
+    SUBCASE("the other ones") { song.effects = {Maximizer{}}; }
     for (std::size_t index = 0; index < effectControls().size(); ++index) {
         const EffectControl& control = effectControls()[index];
         CAPTURE(control.kind);

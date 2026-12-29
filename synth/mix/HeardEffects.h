@@ -5,7 +5,6 @@
 #include "core/model/Maximizer.h"
 #include "core/model/Pumper.h"
 #include "core/model/Song.h"
-#include "core/model/TubeDrive.h"
 #include "synth/mix/HeardValue.h"
 
 #include <array>
@@ -120,8 +119,8 @@ struct HeardGate {
     friend bool operator==(const HeardGate&, const HeardGate&) = default;
 };
 
-using HeardEffect = std::
-    variant<NoEffect, HeardDelay, HeardReverb, HeardFilter, HeardEq, HeardCompressor, HeardPumper, HeardMaximizer>;
+using HeardEffect = std::variant<NoEffect, HeardDelay, HeardReverb, HeardFilter, HeardEq, HeardCompressor,
+    HeardTubeDrive, HeardPumper, HeardGate, HeardMaximizer>;
 
 /// Not for an effect that is off, and not for an empty place.
 inline bool isSwitchedOn(const HeardEffect& effect)

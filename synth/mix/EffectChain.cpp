@@ -78,6 +78,8 @@ void EffectChain::letThrough(StereoBlock sound,
     bool isQuiet = !soundRingsBefore; // Nothing rings yet up to here. What rings in one place goes into all after it.
     for (std::size_t number = 0; number < places.size(); ++number) {
         Place& place = places[number];
+        isQuiet = isQuiet && place.endsGoingIn.isEmpty();
+        place.endsGoingIn.addTo(sound);
         place.passage.follow(wanted[number], allOfFirstTrack());
         if (startsAfresh)
             isQuiet = place.passage.arriveInSilence(isQuiet) && !place.isRinging();
@@ -187,14 +189,26 @@ void EffectChain::endEchoes(Place& place)
 void EffectChain::letThroughOfSongBefore(StereoBlock sound)
 {
     for (Place& place : places) {
+        place.endsGoingInOfSongBefore.addTo(sound);
         place.passageOfSongBefore.letThrough(onFirstTrack(sound), std::nullopt); // That song stands still.
         place.maximizerOfSongBefore.letThrough(sound, twoSides(incoming, sound.frames()));
     }
 }
 
+bool EffectChain::Place::takeEnd(StereoBlock last)
+{
+    if (!passage.needsWholeSound())
+        return false;
+    add(endsGoingIn.roomForAnother(), last);
+    last.clear();
+    return true;
+}
+
 bool EffectChain::end(StereoBlock last, bool isAnything)
 {
     for (Place& place : places) {
+        if (isAnything && place.takeEnd(last))
+            isAnything = false; // It comes out with the sound that goes on.
         if (isAnything) {
             // What the place still holds goes on in there. This is only what the end adds to it.
             EffectRack::Passage passage = place.passage;
@@ -217,6 +231,11 @@ bool EffectChain::leaveSong(StereoBlock last, bool isAnything, float gain)
     for (Place& place : places) {
         place.passageOfSongBefore = place.passage;
         place.passageOfSongBefore.turnDown(gain); // It is already in the notes that ring on.
+        const StereoBlock goingIn = twoSides(ending, fadeFrames);
+        goingIn.clear();
+        place.endsGoingIn.addTo(goingIn, gain);
+        place.endsGoingInOfSongBefore.clear();
+        add(place.endsGoingInOfSongBefore.roomForAnother(), goingIn);
         place.passage = EffectRack::Passage(sampleRate, zeroDecibels);
         std::swap(place.maximizer, place.maximizerOfSongBefore);
         place.maximizerOfSongBefore.turnDown(gain);
@@ -244,9 +263,7 @@ bool EffectChain::isRinging() const
 
 bool EffectChain::isSilent() const
 {
-    return !isRinging() && std::ranges::all_of(places, [](const Place& place) {
-        return place.passageOfSongBefore.isSilent() && place.maximizerOfSongBefore.isSilent();
-    });
+    return !isRinging() && std::ranges::none_of(places, &Place::isRingingOfSongBefore);
 }
 
 bool EffectChain::isAtRest() const

@@ -33,6 +33,7 @@
 #include "pedals/EditButton.cpp"
 #include "pedals/FootSwitch.cpp"
 #include "pedals/GlassDelay.cpp"
+#include "pedals/HotRodDrive.cpp"
 #include "pedals/OceanLife.cpp"
 #include "pedals/OceanReverb.cpp"
 #include "pedals/PedalButton.cpp"

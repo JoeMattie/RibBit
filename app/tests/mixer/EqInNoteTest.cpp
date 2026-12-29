@@ -482,7 +482,7 @@ TEST_CASE("Edit is purple while a note changes what only the large view shows, a
     auto all = others;
     all["effect.4.eq.band.3.frequency"] = 1500.0;
     all["effect.4.eq.band.5.q"] = 3.0;
-    constexpr auto howToTakeOut = "A right click takes all its values out of the note.";
+    constexpr auto howToTakeOut = "A right click takes Frequency and Q of all bands out of the note.";
     for (const bool isArmed : {false, true}) {
         CAPTURE(isArmed);
         EqWithNote rig{all, isArmed};
@@ -516,6 +516,28 @@ TEST_CASE("Edit is purple while a note changes what only the large view shows, a
         CHECK(rig.isOpen());
         CHECK(rig.app.editor.song() == rig.before);
     }
+}
+
+TEST_CASE("an EQ whose Edit is purple can be taken out or replaced, and Undo brings both back")
+{
+    for (const Effect& next : std::vector<Effect>{NoEffect{}, Compressor{}})
+        for (const bool isLargeViewOpen : {false, true}) {
+            CAPTURE(next.index());
+            CAPTURE(isLargeViewOpen);
+            EqWithNote rig{{{"effect.4.eq.band.3.frequency", 1500.0}}};
+            auto& button = find<juce::TextButton>(*rig.panel, "Back to all effects");
+            if (!isLargeViewOpen)
+                rig.press("Back to all effects");
+            rig.change(next);
+            CHECK_FALSE(rig.isOpen());
+            const bool hasEdit = button.getParentComponent() != nullptr;
+            CHECK(hasEdit == std::holds_alternative<Compressor>(next)); // That one has an Edit, too.
+            CHECK_FALSE(button.getTooltip().contains("out of the note"));
+            rig.undo();
+            CHECK(rig.app.editor.song() == rig.before);
+            CHECK(isPurple(button));
+            CHECK(button.getTooltip().endsWith("A right click takes Frequency and Q of all bands out of the note."));
+        }
 }
 
 namespace {

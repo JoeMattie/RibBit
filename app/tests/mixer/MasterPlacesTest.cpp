@@ -5,6 +5,7 @@
 #include "FaderMouse.h"
 #include "MixerRig.h"
 #include "core/edit/AutomationCommands.h"
+#include "mixer/pedals/HotRodDrive.h"
 
 using namespace iconsequence;
 using mixer::EffectCard;
@@ -226,6 +227,40 @@ TEST_CASE("a Maximizer is in the list of Master, and not in that of FX 1 to 8, w
     CHECK(rig.effect(2) == Effect{Maximizer{MaximizerLoudness{19}, MaximizerCeiling{-6}, MaximizerRelease{10}}});
     CHECK(text("Loudness") == "+9.5 dB");
     CHECK(text("Release") == "10 ms");
+}
+
+TEST_CASE("a Tube drive can stand on Master, and its whole name has room beside that of the place")
+{
+    MasterRig rig;
+    rig.choose("Tube drive", 4);
+    rig.setting(4, "Tube drive Drive").setValue(75, juce::sendNotificationSync);
+    rig.settle();
+    CHECK(rig.effect(4) == Effect{TubeDrive{.drive = TubeDriveAmount{75}}});
+    CHECK(placeInStrip(rig, "Show Master 4 Tube drive").isVisible());
+
+    const auto design = mixer::hotRodDrive();
+    const auto widthOf = juce::GlyphArrangement::getStringWidth;
+    const auto name = widthOf(look::font::heading(), "Master 4"), kind = widthOf(look::font::label(), "Tube drive");
+    constexpr float between = 6;
+    CHECK(name + between + kind <= static_cast<float>(design->place.getWidth() + design->kind.getWidth()));
+}
+
+TEST_CASE("a Gate can stand on Master, and no text of it speaks only of a track")
+{
+    MasterRig rig;
+    rig.choose("Gate", 3);
+    rig.setting(3, "Gate Threshold").setValue(-30, juce::sendNotificationSync);
+    rig.settle();
+    CHECK(rig.effect(3) == Effect{Gate{.threshold = GateThreshold{-30}}});
+    CHECK(placeInStrip(rig, "Show Master 3 Gate").isVisible());
+    for (const char* name : {"Threshold", "Attack", "Hold", "Release"}) {
+        const auto tip = rig.setting(3, juce::String{"Gate "} + name).getTooltip();
+        CAPTURE(tip);
+        CHECK(tip.isNotEmpty());
+        for (const auto& sentence : juce::StringArray::fromTokens(tip, ".", ""))
+            if (sentence.contains("track") && !sentence.contains("If you turn a track down"))
+                CHECK(sentence.contains("a track or the song"));
+    }
 }
 
 TEST_CASE("the settings, On and Remove of a pedal of Master change that place and nothing else")

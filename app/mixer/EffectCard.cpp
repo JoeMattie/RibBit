@@ -265,8 +265,10 @@ void EffectCard::nameEdit()
         button->setToggleable(isOnPedal);
         button->setToggleState(isLargeViewOpen && isOnPedal, juce::dontSendNotification);
     }
-    if (edit.isInNote())
-        edit.setTooltip(edit.getTooltip() + howToTakeAllOutOfNote);
+    // Another effect or none can stand here already, and what the note changes of it comes a moment later.
+    const auto* kind = kindOf(shown);
+    if (edit.isInNote() && kind != nullptr && kind->behindEdit != nullptr)
+        edit.setTooltip(edit.getTooltip() + "\nA right click takes " + kind->behindEdit + " out of the note.");
 }
 
 void EffectCard::focusEdit()
@@ -308,7 +310,8 @@ void EffectCard::paintPedal(juce::Graphics& g)
         g.setFont(look::font::heading());
         drawOnPedal(g, pedal->lettersOfTitle(), getName(), title.name, juce::Justification::centredLeft);
         g.setFont(look::font::label());
-        drawOnPedal(g, pedal->lettersOfTitle(), shortNameOf(shown), title.kind, juce::Justification::centredLeft);
+        const auto kind = pedal->saysWholeName ? juce::String(kindOf(shown)->name) : shortNameOf(shown);
+        drawOnPedal(g, pedal->lettersOfTitle(), kind, title.kind, juce::Justification::centredLeft);
     }
     pedal->paintName(g);
 }

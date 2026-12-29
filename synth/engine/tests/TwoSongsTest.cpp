@@ -364,11 +364,15 @@ TEST_CASE("after any silence a song sounds just as if it had been worked out all
     }
     SUBCASE("with a pumper that lets go long after the last sound") { song.effects[0] = Pumper{}; }
     SUBCASE("with such a pumper on Master") { song.masterEffects[2] = Pumper{}; }
+    constexpr Gate slow{.threshold = GateThreshold{-60}, .hold = GateHold{1000}, .release = GateRelease{2000}};
+    SUBCASE("with a gate that shuts long after the last sound") { song.effects[0] = slow; }
+    SUBCASE("with such a gate on Master") { song.masterEffects[2] = slow; }
     SUBCASE("with a reverb") { song.effects[0] = Reverb{.length = ReverbLength{600}}; }
     SUBCASE("with a filter in the rack that rings for long")
     {
         song.effects[0] = TrackFilter{.cutoff = Cutoff{40}, .resonance = Resonance{100}};
     }
+    SUBCASE("with a tube drive") { song.effects[0] = TubeDrive{.drive = TubeDriveAmount{80}}; }
     SUBCASE("with an LFO")
     {
         song.instruments[0].controls["lfo_target"] = std::string("cutoff");

@@ -113,7 +113,9 @@ private:
     Compressor readCompressor(const std::string& part, JsonValue source);
     Eq readEq(const std::string& part, JsonValue source);
     void readEqBand(EqBand& band, const std::string& part, JsonValue source);
+    TubeDrive readTubeDrive(const std::string& part, JsonValue source);
     Pumper readPumper(const std::string& part, JsonValue source);
+    Gate readGate(const std::string& part, JsonValue source);
     Maximizer readMaximizer(const std::string& part, JsonValue source);
     void readMaster();
     bool readInstruments();
@@ -370,8 +372,12 @@ Effect SongReader::readEffect(const std::string& part, FieldReader& fields)
         return withSwitch(readCompressor(part, fields.object("settings")));
     if (kind.text() == "eq")
         return withSwitch(readEq(part, fields.object("settings")));
+    if (kind.text() == "tube_drive")
+        return withSwitch(readTubeDrive(part, fields.object("settings")));
     if (kind.text() == "pumper")
         return withSwitch(readPumper(part, fields.object("settings")));
+    if (kind.text() == "gate")
+        return withSwitch(readGate(part, fields.object("settings")));
     if (kind.text() == "maximizer")
         return withSwitch(readMaximizer(part, fields.object("settings")));
     if (const auto laterKind = kind.text())
@@ -483,6 +489,19 @@ void SongReader::readEqBand(EqBand& band, const std::string& part, JsonValue sou
     notes.add(part, fields);
 }
 
+TubeDrive SongReader::readTubeDrive(const std::string& part, JsonValue source)
+{
+    TubeDrive drive;
+    if (!source.exists())
+        return drive;
+    FieldReader fields(source, {"drive", "tone", "volume"});
+    drive.drive = fields.bounded("drive", drive.drive);
+    drive.tone = fields.bounded("tone", drive.tone);
+    drive.volume = readParts(fields, "volume", drive.volume, 2);
+    notes.add(part, fields);
+    return drive;
+}
+
 Pumper SongReader::readPumper(const std::string& part, JsonValue source)
 {
     Pumper pumper;
@@ -501,6 +520,20 @@ Pumper SongReader::readPumper(const std::string& part, JsonValue source)
     pumper.shift = fields.bounded("shift", pumper.shift);
     notes.add(part, fields);
     return pumper;
+}
+
+Gate SongReader::readGate(const std::string& part, JsonValue source)
+{
+    Gate gate;
+    if (!source.exists())
+        return gate;
+    FieldReader fields(source, {"threshold", "attack_ms", "hold_ms", "release_ms"});
+    gate.threshold = fields.bounded("threshold", gate.threshold);
+    gate.attack = fields.bounded("attack_ms", gate.attack);
+    gate.hold = fields.bounded("hold_ms", gate.hold);
+    gate.release = fields.bounded("release_ms", gate.release);
+    notes.add(part, fields);
+    return gate;
 }
 
 Maximizer SongReader::readMaximizer(const std::string& part, JsonValue source)

@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <functional>
 #include <numbers>
 #include <utility>
 #include <vector>
@@ -29,6 +30,8 @@ constexpr Delay oneStep{.left = EchoSteps{1},
                         .volume = Volume{100}};
 constexpr TrackFilter onlyHigh{.type = TrackFilter::Type::high, .cutoff = Cutoff{2000}};
 constexpr Compressor strong{.threshold = CompressorThreshold{-30}, .ratio = CompressorRatio{CompressorRatio::highest}};
+constexpr TubeDrive dirty{.drive = TubeDriveAmount{80}};
+constexpr Gate atHalf{.threshold = GateThreshold{-6}, .hold = GateHold{GateHold::lowest}}; ///< Opens over about 0.4.
 constexpr Maximizer calm{.loudness = MaximizerLoudness{0}}; ///< Lets everything here pass as it is, but late.
 constexpr Maximizer raised{.loudness = MaximizerLoudness{24}};
 constexpr int late = 144; ///< Each Maximizer, and 3 ms.
@@ -185,6 +188,29 @@ TEST_CASE("the sound goes through all places, from the first to the last")
     CHECK((Chain({NoEffect{}, NoEffect{}, strong, onlyHigh}).play(sound) == filterLast));
 }
 
+TEST_CASE("a tube drive makes the whole sound dirty, by the level that the chain has for 0 dB")
+{
+    const Sound sound = tone(step);
+    const Sound driven = through(TubeDriveEffect(sampleRate, zeroDecibels), dirty, sound);
+    REQUIRE((driven != through(TubeDriveEffect(sampleRate, zeroDecibels / 2), dirty, sound)));
+    CHECK((Chain({dirty}).play(sound) == driven));
+    CHECK((Chain({onlyHigh, dirty}).play(sound)
+           == through(TubeDriveEffect(sampleRate, zeroDecibels), dirty, filtered(sound))));
+}
+
+TEST_CASE("a gate opens and shuts for the whole sound, by the level that the chain has for 0 dB")
+{
+    Sound sound = tone(step);
+    const Sound quiet = tone(step, 0.1f);
+    sound.insert(sound.end(), quiet.begin(), quiet.end());
+    const Sound gated = through(GateEffect(sampleRate, zeroDecibels), atHalf, sound);
+    REQUIRE(loudest(gated) == loudest(sound));
+    REQUIRE(gated.back() == 0);
+    REQUIRE((gated != through(GateEffect(sampleRate), atHalf, sound))); // As on a track, where 0 dB is lower.
+    CHECK((Chain({atHalf}).play(sound) == gated));
+    CHECK((Chain({NoEffect{}, atHalf, onlyHigh}).play(sound) == filtered(gated)));
+}
+
 TEST_CASE("a delay and a reverb leave the sound as it is and add to it, and the places after them change all of it")
 {
     const Sound sound = tone(3 * step);
@@ -285,8 +311,9 @@ TEST_CASE("blocks of any size give the same sound")
 {
     Eq eq;
     eq.bands[1].gain = EqGain{20};
+    Effect first = eq;
     const auto playWith = [&](int blockFrames) {
-        Chain chain({eq, oneStep, raised, strong});
+        Chain chain({first, oneStep, raised, strong});
         Sound sound = chain.play(tone(step), blockFrames);
         const auto goOn = [&] {
             const Sound more = chain.play(tone(3000), blockFrames);
@@ -305,6 +332,9 @@ TEST_CASE("blocks of any size give the same sound")
         goOn();
         return sound;
     };
+    SUBCASE("with an EQ") {}
+    SUBCASE("with a tube drive") { first = dirty; }
+    SUBCASE("with a gate") { first = atHalf; }
     const Sound whole = playWith(longestBlock);
     for (const int blockFrames : {1, 37, 100})
         CHECK((playWith(blockFrames) == whole));
@@ -337,6 +367,11 @@ TEST_CASE("nothing jumps when an effect comes, goes, is switched over or makes w
                                   switchedOff(strong),
                                   eq,
                                   switchedOff(eq),
+                                  dirty,
+                                  switchedOff(dirty),
+                                  atHalf,
+                                  switchedOff(atHalf),
+                                  Gate{.threshold = GateThreshold{0}}, // Nothing here opens it.
                                   calm,
                                   raised,
                                   switchedOff(raised)};
@@ -452,6 +487,61 @@ TEST_CASE("an end is squashed as much as the sound before it")
     const Sound after = chain.play(steady(step, 0));
     CHECK(after[0] == doctest::Approx(before).epsilon(0.02));
     CHECK(steepest(after) < 0.005f);
+}
+
+namespace {
+
+void checkEndGoesInWithTheRest(const Effect& effect)
+{
+    const auto sidesOf = [](Sound left) {
+        Sound right = left;
+        for (float& sample : right)
+            sample /= 2;
+        return std::pair{std::move(left), std::move(right)};
+    };
+    auto [left, right] = sidesOf(steady(shortFadeFrames(sampleRate), 0.35f));
+    const StereoBlock last{left, right};
+    fadeOut(last);
+    Sound together = steady(step, 0.15f);
+    std::ranges::transform(left, together, together.begin(), std::plus{});
+    Chain whole({NoEffect{}, effect, onlyHigh}), chain(whole.effects);
+    whole.play(steady(step));
+    chain.play(steady(step));
+    const Sound expected = whole.play(together);
+
+    SUBCASE("in the same song")
+    {
+        CHECK_FALSE(chain.chain.end(last, true));
+        CHECK(chain.chain.isRinging());
+        CHECK((chain.play(steady(step, 0.15f)) == expected));
+    }
+    SUBCASE("because another song is opened, with the fader of Master at a half")
+    {
+        CHECK_FALSE(chain.chain.leaveSong(last, true, 0.5f));
+        CHECK_FALSE(chain.chain.isSilent());
+        auto [goesOn, goesOnRight] = sidesOf(steady(step, 0.075f));
+        const StereoBlock all{goesOn, goesOnRight};
+        for (int start = 0; start < step; start += longestBlock)
+            chain.chain.letThroughOfSongBefore(all.part(start, std::min(longestBlock, step - start)));
+        float most = 0;
+        for (std::size_t frame = 0; frame < expected.size(); ++frame)
+            most = std::max(most, std::abs(goesOn[frame] - expected[frame] / 2));
+        CHECK(most < 0.00001f);
+    }
+}
+
+} // namespace
+
+TEST_CASE("an end goes into what needs the whole sound together with the sound that goes on")
+{
+    SUBCASE("a tube drive") // Each by itself would come out louder than its share of both, and that is a click.
+    {
+        checkEndGoesInWithTheRest(dirty);
+    }
+    SUBCASE("a gate") // The rest is too quiet to hold it open alone, so it would begin to shut too early.
+    {
+        checkEndGoesInWithTheRest(atHalf);
+    }
 }
 
 TEST_CASE("what rings of the song before keeps the effects of that song, and the next one has its own at once")

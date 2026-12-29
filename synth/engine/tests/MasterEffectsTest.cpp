@@ -151,6 +151,12 @@ TEST_CASE("the last note of a song that is left keeps the effects of its Master"
     song.masterVolume = Volume{20};
     song.masterEffects = {Compressor{.threshold = CompressorThreshold{-36}},
                           TrackFilter{.type = TrackFilter::Type::high, .cutoff = Cutoff{2000}}};
+    SUBCASE("a compressor and a filter") {}
+    SUBCASE("a tube drive")
+    {
+        song.masterEffects = {
+            TubeDrive{.drive = TubeDriveAmount{80}, .volume = TubeDriveVolume{TubeDriveVolume::lowest}}};
+    }
     const auto lastNote = [](const Song& leaving, bool isLeft) {
         Rig rig(leaving);
         rig.engine.play({0, 0});
@@ -222,7 +228,12 @@ TEST_CASE("the effects of Master leave the metronome alone")
 TEST_CASE("each Play out of silence sounds the same with effects on Master")
 {
     ChainPlaces effects = filterAndDelay;
-    effects[3] = Compressor{.threshold = CompressorThreshold{-36}, .release = CompressorRelease{2000}};
+    SUBCASE("a compressor")
+    {
+        effects[3] = Compressor{.threshold = CompressorThreshold{-36}, .release = CompressorRelease{2000}};
+    }
+    SUBCASE("a tube drive") { effects[3] = TubeDrive{.drive = TubeDriveAmount{80}}; }
+    SUBCASE("a gate") { effects[3] = Gate{.threshold = GateThreshold{-40}, .attack = GateAttack{100}}; }
     Rig rig(withMaster(songWithNotes(50), effects));
     const Sound first = played(rig.engine);
     rig.engine.stop();

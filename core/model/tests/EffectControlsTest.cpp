@@ -13,8 +13,8 @@ using namespace iconsequence;
 
 namespace {
 
-const std::array<Effect, 8> kinds{
-    NoEffect{}, Delay{}, Reverb{}, TrackFilter{}, Eq{}, Compressor{}, Pumper{}, Maximizer{}};
+const std::array<Effect, 10> kinds{NoEffect{}, Delay{}, Reverb{}, TrackFilter{}, Eq{}, Compressor{}, TubeDrive{},
+    Pumper{}, Gate{}, Maximizer{}};
 
 } // namespace
 
@@ -90,6 +90,7 @@ TEST_CASE("a note holds the number itself, as the song file does, and a word for
     CHECK(called("eq", "band.1.frequency").stored(400) == ControlValue(400.0));
     CHECK(called("eq", "band.2.gain").stored(-7) == ControlValue(-3.5));
     CHECK(called("eq", "band.5.q").stored(14) == ControlValue(1.4));
+    CHECK(called("tube_drive", "volume").stored(-9) == ControlValue(-4.5));
     CHECK(called("pumper", "speed_hz").stored(25) == ControlValue(2.5));
     CHECK(called("maximizer", "loudness").stored(13) == ControlValue(6.5));
     CHECK(called("maximizer", "ceiling").stored(-3) == ControlValue(-1.5));
@@ -103,8 +104,8 @@ TEST_CASE("times of echoes and whole steps change on the step, and frequencies, 
             control.setting);
         const bool isFrequency = control.setting == "cutoff" || control.setting.ends_with("_cut")
             || control.setting.ends_with(".frequency");
-        const bool isSpeed = control.setting == "speed_hz" || control.setting == "attack_ms"
-            || control.setting == "release_ms";
+        const bool isSpeed = std::set<std::string_view>{"speed_hz", "attack_ms", "hold_ms", "release_ms"}.contains(
+            control.setting);
         const bool isWidth = control.setting.ends_with(".q");
         CHECK((control.slides == SlideBy::jump) == (isTime || !control.words.empty()));
         CHECK((control.slides == SlideBy::octaves) == (isFrequency || isSpeed || isWidth));

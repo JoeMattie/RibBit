@@ -130,9 +130,9 @@ auto playsSound(const Song& song, const std::array<bool, trackCount>& silent)
 /// Whether this effect does anything at some time in the song. `place` is the start of the names of its settings.
 bool isHeard(const Song& song, const Effect& effect, const std::string& place)
 {
-    // A switch that is off has the value 0, too.
+    // A switch that is off has the value 0, too. A volume in decibels goes below 0 and silences nothing.
     return std::ranges::all_of(effectControls(), [&](const EffectControl& control) {
-        const bool silencesAt0 = control.setting == "on" || control.setting == "volume";
+        const bool silencesAt0 = control.setting == "on" || (control.setting == "volume" && control.lowest == 0);
         const auto value = control.valueIn(effect);
         const std::string start = place + "." + std::string(control.kind) + ".";
         return !silencesAt0 || !value || *value > 0 || moves(song, start + std::string(control.setting));
