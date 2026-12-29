@@ -143,6 +143,13 @@ void followPicked(Skin& skin, const Skin& usual)
     }
 }
 
+void mixForGroups(Skin& skin)
+{
+    const Skin mixed{.panel = skin.panel, .outline = skin.outline, .text = skin.text, .muteOn = skin.muteOn};
+    skin.groupOutline = mixed.groupOutline;
+    skin.muteOnGroup = mixed.muteOnGroup;
+}
+
 // Lies on this way from the first one, and further if need be, until both can be told apart. Where the way ends before
 // that, such as from black to something darker, it lies on the other side.
 juce::Colour secondShade(juce::Colour first, const Oklab& way)
@@ -234,6 +241,7 @@ Skin skinOf(const OwnSkin& own)
     for (const auto& [value, colour] : pickedColours)
         skin.*colour = (own.*value).value_or(usual.*colour);
     followPicked(skin, usual);
+    mixForGroups(skin);
     changeSlots(skin, usual);
     if (own.automationPage)
         changeAutomationPage(skin, *own.automationPage);

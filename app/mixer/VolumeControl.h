@@ -65,8 +65,9 @@ public:
     void resized() override;
     void mouseWheelMove(const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
 
-    // So that all tracks, each four of them together and the master stand side by side. A finger can hit something
-    // everywhere, but the first and the last units stay free for the eye.
+    // So that all tracks, each four of them together and the master stand side by side. The strip of a track is a little
+    // narrower, and then the fader is too. A finger can hit something everywhere, but the first and the last units stay
+    // free for the eye.
     static constexpr int width = 56;
     static constexpr int besideStrip = 2;
 

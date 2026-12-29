@@ -6,9 +6,10 @@ namespace iconsequence::mixer {
 
 namespace {
 constexpr int namesWidth = 72;
-constexpr int spaceForNames = namesWidth + VolumeControl::besideStrip; // The first strip begins a little later.
 constexpr int spaceUnderPicture = 4;
-constexpr float shadeOfGroups = 0.6f; // From the ground of a panel to that of a button.
+constexpr int lineOfOutline = 2; // Beside, above and below the strips of the tracks.
+constexpr int betweenOutlines = 2;
+constexpr float cornerOfOutline = look::size::corner + lineOfOutline;
 
 // Beside the sends. While automation moves the settings of an effect, its name stays as it is.
 bool haveSameName(const Effect& one, const Effect& other)
@@ -87,7 +88,7 @@ void MixerBoard::show(const Song& song)
     master.effects().show(song.masterEffects);
     const auto effectsBefore = std::exchange(shownEffects, song.effects);
     if (!std::ranges::equal(effectsBefore, shownEffects, haveSameName))
-        repaint(getLocalBounds().removeFromLeft(spaceForNames));
+        repaint(getLocalBounds().removeFromLeft(namesWidth));
     showWhereToDrag();
 }
 
@@ -182,14 +183,18 @@ void MixerBoard::showRack(Rack rack)
     repaint(frame());
 }
 
-/// In the units that a strip leaves free on both sides. Under a picture, around what is left of the strip.
+int MixerBoard::topOfOutlines() const
+{
+    return picture != nullptr ? TrackStrip::aboveOnlySend : 0;
+}
+
+/// In the units that a strip leaves free on both sides, and as high as the outlines.
 juce::Rectangle<int> MixerBoard::frame() const
 {
     if (shownRack == Rack::tracks)
         return {};
-    const int top = picture != nullptr ? TrackStrip::aboveOnlySend : 0;
     const auto row = rowOfGroup(shownRack);
-    return (row ? groups[*row]->getBounds() : master.getBounds()).withTop(top);
+    return (row ? groups[*row]->getBounds() : master.getBounds()).withTop(topOfOutlines()).withBottom(getHeight());
 }
 
 PlacesOfChain* MixerBoard::placesOf(Rack rack)
@@ -202,7 +207,8 @@ PlacesOfChain* MixerBoard::placesOf(Rack rack)
 // Beside a picture stands only the name of its effect.
 int MixerBoard::topOfName(int place) const
 {
-    return TrackStrip::aboveSends + (picture != nullptr ? TrackStrip::aboveOnlySend : place * TrackStrip::sendStep);
+    const int aboveName = picture != nullptr ? topOfOutlines() : place * TrackStrip::sendStep;
+    return lineOfOutline + TrackStrip::aboveSends + aboveName;
 }
 
 void MixerBoard::placeLinks()
@@ -224,19 +230,19 @@ void MixerBoard::forgetInput()
 
 void MixerBoard::paint(juce::Graphics& g)
 {
-    const int top = picture != nullptr ? TrackStrip::aboveOnlySend : 0;
     g.setColour(look::colour::text);
     g.setFont(look::font::label().boldened());
-    g.drawText("Track", 0, top, namesWidth, TrackStrip::aboveSends - 1, juce::Justification::centredLeft, false);
+    g.drawText("Track", 0, topOfOutlines() + lineOfOutline, namesWidth, TrackStrip::aboveSends - 1,
+               juce::Justification::centredLeft, false);
 
     const auto drawName = [&g](const juce::String& text, int y, int x = 0) {
-        const juce::Rectangle<int> row{0, y, spaceForNames, TrackStrip::sendStep - 3};
+        const juce::Rectangle<int> row{0, y, namesWidth, TrackStrip::sendStep - 3};
         g.drawText(text, row.withTrimmedLeft(x), juce::Justification::centredLeft, false);
     };
     for (int place = 0; place < effectPlaceCount; ++place) {
         if (picture != nullptr && place != placeOfPicture)
             continue;
-        constexpr int widthOfNumber = 31;
+        constexpr int widthOfNumber = 29;
         const int y = topOfName(place);
         const auto& effect = shownEffects[static_cast<size_t>(place)];
         const auto name = shortNameOf(effect);
@@ -251,29 +257,32 @@ void MixerBoard::paint(juce::Graphics& g)
         g.setFont(look::font::label().boldened());
         drawName(shortNameOfPlace(placeOfPicture), topOfName(placeOfPicture));
     }
+    for (int row = 0; row < groups.size(); ++row)
+        drawOutline(g, row);
+}
 
-    // Each number stands between two faders. The lines show which one it belongs to. After each four tracks comes their
-    // strip together, on a lighter ground.
-    const auto fill = [&g, top](juce::Colour colour, int x, int width, int bottom) {
-        g.setColour(colour);
-        g.fillRect(x, top, width, bottom - top);
-    };
-    for (const auto* track : tracks)
-        fill(look::colour::divider, track->getRight() - 1, 1, getHeight());
-    for (const auto* group : groups) {
-        fill(look::colour::panel.interpolatedWith(look::colour::control, shadeOfGroups), group->getX(),
-             group->getWidth(), getHeight());
-        fill(look::colour::textQuiet, group->getRight() - 1, 2, getHeight());
-    }
+void MixerBoard::drawOutline(juce::Graphics& g, int row) const
+{
+    const auto group = groups[row]->getBounds();
+    const auto whole = group.withLeft(tracks[row * tracksInPattern]->getX() - lineOfOutline)
+                           .withTop(topOfOutlines())
+                           .withBottom(getHeight());
+    const auto aroundTracks = whole.withRight(group.getX()).reduced(0, lineOfOutline).withTrimmedLeft(lineOfOutline);
+    juce::Path shape;
+    shape.setUsingNonZeroWinding(false);
+    shape.addRoundedRectangle(whole.toFloat(), cornerOfOutline);
+    shape.addRoundedRectangle(aroundTracks.toFloat(), look::size::corner);
+    g.setColour(look::colour::groupOutline);
+    g.fillPath(shape);
 }
 
 void MixerBoard::paintOverChildren(juce::Graphics& g)
 {
     if (frame().isEmpty() || !g.clipRegionIntersects(frame()))
         return;
-    constexpr float thickness = VolumeControl::besideStrip;
+    constexpr float half = VolumeControl::besideStrip / 2.0f;
     g.setColour(look::colour::active);
-    g.drawRoundedRectangle(frame().toFloat().reduced(thickness / 2), look::size::corner, thickness);
+    g.drawRoundedRectangle(frame().toFloat().reduced(half), cornerOfOutline - half, 2 * half);
 }
 
 void MixerBoard::resized()
@@ -281,18 +290,20 @@ void MixerBoard::resized()
     if (picture != nullptr)
         picture->setBounds(getLocalBounds().withHeight(TrackStrip::aboveOnlySend - spaceUnderPicture));
     placeLinks();
-    auto area = getLocalBounds().withTrimmedLeft(namesWidth);
-    const auto place = [&area](VolumeControl& control) {
-        control.setBounds(area.removeFromLeft(VolumeControl::width));
-    };
+    auto area = getLocalBounds().withTrimmedLeft(namesWidth).withTrimmedTop(lineOfOutline);
+    area.removeFromBottom(lineOfOutline + VolumeControl::besideStrip);
     for (int track = 0; track < tracks.size(); ++track) {
-        place(*tracks[track]);
-        if (track % tracksInPattern == tracksInPattern - 1)
-            place(*groups[rowOf(track)]);
+        if (track % tracksInPattern == 0)
+            area.removeFromLeft(lineOfOutline);
+        tracks[track]->setBounds(area.removeFromLeft(TrackStrip::widthOfTrack));
+        if (track % tracksInPattern == tracksInPattern - 1) {
+            groups[rowOf(track)]->setBounds(area.removeFromLeft(VolumeControl::width));
+            area.removeFromLeft(betweenOutlines);
+        }
     }
     const auto aboveFader = area.withHeight(TrackStrip::spaceForSends).withTrimmedTop(TrackStrip::aboveOnlySend);
     wayBack.setBounds(aboveFader.withWidth(VolumeControl::width).reduced(VolumeControl::besideStrip, 2));
-    place(master);
+    master.setBounds(area.removeFromLeft(VolumeControl::width));
 }
 
 } // namespace iconsequence::mixer

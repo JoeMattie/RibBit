@@ -87,7 +87,7 @@ class PanelOverGrid {
 public:
     virtual ~PanelOverGrid() = default;
 
-    // Belongs to the content. It is given 1248 x 377 units.
+    // Belongs to the content. It is given 1248 x 381 units.
     virtual juce::Component& partOverGrid() = 0;
 };
 

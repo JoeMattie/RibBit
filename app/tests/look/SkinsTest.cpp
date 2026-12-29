@@ -53,7 +53,9 @@ TEST_CASE("in every skin, all words are easy to read")
         }
         CHECK(contrast(skin.textOnActive, skin.active) >= easyToRead);
         CHECK(contrast(skin.text, skin.boxFill) >= easyToRead);
-        CHECK(contrast(skin.textOnMute, skin.muteOn) >= readable);
+        for (const auto litMute : {skin.muteOn, skin.muteOnGroup})
+            CHECK(contrast(skin.textOnMute, litMute) >= readable);
+        CHECK(contrast(skin.text, skin.groupOutline) >= readable);
         CHECK(contrast(skin.textOnSolo, skin.soloOn) >= easyToRead);
         CHECK(contrast(skin.mixerWord, skin.control) >= easyToRead);
         CHECK(contrast(skin.textOnAutomation, skin.automation) >= nearlyAsEasy);
@@ -78,6 +80,8 @@ TEST_CASE("in every skin, controls and what is lit stand out from what is behind
                 CHECK(contrast(seen, behind) >= easyToSee);
         for (const auto whenOn : {skin.muteOn, skin.soloOn})
             CHECK(contrast(whenOn, skin.control) >= easyToSee);
+        for (const auto onGroup : {skin.muteOnGroup, skin.soloOn, skin.control, skin.active, skin.panel})
+            CHECK(contrast(onGroup, skin.groupOutline) >= 2.0);
         for (const auto beside : {skin.page, skin.boxFill}) // The line under the filled part of a box
             CHECK(contrast(skin.active, beside) >= easyToSee);
         CHECK(contrast(skin.ribbitRed, skin.control) >= easyToSee);

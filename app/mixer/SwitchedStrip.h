@@ -44,7 +44,7 @@ protected:
     // The label is what the eye sees, such as "3". The name is for screen readers and tooltips, such as "Track 3".
     // `soloed` are those that SOLO leaves to be heard.
     SwitchedStrip(const juce::String& label, const juce::String& name, Volume usual, const juce::String& muted,
-                  const juce::String& soloed);
+                  const juce::String& soloed, look::ColourName litMute = &look::Skin::muteOn);
 
     void showSwitches(bool isMuted, bool isSolo);
 

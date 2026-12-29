@@ -33,7 +33,7 @@ struct ShelfRig : test::MixerRig {
         panel.reset(); // As in the app, the old one is gone before the next one opens.
         panel = std::make_unique<MixerPanel>(app, positions);
         panel->setSize(room, 165);
-        board().setSize(room, 377);
+        board().setSize(room, 381);
         window = std::make_unique<test::HiddenWindow>(*panel);
         settle();
     }
