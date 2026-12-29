@@ -19,6 +19,12 @@ bool haveSameName(const Effect& one, const Effect& other)
     return kindOf(one) == kindOf(other) && isSwitchedOn(one) == isSwitchedOn(other);
 }
 
+juce::String tooltipOfName(int place, const Effect& effect)
+{
+    const auto* const kind = kindOf(effect);
+    return kind == nullptr ? tooltipAt(place, kind, "Click to go to this place") : tooltipOfLink(place, effect);
+}
+
 // Empty for a control that is not the amount of a track.
 std::optional<int> placeSentTo(const std::string& control)
 {
@@ -62,7 +68,7 @@ MixerBoard::MixerBoard()
     for (int row = 0; row < rowCount; ++row)
         addAndMakeVisible(groups.add(new GroupStrip(row)));
     for (int place = 0; place < effectPlaceCount; ++place) {
-        auto* link = links.add(new NameLink(nameOfPlace(place), tooltipOfLink(place, NoEffect{}), {0, 0, 0, 3}));
+        auto* link = links.add(new NameLink(nameOfPlace(place), tooltipOfName(place, NoEffect{}), {0, 0, 0, 3}));
         link->onClick = [this, place] { onShowEffect(place); };
         addChildComponent(link);
     }
@@ -105,7 +111,7 @@ void MixerBoard::show(const Song& song)
     if (!std::ranges::equal(effectsBefore, shownEffects, haveSameName)) {
         repaint(getLocalBounds().removeFromLeft(namesWidth));
         for (int place = 0; place < links.size(); ++place)
-            links[place]->setTooltip(tooltipOfLink(place, shownEffects[static_cast<size_t>(place)]));
+            links[place]->setTooltip(tooltipOfName(place, shownEffects[static_cast<size_t>(place)]));
     }
     showWhereToDrag();
 }
