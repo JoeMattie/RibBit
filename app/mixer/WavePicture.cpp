@@ -162,7 +162,7 @@ void WavePicture::followSound(bool hasMoved, double secondsOfStepNow)
 {
     const bool isSameStep = juce::exactlyEqual(std::exchange(secondsOfStep, secondsOfStepNow), secondsOfStepNow);
     constexpr float mostAtOnce = 0.15f;
-    const float aim = history.isSilent() || !effect().isOn ? 1 : 0;
+    const float aim = history.isSilent() || !effect().isOn ? 1.0f : 0.0f;
     const auto next = calm + juce::jlimit(-mostAtOnce, mostAtOnce, aim - calm);
     const bool isAsCalm = juce::exactlyEqual(std::exchange(calm, next), next);
     if (hasMoved || !isAsCalm || (!isSameStep && effect().gapSync))

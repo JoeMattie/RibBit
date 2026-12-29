@@ -75,6 +75,7 @@ private:
         double fromPreset;
         bool isInNote;        // The automation note on the controls changes it.
         juce::String arpNote; // The name of the note that this pitch belongs to. Empty for one of the sound.
+        bool isOfHeldKeys;
 
         bool operator==(const Shown&) const = default;
     };

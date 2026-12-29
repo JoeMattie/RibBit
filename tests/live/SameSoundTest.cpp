@@ -85,6 +85,7 @@ Sound playWithChanges(unsigned seed, int blockFrames)
         song.tracks[static_cast<std::size_t>(part % trackCount)].sends = other.tracks[0].sends;
         song.effects = other.effects;
         song.masterEffects = other.masterEffects;
+        song.trackGroups = other.trackGroups;
         engine.setSong(std::make_shared<const Song>(song));
         engine.keyDown(part % trackCount, Note{.pitch = Pitch{50 + part}, .glide = part % 2 == 0});
         engine.keyUp((part + 1) % trackCount);

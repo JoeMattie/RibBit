@@ -44,6 +44,8 @@ struct TrackGroupSettings {
     Volume volume{100}; ///< After the effects that the tracks go through, and before what they send and Master.
     bool mute = false;  ///< All four are silent.
     bool solo = false;  ///< As if each of the four had it on.
+    /// For the four tracks together, after the effects that each goes through and before the volume.
+    ChainPlaces effects{};
 
     friend bool operator==(const TrackGroupSettings&, const TrackGroupSettings&) = default;
 };
@@ -61,6 +63,9 @@ struct SoundOrigin {
     Identity origin{};
     Place place = Place::unknown;
     std::string name{}; ///< Of the kept sound, for the last two places.
+    /// Tells which state the kept sound had when somebody chose it or saved into it. Empty when the instrument has the
+    /// settings of that state itself, or when nobody knows it. See songfile/storage/SoundState.h.
+    std::string state{};
 
     bool isKept() const { return place == Place::own || place == Place::song; }
 };

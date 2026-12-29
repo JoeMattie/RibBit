@@ -337,11 +337,14 @@ void SongReader::readTrackGroups()
         const std::size_t first = row * tracksInPattern + 1;
         const std::size_t last = first + tracksInPattern - 1;
         TrackGroupSettings& settings = song.trackGroups[row++];
-        FieldReader fields(member.value, {"volume", "mute", "solo"});
+        const std::string part = "Tracks " + std::to_string(first) + " to " + std::to_string(last);
+        FieldReader fields(member.value, {"volume", "mute", "solo", "effects"});
         settings.volume = fields.bounded("volume", settings.volume);
         settings.mute = fields.flag("mute", settings.mute);
         settings.solo = fields.flag("solo", settings.solo);
-        notes.add("Tracks " + std::to_string(first) + " to " + std::to_string(last), fields);
+        if (fields.has("effects"))
+            readEffects(settings.effects, fields.list("effects"), part + " FX ");
+        notes.add(part, fields);
     }
     if (list.members().size() != song.trackGroups.size())
         file.markRepaired("trackGroups");
@@ -654,13 +657,15 @@ SoundOrigin SongReader::readOrigin(const std::string& part, FieldReader& fields)
     const JsonValue source = fields.object("from");
     if (!source.exists())
         return origin;
-    FieldReader from(source, {"place", "name"});
+    FieldReader from(source, {"place", "name", "state"});
     if (from.has("place") || from.has("name")) {
         const auto place = from.any("place").text();
         const std::string name = from.text("name", longestInstrumentName, "");
         for (const auto kept : {SoundOrigin::Place::own, SoundOrigin::Place::song})
             if (place == nameInFile(kept) && !name.empty())
                 origin = {.place = kept, .name = name};
+        if (origin.isKept() && from.has("state")) // Most songs have none, and that is nothing to repair.
+            origin.state = from.text("state", longestSoundState, "");
         if (!origin.isKept())
             from.markRepaired("place");
     }
