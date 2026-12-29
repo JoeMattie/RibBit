@@ -163,11 +163,11 @@ void EqBandFilter::letThrough(std::span<Lanes> frames, std::size_t firstFrame)
     }
 }
 
-void EqBandFilter::turnDown(float gainOfAll)
+void EqBandFilter::turnDown(const std::array<float, trackCount>& gains)
 {
     for (Lanes* half : {&first, &second})
-        for (float& value : *half)
-            value *= gainOfAll;
+        for (std::size_t lane = 0; lane < half->size(); ++lane)
+            (*half)[lane] *= gains[lane / 2];
 }
 
 bool EqBandFilter::isSilent() const

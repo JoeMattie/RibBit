@@ -72,7 +72,7 @@ MixerBoard::MixerBoard()
 void MixerBoard::show(const Song& song)
 {
     for (int track = 0; track < tracks.size(); ++track) {
-        tracks[track]->show(song.tracks[static_cast<size_t>(track)], look::whySilent(song.tracks, track));
+        tracks[track]->show(song.tracks[static_cast<size_t>(track)], look::whySilent(song, track));
         tracks[track]->showEffects(song.effects);
     }
     master.show(song.masterVolume);
