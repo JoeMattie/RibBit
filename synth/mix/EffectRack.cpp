@@ -26,6 +26,14 @@ bool takesSends(const HeardEffect& effect)
     return std::holds_alternative<HeardDelay>(effect) || std::holds_alternative<HeardReverb>(effect);
 }
 
+void showWhatGoesIn(WatchedSends& watched, StereoBlock in, double stepSeconds)
+{
+    for (std::size_t frame = 0; frame < in.left.size(); ++frame)
+        watched.add({.left = std::abs(in.left[frame]) / fullLevel,
+            .right = std::abs(in.right[frame]) / fullLevel,
+            .stepSeconds = static_cast<float>(stepSeconds)});
+}
+
 template <typename Settings, typename Sound>
 void followIfWanted(Sound& sound, const HeardEffect& wanted, const std::array<HeardValue, trackCount>& amounts)
 {
@@ -92,6 +100,7 @@ void EffectRack::Passage::follow(const HeardEffect& wanted, const std::array<Hea
     followIfWanted<HeardCompressor>(compressor, wanted, amounts);
     followIfWanted<HeardTubeDrive>(tubeDrive, wanted, amounts);
     followIfWanted<HeardPumper>(pumper, wanted, amounts);
+    followIfWanted<HeardGate>(gate, wanted, amounts);
 }
 
 bool EffectRack::Passage::arriveInSilence(bool isQuiet)
@@ -110,6 +119,9 @@ bool EffectRack::Passage::arriveInSilence(bool isQuiet)
     isQuiet = isQuiet && tubeDrive.isSilent();
     arriveIfQuiet(tubeDrive);
     arriveIfQuiet(pumper);
+    if (isQuiet)
+        gate.startAfresh();
+    arriveIfQuiet(gate);
     return isQuiet;
 }
 
@@ -124,6 +136,7 @@ void EffectRack::Passage::letThrough(const TrackBlocks& tracks,
     compressor.letThrough(tracks, shown, watchedCompressor);
     tubeDrive.letThrough(tracks);
     pumper.letThrough(tracks, place, shown);
+    gate.letThrough(tracks);
 }
 
 /// A pumper goes by the song and not by the sound, so it stays as it is.
@@ -133,6 +146,7 @@ void EffectRack::Passage::turnDown(float gain)
     eq.turnDown(gain);
     compressor.turnDown(gain);
     tubeDrive.turnDown(gain);
+    gate.turnDown(gain);
 }
 
 void EffectRack::Passage::forgetSound()
@@ -145,7 +159,8 @@ void EffectRack::addTo(StereoBlock out,
     const TrackBlocks& heard,
     const HeardRack& wanted,
     double stepFrames,
-    WatchedPlaces* watchedReverbs)
+    WatchedPlaces* watchedReverbs,
+    WatchedSends* watchedSends)
 {
     for (std::size_t number = 0; number < places.size(); ++number) {
         Place& place = places[number];
@@ -155,9 +170,15 @@ void EffectRack::addTo(StereoBlock out,
         const bool showsLoudness = watchedReverbs != nullptr && std::holds_alternative<HeardReverb>(place.effect)
             && isSwitchedOn(place.effect);
         float loudest = 0;
-        const StereoBlock in = twoSides(incoming, out.frames());
-        if (takesSends(place.effect) && (collect(place, heard, in) || !place.isSilent()))
-            place.addTo(out, in, stepFrames, showsLoudness ? &loudest : nullptr);
+        const bool isOnScreen = watchedSends != nullptr && watchedSends->isWatched(number);
+        if (takesSends(place.effect)) {
+            const StereoBlock in = twoSides(incoming, out.frames());
+            const bool isUsed = collect(place, heard, in);
+            if (isOnScreen)
+                showWhatGoesIn(*watchedSends, in, stepFrames / sampleRate);
+            if (isUsed || !place.isSilent())
+                place.addTo(out, in, stepFrames, showsLoudness ? &loudest : nullptr);
+        }
         if (watchedReverbs != nullptr)
             watchedReverbs->show(number, loudest / fullLevel, loudest / fullLevel);
     }

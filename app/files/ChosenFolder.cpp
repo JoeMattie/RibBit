@@ -110,7 +110,7 @@ bool isFolderInside(const std::filesystem::path& inner, const std::filesystem::p
     if (inside.names.size() <= around.names.size())
         return false;
     for (std::size_t at = 0; at < around.names.size(); ++at)
-        if (!haveSameName(std::filesystem::path{around.names[at]}, std::filesystem::path{inside.names[at]}))
+        if (!haveSameName(pathOf(around.names[at]), pathOf(inside.names[at])))
             return false;
     return true;
 }
