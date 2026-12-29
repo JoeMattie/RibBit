@@ -8,6 +8,7 @@ set(sources
     PlayableSong.cpp
     SongAutomation.cpp
     SongPlayer.cpp
+    SoundAhead.cpp
     SoundRecording.cpp
     StepTimes.cpp
     Synth.cpp)
@@ -35,6 +36,7 @@ set(tests
     tests/PumperTest.cpp
     tests/SameStepTest.cpp
     tests/SeveralOscillatorsTest.cpp
+    tests/SoundAheadTest.cpp
     tests/StepTimesTest.cpp
     tests/TakeoverTest.cpp
     tests/TrackGroupsTest.cpp

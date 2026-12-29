@@ -4,6 +4,7 @@
 #include "synth/engine/HeardValues.h"
 #include "synth/engine/Inbox.h"
 #include "synth/engine/KeptSound.h"
+#include "synth/engine/SoundAhead.h"
 #include "synth/engine/SongPlayer.h"
 #include "synth/engine/StepTimes.h"
 #include "synth/mix/Limiter.h"
@@ -150,9 +151,18 @@ public:
 
     /// The sound itself runs backwards from now on, as on a tape, with all that was played by hand. It turns round at
     /// the sample that was made last. Keys and previews sound over it as always, and so does the click. What was not
-    /// heard lately is silent. After setDirection(), it runs on to the left edge of its step. There the notes come
-    /// back. It counts for both songs.
+    /// heard lately, or sounds different since a change of the song, comes in as soon as it is worked out. After
+    /// setDirection(), it runs on to the left edge of its step. There the notes come back. It counts for both songs.
     bool playSoundBackwards();
+
+    /// Whether playSoundBackwards() may come soon, so that what is missing for it is worked out already. False also
+    /// ends that work while the sound runs backwards.
+    void prepareSoundBackwards(bool isLikely);
+
+    /// Works out one column of what playSoundBackwards() needs. It takes up to some seconds, but gives up soon when
+    /// nobody needs it any more. Call it again and again from one thread that may do that, neither the sound thread nor
+    /// the screen's. False when nothing was to do.
+    bool workOutSound();
 
     /// Only this oscillator of its sound is heard from now on, whoever plays the note, or all of them again. Nothing at
     /// first. It belongs to what is heard here and not to the song, so no export has it. Unlike a command it always
@@ -317,6 +327,7 @@ private:
         // Screen's thread only.
         std::shared_ptr<const Song> onScreen;
         PlayOptions sentOptions; ///< Its group counts in onScreen.
+        std::uint64_t soundsSent = 0; ///< Songs that sound the same count once.
         std::array<std::deque<StepCrossing>, 3> crossings; ///< For each StepReader.
 
         // prepare() and the sound thread only.
@@ -362,6 +373,8 @@ private:
     const OpenSong* inBackground() const { return inView == &first ? second.get() : &first; }
     bool sendToAll(const PlayerCommand& command);
     bool turn(const SetDirection& command);
+    void send(OpenSong& song, bool soundsTheSame);
+    int numberOf(const OpenSong& song) const { return &song == &first ? 0 : 1; }
     bool sound(int place, SlotPosition position, Touch by, std::optional<int> steps = std::nullopt);
     void followGroup(const Song& next);
     static void beginToCount(const Songs& songs) noexcept;
@@ -395,6 +408,7 @@ private:
     std::optional<Limiter> limiter; ///< For the sum of both, which could be too loud even when neither is.
     std::vector<float> besideLeft, besideRight; ///< One slice of the second song. Made with it.
     std::unique_ptr<KeptSound> kept;            ///< Of the sum of both, before the limiter.
+    SoundAhead ahead;                           ///< Knows the songs also without `kept`, but does nothing then.
     std::vector<float> clickLeft, clickRight;   ///< One slice of the metronome, which is not kept.
     int framesLate = 0;                         ///< How late both songs are, without the limiter.
 
