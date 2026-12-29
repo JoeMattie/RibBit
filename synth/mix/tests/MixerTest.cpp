@@ -45,7 +45,9 @@ struct Desk {
 
     MixSettings settingsWith(const FaderPlaces& faders) const
     {
-        return {faders, rackOf(song), framesPerStep(song.tempo, sampleRate), chainOf(song.masterEffects)};
+        MixSettings all{faders, rackOf(song), framesPerStep(song.tempo, sampleRate), chainOf(song.masterEffects)};
+        all.fadersAreQuick = fadersAreQuick;
+        return all;
     }
 
     Song song;
@@ -57,6 +59,7 @@ struct Desk {
     std::vector<float> left;
     std::vector<float> right;
     int frames;
+    bool fadersAreQuick = false; ///< As just before a step that changes one.
 };
 
 double toneOf(int frame)
@@ -381,6 +384,54 @@ TEST_CASE("the volume of four tracks turns down each of them and its level, smoo
     CHECK(levels.tracks[4] == 0.0f);
     CHECK(desk.mixer.faders()[3] > 0.0f);
     CHECK(desk.mixer.faders()[4] == 0.0f);
+}
+
+TEST_CASE("the level of four tracks is that of their sum, after their volume and before the master volume")
+{
+    Desk desk(400);
+    desk.settings.fill({.volume = Volume{100}});
+    desk.settings[6].mute = true;
+    desk.song.trackGroups[1].volume = Volume{50};
+    desk.master = Volume{50};
+    const TrackBlocks tracks = desk.buffers.blocks(desk.frames);
+    std::array<float, trackCount> steady{};
+    steady[0] = 0.1f;
+    steady[4] = 0.2f;
+    steady[5] = -0.05f;
+    steady[6] = 0.5f;
+    for (std::size_t track = 0; track < tracks.size(); ++track)
+        for (int frame = 0; frame < desk.frames; ++frame)
+            tracks[track].left[frame] = tracks[track].right[frame] = steady[track];
+    const StereoBlock out{desk.left, desk.right};
+    const Levels levels = desk.mixer.mix(desk.settingsNow(), tracks, desk.silence.blocks(desk.frames), out);
+    const float full = levels.tracks[0] / 0.1f; // What a fader at 100% multiplies by.
+    CHECK(levels.groups[0] == doctest::Approx(levels.tracks[0]));
+    CHECK(levels.groups[1] == doctest::Approx(0.15f * full * placeOfFader(50)));
+    CHECK(levels.groups[2] == 0.0f);
+    CHECK(metersOf(levels).groups[1] == doctest::Approx(metersOf({.song = levels.groups[1]}).master));
+}
+
+TEST_CASE("just before a step that changes it, a fader takes 5 ms, also that of four tracks")
+{
+    Desk desk(2000);
+    const auto steady = [](int) { return 0.1; };
+    desk.mix(steady);
+    const float before = desk.left.back();
+    SUBCASE("each track")
+    {
+        for (const std::size_t track : {0, 1, 2, 3})
+            desk.settings[track].volume = Volume{0};
+    }
+    SUBCASE("the volume of four tracks") { desk.song.trackGroups[1].volume = Volume{0}; }
+    SUBCASE("MUTE of four tracks") { desk.song.trackGroups[1].mute = true; }
+    SUBCASE("Master") { desk.master = Volume{50}; }
+    desk.fadersAreQuick = true;
+    desk.mix(steady);
+    constexpr int late = 88; // By the limiter.
+    const auto after = [&](int frames) { return desk.left[static_cast<std::size_t>(late + frames)]; };
+    CHECK(after(110) == doctest::Approx(0.75 * before).epsilon(0.01));
+    CHECK(after(222) == doctest::Approx(before / 2).epsilon(0.001));
+    CHECK(steepest(desk.left) < before / 400);
 }
 
 TEST_CASE("a new start in the same song has the volumes of four tracks at once, also while echoes ring")

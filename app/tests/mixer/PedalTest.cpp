@@ -170,6 +170,9 @@ TEST_CASE("each control of a pedal has a field of its own, and its words fit")
                     CAPTURE(amount);
                     CHECK(fits(look::font::heading(), setting.text(amount), place.value));
                 }
+                if (setting.text(setting.highest).endsWith("kHz"))
+                    for (const auto* text : {"8.88 kHz", "18.8 kHz"}) // Between two amounts.
+                        CHECK(fits(look::font::heading(), text, place.value));
             }
             for (const auto& each : buttons) {
                 addFieldOf(test::find(*rig.panel, rig.place + " " + kind.name + " " + each.name));

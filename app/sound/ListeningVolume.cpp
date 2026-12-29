@@ -11,25 +11,42 @@ float gainOf(Volume volume)
 {
     return static_cast<float>(volume.value()) / static_cast<float>(Volume::highest);
 }
-} // namespace
-
-ListeningVolume::ListeningVolume(juce::PropertySet& storage) : stored(storage), wantedGain(gainOf(now())) {}
 
 // Anything but a whole number counts as 100 percent, or a damaged file would start RibBit without a sound.
-Volume ListeningVolume::now() const
+Volume storedIn(const juce::PropertySet& storage)
 {
-    const auto text = stored.getValue(key).trim();
+    const auto text = storage.getValue(key).trim();
     const auto digits = text.startsWithChar('-') ? text.substring(1) : text;
     const bool isNumber = digits.isNotEmpty() && digits.containsOnly("0123456789");
     return Volume::clamped(isNumber ? text.getIntValue() : Volume::highest);
 }
+} // namespace
+
+ListeningVolume::Setting ListeningVolume::Setting::mutedOrBack() const
+{
+    if (isMuted)
+        return {volume};
+    if (volume == Volume{Volume::lowest})
+        return {Volume{Volume::highest}};
+    return {volume, true};
+}
+
+ListeningVolume::ListeningVolume(juce::PropertySet& storage)
+    : stored(storage), current{storedIn(storage)}, wantedGain(gainOf(now()))
+{
+}
 
 void ListeningVolume::set(Volume volume)
 {
-    if (volume == now())
-        return;
-    stored.setValue(key, volume.value());
-    wantedGain = gainOf(volume);
+    if (volume != now())
+        put({volume});
+}
+
+void ListeningVolume::put(const Setting& wanted)
+{
+    current = wanted;
+    stored.setValue(key, wanted.volume.value());
+    wantedGain = gainOf(now());
 }
 
 void ListeningVolume::prepare(double sampleRate)

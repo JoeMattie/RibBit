@@ -9,11 +9,26 @@ namespace iconsequence {
 /// song: no export, no Undo and no automation note knows of it. Remembered between runs.
 class ListeningVolume {
 public:
+    /// While it is muted, the amount from before stays here for the way back.
+    struct Setting {
+        Volume volume;
+        bool isMuted = false;
+
+        Volume heard() const { return isMuted ? Volume{Volume::lowest} : volume; }
+        /// What a double click makes of it. Nothing is kept for a hand that went down to 0, so that one gets the
+        /// highest amount.
+        Setting mutedOrBack() const;
+    };
+
     explicit ListeningVolume(juce::PropertySet& storage);
 
     // The screen's thread.
-    Volume now() const;
+    Volume now() const { return current.heard(); }
+    /// Another amount than now ends a mute, and nothing is left of what it has kept.
     void set(Volume);
+
+    Setting setting() const { return current; }
+    void put(const Setting&);
 
     /// Called while no sound is running.
     void prepare(double sampleRate);
@@ -21,7 +36,8 @@ public:
     void process(float* left, float* right, int frameCount) noexcept;
 
 private:
-    juce::PropertySet& stored;
+    juce::PropertySet& stored; // Has the amount without the mute, so RibBit never starts muted.
+    Setting current;
     std::atomic<float> wantedGain;
     juce::LinearSmoothedValue<float> gain; // For the sound thread.
 

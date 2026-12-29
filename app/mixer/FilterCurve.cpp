@@ -1,7 +1,4 @@
 #include "FilterCurve.h"
-#include "EffectSettings.h"
-#include "EqSettings.h"
-#include "PointInPlot.h"
 #include "pedals/ToadFilter.h"
 
 #include <cmath>
@@ -136,8 +133,20 @@ TrackFilter FilterCurve::movedBy(juce::Point<float> distance) const
     filter.resonance = point::nearest<Resonance>(held->before.resonance.value() +
                                                  ground.decibelsLouder(-distance.y) / decibelsPerPercent());
     if (!held->isForResonance)
-        filter.cutoff = point::nearest<Cutoff>(held->before.cutoff.value() * ground.timesHigher(distance.x));
+        filter.cutoff = point::timesHigher(held->before.cutoff, ground.timesHigher(distance.x));
     return filter;
+}
+
+void FilterCurve::stepBy(juce::Point<int> way)
+{
+    if (held)
+        return; // By a hand, which goes on from where it began.
+    beforeMove();
+    if (getParentComponent() == nullptr) // The filter may be gone.
+        return;
+    static const auto& cutoff = *sliderFor(*controlOf(TrackFilter{}, "cutoff"));
+    static const auto& resonance = *sliderFor(*controlOf(TrackFilter{}, "resonance"));
+    change(std::get<TrackFilter>(point::stepped(point::stepped(shown, cutoff, way.x), resonance, way.y)));
 }
 
 void FilterCurve::change(const TrackFilter& filter)
@@ -249,7 +258,7 @@ void FilterCurve::paint(juce::Graphics& g)
         g.strokePath(curve, juce::PathStrokeType{2.5f});
     }
     const auto middle = placeOfPoint();
-    point::drawRing(g, middle);
+    point::drawRing(g, middle, hasKeyboardFocus(false));
     point::drawCircle(g, middle, look::colour::active);
     if (isInNote)
         point::drawInNote(g, middle);
