@@ -127,6 +127,9 @@ public:
     virtual bool isStillTrying(const SaveEnd& save) const = 0;
     virtual std::filesystem::path file() const = 0; ///< Of the open song, or empty.
     virtual NextSave nextSave() const = 0;
+    /// The song as its file has to have it, for what only the app knows at that moment. See Song::origins. It may change
+    /// nothing that == compares. The keeper asks on the screen's thread, right before each file that it writes.
+    std::function<SongState(const SongState&)> asWritten;
     std::function<void()> onChange; ///< One of these has changed.
     std::function<void(const KeeperTrouble&)> onTrouble;
 

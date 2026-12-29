@@ -50,7 +50,7 @@ std::optional<int> placeInRack(const ControlName& name)
     return isOfTrack ? placeOfSend(name.setting) : std::nullopt;
 }
 
-// What the rack shows for a setting of an effect.
+// What the mixer shows for a setting of an effect, in the rack or on Master.
 struct SettingInRack {
     const EffectControl& control;
     const mixer::EffectKind& kind;
@@ -88,7 +88,7 @@ struct SettingInRack {
 // Empty for everything else, and for a setting that only a newer version has.
 std::optional<SettingInRack> settingInRack(const ControlName& name)
 {
-    const auto found = name.owner == Owner::effect ? findEffectControl(name.kind, name.setting) : std::nullopt;
+    const auto found = name.isOfEffect() ? findEffectControl(name.kind, name.setting) : std::nullopt;
     if (!found)
         return std::nullopt;
     const auto& control = effectControls()[*found];
@@ -103,7 +103,7 @@ std::optional<SettingInRack> settingInRack(const ControlName& name)
 // From the top of a strip in the Mixer, where the sends stand above the volume.
 std::optional<std::size_t> placeInStrip(const ControlName& name)
 {
-    if (name.owner == Owner::effect)
+    if (name.isOfEffect())
         return std::nullopt;
     if (const auto place = placeInRack(name))
         return static_cast<std::size_t>(*place);
@@ -111,6 +111,12 @@ std::optional<std::size_t> placeInStrip(const ControlName& name)
     if (found == channelSettings.end())
         return std::nullopt;
     return static_cast<std::size_t>(effectPlaceCount + (found - channelSettings.begin()));
+}
+
+// Of an effect, as beside the sends and above Master.
+juce::String placeText(const ControlName& name)
+{
+    return (name.owner == Owner::masterEffect ? "Master " : "FX ") + juce::String{name.number};
 }
 
 juce::String ownerText(const ControlName& name)
@@ -123,12 +129,11 @@ juce::String ownerText(const ControlName& name)
         return "Track " + number;
     case Owner::master:
         return "Master";
-    case Owner::effect: {
+    case Owner::effect:
+    case Owner::masterEffect: {
         const auto inRack = settingInRack(name);
-        return "FX " + number + (inRack ? juce::String{" "} + inRack->kind.name : "");
+        return placeText(name) + (inRack ? juce::String{" "} + inRack->kind.name : "");
     }
-    case Owner::masterEffect:
-        return "Master " + number;
     case Owner::ownInstrument:
     case Owner::ownTrack:
         break; // automationOf() has made numbers of the song from these.
@@ -151,8 +156,7 @@ juce::String settingText(const ControlName& name)
 
 bool isPercent(const std::optional<ControlName>& name)
 {
-    if (!name || name->owner == Owner::instrument || name->owner == Owner::ownInstrument ||
-        name->owner == Owner::effect)
+    if (!name || name->owner == Owner::instrument || name->owner == Owner::ownInstrument || name->isOfEffect())
         return false;
     return name->setting == "volume" || placeInRack(*name);
 }
@@ -191,6 +195,26 @@ juce::String valueOf(const std::optional<ControlName>& name, const ControlValue&
     return "?";
 }
 
+// The places of Master stand above its volume.
+int kindOfOwner(Owner owner)
+{
+    switch (owner) {
+    case Owner::instrument:
+    case Owner::ownInstrument:
+        return 0;
+    case Owner::track:
+    case Owner::ownTrack:
+        return 1;
+    case Owner::effect:
+        return 2;
+    case Owner::masterEffect:
+        return 3;
+    case Owner::master:
+        break;
+    }
+    return 4;
+}
+
 // Where the control stands among all of them. Those of the whole sound come before its oscillators.
 std::tuple<int, int, int, int, std::size_t> placeOf(const std::optional<ControlName>& name)
 {
@@ -198,13 +222,11 @@ std::tuple<int, int, int, int, std::size_t> placeOf(const std::optional<ControlN
     if (!name)
         return {last, 0, 0, 0, 0};
     const auto* info = infoOf(*name);
-    const auto isInstrument = name->owner == Owner::instrument || name->owner == Owner::ownInstrument;
-    const auto isOfEffect = name->owner == Owner::effect;
-    const auto inMixer = isOfEffect ? findEffectControl(name->kind, name->setting) : placeInStrip(*name);
+    const auto inMixer = name->isOfEffect() ? findEffectControl(name->kind, name->setting) : placeInStrip(*name);
     const auto inOwner = info ? static_cast<std::size_t>(info->control) : inMixer.value_or(controlCount);
-    const auto kind = isInstrument ? 0 : name->owner == Owner::master ? 3 : isOfEffect ? 2 : 1;
     const auto section = info ? synthpage::sectionFromLeft(*info) : last;
-    return {kind, name->number, info && info->ofWholeSound ? 0 : name->oscillator, section, inOwner};
+    const auto oscillator = info && info->ofWholeSound ? 0 : name->oscillator;
+    return {kindOfOwner(name->owner), name->number, oscillator, section, inOwner};
 }
 
 juce::String shortNameOf(const SettingInRack& inRack)
@@ -239,6 +261,17 @@ juce::String shortNameOf(const std::optional<ControlName>& name)
     return nameOf(*info).upToFirstOccurrenceOf(" ", false, false);
 }
 
+struct AllPlaces {
+    EffectPlaces rack;
+    ChainPlaces ofMaster;
+
+    Effect& at(const ControlName& name)
+    {
+        const auto place = static_cast<std::size_t>(name.number - 1);
+        return name.owner == Owner::masterEffect ? ofMaster.at(place) : rack.at(place);
+    }
+};
+
 // Empty for an effect without Sync.
 std::optional<bool> isSynced(const Effect& effect)
 {
@@ -251,14 +284,14 @@ std::optional<bool> isSynced(const Effect& effect)
 
 // Another effect can stand in the place now, or none. A reverb has two Gaps and a pumper has two Speeds, of which Sync
 // chooses one. And a band of an EQ can be a Pass.
-juce::String whyItDoesNothing(const std::optional<ControlName>& name, const EffectPlaces& rack)
+juce::String whyItDoesNothing(const std::optional<ControlName>& name, AllPlaces& effects)
 {
     const auto inRack = name ? settingInRack(*name) : std::nullopt;
     if (!inRack)
         return {};
-    const auto& effect = rack.at(static_cast<std::size_t>(name->number - 1));
+    const auto& effect = effects.at(*name);
     if (!inRack->control.valueIn(effect))
-        return juce::String{"no "} + inRack->kind.name + " in FX " + juce::String{name->number} + " now";
+        return juce::String{"no "} + inRack->kind.name + " in " + placeText(*name) + " now";
     const auto* slider = inRack->slider;
     if (slider == nullptr)
         return {};
@@ -276,18 +309,19 @@ std::vector<ChangeText> textOf(const ControlChanges& changes, const Song& song)
         all.emplace_back(ControlName::from(text), &value);
     std::ranges::stable_sort(all, {}, [](const auto& each) { return placeOf(each.first); });
 
-    auto rack = song.effects; // As this note leaves it, because it can switch Sync over itself.
+    // As this note leaves them, because it can switch Sync over itself.
+    AllPlaces effects{song.effects, song.masterEffects};
     for (const auto& [name, value] : all)
         if (const auto inRack = name ? settingInRack(*name) : std::nullopt)
             if (const auto number = inRack->control.from(*value))
-                inRack->control.write(rack.at(static_cast<std::size_t>(name->number - 1)), *number);
+                inRack->control.write(effects.at(*name), *number);
 
     std::vector<ChangeText> texts;
     for (const auto& [name, value] : all) {
         auto control = name ? ownerText(*name) : juce::String{"Something of a newer version"};
         if (const auto setting = name ? settingText(*name) : juce::String{}; setting.isNotEmpty())
             control << ", " << setting;
-        texts.push_back({control, valueOf(name, *value, song), name, whyItDoesNothing(name, rack)});
+        texts.push_back({control, valueOf(name, *value, song), name, whyItDoesNothing(name, effects)});
     }
     return texts;
 }
