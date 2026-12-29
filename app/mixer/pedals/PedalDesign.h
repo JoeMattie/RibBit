@@ -16,6 +16,7 @@ struct SoundNow {
     float squashed = 0;        // By how many dB a compressor makes the sound quieter at this moment.
     double sampleRate = 48000; // Of the sound device, because very high tones sound a little different with each.
     float needle = -48;        // How loud a reverb is, in dB. 0 is the full level of a track.
+    float heldBack = 0;        // How much a maximizer takes away from the peaks, in dB.
     double swum = 0;           // For how many seconds the fish have swum.
     int stereoLevel = 10;      // How much of the sound a pumper lets through, in tenths.
     std::optional<int> halfSteps = {}; // How far the song has come in its pattern. Empty while nothing dances to it.
@@ -49,6 +50,7 @@ struct PedalDesign {
     PedalLetters letters = {};
     std::optional<PedalLetters> titleLetters = {}; // If the title and the cross stand on another material.
     std::optional<PedalLetters> crossLetters = {}; // If the cross stands on another one than the title.
+    std::optional<PedalLetters> switchLetters = {}; // If the word On stands on another material than the sliders.
     std::optional<PedalLetters> litLetters = {};   // If a button that is on needs others, because it is so light.
     bool hasBoldButtons = false;                   // On and Sync, for example.
 
@@ -57,6 +59,7 @@ struct PedalDesign {
     juce::Rectangle<int> onField, onWord;
     juce::Point<float> footSwitch, lamp;
     bool saysWholeName = false;       // The title. Without it, the effect has the short name that others show.
+    bool hasTitleInMiddle = false;    // Of both its places together. Without it, the title begins at the left.
     std::vector<Slider> sliders = {}; // One for each row of settings in effectKinds().
     std::vector<Button> buttons = {}; // One for each button there.
     std::function<std::unique_ptr<PedalParts>()> makeParts = {}; // What a pedal has instead of sliders.
@@ -74,6 +77,7 @@ struct PedalDesign {
 
     const PedalLetters& lettersOfTitle() const { return titleLetters ? *titleLetters : letters; }
     const PedalLetters& lettersOfCross() const { return crossLetters ? *crossLetters : lettersOfTitle(); }
+    const PedalLetters& lettersOfSwitch() const { return switchLetters ? *switchLetters : letters; }
     const PedalLetters& lettersOfButton(bool isOn) const { return isOn && litLetters ? *litLetters : letters; }
     juce::Font fontOfButtons() const;
 };

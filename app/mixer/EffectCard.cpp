@@ -32,8 +32,21 @@ struct Title {
     juce::Rectangle<int> name, kind;
 };
 
-Title titleOn(const PedalDesign& pedal, const juce::String& name)
+Title titleInMiddle(const PedalDesign& pedal, const juce::String& name, const juce::String& kind)
 {
+    constexpr int between = 6;
+    const int nameWidth = juce::GlyphArrangement::getStringWidthInt(look::font::heading(), name) + between;
+    const int kindWidth = juce::GlyphArrangement::getStringWidthInt(look::font::label(), kind);
+    const auto room = pedal.place.getUnion(pedal.kind);
+    auto words = room.withSizeKeepingCentre(std::min(room.getWidth(), nameWidth + kindWidth), room.getHeight());
+    const auto place = words.removeFromLeft(nameWidth);
+    return {place, words};
+}
+
+Title titleOn(const PedalDesign& pedal, const juce::String& name, const juce::String& kind)
+{
+    if (pedal.hasTitleInMiddle)
+        return titleInMiddle(pedal, name, kind);
     const int more = std::max(0, widthOfName(name) - pedal.place.getWidth());
     if (pedal.kind.getX() >= pedal.place.getRight())
         return {pedal.place.withTrimmedRight(-more), pedal.kind.withTrimmedLeft(more)};
@@ -151,7 +164,7 @@ void EffectCard::show(const Effect& effect)
     takeOut.setVisible(!isEmpty());
     for (auto* each : controls)
         each->show(effect);
-    const bool showsNoSettings = hasOcean() || hasStereo();
+    const bool showsNoSettings = hasOcean() || hasStereo() || hasRacer();
     const bool isSamePicture = showsNoSettings && isSwitchedOn(before) == isSwitchedOn(effect);
     if (before.index() != effect.index())
         changeKind();
@@ -195,7 +208,7 @@ void EffectCard::showSquashed(float decibels)
     const int level = stereoLevel(decibels);
     const bool hasOtherRadar = std::exchange(sound.squashed, seen) != seen;
     const bool hasOtherLevel = std::exchange(sound.stereoLevel, level) != level;
-    if ((hasStereo() ? hasOtherLevel : hasOtherRadar) && pedal != nullptr)
+    if ((hasStereo() ? hasOtherLevel : hasOtherRadar && hasRadar()) && pedal != nullptr)
         repaint(pedal->screen);
 }
 
@@ -210,6 +223,12 @@ void EffectCard::showNeedle(float decibels)
 {
     if (!juce::exactlyEqual(std::exchange(sound.needle, decibels), decibels) && hasOcean() && pedal != nullptr)
         repaint(oceanGauge);
+}
+
+void EffectCard::showHeldBack(float decibels)
+{
+    if (!juce::exactlyEqual(std::exchange(sound.heldBack, decibels), decibels) && hasRacer() && pedal != nullptr)
+        repaint(pedal->screen);
 }
 
 void EffectCard::swimOn(double seconds)
@@ -304,11 +323,11 @@ void EffectCard::paintPedal(juce::Graphics& g)
     if (g.clipRegionIntersects(pedal->screen))
         pedal->paintScreen(g, shown, sound);
     if (!pedal->place.isEmpty()) {
-        const auto title = titleOn(*pedal, getName());
+        const auto kind = pedal->saysWholeName ? juce::String(kindOf(shown)->name) : shortNameOf(shown);
+        const auto title = titleOn(*pedal, getName(), kind);
         g.setFont(look::font::heading());
         drawOnPedal(g, pedal->lettersOfTitle(), getName(), title.name, juce::Justification::centredLeft);
         g.setFont(look::font::label());
-        const auto kind = pedal->saysWholeName ? juce::String(kindOf(shown)->name) : shortNameOf(shown);
         drawOnPedal(g, pedal->lettersOfTitle(), kind, title.kind, juce::Justification::centredLeft);
     }
     pedal->paintName(g);

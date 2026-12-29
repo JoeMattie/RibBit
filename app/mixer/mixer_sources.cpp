@@ -42,6 +42,7 @@
 #include "pedals/PedalGauge.cpp"
 #include "pedals/PedalPicture.cpp"
 #include "pedals/PedalSlider.cpp"
+#include "pedals/RacerMaximizer.cpp"
 #include "pedals/SharkCompressor.cpp"
 #include "pedals/StereoControls.cpp"
 #include "pedals/StereoPumper.cpp"

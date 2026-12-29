@@ -536,6 +536,8 @@ void MixerPanel::showSong()
         showSquash();
         needles.clear();
         showNeedles();
+        maximizerNeedles.rest();
+        showHeldBack();
     }
     closeLargeViewUnlessItFits(context.editor.song());
     board.findUsedPlaces(context.editor.song());
@@ -563,19 +565,27 @@ void MixerPanel::moveWithSound()
 void MixerPanel::followSquash(LiveEngine::Clock::time_point now)
 {
     const auto isOneInView = [this](const auto* card) {
-        return (card->hasRadar() || card->hasStereo()) && shelf.isInView(*card);
+        return (card->hasRadar() || card->hasStereo() || card->hasRacer()) && shelf.isInView(*card);
     };
     context.engine.watchCompressors(std::any_of(cards.begin(), cards.end(), isOneInView));
     // Without a sound device, the engine would give the last number for ever.
     const auto workedOut = isMakingSound(context.engine, now) ? context.engine.takeSquash() : SquashOfPlaces{};
     if (squash.update(workedOut, now, context.heard.delaySeconds()))
         showSquash();
+    if (maximizerNeedles.follow(squash.decibels(), now))
+        showHeldBack();
 }
 
 void MixerPanel::showSquash()
 {
     for (int place = 0; place < cards.size(); ++place)
         cards[place]->showSquashed(squash.decibels()[static_cast<size_t>(place)]);
+}
+
+void MixerPanel::showHeldBack()
+{
+    for (int place = 0; place < cards.size(); ++place)
+        cards[place]->showHeldBack(maximizerNeedles.decibels()[static_cast<size_t>(place)]);
 }
 
 void MixerPanel::followReverbs(LiveEngine::Clock::time_point now)

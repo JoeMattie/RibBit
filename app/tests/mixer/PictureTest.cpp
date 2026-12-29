@@ -331,6 +331,42 @@ TEST_CASE("pictures of the effects of Master, in its strip and on the shelf")
     }
 }
 
+TEST_CASE("pictures of the pedal of the maximizer, alone and on the page")
+{
+    AppLook look;
+    test::Rig rig;
+    PageView page{rig.model};
+    REQUIRE(rig.app.workspace.openSong(songForCompressor()).ok());
+    const auto put = [&](int place, const Effect& effect) {
+        REQUIRE(rig.app.workspace.change(setMasterEffect(place, effect)));
+    };
+    put(0, Maximizer{});
+    put(1, Reverb{});
+    buttonWithText(page, "Mixer").onClick();
+    page.setSize(1280, 800);
+    test::find<juce::Button>(page, "Show Master 1 Maximizer").onClick();
+    test::letTimeGoBy(1000);
+    const auto pedal = [&](const juce::String& place) -> mixer::EffectCard& {
+        return test::find<mixer::EffectCard>(page, place);
+    };
+    for (const int decibels : {6, 0, 15, 24}) {
+        pedal("Master 1").showHeldBack(static_cast<float>(decibels));
+        keepToLookAt(pedal("Master 1"), "maximizer-alone-" + juce::String(decibels), 4.0f);
+    }
+    for (const auto& size : windowSizes) {
+        page.setSize(size.x, size.y);
+        pedal("Master 1").showHeldBack(6);
+        keepToLookAt(page, "mixer-maximizer-" + juce::String(size.x) + "x" + juce::String(size.y));
+    }
+    page.setSize(1280, 800);
+    pedal("Master 1").showHeldBack(6);
+    keepToLookAt(page, "mixer-maximizer-sharp-screen", 2.0f);
+    put(3, Maximizer{MaximizerLoudness{MaximizerLoudness::highest}, MaximizerCeiling{MaximizerCeiling::lowest},
+                     MaximizerRelease{MaximizerRelease::highest}, false});
+    test::letTimeGoBy(50);
+    keepToLookAt(pedal("Master 4"), "maximizer-alone-off", 4.0f);
+}
+
 TEST_CASE("pictures of the large view of a compressor while a song plays")
 {
     AppLook look;
