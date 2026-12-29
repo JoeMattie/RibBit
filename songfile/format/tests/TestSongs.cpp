@@ -286,6 +286,14 @@ void fillAtRandom(Dice& dice, std::span<Effect> effects)
                 .hold = GateHold(dice.from(GateHold::lowest, GateHold::highest)),
                 .release = GateRelease(dice.from(GateRelease::lowest, GateRelease::highest)),
                 .isOn = dice.oneIn(2)};
+        else if (dice.oneIn(2))
+            effect = Tremolo{.sync = dice.oneIn(2),
+                .steps = TremoloSteps(dice.from(TremoloSteps::lowest, TremoloSteps::highest)),
+                .speed = TremoloSpeed(dice.from(TremoloSpeed::lowest, TremoloSpeed::highest)),
+                .depth = TremoloDepth(dice.from(TremoloDepth::lowest, TremoloDepth::highest)),
+                .shape = TremoloShape(dice.from(TremoloShape::lowest, TremoloShape::highest)),
+                .stereo = TremoloStereo(dice.from(TremoloStereo::lowest, TremoloStereo::highest)),
+                .isOn = dice.oneIn(2)};
         else
             effect = Delay{.left = EchoSteps(dice.from(EchoSteps::lowest, EchoSteps::highest)),
                 .right = EchoSteps(dice.from(EchoSteps::lowest, EchoSteps::highest)),
@@ -618,6 +626,20 @@ std::string songWithGate()
       })");
 }
 
+std::string songWithTremolo()
+{
+    return songWithEffect(tremoloVersion, R"("kind": "tremolo",
+      "on": false,
+      "settings": {
+        "sync": false,
+        "speed_steps": 3,
+        "speed_hz": 4.7,
+        "depth": 85,
+        "shape": 23,
+        "stereo": 45
+      })");
+}
+
 std::string songWithEq()
 {
     return songWithEffect(eqVersion, R"("kind": "eq",
@@ -692,6 +714,35 @@ std::string songWithSavedSound()
                 "  \"savedSounds\": [\n    " + sound + "\n  ],\n" + patterns);
 }
 
+std::string songWithTrackGroups()
+{
+    const std::string number = "\"formatVersion\": ";
+    return with(with(sampleSong(), number + "2", number + std::to_string(trackGroupsVersion)), "  \"master\": {",
+        R"(  "trackGroups": [
+    {
+      "volume": 100,
+      "mute": false,
+      "solo": false
+    },
+    {
+      "volume": 37,
+      "mute": true,
+      "solo": false
+    },
+    {
+      "volume": 0,
+      "mute": false,
+      "solo": true
+    },
+    {
+      "volume": 99,
+      "mute": true,
+      "solo": true
+    }
+  ],
+  "master": {)");
+}
+
 std::string withoutAppVersion(const std::string& text)
 {
     const std::size_t start = text.find("  \"savedBy\"");
@@ -739,6 +790,9 @@ Song randomSong(std::mt19937& random)
     }
     if (dice.oneIn(2))
         addRandomEffects(dice, song);
+    if (dice.oneIn(2))
+        for (TrackGroupSettings& group : song.trackGroups)
+            group = {.volume = Volume(dice.from(0, 100)), .mute = dice.oneIn(4), .solo = dice.oneIn(4)};
     return song;
 }
 

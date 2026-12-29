@@ -133,7 +133,7 @@ struct HeardTremolo {
 };
 
 using HeardEffect = std::variant<NoEffect, HeardDelay, HeardReverb, HeardFilter, HeardEq, HeardCompressor,
-    HeardTubeDrive, HeardPumper, HeardGate, HeardMaximizer>;
+    HeardTubeDrive, HeardPumper, HeardGate, HeardTremolo, HeardMaximizer>;
 
 /// Not for an effect that is off, and not for an empty place.
 inline bool isSwitchedOn(const HeardEffect& effect)
@@ -147,6 +147,12 @@ inline bool isGateOn(const HeardEffect& effect)
     return std::holds_alternative<HeardGate>(effect) && isSwitchedOn(effect);
 }
 
+/// Whether the tracks send to it, and do not go through it themselves. What goes in comes back later.
+inline bool takesSends(const HeardEffect& effect)
+{
+    return std::holds_alternative<HeardDelay>(effect) || std::holds_alternative<HeardReverb>(effect);
+}
+
 /// Whether it turns down what goes through it, and has a picture of that.
 inline bool squashes(const HeardEffect& effect)
 {
@@ -158,10 +164,16 @@ inline bool squashes(const HeardEffect& effect)
 struct HeardRack {
     std::array<HeardEffect, effectPlaceCount> effects;
     std::array<std::array<HeardValue, effectPlaceCount>, trackCount> sends; ///< What each track sends to each place.
+    /// Those to a delay or a reverb take 5 ms instead of 20, to get there just before a step.
+    bool sendsAreQuick = false;
 };
 
 /// Everything that an EffectChain goes by.
 using HeardChain = std::array<HeardEffect, chainPlaceCount>;
+
+/// Takes over what lets sound into a delay or a reverb: its sends and its On. Both have the same effects.
+void takeWaysIn(HeardRack& rack, const HeardRack& from);
+void takeWaysIn(HeardChain& chain, const HeardChain& from);
 
 /// Sets the one with this place in effectControls(). Does nothing when the effect is of another kind.
 void writeToEffect(HeardEffect& effect, std::size_t control, HeardValue value);

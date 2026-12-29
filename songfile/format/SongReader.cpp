@@ -1,3 +1,4 @@
+#include "core/model/Racks.h"
 #include "songfile/format/ArpeggiatorUse.h"
 #include "songfile/format/AutomationRules.h"
 #include "songfile/format/CleanText.h"
@@ -104,6 +105,7 @@ private:
     void readTracks();
     void readTrack(int track, JsonValue source);
     void readSends(Sends& sends, FieldReader& fields);
+    void readTrackGroups();
     void readEffects();
     void readEffects(std::span<Effect> effects, JsonValue list, const std::string& rack);
     Effect readEffect(const std::string& part, FieldReader& fields);
@@ -117,6 +119,7 @@ private:
     TubeDrive readTubeDrive(const std::string& part, JsonValue source);
     Pumper readPumper(const std::string& part, JsonValue source);
     Gate readGate(const std::string& part, JsonValue source);
+    Tremolo readTremolo(const std::string& part, JsonValue source);
     Maximizer readMaximizer(const std::string& part, JsonValue source);
     void readMaster();
     bool readInstruments();
@@ -172,6 +175,7 @@ std::optional<Error> SongReader::read()
 
     readSongFields(songFields);
     readTracks();
+    readTrackGroups();
     readEffects();
     readMaster();
     if (!readInstruments() || !readSavedSounds())
@@ -318,6 +322,31 @@ void SongReader::readSends(Sends& sends, FieldReader& fields)
         fields.markRepaired("sends");
 }
 
+/// Without the list, all of them are as in a new song.
+void SongReader::readTrackGroups()
+{
+    if (!file.has("trackGroups"))
+        return;
+    const JsonValue list = file.list("trackGroups");
+    if (!list.exists())
+        return;
+    std::size_t row = 0;
+    for (const JsonMember& member : list.members()) {
+        if (row == song.trackGroups.size())
+            break;
+        const std::size_t first = row * tracksInPattern + 1;
+        const std::size_t last = first + tracksInPattern - 1;
+        TrackGroupSettings& settings = song.trackGroups[row++];
+        FieldReader fields(member.value, {"volume", "mute", "solo"});
+        settings.volume = fields.bounded("volume", settings.volume);
+        settings.mute = fields.flag("mute", settings.mute);
+        settings.solo = fields.flag("solo", settings.solo);
+        notes.add("Tracks " + std::to_string(first) + " to " + std::to_string(last), fields);
+    }
+    if (list.members().size() != song.trackGroups.size())
+        file.markRepaired("trackGroups");
+}
+
 /// Without the list, the song has the effects of a new one. With it, a place that is not named holds nothing.
 void SongReader::readEffects()
 {
@@ -329,7 +358,7 @@ void SongReader::readEffects()
     song.effects.fill(NoEffect{});
     readEffects(song.effects, list, "FX ");
     for (int number = 1; Effect& effect : song.effects) {
-        if (isOnlyForMaster(effect)) {
+        if (!canStandIn(effect, Rack::tracks)) {
             leaveOutEffect("FX " + std::to_string(number), "maximizer");
             effect = NoEffect{};
         }
@@ -380,6 +409,8 @@ Effect SongReader::readEffect(const std::string& part, FieldReader& fields)
         return withSwitch(readPumper(part, fields.object("settings")));
     if (kind.text() == "gate")
         return withSwitch(readGate(part, fields.object("settings")));
+    if (kind.text() == "tremolo")
+        return withSwitch(readTremolo(part, fields.object("settings")));
     if (kind.text() == "maximizer")
         return withSwitch(readMaximizer(part, fields.object("settings")));
     if (const auto laterKind = kind.text())
@@ -536,6 +567,22 @@ Gate SongReader::readGate(const std::string& part, JsonValue source)
     gate.release = fields.bounded("release_ms", gate.release);
     notes.add(part, fields);
     return gate;
+}
+
+Tremolo SongReader::readTremolo(const std::string& part, JsonValue source)
+{
+    Tremolo tremolo;
+    if (!source.exists())
+        return tremolo;
+    FieldReader fields(source, {"sync", "speed_steps", "speed_hz", "depth", "shape", "stereo"});
+    tremolo.sync = fields.flag("sync", tremolo.sync);
+    tremolo.steps = fields.bounded("speed_steps", tremolo.steps);
+    tremolo.speed = readParts(fields, "speed_hz", tremolo.speed, 10);
+    tremolo.depth = fields.bounded("depth", tremolo.depth);
+    tremolo.shape = fields.bounded("shape", tremolo.shape);
+    tremolo.stereo = fields.bounded("stereo", tremolo.stereo);
+    notes.add(part, fields);
+    return tremolo;
 }
 
 Maximizer SongReader::readMaximizer(const std::string& part, JsonValue source)
@@ -886,7 +933,8 @@ Result<OpenedSong> readParts(std::string_view text, const SoundRules& rules)
     if (!tree)
         return *error;
     FieldReader file(tree->root(), {"format", "formatVersion", "oldestReader", "savedBy", "song", "shape", "tracks",
-                                    "effects", "master", "instruments", "savedSounds", "patterns", "order"});
+                                    "trackGroups", "effects", "master", "instruments", "savedSounds", "patterns",
+                                    "order"});
     SongReader reader(file, rules);
     if (const auto refused = reader.read())
         return *refused;

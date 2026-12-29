@@ -147,4 +147,7 @@ private:
     SmoothGain volume;
 };
 
+/// By how many decibels a tone in this reverb gets quieter in each second. For a picture of it.
+double decibelsLostPerSecond(const Reverb& reverb, double hertz, double sampleRate);
+
 } // namespace iconsequence

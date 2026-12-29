@@ -480,6 +480,66 @@ TEST_CASE("nothing that happens to a pumper clicks, and it does not click by its
     }
 }
 
+TEST_CASE("nothing that happens to a tremolo clicks, and it does not click by itself")
+{
+    constexpr Tremolo strong{
+        .steps = TremoloSteps{1}, .depth = TremoloDepth{100}, .shape = TremoloShape{TremoloShape::highest}};
+    bool isOnMaster = false;
+    SUBCASE("in the rack") {}
+    SUBCASE("on Master") { isOnMaster = true; }
+    const auto placeIn = [=](Song& song) -> Effect& { return isOnMaster ? song.masterEffects[1] : song.effects[1]; };
+    Song song = songWithEchoes();
+    placeIn(song) = strong;
+    song.tracks[0].sends[1] = Volume{100};
+    const auto put = [&](const Effect& effect) { return edit([=](Song& edited) { placeIn(edited) = effect; }); };
+    const auto turn = [&](const std::function<void(Tremolo&)>& change) {
+        Tremolo tremolo = strong;
+        change(tremolo);
+        return put(tremolo);
+    };
+    const auto inTurn = [](const Change& first, double seconds, const Change& second) -> Change {
+        return [=](Tape& tape) {
+            first(tape);
+            tape.recordSeconds(seconds);
+            second(tape);
+        };
+    };
+    const Change off = turn([](Tremolo& tremolo) { tremolo.isOn = false; });
+    const Change stop = [](Tape& tape) { tape.player.stop(); };
+    const Change play = [](Tape& tape) { tape.player.play(startOfSong(tape.song)); };
+    const std::vector<Named> all{
+        {"nothing", [](Tape&) {}},
+        {"amount to 0", edit([](Song& edited) { edited.tracks[0].sends[1] = Volume{0}; })},
+        {"depth", turn([](Tremolo& tremolo) { tremolo.depth = TremoloDepth{0}; })},
+        {"shape", turn([](Tremolo& tremolo) { tremolo.shape = TremoloShape{0}; })},
+        {"stereo", turn([](Tremolo& tremolo) { tremolo.stereo = TremoloStereo{100}; })},
+        {"speed", turn([](Tremolo& tremolo) { tremolo.steps = TremoloSteps{7}; })},
+        {"without Sync", turn([](Tremolo& tremolo) { tremolo.sync = false; })},
+        {"taken out", put(NoEffect{})},
+        {"off and on", inTurn(off, 0.002, put(strong))},
+        {"off and on again later", inTurn(off, 0.05, put(strong))},
+        {"a filter instead", put(TrackFilter{.cutoff = Cutoff{400}})},
+        {"tempo", edit([](Song& edited) { edited.tempo = Tempo{93}; })},
+        {"shuffle", edit([](Song& edited) { edited.shuffle = Shuffle{70}; })},
+        {"a jump", [](Tape& tape) { tape.player.jumpTo({0, 11}); }},
+        {"Play again", play},
+        {"Stop", stop},
+        {"another song without a tremolo", [](Tape& tape) {
+             Song other = songWithEchoes();
+             other.identity = Identity();
+             tape.change(other);
+         }},
+    };
+    for (const int pitch : {60, 108}) {
+        CAPTURE(pitch);
+        for (const Named& each : all) {
+            CAPTURE(each.name);
+            CHECK(worstClick(song, each.change, pitch, true) < limit);
+            CHECK(worstClick(song, each.change, pitch) < limit); // While the song stands still.
+        }
+    }
+}
+
 TEST_CASE("nothing that happens to a gate clicks, and it does not click by itself")
 {
     constexpr Gate quick{.threshold = GateThreshold{-12},
@@ -794,4 +854,49 @@ TEST_CASE("nothing that happens to a filter clicks")
             CAPTURE(pitch);
             CHECK(worstClick(song, each.change, pitch) < limit);
         }
+}
+
+TEST_CASE("nothing that happens to four tracks together clicks, whatever they go through")
+{
+    Eq ringing;
+    ringing.bands[1] = {.frequency = EqFrequency{260}, .gain = EqGain{EqGain::highest}, .q = EqQ{EqQ::highest}};
+    const std::vector<std::pair<std::string, Effect>> passages{{"nothing", NoEffect{}},
+        {"a filter", TrackFilter{.cutoff = Cutoff{400}, .resonance = Resonance{80}}}, {"an EQ", ringing},
+        {"a compressor", Compressor{.threshold = CompressorThreshold{-30}, .attack = CompressorAttack{1}}}};
+    const auto opened = [](Tape& tape) {
+        Song other = songWithEchoes();
+        other.identity = Identity();
+        tape.change(other);
+    };
+    const std::vector<Named> all{
+        {"volume to 0", edit([](Song& edited) { edited.trackGroups[0].volume = Volume{0}; })},
+        {"volume to 0 and back", [](Tape& tape) {
+             edit([](Song& edited) { edited.trackGroups[0].volume = Volume{0}; })(tape);
+             tape.recordSeconds(0.011);
+             edit([](Song& edited) { edited.trackGroups[0].volume = Volume{100}; })(tape);
+         }},
+        {"MUTE", edit([](Song& edited) { edited.trackGroups[0].mute = true; })},
+        {"SOLO of others", edit([](Song& edited) { edited.trackGroups[1].solo = true; })},
+        {"another song while they are quiet", [&](Tape& tape) {
+             edit([](Song& edited) { edited.trackGroups[0].volume = Volume{20}; })(tape);
+             tape.recordSeconds(stepSeconds);
+             opened(tape);
+         }},
+        {"another song on their way down", [&](Tape& tape) {
+             edit([](Song& edited) { edited.trackGroups[0].volume = Volume{0}; })(tape);
+             tape.recordSeconds(0.011);
+             opened(tape);
+         }},
+    };
+    for (const auto& [passage, effect] : passages)
+        for (const Named& each : all)
+            for (const int pitch : {60, 108}) {
+                CAPTURE(passage);
+                CAPTURE(each.name);
+                CAPTURE(pitch);
+                Song song = songWithEchoes();
+                song.effects[1] = effect;
+                song.tracks[0].sends[1] = Volume{100};
+                CHECK(worstClick(song, each.change, pitch) < limit);
+            }
 }

@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <functional>
 #include <span>
 
 namespace iconsequence {
@@ -66,8 +67,8 @@ GateEffect::GateEffect(double sampleRateToUse) : GateEffect(sampleRateToUse, ful
 GateEffect::GateEffect(double sampleRateToUse, float levelOfZero)
     : sampleRate(sampleRateToUse)
     , moveFrames(static_cast<int>(moveSeconds * sampleRateToUse))
-    , zeroDecibels(levelOfZero)
 {
+    zeroDecibels.fill(levelOfZero);
     set(settings);
 }
 
@@ -129,10 +130,10 @@ void GateEffect::letThrough(const TrackBlocks& tracks, Opening* shown)
     const int frames = tracks.front().frames();
     for (int done = 0; done < frames && isAnyUsed(); done += mostAtOnce) {
         const int count = std::min(mostAtOnce, frames - done);
-        const Frames lines = nextLines(count);
+        const Frames thresholds = nextThresholds(count);
         for (std::size_t track = 0; track < tracks.size(); ++track)
             if (isUsed(amountOf[track]))
-                letThrough(tracks[track].part(done, count), amountOf[track], doors[track], lines);
+                letThrough(tracks[track].part(done, count), track, thresholds);
         if (shown != nullptr) {
             shown->last = opening();
             shown->most = std::max(shown->most, shown->last);
@@ -149,23 +150,25 @@ float GateEffect::opening() const
     return curve(furthest);
 }
 
-/// What a track has to be louder than in each frame, or its door does not open.
-GateEffect::Frames GateEffect::nextLines(int count)
+/// What a track has to be louder than in each frame, or its door does not open. As a share of its 0 dB.
+GateEffect::Frames GateEffect::nextThresholds(int count)
 {
-    Frames lines{};
+    Frames shares{};
     if (threshold.isStill())
-        lines.fill(zeroDecibels * gainOf(threshold.now()));
+        shares.fill(gainOf(threshold.now()));
     else
-        for (float& line : std::span(lines).first(static_cast<std::size_t>(count)))
-            line = zeroDecibels * gainOf(threshold.next());
-    return lines;
+        for (float& share : std::span(shares).first(static_cast<std::size_t>(count)))
+            share = gainOf(threshold.next());
+    return shares;
 }
 
-void GateEffect::letThrough(StereoBlock track, SmoothGain& amount, Door& door, const Frames& lines) const
+void GateEffect::letThrough(StereoBlock track, std::size_t number, const Frames& thresholds)
 {
+    SmoothGain& amount = amountOf[number];
+    Door& door = doors[number];
     Frames changes{}; // What each frame gets on top, as a share of itself.
     for (std::size_t frame = 0; frame < track.left.size(); ++frame) {
-        move(door, levelOf(track.left[frame], track.right[frame]), lines[frame]);
+        move(door, levelOf(track.left[frame], track.right[frame]), zeroDecibels[number] * thresholds[frame]);
         changes[frame] = amount.next() * (curve(door.way) - 1);
     }
     for (std::size_t frame = 0; frame < track.left.size(); ++frame) {
@@ -176,7 +179,7 @@ void GateEffect::letThrough(StereoBlock track, SmoothGain& amount, Door& door, c
     }
 }
 
-/// By one frame. After turnDown(0) the line is 0, and silence must not count as louder than that.
+/// By one frame. When a track was turned down to 0, its line is 0, and silence must not count as louder than that.
 void GateEffect::move(Door& door, float level, float line) const
 {
     if (level > line)
@@ -207,9 +210,9 @@ bool GateEffect::isAtRest() const
     return true;
 }
 
-void GateEffect::turnDown(float gain)
+void GateEffect::turnDown(const std::array<float, trackCount>& gains)
 {
-    zeroDecibels *= gain;
+    std::ranges::transform(zeroDecibels, gains, zeroDecibels.begin(), std::multiplies{});
 }
 
 } // namespace iconsequence

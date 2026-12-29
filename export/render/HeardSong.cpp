@@ -42,10 +42,10 @@ bool hasNote(const Song& song, const PositionRange& range, const NoteTest& isMea
 
 using LeftOutInRow = std::array<bool, tracksInPattern>;
 
-LeftOutInRow leftOutInRow(const std::array<bool, trackCount>& unheard, int row)
+LeftOutInRow leftOutInRow(const std::array<bool, trackCount>& idle, int row)
 {
     LeftOutInRow leftOut{};
-    std::copy_n(unheard.begin() + row * tracksInPattern, tracksInPattern, leftOut.begin());
+    std::copy_n(idle.begin() + row * tracksInPattern, tracksInPattern, leftOut.begin());
     return leftOut;
 }
 
@@ -61,27 +61,42 @@ Pattern withoutTracks(Pattern pattern, const LeftOutInRow& leftOut, PatternId ne
     return pattern;
 }
 
+/// What decides which tracks are heard.
+struct Faders {
+    std::array<TrackSettings, trackCount> tracks;
+    std::array<TrackGroupSettings, rowCount> groups;
+
+    std::array<bool, trackCount> silent() const { return silentTracks(tracks, groups); }
+};
+
 /// The tracks as open as they ever are: a MUTE, SOLO or volume that automation notes change somewhere silences nothing
-/// here.
-std::array<TrackSettings, trackCount> mostOpenTracks(const Song& song)
+/// here, and a send that they change is at its highest.
+Faders mostOpenFaders(const Song& song)
 {
-    auto tracks = song.tracks;
+    Faders faders{song.tracks, song.trackGroups};
     bool isSoloMoved = false; // Of any track, because the others hang on it.
+    const auto open = [&](auto& strip, const std::string& setting) {
+        if (setting == "solo")
+            isSoloMoved = true;
+        else if (setting == "mute")
+            strip.mute = false;
+        else if (setting == "volume")
+            strip.volume = Volume{Volume::highest};
+    };
     std::set<std::pair<PatternId, int>> seen;
     const auto look = [&](const std::string& control, int row) {
         const auto name = ControlName::from(control);
         if (!name)
             return;
         const ControlName inRow = name->inRow(row);
+        const auto index = static_cast<std::size_t>(inRow.number - 1);
+        if (inRow.owner == ControlName::Owner::trackGroup)
+            open(faders.groups[index], inRow.setting);
         if (inRow.owner != ControlName::Owner::track)
             return;
-        TrackSettings& track = tracks[static_cast<std::size_t>(inRow.number - 1)];
-        if (inRow.setting == "solo")
-            isSoloMoved = true;
-        else if (inRow.setting == "mute")
-            track.mute = false;
-        else if (inRow.setting == "volume")
-            track.volume = Volume{Volume::highest};
+        open(faders.tracks[index], inRow.setting);
+        if (const auto place = placeOfSend(inRow.setting))
+            faders.tracks[index].sends[static_cast<std::size_t>(*place)] = Volume{Volume::highest};
     };
     for (const Column& column : song.order)
         for (int row = 0; row < rowCount; ++row)
@@ -89,10 +104,13 @@ std::array<TrackSettings, trackCount> mostOpenTracks(const Song& song)
                 for (const auto& [position, note] : song.findPattern(*id)->automation)
                     for (const auto& [control, value] : note.changes)
                         look(control, row);
-    if (isSoloMoved)
-        for (TrackSettings& track : tracks)
+    if (isSoloMoved) {
+        for (TrackSettings& track : faders.tracks)
             track.solo = false;
-    return tracks;
+        for (TrackGroupSettings& group : faders.groups)
+            group.solo = false;
+    }
+    return faders;
 }
 
 /// Whether automation notes change this control, which belongs to no track.
@@ -104,14 +122,49 @@ bool moves(const Song& song, const std::string& control)
     });
 }
 
-/// The tracks that MUTE, SOLO or a volume of 0 silences from the first step to the last.
-std::array<bool, trackCount> neverHeardTracks(const Song& song)
+/// The tracks that MUTE, SOLO or their own volume of 0 silences from the first step to the last. Nothing of them comes
+/// anywhere.
+std::array<bool, trackCount> silentOnTheirOwn(const Faders& faders)
 {
-    const auto tracks = mostOpenTracks(song);
-    auto unheard = silentTracks(tracks);
+    auto silent = faders.silent();
+    for (std::size_t track = 0; track < silent.size(); ++track)
+        silent[track] = silent[track] || faders.tracks[track].volume.value() == 0;
+    return silent;
+}
+
+/// Also those of a group that is at 0 all the time.
+std::array<bool, trackCount> neverHeardTracks(const Faders& faders)
+{
+    auto unheard = silentOnTheirOwn(faders);
     for (std::size_t track = 0; track < unheard.size(); ++track)
-        unheard[track] = unheard[track] || tracks[track].volume.value() == 0;
+        unheard[track] = unheard[track] || faders.groups[track / tracksInPattern].volume.value() == 0;
     return unheard;
+}
+
+/// Whether the track and one that is heard go through the same compressor. Then it squashes the other one.
+bool squashesOthers(std::size_t track, const Song& song, const Faders& faders)
+{
+    const auto unheard = neverHeardTracks(faders);
+    for (std::size_t place = 0; place < song.effects.size(); ++place) {
+        const auto goesThrough = [&](std::size_t each) { return faders.tracks[each].sends[place].value() > 0; };
+        if (!std::holds_alternative<Compressor>(song.effects[place]) || !goesThrough(track))
+            continue;
+        for (std::size_t other = 0; other < unheard.size(); ++other)
+            if (!unheard[other] && goesThrough(other))
+                return true;
+    }
+    return false;
+}
+
+/// The tracks whose notes change nothing in the sound. Those of a group at 0 may still squash others.
+std::array<bool, trackCount> idleTracks(const Song& song)
+{
+    const Faders faders = mostOpenFaders(song);
+    const auto silent = silentOnTheirOwn(faders);
+    auto idle = neverHeardTracks(faders);
+    for (std::size_t track = 0; track < idle.size(); ++track)
+        idle[track] = silent[track] || (idle[track] && !squashesOthers(track, song, faders));
+    return idle;
 }
 
 PositionRange allOf(const Song& song)
@@ -156,18 +209,19 @@ Error because(std::string why)
 
 std::array<bool, trackCount> alwaysSilentTracks(const Song& song)
 {
-    return silentTracks(mostOpenTracks(song));
+    return mostOpenFaders(song).silent();
 }
 
 LeftOutTracks leftOutTracks(const Song& song)
 {
-    const auto tracks = mostOpenTracks(song);
-    const auto silent = silentTracks(tracks);
+    const Faders faders = mostOpenFaders(song);
+    const auto silent = faders.silent();
     LeftOutTracks leftOut;
     for (std::size_t track = 0; track < silent.size(); ++track) {
         const auto isOnIt = [track](std::size_t noteTrack, const Note&) { return noteTrack == track; };
+        const bool isMuted = faders.tracks[track].mute || faders.groups[track / tracksInPattern].mute;
         if (silent[track] && hasNote(song, allOf(song), isOnIt))
-            (tracks[track].mute ? leftOut.muted : leftOut.throughSolo).push_back(static_cast<int>(track));
+            (isMuted ? leftOut.muted : leftOut.throughSolo).push_back(static_cast<int>(track));
     }
     return leftOut;
 }
@@ -179,7 +233,7 @@ Song withoutSilentTracks(Song song)
 
     // A pattern that stands in two rows can be silent in only one of them. So there is one of it for each way in which
     // its tracks are left out.
-    const auto unheard = neverHeardTracks(song);
+    const auto idle = idleTracks(song);
     std::map<std::pair<PatternId, LeftOutInRow>, PatternId> madeFrom;
     std::vector<Pattern> patterns;
     std::vector<Column> order = song.order;
@@ -188,7 +242,7 @@ Song withoutSilentTracks(Song song)
             auto& id = column.at(row);
             if (!id)
                 continue;
-            const LeftOutInRow leftOut = leftOutInRow(unheard, row);
+            const LeftOutInRow leftOut = leftOutInRow(idle, row);
             const auto [made, isNew] =
                 madeFrom.try_emplace({*id, leftOut}, patternWithNumber(static_cast<int>(patterns.size())));
             if (isNew)
@@ -230,7 +284,7 @@ std::optional<Error> whyNothingToExport(const Song& song, std::optional<Position
         return why;
     if (song.masterVolume.value() == 0 && !moves(song, "master.volume"))
         return because("Master is at 0 in the Mixer, so nothing can be heard.");
-    if (!hasNote(song, positions.value_or(allOf(song)), playsSound(song, neverHeardTracks(song))))
+    if (!hasNote(song, positions.value_or(allOf(song)), playsSound(song, neverHeardTracks(mostOpenFaders(song)))))
         return because("All tracks with notes have their volume at 0, or are silent because of MUTE or SOLO.");
     return std::nullopt;
 }

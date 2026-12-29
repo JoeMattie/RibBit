@@ -26,10 +26,11 @@ int widthOfName(const juce::String& name)
 }
 } // namespace
 
-EffectCard::PlusButton::PlusButton(const juce::String& placeName) : Button(placeName)
+EffectCard::PlusButton::PlusButton(const juce::String& placeName, bool isMaster) : Button(placeName)
 {
     setTitle("Add an effect to " + placeName);
-    setTooltip("Adds an effect to " + placeName + ". Turn up " + placeName + " on a track to hear it.");
+    setTooltip("Adds an effect to " + placeName + ". " +
+               (isMaster ? "The whole song goes through it." : "Turn up " + placeName + " on a track to hear it."));
 }
 
 void EffectCard::PlusButton::paintButton(juce::Graphics& g, bool isHovered, bool isPressed)
@@ -65,7 +66,7 @@ EffectCard::EffectCard(int place)
     : isMaster(isOnMaster(place)),
       on(onButton().text,
          isMaster ? "Off, you hear the song without the effect. Its settings stay." : onButton().explanation),
-      plus(nameOfPlace(place))
+      plus(nameOfPlace(place), isMaster)
 {
     constexpr double secondsApart = 3.7;
     sound.swum = secondsApart * (place + 1); // Two seas side by side do not look the same.
@@ -321,8 +322,10 @@ void EffectCard::paint(juce::Graphics& g)
 void EffectCard::paintPedal(juce::Graphics& g)
 {
     pedal->body.draw(g, {});
-    if (g.clipRegionIntersects(pedal->screen))
+    if (g.clipRegionIntersects(pedal->screen)) {
+        sound.pixels = grid::Pixels::under(*this, g);
         pedal->paintScreen(g, shown, sound);
+    }
     if (!pedal->place.isEmpty()) {
         const auto title = titleNow();
         g.setFont(look::font::heading());
@@ -352,7 +355,7 @@ void EffectCard::resized()
     takeOut.setBounds(header.removeFromRight(removeWidth));
     edit.setBounds(area.withTrimmedTop(spaceUnderHeader).withHeight(editHeight));
     for (int kind = 0; kind < controls.size(); ++kind) {
-        const bool isUnderEdit = effectKinds()[static_cast<size_t>(kind)].makeLargeView != nullptr;
+        const bool isUnderEdit = opensLarge(effectKinds()[static_cast<size_t>(kind)], isMaster);
         controls[kind]->setBounds(isUnderEdit ? area.withTop(edit.getBottom()) : area);
     }
 }

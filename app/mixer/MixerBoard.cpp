@@ -5,8 +5,10 @@
 namespace iconsequence::mixer {
 
 namespace {
-constexpr int spaceBetween = 4;
-constexpr int namesWidth = 75;
+constexpr int namesWidth = 72;
+constexpr int spaceForNames = namesWidth + VolumeControl::besideStrip; // The first strip begins a little later.
+constexpr int spaceUnderPicture = 4;
+constexpr float shadeOfGroups = 0.6f; // From the ground of a panel to that of a button.
 
 // Beside the sends. While automation moves the settings of an effect, its name stays as it is.
 bool haveSameName(const Effect& one, const Effect& other)
@@ -28,7 +30,7 @@ std::optional<int> placeSentTo(const std::string& control)
 MixerBoard::NameLink::NameLink(int place) : Button(nameOfPlace(place))
 {
     setTitle("Show " + getName());
-    setTooltip("Slides to the settings of " + getName() + ".");
+    setTooltip("Shows the settings of " + getName() + ".");
     setMouseClickGrabsKeyboardFocus(false);
     setMouseCursor(juce::MouseCursor::PointingHandCursor);
 }
@@ -52,6 +54,8 @@ MixerBoard::MixerBoard()
     setFocusContainerType(FocusContainerType::focusContainer);
     for (int number = 1; number <= trackCount; ++number)
         addAndMakeVisible(tracks.add(new TrackStrip(number)));
+    for (int row = 0; row < rowCount; ++row)
+        addAndMakeVisible(groups.add(new GroupStrip(row)));
     for (int place = 0; place < effectPlaceCount; ++place) {
         auto* link = links.add(new NameLink(place));
         link->onClick = [this, place] { onShowEffect(place); };
@@ -72,14 +76,16 @@ MixerBoard::MixerBoard()
 void MixerBoard::show(const Song& song)
 {
     for (int track = 0; track < tracks.size(); ++track) {
-        tracks[track]->show(song.tracks[static_cast<size_t>(track)], look::whySilent(song.tracks, track));
+        tracks[track]->show(song.tracks[static_cast<size_t>(track)], look::whySilent(song, track));
         tracks[track]->showEffects(song.effects);
     }
+    for (int row = 0; row < groups.size(); ++row)
+        groups[row]->show(song.trackGroups[static_cast<size_t>(row)]);
     master.show(song.masterVolume);
     master.showEffects(song.masterEffects);
     const auto effectsBefore = std::exchange(shownEffects, song.effects);
     if (!std::ranges::equal(effectsBefore, shownEffects, haveSameName))
-        repaint(getLocalBounds().removeFromLeft(namesWidth));
+        repaint(getLocalBounds().removeFromLeft(spaceForNames));
     showWhereToDrag();
 }
 
@@ -113,6 +119,8 @@ void MixerBoard::showMeters(const MeterPlaces& places)
 {
     for (int track = 0; track < tracks.size(); ++track)
         tracks[track]->showLevel(places.tracks[static_cast<size_t>(track)]);
+    for (int row = 0; row < groups.size(); ++row)
+        groups[row]->showLevel(places.groups[static_cast<size_t>(row)]);
     master.showLevel(places.master);
 }
 
@@ -124,6 +132,8 @@ void MixerBoard::showPicture(juce::Component& pictureToShow, int place, bool has
     wayBack.setVisible(hasWayBack);
     for (auto* track : tracks)
         track->showOnlySendTo(place);
+    for (auto* group : groups)
+        group->showLabelAtFader(true);
     master.showPlaces(false);
     resized();
     repaint();
@@ -135,6 +145,8 @@ void MixerBoard::showAllSends()
     wayBack.setVisible(false);
     for (auto* track : tracks)
         track->showOnlySendTo({});
+    for (auto* group : groups)
+        group->showLabelAtFader(false);
     master.showPlaces(true);
     placeLinks();
     repaint();
@@ -149,6 +161,19 @@ void MixerBoard::linkNames(bool areLinks)
 {
     areNamesLinks = areLinks;
     placeLinks();
+}
+
+void MixerBoard::showRack(Rack rack)
+{
+    if (std::exchange(shownRack, rack) != rack)
+        repaint(frame());
+}
+
+/// In the units that the strip of Master leaves free on both sides. Under a picture, around what is left of the strip.
+juce::Rectangle<int> MixerBoard::frame() const
+{
+    const int top = picture != nullptr ? TrackStrip::aboveOnlySend : 0;
+    return master.getBounds().withTop(top);
 }
 
 // Beside a picture stands only the name of its effect.
@@ -169,18 +194,26 @@ void MixerBoard::forgetInput()
 {
     for (auto* track : tracks)
         track->forgetInput();
+    for (auto* group : groups)
+        group->forgetInput();
     master.forgetInput();
 }
 
 void MixerBoard::paint(juce::Graphics& g)
 {
+    const int top = picture != nullptr ? TrackStrip::aboveOnlySend : 0;
+    g.setColour(look::colour::text);
+    g.setFont(look::font::label().boldened());
+    g.drawText("Track", 0, top, namesWidth, TrackStrip::aboveSends - 1, juce::Justification::centredLeft, false);
+
     const auto drawName = [&g](const juce::String& text, int y, int x = 0) {
-        g.drawText(text, x, y, namesWidth - x, TrackStrip::sendStep - 3, juce::Justification::centredLeft, false);
+        const juce::Rectangle<int> row{0, y, spaceForNames, TrackStrip::sendStep - 3};
+        g.drawText(text, row.withTrimmedLeft(x), juce::Justification::centredLeft, false);
     };
     for (int place = 0; place < effectPlaceCount; ++place) {
         if (picture != nullptr && place != placeOfPicture)
             continue;
-        constexpr int widthOfNumber = 34;
+        constexpr int widthOfNumber = 31;
         const int y = topOfName(place);
         const auto& effect = shownEffects[static_cast<size_t>(place)];
         const auto name = shortNameOf(effect);
@@ -196,31 +229,46 @@ void MixerBoard::paint(juce::Graphics& g)
         drawName(nameOfPlace(placeOfPicture), topOfName(placeOfPicture));
     }
 
-    // Each number stands between two faders. The lines show which one it belongs to, and the bright ones which tracks
-    // belong together.
-    for (int index = 0; index < tracks.size(); ++index) {
-        const bool endsGroup = (index + 1) % tracksInPattern == 0;
-        const int thickness = endsGroup ? 2 : 1;
-        g.setColour(endsGroup ? look::colour::textQuiet : look::colour::divider);
-        const int top = picture != nullptr ? TrackStrip::aboveOnlySend : 0;
-        g.fillRect(tracks[index]->getRight() + (spaceBetween - thickness) / 2, top, thickness, getHeight() - top);
+    // Each number stands between two faders. The lines show which one it belongs to. After each four tracks comes their
+    // strip together, on a lighter ground.
+    const auto fill = [&g, top](juce::Colour colour, int x, int width, int bottom) {
+        g.setColour(colour);
+        g.fillRect(x, top, width, bottom - top);
+    };
+    for (const auto* track : tracks)
+        fill(look::colour::divider, track->getRight() - 1, 1, getHeight());
+    for (const auto* group : groups) {
+        fill(look::colour::panel.interpolatedWith(look::colour::control, shadeOfGroups), group->getX(),
+             group->getWidth(), getHeight());
+        fill(look::colour::textQuiet, group->getRight() - 1, 2, getHeight());
     }
+}
+
+void MixerBoard::paintOverChildren(juce::Graphics& g)
+{
+    if (shownRack != Rack::master || !g.clipRegionIntersects(frame()))
+        return;
+    constexpr float thickness = VolumeControl::besideStrip;
+    g.setColour(look::colour::active);
+    g.drawRoundedRectangle(frame().toFloat().reduced(thickness / 2), look::size::corner, thickness);
 }
 
 void MixerBoard::resized()
 {
     if (picture != nullptr)
-        picture->setBounds(getLocalBounds().withHeight(TrackStrip::aboveOnlySend - spaceBetween));
+        picture->setBounds(getLocalBounds().withHeight(TrackStrip::aboveOnlySend - spaceUnderPicture));
     placeLinks();
     auto area = getLocalBounds().withTrimmedLeft(namesWidth);
     const auto place = [&area](VolumeControl& control) {
         control.setBounds(area.removeFromLeft(VolumeControl::width));
-        area.removeFromLeft(spaceBetween);
     };
-    for (auto* track : tracks)
-        place(*track);
+    for (int track = 0; track < tracks.size(); ++track) {
+        place(*tracks[track]);
+        if (track % tracksInPattern == tracksInPattern - 1)
+            place(*groups[rowOf(track)]);
+    }
     const auto aboveFader = area.withHeight(TrackStrip::spaceForSends).withTrimmedTop(TrackStrip::aboveOnlySend);
-    wayBack.setBounds(aboveFader.withWidth(VolumeControl::width).reduced(0, 2));
+    wayBack.setBounds(aboveFader.withWidth(VolumeControl::width).reduced(VolumeControl::besideStrip, 2));
     place(master);
 }
 

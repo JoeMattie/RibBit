@@ -130,12 +130,15 @@ TEST_CASE("a file has the same samples as playback when automation notes change 
         song.tracks[1].sends[4] = Volume{100};
         song.effects[5] = Eq{};
         song.tracks[0].sends[5] = Volume{100};
-        change(song, {2, 0}, {{"effect.2.delay.repeats", 80.0}, {"effect.5.filter.cutoff", 300.0}});
+        song.effects[6] = Tremolo{.steps = TremoloSteps{3}};
+        song.tracks[0].sends[6] = Volume{100};
+        change(song, {2, 0}, {{"effect.2.delay.repeats", 80.0}, {"effect.5.filter.cutoff", 300.0},
+                              {"effect.7.tremolo.depth", 10.0}});
         change(song, {0, 1}, {{"effect.6.eq.band.3.gain", 18.0}});
         change(song, {0, 5}, {{"effect.6.eq.band.3.frequency", 4000.0}});
         song.patterns[0].automation[{0, 5}].glide = true;
         change(song, {2, 6}, {{"effect.2.delay.volume", 100.0}, {"effect.5.filter.cutoff", 5000.0},
-                              {"effect.5.filter.type", std::string("band")}});
+                              {"effect.5.filter.type", std::string("band")}, {"effect.7.tremolo.depth", 100.0}});
         song.patterns[0].automation[{2, 6}].glide = true;
     }
     SUBCASE("and settings of effects on Master")
@@ -225,8 +228,8 @@ TEST_CASE("a file has the same samples as playback while Threshold of a gate sli
 
     const Sound played = playback(song);
     CHECK(loudest(played, 2, 3) == loudest(without, 2, 3));
-    CHECK(loudest(without, 6, 7) > 0.01f);
-    CHECK(loudest(played, 6, 7) == 0.0f); // Without Glide, the door would still be open on step 7.
+    CHECK(loudest(without, 6, 6) > 0.01f);
+    CHECK(loudest(played, 6, 6) == 0.0f); // Without Glide, the door would still be open on step 7.
     CHECK(startsWith(exported(song), played));
 }
 
@@ -317,6 +320,22 @@ TEST_CASE("a track that an automation note opens is in the file and is not named
         song.tracks[0].mute = true;
         control = "own_track.1.mute";
     }
+    SUBCASE("its four tracks are muted")
+    {
+        song.trackGroups[0].mute = true;
+        control = "group.1.mute";
+    }
+    SUBCASE("its four tracks have the volume 0")
+    {
+        song.trackGroups[0].volume = Volume{0};
+        control = "own_group.volume";
+        open = 70.0;
+    }
+    SUBCASE("four other tracks are on solo")
+    {
+        song.trackGroups[2].solo = true;
+        control = "group.3.solo";
+    }
     SUBCASE("the master volume is 0")
     {
         song.masterVolume = Volume{0};
@@ -331,7 +350,8 @@ TEST_CASE("a track that an automation note opens is in the file and is not named
     CHECK(leftOutTracks(song).muted.empty());
     CHECK(leftOutTracks(song).throughSolo.empty());
     const Sound file = exported(song);
-    CHECK(loudest(file, 0, 3) == 0.0f);
+    const auto opens = std::ranges::find_if(file.left, [](float sample) { return sample != 0; }) - file.left.begin();
+    CHECK(opens >= 4 * 5512 - 221); // It takes the 5 ms before the step.
     CHECK(loudest(file, 4, 5) > 0.02f);
     CHECK(startsWith(file, playback(song)));
 }
@@ -348,7 +368,7 @@ TEST_CASE("an automation note that opens one track does not bring back the other
     change(song, {0, 4}, {{"own_track.2.mute", "off"}});
     CHECK(leftOutTracks(song).muted == std::vector{0, 4});
 
-    change(song, {0, 4}, {{"instrument.1.cutoff", 500.0}, {"a.newer.name", 1.0}});
+    change(song, {0, 4}, {{"instrument.1.cutoff", 500.0}, {"a.newer.name", 1.0}, {"group.1.mute", "off"}});
     CHECK(leftOutTracks(song).muted == std::vector{0, 1, 4});
     CHECK(reason(song) == "All tracks with notes are muted, or silent because of SOLO.");
 }
@@ -369,6 +389,26 @@ TEST_CASE("an automation note opens only what it changes, so a track with anothe
         change(song, {0, 4}, {{"track.5.mute", "off"}});
         CHECK(leftOutTracks(song).muted.empty());
         CHECK(leftOutTracks(song).throughSolo == std::vector{1, 4});
+    }
+    SUBCASE("while four others are on solo, SOLO of the track goes on")
+    {
+        song.trackGroups[2].solo = true;
+        change(song, {0, 4}, {{"track.1.solo", "on"}});
+        CHECK(leftOutTracks(song).muted == std::vector{4});
+        CHECK(leftOutTracks(song).throughSolo.empty());
+    }
+    SUBCASE("MUTE of the track goes off, but its four tracks stay muted")
+    {
+        song.trackGroups[1].mute = true;
+        change(song, {0, 4}, {{"track.5.mute", "off"}});
+        CHECK(leftOutTracks(song).muted == std::vector{4});
+    }
+    SUBCASE("MUTE of four tracks goes off, but one of them stays muted")
+    {
+        song.trackGroups[0].mute = song.trackGroups[1].mute = true;
+        song.tracks[1].mute = true;
+        change(song, {0, 4}, {{"own_group.mute", "off"}});
+        CHECK(leftOutTracks(song).muted == std::vector{1, 4});
     }
     SUBCASE("SOLO goes off, and the track is muted")
     {

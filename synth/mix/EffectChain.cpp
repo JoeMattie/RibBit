@@ -80,7 +80,7 @@ void EffectChain::letThrough(StereoBlock sound,
         Place& place = places[number];
         isQuiet = isQuiet && place.endsGoingIn.isEmpty();
         place.endsGoingIn.addTo(sound);
-        place.passage.follow(wanted[number], allOfFirstTrack());
+        place.passage.follow(wanted[number], allOfFirstTrack(), stepFrames);
         if (startsAfresh)
             isQuiet = place.passage.arriveInSilence(isQuiet) && !place.isRinging();
         const auto* maximizer = std::get_if<HeardMaximizer>(&wanted[number]);
@@ -265,7 +265,7 @@ void EffectChain::startAfresh(bool ringsBefore)
 
 bool EffectChain::goesBySteps() const
 {
-    return std::ranges::any_of(places, [](const Place& place) { return place.passage.pumper.hasTracks(); });
+    return std::ranges::any_of(places, [](const Place& place) { return place.passage.goesBySteps(); });
 }
 
 bool EffectChain::isRinging() const

@@ -40,6 +40,11 @@ const SettingRule* ruleOfEffect(const ControlName& name)
     return control ? &all[*control] : nullptr;
 }
 
+bool isOfFourTracks(const ControlName& name)
+{
+    return name.owner == ControlName::Owner::trackGroup || name.owner == ControlName::Owner::ownTrackGroup;
+}
+
 const SettingRule* ruleOfMixer(const ControlName& name)
 {
     if (name.isOfEffect())
@@ -53,7 +58,7 @@ const SettingRule* ruleOfMixer(const ControlName& name)
     if (name.owner == ControlName::Owner::master)
         return nullptr;
     if (placeOfSend(name.setting))
-        return &send;
+        return isOfFourTracks(name) ? nullptr : &send;
     return name.setting == mute.id ? &mute : name.setting == solo.id ? &solo : nullptr;
 }
 
@@ -81,6 +86,8 @@ int versionOfControl(std::string_view text)
         const int onMaster = name->owner == Owner::masterEffect ? automatedMasterEffectsVersion : automationVersion;
         return control ? std::max(effectControls()[*control].songVersion, onMaster) : automationVersion;
     }
+    if (name && isOfFourTracks(*name) && ruleOfMixer(*name))
+        return trackGroupsVersion;
     const bool isOfTrack = name && (name->owner == Owner::track || name->owner == Owner::ownTrack);
     return isOfTrack && placeOfSend(name->setting) ? automatedSendsVersion : automationVersion;
 }
