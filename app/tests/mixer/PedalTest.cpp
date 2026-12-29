@@ -4,6 +4,7 @@
 #include "../OtherSkin.h"
 #include "FaderMouse.h"
 #include "MixerRig.h"
+#include "PurpleEdge.h"
 #include "WantsDrawing.h"
 #include "look/Skins.h"
 #include "mixer/pedals/BoardEq.h"
@@ -464,6 +465,48 @@ TEST_CASE("the ring of the keyboard can be seen on dark and on light pedals, in 
                                                            pedal.getPerceivedBrightness()));
             CHECK(difference > 0.4f);
         }
+    }
+}
+
+TEST_CASE("with the edge of a note around it, the ring of the keyboard can still be seen on any pedal, in every skin")
+{
+    const PedalRig rig;
+    const juce::Colour darkGlass{0xff0c3b33}, lightEnamel{0xffe8e0cc};
+    constexpr int pixelsForUnit = 2, width = 60, height = 40; // Pixels on a sharp screen.
+    constexpr int middle = height * pixelsForUnit / 2, endOfRing = 7;
+    const auto draw = [](juce::Colour pedal, mixer::EdgesOnPedal edges) {
+        juce::Image picture{juce::Image::RGB, width * pixelsForUnit, height * pixelsForUnit, true};
+        juce::Graphics g{picture};
+        g.fillAll(pedal);
+        g.addTransform(juce::AffineTransform::scale(pixelsForUnit));
+        mixer::drawEdgesOnPedal(g, {width, height}, edges);
+        return picture;
+    };
+    for (const auto& [name, skin] : look::readyMadeSkins()) {
+        CAPTURE(name.toStdString());
+        const test::SkinForATest inThisSkin{skin};
+        for (const auto& pedal : {darkGlass, lightEnamel}) {
+            CAPTURE(pedal.toString().toStdString());
+            const auto both = draw(pedal, {.hasKeyboard = true, .isInNote = true});
+            const auto alone = draw(pedal, {.hasKeyboard = true});
+            CHECK(test::isNearPurple(both.getPixelAt(1, middle)));
+            float difference = 0;
+            for (int x = 0; x < endOfRing; ++x)
+                if (!test::isNearPurple(both.getPixelAt(x, middle)))
+                    difference = std::max(difference, std::abs(both.getPixelAt(x, middle).getPerceivedBrightness() -
+                                                               pedal.getPerceivedBrightness()));
+            CHECK(difference > 0.4f);
+            for (const auto& picture : {both, alone}) // Words stand right beside it.
+                CHECK(picture.getPixelAt(endOfRing, middle) == pedal);
+        }
+    }
+}
+
+TEST_CASE("every effect with something behind Edit says what a right click there takes out of a note")
+{
+    for (const auto& kind : mixer::effectKinds()) {
+        CAPTURE(std::string{kind.name});
+        CHECK((kind.behindEdit == nullptr) == mixer::controlsBehindEdit(kind.usual).empty());
     }
 }
 
