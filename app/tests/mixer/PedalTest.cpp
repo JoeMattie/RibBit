@@ -1577,12 +1577,12 @@ TEST_CASE("while a song plays, the flaps open as far as Drive with each hit and 
         HotRodRig rig;
         rig.panel->showsLessMovement = [isLess] { return isLess; };
         const auto shut = rig.flapsWith(driveOf(0)), forDrive = rig.flapsWith(driveOf(60));
-        rig.putKicks(8);
+        rig.putKicks(4); // On each beat, at 120 beats per minute.
         CHECK(rig.countAlike(forDrive, 5) == 5); // Nothing plays yet.
         rig.app.workspace.togglePlay();
         rig.playOn(2);
-        CHECK(rig.countAlike(forDrive) >= 6); // Of 40, with two kicks.
-        CHECK(rig.countAlike(shut) >= 12);
+        CHECK(rig.countAlike(forDrive) >= 8); // Of 40, with four kicks.
+        CHECK(rig.countAlike(shut) >= 10);
         rig.app.workspace.togglePlay();
         rig.playOn(2);
         CHECK(rig.countAlike(forDrive, 5) == 5);
@@ -1595,7 +1595,7 @@ TEST_CASE("the flaps stay open while hits come so fast that they would flash")
     const auto open = rig.flapsWith(driveOf(100));
     rig.putKicks(1);
     rig.app.workspace.togglePlay();
-    rig.playOn(4);
+    rig.playOn(8);
     CHECK(rig.countAlike(open) == 40);
 }
 

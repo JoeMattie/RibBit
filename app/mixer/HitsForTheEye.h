@@ -3,16 +3,15 @@
 #include "synth/engine/LiveEngine.h"
 
 #include <array>
-#include <deque>
 #include <optional>
 
 namespace iconsequence::mixer {
 
 // How the hits of a song that go into each effect look on its pedal, such as the flaps of Hot Rod: from 0 for shut to 1
-// for wide open. Each hit opens them at once, and they shut before the next one. When the hits come too fast for the eye,
-// they stay open.
+// for wide open. A hit opens them at once, and 0.3 seconds later they are shut. A sound that goes on holds them open.
+// So do hits that come faster than 3 times a second, because the flaps would flash.
 //
-// A hit is what is about as loud as the loudest of the last seconds, so that a quiet track shows its own as well.
+// How loud a hit is counts beside the loudest of the last seconds, so that a quiet track shows its own as well.
 class HitsForTheEye {
 public:
     using Clock = LiveEngine::Clock;
@@ -27,14 +26,19 @@ public:
     const Shares& shares() const { return shown; }
 
 private:
-    struct Look {
-        Clock::time_point at;
-        Shares hits;
+    struct Flap {
+        void follow(float share, Clock::time_point now);
+        float widthAt(Clock::time_point) const;
+
+        float usual = 0;  // How loud the hits are at the moment, in decibels.
+        float before = 0; // How loud it was at the last look beside that, from 0 to 1.
+        float width = 0;  // While it is open.
+        std::optional<Clock::time_point> lastHit;
+        Clock::time_point openUntil{};
     };
 
-    std::deque<Look> looks; // Those with hits that can still be seen, the oldest first.
+    std::array<Flap, allEffectPlaceCount> flaps;
     std::optional<Clock::time_point> lastLook;
-    Shares usual{}; // How loud the hits are at the moment, in decibels.
     Shares shown{};
 };
 
