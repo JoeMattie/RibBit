@@ -22,9 +22,10 @@ public:
 
     // Call this for each picture, with how loud the sound is that is heard now.
     void follow(const LoudnessIntoPlaces&, Clock::time_point now);
-    void forget(); // For when the song stands still, or when another one has come into view.
+    void forget(); // For when no sound is made, or when another song has come into view.
 
     const Shares& shares() const { return shown; }
+    bool isSounding(size_t place) const; // Also in a short pause, or the flaps would jump in each one.
 
 private:
     struct Flap {
@@ -32,6 +33,7 @@ private:
         float widthAt(Clock::time_point) const;
 
         UsualLoudness usual;
+        std::optional<Clock::time_point> lastSound;
         float before = 0; // How loud it was at the last look beside that, from 0 to 1.
         float width = 0;  // While it is open.
         std::optional<Clock::time_point> lastHit;

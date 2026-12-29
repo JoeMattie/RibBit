@@ -8,6 +8,7 @@ using Seconds = std::chrono::duration<double>;
 
 constexpr float jumpOfHit = 0.25f, goesOnFrom = 0.5f; // As shares of what opens the flaps wide.
 constexpr auto staysOpen = 100ms, shutsWithin = 200ms, fastHitsAreWithin = 333ms;
+constexpr auto longestPause = 1s;
 } // namespace
 
 void HitsForTheEye::follow(const LoudnessIntoPlaces& loudness, Clock::time_point now)
@@ -16,6 +17,8 @@ void HitsForTheEye::follow(const LoudnessIntoPlaces& loudness, Clock::time_point
     lastLook = now;
     for (size_t place = 0; place < loudness.size(); ++place) {
         auto& flap = flaps[place];
+        if (loudness[place] > inaudible)
+            flap.lastSound = now;
         flap.usual.hear(loudness[place], sinceLast);
         flap.follow(flap.usual.shareOf(loudness[place]), now);
         shown[place] = flap.widthAt(now);
@@ -27,6 +30,12 @@ void HitsForTheEye::forget()
     flaps = {};
     lastLook.reset();
     shown = {};
+}
+
+bool HitsForTheEye::isSounding(size_t place) const
+{
+    const auto& lastSound = flaps[place].lastSound;
+    return lastSound && *lastLook - *lastSound < longestPause;
 }
 
 void HitsForTheEye::Flap::follow(float share, Clock::time_point now)

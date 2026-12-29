@@ -6,7 +6,8 @@
 
 namespace iconsequence::mixer {
 
-// How the echoes of each delay light up on its pedal while a song plays, each at the moment one hears it.
+// How the echoes of each delay light up on its pedal, each at the moment one hears it, until the last one has died
+// away.
 //
 // It knows for some seconds what went into the delays. An echo after six steps shines like the sound of six steps ago.
 // As with HitsForTheEye, the hits of a quiet track can be seen as well, and nothing flashes: what is too fast for the
@@ -18,10 +19,12 @@ public:
     // Call this for each picture. `workedOut` comes from LiveEngine::takeIntoDelays(), and the time that the sound
     // takes to the ears from HeardPlayhead.
     void follow(const LoudnessIntoDelays& workedOut, Clock::time_point now, double delaySeconds);
-    void forget(); // For when the song stands still, or when another one has come into view.
+    void forget(); // For when nothing rings any more, or when another song has come into view.
 
     // For the delay in this place, as in filaments().
     EchoLights lightsOf(size_t place, const Delay&, double secondsOfStep) const;
+    // Whether one can still hear an echo of this delay, or will hear one. Call this once for each picture.
+    bool letRing(size_t place, const Delay&, double secondsOfStep);
 
 private:
     struct Look {
@@ -32,9 +35,11 @@ private:
     float lightAgo(size_t place, bool isLeft, double seconds) const;
 
     UntilHeard<LoudnessIntoDelays> waiting;
+    LoudnessIntoDelays heardNow, ringing; // The second falls as fast as the echoes do.
     std::deque<Look> looks; // The oldest first.
     std::array<UsualLoudness, allEffectPlaceCount> usual;
     Clock::time_point lastPicture{};
+    double sincePicture = 0; // In seconds, from the one before.
 };
 
 } // namespace iconsequence::mixer
