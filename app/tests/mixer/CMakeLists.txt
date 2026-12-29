@@ -27,6 +27,7 @@ iconsequence_app_test(mixer SOURCES
     MuteSoloTest.cpp
     PictureTest.cpp
     PointScreenTest.cpp
+    RackColumnsTest.cpp
     ReverbNeedlesTest.cpp
     ReverbViewTest.cpp
     SelectedNoteTest.cpp

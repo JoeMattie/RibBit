@@ -257,7 +257,8 @@ TEST_CASE("pictures of the mixer over a song that plays, with every kind of effe
 
     page.setSize(1280, 800);
     for (const auto& [name, which] :
-         {std::pair{"last", "Show FX 8"}, {"further", "Show FX 6"}, {"middle", "Show FX 4"}}) {
+         {std::pair{"last", "Show FX 8 Shark Bite (Compressor)"}, {"further", "Show FX 6 Hot Toad (Filter)"},
+          {"middle", "Show FX 4 Deep Ocean (Reverb)"}}) {
         test::find<juce::Button>(page, which).onClick(); // They are out of view until then.
         test::letTimeGoBy(300);
         rig.run(test::Rig::framesPerStep);
@@ -428,6 +429,37 @@ TEST_CASE("pictures of the mixer with an amp in the rack and one on Master")
     keepToLookAt(page, "mixer-amp-on-master-1280x800");
 }
 
+TEST_CASE("pictures of the column of FX 1 to 8")
+{
+    AppLook look;
+    test::Rig rig;
+    PageView page{rig.model};
+    REQUIRE(rig.app.workspace.openSong(songToMix()).ok());
+    const int last = firstPlaceOf(Rack::group4) + 3; // It has the longest name.
+    for (const auto& command :
+         {setEffect(0, Tremolo{.isOn = false}), setEffect(1, Compressor{}), setEffect(2, Reverb{}),
+          setEffect(3, Tremolo{}), setEffectAt(last, Eq{}), setMasterEffect(0, Eq{}), setMasterEffect(1, Tremolo{})})
+        REQUIRE(rig.app.workspace.change(command));
+    buttonWithText(page, "Mixer").onClick();
+    test::find<juce::Button>(page, "FX 1-8 rack").onClick();
+    const auto keep = [&](const juce::String& name) {
+        test::letTimeGoBy(300);
+        for (const auto& size : {juce::Point{960, 600}, juce::Point{1280, 800}}) {
+            page.setSize(size.x, size.y);
+            const auto picture = "fx-buttons-" + name + "-" + juce::String(size.x) + "x" + juce::String(size.y);
+            keepToLookAt(page, picture);
+            keepToLookAt(page, picture + "-sharp", 2.0f);
+        }
+    };
+    keep("open");
+    test::find<juce::Button>(page, "Edit Tracks 13-16 FX 4").onClick();
+    test::find<juce::Button>(page, "FX 1-8 rack").onClick();
+    keep("beside-a-large-view");
+    test::find<juce::Button>(page, "Back to all effects").onClick();
+    test::find<juce::Button>(page, "Master rack").onClick();
+    keep("beside-master");
+}
+
 TEST_CASE("a picture of the mixer while a delay is dragged")
 {
     AppLook look;
@@ -538,7 +570,8 @@ TEST_CASE("pictures of the mixer with a gate beside other effects")
     keepToLookAt(pedal, "gate-alone-half-open", 4.0f);
     keepToLookAt(test::find<mixer::EffectCard>(page, "FX 2"), "gate-alone-off", 4.0f);
     keepToLookAt(page, "mixer-gate-sharp-screen", 2.0f);
-    test::find<juce::Button>(page, "Show FX 5").onClick(); // The reverb is out of view until then.
+    // The reverb is out of view until then.
+    test::find<juce::Button>(page, "Show FX 5 Deep Ocean (Reverb)").onClick();
     test::letTimeGoBy(300);
     keepToLookAt(page, "mixer-gate-beside-a-reverb-1280x800");
 }

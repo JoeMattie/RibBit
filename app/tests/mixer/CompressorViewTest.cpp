@@ -263,13 +263,14 @@ TEST_CASE("the shelf still slides below the large view, and the name of the effe
     REQUIRE(shelf.canSlide());
     for (const int place : CompressorRig::all) {
         CAPTURE(place);
-        CHECK(test::find<juce::Button>(rig.board(), "Show FX " + juce::String(place)).isVisible() == (place == 4));
+        CHECK(rig.inColumn("FX " + juce::String(place)).isVisible() == (place == 4));
     }
-    auto& name = test::find<juce::Button>(rig.board(), "Show FX 4");
-    CHECK(name.getY() > rig.picture()->getBottom());
-    const auto& send = rig.send(1, 4);
-    CHECK(std::abs(name.getBounds().getCentreY() -
-                   rig.board().getLocalArea(&send, send.getLocalBounds()).getCentreY()) <= 2);
+    const auto rowOf = [&rig](const juce::Component& part) {
+        return rig.board().getLocalArea(&part, part.getLocalBounds()).getVerticalRange();
+    };
+    auto& name = rig.inColumn("FX 4");
+    CHECK(rowOf(name).getStart() > rig.picture()->getBottom());
+    CHECK(rowOf(name) == rowOf(rig.send(1, 4)));
 
     shelf.slideTo(0);
     REQUIRE(shelf.position() == 0);

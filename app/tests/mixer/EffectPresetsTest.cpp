@@ -321,7 +321,7 @@ TEST_CASE("the open list goes along to the next effect, and closes where it woul
     }
     SUBCASE("a name beside the sends")
     {
-        rig.press("Show FX 2");
+        rig.press("Show FX 2 Hot Toad (Filter)");
         CHECK_FALSE(rig.isListOpen());
         CHECK(rig.shown() == "FX 2 Filter");
     }
