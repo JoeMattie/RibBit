@@ -71,8 +71,8 @@ TEST_CASE("a delay from the mixer sounds in the exported file, and just the same
     Mixed rig{oneShortNote()};
     rig.press(rig.page(), "Mixer");
     rig.set("Track 1 send to FX 1", 80);
-    rig.set("FX 1 Delay Left", 6);
-    rig.set("FX 1 Delay Right", 8);
+    rig.set("FX 1 Delay Left", EchoSteps{6}.place());
+    rig.set("FX 1 Delay Right", EchoSteps{8}.place());
     rig.set("FX 1 Delay Repeats", 50);
     rig.press(rig.page(), "Mixer");
     rig.exportTo(rig.wav);
