@@ -18,7 +18,9 @@ public:
     /// The share of each track that goes through, from 0 to 1.
     using Amounts = std::array<HeardValue, trackCount>;
 
+    /// For tracks, where a person sees fullLevel as 0 dB.
     explicit TubeDriveEffect(double sampleRateToUse);
+    TubeDriveEffect(double sampleRateToUse, float levelOfZero);
 
     /// Counts for what comes next. It moves there without a click. A new TubeDriveEffect starts there at once.
     void follow(const HeardTubeDrive& drive, const Amounts& amounts);

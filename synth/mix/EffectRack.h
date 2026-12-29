@@ -50,13 +50,13 @@ public:
         double stepFrames,
         WatchedPlaces* watchedReverbs = nullptr);
 
-    /// Ends what still sounds in here with a short fade. This end keeps the master volume that it had, and comes from
-    /// addEndsTo(). What begins now sounds the same each time, also in an export.
-    void end(float masterGain);
+    /// Ends what still sounds in here with a short fade, and adds that end to `last`, which is shortFadeFrames() long.
+    /// False when there is none. What begins now sounds the same each time, also in an export.
+    bool end(StereoBlock last);
 
-    /// The same, because another song is opened. The next block starts with its settings instead of moving there.
-    void leaveSong(float masterGain);
-    void addEndsTo(StereoBlock out) { endsAfterMaster.addTo(out); }
+    /// The same, because another song is opened. The next block starts with its settings instead of moving there. The
+    /// tracks of the song before are as much quieter from now on as `masterGain` says.
+    bool leaveSong(StereoBlock last, float masterGain);
 
     /// The next block has its sends and amounts at once, because the song starts again and no track sounds. The
     /// compressors begin anew with it. What rings goes on, and no amount jumps in what it goes through, or that would
@@ -72,15 +72,23 @@ public:
     /// The same, and each compressor and pumper has let go completely. That can take longer than the last sound.
     bool isAtRest() const;
 
-private:
     /// What the tracks go through in one place. When another kind of effect comes there, they still take a moment to
-    /// leave the one before.
+    /// leave the one before. An EffectChain has the same, for one sound instead of the tracks.
     struct Passage {
         explicit Passage(double sampleRate)
             : filter(sampleRate)
             , eq(sampleRate)
             , compressor(sampleRate)
             , tubeDrive(sampleRate)
+            , pumper(sampleRate)
+        {
+        }
+        /// `zeroDecibels` is the level that a person sees as 0 dB. For tracks, it is fullLevel.
+        Passage(double sampleRate, float zeroDecibels)
+            : filter(sampleRate)
+            , eq(sampleRate)
+            , compressor(sampleRate, zeroDecibels)
+            , tubeDrive(sampleRate, zeroDecibels)
             , pumper(sampleRate)
         {
         }
@@ -95,6 +103,8 @@ private:
             Squash* shown = nullptr,
             WatchedCompressor* watchedCompressor = nullptr);
         void turnDown(float gain);
+        /// Nothing of what has gone through rings on. A compressor goes on squashing as it does.
+        void forgetSound();
         void beginSteps() { eq.beginSteps(); }
         /// A compressor and a pumper hold no sound.
         bool isSilent() const { return filter.isSilent() && eq.isSilent() && tubeDrive.isSilent(); }
@@ -107,6 +117,7 @@ private:
         PumperEffect pumper;
     };
 
+private:
     struct Place {
         explicit Place(double sampleRate)
             : delay(sampleRate), reverb(sampleRate), passage(sampleRate), passageOfSongBefore(sampleRate)
@@ -148,7 +159,6 @@ private:
     std::vector<float> ending;
     std::vector<float> silence;
     Leftovers leftovers;
-    Leftovers endsAfterMaster;
 };
 
 } // namespace iconsequence

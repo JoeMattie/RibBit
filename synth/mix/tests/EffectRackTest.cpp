@@ -1,6 +1,7 @@
 #include "synth/mix/EffectRack.h"
 
 #include "synth/mix/Headroom.h"
+#include "synth/mix/ShortFade.h"
 
 #include <doctest/doctest.h>
 
@@ -25,7 +26,12 @@ struct Rack {
     {
         song.effects.fill(NoEffect{});
         song.effects[0] = oneStep;
+        ends.prepare(shortFadeFrames(sampleRate));
     }
+
+    /// The end is heard with the next blocks.
+    void end() { rack.end(ends.roomForAnother()); }
+    void leaveSong() { rack.leaveSong(ends.roomForAnother(), 1); }
 
     /// What comes back on the left side.
     std::vector<float> play(int frames, bool isSounding = true)
@@ -46,7 +52,7 @@ struct Rack {
         std::vector<float> outLeft(tracks[0].left.size());
         std::vector<float> outRight(outLeft.size());
         rack.addTo({outLeft, outRight}, tracks, wanted, step, screen);
-        rack.addEndsTo({outLeft, outRight});
+        ends.addTo({outLeft, outRight});
         for (const auto& side : {outLeft, outRight})
             for (const float sample : side)
                 loudest = std::max(loudest, std::abs(sample));
@@ -61,6 +67,7 @@ struct Rack {
     static constexpr int blockFrames = 100;
     Song song;
     EffectRack rack{sampleRate, blockFrames};
+    Leftovers ends;
     TrackBuffers buffers{blockFrames};
     WatchedPlaces* screen = nullptr;
     float loudest = 0; ///< On both sides, of all that came back.
@@ -196,8 +203,8 @@ TEST_CASE("an effect that is taken out or ended fades in 5 ms and leaves nothing
         rack.song.effects[0] = NoEffect{};
         isGone = true;
     }
-    SUBCASE("ended") { rack.rack.end(1); }
-    SUBCASE("another song is opened") { rack.rack.leaveSong(1); }
+    SUBCASE("ended") { rack.end(); }
+    SUBCASE("another song is opened") { rack.leaveSong(); }
 
     const auto after = rack.play(step - 100);
     CHECK(after[0] > 0.9f);
@@ -265,7 +272,7 @@ TEST_CASE("a sound that goes on over an end comes back without a jump at its sta
         .highCut = HighCut{HighCut::highest},
         .volume = Volume{100}};
     rack.level();
-    rack.rack.end(1);
+    rack.end();
     CHECK(steepest(rack.play(4 * step)) < 0.01f);
 }
 
@@ -274,7 +281,7 @@ TEST_CASE("another song starts with its sends in place, and a changed song moves
     Rack rack;
     rack.song.tracks[0].sends[0] = Volume{100};
     rack.level();
-    rack.rack.leaveSong(1);
+    rack.leaveSong();
     rack.song.tracks[0].sends[0] = Volume{0};
     rack.song.tracks[1].sends[0] = Volume{100};
     const auto opened = rack.play(2 * step);
@@ -353,7 +360,6 @@ TEST_CASE("effects come and go while automation slides them just as they do at r
             std::vector<float> left(Rack::blockFrames);
             std::vector<float> right(Rack::blockFrames);
             rack.rack.addTo({left, right}, tracks, wanted, 700);
-            rack.rack.addEndsTo({left, right});
             heard.insert(heard.end(), left.begin(), left.end());
         }
         return heard;
@@ -394,8 +400,8 @@ TEST_CASE("a reverb that is taken out or ended fades in 5 ms and leaves nothing 
     rack.play(step);
     SUBCASE("taken out") { rack.song.effects[0] = NoEffect{}; }
     SUBCASE("a delay instead") { rack.song.effects[0] = oneStep; }
-    SUBCASE("ended") { rack.rack.end(1); }
-    SUBCASE("another song is opened") { rack.rack.leaveSong(1); }
+    SUBCASE("ended") { rack.end(); }
+    SUBCASE("another song is opened") { rack.leaveSong(); }
     const auto after = rack.play(step - 100, false);
     CHECK_FALSE(isAllZero({after.begin(), after.begin() + 100}));
     CHECK(isAllZero({after.begin() + 250, after.end()}));
@@ -617,6 +623,8 @@ TEST_CASE("the screen gets how loud each of two reverbs is by itself, until its 
 TEST_CASE("another song has new compressors")
 {
     SlowCompressor one(NoEffect{});
-    one.rack.leaveSong(1);
+    std::vector<float> left(static_cast<std::size_t>(shortFadeFrames(sampleRate)));
+    std::vector<float> right(left.size());
+    one.rack.leaveSong({left, right}, 1);
     CHECK(one.isLikeNew());
 }

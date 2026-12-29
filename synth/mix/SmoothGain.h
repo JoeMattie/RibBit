@@ -39,6 +39,14 @@ public:
             moveTo(wanted.now, frames);
     }
 
+    /// All of it is this much lower from now on, also where it is going.
+    void turnDown(float by)
+    {
+        current *= by;
+        aim *= by;
+        step *= by;
+    }
+
     /// Is at once where it was going.
     void arrive() { jumpTo(aim); }
 

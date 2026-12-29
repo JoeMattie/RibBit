@@ -20,6 +20,8 @@ inline constexpr int automatedBandsVersion = 19;
 inline constexpr int pumperVersion = 20;
 /// The same for a tube drive.
 inline constexpr int tubeDriveVersion = 21;
+/// The same for a maximizer. It came together with the effects on Master, where alone it can stand.
+inline constexpr int maximizerVersion = 22;
 
 /// How Glide gets a setting to its new value.
 enum class SlideBy {
@@ -53,7 +55,7 @@ struct EffectControl {
     std::optional<int> from(const ControlValue& stored) const;
 };
 
-inline constexpr std::size_t effectControlCount = 54;
+inline constexpr std::size_t effectControlCount = 58;
 
 /// The settings of each kind in the order that they have on screen.
 std::span<const EffectControl, effectControlCount> effectControls();

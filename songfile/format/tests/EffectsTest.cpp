@@ -556,6 +556,139 @@ TEST_CASE("the bands of an EQ that another program has written wrong are repaire
     check(band, ",\n          7", "FX 8, band 5: all of it", usualLast);
 }
 
+TEST_CASE("a song with effects on Master opens, and is written back as it is")
+{
+    const std::string text = test::songWithMasterEffects();
+    const OpenedSong song = opened(text);
+    CHECK_FALSE(song.report.keepOriginal());
+    CHECK(withoutAppVersion(textOfSong(song.song)) == withoutAppVersion(text));
+
+    Song expected = opened(test::songWithEffects()).song;
+    expected.masterEffects[1] = TrackFilter{TrackFilter::Type::high, Cutoff{45}, Resonance{12}};
+    expected.masterEffects[3] =
+        Delay{EchoSteps{3}, EchoSteps{5}, Repeats{25}, HighCut{4321}, Volume{19}, false};
+    CHECK(song.song == expected);
+}
+
+TEST_CASE("only a song with an effect on Master gets the number for it, and without it the file is as before")
+{
+    CHECK(masterEffectsVersion > songFile.laterSpeedVersion);
+    CHECK(songFile.version >= masterEffectsVersion);
+    const Song before = opened(test::sampleSong()).song;
+    Song song = before;
+    song.masterEffects[2] = Compressor{.isOn = false};
+    const std::string text = textOfSong(song);
+    CHECK(has(text, numbered(masterEffectsVersion) + ","));
+    CHECK(has(text, "\"oldestReader\": 2,"));
+    const OpenedSong again = opened(text);
+    CHECK_FALSE(again.report.keepOriginal());
+    CHECK(again.song == song);
+    song.masterEffects[2] = NoEffect{};
+    CHECK(textOfSong(song) == textOfSong(before));
+}
+
+TEST_CASE("an effect of a later version leaves its place on Master empty, and the file stays as it is")
+{
+    const std::string known =
+        with(test::songWithMasterEffects(), numbered(masterEffectsVersion), numbered(songFile.version + 1));
+    const OpenedSong song = opened(with(known, "\"kind\": \"filter\"", "\"kind\": \"shimmer\""));
+    CHECK(song.song.masterEffects[1] == Effect{NoEffect{}});
+    CHECK(song.song.masterEffects[3] == opened(known).song.masterEffects[3]);
+    CHECK(song.report.losesParts);
+    CHECK(song.report.keepOriginal());
+    CHECK(song.report.repairs.empty());
+    CHECK(song.report.newerParts.kept() == Lines{"Master FX 2: shimmer"});
+}
+
+TEST_CASE("effects on Master that another program has written wrong are repaired")
+{
+    const std::string text = test::songWithMasterEffects();
+    const auto repairsOf = [](const OpenedSong& song) { return song.report.repairs.kept(); };
+    const std::string filterIn = "\"place\": 2,\n        \"kind\": \"filter\"";
+
+    const OpenedSong places = opened(with(text, filterIn, "\"place\": 5,\n        \"kind\": \"filter\""));
+    CHECK(places.song.masterEffects[1] == Effect{NoEffect{}});
+    CHECK(places.song.masterEffects[3] == opened(text).song.masterEffects[3]);
+    CHECK(places.song.effects == opened(text).song.effects);
+    CHECK(repairsOf(places) == Lines{"Left out: 1 effect without a valid place of its own"});
+
+    const OpenedSong setting = opened(with(text, "\"cutoff\": 45", "\"cutoff\": 4"));
+    CHECK(std::get<TrackFilter>(setting.song.masterEffects[1]).cutoff == Cutoff{Cutoff::lowest});
+    CHECK(repairsOf(setting) == Lines{"Master FX 2: cutoff"});
+
+    const OpenedSong noList = opened(with(test::sampleSong(), "\"master\": {", "\"master\": {\n    \"effects\": 5,"));
+    CHECK(noList.song.masterEffects == ChainPlaces{});
+    CHECK(repairsOf(noList) == Lines{"The master: effects"});
+}
+
+TEST_CASE("a song with a maximizer on Master opens, and is written back as it is")
+{
+    const std::string text = test::songWithMaximizer();
+    const OpenedSong song = opened(text);
+    CHECK_FALSE(song.report.keepOriginal());
+    CHECK(withoutAppVersion(textOfSong(song.song)) == withoutAppVersion(text));
+    CHECK(song.song.masterEffects[0]
+        == Effect{Maximizer{MaximizerLoudness{19}, MaximizerCeiling{-6}, MaximizerRelease{234}, false}});
+    CHECK(songFile.version >= maximizerVersion);
+    CHECK(maximizerVersion >= masterEffectsVersion); // Or a song with one would not say that it has it.
+}
+
+TEST_CASE("each half decibel of a maximizer comes back from the file as it was")
+{
+    Song song = opened(test::songWithMaximizer()).song;
+    for (int half = MaximizerLoudness::lowest; half <= MaximizerLoudness::highest; ++half) {
+        song.masterEffects[0] =
+            Maximizer{.loudness = MaximizerLoudness{half}, .ceiling = MaximizerCeiling::clamped(-half)};
+        const OpenedSong again = opened(textOfSong(song));
+        CHECK_FALSE(again.report.keepOriginal());
+        CHECK(again.song == song);
+    }
+}
+
+TEST_CASE("the settings of a maximizer that another program has written wrong or left out are repaired")
+{
+    const Maximizer good = std::get<Maximizer>(opened(test::songWithMaximizer()).song.masterEffects[0]);
+    const auto check = [&](const std::string& right, const std::string& wrong, const Lines& repairs,
+                           const std::function<void(Maximizer&)>& change) {
+        CAPTURE(right);
+        CAPTURE(wrong);
+        const OpenedSong song = opened(with(test::songWithMaximizer(), right, wrong));
+        Maximizer expected = good;
+        change(expected);
+        CHECK(song.song.masterEffects[0] == Effect{expected});
+        CHECK(song.report.repairs.kept() == repairs);
+    };
+    const Maximizer usual;
+    const auto loudness = [](int halves) {
+        return [halves](Maximizer& maximizer) { maximizer.loudness = MaximizerLoudness{halves}; };
+    };
+    check("\"loudness\": 9.5", "\"loudness\": 24.5", {"Master FX 1: loudness"}, loudness(48));
+    check("\"loudness\": 9.5", "\"loudness\": -1", {"Master FX 1: loudness"}, loudness(0));
+    check("\"loudness\": 9.5", "\"loudness\": 9.6", {"Master FX 1: loudness"}, loudness(19));
+    check("\"loudness\": 9.5,", "", {"Master FX 1: loudness missing"}, loudness(usual.loudness.value()));
+    check("\"ceiling\": -3.0", "\"ceiling\": 0", {"Master FX 1: ceiling"},
+        [](Maximizer& maximizer) { maximizer.ceiling = MaximizerCeiling{-2}; });
+    check("\"ceiling\": -3.0,", "", {"Master FX 1: ceiling missing"},
+        [&](Maximizer& maximizer) { maximizer.ceiling = usual.ceiling; });
+    check("\"release_ms\": 234", "\"release_ms\": 1e300", {"Master FX 1: release_ms"},
+        [](Maximizer& maximizer) { maximizer.release = MaximizerRelease{1000}; });
+    check("\"release_ms\": 234", "\"release_ms\": \"slow\"", {"Master FX 1: release_ms"},
+        [&](Maximizer& maximizer) { maximizer.release = usual.release; });
+    const std::string kind = "\"kind\": \"maximizer\",\n        \"on\": ";
+    check(kind + "false", kind + "0", {"Master FX 1: on"}, [](Maximizer& maximizer) { maximizer.isOn = true; });
+}
+
+TEST_CASE("a maximizer in FX 1 to 8 leaves its place empty, and the file stays as it is")
+{
+    const std::string text =
+        with(with(test::songWithPumper(), "\"kind\": \"pumper\"", "\"kind\": \"maximizer\""), "\"sync\": false,", "");
+    const OpenedSong song = opened(text);
+    CHECK(song.song.effects[7] == Effect{NoEffect{}});
+    CHECK(song.report.losesParts);
+    CHECK(song.report.keepOriginal());
+    CHECK(textOfSong(song.song).find("maximizer") == std::string::npos);
+}
+
 TEST_CASE("a song with a tube drive opens, and is written back as it is")
 {
     const std::string text = test::songWithTubeDrive();

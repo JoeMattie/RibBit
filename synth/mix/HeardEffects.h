@@ -66,7 +66,7 @@ struct HeardEq {
 };
 
 struct HeardCompressor {
-    HeardValue threshold; ///< In decibels. At 0, a sound reaches fullLevel.
+    HeardValue threshold; ///< In decibels. At 0, a sound on a track reaches fullLevel.
     HeardValue ratio;     ///< At 4, a quarter of the decibels over the threshold is left. At 1, all of them.
     HeardValue attack;    ///< In milliseconds. After this time, it has gone about two thirds of the way.
     HeardValue release;   ///< The same for the way back.
@@ -120,13 +120,29 @@ struct HeardGate {
 };
 
 using HeardEffect = std::variant<NoEffect, HeardDelay, HeardReverb, HeardFilter, HeardEq, HeardCompressor,
-    HeardTubeDrive, HeardPumper>;
+    HeardTubeDrive, HeardPumper, HeardMaximizer>;
+
+/// Not for an effect that is off, and not for an empty place.
+inline bool isSwitchedOn(const HeardEffect& effect)
+{
+    return std::visit([]([[maybe_unused]] const auto& kind) { return kind.isOn; }, effect); // NoEffect needs no object.
+}
+
+/// Whether it turns down what goes through it, and has a picture of that.
+inline bool squashes(const HeardEffect& effect)
+{
+    return std::holds_alternative<HeardCompressor>(effect) || std::holds_alternative<HeardPumper>(effect)
+        || std::holds_alternative<HeardMaximizer>(effect);
+}
 
 /// Everything that the rack goes by.
 struct HeardRack {
     std::array<HeardEffect, effectPlaceCount> effects;
     std::array<std::array<HeardValue, effectPlaceCount>, trackCount> sends; ///< What each track sends to each place.
 };
+
+/// Everything that an EffectChain goes by.
+using HeardChain = std::array<HeardEffect, chainPlaceCount>;
 
 /// Sets the one with this place in effectControls(). Does nothing when the effect is of another kind.
 void writeToEffect(HeardEffect& effect, std::size_t control, HeardValue value);
@@ -143,5 +159,6 @@ HeardGate asHeard(const Gate& gate);
 
 /// As the song has it, without any automation. Safe on the sound thread.
 HeardRack rackOf(const Song& song);
+HeardChain chainOf(const ChainPlaces& effects);
 
 } // namespace iconsequence

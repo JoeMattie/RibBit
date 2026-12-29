@@ -6,15 +6,15 @@
 
 namespace iconsequence::mixer {
 
-// One place of the rack: what stands there with its settings, or a large plus to put an effect there.
+// One place of the rack: what stands there with its settings, or a large plus to put an effect there. Or one of Master,
+// which stands on the shelf only while there is an effect in it.
 //
 // An effect that has a large view has the button Edit. A box stands alone beside that view, and the button leads back.
 // When an automation note changes what only the large view shows, Edit has the edge for that.
 // On a pedal, Edit is a hatch and the glass does the same, and both show that the view is open.
 class EffectCard final : public juce::Component, public juce::SettableTooltipClient {
 public:
-    // The number counts from 1, as on screen.
-    explicit EffectCard(int number);
+    explicit EffectCard(int place); // As in PlaceOfEffect.h.
 
     void show(const Effect&);
     bool hasRadar() const { return std::holds_alternative<Compressor>(shown); }
@@ -63,16 +63,16 @@ private:
 
     bool isEmpty() const { return kindOf(shown) == nullptr; }
     bool hasLargeView() const { return !isEmpty() && kindOf(shown)->makeLargeView != nullptr; }
-    void openListOfKinds();
     void changeKind();
     void nameEdit();
     void paintPedal(juce::Graphics&);
 
+    const bool isMaster;
     Effect shown;
     SoundNow sound;
     juce::OwnedArray<EffectControls> controls; // As in effectKinds().
-    std::shared_ptr<const PedalDesign> pedal; // Null while a box stands here, or nothing.
-    FootSwitch on{onButton().text, onButton().explanation};
+    std::shared_ptr<const PedalDesign> pedal;  // Null while a box stands here, or nothing.
+    FootSwitch on;
     bool isLargeViewOpen = false;
     bool isEditInNote = false;
     EditButton edit;

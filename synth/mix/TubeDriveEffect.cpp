@@ -36,8 +36,10 @@ bool hasSound(const StereoBlock& track)
 
 } // namespace
 
-TubeDriveEffect::TubeDriveEffect(double sampleRateToUse)
-    : moveFrames(static_cast<int>(moveSeconds * sampleRateToUse)), full(fullLevel), rates(sampleRateToUse)
+TubeDriveEffect::TubeDriveEffect(double sampleRateToUse) : TubeDriveEffect(sampleRateToUse, fullLevel) {}
+
+TubeDriveEffect::TubeDriveEffect(double sampleRateToUse, float levelOfZero)
+    : moveFrames(static_cast<int>(moveSeconds * sampleRateToUse)), full(levelOfZero), rates(sampleRateToUse)
 {
     drive.jumpTo(settings.drive.now);
     tone.jumpTo(settings.tone.now);

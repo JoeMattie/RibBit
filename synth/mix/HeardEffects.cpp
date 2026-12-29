@@ -26,6 +26,11 @@ NoEffect asHeard(const NoEffect& nothing)
     return nothing;
 }
 
+HeardEffect heardKind(const Effect& effect)
+{
+    return std::visit([](const auto& kind) { return HeardEffect(asHeard(kind)); }, effect);
+}
+
 template <typename Kind, typename Value>
 Kind kindWith(Value Kind::*);
 template <typename Kind, typename Value>
@@ -108,6 +113,10 @@ constexpr std::array<void (*)(HeardEffect&, HeardValue), effectControlCount> wri
     write<&HeardPumper::release>,
     write<&HeardPumper::shape>,
     write<&HeardPumper::shift>,
+    write<&HeardMaximizer::isOn>,
+    write<&HeardMaximizer::loudness, 2>,
+    write<&HeardMaximizer::ceiling, 2>,
+    write<&HeardMaximizer::release>,
 };
 
 } // namespace
@@ -211,12 +220,17 @@ HeardGate asHeard(const Gate& gate)
 HeardRack rackOf(const Song& song)
 {
     HeardRack rack;
-    std::ranges::transform(song.effects, rack.effects.begin(), [](const Effect& effect) {
-        return std::visit([](const auto& kind) { return HeardEffect(asHeard(kind)); }, effect);
-    });
+    std::ranges::transform(song.effects, rack.effects.begin(), heardKind);
     for (std::size_t track = 0; track < rack.sends.size(); ++track)
         std::ranges::transform(song.tracks[track].sends, rack.sends[track].begin(), valueOf<Volume>);
     return rack;
+}
+
+HeardChain chainOf(const ChainPlaces& effects)
+{
+    HeardChain chain;
+    std::ranges::transform(effects, chain.begin(), heardKind);
+    return chain;
 }
 
 } // namespace iconsequence
