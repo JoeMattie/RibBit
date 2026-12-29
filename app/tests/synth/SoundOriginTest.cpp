@@ -432,18 +432,21 @@ TEST_CASE("while several own sounds have the noted name, a song keeps its note u
     const auto file = rig.file();
     REQUIRE(rig.own.save({tuned("Snare", 1), "Pads"}).ok());
     rig.open(file);
-    CHECK(rig.file() == file);
     rig.change(4);
     CHECK(rig.changeAndSave(5)); // Nobody answers.
     const auto after = rig.file();
     CHECK(after.find("\"own\"") != std::string::npos);
-    SUBCASE("then there is only one again")
+    CHECK(after.find("\"state\": \"several\"") != std::string::npos);
+    SUBCASE("then there is only one again, and nobody knows whether it is the right one")
     {
         REQUIRE(rig.own.remove({"Snare", "Pads"}).ok());
         rig.settle();
         rig.open(after);
+        CHECK(rig.changeAndSave(6));
+        CHECK(rig.kept() == "Snare in Drums 1");
+        rig.choose("Snare", drums);
+        CHECK_FALSE(rig.notesState());
         CHECK_FALSE(rig.changeAndSave(6));
-        CHECK(rig.kept() == "Snare in Drums 6");
     }
     SUBCASE("somebody chooses one of Defaults")
     {
@@ -453,6 +456,35 @@ TEST_CASE("while several own sounds have the noted name, a song keeps its note u
         rig.settle();
         CHECK(rig.file() == after);
     }
+}
+
+TEST_CASE("Save asks when the right one of several own sounds with the name went away while the song was closed")
+{
+    OriginRig rig;
+    rig.choose("Snare", drums);
+    auto file = rig.file();
+    REQUIRE(rig.own.save({tuned("Snare", 1), "Pads"}).ok());
+    rig.settle();
+    SUBCASE("saved with a change")
+    {
+        rig.change(3);
+        file = rig.file();
+    }
+    SUBCASE("saved without one")
+    {
+        file = rig.file();
+    }
+    SUBCASE("it had changed before, and nobody chose a sound since")
+    {
+        REQUIRE(rig.own.replace(rig.presets.ownNumber({"Snare", "Drums"}), {tuned("Snare", 4), "Drums"}).ok());
+        rig.open(file);
+        file = rig.file();
+    }
+    REQUIRE(rig.own.remove({"Snare", "Drums"}).ok());
+    rig.settle();
+    rig.open(file);
+    CHECK(rig.changeAndSave(5));
+    CHECK(rig.kept() == "Snare in Pads 1");
 }
 
 TEST_CASE("a song does not keep the noted name when the sound that it seemed to mean has lost it")

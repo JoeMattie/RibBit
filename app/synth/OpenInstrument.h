@@ -351,8 +351,9 @@ private:
     struct Origin {
         SoundId sound; // SoundId{} is one of Defaults, or none.
         bool isSure;
-        // What the file of the song says, while no sound is there that it can mean, or more than one. In the first case
-        // the instrument belongs to none. The file keeps it until somebody chooses something for the instrument.
+        // What the file of the song says, while no sound is there that it can mean, or nobody can tell which one it
+        // means. In the first case the instrument belongs to none. The file keeps it until somebody chooses something
+        // for the instrument.
         std::optional<SoundOrigin> asRead{};
         bool canStillCome = false; // Until somebody changes the sounds here. One that comes after that is another one.
     };
@@ -368,6 +369,7 @@ private:
     void takeOver(const Instrument& copied); // Where it belongs, and its versions.
     void lookAtInstruments();
     void lookAtOriginsIn(const Song&); // As its file gave them.
+    std::vector<PresetList::Entry> ownNamed(const std::string&) const;
     Origin originFrom(const SoundOrigin& inFile, const Instrument&, const Song&) const;
     SoundOrigin originForFile(const Instrument&, const Song&) const;
     // Empty when the instrument has the settings of that state itself.

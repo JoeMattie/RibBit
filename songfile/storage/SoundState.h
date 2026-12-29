@@ -4,6 +4,7 @@
 #include "songfile/format/SoundRules.h"
 
 #include <string>
+#include <string_view>
 
 namespace iconsequence {
 
@@ -13,5 +14,9 @@ namespace iconsequence {
 /// when it leaves it out, so a later app that knows more settings finds the same text for the same sound. Songs have
 /// this text, so never change what it is made of: Save would ask once more in each of them.
 std::string stateOf(const Instrument& sound, const SoundRules& rules);
+
+/// Stands in a song in place of a state, when several own sounds had the name as it was saved. Later, nobody can tell
+/// whether the right one of them is still there. No sound has this state.
+inline constexpr std::string_view oneOfSeveral = "several";
 
 } // namespace iconsequence

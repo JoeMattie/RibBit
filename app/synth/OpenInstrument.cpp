@@ -1289,6 +1289,13 @@ const Instrument* OpenInstrument::keptSound(const SoundId& id, const Song& song)
     return own ? own->sound : nullptr;
 }
 
+std::vector<PresetList::Entry> OpenInstrument::ownNamed(const std::string& name) const
+{
+    auto named = allPresets.allNamed(name);
+    std::erase_if(named, [](const PresetList::Entry& entry) { return !entry.isOwn(); });
+    return named;
+}
+
 OpenInstrument::Origin OpenInstrument::originFrom(const SoundOrigin& inFile, const Instrument& instrument,
                                                   const Song& song) const
 {
@@ -1299,19 +1306,19 @@ OpenInstrument::Origin OpenInstrument::originFrom(const SoundOrigin& inFile, con
         const auto kept = std::ranges::find(song.savedSounds, inFile.name, &Instrument::name);
         return kept == song.savedSounds.end() ? missing : Origin{.sound = kept->sound, .isSure = true};
     }
-    auto named = allPresets.allNamed(inFile.name);
-    std::erase_if(named, [](const PresetList::Entry& entry) { return !entry.isOwn(); });
+    const auto named = ownNamed(inFile.name);
     if (named.empty()) {
         missing.canStillCome = true; // The app reads the person's sounds while a song is opened.
         return missing;
     }
-    // The file names no folder, because people give songs to others. So of several with the name, none is sure. The one
-    // with these settings can be another one, when the right one has changed since.
+    // The file names no folder, because people give songs to others. So of several with the name, none is sure, and
+    // neither is the last one that is left of them. The one with these settings can be another one, when the right one
+    // has changed since.
     const auto fits = [&](const PresetList::Entry& entry) { return haveSameSettings(instrument, *entry.sound); };
     const auto best = std::ranges::find_if(named, fits);
     const auto id = (best == named.end() ? named.front() : *best).id;
-    return named.size() == 1 ? Origin{.sound = id, .isSure = true}
-                             : Origin{.sound = id, .isSure = false, .asRead = inFile};
+    return named.size() == 1 && inFile.state != oneOfSeveral ? Origin{.sound = id, .isSure = true}
+                                                             : Origin{.sound = id, .isSure = false, .asRead = inFile};
 }
 
 SoundOrigin OpenInstrument::originForFile(const Instrument& instrument, const Song& song) const
@@ -1327,7 +1334,7 @@ SoundOrigin OpenInstrument::originForFile(const Instrument& instrument, const So
             return now;
         now.place = known->asRead->place;
         now.name = known->asRead->name;
-        now.state = stateAsRead(instrument, known->asRead->state);
+        now.state = known->isSure ? stateAsRead(instrument, known->asRead->state) : std::string{oneOfSeveral};
         return now;
     }
     if (!known->isSure)
@@ -1337,8 +1344,9 @@ SoundOrigin OpenInstrument::originForFile(const Instrument& instrument, const So
         return now;
     now.place = std::holds_alternative<Identity>(known->sound) ? SoundOrigin::Place::song : SoundOrigin::Place::own;
     now.name = kept->name;
-    // Otherwise somebody else has changed the sound, and Save has to ask after opening too.
-    if (isVersionOf(instrument, *kept))
+    if (now.place == SoundOrigin::Place::own && ownNamed(now.name).size() > 1)
+        now.state = oneOfSeveral;
+    else if (isVersionOf(instrument, *kept)) // Or somebody else has changed the sound, and Save has to ask later too.
         now.state = stateForFile(instrument, *kept);
     return now;
 }
