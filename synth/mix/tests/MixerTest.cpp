@@ -414,7 +414,7 @@ TEST_CASE("the level of four tracks is that of their sum, after their volume and
 
 TEST_CASE("the level of four tracks with effects is that of what comes out of them, and the tracks keep their own")
 {
-    const auto levelsWith = [](const ChainPlaces& effects) {
+    const auto levelsWith = [](const GroupPlaces& effects) {
         Desk desk(4000);
         desk.song.trackGroups[0].effects = effects;
         desk.song.trackGroups[0].volume = Volume{50};

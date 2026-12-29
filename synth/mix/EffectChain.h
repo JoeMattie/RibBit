@@ -16,6 +16,7 @@
 #include <deque>
 #include <memory>
 #include <optional>
+#include <span>
 #include <vector>
 
 namespace iconsequence {
@@ -33,28 +34,28 @@ struct EffectsOnScreen {
     WatchedRounds* rounds = nullptr; ///< Also while nobody looks, see roundToShow().
 };
 
-/// The sound of a ChainPlaces. One whole sound goes through all of its effects, from the first to the last. A delay and
-/// a reverb add to it, and leave it as it is otherwise. A Maximizer brings it later. Safe on the sound thread, apart
-/// from the constructor and makeRoomFor().
+/// The sound of the effects of Master or of four tracks. One whole sound goes through all of them, from the first to
+/// the last. A delay and a reverb add to it, and leave it as it is otherwise. A Maximizer brings it later. Safe on the
+/// sound thread, apart from the constructor and makeRoomFor().
 class EffectChain {
 public:
     /// No block may be longer than `mostFrames`. `zeroDecibels` is the level that a person sees as 0 dB in this sound.
-    /// `rack` says which places these are on the screen.
+    /// `rack` says how many places these are, and which ones on the screen.
     EffectChain(double sampleRateToUse, int mostFrames, float zeroDecibelsToUse, Rack rack = Rack::master);
 
     /// Allocates the memory for each delay and reverb that has none in its place yet. A place without it lets the sound
     /// go past. Call it for each song before the sound thread gets it, from one thread at a time. The sound thread may
     /// go on meanwhile.
-    void makeRoomFor(const ChainPlaces& effects);
+    void makeRoomFor(std::span<const Effect> effects);
 
     /// How many samples late the sound comes out with these effects.
-    int delayFrames(const HeardChain& wanted) const;
-    static int mostDelayFrames(double sampleRate);
+    int delayFrames(HeardChain wanted) const;
+    static int mostDelayFrames(double sampleRate, Rack rack);
 
     /// Changes `sound` where it is. `stepFrames` is the length of a step now, also while the song is stopped. `place`
     /// is for the pumpers and tremolos, as in EffectRack::filter().
     void letThrough(StereoBlock sound,
-        const HeardChain& wanted,
+        HeardChain wanted,
         double stepFrames,
         const std::optional<PlaceInPattern>& place = std::nullopt,
         const EffectsOnScreen& onScreen = {});
@@ -186,7 +187,7 @@ private:
     bool isFirstBlock = true;
     bool startsAfresh = false;
     bool soundRingsBefore = false; ///< Only counts together with startsAfresh.
-    std::deque<Place> places;      ///< Always chainPlaceCount. No place ever moves to other memory.
+    std::deque<Place> places;      ///< As many as the rack has. None ever moves to other memory.
     std::vector<float> incoming;   ///< Room for one place, first the left side and then the right one.
     std::vector<float> ending;
     std::vector<float> silence;

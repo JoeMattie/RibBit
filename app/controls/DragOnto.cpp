@@ -10,17 +10,16 @@ constexpr int fastestScroll = 14; // Pixels for each of these steps.
 constexpr int stepsPerSecond = 60;
 constexpr int leastStepsForAllInView = 30; // So that nobody misses a folder in a low view.
 constexpr int stepsBeforeScroll = 15; // So that an entry on its way out of the last row in view moves nothing.
+} // namespace
 
-// Everything in it has the same scale as the view.
-juce::Component& pageAround(juce::Component& view)
+juce::Component& pageAround(juce::Component& part)
 {
-    auto* page = &view;
+    auto* page = &part;
     for (auto* next = page; next != nullptr && dynamic_cast<PageView*>(next) == nullptr;
          next = next->getParentComponent())
         page = next;
     return *page;
 }
-} // namespace
 
 class MouseCarry::Title final : public juce::Component {
 public:

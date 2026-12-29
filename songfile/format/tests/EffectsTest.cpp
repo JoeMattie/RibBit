@@ -915,6 +915,28 @@ TEST_CASE("only a song with an effect on Master gets the number for it, and with
     CHECK(textOfSong(song) == textOfSong(before));
 }
 
+TEST_CASE("only a song with an effect on Master 5 to 8 gets the number for that, and all eight come back")
+{
+    Song song = opened(test::sampleSong()).song;
+    const auto number = [&song](std::size_t place) {
+        song.masterEffects[place] = Compressor{.threshold = CompressorThreshold{-10 - static_cast<int>(place)}};
+        const std::string text = textOfSong(song);
+        CHECK(has(text, "\"oldestReader\": 2,"));
+        const OpenedSong again = opened(text);
+        CHECK_FALSE(again.report.keepOriginal());
+        CHECK(again.song == song);
+        return has(text, numbered(moreMasterPlacesVersion) + ",") ? moreMasterPlacesVersion
+            : has(text, numbered(masterEffectsVersion) + ",")     ? masterEffectsVersion
+                                                                  : 0;
+    };
+    for (std::size_t place = 0; place < masterPlaceCount; ++place) {
+        CAPTURE(place);
+        CHECK(number(place) == (place < 4 ? masterEffectsVersion : moreMasterPlacesVersion));
+    }
+    std::fill_n(song.masterEffects.begin(), 4, NoEffect{});
+    CHECK(number(7) == moreMasterPlacesVersion);
+}
+
 TEST_CASE("an effect of a later version leaves its place on Master empty, and the file stays as it is")
 {
     const std::string known =
@@ -934,7 +956,7 @@ TEST_CASE("effects on Master that another program has written wrong are repaired
     const auto repairsOf = [](const OpenedSong& song) { return song.report.repairs.kept(); };
     const std::string filterIn = "\"place\": 2,\n        \"kind\": \"filter\"";
 
-    const OpenedSong places = opened(with(text, filterIn, "\"place\": 5,\n        \"kind\": \"filter\""));
+    const OpenedSong places = opened(with(text, filterIn, "\"place\": 9,\n        \"kind\": \"filter\""));
     CHECK(places.song.masterEffects[1] == Effect{NoEffect{}});
     CHECK(places.song.masterEffects[3] == opened(text).song.masterEffects[3]);
     CHECK(places.song.effects == opened(text).song.effects);
@@ -945,7 +967,7 @@ TEST_CASE("effects on Master that another program has written wrong are repaired
     CHECK(repairsOf(setting) == Lines{"Master FX 2: cutoff"});
 
     const OpenedSong noList = opened(with(test::sampleSong(), "\"master\": {", "\"master\": {\n    \"effects\": 5,"));
-    CHECK(noList.song.masterEffects == ChainPlaces{});
+    CHECK(noList.song.masterEffects == MasterPlaces{});
     CHECK(repairsOf(noList) == Lines{"The master: effects"});
 }
 

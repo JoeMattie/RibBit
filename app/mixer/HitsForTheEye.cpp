@@ -8,6 +8,7 @@ using Seconds = std::chrono::duration<double>;
 
 constexpr float jumpOfHit = 0.25f, goesOnFrom = 0.5f; // As shares of what opens the flaps wide.
 constexpr auto staysOpen = 100ms, shutsWithin = 200ms, fastHitsAreWithin = 333ms;
+constexpr float inaudible = 0.001f; // 60 dB below full scale.
 constexpr auto longestPause = 1s;
 } // namespace
 

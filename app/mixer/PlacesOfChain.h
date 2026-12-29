@@ -1,5 +1,6 @@
 #pragma once
 
+#include "EffectDrag.h"
 #include "EffectSettings.h"
 #include "ListOfKinds.h"
 #include "PlaceOfEffect.h"
@@ -13,9 +14,11 @@ class PlacesOfChain final : public juce::Component {
 public:
     explicit PlacesOfChain(Rack);
 
-    void show(const ChainPlaces&);
+    void show(std::span<const Effect>);
     bool hasFocusAt(int place) const; // They count as in PlaceOfEffect.h, here and below.
     void closeList();                 // That a plus has opened.
+    std::optional<int> placeAt(juce::Point<int>) const; // Empty beside them, and for all while they are hidden.
+    void showDrag(const DraggedEffect*);                // Null when it is over.
 
     std::function<void(int place)> onShowEffect = [](int) {};
     std::function<void(int place, const Effect&)> onPutIn;
@@ -28,15 +31,19 @@ private:
     public:
         explicit PlaceButton(int placeToShow);
         void show(const Effect&);
+        void showDrag(const DraggedEffect*);
         bool isEmpty() const { return kind == nullptr; }
         void paintButton(juce::Graphics&, bool isHovered, bool isPressed) override;
+
+        const int place;
 
     private:
         void describe(const Effect&);
 
-        const int place;
         const EffectKind* kind = nullptr;
         bool isOn = false;
+        DraggedEffect::Role role = DraggedEffect::Role::none;
+        juce::String nameOfDragged;
     };
 
     void press(PlaceButton&, int place);

@@ -80,6 +80,17 @@ const SettingRule* ruleForControl(std::string_view text, const SoundRules& rules
 
 namespace {
 
+/// The version of a song in which a note first could change an effect in this place.
+int versionOfPlace(const ControlName& name)
+{
+    using Owner = ControlName::Owner;
+    if (name.owner == Owner::groupEffect || name.owner == Owner::ownGroupEffect)
+        return groupEffectsVersion;
+    if (name.owner != Owner::masterEffect)
+        return automationVersion;
+    return name.number > oldMasterPlaceCount ? moreMasterPlacesVersion : automatedMasterEffectsVersion;
+}
+
 /// The version of a song in which a note first could change this control.
 int versionOfControl(std::string_view text)
 {
@@ -87,11 +98,7 @@ int versionOfControl(std::string_view text)
     using Owner = ControlName::Owner;
     if (name && name->isOfEffect()) {
         const auto control = findEffectControl(name->kind, name->setting);
-        const bool isOfGroup = name->owner == Owner::groupEffect || name->owner == Owner::ownGroupEffect;
-        const int ofRack = isOfGroup            ? groupEffectsVersion
-            : name->owner == Owner::masterEffect ? automatedMasterEffectsVersion
-                                                 : automationVersion;
-        return control ? std::max(effectControls()[*control].songVersion, ofRack) : automationVersion;
+        return control ? std::max(effectControls()[*control].songVersion, versionOfPlace(*name)) : automationVersion;
     }
     if (name && isOfFourTracks(*name) && ruleOfMixer(*name))
         return trackGroupsVersion;
@@ -112,10 +119,11 @@ bool isLouderTubeDrive(std::string_view text, const ControlValue& value)
 
 int versionOfChange(std::string_view name, const ControlValue& value)
 {
+    int version = versionOfControl(name);
     if (isLouderTubeDrive(name, value))
-        return louderTubeDriveVersion;
+        version = std::max(version, louderTubeDriveVersion);
     const auto* word = std::get_if<std::string>(&value);
-    return word && isLaterWord(name, *word) ? eqTypesVersion : versionOfControl(name);
+    return word && isLaterWord(name, *word) ? std::max(version, eqTypesVersion) : version;
 }
 
 bool isOfRightKind(const SettingRule& rule, const ControlValue& value)

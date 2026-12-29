@@ -15,7 +15,7 @@ const juce::StringArray groupNames{"Tracks 1-4", "Tracks 5-8", "Tracks 9-12", "T
 juce::StringArray placesOf(const juce::String& tracks)
 {
     juce::StringArray names;
-    for (int number = 1; number <= chainPlaceCount; ++number)
+    for (int number = 1; number <= groupPlaceCount; ++number)
         names.add(tracks + " FX " + juce::String(number));
     return names;
 }
@@ -186,7 +186,7 @@ TEST_CASE("the large view of a compressor watches the right one in every place o
 {
     RackRig rig;
     for (const auto rack : {Rack::group1, Rack::group4}) {
-        const int place = firstPlaceOf(rack) + chainPlaceCount - 1;
+        const int place = firstPlaceOf(rack) + groupPlaceCount - 1;
         const auto edit = "Edit " + mixer::nameOfPlace(place);
         CAPTURE(edit);
         rig.change(setEffectAt(place, Compressor{}));

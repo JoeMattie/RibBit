@@ -34,6 +34,8 @@ TEST_CASE("the tooltips of an effect begin with its place and both names")
     rig.change(setEffect(2, Compressor{}));
     const juce::String ofThird = "FX 3 - Shark Bite (Compressor)";
     CHECK(tooltipOf(rig.board(), "Show FX 3") == look::withHeader(ofThird, "Click to show settings"));
+    // The click only brings the place into view. Its plus on the shelf has the list.
+    CHECK(tooltipOf(rig.board(), "Show FX 4") == look::withHeader("FX 4 - empty", "Click to go to this place"));
     for (const juce::String title : {"Track 1 send to FX 3", "FX 3 on", "Remove FX 3"}) {
         CAPTURE(title);
         CHECK(tooltipOf(rig.content, title).startsWith(look::withHeader(ofThird, {})));

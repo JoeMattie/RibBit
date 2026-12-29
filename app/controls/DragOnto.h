@@ -4,6 +4,9 @@
 
 namespace iconsequence {
 
+// For what hangs on the pointer. Everything in there has the same scale as the part.
+juce::Component& pageAround(juce::Component& part);
+
 // The part of DragOnto that knows only the mouse.
 class MouseCarry : private juce::MouseListener, private juce::Timer {
 public:

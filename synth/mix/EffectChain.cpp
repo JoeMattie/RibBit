@@ -45,11 +45,11 @@ EffectChain::EffectChain(double sampleRateToUse, int mostFrames, float zeroDecib
     , ending(2 * static_cast<std::size_t>(fadeFrames))
     , silence(static_cast<std::size_t>(fadeFrames))
 {
-    for (int number = 0; number < chainPlaceCount; ++number)
+    for (int number = 0; number < placesIn(rack); ++number)
         places.emplace_back(sampleRate, zeroDecibels, fadeFrames);
 }
 
-void EffectChain::makeRoomFor(const ChainPlaces& effects)
+void EffectChain::makeRoomFor(std::span<const Effect> effects)
 {
     for (std::size_t number = 0; number < effects.size(); ++number) {
         if (std::holds_alternative<Delay>(effects[number]))
@@ -59,19 +59,19 @@ void EffectChain::makeRoomFor(const ChainPlaces& effects)
     }
 }
 
-int EffectChain::delayFrames(const HeardChain& wanted) const
+int EffectChain::delayFrames(HeardChain wanted) const
 {
     const auto isLate = [](const HeardEffect& effect) { return std::holds_alternative<HeardMaximizer>(effect); };
     return static_cast<int>(std::ranges::count_if(wanted, isLate)) * MaximizerEffect::delayFrames(sampleRate);
 }
 
-int EffectChain::mostDelayFrames(double sampleRate)
+int EffectChain::mostDelayFrames(double sampleRate, Rack rack)
 {
-    return chainPlaceCount * MaximizerEffect::delayFrames(sampleRate);
+    return placesIn(rack) * MaximizerEffect::delayFrames(sampleRate);
 }
 
 void EffectChain::letThrough(StereoBlock sound,
-    const HeardChain& wanted,
+    HeardChain wanted,
     double stepFrames,
     const std::optional<PlaceInPattern>& songPlace,
     const EffectsOnScreen& onScreen)

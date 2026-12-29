@@ -28,13 +28,13 @@ constexpr std::string_view effectStart = "effect.";
 constexpr std::array<OwnerWord, 10> ownerWords{{
     {Owner::instrument, "instrument.", InstrumentNumber::highest},
     {Owner::track, "track.", trackCount},
-    {Owner::masterEffect, "master.effect.", chainPlaceCount},
+    {Owner::masterEffect, "master.effect.", masterPlaceCount},
     {Owner::master, "master.", 0},
     {Owner::ownInstrument, "own_instrument.", tracksInPattern},
     {Owner::ownTrack, "own_track.", tracksInPattern},
     {Owner::effect, effectStart, effectPlaceCount},
     {Owner::trackGroup, "group.", rowCount},
-    {Owner::ownGroupEffect, "own_group.effect.", chainPlaceCount},
+    {Owner::ownGroupEffect, "own_group.effect.", groupPlaceCount},
     {Owner::ownTrackGroup, "own_group.", 0},
 }};
 
@@ -74,7 +74,7 @@ std::optional<ControlName> takeOwner(std::string_view& text)
     if (word->owner != Owner::trackGroup || !text.starts_with(effectStart))
         return ControlName{.owner = word->owner, .number = *number, .setting = {}};
     text.remove_prefix(effectStart.size());
-    const auto place = takeNumber(text, 1, chainPlaceCount);
+    const auto place = takeNumber(text, 1, groupPlaceCount);
     if (!place)
         return std::nullopt;
     return ControlName{.owner = Owner::groupEffect, .number = *place, .setting = {}, .group = *number};

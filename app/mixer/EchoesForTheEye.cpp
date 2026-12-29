@@ -25,10 +25,9 @@ float seenOf(float light)
 
 void EchoesForTheEye::follow(const LoudnessIntoDelays& workedOut, Clock::time_point now, double delaySeconds)
 {
-    sincePicture = secondsFrom(std::exchange(lastPicture, now), now);
+    lastPicture = now;
     waiting.add(workedOut, now, delaySeconds);
     auto heard = waiting.next(now);
-    heardNow = {};
     if (!heard)
         return;
     while (const auto next = waiting.next(now))
@@ -36,7 +35,6 @@ void EchoesForTheEye::follow(const LoudnessIntoDelays& workedOut, Clock::time_po
             heard->left[place] = std::max(heard->left[place], next->left[place]);
             heard->right[place] = std::max(heard->right[place], next->right[place]);
         }
-    heardNow = *heard;
 
     if (looks.empty())
         looks.push_back({now - std::chrono::milliseconds{50}, {}}); // Silence, up to the first sound.
@@ -57,7 +55,6 @@ void EchoesForTheEye::follow(const LoudnessIntoDelays& workedOut, Clock::time_po
 void EchoesForTheEye::forget()
 {
     waiting = {};
-    heardNow = ringing = {};
     looks.clear();
     usual = {};
 }
@@ -74,19 +71,17 @@ EchoLights EchoesForTheEye::lightsOf(size_t place, const Delay& delay, double se
     return {ofSide(true), ofSide(false)};
 }
 
-bool EchoesForTheEye::letRing(size_t place, const Delay& delay, double secondsOfStep)
+bool EchoesForTheEye::goesOn(size_t place, const Delay& delay, double secondsOfStep) const
 {
-    const auto shareOf = [](auto percent) { return static_cast<float>(percent.value()) / 100; };
-    // How much is left of an echo in the next one. Without any Repeats, one still hears the first echo.
-    const float repeats = std::max(shareOf(delay.repeats), 1e-6f);
-    const auto ringsOn = [&](float& loudness, float sound, EchoSteps side) {
-        const double echoes = sincePicture / (side.value() * secondsOfStep);
-        loudness = std::max(sound * shareOf(delay.volume), loudness * std::pow(repeats, static_cast<float>(echoes)));
-        return loudness > inaudible * repeats; // The first echo has the loudness of the sound, so each is one later.
+    const auto goesOnAt = [&](bool isLeft) {
+        const auto all =
+            isLeft ? filaments(delay, delay.left, tallestLeft) : filaments(delay, delay.right, tallestRight);
+        return !all.empty() && std::ranges::any_of(looks, [&](const Look& look) {
+            const auto sinceLastEcho = secondsFrom(look.at, lastPicture) - all.back().steps * secondsOfStep;
+            return seenOf(staysAfter(sinceLastEcho) * (isLeft ? look.hits.left : look.hits.right)[place]) > 0;
+        });
     };
-    const bool isLeft = ringsOn(ringing.left[place], heardNow.left[place], delay.left);
-    const bool isRight = ringsOn(ringing.right[place], heardNow.right[place], delay.right);
-    return isLeft || isRight;
+    return goesOnAt(true) || goesOnAt(false);
 }
 
 // The hit itself, or what still stays of one before it.
