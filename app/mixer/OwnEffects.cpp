@@ -1,5 +1,5 @@
 #include "OwnEffects.h"
-#include "../synth/ToText.h"
+#include "EffectPresets.h"
 #include "core/model/EffectControls.h"
 
 namespace iconsequence {
@@ -32,6 +32,31 @@ OwnEffects::OwnEffects(const ListFor& listFor)
 {
     for (const auto& kind : oneOfEach(std::make_index_sequence<std::variant_size_v<Effect>>{}))
         lists.at(kind.index()) = std::holds_alternative<NoEffect>(kind) ? inMemory(kind) : listFor(kind);
+}
+
+bool OwnEffects::Pick::knows(const Effect& settings) const
+{
+    return std::ranges::any_of(versions,
+                               [&](const Effect& version) { return mixer::haveSameSettings(version, settings); });
+}
+
+Identity OwnEffects::pick(OwnPresetNumber preset, const Effect& settings)
+{
+    const Identity picked;
+    picks.emplace(picked, Pick{preset, {settings}});
+    return picked;
+}
+
+const OwnEffects::Pick* OwnEffects::find(const std::optional<Identity>& picked) const
+{
+    const auto found = picked ? picks.find(*picked) : picks.end();
+    return found == picks.end() ? nullptr : &found->second;
+}
+
+void OwnEffects::addVersion(const Identity& picked, const Effect& settings)
+{
+    if (const auto found = picks.find(picked); found != picks.end() && !found->second.knows(settings))
+        found->second.versions.push_back(settings);
 }
 
 } // namespace iconsequence

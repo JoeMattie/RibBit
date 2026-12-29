@@ -4,9 +4,10 @@
 namespace iconsequence {
 
 namespace {
-constexpr int spaceAboveFolders = 6, gapBetweenFolders = 4;
-constexpr int nameIndent = 5; // As in a label, so that all texts begin at the same place.
-constexpr int nameWidth = 86, chooseWidth = 110, usualWidth = 138;
+constexpr int spaceAboveFolders = 4, gapBetweenFolders = 6, gapBetweenFolderColumns = 24;
+constexpr int foldersInRow = 2; // The panel has no room for all of them below each other.
+constexpr int nameIndent = 5;   // As in a label, so that all texts begin at the same place.
+constexpr int folderNameHeight = 20, nameWidth = 86, chooseWidth = 110, usualWidth = 138;
 constexpr int explanationHeight = 19;
 
 juce::String titleOf(const ChosenFolder& folder)
@@ -14,7 +15,13 @@ juce::String titleOf(const ChosenFolder& folder)
     return folder.files.substring(0, 1).toUpperCase() + folder.files.substring(1);
 }
 
-// The path of the folder. While it is gone, it also says so.
+juce::String noteAbout(const ChosenFolder& folder)
+{
+    return folder.places().isGone ? "Not there. New " + folder.files + " go to the usual folder until it is back."
+                                  : juce::String{};
+}
+
+// The path of the folder. For a screen reader, it also says that the folder is gone.
 class FolderPath final : public juce::Component, public juce::SettableTooltipClient {
 public:
     void show(const ChosenFolder& folder)
@@ -22,8 +29,8 @@ public:
         const auto& places = folder.places();
         isUsual = places.chosen == juce::File{};
         path = (isUsual ? places.usual : places.chosen).getFullPathName();
-        note = places.isGone ? "Not there. New " + folder.files + " go to the usual folder until it is back."
-                             : juce::String{};
+        isGone = places.isGone;
+        const auto note = noteAbout(folder);
         setTitle(titleOf(folder) + ": " + path + (note.isEmpty() ? "" : ". " + note));
         setTooltip(path);
         repaint();
@@ -35,26 +42,16 @@ public:
         g.setColour(look::colour::outline);
         g.drawRect(getLocalBounds());
 
-        const auto isGone = note.isNotEmpty();
-        auto area = getLocalBounds().reduced(look::size::gap + 2, 0);
+        const auto area = getLocalBounds().reduced(look::size::gap + 2, 0);
         g.setColour(isGone ? look::colour::warning : isUsual ? look::colour::textQuiet : look::colour::text);
-        if (isGone) {
-            constexpr int sign = look::size::warningSign;
-            look::drawWarningSign(g, area.removeFromLeft(sign).withSizeKeepingCentre(sign, sign).toFloat());
-            area.removeFromLeft(look::size::gap);
-            g.setFont(look::font::label());
-            g.drawText(note, area.removeFromRight(widthOfLine(look::font::label(), note)),
-                       juce::Justification::centredRight, false);
-            area.removeFromRight(2 * look::size::gap);
-        }
         g.setFont(look::font::body());
         g.drawText(endThatFits(path, look::font::body(), area.getWidth()), area, juce::Justification::centredLeft,
                    false);
     }
 
 private:
-    juce::String path, note;
-    bool isUsual = true;
+    juce::String path;
+    bool isUsual = true, isGone = false;
 };
 } // namespace
 
@@ -78,15 +75,24 @@ public:
 
     void paint(juce::Graphics& g) override
     {
+        auto line = getLocalBounds().removeFromTop(folderNameHeight);
         g.setColour(look::colour::text);
         g.setFont(look::font::body());
-        g.drawText(titleOf(folder), getLocalBounds().removeFromLeft(nameWidth).withTrimmedLeft(nameIndent),
+        g.drawText(titleOf(folder), line.removeFromLeft(nameWidth).withTrimmedLeft(nameIndent),
                    juce::Justification::centredLeft);
+        if (!folder.places().isGone)
+            return;
+        constexpr int sign = look::size::warningSign;
+        g.setColour(look::colour::warning);
+        look::drawWarningSign(g, line.removeFromLeft(sign).withSizeKeepingCentre(sign, sign).toFloat());
+        line.removeFromLeft(look::size::gap);
+        g.setFont(look::font::label());
+        g.drawText(noteAbout(folder), line, juce::Justification::centredLeft, false);
     }
 
     void resized() override
     {
-        auto area = getLocalBounds().withTrimmedLeft(nameWidth);
+        auto area = getLocalBounds().withTrimmedTop(folderNameHeight);
         usual.setBounds(area.removeFromRight(usualWidth));
         area.removeFromRight(look::size::gap);
         choose.setBounds(area.removeFromRight(chooseWidth));
@@ -101,6 +107,7 @@ private:
     {
         path.show(folder);
         usual.setEnabled(folder.places().chosen != juce::File{});
+        repaint();
     }
 
     ChosenFolder& folder;
@@ -113,7 +120,7 @@ FolderSettings::FolderSettings(SongDesk& desk)
     for (auto* folder : desk.chosenFolders())
         addAndMakeVisible(rows.add(new Row(desk, *folder)));
     explanation.setText(
-        "Choosing another folder moves no file. The songs and sounds in the usual folder can still be used.",
+        "Choosing another folder moves no file. The songs, sounds and presets in the usual folder can still be used.",
         juce::dontSendNotification);
     explanation.setFont(look::font::label());
     look::setColour(explanation, juce::Label::textColourId, &look::Skin::textQuiet);
@@ -125,8 +132,13 @@ FolderSettings::~FolderSettings() = default;
 void FolderSettings::resized()
 {
     auto area = getLocalBounds().reduced(look::size::gap, 0).withTrimmedTop(spaceAboveFolders);
-    for (auto* row : rows) {
-        row->setBounds(area.removeFromTop(look::size::touchTarget));
+    const auto rowWidth = (area.getWidth() - (foldersInRow - 1) * gapBetweenFolderColumns) / foldersInRow;
+    for (int first = 0; first < rows.size(); first += foldersInRow) {
+        auto line = area.removeFromTop(folderNameHeight + look::size::touchTarget);
+        for (int at = first; at < std::min(first + foldersInRow, rows.size()); ++at) {
+            rows[at]->setBounds(line.removeFromLeft(rowWidth));
+            line.removeFromLeft(gapBetweenFolderColumns);
+        }
         area.removeFromTop(gapBetweenFolders);
     }
     explanation.setBounds(area.removeFromTop(explanationHeight));
