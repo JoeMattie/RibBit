@@ -105,6 +105,8 @@ struct HeardPumper {
     HeardValue release;
     HeardValue shape;
     HeardValue shift;
+    Sidechain sidechain{0}; ///< As in Pumper.
+    HeardValue bassOnly{0}; ///< In hertz. 0 is off.
     bool isOn = true;
 
     friend bool operator==(const HeardPumper&, const HeardPumper&) = default;
@@ -134,7 +136,9 @@ struct HeardFuzz {
 struct HeardCrusher {
     HeardValue bits;   ///< It is rounded to whole ones.
     HeardValue rate;   ///< In hertz. The nearest of crusherHertz counts.
-    HeardValue tone;   ///< In percent.
+    HeardValue jitter; ///< In percent, as the next one.
+    HeardValue tone;
+    HeardValue cleanBass{0}; ///< In hertz. 0 is off.
     HeardValue volume; ///< In decibels.
     bool isOn = true;
 

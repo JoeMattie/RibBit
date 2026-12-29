@@ -43,8 +43,12 @@ inline constexpr TubeDriveVolume oldTopOfTubeDrive{24};
 inline constexpr int eqTypesVersion = 26;
 /// Of a song with a compressor that has a Mix below 100% or a Sidechain.
 inline constexpr int sidechainVersion = 27;
-/// The same for a crusher.
+/// Of a song with a crusher.
 inline constexpr int crusherVersion = 28;
+/// The same for a pumper with a Sidechain.
+inline constexpr int pumperSidechainVersion = 28;
+/// The same for Bass only.
+inline constexpr int pumperBassVersion = 28;
 
 /// How Glide gets a setting to its new value.
 enum class SlideBy {
@@ -78,7 +82,7 @@ struct EffectControl {
     std::optional<int> from(const ControlValue& stored) const;
 };
 
-inline constexpr std::size_t effectControlCount = 102;
+inline constexpr std::size_t effectControlCount = 103;
 
 /// The settings of each kind in the order that they have on screen.
 std::span<const EffectControl, effectControlCount> effectControls();

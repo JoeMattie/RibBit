@@ -9,6 +9,7 @@
 #include <fstream>
 #include <iterator>
 #include <numeric>
+#include <optional>
 #include <span>
 #include <string>
 #include <utility>
@@ -297,6 +298,8 @@ void fillAtRandom(Dice& dice, std::span<Effect> effects)
                 .release = PumperRelease(dice.from(PumperRelease::lowest, PumperRelease::highest)),
                 .shape = PumperShape(dice.from(PumperShape::lowest, PumperShape::highest)),
                 .shift = PumperShift(dice.from(PumperShift::lowest, PumperShift::highest)),
+                .sidechain = Sidechain(dice.from(0, trackCount)),
+                .bassOnly = dice.oneIn(2) ? std::optional(PumperBass(dice.from(60, 500))) : std::nullopt,
                 .isOn = dice.oneIn(2)};
         else if (dice.oneIn(2))
             effect = Gate{.threshold = GateThreshold(dice.from(GateThreshold::lowest, GateThreshold::highest)),
@@ -315,7 +318,9 @@ void fillAtRandom(Dice& dice, std::span<Effect> effects)
         else if (dice.oneIn(2))
             effect = Crusher{.bits = CrusherBits(dice.from(CrusherBits::lowest, CrusherBits::highest)),
                 .rate = CrusherRate(dice.from(CrusherRate::lowest, CrusherRate::highest)),
+                .jitter = CrusherJitter(dice.from(CrusherJitter::lowest, CrusherJitter::highest)),
                 .tone = CrusherTone(dice.from(CrusherTone::lowest, CrusherTone::highest)),
+                .cleanBass = dice.oneIn(2) ? std::optional(CrusherBass(dice.from(60, 500))) : std::nullopt,
                 .volume = CrusherVolume(dice.from(CrusherVolume::lowest, CrusherVolume::highest)),
                 .isOn = dice.oneIn(2)};
         else
@@ -703,7 +708,9 @@ std::string songWithCrusher()
       "settings": {
         "bits": 6,
         "rate_hz": 11000,
+        "jitter": 25,
         "tone": 35,
+        "clean_bass": 150,
         "volume": -4.5
       })");
 }

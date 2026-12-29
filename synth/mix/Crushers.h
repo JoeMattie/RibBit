@@ -1,28 +1,33 @@
 #pragma once
 
+#include "synth/mix/BassSplit.h"
 #include "synth/mix/HalfBand.h"
 #include "synth/mix/LaneRests.h"
 
 #include <array>
 #include <cstddef>
+#include <cstdint>
 #include <span>
 
 namespace iconsequence {
 
-/// What Bits, Rate, Tone and Volume make of the sound at one moment.
+/// What Bits, Rate, Jitter, Tone, Clean bass and Volume make of the sound at one moment.
 struct CrusherKnobs {
-    float framesPerHold = 1; ///< So long each held sample stays. At 1, every sample counts.
+    float framesPerHold = 1; ///< So long each held sample stays. At 1 and without jitter, every sample counts.
+    float jitter = 0;        ///< Up to 1, where the moment of a sample is up to half of framesPerHold early or late.
     float steps = 0;         ///< So many steps of loudness there are up to 0 dB. 0 for as many as the sound has.
     float dull = 0;          ///< How much of the top goes away. At 0, nothing at all.
     float gain = 1;
+    float cleanBass = 0; ///< At 1, all that lies below the split goes past uncrushed.
+    BassSplit::Point split{};
 };
 
 /// What the crushers need to know about the sample rate.
 struct CrusherRates {
     explicit CrusherRates(double sampleRate);
 
-    /// `hertz` says how many samples are held each second. Tone is in percent, and Volume in decibels.
-    CrusherKnobs knobsFor(int bits, int hertz, float tone, float volume) const;
+    /// `hertz` says how many samples are held each second. Jitter and Tone are in percent, and Volume in decibels.
+    CrusherKnobs knobsFor(int bits, int hertz, float jitter, float tone, float volume) const;
 
     /// A sound that jumps between two samples cannot be written down as a jump, or it would have tones that belong to
     /// the sample rate. So this many samples around it differ a little from a plain jump.
@@ -83,13 +88,23 @@ private:
     static constexpr std::size_t trackSides = 2;
     using Ring = std::array<Lanes, framesKept>;
 
+    /// The two together are the sound, with its phase turned by the split.
+    struct Divided {
+        std::array<Lanes, mostFrames> crushed;
+        std::array<Lanes, mostFrames> bass;
+    };
+
     void startAnew(std::size_t lane, const CrusherRates& rates);
+    void divide(std::span<const Lanes> sounds, std::span<const CrusherKnobs> knobs, Divided& divided);
     void hold(std::size_t track, const CrusherKnobs& knobs, const CrusherRates& rates);
+    void takeNext(std::size_t track, const CrusherKnobs& knobs, const CrusherRates& rates);
     static std::size_t at(std::size_t place) { return place % framesKept; }
 
     LaneRests rests;
     std::size_t now = 0; ///< Counts the frames, for the places in the rings.
-    Ring past{};
+    Ring past{};     ///< Of what gets crushed.
+    Ring pastBass{}; ///< Of what goes past, with Clean bass.
+    BassSplit split;
     Ring heldLater{};  ///< What is held when each of the next frames comes out.
     Ring jumpsLater{}; ///< What the jumps add to it.
     Lanes held{};
@@ -99,6 +114,11 @@ private:
 
     /// When each track takes its next sample, in frames from the one before last.
     std::array<float, laneCount / trackSides> untilNext{};
+
+    /// How much later than the even beat of Rate the last sample was, as a share of framesPerHold. The next one counts
+    /// from that beat again. So the shakes never add up, and a sound keeps its pitch.
+    std::array<float, laneCount / trackSides> lateness{};
+    std::array<std::uint64_t, laneCount / trackSides> samplesTaken{}; ///< Since the track started anew.
 };
 
 } // namespace iconsequence

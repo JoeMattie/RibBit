@@ -20,8 +20,8 @@ public:
     explicit CrusherEffect(double sampleRateToUse);
     CrusherEffect(double sampleRateToUse, float levelOfZero);
 
-    /// Counts for what comes next. Tone, Volume and the amounts move there without a click. Bits and Rate go in steps,
-    /// because that is how an old console sounds. A new CrusherEffect starts there at once.
+    /// Counts for what comes next. Tone, Clean bass, Volume and the amounts move there without a click. Bits, Rate and
+    /// Jitter go in steps, because that is how an old console sounds. A new CrusherEffect starts there at once.
     void follow(const HeardCrusher& crusher, const Amounts& amounts);
 
     /// All tracks go past it from now on, also without a click.
@@ -44,15 +44,19 @@ public:
 
 private:
     void set(const HeardCrusher& wanted);
+    void followBass(HeardValue wanted);
     CrusherKnobs knobsNow() const;
 
     TracksInLanes<Crushers> way;
     HeardCrusher settings;
     int bits;
     int hertz;
+    float jitter = 0; ///< In percent. At the highest Rate every sample counts, so there is nothing to shake.
     bool isPlain = false; ///< With Bits and Rate at their highest, there is nothing to crush.
     SmoothGain tone;
-    SmoothGain volume; ///< In decibels.
+    SmoothGain volume;       ///< In decibels.
+    SmoothGain cleanBass;    ///< 1 when it is on.
+    SmoothGain splitOctaves; ///< Its frequency, as in BassSplit::Point::at().
     CrusherKnobs settled;
 };
 

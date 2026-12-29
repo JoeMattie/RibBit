@@ -69,7 +69,10 @@ Effect randomEffect(std::mt19937& dice)
             PumperHold{pick(dice, PumperHold::lowest, PumperHold::highest)},
             PumperRelease{pick(dice, PumperRelease::lowest, PumperRelease::highest)},
             PumperShape{pick(dice, PumperShape::lowest, PumperShape::highest)},
-            PumperShift{pick(dice, PumperShift::lowest, PumperShift::highest)}};
+            PumperShift{pick(dice, PumperShift::lowest, PumperShift::highest)},
+            Sidechain{pick(dice, 0, trackCount)},
+            pick(dice, 0, 1) == 0 ? std::nullopt
+                                  : std::optional(PumperBass{pick(dice, PumperBass::lowest, PumperBass::highest)})};
     if (pick(dice, 0, 3) == 0)
         return Gate{GateThreshold{pick(dice, GateThreshold::lowest, GateThreshold::highest)},
             GateAttack{pick(dice, GateAttack::lowest, GateAttack::highest)},
@@ -82,7 +85,10 @@ Effect randomEffect(std::mt19937& dice)
             TremoloStereo{pick(dice, TremoloStereo::lowest, TremoloStereo::highest)}};
     if (pick(dice, 0, 3) == 0)
         return Crusher{CrusherBits{pick(dice, CrusherBits::lowest, CrusherBits::highest)},
-            CrusherRate{pick(dice, CrusherRate::lowest, CrusherRate::highest)}, CrusherTone{pick(dice, 0, 100)},
+            CrusherRate{pick(dice, CrusherRate::lowest, CrusherRate::highest)}, CrusherJitter{pick(dice, 0, 100)},
+            CrusherTone{pick(dice, 0, 100)},
+            pick(dice, 0, 1) == 0 ? std::nullopt
+                                  : std::optional(CrusherBass{pick(dice, CrusherBass::lowest, CrusherBass::highest)}),
             CrusherVolume{pick(dice, CrusherVolume::lowest, CrusherVolume::highest)}};
     if (pick(dice, 0, 3) == 0) {
         Eq eq;

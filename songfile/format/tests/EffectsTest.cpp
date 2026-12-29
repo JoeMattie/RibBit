@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <functional>
+#include <optional>
 #include <string>
 #include <utility>
 #include <variant>
@@ -291,8 +292,10 @@ TEST_CASE("an effect gets a newer number only for what older apps do not know of
 {
     CHECK(filterGainVersion > groupEffectsVersion); // Releases without them read up to this one.
     CHECK(louderTubeDriveVersion > groupEffectsVersion);
-    CHECK(sidechainVersion > eqTypesVersion);
-    CHECK(songFile.version >= std::max({filterGainVersion, louderTubeDriveVersion, sidechainVersion}));
+    CHECK(std::min({sidechainVersion, pumperSidechainVersion, pumperBassVersion}) > eqTypesVersion);
+    CHECK(songFile.version
+        >= std::max({filterGainVersion, louderTubeDriveVersion, sidechainVersion, pumperSidechainVersion,
+            pumperBassVersion}));
     const auto check = [](const Effect& effect, int number, bool isNew) {
         const Song plain = opened(test::sampleSong()).song;
         for (int rack = 0; rack < 3; ++rack) {
@@ -315,6 +318,9 @@ TEST_CASE("an effect gets a newer number only for what older apps do not know of
     check(Compressor{.mix = CompressorMix{99}}, sidechainVersion, true);
     check(Compressor{.sidechain = CompressorSidechain{1}}, sidechainVersion, true);
     check(Compressor{.gain = CompressorGain{1}}, sidechainVersion, false);
+    check(Pumper{.sidechain = Sidechain{1}}, pumperSidechainVersion, true);
+    check(Pumper{.bassOnly = PumperBass{60}}, pumperBassVersion, true);
+    check(Pumper{.shift = PumperShift{1}}, std::min(pumperSidechainVersion, pumperBassVersion), false);
 }
 
 TEST_CASE("each half decibel of the Gain of a filter comes back from the file as it was")
@@ -465,7 +471,7 @@ TEST_CASE("a song with a pumper opens, and is written back as it is")
     CHECK(withoutAppVersion(textOfSong(song.song)) == withoutAppVersion(text));
     CHECK(song.song.effects[7]
         == Effect{Pumper{false, PumperSteps{12}, PumperSpeed{37}, PumperDepth{85}, PumperAttack{7}, PumperHold{13},
-            PumperRelease{45}, PumperShape{23}, PumperShift{-9}, false}});
+            PumperRelease{45}, PumperShape{23}, PumperShift{-9}, Sidechain{0}, std::nullopt, false}});
 }
 
 TEST_CASE("only a song with a pumper gets the number of that, also beside an EQ")
@@ -485,6 +491,34 @@ TEST_CASE("each tenth of a hertz of a pumper comes back from the file as it was"
     for (int tenths = PumperSpeed::lowest; tenths <= PumperSpeed::highest; ++tenths) {
         song.effects[7] = Pumper{.sync = tenths % 2 == 0, .speed = PumperSpeed{tenths}};
         const OpenedSong again = opened(textOfSong(song));
+        CHECK_FALSE(again.report.keepOriginal());
+        CHECK(again.song == song);
+    }
+}
+
+TEST_CASE("each Sidechain of a pumper comes back from the file, which has it only when it is not off")
+{
+    Song song = opened(test::songWithPumper()).song;
+    for (int track = 0; track <= trackCount; ++track) {
+        CAPTURE(track);
+        song.effects[7] = Pumper{.sidechain = Sidechain{track}};
+        const std::string text = textOfSong(song);
+        CHECK(has(text, "\"sidechain\"") == (track > 0));
+        const OpenedSong again = opened(text);
+        CHECK_FALSE(again.report.keepOriginal());
+        CHECK(again.song == song);
+    }
+}
+
+TEST_CASE("Bass only of a pumper comes back from the file, which has it only when it is not off")
+{
+    Song song = opened(test::songWithPumper()).song;
+    for (const std::optional<PumperBass> bass :
+        {std::optional<PumperBass>(), std::optional(PumperBass{60}), std::optional(PumperBass{500})}) {
+        song.effects[7] = Pumper{.bassOnly = bass};
+        const std::string text = textOfSong(song);
+        CHECK(has(text, "\"bass_only\"") == bass.has_value());
+        const OpenedSong again = opened(text);
         CHECK_FALSE(again.report.keepOriginal());
         CHECK(again.song == song);
     }
@@ -517,6 +551,11 @@ TEST_CASE("the settings of a pumper that another program has written wrong are r
         [](Pumper& pumper) { pumper.release = Pumper{}.release; });
     check("\"shape\": 23", "\"shape\": -1", "shape", [](Pumper& pumper) { pumper.shape = PumperShape{0}; });
     check("\"shift\": -9", "\"shift\": -90", "shift", [](Pumper& pumper) { pumper.shift = PumperShift{-50}; });
+    check("\"shift\": -9", "\"shift\": -9, \"sidechain\": 17", "sidechain",
+        [](Pumper& pumper) { pumper.sidechain = Sidechain{16}; });
+    check("\"shift\": -9", "\"shift\": -9, \"bass_only\": 20", "bass_only",
+        [](Pumper& pumper) { pumper.bassOnly = PumperBass{60}; });
+    check("\"shift\": -9", "\"shift\": -9, \"bass_only\": \"much\"", "bass_only", [](Pumper&) {});
     check("\"on\": false", "\"on\": \"no\"", "on", [](Pumper& pumper) { pumper.isOn = true; });
 }
 
@@ -640,7 +679,8 @@ TEST_CASE("a song with a crusher opens, and is written back as it is")
     CHECK_FALSE(song.report.keepOriginal());
     CHECK(withoutAppVersion(textOfSong(song.song)) == withoutAppVersion(text));
     CHECK(song.song.effects[7]
-        == Effect{Crusher{CrusherBits{6}, CrusherRate{11000}, CrusherTone{35}, CrusherVolume{-9}, false}});
+        == Effect{Crusher{CrusherBits{6}, CrusherRate{11000}, CrusherJitter{25}, CrusherTone{35}, CrusherBass{150},
+            CrusherVolume{-9}, false}});
 }
 
 TEST_CASE("only a song with a crusher gets the number of that, also on Master")
@@ -688,6 +728,17 @@ TEST_CASE("each volume of a crusher comes back from the file as it was")
     }
 }
 
+TEST_CASE("the file of a crusher keeps Clean bass, and says nothing about it when it is off")
+{
+    Song song = opened(test::songWithCrusher()).song;
+    for (const std::optional<CrusherBass> bass :
+        {std::optional<CrusherBass>(), std::optional(CrusherBass{60}), std::optional(CrusherBass{500})}) {
+        song.effects[7] = Crusher{.cleanBass = bass};
+        CHECK(has(textOfSong(song), "clean_bass") == bass.has_value());
+        CHECK(opened(textOfSong(song)).song == song);
+    }
+}
+
 TEST_CASE("the settings of a crusher that another program has written wrong are repaired")
 {
     const Crusher good = std::get<Crusher>(opened(test::songWithCrusher()).song.effects[7]);
@@ -706,7 +757,11 @@ TEST_CASE("the settings of a crusher that another program has written wrong are 
         [](Crusher& crusher) { crusher.rate = CrusherRate{48000}; });
     check("\"rate_hz\": 11000", "\"rate_hz\": null", "rate_hz",
         [](Crusher& crusher) { crusher.rate = Crusher{}.rate; });
+    check("\"jitter\": 25", "\"jitter\": 101", "jitter",
+        [](Crusher& crusher) { crusher.jitter = CrusherJitter{100}; });
     check("\"tone\": 35", "\"tone\": 101", "tone", [](Crusher& crusher) { crusher.tone = CrusherTone{100}; });
+    check("\"clean_bass\": 150", "\"clean_bass\": 20", "clean_bass",
+        [](Crusher& crusher) { crusher.cleanBass = CrusherBass{60}; });
     check("\"volume\": -4.5", "\"volume\": -13.0", "volume",
         [](Crusher& crusher) { crusher.volume = CrusherVolume{-24}; });
     check("\"on\": false", "\"on\": \"no\"", "on", [](Crusher& crusher) { crusher.isOn = true; });
@@ -727,7 +782,9 @@ TEST_CASE("a setting that a file lacks is as in a new crusher, and the report na
     const Crusher usual;
     check("\"bits\": 6,", {"FX 8: bits missing"}, [&](Crusher& crusher) { crusher.bits = usual.bits; });
     check("\"rate_hz\": 11000,", {"FX 8: rate_hz missing"}, [&](Crusher& crusher) { crusher.rate = usual.rate; });
+    check("\"jitter\": 25,", {"FX 8: jitter missing"}, [&](Crusher& crusher) { crusher.jitter = usual.jitter; });
     check("\"tone\": 35,", {"FX 8: tone missing"}, [&](Crusher& crusher) { crusher.tone = usual.tone; });
+    check("\"clean_bass\": 150,", {}, [&](Crusher& crusher) { crusher.cleanBass = usual.cleanBass; });
     check(",\n        \"volume\": -4.5", {"FX 8: volume missing"},
         [&](Crusher& crusher) { crusher.volume = usual.volume; });
     check("\"on\": false,", {}, [](Crusher& crusher) { crusher.isOn = true; });

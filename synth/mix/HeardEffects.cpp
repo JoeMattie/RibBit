@@ -156,6 +156,7 @@ constexpr std::array<void (*)(HeardEffect&, HeardValue), effectControlCount> wri
     write<&HeardCrusher::isOn>,
     write<&HeardCrusher::bits>,
     write<&HeardCrusher::rate>,
+    write<&HeardCrusher::jitter>,
     write<&HeardCrusher::tone>,
     write<&HeardCrusher::volume, 2>,
     write<&HeardMaximizer::isOn>,
@@ -255,6 +256,8 @@ HeardPumper asHeard(const Pumper& pumper)
         .release = valueOf(pumper.release),
         .shape = valueOf(pumper.shape),
         .shift = valueOf(pumper.shift),
+        .sidechain = pumper.sidechain,
+        .bassOnly = pumper.bassOnly ? valueOf(*pumper.bassOnly) : HeardValue{0},
         .isOn = pumper.isOn};
 }
 
@@ -281,7 +284,9 @@ HeardCrusher asHeard(const Crusher& crusher)
 {
     return {.bits = valueOf(crusher.bits),
         .rate = valueOf(crusher.rate),
+        .jitter = valueOf(crusher.jitter),
         .tone = valueOf(crusher.tone),
+        .cleanBass = crusher.cleanBass ? valueOf(*crusher.cleanBass) : HeardValue{0},
         .volume = halvesOf(crusher.volume),
         .isOn = crusher.isOn};
 }

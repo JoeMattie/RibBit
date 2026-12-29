@@ -677,6 +677,20 @@ TEST_CASE("nothing that happens to a pumper clicks, and it does not click by its
          })},
         {"speed", turn([](Pumper& pumper) { pumper.steps = PumperSteps{16}; })},
         {"without Sync", turn([](Pumper& pumper) { pumper.sync = false; })},
+        {"bass only", turn([](Pumper& pumper) { pumper.bassOnly = PumperBass{500}; })},
+        {"bass only at another frequency, and back", [&](Tape& tape) {
+             for (const int hertz : {60, 500}) {
+                 turn([=](Pumper& pumper) { pumper.bassOnly = PumperBass{hertz}; })(tape);
+                 tape.recordSeconds(0.13);
+             }
+             turn([](Pumper&) {})(tape);
+         }},
+        {"sidechain", turn([](Pumper& pumper) { pumper.sidechain = Sidechain{1}; })},
+        {"sidechain and back", [&](Tape& tape) {
+             turn([](Pumper& pumper) { pumper.sidechain = Sidechain{1}; })(tape);
+             tape.recordSeconds(0.13); // A duck of its note is on its way.
+             turn([](Pumper&) {})(tape);
+         }},
         {"taken out", edit([](Song& edited) { edited.effects[1] = NoEffect{}; })},
         {"off and on", [&](Tape& tape) {
              turn([](Pumper& pumper) { pumper.isOn = false; })(tape);
@@ -808,6 +822,7 @@ TEST_CASE("nothing that happens to a crusher clicks")
          })},
         {"dark", turn([](Crusher& crusher) { crusher.tone = CrusherTone{0}; })},
         {"bright", turn([](Crusher& crusher) { crusher.tone = CrusherTone{100}; })},
+        {"clean bass", turn([](Crusher& crusher) { crusher.cleanBass = CrusherBass{200}; })},
         {"loud", turn([](Crusher& crusher) { crusher.volume = CrusherVolume{12}; })}, // The limiter leaves this alone.
         {"quiet", turn([](Crusher& crusher) { crusher.volume = CrusherVolume{CrusherVolume::lowest}; })},
         {"taken out", put(NoEffect{})},
