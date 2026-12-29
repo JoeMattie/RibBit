@@ -111,7 +111,8 @@ TEST_CASE("a message has large letters while it is short, and stays inside its f
 TEST_CASE("a path that is too long for the message begins as it should and ends in dots")
 {
     MessageRig rig;
-    const auto path = juce::String::repeatedString("/One folder in another one", 12);
+    // Far too long, because the letters are narrower on some computers.
+    const auto path = juce::String::repeatedString("/One folder in another one", 40);
     rig.say(notInFolder + path + ".");
     CHECK_FALSE(rig.isWhole());
     const auto picture = rig.picture();

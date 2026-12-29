@@ -10,6 +10,7 @@
 #include "pedals/GlassDelay.h"
 #include "pedals/HotRodDrive.h"
 #include "pedals/OceanReverb.h"
+#include "pedals/RacerMaximizer.h"
 #include "pedals/SharkCompressor.h"
 #include "pedals/StereoPumper.h"
 #include "pedals/TheBlack.h"
@@ -481,7 +482,9 @@ EffectKind maximizer()
                 "release_ms", "Release",
                 "How long it takes to let go after a peak. A short one is louder and rougher, a long one is calmer")}},
         }};
+    result.width = racerMaximizerWidth;
     result.shortName = "Max";
+    result.pedal = racerMaximizer;
     return result;
 }
 
