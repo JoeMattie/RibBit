@@ -297,8 +297,66 @@ TEST_CASE("Return that is still held after an answer does not press the button t
     }
     CHECK(rig.asked().isEmpty());
     rig.window.getPeer()->handleKeyUpOrDown(false);
+    rig.wait(1100);
     rig.type(returnKey);
     CHECK(rig.asked().isNotEmpty());
+}
+
+TEST_CASE("a quick second Return or a space after an answer does nothing, and a later one works as usual")
+{
+    const juce::KeyPress space{juce::KeyPress::spaceKey, {}, ' '};
+    for (const auto& second : {returnKey, space})
+        for (const bool isHeld : {false, true}) {
+            CAPTURE(second.getTextDescription());
+            CAPTURE(isHeld);
+            FocusPage rig;
+            auto& workspace = rig.app.workspace;
+            auto& loop = rig.button("Loop");
+            loop.grabKeyboardFocus();
+            rig.desk.ask(questions::saveChanges("Bus"), {});
+            rig.settle();
+            test::PageRig::button(*partOf<QuestionBox>(rig.page), "Cancel").grabKeyboardFocus();
+            rig.wait(1100); // By then, the page has heard where the keyboard is.
+            rig.type(returnKey);
+            REQUIRE(partOf<QuestionBox>(rig.page) == nullptr);
+            REQUIRE(rig.focused() == &loop);
+
+            rig.window.getPeer()->handleKeyPress(second);
+            rig.settle();
+            if (isHeld) {
+                rig.wait(1100);
+                rig.window.getPeer()->handleKeyPress(second);
+                rig.settle();
+            }
+            CHECK_FALSE(workspace.isLooping());
+            CHECK_FALSE(workspace.isPlaying());
+            rig.window.getPeer()->handleKeyUpOrDown(false);
+
+            rig.wait(1100);
+            rig.type(second);
+            CHECK(workspace.isLooping() == (second == returnKey));
+            CHECK(workspace.isPlaying() == (second == space));
+        }
+}
+
+TEST_CASE("Delete and Backspace after a click on a line in About leave the selected note in the grid alone")
+{
+    for (const auto& key : {deleteKey, juce::KeyPress{juce::KeyPress::backspaceKey}}) {
+        CAPTURE(key.getTextDescription());
+        FocusPage rig;
+        const Slot note{Note{Pitch{60}, InstrumentNumber{1}, Velocity{100}}};
+        rig.put(2, 4, note);
+        rig.put(2, 5, note);
+        rig.clickInGrid(2, 5);
+        rig.open("About");
+        const auto& lines = *partOf<juce::ListBox>(*rig.panel());
+        rig.click(rig.placeOf(lines));
+        REQUIRE(lines.hasKeyboardFocus(true));
+        rig.type(key);
+        CHECK(rig.app.workspace.shownSlot({2, 4}) == note);
+        CHECK(rig.app.workspace.shownSlot({2, 5}) == note);
+        CHECK(rig.isInPanel());
+    }
 }
 
 TEST_CASE("Escape closes the Song window from its text fields too, and what was typed stays")

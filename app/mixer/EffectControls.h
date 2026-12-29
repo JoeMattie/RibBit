@@ -28,15 +28,19 @@ class EffectControls final : public juce::Component {
 public:
     // Screen readers say the title before the name of each setting. The height has room for that many rows.
     EffectControls(const EffectKind&, const juce::String& title, int rowsInHeight = 5);
+    void setNote(const juce::String&); // Instead of the one that the kind has.
     ~EffectControls() override;
 
     void show(const Effect&);           // Whatever stands in the place now.
-    void showHint(const juce::String&); // In the place of the note of the effect. Empty to show that again.
+    void showHint(const juce::String&); // In the place of the note. Empty to show that again.
     void forgetInput();
 
     std::vector<BoxOfSetting> boxes() const;
     std::vector<ButtonOfSetting> rackButtons() const;
-    const std::shared_ptr<const PedalDesign>& design() const { return pedal; } // Null for a box with rows.
+    // Null for a box with rows.
+    std::shared_ptr<const PedalDesign> design() const { return isBox ? nullptr : pedal; }
+    // A pedal can make room for the large view of its effect. Then only its note or the hint stays.
+    void standAsBox(bool);
 
     std::function<void()> beforePress; // For a last call of show().
     std::function<void(const EffectButton&)> onPress;
@@ -58,7 +62,8 @@ private:
     const std::shared_ptr<const PedalDesign> pedal;
     const std::unique_ptr<PedalParts> parts; // Null for a pedal with sliders, and for no pedal.
     Effect shown;
-    juce::String hint;
+    juce::String note, hint;
+    bool isBox = false; // Instead of the pedal.
     // Both are in the order of the rows.
     juce::OwnedArray<SliderBox> sliders;
     juce::OwnedArray<RackButton> buttons;

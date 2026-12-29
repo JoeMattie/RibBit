@@ -238,6 +238,28 @@ TEST_CASE("pictures of the mixer over a song that plays, with every kind of effe
     }
 }
 
+TEST_CASE("pictures of the mixer with a tube drive beside other effects")
+{
+    AppLook look;
+    test::Rig rig;
+    PageView page{rig.model};
+    REQUIRE(rig.app.workspace.openSong(songToMix()).ok());
+    const TubeDrive dirty{TubeDriveAmount{75}, TubeDriveTone{40}, TubeDriveVolume{-6}};
+    for (const auto& command :
+         {setEffect(0, dirty), setEffect(1, Delay{}), setEffect(2, Reverb{}), setEffect(3, TubeDrive{.isOn = false}),
+          setSend(0, 0, Volume{100}), setSend(4, 0, Volume{60}), setSend(4, 1, Volume{35})})
+        REQUIRE(rig.app.workspace.change(command));
+    buttonWithText(page, "Mixer").onClick();
+    for (const auto& size : windowSizes) {
+        page.setSize(size.x, size.y);
+        keepToLookAt(page, "mixer-tube-drive-" + juce::String(size.x) + "x" + juce::String(size.y));
+    }
+    page.setSize(1280, 800);
+    keepToLookAt(page, "mixer-tube-drive-sharp-screen", 2.0f);
+    keepToLookAt(test::find<mixer::EffectCard>(page, "FX 1"), "tube-drive-alone", 4.0f);
+    keepToLookAt(test::find<mixer::EffectCard>(page, "FX 4"), "tube-drive-alone-off", 4.0f);
+}
+
 TEST_CASE("the faint 0% beside an effect that no track uses can be read in every skin, and is paler than an amount")
 {
     AppLook look;
@@ -266,6 +288,46 @@ TEST_CASE("the faint 0% beside an effect that no track uses can be read in every
             CHECK(strongestIn("Track 4 send to FX 2", 1) >= isLeftOfThinStroke);
             keepToLookAt(page, "faint-zero-" + name + "-" + juce::String(size.x) + "x" + juce::String(size.y));
         }
+    }
+}
+
+TEST_CASE("pictures of the effects of Master, in its strip and on the shelf")
+{
+    AppLook look;
+    test::Rig rig;
+    PageView page{rig.model};
+    REQUIRE(rig.app.workspace.openSong(songForCompressor()).ok());
+    for (const auto& command :
+         {setMasterEffect(0, Eq{}), setMasterEffect(1, Compressor{.threshold = CompressorThreshold{-20}}),
+          setMasterEffect(2, Reverb{}), switchMasterEffect(2, false)})
+        REQUIRE(rig.app.workspace.change(command));
+    buttonWithText(page, "Mixer").onClick();
+    test::letTimeGoBy(50);
+    const auto keepBoth = [&](const juce::String& name) {
+        for (const auto& size : {juce::Point{960, 600}, juce::Point{1280, 800}}) {
+            page.setSize(size.x, size.y);
+            const auto picture = "master-" + name + "-" + juce::String(size.x) + "x" + juce::String(size.y);
+            keepToLookAt(page, picture);
+            keepToLookAt(page, picture + "-sharp", 2.0f);
+        }
+    };
+    keepBoth("effects");
+    test::find<juce::Button>(page, "Show Master 1 EQ").onClick();
+    test::letTimeGoBy(1000);
+    rig.app.workspace.togglePlay();
+    for (int step = 0; step < 6; ++step) {
+        rig.run(test::Rig::framesPerStep);
+        test::letTimeGoBy(50);
+    }
+    keepBoth("pedals");
+    test::find<juce::Button>(page, "Edit Master 1").onClick();
+    keepBoth("eq-large");
+    test::find<juce::Button>(page, "Back to all effects").onClick();
+    page.setSize(1280, 800);
+    for (const auto& kind : mixer::effectKinds()) {
+        REQUIRE(rig.app.workspace.change(setMasterEffect(3, kind.usual))); // With the widest number.
+        test::letTimeGoBy(50);
+        keepToLookAt(test::find<mixer::EffectCard>(page, "Master 4"), "master-pedal-" + juce::String(kind.name), 3.0f);
     }
 }
 
@@ -333,6 +395,34 @@ TEST_CASE("pictures of the pedal of the pumper, alone and on the page")
     keepToLookAt(pedal, "pumper-release", 4.0f);
     change(switchEffect(0, false));
     keepToLookAt(pedal, "pumper-off", 4.0f);
+}
+
+TEST_CASE("pictures of an EQ on the shelf, and of its large view with the small box beside the bands")
+{
+    AppLook look;
+    test::Rig rig;
+    PageView page{rig.model};
+    Eq eq;
+    eq.bands[0] = {.type = EqBand::Type::pass, .frequency = EqFrequency{45}, .q = EqQ{7}};
+    eq.bands[1] = {.frequency = EqFrequency{180}, .gain = EqGain{11}, .q = EqQ{12}};
+    eq.bands[2] = {.frequency = EqFrequency{700}, .gain = EqGain{-15}, .q = EqQ{14}};
+    eq.bands[3] = {.frequency = EqFrequency{3200}, .gain = EqGain{8}, .q = EqQ{10}};
+    eq.bands[4].gain = EqGain{-5};
+    REQUIRE(rig.app.workspace.change(setEffect(0, eq)));
+    REQUIRE(rig.app.workspace.change(setEffect(1, Delay{})));
+    buttonWithText(page, "Mixer").onClick();
+    test::deliverMessages();
+    auto& on = test::find<juce::Button>(page, "FX 1 on");
+    keepToLookAt(*on.getParentComponent(), "eq-alone", 4.0f);
+    for (const bool isLarge : {false, true}) {
+        if (isLarge)
+            test::find<juce::Button>(page, "Edit FX 1").onClick();
+        const juce::String name{isLarge ? "eq-large-" : "eq-shelf-"};
+        for (const auto& size : windowSizes) {
+            page.setSize(size.x, size.y);
+            keepToLookAt(page, name + juce::String(size.x) + "x" + juce::String(size.y));
+        }
+    }
 }
 
 TEST_CASE("MUTE lights up grey and SOLO yellow, both with a bar, and all the words can be read in every window")

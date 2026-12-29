@@ -9,7 +9,7 @@ namespace iconsequence::mixer {
 class ReverbNeedles {
 public:
     using Clock = LiveEngine::Clock;
-    using Places = std::array<float, effectPlaceCount>;
+    using Places = LoudnessOfPlaces;
 
     ReverbNeedles() { clear(); }
 
@@ -17,7 +17,7 @@ public:
     // HeardPlayhead. Returns true when a needle has moved.
     bool update(const LoudnessOfPlaces& workedOut, Clock::time_point now, double delaySeconds);
 
-    const Places& decibels() const { return shown; } // 0 is the full level of a track.
+    const Places& decibels() const { return shown; } // 0 is the full level of a track, or of Master in its places.
 
     void clear(); // For when another song has come into view.
 

@@ -61,20 +61,20 @@ juce::Font font::fixedWidth()
     return juce::FontOptions{juce::Font::getDefaultMonospacedFontName(), labelHeight, juce::Font::plain};
 }
 
-void drawInNote(juce::Graphics& g, juce::Rectangle<int> bounds)
+void drawInNote(juce::Graphics& g, juce::Rectangle<int> bounds, float corner, float thickness)
 {
-    constexpr float thickness = 2.0f, cornerSize = 9.0f;
+    constexpr float sizeOfFilled = 9.0f;
     const auto edge = bounds.toFloat().reduced(thickness / 2);
     juce::Path shape;
-    shape.addRoundedRectangle(edge, size::corner);
+    shape.addRoundedRectangle(edge, corner);
     const juce::Graphics::ScopedSaveState withoutClip(g);
     g.setColour(colour::automation);
     g.strokePath(shape, juce::PathStrokeType{thickness});
     g.reduceClipRegion(shape);
-    juce::Path corner;
-    corner.addTriangle(edge.getTopLeft(), edge.getTopLeft().translated(cornerSize, 0),
-                       edge.getTopLeft().translated(0, cornerSize));
-    g.fillPath(corner);
+    juce::Path filled;
+    filled.addTriangle(edge.getTopLeft(), edge.getTopLeft().translated(sizeOfFilled, 0),
+                       edge.getTopLeft().translated(0, sizeOfFilled));
+    g.fillPath(filled);
 }
 
 void drawPanel(juce::Graphics& g, juce::Rectangle<int> bounds)

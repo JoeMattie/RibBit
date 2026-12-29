@@ -17,6 +17,20 @@ juce::Rectangle<int> insideLineAround(juce::Colour ring, juce::Graphics& g, juce
     g.drawRoundedRectangle(field.toFloat().reduced(width / 2), corner, width);
     return field.reduced(1);
 }
+
+// The words of a control stand close to its edge, so both together take no more room than one of them. The line between
+// them is dark or light, because the ring of a dark skin would not show on a dark pedal.
+void drawBothEdges(juce::Graphics& g, juce::Rectangle<int> field, float corner)
+{
+    constexpr float forNote = 1.5f, between = 0.5f, forKeyboard = 1.5f;
+    const auto drawRing = [&](juce::Colour colour, float fromSide, float width) {
+        g.setColour(colour);
+        g.drawRoundedRectangle(field.toFloat().reduced(fromSide + width / 2), corner, width);
+    };
+    drawRing(look::colour::focus, forNote + between, forKeyboard);
+    drawRing(aroundRing(look::colour::focus), forNote, between);
+    look::drawInNote(g, field, corner, forNote);
+}
 } // namespace
 
 juce::Path lineFrom(PedalPicture::File svg)
@@ -75,9 +89,14 @@ void drawEdgeOnPedal(juce::Graphics& g, const juce::Path& line, juce::Colour col
     fill(colour, look::size::focusRing);
 }
 
-void drawInNoteOnPedal(juce::Graphics& g, juce::Rectangle<int> field)
+void drawEdgesOnPedal(juce::Graphics& g, juce::Rectangle<int> field, EdgesOnPedal edges, float corner)
 {
-    look::drawInNote(g, insideLineAround(look::colour::automation, g, field));
+    if (edges.hasKeyboard && edges.isInNote)
+        drawBothEdges(g, field, corner);
+    else if (edges.hasKeyboard)
+        drawFocusOnPedal(g, field, corner);
+    else if (edges.isInNote)
+        look::drawInNote(g, insideLineAround(look::colour::automation, g, field, corner), corner);
 }
 
 } // namespace iconsequence::mixer

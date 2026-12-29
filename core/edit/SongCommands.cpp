@@ -185,14 +185,45 @@ Command changeTrack(std::string label, int track, std::function<void(TrackSettin
             }};
 }
 
-bool isInRack(int place)
+template <std::size_t count>
+bool isIn(const std::array<Effect, count>& effects, int place)
 {
-    return place >= 0 && place < effectPlaceCount;
+    return place >= 0 && static_cast<std::size_t>(place) < effects.size();
 }
 
 Error noSuchEffectPlace()
 {
     return refused("There is no such place for an effect.");
+}
+
+/// `effects` is a list of places in the song.
+template <typename Places>
+Command putEffect(Places Song::*effects, int place, Effect effect)
+{
+    return {"Effect", std::nullopt, [effects, place, effect](Song& song) -> Status {
+                if (!isIn(song.*effects, place))
+                    return noSuchEffectPlace();
+                (song.*effects).at(place) = effect;
+                return Done{};
+            }};
+}
+
+template <typename Places>
+Command switchOver(Places Song::*effects, int place, bool isOn)
+{
+    return {isOn ? "Effect on" : "Effect off", std::nullopt, [effects, place, isOn](Song& song) -> Status {
+                if (!isIn(song.*effects, place))
+                    return noSuchEffectPlace();
+                const auto change = [isOn](auto& kind) -> Status {
+                    if constexpr (std::is_same_v<decltype(kind), NoEffect&>) {
+                        return refused("There is no effect in this place.");
+                    } else {
+                        kind.isOn = isOn;
+                        return Done{};
+                    }
+                };
+                return std::visit(change, (song.*effects).at(place));
+            }};
 }
 
 } // namespace
@@ -267,7 +298,7 @@ Command setSend(int track, int place, Volume amount)
     return {"Send", std::nullopt, [track, place, amount](Song& song) -> Status {
                 if (!isTrack(track))
                     return noSuchTrack();
-                if (!isInRack(place))
+                if (!isIn(song.effects, place))
                     return noSuchEffectPlace();
                 song.tracks.at(track).sends.at(place) = amount;
                 return Done{};
@@ -276,29 +307,24 @@ Command setSend(int track, int place, Volume amount)
 
 Command setEffect(int place, Effect effect)
 {
-    return {"Effect", std::nullopt, [place, effect](Song& song) -> Status {
-                if (!isInRack(place))
-                    return noSuchEffectPlace();
-                song.effects.at(place) = effect;
-                return Done{};
-            }};
+    if (isOnlyForMaster(effect))
+        return {"Effect", std::nullopt, [](Song&) -> Status { return refused("This effect is only for Master."); }};
+    return putEffect(&Song::effects, place, effect);
 }
 
 Command switchEffect(int place, bool isOn)
 {
-    return {isOn ? "Effect on" : "Effect off", std::nullopt, [place, isOn](Song& song) -> Status {
-                if (!isInRack(place))
-                    return noSuchEffectPlace();
-                const auto change = [isOn](auto& kind) -> Status {
-                    if constexpr (std::is_same_v<decltype(kind), NoEffect&>) {
-                        return refused("There is no effect in this place.");
-                    } else {
-                        kind.isOn = isOn;
-                        return Done{};
-                    }
-                };
-                return std::visit(change, song.effects.at(place));
-            }};
+    return switchOver(&Song::effects, place, isOn);
+}
+
+Command setMasterEffect(int place, Effect effect)
+{
+    return putEffect(&Song::masterEffects, place, effect);
+}
+
+Command switchMasterEffect(int place, bool isOn)
+{
+    return switchOver(&Song::masterEffects, place, isOn);
 }
 
 Command addColumn(int place)

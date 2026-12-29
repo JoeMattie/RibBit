@@ -23,9 +23,13 @@ Command setSolo(int track, bool isSolo);
 Command setMasterVolume(Volume volume);
 /// Places in the rack count from 0.
 Command setSend(int track, int place, Volume amount);
+/// Not for one that isOnlyForMaster().
 Command setEffect(int place, Effect effect);
 /// Leaves its settings alone. There must be an effect in this place.
 Command switchEffect(int place, bool isOn);
+/// The same for the places of Song::masterEffects.
+Command setMasterEffect(int place, Effect effect);
+Command switchMasterEffect(int place, bool isOn);
 
 // In the playing order, places and rows count from 0. A new pattern gets the lowest number that is not played and holds
 // nothing. A column that holds no pattern any more goes away. The last pattern of a song cannot be taken out.

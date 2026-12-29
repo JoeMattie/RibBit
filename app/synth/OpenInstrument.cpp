@@ -76,6 +76,24 @@ private:
     std::array<std::string, rowCount> own;
 };
 
+/// Whether this is so for one automation note of the song. `isSo` gets what the note changes, and the row.
+/// Looks through each pattern once for every row in which it plays. A song can have hundreds of columns.
+template <typename IsSo>
+bool anyNote(const Song& song, const IsSo& isSo)
+{
+    std::set<std::pair<PatternId, int>> seen;
+    const auto isSoIn = [&](const Pattern& pattern, int row) {
+        return std::ranges::any_of(pattern.automation, [&](const auto& at) { return isSo(at.second.changes, row); });
+    };
+    for (const Column& column : song.order)
+        for (int row = 0; row < rowCount; ++row) {
+            const auto pattern = column.at(row);
+            if (pattern && seen.emplace(*pattern, row).second && isSoIn(*song.findPattern(*pattern), row))
+                return true;
+        }
+    return false;
+}
+
 std::optional<ControlValue> stored(const ControlValues& settings, std::string_view id)
 {
     const auto setting = settings.find(std::string{id});
@@ -722,28 +740,15 @@ bool OpenInstrument::countsWithoutNote(const ControlInfo& info, const ControlInf
     return inSong == info.shownWhen->value || anyNoteSwitchesTo(info, itsSwitch, onlyWithoutValue);
 }
 
-/// Looks through each pattern once for every row in which it plays. A song can have hundreds of columns.
 bool OpenInstrument::anyNoteSwitchesTo(const ControlInfo& info, const ControlInfo& itsSwitch,
                                        bool onlyWithoutValue) const
 {
     const auto wanted = toStore(itsSwitch, info.shownWhen->value);
     const NamesInPatterns ofSwitch{nameOf(itsSwitch)}, ofControl{nameOf(info)};
-    const auto switchesIn = [&](const Pattern& pattern, int row) {
-        return std::ranges::any_of(pattern.automation, [&](const auto& at) {
-            const ControlChanges& changes = at.second.changes;
-            const auto* value = ofSwitch.findIn(changes, row);
-            return value && *value == wanted && !(onlyWithoutValue && ofControl.findIn(changes, row));
-        });
-    };
-    const Song& song = editor.song();
-    std::set<std::pair<PatternId, int>> seen;
-    for (const Column& column : song.order)
-        for (int row = 0; row < rowCount; ++row) {
-            const auto pattern = column.at(row);
-            if (pattern && seen.emplace(*pattern, row).second && switchesIn(*song.findPattern(*pattern), row))
-                return true;
-        }
-    return false;
+    return anyNote(editor.song(), [&](const ControlChanges& changes, int row) {
+        const auto* value = ofSwitch.findIn(changes, row);
+        return value && *value == wanted && !(onlyWithoutValue && ofControl.findIn(changes, row));
+    });
 }
 
 void OpenInstrument::takeBack(const ControlInfo& info, const Setting& before, const Turn& turn)
@@ -949,6 +954,27 @@ bool OpenInstrument::isArpeggiatorOn() const
 void OpenInstrument::setArpeggiator(bool shouldBeOn)
 {
     set(controlInfo(Control::arpeggio), shouldBeOn ? 1 : 0);
+}
+
+bool OpenInstrument::hasOnlyRootInArp() const
+{
+    return isArpeggiatorOn() && !arpNoteHere() && std::ranges::none_of(allControls, [&](const ControlInfo& info) {
+               return arpPitchOf(info) && !isOff(info, value(info));
+           });
+}
+
+bool OpenInstrument::isArpPitchInNotes() const
+{
+    return std::ranges::any_of(allControls, [&](const ControlInfo& info) {
+        if (!arpPitchOf(info))
+            return false;
+        const NamesInPatterns names{nameOf(info)};
+        return anyNote(editor.song(), [&](const ControlChanges& changes, int row) {
+            const auto* inNote = names.findIn(changes, row);
+            const auto semitones = inNote ? valueFrom(info, *inNote) : std::nullopt;
+            return semitones && !isOff(info, *semitones);
+        });
+    });
 }
 
 bool OpenInstrument::isDrum() const

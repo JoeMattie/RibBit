@@ -125,7 +125,8 @@ private:
     // The blocks since the last check. The sound thread adds to these.
     std::atomic<std::int64_t> nanosecondsTaken{0};
     std::atomic<std::int64_t> framesMade{0};
-    double delay = 0; // In seconds. Asking the device takes too long to do it at every refresh.
+    double delayOfDevice = 0; // In seconds. Asking the device takes too long to do it at every refresh.
+    double rateOfDevice = 0;
     // While this is true, the sound fades out and the source then rests. So the sound thread is on time again, however
     // slow the song is, and soon lets go of the locks that JUCE needs to stop a device.
     std::atomic<bool> isChangingDevice{false};

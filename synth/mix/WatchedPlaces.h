@@ -8,20 +8,21 @@
 
 namespace iconsequence {
 
-/// How many decibels a compressor or a pumper takes away. The Gain of a compressor does not count.
+/// How many decibels a compressor, a pumper or a maximizer takes away. The Gain of the first and the Loudness of the
+/// last do not count.
 struct Squash {
     float most = 0; ///< While a block went through.
     float last = 0; ///< At its end.
 };
 
-/// The same for each place of the rack. Never below 0, and 0 where neither is at work.
-using SquashOfPlaces = std::array<float, effectPlaceCount>;
+/// The same for each place of the rack and then of Master. Never below 0, and 0 where neither is at work.
+using SquashOfPlaces = std::array<float, allEffectPlaceCount>;
 
-/// For each place of the rack, how loud the reverb there is by itself, after its Volume and before Master. 1 is 0 dB on
-/// a track, as for the meters of the tracks. 0 where none is at work.
-using LoudnessOfPlaces = std::array<float, effectPlaceCount>;
+/// For the same places, how loud the reverb there is by itself, after its Volume and before the volume of Master. 1 is
+/// 0 dB, as for the meters: of the tracks in the rack, and of Master in its places. 0 where none is at work.
+using LoudnessOfPlaces = std::array<float, allEffectPlaceCount>;
 
-/// One number for each place of the rack that changes all the time. It is for a picture, so the sound thread writes on
+/// One number for each place of an effect that changes all the time. It is for a picture, so the sound thread writes on
 /// without a look at who reads.
 class WatchedPlaces {
 public:
@@ -32,7 +33,7 @@ public:
 
     /// The most in each place since the last call. When no new sound was worked out since then, the last one still
     /// counts, because what is heard goes on. Screen's thread.
-    std::array<float, effectPlaceCount> take();
+    std::array<float, allEffectPlaceCount> take();
 
     /// The most in one place while a block was worked out, and what it was at the end. Sound thread, like clear().
     void show(std::size_t place, float mostOfBlock, float lastOfBlock);
@@ -44,7 +45,7 @@ private:
         std::atomic<float> last{0};
     };
 
-    std::array<Place, effectPlaceCount> places;
+    std::array<Place, allEffectPlaceCount> places;
     std::atomic<bool> onScreen{false};
 };
 

@@ -50,6 +50,7 @@ struct Song {
     Shuffle shuffle{0};
     std::array<TrackSettings, trackCount> tracks{};
     EffectPlaces effects = usualEffects();
+    ChainPlaces masterEffects{}; ///< For all tracks and effects together, before the master volume.
     Volume masterVolume{100};
 
     /// Instrument number 1 is the first. A note may name a number that has no instrument yet: it is silent.

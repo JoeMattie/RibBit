@@ -1,5 +1,9 @@
 #include "SynthRig.h"
+#include "core/edit/AutomationCommands.h"
+#include "core/edit/SlotCommands.h"
+#include "core/edit/TrackLockCommands.h"
 #include "files/SynthRules.h"
+#include "shell/Picture.h"
 #include "songfile/format/SongText.h"
 #include "synth/ToText.h"
 #include "synth/ValueText.h"
@@ -11,6 +15,7 @@ using test::SynthRig;
 namespace {
 const std::vector<Preset> plain{{"Test", {.name = "Test", .controls = {{"waveform", "saw"}}}}};
 constexpr std::array pitches{"arpeggio_2", "arpeggio_3", "arpeggio_4", "arpeggio_5"}; // Pitch 1 to 4.
+const juce::String howToHearArp = "Set Pitch 1 to hear Arp";
 
 // Its new sounds had 4 per step, so that is what its files meant without a speed.
 SoundRules rulesOfTest54()
@@ -326,4 +331,158 @@ TEST_CASE("a pitch that is Off has no bar, and the lowest one has")
     rig.settle();
     CHECK(rig.barAt("arpeggio_2", 0.3f) != filled);
     CHECK(rig.barAt("arpeggio_2", 0.3f) == rig.barAt("arpeggio_2", 0.8f));
+}
+
+namespace {
+/// Arp is on, and the pitches of the sound are Off.
+struct SilentArpRig : ArpeggioRig {
+    SilentArpRig() { tapArp(); }
+
+    // A screen reader reads it out. It is drawn in the place of the heading.
+    juce::String hint() { return test::find<juce::Component>(*page, "Controls").getDescription(); }
+    juce::Rectangle<int> headingBounds()
+    {
+        const auto below = tile("arpeggio_2")->getBounds().getUnion(tile("arpeggio_3")->getBounds());
+        return below.withTop(0).withBottom(below.getY());
+    }
+    std::vector<juce::uint32> pixelsOfHeading()
+    {
+        const auto picture = test::find<juce::Component>(*page, "Controls").createComponentSnapshot(headingBounds());
+        std::vector<juce::uint32> pixels;
+        for (int y = 0; y < picture.getHeight(); ++y)
+            for (int x = 0; x < picture.getWidth(); ++x)
+                pixels.push_back(picture.getPixelAt(x, y).getARGB());
+        return pixels;
+    }
+    std::vector<juce::Rectangle<int>> placesOfBoxes()
+    {
+        std::vector<juce::Rectangle<int>> places;
+        for (const auto& info : controlTable())
+            if (const auto* box = info.hidden ? nullptr : tile(info.id))
+                places.push_back(box->getBounds());
+        return places;
+    }
+    void putNote(const ControlChanges& changes)
+    {
+        const auto place = app.workspace.shownPlace();
+        REQUIRE(app.workspace.change(setAutomationNote(place, {0, 4}, {.changes = changes})));
+        settle();
+    }
+};
+} // namespace
+
+TEST_CASE("while Arp is on without a pitch, its heading says how to hear it, and the first pitch takes that away")
+{
+    SilentArpRig rig;
+    const auto withHint = rig.pixelsOfHeading();
+    CHECK(rig.hint() == howToHearArp);
+    const auto places = rig.placesOfBoxes();
+    rig.tapArp();
+    const auto withHeading = rig.pixelsOfHeading();
+    CHECK(rig.hint().isEmpty());
+    CHECK(withHeading != withHint);
+    CHECK(rig.placesOfBoxes() == places);
+
+    rig.tapArp();
+    CHECK(rig.pixelsOfHeading() == withHint);
+    for (const auto* id : pitches) {
+        CAPTURE(id);
+        rig.instrument.set(*std::ranges::find(controlTable(), std::string_view{id}, &ControlInfo::id), 7);
+        rig.settle();
+        CHECK(rig.hint().isEmpty());
+        CHECK(rig.pixelsOfHeading() == withHeading);
+        rig.app.workspace.undo();
+        rig.settle();
+        CHECK(rig.hint() == howToHearArp);
+    }
+}
+
+TEST_CASE("the line about Arp is whole over its block, with the letters of this system")
+{
+    SilentArpRig rig;
+    const auto width = juce::GlyphArrangement::getStringWidth(look::font::label(), howToHearArp);
+    CHECK(width <= static_cast<float>(rig.headingBounds().getWidth()));
+}
+
+TEST_CASE("an automation note anywhere in the song that sets a pitch of this instrument counts for the line about Arp")
+{
+    SilentArpRig rig;
+    rig.putNote({{"instrument.1.arpeggio_3", 7.0}});
+    CHECK(rig.hint().isEmpty());
+    rig.putNote({{"instrument.1.arpeggio_3", std::string{"off"}}});
+    CHECK(rig.hint() == howToHearArp);
+    rig.putNote({{"instrument.2.arpeggio_3", 7.0}});
+    CHECK(rig.hint() == howToHearArp);
+    rig.putNote({{"instrument.1.arpeggio_speed", std::string{"all_at_once"}}});
+    CHECK(rig.hint() == howToHearArp);
+}
+
+TEST_CASE("with Track Lock, a pitch in an automation note counts for the instrument of its track")
+{
+    SilentArpRig rig;
+    REQUIRE(rig.app.workspace.change(switchTrackLockOn(makeNewSong().instruments.front())));
+    rig.app.workspace.tapSlot({0, 0});
+    rig.settle();
+    REQUIRE(rig.instrument.number().value() == 1);
+    if (!rig.arp().getToggleState())
+        rig.tapArp();
+    REQUIRE(rig.hint() == howToHearArp);
+    rig.putNote({{"instrument.2.arpeggio_2", 12.0}});
+    CHECK(rig.hint() == howToHearArp);
+    rig.putNote({{"instrument.1.arpeggio_2", 12.0}});
+    CHECK(rig.hint().isEmpty());
+}
+
+TEST_CASE("Arp in an armed note brings the line too, and the pitch that takes it away goes into the note")
+{
+    constexpr SlotPosition place{0, 4};
+    SilentArpRig rig;
+    rig.tapArp(); // Off in the sound.
+    rig.app.workspace.showSide(PatternSide::automation);
+    rig.app.workspace.putAutomationNote(place);
+    rig.app.workspace.setArmed(true);
+    rig.settle();
+    CHECK(rig.hint().isEmpty());
+    rig.tapArp();
+    CHECK(rig.hint() == howToHearArp);
+    rig.drag("arpeggio_2", -500);
+    CHECK(rig.app.workspace.shownAutomation().at(place).changes.at("instrument.1.arpeggio_2") == ControlValue(24.0));
+    CHECK(rig.hint().isEmpty());
+}
+
+TEST_CASE("an arp note keeps its name over its pitches, also when it has only its root")
+{
+    SilentArpRig rig;
+    constexpr SlotPosition arpSlot{1, 4}, emptySlot{1, 8};
+    REQUIRE(rig.app.editor.apply(setSlot(0, arpSlot, Note{.pitch = Pitch{67}, .arp = ArpPitches{}})).ok());
+    for (const auto slot : {emptySlot, arpSlot, emptySlot}) {
+        CAPTURE(slot.step);
+        rig.app.workspace.tapSlot(slot);
+        rig.settle();
+        CHECK(rig.instrument.arpNoteName() == (slot == arpSlot ? "G-2" : ""));
+        CHECK(rig.hint() == (slot == arpSlot ? juce::String{} : howToHearArp));
+    }
+}
+
+// Draws the page with Arp on and no pitch set when this names a folder:
+//   ICONSEQUENCE_PICTURES=/tmp/pictures app_synth_tests -tc="pictures of Arp*"
+TEST_CASE("pictures of Arp without a pitch")
+{
+    const auto folder = juce::SystemStats::getEnvironmentVariable("ICONSEQUENCE_PICTURES", {});
+    if (folder.isEmpty())
+        return;
+
+    look::AppLookAndFeel style;
+    juce::LookAndFeel::setDefaultLookAndFeel(&style);
+    const juce::ScopeGuard usualStyle{[] { juce::LookAndFeel::setDefaultLookAndFeel(nullptr); }};
+    for (const auto size : {juce::Point{960, 600}, juce::Point{1280, 800}}) {
+        AppModel model{std::make_unique<juce::PropertySet>()};
+        PageView view{model};
+        view.setSize(size.x, size.y);
+        test::press(view, "Edit");
+        test::buttonNamed(view, "Arp").triggerClick();
+        test::deliverMessages();
+        const auto name = "arp-without-a-pitch-" + juce::String(size.x) + ".png";
+        CHECK(savePicture(view, juce::File{folder}.getChildFile(name)).wasOk());
+    }
 }
