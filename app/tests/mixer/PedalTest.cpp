@@ -319,7 +319,7 @@ TEST_CASE("the hand goes by small steps through the short gaps of a reverb, and 
         CAPTURE(units);
         mouse.moveTo(static_cast<float>(80 - units));
         if (before < 20)
-            CHECK(gap.amount() - before <= 3);
+            CHECK(gap.amount() - before <= (units <= caughtUp ? 6 : 3)); // It goes twice as far while it catches up.
         before = gap.amount();
         const auto way = static_cast<float>(units < caughtUp ? 2 * (units - couldBeTap) : units);
         CHECK(std::abs(lowest.y - gap.capOnPedal().y - way) < 1.2f); // It has whole milliseconds.
