@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <initializer_list>
 #include <numbers>
 #include <span>
 #include <vector>
@@ -80,7 +81,7 @@ double toneOf(int frame)
 struct Duck : Desk {
     static constexpr std::size_t bass = 5;
 
-    Duck() : Desk(8000)
+    explicit Duck(int frameCount = 8000) : Desk(frameCount)
     {
         settings.fill({});
         settings[bass].sends[2] = Volume{100};
@@ -94,12 +95,12 @@ struct Duck : Desk {
             .sidechain = CompressorSidechain{static_cast<int>(kick) + 1}};
     }
 
-    /// The kick is as loud as a track can be.
-    Levels play(std::size_t kick)
+    /// The kick is as loud as a track can be. `from` is the first frame.
+    Levels play(std::size_t kick, int from = 0)
     {
         return mixEach([&](std::size_t track, int frame) {
-            const double beat = track == kick ? toneOf(frame) : 0;
-            return track == bass ? 0.1 * toneOf(2 * frame) : beat;
+            const double beat = track == kick ? toneOf(from + frame) : 0;
+            return track == bass ? 0.1 * toneOf(2 * (from + frame)) : beat;
         });
     }
 
@@ -689,6 +690,38 @@ TEST_CASE("a track that goes through and is its own Sidechain sounds as without 
     };
     CHECK(play(CompressorSidechain{Duck::bass + 1}) == play(CompressorSidechain{0}));
     CHECK(play(CompressorSidechain{1}) != play(CompressorSidechain{0}));
+}
+
+TEST_CASE("behind a Maximizer, a bass makes room when the kick comes, and not before")
+{
+    // The bass, without the time that all of it comes late. It is in blocks that are shorter than that.
+    const auto play = [](Rack rack, std::initializer_list<int> maximizers) {
+        constexpr int framesOfBlock = 50;
+        constexpr std::size_t kick = 0;
+        Duck duck(framesOfBlock);
+        duck.put(firstPlaceOf(rack) + 2, kick);
+        duck.settings[kick].mute = true;
+        for (const int place : maximizers)
+            effectAt(duck.song, place) = Maximizer{.loudness = MaximizerLoudness{0}};
+        std::vector<float> all;
+        for (int block = 0; block < 60; ++block) {
+            // The kick comes in the middle.
+            duck.play(block < 30 ? trackCount : kick, block * framesOfBlock);
+            all.insert(all.end(), duck.left.begin(), duck.left.end());
+        }
+        const MixSettings settings = duck.settingsNow();
+        const auto late = all.begin() + duck.mixer.delayFrames(settings.groupEffects, settings.masterEffects);
+        return std::vector(late, late + 2000);
+    };
+    const std::vector<float> alone = play(Rack::group2, {});
+    REQUIRE(loudestSample(std::span(alone).last(400)) < 0.2f * loudestSample(std::span(alone).first(1400)));
+    const int ofBass = firstPlaceOf(Rack::group2);
+    const int ofOthers = firstPlaceOf(Rack::group4);
+    const int ofMaster = firstPlaceOf(Rack::master);
+    CHECK(play(Rack::group2, {ofBass}) == alone);
+    CHECK(play(Rack::group2, {ofOthers, ofMaster}) == alone);
+    CHECK(play(Rack::master, {ofBass}) == play(Rack::master, {}));
+    CHECK(play(Rack::master, {ofOthers, ofOthers + 1, ofMaster}) == play(Rack::master, {}));
 }
 
 TEST_CASE("the metronome's click goes past the effects of Master")

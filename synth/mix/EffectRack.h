@@ -11,7 +11,7 @@
 #include "synth/mix/HeardEffects.h"
 #include "synth/mix/PumperEffect.h"
 #include "synth/mix/ReverbEffect.h"
-#include "synth/mix/SidechainLevels.h"
+#include "synth/mix/Sidechains.h"
 #include "synth/mix/SmoothGain.h"
 #include "synth/mix/TrackBuffers.h"
 #include "synth/mix/TremoloEffect.h"
@@ -40,7 +40,8 @@ public:
     /// effects of that song. `place` is that of the first frame, for the pumpers and tremolos. No step may begin after
     /// that frame. It is empty while the song stands still. `stepFrames` is as for addTo(). The next six are for the
     /// screen, if there is one. `watchedReverbs` gets how loud the amps are, and addTo() leaves their places alone.
-    /// `sidechains` is for the compressors.
+    /// `sidechains` is for the compressors. A track that has gone through a tube drive or a fuzz comes to them a few
+    /// samples late, but not all tracks do, so nothing waits for that.
     void filter(const TrackBlocks& tracks,
         const TrackBlocks& earlier,
         const HeardRack& wanted,
@@ -52,7 +53,7 @@ public:
         WatchedPlaces* watchedGates = nullptr,
         WatchedPlaces* watchedReverbs = nullptr,
         WatchedPlaces* watchedLoudnessIn = nullptr,
-        const SidechainLevels& sidechains = {});
+        const Sidechains& sidechains = {});
 
     /// Adds what comes back from all places. `heard` is each track after its volume, MUTE and SOLO. `stepFrames` is
     /// the length of a step now, also while the song is stopped. The last three are for the screen, if there is one.
@@ -133,7 +134,7 @@ public:
             WatchedCompressor* watchedCompressor = nullptr,
             Opening* shownDoors = nullptr,
             float* loudestOfAmp = nullptr,
-            const SidechainLevels& sidechains = {});
+            const Sidechains& sidechains = {});
         void turnDown(float gain, const std::array<float, rowCount>& groupGains = {1, 1, 1, 1});
         /// Nothing of what has gone through rings on. A compressor goes on squashing as it does.
         void forgetSound();

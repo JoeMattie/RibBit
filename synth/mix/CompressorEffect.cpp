@@ -128,7 +128,7 @@ void CompressorEffect::set(const HeardCompressor& wanted)
 }
 
 void CompressorEffect::letThrough(
-    const TrackBlocks& tracks, Squash* shown, WatchedCompressor* watched, const SidechainLevels& sidechains)
+    const TrackBlocks& tracks, Squash* shown, WatchedCompressor* watched, const Sidechains& sidechains)
 {
     const std::size_t frames = tracks.front().left.size();
     for (std::size_t done = 0; done < frames; done += mostAtOnce)
@@ -140,7 +140,7 @@ void CompressorEffect::letThrough(const TrackBlocks& tracks,
     std::size_t frames,
     Squash* shown,
     WatchedCompressor* watched,
-    const SidechainLevels& sidechains)
+    const Sidechains& sidechains)
 {
     std::array<std::size_t, trackCount> used{};
     std::size_t usedCount = 0;
@@ -169,7 +169,8 @@ void CompressorEffect::letThrough(const TrackBlocks& tracks,
 
     std::span<const float> sidechain;
     if (hasSidechain())
-        sidechain = sidechains[static_cast<std::size_t>(settings.sidechain.value() - 1)];
+        sidechain = sidechains.levelsOf(
+            static_cast<std::size_t>(settings.sidechain.value() - 1), tracks.front().left.size());
     // When nothing goes through, it lets go as without a Sidechain. That can begin in the middle of these frames.
     const auto ofSidechain = [&](std::size_t frame) {
         const auto goesThrough = [frame](const Frames& share) { return share[frame] > 0; };

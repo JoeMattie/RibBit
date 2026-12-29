@@ -4,7 +4,7 @@
 #include "synth/mix/EffectChain.h"
 #include "synth/mix/ExtraDelay.h"
 #include "synth/mix/HeardEffects.h"
-#include "synth/mix/SidechainLevels.h"
+#include "synth/mix/Sidechains.h"
 #include "synth/mix/StereoBlock.h"
 #include "synth/mix/TrackBuffers.h"
 #include "synth/voices/Leftovers.h"
@@ -44,7 +44,7 @@ public:
         double stepFrames,
         const std::optional<PlaceInPattern>& place,
         const EffectsOnScreen& onScreen = {},
-        const SidechainLevels& sidechains = {});
+        const Sidechains& sidechains = {});
 
     /// Whether the groups have gone through their effects in this block. If so, no track goes into the mix by itself.
     bool isInUse() const { return isUsed; }

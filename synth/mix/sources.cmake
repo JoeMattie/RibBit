@@ -22,6 +22,7 @@ set(sources
     Mixer.cpp
     PeaksBetween.cpp
     PumperEffect.cpp
+    RecentLevels.cpp
     RecentPeak.cpp
     ReverbEffect.cpp
     RoundsInSong.cpp
@@ -51,6 +52,7 @@ set(tests
     tests/MixerTest.cpp
     tests/PeaksBetweenTest.cpp
     tests/PumperEffectTest.cpp
+    tests/RecentLevelsTest.cpp
     tests/ReverbEffectTest.cpp
     tests/TracksInLanesTest.cpp
     tests/TremoloEffectTest.cpp
