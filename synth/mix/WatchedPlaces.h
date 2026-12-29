@@ -18,8 +18,9 @@ struct Squash {
 /// The same for each place of the rack and then of Master. Never below 0, and 0 where neither is at work.
 using SquashOfPlaces = std::array<float, allEffectPlaceCount>;
 
-/// For the same places, how loud the reverb there is by itself, after its Volume and before the volume of Master. 1 is
-/// 0 dB, as for the meters: of the tracks in the rack, and of Master in its places. 0 where none is at work.
+/// For the same places, how loud the reverb or the amp there is by itself, after its Volume and before the volume of
+/// Master. Each track has an amp of its own, and the loudest one counts. 1 is 0 dB, as for the meters: of the tracks in
+/// the rack, and of Master in its places. 0 where none is at work.
 using LoudnessOfPlaces = std::array<float, allEffectPlaceCount>;
 
 /// One number for each place of an effect that changes all the time. It is for a picture, so the sound thread writes on

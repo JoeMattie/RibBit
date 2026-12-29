@@ -50,6 +50,21 @@ float opened(float percent)
     return 0.02f + 0.98f * way * way;
 }
 
+/// `awake` is 0 for a lane that rests, and 1 for the others.
+void raise(Lanes& loudest, std::span<const Lanes> amped, std::span<const Lanes> amounts, const Lanes& awake,
+    std::span<const AmpKnobs> knobs)
+{
+    Lanes most = loudest;
+    for (std::size_t frame = 0; frame < knobs.size(); ++frame) {
+        const float loudness = knobs[frame].loudness;
+        const Lanes amount = amounts[frame];
+        const Lanes out = amped[frame];
+        for (std::size_t lane = 0; lane < laneCount; ++lane)
+            most[lane] = std::max(most[lane], amount[lane] * awake[lane] * loudness * std::abs(out[lane]));
+    }
+    loudest = most;
+}
+
 } // namespace
 
 AmpKnobs::AmpKnobs(const AmpSliders& sliders)
@@ -120,6 +135,8 @@ void Amps::letThrough(Stretch& stretch, std::span<const AmpKnobs> knobs, const A
                 result[lane] = (1 - amount[lane]) * clean[lane] + amount[lane] * awake[lane] * loudness * amped[lane];
             stretch.sounds[start + frame] = result;
         }
+        if (stretch.loudest != nullptr)
+            raise(*stretch.loudest, through, std::span(stretch.amounts).subspan(start, frames), awake, knobsNow);
         start += frames;
     }
 }

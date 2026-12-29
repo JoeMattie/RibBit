@@ -67,7 +67,8 @@ void EffectRack::filter(const TrackBlocks& tracks,
     double stepFrames,
     WatchedSound* watchedSound,
     WatchedPlaces* watchedCompressors,
-    WatchedCompressor* watchedCompressor)
+    WatchedCompressor* watchedCompressor,
+    WatchedPlaces* watchedReverbs)
 {
     bool isQuiet = true; // Nothing rings yet up to here. What rings in one place goes into all after it.
     for (std::size_t number = 0; number < places.size(); ++number) {
@@ -83,14 +84,20 @@ void EffectRack::filter(const TrackBlocks& tracks,
         // One that is switched off or taken out still lets go, but does nothing any more to what is heard.
         const bool showsSquash =
             watchedCompressors != nullptr && squashes(wanted.effects[number]) && isSwitchedOn(wanted.effects[number]);
+        const bool hasAmpOnScreen =
+            watchedReverbs != nullptr && std::holds_alternative<HeardAmp>(wanted.effects[number]);
         Squash squash;
+        float loudestOfAmp = 0;
         passage.letThrough(tracks,
             place,
             isSoundOnScreen ? watchedSound : nullptr,
             showsSquash ? &squash : nullptr,
-            isCompressorOnScreen ? watchedCompressor : nullptr);
+            isCompressorOnScreen ? watchedCompressor : nullptr,
+            hasAmpOnScreen && isSwitchedOn(wanted.effects[number]) ? &loudestOfAmp : nullptr);
         if (watchedCompressors != nullptr)
             watchedCompressors->show(number, squash.most, squash.last);
+        if (hasAmpOnScreen)
+            watchedReverbs->show(number, loudestOfAmp / fullLevel, loudestOfAmp / fullLevel);
         places[number].passageOfSongBefore.letThrough(earlier, std::nullopt); // That song stands still.
     }
 }
@@ -137,7 +144,8 @@ void EffectRack::Passage::letThrough(const TrackBlocks& tracks,
     const std::optional<PlaceInPattern>& place,
     WatchedSound* watchedSound,
     Squash* shown,
-    WatchedCompressor* watchedCompressor)
+    WatchedCompressor* watchedCompressor,
+    float* loudestOfAmp)
 {
     // While one of the two takes the place of the other, both sound for a moment. The picture gets only the new one.
     filter.letThrough(tracks, eq.hasLeft() ? watchedSound : nullptr);
@@ -147,7 +155,7 @@ void EffectRack::Passage::letThrough(const TrackBlocks& tracks,
     pumper.letThrough(tracks, place, shown);
     gate.letThrough(tracks);
     tremolo.letThrough(tracks, place);
-    amp.letThrough(tracks);
+    amp.letThrough(tracks, loudestOfAmp);
 }
 
 /// A pumper and a tremolo go by the song and not by the sound, so they stay as they are.
@@ -191,7 +199,7 @@ void EffectRack::addTo(StereoBlock out,
             if (isUsed || !place.isSilent())
                 place.addTo(out, in, stepFrames, showsLoudness ? &loudest : nullptr);
         }
-        if (watchedReverbs != nullptr)
+        if (watchedReverbs != nullptr && !std::holds_alternative<HeardAmp>(place.effect))
             watchedReverbs->show(number, loudest / fullLevel, loudest / fullLevel);
     }
     leftovers.addTo(out);

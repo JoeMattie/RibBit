@@ -59,16 +59,17 @@ AmpKnobs AmpEffect::knobsNow() const
         .volume = volume.now()});
 }
 
-void AmpEffect::letThrough(const TrackBlocks& tracks)
+void AmpEffect::letThrough(const TrackBlocks& tracks, float* loudest)
 {
-    way.letThrough(tracks, [this] {
+    const auto knobsOfNextFrame = [this] {
         if (!isStill()) {
             for (SmoothGain* value : {&gain, &bass, &mid, &treble, &volume})
                 value->next();
             settled = knobsNow();
         }
         return settled;
-    });
+    };
+    way.letThrough(tracks, knobsOfNextFrame, loudest);
 }
 
 void AmpEffect::turnDown(float gainOfAll)

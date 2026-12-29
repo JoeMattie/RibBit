@@ -339,6 +339,22 @@ TEST_CASE("the screen gets how loud a reverb is as a part of 0 dB")
     CHECK(reverbs.take()[effectPlaceCount] == doctest::Approx(echoes / zeroDecibels).epsilon(0.05));
 }
 
+TEST_CASE("the screen gets how loud an amp is as a part of 0 dB, and nothing while it is off")
+{
+    WatchedPlaces reverbs;
+    reverbs.watch(true);
+    Chain chain({NoEffect{}, Amp{.gain = AmpGain{0}}});
+    chain.onScreen.reverbs = &reverbs;
+    const float most = loudest(chain.play(tone(step))); // It is that of the louder side, and this is the left one.
+    const LoudnessOfPlaces loudness = reverbs.take();
+    CHECK(loudness[effectPlaceCount + 1] == doctest::Approx(most / zeroDecibels));
+    CHECK(std::ranges::count(loudness, 0.0f) == allEffectPlaceCount - 1);
+
+    std::get<Amp>(chain.effects[1]).isOn = false;
+    chain.play(tone(longestBlock));
+    CHECK(reverbs.take() == LoudnessOfPlaces{});
+}
+
 TEST_CASE("blocks of any size give the same sound")
 {
     Eq eq;

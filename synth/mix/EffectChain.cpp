@@ -89,12 +89,19 @@ void EffectChain::letThrough(StereoBlock sound,
         const std::size_t onScreenNumber = effectPlaceCount + number;
         const bool showsSquash =
             onScreen.compressors != nullptr && squashes(wanted[number]) && isSwitchedOn(wanted[number]);
-        Squash squash;
-        letThroughPassage(place, onScreenNumber, sound, songPlace, onScreen, showsSquash ? &squash : nullptr);
-        follow(place, wanted[number]);
         // One that is switched off rings out, but its picture shows that it is off.
         const bool showsLoudness = onScreen.reverbs != nullptr && isSwitchedOn(wanted[number]);
+        const bool isAmp = std::holds_alternative<HeardAmp>(wanted[number]);
+        Squash squash;
         float loudest = 0;
+        letThroughPassage(place,
+            onScreenNumber,
+            sound,
+            songPlace,
+            onScreen,
+            showsSquash ? &squash : nullptr,
+            showsLoudness && isAmp ? &loudest : nullptr);
+        follow(place, wanted[number]);
         addEchoes(place, wanted[number], sound, stepFrames, showsLoudness ? &loudest : nullptr);
         if (onScreen.reverbs != nullptr)
             onScreen.reverbs->show(onScreenNumber, loudest / zeroDecibels, loudest / zeroDecibels);
@@ -113,7 +120,8 @@ void EffectChain::letThroughPassage(Place& place,
     StereoBlock sound,
     const std::optional<PlaceInPattern>& songPlace,
     const EffectsOnScreen& onScreen,
-    Squash* shown)
+    Squash* shown,
+    float* loudestOfAmp)
 {
     const bool isSoundOnScreen = onScreen.sound != nullptr && onScreen.sound->isWatched(onScreenNumber);
     const bool isCompressorOnScreen =
@@ -122,7 +130,8 @@ void EffectChain::letThroughPassage(Place& place,
         songPlace,
         isSoundOnScreen ? onScreen.sound : nullptr,
         shown,
-        isCompressorOnScreen ? onScreen.compressor : nullptr);
+        isCompressorOnScreen ? onScreen.compressor : nullptr,
+        loudestOfAmp);
 }
 
 void EffectChain::follow(Place& place, const HeardEffect& wanted)

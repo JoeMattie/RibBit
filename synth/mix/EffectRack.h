@@ -36,8 +36,8 @@ public:
     /// Lets the tracks go through everything but the delays and reverbs, one after the other. Comes before addTo(), so
     /// that those get what is left. `earlier` is what each track still plays of the song before, and goes through the
     /// effects of that song. `place` is that of the first frame, for the pumpers and tremolos. No step may begin after
-    /// that frame. It is empty while the song stands still. `stepFrames` is as for addTo(). The last three are for the
-    /// screen, if there is one.
+    /// that frame. It is empty while the song stands still. `stepFrames` is as for addTo(). The last four are for the
+    /// screen, if there is one. `watchedReverbs` gets how loud the amps are, and addTo() leaves their places alone.
     void filter(const TrackBlocks& tracks,
         const TrackBlocks& earlier,
         const HeardRack& wanted,
@@ -45,7 +45,8 @@ public:
         double stepFrames,
         WatchedSound* watchedSound = nullptr,
         WatchedPlaces* watchedCompressors = nullptr,
-        WatchedCompressor* watchedCompressor = nullptr);
+        WatchedCompressor* watchedCompressor = nullptr,
+        WatchedPlaces* watchedReverbs = nullptr);
 
     /// Adds what comes back from all places. `heard` is each track after its volume, MUTE and SOLO. `stepFrames` is
     /// the length of a step now, also while the song is stopped. The last two are for the screen, if there is one.
@@ -112,11 +113,13 @@ public:
         /// Whatever holds no sound stands where it goes at once, unless something rings into it. `isQuiet` says whether
         /// nothing rings in the places before, and the answer says the same for the next place.
         bool arriveInSilence(bool isQuiet);
+        /// `loudestOfAmp` is as in AmpEffect.
         void letThrough(const TrackBlocks& tracks,
             const std::optional<PlaceInPattern>& place,
             WatchedSound* watchedSound = nullptr,
             Squash* shown = nullptr,
-            WatchedCompressor* watchedCompressor = nullptr);
+            WatchedCompressor* watchedCompressor = nullptr,
+            float* loudestOfAmp = nullptr);
         void turnDown(float gain);
         /// Nothing of what has gone through rings on. A compressor goes on squashing as it does.
         void forgetSound();

@@ -24,7 +24,7 @@ struct EffectsOnScreen {
     WatchedSound* sound = nullptr;
     WatchedPlaces* compressors = nullptr;
     WatchedCompressor* compressor = nullptr;
-    WatchedPlaces* reverbs = nullptr;
+    WatchedPlaces* reverbs = nullptr; ///< And amps.
     WatchedSends* sends = nullptr; ///< Only of the rack.
 };
 
@@ -146,13 +146,14 @@ private:
     };
 
     void follow(Place& place, const HeardEffect& wanted);
-    /// `shown` is for how much a compressor or a pumper takes away.
+    /// `shown` is for how much a compressor or a pumper takes away, and `loudestOfAmp` is as in AmpEffect.
     void letThroughPassage(Place& place,
         std::size_t onScreenNumber,
         StereoBlock sound,
         const std::optional<PlaceInPattern>& songPlace,
         const EffectsOnScreen& onScreen,
-        Squash* shown);
+        Squash* shown,
+        float* loudestOfAmp);
     /// `loudestOfReverb` rises to its loudest sample, if there is one.
     void addEchoes(
         Place& place, const HeardEffect& wanted, StereoBlock sound, double stepFrames, float* loudestOfReverb);

@@ -289,6 +289,35 @@ TEST_CASE("no direct current comes out")
         }
 }
 
+TEST_CASE("it says how loud the loudest of the amps is, without what goes past it, and that changes nothing")
+{
+    const Sound sound = tone(Wave::saw, 2, 480, -12, 20);
+    const auto loudestWith = [&](const Amounts& amounts) {
+        AmpEffect effect(usualRate), unseen(usualRate);
+        Tracks tracks(static_cast<int>(sound.size())), same(tracks.frames);
+        for (const std::size_t track : {2u, 9u}) {
+            tracks.put(track, sound);
+            same.put(track, sound);
+        }
+        float most = 0;
+        for (int done = 0; done < tracks.frames; done += 480) {
+            effect.follow(Settings{}, amounts);
+            effect.letThrough(tracks.part(done, 480), &most);
+            unseen.follow(Settings{}, amounts);
+            unseen.letThrough(same.part(done, 480));
+        }
+        CHECK((tracks.everything() == same.everything()));
+        return most;
+    };
+    const float alone = loudest(afterwards(sound, Settings{}));
+    CHECK(loudestWith(onlyTrack(2)) == doctest::Approx(alone));
+    CHECK(loudestWith(onlyTrack(2, 0.25f)) == doctest::Approx(0.25f * alone));
+    Amounts both = onlyTrack(2, 0.25f);
+    both[9] = {0.5f};
+    CHECK(loudestWith(both) == doctest::Approx(0.5f * alone));
+    CHECK(loudestWith({}) == 0);
+}
+
 TEST_CASE("nothing comes out of silence, and it is silent again soon after the last sound")
 {
     AmpEffect effect(usualRate);

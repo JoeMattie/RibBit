@@ -165,7 +165,7 @@ public:
     void showCompressorsTo(WatchedPlaces& watched) { watchedCompressors = &watched; }
     /// And for what goes through the one that is on screen.
     void showCompressorTo(WatchedCompressor& watched) { watchedCompressor = &watched; }
-    /// And for how loud each reverb is.
+    /// And for how loud each reverb and each amp is.
     void showReverbsTo(WatchedPlaces& watched) { watchedReverbs = &watched; }
     /// And for what the tracks send to the delay or the reverb that is on screen.
     void showSendsTo(WatchedSends& watched) { watchedSends = &watched; }

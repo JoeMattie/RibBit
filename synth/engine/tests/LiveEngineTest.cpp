@@ -502,6 +502,34 @@ TEST_CASE("the screen gets what a compressor and a reverb on Master do, in the p
     CHECK(std::ranges::count(loudness, 0.0f) == allEffectPlaceCount - 1);
 }
 
+TEST_CASE("the screen gets how loud an amp is, in the rack and on Master, and nothing while it is off")
+{
+    Editor editor;
+    REQUIRE(editor.apply(setSlot(0, {2, 0}, Note{})).ok());
+    REQUIRE(editor.apply(setEffect(3, Amp{})).ok());
+    REQUIRE(editor.apply(setSend(2, 3, Volume{100})).ok());
+    REQUIRE(editor.apply(setMasterEffect(1, Amp{})).ok());
+    Rig rig(editor);
+    rig.engine.watchReverbs(true);
+    rig.engine.play({0, 0});
+    rig.loudestOf(4800);
+    const std::size_t before = allocationsOnThisThread();
+    rig.engine.process(rig.left.data(), rig.right.data(), 480);
+    CHECK(allocationsOnThisThread() == before);
+    const LoudnessOfPlaces loudness = rig.engine.takeReverbLoudness();
+    CHECK(loudness[3] > 0);
+    CHECK(loudness[effectPlaceCount + 1] > 0);
+    CHECK(std::ranges::count(loudness, 0.0f) == allEffectPlaceCount - 2);
+
+    REQUIRE(editor.apply(switchEffect(3, false)).ok());
+    REQUIRE(editor.apply(switchMasterEffect(1, false)).ok());
+    rig.engine.setSong(editor.snapshot());
+    rig.loudestOf(4800);
+    rig.engine.takeReverbLoudness(); // Of the time before.
+    rig.loudestOf(4800);
+    CHECK(rig.engine.takeReverbLoudness() == LoudnessOfPlaces{});
+}
+
 TEST_CASE("the screen gets how much a pumper on Master ducks the song, and nothing while it is off")
 {
     Editor editor;
