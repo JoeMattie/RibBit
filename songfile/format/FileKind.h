@@ -33,6 +33,7 @@ struct FileKind {
     int arpeggiatorVersion;
     /// Of a file with one of the speeds of the arpeggiator that came later, in a sound or an automation note.
     int laterSpeedVersion;
+    int quickLfoVersion; ///< The same for a speed of the LFO of less than half a step.
     /// The oldest version that can still make sense of what we write.
     int oldestReader;
 };
@@ -80,12 +81,13 @@ inline constexpr FileKind songFile{".rib", "pattern-song", "song",
     std::max({groupEffectsVersion, tremoloVersion, soundStateVersion, ampVersion, fuzzVersion, filterGainVersion,
               louderTubeDriveVersion, eqTypesVersion, moreMasterPlacesVersion, sidechainVersion,
               effectGoalsVersion, automatedSidechainVersion, pumperSidechainVersion, pumperBassVersion, duckVersion,
-              pingPongVersion, tapeVersion, partsOfStepVersion, filterSlopeVersion}),
-    2, 3, 4, 7, 8, 10, 13, 2};
-inline constexpr FileKind soundFile{".bit", "pattern-sound", "sound", 7, 1, 2, 3, 4, 5, 6, 7, 1};
+              pingPongVersion, tapeVersion, partsOfStepVersion, sweetSpotVersion, filterSlopeVersion}),
+    2, 3, 4, 7, 8, 10, 13, partsOfStepVersion, 2};
+inline constexpr FileKind soundFile{".bit", "pattern-sound", "sound", 8, 1, 2, 3, 4, 5, 6, 7, 8, 1};
 /// Of an effect preset. Its numbers are those of a song with this effect, so a new effect needs none of its own here.
 inline constexpr FileKind effectFile{".pedal",        "pattern-effect", "preset",       songFile.version,
                                      effectsVersion, effectsVersion,   effectsVersion, effectsVersion,
-                                     effectsVersion, effectsVersion,   effectsVersion, effectsVersion};
+                                     effectsVersion, effectsVersion,   effectsVersion, effectsVersion,
+                                     effectsVersion};
 
 } // namespace iconsequence

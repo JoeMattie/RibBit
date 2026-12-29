@@ -101,7 +101,7 @@ struct HeardTubeDrive {
 
 struct HeardPumper {
     bool sync = true;
-    HeardValue steps; ///< It is rounded to whole ones.
+    PumperSteps steps = Pumper{}.steps;
     HeardValue speed; ///< In hertz, so no longer in tenths.
     HeardValue depth; ///< In percent, as all that follow.
     HeardValue attack;
@@ -121,7 +121,8 @@ struct HeardAmp {
     HeardValue bass;
     HeardValue mid;
     HeardValue treble;
-    HeardValue volume; ///< In decibels.
+    HeardValue volume;    ///< In decibels.
+    HeardValue sweetSpot; ///< In hertz.
     bool isOn = true;
 
     friend bool operator==(const HeardAmp&, const HeardAmp&) = default;
@@ -158,7 +159,7 @@ struct HeardGate {
 
 struct HeardTremolo {
     bool sync = true;
-    HeardValue steps; ///< It is rounded to whole ones.
+    TremoloSteps steps = Tremolo{}.steps;
     HeardValue speed; ///< In hertz, so no longer in tenths.
     HeardValue depth; ///< In percent, as the next two.
     HeardValue shape;

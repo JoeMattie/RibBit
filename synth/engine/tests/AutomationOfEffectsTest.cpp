@@ -74,7 +74,7 @@ TEST_CASE("every setting of the effects of Master changes on the first sample of
             .mid = AmpMid{10},
             .treble = AmpTreble{90},
             .volume = AmpVolume{6}},
-        Fuzz{.volume = FuzzVolume{6}}};
+        Fuzz{.tone = FuzzTone{90}, .volume = FuzzVolume{6}}};
     int count = 0;
     int heard = 0;
     for (std::size_t number = 0; number < effects.size(); ++number) {

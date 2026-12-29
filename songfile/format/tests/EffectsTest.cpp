@@ -397,6 +397,10 @@ TEST_CASE("an effect gets a newer number only for what older apps do not know of
     check(Delay{.volume = Volume{100}}, tapeVersion, false);
     check(Reverb{.duck = DuckAmount{100}, .isOn = false}, duckVersion, true);
     check(Reverb{.length = ReverbLength{1000}}, duckVersion, false);
+    CHECK(sweetSpotVersion > 27); // Test 67 reads up to this one, and would lose the Sweet spot.
+    for (const int hertz : {AmpSweetSpot::lowest, 524, 526, AmpSweetSpot::highest})
+        check(Amp{.sweetSpot = AmpSweetSpot{hertz}}, sweetSpotVersion, true);
+    check(Amp{.mid = AmpMid{0}}, ampVersion, true);
     CHECK(partsOfStepVersion > sidechainVersion);
     CHECK(songFile.version >= partsOfStepVersion);
     for (int place = 0; place < EchoSteps::count; ++place) {
@@ -404,16 +408,24 @@ TEST_CASE("an effect gets a newer number only for what older apps do not know of
         const EchoSteps time = EchoSteps::at(place);
         check(Delay{.left = time}, partsOfStepVersion, !time.isWhole());
         check(Delay{.right = time}, partsOfStepVersion, !time.isWhole());
+        for (const bool sync : {true, false}) { // Speed in steps stays in the file without Sync, too.
+            check(Pumper{.sync = sync, .steps = time}, partsOfStepVersion, !time.isWhole());
+            check(Tremolo{.sync = sync, .steps = time}, partsOfStepVersion, !time.isWhole());
+        }
     }
 }
 
-TEST_CASE("a delay with whole steps is written as it always was, and a third as the number that it is")
+TEST_CASE("whole steps are written as they always were, and a third as the number that it is")
 {
     Song song = opened(test::sampleSong()).song;
     song.effects[0] = Delay{.left = EchoSteps{5}, .right = EchoSteps{1, 3}};
     const std::string text = textOfSong(song);
     CHECK(has(text, "\"left\": 5,"));
     CHECK(has(text, "\"right\": 0.3333333333333333,"));
+    song.effects[0] = Pumper{.steps = PumperSteps{8, 3}};
+    song.effects[1] = Tremolo{.steps = TremoloSteps{5}};
+    CHECK(has(textOfSong(song), "\"speed_steps\": 2.6666666666666665,"));
+    CHECK(has(textOfSong(song), "\"speed_steps\": 5,"));
 }
 
 TEST_CASE("each half decibel of the Gain of a filter comes back from the file as it was")
@@ -631,7 +643,7 @@ TEST_CASE("the settings of a pumper that another program has written wrong are r
     };
     check("\"sync\": false", "\"sync\": 1", "sync", [](Pumper& pumper) { pumper.sync = true; });
     check("\"speed_steps\": 12", "\"speed_steps\": 0", "speed_steps",
-        [](Pumper& pumper) { pumper.steps = PumperSteps{1}; });
+        [](Pumper& pumper) { pumper.steps = PumperSteps::shortest(); });
     check("\"speed_hz\": 3.7", "\"speed_hz\": 3.71", "speed_hz", [](Pumper&) {});
     check("\"speed_hz\": 3.7", "\"speed_hz\": 1e300", "speed_hz",
         [](Pumper& pumper) { pumper.speed = PumperSpeed{100}; });
@@ -1271,7 +1283,7 @@ TEST_CASE("a song with an amp opens, and is written back as it is")
     CHECK_FALSE(song.report.keepOriginal());
     CHECK(withoutAppVersion(textOfSong(song.song)) == withoutAppVersion(text));
     CHECK(song.song.effects[7]
-        == Effect{Amp{AmpGain{78}, AmpBass{34}, AmpMid{12}, AmpTreble{91}, AmpVolume{7}, false}});
+        == Effect{Amp{AmpGain{78}, AmpBass{34}, AmpMid{12}, AmpTreble{91}, AmpVolume{7}, AmpSweetSpot{525}, false}});
 }
 
 TEST_CASE("a song with a fuzz opens, and is written back as it is")
@@ -1338,7 +1350,7 @@ TEST_CASE("an amp on Master and each half decibel of its Volume come back from t
     Song song = opened(test::sampleSong()).song;
     for (int half = AmpVolume::lowest; half <= AmpVolume::highest; ++half) {
         song.masterEffects[1] =
-            Amp{AmpGain{78}, AmpBass{34}, AmpMid{12}, AmpTreble{91}, AmpVolume{half}, half % 2 == 0};
+            Amp{AmpGain{78}, AmpBass{34}, AmpMid{12}, AmpTreble{91}, AmpVolume{half}, AmpSweetSpot{525}, half % 2 == 0};
         const std::string text = textOfSong(song);
         CHECK(has(text, numbered(ampVersion) + ","));
         const OpenedSong again = opened(text);
@@ -1366,6 +1378,9 @@ TEST_CASE("the settings of an amp that another program has written wrong are rep
     check("\"treble\": 91", "\"treble\": 1e300", "treble", [](Amp& amp) { amp.treble = AmpTreble{100}; });
     check("\"volume\": 3.5", "\"volume\": -99", "volume",
         [](Amp& amp) { amp.volume = AmpVolume{AmpVolume::lowest}; });
+    check("\"volume\": 3.5", "\"volume\": 3.5, \"sweet_spot\": 100", "sweet_spot",
+        [](Amp& amp) { amp.sweetSpot = AmpSweetSpot{AmpSweetSpot::lowest}; });
+    check("\"volume\": 3.5", "\"volume\": 3.5, \"sweet_spot\": \"low\"", "sweet_spot", [](Amp&) {});
     check("\"on\": false", "\"on\": \"no\"", "on", [](Amp& amp) { amp.isOn = true; });
 }
 

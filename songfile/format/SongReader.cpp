@@ -630,7 +630,7 @@ Pumper SongReader::readPumper(const std::string& part, JsonValue source)
         {"sync", "speed_steps", "speed_hz", "depth", "attack", "hold", "release", "shape", "shift", "sidechain",
             "bass_only"});
     pumper.sync = fields.flag("sync", pumper.sync);
-    pumper.steps = fields.bounded("speed_steps", pumper.steps);
+    pumper.steps = readSteps(fields, "speed_steps", pumper.steps);
     pumper.speed = readParts(fields, "speed_hz", pumper.speed, 10);
     pumper.depth = fields.bounded("depth", pumper.depth);
     pumper.attack = fields.bounded("attack", pumper.attack);
@@ -669,7 +669,7 @@ Tremolo SongReader::readTremolo(const std::string& part, JsonValue source)
         return tremolo;
     FieldReader fields(source, {"sync", "speed_steps", "speed_hz", "depth", "shape", "stereo"});
     tremolo.sync = fields.flag("sync", tremolo.sync);
-    tremolo.steps = fields.bounded("speed_steps", tremolo.steps);
+    tremolo.steps = readSteps(fields, "speed_steps", tremolo.steps);
     tremolo.speed = readParts(fields, "speed_hz", tremolo.speed, 10);
     tremolo.depth = fields.bounded("depth", tremolo.depth);
     tremolo.shape = fields.bounded("shape", tremolo.shape);
@@ -683,12 +683,14 @@ Amp SongReader::readAmp(const std::string& part, JsonValue source)
     Amp amp;
     if (!source.exists())
         return amp;
-    FieldReader fields(source, {"gain", "bass", "mid", "treble", "volume"});
+    FieldReader fields(source, {"gain", "bass", "mid", "treble", "volume", "sweet_spot"});
     amp.gain = fields.bounded("gain", amp.gain);
     amp.bass = fields.bounded("bass", amp.bass);
     amp.mid = fields.bounded("mid", amp.mid);
     amp.treble = fields.bounded("treble", amp.treble);
     amp.volume = readParts(fields, "volume", amp.volume, 2);
+    if (fields.has("sweet_spot")) // A file leaves it out where it is at the start.
+        amp.sweetSpot = fields.bounded("sweet_spot", amp.sweetSpot);
     notes.add(part, fields);
     return amp;
 }

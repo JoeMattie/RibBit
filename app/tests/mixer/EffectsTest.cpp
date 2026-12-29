@@ -163,17 +163,19 @@ TEST_CASE("the button for Ping-pong switches it on and off, and Undo takes that 
     CHECK(button.getToggleState());
 }
 
-TEST_CASE("the times of a delay go from a quarter of a step to 16 steps, each with the same part of the slider")
+TEST_CASE("the times of a delay and the Speed of a tremolo go from a quarter of a step to 16 steps, each with the "
+          "same part of the slider")
 {
     EffectsRig rig;
+    rig.add("Tremolo", 2);
     const auto expected = juce::StringArray::fromTokens(
         juce::String::fromUTF8("¼ step,⅓ step,½ step,⅔ step,¾ step,1 step,1⅓ steps,1½ steps,2 steps,2⅔ steps,3 steps,"
                                "4 steps,5 steps,6 steps,7 steps,8 steps,9 steps,10 steps,11 steps,12 steps,13 steps,"
                                "14 steps,15 steps,16 steps"),
         ",", "");
-    for (const juce::String side : {"Left", "Right"}) {
-        CAPTURE(side);
-        auto& box = rig.setting(1, side);
+    for (auto* shown : {&rig.setting(1, "Left"), &rig.setting(1, "Right"), &shownOf(rig, 2, "Speed", "Tremolo")}) {
+        auto& box = *shown;
+        CAPTURE(box.getName());
         box.setValue(box.getMinimum(), juce::sendNotificationSync);
         juce::StringArray texts;
         for (int notch = 0; notch < expected.size(); ++notch) {
@@ -185,9 +187,30 @@ TEST_CASE("the times of a delay go from a quarter of a step to 16 steps, each wi
         CHECK(texts == expected);
     }
     CHECK(rig.delay() == Delay{.left = EchoSteps{16}, .right = EchoSteps{16}});
+    CHECK(rig.effect(2) == Effect{Tremolo{.steps = TremoloSteps{16}}});
     rig.setting(1, "Left").setValue(EchoSteps{1, 2}.place(), juce::sendNotificationSync);
     rig.setting(1, "Right").setValue(EchoSteps{2, 3}.place(), juce::sendNotificationSync);
     CHECK(rig.delay() == Delay{.left = EchoSteps{1, 2}, .right = EchoSteps{2, 3}});
+}
+
+TEST_CASE("the fonts of the app have every sign in the text of a time in steps")
+{
+    const auto hasSign = [](const juce::Font& font, juce::juce_wchar sign) {
+        return font.getTypefacePtr()->getNominalGlyphForCodepoint(sign).has_value();
+    };
+    const auto label = look::font::label();
+    for (const auto& font : {look::font::tiny(), label, label.boldened(), look::font::body(), look::font::heading()}) {
+        CAPTURE(font.getTypefacePtr()->getName());
+        CAPTURE(font.getTypefacePtr()->getStyle());
+        for (int place = 0; place < StepLength::count; ++place) {
+            const auto text = mixer::stepsText(StepLength::at(place));
+            CAPTURE(text);
+            for (const auto sign : text)
+                CHECK(hasSign(font, sign));
+        }
+        constexpr juce::juce_wchar chineseWater = 0x6c34; // So that the question can also be answered with no.
+        CHECK_FALSE(hasSign(font, chineseWater));
+    }
 }
 
 TEST_CASE("two settings that change before the window has caught up both count")
@@ -723,7 +746,7 @@ TEST_CASE("a fuzz from the list of the plus has its usual settings, and Undo tak
         CHECK(rig.isShown(rig.setting(6, name, "Fuzz")));
         texts.add(textOf(rig.setting(6, name, "Fuzz")));
     }
-    CHECK(texts.joinIntoString(", ") == "70%, 30%, 60%, 0.0 dB");
+    CHECK(texts.joinIntoString(", ") == "60%, 0%, 50%, 0.0 dB");
 
     rig.app.workspace.undo();
     rig.deliverChanges();
@@ -741,7 +764,7 @@ TEST_CASE("each setting of a fuzz changes only what it is called, and one drag i
     const auto check = [&](const juce::String& name, const juce::String& text, const Fuzz& expected) {
         CAPTURE(name);
         auto& box = rig.setting(1, name, "Fuzz");
-        FaderMouse{box}.drag(-500.0f);
+        FaderMouse{box}.dragBy({500.0f, 0.0f}); // It lies on its pedal.
         rig.deliverChanges();
         CHECK(rig.effect(1) == Effect{expected});
         CHECK(textOf(box) == text);
@@ -959,7 +982,7 @@ TEST_CASE("Sync changes Speed of a pumper between steps and hertz, and each keep
     rig.add("Pumper", 2);
     auto& sync = test::find(*rig.panel, "FX 2 Pumper Speed sync");
     CHECK(sync.getToggleState());
-    speedOf(rig, 2).setValue(8, juce::sendNotificationSync);
+    speedOf(rig, 2).setValue(PumperSteps{8}.place(), juce::sendNotificationSync);
     rig.press(sync);
     CHECK_FALSE(sync.getToggleState());
     CHECK(rig.effect(2) == Effect{Pumper{.sync = false, .steps = PumperSteps{8}}});
@@ -1045,7 +1068,7 @@ TEST_CASE("Sync changes Speed of a tremolo between steps and hertz, and each kee
     const auto speed = [&]() -> mixer::SliderBox& { return shownOf(rig, 2, "Speed", "Tremolo"); };
     auto& sync = test::find(*rig.panel, "FX 2 Tremolo Speed sync");
     CHECK(sync.getToggleState());
-    speed().setValue(8, juce::sendNotificationSync);
+    speed().setValue(TremoloSteps{8}.place(), juce::sendNotificationSync);
     rig.press(sync);
     CHECK_FALSE(sync.getToggleState());
     CHECK(rig.effect(2) == Effect{Tremolo{.sync = false, .steps = TremoloSteps{8}}});
@@ -1245,7 +1268,7 @@ TEST_CASE("every box lies in its part of the mixer, and none covers another")
         for (std::size_t one = 0; one < places.size(); ++one) {
             CAPTURE(places[one].toString());
             CHECK(part.getLocalBounds().contains(places[one]));
-            CHECK(places[one].getHeight() >= 20);
+            CHECK(places[one].getHeight() >= 19); // The rows of the fuzz are the lowest.
             for (std::size_t other = one + 1; other < places.size(); ++other)
                 CHECK_FALSE(places[one].intersects(places[other]));
         }
