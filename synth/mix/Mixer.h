@@ -155,6 +155,7 @@ private:
     }
     GroupEffects::Gains volumesOfGroups() const;
     void turnDownGroups(const TrackBlocks& tracks);
+    std::array<float, rowCount> levelsOfGroups(const TrackBlocks& tracks, const TrackBlocks& earlier);
     /// How the effects end. It is empty now.
     StereoBlock roomForEnd();
     void addClick(StereoBlock out, std::span<const float> samples);

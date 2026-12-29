@@ -36,21 +36,6 @@ float loudestSample(std::span<const float> samples)
     return loudest;
 }
 
-std::array<float, rowCount> levelsOfGroups(const TrackBlocks& tracks, const TrackBlocks& earlier)
-{
-    std::array<float, rowCount> levels{};
-    for (std::size_t group = 0; group < levels.size(); ++group)
-        for (int frame = 0; frame < tracks[0].frames(); ++frame) {
-            float left = 0, right = 0;
-            for (std::size_t track = group * tracksInPattern; track < (group + 1) * tracksInPattern; ++track) {
-                left += tracks[track].left[frame] + earlier[track].left[frame];
-                right += tracks[track].right[frame] + earlier[track].right[frame];
-            }
-            levels[group] = std::max({levels[group], std::abs(left), std::abs(right)});
-        }
-    return levels;
-}
-
 FaderPlaces fadersOf(const Song& song)
 {
     FaderPlaces places{.isSilent = silentTracks(song), .master = placeOf(song.masterVolume)};
@@ -164,6 +149,26 @@ void Mixer::turnDownGroups(const TrackBlocks& tracks)
             }
         }
     }
+}
+
+/// Each as it goes into the mix, but for the time that it still waits there.
+std::array<float, rowCount> Mixer::levelsOfGroups(const TrackBlocks& tracks, const TrackBlocks& earlier)
+{
+    std::array<float, rowCount> levels{};
+    const bool haveEffects = groups.isInUse();
+    for (std::size_t group = 0; group < levels.size(); ++group) {
+        const StereoBlock sound = groups.soundOf(group);
+        for (int frame = 0; frame < tracks[0].frames(); ++frame) {
+            float left = haveEffects ? sound.left[frame] : 0;
+            float right = haveEffects ? sound.right[frame] : 0;
+            for (std::size_t track = group * tracksInPattern; track < (group + 1) * tracksInPattern; ++track) {
+                left += (haveEffects ? 0 : tracks[track].left[frame]) + earlier[track].left[frame];
+                right += (haveEffects ? 0 : tracks[track].right[frame]) + earlier[track].right[frame];
+            }
+            levels[group] = std::max({levels[group], std::abs(left), std::abs(right)});
+        }
+    }
+    return levels;
 }
 
 void Mixer::addClick(StereoBlock out, std::span<const float> samples)

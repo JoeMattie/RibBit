@@ -45,7 +45,8 @@ struct Desk {
 
     MixSettings settingsWith(const FaderPlaces& faders) const
     {
-        return {faders, rackOf(song), framesPerStep(song.tempo, sampleRate), chainOf(song.masterEffects)};
+        return {faders, rackOf(song), framesPerStep(song.tempo, sampleRate), chainOf(song.masterEffects),
+            groupEffectsOf(song)};
     }
 
     Song song;
@@ -406,6 +407,24 @@ TEST_CASE("the level of four tracks is that of their sum, after their volume and
     CHECK(levels.groups[1] == doctest::Approx(0.15f * full * placeOfFader(50)));
     CHECK(levels.groups[2] == 0.0f);
     CHECK(metersOf(levels).groups[1] == doctest::Approx(metersOf({.song = levels.groups[1]}).master));
+}
+
+TEST_CASE("the level of four tracks with effects is that of what comes out of them, and the tracks keep their own")
+{
+    const auto levelsWith = [](const ChainPlaces& effects) {
+        Desk desk(4000);
+        desk.song.trackGroups[0].effects = effects;
+        desk.song.trackGroups[0].volume = Volume{50};
+        desk.mix([](int frame) { return 0.05 * toneOf(frame); });
+        return desk.mix([](int frame) { return 0.05 * toneOf(frame + 4000); });
+    };
+    const Levels plain = levelsWith({}), quieter = levelsWith({TubeDrive{.volume = TubeDriveVolume{-12}}});
+    const Levels gone = levelsWith({TrackFilter{.type = TrackFilter::Type::high, .cutoff = Cutoff{8000}}});
+    REQUIRE(plain.groups[0] > 0.01f);
+    CHECK(gone.groups[0] < 0.05f * plain.groups[0]);
+    CHECK(quieter.groups[0] < 0.5f * plain.groups[0]);
+    CHECK(gone.groups[1] == doctest::Approx(plain.groups[1]));
+    CHECK(gone.tracks == plain.tracks);
 }
 
 TEST_CASE("a new start in the same song has the volumes of four tracks at once, also while echoes ring")
