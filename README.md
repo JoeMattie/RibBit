@@ -7,17 +7,19 @@
 
 RibBit is a free, open-source pattern sequencer with a built-in synthesizer for Windows and Mac. iPad and Android are planned later. Write notes, arrange patterns, shape sounds, mix 16 tracks, and export WAV, MP3 or MIDI.
 
-**RibBit is early and may have bugs.** Test builds save songs and your own sounds.
+**RibBit is early and may have bugs.** Test builds save songs and sounds.
 
-**Download:** [RibBit 0.1.0-test.59 for 64-bit Windows](https://github.com/JoeMattie/RibBit/releases/tag/0.1.0-test.59), for Windows 10 version 1607 or later or Windows 11. No installer. The Mac zip is not for testers yet: it is signed and checked by Apple, but nobody has opened a downloaded copy yet.
+**Download:** [RibBit 0.1.0-test.60 for 64-bit Windows](https://github.com/JoeMattie/RibBit/releases/tag/0.1.0-test.60), for Windows 10 version 1607 or later or Windows 11. No installer. The Mac zip is not for testers yet: it is signed and checked by Apple, but nobody has opened a downloaded copy yet.
 
 ![RibBit main window showing the grids and controls.](docs/images/main-window.png)
+
+![Dolphin Jumper and Voodoo FX 3000 on the effect shelf.](docs/images/shelf.png)
 
 **Start here:** [First song](docs/manual/first-song.md) · [RibBit manual](docs/manual.md) · [Windows setup](#test-it-on-windows) · [Recover songs](docs/manual/recovery.md)
 
 ## What it can do
 
-- **Patterns and songs:** Write 4-track, 32-step patterns and play four of them together, 16 tracks in all. Copy, clone, and move patterns in the [Pattern Grid](docs/manual/patterns.md).
+- **Patterns and songs:** Write 4-track, 32-step patterns and play four at once, 16 tracks in all. Copy, clone, and move patterns in the [Pattern Grid](docs/manual/patterns.md).
 - **Notes and keyboards:** Enter and edit notes with the piano, Keytar, computer, or MIDI keyboard. See [Write and edit notes](docs/manual/write-notes.md), [Move, copy, and change notes](docs/manual/copy-notes.md), and [Set up sound and MIDI keyboards](docs/manual/sound-and-midi.md).
 - **Sounds and mixing:** Choose from 21 sounds and edit the synth in [Choose and shape a sound](docs/manual/sounds.md). Mix 16 tracks and master in [Mix tracks](docs/manual/mixing.md).
 - **Playback, files, and recovery:** Play and loop in [Play and loop a song](docs/manual/playback.md). Save and export songs in [Save, open, and export songs](docs/manual/saving.md) and recover work in [Recover unsaved or missing songs](docs/manual/recovery.md).
@@ -27,9 +29,9 @@ RibBit is a free, open-source pattern sequencer with a built-in synthesizer for 
 Test builds are pre-releases on the [Releases](https://github.com/JoeMattie/RibBit/releases) page. They need 64-bit Windows 10 version 1607 or later, or Windows 11.
 
 1. Read the release notes on what is new, missing, and wrong.
-2. Under **Assets**, download **RibBit-0.1.0-test.59-Windows.zip**.
+2. Under **Assets**, download **RibBit-0.1.0-test.60-Windows.zip**.
 3. Close RibBit.
-4. Right-click the zip, choose **Extract All**, and keep it somewhere such as `Music`. Do not run it from inside the zip.
+4. Right-click the zip, choose **Extract All**, and keep it in a folder such as `Music`, not inside the zip.
 5. Open the RibBit folder and start RibBit.
 6. Check the title bar and **Options** > **About** for the release version and the first 7 characters of its commit.
 
@@ -43,7 +45,7 @@ The Mac zip is signed with a Developer ID and checked by Apple. A downloaded cop
 
 **Windows 10 is not tested automatically.** Hosted builds test on Windows Server 2022. Please [report](../../issues) what you see, with the version and commit from **About**.
 
-If the sound crackles, choose a larger buffer in **Options** > **Settings**. Report other bugs on the [issues page](../../issues) with the version and commit from **About**.
+If the sound crackles, choose a larger buffer in **Options** > **Settings**. Report other bugs on the [issues page](../../issues) with your version and commit.
 
 ## Build it
 
@@ -68,7 +70,7 @@ cmake --build --preset release
 ctest --preset release
 ```
 
-On Apple silicon, [app/mac/README.md](app/mac/README.md) shows how to make the Mac app. [AGENTS.md](AGENTS.md) lists more commands, including `memory-check` and `thread-check`. [docs/architecture.md](docs/architecture.md) explains the parts.
+On Apple silicon, [app/mac/README.md](app/mac/README.md) shows how to make the Mac app. [AGENTS.md](AGENTS.md) lists more commands, and [docs/architecture.md](docs/architecture.md) explains the parts.
 
 ## Where to read more
 
@@ -80,6 +82,6 @@ On Apple silicon, [app/mac/README.md](app/mac/README.md) shows how to make the M
 
 ## Licence
 
-The code is under [Apache-2.0](LICENSE). The RibBit name, frog, and logo are Joe Mattie's, not part of the free licence. A changed version needs its own name and picture. See [NOTICE](NOTICE).
+The code is under [Apache-2.0](LICENSE). The RibBit name, frog, and logo belong to the project owner, not the free licence. A changed version needs its own name and picture. See [NOTICE](NOTICE).
 
 JUCE is not included or covered. It is fetched separately under the AGPLv3 or the JUCE licence, and builders must choose one and follow it. Our released apps use the JUCE 9 Starter licence. Other licences come with every download and are under **About**.

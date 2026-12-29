@@ -100,21 +100,26 @@ double contrastOf(juce::Colour one, juce::Colour other)
     return (lighter + 0.05) / (darker + 0.05);
 }
 
+// The colour between the two of this skin, which lies there as it does between those of the usual one.
+juce::Colour asFarBetween(const BetweenTwo& between, const Skin& skin, const Skin& usual)
+{
+    const auto& [colour, one, other] = between;
+    const auto from = oklabOf(usual.*one), way = oklabOf(usual.*other) - from, before = oklabOf(usual.*colour);
+    const auto share = product(before - from, way) / product(way, way);
+    const auto besideTheWay = before - (from + share * way);
+    const auto newFrom = oklabOf(skin.*one);
+    return toColour(newFrom + share * (oklabOf(skin.*other) - newFrom) + besideTheWay);
+}
+
 // While somebody drags a colour, everything goes along with it without a jump. The only exception are words on a
 // colour, which are either dark or light.
 void followPicked(Skin& skin, const Skin& usual)
 {
     const auto isChanged = [&](ColourName colour) { return skin.*colour != usual.*colour; };
 
-    for (const auto& [colour, one, other] : betweenTwo) {
-        if (!isChanged(one) && !isChanged(other))
-            continue;
-        const auto from = oklabOf(usual.*one), way = oklabOf(usual.*other) - from, before = oklabOf(usual.*colour);
-        const auto share = product(before - from, way) / product(way, way);
-        const auto besideTheWay = before - (from + share * way);
-        const auto newFrom = oklabOf(skin.*one);
-        skin.*colour = toColour(newFrom + share * (oklabOf(skin.*other) - newFrom) + besideTheWay);
-    }
+    for (const auto& way : betweenTwo)
+        if (isChanged(way.one) || isChanged(way.other))
+            skin.*way.colour = asFarBetween(way, skin, usual);
 
     const auto follow = [&](const Follower& follower, double brightest) {
         if (!isChanged(follower.leader))
@@ -161,6 +166,19 @@ void changeAutomationPage(Skin& skin, juce::Colour picked)
     const auto way = oklabOf(skin.backDark) - oklabOf(skin.backBright);
     skin.backBright = picked;
     skin.backDark = secondShade(picked, way);
+}
+
+// The bright one lies a little from the buttons towards the words of the usual skin, so the words of this one change
+// nothing. On light panels in a skin that was dark, the two shades would become the same that way.
+void changeSlots(Skin& skin, const Skin& usual)
+{
+    if (skin.panel == usual.panel && skin.control == usual.control)
+        return;
+    skin.slotDark = Skin{.panel = skin.panel, .control = skin.control}.slotDark;
+    auto withUsualWords = skin;
+    withUsualWords.text = usual.text;
+    const auto bright = asFarBetween({&Skin::slotBright, &Skin::control, &Skin::text}, withUsualWords, usual);
+    skin.slotBright = secondShade(skin.slotDark, oklabOf(bright) - oklabOf(skin.slotDark));
 }
 
 int degreesOf(double hue)
@@ -216,6 +234,7 @@ Skin skinOf(const OwnSkin& own)
     for (const auto& [value, colour] : pickedColours)
         skin.*colour = (own.*value).value_or(usual.*colour);
     followPicked(skin, usual);
+    changeSlots(skin, usual);
     if (own.automationPage)
         changeAutomationPage(skin, *own.automationPage);
     const auto& yellow = Skin{};
