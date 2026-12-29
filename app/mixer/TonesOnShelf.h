@@ -1,0 +1,41 @@
+#pragma once
+
+#include "EffectCard.h"
+#include "EffectShelf.h"
+#include "FrogMouth.h"
+#include "TonesOnScreen.h"
+
+namespace iconsequence::mixer {
+
+// The sound on the small screens of the pedals, and the frog of each EQ. Only those that are switched on and in view
+// cost anything.
+class TonesOnShelf {
+public:
+    // The cards are as in AllEffects. They and the shelf have to outlive this.
+    TonesOnShelf(AppContext&, const EffectShelf&, const juce::OwnedArray<EffectCard>&);
+
+    // For each picture. With less movement, the frogs rest. The sound goes on, because it shows what the effects do.
+    void update(LiveEngine::Clock::time_point now, bool isLessMovement);
+    void rest(); // Until the next update(). For when another song has come into view.
+
+private:
+    struct Pedal {
+        Pedal(AppContext& context, int number) : tones(context, number) {}
+
+        TonesOnScreen tones;
+        std::optional<LiveEngine::Clock::time_point> lastHeard;
+        FrogMouth mouth;
+    };
+
+    void watch(Pedal&, std::optional<int> place);
+    void show(Pedal&, LiveEngine::Clock::time_point now, bool isLessMovement);
+    static void rest(Pedal&, EffectCard&);
+
+    const EffectShelf& shelf;
+    const juce::OwnedArray<EffectCard>& cards;
+    std::vector<std::unique_ptr<Pedal>> pedals; // As many as a rack can have.
+
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(TonesOnShelf)
+};
+
+} // namespace iconsequence::mixer

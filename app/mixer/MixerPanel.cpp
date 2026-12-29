@@ -845,6 +845,7 @@ void MixerPanel::showSong()
         showHeldBack();
         loudnessIn.clear();
         hits.forget();
+        tones.rest();
     }
     closeLargeViewUnlessItFits(context.editor.song());
     board.findUsedPlaces(context.editor.song());
@@ -868,6 +869,7 @@ void MixerPanel::moveWithSound()
     followPlace(now);
     followGates(now);
     followHits(now);
+    tones.update(now, showsLessMovement());
     if (open)
         open->view.moveWithSound();
 }

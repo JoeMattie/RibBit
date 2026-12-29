@@ -267,6 +267,21 @@ void EffectCard::showHit(std::optional<float> share)
         repaint(pedal->screen);
 }
 
+void EffectCard::showTones(const HeardTones::Levels& levels, bool isHeard)
+{
+    const auto seen = tonesOnPedal(levels);
+    const bool hasOtherTones = std::exchange(sound.tones, seen) != seen;
+    const bool hasBegunOrEnded = std::exchange(sound.isHeard, isHeard) != isHeard;
+    if ((hasOtherTones || hasBegunOrEnded) && showsTones() && pedal != nullptr)
+        repaint(pedal->screen);
+}
+
+void EffectCard::openMouth(bool isOpen)
+{
+    if (std::exchange(sound.hasOpenMouth, isOpen) != isOpen && hasFrog() && pedal != nullptr)
+        repaint(pedal->frog);
+}
+
 void EffectCard::setSampleRate(double rate)
 {
     if (!juce::exactlyEqual(std::exchange(sound.sampleRate, rate), rate) && pedal != nullptr)
@@ -395,6 +410,8 @@ void EffectCard::paintPedal(juce::Graphics& g)
         drawOnPedal(g, pedal->lettersOfTitle(), title.nameOfKind, title.kind, juce::Justification::centredLeft);
     }
     pedal->paintName(g);
+    if (pedal->paintFrog != nullptr)
+        pedal->paintFrog(g, sound);
 }
 
 void EffectCard::resized()

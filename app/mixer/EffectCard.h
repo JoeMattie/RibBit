@@ -33,7 +33,13 @@ public:
     void showOpening(float share); // How far a gate is open at this moment, from 0 for shut to 1.
     bool hasFlaps() const { return std::holds_alternative<TubeDrive>(shown); }
     void showHit(std::optional<float> share); // How far a hit opens the flaps of a tube drive. Empty at rest.
-    void setSampleRate(double);    // Of the sound device.
+    // Whether its small screen shows the sound that comes out, and how loud each tone of it is at this moment.
+    // `isHeard` says whether there was anything in the last moment.
+    bool showsTones() const { return std::holds_alternative<Eq>(shown) && isSwitchedOn(shown); }
+    void showTones(const HeardTones::Levels&, bool isHeard);
+    bool hasFrog() const { return std::holds_alternative<Eq>(shown); }
+    void openMouth(bool);
+    void setSampleRate(double); // Of the sound device.
     void showLargeViewOpen(bool);
     void chooseBand(int band); // For an effect with several. Its pedal shows this one from now on.
     void showEditInNote(bool); // An automation note changes a band that the pedal does not show.

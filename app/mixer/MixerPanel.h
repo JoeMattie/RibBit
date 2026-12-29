@@ -11,6 +11,7 @@
 #include "MixerBoard.h"
 #include "RackChoice.h"
 #include "ReverbNeedles.h"
+#include "TonesOnShelf.h"
 #include "pedals/GrandTouringAmp.h"
 #include "pedals/NeonLight.h"
 #include "pedals/OceanReverb.h"
@@ -196,6 +197,7 @@ private:
     mixer::HeardSquash loudnessIn;               // The same, of what goes into the tube drives.
     mixer::HitsForTheEye hits;
     mixer::GaugeNeedles maximizerNeedles{mixer::racerDial};
+    mixer::TonesOnShelf tones{context, shelf, cards};
     LiveEngine::Clock::time_point lastPicture{}; // Of the fish.
     LineMotion motion{StepReader::mixer};        // For the pumpers and the tremolos.
     mixer::StepPictures pumperPictures;

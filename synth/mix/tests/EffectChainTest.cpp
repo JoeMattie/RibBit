@@ -272,14 +272,15 @@ TEST_CASE("the screen gets what the effects do, in the places after those of the
     const Sound loud = steady(2 * step, zeroDecibels);
     Chain unseen(effects), seen(effects);
     WatchedPlaces compressors, reverbs;
-    WatchedSound sound;
+    WatchedSounds sounds;
+    WatchedSound& sound = sounds.inLargeView;
     WatchedCompressor compressor;
     compressor.prepare(sampleRate);
     compressors.watch(true);
     reverbs.watch(true);
     sound.watch(effectPlaceCount + 1);
     compressor.watch(effectPlaceCount);
-    seen.onScreen = {.sound = &sound, .compressors = &compressors, .compressor = &compressor, .reverbs = &reverbs};
+    seen.onScreen = {.sounds = &sounds, .compressors = &compressors, .compressor = &compressor, .reverbs = &reverbs};
     CHECK((seen.play(loud) == unseen.play(loud)));
 
     const SquashOfPlaces squash = compressors.take();
@@ -343,8 +344,9 @@ TEST_CASE("the screen gets what comes out of a filter, too, and only while that 
 {
     const ChainPlaces effects{strong, onlyHigh};
     Chain unseen(effects), seen(effects);
-    WatchedSound sound;
-    seen.onScreen.sound = &sound;
+    WatchedSounds sounds;
+    WatchedSound& sound = sounds.inLargeView;
+    seen.onScreen.sounds = &sounds;
     sound.watch(effectPlaceCount + 1);
     const Sound heard = seen.play(tone(step));
     CHECK((heard == unseen.play(tone(step))));

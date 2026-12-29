@@ -1,6 +1,7 @@
 #pragma once
 
 #include "PedalPicture.h"
+#include "../HeardTones.h"
 #include "../../grid/RaisedKey.h"
 #include "core/model/Effects.h"
 
@@ -24,6 +25,9 @@ struct SoundNow {
     float neon = 1;                    // How strongly a neon tube shines while its effect is on. 0 is dark.
     float opened = 0;                  // How far a gate is open, from 0 for shut to 1.
     std::optional<float> hit = {};     // How far a hit opens the flaps, as a share of Drive. Empty at rest.
+    TonesOnPedal tones = {};           // How loud each tone is that comes out of an EQ.
+    bool isHeard = false;              // Whether anything has come out of it in the last moment.
+    bool hasOpenMouth = false;         // The frog of an EQ.
     grid::Pixels pixels = {};          // How the pedal lies on those of the monitor.
 };
 
@@ -83,6 +87,10 @@ struct PedalDesign {
     std::function<void(juce::Graphics&, const Effect&, const SoundNow&)> paintScreen = {};
     std::function<void(juce::Graphics&)> paintName = {};
     juce::Rectangle<int> gauge = {}; // What is drawn again when the needle moves, if there is one.
+
+    // Something small beside the screen that moves with the sound. It draws only in here.
+    juce::Rectangle<int> frog = {};
+    std::function<void(juce::Graphics&, const SoundNow&)> paintFrog = {};
 
     // For the large view of its effect, if there is one. A press on the glass opens and closes it, and this is the edge
     // of the glass. A hatch with the word Edit does the same. Without a hatch, the keyboard has the glass.
