@@ -221,6 +221,19 @@ TEST_CASE("MUTE of four tracks closes what goes to them, and SOLO of others does
     CHECK(loudest(echoesNow()) > 0.02f);
 }
 
+TEST_CASE("a goal changes at once while nothing sounds, and the next sound is that of a new song")
+{
+    Rig rig, fresh;
+    rig.played = 60000; // Later than both tones.
+    rig.goes(ToGroup{0}).play(1000);
+    rig.goes(ToMaster{}).play(1000);
+    rig.goes(ToGroup{1}).play(1000);
+    rig.left.clear();
+    rig.played = 0;
+    fresh.goes(ToGroup{1});
+    CHECK(loudest(difference(rig.play(9600).left, fresh.play(9600).left)) < nothing);
+}
+
 TEST_CASE("the meter of four tracks shows what goes to them")
 {
     Rig rig;

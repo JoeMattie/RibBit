@@ -66,7 +66,7 @@ public:
     /// own sound to it. `heard` is each track after its volume, MUTE and SOLO, and after the volume of its group. What
     /// comes back to its own group takes it from `groups` instead, or that volume would count twice. `stepFrames` is
     /// the length of a step now, also while the song is stopped. The next three are for the screen, if there is one.
-    /// `groups` may be empty while goesToGroups() says so.
+    /// `groups` may be empty as long as goesToGroups() has never said yes since the song has started.
     void addTo(StereoBlock out,
         const TrackBlocks& heard,
         const HeardRack& wanted,
