@@ -1,8 +1,11 @@
 #include "synth/mix/Crushers.h"
 
+#include "synth/instruments/Random.h"
+
 #include <algorithm>
 #include <cmath>
 #include <numbers>
+#include <utility>
 
 namespace iconsequence {
 
@@ -101,10 +104,11 @@ CrusherRates::Jump CrusherRates::jumpAt(float early) const
     return jump;
 }
 
-CrusherKnobs CrusherRates::knobsFor(int bits, int hertz, float tone, float volume) const
+CrusherKnobs CrusherRates::knobsFor(int bits, int hertz, float jitter, float tone, float volume) const
 {
     const double brightness = darkestTone * std::pow(brightestTone / darkestTone, static_cast<double>(tone) / 100);
     return {.framesPerHold = static_cast<float>(std::max(1.0, sampleRate / hertz)),
+        .jitter = jitter / 100,
         .steps = bits < allBits ? static_cast<float>(1 << (bits - 1)) : 0.0f,
         .dull = tone < 100 ? static_cast<float>(std::exp(-2 * std::numbers::pi * brightness / sampleRate)) : 0.0f,
         .gain = std::pow(10.0f, volume / 20)};
@@ -118,18 +122,25 @@ void Crushers::startAnew(std::size_t lane, const CrusherRates& rates)
             frame[lane] = 0;
     for (Lanes* each : {&held, &loudest, &dulled, &still})
         (*each)[lane] = 0;
-    if (rests.awake(rates.framesOfRest)[lane ^ 1] == 0)
+    if (rests.awake(rates.framesOfRest)[lane ^ 1] == 0) {
         untilNext[lane / trackSides] = 2; // The first one is the first sample of the sound.
+        lateness[lane / trackSides] = 0;
+        samplesTaken[lane / trackSides] = 0; // So a sound after a silence always gets the same jitter.
+    }
 }
 
-/// Takes the next sample of a track, if its time has come.
+/// Takes the next sample of a track, if its time has come. With jitter, two of them can fall into one frame.
 void Crushers::hold(std::size_t track, const CrusherKnobs& knobs, const CrusherRates& rates)
 {
+    untilNext[track] -= 1;
+    while (untilNext[track] <= 0)
+        takeNext(track, knobs, rates);
+}
+
+void Crushers::takeNext(std::size_t track, const CrusherKnobs& knobs, const CrusherRates& rates)
+{
     float& next = untilNext[track];
-    next -= 1;
-    if (next > 0)
-        return;
-    const bool isEveryOne = knobs.framesPerHold == 1;
+    const bool isEveryOne = knobs.framesPerHold == 1 && knobs.jitter == 0;
     const float early = isEveryOne ? 0.0f : std::min(-next, 1.0f);
     const std::size_t left = trackSides * track;
     const float loudestSide = std::max(loudest[left], loudest[left + 1]);
@@ -145,7 +156,9 @@ void Crushers::hold(std::size_t track, const CrusherKnobs& knobs, const CrusherR
         for (std::size_t sample = 0; sample < jump.size(); ++sample)
             jumpsLater[at(now + sample)][lane] += height * jump[sample];
     }
-    next = isEveryOne ? 1 : next + knobs.framesPerHold;
+    const auto chance = static_cast<float>(RandomStream().at(samplesTaken[track]++)); // From -1 to 1.
+    const float lateBefore = std::exchange(lateness[track], 0.5f * knobs.jitter * chance);
+    next = isEveryOne ? 1 : next + knobs.framesPerHold * (1 + lateness[track] - lateBefore);
 }
 
 // Where all lanes do the same, it works with copies, as in Tubes. So the compiler takes several of them at once.

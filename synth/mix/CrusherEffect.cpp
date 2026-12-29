@@ -21,6 +21,7 @@ void CrusherEffect::set(const HeardCrusher& wanted)
     // A slide goes through the values that a person can choose, one after the other.
     bits = static_cast<int>(std::lround(withinRange<CrusherBits>(wanted.bits).now));
     hertz = nearestCrusherHertz(withinRange<CrusherRate>(wanted.rate).now);
+    jitter = hertz < CrusherRate::highest ? withinRange<CrusherJitter>(wanted.jitter).now : 0.0f;
     const bool wasPlain = std::exchange(isPlain, bits == CrusherBits::highest && hertz == CrusherRate::highest);
     // Tone takes the edge off what the Crusher makes. Without that, it leaves the sound alone.
     HeardValue openness = isPlain ? HeardValue{CrusherTone::highest} : withinRange<CrusherTone>(wanted.tone);
@@ -57,7 +58,7 @@ void CrusherEffect::arrive()
 
 CrusherKnobs CrusherEffect::knobsNow() const
 {
-    CrusherKnobs knobs = way.rates().knobsFor(bits, hertz, tone.now(), volume.now());
+    CrusherKnobs knobs = way.rates().knobsFor(bits, hertz, jitter, tone.now(), volume.now());
     if (isPlain)
         knobs.framesPerHold = 1; // At a high sample rate, there are more samples than the highest Rate takes.
     return knobs;

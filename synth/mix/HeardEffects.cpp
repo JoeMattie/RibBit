@@ -156,6 +156,7 @@ constexpr std::array<void (*)(HeardEffect&, HeardValue), effectControlCount> wri
     write<&HeardCrusher::isOn>,
     write<&HeardCrusher::bits>,
     write<&HeardCrusher::rate>,
+    write<&HeardCrusher::jitter>,
     write<&HeardCrusher::tone>,
     write<&HeardCrusher::volume, 2>,
     write<&HeardMaximizer::isOn>,
@@ -281,6 +282,7 @@ HeardCrusher asHeard(const Crusher& crusher)
 {
     return {.bits = valueOf(crusher.bits),
         .rate = valueOf(crusher.rate),
+        .jitter = valueOf(crusher.jitter),
         .tone = valueOf(crusher.tone),
         .volume = halvesOf(crusher.volume),
         .isOn = crusher.isOn};

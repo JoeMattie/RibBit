@@ -640,7 +640,8 @@ TEST_CASE("a song with a crusher opens, and is written back as it is")
     CHECK_FALSE(song.report.keepOriginal());
     CHECK(withoutAppVersion(textOfSong(song.song)) == withoutAppVersion(text));
     CHECK(song.song.effects[7]
-        == Effect{Crusher{CrusherBits{6}, CrusherRate{11000}, CrusherTone{35}, CrusherVolume{-9}, false}});
+        == Effect{Crusher{
+            CrusherBits{6}, CrusherRate{11000}, CrusherJitter{25}, CrusherTone{35}, CrusherVolume{-9}, false}});
 }
 
 TEST_CASE("only a song with a crusher gets the number of that, also on Master")
@@ -706,6 +707,8 @@ TEST_CASE("the settings of a crusher that another program has written wrong are 
         [](Crusher& crusher) { crusher.rate = CrusherRate{48000}; });
     check("\"rate_hz\": 11000", "\"rate_hz\": null", "rate_hz",
         [](Crusher& crusher) { crusher.rate = Crusher{}.rate; });
+    check("\"jitter\": 25", "\"jitter\": 101", "jitter",
+        [](Crusher& crusher) { crusher.jitter = CrusherJitter{100}; });
     check("\"tone\": 35", "\"tone\": 101", "tone", [](Crusher& crusher) { crusher.tone = CrusherTone{100}; });
     check("\"volume\": -4.5", "\"volume\": -13.0", "volume",
         [](Crusher& crusher) { crusher.volume = CrusherVolume{-24}; });
@@ -727,6 +730,7 @@ TEST_CASE("a setting that a file lacks is as in a new crusher, and the report na
     const Crusher usual;
     check("\"bits\": 6,", {"FX 8: bits missing"}, [&](Crusher& crusher) { crusher.bits = usual.bits; });
     check("\"rate_hz\": 11000,", {"FX 8: rate_hz missing"}, [&](Crusher& crusher) { crusher.rate = usual.rate; });
+    check("\"jitter\": 25,", {"FX 8: jitter missing"}, [&](Crusher& crusher) { crusher.jitter = usual.jitter; });
     check("\"tone\": 35,", {"FX 8: tone missing"}, [&](Crusher& crusher) { crusher.tone = usual.tone; });
     check(",\n        \"volume\": -4.5", {"FX 8: volume missing"},
         [&](Crusher& crusher) { crusher.volume = usual.volume; });

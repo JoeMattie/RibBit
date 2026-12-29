@@ -134,7 +134,8 @@ struct HeardFuzz {
 struct HeardCrusher {
     HeardValue bits;   ///< It is rounded to whole ones.
     HeardValue rate;   ///< In hertz. The nearest of crusherHertz counts.
-    HeardValue tone;   ///< In percent.
+    HeardValue jitter; ///< In percent, as the next one.
+    HeardValue tone;
     HeardValue volume; ///< In decibels.
     bool isOn = true;
 

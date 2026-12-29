@@ -685,9 +685,10 @@ Crusher SongReader::readCrusher(const std::string& part, JsonValue source)
     Crusher crusher;
     if (!source.exists())
         return crusher;
-    FieldReader fields(source, {"bits", "rate_hz", "tone", "volume"});
+    FieldReader fields(source, {"bits", "rate_hz", "jitter", "tone", "volume"});
     crusher.bits = fields.bounded("bits", crusher.bits);
     crusher.rate = fields.bounded("rate_hz", crusher.rate);
+    crusher.jitter = fields.bounded("jitter", crusher.jitter);
     crusher.tone = fields.bounded("tone", crusher.tone);
     crusher.volume = readParts(fields, "volume", crusher.volume, 2);
     notes.add(part, fields);

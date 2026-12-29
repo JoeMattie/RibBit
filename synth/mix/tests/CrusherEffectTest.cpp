@@ -31,10 +31,14 @@ constexpr float fullRate = CrusherRate::highest;
 struct Settings {
     HeardValue bits{4};
     HeardValue rate{8000};
+    HeardValue jitter{0};
     HeardValue tone{70};
     HeardValue volume{0};
 
-    operator HeardCrusher() const { return {.bits = bits, .rate = rate, .tone = tone, .volume = volume}; }
+    operator HeardCrusher() const
+    {
+        return {.bits = bits, .rate = rate, .jitter = jitter, .tone = tone, .volume = volume};
+    }
 };
 
 void run(CrusherEffect& effect, Tracks& tracks, const Settings& settings, const Amounts& amounts)
@@ -68,9 +72,10 @@ std::vector<double> jumpsIn(std::span<const float> sound)
 
 TEST_CASE("the crusher hears its sliders as the song has them, and the volume in whole decibels")
 {
-    const Crusher crusher{.bits{3}, .rate{4500}, .tone{30}, .volume{-7}, .isOn = false};
-    CHECK(asHeard(crusher)
-        == HeardCrusher{.bits = {3}, .rate = {4500}, .tone = {30}, .volume = {-3.5f}, .isOn = false});
+    const Crusher crusher{.bits{3}, .rate{4500}, .jitter{45}, .tone{30}, .volume{-7}, .isOn = false};
+    const HeardCrusher heard{
+        .bits = {3}, .rate = {4500}, .jitter = {45}, .tone = {30}, .volume = {-3.5f}, .isOn = false};
+    CHECK(asHeard(crusher) == heard);
     CHECK(asHeard(Crusher{}) == HeardCrusher(Settings{}));
 }
 
@@ -175,6 +180,41 @@ TEST_CASE("a sound that is held has the tones of its Rate and no others, at ever
             CAPTURE(hundreds);
             CHECK(inDecibels(worst) < -35);
         }
+}
+
+TEST_CASE("Jitter turns the false tones of Rate into a soft noise, and the note stays as it was")
+{
+    constexpr int note = 1000;
+    const Sound sound = tone(Wave::sine, note / 100, 480, -6, 200);
+    const auto levelIn = [](const Sound& heard, int hertz) {
+        const auto second = std::span(heard).last(static_cast<std::size_t>(usualRate));
+        std::complex<double> sum;
+        for (std::size_t frame = 0; frame < second.size(); ++frame)
+            sum += static_cast<double>(second[frame])
+                * std::polar(1.0, -2 * std::numbers::pi * hertz * static_cast<double>(frame) / usualRate);
+        return inDecibels(std::abs(sum));
+    };
+    const auto shaken = [&](float jitter) {
+        return afterwards(sound, {.bits{allBits}, .jitter{jitter}, .tone{100}});
+    };
+    const Sound even = shaken(0), half = shaken(50), most = shaken(100);
+    for (const int falseTone : {8000 - note, 8000 + note}) {
+        CAPTURE(falseTone);
+        CHECK(levelIn(half, falseTone) < levelIn(even, falseTone) - 2);
+        CHECK(levelIn(most, falseTone) < levelIn(even, falseTone) - 10);
+    }
+    CHECK(std::abs(levelIn(most, note) - levelIn(even, note)) < 0.5);
+    CHECK(std::abs(loudnessOf(most) - loudnessOf(even)) < 0.2);
+}
+
+TEST_CASE("with Rate at its highest, Jitter has nothing to shake at any sample rate")
+{
+    const Sound sound = tone(Wave::saw, 2, 480, -6, 20);
+    for (const double rate : {44100.0, 48000.0, 96000.0}) {
+        CAPTURE(rate);
+        CHECK(afterwards(sound, {.rate{fullRate}, .jitter{100}}, all, rate)
+            == afterwards(sound, {.rate{fullRate}}, all, rate));
+    }
 }
 
 TEST_CASE("a slide of Bits and Rate in the crusher goes through the values that a person can choose")
@@ -329,11 +369,14 @@ TEST_CASE("nothing comes out of the crusher in silence, and it is silent again s
 
 TEST_CASE("after a silence, a sound comes out as from a new crusher")
 {
+    Settings settings;
+    SUBCASE("without Jitter") {}
+    SUBCASE("with Jitter") { settings.jitter = {100}; }
     const Sound sound = tone(Wave::saw, 3, 480, -3, 10);
     Sound twice = sound;
     twice.resize(sound.size() + 14437); // Not a whole number of held samples.
     twice.insert(twice.end(), sound.begin(), sound.end());
-    const Sound after = afterwards(twice, Settings{});
+    const Sound after = afterwards(twice, settings);
     CHECK(std::ranges::equal(std::span(after).first(sound.size()), std::span(after).last(sound.size())));
 }
 
@@ -439,7 +482,8 @@ TEST_CASE("a broken sample or setting leaves nothing behind in the crusher")
     };
     for (const float low : {-100.0f, -infinite, notANumber})
         CHECK(isTheSame(
-            {.bits{low}, .rate{low}, .tone{low}, .volume{low}}, {.bits{1}, .rate{1000}, .tone{0}, .volume{-12}}));
+            {.bits{low}, .rate{low}, .jitter{low}, .tone{low}, .volume{low}},
+            {.bits{1}, .rate{1000}, .jitter{0}, .tone{0}, .volume{-12}}));
     for (const float high : {100'000.0f, infinite})
         CHECK(isTheSame({.bits{high}, .rate{high}, .tone{high}, .volume{high}},
             {.bits{allBits}, .rate{fullRate}, .tone{100}, .volume{24}}));
@@ -456,7 +500,8 @@ TEST_CASE("the loudest sounds stay within bounds in the crusher at every sample 
         const auto somewhere = [&](int) {
             const auto any = [&](int most) { return static_cast<float>(dice() % static_cast<unsigned>(most + 1)); };
             const Settings settings{
-                .bits{1 + any(15)}, .rate{1000 + any(47000)}, .tone{any(100)}, .volume{any(36) - 12}};
+                .bits{1 + any(15)}, .rate{1000 + any(47000)}, .jitter{any(100)}, .tone{any(100)},
+                .volume{any(36) - 12}};
             effect.follow(settings, allTracks(any(4) / 4));
         };
         run(effect, tracks, somewhere, static_cast<int>(rate / 100));
@@ -479,6 +524,7 @@ TEST_CASE("blocks of any size give the same sound in the crusher, also while eve
             const bool slides = dice() % 2 == 0;
             const Settings settings{.bits{1 + any(15), slides},
                 .rate{1000 + any(47000), slides},
+                .jitter{any(100), slides},
                 .tone{any(100), slides},
                 .volume{any(36) - 12, slides}};
             Amounts amounts{};

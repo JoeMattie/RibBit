@@ -222,6 +222,7 @@ constexpr std::array<EffectControl, effectControlCount> all{
     choice<&Crusher::isOn, offAndOn>("crusher", "on", crusherVersion),
     control<&Crusher::bits>("crusher", "bits", SlideBy::even, 1, crusherVersion),
     control<&Crusher::rate>("crusher", "rate_hz", SlideBy::octaves, 1, crusherVersion),
+    control<&Crusher::jitter>("crusher", "jitter", SlideBy::even, 1, crusherVersion),
     control<&Crusher::tone>("crusher", "tone", SlideBy::even, 1, crusherVersion),
     control<&Crusher::volume>("crusher", "volume", SlideBy::even, 2, crusherVersion),
     choice<&Maximizer::isOn, offAndOn>("maximizer", "on", maximizerVersion),

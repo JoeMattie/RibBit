@@ -85,9 +85,10 @@ TEST_CASE("the rests between the notes stay silent through a crusher, also at 1 
 
 TEST_CASE("each Play out of silence sounds the same through a crusher")
 {
-    Song song = notesThrough(Crusher{});
+    constexpr Crusher shaky{.jitter = CrusherJitter{70}};
+    Song song = notesThrough(shaky);
     SUBCASE("in the rack") {}
-    SUBCASE("on Master") { song = onMaster(song, Crusher{}); }
+    SUBCASE("on Master") { song = onMaster(song, shaky); }
     Playing playing(song);
     playing.play();
     const Sound first = playing.record(2 * step);
@@ -174,6 +175,7 @@ TEST_CASE("a song with crushers sounds the same in blocks of any size while note
         {"effect.2.crusher.bits", 12.0}, {"master.effect.3.crusher.bits", 16.0}};
     automation[{0, 9}] = {.changes = {{"track.1.send_2", 100.0}, {"effect.2.crusher.rate_hz", 48000.0},
                               {"effect.2.crusher.bits", 16.0}, {"effect.2.crusher.tone", 10.0},
+                              {"effect.2.crusher.jitter", 80.0}, {"master.effect.3.crusher.jitter", 100.0},
                               {"effect.2.crusher.volume", -9.5}, {"master.effect.3.crusher.rate_hz", 1200.0},
                               {"master.effect.3.crusher.bits", 2.0}, {"master.effect.3.crusher.tone", 100.0},
                               {"master.effect.3.crusher.volume", 3.5}},
