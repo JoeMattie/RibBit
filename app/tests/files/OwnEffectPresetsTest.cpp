@@ -119,7 +119,7 @@ TEST_CASE("presets go into folders of the list, which can get other names")
     REQUIRE(rig.pumpers->renameFolder("Waves", "Kicks"));
     rig.settle();
     rig.restart();
-    CHECK(rig.shownFolders(*rig.pumpers) == "Kicks, My presets");
+    CHECK(rig.shownFolders(*rig.pumpers) == "My presets, Kicks");
     CHECK(rig.pumperFile("Kicks/Deep" + ending).existsAsFile());
     CHECK_FALSE(rig.pumperFile("Waves").exists());
 
@@ -166,7 +166,7 @@ TEST_CASE("Save goes over a preset only while its file is the one that the list 
     const auto file = rig.pumperFile("Deep" + ending);
     const auto byOther = file.loadFileAsString().replace("\"depth\": 70", "\"depth\": 33");
     REQUIRE(byOther.contains("33"));
-    REQUIRE(file.replaceWithText(byOther));
+    REQUIRE(file.replaceWithText(byOther, false, false, nullptr)); // With its line endings.
     saveOver(80);
     CHECK(end->end == SavedOver::End::refused);
     CHECK(end->why == "Something else has changed the file of this preset.");
