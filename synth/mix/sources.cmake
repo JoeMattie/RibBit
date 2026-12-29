@@ -30,6 +30,7 @@ set(sources
     ReverbEffect.cpp
     RoundsInSong.cpp
     TremoloEffect.cpp
+    TapeWobble.cpp
     TubeDriveEffect.cpp
     Tubes.cpp
     WatchedPieces.cpp

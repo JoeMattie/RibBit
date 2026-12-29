@@ -180,6 +180,101 @@ TEST_CASE("echoes on their way when Ping-pong comes on go on from their side")
     CHECK(stepsWithSound(echoes.right) == std::vector{2, 4, 7});
 }
 
+constexpr Delay onOldTape{.left = EchoSteps{1},
+    .right = EchoSteps{1},
+    .repeats = Repeats{0},
+    .highCut = wideOpen,
+    .volume = Volume{100},
+    .tape = TapeAmount{100}};
+
+TEST_CASE("Tape lets the pitch of the echoes go up and down, by less than half a semitone")
+{
+    const auto pitches = [](const Delay& delay) {
+        DelayEffect effect(sampleRate);
+        const auto echoes = echoesOf(effect, delay, tone(1000, 80 * step, 80 * step)).left;
+        std::vector<double> found; // In each twentieth of a second.
+        for (int from = 2 * step; from + 2400 < 80 * step; from += 2400) {
+            std::vector<double> ups;
+            for (int frame = from; frame < from + 2400; ++frame) {
+                const float now = echoes[static_cast<std::size_t>(frame)];
+                const float next = echoes[static_cast<std::size_t>(frame) + 1];
+                if (now < 0 && next >= 0)
+                    ups.push_back(static_cast<double>(frame) + static_cast<double>(now / (now - next)));
+            }
+            found.push_back(sampleRate * static_cast<double>(ups.size() - 1) / (ups.back() - ups.front()));
+        }
+        const auto [lowest, highest] = std::ranges::minmax(found);
+        return std::pair(lowest, highest);
+    };
+    const auto [low, high] = pitches(onOldTape);
+    CHECK(low > 970);
+    CHECK(low < 990);
+    CHECK(high > 1008);
+    CHECK(high < 1030);
+    Delay little = onOldTape;
+    little.tape = TapeAmount{20};
+    const auto [lower, higher] = pitches(little);
+    CHECK(lower > 995);
+    CHECK(higher < 1005);
+    Delay without = onOldTape;
+    without.tape = TapeAmount{0};
+    CHECK(pitches(without).first == doctest::Approx(1000).epsilon(0.0001));
+}
+
+TEST_CASE("Tape makes loud peaks rounder with each round, and leaves soft ones as they are")
+{
+    Delay delay = onOldTape;
+    delay.repeats = Repeats{90};
+    const auto shareOf = [&](float loudness, int steps) {
+        std::vector<float> sound = tone(200, 5 * step, step / 2);
+        for (float& sample : sound)
+            sample *= loudness;
+        DelayEffect effect(sampleRate);
+        return loudestInStep(echoesOf(effect, delay, sound).left, steps) / loudness;
+    };
+    CHECK(shareOf(0.01f, 1) == doctest::Approx(1).epsilon(0.01));
+    CHECK(shareOf(0.01f, 3) == doctest::Approx(0.81).epsilon(0.02));
+    CHECK(shareOf(0.4f, 1) == doctest::Approx(0.71).epsilon(0.02));
+    CHECK(shareOf(0.4f, 2) < 0.92f * 0.9f * shareOf(0.4f, 1));
+}
+
+TEST_CASE("on the oldest tape with the highest Repeats, the echoes stay on their steps and die away")
+{
+    Delay delay = onOldTape;
+    delay.repeats = Repeats{Repeats::highest};
+    SUBCASE("each side by itself") {}
+    SUBCASE("with Ping-pong") { delay.pingPong = true; }
+    DelayEffect effect(sampleRate);
+    const std::vector<float> echoes = echoesOf(effect, delay, tone(500, 40 * step, step / 4)).left;
+    const int apart = delay.pingPong ? 2 : 1;
+    float before = 1;
+    for (int steps = 1; steps < 39; steps += apart) {
+        CAPTURE(steps);
+        const auto around = std::span(echoes).subspan(static_cast<std::size_t>(steps * step - step / 4), step);
+        const float loud = loudest(around);
+        CHECK(loud < before);
+        before = loud;
+        const auto start = std::ranges::find_if(around, [&](float sample) { return std::abs(sample) > loud / 4; });
+        CHECK(std::abs(start - around.begin() - step / 4) < step / 10); // Of a step of 125 ms.
+    }
+    int secondsToSilence = 0;
+    while (!effect.isSilent() && secondsToSilence < 60) {
+        echoesOf(effect, delay, std::vector<float>(48000));
+        ++secondsToSilence;
+    }
+    CHECK(secondsToSilence < 20);
+}
+
+TEST_CASE("each sound after a silence wobbles in the same way")
+{
+    DelayEffect effect(sampleRate);
+    const auto play = [&] { return echoesOf(effect, onOldTape, tone(500, 6 * step, step / 2)).left; };
+    const std::vector<float> first = play();
+    REQUIRE(effect.isSilent());
+    echoesOf(effect, onOldTape, std::vector<float>(777));
+    CHECK(play() == first);
+}
+
 TEST_CASE("the highest Repeats with a loud sound that never ends stays within bounds, and dies away after it")
 {
     Delay delay{.left = EchoSteps{1},
@@ -287,10 +382,12 @@ TEST_CASE("blocks of any size give the same echoes, also when the settings chang
         .volume = Volume{30}};
     Delay crossing = first;
     crossing.pingPong = true;
+    Delay onTape = crossing;
+    onTape.tape = TapeAmount{70};
     const auto inBlocksOf = [&](int block) {
         DelayEffect effect(sampleRate);
         std::vector<float> all;
-        for (const Delay& delay : {first, second, first, crossing, second}) {
+        for (const Delay& delay : {first, second, first, crossing, onTape, second, onTape}) {
             const Echoes echoes = echoesOf(effect, delay, sound, step, block);
             all.insert(all.end(), echoes.left.begin(), echoes.left.end());
             all.insert(all.end(), echoes.right.begin(), echoes.right.end());
