@@ -5,17 +5,24 @@
 
 namespace iconsequence {
 
-// Where a Delay or a Reverb of FX 1 to 8 goes. Places count from 0. Other effects always go to Master.
+// How an effect of FX 1 to 8 stands there: on Insert, or on Send and where to. goalOf() says it. Places count from 0.
+//
+// A preset leaves it alone, and moveEffect() takes it along. In the same step, an effect that leaves FX 1 to 8 or
+// becomes another kind stands as usual again and goes to Master. What went into it goes to Master, too.
 
-/// Whether setEffectGoal() can do it, and why not. An effect can go to Master and into every other one that isOnSend(),
-/// but never in a circle.
+/// Whether setEffectGoal() can do it, and why not. An effect can go to Master, to four tracks and into every other one
+/// that isOnSend(), but never in a circle. It need not stand on Send yet.
 Status checkEffectGoal(const Song& song, int place, const EffectGoal& goal);
 
-/// A preset leaves it alone, and moveEffect() takes it along. It becomes ToMaster by itself, in the same step, when
-/// the effect or its goal leaves FX 1 to 8 or becomes another kind.
+/// It stands on Send from then on, if it did not yet.
 Command setEffectGoal(int place, EffectGoal goal);
 
-/// For a command that takes the effect away from this place: it goes to Master, and so does what went into it.
+/// The same for Insert. Every effect can stand there.
+Status checkInsert(const Song& song, int place);
+/// What went into the effect goes to Master.
+Command putOnInsert(int place);
+
+/// For a command that takes the effect away from this place.
 void forgetGoalsOf(Song& song, int place);
 
 } // namespace iconsequence

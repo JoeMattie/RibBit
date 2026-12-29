@@ -57,7 +57,8 @@ struct Groups {
             right.resize(left.size());
             const StereoBlock mix{std::span(left).subspan(before), std::span(right).subspan(before)};
             const std::size_t memory = allocationsOnThisThread();
-            effects.letThrough(tracks, wanted, stepFrames, std::nullopt);
+            effects.begin(tracks, wanted, false);
+            effects.letThrough(wanted, stepFrames, std::nullopt);
             if (!effects.isInUse())
                 for (const StereoBlock& track : tracks)
                     add(mix, track);
@@ -119,7 +120,7 @@ TEST_CASE("an effect that comes to four tracks while they sound fades in as on M
         }
         CHECK(furthest < 2 * rounding);
         CHECK(groups.effects.isInUse());
-        groups.effects.startAfresh(false);
+        groups.effects.startAfresh({});
         CHECK(groups.effects.isInUse()); // The groups still wait in there.
     }
 }

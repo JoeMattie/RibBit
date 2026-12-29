@@ -83,7 +83,9 @@ void GroupEffects::Waiting::leaveSong(Waiting& before, float gain)
 }
 
 GroupEffects::Group::Group(double sampleRate, int mostFrames, int longestEnd, Rack rack)
-    : effects(sampleRate, mostFrames, Limiter::ceiling, rack) // As on the meter of the group.
+    : waitingForRack(sampleRate, longestEnd)
+    , waitingForRackOfSongBefore(sampleRate, longestEnd)
+    , effects(sampleRate, mostFrames, Limiter::ceiling, rack) // As on the meter of the group.
     , waiting(sampleRate, longestEnd)
     , waitingOfSongBefore(sampleRate, longestEnd)
 {
@@ -91,7 +93,6 @@ GroupEffects::Group::Group(double sampleRate, int mostFrames, int longestEnd, Ra
 
 GroupEffects::GroupEffects(double sampleRate, int mostFrames)
     : sums(2 * static_cast<std::size_t>(mostFrames) * rowCount)
-    , ending(2 * static_cast<std::size_t>(shortFadeFrames(sampleRate)))
     , others(sampleRate, shortFadeFrames(sampleRate))
     , othersOfSongBefore(sampleRate, shortFadeFrames(sampleRate))
 {
@@ -125,32 +126,40 @@ void GroupEffects::beginUse()
     const bool isInMidSound = !others.delay.isSilent();
     others.beginAgain(isInMidSound); // All tracks went into it so far. That must not come once more.
     for (Group& group : groups) {
+        group.waitingForRack.beginAgain(isInMidSound);
         group.waiting.beginAgain(isInMidSound);
         group.effects.beginAgain(isInMidSound);
     }
 }
 
-void GroupEffects::letThrough(const TrackBlocks& tracks,
-    const HeardGroups& wanted,
+void GroupEffects::begin(const TrackBlocks& tracks, const HeardGroups& wanted, bool getsMore, int framesLate)
+{
+    blockFrames = tracks.front().frames();
+    isWanted = getsMore || framesLate > 0 || std::ranges::any_of(wanted, hasEffect);
+    if (isWanted && !isUsed)
+        beginUse();
+    if (!isUsed)
+        return;
+    for (std::size_t number = 0; number < groups.size(); ++number) {
+        addUp(soundOf(number), tracksOf(number, tracks));
+        groups[number].waitingForRack.delay.waitFor(framesLate);
+        groups[number].waitingForRack.letThrough(soundOf(number));
+    }
+}
+
+void GroupEffects::letThrough(const HeardGroups& wanted,
     double stepFrames,
     const std::optional<PlaceInPattern>& place,
     const EffectsOnScreen& onScreen,
     const Sidechains& sidechains)
 {
-    blockFrames = tracks.front().frames();
-    isWanted = std::ranges::any_of(wanted, hasEffect);
-    if (isWanted && !isUsed)
-        beginUse();
     const int latest = delayFrames(wanted);
     others.delay.waitFor(latest);
     for (std::size_t number = 0; number < groups.size(); ++number) {
         Group& group = groups[number];
-        const StereoBlock sound = soundOf(number);
-        if (isUsed)
-            addUp(sound, tracksOf(number, tracks));
         // Also without a sound, or an effect that comes later would begin with a jump, as at the start of a song.
-        group.effects.letThrough(
-            sound.part(0, isUsed ? blockFrames : 0), wanted[number], stepFrames, place, onScreen, sidechains);
+        const StereoBlock sound = soundOf(number).part(0, isUsed ? blockFrames : 0);
+        group.effects.letThrough(sound, wanted[number], stepFrames, place, onScreen, sidechains);
         group.waiting.delay.waitFor(latest - group.effects.delayFrames(wanted[number]));
     }
 }
@@ -178,6 +187,7 @@ void GroupEffects::addUpSongBefore(const TrackBlocks& earlier)
     for (std::size_t number = 0; number < groups.size(); ++number) {
         const StereoBlock sound = roomFor(number, all.frames());
         addUp(sound, tracksOf(number, earlier));
+        groups[number].waitingForRackOfSongBefore.letThrough(sound);
         groups[number].effects.letThroughOfSongBefore(sound);
         groups[number].waitingOfSongBefore.letThrough(sound);
     }
@@ -187,16 +197,16 @@ void GroupEffects::addUpSongBefore(const TrackBlocks& earlier)
         add(all, roomFor(number, all.frames()));
 }
 
-/// `endOfGroup` works out the end of one group, and says whether there is anything in it.
+/// `endOfGroup` works out the end of one group from what goes into it, and says whether there is anything in it.
 template <typename EndOfGroup>
-bool GroupEffects::addEnds(StereoBlock last, bool isAnything, const Gains& volumes, EndOfGroup endOfGroup)
+bool GroupEffects::addEnds(
+    StereoBlock last, bool isAnything, const GroupBlocks& lastOfGroups, const Gains& volumes, EndOfGroup endOfGroup)
 {
     if (isAnything && others.takeEnd(last))
         isAnything = false; // It joins the mix with the sound that still waits here.
     for (std::size_t number = 0; number < groups.size(); ++number) {
-        const StereoBlock lastOfGroup = twoSides(ending);
-        lastOfGroup.clear();
-        if (!endOfGroup(number, lastOfGroup))
+        const StereoBlock lastOfGroup = lastOfGroups[number];
+        if (!endOfGroup(number, lastOfGroup, lastOfGroup.loudest() > 0))
             continue;
         turnDown(lastOfGroup, volumes[number]);
         if (groups[number].waiting.takeEnd(lastOfGroup))
@@ -207,35 +217,41 @@ bool GroupEffects::addEnds(StereoBlock last, bool isAnything, const Gains& volum
     return isAnything;
 }
 
-bool GroupEffects::end(StereoBlock last, bool isAnything, const Gains& volumes)
+bool GroupEffects::end(StereoBlock last, bool isAnything, const GroupBlocks& lastOfGroups, const Gains& volumes)
 {
-    return addEnds(last, isAnything, volumes, [this](std::size_t number, StereoBlock lastOfGroup) {
-        return groups[number].effects.end(lastOfGroup, false);
-    });
+    const auto endOf = [this](std::size_t number, StereoBlock lastOfGroup, bool isAnythingInIt) {
+        return groups[number].effects.end(lastOfGroup, isAnythingInIt);
+    };
+    return addEnds(last, isAnything, lastOfGroups, volumes, endOf);
 }
 
-bool GroupEffects::leaveSong(StereoBlock last, bool isAnything, const Gains& volumes, float gain)
+bool GroupEffects::leaveSong(
+    StereoBlock last, bool isAnything, const GroupBlocks& lastOfGroups, const Gains& volumes, float gain)
 {
-    isAnything = addEnds(last, isAnything, volumes, [&](std::size_t number, StereoBlock lastOfGroup) {
-        return groups[number].effects.leaveSong(lastOfGroup, false, volumes[number] * gain);
-    });
+    const auto endOf = [&](std::size_t number, StereoBlock lastOfGroup, bool isAnythingInIt) {
+        return groups[number].effects.leaveSong(lastOfGroup, isAnythingInIt, volumes[number] * gain);
+    };
+    isAnything = addEnds(last, isAnything, lastOfGroups, volumes, endOf);
     others.leaveSong(othersOfSongBefore, gain);
-    for (Group& group : groups)
+    for (std::size_t number = 0; number < groups.size(); ++number) {
+        Group& group = groups[number];
+        group.waitingForRack.leaveSong(group.waitingForRackOfSongBefore, volumes[number] * gain);
         group.waiting.leaveSong(group.waitingOfSongBefore, gain);
+    }
     isUsedBySongBefore = std::exchange(isUsed, false);
     return isAnything;
 }
 
 /// Without any effects, the use ends here and not as soon as the last one is silent. That depends on the size of the
 /// blocks, and adding the tracks in another order changes their last digits.
-void GroupEffects::startAfresh(bool ringsBefore)
+void GroupEffects::startAfresh(const std::array<bool, rowCount>& ringBefore)
 {
     const bool isAnythingLeft = others.isInUse() || std::ranges::any_of(groups, [](const Group& group) {
-        return !group.effects.isAtRest() || !group.waiting.isAtRest();
+        return !group.waitingForRack.isAtRest() || !group.effects.isAtRest() || !group.waiting.isAtRest();
     });
     isUsed = isUsed && (isWanted || isAnythingLeft);
-    for (Group& group : groups)
-        group.effects.startAfresh(ringsBefore);
+    for (std::size_t number = 0; number < groups.size(); ++number)
+        groups[number].effects.startAfresh(ringBefore[number]);
 }
 
 bool GroupEffects::goesBySteps() const
@@ -246,21 +262,23 @@ bool GroupEffects::goesBySteps() const
 bool GroupEffects::isRinging() const
 {
     return others.hasMore() || std::ranges::any_of(groups, [](const Group& group) {
-        return group.effects.isRinging() || group.waiting.hasMore();
+        return group.isRinging() || group.waiting.hasMore();
     });
 }
 
 bool GroupEffects::isSilent() const
 {
     return !isRinging() && !othersOfSongBefore.hasMore() && std::ranges::all_of(groups, [](const Group& group) {
-        return group.effects.isSilent() && !group.waitingOfSongBefore.hasMore();
+        return group.effects.isSilent() && !group.waitingForRackOfSongBefore.hasMore()
+            && !group.waitingOfSongBefore.hasMore();
     });
 }
 
 bool GroupEffects::isAtRest() const
 {
     return others.isAtRest() && !othersOfSongBefore.hasMore() && std::ranges::all_of(groups, [](const Group& group) {
-        return group.effects.isAtRest() && group.waiting.isAtRest() && !group.waitingOfSongBefore.hasMore();
+        return group.waitingForRack.isAtRest() && !group.waitingForRackOfSongBefore.hasMore()
+            && group.effects.isAtRest() && group.waiting.isAtRest() && !group.waitingOfSongBefore.hasMore();
     });
 }
 

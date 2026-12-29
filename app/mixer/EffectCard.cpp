@@ -108,6 +108,7 @@ EffectCard::EffectCard(int place)
             parts->nameWith(getName());
         }
     on.setTitle(getName() + " " + onButton().name);
+    on.showsLessMovement = [this] { return showsLessMovement(); };
     addChildComponent(on);
     takeOut.setTitle("Remove " + getName());
     takeOut.onClick = [this] { onReplace(NoEffect{}); };
@@ -166,7 +167,7 @@ void EffectCard::show(const Effect& effect)
     if (isEmpty())
         plus.setVisible(true);
     on.setVisible(!isEmpty());
-    on.setToggleState(isLit(onButton(), effect), juce::dontSendNotification);
+    on.show(isLit(onButton(), effect));
     takeOut.setVisible(!isEmpty());
     for (auto* each : controls)
         each->show(effect);
@@ -181,8 +182,12 @@ void EffectCard::show(const Effect& effect)
         if (pedal->slideSwitch)
             repaint(pedal->slideSwitch->lampField);
     }
-    if (pedal != nullptr && pedal->neon && isSwitchedOn(before) != isSwitchedOn(effect))
-        repaint(pedal->neon->place);
+    if (pedal != nullptr && isSwitchedOn(before) != isSwitchedOn(effect)) {
+        if (pedal->neon)
+            repaint(pedal->neon->place);
+        if (!pedal->light.isEmpty())
+            repaint(pedal->light);
+    }
     pointsOfBands.show(effect);
     showOrTakeAway(pointsOfBands.picture(), hasFrog() && isSwitchedOn(effect)); // Else the screen is dark.
     // Last, when the controls of a new effect are there. JUCE gives the keyboard from the plus to the first of them, or
@@ -524,6 +529,8 @@ void EffectCard::paintPedal(juce::Graphics& g)
         sound.pixels = grid::Pixels::under(*this, g);
         pedal->paintScreen(g, shown, sound);
     }
+    if (g.clipRegionIntersects(pedal->light))
+        drawLamp(g, *pedal, isSwitchedOn(shown));
     if (pedal->slideSwitch)
         drawLampApart(g, *pedal, isSwitchedOn(shown));
     if (!pedal->place.isEmpty()) {

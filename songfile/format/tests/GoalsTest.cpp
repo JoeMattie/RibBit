@@ -1,6 +1,7 @@
-// Where a delay and a reverb of FX 1 to 8 go, in the song file.
+// How the effects of FX 1 to 8 stand there and where they go, in the song file.
 
 #include "songfile/format/FileKind.h"
+#include "songfile/format/GoalNames.h"
 #include "songfile/format/SongText.h"
 #include "songfile/format/tests/TestSongs.h"
 
@@ -66,6 +67,61 @@ TEST_CASE("where the effects go comes back from the file as it was")
     CHECK(again.song == song);
 }
 
+TEST_CASE("an effect that goes to four tracks comes back, and only then the file has the number of a later version")
+{
+    Song song = songWithGoals();
+    song.effectGoals[1] = ToGroup{3};
+    const std::string text = textOfSong(song);
+    CHECK(has(text, "\"goes_to\": \"group.4\""));
+    CHECK(has(text, numbered(effectWaysVersion)));
+    CHECK(effectWaysVersion > effectGoalsVersion);
+    CHECK(effectWaysVersion <= songFile.version);
+    const OpenedSong again = opened(text);
+    CHECK_FALSE(again.report.keepOriginal());
+    CHECK(again.song == song);
+}
+
+TEST_CASE("a compressor on Send comes back, and only then the file has the number of a later version")
+{
+    Song song = songWithGoals();
+    song.effectsTurnedAround[2] = true;
+    SUBCASE("to Master") {}
+    SUBCASE("to four tracks") { song.effectGoals[2] = ToGroup{0}; }
+    SUBCASE("into a delay, and a reverb into it")
+    {
+        song.effectGoals[2] = ToEffect{1};
+        song.effectGoals[0] = ToEffect{2};
+    }
+    const std::string text = textOfSong(song);
+    CHECK(has(text, "\"goes_to\": " + ("\"" + nameOf(song.effectGoals[2]) + "\"")));
+    CHECK(has(text, numbered(effectWaysVersion)));
+    const OpenedSong again = opened(text);
+    CHECK_FALSE(again.report.keepOriginal());
+    CHECK(again.song == song);
+}
+
+TEST_CASE("a delay and a reverb on Insert come back, and only then the file has the number of a later version")
+{
+    Song song = songWithGoals();
+    song.effectGoals = {};
+    song.effectsTurnedAround[0] = song.effectsTurnedAround[7] = true;
+    const std::string text = textOfSong(song);
+    CHECK(has(text, "\"goes_to\": \"insert\""));
+    CHECK(has(text, numbered(effectWaysVersion)));
+    const OpenedSong again = opened(text);
+    CHECK_FALSE(again.report.keepOriginal());
+    CHECK(again.song == song);
+    CHECK(goalOf(again.song, 0) == std::nullopt);
+    CHECK(goalOf(again.song, 1) == EffectGoal{ToMaster{}});
+}
+
+TEST_CASE("the delay of a new song keeps where it goes, also before any track sends to it")
+{
+    Song song = makeNewSong();
+    song.effectGoals[0] = ToGroup{1};
+    CHECK(opened(textOfSong(song)).song.effectGoals == song.effectGoals);
+}
+
 TEST_CASE("a song whose effects all go to Master is written as before")
 {
     Song song = songWithGoals();
@@ -80,7 +136,7 @@ TEST_CASE("a goal that only a later version can play becomes Master, and the fil
 {
     const std::string text = with(textOfSong(songWithGoals()), numbered(effectGoalsVersion), numbered(99));
     for (const std::string later :
-        {"\"insert\"", "\"track_group.2\"", "\"effect.3\"", "\"effect.4\"", "\"effect.9\"", "5"}) {
+        {"\"group.5\"", "\"effect.3\"", "\"effect.4\"", "\"effect.9\"", "5"}) {
         CAPTURE(later);
         const OpenedSong song = opened(with(text, "\"effect.8\"", later));
         CHECK(song.song.effectGoals[0] == EffectGoal{ToMaster{}});
@@ -92,6 +148,14 @@ TEST_CASE("a goal that only a later version can play becomes Master, and the fil
         CHECK(song.report.newerParts.kept() == Lines{"FX 1: goes_to"});
     }
     CHECK_FALSE(opened(with(text, "\"effect.8\"", "\"master\"")).report.losesParts);
+
+    Song onSend = songWithGoals();
+    onSend.effectsTurnedAround[2] = true;
+    onSend.effectGoals[2] = ToGroup{3};
+    const OpenedSong song = opened(
+        with(with(textOfSong(onSend), numbered(effectWaysVersion), numbered(99)), "\"group.4\"", "\"group.5\""));
+    CHECK(goalOf(song.song, 2) == EffectGoal{ToMaster{}}); // It stays on Send.
+    CHECK(song.report.losesParts);
 }
 
 TEST_CASE("a circle that another program has written is opened up")

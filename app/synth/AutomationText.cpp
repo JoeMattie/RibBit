@@ -266,6 +266,8 @@ juce::String shortNameOf(const SettingInRack& inRack)
         return "Freq";
     if (name == "Loudness")
         return "Loud";
+    if (name == "Sweet spot")
+        return "Sweet";
     if (name == "Sidechain")
         return "Side";
     if (name == "Bass only")
