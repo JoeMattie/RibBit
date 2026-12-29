@@ -415,10 +415,10 @@ TEST_CASE("while a song plays, the echoes in the tube light up one after the oth
     CHECK(brightnessOfEcho(pictures[static_cast<size_t>(first) + 16], 4) < brightnessOfEcho(atRest, 4) - 0.2f);
 }
 
-TEST_CASE("after Stop, the echoes in the tube light up until the last one has died away, and then all of them shine")
+TEST_CASE("after Stop, the echoes in the tube light up until the last light has gone out, and then all of them shine")
 {
     PlayingRig rig;
-    rig.set(Delay{.left = EchoSteps{4}, .right = EchoSteps{4}, .repeats = Repeats{30}});
+    rig.set(Delay{.left = EchoSteps{4}, .right = EchoSteps{4}, .repeats = Repeats{90}});
     rig.putKicks(16);
     const auto tube = mixer::glassDelay()->screen;
     const auto atRest = rig.picture(tube);
@@ -434,8 +434,8 @@ TEST_CASE("after Stop, the echoes in the tube light up until the last one has di
         withThirdEcho += juce::approximatelyEqual(brightnessOfEcho(now, 12), brightnessOfEcho(atRest, 12)) ? 1 : 0;
     }
     CHECK(withThirdEcho > 4);
-    CHECK(pictures > 40); // Two seconds. The fourth echo is 30 dB softer than the first one.
-    CHECK(pictures < 100);
+    CHECK(pictures > 50); // The tube has room for 20 steps, and that takes 2.5 seconds.
+    CHECK(pictures < 90); // One can hear the echoes for much longer.
     rig.playOn(20);
     CHECK(areAlike(rig.picture(tube), atRest));
 }
