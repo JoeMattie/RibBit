@@ -226,14 +226,22 @@ TEST_CASE("the meters show the song in view, and after a change only what it has
     CHECK(std::ranges::any_of(whilePlaying.tracks, [](float level) { return level > 0; }));
 }
 
-TEST_CASE("the EQ on screen is always one of the song in view")
+TEST_CASE("the EQ or the filter on screen is always one of the song in view")
 {
-    const auto withEq = [](Song song) {
-        song.effects[3] = Eq{};
+    Effect ofFirst, ofSecond;
+    SUBCASE("two EQs") { ofFirst = ofSecond = Eq{}; }
+    SUBCASE("two filters") { ofFirst = ofSecond = TrackFilter{}; }
+    SUBCASE("a filter and an EQ")
+    {
+        ofFirst = TrackFilter{};
+        ofSecond = Eq{};
+    }
+    const auto with = [](const Effect& effect, Song song) {
+        song.effects[3] = effect;
         song.tracks[0].sends[3] = Volume{100};
         return song;
     };
-    const Song song = withEq(songWithNotes(40));
+    const Song song = with(ofFirst, songWithNotes(40));
     Rig rig(song);
     rig.engine.watchedSound().watch(3);
     rig.engine.play(startOfSong(song));
@@ -241,7 +249,7 @@ TEST_CASE("the EQ on screen is always one of the song in view")
     const std::uint64_t framesOfFirst = rig.engine.watchedSound().framesHeard();
     CHECK(framesOfFirst == blockFrames);
 
-    rig.openSecond(withEq(songWithNotes(60)));
+    rig.openSecond(with(ofSecond, songWithNotes(60)));
     CHECK(rig.engine.watchedSound().place() == 3);
     rig.sound.hear(rig.engine, 20); // Long enough to fall asleep.
     const std::uint64_t whileSilent = rig.engine.watchedSound().framesHeard();

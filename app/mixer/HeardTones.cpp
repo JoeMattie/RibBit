@@ -1,6 +1,5 @@
 #include "HeardTones.h"
 #include "LevelMeters.h"
-#include "core/model/Eq.h"
 #include "synth/instruments/WaveTable.h"
 
 #include <bit>
@@ -83,8 +82,8 @@ HeardTones::Levels levelsOfNewest(const WatchedSound& sound, double sampleRate)
     sound.copyNewest({left, right});
     const ToneLevels tones{{left, right}, sampleRate};
 
-    constexpr double lowest = EqFrequency::lowest, highest = EqFrequency::highest;
     const auto hertzAt = [](int column) {
+        constexpr double lowest = HeardTones::lowestHertz, highest = HeardTones::highestHertz;
         return lowest * std::pow(highest / lowest, static_cast<double>(column) / HeardTones::columnCount);
     };
     HeardTones::Levels levels;

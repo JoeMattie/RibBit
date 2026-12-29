@@ -201,6 +201,31 @@ TEST_CASE("nothing more goes to the screen once the watched EQ or filter is off,
         }
 }
 
+TEST_CASE("while an EQ and a filter trade places, the screen gets only the new one")
+{
+    const std::array both{setEffect(3, Eq{}), setEffect(3, TrackFilter{})};
+    for (const std::size_t first : {0u, 1u}) {
+        CAPTURE(first);
+        Editor editor;
+        REQUIRE(editor.apply(setSlot(0, {2, 0}, Note{})).ok());
+        REQUIRE(editor.apply(both[first]).ok());
+        REQUIRE(editor.apply(setSend(2, 3, Volume{100})).ok());
+        Rig rig(editor);
+        WatchedSound& watched = rig.engine.watchedSound();
+        watched.watch(3);
+        rig.engine.play({0, 0});
+        rig.loudestOf(480);
+        REQUIRE(watched.framesHeard() == 480);
+
+        REQUIRE(editor.apply(both[1 - first]).ok());
+        rig.engine.setSong(editor.snapshot());
+        rig.loudestOf(480);
+        CHECK(watched.framesHeard() == 480 + 480); // Both can be heard in here.
+        rig.loudestOf(4800);
+        CHECK(watched.framesHeard() == 480 + 480 + 4800);
+    }
+}
+
 TEST_CASE("how much a compressor squashes goes to the screen only while it is watched, and is 0 after a stop")
 {
     Editor editor;

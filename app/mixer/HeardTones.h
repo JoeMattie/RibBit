@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../sound/UntilHeard.h"
+#include "core/model/Eq.h"
 #include "synth/mix/WatchedSound.h"
 
 namespace iconsequence::mixer {
@@ -11,7 +12,9 @@ class HeardTones {
 public:
     using Clock = LiveEngine::Clock;
 
-    static constexpr int columnCount = 400;        // From 20 Hz to 20 kHz. Each one goes on where the one before ends.
+    static constexpr double lowestHertz = EqFrequency::lowest;
+    static constexpr double highestHertz = EqFrequency::highest;
+    static constexpr int columnCount = 400;        // Of the tones between. Each one goes on where the one before ends.
     static constexpr float bottom = -72;           // In decibels. Whatever is softer counts as silence.
     using Levels = std::array<float, columnCount>; // A tone at full scale on both sides has 0 dB.
 

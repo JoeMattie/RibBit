@@ -1,5 +1,6 @@
 #include "EqCurve.h"
 #include "EqSettings.h"
+#include "PointInPlot.h"
 #include "synth/mix/EqDesign.h"
 
 #include <cmath>
@@ -9,23 +10,7 @@ namespace iconsequence::mixer {
 
 namespace {
 constexpr float betweenColumns = 2.0f;
-constexpr float numberRadius = 10.0f;
-constexpr int edgeInNote = 30;                          // The width of the edge around a point.
-constexpr float reach = look::size::touchTarget / 2.0f; // Around the middle of a point
-constexpr float tapSlip = 5.0f;                         // How far the mouse or a finger may slip in any direction.
 constexpr float dragForStepOfQ = 6.0f;
-
-// A hand can go so far beyond the edge that the number would be too large for an int.
-template <typename Amount>
-Amount withinReach(double value)
-{
-    return Amount{juce::roundToInt(juce::jlimit<double>(Amount::lowest, Amount::highest, value))};
-}
-
-float withoutSlip(float moved)
-{
-    return moved - juce::jlimit(-tapSlip, tapSlip, moved);
-}
 
 juce::String titleOf(int band)
 {
@@ -48,13 +33,10 @@ juce::String inWords(const Eq& eq, const EqCurve::Bands& inNote)
 
 void drawBandNumber(juce::Graphics& g, int band, juce::Point<float> middle, bool isChosen)
 {
-    const auto circle = juce::Rectangle<float>{2 * numberRadius, 2 * numberRadius}.withCentre(middle);
-    g.setColour(isChosen ? look::colour::active : look::colour::panel);
-    g.fillEllipse(circle);
-    g.setColour(look::colour::text);
-    g.drawEllipse(circle.reduced(0.75f), look::size::outline);
+    point::drawCircle(g, middle, isChosen ? look::colour::active : look::colour::panel);
     g.setColour(isChosen ? look::colour::textOnActive : look::colour::text);
     g.setFont(look::font::label().boldened());
+    const auto circle = juce::Rectangle<float>{2 * point::radius, 2 * point::radius}.withCentre(middle);
     g.drawText(juce::String(band + 1), circle, juce::Justification::centred, false);
 }
 
@@ -125,7 +107,7 @@ juce::Point<float> EqCurve::pointOf(int number) const
 std::optional<int> EqCurve::bandAt(juce::Point<float> place) const
 {
     std::optional<int> nearest;
-    float shortest = reach;
+    float shortest = point::reach;
     const auto tryBand = [&](int band) {
         if (const auto distance = place.getDistanceFrom(visiblePointOf(band)); distance < shortest) {
             nearest = band;
@@ -140,7 +122,7 @@ std::optional<int> EqCurve::bandAt(juce::Point<float> place) const
 
 void EqCurve::mouseMove(const juce::MouseEvent& event)
 {
-    if (underWheel && underWheel->pointer.getDistanceFrom(event.position) >= tapSlip)
+    if (underWheel && underWheel->pointer.getDistanceFrom(event.position) >= point::slip)
         underWheel.reset(); // A turn of the wheel alone moves a mouse by a pixel or so.
     const auto band = bandAt(event.position);
     setMouseCursor(band ? juce::MouseCursor::UpDownLeftRightResizeCursor : juce::MouseCursor::NormalCursor);
@@ -176,9 +158,9 @@ void EqCurve::mouseDrag(const juce::MouseEvent& event)
     if (!isHeldBy(event)) // Also after beforeMove().
         return;
     const auto moved = event.position - event.mouseDownPosition;
-    held->isMoving = held->isMoving || moved.getDistanceFromOrigin() >= tapSlip;
+    held->isMoving = held->isMoving || moved.getDistanceFromOrigin() >= point::slip;
     // From where it began, so nothing adds up.
-    change(held->band, movedBy(held->before, {withoutSlip(moved.x), withoutSlip(moved.y)}));
+    change(held->band, movedBy(held->before, {point::withoutSlip(moved.x), point::withoutSlip(moved.y)}));
 }
 
 EqBand EqCurve::movedBy(EqBand band, juce::Point<float> distance) const
@@ -187,12 +169,12 @@ EqBand EqCurve::movedBy(EqBand band, juce::Point<float> distance) const
         band.q = narrower(band.q, juce::roundToInt(-distance.y / dragForStepOfQ));
         return band;
     }
-    band.frequency = withinReach<EqFrequency>(band.frequency.value() * plot().timesHigher(distance.x));
+    band.frequency = point::nearest<EqFrequency>(band.frequency.value() * plot().timesHigher(distance.x));
     const double louder = plot().decibelsLouder(-distance.y);
     if (band.type == EqBand::Type::pass)
-        band.q = withinReach<EqQ>(band.q.value() * juce::Decibels::decibelsToGain(louder));
+        band.q = point::nearest<EqQ>(band.q.value() * juce::Decibels::decibelsToGain(louder));
     else
-        band.gain = withinReach<EqGain>(band.gain.value() + 2 * louder);
+        band.gain = point::nearest<EqGain>(band.gain.value() + 2 * louder);
     return band;
 }
 
@@ -336,22 +318,17 @@ void EqCurve::paintCurves(juce::Graphics& g) const
 // A point that lies outside is shown at the edge, where a hand can still take it.
 juce::Point<float> EqCurve::visiblePointOf(int band) const
 {
-    return plot().area().reduced(numberRadius).getConstrainedPoint(pointOf(band));
+    return point::keptInside(plot(), pointOf(band));
 }
 
 void EqCurve::paintPoint(juce::Graphics& g, int band) const
 {
     const auto middle = visiblePointOf(band);
-    if (band == chosen) {
-        g.setColour(look::colour::text.withMultipliedAlpha(0.6f));
-        g.drawEllipse(juce::Rectangle<float>{28, 28}.withCentre(middle), look::size::outline);
-    }
+    if (band == chosen)
+        point::drawRing(g, middle);
     drawBandNumber(g, band, middle, band == chosen);
-    if (!inNote[static_cast<size_t>(band)])
-        return;
-    const juce::Graphics::ScopedSaveState aroundPoint{g};
-    g.addTransform(juce::AffineTransform::translation(middle));
-    look::drawInNote(g, juce::Rectangle<int>{edgeInNote, edgeInNote}.withCentre({}));
+    if (inNote[static_cast<size_t>(band)])
+        point::drawInNote(g, middle);
 }
 
 std::unique_ptr<juce::AccessibilityHandler> EqCurve::createAccessibilityHandler()

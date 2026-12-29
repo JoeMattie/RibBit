@@ -131,9 +131,9 @@ void EffectRack::Passage::letThrough(const TrackBlocks& tracks,
     Squash* shown,
     WatchedCompressor* watchedCompressor)
 {
-    // While one of the two takes the place of the other, the picture gets a short piece of each in turn.
-    filter.letThrough(tracks, watchedSound);
-    eq.letThrough(tracks, watchedSound);
+    // While one of the two takes the place of the other, both sound for a moment. The picture gets only the new one.
+    filter.letThrough(tracks, eq.hasLeft() ? watchedSound : nullptr);
+    eq.letThrough(tracks, filter.hasLeft() ? watchedSound : nullptr);
     compressor.letThrough(tracks, shown, watchedCompressor);
     tubeDrive.letThrough(tracks);
     pumper.letThrough(tracks, place, shown);

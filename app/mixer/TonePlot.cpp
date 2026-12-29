@@ -8,10 +8,10 @@ namespace iconsequence::mixer {
 namespace {
 constexpr float besidePlot = 34.0f; // For the decibels at the left.
 constexpr float underPlot = 17.0f;  // For the frequencies.
-constexpr double lowestHertz = 20;
-constexpr double tenfolds = 3;      // From there to 20 kHz.
+constexpr double tenfolds = 3;      // From the lowest tone at the left to the highest.
 constexpr double mostDecibels = 18; // At the top, and as much below 0 at the bottom.
 constexpr float loudestTone = 0;    // At the top, in decibels. What is heard has a scale of its own.
+static_assert(HeardTones::highestHertz == 1000 * HeardTones::lowestHertz);
 } // namespace
 
 TonePlot::TonePlot(juce::Rectangle<int> bounds)
@@ -21,7 +21,8 @@ TonePlot::TonePlot(juce::Rectangle<int> bounds)
 
 float TonePlot::xOf(double hertz) const
 {
-    return inside.getX() + inside.getWidth() * static_cast<float>(std::log10(hertz / lowestHertz) / tenfolds);
+    return inside.getX() +
+           inside.getWidth() * static_cast<float>(std::log10(hertz / HeardTones::lowestHertz) / tenfolds);
 }
 
 float TonePlot::yOf(double decibels) const

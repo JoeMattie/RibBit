@@ -16,6 +16,7 @@ public:
     float yOf(double decibels) const;
     juce::Point<float> placeOf(double hertz, double decibels) const { return {xOf(hertz), yOf(decibels)}; }
 
+    double hertzAt(float x) const { return HeardTones::lowestHertz * timesHigher(x - inside.getX()); }
     // What a way to the right or upwards means.
     double timesHigher(float right) const;
     double decibelsLouder(float up) const;
