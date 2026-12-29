@@ -626,8 +626,8 @@ TEST_CASE("each setting of a fuzz changes only what it is called, and one drag i
     expected.tone = FuzzTone{100};
     check("Tone", "100%", expected);
     expected = before;
-    expected.volume = FuzzVolume{24};
-    check("Volume", "+12.0 dB", expected);
+    expected.volume = FuzzVolume{48};
+    check("Volume", "+24.0 dB", expected);
 }
 
 TEST_CASE("a gate from the list of the plus has its usual settings, and Undo takes it out again")
