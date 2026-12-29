@@ -128,7 +128,8 @@ bool isOfInstrument(const ControlName& control)
 
 const EffectControl* effectControlFor(const ControlName& control)
 {
-    const bool isOfEffect = control.owner == ControlName::Owner::effect;
+    using Owner = ControlName::Owner;
+    const bool isOfEffect = control.owner == Owner::effect || control.owner == Owner::masterEffect;
     const auto found = isOfEffect ? findEffectControl(control.kind, control.setting) : std::nullopt;
     return found ? &effectControls()[*found] : nullptr;
 }
@@ -174,10 +175,12 @@ Error notForThisControl()
     return refused("This control cannot be set to that.");
 }
 
-Command setEffectControl(int place, const EffectControl& control, int value)
+Command setEffectControl(const ControlName& name, const EffectControl& control, int value)
 {
-    return {"Effect", std::nullopt, [place, &control, value](Song& song) -> Status {
-                Effect& effect = song.effects.at(place);
+    const bool isOfMaster = name.owner == ControlName::Owner::masterEffect;
+    const auto place = static_cast<std::size_t>(name.number - 1);
+    return {"Effect", std::nullopt, [isOfMaster, place, &control, value](Song& song) -> Status {
+                Effect& effect = isOfMaster ? song.masterEffects.at(place) : song.effects.at(place);
                 if (!control.valueIn(effect))
                     return refused("There is another effect in this place now.");
                 control.write(effect, value);
@@ -302,7 +305,7 @@ Command setControl(const ControlName& control, const ControlValue& value)
         if (control.owner == Owner::master)
             return setMasterVolume(*asVolume(value));
         if (const EffectControl* ofEffect = effectControlFor(control))
-            return setEffectControl(control.number - 1, *ofEffect, *ofEffect->from(value));
+            return setEffectControl(control, *ofEffect, *ofEffect->from(value));
         if (control.owner == Owner::track && control.setting == "volume")
             return setTrackVolume(track, *asVolume(value));
         if (const auto place = placeOfSend(control.setting); place && control.owner == Owner::track)

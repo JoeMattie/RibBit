@@ -68,11 +68,7 @@ struct MixSettings {
     double stepFrames; ///< The length of a step now, for the effects.
     HeardChain masterEffects{};
     std::optional<PlaceInPattern> place = std::nullopt; ///< See EffectRack::filter(). Also for Master.
-    // For the screen, if there is one. They change nothing of the sound.
-    WatchedEq* watchedEq = nullptr;
-    WatchedPlaces* watchedCompressors = nullptr;
-    WatchedCompressor* watchedCompressor = nullptr;
-    WatchedPlaces* watchedReverbs = nullptr;
+    EffectsOnScreen onScreen{}; ///< It changes nothing of the sound.
 };
 
 /// Who keeps the result at or below -1 dBFS. When several mixes are added together, only the sum can be limited.

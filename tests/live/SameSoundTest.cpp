@@ -1,6 +1,7 @@
 // The same song always gives the same samples: in blocks of any size, played live or exported.
 
 #include "export/render/SongRender.h"
+#include "synth/mix/Mixer.h"
 #include "tests/live/Performer.h"
 
 #include <doctest/doctest.h>
@@ -93,10 +94,10 @@ Sound playWithChanges(unsigned seed, int blockFrames)
     return sound;
 }
 
-/// Two silent sounds would also be the same. Some random sounds are very quiet.
+/// Two silent sounds would also be the same. Some random songs are very quiet, such as with an EQ on Master.
 bool isHeard(const Sound& sound)
 {
-    return *std::ranges::max_element(sound.left) > 0.001f;
+    return std::max(loudestSample(sound.left), loudestSample(sound.right)) > 0.0002f;
 }
 
 } // namespace

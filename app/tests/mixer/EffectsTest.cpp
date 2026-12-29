@@ -790,9 +790,9 @@ TEST_CASE("every box lies in its part of the mixer, and none covers another")
         }
         return static_cast<int>(places.size());
     };
-    // Each track has a fader, a number, MUTE and SOLO beside its sends, and Master the first two. The name of each
-    // place leads to its effect, because not all of them are in view.
-    CHECK(check(rig.board()) == trackCount * (effectPlaceCount + 4) + 2 + effectPlaceCount);
+    // Each track has a fader, a number, MUTE and SOLO beside its sends, and Master the first two and its places. The
+    // name of each place leads to its effect, because not all of them are in view.
+    CHECK(check(rig.board()) == trackCount * (effectPlaceCount + 4) + 2 + chainPlaceCount + effectPlaceCount);
     // Two delays, two reverbs with Sync, three filters with three types, and a compressor with its glass and Edit. Each
     // has On and Remove.
     auto& allOnShelf = *test::find<mixer::EffectCard>(*rig.panel, "FX 1").getParentComponent();

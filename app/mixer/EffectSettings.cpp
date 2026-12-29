@@ -282,7 +282,7 @@ EffectKind compressor()
         {
             {{setting<&Compressor::threshold>(
                 "threshold", "Threshold",
-                "Sounds that are louder than this get quieter. At 0 dB, a track fills its level meter",
+                "Sounds that are louder than this get quieter. At 0 dB, a track or the song fills its level meter",
                 wholeDecibels)}},
             {{setting<&Compressor::ratio>("ratio", "Ratio",
                                           "How much quieter they get. At 4:1, 4 dB over Threshold become 1 dB. At "

@@ -15,9 +15,9 @@ void WatchedPlaces::watch(bool areOnScreen)
     onScreen.store(areOnScreen, std::memory_order_relaxed);
 }
 
-std::array<float, effectPlaceCount> WatchedPlaces::take()
+std::array<float, allEffectPlaceCount> WatchedPlaces::take()
 {
-    std::array<float, effectPlaceCount> result{};
+    std::array<float, allEffectPlaceCount> result{};
     if (areWatched())
         std::ranges::transform(places, result.begin(), [](Place& place) {
             const float most = place.most.exchange(0, std::memory_order_relaxed);

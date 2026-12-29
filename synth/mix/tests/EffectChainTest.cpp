@@ -69,7 +69,7 @@ struct Chain {
         for (int start = 0; start < all.frames(); start += blockFrames) {
             const int frames = std::min(blockFrames, all.frames() - start);
             const StereoBlock block = all.part(start, frames);
-            chain.letThrough(block, chainOf(effects), step);
+            chain.letThrough(block, chainOf(effects), step, std::nullopt, onScreen);
             chain.letThroughOfSongBefore(songBefore.part(start, frames));
             add(block, songBefore.part(start, frames));
             ends.addTo(block);
@@ -89,6 +89,7 @@ struct Chain {
     }
 
     ChainPlaces effects;
+    EffectsOnScreen onScreen;
     EffectChain chain{sampleRate, longestBlock, zeroDecibels};
     Leftovers ends;
 
@@ -214,6 +215,59 @@ TEST_CASE("0 dB of a compressor is the level that the chain has for it")
     };
     CHECK(levelAfter(-13) == doctest::Approx(zeroDecibels * std::pow(10.0f, -13.0f / 20)).epsilon(0.00001));
     CHECK(levelAfter(-4) == doctest::Approx(zeroDecibels * std::pow(10.0f, -8.0f / 20)).epsilon(0.002));
+}
+
+TEST_CASE("the screen gets what the effects do, in the places after those of the rack, and changes nothing")
+{
+    const ChainPlaces effects{strong, Eq{}, Reverb{}, Compressor{.threshold = CompressorThreshold{-12}}};
+    const Sound loud = steady(2 * step, zeroDecibels);
+    Chain unseen(effects), seen(effects);
+    WatchedPlaces compressors, reverbs;
+    WatchedEq eq;
+    WatchedCompressor compressor;
+    compressor.prepare(sampleRate);
+    compressors.watch(true);
+    reverbs.watch(true);
+    eq.watch(effectPlaceCount + 1);
+    compressor.watch(effectPlaceCount);
+    seen.onScreen = {.eq = &eq, .compressors = &compressors, .compressor = &compressor, .reverbs = &reverbs};
+    CHECK((seen.play(loud) == unseen.play(loud)));
+
+    const SquashOfPlaces squash = compressors.take();
+    CHECK(squash[effectPlaceCount] > 20);
+    CHECK(squash[effectPlaceCount + 3] > 0);
+    CHECK(std::ranges::count(squash, 0.0f) == allEffectPlaceCount - 2);
+    const LoudnessOfPlaces loudness = reverbs.take();
+    CHECK(loudness[effectPlaceCount + 2] > 0);
+    CHECK(std::ranges::count(loudness, 0.0f) == allEffectPlaceCount - 1);
+    const auto pieces = compressor.takeNew();
+    REQUIRE_FALSE(pieces.empty());
+    CHECK(pieces.back().before == doctest::Approx(1).epsilon(0.01));
+    REQUIRE(eq.framesHeard() == loud.size());
+    Sound left(256), right(256);
+    eq.copyNewest({left, right});
+    CHECK(left.back() == squashed(loud).back());
+
+    std::get<Compressor>(seen.effects[0]).isOn = false;
+    std::get<Reverb>(seen.effects[2]).isOn = false;
+    seen.play(steady(longestBlock, zeroDecibels));
+    CHECK(compressors.take()[effectPlaceCount] == 0);
+    CHECK(reverbs.take() == LoudnessOfPlaces{}); // Although it still rings out.
+}
+
+TEST_CASE("the screen gets how loud a reverb is as a part of 0 dB")
+{
+    WatchedPlaces reverbs;
+    reverbs.watch(true);
+    Chain chain({Reverb{}});
+    chain.onScreen.reverbs = &reverbs;
+    Sound sound = steady(step, 0);
+    sound.front() = 0.5f;
+    const Sound result = chain.play(sound);
+    const float echoes = loudest(Sound(result.begin() + 1, result.end()));
+    REQUIRE(echoes > 0);
+    // It is that of the louder side, and this is the left one.
+    CHECK(reverbs.take()[effectPlaceCount] == doctest::Approx(echoes / zeroDecibels).epsilon(0.05));
 }
 
 TEST_CASE("blocks of any size give the same sound")

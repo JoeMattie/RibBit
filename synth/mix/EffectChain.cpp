@@ -60,7 +60,8 @@ void EffectChain::makeRoomFor(const ChainPlaces& effects)
 void EffectChain::letThrough(StereoBlock sound,
     const HeardChain& wanted,
     double stepFrames,
-    const std::optional<PlaceInPattern>& songPlace)
+    const std::optional<PlaceInPattern>& songPlace,
+    const EffectsOnScreen& onScreen)
 {
     bool isQuiet = !soundRingsBefore; // Nothing rings yet up to here. What rings in one place goes into all after it.
     for (std::size_t number = 0; number < places.size(); ++number) {
@@ -68,19 +69,41 @@ void EffectChain::letThrough(StereoBlock sound,
         place.passage.follow(wanted[number], allOfFirstTrack());
         if (startsAfresh)
             isQuiet = place.passage.arriveInSilence(isQuiet) && !place.isRinging();
-        place.passage.letThrough(onFirstTrack(sound), songPlace);
+        const std::size_t onScreenNumber = effectPlaceCount + number;
+        letThroughPassage(place, onScreenNumber, wanted[number], sound, songPlace, onScreen);
 
         follow(place, wanted[number]);
-        DelayEffect* delay = place.delay.get();
-        ReverbEffect* reverb = place.reverb.get();
-        if (const auto* settings = std::get_if<HeardDelay>(&wanted[number]); settings && delay)
-            addEchoes(place, *delay, *settings, sound, stepFrames);
-        else if (const auto* room = std::get_if<HeardReverb>(&wanted[number]); room && reverb)
-            addEchoes(place, *reverb, *room, sound, stepFrames);
+        // One that is switched off rings out, but its picture shows that it is off.
+        const bool showsLoudness = onScreen.reverbs != nullptr && isSwitchedOn(wanted[number]);
+        float loudest = 0;
+        addEchoes(place, wanted[number], sound, stepFrames, showsLoudness ? &loudest : nullptr);
+        if (onScreen.reverbs != nullptr)
+            onScreen.reverbs->show(onScreenNumber, loudest / zeroDecibels, loudest / zeroDecibels);
         place.leftovers.addTo(sound);
     }
     isFirstBlock = false;
     startsAfresh = false;
+}
+
+void EffectChain::letThroughPassage(Place& place,
+    std::size_t onScreenNumber,
+    const HeardEffect& wanted,
+    StereoBlock sound,
+    const std::optional<PlaceInPattern>& songPlace,
+    const EffectsOnScreen& onScreen)
+{
+    const bool isEqOnScreen = onScreen.eq != nullptr && onScreen.eq->isWatched(onScreenNumber);
+    const bool isCompressorOnScreen =
+        onScreen.compressor != nullptr && onScreen.compressor->isWatched(onScreenNumber);
+    const bool showsSquash = onScreen.compressors != nullptr && squashes(wanted) && isSwitchedOn(wanted);
+    Squash squash;
+    place.passage.letThrough(onFirstTrack(sound),
+        songPlace,
+        isEqOnScreen ? onScreen.eq : nullptr,
+        showsSquash ? &squash : nullptr,
+        isCompressorOnScreen ? onScreen.compressor : nullptr);
+    if (onScreen.compressors != nullptr)
+        onScreen.compressors->show(onScreenNumber, squash.most, squash.last);
 }
 
 void EffectChain::follow(Place& place, const HeardEffect& wanted)
@@ -96,19 +119,32 @@ void EffectChain::follow(Place& place, const HeardEffect& wanted)
     place.entrance.moveTo(opening, fadeFrames);
 }
 
-template <typename Sound, typename Settings>
-void EffectChain::addEchoes(Place& place, Sound& echoes, const Settings& settings, StereoBlock sound, double stepFrames)
+void EffectChain::addEchoes(
+    Place& place, const HeardEffect& wanted, StereoBlock sound, double stepFrames, float* loudestOfReverb)
 {
-    echoes.follow(settings, stepFrames);
-    if (place.isClosed() && echoes.isSilent())
-        return;
+    const auto isAsleep = [&place](const auto& echoes) { return place.isClosed() && echoes.isSilent(); };
+    DelayEffect* delay = place.delay.get();
+    ReverbEffect* reverb = place.reverb.get();
+    if (const auto* settings = std::get_if<HeardDelay>(&wanted); settings && delay) {
+        delay->follow(*settings, stepFrames);
+        if (!isAsleep(*delay))
+            delay->addTo(sound, goingInto(place, sound));
+    } else if (const auto* room = std::get_if<HeardReverb>(&wanted); room && reverb) {
+        reverb->follow(*room, stepFrames);
+        if (!isAsleep(*reverb))
+            reverb->addTo(sound, goingInto(place, sound), loudestOfReverb);
+    }
+}
+
+StereoBlock EffectChain::goingInto(Place& place, StereoBlock sound)
+{
     const StereoBlock in = twoSides(incoming, sound.frames());
     for (std::size_t frame = 0; frame < in.left.size(); ++frame) {
         const float now = place.entrance.next();
         in.left[frame] = now * sound.left[frame];
         in.right[frame] = now * sound.right[frame];
     }
-    echoes.addTo(sound, in);
+    return in;
 }
 
 /// Works out at once how they go on without any new sound, and fades that.
