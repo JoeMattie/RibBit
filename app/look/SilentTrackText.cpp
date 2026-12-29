@@ -60,14 +60,19 @@ juce::String describeSilentTracks(const Song& song)
     for (size_t track = 0; track < isSilent.size(); ++track) {
         if (!isSilent[track])
             continue;
-        const auto isMuted = song.tracks[track].mute || song.trackGroups[track / tracksInPattern].mute;
-        auto& alike = !isMuted ? others : isThroughSolo[track] ? mutedWithSolo : muted;
-        alike.add(juce::String{static_cast<int>(track) + 1});
+        const auto number = juce::String{static_cast<int>(track) + 1};
+        if (song.tracks[track].mute)
+            (isThroughSolo[track] ? mutedWithSolo : muted).add(number);
+        else if (isThroughSolo[track])
+            others.add(number);
     }
     if (!muted.isEmpty())
         sentences.add(tracksAre(muted) + " muted.");
     if (!mutedWithSolo.isEmpty())
         sentences.add(tracksAre(mutedWithSolo) + " muted, and another track is on solo.");
+    for (int row = 0; row < rowCount; ++row)
+        if (song.trackGroups.at(static_cast<size_t>(row)).mute) // Whatever the buttons of the tracks do besides.
+            sentences.add("Tracks " + tracksInRow(row) + " are muted together.");
     if (!others.isEmpty())
         sentences.add(tracksAre(others) + silentThroughSolo);
     return sentences.joinIntoString(" ");
