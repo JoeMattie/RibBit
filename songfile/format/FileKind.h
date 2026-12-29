@@ -57,10 +57,10 @@ inline constexpr int eqVersion = 16;
 inline constexpr int soundOriginVersion = 22;
 /// Of a song with an effect on Master.
 inline constexpr int masterEffectsVersion = 22;
-/// Of a song in which the volume, MUTE or SOLO of four tracks together is not as in a new one.
-inline constexpr int trackGroupsVersion = 22;
 /// Of a song in which an automation note changes one of these. They came together.
 inline constexpr int automatedMasterEffectsVersion = 22;
+/// Of a song in which the volume, MUTE or SOLO of four tracks together is not as in a new one.
+inline constexpr int trackGroupsVersion = 23;
 
 /// Version 2 of a song has patterns of a few tracks that play together, and says how many rows, tracks and steps there
 /// are.
