@@ -7,6 +7,7 @@ namespace iconsequence::mixer {
 namespace {
 constexpr int roomForDecibels = 34, roomForTimes = 17;
 constexpr int barWidth = 56, besideBar = 12, aboveBar = 19;
+constexpr int boxWidthInPicture = 132, boxHeight = 32, betweenBoxes = 6;
 constexpr float mostInBar = 24; // In decibels.
 constexpr int wordHeight = 16;
 
@@ -18,26 +19,63 @@ juce::String inTenths(float decibels)
                                     : juce::String{};
     return sign + juce::String(std::abs(rounded), 1) + " dB";
 }
-} // namespace
 
-juce::String loudestInWords(const std::optional<SquashHistory::Loudest>& loudest)
+const EffectSetting& ofCompressor(std::string_view id)
 {
-    return loudest ? "Loudest before " + inTenths(loudest->before) + ", after " + inTenths(loudest->after)
-                   : juce::String{};
+    const auto& rows = kindOf(Compressor{})->rows;
+    const auto idOf = [](const EffectRow& row) { return std::string_view{row.settings.front().id}; };
+    return std::ranges::find(rows, id, idOf)->settings.front();
 }
 
-CompressorPicture::CompressorPicture(const SquashHistory& historyToShow, const EffectSetting& threshold)
-    : history(historyToShow), line(threshold)
+// Screen readers have the slider in the rack.
+std::unique_ptr<SliderBox> boxFor(const EffectSetting& setting)
+{
+    const int usual = setting.read(Compressor{});
+    const SliderBox::Range range{setting.lowest, setting.highest, usual, setting.perNotch};
+    auto box = std::make_unique<SliderBox>(setting.name, range, setting.text);
+    box->setAccessible(false);
+    box->setTitle(setting.name);
+    box->explain(juce::String(setting.explanation) + ".\nDrag to change. Double-click to return to " +
+                 setting.text(usual) + ".");
+    return box;
+}
+} // namespace
+
+juce::String loudestInWords(const std::optional<SquashHistory::Loudest>& loudest, int track)
+{
+    if (!loudest)
+        return {};
+    const bool isOneSound = track == 0; // Or else the track only decides, and something else comes out.
+    return "Loudest " + (isOneSound ? juce::String{"before"} : "in Track " + juce::String(track)) + " " +
+           inTenths(loudest->before) + (isOneSound ? ", after " : ", out ") + inTenths(loudest->after);
+}
+
+CompressorPicture::CompressorPicture(const SquashHistory& historyToShow)
+    : history(historyToShow),
+      line(ofCompressor("threshold")),
+      mix(boxFor(ofCompressor("mix"))),
+      sidechain(boxFor(ofCompressor("sidechain")))
 {
     setTitle("Sound in the compressor");
     setOpaque(true);
-    addAndMakeVisible(line);
+    for (const auto& each : boxes())
+        addAndMakeVisible(each.box);
+}
+
+std::vector<BoxOfSetting> CompressorPicture::boxes()
+{
+    const auto& kind = *kindOf(Compressor{});
+    return {{line, kind, ofCompressor("threshold")},
+            {*mix, kind, ofCompressor("mix")},
+            {*sidechain, kind, ofCompressor("sidechain")}};
 }
 
 void CompressorPicture::show(const Compressor& compressor)
 {
     line.showAmount(compressor.threshold.value());
     line.setAlpha(compressor.isOn ? 1.0f : 0.5f);
+    mix->showAmount(compressor.mix.value());
+    sidechain->showAmount(compressor.sidechain.value());
 }
 
 void CompressorPicture::soundMoved()
@@ -50,7 +88,7 @@ juce::Rectangle<int> CompressorPicture::plot() const
     return getLocalBounds()
         .withTrimmedLeft(roomForDecibels)
         .withTrimmedBottom(roomForTimes)
-        .withTrimmedRight(barWidth + besideBar);
+        .withTrimmedRight(barWidth + besideBar + boxWidthInPicture + besideBar);
 }
 
 juce::Rectangle<int> CompressorPicture::bar() const
@@ -61,6 +99,11 @@ juce::Rectangle<int> CompressorPicture::bar() const
 void CompressorPicture::resized()
 {
     line.setBounds(plot());
+    juce::Rectangle place{plot().getRight() + besideBar, 0, boxWidthInPicture, boxHeight};
+    for (auto* box : {mix.get(), sidechain.get()}) {
+        box->setBounds(place);
+        place.translate(0, boxHeight + betweenBoxes);
+    }
 }
 
 void CompressorPicture::mouseWheelMove(const juce::MouseEvent& event, const juce::MouseWheelDetails& wheel)
@@ -161,7 +204,8 @@ void CompressorPicture::paintUnderPlot(juce::Graphics& g) const
     g.drawText("now", row.withRight(area.getRight()), juce::Justification::centredRight, false);
     g.drawText("Squashed", row.withLeft(bar().getX() - besideBar), juce::Justification::centredRight, false);
     g.setColour(look::colour::text);
-    g.drawText(loudestInWords(history.loudest()), row.withLeft(area.getX()), juce::Justification::centredLeft, false);
+    g.drawText(loudestInWords(history.loudest(), sidechain->amount()), row.withLeft(area.getX()),
+               juce::Justification::centredLeft, false);
 }
 
 void CompressorPicture::paintBar(juce::Graphics& g) const
@@ -170,7 +214,7 @@ void CompressorPicture::paintBar(juce::Graphics& g) const
     const auto most = history.mostSquashed();
     g.setColour(look::colour::text);
     g.setFont(look::font::heading());
-    g.drawText(inTenths(-most), getLocalBounds().withLeft(plot().getRight()).withHeight(aboveBar - 1),
+    g.drawText(inTenths(-most), getLocalBounds().withLeft(bar().getX() - besideBar).withHeight(aboveBar - 1),
                juce::Justification::centredRight, false);
 
     g.setColour(look::fixed::meterGround);

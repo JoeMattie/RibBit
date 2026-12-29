@@ -6,3 +6,6 @@ foreach(folder IN LISTS folders)
     iconsequence_test_folder(${name} DEPENDS_ON iconsequence::songfile iconsequence::export)
     set_tests_properties(${name}_tests PROPERTIES TIMEOUT 600) # A search that never ends must fail, not hang.
 endforeach()
+
+# More than the others have: a slow machine at GitHub needed 497 seconds.
+set_tests_properties(clicks_tests PROPERTIES TIMEOUT 1200)

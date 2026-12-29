@@ -212,7 +212,10 @@ void MixerPanel::connectSend(int track, int place)
 
 void MixerPanel::connectSetting(int place, const mixer::BoxOfSetting& each)
 {
-    const auto& control = *mixer::controlOf(each.kind.usual, each.setting.id);
+    const auto* found = mixer::controlOf(each.kind.usual, each.setting.id);
+    if (found == nullptr)
+        return connectWithoutNotes(place, each);
+    const auto& control = *found;
     const auto valueIn = [place, &control](const Song& song) { return storedIn(effectIn(song, place), control); };
     const auto stored = [each, &control](int amount) {
         Effect effect = each.kind.usual;
@@ -220,6 +223,28 @@ void MixerPanel::connectSetting(int place, const mixer::BoxOfSetting& each)
         return storedIn(effect, control).value();
     };
     connect(each.box, ofEffect(place, control), valueIn, stored);
+}
+
+/// For a setting that no automation note can hold yet. A hand always changes the song, and not while a note is armed.
+void MixerPanel::connectWithoutNotes(int place, const mixer::BoxOfSetting& each)
+{
+    auto& box = each.box;
+    box.onDragStart = [this] { grab(); };
+    box.beforeMove = [this] { showSong(); };
+    box.onDragEnd = [this] { letGo(); };
+    box.onValueChange = [this, place, each] {
+        Effect effect = effectIn(context.editor.song(), place);
+        const bool isStillThere = effect.index() == each.kind.usual.index();
+        bool isDone = false;
+        if (isStillThere && !context.workspace.refusesWhileArmed()) {
+            beginOrGoOn(each.box);
+            each.setting.write(effect, each.box.amount());
+            isDone = context.workspace.change(setEffectAt(place, effect), this);
+        }
+        showOnShelf(mixer::EffectShelf::ChangedBy::hand);
+        if (!isDone)
+            showSong(); // As in move().
+    };
 }
 
 void MixerPanel::connectButton(int place, const mixer::ButtonOfSetting& each)
