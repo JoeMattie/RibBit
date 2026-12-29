@@ -157,6 +157,61 @@ TEST_CASE("a pumper from the mixer ducks the exported file on the beat, and just
     CHECK(bytesOf(later.wav) == bytesOf(rig.wav));
 }
 
+TEST_CASE("a steeper High pass and a Low shelf from the pedal of an EQ are heard, also after Save and Open")
+{
+    Mixed without{oneShortNote()};
+    REQUIRE(without.app.workspace.change(setMasterEffect(0, Eq{})));
+    without.exportTo(without.wav);
+
+    Mixed rig{oneShortNote()};
+    REQUIRE(rig.app.workspace.change(setMasterEffect(0, Eq{})));
+    rig.settle();
+    rig.press(rig.page(), "Mixer");
+    const auto set = [&](const juce::String& setting, int amount) { rig.set("Master 1 EQ " + setting, amount); };
+    const auto soundNow = [&rig] { return heard(rig.app.editor.song()); };
+    const auto asNew = soundNow();
+    set("Band", 3);
+    set("Band 3 Type", static_cast<int>(EqBand::Type::highPass));
+    const auto withPass = soundNow();
+    set("Band 3 Slope", static_cast<int>(EqBand::Slope::of36));
+    const auto steeper = soundNow();
+    set("Band", 2);
+    set("Band 2 Type", static_cast<int>(EqBand::Type::lowShelf));
+    set("Band 2 Gain", 20);
+    const auto withShelf = soundNow();
+    set("Band 2 Shift", 60);
+    const auto withShift = soundNow();
+    CHECK(withPass != asNew);
+    CHECK(steeper != withPass);
+    CHECK(withShelf != steeper);
+    CHECK(withShift != withShelf);
+
+    Eq expected;
+    expected.bands[1].type = EqBand::Type::lowShelf;
+    expected.bands[1].gain = EqGain{20};
+    expected.bands[1].shift = EqShift{60};
+    expected.bands[2].type = EqBand::Type::highPass;
+    expected.bands[2].slope = EqBand::Slope::of36;
+    CHECK(rig.app.editor.song().masterEffects[0] == Effect{expected});
+    rig.press(rig.page(), "Mixer");
+    rig.exportTo(rig.wav);
+    CHECK(bytesOf(rig.wav) != bytesOf(without.wav));
+
+    Mixed later{savedAndOpened(rig.app.editor.song())};
+    CHECK(later.app.editor.song().masterEffects[0] == Effect{expected});
+    later.exportTo(later.wav);
+    CHECK(bytesOf(later.wav) == bytesOf(rig.wav));
+    later.press(later.page(), "Mixer");
+    const auto words = [&](const juce::String& name) {
+        auto& slider = find<mixer::SliderBox>(later.page(), "Master 1 EQ " + name);
+        return slider.getTextFromValue(slider.getValue());
+    };
+    CHECK(words("Band 3 Type") == "High pass");
+    CHECK(words("Band 3 Slope") == "36 dB");
+    CHECK(words("Band 2 Type") == "Low shelf");
+    CHECK(words("Band 2 Shift") == "+60%");
+}
+
 TEST_CASE("only a new song has the EQ on Master, and neither New nor closing asks about it")
 {
     const TemporaryFolder disk;

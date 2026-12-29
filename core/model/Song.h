@@ -115,6 +115,10 @@ struct Song {
     /// left out of ==, but Undo brings it back.
     Uncompared<std::array<std::optional<Identity>, allEffectPlaceCount>> effectPresets;
 
+    /// Tells where an effect has gone: this goes along when it moves to another place, and Undo brings it back. An
+    /// effect that is put into a place takes over what stands there. Not saved, and left out of ==.
+    Uncompared<std::array<Identity, allEffectPlaceCount>> effectIdentities;
+
     /// Only right in a song that has just been read or goes to be written. In between, kept sounds get other names, and
     /// only the app knows them. One that is missing here is unknown.
     Uncompared<std::vector<SoundOrigin>> origins;

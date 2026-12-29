@@ -2,6 +2,7 @@
 // a sound at the very sample at which the step begins, and one of the mixer 22 ms before, so that it is there on the
 // step. Then the step is right, nothing else changes, and it clicks no more than that.
 
+#include "core/edit/MoveEffect.h"
 #include "core/model/Racks.h"
 #include "core/playback/Timing.h"
 #include "synth/engine/LiveEngine.h"
@@ -652,6 +653,44 @@ TEST_CASE("an oscillator that is switched on while the song plays has the automa
     until(byHand, switchedOff, setByHand(plainOn, changes));
     until(byHand, onAgain, setByHand(plainOff, changes));
     until(byHand, end, setByHand(plainOn, changes));
+    CHECK(isSame(automated.sound, byHand.sound));
+}
+
+TEST_CASE("an effect that moves while the song plays keeps what automation notes have made of it and of its amounts")
+{
+    Song song = ringingSong();
+    song.effects[1] = TrackFilter{.cutoff = Cutoff{5000}};
+    song.tracks[1].sends[4] = Volume{100};
+    Settings before{{"effect.2.filter.cutoff", 300.0}, {"track.1.send_2", 80.0}};
+    Settings after{{"effect.5.filter.cutoff", 300.0}, {"track.1.send_5", 80.0}};
+    SUBCASE("to an empty place") {}
+    SUBCASE("in a swap with one of its kind")
+    {
+        song.effects[4] = TrackFilter{.type = TrackFilter::Type::high, .cutoff = Cutoff{200}};
+        before.emplace("effect.5.filter.cutoff", 2000.0);
+        after.emplace("effect.2.filter.cutoff", 2000.0);
+    }
+    song.patterns[0].automation[{3, 2}].changes = before;
+    Song moved = song;
+    REQUIRE(moveEffect(1, 4).change(moved).ok());
+    constexpr int movesAt = 9 * framesInStep + 1000, undoneAt = 13 * framesInStep, end = 18 * framesInStep;
+    const auto until = [](Recorder& recorder, int frame, const Song& now) {
+        recorder.record(*playable(now), frame - recorder.frames());
+    };
+
+    Recorder automated;
+    automated.player->play({0, 0});
+    until(automated, movesAt, song);
+    until(automated, undoneAt, moved);
+    until(automated, end, song);
+
+    Recorder byHand;
+    byHand.player->play({0, 0});
+    const Song plain = withoutAutomation(song), plainMoved = withoutAutomation(moved);
+    until(byHand, 2 * framesInStep - framesAhead, plain);
+    until(byHand, movesAt, setByHand(plain, before));
+    until(byHand, undoneAt, setByHand(plainMoved, after));
+    until(byHand, end, setByHand(plain, before));
     CHECK(isSame(automated.sound, byHand.sound));
 }
 

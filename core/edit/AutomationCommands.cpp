@@ -3,6 +3,7 @@
 #include "core/edit/InstrumentCommands.h"
 #include "core/edit/NewPattern.h"
 #include "core/edit/Refused.h"
+#include "core/edit/RenamedChanges.h"
 #include "core/edit/SongCommands.h"
 #include "core/model/EffectControls.h"
 #include "core/model/Racks.h"
@@ -28,20 +29,6 @@ Error outsideGrid()
 SlotPosition moved(SlotPosition position, SlotDistance distance)
 {
     return {position.track + distance.tracks, position.step + distance.steps};
-}
-
-/// The same changes under other names. Names that this app does not know stay as they are.
-template <typename Rename>
-ControlChanges renamed(const ControlChanges& changes, Rename rename)
-{
-    ControlChanges result;
-    for (const bool isOwn : {false, true}) // When both names mean the same control, the own one counts.
-        for (const auto& [text, value] : changes) {
-            const auto name = ControlName::from(text);
-            if ((name && name->isOwn()) == isOwn)
-                result.insert_or_assign(name ? rename(*name).text() : text, value);
-        }
-    return result;
 }
 
 AutomationNote asWritten(AutomationNote note, int row, const Song& song)

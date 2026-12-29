@@ -1,6 +1,7 @@
 #include "core/model/Racks.h"
 #include "songfile/format/ArpeggiatorUse.h"
 #include "songfile/format/AutomationRules.h"
+#include "songfile/format/BandNames.h"
 #include "songfile/format/CleanText.h"
 #include "songfile/format/EffectText.h"
 #include "songfile/format/FieldReader.h"
@@ -86,6 +87,18 @@ Number readParts(FieldReader& fields, std::string_view name, Number fallback, do
     return Number(static_cast<int>(parts));
 }
 
+/// One that this app does not have counts as a new band's.
+EqBand::Slope readSlope(FieldReader& fields)
+{
+    using Slope = EqBand::Slope;
+    const auto number = fields.any("slope").number();
+    for (const Slope slope : {Slope::of12, Slope::of24, Slope::of36, Slope::of48})
+        if (number == decibelsPerOctave(slope))
+            return slope;
+    fields.markRepaired("slope");
+    return EqBand{}.slope;
+}
+
 /// Reads the parts of a song file one after the other. It keeps the song within limits while it reads, so
 /// that a small file cannot make a huge song.
 class SongReader {
@@ -116,7 +129,7 @@ private:
     TrackFilter readFilter(const std::string& part, JsonValue source);
     Compressor readCompressor(const std::string& part, JsonValue source);
     Eq readEq(const std::string& part, JsonValue source);
-    void readEqBand(EqBand& band, const std::string& part, JsonValue source);
+    void readEqBand(EqBand& band, std::size_t number, const std::string& part, JsonValue source);
     TubeDrive readTubeDrive(const std::string& part, JsonValue source);
     Pumper readPumper(const std::string& part, JsonValue source);
     Gate readGate(const std::string& part, JsonValue source);
@@ -515,22 +528,30 @@ Eq SongReader::readEq(const std::string& part, JsonValue source)
         for (const JsonMember& member : list.members()) {
             if (number == eq.bands.size())
                 break;
-            EqBand& band = eq.bands.at(number++);
-            readEqBand(band, part + ", band " + std::to_string(number), member.value);
+            readEqBand(eq.bands[number], number, part + ", band " + std::to_string(number + 1), member.value);
+            ++number;
         }
     }
     notes.add(part, fields);
     return eq;
 }
 
-void SongReader::readEqBand(EqBand& band, const std::string& part, JsonValue source)
+/// `number` counts from 0.
+void SongReader::readEqBand(EqBand& band, std::size_t number, const std::string& part, JsonValue source)
 {
-    using Type = EqBand::Type;
-    FieldReader fields(source, {"type", "frequency", "gain", "q"});
-    band.type = readType(fields, {Type::bell, Type::shelf, Type::pass}, band.type);
+    FieldReader fields(source, {"type", "frequency", "gain", "q", "slope", "shift"});
+    const JsonValue name = fields.any("type");
+    const auto type = typeFromFile(name.text().value_or(""), number);
+    if (name.exists() && !type)
+        fields.markRepaired("type");
+    band.type = type.value_or(band.type);
     band.frequency = fields.bounded("frequency", band.frequency);
     band.gain = readParts(fields, "gain", band.gain, 2);
     band.q = readParts(fields, "q", band.q, 10);
+    if (fields.has("slope"))
+        band.slope = readSlope(fields);
+    if (fields.has("shift"))
+        band.shift = fields.bounded("shift", band.shift);
     notes.add(part, fields);
 }
 
@@ -862,6 +883,8 @@ bool SongReader::readChanges(const std::string& part, JsonValue source, ControlC
         if (!value || (!rule && member.name.size() > room))
             return false;
         std::string control(member.name);
+        if (auto* word = std::get_if<std::string>(&*value))
+            *word = wordFromFile(control, *word);
         if (found.contains(control) || (rule && !isOfRightKind(*rule, *value))) {
             repaired.add(member.name);
             continue;

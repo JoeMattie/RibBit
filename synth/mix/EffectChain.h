@@ -28,6 +28,7 @@ struct EffectsOnScreen {
     WatchedPlaces* reverbs = nullptr; ///< And amps.
     WatchedPlaces* gates = nullptr;
     WatchedPlaces* loudnessIn = nullptr;
+    WatchedDelays* delays = nullptr;
     WatchedSends* sends = nullptr;
 };
 
@@ -163,14 +164,16 @@ private:
         Squash* shown,
         Opening* shownDoors,
         float* loudestOfAmp);
-    /// `loudestOfReverb` rises to its loudest sample, if there is one.
+    /// `loudestOfReverb` rises to its loudest sample, if there is one, and `intoDelay` gets how loud the sound is that
+    /// goes into a delay.
     void addEchoes(Place& place,
         std::size_t onScreenNumber,
         const HeardEffect& wanted,
         StereoBlock sound,
         double stepFrames,
         WatchedSends* watched,
-        float* loudestOfReverb);
+        float* loudestOfReverb,
+        LoudnessOfSides* intoDelay);
     StereoBlock goingInto(Place& place, StereoBlock sound);
     void endEchoes(Place& place);
 
