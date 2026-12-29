@@ -1,6 +1,7 @@
 iconsequence_app_test(mixer SOURCES
     ArmedNoteTest.cpp
     CompressorViewTest.cpp
+    DelayViewTest.cpp
     EffectBarTest.cpp
     EffectPresetsTest.cpp
     EffectShelfTest.cpp
@@ -24,6 +25,7 @@ iconsequence_app_test(mixer SOURCES
     ReverbNeedlesTest.cpp
     SavingPresetsTest.cpp
     SelectedNoteTest.cpp
+    SentHistoryTest.cpp
     SquashHistoryTest.cpp
     StereoPumperTest.cpp
     VolumeFaderTest.cpp
