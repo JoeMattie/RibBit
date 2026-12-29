@@ -18,6 +18,8 @@ Drawing drawingOf(Icon icon)
     switch (icon) {
     case Icon::play:
         return {.solid = "M7 4 L20 12 L7 20 Z"};
+    case Icon::playBackwards:
+        return {.solid = "M17 4 L4 12 L17 20 Z"};
     case Icon::stop:
         return {.solid = "M6 6 H18 V18 H6 Z"};
     case Icon::toStart:

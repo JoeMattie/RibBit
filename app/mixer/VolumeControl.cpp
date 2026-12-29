@@ -4,7 +4,6 @@ namespace iconsequence::mixer {
 
 namespace {
 constexpr int numberWidth = 36;
-constexpr int faderWidth = VolumeControl::width - VolumeControl::besideStrip - numberWidth;
 constexpr float digitsHeight = 14.0f; // The next larger ones have no room for 100%.
 constexpr int labelHeight = 17;
 constexpr int mostDigits = 3;
@@ -183,8 +182,9 @@ void VolumeControl::resized()
 void VolumeControl::placeFader(int spaceUnderLabel)
 {
     auto area = getLocalBounds().withTrimmedTop(labelHeight + spaceUnderLabel);
-    slider->setBounds(area.removeFromLeft(faderWidth));
-    number.setBounds(area.removeFromLeft(numberWidth).withHeight(look::size::touchTarget));
+    area.removeFromRight(besideStrip);
+    number.setBounds(area.removeFromRight(numberWidth).withHeight(look::size::touchTarget));
+    slider->setBounds(area);
 }
 
 juce::Rectangle<int> VolumeControl::spaceUnderNumber() const

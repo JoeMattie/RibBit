@@ -13,8 +13,8 @@ std::shared_ptr<const PedalDesign> stereoPumper();
 int stereoLevel(float decibels);
 
 // How far the song has come in its pattern, for the frogs. Each step has two pictures of the same length. A step so
-// short that the mixer could miss one of them keeps the first, because a picture that is missing now and then looks
-// worse than one that never comes.
-int halfStepsAt(const LineMotion::Step&);
+// short that the mixer could miss one of them keeps the one with which it begins, because a picture that is missing now
+// and then looks worse than one that never comes.
+int halfStepsAt(const LineMotion::Step&, PlayDirection);
 
 } // namespace iconsequence::mixer
