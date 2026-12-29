@@ -451,7 +451,7 @@ TEST_CASE("a turn of the dial switches nothing, and while the effect is off it d
     StereoRig rig;
     rig.pressDial();
     rig.dragUp(45);
-    rig.dragUp(0); // Back to where the press was.
+    rig.dragUp(5); // Back to where the turn began, which is so near to the press that it could be a tap.
     rig.release();
     CHECK(rig.pumper() == Pumper{});
 
@@ -925,7 +925,7 @@ TEST_CASE("the lights of the stereo go out while it is off, and its values can s
 {
     StereoRig rig;
     const juce::Rectangle ring{27, 10, 70, 60}, pad{350, 25, 60, 50}, onButton{38, 87, 40, 10};
-    const juce::Rectangle key{108, 82, 31, 15};
+    const juce::Rectangle key{125, 82, 14, 15}; // Of Depth, as much as is not in the shadow of the dial.
     const auto screen = mixer::stereoPumper()->screen;
     const std::vector lights{ring, pad, onButton, screen};
     std::vector<juce::Image> lit;
