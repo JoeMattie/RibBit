@@ -40,6 +40,7 @@ struct EqShape {
     double decibels;
     double q;
     EqBand::Slope slope = EqBand::Slope::of12;
+    double shift = 0;
 };
 
 /// How many filters such a band has.

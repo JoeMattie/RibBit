@@ -91,6 +91,7 @@ TEST_CASE("a note holds the number itself, as the song file does, and a word for
     CHECK(called("eq", "band.1.frequency").stored(400) == ControlValue(400.0));
     CHECK(called("eq", "band.2.gain").stored(-7) == ControlValue(-3.5));
     CHECK(called("eq", "band.5.q").stored(14) == ControlValue(1.4));
+    CHECK(called("eq", "band.3.shift").stored(-35) == ControlValue(-35.0));
     CHECK(called("tube_drive", "volume").stored(-9) == ControlValue(-4.5));
     CHECK(called("pumper", "speed_hz").stored(25) == ControlValue(2.5));
     CHECK(called("tremolo", "speed_hz").stored(47) == ControlValue(4.7));
@@ -147,6 +148,15 @@ TEST_CASE("a note can give each slope to each band of an EQ, whatever type it ha
             CHECK(control.stored(control.valueIn(changed).value()) == ControlValue(word));
         }
     }
+}
+
+TEST_CASE("only the shelves have a shift")
+{
+    using Type = EqBand::Type;
+    for (const Type type : {Type::lowShelf, Type::highShelf})
+        CHECK(hasShift(type));
+    for (const Type type : {Type::off, Type::bell, Type::lowPass, Type::highPass, Type::bandPass})
+        CHECK_FALSE(hasShift(type));
 }
 
 TEST_CASE("only the passes have a slope")

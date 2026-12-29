@@ -80,6 +80,7 @@ const EffectKind* kindOf(const Effect&); // Null for an empty place.
 juce::String shortNameOf(const Effect&); // Empty for an empty place.
 
 juce::String gainText(int halfDecibels); // Such as "+3.5 dB"
+juce::String signedPercent(int amount);  // Such as "+40%"
 
 // The slider for what an automation note changes, also one that stands only in a large view. Null for something without
 // a slider.

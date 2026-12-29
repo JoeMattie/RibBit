@@ -15,6 +15,9 @@ using EqGain = Bounded<struct EqGainTag, -36, 36>;
 /// In tenths. A higher one makes a band narrower.
 using EqQ = Bounded<struct EqQTag, 3, 100>;
 
+/// In percent. It makes the hill at the edge of a shelf larger and the valley smaller, or below 0 the other way round.
+using EqShift = Bounded<struct EqShiftTag, -100, 100>;
+
 /// One part of what an EQ does.
 struct EqBand {
     enum class Type {
@@ -36,6 +39,7 @@ struct EqBand {
     EqGain gain{0};
     EqQ q{10};
     Slope slope = Slope::of12;
+    EqShift shift{0};
 
     friend bool operator==(const EqBand&, const EqBand&) = default;
 };
@@ -52,6 +56,12 @@ constexpr bool hasSlope(EqBand::Type type)
 {
     using Type = EqBand::Type;
     return type == Type::lowPass || type == Type::highPass || type == Type::bandPass;
+}
+
+/// The same for the shift. Only a shelf has one.
+constexpr bool hasShift(EqBand::Type type)
+{
+    return type == EqBand::Type::lowShelf || type == EqBand::Type::highShelf;
 }
 
 constexpr int decibelsPerOctave(EqBand::Slope slope)

@@ -309,9 +309,9 @@ std::optional<ControlName> typeOfBandWith(const ControlName& name)
     return type;
 }
 
-// A Pass has no Gain, only a Pass has a Slope, and a band that is Off has nothing. What a note makes of a band still
-// holds when a later one changes the setting, but which notes play before that one depends on where a person starts. So
-// any note of the song that makes such a type counts here.
+// A Pass has no Gain, only a Pass has a Slope, only a Shelf has a Shift, and a band that is Off has nothing. What a
+// note makes of a band still holds when a later one changes the setting, but which notes play before that one depends
+// on where a person starts. So any note of the song that makes such a type counts here.
 bool canDoNothing(const ControlName& name, const mixer::EffectSetting& slider, const Effect& effect,
                   const ControlChanges& ofThisNote, const Song& song)
 {
@@ -368,6 +368,7 @@ juce::String whyItDoesNothing(const std::optional<ControlName>& name, const AllE
         return {};
     return name->setting.ends_with(".gain")    ? "only with Shelf or Bell"
            : name->setting.ends_with(".slope") ? "only with a Pass"
+           : name->setting.ends_with(".shift") ? "only with a Shelf"
                                                : "not while Type is Off";
 }
 

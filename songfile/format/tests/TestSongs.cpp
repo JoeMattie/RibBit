@@ -232,7 +232,8 @@ Eq randomEq(Dice& dice)
             .frequency = EqFrequency(dice.from(EqFrequency::lowest, EqFrequency::highest)),
             .gain = EqGain(dice.from(EqGain::lowest, EqGain::highest)),
             .q = EqQ(dice.from(EqQ::lowest, EqQ::highest)),
-            .slope = static_cast<EqBand::Slope>(dice.from(0, 3))};
+            .slope = static_cast<EqBand::Slope>(dice.from(0, 3)),
+            .shift = EqShift(dice.from(EqShift::lowest, EqShift::highest))};
     return eq;
 }
 

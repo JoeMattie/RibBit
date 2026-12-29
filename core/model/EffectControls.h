@@ -37,8 +37,8 @@ inline constexpr int filterGainVersion = 25;
 /// The same for a tube drive with a Volume above the one at which it ended before.
 inline constexpr int louderTubeDriveVersion = 25;
 inline constexpr TubeDriveVolume oldTopOfTubeDrive{24};
-/// The same for a song in which a band of an EQ has any other type or another slope than 12, or gets it from a note.
-/// Until then, the bands in the middle were always a Bell. See BandNames.h.
+/// The same for a song in which a band of an EQ has any other type, another slope than 12 or a shift, or gets it from a
+/// note. Until then, the bands in the middle were always a Bell. See BandNames.h.
 inline constexpr int eqTypesVersion = 26;
 
 /// How Glide gets a setting to its new value.
@@ -73,7 +73,7 @@ struct EffectControl {
     std::optional<int> from(const ControlValue& stored) const;
 };
 
-inline constexpr std::size_t effectControlCount = 87;
+inline constexpr std::size_t effectControlCount = 92;
 
 /// The settings of each kind in the order that they have on screen.
 std::span<const EffectControl, effectControlCount> effectControls();

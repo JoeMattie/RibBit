@@ -773,6 +773,24 @@ TEST_CASE("each slope of a band comes back, and only another one than 12 is in t
         }
 }
 
+TEST_CASE("each shift of a band comes back, and only another one than 0 is in the file and needs a new number")
+{
+    Song song = opened(test::songWithEq()).song;
+    for (int shift = EqShift::lowest; shift <= EqShift::highest; ++shift) {
+        CAPTURE(shift);
+        EqBand& band = std::get<Eq>(song.effects[7]).bands[static_cast<std::size_t>(shift + 100) % 5];
+        band.shift = EqShift{shift};
+        const std::string text = textOfSong(song);
+        const OpenedSong again = opened(text);
+        CHECK_FALSE(again.report.keepOriginal());
+        CHECK(again.song == song);
+        CHECK(has(text, "\"shift\"") == (shift != 0));
+        CHECK(has(text, "\"shift\": " + std::to_string(shift) + "\n") == (shift != 0));
+        CHECK(has(text, numbered(shift == 0 ? eqVersion : eqTypesVersion) + ","));
+        band.shift = EqShift{0};
+    }
+}
+
 TEST_CASE("a slope that no band has counts as 12")
 {
     const OpenedSong good = opened(test::songWithEq());
@@ -844,6 +862,9 @@ TEST_CASE("the bands of an EQ that another program has written wrong are repaire
     check("\"gain\": -7.5", "\"gain\": \"loud\"", "FX 8, band 2: gain",
         withSecond([](EqBand& band) { band.gain = EqGain{0}; }));
     check("\"q\": 1.3", "\"q\": 0", "FX 8, band 2: q", withSecond([](EqBand& band) { band.q = EqQ{3}; }));
+    check("\"q\": 1.3", "\"q\": 1.3, \"shift\": 101", "FX 8, band 2: shift",
+        withSecond([](EqBand& band) { band.shift = EqShift{100}; }));
+    check("\"q\": 1.3", "\"q\": 1.3, \"shift\": \"left\"", "FX 8, band 2: shift", good);
     check("\"frequency\": 345", "\"frequency\": 19", "FX 8, band 2: frequency",
         withSecond([](EqBand& band) { band.frequency = EqFrequency{20}; }));
 

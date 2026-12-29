@@ -27,17 +27,21 @@ HeardEqBand heldWithin(const HeardEqBand& band)
         .frequency = heldWithin(band.frequency, EqFrequency::lowest, EqFrequency::highest),
         .gain = heldWithin(band.gain, EqGain::lowest / 2.0f, EqGain::highest / 2.0f),
         .q = heldWithin(band.q, EqQ::lowest / 10.0f, EqQ::highest / 10.0f),
-        .slope = hasSlope(band.type) ? band.slope : EqBand::Slope::of12}; // What nobody hears sets nothing in motion.
+        // What nobody hears sets nothing in motion.
+        .slope = hasSlope(band.type) ? band.slope : EqBand::Slope::of12,
+        .shift = hasShift(band.type) ? heldWithin(band.shift, -1, 1) : HeardValue{}};
 }
 
-/// A shelf, a low pass and a high pass lift the tones at their edge by about Q.
+/// A shelf, a low pass and a high pass lift the tones at their edge by about Q. All of its shift makes the hill of a
+/// shelf higher, by less than its gain.
 float mostLiftOf(const HeardEqBand& band)
 {
     if (band.type == EqBand::Type::off || band.type == EqBand::Type::bandPass)
         return 1;
     const float ofGain = hasGain(band.type) ? std::pow(10.0f, band.gain.now / 20) : 1.0f;
     const float ofEdge = band.type == EqBand::Type::bell ? 1.0f : band.q.now;
-    return std::max(ofGain, 1.0f) * std::max(ofEdge, 1.0f);
+    const float ofShift = std::pow(10.0f, std::abs(band.gain.now) / 20 * std::max(band.shift.now, 0.0f));
+    return std::max(ofGain, 1.0f) * std::max(ofEdge, 1.0f) * ofShift;
 }
 
 } // namespace
@@ -79,6 +83,7 @@ void EqBandFilter::follow(const HeardEqBand& asked, bool atOnce)
         go(tuning, std::log2(wanted.frequency.now), wanted.frequency.slides);
         go(gain, wanted.gain.now, wanted.gain.slides);
         go(width, std::log2(wanted.q.now), wanted.q.slides);
+        go(shift, wanted.shift.now, wanted.shift.slides);
         if (areOtherFilters)
             tuneThoseThatComeIn();
     }
@@ -88,16 +93,16 @@ void EqBandFilter::follow(const HeardEqBand& asked, bool atOnce)
 
 bool EqBandFilter::isStill() const
 {
-    return tuning.isStill() && gain.isStill() && width.isStill() && change.isStill();
+    return tuning.isStill() && gain.isStill() && width.isStill() && shift.isStill() && change.isStill();
 }
 
 void EqBandFilter::arrive()
 {
     if (!moves && isStill())
         return;
-    for (SmoothGain* value : {&tuning, &gain, &width, &change})
+    for (SmoothGain* value : {&tuning, &gain, &width, &shift, &change})
         value->arrive();
-    goTo(design(tuning.now(), gain.now(), width.now()), 1);
+    goTo(design(tuning.now(), gain.now(), width.now(), shift.now()), 1);
     for (Filter& filter : filters)
         filter.begin = filter.end;
     moves = wasCut = false;
@@ -121,20 +126,21 @@ std::size_t EqBandFilter::filtersInUse() const
     return change.isStill() ? count : std::max(count, countBeforeChange);
 }
 
-EqFilters EqBandFilter::design(double octaves, double decibels, double octavesOfQ) const
+EqFilters EqBandFilter::design(double octaves, double decibels, double octavesOfQ, double shiftNow) const
 {
     return designEqBand({.type = settings.type,
                             .hertz = std::exp2(octaves),
                             .decibels = decibels,
                             .q = std::exp2(octavesOfQ),
-                            .slope = settings.slope},
+                            .slope = settings.slope,
+                            .shift = shiftNow},
         sampleRate);
 }
 
 /// Or they would slide from wherever they stood when they were last in use.
 void EqBandFilter::tuneThoseThatComeIn()
 {
-    const EqFilters wanted = design(tuning.now(), gain.now(), width.now());
+    const EqFilters wanted = design(tuning.now(), gain.now(), width.now(), shift.now());
     for (std::size_t number = countBeforeChange; number < wanted.count; ++number)
         filters[number].end = wanted.all[number].unheard();
 }
@@ -169,7 +175,7 @@ void EqBandFilter::beginStep(const Lanes& isUsed, const Lanes& loudestBefore, fl
     countNow = changesSound() ? filtersInUse() : 0;
     moves = std::exchange(wasCut, false) || !isStill();
     if (moves) {
-        const EqFilters wanted = design(tuning.next(), gain.next(), width.next());
+        const EqFilters wanted = design(tuning.next(), gain.next(), width.next(), shift.next());
         goTo(wanted, change.next());
     }
     // What an unused filter still remembers would be heard much later, when it is used again.

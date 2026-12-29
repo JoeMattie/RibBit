@@ -347,12 +347,6 @@ EffectKind tubeDrive()
     return kind;
 }
 
-juce::String signedPercent(int amount)
-{
-    const auto sign = amount > 0 ? juce::String{"+"} : amount < 0 ? juce::String::charToString(0x2212) : juce::String{};
-    return sign + percent(std::abs(amount));
-}
-
 // It is in steps, or in hertz without Sync. Each has an amount of its own, as the gap of a reverb.
 EffectRow pumperSpeed()
 {
@@ -572,6 +566,12 @@ juce::String shortNameOf(const Effect& effect)
     return kind->shortName != nullptr ? kind->shortName : kind->name;
 }
 
+juce::String signedPercent(int amount)
+{
+    const auto sign = amount > 0 ? juce::String{"+"} : amount < 0 ? juce::String::charToString(0x2212) : juce::String{};
+    return sign + percent(std::abs(amount));
+}
+
 juce::String gainText(int halfDecibels)
 {
     const auto minus = juce::String::charToString(0x2212);
@@ -582,7 +582,7 @@ juce::String gainText(int halfDecibels)
 const EffectSetting* sliderFor(const EffectControl& control)
 {
     for (const auto& band : eqBandSettings()) // First, because the names are shorter on the pedal.
-        for (const auto* setting : {&band.type, &band.frequency, &band.gain, &band.q, &band.slope})
+        for (const auto* setting : {&band.type, &band.frequency, &band.gain, &band.q, &band.slope, &band.shift})
             if (control.valueIn(Eq{}) && control.setting == setting->id)
                 return setting;
     for (const auto& kind : effectKinds())

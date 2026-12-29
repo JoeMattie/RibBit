@@ -56,6 +56,8 @@ TEST_CASE("the changes of an automation note in words")
     CHECK(linesOf({{"effect.4.eq.band.3.type", bandPass}}) == "FX 4 EQ, band 3 Type = Band pass");
     CHECK(linesOf({{"effect.4.eq.band.5.type", off}}) == "FX 4 EQ, band 5 Type = Off");
     CHECK(linesOf({{"effect.4.eq.band.5.slope", steep}}) == "FX 4 EQ, band 5 Slope = 48 dB/oct");
+    CHECK(linesOf({{"effect.4.eq.band.5.shift", 40.0}}) == "FX 4 EQ, band 5 Shift = +40%");
+    CHECK(linesOf({{"effect.4.eq.band.5.shift", 0.0}}) == "FX 4 EQ, band 5 Shift = 0%");
     CHECK(linesOf({{"effect.3.filter.type", low}}) == "FX 3 Filter, Type = Low");
     CHECK(linesOf({{"effect.3.filter.on", off}}) == "FX 3 Filter = Off");
     CHECK(linesOf({{"effect.8.reverb.gap_sync", on}}) == "FX 8 Reverb, Gap sync = On");
@@ -250,20 +252,26 @@ TEST_CASE("for the Gain in an EQ of four tracks, a note counts whose own names m
     CHECK_FALSE(hasRemark());
 }
 
-TEST_CASE("a note says that a Slope needs a Pass")
+TEST_CASE("a note says that a Slope needs a Pass and a Shift needs a Shelf")
 {
     Song song;
     Eq eq;
-    const auto remarkWith = [&](EqBand::Type type) {
+    const auto remarkWith = [&](EqBand::Type type, const ControlChanges& changes) {
         eq.bands[2].type = type;
         song.effects[3] = eq;
-        return textOf({{"effect.4.eq.band.3.slope", std::string{"24"}}}, song).front().remark;
+        return textOf(changes, song).front().remark;
     };
+    const ControlChanges slope{{"effect.4.eq.band.3.slope", std::string{"24"}}};
+    const ControlChanges shift{{"effect.4.eq.band.3.shift", 40.0}};
     using Type = EqBand::Type;
     for (const auto type : {Type::lowPass, Type::highPass, Type::bandPass})
-        CHECK(remarkWith(type).isEmpty());
+        CHECK(remarkWith(type, slope).isEmpty());
     for (const auto type : {Type::off, Type::bell, Type::lowShelf, Type::highShelf})
-        CHECK(remarkWith(type) == "only with a Pass");
+        CHECK(remarkWith(type, slope) == "only with a Pass");
+    for (const auto type : {Type::lowShelf, Type::highShelf})
+        CHECK(remarkWith(type, shift).isEmpty());
+    for (const auto type : {Type::off, Type::bell, Type::lowPass, Type::highPass, Type::bandPass})
+        CHECK(remarkWith(type, shift) == "only with a Shelf");
 }
 
 TEST_CASE("a note says when the band whose settings it changes is off, or another note switches it off")

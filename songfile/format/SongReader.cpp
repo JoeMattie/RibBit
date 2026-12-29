@@ -536,7 +536,7 @@ Eq SongReader::readEq(const std::string& part, JsonValue source)
 /// `number` counts from 0.
 void SongReader::readEqBand(EqBand& band, std::size_t number, const std::string& part, JsonValue source)
 {
-    FieldReader fields(source, {"type", "frequency", "gain", "q", "slope"});
+    FieldReader fields(source, {"type", "frequency", "gain", "q", "slope", "shift"});
     const JsonValue name = fields.any("type");
     const auto type = typeFromFile(name.text().value_or(""), number);
     if (name.exists() && !type)
@@ -547,6 +547,8 @@ void SongReader::readEqBand(EqBand& band, std::size_t number, const std::string&
     band.q = readParts(fields, "q", band.q, 10);
     if (fields.has("slope"))
         band.slope = readSlope(fields);
+    if (fields.has("shift"))
+        band.shift = fields.bounded("shift", band.shift);
     notes.add(part, fields);
 }
 
