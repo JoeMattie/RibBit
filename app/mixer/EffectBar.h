@@ -5,13 +5,15 @@
 #include "../synth/SmallButtons.h"
 #include "PlaceOfEffect.h"
 #include "EffectSettings.h"
+#include "GoalButton.h"
 
 namespace iconsequence::mixer {
 
 // The row right above the effects while the mixer is open: place and names of the effect that was touched last, with
-// arrows to the one before it in its rack and the one after. An empty place has a number, too. Beside that stands the
-// preset that this effect has, with arrows as well, and Save and Save as. All of it is where the editor of an
-// instrument has the same for its sound. A line to type a name takes the place of the preset and its buttons.
+// arrows to the one before it in its rack and the one after. An empty place has a number, too. Beside that stands how
+// the sound goes through it, and then the preset that this effect has, with arrows as well, and Save and Save as. The
+// editor of an instrument has the same for its sound in this place. A line to type a name takes the place of all that
+// is behind the effect.
 //
 // Between the two is the field with the hotkeys, because the row lies over the one beside Cut. While somebody types a
 // name, the line for it takes that place too.
@@ -26,6 +28,7 @@ public:
     };
     void show(const Song&, const State&);
     void focusPreset() { preset.grabKeyboardFocus(); }
+    GoalButton& goalButton() { return goal; }
 
     // An arrow or the name was pressed. The name is for an effect that has slid out of view.
     std::function<void(int place)> onGoTo = [](int) {};
@@ -72,9 +75,10 @@ private:
     ArrowButton previous{"Previous effect", ArrowButton::Points::left};
     NameButton name;
     ArrowButton next{"Next effect", ArrowButton::Points::right};
+    GoalButton goal;
     KeysField hotkeys;
     ArrowButton previousPreset{"Previous preset", ArrowButton::Points::left};
-    SoundNameButton preset{"Preset"};
+    SoundNameButton preset{"Preset", SoundNameButton::Room::narrow};
     ArrowButton nextPreset{"Next preset", ArrowButton::Points::right};
     juce::TextButton save{"Save"}, saveAs{"Save as"};
     NameEntry lineForPreset, lineForFolder;
