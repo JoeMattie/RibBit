@@ -56,7 +56,7 @@ int heardWhenChanged(const Song& song, const std::vector<std::pair<std::string, 
         Song automated = song;
         automated.patterns[0].automation[{3, 16}].changes = {{name, value}};
 
-        const int moved = until - (isOfMixer(name) ? framesAhead : 0);
+        const int moved = until - framesBeforeStep(name);
         Recorder byHand;
         byHand.player->play({0, 0});
         byHand.record(*unchanged, moved);
@@ -88,7 +88,7 @@ TEST_CASE("every control is changed on the first sample of its step, exactly as 
     CHECK(heardWhenChanged(song, all) >= static_cast<int>(all.size()) - 8);
 }
 
-TEST_CASE("every setting of the effects and every send is changed on the first sample of its step in the same way")
+TEST_CASE("every setting of the effects and how much goes through them is changed on its step in the same way")
 {
     Song song = ringingSong();
     song.effects[2] = Reverb{};
@@ -112,8 +112,8 @@ TEST_CASE("every setting of the effects and every send is changed on the first s
     song.tracks[5].sends[1] = Volume{100};
     song.tracks[0].sends[6] = Volume{100};
     song.tracks[1].sends[7] = Volume{40};
-    std::vector<std::pair<std::string, ControlValue>> all{
-        {"track.2.send_1", 50.0}, {"track.6.send_3", 80.0}, {"track.2.send_8", 100.0}};
+    // Not what goes into the delay and the reverb. SameStepTest.cpp has that, because a person takes longer.
+    std::vector<std::pair<std::string, ControlValue>> all{{"track.2.send_7", 50.0}, {"track.2.send_8", 100.0}};
     const std::map<std::string_view, std::string> places{
         {"delay", "1"}, {"gate", "2"}, {"reverb", "3"}, {"eq", "4"}, {"compressor", "5"}, {"pumper", "6"},
         {"tube_drive", "7"}, {"filter", "8"}};

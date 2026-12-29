@@ -19,8 +19,10 @@ namespace iconsequence::test {
 inline constexpr double sampleRate = 48000;
 inline constexpr int framesInStep = 6000; // At 120 beats per minute.
 
-/// So long before the step of an automation note, sends and effects set out for what it changes: 22 ms.
+/// So long before the step of an automation note, the effects set out for what it changes: 22 ms. What lets sound into
+/// a delay or a reverb sets out 5 ms before, like the faders.
 inline constexpr int framesAhead = 1056;
+inline constexpr int shortlyAhead = 240;
 
 using Settings = std::map<std::string, ControlValue>;
 
@@ -35,6 +37,15 @@ inline bool isFader(const std::string& control)
 {
     const auto has = [&control](const char* part) { return control.find(part) != std::string::npos; };
     return isOfMixer(control) && !has("effect.") && !has("send_");
+}
+
+/// When a person has to change this control to sound like automation, counted back from the step. For a fader, and for
+/// a send to a delay or a reverb, a person takes longer.
+inline int framesBeforeStep(const std::string& control)
+{
+    if (!isOfMixer(control))
+        return 0;
+    return control.ends_with("delay.on") || control.ends_with("reverb.on") ? shortlyAhead : framesAhead;
 }
 
 inline Settings fadersIn(Settings settings)

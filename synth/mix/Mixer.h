@@ -71,7 +71,7 @@ struct MixSettings {
     double stepFrames; ///< The length of a step now, for the effects.
     HeardChain masterEffects{};
     std::optional<PlaceInPattern> place = std::nullopt; ///< See EffectRack::filter(). Also for Master.
-    bool fadersAreQuick = false; ///< To get there just before a step. See Mixer::framesOfQuickFaders().
+    bool fadersAreQuick = false; ///< To get there just before a step. See Mixer::framesOfQuickMoves().
     EffectsOnScreen onScreen{}; ///< It changes nothing of the sound.
 };
 
@@ -124,8 +124,8 @@ public:
         return effects.isAtRest() && masterEffects.isAtRest() && ends.isEmpty() && clickDelay.isSilent();
     }
 
-    /// A fader that has moved takes 20 ms, or 5 ms when it has to be quick.
-    int framesOfQuickFaders() const { return quickFrames; }
+    /// A fader or a send that has moved takes 20 ms, or 5 ms when it has to be quick.
+    int framesOfQuickMoves() const { return quickFrames; }
 
     /// How many samples late everything comes out with these effects on Master, also the click. The limiter looks
     /// ahead, and so does each Maximizer.

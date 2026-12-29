@@ -15,7 +15,7 @@ namespace {
 
 constexpr int longestSlice = 512;
 constexpr double shortestTapSeconds = 0.01; // A key that goes down and up between two blocks is still heard.
-constexpr double secondsAhead = 0.022; // Sends and effects take 20 ms to a new setting, and some of them go in pieces.
+constexpr double secondsAhead = 0.022; // Effects take 20 ms to a new setting, and some of them go in pieces.
 
 void keepLoudest(Levels& loudest, const Levels& levels)
 {
@@ -154,7 +154,7 @@ int SongPlayer::framesOfSlice(const PlayableSong& song, int framesLeft) const
     const bool isInPieces = framesBefore < framesPerSlide || (place && !song.automation().slidesIn(*place).empty());
     if (isInPieces)
         most = std::min<std::int64_t>(most, framesPerSlide - framesBefore % framesPerSlide);
-    for (const int ahead : {framesAhead, mixer.framesOfQuickFaders(), 0})
+    for (const int ahead : {framesAhead, mixer.framesOfQuickMoves(), 0})
         if (untilNextStep > ahead)
             most = std::min(most, untilNextStep - ahead);
     return static_cast<int>(most);
@@ -228,8 +228,9 @@ bool SongPlayer::followAutomation(const PlayableSong& song, int frameCount, bool
 }
 
 /// For the slice that has just been played. A note must not begin while faders and effects are still on their way to
-/// what its own step changes, so they get there before it. What they open lets old notes through too. With the faders
-/// that is easy to hear, so these set out last.
+/// what its own step changes, so they get there before it. What they open lets old notes through too. That is easy to
+/// hear with the faders, and with all that lets sound into a delay or a reverb, which plays it again. So these set out
+/// last.
 MixSettings SongPlayer::mixToHear(const PlayableSong& song, int frameCount, bool isAutomated)
 {
     const Song& saved = song.song();
@@ -248,13 +249,18 @@ MixSettings SongPlayer::mixToHear(const PlayableSong& song, int frameCount, bool
     const std::int64_t untilNextStep = canSetOut ? sequencer.framesLeftInStep(saved) + frameCount : framesAhead + 1;
     if (untilNextStep > framesAhead)
         return settings;
+    const HeardSettings::Mix& now = heard.mix();
     const HeardSettings::Mix& next = heard.mixOfNextStep(song, sequencer);
     settings.rack = next.rack;
     settings.masterEffects = next.masterEffects;
-    if (untilNextStep <= mixer.framesOfQuickFaders()) {
-        settings.fadersAreQuick = next.faders != settings.faders;
-        settings.faders = next.faders;
+    if (untilNextStep > mixer.framesOfQuickMoves()) {
+        takeWaysIn(settings.rack, now.rack);
+        takeWaysIn(settings.masterEffects, now.masterEffects);
+        return settings;
     }
+    settings.rack.sendsAreQuick = next.rack.sends != now.rack.sends;
+    settings.fadersAreQuick = next.faders != now.faders;
+    settings.faders = next.faders;
     return settings;
 }
 

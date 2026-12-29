@@ -261,7 +261,7 @@ private:
     HeardSettings heard; ///< Only for a song with automation.
     std::uint32_t stepSeen = 0; ///< As Sequencer::stepsStarted() counts.
     int framesInStep = 0; ///< Since the step began that plays now. 0 while nothing plays.
-    int framesAhead; ///< So long before a step, sends and effects set out for what it changes. Faders are quicker.
+    int framesAhead; ///< So long before a step, effects set out for what it changes. Faders and sends are quicker.
     Metronome metronome;
     std::optional<Identity> playedSong;
     int sliceFrames; ///< So few that no more than one step starts in a slice, as StepTimes needs it.

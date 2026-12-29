@@ -12,7 +12,6 @@ namespace iconsequence {
 namespace {
 
 constexpr double gainSeconds = 0.02;
-constexpr double quickSeconds = 0.005; // As for a note that is cut off.
 
 /// Half a number. A person moves a fader by a whole one at least, so only a slide of automation makes smaller moves.
 constexpr float smallMove = placeOfFader(0.5f);
@@ -58,7 +57,7 @@ MeterPlaces metersOf(const Levels& levels)
 
 Mixer::Mixer(double sampleRate, int mostFrames, Limiting limiting)
     : gainFrames(static_cast<int>(gainSeconds * sampleRate))
-    , quickFrames(static_cast<int>(quickSeconds * sampleRate))
+    , quickFrames(shortFadeFrames(sampleRate))
     , effects(sampleRate, mostFrames)
     , masterEffects(sampleRate, mostFrames, Limiter::ceiling)
     , ending(2 * static_cast<std::size_t>(shortFadeFrames(sampleRate)))

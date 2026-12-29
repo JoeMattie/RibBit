@@ -164,6 +164,58 @@ TEST_CASE("a note also has what an automation note on its step changes in the ef
     CHECK(heard >= count - 2); // As in the rack.
 }
 
+TEST_CASE("an echo that opens on a step gets only the last 5 ms of the note before, and it shuts as late")
+{
+    const Delay delay{.left = EchoSteps{1}, .right = EchoSteps{1}, .repeats = Repeats{0}};
+    Song song = emptySong();
+    song.patterns[0].at({0, 0}) = Note{.pitch = Pitch{45}, .instrument = InstrumentNumber{2}}; // It holds.
+    std::string control;
+    ControlValue open = 100.0, shut = 0.0;
+    int later = framesInStep; // Than what goes in.
+    SUBCASE("by a send to a delay")
+    {
+        song.effects[0] = delay;
+        control = "track.1.send_1";
+    }
+    SUBCASE("by a send to a reverb")
+    {
+        song.effects[0] = Reverb{.length = ReverbLength{ReverbLength::lowest}, .gap = ReverbGap{0}};
+        control = "track.1.send_1";
+        later = 0;
+    }
+    SUBCASE("by the switch of a delay")
+    {
+        song.effects[0] = delay;
+        song.tracks[0].sends[0] = Volume{100};
+        control = "effect.1.delay.on";
+    }
+    SUBCASE("by the switch of a delay on Master")
+    {
+        song.masterEffects[0] = delay;
+        control = "master.effect.1.delay.on";
+    }
+    if (control.ends_with(".on")) {
+        open = "on";
+        shut = "off";
+    }
+    song = setByHand(song, {{control, shut}});
+    constexpr int frames = 14 * framesInStep;
+    const std::vector<float> never = played(song, frames);
+    song.patterns[0].automation[{1, 8}].changes = {{control, open}};
+    const std::vector<float> opened = played(song, frames);
+    song.patterns[0].automation[{1, 11}].changes = {{control, shut}};
+    const std::vector<float> both = played(song, frames);
+    /// Counts from this step on.
+    const auto firstOther = [later](const std::vector<float>& one, const std::vector<float>& other, int step) {
+        const auto at = std::ranges::mismatch(one, other).in1;
+        REQUIRE(at != one.end());
+        const int late = SongPlayer(sampleRate).delayFrames() + later;
+        return static_cast<int>(at - one.begin()) / 2 - late - step * framesInStep;
+    };
+    CHECK(firstOther(never, opened, 8) > -shortlyAhead - 10);
+    CHECK(firstOther(opened, both, 11) > -shortlyAhead - 10);
+}
+
 namespace {
 
 const Settings changed{{"track.1.volume", 25.0}, {"track.1.mute", "off"}, {"track.1.send_1", 0.0},
