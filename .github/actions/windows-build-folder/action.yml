@@ -12,13 +12,7 @@ outputs:
 runs:
   using: composite
   steps:
-    - name: Find the compiler
-      shell: pwsh
-      run: |
-        $studio = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath
-        cmd /c "`"$studio\VC\Auxiliary\Build\vcvars64.bat`" >nul && set" |
-          Where-Object { $_ -match '^(Path|INCLUDE|LIB|LIBPATH|VCToolsVersion|WindowsSDKVersion)=' } |
-          Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+    - uses: ./.github/actions/windows-compiler
 
     # Only what decides how JUCE is compiled. Any other file in here would make a release, whose build files
     # differ from those on main, compile JUCE again.

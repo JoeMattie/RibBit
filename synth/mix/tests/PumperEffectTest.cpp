@@ -901,6 +901,24 @@ TEST_CASE("the ducks of notes are the same in blocks of any size, and nobody hea
     }
 }
 
+TEST_CASE("a duck begins on the same sample in blocks of any size, also while Shift moves over its note")
+{
+    const auto play = [](int mostFrames) {
+        Pumper pumper = listening;
+        pumper.steps = PumperSteps{2};
+        Playing playing(pumper, withNotes({1, 5}));
+        Sound sound = playing.play(4 * step, mostFrames);
+        playing.settings.shift = {-50}; // One step earlier. So the next duck is due before Shift has got there.
+        const Sound more = playing.play(4 * step, mostFrames);
+        sound.insert(sound.end(), more.begin(), more.end());
+        return sound;
+    };
+    const Sound sound = play(512);
+    CHECK(beginningsIn(sound).size() == 2);
+    CHECK(play(64) == sound);
+    CHECK(play(1) == sound);
+}
+
 TEST_CASE("the screen gets the ducks of notes, also while no track goes through, and a track comes in where they are")
 {
     const auto gainAt = [](float decibels) { return std::pow(10.0f, -decibels / 20); };

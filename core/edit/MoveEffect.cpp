@@ -1,5 +1,6 @@
 #include "core/edit/MoveEffect.h"
 
+#include "core/edit/EffectGoalCommands.h"
 #include "core/edit/NewPattern.h"
 #include "core/edit/Refused.h"
 #include "core/edit/RenamedChanges.h"
@@ -21,8 +22,8 @@ struct Exchange {
     int one;
     int other;
 
-    /// Only FX 1 to 8 have amounts.
-    bool isWithAmounts() const { return rackOf(one) == Rack::tracks && rackOf(other) == Rack::tracks; }
+    /// Only FX 1 to 8 have amounts and goals.
+    bool isInsideTracks() const { return rackOf(one) == Rack::tracks && rackOf(other) == Rack::tracks; }
 
     /// Empty for every place but the two.
     std::optional<int> partnerOf(std::optional<int> place) const
@@ -38,7 +39,7 @@ std::optional<ControlName> nameAfter(ControlName name, const Exchange& exchange)
         return ControlName::ofEffect(*place, name.kind, name.setting);
     using Owner = ControlName::Owner;
     const bool isOfTrack = name.owner == Owner::track || name.owner == Owner::ownTrack;
-    const auto send = isOfTrack && exchange.isWithAmounts() ? placeOfSend(name.setting) : std::nullopt;
+    const auto send = isOfTrack && exchange.isInsideTracks() ? placeOfSend(name.setting) : std::nullopt;
     const auto place = exchange.partnerOf(send);
     if (!place)
         return std::nullopt;
@@ -121,15 +122,28 @@ Status exchangeNames(Song& song, const Exchange& exchange)
     return Done{};
 }
 
+void exchangeGoals(Song& song, const Exchange& exchange)
+{
+    std::swap(song.effectGoals.at(exchange.one), song.effectGoals.at(exchange.other));
+    for (EffectGoal& goal : song.effectGoals)
+        if (const auto place = exchange.partnerOf(placeOf(goal)))
+            goal = ToEffect{*place};
+}
+
 void exchangeEffects(Song& song, const Exchange& exchange)
 {
     const auto [one, other] = exchange;
     std::swap(effectAt(song, one), effectAt(song, other));
     std::swap(song.effectPresets.value.at(one), song.effectPresets.value.at(other));
     std::swap(song.effectIdentities.value.at(one), song.effectIdentities.value.at(other));
-    if (exchange.isWithAmounts())
-        for (TrackSettings& track : song.tracks)
-            std::swap(track.sends.at(one), track.sends.at(other));
+    if (!exchange.isInsideTracks()) {
+        forgetGoalsOf(song, one);
+        forgetGoalsOf(song, other);
+        return;
+    }
+    exchangeGoals(song, exchange);
+    for (TrackSettings& track : song.tracks)
+        std::swap(track.sends.at(one), track.sends.at(other));
 }
 
 } // namespace

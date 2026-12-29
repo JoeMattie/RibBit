@@ -28,6 +28,9 @@ public:
     std::function<void()> onView = [] {};
     virtual void showView(bool /*isSecond*/) {}
 
+    // How strongly lights that go with the beat of the song shine while the effect is on, from 0 to 1.
+    virtual void glow(float /*strength*/) {}
+
     // Such as FX 1. Screen readers say it before the name of a key that is no setting.
     virtual void nameWith(const juce::String& /*place*/) {}
 

@@ -5,8 +5,8 @@
 
 namespace iconsequence::mixer {
 
-// The large view of a compressor: the sound that runs by, what is squashed of it, and the threshold as a line. The
-// rack stays below it, with all other settings.
+// The large view of a compressor: the sound that it listens to as it runs by, what is squashed, and the threshold as a
+// line. Beside that stand Mix and Sidechain. The rack stays below it, with all settings.
 class CompressorView final : public LargeView {
 public:
     explicit CompressorView(AppContext&);
@@ -23,6 +23,7 @@ public:
 
 private:
     AppContext& context;
+    CompressorSidechain listensTo{0};
     SquashHistory history;
     CompressorPicture sound;
 
