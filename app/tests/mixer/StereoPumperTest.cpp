@@ -129,13 +129,19 @@ int litSteps(const juce::Image& screen)
     return lit;
 }
 
+// The points of the screen lie on the pixels of the window. So where the pedal is in the window rounds a few of them up
+// or down, by 1 of 255.
 bool areAlike(const juce::Image& one, const juce::Image& other)
 {
     REQUIRE(one.getBounds() == other.getBounds());
+    const auto isNear = [](int value, int otherValue) { return std::abs(value - otherValue) <= 2; };
     for (int y = 0; y < one.getHeight(); ++y)
-        for (int x = 0; x < one.getWidth(); ++x)
-            if (one.getPixelAt(x, y) != other.getPixelAt(x, y))
+        for (int x = 0; x < one.getWidth(); ++x) {
+            const auto pixel = one.getPixelAt(x, y), same = other.getPixelAt(x, y);
+            if (!isNear(pixel.getRed(), same.getRed()) || !isNear(pixel.getGreen(), same.getGreen()) ||
+                !isNear(pixel.getBlue(), same.getBlue()) || !isNear(pixel.getAlpha(), same.getAlpha()))
                 return false;
+        }
     return true;
 }
 
