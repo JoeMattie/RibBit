@@ -2290,7 +2290,11 @@ TEST_CASE("the picture on the crusher is whole at its best, and has large square
         for (int y = square; y < height - square; ++y)
             for (int x = square; x < width - square; ++x) {
                 const auto at = static_cast<size_t>(y * width + x);
-                if (x % square != 0 && std::abs(drawn[at].getGreen() - drawn[at - 1].getGreen()) > light)
+                const auto here = drawn[at], before = drawn[at - 1];
+                const int step =
+                    std::max({std::abs(here.getRed() - before.getRed()), std::abs(here.getGreen() - before.getGreen()),
+                              std::abs(here.getBlue() - before.getBlue())});
+                if (x % square != 0 && step > light)
                     ++edges;
             }
         return edges;
