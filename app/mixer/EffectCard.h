@@ -1,6 +1,7 @@
 #pragma once
 
 #include "EffectControls.h"
+#include "ListOfKinds.h"
 #include "pedals/EditButton.h"
 #include "pedals/FootSwitch.h"
 
@@ -29,7 +30,8 @@ public:
     void standAsBox(bool); // Instead of the pedal, while the settings of the large view stand beside it.
     void showEditInNote(bool); // An automation note changes something that only the large view shows.
     void focusEdit();
-    void forgetInput(); // Forgets a drag. For another song, which it was not meant for.
+    void focusNearby(); // For when the keyboard comes from the card beside it. Return changes nothing there.
+    void forgetInput(); // Forgets a drag, and closes the list. For another song, which they were not meant for.
 
     // Of all kinds of effects.
     std::vector<BoxOfSetting> boxes() const;
@@ -79,6 +81,7 @@ private:
     GlassButton glass;
     RemoveButton takeOut;
     PlusButton plus;
+    ListOfKinds list;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(EffectCard)
 };
