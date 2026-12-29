@@ -322,7 +322,7 @@ TEST_CASE("an effect gets a newer number only for what older apps do not know of
     for (const int hertz : {AmpSweetSpot::lowest, 524, 526, AmpSweetSpot::highest})
         check(Amp{.sweetSpot = AmpSweetSpot{hertz}}, sweetSpotVersion, true);
     check(Amp{.mid = AmpMid{0}}, ampVersion, true);
-    CHECK(ampModelVersion > 27);
+    CHECK(ampModelVersion > 28); // Test 68 reads up to this one, and would lose the model.
     for (const auto model : {Amp::Model::acoustic, Amp::Model::metal, Amp::Model::bass, Amp::Model::tinyRadio})
         check(Amp{.sweetSpot = AmpSweetSpot{2000}, .model = model}, ampModelVersion, true);
     CHECK(partsOfStepVersion > sidechainVersion);
