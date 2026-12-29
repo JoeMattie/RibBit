@@ -12,6 +12,7 @@ namespace iconsequence::mixer {
 namespace {
 const juce::Rectangle<float> orangeGlass{34, 11, 118, 50};
 const juce::Rectangle<float> frogChip{124, 78, 22, 22}; // What the frog may fill of it.
+const juce::Colour betweenDots{0x99140800};
 
 float pixelOf(juce::Graphics& g)
 {
@@ -21,31 +22,30 @@ float pixelOf(juce::Graphics& g)
 // Below the curve, all dots are lit while nothing is heard. The sound takes their place, a little darker, and the curve
 // is a line of bright dots above it.
 //
-// The dots cover whole pixels, or some of the thin lines between them would be darker than others.
+// The points for the mouse come on top, see PointsOnBoard.
 void drawDots(juce::Graphics& g, const Eq& eq, const SoundNow& sound)
 {
-    const float pixel = pixelOf(g);
-    const float dot = pixel * std::max(2.0f, std::round(1.5f / pixel));
-    const int columns = static_cast<int>(orangeGlass.getWidth() / dot);
-    const int rows = static_cast<int>(orangeGlass.getHeight() / dot);
-    const auto area = orangeGlass.withSize(static_cast<float>(columns) * dot, static_cast<float>(rows) * dot);
-    g.setColour(juce::Colour{0xff331603});
+    const DotsOnBoard dots{g};
+    const float pixel = dots.pixel, dot = dots.size;
+    const int columns = dots.columns, rows = dots.rows;
+    const auto area = dots.area() + orangeGlass.getPosition();
+    g.setColour(darkDot);
     g.fillRect(area);
 
     auto column = area.withWidth(dot);
     const auto upTo = [&](float share) {
-        return column.withTop(area.getBottom() - dot * std::round(share * static_cast<float>(rows)));
+        return column.withTop(area.getY() + dot * static_cast<float>(dots.rowOf(share)));
     };
     size_t number = 0;
     for (const float lit : litOnBoard(eq, sound.sampleRate, columns)) {
         const auto tone = sound.tones[number++ * sound.tones.size() / static_cast<size_t>(columns)];
         g.setColour(juce::Colour{sound.isHeard ? 0xffb0500c : 0xffff7a14});
         g.fillRect(upTo(sound.isHeard ? tone : lit));
-        g.setColour(juce::Colour{0xffffe48c});
+        g.setColour(lineDot);
         g.fillRect(upTo(lit).removeFromTop(dot));
         column.translate(dot, 0);
     }
-    g.setColour(juce::Colour{0x99140800});
+    g.setColour(betweenDots);
     for (int each = 1; each <= columns; ++each)
         g.fillRect(area.getX() + static_cast<float>(each) * dot - pixel, area.getY(), pixel, area.getHeight());
     for (int each = 1; each <= rows; ++each)
@@ -81,6 +81,46 @@ void drawFrog(juce::Graphics& g, const std::vector<FrogSquare>& squares)
     }
 }
 } // namespace
+
+DotsOnBoard::DotsOnBoard(float unitsOfPixel)
+    : pixel(unitsOfPixel),
+      size(pixel * std::max(2.0f, std::round(1.5f / pixel))),
+      columns(static_cast<int>(orangeGlass.getWidth() / size)),
+      rows(static_cast<int>(orangeGlass.getHeight() / size))
+{
+}
+
+DotsOnBoard::DotsOnBoard(juce::Graphics& g) : DotsOnBoard(pixelOf(g)) {}
+
+juce::Rectangle<float> DotsOnBoard::area() const
+{
+    return {static_cast<float>(columns) * size, static_cast<float>(rows) * size};
+}
+
+int DotsOnBoard::rowOf(float share) const
+{
+    return rows - static_cast<int>(std::round(share * static_cast<float>(rows)));
+}
+
+void DotsOnBoard::drawRound(juce::Graphics& g, juce::Point<int> middle, int across, juce::Colour colour) const
+{
+    const float radius = static_cast<float>(across) / 2;
+    juce::RectangleList<float> lines, dots;
+    for (int down = -(across / 2); down <= across / 2; ++down) {
+        const int aside = static_cast<int>(std::sqrt(radius * radius - static_cast<float>(down * down)));
+        const auto row = juce::Rectangle{middle.x - aside, middle.y + down, 2 * aside + 1, 1}.toFloat() * size;
+        lines.addWithoutMerging(row);
+        for (int dot = 0; dot <= 2 * aside; ++dot)
+            dots.addWithoutMerging(row.withWidth(size)
+                                       .translated(static_cast<float>(dot) * size, 0)
+                                       .withTrimmedRight(pixel)
+                                       .withTrimmedBottom(pixel));
+    }
+    g.setColour(colour.overlaidWith(betweenDots));
+    g.fillRectList(lines);
+    g.setColour(colour);
+    g.fillRectList(dots);
+}
 
 std::vector<float> litOnBoard(const Eq& eq, double sampleRate, int columns)
 {
@@ -140,7 +180,7 @@ std::shared_ptr<const PedalDesign> boardEq()
             drawDots(g, *eq, sound);
         shine.draw(g, orangeGlass.getPosition());
     };
-    design.glass.addRectangle(orangeGlass);
+    design.glass.addRoundedRectangle(117.5f, 72.5f, 35.0f, 34.0f, 2.0f); // The whole chip with the frog.
     design.hatch = PedalDesign::Hatch{.up = PedalPicture{{eqeditup_png, eqeditup_pngSize}},
                                       .pressed = PedalPicture{{eqeditpressed_png, eqeditpressed_pngSize}},
                                       .corner = {102, 104},

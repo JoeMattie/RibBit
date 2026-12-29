@@ -168,6 +168,8 @@ void EffectCard::show(const Effect& effect)
         repaint(pedal->screen);
     if (pedal != nullptr && pedal->neon && isSwitchedOn(before) != isSwitchedOn(effect))
         repaint(pedal->neon->place);
+    pointsOfBands.show(effect);
+    showOrTakeAway(pointsOfBands.picture(), hasFrog() && isSwitchedOn(effect)); // Else the screen is dark.
     // Last, when the controls of a new effect are there. JUCE gives the keyboard from the plus to the first of them, or
     // else to one in another place, and the shelf would slide there.
     plus.setVisible(isEmpty());
@@ -184,12 +186,6 @@ void EffectCard::changeKind()
     const bool hasHatch = pedal != nullptr && pedal->hatch;
     edit.standOn(hasHatch ? pedal : nullptr);
     glass.standOn(pedal);
-    const auto showOrTakeAway = [this](juce::Component& button, bool isHere) {
-        if (isHere)
-            addAndMakeVisible(button);
-        else
-            removeChildComponent(&button); // Not only hidden, because the page has another button that says Edit.
-    };
     showOrTakeAway(edit, hasLargeView() && (hasHatch || pedal == nullptr));
     showOrTakeAway(glass, hasLargeView() && pedal != nullptr);
     glass.setWantsKeyboardFocus(!hasHatch); // Or the keyboard and a screen reader would find the same thing twice.
@@ -198,6 +194,14 @@ void EffectCard::changeKind()
     explain();
     resized();
     repaint();
+}
+
+void EffectCard::showOrTakeAway(juce::Component& part, bool isHere)
+{
+    if (isHere)
+        addAndMakeVisible(part);
+    else
+        removeChildComponent(&part); // Not only hidden, because the page has another button that says Edit.
 }
 
 void EffectCard::explain()
@@ -315,6 +319,7 @@ void EffectCard::chooseBand(int band)
 {
     for (auto* each : controls)
         each->chooseBand(band);
+    pointsOfBands.chooseBand(band);
 }
 
 void EffectCard::showEditInNote(bool isInNote)
@@ -328,7 +333,8 @@ void EffectCard::nameEdit()
     edit.setButtonText("Edit");
     edit.showInNote(isEditInNote);
     edit.setTitle("Edit " + getName() + (isEditInNote ? ", another band changed by the note" : ""));
-    glass.setTitle(pedal != nullptr && pedal->hatch ? "Glass of " + getName() : "Edit " + getName());
+    const bool hasHatch = pedal != nullptr && pedal->hatch;
+    glass.setTitle((hasFrog() ? "Frog of " : hasHatch ? "Glass of " : "Edit ") + getName());
     for (auto* button : std::initializer_list<juce::Button*>{&edit, &glass}) {
         button->setTooltip(isLargeViewOpen ? juce::String{"Shows the sends again."}
                                            : "Shows the sound in " + getName() + " large, over the sends.");
@@ -361,6 +367,7 @@ void EffectCard::forgetInput()
     list.close();
     for (auto* each : controls)
         each->forgetInput();
+    pointsOfBands.forgetInput();
 }
 
 EffectCard::Title EffectCard::titleNow() const
@@ -469,6 +476,7 @@ void EffectCard::resized()
         on.setBounds(pedal->onField);
         takeOut.setBounds(pedal->remove);
         glass.setBounds(glass.placeOnPedal());
+        pointsOfBands.picture().setBounds(pedal->screen);
         if (pedal->hatch)
             edit.setBounds(pedal->hatch->field);
         for (auto* each : controls)
