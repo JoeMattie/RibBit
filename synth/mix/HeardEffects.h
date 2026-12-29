@@ -6,6 +6,7 @@
 #include "core/model/Maximizer.h"
 #include "core/model/Pumper.h"
 #include "core/model/Song.h"
+#include "core/model/Tremolo.h"
 #include "synth/mix/HeardValue.h"
 
 #include <array>
@@ -131,8 +132,20 @@ struct HeardGate {
     friend bool operator==(const HeardGate&, const HeardGate&) = default;
 };
 
+struct HeardTremolo {
+    bool sync = true;
+    HeardValue steps; ///< It is rounded to whole ones.
+    HeardValue speed; ///< In hertz, so no longer in tenths.
+    HeardValue depth; ///< In percent, as the next two.
+    HeardValue shape;
+    HeardValue stereo;
+    bool isOn = true;
+
+    friend bool operator==(const HeardTremolo&, const HeardTremolo&) = default;
+};
+
 using HeardEffect = std::variant<NoEffect, HeardDelay, HeardReverb, HeardFilter, HeardEq, HeardCompressor,
-    HeardTubeDrive, HeardPumper, HeardGate, HeardMaximizer>;
+    HeardTubeDrive, HeardPumper, HeardGate, HeardTremolo, HeardMaximizer>;
 
 /// Not for an effect that is off, and not for an empty place.
 inline bool isSwitchedOn(const HeardEffect& effect)
@@ -169,6 +182,7 @@ HeardPumper asHeard(const Pumper& pumper);
 HeardAmp asHeard(const Amp& amp);
 HeardMaximizer asHeard(const Maximizer& maximizer);
 HeardGate asHeard(const Gate& gate);
+HeardTremolo asHeard(const Tremolo& tremolo);
 
 /// As the song has it, without any automation. Safe on the sound thread.
 HeardRack rackOf(const Song& song);

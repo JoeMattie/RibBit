@@ -91,7 +91,8 @@ std::pair<std::string, ControlValue> randomChange(std::mt19937& random)
     case 2: return {"track." + std::to_string(1 + below(16)) + "." + strip.first, strip.second};
     case 3: return {"master.volume", static_cast<double>(below(101))};
     case 4: {
-        const std::string place = "effect." + std::to_string(1 + below(8));
+        const std::string place =
+            below(3) == 0 ? "master.effect." + std::to_string(1 + below(4)) : "effect." + std::to_string(1 + below(8));
         if (below(3) == 0)
             return {place + ".chorus.depth", UnknownValue{"\"a \\\" b\""}};
         const EffectControl& control = effectControls()[below(effectControlCount)];
@@ -170,7 +171,7 @@ TEST_CASE("a song whose notes change sends or effects gets the number of that, s
     CHECK(numberOf("track.16.mute", std::string("on")) == automationVersion);
     for (const EffectControl& control : effectControls()) {
         CAPTURE(control.setting);
-        const std::string name = "effect.8." + std::string(control.kind) + "." + std::string(control.setting);
+        std::string name = "effect.8." + std::string(control.kind) + "." + std::string(control.setting);
         const int numberOfAmount = control.kind == "eq" ? automatedBandsVersion : automatedSettingsVersion;
         int wanted = control.words.empty() ? numberOfAmount : automatedSwitchesVersion;
         if (control.kind == "pumper")
@@ -179,12 +180,19 @@ TEST_CASE("a song whose notes change sends or effects gets the number of that, s
             wanted = tubeDriveVersion;
         if (control.kind == "gate")
             wanted = gateVersion;
+        if (control.kind == "tremolo")
+            wanted = tremoloVersion;
         if (control.kind == "maximizer")
             wanted = maximizerVersion;
         CHECK(numberOf(name, control.stored(control.highest)) == wanted);
+        CHECK(numberOf("master." + name.replace(name.find('8'), 1, "4"), control.stored(control.highest))
+            == std::max(wanted, automatedMasterEffectsVersion));
     }
+    CHECK(automatedMasterEffectsVersion >= masterEffectsVersion);
+    CHECK(automatedMasterEffectsVersion >= maximizerVersion);
     CHECK(numberOf("effect.8.eq.band.6.gain", UnknownValue{"5"}) == automationVersion);
     CHECK(numberOf("effect.8.chorus.depth", UnknownValue{"5"}) == automationVersion);
+    CHECK(numberOf("master.effect.4.chorus.depth", UnknownValue{"5"}) == automationVersion);
     // What this app does not know has the number of a newer one, which is not known here.
     CHECK(numberOf("track.16.send_9", UnknownValue{"5"}) == automationVersion);
     CHECK(numberOf("master.send_1", UnknownValue{"5"}) == automationVersion);
@@ -293,6 +301,8 @@ TEST_CASE("wrong values are moved into range, and a change that makes no sense i
              {R"("effect.3.eq.band.2.gain": "bell")", {}},
              {R"("effect.3.gate.threshold": -60.6)", {{"effect.3.gate.threshold", -60.0}}},
              {R"("effect.3.gate.hold_ms": 5)", {{"effect.3.gate.hold_ms", 10.0}}},
+             {R"("effect.3.tremolo.speed_hz": 20.6)", {{"effect.3.tremolo.speed_hz", 20.0}}},
+             {R"("effect.3.tremolo.stereo": -1)", {{"effect.3.tremolo.stereo", 0.0}}},
              {R"("effect.3.delay.left": "2_steps")", {}},
              {R"("effect.3.filter.on": 1)", {}},
              {R"("instrument.1.cutoff": "loud")", {}},

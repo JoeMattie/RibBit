@@ -149,7 +149,8 @@ Levels Mixer::mix(const MixSettings& settings,
         earlier,
         settings.rack,
         settings.place,
-        settings.onScreen.eq,
+        settings.stepFrames,
+        settings.onScreen.sound,
         settings.onScreen.compressors,
         settings.onScreen.compressor);
 
@@ -166,7 +167,7 @@ Levels Mixer::mix(const MixSettings& settings,
                 std::abs(right + earlier[track].right[frame])});
         }
     }
-    effects.addTo(out, tracks, settings.rack, settings.stepFrames, settings.onScreen.reverbs);
+    effects.addTo(out, tracks, settings.rack, settings.stepFrames, settings.onScreen.reverbs, settings.onScreen.sends);
     masterEffects.letThrough(
         out, settings.masterEffects, settings.stepFrames, settings.place, settings.onScreen);
     follow(masterGain, faders.master, isFirstMix && masterJumps);

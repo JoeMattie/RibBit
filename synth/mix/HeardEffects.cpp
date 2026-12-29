@@ -118,6 +118,13 @@ constexpr std::array<void (*)(HeardEffect&, HeardValue), effectControlCount> wri
     write<&HeardGate::attack>,
     write<&HeardGate::hold>,
     write<&HeardGate::release>,
+    write<&HeardTremolo::isOn>,
+    write<&HeardTremolo::steps>,
+    write<&HeardTremolo::speed, 10>,
+    write<&HeardTremolo::sync>,
+    write<&HeardTremolo::depth>,
+    write<&HeardTremolo::shape>,
+    write<&HeardTremolo::stereo>,
     write<&HeardMaximizer::isOn>,
     write<&HeardMaximizer::loudness, 2>,
     write<&HeardMaximizer::ceiling, 2>,
@@ -230,6 +237,17 @@ HeardGate asHeard(const Gate& gate)
         .hold = valueOf(gate.hold),
         .release = valueOf(gate.release),
         .isOn = gate.isOn};
+}
+
+HeardTremolo asHeard(const Tremolo& tremolo)
+{
+    return {.sync = tremolo.sync,
+        .steps = valueOf(tremolo.steps),
+        .speed = {static_cast<float>(tremolo.speed.value()) / 10},
+        .depth = valueOf(tremolo.depth),
+        .shape = valueOf(tremolo.shape),
+        .stereo = valueOf(tremolo.stereo),
+        .isOn = tremolo.isOn};
 }
 
 HeardRack rackOf(const Song& song)

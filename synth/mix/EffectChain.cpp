@@ -80,7 +80,7 @@ void EffectChain::letThrough(StereoBlock sound,
         Place& place = places[number];
         isQuiet = isQuiet && place.endsGoingIn.isEmpty();
         place.endsGoingIn.addTo(sound);
-        place.passage.follow(wanted[number], allOfFirstTrack());
+        place.passage.follow(wanted[number], allOfFirstTrack(), stepFrames);
         if (startsAfresh)
             isQuiet = place.passage.arriveInSilence(isQuiet) && !place.isRinging();
         const auto* maximizer = std::get_if<HeardMaximizer>(&wanted[number]);
@@ -115,12 +115,12 @@ void EffectChain::letThroughPassage(Place& place,
     const EffectsOnScreen& onScreen,
     Squash* shown)
 {
-    const bool isEqOnScreen = onScreen.eq != nullptr && onScreen.eq->isWatched(onScreenNumber);
+    const bool isSoundOnScreen = onScreen.sound != nullptr && onScreen.sound->isWatched(onScreenNumber);
     const bool isCompressorOnScreen =
         onScreen.compressor != nullptr && onScreen.compressor->isWatched(onScreenNumber);
     place.passage.letThrough(onFirstTrack(sound),
         songPlace,
-        isEqOnScreen ? onScreen.eq : nullptr,
+        isSoundOnScreen ? onScreen.sound : nullptr,
         shown,
         isCompressorOnScreen ? onScreen.compressor : nullptr);
 }
@@ -253,7 +253,7 @@ void EffectChain::startAfresh(bool ringsBefore)
 
 bool EffectChain::goesBySteps() const
 {
-    return std::ranges::any_of(places, [](const Place& place) { return place.passage.pumper.hasTracks(); });
+    return std::ranges::any_of(places, [](const Place& place) { return place.passage.goesBySteps(); });
 }
 
 bool EffectChain::isRinging() const
