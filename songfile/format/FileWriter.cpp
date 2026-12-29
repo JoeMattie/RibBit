@@ -56,8 +56,15 @@ bool hasLaterBand(const Eq& eq)
 
 int versionFor(const Effect& effect)
 {
-    if (std::holds_alternative<Reverb>(effect))
-        return reverbVersion;
+    if (const auto* delay = std::get_if<Delay>(&effect)) {
+        const int ofDuck = delay->duck == Delay{}.duck ? effectsVersion : duckVersion;
+        const int ofPingPong = delay->pingPong ? pingPongVersion : effectsVersion;
+        const int ofTape = delay->tape == Delay{}.tape ? effectsVersion : tapeVersion;
+        const int ofTimes = delay->left.isWhole() && delay->right.isWhole() ? effectsVersion : partsOfStepVersion;
+        return std::max({ofDuck, ofPingPong, ofTape, ofTimes});
+    }
+    if (const auto* reverb = std::get_if<Reverb>(&effect))
+        return reverb->duck == Reverb{}.duck ? reverbVersion : duckVersion;
     if (const auto* filter = std::get_if<TrackFilter>(&effect))
         return filter->gain == TrackFilter{}.gain ? filterVersion : filterGainVersion;
     if (const auto* compressor = std::get_if<Compressor>(&effect)) {
@@ -69,8 +76,10 @@ int versionFor(const Effect& effect)
         return hasLaterBand(*eq) ? eqTypesVersion : eqVersion;
     if (const auto* drive = std::get_if<TubeDrive>(&effect))
         return drive->volume > oldTopOfTubeDrive ? louderTubeDriveVersion : tubeDriveVersion;
-    if (std::holds_alternative<Pumper>(effect))
-        return pumperVersion;
+    if (const auto* pumper = std::get_if<Pumper>(&effect))
+        return std::max({pumperVersion,
+            pumper->sidechain == Pumper{}.sidechain ? 0 : pumperSidechainVersion,
+            pumper->bassOnly ? pumperBassVersion : 0});
     if (std::holds_alternative<Gate>(effect))
         return gateVersion;
     if (std::holds_alternative<Tremolo>(effect))
@@ -118,6 +127,7 @@ private:
     void writeTrackGroups(const Song& song);
     void writeEffects(std::span<const Effect> effects, const EffectGoals& goals = {});
     void writeKind(std::string_view kind, bool isOn);
+    void writeDuck(DuckAmount duck);
     void writeEffect(const NoEffect&) {}
     void writeEffect(const Delay& delay);
     void writeEffect(const Reverb& reverb);
@@ -149,6 +159,7 @@ private:
 
     void text(std::string_view name, std::string_view value);
     void whole(std::string_view name, int value);
+    void steps(std::string_view name, StepLength value);
     void flag(std::string_view name, bool value);
     void colour(std::string_view name, const std::optional<OwnColour>& value);
 
@@ -342,16 +353,27 @@ void FileWriter::writeKind(std::string_view kind, bool isOn)
         flag("on", false);
 }
 
+void FileWriter::writeDuck(DuckAmount duck)
+{
+    if (duck != Delay{}.duck) // Older apps do not know the field.
+        whole("duck", duck.value());
+}
+
 void FileWriter::writeEffect(const Delay& delay)
 {
     writeKind("delay", delay.isOn);
     json.name("settings");
     json.beginObject();
-    whole("left", delay.left.value());
-    whole("right", delay.right.value());
+    steps("left", delay.left);
+    steps("right", delay.right);
     whole("repeats", delay.repeats.value());
     whole("high_cut", delay.highCut.value());
     whole("volume", delay.volume.value());
+    writeDuck(delay.duck);
+    if (delay.pingPong)
+        flag("ping_pong", true);
+    if (delay.tape != Delay{}.tape)
+        whole("tape", delay.tape.value());
     json.endObject();
 }
 
@@ -368,6 +390,7 @@ void FileWriter::writeEffect(const Reverb& reverb)
     whole("low_cut", reverb.lowCut.value());
     whole("high_cut", reverb.highCut.value());
     whole("volume", reverb.volume.value());
+    writeDuck(reverb.duck);
     json.endObject();
 }
 
@@ -458,6 +481,10 @@ void FileWriter::writeEffect(const Pumper& pumper)
     whole("release", pumper.release.value());
     whole("shape", pumper.shape.value());
     whole("shift", pumper.shift.value());
+    if (pumper.sidechain != Pumper{}.sidechain) // Older apps do not know this field.
+        whole("sidechain", pumper.sidechain.value());
+    if (pumper.bassOnly)
+        whole("bass_only", pumper.bassOnly->value());
     json.endObject();
 }
 
@@ -646,10 +673,11 @@ void FileWriter::writeSetting(const SettingRule* rule, const ControlValue& value
         json.compact(drawnWaveText(*wave), mostSize);
     else if (const auto* choice = std::get_if<std::string>(&value))
         json.text(*choice);
-    else if (rule && rule->whole && rule->partsInOne == 1)
-        json.whole(std::llround(std::get<double>(value)));
+    else if (const double number = std::get<double>(value);
+             rule && ((rule->whole && rule->partsInOne == 1) || (rule->isStepLength && number == std::round(number))))
+        json.whole(std::llround(number));
     else
-        json.number(std::get<double>(value));
+        json.number(number);
 }
 
 void FileWriter::writePattern(const Pattern& pattern)
@@ -744,6 +772,16 @@ void FileWriter::text(std::string_view name, std::string_view value)
 {
     json.name(name);
     json.text(value);
+}
+
+/// Whole ones have no decimals, as they always had.
+void FileWriter::steps(std::string_view name, StepLength value)
+{
+    json.name(name);
+    if (value.isWhole())
+        json.whole(std::llround(value.inSteps()));
+    else
+        json.number(value.inSteps());
 }
 
 void FileWriter::whole(std::string_view name, int value)

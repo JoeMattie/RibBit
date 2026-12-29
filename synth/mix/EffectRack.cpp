@@ -47,6 +47,8 @@ EffectRack::EffectRack(double sampleRateToUse, int mostFrames)
     , fadeFrames(shortFadeFrames(sampleRate))
     , moveFrames(static_cast<int>(moveSeconds * sampleRate))
     , incoming(2 * static_cast<std::size_t>(mostFrames))
+    , sent(2 * static_cast<std::size_t>(mostFrames))
+    , played(static_cast<std::size_t>(effectPlaceCount) * static_cast<std::size_t>(mostFrames))
     , ending(2 * static_cast<std::size_t>(fadeFrames))
     , silence(static_cast<std::size_t>(fadeFrames))
     , ways(mostFrames, moveFrames, fadeFrames)
@@ -119,7 +121,7 @@ void EffectRack::Passage::follow(
     followIfWanted<HeardEq>(eq, wanted, amounts);
     followIfWanted<HeardCompressor>(compressor, wanted, amounts);
     followIfWanted<HeardTubeDrive>(tubeDrive, wanted, amounts);
-    followIfWanted<HeardPumper>(pumper, wanted, amounts);
+    followIfWanted<HeardPumper>(pumper, wanted, amounts, stepFrames);
     followIfWanted<HeardGate>(gate, wanted, amounts);
     followIfWanted<HeardTremolo>(tremolo, wanted, amounts, stepFrames);
     followIfWanted<HeardAmp>(amp, wanted, amounts);
@@ -141,6 +143,9 @@ bool EffectRack::Passage::arriveInSilence(bool isQuiet)
     arriveIfQuiet(compressor);
     isQuiet = isQuiet && tubeDrive.isSilent();
     arriveIfQuiet(tubeDrive);
+    isQuiet = isQuiet && pumper.isSilent();
+    if (isQuiet)
+        pumper.startAfresh();
     arriveIfQuiet(pumper);
     if (isQuiet)
         gate.startAfresh();
@@ -169,15 +174,16 @@ void EffectRack::Passage::letThrough(const TrackBlocks& tracks,
     eq.letThrough(tracks, toScreenUnless(!filter.hasLeft() || !pumper.hasLeft()));
     compressor.letThrough(tracks, shown, watchedCompressor, sidechains);
     tubeDrive.letThrough(tracks);
-    pumper.letThrough(tracks, place, shown, shownRound, toScreenUnless(!filter.hasLeft() || !eq.hasLeft()));
+    pumper.letThrough(
+        tracks, place, shown, shownRound, sidechains, toScreenUnless(!filter.hasLeft() || !eq.hasLeft()));
     gate.letThrough(tracks, shownDoors);
     tremolo.letThrough(tracks, place);
     amp.letThrough(tracks, loudestOfAmp);
     fuzz.letThrough(tracks);
 }
 
-/// A pumper and a tremolo go by the song and not by the sound, so they stay as they are. A compressor goes by all
-/// tracks together. So where a group is quieter, it lets go a little, with its Release.
+/// A pumper and a tremolo go by the song or its notes and not by the sound, so their gain stays as it is. A compressor
+/// goes by all tracks together. So where a group is quieter, it lets go a little, with its Release.
 void EffectRack::Passage::turnDown(float gain, const std::array<float, rowCount>& groupGains)
 {
     std::array<float, trackCount> gains{};
@@ -187,6 +193,7 @@ void EffectRack::Passage::turnDown(float gain, const std::array<float, rowCount>
     eq.turnDown(gains);
     compressor.turnDown(gain);
     tubeDrive.turnDown(gains);
+    pumper.turnDown(gains);
     gate.turnDown(gains);
     amp.turnDown(gains);
     fuzz.turnDown(gains);
@@ -196,6 +203,7 @@ void EffectRack::Passage::forgetSound()
 {
     filter.turnDown({});
     eq.turnDown({});
+    pumper.turnDown({});
 }
 
 void EffectRack::addTo(StereoBlock out,
@@ -229,8 +237,16 @@ void EffectRack::addPartTo(StereoBlock out,
     WatchedDelays* watchedDelays)
 {
     ways.begin(out.frames());
+    const bool isAnyDucking = std::ranges::any_of(places, &Place::needsPlayed);
+    for (std::size_t number = 0; isAnyDucking && number < places.size(); ++number)
+        std::ranges::fill(playedInto(number, out.frames()), 0.0f);
     for (const std::size_t number : ways.order()) {
         Place& place = places[number];
+        const std::span<float> playedHere = isAnyDucking ? playedInto(number, out.frames()) : std::span<float>{};
+        // What is played into an effect that adds nothing is not heard in the next one either.
+        const bool isPlayedHeard = addsSound(place.effect);
+        if (isAnyDucking && !isPlayedHeard)
+            passPlayedOn(number, out.frames());
         // One that is switched off rings out, but its picture shows that it is off.
         const bool showsLoudness = watchedReverbs != nullptr && std::holds_alternative<HeardReverb>(place.effect)
             && isSwitchedOn(place.effect);
@@ -239,32 +255,60 @@ void EffectRack::addPartTo(StereoBlock out,
         LoudnessOfSides intoDelay;
         if (takesSends(place.effect)) {
             const StereoBlock in = twoSides(incoming, out.frames());
-            const bool isUsed = collect(place, heard, ways.others(number), in);
+            const bool isUsed = collect(place, heard, ways.others(number), in, playedHere);
             if (isOnScreen)
                 showWhatGoesIn(*watchedSends, in, fullLevel, stepFrames / sampleRate);
             if (watchedDelays != nullptr && std::holds_alternative<HeardDelay>(place.effect))
                 intoDelay = in.loudestOfSides();
-            if (isUsed || !place.isSilent())
-                place.addTo(ways.soundOf(number, out), in, stepFrames, showsLoudness ? &loudest : nullptr);
+            if (isUsed || !place.isSilent() || place.needsPlayed())
+                place.addTo(
+                    ways.soundOf(number, out), in, playedHere, stepFrames, showsLoudness ? &loudest : nullptr);
         }
+        if (isAnyDucking && isPlayedHeard)
+            passPlayedOn(number, out.frames());
         ways.sendOn(number, out);
         if (watchedReverbs != nullptr && !std::holds_alternative<HeardAmp>(place.effect))
             watchedReverbs->show(number, loudest / fullLevel, loudest / fullLevel);
         if (watchedDelays != nullptr)
-            watchedDelays->show(number, intoDelay / fullLevel);
+            watchedDelays->show(number, intoDelay / fullLevel, place.delay.heldBack());
     }
     ways.addEndsTo(out);
 }
 
-void EffectRack::Place::addTo(StereoBlock out, StereoBlock in, double stepFrames, float* loudestOfReverb)
+/// How loud each frame is that somebody plays into this place, also through others. A reverb that rings into a delay is
+/// not played, or the echoes would never come up over it.
+std::span<float> EffectRack::playedInto(std::size_t place, int frames)
+{
+    const std::size_t most = played.size() / places.size();
+    return std::span(played).subspan(place * most, static_cast<std::size_t>(frames));
+}
+
+void EffectRack::passPlayedOn(std::size_t from, int frames)
+{
+    for (std::size_t to = 0; to < places.size(); ++to)
+        if (ways.goesTo(from, to))
+            keepLouder(playedInto(to, frames), playedInto(from, frames));
+}
+
+void EffectRack::Place::addTo(StereoBlock out,
+    StereoBlock in,
+    std::span<const float> playedHere,
+    double stepFrames,
+    float* loudestOfReverb)
 {
     if (const auto* settings = std::get_if<HeardDelay>(&effect)) {
         delay.follow(*settings, stepFrames);
-        delay.addTo(out, in);
+        delay.addTo(out, in, playedHere);
     } else if (const auto* room = std::get_if<HeardReverb>(&effect)) {
         reverb.follow(*room, stepFrames);
-        reverb.addTo(out, in, loudestOfReverb);
+        reverb.addTo(out, in, playedHere, loudestOfReverb);
     }
+}
+
+/// Also when Duck only begins now.
+bool EffectRack::Place::needsPlayed() const
+{
+    return duckOf(effect).now > 0 || delay.needsPlayed() || reverb.needsPlayed();
 }
 
 void EffectRack::Place::addLastTo(StereoBlock out, StereoBlock nothing)
@@ -287,6 +331,10 @@ void EffectRack::follow(std::size_t number, const HeardEffect& wanted)
     }
     place.effect = wanted;
     place.entrance.moveTo(opening, fadeFrames);
+    if (startsAfresh && place.isSilent()) {
+        place.delay.clear();
+        place.reverb.clear();
+    }
 }
 
 void EffectRack::followSends(Place& place, std::size_t number, const HeardRack& wanted)
@@ -312,11 +360,21 @@ int EffectRack::followGoals(const EffectGoals& goals)
 }
 
 /// Adds up what the tracks send to this place and what comes from other effects. False when nobody sends anything.
-bool EffectRack::collect(Place& place, const TrackBlocks& heard, std::optional<StereoBlock> others, StereoBlock in)
+/// `playedHere` is empty when no Duck wants it. It gets what the tracks send also while the place is closed, so that
+/// echoes that ring out do not come up.
+bool EffectRack::collect(Place& place,
+    const TrackBlocks& heard,
+    std::optional<StereoBlock> others,
+    StereoBlock in,
+    std::span<float> playedHere)
 {
     in.clear();
-    if (place.isClosed())
+    const bool isListening = !playedHere.empty();
+    if (place.isClosed() && !isListening)
         return false;
+    const StereoBlock ofTracks = twoSides(sent, in.frames());
+    if (isListening)
+        ofTracks.clear();
     bool isUsed = others.has_value();
     if (others)
         add(in, *others);
@@ -329,7 +387,17 @@ bool EffectRack::collect(Place& place, const TrackBlocks& heard, std::optional<S
             const float now = send.next();
             in.left[frame] += now * heard[track].left[frame];
             in.right[frame] += now * heard[track].right[frame];
+            if (isListening) {
+                ofTracks.left[frame] += now * heard[track].left[frame];
+                ofTracks.right[frame] += now * heard[track].right[frame];
+            }
         }
+    }
+    if (isListening)
+        keepLouder(playedHere, ofTracks);
+    if (place.isClosed()) {
+        in.clear();
+        return false;
     }
     if (place.entrance.isStill())
         return isUsed;
@@ -368,8 +436,11 @@ bool EffectRack::leaveSong(StereoBlock last, float masterGain, const std::array<
 void EffectRack::end(std::size_t number)
 {
     Place& place = places[number];
-    if (place.isSilent())
+    if (place.isSilent()) {
+        place.delay.clear();
+        place.reverb.clear();
         return;
+    }
     const StereoBlock last = twoSides(ending, fadeFrames);
     last.clear();
     place.addLastTo(last, {silence, silence});
@@ -402,7 +473,9 @@ bool EffectRack::isSilent() const
 
 bool EffectRack::isAtRest() const
 {
-    return isSilent() && std::ranges::all_of(places, [](const Place& place) { return place.passage.isAtRest(); });
+    return isSilent() && std::ranges::all_of(places, [](const Place& place) {
+        return place.passage.isAtRest() && place.delay.isAtRest() && place.reverb.isAtRest();
+    });
 }
 
 } // namespace iconsequence

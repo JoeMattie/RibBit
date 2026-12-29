@@ -9,6 +9,7 @@
 #include <fstream>
 #include <iterator>
 #include <numeric>
+#include <optional>
 #include <span>
 #include <string>
 #include <utility>
@@ -250,6 +251,7 @@ void fillAtRandom(Dice& dice, std::span<Effect> effects)
                 .lowCut = LowCut(dice.from(LowCut::lowest, LowCut::highest)),
                 .highCut = HighCut(dice.from(HighCut::lowest, HighCut::highest)),
                 .volume = Volume(dice.from(0, 100)),
+                .duck = DuckAmount(dice.oneIn(2) ? 0 : dice.from(0, 100)),
                 .isOn = dice.oneIn(2)};
         else if (dice.oneIn(2))
             effect = TrackFilter{.type = static_cast<TrackFilter::Type>(dice.from(0, 2)),
@@ -297,6 +299,8 @@ void fillAtRandom(Dice& dice, std::span<Effect> effects)
                 .release = PumperRelease(dice.from(PumperRelease::lowest, PumperRelease::highest)),
                 .shape = PumperShape(dice.from(PumperShape::lowest, PumperShape::highest)),
                 .shift = PumperShift(dice.from(PumperShift::lowest, PumperShift::highest)),
+                .sidechain = Sidechain(dice.from(0, trackCount)),
+                .bassOnly = dice.oneIn(2) ? std::optional(PumperBass(dice.from(60, 500))) : std::nullopt,
                 .isOn = dice.oneIn(2)};
         else if (dice.oneIn(2))
             effect = Gate{.threshold = GateThreshold(dice.from(GateThreshold::lowest, GateThreshold::highest)),
@@ -313,11 +317,14 @@ void fillAtRandom(Dice& dice, std::span<Effect> effects)
                 .stereo = TremoloStereo(dice.from(TremoloStereo::lowest, TremoloStereo::highest)),
                 .isOn = dice.oneIn(2)};
         else
-            effect = Delay{.left = EchoSteps(dice.from(EchoSteps::lowest, EchoSteps::highest)),
-                .right = EchoSteps(dice.from(EchoSteps::lowest, EchoSteps::highest)),
+            effect = Delay{.left = EchoSteps::at(dice.from(0, EchoSteps::count - 1)),
+                .right = EchoSteps::at(dice.from(0, EchoSteps::count - 1)),
                 .repeats = Repeats(dice.from(Repeats::lowest, Repeats::highest)),
                 .highCut = HighCut(dice.from(HighCut::lowest, HighCut::highest)),
                 .volume = Volume(dice.from(0, 100)),
+                .duck = DuckAmount(dice.oneIn(2) ? 0 : dice.from(0, 100)),
+                .pingPong = dice.oneIn(2),
+                .tape = TapeAmount(dice.oneIn(2) ? 0 : dice.from(0, 100)),
                 .isOn = dice.oneIn(2)};
     }
 }

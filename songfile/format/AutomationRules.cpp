@@ -31,10 +31,16 @@ const SettingRule* ruleOfEffect(const ControlName& name)
     static const std::vector<SettingRule> all = [] {
         std::vector<SettingRule> made;
         for (const EffectControl& control : effectControls())
-            made.push_back({.id = std::string(control.setting),
-                            .lowest = static_cast<double>(control.lowest) / control.partsInOne,
-                            .highest = static_cast<double>(control.highest) / control.partsInOne, .whole = true,
-                            .partsInOne = control.partsInOne, .choices = {control.words.begin(), control.words.end()}});
+            if (control.isStepLength)
+                made.push_back({.id = std::string(control.setting),
+                                .lowest = StepLength::shortest().inSteps(),
+                                .highest = StepLength::longest().inSteps(), .isStepLength = true});
+            else
+                made.push_back({.id = std::string(control.setting),
+                                .lowest = static_cast<double>(control.lowest) / control.partsInOne,
+                                .highest = static_cast<double>(control.highest) / control.partsInOne, .whole = true,
+                                .partsInOne = control.partsInOne,
+                                .choices = {control.words.begin(), control.words.end()}});
         return made;
     }();
     const auto control = findEffectControl(name.kind, name.setting);
@@ -115,6 +121,15 @@ bool isLouderTubeDrive(std::string_view text, const ControlValue& value)
         && 2 * *decibels > oldTopOfTubeDrive.value();
 }
 
+/// Whether a note gives an effect a part of a step, where it could only have whole ones before.
+bool isPartOfStep(std::string_view text, const ControlValue& value)
+{
+    const auto name = ControlName::from(text);
+    const auto* steps = std::get_if<double>(&value);
+    const auto control = name && name->isOfEffect() ? findEffectControl(name->kind, name->setting) : std::nullopt;
+    return control && steps && effectControls()[*control].isStepLength && !StepLength::nearest(*steps).isWhole();
+}
+
 } // namespace
 
 int versionOfChange(std::string_view name, const ControlValue& value)
@@ -122,6 +137,8 @@ int versionOfChange(std::string_view name, const ControlValue& value)
     int version = versionOfControl(name);
     if (isLouderTubeDrive(name, value))
         version = std::max(version, louderTubeDriveVersion);
+    if (isPartOfStep(name, value))
+        version = std::max(version, partsOfStepVersion);
     const auto* word = std::get_if<std::string>(&value);
     return word && isLaterWord(name, *word) ? std::max(version, eqTypesVersion) : version;
 }

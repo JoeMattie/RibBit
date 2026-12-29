@@ -267,6 +267,7 @@ ReverbEffect::ReverbEffect(double sampleRateToUse)
           fadeFrames)
     , rounds(16, framesFor(longestOf(roundTimes), sampleRateToUse) + Sway::mostFrames(sampleRateToUse), fadeFrames)
     , sway(sampleRateToUse)
+    , duck(sampleRateToUse)
 {
     set(settings, 0);
     arrive();
@@ -279,6 +280,7 @@ void ReverbEffect::follow(const HeardReverb& reverb, double stepFrames)
         set(reverb, newGap);
     if (isSilent())
         arrive();
+    duck.follow(reverb.duck, isSilent());
 }
 
 double ReverbEffect::gapOf(const HeardReverb& reverb, double stepFrames) const
@@ -314,7 +316,7 @@ void ReverbEffect::set(const HeardReverb& reverb, double newGap)
     volume.follow(shareOf(reverb.volume), fadeFrames);
 }
 
-void ReverbEffect::addTo(StereoBlock out, StereoBlock in, float* loudest)
+void ReverbEffect::addTo(StereoBlock out, StereoBlock in, std::span<const float> played, float* loudest)
 {
     const int frames = out.frames();
     const auto isQuiet = [&](int frame) {
@@ -323,11 +325,14 @@ void ReverbEffect::addTo(StereoBlock out, StereoBlock in, float* loudest)
     };
     for (int done = 0; done < frames;) {
         if (isSilent() && isQuiet(done)) {
+            if (!duck.isOff())
+                duck.next(played, static_cast<std::size_t>(done));
             ++done;
             continue;
         }
         const int count = std::min(frames - done, framesAtOnce());
-        render(out.part(done, count), in.part(done, count), loudest);
+        const auto playedNow = played.empty() ? played : played.subspan(static_cast<std::size_t>(done));
+        render(out.part(done, count), in.part(done, count), playedNow, loudest);
         done += count;
     }
 }
@@ -342,6 +347,12 @@ int ReverbEffect::framesAtOnce()
 }
 
 void ReverbEffect::clear()
+{
+    forgetSound();
+    duck = Duck(sampleRate);
+}
+
+void ReverbEffect::forgetSound()
 {
     entrance.forget();
     rounds.forget();
@@ -375,7 +386,7 @@ float ReverbEffect::Cut::next(float sound, float lowPart, float highPart)
     return high;
 }
 
-void ReverbEffect::render(StereoBlock out, StereoBlock in, float* loudest)
+void ReverbEffect::render(StereoBlock out, StereoBlock in, std::span<const float> played, float* loudest)
 {
     const auto frames = out.left.size();
     ReadLines::Block comingIn;
@@ -402,7 +413,7 @@ void ReverbEffect::render(StereoBlock out, StereoBlock in, float* loudest)
         for (std::size_t half = 8; half >= 2; half /= 2)
             for (std::size_t n = 0; n < half; ++n)
                 sum[n] += sum[n + half];
-        const float now = shareOfEight * volume.next();
+        const float now = shareOfEight * volume.next() * (duck.isOff() ? 1.0f : duck.next(played, frame));
         out.left[frame] += now * sum[0];
         out.right[frame] += now * sum[1];
         if (loudest != nullptr)
@@ -421,7 +432,7 @@ void ReverbEffect::render(StereoBlock out, StereoBlock in, float* loudest)
     }
     rounds.write(again, out.frames());
     if (quietFrames >= framesToTheEnd)
-        clear();
+        forgetSound();
 }
 
 /// Turns what is heard into what goes round once more, with what has just come in.

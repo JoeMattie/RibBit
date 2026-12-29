@@ -177,6 +177,8 @@ TEST_CASE("a song whose notes change sends or effects gets the number of that, s
     CHECK(automatedBandTypesVersion == trackGroupsVersion); // They came with the same release.
     CHECK(ampVersion > groupEffectsVersion); // A release that reads up to this one knows neither the amp nor the fuzz.
     CHECK(songFile.version >= std::max(ampVersion, fuzzVersion));
+    CHECK(automatedSidechainVersion > sidechainVersion); // The first release with a Sidechain knows no notes for it.
+    CHECK(songFile.version >= automatedSidechainVersion);
     const auto numberOf = [](const std::string& control, const ControlValue& value) {
         const std::string text = textOf(songWith({.changes = {{"track.1.volume", 5.0}, {control, value}}}));
         const std::string field = "\"formatVersion\": ";
@@ -201,6 +203,16 @@ TEST_CASE("a song whose notes change sends or effects gets the number of that, s
             wanted = pumperVersion;
         if (control.kind == "filter" && control.setting == "gain")
             wanted = filterGainVersion;
+        if (control.setting == "mix" || control.setting == "sidechain")
+            wanted = control.kind == "pumper" ? pumperSidechainVersion : automatedSidechainVersion;
+        if (control.setting == "bass_only")
+            wanted = pumperBassVersion;
+        if (control.setting == "duck")
+            wanted = duckVersion;
+        if (control.setting == "ping_pong")
+            wanted = pingPongVersion;
+        if (control.setting == "tape")
+            wanted = tapeVersion;
         if (control.kind == "tube_drive")
             wanted = control.setting == "volume" ? louderTubeDriveVersion : tubeDriveVersion;
         if (control.kind == "amp")
@@ -227,6 +239,10 @@ TEST_CASE("a song whose notes change sends or effects gets the number of that, s
     }
     CHECK(numberOf("effect.8.tube_drive.volume", 12.0) == tubeDriveVersion); // Here it ended before.
     CHECK(numberOf("effect.8.tube_drive.volume", 12.5) == louderTubeDriveVersion);
+    CHECK(numberOf("effect.8.delay.left", 1.0) == automatedSettingsVersion);
+    for (const std::string rack : {"effect.8.", "master.effect.8.", "own_group.effect.4."})
+        for (const std::string side : {"left", "right"})
+            CHECK(numberOf(rack + "delay." + side, 1.0 / 3) == partsOfStepVersion);
     CHECK(groupEffectsVersion > trackGroupsVersion);
     CHECK(groupEffectsVersion > automatedMasterEffectsVersion);
     CHECK(automatedMasterEffectsVersion >= masterEffectsVersion);
@@ -275,6 +291,24 @@ TEST_CASE("the notes of a song from before Master had eight places are still for
         CHECK(ControlValue(static_cast<double>(filter->cutoff.value())) == value);
     }
     CHECK(has(textOf(opening.song), "\"formatVersion\": 24,")); // An older app still reads all of it.
+}
+
+TEST_CASE("each time of a delay in a note comes back as it was, and one that is not in the list becomes the nearest")
+{
+    const EffectControl& left = effectControls()[findEffectControl("delay", "left").value()];
+    for (int place = 0; place < EchoSteps::count; ++place) {
+        CAPTURE(place);
+        const Song song = songWith({.changes = {{"effect.1.delay.left", left.stored(place)}}});
+        const OpenedSong again = opened(textOf(song));
+        CHECK_FALSE(again.report.keepOriginal());
+        CHECK(automationOf(again.song) == automationOf(song));
+        CHECK(left.stored(place) == ControlValue(EchoSteps::at(place).inSteps()));
+    }
+    CHECK(has(textOf(songWith({.changes = {{"effect.1.delay.left", 3.0}}})), "\"effect.1.delay.left\": 3"));
+    CHECK_FALSE(has(textOf(songWith({.changes = {{"effect.1.delay.left", 3.0}}})), "\"effect.1.delay.left\": 3.0"));
+    const OpenedSong byHand = opened(songWithChanges(R"("effect.1.delay.left": 0.66, "effect.1.delay.right": 0.1)"));
+    CHECK(changesOf(byHand.song)
+        == ControlChanges{{"effect.1.delay.left", 2.0 / 3}, {"effect.1.delay.right", 0.25}});
 }
 
 TEST_CASE("a note calls the types of a filter as the list of effects does")

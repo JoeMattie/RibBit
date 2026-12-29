@@ -89,6 +89,15 @@ TEST_CASE("the spectrum shows the song in bars, also with less movement, and the
     }
 }
 
+TEST_CASE("the spectrum shows the song with Bass only as well")
+{
+    SpectrumRig rig;
+    rig.change(setEffect(0, Pumper{.depth = PumperDepth{0}, .bassOnly = PumperBass{100}}));
+    rig.play();
+    CHECK(rig.isLit(barOfNote));
+    CHECK_FALSE(rig.isLit(highestBar));
+}
+
 TEST_CASE("nobody works the spectrum out while the pumper is off, out of view or shows something else")
 {
     SpectrumRig rig;

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/model/StepLength.h"
 #include "core/support/Bounded.h"
 
 #include <cstdint>
@@ -25,13 +26,19 @@ using Shuffle = Bounded<struct ShuffleTag, 0, 100>;
 using Volume = Bounded<struct VolumeTag, 0, 100>;
 
 /// How long after a sound its echo comes. A step here is always a plain one, without shuffle.
-using EchoSteps = Bounded<struct EchoStepsTag, 1, 16>;
+using EchoSteps = StepLength;
 
 /// How strong each echo is compared with the one before it, in percent. Less than 100, so that echoes always die away.
 using Repeats = Bounded<struct RepeatsTag, 0, 90>;
 
 /// In hertz. An effect makes the sound above this quieter.
 using HighCut = Bounded<struct HighCutTag, 200, 20000>;
+
+/// In percent. So much of what a delay or a reverb adds goes away while somebody plays into it. It comes up in gaps.
+using DuckAmount = Bounded<struct DuckAmountTag, 0, 100>;
+
+/// In percent. How worn the tape is that the echoes of a delay come from.
+using TapeAmount = Bounded<struct TapeAmountTag, 0, 100>;
 
 /// Which version of the synth's rules an instrument was made with, so that a later change to the synth
 /// leaves old songs alone.

@@ -88,6 +88,16 @@ Number readParts(FieldReader& fields, std::string_view name, Number fallback, do
     return Number(static_cast<int>(parts));
 }
 
+StepLength readSteps(FieldReader& fields, std::string_view name, StepLength fallback)
+{
+    const JsonValue value = fields.any(name);
+    const auto number = value.number();
+    const StepLength length = number ? StepLength::nearest(*number) : fallback;
+    if (value.exists() && number != length.inSteps())
+        fields.markRepaired(name);
+    return length;
+}
+
 /// One that this app does not have counts as a new band's.
 EqBand::Slope readSlope(FieldReader& fields)
 {
@@ -482,12 +492,18 @@ Delay SongReader::readDelay(const std::string& part, JsonValue source)
     Delay delay;
     if (!source.exists())
         return delay;
-    FieldReader fields(source, {"left", "right", "repeats", "high_cut", "volume"});
-    delay.left = fields.bounded("left", delay.left);
-    delay.right = fields.bounded("right", delay.right);
+    FieldReader fields(source, {"left", "right", "repeats", "high_cut", "volume", "duck", "ping_pong", "tape"});
+    delay.left = readSteps(fields, "left", delay.left);
+    delay.right = readSteps(fields, "right", delay.right);
     delay.repeats = fields.bounded("repeats", delay.repeats);
     delay.highCut = fields.bounded("high_cut", delay.highCut);
     delay.volume = fields.bounded("volume", delay.volume);
+    if (fields.has("duck")) // A file leaves out 0%.
+        delay.duck = fields.bounded("duck", delay.duck);
+    if (fields.has("ping_pong"))
+        delay.pingPong = fields.flag("ping_pong", delay.pingPong);
+    if (fields.has("tape"))
+        delay.tape = fields.bounded("tape", delay.tape);
     notes.add(part, fields);
     return delay;
 }
@@ -497,7 +513,8 @@ Reverb SongReader::readReverb(const std::string& part, JsonValue source)
     Reverb reverb;
     if (!source.exists())
         return reverb;
-    FieldReader fields(source, {"length_ms", "gap_sync", "gap_ms", "gap_steps", "low_cut", "high_cut", "volume"});
+    FieldReader fields(
+        source, {"length_ms", "gap_sync", "gap_ms", "gap_steps", "low_cut", "high_cut", "volume", "duck"});
     reverb.length = fields.bounded("length_ms", reverb.length);
     reverb.gapSync = fields.flag("gap_sync", reverb.gapSync);
     reverb.gap = fields.bounded("gap_ms", reverb.gap);
@@ -505,6 +522,8 @@ Reverb SongReader::readReverb(const std::string& part, JsonValue source)
     reverb.lowCut = fields.bounded("low_cut", reverb.lowCut);
     reverb.highCut = fields.bounded("high_cut", reverb.highCut);
     reverb.volume = fields.bounded("volume", reverb.volume);
+    if (fields.has("duck"))
+        reverb.duck = fields.bounded("duck", reverb.duck);
     notes.add(part, fields);
     return reverb;
 }
@@ -603,8 +622,9 @@ Pumper SongReader::readPumper(const std::string& part, JsonValue source)
     Pumper pumper;
     if (!source.exists())
         return pumper;
-    FieldReader fields(
-        source, {"sync", "speed_steps", "speed_hz", "depth", "attack", "hold", "release", "shape", "shift"});
+    FieldReader fields(source,
+        {"sync", "speed_steps", "speed_hz", "depth", "attack", "hold", "release", "shape", "shift", "sidechain",
+            "bass_only"});
     pumper.sync = fields.flag("sync", pumper.sync);
     pumper.steps = fields.bounded("speed_steps", pumper.steps);
     pumper.speed = readParts(fields, "speed_hz", pumper.speed, 10);
@@ -614,6 +634,12 @@ Pumper SongReader::readPumper(const std::string& part, JsonValue source)
     pumper.release = fields.bounded("release", pumper.release);
     pumper.shape = fields.bounded("shape", pumper.shape);
     pumper.shift = fields.bounded("shift", pumper.shift);
+    if (fields.has("sidechain")) // A file leaves it out when it is off.
+        pumper.sidechain = fields.bounded("sidechain", pumper.sidechain);
+    if (const auto hertz = fields.has("bass_only")
+            ? fields.nearest("bass_only", PumperBass::lowest, PumperBass::highest)
+            : std::nullopt)
+        pumper.bassOnly = PumperBass{*hertz};
     notes.add(part, fields);
     return pumper;
 }

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "synth/mix/Duck.h"
 #include "synth/mix/HeardEffects.h"
 #include "synth/mix/SmoothGain.h"
 #include "synth/mix/StereoBlock.h"
@@ -7,6 +8,7 @@
 #include <array>
 #include <cstddef>
 #include <memory>
+#include <span>
 
 namespace iconsequence {
 
@@ -102,14 +104,20 @@ public:
     /// `stepFrames` is the length of a step now, with half speed, also while the song is stopped.
     void follow(const HeardReverb& reverb, double stepFrames);
 
-    /// Adds the reverb, and not the sound itself. `loudest` rises to its loudest sample, and changes nothing of it.
-    void addTo(StereoBlock out, StereoBlock in, float* loudest = nullptr);
+    /// Adds the reverb, and not the sound itself. `played` is for Duck::next(), and only matters with needsPlayed().
+    /// `loudest` rises to the loudest sample of the reverb, and changes nothing of it.
+    void addTo(StereoBlock out, StereoBlock in, std::span<const float> played = {}, float* loudest = nullptr);
 
-    /// Forgets everything that would still come.
+    /// Whether Duck listens. It does so also while nothing goes in and nothing sounds.
+    bool needsPlayed() const { return !duck.isOff(); }
+
+    /// Is like a new one.
     void clear();
 
     /// Whether nothing would come any more without a new sound, also not after a gap.
     bool isSilent() const { return rounds.framesKept() == 0; }
+    /// Whether the next sound would come out as from a new one.
+    bool isAtRest() const { return isSilent() && duck.isAtRest(); }
 
 private:
     /// Takes the low and the high tones away from what comes in on one side.
@@ -123,7 +131,8 @@ private:
     void set(const HeardReverb& reverb, double newGap);
     void arrive();
     int framesAtOnce();
-    void render(StereoBlock out, StereoBlock in, float* loudest);
+    void render(StereoBlock out, StereoBlock in, std::span<const float> played, float* loudest);
+    void forgetSound();
     void goRound(Sixteen& sounds, const Sixteen& comingIn);
 
     double sampleRate;
@@ -145,6 +154,7 @@ private:
     SmoothGain highShare;
     SmoothGain loudness; ///< Of what comes in, so that a long reverb is as loud as a short one.
     SmoothGain volume;
+    Duck duck;
 };
 
 /// By how many decibels a tone in this reverb gets quieter in each second. For a picture of it.

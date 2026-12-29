@@ -83,6 +83,21 @@ EffectSetting setting(const char* id, const char* name, const char* explanation,
             text};
 }
 
+// Each length has the same part of the slider.
+template <auto member>
+EffectSetting stepLength(const char* id, const char* name, const char* explanation)
+{
+    using Kind = decltype(kindWith(member));
+    return {id,
+            name,
+            explanation,
+            0,
+            StepLength::count - 1,
+            [](const Effect& effect) { return (std::get<Kind>(effect).*member).place(); },
+            [](Effect& effect, int place) { std::get<Kind>(effect).*member = StepLength::at(place); },
+            [](int place) { return stepsText(StepLength::at(place)); }};
+}
+
 // A frequency goes from its lowest to its highest in notches that sound equally large.
 template <typename Frequency>
 struct Notches {
@@ -179,20 +194,43 @@ EffectSetting duration(const char* id, const char* name, const char* explanation
 
 EffectKind delay()
 {
+    auto left = stepLength<&Delay::left>(
+        "left", "Left", "The time from a sound to its echo on the left side. Four steps are one beat");
+    left.explanationNow = [](const Effect& effect) -> juce::String {
+        return std::get<Delay>(effect).pingPong
+                   ? "The time from a sound to its first echo, which is on the left side, and from each echo on the "
+                     "right side to the next one. Four steps are one beat."
+                   : "The time from a sound to its echo on the left side. Four steps are one beat.";
+    };
+    auto right = stepLength<&Delay::right>(
+        "right", "Right", "The time from a sound to its echo on the right side. Four steps are one beat");
+    right.explanationNow = [](const Effect& effect) -> juce::String {
+        return std::get<Delay>(effect).pingPong
+                   ? "The time from each echo on the left side to the next one, which is on the right side. Four steps "
+                     "are one beat."
+                   : "The time from a sound to its echo on the right side. Four steps are one beat.";
+    };
+    const EffectButton pingPong{"ping_pong", "Ping-pong", "Ping-pong",
+                                "On, each echo jumps to the other side, and the first one is on the left. Off, each "
+                                "side has echoes of its own."};
     EffectKind result{
         "Delay",
         Delay{},
         {
-            {{setting<&Delay::left>(
-                "left", "Left", "The time from a sound to its echo on the left side. Four steps are one beat", steps)}},
-            {{setting<&Delay::right>("right", "Right",
-                                     "The time from a sound to its echo on the right side. Four steps are one beat",
-                                     steps)}},
+            {{left}},
+            {{right}, {pingPong}},
             {{setting<&Delay::repeats>("repeats", "Repeats",
                                        "How loud each echo is compared with the one before it. At 0% there is only one",
                                        percent)}},
             {{frequency<&Delay::highCut>("high_cut", "High cut",
                                          "Makes everything above this quieter, and more so with each echo")}},
+            {{setting<&Delay::tape>("tape", "Tape",
+                                    "How worn the tape is that the echoes come from. They wobble and get rounder, and "
+                                    "more so with each echo",
+                                    percent)}},
+            {{setting<&Delay::duck>(
+                "duck", "Duck", "How much the echoes step back while somebody plays. They come up in the gaps",
+                percent)}},
             {{setting<&Delay::volume>("volume", "Volume", "How loud the echoes are", percent)}},
         }};
     result.width = glassDelayWidth;
@@ -420,6 +458,44 @@ EffectRow pumperSpeed()
     return {{inSteps, inHertz}, {sync}};
 }
 
+// Off, or below one of these, which are about equally far apart for the ear. A song from elsewhere can have any other
+// one.
+constexpr std::array topsOfBass{60,  65,  70,  75,  80,  85,  90,  95,  100, 110, 120, 130, 140, 150, 160, 170, 180,
+                                190, 200, 220, 240, 260, 280, 300, 320, 340, 360, 380, 400, 420, 440, 460, 480, 500};
+
+std::optional<PumperBass> bassAt(int place)
+{
+    if (place == 0)
+        return std::nullopt;
+    return PumperBass{topsOfBass[static_cast<size_t>(place - 1)]};
+}
+
+juce::String belowOrOff(std::optional<PumperBass> bass)
+{
+    return bass ? "below " + hertzText(bass->value()) : juce::String{"Off"};
+}
+
+EffectSetting pumperBass()
+{
+    EffectSetting result{
+        "bass_only",
+        "Bass only",
+        "Only the tones below this go down in each dip",
+        0,
+        static_cast<int>(topsOfBass.size()),
+        [](const Effect& effect) {
+            const auto bass = std::get<Pumper>(effect).bassOnly;
+            if (!bass)
+                return 0;
+            const auto distance = [bass](int top) { return std::abs(top - bass->value()); };
+            return 1 + static_cast<int>(std::ranges::min_element(topsOfBass, {}, distance) - topsOfBass.begin());
+        },
+        [](Effect& effect, int place) { std::get<Pumper>(effect).bassOnly = bassAt(place); },
+        [](int place) { return belowOrOff(bassAt(place)); }};
+    result.exactText = [](const Effect& effect) { return belowOrOff(std::get<Pumper>(effect).bassOnly); };
+    return result;
+}
+
 EffectKind pumper()
 {
     EffectKind result{
@@ -432,9 +508,7 @@ EffectKind pumper()
                 "plays. At 100% there is silence",
                 percent)}},
             pumperSpeed(),
-            {{setting<&Pumper::attack>("attack", "Attack",
-                                       "How long the sound takes to go down, in percent of the time from one dip to "
-                                       "the next. Without Shift, it is down exactly on the beat",
+            {{setting<&Pumper::attack>("attack", "Attack", "How long the sound takes to go down in each dip",
                                        percent)}},
             {{setting<&Pumper::hold>(
                 "hold", "Hold", "How long the sound stays down, in percent of the time from one dip to the next",
@@ -447,10 +521,11 @@ EffectKind pumper()
                                       "How the sound comes back. At 0% most of it comes early, at 100% most of it "
                                       "comes late",
                                       percent)}},
-            {{setting<&Pumper::shift>("shift", "Shift",
-                                      "Moves each dip against the beat, in percent of the time from one dip to the "
-                                      "next. Below 0% it comes earlier",
+            {{setting<&Pumper::shift>("shift", "Shift", "How much later each dip comes. Below 0% it comes earlier",
                                       signedPercent)}},
+            {{setting<&Pumper::sidechain>("sidechain", "Sidechain",
+                                          "The track whose notes start the dips, also while muted", trackOrOff)}},
+            {{pumperBass()}},
         },
         "Tracks go through this effect"};
     result.width = stereoPumperWidth;
@@ -629,6 +704,23 @@ juce::String signedPercent(int amount)
 {
     const auto sign = amount > 0 ? juce::String{"+"} : amount < 0 ? juce::String::charToString(0x2212) : juce::String{};
     return sign + percent(std::abs(amount));
+}
+
+juce::String stepsText(StepLength length)
+{
+    const int whole = length.twelfths() / StepLength::twelfthsInStep;
+    const auto* rest = [&length] {
+        switch (length.twelfths() % StepLength::twelfthsInStep) {
+        case 3: return "¼";
+        case 4: return "⅓";
+        case 6: return "½";
+        case 8: return "⅔";
+        case 9: return "¾";
+        default: return "";
+        }
+    }();
+    return (whole > 0 ? juce::String{whole} : juce::String{}) + juce::String::fromUTF8(rest) +
+           (length <= StepLength{1} ? " step" : " steps");
 }
 
 juce::String gainText(int halfDecibels)

@@ -54,6 +54,22 @@ constexpr EffectControl ofBand(
         partsInOne};
 }
 
+template <auto member>
+constexpr EffectControl stepLength(std::string_view kind, std::string_view setting, int songVersion)
+{
+    using Kind = decltype(kindWith(member));
+    return {kind, setting, 0, StepLength::count - 1, SlideBy::jump, songVersion,
+        [](const Effect& effect) {
+            const auto* found = std::get_if<Kind>(&effect);
+            return found ? std::optional((found->*member).place()) : std::nullopt;
+        },
+        [](Effect& effect, int value) {
+            if (auto* found = std::get_if<Kind>(&effect))
+                found->*member = StepLength::at(value);
+        },
+        1, {}, true};
+}
+
 constexpr std::array<std::string_view, 2> offAndOn{"off", "on"};
 constexpr std::array<std::string_view, 3> filterTypes{"low", "band", "high"}; // As in TrackFilter::Type.
 /// As in EqBand::Type.
@@ -87,6 +103,24 @@ constexpr EffectControl ofPumper(std::string_view setting, SlideBy slides, int p
 {
     return control<member>("pumper", setting, slides, partsInOne, pumperVersion);
 }
+
+/// In hertz. 0 is Off.
+constexpr EffectControl bassOnlyOfPumper{"pumper",
+    "bass_only",
+    0,
+    PumperBass::highest,
+    SlideBy::jump,
+    pumperBassVersion,
+    [](const Effect& effect) -> std::optional<int> {
+        const auto* pumper = std::get_if<Pumper>(&effect);
+        if (pumper == nullptr)
+            return std::nullopt;
+        return pumper->bassOnly ? pumper->bassOnly->value() : 0;
+    },
+    [](Effect& effect, int hertz) {
+        if (auto* pumper = std::get_if<Pumper>(&effect))
+            pumper->bassOnly = hertz > 0 ? std::optional(PumperBass::clamped(hertz)) : std::nullopt;
+    }};
 
 template <std::size_t band, auto member, const auto& words>
 constexpr EffectControl choiceOfBand(std::string_view setting, int songVersion)
@@ -125,12 +159,15 @@ constexpr EffectControl slopeOfBand(std::string_view setting)
     return choiceOfBand<band, &EqBand::slope, slopes>(setting, eqTypesVersion);
 }
 
-constexpr std::array<EffectControl, effectControlCount> all{
+constexpr std::array all{
     choice<&Delay::isOn, offAndOn>("delay", "on"),
-    control<&Delay::left>("delay", "left", SlideBy::jump),
-    control<&Delay::right>("delay", "right", SlideBy::jump),
+    stepLength<&Delay::left>("delay", "left", automatedSettingsVersion),
+    stepLength<&Delay::right>("delay", "right", automatedSettingsVersion),
+    choice<&Delay::pingPong, offAndOn>("delay", "ping_pong", pingPongVersion),
     control<&Delay::repeats>("delay", "repeats", SlideBy::even),
     control<&Delay::highCut>("delay", "high_cut", SlideBy::octaves),
+    control<&Delay::tape>("delay", "tape", SlideBy::even, 1, tapeVersion),
+    control<&Delay::duck>("delay", "duck", SlideBy::even, 1, duckVersion),
     control<&Delay::volume>("delay", "volume", SlideBy::even),
     choice<&Reverb::isOn, offAndOn>("reverb", "on"),
     control<&Reverb::length>("reverb", "length_ms", SlideBy::even),
@@ -182,6 +219,8 @@ constexpr std::array<EffectControl, effectControlCount> all{
     control<&Compressor::attack>("compressor", "attack_ms", SlideBy::octaves),
     control<&Compressor::release>("compressor", "release_ms", SlideBy::octaves),
     control<&Compressor::gain>("compressor", "gain", SlideBy::even, 2),
+    control<&Compressor::mix>("compressor", "mix", SlideBy::even, 1, automatedSidechainVersion),
+    control<&Compressor::sidechain>("compressor", "sidechain", SlideBy::jump, 1, automatedSidechainVersion),
     choice<&TubeDrive::isOn, offAndOn>("tube_drive", "on", tubeDriveVersion),
     control<&TubeDrive::drive>("tube_drive", "drive", SlideBy::even, 1, tubeDriveVersion),
     control<&TubeDrive::tone>("tube_drive", "tone", SlideBy::even, 1, tubeDriveVersion),
@@ -196,6 +235,8 @@ constexpr std::array<EffectControl, effectControlCount> all{
     ofPumper<&Pumper::release>("release", SlideBy::even),
     ofPumper<&Pumper::shape>("shape", SlideBy::even),
     ofPumper<&Pumper::shift>("shift", SlideBy::even),
+    control<&Pumper::sidechain>("pumper", "sidechain", SlideBy::jump, 1, pumperSidechainVersion),
+    bassOnlyOfPumper,
     choice<&Gate::isOn, offAndOn>("gate", "on", gateVersion),
     control<&Gate::threshold>("gate", "threshold", SlideBy::even, 1, gateVersion),
     control<&Gate::attack>("gate", "attack_ms", SlideBy::octaves, 1, gateVersion),
@@ -224,11 +265,14 @@ constexpr std::array<EffectControl, effectControlCount> all{
     control<&Maximizer::ceiling>("maximizer", "ceiling", SlideBy::even, 2, maximizerVersion),
     control<&Maximizer::release>("maximizer", "release_ms", SlideBy::octaves, 1, maximizerVersion),
 };
+static_assert(all.size() == effectControlCount); // Two branches that each add some need the sum of both.
 
 } // namespace
 
 ControlValue EffectControl::stored(int value) const
 {
+    if (isStepLength)
+        return StepLength::at(value).inSteps();
     if (words.empty())
         return static_cast<double>(value) / partsInOne;
     return std::string(words[static_cast<std::size_t>(value)]);
@@ -241,6 +285,11 @@ std::optional<int> EffectControl::from(const ControlValue& stored) const
         return found == words.end() ? std::nullopt : std::optional(static_cast<int>(found - words.begin()));
     }
     const auto* number = std::get_if<double>(&stored);
+    if (isStepLength) {
+        const bool isInList =
+            number && *number >= StepLength::shortest().inSteps() && *number <= StepLength::longest().inSteps();
+        return isInList ? std::optional(StepLength::nearest(*number).place()) : std::nullopt;
+    }
     const double parts = number ? *number * partsInOne : 0.0;
     const bool fits = number && words.empty() && parts >= lowest && parts <= highest;
     return fits ? std::optional(static_cast<int>(std::lround(parts))) : std::nullopt;

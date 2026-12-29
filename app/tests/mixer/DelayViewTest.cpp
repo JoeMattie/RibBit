@@ -12,9 +12,24 @@ namespace {
 const std::string leftName{"effect.4.delay.left"}, rightName{"effect.4.delay.right"},
     repeatsName{"effect.4.delay.repeats"}, volumeName{"effect.4.delay.volume"};
 
+Delay with(EchoSteps left, EchoSteps right, int repeats = 30, int volume = 70)
+{
+    return {.left = left, .right = right, .repeats = Repeats{repeats}, .volume = Volume{volume}};
+}
 Delay with(int left, int right, int repeats = 30, int volume = 70)
 {
-    return {.left = EchoSteps{left}, .right = EchoSteps{right}, .repeats = Repeats{repeats}, .volume = Volume{volume}};
+    return with(EchoSteps{left}, EchoSteps{right}, repeats, volume);
+}
+
+Delay jumping(EchoSteps left, EchoSteps right, int repeats = 30, int volume = 70)
+{
+    auto delay = with(left, right, repeats, volume);
+    delay.pingPong = true;
+    return delay;
+}
+Delay jumping(int left, int right, int repeats = 30, int volume = 70)
+{
+    return jumping(EchoSteps{left}, EchoSteps{right}, repeats, volume);
 }
 
 // With a delay in FX 4.
@@ -61,13 +76,18 @@ struct EchoesOfSound {
     }
 
     // The middle of a short sound went in so many steps ago.
-    void soundWas(int stepsAgo)
+    void soundWas(int stepsAgo, LoudnessOfSides loudness = {1, 1})
     {
         constexpr int piecesInStep = 25, loud = 10, waiting = 20; // The last ones wait for sound that comes late.
         std::vector<SentPiece> all(static_cast<size_t>(piecesInStep * stepsAgo + loud / 2 + waiting), {0, 0, 0.125f});
-        std::fill_n(all.begin(), loud, SentPiece{1, 1, 0.125f});
+        std::fill_n(all.begin(), loud, SentPiece{loudness.left, loudness.right, 0.125f});
         history.clear();
         history.update(all, {}, 0, 0.125);
+    }
+    void soundGoesOn() // Without an end.
+    {
+        history.clear();
+        history.update(std::vector<SentPiece>(1000, {1, 1, 0.125f}), {}, 0, 0.125);
     }
     juce::Colour colourAt(int step, bool isLeft)
     {
@@ -139,27 +159,116 @@ TEST_CASE("the points stand at the first two echoes of each side, as tall as the
     CHECK(rig.picture().getDescription() == "Left 3 steps, Right 16 steps, Repeats 50%, Volume 64%");
     rig.change(with(1, 2));
     CHECK(rig.picture().getDescription() == "Left 1 step, Right 2 steps, Repeats 30%, Volume 70%");
+    rig.change(with(EchoSteps{1, 3}, EchoSteps{3, 2}));
+    CHECK(rig.picture().getDescription() ==
+          juce::String::fromUTF8("Left ⅓ step, Right 1½ steps, Repeats 30%, Volume 70%"));
+    CHECK(rig.at(EchoPoint::left).x == doctest::Approx(plot.xOf(1.0f / 3)));
+    CHECK(rig.at(EchoPoint::right).x == doctest::Approx(plot.xOf(1.5f)));
+    CHECK(rig.at(EchoPoint::repeatsOfRight).x == doctest::Approx(plot.xOf(3)));
 }
 
 TEST_CASE("no two points lie on each other, and each is whole in the picture, however low the echoes are")
 {
-    for (const auto& [left, right] : {std::pair{1, 1}, {2, 4}, {16, 16}})
+    using Times = std::pair<EchoSteps, EchoSteps>;
+    for (const auto& [left, right] :
+         {Times{{1, 4}, {1, 4}}, Times{{1, 2}, {2, 3}}, Times{1, 1}, Times{2, 4}, Times{16, 16}})
         for (const int volume : {0, 1, 100})
             for (const int repeats : {0, 90}) {
-                CAPTURE(left);
+                CAPTURE(left.inSteps());
                 CAPTURE(volume);
                 CAPTURE(repeats);
                 DelayRig rig{with(left, right, repeats, volume)};
-                for (const auto one : mixer::EchoPicture::allPoints) {
-                    CHECK(rig.plot().area().contains(juce::Rectangle{19.0f, 19.0f}.withCentre(rig.at(one))));
-                    for (const auto other : mixer::EchoPicture::allPoints)
-                        if (one != other)
-                            CHECK(rig.at(one).getDistanceFrom(rig.at(other)) > 12.9f); // They may touch.
-                }
+                const auto standApart = [&rig] {
+                    for (const auto one : mixer::EchoPicture::allPoints) {
+                        if (!rig.picture().isThere(one))
+                            continue;
+                        CHECK(rig.plot().area().contains(juce::Rectangle{19.0f, 19.0f}.withCentre(rig.at(one))));
+                        for (const auto other : mixer::EchoPicture::allPoints)
+                            if (one != other && rig.picture().isThere(other))
+                                CHECK(rig.at(one).getDistanceFrom(rig.at(other)) > 12.9f); // They may touch.
+                    }
+                };
+                standApart();
+                rig.change(jumping(left, right, repeats, volume));
+                standApart();
             }
 }
 
-TEST_CASE("the first echo of a side goes with the hand in whole steps, and one drag is one step to undo")
+TEST_CASE("with Ping-pong, the points stand on both sides by turns, and R at Left and Right together")
+{
+    DelayRig rig{jumping(3, 5, 50, 64)};
+    const auto plot = rig.plot();
+    CHECK(rig.at(EchoPoint::left) == juce::Point{plot.xOf(3), plot.middle() - rig.heightOf(64)});
+    CHECK(rig.at(EchoPoint::right) == juce::Point{plot.xOf(8), plot.middle() + rig.heightOf(32)});
+    CHECK(rig.at(EchoPoint::repeatsOfLeft) == juce::Point{plot.xOf(11), plot.middle() - rig.heightOf(16)});
+    CHECK(rig.at(EchoPoint::repeatsOfRight) == juce::Point{plot.xOf(16), plot.middle() + rig.heightOf(8)});
+    CHECK(rig.picture().getDescription() == "Left 3 steps, Right 5 steps, Repeats 50%, Volume 64%, Ping-pong");
+
+    rig.change(jumping(EchoSteps{1, 4}, EchoSteps{3, 2}));
+    CHECK(rig.at(EchoPoint::left).x == doctest::Approx(plot.xOf(0.25f)));
+    CHECK(rig.at(EchoPoint::right).x == doctest::Approx(plot.xOf(1.75f)));
+    CHECK(rig.at(EchoPoint::repeatsOfLeft).x == doctest::Approx(plot.xOf(2)));
+    CHECK(rig.at(EchoPoint::repeatsOfRight).x == doctest::Approx(plot.xOf(3.5f)));
+}
+
+TEST_CASE("with Ping-pong, a hand on R changes only Right, however it moves")
+{
+    const auto start = jumping(3, 4);
+    DelayRig rig{start};
+    Hand hand{rig.picture()};
+    hand.press(rig.at(EchoPoint::right));
+    hand.moveBy(slip + 2 * rig.stepWidth(), 60.0f);
+    hand.release();
+    CHECK(rig.effect() == jumping(3, 6));
+    CHECK(rig.at(EchoPoint::right).x == doctest::Approx(rig.plot().xOf(9)));
+    hand.turnWheel(rig.at(EchoPoint::right), 1);
+    CHECK(rig.effect() == jumping(3, 7));
+    hand.doubleClick(rig.at(EchoPoint::right));
+    CHECK(rig.effect() == jumping(3, 3));
+    hand.press(rig.at(EchoPoint::left)); // It takes the others along.
+    hand.moveBy(slip + rig.stepWidth(), 0.0f);
+    hand.release();
+    CHECK(rig.effect() == jumping(4, 3));
+    CHECK(rig.at(EchoPoint::right).x == doctest::Approx(rig.plot().xOf(7)));
+}
+
+TEST_CASE("with Ping-pong, the second echo of a side goes with the hand and changes only Repeats")
+{
+    for (const bool isLeft : {true, false}) {
+        CAPTURE(isLeft);
+        DelayRig rig{jumping(3, 4, 50, 100)};
+        const auto point = isLeft ? EchoPoint::repeatsOfLeft : EchoPoint::repeatsOfRight;
+        const float away = isLeft ? -1.0f : 1.0f;
+        // The third and the fourth echo of the sound. A hand takes them from 50% to 80%.
+        const auto from = rig.plot().heightOf(isLeft ? 0.25f : 0.125f);
+        const auto to = rig.plot().heightOf(isLeft ? 0.64f : 0.512f);
+        Hand hand{rig.picture()};
+        hand.press(rig.at(point));
+        hand.moveBy(0.0f, away * (slip + to - from));
+        CHECK(rig.effect() == jumping(3, 4, 80, 100));
+        CHECK(rig.at(point).y == doctest::Approx(rig.plot().middle() + away * to));
+        hand.moveBy(0.0f, away * -600);
+        CHECK(rig.effect() == jumping(3, 4, 0, 100));
+        hand.release();
+    }
+}
+
+TEST_CASE("an echo that comes after all steps of the picture has no point that a hand or a key could move")
+{
+    DelayRig rig{jumping(8, 8)};
+    CHECK(rig.picture().isThere(EchoPoint::repeatsOfRight)); // At the last step.
+    Hand hand{rig.picture()};
+    hand.press(rig.at(EchoPoint::repeatsOfRight));
+    hand.release();
+    rig.change(jumping(16, 16));
+    CHECK(rig.picture().isThere(EchoPoint::right));
+    CHECK_FALSE(rig.picture().isThere(EchoPoint::repeatsOfLeft));
+    CHECK_FALSE(rig.picture().isThere(EchoPoint::repeatsOfRight));
+    CHECK(rig.picture().keyPressed(juce::KeyPress{juce::KeyPress::upKey})); // The first point has it now.
+    CHECK(rig.effect() == jumping(16, 16, 30, 71));
+}
+
+TEST_CASE("the first echo of a side goes with the hand from one time to the next, and one drag is one step to undo")
 {
     for (const bool isLeft : {true, false}) {
         CAPTURE(isLeft);
@@ -180,12 +289,37 @@ TEST_CASE("the first echo of a side goes with the hand in whole steps, and one d
         hand.release();
         CHECK(rig.effect() == (isLeft ? with(8, 4) : with(3, 9)));
         CHECK(rig.at(point).getDistanceFrom(from.translated(rig.stepWidth() * 5, 0.0f)) < 0.1f);
-        CHECK(rig.setting(4, isLeft ? "Left" : "Right").amount() == (isLeft ? 8 : 9));
+        CHECK(rig.setting(4, isLeft ? "Left" : "Right").amount() == EchoSteps{isLeft ? 8 : 9}.place());
 
         hand.moveBy(100.0f, 50.0f); // Nobody holds it any more.
         CHECK(rig.effect() == (isLeft ? with(8, 4) : with(3, 9)));
         rig.undo();
         CHECK(rig.effect() == start);
+    }
+}
+
+TEST_CASE("a drag of the first echo stops at each time in the list, down to a quarter of a step")
+{
+    for (const bool isLeft : {true, false}) {
+        CAPTURE(isLeft);
+        DelayRig rig{with(4, 4)};
+        Hand hand{rig.picture()};
+        hand.press(rig.at(isLeft ? EchoPoint::left : EchoPoint::right));
+        hand.moveBy(-slip, 0.0f);
+        std::vector<EchoSteps> times;
+        for (float moved = 0; moved < rig.stepWidth() * 4; ++moved) {
+            hand.moveBy(-1.0f, 0.0f);
+            const auto time = isLeft ? rig.effect().left : rig.effect().right;
+            if (times.empty() || times.back() != time)
+                times.push_back(time);
+        }
+        hand.release();
+        REQUIRE(times.size() == static_cast<size_t>(EchoSteps{4}.place()) + 1);
+        CHECK(times.front() == EchoSteps{4});
+        CHECK(times.back() == EchoSteps{1, 4});
+        CHECK((isLeft ? rig.effect().right : rig.effect().left) == EchoSteps{4});
+        rig.undo();
+        CHECK(rig.effect() == with(4, 4));
     }
 }
 
@@ -280,7 +414,7 @@ TEST_CASE("whoever holds the first echo of a side reads its Volume beside its ti
     }
 }
 
-TEST_CASE("the wheel over a point changes its time by one step or Repeats by 1%, also when the point goes away from it")
+TEST_CASE("the wheel over a point brings its next time or changes Repeats by 1%, also when the point goes away from it")
 {
     DelayRig rig{with(3, 4)};
     Hand hand{rig.picture()};
@@ -289,13 +423,16 @@ TEST_CASE("the wheel over a point changes its time by one step or Repeats by 1%,
         hand.turnWheel(left, 1); // JUCE also says after each turn that the mouse has moved.
     CHECK(rig.effect() == with(8, 4));
     hand.turnWheel(left, -20);
-    CHECK(rig.effect() == with(1, 4));
+    CHECK(rig.effect() == with(EchoSteps{1, 4}, EchoSteps{4}));
+    hand.turnWheel(rig.at(EchoPoint::left), 1);
+    CHECK(rig.effect() == with(EchoSteps{1, 3}, EchoSteps{4}));
     hand.turnWheel(rig.at(EchoPoint::right), 20);
-    CHECK(rig.effect() == with(1, 16));
+    CHECK(rig.effect() == with(EchoSteps{1, 3}, EchoSteps{16}));
     hand.turnWheel(rig.at(EchoPoint::repeatsOfRight), 5);
-    CHECK(rig.effect() == with(1, 16, 35));
+    const auto last = with(EchoSteps{1, 3}, EchoSteps{16}, 35);
+    CHECK(rig.effect() == last);
     hand.turnWheel({rig.plot().xOf(24), rig.plot().middle()}, 3); // No point is there.
-    CHECK(rig.effect() == with(1, 16, 35));
+    CHECK(rig.effect() == last);
 }
 
 TEST_CASE("the wheel over one point of a view is a step to undo of its own, right after another point")
@@ -565,6 +702,52 @@ TEST_CASE("an echo lights up when the sound has come so far, and all are grey wh
     CHECK(echoes.colourAt(3, true).getSaturation() < 0.1f);
     CHECK(echoes.colourAt(3, true) == echoes.colourAt(6, true)); // Also where the sound is just now.
     CHECK(echoes.lightAt(3, true) > look::fixed::soundLeft.getPerceivedBrightness());
+}
+
+TEST_CASE("with Ping-pong, the echoes of a sound light up by turns, also when it is only on the right")
+{
+    EchoesOfSound echoes{jumping(3, 5, 80, 100)};
+    for (const auto& loudness : {LoudnessOfSides{1, 1}, LoudnessOfSides{0, 1}})
+        for (const auto& [step, isLeft] : {std::pair{3, true}, {8, false}, {11, true}, {16, false}}) {
+            CAPTURE(step);
+            echoes.soundWas(step, loudness);
+            const auto lit = echoes.lightAt(step, isLeft);
+            echoes.soundWas(step + 1, loudness);
+            CHECK(lit > echoes.lightAt(step, isLeft) + 0.05f);
+        }
+    echoes.soundWas(20);
+    CHECK(echoes.lightAt(3, false) < echoes.lightAt(3, true)); // Nothing stands on the other side.
+}
+
+TEST_CASE("an echo that Duck holds back does not light up")
+{
+    EchoesOfSound echoes{with(3, 5, 80, 100)};
+    echoes.soundWas(3);
+    const auto lit = echoes.colourAt(3, true);
+    echoes.picture.showHeldBack(1, LiveEngine::Clock::time_point{std::chrono::seconds{1}});
+    const auto heldBack = echoes.colourAt(3, true);
+    CHECK(heldBack.getPerceivedBrightness() < lit.getPerceivedBrightness() - 0.1f);
+    echoes.soundWas(20);
+    CHECK(echoes.colourAt(3, true) == heldBack);
+}
+
+TEST_CASE("what Duck lets through four times a second shines on, and what it holds back for longer goes out")
+{
+    const auto changeOfLight = [](int millisecondsHeld) { // And then it lets it through for as long.
+        EchoesOfSound echoes{with(3, 5, 80, 100)};
+        echoes.soundGoesOn();
+        LiveEngine::Clock::time_point now{std::chrono::seconds{1000}};
+        juce::Range<float> lights;
+        for (int time = 0; time < 2000; time += 25, now += std::chrono::milliseconds{25}) {
+            const bool isHeldBack = time / millisecondsHeld % 2 == 1;
+            echoes.picture.showHeldBack(isHeldBack ? 1.0f : 0.0f, now);
+            const auto light = echoes.lightAt(3, true);
+            lights = time == 0 ? juce::Range<float>{light, light} : lights.getUnionWith(light);
+        }
+        return lights.getLength();
+    };
+    CHECK(changeOfLight(125) < 0.01f);
+    CHECK(changeOfLight(500) > 0.1f);
 }
 
 TEST_CASE("the sound runs through the echoes while the song plays, and only while the large view is open")

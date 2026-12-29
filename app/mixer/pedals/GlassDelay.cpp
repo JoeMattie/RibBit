@@ -1,4 +1,5 @@
 #include "GlassDelay.h"
+#include "../EchoesOfDelay.h"
 
 #include <PedalData.h>
 
@@ -23,19 +24,56 @@ void forEachRing(float farthest, const Function& function)
         function(farthest * static_cast<float>(ring) / rings);
 }
 
-// All of them shine where nothing says how brightly each one does.
-void drawFilaments(juce::Graphics& g, const std::vector<Filament>& all, bool standUp, juce::Colour bright,
-                   juce::Colour weak, const std::vector<float>* lights)
+// How bright each filament of one side is, and in which colour.
+struct Shine {
+    juce::Colour bright, weak;
+    const std::vector<float>* lights; // Null where nothing says how brightly each one shines, so all of them do.
+
+    float lightOf(size_t echo) const
+    {
+        return lights == nullptr ? 1 : echo < lights->size() ? (*lights)[echo] : 0;
+    }
+    juce::Colour colourOf(const Filament& filament, float light) const
+    {
+        constexpr float weakest = 0.25f, inTheDark = 0.3f;
+        return weak.interpolatedWith(bright, std::max(0.0f, (filament.strength - weakest) / (1 - weakest)))
+            .withAlpha(inTheDark + (1 - inTheDark) * light);
+    }
+};
+
+// For echoes that follow each other so quickly that nobody could see one beside the other.
+void drawAsOneShape(juce::Graphics& g, const std::vector<Filament>& all, bool standUp, const Shine& shine)
 {
-    constexpr float weakest = 0.25f;
-    constexpr float inTheDark = 0.3f, leastGlow = 0.05f;
+    const float begin = all.front().x, end = all.back().x;
+    const float halfOfGap = (all[1].x - begin) / 2;
+    juce::ColourGradient colours{shine.colourOf(all.front(), shine.lightOf(0)), begin, 0,
+                                 shine.colourOf(all.back(), shine.lightOf(all.size() - 1)), end, 0, false};
+    juce::Path shape;
+    shape.startNewSubPath(begin - halfOfGap, middleOfTube);
+    for (size_t echo = 0; echo < all.size(); ++echo) {
+        const auto& each = all[echo];
+        shape.lineTo(each.x, middleOfTube + (standUp ? -each.height : each.height));
+        if (echo > 0 && echo + 1 < all.size())
+            colours.addColour((each.x - begin) / (end - begin), shine.colourOf(each, shine.lightOf(echo)));
+    }
+    shape.lineTo(end + halfOfGap, middleOfTube);
+    shape.closeSubPath();
+    g.setGradientFill(colours);
+    g.fillPath(shape);
+}
+
+void drawFilaments(juce::Graphics& g, const std::vector<Filament>& all, bool standUp, const Shine& shine)
+{
+    constexpr float leastGlow = 0.05f, leastGap = 2;
     const juce::Colour glow{0xffffc83c};
     // Where echoes follow each other quickly, thinner ones still stand apart.
     const float gap = all.size() > 1 ? all[1].x - all[0].x : tubeEnd - tubeBegin;
+    if (gap < leastGap)
+        return drawAsOneShape(g, all, standUp, shine);
     const float width = std::min(4.0f, gap * 0.7f);
     for (size_t echo = 0; echo < all.size(); ++echo) {
         const auto& each = all[echo];
-        const float light = lights == nullptr ? 1 : echo < lights->size() ? (*lights)[echo] : 0;
+        const float light = shine.lightOf(echo);
         const juce::Rectangle<float> wire{each.x - width / 2, middleOfTube - (standUp ? each.height : 0), width,
                                           each.height};
         if (light > leastGlow) {
@@ -44,34 +82,34 @@ void drawFilaments(juce::Graphics& g, const std::vector<Filament>& all, bool sta
                 g.fillRoundedRectangle(wire.expanded(wider), width / 2 + wider);
             });
         }
-        g.setColour(weak.interpolatedWith(bright, std::max(0.0f, (each.strength - weakest) / (1 - weakest)))
-                        .withAlpha(inTheDark + (1 - inTheDark) * light));
+        g.setColour(shine.colourOf(each, light));
         g.fillRoundedRectangle(wire, std::min(width, each.height) / 2);
     }
 }
 
 void drawEchoes(juce::Graphics& g, const Delay& delay, const std::optional<EchoLights>& lights)
 {
-    const auto left = filaments(delay, delay.left, tallestLeft), right = filaments(delay, delay.right, tallestRight);
-    drawFilaments(g, left, true, juce::Colour{0xffffff6e}, juce::Colour{0xffffad41}, lights ? &lights->left : nullptr);
-    drawFilaments(g, right, false, juce::Colour{0xffffffde}, juce::Colour{0xffffd682},
-                  lights ? &lights->right : nullptr);
+    drawFilaments(g, filaments(delay, true), true,
+                  {juce::Colour{0xffffff6e}, juce::Colour{0xffffad41}, lights ? &lights->left : nullptr});
+    drawFilaments(g, filaments(delay, false), false,
+                  {juce::Colour{0xffffffde}, juce::Colour{0xffffd682}, lights ? &lights->right : nullptr});
 }
 } // namespace
 
-std::vector<Filament> filaments(const Delay& delay, EchoSteps side, float tallest)
+std::vector<Filament> filaments(const Delay& delay, bool isLeft)
 {
-    const float lower = std::sqrt(static_cast<float>(delay.repeats.value()) / 100);
-    const float first = tallest * std::sqrt(static_cast<float>(delay.volume.value()) / 100);
+    constexpr float tallestLeft = 20, tallestRight = 18;
+    const float first = (isLeft ? tallestLeft : tallestRight) *
+                        std::sqrt(static_cast<float>(delay.volume.value()) / 100);
     std::vector<Filament> all;
-    float strength = 1;
-    for (int echo = 1;; ++echo) {
-        const int steps = echo * side.value();
-        const Filament next{steps, tubeBegin + static_cast<float>(steps) * perStep, first * strength, strength};
+    for (int count = 1;; ++count) {
+        const auto echo = echoOf(delay, isLeft, count);
+        const float strength = std::sqrt(shareOfFirst(delay, echo.number));
+        const Filament next{echo.steps, tubeBegin + static_cast<float>(echo.steps) * perStep, first * strength,
+                            strength};
         if (next.x > tubeEnd || next.height < shortest)
             return all;
         all.push_back(next);
-        strength *= lower;
     }
 }
 
@@ -83,7 +121,7 @@ std::shared_ptr<const PedalDesign> glassDelay()
         return design;
 
     using namespace PedalData;
-    const juce::Point middleOfSwitch{26.0f, 25.99f}, middleOfLamp{7.0f, 7.99f};
+    const juce::Point middleOfSwitch{26.0f, 25.99f}, middleOfLamp{7.0f, 7.99f}, cornerOfFace{6.0f, 4.4f};
     PedalDesign design{
         .body = PedalPicture{{delaybody_jpg, delaybody_jpgSize}, {delaybodymask_png, delaybodymask_pngSize}},
         .cap = PedalPicture{{delaycapupright_png, delaycapupright_pngSize}, juce::Point{18.0f, 17.91f}},
@@ -91,16 +129,21 @@ std::shared_ptr<const PedalDesign> glassDelay()
         .switchPressed = PedalPicture{{delayswitchpressed_png, delayswitchpressed_pngSize}, middleOfSwitch},
         .lampOn = PedalPicture{{delaylampon_png, delaylampon_pngSize}, middleOfLamp},
         .lampOff = PedalPicture{{delaylampoff_png, delaylampoff_pngSize}, middleOfLamp},
+        .buttonOn = PedalPicture{{delaypingon_png, delaypingon_pngSize}, cornerOfFace},
+        .buttonOff = PedalPicture{{delaypingoff_png, delaypingoff_pngSize}, cornerOfFace},
+        .litLetters = PedalLetters{.colour = juce::Colour{0xff281404}, .edge = juce::Colours::transparentBlack},
+        .hasBoldLitButtons = true,
         .place = {66, 6, 34, 16},
         .kind = {100, 6, 74, 16}, // It moves on when the name of the place is longer.
-        .remove = {350, 1, 36, 20},
+        .remove = {470, 1, 36, 20},
         .onField = {46, 82, 82, 46},
         .onWord = {110, 94, 18, 16},
         .footSwitch = {72, 102.49f},
         .lamp = {101, 102.49f},
+        .buttons = {{{395, 1, 66, 20}, {399, 7.4f, 58, 14}}}, // Ping-pong. The body has the chrome around it.
     };
     constexpr int fieldWidth = 60;
-    for (int x = 128; x < 428; x += fieldWidth) {
+    for (int x = 128; x < 548; x += fieldWidth) {
         const juce::Rectangle field{x, 21, fieldWidth, 99};
         const auto middle = static_cast<float>(field.getCentreX());
         design.sliders.push_back({.field = field,

@@ -133,6 +133,25 @@ TEST_CASE("a note gives a band of an EQ any type, and each sounds as if a hand h
     }
 }
 
+TEST_CASE("a note gives a compressor another track to listen to, or none, and that sounds as if a hand had done it")
+{
+    for (const int before : {0, 2}) {
+        CAPTURE(before);
+        Song song = ringingSong();
+        song.tracks[5].mute = true; // Number 6 is heard only by a compressor.
+        song.tracks[0].sends[0] = song.tracks[1].sends[0] = Volume{100};
+        song.effects[0] = song.masterEffects[0] = song.trackGroups[0].effects[0] =
+            Compressor{.threshold = CompressorThreshold{-30},
+                .ratio = CompressorRatio{40},
+                .sidechain = CompressorSidechain{before}};
+        std::vector<std::pair<std::string, ControlValue>> all;
+        for (const std::string rack : {"", "master.", "group.1."})
+            for (const double after : {6.0, 2.0 - before})
+                all.emplace_back(rack + "effect.1.compressor.sidechain", after);
+        CHECK(heardWhenChanged(song, all) == static_cast<int>(all.size()));
+    }
+}
+
 TEST_CASE("a note gives a pass of an EQ another slope, and that sounds as if a hand had done it")
 {
     using Type = EqBand::Type;

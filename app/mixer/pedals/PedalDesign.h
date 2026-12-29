@@ -84,6 +84,7 @@ struct PedalDesign {
     std::optional<PedalLetters> litLetters = {};   // If a button that is on needs others, because it is so light.
     float litWordHigher = 0;                       // By how much the word goes up with a button that is on.
     bool hasBoldButtons = false;                   // On and Sync, for example.
+    bool hasBoldLitButtons = false;                // Only while they are on.
 
     juce::Rectangle<int> place = {}, kind = {}; // The title, such as FX 1 and Delay, if a pedal has one.
     juce::Rectangle<int> remove;      // The cross.
@@ -120,7 +121,7 @@ struct PedalDesign {
     const PedalLetters& lettersOfSliders() const { return sliderLetters ? *sliderLetters : letters; }
     const PedalLetters& lettersOfSwitch() const { return switchLetters ? *switchLetters : letters; }
     const PedalLetters& lettersOfButton(bool isOn) const { return isOn && litLetters ? *litLetters : letters; }
-    juce::Font fontOfButtons() const;
+    juce::Font fontOfButtons(bool isLit = false) const;
 };
 
 // The line of an SVG file, for a name that is written by hand.
