@@ -244,6 +244,7 @@ private:
     Levels renderSlice(const PlayableSong& song, StereoBlock out, StepTimes* times, std::uint64_t lastCommand);
     bool followAutomation(const PlayableSong& song, int frameCount, bool stepHasBegun);
     std::optional<PlaceInPattern> placeSince(const Song& song, int framesAgo) const;
+    MixSettings mixToHear(const PlayableSong& song, int frameCount, bool isAutomated);
     WatchedPlaces* compressorsToShow() const;
     bool hasNotes() const { return sequencer.state() == PlayState::playing || !synth.isSilent(); }
     void releaseSounded(std::size_t firstSongEvent, int frameCount);
@@ -264,7 +265,8 @@ private:
     WatchedSends* watchedSends = nullptr;
     HeardSettings heard; ///< Only for a song with automation.
     std::uint32_t stepSeen = 0; ///< As Sequencer::stepsStarted() counts.
-    int framesSinceSlide = 0; ///< Since what slides was moved last, or could have been. It begins anew with each step.
+    int framesInStep = 0; ///< Since the step began that plays now. 0 while nothing plays.
+    int framesAhead; ///< So long before a step, effects set out for what it changes. Faders and sends are quicker.
     Metronome metronome;
     std::optional<Identity> playedSong;
     int sliceFrames; ///< So few that no more than one step starts in a slice, as StepTimes needs it.

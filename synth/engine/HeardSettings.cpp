@@ -1,5 +1,6 @@
 #include "synth/engine/HeardSettings.h"
 
+#include "core/model/Racks.h"
 #include "core/playback/SilentTracks.h"
 #include "core/playback/Timing.h"
 
@@ -31,10 +32,24 @@ std::optional<float> valueInSong(std::size_t control, const PlayableSong& song)
     return valueInSong(control, song.song(), song.instruments());
 }
 
+std::size_t indexOf(const Pattern& pattern, const PlayableSong& song)
+{
+    return static_cast<std::size_t>(&pattern - song.song().patterns.data());
+}
+
+/// When a step begins, counted from the start of the song. It needs a place.
+std::int64_t tickOf(const PlayableSong& song, const PlayPosition& position)
+{
+    return song.automation().startTickOf(*position.place) + stepStartTick(position.step, song.song().shuffle);
+}
+
 } // namespace
 
 HeardSettings::HeardSettings()
-    : changes(automated::count), slideStarts(automated::count), ways(automated::count - automated::firstOfTracks)
+    : changes(automated::count)
+    , slideStarts(automated::count)
+    , ways(automated::count - automated::firstOfTracks)
+    , comingMix(1)
 {
     sounds.reserve(InstrumentNumber::highest);
 }
@@ -115,12 +130,7 @@ void HeardSettings::takeOver(const PlayableSong& song)
         }
     }
     sounds.erase(sounds.begin() + static_cast<std::ptrdiff_t>(own.size()), sounds.end());
-    switches = song.song().tracks;
-    switchesOfGroups = song.song().trackGroups;
-    faderPlaces = fadersOf(song.song());
-    heardRack = rackOf(song.song());
-    heardGroupEffects = groupEffectsOf(song.song());
-    heardMasterEffects = chainOf(song.song().masterEffects);
+    heardMix.takeOver(song.song());
 
     for (std::size_t control = 0; changesThatHold > 0 && control < changes.size(); ++control)
         if (changes[control].holds) {
@@ -220,16 +230,63 @@ void HeardSettings::changeOnStep(const PlayableSong& song, const Sequencer& sequ
 {
     for (int row = 0; row < rowCount; ++row)
         if (const Pattern* pattern = sequencer.playingPattern(row, song.song())) {
-            const auto index = static_cast<std::size_t>(pattern - song.song().patterns.data());
             const auto& place = sequencer.position().place;
-            const std::int64_t inColumn = stepStartTick(step, song.song().shuffle);
-            for (const PreparedChange& next : song.automation().changesOn(index, step)) {
+            for (const PreparedChange& next : song.automation().changesOn(indexOf(*pattern, song), step)) {
                 const std::size_t control = next.controlIn(row);
-                const bool isEndOfSlide = place
-                    && hasSlidTo(control, next.value, song.automation().startTickOf(*place) + inColumn);
+                const bool isEndOfSlide = place && hasSlidTo(control, next.value, tickOf(song, {place, step}));
                 change(control, {next.value, isEndOfSlide}, song);
             }
         }
+}
+
+/// As beginStep() and slide() will do it.
+const HeardSettings::Mix& HeardSettings::mixOfNextStep(const PlayableSong& song, const Sequencer& sequencer)
+{
+    MixWithSwitches& next = comingMix.front();
+    next = heardMix;
+    const auto after = sequencer.stepAfter(song.song());
+    if (!after)
+        return next.mix;
+    if (after->startsAnew)
+        startComingMixAnew(song, after->position);
+    const auto patternIn = [&](int row) {
+        if (after->isInSameColumn)
+            return sequencer.playingPattern(row, song.song());
+        const auto& id = song.song().order[static_cast<std::size_t>(*after->position.place)].at(row);
+        return id ? song.song().findPattern(*id) : nullptr;
+    };
+    const std::optional<int> place = after->position.place;
+    for (int step = after->startsAnew ? 0 : after->position.step; step <= after->position.step; ++step)
+        for (int row = 0; row < rowCount; ++row)
+            if (const Pattern* pattern = patternIn(row))
+                for (const PreparedChange& coming : song.automation().changesOn(indexOf(*pattern, song), step)) {
+                    const std::size_t control = coming.controlIn(row);
+                    const bool isOnItsWay = !after->startsAnew && place
+                        && hasSlidTo(control, coming.value, tickOf(song, {place, step}));
+                    next.write(control, isOnItsWay ? changes[control].value : HeardValue{coming.value});
+                }
+    if (after->startsAnew)
+        slideComingMix(song, after->position);
+    return next.mix;
+}
+
+/// With what the song has changed up to this column.
+void HeardSettings::startComingMixAnew(const PlayableSong& song, const PlayPosition& position)
+{
+    comingMix.front().takeOver(song.song());
+    const auto controls = song.automation().controls();
+    const auto values = song.automation().valuesBefore(*position.place);
+    for (std::size_t index = 0; index < controls.size(); ++index)
+        if (!std::isnan(values[index]))
+            comingMix.front().write(controls[index], {values[index]});
+}
+
+void HeardSettings::slideComingMix(const PlayableSong& song, const PlayPosition& position)
+{
+    const auto tick = static_cast<double>(tickOf(song, position));
+    for (const std::uint32_t number : song.automation().slidesIn(*position.place))
+        if (const Slide& slide = song.automation().allSlides()[number]; slide.isUnderWay(tick))
+            comingMix.front().write(slide.control, {slide.valueAt(tick)});
 }
 
 /// Whether a slide that ends there has moved the control up to now.
@@ -272,16 +329,10 @@ void HeardSettings::change(std::size_t control, HeardValue value, const Playable
 
 void HeardSettings::write(std::size_t control, HeardValue value)
 {
-    if (control == automated::masterVolume) {
-        faderPlaces.master = placeOfFader(value.now);
-    } else if (isOfInstrument(control)) {
+    if (isOfInstrument(control))
         writeSetting(Setting::from(control), value.now);
-    } else if (control >= automated::firstOfEffects) {
-        const auto setting = automated::EffectSetting::from(control);
-        writeToEffect(heardEffectAt(static_cast<int>(setting.place)), setting.control, value);
-    } else {
-        writeToStrip(automated::StripSetting::from(control), value);
-    }
+    else
+        heardMix.write(control, value);
 }
 
 /// All oscillators hold the settings of the whole sound. One that is off has none.
@@ -294,19 +345,31 @@ void HeardSettings::writeSetting(const Setting& setting, float value)
             oscillator->set(setting.control, value);
 }
 
-HeardEffect& HeardSettings::heardEffectAt(int place)
+void HeardSettings::MixWithSwitches::takeOver(const Song& song)
 {
-    const auto index = static_cast<std::size_t>(numberInRack(place) - 1);
-    const Rack rack = rackOf(place);
-    if (const auto row = rowOfGroup(rack))
-        return heardGroupEffects[static_cast<std::size_t>(*row)][index];
-    return rack == Rack::master ? heardMasterEffects[index] : heardRack.effects[index];
+    switches = song.tracks;
+    switchesOfGroups = song.trackGroups;
+    mix = {.faders = fadersOf(song),
+        .rack = rackOf(song),
+        .groupEffects = groupEffectsOf(song),
+        .masterEffects = chainOf(song.masterEffects)};
 }
 
-void HeardSettings::writeToStrip(const automated::StripSetting& setting, HeardValue value)
+void HeardSettings::MixWithSwitches::write(std::size_t control, HeardValue value)
 {
-    const auto [isOfGroup, index, control] = setting;
-    switch (control) {
+    if (isOfInstrument(control))
+        return;
+    if (control == automated::masterVolume) {
+        mix.faders.master = placeOfFader(value.now);
+        return;
+    }
+    if (control >= automated::firstOfEffects) {
+        const auto setting = automated::EffectSetting::from(control);
+        writeToEffect(effectAt(static_cast<int>(setting.place)), setting.control, value);
+        return;
+    }
+    const auto [isOfGroup, index, ofStrip] = automated::StripSetting::from(control);
+    switch (ofStrip) {
     case TrackControl::mute:
         (isOfGroup ? switchesOfGroups[index].mute : switches[index].mute) = value.now != 0;
         break;
@@ -314,13 +377,22 @@ void HeardSettings::writeToStrip(const automated::StripSetting& setting, HeardVa
         (isOfGroup ? switchesOfGroups[index].solo : switches[index].solo) = value.now != 0;
         break;
     case TrackControl::volume:
-        (isOfGroup ? faderPlaces.groups[index] : faderPlaces.tracks[index]) = placeOfFader(value.now);
+        (isOfGroup ? mix.faders.groups[index] : mix.faders.tracks[index]) = placeOfFader(value.now);
         return;
     default:
-        heardRack.sends[index][automated::placeOf(control)] = value;
+        mix.rack.sends[index][automated::placeOf(ofStrip)] = value;
         return;
     }
-    faderPlaces.isSilent = silentTracks(switches, switchesOfGroups);
+    mix.faders.isSilent = silentTracks(switches, switchesOfGroups);
+}
+
+HeardEffect& HeardSettings::MixWithSwitches::effectAt(int place)
+{
+    const auto index = static_cast<std::size_t>(numberInRack(place) - 1);
+    const Rack rack = rackOf(place);
+    if (const auto row = rowOfGroup(rack))
+        return mix.groupEffects[static_cast<std::size_t>(*row)][index];
+    return rack == Rack::master ? mix.masterEffects[index] : mix.rack.effects[index];
 }
 
 bool HeardSettings::hasOtherWave(std::size_t instrument, std::size_t oscillator) const

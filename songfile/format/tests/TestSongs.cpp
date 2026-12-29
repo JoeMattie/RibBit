@@ -286,6 +286,14 @@ void fillAtRandom(Dice& dice, std::span<Effect> effects)
                 .hold = GateHold(dice.from(GateHold::lowest, GateHold::highest)),
                 .release = GateRelease(dice.from(GateRelease::lowest, GateRelease::highest)),
                 .isOn = dice.oneIn(2)};
+        else if (dice.oneIn(2))
+            effect = Tremolo{.sync = dice.oneIn(2),
+                .steps = TremoloSteps(dice.from(TremoloSteps::lowest, TremoloSteps::highest)),
+                .speed = TremoloSpeed(dice.from(TremoloSpeed::lowest, TremoloSpeed::highest)),
+                .depth = TremoloDepth(dice.from(TremoloDepth::lowest, TremoloDepth::highest)),
+                .shape = TremoloShape(dice.from(TremoloShape::lowest, TremoloShape::highest)),
+                .stereo = TremoloStereo(dice.from(TremoloStereo::lowest, TremoloStereo::highest)),
+                .isOn = dice.oneIn(2)};
         else
             effect = Delay{.left = EchoSteps(dice.from(EchoSteps::lowest, EchoSteps::highest)),
                 .right = EchoSteps(dice.from(EchoSteps::lowest, EchoSteps::highest)),
@@ -618,6 +626,20 @@ std::string songWithGate()
         "attack_ms": 45,
         "hold_ms": 123,
         "release_ms": 678
+      })");
+}
+
+std::string songWithTremolo()
+{
+    return songWithEffect(tremoloVersion, R"("kind": "tremolo",
+      "on": false,
+      "settings": {
+        "sync": false,
+        "speed_steps": 3,
+        "speed_hz": 4.7,
+        "depth": 85,
+        "shape": 23,
+        "stereo": 45
       })");
 }
 

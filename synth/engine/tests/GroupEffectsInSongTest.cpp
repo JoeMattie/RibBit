@@ -152,6 +152,7 @@ TEST_CASE("effects of four tracks sound exactly as on Master when nothing else p
         effects = {Compressor{.threshold = CompressorThreshold{-36}}, TubeDrive{.drive = TubeDriveAmount{80}}};
     }
     SUBCASE("a pumper with a gate") { effects = {Pumper{}, Gate{.threshold = GateThreshold{-50}}}; }
+    SUBCASE("a tremolo") { effects = {Tremolo{.steps = TremoloSteps{3}}}; }
     SUBCASE("two maximizers") { effects = {Maximizer{}, NoEffect{}, NoEffect{}, calm}; }
     const Song dry = onlyRow(drySong(), 2);
     Song onMaster = dry;
@@ -159,6 +160,34 @@ TEST_CASE("effects of four tracks sound exactly as on Master when nothing else p
     const std::vector<float> expected = soundOf(onMaster);
     REQUIRE(difference(expected, soundOf(dry)) > 0.001f);
     CHECK(soundOf(withGroup(dry, 2, effects)) == expected);
+}
+
+TEST_CASE("a tremolo or a pumper on four tracks goes by the song exactly as one that each of the four goes through")
+{
+    Tremolo tremolo{.steps = TremoloSteps{3}, .depth = TremoloDepth{100}};
+    Effect effect;
+    SUBCASE("a tremolo with Sync") { effect = tremolo; }
+    SUBCASE("a tremolo without Sync")
+    {
+        tremolo.sync = false;
+        effect = tremolo;
+    }
+    SUBCASE("a pumper") { effect = Pumper{.steps = PumperSteps{3}, .depth = PumperDepth{100}}; }
+    Song dry = drySong();
+    dry.tempo = Tempo{Tempo::highest}; // Many steps begin within a block.
+    dry.shuffle = Shuffle{Shuffle::highest};
+    Song inRack = dry;
+    inRack.effects[0] = effect;
+    for (std::size_t track = 4; track < 8; ++track)
+        inRack.tracks[track].sends[0] = Volume{100};
+    const auto soundInLargeBlocks = [](const Song& song) {
+        Playing playing(song);
+        playing.play();
+        return playing.record(6 * step, 4096);
+    };
+    const std::vector<float> expected = soundInLargeBlocks(inRack);
+    REQUIRE(difference(expected, soundInLargeBlocks(dry)) > 0.001f);
+    CHECK(difference(soundInLargeBlocks(withGroup(dry, 1, {effect})), expected) <= rounding);
 }
 
 TEST_CASE("the effects of four tracks leave all other tracks as they are, and what these four send")
@@ -309,6 +338,25 @@ TEST_CASE("blocks of any size give the same sound with effects of four tracks")
     CHECK(inBlocks({4096}) == expected);
 }
 
+TEST_CASE("a tremolo that comes to four tracks while they play is on time at the next step, in blocks of any size")
+{
+    Song song = drySong();
+    song.tempo = Tempo{Tempo::highest};
+    song.shuffle = Shuffle{Shuffle::highest}; // So no two steps that follow each other take the same time.
+    const Song changed = withGroup(song, 1, {Tremolo{.steps = TremoloSteps{1}, .depth = TremoloDepth{100}}});
+    for (int before = 1000; before < 6000; before += 300) { // One of them is just before a step.
+        CAPTURE(before);
+        const auto soundIn = [&](int framesInBlock) {
+            Playing playing(song);
+            playing.play();
+            playing.record(before);
+            playing.change(changed);
+            return playing.record(1500, framesInBlock);
+        };
+        CHECK(soundIn(4096) == soundIn(37));
+    }
+}
+
 TEST_CASE("a new Play ends the echoes of four tracks with a fade, also while they wait for a maximizer")
 {
     Song song = withGroup(drySong(), 0, {Delay{.volume = Volume{100}}});
@@ -428,6 +476,35 @@ TEST_CASE("the player rests after another song has been opened, with and without
         }
 }
 
+TEST_CASE("a note rings on when two songs are opened, also when the first of them is at volume 0 and squashes it")
+{
+    Song ringing = songWithFourPatterns();
+    ringing.instruments[0].controls = {{"release", 2000.0}};
+    slotIn(ringing, 0, {0, 0}) = Note{};
+    Song silent = songWithFourPatterns();
+    const ChainPlaces effects{Compressor{.threshold = CompressorThreshold{-36}}, onlyHigh};
+    SUBCASE("four tracks")
+    {
+        silent.trackGroups[0].volume = Volume{0};
+        silent.trackGroups[0].effects = effects;
+    }
+    SUBCASE("Master")
+    {
+        silent.masterVolume = Volume{0};
+        silent.masterEffects = effects;
+    }
+    Playing playing(ringing);
+    playing.play();
+    const float loudest = loudestSample(playing.record(step + 480));
+    playing.player->stop();
+    playing.change(silent);
+    playing.record(1920);
+    playing.change(songWithFourPatterns());
+    const std::vector<float> sound = playing.record(4 * step);
+    CHECK(std::ranges::all_of(sound, [&](float sample) { return std::abs(sample) <= loudest; }));
+    CHECK(loudestSample(sound) > 0.01f * loudest);
+}
+
 TEST_CASE("the effects of four tracks can change while automation notes play")
 {
     Song song = quietSong();
@@ -436,7 +513,19 @@ TEST_CASE("the effects of four tracks can change while automation notes play")
     CHECK(soundOf(changed) != soundOf(song));
     Song byHand = changed;
     byHand.patterns[0].automation.clear();
-    CHECK(soundOf(changed, step) == soundOf(byHand, step));
+    constexpr int until = step - step / 5; // Then the volume of Master sets out, to be there on its step.
+    CHECK(soundOf(changed, until) == soundOf(byHand, until));
+}
+
+TEST_CASE("a song sounds the same with automation notes that change nothing, up to each of their steps")
+{
+    Song song = withGroup(quietSong(), 1, {onlyHigh, Compressor{.threshold = CompressorThreshold{-30}}});
+    song.masterEffects = {TubeDrive{}};
+    REQUIRE(soundOf(song) != soundOf(withGroup(song, 1, {})));
+    Song automated = song;
+    for (const int at : {0, 1, 3, 4})
+        automated.patterns[0].automation[{1, at}].changes = {{"master.volume", double(song.masterVolume.value())}};
+    CHECK(soundOf(automated) == soundOf(song));
 }
 
 TEST_CASE("a delay of four tracks has its memory, whatever comes first")

@@ -169,6 +169,9 @@ TEST_CASE("a song whose notes change sends or effects gets the number of that, s
     CHECK(automatedBandsVersion > automatedSwitchesVersion);
     CHECK(tubeDriveVersion > automatedBandsVersion);
     CHECK(songFile.version >= tubeDriveVersion);
+    CHECK(automatedBandTypesVersion > automatedBandsVersion);
+    CHECK(songFile.version >= automatedBandTypesVersion);
+    CHECK(automatedBandTypesVersion == trackGroupsVersion); // They came with the same release.
     const auto numberOf = [](const std::string& control, const ControlValue& value) {
         const std::string text = textOf(songWith({.changes = {{"track.1.volume", 5.0}, {control, value}}}));
         const std::string field = "\"formatVersion\": ";
@@ -184,18 +187,23 @@ TEST_CASE("a song whose notes change sends or effects gets the number of that, s
         CAPTURE(control.setting);
         std::string name = "effect.8." + std::string(control.kind) + "." + std::string(control.setting);
         const int numberOfAmount = control.kind == "eq" ? automatedBandsVersion : automatedSettingsVersion;
-        int wanted = control.words.empty() ? numberOfAmount : automatedSwitchesVersion;
+        const int numberOfWord = control.kind == "eq" && control.setting != "on" ? automatedBandTypesVersion
+                                                                                 : automatedSwitchesVersion;
+        int wanted = control.words.empty() ? numberOfAmount : numberOfWord;
         if (control.kind == "pumper")
             wanted = pumperVersion;
         if (control.kind == "tube_drive")
             wanted = tubeDriveVersion;
         if (control.kind == "gate")
             wanted = gateVersion;
+        if (control.kind == "tremolo")
+            wanted = tremoloVersion;
         if (control.kind == "maximizer")
             wanted = maximizerVersion;
         CHECK(numberOf(name, control.stored(control.highest)) == wanted);
         name.replace(name.find('8'), 1, "4");
-        CHECK(numberOf("master." + name, control.stored(control.highest)) == automatedMasterEffectsVersion);
+        CHECK(numberOf("master." + name, control.stored(control.highest))
+            == std::max(automatedMasterEffectsVersion, wanted));
         CHECK(numberOf("group.4." + name, control.stored(control.highest)) == groupEffectsVersion);
         CHECK(numberOf("own_group." + name, control.stored(control.highest)) == groupEffectsVersion);
     }
@@ -204,6 +212,7 @@ TEST_CASE("a song whose notes change sends or effects gets the number of that, s
     CHECK(automatedMasterEffectsVersion >= masterEffectsVersion);
     CHECK(automatedMasterEffectsVersion >= maximizerVersion);
     CHECK(numberOf("effect.8.eq.band.6.gain", UnknownValue{"5"}) == automationVersion);
+    CHECK(numberOf("effect.8.eq.band.2.type", std::string("pass")) == automationVersion);
     CHECK(numberOf("effect.8.chorus.depth", UnknownValue{"5"}) == automationVersion);
     CHECK(numberOf("master.effect.4.chorus.depth", UnknownValue{"5"}) == automationVersion);
     CHECK(numberOf("group.4.effect.4.chorus.depth", UnknownValue{"5"}) == automationVersion);
@@ -212,11 +221,15 @@ TEST_CASE("a song whose notes change sends or effects gets the number of that, s
     CHECK(numberOf("master.send_1", UnknownValue{"5"}) == automationVersion);
 }
 
-TEST_CASE("a note calls the types of the filter as the list of effects does")
+TEST_CASE("a note calls the types of a filter and of a band as the list of effects does")
 {
     const EffectControl& type = effectControls()[findEffectControl("filter", "type").value()];
     for (const auto each : {TrackFilter::Type::low, TrackFilter::Type::band, TrackFilter::Type::high})
         CHECK(type.stored(static_cast<int>(each)) == ControlValue(std::string(nameInFile(each))));
+    for (const auto* setting : {"band.1.type", "band.5.type"})
+        for (const auto each : {EqBand::Type::bell, EqBand::Type::shelf, EqBand::Type::pass})
+            CHECK(effectControls()[findEffectControl("eq", setting).value()].stored(static_cast<int>(each))
+                == ControlValue(std::string(nameInFile(each))));
 }
 
 TEST_CASE("songs with random automation come back with every value the same")
@@ -321,6 +334,8 @@ TEST_CASE("wrong values are moved into range, and a change that makes no sense i
              {R"("effect.3.eq.band.2.gain": "bell")", {}},
              {R"("effect.3.gate.threshold": -60.6)", {{"effect.3.gate.threshold", -60.0}}},
              {R"("effect.3.gate.hold_ms": 5)", {{"effect.3.gate.hold_ms", 10.0}}},
+             {R"("effect.3.tremolo.speed_hz": 20.6)", {{"effect.3.tremolo.speed_hz", 20.0}}},
+             {R"("effect.3.tremolo.stereo": -1)", {{"effect.3.tremolo.stereo", 0.0}}},
              {R"("effect.3.delay.left": "2_steps")", {}},
              {R"("effect.3.filter.on": 1)", {}},
              {R"("instrument.1.cutoff": "loud")", {}},

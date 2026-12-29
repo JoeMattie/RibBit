@@ -60,6 +60,7 @@ MeterPlaces metersOf(const Levels& levels)
 
 Mixer::Mixer(double sampleRate, int mostFrames, Limiting limiting)
     : gainFrames(static_cast<int>(gainSeconds * sampleRate))
+    , quickFrames(shortFadeFrames(sampleRate))
     , effects(sampleRate, mostFrames)
     , groups(sampleRate, mostFrames)
     , masterEffects(sampleRate, mostFrames, Limiter::ceiling)
@@ -190,13 +191,14 @@ Levels Mixer::mix(const MixSettings& settings,
     StereoBlock out,
     const MetronomeClick& click)
 {
-    const auto follow = [this](SmoothGain& gain, float target, bool jumps, float open = 1) {
+    const int framesOfFaders = settings.fadersAreQuick ? quickFrames : gainFrames;
+    const auto follow = [framesOfFaders](SmoothGain& gain, float target, bool jumps, float open = 1) {
         if (jumps)
             gain.jumpTo(target);
         else if (std::abs(target - gain.target()) < open * smallMove)
             gain.followTo(target, framesPerSlide);
         else
-            gain.moveTo(target, gainFrames);
+            gain.moveTo(target, framesOfFaders);
     };
 
     const FaderPlaces& faders = settings.faders;
@@ -213,6 +215,7 @@ Levels Mixer::mix(const MixSettings& settings,
         earlier,
         settings.rack,
         settings.place,
+        settings.stepFrames,
         settings.onScreen.sound,
         settings.onScreen.compressors,
         settings.onScreen.compressor);
