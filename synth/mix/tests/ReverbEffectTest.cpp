@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <iterator>
 #include <numbers>
 #include <random>
 #include <span>
@@ -306,6 +307,52 @@ TEST_CASE("high tones end sooner than low ones")
     };
     CHECK(lossIn(300) < 26);
     CHECK(lossIn(4000) > 28);
+}
+
+TEST_CASE("it says how fast a tone ends, as it is in the sound")
+{
+    constexpr double played = 0.5; // In seconds, like all that follows.
+    constexpr double begin = 0.05;
+    constexpr double piece = 0.1;
+    // One tone alone gets louder and quieter in a room. Many beside each other end evenly.
+    const auto tonesAround = [](double hertz) {
+        constexpr int count = 24;
+        Sound sum = silent(played);
+        for (int number = 0; number < count; ++number) {
+            const double away = 0.1 * (number / (count - 1.0) - 0.5);
+            const Sound one = tone(hertz * (1 + away), played, 1.0f / count);
+            for (std::size_t frame = 0; frame < sum.left.size(); ++frame) {
+                sum.left[frame] += one.left[frame];
+                sum.right[frame] += one.right[frame];
+            }
+        }
+        return sum;
+    };
+    for (const double hertz : {250.0, 1200.0, 3500.0, 7000.0}) {
+        const Sound sound = tonesAround(hertz);
+        for (const int length : {500, 1800, 5000})
+            for (const int highCut : {2000, 6300}) {
+                CAPTURE(hertz);
+                CAPTURE(length);
+                CAPTURE(highCut);
+                Reverb reverb = plain;
+                reverb.length = ReverbLength{length};
+                reverb.highCut = HighCut{highCut};
+                const double said = decibelsLostPerSecond(reverb, hertz, sampleRate);
+                const double apart = std::min(length / 1000.0, 40 / said) / 2; // While it is loud enough.
+                Sound withEnd = sound;
+                withEnd.append(silent(begin + apart + 2 * piece));
+                const Sound heard = reverbOf(reverb, std::move(withEnd));
+                const auto levelAt = [&](double seconds) { // Of both sides together.
+                    const double from = played + seconds;
+                    std::vector<float> both;
+                    for (const auto& side : {heard.left, heard.right})
+                        std::ranges::copy(between(side, from, from + piece), std::back_inserter(both));
+                    return level(both);
+                };
+                CHECK((levelAt(begin) - levelAt(begin + apart)) / apart == doctest::Approx(said).epsilon(0.2));
+            }
+    }
 }
 
 TEST_CASE("a sound on one side comes back on both, and the two sides are different")

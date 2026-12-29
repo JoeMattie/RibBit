@@ -5,6 +5,7 @@
 #include "../TimeGoesBy.h"
 #include "../controls/Rig.h"
 #include "core/playback/SilentTracks.h"
+#include "look/SilentTrackText.h"
 #include "mixer/MixerPanel.h"
 
 namespace iconsequence::test {
@@ -28,7 +29,12 @@ struct MixerRig : Rig {
     // The track counts from 1, as on screen. The name is "mute" or "solo".
     juce::TextButton& button(int number, const juce::String& name)
     {
-        return find<juce::TextButton>(board(), "Track " + juce::String(number) + " " + name);
+        return button("Track " + juce::String(number), name);
+    }
+    // The strip is one of a track or of four tracks together, such as "Tracks 5-8".
+    juce::TextButton& button(const juce::String& strip, const juce::String& name)
+    {
+        return find<juce::TextButton>(board(), strip + " " + name);
     }
 
     // The sign for a silent track, whether or not it can be seen. The track counts from 1.
@@ -71,6 +77,10 @@ struct MixerRig : Rig {
     }
 
     const TrackSettings& settings(int index) const { return app.editor.song().tracks[static_cast<std::size_t>(index)]; }
+    const TrackGroupSettings& group(int row) const
+    {
+        return app.editor.song().trackGroups[static_cast<std::size_t>(row)];
+    }
     int track(int index) const { return settings(index).volume.value(); }
     int master() const { return app.editor.song().masterVolume.value(); }
 
@@ -94,6 +104,14 @@ struct MixerRig : Rig {
             CHECK(button(index + 1, "solo").getToggleState() == settings(index).solo);
             CHECK(sign(index + 1).isVisible() ==
                   silentTracks(app.editor.song())[static_cast<std::size_t>(index)]);
+        }
+        for (int row = 0; row < rowCount; ++row) {
+            const auto name = "Tracks " + look::tracksInRow(row);
+            CAPTURE(name);
+            CHECK(fader(name).volume() == group(row).volume);
+            CHECK(number(name).getText() == juce::String(group(row).volume.value()) + "%");
+            CHECK(button(name, "mute").getToggleState() == group(row).mute);
+            CHECK(button(name, "solo").getToggleState() == group(row).solo);
         }
         CHECK(fader("Master").volume().value() == master());
         CHECK(number("Master").getText() == juce::String(master()) + "%");

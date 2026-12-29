@@ -397,6 +397,46 @@ TEST_CASE("an effect of Master has presets, too, and those in the rack stay as t
     CHECK(rig.preset() == "Punch");
 }
 
+TEST_CASE("the buttons of the racks stand beside the list, and each of them leads back to the effects")
+{
+    PresetPage rig;
+    rig.openList();
+    const auto& ofMaster = find(rig.page, "Master rack");
+    REQUIRE(ofMaster.isShowing());
+    CHECK_FALSE(rig.page.getLocalArea(&ofMaster, ofMaster.getLocalBounds())
+                    .intersects(rig.page.getLocalArea(&rig.list(), rig.list().getLocalBounds())));
+    SUBCASE("another rack")
+    {
+        rig.press("Master rack");
+        CHECK(rig.shown() == "Master 1 empty");
+    }
+    SUBCASE("the same rack")
+    {
+        rig.press("FX 1-8 rack");
+        CHECK(rig.shown() == "FX 5 Pumper");
+    }
+    CHECK_FALSE(rig.isListOpen());
+    CHECK(rig.shelf().isVisible());
+}
+
+TEST_CASE("another song that comes into view leaves the presets of the one before as they were")
+{
+    PresetPage rig;
+    rig.moveSlider("FX 5 Pumper Depth");
+    REQUIRE(rig.preset() == "On every beat (changed)");
+    const auto first = rig.app.editor.song();
+    auto other = first;
+    other.identity = Identity{};
+    other.effects[4] = defaultPreset(Pumper{}, "Fast").settings;
+    rig.openList();
+    REQUIRE(rig.workspace.openSong(other).ok());
+    rig.settle();
+    CHECK(rig.shown() == "FX 1 Delay");
+    REQUIRE(rig.workspace.openSong(first).ok());
+    rig.settle();
+    CHECK(rig.preset() == "On every beat (changed)");
+}
+
 TEST_CASE("beside the large picture of an EQ, the list takes only the place of its settings")
 {
     PresetPage rig;
