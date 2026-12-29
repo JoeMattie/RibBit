@@ -7,6 +7,7 @@
 #include <doctest/doctest.h>
 
 #include <algorithm>
+#include <array>
 #include <climits>
 #include <cstdint>
 #include <functional>
@@ -878,6 +879,38 @@ TEST_CASE("mute and solo are set for each track by itself, and each is one undo 
     }
 }
 
+TEST_CASE("volume, mute and solo of four tracks leave those of each track alone, and one drag is one undo step")
+{
+    Editor editor;
+    const Song before = editor.song();
+    CHECK(before.trackGroups == std::array<TrackGroupSettings, rowCount>{});
+    CHECK(before.trackGroups[0].volume == Volume{100});
+    editor.beginGroup();
+    for (int percent = 99; percent >= 40; --percent)
+        REQUIRE(editor.apply(setTrackGroupVolume(1, Volume{percent})).ok());
+    editor.endGroup();
+    REQUIRE(editor.apply(setTrackGroupMuted(1, true)).ok());
+    REQUIRE(editor.apply(setTrackGroupSolo(3, true)).ok());
+    CHECK(editor.song().tracks == before.tracks);
+    CHECK(editor.song().trackGroups
+        == std::array<TrackGroupSettings, rowCount>{{{}, {.volume = Volume{40}, .mute = true}, {}, {.solo = true}}});
+
+    CHECK(editor.undo()->label == "Solo");
+    CHECK(editor.undo()->label == "Mute");
+    CHECK(editor.song().trackGroups[1].volume == Volume{40});
+    CHECK(editor.undo()->label == "Volume of four tracks");
+    CHECK(editor.song() == before);
+    CHECK_FALSE(editor.canUndo());
+    editor.redo();
+    CHECK(editor.song().trackGroups[1].volume == Volume{40});
+
+    for (const int noRow : {-1, rowCount}) {
+        CHECK_FALSE(editor.check(setTrackGroupVolume(noRow, Volume{50})).ok());
+        CHECK_FALSE(editor.check(setTrackGroupMuted(noRow, true)).ok());
+        CHECK_FALSE(editor.check(setTrackGroupSolo(noRow, true)).ok());
+    }
+}
+
 TEST_CASE("a new song has a delay in FX 1 that no track sends to")
 {
     const Song song = makeNewSong();
@@ -966,5 +999,31 @@ TEST_CASE("each effect on Master is set and switched by itself, and Undo brings 
     for (const int noPlace : {-1, chainPlaceCount}) {
         CHECK_FALSE(editor.check(setMasterEffect(noPlace, NoEffect{})).ok());
         CHECK_FALSE(editor.check(switchMasterEffect(noPlace, true)).ok());
+    }
+}
+
+TEST_CASE("one command sets the effect in a place of any rack, and one switches it")
+{
+    const auto afterBoth = [](const Command& put, const Command& turnOff) {
+        Editor editor;
+        REQUIRE(editor.apply(put).ok());
+        REQUIRE(editor.apply(turnOff).ok());
+        return editor.song();
+    };
+    for (int place = 0; place < effectPlaceCount; ++place)
+        CHECK(afterBoth(setEffectAt(place, Eq{}), switchEffectAt(place, false))
+              == afterBoth(setEffect(place, Eq{}), switchEffect(place, false)));
+    for (int place = 0; place < chainPlaceCount; ++place)
+        CHECK(afterBoth(setEffectAt(effectPlaceCount + place, Eq{}), switchEffectAt(effectPlaceCount + place, false))
+              == afterBoth(setMasterEffect(place, Eq{}), switchMasterEffect(place, false)));
+
+    const Editor editor;
+    for (int place = 0; place < allEffectPlaceCount; ++place) {
+        CAPTURE(place);
+        CHECK(editor.check(setEffectAt(place, Maximizer{})).ok() == (place >= effectPlaceCount));
+    }
+    for (const int noPlace : {-1, allEffectPlaceCount}) {
+        CHECK_FALSE(editor.check(setEffectAt(noPlace, NoEffect{})).ok());
+        CHECK_FALSE(editor.check(switchEffectAt(noPlace, true)).ok());
     }
 }

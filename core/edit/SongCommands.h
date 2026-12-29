@@ -21,13 +21,19 @@ Command setMuted(int track, bool isMuted);
 /// More than one track can be on solo.
 Command setSolo(int track, bool isSolo);
 Command setMasterVolume(Volume volume);
+/// For four tracks together, those of the row of patterns with this number. Rows count from 0.
+Command setTrackGroupVolume(int row, Volume volume);
+Command setTrackGroupMuted(int row, bool isMuted);
+Command setTrackGroupSolo(int row, bool isSolo);
 /// Places in the rack count from 0.
 Command setSend(int track, int place, Volume amount);
-/// Not for one that isOnlyForMaster().
 Command setEffect(int place, Effect effect);
 /// Leaves its settings alone. There must be an effect in this place.
 Command switchEffect(int place, bool isOn);
-/// The same for the places of Song::masterEffects.
+/// The same for a place of any rack, as Racks.h counts them. The effect has to be one that canStandIn() there.
+Command setEffectAt(int place, Effect effect);
+Command switchEffectAt(int place, bool isOn);
+/// The same for the places of Song::masterEffects, from 0.
 Command setMasterEffect(int place, Effect effect);
 Command switchMasterEffect(int place, bool isOn);
 

@@ -50,9 +50,9 @@ void TubeDriveEffect::letThrough(const TrackBlocks& tracks)
     });
 }
 
-void TubeDriveEffect::turnDown(float gain)
+void TubeDriveEffect::turnDown(const std::array<float, trackCount>& gains)
 {
-    way.turnDown(gain);
+    way.turnDown(gains);
 }
 
 bool TubeDriveEffect::isAnyUsed() const

@@ -2,6 +2,7 @@
 
 #include "core/model/EffectControls.h"
 
+#include <algorithm>
 #include <string_view>
 
 namespace iconsequence {
@@ -59,10 +60,13 @@ inline constexpr int soundOriginVersion = 22;
 inline constexpr int masterEffectsVersion = 22;
 /// Of a song in which an automation note changes one of these. They came together.
 inline constexpr int automatedMasterEffectsVersion = 22;
+/// Of a song in which the volume, MUTE or SOLO of four tracks together is not as in a new one. A tremolo came with it.
+inline constexpr int trackGroupsVersion = 23;
 
 /// Version 2 of a song has patterns of a few tracks that play together, and says how many rows, tracks and steps there
 /// are.
-inline constexpr FileKind songFile{".rib", "pattern-song", "song", tremoloVersion, 2, 3, 4, 7, 8, 10, 13, 2};
+inline constexpr FileKind songFile{
+    ".rib", "pattern-song", "song", std::max(trackGroupsVersion, tremoloVersion), 2, 3, 4, 7, 8, 10, 13, 2};
 inline constexpr FileKind soundFile{".bit", "pattern-sound", "sound", 7, 1, 2, 3, 4, 5, 6, 7, 1};
 
 } // namespace iconsequence
