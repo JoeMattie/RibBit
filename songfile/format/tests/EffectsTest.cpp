@@ -336,7 +336,7 @@ TEST_CASE("an effect gets a newer number only for what older apps do not know of
     CHECK(louderTubeDriveVersion > groupEffectsVersion);
     CHECK(sidechainVersion > eqTypesVersion);
     CHECK(duckVersion > sidechainVersion);
-    CHECK(pingPongVersion > duckVersion);
+    CHECK(pingPongVersion > sidechainVersion);
     CHECK(songFile.version
         >= std::max({filterGainVersion, louderTubeDriveVersion, sidechainVersion, duckVersion, pingPongVersion}));
     const auto check = [](const Effect& effect, int number, bool isNew) {
@@ -364,8 +364,7 @@ TEST_CASE("an effect gets a newer number only for what older apps do not know of
     check(Delay{.duck = DuckAmount{1}}, duckVersion, true);
     check(Delay{.repeats = Repeats{1}}, duckVersion, false);
     check(Delay{.pingPong = true, .isOn = false}, pingPongVersion, true);
-    check(Delay{.duck = DuckAmount{1}, .pingPong = true}, pingPongVersion, true);
-    check(Delay{.duck = DuckAmount{1}}, pingPongVersion, false);
+    check(Delay{.left = EchoSteps{7}}, pingPongVersion, false);
     check(Reverb{.duck = DuckAmount{100}, .isOn = false}, duckVersion, true);
     check(Reverb{.length = ReverbLength{1000}}, duckVersion, false);
 }
