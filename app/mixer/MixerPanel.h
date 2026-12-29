@@ -28,7 +28,8 @@ namespace iconsequence {
 // presets for it takes the place of the settings. It also shows where a preset goes that is being saved.
 //
 // An effect can have a large view. It takes the place of the sends to all others, and one with settings of its own also
-// the place of all other effects and of the choice between the racks. Only one is open at a time.
+// the place of all other effects and of the choice between the racks. Only one is open at a time. It stays while a
+// person uses other effects, also those of another rack, so that one can watch it meanwhile.
 class MixerPanel final : public juce::Component,
                          public PanelWithoutTitle,
                          public PanelOverGrid,

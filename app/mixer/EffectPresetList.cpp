@@ -57,12 +57,8 @@ EffectPresetList::EffectPresetList(OpenEffect& openEffect)
     side.inHand = [this] { return inHand(); };
     side.onDone = [this] { onDone(); };
     side.onNewFolder = [this] { onNewFolder(); };
-    side.onRename = [this](const ListSide::Owned& owned) {
-        if (owned.isFolder())
-            onRenameFolder(owned.folder);
-        else
-            onRename();
-    };
+    side.onRename = [this] { onRename(); };
+    side.onRenameFolder = [this](const std::string& folder) { onRenameFolder(folder); };
     side.onDelete = [this](const ListSide::Owned& owned) { return deleteOwned(owned); };
     folders.setWords("FOLDERS", {});
     for (auto* part : std::initializer_list<juce::Component*>{&folders, &presets, &side})
