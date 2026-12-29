@@ -415,6 +415,35 @@ TEST_CASE("pictures of the large views of a compressor and of a filter while a s
     }
 }
 
+TEST_CASE("pictures of the mixer with a tremolo beside other effects")
+{
+    AppLook look;
+    test::Rig rig;
+    PageView page{rig.model};
+    REQUIRE(rig.app.workspace.openSong(songToMix()).ok());
+    const Tremolo chopped{.sync = false,
+                          .speed = TremoloSpeed{65},
+                          .depth = TremoloDepth{100},
+                          .shape = TremoloShape{80},
+                          .stereo = TremoloStereo{100}};
+    for (const auto& command : {setEffect(0, Tremolo{}), setEffect(1, chopped), setEffect(2, Gate{}),
+                                setEffect(3, Tremolo{.isOn = false}), setSend(0, 0, Volume{100}),
+                                setSend(4, 1, Volume{60})})
+        REQUIRE(rig.app.workspace.change(command));
+    buttonWithText(page, "Mixer").onClick();
+    auto& depth = test::find<juce::Slider>(page, "FX 1 Tremolo Depth");
+    CHECK(layout::areaBounds().largePanel.contains(page.getLocalArea(&depth, depth.getLocalBounds())));
+    for (const auto& size : windowSizes) {
+        page.setSize(size.x, size.y);
+        keepToLookAt(page, "mixer-tremolo-" + juce::String(size.x) + "x" + juce::String(size.y));
+    }
+    page.setSize(1280, 800);
+    keepToLookAt(page, "mixer-tremolo-sharp-screen", 2.0f);
+    REQUIRE(rig.app.workspace.change(setMasterEffect(3, Tremolo{})));
+    test::letTimeGoBy(300);
+    keepToLookAt(page, "mixer-tremolo-on-master", 2.0f);
+}
+
 TEST_CASE("pictures of the pedal of the pumper, alone and on the page")
 {
     AppLook look;
