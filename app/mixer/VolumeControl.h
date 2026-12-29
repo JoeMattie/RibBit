@@ -65,7 +65,10 @@ public:
     void resized() override;
     void mouseWheelMove(const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
 
-    static constexpr int width = 65; // So that all tracks and the master stand side by side.
+    // So that all tracks, each four of them together and the master stand side by side. A finger can hit something
+    // everywhere, but the first and the last units stay free for the eye.
+    static constexpr int width = 56;
+    static constexpr int besideStrip = 2;
 
     // The wheel and the arrow keys have no end that anyone hears of. A pause this long is taken for one.
     static constexpr int pauseMilliseconds = 500;

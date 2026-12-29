@@ -76,6 +76,7 @@ public:
     StereoDial(const StereoArt&, std::function<StereoKey&()> chosen);
 
     void setLit(bool);
+    void follow(const StereoKey& lit);    // Whatever has changed its value. Another key does not move the mark.
     float mark() const { return markAt; } // In degrees from straight up, clockwise.
     juce::Rectangle<int> placeBeside() const override;
 
@@ -88,12 +89,14 @@ public:
     void mouseWheelMove(const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
 
 private:
-    void moveMark(float degrees);
+    void moveMark(float way);
 
     const StereoArt& art;
     const std::function<StereoKey&()> chosen;
     bool isLit = false;
     float markAt = -120;
+    const StereoKey* followed = nullptr;
+    float wayOfMark = 0; // From zero of that key, as a hand would drag it.
 
     SafePointer<StereoKey> held; // While a hand is on the dial, also after another key was pressed.
     bool isTurning = false;      // The hand has moved so far that it was no tap.

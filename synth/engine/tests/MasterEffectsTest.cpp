@@ -175,11 +175,23 @@ TEST_CASE("the last note of a song that is left keeps the effects of its Master"
     CHECK(difference(stays, lastNote(song, true)) < 0.01f * loudest);
 }
 
-TEST_CASE("a pumper on Master goes by the song exactly as one that the only track goes through")
+TEST_CASE("a pumper or a tremolo on Master goes by the song exactly as one that the only track goes through")
 {
     Pumper pumper{.steps = PumperSteps{3}, .depth = PumperDepth{100}, .shift = PumperShift{-15}};
-    SUBCASE("with Sync") {}
-    SUBCASE("without Sync") { pumper.sync = false; }
+    Tremolo tremolo{.steps = TremoloSteps{3}, .depth = TremoloDepth{100}};
+    Effect effect;
+    SUBCASE("a pumper with Sync") { effect = pumper; }
+    SUBCASE("a pumper without Sync")
+    {
+        pumper.sync = false;
+        effect = pumper;
+    }
+    SUBCASE("a tremolo with Sync") { effect = tremolo; }
+    SUBCASE("a tremolo without Sync")
+    {
+        tremolo.sync = false;
+        effect = tremolo;
+    }
     Song dry = songWithFourPatterns();
     dry.effects.fill(NoEffect{});
     dry.instruments[0].controls = {{"sustain", 100.0}, {"release", 300.0}};
@@ -190,7 +202,7 @@ TEST_CASE("a pumper on Master goes by the song exactly as one that the only trac
     dry.shuffle = Shuffle{37};
     dry.tracks[0].sends[1] = Volume{100};
     Song ofTrack = dry;
-    ofTrack.effects[1] = pumper;
+    ofTrack.effects[1] = effect;
 
     const auto course = [&](const Song& song) {
         Rig rig(song);
@@ -210,7 +222,7 @@ TEST_CASE("a pumper on Master goes by the song exactly as one that the only trac
     };
     const Sound expected = course(ofTrack);
     REQUIRE(expected != course(dry));
-    CHECK(course(withMaster(dry, {NoEffect{}, NoEffect{}, pumper})) == expected);
+    CHECK(course(withMaster(dry, {NoEffect{}, NoEffect{}, effect})) == expected);
 }
 
 TEST_CASE("the effects of Master leave the metronome alone")
@@ -234,6 +246,7 @@ TEST_CASE("each Play out of silence sounds the same with effects on Master")
     }
     SUBCASE("a tube drive") { effects[3] = TubeDrive{.drive = TubeDriveAmount{80}}; }
     SUBCASE("a gate") { effects[3] = Gate{.threshold = GateThreshold{-40}, .attack = GateAttack{100}}; }
+    SUBCASE("a tremolo") { effects[3] = Tremolo{.steps = TremoloSteps{3}}; }
     Rig rig(withMaster(songWithNotes(50), effects));
     const Sound first = played(rig.engine);
     rig.engine.stop();

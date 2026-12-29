@@ -137,8 +137,8 @@ void TremoloEffect::letThrough(
 bool TremoloEffect::hasSound(const TrackBlocks& tracks, int frame) const
 {
     const auto at = static_cast<std::size_t>(frame);
-    for (std::size_t track = 0; track < tracks.size(); ++track)
-        if ((tracks[track].left[at] != 0 || tracks[track].right[at] != 0) && isUsed(amountOf[track]))
+    for (std::size_t track = 0; track < tracks.size(); ++track) // On Master, only the first one has samples.
+        if (isUsed(amountOf[track]) && (tracks[track].left[at] != 0 || tracks[track].right[at] != 0))
             return true;
     return false;
 }
