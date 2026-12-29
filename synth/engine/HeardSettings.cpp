@@ -69,6 +69,7 @@ void HeardSettings::follow(const PlayableSong& song)
     if (followed == song.identity())
         return;
     followed = song.identity();
+    followEffects(song.song());
     const auto own = song.instruments();
     const auto hasAnotherSound = [&](std::size_t control) {
         const std::size_t index = Setting::from(control).instrument;
@@ -91,6 +92,45 @@ void HeardSettings::follow(const PlayableSong& song)
             change.inSong = valueInSong(control, song);
     }
     takeOver(song);
+}
+
+/// Each place gets what the effect that stands there now had at its old one.
+void HeardSettings::followEffects(const Song& song)
+{
+    const auto& now = song.effectIdentities.value;
+    for (std::size_t place = 0; place < now.size(); ++place)
+        if (const auto before = std::ranges::find(effects, now[place]); before != effects.end()) {
+            exchangeEffects(static_cast<int>(place), static_cast<int>(before - effects.begin()));
+            std::swap(effects[place], *before);
+        }
+    effects = now;
+}
+
+/// Among FX 1 to 8, the amounts of the tracks go along.
+void HeardSettings::exchangeEffects(int one, int other)
+{
+    if (one == other)
+        return;
+    const auto exchange = [this](std::size_t first, std::size_t second) {
+        std::swap(changes[first], changes[second]);
+        std::swap(slideStarts[first], slideStarts[second]);
+        std::swap(ways[first - automated::firstOfTracks], ways[second - automated::firstOfTracks]);
+        show(first);
+        show(second);
+    };
+    const auto setting = [](int place, std::size_t control) {
+        return automated::EffectSetting{static_cast<std::size_t>(place), control}.number();
+    };
+    for (std::size_t control = 0; control < effectControlCount; ++control)
+        exchange(setting(one, control), setting(other, control));
+    if (rackOf(one) != Rack::tracks || rackOf(other) != Rack::tracks)
+        return;
+    const auto send = [](int track, int place) {
+        const auto control = static_cast<TrackControl>(static_cast<int>(TrackControl::firstSend) + place);
+        return automated::StripSetting{false, static_cast<std::size_t>(track), control}.number();
+    };
+    for (int track = 0; track < trackCount; ++track)
+        exchange(send(track, one), send(track, other));
 }
 
 void HeardSettings::keepByHand(std::size_t control)
