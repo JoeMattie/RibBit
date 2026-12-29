@@ -9,10 +9,12 @@ namespace iconsequence::mixer {
 
 // How strongly the neon of a tremolo shines, from 0 to 1, at one moment of its wave. A wave begins at each whole number
 // of `share`. The light goes with the left side, but a little of it stays, and from dark to bright it takes at least
-// 80 ms. Above 3 waves a second it follows every second wave, and above 6 it is a steady, full light.
+// 80 ms.
 float neonAt(const Tremolo&, double share, double wavesPerSecond);
 
-// That light while a song plays. It counts the waves as the sound does.
+// That light while a song plays. It counts the waves as the sound does, and gets bright at most 3 times a second. So it
+// follows every second wave when more than 3 come in a second, and is steady and full when more than 6 do. The start of
+// a short pattern counts as well.
 class NeonLight {
 public:
     using Clock = LiveEngine::Clock;

@@ -31,26 +31,15 @@ PlaceInPattern placeOf(const LineMotion::Step& step, const NeonLight::Way& way, 
                       unitsOf((goesForwards ? ticks : -ticks) / step.seconds), unitsOf(1)},
             .direction = way.direction};
 }
-float waveAt(const Tremolo& tremolo, double share, double wavesPerSecond)
+} // namespace
+
+float neonAt(const Tremolo& tremolo, double share, double wavesPerSecond)
 {
     constexpr double goesDown = 0.85;
     const TremoloWave wave{.depth = goesDown * tremolo.depth.value() / 100,
                            .shape = tremolo.shape.value() / 100.0,
                            .stereo = tremolo.stereo.value() / 100.0};
     return gainsInWave(wave, share, secondsToBright * wavesPerSecond).left;
-}
-} // namespace
-
-float neonAt(const Tremolo& tremolo, double share, double wavesPerSecond)
-{
-    constexpr double wavesForEvery = 3, wavesForSteady = 6;
-    if (wavesPerSecond > wavesForSteady)
-        return 1;
-    if (wavesPerSecond > wavesForEvery) {
-        share /= 2;
-        wavesPerSecond /= 2;
-    }
-    return waveAt(tremolo, share, wavesPerSecond);
 }
 
 float NeonLight::next(const Tremolo& tremolo, const Way& way, const std::optional<LineMotion::Step>& step,
@@ -77,6 +66,8 @@ float NeonLight::lightIn(const Tremolo& tremolo, const Way& way, const LineMotio
     const double ticksPerSecond = std::abs(place.ticks.perFrame());
     const double patternTicks = static_cast<double>(stepStartTick(patternSteps, way.shuffle));
     const double patternSeconds = patternTicks / ticksPerSecond;
+    // At most 3 a second. The rest is for steps that are a sample longer or shorter than the one before.
+    constexpr double mostWaves = 3.01, partOfWave = 0.01;
     const auto brightRateWith = [&](int times) {
         double wavesPerSecond;
         double brightStarts;
@@ -88,11 +79,10 @@ float NeonLight::lightIn(const Tremolo& tremolo, const Way& way, const LineMotio
         } else {
             const double waveSeconds = 10.0 / tremolo.speed.value() * times;
             wavesPerSecond = 1.0 / waveSeconds;
-            brightStarts = std::ceil(patternSeconds / waveSeconds);
+            brightStarts = std::ceil(patternSeconds / waveSeconds - partOfWave);
         }
         return std::max(wavesPerSecond, brightStarts / patternSeconds);
     };
-    constexpr double mostWaves = 3;
     const int times = brightRateWith(1) <= mostWaves ? 1 : brightRateWith(2) <= mostWaves ? 2 : 0;
     if (times == 0) {
         waves.startAfresh();
@@ -105,7 +95,7 @@ float NeonLight::lightIn(const Tremolo& tremolo, const Way& way, const LineMotio
     const auto at = waves.at(place, 0);
     const auto lightOf = [&](const RoundsInSong::Moment& moment) {
         const double share = goesForwards ? moment.share : -moment.share; // Bright from the beat on, as it is loud.
-        return waveAt(tremolo, share, ticksPerSecond / moment.ticks);
+        return neonAt(tremolo, share, ticksPerSecond / moment.ticks);
     };
     const float here = lightOf(at.now);
     return at.next ? std::lerp(here, lightOf(*at.next), static_cast<float>(at.over)) : here;

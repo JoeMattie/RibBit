@@ -507,20 +507,19 @@ TEST_CASE("pictures of the pedal of the tremolo, alone and on the page")
     keepToLookAt(test::find<mixer::EffectCard>(page, "FX 2"), "tremolo-without-sync", 4.0f);
 }
 
-TEST_CASE("pictures of the neon of the tremolo over one wave, at a wave a second and at four")
+TEST_CASE("pictures of the neon of the tremolo over one glow, at a wave a second and at four")
 {
     AppLook look;
-    for (const auto& [steps, pause] : {std::pair{4, 100}, {1, 50}}) {
+    for (const auto& [steps, glow, pause] : {std::tuple{4, 1000, 100}, {1, 500, 50}}) {
         test::InMadeUpTime<test::MixerRig> rig;
         Song song = songWithFourPatterns();
         song.tempo = Tempo{60};
         song.effects[0] = Tremolo{.steps = TremoloSteps{steps}, .depth = TremoloDepth{100}};
         rig.play(song);
         rig.hear(1005);
-        const int wave = 250 * steps;
-        for (int time = 0; time <= wave; time += pause) {
+        for (int time = 0; time <= glow; time += pause) {
             keepToLookAt(test::find<mixer::EffectCard>(*rig.panel, "FX 1"),
-                         "tremolo-wave-of-" + juce::String(wave) + "-ms-at-" + juce::String(time), 2.0f);
+                         "tremolo-wave-of-" + juce::String(250 * steps) + "-ms-at-" + juce::String(time), 2.0f);
             rig.hear(pause);
         }
     }
