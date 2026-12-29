@@ -60,6 +60,10 @@ inline constexpr int tapeVersion = 28;
 /// The same for a song in which something of an effect takes a part of a step, such as 1/3 or 1 1/2, or gets that from
 /// a note. Until then, there were only whole steps. See StepLength.
 inline constexpr int partsOfStepVersion = 28;
+/// Of a song with a gate that has a Range below Full, or with a note that changes it.
+inline constexpr int gateRangeVersion = 29;
+/// The same for a gate with a Sidechain.
+inline constexpr int gateSidechainVersion = 29;
 /// The same for a filter with 24 dB per octave.
 inline constexpr int filterSlopeVersion = 29;
 /// And for one with Wobble, or with another start value of what belongs to it.
@@ -98,7 +102,7 @@ struct EffectControl {
     std::optional<int> from(const ControlValue& stored) const;
 };
 
-inline constexpr std::size_t effectControlCount = 105;
+inline constexpr std::size_t effectControlCount = 107;
 
 /// The settings of each kind in the order that they have on screen.
 std::span<const EffectControl, effectControlCount> effectControls();

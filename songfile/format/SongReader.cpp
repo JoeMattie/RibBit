@@ -670,11 +670,15 @@ Gate SongReader::readGate(const std::string& part, JsonValue source)
     Gate gate;
     if (!source.exists())
         return gate;
-    FieldReader fields(source, {"threshold", "attack_ms", "hold_ms", "release_ms"});
+    FieldReader fields(source, {"threshold", "attack_ms", "hold_ms", "release_ms", "range", "sidechain"});
     gate.threshold = fields.bounded("threshold", gate.threshold);
     gate.attack = fields.bounded("attack_ms", gate.attack);
     gate.hold = fields.bounded("hold_ms", gate.hold);
     gate.release = fields.bounded("release_ms", gate.release);
+    if (fields.has("range")) // A file leaves it out when it is Full, and the next one when it is off.
+        gate.range = fields.bounded("range", gate.range);
+    if (fields.has("sidechain"))
+        gate.sidechain = fields.bounded("sidechain", gate.sidechain);
     notes.add(part, fields);
     return gate;
 }
