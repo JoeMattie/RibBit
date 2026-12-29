@@ -1,6 +1,7 @@
 #pragma once
 
 #include "PedalPicture.h"
+#include "../HeardRound.h"
 #include "../HeardTones.h"
 #include "../../grid/RaisedKey.h"
 #include "core/model/Effects.h"
@@ -29,6 +30,8 @@ struct SoundNow {
     double swum = 0;           // For how many seconds the fish have swum.
     int stereoLevel = 10;      // How much of the sound a pumper lets through, in tenths.
     std::optional<int> halfSteps = {}; // How far the song has come in its pattern. Empty for a picture that rests.
+    bool showsPump = false;            // What a pumper does to the sound, in place of the frogs.
+    HeardRound::Picture round = {};    // For that.
     float neon = 1;                    // How strongly a neon tube shines while its effect is on. 0 is dark.
     float opened = 0;                  // How far a gate is open, from 0 for shut to 1.
     std::optional<float> hit = {};     // How far a hit opens the flaps, as a share of Drive. Empty at rest.
@@ -83,6 +86,7 @@ struct PedalDesign {
     juce::Rectangle<int> remove;      // The cross.
     juce::Rectangle<int> onField, onWord;
     juce::Point<float> footSwitch, lamp;
+    bool hasSwitchInParts = false; // At the field of On. Screen readers call it by both names of the effect.
     bool saysWholeName = false;       // The title. Without it, the effect has the short name that others show.
     bool hasTitleInMiddle = false;    // Of both its places together. Without it, the title begins at the left.
     std::vector<Slider> sliders = {}; // One for each row of settings in effectKinds().

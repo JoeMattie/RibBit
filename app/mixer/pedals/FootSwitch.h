@@ -5,7 +5,8 @@
 
 namespace iconsequence::mixer {
 
-// On, which every effect has. On a pedal it is a switch for the foot with a lamp, and elsewhere a button.
+// On, which every effect has. On a pedal it is a switch for the foot with a lamp, and elsewhere a button. Where another
+// part of the pedal is the switch, that has the mouse and the look, and this is for the keyboard and screen readers.
 class FootSwitch final : public RackButton {
 public:
     using RackButton::RackButton;
