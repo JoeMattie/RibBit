@@ -100,7 +100,7 @@ public:
         player->makeRoomFor(song.song()); // As the thread does that sends the song.
         const std::size_t before = allocationsOnThisThread();
         const std::size_t freedBefore = releasesOnThisThread();
-        player->render(song, {left, right}, &times);
+        levels = player->render(song, {left, right}, &times);
         CHECK(allocationsOnThisThread() == before);
         CHECK(releasesOnThisThread() == freedBefore);
         for (std::size_t frame = 0; frame < left.size(); ++frame) {
@@ -113,6 +113,7 @@ public:
 
     std::unique_ptr<SongPlayer> player;
     StepTimes times;
+    Levels levels; ///< The loudest of what was recorded last.
     std::vector<float> sound;
 };
 
