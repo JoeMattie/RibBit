@@ -150,7 +150,10 @@ void VolumeFader::drawLine(juce::Graphics& g) const
     const bool isFocused = hasKeyboardFocus(false);
     const bool hasRing = isFocused || isInNote();
     g.setColour(isFocused ? look::colour::focus : isInNote() ? look::colour::automation : look::fixed::meterGround);
-    g.fillRect(line.expanded(0, hasRing ? look::size::focusRing : darkEdge));
+    auto edge = line.expanded(0, hasRing ? look::size::focusRing : darkEdge);
+    if (getValue() >= Volume::highest)
+        edge.setTop(juce::jmin(edge.getY(), bar().getY())); // Or the end of the outline can stand beside it.
+    g.fillRect(edge);
     g.setColour(look::fixed::faderLine);
     g.fillRect(line.reduced(hasRing ? look::size::focusRing : 0, 0));
 }

@@ -355,6 +355,21 @@ TEST_CASE("a fader on its side looks like the upright one, turned so that silenc
     }
 }
 
+TEST_CASE("at 100% the handle covers the end of the outline, upright and on its side")
+{
+    TwoWays both;
+    for (const float scale : {1.0f, 1.5f, 2.0f}) {
+        CAPTURE(scale);
+        const auto pictureOf = [scale](VolumeFader& fader) {
+            fader.show(Volume{100});
+            return fader.createComponentSnapshot(fader.getLocalBounds(), true, scale);
+        };
+        const auto upright = pictureOf(both.upright), lying = pictureOf(both.lying);
+        CHECK(upright.getPixelAt(upright.getWidth() / 2, 0) == look::fixed::meterGround);
+        CHECK(lying.getPixelAt(lying.getWidth() - 1, lying.getHeight() / 2) == look::fixed::meterGround);
+    }
+}
+
 TEST_CASE("a fader on its side goes as far as the hand to the right or left, and a tap changes nothing")
 {
     TwoWays both;
