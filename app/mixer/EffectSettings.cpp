@@ -408,11 +408,12 @@ EffectKind fuzz()
         "Fuzz",
         Fuzz{},
         {
-            {{setting<&Fuzz::drive>(
-                "drive", "Drive", "How hard the sound is cut off. At 0%, it stays as it was", percent)}},
-            {{setting<&Fuzz::fuzz>(
-                "fuzz", "Fuzz", "From tight to torn. With more of it, a fading note spits and breaks off", percent)}},
-            {{setting<&Fuzz::tone>("tone", "Tone", "How bright the buzz is", percent)}},
+            {{setting<&Fuzz::drive>("drive", "Drive",
+                                    "How thick the sound is, and how long it holds a note. At 0%, it stays as it was",
+                                    percent)}},
+            {{setting<&Fuzz::fuzz>("fuzz", "Fuzz", "From smooth to torn", percent)}},
+            {{setting<&Fuzz::tone>(
+                "tone", "Tone", "From dark to bright. Halfway, the tones in the middle are quieter", percent)}},
             {{setting<&Fuzz::volume>("volume", "Volume",
                                      "How loud it comes out. More Drive alone hardly makes it louder", gainText)}},
         },
