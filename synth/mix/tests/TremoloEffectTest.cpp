@@ -179,7 +179,8 @@ TEST_CASE("a new tremolo is loud when each second step begins, and swings evenly
     Sound backwards = part(sound.left, wave, wave + 1);
     std::ranges::reverse(backwards);
     CHECK(furthestApart(backwards, part(sound.left, wave, wave + 1)) < 0.0001f);
-    CHECK(sound.right[0] > 0.85f); // The beginning of a sound is not lost on the other side.
+    CHECK(sound.right[0] > 0.85f); // The other side is on its way up then, so no beginning of a sound is lost.
+    CHECK(std::ranges::is_sorted(part(sound.right, wave, wave * 15 / 100)));
 }
 
 TEST_CASE("the tremolo hears each setting of the song")
@@ -224,36 +225,56 @@ TEST_CASE("Shape goes from round to a hard on and off, and is as long loud as qu
     }
 }
 
-TEST_CASE("Stereo moves the right side away from the left one, until one is loud when the other is quiet")
+TEST_CASE("with Stereo, the right side comes later than the left one, until one is loud when the other is quiet")
 {
-    Tremolo tremolo = soft;
-    const auto playedAt = [&](int percent) {
-        tremolo.stereo = TremoloStereo{percent};
-        return Playing(tremolo).play(4 * wave);
-    };
-    const Stereo together = playedAt(0);
-    CHECK(together.left == together.right);
-    for (const int percent : {30, 50, 100}) {
-        CAPTURE(percent);
-        const Stereo apart = playedAt(percent);
-        CHECK(apart.left == together.left);
-        const int ahead = wave / 2 * percent / 100;
-        CHECK(furthestApart(part(apart.right, wave, wave), part(together.left, wave + ahead, wave)) < 0.0001f);
+    for (const int shape : {0, 40, 100}) {
+        CAPTURE(shape);
+        Tremolo tremolo = soft;
+        tremolo.shape = TremoloShape{shape};
+        const auto playedAt = [&](int percent) {
+            tremolo.stereo = TremoloStereo{percent};
+            return Playing(tremolo).play(4 * wave);
+        };
+        const Stereo together = playedAt(0);
+        CHECK(together.left == together.right);
+        for (const int percent : {30, 50, 80, 100}) {
+            CAPTURE(percent);
+            const Stereo apart = playedAt(percent);
+            const int later = wave / 2 * percent / 100;
+            CHECK(furthestApart(part(apart.right, wave + later, wave), part(apart.left, wave, wave)) < 0.0001f);
+        }
+        const Stereo opposite = playedAt(100);
+        CHECK(opposite.left == together.left);
+        for (int frame = 0; frame < wave; frame += 100)
+            CHECK(opposite.left[wave + frame] + opposite.right[wave + frame] == doctest::Approx(1));
     }
-    const Stereo opposite = playedAt(100);
-    for (int frame = 0; frame < wave; frame += 100)
-        CHECK(opposite.left[wave + frame] + opposite.right[wave + frame] == doctest::Approx(1));
 }
 
-TEST_CASE("with a little Stereo, a hard wave cuts off no beginning on either side")
+TEST_CASE("a sound on the beat has its beginning on both sides at every Shape, with Stereo up to 50%")
 {
-    Tremolo tremolo = hard;
-    tremolo.stereo = Tremolo{}.stereo;
-    const Stereo sound = Playing(tremolo).play(2 * wave);
-    const int whole = wave / 4;
-    for (const int start : {0, wave})
-        for (const Sound* side : {&sound.left, &sound.right})
-            CHECK(std::ranges::count(part(*side, start, whole), 1.0f) == whole);
+    constexpr int beginning = 960; // 20 ms.
+    for (const int stereo : {30, 50}) {
+        CAPTURE(stereo);
+        float roundOnBeat = 0;
+        for (int shape = 0; shape <= 100; shape += 10) {
+            CAPTURE(shape);
+            Tremolo tremolo = soft;
+            tremolo.shape = TremoloShape{shape};
+            tremolo.stereo = TremoloStereo{stereo};
+            const Stereo sound = Playing(tremolo).play(2 * wave);
+            if (shape == 0)
+                roundOnBeat = sound.right[0];
+            for (const int start : {0, wave}) {
+                CHECK(sound.left[start] == 1);
+                CHECK(average(part(sound.left, start, beginning)) > 0.9);
+                CHECK(sound.right[start] >= roundOnBeat - 0.0001f); // A round one is still on its way up there.
+                CHECK(std::ranges::min(part(sound.right, start, beginning)) == sound.right[start]);
+                if (shape >= stereo)
+                    CHECK(std::ranges::count(part(sound.right, start, beginning), 1.0f) == beginning);
+            }
+        }
+        CHECK(roundOnBeat == doctest::Approx(stereo == 50 ? 0.5 : 0.784));
+    }
 }
 
 TEST_CASE("Speed counts the steps, and each pattern begins a wave")
@@ -278,14 +299,17 @@ TEST_CASE("without Sync, Speed counts the time, whatever the tempo is")
     Tremolo tremolo = hard;
     tremolo.sync = false;
     tremolo.speed = TremoloSpeed{25};
-    for (const int tempo : {60, 120, 240}) {
-        Song song = songOfSteps(stepCount);
-        song.tempo = Tempo{tempo};
-        const auto tops = topsIn(Playing(tremolo, song).play(60000).left);
-        REQUIRE(tops.size() == 4);
-        for (std::size_t number = 0; number < tops.size(); ++number)
-            CHECK(std::abs(tops[number] - 19200 * static_cast<int>(number)) <= 5);
-    }
+    for (const bool plays : {true, false})
+        for (const int tempo : {60, 120, 240}) {
+            CAPTURE(plays);
+            CAPTURE(tempo);
+            Song song = songOfSteps(stepCount);
+            song.tempo = Tempo{tempo};
+            const auto tops = topsIn(Playing(tremolo, song, plays).play(60000).left);
+            REQUIRE(tops.size() == 4);
+            for (std::size_t number = 0; number < tops.size(); ++number)
+                CHECK(std::abs(tops[number] - 19200 * static_cast<int>(number)) <= 5);
+        }
 }
 
 TEST_CASE("without Sync, the wave goes on while Speed slides")
@@ -442,6 +466,23 @@ TEST_CASE("a pause between quick keys does not begin a new wave")
     playing.play(untilRest - 1);
     playing.level = 1;
     CHECK(furthestApart(playing.play(wave).left, part(whole, 1000 + untilRest - 1, wave)) < 0.001f);
+}
+
+TEST_CASE("a step without a length does not take the wave away")
+{
+    for (const double broken : {0.0, -1.0, std::numeric_limits<double>::quiet_NaN()}) {
+        CAPTURE(broken);
+        Playing playing(Tremolo{}, songWithFourPatterns(), false);
+        for (const double stepFrames : {broken, static_cast<double>(step)}) {
+            const TrackBlocks tracks = playing.buffers.blocks(512);
+            for (const auto side : {tracks[0].left, tracks[0].right})
+                std::ranges::fill(side, 1.0f);
+            playing.effect.follow(playing.settings, playing.amounts, stepFrames);
+            playing.effect.letThrough(tracks, std::nullopt);
+            for (const auto side : {tracks[0].left, tracks[0].right})
+                CHECK(std::ranges::all_of(side, [](float gain) { return gain > 0.39f && gain < 1.01f; }));
+        }
+    }
 }
 
 TEST_CASE("only the tracks that go through count as sound")

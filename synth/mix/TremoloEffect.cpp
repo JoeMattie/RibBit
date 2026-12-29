@@ -44,7 +44,7 @@ TremoloEffect::TremoloEffect(double sampleRateToUse)
 
 void TremoloEffect::follow(const HeardTremolo& tremolo, const Amounts& amounts, double stepFramesNow)
 {
-    stepFrames = stepFramesNow;
+    stepFrames = stepFramesNow >= 1 ? stepFramesNow : 1; // Also for what is not a number.
     if (tremolo != settings)
         set(tremolo);
     if (!hasTracks()) // Nobody can hear a jump.
@@ -191,15 +191,18 @@ TremoloEffect::Wave TremoloEffect::nextWave()
         .stereo = static_cast<double>(stereo.next())};
 }
 
-/// The right side is ahead, and not behind: a sharp wave would then cut off the beginning of a sound there.
+/// The right side comes later. A sharp wave would then cut off the beginning of a sound there. So the longer the loud
+/// part of a wave is, the more of it comes before the wave begins, until both sides are loud at that moment.
 TremoloEffect::Sides TremoloEffect::gainsAt(const Moment& moment, const Wave& wave) const
 {
     const double turn = std::min(0.5, std::max((1 - wave.shape) / 2, shortestTurn * sampleRate / moment.frames));
     const auto gainAt = [&](double share) {
         return static_cast<float>(1 - wave.depth * (1 - loudness(share, turn)));
     };
-    const float left = gainAt(moment.share);
-    return {left, wave.stereo == 0 ? left : gainAt(moment.share + wave.stereo / 2)};
+    const double later = wave.stereo / 2;
+    const double early = std::min({later, 0.5 - turn, 0.5 - later}); // At 100% the left one has the beginning alone.
+    const float left = gainAt(moment.share + early);
+    return {left, wave.stereo == 0 ? left : gainAt(moment.share + early - later)};
 }
 
 /// From 0 to 1. It is loud when the wave begins, turns quiet until the middle and loud again until the end. `turn` is
