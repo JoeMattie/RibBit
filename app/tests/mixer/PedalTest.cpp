@@ -542,7 +542,8 @@ TEST_CASE("the ring of the keyboard does not cut off the lower edge of an amount
 {
     const PedalRig rig;
     constexpr int pixelsForUnit = 2, seen = 100;
-    constexpr int besideWords = 5 * pixelsForUnit; // A wide word may touch the ring at its left and right.
+    // Only where the ring is straight. A wide amount may touch it at the sides and in the corners.
+    const int besideWords = juce::roundToInt(look::size::corner + 3) * pixelsForUnit;
     for (const auto& effect : withSliders) {
         const auto& kind = *mixer::kindOf(effect);
         CAPTURE(std::string{kind.name});
