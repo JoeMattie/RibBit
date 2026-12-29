@@ -256,8 +256,8 @@ bool UsedFolders::isHere(const HomeOfSongs& home, bool isOfAnotherCopy)
         const bool hasNumberNow = last->drive.empty() && !disk.numberOfDrive(home.folder).empty();
         return (!isMoved && !hasNumberNow) || add(disk, file, {.home = home, .mark = mark, .wasOnlyMoved = true});
     }
-    if (home.isOnlyOurs ||
-        (isMissingOrEmpty(disk, home.at(songsInHome)) && isMissingOrEmpty(disk, home.at(soundsInHome))))
+    const auto hasNothing = [&](std::string_view part) { return isMissingOrEmpty(disk, home.at(part)); };
+    if (home.isOnlyOurs || std::ranges::all_of(partsOfHome, hasNothing))
         return true;
     mark = giveMark(disk, home.folder);
     return !mark.empty() && add(disk, file,
