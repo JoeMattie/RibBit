@@ -220,7 +220,9 @@ TEST_CASE("a silent track that a compressor, a pumper or a gate listens to works
     };
     const auto duckIn = [&song](int place) { effectAt(song, place) = Pumper{.sidechain = Sidechain{1}}; };
     const auto gateIn = [&song](int place) {
-        effectAt(song, place) = Gate{.threshold = GateThreshold{-36}, .sidechain = Sidechain{1}};
+        // Range leaves a quieter sound without the sidechain track, or renderForExport refuses the silent song.
+        effectAt(song, place) =
+            Gate{.threshold = GateThreshold{-36}, .range = GateRange{12}, .sidechain = Sidechain{1}};
     };
     const auto check = [&song](bool isNeeded) {
         const Sound file = exported(song), played = playback(song, 0);
@@ -297,7 +299,7 @@ TEST_CASE("a silent track that a compressor, a pumper or a gate listens to works
     }
     SUBCASE("in the rack, from an automation note of a gate on")
     {
-        effectAt(song, 2) = Gate{.threshold = GateThreshold{-36}};
+        effectAt(song, 2) = Gate{.threshold = GateThreshold{-36}, .range = GateRange{12}};
         song.tracks[4].sends[2] = Volume{100};
         checkSilenced(false);
         listenFromNoteOn("effect.3.gate.sidechain", 1);
