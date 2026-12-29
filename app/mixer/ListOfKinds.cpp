@@ -10,7 +10,7 @@ void ListOfKinds::open(juce::Component& button, int place, std::function<bool()>
     int item = 0;
     for (const auto& kind : effectKinds()) {
         ++item; // Also for one that is left out, because it counts them all.
-        if (isOnMaster(place) || !isOnlyForMaster(kind.usual))
+        if (canStandIn(kind.usual, rackOf(place)))
             menu.addItem(item, kind.name);
     }
     const auto options =

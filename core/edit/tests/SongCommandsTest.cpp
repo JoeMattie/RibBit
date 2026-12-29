@@ -968,3 +968,29 @@ TEST_CASE("each effect on Master is set and switched by itself, and Undo brings 
         CHECK_FALSE(editor.check(switchMasterEffect(noPlace, true)).ok());
     }
 }
+
+TEST_CASE("one command sets the effect in a place of any rack, and one switches it")
+{
+    const auto afterBoth = [](const Command& put, const Command& turnOff) {
+        Editor editor;
+        REQUIRE(editor.apply(put).ok());
+        REQUIRE(editor.apply(turnOff).ok());
+        return editor.song();
+    };
+    for (int place = 0; place < effectPlaceCount; ++place)
+        CHECK(afterBoth(setEffectAt(place, Eq{}), switchEffectAt(place, false))
+              == afterBoth(setEffect(place, Eq{}), switchEffect(place, false)));
+    for (int place = 0; place < chainPlaceCount; ++place)
+        CHECK(afterBoth(setEffectAt(effectPlaceCount + place, Eq{}), switchEffectAt(effectPlaceCount + place, false))
+              == afterBoth(setMasterEffect(place, Eq{}), switchMasterEffect(place, false)));
+
+    const Editor editor;
+    for (int place = 0; place < allEffectPlaceCount; ++place) {
+        CAPTURE(place);
+        CHECK(editor.check(setEffectAt(place, Maximizer{})).ok() == (place >= effectPlaceCount));
+    }
+    for (const int noPlace : {-1, allEffectPlaceCount}) {
+        CHECK_FALSE(editor.check(setEffectAt(noPlace, NoEffect{})).ok());
+        CHECK_FALSE(editor.check(switchEffectAt(noPlace, true)).ok());
+    }
+}

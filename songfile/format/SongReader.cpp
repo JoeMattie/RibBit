@@ -1,3 +1,4 @@
+#include "core/model/Racks.h"
 #include "songfile/format/ArpeggiatorUse.h"
 #include "songfile/format/AutomationRules.h"
 #include "songfile/format/CleanText.h"
@@ -329,7 +330,7 @@ void SongReader::readEffects()
     song.effects.fill(NoEffect{});
     readEffects(song.effects, list, "FX ");
     for (int number = 1; Effect& effect : song.effects) {
-        if (isOnlyForMaster(effect)) {
+        if (!canStandIn(effect, Rack::tracks)) {
             leaveOutEffect("FX " + std::to_string(number), "maximizer");
             effect = NoEffect{};
         }
