@@ -170,7 +170,8 @@ TEST_CASE("a gate that is switched off or taken out in the middle of a song lets
 
 TEST_CASE("a note can let the rest of a drum go past a gate, and another one can send it through again")
 {
-    constexpr int late = 96, change = 3 * step + late; // By then, the drum is quiet enough for the door to be shut.
+    constexpr int late = 96, change = 3 * step + late;
+    constexpr int setsOut = change - 1056; // 22 ms before. By then, the drum is quiet enough for the door to be shut.
     const Song in = drumsThrough(Gate{});
     Song past = in;
     std::string control;
@@ -195,17 +196,17 @@ TEST_CASE("a note can let the rest of a drum go past a gate, and another one can
     };
     const Sound dry = soundOf(drumsThrough(NoEffect{}), beat), gated = soundOf(in, beat);
     REQUIRE(loudest(part(dry, change, beat)) > 0.001f);
-    REQUIRE(loudest(part(gated, change, beat)) == 0);
+    REQUIRE(loudest(part(gated, setsOut, beat)) == 0);
     const auto isSame = [](const Sound& one, const Sound& other, int from, int to) {
         return std::ranges::equal(part(one, from, to), part(other, from, to));
     };
 
     const Sound rest = withNote(in, goesPast);
-    CHECK(isSame(rest, gated, 0, change));
-    CHECK(isSame(rest, dry, change + 960, beat)); // It lets go within 20 ms.
+    CHECK(isSame(rest, gated, 0, setsOut));
+    CHECK(isSame(rest, dry, change, beat)); // It has let go when the step begins.
     const Sound over = withNote(past, goesIn);
-    CHECK(isSame(over, dry, 0, change + 950)); // The door is open at first, for a Hold of 20 ms.
-    CHECK(loudest(part(over, change + 960 + 2400 + 10, beat)) == 0);
+    CHECK(isSame(over, dry, 0, setsOut + 950)); // The door is open at first, for a Hold of 20 ms.
+    CHECK(loudest(part(over, setsOut + 960 + 2400 + 10, beat)) == 0);
 }
 
 TEST_CASE("another song that opens finds its doors shut, although one of the song before still stands open")

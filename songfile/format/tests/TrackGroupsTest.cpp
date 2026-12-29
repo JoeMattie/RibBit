@@ -100,6 +100,9 @@ TEST_CASE("volumes of four tracks that another program has written wrong are rep
     })")).song.trackGroups
         == expected);
 
+    check(with(text, "{\n      " + second, "5"), {inTheFile[0], {}, inTheFile[2], inTheFile[3]},
+        {"Tracks 5 to 8: all of it"});
+
     check(with(text, second, second + ", {\"volume\": 50, \"mute\": false, \"solo\": false}"),
         {inTheFile[0], inTheFile[1], {.volume = Volume{50}}, inTheFile[2]}, {"The file: trackGroups"});
     check(with(text, R"(    {
@@ -112,4 +115,14 @@ TEST_CASE("volumes of four tracks that another program has written wrong are rep
         {inTheFile[0], inTheFile[2], inTheFile[3], {}}, {"The file: trackGroups"});
     check(with(test::sampleSong(), "  \"master\": {", "  \"trackGroups\": 5,\n  \"master\": {"), {},
         {"The file: trackGroups"});
+}
+
+TEST_CASE("a file with the number of the volumes of four tracks need not have any")
+{
+    const std::string number = "\"formatVersion\": ";
+    const std::string text = with(test::sampleSong(), number + "2", number + std::to_string(trackGroupsVersion));
+    const OpenedSong song = opened(text);
+    CHECK_FALSE(song.report.keepOriginal());
+    CHECK(song.song.trackGroups == Groups{});
+    CHECK(withoutAppVersion(textOfSong(song.song)) == withoutAppVersion(test::sampleSong()));
 }
