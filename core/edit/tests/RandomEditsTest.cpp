@@ -166,6 +166,8 @@ Effect anyEffect(Dice& dice)
     if (dice.oneIn(3)) // Only Master takes it.
         return Maximizer{.loudness = MaximizerLoudness{dice.between(0, 48)}, .isOn = dice.oneIn(2)};
     if (dice.oneIn(3))
+        return Gate{.threshold = GateThreshold{dice.between(-60, 0)}, .isOn = dice.oneIn(2)};
+    if (dice.oneIn(3))
         return Reverb{
             .length = ReverbLength{dice.between(200, 5000)}, .gapSync = dice.oneIn(2), .isOn = dice.oneIn(2)};
     return Delay{
@@ -185,7 +187,7 @@ Command anySongEdit(Dice& dice, const Song& song)
     // Songs that keep growing would make the test slow and find nothing more.
     if (song.patterns.size() > 20)
         return removePattern(pattern);
-    switch (dice.between(0, 31)) {
+    switch (dice.between(0, 34)) {
     case 0: return addColumn(anyPlace());
     case 1: return copyColumn(anyPlace());
     case 2: return removePattern(pattern);
@@ -223,6 +225,9 @@ Command anySongEdit(Dice& dice, const Song& song)
     case 28: return switchEffect(dice.between(0, effectPlaceCount), dice.oneIn(2));
     case 29: return setMasterEffect(dice.between(0, chainPlaceCount), anyEffect(dice));
     case 30: return switchMasterEffect(dice.between(0, chainPlaceCount), dice.oneIn(2));
+    case 31: return setTrackGroupVolume(dice.between(0, rowCount), Volume{dice.between(0, 100)});
+    case 32: return setTrackGroupMuted(dice.between(0, rowCount), dice.oneIn(2));
+    case 33: return setTrackGroupSolo(dice.between(0, rowCount), dice.oneIn(2));
     default: return renameSong("Song " + std::to_string(dice.between(0, 999)));
     }
 }

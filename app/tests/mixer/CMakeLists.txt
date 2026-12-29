@@ -1,13 +1,15 @@
 iconsequence_app_test(mixer SOURCES
     ArmedNoteTest.cpp
     CompressorViewTest.cpp
+    DelayViewTest.cpp
     EffectShelfTest.cpp
     EffectsTest.cpp
     EqInNoteTest.cpp
-    EqSpectrumTest.cpp
     EqViewTest.cpp
     FaintZeroTest.cpp
+    FilterViewTest.cpp
     HeardSquashTest.cpp
+    HeardTonesTest.cpp
     LevelBlocksTest.cpp
     LevelMetersTest.cpp
     ListeningVolumeTest.cpp
@@ -20,6 +22,7 @@ iconsequence_app_test(mixer SOURCES
     PictureTest.cpp
     ReverbNeedlesTest.cpp
     SelectedNoteTest.cpp
+    SentHistoryTest.cpp
     SquashHistoryTest.cpp
     StereoPumperTest.cpp
     VolumeFaderTest.cpp

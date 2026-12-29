@@ -30,10 +30,9 @@ public:
     explicit MaximizerEffect(double sampleRateToUse);
 
     /// Counts for what comes next. It moves there without a click, and is there at once while nothing sounds in it.
+    /// While it is off, the sound goes past it, and it takes on its settings all the same. So once it is switched on,
+    /// it is as if it had never been off. On the way to On or Off, the sound can get above Ceiling.
     void follow(const HeardMaximizer& maximizer);
-
-    /// The sound goes past it from now on, also without a click. On the way there, it can get above Ceiling.
-    void leave();
 
     /// Changes the sound where it is. `shown` is for the screen, and gets how much is held back. Loudness does not
     /// count there.

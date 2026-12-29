@@ -138,6 +138,15 @@ TEST_CASE("a file has the same samples as playback when automation notes change 
                               {"effect.5.filter.type", std::string("band")}});
         song.patterns[0].automation[{2, 6}].glide = true;
     }
+    SUBCASE("and settings of effects on Master")
+    {
+        song.masterEffects = {TrackFilter{}, Delay{}, NoEffect{}, Maximizer{.loudness = MaximizerLoudness{0}}};
+        change(song, {2, 0}, {{"master.effect.1.filter.cutoff", 300.0}, {"master.effect.2.delay.volume", 90.0}});
+        change(song, {2, 3},
+            {{"master.effect.4.maximizer.loudness", 20.0}, {"master.effect.4.maximizer.release_ms", 20.0}});
+        change(song, {2, 6}, {{"master.effect.1.filter.cutoff", 5000.0}, {"master.effect.4.maximizer.loudness", 6.0}});
+        song.patterns[0].automation[{2, 6}].glide = true;
+    }
     const Sound played = playback(song);
     const bool isAnotherSound = played.left != without.left;
     CHECK(isAnotherSound);
@@ -149,6 +158,11 @@ TEST_CASE("an effect that is off or at Volume 0 is in the file when a note turns
     Song song = twoColumns();
     song.tracks[0].sends[2] = Volume{100};
     ControlChanges opening;
+    SUBCASE("a delay on Master, on and up")
+    {
+        song.masterEffects[1] = Delay{.volume = Volume{0}, .isOn = false};
+        opening = {{"master.effect.2.delay.on", std::string("on")}, {"master.effect.2.delay.volume", 90.0}};
+    }
     SUBCASE("a delay, up")
     {
         song.effects[2] = Delay{.volume = Volume{0}};
@@ -176,6 +190,44 @@ TEST_CASE("an effect that is off or at Volume 0 is in the file when a note turns
     const Sound file = exported(song);
     CHECK(startsWith(file, playback(song)));
     CHECK(file.left.size() > without.left.size() + framesInStep); // The echoes ring on.
+}
+
+TEST_CASE("a note that switches a maximizer on or off moves nothing in time, also on the first step")
+{
+    Song song = twoColumns();
+    const Sound without = exported(song);
+    bool isOnInSong = false;
+    SUBCASE("on in the song") { isOnInSong = true; }
+    SUBCASE("off in the song") { isOnInSong = false; }
+    CAPTURE(isOnInSong);
+    // Nothing here is above its Ceiling, so it changes no sample.
+    song.masterEffects[0] = Maximizer{.loudness = MaximizerLoudness{0}, .isOn = isOnInSong};
+    const auto to = [](bool isOn) -> ControlChanges {
+        return {{"master.effect.1.maximizer.on", std::string(isOn ? "on" : "off")}};
+    };
+    change(song, {2, 0}, to(!isOnInSong));
+    change(song, {2, 3}, to(isOnInSong));
+    const Sound file = exported(song);
+    CHECK(file.left == without.left);
+    CHECK(file.right == without.right);
+}
+
+TEST_CASE("a file has the same samples as playback while Threshold of a gate slides past the sound")
+{
+    Song song = onlyTrackOne();
+    song.tracks[0].volume = Volume{20}; // So it is at about -14 dB.
+    song.tracks[0].sends[4] = Volume{100};
+    song.effects[4] = Gate{.threshold = GateThreshold{-40}};
+    const Sound without = playback(song);
+    change(song, {2, 0}, {{"effect.5.gate.threshold", -40.0}});
+    change(song, {2, 6}, {{"effect.5.gate.threshold", 0.0}});
+    song.patterns[0].automation[{2, 6}].glide = true;
+
+    const Sound played = playback(song);
+    CHECK(loudest(played, 2, 3) == loudest(without, 2, 3));
+    CHECK(loudest(without, 6, 7) > 0.01f);
+    CHECK(loudest(played, 6, 7) == 0.0f); // Without Glide, the door would still be open on step 7.
+    CHECK(startsWith(exported(song), played));
 }
 
 TEST_CASE("a part of a song sounds as it does in the whole song")
@@ -317,6 +369,19 @@ TEST_CASE("an automation note opens only what it changes, so a track with anothe
         change(song, {0, 4}, {{"track.5.mute", "off"}});
         CHECK(leftOutTracks(song).muted.empty());
         CHECK(leftOutTracks(song).throughSolo == std::vector{1, 4});
+    }
+    SUBCASE("while four others are on solo, SOLO of the track goes on")
+    {
+        song.trackGroups[2].solo = true;
+        change(song, {0, 4}, {{"track.1.solo", "on"}});
+        CHECK(leftOutTracks(song).muted == std::vector{4});
+        CHECK(leftOutTracks(song).throughSolo.empty());
+    }
+    SUBCASE("MUTE of the track goes off, but its four tracks stay muted")
+    {
+        song.trackGroups[1].mute = true;
+        change(song, {0, 4}, {{"track.5.mute", "off"}});
+        CHECK(leftOutTracks(song).muted == std::vector{4});
     }
     SUBCASE("SOLO goes off, and the track is muted")
     {

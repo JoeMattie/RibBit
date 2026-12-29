@@ -115,12 +115,12 @@ void EffectChain::letThroughPassage(Place& place,
     const EffectsOnScreen& onScreen,
     Squash* shown)
 {
-    const bool isEqOnScreen = onScreen.eq != nullptr && onScreen.eq->isWatched(onScreenNumber);
+    const bool isSoundOnScreen = onScreen.sound != nullptr && onScreen.sound->isWatched(onScreenNumber);
     const bool isCompressorOnScreen =
         onScreen.compressor != nullptr && onScreen.compressor->isWatched(onScreenNumber);
     place.passage.letThrough(onFirstTrack(sound),
         songPlace,
-        isEqOnScreen ? onScreen.eq : nullptr,
+        isSoundOnScreen ? onScreen.sound : nullptr,
         shown,
         isCompressorOnScreen ? onScreen.compressor : nullptr);
 }
@@ -197,7 +197,7 @@ void EffectChain::letThroughOfSongBefore(StereoBlock sound)
 
 bool EffectChain::Place::takeEnd(StereoBlock last)
 {
-    if (!passage.bends())
+    if (!passage.needsWholeSound())
         return false;
     add(endsGoingIn.roomForAnother(), last);
     last.clear();

@@ -31,6 +31,7 @@ constexpr Delay oneStep{.left = EchoSteps{1},
 constexpr TrackFilter onlyHigh{.type = TrackFilter::Type::high, .cutoff = Cutoff{2000}};
 constexpr Compressor strong{.threshold = CompressorThreshold{-30}, .ratio = CompressorRatio{CompressorRatio::highest}};
 constexpr TubeDrive dirty{.drive = TubeDriveAmount{80}};
+constexpr Gate atHalf{.threshold = GateThreshold{-6}, .hold = GateHold{GateHold::lowest}}; ///< Opens over about 0.4.
 constexpr Maximizer calm{.loudness = MaximizerLoudness{0}}; ///< Lets everything here pass as it is, but late.
 constexpr Maximizer raised{.loudness = MaximizerLoudness{24}};
 constexpr int late = 144; ///< Each Maximizer, and 3 ms.
@@ -197,6 +198,19 @@ TEST_CASE("a tube drive makes the whole sound dirty, by the level that the chain
            == through(TubeDriveEffect(sampleRate, zeroDecibels), dirty, filtered(sound))));
 }
 
+TEST_CASE("a gate opens and shuts for the whole sound, by the level that the chain has for 0 dB")
+{
+    Sound sound = tone(step);
+    const Sound quiet = tone(step, 0.1f);
+    sound.insert(sound.end(), quiet.begin(), quiet.end());
+    const Sound gated = through(GateEffect(sampleRate, zeroDecibels), atHalf, sound);
+    REQUIRE(loudest(gated) == loudest(sound));
+    REQUIRE(gated.back() == 0);
+    REQUIRE((gated != through(GateEffect(sampleRate), atHalf, sound))); // As on a track, where 0 dB is lower.
+    CHECK((Chain({atHalf}).play(sound) == gated));
+    CHECK((Chain({NoEffect{}, atHalf, onlyHigh}).play(sound) == filtered(gated)));
+}
+
 TEST_CASE("a delay and a reverb leave the sound as it is and add to it, and the places after them change all of it")
 {
     const Sound sound = tone(3 * step);
@@ -246,14 +260,14 @@ TEST_CASE("the screen gets what the effects do, in the places after those of the
     const Sound loud = steady(2 * step, zeroDecibels);
     Chain unseen(effects), seen(effects);
     WatchedPlaces compressors, reverbs;
-    WatchedEq eq;
+    WatchedSound sound;
     WatchedCompressor compressor;
     compressor.prepare(sampleRate);
     compressors.watch(true);
     reverbs.watch(true);
-    eq.watch(effectPlaceCount + 1);
+    sound.watch(effectPlaceCount + 1);
     compressor.watch(effectPlaceCount);
-    seen.onScreen = {.eq = &eq, .compressors = &compressors, .compressor = &compressor, .reverbs = &reverbs};
+    seen.onScreen = {.sound = &sound, .compressors = &compressors, .compressor = &compressor, .reverbs = &reverbs};
     CHECK((seen.play(loud) == unseen.play(loud)));
 
     const SquashOfPlaces squash = compressors.take();
@@ -266,9 +280,9 @@ TEST_CASE("the screen gets what the effects do, in the places after those of the
     const auto pieces = compressor.takeNew();
     REQUIRE_FALSE(pieces.empty());
     CHECK(pieces.back().before == doctest::Approx(1).epsilon(0.01));
-    REQUIRE(eq.framesHeard() == loud.size());
+    REQUIRE(sound.framesHeard() == loud.size());
     Sound left(256), right(256);
-    eq.copyNewest({left, right});
+    sound.copyNewest({left, right});
     CHECK(left.back() == squashed(loud).back());
 
     std::get<Compressor>(seen.effects[0]).isOn = false;
@@ -276,6 +290,26 @@ TEST_CASE("the screen gets what the effects do, in the places after those of the
     seen.play(steady(longestBlock, zeroDecibels));
     CHECK(compressors.take()[effectPlaceCount] == 0);
     CHECK(reverbs.take() == LoudnessOfPlaces{}); // Although it still rings out.
+}
+
+TEST_CASE("the screen gets what comes out of a filter, too, and only while that one is watched")
+{
+    const ChainPlaces effects{strong, onlyHigh};
+    Chain unseen(effects), seen(effects);
+    WatchedSound sound;
+    seen.onScreen.sound = &sound;
+    sound.watch(effectPlaceCount + 1);
+    const Sound heard = seen.play(tone(step));
+    CHECK((heard == unseen.play(tone(step))));
+    CHECK(loudest(heard) > 0.0001f);
+    REQUIRE(sound.framesHeard() == heard.size());
+    Sound left(heard.size()), right(left);
+    sound.copyNewest({left, right});
+    CHECK((left == heard));
+
+    sound.watch(1); // One in the rack.
+    seen.play(tone(step));
+    CHECK(sound.framesHeard() == heard.size());
 }
 
 TEST_CASE("the screen gets how loud a reverb is as a part of 0 dB")
@@ -297,10 +331,9 @@ TEST_CASE("blocks of any size give the same sound")
 {
     Eq eq;
     eq.bands[1].gain = EqGain{20};
-    bool hasTubes = false;
+    Effect first = eq;
     const auto playWith = [&](int blockFrames) {
-        Chain chain({eq, oneStep, raised, strong});
-        chain.effects[0] = hasTubes ? Effect{dirty} : Effect{eq};
+        Chain chain({first, oneStep, raised, strong});
         Sound sound = chain.play(tone(step), blockFrames);
         const auto goOn = [&] {
             const Sound more = chain.play(tone(3000), blockFrames);
@@ -320,7 +353,8 @@ TEST_CASE("blocks of any size give the same sound")
         return sound;
     };
     SUBCASE("with an EQ") {}
-    SUBCASE("with a tube drive") { hasTubes = true; }
+    SUBCASE("with a tube drive") { first = dirty; }
+    SUBCASE("with a gate") { first = atHalf; }
     const Sound whole = playWith(longestBlock);
     for (const int blockFrames : {1, 37, 100})
         CHECK((playWith(blockFrames) == whole));
@@ -355,6 +389,9 @@ TEST_CASE("nothing jumps when an effect comes, goes, is switched over or makes w
                                   switchedOff(eq),
                                   dirty,
                                   switchedOff(dirty),
+                                  atHalf,
+                                  switchedOff(atHalf),
+                                  Gate{.threshold = GateThreshold{0}}, // Nothing here opens it.
                                   calm,
                                   raised,
                                   switchedOff(raised)};
@@ -472,21 +509,22 @@ TEST_CASE("an end is squashed as much as the sound before it")
     CHECK(steepest(after) < 0.005f);
 }
 
-TEST_CASE("an end goes into a tube drive together with the sound that goes on")
+namespace {
+
+void checkEndGoesInWithTheRest(const Effect& effect)
 {
-    // Each by itself would come out louder than its share of both, and that is a click.
     const auto sidesOf = [](Sound left) {
         Sound right = left;
         for (float& sample : right)
             sample /= 2;
         return std::pair{std::move(left), std::move(right)};
     };
-    auto [left, right] = sidesOf(steady(shortFadeFrames(sampleRate), 0.2f));
+    auto [left, right] = sidesOf(steady(shortFadeFrames(sampleRate), 0.35f));
     const StereoBlock last{left, right};
     fadeOut(last);
-    Sound together = steady(step, 0.3f);
+    Sound together = steady(step, 0.15f);
     std::ranges::transform(left, together, together.begin(), std::plus{});
-    Chain whole({NoEffect{}, dirty, onlyHigh}), chain(whole.effects);
+    Chain whole({NoEffect{}, effect, onlyHigh}), chain(whole.effects);
     whole.play(steady(step));
     chain.play(steady(step));
     const Sound expected = whole.play(together);
@@ -495,13 +533,13 @@ TEST_CASE("an end goes into a tube drive together with the sound that goes on")
     {
         CHECK_FALSE(chain.chain.end(last, true));
         CHECK(chain.chain.isRinging());
-        CHECK((chain.play(steady(step, 0.3f)) == expected));
+        CHECK((chain.play(steady(step, 0.15f)) == expected));
     }
     SUBCASE("because another song is opened, with the fader of Master at a half")
     {
         CHECK_FALSE(chain.chain.leaveSong(last, true, 0.5f));
         CHECK_FALSE(chain.chain.isSilent());
-        auto [goesOn, goesOnRight] = sidesOf(steady(step, 0.15f));
+        auto [goesOn, goesOnRight] = sidesOf(steady(step, 0.075f));
         const StereoBlock all{goesOn, goesOnRight};
         for (int start = 0; start < step; start += longestBlock)
             chain.chain.letThroughOfSongBefore(all.part(start, std::min(longestBlock, step - start)));
@@ -509,6 +547,20 @@ TEST_CASE("an end goes into a tube drive together with the sound that goes on")
         for (std::size_t frame = 0; frame < expected.size(); ++frame)
             most = std::max(most, std::abs(goesOn[frame] - expected[frame] / 2));
         CHECK(most < 0.00001f);
+    }
+}
+
+} // namespace
+
+TEST_CASE("an end goes into what needs the whole sound together with the sound that goes on")
+{
+    SUBCASE("a tube drive") // Each by itself would come out louder than its share of both, and that is a click.
+    {
+        checkEndGoesInWithTheRest(dirty);
+    }
+    SUBCASE("a gate") // The rest is too quiet to hold it open alone, so it would begin to shut too early.
+    {
+        checkEndGoesInWithTheRest(atHalf);
     }
 }
 

@@ -79,7 +79,7 @@ MixerPanel::MixerPanel(AppContext& contextToUse, mixer::ShelfPositions& position
     board.onShowEffect = [this](int place) { shelf.glideTo(static_cast<size_t>(place)); };
     board.onWayBack = [this] { goBack(); };
     board.masterStrip().beforePutIn = [this] { showSong(); }; // The news of a change may still be on its way.
-    board.masterStrip().onPutIn = [this](int place, const Effect& effect) { putInto(place, effect); };
+    board.masterStrip().onPutIn = [this](int place, const Effect& effect) { putIntoMaster(place, effect); };
 
     context.songChanges.addChangeListener(this);
     context.workspace.addListener(this);
@@ -198,7 +198,7 @@ void MixerPanel::openLargeView(int place)
 {
     showSong(); // The news of a change from elsewhere may still be on its way.
     const auto* kind = mixer::kindOf(effectIn(context.workspace.songOnControls(), place));
-    if (kind == nullptr || kind->makeLargeView == nullptr)
+    if (kind == nullptr || !mixer::opensLarge(*kind, mixer::isOnMaster(place)))
         return;
     auto& view = largeViews[{kind, place}];
     if (view == nullptr) {
@@ -251,6 +251,10 @@ void MixerPanel::connect(mixer::LargeView& view, int place)
     using Settings = mixer::LargeView::Settings;
     for (const auto& each : view.boxes())
         connectSetting(place, each);
+    view.isInNote = [this, place](std::string_view id) {
+        const auto* control = mixer::controlOf(effectIn(context.editor.song(), place), id);
+        return control != nullptr && context.workspace.valueInNote(ofEffect(place, *control)).has_value();
+    };
     view.onPress = [this, place](const mixer::EffectButton& button) {
         if (open) // Another effect can have come there a moment ago.
             press(place, button);
@@ -422,8 +426,18 @@ void MixerPanel::putInto(int place, const Effect& effect)
     if (!context.workspace.isGridHeld() && !context.workspace.refusesWhileArmed())
         context.workspace.change(mixer::isOnMaster(place) ? setMasterEffect(inItsRow, effect)
                                                           : setEffect(inItsRow, effect));
+    closeLargeViewUnlessItFits(context.editor.song()); // The keyboard may have to go to a place that the view hides.
     showOnShelf(mixer::EffectShelf::ChangedBy::hand);
     showSong();
+}
+
+/// On the shelf, JUCE hands the keyboard from a plus to the new pedal in its place. This plus stands far from it.
+void MixerPanel::putIntoMaster(int place, const Effect& effect)
+{
+    const bool hadKeyboard = board.masterStrip().hasFocusAt(place);
+    putInto(place, effect);
+    if (hadKeyboard && cards[place]->isShowing()) // Not when an armed note or a held grid has refused it.
+        cards[place]->grabKeyboardFocus();
 }
 
 /// Moves that follow each other quickly are one step to undo, as long as they are of the same slider.
@@ -597,15 +611,21 @@ void MixerPanel::followReverbs(LiveEngine::Clock::time_point now)
             card->swimOn(seconds);
 }
 
-// The dolphins go by the place in the song that is heard, and not by when the mixer looks. So they jump with the song.
+// Their pictures go by the place in the song that is heard, and not by when the mixer looks. So they jump with the
+// song, and stay when it stops.
 void MixerPanel::followPumpers(LiveEngine::Clock::time_point now)
 {
     // Also while none is in view, so that it is right at once when one comes.
     motion.update(context.engine, now, context.heard.delaySeconds());
     const auto& heard = context.heard.heard();
-    const bool dances =
-        heard.state == PlayState::playing && isMakingSound(context.engine, now) && !showsLessMovement();
-    const auto halfSteps = dances ? std::optional{mixer::halfStepsAt(motion.stepNow(heard))} : std::nullopt;
+    const int step = context.workspace.playhead().step;
+    // From Stop on, although the end of the sound can take a moment to the ears.
+    const bool isHeard = context.workspace.isPlaying() && heard.state == PlayState::playing;
+    if (isHeard && isMakingSound(context.engine, now))
+        pumperPictures.play(step, mixer::halfStepsAt(motion.stepNow(heard)));
+    else
+        pumperPictures.stand(step);
+    const auto halfSteps = showsLessMovement() ? std::nullopt : pumperPictures.seen();
     for (auto* card : cards)
         if (card->hasStereo() && shelf.isInView(*card))
             card->danceTo(halfSteps);
@@ -625,12 +645,34 @@ void MixerPanel::showOnShelf(mixer::EffectShelf::ChangedBy by)
 }
 
 /// An effect of Master that is taken out leaves the shelf. JUCE would give the keyboard to the first one there, and the
-/// shelf would slide to it. The plus in the strip of Master is what stands for the place then.
+/// shelf would slide to it. The plus in the strip of Master is what stands for the place then. While a large view hides
+/// that, the pedal beside the empty place is what is left near it.
 void MixerPanel::keepKeyboardAtMaster()
 {
-    for (int place = effectPlaceCount; place < allEffectPlaceCount; ++place)
-        if (mixer::kindOf(effectIn(context.editor.song(), place)) == nullptr && cards[place]->hasKeyboardFocus(true))
+    for (int place = effectPlaceCount; place < allEffectPlaceCount; ++place) {
+        if (isOnShelf(place) || !cards[place]->hasKeyboardFocus(true))
+            continue;
+        if (board.masterStrip().showsPlaces())
             board.masterStrip().focusPlace(place);
+        else
+            cards[nearestOnShelf(place)]->focusNearby();
+    }
+}
+
+/// The rack is always there, and of Master only the places with an effect.
+bool MixerPanel::isOnShelf(int place) const
+{
+    return !mixer::isOnMaster(place) || mixer::kindOf(effectIn(context.editor.song(), place)) != nullptr;
+}
+
+int MixerPanel::nearestOnShelf(int placeOnMaster) const
+{
+    for (int distance = 1;; ++distance) { // It comes to FX 8 at the latest.
+        if (const int after = placeOnMaster + distance; after < allEffectPlaceCount && isOnShelf(after))
+            return after;
+        if (isOnShelf(placeOnMaster - distance))
+            return placeOnMaster - distance;
+    }
 }
 
 void MixerPanel::showWhatIsInNote()

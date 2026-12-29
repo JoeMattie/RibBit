@@ -18,7 +18,7 @@ struct SoundNow {
     float needle = -48;        // How loud a reverb is, in dB. 0 is the full level of a track.
     double swum = 0;           // For how many seconds the fish have swum.
     int stereoLevel = 10;      // How much of the sound a pumper lets through, in tenths.
-    std::optional<int> halfSteps = {}; // How far the song has come in its pattern. Empty while nothing dances to it.
+    std::optional<int> halfSteps = {}; // How far the song has come in its pattern. Empty for a picture that rests.
 };
 
 // How one kind of effect looks as a pedal. All places are in page units from the top left corner of its picture.

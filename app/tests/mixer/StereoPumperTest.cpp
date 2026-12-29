@@ -4,6 +4,8 @@
 #include "FaderMouse.h"
 #include "MixerRig.h"
 #include "PurpleEdge.h"
+#include "mixer/MixerButton.h"
+#include "mixer/pedals/StepPictures.h"
 #include "mixer/pedals/StereoControls.h"
 #include "mixer/pedals/StereoPumper.h"
 
@@ -131,6 +133,44 @@ bool areAlike(const juce::Image& one, const juce::Image& other)
             if (one.getPixelAt(x, y) != other.getPixelAt(x, y))
                 return false;
     return true;
+}
+
+// Around all that is brighter, in pixels.
+juce::Rectangle<int> brightPart(const juce::Image& picture, int brightness)
+{
+    juce::Rectangle<int> seen;
+    for (int y = 0; y < picture.getHeight(); ++y)
+        for (int x = 0; x < picture.getWidth(); ++x)
+            if (picture.getPixelAt(x, y).getGreen() > brightness)
+                seen = seen.getUnion({x, y, 1, 1});
+    return seen;
+}
+
+// For FX 1 and FX 3, wherever the pointer is on a control.
+void checkThatTooltipsLieBesideTheGlass(juce::Component& page, Tooltips& tooltips)
+{
+    const auto onPage = [&](const juce::Component& part) { return page.getLocalArea(&part, part.getLocalBounds()); };
+    for (const auto* name : {"FX 1", "FX 3"}) {
+        CAPTURE(name);
+        auto& card = test::find<mixer::EffectCard>(page, name);
+        auto& stereo = test::find<mixer::StereoControls>(card, {});
+        const auto& pad = stereo.pad;
+        for (const auto& place : {onDial(0), onDial(90), onDial(180), onDial(270), padRight, padDown, padLeft, padUp}) {
+            CAPTURE(place.toString());
+            auto* control = card.getComponentAt(place);
+            REQUIRE((control == &stereo.dial || pad.isParentOf(control)));
+            const auto tooltip = dynamic_cast<juce::TooltipClient&>(*control).getTooltip();
+            tooltips.getTipFor(*control); // JUCE asks for it like that before it shows it.
+            tooltips.displayTip(card.localPointToGlobal(place).roundToInt(), tooltip);
+            REQUIRE(tooltips.isVisible());
+            CHECK(page.getLocalBounds().contains(tooltips.getBounds()));
+            CHECK_FALSE(tooltips.getBounds().intersects(onPage(stereo.value)));
+            for (auto* child : stereo.getParentComponent()->getChildren())
+                if (const auto* key = dynamic_cast<const mixer::StereoKey*>(child); key != nullptr && key->isVisible())
+                    CHECK_FALSE(tooltips.getBounds().intersects(onPage(*key).reduced(5, 3))); // Without the frame.
+            tooltips.hideTip();
+        }
+    }
 }
 } // namespace
 
@@ -542,8 +582,50 @@ TEST_CASE("each control of the stereo is where one sees it, and the pad has the 
     CHECK(at(400, 22) == pad(3));
     CHECK(at(411, 18) == &test::find(card, "Remove FX 1"));
     CHECK(at(225, 50) == &card); // The screen is no control, and has the hint of the effect.
-    CHECK(card.getTooltip() == "Tracks go through this effect");
+    CHECK(card.getTooltip() == "FX 1 Pumper. Tracks go through this effect"); // The pedal does not show the first part.
     CHECK(rig.key("Hold").getTooltip().contains("Double-click the dial to return to 0%."));
+}
+
+TEST_CASE("the tooltips of the stereo speak of dips, Depth says what a dip is, and the pad speaks of settings")
+{
+    StereoRig rig;
+    for (const bool sync : {true, false}) {
+        CAPTURE(sync);
+        rig.set(Pumper{.sync = sync});
+        for (const auto& name : keyNames) {
+            CAPTURE(name);
+            const auto tooltip = rig.key(name).getTooltip();
+            CHECK_FALSE(tooltip.containsIgnoreCase("duck"));
+            CHECK(tooltip.contains(" dip") == (name != "Shape"));
+        }
+    }
+    CHECK(rig.key("Depth").getTooltip().contains("A dip is when it gets quieter for a moment"));
+    CHECK(rig.stereo().pad.side(0).getTooltip() == "Goes to the next setting.");
+    CHECK(rig.stereo().pad.side(2).getTooltip() == "Goes to the setting before.");
+}
+
+TEST_CASE("the tooltips of the dial and of the pad lie beside the glass, and so over none of its words and numbers")
+{
+    test::Rig rig;
+    PageView page{rig.model};
+    for (const int place : {0, 1, 2}) // At the left and at the right of the page, a tooltip has another side.
+        REQUIRE(rig.app.workspace.change(setEffect(place, Pumper{})));
+    test::find<MixerButton>(page, "Mixer").onClick();
+    checkThatTooltipsLieBesideTheGlass(page, test::find<Tooltips>(page, {}));
+}
+
+TEST_CASE("where there is no room below the glass, the tooltips of the dial and of the pad lie above it")
+{
+    test::MixerRig rig;
+    for (const int place : {0, 1, 2})
+        REQUIRE(rig.app.workspace.change(setEffect(place, Pumper{})));
+    rig.deliverChanges();
+    juce::Component page;
+    page.setSize(rig.panel->getWidth(), 210);
+    page.addAndMakeVisible(*rig.panel);
+    rig.panel->setTopLeftPosition(0, 100);
+    Tooltips tooltips{&page};
+    checkThatTooltipsLieBesideTheGlass(page, tooltips);
 }
 
 TEST_CASE("all words and all values have room on the glass of the stereo")
@@ -644,18 +726,10 @@ TEST_CASE("the name of the stereo shines on the glass in place of the number, an
 {
     StereoRig rig;
     const juce::Rectangle glass{105, 18, 115, 11}; // Above the dolphins, from the dial to the value.
-    const auto placeOf = [](const juce::Image& picture, int brightness) {
-        juce::Rectangle<int> seen;
-        for (int y = 0; y < picture.getHeight(); ++y)
-            for (int x = 0; x < picture.getWidth(); ++x)
-                if (picture.getPixelAt(x, y).getGreen() > brightness)
-                    seen = seen.getUnion({x, y, 1, 1});
-        return seen;
-    };
-    const auto lit = placeOf(rig.picture(glass), 180);
+    const auto lit = brightPart(rig.picture(glass), 180);
     CAPTURE(lit.toString());
-    CHECK(lit.getWidth() > 2 * 92);
-    CHECK(lit.getWidth() < 2 * 99);
+    CHECK(lit.getWidth() > 2 * 98);
+    CHECK(lit.getWidth() < 2 * 105);
     CHECK(lit.getHeight() > 2 * 7);
     const auto& dial = rig.stereo().dial;
     const auto dialField = rig.card().getLocalArea(&dial, dial.getLocalBounds());
@@ -664,11 +738,31 @@ TEST_CASE("the name of the stereo shines on the glass in place of the number, an
 
     rig.set(Pumper{.isOn = false});
     const auto off = rig.picture(glass);
-    CHECK(placeOf(off, 100).expanded(1).contains(lit)); // It can still be read.
-    CHECK(placeOf(off, 180).isEmpty());                 // The number and the kind would be white here.
+    CHECK(brightPart(off, 100).expanded(1).contains(lit)); // It can still be read.
+    CHECK(brightPart(off, 180).isEmpty());                 // The number and the kind would be white here.
     CHECK(rig.value() == "Depth 70%");
     rig.set(Pumper{});
-    CHECK(placeOf(rig.picture(glass), 180) == lit);
+    CHECK(brightPart(rig.picture(glass), 180) == lit);
+}
+
+TEST_CASE("the name of the stereo ends well before the words at its right, also when each setting is at its highest")
+{
+    StereoRig rig{{.steps = PumperSteps{PumperSteps::highest},
+                   .depth = PumperDepth{PumperDepth::highest},
+                   .attack = PumperAttack{PumperAttack::highest},
+                   .hold = PumperHold{PumperHold::highest},
+                   .release = PumperRelease{PumperRelease::highest},
+                   .shape = PumperShape{PumperShape::highest},
+                   .shift = PumperShift{PumperShift::highest}}};
+    const juce::Rectangle beforeWords{105, 18, 127, 11}, ofWords{232, 18, 110, 11};
+    constexpr int leastBetween = 12;
+    for (const auto& name : keyNames) {
+        rig.click(rig.key(name));
+        CAPTURE(rig.value());
+        const auto shining = brightPart(rig.picture(beforeWords), 180), words = brightPart(rig.picture(ofWords), 180);
+        CHECK(words.getWidth() > 2 * 40);
+        CHECK(2 * beforeWords.getWidth() - shining.getRight() + words.getX() > 2 * leastBetween);
+    }
 }
 
 TEST_CASE("the screen of the stereo shows the dolphins and two full bars, and is dark while it is off")
@@ -907,8 +1001,19 @@ struct DancingRig : StereoRig {
         card.danceTo(halfSteps);
         return card.createComponentSnapshot(noBars, true, 2.0f);
     }
+    // Which of its 64 pictures the pedal shows.
+    int number()
+    {
+        while (all.size() < 64)
+            all.push_back(dolphinsAt(static_cast<int>(all.size())));
+        const auto isShown = [now = dolphins()](const juce::Image& each) { return areAlike(each, now); };
+        const auto found = std::ranges::find_if(all, isShown);
+        REQUIRE(found != all.end());
+        return static_cast<int>(found - all.begin());
+    }
 
     static inline const juce::Rectangle<int> noBars{145, 32, 160, 42}; // Nor their light.
+    std::vector<juce::Image> all;
     int time = 0; // Since Play, in milliseconds.
     int firstLook = 5;
     bool hasDevice = true;
@@ -946,7 +1051,7 @@ TEST_CASE("the bars of the stereo go down on the beat of a song that plays, and 
     CHECK(litSteps(rig.picture(screen)) == 10);
 }
 
-TEST_CASE("the dolphins jump with the song, and rest while it stands still")
+TEST_CASE("the dolphins jump with the song, and stay where they are while nothing is heard")
 {
     const auto resting = DancingRig::dolphinsAt({});
     CHECK(areAlike(DancingRig::dolphinsAt(21), resting));
@@ -959,29 +1064,134 @@ TEST_CASE("the dolphins jump with the song, and rest while it stands still")
     CHECK(areAlike(rig.dolphins(), DancingRig::dolphinsAt(4)));
     rig.app.engine.jumpTo({0, 20});
     rig.hear(250);
-    CHECK(areAlike(rig.dolphins(), DancingRig::dolphinsAt(40)));
+    CHECK(rig.number() == 40);
 
-    SUBCASE("after Stop")
-    {
-        rig.app.workspace.togglePlay();
-    }
-    SUBCASE("with less movement")
+    SUBCASE("with less movement, they rest")
     {
         rig.panel->showsLessMovement = [] { return true; };
+        rig.hear(100);
+        CHECK(areAlike(rig.dolphins(), resting));
     }
     SUBCASE("without a sound device, until there is one again")
     {
         rig.hasDevice = false;
+        rig.hear(150); // The mixer takes the sound as going on for the first 100 ms of it.
+        CHECK(rig.number() == 41);
         rig.hear(1000);
-        CHECK(areAlike(rig.dolphins(), resting));
+        CHECK(rig.number() == 41);
         CHECK(litSteps(rig.picture(mixer::stereoPumper()->screen)) == 10);
         rig.hasDevice = true;
         rig.hear(500); // Two steps later.
-        CHECK(areAlike(rig.dolphins(), DancingRig::dolphinsAt(44)));
-        return;
+        CHECK(rig.number() == 44);
     }
+}
+
+TEST_CASE("after Stop the pumper keeps the picture that was seen last, and Play goes on from it without a jump")
+{
+    DancingRig rig{Tempo{60}, {.depth = PumperDepth{100}, .release = PumperRelease{50}}}; // A step has 250 ms.
+    rig.app.toggles.set(Toggle::playFromPatternStart, false);
+    const auto screen = mixer::stereoPumper()->screen;
+    rig.hear(1055); // In the middle of a dip.
+    CHECK(litSteps(rig.picture(screen)) < 10);
+    for (int stop = 0; stop < 6; ++stop) { // Early and late in a step.
+        CAPTURE(rig.time);
+        const int last = rig.number();
+        rig.app.workspace.togglePlay();
+        rig.hear(400);
+        CHECK(rig.number() == last);
+        CHECK(litSteps(rig.picture(screen)) == 10);
+
+        rig.app.workspace.togglePlay();
+        int before = last;
+        for (int look = 0; look < 12; ++look) {
+            rig.hear(50);
+            const int now = rig.number();
+            CHECK(now >= before);
+            CHECK(now <= before + 1);
+            before = now;
+        }
+        CHECK(before >= last + 3);
+        rig.hear(35);
+    }
+}
+
+TEST_CASE("while the song stands still, the picture of a pumper moves only with the playhead")
+{
+    DancingRig rig;
+    rig.hear(680); // The second half of the third step.
+    rig.app.workspace.togglePlay();
     rig.hear(100);
-    CHECK(areAlike(rig.dolphins(), resting));
+    CHECK(rig.number() == 5);
+
+    SUBCASE("To start")
+    {
+        rig.app.workspace.backToStart();
+        rig.hear(50);
+        CHECK(rig.number() == 0);
+    }
+    SUBCASE("Play from the start of the pattern")
+    {
+        REQUIRE(rig.app.toggles.isOn(Toggle::playFromPatternStart));
+        rig.app.workspace.togglePlay();
+        rig.hear(50);
+        CHECK(rig.number() == 0);
+    }
+    SUBCASE("the other song, which takes over the step, and this one again")
+    {
+        SongAside other;
+        for (int change = 0; change < 2; ++change) {
+            rig.app.workspace.swapSong(other);
+            rig.settle();
+            if (change == 0)
+                rig.set(Pumper{});
+            rig.hear(100);
+            CHECK(rig.number() == 5);
+        }
+    }
+    SUBCASE("a song that is opened begins at its start")
+    {
+        Song song = songWithFourPatterns();
+        song.effects[0] = Pumper{};
+        REQUIRE(rig.app.workspace.openSong(song).ok());
+        rig.hear(50);
+        CHECK(rig.number() == 0);
+    }
+    SUBCASE("less movement, and then as much as before")
+    {
+        rig.panel->showsLessMovement = [] { return true; };
+        rig.hear(50);
+        CHECK(areAlike(rig.dolphins(), DancingRig::dolphinsAt({})));
+        rig.panel->showsLessMovement = [] { return false; };
+        rig.hear(50);
+        CHECK(rig.number() == 5);
+    }
+}
+
+TEST_CASE("a picture waits for the step that Play begins anew, but not for a jump back while the song plays")
+{
+    mixer::StepPictures pictures;
+    pictures.stand(0);
+    CHECK_FALSE(pictures.seen());
+    const auto play = [&](int step, int halfSteps) {
+        pictures.play(step, halfSteps);
+        return pictures.seen();
+    };
+    CHECK(play(5, 11) == 11);
+    pictures.stand(6); // The song has gone on a little before Stop.
+    CHECK(pictures.seen() == 11);
+    pictures.stand(6);
+    CHECK(pictures.seen() == 11);
+    CHECK(play(6, 12) == 12);
+    CHECK(play(6, 13) == 13);
+    pictures.stand(6);
+    CHECK(play(6, 12) == 13);
+    CHECK(play(6, 13) == 13);
+    CHECK(play(7, 14) == 14);
+    CHECK(play(6, 13) == 13);
+    pictures.stand(6);
+    pictures.stand(20);
+    CHECK(pictures.seen() == 40);
+    CHECK(play(3, 6) == 6);
 }
 
 TEST_CASE("each step has two pictures of the same length whenever the mixer looks, and a very short step has one")

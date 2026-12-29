@@ -10,6 +10,7 @@ iconsequence_app_test(shell SOURCES
     ControlRowsTest.cpp
     DoubleClickTimeTest.cpp
     DrawerTest.cpp
+    EmptyCellsTest.cpp
     EscapeDuringDragTest.cpp
     HalfDoneOnPageTest.cpp
     HalfSpeedOnPageTest.cpp

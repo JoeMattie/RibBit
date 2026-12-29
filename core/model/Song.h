@@ -33,10 +33,36 @@ inline constexpr int longestComment = 1000;
 struct TrackSettings {
     Volume volume{60}; ///< The limiter then has as little to do with 16 tracks as with eight at 80.
     bool mute = false; ///< The track is silent.
-    bool solo = false; ///< While any track has this on, the tracks without it are silent.
+    bool solo = false; ///< While any track has this on, the tracks without it are silent. See silentTracks().
     Sends sends = noSends; ///< To the places of Song::effects, after the volume, MUTE and SOLO.
 
     friend bool operator==(const TrackSettings&, const TrackSettings&) = default;
+};
+
+/// Of the four tracks that a row of patterns plays, such as 5 to 8. They keep their own settings.
+struct TrackGroupSettings {
+    Volume volume{100}; ///< After the effects that the tracks go through, and before what they send and Master.
+    bool mute = false;  ///< All four are silent.
+    bool solo = false;  ///< As if each of the four had it on.
+
+    friend bool operator==(const TrackGroupSettings&, const TrackGroupSettings&) = default;
+};
+
+/// Which kept sound an instrument belongs to, as the file of its song says it.
+struct SoundOrigin {
+    enum class Place {
+        unknown, ///< Nobody has said it, as in a song from before the files had this.
+        none,    ///< To none that anybody has kept. It can be a built-in one.
+        own,     ///< To one of the person's own sounds.
+        song     ///< To one of the savedSounds.
+    };
+
+    Identity sound{}; ///< Both are those of the instrument. When somebody gives it another sound, this is not about it.
+    Identity origin{};
+    Place place = Place::unknown;
+    std::string name{}; ///< Of the kept sound, for the last two places.
+
+    bool isKept() const { return place == Place::own || place == Place::song; }
 };
 
 /// Everything that is saved in a project file and covered by undo.
@@ -49,6 +75,7 @@ struct Song {
     Tempo tempo{120};
     Shuffle shuffle{0};
     std::array<TrackSettings, trackCount> tracks{};
+    std::array<TrackGroupSettings, rowCount> trackGroups{}; ///< That of a track is at rowOf(track).
     EffectPlaces effects = usualEffects();
     ChainPlaces masterEffects{}; ///< For all tracks and effects together, before the master volume.
     Volume masterVolume{100};
@@ -75,6 +102,11 @@ struct Song {
     /// Not saved, and left out of ==.
     Uncompared<std::optional<Identity>> trackLockSwitch;
 
+    /// Only right in a song that has just been read or goes to be written. In between, kept sounds get other names, and
+    /// only the app knows them. One that is missing here is unknown.
+    Uncompared<std::vector<SoundOrigin>> origins;
+    SoundOrigin originOf(const Instrument&) const;
+
     /// Tells an edit of this song from another song that is opened. Every edit and undo keeps it.
     UncomparedIdentity identity{};
 
@@ -87,7 +119,7 @@ struct Song {
 };
 
 /// True when the two have the same patterns, places and sounds in the same order, and not only equal ones.
-/// When two equal patterns change places, only this shows it.
+/// When two equal patterns change places, only this shows it. So it does when an instrument belongs to another kept sound.
 bool haveSameIdentities(const Song& one, const Song& other);
 
 /// The instrument that belongs to a track, which counts from 0, while Song::trackLock is on.

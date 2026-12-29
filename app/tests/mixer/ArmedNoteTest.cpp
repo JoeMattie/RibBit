@@ -143,8 +143,8 @@ TEST_CASE("the rest of a drag of a send goes nowhere when its note is not armed 
 
 TEST_CASE("each slider of each effect goes into an armed note, and Undo takes it out again")
 {
-    for (const Effect& effect :
-         std::vector<Effect>{Delay{}, Reverb{}, Reverb{.gapSync = true}, TrackFilter{}, Compressor{}, TubeDrive{}}) {
+    for (const Effect& effect : std::vector<Effect>{Delay{}, Reverb{}, Reverb{.gapSync = true}, TrackFilter{},
+                                                    Compressor{}, TubeDrive{}, Gate{}}) {
         const auto& kind = *mixer::kindOf(effect);
         for (const auto& row : kind.rows)
             for (const auto& setting : row.settings) {
@@ -271,6 +271,12 @@ TEST_CASE("On, the types of a filter and Sync go into an armed note, also what i
     click(*eq.panel, "FX 1 on");
     CHECK(eq.changes() == ControlChanges{{"effect.1.eq.on", off}});
     eq.checkSettingsStay();
+
+    ArmedMixer gate{Gate{}};
+    CHECK(gate.isShown(gate.effectButton("FX 1 on")));
+    click(*gate.panel, "FX 1 on");
+    CHECK(gate.changes() == ControlChanges{{"effect.1.gate.on", off}});
+    gate.checkSettingsStay();
 
     ArmedMixer reverb{Reverb{}};
     click(*reverb.panel, "FX 1 Reverb Gap sync");
