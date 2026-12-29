@@ -64,6 +64,7 @@
 #include "WavePlot.cpp"
 #include "pedals/BeatGlow.cpp"
 #include "pedals/BoardEq.cpp"
+#include "pedals/ConsoleFuzz.cpp"
 #include "pedals/DinerTremolo.cpp"
 #include "pedals/EditButton.cpp"
 #include "pedals/FootSwitch.cpp"

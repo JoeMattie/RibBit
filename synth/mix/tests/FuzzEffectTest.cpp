@@ -1,6 +1,6 @@
 #include "synth/mix/FuzzEffect.h"
 
-#include "synth/mix/HardCorner.h"
+#include "synth/mix/AmpEffect.h"
 #include "synth/mix/Headroom.h"
 #include "synth/mix/TubeDriveEffect.h"
 #include "synth/mix/tests/ThroughTracks.h"
@@ -26,9 +26,9 @@ namespace {
 
 /// A test names only the settings that it is about.
 struct Settings {
-    HeardValue drive{70};
-    HeardValue fuzz{30};
-    HeardValue tone{60};
+    HeardValue drive{60};
+    HeardValue fuzz{0};
+    HeardValue tone{50};
     HeardValue volume{0};
 
     operator HeardFuzz() const { return {.drive = drive, .fuzz = fuzz, .tone = tone, .volume = volume}; }
@@ -48,12 +48,6 @@ Sound afterwards(const Sound& sound, const Settings& settings, float amount = al
 {
     const auto follow = [&](FuzzEffect& effect, int) { effect.follow(settings, allTracks(amount)); };
     return afterwards(sound, follow, rate);
-}
-
-/// What comes out of a hard corner for one moment.
-double cutOff(double value, double gapAbove, double gapBelow)
-{
-    return std::clamp(value - gapAbove, 0.0, 1.0) - std::clamp(-value - gapBelow, 0.0, 1.0);
 }
 
 /// How far two sounds are apart when they are made equally loud: the middle of the differences between the harmonics.
@@ -77,38 +71,6 @@ TEST_CASE("the Fuzz hears its sliders as the song has them, and the volume in wh
     const Fuzz fuzz{.drive{10}, .fuzz{20}, .tone{30}, .volume{-7}, .isOn = false};
     CHECK(asHeard(fuzz) == HeardFuzz{.drive = {10}, .fuzz = {20}, .tone = {30}, .volume = {-3.5f}, .isOn = false});
     CHECK(asHeard(Fuzz{}) == HeardFuzz(Settings{}));
-}
-
-TEST_CASE("what comes out of the hard corner is the average between the last three moments")
-{
-    std::mt19937 dice(1);
-    const auto any = [&](double most) { return most * (static_cast<double>(dice() % 20001) / 10000 - 1); };
-    for (const double spread : {20.0, 2.0, 0.3, 0.01, 0.00001, 0.0})
-        for (int round = 0; round < 40; ++round) {
-            const double around = any(2.5);
-            const double one = around + any(spread);
-            const double two = around + any(spread);
-            const double three = around + any(spread);
-            const double gapAbove = round % 2 * std::abs(any(1.5));
-            const double gapBelow = round % 2 * std::abs(any(1.5));
-            // Each mix of the three counts as much as any other.
-            constexpr int parts = 300;
-            double sum = 0;
-            for (int first = 0; first < parts; ++first)
-                for (int second = 0; first + second < parts; ++second) {
-                    const double a = (first + 1.0 / 3) / parts;
-                    const double b = (second + 1.0 / 3) / parts;
-                    sum += cutOff(a * one + b * two + (1 - a - b) * three, gapAbove, gapBelow);
-                }
-            const double expected = sum / (parts * (parts + 1) / 2.0);
-            const float average = HardCorner::of(static_cast<float>(one), static_cast<float>(two),
-                static_cast<float>(three), static_cast<float>(gapAbove), static_cast<float>(gapBelow));
-            CAPTURE(spread);
-            CAPTURE(around);
-            CHECK(std::abs(average - expected) < 0.004);
-        }
-    CHECK(HardCorner::of(0, 0, 0, 0, 0) == 0.0f);
-    CHECK(HardCorner::of(1000, 1000, -1000, 0, 0) == doctest::Approx(0.5).epsilon(0.01)); // From one end to the other.
 }
 
 TEST_CASE("a track that does not go through the Fuzz keeps its exact samples, and the others do not hear it")
@@ -157,24 +119,75 @@ TEST_CASE("the Fuzz sounds clearly different from a Tube drive, however that one
                     tubes.push_back(harmonics(soundThrough<TubeDriveEffect>(sound, [&](TubeDriveEffect& effect, int) {
                         effect.follow({.drive = {drive}, .tone = {bright}, .volume = {0}}, allTracks(all));
                     })));
-            for (const float fuzz : {0.0f, 100.0f}) {
-                const auto own = harmonics(afterwards(sound, {.drive{100}, .fuzz{fuzz}}));
+            for (const float drive : {60.0f, 100.0f}) {
+                const auto own = harmonics(afterwards(sound, {.drive{drive}}));
                 double nearest = 100;
                 for (const auto& tube : tubes)
                     nearest = std::min(nearest, distanceBetween(own, tube));
-                MESSAGE("values: wave ", static_cast<int>(wave), " at ", 100 * times, " Hz, Fuzz ", fuzz, ": ", nearest,
-                    " dB to the nearest");
-                CHECK(nearest > 3);
+                MESSAGE("values: wave ", static_cast<int>(wave), " at ", 100 * times, " Hz, Drive ", drive, ": ",
+                    nearest, " dB to the nearest");
+                CHECK(nearest > 2.5);
             }
         }
 }
 
-TEST_CASE("Drive makes a sine buzz, and Fuzz tears it on one side")
+TEST_CASE("a note that dies away sings on in the Fuzz, the longer the more Drive it has, and in no Tube drive or Amp")
+{
+    Sound note = tone(Wave::saw, 2, 480, -8);
+    for (std::size_t frame = 0; frame < note.size(); ++frame) // 30 dB in a second.
+        note[frame] *= static_cast<float>(std::pow(10, -1.5 * static_cast<double>(frame) / usualRate));
+    const auto lostIn = [](const Sound& sound) { // So much quieter it gets in 0.4 seconds.
+        const auto loudnessAt = [&](std::size_t frame) { return loudnessOf(std::span(sound).subspan(frame, 4800)); };
+        return loudnessAt(0) - loudnessAt(19200);
+    };
+    REQUIRE(lostIn(note) == doctest::Approx(12).epsilon(0.01));
+    const double withSome = lostIn(afterwards(note, {.drive{40}}));
+    const double withUsual = lostIn(afterwards(note, {.drive{60}}));
+    const double withAll = lostIn(afterwards(note, {.drive{100}}));
+    MESSAGE("values: lost in 0.4 s with Drive 40, 60 and 100: ", withSome, ", ", withUsual, ", ", withAll, " dB");
+    CHECK(withSome < 5.5);
+    CHECK(withUsual < withSome - 0.8);
+    CHECK(withAll < withUsual - 1);
+    for (const float value : {30.0f, 60.0f, 100.0f}) {
+        const double inTube = lostIn(soundThrough<TubeDriveEffect>(note, [&](TubeDriveEffect& effect, int) {
+            effect.follow({.drive = {value}, .tone = {50}, .volume = {0}}, allTracks(all));
+        }));
+        const double inAmp = lostIn(soundThrough<AmpEffect>(note, [&](AmpEffect& effect, int) {
+            effect.follow({.gain = {value}, .bass = {50}, .mid = {50}, .treble = {50}, .volume = {0}}, allTracks(all));
+        }));
+        MESSAGE("values: at ", value, "%, a Tube drive ", inTube, " and an Amp ", inAmp, " dB");
+        CHECK(inTube > withUsual + 3);
+        CHECK(inAmp > withUsual + 2.5);
+    }
+}
+
+TEST_CASE("a bass keeps all of its low end in the Fuzz")
+{
+    constexpr int stretch = 960; // 50 Hz goes through it once.
+    const auto lowShareOf = [&](const Sound& sound) { // Up to 200 Hz, in decibels.
+        const auto tones = tonesOf(sound, stretch);
+        double low = 0;
+        double whole = 0;
+        for (std::size_t number = 1; number < tones.size(); ++number) {
+            whole += std::norm(tones[number]);
+            low += number <= 4 ? std::norm(tones[number]) : 0;
+        }
+        return 10 * std::log10(low / whole);
+    };
+    for (const Wave wave : {Wave::saw, Wave::square}) {
+        const Sound before = tone(wave, 1, stretch, -8);
+        const double share = lowShareOf(afterwards(before, Settings{}));
+        MESSAGE("values: wave ", static_cast<int>(wave), ": ", lowShareOf(before), " dB, and then ", share, " dB");
+        CHECK(share > lowShareOf(before));
+    }
+}
+
+TEST_CASE("the Fuzz makes a sine thick with soft highs, and tears it on one side when Fuzz goes up")
 {
     const auto harmonicsAt = [](float drive, float fuzz) {
         return harmonicsOf(afterwards(tone(Wave::sine, 2, 480, -6, 200), {.drive{drive}, .fuzz{fuzz}}), 2, 480, 21);
     };
-    for (const float drive : {20.0f, 50.0f, 100.0f})
+    for (const float drive : {20.0f, 60.0f, 100.0f})
         for (const float fuzz : {0.0f, 50.0f, 100.0f}) {
             const auto levels = harmonicsAt(drive, fuzz);
             std::string text;
@@ -182,17 +195,20 @@ TEST_CASE("Drive makes a sine buzz, and Fuzz tears it on one side")
                 text += std::to_string(std::lround(level)) + " ";
             MESSAGE("values: Drive ", drive, ", Fuzz ", fuzz, ": ", text);
         }
-    const auto hard = harmonicsAt(100, 0);
-    CHECK(hard[14] > -25);
-    CHECK(hard[14] > harmonicsAt(20, 0)[14] + 40);
-    CHECK(hard[1] < -70); // Only every other harmonic comes from a cut that is the same on both sides.
+    const auto smooth = harmonicsAt(100, 0);
+    CHECK(smooth[2] > -20);
+    CHECK(smooth[14] < smooth[2] - 3); // At 3 kHz.
+    CHECK(smooth[20] < smooth[2] - 7);
+    CHECK(smooth[2] > harmonicsAt(20, 0)[2] + 5);
+    CHECK(smooth[1] < -70); // Only every other harmonic comes from a bend that is the same on both sides.
+    CHECK(harmonicsAt(100, 50)[1] > -35);
     CHECK(harmonicsAt(100, 100)[1] > -30);
 }
 
 TEST_CASE("high notes bring up next to no false tones in the Fuzz, also with all Drive")
 {
     double rate = 0;
-    double more = 0; // At a high rate, the corners work at two times that and no longer at four times.
+    double more = 0; // At a high rate, the stages work at two times that and no longer at four times.
     SUBCASE("44.1 kHz") { rate = 44100; }
     SUBCASE("48 kHz") { rate = 48000; }
     SUBCASE("96 kHz") { rate = 96000, more = 15; }
@@ -207,30 +223,94 @@ TEST_CASE("high notes bring up next to no false tones in the Fuzz, also with all
         MESSAGE("values: ", rate, " Hz, Fuzz ", fuzz, ", a note of ", 100 * hundreds, " Hz: ", most, " dB");
         return most;
     };
-    for (const float fuzz : {0.0f, 100.0f}) {
-        CHECK(worst(11, fuzz) < -68 + more); // At 44.1 kHz, 100 Hz beside the note.
-        CHECK(worst(23, fuzz) < -75 + more);
-        CHECK(worst(41, fuzz) < -68 + more);
-        CHECK(worst(83, fuzz) < -62 + more); // The highest note.
-    }
+    CHECK(worst(11, 0) < -80 + more);
+    CHECK(worst(23, 0) < -80 + more);
+    CHECK(worst(41, 0) < -75 + more);
+    CHECK(worst(83, 0) < -60 + more); // The highest note.
+    CHECK(worst(11, 100) < -75 + more);
+    CHECK(worst(23, 100) < -72 + more);
+    CHECK(worst(41, 100) < -57 + more);
+    CHECK(worst(83, 100) < -45 + more);
 }
 
-TEST_CASE("a sound stays about as loud in the Fuzz, whatever the sliders say")
+TEST_CASE("a usual sound stays about as loud in the Fuzz, whatever the sliders say")
 {
     for (const Wave wave : {Wave::sine, Wave::square, Wave::saw})
-        for (const int times : {1, 2, 4, 9}) // From 100 to 900 Hz.
-            for (const float decibels : {-8.0f, -30.0f}) {
-                const Sound before = tone(wave, times, 480, decibels);
-                for (const float drive : {25.0f, 50.0f, 100.0f})
-                    for (const float fuzz : {0.0f, 100.0f}) {
+        for (const int times : {1, 2, 4, 9}) { // From 100 to 900 Hz.
+            const Sound before = tone(wave, times, 480, -11);
+            for (const float drive : {25.0f, 50.0f, 100.0f})
+                for (const float fuzz : {0.0f, 100.0f})
+                    for (const float bright : {0.0f, 50.0f, 100.0f}) {
                         CAPTURE(static_cast<int>(wave));
                         CAPTURE(times);
-                        CAPTURE(decibels);
                         CAPTURE(drive);
                         CAPTURE(fuzz);
-                        const Sound after = afterwards(before, {.drive{drive}, .fuzz{fuzz}});
+                        CAPTURE(bright);
+                        const Sound after = afterwards(before, {.drive{drive}, .fuzz{fuzz}, .tone{bright}});
                         CHECK(std::abs(loudnessOf(after) - loudnessOf(before)) < 4); // The highs count more there.
                     }
+        }
+}
+
+TEST_CASE("the Fuzz lifts a quiet track and holds back a loud one, and a fader still makes its track quieter")
+{
+    for (const Wave wave : {Wave::sine, Wave::square, Wave::saw})
+        for (const float drive : {60.0f, 100.0f}) {
+            CAPTURE(static_cast<int>(wave));
+            CAPTURE(drive);
+            const auto loudnessAt = [&](double decibels) {
+                return loudnessOf(afterwards(tone(wave, 2, 480, decibels), {.drive{drive}}))
+                    - loudnessOf(tone(wave, 2, 480, 0));
+            };
+            const double loud = loudnessAt(-2); // As with the fader at 100%, at 60% and at 30%.
+            const double usual = loudnessAt(-11);
+            const double quiet = loudnessAt(-23);
+            MESSAGE("values: Drive ", drive, ": ", loud, ", ", usual, ", ", quiet, " dB");
+            CHECK(loud > -8);
+            CHECK(loud < -4);
+            CHECK(loud > usual + 0.5);
+            CHECK(usual > quiet + 1);
+            CHECK(quiet > -16);
+        }
+}
+
+/// How far the loudest moment in the first 20 ms from `start` stands above the end of the note, in decibels.
+double joltAt(std::size_t start, const Sound& sound)
+{
+    return inDecibels(loudest(std::span(sound).subspan(start, 960))) - inDecibels(loudest(std::span(sound).last(4800)));
+}
+
+TEST_CASE("after a silence, a note begins neither with a jolt nor too softly in the Fuzz")
+{
+    for (const Wave wave : {Wave::sine, Wave::square, Wave::saw})
+        for (const int times : {1, 2, 9})
+            for (const float drive : {60.0f, 100.0f}) {
+                CAPTURE(static_cast<int>(wave));
+                CAPTURE(times);
+                CAPTURE(drive);
+                Sound sound(4800);
+                const Sound note = tone(wave, times, 480, -11, 30);
+                sound.insert(sound.end(), note.begin(), note.end());
+                const Sound after = afterwards(sound, {.drive{drive}});
+                CHECK(joltAt(4800, after) < 2);
+                const double atFirst = loudnessOf(std::span(after).subspan(4560, 480)); // The last half counts, 5 ms.
+                CHECK(atFirst > loudnessOf(std::span(after).last(4800)) - 1.7);
+            }
+}
+
+TEST_CASE("after a short rest, a note does not begin with a jolt in the Fuzz")
+{
+    for (const Wave wave : {Wave::sine, Wave::square, Wave::saw})
+        for (const std::size_t rest : {2400u, 3600u, 4800u}) // From 50 to 100 ms.
+            for (const float drive : {60.0f, 100.0f}) {
+                CAPTURE(static_cast<int>(wave));
+                CAPTURE(rest);
+                CAPTURE(drive);
+                const Sound note = tone(wave, 2, 480, -11, 30);
+                Sound sound = note;
+                sound.resize(note.size() + rest);
+                sound.insert(sound.end(), note.begin(), note.end());
+                CHECK(joltAt(note.size() + rest, afterwards(sound, {.drive{drive}})) < 3.5);
             }
 }
 
@@ -264,14 +344,37 @@ TEST_CASE("the Fuzz brings up no noise after a note")
     }
 }
 
-TEST_CASE("Tone and Volume of the Fuzz")
+TEST_CASE("Tone goes from dark to bright in the Fuzz, and halfway the tones in the middle are quieter")
+{
+    const Sound sound = tone(Wave::saw, 1, 480, -62); // So quiet that nothing bends.
+    const auto before = tonesOf(sound, 480);
+    struct Heard {
+        double low; ///< At 100 Hz, in decibels. Then at 600 Hz and at 2 kHz.
+        double middle;
+        double high;
+    };
+    const auto heardAt = [&](float bright) {
+        const auto after = tonesOf(afterwards(sound, {.drive{40}, .tone{bright}}), 480);
+        const auto at = [&](std::size_t hundreds) {
+            return inDecibels(std::abs(after[hundreds]) / std::abs(before[hundreds]));
+        };
+        return Heard{at(1), at(6), at(20)};
+    };
+    const Heard dark = heardAt(0);
+    CHECK(dark.low > dark.middle + 4);
+    CHECK(dark.middle > dark.high + 10);
+    const Heard halfway = heardAt(50);
+    MESSAGE("values: halfway ", halfway.low, ", ", halfway.middle, " and ", halfway.high, " dB");
+    CHECK(halfway.low > halfway.middle + 6);
+    CHECK(halfway.high > halfway.middle + 5);
+    const Heard bright = heardAt(100);
+    CHECK(bright.middle > bright.low + 2);
+    CHECK(bright.high > bright.middle + 3);
+}
+
+TEST_CASE("Volume makes what comes out of the Fuzz louder and quieter")
 {
     const Sound sound = tone(Wave::sine, 2, 480, -6, 200);
-    const auto highest = [&](float bright) {
-        return harmonicsOf(afterwards(sound, {.drive{100}, .fuzz{0}, .tone{bright}}), 2, 480, 21)[20];
-    };
-    CHECK(highest(0) < highest(50) - 6);
-    CHECK(highest(50) < highest(100) - 2);
     const double usual = loudnessOf(afterwards(sound, Settings{}));
     CHECK(std::abs(loudnessOf(afterwards(sound, {.volume{24}})) - usual - 24) < 0.01);
     CHECK(std::abs(loudnessOf(afterwards(sound, {.volume{-12}})) - usual + 12) < 0.01);

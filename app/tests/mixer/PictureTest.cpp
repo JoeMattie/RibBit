@@ -592,6 +592,15 @@ TEST_CASE("pictures of the mixer with a fuzz beside other effects")
         page.setSize(size.x, size.y);
         keepToLookAt(page, "mixer-fuzz-" + juce::String(size.x) + "x" + juce::String(size.y));
     }
+    page.setSize(1280, 800);
+    keepToLookAt(page, "mixer-fuzz-sharp-screen", 2.0f);
+    const Fuzz lit{FuzzDrive{60}, FuzzAmount{75}, FuzzTone{40}, FuzzVolume{0}};
+    const Fuzz dark{FuzzDrive{100}, FuzzAmount{0}, FuzzTone{100}, FuzzVolume{FuzzVolume::lowest}, false};
+    for (const auto& [name, fuzz] : {std::pair{"fuzz-alone", lit}, std::pair{"fuzz-alone-off", dark}}) {
+        REQUIRE(rig.app.workspace.change(setMasterEffect(3, fuzz)));
+        test::letTimeGoBy(50);
+        keepToLookAt(test::find<mixer::EffectCard>(page, "Master 4"), name, 4.0f);
+    }
 }
 
 TEST_CASE("the faint 0% beside an effect that no track uses can be read in every skin, and is paler than an amount")

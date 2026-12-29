@@ -171,12 +171,16 @@ void EffectCard::show(const Effect& effect)
     for (auto* each : controls)
         each->show(effect);
     const bool showsNoPump = hasStereo() && sound.view != ViewOfPumper::pump;
-    const bool showsNoSettings = hasNeedle() || showsNoPump || hasDoors() || hasRacer();
+    const bool showsNoSettings =
+        hasNeedle() || showsNoPump || hasDoors() || hasRacer() || std::holds_alternative<Fuzz>(shown);
     const bool isSamePicture = showsNoSettings && isSwitchedOn(before) == isSwitchedOn(effect);
     if (before.index() != effect.index())
         changeKind();
-    else if (pedal != nullptr && before != effect && !isSamePicture)
+    else if (pedal != nullptr && before != effect && !isSamePicture) {
         repaint(pedal->screen);
+        if (pedal->slideSwitch)
+            repaint(pedal->slideSwitch->lampField);
+    }
     if (pedal != nullptr && pedal->neon && isSwitchedOn(before) != isSwitchedOn(effect))
         repaint(pedal->neon->place);
     pointsOfBands.show(effect);
@@ -520,6 +524,8 @@ void EffectCard::paintPedal(juce::Graphics& g)
         sound.pixels = grid::Pixels::under(*this, g);
         pedal->paintScreen(g, shown, sound);
     }
+    if (pedal->slideSwitch)
+        drawLampApart(g, *pedal, isSwitchedOn(shown));
     if (!pedal->place.isEmpty()) {
         const auto title = titleNow();
         g.setFont(look::font::heading());

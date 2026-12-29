@@ -70,10 +70,17 @@ struct PedalDesign {
         juce::Point<float> corner;        // Of both pictures.
         juce::Rectangle<int> field, face; // The word stands on the face.
     };
+    struct SlideSwitch {
+        PedalPicture on, off;
+        juce::Point<float> corner; // Of both pictures.
+        juce::Rectangle<int> onWord, offWord;
+        juce::Rectangle<int> lampField, wordOfLamp; // All of the lamp lies in the first.
+    };
 
     PedalPicture body;
     std::optional<PedalPicture> cap = {}; // For a pedal that has such a thing, as further down.
-    std::optional<PedalPicture> switchUp = {}, switchPressed = {}, lampOn = {}, lampOff = {}; // Or the body has them.
+    std::optional<PedalPicture> switchUp = {}, switchPressed = {}; // The switch for the foot, if there is one.
+    std::optional<PedalPicture> lampOn = {}, lampOff = {};         // Or the body has them.
     std::optional<PedalPicture> lyingCap = {}, buttonOn = {}, buttonOff = {};
 
     PedalLetters letters = {};
@@ -88,9 +95,12 @@ struct PedalDesign {
 
     juce::Rectangle<int> place = {}, kind = {}; // The title, such as FX 1 and Delay, if a pedal has one.
     juce::Rectangle<int> remove;      // The cross.
-    juce::Rectangle<int> onField, onWord;
-    juce::Point<float> footSwitch, lamp;
+    juce::Rectangle<int> onField, onWord = {};
+    juce::Point<float> footSwitch = {}, lamp = {};
     bool hasSwitchInParts = false; // At the field of On. Screen readers call it by both names of the effect.
+    // Instead of the switch for the foot. It slides to the word On or to the word Off, and both words stay. The lamp is
+    // somewhere else on the pedal, also with a word that stays.
+    std::optional<SlideSwitch> slideSwitch = {};
     bool saysWholeName = false;       // The title. Without it, the effect has the short name that others show.
     bool hasTitleInMiddle = false;    // Of both its places together. Without it, the title begins at the left.
     std::vector<Slider> sliders = {}; // One for each row of settings in effectKinds().
@@ -120,6 +130,7 @@ struct PedalDesign {
     const PedalLetters& lettersOfCross() const { return crossLetters ? *crossLetters : lettersOfTitle(); }
     const PedalLetters& lettersOfSliders() const { return sliderLetters ? *sliderLetters : letters; }
     const PedalLetters& lettersOfSwitch() const { return switchLetters ? *switchLetters : letters; }
+    bool hasSwitch() const { return hasSwitchInParts || slideSwitch || (switchUp && switchPressed); }
     const PedalLetters& lettersOfButton(bool isOn) const { return isOn && litLetters ? *litLetters : letters; }
     juce::Font fontOfButtons(bool isLit = false) const;
 };
@@ -134,6 +145,9 @@ juce::Path outlineOf(const juce::Path& line, const juce::PathStrokeType&);
 // Letters stand right on the material of a pedal. A soft edge helps where it is light and dark in turn.
 void drawOnPedal(juce::Graphics&, const PedalLetters&, const juce::String&, juce::Rectangle<int> area,
                  juce::Justification);
+
+// The lamp of a slide switch, with its word.
+void drawLampApart(juce::Graphics&, const PedalDesign&, bool isOn);
 
 // The light on a field under the pointer, and a stronger one while it is held.
 void drawTouched(juce::Graphics&, const PedalLetters&, juce::Rectangle<int> field, bool isHeld);
