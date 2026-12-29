@@ -515,21 +515,23 @@ TEST_CASE("a place where an effect comes or goes stays where it is, and all of i
 
 TEST_CASE("a chosen effect is in view with the keyboard on its first control, and Undo leaves the shelf there")
 {
-    const std::vector<std::pair<const char*, const char*>> firstControls{
-        {"Delay", "Left"}, {"Filter", "Low"}, {"Reverb", "Length"}, {"Compressor", "Threshold"}, {"EQ", "Band 1"}};
-    for (const auto& [kind, first] : firstControls) {
-        CAPTURE(juce::String{kind});
+    const std::vector<std::pair<Effect, const char*>> firstControls{
+        {Delay{}, "Left"}, {TrackFilter{}, "Low"}, {Reverb{}, "Length"}, {Compressor{}, "Threshold"}, {Eq{}, "Band 1"}};
+    for (const auto& [effect, first] : firstControls) {
+        const juce::String kind{mixer::kindOf(effect)->name};
+        CAPTURE(kind);
         ShelfRig rig;
         rig.put(8, Delay{});
-        rig.shelf().slideTo(200);
         auto& plus = test::find(*rig.panel, "Add an effect to FX 4");
-        {
-            test::ListsInside lists{*rig.panel};
-            rig.window->click(plus, rig.time += 1000);
-            lists.choose(kind);
-            rig.settle();
-        }
-        const auto title = juce::String{"FX 4 "} + kind + " " + first;
+        plus.grabKeyboardFocus();
+        rig.settle();
+        rig.shelf().slideTo(200);
+        REQUIRE(plus.hasKeyboardFocus(false));
+        // Not from the open list. While the tests run in the background, JUCE soon closes that, and the keyboard is
+        // lost.
+        rig.card(4).onReplace(effect);
+        rig.settle();
+        const auto title = "FX 4 " + kind + " " + first;
         CHECK(test::find<juce::Component>(*rig.panel, title).hasKeyboardFocus(true));
         CHECK(rig.isWhole(4));
         const int position = rig.shelf().position();
