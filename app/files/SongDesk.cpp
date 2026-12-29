@@ -158,6 +158,8 @@ SongDesk::SongDesk(Editor& songEditor, Workspace& songWorkspace, juce::PropertyS
         folder->onLook = [this, folder] { tellWhereNewOnesGo(*folder); };
     forSounds.whyNotInUsual = "It is in the usual folder, so it is a folder of your list of sounds already.";
     forPresets.whyNotInUsual = "It is in the usual folder, which your lists of presets show already.";
+    forSounds.otherList = &forPresets;
+    forPresets.otherList = &forSounds;
     for (auto* folder : chosenFolders())
         folder->takesLong = [this] {
             if (waitsForFolder)

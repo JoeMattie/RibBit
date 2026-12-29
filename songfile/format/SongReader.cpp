@@ -476,10 +476,12 @@ TrackFilter SongReader::readFilter(const std::string& part, JsonValue source)
     TrackFilter filter;
     if (!source.exists())
         return filter;
-    FieldReader fields(source, {"type", "cutoff", "resonance"});
+    FieldReader fields(source, {"type", "cutoff", "resonance", "gain"});
     filter.type = readType(fields, {Type::low, Type::band, Type::high}, filter.type);
     filter.cutoff = fields.bounded("cutoff", filter.cutoff);
     filter.resonance = fields.bounded("resonance", filter.resonance);
+    if (fields.has("gain")) // A file leaves out 0 dB.
+        filter.gain = readParts(fields, "gain", filter.gain, 2);
     notes.add(part, fields);
     return filter;
 }

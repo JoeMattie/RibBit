@@ -1,5 +1,7 @@
 #include "synth/engine/SongPlayer.h"
 
+#include "synth/mix/ShortFade.h"
+
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
@@ -98,6 +100,8 @@ void SongPlayer::carryOnFrom(const SongPlayer& old)
     heard = old.heard;
     stepSeen = old.stepSeen;
     metronome.setOn(old.metronome.isOn());
+    hasKeptSound = old.hasKeptSound;
+    returnsTo = old.returnsTo;
     waiting = old.waiting;
 }
 
@@ -115,15 +119,24 @@ bool SongPlayer::takeRefusal()
     return std::exchange(playWasRefused, false) || jumpWasRefused;
 }
 
-Levels SongPlayer::render(const PlayableSong& song, StereoBlock out, StepTimes* times, std::uint64_t lastCommand)
+Levels SongPlayer::render(const PlayableSong& song,
+    StereoBlock out,
+    StepTimes* times,
+    std::uint64_t lastCommand,
+    const std::optional<ClicksApart>& clicks)
 {
     Levels loudest;
     for (int start = 0; start < out.frames();) {
         beginSlice(song.song());
         const StereoBlock slice = out.part(start, framesOfSlice(song, out.frames() - start));
-        keepLoudest(loudest, renderSlice(song, slice, times, lastCommand));
+        std::optional<ClicksApart> clicksOfSlice = clicks;
+        if (clicksOfSlice)
+            clicksOfSlice->block = clicks->block.part(start, slice.frames());
+        keepLoudest(loudest, renderSlice(song, slice, times, lastCommand, clicksOfSlice));
         sliceHasBegun = false;
         start += slice.frames();
+        if (framesOfCut > 0 && (framesOfCut -= slice.frames()) == 0)
+            mixer.endEffects();
     }
     return loudest;
 }
@@ -143,6 +156,7 @@ void SongPlayer::beginSlice(const Song& song)
         events.clear();
     noticeOtherSong(song);
     carryOutWaiting(song);
+    returnToNotes(song);
 }
 
 /// With automation, a pumper or a tremolo, every step begins with a slice, so that everything comes exactly on time. An
@@ -151,7 +165,10 @@ void SongPlayer::beginSlice(const Song& song)
 int SongPlayer::framesOfSlice(const PlayableSong& song, int framesLeft) const
 {
     std::int64_t most = std::min(sliceFrames, framesLeft);
-    const bool goesBySteps = !song.automation().isEmpty() || hasEffectByPlace(song.song()) || mixer.goesBySteps();
+    if (framesOfCut > 0)
+        most = std::min<std::int64_t>(most, framesOfCut);
+    const bool goesBySteps = !song.automation().isEmpty() || hasEffectByPlace(song.song()) || mixer.goesBySteps()
+        || returnsTo;
     if (!goesBySteps || sequencer.state() != PlayState::playing)
         return static_cast<int>(most);
     const std::int64_t untilNextStep = sequencer.framesLeftInStep(song.song());
@@ -168,14 +185,19 @@ int SongPlayer::framesOfSlice(const PlayableSong& song, int framesLeft) const
     return static_cast<int>(most);
 }
 
-Levels SongPlayer::renderSlice(
-    const PlayableSong& song, StereoBlock out, StepTimes* times, std::uint64_t lastCommand)
+Levels SongPlayer::renderSlice(const PlayableSong& song,
+    StereoBlock out,
+    StepTimes* times,
+    std::uint64_t lastCommand,
+    const std::optional<ClicksApart>& clicks)
 {
     const std::size_t firstSongEvent = events.size();
     if (times)
-        times->beforePart(sequencer, song.song(), lastCommand);
+        times->beforePart(sequencer, song.song(), lastCommand, hasKeptSound);
     metronome.beforePart(sequencer, song.song());
     sequencer.render(song.song(), out.frames(), events);
+    if (hasKeptSound)
+        events.erase(events.begin() + static_cast<std::ptrdiff_t>(firstSongEvent), events.end());
     if (times)
         times->afterPart(sequencer, song.song(), out.frames());
     const std::span<const float> click = metronome.afterPart(sequencer, out.frames());
@@ -197,7 +219,7 @@ Levels SongPlayer::renderSlice(
         .gates = ifOnScreen(watchedGates),
         .sends = watchedSends};
     return mixer.mix(settings, tracks, earlier, out,
-                     {click, song.song().masterVolume}); // So that automation never hides the click.
+                     {click, song.song().masterVolume, clicks}); // So that automation never hides the click.
 }
 
 /// Empty when the song stands still, or when it has ended in the slice that began so many frames ago.
@@ -445,7 +467,41 @@ void SongPlayer::carryOut(const SetHalfSpeed& command, const Song&)
 
 void SongPlayer::carryOut(const SetDirection& command, const Song&)
 {
-    sequencer.setDirection(command.direction);
+    returnsTo.reset();
+    if (command.hasKeptSound)
+        leaveNotes();
+    else if (hasKeptSound)
+        returnsTo = command.direction;
+    else
+        sequencer.setDirection(command.direction);
+}
+
+/// What the song and the keys play ends, because the same comes again from what was kept.
+void SongPlayer::leaveNotes()
+{
+    sequencer.setDirection(PlayDirection::backwards);
+    if (std::exchange(hasKeptSound, true) || sequencer.state() != PlayState::playing)
+        return;
+    for (int track = 0; track < trackCount; ++track)
+        events.push_back({0, track, NoteCut{}});
+    sounded.fill({});
+    endPreviews(NoteCut{});
+    framesOfCut = shortFadeFrames(sampleRate);
+}
+
+/// They come back in time, as after a jump. Forwards, the step begins to whose left edge the playhead has come, and
+/// backwards the one before it.
+void SongPlayer::returnToNotes(const Song& song)
+{
+    const bool isPlaying = sequencer.state() == PlayState::playing;
+    if (!returnsTo || (isPlaying && sequencer.framesLeftInStep(song) > 0))
+        return;
+    hasKeptSound = false;
+    sequencer.setDirection(*returnsTo);
+    if (std::exchange(returnsTo, std::nullopt) == PlayDirection::backwards)
+        return;
+    sequencer.beginStepAgain();
+    letSequencerAct(song);
 }
 
 void SongPlayer::carryOut(const LeaveOutStep& command, const Song&)
@@ -477,7 +533,7 @@ void SongPlayer::letSequencerAct(const Song& song)
     releaseSounded(firstSongEvent, 0);
     // What starts and stops at the same moment must not click. It may also have been meant for the song
     // before this one: Play, then Stop, then another song.
-    if (startOrStopFollows) {
+    if (startOrStopFollows || hasKeptSound) {
         const auto added = events.begin() + static_cast<std::ptrdiff_t>(firstSongEvent);
         events.erase(std::remove_if(added, events.end(), isNoteStart), events.end());
     }

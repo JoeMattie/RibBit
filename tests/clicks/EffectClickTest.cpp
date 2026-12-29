@@ -354,6 +354,37 @@ TEST_CASE("nothing that happens to a compressor clicks")
         }
 }
 
+/// The filter takes away about as much as its Gain gives back, as for a person who uses it.
+TEST_CASE("a new Gain of a filter does not click")
+{
+    Song song = songWithEchoes();
+    const auto turn = [](int halves) {
+        return edit([=](Song& edited) {
+            edited.effects[1] =
+                TrackFilter{.cutoff = Cutoff{60}, .resonance = Resonance{0}, .gain = FilterGain{halves}};
+        });
+    };
+    song.effects[1] = TrackFilter{.cutoff = Cutoff{60}, .resonance = Resonance{0}, .gain = FilterGain{24}};
+    song.tracks[0].sends[1] = Volume{100};
+    const std::vector<Named> all{
+        {"nothing", [](Tape&) {}},
+        {"up", turn(FilterGain::highest)},
+        {"down", turn(FilterGain::lowest)},
+        {"dragged", [&](Tape& tape) {
+             for (const int halves : {25, 30, 41, 48, 20, 3, 0, 24}) {
+                 turn(halves)(tape);
+                 tape.recordSeconds(0.011);
+             }
+         }},
+    };
+    for (const Named& each : all)
+        for (const int pitch : {60, 108}) {
+            CAPTURE(each.name);
+            CAPTURE(pitch);
+            CHECK(worstClick(song, each.change, pitch) < limit);
+        }
+}
+
 /// Its own overtones do not count as clicks. So the notes are low, and next to nothing of these is left above 8 kHz.
 TEST_CASE("nothing that happens to a tube drive clicks")
 {

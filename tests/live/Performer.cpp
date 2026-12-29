@@ -54,7 +54,7 @@ Effect randomEffect(std::mt19937& dice)
         return NoEffect{};
     if (pick(dice, 0, 3) == 0)
         return TrackFilter{static_cast<TrackFilter::Type>(pick(dice, 0, 2)),
-            Cutoff{pick(dice, 300, Cutoff::highest)}, Resonance{pick(dice, 0, 100)}};
+            Cutoff{pick(dice, 300, Cutoff::highest)}, Resonance{pick(dice, 0, 100)}, FilterGain{pick(dice, 0, 12)}};
     if (pick(dice, 0, 3) == 0)
         return Compressor{CompressorThreshold{pick(dice, CompressorThreshold::lowest, CompressorThreshold::highest)},
             CompressorRatio{pick(dice, CompressorRatio::lowest, CompressorRatio::highest)},

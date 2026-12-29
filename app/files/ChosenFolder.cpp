@@ -82,9 +82,15 @@ struct Tried {
     bool isUsual = false;
 };
 
-Tried tryFolder(Disk& disk, const std::filesystem::path& folder, const std::filesystem::path& usual,
-                const juce::String& whyNotInUsual, const juce::String& files)
+struct UsualFolder {
+    std::filesystem::path path;
+    juce::String files;
+};
+
+Tried tryFolder(Disk& disk, const std::filesystem::path& folder, const UsualFolder& own,
+                const juce::String& whyNotInUsual, const std::optional<UsualFolder>& ofOtherList)
 {
+    const auto& usual = own.path;
     if (disk.look(folder) != Found::folder)
         return {"The app cannot reach it."};
     if (isOneFolder(disk, folder, usual))
@@ -92,7 +98,13 @@ Tried tryFolder(Disk& disk, const std::filesystem::path& folder, const std::file
     if (whyNotInUsual.isNotEmpty() && isFolderInsideResolved(disk, folder, usual))
         return {whyNotInUsual};
     if (whyNotInUsual.isNotEmpty() && isFolderInsideResolved(disk, usual, folder))
-        return {"It holds the usual folder, so it cannot be used for your " + files + "."};
+        return {"It holds the usual folder, so it cannot be used for your " + own.files + "."};
+    if (ofOtherList) {
+        const bool isThatOne = isOneFolder(disk, folder, ofOtherList->path);
+        if (isThatOne || isFolderInsideResolved(disk, folder, ofOtherList->path))
+            return {(isThatOne ? "It is the usual folder for your " : "It is in the usual folder for your ") +
+                    ofOtherList->files + ", so it cannot be used for your " + own.files + "."};
+    }
     if (!disk.canSaveSafely(folder))
         return {"Files cannot be saved safely on this drive. On a Mac, that is so for some network drives."};
     return {canWriteIn(disk, folder) ? "" : "The app may not save files in it."};
@@ -184,8 +196,10 @@ void ChosenFolder::choose(const juce::File& folder, std::function<void(const juc
     };
     waitForTry.gaveUp = [end] { end({}); };
     waitForTry.begin(browsed);
-    trying.ask([&disk = browsed.disk, folder = pathTo(folder), usual = pathTo(now.usual), whyNotInUsual = whyNotInUsual,
-                files = files] { return tryFolder(disk, folder, usual, whyNotInUsual, files); },
+    const auto usualOf = [](const ChosenFolder& one) { return UsualFolder{pathTo(one.now.usual), one.files}; };
+    const auto other = otherList != nullptr ? std::optional{usualOf(*otherList)} : std::nullopt;
+    trying.ask([&disk = browsed.disk, folder = pathTo(folder), own = usualOf(*this), whyNotInUsual = whyNotInUsual,
+                other] { return tryFolder(disk, folder, own, whyNotInUsual, other); },
                end);
 }
 

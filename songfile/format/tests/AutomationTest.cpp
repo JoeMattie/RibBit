@@ -195,8 +195,10 @@ TEST_CASE("a song whose notes change sends or effects gets the number of that, s
         int wanted = control.words.empty() ? numberOfAmount : numberOfWord;
         if (control.kind == "pumper")
             wanted = pumperVersion;
+        if (control.kind == "filter" && control.setting == "gain")
+            wanted = filterGainVersion;
         if (control.kind == "tube_drive")
-            wanted = tubeDriveVersion;
+            wanted = control.setting == "volume" ? louderTubeDriveVersion : tubeDriveVersion;
         if (control.kind == "amp")
             wanted = ampVersion;
         if (control.kind == "fuzz")
@@ -215,6 +217,8 @@ TEST_CASE("a song whose notes change sends or effects gets the number of that, s
         CHECK(numberOf("group.4." + name, control.stored(control.highest)) == wantedInGroup);
         CHECK(numberOf("own_group." + name, control.stored(control.highest)) == wantedInGroup);
     }
+    CHECK(numberOf("effect.8.tube_drive.volume", 12.0) == tubeDriveVersion); // Here it ended before.
+    CHECK(numberOf("effect.8.tube_drive.volume", 12.5) == louderTubeDriveVersion);
     CHECK(groupEffectsVersion > trackGroupsVersion);
     CHECK(groupEffectsVersion > automatedMasterEffectsVersion);
     CHECK(automatedMasterEffectsVersion >= masterEffectsVersion);

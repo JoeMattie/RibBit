@@ -187,6 +187,32 @@ TEST_CASE("the curve goes where the sound does, and the point lies on it at Cuto
         }
 }
 
+TEST_CASE("the curve shows the filter without its Gain, and a drag of the point leaves Gain as it is")
+{
+    auto filter = with(1000, 20);
+    FilterRig rig{filter};
+    const auto point = rig.point();
+    const auto isAsBefore = [image = rig.drawn()](const juce::Image& other) {
+        for (int y = 0; y < image.getHeight(); ++y)
+            for (int x = 0; x < image.getWidth(); ++x)
+                if (image.getPixelAt(x, y) != other.getPixelAt(x, y))
+                    return false;
+        return true;
+    };
+    filter.gain = FilterGain{30};
+    rig.change(filter);
+    CHECK(isAsBefore(rig.drawn()));
+    CHECK(rig.point() == point);
+
+    Hand hand{rig.curve()};
+    hand.press(point);
+    hand.moveBy(80.0f, -40.0f);
+    hand.release();
+    CHECK(rig.filter().cutoff > Cutoff{1000});
+    CHECK(rig.filter().resonance > Resonance{20});
+    CHECK(rig.filter().gain == FilterGain{30});
+}
+
 TEST_CASE("the curve is grey while the filter is off")
 {
     auto filter = with(1000, 20);
