@@ -1,6 +1,8 @@
 #include "MixerPanel.h"
 #include "../synth/ToText.h"
 
+#include "StepOfSong.h"
+
 namespace iconsequence {
 
 using mixer::effectIn;
@@ -154,6 +156,7 @@ MixerPanel::~MixerPanel()
     context.engine.watchReverbs(false);
     context.engine.watchGates(false);
     context.engine.watchLoudnessIn(false);
+    context.engine.watchIntoDelays(false);
     context.sound.removeChangeListener(this);
     context.workspace.removeListener(this);
     context.songChanges.removeChangeListener(this);
@@ -845,6 +848,7 @@ void MixerPanel::showSong()
         showHeldBack();
         loudnessIn.clear();
         hits.forget();
+        echoes.forget();
         tones.rest();
     }
     closeLargeViewUnlessItFits(context.editor.song());
@@ -869,6 +873,7 @@ void MixerPanel::moveWithSound()
     followPlace(now);
     followGates(now);
     followHits(now);
+    followEchoes(now);
     tones.update(now, showsLessMovement());
     if (open)
         open->view.moveWithSound();
@@ -1003,6 +1008,26 @@ void MixerPanel::followHits(LiveEngine::Clock::time_point now)
         hits.forget();
     for (int place = 0; place < cards.size(); ++place)
         cards[place]->showHit(isPlaying ? std::optional{hits.shares()[static_cast<size_t>(place)]} : std::nullopt);
+}
+
+// They go on with less movement as well. From Stop on, the tube shows all echoes of its delay again.
+void MixerPanel::followEchoes(LiveEngine::Clock::time_point now)
+{
+    const auto isOneInView = [this](const auto* card) { return card->delay() != nullptr && shelf.isInView(*card); };
+    context.engine.watchIntoDelays(std::any_of(cards.begin(), cards.end(), isOneInView));
+    const auto workedOut = context.engine.takeIntoDelays();
+    const bool isPlaying = isPlayingNow(now);
+    if (isPlaying)
+        echoes.follow(workedOut, now, context.heard.delaySeconds());
+    else
+        echoes.forget();
+    const auto step = mixer::secondsOfStep(context);
+    for (int place = 0; place < cards.size(); ++place)
+        if (const auto* delay = cards[place]->delay()) {
+            const bool isMoving = isPlaying && delay->isOn;
+            cards[place]->showEchoes(isMoving ? std::optional{echoes.lightsOf(static_cast<size_t>(place), *delay, step)}
+                                              : std::nullopt);
+        }
 }
 
 /// What Undo changes in another rack comes into view as well, unless the large view shows it already.
