@@ -605,6 +605,7 @@ TEST_CASE("a setting of an effect on Master and on four tracks slides as in the 
         }
     };
     check(TrackFilter{}, "filter.cutoff", 200, 9000);
+    check(TrackFilter{}, "filter.gain", 0, 24);
     check(Eq{}, "eq.band.3.gain", -18, 18);
     check(Pumper{}, "pumper.depth", 0, 100);
     check(Tremolo{}, "tremolo.depth", 0, 100);

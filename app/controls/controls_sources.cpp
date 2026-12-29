@@ -24,6 +24,7 @@
 #include "PlaceGroup.cpp"
 #include "PlayButton.cpp"
 #include "RecordedKeys.cpp"
+#include "ReverseButton.cpp"
 #include "ShelfHotkeys.cpp"
 #include "ShortMessage.cpp"
 #include "SideCommands.cpp"

@@ -164,7 +164,7 @@ TEST_CASE("while Reverse is on, the line waits at the right edge of its step and
     t.context.toggles.set(Toggle::playFromPatternStart, false);
     t.context.workspace.tapSlot({0, 5});
     CHECK(*t.lineX() == doctest::Approx(t.leftEdgeOf(5)));
-    t.context.workspace.setReversed(true);
+    t.context.workspace.setReverse(Reverse::notes);
     CHECK(*t.lineX() == doctest::Approx(t.leftEdgeOf(6)));
     t.play();
     t.hear(2 * stepSeconds);

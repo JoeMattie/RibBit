@@ -636,7 +636,7 @@ TEST_CASE("an effect whose pedal does not fit it stands in a box with all its co
         controls.setSize(149, 125);
         controls.show(kind.usual);
         CHECK(controls.design() == nullptr);
-        CHECK(controls.getNumChildComponents() == 5);
+        CHECK(controls.getNumChildComponents() == 6);
         for (const auto* control : controls.getChildren()) {
             CAPTURE(control->getTitle().toStdString());
             CHECK(control->isVisible());
@@ -878,6 +878,7 @@ struct ToadRig : PedalRig {
     ToadRig() { set(TrackFilter{}); }
     PedalSlider& cutoff() { return slider("Cutoff", "Filter"); }
     PedalSlider& resonance() { return slider("Resonance", "Filter"); }
+    PedalSlider& gain() { return slider("Gain", "Filter"); }
     juce::Button& type(const juce::String& name) { return test::find(*panel, "FX 1 Filter " + name); }
     juce::Rectangle<int> placeOf(const juce::Component& control)
     {
@@ -1030,7 +1031,7 @@ TEST_CASE("the keyboard goes through the filter pedal in the order of its settin
     for (auto* control : parent.createKeyboardFocusTraverser()->getAllComponents(&parent))
         order.push_back(control);
     const std::vector<juce::Component*> expected{&rig.type("Low"), &rig.type("Band"), &rig.type("High"),
-                                                 &rig.cutoff(), &rig.resonance()};
+                                                 &rig.cutoff(), &rig.resonance(), &rig.gain()};
     CHECK(order == expected);
 }
 

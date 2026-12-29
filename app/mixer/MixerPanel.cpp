@@ -430,7 +430,8 @@ void MixerPanel::startNewFolder()
 
 void MixerPanel::startRenamingFolder(const std::string& folder)
 {
-    naming = Naming{openEffect.here(), {}};
+    if (!effectBar.isNamingPreset()) // Else the line for that preset comes back after this.
+        naming = Naming{openEffect.here(), {}};
     effectBar.openLineForFolder().openForRenamingFolder(
         folder, [this, folder](const juce::String& chosen, const auto&) -> Status {
             if (const auto renamed = openEffect.renameFolder(folder, chosen); !renamed)

@@ -1,6 +1,6 @@
 #pragma once
 
-#include "../controls/ToolButton.h"
+#include "../controls/ReverseButton.h"
 #include "InstrumentPicker.h"
 #include "OpenInstrument.h"
 #include "SynthPage.h"
@@ -35,9 +35,7 @@ private:
     ToolButton halfSpeed{juce::String::fromUTF8("½"), "Speed", "Half speed",
                          "Everything plays at half the tempo, so that you can record a hard part slowly. The song keeps "
                          "its tempo, and exported files are at full speed"};
-    ToolButton reverse{Icon::playBackwards, "Reverse", "Reverse",
-                       "The song plays from right to left, and each note has its normal sound. Nothing in the song "
-                       "changes, and exported files play forwards"};
+    ReverseButton reverse;
     juce::TextButton edit{"Edit"};
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(SynthArea)

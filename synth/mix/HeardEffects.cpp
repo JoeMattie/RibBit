@@ -78,6 +78,7 @@ constexpr std::array<void (*)(HeardEffect&, HeardValue), effectControlCount> wri
     write<&HeardFilter::type>,
     write<&HeardFilter::cutoff>,
     write<&HeardFilter::resonance>,
+    write<&HeardFilter::gain, 2>,
     write<&HeardEq::isOn>,
     writeToBand<0, &HeardEqBand::type>,
     writeToBand<0, &HeardEqBand::frequency>,
@@ -187,6 +188,7 @@ HeardFilter asHeard(const TrackFilter& filter)
     return {.type = filter.type,
         .cutoff = valueOf(filter.cutoff),
         .resonance = valueOf(filter.resonance),
+        .gain = halvesOf(filter.gain),
         .isOn = filter.isOn};
 }
 
