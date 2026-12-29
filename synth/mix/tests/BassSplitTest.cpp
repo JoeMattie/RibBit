@@ -15,10 +15,12 @@ namespace {
 
 constexpr double sampleRate = 48000;
 
-BassSplit::Parts next(BassSplit& split, const Lanes& sounds, const BassSplit::Point& point)
+BassSplit::Parts next(BassSplit& split, const Lanes& sounds, const BassSplit::Point& point, float share = 1)
 {
     BassSplit::Parts parts;
-    split.letThrough({&sounds, 1}, {&point, 1}, {&parts, 1});
+    Lanes shares;
+    shares.fill(share);
+    split.letThrough({&sounds, 1}, {&shares, 1}, {&point, 1}, {&parts, 1});
     return parts;
 }
 
@@ -82,9 +84,7 @@ TEST_CASE("the split holds nothing any more soon after a sound has ended, or aft
     const auto play = [&](float sample) {
         Lanes sounds{};
         sounds[used] = sample;
-        const float heard = next(split, sounds, point).both[used];
-        split.forgetSilence(used, std::abs(sample));
-        return heard;
+        return next(split, sounds, point).both[used];
     };
     for (int frame = 0; frame < 4800; ++frame)
         play(1);
@@ -95,4 +95,14 @@ TEST_CASE("the split holds nothing any more soon after a sound has ended, or aft
 
     play(std::nanf(""));
     CHECK(play(0) == 0);
+}
+
+TEST_CASE("a lane of which nothing is heard leaves nothing behind in the split")
+{
+    BassSplit split;
+    const auto point = BassSplit::Point::at(std::log2(60.0f), sampleRate);
+    next(split, {1}, point);
+    CHECK_FALSE(split.isSilent());
+    next(split, {1}, point, 0);
+    CHECK(split.isSilent());
 }

@@ -272,16 +272,13 @@ void PumperEffect::letRowThrough(std::size_t row, const TrackBlocks& tracks, int
     BassSplit& splitNow = splitOfRow[row];
     const std::size_t frames = way.changes.size();
     std::array<Lanes, mostAtOnce> sounds{}, changes{}, insides{};
-    Lanes loudest{};
     bool isAnyUsed = false;
     for (std::size_t lane = 0; lane < laneCount; lane += 2) {
         const std::size_t track = row * tracksInRow + lane / 2;
         if (!isUsed(track))
-            continue; // Its lanes stay silent, and what they still hold goes away below.
+            continue; // Without a share, the split forgets what these lanes still hold.
         isAnyUsed = true;
         const StereoBlock block = tracks[track].part(start, static_cast<int>(frames));
-        loudest[lane] = loudestSample(block.left);
-        loudest[lane + 1] = loudestSample(block.right);
         for (std::size_t frame = 0; frame < frames; ++frame) {
             sounds[frame][lane] = block.left[frame];
             sounds[frame][lane + 1] = block.right[frame];
@@ -294,8 +291,8 @@ void PumperEffect::letRowThrough(std::size_t row, const TrackBlocks& tracks, int
         return;
     }
     std::array<BassSplit::Parts, mostAtOnce> parts;
-    splitNow.letThrough(
-        std::span(sounds).first(frames), std::span(way.points).first(frames), std::span(parts).first(frames));
+    splitNow.letThrough(std::span(sounds).first(frames), std::span(insides).first(frames),
+        std::span(way.points).first(frames), std::span(parts).first(frames));
     for (std::size_t frame = 0; frame < frames; ++frame) {
         const Lanes before = sounds[frame];
         const float share = way.shares[frame];
@@ -309,11 +306,8 @@ void PumperEffect::letRowThrough(std::size_t row, const TrackBlocks& tracks, int
     }
     for (std::size_t lane = 0; lane < laneCount; ++lane) {
         const std::size_t track = row * tracksInRow + lane / 2;
-        if (!isUsed(track)) {
-            splitNow.turnDown(lane, 0);
+        if (!isUsed(track))
             continue;
-        }
-        splitNow.forgetSilence(lane, loudest[lane]);
         const StereoBlock block = tracks[track].part(start, static_cast<int>(frames));
         const std::span<float> side = lane % 2 == 0 ? block.left : block.right;
         for (std::size_t frame = 0; frame < frames; ++frame)

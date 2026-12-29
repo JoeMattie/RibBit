@@ -998,6 +998,19 @@ TEST_CASE("with Bass only, a sound rings on for a moment when it ends, unless so
     CHECK(playing.effect.isSilent());
 }
 
+TEST_CASE("Bass only gives the same samples in blocks of any size, also after a sound that ends")
+{
+    const auto play = [](int mostFrames) {
+        Playing playing(Pumper{.bassOnly = PumperBass{60}});
+        // The next sound begins while the rest of the last one is about to be forgotten.
+        playing.goingIn = [](int frame) { return frame % 997 < 100 ? 0.001f : 0.0f; };
+        return playing.play(beat, mostFrames);
+    };
+    const Sound sound = play(512);
+    CHECK(play(1) == sound);
+    CHECK(play(333) == sound);
+}
+
 TEST_CASE("Bass only gives the same samples in blocks of any size, also while its frequency moves")
 {
     const auto play = [](int mostFrames) {
