@@ -73,9 +73,9 @@ void CrusherEffect::letThrough(const TrackBlocks& tracks)
     });
 }
 
-void CrusherEffect::turnDown(float gain)
+void CrusherEffect::turnDown(const std::array<float, trackCount>& gains)
 {
-    way.turnDown(gain);
+    way.turnDown(gains);
 }
 
 bool CrusherEffect::isSilent() const
