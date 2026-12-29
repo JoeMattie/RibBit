@@ -33,6 +33,13 @@ public:
     void focusNearby(); // For when the keyboard comes from the card beside it. Return changes nothing there.
     void forgetInput(); // Forgets a drag, and closes the list. For another song, which they were not meant for.
 
+    // Its title, such as FX 1 and Delay, and the room for both. Empty on a pedal without one.
+    struct Title {
+        juce::Rectangle<int> place, kind;
+        juce::String nameOfKind;
+    };
+    Title titleNow() const;
+
     // Of all kinds of effects.
     std::vector<BoxOfSetting> boxes() const;
     std::vector<ButtonOfSetting> rackButtons();
