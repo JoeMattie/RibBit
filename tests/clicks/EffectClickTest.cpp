@@ -195,6 +195,17 @@ TEST_CASE("nothing that happens to a reverb clicks, at once or while it rings")
              tape.recordSeconds(stepSeconds);
              turn([](Reverb&) {})(tape);
          }},
+        {"held", [](Tape& tape) { tape.player.add(SetFreeze{0, true}); }},
+        {"held and let go", [](Tape& tape) {
+             tape.player.add(SetFreeze{0, true});
+             tape.recordSeconds(stepSeconds);
+             tape.player.add(SetFreeze{0, false});
+         }},
+        {"held and Stop", [](Tape& tape) {
+             tape.player.add(SetFreeze{0, true});
+             tape.recordSeconds(stepSeconds);
+             tape.player.stop();
+         }},
         {"taken out", edit([](Song& edited) { edited.effects[0] = NoEffect{}; })},
         {"off", turn([](Reverb& reverb) { reverb.isOn = false; })},
         {"off and on", [&](Tape& tape) {
