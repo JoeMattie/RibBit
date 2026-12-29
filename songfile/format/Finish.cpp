@@ -2,6 +2,7 @@
 #include "songfile/format/AutomationRules.h"
 #include "songfile/format/CleanText.h"
 #include "songfile/format/DrawnWaveText.h"
+#include "songfile/format/FileLimits.h"
 #include "songfile/format/JsonWriter.h"
 #include "songfile/format/SongText.h"
 #include "songfile/format/SoundText.h"
@@ -118,8 +119,10 @@ Song finishedSong(Song song, const SoundRules& rules)
     song.name = finishedText(song.name, longestSongName);
     song.author = finishedText(song.author, longestAuthor);
     song.comment = finishedText(song.comment, longestComment);
-    for (SoundOrigin& origin : song.origins.value)
+    for (SoundOrigin& origin : song.origins.value) {
         origin.name = finishedText(origin.name, longestInstrumentName);
+        origin.state = finishedText(origin.state, longestSoundState);
+    }
     for (Instrument& instrument : song.instruments)
         instrument = finishedSound(std::move(instrument), rules);
     for (Instrument& sound : song.savedSounds)
