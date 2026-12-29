@@ -168,6 +168,7 @@ TEST_CASE("the keyboard goes to the first control of an effect that it has put o
                                         const juce::String& place) {
         auto& plus = test::find<juce::Button>(placesAreIn, "Add an effect to " + place);
         plus.grabKeyboardFocus();
+        rig.settle(); // The shelf slides to it, and that would close a list.
         REQUIRE(plus.hasKeyboardFocus(false));
         test::ListsInside lists{rig.content};
         plus.onClick();
