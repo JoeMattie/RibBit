@@ -289,6 +289,29 @@ TEST_CASE("a changed own sound has the change in a new song, after one press on 
     CHECK(valueOf(rig.app->app.editor.song().instruments.front()) == valueOf(soundCalled("", 0.75)));
 }
 
+TEST_CASE("Save as on a changed own sound begins with a free name in its open folder, and the first file stays")
+{
+    SavePage rig;
+    const auto bytesOf = [](const juce::File& file) {
+        juce::MemoryBlock bytes;
+        REQUIRE(file.loadFileAsData(bytes));
+        return bytes;
+    };
+    rig.chooseBass();
+    rig.change(0.75);
+    const auto before = bytesOf(rig.bass);
+    rig.app->press(rig.page().titleRow(), "Save as");
+    CHECK(rig.nameField().getText() == "Bass 2");
+    CHECK(PageRig::button(rig.page(), "Custom 1").getToggleState());
+    rig.app->press(*rig.nameField().getParentComponent(), "Save"); // And not Replace.
+    CHECK_FALSE(rig.isNaming());
+
+    CHECK(bytesOf(rig.bass) == before);
+    CHECK(rig.folders.sounds.getNumberOfChildFiles(juce::File::findFiles) == 2);
+    rig.bass = rig.bass.getSiblingFile("Bass 2" + toText(soundFile.ending));
+    CHECK(rig.valueOnDisk() == valueOf(soundCalled("", 0.75)));
+}
+
 TEST_CASE("when somebody else has changed the file meanwhile, Save asks for a name, and their file stays")
 {
     SavePage rig;

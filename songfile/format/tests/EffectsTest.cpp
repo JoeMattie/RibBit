@@ -555,3 +555,68 @@ TEST_CASE("the bands of an EQ that another program has written wrong are repaire
     check(band, band + band, "FX 8: bands", good);
     check(band, ",\n          7", "FX 8, band 5: all of it", usualLast);
 }
+
+TEST_CASE("a song with effects on Master opens, and is written back as it is")
+{
+    const std::string text = test::songWithMasterEffects();
+    const OpenedSong song = opened(text);
+    CHECK_FALSE(song.report.keepOriginal());
+    CHECK(withoutAppVersion(textOfSong(song.song)) == withoutAppVersion(text));
+
+    Song expected = opened(test::songWithEffects()).song;
+    expected.masterEffects[1] = TrackFilter{TrackFilter::Type::high, Cutoff{45}, Resonance{12}};
+    expected.masterEffects[3] =
+        Delay{EchoSteps{3}, EchoSteps{5}, Repeats{25}, HighCut{4321}, Volume{19}, false};
+    CHECK(song.song == expected);
+}
+
+TEST_CASE("only a song with an effect on Master gets the number for it, and without it the file is as before")
+{
+    CHECK(masterEffectsVersion > songFile.laterSpeedVersion);
+    CHECK(songFile.version >= masterEffectsVersion);
+    const Song before = opened(test::sampleSong()).song;
+    Song song = before;
+    song.masterEffects[2] = Compressor{.isOn = false};
+    const std::string text = textOfSong(song);
+    CHECK(has(text, numbered(masterEffectsVersion) + ","));
+    CHECK(has(text, "\"oldestReader\": 2,"));
+    const OpenedSong again = opened(text);
+    CHECK_FALSE(again.report.keepOriginal());
+    CHECK(again.song == song);
+    song.masterEffects[2] = NoEffect{};
+    CHECK(textOfSong(song) == textOfSong(before));
+}
+
+TEST_CASE("an effect of a later version leaves its place on Master empty, and the file stays as it is")
+{
+    const std::string known =
+        with(test::songWithMasterEffects(), numbered(masterEffectsVersion), numbered(songFile.version + 1));
+    const OpenedSong song = opened(with(known, "\"kind\": \"filter\"", "\"kind\": \"shimmer\""));
+    CHECK(song.song.masterEffects[1] == Effect{NoEffect{}});
+    CHECK(song.song.masterEffects[3] == opened(known).song.masterEffects[3]);
+    CHECK(song.report.losesParts);
+    CHECK(song.report.keepOriginal());
+    CHECK(song.report.repairs.empty());
+    CHECK(song.report.newerParts.kept() == Lines{"Master FX 2: shimmer"});
+}
+
+TEST_CASE("effects on Master that another program has written wrong are repaired")
+{
+    const std::string text = test::songWithMasterEffects();
+    const auto repairsOf = [](const OpenedSong& song) { return song.report.repairs.kept(); };
+    const std::string filterIn = "\"place\": 2,\n        \"kind\": \"filter\"";
+
+    const OpenedSong places = opened(with(text, filterIn, "\"place\": 5,\n        \"kind\": \"filter\""));
+    CHECK(places.song.masterEffects[1] == Effect{NoEffect{}});
+    CHECK(places.song.masterEffects[3] == opened(text).song.masterEffects[3]);
+    CHECK(places.song.effects == opened(text).song.effects);
+    CHECK(repairsOf(places) == Lines{"Left out: 1 effect without a valid place of its own"});
+
+    const OpenedSong setting = opened(with(text, "\"cutoff\": 45", "\"cutoff\": 4"));
+    CHECK(std::get<TrackFilter>(setting.song.masterEffects[1]).cutoff == Cutoff{Cutoff::lowest});
+    CHECK(repairsOf(setting) == Lines{"Master FX 2: cutoff"});
+
+    const OpenedSong noList = opened(with(test::sampleSong(), "\"master\": {", "\"master\": {\n    \"effects\": 5,"));
+    CHECK(noList.song.masterEffects == ChainPlaces{});
+    CHECK(repairsOf(noList) == Lines{"The master: effects"});
+}

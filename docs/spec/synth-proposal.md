@@ -1,11 +1,11 @@
 # Synth design
 
-**Approved, and ready to build.** The project owner has approved the whole design, and Louie has answered [the six choices](#the-six-choices). **Decided** marks what Louie has settled. Louie may still ask for changes, so cross things out or write in the empty cells at any time.
+**Approved, and ready to build.** The project owner has approved the whole design, and [the six choices](#the-six-choices) are answered. **Decided** marks what is settled. These may still change, so cross things out or write in the empty cells at any time.
 
 - **[Part 1](#part-1-for-louie)** is for Louie and takes a few minutes.
 - **[Part 2](#part-2-for-builders)** has the exact details: controls, waveforms, presets, behaviour and tests.
 
-Louie has listened to all 21 presets and asked for two changes, a louder clap and a bit more white noise in the snare. Nobody has checked anything else in this design by ear.
+Two presets changed: a louder clap and a bit more white noise in the snare. Nobody has checked anything else in this design by ear.
 
 ---
 
@@ -71,7 +71,7 @@ The old **Chord** maker is gone from the panel, and nearly all old songs and sou
 
 ## The six choices
 
-Louie has answered these, and may still change any of them.
+These answers are settled, and may still change.
 
 | No. | Question | Answer | Anything to change? |
 |---|---|---|---|
@@ -88,10 +88,10 @@ Louie has answered these, and may still change any of them.
 
 | Label | Meaning |
 |---|---|
-| **Decided** | Louie has answered. |
+| **Decided** | Settled. |
 | **Read** | From the maker's own page or manual, with a link. |
 
-Everything else is our own design. The project owner has approved it, but Louie has not been asked about each detail. The rules for the grid are in [Ours: the grid](feature-spec.md#7-ours-the-grid), and those for files and export in [Saving, the project file and song export](saving-and-export.md).
+Everything else is our own design. The project owner has approved it. The rules for the grid are in [Ours: the grid](feature-spec.md#7-ours-the-grid), and those for files and export in [Saving, the project file and song export](saving-and-export.md).
 
 - **Step:** the plain length of one step, without shuffle: 60 ÷ BPM ÷ 4 seconds. It is rarely a whole number of samples, so keep the fraction and [never round it](#keeping-time).
 - **Voice:** one sounding note, with up to four oscillators. Each oscillator owns its wave, sub, filter, sweep, envelope, LFO, **Pan** and **Volume**. **Glide**, the **Volume** for all four, the **Drum** mark and the **arpeggiator** belong to the whole sound.
@@ -115,7 +115,7 @@ The waves are a list of two columns that scrolls up and down: six are in view at
 
 Knobs show real values, such as Hz, ms or semitones. Double-tap or double-click returns a control to its default. Notes that are sounding follow [without a jump](#no-sudden-jumps), as they do when you turn the knob. The names in `code` are the names to use when saving.
 
-### Features decided by Louie
+### Features decided
 
 The features are decided. The exact ranges, defaults and responses are ours.
 
@@ -125,7 +125,7 @@ The features are decided. The exact ranges, defaults and responses are ours.
 | **Volume** `sound_volume` | Loudness of all four oscillators together, under **ALL FOUR**. | Silent to +6 dB; saved as a multiplier from 0 to 2. | 0 dB (1.0) | Squared | |
 | **Start** `wave_start` | Where in its cycle a wave begins a note. It has no control on the panel. | 0 to 100% | 0% | Linear | |
 | **Tune** `tune` | Moves this oscillator up or down from the note. | −36 to +36 semitones | 0 | List | |
-| **Fine** `fine_tune` | **Decided** by Louie. Tunes this oscillator between two semitones. It adds to Tune. | −100 to +100 hundredths of a semitone, shown like +8 ct | 0 | List | |
+| **Fine** `fine_tune` | **Decided:** Tunes this oscillator between two semitones. It adds to Tune. | −100 to +100 hundredths of a semitone, shown like +8 ct | 0 | List | |
 | **Width** `width` | How much of each cycle the first half of the wave takes. 50% is the plain wave, and less sounds thinner. In the Sound group, and grey for Hiss and Clap. | 5 to 50% | 50% | [In steps](#the-width-of-a-wave) | |
 | **Sub** `sub_level` | Adds a square wave below the note, for weight. | 0 to 100% | 0% | Linear | |
 | **Sub octave** `sub_octave` | How far below the sub plays. | 1 or 2 octaves | 1 | List | |
@@ -136,7 +136,7 @@ The features are decided. The exact ranges, defaults and responses are ours.
 | **Decay** `decay` | Time to fall from full loudness to Sustain. | 10 ms to 10 s | 300 ms | Log | |
 | **Sustain** `sustain` | Loudness while the note is held. At 0% the note ends by itself, as drums do. | 0 to 100% | 100% | Linear | |
 | **Release** `release` | Fade-out time after a note is let go. | 10 ms to 10 s | 50 ms | Log | |
-| **Length**, sync off `length_ms` | **Decided by Louie on 2026-12-23 and 2026-12-24.** Lets a note go by itself after this time, [exactly as a stop there would](#what-happens-when). | 10 ms to 10 s. Off comes after that, at the end of the knob. | Off | Log | |
+| **Length**, sync off `length_ms` | **Decided.** Lets a note go by itself after this time, [exactly as a stop there would](#what-happens-when). | 10 ms to 10 s. Off comes after that, at the end of the knob. | Off | Log | |
 | **Length**, sync on `length_steps` | The same in steps. The same knob, with its own remembered value. | 0.1 to 2 steps in tenths, then 3, 4, 6, 8, 12, 16 or 32 steps, then Off. The menu also shows the note value: 1 step is 1/16, 2 steps are 1/8 and 4 steps are 1/4. | Off | List | |
 | **Length sync** `length_sync` | Makes Length follow the tempo of the song. | Off, On | Off | List | |
 | **LFO shape** `lfo_shape` | How the LFO moves something by itself: smoothly, falling then jumping back, switching, or in random steps. | Sine, Ramp, Square, Random | Sine | List | |
@@ -244,11 +244,11 @@ miniBit [leaves aliasing in on purpose][mb]. Ours stays in tune on high notes in
 
 ### The width of a wave
 
-**Asked for by the first tester** for Pulse, and decided on 2026-12-26. On 2026-12-27 Louie decided that every wave has it, "including sine and square, and triangle, etc." The details are ours.
+Width started on Pulse and now applies to every wave. Every wave has it, "including sine and square, and triangle, etc." The details are ours.
 
 - **What it does:** Width is the part of each cycle that the first half of the wave takes. The second half takes the rest. At 50% every wave is what the table above says. At 20%, the first half is over after a fifth of the cycle, and the second half is slower. For Pulse, this is the part of the cycle that it is high.
 - **Every wave with a cycle has it,** from Sine to Crunch. In Metal, each cycle of the note has its own two halves. In Crunch, the first 8 of its 16 random steps get shorter and the other 8 longer. Hiss and Clap have no cycle, so Width is grey there, shows its value and cannot be turned.
-- **Crunch is on trial.** Louie judges it by ear in the app. One line in [`hasWidth()`](../../synth/instruments/Waveforms.cpp) takes its Width away again, and then a file that has one [plays at 50%](saving-and-export.md#the-width-of-a-wave-in-a-file).
+- **Crunch is on trial.** It is judged by ear in the app. One line in [`hasWidth()`](../../synth/instruments/Waveforms.cpp) takes its Width away again, and then a file that has one [plays at 50%](saving-and-export.md#the-width-of-a-wave-in-a-file).
 - **Width stays when another wave is chosen.** So the same width can be heard on several waves. Undo takes back the choice of the wave and leaves Width alone.
 
 - **One wave, Pulse, in the place of Square.** The picture on every button has the shape that Width gives the wave, also during a drag. Hiss and Clap have none. The four waves before Pulse are Pulse with these widths, and sound exactly as they did:
@@ -273,7 +273,7 @@ miniBit [leaves aliasing in on purpose][mb]. Ours stays in tune on high notes in
 
 ## The presets
 
-Our own values. Louie has listened to them, and the two that changed since are marked. Anything not listed is at its default. Play them at C-2.
+Our own values. The two that changed since are marked. Anything not listed is at its default. Play them at C-2.
 
 | Name | Purpose | Settings | Keep / change / skip |
 |---|---|---|---|
@@ -294,9 +294,9 @@ Our own values. Louie has listened to them, and the two that changed since are m
 | **Arcade Minor** | The same in minor | As Arcade Major, with Pitch 2 +3 | |
 | **Laser** | An effect | Width 25%, To pitch +36, Time 500 ms, Decay 600 ms, Sustain 0%, Release 200 ms | |
 | **Kick** | Drum | Triangle, Tune −29, To pitch +30, Time 60 ms, Decay 450 ms, Sustain 0%, Release 450 ms, Volume +5 dB, Drum on | |
-| **Snare** | Drum | Hiss, Tune +6, Sub 45%, Type High, Cutoff 200 Hz, To pitch +12, Time 40 ms, Decay 250 ms, Sustain 0%, Release 250 ms, Volume +4.7 dB, Drum on. **Asked for by Louie:** a bit more white noise. | |
+| **Snare** | Drum | Hiss, Tune +6, Sub 45%, Type High, Cutoff 200 Hz, To pitch +12, Time 40 ms, Decay 250 ms, Sustain 0%, Release 250 ms, Volume +4.7 dB, Drum on. Asked for: a bit more white noise. | |
 | **Hat** | Drum | Hiss, Type High, Cutoff 8 kHz, Resonance 15%, Decay 80 ms, Sustain 0%, Release 80 ms, Drum on | |
-| **Clap** | Drum | Clap, Cutoff 5 kHz, Resonance 20%, To cutoff +2 octaves, Time 200 ms, Decay 600 ms, Sustain 0%, Release 600 ms, Volume +6 dB, Drum on. **Asked for by Louie:** louder. We chose to make it as loud as the snare. | |
+| **Clap** | Drum | Clap, Cutoff 5 kHz, Resonance 20%, To cutoff +2 octaves, Time 200 ms, Decay 600 ms, Sustain 0%, Release 600 ms, Volume +6 dB, Drum on. Asked for: louder. We chose to make it as loud as the snare. | |
 | **Cymbal** | Drum | Hiss, Type High, Cutoff 5 kHz, Resonance 10%, To cutoff +1 octave, Time 400 ms, Decay 2.5 s, Sustain 0%, Release 1.5 s, Drum on | |
 
 **Using a preset** copies all its settings into the instrument. After that, the two are not connected. Notes that already sound [finish with the old sound](#what-happens-when).
@@ -320,7 +320,7 @@ The rules for glides, stops and pattern breaks match [Ours: the grid](feature-sp
 |---|---|---|
 | **Note** | On the exact sample of its step, the track's held voice is let go and a new voice starts. In the new voice everything restarts from its beginning: envelope, sweep, LFO, arpeggio, filter and waves. | |
 | **Stop** | The held voice is let go and fades by its own Release. With nothing held, nothing happens. A stop never cuts another voice. | |
-| **The time of the Length control is over** | **Decided by Louie on 2026-12-23 and 2026-12-24.** The held voice is let go on that sample and fades by its own Release, exactly as at a stop. Nothing is held then. The time counts from the start of the note, for the song, a tap, a held key, HOLD TO HEAR and the export alike. A stop, the next note or letting go before that still ends it first. A Length in steps ends on the sample on which the player starts what is due at that place, whatever the tempo has done since the note began. In milliseconds, if the end falls between two samples, the later one counts. | |
+| **The time of the Length control is over** | **Decided.** The held voice is let go on that sample and fades by its own Release, exactly as at a stop. Nothing is held then. The time counts from the start of the note, for the song, a tap, a held key, HOLD TO HEAR and the export alike. A stop, the next note or letting go before that still ends it first. A Length in steps ends on the sample on which the player starts what is due at that place, whatever the tempo has done since the note began. In milliseconds, if the end falls between two samples, the later one counts. | |
 | **Note whose instrument does not exist** | The held voice is let go, and nothing starts. Nothing is held then, so a glide note after it is a normal note. | |
 | **New note over a fading one** | The old voice keeps fading by its own instrument's settings. Neither affects the other. | |
 | **Glide note, voice held** | No new voice starts. The held voice slides from its current pitch in a straight line in Hz, taking the Glide time of the instrument that is sounding. Loudness moves to the new velocity over the same time. Envelope, sweep, LFO and arpeggio carry on, and the time of the Length control starts again. | |
@@ -329,7 +329,7 @@ The rules for glides, stops and pattern breaks match [Ours: the grid](feature-sp
 | **Glide note during a glide** | A new slide starts from wherever the pitch and loudness are now. | |
 | **Glide note, nothing held** | A normal note with its own instrument. This includes a glide after a stop, after the time of the Length control, or after a sound that has ended by itself. | |
 | **Pattern change, loop, rewind or jump while playing** | A held voice carries on until the next note or stop on its track. So none of these may use the start command below, because that cuts. | |
-| **The slot of a sounding note is cut or cleared, or its note is undone** | The held voice carries on until the next note or stop on its track. **Decided** by Louie, 2026-12-23. Moving the note does the same, as a [proposal](feature-spec.md#how-long-notes-ring). | |
+| **The slot of a sounding note is cut or cleared, or its note is undone** | The held voice carries on until the next note or stop on its track. **Decided.** Moving the note does the same, as a [proposal](feature-spec.md#how-long-notes-ring). | |
 | **Start command** | A command inside the engine, not a button. Every voice on every track is cut at once, and the first notes start on that same sample. So every start sounds the same. If the engine gets the command while it is already playing, it starts again in the same way. | |
 | **Play button** | While stopped, it gives the start command. While playing, it [stops the song and any take](feature-spec.md#live-recording) and lets go of every held voice, as in the next row. It never makes a playing song start again. | |
 | **Playback stops** | Every held voice is let go and fades by its own Release, also one from a piano key that is still down. None is cut, and nothing new starts. One exception: when the song ends by itself, a note that the grid lets you hear [beside the track](#how-many-voices) sounds on until you let go or its Length is over. | |
@@ -337,7 +337,7 @@ The rules for glides, stops and pattern breaks match [Ours: the grid](feature-sp
 | **Letting go of a slot, button or key** | Lets go of the voice that this same press started, and of no other. If a newer note, a stop or the start command has already ended that voice, nothing happens. So every press needs its own number, and letting go must give that number, not just the track. A STEP can start several voices, and each is checked by itself. | |
 | **Very short presses** | A voice from a tap, STEP or key is held for at least 10 ms, so that one which begins and ends within the same audio block is still heard. A newer note on its track replaces it at once all the same. | |
 | **Piano keys and HOLD TO HEAR** | Play on the cursor's track for as long as you hold them, and behave there like a note in the song: they let go what is held, and the next note or stop of the song ends them. When [several keys are held](feature-spec.md#holding-several-keys) while Write is off, each has a track of its own. HOLD TO HEAR plays the note under the cursor, or C-2 if there is none. During a take, [Live recording](feature-spec.md#live-recording) says when a key is let go. | |
-| **Choosing a waveform** | **Decided by Louie on 2026-12-24.** While the song is stopped, the instrument plays for a moment with the new waveform, exactly as when you [choose a sound](feature-spec.md#when-a-chosen-sound-is-heard): the note under the cursor, or C-2 if there is none, on the cursor's track. A second choice soon after ends the first sound. While the song plays, the choice adds no sound. The arrow keys over the waveforms count too, each time they get to another one, and tapping the waveform that is chosen already plays it again. The mouse wheel over the list of waves scrolls the list and chooses no wave. A waveform that changes in any other way, such as with undo, plays nothing. | |
+| **Choosing a waveform** | **Decided.** While the song is stopped, the instrument plays for a moment with the new waveform, exactly as when you [choose a sound](feature-spec.md#when-a-chosen-sound-is-heard): the note under the cursor, or C-2 if there is none, on the cursor's track. A second choice soon after ends the first sound. While the song plays, the choice adds no sound. The arrow keys over the waveforms count too, each time they get to another one, and tapping the waveform that is chosen already plays it again. The mouse wheel over the list of waves scrolls the list and chooses no wave. A waveform that changes in any other way, such as with undo, plays nothing. | |
 | **An oscillator switched off or on** | An oscillator that is switched off ends within 5 ms, also in a note that is sounding. One that is switched on starts with the next note. | |
 | **Several events close together** | Live events take effect at the start of the next audio block, in the order they came. A block can be very short, so there is no shortest time between two events. Two events on the same sample are handled one after the other, so the last one wins. A voice that is stopped or replaced on the sample it started makes no sound. [How many voices](#how-many-voices) says what happens to the others. | |
 | **Changing a control while a note sounds** | All voices that play this sound follow, including fading ones. Undoing the change is heard in the same way. Nothing jumps, and [No sudden jumps](#no-sudden-jumps) gives the time for each control. | |

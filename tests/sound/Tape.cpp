@@ -78,6 +78,7 @@ Tape::Tape(Song firstSong, double framesPerSecond)
 
 void Tape::change(const Song& changed)
 {
+    player.makeRoomFor(changed);
     playable = std::make_unique<const PlayableSong>(std::make_shared<const Song>(changed));
     song = changed;
 }

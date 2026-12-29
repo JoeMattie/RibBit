@@ -11,6 +11,7 @@ iconsequence_app_test(mixer SOURCES
     LevelBlocksTest.cpp
     LevelMetersTest.cpp
     ListeningVolumeTest.cpp
+    MasterPlacesTest.cpp
     MixerButtonTest.cpp
     MovedByHandTest.cpp
     MovingFadersTest.cpp

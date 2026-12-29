@@ -187,6 +187,29 @@ TEST_CASE("a song with a pumper sounds the same in blocks of any size")
     }
 }
 
+TEST_CASE("a pumper that goes just before a beat sounds the same in blocks of any size")
+{
+    bool isOnMaster = false;
+    const auto soundAfter = [&isOnMaster](const Effect& change, int mostFrames) {
+        Song song = notesThrough(NoEffect{});
+        Effect& place = isOnMaster ? song.masterEffects[1] : song.effects[1];
+        place = deep;
+        Playing playing(song);
+        playing.play();
+        playing.record(beat - 300, mostFrames);
+        place = change;
+        playing.change(song);
+        return playing.record(step, mostFrames);
+    };
+    Effect change = NoEffect{};
+    SUBCASE("taken out") {}
+    SUBCASE("switched off") { change = Pumper{.depth = deep.depth, .isOn = false}; }
+    SUBCASE("taken out of Master") { isOnMaster = true; }
+    const Sound sound = soundAfter(change, 512);
+    CHECK(soundAfter(change, 64) == sound);
+    CHECK(soundAfter(change, 1) == sound);
+}
+
 TEST_CASE("each place ducks as before in the next round of a loop, after a jump and after a new Play")
 {
     const Song song = notesThrough(Pumper{.steps = PumperSteps{8}, .release = PumperRelease{100}});
@@ -268,7 +291,14 @@ TEST_CASE("keys keep every sample while the song stands still, and the sound com
 
 TEST_CASE("each Play out of silence sounds the same, although a pumper is still on its way back")
 {
-    Playing playing(notesThrough(deep));
+    Song song = notesThrough(deep);
+    SUBCASE("a track goes through it") {}
+    SUBCASE("it is on Master")
+    {
+        song.effects.fill(NoEffect{});
+        song.masterEffects[1] = deep;
+    }
+    Playing playing(song);
     playing.play();
     const Sound first = playing.record(2 * step);
     playing.record(2 * step + 2000); // Shortly after the second beat.

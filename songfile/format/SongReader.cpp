@@ -17,6 +17,7 @@
 #include <map>
 #include <optional>
 #include <set>
+#include <span>
 #include <utility>
 #include <vector>
 
@@ -103,6 +104,7 @@ private:
     void readTrack(int track, JsonValue source);
     void readSends(Sends& sends, FieldReader& fields);
     void readEffects();
+    void readEffects(std::span<Effect> effects, JsonValue list, const std::string& rack);
     Effect readEffect(const std::string& part, FieldReader& fields);
     Delay readDelay(const std::string& part, JsonValue source);
     Reverb readReverb(const std::string& part, JsonValue source);
@@ -319,17 +321,23 @@ void SongReader::readEffects()
     if (!list.exists())
         return;
     song.effects.fill(NoEffect{});
+    readEffects(song.effects, list, "FX ");
+}
+
+/// `rack` stands before the number of the place in a message.
+void SongReader::readEffects(std::span<Effect> effects, JsonValue list, const std::string& rack)
+{
     std::set<int> found;
     int leftOut = 0;
     for (const JsonMember& member : list.members()) {
         FieldReader fields(member.value, {"place", "kind", "on", "settings"});
-        const auto place = fields.exact("place", 1, effectPlaceCount);
+        const auto place = fields.exact("place", 1, static_cast<int>(effects.size()));
         if (!place || !found.insert(*place).second) {
             ++leftOut;
             continue;
         }
-        const std::string part = "FX " + std::to_string(*place);
-        song.effects.at(static_cast<std::size_t>(*place - 1)) = readEffect(part, fields);
+        const std::string part = rack + std::to_string(*place);
+        effects[static_cast<std::size_t>(*place - 1)] = readEffect(part, fields);
         notes.add(part, fields);
     }
     notes.addLeftOut(leftOut, "effect without a valid place of its own", "effects without a valid place of their own");
@@ -484,8 +492,10 @@ void SongReader::readMaster()
     const JsonValue source = file.object("master");
     if (!source.exists())
         return;
-    FieldReader fields(source, {"volume"});
+    FieldReader fields(source, {"volume", "effects"});
     song.masterVolume = fields.bounded("volume", song.masterVolume);
+    if (fields.has("effects"))
+        readEffects(song.masterEffects, fields.list("effects"), "Master FX ");
     notes.add("The master", fields);
 }
 

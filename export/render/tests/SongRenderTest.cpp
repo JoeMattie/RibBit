@@ -81,6 +81,7 @@ std::vector<float> renderedLeft(const Song& song, double sampleRate)
 std::vector<float> playedLeft(const Song& song, double sampleRate, int frames)
 {
     SongPlayer player(sampleRate, {.loopPattern = false, .repeatSong = false});
+    player.makeRoomFor(song);
     player.play(startOfSong(song));
     std::vector<float> left(static_cast<std::size_t>(frames));
     std::vector<float> right(static_cast<std::size_t>(frames));
@@ -288,6 +289,16 @@ TEST_CASE("a render waits for the end of the longest reverb, and has every sampl
     CHECK(tail < 10 * 48000);
 }
 
+TEST_CASE("a render waits for the last echo and the reverb of Master, and has every sample of playback")
+{
+    const Song dry = songOfThreeSteps();
+    Song song = dry;
+    SUBCASE("a delay") { song.masterEffects[0] = Delay{.left = EchoSteps{4}, .repeats = Repeats{50}}; }
+    SUBCASE("a reverb") { song.masterEffects[3] = Reverb{.length = ReverbLength{1500}}; }
+    CHECK(renderedLeft(song, 48000).size() > renderedLeft(dry, 48000).size() + 24000);
+    checkEndMatchesPlayback(song, 48000);
+}
+
 TEST_CASE("a render waits for a filter that rings, and has every sample of playback")
 {
     Song song = shortNoteInLastBlock();
@@ -312,8 +323,13 @@ TEST_CASE("a render has every sample of playback through a pumper, and is as lon
 {
     Song song = heldNoteSong(1000);
     const auto dry = renderedLeft(song, 48000);
-    song.effects[0] = Pumper{.steps = PumperSteps{2}, .depth = PumperDepth{100}};
-    song.tracks[0].sends[0] = Volume{100};
+    constexpr Pumper pumper{.steps = PumperSteps{2}, .depth = PumperDepth{100}};
+    SUBCASE("in the rack")
+    {
+        song.effects[0] = pumper;
+        song.tracks[0].sends[0] = Volume{100};
+    }
+    SUBCASE("on Master") { song.masterEffects[0] = pumper; }
     song.shuffle = Shuffle{40};
     checkEndMatchesPlayback(song, 48000);
     const auto sound = renderedLeft(song, 48000);

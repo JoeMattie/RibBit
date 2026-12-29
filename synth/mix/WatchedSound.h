@@ -21,7 +21,7 @@ public:
 
     WatchedSound();
 
-    /// From now on, the one in this place of the rack, or none. Screen's thread.
+    /// From now on, the one in this place, or none. They count as in SquashOfPlaces. Screen's thread.
     void watch(std::optional<int> place);
     /// The one that is watched. Screen's thread.
     std::optional<int> place() const;

@@ -1,6 +1,6 @@
 # Set up sound and MIDI keyboards
 
-Use **Settings** to choose the audio device and buffer, check for dropouts, see MIDI keyboard information, choose the folders for songs and exports, and change the colours with skins. For playing and writing notes with the keyboard or MIDI keys, see [Play notes with the keyboard](keyboards.md).
+Use **Settings** to choose the audio device and buffer, check for dropouts, see MIDI keyboard information, choose the folders for songs, exports and sounds, and change the colours with skins. For playing and writing notes with the keyboard or MIDI keys, see [Play notes with the keyboard](keyboards.md).
 
 ## Open Settings
 
@@ -30,11 +30,11 @@ If there is no sound, or the computer is close to its limit or cannot keep up, t
 
 The **Sound** section of Settings shows the full status and the warning too. When the sound keeps dropping out under a heavy load, it suggests a larger buffer or fewer notes at once. RibBit stops nothing and changes no setting.
 
-## Choose the folders for songs and exports
+## Choose the folders for songs, exports and sounds
 
-**Settings** > **Folders** has a **Songs** row and an **Exports** row. Press **Choose…** on a row to choose that folder, or **Usual folder** to go back to the usual folder. No file is moved.
+**Settings** > **Folders** has rows for **Songs**, **Exports** and **Sounds**. Press **Choose…** on a row to choose that folder, or **Usual folder** to go back to the usual folder. No file is moved.
 
-New songs go to the chosen Songs folder, and the **SONG** window begins there. In the **SONG** window, a **Usual folder** row leads to RibBit's own `Songs` folder, and **Chosen folder** leads back; you can drop a song on either row to move it. New exports go to the chosen Exports folder. If a chosen folder is not there when RibBit starts, such as on a stick that is out, a message says so, and new files go to the usual folder until it is back. As soon as it is back, RibBit uses it again, for songs and for exports. Songs in a chosen folder outside RibBit's own folders get no spare copies. **Skins** is the fourth section: it chooses the colours of the whole app, holds your own skins, and has the switch **Instrument colour in the notes**. See [Change the colours with skins](skins.md). See [Settings, Help, and About](controls.md#settings-help-and-about) for the picture and the details, and [Song window and files](song-window.md#file-locations) for the full rules.
+New songs go to the chosen Songs folder, and the **SONG** window begins there. In the **SONG** window, a **Usual folder** row leads to RibBit's own `Songs` folder, and **Chosen folder** leads back; you can drop a song on either row to move it. New exports go to the chosen Exports folder. New sounds go to the chosen Sounds folder, and the sound list shows the sounds of both folders; no file moves. A folder inside the usual Sounds folder cannot be chosen. After another choice, the sounds of the folder before stay in the list until RibBit closes. If a chosen folder is not there when RibBit starts, such as on a stick that is out, a message says so, and new files go to the usual folder until it is back. As soon as it is back, RibBit uses it again for songs and exports; for sounds, new sounds still go to the usual one until you open **Settings**, **Folders** or start RibBit again. Songs in a chosen folder outside RibBit's own folders get no spare copies. **Skins** is the fourth section: it chooses the colours of the whole app, holds your own skins, and has the switch **Instrument colour in the notes**. See [Change the colours with skins](skins.md). See [Settings, Help, and About](controls.md#settings-help-and-about) for the picture and the details, and [Song window and files](song-window.md#file-locations) for the full rules.
 
 ## Connect a MIDI keyboard
 
@@ -54,7 +54,7 @@ Connect a MIDI keyboard before or after you start RibBit, and turn it on. Its ke
 
 The **MIDI** section of **Settings** has a field under **MIDI keyboard** that names every MIDI keyboard that RibBit hears. It also names a keyboard it cannot use, with a note that another program may be using it, and one that was unplugged or switched off, as no longer connected, until it returns. Long names are shortened in the middle on screen, but the tooltip and screen reader give the whole name. With no keyboards, the field says "None connected".
 
-We have tested this only with simulated keyboards so far, and nobody has tried a real MIDI keyboard with **Keytar** on. Nobody has used automation, the oscillators, wave drawing, chords in **Record**, the arpeggiator and its slow speeds, the pedals, the EQ and compressor, the two songs A and B, oscillator **Solo**, sound **Save**, **Instrument colour in the notes**, skins, song versions, sound folders or their new folder actions, the level meters or **Rec. wipes** with a real MIDI keyboard. Nobody has tried these features by hand on Windows or with a real touch screen or pen. Nobody has listened to the arpeggio changes, the pedals or the compressor by ear yet. If you have a real MIDI keyboard or a touch screen, please tell us how it goes.
+We have tested this only with simulated keyboards so far, and nobody has tried a real MIDI keyboard with **Keytar** on. Nobody has used automation, the effect automation, the oscillators, wave drawing, chords in **Record**, the arpeggiator and its slow speeds, the pedals, the EQ and compressor, the large compressor view, the two songs A and B, oscillator **Solo**, sound **Save**, **Instrument colour in the notes**, skins, song versions, sound folders or their new folder actions, the level meters or **Rec. wipes** with a real MIDI keyboard. Nobody has tried these features by hand on Windows or with a real touch screen or pen. Nobody has listened to the arpeggio changes, the pedals, the compressor or an effect change sliding in an automation note by ear yet. If you have a real MIDI keyboard or a touch screen, please tell us how it goes.
 
 ## If a MIDI keyboard does not play
 

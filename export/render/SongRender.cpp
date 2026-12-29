@@ -40,6 +40,7 @@ Status renderWhole(const Song& song,
 
     const PlayableSong playable(std::make_shared<const Song>(song), surroundings);
     SongPlayer player(options.sampleRate, {.loopPattern = false, .repeatSong = false});
+    player.makeRoomFor(song);
     player.play(startOfSong(song));
 
     std::vector<float> left(blockFrames);
