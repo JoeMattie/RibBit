@@ -45,15 +45,21 @@ SoundRecording::SoundRecording(std::size_t mostFrames, std::size_t mostPieces)
 {
 }
 
-void SoundRecording::clear() noexcept
+void SoundRecording::clear(int framesOfFade) noexcept
 {
-    framesMade = piecesMade = 0;
+    framesToFade = framesOfFade;
+    framesMade = piecesMade = oldestPiece = 0;
 }
 
-void SoundRecording::beginPiece(const Step& step, double place, bool goesOn) noexcept
+void SoundRecording::beginPiece(const Step& step, double place, bool goesOn, bool follows) noexcept
 {
-    const std::int64_t run = goesOn && piecesMade > 0 ? at(newestPiece()).startOfRun : framesMade;
-    pieces[static_cast<std::size_t>(piecesMade++) % pieces.size()] = {step, place, place, framesMade, framesMade, run};
+    Piece next{step, place, place, framesMade, framesMade, framesMade, piecesMade};
+    if (goesOn && piecesMade > 0) {
+        next.startOfRun = at(newestPiece()).startOfRun;
+        if (follows)
+            next.startOfChain = at(newestPiece()).startOfChain;
+    }
+    pieces[static_cast<std::size_t>(piecesMade++) % pieces.size()] = next;
 }
 
 void SoundRecording::add(StereoBlock sound, double place) noexcept
@@ -63,12 +69,20 @@ void SoundRecording::add(StereoBlock sound, double place) noexcept
     Piece& piece = pieces[static_cast<std::size_t>(newestPiece()) % pieces.size()];
     piece.end = framesMade;
     piece.to = place;
+    while (oldestPiece < newestPiece() && !has(oldestPiece))
+        ++oldestPiece;
+}
+
+std::int64_t SoundRecording::startOfChain(std::int64_t piece) const
+{
+    return std::max(at(piece).startOfChain, oldestPiece);
 }
 
 bool SoundRecording::has(std::int64_t piece) const
 {
+    const std::int64_t oldest = framesMade - static_cast<std::int64_t>(samples.size());
     return piece >= 0 && piece < piecesMade && piece >= piecesMade - static_cast<std::int64_t>(pieces.size())
-        && at(piece).start >= framesMade - static_cast<std::int64_t>(samples.size());
+        && (oldest <= 0 || at(piece).start >= oldest + framesToFade);
 }
 
 bool SoundRecording::covers(std::int64_t number, const Step& step, double place) const

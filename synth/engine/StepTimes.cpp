@@ -76,7 +76,7 @@ void StepTimes::noteStep(const Sequencer& sequencer, std::int64_t startFrame, st
     current.from = 1 - current.to();
     current.start = secondsAt(startFrame);
     send();
-    tellKeptSound(startFrame);
+    tellKeptSound(startFrame, sequencer.startedAnew());
 }
 
 /// The step goes on from where it is now. It ends at another time or at its other edge, has moved in the playing order,
@@ -90,7 +90,7 @@ void StepTimes::noteChange(const Sequencer& sequencer, std::int64_t endFrame) no
     current.position = sequencer.position();
     stepEnd = endFrame;
     send();
-    tellKeptSound(framesMade);
+    tellKeptSound(framesMade, false);
 }
 
 void StepTimes::send() noexcept
@@ -99,7 +99,7 @@ void StepTimes::send() noexcept
     wasSent = crossings.push(current);
 }
 
-void StepTimes::tellKeptSound(std::int64_t startFrame) noexcept
+void StepTimes::tellKeptSound(std::int64_t startFrame, bool startsAnew) noexcept
 {
     if (!kept)
         return;
@@ -111,7 +111,8 @@ void StepTimes::tellKeptSound(std::int64_t startFrame) noexcept
             .to = current.to(),
             .start = startFrame,
             .end = stepEnd},
-        .song = song});
+        .song = song,
+        .startsAnew = startsAnew});
 }
 
 } // namespace iconsequence

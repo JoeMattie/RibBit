@@ -5,9 +5,9 @@
 
 namespace iconsequence {
 
-void Inbox::send(PlayableSong song)
+void Inbox::send(PlayableSong song, std::uint64_t soundNumber)
 {
-    songs.publish({std::move(song), sent, ++sentSongs});
+    songs.publish({std::move(song), sent, ++sentSongs, soundNumber});
 }
 
 bool Inbox::send(const PlayerCommand& command)
@@ -30,6 +30,7 @@ const PlayableSong* Inbox::newestSong() noexcept
         return nullptr;
     due = std::max(due, newest->commandsBefore);
     takenSong = newest->number;
+    takenSound = newest->soundNumber;
     return &newest->song;
 }
 

@@ -67,7 +67,7 @@ private:
     void noteStep(const Sequencer&, std::int64_t startFrame, std::int64_t endFrame) noexcept;
     void noteChange(const Sequencer&, std::int64_t endFrame) noexcept;
     void send() noexcept;
-    void tellKeptSound(std::int64_t startFrame) noexcept;
+    void tellKeptSound(std::int64_t startFrame, bool startsAnew) noexcept;
     void leaveStep(std::int64_t frame) noexcept;
     double secondsAt(std::int64_t frame) const { return secondsBefore + static_cast<double>(frame) / sampleRate; }
 

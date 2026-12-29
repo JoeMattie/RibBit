@@ -243,14 +243,17 @@ void LiveEngine::keepSound(std::size_t mostFrames)
     clickLeft.resize(framesAtOnce);
     clickRight.resize(framesAtOnce);
     first.stepTimes.tell(kept.get(), 0);
+    kept->alsoPlayFrom(&ahead.shelf());
 }
 
 void LiveEngine::prepare(double sampleRate, int)
 {
     const std::scoped_lock lock(preparing);
     preparedRate = sampleRate;
-    if (kept)
+    if (kept) {
         kept->prepare(sampleRate);
+        ahead.prepare(sampleRate);
+    }
     first.prepare(sampleRate);
     if (second)
         second->prepare(sampleRate);
@@ -310,6 +313,8 @@ void LiveEngine::process(float* left, float* right, int frameCount, Clock::time_
     for (OpenSong*& song : songs)
         if (song && !song->look())
             song = nullptr;
+        else if (song && kept)
+            kept->setSound(numberOf(*song), song->inbox.soundNumber());
     const OpenSong* clock = songs[0] ? songs[0] : songs[1];
     if (!clock || length == 0)
         return out.clear();
@@ -444,12 +449,22 @@ void LiveEngine::setSong(std::shared_ptr<const Song> song)
 {
     if (inView->onScreen)
         followGroup(*song);
+    const bool isSame = kept && inView->onScreen && soundTheSame(*inView->onScreen, *song);
     inView->onScreen = song;
     {
         const std::scoped_lock lock(preparing);
         inView->makeRoomFor(song);
     }
-    inView->inbox.send(PlayableSong(std::move(song)));
+    send(*inView, isSame);
+}
+
+void LiveEngine::send(OpenSong& song, bool soundsTheSame)
+{
+    if (!soundsTheSame)
+        ++song.soundsSent;
+    song.inbox.send(PlayableSong(song.onScreen), song.soundsSent);
+    ahead.setSong(numberOf(song), song.onScreen, song.soundsSent);
+    ahead.setOptions(numberOf(song), song.sentOptions);
 }
 
 /// The sound thread may miss a song that is replaced soon, and with it which places of the group were left.
@@ -534,6 +549,7 @@ bool LiveEngine::setOptions(const PlayOptions& options)
         command.group = nameGroup(*inView->onScreen, *options.group);
         inView->sentOptions.group = findGroup(*inView->onScreen, *command.group); // Within the playing order.
     }
+    ahead.setOptions(numberOf(*inView), inView->sentOptions);
     return inView->inbox.send(command);
 }
 
@@ -572,12 +588,34 @@ bool LiveEngine::turn(const SetDirection& command)
 {
     const bool isSent = sendToAll(command);
     heading = isSent ? command : heading;
+    prepareSoundBackwards(heading.hasKeptSound);
     return isSent;
+}
+
+void LiveEngine::prepareSoundBackwards(bool isLikely)
+{
+    if (!isLikely)
+        ahead.end();
+    else if (kept)
+        ahead.begin(hasHalfSpeed);
+}
+
+bool LiveEngine::workOutSound()
+{
+    return kept && ahead.workOutNext(kept->missing());
 }
 
 void LiveEngine::setSolo(const std::optional<OscillatorSolo>& solo)
 {
-    packedSolo.store(packSolo(solo), std::memory_order_release);
+    const bool isOther = packedSolo.exchange(packSolo(solo), std::memory_order_acq_rel) != packSolo(solo);
+    if (!isOther)
+        return;
+    ahead.setSolo(solo);
+    if (!kept)
+        return;
+    for (OpenSong* song : {&first, second.get()})
+        if (song && song->onScreen)
+            send(*song, false);
 }
 
 bool LiveEngine::keepByHand(const ControlName& control)
