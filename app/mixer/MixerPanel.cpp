@@ -80,7 +80,8 @@ bool isSwitchOn(const Song& song, const ControlName& name)
 MixerPanel::MixerPanel(AppContext& contextToUse, mixer::ShelfPositions& positionsToUse)
     : context(contextToUse),
       positions(positionsToUse),
-      shownSong(context.editor.song().identity.value)
+      shownSong(context.editor.song().identity.value),
+      effectBar(contextToUse.panels, openEffect)
 {
     setTitle("Effects");
     setFocusContainerType(FocusContainerType::focusContainer);

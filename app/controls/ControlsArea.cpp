@@ -101,48 +101,13 @@ private:
     juce::String text;
 };
 
-/// Only the pointer uses it, or a finger that is held on it. A click does nothing, so nobody leaves the keys on by
-/// accident. Who cannot see them hears each key at its button.
-class ControlsArea::KeysField final : public juce::Component {
-public:
-    explicit KeysField(PanelHost& panelsToUse) : panels(panelsToUse) { setAccessible(false); }
-
-    void paint(juce::Graphics& g) override
-    {
-        const auto drawn = getLocalBounds().withTrimmedLeft(4).withWidth(21).toFloat();
-        if (isMouseOver()) {
-            g.setColour(look::colour::control);
-            g.fillRoundedRectangle(drawn, look::size::corner);
-        }
-        g.setColour(isMouseOver() ? look::colour::active : look::colour::outline);
-        constexpr int keysInRow = 3;
-        constexpr float keySize = 4.6f, step = 5.7f;
-        const auto keys = drawn.withSizeKeepingCentre(2 * step + keySize, 2 * step + keySize);
-        for (int key = 0; key < keysInRow * keysInRow; ++key) {
-            const juce::Point place{static_cast<float>(key % keysInRow), static_cast<float>(key / keysInRow)};
-            g.fillRoundedRectangle(keys.withSize(keySize, keySize) + place * step, 1.1f);
-        }
-    }
-
-private:
-    void mouseEnter(const juce::MouseEvent&) override { showKeys(true); }
-    void mouseExit(const juce::MouseEvent&) override { showKeys(false); }
-    void showKeys(bool areShown)
-    {
-        panels.showHotkeys(areShown);
-        repaint();
-    }
-
-    PanelHost& panels;
-};
-
 ControlsArea::ControlsArea(AppContext& contextToUse)
     : context(contextToUse),
       workspace(contextToUse.workspace),
       arm(contextToUse.workspace),
       volume(contextToUse.listeningVolume),
       mixer(contextToUse),
-      keysField(std::make_unique<KeysField>(contextToUse.panels)),
+      keysField(contextToUse.panels),
       message(std::make_unique<Message>())
 {
     setTitle("Controls");
@@ -155,7 +120,7 @@ ControlsArea::ControlsArea(AppContext& contextToUse)
     connectOptions();
     addAndMakeVisible(volume);
     addAndMakeVisible(mixer);
-    addAndMakeVisible(*keysField);
+    addAndMakeVisible(keysField);
     addChildComponent(*message);
 
     workspace.addListener(this);
@@ -370,18 +335,17 @@ void ControlsArea::resized()
     const auto top = area.removeFromTop(look::size::touchTarget);
     const auto bottom = area.removeFromBottom(look::size::touchTarget);
 
-    constexpr int leftOfCut = 29;
     constexpr int numbers = 281, block = 468, lastNumbers = 624; // Where these begin in both rows.
     placeRow(top, {{area.getX(), {{&record, button}, {&selectTrack, tool}, {&selectAll, tool}, {&dragAction, 77}}},
                    {numbers, {{&velocity, number}}},
                    {block, {{&glide, inBlock}, {&automation, inBlock}}},
                    {lastNumbers, {{&volume, number}}}});
-    placeRow(bottom, {{leftOfCut, {{&cut, tool}, {&copy, tool}, {&paste, tool}, {&options, button}}},
+    placeRow(bottom, {{KeysField::width, {{&cut, tool}, {&copy, tool}, {&paste, tool}, {&options, button}}},
                       {numbers, {{&shuffle, number}}},
                       {block, {{&slower, inBlock}, {&faster, inBlock}}},
                       {lastNumbers, {{&tempo, number}}}});
     arm.setBounds(velocity.getBounds());
-    keysField->setBounds(bottom.withX(0).withWidth(leftOfCut));
+    keysField.setBounds(bottom.withX(0).withWidth(KeysField::width));
     placeMessage();
 }
 

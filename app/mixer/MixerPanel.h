@@ -148,7 +148,7 @@ private:
     // Last, because a slider that is held when the panel closes still says that it was let go.
     mixer::MixerBoard board;
     mixer::OpenEffect openEffect{context, positions, shelf}; // The one that somebody touched last.
-    mixer::EffectBar effectBar{openEffect};
+    mixer::EffectBar effectBar;
     juce::OwnedArray<mixer::EffectCard> cards; // As in mixer::AllEffects. Each `place` here counts like that.
     std::vector<std::pair<mixer::SliderBox*, ControlName>> boxes; // In both parts, and what each of them moves.
     mixer::EffectShelf shelf;
