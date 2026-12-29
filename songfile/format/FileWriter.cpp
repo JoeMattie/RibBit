@@ -56,14 +56,15 @@ bool hasLaterBand(const Eq& eq)
 }
 
 /// What the file says about each of FX 1 to 8. Empty for one that stands there as usual.
-using GoalsInFile = std::array<std::optional<EffectGoal>, effectPlaceCount>;
+using GoalsInFile = std::array<std::string, effectPlaceCount>;
 
 GoalsInFile goalsInFile(const Song& song)
 {
     GoalsInFile goals;
     for (std::size_t place = 0; place < goals.size(); ++place)
         if (song.effectsTurnedAround[place] || song.effectGoals[place] != EffectGoal{})
-            goals[place] = song.effectGoals[place];
+            goals[place] =
+                isOnSend(song, static_cast<int>(place)) ? nameOf(song.effectGoals[place]) : std::string(insertName);
     return goals;
 }
 
@@ -352,8 +353,8 @@ void FileWriter::writeEffects(std::span<const Effect> effects, const GoalsInFile
         json.beginObject();
         whole("place", static_cast<int>(place) + 1);
         std::visit([this](const auto& effect) { writeEffect(effect); }, effects[place]);
-        if (goals.at(place))
-            text(goesToField, nameOf(*goals.at(place)));
+        if (!goals.at(place).empty())
+            text(goesToField, goals.at(place));
         json.endObject();
     }
     json.endList();

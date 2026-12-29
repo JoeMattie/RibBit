@@ -13,7 +13,7 @@ namespace iconsequence {
 // Only an effect that does not stand there as usual has any. See isUsuallyOnSend().
 
 inline constexpr std::string_view goesToField = "goes_to"; ///< Beside the kind and the settings of the effect.
-inline constexpr std::string_view insertName = "insert"; ///< It goes nowhere, and stands in the way of the tracks.
+inline constexpr std::string_view insertName = "insert"; ///< It goes nowhere, because the tracks go through it.
 inline constexpr std::string_view masterGoalName = "master";
 inline constexpr std::string_view startOfEffectGoalName = "effect.";
 inline constexpr std::string_view startOfGroupGoalName = "group."; ///< For four tracks.

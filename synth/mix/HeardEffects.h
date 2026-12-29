@@ -225,6 +225,12 @@ inline bool changesCopies(const HeardRack& rack, std::size_t place)
     return isOnSend(rack, place) && !makesEchoes(rack.effects[place]);
 }
 
+/// Whether each track that goes through this place gets echoes of its own there, and keeps them.
+inline bool echoesOnInsert(const HeardRack& rack, std::size_t place)
+{
+    return makesEchoes(rack.effects[place]) && !isOnSend(rack, place);
+}
+
 /// Everything that an EffectChain goes by.
 using HeardChain = std::span<const HeardEffect>;
 using HeardMaster = std::array<HeardEffect, masterPlaceCount>;

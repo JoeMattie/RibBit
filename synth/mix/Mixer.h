@@ -102,7 +102,7 @@ class Mixer {
 public:
     Mixer(double sampleRate, int mostFrames, Limiting limiting = Limiting::byMixer);
 
-    /// See EffectChain::makeRoomFor(). It is for the effects of the groups and of Master.
+    /// See EffectChain::makeRoomFor(). It is for the effects of all racks.
     void makeRoomFor(const Song& song);
 
     /// Replaces what is in `out`. All blocks have the same length, `mostFrames` at most. `tracks` get their faders and

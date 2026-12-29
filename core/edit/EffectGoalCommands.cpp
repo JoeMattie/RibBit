@@ -57,8 +57,6 @@ Status checkInsert(const Song& song, int place)
 {
     if (!hasEffect(song, place))
         return noEffectThere();
-    if (isUsuallyOnSend(song.effects.at(static_cast<std::size_t>(place))))
-        return refused("A Delay and a Reverb can only be on Send.");
     return Done{};
 }
 
@@ -68,6 +66,8 @@ Command putOnInsert(int place)
                 if (const Status status = checkInsert(song, place); !status)
                     return status;
                 forgetGoalsOf(song, place);
+                const auto index = static_cast<std::size_t>(place);
+                song.effectsTurnedAround.at(index) = isUsuallyOnSend(song.effects.at(index));
                 return Done{};
             }};
 }

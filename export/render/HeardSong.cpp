@@ -249,11 +249,11 @@ bool isHeard(const Song& song, int place)
     });
 }
 
-/// Whether the sound would be another one without this effect, also while it is off. That is so when it goes to four
-/// tracks or into another effect, when another one goes into it, and when all others have to wait for it.
+/// Whether the sound would be another one without this effect, also while it is off. On Send that is so when it goes to
+/// four tracks or into another effect, when another one goes into it, and when all others have to wait for it.
 bool isPartOfWays(const Song& song, int place)
 {
-    if (rackOf(place) != Rack::tracks)
+    if (rackOf(place) != Rack::tracks || !isOnSend(song, place))
         return false;
     const auto index = static_cast<std::size_t>(place);
     return song.effectsTurnedAround[index] || song.effectGoals[index] != EffectGoal{ToMaster{}}
@@ -266,6 +266,8 @@ void silence(Song& song, int place)
     Effect& effect = effectAt(song, place);
     if (!isPartOfWays(song, place)) {
         effect = NoEffect{};
+        if (rackOf(place) == Rack::tracks)
+            song.effectsTurnedAround[static_cast<std::size_t>(place)] = false;
         return;
     }
     std::visit(

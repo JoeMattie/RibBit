@@ -100,6 +100,21 @@ TEST_CASE("a compressor on Send comes back, and only then the file has the numbe
     CHECK(again.song == song);
 }
 
+TEST_CASE("a delay and a reverb on Insert come back, and only then the file has the number of a later version")
+{
+    Song song = songWithGoals();
+    song.effectGoals = {};
+    song.effectsTurnedAround[0] = song.effectsTurnedAround[7] = true;
+    const std::string text = textOfSong(song);
+    CHECK(has(text, "\"goes_to\": \"insert\""));
+    CHECK(has(text, numbered(effectWaysVersion)));
+    const OpenedSong again = opened(text);
+    CHECK_FALSE(again.report.keepOriginal());
+    CHECK(again.song == song);
+    CHECK(goalOf(again.song, 0) == std::nullopt);
+    CHECK(goalOf(again.song, 1) == EffectGoal{ToMaster{}});
+}
+
 TEST_CASE("the delay of a new song keeps where it goes, also before any track sends to it")
 {
     Song song = makeNewSong();
@@ -121,7 +136,7 @@ TEST_CASE("a goal that only a later version can play becomes Master, and the fil
 {
     const std::string text = with(textOfSong(songWithGoals()), numbered(effectGoalsVersion), numbered(99));
     for (const std::string later :
-        {"\"insert\"", "\"group.5\"", "\"effect.3\"", "\"effect.4\"", "\"effect.9\"", "5"}) {
+        {"\"group.5\"", "\"effect.3\"", "\"effect.4\"", "\"effect.9\"", "5"}) {
         CAPTURE(later);
         const OpenedSong song = opened(with(text, "\"effect.8\"", later));
         CHECK(song.song.effectGoals[0] == EffectGoal{ToMaster{}});

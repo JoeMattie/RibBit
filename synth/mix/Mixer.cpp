@@ -86,6 +86,7 @@ Mixer::Mixer(double sampleRate, int mostFrames, Limiting limiting)
 
 void Mixer::makeRoomFor(const Song& song)
 {
+    effects.makeRoomFor(song);
     groups.makeRoomFor(song);
     masterEffects.makeRoomFor(song.masterEffects);
 }

@@ -152,20 +152,48 @@ TEST_CASE("a compressor stands on Insert until it is sent somewhere, and goes ba
     CHECK(editor.song() == onSend);
 }
 
-TEST_CASE("a delay, a reverb and an empty place cannot be put on Insert")
+TEST_CASE("a delay goes on Insert, what went into it goes to Master, and it comes back on Send in one step")
+{
+    const Song before = songWithReverbIntoDelay();
+    Editor editor{before};
+    CHECK(checkInsert(before, fx(2)).ok());
+    REQUIRE(editor.apply(putOnInsert(fx(2))).ok());
+    const Song onInsert = editor.song();
+    CHECK(findProblem(onInsert) == std::nullopt);
+    CHECK(goalOf(onInsert, fx(2)) == std::nullopt);
+    CHECK(goalOf(onInsert, fx(1)) == EffectGoal{ToMaster{}});
+    checkRefused(onInsert, fx(1), intoFx(2), "It can only go into an effect of FX 1 to FX 8 that is on Send.");
+    SUBCASE("undone") { checkUndoneAtOnce(editor, before); }
+    SUBCASE("on Send again")
+    {
+        REQUIRE(editor.apply(setEffectGoal(fx(2), ToGroup{1})).ok());
+        CHECK(goalOf(editor.song(), fx(2)) == EffectGoal{ToGroup{1}});
+        CHECK(editor.song().effectsTurnedAround == EffectSwitches{});
+    }
+    SUBCASE("dragged, it stays on Insert")
+    {
+        REQUIRE(editor.apply(moveEffect(fx(2), fx(8))).ok());
+        CHECK(goalOf(editor.song(), fx(8)) == std::nullopt);
+    }
+    SUBCASE("another kind stands there as usual")
+    {
+        REQUIRE(editor.apply(setEffect(fx(2), Reverb{})).ok());
+        CHECK(goalOf(editor.song(), fx(2)) == EffectGoal{ToMaster{}});
+    }
+}
+
+TEST_CASE("an empty place cannot be put on Insert, and does not stand on Send")
 {
     const Song song = songWithReverbIntoDelay();
     Editor editor{song};
-    for (const int place : {fx(1), fx(2), fx(6), firstPlaceOf(Rack::master), -1}) {
+    for (const int place : {fx(6), firstPlaceOf(Rack::master), -1}) {
         CHECK_FALSE(checkInsert(song, place).ok());
         CHECK_FALSE(editor.apply(putOnInsert(place)).ok());
     }
     CHECK(editor.song() == song);
-    for (const int place : {fx(1), fx(6)}) {
-        Song wrong = song;
-        wrong.effectsTurnedAround.at(static_cast<std::size_t>(place)) = true;
-        CHECK(findProblem(wrong) != std::nullopt);
-    }
+    Song wrong = song;
+    wrong.effectsTurnedAround.at(static_cast<std::size_t>(fx(6))) = true;
+    CHECK(findProblem(wrong) != std::nullopt);
 }
 
 TEST_CASE("an effect on Send stays so in every place of FX 1 to 8, and is forgotten when it leaves or changes")

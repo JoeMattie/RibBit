@@ -119,14 +119,14 @@ Effect randomMasterEffect(std::mt19937& dice)
     return effect;
 }
 
-/// Some of those that usually stand on Insert are on Send. Each effect there goes to four tracks, into another one of
-/// FX 1 to 8, where it can, or to Master.
+/// Some of those that usually stand on Insert are on Send, and the other way round. Each effect on Send goes to four
+/// tracks, into another one of FX 1 to 8, where it can, or to Master.
 void giveRandomGoals(Song& song, std::mt19937& dice)
 {
     song.effectGoals = {};
     for (std::size_t place = 0; place < song.effects.size(); ++place)
         song.effectsTurnedAround[place] = !std::holds_alternative<NoEffect>(song.effects[place])
-            && !isUsuallyOnSend(song.effects[place]) && pick(dice, 0, 1) == 0;
+            && pick(dice, 0, isUsuallyOnSend(song.effects[place]) ? 2 : 1) == 0;
     for (int place = 0; place < effectPlaceCount; ++place) {
         const int number = pick(dice, 0, effectPlaceCount + rowCount - 1);
         const EffectGoal goal =

@@ -341,8 +341,8 @@ void addRandomEffects(Dice& dice, Song& song)
             for (Volume& amount : track.sends)
                 amount = Volume(dice.from(0, 100));
     for (std::size_t place = 0; place < song.effects.size(); ++place)
-        song.effectsTurnedAround[place] = !std::holds_alternative<NoEffect>(song.effects[place])
-            && !isUsuallyOnSend(song.effects[place]) && dice.oneIn(2);
+        song.effectsTurnedAround[place] =
+            !std::holds_alternative<NoEffect>(song.effects[place]) && dice.oneIn(2);
     for (int place = 0; place < effectPlaceCount; ++place) {
         const int number = dice.from(0, effectPlaceCount + rowCount - 1);
         const EffectGoal goal =

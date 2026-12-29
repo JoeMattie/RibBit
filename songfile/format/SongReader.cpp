@@ -404,8 +404,8 @@ void SongReader::readEffects()
 void SongReader::readGoals(const GoalNames& names)
 {
     for (std::size_t place = 0; place < names.size(); ++place) // First, because an effect only goes into one on Send.
-        song.effectsTurnedAround[place] = names[place] && *names[place] != insertName
-            && !std::holds_alternative<NoEffect>(song.effects[place]) && !isUsuallyOnSend(song.effects[place]);
+        song.effectsTurnedAround[place] = names[place] && !std::holds_alternative<NoEffect>(song.effects[place])
+            && (*names[place] == insertName) == isUsuallyOnSend(song.effects[place]);
     for (std::size_t place = 0; place < names.size(); ++place) {
         const int number = static_cast<int>(place);
         if (!names[place] || (*names[place] == insertName && !isOnSend(song, number)))

@@ -111,11 +111,8 @@ std::optional<std::string> findProblemInGoals(const Song& song)
 {
     for (int place = 0; place < effectPlaceCount; ++place) {
         const auto index = static_cast<std::size_t>(place);
-        const Effect& effect = song.effects.at(index);
-        // A Delay and a Reverb cannot stand on Insert yet.
-        if (song.effectsTurnedAround.at(index)
-            && (std::holds_alternative<NoEffect>(effect) || isUsuallyOnSend(effect)))
-            return "FX " + std::to_string(place + 1) + " does not stand as it can.";
+        if (song.effectsTurnedAround.at(index) && std::holds_alternative<NoEffect>(song.effects.at(index)))
+            return "FX " + std::to_string(place + 1) + " is empty, and cannot stand on Send.";
         if (!canGoTo(song, place, song.effectGoals.at(index)))
             return "FX " + std::to_string(place + 1) + " goes where it cannot go.";
     }

@@ -4,6 +4,7 @@
 #include "synth/mix/AmpEffect.h"
 #include "synth/mix/CompressorEffect.h"
 #include "synth/mix/DelayEffect.h"
+#include "synth/mix/EchoesOnInsert.h"
 #include "synth/mix/EffectWays.h"
 #include "synth/mix/EffectsOnScreen.h"
 #include "synth/mix/EqEffect.h"
@@ -41,11 +42,15 @@ struct GroupsInMix {
 
 /// The rack of effects that all tracks share. Each place gets a share of every track. Through an effect on Insert, the
 /// tracks go themselves. One on Send gets copies of them, and only what it makes of those comes back. Safe on the sound
-/// thread, apart from the constructor.
+/// thread, apart from the constructor and makeRoomFor().
 class EffectRack {
 public:
-    /// Allocates the memory for every kind of effect in every place. No block may be longer than `mostFrames`.
+    /// Allocates the memory for every kind of effect in every place, except a delay and a reverb on Insert. No block may
+    /// be longer than `mostFrames`.
     EffectRack(double sampleRateToUse, int mostFrames);
+
+    /// See EchoesOnInsert::makeRoomFor(). A song without any needs none.
+    void makeRoomFor(const Song& song) { echoes.makeRoomFor(song); }
 
     /// Lets the tracks go through everything on Insert, one after the other. Comes before addTo(), so that the effects
     /// on Send get what is left. `earlier` is what each track still plays of the song before, and goes through the
@@ -294,6 +299,7 @@ private:
     std::vector<float> ending;
     std::vector<float> silence;
     EffectWays ways;
+    EchoesOnInsert echoes;
 };
 
 } // namespace iconsequence

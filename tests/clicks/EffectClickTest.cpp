@@ -348,7 +348,53 @@ TEST_CASE("nothing clicks when an effect goes from Insert on Send, back, or beco
         {"another kind on Send", becomes(Compressor{}, true)},
         {"another kind on Insert", becomes(Compressor{}, false)},
         {"a delay", becomes(usual, false)},
+        {"a reverb on Insert", becomes(room, true)},
         {"taken out", becomes(NoEffect{}, false)},
+        {"Stop", [](Tape& tape) { tape.player.stop(); }},
+        {"Play", [](Tape& tape) { tape.player.play(startOfSong(tape.song)); }},
+        {"another song", [](Tape& tape) { tape.change(songWithEchoes()); }},
+    };
+    for (const Named& each : all)
+        for (const int pitch : {60, 96}) {
+            CAPTURE(each.name);
+            CAPTURE(pitch);
+            CHECK(worstClick(song, each.change, pitch) < limit);
+        }
+}
+
+TEST_CASE("nothing that happens to a delay and a reverb on Insert clicks, also in what comes after them")
+{
+    constexpr Reverb room{.length = ReverbLength{1500}, .highCut = HighCut{HighCut::highest}};
+    Song song = songWithEchoes();
+    song.effects = {usual, room, TrackFilter{.cutoff = Cutoff{2000}, .resonance = Resonance{0}}};
+    song.effectsTurnedAround = {true, true};
+    song.tracks[0].sends[1] = Volume{60};
+    song.tracks[0].sends[2] = Volume{100};
+    const auto onSend = edit([](Song& edited) { edited.effectsTurnedAround = {}; });
+    const std::vector<Named> all{
+        {"nothing", [](Tape&) {}},
+        {"on Send", onSend},
+        {"on Send and back", [&](Tape& tape) {
+             const Song before = tape.song;
+             onSend(tape);
+             tape.recordSeconds(0.007);
+             tape.change(before);
+         }},
+        {"off", edit([](Song& edited) { std::get<Delay>(edited.effects[0]).isOn = false; })},
+        {"off and on", [](Tape& tape) {
+             const Song before = tape.song;
+             edit([](Song& edited) { std::get<Reverb>(edited.effects[1]).isOn = false; })(tape);
+             tape.recordSeconds(0.007);
+             tape.change(before);
+         }},
+        {"amounts to 0", edit([](Song& edited) { edited.tracks[0].sends[0] = edited.tracks[0].sends[1] = Volume{0}; })},
+        {"another track", edit([](Song& edited) { edited.tracks[1].sends[0] = Volume{100}; })},
+        {"the two change places", edit([](Song& edited) { std::swap(edited.effects[0], edited.effects[1]); })},
+        {"taken out", edit([](Song& edited) {
+             edited.effects[0] = NoEffect{};
+             edited.effectsTurnedAround[0] = false;
+         })},
+        {"MUTE of their four tracks", edit([](Song& edited) { edited.trackGroups[0].mute = true; })},
         {"Stop", [](Tape& tape) { tape.player.stop(); }},
         {"Play", [](Tape& tape) { tape.player.play(startOfSong(tape.song)); }},
         {"another song", [](Tape& tape) { tape.change(songWithEchoes()); }},

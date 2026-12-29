@@ -3,6 +3,7 @@ set(sources
     Amps.cpp
     CompressorEffect.cpp
     DelayEffect.cpp
+    EchoesOnInsert.cpp
     EffectChain.cpp
     EffectRack.cpp
     EffectWays.cpp
@@ -41,6 +42,7 @@ set(tests
     tests/AmpEffectTest.cpp
     tests/CompressorEffectTest.cpp
     tests/DelayEffectTest.cpp
+    tests/EchoesOnInsertTest.cpp
     tests/EffectChainTest.cpp
     tests/EffectGoalsTest.cpp
     tests/EffectRackTest.cpp

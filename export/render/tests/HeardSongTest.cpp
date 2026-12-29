@@ -432,6 +432,41 @@ TEST_CASE("a file has the same samples as playback when tracks are sent through 
     CHECK(std::ranges::equal(file.right, std::span(live.right).first(file.right.size())));
 }
 
+TEST_CASE("a file has the same samples as playback when a delay and a reverb stand on Insert")
+{
+    Song song = twoRows();
+    song.effects = {Delay{.repeats = Repeats{60}}, TrackFilter{.cutoff = Cutoff{800}},
+        Reverb{.length = ReverbLength{400}}, Delay{.repeats = Repeats{30}}};
+    song.effectsTurnedAround = {true, false, true};
+    song.effectGoals[3] = ToGroup{0};
+    song.tracks[0].sends[0] = song.tracks[0].sends[1] = song.tracks[4].sends[2] = Volume{80};
+    song.tracks[0].sends[2] = song.tracks[0].sends[3] = Volume{40};
+    bool isHeard = true;
+    SUBCASE("with an amount") {}
+    SUBCASE("a track that only an automation note lets in")
+    {
+        song.tracks[0].sends[0] = Volume{0};
+        song.patterns.front().automation[SlotPosition{.step = 2}].changes = {{"track.1.send_1", 80.0}};
+    }
+    SUBCASE("both are off, and only the delay on Send is left")
+    {
+        std::get<Delay>(song.effects[0]).isOn = false;
+        std::get<Reverb>(song.effects[2]).isOn = false;
+        isHeard = false;
+    }
+    REQUIRE(findProblem(song) == std::nullopt);
+    const Sound file = exported(song);
+    const Sound live = playback(song, 30);
+    REQUIRE(*std::ranges::max_element(file.left) > 0.01f);
+    REQUIRE(file.left.size() <= live.left.size());
+    CHECK(std::ranges::equal(file.left, std::span(live.left).first(file.left.size())));
+    CHECK(std::ranges::equal(file.right, std::span(live.right).first(file.right.size())));
+
+    song.effects[0] = song.effects[2] = NoEffect{};
+    song.effectsTurnedAround = {};
+    CHECK(std::ranges::equal(file.left, exported(song).left) != isHeard);
+}
+
 TEST_CASE("an effect on Master that is turned down or off adds no silence at the end")
 {
     Song song = shortSong();

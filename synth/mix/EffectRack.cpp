@@ -99,6 +99,15 @@ int framesLateInto(const HeardRack& rack, std::optional<int> place)
 
 constexpr int mostFramesLate = effectPlaceCount * HigherRate::framesLate;
 
+/// Of each track with its group and everything after that.
+std::array<float, trackCount> gainsOfTracks(float gain, const std::array<float, rowCount>& groupGains)
+{
+    std::array<float, trackCount> gains{};
+    for (std::size_t track = 0; track < gains.size(); ++track)
+        gains[track] = gain * groupGains[track / tracksInPattern];
+    return gains;
+}
+
 } // namespace
 
 TrackBlocks onFirstTrack(StereoBlock sound)
@@ -136,6 +145,7 @@ EffectRack::EffectRack(double sampleRateToUse, int mostFrames)
     , ending(2 * static_cast<std::size_t>(fadeFrames))
     , silence(static_cast<std::size_t>(fadeFrames))
     , ways(mostFrames, fadeFrames)
+    , echoes(sampleRate, mostFrames)
 {
     places.reserve(effectPlaceCount);
     for (int number = 0; number < effectPlaceCount; ++number)
@@ -170,7 +180,18 @@ void EffectRack::filter(const TrackBlocks& tracks,
             place,
             goesPast ? EffectsOnScreen{} : onScreen,
             sidechains);
+        const bool hasEchoes = echoesOnInsert(wanted, number);
+        echoes.follow(number,
+            hasEchoes ? effect : nothing,
+            amounts,
+            stepFrames,
+            wanted.sendsAreQuick ? fadeFrames : moveFrames,
+            isFirstBlock);
+        if (startsAfresh)
+            isQuiet = echoes.arriveInSilence(number, isQuiet);
+        echoes.letThrough(number, tracks, stepFrames, onScreen);
         places[number].passageOfSongBefore.letThrough(earlier, std::nullopt); // That song stands still.
+        echoes.addEndsOfSongBefore(number, earlier);
     }
 }
 
@@ -240,9 +261,7 @@ void EffectRack::Passage::letThrough(const TrackBlocks& tracks,
 /// tracks together. So where a group is quieter, it lets go a little, with its Release.
 void EffectRack::Passage::turnDown(float gain, const std::array<float, rowCount>& groupGains)
 {
-    std::array<float, trackCount> gains{};
-    for (std::size_t track = 0; track < gains.size(); ++track)
-        gains[track] = gain * groupGains[track / tracksInPattern];
+    const std::array<float, trackCount> gains = gainsOfTracks(gain, groupGains);
     filter.turnDown(gains);
     eq.turnDown(gains);
     compressor.turnDown(gain);
@@ -316,7 +335,7 @@ void EffectRack::addPartTo(StereoBlock out,
     ways.addEndsTo(out, groups.into);
 }
 
-/// Only for a delay and a reverb. For all others it says that there are none, or their pictures would stay.
+/// Only for a delay and a reverb on Send. For all others it says that there are none, or their pictures would stay.
 void EffectRack::addEchoesTo(StereoBlock out,
     std::size_t number,
     const TrackBlocks& heard,
@@ -324,6 +343,8 @@ void EffectRack::addEchoesTo(StereoBlock out,
     const EffectsOnScreen& onScreen,
     const GroupsInMix& groups)
 {
+    if (echoes.standIn(number))
+        return; // On Insert, filter() has done it.
     Place& place = places[number];
     // One that is switched off rings out, but its picture shows that it is off.
     const bool showsLoudness = onScreen.reverbs != nullptr && std::holds_alternative<HeardReverb>(place.effect)
@@ -397,7 +418,8 @@ void EffectRack::Place::addLastTo(StereoBlock out, StereoBlock nothing)
 void EffectRack::follow(std::size_t number, const HeardRack& wanted, double stepFrames)
 {
     Place& place = places[number];
-    const HeardEffect& effect = wanted.effects[number];
+    const HeardEffect nothing{};
+    const HeardEffect& effect = echoesOnInsert(wanted, number) ? nothing : wanted.effects[number];
     const float opening = isSwitchedOn(effect) ? 1.0f : 0.0f;
     const bool changes = changesCopies(wanted, number);
     const bool isNew =
@@ -538,6 +560,7 @@ bool EffectRack::end(StereoBlock last, const GroupBlocks& lastOfGroups)
             end(number);
         places[number].passage.beginSteps();
     }
+    echoes.end();
     const bool isAnything = ways.hasEnds();
     ways.takeEnds(last, lastOfGroups, placesThatChangeCopies());
     return isAnything;
@@ -554,6 +577,7 @@ bool EffectRack::leaveSong(StereoBlock last,
         if (std::exchange(places[number].changesCopies, false))
             ways.forgetEndsInto(number); // They are in its own end already.
     const bool isAnything = end(last, lastOfGroups);
+    echoes.leaveSong(gainsOfTracks(masterGain, groupGains));
     for (Place& place : places) {
         place.passageOfSongBefore = place.passage;
         place.passageOfSongBefore.turnDown(masterGain, groupGains); // They are already in the notes that ring on.
@@ -602,7 +626,8 @@ bool EffectRack::goesBySteps() const
 
 bool EffectRack::isRingingInTracks() const
 {
-    return std::ranges::any_of(places, [](const Place& place) { return !place.passage.isSilent(); });
+    return echoes.isRinging()
+        || std::ranges::any_of(places, [](const Place& place) { return !place.passage.isSilent(); });
 }
 
 bool EffectRack::isRinging() const
@@ -613,7 +638,7 @@ bool EffectRack::isRinging() const
 
 bool EffectRack::isSilent() const
 {
-    return !isRinging()
+    return !isRinging() && echoes.isSilent()
         && std::ranges::all_of(places, [](const Place& place) { return place.passageOfSongBefore.isSilent(); });
 }
 

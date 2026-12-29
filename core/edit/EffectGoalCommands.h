@@ -17,7 +17,7 @@ Status checkEffectGoal(const Song& song, int place, const EffectGoal& goal);
 /// It stands on Send from then on, if it did not yet.
 Command setEffectGoal(int place, EffectGoal goal);
 
-/// The same for Insert. A Delay and a Reverb cannot do that yet.
+/// The same for Insert. Every effect can stand there.
 Status checkInsert(const Song& song, int place);
 /// What went into the effect goes to Master.
 Command putOnInsert(int place);

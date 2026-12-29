@@ -308,7 +308,7 @@ void takeWaysIn(HeardRack& rack, const HeardRack& from)
 {
     rack.mutedGroups = from.mutedGroups;
     for (std::size_t place = 0; place < rack.effects.size(); ++place) {
-        if (!isOnSend(rack, place))
+        if (!isOnSend(rack, place) && !makesEchoes(rack.effects[place]))
             continue;
         switchAs(from.effects[place], rack.effects[place]);
         for (std::size_t track = 0; track < rack.sends.size(); ++track)
