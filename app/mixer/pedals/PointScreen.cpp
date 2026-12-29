@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 
 namespace iconsequence::mixer {
 
@@ -24,7 +25,11 @@ juce::Rectangle<float> PointScreen::pointAt(int column, int row) const
 
 void PointScreen::drawPoints(juce::Graphics& g, int picture, juce::Colour colour, const grid::Pixels& pixels) const
 {
-    const auto inPixels = [&](juce::Rectangle<float> part) { return part * pixels.perUnit + pixels.origin; };
+    // Whole pixels from the corner of the window make no difference to the picture. They would only change the last
+    // digits of the sums, and with them a few pixels wherever else the pedal stands.
+    const juce::Point origin{pixels.origin.x - std::floor(pixels.origin.x),
+                             pixels.origin.y - std::floor(pixels.origin.y)};
+    const auto inPixels = [&](juce::Rectangle<float> part) { return part * pixels.perUnit + origin; };
     const auto all = inPixels(area).getSmallestIntegerContainer();
     std::vector<float> light(static_cast<size_t>(all.getWidth() * all.getHeight()));
 
@@ -51,7 +56,7 @@ void PointScreen::drawPoints(juce::Graphics& g, int picture, juce::Colour colour
                 shown.setPixelColour(x, y, colour.withAlpha(std::min(1.0f, *next++)));
     }
     g.setOpacity(1);
-    g.drawImageTransformed(image, juce::AffineTransform::translation(all.getPosition().toFloat() - pixels.origin)
+    g.drawImageTransformed(image, juce::AffineTransform::translation(all.getPosition().toFloat() - origin)
                                       .scaled(1 / pixels.perUnit));
 }
 
