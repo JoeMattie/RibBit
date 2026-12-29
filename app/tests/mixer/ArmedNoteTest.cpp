@@ -184,8 +184,8 @@ TEST_CASE("each slider of each effect goes into an armed note, and Undo takes it
 {
     juce::StringArray notYet;
     for (const Effect& effect : std::vector<Effect>{Delay{}, Reverb{}, Reverb{.gapSync = true}, TrackFilter{},
-                                                    Compressor{}, TubeDrive{}, Amp{}, Fuzz{}, Gate{}, Tremolo{},
-                                                    Tremolo{.sync = false}}) {
+                                                    Compressor{}, TubeDrive{}, Amp{}, Fuzz{}, Crusher{}, Gate{},
+                                                    Tremolo{}, Tremolo{.sync = false}}) {
         const auto& kind = *mixer::kindOf(effect);
         for (const auto& row : kind.rows)
             for (const auto& setting : row.settings) {

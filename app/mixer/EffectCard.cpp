@@ -1,6 +1,7 @@
 #include "EffectCard.h"
 #include "EffectNames.h"
 #include "PlaceOfEffect.h"
+#include "pedals/EightBitHero.h"
 #include "pedals/HotRodDrive.h"
 #include "pedals/StereoPumper.h"
 
@@ -171,7 +172,9 @@ void EffectCard::show(const Effect& effect)
     for (auto* each : controls)
         each->show(effect);
     const bool showsNoSettings = hasNeedle() || (hasStereo() && !sound.showsPump) || hasDoors() || hasRacer();
-    const bool isSamePicture = showsNoSettings && isSwitchedOn(before) == isSwitchedOn(effect);
+    const bool isCrushedAlike =
+        std::holds_alternative<Crusher>(effect) && crushedScreenOf(before) == crushedScreenOf(effect);
+    const bool isSamePicture = isCrushedAlike || (showsNoSettings && isSwitchedOn(before) == isSwitchedOn(effect));
     if (before.index() != effect.index())
         changeKind();
     else if (pedal != nullptr && before != effect && !isSamePicture)

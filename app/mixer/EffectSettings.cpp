@@ -8,6 +8,7 @@
 #include "WavePicture.h"
 #include "pedals/BoardEq.h"
 #include "pedals/DinerTremolo.h"
+#include "pedals/EightBitHero.h"
 #include "pedals/GlassDelay.h"
 #include "pedals/GrandTouringAmp.h"
 #include "pedals/HotRodDrive.h"
@@ -405,6 +406,48 @@ EffectKind fuzz()
         "Tracks go through this effect"};
 }
 
+// The slider goes from one of crusherHertz to the next. A song from elsewhere can have a rate between two of them. Then
+// the nearest one sounds, and the pedal shows that one.
+EffectSetting crusherRate()
+{
+    return {"rate_hz",
+            "Rate",
+            "How many samples the sound has in a second. With fewer it gets duller and has more false tones, as in an "
+            "old game console",
+            0,
+            static_cast<int>(crusherHertz.size()) - 1,
+            [](const Effect& effect) {
+                const int hertz = nearestCrusherHertz(std::get<Crusher>(effect).rate.value());
+                return static_cast<int>(std::ranges::find(crusherHertz, hertz) - crusherHertz.begin());
+            },
+            [](Effect& effect, int place) {
+                std::get<Crusher>(effect).rate = CrusherRate{crusherHertz[static_cast<size_t>(place)]};
+            },
+            [](int place) { return hertzText(crusherHertz[static_cast<size_t>(place)]); }};
+}
+
+EffectKind crusher()
+{
+    EffectKind result{
+        "Crusher",
+        Crusher{},
+        {
+            {{setting<&Crusher::bits>("bits", "Bits",
+                                      "How many bits each sample has. With fewer the sound gets rougher. With 16 and a "
+                                      "Rate of 48 kHz it stays as it was",
+                                      [](int count) { return juce::String{count}; })}},
+            {{crusherRate()}},
+            {{setting<&Crusher::tone>(
+                "tone", "Tone", "How bright the crushed sound is. At 100% it keeps all of its sharp edges", percent)}},
+            {{setting<&Crusher::volume>(
+                "volume", "Volume", "How loud it comes out. Bits alone hardly makes it louder or quieter", gainText)}},
+        },
+        "Tracks go through this effect"};
+    result.width = eightBitHeroWidth;
+    result.pedal = eightBitHero;
+    return result;
+}
+
 // It is in steps, or in hertz without Sync. Each has an amount of its own, as the gap of a reverb.
 EffectRow pumperSpeed()
 {
@@ -595,9 +638,9 @@ std::shared_ptr<const PedalDesign> pedalOf(const EffectKind& kind)
 
 const std::vector<EffectKind>& effectKinds()
 {
-    static const std::vector<EffectKind> kinds{delay(),     reverb(), filter(), eq(),     compressor(),
-                                               tubeDrive(), amp(),    fuzz(),   pumper(), gate(),
-                                               tremolo(),   maximizer()};
+    static const std::vector<EffectKind> kinds{delay(),     reverb(),  filter(), eq(),      compressor(),
+                                               tubeDrive(), amp(),     fuzz(),   crusher(), pumper(),
+                                               gate(),      tremolo(), maximizer()};
     return kinds;
 }
 

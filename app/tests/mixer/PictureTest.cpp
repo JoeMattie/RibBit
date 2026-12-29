@@ -482,6 +482,44 @@ TEST_CASE("pictures of the mixer with a fuzz beside other effects")
     }
 }
 
+TEST_CASE("pictures of the pedal of the crusher, with little and with much crushing, alone and on the page")
+{
+    AppLook look;
+    test::Rig rig;
+    PageView page{rig.model};
+    REQUIRE(rig.app.workspace.openSong(songToMix()).ok());
+    const Crusher little{.bits = CrusherBits{12}, .rate = CrusherRate{24000}, .tone = CrusherTone{100}};
+    const Crusher much{.bits = CrusherBits{1}, .rate = CrusherRate{1500}, .volume = CrusherVolume{-9}};
+    for (const auto& command :
+         {setEffect(0, Crusher{}), setEffect(1, Reverb{}), setSend(0, 0, Volume{100}), setSend(4, 0, Volume{60})})
+        REQUIRE(rig.app.workspace.change(command));
+    buttonWithText(page, "Mixer").onClick();
+    page.setSize(1280, 800);
+    test::deliverMessages();
+    auto& card = test::find<mixer::EffectCard>(page, "FX 1");
+    auto off = much;
+    off.isOn = false;
+    for (const auto& [name, crusher] :
+         {std::pair{"as-new", Crusher{}}, {"little", little}, {"much", much}, {"off", off}}) {
+        REQUIRE(rig.app.workspace.change(setEffect(0, crusher)));
+        test::deliverMessages();
+        keepToLookAt(card, "crusher-alone-" + juce::String(name), 4.0f);
+        for (const auto& size : windowSizes) {
+            page.setSize(size.x, size.y);
+            keepToLookAt(page,
+                         "crusher-" + juce::String(name) + "-" + juce::String(size.x) + "x" + juce::String(size.y));
+        }
+        page.setSize(1280, 800);
+    }
+    REQUIRE(rig.app.workspace.change(setEffect(0, little)));
+    keepToLookAt(page, "crusher-sharp-screen", 2.0f);
+    keepToLookAt(page, "crusher-screen-at-125", 1.25f);
+    REQUIRE(rig.app.workspace.change(setMasterEffect(3, Crusher{})));
+    test::find<juce::Button>(page, "Show Master 4 8-Bit Hero (Crusher)").onClick();
+    test::letTimeGoBy(300); // Until then, the effects of Master have no size.
+    keepToLookAt(test::find<mixer::EffectCard>(page, "Master 4"), "crusher-alone-on-master", 4.0f);
+}
+
 TEST_CASE("the faint 0% beside an effect that no track uses can be read in every skin, and is paler than an amount")
 {
     AppLook look;

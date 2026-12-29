@@ -34,6 +34,7 @@ const juce::StringArray compressorSettingNames{"Threshold", "Ratio", "Attack", "
 const juce::StringArray tubeDriveSettingNames{"Drive", "Tone", "Volume"};
 const juce::StringArray ampSettingNames{"Gain", "Bass", "Mid", "Treble", "Volume"};
 const juce::StringArray fuzzSettingNames{"Drive", "Fuzz", "Tone", "Volume"};
+const juce::StringArray crusherSettingNames{"Bits", "Rate", "Tone", "Volume"};
 const juce::StringArray pumperSettingNames{"Depth", "Attack", "Hold", "Release", "Shape", "Shift"}; // Beside Speed.
 const juce::StringArray gateSettingNames{"Threshold", "Attack", "Hold", "Release"};
 const juce::StringArray tremoloSettingNames{"Speed", "Depth", "Shape", "Stereo"};
@@ -246,6 +247,10 @@ TEST_CASE("one notch of the wheel changes Gap in milliseconds by 5, and all else
         for (const auto& name : tremoloSettingNames)
             check(shownOf(rig, 7, name, "Tremolo"), 1);
     }
+    REQUIRE(rig.app.workspace.change(setEffect(7, Crusher{})));
+    rig.deliverChanges();
+    for (const auto& name : crusherSettingNames)
+        check(rig.setting(8, name, "Crusher"), 1);
 }
 
 TEST_CASE("a box with a larger step for the wheel goes to the next multiple of it, and an arrow key still by 1")
@@ -710,6 +715,90 @@ TEST_CASE("each setting of a fuzz changes only what it is called, and one drag i
     check("Volume", "+24.0 dB", expected);
 }
 
+TEST_CASE("a crusher from the list of the plus has its usual settings, and Undo takes it out again")
+{
+    EffectsRig rig;
+    const juce::String note{"Tracks go through this effect"};
+    rig.add("8-Bit Hero (Crusher)", 6);
+    CHECK(rig.effect(6) == Effect{Crusher{}});
+    CHECK_FALSE(rig.plus(6).isVisible());
+    CHECK(rig.onButton(6).getToggleState());
+    CHECK(rig.send(1, 6).isEnabled());
+    CHECK(rig.send(1, 6).getTooltip().contains(note));
+    juce::StringArray texts;
+    for (const auto& name : crusherSettingNames) {
+        CHECK(rig.isShown(rig.setting(6, name, "Crusher")));
+        texts.add(textOf(rig.setting(6, name, "Crusher")));
+    }
+    CHECK(texts.joinIntoString(", ") == "4, 8 kHz, 70%, 0.0 dB");
+
+    rig.app.workspace.undo();
+    rig.deliverChanges();
+    CHECK(rig.effect(6) == Effect{NoEffect{}});
+    CHECK(rig.plus(6).isVisible());
+    CHECK_FALSE(rig.isShown(rig.setting(6, "Bits", "Crusher")));
+}
+
+TEST_CASE("each setting of a crusher changes only what it is called, and one drag is one step to undo")
+{
+    EffectsRig rig;
+    const Crusher before{CrusherBits{6}, CrusherRate{11000}, CrusherTone{30}, CrusherVolume{-5}};
+    REQUIRE(rig.app.workspace.change(setEffect(0, before)));
+    rig.deliverChanges();
+    const auto check = [&](const juce::String& name, float way, const juce::String& text, const Crusher& expected) {
+        CAPTURE(name);
+        CAPTURE(way);
+        auto& box = rig.setting(1, name, "Crusher");
+        FaderMouse{box}.drag(way);
+        rig.deliverChanges();
+        CHECK(rig.effect(1) == Effect{expected});
+        CHECK(textOf(box) == text);
+        rig.app.workspace.undo();
+        rig.deliverChanges();
+        CHECK(rig.effect(1) == Effect{before});
+    };
+    constexpr float up = -500, down = 500;
+    Crusher expected = before;
+    expected.bits = CrusherBits{16};
+    check("Bits", up, "16", expected);
+    expected.bits = CrusherBits{1};
+    check("Bits", down, "1", expected);
+    expected = before;
+    expected.rate = CrusherRate{48000};
+    check("Rate", up, "48 kHz", expected);
+    expected.rate = CrusherRate{1000};
+    check("Rate", down, "1 kHz", expected);
+    expected = before;
+    expected.tone = CrusherTone{100};
+    check("Tone", up, "100%", expected);
+    expected = before;
+    expected.volume = CrusherVolume{48};
+    check("Volume", up, "+24.0 dB", expected);
+}
+
+TEST_CASE("Rate of a crusher goes through round values, and shows the one that sounds for a value between them")
+{
+    EffectsRig rig;
+    REQUIRE(rig.app.workspace.change(setEffect(1, Crusher{.rate = CrusherRate{10300}}))); // From another program.
+    rig.deliverChanges();
+    auto& rate = rig.setting(2, "Rate", "Crusher");
+    CHECK(textOf(rate) == "10.5 kHz");
+    CHECK(rig.effect(2) == Effect{Crusher{.rate = CrusherRate{10300}}});
+    struct Turn {
+        int notches;
+        const char* text;
+        int hertz;
+    };
+    FaderMouse mouse{rate};
+    for (const auto& [notches, text, hertz] :
+         {Turn{1, "11 kHz", 11000}, Turn{1, "12 kHz", 12000}, Turn{-3, "10 kHz", 10000}, Turn{-1, "9.5 kHz", 9500}}) {
+        mouse.turnWheel(notches);
+        rig.deliverChanges();
+        CHECK(textOf(rate) == text);
+        CHECK(rig.effect(2) == Effect{Crusher{.rate = CrusherRate{hertz}}});
+    }
+}
+
 TEST_CASE("a gate from the list of the plus has its usual settings, and Undo takes it out again")
 {
     EffectsRig rig;
@@ -1027,7 +1116,7 @@ TEST_CASE("every setting shows again what it has set")
 {
     const std::vector<Effect> effects{Delay{},      Reverb{},    Reverb{.gapSync = true}, TrackFilter{},
                                       Compressor{}, TubeDrive{}, Amp{},                   Fuzz{},
-                                      Pumper{},     Pumper{.sync = false},                Gate{},
+                                      Crusher{},    Pumper{},    Pumper{.sync = false},   Gate{},
                                       Tremolo{},    Tremolo{.sync = false},               Maximizer{}};
     for (const auto& effect : effects) {
         const auto* kind = mixer::kindOf(effect);

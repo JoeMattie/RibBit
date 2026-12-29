@@ -18,8 +18,8 @@ TEST_CASE("the list of effects says the name of each pedal and what it is")
     test::find(rig.board(), "Add an effect to Tracks 1-4 FX 1").onClick();
     for (const juce::String both :
          {"Lily Echo (Delay)", "Deep Ocean (Reverb)", "Hot Toad (Filter)", "Voodoo FX 3000 (EQ)",
-          "Shark Bite (Compressor)", "Hot Rod (Tube drive)", "Grand Touring (Amp)", "Dolphin Jumper (Pumper)",
-          "The Black (Gate)", "Milkshake (Tremolo)", "Chick (Maximizer)"}) {
+          "Shark Bite (Compressor)", "Hot Rod (Tube drive)", "Grand Touring (Amp)", "8-Bit Hero (Crusher)",
+          "Dolphin Jumper (Pumper)", "The Black (Gate)", "Milkshake (Tremolo)", "Chick (Maximizer)"}) {
         CAPTURE(both);
         CHECK(lists.has(both));
     }
