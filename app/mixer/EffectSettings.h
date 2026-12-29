@@ -72,8 +72,6 @@ struct EffectKind {
     const char* onlyModel = nullptr; // Stands on the screen for its models, as long as there is one alone.
     // Null as long as it is only a box with rows.
     std::shared_ptr<const PedalDesign> (*pedal)() = [] { return std::shared_ptr<const PedalDesign>{}; };
-    // What an automation note can change, but the pedal has no place for yet. Only the text of a note names it.
-    std::vector<EffectSetting> withoutPlace = {};
 };
 
 // Whether a design has one place for each row of settings and for each button, one for the choice of a band if there

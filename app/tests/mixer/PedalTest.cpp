@@ -678,7 +678,7 @@ TEST_CASE("the name of a pedal is whole, stays bright while the pedal is off, an
           Named{Reverb{}, Reverb{.isOn = false}, {287.75f, 121.25f, 122.5f, 17.5f}},
           Named{Maximizer{}, Maximizer{.isOn = false}, {183.5f, 109.5f, 81, 17.5f}},
           Named{Fuzz{}, Fuzz{.isOn = false}, {220.75f, 99, 98.5f, 12}},
-          Named{Gate{}, Gate{.isOn = false}, {208.5f, 109.5f, 129, 17}}}) {
+          Named{Gate{}, Gate{.isOn = false}, {229, 109.5f, 129, 17}}}) {
         const auto& kind = *mixer::kindOf(pedal.on);
         CAPTURE(std::string{kind.name});
         PedalRig rig;
@@ -2134,7 +2134,7 @@ struct BlackRig : PedalRig {
         goOn();
     }
 
-    static constexpr int widest = 184; // Then 20 of each door can still be seen.
+    static constexpr int widest = 136; // Then 16 of each door can still be seen.
     const std::shared_ptr<const mixer::PedalDesign> design = mixer::theBlack();
 };
 } // namespace
@@ -2171,14 +2171,37 @@ TEST_CASE("the doors stand as far apart as the gate is open, with green light be
 {
     BlackRig rig;
     CHECK(rig.light().isEmpty());
-    for (const auto& [share, aside] : {std::pair{0.1f, 9}, {0.5f, 46}, {1.0f, 92}, {0.25f, 23}}) {
+    for (const auto& [share, aside] : {std::pair{0.1f, 7}, {0.5f, 34}, {1.0f, 68}, {0.25f, 17}}) {
         CAPTURE(share);
         rig.card().showOpening(share);
         const auto light = rig.light();
-        CHECK(std::abs(light.getStart() - (112 - aside)) <= 1); // Edges are drawn a little differently on each system.
-        CHECK(std::abs(light.getEnd() - (112 + aside)) <= 1);
+        CHECK(std::abs(light.getStart() - (84 - aside)) <= 1); // Edges are drawn a little differently on each system.
+        CHECK(std::abs(light.getEnd() - (84 + aside)) <= 1);
     }
     rig.card().showOpening(0);
+    CHECK(rig.light().isEmpty());
+}
+
+TEST_CASE("with a Range, the shut doors leave a gap for what still gets through, also while nothing sounds")
+{
+    BlackRig rig;
+    const auto isOpenBy = [&](int aside) {
+        const auto light = rig.light();
+        CHECK(std::abs(light.getStart() - (84 - aside)) <= 1);
+        CHECK(std::abs(light.getEnd() - (84 + aside)) <= 1);
+    };
+    for (const auto& [range, aside] : {std::pair{1, 61}, {6, 34}, {12, 17}, {24, 4}, {40, 2}, {60, 2}}) {
+        CAPTURE(range);
+        rig.card().showOpening(0);
+        rig.set(Gate{.range = GateRange{range}});
+        isOpenBy(aside);
+        rig.card().showOpening(1);
+        isOpenBy(68);
+    }
+    rig.card().showOpening(0);
+    rig.set(Gate{.range = GateRange{GateRange::highest}});
+    CHECK(rig.light().isEmpty());
+    rig.set(Gate{.range = GateRange{12}, .isOn = false});
     CHECK(rig.light().isEmpty());
 }
 
@@ -2231,6 +2254,63 @@ TEST_CASE("the doors open when a song plays into the gate, also with less moveme
     }
 }
 
+TEST_CASE("the doors stop at the gap of Range while a song plays that is not loud enough")
+{
+    BlackRig rig;
+    rig.playIntoGate({.threshold = GateThreshold{0}, .range = GateRange{12}});
+    CHECK(std::abs(rig.light().getLength() - 34) <= 2);
+    rig.set(Gate{.threshold = GateThreshold{0}});
+    rig.goOn();
+    CHECK(rig.light().isEmpty());
+}
+
+TEST_CASE("with a Sidechain, the doors open for that track, also while it is muted, and for no other")
+{
+    BlackRig rig;
+    constexpr int hat = 4;
+    for (int step = 0; step < stepCount; ++step)
+        REQUIRE(rig.app.workspace.change(setSlot(0, {hat, step}, Note{})));
+    REQUIRE(rig.app.workspace.change(setMuted(hat, true)));
+    rig.playIntoGate({.threshold = GateThreshold{-60}, .sidechain = Sidechain{hat}}); // The track before it is silent.
+    CHECK(rig.light().isEmpty());
+    rig.set(Gate{.threshold = GateThreshold{-60}, .sidechain = Sidechain{hat + 1}});
+    rig.goOn();
+    CHECK(rig.isWideOpen());
+}
+
+TEST_CASE("Range and Sidechain stand in the last two slots of the gate, and the cross to the right of them")
+{
+    BlackRig rig;
+    CHECK(rig.card().getWidth() == 510);
+    constexpr float below = 65.43f, above = 17.94f;
+    const auto stands = [&](const char* name, juce::Point<float> place) {
+        CAPTURE(name);
+        CHECK(rig.slider(name, "Gate").capOnPedal().getDistanceFrom(place) < 0.01f);
+    };
+    stands("Attack", {208, below});
+    stands("Range", {379, above});
+    stands("Sidechain", {436, below});
+    rig.set(Gate{.range = GateRange{1}, .sidechain = Sidechain{16}});
+    stands("Range", {379, below});
+    stands("Sidechain", {436, above});
+    for (const char* name : {"Range", "Sidechain"})
+        CHECK(rig.slider(name, "Gate").getRight() <= test::find(*rig.panel, "Remove FX 1").getX());
+}
+
+TEST_CASE("the tooltips of Range and Sidechain of a gate have two lines, or they cover too much")
+{
+    BlackRig rig;
+    look::AppLookAndFeel drawing;
+    const auto heightOf = [&](const juce::String& text) {
+        return drawing.getTooltipBounds(text, {}, {0, 0, 1280, 800}).getHeight();
+    };
+    for (const char* name : {"Range", "Sidechain"}) {
+        const auto tooltip = rig.slider(name, "Gate").getTooltip();
+        CAPTURE(tooltip);
+        CHECK(heightOf(tooltip) == heightOf("one\ntwo"));
+    }
+}
+
 TEST_CASE("after Stop, the doors slide shut as slowly as Release says")
 {
     BlackRig rig;
@@ -2273,6 +2353,7 @@ TEST_CASE("the doors draw only their window again, and the settings of the gate 
     const auto drawnForHold = drawnBy([&] { rig.set(Gate{.hold = GateHold{500}}); });
     CHECK_FALSE(drawnForHold.isEmpty());
     CHECK_FALSE(drawnForHold.intersects(window));
+    CHECK(drawnBy([&] { rig.set(Gate{.range = GateRange{12}}); }).contains(window)); // It moves the doors.
     CHECK(drawnBy([&] { rig.set(Gate{.isOn = false}); }).contains(window));
     rig.card().setCachedComponentImage(nullptr);
 }

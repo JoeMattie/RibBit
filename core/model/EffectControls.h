@@ -64,6 +64,10 @@ inline constexpr int partsOfStepVersion = 28;
 inline constexpr int gateRangeVersion = 29;
 /// The same for a gate with a Sidechain.
 inline constexpr int gateSidechainVersion = 29;
+/// Of a song with a note that switches the Freeze of a reverb.
+inline constexpr int freezeVersion = 29;
+/// Of a song with a reverb that has a Shimmer.
+inline constexpr int shimmerVersion = freezeVersion;
 /// The same for a filter with 24 dB per octave.
 inline constexpr int filterSlopeVersion = 29;
 /// And for one with Wobble, or with another start value of what belongs to it.
@@ -102,7 +106,7 @@ struct EffectControl {
     std::optional<int> from(const ControlValue& stored) const;
 };
 
-inline constexpr std::size_t effectControlCount = 107;
+inline constexpr std::size_t effectControlCount = 108;
 
 /// The settings of each kind in the order that they have on screen.
 std::span<const EffectControl, effectControlCount> effectControls();
