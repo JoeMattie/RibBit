@@ -199,7 +199,7 @@ void checkLfo(const Search& search)
                 CHECK(worstClick(search, Turn{"lfo_sync", "off", "on", full}, high) < limit);
                 Settings synced = full;
                 synced["lfo_sync"] = "on";
-                CHECK(worstClick(search, Turn{"lfo_steps", "0.5_steps", "32_steps", synced}, high) < limit);
+                CHECK(worstClick(search, Turn{"lfo_steps", "0.25_steps", "32_steps", synced}, high) < limit);
             }
         }
     for (const std::string target : {"cutoff", "volume", "pan"}) {

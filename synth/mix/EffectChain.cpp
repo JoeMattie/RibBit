@@ -28,6 +28,7 @@ EffectChain::EffectChain(double sampleRateToUse, int mostFrames, float zeroDecib
     , firstOnScreen(static_cast<std::size_t>(firstPlaceOf(rack)))
     , fadeFrames(shortFadeFrames(sampleRateToUse))
     , incoming(2 * static_cast<std::size_t>(mostFrames))
+    , played(static_cast<std::size_t>(mostFrames))
     , ending(2 * static_cast<std::size_t>(fadeFrames))
     , silence(static_cast<std::size_t>(fadeFrames))
 {
@@ -74,6 +75,8 @@ void EffectChain::letThrough(StereoBlock sound,
 {
     bool isQuiet = !soundRingsBefore; // Nothing rings yet up to here. What rings in one place goes into all after it.
     int framesLate = 0; // The same for how late the sound is.
+    const std::span<float> playedHere = std::span(played).first(sound.left.size());
+    bool looksForPlayed = isAnyDucking(wanted);
     for (std::size_t number = 0; number < places.size(); ++number) {
         Place& place = places[number];
         isQuiet = isQuiet && place.endsGoingIn.isEmpty();
@@ -112,20 +115,28 @@ void EffectChain::letThrough(StereoBlock sound,
         if (onScreen.gates != nullptr)
             onScreen.gates->show(onScreenNumber, opening.most, opening.last);
         follow(place, wanted[number]);
+        if (looksForPlayed && makesEchoes(wanted[number])) {
+            std::ranges::fill(playedHere, 0.0f);
+            keepLouder(playedHere, sound);
+            looksForPlayed = !addsSound(wanted[number]); // After it, there are echoes in the sound.
+        }
         const bool showsDelay = onScreen.delays != nullptr && std::holds_alternative<HeardDelay>(wanted[number]);
         LoudnessOfSides intoDelay;
         addEchoes(place,
             onScreenNumber,
             wanted[number],
             sound,
+            playedHere,
             stepFrames,
             onScreen.sends,
             showsLoudness ? &loudest : nullptr,
             showsDelay ? &intoDelay : nullptr);
         if (onScreen.reverbs != nullptr)
             onScreen.reverbs->show(onScreenNumber, loudest / zeroDecibels, loudest / zeroDecibels);
-        if (onScreen.delays != nullptr)
-            onScreen.delays->show(onScreenNumber, intoDelay / zeroDecibels);
+        if (onScreen.delays != nullptr) {
+            const DelayEffect* delay = place.delay.get();
+            onScreen.delays->show(onScreenNumber, intoDelay / zeroDecibels, delay != nullptr ? delay->heldBack() : 0);
+        }
         place.leftovers.addTo(sound);
         place.maximizer.letThrough(
             sound, twoSides(incoming, sound.frames()), showsSquash && maximizer != nullptr ? &squash : nullptr);
@@ -160,6 +171,12 @@ void EffectChain::letThroughPassage(Place& place,
         sidechains);
 }
 
+bool EffectChain::isAnyDucking(HeardChain wanted) const
+{
+    return std::ranges::any_of(wanted, [](const HeardEffect& effect) { return duckOf(effect).now > 0; })
+        || std::ranges::any_of(places, &Place::needsPlayed);
+}
+
 void EffectChain::follow(Place& place, const HeardEffect& wanted)
 {
     const float opening = isSwitchedOn(wanted) ? 1.0f : 0.0f;
@@ -171,12 +188,15 @@ void EffectChain::follow(Place& place, const HeardEffect& wanted)
     }
     place.kind = wanted.index();
     place.entrance.moveTo(opening, fadeFrames);
+    if (startsAfresh && !place.hasEchoes())
+        place.clearEchoes();
 }
 
 void EffectChain::addEchoes(Place& place,
     std::size_t onScreenNumber,
     const HeardEffect& wanted,
     StereoBlock sound,
+    std::span<const float> playedHere,
     double stepFrames,
     WatchedSends* watched,
     float* loudestOfReverb,
@@ -186,15 +206,15 @@ void EffectChain::addEchoes(Place& place,
     const auto addOf = [&](auto& echoes, const auto& settings, auto... loudest) {
         echoes.follow(settings, stepFrames);
         const bool isAsleep = place.isClosed() && echoes.isSilent();
-        if (isAsleep && !isOnScreen)
+        if (isAsleep && !isOnScreen && !echoes.needsPlayed())
             return;
         const StereoBlock in = goingInto(place, sound); // Silence while the place is closed.
         if (isOnScreen)
             showWhatGoesIn(*watched, in, zeroDecibels, stepFrames / sampleRate);
         if (intoDelay != nullptr)
             *intoDelay = in.loudestOfSides();
-        if (!isAsleep)
-            echoes.addTo(sound, in, loudest...);
+        if (!isAsleep || echoes.needsPlayed())
+            echoes.addTo(sound, in, playedHere, loudest...);
     };
     DelayEffect* delay = place.delay.get();
     ReverbEffect* reverb = place.reverb.get();
@@ -218,8 +238,10 @@ StereoBlock EffectChain::goingInto(Place& place, StereoBlock sound)
 /// Works out at once how they go on without any new sound, and fades that.
 void EffectChain::endEchoes(Place& place)
 {
-    if (!place.hasEchoes())
+    if (!place.hasEchoes()) {
+        place.clearEchoes();
         return;
+    }
     const StereoBlock last = twoSides(ending, fadeFrames);
     last.clear();
     const auto endOne = [&](auto* echoes) {
@@ -326,7 +348,8 @@ bool EffectChain::isSilent() const
 bool EffectChain::isAtRest() const
 {
     return isSilent() && std::ranges::all_of(places, [](const Place& place) {
-        return place.passage.isAtRest() && place.maximizer.isAtRest();
+        return place.passage.isAtRest() && place.delay.isAtRest() && place.reverb.isAtRest()
+            && place.maximizer.isAtRest();
     });
 }
 

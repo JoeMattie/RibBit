@@ -6,6 +6,7 @@
 #include <array>
 #include <atomic>
 #include <cstddef>
+#include <cstdint>
 #include <optional>
 #include <vector>
 
@@ -24,6 +25,8 @@ public:
         /// From 0 at the beat to 1, or empty while the song stands still. What came last stays then.
         std::optional<float> share;
         float seconds = 0; ///< How long the round is.
+        /// Counts on with each note of the track that the pumper listens to, also when nobody hears that track.
+        std::uint32_t hits = 0;
 
         friend bool operator==(const Seen&, const Seen&) = default;
     };
@@ -35,6 +38,7 @@ public:
     /// `share` may be of any round.
     void show(double share, double seconds, float loudnessThere);
     void standStill();
+    void hit();
     void clear();
 
 private:
@@ -43,6 +47,7 @@ private:
     std::array<std::atomic<float>, pointCount> loudness{};
     std::atomic<float> shareNow{nowhere};
     std::atomic<float> secondsOfRound{0};
+    std::atomic<std::uint32_t> hits{0};
     int lastPoint = -1; ///< Empty below 0.
     bool isEmpty = true;
 };
