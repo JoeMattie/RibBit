@@ -311,8 +311,7 @@ TEST_CASE("a filter with a Gain, a loud tube drive and an amp with a Sweet spot 
     check(TrackFilter{}, filterGainVersion, false);
     check(TubeDrive{.volume = TubeDriveVolume{25}}, louderTubeDriveVersion, true);
     check(TubeDrive{.volume = TubeDriveVolume{24}}, louderTubeDriveVersion, false);
-    CHECK(sweetSpotVersion > ampVersion); // Test 66 reads up to 26, and calls a song with another Sweet spot newer.
-    CHECK(sweetSpotVersion > 26);
+    CHECK(sweetSpotVersion > 27); // Test 67 reads up to this one, and would lose the Sweet spot.
     for (const int hertz : {AmpSweetSpot::lowest, 524, 526, AmpSweetSpot::highest})
         check(Amp{.sweetSpot = AmpSweetSpot{hertz}}, sweetSpotVersion, true);
     check(Amp{.mid = AmpMid{0}}, ampVersion, true);
