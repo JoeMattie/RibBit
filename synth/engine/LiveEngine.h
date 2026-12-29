@@ -252,7 +252,10 @@ public:
     /// What comes out of one EQ or filter of the song in view, for a picture of it. Nothing at first. After
     /// changeSongs(), it is the one in the same place of the other song. Only its functions for the screen are for
     /// here.
-    WatchedSound& watchedSound() { return inView->soundOnScreen; }
+    WatchedSound& watchedSound() { return inView->soundsOnScreen.inLargeView; }
+    /// The same for the small screen of a pedal, which goes on beside a large view. There is one for each place of the
+    /// rack on the shelf, and `number` counts from 0 there.
+    WatchedSound& watchedSoundOnPedal(int number) { return inView->soundsOnScreen.onPedal(number); }
 
     /// Whether a picture shows how much the compressors and the pumpers squash. Nothing is worked out for it before
     /// that. It goes on after changeSongs().
@@ -354,7 +357,7 @@ private:
         std::array<std::atomic<float>, trackCount> trackLevels{};
         std::array<std::atomic<float>, rowCount> groupLevels{};
         std::atomic<float> songLevel{0};
-        WatchedSound soundOnScreen; ///< Watched only while its song is in view.
+        WatchedSounds soundsOnScreen; ///< Watched only while its song is in view.
         WatchedPlaces compressorsOnScreen; ///< The same.
         WatchedCompressor compressorOnScreen; ///< The same.
         WatchedPlaces reverbsOnScreen; ///< The same.

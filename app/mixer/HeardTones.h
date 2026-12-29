@@ -32,4 +32,9 @@ private:
     std::optional<Clock::time_point> lastUpdate;
 };
 
+// The same for the small screen of a pedal, in fewer columns. Each one goes from 0 for silence to 1 for full scale, in
+// steps of a decibel, because nobody sees less there.
+using TonesOnPedal = std::array<float, 80>;
+TonesOnPedal tonesOnPedal(const HeardTones::Levels&);
+
 } // namespace iconsequence::mixer

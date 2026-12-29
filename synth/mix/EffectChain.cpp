@@ -136,12 +136,11 @@ void EffectChain::letThroughPassage(Place& place,
     Opening* shownDoors,
     float* loudestOfAmp)
 {
-    const bool isSoundOnScreen = onScreen.sound != nullptr && onScreen.sound->isWatched(onScreenNumber);
     const bool isCompressorOnScreen =
         onScreen.compressor != nullptr && onScreen.compressor->isWatched(onScreenNumber);
     place.passage.letThrough(onFirstTrack(sound),
         songPlace,
-        isSoundOnScreen ? onScreen.sound : nullptr,
+        onScreen.sounds != nullptr ? onScreen.sounds->watchersOf(onScreenNumber) : SoundToScreen{},
         shown,
         isCompressorOnScreen ? onScreen.compressor : nullptr,
         shownDoors,
