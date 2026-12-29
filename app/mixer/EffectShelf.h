@@ -68,6 +68,10 @@ public:
     {
         return isVisible() && card.isVisible() && getViewArea().intersects(card.getBounds());
     }
+    bool isWhole(const EffectCard& card) const
+    {
+        return isVisible() && card.isVisible() && getViewArea().contains(card.getBounds());
+    }
     juce::Image pictureOf(size_t place); // Of a whole pedal, also of one that is not in view or in another rack.
     std::optional<int> placeAt(juce::Point<int>) const; // As in PlaceOfEffect.h. Empty beside all that are in view.
     std::optional<int> pressedBesideControls(const juce::MouseEvent&) const; // The place, with an effect in it.
