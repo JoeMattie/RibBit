@@ -1,5 +1,6 @@
-// Volume in the upper row of controls: how loud a person hears RibBit. Master in the mixer is another volume, which
-// belongs to the song. All of this happens on the whole page. Clicks, keys and the wheel go the whole way through JUCE.
+// Playback Volume in the upper row of controls: how loud a person hears RibBit. Master in the mixer is another volume,
+// which belongs to the song. All of this happens on the whole page. Clicks, keys and the wheel go the whole way through
+// JUCE.
 
 #include "../DoubleClickTime.h"
 #include "../HiddenWindow.h"
@@ -13,7 +14,7 @@ using namespace iconsequence;
 using namespace iconsequence::test;
 
 namespace {
-constexpr int atFirst = 73;  // Which no click and no notch of the wheel gives by accident.
+constexpr int atFirst = 73;
 constexpr int ofMaster = 60; // Of the song that is open.
 
 Song songAt(int master)
@@ -54,8 +55,7 @@ struct VolumePage : Rig {
         deliverChanges();
     }
 
-    juce::Slider& slider() { return find<juce::Slider>(page, "Volume"); }
-    juce::Label& number() { return find<juce::Label>(page, "Volume number"); }
+    mixer::VolumeFader& fader() { return find<mixer::VolumeFader>(page, "Playback Volume"); }
     mixer::VolumeFader& master() { return find<mixer::VolumeFader>(page, "Master volume"); }
     juce::Label& masterNumber() { return find<juce::Label>(page, "Master volume number"); }
 
@@ -66,54 +66,65 @@ struct VolumePage : Rig {
     {
         settle();
         CHECK(volume() == amount);
-        CHECK(juce::roundToInt(slider().getValue()) == amount);
-        CHECK(number().getText() == juce::String(amount) + "%");
+        CHECK(fader().volume().value() == amount);
+        CHECK(fader().getTooltip().startsWith("Playback Volume: " + juce::String(amount) + "%."));
     }
 
+    float along(double amount)
+    {
+        return static_cast<float>(fader().valueToProportionOfLength(amount)) * fader().travel();
+    }
     juce::Point<float> placeOf(double amount)
     {
-        auto& of = slider();
-        return {static_cast<float>(of.getPositionOfValue(amount)), static_cast<float>(of.getHeight()) / 2};
+        return {along(amount), fader().getLocalBounds().toFloat().getCentreY()};
     }
 
     static constexpr int muchLater = 5000, soon = 150; // In milliseconds. Soon enough for a double-click.
 
-    void press(double amount, int later = muchLater) { window.pressAt(slider(), placeOf(amount), time += later); }
-    void dragTo(double amount) { window.dragTo(slider(), placeOf(amount), time += 10); }
-    void release(double amount) { window.releaseAt(slider(), placeOf(amount), time += 10); }
-    void click(double amount, int later = muchLater)
+    void press(double place, int later = muchLater)
     {
-        press(amount, later);
-        release(amount);
+        pressedAt = hand = placeOf(place);
+        volumeAtPress = volume();
+        slip = 0;
+        window.pressAt(fader(), hand, time += later);
+    }
+    void dragTo(double amount) // From wherever the press was. The first units could still be a tap.
+    {
+        const float way = along(amount) - along(volumeAtPress);
+        if (juce::exactlyEqual(slip, 0.0f))
+            slip = std::copysign(5.0f, way);
+        hand = pressedAt.translated(way + slip, 0);
+        window.dragTo(fader(), hand, time += 10);
+    }
+    void release() { window.releaseAt(fader(), hand, time += 10); }
+    void click(double place, int later = muchLater)
+    {
+        press(place, later);
+        release();
         settle();
     }
-    void drag(double from, double to)
+    void drag(double place, double to)
     {
-        press(from);
-        dragTo((from + to) / 2);
+        press(place);
+        dragTo((volume() + to) / 2);
         dragTo(to);
-        release(to);
+        release();
         settle();
     }
-    void doubleClick(double amount)
+    void doubleClick(double place)
     {
-        click(amount);
-        click(amount, soon);
+        click(place);
+        click(place, soon);
     }
     void turnWheel(int upOrDown) // By one notch, so 1 or -1.
     {
         const auto turned = FaderMouse::oneNotch * static_cast<float>(upOrDown);
-        window.turnWheelAt(slider(), placeOf(50), {0.0f, turned, false, false, false}, time += 10);
+        window.turnWheelAt(fader(), placeOf(50), {0.0f, turned, false, false, false}, time += 10);
         settle();
     }
-    void type(const juce::String& text)
+    void press(const juce::KeyPress& key)
     {
-        number().setText(text, juce::sendNotificationSync);
-        settle();
-    }
-    void pressDown() // As a screen reader does, because Tab does not stop at the slider.
-    {
-        slider().keyPressed(juce::KeyPress{juce::KeyPress::downKey});
+        fader().keyPressed(key);
         settle();
     }
 
@@ -124,6 +135,20 @@ struct VolumePage : Rig {
         source.process(left.data(), right.data(), frames, SoundSource::Clock::now());
         return left;
     }
+
+    /// The song goes on, and so does the clock of the meter.
+    void letItPlay(int pictures)
+    {
+        for (int picture = 0; picture < pictures; ++picture) {
+            hear(4800);
+            model.refreshHeardPlayhead();
+            letTimeGoBy(100);
+        }
+    }
+
+    juce::Point<float> pressedAt, hand;
+    int volumeAtPress = 0;
+    float slip = 0;
 
     const bool isMixerOpen;
     const DoubleClickTime doubleClickTime{500};
@@ -147,14 +172,12 @@ struct Way {
     int volume; // Afterwards, from `atFirst` on.
 };
 const std::vector<Way> allWays{
-    {"a click", [](VolumePage& rig) { rig.click(40); }, 40},
-    {"a click on the knob", [](VolumePage& rig) { rig.click(atFirst); }, atFirst},
+    {"a click", [](VolumePage& rig) { rig.click(40); }, atFirst},
     {"a drag", [](VolumePage& rig) { rig.drag(atFirst, 20); }, 20},
     {"a drag to the end", [](VolumePage& rig) { rig.drag(atFirst, 100); }, 100},
     {"the wheel", [](VolumePage& rig) { rig.turnWheel(-1); }, atFirst - 1},
     {"a double-click", [](VolumePage& rig) { rig.doubleClick(40); }, 0},
-    {"a typed number", [](VolumePage& rig) { rig.type("41"); }, 41},
-    {"an arrow key", [](VolumePage& rig) { rig.pressDown(); }, atFirst - 1},
+    {"an arrow key", [](VolumePage& rig) { rig.press(juce::KeyPress{juce::KeyPress::leftKey}); }, atFirst - 1},
 };
 } // namespace
 
@@ -186,7 +209,7 @@ TEST_CASE("Master moves without Volume, and Undo of it leaves Volume alone")
     rig.settle();
     CHECK(rig.song().masterVolume == Volume{30});
     rig.checkThatItIs(atFirst);
-    rig.click(40);
+    rig.drag(atFirst, 40);
     rig.app.workspace.undo();
     CHECK(rig.song().masterVolume == Volume{ofMaster});
     rig.checkThatItIs(40);
@@ -221,7 +244,7 @@ TEST_CASE("an armed note with a value for Master does not colour Volume")
     constexpr SlotPosition place{5, 0};
     VolumePage rig;
     const auto pictureOfVolume = [&rig] {
-        auto& control = *rig.slider().getParentComponent();
+        auto& control = *rig.fader().getParentComponent();
         const auto picture = control.createComponentSnapshot(control.getLocalBounds());
         juce::MemoryOutputStream bytes;
         juce::PNGImageFormat{}.writeImageToStream(picture, bytes);
@@ -304,15 +327,13 @@ TEST_CASE("a double click mutes, and another one brings back the volume from bef
     }
 }
 
-TEST_CASE("any other change while Volume is muted forgets what was there before")
+TEST_CASE("another volume while Volume is muted forgets what was there before")
 {
     for (const auto& [name, move, volume] :
          {Way{"a drag", [](VolumePage& rig) { rig.drag(0, 30); }, 30},
           {"a drag up and down again", [](VolumePage& rig) { rig.drag(0, 30), rig.drag(30, 12); }, 12},
-          {"a click", [](VolumePage& rig) { rig.click(40); }, 40},
           {"the wheel", [](VolumePage& rig) { rig.turnWheel(1); }, 1},
-          {"a typed number", [](VolumePage& rig) { rig.type("41"); }, 41},
-          {"an arrow key", [](VolumePage& rig) { rig.slider().keyPressed(juce::KeyPress{juce::KeyPress::upKey}); }, 1}}) {
+          {"an arrow key", [](VolumePage& rig) { rig.press(juce::KeyPress{juce::KeyPress::rightKey}); }, 1}}) {
         CAPTURE(name);
         VolumePage rig;
         rig.doubleClick(atFirst);
@@ -324,6 +345,101 @@ TEST_CASE("any other change while Volume is muted forgets what was there before"
         rig.doubleClick(70);
         rig.checkThatItIs(volume);
     }
+}
+
+TEST_CASE("a click alone changes nothing, also while Volume is muted, and of four quick clicks the last brings it back")
+{
+    VolumePage rig;
+    rig.click(20);
+    rig.checkThatItIs(atFirst);
+    rig.doubleClick(20);
+    rig.click(20);
+    rig.checkThatItIs(0);
+    rig.doubleClick(20);
+    rig.checkThatItIs(atFirst);
+
+    rig.doubleClick(20);
+    rig.click(20, VolumePage::soon);
+    rig.checkThatItIs(0);
+    rig.click(20, VolumePage::soon);
+    rig.checkThatItIs(atFirst);
+}
+
+TEST_CASE("the first click of two may slip and move the fader, and the volume from before it still comes back")
+{
+    VolumePage rig;
+    rig.press(50);
+    rig.dragTo(atFirst - 4);
+    rig.release();
+    REQUIRE(rig.volume() < atFirst);
+    rig.click(50, VolumePage::soon);
+    rig.checkThatItIs(0);
+    rig.doubleClick(50);
+    rig.checkThatItIs(atFirst);
+}
+
+TEST_CASE("a click beside the fader and one on it are no double click")
+{
+    VolumePage rig;
+    rig.drag(atFirst, 20);
+    auto& control = *rig.fader().getParentComponent();
+    const auto onFader = rig.placeOf(0).withY(1);
+    const auto above = control.getLocalPoint(&rig.fader(), onFader).translated(0, -3);
+    REQUIRE(control.getComponentAt(above) == &control);
+    rig.window.clickAt(control, above, rig.time += VolumePage::muchLater);
+    rig.window.clickAt(rig.fader(), onFader, rig.time += VolumePage::soon);
+    rig.checkThatItIs(20);
+    rig.window.clickAt(rig.fader(), onFader, rig.time += VolumePage::soon);
+    rig.checkThatItIs(0);
+    rig.doubleClick(0);
+    rig.checkThatItIs(20);
+}
+
+TEST_CASE("what the wheel or a key does between two clicks counts")
+{
+    for (const auto& [name, move, volume] : allWays) {
+        const bool isBetween = juce::String{name} == "the wheel" || juce::String{name} == "an arrow key";
+        if (!isBetween)
+            continue;
+        CAPTURE(name);
+        VolumePage rig;
+        rig.click(50);
+        move(rig);
+        rig.click(50, VolumePage::soon);
+        rig.checkThatItIs(0);
+        rig.doubleClick(50);
+        rig.checkThatItIs(volume);
+    }
+}
+
+TEST_CASE("a click with Option or Alt is like any other")
+{
+    VolumePage rig;
+    rig.window.changeKeys(juce::ModifierKeys::altModifier);
+    rig.click(50);
+    rig.checkThatItIs(atFirst);
+    rig.doubleClick(50);
+    rig.checkThatItIs(0);
+    rig.click(50);
+    rig.checkThatItIs(0);
+    rig.doubleClick(50);
+    rig.checkThatItIs(atFirst);
+}
+
+TEST_CASE("the meter in Volume shows what comes out at last, and falls to nothing in a mute while the song plays on")
+{
+    VolumePage rig;
+    rig.letItPlay(2);
+    CHECK(rig.fader().level() == 0.0f);
+    rig.app.workspace.togglePlay();
+    rig.letItPlay(2);
+    CHECK(rig.fader().level() > 0.03f);
+    CHECK(rig.fader().level() <= static_cast<float>(atFirst) / 100);
+
+    rig.doubleClick(50);
+    rig.letItPlay(30);
+    CHECK(rig.app.workspace.isPlaying());
+    CHECK(rig.fader().level() == 0.0f);
 }
 
 TEST_CASE("a hand that goes down to 0 keeps nothing, so a double click there gives 100 percent")
@@ -350,7 +466,7 @@ TEST_CASE("Escape during a drag from the mute goes back to the mute, with the vo
     rig.checkThatItIs(20);
     rig.window.getPeer()->handleKeyPress(juce::KeyPress{juce::KeyPress::escapeKey});
     rig.window.getPeer()->handleKeyUpOrDown(false);
-    rig.release(20);
+    rig.release();
     rig.checkThatItIs(0);
     rig.doubleClick(0);
     rig.checkThatItIs(atFirst);
@@ -375,7 +491,7 @@ TEST_CASE("a song from before opens with Volume at 100 percent and its own Maste
     CHECK(rig.masterNumber().getText() == juce::String{ofMaster} + "%");
 }
 
-TEST_CASE("Volume stays for the next song, also under a hand and in a field where somebody types")
+TEST_CASE("Volume stays for the next song, also under a hand")
 {
     VolumePage rig;
     rig.press(60);
@@ -384,20 +500,11 @@ TEST_CASE("Volume stays for the next song, also under a hand and in a field wher
     CHECK(rig.song().masterVolume == Volume{12});
     rig.checkThatItIs(40);
     rig.dragTo(30);
-    rig.release(30);
+    rig.release();
     rig.checkThatItIs(30);
-
-    rig.number().showEditor();
-    REQUIRE(rig.number().getCurrentTextEditor() != nullptr);
-    rig.number().getCurrentTextEditor()->setText("20");
-    rig.open(songAt(90));
-    REQUIRE(rig.number().isBeingEdited());
-    rig.number().hideEditor(false);
-    rig.checkThatItIs(20);
-    CHECK(rig.song().masterVolume == Volume{90});
 }
 
-TEST_CASE("RibBit starts with the Volume from last time, and the number shows it, also 0 percent")
+TEST_CASE("RibBit starts with the Volume from last time, and the fader shows it, also 0 percent")
 {
     for (const int volume : {0, 35}) {
         VolumePage rig{false, volume};
@@ -406,41 +513,19 @@ TEST_CASE("RibBit starts with the Volume from last time, and the number shows it
         CHECK((loudestOf(rig.hear(4000)) > 0) == (volume > 0));
     }
     VolumePage rig{false, 100};
-    rig.click(40);
+    rig.drag(100, 40);
     CHECK(ListeningVolume{rig.app.settings}.now() == Volume{40});
 }
 
-TEST_CASE("the slider has the scale of Master, with 25% in the middle")
+TEST_CASE("the fader has the scale of Master, with 25% in the middle")
 {
     VolumePage rig{true};
     for (int amount = 0; amount <= 100; ++amount) {
         CAPTURE(amount);
-        CHECK(rig.slider().valueToProportionOfLength(amount) ==
+        CHECK(rig.fader().valueToProportionOfLength(amount) ==
               doctest::Approx(rig.master().valueToProportionOfLength(amount)));
     }
-    const auto middle = (rig.placeOf(0) + rig.placeOf(100)) / 2.0f;
-    rig.window.clickAt(rig.slider(), middle, rig.time);
-    rig.checkThatItIs(25);
-}
-
-TEST_CASE("a typed volume takes only digits, and nonsense changes nothing")
-{
-    VolumePage rig;
-    auto& number = rig.number();
-    number.showEditor();
-    auto* editor = number.getCurrentTextEditor();
-    REQUIRE(editor != nullptr);
-    CHECK(editor->getText() == "73"); // All of it selected, so that the next digits take its place.
-    editor->insertTextAtCaret("x3.5%");
-    number.hideEditor(false);
-    rig.checkThatItIs(35);
-    for (const char* nonsense : {"", "loud", "-5"}) {
-        CAPTURE(nonsense);
-        rig.type(nonsense);
-        rig.checkThatItIs(35);
-    }
-    rig.type("250");
-    rig.checkThatItIs(100);
+    CHECK(rig.fader().valueToProportionOfLength(25) == doctest::Approx(0.5));
 }
 
 TEST_CASE("Escape during a drag brings Volume back, and the rest of the drag does nothing")
@@ -455,7 +540,7 @@ TEST_CASE("Escape during a drag brings Volume back, and the rest of the drag doe
         rig.window.getPeer()->handleKeyUpOrDown(false);
         rig.checkThatItIs(atFirst);
         rig.dragTo(10);
-        rig.release(10);
+        rig.release();
         rig.checkThatItIs(atFirst);
     }
 }
@@ -482,7 +567,7 @@ TEST_CASE("Volume moves while Clone or Select waits and while a hand holds the n
     rig.window.clickAt(rig.page, {1.0f, 1.0f}, 1, pen); // The first event of a new source can be lost.
     rig.window.pressAt(grid, grid.slotPlaces().slot({0, 0}).getCentre(), rig.time += 1000, pen);
     REQUIRE(rig.app.workspace.isGridHeld());
-    rig.click(40);
+    rig.drag(atFirst, 40);
     rig.checkThatItIs(40);
     CHECK(rig.app.workspace.isGridHeld());
     rig.window.releaseAt(grid, grid.slotPlaces().slot({0, 0}).getCentre(), rig.time += 1000, pen);
@@ -522,22 +607,20 @@ TEST_CASE("the page may go away while a hand holds Volume")
     letTimeGoBy(700); // Nothing of it may call after that.
 }
 
-TEST_CASE("the tooltips tell Volume and Master apart, and Volume has room for 100%")
+TEST_CASE("the tooltips tell Playback Volume and Master apart, and the name over the fader has room")
 {
     VolumePage rig{true, 100};
-    CHECK(rig.slider().getTextFromValue(100) == "100%"); // For screen readers.
-    const juce::String ofVolume = "How loud you hear RibBit", ofSong = "Volume of the song";
-    for (const auto& tooltip : {rig.slider().getTooltip(), rig.number().getTooltip()}) {
-        CAPTURE(tooltip);
-        CHECK(tooltip.startsWith(ofVolume));
-        CHECK(tooltip.contains("Not saved in the song."));
-        CHECK_FALSE(tooltip.contains("Master"));
-    }
+    CHECK(rig.fader().getTextFromValue(100) == "100%"); // For screen readers.
+    const juce::String ofSong = "Volume of the song";
+    const auto ofVolume = rig.fader().getTooltip();
+    CAPTURE(ofVolume);
+    CHECK(ofVolume.startsWith("Playback Volume: 100%. How loud you hear RibBit. Not saved in the song."));
+    CHECK_FALSE(ofVolume.contains("Master"));
     for (const auto& tooltip : {rig.master().getTooltip(), rig.masterNumber().getTooltip()}) {
         CAPTURE(tooltip);
         CHECK(tooltip.startsWith(ofSong));
     }
-    const auto& number = rig.number();
-    const auto room = number.getBorderSize().subtractedFrom(number.getLocalBounds()).getWidth();
-    CHECK(juce::GlyphArrangement::getStringWidthInt(number.getFont(), number.getText()) <= room);
+    const auto name = rig.fader().getParentComponent()->getName();
+    CHECK(name == "Playback Volume");
+    CHECK(juce::GlyphArrangement::getStringWidthInt(look::font::label(), name) <= rig.fader().getWidth());
 }

@@ -299,7 +299,7 @@ Command takeOutOfAutomationNote(int place, SlotPosition position, const std::vec
 Command setControl(const ControlName& control, const ControlValue& value)
 {
     using Owner = ControlName::Owner;
-    if (canHave(control, value)) {
+    if (canHave(control, value) && !control.isOwn()) { // In the song, there is no row that an own name could mean.
         const int track = control.number - 1;
         if (control.owner == Owner::instrument)
             if (const auto number = InstrumentNumber::from(control.number))
