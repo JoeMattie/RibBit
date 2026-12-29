@@ -27,7 +27,7 @@ public:
     Ask ask;
     std::function<void(const juce::String&)> say; // For news that needs no answer.
     std::function<void()> songsHaveCome;
-    std::function<void()> soundsHaveCome = [] {};
+    std::function<void()> otherFilesHaveCome = [] {}; // Sounds and presets.
 
     // Not on the account of an administrator that somebody has only borrowed for this start. Its copies are of other
     // songs, and only its own person can say what happens to them.

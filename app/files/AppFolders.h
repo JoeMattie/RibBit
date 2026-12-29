@@ -14,7 +14,9 @@ struct AppFolders {
     juce::File effects = {}; // The person's own presets for effects, with a folder for each kind of effect.
     juce::File skins = {}; // Beside the songs. On Windows, new ones go into the one in Documents. See OwnSkins.
     juce::File recovery;
-    juce::File saves; // Notes about saving sounds and exports, so that a crash in the middle does no harm.
+    // Notes about saving sounds and exports, so that a crash in the middle does no harm. Those about presets are in a
+    // folder beside it, see OwnPlace.
+    juce::File saves;
 
     // The folder with the songs, exports and sounds of this copy of the app. While it is empty, folders are remembered
     // by their whole path only, and nothing is written into the person's folders but their own files.

@@ -1,5 +1,6 @@
 #include "DeskRig.h"
 #include "files/OwnPresetsOnDisk.h"
+#include "mixer/OwnEffects.h"
 #include "files/OwnSkins.h"
 #include "files/Paths.h"
 #include "files/SongWindow.h"
@@ -114,9 +115,14 @@ void DeskRig::settle()
     constexpr int longestWait = 5000;
     const auto start = juce::Time::getMillisecondCounter();
     const auto* ownSounds = dynamic_cast<OwnPresetsOnDisk*>(&app.ownPresets);
+    const auto isPresetWorking = [](const auto& list) {
+        const auto* onDisk = dynamic_cast<const OwnPresetsOnDiskOf<NamedEffect>*>(list.get());
+        return onDisk != nullptr && onDisk->isWorking();
+    };
     const auto isLookingAtDisk = [&] {
         return desk.isLookingAtDisk() || isWindowWorking() || app.ownSkins.isWorking() ||
-               (ownSounds != nullptr && ownSounds->isWorking());
+               (ownSounds != nullptr && ownSounds->isWorking()) ||
+               std::ranges::any_of(app.ownEffects.all(), isPresetWorking);
     };
     const auto isKeeperWaiting = [&] { return keeper->isWaiting() || (keeperB != nullptr && keeperB->isWaiting()); };
     do {
