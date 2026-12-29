@@ -1,4 +1,5 @@
 #include "EffectBar.h"
+#include "EffectNames.h"
 
 namespace iconsequence::mixer {
 
@@ -22,40 +23,41 @@ EffectBar::NameButton::NameButton() : Button({}) {}
 
 void EffectBar::NameButton::show(int newPlace, const Effect& effect)
 {
-    const auto* found = kindOf(effect);
-    const juce::String newKind = found != nullptr ? found->name : "";
-    const auto newName = shortNameOfPlace(newPlace);
-    if (newName == place && newKind == kind)
+    const auto* const kind = kindOf(effect);
+    const auto newPlaceName = shortNameOfPlace(newPlace);
+    const auto newNames = kind != nullptr ? bothNamesOf(*kind) : juce::String{};
+    if (newPlaceName == place && newNames == names)
         return;
-    place = newName;
-    isLongPlace = rowOfGroup(rackOf(newPlace)).has_value();
-    kind = newKind;
-    shortKind = shortNameOf(effect);
+    place = newPlaceName;
+    names = newNames;
     const auto wholeName = nameOfPlace(newPlace);
-    setTitle("Effect: " + wholeName + " " + (kind.isEmpty() ? "empty" : kind));
-    setTooltip("The effect that you touched last. Press to bring " + wholeName + " into view.");
+    setTitle("Effect: " + wholeName + " " + (names.isEmpty() ? "empty" : names));
+    setTooltip(tooltipAt(newPlace, kind,
+                         "The effect that you touched last. Press to bring " + wholeName + " into view."));
     repaint();
 }
 
 void EffectBar::NameButton::paintButton(juce::Graphics& g, bool isHovered, bool isPressed)
 {
     getLookAndFeel().drawButtonBackground(g, *this, look::colour::control, isHovered, isPressed);
-    constexpr int between = 8;
-    const auto light = isLongPlace ? look::font::label() : look::font::body(), strong = light.boldened();
-    const auto widthIn = [](const juce::Font& font, const juce::String& text) {
-        return juce::GlyphArrangement::getStringWidthInt(font, text) + 1;
-    };
-    const int widthOfPlace = widthIn(strong, place);
-    const bool isRoom = widthOfPlace + between + widthIn(light, kind) <= getWidth() - between;
-    const auto word = kind.isEmpty() ? juce::String("Empty") : isRoom ? kind : shortKind;
-    const int widthOfWord = widthIn(light, word);
-    auto words = getLocalBounds().withSizeKeepingCentre(widthOfPlace + between + widthOfWord, getHeight());
-    g.setColour(look::colour::text);
-    g.setFont(strong);
-    g.drawText(place, words.removeFromLeft(widthOfPlace), juce::Justification::centredLeft, false);
-    g.setColour(kind.isEmpty() ? look::colour::textQuiet : look::colour::text);
-    g.setFont(light);
-    g.drawText(word, words.withTrimmedLeft(between), juce::Justification::centredLeft, false);
+    constexpr int margin = 8, aboveAndBelow = 4, heightOfPlace = 15;
+    auto area = getLocalBounds().reduced(margin, aboveAndBelow);
+    g.setColour(look::colour::textQuiet);
+    g.setFont(look::font::label());
+    g.drawText(place, area.removeFromTop(heightOfPlace), juce::Justification::centred, false);
+    if (names.isEmpty()) {
+        g.setFont(look::font::body());
+        g.drawText("Empty", area, juce::Justification::centred, false);
+        return;
+    }
+    // Smaller letters rather than half a name.
+    juce::AttributedString words;
+    for (const auto& font : {look::font::body(), look::font::label(), look::font::tiny()}) {
+        words = look::strongBeforeBracket(names, font, look::colour::text);
+        if (look::widthOf(words) <= area.getWidth())
+            break;
+    }
+    words.draw(g, area.withSizeKeepingCentre(look::widthOf(words), area.getHeight()).toFloat());
 }
 
 EffectBar::EffectBar(PanelHost& panels, const NamesInList& namesOfPresets)
@@ -158,6 +160,7 @@ void EffectBar::showLine()
     for (auto* button : std::initializer_list<juce::Button*>{&previousPreset, &preset, &nextPreset, &save, &saveAs})
         button->setVisible(!isNaming());
     hotkeys.setVisible(!isNaming());
+    resized();
 }
 
 void EffectBar::show(const Song& song, const State& state)
@@ -188,7 +191,7 @@ void EffectBar::allow(juce::Button& button, bool isThereOne)
 
 void EffectBar::resized()
 {
-    constexpr int nameWidth = 136, gapInGroup = 4, leftOfPreset = 326, presetWidth = 224;
+    constexpr int gapInGroup = 4, leftOfPreset = 326, presetWidth = 224;
     constexpr int gapBeforeSave = 9, saveWidth = 60, saveAsWidth = 78;
     auto area = getLocalBounds();
     const auto place = [&area](juce::Component& part, int width) {
@@ -196,9 +199,9 @@ void EffectBar::resized()
         area.removeFromLeft(gapInGroup);
     };
     place(previous, look::size::touchTarget);
-    place(name, nameWidth);
+    place(name, isNaming() ? 136 : 197); // The messages of the line need more room than the names of an effect.
     place(next, look::size::touchTarget);
-    for (auto* line : {&lineForPreset, &lineForFolder}) // Its messages need the room of the hotkeys as well.
+    for (auto* line : {&lineForPreset, &lineForFolder}) // They need that of the hotkeys as well.
         line->setBounds(area.withTrimmedLeft(look::size::gap));
     hotkeys.setBounds(getLocalBounds().withX(leftOfPreset - KeysField::width).withWidth(KeysField::width));
     area = getLocalBounds().withTrimmedLeft(leftOfPreset);

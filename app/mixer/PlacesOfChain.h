@@ -38,7 +38,7 @@ private:
         const int place;
 
     private:
-        void describe();
+        void describe(const Effect&);
 
         const EffectKind* kind = nullptr;
         bool isOn = false;
