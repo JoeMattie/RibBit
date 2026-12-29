@@ -68,7 +68,7 @@ void MasterStrip::press(PlaceButton& button, int place)
 {
     if (!button.isEmpty())
         return onShowEffect(place);
-    openListOfKinds(button, [this, &button, place](const EffectKind& kind) {
+    openListOfKinds(button, place, [this, &button, place](const EffectKind& kind) {
         beforePutIn();
         if (button.isEmpty()) // Undo may have brought an effect back while the list was open.
             onPutIn(place, kind.usual);

@@ -380,8 +380,7 @@ TEST_CASE("an effect of Master has presets, too, and those in the rack stay as t
 {
     PresetPage rig;
     const auto rack = rig.app.editor.song().effects;
-    REQUIRE(rig.workspace.change(setMasterEffect(2, Compressor{})));
-    rig.settle();
+    rig.putOnMaster(3, Compressor{});
     REQUIRE(rig.shown() == "Master 3 Compressor");
     CHECK(rig.preset() == "Even out");
     rig.press(arrowOn);

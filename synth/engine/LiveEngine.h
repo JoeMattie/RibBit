@@ -247,8 +247,9 @@ public:
     void watchReverbs(bool areOnScreen) { inView->reverbsOnScreen.watch(areOnScreen); }
     LoudnessOfPlaces takeReverbLoudness() { return inView->reverbsOnScreen.take(); }
 
-    /// How many samples late everything comes out, because the limiter looks ahead. Add it to the delay
-    /// that the sound card reports. It is 0 before prepare() and changes with the sample rate.
+    /// How many samples late everything comes out, because the limiter looks ahead, and each Maximizer on Master too.
+    /// Both songs are equally late. Add it to the delay that the sound card reports. It is 0 before prepare(), and can
+    /// change with the sample rate and with every song that process() gets.
     int delayFrames() const { return framesOfDelay.load(std::memory_order_relaxed); }
 
 private:
@@ -266,6 +267,10 @@ private:
         std::uint64_t takeUntilPress() noexcept;
         void takePress(OpenSong* other) noexcept;
         void followScreen(const std::optional<OscillatorSolo>& solo) noexcept;
+        /// How many samples late its player is by itself.
+        int delayFrames() const noexcept { return player->delayFrames(playable->song().masterEffects); }
+        /// From now on, it is as late as the later one of both songs, which can be itself.
+        void waitForOther(int delayOfBoth) noexcept { untilOther->waitFor(delayOfBoth - delayFrames()); }
         /// Begins to play now, with the next step of the other song if that one plays.
         void takeOver(OpenSong* playing) noexcept;
         /// Whether render() would give silence now, and change nothing. Call pass() then.
@@ -290,6 +295,7 @@ private:
 
         // prepare() and the sound thread only.
         std::unique_ptr<SongPlayer> player;
+        std::optional<ExtraDelay> untilOther;   ///< Made with the player.
         const PlayableSong* playable = nullptr; ///< Since the last look().
         std::optional<Identity> heardSong;
         bool plays = false;                       ///< With the commands that it has taken so far.
@@ -329,6 +335,7 @@ private:
     bool sound(int place, SlotPosition position, Touch by, std::optional<int> steps = std::nullopt);
     void followGroup(const Song& next);
     static void beginToCount(const Songs& songs) noexcept;
+    void keepTogether(const Songs& songs) noexcept;
     void takeCommands(const Songs& songs) noexcept;
     void render(const Songs& songs, StereoBlock out) noexcept;
     static int framesUntilTakeover(const Songs& songs, int most) noexcept;

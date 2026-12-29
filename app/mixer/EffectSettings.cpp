@@ -133,6 +133,11 @@ struct Releases {
                                     110, 120, 130, 140, 150, 160, 180,  200,  220,  250,  300,  350,  400, 450,
                                     500, 550, 600, 700, 800, 900, 1000, 1100, 1200, 1400, 1600, 1800, 2000};
 };
+struct MaximizerReleases {
+    static constexpr std::array all{10,  12,  14,  16,  18,  20,  22,  25,  30,  35,  40,  45,  50,  55,  60,
+                                    70,  80,  90,  100, 110, 120, 130, 140, 150, 160, 180, 200, 220, 250, 300,
+                                    350, 400, 450, 500, 550, 600, 700, 800, 900, 1000};
+};
 
 template <typename Times>
 int placeNearest(int wanted)
@@ -362,6 +367,25 @@ EffectKind pumper()
     return result;
 }
 
+EffectKind maximizer()
+{
+    EffectKind result{
+        "Maximizer",
+        Maximizer{},
+        {
+            {{setting<&Maximizer::loudness>(
+                "loudness", "Loudness",
+                "How much louder the song gets. Only the peaks that would get above Ceiling are held back", gainText)}},
+            {{setting<&Maximizer::ceiling>(
+                "ceiling", "Ceiling", "How loud the highest peaks can get, as they are in an export", gainText)}},
+            {{timeAmong<&Maximizer::release, MaximizerReleases>(
+                "release_ms", "Release",
+                "How long it takes to let go after a peak. A short one is louder and rougher, a long one is calmer")}},
+        }};
+    result.shortName = "Max";
+    return result;
+}
+
 EffectKind eq()
 {
     EffectKind kind{"EQ", Eq{}, eqGainRows(), "Tracks go through this effect"};
@@ -416,7 +440,8 @@ std::shared_ptr<const PedalDesign> pedalOf(const EffectKind& kind)
 
 const std::vector<EffectKind>& effectKinds()
 {
-    static const std::vector<EffectKind> kinds{delay(), reverb(), filter(), eq(), compressor(), pumper()};
+    static const std::vector<EffectKind> kinds{delay(),      reverb(), filter(),   eq(),
+                                               compressor(), pumper(), maximizer()};
     return kinds;
 }
 
@@ -480,9 +505,12 @@ bool isLit(const EffectButton& button, const Effect& effect)
 
 std::vector<const EffectControl*> controlsBehindEdit(const Effect& effect)
 {
+    const auto* kind = kindOf(effect);
+    if (kind == nullptr)
+        return {};
     std::vector<const EffectControl*> behind;
     for (const auto& control : effectControls())
-        if (control.valueIn(effect) && !isInRack(*kindOf(effect), control))
+        if (control.valueIn(effect) && !isInRack(*kind, control))
             behind.push_back(&control);
     return behind;
 }

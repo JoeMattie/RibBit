@@ -1,6 +1,7 @@
 #include "export/render/SongRender.h"
 
 #include "core/playback/Timing.h"
+#include "export/render/NoTinyNumbers.h"
 #include "synth/engine/SongPlayer.h"
 
 #include <algorithm>
@@ -45,11 +46,15 @@ Status renderWhole(const Song& song,
 
     std::vector<float> left(blockFrames);
     std::vector<float> right(blockFrames);
+    const auto render = [&](StereoBlock block) {
+        const NoTinyNumbers inEffects; // Not in receive(), which has its own way to calculate.
+        return player.render(playable, block);
+    };
 
-    // The limiter looks ahead, so everything comes out late. That silence at the start is left out here, and
-    // what is still on its way at the end is waited for.
-    const int delay = player.delayFrames();
-    player.render(playable, StereoBlock{left, right}.part(0, delay));
+    // The limiter looks ahead, and a Maximizer on Master too, so everything comes out late. That silence at the start
+    // is left out here, and what is still on its way at the end is waited for.
+    render(StereoBlock{left, right}.part(0, player.delayFrames(song.masterEffects)));
+    const int delay = player.delayFrames(); // Of the limiter alone. The player is not silent before a Maximizer is.
     int framesOnTheWay = player.isSilent() ? 0 : delay;
 
     for (std::int64_t done = 0; done < mostFrames;) {
@@ -64,7 +69,7 @@ Status renderWhole(const Song& song,
             frames = std::min<std::int64_t>(frames, framesOnTheWay);
         const StereoBlock whole{left, right};
         const StereoBlock block = whole.part(0, static_cast<int>(std::min<std::int64_t>(blockFrames, frames)));
-        const Levels levels = player.render(playable, block);
+        const Levels levels = render(block);
         if (Status status = receive(block); !status)
             return status;
         done += block.frames();

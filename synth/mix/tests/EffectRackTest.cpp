@@ -147,7 +147,8 @@ std::vector<Effect> allThatTracksGoThrough()
     return {TrackFilter{.cutoff = Cutoff{200}}, eq,
         Compressor{.threshold = CompressorThreshold{-36},
             .release = CompressorRelease{CompressorRelease::lowest},
-            .gain = CompressorGain{CompressorGain::highest}}};
+            .gain = CompressorGain{CompressorGain::highest}},
+        TubeDrive{.drive = TubeDriveAmount{100}}};
 }
 
 } // namespace

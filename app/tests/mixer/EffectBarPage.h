@@ -31,6 +31,11 @@ struct BarPage : PageWithButtons {
         REQUIRE(workspace.change(setEffect(place - 1, effect)));
         settle();
     }
+    void putOnMaster(int place, const Effect& effect)
+    {
+        REQUIRE(workspace.change(setMasterEffect(place - 1, effect)));
+        settle();
+    }
     void settle()
     {
         deliverMessages();

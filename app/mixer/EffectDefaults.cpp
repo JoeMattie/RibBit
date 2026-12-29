@@ -149,6 +149,40 @@ Presets presetsOf(const Pumper& usual)
     };
 }
 
+Presets presetsOf(const TubeDrive& usual)
+{
+    const auto dirt = [](int drive, int tone, int decibels) {
+        return TubeDrive{
+            .drive = TubeDriveAmount{drive}, .tone = TubeDriveTone{tone}, .volume = TubeDriveVolume{2 * decibels}};
+    };
+    return {
+        {"Warm", "Some dirt, as from an amplifier that is up a little too far", usual},
+        {"A little", "Hardly dirty, but fuller", dirt(15, 40, 0)},
+        {"Dirty", "Plain to hear on every note", dirt(65, 55, 0)},
+        {"Dark dirt", "Dirt without sharp high tones, for a bass", dirt(60, 20, 0)},
+        {"Sharp", "Bright dirt that cuts through the others", dirt(60, 85, 0)},
+        {"All the way", "As dirty as it gets", dirt(100, 60, 0)},
+    };
+}
+
+Presets presetsOf(const Maximizer& usual)
+{
+    const auto push = [](int decibels, int ceiling, int release) {
+        return Maximizer{.loudness = MaximizerLoudness{2 * decibels},
+                         .ceiling = MaximizerCeiling{2 * ceiling},
+                         .release = MaximizerRelease{release}};
+    };
+    return {
+        {"Louder", "The whole song is louder, and only the peaks are held back", usual},
+        {"A little louder", "The same, and hardly anything is held back", push(3, -1, 150)},
+        {"Only peaks", "Holds back the highest peaks, and the song stays as loud", push(0, -1, 100)},
+        {"Loud", "For a song that should sound big", push(9, -1, 100)},
+        {"Calm", "Louder, and it lets go slowly, for quiet music", push(6, -1, 500)},
+        {"Rough", "Very loud, and one hears it work", push(15, -1, 12)},
+        {"For MP3", "Louder, with room for the peaks that an MP3 adds", push(6, -2, 150)},
+    };
+}
+
 Presets presetsOf(const NoEffect&)
 {
     return {};
@@ -160,16 +194,17 @@ Presets presetsOf(const Kind& usual)
 {
     return {{"Usual", "As the effect comes into the rack", usual}};
 }
+
+template <size_t... kinds>
+std::array<Presets, sizeof...(kinds)> presetsOfAll(std::index_sequence<kinds...>)
+{
+    return {presetsOf(std::variant_alternative_t<kinds, Effect>{})...};
+}
 } // namespace
 
 const std::vector<EffectPreset>& defaultPresetsFor(const Effect& effect)
 {
-    static const auto all = [] {
-        std::array<Presets, std::variant_size_v<Effect>> ofKinds;
-        for (const auto& kind : effectKinds())
-            ofKinds.at(kind.usual.index()) = std::visit([](const auto& usual) { return presetsOf(usual); }, kind.usual);
-        return ofKinds;
-    }();
+    static const auto all = presetsOfAll(std::make_index_sequence<std::variant_size_v<Effect>>{});
     return all.at(effect.index());
 }
 
