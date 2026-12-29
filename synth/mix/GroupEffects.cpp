@@ -82,8 +82,8 @@ void GroupEffects::Waiting::leaveSong(Waiting& before, float gain)
     gainOfEnds = 1;
 }
 
-GroupEffects::Group::Group(double sampleRate, int mostFrames, int longestEnd)
-    : effects(sampleRate, mostFrames, Limiter::ceiling) // As on the meter of the group.
+GroupEffects::Group::Group(double sampleRate, int mostFrames, int longestEnd, Rack rack)
+    : effects(sampleRate, mostFrames, Limiter::ceiling, rack) // As on the meter of the group.
     , waiting(sampleRate, longestEnd)
     , waitingOfSongBefore(sampleRate, longestEnd)
 {
@@ -96,7 +96,7 @@ GroupEffects::GroupEffects(double sampleRate, int mostFrames)
     , othersOfSongBefore(sampleRate, shortFadeFrames(sampleRate))
 {
     for (int group = 0; group < rowCount; ++group)
-        groups.emplace_back(sampleRate, mostFrames, shortFadeFrames(sampleRate));
+        groups.emplace_back(sampleRate, mostFrames, shortFadeFrames(sampleRate), rackOfGroup(group));
 }
 
 void GroupEffects::makeRoomFor(const Song& song)
@@ -133,7 +133,8 @@ void GroupEffects::beginUse()
 void GroupEffects::letThrough(const TrackBlocks& tracks,
     const HeardGroups& wanted,
     double stepFrames,
-    const std::optional<PlaceInPattern>& place)
+    const std::optional<PlaceInPattern>& place,
+    const EffectsOnScreen& onScreen)
 {
     blockFrames = tracks.front().frames();
     isWanted = std::ranges::any_of(wanted, hasEffect);
@@ -147,7 +148,7 @@ void GroupEffects::letThrough(const TrackBlocks& tracks,
         if (isUsed)
             addUp(sound, tracksOf(number, tracks));
         // Also without a sound, or an effect that comes later would begin with a jump, as at the start of a song.
-        group.effects.letThrough(sound.part(0, isUsed ? blockFrames : 0), wanted[number], stepFrames, place);
+        group.effects.letThrough(sound.part(0, isUsed ? blockFrames : 0), wanted[number], stepFrames, place, onScreen);
         group.waiting.delay.waitFor(latest - group.effects.delayFrames(wanted[number]));
     }
 }

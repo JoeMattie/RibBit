@@ -1850,14 +1850,9 @@ TEST_CASE("the needle of the maximizer moves with a loud song, and rests when it
     }
 }
 
-TEST_CASE("nobody works out how much a maximizer holds back while its pedal is out of view")
+TEST_CASE("nobody works out how much a maximizer holds back while another rack is on the shelf")
 {
     RacerRig rig;
-    for (int place = 0; place < 4; ++place)
-        REQUIRE(rig.app.workspace.change(setEffect(place, Delay{})));
-    rig.deliverChanges();
-    auto& shelf = *rig.card().findParentComponentOfClass<mixer::EffectShelf>();
-    shelf.slideTo(shelf.getViewedComponent()->getWidth());
     rig.play();
     const auto heldBackAfterAPicture = [&] {
         rig.goOn(2);
@@ -1865,9 +1860,9 @@ TEST_CASE("nobody works out how much a maximizer holds back while its pedal is o
         return rig.app.engine.takeSquash()[effectPlaceCount];
     };
     CHECK(heldBackAfterAPicture() > 0);
-    shelf.slideTo(0);
+    test::find(*rig.panel, "FX 1-8 rack").onClick();
     CHECK(heldBackAfterAPicture() == 0);
-    shelf.slideTo(shelf.getViewedComponent()->getWidth());
+    test::find(*rig.panel, "Master rack").onClick();
     CHECK(heldBackAfterAPicture() > 0);
 }
 

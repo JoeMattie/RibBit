@@ -1,5 +1,7 @@
 #include "PageWithButtons.h"
+#include "controls/ButtonKey.h"
 #include "controls/ControlsArea.h"
+#include "controls/KeysField.h"
 #include "controls/ToolButton.h"
 #include "keyboard/ComputerKeyboard.h"
 #include "keyboard/ComputerKeys.h"
@@ -16,6 +18,19 @@ constexpr int elsewhere = 9; // Song, Save, A or B, Cut, Copy, Paste, All and th
 struct GuidePage : PageWithButtons {
     /// The pointer goes there without a button. The field is directly left of Cut.
     void pointAtField() { movePointer(find(page, "Cut"), besideCut); }
+    /// The one in the row of the open mixer.
+    void pointAtFieldInRow()
+    {
+        auto fields = all<KeysField>();
+        std::erase_if(fields, [](const auto* field) { return !isInReach(*field); });
+        REQUIRE(fields.size() == 1);
+        movePointer(*fields.front(), fields.front()->getLocalBounds().toFloat().getCentre());
+    }
+    void pointAtButton(const char* name)
+    {
+        auto& target = find(page, name);
+        movePointer(target, target.getLocalBounds().toFloat().getCentre());
+    }
     void pointAtNotes() { movePointer(grid, centreOf({8, 8})); }
     void movePointer(juce::Component& target, juce::Point<float> place)
     {
@@ -190,11 +205,31 @@ TEST_CASE("only buttons that can be seen get a cap")
     GuidePage rig;
     rig.clickAt(find(rig.page, "Mixer"), {20.0f, 20.0f});
     REQUIRE(rig.isPanelOpen());
-    rig.pointAtField();
-    // The first two rows of the shelf, and all others but the two Octaves.
-    CHECK(rig.caps().size() == 10 + elsewhere - 2);
-    CHECK(rig.capOn("Clear") == "1");
-    CHECK(rig.capOn("Rotate left").isEmpty());
+    rig.pointAtFieldInRow();
+    // The first row of the shelf, and Song, Save, A or B, and All.
+    CHECK(rig.caps().size() == 5 + 4);
+    CHECK(rig.capOn("Play") == "F1");
+    CHECK(rig.capOn("Save") == withCommandKey("S"));
+    for (const char* covered : {"Clear", "Rotate left", "Cut", "Paste"})
+        CHECK(rig.capOn(covered).isEmpty());
+}
+
+TEST_CASE("the row of the open mixer has the field too, because it lies over the one beside Cut")
+{
+    GuidePage rig;
+    rig.button("Mixer").onClick();
+    deliverMessages();
+    REQUIRE(rig.isPanelOpen());
+    for (int times = 0; times < 2; ++times) {
+        rig.pointAtFieldInRow();
+        CHECK(rig.isGuideShown());
+        rig.pointAtButton("Next effect");
+        CHECK_FALSE(rig.isGuideShown());
+    }
+    rig.pointAtFieldInRow();
+    rig.type(juce::KeyPress::escapeKey);
+    REQUIRE_FALSE(rig.isPanelOpen());
+    CHECK_FALSE(rig.isGuideShown());
 }
 
 TEST_CASE("the keys go when something opens over the page while the pointer stays")

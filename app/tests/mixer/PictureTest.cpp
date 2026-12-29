@@ -3,6 +3,7 @@
 #include "../OtherSkin.h"
 #include "../TimeGoesBy.h"
 #include "../controls/Rig.h"
+#include "core/model/Racks.h"
 #include "look/Skins.h"
 #include "mixer/EffectCard.h"
 #include "mixer/TrackStrip.h"
@@ -379,6 +380,35 @@ TEST_CASE("pictures of the effects of Master, in its strip and on the shelf")
         test::letTimeGoBy(50);
         keepToLookAt(test::find<mixer::EffectCard>(page, "Master 4"), "master-pedal-" + juce::String(kind.name), 3.0f);
     }
+}
+
+TEST_CASE("pictures of the effects of four tracks, above their faders and on the shelf")
+{
+    AppLook look;
+    test::Rig rig;
+    PageView page{rig.model};
+    REQUIRE(rig.app.workspace.openSong(songForLargeViews()).ok());
+    const int first = firstPlaceOf(Rack::group4); // They have the longest names.
+    for (const auto& command :
+         {setEffectAt(firstPlaceOf(Rack::group1), Compressor{}), setEffectAt(firstPlaceOf(Rack::group1) + 1, Eq{}),
+          setEffectAt(first, Eq{}), setEffectAt(first + 1, Delay{}), setEffectAt(first + 2, Maximizer{}),
+          switchEffectAt(first + 1, false), setMasterEffect(3, Maximizer{})})
+        REQUIRE(rig.app.workspace.change(command));
+    buttonWithText(page, "Mixer").onClick();
+    const auto keep = [&](const juce::String& name) {
+        test::letTimeGoBy(300);
+        for (const auto& size : {juce::Point{960, 600}, juce::Point{1280, 800}}) {
+            page.setSize(size.x, size.y);
+            const auto picture = "four-tracks-" + name + "-" + juce::String(size.x) + "x" + juce::String(size.y);
+            keepToLookAt(page, picture);
+            keepToLookAt(page, picture + "-sharp", 2.0f);
+        }
+    };
+    keep("beside-fx-1-8");
+    test::find<juce::Button>(page, "Tracks 13-16 rack").onClick();
+    keep("effects");
+    test::find<juce::Button>(page, "Edit Tracks 13-16 FX 1").onClick();
+    keep("eq-large");
 }
 
 TEST_CASE("pictures of the pedal of the maximizer, alone and on the page")

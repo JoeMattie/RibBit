@@ -27,8 +27,8 @@ std::shared_ptr<const PedalDesign> racerMaximizer()
         .letters = onSteel,
         .titleLetters = onRedAndBlack,
         .switchLetters = onRedAndBlack,
-        .place = {163, 130, 59, 16},
-        .kind = {222, 130, 63, 16},
+        .place = {150, 130, 72, 16},
+        .kind = {222, 130, 76, 16}, // Together from one black line to the other, so that the longest name fits.
         .remove = {341, 28, 24, 24},
         .onField = {86, 64, 61, 43},
         .onWord = {126, 84, 20, 16},
