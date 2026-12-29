@@ -2,7 +2,7 @@
 
 This is part of the [RibBit feature spec](feature-spec.md). It covers saving and opening songs, our own project file, and exporting a song as MP3, WAV or MIDI. All of it is for the **first version**, unless a line says Later.
 
-**Status:** ready to build from. Everything about our own app is a **Proposal**, except what is marked **Decided**. Decided: the app is called RibBit; our files have their endings; there are no samples; Save does not ask again; songs are [beside the app on Windows](#beside-the-app-on-windows), MUTE and SOLO are saved and count in exports; the master volume counts too; the last sounds fade out; and MIDI export writes [only the notes typed in the grid](#only-the-typed-note). The [questions for Louie](#questions-for-louie) each have a suggested answer, and the spec already uses it.
+**Status:** ready to build from. Everything about our own app is a **Proposal**, except what is marked **Decided**. Decided: the app is called RibBit; our files have their endings; there are no samples; Save does not ask again; songs are [beside the app on Windows](#beside-the-app-on-windows), MUTE and SOLO are saved and count in exports; the master volume counts too; the last sounds fade out; and MIDI export writes [only the notes typed in the grid](#only-the-typed-note). The [open questions](#open-questions) each have a suggested answer, and the spec already uses it.
 
 ## In short
 
@@ -13,7 +13,7 @@ This is part of the [RibBit feature spec](feature-spec.md). It covers saving and
 
 ## How to read this
 
-The labels, and the Keep / change / skip column for Louie, are those of the [feature spec](feature-spec.md#how-to-read-this). Two additions:
+The labels, and the Keep / change / skip column, are those of the [feature spec](feature-spec.md#how-to-read-this). Two additions:
 
 - **Observed** here means seen by the worker who drove iSequence for the feature spec, or measured in the files exported then. iSequence was not opened again for this document.
 - **Read** also covers the official documentation of other programs, always with a link.
@@ -490,7 +490,7 @@ It follows rules R1 to R8 of [later features](later-features.md#4-what-the-first
 | Size limit | 128 MB, for reading and for writing. A normal song is far below 1 MB. See [Limits](#limits). |
 | Never inside | Undo history, cursor, selection, app settings, file locations, computer or user names. The author's name is there only if typed in. |
 
-**The endings.** Chosen: `.rib` for songs and `.bit` for [sounds](#a-sound-on-its-own) on 2026-12-24. They may still change before the first release that saves songs. So keep both endings and both `format` texts in one place in the code. After that release, `format` stays for ever, and files with an old ending must still open. None of them holds the name of the app, so another name would never hide a song.
+**The endings.** Chosen: `.rib` for songs and `.bit` for [sounds](#a-sound-on-its-own). They may still change before the first release that saves songs. So keep both endings and both `format` texts in one place in the code. After that release, `format` stays for ever, and files with an old ending must still open. None of them holds the name of the app, so another name would never hide a song.
 
 **The mark counts, not the ending.** Other programs use these endings as well: one for 3D films writes `.rib` files, and tools for programming chips write `.bit` files, which are binary and often large. Only `format` tells whose file it is.
 
@@ -520,13 +520,13 @@ A field missing from an older file, or an unknown one in a newer file, is normal
 | Field | Kind | Range | Default | Notes |
 |---|---|---|---|---|
 | `format` | text | exactly `pattern-song` | none | Missing or different: not our file, so refuse it. |
-| `formatVersion` | whole number | 1 or more | none | The version of these rules that the file needs, from 2 to 19. It is 3 only with a pulse of its own width, 4 only with [another wave of its own width](#the-width-of-a-wave-in-a-file), 5 only with Instrument Track Lock Mode on, 6 with automation notes, 7 with another oscillator or a changed Volume for all four, 8 with a drawn wave, 9 with shared effects or a send, 10 with the arpeggiator or an arp note, 11 with a reverb, 12 with a filter, 13 with one of the new arpeggiator speeds, 14 with a send in an automation note, 15 with a compressor, 16 with an EQ, 17 with a slider of an effect in an automation note, 18 with a switch or choice of an effect in a note, and 19 with a band of an EQ in a note. [Version 1](#songs-of-version-1) had 8 tracks. Missing or invalid: damaged. |
+| `formatVersion` | whole number | 1 or more | none | The version of these rules that the file needs, from 2 to 20. It is 3 only with a pulse of its own width, 4 only with [another wave of its own width](#the-width-of-a-wave-in-a-file), 5 only with Instrument Track Lock Mode on, 6 with automation notes, 7 with another oscillator or a changed Volume for all four, 8 with a drawn wave, 9 with shared effects or a send, 10 with the arpeggiator or an arp note, 11 with a reverb, 12 with a filter, 13 with one of the new arpeggiator speeds, 14 with a send in an automation note, 15 with a compressor, 16 with an EQ, 17 with a slider of an effect in an automation note, 18 with a switch or choice of an effect in a note, 19 with a band of an EQ in a note, and 20 with a Pumper in the effects rack or in an automation note. [Version 1](#songs-of-version-1) had 8 tracks. Missing or invalid: damaged. |
 | `oldestReader` | whole number | 1 to `formatVersion` | `formatVersion` | The oldest version that can still make sense of this file. Now 2, so an app from before the four rows refuses it and leaves it alone. |
 | `savedBy` | text | up to 100 characters | empty | `PatternSequencer` and the version of the app, for information only. The name that people know is not in the file, because it could change. |
 | `song` | object | – | none | Missing: damaged. |
 | `shape` | object | – | none | How many patterns play together, and how large they are. [See below](#shape). Missing: damaged. |
 | `tracks` | list | exactly 16 | all defaults | In order, track 1 first. Extra ones are dropped. |
-| `effects` | list | up to 8 entries | FX 1 holds the usual delay | Each entry has `place` from 1 to 8, `kind` (`delay`, `reverb`, `filter`, `eq` or `compressor`), `settings`, and `on` with false for one that is off. Without the list, FX 1 holds the usual delay. |
+| `effects` | list | up to 8 entries | FX 1 holds the usual delay | Each entry has `place` from 1 to 8, `kind` (`delay`, `reverb`, `filter`, `eq`, `compressor` or `pumper`), `settings`, and `on` with false for one that is off. Without the list, FX 1 holds the usual delay. |
 | `master` | object | – | all defaults | |
 | `instruments` | list | 1 to 99 | one starting sound | |
 | `savedSounds` | list | up to 200 | empty | The sounds saved in this song, shown under **SAVED** in **This song**. Written only when it holds something, so a file without it is not damaged. |
@@ -567,9 +567,10 @@ The numbers stand in the file so that a later version can have others. This vers
 - **Shared effects:** Version 9 adds the shared effects. `sends` of a track is a list of eight whole numbers from 0 to 100. `effects` names the places that hold something, each with `place` from 1 to 8, `kind`, `settings`, and `on` with false for one that is off. Without the list, FX 1 holds the usual delay.
 - **Delay settings:** `left` and `right` are whole steps from 1 to 16, default 2 and 3; `repeats` is 0 to 90 percent, default 30; `high_cut` is 200 to 20000 Hz, default 4000; `volume` is 0 to 100 percent, default 70.
 - **Reverb settings** (version 11): `length_ms` is 200 to 5000, default 1800; `gap_sync` is true or false, default false; `gap_ms` is 0 to 250, default 10; `gap_steps` is 0.1 to 2.0 steps in tenths, default 0.5; `low_cut` is 20 to 1000 Hz, default 200; `high_cut` is 200 to 20000 Hz, default 6300; `volume` is 0 to 100 percent, default 70.
-- **Filter settings** (version 12): `type` is `low`, `band` or `high`, default `low`; `cutoff` is 20 to 18000 Hz, default 1000; `resonance` is 0 to 100 percent, default 20. A track's `sends` amount at a filter is how much of the track goes through it. Filters, EQs and compressors work one after another in the order of their places, and delays and reverbs come after them.
+- **Filter settings** (version 12): `type` is `low`, `band` or `high`, default `low`; `cutoff` is 20 to 18000 Hz, default 1000; `resonance` is 0 to 100 percent, default 20. A track's `sends` amount at a filter is how much of the track goes through it. Filters, EQs, compressors and Pumpers work one after another in the order of their places, and delays and reverbs come after them.
 - **EQ settings** (version 16): `bands` is a list of five objects, each with `type` (`bell`, `shelf` or `pass`, default `bell`), `frequency` from 20 to 20000 Hz, `gain` from -18 to +18 dB in half decibels, default 0, and `q` from 0.3 to 10.0, default 1.0. The first band defaults to `shelf` at 80 Hz and Q 0.7, and the last to `shelf` at 10000 Hz and Q 0.7. Only the first and last bands can be `shelf` or `pass`.
 - **Compressor settings** (version 15): `threshold` is -36 to 0 dB, default -9; `ratio` is 1.0 to 20.0, default 4.0; `attack_ms` is 1 to 100, default 10; `release_ms` is 20 to 2000, default 150; `gain` is 0.0 to 24.0 dB in half decibels, default 0.0.
+- **Pumper settings** (version 20): `sync` is true or false, default true; `speed_steps` is 1 to 16, default 4; `speed_hz` is 0.5 to 10 Hz in tenths, default 2.0; `depth` is 0 to 100 percent, default 70; `attack` is 0 to 50 percent, default 2; `hold` is 0 to 50 percent, default 0; `release` is 0 to 100 percent, default 60; `shape` is 0 to 100 percent, default 50; `shift` is -50 to 50 percent, default 0. A Pumper works only while the song plays, and after Stop it lets go within 0.15 s.
 
 The [mixer](feature-spec.md#2-ours-tracks-instruments-and-mixing) has a limiter that is always on, so nothing is saved for it. It also says which tracks are heard: mute wins over solo.
 
@@ -695,14 +696,16 @@ The names are fixed, count from 1 as on screen, and never name `oscillator.1`. T
 | `effect.1.delay.repeats`, `effect.3.reverb.length_ms`, `effect.2.filter.cutoff`, `effect.4.compressor.threshold` | a slider of the effect in FX 1 to FX 8, by the names and limits under the effects section, from version 17 on |
 | `effect.1.delay.on`, `effect.3.filter.on`, `effect.3.filter.type`, `effect.2.reverb.gap_sync` | a switch or choice of an effect, holding `"off"` or `"on"`, or `"low"`, `"band"` or `"high"`, from version 18 on |
 | `effect.4.eq.band.1.frequency`, `effect.4.eq.band.1.gain`, `effect.4.eq.band.1.q` | a band of the EQ from band 1 to band 5, in hertz, decibels in halves and tenths, from version 19 on |
+| `effect.1.pumper.depth`, `effect.1.pumper.speed_steps`, `effect.1.pumper.speed_hz`, `effect.1.pumper.attack`, `effect.1.pumper.hold`, `effect.1.pumper.release`, `effect.1.pumper.shape`, `effect.1.pumper.shift` | a setting of a Pumper in FX 1 to FX 8, by the names and limits under the effects section, from version 20 on. `speed_steps` is in steps and `speed_hz` has one decimal |
+| `effect.1.pumper.on`, `effect.1.pumper.sync` | a switch of a Pumper, holding `"off"` or `"on"`, from version 20 on |
 
-Values follow [Sound controls](#sound-controls). The number after `effect.` is the place FX 1 to FX 8, and a change counts only while an effect of that kind stands there. A song with a slider of an effect in a note is version 17, a switch or choice is 18 and an EQ band is 19. In test 58 and older, such a note opens with the newer-version message, plays without these changes, and Save asks for a new name; the names stay in the file because an older app keeps names it does not know. On the same step as a note, a changed effect begins with the old setting for about 20 ms (#999). The types **Pass**, **Shelf** and **Bell** of an EQ cannot go into a note yet. A name this app does not know is kept as a newer file, and a change that makes no sense is left out as a repair. `own_instrument.2.cutoff` and `own_track.2.volume` are the same controls as `instrument.<row × 4 + track>.cutoff` and `track.<row × 4 + track>.volume` in the row where the pattern plays.
+Values follow [Sound controls](#sound-controls). The number after `effect.` is the place FX 1 to FX 8, and a change counts only while an effect of that kind stands there. A song with a slider of an effect in a note is version 17, a switch or choice is 18, an EQ band is 19, and a Pumper in the effects rack or in an automation note is version 20. In test 58 and older, a song with effect settings in a note opens with the newer-version message, plays without these changes, and Save asks for a new name; the names stay in the file because an older app keeps names it does not know. In test 59 and older, a song with a Pumper opens with the newer-version message, plays without the Pumper, and Save asks for a new name. On the same step as a note, a changed effect begins with the old setting for about 20 ms (#999). The types **Pass**, **Shelf** and **Bell** of an EQ cannot go into a note yet. A name this app does not know is kept as a newer file, and a change that makes no sense is left out as a repair. `own_instrument.2.cutoff` and `own_track.2.volume` are the same controls as `instrument.<row × 4 + track>.cutoff` and `track.<row × 4 + track>.volume` in the row where the pattern plays.
 
 ### `savedSounds[]`
 
 **Built in test 54.** On the synth page, the open song has a folder of its own, **This song**. **SAVED** shows the sounds that you have saved in this song, in the order of this list. Both go along with the song file. A sound that a folder of your own also has is kept separately here. The list is written only when it holds something, so an older app keeps it when it saves the song.
 
-- **What it holds:** the versions that a person saves in **This song** with **Save as**, or with **Save** on a sound from **Defaults** or from **This song**. **Save** on a sound from one of the person's own folders writes that file, not this list. The sounds that the instruments use are in `instruments` already, with all their settings, and are not repeated here.
+- **What it holds:** the versions that a person saves in **This song** with **Save as**, or with **Save** on a sound from **Defaults** or from **This song**. **Save** on a sound from one of the person's own folders writes that file, not this list. **Save as** begins with the folder of their own that is open in the list, or with **This song** when no such folder is open. It begins with a name that is free in that folder, such as "Bass 2", and says **Replace** only when the typed name is already there. The heading above the list shows the name of an own folder as it was typed. The sounds that the instruments use are in `instruments` already, with all their settings, and are not repeated here.
 - **Each entry** is what `sound` is in [a sound on its own](#a-sound-on-its-own): `name`, `drum`, `synthVersion` and `settings`, with the same rules and limits as in `instruments[]`. The order of the list stays as it is.
 - **The name tells them apart,** as the number does for instruments. An entry whose name is missing, not a text or used before is dropped as a repair. Capital letters count here, so `Bass` and `bass` are two names, and neither is lost.
 - **200 at most,** and the first 200 stay. The names are repaired first: an entry that is dropped because of its name does not count. That is two versions of every instrument, and the largest song still takes less than two thirds of the 128 MB. A higher number later would have to raise `oldestReader`.
@@ -910,6 +913,7 @@ Every release before the one with 16 tracks made them. A pattern had all 8 track
 | | 17 | A slider of an effect in an automation note | 2 |
 | | 18 | A switch or choice of an effect in an automation note | 2 |
 | | 19 | A band of an EQ in an automation note | 2 |
+| | 20 | A Pumper in the effects rack or in an automation note | 2 |
 | Sound | 1 | – | 1 |
 | | 2 | A pulse of its own width | 1 |
 | | 3 | Any other wave of its own width | 1 |
@@ -920,15 +924,15 @@ Every release before the one with 16 tracks made them. A pattern had all 8 track
 | Skin | 1 | – | 1 |
 | | 2 | **Automation** or **Automation page** colour | 1 |
 
-A song with any of versions 17 to 19 opens in test 58 or older with the newer-version message and plays without those changes; Save asks for a new name and keeps the names in the file. A song without them gets the highest lower number that it needs, such as 16 with an EQ, and opens there without a message.
+A song with any of versions 17 to 19 opens in test 58 or older with the newer-version message and plays without those changes; Save asks for a new name and keeps the names in the file. A song with version 20 opens in test 59 or older with the newer-version message and plays without the Pumper; Save asks for a new name and keeps the Pumper's names in the file. A song without them gets the highest lower number that it needs, such as 16 with an EQ, and opens there without a message. Only a song with a Pumper gets version 20.
 
 **When to raise the numbers.** Any release that adds or changes something in the file, even one synth control, takes the next `formatVersion`. It raises `oldestReader` only if an older app could no longer make sense of the file, for example because an existing field now means something else.
 
-**A file gets the number of the newest thing in it,** not the newest number that the app knows. A song with automation notes but no newer thing is version 6; a song with another oscillator or a changed Volume for all four is version 7; a sound with a drawn wave makes the song version 8 and the sound version 5; a song with effects or a send is version 9; a song with the arpeggiator or an arp note is version 10, and a saved sound with the arpeggiator is version 6; a song with a reverb is version 11, a song with a filter is version 12, and a song or saved sound with one of the new arpeggiator speeds is version 13 or version 7; a send in an automation note makes the song version 14; a compressor makes it 15; an EQ makes it 16; a slider of an effect in a note makes it 17, a switch or choice of an effect 18, and an EQ band in a note 19. A song with Instrument Track Lock Mode on alone is version 5. Otherwise, a song without a width that needs a higher number is still version 2, so older releases open it without a message. That holds for its instruments and for `savedSounds`. A setting that the app does not know does not count. An old song with a `chord` turns its chord notes into oscillators when it opens, and gets version 7 at its next Save. An old sound with a `roll` becomes an arpeggiator when it opens, and gets version 10 at its next Save. A skin with one of the two new colours gets format 2, and all others stay at 1. A song gets the highest number that it needs, and no more, so a song without effect changes in automation notes keeps its older number and opens in older builds without a newer-version message.
+**A file gets the number of the newest thing in it,** not the newest number that the app knows. A song with automation notes but no newer thing is version 6; a song with another oscillator or a changed Volume for all four is version 7; a sound with a drawn wave makes the song version 8 and the sound version 5; a song with effects or a send is version 9; a song with the arpeggiator or an arp note is version 10, and a saved sound with the arpeggiator is version 6; a song with a reverb is version 11, a song with a filter is version 12, and a song or saved sound with one of the new arpeggiator speeds is version 13 or version 7; a send in an automation note makes the song version 14; a compressor makes it 15; an EQ makes it 16; a slider of an effect in a note makes it 17, a switch or choice of an effect 18, an EQ band in a note 19, and a Pumper in the effects rack or in an automation note 20. A song with Instrument Track Lock Mode on alone is version 5. Otherwise, a song without a width that needs a higher number is still version 2, so older releases open it without a message. That holds for its instruments and for `savedSounds`. A setting that the app does not know does not count. An old song with a `chord` turns its chord notes into oscillators when it opens, and gets version 7 at its next Save. An old sound with a `roll` becomes an arpeggiator when it opens, and gets version 10 at its next Save. A skin with one of the two new colours gets format 2, and all others stay at 1. A song gets the highest number that it needs, and no more, so a song without a Pumper keeps its older number and opens in older builds without a newer-version message.
 
 **What is missing** counts as damage only from the version on that brought it. Songs of version 2 and sounds of version 1 have all the fields of the tables above, so a gap in them is reported.
 
-Louie will make real songs with test builds. So from the first build that saves songs and goes to Louie, every later build must open its files.
+Real songs will be made with test builds. So from the first build that saves songs and goes to testers, every later build must open its files.
 
 Files may come from strangers. The app must never crash on one, and never run or fetch anything a file names.
 
@@ -954,13 +958,13 @@ Over a limit, the app refuses, and nothing changes: not the open song, its undo 
 
 ### Room for later features
 
-Planned next is a small step sequencer inside a sound. Automation notes, drawn waveforms, up to four oscillators in a sound, the arpeggiator, the shared effects with delay, reverb, filter, EQ and compressor, and sounds saved in a song are built. The delay, filter, compressor and reverb are shown as pedals, which are only the appearance of those existing effects. The settings, switches and EQ bands of the effects in automation notes came in test 59, along with the large view of the compressor. Further kinds of effect come later. This is how the rest would fit, and what an older app would make of it:
+Planned next is a small step sequencer inside a sound. Automation notes, drawn waveforms, up to four oscillators in a sound, the arpeggiator, the shared effects with delay, reverb, filter, EQ, compressor and Pumper, and sounds saved in a song are built. The delay, filter, compressor, reverb, EQ and Pumper are shown as pedals, which are only the appearance of those existing effects. The settings, switches and EQ bands of the effects in automation notes came in test 59, along with the large view of the compressor. Test 60 adds the Pumper in the effects rack and gives the EQ its pedal. Further kinds of effect come later. This is how the rest would fit, and what an older app would make of it:
 
 | Later feature | How a song would hold it | What an older app does |
 |---|---|---|
 | Step sequencer inside a sound | A new setting that is a list of steps | Plays the plain note. **Keeps** the steps when saving. |
 | Any other new control inside a sound, such as a bitcrusher | A new setting | Plays the sound without it. **Keeps** it when saving. |
-| Further kinds of effect | Another `kind` in one of the eight `effects` places, with its own settings. Pedals are not new kinds; they are the look of existing delay, filter, compressor and reverb places. | Plays without it. A copy it saves keeps the known places only. |
+| Further kinds of effect | Another `kind` in one of the eight `effects` places, with its own settings. Pedals are not new kinds; they are the look of existing effect places. | Plays without it. A copy it saves keeps the known places only. |
 
 The original file is safe in every case, because the first Save asks for a new name. When effects would be missing from the copy, the app says so before saving. A song that only uses newer sounds, saved in an older app, sounds right again in the newer one.
 
@@ -1181,7 +1185,7 @@ Every message says what happened and what to do. If an export fails, an older fi
 
 # 4. MIDI
 
-A MIDI file holds notes and timing, but no sound. Louie opens it in Ableton Live or FL Studio and builds the sounds again there.
+A MIDI file holds notes and timing, but no sound. It is opened in Ableton Live or FL Studio and the sounds are built again there.
 
 ## What iSequence does
 
@@ -1206,7 +1210,7 @@ None of these should be copied. The numbers start with S so that they do not cla
 | No. | What we saw | What we would expect | Could our setup be the cause? |
 |---|---|---|---|
 | **S1** | Two rows playing the same instrument end up in one MIDI track. | One MIDI track for each row, so that they can be worked on separately. | No. This is in the file itself. It may be the design, because iSequence does not tie instruments to rows. |
-| **S2** | None of the four files has an end marker on any track. The MIDI file standard says it is ["not optional"](https://foldoc.org/pub/misc/midi_file_spec). The MIDI reader built into macOS rejects all four as invalid. After we added the marker to copies, it opened all of them. | A complete file. | No. **This may be why MIDI export seems broken to Louie.** We have not tried the files in Live or FL Studio. |
+| **S2** | None of the four files has an end marker on any track. The MIDI file standard says it is ["not optional"](https://foldoc.org/pub/misc/midi_file_spec). The MIDI reader built into macOS rejects all four as invalid. After we added the marker to copies, it opened all of them. | A complete file. | No. **This may be why MIDI export seems broken in use.** We have not tried the files in Live or FL Studio. |
 | **S3** | A note with velocity 0 is written as a start with velocity 0, which counts as an end. | Leave it out, since it is silent. | No. |
 
 ## What Ableton Live and FL Studio do with a MIDI file
@@ -1355,7 +1359,7 @@ The export window says this in one line: "MIDI carries the notes, not the sounds
 - **The patterns.** The file is one long line of notes, not a set of patterns.
 - **The same note names.** Programs number octaves differently. Middle C is `C-2` here and usually C3 in Live and C5 in FL Studio. It is the same note.
 
-### How Louie would open it
+### How a test file is opened
 
 Put these steps behind a Help link in the export window.
 
@@ -1463,9 +1467,9 @@ The MP3 tests need Windows with the encoder. The hosted Windows build machines h
 
 ## Needs a person, once
 
-- Louie opens one test file in Live and in FL Studio and says whether the tracks are separate, the names and tempo are right, and a mono synth glides.
+- Open one test file in Live and in FL Studio and say whether the tracks are separate, the names and tempo are right, and a mono synth glides.
 - Someone runs the app on a Windows N edition.
-- Louie listens to one MP3 at each quality.
+- Listen to one MP3 at each quality.
 
 ---
 
@@ -1479,17 +1483,17 @@ The MP3 tests need Windows with the encoder. The hosted Windows build machines h
 - What iSequence does with unsaved changes, with two songs of the same title, and with a selection when exporting.
 - What an HSQ file contains.
 - How renaming, deleting through the open file and forcing files onto the disk work on Windows with network drives, USB sticks and folders that OneDrive keeps in sync, and on a Mac with network drives.
-- Whether Louie's computer has another program for `.rib` or `.bit` files. Then a double click on a song may start that one.
+- Whether a tester's computer has another program for `.rib` or `.bit` files. Then a double click on a song may start that one.
 - A song whose time cannot be read is left out of the song list. Nothing is lost on the disk.
 
-# Questions for Louie
+# Open questions
 
-Building goes on with the suggested answer until you say otherwise. Questions 6 to 8 in the [feature spec](feature-spec.md#questions-for-louie) are also about export and are not repeated here.
+Building goes on with the suggested answer until you say otherwise. Questions 6 to 8 in the [feature spec](feature-spec.md#open-questions) are also about export and are not repeated here.
 
 **Saving**
 
 1. If you close iSequence without saving, is your song still there next time? Should ours do the same? *Suggested: ours asks whether to save, and brings your work back after a crash.*
-2. *Answered on 2026-12-24:* our song files end in `.rib` and our sound files in `.bit`. See [the endings](#the-file-itself).
+2. *Answered:* our song files end in `.rib` and our sound files in `.bit`. See [the endings](#the-file-itself).
 
 **MP3 and WAV**
 

@@ -217,6 +217,46 @@ TEST_CASE("words on what is lit are dark or light, whichever is easier to read")
           usual.textOnMute);
 }
 
+TEST_CASE("the empty slots of the grids follow the panels and the buttons, and never the words")
+{
+    const juce::Colour panels{0xff10241c}, buttons{0xff2c5a48};
+    for (const auto& [name, usual] : readyMadeSkins())
+        for (const auto words : {nearlyWhite, nearlyBlack, pink}) {
+            CAPTURE(name);
+            CAPTURE(words.toString());
+            const auto onlyWords = skinOf({.name = "Mine", .madeFrom = name, .words = words});
+            CHECK(onlyWords.slotBright == usual.slotBright);
+            CHECK(onlyWords.slotDark == usual.slotDark);
+
+            OwnSkin own{.name = "Mine", .madeFrom = name, .panels = panels, .buttons = buttons};
+            const auto before = skinOf(own);
+            CHECK(before.slotBright != usual.slotBright);
+            CHECK(before.slotDark != usual.slotDark);
+            own.words = words;
+            CHECK(skinOf(own).slotBright == before.slotBright);
+            CHECK(skinOf(own).slotDark == before.slotDark);
+        }
+}
+
+TEST_CASE("the two shades of the empty slots can be told apart, whatever panels and buttons somebody picks")
+{
+    constexpr double toldApart = 1.14;
+    constexpr std::array picked{0xff000000u, 0xff161616u, 0xff303030u, 0xffd9d7cfu,
+                                0xfff1efe8u, 0xffffffffu, 0xff0000ffu};
+    for (const auto& [name, usual] : readyMadeSkins())
+        for (const auto panels : picked)
+            for (const auto buttons : picked) {
+                CAPTURE(name);
+                CAPTURE(panels);
+                CAPTURE(buttons);
+                const auto skin = skinOf({.name = "Mine",
+                                          .madeFrom = name,
+                                          .panels = juce::Colour{panels},
+                                          .buttons = juce::Colour{buttons}});
+                CHECK(contrast(skin.slotBright, skin.slotDark) >= toldApart);
+            }
+}
+
 TEST_CASE("what follows a colour moves little when the colour moves little")
 {
     for (const auto& [name, usual] : readyMadeSkins()) {

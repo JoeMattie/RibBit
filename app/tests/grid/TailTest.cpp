@@ -426,7 +426,7 @@ TEST_CASE("every stop is grey with a white square, whatever note it ends")
     }
 }
 
-TEST_CASE("on a silent track a tail looks as always, and after the end of the pattern it is as dim as its note")
+TEST_CASE("on a silent track a tail fades with its row, and after the end of the pattern it is as dim as its note")
 {
     auto picture = pictureOf(onOneTrack({{2, noteOf(held)}, {20, PatternBreak{}}, {24, noteOf(held)}}));
     const auto fill = look::noteFill(Pitch{88});
@@ -435,8 +435,8 @@ TEST_CASE("on a silent track a tail looks as always, and after the end of the pa
     CHECK(notPlayed > 0.1f);
     CHECK(notPlayed < 0.5f * played);
     picture.isSilent[track] = true;
-    // On the edge of a hollow slot, because its middle has another colour.
-    CHECK(std::abs(Drawn{picture, 2.0f}.opacityAt(6.5, fill) - played) <= fromRounding);
+    const auto faded = fill.interpolatedWith(look::colour::panel, 0.5f); // Over a slot that fades in the same way.
+    CHECK(std::abs(Drawn{picture, 2.0f}.opacityAt(6.5, faded) - played) <= 2 * fromRounding);
 }
 
 TEST_CASE("a glide note goes on with the sound before it, and what shows is in its own colour")

@@ -3,10 +3,8 @@
 #include "synth/mix/HeardEffects.h"
 #include "synth/mix/SmoothGain.h"
 #include "synth/mix/TrackBuffers.h"
+#include "synth/mix/TracksInLanes.h"
 #include "synth/mix/Tubes.h"
-
-#include <array>
-#include <cstddef>
 
 namespace iconsequence {
 
@@ -16,7 +14,7 @@ namespace iconsequence {
 class TubeDriveEffect {
 public:
     /// The share of each track that goes through, from 0 to 1.
-    using Amounts = std::array<HeardValue, trackCount>;
+    using Amounts = TracksInLanes<Tubes>::Amounts;
 
     /// For tracks, where a person sees fullLevel as 0 dB.
     explicit TubeDriveEffect(double sampleRateToUse);
@@ -44,46 +42,13 @@ public:
     bool isSilent() const;
 
 private:
-    static constexpr int mostAtOnce = static_cast<int>(Tubes::mostFrames);
-    static constexpr std::size_t tracksInRow = laneCount / 2;
-    static constexpr std::size_t rows = trackCount / tracksInRow;
-
-    /// How a track goes through, for each frame of a short stretch.
-    struct Way {
-        bool isUsed = false;
-        std::array<float, mostAtOnce> inside;
-        std::array<float, mostAtOnce> amount;
-    };
-
-    /// A short stretch of the tracks.
-    struct Stretch {
-        TrackBlocks tracks;
-        std::size_t frames;
-        std::array<Way, trackCount> ways;
-        std::array<TubeKnobs, mostAtOnce> knobs;
-    };
-
-    void moveTo(const Amounts& amounts);
-    void letThrough(Stretch& stretch);
-    void letThrough(std::size_t row, const Stretch& stretch);
-    bool isUsed(std::size_t track) const { return !inside[track].isStill() || inside[track].now() != 0; }
-
-    int moveFrames;
-    bool isNew = true;
-    bool isIn = false; ///< If not, an amount comes all the way from 0, also while it slides.
+    TracksInLanes<Tubes> way;
     HeardTubeDrive settings = asHeard(TubeDrive{});
-    float full; ///< The level that counts as 0 dB. Lower after turnDown().
 
     SmoothGain drive;
     SmoothGain tone;
     SmoothGain volume; ///< In decibels.
     TubeKnobs settled;
-
-    /// 1 as soon as anything of a track goes through, because then all of it takes the longer way.
-    std::array<SmoothGain, trackCount> inside;
-    std::array<SmoothGain, trackCount> amountOf;
-    TubeRates rates;
-    std::array<Tubes, rows> tubes;
 };
 
 } // namespace iconsequence

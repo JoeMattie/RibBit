@@ -24,7 +24,6 @@ constexpr float leastBias = 0.3f;
 constexpr float coldness = 0.1f; // As a share of the level that counts as 0 dB.
 constexpr float secondBias = 0.3f;
 constexpr double restSeconds = 0.2;
-constexpr float loudestSound = 1e12f; // No sound gets there, also not through several compressors with all their Gain.
 
 /// How many decibels louder or quieter the tubes have to be at each tenth of the way of Drive, so that a sound stays as
 /// loud as it was. This is the middle of what our own sounds need with the fader of their track at 60%, and from the
@@ -52,16 +51,11 @@ float dirtAt(float drive)
     return way * way * (3 - 2 * way);
 }
 
-float restOf(float bias)
-{
-    return bias / std::sqrt(1 + bias * bias);
-}
-
 } // namespace
 
 TubeRates::TubeRates(double sampleRate)
-    : isFourTimes(sampleRate < 80000)
-    , momentsInSecond((isFourTimes ? 4 : 2) * sampleRate)
+    : momentsInFrame(HigherRate::momentsInFrame(sampleRate))
+    , momentsInSecond(static_cast<double>(momentsInFrame) * sampleRate)
     , framesOfRest(static_cast<int>(restSeconds * sampleRate))
 {
     const auto stepAt = [this](double hertz) {
@@ -71,7 +65,7 @@ TubeRates::TubeRates(double sampleRate)
     roundStep = stepAt(roundedAbove);
     coupleStep = stepAt(coupledAbove);
     directStep = stepAt(letOutAbove);
-    secondRest = restOf(secondBias);
+    secondRest = SoftBend::of(secondBias);
 }
 
 TubeKnobs TubeRates::knobsFor(float drive, float tone, float volume) const
@@ -85,7 +79,7 @@ TubeKnobs TubeRates::knobsFor(float drive, float tone, float volume) const
     knobs.dirty = gain * dirt * gainOf(makeupAt(drive));
     knobs.firstGain = 1.5f * std::pow(20.0f, drive);
     knobs.firstBias = leastBias + coldness * knobs.firstGain;
-    knobs.firstRest = restOf(knobs.firstBias);
+    knobs.firstRest = SoftBend::of(knobs.firstBias);
     knobs.secondGain = 1 + 3 * drive;
     knobs.toneStep = static_cast<float>(1 - std::exp(-2 * std::numbers::pi * hertz / momentsInSecond));
     return knobs;
@@ -96,88 +90,38 @@ TubeKnobs TubeRates::knobsFor(float drive, float tone, float volume) const
 
 void Tubes::letThrough(Stretch& stretch, std::span<const TubeKnobs> knobs, const TubeRates& rates)
 {
-    std::array<Lanes, mostFrames> heard;
-    std::array<Lanes, 2 * mostFrames> twice;
-    std::array<Lanes, 4 * mostFrames> fourTimes;
-    for (std::size_t done = 0; done < knobs.size();) {
-        const Part part = listen(stretch, heard, done, knobs.size(), rates.framesOfRest);
-        done += part.frames;
-        const std::span<Lanes> in = std::span(heard).subspan(part.start, part.frames);
-        const std::span<const Lanes> amounts = std::span(stretch.amounts).subspan(part.start, part.frames);
-        const std::span<const TubeKnobs> knobsNow = knobs.subspan(part.start, part.frames);
-        const std::span<Lanes> atTwo = std::span(twice).first(2 * part.frames);
-        const std::span<Lanes> atFour = std::span(fourTimes).first(4 * part.frames);
-
+    for (std::size_t start = 0; start < knobs.size();) {
+        const std::size_t most = knobs.size() - start;
+        std::array<Lanes, mostFrames> heard;
+        const std::size_t frames = rests.listen(std::span(stretch.sounds).subspan(start, most),
+            std::span(stretch.inside).subspan(start, most), heard, rates.framesOfRest,
+            [this](std::size_t lane) { forget(lane); });
+        const std::span<const Lanes> amounts = std::span(stretch.amounts).subspan(start, frames);
+        const std::span<const TubeKnobs> knobsNow = knobs.subspan(start, frames);
         std::array<Lanes, mostFrames> through;
-        upToTwo.goUp(in, atTwo);
-        if (rates.isFourTimes) {
-            upToFour.goUp(atTwo, atFour);
-            glow(atFour, amounts, knobsNow, rates);
-            downToTwo.goDown(atFour, atTwo);
-        } else {
-            glow(atTwo, amounts, knobsNow, rates);
-        }
-        downToOne.goDown(atTwo, std::span(through).first(part.frames));
+        higherRate.letThrough(std::span(heard).first(frames), std::span(through).first(frames), rates.momentsInFrame,
+            [&](std::span<Lanes> moments) { glow(moments, amounts, knobsNow, rates); });
 
-        Lanes sounds; // 0 for a lane that rests.
-        for (std::size_t lane = 0; lane < laneCount; ++lane)
-            sounds[lane] = quietFrames[lane] < rates.framesOfRest ? 1.0f : 0.0f;
-        for (std::size_t frame = 0; frame < part.frames; ++frame) {
-            const Lanes before = stretch.sounds[part.start + frame];
-            const Lanes inside = stretch.inside[part.start + frame];
-            const Lanes clean = in[frame];
+        const Lanes awake = rests.awake(rates.framesOfRest);
+        for (std::size_t frame = 0; frame < frames; ++frame) {
+            const Lanes before = stretch.sounds[start + frame];
+            const Lanes inside = stretch.inside[start + frame];
+            const Lanes clean = heard[frame];
             const Lanes dirty = through[frame];
             Lanes result;
             for (std::size_t lane = 0; lane < laneCount; ++lane) {
-                const float mixed = clean[lane] + inside[lane] * (sounds[lane] * dirty[lane] - clean[lane]);
+                const float mixed = clean[lane] + inside[lane] * (awake[lane] * dirty[lane] - clean[lane]);
                 result[lane] = inside[lane] != 0 ? mixed : before[lane];
             }
-            stretch.sounds[part.start + frame] = result;
+            stretch.sounds[start + frame] = result;
         }
+        start += frames;
     }
-}
-
-/// Works out what goes in here, up to the next frame in which a lane starts anew. That happens when it has been quiet
-/// for long enough, and at the first sound after that. It also counts as quiet when nothing of it is inside any more.
-Tubes::Part Tubes::listen(
-    const Stretch& stretch, std::span<Lanes> heard, std::size_t start, std::size_t end, int framesOfRest)
-{
-    for (std::size_t frame = start; frame < end; ++frame) {
-        const Counts before = quietFrames;
-        const Lanes sound = stretch.sounds[frame];
-        const Lanes inside = stretch.inside[frame];
-        Counts now;
-        Lanes in;
-        for (std::size_t lane = 0; lane < laneCount; ++lane) {
-            // A broken sample, also one that is not a number, would stay in the filters for good.
-            const float fine = std::abs(sound[lane]) < loudestSound ? sound[lane] : 0.0f;
-            in[lane] = inside[lane] != 0 ? fine : 0.0f;
-            const std::int32_t waited = std::min(before[lane] + 1, longEnough);
-            const std::int32_t quiet = inside[lane] != 0 ? waited : std::max(waited, framesOfRest);
-            now[lane] = in[lane] != 0 ? 0 : quiet;
-        }
-        std::int32_t changes = 0; // Below 0 as soon as a lane begins or ends its rest.
-        for (std::size_t lane = 0; lane < laneCount; ++lane)
-            changes |= (before[lane] - framesOfRest) ^ (now[lane] - framesOfRest);
-        if (changes < 0) {
-            if (frame > start)
-                return {start, frame - start};
-            for (std::size_t lane = 0; lane < laneCount; ++lane)
-                if ((before[lane] < framesOfRest) != (now[lane] < framesOfRest))
-                    forget(lane);
-        }
-        quietFrames = now;
-        heard[frame] = in;
-    }
-    return {start, end - start};
 }
 
 void Tubes::forget(std::size_t lane)
 {
-    upToTwo.forget(lane);
-    upToFour.forget(lane);
-    downToTwo.forget(lane);
-    downToOne.forget(lane);
+    higherRate.forget(lane);
     for (Lanes* each : {&state.low, &state.first.rounded, &state.coupled, &state.second.rounded, &state.bright,
              &state.direct})
         (*each)[lane] = 0;
@@ -188,35 +132,19 @@ void Tubes::forget(std::size_t lane)
 void Tubes::warmUp(State& state, TubeKnobs knobs)
 {
     const auto warm = [](Tube& tube, float gain, float bias) {
-        const Lanes rounded = tube.rounded;
-        Lanes bent;
-        Lanes root;
-        for (std::size_t lane = 0; lane < laneCount; ++lane) {
-            bent[lane] = gain * rounded[lane] + bias;
-            root[lane] = std::sqrt(1 + bent[lane] * bent[lane]);
-        }
-        tube.bent = bent;
-        tube.root = root;
+        for (std::size_t lane = 0; lane < laneCount; ++lane)
+            tube.bend.startAt(lane, gain * tube.rounded[lane] + bias);
     };
     warm(state.first, knobs.firstGain, knobs.firstBias);
     warm(state.second, knobs.secondGain, secondBias);
 }
 
-/// There are two or four moments for each of the knobs and amounts.
+/// There are several moments for each of the knobs and amounts.
 void Tubes::glow(std::span<Lanes> moments, std::span<const Lanes> amounts, std::span<const TubeKnobs> knobs,
     const TubeRates& rates)
 {
-    // The average of x / sqrt(1 + x * x) between two values is their sum, divided by the sum of the two roots.
-    const auto bend = [](Tube& tube, std::size_t lane, float value) {
-        const float root = std::sqrt(1 + value * value);
-        const float average = (tube.bent[lane] + value) / (tube.root[lane] + root);
-        tube.bent[lane] = value;
-        tube.root[lane] = root;
-        return average;
-    };
     State now = state;
     const TubeRates steps = rates;
-    const std::size_t inFrame = rates.isFourTimes ? 4 : 2;
     for (std::size_t frame = 0; frame < knobs.size(); ++frame) {
         const TubeKnobs all = knobs[frame];
         const Lanes amount = amounts[frame];
@@ -224,21 +152,21 @@ void Tubes::glow(std::span<Lanes> moments, std::span<const Lanes> amounts, std::
             warmUp(now, all);
             warmFor = all;
         }
-        for (Lanes& moment : moments.subspan(inFrame * frame, inFrame)) {
+        for (Lanes& moment : moments.subspan(rates.momentsInFrame * frame, rates.momentsInFrame)) {
             const Lanes sound = moment;
             Lanes result;
             for (std::size_t lane = 0; lane < laneCount; ++lane) {
                 now.low[lane] += steps.lowStep * (sound[lane] - now.low[lane]);
                 const float thinned = sound[lane] - thinning * now.low[lane];
                 now.first.rounded[lane] += steps.roundStep * (thinned - now.first.rounded[lane]);
-                const float warm
-                    = bend(now.first, lane, all.firstGain * now.first.rounded[lane] + all.firstBias) - all.firstRest;
+                const float intoFirst = all.firstGain * now.first.rounded[lane] + all.firstBias;
+                const float warm = now.first.bend.next(lane, intoFirst) - all.firstRest;
 
                 now.coupled[lane] += steps.coupleStep * (warm - now.coupled[lane]);
                 now.second.rounded[lane]
                     += steps.roundStep * (warm - now.coupled[lane] - now.second.rounded[lane]);
-                const float square
-                    = bend(now.second, lane, all.secondGain * now.second.rounded[lane] + secondBias) - steps.secondRest;
+                const float intoSecond = all.secondGain * now.second.rounded[lane] + secondBias;
+                const float square = now.second.bend.next(lane, intoSecond) - steps.secondRest;
 
                 now.bright[lane] += all.toneStep * (square - now.bright[lane]);
                 now.direct[lane] += steps.directStep * (now.bright[lane] - now.direct[lane]);
@@ -253,7 +181,7 @@ void Tubes::glow(std::span<Lanes> moments, std::span<const Lanes> amounts, std::
 
 bool Tubes::isSilent(const TubeRates& rates) const
 {
-    return std::ranges::all_of(quietFrames, [&](std::int32_t quiet) { return quiet >= rates.framesOfRest; });
+    return rests.isAllAtRest(rates.framesOfRest);
 }
 
 } // namespace iconsequence
