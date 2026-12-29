@@ -231,7 +231,7 @@ TEST_CASE("the row goes along when a name or Undo brings the other rack")
     BarPage rig;
     rig.putOnMaster(2, TrackFilter{});
     CHECK(rig.shown() == "Master 2 Filter");
-    rig.clickButton("Show FX 4");
+    rig.clickButton("Show FX 4 Voodoo FX 3000 (EQ)");
     rig.settle();
     CHECK(rig.shown() == "FX 4 EQ");
     rig.clickButton("Show Master 2 Hot Toad (Filter)");
@@ -253,7 +253,7 @@ TEST_CASE("the name leads back to an effect that has slid out of view, and a nam
     rig.clickButton("Effect: FX 1 Lily Echo (Delay)");
     letTimeGoBy(300);
     CHECK(rig.isWhole(1));
-    rig.clickButton("Show FX 4");
+    rig.clickButton("Show FX 4 Voodoo FX 3000 (EQ)");
     letTimeGoBy(300);
     CHECK(rig.shown() == "FX 4 EQ");
     CHECK(rig.isWhole(4));

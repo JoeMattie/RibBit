@@ -8,6 +8,7 @@
 #include "WantsDrawing.h"
 #include "core/edit/AutomationCommands.h"
 #include "look/Skins.h"
+#include "mixer/EffectNames.h"
 #include "mixer/pedals/BoardEq.h"
 #include "mixer/pedals/GlassDelay.h"
 #include "mixer/pedals/GrandTouringAmp.h"
@@ -38,12 +39,14 @@ struct PedalRig : test::MixerRig {
     {
         return test::find<PedalSlider>(*panel, place + " " + kind + " " + name);
     }
-    juce::Button& on() { return test::find(*panel, place + " on"); }
+    juce::Button& on() { return test::find(*panel, place + " " + nameOfSwitch); }
 
     void set(const Effect& effect)
     {
         const bool goesOnMaster = !canStandIn(effect, Rack::tracks);
         place = goesOnMaster ? "Master 1" : "FX 1";
+        const auto design = mixer::pedalOf(*mixer::kindOf(effect));
+        nameOfSwitch = design != nullptr && design->hasSwitchInParts ? mixer::bothNamesOf(*mixer::kindOf(effect)) : "on";
         REQUIRE(app.workspace.change(goesOnMaster ? setMasterEffect(0, effect) : setEffect(0, effect)));
         deliverChanges();
     }
@@ -68,7 +71,7 @@ struct PedalRig : test::MixerRig {
         app.engine.process(left.data(), right.data(), static_cast<int>(left.size()), aSecondAgo);
     }
 
-    juce::String place = "FX 1"; // Of the effect that was set last.
+    juce::String place = "FX 1", nameOfSwitch = "on"; // Of the effect that was set last.
 };
 
 // A song that plays through the pedal, with a picture after each 50 ms of made-up time.
@@ -1221,6 +1224,25 @@ struct SharkRig : PedalRig {
 };
 } // namespace
 
+TEST_CASE("Mix and Sidechain stand in the last two slots of the compressor, and the cross to the right of them")
+{
+    SharkRig rig;
+    CHECK(rig.card().getWidth() == 664);
+    constexpr float below = 65.43f, above = 17.94f;
+    const auto stands = [&](const char* name, juce::Point<float> place) {
+        CAPTURE(name);
+        CHECK(rig.slider(name).capOnPedal().getDistanceFrom(place) < 0.01f);
+    };
+    stands("Gain", {484, below});
+    stands("Mix", {544, above});
+    stands("Sidechain", {604, below});
+    rig.set(Compressor{.mix = CompressorMix{0}, .sidechain = CompressorSidechain{16}});
+    stands("Mix", {544, below});
+    stands("Sidechain", {604, above});
+    for (const char* name : {"Mix", "Sidechain"})
+        CHECK(rig.slider(name).getRight() <= test::find(*rig.panel, "Remove FX 1").getX());
+}
+
 TEST_CASE("the rings of the radar stand for 3, 6 and 12 dB")
 {
     CHECK(mixer::radarReach(0) == 0);
@@ -1311,7 +1333,7 @@ TEST_CASE("the radar and the hatch of the compressor are the buttons of its larg
     auto& edit = test::find(*rig.panel, "Edit FX 1");
     auto& glass = test::find(*rig.panel, "Glass of FX 1");
     CHECK(rig.card().getComponentAt(rig.design->screen.getCentre()) == &glass);
-    CHECK(rig.card().getComponentAt(juce::Point{481, 120}) == &edit);
+    CHECK(rig.card().getComponentAt(juce::Point{601, 120}) == &edit);
     CHECK(rig.card().getComponentAt(rig.design->screen.getTopLeft() + juce::Point{1, 1}) == &rig.card());
 
     const auto middleOfRadar = rig.design->screen.withSizeKeepingCentre(10, 10);

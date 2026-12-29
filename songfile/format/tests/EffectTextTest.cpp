@@ -29,7 +29,7 @@ std::vector<Effect> oneOfEach()
         Reverb{.gapSync = true, .gapSteps = ReverbGapSteps{15}},
         TrackFilter{.type = TrackFilter::Type::band, .gain = FilterGain{15}},
         eq,
-        Compressor{.ratio = CompressorRatio{11}},
+        Compressor{.ratio = CompressorRatio{11}, .mix = CompressorMix{35}},
         TubeDrive{.volume = TubeDriveVolume{-3}},
         Pumper{.steps = PumperSteps{2}},
         Gate{.hold = GateHold{140}},
@@ -139,6 +139,23 @@ TEST_CASE("the preset of a filter has the new number only with a Gain, and an ol
     CHECK(back.preset == NamedEffect{"Deep", TrackFilter{.gain = FilterGain{0}}});
     CHECK_FALSE(back.report.keepOriginal());
     CHECK(numberIn(textOf({"Deep", TrackFilter{.gain = FilterGain{1}}})) == filterGainVersion);
+}
+
+TEST_CASE("the preset of a compressor has its Mix but not its Sidechain, and an older one without Mix has 100%")
+{
+    constexpr CompressorSidechain kick{1};
+    const std::string without = textOf({"Tight", Compressor{.sidechain = kick}});
+    CHECK(without == textOf({"Tight", Compressor{}}));
+    CHECK(without.find("\"formatVersion\": " + std::to_string(compressorVersion) + ",") != std::string::npos);
+    const OpenedEffect back = opened(without);
+    CHECK(back.preset == NamedEffect{"Tight", Compressor{.mix = CompressorMix{100}}});
+    CHECK_FALSE(back.report.keepOriginal());
+
+    const std::string blended = textOf({"Tight", Compressor{.mix = CompressorMix{50}, .sidechain = kick}});
+    CHECK(blended.find("\"formatVersion\": " + std::to_string(sidechainVersion) + ",") != std::string::npos);
+    CHECK(opened(blended).preset == NamedEffect{"Tight", Compressor{.mix = CompressorMix{50}}});
+    const std::string byHand = with(blended, "\"mix\": 50", "\"mix\": 50, \"sidechain\": 1");
+    CHECK(opened(byHand).preset == NamedEffect{"Tight", Compressor{.mix = CompressorMix{50}}});
 }
 
 TEST_CASE("a preset of a newer version opens with what this one knows, and its file stays as it is")

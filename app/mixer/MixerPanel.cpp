@@ -1,9 +1,11 @@
 #include "MixerPanel.h"
 #include "../synth/ToText.h"
+#include "core/edit/EffectGoalCommands.h"
 #include "core/edit/MoveEffect.h"
 
 #include "EffectNames.h"
 #include "StepOfSong.h"
+#include "pedals/BeatGlow.h"
 
 namespace iconsequence {
 
@@ -11,6 +13,8 @@ using mixer::effectIn;
 
 namespace {
 constexpr double longestWithoutSound = 0.3; // In seconds. Even large blocks come far sooner after each other.
+const juce::String viewSetting = "mixer.viewOfPumpers";
+const juce::String olderViewSetting = "mixer.pumpersShowTheSound"; // Or the frogs. There were only two.
 
 bool isMakingSound(const LiveEngine& engine, LiveEngine::Clock::time_point now)
 {
@@ -113,11 +117,11 @@ MixerPanel::MixerPanel(AppContext& contextToUse, mixer::ShelfPositions& position
         showEffect(place);
     };
     board.onWayBack = [this] { closeLargeView(); };
-    for (const auto rack : allRacks)
-        if (auto* places = board.placesOf(rack)) {
-            places->beforePutIn = [this] { showSong(); }; // The news of a change may still be on its way.
-            places->onPutIn = [this](int place, const Effect& effect) { putIntoStrip(place, effect); };
-        }
+    for (const auto rack : allRacks) {
+        auto& places = board.placesOf(rack);
+        places.beforePutIn = [this] { showSong(); }; // The news of a change may still be on its way.
+        places.onPutIn = [this](int place, const Effect& effect) { putIntoColumn(place, effect); };
+    }
     drag.onMove = [this](const mixer::DraggedEffect* effect) { showDrag(effect); };
     drag.onDrop = [this](int from, int to) { drop(from, to); };
     drag.onPointer = [this](juce::Point<float> onScreen) { reach.pointAt(onScreen); };
@@ -132,6 +136,8 @@ MixerPanel::MixerPanel(AppContext& contextToUse, mixer::ShelfPositions& position
         showEffect(place);
     };
     effectBar.onPreset = [this] { showPresets(!presets.isVisible()); };
+    effectBar.goalButton().beforeChoice = [this] { showSong(); };
+    effectBar.goalButton().onChoose = [this](int place, const EffectGoal& goal) { send(place, goal); };
     effectBar.onStepPreset = [this](int direction) { stepPreset(direction); };
     addChildComponent(presets);
     presets.onChange = [this] { presetHasChanged(); };
@@ -168,6 +174,7 @@ MixerPanel::~MixerPanel()
     context.engine.watchGates(false);
     context.engine.watchLoudnessIn(false);
     context.engine.watchIntoDelays(false);
+    context.engine.watchRounds(false);
     context.sound.removeChangeListener(this);
     context.workspace.removeListener(this);
     context.songChanges.removeChangeListener(this);
@@ -209,7 +216,10 @@ void MixerPanel::connectSend(int track, int place)
 
 void MixerPanel::connectSetting(int place, const mixer::BoxOfSetting& each)
 {
-    const auto& control = *mixer::controlOf(each.kind.usual, each.setting.id);
+    const auto* found = mixer::controlOf(each.kind.usual, each.setting.id);
+    if (found == nullptr)
+        return connectWithoutNotes(place, each);
+    const auto& control = *found;
     const auto valueIn = [place, &control](const Song& song) { return storedIn(effectIn(song, place), control); };
     const auto stored = [each, &control](int amount) {
         Effect effect = each.kind.usual;
@@ -217,6 +227,28 @@ void MixerPanel::connectSetting(int place, const mixer::BoxOfSetting& each)
         return storedIn(effect, control).value();
     };
     connect(each.box, ofEffect(place, control), valueIn, stored);
+}
+
+/// For a setting that no automation note can hold yet. A hand always changes the song, and not while a note is armed.
+void MixerPanel::connectWithoutNotes(int place, const mixer::BoxOfSetting& each)
+{
+    auto& box = each.box;
+    box.onDragStart = [this] { grab(); };
+    box.beforeMove = [this] { showSong(); };
+    box.onDragEnd = [this] { letGo(); };
+    box.onValueChange = [this, place, each] {
+        Effect effect = effectIn(context.editor.song(), place);
+        const bool isStillThere = effect.index() == each.kind.usual.index();
+        bool isDone = false;
+        if (isStillThere && !context.workspace.refusesWhileArmed()) {
+            beginOrGoOn(each.box);
+            each.setting.write(effect, each.box.amount());
+            isDone = context.workspace.change(setEffectAt(place, effect), this);
+        }
+        showOnShelf(mixer::EffectShelf::ChangedBy::hand);
+        if (!isDone)
+            showSong(); // As in move().
+    };
 }
 
 void MixerPanel::connectButton(int place, const mixer::ButtonOfSetting& each)
@@ -260,6 +292,8 @@ void MixerPanel::addCard(int place)
     card->beforePress = [this] { showSong(); }; // The news of a change from elsewhere may still be on its way.
     card->onEdit = [this, place] { openOrClose(place); };
     card->showsLessMovement = [this] { return showsLessMovement(); };
+    card->onView = [this] { changeViewOfPumpers(); };
+    card->showView(viewOfPumpers());
     card->onRightClickEdit = [this, place] {
         const auto& effect = effectIn(context.editor.song(), place);
         return context.workspace.takeOutOfNote(ofOtherBands(place, effect, bandShownAt(place)));
@@ -501,8 +535,8 @@ void MixerPanel::openLargeView(int place)
             connectSetting(place, each);
         connect(*view, place);
     }
-    if (board.nameWithFocus())
-        cards[place]->focusEdit(); // The names of all other effects make room for the picture.
+    if (board.hasFocusAtPlaces())
+        cards[place]->focusEdit(); // They make room for the picture.
     open.emplace(OpenView{*view, *kind, place});
     touch(place);
     view->open(place);
@@ -734,13 +768,21 @@ void MixerPanel::putInto(int place, const Effect& effect)
 }
 
 /// On the shelf, JUCE hands the keyboard from a plus to the new pedal in its place. This plus stands far from it.
-void MixerPanel::putIntoStrip(int place, const Effect& effect)
+void MixerPanel::putIntoColumn(int place, const Effect& effect)
 {
-    const bool hadKeyboard = board.placesOf(rackOf(place))->hasFocusAt(place);
+    const bool hadKeyboard = board.placesOf(rackOf(place)).hasFocusAt(place);
     putInto(place, effect);
     const bool isThere = effectIn(context.editor.song(), place) == effect;
     if (hadKeyboard && isThere && cards[place]->isShowing()) // An armed note or a held grid can have refused it.
         cards[place]->grabKeyboardFocus();
+}
+
+void MixerPanel::send(int place, const EffectGoal& goal)
+{
+    // While a finger holds the grid, a second one must not change the song.
+    if (!context.workspace.isGridHeld() && !context.workspace.refusesWhileArmed())
+        context.workspace.change(setEffectGoal(place, goal));
+    showSong();
 }
 
 std::optional<mixer::EffectDrag::Grip> MixerPanel::gripOf(const juce::MouseEvent& press)
@@ -966,6 +1008,8 @@ void MixerPanel::showSong()
         loudnessIn.clear();
         hits.forget();
         echoes.forget();
+        for (auto& round : rounds)
+            round.clear();
         tones.rest();
     }
     stopDragOfAnother();
@@ -995,6 +1039,7 @@ void MixerPanel::moveWithSound()
     followGates(now);
     followHits(now);
     followEchoes(now);
+    followRounds(now);
     tones.update(now, showsLessMovement());
     if (open)
         open->view.moveWithSound();
@@ -1045,8 +1090,8 @@ void MixerPanel::followReverbs(LiveEngine::Clock::time_point now)
             card->swimOn(seconds);
 }
 
-// The pictures of a pumper and the light of a tremolo go by the place in the song that is heard, and not by when the
-// mixer looks. So they jump with the song. When it stops, the pictures stay, and the light is full.
+// The pictures and the rings of a pumper and the light of a tremolo go by the place in the song that is heard, and not
+// by when the mixer looks. So they jump with the song. When it stops, the pictures stay, and all lights are full.
 void MixerPanel::followPlace(LiveEngine::Clock::time_point now)
 {
     // Also while none is in view, so that it is right at once when one comes.
@@ -1071,15 +1116,18 @@ void MixerPanel::followPlace(LiveEngine::Clock::time_point now)
                                      *playhead.place < static_cast<int>(song.order.size())
                                  ? playedStepCount(song, song.order[static_cast<size_t>(*playhead.place)])
                                  : stepCount;
+    const mixer::NeonLight::Way way{song.shuffle, direction, patternSteps};
+    const float beatGlow = stepNow ? mixer::glowOfBeat(*stepNow, way, mixer::secondsOfStep(context)) : 1.0f;
     for (int place = 0; place < cards.size(); ++place) {
         auto& card = *cards[place];
         if (!shelf.isInView(card))
             continue;
-        if (card.hasStereo())
+        if (card.hasStereo()) {
             card.danceTo(halfSteps);
+            card.glow(beatGlow);
+        }
         if (const auto* tremolo = std::get_if<Tremolo>(&effectIn(song, place)))
-            card.shine(neons[static_cast<size_t>(place)].next(
-                *tremolo, {song.shuffle, direction, patternSteps}, stepNow, now));
+            card.shine(neons[static_cast<size_t>(place)].next(*tremolo, way, stepNow, now));
     }
 }
 
@@ -1157,6 +1205,42 @@ void MixerPanel::followEchoes(LiveEngine::Clock::time_point now)
         }
 }
 
+// While the frogs are on the screen, too, so that View shows the sound at once.
+void MixerPanel::followRounds(LiveEngine::Clock::time_point now)
+{
+    const auto isOneInView = [this](const auto* card) { return card->hasStereo() && shelf.isInView(*card); };
+    context.engine.watchRounds(std::any_of(cards.begin(), cards.end(), isOneInView));
+    const bool showsPlace = isPlayingNow(now) && !showsLessMovement();
+    for (int place = 0; place < cards.size(); ++place) {
+        if (!isOneInView(cards[place]))
+            continue;
+        const auto number = static_cast<size_t>(place);
+        rounds[number].update(context.engine.roundIn(number), now, context.heard.delaySeconds());
+        cards[place]->showRound(rounds[number].picture(showsPlace));
+    }
+}
+
+// One choice for all of them, and only on this computer.
+mixer::ViewOfPumper MixerPanel::viewOfPumpers() const
+{
+    const auto& settings = context.settings;
+    const auto chosen = settings.getValue(viewSetting);
+    for (const auto& each : mixer::viewsOfPumper)
+        if (chosen == each.id)
+            return each.view;
+    if (settings.containsKey(olderViewSetting) && !settings.getBoolValue(olderViewSetting))
+        return mixer::ViewOfPumper::frogs;
+    return mixer::viewsOfPumper.front().view;
+}
+
+void MixerPanel::changeViewOfPumpers()
+{
+    const auto& next = mixer::viewAfter(viewOfPumpers());
+    context.settings.setValue(viewSetting, next.id);
+    for (auto* card : cards)
+        card->showView(next.view);
+}
+
 /// What Undo changes in another rack comes into view as well, unless the large view shows it already.
 void MixerPanel::showOnShelf(mixer::EffectShelf::ChangedBy by)
 {
@@ -1169,7 +1253,6 @@ void MixerPanel::showOnShelf(mixer::EffectShelf::ChangedBy by)
             return showEffect(static_cast<int>(*changed));
     }
     shelf.show(effects, by);
-    linkNames();
     touch(changed ? static_cast<int>(*changed) : openEffect.place()); // It can be of another kind now.
 }
 
@@ -1184,28 +1267,16 @@ void MixerPanel::showRack(Rack rack)
     shelf.showRack(rack, mixer::allEffectsOf(context.editor.song()), onShelf(rack).position);
     openEffect.showRack(rack);
     board.showRack(rack);
-    linkNames();
     touch(openEffect.place());
 }
 
 /// A large view of another effect stays open.
 void MixerPanel::showEffect(int place)
 {
-    const bool hadKeyboard = board.nameWithFocus() == place;
     if (rackOf(place) != shelf.rack())
         showRack(rackOf(place));
     touch(place);
     shelf.glideTo(static_cast<size_t>(place));
-    if (hadKeyboard && !board.nameWithFocus()) // Its rack fits, so the names are no links any more.
-        cards[place]->focusNearby();
-}
-
-void MixerPanel::linkNames()
-{
-    const bool areLinks = shelf.rack() != Rack::tracks || shelf.canSlide();
-    if (!areLinks && board.nameWithFocus())
-        racks.focusChosen(); // Before the name goes, or JUCE would give the keyboard to a send.
-    board.linkNames(areLinks);
 }
 
 void MixerPanel::showWhatIsInNote()
@@ -1253,7 +1324,6 @@ void MixerPanel::resized()
     racks.setBounds(getLocalBounds().withWidth(mixer::RackChoice::width()));
     shelf.setBounds(getLocalBounds().withTrimmedLeft(racks.getWidth() + besideRacks));
     presets.setBounds(shelf.getBounds());
-    linkNames();
 }
 
 } // namespace iconsequence

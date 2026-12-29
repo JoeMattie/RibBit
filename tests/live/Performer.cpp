@@ -59,7 +59,8 @@ Effect randomEffect(std::mt19937& dice)
         return Compressor{CompressorThreshold{pick(dice, CompressorThreshold::lowest, CompressorThreshold::highest)},
             CompressorRatio{pick(dice, CompressorRatio::lowest, CompressorRatio::highest)},
             CompressorAttack{pick(dice, CompressorAttack::lowest, CompressorAttack::highest)},
-            CompressorRelease{pick(dice, CompressorRelease::lowest, 300)}, CompressorGain{pick(dice, 0, 12)}};
+            CompressorRelease{pick(dice, CompressorRelease::lowest, 300)}, CompressorGain{pick(dice, 0, 12)},
+            CompressorMix{pick(dice, 0, 100)}, CompressorSidechain{pick(dice, 0, trackCount)}};
     if (pick(dice, 0, 3) == 0)
         return Pumper{pick(dice, 0, 1) == 1, PumperSteps{pick(dice, PumperSteps::lowest, PumperSteps::highest)},
             PumperSpeed{pick(dice, PumperSpeed::lowest, PumperSpeed::highest)},
@@ -118,6 +119,16 @@ Effect randomMasterEffect(std::mt19937& dice)
     return effect;
 }
 
+/// Each delay and reverb goes into another one of FX 1 to 8, where it can, or to Master.
+void giveRandomGoals(Song& song, std::mt19937& dice)
+{
+    song.effectGoals = {};
+    for (int place = 0; place < effectPlaceCount; ++place)
+        if (const int other = pick(dice, 0, effectPlaceCount - 1);
+            canGoInto(song.effects, song.effectGoals, place, other))
+            song.effectGoals[static_cast<std::size_t>(place)] = ToEffect{other};
+}
+
 } // namespace
 
 Song randomSong(std::mt19937& dice)
@@ -147,6 +158,7 @@ Song randomSong(std::mt19937& dice)
             group.effects[static_cast<std::size_t>(pick(dice, 0, groupPlaceCount - 1))] = randomMasterEffect(dice);
     for (TrackSettings& track : song.tracks)
         track.sends.at(static_cast<std::size_t>(pick(dice, 0, effectPlaceCount - 1))) = Volume{pick(dice, 0, 100)};
+    giveRandomGoals(song, dice);
     return song;
 }
 
@@ -173,7 +185,10 @@ void Performer::editSong()
     case 3: current.instruments[static_cast<std::size_t>(between(0, 3))] = randomInstrument(dice); break;
     case 4: std::reverse(current.order.begin(), current.order.end()); break;
     case 5: track.sends[effectPlace] = Volume{between(0, 100)}; break;
-    case 6: current.effects[effectPlace] = randomEffect(dice); break;
+    case 6:
+        current.effects[effectPlace] = randomEffect(dice);
+        giveRandomGoals(current, dice);
+        break;
     case 7: current.masterEffects[effectPlace] = randomMasterEffect(dice); break;
     case 8: {
         TrackGroupSettings& group = current.trackGroups[effectPlace % rowCount];

@@ -264,6 +264,8 @@ void fillAtRandom(Dice& dice, std::span<Effect> effects)
                 .attack = CompressorAttack(dice.from(CompressorAttack::lowest, CompressorAttack::highest)),
                 .release = CompressorRelease(dice.from(CompressorRelease::lowest, CompressorRelease::highest)),
                 .gain = CompressorGain(dice.from(CompressorGain::lowest, CompressorGain::highest)),
+                .mix = CompressorMix(dice.from(CompressorMix::lowest, CompressorMix::highest)),
+                .sidechain = CompressorSidechain(dice.from(0, trackCount)),
                 .isOn = dice.oneIn(2)};
         else if (dice.oneIn(2))
             effect = randomEq(dice);
@@ -340,6 +342,10 @@ void addRandomEffects(Dice& dice, Song& song)
         if (dice.oneIn(3))
             for (Volume& amount : track.sends)
                 amount = Volume(dice.from(0, 100));
+    for (int place = 0; place < effectPlaceCount; ++place)
+        if (const int other = dice.from(0, effectPlaceCount - 1);
+            canGoInto(song.effects, song.effectGoals, place, other))
+            song.effectGoals[static_cast<std::size_t>(place)] = ToEffect{other};
 }
 
 std::string testFile(const std::string& name)

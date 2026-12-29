@@ -5,10 +5,12 @@
 #include "InMadeUpTime.h"
 #include "MixerRig.h"
 #include "PurpleEdge.h"
+#include "WantsDrawing.h"
 #include "mixer/MixerButton.h"
 #include "mixer/pedals/StepPictures.h"
 #include "mixer/pedals/StereoControls.h"
 #include "mixer/pedals/StereoPumper.h"
+#include "tests/support/Songs.h"
 
 #include <cmath>
 #include <functional>
@@ -20,6 +22,7 @@ using namespace iconsequence;
 namespace {
 constexpr float oneNotch = test::FaderMouse::oneNotch;
 const juce::Point<float> padRight{401, 48.33f}, padDown{381.5f, 64.87f}, padLeft{362, 48.33f}, padUp{381.5f, 31.8f};
+constexpr auto nameOfSwitch = "FX 1 Dolphin Jumper (Pumper)"; // For the keyboard and screen readers.
 const juce::StringArray keyNames{"Depth", "Speed", "Attack", "Hold", "Release", "Shape", "Shift"};
 
 // On the edge of the dial, in degrees from straight up. It is lower than wide, because the pedal leans back.
@@ -73,6 +76,11 @@ struct StereoRig : test::MixerRig {
     void click(const juce::Component& control)
     {
         window.click(control, time += 1000);
+        settle();
+    }
+    void takeHandAway() // From what is lit below it.
+    {
+        window.releaseAt(card(), {225, 135}, time += 10);
         settle();
     }
     void pressDial(juce::Point<float> place = onDial(0))
@@ -430,7 +438,7 @@ TEST_CASE("a click on the dial switches the effect off and on again, and each is
         CAPTURE(place.toString());
         rig.click(place);
         CHECK(rig.pumper() == Pumper{.isOn = false});
-        CHECK_FALSE(rig.effectButton("FX 1 on").getToggleState());
+        CHECK_FALSE(rig.effectButton(nameOfSwitch).getToggleState());
         rig.click(place);
         CHECK(rig.pumper() == Pumper{});
     }
@@ -470,7 +478,7 @@ TEST_CASE("a turn of the dial switches nothing, and while the effect is off it d
     CHECK(rig.pumper() == off);
 }
 
-TEST_CASE("the dial stands out while the effect is on, goes in under a finger, and stays in while the effect is off")
+TEST_CASE("the dial stands out while the effect is on, and a click on it brings it in")
 {
     using enum mixer::DialHeight;
     constexpr int wholeWay = 160; // From one end to the other, with a little more.
@@ -478,49 +486,55 @@ TEST_CASE("the dial stands out while the effect is on, goes in under a finger, a
     rig.panel->showsLessMovement = [] { return false; };
     const auto& dial = rig.stereo().dial;
     CHECK(dial.height() == out); // At once, because the pedal has just come.
-    const auto pressed = [&] {
+
+    SUBCASE("while the effect is off, it goes in deeper under the finger")
+    {
+        rig.click(onDial(180));
+        CHECK(dial.height() != in); // It takes a moment.
+        test::letTimeGoBy(wholeWay);
+        CHECK_FALSE(rig.pumper().isOn);
+        CHECK(dial.height() == in);
         rig.pressDial(onDial(180));
-        CHECK(dial.height() != deep); // It takes a moment.
         test::letTimeGoBy(wholeWay);
         CHECK(dial.height() == deep);
-    };
-    pressed();
-    rig.release();
-    test::letTimeGoBy(wholeWay);
-    CHECK_FALSE(rig.pumper().isOn);
-    CHECK(dial.height() == in);
-    rig.pressDial(onDial(180));
-    test::letTimeGoBy(wholeWay);
-    CHECK(dial.height() == deep);
-    rig.release();
-    CHECK(dial.height() == in);
-    test::letTimeGoBy(wholeWay);
-    CHECK(rig.pumper().isOn);
-    CHECK(dial.height() == out);
-
-    SUBCASE("a turn brings it out again below the finger")
+        rig.release();
+        CHECK(dial.height() == in);
+        test::letTimeGoBy(wholeWay);
+        CHECK(rig.pumper().isOn);
+        CHECK(dial.height() == out);
+    }
+    SUBCASE("a press leaves it out and its ring lit, because a turn can follow")
     {
-        pressed();
+        const juce::Rectangle ring{60, 62, 16, 6};
+        rig.pressDial(onDial(180));
+        const auto lit = rig.picture(ring);
+        test::letTimeGoBy(wholeWay);
+        CHECK(dial.height() == out);
+        CHECK(areAlike(rig.picture(ring), lit));
         rig.dragUp(20);
         test::letTimeGoBy(wholeWay);
         CHECK(dial.height() == out);
         rig.release();
+        test::letTimeGoBy(wholeWay);
+        CHECK(dial.height() == out);
     }
     SUBCASE("it goes with whatever else switches the effect")
     {
-        rig.undo();
-        CHECK(dial.height() == halfOut);
+        rig.click(onDial(180));
         test::letTimeGoBy(wholeWay);
-        CHECK(dial.height() == in);
+        rig.undo();
+        CHECK(dial.height() != out);
+        test::letTimeGoBy(wholeWay);
+        CHECK(dial.height() == out);
     }
     SUBCASE("with less movement, it is there at once")
     {
         rig.panel->showsLessMovement = [] { return true; };
+        rig.click(onDial(180));
+        CHECK(dial.height() == in);
         rig.pressDial(onDial(180));
         CHECK(dial.height() == deep);
         rig.release();
-        CHECK(dial.height() == in);
-        rig.click(onDial(180));
         CHECK(dial.height() == out);
     }
     SUBCASE("in another song, it is there at once")
@@ -533,7 +547,7 @@ TEST_CASE("the dial stands out while the effect is on, goes in under a finger, a
     }
 }
 
-TEST_CASE("the dial has the press where one sees it, and its ring is lit only while it stands out")
+TEST_CASE("the dial has the press from its highest top to its grip, and its ring is lit only while it stands out")
 {
     StereoRig rig;
     const auto isOnDial = [&](float y) { return rig.card().getComponentAt(juce::Point{68.5f, y}) == &rig.stereo().dial; };
@@ -543,10 +557,9 @@ TEST_CASE("the dial has the press where one sees it, and its ring is lit only wh
     CHECK(isOnDial(82));
     rig.set(Pumper{.isOn = false});
     test::letTimeGoBy(160);
-    CHECK_FALSE(isOnDial(14));
-    CHECK(isOnDial(20));
+    CHECK(isOnDial(8)); // A second click there switches it on again.
     CHECK(isOnDial(82));
-    CHECK_FALSE(isOnDial(87)); // There is the key On.
+    CHECK_FALSE(isOnDial(87)); // There is the key View.
     CHECK_FALSE(areAlike(rig.picture(ring), lit));
     rig.set(Pumper{});
     test::letTimeGoBy(160);
@@ -726,9 +739,10 @@ TEST_CASE("the keyboard and screen readers reach all seven settings, each with i
     auto& parent = *rig.stereo().getParentComponent();
     juce::StringArray order;
     for (auto* control : parent.createKeyboardFocusTraverser()->getAllComponents(&parent))
-        order.add(control->getTitle().fromFirstOccurrenceOf("FX 1 Pumper ", false, false));
-    CHECK(order.joinIntoString(", ") == "Depth, Speed, Speed sync, Attack, Hold, Release, Shape, Shift");
-    CHECK_FALSE(rig.stereo().isAccessible()); // Dial, pad and value would only say all of it once more.
+        order.add(control->getTitle().replace("FX 1 Pumper ", "").replace("FX 1 ", ""));
+    CHECK(order.joinIntoString(", ") == "Depth, Speed, Speed sync, Attack, Hold, Release, Shape, Shift, View");
+    for (const auto* part : std::initializer_list<juce::Component*>{&rig.stereo().dial, &rig.stereo().pad})
+        CHECK_FALSE(part->isAccessible()); // They would only say all of it once more.
     for (const auto& name : keyNames) {
         CAPTURE(name);
         auto& key = rig.key(name);
@@ -793,7 +807,7 @@ TEST_CASE("each control of the stereo is where one sees it, and the pad has the 
     CHECK(at(68.5f, 38) == &rig.stereo().dial);
     CHECK(at(68.5f, 82) == &rig.stereo().dial); // The grip below it.
     CHECK(at(32, 80) == &card);                 // Beside the grip.
-    CHECK(at(59, 92) == &test::find(card, "FX 1 on"));
+    CHECK(at(59, 92) == &rig.stereo().view);
     CHECK(at(391, 92) == &test::find(card, "FX 1 Pumper Speed sync"));
     CHECK(at(padRight.x, padRight.y) == pad(0));
     CHECK(at(padDown.x, padDown.y) == pad(1));
@@ -876,7 +890,7 @@ TEST_CASE("all words and all values have room on the glass of the stereo")
                       static_cast<float>(rig.stereo().value.getWidth()));
             }
     const auto& design = *mixer::stereoPumper();
-    CHECK(widthOf(design.fontOfButtons(), "Off") <= static_cast<float>(design.onWord.getWidth()));
+    CHECK(widthOf(design.fontOfButtons(), "View") <= static_cast<float>(rig.stereo().view.getWidth()));
     CHECK(widthOf(design.fontOfButtons(), "Sync") <= design.buttons.front().face.getWidth());
 }
 
@@ -925,16 +939,17 @@ TEST_CASE("after a press on a key of the stereo, all words can be read, and the 
 TEST_CASE("the lights of the stereo go out while it is off, and its values can still be set")
 {
     StereoRig rig;
-    const juce::Rectangle ring{27, 10, 70, 60}, pad{350, 25, 60, 50}, onButton{38, 87, 40, 10};
+    const juce::Rectangle ring{27, 10, 70, 60}, pad{350, 25, 60, 50};
     const juce::Rectangle key{125, 82, 14, 15}; // Of Depth, as much as is not in the shadow of the dial.
     const auto screen = mixer::stereoPumper()->screen;
-    const std::vector lights{ring, pad, onButton, screen};
+    const std::vector lights{ring, pad, screen};
     std::vector<juce::Image> lit;
     for (const auto& light : lights)
         lit.push_back(rig.picture(light));
     const auto chosenKey = rig.picture(key);
 
-    rig.click(test::find(rig.card(), "FX 1 on"));
+    rig.click(onDial(0));
+    test::letTimeGoBy(160); // The dial goes in.
     REQUIRE_FALSE(rig.pumper().isOn);
     for (size_t light = 0; light < lights.size(); ++light)
         CHECK_FALSE(areAlike(rig.picture(lights[light]), lit[light]));
@@ -990,6 +1005,7 @@ TEST_CASE("the name of the stereo ends well before the words at its right, also 
 TEST_CASE("the screen of the stereo shows the frogs and two full bars, and is dark while it is off")
 {
     StereoRig rig;
+    rig.card().showView(mixer::ViewOfPumper::frogs);
     const auto screen = mixer::stereoPumper()->screen;
     const juce::Point<float> backOfFrog{166.4f, 49.4f}, skyAbove{135, 32};
 
@@ -1060,7 +1076,7 @@ TEST_CASE("a turn of the dial goes into an armed note for each setting, and Undo
         }
 }
 
-TEST_CASE("a click on the dial goes into an armed note, as one on the key On does")
+TEST_CASE("a click on the dial goes into an armed note, and a right click takes it out")
 {
     NoteRig rig;
     rig.workspace.putAutomationNote(slotOfNote);
@@ -1070,7 +1086,11 @@ TEST_CASE("a click on the dial goes into an armed note, as one on the key On doe
     rig.click(onDial(0));
     CHECK(rig.changes() == ControlChanges{{"effect.1.pumper.on", std::string{"off"}}});
     CHECK(rig.pumper() == Pumper{});
-    CHECK(dynamic_cast<mixer::RackButton&>(rig.effectButton("FX 1 on")).isInNote());
+    CHECK(dynamic_cast<mixer::RackButton&>(rig.effectButton(nameOfSwitch)).isInNote());
+
+    rig.window.button = juce::ModifierKeys::rightButtonModifier;
+    rig.click(onDial(0));
+    CHECK(rig.changes().empty());
 }
 
 TEST_CASE("a key of the stereo has the purple edge while a selected note changes it, and a right click takes it out")
@@ -1138,10 +1158,10 @@ TEST_CASE("the purple edge goes round a whole key of the stereo, and covers neit
     }
 }
 
-TEST_CASE("On and Sync of the stereo have the purple edge as well, and a right click takes them out")
+TEST_CASE("the dial and Sync of the stereo have the purple edge as well, and a right click takes them out")
 {
     for (const auto& [name, control] :
-         {std::pair{"FX 1 on", "effect.1.pumper.on"}, {"FX 1 Pumper Speed sync", "effect.1.pumper.sync"}}) {
+         {std::pair{nameOfSwitch, "effect.1.pumper.on"}, {"FX 1 Pumper Speed sync", "effect.1.pumper.sync"}}) {
         CAPTURE(name);
         NoteRig rig;
         auto& button = rig.effectButton(name);
@@ -1197,6 +1217,7 @@ struct DancingRig : test::InMadeUpTime<StereoRig> {
     {
         song.tempo = tempo;
         song.effects[0] = pumper;
+        card().showView(mixer::ViewOfPumper::frogs);
         play(song);
     }
 
@@ -1208,6 +1229,7 @@ struct DancingRig : test::InMadeUpTime<StereoRig> {
         mixer::EffectCard card{1};
         card.setSize(mixer::stereoPumperWidth, 150);
         card.show(Pumper{});
+        card.showView(mixer::ViewOfPumper::frogs);
         card.danceTo(halfSteps);
         return card.createComponentSnapshot(noBars, true, 2.0f);
     }
@@ -1226,6 +1248,204 @@ struct DancingRig : test::InMadeUpTime<StereoRig> {
     std::vector<juce::Image> all;
 };
 } // namespace
+
+namespace {
+const juce::Point<float> keyView{59, 92};
+const juce::Rectangle<int> fieldOfView{36, 86, 46, 12};
+
+// As the pedal draws the pump view by itself, before anything has played.
+juce::Image pumpViewOf(const Pumper& pumper)
+{
+    mixer::EffectCard card{1};
+    card.setSize(mixer::stereoPumperWidth, 150);
+    card.show(pumper);
+    return card.createComponentSnapshot(DancingRig::noBars, true, 2.0f);
+}
+
+// A note on each step goes through a pumper that is down from the beat on for a fifth of a second. Then the sound comes
+// back within a third.
+constexpr Pumper withWideDip{.depth = PumperDepth{100}, .hold = PumperHold{20}, .release = PumperRelease{30}};
+
+struct PumpRig : DancingRig {
+    PumpRig() : DancingRig(Tempo{60}, withWideDip, songWithSound())
+    {
+        card().showView(mixer::ViewOfPumper::pump);
+    }
+
+    static Song songWithSound()
+    {
+        Song song = songWithFourPatterns();
+        for (int step = 0; step < stepCount; ++step)
+            slotIn(song, 0, {0, step}) = Note{};
+        song.tracks[0].sends[0] = Volume{100};
+        return song;
+    }
+
+    int lightAt(int column, int row)
+    {
+        const juce::Point<float> point{126.9f + 196.2f / 72 * (static_cast<float>(column) + 0.5f),
+                                       29.8f + 46.22f / 20 * (static_cast<float>(row) + 0.5f)};
+        return brightnessAt(picture(mixer::stereoPumper()->screen), point);
+    }
+    // The line never goes up into this row. Only the box does, where the pumper lets all through.
+    int pointsOfBox()
+    {
+        int lit = 0;
+        for (int column = 0; column < 72; ++column)
+            lit += lightAt(column, 2) > 200 ? 1 : 0;
+        return lit;
+    }
+    // Low in the screen, 5 and 30 points after the beat.
+    bool isHeardAfterBeat() { return lightAt(17, 17) > 135; }
+    bool isHeardLater() { return lightAt(42, 17) > 135; }
+};
+} // namespace
+
+TEST_CASE("each pumper shows the pump first, then View shows the frogs, and that is no part of the song")
+{
+    StereoRig rig;
+    REQUIRE(rig.app.workspace.change(setEffect(1, Pumper{})));
+    rig.settle();
+    auto& other = test::find<mixer::EffectCard>(*rig.panel, "FX 2");
+    const auto ofOther = [&] { return other.createComponentSnapshot(DancingRig::noBars, true, 2.0f); };
+    const auto song = rig.app.editor.song();
+    const auto pump = pumpViewOf(Pumper{}), frogs = DancingRig::frogsAt({});
+    const auto key = rig.picture(fieldOfView);
+    REQUIRE_FALSE(areAlike(frogs, pump));
+    CHECK(areAlike(rig.picture(DancingRig::noBars), pump));
+    CHECK(areAlike(ofOther(), pump));
+    CHECK(rig.stereo().view.getTooltip() == "Shows the frogs on the screen.");
+
+    rig.click(keyView);
+    CHECK(areAlike(rig.picture(DancingRig::noBars), frogs));
+    CHECK(areAlike(ofOther(), frogs));
+    CHECK(rig.stereo().view.getTooltip() == "Shows on the screen what the pumping does to the sound.");
+    rig.takeHandAway();
+    CHECK(areAlike(rig.picture(fieldOfView), key)); // It goes on shining.
+    CHECK(rig.app.editor.song() == song);
+
+    rig.undo(); // The second pumper. The view is no step.
+    CHECK(std::holds_alternative<NoEffect>(rig.app.editor.song().effects[1]));
+    CHECK(areAlike(rig.picture(DancingRig::noBars), frogs));
+
+    rig.click(keyView);
+    CHECK(areAlike(rig.picture(DancingRig::noBars), pump));
+}
+
+TEST_CASE("a view that somebody has chosen is there again when the mixer opens, also one from an older RibBit")
+{
+    StereoRig rig;
+    const auto isShownNext = [&](const juce::Image& view) { // As when the mixer opens again.
+        MixerPanel next{rig.app, rig.positions};
+        next.setSize(1248, 165);
+        auto& card = test::find<mixer::EffectCard>(next, "FX 1");
+        return areAlike(card.createComponentSnapshot(DancingRig::noBars, true, 2.0f), view);
+    };
+    const auto pump = pumpViewOf(Pumper{}), frogs = DancingRig::frogsAt({});
+    CHECK(isShownNext(pump));
+    SUBCASE("in this one")
+    {
+        rig.click(keyView);
+        CHECK(isShownNext(frogs));
+        rig.click(keyView);
+        CHECK(isShownNext(pump));
+    }
+    SUBCASE("in an older one, where the frogs came first")
+    {
+        constexpr auto older = "mixer.pumpersShowTheSound";
+        rig.app.settings.setValue(older, false);
+        CHECK(isShownNext(frogs));
+        rig.app.settings.setValue(older, true);
+        CHECK(isShownNext(pump));
+        rig.click(keyView); // From now on, that one has nothing to say.
+        CHECK(isShownNext(frogs));
+    }
+}
+
+TEST_CASE("while a pumper is off, its screen and View are dark, and a click on View counts for later")
+{
+    StereoRig rig{Pumper{.isOn = false}};
+    test::letTimeGoBy(160); // The dial goes in.
+    const auto screen = rig.picture(mixer::stereoPumper()->screen), key = rig.picture(fieldOfView);
+    rig.click(keyView);
+    rig.takeHandAway();
+    CHECK(rig.pumper() == Pumper{.isOn = false});
+    CHECK(areAlike(rig.picture(mixer::stereoPumper()->screen), screen));
+    CHECK(areAlike(rig.picture(fieldOfView), key));
+    rig.set(Pumper{});
+    test::letTimeGoBy(160);
+    CHECK(areAlike(rig.picture(DancingRig::noBars), DancingRig::frogsAt({})));
+    CHECK_FALSE(areAlike(rig.picture(fieldOfView), key));
+}
+
+TEST_CASE("the pump view shows the sound of the song, a box where the song is, and each change of a setting at once")
+{
+    PumpRig rig;
+    CHECK(areAlike(rig.frogs(), pumpViewOf(withWideDip)));
+    rig.hear(1755); // Three quarters of the second round.
+    CHECK(rig.pointsOfBox() == 3);
+    CHECK(rig.lightAt(48, 2) > 200);
+    CHECK_FALSE(rig.isHeardAfterBeat());
+    CHECK(rig.isHeardLater());
+
+    rig.app.workspace.togglePlay();
+    rig.hear(400);
+    CHECK(rig.pointsOfBox() == 0);
+    CHECK(rig.isHeardLater());
+    const auto still = rig.frogs();
+    rig.hear(1000);
+    CHECK(areAlike(rig.frogs(), still));
+
+    juce::Rectangle<int> drawn;
+    rig.card().setCachedComponentImage(new test::WantsDrawing{drawn}); // The card owns it.
+    drawn = {};
+    auto shifted = withWideDip;
+    shifted.shift = PumperShift{50};
+    rig.set(shifted);
+    CHECK(drawn.contains(mixer::stereoPumper()->screen));
+    rig.card().setCachedComponentImage(nullptr);
+    CHECK(rig.isHeardAfterBeat()); // It was buried before.
+    CHECK_FALSE(rig.isHeardLater());
+
+    SUBCASE("another song begins without a sound")
+    {
+        Song song = PumpRig::songWithSound();
+        song.effects[0] = withWideDip;
+        REQUIRE(rig.app.workspace.openSong(song).ok());
+        rig.hear(100);
+        CHECK(areAlike(rig.frogs(), pumpViewOf(withWideDip)));
+    }
+}
+
+TEST_CASE("with less movement, the pump view has no box, and goes on showing the sound")
+{
+    PumpRig rig;
+    rig.panel->showsLessMovement = [] { return true; };
+    rig.hear(1755);
+    CHECK(rig.pointsOfBox() == 0);
+    CHECK(rig.isHeardLater());
+}
+
+TEST_CASE("the keyboard and screen readers have the dial as the switch, by the name of the pedal")
+{
+    StereoRig rig;
+    auto& stereo = rig.stereo();
+    auto& on = rig.effectButton(nameOfSwitch);
+    CHECK(on.isAccessible());
+    CHECK_FALSE(stereo.dial.isAccessible());
+    CHECK(stereo.view.isAccessible());
+    CHECK(stereo.view.getTitle() == "FX 1 View");
+    const juce::Rectangle dial{27, 5, 81, 80};
+    const auto before = rig.picture(dial);
+    on.grabKeyboardFocus();
+    REQUIRE(on.hasKeyboardFocus(false));
+    CHECK_FALSE(areAlike(rig.picture(dial), before));
+    rig.window.getPeer()->handleKeyPress(juce::KeyPress{juce::KeyPress::returnKey});
+    test::letTimeGoBy(200); // JUCE makes the click a moment later.
+    rig.settle();
+    CHECK(rig.pumper() == Pumper{.isOn = false});
+    CHECK(stereo.dial.height() != mixer::DialHeight::out);
+}
 
 TEST_CASE("the bars of the stereo show how much of the sound the pumper lets through")
 {
@@ -1264,7 +1484,9 @@ TEST_CASE("the frogs jump with the song, and stay where they are while nothing i
     CHECK(areAlike(DancingRig::frogsAt(11), resting));
     CHECK_FALSE(areAlike(DancingRig::frogsAt(10), resting));
     CHECK(areAlike(DancingRig::frogsAt(64), DancingRig::frogsAt(0))); // They begin again.
-    CHECK(areAlike(StereoRig{}.picture(DancingRig::noBars), resting));
+    StereoRig beforePlay;
+    beforePlay.card().showView(mixer::ViewOfPumper::frogs);
+    CHECK(areAlike(beforePlay.picture(DancingRig::noBars), resting));
 
     DancingRig rig; // A step has 250 ms.
     rig.hear(555);
@@ -1520,4 +1742,93 @@ TEST_CASE("the frogs keep the time of their song while the other one is in view"
     CHECK(areAlike(rig.frogs(), DancingRig::frogsAt(10)));
     rig.hear(100);
     CHECK(areAlike(rig.frogs(), DancingRig::frogsAt(11)));
+}
+
+namespace {
+struct GlowingRig : DancingRig {
+    using DancingRig::DancingRig;
+
+    static double blueIn(const juce::Image& picture)
+    {
+        double all = 0;
+        for (int y = 0; y < picture.getHeight(); ++y)
+            for (int x = 0; x < picture.getWidth(); ++x)
+                all += picture.getPixelAt(x, y).getBlue();
+        return all;
+    }
+    // How strongly it shines, from 0 to 1.
+    double lightOf(juce::Rectangle<int> ring)
+    {
+        const auto alone = [&](float strength) {
+            mixer::EffectCard card{1};
+            card.setSize(mixer::stereoPumperWidth, 150);
+            card.show(pumper());
+            card.glow(strength);
+            return blueIn(card.createComponentSnapshot(ring, true, 2.0f));
+        };
+        const auto dark = alone(0);
+        return (blueIn(picture(ring)) - dark) / (alone(1) - dark);
+    }
+    bool shines(double wanted)
+    {
+        const auto isNear = [&](juce::Rectangle<int> ring) { return std::abs(lightOf(ring) - wanted) < 0.03; };
+        return isNear(ringOfDial) && isNear(ringOfPad);
+    }
+
+    static inline const juce::Rectangle<int> ringOfDial{60, 62, 16, 6}, ringOfPad{350, 32, 45, 45};
+};
+} // namespace
+
+TEST_CASE("the rings of the stereo glow with the beat of the song, whatever its Speed is")
+{
+    GlowingRig rig{Tempo{60}, Pumper{.steps = PumperSteps{16}}};
+    rig.hear(5);
+    CHECK(rig.shines(1));
+    juce::Rectangle<int> drawn;
+    rig.card().setCachedComponentImage(new test::WantsDrawing{drawn}); // The card owns it, and wants all drawn at once.
+    drawn = {};
+    rig.hear(500);
+    CHECK(drawn.contains(GlowingRig::ringOfDial));
+    CHECK(drawn.contains(GlowingRig::ringOfPad));
+    rig.card().setCachedComponentImage(nullptr);
+    CHECK(rig.shines(0.7));
+
+    SUBCASE("they are never dark, and have all their light on the next beat")
+    {
+        rig.hear(450);
+        CHECK(rig.shines(0.4));
+        rig.hear(50);
+        CHECK(rig.shines(1));
+    }
+    SUBCASE("after Stop, they shine evenly")
+    {
+        rig.app.workspace.togglePlay();
+        rig.hear(100);
+        CHECK(rig.shines(1));
+    }
+    SUBCASE("with less movement, they shine evenly")
+    {
+        rig.panel->showsLessMovement = [] { return true; };
+        rig.hear(100);
+        CHECK(rig.shines(1));
+    }
+    SUBCASE("while the effect is off, they are dark")
+    {
+        rig.panel->showsLessMovement = [] { return true; }; // The dial is in at once.
+        rig.set(Pumper{.isOn = false});
+        const auto off = rig.picture(GlowingRig::ringOfPad);
+        rig.panel->showsLessMovement = [] { return false; };
+        rig.hear(450);
+        CHECK(areAlike(rig.picture(GlowingRig::ringOfPad), off));
+    }
+}
+
+TEST_CASE("the rings of the stereo shine evenly in a song with more than three beats in a second")
+{
+    GlowingRig rig{Tempo{200}};
+    for (int look = 0; look < 8; ++look) {
+        rig.hear(50);
+        CAPTURE(rig.time);
+        CHECK(rig.shines(1));
+    }
 }

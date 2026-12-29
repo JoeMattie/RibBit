@@ -287,11 +287,12 @@ TEST_CASE("the settings of a filter that another program has written wrong are r
     check("\"resonance\": 67", "\"resonance\": 67, \"gain\": \"loud\"", "gain", good);
 }
 
-TEST_CASE("a filter with a Gain, a loud tube drive and an amp with a Sweet spot get a new number, wherever they stand")
+TEST_CASE("an effect gets a newer number only for what older apps do not know of it, wherever it stands")
 {
     CHECK(filterGainVersion > groupEffectsVersion); // Releases without them read up to this one.
     CHECK(louderTubeDriveVersion > groupEffectsVersion);
-    CHECK(songFile.version >= std::max(filterGainVersion, louderTubeDriveVersion));
+    CHECK(sidechainVersion > eqTypesVersion);
+    CHECK(songFile.version >= std::max({filterGainVersion, louderTubeDriveVersion, sidechainVersion}));
     const auto check = [](const Effect& effect, int number, bool isNew) {
         const Song plain = opened(test::sampleSong()).song;
         for (int rack = 0; rack < 3; ++rack) {
@@ -311,6 +312,9 @@ TEST_CASE("a filter with a Gain, a loud tube drive and an amp with a Sweet spot 
     check(TrackFilter{}, filterGainVersion, false);
     check(TubeDrive{.volume = TubeDriveVolume{25}}, louderTubeDriveVersion, true);
     check(TubeDrive{.volume = TubeDriveVolume{24}}, louderTubeDriveVersion, false);
+    check(Compressor{.mix = CompressorMix{99}}, sidechainVersion, true);
+    check(Compressor{.sidechain = CompressorSidechain{1}}, sidechainVersion, true);
+    check(Compressor{.gain = CompressorGain{1}}, sidechainVersion, false);
     CHECK(sweetSpotVersion > 27); // Test 67 reads up to this one, and would lose the Sweet spot.
     for (const int hertz : {AmpSweetSpot::lowest, 524, 526, AmpSweetSpot::highest})
         check(Amp{.sweetSpot = AmpSweetSpot{hertz}}, sweetSpotVersion, true);
@@ -341,7 +345,7 @@ TEST_CASE("a song with a compressor opens, and is written back as it is")
     CHECK(withoutAppVersion(textOfSong(song.song)) == withoutAppVersion(text));
     CHECK(song.song.effects[7]
         == Effect{Compressor{CompressorThreshold{-23}, CompressorRatio{7}, CompressorAttack{45}, CompressorRelease{678},
-            CompressorGain{15}, false}});
+            CompressorGain{15}, CompressorMix{100}, CompressorSidechain{0}, false}});
 }
 
 TEST_CASE("only a song with a compressor gets the number of the compressor, also beside a filter")
@@ -378,6 +382,26 @@ TEST_CASE("each half of a ratio and each half decibel of a compressor comes back
     }
 }
 
+TEST_CASE("each Mix and each Sidechain comes back from the file, which has them only when they do something")
+{
+    Song song = opened(test::songWithCompressor()).song;
+    const auto check = [&](int mix, int track) {
+        CAPTURE(mix);
+        CAPTURE(track);
+        song.effects[7] = Compressor{.mix = CompressorMix{mix}, .sidechain = CompressorSidechain{track}};
+        const std::string text = textOfSong(song);
+        CHECK(has(text, "\"mix\"") == (mix < 100));
+        CHECK(has(text, "\"sidechain\"") == (track > 0));
+        const OpenedSong again = opened(text);
+        CHECK_FALSE(again.report.keepOriginal());
+        CHECK(again.song == song);
+    };
+    for (int mix = 0; mix <= CompressorMix::highest; ++mix)
+        check(mix, mix % 2);
+    for (int track = 0; track <= trackCount; ++track)
+        check(100, track);
+}
+
 TEST_CASE("the settings of a compressor that another program has written wrong are repaired")
 {
     const Compressor good = std::get<Compressor>(opened(test::songWithCompressor()).song.effects[7]);
@@ -405,6 +429,9 @@ TEST_CASE("the settings of a compressor that another program has written wrong a
         [](Compressor& compressor) { compressor.release = CompressorRelease{2000}; });
     check("\"gain\": 7.5", "\"gain\": 1e300", "gain",
         [](Compressor& compressor) { compressor.gain = CompressorGain{48}; });
+    check("\"gain\": 7.5", "\"gain\": 7.5, \"mix\": -1", "mix",
+        [](Compressor& compressor) { compressor.mix = CompressorMix{0}; });
+    check("\"gain\": 7.5", "\"gain\": 7.5, \"sidechain\": \"Kick\"", "sidechain", [](Compressor&) {});
     check("\"on\": false", "\"on\": \"no\"", "on", [](Compressor& compressor) { compressor.isOn = true; });
 }
 

@@ -475,6 +475,22 @@ TEST_CASE("a compressor goes on as before while something rings into it")
     CHECK(one.rack.isAtRest());
 }
 
+TEST_CASE("at Play, a compressor lets go as before of what still rings into it, long after its Sidechain has ended")
+{
+    constexpr TrackFilter ringing{.cutoff = Cutoff{100}, .resonance = Resonance{100}};
+    SlowCompressor told(ringing);
+    SlowCompressor notTold(ringing);
+    for (SlowCompressor* each : {&told, &notTold}) {
+        std::get<Compressor>(each->song.effects[1]).sidechain = CompressorSidechain{7}; // It is silent.
+        for (int block = 0; block < 10; ++block)
+            each->play(0);
+    }
+    REQUIRE(told.rack.isRinging());
+    told.rack.startAfresh();
+    for (int block = 0; block < 3; ++block)
+        CHECK(told.play(0) == notTold.play(0));
+}
+
 TEST_CASE("a compressor starts afresh while something rings on a track that does not go through it")
 {
     constexpr TrackFilter ringing{.cutoff = Cutoff{100}, .resonance = Resonance{100}};

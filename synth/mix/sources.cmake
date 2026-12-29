@@ -6,6 +6,7 @@ set(sources
     DelayEffect.cpp
     EffectChain.cpp
     EffectRack.cpp
+    EffectWays.cpp
     EqBandFilter.cpp
     EqDesign.cpp
     EqEffect.cpp
@@ -23,6 +24,7 @@ set(sources
     Mixer.cpp
     PeaksBetween.cpp
     PumperEffect.cpp
+    RecentLevels.cpp
     RecentPeak.cpp
     ReverbEffect.cpp
     RoundsInSong.cpp
@@ -31,6 +33,7 @@ set(sources
     Tubes.cpp
     WatchedPieces.cpp
     WatchedPlaces.cpp
+    WatchedRounds.cpp
     WatchedSends.cpp
     WatchedSound.cpp)
 
@@ -40,6 +43,7 @@ set(tests
     tests/CompressorEffectTest.cpp
     tests/DelayEffectTest.cpp
     tests/EffectChainTest.cpp
+    tests/EffectGoalsTest.cpp
     tests/EffectRackTest.cpp
     tests/EqDesignTest.cpp
     tests/EqEffectTest.cpp
@@ -53,10 +57,12 @@ set(tests
     tests/MixerTest.cpp
     tests/PeaksBetweenTest.cpp
     tests/PumperEffectTest.cpp
+    tests/RecentLevelsTest.cpp
     tests/ReverbEffectTest.cpp
     tests/TracksInLanesTest.cpp
     tests/TremoloEffectTest.cpp
     tests/TubeDriveEffectTest.cpp
     tests/WatchedCompressorTest.cpp
     tests/WatchedPlacesTest.cpp
+    tests/WatchedRoundsTest.cpp
     tests/WatchedSoundTest.cpp)

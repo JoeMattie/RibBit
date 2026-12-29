@@ -20,6 +20,7 @@ public:
 
     void clear() { framesLeft = 0; }
     bool isEmpty() const { return framesLeft == 0; }
+    int frames() const { return framesLeft; }
 
 private:
     StereoBlock waiting();

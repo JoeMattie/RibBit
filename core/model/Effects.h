@@ -14,6 +14,7 @@
 #include "core/model/Values.h"
 
 #include <array>
+#include <type_traits>
 #include <variant>
 
 namespace iconsequence {
@@ -49,6 +50,21 @@ using EffectPlaces = std::array<Effect, effectPlaceCount>;
 inline bool isSwitchedOn(const Effect& effect)
 {
     return std::visit([]([[maybe_unused]] const auto& kind) { return kind.isOn; }, effect); // NoEffect needs no object.
+}
+
+/// The settings that a preset of it has. A preset is always on. It does not say which track a compressor listens to,
+/// because the same track plays something else in the next song.
+inline Effect settingsOfPreset(Effect effect)
+{
+    std::visit(
+        [](auto& kind) {
+            if constexpr (!std::is_same_v<decltype(kind), NoEffect&>)
+                kind.isOn = true;
+        },
+        effect);
+    if (auto* compressor = std::get_if<Compressor>(&effect))
+        compressor->sidechain = Compressor{}.sidechain;
+    return effect;
 }
 
 /// FX 1 is a delay. Nothing is heard of it until a track sends to it.

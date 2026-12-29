@@ -29,7 +29,8 @@ struct EffectsRig : MixerRig {
 
 const juce::StringArray settingNames{"Left", "Right", "Repeats", "High cut", "Volume"};
 const juce::StringArray reverbSettingNames{"Length", "Gap", "Low cut", "High cut", "Volume"};
-const juce::StringArray compressorSettingNames{"Threshold", "Ratio", "Attack", "Release", "Gain"};
+const juce::StringArray compressorSettingNames{"Threshold", "Ratio", "Attack", "Release",
+                                               "Gain",      "Mix",   "Sidechain"};
 const juce::StringArray tubeDriveSettingNames{"Drive", "Tone", "Volume"};
 const juce::StringArray ampSettingNames{"Gain", "Bass", "Mid", "Treble", "Volume"};
 const juce::StringArray fuzzSettingNames{"Drive", "Fuzz", "Tone", "Volume"};
@@ -227,6 +228,8 @@ TEST_CASE("one notch of the wheel changes Gap in milliseconds by 5, and all else
     check(gapOf(rig, 2), 1);
     for (const char* name : {"Cutoff", "Resonance"})
         check(rig.setting(3, name, "Filter"), 1);
+    REQUIRE(rig.app.workspace.change(setEffect(3, Compressor{.mix = CompressorMix{60}}))); // With room above it.
+    rig.deliverChanges();
     for (const auto& name : compressorSettingNames)
         check(rig.setting(4, name, "Compressor"), 1);
     for (const auto& name : tubeDriveSettingNames)
@@ -491,7 +494,7 @@ TEST_CASE("a compressor from the list of the plus has its usual settings, and Un
         texts.add(textOf(rig.setting(6, name, "Compressor")));
     }
     const auto minus = juce::String::charToString(0x2212);
-    CHECK(texts.joinIntoString(", ") == minus + "9 dB, 4:1, 10 ms, 150 ms, 0.0 dB");
+    CHECK(texts.joinIntoString(", ") == minus + "9 dB, 4:1, 10 ms, 150 ms, 0.0 dB, 100%, Off");
     CHECK(rig.setting(6, "Gain", "Compressor").getParentComponent()->getDescription() == note);
 
     rig.app.workspace.undo();
@@ -505,7 +508,7 @@ TEST_CASE("each setting of a compressor changes only what it is called, and one 
 {
     EffectsRig rig;
     const Compressor before{CompressorThreshold{-20}, CompressorRatio{3}, CompressorAttack{20}, CompressorRelease{300},
-                            CompressorGain{5}};
+                            CompressorGain{5},        CompressorMix{40},  CompressorSidechain{3}};
     REQUIRE(rig.app.workspace.change(setEffect(0, before)));
     rig.deliverChanges();
     const auto check = [&](const juce::String& name, const juce::String& text, const Compressor& expected) {
@@ -534,6 +537,12 @@ TEST_CASE("each setting of a compressor changes only what it is called, and one 
     expected = before;
     expected.gain = CompressorGain{48};
     check("Gain", "+24.0 dB", expected);
+    expected = before;
+    expected.mix = CompressorMix{100};
+    check("Mix", "100%", expected);
+    expected = before;
+    expected.sidechain = CompressorSidechain{16};
+    check("Sidechain", "Track 16", expected);
 }
 
 TEST_CASE("a tube drive from the list of the plus has its usual settings, and Undo takes it out again")
@@ -840,7 +849,7 @@ TEST_CASE("a pumper from the list of the plus has its usual settings, and Undo t
     rig.add("Pumper", 6);
     CHECK(rig.effect(6) == Effect{Pumper{}});
     CHECK_FALSE(rig.plus(6).isVisible());
-    CHECK(rig.onButton(6).getToggleState());
+    CHECK(rig.effectButton("FX 6 Dolphin Jumper (Pumper)").getToggleState());
     CHECK(rig.send(1, 6).isEnabled());
     CHECK(rig.send(1, 6).getTooltip().contains(note));
     juce::StringArray texts{textOf(speedOf(rig, 6))};
@@ -1190,12 +1199,12 @@ TEST_CASE("every box lies in its part of the mixer, and none covers another")
         return static_cast<int>(places.size());
     };
     // Each track has a fader, a number, MUTE and SOLO beside its sends. Four tracks together have the same beside their
-    // places, and Master the first two and its places. The name of each place leads to its effect, because not all of
-    // them are in view, and the names of these five strips to their racks.
+    // places, and Master the first two and its places. FX 1 to 8 have only their places. The headings of these six
+    // columns lead to their racks.
     constexpr int inTracks = trackCount * (effectPlaceCount + 4), inGroups = rowCount * (groupPlaceCount + 4);
-    CHECK(check(rig.board()) == inTracks + inGroups + 2 + masterPlaceCount + effectPlaceCount + rowCount + 1);
+    CHECK(check(rig.board()) == inTracks + inGroups + 2 + masterPlaceCount + effectPlaceCount + rowCount + 2);
     // A delay with a glass, a reverb with Sync and a glass, a fuzz, a tremolo with Sync, a filter with three types and
     // a glass, a tube drive, a gate, and a compressor with its glass and Edit. Each has On and Remove.
     auto& allOnShelf = *test::find<mixer::EffectCard>(*rig.panel, "FX 1").getParentComponent();
-    CHECK(check(allOnShelf) == 8 + 9 + 6 + 7 + 9 + 5 + 6 + 9);
+    CHECK(check(allOnShelf) == 8 + 9 + 6 + 7 + 9 + 5 + 6 + 11);
 }
