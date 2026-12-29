@@ -78,6 +78,7 @@ constexpr std::array<void (*)(HeardEffect&, HeardValue), effectControlCount> wri
     write<&HeardReverb::volume>,
     write<&HeardFilter::isOn>,
     write<&HeardFilter::type>,
+    write<&HeardFilter::slope>,
     write<&HeardFilter::cutoff>,
     write<&HeardFilter::resonance>,
     write<&HeardFilter::gain, 2>,

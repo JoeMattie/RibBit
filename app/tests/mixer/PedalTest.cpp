@@ -1101,6 +1101,9 @@ TEST_CASE("the curve on the screen of the filter is what one hears")
     // A high Cutoff sounds a little different with each sample rate, because no tone goes above half of it.
     const std::vector<std::pair<int, double>> cutoffsAndTones{
         {1000, 200}, {1000, 700}, {1000, 1000}, {1000, 4000}, {8000, 4000}, {8000, 8000}, {8000, 16000}};
+    auto slope = TrackFilter::Slope::of12;
+    SUBCASE("with 12 dB") {}
+    SUBCASE("with 24 dB") { slope = TrackFilter::Slope::of24; }
     for (const double rate : {44100.0, 48000.0})
         for (const auto type : {Type::low, Type::band, Type::high})
             for (const int resonance : {0, 20, 80})
@@ -1110,8 +1113,10 @@ TEST_CASE("the curve on the screen of the filter is what one hears")
                     CAPTURE(resonance);
                     CAPTURE(cutoff);
                     CAPTURE(hertz);
-                    const TrackFilter filter{
-                        .type = type, .cutoff = Cutoff{cutoff}, .resonance = Resonance{resonance}};
+                    const TrackFilter filter{.type = type,
+                                             .cutoff = Cutoff{cutoff},
+                                             .resonance = Resonance{resonance},
+                                             .slope = slope};
                     CHECK(std::abs(mixer::loudnessAt(filter, hertz, rate) - measured(filter, hertz, rate)) < 0.1);
                 }
 }

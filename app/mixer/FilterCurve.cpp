@@ -31,7 +31,8 @@ void FilterCurve::nameIt()
     const auto type = shown.type == TrackFilter::Type::low    ? "Low"
                       : shown.type == TrackFilter::Type::band ? "Band"
                                                               : "High";
-    setDescription(juce::String{type} + ", Cutoff " + hertzText(shown.cutoff.value()) + ", Resonance " +
+    const auto steeper = shown.slope == TrackFilter::Slope::of24 ? " with 24 dB" : "";
+    setDescription(juce::String{type} + steeper + ", Cutoff " + hertzText(shown.cutoff.value()) + ", Resonance " +
                    percentOf(shown.resonance) + (isInNote ? ", changed by the note" : ""));
 }
 

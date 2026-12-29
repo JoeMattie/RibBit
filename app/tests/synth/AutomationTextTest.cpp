@@ -134,6 +134,17 @@ TEST_CASE("a note gives the Gain of a filter in decibels")
     CHECK(inOneLine(textOf({{"effect.3.filter.gain", 8.0}}, song).front()) == "FX 3 Filter, Gain: +8.0 dB");
 }
 
+TEST_CASE("a note says whether it switches the 24 dB of a filter on or off")
+{
+    Song song;
+    song.effects[2] = TrackFilter{};
+    const auto lineOf = [&](const std::string& word) {
+        return inOneLine(textOf({{"effect.3.filter.slope", word}}, song).front());
+    };
+    CHECK(lineOf("24") == "FX 3 Filter, 24 dB: On");
+    CHECK(lineOf("12") == "FX 3 Filter, 24 dB: Off");
+}
+
 TEST_CASE("a note says when the effect that it changes is not on Master, whatever stands in the rack")
 {
     const auto lineOf = [](const Song& song) {
@@ -465,6 +476,7 @@ TEST_CASE("in a slot of the grid, an automation note has one word or a number")
     CHECK(shortTextOf({{"group.2.mute", std::string("on")}}) == "MUTE");
     CHECK(shortTextOf({{"track.6.send_3", 1.0}}) == "FX 3");
     CHECK(shortTextOf({{"effect.6.filter.resonance", 1.0}}) == "Reso");
+    CHECK(shortTextOf({{"effect.6.filter.slope", std::string("24")}}) == "24 dB");
     CHECK(shortTextOf({{"effect.6.reverb.low_cut", 100.0}}) == "Lo cut");
     CHECK(shortTextOf({{"effect.6.eq.band.2.frequency", 100.0}}) == "Freq");
     CHECK(shortTextOf({{"effect.6.eq.band.2.gain", 1.0}}) == "Gain");
