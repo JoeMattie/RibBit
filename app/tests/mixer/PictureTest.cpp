@@ -811,8 +811,9 @@ TEST_CASE("pictures of the row that says where an effect goes, beside the longes
         const auto saved = std::ranges::find(own.all(), name, [](const auto& each) { return each.sound.name; });
         choose(name, rig.app.ownEffects.pick(saved->number, longest->settings));
     }
-    for (const auto& goal : {EffectGoal{ToMaster{}}, EffectGoal{ToEffect{0}}}) {
-        const juce::String name = placeOf(goal) ? "into-another" : "to-master";
+    for (const auto& [name, goal] : {std::pair<juce::String, EffectGoal>{"to-master", ToMaster{}},
+                                     {"to-four-tracks", ToGroup{3}},
+                                     {"into-another", ToEffect{0}}}) {
         REQUIRE(rig.app.workspace.change(setEffectGoal(1, goal)));
         for (const auto& size : sizes) {
             test::letTimeGoBy(300);

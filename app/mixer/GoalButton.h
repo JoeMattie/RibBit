@@ -8,7 +8,7 @@ namespace iconsequence::mixer {
 // One line in the list of all ways that the sound can go through an effect.
 struct WayToGoal {
     EffectGoal goal;
-    juce::String name, effect; // Such as "Send to FX 4" and " - Lily Echo (Delay)".
+    juce::String name, effect; // Such as "Send to 5-8", or "Send to FX 4" and " - Lily Echo (Delay)".
     juce::String note;
     bool canBeChosen = true;
 

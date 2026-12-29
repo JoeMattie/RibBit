@@ -114,6 +114,36 @@ TEST_CASE("a choice from the list sends a delay into a reverb, and one Undo take
     }
 }
 
+TEST_CASE("a delay and a reverb can go to each four tracks, which stand below Master in the list")
+{
+    GoalPage rig;
+    for (const int place : {1, 5}) {
+        CAPTURE(place);
+        rig.goTo(place);
+        juce::StringArray names;
+        for (const auto& way : mixer::waysFor(rig.app.editor.song(), place - 1)) {
+            CHECK(way.canBeChosen);
+            names.add(way.name);
+        }
+        CHECK(names.joinIntoString(", ") == "Send to Master, Send to 1-4, Send to 5-8, Send to 9-12, Send to 13-16, " +
+                                                juce::String{place == 1 ? "Send to FX 5" : "Send to FX 1"});
+        for (int group = 0; group < rowCount; ++group) {
+            CAPTURE(group);
+            const auto& name = names[group + 1];
+            rig.choose(name);
+            CHECK(rig.goalOf(place) == EffectGoal{ToGroup{group}});
+            CHECK(rig.says() == name);
+            CHECK(rig.box().getTooltip().contains(name + ", through the effects and the fader of these four tracks."));
+        }
+        rig.workspace.undo();
+        rig.settle();
+        CHECK(rig.goalOf(place) == EffectGoal{ToGroup{2}});
+        CHECK(rig.says() == "Send to 9-12");
+        rig.choose("Send to Master");
+        CHECK(rig.goalOf(place) == EffectGoal{ToMaster{}});
+    }
+}
+
 TEST_CASE("an effect that goes into this one already is gray in the list, which says why")
 {
     GoalPage rig;
@@ -122,11 +152,12 @@ TEST_CASE("an effect that goes into this one already is gray in the list, which 
     rig.send(6, 1); // FX 5 goes into FX 1 through FX 6.
     rig.goTo(1);
     const auto ways = mixer::waysFor(rig.app.editor.song(), 0);
-    REQUIRE(ways.size() == 3);
-    CHECK(ways[0].canBeChosen);
-    for (const size_t other : {1u, 2u}) {
+    REQUIRE(ways.size() == 7);
+    for (size_t each = 0; each < 5; ++each) // Master and four times four tracks.
+        CHECK(ways[each].canBeChosen);
+    for (const size_t other : {5u, 6u}) {
         CHECK_FALSE(ways[other].canBeChosen);
-        CHECK(ways[other].note == (other == 1 ? "FX 5" : "FX 6") + juce::String{" goes into this effect already."});
+        CHECK(ways[other].note == (other == 5 ? "FX 5" : "FX 6") + juce::String{" goes into this effect already."});
     }
     ListsInside lists{rig.page};
     rig.box().onClick();

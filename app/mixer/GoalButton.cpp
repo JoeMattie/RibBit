@@ -9,6 +9,8 @@ namespace iconsequence::mixer {
 namespace {
 juce::String nameOfGoal(const EffectGoal& goal)
 {
+    if (const auto* group = std::get_if<ToGroup>(&goal))
+        return look::tracksInRow(group->group);
     const auto place = placeOf(goal);
     return place ? nameOfPlace(*place) : juce::String{"Master"};
 }
@@ -18,7 +20,7 @@ WayToGoal wayTo(const Song& song, int place, const EffectGoal& goal)
     WayToGoal way{.goal = goal, .name = "Send to " + nameOfGoal(goal)};
     if (const auto other = placeOf(goal))
         way.effect = " - " + bothNamesOf(*kindOf(effectIn(song, *other)));
-    else
+    else if (std::holds_alternative<ToMaster>(goal))
         way.note = "the tracks stay whole, a copy goes in";
     if (const auto allowed = checkEffectGoal(song, place, goal); !allowed) {
         way.canBeChosen = false;
@@ -86,6 +88,8 @@ std::vector<WayToGoal> waysFor(const Song& song, int place)
     if (rackOf(place) != Rack::tracks || !isUsuallyOnSend(effectIn(song, place)))
         return {};
     std::vector<WayToGoal> ways{wayTo(song, place, ToMaster{})};
+    for (int group = 0; group < rowCount; ++group)
+        ways.push_back(wayTo(song, place, ToGroup{group}));
     for (int other = 0; other < effectPlaceCount; ++other)
         if (other != place && isOnSend(song, other))
             ways.push_back(wayTo(song, place, ToEffect{other}));
@@ -111,7 +115,11 @@ void GoalButton::show(const Song& song, int place)
         above = "Send to";
         words = nameOfGoal(shown.goal);
         setTitle("Routing: " + chosen->name);
-        setTooltip(tooltipAt(place, kind, chosen->name + chosen->effect + ". Click to choose where its sound goes."));
+        const auto* through = std::holds_alternative<ToGroup>(shown.goal)
+                                  ? ", through the effects and the fader of these four tracks"
+                                  : "";
+        setTooltip(tooltipAt(place, kind,
+                             chosen->name + chosen->effect + through + ". Click to choose where its sound goes."));
     } else {
         above = "";
         words = kind == nullptr && rackOf(place) == Rack::tracks ? "-" : "Insert";
@@ -127,7 +135,7 @@ void GoalButton::openList()
     const WayToGoal* before = nullptr;
     int number = 0;
     for (const auto& way : shown.ways) {
-        if (before != nullptr && before->goal.index() != way.goal.index())
+        if (before != nullptr && placeOf(before->goal).has_value() != placeOf(way.goal).has_value())
             menu.addSeparator();
         before = &way;
         juce::PopupMenu::Item line{way.name + way.effect};
