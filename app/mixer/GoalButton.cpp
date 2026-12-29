@@ -83,11 +83,11 @@ private:
 
 std::vector<WayToGoal> waysFor(const Song& song, int place)
 {
-    if (rackOf(place) != Rack::tracks || !isOnSend(effectIn(song, place)))
+    if (rackOf(place) != Rack::tracks || !isUsuallyOnSend(effectIn(song, place)))
         return {};
     std::vector<WayToGoal> ways{wayTo(song, place, ToMaster{})};
     for (int other = 0; other < effectPlaceCount; ++other)
-        if (other != place && isOnSend(effectIn(song, other)))
+        if (other != place && isOnSend(song, other))
             ways.push_back(wayTo(song, place, ToEffect{other}));
     return ways;
 }

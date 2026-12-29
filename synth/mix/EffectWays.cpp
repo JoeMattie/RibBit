@@ -93,7 +93,12 @@ bool EffectWays::leadsTo(std::size_t from, std::size_t to) const
 /// Whether nothing comes out of this place, neither from its effect nor from others before it.
 bool EffectWays::isQuiet(std::size_t place, const Places& silentEffects) const
 {
-    if (!silentEffects[place] || !ends[place].isEmpty())
+    return silentEffects[place] && isQuietBefore(place, silentEffects);
+}
+
+bool EffectWays::isQuietBefore(std::size_t place, const Places& silentEffects) const
+{
+    if (!ends[place].isEmpty())
         return false;
     for (std::size_t from = 0; from < ways.size(); ++from)
         if (goesTo(from, place) && !isQuiet(from, silentEffects))
@@ -128,13 +133,13 @@ StereoBlock EffectWays::passing(std::size_t place)
     return StereoBlock{ofPlace.first(most), ofPlace.last(most)}.part(0, frames);
 }
 
-void EffectWays::begin(int framesOfBlock)
+void EffectWays::begin(int framesOfBlock, const Places& change)
 {
     frames = framesOfBlock;
     for (std::size_t place = 0; place < ways.size(); ++place) {
         getsOthers[place] = hasOthers(place);
         const SmoothGain& toMaster = ways[place][master];
-        passesOn[place] = getsOthers[place] || !toMaster.isStill() || toMaster.now() < 1;
+        passesOn[place] = getsOthers[place] || change[place] || !toMaster.isStill() || toMaster.now() < 1;
         if (!passesOn[place])
             continue;
         passing(place).clear();
@@ -206,12 +211,12 @@ void EffectWays::end(std::size_t place, StereoBlock last)
             add(ends[way].roomForAnother(), last, share);
 }
 
-void EffectWays::takeEnds(StereoBlock last, const GroupBlocks& lastOfGroups)
+void EffectWays::takeEnds(StereoBlock last, const GroupBlocks& lastOfGroups, const Places& goesOn)
 {
     const std::span<float> both(ending);
     const StereoBlock goingIn{both.first(both.size() / 2), both.last(both.size() / 2)};
     for (const std::size_t place : order()) {
-        if (ends[place].isEmpty())
+        if (ends[place].isEmpty() || goesOn[place])
             continue;
         goingIn.clear();
         ends[place].addTo(goingIn);

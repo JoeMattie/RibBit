@@ -18,9 +18,9 @@
 namespace iconsequence {
 
 /// The effects of each four tracks together. In a song with any of them, or where something of the rack goes to four
-/// tracks, each group goes through its effects as one sound, and joins the mix after its volume. Without any, the
-/// tracks go into the mix one by one, as if this were not there. So such a song sounds the same as before, sample by
-/// sample.
+/// tracks or comes late, each group goes through its effects as one sound, and joins the mix after its volume. Without
+/// any, the tracks go into the mix one by one, as if this were not there. So such a song sounds the same as before,
+/// sample by sample.
 ///
 /// A Maximizer makes its group late. Then everything else waits, so that all comes together. Safe on the sound thread,
 /// apart from the constructor and makeRoomFor().
@@ -39,8 +39,9 @@ public:
     static int mostDelayFrames(double sampleRate) { return EffectChain::mostDelayFrames(sampleRate, Rack::group1); }
 
     /// First in each block. `tracks` are as they come out of the effects of the rack, and stay like that. `getsMore`
-    /// says whether anything else goes to a group. That is added to soundOf() next.
-    void begin(const TrackBlocks& tracks, const HeardGroups& wanted, bool getsMore);
+    /// says whether anything else goes to a group. That is added to soundOf() next, and the tracks wait there for
+    /// `framesLate`, which is EffectRack::framesLate().
+    void begin(const TrackBlocks& tracks, const HeardGroups& wanted, bool getsMore, int framesLate = 0);
 
     /// Then each group goes through its effects. `place` and `sidechains` are as in EffectRack::filter().
     void letThrough(const HeardGroups& wanted,
@@ -79,7 +80,7 @@ public:
     bool goesBySteps() const;
 
     /// Whether the effects of this group still ring into its volume.
-    bool isRinging(std::size_t group) const { return groups[group].effects.isRinging(); }
+    bool isRinging(std::size_t group) const { return groups[group].isRinging(); }
     /// Whether anything can still come into the mix without new sound.
     bool isRinging() const;
     bool isSilent() const;
@@ -110,8 +111,12 @@ private:
     struct Group {
         Group(double sampleRate, int mostFrames, int longestEnd, Rack rack);
 
+        bool isRinging() const { return waitingForRack.hasMore() || effects.isRinging(); }
+
+        Waiting waitingForRack; ///< The tracks only.
+        Waiting waitingForRackOfSongBefore;
         EffectChain effects;
-        Waiting waiting;
+        Waiting waiting; ///< For the latest group.
         Waiting waitingOfSongBefore;
     };
 

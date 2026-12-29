@@ -4,6 +4,7 @@
 #include "core/playback/PlaceInPattern.h"
 #include "synth/mix/DelayEffect.h"
 #include "synth/mix/EffectRack.h"
+#include "synth/mix/EffectsOnScreen.h"
 #include "synth/mix/HeardEffects.h"
 #include "synth/mix/MaximizerPlace.h"
 #include "synth/mix/ReverbEffect.h"
@@ -21,19 +22,6 @@
 #include <vector>
 
 namespace iconsequence {
-
-/// What the pictures of effects want to know. Null for each that nobody looks at.
-struct EffectsOnScreen {
-    WatchedSounds* sounds = nullptr;
-    WatchedPlaces* compressors = nullptr;
-    WatchedCompressor* compressor = nullptr;
-    WatchedPlaces* reverbs = nullptr; ///< And amps.
-    WatchedPlaces* gates = nullptr;
-    WatchedPlaces* loudnessIn = nullptr;
-    WatchedDelays* delays = nullptr;
-    WatchedSends* sends = nullptr;
-    WatchedRounds* rounds = nullptr; ///< Also while nobody looks, see roundToShow().
-};
 
 /// The sound of the effects of Master or of four tracks. One whole sound goes through all of them, from the first to
 /// the last. A delay and a reverb add to it, and leave it as it is otherwise. A Maximizer brings it later. Safe on the

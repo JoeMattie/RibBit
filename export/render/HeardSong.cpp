@@ -11,6 +11,7 @@
 #include <map>
 #include <set>
 #include <string>
+#include <type_traits>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -149,6 +150,16 @@ bool isSilentGroup(int group, const Faders& faders)
     return settings.mute || settings.volume.value() == 0;
 }
 
+/// Whether anything of this track goes through the effect here, also after others that go into it.
+bool sendsInto(std::size_t track, int place, const Song& song, const Faders& faders)
+{
+    for (int first = 0; first < effectPlaceCount; ++first)
+        if (faders.tracks[track].sends[static_cast<std::size_t>(first)].value() > 0
+            && goesInto(song.effectGoals, first, place))
+            return true;
+    return false;
+}
+
 /// Whether anything that this track sends comes to these four tracks in the end.
 bool sendsToGroup(std::size_t track, int group, const Song& song, const Faders& faders)
 {
@@ -157,6 +168,15 @@ bool sendsToGroup(std::size_t track, int group, const Song& song, const Faders& 
             && groupAtTheEnd(song.effectGoals, place) == group)
             return true;
     return false;
+}
+
+/// Whether nothing of what the effect here makes is ever heard, because it goes to four silent tracks.
+bool goesToSilentGroup(const Song& song, int place, const Faders& faders)
+{
+    if (rackOf(place) != Rack::tracks)
+        return false;
+    const auto group = groupAtTheEnd(song.effectGoals, place);
+    return group && isSilentGroup(*group, faders);
 }
 
 /// Whether a compressor listens to this track, which is never heard itself, and squashes one that is. With a Sidechain,
@@ -171,11 +191,11 @@ bool squashesOthers(std::size_t track, const Song& song, const Faders& faders)
             continue;
         const Rack rack = rackOf(place);
         const std::optional<int> group = rowOfGroup(rack);
-        if (group && isSilentGroup(*group, faders))
+        if ((group && isSilentGroup(*group, faders)) || goesToSilentGroup(song, place, faders))
             continue;
         const auto goesThrough = [&](std::size_t each) {
             if (rack == Rack::tracks)
-                return faders.tracks[each].sends[static_cast<std::size_t>(place)].value() > 0;
+                return sendsInto(each, place, song, faders);
             if (rack == Rack::master)
                 return !unheard[each];
             return rowOf(static_cast<int>(each)) == *group || sendsToGroup(each, *group, song, faders);
@@ -229,33 +249,31 @@ bool isHeard(const Song& song, int place)
     });
 }
 
-bool goesToSilentGroup(const Song& song, int place)
+/// Whether the sound would be another one without this effect, also while it is off. That is so when it goes to four
+/// tracks or into another effect, when another one goes into it, and when all others have to wait for it.
+bool isPartOfWays(const Song& song, int place)
 {
     if (rackOf(place) != Rack::tracks)
         return false;
-    const auto group = groupAtTheEnd(song.effectGoals, place);
-    return group && isSilentGroup(*group, mostOpenFaders(song));
+    const auto index = static_cast<std::size_t>(place);
+    return song.effectsTurnedAround[index] || song.effectGoals[index] != EffectGoal{ToMaster{}}
+        || std::ranges::any_of(song.effectGoals, [&](const EffectGoal& goal) { return placeOf(goal) == place; });
 }
 
-/// Whether it goes to four tracks or into another effect, or another one into it.
-bool isInChain(const Song& song, int place)
-{
-    return rackOf(place) == Rack::tracks
-        && (song.effectGoals[static_cast<std::size_t>(place)] != EffectGoal{ToMaster{}}
-            || std::ranges::any_of(song.effectGoals, [&](const EffectGoal& goal) { return placeOf(goal) == place; }));
-}
-
-/// Takes the effect away, so that it adds no silence at the end. In a chain it is only off, because the sounds of
-/// others go through it, and without it everything would be added up in another order.
+/// Takes the effect away, so that it adds no silence at the end, or switches it off.
 void silence(Song& song, int place)
 {
     Effect& effect = effectAt(song, place);
-    if (!isInChain(song, place))
+    if (!isPartOfWays(song, place)) {
         effect = NoEffect{};
-    else if (auto* delay = std::get_if<Delay>(&effect))
-        delay->isOn = false;
-    else if (auto* reverb = std::get_if<Reverb>(&effect))
-        reverb->isOn = false;
+        return;
+    }
+    std::visit(
+        []<typename Kind>([[maybe_unused]] Kind& kind) {
+            if constexpr (!std::is_same_v<Kind, NoEffect>)
+                kind.isOn = false;
+        },
+        effect);
 }
 
 Error because(std::string why)
@@ -287,7 +305,7 @@ LeftOutTracks leftOutTracks(const Song& song)
 Song withoutSilentTracks(Song song)
 {
     for (int place = 0; place < allEffectPlaceCount; ++place)
-        if (!isHeard(song, place) || goesToSilentGroup(song, place))
+        if (!isHeard(song, place) || goesToSilentGroup(song, place, mostOpenFaders(song)))
             silence(song, place);
 
     // A pattern that stands in two rows can be silent in only one of them. So there is one of it for each way in which

@@ -1,6 +1,7 @@
-// Where a delay and a reverb of FX 1 to 8 go, in the song file.
+// How the effects of FX 1 to 8 stand there and where they go, in the song file.
 
 #include "songfile/format/FileKind.h"
+#include "songfile/format/GoalNames.h"
 #include "songfile/format/SongText.h"
 #include "songfile/format/tests/TestSongs.h"
 
@@ -80,6 +81,25 @@ TEST_CASE("an effect that goes to four tracks comes back, and only then the file
     CHECK(again.song == song);
 }
 
+TEST_CASE("a compressor on Send comes back, and only then the file has the number of a later version")
+{
+    Song song = songWithGoals();
+    song.effectsTurnedAround[2] = true;
+    SUBCASE("to Master") {}
+    SUBCASE("to four tracks") { song.effectGoals[2] = ToGroup{0}; }
+    SUBCASE("into a delay, and a reverb into it")
+    {
+        song.effectGoals[2] = ToEffect{1};
+        song.effectGoals[0] = ToEffect{2};
+    }
+    const std::string text = textOfSong(song);
+    CHECK(has(text, "\"goes_to\": " + ("\"" + nameOf(song.effectGoals[2]) + "\"")));
+    CHECK(has(text, numbered(effectWaysVersion)));
+    const OpenedSong again = opened(text);
+    CHECK_FALSE(again.report.keepOriginal());
+    CHECK(again.song == song);
+}
+
 TEST_CASE("the delay of a new song keeps where it goes, also before any track sends to it")
 {
     Song song = makeNewSong();
@@ -113,6 +133,14 @@ TEST_CASE("a goal that only a later version can play becomes Master, and the fil
         CHECK(song.report.newerParts.kept() == Lines{"FX 1: goes_to"});
     }
     CHECK_FALSE(opened(with(text, "\"effect.8\"", "\"master\"")).report.losesParts);
+
+    Song onSend = songWithGoals();
+    onSend.effectsTurnedAround[2] = true;
+    onSend.effectGoals[2] = ToGroup{3};
+    const OpenedSong song = opened(
+        with(with(textOfSong(onSend), numbered(effectWaysVersion), numbered(99)), "\"group.4\"", "\"group.5\""));
+    CHECK(goalOf(song.song, 2) == EffectGoal{ToMaster{}}); // It stays on Send.
+    CHECK(song.report.losesParts);
 }
 
 TEST_CASE("a circle that another program has written is opened up")

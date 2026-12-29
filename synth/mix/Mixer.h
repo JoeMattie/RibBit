@@ -91,9 +91,9 @@ struct MixSettings {
 enum class Limiting { byMixer, byCaller };
 
 /// Applies MUTE, SOLO and the track volumes, and after the effects that the tracks go through come those that they send
-/// to. Then the groups, with what goes there, get their effects and volumes. All that is left goes together through the
-/// effects of Master, and gets the master volume and the limiter. Safe on the sound thread, apart from the constructor
-/// and makeRoomFor().
+/// a copy to. Then the groups, with what goes there, get their effects and volumes. All that is left goes together
+/// through the effects of Master, and gets the master volume and the limiter. Safe on the sound thread, apart from the
+/// constructor and makeRoomFor().
 ///
 /// What a track sends to an effect has the volume of its group in it, but has not gone through the effects of the
 /// group. When it comes back to the same group, that volume counts only there. A compressor that listens to a track

@@ -238,6 +238,8 @@ Command anySongEdit(Dice& dice, const Song& song)
     case 32: return setTrackGroupMuted(dice.between(0, rowCount), dice.oneIn(2));
     case 33: return setTrackGroupSolo(dice.between(0, rowCount), dice.oneIn(2));
     case 34:
+        if (dice.oneIn(4))
+            return putOnInsert(dice.between(0, effectPlaceCount));
         return setEffectGoal(dice.between(0, effectPlaceCount), ToEffect{dice.between(0, effectPlaceCount)});
     case 35: return moveEffect(dice.between(0, allEffectPlaceCount), dice.between(0, allEffectPlaceCount));
     default: return renameSong("Song " + std::to_string(dice.between(0, 999)));

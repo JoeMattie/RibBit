@@ -54,7 +54,11 @@ struct RackRig {
         }
         std::vector<float> outLeft(tracks[0].left.size());
         std::vector<float> outRight(outLeft.size());
-        rack.addTo({outLeft, outRight}, tracks, wanted, step, screen, sends, delays);
+        rack.addTo({outLeft, outRight},
+            tracks,
+            wanted,
+            step,
+            {.reverbs = screen, .delays = delays, .sends = sends});
         ends.addTo({outLeft, outRight});
         for (const auto& side : {outLeft, outRight})
             for (const float sample : side)
@@ -120,7 +124,7 @@ struct SlowCompressor {
         std::ranges::fill(tracks[0].left, level);
         std::ranges::fill(tracks[other].left, level);
         const HeardRack wanted = rackOf(song);
-        played.filter(tracks, earlier, wanted, std::nullopt, step, nullptr, screen);
+        played.filter(tracks, earlier, wanted, std::nullopt, step, {.compressors = screen});
         std::vector<float> left(tracks[0].left.begin(), tracks[0].left.end());
         std::vector<float> outLeft(left.size());
         std::vector<float> outRight(left.size());
@@ -661,7 +665,7 @@ TEST_CASE("the screen gets how far each of two gates is open, and nothing from a
             for (const std::size_t track : {0u, 2u})
                 std::ranges::fill(tracks[track].left, level);
             screen.take();
-            rack.filter(tracks, earlier, rackOf(song), std::nullopt, step, nullptr, nullptr, nullptr, &screen);
+            rack.filter(tracks, earlier, rackOf(song), std::nullopt, step, {.gates = &screen});
         }
         return screen.take();
     };
@@ -718,7 +722,7 @@ TEST_CASE("the screen gets how loud the sound is that goes into each Tube drive:
         std::ranges::fill(tracks[6].left, 2 * level); // It goes nowhere.
         screen.take();
         const HeardRack wanted = rackOf(song);
-        rack.filter(tracks, earlier, wanted, std::nullopt, step, nullptr, nullptr, nullptr, nullptr, nullptr, &screen);
+        rack.filter(tracks, earlier, wanted, std::nullopt, step, {.loudnessIn = &screen});
         return screen.take();
     };
     song.tracks[4].sends[1] = Volume{0};
@@ -932,11 +936,11 @@ TEST_CASE("the screen gets how loud the loudest of the amps in a place is, and n
                         side[frame] = frame % 50 < 25 ? 0.1f : -0.1f;
             }
             const HeardRack wanted = rackOf(song);
-            rack.filter(tracks, earlier, wanted, std::nullopt, step, nullptr, nullptr, nullptr, nullptr, &screen);
+            rack.filter(tracks, earlier, wanted, std::nullopt, step, {.reverbs = &screen});
             for (const float sample : tracks[0].left)
                 most = std::max(most, std::abs(sample));
             std::vector<float> left(RackRig::blockFrames), right(RackRig::blockFrames);
-            rack.addTo({left, right}, tracks, wanted, step, &screen);
+            rack.addTo({left, right}, tracks, wanted, step, {.reverbs = &screen});
         }
         return most;
     };

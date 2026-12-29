@@ -303,6 +303,64 @@ TEST_CASE("nothing clicks when a reverb rings in four tracks and it goes away, o
         }
 }
 
+TEST_CASE("nothing clicks when an effect goes from Insert on Send, back, or becomes another one there")
+{
+    constexpr Reverb room{.length = ReverbLength{1500}, .highCut = HighCut{HighCut::highest}};
+    constexpr TrackFilter dark{.cutoff = Cutoff{900}, .resonance = Resonance{0}};
+    Song song = songWithEchoes();
+    song.effects = {room, dark, TubeDrive{}};
+    song.effectGoals[0] = ToEffect{1};
+    song.effectsTurnedAround[1] = true;
+    song.tracks[0].sends[1] = Volume{80};
+    const auto onInsert = edit([](Song& edited) {
+        edited.effectsTurnedAround = {};
+        edited.effectGoals = {};
+    });
+    const auto becomes = [](const Effect& effect, bool isTurnedAround) {
+        return edit([=](Song& edited) {
+            edited.effects[1] = effect;
+            edited.effectsTurnedAround[1] = isTurnedAround;
+            edited.effectGoals = {};
+        });
+    };
+    const std::vector<Named> all{
+        {"nothing", [](Tape&) {}},
+        {"on Insert", onInsert},
+        {"on Insert and back", [&](Tape& tape) {
+             const Song before = tape.song;
+             onInsert(tape);
+             tape.recordSeconds(0.007);
+             tape.change(before);
+         }},
+        {"into a tube drive that comes on Send", edit([](Song& edited) {
+             edited.effectsTurnedAround[2] = true;
+             edited.effectGoals[1] = ToEffect{2};
+         })},
+        {"to its own four tracks", edit([](Song& edited) { edited.effectGoals[1] = ToGroup{0}; })},
+        {"off", edit([](Song& edited) { std::get<TrackFilter>(edited.effects[1]).isOn = false; })},
+        {"off and on", [](Tape& tape) {
+             const Song before = tape.song;
+             edit([](Song& edited) { std::get<TrackFilter>(edited.effects[1]).isOn = false; })(tape);
+             tape.recordSeconds(0.007);
+             tape.change(before);
+         }},
+        {"amount to 0", edit([](Song& edited) { edited.tracks[0].sends[1] = Volume{0}; })},
+        {"another kind on Send", becomes(Compressor{}, true)},
+        {"another kind on Insert", becomes(Compressor{}, false)},
+        {"a delay", becomes(usual, false)},
+        {"taken out", becomes(NoEffect{}, false)},
+        {"Stop", [](Tape& tape) { tape.player.stop(); }},
+        {"Play", [](Tape& tape) { tape.player.play(startOfSong(tape.song)); }},
+        {"another song", [](Tape& tape) { tape.change(songWithEchoes()); }},
+    };
+    for (const Named& each : all)
+        for (const int pitch : {60, 96}) {
+            CAPTURE(each.name);
+            CAPTURE(pitch);
+            CHECK(worstClick(song, each.change, pitch) < limit);
+        }
+}
+
 TEST_CASE("nothing that happens to an EQ clicks")
 {
     const auto eqWith = [](EqBand first, EqBand third) {

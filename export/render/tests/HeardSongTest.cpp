@@ -407,6 +407,31 @@ TEST_CASE("a file has the same samples as playback when a reverb goes to four tr
     CHECK((file.left.size() > exported(song).left.size()) == isHeard); // Without a delay, no silence at the end.
 }
 
+TEST_CASE("a file has the same samples as playback when tracks are sent through effects that usually stand on Insert")
+{
+    Song song = twoRows();
+    song.effects = {Fuzz{}, Compressor{.threshold = CompressorThreshold{-36}, .ratio = CompressorRatio{40}},
+        Reverb{.length = ReverbLength{400}}, TrackFilter{}};
+    song.effectsTurnedAround = {true, true, false, true};
+    song.effectGoals = {ToEffect{1}, ToMaster{}, ToEffect{3}, ToGroup{1}};
+    song.tracks[0].sends[0] = song.tracks[0].sends[2] = Volume{60};
+    song.tracks[4].sends[1] = song.tracks[4].sends[3] = Volume{40};
+    SUBCASE("all are on") {}
+    SUBCASE("the fuzz is off, and the others still wait for it") { std::get<Fuzz>(song.effects[0]).isOn = false; }
+    SUBCASE("the filter is off, and the reverb goes past it") { std::get<TrackFilter>(song.effects[3]).isOn = false; }
+    SUBCASE("a track that is turned down with its group still works the compressor, through the fuzz")
+    {
+        song.trackGroups[1].volume = Volume{0};
+        song.effectGoals[3] = ToMaster{};
+    }
+    const Sound file = exported(song);
+    const Sound live = playback(song, 30);
+    REQUIRE(*std::ranges::max_element(file.left) > 0.01f);
+    REQUIRE(file.left.size() <= live.left.size());
+    CHECK(std::ranges::equal(file.left, std::span(live.left).first(file.left.size())));
+    CHECK(std::ranges::equal(file.right, std::span(live.right).first(file.right.size())));
+}
+
 TEST_CASE("an effect on Master that is turned down or off adds no silence at the end")
 {
     Song song = shortSong();

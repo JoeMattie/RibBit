@@ -159,12 +159,14 @@ constexpr std::array<void (*)(HeardEffect&, HeardValue), effectControlCount> wri
     write<&HeardMaximizer::release>,
 };
 
-void takeWayIn(HeardEffect& effect, const HeardEffect& from)
+void switchAs(const HeardEffect& from, HeardEffect& effect)
 {
-    if (auto* delay = std::get_if<HeardDelay>(&effect))
-        delay->isOn = isSwitchedOn(from);
-    else if (auto* reverb = std::get_if<HeardReverb>(&effect))
-        reverb->isOn = isSwitchedOn(from);
+    std::visit(
+        [&]<typename Kind>([[maybe_unused]] Kind& kind) {
+            if constexpr (!std::is_same_v<Kind, NoEffect>)
+                kind.isOn = isSwitchedOn(from);
+        },
+        effect);
 }
 
 } // namespace
@@ -304,17 +306,19 @@ void takeWaysIn(HeardRack& rack, const HeardRack& from)
 {
     rack.mutedGroups = from.mutedGroups;
     for (std::size_t place = 0; place < rack.effects.size(); ++place) {
-        takeWayIn(rack.effects[place], from.effects[place]);
-        if (takesSends(rack.effects[place]))
-            for (std::size_t track = 0; track < rack.sends.size(); ++track)
-                rack.sends[track][place] = from.sends[track][place];
+        if (!isOnSend(rack, place))
+            continue;
+        switchAs(from.effects[place], rack.effects[place]);
+        for (std::size_t track = 0; track < rack.sends.size(); ++track)
+            rack.sends[track][place] = from.sends[track][place];
     }
 }
 
 void takeWaysIn(std::span<HeardEffect> chain, HeardChain from)
 {
     for (std::size_t place = 0; place < chain.size(); ++place)
-        takeWayIn(chain[place], from[place]);
+        if (makesEchoes(chain[place]))
+            switchAs(from[place], chain[place]);
 }
 
 void takeWaysIn(HeardGroups& groups, const HeardGroups& from)
@@ -330,6 +334,7 @@ HeardRack rackOf(const Song& song)
     for (std::size_t track = 0; track < rack.sends.size(); ++track)
         std::ranges::transform(song.tracks[track].sends, rack.sends[track].begin(), valueOf<Volume>);
     rack.goals = song.effectGoals;
+    rack.turnedAround = song.effectsTurnedAround;
     std::ranges::transform(song.trackGroups, rack.mutedGroups.begin(), &TrackGroupSettings::mute);
     return rack;
 }

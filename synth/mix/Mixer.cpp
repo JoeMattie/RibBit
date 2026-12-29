@@ -27,15 +27,6 @@ StereoBlock twoSides(std::span<float> samples)
     return {samples.first(samples.size() / 2), samples.last(samples.size() / 2)};
 }
 
-void turnDown(StereoBlock sound, SmoothGain& gain)
-{
-    for (std::size_t frame = 0; frame < sound.left.size(); ++frame) {
-        const float now = gain.next();
-        sound.left[frame] *= now;
-        sound.right[frame] *= now;
-    }
-}
-
 /// By the compressors in all racks.
 RecentLevels::Wanted tracksListenedTo(const MixSettings& settings)
 {
@@ -232,15 +223,12 @@ Levels Mixer::mix(const MixSettings& settings,
         settings.rack,
         settings.place,
         settings.stepFrames,
-        settings.onScreen.sounds,
-        settings.onScreen.compressors,
-        settings.onScreen.compressor,
-        settings.onScreen.gates,
-        settings.onScreen.reverbs,
-        settings.onScreen.loudnessIn,
-        settings.onScreen.rounds,
+        settings.onScreen,
         sidechains);
-    groups.begin(tracks, settings.groupEffects, effects.goesToGroups(settings.rack.goals));
+    groups.begin(tracks,
+        settings.groupEffects,
+        effects.goesToGroups(settings.rack.goals),
+        EffectRack::framesLate(settings.rack));
     GroupsInMix groupsInMix;
     if (groups.isInUse()) { // Also a little longer than anything goes there, for the sends that still turn down.
         groupsInMix.tracks = copyOf(tracks);
@@ -273,10 +261,10 @@ Levels Mixer::mix(const MixSettings& settings,
         tracks,
         settings.rack,
         settings.stepFrames,
-        settings.onScreen.reverbs,
-        settings.onScreen.sends,
-        settings.onScreen.delays,
-        groupsInMix);
+        settings.onScreen,
+        groupsInMix,
+        settings.place,
+        sidechains);
     groups.letThrough(settings.groupEffects, settings.stepFrames, settings.place, settings.onScreen, sidechains);
     if (groups.isInUse())
         for (std::size_t group = 0; group < gainsOfSums.size(); ++group)

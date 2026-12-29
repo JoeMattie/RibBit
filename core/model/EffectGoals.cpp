@@ -1,8 +1,24 @@
 #include "core/model/EffectGoals.h"
 
+#include "core/model/Song.h"
+
 #include <cstddef>
 
 namespace iconsequence {
+
+bool isOnSend(const Song& song, int place)
+{
+    if (place < 0 || place >= effectPlaceCount)
+        return false;
+    const auto index = static_cast<std::size_t>(place);
+    const Effect& effect = song.effects[index];
+    return !std::holds_alternative<NoEffect>(effect) && isUsuallyOnSend(effect) != song.effectsTurnedAround[index];
+}
+
+std::optional<EffectGoal> goalOf(const Song& song, int place)
+{
+    return isOnSend(song, place) ? std::optional(song.effectGoals[static_cast<std::size_t>(place)]) : std::nullopt;
+}
 
 bool goesInto(const EffectGoals& goals, int from, int to)
 {
@@ -29,19 +45,16 @@ std::optional<int> groupAtTheEnd(const EffectGoals& goals, int place)
     return std::nullopt;
 }
 
-bool canGoTo(const EffectPlaces& effects, const EffectGoals& goals, int place, const EffectGoal& goal)
+bool canGoTo(const Song& song, int place, const EffectGoal& goal)
 {
-    const auto isOnSendAt = [&](int which) {
-        return which >= 0 && which < effectPlaceCount && isOnSend(effects.at(static_cast<std::size_t>(which)));
-    };
     if (std::holds_alternative<ToMaster>(goal))
         return true;
-    if (!isOnSendAt(place))
+    if (!isOnSend(song, place))
         return false;
     if (const auto* group = std::get_if<ToGroup>(&goal))
         return group->group >= 0 && group->group < rowCount;
     const int other = std::get<ToEffect>(goal).place;
-    return isOnSendAt(other) && !goesInto(goals, other, place);
+    return isOnSend(song, other) && !goesInto(song.effectGoals, other, place);
 }
 
 } // namespace iconsequence

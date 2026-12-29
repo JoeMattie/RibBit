@@ -41,9 +41,16 @@ public:
     /// Whether anything still comes to them without new sound. `silentEffects` is as for follow().
     bool ringsIntoGroup(std::size_t group, const Places& silentEffects) const;
 
+    /// Whether nothing comes into this place from others without new sound. `silentEffects` is as for follow().
+    bool isQuietBefore(std::size_t place, const Places& silentEffects) const;
+    /// Whether anything else goes into this place.
+    bool hasOthers(std::size_t place) const;
+
     // For each block: first begin(). Then for each place, in this order: the effect takes in what comes from
     // others(), adds its own sound to soundOf(), and that goes on with sendOn(). addEndsTo() is last.
-    void begin(int frames);
+
+    /// Those that `change` all of what goes into them get a soundOf() of their own for that, which is never `out`.
+    void begin(int frames, const Places& change = {});
     /// Each place after all that go into it, and otherwise from the first to the last.
     std::array<std::size_t, effectPlaceCount> order() const;
     /// Empty when no effect goes into this place.
@@ -57,8 +64,10 @@ public:
     /// For an effect that is gone. This short end of its sound still goes where the effect went.
     void end(std::size_t place, StereoBlock last);
     /// For the ends of all effects at once. No other one gets anything of them any more, but they come out where those
-    /// go that would have.
-    void takeEnds(StereoBlock last, const GroupBlocks& lastOfGroups);
+    /// go that would have. Only what goes into one that `goesOn` still comes there with the next block.
+    void takeEnds(StereoBlock last, const GroupBlocks& lastOfGroups, const Places& goesOn = {});
+    /// Nothing that has ended comes into this place any more.
+    void forgetEndsInto(std::size_t place) { ends[place].clear(); }
     bool hasEnds() const;
 
 private:
@@ -75,7 +84,6 @@ private:
     bool leadsTo(std::size_t from, std::size_t to) const;
     bool isQuiet(std::size_t place, const Places& silentEffects) const;
     int framesToNextChange() const;
-    bool hasOthers(std::size_t place) const;
     StereoBlock passing(std::size_t place);
 
     int mostFrames;

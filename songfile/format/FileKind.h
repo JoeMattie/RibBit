@@ -71,7 +71,7 @@ inline constexpr int moreMasterPlacesVersion = 26;
 inline constexpr int oldMasterPlaceCount = 4;
 /// Of a song in which an effect goes into another one. It came together with the Sidechain of a compressor.
 inline constexpr int effectGoalsVersion = 27;
-/// Of a song in which an effect goes to four tracks.
+/// Of a song in which an effect goes to four tracks, or one that usually stands on Insert is on Send.
 inline constexpr int effectWaysVersion = 28;
 /// Of a song that also says which state a kept sound had, because the instrument has other settings by now.
 inline constexpr int soundStateVersion = 24;

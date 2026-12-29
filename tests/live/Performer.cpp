@@ -119,15 +119,19 @@ Effect randomMasterEffect(std::mt19937& dice)
     return effect;
 }
 
-/// Each delay and reverb goes to four tracks, into another one of FX 1 to 8, where it can, or to Master.
+/// Some of those that usually stand on Insert are on Send. Each effect there goes to four tracks, into another one of
+/// FX 1 to 8, where it can, or to Master.
 void giveRandomGoals(Song& song, std::mt19937& dice)
 {
     song.effectGoals = {};
+    for (std::size_t place = 0; place < song.effects.size(); ++place)
+        song.effectsTurnedAround[place] = !std::holds_alternative<NoEffect>(song.effects[place])
+            && !isUsuallyOnSend(song.effects[place]) && pick(dice, 0, 1) == 0;
     for (int place = 0; place < effectPlaceCount; ++place) {
         const int number = pick(dice, 0, effectPlaceCount + rowCount - 1);
         const EffectGoal goal =
             number < effectPlaceCount ? EffectGoal{ToEffect{number}} : ToGroup{number - effectPlaceCount};
-        if (canGoTo(song.effects, song.effectGoals, place, goal))
+        if (canGoTo(song, place, goal))
             song.effectGoals[static_cast<std::size_t>(place)] = goal;
     }
 }

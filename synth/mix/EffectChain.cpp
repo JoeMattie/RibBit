@@ -20,21 +20,6 @@ StereoBlock twoSides(std::vector<float>& samples, int frames)
     return StereoBlock{all.first(half), all.last(half)}.part(0, frames);
 }
 
-/// What goes through a place is the first track here. Nothing goes through on any other one, so those have no samples.
-TrackBlocks onFirstTrack(StereoBlock sound)
-{
-    TrackBlocks tracks;
-    tracks.front() = sound;
-    return tracks;
-}
-
-std::array<HeardValue, trackCount> allOfFirstTrack()
-{
-    std::array<HeardValue, trackCount> amounts;
-    amounts.front() = {1};
-    return amounts;
-}
-
 } // namespace
 
 EffectChain::EffectChain(double sampleRateToUse, int mostFrames, float zeroDecibelsToUse, Rack rack)
@@ -77,8 +62,7 @@ int EffectChain::framesLateAfter(const HeardEffect& effect) const
 {
     if (std::holds_alternative<HeardMaximizer>(effect))
         return MaximizerEffect::delayFrames(sampleRate);
-    const bool goesHigher = std::holds_alternative<HeardTubeDrive>(effect) || std::holds_alternative<HeardFuzz>(effect);
-    return goesHigher && isSwitchedOn(effect) ? HigherRate::framesLate : 0;
+    return goesHigher(effect) && isSwitchedOn(effect) ? HigherRate::framesLate : 0;
 }
 
 void EffectChain::letThrough(StereoBlock sound,
