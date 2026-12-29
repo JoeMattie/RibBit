@@ -914,7 +914,7 @@ TEST_CASE("the screen of the EQ is orange below its curve and dark above, and bl
         return red / (part.getWidth() * part.getHeight());
     };
     const auto middle = screen.getCentre();
-    const auto above = middle.translated(0, -21), inHill = middle.translated(0, -9), atSide = inHill.translated(-52, 0);
+    const auto above = middle.translated(12, -21), inHill = middle.translated(0, -9), atSide = inHill.translated(-52, 0);
     CHECK(redAt(inHill) > 110);
     CHECK(redAt(middle.translated(0, 18)) > 110);
     CHECK(redAt(above) < 60);

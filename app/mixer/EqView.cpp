@@ -1,24 +1,10 @@
 #include "EqView.h"
-#include "EqSettings.h"
 
 namespace iconsequence::mixer {
 
-// What the point of a band stands for.
-static LargeView::Settings settingsOf(int band)
-{
-    const auto& [type, frequency, gain, q, slope, shift] = eqBandSettings()[static_cast<size_t>(band)];
-    return {type.id, frequency.id, gain.id, q.id, slope.id, shift.id};
-}
-
 EqView::EqView(AppContext& context) : tones(context)
 {
-    curve.onTouch = [this](int band) { onChooseBand(band); };
-    curve.onGrab = [this](int band) { onGrab(settingsOf(band)); };
-    curve.onMove = [this](int band, const Eq& eq) { onMove(settingsOf(band), eq); };
-    curve.onTakeBack = [this] { onTakeBack(); };
-    curve.onLetGo = [this] { onLetGo(); };
-    curve.onRightClick = [this](int band) { onTakeOutOfNote(settingsOf(band)); };
-    curve.beforeMove = [this] { beforePress(); };
+    connect(curve, *this);
     curve.setSampleRate(tones.sampleRate());
     tones.onNewDevice = [this] {
         curve.setSampleRate(tones.sampleRate());
@@ -52,10 +38,7 @@ void EqView::show(const Effect& effect)
 // A point has the edge when the note changes anything of its band.
 void EqView::showWhatIsInNote()
 {
-    EqCurve::Bands inNote{};
-    for (int band = 0; band < Eq::bandCount; ++band)
-        inNote[static_cast<size_t>(band)] = std::ranges::any_of(settingsOf(band), isInNote);
-    curve.showInNote(inNote);
+    curve.showInNote(bandsInNote(*this));
 }
 
 void EqView::forgetInput()

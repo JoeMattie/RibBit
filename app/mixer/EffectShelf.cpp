@@ -111,11 +111,13 @@ void EffectShelf::add(EffectCard& card)
         control.setViewportIgnoreDragFlag(true); // A press there is not for the shelf.
         control.addKeyListener(this);
     });
+    const auto takeWheelOverControl = [this](const auto& event, const auto& wheel) {
+        constexpr bool isOverSlider = true;
+        return takeWheel(event, wheel, isOverSlider);
+    };
     for (auto* slider : card.allSliders())
-        slider->isWheelTaken = [this](const auto& event, const auto& wheel) {
-            constexpr bool isOverSlider = true;
-            return takeWheel(event, wheel, isOverSlider);
-        };
+        slider->isWheelTaken = takeWheelOverControl;
+    card.points().picture().isWheelTaken = takeWheelOverControl;
 }
 
 std::optional<size_t> EffectShelf::onlyChange(const AllEffects& now) const

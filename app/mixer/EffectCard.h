@@ -4,6 +4,7 @@
 #include "ListOfKinds.h"
 #include "pedals/EditButton.h"
 #include "pedals/FootSwitch.h"
+#include "pedals/PointsOnBoard.h"
 
 namespace iconsequence::mixer {
 
@@ -11,7 +12,8 @@ namespace iconsequence::mixer {
 //
 // An effect that has a large view has the button Edit. On a pedal, Edit is a hatch and the glass does the same. Both
 // open and close the view, and show that it is open. When an automation note changes a band that the pedal does not
-// show, Edit has the edge for that.
+// show, Edit has the edge for that. On an EQ, the frog takes the part of the glass, because the mouse can take the point
+// of each band on the screen.
 class EffectCard final : public juce::Component, public juce::SettableTooltipClient {
 public:
     explicit EffectCard(int place); // As in PlaceOfEffect.h.
@@ -64,9 +66,10 @@ public:
     std::vector<BoxOfSetting> boxes() const;
     std::vector<SliderBox*> allSliders() const; // Also those that choose a band.
     std::vector<ButtonOfSetting> rackButtons();
+    PointsOnBoard& points() { return pointsOfBands; } // They have no parent while no EQ is here, or it is off.
 
     std::function<void(const Effect&)> onReplace; // Something was put in or taken out.
-    std::function<void()> onEdit;                 // Edit or the glass was pressed, to open or close the large view.
+    std::function<void()> onEdit;                 // Edit, the glass or the frog, to open or close the large view.
     std::function<bool()> onRightClickEdit;       // Only while Edit has the edge. Says whether there was something.
     std::function<void()> beforePress;            // For a last call of show().
     std::function<void(int band)> onChooseBand;   // By a hand on the slider for it.
@@ -95,6 +98,7 @@ private:
     bool isEmpty() const { return kindOf(shown) == nullptr; }
     bool hasLargeView() const { return !isEmpty() && kindOf(shown)->makeLargeView != nullptr; }
     void changeKind();
+    void showOrTakeAway(juce::Component&, bool isHere);
     void explain();
     void nameEdit();
     Title wholeTitle() const;
@@ -114,6 +118,7 @@ private:
     bool isEditInNote = false;
     EditButton edit;
     GlassButton glass;
+    PointsOnBoard pointsOfBands;
     RemoveButton takeOut;
     PlusButton plus;
     ListOfKinds list;

@@ -483,7 +483,7 @@ TEST_CASE("each place of each song keeps its band, also when the Mixer closes, a
     CHECK(bandInView(rig) == 1);
 }
 
-TEST_CASE("the large view leaves the pedal as it is, but for Edit and the edge of its glass")
+TEST_CASE("the large view leaves the pedal as it is, but for Edit and the edge around its frog")
 {
     EqRig rig;
     rig.change(mixedEq());
