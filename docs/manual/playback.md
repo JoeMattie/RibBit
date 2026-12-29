@@ -4,13 +4,13 @@ This page covers playback, looping, jumping to a pattern or step, tempo, shuffle
 
 ## Start and stop playback
 
-1. Click **To start** in the first row of the left shelf to rewind to the beginning.
+1. Click **To start** in the first row of the left shelf to go to the beginning, or to the end while the song plays backwards.
 2. Click **Play** in the same first row of the left shelf.
 3. Click **Stop**, which replaces **Play** while the song runs.
 
 The space bar toggles play and stop too, including while the **Mixer**, Synth panel, **Settings**, or **About** is open. While the **Mixer** covers the Note Grid, the buttons and keys that change or select notes are off, and piano keys sound but write nothing. Undo, Redo and a recording go on.
 
-When **½ Speed** is on, the button says **Play ½** while stopped and **Stop ½** while playing. **Play** starts from step 1 of the column on screen when **From start** is on behind **Options**. **From start** is on at first. With **From start** off, **Play** carries on from where you stopped. It plays the step that was playing when you stopped from its beginning. Earlier notes do not restart. After you choose another pattern, **Play** starts at step 1 of that pattern. After **To start**, it starts at the beginning of the song.
+When **½ Speed** is on, the button says **Play ½** while stopped and **Stop ½** while playing. **Play** starts from step 1 of the column on screen when **From start** is on behind **Options**. **From start** is on at first. With **From start** off, **Play** carries on from where you stopped. It plays the step that was playing when you stopped from its beginning. Earlier notes do not restart. After you choose another pattern, **Play** starts at step 1 of that pattern. After **To start**, it starts at the beginning of the song, or at the end while the song plays backwards.
 
 Stop lets sounding notes fade out with their own **Release**. A new **Play** cuts off the previous sound and starts from the chosen step.
 
@@ -59,9 +59,9 @@ While half speed is on, **Play** says **Play ½** and **Stop** says **Stop ½**,
 
 **Reverse** is in the instrument row, between **½ Speed** and **Edit**. Click it to play the song from right to left, with each note sounding as usual. Click it again at any moment to play forwards. The song turns around where the playhead is.
 
-A note begins at the right edge of its step and sounds until the playhead comes to the next note or **Stop note**. The triangle of **Play** points to the left while **Reverse** is on. **Play** then begins at the end of the pattern where it normally begins at its start. With the playhead on the first step of the song, it begins at the end of the song.
+A note begins at the right edge of its step and sounds until the playhead comes to the next note or **Stop note**. The triangle of **Play** points to the left while **Reverse** is on. **Play** then begins at the end of the pattern where it normally begins at its start. With the playhead on the first step of the song, it begins at the end of the song. While the song plays backwards, **To start** goes to the end of the song, or of what **Loop** repeats, and plays on from there. Before, the first step sounded for a moment.
 
-**Reverse** works together with **½ Speed**, in loops and groups, and in both songs, **A** and **B**. It stays on when you open another song, and it is off each time you start RibBit. Playing backwards changes nothing in the song, and exported files always play forwards. The **Pumper** runs backwards too, with its lowest point where the note on the beat begins. The **Tremolo** is loud where the first note of each wave begins, in both directions. **Record** also works with **Reverse**; see [Record notes while the song plays](recording.md#record-backwards-with-reverse).
+**Reverse** works together with **½ Speed**, in loops and groups, and in both songs, **A** and **B**. It stays on when you open another song, and it is off each time you start RibBit. Playing backwards changes nothing in the song, and exported files always play forwards. **Dolphin Jumper** (Pumper) runs backwards too, with its lowest point where the note on the beat begins. **Milkshake** (Tremolo) is loud where the first note of each wave begins, in both directions. **Record** also works with **Reverse**; see [Record notes while the song plays](recording.md#record-backwards-with-reverse).
 
 ## Choose the playhead style
 
