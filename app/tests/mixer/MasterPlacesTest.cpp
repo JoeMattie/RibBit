@@ -600,7 +600,7 @@ TEST_CASE("a Fuzz can stand on Master, and Master 4 Fuzz has room on its pedal")
     rig.setting(4, "Fuzz Fuzz").setValue(75, juce::sendNotificationSync);
     rig.settle();
     CHECK(rig.effect(4) == Effect{Fuzz{.fuzz = FuzzAmount{75}}});
-    CHECK(placeInStrip(rig, "Show Master 4 Fuzz").isVisible());
+    CHECK(placeInStrip(rig, "Show Master 4 16-Bit Master (Fuzz)").isVisible());
 
     const auto design = mixer::consoleFuzz();
     const auto widthOf = juce::GlyphArrangement::getStringWidth;
