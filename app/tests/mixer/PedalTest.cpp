@@ -1448,6 +1448,15 @@ TEST_CASE("the needle and the settings of a reverb do not draw all of its sea ag
     rig.card().setCachedComponentImage(nullptr);
 }
 
+TEST_CASE("the tooltip on the dial of an amp begins with its place and kind, which the pedal does not show")
+{
+    NeedleRig rig{Amp{}};
+    const auto dial = mixer::grandTouringAmp()->gauge.getCentre();
+    CHECK(rig.card().getComponentAt(dial) == &rig.card()); // So the pointer finds it.
+    CHECK(rig.card().getTooltip() == "FX 1 Amp. Tracks go through this effect");
+    CHECK(rig.card().getTitle() == "FX 1");
+}
+
 TEST_CASE("the needle and the settings of an amp draw only their own part of the pedal again")
 {
     NeedleRig rig{Amp{}};

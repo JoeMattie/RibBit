@@ -367,6 +367,7 @@ TEST_CASE("an Amp can stand on Master, and the strip says so, because its pedal 
     CHECK(rig.effect(4) == Effect{Amp{.gain = AmpGain{75}}});
     CHECK(placeInStrip(rig, "Show Master 4 Amp").isVisible());
     CHECK(mixer::grandTouringAmp()->place.isEmpty());
+    CHECK(rig.card("Master 4").getTooltip() == "Master 4 Amp. The whole song goes through this effect");
 }
 
 TEST_CASE("a Gate can stand on Master, and no text of it speaks only of a track")
