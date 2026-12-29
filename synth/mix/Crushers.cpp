@@ -69,13 +69,23 @@ CrusherRates::CrusherRates(double sampleRateToUse)
     , framesOfRest(static_cast<int>(restSeconds * sampleRateToUse))
     , louderLasts(static_cast<float>(std::exp(-1 / (secondsUntilQuieter * sampleRateToUse))))
     , stillStep(static_cast<float>(1 - std::exp(-2 * std::numbers::pi * letOutAbove / sampleRateToUse)))
+    , jumps(&allJumps())
 {
-    const auto shape = shapeOfJump<samplesOfJump * placesInSample>(samplesOfJump);
-    for (std::size_t place = 0; place <= placesInSample; ++place)
-        for (std::size_t sample = 0; sample < samplesOfJump; ++sample) {
-            const double plain = sample >= samplesOfJump / 2 ? 1 : 0;
-            jumps[place][sample] = static_cast<float>(shape[sample * placesInSample + place] - plain);
-        }
+}
+
+const CrusherRates::Jumps& CrusherRates::allJumps()
+{
+    static const Jumps all = [] {
+        const auto shape = shapeOfJump<samplesOfJump * placesInSample>(samplesOfJump);
+        Jumps made;
+        for (std::size_t place = 0; place <= placesInSample; ++place)
+            for (std::size_t sample = 0; sample < samplesOfJump; ++sample) {
+                const double plain = sample >= samplesOfJump / 2 ? 1 : 0;
+                made[place][sample] = static_cast<float>(shape[sample * placesInSample + place] - plain);
+            }
+        return made;
+    }();
+    return all;
 }
 
 CrusherRates::Jump CrusherRates::jumpAt(float early) const
@@ -83,9 +93,11 @@ CrusherRates::Jump CrusherRates::jumpAt(float early) const
     const float place = early * static_cast<float>(placesInSample);
     const std::size_t before = std::min(static_cast<std::size_t>(place), placesInSample - 1);
     const float way = place - static_cast<float>(before);
+    const Jump& earlier = (*jumps)[before];
+    const Jump& later = (*jumps)[before + 1];
     Jump jump;
     for (std::size_t sample = 0; sample < samplesOfJump; ++sample)
-        jump[sample] = jumps[before][sample] + way * (jumps[before + 1][sample] - jumps[before][sample]);
+        jump[sample] = earlier[sample] + way * (later[sample] - earlier[sample]);
     return jump;
 }
 
