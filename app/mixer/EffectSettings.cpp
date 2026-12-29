@@ -450,7 +450,8 @@ EffectKind tremolo()
                                        percent)}},
             {{setting<&Tremolo::stereo>("stereo", "Stereo",
                                         "How much later the right side comes. At 0% both sides move together, at 100% "
-                                        "one side is loud when the other is quiet",
+                                        "one side is loud when the other is quiet. Above 50%, a hard Shape cuts off "
+                                        "the beginning of a note on the right",
                                         percent)}},
         },
         "Tracks go through this effect"};
