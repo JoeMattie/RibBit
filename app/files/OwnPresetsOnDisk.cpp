@@ -187,7 +187,7 @@ public:
         : disk(usedDisk),
           usual(placesOf(folders, place)),
           levelsBelowHome(place.levelsBelowHome),
-          inChosen(pathTo(place.inChosen)),
+          inChosen(iconsequence::pathOf(place.inChosen.toStdString())),
           places(usual),
           hasHome(folders.home != juce::File{}),
           rules(std::move(soundRules)),
