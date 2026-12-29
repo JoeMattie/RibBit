@@ -46,6 +46,12 @@ public:
 
     void forgetInput() override { points.forgetInput(); }
 
+    void showHeldBack(float share) override
+    {
+        if constexpr (requires { points.showHeldBack(share); })
+            points.showHeldBack(share);
+    }
+
     void moveWithSound() override
     {
         const auto step = secondsOfStep(context);

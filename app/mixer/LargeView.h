@@ -21,6 +21,7 @@ public:
     virtual void close() = 0;             // A drag ends as well.
     virtual void show(const Effect&) = 0; // Always of the kind that the view belongs to.
     virtual void moveWithSound() = 0;     // Called for each picture while it is open.
+    virtual void showHeldBack(float) {}   // Before that: the share that Duck takes away from a delay at this moment.
 
     // For an effect with several bands. The pedal and the picture always show the same one.
     virtual void chooseBand(int) {}
