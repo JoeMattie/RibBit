@@ -82,7 +82,7 @@ TEST_CASE("the controls stand in two rows, in their order, with room between the
         }
     };
     checkRow({"Record", "Select track", "Select all", "Dragging moves notes and patterns", "Velocity", "Glide",
-              "Automation", "Volume", "Mixer"});
+              "Automation", "Playback Volume", "Mixer"});
     checkRow({"Cut", "Copy", "Paste", "Options", "Shuffle %", "Slower", "Faster", "Tempo", "Mixer"});
     CHECK(placeOf("Cut").getY() >= placeOf("Glide").getBottom());
 
@@ -93,8 +93,9 @@ TEST_CASE("the controls stand in two rows, in their order, with room between the
     const auto areas = layout::areaBounds();
     CHECK(placeOf("Cut").getX() + areas.controls.getX() == 389);
 
-    CHECK(find<juce::Component>(rig.area, "Volume number").getBounds() ==
-          find<juce::Component>(rig.area, "Velocity number").getBounds());
+    const auto& fader = find<juce::Component>(rig.area, "Playback Volume");
+    CHECK(rig.area.getLocalArea(&fader, fader.getLocalBounds()).getX() == placeOf("Tempo").getX());
+    CHECK(fader.getY() == find<juce::Component>(rig.area, "Velocity number").getY());
     CHECK(placeOf("Dragging moves notes and patterns").getRight() == placeOf("Options").getRight());
     CHECK(between("Options", "Shuffle %").getWidth() >= look::size::gap);
     CHECK(between("Shuffle %", "Slower").getWidth() >= look::size::gap);
@@ -149,7 +150,7 @@ struct MessageRig : ControlsRig {
     const juce::Component& glide = find(area, "Glide");
     const juce::Component& automation = find(area, "Automation");
     const juce::Component& tempo = boxOf("Tempo");
-    const juce::Component& volume = boxOf("Volume");
+    const juce::Component& volume = boxOf("Playback Volume");
     const juce::Component& cut = find(area, "Cut");
     const juce::Component& shuffle = boxOf("Shuffle %");
     const juce::Component& faster = find(area, "Faster");

@@ -564,7 +564,7 @@ TEST_CASE("Tab and a screen reader go through the left shelf row by row, and the
     rig.app.workspace.copy(); // Now none of the buttons is grey.
     rig.settle();
 
-    const juce::StringArray numbers{"Velocity number", "Volume number", "Shuffle % number", "Tempo number"};
+    const juce::StringArray numbers{"Velocity number", "Shuffle % number", "Tempo number"};
     const juce::StringArray shelf{"Back to start", "Play", "Loop", "Undo", "Redo",
                                   "Clear", "Clone notes", "Clone notes to the right", "Step back", "Step forward",
                                   "Rotate left", "Rotate right", "Select between two slots", "Pattern break",
@@ -575,7 +575,7 @@ TEST_CASE("Tab and a screen reader go through the left shelf row by row, and the
                                   "Transpose down 3 semitones", "Transpose down 5 semitones",
                                   "Transpose down an octave"};
     const juce::StringArray upperRow{"Record", "Select track", "Select all", "Dragging moves notes and patterns",
-                                     "Velocity number", "Glide", "Automation", "Volume number", "Mixer"};
+                                     "Velocity number", "Glide", "Automation", "Playback Volume", "Mixer"};
     const juce::StringArray lowerRow{"Cut", "Copy", "Paste", "Options", "Shuffle % number", "Slower", "Faster",
                                      "Tempo number"};
     juce::StringArray order{shelf};
