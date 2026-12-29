@@ -67,6 +67,8 @@ private:
     VolumeControl* stripOf(Rack); // Null for FX 1 to 8.
     juce::Rectangle<int> columnOf(Rack); // As high as the outlines.
     juce::Rectangle<int> headingOf(Rack);
+    // Of its effect, in the column of FX 1 to 8. Empty for one of these, because its place stands there itself.
+    juce::Rectangle<int> nameBesidePicture() const;
     std::optional<Rack> rackAt(juce::Point<int>);
     void drawOutline(juce::Graphics&, int row) const;
     void placeHeadings();
