@@ -1,4 +1,5 @@
 #include "synth/mix/EqEffect.h"
+#include "synth/mix/Headroom.h"
 
 #include "tests/support/AllocationCount.h"
 
@@ -832,6 +833,8 @@ TEST_CASE("blocks of any size give the same sound, also while everything changes
                 one.frequency.slides = dice() % 2 == 0;
                 one.shift = {static_cast<float>(dice() % 201) / 100 - 1};
                 one.part = allParts[dice() % allParts.size()];
+                one.threshold = {dice() % 3 == 0 ? static_cast<float>(eqThresholdOff)
+                                                 : static_cast<float>(dice() % 61) - 60.0f};
             }
             Amounts amounts{};
             const bool isUsed = dice() % 3 != 0;
@@ -1022,4 +1025,137 @@ TEST_CASE("switching between Stereo, Middle and Sides does not click and settles
             CHECK(furthest < 0.0001f);
             CHECK(levelOfHighs(one) < -75);
         }
+}
+
+TEST_CASE("Threshold rests at 0 dB while quiet and reaches full Gain 12 dB above Threshold")
+{
+    HeardEqBand shelf = band(Type::highShelf, 5000, -6, 0.7f);
+    shelf.threshold = {-30.0f};
+    const HeardEq eq = withBand(4, shelf);
+
+    const auto changeAtLevelDb = [&](double levelDb) {
+        const double amp = fullLevel * std::pow(10.0, levelDb / 20.0);
+        Tracks tracks(0.3);
+        fillWithTone(tracks.blocks()[0], 10000, sampleRate, amp);
+        const double before = level(tracks.left(0).last(4800));
+        EqEffect effect(sampleRate);
+        run(effect, tracks, eq);
+        return level(tracks.left(0).last(4800)) - before;
+    };
+    const double fullGain = EqResponse(withBand(4, band(Type::highShelf, 5000, -6, 0.7f)), sampleRate).gainAt(10000);
+    CHECK(std::abs(changeAtLevelDb(-40.0)) < 0.05);          // Quiet: rests at 0 dB.
+    CHECK(changeAtLevelDb(-24.0) < -2.0);                    // 6 dB over Threshold: halfway.
+    CHECK(changeAtLevelDb(-24.0) > -4.5);
+    CHECK(std::abs(changeAtLevelDb(-12.0) - fullGain) < 0.2); // > 12 dB over Threshold: full Gain.
+}
+
+TEST_CASE("Threshold listens only to its own band, and all tracks in the place count together")
+{
+    HeardEqBand highBand = band(Type::highShelf, 6000, -12, 0.7f);
+    highBand.threshold = {-30.0f};
+    const HeardEq eq = withBand(4, highBand);
+
+    // A loud low tone does NOT trigger a high-shelf Threshold, so a quiet high tone stays untouched.
+    Tracks onlyLowLoud(0.3);
+    for (std::size_t frame = 0; frame < onlyLowLoud.left(0).size(); ++frame) {
+        const double t = static_cast<double>(frame) / sampleRate;
+        const float low = static_cast<float>(fullLevel * std::sin(2 * std::numbers::pi * 100 * t));
+        const float quietHigh = static_cast<float>(fullLevel * 0.005 * std::sin(2 * std::numbers::pi * 12000 * t));
+        onlyLowLoud.blocks()[0].left[frame] = onlyLowLoud.blocks()[0].right[frame] = low;
+        onlyLowLoud.blocks()[1].left[frame] = onlyLowLoud.blocks()[1].right[frame] = quietHigh;
+    }
+    const double quietHighBefore = level(onlyLowLoud.left(1).last(4800));
+    EqEffect first(sampleRate);
+    run(first, onlyLowLoud, eq);
+    CHECK(std::abs(level(onlyLowLoud.left(1).last(4800)) - quietHighBefore) < 0.2);
+
+    // A loud high tone on track 0 triggers the high-shelf Threshold and ducks the quiet high tone on track 1 too.
+    Tracks highLoudOnOtherTrack(0.3);
+    for (std::size_t frame = 0; frame < highLoudOnOtherTrack.left(0).size(); ++frame) {
+        const double t = static_cast<double>(frame) / sampleRate;
+        const float loudHigh = static_cast<float>(fullLevel * std::sin(2 * std::numbers::pi * 12000 * t));
+        const float quietHigh = static_cast<float>(fullLevel * 0.005 * std::sin(2 * std::numbers::pi * 12000 * t));
+        highLoudOnOtherTrack.blocks()[0].left[frame] = highLoudOnOtherTrack.blocks()[0].right[frame] = loudHigh;
+        highLoudOnOtherTrack.blocks()[1].left[frame] = highLoudOnOtherTrack.blocks()[1].right[frame] = quietHigh;
+    }
+    EqEffect second(sampleRate);
+    run(second, highLoudOnOtherTrack, eq);
+    CHECK(level(highLoudOnOtherTrack.left(1).last(4800)) < quietHighBefore - 10.0);
+}
+
+TEST_CASE("Threshold on Sides listens to Sides, so a loud mono sound does not trigger it")
+{
+    HeardEqBand sidesBell = band(Type::bell, 1000, -12, 1.5f);
+    sidesBell.part = Part::sides;
+    sidesBell.threshold = {-30.0f};
+    const HeardEq eq = withBand(2, sidesBell);
+
+    // Loud mono + tiny side: Sides is below -30 dB, so the tiny side stays untouched.
+    Tracks tracks(0.3);
+    for (std::size_t frame = 0; frame < tracks.left(0).size(); ++frame) {
+        const double t = static_cast<double>(frame) / sampleRate;
+        const float mid = static_cast<float>(fullLevel * std::sin(2 * std::numbers::pi * 1000 * t));
+        const float side = static_cast<float>(fullLevel * 0.005 * std::cos(2 * std::numbers::pi * 1000 * t));
+        tracks.blocks()[0].left[frame] = mid + side;
+        tracks.blocks()[0].right[frame] = mid - side;
+    }
+    const auto sideLevel = [](const StereoBlock& block) {
+        std::vector<float> side;
+        for (std::size_t frame = 9600; frame < block.left.size(); ++frame)
+            side.push_back(0.5f * (block.left[frame] - block.right[frame]));
+        return level(side);
+    };
+    const double before = sideLevel(tracks.blocks()[0]);
+    EqEffect effect(sampleRate);
+    run(effect, tracks, eq);
+    CHECK(std::abs(sideLevel(tracks.blocks()[0]) - before) < 0.2);
+}
+
+TEST_CASE("Threshold goes down on a loud hit and comes back up when it ends, and does not click")
+{
+    HeardEqBand shelf = band(Type::highShelf, 5000, -6, 0.7f);
+    shelf.threshold = {-30.0f};
+    const HeardEq eq = withBand(4, shelf);
+
+    Tracks tracks(1.2);
+    // Quiet high tone throughout, with a loud burst in the middle (0.2s .. 0.35s).
+    for (std::size_t frame = 0; frame < tracks.left(0).size(); ++frame) {
+        const double t = static_cast<double>(frame) / sampleRate;
+        const double amp = (frame >= 9600 && frame < 16800) ? fullLevel * 0.5 : fullLevel * 0.005;
+        tracks.blocks()[0].left[frame] = tracks.blocks()[0].right[frame]
+            = static_cast<float>(amp * std::sin(2 * std::numbers::pi * 10000 * t));
+    }
+    const double quietBefore = level(tracks.left(0).subspan(2400, 4800));
+    const double loudBefore = level(tracks.left(0).subspan(12000, 3600));
+    EqEffect effect(sampleRate);
+    run(effect, tracks, eq);
+    CHECK(std::abs(level(tracks.left(0).subspan(2400, 4800)) - quietBefore) < 0.1); // Before burst: 0 dB.
+    CHECK(level(tracks.left(0).subspan(12000, 3600)) < loudBefore - 5.0);           // During burst: -6 dB.
+    CHECK(std::abs(level(tracks.left(0).last(4800)) - quietBefore) < 0.2);          // After release: back to 0 dB.
+}
+
+TEST_CASE("a band with Threshold comes to rest after silence, and takes no memory on the sound thread")
+{
+    HeardEqBand bell = band(Type::bell, 1000, 12, 1.5f);
+    bell.threshold = {-30.0f};
+    const HeardEq eq = withBand(2, bell);
+    const Amounts amounts = allTracks(full);
+    EqEffect effect(sampleRate);
+    Tracks sound(0.2), quiet(2.0);
+    fillWithTone(sound.blocks()[0], 1000, sampleRate, fullLevel);
+    const auto processAll = [&](Tracks& tracks) {
+        for (int done = 0; done < tracks.frames; done += 480) {
+            effect.follow(eq, amounts);
+            effect.letThrough(tracks.part(done, std::min(480, tracks.frames - done)));
+        }
+    };
+    const std::size_t before = allocationsOnThisThread();
+    processAll(sound);
+    const bool restingDuringSound = effect.isAtRest();
+    processAll(quiet);
+    const bool restingAfterSilence = effect.isAtRest();
+    const std::size_t after = allocationsOnThisThread();
+    CHECK_FALSE(restingDuringSound);
+    CHECK(restingAfterSilence);
+    CHECK(after == before);
 }

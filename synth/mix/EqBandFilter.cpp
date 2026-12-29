@@ -1,7 +1,9 @@
 #include "synth/mix/EqBandFilter.h"
+#include "synth/mix/Headroom.h"
 
 #include <algorithm>
 #include <cmath>
+#include <numbers>
 #include <tuple>
 #include <utility>
 
@@ -14,6 +16,8 @@ constexpr int stepsOfSlide = framesPerSlide / static_cast<int>(EqBandFilter::fra
 
 constexpr float silence = 1e-5f; // -100 dB.
 constexpr float mostKept = 1e6f; ///< No sound gets there.
+constexpr float thresholdRangeDecibels = 12.0f; ///< Full Gain is reached this far above Threshold.
+constexpr float reactionSnap = 1e-4f;
 
 /// Automation works its values out, and none of them may break the filter. NaN counts as the lowest one.
 HeardValue heldWithin(HeardValue value, float lowest, float highest)
@@ -26,6 +30,9 @@ HeardEqBand heldWithin(const HeardEqBand& band)
 {
     const auto part = band.part == EqBand::Part::middle || band.part == EqBand::Part::sides ? band.part
                                                                                             : EqBand::Part::stereo;
+    const HeardValue threshold = hasThreshold(band.type) && band.threshold.now >= static_cast<float>(EqThreshold::lowest)
+        ? heldWithin(band.threshold, EqThreshold::lowest, EqThreshold::highest)
+        : HeardValue{static_cast<float>(eqThresholdOff)};
     return {.type = band.type,
         .frequency = heldWithin(band.frequency, EqFrequency::lowest, EqFrequency::highest),
         .gain = heldWithin(band.gain, EqGain::lowest / 2.0f, EqGain::highest / 2.0f),
@@ -33,7 +40,21 @@ HeardEqBand heldWithin(const HeardEqBand& band)
         // What nobody hears sets nothing in motion.
         .slope = hasSlope(band.type) ? band.slope : EqBand::Slope::of12,
         .shift = hasShift(band.type) ? heldWithin(band.shift, -1, 1) : HeardValue{},
-        .part = part};
+        .part = part,
+        .threshold = threshold};
+}
+
+EqCoefficients designDetector(EqBand::Type type, double hertz, double q, double sampleRate)
+{
+    if (type == EqBand::Type::lowShelf)
+        return designFilter(EqBand::Type::lowPass, hertz, 0, std::numbers::sqrt2 / 2, sampleRate);
+    if (type == EqBand::Type::highShelf)
+        return designFilter(EqBand::Type::highPass, hertz, 0, std::numbers::sqrt2 / 2, sampleRate);
+    // Bell: a single unit-gain band-pass around the band's frequency with its Q.
+    const double clamped = std::min(hertz, 0.46 * sampleRate);
+    const double g = std::tan(std::numbers::pi * clamped / sampleRate);
+    const double k = 1.0 / q;
+    return {static_cast<float>(g), static_cast<float>(k), 0.0f, static_cast<float>(k), 0.0f};
 }
 
 float middleTargetOf(EqBand::Part part)
@@ -84,12 +105,20 @@ float mostLiftOf(const HeardEqBand& band)
 // SVF" (Cytomic, 2013), written here from its formulas. It stays stable however fast its settings move.
 
 EqBandFilter::EqBandFilter(int bandNumber, double sampleRateToUse)
+    : EqBandFilter(bandNumber, sampleRateToUse, fullLevel)
+{
+}
+
+EqBandFilter::EqBandFilter(int bandNumber, double sampleRateToUse, float levelOfZero)
     : sampleRate(sampleRateToUse)
     , stepsOfMove(std::max(1, static_cast<int>(moveSeconds * sampleRateToUse / framesInStep)))
+    , loudness(sampleRateToUse, levelOfZero)
 {
     change.jumpTo(1);
     middleShare.jumpTo(1);
     sidesShare.jumpTo(1);
+    threshold.jumpTo(0);
+    updateEnvelopeSpeed(1000);
     follow(asHeard(Eq{}).bands[static_cast<std::size_t>(bandNumber)], true);
 }
 
@@ -99,6 +128,7 @@ void EqBandFilter::follow(const HeardEqBand& asked, bool atOnce)
     if (wanted != settings) {
         const bool isUnheard = settings.type == EqBand::Type::off && change.isStill(); // So nobody can hear a jump.
         const bool partIsUnheard = countNow == 0 && !changesSound();
+        const bool hadThreshold = isThresholdOn();
         const bool areOtherFilters = wanted.type != settings.type || wanted.slope != settings.slope;
         if (areOtherFilters) {
             countBeforeChange = filtersInUse();
@@ -131,6 +161,21 @@ void EqBandFilter::follow(const HeardEqBand& asked, bool atOnce)
         };
         goPart(middleShare, beginMiddle, endMiddle, middleTargetOf(wanted.part));
         goPart(sidesShare, beginSides, endSides, sidesTargetOf(wanted.part));
+        const bool isQuiet = partIsUnheard || (isSilent() && loudness.isNothing());
+        if (isThresholdOn()) {
+            if (isQuiet || !hadThreshold) {
+                threshold.jumpTo(wanted.threshold.now);
+                beginThreshold = endThreshold = wanted.threshold.now;
+            }
+            else if (wanted.threshold.slides)
+                threshold.followTo(wanted.threshold.now, stepsOfSlide);
+            else
+                threshold.moveTo(wanted.threshold.now, stepsOfMove);
+            if (isQuiet)
+                reaction = 0;
+        }
+        else if (isQuiet)
+            reaction = 1;
         if (areOtherFilters)
             tuneThoseThatComeIn();
     }
@@ -143,23 +188,48 @@ bool EqBandFilter::isStill() const
     return tuning.isStill() && gain.isStill() && width.isStill() && shift.isStill() && change.isStill();
 }
 
+bool EqBandFilter::isThresholdOn() const
+{
+    return hasThreshold(settings.type) && settings.threshold.now >= static_cast<float>(EqThreshold::lowest);
+}
+
 void EqBandFilter::arrive()
 {
+    const bool wantThreshold = isThresholdOn();
     const bool partIsThere = middleShare.isStill() && sidesShare.isStill() && beginMiddle == middleShare.now()
         && endMiddle == middleShare.now() && beginSides == sidesShare.now() && endSides == sidesShare.now()
         && inMidSide == (settings.part != EqBand::Part::stereo);
-    if (!moves && isStill() && partIsThere)
+    const bool thresholdIsThere = threshold.isStill() && beginThreshold == threshold.now()
+        && endThreshold == threshold.now() && thresholdOnNow == wantThreshold && detectorPartNow == settings.part
+        && (wantThreshold ? (!loudness.isNothing() || reaction == 0.0f) : reaction == 1.0f);
+    if (!moves && isStill() && partIsThere && thresholdIsThere)
         return;
-    for (SmoothGain* value : {&tuning, &gain, &width, &shift, &change, &middleShare, &sidesShare})
+    for (SmoothGain* value : {&tuning, &gain, &width, &shift, &change, &middleShare, &sidesShare, &threshold})
         value->arrive();
     beginMiddle = endMiddle = middleShare.now();
     beginSides = endSides = sidesShare.now();
+    beginThreshold = endThreshold = threshold.now();
+    thresholdOnNow = wantThreshold;
+    detectorPartNow = settings.part;
+    if (!thresholdOnNow)
+        reaction = 1;
+    else if (loudness.isNothing())
+        reaction = 0;
     setMidSide(settings.part != EqBand::Part::stereo);
     goTo(design(tuning.now(), gain.now(), width.now(), shift.now()), 1);
     for (Filter& filter : filters)
         filter.begin = filter.end;
     moves = wasCut = false;
     countNow = changesSound() ? filtersInUse() : 0;
+    listensNow = countNow > 0 && (thresholdOnNow || reaction < 1.0f);
+    if (listensNow) {
+        const double hertz = std::exp2(tuning.now());
+        detectorFilter = designDetector(settings.type, hertz, std::exp2(width.now()), sampleRate);
+        updateEnvelopeSpeed(hertz);
+        detectorReady = true;
+    }
+    else
+        forgetDetector();
 }
 
 /// A band that is off leaves every sound as it is. At 0 dB, a bell and a shelf do too, wherever they stand.
@@ -231,6 +301,23 @@ void EqBandFilter::setMidSide(bool want)
     inMidSide = want;
 }
 
+void EqBandFilter::updateEnvelopeSpeed(double hertz)
+{
+    const double slower = std::clamp(250.0 / std::max(hertz, 20.0), 1.0, 6.0);
+    const double attackMs = std::min(5.0 * slower, 30.0);
+    const double releaseMs = std::min(150.0 * slower, 350.0);
+    attackStep = 1.0f - static_cast<float>(std::exp(-1000.0 / (attackMs * sampleRate)));
+    releaseRest = static_cast<float>(std::exp(-1000.0 / (releaseMs * sampleRate)));
+}
+
+void EqBandFilter::forgetDetector()
+{
+    loudness.forget();
+    detectorFirst.fill(0);
+    detectorSecond.fill(0);
+    detectorReady = false;
+}
+
 void EqBandFilter::cutStep(std::size_t frames)
 {
     const float share = static_cast<float>(frames) / static_cast<float>(framesInStep);
@@ -243,6 +330,8 @@ void EqBandFilter::cutStep(std::size_t frames)
         endMiddle = beginMiddle + share * (endMiddle - beginMiddle);
         endSides = beginSides + share * (endSides - beginSides);
     }
+    if (beginThreshold != endThreshold)
+        endThreshold = beginThreshold + share * (endThreshold - beginThreshold);
 }
 
 void EqBandFilter::beginStep(
@@ -263,6 +352,34 @@ void EqBandFilter::beginStep(
     const bool wantMidSide = settings.part != EqBand::Part::stereo || beginMiddle != 1.0f || endMiddle != 1.0f
         || beginSides != 1.0f || endSides != 1.0f;
     setMidSide(wantMidSide);
+    beginThreshold = endThreshold;
+    endThreshold = threshold.next();
+    thresholdOnNow = isThresholdOn();
+    detectorPartNow = settings.part;
+    listensNow = countNow > 0 && (thresholdOnNow || reaction < 1.0f);
+    if (listensNow) {
+        if (!detectorReady || moves) {
+            const double hertz = std::exp2(tuning.now());
+            detectorFilter = designDetector(settings.type, hertz, std::exp2(width.now()), sampleRate);
+            updateEnvelopeSpeed(hertz);
+            detectorReady = true;
+        }
+        float incomingNow = 0;
+        for (std::size_t lane = 0; lane < laneCount; ++lane)
+            if (isUsed[lane] != 0)
+                incomingNow = std::max(incomingNow, loudestBefore[lane]);
+        for (std::size_t side = 0; side < 2; ++side) {
+            const float rest = std::abs(detectorFirst[side]) + std::abs(detectorSecond[side]);
+            if (!(rest <= mostKept) || (incomingNow < silence && rest < silence))
+                detectorFirst[side] = detectorSecond[side] = 0.0f;
+        }
+    }
+    else {
+        if (detectorReady)
+            forgetDetector();
+        if (countNow == 0)
+            reaction = thresholdOnNow ? 0.0f : 1.0f;
+    }
     // What an unused filter still remembers would be heard much later, when it is used again.
     for (std::size_t number = countNow; number < filters.size(); ++number)
         filters[number].forget();
@@ -273,14 +390,67 @@ void EqBandFilter::beginStep(
 }
 
 template <typename Frame>
-void EqBandFilter::letThrough(std::span<Frame> frames, std::size_t firstFrame)
+void EqBandFilter::letThrough(std::span<Frame> frames, std::size_t firstFrame, std::span<const StereoFrame> incoming)
 {
-    if (!inMidSide) {
+    if (!listensNow && !inMidSide) {
         for (std::size_t number = 0; number < countNow; ++number)
             filters[number].letThrough(frames, firstFrame, moves);
         return;
     }
+    std::array<float, framesInStep> reactions{};
+    if (listensNow) {
+        const float open = 1 / (1 + detectorFilter.tuning * (detectorFilter.tuning + detectorFilter.damping));
+        const float opened = detectorFilter.tuning * open;
+        const float openedTwice = detectorFilter.tuning * opened;
+        for (std::size_t frame = 0; frame < frames.size(); ++frame) {
+            StereoFrame heard{};
+            for (std::size_t side = 0; side < 2; ++side) {
+                const float in = incoming.empty() ? 0.0f : incoming[frame][side];
+                const float driven = in - detectorSecond[side];
+                const float band = open * detectorFirst[side] + opened * driven;
+                const float low = detectorSecond[side] + opened * detectorFirst[side] + openedTwice * driven;
+                heard[side] = detectorFilter.inputShare * in + detectorFilter.bandShare * band
+                    + detectorFilter.lowShare * low;
+                detectorFirst[side] = 2 * band - detectorFirst[side];
+                detectorSecond[side] = 2 * low - detectorSecond[side];
+            }
+            const float level = detectorPartNow == EqBand::Part::middle
+                ? std::abs(0.5f * (heard[0] + heard[1]))
+                : detectorPartNow == EqBand::Part::sides
+                    ? std::abs(0.5f * (heard[0] - heard[1]))
+                    : std::max(std::abs(heard[0]), std::abs(heard[1]));
+            loudness.add(level);
+            float aim = 1.0f;
+            if (thresholdOnNow) {
+                const float share = static_cast<float>(firstFrame + frame + 1) / static_cast<float>(framesInStep);
+                const float line = beginThreshold + share * (endThreshold - beginThreshold);
+                aim = std::clamp((loudness.decibels() - line) / thresholdRangeDecibels, 0.0f, 1.0f);
+            }
+            reaction = aim > reaction ? reaction + attackStep * (aim - reaction)
+                                      : aim + releaseRest * (reaction - aim);
+            if (aim == 0 && reaction < reactionSnap)
+                reaction = 0;
+            if (aim == 1 && 1.0f - reaction < reactionSnap)
+                reaction = 1;
+            reactions[frame] = reaction;
+        }
+    }
     constexpr std::size_t lanes = std::tuple_size_v<Frame>;
+    if (!inMidSide) {
+        std::array<Frame, framesInStep> filtered{};
+        std::copy(frames.begin(), frames.end(), filtered.begin());
+        const auto filteredSpan = std::span(filtered).first(frames.size());
+        for (std::size_t number = 0; number < countNow; ++number)
+            filters[number].letThrough(filteredSpan, firstFrame, moves);
+        for (std::size_t frame = 0; frame < frames.size(); ++frame) {
+            const float scale = reactions[frame];
+            if (scale == 0)
+                continue;
+            for (std::size_t lane = 0; lane < lanes; ++lane)
+                frames[frame][lane] += scale * (filtered[frame][lane] - frames[frame][lane]);
+        }
+        return;
+    }
     std::array<Frame, framesInStep> ms{};
     for (std::size_t frame = 0; frame < frames.size(); ++frame)
         for (std::size_t lane = 0; lane < lanes; lane += 2) {
@@ -295,8 +465,9 @@ void EqBandFilter::letThrough(std::span<Frame> frames, std::size_t firstFrame)
         filters[number].letThrough(filteredSpan, firstFrame, moves);
     for (std::size_t frame = 0; frame < frames.size(); ++frame) {
         const float share = static_cast<float>(firstFrame + frame + 1) / static_cast<float>(framesInStep);
-        const float middle = beginMiddle + share * (endMiddle - beginMiddle);
-        const float sides = beginSides + share * (endSides - beginSides);
+        const float scale = listensNow ? reactions[frame] : 1.0f;
+        const float middle = scale * (beginMiddle + share * (endMiddle - beginMiddle));
+        const float sides = scale * (beginSides + share * (endSides - beginSides));
         for (std::size_t lane = 0; lane < lanes; lane += 2) {
             const float dMiddle = middle != 0 ? middle * (filtered[frame][lane] - ms[frame][lane]) : 0.0f;
             const float dSides = sides != 0 ? sides * (filtered[frame][lane + 1] - ms[frame][lane + 1]) : 0.0f;
@@ -356,12 +527,23 @@ void EqBandFilter::Filter::forget()
     second.fill(0);
 }
 
-void EqBandFilter::turnDown(const std::array<float, trackCount>& gains)
+void EqBandFilter::turnDown(const std::array<float, trackCount>& gains, float overallGain)
 {
     for (Filter& filter : filters)
         for (Lanes* half : {&filter.first, &filter.second})
             for (std::size_t lane = 0; lane < half->size(); ++lane)
                 (*half)[lane] *= gains[lane / 2];
+    for (std::size_t side = 0; side < 2; ++side) {
+        detectorFirst[side] *= overallGain;
+        detectorSecond[side] *= overallGain;
+    }
+    loudness.turnDown(overallGain);
+}
+
+void EqBandFilter::startAfresh()
+{
+    forgetDetector();
+    reaction = isThresholdOn() ? 0.0f : 1.0f;
 }
 
 bool EqBandFilter::Filter::isSilent() const
@@ -375,7 +557,14 @@ bool EqBandFilter::isSilent() const
     return std::ranges::all_of(filters, &Filter::isSilent);
 }
 
-template void EqBandFilter::letThrough(std::span<Lanes>, std::size_t);
-template void EqBandFilter::letThrough(std::span<FewLanes>, std::size_t);
+bool EqBandFilter::isAtRest() const
+{
+    if (!isSilent())
+        return false;
+    return isThresholdOn() ? loudness.isNothing() && reaction == 0.0f : reaction == 1.0f;
+}
+
+template void EqBandFilter::letThrough(std::span<Lanes>, std::size_t, std::span<const StereoFrame>);
+template void EqBandFilter::letThrough(std::span<FewLanes>, std::size_t, std::span<const StereoFrame>);
 
 } // namespace iconsequence

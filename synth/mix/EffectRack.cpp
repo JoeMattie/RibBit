@@ -137,6 +137,8 @@ bool EffectRack::Passage::arriveInSilence(bool isQuiet)
     isQuiet = isQuiet && filter.isSilent();
     arriveIfQuiet(filter);
     isQuiet = isQuiet && eq.isSilent();
+    if (isQuiet)
+        eq.startAfresh();
     arriveIfQuiet(eq);
     if (isQuiet || compressor.hearsNothing())
         compressor.startAfresh();
@@ -190,7 +192,7 @@ void EffectRack::Passage::turnDown(float gain, const std::array<float, rowCount>
     for (std::size_t track = 0; track < gains.size(); ++track)
         gains[track] = gain * groupGains[track / tracksInPattern];
     filter.turnDown(gains);
-    eq.turnDown(gains);
+    eq.turnDown(gains, gain);
     compressor.turnDown(gain);
     tubeDrive.turnDown(gains);
     pumper.turnDown(gains);

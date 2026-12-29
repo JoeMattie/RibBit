@@ -59,6 +59,11 @@ bool hasNonStereoBand(const Eq& eq)
     return std::ranges::any_of(eq.bands, [](const EqBand& band) { return band.part != EqBand{}.part; });
 }
 
+bool hasBandThreshold(const Eq& eq)
+{
+    return std::ranges::any_of(eq.bands, [](const EqBand& band) { return band.threshold.has_value(); });
+}
+
 std::string_view nameOfPart(EqBand::Part part)
 {
     switch (part) {
@@ -91,7 +96,8 @@ int versionFor(const Effect& effect)
         return isAsBefore ? compressorVersion : sidechainVersion;
     }
     if (const auto* eq = std::get_if<Eq>(&effect))
-        return std::max({eqVersion, hasLaterBand(*eq) ? eqTypesVersion : 0, hasNonStereoBand(*eq) ? eqPartVersion : 0});
+        return std::max({eqVersion, hasLaterBand(*eq) ? eqTypesVersion : 0,
+            hasNonStereoBand(*eq) ? eqPartVersion : 0, hasBandThreshold(*eq) ? eqThresholdVersion : 0});
     if (const auto* drive = std::get_if<TubeDrive>(&effect))
         return drive->volume > oldTopOfTubeDrive ? louderTubeDriveVersion : tubeDriveVersion;
     if (const auto* pumper = std::get_if<Pumper>(&effect))
@@ -469,6 +475,8 @@ void FileWriter::writeEffect(const Eq& eq)
             whole("shift", band.shift.value());
         if (band.part != EqBand{}.part)
             text("part", nameOfPart(band.part));
+        if (band.threshold)
+            whole("threshold", band.threshold->value());
         json.endObject();
     }
     json.endList();

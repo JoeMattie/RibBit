@@ -113,7 +113,7 @@ public:
         /// `zeroDecibels` is the level that a person sees as 0 dB. For tracks, it is fullLevel.
         Passage(double sampleRate, float zeroDecibels)
             : filter(sampleRate)
-            , eq(sampleRate)
+            , eq(sampleRate, zeroDecibels)
             , compressor(sampleRate, zeroDecibels)
             , tubeDrive(sampleRate, zeroDecibels)
             , pumper(sampleRate)
@@ -159,7 +159,8 @@ public:
         }
         bool isAtRest() const
         {
-            return isSilent() && compressor.isAtRest() && pumper.isAtRest() && gate.isAtRest() && tremolo.isAtRest();
+            return isSilent() && eq.isAtRest() && compressor.isAtRest() && pumper.isAtRest() && gate.isAtRest()
+                && tremolo.isAtRest();
         }
 
         FilterEffect filter;

@@ -62,6 +62,8 @@ inline constexpr int tapeVersion = 28;
 inline constexpr int partsOfStepVersion = 28;
 /// Of a song with an EQ band on Middle or Sides, or with a note that changes that.
 inline constexpr int eqPartVersion = 29;
+/// Of a song with an EQ band that has a Threshold, or with a note that changes it.
+inline constexpr int eqThresholdVersion = 29;
 
 /// How Glide gets a setting to its new value.
 enum class SlideBy {
@@ -89,6 +91,7 @@ struct EffectControl {
     int partsInOne = 1; ///< More for a value in halves or tenths. The song file and a note have the number itself.
     std::span<const std::string_view> words{}; ///< What a note holds instead of a number, such as "off" and "on".
     bool isStepLength = false; ///< The value is a place in the list of StepLength, and a note has the number of steps.
+    bool canBeOff = false;     ///< `lowest` means Off, stored as "off"; `lowest + 1` to `highest` are numbers.
 
     /// What a note holds for this value, such as 1.5 for 15 tenths.
     ControlValue stored(int value) const;
@@ -96,7 +99,7 @@ struct EffectControl {
     std::optional<int> from(const ControlValue& stored) const;
 };
 
-inline constexpr std::size_t effectControlCount = 109;
+inline constexpr std::size_t effectControlCount = 114;
 
 /// The settings of each kind in the order that they have on screen.
 std::span<const EffectControl, effectControlCount> effectControls();

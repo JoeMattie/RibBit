@@ -10,6 +10,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cstdlib>
 #include <limits>
 #include <string_view>
 #include <tuple>
@@ -71,12 +72,13 @@ struct SettingInRack {
     {
         if (slider != nullptr)
             return slider->name;
-        return control.setting == "on"             ? ""
-               : control.setting == "gap_sync"     ? "Gap sync"
-               : control.setting == "sync"         ? "Speed sync"
-               : control.setting == "ping_pong"    ? "Ping-pong"
-               : control.setting.ends_with(".part") ? "Part"
-                                                   : "Type";
+        return control.setting == "on"                  ? ""
+               : control.setting == "gap_sync"          ? "Gap sync"
+               : control.setting == "sync"              ? "Speed sync"
+               : control.setting == "ping_pong"         ? "Ping-pong"
+               : control.setting.ends_with(".part")     ? "Part"
+               : control.setting.ends_with(".threshold") ? "Threshold"
+                                                        : "Type";
     }
 
     // Empty for something that only a newer version has.
@@ -86,9 +88,14 @@ struct SettingInRack {
         if (!value)
             return std::nullopt;
         if (slider == nullptr) {
-            const auto* word = std::get_if<std::string>(&stored);
-            return word ? std::optional(toText(*word).substring(0, 1).toUpperCase() + toText(*word).substring(1))
-                        : std::nullopt;
+            if (const auto* word = std::get_if<std::string>(&stored))
+                return toText(*word).substring(0, 1).toUpperCase() + toText(*word).substring(1);
+            if (control.setting.ends_with(".threshold")) {
+                const int decibels = *value;
+                return (decibels < 0 ? juce::String::charToString(0x2212) : juce::String{})
+                       + juce::String(std::abs(decibels)) + " dB";
+            }
+            return std::nullopt;
         }
         Effect effect = kind.usual;
         control.write(effect, *value);

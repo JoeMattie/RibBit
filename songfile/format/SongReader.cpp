@@ -602,7 +602,7 @@ Eq SongReader::readEq(const std::string& part, JsonValue source)
 /// `number` counts from 0.
 void SongReader::readEqBand(EqBand& band, std::size_t number, const std::string& part, JsonValue source)
 {
-    FieldReader fields(source, {"type", "frequency", "gain", "q", "slope", "shift", "part"});
+    FieldReader fields(source, {"type", "frequency", "gain", "q", "slope", "shift", "part", "threshold"});
     const JsonValue name = fields.any("type");
     const auto type = typeFromFile(name.text().value_or(""), number);
     if (name.exists() && !type)
@@ -617,6 +617,10 @@ void SongReader::readEqBand(EqBand& band, std::size_t number, const std::string&
         band.shift = fields.bounded("shift", band.shift);
     if (fields.has("part"))
         band.part = readPart(fields);
+    if (const auto decibels = fields.has("threshold")
+            ? fields.nearest("threshold", EqThreshold::lowest, EqThreshold::highest)
+            : std::nullopt)
+        band.threshold = EqThreshold{*decibels};
     notes.add(part, fields);
 }
 

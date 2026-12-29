@@ -2,6 +2,7 @@
 
 #include "core/model/Pattern.h"
 #include "synth/mix/EqDesign.h"
+#include "synth/mix/Loudness.h"
 #include "synth/mix/SmoothGain.h"
 
 #include <array>
@@ -20,8 +21,11 @@ public:
     using Lanes = std::array<float, 2 * trackCount>;
     /// The same for the first two tracks. A processor does four values at once, so fewer would save nothing.
     using FewLanes = std::array<float, 4>;
+    /// Left and right of all tracks summed together, for Threshold.
+    using StereoFrame = std::array<float, 2>;
 
     EqBandFilter(int bandNumber, double sampleRateToUse);
+    EqBandFilter(int bandNumber, double sampleRateToUse, float levelOfZero);
 
     /// Counts from the next step on. `atOnce` leaves out the way there. A value outside its range counts as the nearest
     /// one in it.
@@ -43,23 +47,31 @@ public:
 
     /// Whether it changes anything in this step.
     bool isAtWork() const { return countNow > 0; }
+    /// Whether this band needs the sum of all tracks in this step, because Threshold is in use or letting go.
+    bool listens() const { return listensNow; }
 
     /// Goes through frames that lie in one step. `first` is the number of the first one in it. They are Lanes, or
-    /// FewLanes while no other lane is in use.
+    /// FewLanes while no other lane is in use. `incoming` is the sum of all tracks before any band, or empty when
+    /// listens() is false.
     template <typename Frame>
-    void letThrough(std::span<Frame> frames, std::size_t first);
+    void letThrough(std::span<Frame> frames, std::size_t first, std::span<const StereoFrame> incoming = {});
 
-    void turnDown(const std::array<float, trackCount>& gains);
+    void turnDown(const std::array<float, trackCount>& gains, float overallGain);
+    void startAfresh();
     bool isSilent() const;
+    bool isAtRest() const;
 
 private:
     bool isStill() const;
+    bool isThresholdOn() const;
     bool changesSound() const;
     std::size_t filtersInUse() const;
     EqFilters design(double octaves, double decibels, double octavesOfQ, double shiftNow) const;
     void tuneThoseThatComeIn();
     void goTo(const EqFilters& wanted, float shareOfChange);
     void setMidSide(bool want);
+    void updateEnvelopeSpeed(double hertz);
+    void forgetDetector();
 
     /// One of those that the sound goes through.
     struct Filter {
@@ -97,6 +109,20 @@ private:
     float beginSides = 1;
     float endSides = 1;
     bool inMidSide = false; ///< Then the filters hold Middle and Sides instead of Left and Right.
+    SmoothGain threshold;   ///< In decibels.
+    float beginThreshold = 0;
+    float endThreshold = 0;
+    bool thresholdOnNow = false;
+    bool listensNow = false;
+    EqBand::Part detectorPartNow = EqBand::Part::stereo;
+    Loudness loudness;
+    EqCoefficients detectorFilter;
+    StereoFrame detectorFirst{};
+    StereoFrame detectorSecond{};
+    bool detectorReady = false;
+    float reaction = 1; ///< From 0 (resting at 0 dB) to 1 (at full Gain).
+    float attackStep = 1;
+    float releaseRest = 0;
     std::size_t countBeforeChange = 0;
 
     std::array<Filter, EqFilters::most> filters;

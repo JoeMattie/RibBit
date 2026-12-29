@@ -92,6 +92,7 @@ constexpr std::array<void (*)(HeardEffect&, HeardValue), effectControlCount> wri
     writeToBand<0, &HeardEqBand::slope>,
     writeToBand<0, &HeardEqBand::shift, 100>,
     writeToBand<0, &HeardEqBand::part>,
+    writeToBand<0, &HeardEqBand::threshold>,
     writeToBand<1, &HeardEqBand::type>,
     writeToBand<1, &HeardEqBand::frequency>,
     writeToBand<1, &HeardEqBand::gain, 2>,
@@ -99,6 +100,7 @@ constexpr std::array<void (*)(HeardEffect&, HeardValue), effectControlCount> wri
     writeToBand<1, &HeardEqBand::slope>,
     writeToBand<1, &HeardEqBand::shift, 100>,
     writeToBand<1, &HeardEqBand::part>,
+    writeToBand<1, &HeardEqBand::threshold>,
     writeToBand<2, &HeardEqBand::type>,
     writeToBand<2, &HeardEqBand::frequency>,
     writeToBand<2, &HeardEqBand::gain, 2>,
@@ -106,6 +108,7 @@ constexpr std::array<void (*)(HeardEffect&, HeardValue), effectControlCount> wri
     writeToBand<2, &HeardEqBand::slope>,
     writeToBand<2, &HeardEqBand::shift, 100>,
     writeToBand<2, &HeardEqBand::part>,
+    writeToBand<2, &HeardEqBand::threshold>,
     writeToBand<3, &HeardEqBand::type>,
     writeToBand<3, &HeardEqBand::frequency>,
     writeToBand<3, &HeardEqBand::gain, 2>,
@@ -113,6 +116,7 @@ constexpr std::array<void (*)(HeardEffect&, HeardValue), effectControlCount> wri
     writeToBand<3, &HeardEqBand::slope>,
     writeToBand<3, &HeardEqBand::shift, 100>,
     writeToBand<3, &HeardEqBand::part>,
+    writeToBand<3, &HeardEqBand::threshold>,
     writeToBand<4, &HeardEqBand::type>,
     writeToBand<4, &HeardEqBand::frequency>,
     writeToBand<4, &HeardEqBand::gain, 2>,
@@ -120,6 +124,7 @@ constexpr std::array<void (*)(HeardEffect&, HeardValue), effectControlCount> wri
     writeToBand<4, &HeardEqBand::slope>,
     writeToBand<4, &HeardEqBand::shift, 100>,
     writeToBand<4, &HeardEqBand::part>,
+    writeToBand<4, &HeardEqBand::threshold>,
     write<&HeardCompressor::isOn>,
     write<&HeardCompressor::threshold>,
     write<&HeardCompressor::ratio, 2>,
@@ -247,7 +252,8 @@ HeardEq asHeard(const Eq& eq)
             .q = {static_cast<float>(band.q.value()) / 10},
             .slope = band.slope,
             .shift = {static_cast<float>(band.shift.value()) / 100},
-            .part = band.part};
+            .part = band.part,
+            .threshold = {static_cast<float>(band.threshold ? band.threshold->value() : eqThresholdOff)}};
     });
     return heard;
 }

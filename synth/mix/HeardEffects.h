@@ -66,6 +66,7 @@ struct HeardEqBand {
     EqBand::Slope slope = EqBand::Slope::of12;
     HeardValue shift; ///< From -1 to 1.
     EqBand::Part part = EqBand::Part::stereo;
+    HeardValue threshold{static_cast<float>(eqThresholdOff)}; ///< In decibels. Below EqThreshold::lowest is Off.
 
     friend bool operator==(const HeardEqBand&, const HeardEqBand&) = default;
 };

@@ -193,9 +193,10 @@ TEST_CASE("a song whose notes change sends or effects gets the number of that, s
     for (const EffectControl& control : effectControls()) {
         CAPTURE(control.setting);
         std::string name = "effect.8." + std::string(control.kind) + "." + std::string(control.setting);
-        const int numberOfAmount = control.setting.ends_with(".shift") ? eqTypesVersion
-            : control.kind == "eq"                                     ? automatedBandsVersion
-                                                                       : automatedSettingsVersion;
+        const int numberOfAmount = control.setting.ends_with(".threshold") ? eqThresholdVersion
+            : control.setting.ends_with(".shift")                          ? eqTypesVersion
+            : control.kind == "eq"                                         ? automatedBandsVersion
+                                                                           : automatedSettingsVersion;
         int wanted = control.words.empty() ? numberOfAmount : automatedSwitchesVersion;
         if (control.setting.starts_with("band.") && !control.words.empty()) // Its highest is a High shelf, 48 or Sides.
             wanted = control.setting.ends_with(".part") ? eqPartVersion

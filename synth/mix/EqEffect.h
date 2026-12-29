@@ -17,6 +17,7 @@ public:
     using Amounts = std::array<HeardValue, trackCount>;
 
     explicit EqEffect(double sampleRateToUse);
+    EqEffect(double sampleRateToUse, float levelOfZero);
 
     /// Counts for what comes next. It moves there without a click. A new EqEffect starts there at once. Nobody looks at
     /// `isOn` here: for an EQ that is off, call leave().
@@ -38,9 +39,15 @@ public:
 
     /// Turns down what still rings in it, because each track is this much quieter from now on.
     void turnDown(const std::array<float, trackCount>& gains);
+    void turnDown(const std::array<float, trackCount>& gains, float overallGain);
+
+    /// Forgets what the detectors have heard, because the song starts anew.
+    void startAfresh();
 
     /// Whether nothing would come any more without a new sound.
     bool isSilent() const;
+    /// The same, and every Threshold has let go.
+    bool isAtRest() const;
 
 private:
     using Lanes = EqBandFilter::Lanes;

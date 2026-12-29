@@ -1023,6 +1023,42 @@ TEST_CASE("an EQ on Master with Middle or Sides gives the song version 29")
     CHECK(has(textOfSong(song), numbered(eqPartVersion) + ","));
 }
 
+TEST_CASE("Threshold of a band comes back, and Off is left out so old songs keep their number")
+{
+    CHECK(eqThresholdVersion == 29);
+    CHECK(songFile.version >= eqThresholdVersion);
+    for (const int decibels : {eqThresholdOff, EqThreshold::lowest, -30, -1, EqThreshold::highest})
+        for (std::size_t band = 0; band < Eq::bandCount; ++band) {
+            CAPTURE(decibels);
+            CAPTURE(band);
+            Song song = opened(test::songWithEq()).song;
+            std::get<Eq>(song.effects[7]).bands[band].threshold
+                = decibels < EqThreshold::lowest ? std::nullopt : std::optional(EqThreshold{decibels});
+            const std::string text = textOfSong(song);
+            const OpenedSong again = opened(text);
+            CHECK_FALSE(again.report.keepOriginal());
+            CHECK(again.song == song);
+            const bool isOn = decibels >= EqThreshold::lowest;
+            CHECK(has(text, "\"threshold\"") == isOn);
+            CHECK(has(text, "\"threshold\": " + std::to_string(decibels) + "\n") == isOn);
+            CHECK(has(text, numbered(isOn ? eqThresholdVersion : eqVersion) + ","));
+        }
+}
+
+TEST_CASE("a Threshold outside its range or of the wrong kind is repaired")
+{
+    const OpenedSong good = opened(test::songWithEq());
+    for (const std::string wrong : {"\"off\"", "null", "[]"}) {
+        CAPTURE(wrong);
+        const OpenedSong song = opened(with(test::songWithEq(), "\"q\": 1.3", "\"q\": 1.3, \"threshold\": " + wrong));
+        CHECK(song.report.repairs.kept() == Lines{"FX 8, band 2: threshold"});
+        CHECK(song.song == good.song);
+    }
+    const OpenedSong clamped = opened(with(test::songWithEq(), "\"q\": 1.3", "\"q\": 1.3, \"threshold\": -90"));
+    CHECK(clamped.report.repairs.kept() == Lines{"FX 8, band 2: threshold"});
+    CHECK(std::get<Eq>(clamped.song.effects[7]).bands[1].threshold == EqThreshold{EqThreshold::lowest});
+}
+
 TEST_CASE("a file may use the new name of a type on every band, and an old one in the middle is a Bell, as it sounded")
 {
     const std::string old = with(test::songWithEq(), "\"type\": \"pass\"", "\"type\": \"high_pass\"");
