@@ -1,5 +1,6 @@
 #pragma once
 
+#include "../controls/ButtonShelf.h"
 #include "../controls/DeliberatePress.h"
 #include "../controls/DragOnto.h"
 #include "NotePreview.h"
@@ -50,7 +51,7 @@ public:
     void mouseUp(const juce::MouseEvent&) override;
 
 private:
-    class Shelf;
+    using Shelf = ButtonShelf;
     class FolderButton;
     class SoundButton;
     class InstrumentButton;

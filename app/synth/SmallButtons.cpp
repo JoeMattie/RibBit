@@ -33,7 +33,7 @@ void ArrowButton::paintButton(juce::Graphics& g, bool isHovered, bool isPressed)
 void SoundNameButton::showName(const juce::String& name, const juce::String& whatItDoes)
 {
     setButtonText(name);
-    setTitle("Sound: " + name);
+    setTitle(kind + ": " + name);
     setTooltip(name + ". " + whatItDoes);
 }
 
@@ -48,7 +48,8 @@ void SoundNameButton::paintButton(juce::Graphics& g, bool isHovered, bool isPres
 {
     TextButton::paintButton(g, isHovered, isPressed);
     const auto area = getLocalBounds().toFloat();
-    g.setColour(findColour(getToggleState() ? textColourOnId : textColourOffId));
+    g.setColour(
+        findColour(getToggleState() ? textColourOnId : textColourOffId).withMultipliedAlpha(isEnabled() ? 1.0f : 0.4f));
     drawArrow(g, {area.getRight() - area.getHeight() / 2, area.getCentreY()}, juce::MathConstants<float>::halfPi,
               smallArrow);
 }

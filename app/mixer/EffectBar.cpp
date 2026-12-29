@@ -1,5 +1,4 @@
 #include "EffectBar.h"
-#include "EffectSettings.h"
 
 namespace iconsequence::mixer {
 
@@ -40,30 +39,38 @@ EffectBar::EffectBar()
     previous.onClick = [this] { onGoTo(shown - 1); };
     name.onClick = [this] { onGoTo(shown); };
     next.onClick = [this] { onGoTo(shown + 1); };
-    for (auto* button : std::initializer_list<juce::Button*>{&previous, &name, &next})
+    previousPreset.onClick = [this] { onStepPreset(-1); };
+    preset.onClick = [this] { onPreset(); };
+    nextPreset.onClick = [this] { onStepPreset(1); };
+    for (auto* button :
+         std::initializer_list<juce::Button*>{&previous, &name, &next, &previousPreset, &preset, &nextPreset})
         addAndMakeVisible(button);
 }
 
-void EffectBar::show(int place, const Effect& effect)
+void EffectBar::show(int place, const Effect& effect, const PresetInUse& inUse, bool isListOpen)
 {
     shown = place;
     const auto* kind = kindOf(effect);
     name.show("FX " + juce::String(place + 1), kind != nullptr ? kind->name : "");
     allow(previous, place > 0);
     allow(next, place < effectPlaceCount - 1);
+    preset.showName(inUse.shownName(), isListOpen ? "Shows the effects again" : "Shows all presets to choose from");
+    preset.setToggleState(isListOpen, juce::dontSendNotification);
+    for (auto* button : std::initializer_list<juce::Button*>{&previousPreset, &preset, &nextPreset})
+        allow(*button, kind != nullptr);
 }
 
 // JUCE takes the keyboard from a button that goes gray and gives it to nobody.
-void EffectBar::allow(ArrowButton& arrow, bool isThereOne)
+void EffectBar::allow(juce::Button& button, bool isThereOne)
 {
-    if (!isThereOne && arrow.hasKeyboardFocus(false))
+    if (!isThereOne && button.hasKeyboardFocus(false))
         name.grabKeyboardFocus();
-    arrow.setEnabled(isThereOne);
+    button.setEnabled(isThereOne);
 }
 
 void EffectBar::resized()
 {
-    constexpr int nameWidth = 136, gapInGroup = 4;
+    constexpr int nameWidth = 136, gapInGroup = 4, leftOfPreset = 326, presetWidth = 224;
     auto area = getLocalBounds();
     const auto place = [&area](juce::Component& part, int width) {
         part.setBounds(area.removeFromLeft(width));
@@ -72,6 +79,10 @@ void EffectBar::resized()
     place(previous, look::size::touchTarget);
     place(name, nameWidth);
     place(next, look::size::touchTarget);
+    area = getLocalBounds().withTrimmedLeft(leftOfPreset);
+    place(previousPreset, look::size::touchTarget);
+    place(preset, presetWidth);
+    place(nextPreset, look::size::touchTarget);
 }
 
 } // namespace iconsequence::mixer

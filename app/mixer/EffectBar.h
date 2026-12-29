@@ -1,20 +1,24 @@
 #pragma once
 
+#include "EffectPresets.h"
 #include "../synth/SmallButtons.h"
 
 namespace iconsequence::mixer {
 
 // The row right above the effects while the mixer is open: number and name of the effect that was touched last, with
-// arrows to the one before it and the one after. An empty place has a number, too. These buttons stand at the left. The
-// rest of the row is for what belongs to this effect.
+// arrows to the one before it and the one after. An empty place has a number, too. Beside that stands the preset that
+// this effect has, with arrows as well. All of it is where the editor of an instrument has the same for its sound.
 class EffectBar final : public juce::Component {
 public:
     EffectBar();
 
-    void show(int place, const Effect&); // The place counts from 0.
+    void show(int place, const Effect&, const PresetInUse&, bool isListOpen); // The place counts from 0.
+    void focusPreset() { preset.grabKeyboardFocus(); }
 
     // An arrow or the name was pressed. The name is for an effect that has slid out of view.
     std::function<void(int place)> onGoTo = [](int) {};
+    std::function<void(int direction)> onStepPreset = [](int) {}; // 1 for the next one, and -1.
+    std::function<void()> onPreset = [] {};                       // Its name was pressed.
 
     void resized() override;
 
@@ -31,12 +35,15 @@ private:
         juce::String place, kind;
     };
 
-    void allow(ArrowButton&, bool isThereOne);
+    void allow(juce::Button&, bool isThereOne);
 
     int shown = 0;
     ArrowButton previous{"Previous effect", ArrowButton::Points::left};
     NameButton name;
     ArrowButton next{"Next effect", ArrowButton::Points::right};
+    ArrowButton previousPreset{"Previous preset", ArrowButton::Points::left};
+    SoundNameButton preset{"Preset"};
+    ArrowButton nextPreset{"Next preset", ArrowButton::Points::right};
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(EffectBar)
 };

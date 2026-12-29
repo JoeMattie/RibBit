@@ -24,6 +24,8 @@ Command setMasterVolume(Volume volume);
 /// Places in the rack count from 0.
 Command setSend(int track, int place, Volume amount);
 Command setEffect(int place, Effect effect);
+/// Gives an effect all the settings of a preset. It stays on or off. There must be an effect of this kind in the place.
+Command chooseEffectPreset(int place, Effect settings, Identity preset);
 /// Leaves its settings alone. There must be an effect in this place.
 Command switchEffect(int place, bool isOn);
 

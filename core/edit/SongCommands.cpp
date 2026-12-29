@@ -195,6 +195,19 @@ Error noSuchEffectPlace()
     return refused("There is no such place for an effect.");
 }
 
+Status switchTo(bool isOn, Effect& effect)
+{
+    const auto change = [isOn](auto& kind) -> Status {
+        if constexpr (std::is_same_v<decltype(kind), NoEffect&>) {
+            return refused("There is no effect in this place.");
+        } else {
+            kind.isOn = isOn;
+            return Done{};
+        }
+    };
+    return std::visit(change, effect);
+}
+
 } // namespace
 
 Command renameSong(std::string name)
@@ -279,8 +292,25 @@ Command setEffect(int place, Effect effect)
     return {"Effect", std::nullopt, [place, effect](Song& song) -> Status {
                 if (!isInRack(place))
                     return noSuchEffectPlace();
+                if (song.effects.at(place).index() != effect.index())
+                    song.effectPresets.value.at(place).reset(); // It was for the other kind.
                 song.effects.at(place) = effect;
                 return Done{};
+            }};
+}
+
+Command chooseEffectPreset(int place, Effect settings, Identity preset)
+{
+    return {"Preset", std::nullopt, [place, settings, preset](Song& song) -> Status {
+                if (!isInRack(place))
+                    return noSuchEffectPlace();
+                auto& effect = song.effects.at(place);
+                if (effect.index() != settings.index())
+                    return refused("This preset is for another effect.");
+                const bool isOn = isSwitchedOn(effect);
+                effect = settings;
+                song.effectPresets.value.at(place) = preset;
+                return switchTo(isOn, effect);
             }};
 }
 
@@ -289,15 +319,7 @@ Command switchEffect(int place, bool isOn)
     return {isOn ? "Effect on" : "Effect off", std::nullopt, [place, isOn](Song& song) -> Status {
                 if (!isInRack(place))
                     return noSuchEffectPlace();
-                const auto change = [isOn](auto& kind) -> Status {
-                    if constexpr (std::is_same_v<decltype(kind), NoEffect&>) {
-                        return refused("There is no effect in this place.");
-                    } else {
-                        kind.isOn = isOn;
-                        return Done{};
-                    }
-                };
-                return std::visit(change, song.effects.at(place));
+                return switchTo(isOn, song.effects.at(place));
             }};
 }
 

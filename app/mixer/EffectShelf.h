@@ -12,11 +12,12 @@ namespace iconsequence::mixer {
 using PlacesOnShelf = std::vector<juce::Range<int>>;
 PlacesOnShelf placesOnShelf(const std::vector<std::optional<int>>& widths, int room);
 
-// How far the shelf was slid for each song, and which of its effects somebody touched last. It outlives the mixer,
-// which is made anew each time that it opens.
+// How far the shelf was slid for each song, which of its effects somebody touched last, and which presets it had. It
+// outlives the mixer, which is made anew each time that it opens.
 struct PlaceOnShelf {
     int position = 0;
     int lastTouched = 0; // Of the rack, from 0.
+    std::array<std::optional<Identity>, effectPlaceCount> lastPresets{}; // See presetInUse().
 };
 using ShelfPositions = std::map<Identity, PlaceOnShelf>;
 
@@ -48,7 +49,7 @@ public:
     bool canSlide() const { return row.getWidth() > getWidth(); }
     bool isInView(const EffectCard& card) const // Or a part of it.
     {
-        return card.isVisible() && getViewArea().intersects(card.getBounds());
+        return isVisible() && card.isVisible() && getViewArea().intersects(card.getBounds());
     }
     int position() const { return only ? only->position : getViewPositionX(); }
     void slideTo(int position); // Or as far as there is something. It can come before the shelf has a size.

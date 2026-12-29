@@ -1,0 +1,176 @@
+// The presets that come with the app. Each kind of effect has a function of its own here. The first preset in it takes
+// the settings with which the effect comes into the rack.
+
+#include "EffectPresets.h"
+
+namespace iconsequence::mixer {
+
+namespace {
+using Presets = std::vector<EffectPreset>;
+
+// The numbers are those of the sliders, in their order.
+Delay echoes(int left, int right, int repeats, int highCut, int volume)
+{
+    return {.left = EchoSteps{left},
+            .right = EchoSteps{right},
+            .repeats = Repeats{repeats},
+            .highCut = HighCut{highCut},
+            .volume = Volume{volume}};
+}
+
+Presets presetsOf(const Delay& usual)
+{
+    return {
+        {"Short echo", "A few echoes close behind the sound, one on each side", usual},
+        {"Doubling", "The sound once more, right after it", echoes(1, 1, 0, 8000, 60)},
+        {"On the beat", "An echo on every beat, for some beats", echoes(4, 4, 35, 4000, 60)},
+        {"Wide", "Echoes that go from side to side", echoes(3, 4, 45, 5000, 65)},
+        {"Long and dark", "Slow echoes that lie behind the song", echoes(6, 8, 60, 1200, 65)},
+        {"Endless", "Echoes that hardly die away", echoes(4, 6, 85, 2500, 55)},
+    };
+}
+
+Presets presetsOf(const Reverb& usual)
+{
+    const auto room = [&usual](int milliseconds, int lowCut, int highCut) {
+        auto changed = usual;
+        changed.length = ReverbLength{milliseconds};
+        changed.lowCut = LowCut{lowCut};
+        changed.highCut = HighCut{highCut};
+        return changed;
+    };
+    auto late = usual;
+    late.gapSync = true;
+    late.gapSteps = ReverbGapSteps{10};
+    return {
+        {"Room", "A room of usual size", usual},
+        {"Small room", "Close walls, and it is over at once", room(500, 200, 6300)},
+        {"Hall", "A large room", room(3000, 200, 6300)},
+        {"Cathedral", "A huge one, for slow sounds", room(5000, 200, 6300)},
+        {"Dark", "Without the high tones, so it stays behind the song", room(2500, 200, 1800)},
+        {"Thin and bright", "Without the low tones, so bass and kick stay clear", room(1800, 800, 12000)},
+        {"Late", "It begins a whole step after the sound", late},
+    };
+}
+
+Presets presetsOf(const TrackFilter& usual)
+{
+    using Type = TrackFilter::Type;
+    const auto filter = [](Type type, int cutoff, int resonance) {
+        return TrackFilter{.type = type, .cutoff = Cutoff{cutoff}, .resonance = Resonance{resonance}};
+    };
+    return {
+        {"Darker", "Takes the high tones away", usual},
+        {"Under water", "Only the low tones get through", filter(Type::low, 350, 30)},
+        {"Only bass", "For a second track that plays the lowest tones", filter(Type::low, 120, 10)},
+        {"Thinner", "Takes the low tones away, so there is room for a bass", filter(Type::high, 300, 10)},
+        {"Only treble", "Only the highest tones are left", filter(Type::high, 3000, 15)},
+        {"Telephone", "Only the tones in the middle", filter(Type::band, 1500, 40)},
+        {"Whistle", "One tone stands out", filter(Type::band, 2000, 90)},
+    };
+}
+
+Presets presetsOf(const Compressor& usual)
+{
+    // As on the sliders, but the gain in halves of a decibel.
+    const auto squash = [](int threshold, int ratio, int attack, int release, int gain) {
+        return Compressor{.threshold = CompressorThreshold{threshold},
+                          .ratio = CompressorRatio{2 * ratio},
+                          .attack = CompressorAttack{attack},
+                          .release = CompressorRelease{release},
+                          .gain = CompressorGain{gain}};
+    };
+    return {
+        {"Even out", "Holds back only what is much too loud", usual},
+        {"A little", "Hardly heard, and the tracks are more alike", squash(-12, 2, 20, 200, 3)},
+        {"Together", "Makes one sound of several tracks", squash(-15, 3, 30, 300, 6)},
+        {"Punch", "The start of each note stands out, for drums", squash(-18, 4, 40, 120, 10)},
+        {"Squashed", "Everything is about as loud, also what was quiet", squash(-24, 10, 3, 100, 20)},
+        {"Pumping", "All goes down with each kick and comes back slowly", squash(-30, 20, 1, 400, 24)},
+    };
+}
+
+Presets presetsOf(const Eq& usual)
+{
+    using Type = EqBand::Type;
+    enum Band : size_t { lowest, low, middle, high, highest };
+    struct Change {
+        Band band;
+        Type type;
+        int frequency;
+        int halfDecibels;
+    };
+    const auto with = [&usual](std::initializer_list<Change> changes) {
+        auto changed = usual;
+        for (const auto& change : changes) {
+            auto& band = changed.bands.at(change.band);
+            band.type = change.type;
+            band.frequency = EqFrequency{change.frequency};
+            band.gain = EqGain{change.halfDecibels};
+        }
+        return changed;
+    };
+    return {
+        {"Flat", "Changes nothing", usual},
+        {"More bass", "Louder low tones", with({{lowest, Type::shelf, 100, 10}, {low, Type::bell, 300, -4}})},
+        {"Clearer", "Less of what makes a sound muddy",
+         with({{low, Type::bell, 300, -8}, {high, Type::bell, 3500, 4}})},
+        {"Brighter", "Louder high tones", with({{highest, Type::shelf, 8000, 10}})},
+        {"Warmer", "More low tones and fewer high ones",
+         with({{lowest, Type::shelf, 150, 6}, {highest, Type::shelf, 6000, -8}})},
+        {"In front", "Louder where the ear is best, for a melody",
+         with({{low, Type::bell, 250, -4}, {high, Type::bell, 3000, 8}})},
+        {"No rumble", "Takes only the lowest tones away", with({{lowest, Type::pass, 100, 0}})},
+        {"Old radio", "Only the middle is left",
+         with({{lowest, Type::pass, 400, 0}, {middle, Type::bell, 1500, 12}, {highest, Type::pass, 3500, 0}})},
+    };
+}
+
+Presets presetsOf(const Pumper& usual)
+{
+    const auto duck = [&usual](int steps, int depth) {
+        auto changed = usual;
+        changed.steps = PumperSteps{steps};
+        changed.depth = PumperDepth{depth};
+        return changed;
+    };
+    auto swell = duck(16, 90);
+    swell.release = PumperRelease{95};
+    auto offBeat = duck(4, 70);
+    offBeat.shift = PumperShift{50};
+    return {
+        {"On every beat", "The sound makes room for a kick on every beat", usual},
+        {"A little", "The same, and hardly noticed", duck(4, 35)},
+        {"Deep", "Silence on every beat", duck(4, 100)},
+        {"Fast", "Twice on every beat", duck(2, 70)},
+        {"Slow swell", "The sound grows slowly over 16 steps", swell},
+        {"Off the beat", "It goes away between the beats", offBeat},
+        {"Half time", "On every second beat", duck(8, 70)},
+    };
+}
+
+Presets presetsOf(const NoEffect&)
+{
+    return {};
+}
+
+// A new kind can have presets as soon as songs can hold it.
+template <typename Kind>
+Presets presetsOf(const Kind& usual)
+{
+    return {{"Usual", "As the effect comes into the rack", usual}};
+}
+} // namespace
+
+const std::vector<EffectPreset>& defaultPresetsFor(const Effect& effect)
+{
+    static const auto all = [] {
+        std::array<Presets, std::variant_size_v<Effect>> ofKinds;
+        for (const auto& kind : effectKinds())
+            ofKinds.at(kind.usual.index()) = std::visit([](const auto& usual) { return presetsOf(usual); }, kind.usual);
+        return ofKinds;
+    }();
+    return all.at(effect.index());
+}
+
+} // namespace iconsequence::mixer

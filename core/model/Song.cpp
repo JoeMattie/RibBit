@@ -120,7 +120,8 @@ bool haveSameIdentities(const Song& one, const Song& other)
 {
     return std::ranges::equal(one.order, other.order, {}, &Column::identity, &Column::identity)
         && std::ranges::equal(one.patterns, other.patterns, {}, &Pattern::identity, &Pattern::identity)
-        && std::ranges::equal(one.instruments, other.instruments, {}, &Instrument::sound, &Instrument::sound);
+        && std::ranges::equal(one.instruments, other.instruments, {}, &Instrument::sound, &Instrument::sound)
+        && one.effectPresets.value == other.effectPresets.value;
 }
 
 SlotGrid slotsOf(const Song& song, const Column& column)
