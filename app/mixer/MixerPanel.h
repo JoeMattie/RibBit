@@ -38,8 +38,8 @@ namespace iconsequence {
 // has. The list of all presets for it takes the place of the settings. It also shows where a preset goes that is being
 // saved.
 //
-// An effect can be dragged from its place above a strip, from its name beside the sends, and from its place on the
-// shelf, to any other of these. Held over the button of a rack, it brings that rack onto the shelf.
+// An effect can be dragged from its place in the column of its rack, and from its place on the shelf, to any other of
+// these. Held over the button of a rack, it brings that rack onto the shelf.
 //
 // An effect can have a large view. It takes the place of the sends to all others. Only one is open at a time. It stays
 // while a person uses other effects, also those of another rack, so that one can watch it meanwhile.
@@ -109,7 +109,7 @@ private:
     void closeLargeViewUnlessItFits(const Song&);
     void move(const juce::Component& slider, const ControlName&, const ControlValue&);
     void putInto(int place, const Effect&);
-    void putIntoStrip(int place, const Effect&);
+    void putIntoColumn(int place, const Effect&);
     void send(int place, const EffectGoal&);
     std::optional<mixer::EffectDrag::Grip> gripOf(const juce::MouseEvent& press);
     std::optional<int> placeAt(juce::Point<float> onScreen);
@@ -124,7 +124,6 @@ private:
     void chooseBandChangedBy(const AllEffects& now);
     void showRack(Rack);
     void showEffect(int place);
-    void linkNames();
     void press(const ControlName&, const ControlValue&);
     void press(int place, const mixer::EffectButton&);
     void beginOrGoOn(const juce::Component& slider);
@@ -152,6 +151,7 @@ private:
     void followHits(LiveEngine::Clock::time_point now);
     void followEchoes(LiveEngine::Clock::time_point now);
     void followRounds(LiveEngine::Clock::time_point now);
+    mixer::ViewOfPumper viewOfPumpers() const;
     void changeViewOfPumpers();
     bool isPlayingNow(LiveEngine::Clock::time_point now) const; // As the ears have it.
     void useSampleRate();

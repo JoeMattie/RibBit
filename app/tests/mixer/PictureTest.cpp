@@ -259,7 +259,8 @@ TEST_CASE("pictures of the mixer over a song that plays, with every kind of effe
 
     page.setSize(1280, 800);
     for (const auto& [name, which] :
-         {std::pair{"last", "Show FX 8"}, {"further", "Show FX 6"}, {"middle", "Show FX 4"}}) {
+         {std::pair{"last", "Show FX 8 Shark Bite (Compressor)"}, {"further", "Show FX 6 Hot Toad (Filter)"},
+          {"middle", "Show FX 4 Deep Ocean (Reverb)"}}) {
         test::find<juce::Button>(page, which).onClick(); // They are out of view until then.
         test::letTimeGoBy(300);
         rig.run(test::Rig::framesPerStep);
@@ -430,6 +431,37 @@ TEST_CASE("pictures of the mixer with an amp in the rack and one on Master")
     keepToLookAt(page, "mixer-amp-on-master-1280x800");
 }
 
+TEST_CASE("pictures of the column of FX 1 to 8")
+{
+    AppLook look;
+    test::Rig rig;
+    PageView page{rig.model};
+    REQUIRE(rig.app.workspace.openSong(songToMix()).ok());
+    const int last = firstPlaceOf(Rack::group4) + 3; // It has the longest name.
+    for (const auto& command :
+         {setEffect(0, Tremolo{.isOn = false}), setEffect(1, Compressor{}), setEffect(2, Reverb{}),
+          setEffect(3, Tremolo{}), setEffectAt(last, Eq{}), setMasterEffect(0, Eq{}), setMasterEffect(1, Tremolo{})})
+        REQUIRE(rig.app.workspace.change(command));
+    buttonWithText(page, "Mixer").onClick();
+    test::find<juce::Button>(page, "FX 1-8 rack").onClick();
+    const auto keep = [&](const juce::String& name) {
+        test::letTimeGoBy(300);
+        for (const auto& size : {juce::Point{960, 600}, juce::Point{1280, 800}}) {
+            page.setSize(size.x, size.y);
+            const auto picture = "fx-buttons-" + name + "-" + juce::String(size.x) + "x" + juce::String(size.y);
+            keepToLookAt(page, picture);
+            keepToLookAt(page, picture + "-sharp", 2.0f);
+        }
+    };
+    keep("open");
+    test::find<juce::Button>(page, "Edit Tracks 13-16 FX 4").onClick();
+    test::find<juce::Button>(page, "FX 1-8 rack").onClick();
+    keep("beside-a-large-view");
+    test::find<juce::Button>(page, "Back to all effects").onClick();
+    test::find<juce::Button>(page, "Master rack").onClick();
+    keep("beside-master");
+}
+
 TEST_CASE("a picture of the mixer while a delay is dragged")
 {
     AppLook look;
@@ -540,7 +572,8 @@ TEST_CASE("pictures of the mixer with a gate beside other effects")
     keepToLookAt(pedal, "gate-alone-half-open", 4.0f);
     keepToLookAt(test::find<mixer::EffectCard>(page, "FX 2"), "gate-alone-off", 4.0f);
     keepToLookAt(page, "mixer-gate-sharp-screen", 2.0f);
-    test::find<juce::Button>(page, "Show FX 5").onClick(); // The reverb is out of view until then.
+    // The reverb is out of view until then.
+    test::find<juce::Button>(page, "Show FX 5 Deep Ocean (Reverb)").onClick();
     test::letTimeGoBy(300);
     keepToLookAt(page, "mixer-gate-beside-a-reverb-1280x800");
 }
@@ -819,7 +852,7 @@ TEST_CASE("pictures of a bass that ducks with each kick, on the pedal and in the
     for (const auto& command : {setEffect(2, NoEffect{}), setEffect(3, ducking), setSend(0, 3, Volume{0})})
         REQUIRE(rig.app.workspace.change(command));
     buttonWithText(page, "Mixer").onClick();
-    test::find<juce::Button>(page, "Show FX 4").onClick();
+    test::find<juce::Button>(page, "Show FX 4 Shark Bite (Compressor)").onClick();
     test::letTimeGoBy(300);
     const auto keepSizes = [&](const juce::String& name) {
         for (const auto& size : {juce::Point{960, 600}, juce::Point{1280, 800}}) {
@@ -841,13 +874,14 @@ TEST_CASE("pictures of a bass that ducks with each kick, on the pedal and in the
 
 TEST_CASE("pictures of the large views of a compressor and of a filter while a song plays")
 {
-    for (const auto& [kind, place] : {std::pair{"compressor", "FX 4"}, {"filter", "FX 5"}}) {
+    for (const auto& [kind, place, bothNames] : {std::tuple{"compressor", "FX 4", "Shark Bite (Compressor)"},
+                                                {"filter", "FX 5", "Hot Toad (Filter)"}}) {
         AppLook look;
         test::Rig rig;
         PageView page{rig.model};
         REQUIRE(rig.app.workspace.openSong(songForLargeViews()).ok());
         buttonWithText(page, "Mixer").onClick();
-        test::find<juce::Button>(page, "Show " + juce::String(place)).onClick();
+        test::find<juce::Button>(page, "Show " + juce::String(place) + " " + bothNames).onClick();
         test::letTimeGoBy(300);
         auto& edit = test::find<juce::Button>(page, "Edit " + juce::String(place));
         edit.onClick();
@@ -955,6 +989,9 @@ TEST_CASE("pictures of the pedal of the pumper, alone and on the page")
     auto& pedal = test::find<mixer::EffectCard>(page, "FX 1");
     keepToLookAt(pedal, "pumper", 4.0f);
     keepToLookAt(pedal, "pumper-in-its-own-size");
+    test::find<juce::Button>(pedal, "FX 1 View").onClick();
+    keepToLookAt(pedal, "pumper-with-frogs", 4.0f);
+    test::find<juce::Button>(pedal, "FX 1 View").onClick();
     change(setEffect(0, Pumper{.sync = false}));
     test::find<mixer::SliderBox>(page, "FX 1 Pumper Release").setValue(45, juce::sendNotificationSync); // Chooses it.
     keepToLookAt(pedal, "pumper-release", 4.0f);
@@ -997,7 +1034,6 @@ TEST_CASE("pictures of the pump view while a song plays, then with Shift turned,
     page.setSize(1280, 800);
     buttonWithText(page, "Mixer").onClick();
     auto& pedal = test::find<mixer::EffectCard>(page, "FX 1");
-    test::find<juce::Button>(pedal, "FX 1 View").onClick();
     rig.app.workspace.togglePlay();
     const auto playOn = [&](int pictures) {
         for (int each = 0; each < pictures; ++each) {
