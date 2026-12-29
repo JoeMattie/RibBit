@@ -380,7 +380,7 @@ void SpareSongs::noteAnswers()
 void SpareSongs::haveCome()
 {
     songsHaveCome();
-    soundsHaveCome();
+    otherFilesHaveCome();
 }
 
 void SpareSongs::whenNoSongsCome(std::function<void()> then)
