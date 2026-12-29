@@ -142,6 +142,23 @@ std::array<bool, trackCount> neverHeardTracks(const Faders& faders)
     return unheard;
 }
 
+/// Whether MUTE or their own volume of 0 silences these four tracks from the first step to the last.
+bool isSilentGroup(int group, const Faders& faders)
+{
+    const TrackGroupSettings& settings = faders.groups[static_cast<std::size_t>(group)];
+    return settings.mute || settings.volume.value() == 0;
+}
+
+/// Whether anything that this track sends comes to these four tracks in the end.
+bool sendsToGroup(std::size_t track, int group, const Song& song, const Faders& faders)
+{
+    for (int place = 0; place < effectPlaceCount; ++place)
+        if (faders.tracks[track].sends[static_cast<std::size_t>(place)].value() > 0
+            && groupAtTheEnd(song.effectGoals, place) == group)
+            return true;
+    return false;
+}
+
 /// Whether a compressor listens to this track, which is never heard itself, and squashes one that is. With a Sidechain,
 /// it hears that track also when it is silent. Without one, it hears what goes through, also from a group at 0.
 bool squashesOthers(std::size_t track, const Song& song, const Faders& faders)
@@ -153,12 +170,15 @@ bool squashesOthers(std::size_t track, const Song& song, const Faders& faders)
         if (compressor == nullptr)
             continue;
         const Rack rack = rackOf(place);
+        const std::optional<int> group = rowOfGroup(rack);
+        if (group && isSilentGroup(*group, faders))
+            continue;
         const auto goesThrough = [&](std::size_t each) {
             if (rack == Rack::tracks)
                 return faders.tracks[each].sends[static_cast<std::size_t>(place)].value() > 0;
             if (rack == Rack::master)
                 return !unheard[each];
-            return rack == rackOfGroup(static_cast<int>(each) / tracksInPattern);
+            return rowOf(static_cast<int>(each)) == *group || sendsToGroup(each, *group, song, faders);
         };
         const int sidechain = compressor->sidechain.value();
         if (sidechain > 0 ? track != static_cast<std::size_t>(sidechain - 1) : isSilent || !goesThrough(track))
@@ -209,16 +229,24 @@ bool isHeard(const Song& song, int place)
     });
 }
 
-/// Whether it goes into another effect, or another one into it.
+bool goesToSilentGroup(const Song& song, int place)
+{
+    if (rackOf(place) != Rack::tracks)
+        return false;
+    const auto group = groupAtTheEnd(song.effectGoals, place);
+    return group && isSilentGroup(*group, mostOpenFaders(song));
+}
+
+/// Whether it goes to four tracks or into another effect, or another one into it.
 bool isInChain(const Song& song, int place)
 {
     return rackOf(place) == Rack::tracks
-        && (placeOf(song.effectGoals[static_cast<std::size_t>(place)])
+        && (song.effectGoals[static_cast<std::size_t>(place)] != EffectGoal{ToMaster{}}
             || std::ranges::any_of(song.effectGoals, [&](const EffectGoal& goal) { return placeOf(goal) == place; }));
 }
 
 /// Takes the effect away, so that it adds no silence at the end. In a chain it is only off, because the sounds of
-/// others go through it, and without it they would be added up in another order.
+/// others go through it, and without it everything would be added up in another order.
 void silence(Song& song, int place)
 {
     Effect& effect = effectAt(song, place);
@@ -259,7 +287,7 @@ LeftOutTracks leftOutTracks(const Song& song)
 Song withoutSilentTracks(Song song)
 {
     for (int place = 0; place < allEffectPlaceCount; ++place)
-        if (!isHeard(song, place))
+        if (!isHeard(song, place) || goesToSilentGroup(song, place))
             silence(song, place);
 
     // A pattern that stands in two rows can be silent in only one of them. So there is one of it for each way in which

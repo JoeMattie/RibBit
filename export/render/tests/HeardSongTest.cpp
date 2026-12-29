@@ -376,6 +376,37 @@ TEST_CASE("a delay that is turned down adds no silence at the end, also when a r
         REQUIRE(intoDelay.left[frame] == doctest::Approx(toMaster.left[frame]).epsilon(1e-5).scale(1));
 }
 
+TEST_CASE("a file has the same samples as playback when a reverb goes to four tracks, heard or not")
+{
+    Song song = twoRows();
+    song.effects = {Reverb{.length = ReverbLength{600}}, Delay{.repeats = Repeats{60}}};
+    song.tracks[0].sends[0] = song.tracks[4].sends[1] = Volume{70};
+    song.effectGoals = {ToGroup{1}, ToGroup{0}};
+    song.trackGroups[0].effects = {Compressor{.threshold = CompressorThreshold{-36}}};
+    song.trackGroups[1].volume = Volume{60};
+    bool isHeard = false;
+    SUBCASE("both") { isHeard = true; }
+    SUBCASE("the delay goes to four that are muted") { song.trackGroups[0].mute = true; }
+    SUBCASE("the delay goes to four that are turned down") { song.trackGroups[0].volume = Volume{0}; }
+    SUBCASE("the delay is off") { std::get<Delay>(song.effects[1]).isOn = false; }
+    SUBCASE("a track that is not heard squashes only what goes there")
+    {
+        song.tracks[0].mute = song.tracks[1].mute = true;
+        song.trackGroups[0].effects = {
+            Compressor{.threshold = CompressorThreshold{-36}, .sidechain = CompressorSidechain{1}}};
+        isHeard = true;
+    }
+    const Sound file = exported(song);
+    const Sound live = playback(song, 30);
+    REQUIRE(file.left.size() <= live.left.size());
+    CHECK(std::ranges::equal(file.left, std::span(live.left).first(file.left.size())));
+    CHECK(std::ranges::equal(file.right, std::span(live.right).first(file.right.size())));
+
+    song.effects[1] = NoEffect{};
+    song.effectGoals[1] = ToMaster{};
+    CHECK((file.left.size() > exported(song).left.size()) == isHeard); // Without a delay, no silence at the end.
+}
+
 TEST_CASE("an effect on Master that is turned down or off adds no silence at the end")
 {
     Song song = shortSong();
