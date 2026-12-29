@@ -630,8 +630,8 @@ TEST_CASE("each setting of an amp changes only what it is called, and one drag i
     expected.treble = AmpTreble{100};
     check("Treble", "100%", expected);
     expected = before;
-    expected.volume = AmpVolume{24};
-    check("Volume", "+12.0 dB", expected);
+    expected.volume = AmpVolume{48};
+    check("Volume", "+24.0 dB", expected);
 }
 
 TEST_CASE("a gate from the list of the plus has its usual settings, and Undo takes it out again")

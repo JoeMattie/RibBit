@@ -275,8 +275,10 @@ TEST_CASE("Volume makes what goes through louder or quieter")
 {
     const Sound sound = tone(Wave::sine, 4, 480, -6);
     const double usual = loudnessOf(afterwards(sound, Settings{}));
-    CHECK(std::abs(loudnessOf(afterwards(sound, {.volume{12}})) - usual - 12) < 0.01);
-    CHECK(std::abs(loudnessOf(afterwards(sound, {.volume{-12}})) - usual + 12) < 0.01);
+    for (const float volume : {-12.0f, 12.0f, 24.0f}) {
+        CAPTURE(volume);
+        CHECK(std::abs(loudnessOf(afterwards(sound, {.volume{volume}})) - usual - volume) < 0.01);
+    }
 }
 
 TEST_CASE("no direct current comes out")
@@ -428,13 +430,13 @@ TEST_CASE("nothing jumps when an amount or a setting changes, or when the effect
     }
     SUBCASE("Volume")
     {
-        changed.volume = {12};
-        cornerOfSlide = 0.006f; // Four times as loud.
+        changed.volume = {24};
+        cornerOfSlide = 0.006f; // It gets a lot louder.
     }
     SUBCASE("everything")
     {
         usual = {.gain{10}, .bass{0}, .mid{100}, .treble{0}, .volume{-12}};
-        changed = {.gain{90}, .bass{100}, .mid{0}, .treble{100}, .volume{12}};
+        changed = {.gain{90}, .bass{100}, .mid{0}, .treble{100}, .volume{24}};
     }
     SUBCASE("the amount up")
     {
@@ -682,7 +684,7 @@ TEST_CASE("a setting outside of its range counts as the end of the range")
         CHECK(isTheSame({.bass{high}}, {.bass{100}}));
         CHECK(isTheSame({.mid{high}}, {.mid{100}}));
         CHECK(isTheSame({.treble{high}}, {.treble{100}}));
-        CHECK(isTheSame({.volume{high}}, {.volume{12}}));
+        CHECK(isTheSame({.volume{high}}, {.volume{24}}));
     }
 }
 
@@ -721,11 +723,11 @@ TEST_CASE("the loudest sounds stay within bounds at every sample rate")
         const auto somewhere = [&](int) {
             const auto any = [&](int most) { return static_cast<float>(dice() % static_cast<unsigned>(most + 1)); };
             const Settings settings{
-                .gain{any(100)}, .bass{any(100)}, .mid{any(100)}, .treble{any(100)}, .volume{any(24) - 12}};
+                .gain{any(100)}, .bass{any(100)}, .mid{any(100)}, .treble{any(100)}, .volume{any(36) - 12}};
             effect.follow(settings, allTracks(any(4) / 4));
         };
         run(effect, tracks, somewhere, static_cast<int>(rate / 100));
-        CHECK(loudest(tracks.everything()) < 8);
+        CHECK(loudest(tracks.everything()) < 32);
     }
 }
 
@@ -746,7 +748,7 @@ TEST_CASE("blocks of any size give the same sound, also while everything changes
         while (done < tracks.frames) {
             const auto any = [&](int most) { return static_cast<float>(dice() % static_cast<unsigned>(most + 1)); };
             const Settings settings{
-                .gain{any(100)}, .bass{any(100)}, .mid{any(100)}, .treble{any(100)}, .volume{any(24) - 12}};
+                .gain{any(100)}, .bass{any(100)}, .mid{any(100)}, .treble{any(100)}, .volume{any(36) - 12}};
             Amounts amounts{};
             const bool isUsed = dice() % 3 != 0;
             for (HeardValue& amount : amounts)
