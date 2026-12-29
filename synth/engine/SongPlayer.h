@@ -121,9 +121,10 @@ public:
     /// See HeardSettings. Call it while nothing is rendered.
     void showHeardOn(HeardValues* screen) { heard.showOn(screen); }
 
-    /// Allocates what the effects of Master in this song need. Without it, a delay or a reverb there is not heard. Call
-    /// it before render() gets the song. The sound thread may go on meanwhile. See EffectChain::makeRoomFor().
-    void makeRoomFor(const Song& song) { mixer.makeRoomFor(song.masterEffects); }
+    /// Allocates what the effects of the groups and of Master in this song need. Without it, a delay or a reverb there
+    /// is not heard. Call it before render() gets the song. The sound thread may go on meanwhile. See
+    /// EffectChain::makeRoomFor().
+    void makeRoomFor(const Song& song) { mixer.makeRoomFor(song); }
 
     /// Goes on with the song where another player is, for a change of sample rate. See
     /// Sequencer::carryOnFrom(). Notes that sound now are not taken over.
@@ -167,6 +168,8 @@ public:
     void showCompressorTo(WatchedCompressor& watched) { watchedCompressor = &watched; }
     /// And for how loud each reverb and each amp is.
     void showReverbsTo(WatchedPlaces& watched) { watchedReverbs = &watched; }
+    /// And for how far each gate is open.
+    void showGatesTo(WatchedPlaces& watched) { watchedGates = &watched; }
     /// And for what the tracks send to the delay or the reverb that is on screen.
     void showSendsTo(WatchedSends& watched) { watchedSends = &watched; }
 
@@ -194,10 +197,14 @@ public:
     /// and render() changes nothing any more until there is a command or another song.
     bool isAtRest() const;
 
-    /// How many samples late everything comes out with these effects on Master, because the limiter and each Maximizer
-    /// look ahead. An export leaves out this many at the beginning. Those of the limiter alone, without any
-    /// effects, are still to come when isSilent() turns true.
-    int delayFrames(const ChainPlaces& ofMaster = {}) const { return mixer.delayFrames(chainOf(ofMaster)); }
+    /// How many samples late this song comes out, because the limiter and each Maximizer in a group or on Master look
+    /// ahead. An export leaves out this many at the beginning.
+    int delayFrames(const Song& song) const
+    {
+        return mixer.delayFrames(groupEffectsOf(song), chainOf(song.masterEffects));
+    }
+    /// Those of the limiter alone. They are still to come when isSilent() turns true.
+    int delayFrames() const { return mixer.delayFrames({}, {}); }
 
 private:
     /// What sound() started on a track, for as long as the song has not taken the track over.
@@ -257,6 +264,7 @@ private:
     WatchedPlaces* watchedCompressors = nullptr;
     WatchedCompressor* watchedCompressor = nullptr;
     WatchedPlaces* watchedReverbs = nullptr;
+    WatchedPlaces* watchedGates = nullptr;
     WatchedSends* watchedSends = nullptr;
     HeardSettings heard; ///< Only for a song with automation.
     std::uint32_t stepSeen = 0; ///< As Sequencer::stepsStarted() counts.

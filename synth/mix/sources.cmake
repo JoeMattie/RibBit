@@ -11,6 +11,7 @@ set(sources
     ExtraDelay.cpp
     FilterEffect.cpp
     GateEffect.cpp
+    GroupEffects.cpp
     HeardEffects.cpp
     Limiter.cpp
     Loudspeaker.cpp
@@ -40,6 +41,7 @@ set(tests
     tests/ExtraDelayTest.cpp
     tests/FilterEffectTest.cpp
     tests/GateEffectTest.cpp
+    tests/GroupEffectsTest.cpp
     tests/HeardEffectsTest.cpp
     tests/MaximizerEffectTest.cpp
     tests/MixerTest.cpp

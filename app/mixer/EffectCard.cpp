@@ -136,7 +136,7 @@ void EffectCard::show(const Effect& effect)
     takeOut.setVisible(!isEmpty());
     for (auto* each : controls)
         each->show(effect);
-    const bool showsNoSettings = hasNeedle() || hasStereo();
+    const bool showsNoSettings = hasNeedle() || hasStereo() || hasDoors();
     const bool isSamePicture = showsNoSettings && isSwitchedOn(before) == isSwitchedOn(effect);
     if (before.index() != effect.index())
         changeKind();
@@ -208,6 +208,14 @@ void EffectCard::swimOn(double seconds)
         return;
     sound.swum += seconds;
     repaint(pedal->screen);
+}
+
+void EffectCard::showOpening(float share)
+{
+    constexpr float placesOfDoor = 92; // Half a page unit from one to the next, so a pixel on a sharp screen.
+    const auto seen = std::round(share * placesOfDoor) / placesOfDoor;
+    if (!juce::exactlyEqual(std::exchange(sound.opened, seen), seen) && hasDoors() && pedal != nullptr)
+        repaint(pedal->screen);
 }
 
 void EffectCard::setSampleRate(double rate)

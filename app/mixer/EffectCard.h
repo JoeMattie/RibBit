@@ -26,7 +26,9 @@ public:
     bool hasNeedle() const { return pedal != nullptr && !pedal->gauge.isEmpty(); }
     void showNeedle(float decibels); // How loud a reverb or an amp is at this moment, on its gauge.
     void swimOn(double seconds);     // The fish in its window. They rest while it is switched off.
-    void setSampleRate(double);      // Of the sound device.
+    bool hasDoors() const { return std::holds_alternative<Gate>(shown); }
+    void showOpening(float share); // How far a gate is open at this moment, from 0 for shut to 1.
+    void setSampleRate(double);    // Of the sound device.
     void showLargeViewOpen(bool, const juce::String& hint = {}); // The hint stands in the card meanwhile.
     void standAsBox(bool); // Instead of the pedal, while the settings of the large view stand beside it.
     void showEditInNote(bool); // An automation note changes something that only the large view shows.

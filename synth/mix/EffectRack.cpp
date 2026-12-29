@@ -62,6 +62,7 @@ void EffectRack::filter(const TrackBlocks& tracks,
     WatchedSound* watchedSound,
     WatchedPlaces* watchedCompressors,
     WatchedCompressor* watchedCompressor,
+    WatchedPlaces* watchedGates,
     WatchedPlaces* watchedReverbs)
 {
     bool isQuiet = true; // Nothing rings yet up to here. What rings in one place goes into all after it.
@@ -78,18 +79,23 @@ void EffectRack::filter(const TrackBlocks& tracks,
         // One that is switched off or taken out still lets go, but does nothing any more to what is heard.
         const bool showsSquash =
             watchedCompressors != nullptr && squashes(wanted.effects[number]) && isSwitchedOn(wanted.effects[number]);
+        const bool showsDoors = watchedGates != nullptr && isGateOn(wanted.effects[number]);
         const bool hasAmpOnScreen =
             watchedReverbs != nullptr && std::holds_alternative<HeardAmp>(wanted.effects[number]);
         Squash squash;
+        Opening opening;
         float loudestOfAmp = 0;
         passage.letThrough(tracks,
             place,
             isSoundOnScreen ? watchedSound : nullptr,
             showsSquash ? &squash : nullptr,
             isCompressorOnScreen ? watchedCompressor : nullptr,
+            showsDoors ? &opening : nullptr,
             hasAmpOnScreen && isSwitchedOn(wanted.effects[number]) ? &loudestOfAmp : nullptr);
         if (watchedCompressors != nullptr)
             watchedCompressors->show(number, squash.most, squash.last);
+        if (watchedGates != nullptr)
+            watchedGates->show(number, opening.most, opening.last);
         if (hasAmpOnScreen)
             watchedReverbs->show(number, loudestOfAmp / fullLevel, loudestOfAmp / fullLevel);
         places[number].passageOfSongBefore.letThrough(earlier, std::nullopt); // That song stands still.
@@ -139,6 +145,7 @@ void EffectRack::Passage::letThrough(const TrackBlocks& tracks,
     WatchedSound* watchedSound,
     Squash* shown,
     WatchedCompressor* watchedCompressor,
+    Opening* shownDoors,
     float* loudestOfAmp)
 {
     // While one of the two takes the place of the other, both sound for a moment. The picture gets only the new one.
@@ -147,7 +154,7 @@ void EffectRack::Passage::letThrough(const TrackBlocks& tracks,
     compressor.letThrough(tracks, shown, watchedCompressor);
     tubeDrive.letThrough(tracks);
     pumper.letThrough(tracks, place, shown);
-    gate.letThrough(tracks);
+    gate.letThrough(tracks, shownDoors);
     tremolo.letThrough(tracks, place);
     amp.letThrough(tracks, loudestOfAmp);
 }

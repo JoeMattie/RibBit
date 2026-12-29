@@ -338,11 +338,14 @@ void SongReader::readTrackGroups()
         const std::size_t first = row * tracksInPattern + 1;
         const std::size_t last = first + tracksInPattern - 1;
         TrackGroupSettings& settings = song.trackGroups[row++];
-        FieldReader fields(member.value, {"volume", "mute", "solo"});
+        const std::string part = "Tracks " + std::to_string(first) + " to " + std::to_string(last);
+        FieldReader fields(member.value, {"volume", "mute", "solo", "effects"});
         settings.volume = fields.bounded("volume", settings.volume);
         settings.mute = fields.flag("mute", settings.mute);
         settings.solo = fields.flag("solo", settings.solo);
-        notes.add("Tracks " + std::to_string(first) + " to " + std::to_string(last), fields);
+        if (fields.has("effects"))
+            readEffects(settings.effects, fields.list("effects"), part + " FX ");
+        notes.add(part, fields);
     }
     if (list.members().size() != song.trackGroups.size())
         file.markRepaired("trackGroups");

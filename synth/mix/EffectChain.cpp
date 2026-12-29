@@ -89,10 +89,12 @@ void EffectChain::letThrough(StereoBlock sound,
         const std::size_t onScreenNumber = effectPlaceCount + number;
         const bool showsSquash =
             onScreen.compressors != nullptr && squashes(wanted[number]) && isSwitchedOn(wanted[number]);
+        const bool showsDoors = onScreen.gates != nullptr && isGateOn(wanted[number]);
         // One that is switched off rings out, but its picture shows that it is off.
         const bool showsLoudness = onScreen.reverbs != nullptr && isSwitchedOn(wanted[number]);
         const bool isAmp = std::holds_alternative<HeardAmp>(wanted[number]);
         Squash squash;
+        Opening opening;
         float loudest = 0;
         letThroughPassage(place,
             onScreenNumber,
@@ -100,7 +102,10 @@ void EffectChain::letThrough(StereoBlock sound,
             songPlace,
             onScreen,
             showsSquash ? &squash : nullptr,
+            showsDoors ? &opening : nullptr,
             showsLoudness && isAmp ? &loudest : nullptr);
+        if (onScreen.gates != nullptr)
+            onScreen.gates->show(onScreenNumber, opening.most, opening.last);
         follow(place, wanted[number]);
         addEchoes(place, wanted[number], sound, stepFrames, showsLoudness ? &loudest : nullptr);
         if (onScreen.reverbs != nullptr)
@@ -121,6 +126,7 @@ void EffectChain::letThroughPassage(Place& place,
     const std::optional<PlaceInPattern>& songPlace,
     const EffectsOnScreen& onScreen,
     Squash* shown,
+    Opening* shownDoors,
     float* loudestOfAmp)
 {
     const bool isSoundOnScreen = onScreen.sound != nullptr && onScreen.sound->isWatched(onScreenNumber);
@@ -131,6 +137,7 @@ void EffectChain::letThroughPassage(Place& place,
         isSoundOnScreen ? onScreen.sound : nullptr,
         shown,
         isCompressorOnScreen ? onScreen.compressor : nullptr,
+        shownDoors,
         loudestOfAmp);
 }
 
@@ -240,11 +247,13 @@ bool EffectChain::leaveSong(StereoBlock last, bool isAnything, float gain)
     for (Place& place : places) {
         place.passageOfSongBefore = place.passage;
         place.passageOfSongBefore.turnDown(gain); // It is already in the notes that ring on.
-        const StereoBlock goingIn = twoSides(ending, fadeFrames);
-        goingIn.clear();
-        place.endsGoingIn.addTo(goingIn, gain);
         place.endsGoingInOfSongBefore.clear();
-        add(place.endsGoingInOfSongBefore.roomForAnother(), goingIn);
+        if (!place.endsGoingIn.isEmpty()) { // Or it would ring until somebody lets something through.
+            const StereoBlock goingIn = twoSides(ending, fadeFrames);
+            goingIn.clear();
+            place.endsGoingIn.addTo(goingIn, gain);
+            add(place.endsGoingInOfSongBefore.roomForAnother(), goingIn);
+        }
         place.passage = EffectRack::Passage(sampleRate, zeroDecibels);
         std::swap(place.maximizer, place.maximizerOfSongBefore);
         place.maximizerOfSongBefore.turnDown(gain);
@@ -258,6 +267,12 @@ void EffectChain::startAfresh(bool ringsBefore)
 {
     startsAfresh = true;
     soundRingsBefore = ringsBefore;
+}
+
+void EffectChain::beginAgain(bool isInMidSound)
+{
+    for (Place& place : places)
+        place.maximizer.beginAgain(isInMidSound);
 }
 
 bool EffectChain::goesBySteps() const

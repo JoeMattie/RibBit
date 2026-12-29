@@ -36,21 +36,6 @@ float loudestSample(std::span<const float> samples)
     return loudest;
 }
 
-std::array<float, rowCount> levelsOfGroups(const TrackBlocks& tracks, const TrackBlocks& earlier)
-{
-    std::array<float, rowCount> levels{};
-    for (std::size_t group = 0; group < levels.size(); ++group)
-        for (int frame = 0; frame < tracks[0].frames(); ++frame) {
-            float left = 0, right = 0;
-            for (std::size_t track = group * tracksInPattern; track < (group + 1) * tracksInPattern; ++track) {
-                left += tracks[track].left[frame] + earlier[track].left[frame];
-                right += tracks[track].right[frame] + earlier[track].right[frame];
-            }
-            levels[group] = std::max({levels[group], std::abs(left), std::abs(right)});
-        }
-    return levels;
-}
-
 FaderPlaces fadersOf(const Song& song)
 {
     FaderPlaces places{.isSilent = silentTracks(song), .master = placeOf(song.masterVolume)};
@@ -77,14 +62,21 @@ Mixer::Mixer(double sampleRate, int mostFrames, Limiting limiting)
     : gainFrames(static_cast<int>(gainSeconds * sampleRate))
     , quickFrames(shortFadeFrames(sampleRate))
     , effects(sampleRate, mostFrames)
+    , groups(sampleRate, mostFrames)
     , masterEffects(sampleRate, mostFrames, Limiter::ceiling)
     , ending(2 * static_cast<std::size_t>(shortFadeFrames(sampleRate)))
-    , clickDelay(sampleRate, EffectChain::mostDelayFrames(sampleRate))
+    , clickDelay(sampleRate, mostDelayFrames(sampleRate))
     , clicks(2 * static_cast<std::size_t>(mostFrames))
 {
     ends.prepare(shortFadeFrames(sampleRate));
     if (limiting == Limiting::byMixer)
         limiter.emplace(sampleRate);
+}
+
+void Mixer::makeRoomFor(const Song& song)
+{
+    groups.makeRoomFor(song);
+    masterEffects.makeRoomFor(song.masterEffects);
 }
 
 StereoBlock Mixer::roomForEnd()
@@ -97,17 +89,18 @@ StereoBlock Mixer::roomForEnd()
 void Mixer::endEffects()
 {
     const StereoBlock last = roomForEnd();
-    if (masterEffects.end(last, effects.end(last)))
+    const bool isAnything = groups.end(last, effects.end(last), volumesOfGroups());
+    if (masterEffects.end(last, isAnything))
         add(ends.roomForAnother(), last, masterGain.now());
 }
 
 void Mixer::leaveSong()
 {
-    std::array<float, rowCount> groups{};
-    std::ranges::transform(groupGains, groups.begin(), &SmoothGain::now);
+    const GroupEffects::Gains volumes = volumesOfGroups();
     const StereoBlock last = roomForEnd();
     const float gain = masterGain.now();
-    if (masterEffects.leaveSong(last, effects.leaveSong(last, gain, groups), gain))
+    const bool isAnything = groups.leaveSong(last, effects.leaveSong(last, gain, volumes), volumes, gain);
+    if (masterEffects.leaveSong(last, isAnything, gain))
         add(ends.roomForAnother(), last, gain);
     startAfresh();
 }
@@ -115,10 +108,21 @@ void Mixer::leaveSong()
 void Mixer::startAfresh()
 {
     isFirstMix = true;
-    groupsJump = !effects.isRingingInTracks();
-    masterJumps = !effects.isRinging() && !masterEffects.isRinging();
-    masterEffects.startAfresh(effects.isRinging());
+    const bool ringsInTracks = effects.isRingingInTracks();
+    for (std::size_t group = 0; group < groupsJump.size(); ++group)
+        groupsJump[group] = !ringsInTracks && !groups.isRinging(group);
+    const bool rings = effects.isRinging() || groups.isRinging();
+    masterJumps = !rings && !masterEffects.isRinging();
+    masterEffects.startAfresh(rings);
+    groups.startAfresh(ringsInTracks);
     effects.startAfresh();
+}
+
+GroupEffects::Gains Mixer::volumesOfGroups() const
+{
+    GroupEffects::Gains volumes{};
+    std::ranges::transform(groupGains, volumes.begin(), &SmoothGain::now);
+    return volumes;
 }
 
 std::array<float, trackCount> Mixer::faders() const
@@ -133,14 +137,39 @@ void Mixer::turnDownGroups(const TrackBlocks& tracks)
 {
     for (std::size_t group = 0; group < groupGains.size(); ++group) {
         const auto four = std::span(tracks).subspan(group * tracksInPattern, tracksInPattern);
+        const StereoBlock sound = groups.soundOf(group);
         for (int frame = 0; frame < tracks[0].frames(); ++frame) {
             const float now = groupGains[group].next();
             for (const StereoBlock& track : four) {
                 track.left[frame] *= now;
                 track.right[frame] *= now;
             }
+            if (groups.isInUse()) {
+                sound.left[frame] *= now;
+                sound.right[frame] *= now;
+            }
         }
     }
+}
+
+/// Each as it goes into the mix, but for the time that it still waits there.
+std::array<float, rowCount> Mixer::levelsOfGroups(const TrackBlocks& tracks, const TrackBlocks& earlier)
+{
+    std::array<float, rowCount> levels{};
+    const bool haveEffects = groups.isInUse();
+    for (std::size_t group = 0; group < levels.size(); ++group) {
+        const StereoBlock sound = groups.soundOf(group);
+        for (int frame = 0; frame < tracks[0].frames(); ++frame) {
+            float left = haveEffects ? sound.left[frame] : 0;
+            float right = haveEffects ? sound.right[frame] : 0;
+            for (std::size_t track = group * tracksInPattern; track < (group + 1) * tracksInPattern; ++track) {
+                left += (haveEffects ? 0 : tracks[track].left[frame]) + earlier[track].left[frame];
+                right += (haveEffects ? 0 : tracks[track].right[frame]) + earlier[track].right[frame];
+            }
+            levels[group] = std::max({levels[group], std::abs(left), std::abs(right)});
+        }
+    }
+    return levels;
 }
 
 void Mixer::addClick(StereoBlock out, std::span<const float> samples)
@@ -190,25 +219,28 @@ Levels Mixer::mix(const MixSettings& settings,
         settings.onScreen.sound,
         settings.onScreen.compressors,
         settings.onScreen.compressor,
+        settings.onScreen.gates,
         settings.onScreen.reverbs);
+    groups.letThrough(tracks, settings.groupEffects, settings.stepFrames, settings.place);
     for (std::size_t group = 0; group < groupGains.size(); ++group)
-        follow(groupGains[group], faders.groups[group], isFirstMix && groupsJump);
+        follow(groupGains[group], faders.groups[group], isFirstMix && groupsJump[group]);
     turnDownGroups(tracks);
 
     out.clear();
     Levels levels{.groups = levelsOfGroups(tracks, earlier)};
     for (std::size_t track = 0; track < tracks.size(); ++track) {
+        if (!groups.isInUse())
+            add(out, tracks[track]);
         for (std::size_t frame = 0; frame < out.left.size(); ++frame) {
             const float left = tracks[track].left[frame];
             const float right = tracks[track].right[frame];
-            out.left[frame] += left;
-            out.right[frame] += right;
             levels.tracks[track] = std::max({levels.tracks[track],
                 std::abs(left + earlier[track].left[frame]),
                 std::abs(right + earlier[track].right[frame])});
         }
     }
     effects.addTo(out, tracks, settings.rack, settings.stepFrames, settings.onScreen.reverbs, settings.onScreen.sends);
+    groups.addTo(out);
     masterEffects.letThrough(
         out, settings.masterEffects, settings.stepFrames, settings.place, settings.onScreen);
     follow(masterGain, faders.master, isFirstMix && masterJumps);
@@ -217,15 +249,14 @@ Levels Mixer::mix(const MixSettings& settings,
         out.left[frame] *= now;
         out.right[frame] *= now;
     }
+    groups.addUpSongBefore(earlier);
     const StereoBlock& songBefore = earlier.front();
-    for (std::size_t track = 1; track < earlier.size(); ++track)
-        add(songBefore, earlier[track]);
     masterEffects.letThroughOfSongBefore(songBefore);
     add(out, songBefore);
     ends.addTo(out);
     levels.song = std::max(loudestSample(out.left), loudestSample(out.right));
     follow(clickGain, placeOf(click.volume), isFirstMix);
-    clickDelay.waitFor(masterEffects.delayFrames(settings.masterEffects));
+    clickDelay.waitFor(delayOfEffects(settings.groupEffects, settings.masterEffects));
     addClick(out, click.samples);
     isFirstMix = false;
 

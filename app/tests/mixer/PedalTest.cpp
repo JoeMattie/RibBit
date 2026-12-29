@@ -17,6 +17,7 @@
 #include "mixer/pedals/PedalSlider.h"
 #include "mixer/pedals/SharkCompressor.h"
 #include "mixer/pedals/StereoPumper.h"
+#include "mixer/pedals/TheBlack.h"
 #include "mixer/pedals/ToadFilter.h"
 #include "synth/mix/EqDesign.h"
 #include "synth/mix/FilterEffect.h"
@@ -45,6 +46,22 @@ struct PedalRig : test::MixerRig {
     {
         return card().createComponentSnapshot(part, true, pixelsForUnit);
     }
+
+    // As when the song goes on for so long, with pictures in between.
+    void goOn(int pictures = 6)
+    {
+        for (int each = 0; each < pictures; ++each) {
+            record(2400);
+            test::letTimeGoBy(50);
+        }
+    }
+
+    void loseSoundDevice()
+    {
+        std::array<float, 480> left{}, right{};
+        const auto aSecondAgo = LiveEngine::Clock::now() - std::chrono::seconds{1};
+        app.engine.process(left.data(), right.data(), static_cast<int>(left.size()), aSecondAgo);
+    }
 };
 
 std::shared_ptr<const mixer::PedalDesign> changedFilter(void (*change)(mixer::PedalDesign&))
@@ -57,7 +74,7 @@ std::shared_ptr<const mixer::PedalDesign> changedFilter(void (*change)(mixer::Pe
 // All pedals with sliders. With Sync, another Gap stands in the same place.
 const std::vector<Effect> withSliders{Delay{},       Reverb{},     Reverb{.gapSync = true},
                                       TrackFilter{}, Compressor{}, TubeDrive{},
-                                      Amp{},         Eq{}};
+                                      Amp{},         Gate{},       Eq{}};
 const std::vector<Effect> onPedals = [] {
     auto all = withSliders;
     all.push_back(Pumper{});
@@ -387,7 +404,8 @@ TEST_CASE("the name of a pedal is whole, stays bright while the pedal is off, an
     };
     for (const auto& pedal :
          {Named{Compressor{}, Compressor{.isOn = false}, {344.75f, 110, 90.5f, 22}},
-          Named{Reverb{}, Reverb{.isOn = false}, {287.75f, 121.25f, 122.5f, 17.5f}}}) {
+          Named{Reverb{}, Reverb{.isOn = false}, {287.75f, 121.25f, 122.5f, 17.5f}},
+          Named{Gate{}, Gate{.isOn = false}, {208.5f, 109.5f, 129, 17}}}) {
         const auto& kind = *mixer::kindOf(pedal.on);
         CAPTURE(std::string{kind.name});
         PedalRig rig;
@@ -1193,22 +1211,6 @@ struct NeedleRig : PedalRig {
         const bool isAmp = std::holds_alternative<Amp>(app.editor.song().effects[0]);
         return picture(isAmp ? mixer::grandTouringAmp()->gauge : juce::Rectangle{78, 17, 36, 34});
     }
-
-    // As when the song goes on for so long, with pictures in between.
-    void goOn(int pictures = 6)
-    {
-        for (int each = 0; each < pictures; ++each) {
-            record(2400);
-            test::letTimeGoBy(50);
-        }
-    }
-
-    void loseSoundDevice()
-    {
-        std::array<float, 480> left{}, right{};
-        const auto aSecondAgo = LiveEngine::Clock::now() - std::chrono::seconds{1};
-        app.engine.process(left.data(), right.data(), static_cast<int>(left.size()), aSecondAgo);
-    }
 };
 
 struct OceanRig : NeedleRig {
@@ -1606,4 +1608,171 @@ TEST_CASE("the flaps open with the Drive that is heard, and after Stop they show
     workspace.togglePlay();
     playSteps(1);
     CHECK(areAlike(rig.flaps(), shut));
+}
+
+// The gate
+
+namespace {
+struct BlackRig : PedalRig {
+    BlackRig() { set(Gate{}); }
+
+    static bool isGreen(juce::Colour drawn) { return drawn.getGreen() > drawn.getRed() + 20; }
+
+    // Where the light comes through between the doors, in halves of a page unit from the left edge of the window.
+    juce::Range<int> light()
+    {
+        const auto line = picture(design->screen.withY(40).withHeight(1));
+        juce::Range<int> found;
+        for (int x = 0; x < line.getWidth(); ++x)
+            if (isGreen(line.getPixelAt(x, 0)))
+                found = found.isEmpty() ? juce::Range{x, x + 1} : found.withEnd(x + 1);
+        return found;
+    }
+    bool isWideOpen() { return light().getLength() >= widest - 2; }
+
+    void playIntoGate(const Gate& gate = {.threshold = GateThreshold{-60}})
+    {
+        set(gate);
+        for (int step = 0; step < stepCount; ++step)
+            REQUIRE(app.workspace.change(setSlot(0, {2, step}, Note{})));
+        REQUIRE(app.workspace.change(setSend(2, 0, Volume{100})));
+        deliverChanges();
+        app.engine.play({0, 0});
+        goOn();
+    }
+
+    static constexpr int widest = 184; // Then 20 of each door can still be seen.
+    const std::shared_ptr<const mixer::PedalDesign> design = mixer::theBlack();
+};
+} // namespace
+
+TEST_CASE("the doors stand as far apart as the gate is open, with green light between them")
+{
+    BlackRig rig;
+    CHECK(rig.light().isEmpty());
+    for (const auto& [share, aside] : {std::pair{0.1f, 9}, {0.5f, 46}, {1.0f, 92}, {0.25f, 23}}) {
+        CAPTURE(share);
+        rig.card().showOpening(share);
+        const auto light = rig.light();
+        CHECK(std::abs(light.getStart() - (112 - aside)) <= 1); // Edges are drawn a little differently on each system.
+        CHECK(std::abs(light.getEnd() - (112 + aside)) <= 1);
+    }
+    rig.card().showOpening(0);
+    CHECK(rig.light().isEmpty());
+}
+
+TEST_CASE("no light shines through where the doors meet, wherever the pedal is and however sharp the screen")
+{
+    BlackRig rig;
+    for (const float pixelsForUnit : {1.0f, 1.25f, 1.5f, 1.75f, 2.0f})
+        for (int left = 0; left < 4; ++left) {
+            CAPTURE(pixelsForUnit);
+            CAPTURE(left);
+            const auto image = rig.picture(rig.design->screen.withTrimmedLeft(left), pixelsForUnit);
+            int green = 0;
+            for (int y = 0; y < image.getHeight(); ++y)
+                for (int x = 0; x < image.getWidth(); ++x)
+                    green += BlackRig::isGreen(image.getPixelAt(x, y)) ? 1 : 0;
+            CHECK(green == 0);
+        }
+}
+
+TEST_CASE("the doors are shut while the gate is off, however far it was open")
+{
+    BlackRig rig;
+    rig.card().showOpening(0.5f);
+    REQUIRE_FALSE(rig.light().isEmpty());
+    rig.on().onClick();
+    rig.deliverChanges();
+    REQUIRE_FALSE(isSwitchedOn(rig.app.editor.song().effects[0]));
+    CHECK(rig.light().isEmpty());
+    rig.card().showOpening(1);
+    CHECK(rig.light().isEmpty());
+    rig.on().onClick();
+    rig.deliverChanges();
+    CHECK(rig.isWideOpen());
+}
+
+TEST_CASE("the doors open when a song plays into the gate, also with less movement, and are shut in another song")
+{
+    for (const bool isLess : {false, true}) {
+        CAPTURE(isLess);
+        BlackRig rig;
+        rig.panel->showsLessMovement = [isLess] { return isLess; }; // They show something, as the radar does.
+        rig.playIntoGate();
+        CHECK(rig.isWideOpen());
+
+        auto another = rig.app.editor.song();
+        another.identity = Identity{};
+        REQUIRE(rig.app.workspace.openSong(another).ok());
+        rig.deliverChanges();
+        CHECK(rig.light().isEmpty());
+    }
+}
+
+TEST_CASE("after Stop, the doors slide shut as slowly as Release says")
+{
+    BlackRig rig;
+    rig.playIntoGate({.threshold = GateThreshold{-40}, .release = GateRelease{2000}});
+    REQUIRE(rig.isWideOpen());
+    rig.app.engine.stop();
+    int picturesInBetween = 0;
+    for (int tries = 0; tries < 200 && !rig.light().isEmpty(); ++tries) {
+        rig.goOn(1);
+        const auto light = rig.light();
+        picturesInBetween += !light.isEmpty() && !rig.isWideOpen() ? 1 : 0;
+    }
+    CHECK(rig.light().isEmpty());
+    CHECK(picturesInBetween > 20); // Of 40 in two seconds.
+}
+
+TEST_CASE("the doors are shut when the sound device stops in the middle of a sound")
+{
+    BlackRig rig;
+    rig.playIntoGate();
+    REQUIRE(rig.isWideOpen());
+    rig.loseSoundDevice();
+    test::letTimeGoBy(500);
+    CHECK(rig.light().isEmpty());
+}
+
+TEST_CASE("the doors draw only their window again, and the settings of the gate do not draw it")
+{
+    BlackRig rig;
+    const auto window = rig.design->screen;
+    juce::Rectangle<int> drawn;
+    rig.card().setCachedComponentImage(new test::WantsDrawing{drawn}); // The card owns it.
+    const auto drawnBy = [&](const std::function<void()>& change) {
+        drawn = {};
+        change();
+        return drawn;
+    };
+    CHECK(drawnBy([&] { rig.card().showOpening(0.5f); }) == window);
+    CHECK(drawnBy([&] { rig.card().showOpening(0.502f); }).isEmpty()); // Nobody could see it.
+    const auto drawnForHold = drawnBy([&] { rig.set(Gate{.hold = GateHold{500}}); });
+    CHECK_FALSE(drawnForHold.isEmpty());
+    CHECK_FALSE(drawnForHold.intersects(window));
+    CHECK(drawnBy([&] { rig.set(Gate{.isOn = false}); }).contains(window));
+    rig.card().setCachedComponentImage(nullptr);
+}
+
+TEST_CASE("nobody works out how far a gate is open while its pedal is out of view")
+{
+    BlackRig rig;
+    rig.playIntoGate();
+    for (int place = 1; place < 4; ++place)
+        REQUIRE(rig.app.workspace.change(setEffect(place, Delay{})));
+    rig.deliverChanges();
+    auto& shelf = *rig.card().findParentComponentOfClass<mixer::EffectShelf>();
+    const auto openingAfterAPicture = [&] {
+        test::letTimeGoBy(100);
+        rig.record(4800);
+        return rig.app.engine.takeGateOpenings()[0];
+    };
+    shelf.slideTo(0); // The new effects have come into view.
+    CHECK(openingAfterAPicture() == 1);
+    shelf.slideTo(shelf.getViewedComponent()->getWidth());
+    CHECK(openingAfterAPicture() == 0);
+    shelf.slideTo(0);
+    CHECK(openingAfterAPicture() == 1);
 }
