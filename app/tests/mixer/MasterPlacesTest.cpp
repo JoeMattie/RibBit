@@ -4,6 +4,7 @@
 #include "EqRig.h"
 #include "FaderMouse.h"
 #include "MixerRig.h"
+#include "mixer/pedals/HotRodDrive.h"
 
 using namespace iconsequence;
 using mixer::EffectCard;
@@ -180,6 +181,56 @@ TEST_CASE("the name of each kind of effect has room in a place of Master, also w
         CHECK(juce::GlyphArrangement::getStringWidth(font, name) <= static_cast<float>(room.getWidth()));
     }
     CHECK(2 * font.getHeight() <= static_cast<float>(room.getHeight()));
+}
+
+TEST_CASE("a Maximizer is in the list of Master, and not in that of FX 1 to 8, where it would come too late")
+{
+    MasterRig rig;
+    {
+        test::ListsInside lists{rig.content};
+        test::find(rig.content, "Add an effect to FX 5").onClick();
+        CHECK(lists.has("Compressor"));
+        CHECK_FALSE(lists.has("Maximizer"));
+        lists.choose("Pumper");
+        rig.settle();
+        CHECK(rig.song().effects[4] == Effect{Pumper{}});
+    }
+    rig.choose("Maximizer", 2);
+    CHECK(rig.effect(2) == Effect{Maximizer{}});
+    CHECK(placeInStrip(rig, "Show Master 2 Maximizer").isVisible());
+
+    const auto text = [&](const juce::String& name) {
+        auto& box = rig.setting(2, "Maximizer " + name);
+        CHECK((box.isVisible() && box.getParentComponent()->isVisible()));
+        return box.getTextFromValue(box.getValue());
+    };
+    const auto minus = juce::String::charToString(0x2212);
+    CHECK(text("Loudness") == "+6.0 dB");
+    CHECK(text("Ceiling") == minus + "1.0 dB");
+    CHECK(text("Release") == "150 ms");
+    rig.setting(2, "Maximizer Loudness").setValue(19, juce::sendNotificationSync);
+    rig.setting(2, "Maximizer Ceiling").setValue(-6, juce::sendNotificationSync);
+    rig.setting(2, "Maximizer Release").setValue(0, juce::sendNotificationSync);
+    rig.settle();
+    CHECK(rig.effect(2) == Effect{Maximizer{MaximizerLoudness{19}, MaximizerCeiling{-6}, MaximizerRelease{10}}});
+    CHECK(text("Loudness") == "+9.5 dB");
+    CHECK(text("Release") == "10 ms");
+}
+
+TEST_CASE("a Tube drive can stand on Master, and its whole name has room beside that of the place")
+{
+    MasterRig rig;
+    rig.choose("Tube drive", 4);
+    rig.setting(4, "Tube drive Drive").setValue(75, juce::sendNotificationSync);
+    rig.settle();
+    CHECK(rig.effect(4) == Effect{TubeDrive{.drive = TubeDriveAmount{75}}});
+    CHECK(placeInStrip(rig, "Show Master 4 Tube drive").isVisible());
+
+    const auto design = mixer::hotRodDrive();
+    const auto widthOf = juce::GlyphArrangement::getStringWidth;
+    const auto name = widthOf(look::font::heading(), "Master 4"), kind = widthOf(look::font::label(), "Tube drive");
+    constexpr float between = 6;
+    CHECK(name + between + kind <= static_cast<float>(design->place.getWidth() + design->kind.getWidth()));
 }
 
 TEST_CASE("the settings, On and Remove of a pedal of Master change that place and nothing else")

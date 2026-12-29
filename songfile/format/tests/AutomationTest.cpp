@@ -158,7 +158,8 @@ TEST_CASE("a song whose notes change sends or effects gets the number of that, s
     CHECK(automatedSettingsVersion > eqVersion);
     CHECK(automatedSwitchesVersion > automatedSettingsVersion);
     CHECK(automatedBandsVersion > automatedSwitchesVersion);
-    CHECK(songFile.version >= automatedBandsVersion);
+    CHECK(tubeDriveVersion > automatedBandsVersion);
+    CHECK(songFile.version >= tubeDriveVersion);
     const auto numberOf = [](const std::string& control, const ControlValue& value) {
         const std::string text = textOf(songWith({.changes = {{"track.1.volume", 5.0}, {control, value}}}));
         const std::string field = "\"formatVersion\": ";
@@ -172,7 +173,9 @@ TEST_CASE("a song whose notes change sends or effects gets the number of that, s
         const std::string name = "effect.8." + std::string(control.kind) + "." + std::string(control.setting);
         const int numberOfAmount = control.kind == "eq" ? automatedBandsVersion : automatedSettingsVersion;
         const int numberOfChange = control.words.empty() ? numberOfAmount : automatedSwitchesVersion;
-        const int wanted = control.kind == "pumper" ? pumperVersion : numberOfChange;
+        const int numberOfPumper = control.kind == "pumper" ? pumperVersion : numberOfChange;
+        const int numberOfDrive = control.kind == "tube_drive" ? tubeDriveVersion : numberOfPumper;
+        const int wanted = control.kind == "maximizer" ? maximizerVersion : numberOfDrive;
         CHECK(numberOf(name, control.stored(control.highest)) == wanted);
     }
     CHECK(numberOf("effect.8.eq.band.6.gain", UnknownValue{"5"}) == automationVersion);

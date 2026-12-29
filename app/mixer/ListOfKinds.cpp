@@ -1,13 +1,17 @@
 #include "ListOfKinds.h"
+#include "PlaceOfEffect.h"
 
 namespace iconsequence::mixer {
 
-void openListOfKinds(juce::Component& button, std::function<void(const EffectKind&)> onChoose)
+void openListOfKinds(juce::Component& button, int place, std::function<void(const EffectKind&)> onChoose)
 {
     juce::PopupMenu menu;
     int item = 0;
-    for (const auto& kind : effectKinds())
-        menu.addItem(++item, kind.name);
+    for (const auto& kind : effectKinds()) {
+        ++item; // Also for one that is left out, because it counts them all.
+        if (isOnMaster(place) || !isOnlyForMaster(kind.usual))
+            menu.addItem(item, kind.name);
+    }
     const auto options =
         juce::PopupMenu::Options{}.withTargetComponent(button).withStandardItemHeight(look::size::touchTarget);
     menu.showMenuAsync(options, [button = juce::Component::SafePointer<juce::Component>{&button},

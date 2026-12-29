@@ -89,6 +89,7 @@ void LiveEngine::OpenSong::prepare(double sampleRate)
     next->showSendsTo(sendsOnScreen);
     next->showHeardOn(&heard);
     player = std::move(next);
+    untilOther.emplace(sampleRate, EffectChain::mostDelayFrames(sampleRate));
     framesUntilSleep = static_cast<int>(sampleRate * secondsUntilSleep);
     framesAtRest = 0;
     stepTimes.prepare(sampleRate);
@@ -198,10 +199,12 @@ void LiveEngine::OpenSong::takeOver(OpenSong* playing) noexcept
 void LiveEngine::OpenSong::render(StereoBlock out) noexcept
 {
     const Levels levels = player->render(*playable, out, &stepTimes, inbox.commandsTaken());
+    untilOther->letThrough(out);
     for (std::size_t track = 0; track < trackLevels.size(); ++track)
         keepLoudest(trackLevels[track], levels.tracks[track]);
     keepLoudest(songLevel, levels.song);
-    framesAtRest = player->isAtRest() ? std::min(framesAtRest + out.frames(), framesUntilSleep) : 0;
+    const bool isAtRest = player->isAtRest() && untilOther->isSilent();
+    framesAtRest = isAtRest ? std::min(framesAtRest + out.frames(), framesUntilSleep) : 0;
 }
 
 void LiveEngine::OpenSong::publish() noexcept
@@ -291,6 +294,7 @@ void LiveEngine::process(float* left, float* right, int frameCount, Clock::time_
         return out.clear();
 
     beginToCount(songs);
+    keepTogether(songs);
     const double secondsBefore = clock->stepTimes.secondsMade();
     render(songs, out);
     limiter->process(out);
@@ -311,6 +315,19 @@ void LiveEngine::beginToCount(const Songs& songs) noexcept
     for (OpenSong* song : songs)
         if (song && !std::exchange(song->isCounting, true) && before != songs.end())
             song->stepTimes.countWith((*before)->stepTimes);
+}
+
+/// Also while one of them sleeps, so that nothing moves when it plays again.
+void LiveEngine::keepTogether(const Songs& songs) noexcept
+{
+    int latest = 0;
+    for (const OpenSong* song : songs)
+        if (song)
+            latest = std::max(latest, song->delayFrames());
+    for (OpenSong* song : songs)
+        if (song)
+            song->waitForOther(latest);
+    framesOfDelay.store(limiter->delayFrames() + latest, std::memory_order_relaxed);
 }
 
 /// A press of Play or Stop in one song can depend on one in the other. So they count in the order in which they came,

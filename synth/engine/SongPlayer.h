@@ -194,9 +194,10 @@ public:
     /// and render() changes nothing any more until there is a command or another song.
     bool isAtRest() const;
 
-    /// How many samples late everything comes out, because the limiter looks ahead. This many are still to
-    /// come when isSilent() turns true. An export leaves out this many at the beginning.
-    int delayFrames() const { return mixer.delayFrames(); }
+    /// How many samples late everything comes out with these effects on Master, because the limiter and each Maximizer
+    /// look ahead. An export leaves out this many at the beginning. Those of the limiter alone, without any
+    /// effects, are still to come when isSilent() turns true.
+    int delayFrames(const ChainPlaces& ofMaster = {}) const { return mixer.delayFrames(chainOf(ofMaster)); }
 
 private:
     /// What sound() started on a track, for as long as the song has not taken the track over.

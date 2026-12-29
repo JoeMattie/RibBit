@@ -21,6 +21,11 @@ float placeOf(Volume volume)
     return placeOfFader(static_cast<float>(volume.value()));
 }
 
+StereoBlock twoSides(std::span<float> samples)
+{
+    return {samples.first(samples.size() / 2), samples.last(samples.size() / 2)};
+}
+
 } // namespace
 
 float loudestSample(std::span<const float> samples)
@@ -55,6 +60,8 @@ Mixer::Mixer(double sampleRate, int mostFrames, Limiting limiting)
     , effects(sampleRate, mostFrames)
     , masterEffects(sampleRate, mostFrames, Limiter::ceiling)
     , ending(2 * static_cast<std::size_t>(shortFadeFrames(sampleRate)))
+    , clickDelay(sampleRate, EffectChain::mostDelayFrames(sampleRate))
+    , clicks(2 * static_cast<std::size_t>(mostFrames))
 {
     ends.prepare(shortFadeFrames(sampleRate));
     if (limiting == Limiting::byMixer)
@@ -63,9 +70,9 @@ Mixer::Mixer(double sampleRate, int mostFrames, Limiting limiting)
 
 StereoBlock Mixer::roomForEnd()
 {
-    std::ranges::fill(ending, 0.0f);
-    const std::span<float> all(ending);
-    return {all.first(all.size() / 2), all.last(all.size() / 2)};
+    const StereoBlock room = twoSides(ending);
+    room.clear();
+    return room;
 }
 
 void Mixer::endEffects()
@@ -98,6 +105,19 @@ std::array<float, trackCount> Mixer::faders() const
     std::ranges::transform(
         gains, now.begin(), [this](const SmoothGain& gain) { return gain.now() * masterGain.now(); });
     return now;
+}
+
+void Mixer::addClick(StereoBlock out, std::span<const float> samples)
+{
+    const StereoBlock click = twoSides(clicks).part(0, out.frames());
+    for (std::size_t frame = 0; frame < out.left.size(); ++frame) {
+        const float now = clickGain.next(); // Also without a click, so that the next one has the right volume.
+        click.left[frame] = click.right[frame] = samples.empty() ? 0 : now * samples[frame];
+    }
+    if (samples.empty() && clickDelay.isSilent())
+        return;
+    clickDelay.letThrough(click);
+    add(out, click);
 }
 
 Levels Mixer::mix(const MixSettings& settings,
@@ -163,13 +183,8 @@ Levels Mixer::mix(const MixSettings& settings,
     ends.addTo(out);
     levels.song = std::max(loudestSample(out.left), loudestSample(out.right));
     follow(clickGain, placeOf(click.volume), isFirstMix);
-    for (std::size_t frame = 0; frame < out.left.size(); ++frame) {
-        const float now = clickGain.next(); // Also without a click, so that the next one has the right volume.
-        if (click.samples.empty())
-            continue;
-        out.left[frame] += now * click.samples[frame];
-        out.right[frame] += now * click.samples[frame];
-    }
+    clickDelay.waitFor(masterEffects.delayFrames(settings.masterEffects));
+    addClick(out, click.samples);
     isFirstMix = false;
 
     if (!limiter)

@@ -620,3 +620,136 @@ TEST_CASE("effects on Master that another program has written wrong are repaired
     CHECK(noList.song.masterEffects == ChainPlaces{});
     CHECK(repairsOf(noList) == Lines{"The master: effects"});
 }
+
+TEST_CASE("a song with a maximizer on Master opens, and is written back as it is")
+{
+    const std::string text = test::songWithMaximizer();
+    const OpenedSong song = opened(text);
+    CHECK_FALSE(song.report.keepOriginal());
+    CHECK(withoutAppVersion(textOfSong(song.song)) == withoutAppVersion(text));
+    CHECK(song.song.masterEffects[0]
+        == Effect{Maximizer{MaximizerLoudness{19}, MaximizerCeiling{-6}, MaximizerRelease{234}, false}});
+    CHECK(songFile.version >= maximizerVersion);
+    CHECK(maximizerVersion >= masterEffectsVersion); // Or a song with one would not say that it has it.
+}
+
+TEST_CASE("each half decibel of a maximizer comes back from the file as it was")
+{
+    Song song = opened(test::songWithMaximizer()).song;
+    for (int half = MaximizerLoudness::lowest; half <= MaximizerLoudness::highest; ++half) {
+        song.masterEffects[0] =
+            Maximizer{.loudness = MaximizerLoudness{half}, .ceiling = MaximizerCeiling::clamped(-half)};
+        const OpenedSong again = opened(textOfSong(song));
+        CHECK_FALSE(again.report.keepOriginal());
+        CHECK(again.song == song);
+    }
+}
+
+TEST_CASE("the settings of a maximizer that another program has written wrong or left out are repaired")
+{
+    const Maximizer good = std::get<Maximizer>(opened(test::songWithMaximizer()).song.masterEffects[0]);
+    const auto check = [&](const std::string& right, const std::string& wrong, const Lines& repairs,
+                           const std::function<void(Maximizer&)>& change) {
+        CAPTURE(right);
+        CAPTURE(wrong);
+        const OpenedSong song = opened(with(test::songWithMaximizer(), right, wrong));
+        Maximizer expected = good;
+        change(expected);
+        CHECK(song.song.masterEffects[0] == Effect{expected});
+        CHECK(song.report.repairs.kept() == repairs);
+    };
+    const Maximizer usual;
+    const auto loudness = [](int halves) {
+        return [halves](Maximizer& maximizer) { maximizer.loudness = MaximizerLoudness{halves}; };
+    };
+    check("\"loudness\": 9.5", "\"loudness\": 24.5", {"Master FX 1: loudness"}, loudness(48));
+    check("\"loudness\": 9.5", "\"loudness\": -1", {"Master FX 1: loudness"}, loudness(0));
+    check("\"loudness\": 9.5", "\"loudness\": 9.6", {"Master FX 1: loudness"}, loudness(19));
+    check("\"loudness\": 9.5,", "", {"Master FX 1: loudness missing"}, loudness(usual.loudness.value()));
+    check("\"ceiling\": -3.0", "\"ceiling\": 0", {"Master FX 1: ceiling"},
+        [](Maximizer& maximizer) { maximizer.ceiling = MaximizerCeiling{-2}; });
+    check("\"ceiling\": -3.0,", "", {"Master FX 1: ceiling missing"},
+        [&](Maximizer& maximizer) { maximizer.ceiling = usual.ceiling; });
+    check("\"release_ms\": 234", "\"release_ms\": 1e300", {"Master FX 1: release_ms"},
+        [](Maximizer& maximizer) { maximizer.release = MaximizerRelease{1000}; });
+    check("\"release_ms\": 234", "\"release_ms\": \"slow\"", {"Master FX 1: release_ms"},
+        [&](Maximizer& maximizer) { maximizer.release = usual.release; });
+    const std::string kind = "\"kind\": \"maximizer\",\n        \"on\": ";
+    check(kind + "false", kind + "0", {"Master FX 1: on"}, [](Maximizer& maximizer) { maximizer.isOn = true; });
+}
+
+TEST_CASE("a maximizer in FX 1 to 8 leaves its place empty, and the file stays as it is")
+{
+    const std::string text =
+        with(with(test::songWithPumper(), "\"kind\": \"pumper\"", "\"kind\": \"maximizer\""), "\"sync\": false,", "");
+    const OpenedSong song = opened(text);
+    CHECK(song.song.effects[7] == Effect{NoEffect{}});
+    CHECK(song.report.losesParts);
+    CHECK(song.report.keepOriginal());
+    CHECK(textOfSong(song.song).find("maximizer") == std::string::npos);
+}
+
+TEST_CASE("a song with a tube drive opens, and is written back as it is")
+{
+    const std::string text = test::songWithTubeDrive();
+    const OpenedSong song = opened(text);
+    CHECK_FALSE(song.report.keepOriginal());
+    CHECK(withoutAppVersion(textOfSong(song.song)) == withoutAppVersion(text));
+    CHECK(song.song.effects[7]
+        == Effect{TubeDrive{TubeDriveAmount{78}, TubeDriveTone{34}, TubeDriveVolume{-9}, false}});
+}
+
+TEST_CASE("only a song with a tube drive gets its number, also beside an EQ")
+{
+    CHECK(songFile.version >= tubeDriveVersion);
+    Song song = opened(test::songWithEq()).song;
+    song.effects[3] = TubeDrive{.isOn = false};
+    CHECK(has(textOfSong(song), numbered(tubeDriveVersion) + ","));
+    CHECK(has(textOfSong(song), "\"oldestReader\": 2,"));
+    song.effects[3] = NoEffect{};
+    CHECK(has(textOfSong(song), numbered(eqVersion) + ","));
+}
+
+TEST_CASE("a tube drive on Master comes back from the file as it was, with the number of the effects there")
+{
+    Song song = opened(test::sampleSong()).song;
+    song.masterEffects[1] = TubeDrive{TubeDriveAmount{78}, TubeDriveTone{34}, TubeDriveVolume{-9}, false};
+    const std::string text = textOfSong(song);
+    CHECK(has(text, numbered(masterEffectsVersion) + ","));
+    const OpenedSong again = opened(text);
+    CHECK_FALSE(again.report.keepOriginal());
+    CHECK(again.song == song);
+}
+
+TEST_CASE("each half decibel of a tube drive comes back from the file as it was")
+{
+    Song song = opened(test::songWithTubeDrive()).song;
+    for (int half = TubeDriveVolume::lowest; half <= TubeDriveVolume::highest; ++half) {
+        song.effects[7] = TubeDrive{.volume = TubeDriveVolume{half}};
+        const OpenedSong again = opened(textOfSong(song));
+        CHECK_FALSE(again.report.keepOriginal());
+        CHECK(again.song == song);
+    }
+}
+
+TEST_CASE("the settings of a tube drive that another program has written wrong are repaired")
+{
+    const TubeDrive good = std::get<TubeDrive>(opened(test::songWithTubeDrive()).song.effects[7]);
+    const auto check = [&](const std::string& right, const std::string& wrong, const std::string& name,
+                           const std::function<void(TubeDrive&)>& change) {
+        CAPTURE(wrong);
+        const OpenedSong song = opened(with(test::songWithTubeDrive(), right, wrong));
+        TubeDrive expected = good;
+        change(expected);
+        CHECK(song.song.effects[7] == Effect{expected});
+        CHECK(song.report.repairs.kept() == Lines{"FX 8: " + name});
+    };
+    check("\"drive\": 78", "\"drive\": 101", "drive", [](TubeDrive& drive) { drive.drive = TubeDriveAmount{100}; });
+    check("\"drive\": 78,", "", "drive missing", [](TubeDrive& drive) { drive.drive = TubeDrive{}.drive; });
+    check("\"tone\": 34", "\"tone\": -1", "tone", [](TubeDrive& drive) { drive.tone = TubeDriveTone{0}; });
+    check("\"tone\": 34", "\"tone\": \"dark\"", "tone", [](TubeDrive& drive) { drive.tone = TubeDrive{}.tone; });
+    check("\"volume\": -4.5", "\"volume\": -4.4", "volume", [](TubeDrive&) {});
+    check("\"volume\": -4.5", "\"volume\": 1e300", "volume",
+        [](TubeDrive& drive) { drive.volume = TubeDriveVolume{24}; });
+    check("\"on\": false", "\"on\": \"no\"", "on", [](TubeDrive& drive) { drive.isOn = true; });
+}
