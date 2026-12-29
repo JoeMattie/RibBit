@@ -365,7 +365,8 @@ TEST_CASE("a picture of the mixer while a delay is dragged")
     constexpr int ofLast = firstPlaceOf(Rack::group4);
     for (const auto& command :
          {setEffect(1, Reverb{}), setEffect(2, Compressor{}), setEffectAt(ofLast, Eq{}),
-          setEffectAt(ofLast + 1, Delay{.isOn = false}), setEffectAt(ofLast + 2, Maximizer{}), setMasterEffect(3, Eq{})})
+          setEffectAt(ofLast + 1, Delay{.isOn = false}), setEffectAt(ofLast + 2, Maximizer{}),
+          setMasterEffect(3, Eq{})})
         REQUIRE(rig.app.workspace.change(command));
     buttonWithText(page, "Mixer").onClick();
     test::deliverMessages();
