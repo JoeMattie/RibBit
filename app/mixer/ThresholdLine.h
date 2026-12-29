@@ -14,7 +14,8 @@ struct LoudnessScale {
 };
 
 // The threshold of a compressor, as a line across the picture of the sound. A hand can take it near the line or at its
-// name, and it goes up and down with the hand. The keyboard and screen readers have the slider in the rack.
+// name, and it goes up and down with the hand. After that, the arrow keys move it. Screen readers have the slider in the
+// rack.
 class ThresholdLine final : public SliderBox {
 public:
     explicit ThresholdLine(const EffectSetting&);

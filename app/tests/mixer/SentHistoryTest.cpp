@@ -23,7 +23,10 @@ Pieces silent(int count, float stepSeconds = usualStep)
 
 /// Time goes by for it, with ten pieces in 50 ms.
 struct Running {
-    Running() { history.update({}, now, 0, stepOfSong); }
+    explicit Running(SentHistory::Unit unit = SentHistory::Unit::step) : history(unit)
+    {
+        history.update({}, now, 0, stepOfSong);
+    }
     void hear(const Pieces& pieces)
     {
         for (size_t begin = 0; begin < pieces.size(); begin += 10) {
@@ -127,4 +130,43 @@ TEST_CASE("for another delay the picture of the sound begins empty")
     running.history.clear();
     CHECK_FALSE(running.isLoud(1));
     CHECK_FALSE(running.rest(200ms));
+}
+
+TEST_CASE("counted in seconds, a sound goes away as fast as time goes by, whatever the tempo is")
+{
+    Running running{SentHistory::Unit::second};
+    running.hear(loud(20, 0.75f));
+    running.hear(silent(200, 0.0625f));
+    running.stepOfSong = 0.5;
+    running.rest(4s);
+    CHECK(running.isLoud(4.98f)); // At most a tenth of a second is lost while the sound could only be late.
+    CHECK_FALSE(running.isLoud(4.85f));
+    CHECK_FALSE(running.isLoud(5.15f));
+    CHECK_FALSE(running.history.isSilent());
+    running.rest(3s);
+    CHECK(running.history.isSilent());
+}
+
+TEST_CASE("the loudest sound in a stretch of time counts, and between two parts the loudness has no steps")
+{
+    Running running{SentHistory::Unit::second};
+    running.hear(silent(100));
+    Pieces one(10);
+    one[4] = {.left = 0.8f, .right = 0.4f};
+    running.hear(one);
+    running.hear(silent(100));
+    const auto& history = running.history;
+    CHECK(history.loudestBetween(0.4f, 0.6f).left == 0.8f);
+    CHECK(history.loudestBetween(0.4f, 0.6f).right == 0.4f);
+    CHECK(history.loudestBetween(0.4f, 0.5f).left == 0);
+    CHECK(history.loudestBetween(0.56f, 0.7f).left == 0);
+    float mostApart = 0, before = 0;
+    for (int tenths = 5000; tenths < 5600; ++tenths) { // Of a millisecond.
+        const auto time = static_cast<float>(tenths) / 10000;
+        const auto now = history.loudestBetween(time, time).left;
+        mostApart = std::max(mostApart, std::abs(now - before));
+        before = now;
+    }
+    CHECK(mostApart > 0);
+    CHECK(mostApart < 0.02f); // A part takes 50 of them.
 }

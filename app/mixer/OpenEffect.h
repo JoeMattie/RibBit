@@ -6,11 +6,11 @@
 
 namespace iconsequence::mixer {
 
-// The effect that somebody touched last in the song in view, and the presets for it. OpenInstrument does the same for a
-// sound. The names in the list are those for its kind of effect.
+// The effect that somebody touched last in the rack on the shelf, for the song in view, and the presets for it.
+// OpenInstrument does the same for a sound. The names in the list are those for its kind of effect.
 class OpenEffect final : public NamesInList {
 public:
-    OpenEffect(AppContext&, ShelfPositions&);
+    OpenEffect(AppContext&, ShelfPositions&, const EffectShelf&);
 
     int place() const;            // As in PlaceOfEffect.h.
     const Effect& effect() const; // As the song has it, whatever a note lets be heard.
@@ -72,6 +72,7 @@ private:
     Workspace& workspace;
     OwnEffects& own;
     ShelfPositions& positions;
+    const EffectShelf& shelf;
 };
 
 } // namespace iconsequence::mixer

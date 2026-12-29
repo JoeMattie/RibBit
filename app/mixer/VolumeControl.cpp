@@ -3,7 +3,9 @@
 namespace iconsequence::mixer {
 
 namespace {
-constexpr int faderWidth = VolumeControl::width - look::size::touchTarget;
+constexpr int numberWidth = 36;
+constexpr int faderWidth = VolumeControl::width - VolumeControl::besideStrip - numberWidth;
+constexpr float digitsHeight = 14.0f; // The next larger ones have no room for 100%.
 constexpr int labelHeight = 17;
 constexpr int mostDigits = 3;
 constexpr auto digits = "0123456789";
@@ -28,6 +30,7 @@ VolumeControl::VolumeControl(const juce::String& label, const juce::String& name
     : VolumeControl(label, name, std::make_unique<VolumeFader>(usual))
 {
     setTitle(label);
+    number.setFont(look::font::heading().withHeight(digitsHeight));
     setFocusContainerType(FocusContainerType::focusContainer);
 }
 
@@ -53,7 +56,7 @@ VolumeControl::VolumeControl(const juce::String& label, const juce::String& name
     addAndMakeVisible(*slider);
 
     number.setTitle(name + " number");
-    number.setFont(look::font::heading()); // The next larger one has no room for 100%.
+    number.setFont(look::font::heading());
     number.setBorderSize(juce::BorderSize<int>{1});
     number.setJustificationType(juce::Justification::centred);
     look::setColour(number, juce::Label::backgroundColourId, &look::Skin::page);
@@ -169,7 +172,7 @@ void VolumeControl::paint(juce::Graphics& g)
 {
     g.setColour(look::colour::text);
     g.setFont(look::font::heading());
-    g.drawText(getName(), labelRow(), juce::Justification::centredRight, false);
+    g.drawText(getName(), labelRow(), juce::Justification::centred, false);
 }
 
 void VolumeControl::resized()
@@ -181,12 +184,12 @@ void VolumeControl::placeFader(int spaceUnderLabel)
 {
     auto area = getLocalBounds().withTrimmedTop(labelHeight + spaceUnderLabel);
     slider->setBounds(area.removeFromLeft(faderWidth));
-    number.setBounds(area.removeFromRight(look::size::touchTarget).withHeight(look::size::touchTarget));
+    number.setBounds(area.removeFromLeft(numberWidth).withHeight(look::size::touchTarget));
 }
 
 juce::Rectangle<int> VolumeControl::spaceUnderNumber() const
 {
-    return number.getBounds().withTop(number.getBottom()).withBottom(getHeight());
+    return getLocalBounds().withLeft(number.getX()).withTop(number.getBottom());
 }
 
 juce::Rectangle<int> VolumeControl::labelRow() const

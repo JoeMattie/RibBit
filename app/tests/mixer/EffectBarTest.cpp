@@ -130,34 +130,50 @@ TEST_CASE("the arrows go to each place in turn, also an empty one, and the shelf
     CHECK(rig.app.editor.song() == before);
 }
 
-TEST_CASE("behind FX 8, the arrows go on to the effects of Master and pass by its empty places")
+TEST_CASE("the row belongs to the rack on the shelf, which keeps the effect that was touched last in it")
 {
     BarPage rig;
-    rig.putOnMaster(4, Reverb{});
-    CHECK(rig.shown() == "Master 4 Reverb");
+    rig.putOnMaster(3, Reverb{});
+    REQUIRE(rig.shown() == "Master 3 Reverb");
+    rig.clickButton("FX 1-8 rack");
+    CHECK(rig.shown() == "FX 1 Delay");
+    rig.clickButton(next);
+    REQUIRE(rig.shown() == "FX 2 Filter");
+
+    rig.clickButton("Master rack");
+    CHECK(rig.shown() == "Master 3 Reverb");
+    rig.clickButton(next);
+    CHECK(rig.shown() == "Master 4 empty");
     CHECK_FALSE(find(rig.page, next).isEnabled());
+    for (const auto* place : {"Master 3 Reverb", "Master 2 empty", "Master 1 empty"}) {
+        rig.clickButton(previous);
+        CHECK(rig.shown() == place);
+    }
+    CHECK_FALSE(find(rig.page, previous).isEnabled());
+
+    rig.clickButton("FX 1-8 rack");
+    CHECK(rig.shown() == "FX 2 Filter");
+    rig.clickButton("Master rack");
+    CHECK(rig.shown() == "Master 1 empty");
+}
+
+TEST_CASE("the row goes along when a name or Undo brings the other rack")
+{
+    BarPage rig;
     rig.putOnMaster(2, TrackFilter{});
     CHECK(rig.shown() == "Master 2 Filter");
-    const auto card = [&](const char* name) -> mixer::EffectCard& { return find<mixer::EffectCard>(rig.page, name); };
-
-    rig.clickButton(previous);
-    CHECK(rig.shown() == "FX 8 empty");
-    for (const auto* place : {"Master 2", "Master 4"}) {
-        CAPTURE(place);
-        rig.clickButton(next);
-        CHECK(rig.shown().startsWith(place));
-        letTimeGoBy(300);
-        CHECK(rig.shelf().isInView(card(place)));
-    }
-    CHECK_FALSE(find(rig.page, next).isEnabled());
-    rig.clickAt(card("Master 2"), besideControls);
+    rig.clickButton("Show FX 4");
+    rig.settle();
+    CHECK(rig.shown() == "FX 4 EQ");
+    rig.clickButton("Show Master 2 Filter");
+    rig.settle();
     CHECK(rig.shown() == "Master 2 Filter");
 
-    rig.workspace.undo(); // Takes the Filter out.
+    rig.clickButton("FX 1-8 rack");
+    REQUIRE(rig.shown() == "FX 4 EQ");
+    rig.workspace.undo(); // Takes the Filter out of Master.
     rig.settle();
     CHECK(rig.shown() == "Master 2 empty");
-    rig.clickButton(next);
-    CHECK(rig.shown() == "Master 4 Reverb");
 }
 
 TEST_CASE("the name leads back to an effect that has slid out of view, and a name beside the sends to another one")

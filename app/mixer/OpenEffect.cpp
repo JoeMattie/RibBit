@@ -3,14 +3,19 @@
 
 namespace iconsequence::mixer {
 
-OpenEffect::OpenEffect(AppContext& context, ShelfPositions& positionsToUse)
-    : editor(context.editor), workspace(context.workspace), own(context.ownEffects), positions(positionsToUse)
+OpenEffect::OpenEffect(AppContext& context, ShelfPositions& positionsToUse, const EffectShelf& shelfToUse)
+    : editor(context.editor),
+      workspace(context.workspace),
+      own(context.ownEffects),
+      positions(positionsToUse),
+      shelf(shelfToUse)
 {
 }
 
 int OpenEffect::place() const
 {
-    return positions[editor.song().identity.value].lastTouched;
+    auto& racks = positions[editor.song().identity.value].racks; // Each one keeps its own.
+    return firstPlaceOf(shelf.rack()) + racks[shelf.rack()].lastTouched;
 }
 
 const Effect& OpenEffect::effect() const

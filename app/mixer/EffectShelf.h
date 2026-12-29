@@ -20,19 +20,21 @@ struct LastPreset {
     SoundId id;
 };
 
-// How far the shelf was slid for each song, which of its effects somebody touched last, and which presets it had. It
-// outlives the mixer, which is made anew each time that it opens.
-struct PlaceOnShelf {
-    int position = 0;
-    int lastTouched = 0; // As in PlaceOfEffect.h.
+// What the shelf knows about a rack that is not on it now.
+struct RackOnShelf {
+    int position = 0;    // How far it was slid.
+    int lastTouched = 0; // Which of its effects somebody touched last. From 0 in this rack.
+};
+
+// It outlives the mixer, which is made anew each time that it opens.
+struct SongOnShelf {
+    std::map<Rack, RackOnShelf> racks;
     std::array<std::optional<LastPreset>, allEffectPlaceCount> lastPresets{}; // See EffectPresets::inUse().
 };
-using ShelfPositions = std::map<Identity, PlaceOnShelf>;
+using ShelfPositions = std::map<Identity, SongOnShelf>;
 
-// The places of the rack side by side, and after them the effects of Master, behind a line with its name. The empty
-// places of Master are in its strip, so nothing stands here for them. When all need more room than there is, they slide
-// sideways: with the bar below them, with a drag beside the controls, and with the wheel. The keyboard takes them
-// along.
+// The places of one rack side by side. When they need more room than there is, they slide sideways: with the bar below
+// them, with a drag beside the controls, and with the wheel. The keyboard takes them along.
 //
 // A press on a control is only for that control. Over a slider, the wheel changes its value up and down, and slides the
 // shelf sideways. A flick goes on for a while, until a hand or anything else slides the shelf on purpose. A hand that
@@ -49,7 +51,13 @@ public:
     //
     // A setting that changed elsewhere, such as by Undo, comes into view as well. Below a hand, nothing slides away.
     enum class ChangedBy { hand, elsewhere };
-    std::optional<size_t> show(const AllEffects&, ChangedBy); // Gives the place that changed, if it was only one.
+    void show(const AllEffects&, ChangedBy);
+    // Which effect is another one than on the shelf, also in a rack that nobody sees. Empty for several at once.
+    std::optional<size_t> onlyChange(const AllEffects&) const;
+
+    // For another rack, and for another song with its own effects. Not while a large view has the room.
+    void showRack(Rack, const AllEffects&, int position);
+    Rack rack() const { return shownRack; }
 
     // For the large view of an effect, which takes the room of the others. The effect stands at the left end, and
     // nothing slides. When all come back, they stand where they were, with this one as a whole in view.
@@ -78,19 +86,9 @@ public:
     bool keyPressed(const juce::KeyPress&) override { return false; }
 
 private:
-    // The line between the rack and Master, with the name beside it, from the bottom up.
-    class MasterSign final : public juce::Component {
-    public:
-        MasterSign();
-        void paint(juce::Graphics&) override;
-        static constexpr int width = 40;
-    };
-
-    bool isOnShelf(size_t place) const
-    {
-        return !isOnMaster(static_cast<int>(place)) || kindOf(shown[place]) != nullptr;
-    }
-    int placeAll();
+    bool isInRack(size_t place) const { return rackOf(static_cast<int>(place)) == shownRack; }
+    size_t firstPlace() const { return static_cast<size_t>(firstPlaceOf(shownRack)); }
+    PlacesOnShelf placesNow() const;
     void visibleAreaChanged(const juce::Rectangle<int>&) override;
     void globalFocusChanged(juce::Component*) override;
     bool keyPressed(const juce::KeyPress&, juce::Component* control) override;
@@ -118,9 +116,9 @@ private:
 
     juce::Component row;
     std::vector<EffectCard*> cards;
-    MasterSign masterSign;
     AllEffects shown{};
-    PlacesOnShelf places; // One of Master without an effect has no width.
+    Rack shownRack = Rack::tracks;
+    PlacesOnShelf places; // Of this rack.
     struct Only {
         size_t place;
         int width;
