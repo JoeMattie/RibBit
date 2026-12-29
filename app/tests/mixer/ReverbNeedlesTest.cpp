@@ -1,11 +1,10 @@
 #include "mixer/ReverbNeedles.h"
-#include "mixer/pedals/PedalNeedle.h"
+#include "mixer/pedals/OceanReverb.h"
 
 #include <doctest/doctest.h>
 
 using namespace iconsequence;
 using namespace std::chrono_literals;
-using mixer::needleReach;
 using mixer::ReverbNeedles;
 
 namespace {
@@ -22,7 +21,7 @@ struct MovingNeedles {
         return needles.decibels()[1];
     }
 
-    ReverbNeedles needles;
+    ReverbNeedles needles{mixer::oceanDial};
     ReverbNeedles::Clock::time_point now = start;
     bool hasMoved = false;
 };
@@ -31,17 +30,17 @@ struct MovingNeedles {
 TEST_CASE("the needle of a reverb rises fast to how loud it is, but does not jump")
 {
     MovingNeedles moving;
-    CHECK(moving.next({}) == needleReach.getStart());
+    CHECK(moving.next({}) == -48);
     CHECK_FALSE(moving.hasMoved);
-    CHECK(moving.next(full) == doctest::Approx(-44));
+    CHECK(moving.next(full) == doctest::Approx(-38));
     CHECK(moving.hasMoved);
-    CHECK(moving.next(full) == doctest::Approx(-34));
-    for (int picture = 0; picture < 4; ++picture)
+    CHECK(moving.next(full) == doctest::Approx(-28));
+    for (int picture = 0; picture < 3; ++picture)
         moving.next(full);
     CHECK(moving.needles.decibels()[1] == doctest::Approx(0));
     moving.next(full);
     CHECK_FALSE(moving.hasMoved);
-    CHECK(moving.needles.decibels()[0] == needleReach.getStart());
+    CHECK(moving.needles.decibels()[0] == -48);
 }
 
 TEST_CASE("the needle falls slowly when its reverb ends at once, and then rests")
@@ -53,7 +52,7 @@ TEST_CASE("the needle falls slowly when its reverb ends at once, and then rests"
     CHECK(moving.next({}) == doctest::Approx(-4));
     for (int picture = 0; picture < 30; ++picture)
         moving.next({});
-    CHECK(moving.needles.decibels()[1] == needleReach.getStart());
+    CHECK(moving.needles.decibels()[1] == -48);
     CHECK_FALSE(moving.hasMoved);
 }
 
@@ -69,21 +68,21 @@ TEST_CASE("each place of the rack and of Master has a needle, which moves with i
         const auto& decibels = moving.needles.decibels();
         REQUIRE(decibels.size() == static_cast<size_t>(allEffectPlaceCount));
         CHECK(decibels[place] == doctest::Approx(0));
-        CHECK(std::ranges::count(decibels, needleReach.getStart()) == allEffectPlaceCount - 1);
+        CHECK(std::ranges::count(decibels, mixer::oceanDial.getStart()) == allEffectPlaceCount - 1);
     }
 }
 
-TEST_CASE("the needle waits until the reverb is heard, and stops at both ends of its way")
+TEST_CASE("the needle waits until the reverb is heard, and stops at both ends of its dial")
 {
     MovingNeedles moving;
-    CHECK(moving.next({0, 100}, 0.1) == needleReach.getStart());
-    CHECK(moving.next({0, 100}, 0.1) == needleReach.getStart());
+    CHECK(moving.next({0, 100}, 0.1) == -48);
+    CHECK(moving.next({0, 100}, 0.1) == -48);
     for (int picture = 0; picture < 10; ++picture)
         moving.next({0, 100}, 0.1);
-    CHECK(moving.needles.decibels()[1] == needleReach.getEnd());
+    CHECK(moving.needles.decibels()[1] == mixer::oceanDial.getEnd());
     moving.needles.clear();
-    CHECK(moving.needles.decibels()[1] == needleReach.getStart());
-    CHECK(moving.next({}, 0.1) == needleReach.getStart()); // Nothing of the song before comes any more.
+    CHECK(moving.needles.decibels()[1] == mixer::oceanDial.getStart());
+    CHECK(moving.next({}, 0.1) == mixer::oceanDial.getStart()); // Nothing of the song before comes any more.
 }
 
 TEST_CASE("the needle hardly moves when a picture between two blocks of sound gets a far smaller number")

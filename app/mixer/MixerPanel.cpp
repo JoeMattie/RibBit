@@ -698,9 +698,12 @@ void MixerPanel::showSong()
         squash.clear();
         showSquash();
         needles.clear();
+        ampNeedles.clear();
         showNeedles();
         openings.clear();
         showOpenings();
+        maximizerNeedles.rest();
+        showHeldBack();
     }
     closeLargeViewUnlessItFits(context.editor.song());
     board.findUsedPlaces(context.editor.song());
@@ -730,13 +733,15 @@ void MixerPanel::moveWithSound()
 void MixerPanel::followSquash(LiveEngine::Clock::time_point now)
 {
     const auto isOneInView = [this](const auto* card) {
-        return (card->hasRadar() || card->hasStereo()) && shelf.isInView(*card);
+        return (card->hasRadar() || card->hasStereo() || card->hasRacer()) && shelf.isInView(*card);
     };
     context.engine.watchCompressors(std::any_of(cards.begin(), cards.end(), isOneInView));
     // Without a sound device, the engine would give the last number for ever.
     const auto workedOut = isMakingSound(context.engine, now) ? context.engine.takeSquash() : SquashOfPlaces{};
     if (squash.update(workedOut, now, context.heard.delaySeconds()))
         showSquash();
+    if (maximizerNeedles.follow(squash.decibels(), now))
+        showHeldBack();
 }
 
 void MixerPanel::showSquash()
@@ -745,14 +750,21 @@ void MixerPanel::showSquash()
         cards[place]->showSquashed(squash.decibels()[static_cast<size_t>(place)]);
 }
 
+void MixerPanel::showHeldBack()
+{
+    for (int place = 0; place < cards.size(); ++place)
+        cards[place]->showHeldBack(maximizerNeedles.decibels()[static_cast<size_t>(place)]);
+}
+
 void MixerPanel::followReverbs(LiveEngine::Clock::time_point now)
 {
     const auto isNeedleInView = [this](const auto* card) { return card->hasNeedle() && shelf.isInView(*card); };
     context.engine.watchReverbs(std::any_of(cards.begin(), cards.end(), isNeedleInView));
     const bool isSounding = isMakingSound(context.engine, now); // Not when the sound device went away during a song.
     const auto workedOut = isSounding ? context.engine.takeReverbLoudness() : LoudnessOfPlaces{};
-    if (needles.update(workedOut, now, context.heard.delaySeconds()))
-        showNeedles();
+    needles.update(workedOut, now, context.heard.delaySeconds());
+    ampNeedles.update(workedOut, now, context.heard.delaySeconds());
+    showNeedles(); // Each time, because an effect that has just come needs the rest of its own dial.
 
     // After a while without pictures, the fish go on from where they were.
     const auto seconds = std::min(0.1, std::chrono::duration<double>(now - std::exchange(lastPicture, now)).count());
@@ -786,8 +798,10 @@ void MixerPanel::followPumpers(LiveEngine::Clock::time_point now)
 
 void MixerPanel::showNeedles()
 {
-    for (int place = 0; place < cards.size(); ++place)
-        cards[place]->showNeedle(needles.decibels()[static_cast<size_t>(place)]);
+    for (int place = 0; place < cards.size(); ++place) {
+        const auto& ofKind = cards[place]->hasOcean() ? needles : ampNeedles;
+        cards[place]->showNeedle(ofKind.decibels()[static_cast<size_t>(place)]);
+    }
 }
 
 // The doors show something, as the radar does, and do not only look nice. So they go on with less movement, too.

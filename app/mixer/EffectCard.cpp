@@ -21,6 +21,18 @@ int widthOfName(const juce::String& name)
     constexpr int spaceBehind = 4;
     return juce::GlyphArrangement::getStringWidthInt(look::font::heading(), name) + spaceBehind;
 }
+
+// The name and the kind side by side, in the middle of the room for both.
+std::pair<juce::Rectangle<int>, juce::Rectangle<int>> placesInMiddle(juce::Rectangle<int> room,
+                                                                     const juce::String& name, const juce::String& kind)
+{
+    constexpr int between = 6;
+    const int nameWidth = juce::GlyphArrangement::getStringWidthInt(look::font::heading(), name) + between;
+    const int kindWidth = juce::GlyphArrangement::getStringWidthInt(look::font::label(), kind);
+    auto words = room.withSizeKeepingCentre(std::min(room.getWidth(), nameWidth + kindWidth), room.getHeight());
+    const auto place = words.removeFromLeft(nameWidth);
+    return {place, words};
+}
 } // namespace
 
 EffectCard::PlusButton::PlusButton(int place) : Button(shortNameOfPlace(place))
@@ -147,7 +159,7 @@ void EffectCard::show(const Effect& effect)
     takeOut.setVisible(!isEmpty());
     for (auto* each : controls)
         each->show(effect);
-    const bool showsNoSettings = hasNeedle() || hasStereo() || hasDoors();
+    const bool showsNoSettings = hasNeedle() || hasStereo() || hasDoors() || hasRacer();
     const bool isSamePicture = showsNoSettings && isSwitchedOn(before) == isSwitchedOn(effect);
     if (before.index() != effect.index())
         changeKind();
@@ -196,7 +208,7 @@ void EffectCard::showSquashed(float decibels)
     const int level = stereoLevel(decibels);
     const bool hasOtherRadar = std::exchange(sound.squashed, seen) != seen;
     const bool hasOtherLevel = std::exchange(sound.stereoLevel, level) != level;
-    if ((hasStereo() ? hasOtherLevel : hasOtherRadar) && pedal != nullptr)
+    if ((hasStereo() ? hasOtherLevel : hasOtherRadar && hasRadar()) && pedal != nullptr)
         repaint(pedal->screen);
 }
 
@@ -211,6 +223,12 @@ void EffectCard::showNeedle(float decibels)
 {
     if (!juce::exactlyEqual(std::exchange(sound.needle, decibels), decibels) && hasNeedle())
         repaint(pedal->gauge);
+}
+
+void EffectCard::showHeldBack(float decibels)
+{
+    if (!juce::exactlyEqual(std::exchange(sound.heldBack, decibels), decibels) && hasRacer() && pedal != nullptr)
+        repaint(pedal->screen);
 }
 
 void EffectCard::swimOn(double seconds)
@@ -313,6 +331,10 @@ EffectCard::Title EffectCard::wholeTitle() const
     if (pedal->place.isEmpty())
         return {};
     const auto kind = pedal->saysWholeName ? juce::String(kindOf(shown)->name) : shortNameOf(shown);
+    if (pedal->hasTitleInMiddle) {
+        const auto [place, besidePlace] = placesInMiddle(pedal->place.getUnion(pedal->kind), shortName, kind);
+        return {place, besidePlace, kind};
+    }
     // There is room for FX 1. For a longer name, a kind beside it moves on. Above a kind, the name begins further left.
     const int more = std::max(0, widthOfPlace - pedal->place.getWidth());
     if (pedal->kind.getX() >= pedal->place.getRight())

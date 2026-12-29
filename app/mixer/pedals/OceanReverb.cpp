@@ -1,15 +1,19 @@
 #include "OceanReverb.h"
 #include "OceanLife.h"
-#include "PedalNeedle.h"
+#include "PedalGauge.h"
 
 #include <PedalData.h>
 
 namespace iconsequence::mixer {
 
 namespace {
-const PedalNeedle needleOfDial{
-    .middle = {96, 34.3f}, .heightOfDial = 0.848f, .tip = 23, .colour = juce::Colour{0xffce161e}};
+const PedalGauge gaugeInOcean{.middle = {96, 34.3f}, .height = 0.848f, .toTip = 23, .dial = oceanDial};
 } // namespace
+
+float needleAngle(float decibels)
+{
+    return gaugeInOcean.angleAt(decibels);
+}
 
 std::shared_ptr<const PedalDesign> oceanReverb()
 {
@@ -60,8 +64,8 @@ std::shared_ptr<const PedalDesign> oceanReverb()
             drawOceanLife(g, water, sound.swum);
         else
             darkness.draw(g, corner);
-        drawNeedle(g, needleOfDial, needleAngle(oceanDial, sound.needle));
-        hub.draw(g, needleOfDial.middle);
+        gaugeInOcean.drawNeedle(g, sound.needle);
+        hub.draw(g, gaugeInOcean.middle);
     };
     design.gauge = oceanGauge;
     design.glass.addEllipse(65.0f, 8.0f, 62.0f, 52.6f); // The dial.

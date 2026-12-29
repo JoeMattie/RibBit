@@ -1,5 +1,5 @@
 #include "GrandTouringAmp.h"
-#include "PedalNeedle.h"
+#include "PedalGauge.h"
 
 #include <PedalData.h>
 
@@ -21,7 +21,9 @@ std::shared_ptr<const PedalDesign> grandTouringAmp()
         .switchPressed = PedalPicture{{ampswitchpressed_png, ampswitchpressed_pngSize}, middleOfStick},
         .lampOn = PedalPicture{{amplampon_png, amplampon_pngSize}, middleOfLamp},
         .lampOff = PedalPicture{{amplampoff_png, amplampoff_pngSize}, middleOfLamp},
-        .panelLetters = PedalLetters{.colour = juce::Colour{0xff101214}, .edge = juce::Colour{0x90ffffff}},
+        .letters = {.colour = juce::Colour{0xff101214}, .edge = juce::Colour{0x90ffffff}}, // On the steel.
+        .titleLetters = PedalLetters{},
+        .switchLetters = PedalLetters{},
         .remove = {402, 28, 24, 24},
         .onField = {28, 63, 63, 44},
         .onWord = {68, 84, 22, 16},
@@ -41,12 +43,11 @@ std::shared_ptr<const PedalDesign> grandTouringAmp()
 
     design.gauge = {36, 11, 44, 31}; // All that the needle can reach.
     design.screen = design.gauge;
-    const PedalNeedle needle{
-        .middle = {58, 29.75f}, .heightOfDial = 0.84f, .tip = 20, .colour = juce::Colour{0xffd61820}};
+    const PedalGauge gauge{.middle = {58, 29.75f}, .height = 0.84f, .toTip = 20, .dial = ampDial};
     const PedalPicture hub{{amphub_png, amphub_pngSize}, juce::Point{7.0f, 7.0f}};
-    design.paintScreen = [needle, hub](juce::Graphics& g, const Effect&, const SoundNow& sound) {
-        drawNeedle(g, needle, needleAngle(ampDial, sound.needle));
-        hub.draw(g, needle.middle);
+    design.paintScreen = [gauge, hub](juce::Graphics& g, const Effect&, const SoundNow& sound) {
+        gauge.drawNeedle(g, sound.needle);
+        hub.draw(g, gauge.middle);
     };
     // It has some of the leather around its letters, so it fits only here.
     design.paintName = [name = PedalPicture{{ampname_png, ampname_pngSize}}](juce::Graphics& g) {
