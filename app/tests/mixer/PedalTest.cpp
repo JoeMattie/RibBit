@@ -1920,12 +1920,18 @@ namespace {
 struct ConsoleRig : PedalRig {
     ConsoleRig() { set(Fuzz{}); }
 
-    // All that says whether the fuzz is on. Of the switch, it is the part where no light and no ring lies over it.
+    // All that says whether the fuzz is on, as far as no ring of the keyboard lies over it.
     std::vector<juce::Image> signs()
     {
-        return {picture({29, 89, 53, 17}), picture(design->slideSwitch->lampField), picture(design->screen)};
+        return {picture({29, 89, 53, 17}), picture(design->slideSwitch->lampField), picture(design->screen.reduced(3))};
     }
-    bool shows(const std::vector<juce::Image>& expected) { return std::ranges::equal(signs(), expected, areAlike); }
+    bool shows(const std::vector<juce::Image>& expected)
+    {
+        const auto lookTheSame = [](const juce::Image& one, const juce::Image& other) {
+            return between(one, other).greatest <= unseen; // The switch is a little lighter under the pointer.
+        };
+        return std::ranges::equal(signs(), expected, lookTheSame);
+    }
 
     const std::shared_ptr<const mixer::PedalDesign> design = mixer::consoleFuzz();
 };
@@ -1939,7 +1945,7 @@ TEST_CASE("the slide switch, the lamp and the screen of the fuzz change with it,
     const auto off = rig.signs();
     for (size_t sign = 0; sign < on.size(); ++sign) {
         CAPTURE(sign);
-        CHECK_FALSE(areAlike(on[sign], off[sign]));
+        CHECK(between(on[sign], off[sign]).greatest > 2 * unseen);
     }
     rig.set(Fuzz{});
     REQUIRE(rig.shows(on));

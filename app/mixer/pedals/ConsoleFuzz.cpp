@@ -19,7 +19,7 @@ std::vector<PedalDesign::Slider> rowsOfConsole()
                         .lowest = {219.5f, slot},
                         .highest = {318.5f, slot},
                         .name = {160, field.getY() + 3, 46, 13},
-                        .value = {332, field.getY() + 1, 52, 17},
+                        .value = {331, field.getY() + 1, 53, 17},
                         .nameAt = juce::Justification::centredRight,
                         .valueAt = juce::Justification::centredLeft});
     }
