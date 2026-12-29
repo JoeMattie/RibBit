@@ -167,6 +167,26 @@ TEST_CASE("the times of a delay and the Speed of a tremolo go from a quarter of 
     CHECK(rig.delay() == Delay{.left = EchoSteps{1, 2}, .right = EchoSteps{2, 3}});
 }
 
+TEST_CASE("the fonts of the app have every sign in the text of a time in steps")
+{
+    const auto hasSign = [](const juce::Font& font, juce::juce_wchar sign) {
+        return font.getTypefacePtr()->getNominalGlyphForCodepoint(sign).has_value();
+    };
+    const auto label = look::font::label();
+    for (const auto& font : {look::font::tiny(), label, label.boldened(), look::font::body(), look::font::heading()}) {
+        CAPTURE(font.getTypefacePtr()->getName());
+        CAPTURE(font.getTypefacePtr()->getStyle());
+        for (int place = 0; place < StepLength::count; ++place) {
+            const auto text = mixer::stepsText(StepLength::at(place));
+            CAPTURE(text);
+            for (const auto sign : text)
+                CHECK(hasSign(font, sign));
+        }
+        constexpr juce::juce_wchar chineseWater = 0x6c34; // So that the question can also be answered with no.
+        CHECK_FALSE(hasSign(font, chineseWater));
+    }
+}
+
 TEST_CASE("two settings that change before the window has caught up both count")
 {
     EffectsRig rig;
