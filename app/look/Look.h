@@ -155,7 +155,7 @@ void drawButtonBody(juce::Graphics&, const juce::Button&, juce::Rectangle<int> b
 
 // Marks a control that the armed automation note changes: an edge in its colour, and a filled corner for eyes that cannot
 // tell that colour from others.
-void drawInNote(juce::Graphics&, juce::Rectangle<int> bounds, float corner = size::corner);
+void drawInNote(juce::Graphics&, juce::Rectangle<int> bounds, float corner = size::corner, float thickness = 2);
 
 // Rounded background that every area starts with.
 void drawPanel(juce::Graphics&, juce::Rectangle<int> bounds);

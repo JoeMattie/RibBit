@@ -60,6 +60,8 @@ struct EffectKind {
     // For an effect that has more to show than its place in the rack has room for. A box has the button Edit then, and
     // on a pedal its glass opens the view.
     std::unique_ptr<LargeView> (*makeLargeView)(AppContext&) = nullptr;
+    // All of controlsBehindEdit() in words, for "A right click takes ... out of the note". Null when there is nothing.
+    const char* behindEdit = nullptr;
     int width = boxWidth;            // On the shelf.
     const char* shortName = nullptr; // For the head of its box and beside the sends, if the name is too long for these.
     // Null as long as it is only a box with rows.
