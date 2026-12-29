@@ -92,6 +92,58 @@ TEST_CASE("with Reverse on, Play begins where the playhead waits, or at the end"
     CHECK(rig.playFrom({1, 9}) == PlayPosition{1, 0});
 }
 
+TEST_CASE("while the song plays backwards, To start goes to the end of what plays")
+{
+    Page rig;
+    Song song = rig.song;
+    song.order.push_back({.patterns = song.order[0].patterns});
+    REQUIRE(rig.workspace.openSong(song).ok());
+    deliverMessages();
+    int end = 2;
+    SUBCASE("of the song") {}
+    SUBCASE("of the song, also with a group while Loop is off") { rig.workspace.setGroup(PlaceRange{0, 1}); }
+    SUBCASE("of the pattern that Loop repeats")
+    {
+        rig.workspace.setLooping(true);
+        end = 1;
+    }
+    SUBCASE("of the group that Loop repeats")
+    {
+        rig.workspace.setGroup(PlaceRange{0, 1});
+        rig.workspace.setLooping(true);
+        end = 1;
+    }
+    rig.press();
+    rig.workspace.showPlace(1);
+    rig.workspace.tapSlot({Page::start.track, 9});
+    rig.workspace.togglePlay();
+    rig.run(Rig::framesPerStep / 2);
+    REQUIRE(rig.app.engine.playhead().position == PlayPosition{1, 9});
+
+    rig.clickButton("Back to start");
+    for (int step = lastStep; step > lastStep - 3; --step) {
+        rig.runSteps(1);
+        CHECK(rig.app.engine.playhead().position == PlayPosition{end, step});
+        CHECK(rig.workspace.shownPlace() == end);
+    }
+    CHECK(rig.workspace.isPlaying());
+}
+
+TEST_CASE("with Reverse on, To start goes to the first step while the song stands still, and Play begins at the end")
+{
+    Page rig;
+    const int last = static_cast<int>(rig.song.order.size()) - 1;
+    rig.press();
+    rig.workspace.showPlace(last);
+    rig.workspace.tapSlot({Page::start.track, 9});
+    rig.clickButton("Back to start");
+    CHECK(rig.workspace.playhead() == PlayPosition{0, 0});
+    CHECK(rig.workspace.shownPlace() == 0);
+    rig.workspace.togglePlay();
+    rig.run(1);
+    CHECK(rig.app.engine.playhead().position == PlayPosition{last, lastStep});
+}
+
 TEST_CASE("Reverse changes nothing in the song, makes no Undo step, and stays on for the next song")
 {
     Page rig;

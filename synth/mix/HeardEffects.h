@@ -58,6 +58,8 @@ struct HeardEqBand {
     HeardValue frequency;
     HeardValue gain; ///< In decibels.
     HeardValue q;    ///< No longer in tenths.
+    EqBand::Slope slope = EqBand::Slope::of12;
+    HeardValue shift; ///< From -1 to 1.
 
     friend bool operator==(const HeardEqBand&, const HeardEqBand&) = default;
 };

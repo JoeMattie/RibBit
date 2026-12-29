@@ -54,7 +54,7 @@ struct RackRig {
         }
         std::vector<float> outLeft(tracks[0].left.size());
         std::vector<float> outRight(outLeft.size());
-        rack.addTo({outLeft, outRight}, tracks, wanted, step, screen, sends);
+        rack.addTo({outLeft, outRight}, tracks, wanted, step, screen, sends, delays);
         ends.addTo({outLeft, outRight});
         for (const auto& side : {outLeft, outRight})
             for (const float sample : side)
@@ -74,6 +74,7 @@ struct RackRig {
     TrackBuffers buffers{blockFrames};
     WatchedPlaces* screen = nullptr;
     WatchedSends* sends = nullptr;
+    WatchedDelays* delays = nullptr;
     float shareOfRight = 1; ///< Of how loud each track is on the left side.
     float loudest = 0; ///< On both sides, of all that came back.
 };
@@ -818,6 +819,38 @@ TEST_CASE("the screen gets how loud it is what goes into one delay or reverb, an
         }
         CHECK(watched.takeNew().empty());
     }
+}
+
+TEST_CASE("the screen gets how loud each side of the sound is that goes into each delay: all that tracks send there")
+{
+    RackRig rack;
+    RackRig alone;
+    WatchedDelays watched;
+    watched.watch(true);
+    rack.delays = &watched;
+    for (RackRig* each : {&rack, &alone}) {
+        each->song.effects = {oneStep, Reverb{}, Compressor{}, oneStep};
+        for (const std::size_t place : {0u, 1u, 2u})
+            each->song.tracks[4].sends[place] = Volume{100};
+        each->song.tracks[0].sends[3] = Volume{100};
+        each->song.tracks[2].sends[3] = Volume{50};
+        each->shareOfRight = -0.5f;
+    }
+    CHECK(rack.play(step) == alone.play(step)); // The sound is the same as when nobody looks.
+    const LoudnessIntoDelays found = watched.take();
+    CHECK(found.left[0] * fullLevel == doctest::Approx(5));
+    CHECK(found.right[0] * fullLevel == doctest::Approx(2.5));
+    CHECK(found.left[3] * fullLevel == doctest::Approx(1 + 3 * 0.5));
+    CHECK(found.right[3] * fullLevel == doctest::Approx(0.5 * (1 + 3 * 0.5)));
+    CHECK(std::ranges::count(found.left, 0.0f) == allEffectPlaceCount - 2);
+    CHECK(std::ranges::count(found.right, 0.0f) == allEffectPlaceCount - 2);
+
+    rack.delay().isOn = false;
+    rack.play(step / 2); // Longer than any fade.
+    REQUIRE(rack.rack.isRinging());
+    watched.take();
+    rack.play(RackRig::blockFrames);
+    CHECK(watched.take().left[0] == 0);
 }
 
 TEST_CASE("while nothing goes into the delay on screen, silence goes there, also as long as echoes still come")

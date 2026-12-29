@@ -71,6 +71,47 @@ struct PedalRig : test::MixerRig {
     juce::String place = "FX 1"; // Of the effect that was set last.
 };
 
+// A song that plays through the pedal, with a picture after each 50 ms of made-up time.
+struct PlayingRig : PedalRig {
+    PlayingRig()
+    {
+        panel->clock = [this] { return now; };
+    }
+
+    // A kick after each so many steps goes into the pedal. Eight steps are a second.
+    void putKicks(int stepsApart)
+    {
+        Song song = app.editor.song();
+        const auto& presets = builtInPresets();
+        const auto kick = std::ranges::find(presets, "Kick", [](const Preset& each) { return each.sound.name; });
+        REQUIRE(kick != presets.end());
+        song.instruments[0] = kick->sound;
+        for (int step = 0; step < stepCount; step += stepsApart)
+            slotIn(song, 0, {2, step}) = Note{.instrument = InstrumentNumber{1}};
+        song.tracks[2].sends[0] = Volume{100};
+        REQUIRE(app.workspace.openSong(song).ok());
+        deliverChanges();
+    }
+    // In made-up time, or the pictures would come later after each other on a slow computer.
+    void playOn(int pictures = 1)
+    {
+        std::vector<float> left(2400), right(left.size());
+        for (int each = 0; each < pictures; ++each) {
+            app.engine.process(left.data(), right.data(), static_cast<int>(left.size()), now);
+            model.refreshHeardPlayhead();
+            look();
+        }
+        deliverChanges();
+    }
+    void look()
+    {
+        now += std::chrono::milliseconds{50};
+        test::letTimeGoBy(60);
+    }
+
+    LiveEngine::Clock::time_point now{std::chrono::seconds{1000}};
+};
+
 std::shared_ptr<const mixer::PedalDesign> changedFilter(void (*change)(mixer::PedalDesign&))
 {
     auto design = *mixer::toadFilter();
@@ -102,7 +143,9 @@ Difference between(const juce::Image& one, const juce::Image& other, int whatCou
     Difference found;
     for (int y = 0; y < one.getHeight(); ++y)
         for (int x = 0; x < one.getWidth(); ++x) {
-            const auto first = one.getPixelAt(x, y), second = other.getPixelAt(x, y);
+            // The colours as far as they are seen, so multiplied with the opacity. In a pixel that is nearly
+            // transparent, a rounding by one would otherwise be the difference between black and white.
+            const auto first = one.getPixelAt(x, y).getPixelARGB(), second = other.getPixelAt(x, y).getPixelARGB();
             const int difference = std::max({std::abs(first.getAlpha() - second.getAlpha()),
                                              std::abs(first.getRed() - second.getRed()),
                                              std::abs(first.getGreen() - second.getGreen()),
@@ -177,7 +220,7 @@ TEST_CASE("each control of a pedal has a field of its own, and its words fit")
             const auto& place = design->sliders.at(settings.empty() ? 0 : row++);
             for (size_t number = 0; number < settings.size(); ++number) {
                 const auto& setting = settings[number];
-                const int band = kind.bandCount > 0 ? static_cast<int>(number) : 0;
+                const int band = kind.bandCount > 0 ? kind.bandOf(number) : 0;
                 card.chooseBand(band);
                 if (!setting.isShown(effect))
                     continue;
@@ -334,6 +377,114 @@ TEST_CASE("the tube of the delay pedal follows its settings, and is dark while t
     other.isOn = false;
     rig.set(other);
     CHECK(areAlike(rig.picture(tube), dark)); // Nothing glows, whatever the settings are.
+}
+
+namespace {
+// In a picture of the tube in double size, in the middle of the left echo that comes so many steps after the sound.
+float brightnessOfEcho(const juce::Image& tube, int steps)
+{
+    const juce::Point<float> middleOfEcho{57.75f + 2.875f * static_cast<float>(steps), 44};
+    const auto place = ((middleOfEcho - mixer::glassDelay()->screen.getPosition().toFloat()) * 2).roundToInt();
+    return tube.getPixelAt(place.x, place.y).getBrightness();
+}
+} // namespace
+
+TEST_CASE("while a song plays, the echoes in the tube light up one after the other")
+{
+    PlayingRig rig;
+    rig.panel->showsLessMovement = [] { return true; }; // They go on, because they show what the delay does.
+    rig.set(Delay{.left = EchoSteps{4}, .right = EchoSteps{6}, .repeats = Repeats{80}});
+    rig.putKicks(16); // One every two seconds.
+    const auto tube = mixer::glassDelay()->screen;
+    const auto atRest = rig.picture(tube);
+    rig.app.workspace.togglePlay();
+    std::vector<juce::Image> pictures;
+    for (int each = 0; each < 40; ++each) {
+        rig.playOn();
+        pictures.push_back(rig.picture(tube));
+    }
+    const auto firstLitAt = [&](int steps) {
+        const auto isLit = [&](const juce::Image& picture) {
+            return juce::approximatelyEqual(brightnessOfEcho(picture, steps), brightnessOfEcho(atRest, steps));
+        };
+        return static_cast<int>(std::ranges::find_if(pictures, isLit) - pictures.begin());
+    };
+    const int first = firstLitAt(4);
+    CHECK(first >= 10); // After half a second, and not at the kick itself.
+    CHECK(first <= 13);
+    CHECK(firstLitAt(8) == first + 10);
+    CHECK(firstLitAt(12) == first + 20);
+    CHECK(brightnessOfEcho(pictures[static_cast<size_t>(first) + 16], 4) < brightnessOfEcho(atRest, 4) - 0.2f);
+}
+
+TEST_CASE("after Stop, the echoes in the tube light up until the last light has gone out, and then all of them shine")
+{
+    PlayingRig rig;
+    rig.set(Delay{.left = EchoSteps{4}, .right = EchoSteps{4}, .repeats = Repeats{90}});
+    rig.putKicks(16);
+    const auto tube = mixer::glassDelay()->screen;
+    const auto atRest = rig.picture(tube);
+    rig.app.workspace.togglePlay();
+    rig.playOn(4);
+    rig.app.workspace.togglePlay(); // Before the first echo of the only kick.
+    int pictures = 0, withThirdEcho = 0;
+    for (; pictures < 200; ++pictures) {
+        rig.playOn();
+        const auto now = rig.picture(tube);
+        if (areAlike(now, atRest))
+            break;
+        withThirdEcho += juce::approximatelyEqual(brightnessOfEcho(now, 12), brightnessOfEcho(atRest, 12)) ? 1 : 0;
+    }
+    CHECK(withThirdEcho > 4);
+    CHECK(pictures > 50); // The tube has room for 20 steps, and that takes 2.5 seconds.
+    CHECK(pictures < 90); // One can hear the echoes for much longer.
+    rig.playOn(20);
+    CHECK(areAlike(rig.picture(tube), atRest));
+}
+
+TEST_CASE("the tube is drawn again only when a light in it changes, and nothing else of the pedal is")
+{
+    PedalRig rig;
+    rig.set(Delay{});
+    juce::Rectangle<int> drawn;
+    rig.card().setCachedComponentImage(new test::WantsDrawing{drawn}); // The card owns it.
+    const auto drawnBy = [&](std::optional<mixer::EchoLights> lights) {
+        drawn = {};
+        rig.card().showEchoes(std::move(lights));
+        return drawn;
+    };
+    const auto tube = mixer::glassDelay()->screen;
+    CHECK(drawnBy(std::nullopt).isEmpty());
+    CHECK(drawnBy(mixer::EchoLights{{0.0f, 1.0f}, {0.0f}}) == tube);
+    CHECK(drawnBy(mixer::EchoLights{{0.0f, 1.0f}, {0.0f}}).isEmpty());
+    CHECK(drawnBy(mixer::EchoLights{{1.0f, 1.0f}, {0.0f}}) == tube);
+    CHECK(drawnBy(std::nullopt) == tube);
+    rig.card().setCachedComponentImage(nullptr);
+}
+
+TEST_CASE("nobody works out how loud the sound is that goes into a delay while its pedal is out of view")
+{
+    PlayingRig rig;
+    rig.set(Delay{});
+    rig.putKicks(1);
+    for (int place = 1; place < 4; ++place)
+        REQUIRE(rig.app.workspace.change(setEffect(place, TubeDrive{})));
+    rig.deliverChanges();
+    rig.app.workspace.togglePlay();
+    auto& shelf = *rig.card().findParentComponentOfClass<mixer::EffectShelf>();
+    const auto loudnessAfterAPicture = [&] {
+        rig.playOn();
+        rig.run(4800);
+        return rig.app.engine.takeIntoDelays().left[0];
+    };
+    shelf.slideTo(0); // The new effects have come into view.
+    CHECK(loudnessAfterAPicture() > 0);
+    shelf.slideTo(shelf.getViewedComponent()->getWidth());
+    CHECK(loudnessAfterAPicture() == 0);
+    shelf.slideTo(0);
+    CHECK(loudnessAfterAPicture() > 0);
+    rig.panel.reset();
+    CHECK(loudnessAfterAPicture() == 0); // Nor after the Mixer has closed.
 }
 
 TEST_CASE("the first echo glows in full colour however quiet the delay is, and later ones are more orange")
@@ -738,7 +889,7 @@ TEST_CASE("the screen of the EQ shows how loud it makes each tone, up to what th
             return 20 * std::pow(1000, (static_cast<double>(column) + 0.5) / columns);
         };
         for (size_t column = 0; column < lit.size(); ++column) {
-            const double decibels = eqGainAt(asHeard(eq), hertzOf(column), rate);
+            const double decibels = EqResponse(asHeard(eq), rate).gainAt(hertzOf(column));
             CHECK(lit[column] == doctest::Approx(std::clamp(0.5 + decibels / 36, 0.0, 1.0)).epsilon(0.001));
         }
         CHECK((lit.size() == columns) == (rate > 40000));
@@ -1519,12 +1670,7 @@ TEST_CASE("nobody works out how loud a reverb or an amp is while its pedal is ou
 // The tube drive
 
 namespace {
-struct HotRodRig : PedalRig {
-    HotRodRig()
-    {
-        panel->clock = [this] { return now; };
-    }
-
+struct HotRodRig : PlayingRig {
     juce::Image flapsWith(const TubeDrive& drive)
     {
         set(drive);
@@ -1532,36 +1678,6 @@ struct HotRodRig : PedalRig {
     }
     juce::Image flaps() { return picture(design->screen); }
 
-    // A kick after each so many steps goes into the tube. Eight steps are a second.
-    void putKicks(int stepsApart)
-    {
-        Song song = app.editor.song();
-        const auto& presets = builtInPresets();
-        const auto kick = std::ranges::find(presets, "Kick", [](const Preset& each) { return each.sound.name; });
-        REQUIRE(kick != presets.end());
-        song.instruments[0] = kick->sound;
-        for (int step = 0; step < stepCount; step += stepsApart)
-            slotIn(song, 0, {2, step}) = Note{.instrument = InstrumentNumber{1}};
-        song.tracks[2].sends[0] = Volume{100};
-        REQUIRE(app.workspace.openSong(song).ok());
-        deliverChanges();
-    }
-    // In made-up time, or the pictures would come later after each other on a slow computer.
-    void playOn(int pictures = 1)
-    {
-        std::vector<float> left(2400), right(left.size());
-        for (int each = 0; each < pictures; ++each) {
-            app.engine.process(left.data(), right.data(), static_cast<int>(left.size()), now);
-            model.refreshHeardPlayhead();
-            look();
-        }
-        deliverChanges();
-    }
-    void look()
-    {
-        now += std::chrono::milliseconds{50};
-        test::letTimeGoBy(60);
-    }
     // How many of the next pictures look like this one. There are 20 in a second.
     int countAlike(const juce::Image& wanted, int pictures = 40)
     {
@@ -1574,7 +1690,6 @@ struct HotRodRig : PedalRig {
     }
 
     const std::shared_ptr<const mixer::PedalDesign> design = mixer::hotRodDrive();
-    LiveEngine::Clock::time_point now{std::chrono::seconds{1000}};
 };
 
 TubeDrive driveOf(int percent)
@@ -1659,10 +1774,20 @@ TEST_CASE("while a song plays, the flaps open as far as Drive with each hit and 
         rig.playOn(2);
         CHECK(rig.countAlike(forDrive) >= 8); // Of 40, with four kicks.
         CHECK(rig.countAlike(shut) >= 10);
-        rig.app.workspace.togglePlay();
-        rig.playOn(2);
-        CHECK(rig.countAlike(forDrive, 5) == 5);
     }
+}
+
+TEST_CASE("after Stop, the flaps go with the sound until it has ended, and then they show Drive again")
+{
+    HotRodRig rig;
+    const auto shut = rig.flapsWith(driveOf(0)), forDrive = rig.flapsWith(driveOf(60));
+    rig.putKicks(4);
+    rig.app.workspace.togglePlay();
+    rig.playOn(12);
+    rig.app.workspace.togglePlay();
+    CHECK(rig.countAlike(shut, 20) > 5); // They shut behind the last kick.
+    rig.playOn(40);
+    CHECK(rig.countAlike(forDrive, 5) == 5);
 }
 
 TEST_CASE("the flaps stay open while hits come so fast that they would flash")

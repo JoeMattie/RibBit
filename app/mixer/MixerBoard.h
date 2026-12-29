@@ -5,6 +5,8 @@
 #include "TrackStrip.h"
 #include "synth/mix/Mixer.h"
 
+#include <map>
+
 namespace iconsequence::mixer {
 
 // The part of the mixer over the grid: the strips of all tracks, of each four of them together and of Master, with the
@@ -36,6 +38,7 @@ public:
     std::optional<int> nameWithFocus() const; // Its place, from 0.
     void showRack(Rack); // The column whose effects stand on the shelf gets a frame. FX 1 to 8 have none.
     std::function<void(int place)> onShowEffect = [](int) {}; // Of any rack.
+    std::function<void(Rack)> onChooseRack = [](Rack) {}; // By the name of its strip. Also the one that is shown.
 
     const juce::OwnedArray<TrackStrip>& strips() const { return tracks; }
     const juce::OwnedArray<GroupStrip>& groupStrips() const { return groups; } // From the top row of patterns down.
@@ -47,19 +50,25 @@ public:
     void resized() override;
 
 private:
-    // Lies over the name of a place, which the board draws.
+    // Lies over a name that the board or a strip draws.
     class NameLink final : public juce::Button {
     public:
-        explicit NameLink(int place);
+        // Nothing is drawn in the margins, but they can be pressed.
+        NameLink(const juce::String& name, const juce::String& whatItDoes, juce::BorderSize<int> marginsToUse);
         void paintButton(juce::Graphics&, bool isHovered, bool isPressed) override;
+
+    private:
+        const juce::BorderSize<int> margins;
     };
 
+    void addLinkOfStrip(Rack);
     void showWhereToDrag();
     int topOfOutlines() const; // Below a picture, they begin with the names of the tracks.
     int topOfName(int place) const;
     juce::Rectangle<int> areaOfName(int place) const;
     bool isNameShown(int place) const { return picture == nullptr || place == placeOfPicture; }
     void drawName(juce::Graphics&, int place) const;
+    const VolumeControl* stripOf(Rack) const; // Null for FX 1 to 8.
     juce::Rectangle<int> frame() const; // Empty for FX 1 to 8.
     void drawOutline(juce::Graphics&, int row) const;
     void placeLinks();
@@ -67,6 +76,7 @@ private:
     juce::OwnedArray<TrackStrip> tracks;
     juce::OwnedArray<GroupStrip> groups;
     juce::OwnedArray<NameLink> links;
+    std::map<Rack, NameLink> stripLinks;
     bool areNamesLinks = false;
     Rack shownRack = Rack::tracks;
     juce::TextButton wayBack;

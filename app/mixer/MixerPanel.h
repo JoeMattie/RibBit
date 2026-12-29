@@ -1,5 +1,6 @@
 #pragma once
 
+#include "EchoesForTheEye.h"
 #include "EffectBar.h"
 #include "EffectDrag.h"
 #include "EffectPresetList.h"
@@ -146,6 +147,7 @@ private:
     void followGates(LiveEngine::Clock::time_point now);
     void showOpenings();
     void followHits(LiveEngine::Clock::time_point now);
+    void followEchoes(LiveEngine::Clock::time_point now);
     bool isPlayingNow(LiveEngine::Clock::time_point now) const; // As the ears have it.
     void useSampleRate();
     const EffectControl* controlOf(int place, const mixer::EffectButton&) const; // Null when nothing here has it now.
@@ -217,6 +219,8 @@ private:
     mixer::HeardSquash openings;                 // Of the gates. It holds back any number until it is heard.
     mixer::HeardSquash loudnessIn;               // The same, of what goes into the tube drives.
     mixer::HitsForTheEye hits;
+    mixer::EchoesForTheEye echoes;
+    bool wasPlaying = false; // At the last picture of the echoes.
     mixer::GaugeNeedles maximizerNeedles{mixer::racerDial};
     mixer::TonesOnShelf tones{context, shelf, cards};
     LiveEngine::Clock::time_point lastPicture{}; // Of the fish.

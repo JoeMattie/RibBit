@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/model/Racks.h"
+#include "synth/mix/StereoBlock.h"
 
 #include <array>
 #include <atomic>
@@ -62,6 +63,30 @@ private:
 
     std::array<Place, allEffectPlaceCount> places;
     std::atomic<bool> onScreen{false};
+};
+
+/// For the same places, how loud each side of the sound is that goes into the delay there: what the tracks send to it,
+/// or all the sound of the four tracks or of Master. 1 is 0 dB, as above. 0 for every other effect.
+struct LoudnessIntoDelays {
+    std::array<float, allEffectPlaceCount> left{};
+    std::array<float, allEffectPlaceCount> right{};
+
+    friend bool operator==(const LoudnessIntoDelays&, const LoudnessIntoDelays&) = default;
+};
+
+/// The same as WatchedPlaces, with a number for each side.
+class WatchedDelays {
+public:
+    void watch(bool areOnScreen);
+    bool areWatched() const { return left.areWatched(); }
+    LoudnessIntoDelays take() { return {left.take(), right.take()}; }
+
+    void show(std::size_t place, LoudnessOfSides loudestOfBlock);
+    void clear();
+
+private:
+    WatchedPlaces left;
+    WatchedPlaces right;
 };
 
 } // namespace iconsequence

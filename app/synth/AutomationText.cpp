@@ -298,29 +298,30 @@ std::optional<bool> isSynced(const Effect& effect)
     return std::nullopt;
 }
 
-// The type of the band whose Gain this is. Empty for all else, and for a band that is always a Bell.
-std::optional<ControlName> typeOfBandWith(const ControlName& gain)
+// The type of the band of an EQ that this setting belongs to. Empty for all else.
+std::optional<ControlName> typeOfBandWith(const ControlName& name)
 {
-    constexpr std::string_view ending = ".gain";
-    if (!gain.setting.ends_with(ending))
+    const auto dot = name.setting.rfind('.');
+    if (name.kind != "eq" || dot == std::string::npos)
         return std::nullopt;
-    auto type = gain;
-    type.setting.replace(type.setting.size() - ending.size(), ending.size(), ".type");
-    return findEffectControl(type.kind, type.setting) ? std::optional(type) : std::nullopt;
+    auto type = name;
+    type.setting.replace(dot + 1, std::string::npos, "type");
+    return type;
 }
 
-// A Pass has no Gain. What a note makes of a band still holds when a later one changes the Gain, but which notes play
-// before that one depends on where a person starts. So any note of the song that makes a Pass counts here.
-bool canBePass(const ControlName& gain, const mixer::EffectSetting& slider, const Effect& effect,
-               const ControlChanges& ofThisNote, const Song& song)
+// A Pass has no Gain, only a Pass has a Slope, only a Shelf has a Shift, and a band that is Off has nothing. What a
+// note makes of a band still holds when a later one changes the setting, but which notes play before that one depends
+// on where a person starts. So any note of the song that makes such a type counts here.
+bool canDoNothing(const ControlName& name, const mixer::EffectSetting& slider, const Effect& effect,
+                  const ControlChanges& ofThisNote, const Song& song)
 {
     if (!slider.counts(effect))
         return true;
-    const auto type = typeOfBandWith(gain);
+    const auto type = typeOfBandWith(name);
     if (!type || ofThisNote.contains(type->text()))
         return false;
     const auto& control = effectControls()[*findEffectControl(type->kind, type->setting)];
-    const auto makesPass = [&](const Pattern& pattern, const ControlName& typeInNote) {
+    const auto endsIt = [&](const Pattern& pattern, const ControlName& typeInNote) {
         return std::ranges::any_of(pattern.automation, [&, name = typeInNote.text()](const auto& placed) {
             const auto& changes = placed.second.changes;
             const auto change = changes.find(name);
@@ -332,7 +333,7 @@ bool canBePass(const ControlName& gain, const mixer::EffectSetting& slider, cons
             return !slider.counts(after);
         });
     };
-    if (std::ranges::any_of(song.patterns, [&](const Pattern& pattern) { return makesPass(pattern, *type); }))
+    if (std::ranges::any_of(song.patterns, [&](const Pattern& pattern) { return endsIt(pattern, *type); }))
         return true;
     if (type->group == 0)
         return false;
@@ -341,13 +342,13 @@ bool canBePass(const ControlName& gain, const mixer::EffectSetting& slider, cons
     return std::ranges::any_of(song.order, [&](const Column& column) {
         const auto id = column.at(row);
         const auto* pattern = id ? song.findPattern(*id) : nullptr;
-        return pattern != nullptr && makesPass(*pattern, type->ownOf(row));
+        return pattern != nullptr && endsIt(*pattern, type->ownOf(row));
     });
 }
 
 // Another effect can stand in the place now, or none. A reverb has two Gaps, and a pumper and a tremolo have two
-// Speeds. Sync chooses one of the two. And a band of an EQ can be a Pass, which has no Gain. Other notes can switch
-// both over, so the words are right in any case.
+// Speeds. Sync chooses one of the two. And the type of a band of an EQ decides what counts. Other notes can switch both
+// over, so the words are right in any case.
 juce::String whyItDoesNothing(const std::optional<ControlName>& name, const AllEffects& effects,
                               const ControlChanges& changes, const Song& song)
 {
@@ -363,7 +364,12 @@ juce::String whyItDoesNothing(const std::optional<ControlName>& name, const AllE
         return {};
     if (const auto synced = isSynced(effect); synced && !slider->isShown(effect))
         return *synced ? "only with Sync off" : "only with Sync on";
-    return canBePass(*name, *slider, effect, changes, song) ? "only with Shelf or Bell" : juce::String{};
+    if (!canDoNothing(*name, *slider, effect, changes, song))
+        return {};
+    return name->setting.ends_with(".gain")    ? "only with Shelf or Bell"
+           : name->setting.ends_with(".slope") ? "only with a Pass"
+           : name->setting.ends_with(".shift") ? "only with a Shelf"
+                                               : "not while Type is Off";
 }
 
 } // namespace

@@ -177,6 +177,8 @@ public:
     void showGatesTo(WatchedPlaces& watched) { watchedGates = &watched; }
     /// And for how loud the sound is that goes into each effect with a picture of it.
     void showLoudnessInTo(WatchedPlaces& watched) { watchedLoudnessIn = &watched; }
+    /// And for how loud the sound is that goes into each delay.
+    void showDelaysTo(WatchedDelays& watched) { watchedDelays = &watched; }
     /// And for what the tracks send to the delay or the reverb that is on screen.
     void showSendsTo(WatchedSends& watched) { watchedSends = &watched; }
 
@@ -287,6 +289,7 @@ private:
     WatchedPlaces* watchedReverbs = nullptr;
     WatchedPlaces* watchedGates = nullptr;
     WatchedPlaces* watchedLoudnessIn = nullptr;
+    WatchedDelays* watchedDelays = nullptr;
     WatchedSends* watchedSends = nullptr;
     HeardSettings heard; ///< Only for a song with automation.
     std::uint32_t stepSeen = 0; ///< As Sequencer::stepsStarted() counts.

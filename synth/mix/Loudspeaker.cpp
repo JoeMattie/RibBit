@@ -4,17 +4,18 @@ namespace iconsequence {
 
 Loudspeaker::Filters Loudspeaker::filtersFor(double sampleRate)
 {
-    const auto filter = [sampleRate](EqShape shape, double hertz, double decibels, double q) {
-        return designEqBand(shape, hertz, decibels, q, sampleRate);
+    using Type = EqBand::Type;
+    const auto filter = [sampleRate](Type type, double hertz, double decibels, double q) {
+        return designFilter(type, hertz, decibels, q, sampleRate);
     };
     return {
-        filter(EqShape::highPass, 78, 0, 1.1),
-        filter(EqShape::bell, 115, 2.5, 1.2),
-        filter(EqShape::bell, 420, -4, 0.9),
-        filter(EqShape::bell, 2300, 4.5, 1),
-        filter(EqShape::bell, 3700, 2.5, 2.5),
-        filter(EqShape::lowPass, 4700, 0, 1),
-        filter(EqShape::lowPass, 5200, 0, 0.7),
+        filter(Type::highPass, 78, 0, 1.1),
+        filter(Type::bell, 115, 2.5, 1.2),
+        filter(Type::bell, 420, -4, 0.9),
+        filter(Type::bell, 2300, 4.5, 1),
+        filter(Type::bell, 3700, 2.5, 2.5),
+        filter(Type::lowPass, 4700, 0, 1),
+        filter(Type::lowPass, 5200, 0, 0.7),
     };
 }
 

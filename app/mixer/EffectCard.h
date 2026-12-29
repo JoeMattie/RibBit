@@ -43,6 +43,8 @@ public:
     void showTones(const HeardTones::Levels&, bool isHeard);
     bool hasFrog() const { return std::holds_alternative<Eq>(shown); }
     void openMouth(bool);
+    const Delay* delay() const { return std::get_if<Delay>(&shown); }
+    void showEchoes(std::optional<EchoLights>); // In the tube of a delay. Empty at rest.
     void setSampleRate(double); // Of the sound device.
     void showLargeViewOpen(bool);
     void chooseBand(int band); // For an effect with several. Its pedal shows this one from now on.

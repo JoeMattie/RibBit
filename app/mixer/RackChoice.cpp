@@ -10,15 +10,6 @@ static_assert(racksInRows.size() == allRacks.size());
 constexpr int buttonsInRow = 2, rowsOfButtons = rackCount / buttonsInRow;
 constexpr int widthOfButton = 48, betweenButtons = 4;
 constexpr int groupOfRacks = 1; // Only tells screen readers that one of the buttons is on at a time.
-
-juce::String tooltipOf(Rack rack)
-{
-    if (rack == Rack::tracks)
-        return "Shows " + nameOf(rack) + ", which tracks send to.";
-    if (rack == Rack::master)
-        return "Shows the effects of Master. The whole song goes through them.";
-    return "Shows the effects of tracks " + nameOf(rack) + ". These four go through them together.";
-}
 } // namespace
 
 RackChoice::RackChoice()
@@ -26,9 +17,8 @@ RackChoice::RackChoice()
     setTitle("Racks of effects");
     setFocusContainerType(FocusContainerType::focusContainer);
     for (const auto rack : racksInRows) {
-        const auto name = (rowOfGroup(rack) ? "Tracks " : "") + nameOf(rack);
         auto* button = buttons.add(new juce::TextButton(nameOf(rack)));
-        button->setTitle(name + " rack");
+        button->setTitle(titleOf(rack));
         button->setTooltip(tooltipOf(rack));
         button->setRadioGroupId(groupOfRacks, juce::dontSendNotification);
         button->setMouseClickGrabsKeyboardFocus(false);
@@ -37,6 +27,20 @@ RackChoice::RackChoice()
         addAndMakeVisible(button);
     }
     show(chosen);
+}
+
+juce::String RackChoice::titleOf(Rack rack)
+{
+    return (rowOfGroup(rack) ? "Tracks " : "") + nameOf(rack) + " rack";
+}
+
+juce::String RackChoice::tooltipOf(Rack rack)
+{
+    if (rack == Rack::tracks)
+        return "Shows " + nameOf(rack) + ", which tracks send to.";
+    if (rack == Rack::master)
+        return "Shows the effects of Master. The whole song goes through them.";
+    return "Shows the effects of tracks " + nameOf(rack) + ". These four go through them together.";
 }
 
 void RackChoice::show(Rack rack)
