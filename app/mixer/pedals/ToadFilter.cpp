@@ -128,11 +128,11 @@ std::shared_ptr<const PedalDesign> toadFilter()
         .letters = {.colour = juce::Colour{0xff14302a}, .edge = juce::Colour{0x80ffffff}},
         .place = {48, 8, 34, 16},
         .kind = {82, 8, 60, 16}, // Up to the picture of the name. It moves on when the name of the place is longer.
-        .remove = {296, 10, 24, 24},
-        .onField = {290, 36, 44, 70},
-        .onWord = {308, 39, 22, 16},
-        .footSwitch = {314, 83.67f},
-        .lamp = {299, 46.36f},
+        .remove = {356, 10, 24, 24},
+        .onField = {350, 36, 44, 70},
+        .onWord = {368, 39, 22, 16},
+        .footSwitch = {374, 83.67f},
+        .lamp = {359, 46.36f},
     };
     design.sliders = {
         {.field = {38, 62, 134, 46}, // Cutoff
@@ -142,12 +142,15 @@ std::shared_ptr<const PedalDesign> toadFilter()
          .value = {92, 63, 76, 17},
          .nameAt = juce::Justification::centredLeft,
          .valueAt = juce::Justification::centredRight},
-        {.field = {229, 8, 60, 98}, // Resonance
-         .lowest = {259, 68.41f},
-         .highest = {259, 20.92f},
-         .name = {229, 76, 60, 14},
-         .value = {229, 88, 60, 17}}, // Just above the ring of the keyboard.
     };
+    for (const int left : {229, 289}) { // Resonance and Gain
+        const auto middle = static_cast<float>(left + 30);
+        design.sliders.push_back({.field = {left, 8, 60, 98},
+                                  .lowest = {middle, 68.41f},
+                                  .highest = {middle, 20.92f},
+                                  .name = {left, 76, 60, 14},
+                                  .value = {left, 88, 60, 17}}); // Just above the ring of the keyboard.
+    }
     const juce::Rectangle<float> firstFace{176, 23.35f, 50, 22.47f};
     design.buttons = {{{174, 22, 54, 25}, firstFace},
                       {{174, 47, 54, 26}, firstFace.withY(48.8f)},

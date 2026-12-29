@@ -121,6 +121,13 @@ TEST_CASE("a note says when the effect that it changes is not there")
     CHECK(lineOf(song) == "FX 3 Filter, Cutoff: 800 Hz");
 }
 
+TEST_CASE("a note gives the Gain of a filter in decibels")
+{
+    Song song;
+    song.effects[2] = TrackFilter{};
+    CHECK(inOneLine(textOf({{"effect.3.filter.gain", 8.0}}, song).front()) == "FX 3 Filter, Gain: +8.0 dB");
+}
+
 TEST_CASE("a note says when the effect that it changes is not on Master, whatever stands in the rack")
 {
     const auto lineOf = [](const Song& song) {

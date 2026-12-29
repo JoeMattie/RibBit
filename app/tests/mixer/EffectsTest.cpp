@@ -419,6 +419,7 @@ TEST_CASE("a filter has a type, Cutoff and Resonance, and says what the amounts 
     CHECK(rig.effect(5) == Effect{usual});
     CHECK(textOf(rig.setting(5, "Cutoff", "Filter")) == "1 kHz");
     CHECK(textOf(rig.setting(5, "Resonance", "Filter")) == "20%");
+    CHECK(textOf(rig.setting(5, "Gain", "Filter")) == "0.0 dB");
     const auto button = [&](const juce::String& type) -> juce::Button& {
         return test::find(*rig.panel, "FX 5 Filter " + type);
     };
@@ -446,6 +447,14 @@ TEST_CASE("a filter has a type, Cutoff and Resonance, and says what the amounts 
 
     FaderMouse{rig.setting(5, "Cutoff", "Filter")}.dragBy({500.0f, 0.0f}); // It lies on its pedal.
     FaderMouse{rig.setting(5, "Resonance", "Filter")}.drag(-500.0f);
+    auto& gain = rig.setting(5, "Gain", "Filter");
+    FaderMouse{gain}.drag(-500.0f);
+    CHECK(textOf(gain) == "+24.0 dB");
+    CHECK(rig.effect(5) == Effect{TrackFilter{Type::band, Cutoff{Cutoff::highest}, Resonance{Resonance::highest},
+                                              FilterGain{FilterGain::highest}}});
+    FaderMouse{gain}.doubleClick();
+    rig.deliverChanges();
+    CHECK(textOf(gain) == "0.0 dB");
     CHECK(rig.effect(5) == Effect{TrackFilter{Type::band, Cutoff{Cutoff::highest}, Resonance{Resonance::highest}}});
 
     const juce::String note{"Tracks go through this effect"};
@@ -568,8 +577,8 @@ TEST_CASE("each setting of a tube drive changes only what it is called, and one 
     expected.tone = TubeDriveTone{100};
     check("Tone", "100%", expected);
     expected = before;
-    expected.volume = TubeDriveVolume{24};
-    check("Volume", "+12.0 dB", expected);
+    expected.volume = TubeDriveVolume{48};
+    check("Volume", "+24.0 dB", expected);
 }
 
 TEST_CASE("a gate from the list of the plus has its usual settings, and Undo takes it out again")
