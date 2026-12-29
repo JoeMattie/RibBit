@@ -2,6 +2,7 @@ set(sources
     AutomationCommands.cpp
     Editor.cpp
     InstrumentCommands.cpp
+    MoveEffect.cpp
     NewPattern.cpp
     OwnStop.cpp
     SavedSoundCommands.cpp
@@ -16,6 +17,7 @@ set(tests
     tests/EditWhilePlayingTest.cpp
     tests/HistoryTest.cpp
     tests/InstrumentCommandsTest.cpp
+    tests/MoveEffectTest.cpp
     tests/RandomEditsTest.cpp
     tests/SavedSoundCommandsTest.cpp
     tests/SelectionTest.cpp
