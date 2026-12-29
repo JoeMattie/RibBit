@@ -171,7 +171,10 @@ struct Rig {
     {
         return std::mismatch(folder.begin(), folder.end(), path.begin(), path.end()).first == folder.end();
     }
-    static bool isSong(const fs::path& file) { return file.extension() == ".rib" || file.extension() == ".bit"; }
+    static bool isSong(const fs::path& file)
+    {
+        return file.extension() == ".rib" || file.extension() == ".bit" || file.extension() == ".pedal";
+    }
     static std::string nameIn(const fs::path& file, const fs::path& folder)
     {
         std::string name = textOf(file.lexically_relative(folder));
@@ -185,7 +188,7 @@ struct Rig {
             names.push_back(song.name);
         return names;
     }
-    /// Every song and sound in this folder, with its content.
+    /// Every song, sound and preset in this folder, with its content.
     std::map<std::string, std::string> songsIn(const fs::path& folder) const
     {
         std::map<std::string, std::string> songs;
@@ -682,7 +685,7 @@ TEST_CASE("spare copies: what somebody does in Explorer counts from the next sta
     }
 }
 
-TEST_CASE("spare copies: the app asks when at least half of the songs or of the sounds are gone")
+TEST_CASE("spare copies: the app asks when at least half of the songs, of the sounds or of the presets are gone")
 {
     struct Case {
         int songs;
@@ -692,7 +695,9 @@ TEST_CASE("spare copies: the app asks when at least half of the songs or of the 
     const std::vector<Case> cases{{1, 1, true}, {2, 1, true},  {3, 1, false}, {3, 2, true}, {4, 1, false},
                                   {4, 2, true}, {5, 2, false}, {5, 3, true},  {9, 4, false}, {9, 5, true}};
     const std::vector<std::pair<std::string, std::string>> kinds{{"Songs/%.rib", "Sounds/%.bit"},
-                                                                 {"Sounds/%.bit", "Songs/%.rib"}};
+                                                                 {"Sounds/%.bit", "Songs/%.rib"},
+                                                                 {"Effects/Delay/%.pedal", "Sounds/%.bit"},
+                                                                 {"Songs/%.rib", "Effects/Delay/%.pedal"}};
     for (const auto& [kind, other] : kinds)
         for (const auto& [songs, gone, isAsked] : cases) {
             CAPTURE(kind);
@@ -2864,6 +2869,44 @@ TEST_CASE("spare copies: own sounds are kept like songs")
         rig.app(older).tidy();
         CHECK(rig.copies(spare / "missing") == Names{"bass"});
         CHECK(rig.copies() == Names{"air", "bass", "bus", "lead"});
+    }
+}
+
+TEST_CASE("spare copies: own presets for effects are kept like songs")
+{
+    Rig rig;
+    CHECK(rig.save(older, "Songs/Bus.rib", "bus"));
+    CHECK(rig.save(older, "Effects/Delay/Deep.pedal", "deep"));
+    rig.put(older, "Effects/Reverb/Soft/Hall.pedal", "hall"); // Such as one that was brought over.
+    rig.app(older).tidy();
+    CHECK(rig.copies() == Names{"bus", "deep", "hall"});
+
+    SUBCASE("they come back with the songs")
+    {
+        rig.put(newer, "Effects/Delay/Deep.pedal", "another deep one");
+        rig.deleteFolder(older.folder);
+        CHECK(rig.bringAllBack(newer) ==
+              std::vector<NewName>{{"Effects/Delay/Deep.pedal", "Effects/Delay/Deep 2.pedal"}});
+        CHECK(rig.songsIn(newer.folder) == Songs{{"Songs/Bus.rib", "bus"},
+                                                 {"Effects/Delay/Deep.pedal", "another deep one"},
+                                                 {"Effects/Delay/Deep 2.pedal", "deep"},
+                                                 {"Effects/Reverb/Soft/Hall.pedal", "hall"}});
+        CHECK(rig.askedAt(newer).empty());
+    }
+    SUBCASE("one that was deleted in the app never comes back")
+    {
+        CHECK(rig.deleteInApp(older, "Effects/Delay/Deep.pedal"));
+        CHECK(rig.copies(spare / "missing") == Names{"deep"});
+        rig.app(older).tidy();
+        rig.deleteFolder(older.folder);
+        CHECK(rig.askedAt(newer) == Names{"Effects/Reverb/Soft/Hall.pedal", "Songs/Bus.rib"});
+    }
+    SUBCASE("only the folder Effects is gone")
+    {
+        rig.deleteFolder(older.at("Effects"));
+        CHECK(rig.askedAt(older).size() == 2);
+        rig.bringAllBack(older);
+        CHECK(rig.songsIn(older.folder).size() == 3);
     }
 }
 

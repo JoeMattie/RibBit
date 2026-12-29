@@ -25,6 +25,7 @@ struct EffectsOnScreen {
     WatchedPlaces* compressors = nullptr;
     WatchedCompressor* compressor = nullptr;
     WatchedPlaces* reverbs = nullptr;
+    WatchedSends* sends = nullptr; ///< Only of the rack.
 };
 
 /// The sound of a ChainPlaces. One whole sound goes through all of its effects, from the first to the last. A delay and

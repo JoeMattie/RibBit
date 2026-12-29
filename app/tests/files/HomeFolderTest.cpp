@@ -21,8 +21,9 @@ struct ShortFolder {
 
 constexpr std::array licences{"LICENSE.txt", "NOTICE.txt", "THIRD-PARTY-NOTICES.txt"};
 
-// Whoever has one of these beside the app has songs or own sounds there.
-constexpr std::array theirFiles{"Songs/Bus.rib", "Songs/2026/Bus.RIB", "Sounds/Alfa.bit", "Sounds/Leads/Alfa.bit"};
+// Whoever has one of these beside the app has songs, own sounds or presets there.
+constexpr std::array theirFiles{"Songs/Bus.rib", "Songs/2026/Bus.RIB", "Sounds/Alfa.bit", "Sounds/Leads/Alfa.bit",
+                                "Effects/Delay/Deep.pedal"};
 
 // RibBit on Windows, as if all of it were in one folder. The real temporary folder is somewhere else in the system.
 struct Computer {
@@ -607,7 +608,7 @@ TEST_CASE("a folder that is only busy for a moment is tried again")
     }
 }
 
-TEST_CASE("songs and own sounds beside the app always count, so that they never seem to be gone")
+TEST_CASE("songs, own sounds and presets beside the app always count, so that they never seem to be gone")
 {
     for (const auto* name : theirFiles) {
         CAPTURE(name);
@@ -716,7 +717,7 @@ TEST_CASE("what crashes left behind while the app tried to write goes later, but
     };
     computer.home();
     REQUIRE(names.size() > 1);
-    for (const auto* folder : {"", "Songs", "Exports", "Sounds"})
+    for (const auto* folder : {"", "Songs", "Exports", "Sounds", "Effects"})
         for (const auto& name : names) {
             REQUIRE(computer.app.getChildFile(folder).createDirectory());
             REQUIRE(computer.app.getChildFile(folder).getChildFile(name).create());

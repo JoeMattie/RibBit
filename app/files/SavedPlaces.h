@@ -9,8 +9,8 @@
 
 namespace iconsequence {
 
-// Notes in which home folder songs or sounds were saved. The next copy of the app looks where that was last, to bring
-// the songs over. Use it on one thread at a time, and not on the screen's.
+// Notes in which home folder songs, sounds or presets were saved. The next copy of the app looks where that was last,
+// to bring the songs over. Use it on one thread at a time, and not on the screen's.
 //
 // Each function says whether everything is noted.
 class SavedPlaces {

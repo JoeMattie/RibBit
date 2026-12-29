@@ -283,7 +283,7 @@ struct ManySongs : Rig {
 
 } // namespace
 
-TEST_CASE("bringing over: a new copy gets every song and sound, with subfolders and dates")
+TEST_CASE("bringing over: a new copy gets every song, sound and preset, with subfolders and dates")
 {
     Rig rig;
     rig.put(older, "Songs/Bus.rib", "bus");
@@ -291,22 +291,27 @@ TEST_CASE("bringing over: a new copy gets every song and sound, with subfolders 
     rig.put(older, "Songs/Notes.txt", "not ours");
     rig.put(older, "Songs/Bus abcdefgh.saving", "half a bus");
     rig.put(older, "Sounds/Bass.bit", "bass");
+    rig.put(older, "Effects/Delay/Deep.pedal", "deep");
+    rig.put(older, "Effects/Delay/My own/Soft.pedal", "soft");
+    rig.put(older, "Effects/Delay/Manual.pdf", "not ours");
     rig.put(older, "Exports/Bus.wav", "wav");
     rig.put(older, "Exports/Bus.rib", "a copy for a friend");
     const auto before = rig.disk.files;
+    const Names all{"Effects/Delay/Deep.pedal", "Effects/Delay/My own/Soft.pedal", "Songs/Band/2024/Tour.rib",
+                    "Songs/Bus.rib", "Sounds/Bass.bit"};
 
     const SongsElsewhere found = rig.look(older, newer);
     CHECK(found.next == Next::bring);
-    CHECK(found.files == Names{"Songs/Band/2024/Tour.rib", "Songs/Bus.rib", "Sounds/Bass.bit"});
+    CHECK(found.files == all);
     CHECK(rig.disk.files.size() == before.size()); // Looking changes nothing.
     CHECK(rig.namesIn(newer).empty());
 
     const BroughtOver end = rig.bring(older, newer);
     CHECK(end.isComplete);
-    CHECK(end.files == 3);
+    CHECK(end.files == 5);
     CHECK(end.newNames.empty());
     CHECK(end.missing.empty());
-    CHECK(rig.namesIn(newer) == Names{"Songs/Band/2024/Tour.rib", "Songs/Bus.rib", "Sounds/Bass.bit"});
+    CHECK(rig.namesIn(newer) == all);
     for (const std::string& name : rig.namesIn(newer)) {
         CAPTURE(name);
         CHECK(rig.at(newer, name) == rig.at(older, name));
