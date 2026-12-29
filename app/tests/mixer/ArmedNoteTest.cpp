@@ -339,6 +339,13 @@ TEST_CASE("On, the types of a filter and Sync go into an armed note, also what i
     CHECK(gate.changes() == ControlChanges{{"effect.1.gate.on", off}});
     gate.checkSettingsStay();
 
+    ArmedMixer delay{Delay{}};
+    click(*delay.panel, "FX 1 Delay Ping-pong");
+    delay.deliverChanges();
+    CHECK(delay.changes() == ControlChanges{{"effect.1.delay.ping_pong", on}});
+    CHECK(delay.effectButton("FX 1 Delay Ping-pong").getToggleState());
+    delay.checkSettingsStay();
+
     ArmedMixer reverb{Reverb{}};
     click(*reverb.panel, "FX 1 Reverb Gap sync");
     reverb.deliverChanges();

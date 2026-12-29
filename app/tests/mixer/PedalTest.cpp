@@ -333,7 +333,7 @@ TEST_CASE("the hand goes by small steps through the short gaps of a reverb, and 
 
 TEST_CASE("the filaments of the tube show how often, how loud and how long the echoes come")
 {
-    const auto of = [](const Delay& delay) { return mixer::filaments(delay, delay.left, 20); };
+    const auto of = [](const Delay& delay) { return mixer::filaments(delay, true); };
     const Delay loud{.left = EchoSteps{4}, .repeats = Repeats{50}, .volume = Volume{100}};
     const auto usual = of(loud);
     REQUIRE(usual.size() == 5);
@@ -357,6 +357,53 @@ TEST_CASE("the filaments of the tube show how often, how loud and how long the e
         changed.left = EchoSteps{steps};
         CHECK_FALSE(of(changed).empty()); // At least the first echo is in the tube.
     }
+}
+
+TEST_CASE("with Ping-pong, the filaments stand up and hang down by turns, and each is lower than the one before it")
+{
+    const Delay delay{
+        .left = EchoSteps{4}, .right = EchoSteps{2}, .repeats = Repeats{50}, .volume = Volume{100}, .pingPong = true};
+    const auto left = mixer::filaments(delay, true), right = mixer::filaments(delay, false);
+    REQUIRE(left.size() == 3);
+    REQUIRE(right.size() == 3);
+    for (size_t each = 0; each < left.size(); ++each) {
+        CHECK(left[each].steps == 4 + 6 * static_cast<int>(each));
+        CHECK(right[each].steps == left[each].steps + 2);
+        CHECK(right[each].x - left[each].x == doctest::Approx(5.75));
+        CHECK(right[each].strength == doctest::Approx(left[each].strength * std::sqrt(0.5)));
+    }
+    CHECK(left[0].height == doctest::Approx(20));
+    CHECK(left[1].height == doctest::Approx(10)); // Two echoes later, so it is a quarter as loud.
+    auto once = delay;
+    once.repeats = Repeats{0};
+    CHECK(mixer::filaments(once, true).size() == 1);
+    CHECK(mixer::filaments(once, false).empty());
+}
+
+TEST_CASE("Tape, Duck and Volume stand in the last three slots of the delay, and Ping-pong lights up above them")
+{
+    PedalRig rig;
+    rig.set(Delay{});
+    CHECK(rig.card().getWidth() == 568);
+    const auto stands = [&](const char* name, juce::Point<float> place) {
+        CAPTURE(name);
+        CHECK(rig.slider(name, "Delay").capOnPedal().getDistanceFrom(place) < 0.01f);
+    };
+    constexpr float below = 81.28f, above = 33.79f;
+    stands("Tape", {398, below});
+    stands("Duck", {458, below});
+    rig.set(Delay{.volume = Volume{100}, .duck = DuckAmount{100}, .tape = TapeAmount{100}});
+    stands("Tape", {398, above});
+    stands("Duck", {458, above});
+    stands("Volume", {518, above});
+
+    const auto& face = mixer::glassDelay()->buttons.front().face;
+    const auto besideWord = face.withWidth(4).translated(2, 0).toNearestInt().reduced(0, 4);
+    const auto colour = [&] { return rig.picture(besideWord).getPixelAt(3, 3); };
+    CHECK(colour().getBrightness() < 0.4f);
+    rig.set(Delay{.pingPong = true});
+    CHECK(colour().getRed() > 220);
+    CHECK(colour().getBlue() < 160);
 }
 
 TEST_CASE("the tube of the delay pedal follows its settings, and is dark while the pedal is off")

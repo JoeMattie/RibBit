@@ -179,20 +179,43 @@ EffectSetting duration(const char* id, const char* name, const char* explanation
 
 EffectKind delay()
 {
+    auto left = setting<&Delay::left>(
+        "left", "Left", "The time from a sound to its echo on the left side. Four steps are one beat", steps);
+    left.explanationNow = [](const Effect& effect) -> juce::String {
+        return std::get<Delay>(effect).pingPong
+                   ? "The time from a sound to its first echo, which is on the left side, and from each echo on the "
+                     "right side to the next one. Four steps are one beat."
+                   : "The time from a sound to its echo on the left side. Four steps are one beat.";
+    };
+    auto right = setting<&Delay::right>(
+        "right", "Right", "The time from a sound to its echo on the right side. Four steps are one beat", steps);
+    right.explanationNow = [](const Effect& effect) -> juce::String {
+        return std::get<Delay>(effect).pingPong
+                   ? "The time from each echo on the left side to the next one, which is on the right side. Four steps "
+                     "are one beat."
+                   : "The time from a sound to its echo on the right side. Four steps are one beat.";
+    };
+    const EffectButton pingPong{"ping_pong", "Ping-pong", "Ping-pong",
+                                "On, each echo jumps to the other side, and the first one is on the left. Off, each "
+                                "side has echoes of its own."};
     EffectKind result{
         "Delay",
         Delay{},
         {
-            {{setting<&Delay::left>(
-                "left", "Left", "The time from a sound to its echo on the left side. Four steps are one beat", steps)}},
-            {{setting<&Delay::right>("right", "Right",
-                                     "The time from a sound to its echo on the right side. Four steps are one beat",
-                                     steps)}},
+            {{left}},
+            {{right}, {pingPong}},
             {{setting<&Delay::repeats>("repeats", "Repeats",
                                        "How loud each echo is compared with the one before it. At 0% there is only one",
                                        percent)}},
             {{frequency<&Delay::highCut>("high_cut", "High cut",
                                          "Makes everything above this quieter, and more so with each echo")}},
+            {{setting<&Delay::tape>("tape", "Tape",
+                                    "How worn the tape is that the echoes come from. They wobble and get rounder, and "
+                                    "more so with each echo",
+                                    percent)}},
+            {{setting<&Delay::duck>(
+                "duck", "Duck", "How much the echoes step back while somebody plays. They come up in the gaps",
+                percent)}},
             {{setting<&Delay::volume>("volume", "Volume", "How loud the echoes are", percent)}},
         }};
     result.width = glassDelayWidth;

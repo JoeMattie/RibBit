@@ -27,7 +27,7 @@ struct EffectsRig : MixerRig {
     }
 };
 
-const juce::StringArray settingNames{"Left", "Right", "Repeats", "High cut", "Volume"};
+const juce::StringArray settingNames{"Left", "Right", "Repeats", "High cut", "Tape", "Duck", "Volume"};
 const juce::StringArray reverbSettingNames{"Length", "Gap", "Low cut", "High cut", "Volume"};
 const juce::StringArray compressorSettingNames{"Threshold", "Ratio", "Attack", "Release",
                                                "Gain",      "Mix",   "Sidechain"};
@@ -69,6 +69,8 @@ TEST_CASE("a new song has a delay in FX 1, and no track sends anything")
     CHECK(says("Right") == "3 steps");
     CHECK(says("Repeats") == "30%");
     CHECK(says("High cut") == "4 kHz");
+    CHECK(says("Tape") == "0%");
+    CHECK(says("Duck") == "0%");
     CHECK(says("Volume") == "70%");
 }
 
@@ -133,8 +135,31 @@ TEST_CASE("each setting changes only what it is called")
     expected.highCut = HighCut{HighCut::highest};
     CHECK(dragUp("High cut") == expected);
     expected = {};
+    expected.tape = TapeAmount{TapeAmount::highest};
+    CHECK(dragUp("Tape") == expected);
+    expected = {};
+    expected.duck = DuckAmount{DuckAmount::highest};
+    CHECK(dragUp("Duck") == expected);
+    expected = {};
     expected.volume = Volume{Volume::highest};
     CHECK(dragUp("Volume") == expected);
+}
+
+TEST_CASE("the button for Ping-pong switches it on and off, and Undo takes that back")
+{
+    EffectsRig rig;
+    auto& button = test::find<juce::Button>(*rig.panel, "FX 1 Delay Ping-pong");
+    CHECK(rig.isShown(button));
+    rig.press(button);
+    CHECK(rig.delay() == Delay{.pingPong = true});
+    CHECK(button.getToggleState());
+    CHECK(rig.setting(1, "Right").getTooltip().contains("from each echo on the left side to the next one"));
+    rig.press(button);
+    CHECK(rig.delay() == Delay{});
+    rig.app.workspace.undo();
+    rig.deliverChanges();
+    CHECK(rig.delay().pingPong);
+    CHECK(button.getToggleState());
 }
 
 TEST_CASE("two settings that change before the window has caught up both count")
