@@ -3,6 +3,7 @@ set(sources
     Amps.cpp
     CompressorEffect.cpp
     DelayEffect.cpp
+    DucksByNotes.cpp
     EffectChain.cpp
     EffectRack.cpp
     EqBandFilter.cpp

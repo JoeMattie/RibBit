@@ -119,7 +119,7 @@ void EffectRack::Passage::follow(
     followIfWanted<HeardEq>(eq, wanted, amounts);
     followIfWanted<HeardCompressor>(compressor, wanted, amounts);
     followIfWanted<HeardTubeDrive>(tubeDrive, wanted, amounts);
-    followIfWanted<HeardPumper>(pumper, wanted, amounts);
+    followIfWanted<HeardPumper>(pumper, wanted, amounts, stepFrames);
     followIfWanted<HeardGate>(gate, wanted, amounts);
     followIfWanted<HeardTremolo>(tremolo, wanted, amounts, stepFrames);
     followIfWanted<HeardAmp>(amp, wanted, amounts);
@@ -141,6 +141,8 @@ bool EffectRack::Passage::arriveInSilence(bool isQuiet)
     arriveIfQuiet(compressor);
     isQuiet = isQuiet && tubeDrive.isSilent();
     arriveIfQuiet(tubeDrive);
+    if (isQuiet)
+        pumper.startAfresh();
     arriveIfQuiet(pumper);
     if (isQuiet)
         gate.startAfresh();
@@ -168,15 +170,15 @@ void EffectRack::Passage::letThrough(const TrackBlocks& tracks,
     eq.letThrough(tracks, filter.hasLeft() ? soundToScreen : SoundToScreen{});
     compressor.letThrough(tracks, shown, watchedCompressor, sidechains);
     tubeDrive.letThrough(tracks);
-    pumper.letThrough(tracks, place, shown, shownRound);
+    pumper.letThrough(tracks, place, shown, shownRound, sidechains);
     gate.letThrough(tracks, shownDoors);
     tremolo.letThrough(tracks, place);
     amp.letThrough(tracks, loudestOfAmp);
     fuzz.letThrough(tracks);
 }
 
-/// A pumper and a tremolo go by the song and not by the sound, so they stay as they are. A compressor goes by all
-/// tracks together. So where a group is quieter, it lets go a little, with its Release.
+/// A pumper and a tremolo go by the song or its notes and not by the sound, so they stay as they are. A compressor goes
+/// by all tracks together. So where a group is quieter, it lets go a little, with its Release.
 void EffectRack::Passage::turnDown(float gain, const std::array<float, rowCount>& groupGains)
 {
     std::array<float, trackCount> gains{};

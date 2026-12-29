@@ -7,6 +7,8 @@
 #include <doctest/doctest.h>
 
 #include <algorithm>
+#include <array>
+#include <bitset>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -15,6 +17,7 @@
 #include <optional>
 #include <random>
 #include <utility>
+#include <variant>
 #include <vector>
 
 using namespace iconsequence;
@@ -88,10 +91,25 @@ struct Playing {
             ? std::optional(sequencer.placeSince(song, frames))
             : std::nullopt;
         const std::size_t allocations = allocationsOnThisThread();
-        effect.follow(settings, amounts);
-        effect.letThrough(tracks, place, isOnScreen ? &shown : nullptr, isOnScreen ? &round : nullptr);
+        effect.follow(settings, amounts, sequencer.stepLength(song));
+        effect.letThrough(tracks,
+            place,
+            isOnScreen ? &shown : nullptr,
+            isOnScreen ? &round : nullptr,
+            {.notes = notesFor(frames)});
         CHECK(allocationsOnThisThread() == allocations);
         sound.insert(sound.end(), tracks[0].left.begin(), tracks[0].left.end());
+    }
+
+    /// Those of the song, and what was played by hand since the last slice.
+    SidechainNotes notesFor(int frames)
+    {
+        SidechainNotes notes{.begin = std::exchange(keys, {}), .step = sequencer.stepsStarted()};
+        for (const NoteEvent& event : events)
+            if (std::holds_alternative<NoteStart>(event.action))
+                notes.begin.set(static_cast<std::size_t>(event.track));
+        notes.ahead = sequencer.stepsAhead(song, frames, stepsAhead);
+        return notes;
     }
 
     struct StepStart {
@@ -107,6 +125,8 @@ struct Playing {
     TrackBuffers buffers{512};
     std::vector<NoteEvent> events;
     std::vector<StepStart> stepStarts;
+    std::bitset<trackCount> keys;
+    std::array<StepAhead, SidechainNotes::mostAhead> stepsAhead;
     int framesPlayed = 0;
     float level = 1; ///< Of what goes in.
     bool isOnScreen = false;
@@ -160,6 +180,34 @@ constexpr Pumper tooLong{.depth = PumperDepth{100},
     .attack = PumperAttack{50},
     .hold = PumperHold{30},
     .release = PumperRelease{100}};
+
+constexpr int kick = 4; ///< A track.
+
+/// It listens to the kick. A round has 6000 frames, so a duck takes 10% and 20% and 40% of that.
+constexpr Pumper listening{.steps = PumperSteps{1},
+    .depth = PumperDepth{100},
+    .attack = PumperAttack{10},
+    .hold = PumperHold{20},
+    .release = PumperRelease{40},
+    .sidechain = Sidechain{kick + 1}};
+
+Song withNotes(const std::vector<int>& steps, int track = kick)
+{
+    Song song = songWithFourPatterns();
+    for (const int at : steps)
+        slotIn(song, 0, {track, at}) = Note{};
+    return song;
+}
+
+/// The last frames at which the sound is whole before it goes down.
+std::vector<int> beginningsIn(const Sound& sound)
+{
+    std::vector<int> beginnings;
+    for (std::size_t frame = 0; frame + 1 < sound.size(); ++frame)
+        if (sound[frame] == 1 && sound[frame + 1] < 1)
+            beginnings.push_back(static_cast<int>(frame));
+    return beginnings;
+}
 
 } // namespace
 
@@ -559,7 +607,7 @@ TEST_CASE("the amount of a track says how much of it goes through, and the other
     for (std::size_t track = 0; track < tracks.size(); ++track)
         for (const auto side : {tracks[track].left, tracks[track].right})
             std::ranges::fill(side, 0.1f * static_cast<float>(track + 1));
-    playing.effect.follow(playing.settings, playing.amounts);
+    playing.effect.follow(playing.settings, playing.amounts, step);
     playing.effect.letThrough(tracks, playing.sequencer.placeSince(playing.song, 64));
     CHECK(tracks[0].left[0] == doctest::Approx(0.05));
     CHECK(tracks[0].right[0] == doctest::Approx(0.05));
@@ -710,4 +758,188 @@ TEST_CASE("the screen gets a number at every moment while Depth slides to 100% a
             CHECK((playing.shown.most > 50 && playing.shown.most <= 100));
         }
     }
+}
+
+TEST_CASE("with a Sidechain, a duck begins on the sample of each note of that track, and the sound is whole in between")
+{
+    Song song = withNotes({0, 3, 6});
+    slotIn(song, 0, {kick + 1, 5}) = Note{};
+    slotIn(song, 0, {kick, 8}) = Stop{};
+    song.shuffle = Shuffle{40};
+    const int late = step / 5;
+    const Sound sound = Playing(listening, song).play(12 * step);
+    CHECK(beginningsIn(sound) == std::vector{0, 3 * step + late, 6 * step});
+    for (const int start : {0, 3 * step + late, 6 * step}) {
+        CHECK(std::ranges::is_sorted(part(sound, start, 600), std::greater{}));
+        CHECK(sound[start + 300] == doctest::Approx(0.5).epsilon(0.001));
+        CHECK(std::ranges::count(part(sound, start + 600, 1201), 0.0f) == 1201);
+        CHECK(std::ranges::is_sorted(part(sound, start + 1800, 2400)));
+        CHECK(sound[start + 3000] == doctest::Approx(0.5).epsilon(0.001));
+    }
+    CHECK(std::ranges::count(part(sound, 4201, 2 * step), 1.0f) == 2 * step);
+}
+
+TEST_CASE("with a Sidechain, Speed says how long a duck is, in steps or in time")
+{
+    const auto lengthOf = [](Pumper pumper) {
+        const Sound sound = Playing(pumper, withNotes({0})).play(16 * step);
+        return std::ranges::find_if(sound.rbegin(), sound.rend(), [](float gain) { return gain < 1; }).base()
+            - sound.begin();
+    };
+    Pumper pumper = listening; // A duck is 70% of a round.
+    CHECK(lengthOf(pumper) == doctest::Approx(0.7 * step).epsilon(0.01));
+    pumper.steps = PumperSteps{8};
+    CHECK(lengthOf(pumper) == doctest::Approx(0.7 * 8 * step).epsilon(0.01));
+    pumper.sync = false;
+    pumper.speed = PumperSpeed{25};
+    CHECK(lengthOf(pumper) == doctest::Approx(0.7 * 19200).epsilon(0.01));
+}
+
+TEST_CASE("a note that comes before the end of a duck starts a new one from where the sound is then")
+{
+    Pumper pumper = listening;
+    pumper.steps = PumperSteps{2};
+    pumper.attack = PumperAttack{20}; // 2400 frames down and 2400 held, so the next note comes in the way back.
+    const Sound sound = Playing(pumper, withNotes({4, 5})).play(10 * step);
+    const float before = sound[5 * step];
+    CHECK((before > 0.05f && before < 0.95f));
+    CHECK(std::ranges::is_sorted(part(sound, 5 * step, 2400), std::greater{}));
+    CHECK(sound[5 * step + 1200] == doctest::Approx(before / 2).epsilon(0.001));
+    CHECK(std::ranges::count(part(sound, 5 * step + 2400, 2400), 0.0f) == 2400);
+    CHECK(steepest(sound) < 1.6f / 2400);
+    CHECK(sound.back() == 1);
+}
+
+TEST_CASE("Shift makes the duck of each note later, or earlier than the note")
+{
+    Pumper pumper = listening;
+    pumper.steps = PumperSteps{4};
+    pumper.release = PumperRelease{0};
+    const auto beginnings = [&](int percent) {
+        pumper.shift = PumperShift{percent};
+        // The pattern is 8 steps long. So a duck can belong to a note of the round before or after.
+        Song song = withNotes({1, 6});
+        slotIn(song, 0, {0, 8}) = PatternBreak{};
+        return beginningsIn(Playing(pumper, song).play(14 * step));
+    };
+    CHECK(beginnings(0) == std::vector{step, 6 * step, 9 * step});
+    CHECK(beginnings(50) == std::vector{3 * step, 8 * step, 11 * step});
+    CHECK(beginnings(-10) == std::vector{step - 2400, 6 * step - 2400, 9 * step - 2400, 14 * step - 2400});
+    CHECK(beginnings(-50) == std::vector{0, 4 * step, 7 * step, 12 * step}); // The first one as early as it can be.
+}
+
+TEST_CASE("a key starts a duck when it is played, never earlier, also while the song stands still")
+{
+    Pumper pumper = listening;
+    pumper.shift = PumperShift{-30};
+    Playing playing(pumper, withNotes({}));
+    SUBCASE("while the song plays") {}
+    SUBCASE("while it stands still") { playing.sequencer.stop(); }
+    CHECK(playing.play(2 * step) == Sound(2 * step, 1.0f));
+    playing.keys.set(kick);
+    const Sound sound = playing.play(step);
+    CHECK(beginningsIn(sound) == std::vector{0});
+    CHECK(playing.play(1) == Sound{1.0f});
+    CHECK(playing.effect.isAtRest());
+    playing.keys.set(kick + 1);
+    CHECK(playing.play(step) == Sound(step, 1.0f));
+}
+
+TEST_CASE("after a jump, a note starts its duck although others had begun before their notes")
+{
+    Pumper pumper = listening;
+    pumper.steps = PumperSteps{8};
+    pumper.attack = PumperAttack{0};
+    pumper.hold = PumperHold{0};
+    pumper.release = PumperRelease{0};
+    pumper.shift = PumperShift{-25}; // Two steps.
+    Playing playing(pumper, withNotes({4, 5, 6, 7}));
+    CHECK(beginningsIn(playing.play(3 * step)) == std::vector{2 * step});
+    playing.sequencer.jumpTo({0, 6}); // Its duck has not begun yet.
+    CHECK(beginningsIn(playing.play(2 * step)).front() == 0);
+}
+
+TEST_CASE("backwards, a duck begins when its note is heard and goes the same way as forwards")
+{
+    const Sound sound = Playing(listening, withNotes({29, 26}), PlayDirection::backwards).play(10 * step);
+    CHECK(beginningsIn(sound) == std::vector{2 * step, 5 * step});
+    const Sound forwards = Playing(listening, withNotes({2, 5})).play(10 * step);
+    CHECK(sound == forwards);
+}
+
+TEST_CASE("the ducks of notes are the same in blocks of any size, and nobody hears them from another track")
+{
+    for (const int percent : {-37, 0, 23}) {
+        CAPTURE(percent);
+        Pumper pumper = listening;
+        pumper.steps = PumperSteps{3};
+        pumper.shift = PumperShift{percent};
+        Song song = withNotes({0, 1, 3, 7, 12, 13, 20});
+        song.tempo = Tempo{97};
+        song.shuffle = Shuffle{37};
+        const Sound sound = Playing(pumper, song).play(100000);
+        CHECK(Playing(pumper, song).play(100000, 64) == sound);
+        CHECK(Playing(pumper, song).play(100000, 1) == sound);
+        CHECK(steepest(sound) < 1.01f / longestJump);
+        pumper.sidechain = Sidechain{kick + 2};
+        CHECK(Playing(pumper, song).play(100000) == Sound(100000, 1.0f));
+    }
+}
+
+TEST_CASE("the screen gets the ducks of notes, also while no track goes through, and a track comes in where they are")
+{
+    const auto gainAt = [](float decibels) { return std::pow(10.0f, -decibels / 20); };
+    Pumper pumper = listening;
+    pumper.steps = PumperSteps{4};
+    pumper.depth = PumperDepth{80};
+    const Song song = withNotes({1, 4});
+    const Sound expected = Playing(pumper, song).play(6 * step);
+    Playing unheard(pumper, song);
+    unheard.amounts = {};
+    unheard.isOnScreen = true;
+    Sound sound;
+    while (static_cast<int>(sound.size()) < 2 * step) {
+        unheard.playSlice(sound, 256);
+        CHECK(std::abs(gainAt(unheard.shown.last) - expected[sound.size() - 1]) < 0.001f);
+    }
+    CHECK(gainAt(unheard.shown.last) < 0.3f);
+    CHECK(sound == Sound(sound.size(), 1.0f));
+    unheard.amounts = allTracks(1);
+    const Sound rest = unheard.play(4 * step);
+    CHECK(part(rest, 960, 3 * step) == part(expected, static_cast<int>(sound.size()) + 960, 3 * step));
+}
+
+TEST_CASE("the screen gets each note of the chosen track, and the place in a round where its duck sounds the same")
+{
+    Pumper pumper = listening;
+    pumper.steps = PumperSteps{4};
+    pumper.shift = PumperShift{20};
+    Playing playing(pumper, withNotes({1, 4}));
+    playing.isOnScreen = true;
+    Sound sound;
+    const auto playUntil = [&](int frame) {
+        while (static_cast<int>(sound.size()) < frame)
+            playing.playSlice(sound, 32);
+        return playing.round.look();
+    };
+    CHECK(playUntil(step).hits == 0);
+    const WatchedRound::Seen atNote = playUntil(step + 32);
+    CHECK(atNote.hits == 1);
+    CHECK_FALSE(atNote.share.has_value()); // The duck comes later than its note.
+    for (int frame = step + beat / 5 + 320; frame < step + beat / 5 + beat / 2; frame += 320) {
+        CAPTURE(frame);
+        const WatchedRound::Seen seen = playUntil(frame);
+        CHECK(seen.seconds == doctest::Approx(0.5));
+        const float drawn = gainInRound(pumper, seen.share.value(), static_cast<double>(shortestWay) / beat);
+        CHECK(std::abs(drawn - sound[sound.size() - 33]) < 0.01f);
+    }
+    CHECK(playUntil(4 * step).hits == 1);
+    playing.keys.set(kick);
+    CHECK(playUntil(4 * step + 32).hits == 2); // Both at once.
+    playing.sequencer.stop();
+    playing.play(beat);
+    CHECK_FALSE(playing.round.look().share.has_value());
+    playing.keys.set(kick);
+    playing.play(32);
+    CHECK(playing.round.look().hits == 3);
 }
