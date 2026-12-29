@@ -761,6 +761,74 @@ TEST_CASE("blocks of any size give the same sound, also while everything changes
     CHECK(inLargeBlocks == soundIn([dice = std::mt19937(5)]() mutable { return 1 + static_cast<int>(dice() % 700); }));
 }
 
+TEST_CASE("it says how far it is open, which is the share of the sound that goes through")
+{
+    const Sound sound = oneAfterTheOther(steady(-6, 0.1), steady(-40, 0.2));
+    Tracks tracks(static_cast<int>(sound.size()));
+    tracks.put(0, sound);
+    GateEffect effect(sampleRate);
+    std::vector<float> openings;
+    for (int done = 0; done < tracks.frames; done += 96) {
+        effect.follow(Settings{.attack{30}}, onlyFirst(all));
+        Opening shown;
+        effect.letThrough(tracks.part(done, 96), &shown);
+        const auto shareAt = [&](int frame) {
+            const auto place = static_cast<std::size_t>(done + frame);
+            return tracks.left(0)[place] / sound[place];
+        };
+        CAPTURE(done);
+        CHECK(shown.last == doctest::Approx(shareAt(95)).epsilon(0.001));
+        CHECK(shown.most == doctest::Approx(std::max({shareAt(31), shareAt(63), shareAt(95)})).epsilon(0.001));
+        openings.push_back(shown.last);
+    }
+    CHECK(openings.front() > 0);
+    CHECK(openings.front() < 0.1f);
+    CHECK(std::ranges::count(openings, 1.0f) > 30);
+    CHECK(openings.back() == 0);
+}
+
+TEST_CASE("of several tracks, the one that is open furthest counts, however little of it goes through")
+{
+    Tracks tracks(framesIn(0.05));
+    Amounts amounts{};
+    amounts[3] = amounts[12] = {1};
+    amounts[7] = {0.1f};
+    GateEffect effect(sampleRate);
+    const auto openingAfter = [&] {
+        for (const std::size_t quiet : {3u, 12u})
+            tracks.put(quiet, steady(-40, 0.05));
+        tracks.put(7, steady(-6, 0.05));
+        tracks.put(9, steady(0, 0.05)); // It does not go through.
+        effect.follow(Settings{.attack{100}}, amounts);
+        Opening shown;
+        effect.letThrough(tracks.blocks(), &shown);
+        return shown.last;
+    };
+    CHECK(openingAfter() == doctest::Approx(0.5).epsilon(0.01));
+    CHECK(openingAfter() == doctest::Approx(1).epsilon(0.01));
+    amounts[7] = {0};
+    CHECK(openingAfter() == 0);
+}
+
+TEST_CASE("nobody hears whether somebody looks at how far it is open")
+{
+    const auto soundWhen = [](bool isShown) {
+        GateEffect effect(sampleRate);
+        Tracks tracks(4800);
+        tracks.fillWithNoise(0.1f);
+        for (int done = 0; done < tracks.frames; done += 100) {
+            effect.follow(Settings{.threshold{-11}, .attack{5}}, allTracks(0.7f));
+            const TrackBlocks blocks = tracks.part(done, 100);
+            Opening shown;
+            const std::size_t before = allocationsOnThisThread();
+            effect.letThrough(blocks, isShown ? &shown : nullptr);
+            CHECK(allocationsOnThisThread() == before);
+        }
+        return tracks.everything();
+    };
+    CHECK(soundWhen(true) == soundWhen(false));
+}
+
 TEST_CASE("the gate takes no memory on the sound thread")
 {
     GateEffect effect(sampleRate);

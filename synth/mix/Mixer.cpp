@@ -151,7 +151,8 @@ Levels Mixer::mix(const MixSettings& settings,
         settings.place,
         settings.onScreen.eq,
         settings.onScreen.compressors,
-        settings.onScreen.compressor);
+        settings.onScreen.compressor,
+        settings.onScreen.gates);
 
     out.clear();
     Levels levels;

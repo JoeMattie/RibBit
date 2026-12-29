@@ -611,6 +611,61 @@ TEST_CASE("the screen gets how much each of two compressors squashes, and nothin
     CHECK(after[3] == doctest::Approx(loud[3]).epsilon(0.01));
 }
 
+TEST_CASE("the screen gets how far each of two gates is open, and nothing from any other place")
+{
+    Song song;
+    const Gate slow{.threshold = GateThreshold{-40}, .attack = GateAttack{100}};
+    song.effects = {Compressor{}, slow, Eq{}, Gate{}, Reverb{}, Pumper{}, NoEffect{}, Gate{}};
+    for (const std::size_t place : {0u, 1u, 2u, 4u, 5u})
+        song.tracks[0].sends[place] = Volume{100};
+    song.tracks[2].sends[3] = Volume{100};
+    EffectRack rack(sampleRate, Rack::blockFrames);
+    TrackBuffers buffers(Rack::blockFrames), earlierBuffers(Rack::blockFrames);
+    WatchedPlaces screen;
+    screen.watch(true);
+    const auto now = [&](float level, int blocks) {
+        for (int block = 0; block < blocks; ++block) {
+            const TrackBlocks tracks = buffers.blocks(Rack::blockFrames);
+            const TrackBlocks earlier = earlierBuffers.blocks(Rack::blockFrames);
+            for (std::size_t track = 0; track < tracks.size(); ++track) {
+                tracks[track].clear();
+                earlier[track].clear();
+            }
+            for (const std::size_t track : {0u, 2u})
+                std::ranges::fill(tracks[track].left, level);
+            screen.take();
+            rack.filter(tracks, earlier, rackOf(song), std::nullopt, nullptr, nullptr, nullptr, &screen);
+        }
+        return screen.take();
+    };
+    const OpeningOfPlaces openings = now(fullLevel, 24); // 50 ms, which is half of the longer Attack.
+    CHECK(openings[1] == doctest::Approx(0.5).epsilon(0.01));
+    CHECK(openings[3] == 1);
+    CHECK(std::ranges::count(openings, 0.0f) == allEffectPlaceCount - 2);
+
+    SUBCASE("they shut") { CHECK(now(0, 100) == OpeningOfPlaces{}); }
+    const auto checkThatOnlyTheOtherIsLeft = [&] {
+        const OpeningOfPlaces after = now(fullLevel, 1);
+        CHECK(after[1] == 0);
+        CHECK(after[3] == 1);
+    };
+    SUBCASE("one is switched off")
+    {
+        std::get<Gate>(song.effects[1]).isOn = false;
+        checkThatOnlyTheOtherIsLeft();
+    }
+    SUBCASE("one is taken out")
+    {
+        song.effects[1] = NoEffect{};
+        checkThatOnlyTheOtherIsLeft();
+    }
+    SUBCASE("another effect takes the place of one")
+    {
+        song.effects[1] = Compressor{};
+        checkThatOnlyTheOtherIsLeft();
+    }
+}
+
 TEST_CASE("the screen gets how loud each of two reverbs is by itself, until its tail has ended")
 {
     WatchedPlaces screen;

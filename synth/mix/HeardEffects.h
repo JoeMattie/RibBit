@@ -128,6 +128,12 @@ inline bool isSwitchedOn(const HeardEffect& effect)
     return std::visit([]([[maybe_unused]] const auto& kind) { return kind.isOn; }, effect); // NoEffect needs no object.
 }
 
+/// Whether it is a gate that is switched on.
+inline bool isGateOn(const HeardEffect& effect)
+{
+    return std::holds_alternative<HeardGate>(effect) && isSwitchedOn(effect);
+}
+
 /// Whether it turns down what goes through it, and has a picture of that.
 inline bool squashes(const HeardEffect& effect)
 {

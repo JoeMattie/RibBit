@@ -85,6 +85,7 @@ void LiveEngine::OpenSong::prepare(double sampleRate)
     compressorOnScreen.prepare(sampleRate);
     next->showCompressorTo(compressorOnScreen);
     next->showReverbsTo(reverbsOnScreen);
+    next->showGatesTo(gatesOnScreen);
     next->showHeardOn(&heard);
     player = std::move(next);
     untilOther.emplace(sampleRate, EffectChain::mostDelayFrames(sampleRate));
@@ -260,15 +261,18 @@ void LiveEngine::changeSongs()
     const auto placeOfCompressor = inView->compressorOnScreen.place();
     const bool areCompressorsWatched = inView->compressorsOnScreen.areWatched();
     const bool areReverbsWatched = inView->reverbsOnScreen.areWatched();
+    const bool areGatesWatched = inView->gatesOnScreen.areWatched();
     inView->eqOnScreen.watch(std::nullopt);
     inView->compressorOnScreen.watch(std::nullopt);
     inView->compressorsOnScreen.watch(false);
     inView->reverbsOnScreen.watch(false);
+    inView->gatesOnScreen.watch(false);
     inView = inView == &first ? second.get() : &first;
     inView->eqOnScreen.watch(placeOfEq);
     inView->compressorOnScreen.watch(placeOfCompressor);
     inView->compressorsOnScreen.watch(areCompressorsWatched);
     inView->reverbsOnScreen.watch(areReverbsWatched);
+    inView->gatesOnScreen.watch(areGatesWatched);
     // What was refused and how loud it was while nobody looked says nothing.
     inView->jumpWasRefused.store(false, std::memory_order_relaxed);
     for (std::atomic<float>& level : inView->trackLevels)

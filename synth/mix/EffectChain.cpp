@@ -89,8 +89,18 @@ void EffectChain::letThrough(StereoBlock sound,
         const std::size_t onScreenNumber = effectPlaceCount + number;
         const bool showsSquash =
             onScreen.compressors != nullptr && squashes(wanted[number]) && isSwitchedOn(wanted[number]);
+        const bool showsDoors = onScreen.gates != nullptr && isGateOn(wanted[number]);
         Squash squash;
-        letThroughPassage(place, onScreenNumber, sound, songPlace, onScreen, showsSquash ? &squash : nullptr);
+        Opening opening;
+        letThroughPassage(place,
+            onScreenNumber,
+            sound,
+            songPlace,
+            onScreen,
+            showsSquash ? &squash : nullptr,
+            showsDoors ? &opening : nullptr);
+        if (onScreen.gates != nullptr)
+            onScreen.gates->show(onScreenNumber, opening.most, opening.last);
         follow(place, wanted[number]);
         // One that is switched off rings out, but its picture shows that it is off.
         const bool showsLoudness = onScreen.reverbs != nullptr && isSwitchedOn(wanted[number]);
@@ -113,7 +123,8 @@ void EffectChain::letThroughPassage(Place& place,
     StereoBlock sound,
     const std::optional<PlaceInPattern>& songPlace,
     const EffectsOnScreen& onScreen,
-    Squash* shown)
+    Squash* shown,
+    Opening* shownDoors)
 {
     const bool isEqOnScreen = onScreen.eq != nullptr && onScreen.eq->isWatched(onScreenNumber);
     const bool isCompressorOnScreen =
@@ -122,7 +133,8 @@ void EffectChain::letThroughPassage(Place& place,
         songPlace,
         isEqOnScreen ? onScreen.eq : nullptr,
         shown,
-        isCompressorOnScreen ? onScreen.compressor : nullptr);
+        isCompressorOnScreen ? onScreen.compressor : nullptr,
+        shownDoors);
 }
 
 void EffectChain::follow(Place& place, const HeardEffect& wanted)

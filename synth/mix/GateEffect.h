@@ -4,6 +4,7 @@
 #include "synth/mix/SmoothGain.h"
 #include "synth/mix/StereoBlock.h"
 #include "synth/mix/TrackBuffers.h"
+#include "synth/mix/WatchedPlaces.h"
 
 #include <array>
 
@@ -29,8 +30,8 @@ public:
     /// All tracks go past it from now on, also without a click.
     void leave();
 
-    /// Changes the tracks where they are.
-    void letThrough(const TrackBlocks& tracks);
+    /// Changes the tracks where they are. `shown` gets how far it is open, if there is one.
+    void letThrough(const TrackBlocks& tracks, Opening* shown = nullptr);
 
     /// All tracks are this much quieter from now on, and the doors open and shut as before.
     void turnDown(float gain);
@@ -63,6 +64,7 @@ private:
     void letThrough(StereoBlock track, SmoothGain& amount, Door& door, const Frames& lines) const;
     Frames nextLines(int count);
     void move(Door& door, float level, float line) const;
+    float opening() const;
 
     double sampleRate;
     int moveFrames;

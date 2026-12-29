@@ -247,6 +247,11 @@ public:
     void watchReverbs(bool areOnScreen) { inView->reverbsOnScreen.watch(areOnScreen); }
     LoudnessOfPlaces takeReverbLoudness() { return inView->reverbsOnScreen.take(); }
 
+    /// The same for how far the gate in each place is open, as in OpeningOfPlaces. After Stop it goes on until the door
+    /// is shut. One that is switched off is 0 at once.
+    void watchGates(bool areOnScreen) { inView->gatesOnScreen.watch(areOnScreen); }
+    OpeningOfPlaces takeGateOpenings() { return inView->gatesOnScreen.take(); }
+
     /// How many samples late everything comes out, because the limiter looks ahead, and each Maximizer on Master too.
     /// Both songs are equally late. Add it to the delay that the sound card reports. It is 0 before prepare(), and can
     /// change with the sample rate and with every song that process() gets.
@@ -319,6 +324,7 @@ private:
         WatchedPlaces compressorsOnScreen; ///< The same.
         WatchedCompressor compressorOnScreen; ///< The same.
         WatchedPlaces reverbsOnScreen; ///< The same.
+        WatchedPlaces gatesOnScreen; ///< The same.
 
     private:
         void take(const PlayFromStep& play, OpenSong* other) noexcept;

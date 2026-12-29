@@ -124,7 +124,7 @@ void GateEffect::set(const HeardGate& wanted)
     releaseStep = static_cast<float>(1 / framesOf(gate.release));
 }
 
-void GateEffect::letThrough(const TrackBlocks& tracks)
+void GateEffect::letThrough(const TrackBlocks& tracks, Opening* shown)
 {
     const int frames = tracks.front().frames();
     for (int done = 0; done < frames && isAnyUsed(); done += mostAtOnce) {
@@ -133,7 +133,20 @@ void GateEffect::letThrough(const TrackBlocks& tracks)
         for (std::size_t track = 0; track < tracks.size(); ++track)
             if (isUsed(amountOf[track]))
                 letThrough(tracks[track].part(done, count), amountOf[track], doors[track], lines);
+        if (shown != nullptr) {
+            shown->last = opening();
+            shown->most = std::max(shown->most, shown->last);
+        }
     }
+}
+
+float GateEffect::opening() const
+{
+    float furthest = 0;
+    for (std::size_t track = 0; track < doors.size(); ++track)
+        if (isUsed(amountOf[track]))
+            furthest = std::max(furthest, doors[track].way);
+    return curve(furthest);
 }
 
 /// What a track has to be louder than in each frame, or its door does not open.

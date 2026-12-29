@@ -292,6 +292,23 @@ TEST_CASE("the screen gets what the effects do, in the places after those of the
     CHECK(reverbs.take() == LoudnessOfPlaces{}); // Although it still rings out.
 }
 
+TEST_CASE("the screen gets how far a gate is open, which changes no sound, and nothing while it is off")
+{
+    WatchedPlaces gates;
+    gates.watch(true);
+    Chain unseen({NoEffect{}, Gate{.threshold = GateThreshold{-6}, .attack = GateAttack{100}}}), seen(unseen.effects);
+    seen.onScreen.gates = &gates;
+    const Sound loud = steady(2400); // 50 ms.
+    CHECK((seen.play(loud) == unseen.play(loud)));
+    const OpeningOfPlaces openings = gates.take();
+    CHECK(openings[effectPlaceCount + 1] == doctest::Approx(0.5).epsilon(0.01));
+    CHECK(std::ranges::count(openings, 0.0f) == allEffectPlaceCount - 1);
+
+    std::get<Gate>(seen.effects[1]).isOn = false;
+    seen.play(steady(longestBlock));
+    CHECK(gates.take() == OpeningOfPlaces{});
+}
+
 TEST_CASE("the screen gets how loud a reverb is as a part of 0 dB")
 {
     WatchedPlaces reverbs;
