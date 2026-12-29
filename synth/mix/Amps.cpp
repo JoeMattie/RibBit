@@ -25,8 +25,8 @@ constexpr float coldness = 0.08f; // As a share of the level that counts as 0 dB
 constexpr float secondBias = 0.2f;
 constexpr double restSeconds = 0.2;
 
-/// What makeupFor() says at each tenth of the way of Gain. This is the middle of what our own sounds need with the other
-/// sliders at 50% and the fader of their track at 60%.
+/// What makeupFor() says at each tenth of the way of Gain. This is the middle of what our own sounds need with the
+/// other sliders at 50% and the fader of their track at 60%.
 constexpr std::array<float, 11> makeup{20.8f, 14.2f, 8.9f, 4.0f, 0.4f, -2.2f, -4.1f, -5.3f, -6.2f, -6.9f, -7.3f};
 
 float gainOf(float decibels)
