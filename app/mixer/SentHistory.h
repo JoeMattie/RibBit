@@ -11,7 +11,7 @@ class SentHistory {
 public:
     using Clock = LiveEngine::Clock;
 
-    struct Loudness { // 1 is 0 dB on a track.
+    struct Loudness { // 1 is 0 dB on a track or on Master.
         float left = 0, right = 0;
     };
 
