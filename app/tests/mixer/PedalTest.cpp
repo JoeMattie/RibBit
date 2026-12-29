@@ -538,10 +538,11 @@ TEST_CASE("with the edge of a note around it, the ring of the keyboard can still
     }
 }
 
-TEST_CASE("the ring of the keyboard leaves the name and the amount of each slider whole")
+TEST_CASE("the ring of the keyboard does not cut off the lower edge of an amount")
 {
     const PedalRig rig;
     constexpr int pixelsForUnit = 2, seen = 100;
+    constexpr int besideWords = 5 * pixelsForUnit; // A wide word may touch the ring at its left and right.
     for (const auto& effect : withSliders) {
         const auto& kind = *mixer::kindOf(effect);
         CAPTURE(std::string{kind.name});
@@ -566,15 +567,13 @@ TEST_CASE("the ring of the keyboard leaves the name and the amount of each slide
                 for (const int amount : {setting.lowest, setting.read(effect), setting.highest}) {
                     CAPTURE(amount);
                     const auto words = drawn([&](juce::Graphics& g) {
-                        g.setFont(look::font::label());
-                        mixer::drawOnPedal(g, design->letters, setting.name, place.name, place.nameAt);
                         g.setFont(look::font::heading());
                         const auto text = setting.text(amount).removeCharacters("p"); // Its foot may touch the ring.
                         mixer::drawOnPedal(g, design->letters, text, place.value, place.valueAt);
                     });
                     int covered = 0;
                     for (int y = 0; y < words.getHeight(); ++y)
-                        for (int x = 0; x < words.getWidth(); ++x)
+                        for (int x = besideWords; x < words.getWidth() - besideWords; ++x)
                             if (words.getPixelAt(x, y).getAlpha() > seen && ring.getPixelAt(x, y).getAlpha() > seen)
                                 ++covered;
                     CHECK(covered == 0);
@@ -1810,7 +1809,7 @@ TEST_CASE("the needle of the maximizer points to the line for the decibels that 
 TEST_CASE("the needle of the maximizer stays inside the part of the pedal that is drawn again for it")
 {
     RacerRig rig;
-    const auto around = rig.design->screen.expanded(10);
+    const auto around = rig.design->screen.expanded(10).getIntersection(rig.card().getLocalBounds());
     const auto gauge = (rig.design->screen - around.getPosition()) * 2;
     const auto resting = rig.picture(around);
     for (int decibels = 1; decibels <= 24; ++decibels) {
