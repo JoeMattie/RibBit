@@ -24,7 +24,7 @@ struct Sound {
 };
 
 /// Plays the song once in a fresh engine, in blocks of these sizes. The silence at the start, which comes from
-/// the delay of the limiter, is left out.
+/// the delay of the limiter and of a Maximizer, is left out.
 Sound playLive(const Song& song, int frames, const std::function<int()>& nextBlockFrames)
 {
     LiveEngine engine;
@@ -32,17 +32,17 @@ Sound playLive(const Song& song, int frames, const std::function<int()>& nextBlo
     engine.setSong(std::make_shared<const Song>(song));
     engine.setOptions({.repeatSong = false});
     engine.play(startOfSong(song));
-    const int delay = engine.delayFrames();
-    frames += delay;
-    const std::vector<float> silence(static_cast<std::size_t>(frames));
-    Sound sound{silence, silence};
-    for (int start = 0; start < frames;) {
-        const int count = std::min(nextBlockFrames(), frames - start);
-        engine.process(sound.left.data() + start, sound.right.data() + start, count);
-        start += count;
+    Sound sound;
+    int done = 0;
+    while (done < frames + engine.delayFrames()) { // It knows the delay of the song once some of it has played.
+        const int count = std::min(nextBlockFrames(), frames + engine.delayFrames() - done);
+        for (std::vector<float>* side : {&sound.left, &sound.right})
+            side->resize(static_cast<std::size_t>(done + count));
+        engine.process(sound.left.data() + done, sound.right.data() + done, count);
+        done += count;
     }
     for (std::vector<float>* side : {&sound.left, &sound.right})
-        side->erase(side->begin(), side->begin() + delay);
+        side->erase(side->begin(), side->end() - frames);
     return sound;
 }
 

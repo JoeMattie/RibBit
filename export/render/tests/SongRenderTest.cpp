@@ -86,7 +86,7 @@ std::vector<float> playedLeft(const Song& song, double sampleRate, int frames)
     std::vector<float> left(static_cast<std::size_t>(frames));
     std::vector<float> right(static_cast<std::size_t>(frames));
     player.render(PlayableSong(std::make_shared<const Song>(song)), {left, right});
-    left.erase(left.begin(), left.begin() + player.delayFrames());
+    left.erase(left.begin(), left.begin() + player.delayFrames(song.masterEffects));
     return left;
 }
 
@@ -337,6 +337,36 @@ TEST_CASE("a render has every sample of playback through a pumper, and is as lon
     CHECK(sound != dry);
 }
 
+TEST_CASE("a render does not begin later or get longer with a maximizer on Master, and has every sample of playback")
+{
+    Song song = heldNoteSong(1000);
+    song.masterVolume = Volume{20};
+    const auto dry = renderedLeft(song, 48000);
+    SUBCASE("that has nothing to do")
+    {
+        constexpr Maximizer calm{.loudness = MaximizerLoudness{0}};
+        SUBCASE("one") { song.masterEffects[0] = calm; }
+        SUBCASE("four") { song.masterEffects.fill(calm); }
+        SUBCASE("one that is off")
+        {
+            song.masterEffects[3] = Maximizer{.loudness = MaximizerLoudness{48}, .isOn = false};
+        }
+        CHECK((renderedLeft(song, 48000) == dry));
+    }
+    SUBCASE("that makes the song louder")
+    {
+        song.masterEffects[0] = Maximizer{.loudness = MaximizerLoudness{24}};
+        const auto louder = renderedLeft(song, 48000);
+        CHECK(louder.size() == dry.size());
+        const auto beginning = [](const std::vector<float>& sound) {
+            return std::ranges::find_if(sound, [](float sample) { return sample != 0; }) - sound.begin();
+        };
+        CHECK(beginning(louder) == beginning(dry));
+        CHECK(loudestSample(louder) > 1.5f * loudestSample(dry));
+    }
+    checkEndMatchesPlayback(song, 48000);
+}
+
 TEST_CASE("a render waits for an EQ that rings, and has every sample of playback")
 {
     const Song dry = shortNoteInLastBlock();
@@ -347,6 +377,23 @@ TEST_CASE("a render waits for an EQ that rings, and has every sample of playback
     song.tracks[0].sends[0] = Volume{100};
     checkEndMatchesPlayback(song, 48000);
     CHECK(renderedLeft(song, 48000).size() > renderedLeft(dry, 48000).size() + 24000);
+}
+
+TEST_CASE("a render waits a moment for the tubes of a tube drive, and has every sample of playback")
+{
+    const Song dry = shortNoteInLastBlock();
+    Song song = dry;
+    constexpr TubeDrive dirty{.drive = TubeDriveAmount{100}};
+    SUBCASE("in the rack")
+    {
+        song.effects[0] = dirty;
+        song.tracks[0].sends[0] = Volume{100};
+    }
+    SUBCASE("on Master") { song.masterEffects[0] = dirty; }
+    checkEndMatchesPlayback(song, 48000);
+    const auto sound = renderedLeft(song, 48000);
+    CHECK(sound != renderedLeft(dry, 48000));
+    CHECK(sound.size() < renderedLeft(dry, 48000).size() + 24000);
 }
 
 TEST_CASE("echoes that ring for longer than the longest tail are faded out there")

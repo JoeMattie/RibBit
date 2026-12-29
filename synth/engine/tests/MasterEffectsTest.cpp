@@ -113,6 +113,12 @@ TEST_CASE("the last note of a song that is left keeps the effects of its Master"
     song.masterVolume = Volume{20};
     song.masterEffects = {Compressor{.threshold = CompressorThreshold{-36}},
                           TrackFilter{.type = TrackFilter::Type::high, .cutoff = Cutoff{2000}}};
+    SUBCASE("a compressor and a filter") {}
+    SUBCASE("a tube drive")
+    {
+        song.masterEffects = {
+            TubeDrive{.drive = TubeDriveAmount{80}, .volume = TubeDriveVolume{TubeDriveVolume::lowest}}};
+    }
     const auto lastNote = [](const Song& leaving, bool isLeft) {
         Rig rig(leaving);
         rig.engine.play({0, 0});
@@ -184,7 +190,11 @@ TEST_CASE("the effects of Master leave the metronome alone")
 TEST_CASE("each Play out of silence sounds the same with effects on Master")
 {
     ChainPlaces effects = filterAndDelay;
-    effects[3] = Compressor{.threshold = CompressorThreshold{-36}, .release = CompressorRelease{2000}};
+    SUBCASE("a compressor")
+    {
+        effects[3] = Compressor{.threshold = CompressorThreshold{-36}, .release = CompressorRelease{2000}};
+    }
+    SUBCASE("a tube drive") { effects[3] = TubeDrive{.drive = TubeDriveAmount{80}}; }
     Rig rig(withMaster(songWithNotes(50), effects));
     const Sound first = played(rig.engine);
     rig.engine.stop();
@@ -218,4 +228,116 @@ TEST_CASE("effects can come to Master and go while another thread plays")
     isOver = true;
     sound.join();
     CHECK_FALSE(hasAllocated);
+}
+
+namespace {
+
+constexpr Maximizer calm{.loudness = MaximizerLoudness{0}}; // It only brings a quiet song later.
+constexpr int late = 144; // 3 ms.
+
+/// The master volume comes after the maximizers, so it does not count.
+Song quietBeforeMaster(int lowestPitch)
+{
+    Song song = songWithNotes(lowestPitch, Volume{60});
+    for (TrackSettings& track : song.tracks)
+        track.volume = Volume{10};
+    return song;
+}
+
+std::vector<float> comingLate(std::vector<float> sound, int frames)
+{
+    sound.insert(sound.begin(), static_cast<std::size_t>(frames), 0);
+    sound.resize(sound.size() - static_cast<std::size_t>(frames));
+    return sound;
+}
+
+} // namespace
+
+TEST_CASE("two songs stay together, however late the maximizers of each one make it")
+{
+    const Song first = quietBeforeMaster(40), second = quietBeforeMaster(60);
+    Rig firstAlone(first), secondAlone(second);
+    ChainPlaces ofFirst{}, ofSecond{};
+    int frames = late;
+    SUBCASE("one in the song that plays") { ofFirst[0] = calm; }
+    SUBCASE("one in the other song") { ofSecond[3] = calm; }
+    SUBCASE("one in each") { ofFirst[1] = ofSecond[1] = calm; }
+    SUBCASE("two and one")
+    {
+        ofFirst[0] = ofSecond[0] = ofSecond[1] = calm;
+        frames = 2 * late;
+    }
+    Rig both(withMaster(first, ofFirst));
+    for (Rig* rig : {&firstAlone, &both}) {
+        rig->engine.setMetronome(true);
+        rig->engine.play({0, 0});
+    }
+    both.openSecond(withMaster(second, ofSecond));
+    for (Rig* rig : {&secondAlone, &both})
+        rig->engine.keyDown(3, Note{});
+    for (Rig* rig : {&firstAlone, &secondAlone, &both})
+        rig->sound.hear(rig->engine, 4 * blocksInStep);
+    REQUIRE(secondAlone.sound.loudest() > 0.001f);
+    CHECK((both.sound.left == comingLate(sumOf(firstAlone.sound, secondAlone.sound).left, frames)));
+    CHECK(both.engine.delayFrames() == firstAlone.engine.delayFrames() + frames);
+}
+
+TEST_CASE("nothing clicks when a maximizer comes or goes in one song while both sound, and then both are together")
+{
+    const Song first = quietBeforeMaster(40), second = quietBeforeMaster(60);
+    Rig plainFirst(first), plainSecond(second), both(first);
+    for (Rig* rig : {&plainFirst, &both})
+        rig->engine.play({0, 0});
+    both.openSecond(second);
+    for (Rig* rig : {&plainSecond, &both})
+        rig->engine.keyDown(3, Note{});
+    const auto hear = [&](int blocks) {
+        for (Rig* rig : {&plainFirst, &plainSecond, &both})
+            rig->sound.hear(rig->engine, blocks);
+    };
+    hear(20);
+    both.engine.setSong(shared(withMaster(second, {calm})));
+    hear(20);
+    CHECK(both.engine.delayFrames() == plainFirst.engine.delayFrames() + late);
+    both.engine.setSong(shared(second));
+    hear(20);
+    CHECK(both.engine.delayFrames() == plainFirst.engine.delayFrames());
+
+    const std::vector<float> expected = sumOf(plainFirst.sound, plainSecond.sound).left;
+    const std::vector<float> expectedLate = comingLate(expected, late);
+    const auto isSame = [&](const std::vector<float>& wanted, int fromBlock, int toBlock) {
+        return std::equal(both.sound.left.begin() + fromBlock * blockFrames,
+            both.sound.left.begin() + toBlock * blockFrames,
+            wanted.begin() + fromBlock * blockFrames);
+    };
+    CHECK(isSame(expected, 0, 20));
+    CHECK(isSame(expectedLate, 24, 40)); // It moves for 23 ms at most.
+    CHECK(isSame(expected, 44, 60));
+    const auto steepest = [](const std::vector<float>& sound) {
+        float most = 0;
+        for (std::size_t frame = 1; frame < sound.size(); ++frame)
+            most = std::max(most, std::abs(sound[frame] - sound[frame - 1]));
+        return most;
+    };
+    CHECK(steepest(both.sound.left) < 1.1f * steepest(expected));
+}
+
+TEST_CASE("a song with a maximizer rests like any other once its sound has gone")
+{
+    Rig rig(withMaster(songWithFourPatterns(), {Maximizer{}, Delay{}, Maximizer{}}));
+    rig.engine.keyDown(3, Note{});
+    rig.sound.hear(rig.engine, 20);
+    REQUIRE(rig.sound.loudest() > 0.001f);
+    rig.engine.keyUp(3);
+    Sound sound;
+    sound.hear(rig.engine, 1000);
+    CHECK(std::all_of(
+        sound.left.end() - 400 * blockFrames, sound.left.end(), [](float sample) { return sample == 0; }));
+    rig.engine.keyDown(3, Note{});
+    std::vector<float> left(blockFrames), right(blockFrames);
+    const std::size_t before = allocationsOnThisThread();
+    for (int block = 0; block < 20; ++block)
+        rig.engine.process(left.data(), right.data(), blockFrames);
+    CHECK(allocationsOnThisThread() == before);
+    CHECK(loudestSample(left) > 0.001f);
 }

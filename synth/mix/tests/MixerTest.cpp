@@ -465,6 +465,33 @@ TEST_CASE("the metronome's click goes past the effects of Master")
     CHECK(desk.left.back() == 0.4f);
 }
 
+TEST_CASE("behind a maximizer, the metronome's click is as late as the song")
+{
+    constexpr int frames = 4000;
+    const auto mixWith = [](int maximizers) {
+        Desk desk(frames);
+        std::fill_n(desk.song.masterEffects.begin(), maximizers, Maximizer{.loudness = MaximizerLoudness{0}});
+        std::vector<float> click(1000, 0);
+        click.resize(frames, 0.25f);
+        desk.mixer.mix(desk.settingsNow(),
+            desk.buffers.blocks(frames),
+            desk.silence.blocks(frames),
+            {desk.left, desk.right},
+            {click, Volume{100}});
+        CHECK(desk.mixer.delayFrames(chainOf(desk.song.masterEffects)) == 88 + maximizers * 132); // 2 and 3 ms.
+        const auto first = std::ranges::find_if(desk.left, [](float sample) { return sample != 0; });
+        REQUIRE(first != desk.left.end());
+        CHECK(*first == 0.25f);
+        const auto framesBefore = first - desk.left.begin();
+        CHECK_FALSE(desk.mixer.isAtRest()); // The last of the click is still to come.
+        desk.mix([](int) { return 0; });
+        CHECK(desk.mixer.isAtRest());
+        return framesBefore;
+    };
+    for (const int maximizers : {0, 1, 4})
+        CHECK(mixWith(maximizers) == 1000 + 88 + maximizers * 132);
+}
+
 TEST_CASE("echoes of the tracks that are ended go through the effects of Master to their last sample")
 {
     Desk desk(2000);

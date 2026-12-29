@@ -43,8 +43,12 @@ int versionFor(const Effect& effect)
         return compressorVersion;
     if (std::holds_alternative<Eq>(effect))
         return eqVersion;
+    if (std::holds_alternative<TubeDrive>(effect))
+        return tubeDriveVersion;
     if (std::holds_alternative<Pumper>(effect))
         return pumperVersion;
+    if (std::holds_alternative<Maximizer>(effect))
+        return maximizerVersion;
     return effectsVersion;
 }
 
@@ -78,7 +82,9 @@ private:
     void writeEffect(const TrackFilter& filter);
     void writeEffect(const Compressor& compressor);
     void writeEffect(const Eq& eq);
+    void writeEffect(const TubeDrive& drive);
     void writeEffect(const Pumper& pumper);
+    void writeEffect(const Maximizer& maximizer);
     void writeInstrument(int number, const Instrument& sound, bool arpIsPlayed, const SoundOrigin& origin);
     void writeOrigin(const SoundOrigin& origin);
     void writeSavedSounds(const std::vector<Instrument>& sounds);
@@ -339,6 +345,18 @@ void FileWriter::writeEffect(const Eq& eq)
     json.endObject();
 }
 
+void FileWriter::writeEffect(const TubeDrive& drive)
+{
+    writeKind("tube_drive", drive.isOn);
+    json.name("settings");
+    json.beginObject();
+    whole("drive", drive.drive.value());
+    whole("tone", drive.tone.value());
+    json.name("volume");
+    json.number(drive.volume.value() / 2.0);
+    json.endObject();
+}
+
 void FileWriter::writeEffect(const Pumper& pumper)
 {
     writeKind("pumper", pumper.isOn);
@@ -354,6 +372,19 @@ void FileWriter::writeEffect(const Pumper& pumper)
     whole("release", pumper.release.value());
     whole("shape", pumper.shape.value());
     whole("shift", pumper.shift.value());
+    json.endObject();
+}
+
+void FileWriter::writeEffect(const Maximizer& maximizer)
+{
+    writeKind("maximizer", maximizer.isOn);
+    json.name("settings");
+    json.beginObject();
+    json.name("loudness");
+    json.number(maximizer.loudness.value() / 2.0);
+    json.name("ceiling");
+    json.number(maximizer.ceiling.value() / 2.0);
+    whole("release_ms", maximizer.release.value());
     json.endObject();
 }
 

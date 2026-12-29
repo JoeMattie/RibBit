@@ -11,13 +11,17 @@
 namespace iconsequence {
 
 /// The version of a song in which an automation note changes a setting of an effect, and the same for a switch or a
-/// choice, such as On, and for a band of an EQ. No other change of the songs may have these numbers. FileKind.h has the
-/// others.
+/// choice, such as On, and for a band of an EQ. An effect that came later has one number for itself and its settings.
+/// No other change of the songs may have these numbers. FileKind.h has the others.
 inline constexpr int automatedSettingsVersion = 17;
 inline constexpr int automatedSwitchesVersion = 18;
 inline constexpr int automatedBandsVersion = 19;
 /// The same for a song with a pumper among its effects, and for a note that changes one.
 inline constexpr int pumperVersion = 20;
+/// The same for a tube drive.
+inline constexpr int tubeDriveVersion = 21;
+/// The same for a maximizer. It came together with the effects on Master, where alone it can stand.
+inline constexpr int maximizerVersion = 22;
 
 /// How Glide gets a setting to its new value.
 enum class SlideBy {
@@ -51,7 +55,7 @@ struct EffectControl {
     std::optional<int> from(const ControlValue& stored) const;
 };
 
-inline constexpr std::size_t effectControlCount = 50;
+inline constexpr std::size_t effectControlCount = 58;
 
 /// The settings of each kind in the order that they have on screen.
 std::span<const EffectControl, effectControlCount> effectControls();
