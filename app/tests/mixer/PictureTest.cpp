@@ -980,6 +980,34 @@ TEST_CASE("pictures of the pedal of the tremolo, alone and on the page")
     keepToLookAt(test::find<mixer::EffectCard>(page, "FX 2"), "tremolo-without-sync", 4.0f);
 }
 
+TEST_CASE("pictures of a pumper and a tremolo with a part of a step, alone and on the page")
+{
+    AppLook look;
+    test::Rig rig;
+    PageView page{rig.model};
+    REQUIRE(rig.app.workspace.openSong(songToMix()).ok());
+    buttonWithText(page, "Mixer").onClick();
+    struct Case {
+        const char* name;
+        StepLength length;
+    };
+    for (const auto& [name, length] : {Case{"third", {1, 3}}, Case{"two-and-two-thirds", {8, 3}}}) {
+        REQUIRE(rig.app.workspace.change(setEffect(0, Pumper{.steps = StepLength{4}})));
+        REQUIRE(rig.app.workspace.change(setEffect(1, Tremolo{.steps = length})));
+        test::letTimeGoBy(50);
+        auto& speed = test::shownOf(test::find<mixer::SliderBox>(page, "FX 1 Pumper Speed"));
+        speed.setValue(length.place(), juce::sendNotificationSync);
+        test::letTimeGoBy(50);
+        const juce::String beginning = "parts-" + juce::String{name} + "-";
+        keepToLookAt(test::find<mixer::EffectCard>(page, "FX 1"), beginning + "pumper", 4.0f);
+        keepToLookAt(test::find<mixer::EffectCard>(page, "FX 2"), beginning + "tremolo", 4.0f);
+        for (const auto& size : {juce::Point{960, 600}, juce::Point{1280, 800}}) {
+            page.setSize(size.x, size.y);
+            keepToLookAt(page, beginning + "page-" + juce::String(size.x) + "x" + juce::String(size.y));
+        }
+    }
+}
+
 TEST_CASE("pictures of the neon of the tremolo over one glow, at a wave a second and at four")
 {
     AppLook look;

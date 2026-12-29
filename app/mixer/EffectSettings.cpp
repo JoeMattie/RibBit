@@ -422,9 +422,8 @@ EffectKind fuzz()
 // It is in steps, or in hertz without Sync. Each has an amount of its own, as the gap of a reverb.
 EffectRow pumperSpeed()
 {
-    auto inSteps = setting<&Pumper::steps>(
-        "speed_steps", "Speed", "The time from one dip to the next. It follows the tempo. Four steps are one beat",
-        steps);
+    auto inSteps = stepLength<&Pumper::steps>(
+        "speed_steps", "Speed", "The time from one dip to the next. It follows the tempo. Four steps are one beat");
     inSteps.isShown = [](const Effect& effect) { return std::get<Pumper>(effect).sync; };
     auto inHertz = setting<&Pumper::speed>(
         "speed_hz", "Speed", "How many dips there are in a second, whatever the tempo is", tenthsOfHertz);
@@ -500,11 +499,10 @@ EffectKind gate()
 // It is in steps, or in hertz without Sync. Each has an amount of its own, as the speed of a pumper.
 EffectRow tremoloSpeed()
 {
-    auto inSteps = setting<&Tremolo::steps>(
+    auto inSteps = stepLength<&Tremolo::steps>(
         "speed_steps", "Speed",
         "The time from one wave to the next. It follows the tempo. Four steps are one beat. In each wave the sound "
-        "gets quieter and comes back",
-        steps);
+        "gets quieter and comes back");
     inSteps.isShown = [](const Effect& effect) { return std::get<Tremolo>(effect).sync; };
     auto inHertz = setting<&Tremolo::speed>(
         "speed_hz", "Speed", "How many waves there are in a second, whatever the tempo is", tenthsOfHertz);
