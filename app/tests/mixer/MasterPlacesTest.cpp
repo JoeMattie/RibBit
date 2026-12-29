@@ -162,9 +162,10 @@ TEST_CASE("a list of effects that was open when another song came puts nothing i
 TEST_CASE("the keyboard goes to the first control of an effect that it has put on Master, as in FX 1 to 8")
 {
     MasterRig rig;
-    // What has the keyboard then, without the name of the place.
-    const auto focusedAfterChoice = [&](const juce::String& kind, const juce::String& place) {
-        auto& plus = test::find(rig.content, "Add an effect to " + place);
+    // What has the keyboard then, without the name of the place. The hidden pedals of Master have a plus of their own.
+    const auto focusedAfterChoice = [&](juce::Component& placesAreIn, const juce::String& kind,
+                                        const juce::String& place) {
+        auto& plus = test::find<juce::Button>(placesAreIn, "Add an effect to " + place);
         plus.grabKeyboardFocus();
         REQUIRE(plus.hasKeyboardFocus(false));
         test::ListsInside lists{rig.content};
@@ -182,9 +183,9 @@ TEST_CASE("the keyboard goes to the first control of an effect that it has put o
     for (const auto* name : {"Reverb", "Compressor", "EQ", "Tube drive"}) {
         const juce::String kind{name}, place{++number};
         CAPTURE(kind);
-        const auto expected = focusedAfterChoice(kind, "FX " + place);
+        const auto expected = focusedAfterChoice(*rig.panel, kind, "FX " + place);
         REQUIRE(expected.isNotEmpty());
-        CHECK(focusedAfterChoice(kind, "Master " + place) == expected);
+        CHECK(focusedAfterChoice(rig.board(), kind, "Master " + place) == expected);
     }
 }
 
