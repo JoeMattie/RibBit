@@ -75,6 +75,9 @@ public:
     /// Whether Duck listens. It does so also while nothing goes in and nothing sounds.
     bool needsPlayed() const { return !duck.isOff(); }
 
+    /// The share of the echoes that Duck takes away now, from 0 to 1.
+    float heldBack() const { return duck.heldBack(); }
+
     /// Is like a new one.
     void clear();
     bool isSilent() const { return left.isSilent() && right.isSilent(); }

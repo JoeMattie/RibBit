@@ -384,6 +384,10 @@ TEST_CASE("the screen gets how loud each side of the sound is that goes into a d
     delays.take();
     seen.play(steady(longestBlock));
     CHECK(delays.take() == LoudnessIntoDelays{});
+
+    std::get<Delay>(seen.effects[2]) = Delay{.duck = DuckAmount{60}};
+    seen.play(steady(step));
+    CHECK(delays.take().heldBack[effectPlaceCount + 2] == doctest::Approx(0.6).epsilon(0.01));
 }
 
 TEST_CASE("the screen gets what comes out of a filter, too, and only while that one is watched")
