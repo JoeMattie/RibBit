@@ -1,7 +1,9 @@
 #pragma once
 
+#include "core/model/Racks.h"
 #include "synth/mix/StereoBlock.h"
 
+#include <array>
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
@@ -11,9 +13,9 @@
 
 namespace iconsequence {
 
-/// What comes out of the EQ or the filter that is on screen: all its tracks together, each by its amount. It is for a
+/// What comes out of an EQ or a filter that is on screen: all its tracks together, each by its amount. It is for a
 /// picture, so the sound thread writes on without a look at who reads. A reader that is very late gets a mix of old and
-/// new sound. While none is on screen, all this costs the sound thread one look at one number in each block.
+/// new sound. While nobody watches, all this costs the sound thread one look at one number for each place in a block.
 class WatchedSound {
 public:
     /// The most that copyNewest() can give. The memory holds more, so that nothing is written over while it is copied.
@@ -48,6 +50,40 @@ private:
     std::atomic<std::uint64_t> written{0};   ///< In frames.
     std::atomic<int> watchedPlace{none};
     std::uint64_t watchedSince = 0; ///< Screen's thread only.
+};
+
+/// Where the sound of one EQ or filter goes in this block. A large view and a pedal can show the same one. Sound
+/// thread.
+class SoundToScreen {
+public:
+    SoundToScreen() = default; ///< To nobody.
+    SoundToScreen(WatchedSound* one, WatchedSound* other = nullptr) : watchers{one, other} {}
+
+    bool isWatched() const { return watchers != Watchers{}; }
+    void add(std::span<const float> left, std::span<const float> right) const;
+
+private:
+    using Watchers = std::array<WatchedSound*, 2>; ///< Null for one that shows something else.
+    Watchers watchers{};
+};
+
+/// Every picture of what comes out of the EQs and filters of one song.
+class WatchedSounds {
+public:
+    WatchedSound inLargeView;
+
+    /// For the small screen of a pedal. Only one rack is on the shelf, so the same places of all racks share one.
+    /// `number` counts from 0 in the rack. Screen's thread.
+    WatchedSound& onPedal(int number) { return onPedals[static_cast<std::size_t>(number)]; }
+
+    /// Nothing here is watched any more. The other song goes on with the same places. Screen's thread.
+    void handOverTo(WatchedSounds& other);
+
+    /// `place` counts as in SquashOfPlaces. Sound thread.
+    SoundToScreen watchersOf(std::size_t place);
+
+private:
+    std::array<WatchedSound, effectPlaceCount> onPedals; ///< No rack has more places.
 };
 
 } // namespace iconsequence

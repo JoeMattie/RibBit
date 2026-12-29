@@ -74,9 +74,11 @@ TEST_CASE("the changes of an automation note in words")
     CHECK(linesOf({{"group.4.effect.4.gate.on", off}}) == "Tracks 13-16 FX 4 Gate = Off");
     CHECK(linesOf({{"effect.6.gate.hold_ms", 120.0}}) == "FX 6 Gate, Hold = 120 ms");
     CHECK(linesOf({{"effect.7.tube_drive.drive", 75.0}}) == "FX 7 Tube drive, Drive = 75%");
+    CHECK(linesOf({{"effect.8.amp.treble", 75.0}}) == "FX 8 Amp, Treble = 75%");
     CHECK(linesOf({{"effect.8.tremolo.speed_steps", 3.0}}) == "FX 8 Tremolo, Speed = 3 steps");
     CHECK(linesOf({{"effect.8.tremolo.speed_hz", 6.5}}) == "FX 8 Tremolo, Speed = 6.5 Hz");
     CHECK(linesOf({{"master.effect.3.tremolo.stereo", 80.0}}) == "Master 3 Tremolo, Stereo = 80%");
+    CHECK(linesOf({{"effect.8.fuzz.fuzz", 75.0}}) == "FX 8 Fuzz, Fuzz = 75%");
 
     // A song of a newer version can have these. They are kept, so they are shown.
     CHECK(linesOf({{"instrument.2.wobble", 3.0}}) == "Instrument 2, a control of a newer version = 3");
@@ -98,10 +100,6 @@ TEST_CASE("every setting of an effect that a note can change has words, in the s
             const auto name = place + std::string{control.kind} + "." + std::string{control.setting};
             CAPTURE(name);
             const ControlChanges changes{{name, control.stored(control.highest)}};
-            if (control.kind == "amp") { // The app has no box for it yet. This goes away when it gets one.
-                CHECK(linesOf(changes).contains("newer"));
-                continue;
-            }
             CHECK_FALSE(linesOf(changes).contains("newer"));
             CHECK(linesOf(changes).contains("Gap sync") == (control.setting == "gap_sync"));
             CHECK(shortTextOf(changes) != "?");

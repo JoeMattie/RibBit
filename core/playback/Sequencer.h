@@ -95,6 +95,9 @@ public:
     void setDirection(PlayDirection wanted);
     PlayDirection direction() const { return heading; }
 
+    /// The step that plays begins again with the next block, like one that something has jumped to.
+    void beginStepAgain();
+
     /// How long a step of this song is now, in frames with their fraction. The shuffle does not count.
     double stepLength(const Song& song) const;
 

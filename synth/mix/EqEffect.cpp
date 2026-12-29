@@ -27,7 +27,7 @@ bool hasNoSound(std::span<const float> samples)
 }
 
 /// Adds up what comes out of the EQ. `sound` is what each track is with all of it.
-void show(WatchedSound& watched,
+void show(SoundToScreen screen,
     std::span<const EqBandFilter::Lanes> sound,
     std::span<const EqBandFilter::Lanes> shares)
 {
@@ -35,7 +35,7 @@ void show(WatchedSound& watched,
     for (std::size_t frame = 0; frame < sound.size(); ++frame)
         for (std::size_t lane = 0; lane < sound[frame].size(); ++lane)
             sides[lane % 2][frame] += shares[frame][lane] * sound[frame][lane];
-    watched.add(std::span(sides[0]).first(sound.size()), std::span(sides[1]).first(sound.size()));
+    screen.add(std::span(sides[0]).first(sound.size()), std::span(sides[1]).first(sound.size()));
 }
 
 } // namespace
@@ -92,7 +92,7 @@ void EqEffect::beginSteps()
     frameInStep = 0;
 }
 
-void EqEffect::letThrough(const TrackBlocks& tracks, WatchedSound* watched)
+void EqEffect::letThrough(const TrackBlocks& tracks, SoundToScreen screen)
 {
     const std::size_t frames = tracks.front().left.size();
     if (!isInUse()) { // That stays so until follow() changes it, and an EQ that nobody uses must cost nothing.
@@ -103,7 +103,7 @@ void EqEffect::letThrough(const TrackBlocks& tracks, WatchedSound* watched)
         if (frameInStep == 0)
             beginStep();
         const std::size_t count = std::min(framesInStep - frameInStep, frames - done);
-        letThrough(tracks, done, count, watched);
+        letThrough(tracks, done, count, screen);
         done += count;
         frameInStep = (frameInStep + count) % framesInStep;
     }
@@ -126,7 +126,7 @@ void EqEffect::beginStep()
 /// The frames lie in one step. All tracks go through together, because the processor can do the same for several values
 /// at once.
 void EqEffect::letThrough(
-    const TrackBlocks& tracks, std::size_t start, std::size_t frames, WatchedSound* watched)
+    const TrackBlocks& tracks, std::size_t start, std::size_t frames, SoundToScreen screen)
 {
     if (!isInUse())
         return;
@@ -136,7 +136,7 @@ void EqEffect::letThrough(
             for (std::size_t frame = 0; frame < frames; ++frame)
                 shares[frame][2 * track] = shares[frame][2 * track + 1] = amountOf[track].next();
     const bool staysAsItIs = wouldChangeNothing(tracks, start, frames);
-    if (staysAsItIs && watched == nullptr)
+    if (staysAsItIs && !screen.isWatched())
         return;
 
     std::array<Lanes, framesInStep> dry{};
@@ -147,7 +147,7 @@ void EqEffect::letThrough(
                 dry[frame][2 * track + 1] = tracks[track].right[start + frame];
             }
     if (staysAsItIs)
-        return show(*watched, std::span(dry).first(frames), std::span(shares).first(frames));
+        return show(screen, std::span(dry).first(frames), std::span(shares).first(frames));
     for (std::size_t frame = 0; frame < frames; ++frame)
         for (std::size_t lane = 0; lane < loudestIn.size(); ++lane)
             loudestIn[lane] = std::max(loudestIn[lane], std::abs(dry[frame][lane]));
@@ -155,8 +155,8 @@ void EqEffect::letThrough(
     for (EqBandFilter& band : bands)
         if (band.isAtWork())
             band.letThrough(std::span(wet).first(frames), frameInStep);
-    if (watched != nullptr)
-        show(*watched, std::span(wet).first(frames), std::span(shares).first(frames));
+    if (screen.isWatched())
+        show(screen, std::span(wet).first(frames), std::span(shares).first(frames));
     for (std::size_t frame = 0; frame < frames; ++frame)
         for (std::size_t lane = 0; lane < wet[frame].size(); ++lane)
             wet[frame][lane] = dry[frame][lane] + shares[frame][lane] * (wet[frame][lane] - dry[frame][lane]);

@@ -153,6 +153,7 @@ MixerPanel::~MixerPanel()
     context.engine.watchCompressors(false);
     context.engine.watchReverbs(false);
     context.engine.watchGates(false);
+    context.engine.watchLoudnessIn(false);
     context.sound.removeChangeListener(this);
     context.workspace.removeListener(this);
     context.songChanges.removeChangeListener(this);
@@ -833,11 +834,15 @@ void MixerPanel::showSong()
         squash.clear();
         showSquash();
         needles.clear();
+        ampNeedles.clear();
         showNeedles();
         openings.clear();
         showOpenings();
         maximizerNeedles.rest();
         showHeldBack();
+        loudnessIn.clear();
+        hits.forget();
+        tones.rest();
     }
     closeLargeViewUnlessItFits(context.editor.song());
     board.findUsedPlaces(context.editor.song());
@@ -860,6 +865,8 @@ void MixerPanel::moveWithSound()
     followReverbs(now);
     followPlace(now);
     followGates(now);
+    followHits(now);
+    tones.update(now, showsLessMovement());
     if (open)
         open->view.moveWithSound();
 }
@@ -892,20 +899,20 @@ void MixerPanel::showHeldBack()
 
 void MixerPanel::followReverbs(LiveEngine::Clock::time_point now)
 {
-    const auto isOceanInView = [this](const auto* card) { return card->hasOcean() && shelf.isInView(*card); };
-    const bool isOneInView = std::any_of(cards.begin(), cards.end(), isOceanInView);
-    context.engine.watchReverbs(isOneInView);
+    const auto isNeedleInView = [this](const auto* card) { return card->hasNeedle() && shelf.isInView(*card); };
+    context.engine.watchReverbs(std::any_of(cards.begin(), cards.end(), isNeedleInView));
     const bool isSounding = isMakingSound(context.engine, now); // Not when the sound device went away during a song.
     const auto workedOut = isSounding ? context.engine.takeReverbLoudness() : LoudnessOfPlaces{};
-    if (needles.update(workedOut, now, context.heard.delaySeconds()))
-        showNeedles();
+    needles.update(workedOut, now, context.heard.delaySeconds());
+    ampNeedles.update(workedOut, now, context.heard.delaySeconds());
+    showNeedles(); // Each time, because an effect that has just come needs the rest of its own dial.
 
     // After a while without pictures, the fish go on from where they were.
     const auto seconds = std::min(0.1, std::chrono::duration<double>(now - std::exchange(lastPicture, now)).count());
-    if (!isOneInView || !isSounding || !context.workspace.isPlaying() || showsLessMovement())
+    if (!isSounding || !context.workspace.isPlaying() || showsLessMovement())
         return;
     for (auto* card : cards)
-        if (isOceanInView(card))
+        if (card->hasOcean() && shelf.isInView(*card))
             card->swimOn(seconds);
 }
 
@@ -919,10 +926,8 @@ void MixerPanel::followPlace(LiveEngine::Clock::time_point now)
     const PlayPosition playhead = context.workspace.playhead();
     const int step = playhead.step;
     const PlayDirection direction = context.workspace.direction();
-    // From Stop on, although the end of the sound can take a moment to the ears.
-    const bool isHeard = context.workspace.isPlaying() && heard.state == PlayState::playing;
     std::optional<LineMotion::Step> stepNow;
-    if (isHeard && isMakingSound(context.engine, now))
+    if (isPlayingNow(now))
         stepNow = motion.stepNow(heard);
     if (stepNow)
         pumperPictures.play(step, mixer::halfStepsAt(*stepNow, direction), direction);
@@ -949,10 +954,19 @@ void MixerPanel::followPlace(LiveEngine::Clock::time_point now)
     }
 }
 
+// Not any more from Stop on, although the end of the sound can take a moment to the ears.
+bool MixerPanel::isPlayingNow(LiveEngine::Clock::time_point now) const
+{
+    return context.workspace.isPlaying() && context.heard.heard().state == PlayState::playing &&
+           isMakingSound(context.engine, now);
+}
+
 void MixerPanel::showNeedles()
 {
-    for (int place = 0; place < cards.size(); ++place)
-        cards[place]->showNeedle(needles.decibels()[static_cast<size_t>(place)]);
+    for (int place = 0; place < cards.size(); ++place) {
+        const auto& ofKind = cards[place]->hasOcean() ? needles : ampNeedles;
+        cards[place]->showNeedle(ofKind.decibels()[static_cast<size_t>(place)]);
+    }
 }
 
 // The doors show something, as the radar does, and do not only look nice. So they go on with less movement, too.
@@ -970,6 +984,22 @@ void MixerPanel::showOpenings()
 {
     for (int place = 0; place < cards.size(); ++place)
         cards[place]->showOpening(openings.decibels()[static_cast<size_t>(place)]);
+}
+
+// While the song plays, the flaps of a tube drive move with what goes into it. They show what it does to the sound, so
+// they go on with less movement. At rest they show Drive.
+void MixerPanel::followHits(LiveEngine::Clock::time_point now)
+{
+    const auto isOneInView = [this](const auto* card) { return card->hasFlaps() && shelf.isInView(*card); };
+    context.engine.watchLoudnessIn(std::any_of(cards.begin(), cards.end(), isOneInView));
+    loudnessIn.update(context.engine.takeLoudnessIn(), now, context.heard.delaySeconds());
+    const bool isPlaying = isPlayingNow(now);
+    if (isPlaying)
+        hits.follow(loudnessIn.decibels(), now);
+    else
+        hits.forget();
+    for (int place = 0; place < cards.size(); ++place)
+        cards[place]->showHit(isPlaying ? std::optional{hits.shares()[static_cast<size_t>(place)]} : std::nullopt);
 }
 
 /// What Undo changes in another rack comes into view as well, unless the large view shows it already.

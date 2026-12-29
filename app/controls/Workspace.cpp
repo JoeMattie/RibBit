@@ -1785,16 +1785,25 @@ void Workspace::setRecordOn(bool shouldRecord)
 /// something of that still waits for its step, the take goes on.
 void Workspace::beginOrEndTake()
 {
+    tellWhyNothingIsRecorded();
     if (isRecording() == take.has_value())
         return;
     if (!take)
         return beginTake();
     letGoOfAllRecorded(keyClock());
     take->setWiping(false);
-    if (!playing || showsBack()) // What is done on the back is no part of the take, nor of its Undo step.
+    // What is done on the back is no part of the take, nor of its Undo step.
+    if (!playing || showsBack() || reverseNow == Reverse::sound)
         take->finishInSilence();
     if (!take->isWaiting())
         endTake();
+}
+
+void Workspace::tellWhyNothingIsRecorded()
+{
+    const bool isHeldBack = wantsToRecord() && reverseNow == Reverse::sound;
+    if (!std::exchange(isRecordingHeldBack, isHeldBack) && isHeldBack)
+        say("Record writes nothing while Reverse is red.");
 }
 
 void Workspace::finishRecording()
@@ -2588,19 +2597,30 @@ void Workspace::setHalfSpeed(bool shouldBeHalf)
     tellModeChanged();
 }
 
-void Workspace::setReversed(bool shouldBeReversed)
+void Workspace::setReverse(Reverse wanted)
 {
-    if (reversed == shouldBeReversed)
+    if (reverseNow == wanted)
         return;
-    if (!engine.setDirection(shouldBeReversed ? PlayDirection::backwards : PlayDirection::forwards))
+    const bool isSent = wanted == Reverse::sound
+                            ? engine.playSoundBackwards()
+                            : engine.setDirection(wanted == Reverse::notes ? PlayDirection::backwards
+                                                                           : PlayDirection::forwards);
+    if (!isSent)
         return sayEngineIsBehind();
-    reversed = shouldBeReversed;
+    reverseNow = wanted;
+    beginOrEndTake();
     if (take) {
         tellTakeOfSteps();
         take->turn(direction());
         goOnWiping();
     }
     tellModeChanged();
+}
+
+void Workspace::prepareSoundBackwards(bool isLikely)
+{
+    if (reverseNow != Reverse::sound)
+        engine.prepareSoundBackwards(isLikely);
 }
 
 std::optional<PlaceRange> Workspace::loopedPlaces() const

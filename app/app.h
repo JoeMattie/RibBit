@@ -48,6 +48,7 @@ END_JUCE_MODULE_DECLARATION
 #include "sound/ListeningVolume.h"
 #include "sound/EngineSource.h"
 #include "sound/SoundOutput.h"
+#include "sound/SoundAheadThread.h"
 #include "midi/MidiKeyboards.h"
 #include "shell/PanelHost.h"
 #include "shell/AppContext.h"

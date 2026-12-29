@@ -279,6 +279,12 @@ void fillAtRandom(Dice& dice, std::span<Effect> effects)
                 .volume = AmpVolume(dice.from(AmpVolume::lowest, AmpVolume::highest)),
                 .isOn = dice.oneIn(2)};
         else if (dice.oneIn(2))
+            effect = Fuzz{.drive = FuzzDrive(dice.from(FuzzDrive::lowest, FuzzDrive::highest)),
+                .fuzz = FuzzAmount(dice.from(FuzzAmount::lowest, FuzzAmount::highest)),
+                .tone = FuzzTone(dice.from(FuzzTone::lowest, FuzzTone::highest)),
+                .volume = FuzzVolume(dice.from(FuzzVolume::lowest, FuzzVolume::highest)),
+                .isOn = dice.oneIn(2)};
+        else if (dice.oneIn(2))
             effect = Pumper{.sync = dice.oneIn(2),
                 .steps = PumperSteps(dice.from(PumperSteps::lowest, PumperSteps::highest)),
                 .speed = PumperSpeed(dice.from(PumperSpeed::lowest, PumperSpeed::highest)),
@@ -567,6 +573,18 @@ std::string songWithAmp()
         "bass": 34,
         "mid": 12,
         "treble": 91,
+        "volume": 3.5
+      })");
+}
+
+std::string songWithFuzz()
+{
+    return songWithEffect(fuzzVersion, R"("kind": "fuzz",
+      "on": false,
+      "settings": {
+        "drive": 82,
+        "fuzz": 45,
+        "tone": 37,
         "volume": 3.5
       })");
 }

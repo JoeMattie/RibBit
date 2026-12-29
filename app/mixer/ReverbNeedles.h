@@ -5,14 +5,14 @@
 
 namespace iconsequence::mixer {
 
-// Where the needle of each reverb stands, in decibels. It also falls slowly when its reverb is switched off or taken
-// out in the middle of a sound.
+// Where the needle of each reverb stands, or of each amp, in decibels. It also falls slowly when its effect is switched
+// off or taken out in the middle of a sound.
 class ReverbNeedles {
 public:
     using Clock = LiveEngine::Clock;
     using Places = LoudnessOfPlaces;
 
-    ReverbNeedles();
+    explicit ReverbNeedles(juce::Range<float> dialToUse); // From its lowest line to its highest.
 
     // Call this for each picture. `workedOut` comes from LiveEngine::takeReverbLoudness(), and the delay from
     // HeardPlayhead. Returns true when a needle has moved.
@@ -24,6 +24,7 @@ public:
     void clear(); // For when another song has come into view.
 
 private:
+    const juce::Range<float> dial;
     HeardSquash heard; // It holds back any number until it is heard.
     GaugeNeedles needles;
 };

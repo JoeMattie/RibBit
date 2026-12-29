@@ -32,6 +32,7 @@ constexpr TrackFilter onlyHigh{.type = TrackFilter::Type::high, .cutoff = Cutoff
 constexpr Compressor strong{.threshold = CompressorThreshold{-30}, .ratio = CompressorRatio{CompressorRatio::highest}};
 constexpr TubeDrive dirty{.drive = TubeDriveAmount{80}};
 constexpr Amp cranked{.gain = AmpGain{80}};
+constexpr Fuzz torn{.drive = FuzzDrive{80}, .fuzz = FuzzAmount{60}};
 constexpr Gate atHalf{.threshold = GateThreshold{-6}, .hold = GateHold{GateHold::lowest}}; ///< Opens over about 0.4.
 constexpr Tremolo swaying{.steps = TremoloSteps{1}, .depth = TremoloDepth{100}, .shape = TremoloShape{100}};
 constexpr Maximizer calm{.loudness = MaximizerLoudness{0}}; ///< Lets everything here pass as it is, but late.
@@ -190,12 +191,15 @@ TEST_CASE("the sound goes through all places, from the first to the last")
     CHECK((Chain({NoEffect{}, NoEffect{}, strong, onlyHigh}).play(sound) == filterLast));
 }
 
-TEST_CASE("a tube drive makes the whole sound dirty, by the level that the chain has for 0 dB")
+TEST_CASE("a tube drive and a fuzz make the whole sound dirty, by the level that the chain has for 0 dB")
 {
     const Sound sound = tone(step);
     const Sound driven = through(TubeDriveEffect(sampleRate, zeroDecibels), dirty, sound);
     REQUIRE((driven != through(TubeDriveEffect(sampleRate, zeroDecibels / 2), dirty, sound)));
     CHECK((Chain({dirty}).play(sound) == driven));
+    const Sound fuzzy = through(FuzzEffect(sampleRate, zeroDecibels), torn, sound);
+    REQUIRE((fuzzy != through(FuzzEffect(sampleRate, zeroDecibels / 2), torn, sound)));
+    CHECK((Chain({torn}).play(sound) == fuzzy));
     CHECK((Chain({onlyHigh, dirty}).play(sound)
            == through(TubeDriveEffect(sampleRate, zeroDecibels), dirty, filtered(sound))));
 }
@@ -272,14 +276,15 @@ TEST_CASE("the screen gets what the effects do, in the places after those of the
     const Sound loud = steady(2 * step, zeroDecibels);
     Chain unseen(effects), seen(effects);
     WatchedPlaces compressors, reverbs;
-    WatchedSound sound;
+    WatchedSounds sounds;
+    WatchedSound& sound = sounds.inLargeView;
     WatchedCompressor compressor;
     compressor.prepare(sampleRate);
     compressors.watch(true);
     reverbs.watch(true);
     sound.watch(effectPlaceCount + 1);
     compressor.watch(effectPlaceCount);
-    seen.onScreen = {.sound = &sound, .compressors = &compressors, .compressor = &compressor, .reverbs = &reverbs};
+    seen.onScreen = {.sounds = &sounds, .compressors = &compressors, .compressor = &compressor, .reverbs = &reverbs};
     CHECK((seen.play(loud) == unseen.play(loud)));
 
     const SquashOfPlaces squash = compressors.take();
@@ -321,12 +326,31 @@ TEST_CASE("the screen gets how far a gate is open, which changes no sound, and n
     CHECK(gates.take() == OpeningOfPlaces{});
 }
 
+TEST_CASE("the screen gets how loud the sound is that goes into a Tube drive, which changes no sound")
+{
+    WatchedPlaces loudness;
+    loudness.watch(true);
+    Chain unseen({strong, dirty}), seen(unseen.effects);
+    seen.onScreen.loudnessIn = &loudness;
+    const Sound loud = steady(longestBlock, zeroDecibels / 2);
+    CHECK((seen.play(loud) == unseen.play(loud)));
+    const Sound goingIn = Chain({strong}).play(loud);
+    LoudnessIntoPlaces expected{};
+    expected[effectPlaceCount + 1] = *std::ranges::max_element(goingIn) / zeroDecibels;
+    CHECK(loudness.take() == expected);
+
+    std::get<TubeDrive>(seen.effects[1]).isOn = false;
+    seen.play(loud);
+    CHECK(loudness.take() == LoudnessIntoPlaces{});
+}
+
 TEST_CASE("the screen gets what comes out of a filter, too, and only while that one is watched")
 {
     const ChainPlaces effects{strong, onlyHigh};
     Chain unseen(effects), seen(effects);
-    WatchedSound sound;
-    seen.onScreen.sound = &sound;
+    WatchedSounds sounds;
+    WatchedSound& sound = sounds.inLargeView;
+    seen.onScreen.sounds = &sounds;
     sound.watch(effectPlaceCount + 1);
     const Sound heard = seen.play(tone(step));
     CHECK((heard == unseen.play(tone(step))));
@@ -354,6 +378,22 @@ TEST_CASE("the screen gets how loud a reverb is as a part of 0 dB")
     REQUIRE(echoes > 0);
     // It is that of the louder side, and this is the left one.
     CHECK(reverbs.take()[effectPlaceCount] == doctest::Approx(echoes / zeroDecibels).epsilon(0.05));
+}
+
+TEST_CASE("the screen gets how loud an amp is as a part of 0 dB, and nothing while it is off")
+{
+    WatchedPlaces reverbs;
+    reverbs.watch(true);
+    Chain chain({NoEffect{}, Amp{.gain = AmpGain{0}}});
+    chain.onScreen.reverbs = &reverbs;
+    const float most = loudest(chain.play(tone(step))); // It is that of the louder side, and this is the left one.
+    const LoudnessOfPlaces loudness = reverbs.take();
+    CHECK(loudness[effectPlaceCount + 1] == doctest::Approx(most / zeroDecibels));
+    CHECK(std::ranges::count(loudness, 0.0f) == allEffectPlaceCount - 1);
+
+    std::get<Amp>(chain.effects[1]).isOn = false;
+    chain.play(tone(longestBlock));
+    CHECK(reverbs.take() == LoudnessOfPlaces{});
 }
 
 TEST_CASE("the screen gets how loud it is what goes into one delay or reverb of Master, behind the places before it")
@@ -447,6 +487,7 @@ TEST_CASE("blocks of any size give the same sound")
     SUBCASE("with an EQ") {}
     SUBCASE("with a tube drive") { first = dirty; }
     SUBCASE("with an amp") { first = cranked; }
+    SUBCASE("with a fuzz") { first = torn; }
     SUBCASE("with a gate") { first = atHalf; }
     SUBCASE("with a tremolo") { first = swaying; }
     const Sound whole = playWith(longestBlock);
@@ -485,6 +526,8 @@ TEST_CASE("nothing jumps when an effect comes, goes, is switched over or makes w
                                   switchedOff(dirty),
                                   cranked,
                                   switchedOff(cranked),
+                                  torn,
+                                  switchedOff(torn),
                                   atHalf,
                                   switchedOff(atHalf),
                                   Gate{.threshold = GateThreshold{0}}, // Nothing here opens it.
@@ -504,7 +547,9 @@ TEST_CASE("nothing jumps when an effect comes, goes, is switched over or makes w
             second.insert(second.begin(), first.back());
             // Without an echo that may begin one step later, or the start of a reverb, which are no clicks.
             second.resize(1000);
-            CHECK(steepest(second) < 0.02f);
+            // A Fuzz makes one of its own edges where a level falls. In a tone of 220 Hz, each is four times as steep.
+            const bool isTorn = std::holds_alternative<Fuzz>(all[before]) || std::holds_alternative<Fuzz>(all[after]);
+            CHECK(steepest(second) < (isTorn ? 0.04f : 0.02f));
         }
 }
 
@@ -659,6 +704,10 @@ TEST_CASE("an end goes into what needs the whole sound together with the sound t
     SUBCASE("an amp") // For the same reason.
     {
         checkEndGoesInWithTheRest(cranked);
+    }
+    SUBCASE("a fuzz") // The same.
+    {
+        checkEndGoesInWithTheRest(torn);
     }
     SUBCASE("a gate") // The rest is too quiet to hold it open alone, so it would begin to shut too early.
     {

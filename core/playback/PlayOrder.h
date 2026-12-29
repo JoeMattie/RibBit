@@ -31,6 +31,8 @@ struct PlayOptions {
     /// What loopPattern repeats. It may be a single place. The next pattern comes from here, wherever
     /// the one before was.
     std::optional<PlaceRange> group = {};
+
+    friend bool operator==(const PlayOptions&, const PlayOptions&) = default;
 };
 
 /// Step 1 of the first column.
