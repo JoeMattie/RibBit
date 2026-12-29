@@ -49,9 +49,13 @@ inline constexpr int duckVersion = 28;
 /// a note. Until then, there were only whole steps. See StepLength.
 inline constexpr int partsOfStepVersion = 28;
 /// Of a song with a note that switches the Freeze of a reverb.
+<<<<<<< HEAD
 inline constexpr int freezeVersion = duckVersion;
 /// Of a song with a reverb that has a Shimmer.
-inline constexpr int shimmerVersion = duckVersion;
+inline constexpr int shimmerVersion = freezeVersion;
+=======
+inline constexpr int freezeVersion = 29;
+>>>>>>> JoeMattie/freeze-in-deep-ocean
 
 /// How Glide gets a setting to its new value.
 enum class SlideBy {
