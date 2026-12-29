@@ -22,8 +22,8 @@ public:
 
     /// Of the energy that goes round, about an eighth of `share` rises in each round. It is from 0 to 1.
     void follow(HeardValue share, int frames);
-    /// What has risen gets 60 dB quieter in this time, as all else does.
-    void ringFor(double framesOfLength, bool slides, int frames);
+    /// What has risen gets 60 dB quieter in this time, and twice as fast at `highCut`, as all else does.
+    void ringFor(double framesOfLength, double highCut, bool slides, int frames);
     void arrive();
 
     /// While it is off, it does not have to be asked, and holds nothing.
@@ -50,17 +50,20 @@ private:
         double fadeSine = 0;
         double fadeCosine = 1;
         LowPass lowPass;
+        float dampened = 0;
     };
     float read(Side& side, const float* line) const;
 
+    double sampleRate;
     std::size_t length; ///< Of the memory of each side. A power of two.
     std::unique_ptr<float[]> samples;
     std::array<Side, 2> sides;
     std::array<EqCoefficients, 2> filters;
     std::size_t newest = 0; ///< Where the next sample goes.
     std::size_t kept = 0;   ///< What is further back does not count any more.
-    SmoothGain sine; ///< Of the angle of the turn.
-    SmoothGain decay;
+    SmoothGain sine;  ///< Of the angle of the turn.
+    SmoothGain fresh; ///< The share of each new sample in `dampened`, and of the one before.
+    SmoothGain held;
 };
 
 } // namespace iconsequence

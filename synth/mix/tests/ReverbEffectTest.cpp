@@ -827,13 +827,13 @@ TEST_CASE("Shimmer comes and goes without a jump")
     Reverb bright = without;
     bright.shimmer = ShimmerAmount{100};
     ReverbEffect still(sampleRate);
-    const float usual = steepest(reverbOf(still, bright, tone(100, 2, 0.5f)).left);
+    const Sound usual = reverbOf(still, bright, tone(100, 2, 0.5f));
     ReverbEffect effect(sampleRate);
     Sound heard = reverbOf(effect, without, tone(100, 0.5, 0.5f));
     for (const Reverb& reverb : {bright, without, frozen(bright), bright})
         heard.append(reverbOf(effect, reverb, tone(100, 0.5, 0.5f)));
-    CHECK(steepest(heard.left) < 1.5f * usual);
-    CHECK(steepest(heard.right) < 1.5f * usual);
+    CHECK(steepest(heard.left) < 1.5f * steepest(usual.left));
+    CHECK(steepest(heard.right) < 1.5f * steepest(usual.right));
 }
 
 TEST_CASE("the longest settings fit at every sample rate")

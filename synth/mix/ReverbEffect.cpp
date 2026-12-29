@@ -405,6 +405,7 @@ void ReverbEffect::set(const HeardReverb& reverb, double newGap)
         entrance.moveTo(timesFor(entranceTimes, scale, std::max(shortestGap, gap - firstWay), sampleRate));
         fresh.follow(damping.shareOfNew, dampingSlides, fadeFrames);
         held.follow(damping.shareOfOld, dampingSlides, fadeFrames);
+        octave.ringFor(sampleRate * seconds, reverb.highCut.now, dampingSlides, fadeFrames);
     }
     loudness.follow({static_cast<float>(std::sqrt(1 - damping.energyKept)), dampingSlides}, fadeFrames);
     lowShare.follow({shareFor(reverb.lowCut.now, sampleRate), reverb.lowCut.slides}, fadeFrames);
@@ -417,7 +418,6 @@ void ReverbEffect::set(const HeardReverb& reverb, double newGap)
     const bool shimmerSlides = isHeld == wasHeld && isAtMostASlide(before.length, reverb.length)
         && isAtMostASlide(before.shimmer, reverb.shimmer);
     octave.follow({static_cast<float>(most) * shareOf(reverb.shimmer).now, shimmerSlides}, fadeFrames);
-    octave.ringFor(sampleRate * seconds, dampingSlides, fadeFrames);
 }
 
 /// From now on each round gives back all that went into it, and nothing new comes in. What is still in the Gap does.
