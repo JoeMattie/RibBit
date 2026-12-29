@@ -492,14 +492,22 @@ TEST_CASE("the curve of the filter ends where the sound device has no more tones
 }
 
 namespace {
-// A song plays, and its filter in FX 4 swings by two octaves to each side. It is as high for the first half of a wave.
+// By two octaves to each side. It is as high for the first half of a wave.
+TrackFilter swinging(WobbleSteps steps)
+{
+    return {.wobble = Wobble{50}, .shape = TrackFilter::Shape::square, .steps = steps};
+}
+
+// A song with this filter in FX 4 plays.
 struct SwingingRig : test::InMadeUpTime<FilterRig> {
-    explicit SwingingRig(WobbleSteps steps, bool isLess = false)
+    explicit SwingingRig(const TrackFilter& filter, bool isLess = false, const std::vector<int>& stepsOfNotes = {})
     {
         panel->showsLessMovement = [isLess] { return isLess; };
         auto song = app.editor.song();
         song.identity = Identity{};
-        song.effects[3] = TrackFilter{.wobble = Wobble{50}, .shape = TrackFilter::Shape::square, .steps = steps};
+        song.effects[3] = filter;
+        for (const int step : stepsOfNotes)
+            song.patterns[0].at({0, step}) = noteWith(60);
         song.tracks[0].sends[3] = Volume{100};
         play(song);
         open();
@@ -533,7 +541,7 @@ struct SwingingRig : test::InMadeUpTime<FilterRig> {
 
 TEST_CASE("the curve of a filter swings around its point with Wobble, on the pedal too, and stands still after Stop")
 {
-    SwingingRig rig{WobbleSteps{16}}; // Two seconds for a wave.
+    SwingingRig rig{swinging(WobbleSteps{16})}; // Two seconds for a wave.
     const auto song = rig.app.editor.song();
     const auto point = rig.point();
     REQUIRE(rig.hasCurveOf(1000));
@@ -560,11 +568,11 @@ TEST_CASE("the curve of a filter stands still with less movement, and while its 
     std::optional<SwingingRig> rig;
     SUBCASE("with less movement")
     {
-        rig.emplace(WobbleSteps{16}, true);
+        rig.emplace(swinging(WobbleSteps{16}), true);
     }
     SUBCASE("with four waves in a second")
     {
-        rig.emplace(WobbleSteps{2});
+        rig.emplace(swinging(WobbleSteps{2}));
     }
     for (int look = 0; look < 8; ++look) {
         rig->hear(150);
@@ -572,6 +580,17 @@ TEST_CASE("the curve of a filter stands still with less movement, and while its 
         CHECK(SwingingRig::areAlike(now[0], rig->standing[0]));
         CHECK(SwingingRig::areAlike(now[1], rig->standing[1]));
     }
+}
+
+TEST_CASE("the curve of a filter opens with each sound that Follow hears, and the point stays")
+{
+    SwingingRig rig{{.cutoff = Cutoff{200}, .follow = Follow{100}}, false, {4}};
+    const auto point = rig.point();
+    rig.hear(450); // The note begins after 500 ms.
+    CHECK(rig.hasCurveOf(200));
+    rig.hear(150);
+    CHECK_FALSE(rig.hasCurveOf(200));
+    CHECK(rig.point() == point);
 }
 
 TEST_CASE("the tones that the filter lets through move behind its curve, and only while the large view is open")

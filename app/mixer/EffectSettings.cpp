@@ -62,6 +62,11 @@ juce::String hundredthsOfHertz(int count)
     return count % 10 == 0 ? tenthsOfHertz(count / 10) : juce::String(count / 100.0, 2) + " Hz";
 }
 
+juce::String trackOrOff(int number)
+{
+    return number == 0 ? juce::String{"Off"} : "Track " + juce::String(number);
+}
+
 juce::String tenthsOfSecond(int count)
 {
     return juce::String(count / 10.0, 1) + " s";
@@ -327,6 +332,14 @@ EffectKind filter()
                                         "way. Below 0% the wave is upside down",
                                         signedPercent)}},
         wobbleSpeed(),
+        {{setting<&TrackFilter::follow>("follow", "Follow",
+                                        "How far a loud sound opens the filter. At 100% Cutoff goes up by as much as 5 "
+                                        "octaves. Below 0% it goes down",
+                                        signedPercent)}},
+        {{setting<&TrackFilter::sidechain>("sidechain", "Sidechain",
+                                           "The track that Follow listens to, also while it is muted. Off, it listens "
+                                           "to the sound that goes through",
+                                           trackOrOff)}},
     };
     result.width = toadFilterWidth;
     result.pedal = toadFilter;
@@ -339,11 +352,6 @@ EffectKind filter()
 juce::String ratioText(int halves)
 {
     return juce::String(halves / 2) + (halves % 2 == 0 ? ":1" : ".5:1");
-}
-
-juce::String trackOrOff(int number)
-{
-    return number == 0 ? juce::String{"Off"} : "Track " + juce::String(number);
 }
 
 EffectKind compressor()

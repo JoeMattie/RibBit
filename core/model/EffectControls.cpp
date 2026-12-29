@@ -170,6 +170,8 @@ constexpr std::array<EffectControl, effectControlCount> all{
     stepLength<&TrackFilter::steps>("filter", "speed_steps", filterWobbleVersion),
     control<&TrackFilter::speed>("filter", "speed_hz", SlideBy::octaves, 100, filterWobbleVersion),
     choice<&TrackFilter::sync, offAndOn>("filter", "sync", filterWobbleVersion),
+    control<&TrackFilter::follow>("filter", "follow", SlideBy::even, 1, filterFollowVersion),
+    control<&TrackFilter::sidechain>("filter", "sidechain", SlideBy::jump, 1, filterFollowVersion),
     choice<&Eq::isOn, offAndOn>("eq", "on"),
     typeOfBand<0>("band.1.type"),
     ofBand<0, &EqBand::frequency>("band.1.frequency", SlideBy::octaves),

@@ -103,7 +103,8 @@ std::vector<Effect> oneOfEach()
         band.gain = EqGain{12};
     }
     return {Delay{}, Reverb{}, eq, Compressor{.threshold = CompressorThreshold{-30}},
-        TrackFilter{.cutoff = Cutoff{2000}, .wobble = Wobble{50}}, // The pumper goes down in the middle of the note.
+        TrackFilter{.cutoff = Cutoff{2000}, .wobble = Wobble{50}, .follow = Follow{40}},
+        // The pumper goes down in the middle of the note.
         Pumper{.speed = PumperSpeed{35}, .shape = PumperShape{20}, .shift = PumperShift{30}},
         TubeDrive{.tone = TubeDriveTone{90}, .volume = TubeDriveVolume{6}},
         Amp{.gain = AmpGain{80},

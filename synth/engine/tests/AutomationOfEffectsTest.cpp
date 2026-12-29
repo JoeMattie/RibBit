@@ -28,7 +28,7 @@ TEST_CASE("every setting of the effects and how much goes through them is change
     song.effects[5] = Pumper{.speed = PumperSpeed{35}, .shape = PumperShape{20}, .shift = PumperShift{20}};
     song.effects[1] = Gate{};
     song.effects[6] = TubeDrive{.tone = TubeDriveTone{90}, .volume = TubeDriveVolume{6}};
-    song.effects[7] = TrackFilter{.wobble = Wobble{50}};
+    song.effects[7] = TrackFilter{.wobble = Wobble{50}, .follow = Follow{40}};
     song.instruments[2].controls["decay"] = 300.0; // So the gate opens and shuts for every note of track 6.
     song.instruments[2].controls["sustain"] = 0.0;
     song.tracks[0].sends[0] = Volume{60};
@@ -67,7 +67,7 @@ TEST_CASE("every setting of the effects of Master changes on the first sample of
     eq.bands.front().type = eq.bands.back().type = EqBand::Type::bell; // The notes make a pass of each.
     const std::vector<Effect> effects{Delay{}, Reverb{}, eq, Compressor{.threshold = CompressorThreshold{-30}},
         Pumper{.speed = PumperSpeed{35}, .shape = PumperShape{20}, .shift = PumperShift{20}},
-        TrackFilter{.wobble = Wobble{50}},
+        TrackFilter{.wobble = Wobble{50}, .follow = Follow{40}},
         Maximizer{.loudness = MaximizerLoudness{40}},
         TubeDrive{.tone = TubeDriveTone{90}, .volume = TubeDriveVolume{6}}, Gate{},
         Tremolo{.speed = TremoloSpeed{35}, .shape = TremoloShape{60}},

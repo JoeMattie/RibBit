@@ -6,8 +6,8 @@
 
 namespace iconsequence::mixer {
 
-// Whether the curve of this filter swings with Wobble. Nobody could follow waves that come more than 3 times in a
-// second, and the curve would flash. So it stands still at Cutoff then.
+// Whether the curve of this filter moves with Wobble and Follow. Nobody could follow waves that come more than 3 times
+// in a second, and the curve would flash. So it stands still at Cutoff then.
 bool swings(const TrackFilter&, double secondsOfStep);
 
 // Where the cutoff of each filter stands at the moment that is heard, for the curves on its pedal and in its large

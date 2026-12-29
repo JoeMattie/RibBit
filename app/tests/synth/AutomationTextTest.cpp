@@ -368,12 +368,11 @@ TEST_CASE("a note says the same of the two Speeds of a pumper")
           juce::StringArray{inSteps + " (only with Sync on)", inHertz, "FX 3 Pumper, Speed sync: Off"});
 }
 
-TEST_CASE("a note gives Wobble of a filter with its sign and Shape as a word, and says which Speed counts")
+TEST_CASE("a note gives Wobble and Follow with a sign and Shape as a word, and says which Speed of a filter counts")
 {
-    const ControlChanges all{{"effect.3.filter.wobble", -40.0},
-                             {"effect.3.filter.shape", std::string{"random"}},
-                             {"effect.3.filter.speed_steps", 64.0},
-                             {"effect.3.filter.speed_hz", 0.25}};
+    const ControlChanges all{{"effect.3.filter.wobble", -40.0},     {"effect.3.filter.shape", std::string{"random"}},
+                             {"effect.3.filter.speed_steps", 64.0}, {"effect.3.filter.speed_hz", 0.25},
+                             {"effect.3.filter.follow", 60.0},      {"effect.3.filter.sidechain", 7.0}};
     const auto lines = [&all](bool isSynced) {
         Song song;
         song.effects[2] = TrackFilter{.sync = isSynced};
@@ -385,8 +384,9 @@ TEST_CASE("a note gives Wobble of a filter with its sign and Shape as a word, an
     const auto wobble = "FX 3 Filter, Wobble: " + juce::String::charToString(0x2212) + "40%";
     const juce::String shape{"FX 3 Filter, Shape: Random"};
     const juce::String inSteps{"FX 3 Filter, Speed: 64 steps"}, inHertz{"FX 3 Filter, Speed: 0.25 Hz"};
-    CHECK(lines(true) == juce::StringArray{wobble, shape, inSteps, inHertz + " (only with Sync off)"});
-    CHECK(lines(false) == juce::StringArray{wobble, shape, inSteps + " (only with Sync on)", inHertz});
+    const juce::String follow{"FX 3 Filter, Follow: +60%"}, side{"FX 3 Filter, Sidechain: Track 7"};
+    CHECK(lines(true) == juce::StringArray{wobble, shape, inSteps, inHertz + " (only with Sync off)", follow, side});
+    CHECK(lines(false) == juce::StringArray{wobble, shape, inSteps + " (only with Sync on)", inHertz, follow, side});
 }
 
 TEST_CASE("a note says the same of the two Speeds of a tremolo, also on Master")
@@ -499,6 +499,8 @@ TEST_CASE("in a slot of the grid, an automation note has one word or a number")
     CHECK(shortTextOf({{"effect.6.filter.resonance", 1.0}}) == "Reso");
     CHECK(shortTextOf({{"effect.6.filter.slope", std::string("24")}}) == "24 dB");
     CHECK(shortTextOf({{"effect.6.filter.wobble", 1.0}}) == "Wobble");
+    CHECK(shortTextOf({{"effect.6.filter.follow", 1.0}}) == "Follow");
+    CHECK(shortTextOf({{"effect.6.filter.sidechain", 3.0}}) == "Side");
     CHECK(shortTextOf({{"effect.6.filter.shape", std::string("ramp")}}) == "Shape");
     CHECK(shortTextOf({{"effect.6.filter.sync", std::string("off")}}) == "Sync");
     CHECK(shortTextOf({{"effect.6.reverb.low_cut", 100.0}}) == "Lo cut");

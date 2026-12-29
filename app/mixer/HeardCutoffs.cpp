@@ -8,8 +8,10 @@ constexpr double shortestWave = 1.0 / 3; // In seconds.
 
 bool swings(const TrackFilter& filter, double secondsOfStep)
 {
+    if (filter.wobble == Wobble{0})
+        return filter.isOn && filter.follow != Follow{0};
     const double seconds = filter.sync ? filter.steps.of(secondsOfStep) : 100.0 / filter.speed.value();
-    return filter.isOn && filter.wobble != Wobble{0} && seconds >= shortestWave;
+    return filter.isOn && seconds >= shortestWave;
 }
 
 void HeardCutoffs::update(const CutoffOfPlaces& workedOut, Clock::time_point now, double delaySeconds)

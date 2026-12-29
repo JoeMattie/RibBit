@@ -42,7 +42,7 @@ void writeTo(Value& setting, HeardValue value)
         setting = {value.now / partsInOne, value.slides};
     else if constexpr (requires { Value::at(0); }) // Of a list of times.
         setting = Value::at(static_cast<int>(value.now));
-    else // A switch or a choice.
+    else // A switch, a choice or the number of a track.
         setting = static_cast<Value>(static_cast<int>(value.now));
 }
 
@@ -87,6 +87,8 @@ constexpr std::array<void (*)(HeardEffect&, HeardValue), effectControlCount> wri
     write<&HeardFilter::steps>,
     write<&HeardFilter::speed, 100>,
     write<&HeardFilter::sync>,
+    write<&HeardFilter::follow>,
+    write<&HeardFilter::sidechain>,
     write<&HeardEq::isOn>,
     writeToBand<0, &HeardEqBand::type>,
     writeToBand<0, &HeardEqBand::frequency>,

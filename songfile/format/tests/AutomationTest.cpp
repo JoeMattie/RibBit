@@ -205,9 +205,11 @@ TEST_CASE("a song whose notes change sends or effects gets the number of that, s
             wanted = filterGainVersion;
         if (control.kind == "filter" && control.setting == "slope")
             wanted = filterSlopeVersion;
-        if (control.kind == "filter"
-            && std::set<std::string_view>{"wobble", "shape", "speed_steps", "speed_hz", "sync"}.contains(control.setting))
+        const std::set<std::string_view> ofWobble{"wobble", "shape", "speed_steps", "speed_hz", "sync"};
+        if (control.kind == "filter" && ofWobble.contains(control.setting))
             wanted = filterWobbleVersion;
+        if (control.kind == "filter" && (control.setting == "follow" || control.setting == "sidechain"))
+            wanted = filterFollowVersion;
         if (control.kind == "tube_drive")
             wanted = control.setting == "volume" ? louderTubeDriveVersion : tubeDriveVersion;
         if (control.kind == "amp")

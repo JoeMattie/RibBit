@@ -65,7 +65,7 @@ TEST_CASE("the curve of a filter turns up at most 3 times in a second, however f
     }
 }
 
-TEST_CASE("the curve of a filter swings with Wobble, and stands still while the waves are too fast to follow")
+TEST_CASE("the curve of a filter goes with Wobble and Follow, and stands still while the waves are too fast to follow")
 {
     constexpr double secondsOfStep = 0.125; // At 120 beats per minute.
     const auto swings = [](const TrackFilter& filter) { return mixer::swings(filter, secondsOfStep); };
@@ -77,4 +77,7 @@ TEST_CASE("the curve of a filter swings with Wobble, and stands still while the 
     CHECK_FALSE(swings({.wobble = Wobble{50}, .steps = WobbleSteps{2}}));
     CHECK(swings({.wobble = Wobble{50}, .sync = false, .speed = WobbleSpeed{300}}));
     CHECK_FALSE(swings({.wobble = Wobble{50}, .sync = false, .speed = WobbleSpeed{301}}));
+    CHECK(swings({.steps = WobbleSteps{2}, .follow = Follow{-20}})); // Nothing comes in waves.
+    CHECK_FALSE(swings({.follow = Follow{50}, .isOn = false}));
+    CHECK_FALSE(swings({.wobble = Wobble{50}, .steps = WobbleSteps{2}, .follow = Follow{50}}));
 }
