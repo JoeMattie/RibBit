@@ -315,6 +315,27 @@ Presets presetsOf(const Tremolo& usual)
     };
 }
 
+Presets presetsOf(const RingMod& usual)
+{
+    using Direction = RingMod::Direction;
+    return {
+        {"Classic Bell", "A sine at 220 Hz adds a pair of bell tones to each note", usual},
+        {"In-Tune Harmonics", "Follow the melody an octave up for a bright overtone",
+         RingMod{.transpose = RingModTranspose{12}, .followNotes = true, .mix = RingModMix{75}}},
+        {"Shift Up", "Lift every tone by 50 Hz",
+         RingMod{.frequency = RingModFrequency{50}, .direction = Direction::up, .mix = RingModMix{100}}},
+        {"Deep Shift Down", "Pull each tone down by 100 Hz",
+         RingMod{.frequency = RingModFrequency{100}, .direction = Direction::down, .mix = RingModMix{100}}},
+        {"Robot Voice", "A low square wave gives speech a metallic edge",
+         RingMod{.frequency = RingModFrequency{32}, .wave = RingModWave{100}, .mix = RingModMix{70}}},
+        {"Wobble Sci-Fi", "A saw wave swings up and down once a beat",
+         RingMod{.wave = RingModWave{67}, .wobble = RingModWobble{45}, .sync = true, .mix = RingModMix{65}}},
+        {"Subtle Shimmer", "Blend in a quiet second tone that drifts above the first",
+         RingMod{.frequency = RingModFrequency{10}, .direction = Direction::up, .wobble = RingModWobble{12},
+                 .speed = RingModSpeed{25}, .mix = RingModMix{18}}},
+    };
+}
+
 Presets presetsOf(const Maximizer& usual)
 {
     const auto push = [](int decibels, int ceiling, int release) {
