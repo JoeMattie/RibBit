@@ -141,6 +141,14 @@ TEST_CASE("the changes of an automation note in words")
     CHECK(linesOf({{"effect.8.amp.mic", std::string("far_center")}}) == "FX 8 Amp, Mic = Far center");
     CHECK(linesOf({{"effect.8.amp.mic", std::string("far_rim")}}) == "FX 8 Amp, Mic = Far rim");
     CHECK(shortTextOf({{"effect.8.amp.mic", std::string("far_rim")}}) == "Mic");
+    {
+        Song withAmp;
+        withAmp.effects[7] = Amp{};
+        withAmp.masterEffects[1] = Amp{};
+        CHECK(inOneLine(textOf({{"effect.8.amp.box", std::string("wall")}}, withAmp).front()) == "FX 8 Amp, Box: Wall");
+        CHECK(inOneLine(textOf({{"master.effect.2.amp.mic", std::string("far_rim")}}, withAmp).front()) ==
+              "Master 2 Amp, Mic: Far rim");
+    }
     CHECK(linesOf({{"effect.8.tremolo.speed_steps", 3.0}}) == "FX 8 Tremolo, Speed = 3 steps");
     CHECK(linesOf({{"effect.8.tremolo.speed_steps", 1.5}}) ==
           juce::String::fromUTF8("FX 8 Tremolo, Speed = 1½ steps"));

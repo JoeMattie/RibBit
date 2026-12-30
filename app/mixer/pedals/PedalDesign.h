@@ -86,7 +86,8 @@ struct PedalDesign {
         juce::Rectangle<int> plate;         // All that counts for a hand.
         float way = 0;                      // Of its tip between both ends. A hand that drags it goes as far.
     };
-    // A screen with the one that is chosen of at least two names. At each side of its glass is a button in the frame.
+    // A screen with the one that is chosen of at least two names. At each side of its glass can be a button in the
+    // frame; without them, clicking anywhere on the pod opens the list.
     struct ListScreen {
         struct Button {
             PedalPicture up, pressed;
@@ -94,7 +95,8 @@ struct PedalDesign {
             juce::Rectangle<int> field;
         };
         juce::Rectangle<int> field, glass; // A hand opens the list anywhere between the buttons.
-        Button back, next;
+        std::optional<Button> back = {}, next = {};
+        float glassCorner = 0; // Rounded hover fill for a recessed pod glass.
         std::function<void(juce::Graphics&, const juce::String& name, bool isOn)> paintName; // Only on the glass.
     };
     struct Hatch {
@@ -167,7 +169,7 @@ struct PedalDesign {
 
     std::optional<Neon> neon = {};
     std::optional<Lever> lever = {}; // At the field of On.
-    std::optional<ListScreen> list = {};
+    std::vector<ListScreen> lists = {};
 
     const PedalLetters& lettersOfTitle() const { return titleLetters ? *titleLetters : letters; }
     const PedalLetters& lettersOfCross() const { return crossLetters ? *crossLetters : lettersOfTitle(); }

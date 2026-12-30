@@ -216,3 +216,29 @@ TEST_CASE("an own fuzz preset with Octave and Starve round-trips cleanly through
     REQUIRE(loaded.size() == 1);
     CHECK(loaded.front().sound == shimmer);
 }
+
+TEST_CASE("an own amp preset with non-default Box and Mic round-trips cleanly through preset files on disk")
+{
+    const Amp custom{.gain = AmpGain{65},
+                     .bass = AmpBass{55},
+                     .mid = AmpMid{70},
+                     .treble = AmpTreble{40},
+                     .sweetSpot = AmpSweetSpot{900},
+                     .model = Amp::Model::britishCrunch,
+                     .box = Amp::Box::wall,
+                     .mic = Amp::Mic::nearRim};
+    const TwoCopies copies;
+    {
+        PresetsRig rig{copies};
+        rig.save({"Wall stack", custom});
+        rig.close();
+        rig.settle();
+        REQUIRE(rig.hasClosed);
+        CHECK(rig.effects.getChildFile("Amp/Wall stack" + toText(effectFile.ending)).existsAsFile());
+    }
+    const PresetsRig reopened{copies};
+    const auto& loaded = reopened.app.ownEffects.of(Amp{}).all();
+    REQUIRE(loaded.size() == 1);
+    CHECK(loaded[0].sound.name == "Wall stack");
+    CHECK(loaded[0].sound.settings == Effect{custom});
+}

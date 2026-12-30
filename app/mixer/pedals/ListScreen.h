@@ -5,17 +5,18 @@
 
 namespace iconsequence::mixer {
 
-// A setting that is one of at least two names, such as the amplifier that a pedal sounds like. It is a slider for the
-// keyboard, for screen readers and for the way into the song. A hand has two buttons instead, for the name before and
-// the next one, which go round at both ends. A click on the glass opens the list of all names.
+// A setting that is one of at least two names, such as the amplifier, speaker box or microphone of a pedal. It is a
+// slider for the keyboard, for screen readers and for the way into the song. A hand clicks the glass to open the list
+// of all names, and can also step with optional buttons beside the glass.
 //
 // While it is disabled, it only shows a name.
 class ListScreen final : public SliderBox {
 public:
     ListScreen(const juce::String& name, const Range&, std::function<juce::String(int)> textOf,
-               std::shared_ptr<const PedalDesign>);
+               std::shared_ptr<const PedalDesign>, size_t placeOnPedal = 0);
     ~ListScreen() override { forgetInput(); }
 
+    size_t placeOnPedal() const { return place; }
     void showEffectOn(bool);
     void forgetInput(); // Something else can stand here from now on. The list was not opened for that.
 
@@ -33,7 +34,7 @@ public:
 private:
     enum class Part { none, back, glass, next };
 
-    const PedalDesign::ListScreen& screen() const { return *design->list; }
+    const PedalDesign::ListScreen& screen() const { return design->lists[place]; }
     Part partAt(juce::Point<float>) const; // For a hand.
     void pointAt(Part);
     void paintButton(juce::Graphics&, const PedalDesign::ListScreen::Button&, Part) const;
@@ -42,6 +43,7 @@ private:
     void choose(int amount);
 
     const std::shared_ptr<const PedalDesign> design;
+    const size_t place;
     bool isEffectOn = false;
     Part pointedAt = Part::none, held = Part::none;
     bool isListOpen = false;

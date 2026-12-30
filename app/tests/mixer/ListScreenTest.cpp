@@ -13,11 +13,11 @@ struct ListRig {
     ListRig()
     {
         auto design = *mixer::grandTouringAmp();
-        design.list->paintName = [this](juce::Graphics&, const juce::String& text, bool) { shown = text; };
-        const auto field = design.list->field;
+        design.lists[0].paintName = [this](juce::Graphics&, const juce::String& text, bool) { shown = text; };
+        const auto field = design.lists[0].field;
         const auto textOf = [](int number) { return juce::StringArray{"Loud", "Clean", "Deep"}[number]; };
         screen.emplace("Model", mixer::SliderBox::Range{0, 2, 0}, textOf,
-                       std::make_shared<const mixer::PedalDesign>(std::move(design)));
+                       std::make_shared<const mixer::PedalDesign>(std::move(design)), 0);
         screen->onValueChange = [this] { ++changes; };
         screen->onSetAgain = [this] { ++setAgain; };
         page.setSize(400, 400);
@@ -128,4 +128,42 @@ TEST_CASE("a right-click on a list does not step or open the menu")
     CHECK(rig.name() == "Loud");
     CHECK(rig.changes == 0);
     CHECK_FALSE(rig.lists.has("Loud"));
+}
+
+TEST_CASE("a list pod without arrow buttons opens its menu from anywhere on its field and ignores right-click")
+{
+    auto design = *mixer::grandTouringAmp();
+    juce::String shown;
+    design.lists[1].paintName = [&](juce::Graphics&, const juce::String& text, bool) { shown = text; };
+    const auto field = design.lists[1].field;
+    const auto textOf = [](int number) { return juce::StringArray{"Standard", "Small", "Wall"}[number]; };
+    mixer::ListScreen pod{"Box", mixer::SliderBox::Range{0, 2, 0}, textOf,
+                          std::make_shared<const mixer::PedalDesign>(std::move(design)), 1};
+    int changes = 0, setAgain = 0;
+    pod.onValueChange = [&] { ++changes; };
+    pod.onSetAgain = [&] { ++setAgain; };
+    juce::Component page;
+    page.setSize(600, 200);
+    page.addAndMakeVisible(pod);
+    pod.setBounds(field);
+    test::ListsInside lists{page};
+    test::FaderMouse mouse{pod};
+
+    // Clicking near the left edge (where an arrow would be on Model) still opens the popup menu.
+    mouse.pressAt({6.0f, 14.0f});
+    mouse.release();
+    for (const auto* name : {"Standard", "Small", "Wall"})
+        CHECK(lists.has(name));
+    lists.choose("Standard");
+    test::letTimeGoBy(50);
+    CHECK(changes == 0);
+    CHECK(setAgain == 1);
+
+    mouse.pressAt({static_cast<float>(field.getWidth() - 6), 14.0f});
+    mouse.release();
+    lists.choose("Wall");
+    test::letTimeGoBy(50);
+    pod.createComponentSnapshot(pod.getLocalBounds());
+    CHECK(shown == "Wall");
+    CHECK(changes == 1);
 }

@@ -314,8 +314,10 @@ TEST_CASE("each control of a pedal has a field of its own, and its words fit")
             fields.push_back(mixer::boardEqName);
         if (!design->light.isEmpty())
             fields.push_back(design->light);
-        if (design->list)
-            addFieldOf(test::find<mixer::ListScreen>(*rig.panel, rig.place + " " + kind.name + " Model"));
+        if (std::holds_alternative<Amp>(effect))
+            fields.push_back({113, 112, 142, 32}); // Grand Touring emblem on the lower bolster.
+        for (const auto& listSetting : kind.lists)
+            addFieldOf(test::find<mixer::ListScreen>(*rig.panel, rig.place + " " + kind.name + " " + listSetting.name));
         if (design->hatch) {
             addFieldOf(test::find(*rig.panel, "Edit " + rig.place));
             CHECK(fits(look::font::label(), "Edit", design->hatch->face));
@@ -2002,9 +2004,18 @@ TEST_CASE("the needle and the settings of an amp draw only their own part of the
     CHECK_FALSE(drawn.isEmpty());
     CHECK(mixer::grandTouringAmp()->sliders[4].field.contains(drawn));
     drawn = {};
-    rig.set(Amp{.treble = AmpTreble{20}, .isOn = false});
+    rig.set(Amp{.treble = AmpTreble{20}, .box = Amp::Box::wall});
+    CHECK_FALSE(drawn.isEmpty());
+    CHECK(mixer::grandTouringAmp()->lists[1].field.contains(drawn));
+    drawn = {};
+    rig.set(Amp{.treble = AmpTreble{20}, .box = Amp::Box::wall, .mic = Amp::Mic::farRim});
+    CHECK_FALSE(drawn.isEmpty());
+    CHECK(mixer::grandTouringAmp()->lists[2].field.contains(drawn));
+    drawn = {};
+    rig.set(Amp{.treble = AmpTreble{20}, .isOn = false, .box = Amp::Box::wall, .mic = Amp::Mic::farRim});
     CHECK(drawn.contains(mixer::grandTouringAmp()->light));
-    CHECK(drawn.contains(mixer::grandTouringAmp()->list->field)); // Its letters get dim.
+    for (const auto& screen : mixer::grandTouringAmp()->lists)
+        CHECK(drawn.contains(screen.field)); // All three screens dim.
     rig.card().setCachedComponentImage(nullptr);
 }
 
@@ -2012,13 +2023,13 @@ TEST_CASE("the screen of an amp says which amplifier it sounds like, and gets di
 {
     PedalRig rig;
     const auto design = mixer::grandTouringAmp();
-    const auto glass = design->list->glass;
+    const auto glass = design->lists[0].glass;
     const auto drawn = [&](const juce::String& name) {
         juce::Image picture{juce::Image::ARGB, glass.getWidth() * 2, glass.getHeight() * 2, true,
                             juce::SoftwareImageType{}};
         juce::Graphics g{picture};
         g.addTransform(juce::AffineTransform::translation(-glass.getPosition().toFloat()).scaled(2));
-        design->list->paintName(g, name, true);
+        design->lists[0].paintName(g, name, true);
         return picture;
     };
     for (const auto* name : {"British crunch", "American tweed"}) { // The second one is the longest of all to come.
@@ -2029,8 +2040,8 @@ TEST_CASE("the screen of an amp says which amplifier it sounds like, and gets di
         CHECK(std::abs(words.getCentreY() - glass.getHeight()) <= 5);
     }
 
-    const auto brightest = [&] {
-        const auto picture = rig.picture(glass.reduced(2));
+    const auto brightest = [&](juce::Rectangle<int> area) {
+        const auto picture = rig.picture(area.reduced(2));
         float found = 0;
         for (int y = 0; y < picture.getHeight(); ++y)
             for (int x = 0; x < picture.getWidth(); ++x)
@@ -2040,9 +2051,155 @@ TEST_CASE("the screen of an amp says which amplifier it sounds like, and gets di
     rig.set(Amp{});
     auto& screen = test::find<mixer::ListScreen>(*rig.panel, "FX 1 Amp Model");
     CHECK(screen.getTextFromValue(screen.getValue()) == "British crunch");
-    CHECK(brightest() > 0.9f);
+    CHECK(brightest(glass) > 0.9f);
+    CHECK(brightest(design->lists[1].glass) > 0.9f);
+    CHECK(brightest(design->lists[2].glass) > 0.9f);
     rig.set(Amp{.isOn = false});
-    CHECK(brightest() < 0.6f);
+    CHECK(brightest(glass) < 0.6f);
+    CHECK(brightest(design->lists[1].glass) < 0.6f);
+    CHECK(brightest(design->lists[2].glass) < 0.6f);
+}
+
+TEST_CASE("the Box and Mic pods on Grand Touring open their lists, support keyboard, Undo and A/B copy, and ignore wheel and right-click")
+{
+    PedalRig rig;
+    rig.set(Amp{});
+    CHECK(rig.card().getWidth() == mixer::grandTouringAmpWidth);
+    CHECK(mixer::grandTouringAmpWidth == 542);
+
+    test::ListsInside lists{*rig.panel};
+    test::HiddenWindow window{*rig.panel};
+    auto& boxPod = test::find<mixer::ListScreen>(*rig.panel, "FX 1 Amp Box");
+    auto& micPod = test::find<mixer::ListScreen>(*rig.panel, "FX 1 Amp Mic");
+    CHECK(boxPod.getTextFromValue(boxPod.getValue()) == "Standard");
+    CHECK(micPod.getTextFromValue(micPod.getValue()) == "Near center");
+    CHECK(boxPod.getTooltip().contains("Which speaker box shapes the sound"));
+    CHECK(boxPod.getTooltip().contains("Click to choose from the list."));
+    CHECK_FALSE(boxPod.getTooltip().contains("arrows"));
+    CHECK(micPod.getTooltip().contains("Where the virtual microphone sits"));
+    CHECK(micPod.getTooltip().contains("Click to choose from the list."));
+    CHECK_FALSE(micPod.getTooltip().contains("arrows"));
+
+    const auto ampNow = [&] { return std::get<Amp>(rig.app.editor.song().effects[0]); };
+
+    // Every Box and Mic label fits inside its glass in one line without touching the bezel or dropdown arrow.
+    const auto design = mixer::grandTouringAmp();
+    for (const auto& [index, names] : {std::pair<size_t, juce::StringArray>{1, {"Standard", "Small", "Open", "Wall", "Direct"}},
+                                       std::pair<size_t, juce::StringArray>{2, {"Near center", "Near rim", "Far center", "Far rim"}}}) {
+        const auto podGlass = design->lists[index].glass;
+        const auto renderPod = [&](const juce::String& label) {
+            juce::Image picture{juce::Image::ARGB, podGlass.getWidth() * 2, podGlass.getHeight() * 2, true,
+                                juce::SoftwareImageType{}};
+            juce::Graphics g{picture};
+            g.addTransform(juce::AffineTransform::translation(-podGlass.getPosition().toFloat()).scaled(2));
+            design->lists[index].paintName(g, label, true);
+            return picture;
+        };
+        const auto emptyPod = renderPod({});
+        for (const auto& label : names) {
+            CAPTURE(label.toStdString());
+            const auto diff = between(renderPod(label), emptyPod).where;
+            CHECK_FALSE(diff.isEmpty());
+            CHECK(diff.getRight() < (podGlass.getWidth() - 14) * 2); // Clear of the dropdown arrow.
+            CHECK(diff.getBottom() <= podGlass.getHeight() * 2);
+        }
+    }
+
+    // Click Box pod -> open list -> choose Wall.
+    const auto chooseFromPod = [&](mixer::ListScreen& pod, const juce::StringArray& expectedItems, const juce::String& pick) {
+        FaderMouse mouse{pod};
+        mouse.pressAt(pod.getLocalBounds().toFloat().getCentre());
+        mouse.release();
+        for (const auto& item : expectedItems)
+            CHECK(lists.has(item));
+        lists.choose(pick);
+        test::letTimeGoBy(50);
+        rig.deliverChanges();
+    };
+    const juce::StringArray boxNames{"Standard", "Small", "Open", "Wall", "Direct"};
+    const juce::StringArray micNames{"Near center", "Near rim", "Far center", "Far rim"};
+    chooseFromPod(boxPod, boxNames, "Wall");
+    CHECK(ampNow().box == Amp::Box::wall);
+    CHECK(boxPod.getTextFromValue(boxPod.getValue()) == "Wall");
+
+    chooseFromPod(micPod, micNames, "Near rim");
+    CHECK(ampNow().mic == Amp::Mic::nearRim);
+    CHECK(micPod.getTextFromValue(micPod.getValue()) == "Near rim");
+
+    // Undo / Redo.
+    rig.app.workspace.undo();
+    rig.deliverChanges();
+    CHECK(ampNow().mic == Amp::Mic::nearCenter);
+    CHECK(micPod.getTextFromValue(micPod.getValue()) == "Near center");
+    rig.app.workspace.redo();
+    rig.deliverChanges();
+    CHECK(ampNow().mic == Amp::Mic::nearRim);
+    CHECK(micPod.getTextFromValue(micPod.getValue()) == "Near rim");
+
+    // Keyboard focus and arrow keys step Box and Mic.
+    boxPod.grabKeyboardFocus();
+    CHECK(boxPod.hasKeyboardFocus(true));
+    CHECK(boxPod.keyPressed(juce::KeyPress{juce::KeyPress::upKey}));
+    rig.deliverChanges();
+    CHECK(ampNow().box == Amp::Box::direct);
+    micPod.grabKeyboardFocus();
+    CHECK(micPod.hasKeyboardFocus(true));
+    CHECK(micPod.keyPressed(juce::KeyPress{juce::KeyPress::upKey}));
+    rig.deliverChanges();
+    CHECK(ampNow().mic == Amp::Mic::farCenter);
+
+    // Wheel over Box/Mic does not change them (lower bolster stays safe for shelf scrolling).
+    const Amp beforeWheel = ampNow();
+    FaderMouse{boxPod}.turnWheel(1);
+    FaderMouse{micPod}.turnWheel(-1);
+    rig.deliverChanges();
+    CHECK(ampNow() == beforeWheel);
+
+    // Right-click on Box/Mic does not change value or open the menu.
+    const auto rightClick = [&](mixer::ListScreen& pod) {
+        using Source = juce::MouseInputSource;
+        const auto centre = pod.getLocalBounds().toFloat().getCentre();
+        const juce::MouseEvent event{juce::Desktop::getInstance().getMainMouseSource(),
+                                     centre,
+                                     juce::ModifierKeys::rightButtonModifier,
+                                     Source::defaultPressure,
+                                     Source::defaultOrientation,
+                                     Source::defaultRotation,
+                                     Source::defaultTiltX,
+                                     Source::defaultTiltY,
+                                     &pod,
+                                     &pod,
+                                     juce::Time{},
+                                     centre,
+                                     juce::Time{},
+                                     1,
+                                     false};
+        pod.mouseDown(event);
+        pod.mouseUp(event);
+    };
+    rightClick(boxPod);
+    rightClick(micPod);
+    CHECK(ampNow() == beforeWheel);
+    CHECK_FALSE(lists.has("Wall"));
+    CHECK_FALSE(lists.has("Near rim"));
+
+    // A/B copy and swap keeps Box and Mic independent per song and updates the pods.
+    SongAside songB;
+    REQUIRE(rig.app.workspace.openAside(songB, rig.app.editor.song()).ok());
+    rig.app.workspace.swapSong(songB);
+    rig.deliverChanges();
+    CHECK(boxPod.getTextFromValue(boxPod.getValue()) == "Direct");
+    CHECK(micPod.getTextFromValue(micPod.getValue()) == "Far center");
+    chooseFromPod(boxPod, boxNames, "Small");
+    chooseFromPod(micPod, micNames, "Far rim");
+    CHECK(ampNow().box == Amp::Box::smallBox);
+    CHECK(ampNow().mic == Amp::Mic::farRim);
+    rig.app.workspace.swapSong(songB);
+    rig.deliverChanges();
+    CHECK(ampNow().box == Amp::Box::direct);
+    CHECK(ampNow().mic == Amp::Mic::farCenter);
+    CHECK(boxPod.getTextFromValue(boxPod.getValue()) == "Direct");
+    CHECK(micPod.getTextFromValue(micPod.getValue()) == "Far center");
 }
 
 TEST_CASE("the arrows and the list on the screen of an amp choose its model, with Undo and tooltips")

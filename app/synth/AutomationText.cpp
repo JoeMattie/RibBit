@@ -82,8 +82,6 @@ struct SettingInRack {
                : control.setting == "ball"               ? "Ball"
                : control.setting == "auto_gain"          ? "Auto Gain"
                : control.setting == "mode"               ? "Mode"
-               : control.setting == "box"                ? "Box"
-               : control.setting == "mic"                ? "Mic"
                : control.setting == "mix"                ? "Mix"
                : control.setting.ends_with(".part")      ? "Part"
                : control.setting.ends_with(".threshold") ? "Threshold"
