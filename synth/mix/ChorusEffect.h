@@ -55,7 +55,6 @@ public:
     bool isSilent() const;
     bool isAtRest() const;
 
-    std::size_t ringCapacity() const { return ringSize; }
     std::size_t trackLimit() const { return trackCapacity; }
 
 private:
@@ -120,7 +119,7 @@ private:
     float maxDelayFrames;
     std::array<float, maxVoices> baseDelayFrames{};
 
-    // 2-pole Butterworth SVF coefficients for Warm wet low-pass rolloff (~4.8 kHz).
+    // Two-pole low-pass coefficients for Warm.
     float warmA1 = 0.0f;
     float warmA2 = 0.0f;
     float warmA3 = 0.0f;
@@ -145,6 +144,8 @@ private:
     RoundsInSong rounds{};
     RoundsInSong::Length roundLength{};
     double freePhase = 0.0;
+    SmoothGain phaseOffset{};
+    bool changingClock = false;
     int quietFrames = 0;
 
     std::vector<float> delayLeft;

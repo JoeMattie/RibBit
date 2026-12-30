@@ -1983,6 +1983,14 @@ TEST_CASE("nothing that happens to a chorus clicks, across FX Insert, FX Send, g
         CAPTURE(each.name);
         CHECK(worstClick(song, each.change, 60) < limit);
     }
+    const Change sync = turn([](Chorus& chorus) { chorus.sync = true; });
+    CHECK(worstClick(song, sync, 60, true) < limit);
+    song.effectsTurnedAround[0] = true;
+    CHECK(worstClick(song, sync, 60, true) < limit);
+    Song strip = songWithEchoes();
+    strip.effects[0] = NoEffect{};
+    strip.trackGroups[0].effects[0] = base;
+    CHECK(worstClick(strip, edit([](Song& edited) { edited.trackGroups[0].effects[0] = NoEffect{}; }), 60) < limit);
     Song onMaster = songWithEchoes();
     onMaster.effects[0] = NoEffect{};
     onMaster.masterEffects[0] = base;

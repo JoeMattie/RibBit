@@ -1,6 +1,3 @@
-// Chorus in a playing song: FX Insert/Send, 4-track group strip, Master, Sync mid-song jump,
-// strip Mix two-way link (no double blend), automation glides, and block-size invariance.
-
 #include "synth/engine/tests/GainsInSongRig.h"
 
 #include <algorithm>
@@ -135,6 +132,10 @@ TEST_CASE("synced chorus stays phase-locked across mid-song jump")
     const Sound fromJump = jumped.record(4 * step);
 
     CHECK(fromJump == fromStraight);
+    Playing loop(song, {.loopPattern = true});
+    loop.play();
+    loop.record(pattern + 12 * step, 73);
+    CHECK(loop.record(4 * step, 17) == fromStraight);
 }
 
 TEST_CASE("a song with choruses sounds identical in blocks of any size while notes slide all settings")

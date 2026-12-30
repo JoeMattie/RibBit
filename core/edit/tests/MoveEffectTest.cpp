@@ -1,5 +1,6 @@
 // An effect moves to another place, or changes places with another one. Places count as in Racks.h.
 
+#include "core/edit/AutomationCommands.h"
 #include "core/edit/Editor.h"
 #include "core/edit/MoveEffect.h"
 #include "core/edit/SongCommands.h"
@@ -367,10 +368,32 @@ TEST_CASE("moving a mixable effect keeps its Mix between strips and Master, rese
     CHECK(rowMixOf(effectAt(editor.song(), onMaster(2))) == 85);
     const Song beforeChorusPreset = editor.song();
     const Identity chorusPresetId;
-    REQUIRE(editor.apply(chooseEffectPreset(onMaster(2), Chorus{.voices = ChorusVoices{1}, .mix = ChorusMix{100}}, chorusPresetId)).ok());
+    const Chorus vibrato{.voices = ChorusVoices{1}, .mix = ChorusMix{100}};
+    REQUIRE(editor.apply(chooseEffectPreset(onMaster(2), vibrato, chorusPresetId)).ok());
     CHECK(std::get<Chorus>(effectAt(editor.song(), onMaster(2))).mix == ChorusMix{100});
     REQUIRE(editor.undo().has_value());
     CHECK(editor.song() == beforeChorusPreset);
     REQUIRE(editor.apply(moveEffect(onMaster(2), fx(2))).ok());
     CHECK(std::get<Chorus>(effectAt(editor.song(), fx(2))).mix == ChorusMix{85});
+}
+
+TEST_CASE("the strip and Master Mix boxes edit the same Chorus setting in each copy of a song")
+{
+    int place = onMaster(1);
+    std::string name = "master.effect.1.chorus.mix";
+    SUBCASE("Master") {}
+    SUBCASE("strip")
+    {
+        place = onStrip(1, 1);
+        name = "group.1.effect.1.chorus.mix";
+    }
+    Editor a{songWithout({place})};
+    REQUIRE(a.apply(setEffectAt(place, Chorus{.warm = true, .mix = ChorusMix{85}})).ok());
+    Editor b{a.song()};
+    REQUIRE(rowMixOf(effectAt(b.song(), place)) == 85);
+    REQUIRE(b.apply(setControl(ControlName::from(name).value(), 30.0)).ok());
+    CHECK(std::get<Chorus>(effectAt(b.song(), place)).mix == ChorusMix{30});
+    CHECK(rowMixOf(effectAt(a.song(), place)) == 85);
+    REQUIRE(b.undo().has_value());
+    CHECK(b.song() == a.song());
 }

@@ -105,7 +105,7 @@ std::pair<std::string, ControlValue> randomChange(std::mt19937& random)
         const int places = rack.empty() || rack == "master." ? 8 : 4;
         const std::string place = rack + "effect." + std::to_string(1 + below(static_cast<std::size_t>(places)));
         if (below(3) == 0)
-            return {place + ".chorus.depth", UnknownValue{"\"a \\\" b\""}};
+            return {place + ".later.depth", UnknownValue{"\"a \\\" b\""}};
         const EffectControl& control = effectControls()[below(effectControlCount)];
         return {place + "." + std::string(control.kind) + "." + std::string(control.setting),
                 control.stored(std::min(control.lowest + static_cast<int>(below(4)), control.highest))};
@@ -295,9 +295,9 @@ TEST_CASE("a song whose notes change sends or effects gets the number of that, s
     CHECK(automatedMasterEffectsVersion >= maximizerVersion);
     CHECK(numberOf("effect.8.eq.band.6.gain", UnknownValue{"5"}) == automationVersion);
     CHECK(numberOf("effect.8.eq.band.6.type", UnknownValue{"\"bell\""}) == automationVersion);
-    CHECK(numberOf("effect.8.chorus.depth", UnknownValue{"5"}) == automationVersion);
-    CHECK(numberOf("master.effect.4.chorus.depth", UnknownValue{"5"}) == automationVersion);
-    CHECK(numberOf("group.4.effect.4.chorus.depth", UnknownValue{"5"}) == automationVersion);
+    CHECK(numberOf("effect.8.later.depth", UnknownValue{"5"}) == automationVersion);
+    CHECK(numberOf("master.effect.4.later.depth", UnknownValue{"5"}) == automationVersion);
+    CHECK(numberOf("group.4.effect.4.later.depth", UnknownValue{"5"}) == automationVersion);
     // What this app does not know has the number of a newer one, which is not known here.
     CHECK(numberOf("track.16.send_9", UnknownValue{"5"}) == automationVersion);
     CHECK(numberOf("master.send_1", UnknownValue{"5"}) == automationVersion);
@@ -436,19 +436,19 @@ TEST_CASE("songs with random automation come back with every value the same")
 
 TEST_CASE("changes that only a newer app knows are reported, kept and written back")
 {
-    const std::string changes = R"("instrument.1.cutoff": 500, "effect.1.flanger.depth": [1, 2.50], "song.tempo": 90,
+    const std::string changes = R"("instrument.1.cutoff": 500, "effect.1.later.depth": [1, 2.50], "song.tempo": 90,
         "instrument.1.later": "x", "instrument.1.waveform": "later_wave", "track.3.send.1": 5, "own_track.1.send": null)";
-    const std::string more = R"(, {"track": 1, "step": 9, "glide": true, "changes": {"effect.1.flanger.depth": 3}})";
+    const std::string more = R"(, {"track": 1, "step": 9, "glide": true, "changes": {"effect.1.later.depth": 3}})";
     const OpenedSong song = opened(with(songWithChanges(changes, more), "\"formatVersion\": 2", "\"formatVersion\": 99"));
     CHECK(song.report.newer);
     CHECK(song.report.keepOriginal());
     CHECK_FALSE(song.report.losesParts);
     CHECK(song.report.repairs.empty());
     CHECK(song.report.newerParts.kept() ==
-          Lines{"Pattern 00: effect.1.flanger.depth, song.tempo, instrument.1.later, instrument.1.waveform, track.3.send.1, "
+          Lines{"Pattern 00: effect.1.later.depth, song.tempo, instrument.1.later, instrument.1.waveform, track.3.send.1, "
                 "own_track.1.send"});
     CHECK(changesOf(song.song) == ControlChanges{{"instrument.1.cutoff", 500.0},
-                                                 {"effect.1.flanger.depth", UnknownValue{"[1,2.50]"}},
+                                                 {"effect.1.later.depth", UnknownValue{"[1,2.50]"}},
                                                  {"song.tempo", UnknownValue{"90"}},
                                                  {"instrument.1.later", UnknownValue{"\"x\""}},
                                                  {"instrument.1.waveform", "later_wave"},

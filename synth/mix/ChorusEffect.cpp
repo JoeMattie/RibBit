@@ -66,7 +66,7 @@ float fastSineCycles(double cycles)
     return t * (1.0f + t2 * (c3 + t2 * (c5 + t2 * (c7 + t2 * c9))));
 }
 
-/// 4-point Catmull-Rom cubic interpolation for clean modulated delay reads across 44.1-192 kHz.
+/// Four adjacent samples give a cubic interpolation at the moving read position.
 float readCubic(const float* ring, std::size_t mask, std::size_t writeIndex, float delaySamples)
 {
     const auto whole = static_cast<std::size_t>(delaySamples);
@@ -134,6 +134,8 @@ ChorusEffect::ChorusEffect(double sampleRateToUse, float levelOfZero, std::size_
 
 void ChorusEffect::set(const HeardChorus& wanted)
 {
+    if (wanted.sync != settings.sync || (wanted.sync && wanted.steps != settings.steps))
+        changingClock = !isSilent();
     settings = wanted;
     const float speedHz = withinRange<ChorusSpeed>(wanted.speed, 100).now;
     roundLength = {.sync = wanted.sync,
@@ -230,6 +232,8 @@ void ChorusEffect::arrive()
         wetIn[track].arrive();
     }
     rounds.startAfresh();
+    changingClock = false;
+    phaseOffset.jumpTo(0);
     if (!isAnyUsed()) {
         clearAllTracks();
         freePhase = 0.0;
@@ -240,6 +244,8 @@ void ChorusEffect::arrive()
 void ChorusEffect::startAfresh()
 {
     rounds.startAfresh();
+    changingClock = false;
+    phaseOffset.jumpTo(0);
     freePhase = 0.0;
     quietFrames = framesUntilRest;
 }
@@ -352,7 +358,17 @@ ChorusEffect::FrameKnobs ChorusEffect::nextFrameKnobs(
             phaseNext = withoutWholes(waySign * at.next->share);
             phaseOver = static_cast<float>(at.over);
         }
-        freePhase = withoutWholes(waySign * at.now.share + place->ticks.perFrame() / at.now.ticks);
+        // Changing clocks can move a delay tap by several milliseconds in one sample.
+        // Start at the previous phase, then catch up along the shorter arc.
+        if (changingClock) {
+            phaseOffset.jumpTo(static_cast<float>(std::remainder(freePhase - phaseNow, 1.0)));
+            phaseOffset.moveTo(0, moveFrames);
+            changingClock = false;
+        }
+        const double offset = phaseOffset.next();
+        phaseNow += offset;
+        phaseNext += offset;
+        freePhase = withoutWholes(phaseNow + place->ticks.perFrame() / at.now.ticks);
         quietFrames = 0;
     } else {
         phaseNow = freePhase;
@@ -592,7 +608,7 @@ void ChorusEffect::processChunk(const TrackBlocks& tracks,
 
                 const float energy = std::max({std::abs(inL), std::abs(inR), std::abs(wetL), std::abs(wetR),
                     std::abs(keptBass), warm.energy()});
-                if (energy > silenceFloor) {
+                if (inL != 0.0f || inR != 0.0f || energy > silenceFloor) {
                     quiet = 0;
                 } else if (quiet < framesUntilTailQuiet) {
                     ++quiet;
@@ -696,6 +712,8 @@ void ChorusEffect::copyStateFrom(const ChorusEffect& other)
     rounds = other.rounds;
     roundLength = other.roundLength;
     freePhase = other.freePhase;
+    phaseOffset = other.phaseOffset;
+    changingClock = other.changingClock;
     quietFrames = other.quietFrames;
 
     const std::size_t sharedTracks = std::min(trackCapacity, other.trackCapacity);
