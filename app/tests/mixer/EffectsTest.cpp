@@ -31,7 +31,7 @@ const juce::StringArray settingNames{"Left", "Right", "Repeats", "High cut", "Ta
 const juce::StringArray reverbSettingNames{"Length", "Gap", "Low cut", "High cut", "Shimmer", "Duck", "Volume"};
 const juce::StringArray compressorSettingNames{"Threshold", "Ratio", "Attack", "Release",
                                                "Gain",      "Mix",   "Sidechain"};
-const juce::StringArray tubeDriveSettingNames{"Drive", "Tone", "Volume"};
+const juce::StringArray tubeDriveSettingNames{"Drive", "Tone", "Clean bass", "Volume"};
 const juce::StringArray ampSettingNames{"Gain", "Bass", "Mid", "Sweet spot", "Treble", "Volume"};
 const juce::StringArray fuzzSettingNames{"Drive", "Fuzz", "Tone", "Volume"};
 const juce::StringArray crusherSettingNames{"Bits", "Rate", "Jitter", "Tone", "Clean bass", "Volume"};
@@ -692,7 +692,10 @@ TEST_CASE("a tube drive from the list of the plus has its usual settings, and Un
         CHECK(rig.isShown(rig.setting(6, name, "Tube drive")));
         texts.add(textOf(rig.setting(6, name, "Tube drive")));
     }
-    CHECK(texts.joinIntoString(", ") == "40%, 50%, 0.0 dB");
+    CHECK(texts.joinIntoString(", ") == "40%, 50%, Off, 0.0 dB");
+    CHECK(test::find(*rig.panel, "FX 6 Tube drive Tube").getToggleState());
+    CHECK_FALSE(test::find(*rig.panel, "FX 6 Tube drive Tape").getToggleState());
+    CHECK_FALSE(test::find(*rig.panel, "FX 6 Tube drive Transistor").getToggleState());
     CHECK(rig.setting(6, "Drive", "Tube drive").getParentComponent()->getDescription() == note);
 
     rig.app.workspace.undo();
@@ -726,8 +729,44 @@ TEST_CASE("each setting of a tube drive changes only what it is called, and one 
     expected.tone = TubeDriveTone{100};
     check("Tone", "100%", expected);
     expected = before;
+    expected.cleanBass = TubeDriveBass{500};
+    check("Clean bass", "500 Hz", expected);
+    expected = before;
     expected.volume = TubeDriveVolume{48};
     check("Volume", "+24.0 dB", expected);
+
+    auto& tube = test::find(*rig.panel, "FX 1 Tube drive Tube");
+    auto& tape = test::find(*rig.panel, "FX 1 Tube drive Tape");
+    auto& transistor = test::find(*rig.panel, "FX 1 Tube drive Transistor");
+    CHECK(tube.getToggleState());
+    CHECK_FALSE(tape.getToggleState());
+    CHECK_FALSE(transistor.getToggleState());
+
+    rig.press(tape);
+    expected = before;
+    expected.mode = TubeDrive::Mode::tape;
+    CHECK(rig.effect(1) == Effect{expected});
+    CHECK_FALSE(tube.getToggleState());
+    CHECK(tape.getToggleState());
+    CHECK_FALSE(transistor.getToggleState());
+
+    rig.press(transistor);
+    expected.mode = TubeDrive::Mode::transistor;
+    CHECK(rig.effect(1) == Effect{expected});
+    CHECK_FALSE(tube.getToggleState());
+    CHECK_FALSE(tape.getToggleState());
+    CHECK(transistor.getToggleState());
+
+    rig.app.workspace.undo();
+    rig.deliverChanges();
+    expected.mode = TubeDrive::Mode::tape;
+    CHECK(rig.effect(1) == Effect{expected});
+    CHECK(tape.getToggleState());
+    rig.app.workspace.redo();
+    rig.deliverChanges();
+    expected.mode = TubeDrive::Mode::transistor;
+    CHECK(rig.effect(1) == Effect{expected});
+    CHECK(transistor.getToggleState());
 }
 
 TEST_CASE("an amp from the list of the plus has its usual settings, and Undo takes it out again")
@@ -1525,15 +1564,15 @@ TEST_CASE("every box lies in its part of the mixer, and none covers another")
     constexpr int inTracks = trackCount * (effectPlaceCount + 4), inGroups = rowCount * (groupPlaceCount + 4);
     CHECK(check(rig.board()) == inTracks + inGroups + 2 + masterPlaceCount + effectPlaceCount + rowCount + 2);
     // A delay with Ping-pong and a glass, a reverb with Sync, Freeze and a glass, a fuzz, a tremolo with Sync, a filter
-    // with three types, 24 dB, Wobble, Follow and a glass, a tube drive, a gate, and a compressor with Auto Gain, its
-    // glass and Edit. Each has On and Remove.
+    // with three types, 24 dB, Wobble, Follow and a glass, a tube drive with Clean bass and three modes, a gate, and a
+    // compressor with Auto Gain, its glass and Edit. Each has On and Remove.
     auto& allOnShelf = *test::find<mixer::EffectCard>(*rig.panel, "FX 1").getParentComponent();
-    CHECK(check(allOnShelf) == 11 + 12 + 6 + 7 + 19 + 5 + 8 + 13);
+    CHECK(check(allOnShelf) == 11 + 12 + 6 + 7 + 19 + 9 + 8 + 13);
 
     // Swap FX 3 (Fuzz, 6 controls) to Distortion (8 sliders + Roll + Shoot + Sync + On + Remove = 13 controls).
     REQUIRE(rig.app.workspace.change(setEffect(2, Distortion{})));
     rig.deliverChanges();
-    CHECK(check(allOnShelf) == 11 + 12 + 13 + 7 + 19 + 5 + 8 + 13);
+    CHECK(check(allOnShelf) == 11 + 12 + 13 + 7 + 19 + 9 + 8 + 13);
 }
 
 TEST_CASE("a distortion from the list of the plus has its usual settings, switches Roll/Shoot and Sync, and undoes")

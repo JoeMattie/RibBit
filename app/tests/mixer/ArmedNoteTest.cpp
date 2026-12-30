@@ -266,6 +266,36 @@ TEST_CASE("an armed note can switch Clean bass of a crusher off")
     rig.checkSettingsStay();
 }
 
+TEST_CASE("Clean bass and Tube, Tape and Transistor of a tube drive go into an armed note")
+{
+    ArmedMixer rig{TubeDrive{.cleanBass = TubeDriveBass{TubeDriveBass::lowest}}};
+    auto& cleanBass = shownOf(rig, 1, "Clean bass", "Tube drive");
+    auto& tape = find(*rig.panel, "FX 1 Tube drive Tape");
+    auto& transistor = find(*rig.panel, "FX 1 Tube drive Transistor");
+    FaderMouse{cleanBass}.turnWheel(-1);
+    tape.onClick();
+    rig.deliverChanges();
+    CHECK(rig.changes() == ControlChanges{{"effect.1.tube_drive.clean_bass", 0.0},
+                                          {"effect.1.tube_drive.mode", std::string{"tape"}}});
+    CHECK(cleanBass.getTextFromValue(cleanBass.getValue()) == "Off");
+    CHECK(cleanBass.isInNote());
+    CHECK(tape.getToggleState());
+    rig.checkSettingsStay();
+
+    transistor.onClick();
+    rig.deliverChanges();
+    CHECK(rig.changes() == ControlChanges{{"effect.1.tube_drive.clean_bass", 0.0},
+                                          {"effect.1.tube_drive.mode", std::string{"transistor"}}});
+    CHECK(transistor.getToggleState());
+    CHECK_FALSE(tape.getToggleState());
+
+    rig.app.workspace.undo();
+    rig.deliverChanges();
+    CHECK(rig.changes() == ControlChanges{{"effect.1.tube_drive.clean_bass", 0.0},
+                                          {"effect.1.tube_drive.mode", std::string{"tape"}}});
+    CHECK(tape.getToggleState());
+}
+
 TEST_CASE("Roll, Shoot and Sync of a distortion pedal go into an armed note")
 {
     ArmedMixer rig{Distortion{}};
