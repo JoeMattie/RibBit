@@ -172,6 +172,7 @@ private:
     Crusher readCrusher(const std::string& part, JsonValue source);
     Distortion readDistortion(const std::string& part, JsonValue source);
     RingMod readRingMod(const std::string& part, JsonValue source);
+    Chorus readChorus(const std::string& part, JsonValue source);
     Maximizer readMaximizer(const std::string& part, JsonValue source);
     void readMaster();
     bool readInstruments();
@@ -501,6 +502,8 @@ Effect SongReader::readEffect(const std::string& part, FieldReader& fields)
         return withSwitch(readDistortion(part, fields.object("settings")));
     if (kind.text() == "ring_mod")
         return withSwitch(readRingMod(part, fields.object("settings")));
+    if (kind.text() == "chorus")
+        return withSwitch(readChorus(part, fields.object("settings")));
     if (kind.text() == "maximizer")
         return withSwitch(readMaximizer(part, fields.object("settings")));
     if (const auto laterKind = kind.text())
@@ -968,6 +971,29 @@ RingMod SongReader::readRingMod(const std::string& part, JsonValue source)
     ringMod.mix = fields.bounded("mix", ringMod.mix);
     notes.add(part, fields);
     return ringMod;
+}
+
+Chorus SongReader::readChorus(const std::string& part, JsonValue source)
+{
+    Chorus chorus;
+    if (!source.exists())
+        return chorus;
+    FieldReader fields(
+        source, {"sync", "speed_steps", "speed_hz", "depth", "voices", "stereo", "clean_bass", "warm", "mix"});
+    chorus.sync = fields.flag("sync", chorus.sync);
+    chorus.steps = readSteps(fields, "speed_steps", chorus.steps);
+    chorus.speed = readParts(fields, "speed_hz", chorus.speed, 100);
+    chorus.depth = fields.bounded("depth", chorus.depth);
+    chorus.voices = fields.bounded("voices", chorus.voices);
+    chorus.stereo = fields.bounded("stereo", chorus.stereo);
+    if (const auto hertz = fields.has("clean_bass") // A file leaves it out when it is off.
+            ? fields.nearest("clean_bass", ChorusBass::lowest, ChorusBass::highest)
+            : std::nullopt)
+        chorus.cleanBass = ChorusBass{*hertz};
+    chorus.warm = fields.flag("warm", chorus.warm);
+    chorus.mix = fields.bounded("mix", chorus.mix);
+    notes.add(part, fields);
+    return chorus;
 }
 
 Maximizer SongReader::readMaximizer(const std::string& part, JsonValue source)

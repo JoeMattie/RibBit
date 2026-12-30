@@ -185,6 +185,19 @@ TEST_CASE("a file has the same samples as playback when automation notes change 
                 {"master.effect.2.ring_mod.mix", 40.0}});
         song.patterns[0].automation[{2, 6}].glide = true;
     }
+    SUBCASE("and settings of choruses")
+    {
+        song.effects[2] = Chorus{};
+        song.tracks[1].sends[2] = Volume{100};
+        song.masterEffects[1] = Chorus{.depth = ChorusDepth{50}, .voices = ChorusVoices{4}, .mix = ChorusMix{60}};
+        change(song, {2, 0}, {{"effect.3.chorus.depth", 80.0}, {"master.effect.2.chorus.clean_bass", 150.0}});
+        change(song, {2, 6}, {{"effect.3.chorus.speed_hz", 3.5}, {"effect.3.chorus.depth", 30.0},
+                              {"effect.3.chorus.voices", 7.0}, {"effect.3.chorus.stereo", 100.0},
+                              {"effect.3.chorus.clean_bass", 220.0}, {"effect.3.chorus.warm", std::string("on")},
+                              {"effect.3.chorus.mix", 100.0}, {"master.effect.2.chorus.sync", std::string("on")},
+                              {"master.effect.2.chorus.speed_steps", 4.0}, {"master.effect.2.chorus.mix", 40.0}});
+        song.patterns[0].automation[{2, 6}].glide = true;
+    }
     SUBCASE("and settings of effects on Master")
     {
         song.masterEffects = {TrackFilter{}, Delay{}, NoEffect{}, Maximizer{.loudness = MaximizerLoudness{0}}};

@@ -50,6 +50,9 @@ void EffectChain::makeRoomFor(std::span<const Effect> effects)
         } else if (std::holds_alternative<RingMod>(effects[number])) {
             places[number].passage.makeRingMod(sampleRate);
             places[number].passageOfSongBefore.makeRingMod(sampleRate);
+        } else if (std::holds_alternative<Chorus>(effects[number])) {
+            places[number].passage.makeChorus(sampleRate, 1);
+            places[number].passageOfSongBefore.makeChorus(sampleRate, 1);
         }
     }
 }
@@ -121,6 +124,7 @@ void EffectChain::letThrough(StereoBlock sound,
         if (isFirstBlock) {
             place.passage.arriveDistortion();
             place.passage.arriveRingMod();
+            place.passage.arriveChorus();
         }
         if (startsAfresh)
             isQuiet = place.passage.arriveInSilence(isQuiet) && !place.isRinging();

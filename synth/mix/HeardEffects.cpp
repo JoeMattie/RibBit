@@ -236,6 +236,16 @@ constexpr std::array<void (*)(HeardEffect&, HeardValue), effectControlCount> wri
     write<&HeardRingMod::speed, 100>,
     write<&HeardRingMod::followNotes>,
     write<&HeardRingMod::mix>,
+    write<&HeardChorus::isOn>,
+    write<&HeardChorus::sync>,
+    write<&HeardChorus::steps>,
+    write<&HeardChorus::speed, 100>,
+    write<&HeardChorus::depth>,
+    write<&HeardChorus::voices>,
+    write<&HeardChorus::stereo>,
+    write<&HeardChorus::cleanBass>,
+    write<&HeardChorus::warm>,
+    write<&HeardChorus::mix>,
     write<&HeardMaximizer::isOn>,
     write<&HeardMaximizer::loudness, 2>,
     write<&HeardMaximizer::ceiling, 2>,
@@ -452,6 +462,20 @@ HeardRingMod asHeard(const RingMod& ringMod)
         .followNotes = ringMod.followNotes,
         .mix = valueOf(ringMod.mix),
         .isOn = ringMod.isOn};
+}
+
+HeardChorus asHeard(const Chorus& chorus)
+{
+    return {.sync = chorus.sync,
+        .steps = chorus.steps,
+        .speed = {static_cast<float>(chorus.speed.value()) / 100},
+        .depth = valueOf(chorus.depth),
+        .voices = valueOf(chorus.voices),
+        .stereo = valueOf(chorus.stereo),
+        .cleanBass = chorus.cleanBass ? valueOf(*chorus.cleanBass) : HeardValue{0},
+        .warm = chorus.warm,
+        .mix = valueOf(chorus.mix),
+        .isOn = chorus.isOn};
 }
 
 HeardMaximizer asHeard(const Maximizer& maximizer)
