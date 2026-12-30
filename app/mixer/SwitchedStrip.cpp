@@ -2,37 +2,27 @@
 
 namespace iconsequence::mixer {
 
-SwitchedStrip::GlassSwitch::GlassSwitch(const juce::String& text, GlassSign& glassToUse)
-    : juce::TextButton(text), glass(glassToUse)
+SwitchedStrip::GlassSwitch::GlassSwitch(const juce::String& text, RaisedDeck::SideButtonKind kindToUse)
+    : juce::TextButton(text), kind(kindToUse)
 {
+}
+
+void SwitchedStrip::GlassSwitch::setFlank(RaisedDeck::FlankGeometry flankInButton)
+{
+    flank = flankInButton;
 }
 
 void SwitchedStrip::GlassSwitch::paintButton(juce::Graphics& g, bool isHovered, bool isPressed)
 {
-    const auto bounds = look::drawnPart(*this);
-    const bool isLit = getToggleState();
-    glass.paint(g, bounds, isLit);
-
-    if (isHovered || isPressed) {
-        g.setColour(juce::Colours::white.withAlpha(isPressed ? 0.22f : 0.10f));
-        g.fillRoundedRectangle(bounds.toFloat(), 5.5f);
-    }
-    if (hasKeyboardFocus(false)) {
-        const auto ring = isLit ? juce::Colour::fromRGB(26, 22, 15) : juce::Colours::white;
-        g.setColour(ring);
-        g.drawRoundedRectangle(bounds.toFloat().reduced(look::size::focusRing / 2.0f), 5.5f, look::size::focusRing);
-    }
-
-    g.setColour(glass.wordColour(isLit).withMultipliedAlpha(isEnabled() ? 1.0f : 0.6f));
-    g.setFont(look::font::label().withHeight(12.2f).boldened());
-    g.drawFittedText(getButtonText(), bounds.reduced(3, 2), juce::Justification::centred, 1, 0.85f);
+    if (flank.plateH <= 0.0f)
+        return;
+    RaisedDeck::paintSideButton(g, flank, kind, getToggleState(), isHovered, isPressed, hasKeyboardFocus(false),
+                                isEnabled());
 }
 
 SwitchedStrip::SwitchedStrip(const juce::String& label, const juce::String& name, Volume usual,
-                             const juce::String& muted, const juce::String& soloed, GlassSign& glassToUse,
-                             VolumeFader::Appearance appearance)
-    : VolumeControl(label, name + " volume", usual, appearance),
-      switchGlass(glassToUse),
+                             const juce::String& muted, const juce::String& soloed, RaisedDeck::ChannelSlot slot)
+    : VolumeControl(label, name + " volume", usual, slot),
       whatMuteDoes("Silences " + muted + "."),
       whatSoloDoes("Only " + soloed + " are heard, and of those only the ones that are not muted.")
 {
@@ -76,9 +66,11 @@ void SwitchedStrip::showSwitches(bool isMuted, bool isSolo)
 
 void SwitchedStrip::paintLight(juce::Graphics& g)
 {
-    for (auto* button : {static_cast<juce::TextButton*>(&mute), static_cast<juce::TextButton*>(&solo)})
-        if (button->isVisible() && button->getToggleState())
-            switchGlass.paintLightAround(g, look::drawnPart(*button) + button->getPosition(), button->getAlpha());
+    const auto flank = flankInStrip();
+    if (mute.isVisible() && mute.getToggleState())
+        RaisedDeck::paintSideButtonGlow(g, flank, RaisedDeck::SideButtonKind::mute, mute.getAlpha());
+    if (solo.isVisible() && solo.getToggleState())
+        RaisedDeck::paintSideButtonGlow(g, flank, RaisedDeck::SideButtonKind::solo, solo.getAlpha());
 }
 
 void SwitchedStrip::showSwitchesInNote(bool isMuteInNoteNow, bool isSoloInNoteNow)
@@ -102,30 +94,43 @@ void SwitchedStrip::describeSwitches()
 void SwitchedStrip::paintOverChildren(juce::Graphics& g)
 {
     VolumeControl::paintOverChildren(g);
+    const auto flank = flankInStrip();
     if (isMuteInNote)
-        look::drawInNote(g, look::drawnPart(mute) + mute.getPosition());
+        RaisedDeck::paintSideInNoteOutline(g, flank, RaisedDeck::muteV0Rel, RaisedDeck::muteV1Rel);
     if (isSoloInNote)
-        look::drawInNote(g, look::drawnPart(solo) + solo.getPosition());
+        RaisedDeck::paintSideInNoteOutline(g, flank, RaisedDeck::soloV0Rel, RaisedDeck::soloV1Rel);
 }
 
-// Each button takes all the space around it, because it is drawn narrower than a finger.
+// Each button takes all the flank space around its pocket so a finger can hit it comfortably while the visual glass
+// button aligns sub-pixel accurately inside its hand-painted pocket.
 void SwitchedStrip::resized()
 {
-    placeFader(spaceAboveDeck);
-    auto area = spaceUnderNumber();
-    const auto soloSpace = area.removeFromBottom(area.getHeight() / 2);
-    const auto muteSpace = area;
+    placeFader(spaceAboveDeck, true);
+    const auto flank = flankInStrip();
+    const float hScale = flank.hScale();
+    const int splitX = sideColumnWidth();
+    const int muteTop = number.getBottom();
+    const int soloTop = juce::roundToInt(flank.plateTop + RaisedDeck::muteV1Rel * hScale);
 
-    const auto place = [](juce::TextButton& button, juce::Rectangle<int> space, int bottomMargin) {
-        button.setBounds(space);
-        const int extra = std::max(0, space.getHeight() - look::size::touchTarget);
-        const int bottom = std::min(bottomMargin, extra);
-        const int top = extra - bottom;
-        look::setMargins(button, {top, 0, bottom, besideStrip});
+    mute.setBounds(0, muteTop, splitX, std::max(look::size::touchTarget, soloTop - muteTop));
+    solo.setBounds(0, soloTop, splitX, std::max(look::size::touchTarget, getHeight() - soloTop));
+
+    const auto bindSwitch = [&](GlassSwitch& button, float v0Rel, float v1Rel) {
+        auto localFlank = flank;
+        localFlank.xa -= static_cast<float>(button.getX());
+        localFlank.xb -= static_cast<float>(button.getX());
+        localFlank.plateTop -= static_cast<float>(button.getY());
+        button.setFlank(localFlank);
+
+        const auto band = localFlank.bandBounds(v0Rel, v1Rel).toNearestInt();
+        const int left = juce::jlimit(0, button.getWidth(), band.getX());
+        const int top = juce::jlimit(0, button.getHeight(), band.getY());
+        const int right = juce::jlimit(0, button.getWidth() - left, button.getWidth() - band.getRight());
+        const int bottom = juce::jlimit(0, button.getHeight() - top, button.getHeight() - band.getBottom());
+        look::setMargins(button, {top, left, bottom, right});
     };
-    // Leaves 7u below the % box, 6u between MUTE and SOLO, and 1u above the hole bottom.
-    place(mute, muteSpace, 2);
-    place(solo, soloSpace, 4);
+    bindSwitch(mute, RaisedDeck::muteV0Rel, RaisedDeck::muteV1Rel);
+    bindSwitch(solo, RaisedDeck::soloV0Rel, RaisedDeck::soloV1Rel);
 }
 
 } // namespace iconsequence::mixer

@@ -181,7 +181,7 @@ TEST_CASE("when an armed note has no room for another change, nothing of four tr
         CHECK(ear.message.contains("200 changes at most"));
         CHECK(rig.app.editor.song() == before);
         CHECK(rig.fader("Tracks 5-8").volume() == Volume{100});
-        CHECK(rig.number("Tracks 5-8").getText() == "100%");
+        CHECK(rig.number("Tracks 5-8").getText() == "100");
         CHECK_FALSE(rig.button("Tracks 5-8", "mute").getToggleState());
         CHECK_FALSE(rig.button("Tracks 5-8", "solo").getToggleState());
     }
@@ -224,11 +224,11 @@ TEST_CASE("each four tracks have their strip right behind them, and all strips a
         CAPTURE(name);
         auto& digits = rig.number(name);
         const auto room = digits.getBorderSize().subtractedFrom(digits.getLocalBounds()).getWidth();
-        CHECK(widthOf(digits.getFont(), "100%") <= room);
+        CHECK(widthOf(digits.getFont(), "100") <= room);
         for (const juce::String word : {"mute", "solo"}) {
             constexpr int besideWord = 4;
             const auto button = look::drawnPart(rig.button(name, word));
-            CHECK(widthOf(look::font::label(), word.toUpperCase()) <= button.getWidth() - besideWord);
+            CHECK(widthOf(look::font::label(), word.substring(0, 1).toUpperCase()) <= button.getWidth() - besideWord);
         }
     }
     constexpr int lineOfOutline = 2, widthOfNumber = 29;
@@ -246,7 +246,9 @@ TEST_CASE("an outline runs around each four tracks, and behind their strip it is
     const auto check = [&](int top) {
         CAPTURE(top);
         const auto picture = drawn(rig.board());
-        const int bottom = picture.getHeight(), halfway = (top + bottom) / 2;
+        const int bottom = picture.getHeight();
+        // Sample above the raised fader deck (and above FX 1's red glow when a large view is open).
+        const int upperMid = top == 0 ? 110 : top + 10;
         const auto isOutline = [&](int x, int y) { return picture.getPixelAt(x, y) == look::colour::groupOutline; };
         for (int row = 0; row < rowCount; ++row) {
             CAPTURE(row);
@@ -255,48 +257,48 @@ TEST_CASE("an outline runs around each four tracks, and behind their strip it is
             };
             const auto group = stripOf(rig, groupNames[row]).getBounds();
             const int left = trackAt(1).getX();
-            CHECK_FALSE(isOutline(left - 3, halfway));
-            CHECK(isOutline(left - 1, halfway));
+            CHECK_FALSE(isOutline(left - 3, upperMid));
+            CHECK(isOutline(left - 1, upperMid));
             for (int place = 1; place <= tracksInPattern; ++place) {
                 CAPTURE(place);
                 const auto track = trackAt(place);
-                CHECK_FALSE(isOutline(track.getX(), halfway));
-                CHECK_FALSE(isOutline(track.getRight() - 1, halfway));
-                for (const int y : {top, bottom - 1})
-                    CHECK(isOutline(track.getCentreX(), y));
-                for (const int y : {top + 2, bottom - 3})
-                    CHECK_FALSE(isOutline(track.getX() + 10, y));
+                CHECK_FALSE(isOutline(track.getX(), upperMid));
+                CHECK_FALSE(isOutline(track.getRight() - 1, upperMid));
+                CHECK(isOutline(track.getCentreX(), top));
+                CHECK_FALSE(isOutline(track.getX() + 10, top + 2));
+                // Hand-painted light-gray encapsulating rim runs along the bottom under all 4 tracks.
+                CHECK(picture.getPixelAt(track.getCentreX(), bottom - 1).getBrightness() > 0.25f);
             }
             for (const int x : {group.getX(), group.getRight() - 1})
-                CHECK(isOutline(x, halfway));
-            for (const int y : {top, top + 2, bottom - 3, bottom - 1})
+                CHECK(isOutline(x, upperMid));
+            for (const int y : {top, top + 2})
                 CHECK(isOutline(group.getX() + 10, y));
-            CHECK_FALSE(isOutline(group.getRight(), halfway));
+            CHECK_FALSE(isOutline(group.getRight(), upperMid));
         }
         const auto master = stripOf(rig, "Master").getBounds();
         for (const int x : {master.getX(), master.getRight() - 1})
-            CHECK_FALSE(isOutline(x, halfway));
+            CHECK_FALSE(isOutline(x, upperMid));
     };
     check(0);
     click(*rig.panel, "Edit FX 1");
     check(mixer::TrackStrip::aboveOnlySend);
 }
 
-TEST_CASE("a lit MUTE on a track and on four tracks lights up warm bone-white studio glass, and dark black when off")
+TEST_CASE("a lit MUTE on a track and on four tracks lights up glowing indigo frosted glass, and dark black when off")
 {
     AppLook look;
     MixerRig rig;
     const juce::StringArray muted{"Track 2", "Tracks 5-8"};
     const auto fillOf = [&](const juce::Image& picture, const juce::String& strip) {
         auto& mute = rig.button(strip, "mute");
-        const auto insideEdge = look::drawnPart(mute).getTopLeft().translated(6, 6);
+        const auto insideEdge = look::drawnPart(mute).getTopLeft().translated(6, 8);
         const auto place = rig.board().getLocalPoint(&mute, insideEdge);
         return picture.getPixelAt(place.x, place.y);
     };
     const auto before = drawn(rig.board());
     for (const auto& strip : muted) {
         const auto off = fillOf(before, strip);
-        CHECK(off.getBrightness() < 0.15f);
+        CHECK(off.getBrightness() < 0.18f);
     }
     for (const auto& strip : muted)
         click(rig.board(), strip + " mute");
@@ -304,8 +306,8 @@ TEST_CASE("a lit MUTE on a track and on four tracks lights up warm bone-white st
     const auto after = drawn(rig.board());
     for (const auto& strip : muted) {
         const auto lit = fillOf(after, strip);
-        CHECK(lit.getBrightness() > 0.75f);
-        CHECK(lit.getRed() >= lit.getBlue());
+        CHECK(lit.getBlue() > 160);
+        CHECK(lit.getBlue() > lit.getRed() + 80);
     }
 }
 
@@ -317,10 +319,10 @@ TEST_CASE("a finger hits MUTE and SOLO also in the gaps around them")
         auto& strip = stripOf(rig, name);
         auto &mute = rig.button(name, "mute"), &solo = rig.button(name, "solo");
         const auto drawn = look::drawnPart(solo) + solo.getPosition();
-        CHECK(strip.getComponentAt(strip.getWidth() - 1, drawn.getY()) == &solo);
+        CHECK(strip.getComponentAt(0, drawn.getY()) == &solo);
         CHECK(strip.getComponentAt(drawn.getX(), drawn.getY() - 2) == &solo);
         CHECK(strip.getComponentAt(drawn.getX(), rig.number(name).getBottom()) == &mute);
-        CHECK(strip.getComponentAt(drawn.getX() - 1, drawn.getY()) == &rig.fader(name));
+        CHECK(strip.getComponentAt(solo.getRight(), drawn.getY()) == &rig.fader(name));
     }
 }
 
