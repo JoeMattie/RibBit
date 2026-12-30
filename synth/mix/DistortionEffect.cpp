@@ -329,4 +329,14 @@ std::uint32_t DistortionEffect::bumperHits(std::size_t track) const
     return balls.at(track).trajectory.bumperHits;
 }
 
+std::uint32_t DistortionEffect::totalBumperHits() const
+{
+    if (!isAnyUsed())
+        return 0;
+    std::uint32_t sum = 0;
+    for (const PinballLane& lane : balls)
+        sum += lane.trajectory.bumperHits;
+    return sum;
+}
+
 } // namespace iconsequence

@@ -198,6 +198,8 @@ public:
     void showRoundsTo(WatchedRounds& watched) { watchedRounds = &watched; }
     /// And for how far each band of each EQ is reacting to its Threshold.
     void showEqsTo(WatchedEqs& watched) { watchedEqs = &watched; }
+    /// And for Shoot-mode bumper hits of each Distortion pedal.
+    void showBumperHitsTo(WatchedBumperHits& watched) { watchedBumperHits = &watched; }
 
     /// Replaces what is in `out`, which may be of any length.
     /// `times` learns when each step plays. `lastCommand` is the number of the last command from add().
@@ -313,6 +315,7 @@ private:
     WatchedSends* watchedSends = nullptr;
     WatchedRounds* watchedRounds = nullptr;
     WatchedEqs* watchedEqs = nullptr;
+    WatchedBumperHits* watchedBumperHits = nullptr;
     HeardSettings heard; ///< Only for a song with automation.
     std::uint32_t stepSeen = 0; ///< As Sequencer::stepsStarted() counts.
     int framesInStep = 0; ///< Since the step began that plays now. 0 while nothing plays.

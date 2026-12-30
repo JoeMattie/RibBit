@@ -91,6 +91,12 @@ void letThroughOnScreen(EffectRack::Passage& passage,
         onScreen.reverbs->show(number, loudestOfAmp / fullLevel, loudestOfAmp / fullLevel);
     if (onScreen.eqs != nullptr)
         onScreen.eqs->show(number, eqReaction);
+    if (onScreen.bumperHits != nullptr) {
+        const auto* dist = std::holds_alternative<HeardDistortion>(effect) && isSwitchedOn(effect)
+            ? passage.distortion.get()
+            : nullptr;
+        onScreen.bumperHits->show(number, dist != nullptr ? dist->totalBumperHits() : 0);
+    }
 }
 
 /// How many samples late the sound comes out of this effect on Send.

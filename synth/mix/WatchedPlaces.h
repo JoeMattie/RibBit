@@ -7,6 +7,7 @@
 #include <array>
 #include <atomic>
 #include <cstddef>
+#include <cstdint>
 
 namespace iconsequence {
 
@@ -123,6 +124,24 @@ public:
 
 private:
     std::array<WatchedPlaces, Eq::bandCount> bands;
+};
+
+/// Monotonic Shoot-mode bumper-hit count per effect place, as counted in Racks.h. 0 where no Distortion is active.
+using BumperHitsOfPlaces = std::array<std::uint32_t, allEffectPlaceCount>;
+
+/// Lock-free counter mirror for Distortion Shoot-mode bumper flashes.
+class WatchedBumperHits {
+public:
+    void watch(bool areOnScreen);
+    bool areWatched() const { return onScreen.load(std::memory_order_relaxed); }
+    BumperHitsOfPlaces look() const;
+
+    void show(std::size_t place, std::uint32_t totalHits);
+    void clear();
+
+private:
+    std::array<std::atomic<std::uint32_t>, allEffectPlaceCount> places{};
+    std::atomic<bool> onScreen{false};
 };
 
 } // namespace iconsequence
