@@ -7,6 +7,7 @@ namespace iconsequence {
 static_assert(std::atomic<float>::is_always_lock_free);
 static_assert(std::atomic<bool>::is_always_lock_free);
 static_assert(std::atomic<std::uint32_t>::is_always_lock_free);
+static_assert(std::atomic<std::int32_t>::is_always_lock_free);
 
 void WatchedPlaces::watch(bool areOnScreen)
 {
@@ -164,6 +165,40 @@ void WatchedBumperHits::clear()
 {
     for (std::atomic<std::uint32_t>& place : places)
         place.store(0, std::memory_order_relaxed);
+}
+
+WatchedTremoloSteps::WatchedTremoloSteps()
+{
+    clear();
+}
+
+void WatchedTremoloSteps::watch(bool areOnScreen)
+{
+    if (areOnScreen == areWatched())
+        return;
+    clear();
+    onScreen.store(areOnScreen, std::memory_order_relaxed);
+}
+
+TremoloStepsOfPlaces WatchedTremoloSteps::look() const
+{
+    TremoloStepsOfPlaces result;
+    result.fill(tremoloStepInactive);
+    if (areWatched())
+        std::ranges::transform(places, result.begin(),
+            [](const std::atomic<std::int32_t>& place) { return place.load(std::memory_order_relaxed); });
+    return result;
+}
+
+void WatchedTremoloSteps::show(std::size_t place, std::int32_t step)
+{
+    places[place].store(step, std::memory_order_relaxed);
+}
+
+void WatchedTremoloSteps::clear()
+{
+    for (std::atomic<std::int32_t>& place : places)
+        place.store(tremoloStepInactive, std::memory_order_relaxed);
 }
 
 } // namespace iconsequence
