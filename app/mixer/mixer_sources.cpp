@@ -10,6 +10,7 @@
 #include "EffectControls.cpp"
 #include "EffectDefaults.cpp"
 #include "EffectDrag.cpp"
+#include "EffectMixBox.cpp"
 #include "EffectNames.cpp"
 #include "EffectPresetList.cpp"
 #include "EffectPresets.cpp"

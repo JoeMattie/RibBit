@@ -1,0 +1,342 @@
+// The Mix box in the row above effects on 4-track strips and Master.
+
+#include "EffectBarPage.h"
+
+#include "../OtherSkin.h"
+#include "../TimeGoesBy.h"
+#include "core/edit/AutomationCommands.h"
+#include "core/edit/SlotCommands.h"
+#include "look/Skins.h"
+#include "mixer/EffectBar.h"
+#include "mixer/EffectMixBox.h"
+
+using namespace iconsequence;
+using namespace iconsequence::test;
+
+namespace {
+
+struct MixPage : BarPage {
+    mixer::EffectBar& bar()
+    {
+        const auto bars = all<mixer::EffectBar>();
+        REQUIRE(bars.size() == 1);
+        return *bars.front();
+    }
+    mixer::EffectMixBox& mixBox() { return bar().mixBox(); }
+    mixer::GoalButton& goalBox() { return bar().goalButton(); }
+
+    void showPlace(int place, const Effect& effect)
+    {
+        putAt(place, effect);
+        const auto* kind = mixer::kindOf(effect);
+        const juce::String buttonTitle = kind != nullptr
+                                             ? "Show " + mixer::nameOfPlace(place) + " " + mixer::bothNamesOf(*kind)
+                                             : "Add an effect to " + mixer::nameOfPlace(place);
+        if (kind != nullptr) {
+            find(page, buttonTitle).onClick();
+            settle();
+        }
+    }
+
+    void savePicture(const juce::String& name, int width, int height)
+    {
+        const auto folder = juce::SystemStats::getEnvironmentVariable("ICONSEQUENCE_PICTURES", {});
+        if (folder.isEmpty())
+            return;
+        page.setSize(width, height);
+        settle();
+        const auto image = page.createComponentSnapshot(page.getLocalBounds(), true, 1.0f);
+        const auto file = juce::File{folder}.getChildFile(name + ".png");
+        file.deleteFile();
+        juce::FileOutputStream stream{file};
+        REQUIRE(stream.openedOk());
+        REQUIRE(juce::PNGImageFormat{}.writeImageToStream(image, stream));
+    }
+};
+
+} // namespace
+
+TEST_CASE("strips and Master show active Mix for mixable effects and Shark Bite, and keep Insert greyed for excluded effects")
+{
+    MixPage rig;
+    // FX 1-8 keeps Routing (GoalButton) for every effect, including mixable ones and Compressor.
+    rig.putEffect(2, TrackFilter{});
+    rig.clickAt(rig.card(2), besideControls);
+    CHECK(rig.goalBox().isVisible());
+    CHECK(rig.goalBox().isEnabled());
+    CHECK_FALSE(rig.mixBox().isVisible());
+
+    rig.putEffect(3, Compressor{});
+    rig.clickAt(rig.card(3), besideControls);
+    CHECK(rig.goalBox().isVisible());
+    CHECK_FALSE(rig.mixBox().isVisible());
+
+    // On 4-track strips and Master, all 9 mixable effects and Shark Bite show active Mix box at 100%.
+    const std::array<Effect, 10> activeEffects{TrackFilter{}, Eq{}, Compressor{}, TubeDrive{}, Pumper{}, Gate{},
+        Tremolo{}, Amp{}, Fuzz{}, Crusher{}};
+    for (const int place : {firstPlaceOf(Rack::group1), firstPlaceOf(Rack::group2), firstPlaceOf(Rack::group3),
+             firstPlaceOf(Rack::group4), firstPlaceOf(Rack::master)}) {
+        CAPTURE(place);
+        for (const Effect& effect : activeEffects) {
+            CAPTURE(effect.index());
+            rig.showPlace(place, effect);
+            CHECK(rig.mixBox().isVisible());
+            CHECK_FALSE(rig.goalBox().isVisible());
+            CHECK(rig.mixBox().mix() == 100);
+            CHECK(rig.mixBox().numberBox().getText() == "100%");
+        }
+    }
+
+    // Chick (Maximizer), Lily Echo (Delay), and Deep Ocean (Reverb) stay greyed/disabled "Insert" on strips and Master.
+    for (const int place : {firstPlaceOf(Rack::group1), firstPlaceOf(Rack::master)}) {
+        CAPTURE(place);
+        for (const Effect& excluded : std::array<Effect, 3>{Maximizer{}, Delay{}, Reverb{}}) {
+            CAPTURE(excluded.index());
+            rig.showPlace(place, excluded);
+            CHECK_FALSE(rig.mixBox().isVisible());
+            CHECK(rig.goalBox().isVisible());
+            CHECK_FALSE(rig.goalBox().isEnabled());
+            CHECK(rig.inRowAfter("Routing: ") == "Insert");
+        }
+        rig.showPlace(place, Maximizer{});
+        CHECK(rig.goalBox().getTooltip().contains("Ceiling"));
+        rig.showPlace(place, Delay{});
+        CHECK(rig.goalBox().getTooltip().contains("Volume"));
+        rig.showPlace(place, Reverb{});
+        CHECK(rig.goalBox().getTooltip().contains("Volume"));
+    }
+}
+
+TEST_CASE("row Mix supports vertical drag, click-to-type, 1% mouse wheel, Escape cancel, and Undo/Redo")
+{
+    MixPage rig;
+    const int place = firstPlaceOf(Rack::group1);
+    rig.showPlace(place, TrackFilter{});
+    auto& box = rig.mixBox();
+    auto& number = box.numberBox();
+    const auto mixNow = [&] { return std::get<TrackFilter>(effectAt(rig.app.editor.song(), place)).mix.value(); };
+
+    // Mouse wheel steps by exactly 1% per notch (never double-delivered).
+    const auto center = number.getLocalBounds().toFloat().getCentre();
+    rig.window.turnWheelAt(number, center, {0, -FaderMouse::oneNotch, false, false, false}, rig.time += 1000);
+    rig.settle();
+    CHECK(mixNow() == 99);
+    CHECK(box.mix() == 99);
+    CHECK(number.getText() == "99%");
+    rig.window.turnWheelAt(number, center, {0, -FaderMouse::oneNotch, false, false, false}, rig.time += 100);
+    rig.settle();
+    CHECK(mixNow() == 98);
+
+    // Pause so wheel becomes its own Undo step.
+    letTimeGoBy(mixer::VolumeControl::pauseMilliseconds + 100);
+    rig.settle();
+
+    // Vertical drag down lowers Mix cleanly as a single Undo step, and dragging past the bottom reaches 0%.
+    rig.window.pressAt(number, center, rig.time += 1000);
+    rig.window.dragTo(number, center.translated(0.0f, 80.0f), rig.time += 100);
+    rig.settle();
+    const int midDrag = mixNow();
+    CHECK(midDrag < 98);
+    CHECK(midDrag > 0);
+    rig.window.dragTo(number, center.translated(0.0f, 300.0f), rig.time += 100);
+    rig.window.releaseAt(number, center.translated(0.0f, 300.0f), rig.time += 100);
+    rig.settle();
+    CHECK(mixNow() == 0);
+    CHECK(number.getText() == "0%");
+
+    // One Undo takes the whole drag back to 98%.
+    rig.workspace.undo();
+    rig.settle();
+    CHECK(mixNow() == 98);
+    CHECK(box.mix() == 98);
+    rig.workspace.redo();
+    rig.settle();
+    CHECK(mixNow() == 0);
+
+    // Escape while dragging cancels and restores prior value without leaving a new Undo step.
+    rig.window.pressAt(number, center, rig.time += 1000);
+    rig.window.dragTo(number, center.translated(0.0f, -100.0f), rig.time += 100);
+    rig.settle();
+    REQUIRE(mixNow() > 0);
+    rig.type(juce::KeyPress::escapeKey);
+    rig.window.releaseAt(number, center.translated(0.0f, -100.0f), rig.time += 100);
+    rig.settle();
+    CHECK(mixNow() == 0);
+    CHECK(number.getText() == "0%");
+
+    // Click-to-type accepts digits, clamps >100, ignores wheel while editing, and Escape cancels typing.
+    number.showEditor();
+    auto* editor = number.getCurrentTextEditor();
+    REQUIRE(editor != nullptr);
+    CHECK(editor->getText() == "0");
+    rig.window.turnWheelAt(number, center, {0, FaderMouse::oneNotch, false, false, false}, rig.time += 1000);
+    CHECK(mixNow() == 0); // Wheel ignored while typing.
+    editor->setText("42", false);
+    number.hideEditor(false);
+    rig.settle();
+    CHECK(mixNow() == 42);
+    CHECK(number.getText() == "42%");
+
+    // Escape while typing discards the edit.
+    number.showEditor();
+    editor = number.getCurrentTextEditor();
+    REQUIRE(editor != nullptr);
+    editor->setText("77", false);
+    number.hideEditor(true);
+    rig.settle();
+    CHECK(mixNow() == 42);
+    CHECK(number.getText() == "42%");
+
+    // Typing >100 clamps to 100%.
+    number.setText("250", juce::sendNotificationSync);
+    rig.settle();
+    CHECK(mixNow() == 100);
+    CHECK(number.getText() == "100%");
+}
+
+TEST_CASE("Shark Bite row Mix and pedal Mix slider stay two-way synced, including automation note highlighting")
+{
+    MixPage rig;
+    const int place = firstPlaceOf(Rack::master);
+    rig.showPlace(place, Compressor{});
+    auto& rowMix = rig.mixBox();
+    auto& pedalMix = rig.slider("Master 1 Compressor Mix");
+    const auto compMix = [&] { return std::get<Compressor>(effectAt(rig.app.editor.song(), place)).mix.value(); };
+
+    // Row box -> pedal slider.
+    rowMix.numberBox().setText("35", juce::sendNotificationSync);
+    rig.settle();
+    CHECK(compMix() == 35);
+    CHECK(rowMix.mix() == 35);
+    CHECK(pedalMix.amount() == 35);
+
+    // Pedal slider -> row box.
+    pedalMix.setValue(72, juce::sendNotificationSync);
+    rig.settle();
+    CHECK(compMix() == 72);
+    CHECK(rowMix.mix() == 72);
+    CHECK(rowMix.numberBox().getText() == "72%");
+
+    // Armed automation note highlights BOTH purple and right-click on row Mix takes it out of the note.
+    rig.workspace.showSide(PatternSide::automation);
+    rig.workspace.putAutomationNote({0, 0});
+    rig.workspace.setArmed(true);
+    rig.settle();
+    rowMix.numberBox().setText("50", juce::sendNotificationSync);
+    rig.settle();
+    const auto name = ControlName::from("master.effect.1.compressor.mix").value();
+    CHECK(rig.workspace.valueInNote(name) == ControlValue{50.0});
+    CHECK(rowMix.isInNote());
+    CHECK(pedalMix.isInNote());
+    CHECK(compMix() == 72); // Song's base setting stays untouched while armed.
+
+    CHECK(rowMix.onRightClick());
+    rig.settle();
+    CHECK_FALSE(rig.workspace.valueInNote(name).has_value());
+    CHECK_FALSE(rowMix.isInNote());
+    CHECK_FALSE(pedalMix.isInNote());
+}
+
+TEST_CASE("row Mix works with automation notes and A/B two-song swap and copy")
+{
+    MixPage rig;
+    const int stripPlace = firstPlaceOf(Rack::group1);
+    const int masterPlace = firstPlaceOf(Rack::master);
+    rig.showPlace(stripPlace, TubeDrive{});
+    rig.showPlace(masterPlace, TrackFilter{});
+    rig.mixBox().numberBox().setText("45", juce::sendNotificationSync);
+    rig.settle();
+    REQUIRE(std::get<TrackFilter>(effectAt(rig.app.editor.song(), masterPlace)).mix.value() == 45);
+
+    // Record a Mix automation note in Song A.
+    rig.workspace.showSide(PatternSide::automation);
+    rig.workspace.putAutomationNote({0, 0});
+    rig.workspace.setArmed(true);
+    rig.settle();
+    rig.mixBox().numberBox().setText("20", juce::sendNotificationSync);
+    rig.settle();
+    rig.workspace.setArmed(false);
+    rig.settle();
+    const auto mixControl = ControlName::from("master.effect.1.filter.mix").value();
+    REQUIRE(rig.workspace.valueInNote(mixControl) == ControlValue{20.0});
+    CHECK(rig.mixBox().isInNote());
+    CHECK(rig.mixBox().mix() == 20);
+
+    // Copy Song A to Song B (A/B workflow), swap to B, edit B's Mix independently, and swap back to A.
+    SongAside songB;
+    REQUIRE(rig.workspace.openAside(songB, rig.app.editor.song()).ok());
+    rig.workspace.swapSong(songB);
+    rig.settle();
+    rig.showPlace(masterPlace, effectAt(rig.app.editor.song(), masterPlace));
+    CHECK(std::get<TrackFilter>(effectAt(rig.app.editor.song(), masterPlace)).mix.value() == 45);
+    rig.workspace.tapSlot({0, 1}); // Un-select the automation note so we edit Song B base Mix.
+    rig.settle();
+    rig.mixBox().numberBox().setText("80", juce::sendNotificationSync);
+    rig.settle();
+    CHECK(std::get<TrackFilter>(effectAt(rig.app.editor.song(), masterPlace)).mix.value() == 80);
+
+    // Swap back to Song A: Song A keeps its own Mix (45%) and its Mix automation note (20%).
+    rig.workspace.swapSong(songB);
+    rig.settle();
+    find(rig.page, "Show Master 1 Hot Toad (Filter)").onClick();
+    rig.workspace.showSide(PatternSide::automation);
+    rig.workspace.tapSlot({0, 0});
+    rig.settle();
+    CHECK(std::get<TrackFilter>(effectAt(rig.app.editor.song(), masterPlace)).mix.value() == 45);
+    CHECK(rig.app.editor.song().patterns[0].automation.at({0, 0}).changes.at("master.effect.1.filter.mix") ==
+          ControlValue{20.0});
+    CHECK(rig.workspace.valueInNote(mixControl) == ControlValue{20.0});
+    CHECK(rig.mixBox().isInNote());
+    CHECK(rig.mixBox().mix() == 20);
+
+    // Copy pattern with Mix automation note from Song A to Song B.
+    const auto placesCopied = copyPlaces(rig.app.editor.song(), 0, 1);
+    rig.workspace.swapSong(songB);
+    rig.settle();
+    REQUIRE(rig.workspace.change(pasteAsCopies(placesCopied, 1)));
+    rig.settle();
+    const PatternId pastedId = rig.app.editor.song().order.at(1).at(0).value();
+    const auto& pastedAuto = rig.app.editor.song().findPattern(pastedId)->automation;
+    REQUIRE(pastedAuto.contains({0, 0}));
+    CHECK(pastedAuto.at({0, 0}).changes.at("master.effect.1.filter.mix") == ControlValue{20.0});
+}
+
+TEST_CASE("render Mixer screenshots with row Mix box on strips and Master at 1280x800 and 960x600")
+{
+    if (juce::SystemStats::getEnvironmentVariable("ICONSEQUENCE_PICTURES", {}).isEmpty())
+        return;
+
+    const auto capture = [](const juce::String& skinPrefix, const look::Skin& skin) {
+        look::AppLookAndFeel appLook;
+        juce::LookAndFeel::setDefaultLookAndFeel(&appLook);
+        const struct ResetLook {
+            ~ResetLook() { juce::LookAndFeel::setDefaultLookAndFeel(nullptr); }
+        } resetLook;
+        SkinForATest useSkin{skin};
+        MixPage rig;
+        rig.putAt(firstPlaceOf(Rack::group1), TubeDrive{.drive = TubeDriveAmount{65}, .mix = EffectMix{50}});
+        rig.putAt(firstPlaceOf(Rack::group1) + 1, TrackFilter{.cutoff = Cutoff{1200}, .mix = EffectMix{35}});
+        rig.putAt(firstPlaceOf(Rack::master), Compressor{.threshold = CompressorThreshold{-20}, .mix = CompressorMix{60}});
+        rig.putAt(firstPlaceOf(Rack::master) + 1, Maximizer{});
+        rig.putAt(firstPlaceOf(Rack::master) + 2, Crusher{.bits = CrusherBits{8}, .mix = EffectMix{40}});
+
+        // 1. Strip 1-4 active Mix box at 50%.
+        rig.showPlace(firstPlaceOf(Rack::group1), effectAt(rig.app.editor.song(), firstPlaceOf(Rack::group1)));
+        rig.savePicture(skinPrefix + "-strip-mix-1280x800", 1280, 800);
+        rig.savePicture(skinPrefix + "-strip-mix-960x600", 960, 600);
+
+        // 2. Master Shark Bite synced at 60%.
+        rig.showPlace(firstPlaceOf(Rack::master), effectAt(rig.app.editor.song(), firstPlaceOf(Rack::master)));
+        rig.savePicture(skinPrefix + "-master-shark-1280x800", 1280, 800);
+        rig.savePicture(skinPrefix + "-master-shark-960x600", 960, 600);
+
+        // 3. Master Chick (Maximizer) excluded — greyed Insert.
+        rig.showPlace(firstPlaceOf(Rack::master) + 1, effectAt(rig.app.editor.song(), firstPlaceOf(Rack::master) + 1));
+        rig.savePicture(skinPrefix + "-master-chick-1280x800", 1280, 800);
+    };
+
+    capture("dark", look::readyMadeSkins().front().skin);
+    const auto* daylightSkin = look::readyMadeSkin("Daylight");
+    REQUIRE(daylightSkin != nullptr);
+    capture("daylight", daylightSkin->skin);
+}

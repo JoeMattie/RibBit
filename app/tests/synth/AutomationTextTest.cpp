@@ -590,3 +590,19 @@ TEST_CASE("a note says when a setting of a crusher changes nothing at 48 kHz or 
     song.effects[0] = Crusher{};
     CHECK(lineOf({{"effect.1.crusher.jitter", 40.0}}) == "FX 1 Crusher, Jitter: 40%");
 }
+
+TEST_CASE("row Mix automation notes format as Mix with percent and no spurious remark")
+{
+    Song song;
+    song.trackGroups[1].effects[0] = TubeDrive{};
+    song.masterEffects[0] = TrackFilter{};
+    song.masterEffects[1] = Crusher{};
+    CHECK(linesOf({{"group.2.effect.1.tube_drive.mix", 35.0}}, song) == "Tracks 5-8 FX 1 Tube drive, Mix = 35%");
+    CHECK(linesOf({{"master.effect.1.filter.mix", 50.0}}, song) == "Master 1 Filter, Mix = 50%");
+    CHECK(linesOf({{"master.effect.2.crusher.mix", 0.0}}, song) == "Master 2 Crusher, Mix = 0%");
+    CHECK(shortTextOf({{"master.effect.1.filter.mix", 50.0}}) == "Mix");
+    CHECK(shortTextOf({{"group.2.effect.1.tube_drive.mix", 35.0}}) == "Mix");
+    CHECK(inOneLine(textOf({{"master.effect.1.filter.mix", 50.0}}, song).front()) == "Master 1 Filter, Mix: 50%");
+    CHECK(inOneLine(textOf({{"group.2.effect.1.tube_drive.mix", 35.0}}, song).front()) ==
+          "Tracks 5-8 FX 1 Tube drive, Mix: 35%");
+}
