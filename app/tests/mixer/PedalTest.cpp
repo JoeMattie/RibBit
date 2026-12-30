@@ -712,7 +712,7 @@ TEST_CASE("the name of a pedal is whole, stays bright while the pedal is off, an
         juce::Rectangle<float> place;
     };
     for (const auto& pedal :
-         {Named{Compressor{}, Compressor{.isOn = false}, {344.75f, 110, 90.5f, 22}},
+         {Named{Compressor{}, Compressor{.isOn = false}, {359.75f, 110, 90.5f, 22}},
           Named{Reverb{}, Reverb{.isOn = false}, {407.75f, 121.25f, 122.5f, 17.5f}},
           Named{Maximizer{}, Maximizer{.isOn = false}, {183.5f, 109.5f, 81, 17.5f}},
           Named{Fuzz{}, Fuzz{.isOn = false}, {220.75f, 99, 98.5f, 12}},
@@ -1505,23 +1505,52 @@ TEST_CASE("the tooltip of Sidechain explains it in one line, so that it does not
     CHECK(heightOf(explanation) == heightOf("Sidechain"));
 }
 
-TEST_CASE("Mix and Sidechain stand in the last two slots of the compressor, and the cross to the right of them")
+TEST_CASE("Bass cut stands in the eighth slot of the compressor, Auto Gain beside Edit, and the cross to the right")
 {
     SharkRig rig;
-    CHECK(rig.card().getWidth() == 664);
+    CHECK(rig.card().getWidth() == 700);
     constexpr float below = 65.43f, above = 17.94f;
     const auto stands = [&](const char* name, juce::Point<float> place) {
         CAPTURE(name);
         CHECK(rig.slider(name).capOnPedal().getDistanceFrom(place) < 0.01f);
     };
-    stands("Gain", {484, below});
-    stands("Mix", {544, above});
-    stands("Sidechain", {604, below});
-    rig.set(Compressor{.mix = CompressorMix{0}, .sidechain = CompressorSidechain{16}});
-    stands("Mix", {544, below});
-    stands("Sidechain", {604, above});
-    for (const char* name : {"Mix", "Sidechain"})
+    stands("Gain", {469, below});
+    stands("Mix", {526, above});
+    stands("Sidechain", {583, below});
+    stands("Bass cut", {640, below});
+    CHECK(rig.slider("Bass cut").getTextFromValue(rig.slider("Bass cut").getValue()) == "Off");
+    rig.set(Compressor{
+        .mix = CompressorMix{0}, .sidechain = CompressorSidechain{16}, .bassCut = CompressorBassCut{500}});
+    stands("Mix", {526, below});
+    stands("Sidechain", {583, above});
+    stands("Bass cut", {640, above});
+    CHECK(rig.slider("Bass cut").getTextFromValue(rig.slider("Bass cut").getValue()) == "500 Hz");
+    for (const char* name : {"Mix", "Sidechain", "Bass cut"})
         CHECK(rig.slider(name).getRight() <= test::find(*rig.panel, "Remove FX 1").getX());
+
+    auto& autoGain = test::find(*rig.panel, "FX 1 Compressor Auto Gain");
+    auto& edit = test::find(*rig.panel, "Edit FX 1");
+    CHECK(autoGain.getRight() < edit.getX());
+    CHECK_FALSE(autoGain.getToggleState());
+    const auto face = rig.design->buttons.front().face;
+    const auto pixel = [&] {
+        return rig.picture({juce::roundToInt(face.getX()) + 4, juce::roundToInt(face.getY()) + 3, 2, 2})
+            .getPixelAt(1, 1);
+    };
+    const auto offColour = pixel();
+    autoGain.onClick();
+    rig.deliverChanges();
+    CHECK(autoGain.getToggleState());
+    CHECK(std::get<Compressor>(rig.app.editor.song().effects[0]).autoGain);
+    const auto onColour = pixel();
+    CHECK(onColour.getRed() > 220);
+    CHECK(onColour.getGreen() > 160);
+    CHECK(onColour.getBlue() < 90);
+    CHECK_FALSE(test::isNear(offColour, onColour));
+    rig.app.workspace.undo();
+    rig.deliverChanges();
+    CHECK_FALSE(autoGain.getToggleState());
+    CHECK_FALSE(std::get<Compressor>(rig.app.editor.song().effects[0]).autoGain);
 }
 
 TEST_CASE("the rings of the radar stand for 3, 6 and 12 dB")
