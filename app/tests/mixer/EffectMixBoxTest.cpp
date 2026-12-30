@@ -459,3 +459,27 @@ TEST_CASE("Final Bell II links strip and Master Mix in both directions and keeps
         CHECK(effectAt(rig.app.editor.song(), place) == Effect{RingMod{.followNotes = true, .mix = RingModMix{35}}});
     }
 }
+
+TEST_CASE("Fry Switch keeps strip and Master row Mix independent across A/B")
+{
+    REQUIRE(mixer::kindOf(Stutter{}) != nullptr);
+    for (const int place : {firstPlaceOf(Rack::group1), firstPlaceOf(Rack::master)}) {
+        MixPage rig;
+        rig.showPlace(place, Stutter{.chop = true});
+        CHECK(rig.mixBox().mix() == 100);
+        rig.mixBox().numberBox().setText("35", juce::sendNotificationSync);
+        rig.settle();
+        CHECK(rig.mixBox().mix() == 35);
+        SongAside other;
+        REQUIRE(rig.workspace.openAside(other, rig.app.editor.song()).ok());
+        rig.workspace.swapSong(other);
+        rig.settle();
+        rig.showPlace(place, effectAt(rig.app.editor.song(), place));
+        rig.mixBox().numberBox().setText("72", juce::sendNotificationSync);
+        rig.settle();
+        CHECK(rig.mixBox().mix() == 72);
+        rig.workspace.swapSong(other);
+        rig.settle();
+        CHECK(effectAt(rig.app.editor.song(), place) == Effect{Stutter{.chop = true, .mix = EffectMix{35}}});
+    }
+}

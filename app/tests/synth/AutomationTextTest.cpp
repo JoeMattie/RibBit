@@ -719,3 +719,16 @@ TEST_CASE("Final Bell II automation names the active frequency and speed modes")
     CHECK(line("frequency_hz", 220.0) == "FX 3 Ring mod, Frequency: 220 Hz (only with Follow notes off)");
     CHECK(line("speed_hz", 0.05) == "FX 3 Ring mod, Speed: 0.05 Hz (only with Sync off)");
 }
+
+TEST_CASE("Fry Switch automation names Hold and shows musical repeat intervals")
+{
+    Song song;
+    song.effects[2] = Stutter{};
+    const auto line = [&](const std::string& key, const ControlValue& value) {
+        return inOneLine(textOf({{"effect.3.stutter." + key, value}}, song).front());
+    };
+    CHECK(line("hold", std::string{"on"}) == "FX 3 Stutter, Hold: On");
+    CHECK(line("length", 0.0) == "FX 3 Stutter, Length: 1/16 step");
+    CHECK(line("every", 6.0) == "FX 3 Stutter, Every: 64 steps");
+    CHECK(line("fade", 20.0) == "FX 3 Stutter, Fade: +20%");
+}

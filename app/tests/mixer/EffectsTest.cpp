@@ -1416,7 +1416,7 @@ TEST_CASE("every setting shows again what it has set")
         Compressor{}, TubeDrive{}, Amp{},                   Fuzz{},        Crusher{},
         Distortion{}, Distortion{.sync = false},            Pumper{},      Pumper{.sync = false},
         Gate{},       Tremolo{},   Tremolo{.sync = false},  Maximizer{},
-        RingMod{},    RingMod{.sync = true, .followNotes = true}};
+        Stutter{},    RingMod{},   RingMod{.sync = true, .followNotes = true}};
     for (const auto& effect : effects) {
         const auto* kind = mixer::kindOf(effect);
         REQUIRE(kind != nullptr);
@@ -1690,4 +1690,27 @@ TEST_CASE("Final Bell II switches Frequency and Speed units and remembers both s
     CHECK(textOf(slider("Speed")) == "2 Hz");
     rig.press(rig.onButton(7));
     CHECK_FALSE(std::get<RingMod>(rig.effect(7)).isOn);
+}
+
+TEST_CASE("Fry Switch sets the six repeat controls, keys and bypass through the mixer")
+{
+    REQUIRE(mixer::kindOf(Stutter{}) != nullptr);
+    EffectsRig rig;
+    rig.add("Fry Switch (Stutter)", 7);
+    REQUIRE(rig.effect(7) == Effect{Stutter{}});
+    const auto slider = [&](const char* name) -> mixer::SliderBox& { return shownOf(rig, 7, name, "Stutter"); };
+    juce::StringArray texts;
+    for (const auto* name : {"Length", "Every", "Chance", "Pitch", "Fade", "Slow down"})
+        texts.add(textOf(slider(name)));
+    CHECK(texts.joinIntoString(", ") == "1/2 step, 16 steps, 100%, 0 st, 0%, 0%");
+    slider("Every").setValue(0, juce::sendNotificationSync);
+    CHECK(textOf(slider("Every")) == "Off");
+    rig.press(test::find(*rig.panel, "FX 7 Stutter Reverse"));
+    rig.press(test::find(*rig.panel, "FX 7 Stutter Chop"));
+    CHECK(std::get<Stutter>(rig.effect(7)).chop);
+    rig.app.workspace.undo();
+    rig.deliverChanges();
+    CHECK(rig.effect(7) == Effect{Stutter{.every = StutterEvery{0}, .reverse = true}});
+    rig.press(rig.onButton(7));
+    CHECK_FALSE(std::get<Stutter>(rig.effect(7)).isOn);
 }

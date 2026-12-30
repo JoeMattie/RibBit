@@ -816,3 +816,22 @@ TEST_CASE("Final Bell II keys and sliders write the active units into an armed n
                                           {"effect.1.ring_mod.direction", std::string{"up"}}});
     rig.checkSettingsStay();
 }
+
+TEST_CASE("Fry Switch writes keys including Hold and a pitch change into an armed note")
+{
+    REQUIRE(mixer::kindOf(Stutter{}) != nullptr);
+    ArmedMixer rig{Stutter{}};
+    for (const auto* key : {"Reverse", "Hold", "Chop"}) {
+        auto& button = find(*rig.panel, juce::String{"FX 1 Stutter "} + key);
+        button.onClick();
+        rig.deliverChanges();
+        CHECK(button.getToggleState());
+    }
+    shownOf(rig, 1, "Pitch", "Stutter").setValue(7, juce::sendNotificationSync);
+    rig.deliverChanges();
+    CHECK(rig.changes() == ControlChanges{{"effect.1.stutter.reverse", std::string{"on"}},
+                                          {"effect.1.stutter.hold", std::string{"on"}},
+                                          {"effect.1.stutter.chop", std::string{"on"}},
+                                          {"effect.1.stutter.pitch", 7.0}});
+    rig.checkSettingsStay();
+}

@@ -841,3 +841,13 @@ TEST_CASE("Final Bell II comes with seven presets including both shift direction
     CHECK(std::get<RingMod>(defaultPreset(RingMod{}, "Shift Up").settings).direction == RingMod::Direction::up);
     CHECK(std::get<RingMod>(defaultPreset(RingMod{}, "Deep Shift Down").settings).direction == RingMod::Direction::down);
 }
+
+TEST_CASE("Fry Switch offers seven presets including a manual trigger and a backwards chop")
+{
+    CHECK(namesFor(Stutter{}).size() == 7);
+    REQUIRE(namesFor(Stutter{}).contains("Manual Hold"));
+    CHECK(std::get<Stutter>(defaultPreset(Stutter{}, "Manual Hold").settings).every == StutterEvery{0});
+    const auto chop = std::get<Stutter>(defaultPreset(Stutter{}, "Reverse Chop").settings);
+    CHECK(chop.reverse);
+    CHECK(chop.chop);
+}
