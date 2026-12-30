@@ -172,6 +172,7 @@ private:
     Fuzz readFuzz(const std::string& part, JsonValue source);
     TinySpeaker readTinySpeaker(const std::string& part, JsonValue source);
     Crusher readCrusher(const std::string& part, JsonValue source);
+    Vinyl readVinyl(const std::string& part, JsonValue source);
     Distortion readDistortion(const std::string& part, JsonValue source);
     RingMod readRingMod(const std::string& part, JsonValue source);
     Chorus readChorus(const std::string& part, JsonValue source);
@@ -505,6 +506,8 @@ Effect SongReader::readEffect(const std::string& part, FieldReader& fields)
         return withSwitch(readTinySpeaker(part, fields.object("settings")));
     if (kind.text() == "crusher")
         return withSwitch(readCrusher(part, fields.object("settings")));
+    if (kind.text() == "vinyl")
+        return withSwitch(readVinyl(part, fields.object("settings")));
     if (kind.text() == "distortion")
         return withSwitch(readDistortion(part, fields.object("settings")));
     if (kind.text() == "ring_mod")
@@ -959,6 +962,23 @@ Crusher SongReader::readCrusher(const std::string& part, JsonValue source)
         crusher.mix = fields.bounded("mix", crusher.mix);
     notes.add(part, fields);
     return crusher;
+}
+
+Vinyl SongReader::readVinyl(const std::string& part, JsonValue source)
+{
+    Vinyl vinyl;
+    if (!source.exists())
+        return vinyl;
+    FieldReader fields(source, {"year", "wear", "crackle", "warp", "noise", "mix", "stop"});
+    vinyl.year = fields.bounded("year", vinyl.year);
+    vinyl.wear = fields.bounded("wear", vinyl.wear);
+    vinyl.crackle = fields.bounded("crackle", vinyl.crackle);
+    vinyl.warp = fields.bounded("warp", vinyl.warp);
+    vinyl.noise = fields.bounded("noise", vinyl.noise);
+    vinyl.mix = fields.bounded("mix", vinyl.mix);
+    vinyl.stop = fields.flag("stop", vinyl.stop);
+    notes.add(part, fields);
+    return vinyl;
 }
 
 Distortion SongReader::readDistortion(const std::string& part, JsonValue source)

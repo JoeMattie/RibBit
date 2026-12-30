@@ -191,7 +191,14 @@ void EffectRack::makeRoomFor(const Song& song)
             places[number].passage.stutter.make(sampleRate, number, trackCount);
             places[number].copies.passage.stutter.make(sampleRate, number, 1);
         }
-        if (std::holds_alternative<Distortion>(song.effects[number])) {
+        if (std::holds_alternative<Vinyl>(song.effects[number])) {
+            if (isOnSend(song, static_cast<int>(number))) {
+                places[number].copies.passage.makeVinyl(sampleRate, 1);
+            } else {
+                places[number].passage.makeVinyl(sampleRate, trackCount);
+                places[number].passageOfSongBefore.makeVinyl(sampleRate, trackCount);
+            }
+        } else if (std::holds_alternative<Distortion>(song.effects[number])) {
             places[number].passage.makeDistortion(sampleRate);
             places[number].passageOfSongBefore.makeDistortion(sampleRate);
             places[number].copies.passage.makeDistortion(sampleRate);
@@ -311,6 +318,8 @@ void EffectRack::Passage::follow(const HeardEffect& wanted, const Amounts& amoun
         followIfWanted<HeardStutter>(*repeat, wanted, amounts, stepFrames);
     if (FlangerEffect* effect = flanger.get())
         followIfWanted<HeardFlanger>(*effect, wanted, amounts, stepFrames);
+    if (auto* record = vinyl.get())
+        followIfWanted<HeardVinyl>(*record, wanted, amounts);
 }
 
 bool EffectRack::Passage::arriveInSilence(bool isQuiet)
@@ -371,6 +380,11 @@ bool EffectRack::Passage::arriveInSilence(bool isQuiet)
             effect->startAfresh();
         arriveIfQuiet(*effect);
     }
+    if (auto* record = vinyl.get()) {
+        isQuiet = isQuiet && record->isSilent();
+        if (isQuiet)
+            record->startAfresh();
+    }
     return isQuiet;
 }
 
@@ -410,6 +424,8 @@ void EffectRack::Passage::letThrough(const TrackBlocks& tracks,
         repeat->letThrough(tracks, place);
     if (FlangerEffect* effect = flanger.get())
         effect->letThrough(tracks, place);
+    if (auto* record = vinyl.get())
+        record->letThrough(tracks);
 }
 
 /// A pumper and a tremolo go by the song or its notes and not by the sound, so their gain stays as it is. A compressor
@@ -437,6 +453,8 @@ void EffectRack::Passage::turnDown(float gain, const std::array<float, rowCount>
         ch->turnDown(gains);
     if (FlangerEffect* effect = flanger.get())
         effect->turnDown(gains);
+    if (auto* record = vinyl.get())
+        record->turnDown(gains);
 }
 
 void EffectRack::Passage::resetInPlace(double rate)
@@ -462,6 +480,8 @@ void EffectRack::Passage::resetInPlace(double rate)
         ch->reset();
     if (FlangerEffect* effect = flanger.get())
         effect->reset();
+    if (auto* record = vinyl.get())
+        record->reset();
 }
 
 void EffectRack::Passage::transferTo(
@@ -500,6 +520,10 @@ void EffectRack::Passage::transferTo(
             prev->copyStateFrom(*active);
     } else if (ChorusEffect* prev = before.chorus.get()) {
         prev->reset();
+    }
+    if (auto* previous = before.vinyl.get()) {
+        if (auto* active = vinyl.get())
+            std::swap(*previous, *active);
     }
     if (FlangerEffect* active = flanger.get(); active != nullptr && (!active->isSilent() || active->isAnyUsed())) {
         if (FlangerEffect* prev = before.flanger.get())

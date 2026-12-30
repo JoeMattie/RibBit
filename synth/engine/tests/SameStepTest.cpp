@@ -88,9 +88,10 @@ void addOtherValues(Changes& all, const std::string& place, const Effect& effect
 {
     for (const EffectControl& control : effectControls())
         if (const auto now = control.valueIn(effect)) {
-            const int middle = (control.lowest + control.highest + 1) / 2;
+            // Turn Chance all the way down so a missed fill never depends on the slot.
+            const int other = control.setting == "chance" ? 0 : (control.lowest + control.highest + 1) / 2;
             all.emplace_back(place + std::string(control.kind) + "." + std::string(control.setting),
-                control.stored(control.words.size() == 2 ? 1 - *now : middle));
+                control.stored(control.words.size() == 2 ? 1 - *now : other));
         }
 }
 
@@ -113,6 +114,7 @@ std::vector<Effect> oneOfEach()
             .treble = AmpTreble{20},
             .volume = AmpVolume{6}},
         Gate{}, Tremolo{}, Fuzz{.tone = FuzzTone{90}, .volume = FuzzVolume{6}}, Crusher{},
+        Vinyl{},
         Distortion{.gain = DistortionGain{80},
             .bass = DistortionBass{20},
             .treble = DistortionTreble{20},
@@ -124,6 +126,12 @@ std::vector<Effect> oneOfEach()
             .sync = true,
             .steps = DistortionSteps{4},
             .speed = DistortionSpeed{35}},
+        Stutter{.length = StutterLength{7},
+            .every = StutterEvery{2},
+            .pitch = StutterPitch{3},
+            .fade = StutterFade{-40},
+            .slowDown = StutterSlow{20},
+            .mix = EffectMix{80}},
         RingMod{.frequency = RingModFrequency{300},
             .transpose = RingModTranspose{5},
             .wave = RingModWave{25},
@@ -155,7 +163,7 @@ std::vector<Effect> oneOfEach()
 }
 
 /// Changes one after the other on the step of a note, and says how many are heard. Each has to sound as if the song had
-/// been like that from the start.
+/// been like that from the start, except for switches that start a brake or capture a slice.
 int heardOnStepOfNote(Song song, const Changes& all)
 {
     song.patterns[0].at({0, 9}) = Note{.pitch = Pitch{45}};
@@ -167,7 +175,17 @@ int heardOnStepOfNote(Song song, const Changes& all)
         Song automated = song;
         automated.patterns[0].automation[{1, 9}].changes = {{name, value}};
         const std::vector<float> sound = played(automated, frames);
-        CHECK(isSame(sound, played(always(song, {{name, value}}), frames)));
+        const Song changed = always(song, {{name, value}});
+        if (name.ends_with(".vinyl.stop") || name.ends_with(".stutter.hold")) {
+            // Starting earlier would have finished braking or captured a different slice.
+            Recorder live;
+            live.player->play({0, 0});
+            live.record(*playable(song), 9 * framesInStep);
+            live.record(*playable(changed), 5 * framesInStep);
+            CHECK(isSame(sound, live.sound));
+        } else {
+            CHECK(isSame(sound, played(changed, frames)));
+        }
         heard += sound == unchanged ? 0 : 1;
     }
     return heard;
