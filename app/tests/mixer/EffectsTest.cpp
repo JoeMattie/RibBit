@@ -1416,7 +1416,7 @@ TEST_CASE("every setting shows again what it has set")
         Compressor{}, TubeDrive{}, Amp{},                   Fuzz{},        Crusher{},
         Distortion{}, Distortion{.sync = false},            Pumper{},      Pumper{.sync = false},
         Gate{},       Tremolo{},   Tremolo{.sync = false},  Maximizer{},
-        RingMod{},    RingMod{.sync = true, .followNotes = true}};
+        RingMod{},    RingMod{.sync = true, .followNotes = true}, TinySpeaker{}};
     for (const auto& effect : effects) {
         const auto* kind = mixer::kindOf(effect);
         REQUIRE(kind != nullptr);
@@ -1690,4 +1690,25 @@ TEST_CASE("Final Bell II switches Frequency and Speed units and remembers both s
     CHECK(textOf(slider("Speed")) == "2 Hz");
     rig.press(rig.onButton(7));
     CHECK_FALSE(std::get<RingMod>(rig.effect(7)).isOn);
+}
+
+TEST_CASE("4xAA starts with six sliders and restores Speaker with Undo")
+{
+    EffectsRig rig;
+    const auto* kind = mixer::kindOf(TinySpeaker{});
+    REQUIRE(kind != nullptr);
+    rig.add("4xAA (Tiny speaker)", 7);
+    REQUIRE(rig.effect(7) == Effect{TinySpeaker{}});
+    const auto slider = [&](const char* name) -> mixer::SliderBox& { return shownOf(rig, 7, name, "Tiny speaker"); };
+    juce::StringArray texts;
+    for (const auto* name : {"Speaker", "Size", "Dirt", "Battery", "Noise", "Volume"})
+        texts.add(textOf(slider(name)));
+    CHECK(texts.joinIntoString(", ") == "Pocket radio, 50%, 30%, 100%, 0%, 0.0 dB");
+    slider("Speaker").setValue(4, juce::sendNotificationSync);
+    CHECK(textOf(slider("Speaker")) == "Megaphone");
+    rig.app.workspace.undo();
+    rig.deliverChanges();
+    CHECK(rig.effect(7) == Effect{TinySpeaker{}});
+    rig.press(rig.onButton(7));
+    CHECK_FALSE(std::get<TinySpeaker>(rig.effect(7)).isOn);
 }
