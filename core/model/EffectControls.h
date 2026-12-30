@@ -37,6 +37,8 @@ inline constexpr int fuzzVersion = ampVersion;
 inline constexpr int sweetSpotVersion = 28;
 /// Of a song with a note that changes it. It came one release later.
 inline constexpr int automatedSweetSpotVersion = 29;
+/// The same for an amp that is another model than at the start.
+inline constexpr int ampModelVersion = 29;
 /// The same for a filter with a Gain, and for a note that changes it.
 inline constexpr int filterGainVersion = 25;
 /// The same for a tube drive with a Volume above the one at which it ended before.
