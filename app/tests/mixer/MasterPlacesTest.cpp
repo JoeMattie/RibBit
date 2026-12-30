@@ -189,6 +189,10 @@ TEST_CASE("the name of each place and of its effect has room on the pedal or box
         const auto pedal = mixer::pedalOf(kind);
         if (pedal != nullptr && pedal->hatch)
             CHECK_FALSE(pedal->hatch->face.intersects(letters));
+        if (pedal != nullptr && pedal->compare)
+            CHECK_FALSE(pedal->compare->field.intersects(letters));
+        if (pedal != nullptr && !pedal->readout.isEmpty())
+            CHECK_FALSE(pedal->readout.intersects(letters));
         // Whether the shortest kind fits beside the longest name is up to the font.
         const bool mayHaveNoRoom = juce::String{kind.name} == "EQ" && onPedal == "13-16 FX 4";
         CHECK((mayHaveNoRoom || title.nameOfKind.isNotEmpty()));

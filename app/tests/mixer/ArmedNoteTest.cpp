@@ -681,3 +681,33 @@ TEST_CASE("a drag that began before its note was armed does not go on into the n
     rig.deliverChanges();
     CHECK(rig.app.editor.song() == now);
 }
+
+TEST_CASE("Compare on a maximizer is live-only and never goes into an armed note")
+{
+    ArmedMixer rig;
+    rig.app.workspace.setArmed(false);
+    REQUIRE(rig.app.workspace.change(setMasterEffect(0, Maximizer{})));
+    rig.app.workspace.setArmed(true);
+    rig.deliverChanges();
+    click(*rig.panel, "Master rack");
+    rig.deliverChanges();
+
+    const Song before = rig.app.editor.song();
+    const auto undoBefore = rig.app.editor.undoStepNumber();
+    auto& compare = find<juce::Button>(*rig.panel, "Master 1 Compare");
+    compare.onClick();
+    rig.deliverChanges();
+    CHECK(compare.getToggleState());
+    CHECK(rig.app.engine.maximizerCompare().has_value());
+    CHECK(rig.changes().empty());
+    CHECK(rig.app.editor.song() == before);
+    CHECK(rig.app.editor.undoStepNumber() == undoBefore);
+
+    // Moving Loudness still goes into the armed note without touching Compare.
+    auto& loudness = find<mixer::SliderBox>(*rig.panel, "Master 1 Maximizer Loudness");
+    FaderMouse{loudness}.turnWheel(1);
+    rig.deliverChanges();
+    CHECK(rig.changes().contains("master.effect.1.maximizer.loudness"));
+    CHECK(rig.changes().size() == 1);
+    CHECK(compare.getToggleState());
+}

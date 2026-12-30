@@ -1540,6 +1540,14 @@ TEST_CASE("every box lies in its part of the mixer, and none covers another")
     REQUIRE(rig.app.workspace.change(setEffect(2, Distortion{})));
     rig.deliverChanges();
     CHECK(check(allOnShelf) == 11 + 12 + 13 + 7 + 19 + 5 + 8 + 13);
+
+    // On Master, a Maximizer has 3 sliders + Compare + On + Remove = 6 controls, beside 7 empty plus buttons.
+    REQUIRE(rig.app.workspace.change(setMasterEffect(0, Maximizer{})));
+    rig.deliverChanges();
+    test::find<juce::Button>(*rig.panel, "Master rack").onClick();
+    rig.deliverChanges();
+    auto& masterShelf = *test::find<mixer::EffectCard>(*rig.panel, "Master 1").getParentComponent();
+    CHECK(check(masterShelf) == 6 + 7);
 }
 
 TEST_CASE("a distortion from the list of the plus has its usual settings, switches Roll/Shoot and Sync, and undoes")
