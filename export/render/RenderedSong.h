@@ -3,6 +3,7 @@
 #include "core/support/JobControl.h"
 #include "core/support/Result.h"
 #include "export/render/SongRender.h"
+#include "synth/mix/LufsMeter.h"
 #include "synth/mix/StereoBlock.h"
 
 #include <cstdint>
@@ -44,6 +45,10 @@ public:
     /// this is 0 unless something is wrong after its limiter.
     double decibelsTurnedDown() const;
 
+    /// Whole-song BS.1770-4 gated integrated LUFS and sample peak dBFS computed in one pass during add(),
+    /// accounting for decibelsTurnedDown().
+    ExportLoudness loudness() const;
+
     /// Passes on all the sound from the start. Call it as often as you like.
     Status play(const SoundReceiver& receive, const JobControl& job = {});
 
@@ -55,6 +60,7 @@ private:
     double rate;
     std::int64_t frameCount = 0;
     float loudest = 0;
+    IntegratedLufs lufsMeter;
 };
 
 } // namespace iconsequence
