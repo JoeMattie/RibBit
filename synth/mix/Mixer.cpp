@@ -228,10 +228,18 @@ Levels Mixer::mix(const MixSettings& settings,
     Sidechains masterSidechains = sidechains;
     for (std::size_t track = 0; track < tracks.size(); ++track) {
         const std::uint8_t rawVel = sidechains.notes.velocity[track];
+        const std::uint8_t rawPitchVel = sidechains.notes.pitchVelocity[track];
+        const std::uint8_t rawPitch = sidechains.notes.pitch[track];
         const float trackFader = faders.isSilent[track] ? 0.0f : faders.tracks[track];
+        const float masterFader = trackFader * faders.groups[track / tracksInPattern];
         trackSidechains.notes.velocity[track] = weightedVelocity(rawVel, trackFader);
-        masterSidechains.notes.velocity[track] =
-            weightedVelocity(rawVel, trackFader * faders.groups[track / tracksInPattern]);
+        masterSidechains.notes.velocity[track] = weightedVelocity(rawVel, masterFader);
+        const std::uint8_t trackPVel = weightedVelocity(rawPitchVel, trackFader);
+        trackSidechains.notes.pitchVelocity[track] = trackPVel;
+        trackSidechains.notes.pitch[track] = trackPVel > 0 ? rawPitch : 0;
+        const std::uint8_t masterPVel = weightedVelocity(rawPitchVel, masterFader);
+        masterSidechains.notes.pitchVelocity[track] = masterPVel;
+        masterSidechains.notes.pitch[track] = masterPVel > 0 ? rawPitch : 0;
     }
     for (std::size_t track = 0; track < tracks.size(); ++track) {
         SmoothGain& gain = gains[track];

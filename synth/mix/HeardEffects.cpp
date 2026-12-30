@@ -225,6 +225,17 @@ constexpr std::array<void (*)(HeardEffect&, HeardValue), effectControlCount> wri
     write<&HeardDistortion::steps>,
     write<&HeardDistortion::speed, 10>,
     write<&HeardDistortion::mix>,
+    write<&HeardRingMod::isOn>,
+    write<&HeardRingMod::frequency>,
+    write<&HeardRingMod::transpose>,
+    write<&HeardRingMod::wave>,
+    write<&HeardRingMod::direction>,
+    write<&HeardRingMod::wobble>,
+    write<&HeardRingMod::sync>,
+    write<&HeardRingMod::steps>,
+    write<&HeardRingMod::speed, 100>,
+    write<&HeardRingMod::followNotes>,
+    write<&HeardRingMod::mix>,
     write<&HeardMaximizer::isOn>,
     write<&HeardMaximizer::loudness, 2>,
     write<&HeardMaximizer::ceiling, 2>,
@@ -426,6 +437,21 @@ HeardDistortion asHeard(const Distortion& distortion)
         .speed = {static_cast<float>(distortion.speed.value()) / 10},
         .isOn = distortion.isOn,
         .mix = valueOf(distortion.mix)};
+}
+
+HeardRingMod asHeard(const RingMod& ringMod)
+{
+    return {.frequency = valueOf(ringMod.frequency),
+        .transpose = valueOf(ringMod.transpose),
+        .wave = valueOf(ringMod.wave),
+        .direction = ringMod.direction,
+        .wobble = valueOf(ringMod.wobble),
+        .sync = ringMod.sync,
+        .steps = ringMod.steps,
+        .speed = {static_cast<float>(ringMod.speed.value()) / 100},
+        .followNotes = ringMod.followNotes,
+        .mix = valueOf(ringMod.mix),
+        .isOn = ringMod.isOn};
 }
 
 HeardMaximizer asHeard(const Maximizer& maximizer)

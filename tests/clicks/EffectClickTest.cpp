@@ -1314,6 +1314,67 @@ TEST_CASE("nothing that happens to a distortion clicks")
     }
 }
 
+TEST_CASE("nothing that happens to a ring mod clicks")
+{
+    constexpr RingMod gentle{
+        .frequency = RingModFrequency{110}, .wave = RingModWave{0}, .direction = RingMod::Direction::both, .mix = RingModMix{50}};
+    bool isOnMaster = false;
+    SUBCASE("in the rack") {}
+    SUBCASE("on Master") { isOnMaster = true; }
+    const auto placeIn = [=](Song& song) -> Effect& { return isOnMaster ? song.masterEffects[1] : song.effects[1]; };
+    Song song = songWithEchoes();
+    placeIn(song) = gentle;
+    song.tracks[0].sends[1] = Volume{100};
+    const auto put = [&](const Effect& effect) { return edit([=](Song& edited) { placeIn(edited) = effect; }); };
+    const auto turn = [&](const std::function<void(RingMod&)>& change) {
+        RingMod ringMod = gentle;
+        change(ringMod);
+        return put(ringMod);
+    };
+    const auto inTurn = [](const Change& first, double seconds, const Change& second) -> Change {
+        return [=](Tape& tape) {
+            first(tape);
+            tape.recordSeconds(seconds);
+            second(tape);
+        };
+    };
+    const Change off = turn([](RingMod& r) { r.isOn = false; });
+    const std::vector<Named> all{
+        {"nothing", [](Tape&) {}},
+        {"amount to 0", edit([](Song& edited) { edited.tracks[0].sends[1] = Volume{0}; })},
+        {"amount to 50", edit([](Song& edited) { edited.tracks[0].sends[1] = Volume{50}; })},
+        {"frequency", turn([](RingMod& r) { r.frequency = RingModFrequency{440}; })},
+        {"wave", turn([](RingMod& r) { r.wave = RingModWave{67}; })},
+        {"direction up", turn([](RingMod& r) { r.direction = RingMod::Direction::up; })},
+        {"direction down", turn([](RingMod& r) { r.direction = RingMod::Direction::down; })},
+        {"wobble", turn([](RingMod& r) { r.wobble = RingModWobble{60}; })},
+        {"sync", turn([](RingMod& r) { r.sync = true; })},
+        {"follow notes", turn([](RingMod& r) { r.followNotes = true; })},
+        {"mix 0", turn([](RingMod& r) { r.mix = RingModMix{0}; })},
+        {"mix 100", turn([](RingMod& r) { r.mix = RingModMix{100}; })},
+        {"taken out", put(NoEffect{})},
+        {"off", off},
+        {"off and on", inTurn(off, 0.002, put(gentle))},
+        {"off and on again later", inTurn(off, 0.05, put(gentle))},
+        {"a filter instead", put(TrackFilter{.cutoff = Cutoff{400}})},
+        {"Play", [](Tape& tape) { tape.player.play(startOfSong(tape.song)); }},
+        {"Stop", [](Tape& tape) { tape.player.stop(); }},
+        {"another song without ring mod", [](Tape& tape) {
+             Song other = songWithEchoes();
+             other.identity = Identity();
+             tape.change(other);
+         }},
+    };
+    for (const int pitch : {48, 60}) {
+        CAPTURE(pitch);
+        for (const Named& each : all) {
+            CAPTURE(each.name);
+            CHECK(worstClick(song, each.change, pitch) < limit);
+        }
+        CHECK(worstClick(songWithEchoes(), put(gentle), pitch) < limit);
+    }
+}
+
 TEST_CASE("sweeping distortion Magic across 0% at driven Gain does not click")
 {
     for (const int gain : {60, 100}) {

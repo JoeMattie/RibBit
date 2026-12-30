@@ -106,6 +106,14 @@ Effect randomEffect(std::mt19937& dice)
             pick(dice, 0, 1) == 1,
             DistortionSteps::at(pick(dice, 0, DistortionSteps::count - 1)),
             DistortionSpeed{pick(dice, DistortionSpeed::lowest, DistortionSpeed::highest)}};
+    if (pick(dice, 0, 3) == 0)
+        return RingMod{RingModFrequency{pick(dice, RingModFrequency::lowest, RingModFrequency::highest)},
+            RingModTranspose{pick(dice, RingModTranspose::lowest, RingModTranspose::highest)},
+            RingModWave{pick(dice, 0, 100)}, static_cast<RingMod::Direction>(pick(dice, 0, 2)),
+            RingModWobble{pick(dice, 0, 100)}, pick(dice, 0, 1) == 1,
+            RingModSteps::at(pick(dice, 0, RingModSteps::count - 1)),
+            RingModSpeed{pick(dice, RingModSpeed::lowest, RingModSpeed::highest)}, pick(dice, 0, 1) == 1,
+            RingModMix{pick(dice, 0, 100)}};
     if (pick(dice, 0, 3) == 0) {
         Eq eq;
         for (EqBand& band : eq.bands)

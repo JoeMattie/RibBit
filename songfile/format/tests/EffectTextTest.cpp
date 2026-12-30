@@ -44,6 +44,8 @@ std::vector<Effect> oneOfEach()
         Fuzz{.tone = FuzzTone{15}, .octave = FuzzOctave{80}, .starve = FuzzStarve{75}},
         Crusher{.rate = CrusherRate{11000}},
         Distortion{.gain = DistortionGain{85}, .scoop = DistortionScoop{40}, .sweetSpot = DistortionSweetSpot{1200}},
+        RingMod{.frequency = RingModFrequency{640}, .wave = RingModWave{67}, .direction = RingMod::Direction::up,
+            .mix = RingModMix{75}},
         Maximizer{.loudness = MaximizerLoudness{17}},
     };
 }

@@ -3,6 +3,7 @@
 #include "core/edit/Editor.h"
 #include "core/edit/MoveEffect.h"
 #include "core/edit/SongCommands.h"
+#include "core/model/EffectControls.h"
 #include "core/model/Racks.h"
 #include "tests/support/Songs.h"
 
@@ -357,8 +358,45 @@ TEST_CASE("moving a mixable effect keeps its Mix between strips and Master, rese
     CHECK(rowMixOf(effectAt(editor.song(), fx(2))) == 100);
     checkUndoneAtOnce(editor, beforeFxMove);
 
-    // Compressor keeps its own Compressor::mix even when moved into FX 1-8.
+    // Compressor and RingMod keep their own Mix even when moved into FX 1-8 or when choosing a preset.
     REQUIRE(editor.apply(setEffectAt(onMaster(1), Compressor{.mix = CompressorMix{60}})).ok());
     REQUIRE(editor.apply(moveEffect(onMaster(1), fx(2))).ok());
     CHECK(std::get<Compressor>(effectAt(editor.song(), fx(2))).mix == CompressorMix{60});
+
+    REQUIRE(editor.apply(setEffectAt(onMaster(1), RingMod{.frequency = RingModFrequency{440}, .mix = RingModMix{35}}))
+                .ok());
+    REQUIRE(editor.apply(moveEffect(onMaster(1), onStrip(1, 2))).ok());
+    CHECK(rowMixOf(effectAt(editor.song(), onStrip(1, 2))) == 35);
+    const Song beforeRingPreset = editor.song();
+    REQUIRE(editor.apply(chooseEffectPreset(onStrip(1, 2), RingMod{.mix = RingModMix{80}}, Identity{})).ok());
+    CHECK(rowMixOf(effectAt(editor.song(), onStrip(1, 2))) == 80);
+    REQUIRE(editor.undo().has_value());
+    CHECK(editor.song() == beforeRingPreset);
+    REQUIRE(editor.apply(moveEffect(onStrip(1, 2), fx(2))).ok());
+    CHECK(std::get<RingMod>(effectAt(editor.song(), fx(2))).mix == RingModMix{35});
+}
+
+TEST_CASE("ring mod row Mix edits the pedal in the copied song and Undo belongs to that song")
+{
+    const auto index = findEffectControl("ring_mod", "mix");
+    REQUIRE(index.has_value());
+    const EffectControl& mix = effectControls()[*index];
+    for (const int place : {onStrip(2, 1), onMaster(2)}) {
+        Editor editor{songWithout({place})};
+        const RingMod bell{.transpose = RingModTranspose{7}, .followNotes = true, .mix = RingModMix{35}};
+        REQUIRE(editor.apply(setEffectAt(place, bell)).ok());
+        EditedSong other{editor.song()};
+        editor.swapSong(other);
+        Effect copy = effectAt(editor.song(), place);
+        REQUIRE(rowMixOf(copy) == 35);
+        mix.write(copy, 80);
+        REQUIRE(editor.apply(setEffectAt(place, copy)).ok());
+        CHECK(std::get<RingMod>(effectAt(editor.song(), place)).mix == RingModMix{80});
+        editor.swapSong(other);
+        CHECK(effectAt(editor.song(), place) == Effect{bell});
+        editor.swapSong(other);
+        CHECK(rowMixOf(effectAt(editor.song(), place)) == 80);
+        REQUIRE(editor.undo().has_value());
+        CHECK(effectAt(editor.song(), place) == Effect{bell});
+    }
 }

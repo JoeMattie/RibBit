@@ -8,6 +8,7 @@
 #include "core/model/Gate.h"
 #include "core/model/Maximizer.h"
 #include "core/model/Pumper.h"
+#include "core/model/RingMod.h"
 #include "core/model/Song.h"
 #include "core/model/Tremolo.h"
 #include "synth/mix/HeardValue.h"
@@ -210,6 +211,22 @@ struct HeardDistortion {
     friend bool operator==(const HeardDistortion&, const HeardDistortion&) = default;
 };
 
+struct HeardRingMod {
+    HeardValue frequency; ///< In hertz.
+    HeardValue transpose; ///< In semitones around the tracked pitch when Follow notes is on.
+    HeardValue wave;      ///< In percent: 0 Sine, 33 Triangle, 67 Saw, 100 Square.
+    RingMod::Direction direction = RingMod::Direction::both;
+    HeardValue wobble;    ///< In percent.
+    bool sync = false;
+    RingModSteps steps = RingMod{}.steps;
+    HeardValue speed;     ///< In hertz, no longer in hundredths.
+    bool followNotes = false;
+    HeardValue mix{50};   ///< In percent. Linked two-way with strip/Master row Mix.
+    bool isOn = true;
+
+    friend bool operator==(const HeardRingMod&, const HeardRingMod&) = default;
+};
+
 /// A person compares a Maximizer against its latency-matched dry input at matched loudness.
 /// Only live: never in a song, Undo, automation notes or an export.
 struct MaximizerCompare {
@@ -259,7 +276,7 @@ struct HeardTremolo {
 
 using HeardEffect = std::variant<NoEffect, HeardDelay, HeardReverb, HeardFilter, HeardEq, HeardCompressor,
     HeardTubeDrive, HeardPumper, HeardGate, HeardTremolo, HeardAmp, HeardFuzz, HeardCrusher, HeardDistortion,
-    HeardMaximizer>;
+    HeardRingMod, HeardMaximizer>;
 
 /// Not for an effect that is off, and not for an empty place.
 inline bool isSwitchedOn(const HeardEffect& effect)
@@ -286,13 +303,14 @@ inline bool goesHigher(const HeardEffect& effect)
         || std::holds_alternative<HeardAmp>(effect) || std::holds_alternative<HeardDistortion>(effect);
 }
 
-/// The row Mix of a strip or Master effect, in percent. 100 for Compressor (which applies HeardCompressor::mix itself),
-/// Delay, Reverb, Maximizer and empty places.
+/// The row Mix of a strip or Master effect, in percent. 100 for Compressor and RingMod (which apply their own mix
+/// slider directly, with no second blend), Delay, Reverb, Maximizer and empty places.
 inline HeardValue stripMixOf(const HeardEffect& effect)
 {
     return std::visit(
         []<typename Kind>(const Kind& kind) -> HeardValue {
-            if constexpr (requires { kind.mix; } && !std::is_same_v<Kind, HeardCompressor>)
+            if constexpr (requires { kind.mix; } && !std::is_same_v<Kind, HeardCompressor>
+                          && !std::is_same_v<Kind, HeardRingMod>)
                 return withinRange<EffectMix>(kind.mix);
             else
                 return HeardValue{100};
@@ -377,6 +395,7 @@ HeardAmp asHeard(const Amp& amp);
 HeardFuzz asHeard(const Fuzz& fuzz);
 HeardCrusher asHeard(const Crusher& crusher);
 HeardDistortion asHeard(const Distortion& distortion);
+HeardRingMod asHeard(const RingMod& ringMod);
 HeardMaximizer asHeard(const Maximizer& maximizer);
 HeardGate asHeard(const Gate& gate);
 HeardTremolo asHeard(const Tremolo& tremolo);
