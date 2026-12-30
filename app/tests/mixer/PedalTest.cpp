@@ -3532,6 +3532,21 @@ TEST_CASE("Final Bell II keeps its marquee still during playback with less movem
     CHECK(areAlike(rig.picture(marquee), resting));
 }
 
+TEST_CASE("4xAA keeps its grille still during playback with less movement")
+{
+    REQUIRE(mixer::kindOf(TinySpeaker{}) != nullptr);
+    PlayingRig rig;
+    rig.putKicks(4);
+    rig.panel->showsLessMovement = [] { return true; };
+    rig.set(TinySpeaker{});
+    CHECK(rig.card().getWidth() == 560);
+    const juce::Rectangle<int> grille{28, 16, 120, 60};
+    const auto resting = rig.picture(grille);
+    rig.app.workspace.togglePlay();
+    rig.playOn(8);
+    CHECK(areAlike(rig.picture(grille), resting));
+}
+
 TEST_CASE("Couch Co-Op keeps its six caps and keys still with less movement")
 {
     PlayingRig rig;

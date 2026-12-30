@@ -817,6 +817,29 @@ TEST_CASE("Final Bell II keys and sliders write the active units into an armed n
     rig.checkSettingsStay();
 }
 
+TEST_CASE("4xAA records Speaker as a choice and the other five sliders as numbers")
+{
+    REQUIRE(mixer::kindOf(TinySpeaker{}) != nullptr);
+    ArmedMixer rig{TinySpeaker{}};
+    const auto turn = [&](const char* name, int value) {
+        shownOf(rig, 1, name, "Tiny speaker").setValue(value, juce::sendNotificationSync);
+        rig.deliverChanges();
+    };
+    turn("Speaker", 2);
+    turn("Size", 72);
+    turn("Dirt", 85);
+    turn("Battery", 8);
+    turn("Noise", 25);
+    turn("Volume", -47);
+    CHECK(rig.changes() == ControlChanges{{"effect.1.tiny_speaker.speaker", std::string{"toy"}},
+                                          {"effect.1.tiny_speaker.size", 72.0},
+                                          {"effect.1.tiny_speaker.dirt", 85.0},
+                                          {"effect.1.tiny_speaker.battery", 8.0},
+                                          {"effect.1.tiny_speaker.noise", 25.0},
+                                          {"effect.1.tiny_speaker.volume", -4.7}});
+    rig.checkSettingsStay();
+}
+
 TEST_CASE("Couch Co-Op records Sync and Warm in an armed note and undoes them separately")
 {
     REQUIRE(mixer::kindOf(Chorus{}) != nullptr);

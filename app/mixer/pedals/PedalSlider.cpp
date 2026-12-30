@@ -42,8 +42,16 @@ void PedalSlider::paint(juce::Graphics& g)
         design->capOf(place()).value().draw(g, capOnPedal(), ofCap);
         g.setFont(look::font::label());
         drawOnPedal(g, design->lettersOfNames(), name, place().name, place().nameAt);
-        g.setFont(look::font::heading());
-        drawOnPedal(g, design->lettersOfSliders(), getTextFromValue(getValue()), place().value, place().valueAt);
+        const auto text = getTextFromValue(getValue());
+        auto font = look::font::heading();
+        if (place().fitValue) {
+            const float width = juce::GlyphArrangement::getStringWidth(font, text);
+            const float room = static_cast<float>(place().value.getWidth() - 1);
+            if (width > room)
+                font.setHorizontalScale(font.getHorizontalScale() * room / width);
+        }
+        g.setFont(font);
+        drawOnPedal(g, design->lettersOfSliders(), text, place().value, place().valueAt);
     }
     drawEdgesOnPedal(g, getLocalBounds(), {.hasKeyboard = hasKeyboardFocus(false), .isInNote = isInNote()});
 }

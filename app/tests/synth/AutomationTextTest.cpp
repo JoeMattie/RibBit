@@ -203,8 +203,7 @@ TEST_CASE("every setting of an effect that a note can change has words, in the s
             const auto name = place + std::string{control.kind} + "." + std::string{control.setting};
             CAPTURE(name);
             const ControlChanges changes{{name, control.stored(control.highest)}};
-            if (control.kind == "tiny_speaker" || control.kind == "stutter"
-                || control.kind == "flanger") {
+            if (control.kind == "stutter" || control.kind == "flanger") {
                 CHECK(linesOf(changes).contains("newer"));
                 continue;
             }
@@ -722,4 +721,13 @@ TEST_CASE("Final Bell II automation names the active frequency and speed modes")
     song.effects[2] = RingMod{.sync = true, .followNotes = true};
     CHECK(line("frequency_hz", 220.0) == "FX 3 Ring mod, Frequency: 220 Hz (only with Follow notes off)");
     CHECK(line("speed_hz", 0.05) == "FX 3 Ring mod, Speed: 0.05 Hz (only with Sync off)");
+}
+
+TEST_CASE("4xAA automation shows the chosen speaker and slider units")
+{
+    Song song;
+    song.effects[1] = TinySpeaker{};
+    CHECK(linesOf({{"effect.2.tiny_speaker.speaker", std::string{"old_tv"}}}, song) == "FX 2 Tiny speaker, Speaker = Old TV");
+    CHECK(linesOf({{"effect.2.tiny_speaker.battery", 15.0}}, song) == "FX 2 Tiny speaker, Battery = 15%");
+    CHECK(linesOf({{"effect.2.tiny_speaker.volume", 2.7}}, song) == "FX 2 Tiny speaker, Volume = +2.7 dB");
 }
