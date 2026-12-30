@@ -172,23 +172,25 @@ Presets presetsOf(const TubeDrive& usual)
 
 Presets presetsOf(const Amp& usual)
 {
-    const auto amp = [](int gain, int bass, int mid, int treble, int decibels) {
+    using Model = Amp::Model;
+    const auto amp = [](Model model, int gain, int bass, int mid, int treble, int decibels) {
         return Amp{.gain = AmpGain{gain},
                    .bass = AmpBass{bass},
                    .mid = AmpMid{mid},
                    .treble = AmpTreble{treble},
-                   .volume = AmpVolume{2 * decibels}};
+                   .volume = AmpVolume{2 * decibels},
+                   .model = model};
     };
     // Volume makes up for what the others do, so that most sounds stay about as loud.
     return {
         {"Crunch", "Loud notes get dirty, and quiet ones stay nearly clean", usual},
-        {"Clean", "The sound of the amp, with hardly any dirt", amp(10, 50, 50, 60, 0)},
-        {"Dirty", "Plain to hear on every note", amp(75, 50, 60, 60, -1)},
-        {"Hollow", "Dirty lows and highs, and little in the middle", amp(85, 80, 10, 80, -1)},
-        {"Melody", "Dirty and full in the middle, to stand in front of the song", amp(70, 30, 90, 60, -3)},
-        {"Deep", "Round and nearly clean, for a bass", amp(35, 85, 40, 15, -6)},
-        {"Small", "Without much bass, as from a very small amp", amp(60, 0, 85, 30, -3)},
-        {"All the way", "As dirty as it gets", amp(100, 50, 60, 60, -1)},
+        {"Clean", "The sound of the amp, with hardly any dirt", amp(Model::britishCrunch, 10, 50, 50, 60, 0)},
+        {"Melody", "Dirty and full in the middle, to stand in front of the song", amp(Model::britishCrunch, 70, 30, 90, 60, -3)},
+        {"Acoustic", "Wide and clear, with a little body and even loudness", amp(Model::acoustic, 50, 50, 50, 55, 0)},
+        {"Metal", "Tight low end with a lot of gain", amp(Model::metal, 75, 55, 45, 65, -1)},
+        {"Hollow", "Heavy lows and highs with scooped mids", amp(Model::metal, 85, 80, 15, 80, -1)},
+        {"Deep bass", "Deep and round, growls when pushed", amp(Model::bass, 35, 70, 45, 30, -2)},
+        {"Tiny radio", "Thin and broken, as from a pocket radio", amp(Model::tinyRadio, 60, 20, 80, 40, -2)},
     };
 }
 

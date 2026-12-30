@@ -7,6 +7,7 @@
 #include "../controls/Rig.h"
 #include "EqRig.h"
 #include "InMadeUpTime.h"
+#include "core/edit/AutomationCommands.h"
 #include "core/edit/EffectGoalCommands.h"
 #include "core/model/Racks.h"
 #include "look/Skins.h"
@@ -473,10 +474,11 @@ TEST_CASE("pictures of the mixer with an amp in the rack and one on Master")
                     .treble = AmpTreble{60},
                     .sweetSpot = AmpSweetSpot{920}};
     Amp quiet = dirty;
+    quiet.model = Amp::Model::metal;
     quiet.volume = AmpVolume{-24}; // In half decibels.
     for (const auto& command :
-         {setEffect(0, dirty), setEffect(1, Reverb{}), setEffect(2, Amp{.isOn = false}), setSend(0, 0, Volume{100}),
-          setSend(4, 0, Volume{60}), setMasterEffect(3, quiet)})
+         {setEffect(0, dirty), setEffect(1, Reverb{}), setEffect(2, Amp{.model = Amp::Model::acoustic, .isOn = false}),
+          setSend(0, 0, Volume{100}), setSend(4, 0, Volume{60}), setMasterEffect(3, quiet)})
         REQUIRE(rig.app.workspace.change(command));
     buttonWithText(page, "Mixer").onClick();
     page.setSize(1280, 800);
@@ -505,7 +507,7 @@ TEST_CASE("pictures of the mixer with an amp in the rack and one on Master")
     keepShown("Show FX 3 Grand Touring (Amp), off", "off");
     keepShown("Show Master 4 Grand Touring (Amp)", "on-master"); // Until then, the effects of Master have no size.
     keepAlone("Master 4", "amp-on-master", -27); // About in the middle of its dial.
-    REQUIRE(rig.app.workspace.change(setMasterEffect(3, Amp{.isOn = false})));
+    REQUIRE(rig.app.workspace.change(setMasterEffect(3, Amp{.model = Amp::Model::tinyRadio, .isOn = false})));
     test::deliverMessages();
     keepShown("Show Master 4 Grand Touring (Amp), off", "off-on-master");
 
@@ -516,6 +518,18 @@ TEST_CASE("pictures of the mixer with an amp in the rack and one on Master")
     keepToLookAt(page, "mixer-amp-lever-in-hand-1280x800");
     keepToLookAt(test::find<mixer::EffectCard>(page, "Master 4"), "amp-lever-in-hand", 4.0f);
     window.releaseAt(lever, {12, 21}, 1020);
+
+    // Armed note on FX 1 Amp Model and Sweet spot: purple outline must stay clear of "Sweet spot".
+    rig.app.workspace.showSide(PatternSide::automation);
+    rig.app.workspace.putAutomationNote({0, 0});
+    REQUIRE(rig.app.workspace.change(setAutomationNote(
+        rig.app.workspace.shownPlace(), {0, 0},
+        {.changes = {{"effect.1.amp.model", std::string("bass")}, {"effect.1.amp.sweet_spot", 1200.0}}})));
+    rig.app.workspace.setArmed(true);
+    test::deliverMessages();
+    test::find<juce::Button>(page, "Show FX 1 Grand Touring (Amp)").onClick();
+    test::letTimeGoBy(1000);
+    keepToLookAt(test::find<mixer::EffectCard>(page, "FX 1"), "amp-armed-sweet-spot", 4.0f);
 }
 
 TEST_CASE("pictures of a reverb while a song plays, before Freeze and with it")

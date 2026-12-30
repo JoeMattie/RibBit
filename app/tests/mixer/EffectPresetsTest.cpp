@@ -40,6 +40,11 @@ TEST_CASE("each kind of effect comes with some presets, all different, and the f
                        mixer::haveSameSettings(other.settings, preset.settings);
             });
             CHECK(twins == 1); // Itself.
+            if (kind.list) {
+                auto byHand = preset.settings;
+                kind.list->write(byHand, kind.list->read(preset.settings));
+                CHECK(byHand == preset.settings);
+            }
             for (const auto& row : kind.rows)
                 for (const auto& setting : row.settings) {
                     CAPTURE(setting.name);

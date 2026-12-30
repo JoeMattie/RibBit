@@ -1,6 +1,7 @@
 // Effects that look like pedals: where their controls are, how they follow the hand, and what they show.
 
 #include "../HiddenWindow.h"
+#include "../ListsInside.h"
 #include "../OtherSkin.h"
 #include "FaderMouse.h"
 #include "MixerRig.h"
@@ -2001,27 +2002,61 @@ TEST_CASE("the screen of an amp says which amplifier it sounds like, and gets di
     CHECK(brightest() < 0.6f);
 }
 
-TEST_CASE("with only one amplifier, the arrows and the glass of its screen do nothing")
+TEST_CASE("the arrows and the list on the screen of an amp choose its model, with Undo and tooltips")
 {
     PedalRig rig;
     rig.set(Amp{});
+    test::ListsInside lists{*rig.panel};
     test::HiddenWindow window{*rig.panel};
     auto& screen = test::find<mixer::ListScreen>(*rig.panel, "FX 1 Amp Model");
-    const auto place = mixer::grandTouringAmp()->list->field;
-    const auto before = rig.picture(place);
+    auto& gain = rig.slider("Gain", "Amp");
+    CHECK(screen.isEnabled());
+    CHECK(screen.getTooltip().contains("Which amplifier it sounds like."));
+    CHECK(gain.getTooltip().contains("From clean to a lot of dirt."));
+
+    const auto modelNow = [&] { return std::get<Amp>(rig.app.editor.song().effects[0]).model; };
     juce::int64 now = 1000;
-    for (const float x : {10.0f, 59.0f, 108.0f}) {
-        CAPTURE(x);
-        window.pressAt(screen, {x, 18}, now += 1000);
-        CHECK(areAlike(rig.picture(place), before));
-        window.releaseAt(screen, {x, 18}, now += 50);
+    const auto click = [&](float x) {
+        window.clickAt(screen, {x, 18}, now += 1000);
         rig.deliverChanges();
-        CHECK(areAlike(rig.picture(place), before));
-        CHECK_FALSE(juce::PopupMenu::dismissAllActiveMenus());
+    };
+    const std::vector<std::pair<Amp::Model, juce::String>> order{{Amp::Model::acoustic, "Acoustic"},
+                                                                 {Amp::Model::metal, "Metal"},
+                                                                 {Amp::Model::bass, "Bass"},
+                                                                 {Amp::Model::tinyRadio, "Tiny radio"},
+                                                                 {Amp::Model::britishCrunch, "British crunch"}};
+    for (const auto& [model, name] : order) {
+        CAPTURE(name);
+        click(108.0f);
+        CHECK(modelNow() == model);
+        CHECK(screen.getTextFromValue(screen.getValue()) == name);
     }
-    CHECK(rig.app.editor.song().effects[0] == Effect{Amp{}});
+    click(10.0f); // Wraps back from British crunch to Tiny radio.
+    CHECK(modelNow() == Amp::Model::tinyRadio);
+    CHECK(screen.getTextFromValue(screen.getValue()) == "Tiny radio");
+
+    click(59.0f); // Opens the popup list on the glass.
+    for (const auto& [_, name] : order)
+        CHECK(lists.has(name));
+    lists.choose("Acoustic");
+    test::letTimeGoBy(50);
+    rig.deliverChanges();
+    CHECK(modelNow() == Amp::Model::acoustic);
+    CHECK(screen.getTextFromValue(screen.getValue()) == "Acoustic");
+    CHECK(gain.getTooltip().contains("Evens out loud and quiet notes, because Acoustic stays clean."));
+
+    rig.app.workspace.undo();
+    rig.deliverChanges();
+    CHECK(modelNow() == Amp::Model::tinyRadio);
+    rig.app.workspace.undo();
+    rig.deliverChanges();
+    CHECK(modelNow() == Amp::Model::britishCrunch);
+
     screen.grabKeyboardFocus();
-    CHECK_FALSE(screen.hasKeyboardFocus(true));
+    CHECK(screen.hasKeyboardFocus(true));
+    // Sweet spot keeps room inside its field on both sides so the armed automation edge never clips its letters.
+    const auto& sweetSpot = mixer::grandTouringAmp()->sliders[3];
+    CHECK(fits(look::font::label(), "Sweet spot", sweetSpot.field.reduced(4, 0)));
 }
 
 TEST_CASE("the lever of an amp switches it with a click and a drag, and the light beside the dial goes with it")

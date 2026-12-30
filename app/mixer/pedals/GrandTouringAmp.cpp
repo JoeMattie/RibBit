@@ -54,14 +54,20 @@ std::shared_ptr<const PedalDesign> grandTouringAmp()
         .light = {99, 11, 29, 39},
     };
     constexpr int fieldWidth = 57;
-    for (int x = 144; x < 486; x += fieldWidth) {
-        const juce::Rectangle field{x, 0, fieldWidth, 107};
+    for (int i = 0; i < 6; ++i) {
+        const int x = 144 + i * fieldWidth;
         const auto slot = static_cast<float>(x + 29);
+        // Sweet spot needs extra width so the automation edge stays clear of its letters.
+        const int left = i == 3 ? x - 3 : i == 4 ? x + 4 : x;
+        const int right = i == 2 ? x + fieldWidth - 3 : i == 3 ? x + fieldWidth + 4 : x + fieldWidth;
+        const juce::Rectangle field{left, 0, right - left, 107};
+        const int labelHalf = i == 3 ? 32 : i == 2 || i == 4 ? 24 : 28;
+        const int labelLeft = juce::roundToInt(slot) - labelHalf;
         design.sliders.push_back({.field = field,
                                   .lowest = {slot, 65.43f},
                                   .highest = {slot, 17.94f},
-                                  .name = field.withY(75).withHeight(14), // Sweet spot needs nearly all of it.
-                                  .value = {x + 1, 88, 56, 17}});
+                                  .name = {labelLeft, 75, 2 * labelHalf, 14},
+                                  .value = {labelLeft, 88, 2 * labelHalf, 17}});
     }
 
     PedalDesign::Lever lever{.corner = {486, 33}, .plate = {487, 44, 25, 72}, .way = 27};

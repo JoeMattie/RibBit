@@ -183,6 +183,8 @@ TEST_CASE("a song whose notes change sends or effects gets the number of that, s
     CHECK(songFile.version >= automatedSidechainVersion);
     CHECK(automatedSweetSpotVersion > sweetSpotVersion); // The first release with a Sweet spot knows no notes for it.
     CHECK(songFile.version >= automatedSweetSpotVersion);
+    CHECK(automatedAmpModelVersion > ampModelVersion); // The first release with amp models knows no notes for them.
+    CHECK(songFile.version >= automatedAmpModelVersion);
     const auto numberOf = [](const std::string& control, const ControlValue& value) {
         const std::string text = textOf(songWith({.changes = {{"track.1.volume", 5.0}, {control, value}}}));
         const std::string field = "\"formatVersion\": ";
@@ -236,7 +238,9 @@ TEST_CASE("a song whose notes change sends or effects gets the number of that, s
         if (control.kind == "tube_drive")
             wanted = control.setting == "volume" ? louderTubeDriveVersion : tubeDriveVersion;
         if (control.kind == "amp")
-            wanted = control.setting == "sweet_spot" ? automatedSweetSpotVersion : ampVersion;
+            wanted = control.setting == "model"        ? automatedAmpModelVersion
+                     : control.setting == "sweet_spot" ? automatedSweetSpotVersion
+                                                       : ampVersion;
         if (control.kind == "fuzz")
             wanted = fuzzVersion;
         if (control.kind == "gate")
@@ -268,6 +272,7 @@ TEST_CASE("a song whose notes change sends or effects gets the number of that, s
     CHECK(numberOf("effect.8.tube_drive.volume", 12.0) == tubeDriveVersion); // Here it ended before.
     CHECK(numberOf("effect.8.tube_drive.volume", 12.5) == louderTubeDriveVersion);
     CHECK(numberOf("effect.8.amp.sweet_spot", 525.0) == 29); // Test 68 reads up to 28 and knows no notes for it.
+    CHECK(numberOf("effect.8.amp.model", std::string("metal")) == 30); // Test 69 reads up to 29 without model notes.
     CHECK(numberOf("effect.8.delay.left", 1.0) == automatedSettingsVersion);
     for (const std::string rack : {"effect.8.", "master.effect.8.", "own_group.effect.4."})
         for (const std::string time : {"delay.left", "delay.right", "pumper.speed_steps", "tremolo.speed_steps"})

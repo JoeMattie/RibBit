@@ -61,7 +61,7 @@ void ListScreen::mouseDown(const juce::MouseEvent& event)
     if (isPressFromOther(event))
         return;
     SliderBox::mouseDown(event); // Whatever ends a drag of a slider also makes the release count for nothing.
-    held = rightClick.hasUsedPress() ? Part::none : partAt(event.position);
+    held = rightClick.hasUsedPress() || event.mods.isPopupMenu() ? Part::none : partAt(event.position);
     pointAt(held);
     repaint();
 }

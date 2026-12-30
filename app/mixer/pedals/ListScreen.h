@@ -14,6 +14,7 @@ class ListScreen final : public SliderBox {
 public:
     ListScreen(const juce::String& name, const Range&, std::function<juce::String(int)> textOf,
                std::shared_ptr<const PedalDesign>);
+    ~ListScreen() override { forgetInput(); }
 
     void showEffectOn(bool);
     void forgetInput(); // Something else can stand here from now on. The list was not opened for that.

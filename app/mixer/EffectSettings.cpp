@@ -498,14 +498,37 @@ EffectKind tubeDrive()
     return kind;
 }
 
+juce::String ampModelText(int number)
+{
+    switch (static_cast<Amp::Model>(number)) {
+    case Amp::Model::britishCrunch:
+        return "British crunch";
+    case Amp::Model::acoustic:
+        return "Acoustic";
+    case Amp::Model::metal:
+        return "Metal";
+    case Amp::Model::bass:
+        return "Bass";
+    case Amp::Model::tinyRadio:
+        return "Tiny radio";
+    }
+    return {};
+}
+
 EffectKind amp()
 {
+    auto gain = setting<&Amp::gain>(
+        "gain", "Gain", "From clean to a lot of dirt. A soft note stays cleaner than a loud one", percent);
+    gain.explanationNow = [](const Effect& effect) -> juce::String {
+        return std::get<Amp>(effect).model == Amp::Model::acoustic
+                   ? "Evens out loud and quiet notes, because Acoustic stays clean."
+                   : "From clean to a lot of dirt. A soft note stays cleaner than a loud one.";
+    };
     EffectKind kind{
         "Amp",
         Amp{},
         {
-            {{setting<&Amp::gain>(
-                "gain", "Gain", "From clean to a lot of dirt. A soft note stays cleaner than a loud one", percent)}},
+            {{gain}},
             {{setting<&Amp::bass>(
                 "bass", "Bass", "How much of the low tones there is. More of it also growls more", percent)}},
             {{setting<&Amp::mid>(
@@ -521,7 +544,15 @@ EffectKind amp()
         },
         "Tracks go through this effect"};
     kind.width = grandTouringAmpWidth;
-    kind.onlyModel = "British crunch";
+    kind.list = EffectSetting{
+        "model",
+        "Model",
+        "Which amplifier it sounds like. Each breaks up in its own way and has a loudspeaker of its own",
+        0,
+        Amp::modelCount - 1,
+        [](const Effect& effect) { return static_cast<int>(std::get<Amp>(effect).model); },
+        [](Effect& effect, int number) { std::get<Amp>(effect).model = static_cast<Amp::Model>(number); },
+        ampModelText};
     kind.pedal = grandTouringAmp;
     return kind;
 }
@@ -817,6 +848,8 @@ EffectKind eq()
 
 const EffectSetting* sliderIn(const EffectKind& kind, const EffectControl& control)
 {
+    if (kind.list && control.valueIn(kind.usual) && control.setting == kind.list->id)
+        return &*kind.list;
     for (const auto& row : kind.rows)
         for (const auto& setting : row.settings)
             if (control.valueIn(kind.usual) && control.setting == setting.id)
@@ -841,7 +874,7 @@ bool fits(const PedalDesign& design, const EffectKind& kind)
                (design.buttonOn.has_value() && design.buttonOff.has_value());
     });
     const bool hasWholeLever = !design.lever || (design.lever->pictures.size() > 1 && design.lever->way > 0);
-    const bool hasNameForList = !design.list || (kind.onlyModel != nullptr && design.list->paintName != nullptr);
+    const bool hasNameForList = !design.list || (kind.list.has_value() && design.list->paintName != nullptr);
     const bool canBeDrawn =
         design.paintScreen != nullptr && design.paintName != nullptr && hasWholeLever && hasNameForList;
     return (design.makeParts != nullptr || hasEachSlider) && design.buttons.size() == buttons && hasButtonPictures &&

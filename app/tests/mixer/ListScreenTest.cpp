@@ -90,3 +90,33 @@ TEST_CASE("a press beside a list counts only for what was there at that moment")
     CHECK(rig.name() == "Deep");
     CHECK(rig.changes == 0);
 }
+
+TEST_CASE("a right-click on a list does not step or open the menu")
+{
+    ListRig rig;
+    const auto right = [&](juce::Point<float> place) {
+        using Source = juce::MouseInputSource;
+        const juce::MouseEvent event{juce::Desktop::getInstance().getMainMouseSource(),
+                                     place,
+                                     juce::ModifierKeys::rightButtonModifier,
+                                     Source::defaultPressure,
+                                     Source::defaultOrientation,
+                                     Source::defaultRotation,
+                                     Source::defaultTiltX,
+                                     Source::defaultTiltY,
+                                     &*rig.screen,
+                                     &*rig.screen,
+                                     juce::Time{},
+                                     place,
+                                     juce::Time{},
+                                     1,
+                                     false};
+        rig.screen->mouseDown(event);
+        rig.screen->mouseUp(event);
+    };
+    right(ListRig::next);
+    right(ListRig::glass);
+    CHECK(rig.name() == "Loud");
+    CHECK(rig.changes == 0);
+    CHECK_FALSE(rig.lists.has("Loud"));
+}

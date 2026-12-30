@@ -80,6 +80,8 @@ constexpr std::array<std::string_view, 7> bandTypes{
     "off", "bell", "low_pass", "high_pass", "band_pass", "low_shelf", "high_shelf"};
 constexpr std::array<std::string_view, 4> slopes{"12", "24", "36", "48"}; // As in EqBand::Slope.
 constexpr std::array<std::string_view, 3> bandParts{"stereo", "middle", "sides"}; // As in EqBand::Part.
+constexpr std::array<std::string_view, Amp::modelCount> ampModels{
+    "british_crunch", "acoustic", "metal", "bass", "tiny_radio"}; // As in Amp::Model.
 
 template <const auto& words>
 constexpr int lastOf = static_cast<int>(words.size()) - 1;
@@ -346,6 +348,7 @@ constexpr std::array all{
     ofTremolo<&Tremolo::shape>("shape", SlideBy::even),
     ofTremolo<&Tremolo::stereo>("stereo", SlideBy::even),
     choice<&Amp::isOn, offAndOn>("amp", "on", ampVersion),
+    choice<&Amp::model, ampModels>("amp", "model", automatedAmpModelVersion),
     control<&Amp::gain>("amp", "gain", SlideBy::even, 1, ampVersion),
     control<&Amp::bass>("amp", "bass", SlideBy::even, 1, ampVersion),
     control<&Amp::mid>("amp", "mid", SlideBy::even, 1, ampVersion),

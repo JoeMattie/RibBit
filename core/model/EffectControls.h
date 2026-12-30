@@ -39,6 +39,8 @@ inline constexpr int sweetSpotVersion = 28;
 inline constexpr int automatedSweetSpotVersion = 29;
 /// The same for an amp that is another model than at the start.
 inline constexpr int ampModelVersion = 29;
+/// Of a song with a note that changes it. It came one release later.
+inline constexpr int automatedAmpModelVersion = 30;
 /// The same for a filter with a Gain, and for a note that changes it.
 inline constexpr int filterGainVersion = 25;
 /// The same for a tube drive with a Volume above the one at which it ended before.
@@ -126,7 +128,7 @@ struct EffectControl {
     std::optional<int> from(const ControlValue& stored) const;
 };
 
-inline constexpr std::size_t effectControlCount = 137;
+inline constexpr std::size_t effectControlCount = 138;
 
 /// The settings of each kind in the order that they have on screen.
 std::span<const EffectControl, effectControlCount> effectControls();

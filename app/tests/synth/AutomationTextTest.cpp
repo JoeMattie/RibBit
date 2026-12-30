@@ -111,6 +111,8 @@ TEST_CASE("the changes of an automation note in words")
     CHECK(linesOf({{"effect.7.tube_drive.drive", 75.0}}) == "FX 7 Tube drive, Drive = 75%");
     CHECK(linesOf({{"effect.8.amp.treble", 75.0}}) == "FX 8 Amp, Treble = 75%");
     CHECK(linesOf({{"effect.8.amp.sweet_spot", 1230.0}}) == "FX 8 Amp, Sweet spot = 1.23 kHz");
+    CHECK(linesOf({{"effect.8.amp.model", std::string("metal")}}) == "FX 8 Amp, Model = Metal");
+    CHECK(linesOf({{"effect.8.amp.model", std::string("tiny_radio")}}) == "FX 8 Amp, Model = Tiny radio");
     CHECK(linesOf({{"effect.8.tremolo.speed_steps", 3.0}}) == "FX 8 Tremolo, Speed = 3 steps");
     CHECK(linesOf({{"effect.8.tremolo.speed_steps", 1.5}}) ==
           juce::String::fromUTF8("FX 8 Tremolo, Speed = 1½ steps"));
@@ -564,6 +566,7 @@ TEST_CASE("in a slot of the grid, an automation note has one word or a number")
     CHECK(shortTextOf({{"effect.6.crusher.clean_bass", 120.0}}) == "Bass");
     CHECK(shortTextOf({{"master.effect.4.maximizer.loudness", 6.0}}) == "Loud");
     CHECK(shortTextOf({{"effect.6.amp.sweet_spot", 900.0}}) == "Sweet");
+    CHECK(shortTextOf({{"effect.6.amp.model", std::string("metal")}}) == "Model");
     CHECK(shortTextOf({{"effect.6.chorus.volume", 1.0}}) == "?");
     CHECK(shortTextOf({{"nobody knows", 1.0}}) == "?");
     CHECK(shortTextOf({{"instrument.6.cutoff", 1.0}, {"track.6.volume", 1.0}, {"master.volume", 1.0}}) == "3");

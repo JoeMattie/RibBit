@@ -86,7 +86,8 @@ inline constexpr FileKind songFile{".rib", "pattern-song", "song",
               pingPongVersion, tapeVersion, partsOfStepVersion, sweetSpotVersion, automatedSweetSpotVersion,
               effectWaysVersion,
               gateRangeVersion, gateSidechainVersion, freezeVersion, shimmerVersion, filterSlopeVersion,
-              filterWobbleVersion, filterFollowVersion, crusherVersion, ampModelVersion, eqPartVersion,
+              filterWobbleVersion, filterFollowVersion, crusherVersion, ampModelVersion, automatedAmpModelVersion,
+              eqPartVersion,
               eqThresholdVersion, bassCutVersion, autoGainVersion}),
     2, 3, 4, 7, 8, 10, 13, partsOfStepVersion, 2};
 inline constexpr FileKind soundFile{".bit", "pattern-sound", "sound", 8, 1, 2, 3, 4, 5, 6, 7, 8, 1};
