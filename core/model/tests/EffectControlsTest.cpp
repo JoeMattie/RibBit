@@ -72,7 +72,7 @@ TEST_CASE("a note holds the number itself, as the song file does, and a word for
         CHECK(control.from(UnknownValue{"[]"}) == std::nullopt);
         const bool isNumber = control.words.empty();
         CHECK(std::holds_alternative<double>(control.stored(control.highest)) == isNumber);
-        const std::set<std::string_view> switches{"on", "gap_sync", "ping_pong", "sync", "freeze", "auto_gain"};
+        const std::set<std::string_view> switches{"on", "gap_sync", "ping_pong", "sync", "steps", "freeze", "auto_gain"};
         const bool isSwitch = switches.contains(control.setting);
         CHECK(control.from(on).has_value() == isSwitch);
         CHECK(control.from(band).has_value() == (control.setting == "type"));
@@ -387,4 +387,45 @@ TEST_CASE("row Mix exists for all strip and Master effects except Delay, Reverb 
     }
     // Compressor presets still own Compressor::mix.
     CHECK(rowMixOf(settingsOfPreset(Compressor{.mix = CompressorMix{45}})) == 45);
+}
+
+TEST_CASE("tremolo Steps is an on/off automation control at v31 while step levels and pattern length are not automated")
+{
+    CHECK(tremoloStepsVersion == 31);
+    const auto index = findEffectControl("tremolo", "steps");
+    REQUIRE(index.has_value());
+    const EffectControl& control = effectControls()[*index];
+    CHECK(control.lowest == 0);
+    CHECK(control.highest == 1);
+    CHECK(control.slides == SlideBy::jump);
+    CHECK(control.songVersion == tremoloStepsVersion);
+    CHECK(control.stored(0) == ControlValue(std::string("off")));
+    CHECK(control.stored(1) == ControlValue(std::string("on")));
+    CHECK(control.from(ControlValue(std::string("off"))) == 0);
+    CHECK(control.from(ControlValue(std::string("on"))) == 1);
+
+    CHECK_FALSE(findEffectControl("tremolo", "pattern_length").has_value());
+    CHECK_FALSE(findEffectControl("tremolo", "step_levels").has_value());
+    CHECK_FALSE(findEffectControl("tremolo", "step.1").has_value());
+
+    Tremolo custom{};
+    CHECK_FALSE(hasStepRhythm(custom));
+    CHECK(custom.patternLength == TremoloPatternLength::of16);
+    CHECK(custom.stepLevels == defaultTremoloStepLevels);
+
+    custom.useSteps = true;
+    custom.patternLength = TremoloPatternLength::of12;
+    custom.stepLevels[0] = TremoloStepLevel{25};
+    custom.stepLevels[15] = TremoloStepLevel{90};
+    custom.mix = EffectMix{40};
+    custom.isOn = false;
+    CHECK(hasStepRhythm(custom));
+
+    const Effect preset = settingsOfPreset(custom);
+    const auto& presetTremolo = std::get<Tremolo>(preset);
+    CHECK(presetTremolo.isOn);
+    CHECK(presetTremolo.mix == EffectMix{100});
+    CHECK(presetTremolo.useSteps);
+    CHECK(presetTremolo.patternLength == TremoloPatternLength::of12);
+    CHECK(presetTremolo.stepLevels == custom.stepLevels);
 }

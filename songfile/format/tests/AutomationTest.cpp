@@ -252,7 +252,7 @@ TEST_CASE("a song whose notes change sends or effects gets the number of that, s
         if (control.kind == "reverb" && (control.setting == "duck" || control.setting == "shimmer"))
             wanted = shimmerVersion;
         if (control.kind == "tremolo")
-            wanted = tremoloVersion;
+            wanted = control.setting == "steps" ? tremoloStepsVersion : tremoloVersion;
         if (control.kind == "crusher")
             wanted = crusherVersion;
         if (control.kind == "distortion")

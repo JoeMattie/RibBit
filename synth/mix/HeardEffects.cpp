@@ -178,6 +178,7 @@ constexpr std::array<void (*)(HeardEffect&, HeardValue), effectControlCount> wri
     write<&HeardTremolo::steps>,
     write<&HeardTremolo::speed, 10>,
     write<&HeardTremolo::sync>,
+    write<&HeardTremolo::useSteps>,
     write<&HeardTremolo::depth>,
     write<&HeardTremolo::shape>,
     write<&HeardTremolo::stereo>,
@@ -443,7 +444,10 @@ HeardTremolo asHeard(const Tremolo& tremolo)
         .shape = valueOf(tremolo.shape),
         .stereo = valueOf(tremolo.stereo),
         .isOn = tremolo.isOn,
-        .mix = valueOf(tremolo.mix)};
+        .mix = valueOf(tremolo.mix),
+        .useSteps = tremolo.useSteps,
+        .patternLength = tremolo.patternLength,
+        .stepLevels = tremolo.stepLevels};
 }
 
 void takeWaysIn(HeardRack& rack, const HeardRack& from)

@@ -675,3 +675,230 @@ TEST_CASE("a setting that is no number or out of range counts as the nearest one
         CHECK((broken.play(2 * wave) == right.play(2 * wave)));
     }
 }
+
+TEST_CASE("Steps Off is bit-identical to wave tremolo even when step levels and pattern length are customized")
+{
+    const Tremolo baseline{.steps = TremoloSteps{2},
+        .depth = TremoloDepth{85},
+        .shape = TremoloShape{35},
+        .stereo = TremoloStereo{60}};
+    Tremolo customized = baseline;
+    customized.useSteps = false;
+    customized.patternLength = TremoloPatternLength::of12;
+    customized.stepLevels.fill(TremoloStepLevel{0});
+    customized.stepLevels[0] = TremoloStepLevel{100};
+
+    CHECK((Playing(customized).play(4 * wave) == Playing(baseline).play(4 * wave)));
+    CHECK((Playing(customized, songWithFourPatterns(), false).play(3 * wave)
+        == Playing(baseline, songWithFourPatterns(), false).play(3 * wave)));
+}
+
+TEST_CASE("with Steps on, each step plays its level scaled by Depth and Speed sets one step")
+{
+    Tremolo tremolo{};
+    tremolo.useSteps = true;
+    tremolo.steps = TremoloSteps{1};
+    tremolo.depth = TremoloDepth{100};
+    tremolo.shape = TremoloShape{100};
+    tremolo.stereo = TremoloStereo{0};
+
+    const Stereo full = Playing(tremolo).play(16 * step);
+    CHECK(full.left == full.right);
+    for (int index = 0; index < 16; ++index) {
+        CAPTURE(index);
+        const float expected = static_cast<float>(defaultTremoloStepLevels[static_cast<std::size_t>(index)].value()) / 100.0f;
+        CHECK(full.left[index * step + step / 2] == doctest::Approx(expected).epsilon(0.001));
+    }
+
+    // Depth = 0% passes exact samples; Depth = 50% dips quiet steps halfway.
+    tremolo.depth = TremoloDepth{0};
+    CHECK((Playing(tremolo).play(4 * step) == Stereo{Sound(4 * step, 1.0f), Sound(4 * step, 1.0f)}));
+    tremolo.depth = TremoloDepth{50};
+    const Sound halfDepth = Playing(tremolo).play(4 * step).left;
+    CHECK(halfDepth[0 * step + step / 2] == doctest::Approx(1.0));
+    CHECK(halfDepth[1 * step + step / 2] == doctest::Approx(0.5));
+    CHECK(halfDepth[3 * step + step / 2] == doctest::Approx(0.75));
+
+    // Half-step runs double-time; 2-step runs half-time.
+    tremolo.depth = TremoloDepth{100};
+    tremolo.steps = TremoloSteps{1, 2};
+    const Sound doubleTime = Playing(tremolo).play(4 * step).left;
+    CHECK(doubleTime[0 * (step / 2) + step / 4] == doctest::Approx(1.0));
+    CHECK(doubleTime[1 * (step / 2) + step / 4] == doctest::Approx(0.0));
+    CHECK(doubleTime[3 * (step / 2) + step / 4] == doctest::Approx(0.5));
+
+    tremolo.steps = TremoloSteps{2};
+    const Sound halfTime = Playing(tremolo).play(8 * step).left;
+    CHECK(halfTime[0 * (2 * step) + step] == doctest::Approx(1.0));
+    CHECK(halfTime[1 * (2 * step) + step] == doctest::Approx(0.0));
+    CHECK(halfTime[3 * (2 * step) + step] == doctest::Approx(0.5));
+
+    // Unsynced Hz sets step rate directly regardless of tempo.
+    tremolo.sync = false;
+    tremolo.speed = TremoloSpeed{40}; // 4 Hz -> 12000 frames per step at 48 kHz.
+    constexpr int hzStep = 12000;
+    const Sound unsynced = Playing(tremolo).play(4 * hzStep).left;
+    CHECK(unsynced[0 * hzStep + hzStep / 2] == doctest::Approx(1.0));
+    CHECK(unsynced[1 * hzStep + hzStep / 2] == doctest::Approx(0.0));
+    CHECK(unsynced[2 * hzStep + hzStep / 2] == doctest::Approx(1.0));
+    CHECK(unsynced[3 * hzStep + hzStep / 2] == doctest::Approx(0.5));
+}
+
+TEST_CASE("with Steps on, pattern lengths 4, 8, 12, and 16 loop at the chosen length")
+{
+    for (const TremoloPatternLength length :
+        {TremoloPatternLength::of4, TremoloPatternLength::of8, TremoloPatternLength::of12, TremoloPatternLength::of16}) {
+        const int count = stepCountOf(length);
+        CAPTURE(count);
+        Tremolo tremolo{};
+        tremolo.useSteps = true;
+        tremolo.steps = TremoloSteps{1};
+        tremolo.depth = TremoloDepth{100};
+        tremolo.shape = TremoloShape{100};
+        tremolo.stereo = TremoloStereo{0};
+        tremolo.patternLength = length;
+        for (std::size_t index = 0; index < tremoloStepCount; ++index)
+            tremolo.stepLevels[index] = TremoloStepLevel{static_cast<int>(index * 6)};
+
+        const Sound sound = Playing(tremolo).play(2 * count * step).left;
+        for (int s = 0; s < 2 * count; ++s) {
+            const float expected = static_cast<float>((s % count) * 6) / 100.0f;
+            CHECK(sound[s * step + step / 2] == doctest::Approx(expected).epsilon(0.001));
+        }
+    }
+}
+
+TEST_CASE("with Steps on, Shape interpolates smoothly from rounded swells to tight click-free gate edges")
+{
+    Tremolo tremolo{};
+    tremolo.useSteps = true;
+    tremolo.steps = TremoloSteps{1};
+    tremolo.depth = TremoloDepth{100};
+    tremolo.stereo = TremoloStereo{0};
+    tremolo.patternLength = TremoloPatternLength::of4;
+    tremolo.stepLevels[0] = TremoloStepLevel{100};
+    tremolo.stepLevels[1] = TremoloStepLevel{0};
+    tremolo.stepLevels[2] = TremoloStepLevel{100};
+    tremolo.stepLevels[3] = TremoloStepLevel{100}; // Adjacent equal step stays flat.
+
+    tremolo.shape = TremoloShape{0};
+    const Sound round = Playing(tremolo).play(4 * step).left;
+    CHECK(round[0] == doctest::Approx(1.0));
+    CHECK(round[step / 2] == doctest::Approx(0.5).epsilon(0.01)); // Smooth swell across the whole step.
+    CHECK(round[step] == doctest::Approx(0.0).epsilon(0.001));
+    CHECK(round[step + step / 2] == doctest::Approx(0.5).epsilon(0.01));
+    CHECK(round[2 * step + step / 2] == doctest::Approx(1.0)); // Adjacent 100 -> 100 stays flat.
+
+    tremolo.shape = TremoloShape{100};
+    const Sound gate = Playing(tremolo).play(4 * step).left;
+    CHECK(gate[0] == doctest::Approx(1.0));
+    CHECK(gate[step - shortestTurn - 10] == doctest::Approx(1.0)); // Flat hold until the anti-click ramp.
+    CHECK(gate[step - shortestTurn / 2] == doctest::Approx(0.5).epsilon(0.02));
+    CHECK(gate[step] == doctest::Approx(0.0).epsilon(0.001));
+    CHECK(gate[2 * step + step / 2] == doctest::Approx(1.0));
+    CHECK(steepest(gate) < 1.6f / shortestTurn); // Click-free S-curve slope.
+}
+
+TEST_CASE("with Steps on, Stereo shifts the right ear step phase by up to half the pattern length")
+{
+    for (const TremoloPatternLength length :
+        {TremoloPatternLength::of4, TremoloPatternLength::of8, TremoloPatternLength::of12, TremoloPatternLength::of16}) {
+        const int count = stepCountOf(length);
+        CAPTURE(count);
+        Tremolo tremolo{};
+        tremolo.useSteps = true;
+        tremolo.steps = TremoloSteps{1};
+        tremolo.depth = TremoloDepth{100};
+        tremolo.shape = TremoloShape{100};
+        tremolo.patternLength = length;
+        tremolo.stepLevels.fill(TremoloStepLevel{0});
+        tremolo.stepLevels[0] = TremoloStepLevel{100};
+
+        tremolo.stereo = TremoloStereo{0};
+        const Stereo together = Playing(tremolo).play(count * step);
+        CHECK(together.left == together.right);
+
+        tremolo.stereo = TremoloStereo{100};
+        const Stereo halfOff = Playing(tremolo).play(count * step);
+        CHECK(halfOff.left[step / 2] == doctest::Approx(1.0));
+        CHECK(halfOff.right[step / 2] == doctest::Approx(0.0));
+        CHECK(halfOff.left[(count / 2) * step + step / 2] == doctest::Approx(0.0));
+        CHECK(halfOff.right[(count / 2) * step + step / 2] == doctest::Approx(1.0));
+
+        tremolo.stereo = TremoloStereo{50};
+        const Stereo quarterOff = Playing(tremolo).play(count * step);
+        const int quarterStep = count / 4;
+        CHECK(quarterOff.right[quarterStep * step + step / 2] == doctest::Approx(1.0));
+    }
+}
+
+TEST_CASE("with Steps on, blocks of any size give identical samples across sync, shuffle, jump, and Stop")
+{
+    std::mt19937 dice(7);
+    for (const bool sync : {true, false}) {
+        CAPTURE(sync);
+        Tremolo tremolo{};
+        tremolo.useSteps = true;
+        tremolo.sync = sync;
+        tremolo.steps = TremoloSteps{1};
+        tremolo.speed = TremoloSpeed{63};
+        tremolo.depth = TremoloDepth{90};
+        tremolo.shape = TremoloShape{75};
+        tremolo.stereo = TremoloStereo{80};
+        tremolo.patternLength = TremoloPatternLength::of12;
+
+        Song song = songOfSteps(16);
+        song.tempo = Tempo{109};
+        song.shuffle = Shuffle{45};
+        const auto playAll = [&](auto&& nextSize) {
+            Playing playing(tremolo, song);
+            Stereo sound;
+            const auto playFor = [&](int frames) {
+                const int end = static_cast<int>(sound.left.size()) + frames;
+                while (static_cast<int>(sound.left.size()) < end)
+                    playing.playSlice(sound, std::min(nextSize(), end - static_cast<int>(sound.left.size())));
+            };
+            playFor(45001);
+            playing.sequencer.jumpTo({0, 9});
+            playFor(30007);
+            playing.sequencer.stop();
+            playFor(15003);
+            return sound;
+        };
+        const Stereo reference = playAll([] { return 512; });
+        Tremolo asWave = tremolo;
+        asWave.useSteps = false;
+        CHECK(reference != Playing(asWave, song).play(static_cast<int>(reference.left.size())));
+        CHECK(playAll([] { return 1; }) == reference);
+        CHECK(playAll([] { return 64; }) == reference);
+        CHECK(playAll([&] { return 1 + static_cast<int>(dice() % 500); }) == reference);
+    }
+}
+
+TEST_CASE("toggling Steps or changing step pattern length and levels never jumps")
+{
+    std::mt19937 dice(2);
+    const auto upTo = [&](int highest) { return static_cast<int>(dice() % static_cast<unsigned>(highest + 1)); };
+    Tremolo initial{};
+    initial.useSteps = true;
+    initial.steps = TremoloSteps{1};
+    initial.depth = TremoloDepth{100};
+    initial.shape = TremoloShape{100};
+    Playing playing(initial, songOfSteps(16));
+    Stereo sound;
+    constexpr std::array lengths{
+        TremoloPatternLength::of4, TremoloPatternLength::of8, TremoloPatternLength::of12, TremoloPatternLength::of16};
+    for (int change = 0; change < 120; ++change) {
+        Tremolo next = initial;
+        next.useSteps = upTo(1) == 1;
+        next.sync = upTo(1) == 1;
+        next.patternLength = lengths[static_cast<std::size_t>(upTo(3))];
+        next.shape = TremoloShape{upTo(100)};
+        next.stereo = TremoloStereo{upTo(100)};
+        for (std::size_t i = 0; i < tremoloStepCount; ++i)
+            next.stepLevels[i] = TremoloStepLevel{upTo(100)};
+        playing.settings = asHeard(next);
+        add(sound, playing.play(1 + upTo(step)));
+    }
+    CHECK(steepest(sound) < 1.01f / longestJump);
+}

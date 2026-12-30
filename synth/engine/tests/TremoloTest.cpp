@@ -150,3 +150,42 @@ TEST_CASE("each Play out of silence sounds the same with a tremolo, wherever its
     playing.record(3 * step);
     CHECK(playing.player.isAtRest());
 }
+
+TEST_CASE("with Steps on, a 12-step rhythm continues across patterns and automation switches Steps on the step")
+{
+    Tremolo stepped{};
+    stepped.useSteps = true;
+    stepped.steps = TremoloSteps{1};
+    stepped.depth = TremoloDepth{100};
+    stepped.shape = TremoloShape{100};
+    stepped.stereo = TremoloStereo{0};
+    stepped.patternLength = TremoloPatternLength::of12;
+    stepped.stepLevels.fill(TremoloStepLevel{0});
+    stepped.stepLevels[0] = TremoloStepLevel{100};
+    stepped.stepLevels[8] = TremoloStepLevel{100}; // Step 32 % 12 == 8: loud on Pattern 2 step 0.
+
+    Song song = notesThrough(stepped);
+    song.order.push_back(Column::with(song.patterns[0].id, 0)); // Two 32-step patterns with distinct column identities.
+    const auto gains = gainsOf(song, playsFor(2 * pattern));
+    CHECK(at(gains, 0 * step + step / 2) > 0.99f);
+    CHECK(at(gains, 1 * step + step / 2) < 0.01f);
+    CHECK(at(gains, 12 * step + step / 2) > 0.99f);
+    CHECK(at(gains, 32 * step + step / 2) > 0.99f); // Polyrhythm continues seamlessly at pattern 2.
+    CHECK(at(gains, 33 * step + step / 2) < 0.01f);
+
+    // Automation switches Steps on at step 8 and back off at step 16.
+    Tremolo waveMode = stepped;
+    waveMode.useSteps = false;
+    Song automated = notesThrough(waveMode);
+    automated.patterns[0].automation[{1, 8}].changes = {{"effect.2.tremolo.steps", std::string("on")}};
+    automated.patterns[0].automation[{1, 16}].changes = {{"effect.2.tremolo.steps", std::string("off")}};
+    const Sound autoSound = soundOf(automated, 24 * step);
+    const Sound alwaysWave = soundOf(notesThrough(waveMode), 24 * step);
+    const Sound alwaysStepped = soundOf(notesThrough(stepped), 24 * step);
+    CHECK(std::vector<float>(autoSound.begin(), autoSound.begin() + 6 * step)
+        == std::vector<float>(alwaysWave.begin(), alwaysWave.begin() + 6 * step));
+    CHECK(std::vector<float>(autoSound.begin() + 9 * step, autoSound.begin() + 14 * step)
+        == std::vector<float>(alwaysStepped.begin() + 9 * step, alwaysStepped.begin() + 14 * step));
+    CHECK(std::vector<float>(autoSound.begin() + 17 * step, autoSound.begin() + 22 * step)
+        == std::vector<float>(alwaysWave.begin() + 17 * step, alwaysWave.begin() + 22 * step));
+}

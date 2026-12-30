@@ -739,13 +739,50 @@ Tremolo SongReader::readTremolo(const std::string& part, JsonValue source)
     Tremolo tremolo;
     if (!source.exists())
         return tremolo;
-    FieldReader fields(source, {"sync", "speed_steps", "speed_hz", "depth", "shape", "stereo", "mix"});
+    FieldReader fields(source,
+        {"sync", "speed_steps", "speed_hz", "depth", "shape", "stereo", "mix", "steps", "pattern_length",
+            "step_levels"});
     tremolo.sync = fields.flag("sync", tremolo.sync);
     tremolo.steps = readSteps(fields, "speed_steps", tremolo.steps);
     tremolo.speed = readParts(fields, "speed_hz", tremolo.speed, 10);
     tremolo.depth = fields.bounded("depth", tremolo.depth);
     tremolo.shape = fields.bounded("shape", tremolo.shape);
     tremolo.stereo = fields.bounded("stereo", tremolo.stereo);
+    if (fields.has("steps"))
+        tremolo.useSteps = fields.flag("steps", tremolo.useSteps);
+    if (fields.has("pattern_length")) {
+        const auto count = fields.exact("pattern_length", 4, 16);
+        const auto length = count ? tremoloPatternLengthFrom(*count) : std::nullopt;
+        if (length)
+            tremolo.patternLength = *length;
+        else
+            fields.markRepaired("pattern_length");
+    }
+    if (fields.has("step_levels")) {
+        if (const JsonValue list = fields.list("step_levels"); list.exists()) {
+            std::size_t index = 0;
+            bool isRight = true;
+            for (const JsonMember& member : list.members()) {
+                if (index == tremoloStepCount) {
+                    isRight = false;
+                    ++index;
+                    break;
+                }
+                if (const auto number = member.value.number()) {
+                    const double rounded = std::clamp(std::round(*number),
+                        static_cast<double>(TremoloStepLevel::lowest),
+                        static_cast<double>(TremoloStepLevel::highest));
+                    isRight = isRight && rounded == *number;
+                    tremolo.stepLevels[index] = TremoloStepLevel{static_cast<int>(rounded)};
+                } else {
+                    isRight = false;
+                }
+                ++index;
+            }
+            if (!isRight || index != tremoloStepCount)
+                fields.markRepaired("step_levels");
+        }
+    }
     if (fields.has("mix"))
         tremolo.mix = fields.bounded("mix", tremolo.mix);
     notes.add(part, fields);

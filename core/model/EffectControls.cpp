@@ -350,6 +350,7 @@ constexpr std::array all{
     stepLength<&Tremolo::steps>("tremolo", "speed_steps", tremoloVersion),
     ofTremolo<&Tremolo::speed>("speed_hz", SlideBy::octaves, 10),
     choice<&Tremolo::sync, offAndOn>("tremolo", "sync", tremoloVersion),
+    choice<&Tremolo::useSteps, offAndOn>("tremolo", "steps", tremoloStepsVersion),
     ofTremolo<&Tremolo::depth>("depth", SlideBy::even),
     ofTremolo<&Tremolo::shape>("shape", SlideBy::even),
     ofTremolo<&Tremolo::stereo>("stereo", SlideBy::even),

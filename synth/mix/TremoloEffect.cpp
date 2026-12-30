@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
 
 namespace iconsequence {
 
@@ -22,6 +23,30 @@ bool isUsed(const SmoothGain& amount)
 double withoutWholes(double share)
 {
     return share - std::floor(share);
+}
+
+constexpr std::int64_t timesIn(std::int64_t number, std::int64_t size)
+{
+    return number >= 0 ? number / size : -((size - 1 - number) / size);
+}
+
+double wrapStepPhase(double phase, int count)
+{
+    return phase - std::floor(phase / count) * count;
+}
+
+/// From 0 to 1. Holds each step at its level and transitions into the next step over the last `turn` of the step.
+double stepLoudnessAt(std::span<const float> levels, double phase, double turn)
+{
+    const auto count = static_cast<int>(levels.size());
+    const double wrapped = wrapStepPhase(phase, count);
+    const int index = std::clamp(static_cast<int>(std::floor(wrapped)), 0, count - 1);
+    const double inStep = wrapped - index;
+    const double current = static_cast<double>(levels[static_cast<std::size_t>(index)]);
+    const double after = static_cast<double>(levels[static_cast<std::size_t>((index + 1) % count)]);
+    if (current == after)
+        return current;
+    return std::lerp(current, after, sCurve((inStep - (1.0 - turn)) / turn));
 }
 
 /// A sample that is infinite or not a number becomes silence.
@@ -54,6 +79,22 @@ TremoloGains gainsInWave(const TremoloWave& wave, double share, double shortestT
     const double early = std::min({later, 0.5 - turn, 0.5 - later}); // At 100% the left one has the beginning alone.
     const float left = gainAt(share + early);
     return {left, wave.stereo == 0 ? left : gainAt(share + early - later)};
+}
+
+TremoloGains gainsInSteps(
+    const TremoloWave& wave, std::span<const float> stepLevels, double stepPhase, double shortestTurn)
+{
+    if (stepLevels.empty())
+        return {};
+    const double turn = std::clamp(1.0 - wave.shape, std::min(1.0, shortestTurn), 1.0);
+    const auto gainAt = [&](double phase) {
+        return static_cast<float>(1.0 - wave.depth * (1.0 - stepLoudnessAt(stepLevels, phase, turn)));
+    };
+    const float left = gainAt(stepPhase);
+    if (wave.stereo == 0.0)
+        return {left, left};
+    const double later = wave.stereo * (static_cast<double>(stepLevels.size()) * 0.5);
+    return {left, gainAt(stepPhase - later)};
 }
 
 TremoloEffect::TremoloEffect(double sampleRateToUse)
@@ -94,11 +135,16 @@ void TremoloEffect::set(const HeardTremolo& wanted)
     // The length counts at once, and the gains take their way from where they are.
     length = {.sync = wanted.sync,
         .twelfths = wanted.steps.twelfths(),
-        .frames = sampleRate / static_cast<double>(withinRange<TremoloSpeed>(wanted.speed, 10).now)};
+        .frames = sampleRate / static_cast<double>(withinRange<TremoloSpeed>(wanted.speed, 10).now),
+        .isOfWholeSong = wanted.useSteps && !wanted.sync,
+        .framesOfJump = wanted.useSteps ? secondsOfTurn * sampleRate : 0.0};
     waves.follow(length);
     depth.follow(shareOf(withinRange<TremoloDepth>(wanted.depth)), moveFrames);
     shape.follow(shareOf(withinRange<TremoloShape>(wanted.shape)), moveFrames);
     stereo.follow(shareOf(withinRange<TremoloStereo>(wanted.stereo)), moveFrames);
+    patternLength = stepCountOf(wanted.patternLength);
+    for (std::size_t index = 0; index < tremoloStepCount; ++index)
+        stepLevels[index] = static_cast<float>(wanted.stepLevels[index].value()) / 100.0f;
 }
 
 void TremoloEffect::moveTo(const Amounts& amounts)
@@ -170,6 +216,8 @@ bool TremoloEffect::hasSound(const TrackBlocks& tracks, int frame) const
 /// What each side of a sound that goes through is multiplied by, while the song plays.
 TremoloGains TremoloEffect::next(const PlaceInPattern& place, int frame)
 {
+    if (settings.useSteps)
+        return nextSteps(place, frame);
     const double ticksPerFrame = place.ticks.perFrame();
     // Backwards too, a wave is loud from its beat on. Or a sharp one would cut off the note there.
     const double way = place.direction == PlayDirection::forwards ? 1 : -1;
@@ -194,6 +242,8 @@ TremoloGains TremoloEffect::next(const PlaceInPattern& place, int frame)
 /// The same while the song stands still.
 TremoloGains TremoloEffect::nextWithoutSong(bool isHeard)
 {
+    if (settings.useSteps)
+        return nextStepsWithoutSong(isHeard);
     const Moment now{.share = shareNext, .frames = settings.sync ? settings.steps.of(stepFrames) : length.frames};
     moveGains(gainsAt(now, nextWave()));
     shareNext = withoutWholes(now.share + 1 / now.frames);
@@ -203,10 +253,99 @@ TremoloGains TremoloEffect::nextWithoutSong(bool isHeard)
     return gains;
 }
 
+TremoloGains TremoloEffect::nextSteps(const PlaceInPattern& place, int frame)
+{
+    const StepPlace at = stepPlaceAt(place, frame);
+    const TremoloWave wave = nextWave();
+    const auto gainsOf = [&](const StepMoment& moment) {
+        return gainsInSteps(wave, activeSteps(), moment.phase, secondsOfTurn * sampleRate / moment.frames);
+    };
+    TremoloGains aim = gainsOf(at.now);
+    if (at.over != 0 && at.next) {
+        const TremoloGains after = gainsOf(*at.next);
+        const auto over = static_cast<float>(at.over);
+        aim = {std::lerp(aim.left, after.left, over), std::lerp(aim.right, after.right, over)};
+    }
+    moveGains(aim);
+    stepPhaseNext = wrapStepPhase(at.now.phase + 1.0 / at.now.frames, patternLength);
+    quietFrames = 0;
+    return gains;
+}
+
+TremoloGains TremoloEffect::nextStepsWithoutSong(bool isHeard)
+{
+    const double frames = settings.sync ? settings.steps.of(stepFrames) : length.frames;
+    const double phase = stepPhaseNext;
+    moveGains(gainsInSteps(nextWave(), activeSteps(), phase, secondsOfTurn * sampleRate / frames));
+    stepPhaseNext = wrapStepPhase(phase + 1.0 / frames, patternLength);
+    quietFrames = isHeard ? 0 : std::min(quietFrames + 1, framesUntilRest);
+    if (isAtRest())
+        rest();
+    return gains;
+}
+
+TremoloEffect::StepPlace TremoloEffect::stepPlaceAt(const PlaceInPattern& place, int frame) const
+{
+    const double ticksPerFrame = place.ticks.perFrame();
+    const double way = place.direction == PlayDirection::forwards ? 1.0 : -1.0;
+    if (!settings.sync) {
+        const RoundsInSong::Place at = waves.at(place, frame);
+        const auto toStep = [&](const RoundsInSong::Moment& moment) {
+            return StepMoment{.phase = way * (static_cast<double>(moment.number) + moment.share),
+                .frames = moment.ticks / ticksPerFrame};
+        };
+        return {.now = toStep(at.now),
+            .next = at.next ? std::optional(toStep(*at.next)) : std::nullopt,
+            .over = at.over};
+    }
+
+    constexpr int twelfthsInStep = StepLength::twelfthsInStep;
+    const int stepTwelfths = length.twelfths;
+    const int ofFirstBeat = lineOfEntry(0, place.direction) * twelfthsInStep;
+    const auto momentAt = [&](const PatternStart& start, int step, double tick) {
+        const auto stepBegins = static_cast<double>(stepStartTick(step, place.shuffle));
+        const double stepTicks = static_cast<double>(stepStartTick(step + 1, place.shuffle)) - stepBegins;
+        const double inStep = twelfthsInStep * (tick - stepBegins) / stepTicks;
+        const int twelfth = step * twelfthsInStep + std::clamp(static_cast<int>(inStep), 0, twelfthsInStep - 1);
+        const std::int64_t totalTwelfth = start.steps * twelfthsInStep + twelfth;
+        const std::int64_t stepIndex = timesIn(totalTwelfth - ofFirstBeat, stepTwelfths);
+        const int beatInPattern =
+            static_cast<int>(stepIndex * stepTwelfths + ofFirstBeat - start.steps * twelfthsInStep);
+        const double begins = tickOfTwelfth(beatInPattern, place.shuffle);
+        const double ticks = tickOfTwelfth(beatInPattern + stepTwelfths, place.shuffle) - begins;
+        return StepMoment{.phase = way * (static_cast<double>(stepIndex) + (tick - begins) / ticks),
+            .frames = ticks / ticksPerFrame};
+    };
+
+    const double tick = place.tickAt(frame);
+    const StepMoment now = momentAt(place.start, place.step, tick);
+    const int exit = lineOfExit(place.step, place.direction);
+    const bool isContinuous = place.nextStep
+        && place.start.steps + exit == place.nextStart.steps + lineOfEntry(*place.nextStep, place.direction);
+    if (place.goesOn || isContinuous)
+        return {.now = now, .next = now};
+    auto begins = static_cast<double>(tickOfEntry(place.step, place.shuffle, place.direction));
+    const auto ends = static_cast<double>(stepStartTick(exit, place.shuffle));
+    const double most = secondsOfTurn * sampleRate * ticksPerFrame;
+    begins = ends + std::clamp(begins - ends, -most, most);
+    StepPlace result{.now = now, .next = std::nullopt, .over = sCurve((tick - begins) / (ends - begins))};
+    if (place.nextStep) {
+        const auto entry = static_cast<double>(tickOfEntry(*place.nextStep, place.shuffle, place.direction));
+        result.next = momentAt(place.nextStart, *place.nextStep, entry);
+    }
+    return result;
+}
+
+std::span<const float> TremoloEffect::activeSteps() const
+{
+    return std::span<const float>(stepLevels).first(static_cast<std::size_t>(patternLength));
+}
+
 /// The wave waits at its beginning, so that the next key is loud at once.
 void TremoloEffect::rest()
 {
     shareNext = 0;
+    stepPhaseNext = 0;
     jumps = true;
 }
 

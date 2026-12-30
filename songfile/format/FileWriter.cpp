@@ -159,7 +159,9 @@ int versionOfKind(const Effect& effect)
             gate->range == Gate{}.range ? 0 : gateRangeVersion,
             gate->sidechain == Gate{}.sidechain ? 0 : gateSidechainVersion});
     if (const auto* tremolo = std::get_if<Tremolo>(&effect))
-        return tremolo->steps.isWhole() ? tremoloVersion : partsOfStepVersion;
+        return std::max({tremoloVersion,
+            tremolo->steps.isWhole() ? 0 : partsOfStepVersion,
+            hasStepRhythm(*tremolo) ? tremoloStepsVersion : 0});
     if (const auto* amp = std::get_if<Amp>(&effect)) {
         switch (amp->model) {
         case Amp::Model::britishCrunch:
@@ -667,6 +669,18 @@ void FileWriter::writeEffect(const Tremolo& tremolo)
     whole("depth", tremolo.depth.value());
     whole("shape", tremolo.shape.value());
     whole("stereo", tremolo.stereo.value());
+    constexpr Tremolo usual;
+    if (tremolo.useSteps != usual.useSteps) // Older apps do not know these fields.
+        flag("steps", tremolo.useSteps);
+    if (tremolo.patternLength != usual.patternLength)
+        whole("pattern_length", stepCountOf(tremolo.patternLength));
+    if (tremolo.stepLevels != usual.stepLevels) {
+        json.name("step_levels");
+        json.beginList();
+        for (const TremoloStepLevel level : tremolo.stepLevels)
+            json.whole(level.value());
+        json.endList();
+    }
     writeMix(tremolo.mix);
     json.endObject();
 }
