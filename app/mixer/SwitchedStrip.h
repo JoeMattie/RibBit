@@ -1,20 +1,20 @@
 #pragma once
 
-#include "GlassSign.h"
 #include "SwitchPlace.h"
 #include "VolumeControl.h"
 #include "core/model/Effects.h"
 
 namespace iconsequence::mixer {
 
-// A strip of the mixer with studio-glass MUTE and SOLO buttons under the number: that of a track, or of four tracks
-// together.
+// A strip of the mixer with angled frosted-glass M and S buttons under the number: that of a track, or of four tracks
+// together. Tooltips and accessibility retain the full MUTE and SOLO names.
 class SwitchedStrip : public VolumeControl {
 public:
     // The same as showInNote() for the two buttons.
     void showSwitchesInNote(bool isMuteInNote, bool isSoloInNote);
 
-    // Backlit glow thrown onto the surrounding deck by lit MUTE or SOLO switches. Called from MixerBoard::paintOverChildren.
+    // Backlit indigo glow thrown onto the surrounding chassis by lit M or S buttons. Called from
+    // MixerBoard::paintOverChildren.
     void paintLight(juce::Graphics&);
     std::function<void()> onNewLight = [] {};
 
@@ -51,28 +51,29 @@ protected:
     // The label is what the eye sees, such as "3". The name is for screen readers and tooltips, such as "Track 3".
     // `soloed` are those that SOLO leaves to be heard.
     SwitchedStrip(const juce::String& label, const juce::String& name, Volume usual, const juce::String& muted,
-                  const juce::String& soloed, GlassSign& switchGlass,
-                  VolumeFader::Appearance = VolumeFader::Appearance::darkDeck);
+                  const juce::String& soloed, RaisedDeck::ChannelSlot);
 
     void showSwitches(bool isMuted, bool isSolo);
 
 private:
     class GlassSwitch : public juce::TextButton {
     public:
-        GlassSwitch(const juce::String& text, GlassSign&);
+        GlassSwitch(const juce::String& text, RaisedDeck::SideButtonKind);
+
+        void setFlank(RaisedDeck::FlankGeometry flankInButton);
         void paintButton(juce::Graphics&, bool isHovered, bool isPressed) override;
 
     private:
-        GlassSign& glass;
+        const RaisedDeck::SideButtonKind kind;
+        RaisedDeck::FlankGeometry flank;
     };
 
     void add(GlassSwitch&, const juce::String& name);
     void describeSwitches();
 
-    GlassSign& switchGlass;
     const juce::String whatMuteDoes, whatSoloDoes;
-    MeantSwitch<GlassSwitch, SwitchPlace> mute{"MUTE", switchGlass};
-    MeantSwitch<GlassSwitch, SwitchPlace> solo{"SOLO", switchGlass};
+    MeantSwitch<GlassSwitch, SwitchPlace> mute{"MUTE", RaisedDeck::SideButtonKind::mute};
+    MeantSwitch<GlassSwitch, SwitchPlace> solo{"SOLO", RaisedDeck::SideButtonKind::solo};
     bool isMuteInNote = false, isSoloInNote = false;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(SwitchedStrip)

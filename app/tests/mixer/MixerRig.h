@@ -132,7 +132,7 @@ struct MixerRig : Rig {
             const auto name = "Track " + juce::String(index + 1);
             CAPTURE(name);
             CHECK(fader(name).volume().value() == track(index));
-            CHECK(number(name).getText() == juce::String(track(index)) + "%");
+            CHECK(number(name).getText() == juce::String(track(index)));
             CHECK(button(index + 1, "mute").getToggleState() == settings(index).mute);
             CHECK(button(index + 1, "solo").getToggleState() == settings(index).solo);
             CHECK(sign(index + 1).isVisible() ==
@@ -142,12 +142,12 @@ struct MixerRig : Rig {
             const auto name = "Tracks " + look::tracksInRow(row);
             CAPTURE(name);
             CHECK(fader(name).volume() == group(row).volume);
-            CHECK(number(name).getText() == juce::String(group(row).volume.value()) + "%");
+            CHECK(number(name).getText() == juce::String(group(row).volume.value()));
             CHECK(button(name, "mute").getToggleState() == group(row).mute);
             CHECK(button(name, "solo").getToggleState() == group(row).solo);
         }
         CHECK(fader("Master").volume().value() == master());
-        CHECK(number("Master").getText() == juce::String(master()) + "%");
+        CHECK(number("Master").getText() == juce::String(master()));
     }
 
     mixer::ShelfPositions positions;

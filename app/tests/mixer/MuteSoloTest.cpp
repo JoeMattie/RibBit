@@ -92,10 +92,11 @@ TEST_CASE(
         const auto& solo = rig.button(number, "solo");
         for (const auto* button : {&mute, &solo}) {
             CHECK(button->getParentComponent() == strip);
-            CHECK(button->getX() >= fader.getRight());
+            CHECK(button->getRight() <= fader.getX());
             CHECK(button->getY() >= rig.number("Track " + juce::String(number)).getBottom());
             constexpr int edges = 4; // What the button keeps free on both sides together.
-            CHECK(juce::GlyphArrangement::getStringWidthInt(look::font::label(), button->getButtonText()) <=
+            const auto letter = button->getButtonText().substring(0, 1);
+            CHECK(juce::GlyphArrangement::getStringWidthInt(look::font::label(), letter) <=
                   look::drawnPart(*button).getWidth() - edges);
         }
         CHECK(mute.getBottom() <= solo.getY());

@@ -120,8 +120,8 @@ TEST_CASE("a click on the free area of a column opens its rack, in each rack, an
         const auto first = rig.areaOf(firstPlaceOf(rack)), last = rig.areaOf(firstPlaceOf(rack) + placesIn(rack) - 1);
         std::vector<juce::Point<int>> free{{first.getCentreX(), first.getBottom() + 1},
                                            {last.getCentreX(), last.getBottom() + 6}};
-        if (!rowOfGroup(rack)) // It has no MUTE and SOLO.
-            free.emplace_back(last.getRight() - 10, rig.board().getHeight() - 30);
+        if (!rowOfGroup(rack)) // It has no MUTE and SOLO on the left flank.
+            free.emplace_back(last.getX() + 10, rig.board().getHeight() - 30);
         for (const auto& point : free)
             for (const bool isOpen : openOrNot) {
                 CAPTURE(mixer::RackChoice::titleOf(rack));

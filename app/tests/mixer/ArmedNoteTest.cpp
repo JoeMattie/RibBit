@@ -47,7 +47,7 @@ TEST_CASE("faders, MUTE and SOLO go into an armed note, and the mixer shows what
     const auto lower = std::get<double>(rig.changes().at("track.3.volume"));
     CHECK(lower < startVolume);
     CHECK(rig.fader("Track 3").volume().value() == juce::roundToInt(lower));
-    CHECK(rig.number("Track 3").getText() == juce::String(juce::roundToInt(lower)) + "%");
+    CHECK(rig.number("Track 3").getText() == juce::String(juce::roundToInt(lower)));
 
     click(rig.board(), "Track 1 mute");
     click(rig.board(), "Track 16 solo");

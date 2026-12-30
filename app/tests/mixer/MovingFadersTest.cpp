@@ -50,7 +50,7 @@ struct PlayingMixer : MixerRig {
     int shown(const juce::String& name)
     {
         const int amount = fader(name).volume().value();
-        CHECK(number(name).getText() == juce::String(amount) + "%");
+        CHECK(number(name).getText() == juce::String(amount));
         return amount;
     }
     bool isChangedInPlay(const char* name) const { return workspace.isChangedInPlay(*ControlName::from(name)); }
