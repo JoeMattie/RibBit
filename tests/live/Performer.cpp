@@ -96,6 +96,11 @@ Effect randomEffect(std::mt19937& dice)
             pick(dice, 0, 1) == 0 ? std::nullopt
                                   : std::optional(CrusherBass{pick(dice, CrusherBass::lowest, CrusherBass::highest)}),
             CrusherVolume{pick(dice, CrusherVolume::lowest, CrusherVolume::highest)}};
+    if (pick(dice, 0, 3) == 0)
+        return Distortion{DistortionGain{pick(dice, 0, 100)}, DistortionBass{pick(dice, 0, 100)},
+            DistortionTreble{pick(dice, 0, 100)}, DistortionScoop{pick(dice, -100, 100)},
+            DistortionSweetSpot{pick(dice, DistortionSweetSpot::lowest, DistortionSweetSpot::highest)},
+            DistortionVolume{pick(dice, DistortionVolume::lowest, DistortionVolume::highest)}};
     if (pick(dice, 0, 3) == 0) {
         Eq eq;
         for (EqBand& band : eq.bands)

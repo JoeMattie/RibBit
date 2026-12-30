@@ -580,6 +580,28 @@ TEST_CASE("a render has every sample of playback through a crusher, and waits on
     }
 }
 
+TEST_CASE("a render has every sample of playback through a distortion, and waits only a moment for it")
+{
+    const Song dry = shortNoteInLastBlock();
+    Song song = dry;
+    constexpr Distortion crunchy{
+        .gain = DistortionGain{80}, .scoop = DistortionScoop{45}, .sweetSpot = DistortionSweetSpot{700}};
+    SUBCASE("in the rack")
+    {
+        song.effects[0] = crunchy;
+        song.tracks[0].sends[0] = Volume{100};
+    }
+    SUBCASE("on a group") { song.trackGroups[0].effects[0] = crunchy; }
+    SUBCASE("on Master") { song.masterEffects[0] = crunchy; }
+    for (const double sampleRate : {44100.0, 48000.0}) {
+        CAPTURE(sampleRate);
+        checkEndMatchesPlayback(song, sampleRate);
+        const auto sound = renderedLeft(song, sampleRate);
+        CHECK(sound != renderedLeft(dry, sampleRate));
+        CHECK(sound.size() < renderedLeft(dry, sampleRate).size() + 24000);
+    }
+}
+
 TEST_CASE("a crusher takes as many samples a second in a file of any sample rate")
 {
     constexpr double rate = 3000;

@@ -39,6 +39,7 @@ std::vector<Effect> oneOfEach()
         Amp{.gain = AmpGain{80}, .sweetSpot = AmpSweetSpot{2000}, .model = Amp::Model::tinyRadio},
         Fuzz{.tone = FuzzTone{15}},
         Crusher{.rate = CrusherRate{11000}},
+        Distortion{.gain = DistortionGain{85}, .scoop = DistortionScoop{40}, .sweetSpot = DistortionSweetSpot{1200}},
         Maximizer{.loudness = MaximizerLoudness{17}},
     };
 }

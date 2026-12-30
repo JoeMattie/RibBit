@@ -169,6 +169,7 @@ private:
     Amp readAmp(const std::string& part, JsonValue source);
     Fuzz readFuzz(const std::string& part, JsonValue source);
     Crusher readCrusher(const std::string& part, JsonValue source);
+    Distortion readDistortion(const std::string& part, JsonValue source);
     Maximizer readMaximizer(const std::string& part, JsonValue source);
     void readMaster();
     bool readInstruments();
@@ -494,6 +495,8 @@ Effect SongReader::readEffect(const std::string& part, FieldReader& fields)
         return withSwitch(readFuzz(part, fields.object("settings")));
     if (kind.text() == "crusher")
         return withSwitch(readCrusher(part, fields.object("settings")));
+    if (kind.text() == "distortion")
+        return withSwitch(readDistortion(part, fields.object("settings")));
     if (kind.text() == "maximizer")
         return withSwitch(readMaximizer(part, fields.object("settings")));
     if (const auto laterKind = kind.text())
@@ -809,6 +812,24 @@ Crusher SongReader::readCrusher(const std::string& part, JsonValue source)
         crusher.mix = fields.bounded("mix", crusher.mix);
     notes.add(part, fields);
     return crusher;
+}
+
+Distortion SongReader::readDistortion(const std::string& part, JsonValue source)
+{
+    Distortion distortion;
+    if (!source.exists())
+        return distortion;
+    FieldReader fields(source, {"gain", "bass", "treble", "scoop", "sweet_spot", "volume", "mix"});
+    distortion.gain = fields.bounded("gain", distortion.gain);
+    distortion.bass = fields.bounded("bass", distortion.bass);
+    distortion.treble = fields.bounded("treble", distortion.treble);
+    distortion.scoop = fields.bounded("scoop", distortion.scoop);
+    distortion.sweetSpot = fields.bounded("sweet_spot", distortion.sweetSpot);
+    distortion.volume = readParts(fields, "volume", distortion.volume, 2);
+    if (fields.has("mix"))
+        distortion.mix = fields.bounded("mix", distortion.mix);
+    notes.add(part, fields);
+    return distortion;
 }
 
 Maximizer SongReader::readMaximizer(const std::string& part, JsonValue source)
