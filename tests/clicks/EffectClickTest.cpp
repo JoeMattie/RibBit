@@ -1150,6 +1150,64 @@ TEST_CASE("nothing that happens to a crusher clicks")
     }
 }
 
+TEST_CASE("nothing that happens to a distortion clicks")
+{
+    constexpr Distortion gentle{.gain = DistortionGain{0}, .scoop = DistortionScoop{20}};
+    bool isOnMaster = false;
+    SUBCASE("in the rack") {}
+    SUBCASE("on Master") { isOnMaster = true; }
+    const auto placeIn = [=](Song& song) -> Effect& { return isOnMaster ? song.masterEffects[1] : song.effects[1]; };
+    Song song = songWithEchoes();
+    placeIn(song) = gentle;
+    song.tracks[0].sends[1] = Volume{100};
+    const auto put = [&](const Effect& effect) { return edit([=](Song& edited) { placeIn(edited) = effect; }); };
+    const auto turn = [&](const std::function<void(Distortion&)>& change) {
+        Distortion distortion = gentle;
+        change(distortion);
+        return put(distortion);
+    };
+    const auto inTurn = [](const Change& first, double seconds, const Change& second) -> Change {
+        return [=](Tape& tape) {
+            first(tape);
+            tape.recordSeconds(seconds);
+            second(tape);
+        };
+    };
+    const Change off = turn([](Distortion& d) { d.isOn = false; });
+    const std::vector<Named> all{
+        {"nothing", [](Tape&) {}},
+        {"amount to 0", edit([](Song& edited) { edited.tracks[0].sends[1] = Volume{0}; })},
+        {"amount to 50", edit([](Song& edited) { edited.tracks[0].sends[1] = Volume{50}; })},
+        {"gain up", turn([](Distortion& d) { d.gain = DistortionGain{10}; })},
+        {"bass", turn([](Distortion& d) { d.bass = DistortionBass{80}; })},
+        {"treble", turn([](Distortion& d) { d.treble = DistortionTreble{80}; })},
+        {"scoop", turn([](Distortion& d) { d.scoop = DistortionScoop{-50}; })},
+        {"sweet spot", turn([](Distortion& d) { d.sweetSpot = DistortionSweetSpot{1800}; })},
+        {"loud", turn([](Distortion& d) { d.volume = DistortionVolume{12}; })},
+        {"quiet", turn([](Distortion& d) { d.volume = DistortionVolume{DistortionVolume::lowest}; })},
+        {"taken out", put(NoEffect{})},
+        {"off", off},
+        {"off and on", inTurn(off, 0.002, put(gentle))},
+        {"off and on again later", inTurn(off, 0.05, put(gentle))},
+        {"a filter instead", put(TrackFilter{.cutoff = Cutoff{400}})},
+        {"Play", [](Tape& tape) { tape.player.play(startOfSong(tape.song)); }},
+        {"Stop", [](Tape& tape) { tape.player.stop(); }},
+        {"another song without distortion", [](Tape& tape) {
+             Song other = songWithEchoes();
+             other.identity = Identity();
+             tape.change(other);
+         }},
+    };
+    for (const int pitch : {48, 60}) {
+        CAPTURE(pitch);
+        for (const Named& each : all) {
+            CAPTURE(each.name);
+            CHECK(worstClick(song, each.change, pitch) < limit);
+        }
+        CHECK(worstClick(songWithEchoes(), put(gentle), pitch) < limit);
+    }
+}
+
 TEST_CASE("nothing that happens to a gate clicks, and it does not click by itself")
 {
     constexpr Gate quick{.threshold = GateThreshold{-12},

@@ -349,6 +349,14 @@ void fillAtRandom(Dice& dice, std::span<Effect> effects)
                 .cleanBass = dice.oneIn(2) ? std::optional(CrusherBass(dice.from(60, 500))) : std::nullopt,
                 .volume = CrusherVolume(dice.from(CrusherVolume::lowest, CrusherVolume::highest)),
                 .isOn = dice.oneIn(2)};
+        else if (dice.oneIn(2))
+            effect = Distortion{.gain = DistortionGain(dice.from(DistortionGain::lowest, DistortionGain::highest)),
+                .bass = DistortionBass(dice.from(DistortionBass::lowest, DistortionBass::highest)),
+                .treble = DistortionTreble(dice.from(DistortionTreble::lowest, DistortionTreble::highest)),
+                .scoop = DistortionScoop(dice.from(DistortionScoop::lowest, DistortionScoop::highest)),
+                .sweetSpot = DistortionSweetSpot(dice.from(DistortionSweetSpot::lowest, DistortionSweetSpot::highest)),
+                .volume = DistortionVolume(dice.from(DistortionVolume::lowest, DistortionVolume::highest)),
+                .isOn = dice.oneIn(2)};
         else
             effect = Delay{.left = EchoSteps::at(dice.from(0, EchoSteps::count - 1)),
                 .right = EchoSteps::at(dice.from(0, EchoSteps::count - 1)),
@@ -743,6 +751,20 @@ std::string songWithCrusher()
         "jitter": 25,
         "tone": 35,
         "clean_bass": 150,
+        "volume": -4.5
+      })");
+}
+
+std::string songWithDistortion()
+{
+    return songWithEffect(distortionVersion, R"("kind": "distortion",
+      "on": false,
+      "settings": {
+        "gain": 75,
+        "bass": 60,
+        "treble": 40,
+        "scoop": -35,
+        "sweet_spot": 1200,
         "volume": -4.5
       })");
 }

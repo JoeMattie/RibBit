@@ -13,8 +13,8 @@ using namespace iconsequence;
 
 namespace {
 
-const std::array<Effect, 14> kinds{NoEffect{}, Delay{}, Reverb{}, TrackFilter{}, Eq{}, Compressor{}, TubeDrive{},
-    Pumper{}, Gate{}, Tremolo{}, Amp{}, Fuzz{}, Crusher{}, Maximizer{}};
+const std::array<Effect, 15> kinds{NoEffect{}, Delay{}, Reverb{}, TrackFilter{}, Eq{}, Compressor{}, TubeDrive{},
+    Pumper{}, Gate{}, Tremolo{}, Amp{}, Fuzz{}, Crusher{}, Distortion{}, Maximizer{}};
 
 } // namespace
 
@@ -118,6 +118,10 @@ TEST_CASE("a note holds the number itself, as the song file does, and a word for
     CHECK(called("tremolo", "speed_hz").stored(47) == ControlValue(4.7));
     CHECK(called("amp", "volume").stored(5) == ControlValue(2.5));
     CHECK(called("amp", "sweet_spot").stored(525) == ControlValue(525.0));
+    CHECK(called("distortion", "gain").stored(60) == ControlValue(60.0));
+    CHECK(called("distortion", "scoop").stored(-45) == ControlValue(-45.0));
+    CHECK(called("distortion", "sweet_spot").stored(525) == ControlValue(525.0));
+    CHECK(called("distortion", "volume").stored(-7) == ControlValue(-3.5));
     for (const auto& [model, word] : std::vector<std::pair<Amp::Model, std::string>>{
              {Amp::Model::britishCrunch, "british_crunch"}, {Amp::Model::acoustic, "acoustic"},
              {Amp::Model::metal, "metal"}, {Amp::Model::bass, "bass"}, {Amp::Model::tinyRadio, "tiny_radio"},

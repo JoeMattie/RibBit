@@ -2,6 +2,7 @@
 
 #include <atomic>
 #include <memory>
+#include <utility>
 
 namespace iconsequence {
 
@@ -10,11 +11,12 @@ namespace iconsequence {
 template <typename Sound>
 class WhenNeeded {
 public:
-    void make(double rate)
+    template <typename... Args>
+    void make(Args&&... args)
     {
         if (made)
             return;
-        made = std::make_unique<Sound>(rate);
+        made = std::make_unique<Sound>(std::forward<Args>(args)...);
         ready.store(made.get(), std::memory_order_release);
     }
     /// Null until it is made.

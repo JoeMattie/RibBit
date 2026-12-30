@@ -112,7 +112,13 @@ std::vector<Effect> oneOfEach()
             .mid = AmpMid{80},
             .treble = AmpTreble{20},
             .volume = AmpVolume{6}},
-        Gate{}, Tremolo{}, Fuzz{.tone = FuzzTone{90}, .volume = FuzzVolume{6}}, Crusher{}};
+        Gate{}, Tremolo{}, Fuzz{.tone = FuzzTone{90}, .volume = FuzzVolume{6}}, Crusher{},
+        Distortion{.gain = DistortionGain{80},
+            .bass = DistortionBass{20},
+            .treble = DistortionTreble{20},
+            .scoop = DistortionScoop{60},
+            .sweetSpot = DistortionSweetSpot{300},
+            .volume = DistortionVolume{6}}};
 }
 
 /// Changes one after the other on the step of a note, and says how many are heard. Each has to sound as if the song had
