@@ -159,6 +159,8 @@ struct HeardAmp {
     Amp::Model model = Amp::Model::britishCrunch;
     bool isOn = true;
     HeardValue mix{100};
+    Amp::Box box = Amp::Box::standard;
+    Amp::Mic mic = Amp::Mic::nearCenter;
 
     friend bool operator==(const HeardAmp&, const HeardAmp&) = default;
 };
