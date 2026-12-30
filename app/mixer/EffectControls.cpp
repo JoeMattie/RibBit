@@ -341,8 +341,11 @@ void EffectControls::resized()
         } else {
             if (choiceOfBand != nullptr)
                 choiceOfBand->setBounds(static_cast<PedalSlider*>(choiceOfBand.get())->place().field);
-            for (auto* each : sliders)
-                each->setBounds(static_cast<PedalSlider*>(each)->place().field);
+            for (auto* each : sliders) {
+                const auto& slot = static_cast<PedalSlider*>(each)->place();
+                // Values below the touch field leave the shelf free to scroll.
+                each->setBounds(slot.field.withBottom(std::max(slot.field.getBottom(), slot.value.getBottom())));
+            }
         }
         for (auto* button : buttons) {
             const auto place = static_cast<PedalButton*>(button)->placeOnPedal();
