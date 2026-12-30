@@ -493,6 +493,44 @@ TEST_CASE("a crusher from the mixer holds the sound in steps in the exported fil
     CHECK(bytesOf(later.wav) == bytesOf(rig.wav));
 }
 
+TEST_CASE("a distortion from the mixer sounds in the exported file, also after Save and Open")
+{
+    Mixed without{oneShortNote()};
+    without.exportTo(without.wav);
+
+    bool isOnMaster = false;
+    SUBCASE("of a track")
+    {
+        Mixed unused{oneShortNote()};
+        REQUIRE(unused.app.workspace.change(setEffect(1, Distortion{})));
+        unused.exportTo(unused.wav); // The effect is there, but no track goes through it.
+        CHECK(bytesOf(unused.wav) == bytesOf(without.wav));
+    }
+    SUBCASE("of Master")
+    {
+        isOnMaster = true;
+    }
+    const juce::String dist{isOnMaster ? "Master 1 Distortion " : "FX 2 Distortion "};
+    Mixed rig{oneShortNote()};
+    REQUIRE(rig.app.workspace.change(isOnMaster ? setMasterEffect(0, Distortion{}) : setEffect(1, Distortion{})));
+    rig.settle();
+    rig.press(rig.page(), "Mixer");
+    if (!isOnMaster)
+        rig.set("Track 1 send to FX 2", 100);
+    rig.set(dist + "Gain", 85);
+    rig.set(dist + "Scoop", 40);
+    rig.set(dist + "Magic", 70);
+    click(rig.page(), dist + "Shoot");
+    rig.settle();
+    rig.press(rig.page(), "Mixer");
+    rig.exportTo(rig.wav);
+    CHECK(bytesOf(rig.wav) != bytesOf(without.wav));
+
+    Mixed later{savedAndOpened(rig.app.editor.song())};
+    later.exportTo(later.wav);
+    CHECK(bytesOf(later.wav) == bytesOf(rig.wav));
+}
+
 TEST_CASE("a type of filter that only a newer version knows stays in the note, and the song sounds as without it")
 {
     const std::string cutoff{"effect.2.filter.cutoff"}, type{"effect.2.filter.type"}, notch{"notch"};

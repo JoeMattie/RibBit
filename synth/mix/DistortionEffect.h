@@ -40,6 +40,7 @@ public:
     bool isSilent() const;
     bool isAtRest() const;
     std::uint32_t bumperHits(std::size_t track = 0) const;
+    std::uint32_t totalBumperHits() const;
 
 private:
     struct PendingShot {

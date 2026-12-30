@@ -211,7 +211,11 @@ void EffectCard::show(const Effect& effect)
         hasNeedle() || showsNoPump || hasSameDoors || hasRacer() || std::holds_alternative<Fuzz>(shown);
     const bool isCrushedAlike =
         std::holds_alternative<Crusher>(effect) && crushedScreenOf(before) == crushedScreenOf(effect);
-    const bool isSamePicture = isCrushedAlike || (showsNoSettings && isSwitchedOn(before) == isSwitchedOn(effect));
+    const bool hasSameBumpers = std::holds_alternative<Distortion>(before) && std::holds_alternative<Distortion>(effect)
+        && std::get<Distortion>(before).isOn == std::get<Distortion>(effect).isOn
+        && std::get<Distortion>(before).ball == std::get<Distortion>(effect).ball;
+    const bool isSamePicture =
+        isCrushedAlike || hasSameBumpers || (showsNoSettings && isSwitchedOn(before) == isSwitchedOn(effect));
     if (before.index() != effect.index())
         changeKind();
     else if (pedal != nullptr && before != effect && !isSamePicture) {
@@ -439,6 +443,15 @@ void EffectCard::showEchoes(std::optional<EchoLights> lights)
 {
     const auto before = std::exchange(sound.echoes, std::move(lights));
     if (before != sound.echoes && delay() != nullptr && pedal != nullptr)
+        repaint(pedal->screen);
+}
+
+void EffectCard::showBumpers(const BumperGlow& glow)
+{
+    BumperGlow seen{};
+    for (size_t i = 0; i < seen.size(); ++i)
+        seen[i] = roundedLight(glow[i]);
+    if (std::exchange(sound.bumpers, seen) != seen && hasBumpers() && pedal != nullptr)
         repaint(pedal->screen);
 }
 

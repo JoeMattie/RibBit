@@ -214,6 +214,37 @@ Presets presetsOf(const Fuzz& usual)
     };
 }
 
+Presets presetsOf(const Distortion& usual)
+{
+    using Ball = Distortion::Ball;
+    const auto dirt = [](int gain, int bass, int treble, int scoop, int sweetSpot, int magic, Ball ball, int steps,
+                         int halfDecibels = 0) {
+        return Distortion{.gain = DistortionGain{gain},
+                          .bass = DistortionBass{bass},
+                          .treble = DistortionTreble{treble},
+                          .scoop = DistortionScoop{scoop},
+                          .sweetSpot = DistortionSweetSpot{sweetSpot},
+                          .volume = DistortionVolume{halfDecibels},
+                          .magic = DistortionMagic{magic},
+                          .ball = ball,
+                          .sync = true,
+                          .steps = DistortionSteps{steps}};
+    };
+    auto wild = dirt(85, 60, 65, 35, 1600, 90, Ball::shoot, 4, -2);
+    wild.sync = false;
+    wild.speed = DistortionSpeed{25};
+    return {
+        {"Crunch", "Hard-edged rock crunch, clean of phaser", usual},
+        {"Scooped wall", "Hollowed mids and a tight heavy edge", dirt(90, 65, 65, 60, 820, 0, Ball::roll, 4, -2)},
+        {"Mid bite", "Lifted mids that cut straight through the mix", dirt(70, 45, 55, -55, 1400, 0, Ball::roll, 4, -2)},
+        {"Clean phaser", "No distortion, just a smooth rolling phaser", dirt(0, 50, 50, 0, 650, 70, Ball::roll, 8)},
+        {"Talking dirt", "Distortion inside a sweeping phaser loop", dirt(65, 50, 55, 20, 1200, 55, Ball::roll, 4)},
+        {"Pinball lead", "Each new note launches the pinball between bumpers",
+         dirt(75, 45, 60, -20, 920, 75, Ball::shoot, 4)},
+        {"Wild wizard", "Fast pinball bounces through heavy dirt", wild},
+    };
+}
+
 Presets presetsOf(const Gate& usual)
 {
     const auto door = [](int threshold, int attack, int hold, int release) {

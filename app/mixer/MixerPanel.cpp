@@ -201,6 +201,7 @@ MixerPanel::~MixerPanel()
     context.engine.watchEqs(false);
     context.engine.setEqSolo(std::nullopt);
     context.engine.watchCutoffs(false);
+    context.engine.watchBumperHits(false);
     context.sound.removeChangeListener(this);
     context.workspace.removeListener(this);
     context.songChanges.removeChangeListener(this);
@@ -1110,6 +1111,8 @@ void MixerPanel::showSong()
         eqReactions.clear();
         showEqReactions();
         cutoffs.clear();
+        bumperLights.forget();
+        showBumpers();
         tones.rest();
     }
     stopDragOfAnother();
@@ -1144,6 +1147,7 @@ void MixerPanel::moveWithSound()
     followRounds(now);
     followEqs(now);
     followCutoffs(now);
+    followBumpers(now);
     tones.update(now, showsLessMovement());
     if (open)
         open->view.moveWithSound();
@@ -1404,6 +1408,24 @@ void MixerPanel::followCutoffs(LiveEngine::Clock::time_point now)
             open->view.showCutoff(cutoff);
     }
     context.engine.watchCutoffs(isAnySwinging);
+}
+
+void MixerPanel::followBumpers(LiveEngine::Clock::time_point now)
+{
+    const bool rests = showsLessMovement();
+    const auto isOneInView = [this](const auto* card) { return card->hasBumpers() && shelf.isInView(*card); };
+    const bool watch = !rests && std::any_of(cards.begin(), cards.end(), isOneInView);
+    context.engine.watchBumperHits(watch);
+    const bool isSounding = isMakingSound(context.engine, now);
+    const auto workedOut = watch && isSounding ? context.engine.bumperHitsNow() : BumperHitsOfPlaces{};
+    bumperLights.update(workedOut, now, context.heard.delaySeconds(), rests || !isSounding);
+    showBumpers();
+}
+
+void MixerPanel::showBumpers()
+{
+    for (int place = 0; place < cards.size(); ++place)
+        cards[place]->showBumpers(bumperLights.glowAt(static_cast<size_t>(place)));
 }
 
 // One choice for all of them, and only on this computer.

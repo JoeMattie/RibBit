@@ -1,7 +1,9 @@
 // Distortion in a playing song: FX Insert/Send, 4-track group strip, Master, Shoot/Roll pinball phaser,
 // latency alignment behind Maximizer, arpeggio grid starts, automation slides, and block-size invariance.
 
+#include "synth/engine/LiveEngine.h"
 #include "synth/engine/tests/GainsInSongRig.h"
+#include "tests/support/AllocationCount.h"
 
 #include <algorithm>
 #include <cmath>
@@ -228,4 +230,53 @@ TEST_CASE("a song with distortions sounds identical in blocks of any size while 
     const Sound whole = soundOf(song, 16 * step, 512);
     CHECK(soundOf(song, 16 * step, 73) == whole);
     CHECK(soundOf(song, 16 * step, 17) == whole);
+}
+
+TEST_CASE("watchBumperHits reports Shoot hits across rack Insert/Send, group strip and Master with zero audio allocations")
+{
+    const auto runWith = [](Song song, std::size_t place) {
+        LiveEngine engine;
+        engine.prepare(48000.0, 480);
+        engine.setSong(std::make_shared<Song>(song));
+        engine.play(startOfSong(song));
+        std::vector<float> left(480), right(480);
+        const auto render = [&](int blocks) {
+            for (int b = 0; b < blocks; ++b)
+                engine.process(left.data(), right.data(), 480);
+        };
+        // Unwatched: always 0.
+        render(12);
+        CHECK(engine.bumperHitsNow()[place] == 0);
+
+        engine.watchBumperHits(true);
+        const std::size_t before = allocationsOnThisThread();
+        render(20);
+        CHECK(allocationsOnThisThread() == before);
+        const std::uint32_t hits = engine.bumperHitsNow()[place];
+        engine.watchBumperHits(false);
+        CHECK(engine.bumperHitsNow()[place] == 0);
+        return hits;
+    };
+
+    Song insertSong = notesThrough(pinballShoot);
+    CHECK(runWith(insertSong, 1) > 0);
+
+    Song sendSong = insertSong;
+    sendSong.effectsTurnedAround[1] = true;
+    CHECK(runWith(sendSong, 1) > 0);
+
+    Song groupSong = onGroup(insertSong, pinballShoot);
+    CHECK(runWith(groupSong, static_cast<std::size_t>(firstPlaceOf(Rack::group1))) > 0);
+
+    Song masterSong = onMaster(insertSong, pinballShoot);
+    CHECK(runWith(masterSong, static_cast<std::size_t>(firstPlaceOf(Rack::master) + 1)) > 0);
+
+    // Roll mode and switched-off Distortion report 0 hits.
+    Distortion roll = pinballShoot;
+    roll.ball = Distortion::Ball::roll;
+    CHECK(runWith(notesThrough(roll), 1) == 0);
+
+    Distortion off = pinballShoot;
+    off.isOn = false;
+    CHECK(runWith(notesThrough(off), 1) == 0);
 }
