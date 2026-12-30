@@ -78,6 +78,9 @@ struct SettingInRack {
                : control.setting == "steps"              ? "Steps"
                : control.setting == "ping_pong"          ? "Ping-pong"
                : control.setting == "freeze"             ? "Freeze"
+               : control.setting == "reverse"            ? "Reverse"
+               : control.setting == "hold"               ? "Hold"
+               : control.setting == "chop"               ? "Chop"
                : control.setting == "slope"              ? "24 dB"
                : control.setting == "shape"              ? "Shape"
                : control.setting == "ball"               ? "Ball"
@@ -283,6 +286,8 @@ juce::String shortNameOf(const SettingInRack& inRack)
         return "Freq";
     if (name == "Direction")
         return "Dir";
+    if (name == "Slow down")
+        return "Slow";
     if (name == "Follow notes")
         return "Follow";
     if (name == "Loudness")

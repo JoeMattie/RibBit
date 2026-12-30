@@ -20,7 +20,8 @@ TEST_CASE("the list of effects says the name of each pedal and what it is")
          {"Lily Echo (Delay)", "Deep Ocean (Reverb)", "Hot Toad (Filter)", "Voodoo FX 3000 (EQ)",
           "Shark Bite (Compressor)", "Hot Rod (Tube drive)", "Grand Touring (Amp)", "16-Bit Master (Fuzz)",
           "8-Bit Hero (Crusher)", "The Wizard (Distortion)", "Dolphin Jumper (Pumper)", "The Black (Gate)",
-          "Milkshake (Tremolo)", "Chick (Maximizer)", "Final Bell II (Ring mod)", "4xAA (Tiny speaker)"}) {
+          "Milkshake (Tremolo)", "Chick (Maximizer)", "Final Bell II (Ring mod)", "4xAA (Tiny speaker)",
+          "Fry Switch (Stutter)"}) {
         CAPTURE(both);
         CHECK(lists.has(both));
     }

@@ -855,3 +855,13 @@ TEST_CASE("4xAA presets cover five speakers and two failing batteries")
     CHECK(preset("Dying Batteries").battery.value() < 20);
     CHECK(preset("Broken Handheld").noise.value() > 0);
 }
+
+TEST_CASE("Fry Switch offers seven presets including a manual trigger and a backwards chop")
+{
+    CHECK(namesFor(Stutter{}).size() == 7);
+    REQUIRE(namesFor(Stutter{}).contains("Manual Hold"));
+    CHECK(std::get<Stutter>(defaultPreset(Stutter{}, "Manual Hold").settings).every == StutterEvery{0});
+    const auto chop = std::get<Stutter>(defaultPreset(Stutter{}, "Reverse Chop").settings);
+    CHECK(chop.reverse);
+    CHECK(chop.chop);
+}

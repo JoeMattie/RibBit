@@ -335,6 +335,24 @@ Presets presetsOf(const TinySpeaker& usual)
     };
 }
 
+Presets presetsOf(const Stutter& usual)
+{
+    return {
+        {"Classic Fill", "Repeat half a step at the end of every 16 steps", usual},
+        {"Fast Glitch", "A quick roll of eighth-step repeats every eight steps",
+         Stutter{.length = StutterLength{1}, .every = StutterEvery{3}}},
+        {"Reverse Chop", "Play each slice backwards with a gap before the next",
+         Stutter{.length = StutterLength{5}, .reverse = true, .chop = true}},
+        {"Rising Stutter", "Climb two semitones with each repeat and swell",
+         Stutter{.length = StutterLength{2}, .pitch = StutterPitch{2}, .fade = StutterFade{50}}},
+        {"Tape Drag", "Slow the repeats to a crawl as they fade out",
+         Stutter{.length = StutterLength{7}, .fade = StutterFade{-60}, .slowDown = StutterSlow{95}}},
+        {"Random Spark", "Give every four steps a one-in-four chance of a short burst",
+         Stutter{.length = StutterLength{2}, .every = StutterEvery{2}, .chance = StutterChance{25}, .chop = true}},
+        {"Manual Hold", "Repeat only when you or an automation note switch Hold on", Stutter{.every = StutterEvery{0}}},
+    };
+}
+
 Presets presetsOf(const RingMod& usual)
 {
     using Direction = RingMod::Direction;
