@@ -48,16 +48,18 @@ void DucksByNotes::beginBlock(const Sidechains& sidechains, int track, double ro
     }
 }
 
-double DucksByNotes::next(const PumperDuck& duck)
+double DucksByNotes::next(const PumperDuck& duck, const PumperDuck* previous, double blend)
 {
     if ((waitingCount > 0 || comingTaken < comingCount) && takeWhatIsDue(duck.shift)) {
-        openBefore = openness(duck);
+        openBefore = previous != nullptr ? std::lerp(openness(*previous), openness(duck), blend) : openness(duck);
         since = 0;
     }
-    const double open = openness(duck);
+    const double open = previous != nullptr ? std::lerp(openness(*previous), openness(duck), blend) : openness(duck);
     now += perFrame;
     if (since) {
-        const bool isOver = *since > duck.attack + duck.hold && open == 1;
+        const bool isOver = duck.customCurve != nullptr
+            ? (*since >= 1.0 + shortestWay * perFrame)
+            : (*since > duck.attack + duck.hold && open == 1);
         since = isOver ? std::nullopt : std::optional(*since + perFrame);
     }
     return open;
@@ -67,6 +69,8 @@ std::optional<double> DucksByNotes::shareOfRound(const PumperDuck& duck) const
 {
     if (!since)
         return std::nullopt;
+    if (duck.customCurve != nullptr)
+        return *since < 1.0 ? std::optional(*since + duck.shift) : std::nullopt;
     return *since - std::max(duck.attack, shortestWay * perFrame) + duck.shift;
 }
 
@@ -103,6 +107,20 @@ double DucksByNotes::openness(const PumperDuck& duck) const
     if (!since)
         return 1;
     const double shortest = shortestWay * perFrame;
+    if (duck.customCurve != nullptr) {
+        if (*since < shortest) {
+            const double atShortest = evaluatePumperCurve(*duck.customCurve, std::min(shortest, 1.0));
+            return std::lerp(openBefore, atShortest, sCurve(*since / shortest));
+        }
+        if (*since < 1.0)
+            return evaluatePumperCurve(*duck.customCurve, *since);
+        const double tail = *since - 1.0;
+        if (tail < shortest) {
+            const double atEnd = evaluatePumperCurve(*duck.customCurve, 1.0);
+            return std::lerp(atEnd, 1.0, sCurve(tail / shortest));
+        }
+        return 1.0;
+    }
     const double down = std::max(duck.attack, shortest);
     if (*since < down)
         return openBefore * sCurve(1 - *since / down);

@@ -1,7 +1,10 @@
 #pragma once
 
 #include "EffectControls.h"
+#include "HeardRound.h"
 #include "PointsOfEffect.h"
+
+#include <functional>
 
 namespace iconsequence::mixer {
 
@@ -34,11 +37,14 @@ public:
     // For a tremolo in Steps mode: the active step (0..15) while playing, or empty at rest.
     virtual void showTremoloStep(std::optional<int>) {}
 
+    // For a pumper: one round of incoming sound and where the playhead stands (empty with less movement or stopped).
+    virtual void showRound(const HeardRound::Picture&) {}
+
     // For an effect with several bands. The pedal and the picture always show the same one.
     virtual void chooseBand(int) {}
 
     // Optional close button inside a large view.
-    std::function<void()> onClose;
+    std::function<void()> onClose = [] {};
 };
 
 } // namespace iconsequence::mixer

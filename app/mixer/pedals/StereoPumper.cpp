@@ -102,6 +102,8 @@ std::shared_ptr<const PedalDesign> stereoPumper()
     };
 
     design.screen = {105, 16, 236, 63}; // From the name down to the keys.
+    // Covers the dot-matrix pump display and bars without overlapping the dial, top readout, keys, or right indicators.
+    design.glass.addRoundedRectangle(113.0f, 28.5f, 224.0f, 47.5f, 3.0f);
     const PedalPicture name{{pumpername_png, pumpername_pngSize}};
     const PointScreen frogs{{pumperfrogs_png, pumperfrogs_pngSize}, areaOfPoints};
     design.paintScreen = [name, frogs](juce::Graphics& g, const Effect& effect, const SoundNow& sound) {

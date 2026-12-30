@@ -249,6 +249,21 @@ TEST_CASE("the preset of a tremolo keeps Steps, pattern length, and step levels 
     CHECK(back.preset == preset);
 }
 
+TEST_CASE("the preset of a pumper keeps a custom curve at v32 and stays at v20 without one")
+{
+    const std::string plainText = textOf({"Plain", Pumper{}});
+    CHECK(plainText.find("\"formatVersion\": " + std::to_string(pumperVersion) + ",") != std::string::npos);
+    CHECK(plainText.find("\"custom_curve\"") == std::string::npos);
+
+    const NamedEffect custom{"Double dip", Pumper{.customCurve = doublePumperCurve()}};
+    const std::string customText = textOf(custom);
+    CHECK(customText.find("\"formatVersion\": " + std::to_string(pumperCurveVersion) + ",") != std::string::npos);
+    CHECK(customText.find("\"custom_curve\"") != std::string::npos);
+    const OpenedEffect back = opened(customText);
+    CHECK_FALSE(back.report.keepOriginal());
+    CHECK(back.preset == custom);
+}
+
 TEST_CASE("a preset of a newer version opens with what this one knows, and its file stays as it is")
 {
     const std::string text = textOf({"Deep", Pumper{}});

@@ -39,6 +39,8 @@ Command switchMasterEffect(int place, bool isOn);
 /// Gives an effect all the settings of a preset. It stays on or off, and goes on listening to the same track. There
 /// must be an effect of this kind in the place, which counts as in Racks.h.
 Command chooseEffectPreset(int place, Effect settings, Identity preset);
+/// Sets or clears the own curve of a pumper in this place (counted as in Racks.h). Leaves all other settings alone.
+Command setPumperCurve(int place, std::optional<PumperCurve> curve);
 
 // In the playing order, places and rows count from 0. A new pattern gets the lowest number that is not played and holds
 // nothing. A column that holds no pattern any more goes away. The last pattern of a song cannot be taken out.

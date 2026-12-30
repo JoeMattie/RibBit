@@ -156,7 +156,8 @@ int versionOfKind(const Effect& effect)
         return std::max({pumperVersion,
             pumper->steps.isWhole() ? 0 : partsOfStepVersion,
             pumper->sidechain == Pumper{}.sidechain ? 0 : pumperSidechainVersion,
-            pumper->bassOnly ? pumperBassVersion : 0});
+            pumper->bassOnly ? pumperBassVersion : 0,
+            pumper->customCurve ? pumperCurveVersion : 0});
     if (const auto* gate = std::get_if<Gate>(&effect))
         return std::max({gateVersion,
             gate->range == Gate{}.range ? 0 : gateRangeVersion,
@@ -651,6 +652,17 @@ void FileWriter::writeEffect(const Pumper& pumper)
         whole("sidechain", pumper.sidechain.value());
     if (pumper.bassOnly)
         whole("bass_only", pumper.bassOnly->value());
+    if (pumper.customCurve) {
+        json.name("custom_curve");
+        json.beginList();
+        for (const PumperCurvePoint& point : pumper.customCurve->active()) {
+            json.beginObject();
+            whole("x", point.x.value());
+            whole("y", point.y.value());
+            json.endObject();
+        }
+        json.endList();
+    }
     writeMix(pumper.mix);
     json.endObject();
 }

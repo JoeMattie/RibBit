@@ -136,3 +136,29 @@ TEST_CASE("the box in the pump view rides on the line from one mark to the next,
     CHECK(boxAt(0.9999f, wide).at(nextBeat, 17) != 0);
     CHECK(boxAt(0.9999f, wide).at(nextBeat - 5, 2) == 0);
 }
+
+TEST_CASE("the pump view reflects a custom curve accurately, including double dips, Depth, and Shift")
+{
+    const Pumper custom{.depth = PumperDepth{100}, .customCurve = doublePumperCurve()};
+    const Seen seen{custom};
+    // Double curve: 0% -> 8% (low), 36% -> 86% (high), 56% -> 35% (second dip), 76% -> 94% (high).
+    // At column `beat`, PumpView draws a vertical connecting drop from 96% to 8%, so `beat + 1` sits at the dip floor.
+    const int col0 = beat + 1;
+    const int col36 = beat + 17; // ~36% of 48 points
+    const int col56 = beat + 27; // ~56% of 48 points
+    const int col76 = beat + 36; // ~76% of 48 points
+    CHECK(seen.line(col0) > 15);
+    CHECK(seen.line(col36) < 8);
+    CHECK(seen.line(col56) > 11);
+    CHECK(seen.line(col76) < 6);
+    CHECK(seen.line(col56) > seen.line(col36) + 4);
+    CHECK(seen.line(col56) > seen.line(col76) + 5);
+
+    // Depth 0% keeps the line flat at the top even with a custom curve.
+    CHECK(Seen{Pumper{.depth = PumperDepth{0}, .customCurve = doublePumperCurve()}}.line(col0) == 3);
+
+    // Shift +50% moves the 0% dip half a round later (to column beat + 25).
+    const Seen shifted{Pumper{.depth = PumperDepth{100}, .shift = PumperShift{50}, .customCurve = doublePumperCurve()}};
+    CHECK(shifted.line(beat + 3) < seen.line(beat + 3) - 2); // No longer at the 0% dip floor.
+    CHECK(shifted.line(beat + 25) > 15);                     // The 0% dip now lands at 50% of the round.
+}
