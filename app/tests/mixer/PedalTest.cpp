@@ -716,6 +716,7 @@ TEST_CASE("the name of a pedal is whole, stays bright while the pedal is off, an
     for (const auto& pedal :
          {Named{Compressor{}, Compressor{.isOn = false}, {359.75f, 110, 90.5f, 22}},
           Named{Reverb{}, Reverb{.isOn = false}, {407.75f, 121.25f, 122.5f, 17.5f}},
+          Named{TubeDrive{}, TubeDrive{.isOn = false}, {125.5f, 107.75f, 81, 18.5f}},
           Named{Maximizer{}, Maximizer{.isOn = false}, {183.5f, 109.5f, 81, 17.5f}},
           Named{Fuzz{}, Fuzz{.isOn = false}, {272.75f, 99, 98.5f, 12}},
           Named{Gate{}, Gate{.isOn = false}, {229, 109.5f, 129, 17}},
@@ -2277,20 +2278,71 @@ TEST_CASE("the flaps open with the Drive that is heard, and after Stop they show
     CHECK(areAlike(rig.flaps(), shut));
 }
 
-TEST_CASE("while a song plays, the flaps open as far as Drive with each hit and shut in between, also with less movement")
+TEST_CASE("Hot Rod is 412 units wide, has four sliders 57 apart, and lights only the active mode key")
 {
-    for (const bool isLess : {false, true}) {
-        CAPTURE(isLess);
-        HotRodRig rig;
-        rig.panel->showsLessMovement = [isLess] { return isLess; };
-        const auto shut = rig.flapsWith(driveOf(0)), forDrive = rig.flapsWith(driveOf(60));
-        rig.putKicks(4); // On each beat, at 120 beats per minute.
-        CHECK(rig.countAlike(forDrive, 5) == 5); // Nothing plays yet.
-        rig.app.workspace.togglePlay();
-        rig.playOn(2);
-        CHECK(rig.countAlike(forDrive) >= 8); // Of 40, with four kicks.
-        CHECK(rig.countAlike(shut) >= 10);
-    }
+    HotRodRig rig;
+    rig.set(TubeDrive{});
+    CHECK(rig.card().getWidth() == 412);
+    const auto stands = [&](const char* name, juce::Point<float> place) {
+        CAPTURE(name);
+        CHECK(rig.slider(name, "Tube drive").capOnPedal().getDistanceFrom(place) < 0.01f);
+    };
+    constexpr float below = 65.43f, above = 17.94f;
+    stands("Clean bass", {288, below});
+    rig.set(TubeDrive{.drive = TubeDriveAmount{100},
+                      .tone = TubeDriveTone{100},
+                      .volume = TubeDriveVolume{TubeDriveVolume::highest},
+                      .cleanBass = TubeDriveBass{TubeDriveBass::highest}});
+    stands("Drive", {174, above});
+    stands("Tone", {231, above});
+    stands("Clean bass", {288, above});
+    stands("Volume", {345, above});
+
+    const auto keyColour = [&](size_t index) {
+        const auto face = rig.design->buttons.at(index).face;
+        const auto spot = juce::Point{face.getX() + 4.0f, face.getY() + 3.0f}.roundToInt();
+        return rig.picture({spot.x, spot.y, 2, 2}).getPixelAt(1, 1);
+    };
+    const auto checkLit = [&](size_t active) {
+        for (size_t index = 0; index < 3; ++index) {
+            CAPTURE(active);
+            CAPTURE(index);
+            const auto colour = keyColour(index);
+            if (index == active) {
+                CHECK(colour.getRed() > 220);
+                CHECK(colour.getGreen() > 130);
+                CHECK(colour.getBlue() < 90);
+            } else {
+                CHECK(colour.getBrightness() < 0.35f);
+            }
+        }
+    };
+    rig.set(TubeDrive{.mode = TubeDrive::Mode::tube});
+    checkLit(0);
+    rig.set(TubeDrive{.mode = TubeDrive::Mode::tape});
+    checkLit(1);
+    rig.set(TubeDrive{.mode = TubeDrive::Mode::transistor});
+    checkLit(2);
+}
+
+TEST_CASE("while a song plays, the flaps open as far as Drive with each hit across all three modes, also with less movement")
+{
+    for (const TubeDrive::Mode mode : {TubeDrive::Mode::tube, TubeDrive::Mode::tape, TubeDrive::Mode::transistor})
+        for (const bool isLess : {false, true}) {
+            CAPTURE(static_cast<int>(mode));
+            CAPTURE(isLess);
+            HotRodRig rig;
+            rig.panel->showsLessMovement = [isLess] { return isLess; };
+            const TubeDrive quiet{.drive = TubeDriveAmount{0}, .cleanBass = TubeDriveBass{150}, .mode = mode};
+            const TubeDrive driven{.drive = TubeDriveAmount{60}, .cleanBass = TubeDriveBass{150}, .mode = mode};
+            const auto shut = rig.flapsWith(quiet), forDrive = rig.flapsWith(driven);
+            rig.putKicks(4); // On each beat, at 120 beats per minute.
+            CHECK(rig.countAlike(forDrive, 5) == 5); // Nothing plays yet.
+            rig.app.workspace.togglePlay();
+            rig.playOn(2);
+            CHECK(rig.countAlike(forDrive) >= 8); // Of 40, with four kicks.
+            CHECK(rig.countAlike(shut) >= 10);
+        }
 }
 
 TEST_CASE("after Stop, the flaps go with the sound until it has ended, and then they show Drive again")
