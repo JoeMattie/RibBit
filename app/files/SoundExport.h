@@ -3,8 +3,10 @@
 #include "ExportChoices.h"
 #include "ExportSaver.h"
 #include "SongCover.h"
+#include "synth/mix/LufsMeter.h"
 
 #include <atomic>
+#include <optional>
 
 namespace iconsequence {
 
@@ -39,6 +41,8 @@ public:
     juce::String fileName() const { return name; }
     // Which tracks with notes are not in this file, or in the last one. Empty when all of them are.
     juce::String leftOut() const { return leftOutText; }
+    // Whole-song BS.1770-4 integrated LUFS and sample peak dBFS of the last completed export.
+    std::optional<ExportLoudness> loudness() const { return exportedLoudness; }
 
     // For tests, which have to wait for it.
     bool isWorking() const { return exports.isWorking(); }
@@ -53,6 +57,7 @@ private:
 
     bool running = false;
     juce::String name, leftOutText;
+    std::optional<ExportLoudness> exportedLoudness;
     std::atomic<double> fraction = 0;
     std::atomic<bool> shouldCancel = false;
 

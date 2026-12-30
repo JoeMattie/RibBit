@@ -331,6 +331,22 @@ juce::String nameTracks(const std::vector<int>& tracks)
                      : "tracks " + numbers.joinIntoString(", ", 0, last) + " and " + numbers[last];
 }
 
+juce::String formatDecibels(double value)
+{
+    const double normalized = value > -0.05 && value <= 0.0 ? 0.0 : value;
+    return juce::String{normalized, 1};
+}
+
+juce::String loudnessLine(const std::optional<ExportLoudness>& loudness)
+{
+    if (!loudness || !loudness->samplePeakDbfs)
+        return {};
+    const juce::String integrated =
+        loudness->integratedLufs ? formatDecibels(*loudness->integratedLufs) + " LUFS" : juce::String{"-- LUFS"};
+    const juce::String peak = formatDecibels(*loudness->samplePeakDbfs) + " dBFS";
+    return "Integrated loudness: " + integrated + ", Peak: " + peak + ".";
+}
+
 Question isInFolder(const juce::String& whatWasDone, const juce::File& file, const juce::String& more)
 {
     const auto folder = file.getParentDirectory();
@@ -535,9 +551,11 @@ juce::String leftOut(const LeftOutTracks& tracks)
     return parts.isEmpty() ? juce::String{} : "Left out: " + parts.joinIntoString(", ") + ".";
 }
 
-Question exported(const juce::File& file, const juce::String& leftOut)
+Question exported(const juce::File& file, const juce::String& leftOut, std::optional<ExportLoudness> loudness)
 {
-    return isInFolder("Exported ", file, leftOut);
+    juce::StringArray more{loudnessLine(loudness), leftOut};
+    more.removeEmptyStrings();
+    return isInFolder("Exported ", file, more.joinIntoString("\n"));
 }
 
 Question midiExported(const juce::File& file, const juce::String& leftOut, int tracksInFile)

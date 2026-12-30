@@ -55,6 +55,7 @@ void SoundExport::start(SongState song, const ExportChoices& choices, const juce
     running = true;
     name = target.getFileName();
     leftOutText = questions::leftOut(leftOutTracks(*song));
+    exportedLoudness.reset();
     fraction = 0;
     shouldCancel = false;
     const auto drawCover = choices.format == ExportFormat::mp3 ? coverMaker() : DrawCover{};
@@ -119,6 +120,7 @@ SaveEnd SoundExport::makeFile(FileSaver& saver, const Song& song, const DrawCove
         return noFile(target, soundFits() ? SaveProblem{SaveTrouble::other, why} : notEnoughSpace(scratch, soundBytes));
     }
     auto sound = std::move(rendered).value();
+    const ExportLoudness measuredLoudness = sound.loudness();
     auto tags = tagsOf(song);
     auto fileBytes = bytesOfFile(sound.frames(), choices);
     if (drawCover) {
@@ -138,6 +140,8 @@ SaveEnd SoundExport::makeFile(FileSaver& saver, const Song& song, const DrawCove
                            .shouldCancel = job.shouldCancel});
     if (end.trouble == SaveTrouble::driveIsFull)
         end.error = notEnoughSpace(target, fileBytes).error;
+    if (end.saved)
+        exportedLoudness = measuredLoudness;
     return end;
 }
 
