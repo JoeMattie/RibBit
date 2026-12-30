@@ -62,6 +62,8 @@ juce::Font PedalDesign::fontOf(const Button& button, bool isOn) const
 
 const PedalPicture& PedalDesign::pictureOf(const Button& button, bool isOn) const
 {
+    if (const auto& own = isOn ? button.on : button.off)
+        return *own;
     if (button.pictures != nullptr)
         return isOn ? button.pictures->on : button.pictures->off;
     return (isOn ? buttonOn : buttonOff).value();

@@ -54,6 +54,9 @@ TEST_CASE("the changes of an automation note in words")
     CHECK(linesOf({{"effect.8.reverb.length_ms", 1500.0}}) == "FX 8 Reverb, Length = 1.5 s");
     CHECK(linesOf({{"effect.8.reverb.gap_ms", 25.0}}) == "FX 8 Reverb, Gap = 25 ms");
     CHECK(linesOf({{"effect.8.reverb.gap_steps", 1.5}}) == "FX 8 Reverb, Gap = 1.5 steps");
+    CHECK(linesOf({{"effect.8.reverb.shimmer", 40.0}}) == "FX 8 Reverb, Shimmer = 40%");
+    CHECK(linesOf({{"effect.8.reverb.duck", 60.0}}) == "FX 8 Reverb, Duck = 60%");
+    CHECK(linesOf({{"effect.8.reverb.freeze", on}}) == "FX 8 Reverb, Freeze = On");
     CHECK(linesOf({{"effect.3.filter.resonance", 40.0}}) == "FX 3 Filter, Resonance = 40%");
     CHECK(linesOf({{"effect.4.eq.band.2.gain", 3.5}}) == "FX 4 EQ, band 2 Gain = +3.5 dB");
     CHECK(linesOf({{"effect.4.eq.band.1.frequency", 82.0}}) == "FX 4 EQ, band 1 Frequency = 82 Hz");
@@ -529,6 +532,9 @@ TEST_CASE("in a slot of the grid, an automation note has one word or a number")
     CHECK(shortTextOf({{"effect.6.filter.shape", std::string("ramp")}}) == "Shape");
     CHECK(shortTextOf({{"effect.6.filter.sync", std::string("off")}}) == "Sync");
     CHECK(shortTextOf({{"effect.6.reverb.low_cut", 100.0}}) == "Lo cut");
+    CHECK(shortTextOf({{"effect.6.reverb.shimmer", 40.0}}) == "Shimmer");
+    CHECK(shortTextOf({{"effect.6.reverb.duck", 60.0}}) == "Duck");
+    CHECK(shortTextOf({{"effect.6.reverb.freeze", std::string("on")}}) == "Freeze");
     CHECK(shortTextOf({{"effect.6.compressor.sidechain", 3.0}}) == "Side");
     CHECK(shortTextOf({{"effect.6.eq.band.2.frequency", 100.0}}) == "Freq");
     CHECK(shortTextOf({{"effect.6.eq.band.2.gain", 1.0}}) == "Gain");

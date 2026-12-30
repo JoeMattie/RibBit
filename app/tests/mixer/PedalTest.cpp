@@ -697,7 +697,7 @@ TEST_CASE("the name of a pedal is whole, stays bright while the pedal is off, an
     };
     for (const auto& pedal :
          {Named{Compressor{}, Compressor{.isOn = false}, {344.75f, 110, 90.5f, 22}},
-          Named{Reverb{}, Reverb{.isOn = false}, {287.75f, 121.25f, 122.5f, 17.5f}},
+          Named{Reverb{}, Reverb{.isOn = false}, {407.75f, 121.25f, 122.5f, 17.5f}},
           Named{Maximizer{}, Maximizer{.isOn = false}, {183.5f, 109.5f, 81, 17.5f}},
           Named{Fuzz{}, Fuzz{.isOn = false}, {220.75f, 99, 98.5f, 12}},
           Named{Gate{}, Gate{.isOn = false}, {229, 109.5f, 129, 17}},
@@ -1477,6 +1477,18 @@ struct SharkRig : PedalRig {
 };
 } // namespace
 
+TEST_CASE("the tooltip of Sidechain explains it in one line, so that it does not cover the sliders beside it")
+{
+    SharkRig rig;
+    look::AppLookAndFeel look;
+    const auto heightOf = [&look](const juce::String& words) {
+        return look.getTooltipBounds(words, {}, {0, 0, 1280, 800}).getHeight();
+    };
+    const auto explanation = rig.slider("Sidechain").getTooltip().upToFirstOccurrenceOf("\n", false, false);
+    CHECK(explanation.isNotEmpty());
+    CHECK(heightOf(explanation) == heightOf("Sidechain"));
+}
+
 TEST_CASE("Mix and Sidechain stand in the last two slots of the compressor, and the cross to the right of them")
 {
     SharkRig rig;
@@ -1675,7 +1687,7 @@ TEST_CASE("fish, manta and bubbles are drawn only in the water, wherever they ar
     int inside = 0; // Nothing may be there for a moment.
     for (const double seconds : {0.0, 3.0, 7.7, 11.2, 60.0}) {
         CAPTURE(seconds);
-        juce::Image image{juce::Image::ARGB, 494, 150, true, juce::SoftwareImageType{}};
+        juce::Image image{juce::Image::ARGB, mixer::oceanReverbWidth, 150, true, juce::SoftwareImageType{}};
         {
             juce::Graphics g{image};
             mixer::drawOceanLife(g, water, seconds);
@@ -1714,6 +1726,39 @@ TEST_CASE("the fish swim while the song plays, and rest while it does not")
     rig.app.workspace.togglePlay();
     rig.goOn();
     CHECK_FALSE(rig.swims());
+}
+
+TEST_CASE("a hand on Freeze changes neither the song nor Undo, and its key is lit and the fish rest until it ends")
+{
+    OceanRig rig;
+    auto& freeze = test::find(*rig.panel, "FX 1 Reverb Freeze");
+    const auto key = [&] { return rig.picture(mixer::oceanReverb()->buttons.back().field); };
+    const auto dark = key();
+    rig.app.workspace.togglePlay();
+    REQUIRE(rig.swims());
+    const auto song = rig.app.editor.song();
+    const auto step = rig.app.editor.undoStepNumber();
+    freeze.onClick();
+    rig.goOn();
+    CHECK(freeze.getToggleState());
+    CHECK_FALSE(areAlike(key(), dark));
+    CHECK(rig.app.editor.song() == song);
+    CHECK(rig.app.editor.undoStepNumber() == step);
+    CHECK_FALSE(rig.swims());
+
+    SUBCASE("with another press")
+    {
+        freeze.onClick();
+        rig.goOn();
+        CHECK(rig.swims());
+    }
+    SUBCASE("at Stop")
+    {
+        rig.app.workspace.togglePlay();
+        rig.goOn();
+    }
+    CHECK_FALSE(freeze.getToggleState());
+    CHECK(areAlike(key(), dark));
 }
 
 TEST_CASE("the fish rest while the sound device is gone, also when the song counts as playing")
@@ -1789,9 +1834,9 @@ TEST_CASE("eight reverbs stand on the shelf, each with its own settings, and fis
         return found;
     };
     shelf.slideTo(0);
-    CHECK(swimmers() == std::vector{1, 2, 3});
+    CHECK(swimmers() == std::vector{1, 2});
     shelf.slideTo(shelf.getViewedComponent()->getWidth());
-    CHECK(swimmers() == std::vector{6, 7, 8});
+    CHECK(swimmers() == std::vector{7, 8});
 }
 
 TEST_CASE("the needle rises when a song plays into the reverb, and rests again when another song comes")

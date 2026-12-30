@@ -62,7 +62,8 @@ struct PedalDesign {
     struct Button {
         juce::Rectangle<int> field;
         juce::Rectangle<float> face;
-        std::shared_ptr<const PicturesOfButton> pictures = {}; // If it does not look as buttonOn and buttonOff.
+        std::optional<PedalPicture> on = {}, off = {};         // For one that does not look like the others.
+        std::shared_ptr<const PicturesOfButton> pictures = {}; // Shared by several buttons that look alike.
         juce::Path sign = {};                                  // On its face instead of a word, such as a wave.
         std::optional<juce::Font> font = {};                   // Of its word, if that has one of its own.
     };
