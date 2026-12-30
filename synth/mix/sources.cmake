@@ -51,6 +51,7 @@ set(sources
     TapeWobble.cpp
     TubeDriveEffect.cpp
     Tubes.cpp
+    VinylEffect.cpp
     WatchedPieces.cpp
     WatchedPlaces.cpp
     WatchedRounds.cpp
@@ -98,6 +99,7 @@ set(tests
     tests/TinySpeakerEffectTest.cpp
     tests/TremoloEffectTest.cpp
     tests/TubeDriveEffectTest.cpp
+    tests/VinylEffectTest.cpp
     tests/WatchedCompressorTest.cpp
     tests/WatchedPlacesTest.cpp
     tests/WatchedRoundsTest.cpp

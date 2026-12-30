@@ -27,6 +27,7 @@
 #include "synth/mix/StutterEffect.h"
 #include "synth/mix/TremoloEffect.h"
 #include "synth/mix/TubeDriveEffect.h"
+#include "synth/mix/VinylEffect.h"
 #include "synth/mix/WhenNeeded.h"
 
 #include <array>
@@ -184,8 +185,11 @@ public:
         /// Allocates DistortionEffect off the sound thread. Safe while the sound thread runs.
         void makeDistortion(double rate) { distortion.make(rate, levelOfZero, true); }
         void makeSpeaker(double rate) { speaker.make(rate, levelOfZero); }
+        void makeVinyl(double rate, int tracks) { vinyl.make(rate, levelOfZero, tracks); }
         void arrivePreparedEffects()
         {
+            if (auto* record = vinyl.get())
+                record->arrive();
             if (DistortionEffect* dist = distortion.get())
                 dist->arrive();
             if (auto* pedal = speaker.get())
@@ -249,6 +253,7 @@ public:
                 || crusher.isAnyUsed() || (distortion.get() != nullptr && distortion.get()->isAnyUsed())
                 || (speaker.get() != nullptr && speaker.get()->isAnyUsed())
                 || (ringMod.get() != nullptr && ringMod.get()->isAnyUsed())
+                || (vinyl.get() != nullptr && vinyl.get()->isAnyUsed())
                 || (chorus.get() != nullptr && chorus.get()->isAnyUsed());
         }
         /// See EffectRack::goesBySteps().
@@ -264,7 +269,7 @@ public:
         {
             return filter.isSilent() && eq.isSilent() && tubeDrive.isSilent() && pumper.isSilent() && amp.isSilent()
                 && fuzz.isSilent() && crusher.isSilent() && distortion.isSilent() && ringMod.isSilent()
-                && chorus.isSilent() && speaker.isSilent() && stutter.isSilent();
+                && chorus.isSilent() && speaker.isSilent() && stutter.isSilent() && vinyl.isSilent();
         }
         bool isAtRest() const
         {
@@ -272,7 +277,7 @@ public:
                 && gate.isAtRest() && tremolo.isAtRest()
                 && (distortion.get() == nullptr || distortion.get()->isAtRest())
                 && (ringMod.get() == nullptr || ringMod.get()->isAtRest())
-                && chorus.isAtRest();
+                && chorus.isAtRest() && vinyl.isAtRest();
         }
 
         FilterEffect filter;
@@ -287,6 +292,7 @@ public:
         CrusherEffect crusher;
         float levelOfZero;
         WhenNeeded<StutterEffect> stutter;
+        WhenNeeded<VinylEffect> vinyl;
         WhenNeeded<DistortionEffect> distortion;
         WhenNeeded<RingModEffect> ringMod;
         WhenNeeded<ChorusEffect> chorus;

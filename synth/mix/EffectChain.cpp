@@ -46,6 +46,9 @@ void EffectChain::makeRoomFor(std::span<const Effect> effects)
             places[number].reverb.make(sampleRate);
         } else if (std::holds_alternative<Stutter>(effects[number])) {
             places[number].passage.stutter.make(sampleRate, firstOnScreen + number, 1);
+        } else if (std::holds_alternative<Vinyl>(effects[number])) {
+            places[number].passage.makeVinyl(sampleRate, 1);
+            places[number].passageOfSongBefore.makeVinyl(sampleRate, 1);
         } else if (std::holds_alternative<Distortion>(effects[number])) {
             places[number].passage.makeDistortion(sampleRate);
             places[number].passageOfSongBefore.makeDistortion(sampleRate);

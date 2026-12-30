@@ -113,6 +113,7 @@ std::vector<Effect> oneOfEach()
             .treble = AmpTreble{20},
             .volume = AmpVolume{6}},
         Gate{}, Tremolo{}, Fuzz{.tone = FuzzTone{90}, .volume = FuzzVolume{6}}, Crusher{},
+        Vinyl{},
         Distortion{.gain = DistortionGain{80},
             .bass = DistortionBass{20},
             .treble = DistortionTreble{20},
@@ -159,7 +160,17 @@ int heardOnStepOfNote(Song song, const Changes& all)
         Song automated = song;
         automated.patterns[0].automation[{1, 9}].changes = {{name, value}};
         const std::vector<float> sound = played(automated, frames);
-        CHECK(isSame(sound, played(always(song, {{name, value}}), frames)));
+        const Song changed = always(song, {{name, value}});
+        if (name.ends_with(".vinyl.stop")) {
+            // The brake must begin on this step. A brake engaged at the start would already be silent.
+            Recorder live;
+            live.player->play({0, 0});
+            live.record(*playable(song), 9 * framesInStep);
+            live.record(*playable(changed), 5 * framesInStep);
+            CHECK(isSame(sound, live.sound));
+        } else {
+            CHECK(isSame(sound, played(changed, frames)));
+        }
         heard += sound == unchanged ? 0 : 1;
     }
     return heard;

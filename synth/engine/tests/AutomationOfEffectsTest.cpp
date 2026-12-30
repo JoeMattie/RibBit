@@ -79,6 +79,7 @@ TEST_CASE("every setting of the effects of Master changes on the first sample of
             .treble = AmpTreble{90},
             .volume = AmpVolume{6}},
         Fuzz{.tone = FuzzTone{90}, .volume = FuzzVolume{6}}, Crusher{},
+        Vinyl{},
         Distortion{.gain = DistortionGain{80},
             .bass = DistortionBass{90},
             .treble = DistortionTreble{90},
