@@ -44,6 +44,8 @@ std::vector<Effect> oneOfEach()
         Fuzz{.tone = FuzzTone{15}, .octave = FuzzOctave{80}, .starve = FuzzStarve{75}},
         Crusher{.rate = CrusherRate{11000}},
         Distortion{.gain = DistortionGain{85}, .scoop = DistortionScoop{40}, .sweetSpot = DistortionSweetSpot{1200}},
+        RingMod{.frequency = RingModFrequency{640}, .wave = RingModWave{67}, .direction = RingMod::Direction::up,
+            .mix = RingModMix{75}},
         Chorus{.sync = true, .steps = ChorusSteps{32}, .speed = ChorusSpeed{125}, .depth = ChorusDepth{65},
             .voices = ChorusVoices{6}, .stereo = ChorusStereo{90}, .cleanBass = ChorusBass{150}, .warm = true,
             .mix = ChorusMix{100}},
@@ -250,6 +252,21 @@ TEST_CASE("the preset of a tremolo keeps Steps, pattern length, and step levels 
     const OpenedEffect back = opened(text);
     CHECK_FALSE(back.report.keepOriginal());
     CHECK(back.preset == preset);
+}
+
+TEST_CASE("the preset of a pumper keeps a custom curve at v32 and stays at v20 without one")
+{
+    const std::string plainText = textOf({"Plain", Pumper{}});
+    CHECK(plainText.find("\"formatVersion\": " + std::to_string(pumperVersion) + ",") != std::string::npos);
+    CHECK(plainText.find("\"custom_curve\"") == std::string::npos);
+
+    const NamedEffect custom{"Double dip", Pumper{.customCurve = doublePumperCurve()}};
+    const std::string customText = textOf(custom);
+    CHECK(customText.find("\"formatVersion\": " + std::to_string(pumperCurveVersion) + ",") != std::string::npos);
+    CHECK(customText.find("\"custom_curve\"") != std::string::npos);
+    const OpenedEffect back = opened(customText);
+    CHECK_FALSE(back.report.keepOriginal());
+    CHECK(back.preset == custom);
 }
 
 TEST_CASE("a preset of a newer version opens with what this one knows, and its file stays as it is")

@@ -156,7 +156,8 @@ int versionOfKind(const Effect& effect)
         return std::max({pumperVersion,
             pumper->steps.isWhole() ? 0 : partsOfStepVersion,
             pumper->sidechain == Pumper{}.sidechain ? 0 : pumperSidechainVersion,
-            pumper->bassOnly ? pumperBassVersion : 0});
+            pumper->bassOnly ? pumperBassVersion : 0,
+            pumper->customCurve ? pumperCurveVersion : 0});
     if (const auto* gate = std::get_if<Gate>(&effect))
         return std::max({gateVersion,
             gate->range == Gate{}.range ? 0 : gateRangeVersion,
@@ -194,6 +195,8 @@ int versionOfKind(const Effect& effect)
         return crusherVersion;
     if (std::holds_alternative<Distortion>(effect))
         return distortionVersion;
+    if (std::holds_alternative<RingMod>(effect))
+        return ringModVersion;
     if (std::holds_alternative<Chorus>(effect))
         return chorusVersion;
     if (std::holds_alternative<Maximizer>(effect))
@@ -259,6 +262,7 @@ private:
     void writeEffect(const Fuzz& fuzz);
     void writeEffect(const Crusher& crusher);
     void writeEffect(const Distortion& distortion);
+    void writeEffect(const RingMod& ringMod);
     void writeEffect(const Chorus& chorus);
     void writeEffect(const Maximizer& maximizer);
     void writeInstrument(int number, const Instrument& sound, bool arpIsPlayed, const SoundOrigin& origin);
@@ -654,6 +658,17 @@ void FileWriter::writeEffect(const Pumper& pumper)
         whole("sidechain", pumper.sidechain.value());
     if (pumper.bassOnly)
         whole("bass_only", pumper.bassOnly->value());
+    if (pumper.customCurve) {
+        json.name("custom_curve");
+        json.beginList();
+        for (const PumperCurvePoint& point : pumper.customCurve->active()) {
+            json.beginObject();
+            whole("x", point.x.value());
+            whole("y", point.y.value());
+            json.endObject();
+        }
+        json.endList();
+    }
     writeMix(pumper.mix);
     json.endObject();
 }
@@ -780,6 +795,28 @@ void FileWriter::writeEffect(const Distortion& distortion)
     json.name("speed_hz");
     json.number(distortion.speed.value() / 10.0);
     writeMix(distortion.mix);
+    json.endObject();
+}
+
+void FileWriter::writeEffect(const RingMod& ringMod)
+{
+    writeKind("ring_mod", ringMod.isOn);
+    json.name("settings");
+    json.beginObject();
+    whole("frequency_hz", ringMod.frequency.value());
+    whole("transpose", ringMod.transpose.value());
+    whole("wave", ringMod.wave.value());
+    const std::string_view dir = ringMod.direction == RingMod::Direction::up ? "up"
+        : ringMod.direction == RingMod::Direction::down                      ? "down"
+                                                                             : "both";
+    text("direction", dir);
+    whole("wobble", ringMod.wobble.value());
+    flag("sync", ringMod.sync);
+    steps("speed_steps", ringMod.steps);
+    json.name("speed_hz");
+    json.number(ringMod.speed.value() / 100.0);
+    flag("follow_notes", ringMod.followNotes);
+    whole("mix", ringMod.mix.value());
     json.endObject();
 }
 

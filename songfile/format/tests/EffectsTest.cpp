@@ -1198,6 +1198,112 @@ TEST_CASE("a setting that a file lacks is as in a new distortion, and the report
     check("\"on\": false,", {}, [](Distortion& d) { d.isOn = true; });
 }
 
+TEST_CASE("a song with a ring mod opens, and is written back as it is")
+{
+    const std::string text = test::songWithRingMod();
+    const OpenedSong song = opened(text);
+    CHECK_FALSE(song.report.keepOriginal());
+    CHECK(withoutAppVersion(textOfSong(song.song)) == withoutAppVersion(text));
+    CHECK(song.song.effects[7]
+        == Effect{RingMod{.frequency = RingModFrequency{640},
+            .transpose = RingModTranspose{7},
+            .wave = RingModWave{67},
+            .direction = RingMod::Direction::up,
+            .wobble = RingModWobble{45},
+            .sync = true,
+            .steps = RingModSteps{32},
+            .speed = RingModSpeed{125},
+            .followNotes = true,
+            .mix = RingModMix{70},
+            .isOn = false}});
+}
+
+TEST_CASE("a song with a ring mod gets version 33, while older songs stay byte-identical")
+{
+    CHECK(ringModVersion == 33);
+    CHECK(songFile.version >= ringModVersion);
+    const std::string plainText = test::sampleSong();
+    const Song plain = opened(plainText).song;
+    CHECK(withoutAppVersion(textOfSong(plain)) == withoutAppVersion(plainText));
+    CHECK(has(textOfSong(plain), "\"formatVersion\": 2,"));
+
+    const std::string distText = test::songWithDistortion();
+    CHECK(withoutAppVersion(textOfSong(opened(distText).song)) == withoutAppVersion(distText));
+
+    Song song = plain;
+    song.effects[3] = RingMod{.isOn = false};
+    CHECK(has(textOfSong(song), numbered(ringModVersion) + ","));
+
+    song = plain;
+    song.masterEffects[1] = RingMod{.direction = RingMod::Direction::down, .mix = RingModMix{80}};
+    const std::string text = textOfSong(song);
+    CHECK(has(text, numbered(ringModVersion) + ","));
+    CHECK(opened(text).song == song);
+
+    song = plain;
+    song.trackGroups[2].effects[1] = RingMod{.followNotes = true, .mix = RingModMix{30}};
+    CHECK(has(textOfSong(song), numbered(ringModVersion) + ","));
+    CHECK(opened(textOfSong(song)).song == song);
+}
+
+TEST_CASE("the settings of a ring mod that another program has written wrong are repaired")
+{
+    const RingMod good = std::get<RingMod>(opened(test::songWithRingMod()).song.effects[7]);
+    const auto check = [&](const std::string& right, const std::string& wrong, const std::string& field,
+                           const std::function<void(RingMod&)>& change) {
+        CAPTURE(wrong);
+        const OpenedSong song = opened(with(test::songWithRingMod(), right, wrong));
+        RingMod expected = good;
+        change(expected);
+        CHECK(song.song.effects[7] == Effect{expected});
+        CHECK(song.report.repairs.kept() == Lines{"FX 8: " + field});
+    };
+    check("\"frequency_hz\": 640", "\"frequency_hz\": 5000", "frequency_hz",
+        [](RingMod& r) { r.frequency = RingModFrequency{4000}; });
+    check("\"transpose\": 7", "\"transpose\": -99", "transpose",
+        [](RingMod& r) { r.transpose = RingModTranspose{-24}; });
+    check("\"wave\": 67", "\"wave\": 150", "wave", [](RingMod& r) { r.wave = RingModWave{100}; });
+    check("\"direction\": \"up\"", "\"direction\": \"sideways\"", "direction",
+        [](RingMod& r) { r.direction = RingMod{}.direction; });
+    check("\"wobble\": 45", "\"wobble\": -10", "wobble", [](RingMod& r) { r.wobble = RingModWobble{0}; });
+    check("\"sync\": true", "\"sync\": 2", "sync", [](RingMod& r) { r.sync = RingMod{}.sync; });
+    check("\"speed_steps\": 32", "\"speed_steps\": 99", "speed_steps",
+        [](RingMod& r) { r.steps = RingModSteps{32}; });
+    check("\"speed_hz\": 1.25", "\"speed_hz\": 50.0", "speed_hz",
+        [](RingMod& r) { r.speed = RingModSpeed{RingModSpeed::highest}; });
+    check("\"follow_notes\": true", "\"follow_notes\": \"yes\"", "follow_notes",
+        [](RingMod& r) { r.followNotes = RingMod{}.followNotes; });
+    check("\"mix\": 70", "\"mix\": 120", "mix", [](RingMod& r) { r.mix = RingModMix{100}; });
+    check("\"on\": false", "\"on\": \"no\"", "on", [](RingMod& r) { r.isOn = true; });
+}
+
+TEST_CASE("a setting that a file lacks is as in a new ring mod, and the report names it")
+{
+    const RingMod good = std::get<RingMod>(opened(test::songWithRingMod()).song.effects[7]);
+    const auto check = [&](const std::string& leftOut, const Lines& repairs,
+                           const std::function<void(RingMod&)>& change) {
+        CAPTURE(leftOut);
+        const OpenedSong song = opened(with(test::songWithRingMod(), leftOut, ""));
+        RingMod expected = good;
+        change(expected);
+        CHECK(song.song.effects[7] == Effect{expected});
+        CHECK(song.report.repairs.kept() == repairs);
+    };
+    const RingMod usual;
+    check("\"frequency_hz\": 640,", {"FX 8: frequency_hz missing"}, [&](RingMod& r) { r.frequency = usual.frequency; });
+    check("\"transpose\": 7,", {"FX 8: transpose missing"}, [&](RingMod& r) { r.transpose = usual.transpose; });
+    check("\"wave\": 67,", {"FX 8: wave missing"}, [&](RingMod& r) { r.wave = usual.wave; });
+    check("\"direction\": \"up\",", {"FX 8: direction missing"}, [&](RingMod& r) { r.direction = usual.direction; });
+    check("\"wobble\": 45,", {"FX 8: wobble missing"}, [&](RingMod& r) { r.wobble = usual.wobble; });
+    check("\"sync\": true,", {"FX 8: sync missing"}, [&](RingMod& r) { r.sync = usual.sync; });
+    check("\"speed_steps\": 32,", {"FX 8: speed_steps missing"}, [&](RingMod& r) { r.steps = usual.steps; });
+    check("\"speed_hz\": 1.25,", {"FX 8: speed_hz missing"}, [&](RingMod& r) { r.speed = usual.speed; });
+    check("\"follow_notes\": true,", {"FX 8: follow_notes missing"},
+        [&](RingMod& r) { r.followNotes = usual.followNotes; });
+    check(",\n        \"mix\": 70", {"FX 8: mix missing"}, [&](RingMod& r) { r.mix = usual.mix; });
+    check("\"on\": false,", {}, [](RingMod& r) { r.isOn = true; });
+}
+
 TEST_CASE("a song with a gate opens, and is written back as it is")
 {
     const std::string text = test::songWithGate();
@@ -2138,6 +2244,64 @@ TEST_CASE("fuzz Octave and Starve are omitted at 0%, bump formatVersion to 31 wh
     CHECK(badStarve.report.repairs.kept() == Lines{"FX 8: starve"});
 }
 
+TEST_CASE("pumper custom curve is omitted when off, bumps formatVersion to 32 when set, and repairs cleanly")
+{
+    CHECK(pumperCurveVersion == 32);
+    CHECK(songFile.version >= pumperCurveVersion);
+
+    // Without a custom curve, existing Pumper songs remain 100% byte-identical at pumperVersion (20).
+    const OpenedSong baseline = opened(test::songWithPumper());
+    CHECK_FALSE(std::get<Pumper>(baseline.song.effects[7]).customCurve.has_value());
+    const std::string baselineText = textOfSong(baseline.song);
+    CHECK(baselineText == test::songWithPumper());
+    CHECK(has(baselineText, numbered(pumperVersion) + ","));
+    CHECK_FALSE(has(baselineText, "\"custom_curve\""));
+
+    // With a custom curve in FX 1-8, 4-track strip, or Master, formatVersion bumps to 32 and round-trips cleanly.
+    const PumperCurve curve = doublePumperCurve();
+    for (int rack = 0; rack < 3; ++rack) {
+        CAPTURE(rack);
+        Song song = opened(test::sampleSong()).song;
+        Pumper withCurve{.depth = PumperDepth{85}, .isOn = false, .customCurve = curve};
+        (rack == 0 ? song.effects[3] : rack == 1 ? song.trackGroups[2].effects[1] : song.masterEffects[0]) = withCurve;
+        const std::string text = textOfSong(song);
+        CHECK(has(text, numbered(pumperCurveVersion) + ","));
+        CHECK(has(text, "\"custom_curve\": ["));
+        const OpenedSong loaded = opened(text);
+        CHECK_FALSE(loaded.report.keepOriginal());
+        CHECK(loaded.report.repairs.empty());
+        CHECK(loaded.song == song);
+    }
+
+    // Damaged custom_curve values repair cleanly and report FX 8: custom_curve.
+    Song withCustom = baseline.song;
+    std::get<Pumper>(withCustom.effects[7]).customCurve =
+        makePumperCurve({{PumperCurveX{0}, PumperCurveY{10}}, {PumperCurveX{50}, PumperCurveY{60}},
+            {PumperCurveX{100}, PumperCurveY{95}}});
+    const std::string good = textOfSong(withCustom);
+
+    const OpenedSong clampedY = opened(with(good, "\"y\": 60", "\"y\": 180"));
+    REQUIRE(std::get<Pumper>(clampedY.song.effects[7]).customCurve.has_value());
+    CHECK(std::get<Pumper>(clampedY.song.effects[7]).customCurve->points[1].y == PumperCurveY{100});
+    CHECK(clampedY.report.repairs.kept() == Lines{"FX 8: custom_curve"});
+
+    const OpenedSong unsorted = opened(with(good, "\"x\": 50", "\"x\": 100"));
+    const OpenedSong reversed = opened(with(unsorted.song == withCustom ? good : good, "\"x\": 0", "\"x\": 80"));
+    REQUIRE(std::get<Pumper>(reversed.song.effects[7]).customCurve.has_value());
+    CHECK(std::get<Pumper>(reversed.song.effects[7]).customCurve->isValid());
+    CHECK(reversed.report.repairs.kept() == Lines{"FX 8: custom_curve"});
+
+    const std::size_t curveStart = good.find("\"custom_curve\": [");
+    REQUIRE(curveStart != std::string::npos);
+    const std::size_t curveEnd = good.find("]", curveStart);
+    REQUIRE(curveEnd != std::string::npos);
+    const std::string onePoint =
+        good.substr(0, curveStart) + "\"custom_curve\": [{\"x\": 0, \"y\": 50}]" + good.substr(curveEnd + 1);
+    const OpenedSong tooFew = opened(onePoint);
+    CHECK_FALSE(std::get<Pumper>(tooFew.song.effects[7]).customCurve.has_value());
+    CHECK(tooFew.report.repairs.kept() == Lines{"FX 8: custom_curve"});
+}
+
 TEST_CASE("chorus round-trips at formatVersion 33, omits clean_bass when off, repairs bad fields, and keeps older songs byte-identical")
 {
     CHECK(chorusVersion == 33);
@@ -2168,6 +2332,11 @@ TEST_CASE("chorus round-trips at formatVersion 33, omits clean_bass when off, re
 
     // Default Chorus with cleanBass off omits "clean_bass" and still writes formatVersion 33 across all racks.
     Song song = opened(test::sampleSong()).song;
+    song.effects[0] = Pumper{.customCurve = doublePumperCurve()};
+    const std::string curveOnly = textOfSong(song);
+    CHECK(has(curveOnly, numbered(32) + ","));
+    CHECK(textOfSong(opened(curveOnly).song) == curveOnly);
+    song.effects[1] = RingMod{.mix = RingModMix{25}};
     song.effects[2] = Chorus{};
     song.trackGroups[0].effects[1] = Chorus{.voices = ChorusVoices{1}, .mix = ChorusMix{100}};
     song.masterEffects[3] = Chorus{.sync = true, .steps = ChorusSteps{1, 4}, .cleanBass = ChorusBass{80}, .warm = true};

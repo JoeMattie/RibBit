@@ -107,6 +107,27 @@ std::optional<std::string> findProblemInAutomation(const std::vector<Pattern>& p
     return std::nullopt;
 }
 
+std::optional<std::string> findProblemInEffects(const Song& song)
+{
+    const auto check = [](const Effect& effect) -> std::optional<std::string> {
+        if (const auto* pumper = std::get_if<Pumper>(&effect))
+            if (pumper->customCurve && !pumper->customCurve->isValid())
+                return "A pumper curve is not valid.";
+        return std::nullopt;
+    };
+    for (const Effect& effect : song.effects)
+        if (auto problem = check(effect))
+            return problem;
+    for (const TrackGroupSettings& group : song.trackGroups)
+        for (const Effect& effect : group.effects)
+            if (auto problem = check(effect))
+                return problem;
+    for (const Effect& effect : song.masterEffects)
+        if (auto problem = check(effect))
+            return problem;
+    return std::nullopt;
+}
+
 std::optional<std::string> findProblemInGoals(const Song& song)
 {
     for (int place = 0; place < effectPlaceCount; ++place) {
@@ -224,6 +245,8 @@ std::optional<std::string> findProblem(const Song& song)
     if (auto problem = findProblemInAutomation(song.patterns))
         return problem;
     if (auto problem = findProblemInGoals(song))
+        return problem;
+    if (auto problem = findProblemInEffects(song))
         return problem;
 
     std::optional<PatternId> before;

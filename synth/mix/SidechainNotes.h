@@ -17,6 +17,11 @@ struct SidechainNotes {
     std::bitset<trackCount> begin;
     /// Velocity (1 to 127) of a non-glide note starting on the first frame of each track, or 0 when none starts.
     std::array<std::uint8_t, trackCount> velocity{};
+    /// MIDI pitch (Pitch::lowest..Pitch::highest) of a note starting (including glide) on the first frame of each
+    /// track, or 0 when none starts.
+    std::array<std::uint8_t, trackCount> pitch{};
+    /// Audible velocity (1 to 127) paired with `pitch` for deterministic bus tie-breaking, or 0 when none starts.
+    std::array<std::uint8_t, trackCount> pitchVelocity{};
     /// The number of the step that plays. The steps in `ahead` count on from it. A new Play goes on far behind them.
     std::uint32_t step = 0;
     /// What comes next, for a duck that begins before its note. Empty while no pumper needs it.

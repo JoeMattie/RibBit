@@ -41,6 +41,7 @@ set(tests
     tests/PreviewTest.cpp
     tests/PumperSidechainTest.cpp
     tests/PumperTest.cpp
+    tests/RingModTest.cpp
     tests/SameStepTest.cpp
     tests/SeveralOscillatorsTest.cpp
     tests/SoundAheadTest.cpp

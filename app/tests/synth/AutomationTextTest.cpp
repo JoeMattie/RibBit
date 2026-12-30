@@ -200,7 +200,7 @@ TEST_CASE("every setting of an effect that a note can change has words, in the s
             const auto name = place + std::string{control.kind} + "." + std::string{control.setting};
             CAPTURE(name);
             const ControlChanges changes{{name, control.stored(control.highest)}};
-            if (control.kind == "chorus") { // Kept hidden from the app UI until pedal art lands.
+            if (control.kind == "ring_mod" || control.kind == "chorus") {
                 CHECK(linesOf(changes).contains("newer"));
                 continue;
             }

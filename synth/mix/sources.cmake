@@ -42,6 +42,8 @@ set(sources
     RecentPeak.cpp
     RecentSound.cpp
     ReverbEffect.cpp
+    RingModEffect.cpp
+    RingMods.cpp
     RoundsInSong.cpp
     TremoloEffect.cpp
     TapeWobble.cpp
@@ -88,6 +90,7 @@ set(tests
     tests/RecentLevelsTest.cpp
     tests/RecentSoundTest.cpp
     tests/ReverbEffectTest.cpp
+    tests/RingModEffectTest.cpp
     tests/SendToGroupTest.cpp
     tests/TracksInLanesTest.cpp
     tests/TremoloEffectTest.cpp

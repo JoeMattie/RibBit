@@ -4,6 +4,7 @@
 #include "EqSettings.h"
 #include "EqView.h"
 #include "FilterView.h"
+#include "PumperView.h"
 #include "SentView.h"
 #include "TremoloView.h"
 #include "WavePicture.h"
@@ -909,6 +910,9 @@ EffectKind pumper()
         "Tracks go through this effect"};
     result.width = stereoPumperWidth;
     result.pedal = stereoPumper;
+    result.makeLargeView = [](AppContext& context) -> std::unique_ptr<LargeView> {
+        return std::make_unique<PumperView>(context);
+    };
     return result;
 }
 

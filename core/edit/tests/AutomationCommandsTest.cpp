@@ -420,3 +420,31 @@ TEST_CASE("by hand, a control of another oscillator changes that one only, and n
     checkRefused(editor, setControl(ControlName::from("instrument.1.oscillator.2.cutoff").value(), 300.0));
     checkRefused(editor, setControl(ControlName::from("instrument.9.oscillator.2.cutoff").value(), 300.0));
 }
+
+TEST_CASE("moving pumper Attack, Hold, Release or Shape returns to sliders while other settings keep the own curve")
+{
+    const PumperCurve curve = doublePumperCurve();
+    const Pumper start{.customCurve = curve};
+    for (const std::string setting : {"attack", "hold", "release", "shape"}) {
+        CAPTURE(setting);
+        Editor editor;
+        REQUIRE(editor.apply(setEffect(3, start)).ok());
+        const auto name = ControlName::from("effect.4.pumper." + setting).value();
+        REQUIRE(editor.apply(setControl(name, 25.0)).ok());
+        const auto& after = std::get<Pumper>(editor.song().effects[3]);
+        CHECK_FALSE(after.customCurve.has_value());
+        REQUIRE(editor.undo().has_value());
+        CHECK(std::get<Pumper>(editor.song().effects[3]).customCurve == curve);
+    }
+
+    // Depth, Speed, Shift, Sidechain, Bass only, Sync, On and Mix all preserve the own curve.
+    Editor editor;
+    REQUIRE(editor.apply(setEffect(3, start)).ok());
+    for (const auto& [setting, value] : std::vector<std::pair<std::string, ControlValue>>{{"depth", 90.0},
+             {"speed_steps", 2.0}, {"shift", 15.0}, {"sidechain", 2.0}, {"bass_only", 140.0},
+             {"sync", std::string("off")}, {"speed_hz", 3.5}, {"on", std::string("off")}}) {
+        CAPTURE(setting);
+        REQUIRE(editor.apply(setControl(ControlName::from("effect.4.pumper." + setting).value(), value)).ok());
+        CHECK(std::get<Pumper>(editor.song().effects[3]).customCurve == curve);
+    }
+}

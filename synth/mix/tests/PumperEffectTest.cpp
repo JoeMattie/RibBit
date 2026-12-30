@@ -1183,3 +1183,90 @@ TEST_CASE("Bass only gives the same samples in blocks of any size, also while it
     CHECK(play(64) == sound);
     CHECK(play(333) == sound);
 }
+
+TEST_CASE("a pumper with a custom curve follows its points, respects Depth, Shift and Sidechain, and stays block-invariant")
+{
+    const PumperCurve curve = doublePumperCurve(); // (0,8), (16,15), (36,86), (56,35), (76,94), (100,96)
+    const Pumper custom{.depth = PumperDepth{100}, .customCurve = curve};
+
+    const auto playWith = [&](const Pumper& pumper, int mostFrames) {
+        Playing playing(pumper);
+        return playing.play(2 * beat, mostFrames);
+    };
+    const Sound sound = playWith(custom, 512);
+    CHECK(playWith(custom, 1) == sound);
+    CHECK(playWith(custom, 333) == sound);
+
+    // Check key points along the second beat (after start-of-play transient):
+    // 0% -> 0.08, 36% -> 0.86, 56% -> 0.35, 76% -> 0.94.
+    const auto atPercent = [&](int percent) { return sound[static_cast<std::size_t>(beat + beat * percent / 100)]; };
+    CHECK(atPercent(0) == doctest::Approx(0.08f).epsilon(0.02));
+    CHECK(atPercent(36) == doctest::Approx(0.86f).epsilon(0.02));
+    CHECK(atPercent(56) == doctest::Approx(0.35f).epsilon(0.02));
+    CHECK(atPercent(76) == doctest::Approx(0.94f).epsilon(0.02));
+    // Double dip: 56% is clearly quieter than both 36% and 76%.
+    CHECK(atPercent(56) < atPercent(36) - 0.4f);
+    CHECK(atPercent(56) < atPercent(76) - 0.5f);
+
+    // Depth scales the custom curve; at Depth 0% every sample is untouched (1.0f).
+    const Sound halfDepth = playWith(Pumper{.depth = PumperDepth{50}, .customCurve = curve}, 512);
+    CHECK(halfDepth[static_cast<std::size_t>(beat + beat * 56 / 100)] == doctest::Approx(1.0f - 0.5f * (1.0f - 0.35f)).epsilon(0.02));
+    const Sound zeroDepth = playWith(Pumper{.depth = PumperDepth{0}, .customCurve = curve}, 512);
+    CHECK(std::ranges::all_of(zeroDepth, [](float s) { return s == 1.0f; }));
+
+    // Shift moves the custom curve later by 25% of a round.
+    const Sound shifted = playWith(Pumper{.depth = PumperDepth{100}, .shift = PumperShift{25}, .customCurve = curve}, 512);
+    CHECK(shifted[static_cast<std::size_t>(beat + beat * 81 / 100)] == doctest::Approx(0.35f).epsilon(0.02));
+
+    // Sidechain triggers one pass of the custom curve per note, and returns to 1.0f between notes.
+    const auto playSidechain = [&](int mostFrames) {
+        Song song = songWithFourPatterns();
+        slotIn(song, 0, {1, 0}) = Note{};
+        Playing playing(Pumper{.depth = PumperDepth{100}, .sidechain = Sidechain{2}, .customCurve = curve}, song);
+        return playing.play(2 * beat, mostFrames);
+    };
+    const Sound sidechained = playSidechain(512);
+    CHECK(playSidechain(1) == sidechained);
+    CHECK(playSidechain(333) == sidechained);
+    CHECK(sidechained[static_cast<std::size_t>(beat * 36 / 100)] == doctest::Approx(0.86f).epsilon(0.02));
+    CHECK(sidechained[static_cast<std::size_t>(beat * 56 / 100)] == doctest::Approx(0.35f).epsilon(0.02));
+    // Well after the one-round pass ends (with no second note), sound is back to 1.0f.
+    CHECK(sidechained[static_cast<std::size_t>(beat + step)] == 1.0f);
+}
+
+TEST_CASE("a pumper without a custom curve stays bit-identical to the slider reference, and returning from a custom curve restores it smoothly")
+{
+    const Pumper sliderOnly{.depth = PumperDepth{80}, .attack = PumperAttack{5}, .hold = PumperHold{10},
+        .release = PumperRelease{55}, .shape = PumperShape{35}, .shift = PumperShift{-10}};
+    Playing baseline(sliderOnly);
+    const Sound baselineSound = baseline.play(2 * beat);
+
+    // Independent reference check for every frame using the exact float->double share precision (no hardcoded hash).
+    const auto referenceGain = [&](int frame) -> float {
+        const double share = static_cast<double>(frame % beat) / beat;
+        const double shift = static_cast<double>(-10.0f / 100.0f);
+        const double attack = static_cast<double>(5.0f / 100.0f);
+        const double hold = static_cast<double>(10.0f / 100.0f);
+        const double release = static_cast<double>(55.0f / 100.0f);
+        const double shape = static_cast<double>(35.0f / 100.0f);
+        const double sinceBeat = share - shift;
+        const double sinceDuck = sinceBeat - std::floor(sinceBeat);
+        const auto after = [&](double since) { return wayBack((since - hold) / release, shape); };
+        const double open = sinceDuck < 1.0 - attack ? after(sinceDuck) : after(1.0 - attack) * sCurve((1.0 - sinceDuck) / attack);
+        const float gain = 1.0f - (80.0f / 100.0f) * static_cast<float>(1.0 - open);
+        return 1.0f + (gain - 1.0f);
+    };
+    for (int frame = 0; frame < 2 * beat; ++frame)
+        REQUIRE(baselineSound[static_cast<std::size_t>(frame)] == referenceGain(frame));
+
+    // Switching from custom curve back to slider curve transitions smoothly and then matches baseline bit-for-bit.
+    Pumper withCustom = sliderOnly;
+    withCustom.customCurve = doublePumperCurve();
+    Playing live(withCustom);
+    const Sound first = live.play(step);
+    live.settings = asHeard(sliderOnly);
+    const Sound afterSwitch = live.play(2 * beat - step);
+    CHECK(steepest(afterSwitch) < 1.0f / 100); // Smooth, no click jump.
+    for (int frame = beat; frame < 2 * beat; ++frame)
+        CHECK(afterSwitch[static_cast<std::size_t>(frame - step)] == baselineSound[static_cast<std::size_t>(frame)]);
+}

@@ -8,7 +8,7 @@
 namespace iconsequence {
 
 /// One sweep round in steps when Sync is on, from a quarter of a step to 32 steps.
-using ChorusSteps = StepLengthOf<stepLengthsTo32>;
+using ChorusSteps = StepLengthOf<stepLengthsUpTo32>;
 
 /// Cycles in a hundred seconds, so 60 is 0.6 Hz and 1000 is 10.0 Hz.
 using ChorusSpeed = Bounded<struct ChorusSpeedTag, 5, 1000>;

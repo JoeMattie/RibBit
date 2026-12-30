@@ -90,6 +90,16 @@ TEST_CASE("every setting of the effects of Master changes on the first sample of
             .sync = true,
             .steps = DistortionSteps{4},
             .speed = DistortionSpeed{35}},
+        RingMod{.frequency = RingModFrequency{300},
+            .transpose = RingModTranspose{5},
+            .wave = RingModWave{25},
+            .direction = RingMod::Direction::both,
+            .wobble = RingModWobble{40},
+            .sync = false,
+            .steps = RingModSteps{4},
+            .speed = RingModSpeed{350},
+            .followNotes = false,
+            .mix = RingModMix{75}},
         Chorus{.sync = true,
             .steps = ChorusSteps{8},
             .speed = ChorusSpeed{120},
@@ -123,7 +133,7 @@ TEST_CASE("every setting of the effects of Master changes on the first sample of
         count += static_cast<int>(all.size());
     }
     CHECK(count == static_cast<int>(effectControlCount));
-    CHECK(heard == count - 6 - 2 * Eq::bandCount); // As in the rack. Tremolo, distortion and chorus have two kinds of Speed.
+    CHECK(heard == count - 8 - 2 * Eq::bandCount); // As in the rack. Chorus and RingMod have two Speeds. RingMod has Follow/Transpose.
 }
 
 TEST_CASE("every setting of an amp changes on the first sample of its step in the same way")

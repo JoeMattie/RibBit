@@ -489,6 +489,8 @@ TEST_CASE("after any silence a song sounds just as if it had been worked out all
     SUBCASE("with a crusher on Master") { song.masterEffects[2] = Crusher{}; }
     SUBCASE("with a distortion") { song.effects[0] = Distortion{}; }
     SUBCASE("with a distortion on Master") { song.masterEffects[2] = Distortion{}; }
+    SUBCASE("with a ring mod") { song.effects[0] = RingMod{.direction = RingMod::Direction::up}; }
+    SUBCASE("with a ring mod on Master") { song.masterEffects[2] = RingMod{.followNotes = true}; }
     SUBCASE("with a chorus") { song.effects[0] = Chorus{}; }
     SUBCASE("with a chorus on Master") { song.masterEffects[2] = Chorus{}; }
     SUBCASE("with a reverb") { song.effects[0] = Reverb{.length = ReverbLength{600}}; }

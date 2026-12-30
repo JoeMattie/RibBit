@@ -374,6 +374,21 @@ Command chooseEffectPreset(int place, Effect settings, Identity preset)
             }};
 }
 
+Command setPumperCurve(int place, std::optional<PumperCurve> curve)
+{
+    return {"Pumper curve", std::nullopt, [place, curve](Song& song) -> Status {
+                if (!isPlaceOfEffect(place))
+                    return noSuchEffectPlace();
+                auto* pumper = std::get_if<Pumper>(&effectAt(song, place));
+                if (pumper == nullptr)
+                    return refused("There is no pumper in this place now.");
+                if (curve && !curve->isValid())
+                    return refused("A pumper curve needs 2 to 8 points in order.");
+                pumper->customCurve = curve;
+                return Done{};
+            }};
+}
+
 Command setMasterEffect(int place, Effect effect)
 {
     return setEffectAt(placeInRack(Rack::master, place), effect);
