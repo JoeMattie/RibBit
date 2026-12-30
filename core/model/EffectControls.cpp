@@ -83,6 +83,8 @@ constexpr std::array<std::string_view, 3> bandParts{"stereo", "middle", "sides"}
 constexpr std::array<std::string_view, 2> distortionBalls{"roll", "shoot"}; // As in Distortion::Ball.
 constexpr std::array<std::string_view, Amp::modelCount> ampModels{
     "british_crunch", "acoustic", "metal", "bass", "tiny_radio", "american_clean", "american_tweed", "british_chime"}; // As in Amp::Model.
+constexpr std::array<std::string_view, Amp::boxCount> ampBoxes{"standard", "small", "open", "wall", "direct"}; // As in Amp::Box.
+constexpr std::array<std::string_view, Amp::micCount> ampMics{"near_center", "near_rim", "far_center", "far_rim"}; // As in Amp::Mic.
 constexpr std::array<std::string_view, TubeDrive::modeCount> tubeDriveModes{"tube", "tape", "transistor"}; // As in TubeDrive::Mode.
 
 template <const auto& words>
@@ -389,6 +391,8 @@ constexpr std::array all{
     control<&Amp::sweetSpot>("amp", "sweet_spot", SlideBy::octaves, 1, automatedSweetSpotVersion),
     control<&Amp::treble>("amp", "treble", SlideBy::even, 1, ampVersion),
     control<&Amp::volume>("amp", "volume", SlideBy::even, 2, ampVersion),
+    choice<&Amp::box, ampBoxes>("amp", "box", ampCabMicVersion),
+    choice<&Amp::mic, ampMics>("amp", "mic", ampCabMicVersion),
     control<&Amp::mix>("amp", "mix", SlideBy::even, 1, effectMixVersion),
     choice<&Fuzz::isOn, offAndOn>("fuzz", "on", fuzzVersion),
     control<&Fuzz::drive>("fuzz", "drive", SlideBy::even, 1, fuzzVersion),

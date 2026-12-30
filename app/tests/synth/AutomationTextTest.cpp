@@ -123,6 +123,17 @@ TEST_CASE("the changes of an automation note in words")
     CHECK(linesOf({{"effect.8.amp.model", std::string("american_tweed")}}) == "FX 8 Amp, Model = American tweed");
     CHECK(linesOf({{"effect.8.amp.model", std::string("british_chime")}}) == "FX 8 Amp, Model = British chime");
     CHECK(linesOf({{"effect.8.amp.model", std::string("tiny_radio")}}) == "FX 8 Amp, Model = Tiny radio");
+    CHECK(linesOf({{"effect.8.amp.box", std::string("standard")}}) == "FX 8 Amp, Box = Standard");
+    CHECK(linesOf({{"effect.8.amp.box", std::string("small")}}) == "FX 8 Amp, Box = Small");
+    CHECK(linesOf({{"effect.8.amp.box", std::string("open")}}) == "FX 8 Amp, Box = Open");
+    CHECK(linesOf({{"effect.8.amp.box", std::string("wall")}}) == "FX 8 Amp, Box = Wall");
+    CHECK(linesOf({{"effect.8.amp.box", std::string("direct")}}) == "FX 8 Amp, Box = Direct");
+    CHECK(shortTextOf({{"effect.8.amp.box", std::string("wall")}}) == "Box");
+    CHECK(linesOf({{"effect.8.amp.mic", std::string("near_center")}}) == "FX 8 Amp, Mic = Near center");
+    CHECK(linesOf({{"effect.8.amp.mic", std::string("near_rim")}}) == "FX 8 Amp, Mic = Near rim");
+    CHECK(linesOf({{"effect.8.amp.mic", std::string("far_center")}}) == "FX 8 Amp, Mic = Far center");
+    CHECK(linesOf({{"effect.8.amp.mic", std::string("far_rim")}}) == "FX 8 Amp, Mic = Far rim");
+    CHECK(shortTextOf({{"effect.8.amp.mic", std::string("far_rim")}}) == "Mic");
     CHECK(linesOf({{"effect.8.tremolo.speed_steps", 3.0}}) == "FX 8 Tremolo, Speed = 3 steps");
     CHECK(linesOf({{"effect.8.tremolo.speed_steps", 1.5}}) ==
           juce::String::fromUTF8("FX 8 Tremolo, Speed = 1½ steps"));

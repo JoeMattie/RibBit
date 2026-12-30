@@ -100,6 +100,8 @@ inline constexpr int tubeDriveModesVersion = 31;
 inline constexpr int distortionVersion = 31;
 /// Of a song with a tremolo that uses the 16-step rhythm or has non-default step settings, or a note that switches Steps.
 inline constexpr int tremoloStepsVersion = 31;
+/// Of a song with an amp whose Box or Mic is not Standard / Near center, or with a note that changes either.
+inline constexpr int ampCabMicVersion = 31;
 
 /// How Glide gets a setting to its new value.
 enum class SlideBy {
@@ -138,7 +140,7 @@ struct EffectControl {
     std::optional<int> from(const ControlValue& stored) const;
 };
 
-inline constexpr std::size_t effectControlCount = 163;
+inline constexpr std::size_t effectControlCount = 165;
 
 /// The settings of each kind in the order that they have on screen.
 std::span<const EffectControl, effectControlCount> effectControls();

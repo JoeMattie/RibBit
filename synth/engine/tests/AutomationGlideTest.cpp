@@ -721,6 +721,59 @@ TEST_CASE("Tube drive Clean bass glides in octaves in automation notes and Mode 
     CHECK(slides[0].valueAt(midTick) == doctest::Approx(120.0f).epsilon(0.001));
 }
 
+TEST_CASE("Amp Box and Mic switch on step in automation notes across FX, strip, and Master racks")
+{
+    Song song = oneRow();
+    song.instruments[0].controls = {
+        {"waveform", "saw"}, {"attack", 1.0}, {"sustain", 100.0}, {"release", 10.0}};
+    song.patterns[0].at({0, 0}) = Note{.pitch = Pitch{40}};
+    const Amp amp{.gain = AmpGain{70}, .model = Amp::Model::britishCrunch};
+
+    for (const std::string rack : {"effect.3.", "group.1.effect.2.", "master.effect.2."}) {
+        CAPTURE(rack);
+        Song base = song;
+        if (rack == "effect.3.") {
+            base.effects[2] = amp;
+            base.tracks[0].sends[2] = Volume{100};
+        } else if (rack == "group.1.effect.2.") {
+            base.trackGroups[0].effects[1] = amp;
+        } else {
+            base.masterEffects[1] = amp;
+        }
+
+        // Box switches on step even when Glide is set.
+        for (const std::string box : {"small", "open", "wall", "direct"}) {
+            CAPTURE(box);
+            Song withGlide = base;
+            withGlide.patterns[0].automation[{0, 8}] = gliding(rack + "amp.box", box);
+            Song withJump = withGlide;
+            withJump.patterns[0].automation[{0, 8}].glide = false;
+            const std::vector<float> sGlide = played(withGlide, 14 * framesInStep);
+            CHECK(isSame(sGlide, played(withJump, 14 * framesInStep)));
+            CHECK((sGlide != played(base, 14 * framesInStep)));
+        }
+
+        // Mic switches on step even when Glide is set, and arbitrary block sizes match identically.
+        for (const std::string mic : {"near_rim", "far_center", "far_rim"}) {
+            CAPTURE(mic);
+            Song withGlide = base;
+            withGlide.patterns[0].automation[{0, 8}] = gliding(rack + "amp.mic", mic);
+            Song withJump = withGlide;
+            withJump.patterns[0].automation[{0, 8}].glide = false;
+            const std::vector<float> sGlide = played(withGlide, 14 * framesInStep);
+            CHECK(isSame(sGlide, played(withJump, 14 * framesInStep)));
+            CHECK((sGlide != played(base, 14 * framesInStep)));
+
+            Recorder small;
+            const auto same = playable(withGlide);
+            small.player->play({0, 0});
+            while (small.frames() < 14 * framesInStep)
+                small.record(*same, std::min(73, 14 * framesInStep - small.frames()));
+            CHECK(isSame(small.sound, sGlide));
+        }
+    }
+}
+
 TEST_CASE("with Glide and shuffle, blocks of any size give the same samples")
 {
     Song song = ringingSong();

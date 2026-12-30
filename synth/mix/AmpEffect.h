@@ -45,13 +45,14 @@ public:
 
 private:
     struct Amplifier {
-        Amp::Model model = Amp::Model::britishCrunch;
+        AmpVoicing voicing{};
         int number = 0;   ///< As in AmpPair.
         float makeup = 0; ///< In decibels. When Gain falls far, it takes a little longer.
     };
 
+    AmpVoicing wantedVoicing() const { return {settings.model, settings.box, settings.mic}; }
     bool isStill() const;
-    void bringIn(Amp::Model model);
+    void bringIn(AmpVoicing voicing);
     AmpPair knobsNow() const;
 
     TracksInLanes<Amps> way;

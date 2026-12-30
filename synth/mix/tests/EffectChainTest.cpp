@@ -1263,6 +1263,25 @@ TEST_CASE("row Mix blends 0% dry, 50% matched-latency wet, and 100% full wet wit
         maxAmpDiff = std::max(maxAmpDiff, std::abs(amp50[i] - 0.5f * (dryHigherRate[i] + amp100[i])));
     CHECK(maxAmpDiff < 1e-4f);
 
+    // Amp Box and Mic choices add zero latency, so 50% Mix still equals the exact half-sum of HigherRate-delayed dry
+    // and 100% wet across all non-default Boxes and Mics (including Far center and Far rim).
+    for (const auto& [box, mic] : std::vector<std::pair<Amp::Box, Amp::Mic>>{
+             {Amp::Box::small, Amp::Mic::nearCenter}, {Amp::Box::open, Amp::Mic::nearRim},
+             {Amp::Box::wall, Amp::Mic::farCenter}, {Amp::Box::direct, Amp::Mic::farRim}}) {
+        CAPTURE(static_cast<int>(box));
+        CAPTURE(static_cast<int>(mic));
+        const Amp ampFull{
+            .gain = AmpGain{0}, .model = Amp::Model::acoustic, .mix = EffectMix{100}, .box = box, .mic = mic};
+        const Amp ampHalf{
+            .gain = AmpGain{0}, .model = Amp::Model::acoustic, .mix = EffectMix{50}, .box = box, .mic = mic};
+        const Sound wet100 = Chain({ampFull}).play(high8k);
+        const Sound wet50 = Chain({ampHalf}).play(high8k);
+        float voicingDiff = 0;
+        for (std::size_t i = 2400; i < high8k.size(); ++i)
+            voicingDiff = std::max(voicingDiff, std::abs(wet50[i] - 0.5f * (dryHigherRate[i] + wet100[i])));
+        CHECK(voicingDiff < 1e-4f);
+    }
+
     // Compressor (Shark Bite) applies Compressor::mix once — no double dry/wet blend.
     Compressor halfComp = strong;
     halfComp.mix = CompressorMix{50};

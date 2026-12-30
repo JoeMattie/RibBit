@@ -4,18 +4,10 @@
 
 namespace iconsequence {
 
-Loudspeaker::Filters Loudspeaker::filtersFor(const Design& design, double sampleRate)
-{
-    Filters filters;
-    std::ranges::transform(design, filters.begin(), [sampleRate](const Part& part) {
-        return designFilter(part.type, part.hertz, part.decibels, part.q, sampleRate);
-    });
-    return filters;
-}
+namespace {
 
-/// The filter is the one of EqBandFilter, without anything that moves. It works with copies, so that the compiler takes
-/// several lanes at once.
-void Loudspeaker::letThrough(std::span<Lanes> sounds, const Filters& filters)
+template <typename Memory>
+void runFilters(std::span<Lanes> sounds, std::span<const EqCoefficients> filters, std::span<Memory> memories)
 {
     for (std::size_t number = 0; number < filters.size(); ++number) {
         const EqCoefficients filter = filters[number];
@@ -40,7 +32,50 @@ void Loudspeaker::letThrough(std::span<Lanes> sounds, const Filters& filters)
     }
 }
 
+} // namespace
+
+Loudspeaker::Filters Loudspeaker::filtersFor(const Design& design, double sampleRate)
+{
+    Filters filters;
+    std::ranges::transform(design, filters.begin(), [sampleRate](const Part& part) {
+        return designFilter(part.type, part.hertz, part.decibels, part.q, sampleRate);
+    });
+    return filters;
+}
+
+Loudspeaker::MicFilters Loudspeaker::filtersFor(const MicDesign& design, double sampleRate)
+{
+    MicFilters filters;
+    std::ranges::transform(design, filters.begin(), [sampleRate](const Part& part) {
+        return designFilter(part.type, part.hertz, part.decibels, part.q, sampleRate);
+    });
+    return filters;
+}
+
+/// The filter is the one of EqBandFilter, without anything that moves. It works with copies, so that the compiler takes
+/// several lanes at once.
+void Loudspeaker::letThrough(std::span<Lanes> sounds, const Filters& filters)
+{
+    runFilters(sounds, std::span<const EqCoefficients>(filters), std::span<Memory>(memories));
+}
+
+void Loudspeaker::letThrough(std::span<Lanes> sounds, std::span<const EqCoefficients> filters)
+{
+    runFilters(sounds, filters, std::span<Memory>(memories));
+}
+
 void Loudspeaker::forget(std::size_t lane)
+{
+    for (Memory& memory : memories)
+        memory.first[lane] = memory.second[lane] = 0;
+}
+
+void MicFilter::letThrough(std::span<Lanes> sounds, const Loudspeaker::MicFilters& filters)
+{
+    runFilters(sounds, std::span<const EqCoefficients>(filters), std::span<Memory>(memories));
+}
+
+void MicFilter::forget(std::size_t lane)
 {
     for (Memory& memory : memories)
         memory.first[lane] = memory.second[lane] = 0;
