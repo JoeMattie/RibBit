@@ -2,6 +2,7 @@
 
 #include "TwoCopies.h"
 #include "files/OwnPresetsOnDisk.h"
+#include "mixer/EffectPresets.h"
 #include "mixer/OwnEffects.h"
 
 using namespace iconsequence;
@@ -162,3 +163,31 @@ TEST_CASE("when nobody may look into the folder with the presets, the app says s
     fs::permissions(pathTo(effects), fs::perms::owner_all);
 }
 #endif
+
+TEST_CASE("all built-in crusher presets round-trip cleanly through preset files on disk")
+{
+    const auto& defaults = mixer::defaultPresetsFor(Crusher{});
+    REQUIRE(defaults.size() == 8);
+    const TwoCopies copies;
+    {
+        PresetsRig rig{copies};
+        for (const auto& preset : defaults)
+            rig.save({preset.name, preset.settings});
+        rig.close();
+        rig.settle();
+        REQUIRE(rig.hasClosed);
+        CHECK(rig.filesThen == static_cast<int>(defaults.size()));
+        for (const auto& preset : defaults)
+            CHECK(rig.effects.getChildFile("Crusher/" + toText(preset.name) + toText(effectFile.ending))
+                      .existsAsFile());
+    }
+    const PresetsRig reopened{copies};
+    const auto& loaded = reopened.app.ownEffects.of(Crusher{}).all();
+    REQUIRE(loaded.size() == defaults.size());
+    for (const auto& preset : defaults) {
+        CAPTURE(preset.name);
+        const auto found = std::ranges::find_if(loaded, [&](const auto& own) { return own.sound.name == preset.name; });
+        REQUIRE(found != loaded.end());
+        CHECK(found->sound.settings == preset.settings);
+    }
+}
