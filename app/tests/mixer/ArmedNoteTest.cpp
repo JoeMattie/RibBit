@@ -47,7 +47,7 @@ TEST_CASE("faders, MUTE and SOLO go into an armed note, and the mixer shows what
     const auto lower = std::get<double>(rig.changes().at("track.3.volume"));
     CHECK(lower < startVolume);
     CHECK(rig.fader("Track 3").volume().value() == juce::roundToInt(lower));
-    CHECK(rig.number("Track 3").getText() == juce::String(juce::roundToInt(lower)) + "%");
+    CHECK(rig.number("Track 3").getText() == juce::String(juce::roundToInt(lower)));
 
     click(rig.board(), "Track 1 mute");
     click(rig.board(), "Track 16 solo");
@@ -264,6 +264,25 @@ TEST_CASE("an armed note can switch Clean bass of a crusher off")
     CHECK(cleanBass.getTextFromValue(cleanBass.getValue()) == "Off");
     CHECK(cleanBass.isInNote());
     rig.checkSettingsStay();
+}
+
+TEST_CASE("Octave and Starve sliders of a fuzz go into an armed note, and Undo takes them out")
+{
+    ArmedMixer rig{Fuzz{}};
+    auto& octave = shownOf(rig, 1, "Octave", "Fuzz");
+    auto& starve = shownOf(rig, 1, "Starve", "Fuzz");
+    FaderMouse{octave}.turnWheel(1);
+    FaderMouse{starve}.turnWheel(1);
+    rig.deliverChanges();
+    CHECK(rig.changes() == ControlChanges{{"effect.1.fuzz.octave", 1.0}, {"effect.1.fuzz.starve", 1.0}});
+    CHECK(octave.isInNote());
+    CHECK(starve.isInNote());
+    rig.checkSettingsStay();
+
+    rig.app.workspace.undo();
+    rig.deliverChanges();
+    CHECK(rig.changes() == ControlChanges{{"effect.1.fuzz.octave", 1.0}});
+    CHECK_FALSE(starve.isInNote());
 }
 
 TEST_CASE("Clean bass and Tube, Tape and Transistor of a tube drive go into an armed note")

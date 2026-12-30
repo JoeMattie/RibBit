@@ -18,14 +18,14 @@ inline ControlValue toStore(Volume volume)
 
 // A slider for a volume, and the amount in digits, which can also be typed or dragged vertically to move the fader.
 //
-// It is one strip of the mixer unless a subclass lays it out in another way: a label at the top, and under it a fader
-// in a milled cutout hole with the digits to its right. The space under the digits stays free, and so does as much as
-// wanted between the label and the fader. TrackStrip fills them.
+// It is one strip of the mixer unless a subclass lays it out in another way: a label at the top, and under it a wide
+// upright backlit-glass fader on the raised plateau with the angled number readout on the left flank. The space under
+// the number stays free, and so does as much as wanted between the label and the deck. TrackStrip fills them.
 class VolumeControl : public juce::Component {
 public:
     // The label is short, for the eye. The name is for screen readers and tooltips.
     VolumeControl(const juce::String& label, const juce::String& name, Volume usual,
-                  VolumeFader::Appearance = VolumeFader::Appearance::darkDeck);
+                  RaisedDeck::ChannelSlot = RaisedDeck::ChannelSlot::master);
     ~VolumeControl() override;
 
     void show(Volume);
@@ -33,7 +33,8 @@ public:
     // How loud it is at the moment, from 0 for silence to 1.
     void showLevel(float level) { slider->showLevel(level); }
     float meterLevel() const;
-    juce::Rectangle<float> holeBoundsInParent() const;
+    juce::Rectangle<float> faderFrameInParent() const;
+    juce::Range<float> plateVerticalInParent() const;
     void setOnRimGlowChanged(std::function<void(juce::Rectangle<int>)>);
 
     // Forgets the rest of a drag and a number that is being typed. For another song, which neither of them was meant for.
@@ -83,11 +84,13 @@ public:
     static constexpr int pauseMilliseconds = 500;
 
 protected:
-    VolumeControl(const juce::String& label, const juce::String& name, std::unique_ptr<VolumeSlider>);
+    VolumeControl(const juce::String& label, const juce::String& name, std::unique_ptr<VolumeSlider>,
+                  RaisedDeck::ChannelSlot);
 
     void placeLabel(int top);
-    juce::Rectangle<int> spaceUnderNumber() const;
-    void placeFader(int spaceUnderLabel);
+    void placeFader(int spaceUnderLabel, bool hasSwitches = false);
+    RaisedDeck::FlankGeometry flankInStrip() const;
+    int sideColumnWidth() const;
 
     const std::unique_ptr<VolumeSlider> slider;
     TypedNumber number;
@@ -108,17 +111,34 @@ private:
         std::optional<juce::MouseInputSource> dragSource; // The hand dragging on the digits, until its release.
     };
 
-    juce::Rectangle<int> numberBoxBounds() const;
     void editNumber();
+    void finishEditingNumber();
     void useTypedNumber();
     bool isInputUpToDate();
     void showNumber();
     void describe();
 
+    struct EscapeWatcher final : juce::KeyListener {
+        explicit EscapeWatcher(bool& flagToSet) : discarded(flagToSet) {}
+        bool keyPressed(const juce::KeyPress& key, juce::Component*) override
+        {
+            if (key == juce::KeyPress::escapeKey)
+                discarded = true;
+            return false;
+        }
+        bool& discarded;
+    };
+
+    const RaisedDeck::ChannelSlot channelSlot;
+    float plateTopInStrip = 0.0f;
+    float plateHeightInStrip = RaisedDeck::plateAppH;
     int labelTop = 0;
     juce::String tooltipOfNumber; // While no note changes this.
     bool isInputOutdated = false; // It was meant for another amount, another note or another song.
     bool hasTyped = false;        // Or else the field still holds the amount that was there when it opened.
+    bool editorDiscarded = false;
+    juce::Component::SafePointer<juce::TextEditor> activeEditor;
+    EscapeWatcher escapeWatcher{editorDiscarded};
     NumberDrag numberDrag{*this};
 
     HeardControls::Token handOnNumber;

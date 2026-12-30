@@ -604,8 +604,14 @@ EffectKind fuzz()
                                     "How thick the sound is, and how long it holds a note. At 0%, it stays as it was",
                                     percent)}},
             {{setting<&Fuzz::fuzz>("fuzz", "Fuzz", "From smooth to torn", percent)}},
+            {{setting<&Fuzz::octave>(
+                "octave", "Octave", "Blends in an upper-octave harmonic shimmer. At 0%, none is added", percent)}},
             {{setting<&Fuzz::tone>(
                 "tone", "Tone", "From dark to bright. Halfway, the tones in the middle are quieter", percent)}},
+            {{setting<&Fuzz::starve>(
+                "starve", "Starve",
+                "Drops the power so fading notes sputter and cut out, while loud hits punch through. At 0%, steady",
+                percent)}},
             {{setting<&Fuzz::volume>("volume", "Volume",
                                      "How loud it comes out. More Drive alone hardly makes it louder", gainText)}},
         },

@@ -598,9 +598,14 @@ TEST_CASE("a Fuzz can stand on Master, and Master 4 Fuzz has room on its pedal")
     MasterRig rig;
     rig.choose("Fuzz", 4);
     rig.setting(4, "Fuzz Fuzz").setValue(75, juce::sendNotificationSync);
+    rig.setting(4, "Fuzz Octave").setValue(60, juce::sendNotificationSync);
+    rig.setting(4, "Fuzz Starve").setValue(45, juce::sendNotificationSync);
     rig.settle();
-    CHECK(rig.effect(4) == Effect{Fuzz{.fuzz = FuzzAmount{75}}});
+    CHECK(rig.effect(4) ==
+          Effect{Fuzz{.fuzz = FuzzAmount{75}, .octave = FuzzOctave{60}, .starve = FuzzStarve{45}}});
     CHECK(placeInStrip(rig, "Show Master 4 16-Bit Master (Fuzz)").isVisible());
+    for (const char* name : {"Octave", "Starve"})
+        CHECK(rig.setting(4, juce::String{"Fuzz "} + name).getTooltip().isNotEmpty());
 
     const auto design = mixer::consoleFuzz();
     const auto widthOf = juce::GlyphArrangement::getStringWidth;

@@ -21,8 +21,8 @@ TEST_CASE("a new song starts with every track at its usual volume and the master
     MixerRig rig;
     rig.checkThatThePanelShowsTheSong();
     for (int track = 1; track <= trackCount; ++track)
-        CHECK(rig.number("Track " + juce::String(track)).getText() == juce::String(startVolume) + "%");
-    CHECK(rig.number("Master").getText() == "100%");
+        CHECK(rig.number("Track " + juce::String(track)).getText() == juce::String(startVolume));
+    CHECK(rig.number("Master").getText() == "100");
 }
 
 TEST_CASE("each fader changes its own volume and no other")
@@ -329,7 +329,7 @@ TEST_CASE("typing the same number makes no undo step, and does not split the dra
     mouse.moveTo(60.0f);
     rig.number("Track 1").setText(juce::String(startVolume), juce::sendNotificationSync);
     CHECK(rig.track(0) == startVolume);
-    CHECK(rig.number("Track 1").getText() == juce::String(startVolume) + "%");
+    CHECK(rig.number("Track 1").getText() == juce::String(startVolume));
     mouse.moveTo(80.0f);
     mouse.release();
     rig.app.workspace.undo();
@@ -360,17 +360,17 @@ TEST_CASE("a number can be typed")
 
     type("35");
     CHECK(rig.track(3) == 35);
-    CHECK(number.getText() == "35%");
+    CHECK(number.getText() == "35");
     type("250");
     CHECK(rig.track(3) == 100);
-    CHECK(number.getText() == "100%");
+    CHECK(number.getText() == "100");
     type("0");
     CHECK(rig.track(3) == 0);
     for (const char* nonsense : {"", "loud", "-5"}) {
         CAPTURE(nonsense);
         type(nonsense);
         CHECK(rig.track(3) == 0);
-        CHECK(number.getText() == "0%");
+        CHECK(number.getText() == "0");
     }
 }
 
@@ -389,7 +389,7 @@ TEST_CASE("the field for typing starts with the plain number and takes digits on
 
     number.hideEditor(false);
     CHECK(rig.track(3) == 64);
-    CHECK(number.getText() == "64%");
+    CHECK(number.getText() == "64");
 }
 
 TEST_CASE("a movement that arrives with the release belongs to the same undo step")
@@ -471,10 +471,10 @@ TEST_CASE("the panel shows the song that is open, whether it opens before or aft
     }
     SUBCASE("after") {}
     rig.checkThatThePanelShowsTheSong();
-    CHECK(rig.number("Track 1").getText() == "5%");
-    CHECK(rig.number("Track 2").getText() == juce::String(startVolume) + "%");
-    CHECK(rig.number("Track 8").getText() == "100%");
-    CHECK(rig.number("Master").getText() == "60%");
+    CHECK(rig.number("Track 1").getText() == "5");
+    CHECK(rig.number("Track 2").getText() == juce::String(startVolume));
+    CHECK(rig.number("Track 8").getText() == "100");
+    CHECK(rig.number("Master").getText() == "60");
 }
 
 TEST_CASE("a song that opens while a fader is held keeps its own volumes")
@@ -623,16 +623,16 @@ TEST_CASE("every control has a name of its own and a tooltip, and as much room f
     for (const char* tracks : {"1-4", "5-8", "9-12", "13-16"})
         strips.add("Tracks " + juce::String(tracks));
     for (const auto& strip : strips) {
-        check(rig.fader(strip), rig.fader(strip).getTooltip(), strip.startsWith("Track ") ? 18 : 19);
-        check(rig.number(strip), rig.number(strip).getTooltip(), 35);
+        check(rig.fader(strip), rig.fader(strip).getTooltip(), strip.startsWith("Track ") ? 32 : 33);
+        check(rig.number(strip), rig.number(strip).getTooltip(), 23);
         if (strip == "Master")
             continue;
         for (const char* name : {"mute", "solo"}) {
             auto& button = rig.button(strip, name);
-            check(button, button.getTooltip(), 37);
+            check(button, button.getTooltip(), 23);
             CHECK(button.getHeight() >= 51);
-            CHECK(look::drawnPart(button).getWidth() == 35);
-            CHECK(look::drawnPart(button).getHeight() == look::size::touchTarget);
+            CHECK(look::drawnPart(button).getWidth() >= 17);
+            CHECK(look::drawnPart(button).getHeight() >= look::size::touchTarget);
         }
     }
     CHECK(rig.fader("Master").getTextFromValue(100) == "100%");

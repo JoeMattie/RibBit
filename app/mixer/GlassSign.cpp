@@ -117,30 +117,6 @@ const GlassSign::Palette& GlassSign::redFx()
     return palette;
 }
 
-const GlassSign::Palette& GlassSign::boneWhite()
-{
-    static const Palette palette{
-        .atEdge = juce::Colour::fromRGB(176, 162, 128),
-        .around = juce::Colour::fromRGB(242, 234, 208),
-        .before = juce::Colour::fromRGB(255, 253, 244),
-        .frame = juce::Colour::fromRGB(114, 106, 90),
-        .topOfFrame = juce::Colour::fromRGB(242, 236, 214),
-        .darkEdge = juce::Colour::fromRGB(4, 4, 5),
-        .darkAround = juce::Colour::fromRGB(9, 9, 11),
-        .darkBefore = juce::Colour::fromRGB(15, 15, 18),
-        .darkFrame = juce::Colour::fromRGB(34, 38, 44),
-        .darkTopOfFrame = juce::Colour::fromRGB(88, 94, 104),
-        .glow = juce::Colour::fromRGB(255, 242, 204),
-        .wordsLit = juce::Colour::fromRGB(26, 22, 15),
-        .wordsDark = juce::Colour::fromRGB(136, 138, 142),
-        .shineLit = 0.24f,
-        .shineDark = 0.09f,
-        .edgeShade = 0.18f,
-        .glowAtEdge = 0.31f,
-    };
-    return palette;
-}
-
 juce::Colour GlassSign::ofWords(bool isLit, const Palette& paletteToUse)
 {
     return isLit ? paletteToUse.wordsLit : paletteToUse.wordsDark;

@@ -25,16 +25,23 @@ void VolumeFader::setAppearance(Appearance appearanceToUse)
         repaint();
 }
 
-juce::Rectangle<float> VolumeFader::holeBounds() const
+void VolumeFader::setRaisedFrame(juce::Rectangle<float> frame)
 {
+    if (raisedFrame != frame) {
+        raisedFrame = frame;
+        repaint();
+    }
+}
+
+juce::Rectangle<float> VolumeFader::frameBounds() const
+{
+    if (!raisedFrame.isEmpty())
+        return raisedFrame;
     const auto area = getLocalBounds().toFloat();
     if (area.isEmpty())
         return {};
-    // Leave 1.5u at the right for the bright fold-in bevel lip between the hole and the channel's own controls.
-    constexpr float rightBridge = 1.5f;
-    const float w = std::min(CutoutDeck::holeWidth, std::max(1.0f, area.getWidth() - rightBridge));
-    const float x = std::max(0.0f, area.getRight() - rightBridge - w);
-    return {x, area.getY(), w, area.getHeight()};
+    const float w = std::min(RaisedDeck::faderWidth, std::max(1.0f, area.getWidth() - 2.0f));
+    return area.withSizeKeepingCentre(w, std::max(1.0f, area.getHeight() - 5.2f));
 }
 
 void VolumeFader::resized()
@@ -86,20 +93,19 @@ juce::Rectangle<float> VolumeFader::bar() const
 void VolumeFader::showLevel(float level)
 {
     const auto before = std::exchange(shownLevel, level);
-    if (isRecessed()) {
-        const auto [lowest, end] = std::minmax({CutoutDeck::Geometry::litBars(before),
-                                                CutoutDeck::Geometry::litBars(level)});
+    if (isRaised()) {
+        const auto [lowest, end] =
+            std::minmax({RaisedDeck::FaderGeometry::litBars(before), RaisedDeck::FaderGeometry::litBars(level)});
         if (lowest == end)
             return;
-        const auto hole = holeBounds();
-        if (hole.isEmpty())
+        const auto frame = frameBounds();
+        if (frame.isEmpty())
             return;
-        const CutoutDeck::Geometry geom{hole};
-        const auto yRange = geom.screenYRangeForBars(lowest, end);
+        const RaisedDeck::FaderGeometry geom{frame};
+        const auto yRange = geom.yRangeForBars(lowest, end);
         constexpr float bloomMargin = 6.0f;
-        const auto dirty = juce::Rectangle<float>{0.0f, yRange.getStart() - bloomMargin,
-                                                  static_cast<float>(getWidth()),
-                                                  yRange.getLength() + 2.0f * bloomMargin}
+        const auto dirty = juce::Rectangle<float>{frame.getX() - 1.5f, yRange.getStart() - bloomMargin,
+                                                  frame.getWidth() + 3.0f, yRange.getLength() + 2.0f * bloomMargin}
                                .getIntersection(getLocalBounds().toFloat())
                                .getSmallestIntegerContainer();
         repaint(dirty);
@@ -124,10 +130,9 @@ juce::String VolumeFader::getTooltip()
 
 void VolumeFader::paint(juce::Graphics& g)
 {
-    if (isRecessed()) {
-        CutoutDeck::paintRecessedFader(g, holeBounds(), lookStyle == Appearance::lightDeck,
-                                       static_cast<float>(positionOf(getValue())), shownLevel,
-                                       hasKeyboardFocus(false), isInNote(), isMouseOver(), isMouseButtonDown());
+    if (isRaised()) {
+        RaisedDeck::paintWideFader(g, frameBounds(), static_cast<float>(positionOf(getValue())), shownLevel,
+                                   hasKeyboardFocus(false), isInNote(), isMouseOver(), isMouseButtonDown());
         return;
     }
 

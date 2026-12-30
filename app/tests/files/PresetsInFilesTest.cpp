@@ -191,3 +191,28 @@ TEST_CASE("all built-in crusher presets round-trip cleanly through preset files 
         CHECK(found->sound.settings == preset.settings);
     }
 }
+
+TEST_CASE("an own fuzz preset with Octave and Starve round-trips cleanly through preset files on disk")
+{
+    const NamedEffect shimmer{
+        "Octave Sputter",
+        Fuzz{.drive = FuzzDrive{70},
+             .fuzz = FuzzAmount{65},
+             .tone = FuzzTone{55},
+             .volume = FuzzVolume{-4},
+             .octave = FuzzOctave{80},
+             .starve = FuzzStarve{75}}};
+    const TwoCopies copies;
+    {
+        PresetsRig rig{copies};
+        rig.save(shimmer);
+        rig.close();
+        rig.settle();
+        REQUIRE(rig.hasClosed);
+        CHECK(rig.effects.getChildFile("Fuzz/Octave Sputter" + toText(effectFile.ending)).existsAsFile());
+    }
+    const PresetsRig reopened{copies};
+    const auto& loaded = reopened.app.ownEffects.of(Fuzz{}).all();
+    REQUIRE(loaded.size() == 1);
+    CHECK(loaded.front().sound == shimmer);
+}
