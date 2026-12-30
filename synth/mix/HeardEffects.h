@@ -215,6 +215,9 @@ struct HeardTremolo {
     HeardValue stereo;
     bool isOn = true;
     HeardValue mix{100};
+    bool useSteps = false;
+    TremoloPatternLength patternLength = TremoloPatternLength::of16;
+    TremoloStepLevels stepLevels = defaultTremoloStepLevels;
 
     friend bool operator==(const HeardTremolo&, const HeardTremolo&) = default;
 };

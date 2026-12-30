@@ -119,6 +119,8 @@ TEST_CASE("the changes of an automation note in words")
     CHECK(linesOf({{"effect.8.tremolo.speed_steps", 1.5}}) ==
           juce::String::fromUTF8("FX 8 Tremolo, Speed = 1½ steps"));
     CHECK(linesOf({{"effect.8.tremolo.speed_hz", 6.5}}) == "FX 8 Tremolo, Speed = 6.5 Hz");
+    CHECK(linesOf({{"effect.8.tremolo.steps", on}}) == "FX 8 Tremolo, Steps = On");
+    CHECK(linesOf({{"effect.8.tremolo.steps", off}}) == "FX 8 Tremolo, Steps = Off");
     CHECK(linesOf({{"master.effect.3.tremolo.stereo", 80.0}}) == "Master 3 Tremolo, Stereo = 80%");
     CHECK(linesOf({{"effect.1.crusher.bits", 1.0}}) == "FX 1 Crusher, Bits = 1");
     CHECK(linesOf({{"effect.1.crusher.rate_hz", 11000.0}}) == "FX 1 Crusher, Rate = 11 kHz");
@@ -565,6 +567,7 @@ TEST_CASE("in a slot of the grid, an automation note has one word or a number")
     CHECK(shortTextOf({{"effect.6.delay.ping_pong", std::string("on")}}) == "Ping");
     CHECK(shortTextOf({{"effect.6.delay.duck", 50.0}}) == "Duck");
     CHECK(shortTextOf({{"effect.6.pumper.sync", std::string("off")}}) == "Sync");
+    CHECK(shortTextOf({{"effect.6.tremolo.steps", std::string("on")}}) == "Steps");
     CHECK(shortTextOf({{"effect.6.crusher.clean_bass", 120.0}}) == "Bass");
     CHECK(shortTextOf({{"master.effect.4.maximizer.loudness", 6.0}}) == "Loud");
     CHECK(shortTextOf({{"effect.6.amp.sweet_spot", 900.0}}) == "Sweet");
