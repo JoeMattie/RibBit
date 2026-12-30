@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <complex>
 #include <cstddef>
 #include <numbers>
 #include <span>
@@ -25,7 +26,7 @@ std::vector<float> sineWave(double freqHz, double sampleRate, int frames, float 
     return out;
 }
 
-/// Goertzel / Hann-windowed single-frequency magnitude (normalized to peak sine amplitude).
+/// Windowed single-frequency magnitude, normalized to peak sine amplitude.
 double toneMagnitude(std::span<const float> signal, double freqHz, double sampleRate)
 {
     const std::size_t n = signal.size();
@@ -78,6 +79,28 @@ std::vector<float> runSingleTrack(const std::vector<float>& in,
 }
 
 } // namespace
+
+TEST_CASE("the ring mod all-pass branches stay in quadrature across the audible band")
+{
+    for (const double rate : {44100.0, 48000.0, 88200.0, 96000.0, 192000.0}) {
+        const RingModRates rates(rate);
+        for (double hz = 20; hz <= std::min(19500.0, 0.44 * rate); hz *= 1.025) {
+            CAPTURE(rate);
+            CAPTURE(hz);
+            const auto delay = std::polar(1.0, -2 * std::numbers::pi * hz / rate);
+            const auto response = [&](const auto& branch) {
+                std::complex<double> result{1, 0};
+                for (float gain : branch) {
+                    const double pole = 2.0 * gain - 1.0;
+                    result *= (pole + delay) / (1.0 + pole * delay);
+                }
+                return result;
+            };
+            const auto ratio = response(rates.hilbertA) / response(rates.hilbertB);
+            CHECK(std::abs(ratio.real()) < 0.011);
+        }
+    }
+}
 
 TEST_CASE("Hilbert phase-splitter gives symmetric Both sidebands and >45 dB Up/Down rejection across 44.1-192 kHz")
 {
@@ -334,4 +357,19 @@ TEST_CASE("RingMod in WhenNeeded stays null until makeRoomFor allocates it, and 
     CHECK(effect.isSilent());
     CHECK(effect.isAtRest());
     CHECK(std::ranges::all_of(zeroL, [](float s) { return s == 0.0f; }));
+}
+
+TEST_CASE("a ring mod pitch sweep fades out each harmonic before it can fold back")
+{
+    const RingModRates rates(44100);
+    for (const int harmonic : {5, 6, 8, 12, 16, 24, 32, 48, 64}) {
+        CAPTURE(harmonic);
+        const double boundary = 0.47 / harmonic;
+        for (const double phase : {0.03, 0.17, 0.32}) {
+            const auto before = rates.sampleCarrier(phase, 0.67f, boundary - 1e-10);
+            const auto after = rates.sampleCarrier(phase, 0.67f, boundary + 1e-10);
+            CHECK(std::abs(before.c - after.c) < 1e-5f);
+            CHECK(std::abs(before.s - after.s) < 1e-5f);
+        }
+    }
 }

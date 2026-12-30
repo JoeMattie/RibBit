@@ -33,8 +33,8 @@ double ellipticK(double k)
     return std::numbers::pi / (2.0 * a);
 }
 
-/// Jacobi elliptic sn(u, k) and cn(u, k) via descending Landen transformation.
-void jacobiSnCn(double u, double k, double& snOut, double& cnOut)
+/// Evaluate the elliptic functions sn and cn by descending from the arithmetic-geometric mean.
+void ellipticSnCn(double u, double k, double& snOut, double& cnOut)
 {
     std::array<double, 32> a{};
     std::array<double, 32> b{};
@@ -178,7 +178,7 @@ RingModRates::RingModRates(double sampleRateToUse)
         const double u = (2.0 * static_cast<double>(i) + 1.0) * bigK / static_cast<double>(2 * totalPoles);
         double sn = 0.0;
         double cn = 1.0;
-        jacobiSnCn(u, k, sn, cn);
+        ellipticSnCn(u, k, sn, cn);
         const double pole = w2 * cn / std::max(sn, 1e-15);
         const auto coeff = static_cast<float>(pole / (1.0 + pole));
         if ((i & 1) == 0)
@@ -211,13 +211,13 @@ CarrierPair RingModRates::sampleCarrier(double phase, float waveShare, double ph
     }
     float mipBlend = 0.0f;
     std::size_t finerMip = mip;
-    if (mip > 0 && static_cast<double>(mipHarmonics[mip - 1]) * phaseInc <= 0.47) {
+    if (mip > 0) {
         const auto lo = static_cast<double>(mipHarmonics[mip]);
         const auto hi = static_cast<double>(mipHarmonics[mip - 1]);
-        if (hi > lo && maxHarmonics > lo) {
-            mipBlend = static_cast<float>(std::clamp((maxHarmonics - lo) / (hi - lo), 0.0, 1.0));
-            finerMip = mip - 1;
-        }
+        // Finish the fade before the highest partial of the finer table can fold back.
+        const double fadeStart = std::max(lo, hi * maxHarmonicCycle / 0.47);
+        mipBlend = static_cast<float>(std::clamp((maxHarmonics - fadeStart) / (hi - fadeStart), 0.0, 1.0));
+        finerMip = mip - 1;
     }
 
     const float wavePos = clampedWave * 3.0f;

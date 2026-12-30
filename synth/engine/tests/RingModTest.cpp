@@ -308,3 +308,25 @@ TEST_CASE("A/B two-song swap keeps independent RingMod settings with zero sound-
     CHECK(allocationsOnThisThread() == beforeSwap);
     CHECK(loudest(left) > 0.01f);
 }
+
+TEST_CASE("ring mod follows a jump and a pattern loop identically at every block size")
+{
+    RingMod pedal = followUp;
+    pedal.wobble = RingModWobble{55};
+    pedal.sync = true;
+    pedal.steps = RingModSteps{32};
+    Song song = notesThrough(pedal);
+    slotIn(song, 0, {0, stepCount - 2}) = Note{.pitch = Pitch{74}};
+    const auto afterJump = [](const Song& source, int blockSize) {
+        Playing playing(source, {.loopPattern = true});
+        playing.player.play({0, 3});
+        playing.record(step + 79, blockSize);
+        playing.player.jumpTo({0, stepCount - 2});
+        return playing.record(6 * step, blockSize);
+    };
+    const Sound expected = afterJump(song, 512);
+    CHECK(afterJump(song, 73) == expected);
+    CHECK(afterJump(song, 17) == expected);
+    song.effects.fill(NoEffect{});
+    CHECK(afterJump(song, 512) != expected);
+}
