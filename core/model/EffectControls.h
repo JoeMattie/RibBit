@@ -104,6 +104,8 @@ inline constexpr int tremoloStepsVersion = 31;
 inline constexpr int ampCabMicVersion = 31;
 /// Of a song with a fuzz that has Octave or Starve above 0%, or with a note that changes either.
 inline constexpr int fuzzOctaveStarveVersion = 31;
+/// Of a song with a pumper that uses an own custom curve.
+inline constexpr int pumperCurveVersion = 32;
 
 /// How Glide gets a setting to its new value.
 enum class SlideBy {

@@ -1283,3 +1283,43 @@ TEST_CASE("one command sets the effect in a place of any rack, and one switches 
         CHECK_FALSE(editor.check(switchEffectAt(noPlace, true)).ok());
     }
 }
+
+TEST_CASE("pumper custom curve edits support Undo, Redo, presets, and reject invalid curves")
+{
+    Editor editor;
+    const Pumper initial{.depth = PumperDepth{85}, .sidechain = Sidechain{2}, .isOn = false, .mix = EffectMix{60}};
+    const PumperCurve curve = doublePumperCurve();
+    for (const int place : {3, firstPlaceOf(Rack::master), firstPlaceOf(Rack::group3) + 2}) {
+        CAPTURE(place);
+        REQUIRE(editor.apply(setEffectAt(place, initial)).ok());
+        REQUIRE(editor.apply(setPumperCurve(place, curve)).ok());
+        Pumper withCurve = initial;
+        withCurve.customCurve = curve;
+        CHECK(effectAt(editor.song(), place) == Effect{withCurve});
+
+        REQUIRE(editor.undo().has_value());
+        CHECK(effectAt(editor.song(), place) == Effect{initial});
+        REQUIRE(editor.redo().has_value());
+        CHECK(effectAt(editor.song(), place) == Effect{withCurve});
+
+        REQUIRE(editor.apply(setPumperCurve(place, std::nullopt)).ok());
+        CHECK(effectAt(editor.song(), place) == Effect{initial});
+
+        Pumper ofPreset{};
+        ofPreset.customCurve = smoothPumperCurve();
+        REQUIRE(editor.apply(chooseEffectPreset(place, ofPreset, Identity{})).ok());
+        Pumper expected = ofPreset;
+        expected.isOn = false;
+        expected.sidechain = initial.sidechain;
+        expected.mix = initial.mix;
+        CHECK(effectAt(editor.song(), place) == Effect{expected});
+        REQUIRE(editor.undo().has_value());
+        CHECK(effectAt(editor.song(), place) == Effect{initial});
+    }
+
+    CHECK_FALSE(editor.apply(setPumperCurve(0, curve)).ok()); // FX 1 holds a Delay.
+    CHECK_FALSE(editor.apply(setPumperCurve(-1, curve)).ok());
+    PumperCurve broken{};
+    broken.count = 1;
+    CHECK_FALSE(editor.apply(setPumperCurve(3, broken)).ok());
+}
