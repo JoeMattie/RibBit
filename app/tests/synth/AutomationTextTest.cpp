@@ -584,6 +584,8 @@ TEST_CASE("in a slot of the grid, an automation note has one word or a number")
     CHECK(shortTextOf({{"master.effect.4.maximizer.loudness", 6.0}}) == "Loud");
     CHECK(shortTextOf({{"effect.6.amp.sweet_spot", 900.0}}) == "Sweet");
     CHECK(shortTextOf({{"effect.6.amp.model", std::string("metal")}}) == "Model");
+    CHECK(shortTextOf({{"effect.6.fuzz.octave", 80.0}}) == "Octave");
+    CHECK(shortTextOf({{"effect.6.fuzz.starve", 75.0}}) == "Starve");
     CHECK(shortTextOf({{"effect.6.chorus.volume", 1.0}}) == "?");
     CHECK(shortTextOf({{"nobody knows", 1.0}}) == "?");
     CHECK(shortTextOf({{"instrument.6.cutoff", 1.0}, {"track.6.volume", 1.0}, {"master.volume", 1.0}}) == "3");
@@ -620,4 +622,15 @@ TEST_CASE("row Mix automation notes format as Mix with percent and no spurious r
     CHECK(inOneLine(textOf({{"master.effect.1.filter.mix", 50.0}}, song).front()) == "Master 1 Filter, Mix: 50%");
     CHECK(inOneLine(textOf({{"group.2.effect.1.tube_drive.mix", 35.0}}, song).front()) ==
           "Tracks 5-8 FX 1 Tube drive, Mix: 35%");
+}
+
+TEST_CASE("fuzz Octave and Starve automation notes format with percent and no spurious remark")
+{
+    Song song;
+    song.effects[1] = Fuzz{};
+    song.masterEffects[1] = Fuzz{};
+    CHECK(linesOf({{"effect.2.fuzz.octave", 80.0}}, song) == "FX 2 Fuzz, Octave = 80%");
+    CHECK(linesOf({{"master.effect.2.fuzz.starve", 75.0}}, song) == "Master 2 Fuzz, Starve = 75%");
+    CHECK(inOneLine(textOf({{"effect.2.fuzz.octave", 80.0}}, song).front()) == "FX 2 Fuzz, Octave: 80%");
+    CHECK(inOneLine(textOf({{"master.effect.2.fuzz.starve", 75.0}}, song).front()) == "Master 2 Fuzz, Starve: 75%");
 }

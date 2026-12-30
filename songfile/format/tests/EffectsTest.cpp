@@ -2036,3 +2036,48 @@ TEST_CASE("row Mix is saved only when not 100%, bumps formatVersion to 31, and l
     CHECK(std::get<TrackFilter>(wrongType.song.masterEffects[0]).mix == EffectMix{100});
     CHECK(wrongType.report.repairs.kept() == Lines{"Master FX 1: mix"});
 }
+
+TEST_CASE("fuzz Octave and Starve are omitted at 0%, bump formatVersion to 31 when non-zero, and repair cleanly")
+{
+    CHECK(fuzzOctaveStarveVersion == 31);
+    CHECK(songFile.version >= fuzzOctaveStarveVersion);
+
+    // At 0%/0%, existing Fuzz songs stay byte-identical at fuzzVersion (25) with neither field written.
+    const OpenedSong baseline = opened(test::songWithFuzz());
+    CHECK(std::get<Fuzz>(baseline.song.effects[7]).octave == FuzzOctave{0});
+    CHECK(std::get<Fuzz>(baseline.song.effects[7]).starve == FuzzStarve{0});
+    const std::string baselineText = textOfSong(baseline.song);
+    CHECK(baselineText == test::songWithFuzz());
+    CHECK_FALSE(has(baselineText, "\"octave\""));
+    CHECK_FALSE(has(baselineText, "\"starve\""));
+
+    // Octave alone, Starve alone, and both together bump formatVersion to 31 and round-trip cleanly.
+    for (const auto& [octave, starve] : std::vector<std::pair<int, int>>{{80, 0}, {0, 75}, {80, 75}}) {
+        CAPTURE(octave);
+        CAPTURE(starve);
+        Song song = baseline.song;
+        auto& fuzz = std::get<Fuzz>(song.effects[7]);
+        fuzz.octave = FuzzOctave{octave};
+        fuzz.starve = FuzzStarve{starve};
+        const std::string text = textOfSong(song);
+        CHECK(has(text, numbered(fuzzOctaveStarveVersion) + ","));
+        CHECK(has(text, "\"octave\": " + std::to_string(octave)) == (octave != 0));
+        CHECK(has(text, "\"starve\": " + std::to_string(starve)) == (starve != 0));
+        const OpenedSong loaded = opened(text);
+        CHECK_FALSE(loaded.report.keepOriginal());
+        CHECK(loaded.report.repairs.empty());
+        CHECK(loaded.song == song);
+    }
+
+    // Out-of-range or wrong-type values are repaired cleanly.
+    Song both = baseline.song;
+    std::get<Fuzz>(both.effects[7]).octave = FuzzOctave{80};
+    std::get<Fuzz>(both.effects[7]).starve = FuzzStarve{75};
+    const std::string good = textOfSong(both);
+    const OpenedSong highOctave = opened(with(good, "\"octave\": 80", "\"octave\": 150"));
+    CHECK(std::get<Fuzz>(highOctave.song.effects[7]).octave == FuzzOctave{100});
+    CHECK(highOctave.report.repairs.kept() == Lines{"FX 8: octave"});
+    const OpenedSong badStarve = opened(with(good, "\"starve\": 75", "\"starve\": \"dead\""));
+    CHECK(std::get<Fuzz>(badStarve.song.effects[7]).starve == FuzzStarve{0});
+    CHECK(badStarve.report.repairs.kept() == Lines{"FX 8: starve"});
+}

@@ -82,6 +82,8 @@ struct SettingInRack {
                : control.setting == "auto_gain"          ? "Auto Gain"
                : control.setting == "clean_bass"         ? "Clean bass"
                : control.setting == "mode"               ? "Mode"
+               : control.setting == "octave"             ? "Octave"
+               : control.setting == "starve"             ? "Starve"
                : control.setting == "mix"                ? "Mix"
                : control.setting.ends_with(".part")      ? "Part"
                : control.setting.ends_with(".threshold") ? "Threshold"
@@ -97,7 +99,7 @@ struct SettingInRack {
         if (slider == nullptr && control.setting == "slope") // A key with 24 dB on it.
             return *value == static_cast<int>(TrackFilter::Slope::of24) ? "On" : "Off";
         if (slider == nullptr) {
-            if (control.setting == "mix")
+            if (control.setting == "mix" || control.setting == "octave" || control.setting == "starve")
                 return juce::String{*value} + "%";
             if (control.setting == "clean_bass") {
                 Effect effect = kind.usual;

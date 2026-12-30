@@ -1022,6 +1022,35 @@ TEST_CASE("a preset brings Clean bass and Mode to a tube drive while keeping Mix
     }
 }
 
+TEST_CASE("a preset brings Octave and Starve to a fuzz while keeping Mix and On, until Undo and Redo")
+{
+    Editor editor;
+    const Fuzz before{.drive = FuzzDrive{45},
+        .fuzz = FuzzAmount{20},
+        .isOn = false,
+        .mix = EffectMix{60},
+        .octave = FuzzOctave{15},
+        .starve = FuzzStarve{25}};
+    const Fuzz ofPreset{.drive = FuzzDrive{80},
+        .fuzz = FuzzAmount{50},
+        .tone = FuzzTone{70},
+        .octave = FuzzOctave{80},
+        .starve = FuzzStarve{75}};
+    for (const int place : {2, firstPlaceOf(Rack::master), firstPlaceOf(Rack::group2) + 1}) {
+        CAPTURE(place);
+        REQUIRE(editor.apply(setEffectAt(place, before)).ok());
+        REQUIRE(editor.apply(chooseEffectPreset(place, ofPreset, Identity{})).ok());
+        Fuzz expected = ofPreset;
+        expected.mix = before.mix;
+        expected.isOn = false;
+        CHECK(effectAt(editor.song(), place) == Effect{expected});
+        REQUIRE(editor.undo());
+        CHECK(effectAt(editor.song(), place) == Effect{before});
+        REQUIRE(editor.redo());
+        CHECK(effectAt(editor.song(), place) == Effect{expected});
+    }
+}
+
 TEST_CASE("a filter goes on listening to the same track with another preset")
 {
     Editor editor;

@@ -244,7 +244,7 @@ TEST_CASE("a song whose notes change sends or effects gets the number of that, s
                      : control.setting == "sweet_spot" ? automatedSweetSpotVersion
                                                        : ampVersion;
         if (control.kind == "fuzz")
-            wanted = fuzzVersion;
+            wanted = control.setting == "octave" || control.setting == "starve" ? fuzzOctaveStarveVersion : fuzzVersion;
         if (control.kind == "gate")
             wanted = control.setting == "range" ? gateRangeVersion
                 : control.setting == "sidechain" ? gateSidechainVersion

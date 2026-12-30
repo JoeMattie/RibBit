@@ -315,7 +315,9 @@ void fillAtRandom(Dice& dice, std::span<Effect> effects)
                 .fuzz = FuzzAmount(dice.from(FuzzAmount::lowest, FuzzAmount::highest)),
                 .tone = FuzzTone(dice.from(FuzzTone::lowest, FuzzTone::highest)),
                 .volume = FuzzVolume(dice.from(FuzzVolume::lowest, FuzzVolume::highest)),
-                .isOn = dice.oneIn(2)};
+                .isOn = dice.oneIn(2),
+                .octave = FuzzOctave(dice.oneIn(2) ? 0 : dice.from(1, FuzzOctave::highest)),
+                .starve = FuzzStarve(dice.oneIn(2) ? 0 : dice.from(1, FuzzStarve::highest))};
         else if (dice.oneIn(2))
             effect = Pumper{.sync = dice.oneIn(2),
                 .steps = PumperSteps::at(dice.from(0, PumperSteps::count - 1)),

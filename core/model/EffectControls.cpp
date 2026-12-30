@@ -393,6 +393,8 @@ constexpr std::array all{
     choice<&Fuzz::isOn, offAndOn>("fuzz", "on", fuzzVersion),
     control<&Fuzz::drive>("fuzz", "drive", SlideBy::even, 1, fuzzVersion),
     control<&Fuzz::fuzz>("fuzz", "fuzz", SlideBy::even, 1, fuzzVersion),
+    control<&Fuzz::octave>("fuzz", "octave", SlideBy::even, 1, fuzzOctaveStarveVersion),
+    control<&Fuzz::starve>("fuzz", "starve", SlideBy::even, 1, fuzzOctaveStarveVersion),
     control<&Fuzz::tone>("fuzz", "tone", SlideBy::even, 1, fuzzVersion),
     control<&Fuzz::volume>("fuzz", "volume", SlideBy::even, 2, fuzzVersion),
     control<&Fuzz::mix>("fuzz", "mix", SlideBy::even, 1, effectMixVersion),
