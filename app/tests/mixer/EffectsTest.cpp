@@ -1415,7 +1415,7 @@ TEST_CASE("every setting shows again what it has set")
         Delay{},      Reverb{},    Reverb{.gapSync = true}, TrackFilter{}, TrackFilter{.sync = false},
         Compressor{}, TubeDrive{}, Amp{},                   Fuzz{},        Crusher{},
         Distortion{}, Distortion{.sync = false},            Pumper{},      Pumper{.sync = false},
-        Gate{},       Tremolo{},   Tremolo{.sync = false},  Maximizer{}};
+        Gate{},       Tremolo{},   Tremolo{.sync = false},  Chorus{},      Chorus{.sync = true}, Maximizer{}};
     for (const auto& effect : effects) {
         const auto* kind = mixer::kindOf(effect);
         REQUIRE(kind != nullptr);
@@ -1657,4 +1657,32 @@ TEST_CASE("a distortion from the list of the plus has its usual settings, switch
     rig.deliverChanges();
     CHECK_FALSE(sync.getToggleState());
     CHECK(textOf(shownOf(rig, 7, "Speed", "Distortion")) == "2.5 Hz");
+}
+
+TEST_CASE("Couch Co-Op opens with six sliders and keeps both Speeds when Sync changes")
+{
+    EffectsRig rig;
+    REQUIRE(mixer::kindOf(Chorus{}) != nullptr);
+    rig.add("Chorus", 7);
+    REQUIRE(rig.effect(7) == Effect{Chorus{}});
+    const auto slider = [&](const char* name) -> mixer::SliderBox& { return shownOf(rig, 7, name, "Chorus"); };
+    juce::StringArray texts;
+    for (const auto* name : {"Speed", "Depth", "Voices", "Stereo", "Clean bass", "Mix"})
+        texts.add(textOf(slider(name)));
+    CHECK(texts.joinIntoString(", ") == "0.6 Hz, 45%, 3, 75%, Off, 50%");
+    auto& sync = test::find(*rig.panel, "FX 7 Chorus Speed sync");
+    auto& warm = test::find(*rig.panel, "FX 7 Chorus Warm");
+    slider("Speed").setValue(5, juce::sendNotificationSync);
+    CHECK(textOf(slider("Speed")) == "0.05 Hz");
+    rig.press(sync);
+    slider("Speed").setValue(ChorusSteps{32}.place(), juce::sendNotificationSync);
+    CHECK(textOf(slider("Speed")) == "32 steps");
+    rig.press(sync);
+    CHECK(textOf(slider("Speed")) == "0.05 Hz");
+    rig.press(warm);
+    CHECK(std::get<Chorus>(rig.effect(7)).warm);
+    rig.app.workspace.undo();
+    rig.deliverChanges();
+    CHECK_FALSE(warm.getToggleState());
+    CHECK(std::get<Chorus>(rig.effect(7)).steps == ChorusSteps{32});
 }

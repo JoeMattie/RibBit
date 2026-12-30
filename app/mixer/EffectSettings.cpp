@@ -11,6 +11,7 @@
 #include "core/model/EffectGoals.h"
 #include "pedals/BoardEq.h"
 #include "pedals/ConsoleFuzz.h"
+#include "pedals/CouchCoOp.h"
 #include "pedals/DinerTremolo.h"
 #include "pedals/EightBitHero.h"
 #include "pedals/GlassDelay.h"
@@ -766,6 +767,37 @@ EffectKind crusher()
     return result;
 }
 
+EffectKind chorus()
+{
+    auto inSteps = stepLength<&Chorus::steps>(
+        "speed_steps", "Speed", "How long one sweep takes in steps. Four steps are one beat");
+    inSteps.isShown = [](const Effect& effect) { return std::get<Chorus>(effect).sync; };
+    auto inHertz = setting<&Chorus::speed>(
+        "speed_hz", "Speed", "How many sweeps the voices make each second", hundredthsOfHertz);
+    inHertz.isShown = [](const Effect& effect) { return !std::get<Chorus>(effect).sync; };
+    inHertz.skew = 0.35;
+    EffectKind kind{
+        "Chorus",
+        Chorus{},
+        {
+            {{inSteps, inHertz},
+             {{"sync", "Sync", "Speed sync", "On, Speed follows the tempo in steps. Off, it is in hertz."}}},
+            {{setting<&Chorus::depth>("depth", "Depth", "How far each voice bends in pitch", percent)},
+             {{"warm", "Warm", "Warm", "Softens the high notes of the added voices only."}}},
+            {{setting<&Chorus::voices>("voices", "Voices", "From one moving voice to an ensemble of eight",
+                                       [](int count) { return juce::String(count); })}},
+            {{setting<&Chorus::stereo>("stereo", "Stereo", "How far apart the left and right sweeps are", percent)}},
+            {{frequencyOrOff<&Chorus::cleanBass>(
+                "clean_bass", "Clean bass", "Keep notes below this frequency steady and in the centre")}},
+            {{setting<&Chorus::mix>(
+                "mix", "Mix", "How much chorus you hear. For pitch vibrato, set Voices to 1 and Mix to 100%", percent)}},
+        },
+        "Tracks go through this effect"};
+    kind.width = couchCoOpWidth;
+    kind.pedal = couchCoOp;
+    return kind;
+}
+
 EffectButton distortionBall(Distortion::Ball ball, const char* name, const char* explanation)
 {
     return {"ball", name, name, explanation, static_cast<int>(ball)};
@@ -1081,7 +1113,7 @@ bool fits(const PedalDesign& design, const EffectKind& kind)
     }
     const bool hasEachSlider =
         design.sliders.size() == rowsWithSlider && std::ranges::all_of(design.sliders, [&design](const auto& slider) {
-            return (slider.isUpright() ? design.cap : design.lyingCap).has_value();
+            return design.capOf(slider).has_value();
         });
     const bool hasButtonPictures = std::ranges::all_of(design.buttons, [&design](const auto& button) {
         return (button.on.has_value() && button.off.has_value()) || button.pictures != nullptr ||
@@ -1106,7 +1138,7 @@ const std::vector<EffectKind>& effectKinds()
 {
     static const std::vector<EffectKind> kinds{delay(),    reverb(),  filter(), eq(),         compressor(),
                                                tubeDrive(), amp(),    fuzz(),   crusher(),    distortion(),
-                                               pumper(),   gate(),    tremolo(), maximizer()};
+                                               pumper(),   gate(),    tremolo(), chorus(), maximizer()};
     return kinds;
 }
 

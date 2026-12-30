@@ -434,3 +434,66 @@ TEST_CASE("render Mixer screenshots with row Mix box on strips and Master at 128
     REQUIRE(daylightSkin != nullptr);
     capture("daylight", daylightSkin->skin);
 }
+
+TEST_CASE("Couch Co-Op shares Mix with the strip and Master, including automation and song copies")
+{
+    MixPage rig;
+    REQUIRE(mixer::kindOf(Chorus{}) != nullptr);
+    int place = firstPlaceOf(Rack::master);
+    std::string prefix = "master.effect.1.chorus.";
+    SUBCASE("Master") {}
+    SUBCASE("strip")
+    {
+        place = firstPlaceOf(Rack::group1);
+        prefix = "group.1.effect.1.chorus.";
+    }
+    rig.showPlace(place, Chorus{});
+    auto& row = rig.mixBox();
+    auto& pedal = rig.slider(mixer::nameOfPlace(place) + " Chorus Mix");
+    const auto now = [&] { return std::get<Chorus>(effectAt(rig.app.editor.song(), place)); };
+    CHECK(row.mix() == 50);
+    row.numberBox().setText("37", juce::sendNotificationSync);
+    rig.settle();
+    CHECK(pedal.amount() == 37);
+    pedal.setValue(100, juce::sendNotificationSync);
+    rig.settle();
+    CHECK(row.mix() == 100);
+    CHECK(now().mix == ChorusMix{100});
+    rig.workspace.showSide(PatternSide::automation);
+    rig.workspace.putAutomationNote({0, 0});
+    rig.workspace.setArmed(true);
+    rig.settle();
+    row.numberBox().setText("42", juce::sendNotificationSync);
+    rig.settle();
+    CHECK(rig.workspace.valueInNote(ControlName::from(prefix + "mix").value()) == ControlValue{42.0});
+    CHECK(row.isInNote());
+    CHECK(pedal.isInNote());
+    CHECK(now().mix == ChorusMix{100});
+    SongAside other;
+    REQUIRE(rig.workspace.openAside(other, rig.app.editor.song()).ok());
+    rig.workspace.swapSong(other);
+    rig.settle();
+    CHECK(now().mix == ChorusMix{100});
+    rig.putAt(place, Chorus{.warm = true});
+    CHECK(now().warm);
+    rig.workspace.swapSong(other);
+    rig.settle();
+    CHECK_FALSE(now().warm);
+    CHECK(now().mix == ChorusMix{100});
+}
+
+TEST_CASE("pictures of Couch Co-Op with Sync and Warm lit")
+{
+    if (juce::SystemStats::getEnvironmentVariable("ICONSEQUENCE_PICTURES", {}).isEmpty())
+        return;
+    MixPage rig;
+    const int master = firstPlaceOf(Rack::master);
+    rig.showPlace(master, Chorus{.sync = true, .steps = ChorusSteps{8}, .voices = ChorusVoices{6},
+                                 .cleanBass = ChorusBass{150}, .warm = true});
+    rig.savePicture("chorus-on-1280x800", 1280, 800);
+    rig.savePicture("chorus-on-960x600", 960, 600);
+    REQUIRE(rig.workspace.change(switchEffectAt(master, false)));
+    rig.settle();
+    rig.savePicture("chorus-off-1280x800", 1280, 800);
+    rig.savePicture("chorus-off-960x600", 960, 600);
+}

@@ -20,6 +20,7 @@ constexpr Names namesOfPedals[]{
     {"Pumper", "Dolphin Jumper"},
     {"Gate", "The Black"},
     {"Tremolo", "Milkshake"},
+    {"Chorus", "Couch Co-Op"},
     {"Maximizer", "Chick"},
     {"Fuzz", "16-Bit Master"},
 };

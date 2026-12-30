@@ -187,7 +187,7 @@ TEST_CASE("each slider of each effect goes into an armed note, and Undo takes it
     for (const Effect& effect :
          std::vector<Effect>{Delay{}, Reverb{}, Reverb{.gapSync = true}, TrackFilter{}, TrackFilter{.sync = false},
                              Compressor{}, TubeDrive{}, Amp{}, Fuzz{}, Crusher{}, Distortion{},
-                             Distortion{.sync = false}, Gate{}, Tremolo{}, Tremolo{.sync = false}}) {
+                             Distortion{.sync = false}, Chorus{}, Chorus{.sync = true}, Gate{}, Tremolo{}, Tremolo{.sync = false}}) {
         const auto& kind = *mixer::kindOf(effect);
         for (const auto& row : kind.rows)
             for (const auto& setting : row.settings) {
@@ -795,4 +795,19 @@ TEST_CASE("Compare on a maximizer is live-only and never goes into an armed note
     CHECK(rig.changes().contains("master.effect.1.maximizer.loudness"));
     CHECK(rig.changes().size() == 1);
     CHECK(compare.getToggleState());
+}
+
+TEST_CASE("Couch Co-Op records Sync and Warm in an armed note and undoes them separately")
+{
+    REQUIRE(mixer::kindOf(Chorus{}) != nullptr);
+    ArmedMixer rig{Chorus{}};
+    click(*rig.panel, "FX 1 Chorus Speed sync");
+    click(*rig.panel, "FX 1 Chorus Warm");
+    rig.deliverChanges();
+    CHECK(rig.changes() == ControlChanges{{"effect.1.chorus.sync", std::string{"on"}},
+                                          {"effect.1.chorus.warm", std::string{"on"}}});
+    rig.checkSettingsStay();
+    rig.app.workspace.undo();
+    rig.deliverChanges();
+    CHECK(rig.changes() == ControlChanges{{"effect.1.chorus.sync", std::string{"on"}}});
 }

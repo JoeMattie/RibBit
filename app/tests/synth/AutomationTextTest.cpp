@@ -179,6 +179,9 @@ TEST_CASE("the changes of an automation note in words")
     CHECK(linesOf({{"effect.7.distortion.volume", -3.5}}) ==
           juce::String::fromUTF8("FX 7 Distortion, Volume = −3.5 dB"));
     CHECK(linesOf({{"master.effect.1.distortion.mix", 60.0}}) == "Master 1 Distortion, Mix = 60%");
+    CHECK(linesOf({{"effect.2.chorus.warm", on}}) == "FX 2 Chorus, Warm = On");
+    CHECK(linesOf({{"effect.2.chorus.speed_hz", 0.05}}) == "FX 2 Chorus, Speed = 0.05 Hz");
+    CHECK(linesOf({{"master.effect.1.chorus.mix", 75.0}}) == "Master 1 Chorus, Mix = 75%");
 
     // A song of a newer version can have these. They are kept, so they are shown.
     CHECK(linesOf({{"instrument.2.wobble", 3.0}}) == "Instrument 2, a control of a newer version = 3");
@@ -200,7 +203,7 @@ TEST_CASE("every setting of an effect that a note can change has words, in the s
             const auto name = place + std::string{control.kind} + "." + std::string{control.setting};
             CAPTURE(name);
             const ControlChanges changes{{name, control.stored(control.highest)}};
-            if (control.kind == "ring_mod" || control.kind == "chorus") {
+            if (control.kind == "ring_mod") {
                 CHECK(linesOf(changes).contains("newer"));
                 continue;
             }

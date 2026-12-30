@@ -152,7 +152,7 @@ const std::vector<Effect> withSliders{Delay{},       Reverb{},      Reverb{.gapS
                                       Fuzz{},        Crusher{},     Distortion{},
                                       Distortion{.sync = false},    Gate{},
                                       Eq{},          Maximizer{},   Tremolo{},
-                                      Tremolo{.sync = false}};
+                                      Tremolo{.sync = false}, Chorus{},       Chorus{.sync = true}};
 const std::vector<Effect> onPedals = [] {
     auto all = withSliders;
     all.push_back(Pumper{});
@@ -3515,4 +3515,19 @@ TEST_CASE("The Wizard pedal is 672 units wide, flashes bumpers on Shoot hits, an
     off.isOn = false;
     rig.set(off);
     CHECK(areAlike(rig.picture(bumpers), resting));
+}
+
+TEST_CASE("Couch Co-Op keeps its six caps and keys still with less movement")
+{
+    PlayingRig rig;
+    REQUIRE(mixer::kindOf(Chorus{}) != nullptr);
+    rig.putKicks(4);
+    rig.set(Chorus{.sync = true, .warm = true});
+    REQUIRE(rig.card().getWidth() == 580);
+    rig.panel->showsLessMovement = [] { return true; };
+    const auto area = rig.card().getLocalBounds();
+    const auto before = rig.picture(area);
+    rig.app.workspace.togglePlay();
+    rig.playOn(10);
+    CHECK(areAlike(rig.picture(area), before));
 }

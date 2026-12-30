@@ -832,3 +832,21 @@ TEST_CASE("crusher comes with Usual unchanged plus seven distinct musical preset
             CHECK(diffRms > 0.01 * dryRms);
         }
 }
+
+TEST_CASE("Couch Co-Op presets include single-voice vibrato and a wide ensemble")
+{
+    const auto names = namesFor(Chorus{});
+    REQUIRE(names.size() == 7);
+    CHECK(names[0] == "Classic");
+    const auto vibrato = std::get<Chorus>(defaultPreset(Chorus{}, "Vibrato").settings);
+    CHECK(vibrato.voices == ChorusVoices{1});
+    CHECK(vibrato.mix == ChorusMix{100});
+    CHECK(std::get<Chorus>(defaultPreset(Chorus{}, "Wide Ensemble").settings).voices == ChorusVoices{8});
+    PresetPage rig;
+    rig.putEffect(5, Chorus{});
+    rig.press(arrowOn);
+    CHECK(rig.preset() == "Warm 80s");
+    CHECK(std::get<Chorus>(rig.effect()).warm);
+    rig.undo();
+    CHECK(rig.effect() == Effect{Chorus{}});
+}
