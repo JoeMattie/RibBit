@@ -16,6 +16,9 @@
 #include "synth/instruments/Presets.h"
 #include "tests/support/Songs.h"
 
+#include <cmath>
+#include <functional>
+
 using namespace iconsequence;
 using namespace std::chrono_literals;
 using test::FaderMouse;
@@ -227,6 +230,113 @@ TEST_CASE("dragging a point shapes the curve as one Undo step, double-click adds
     const auto afterRemove = rig.pumper().customCurve.value();
     rig.rightClickAt(pic, pic.pointPosition(afterRemove.points[0])); // Endpoint stays.
     CHECK(rig.pumper().customCurve == afterRemove);
+}
+
+TEST_CASE("editing from default sliders keeps the post-Release 100% plateau at x=100")
+{
+    PumperRig rig;
+    REQUIRE_FALSE(rig.pumper().customCurve.has_value());
+    rig.open();
+    auto& pic = *rig.picture();
+    const auto plot = pic.plotArea();
+    const auto before = mixer::PumperPicture::curveFromSliders(rig.pumper());
+    REQUIRE(before.count >= 4);
+    const auto from = pic.pointPosition(before.points[1]);
+    const juce::Point<float> to{plot.getX() + plot.getWidth() * 0.30f,
+                                plot.getBottom() - plot.getHeight() * 0.55f};
+    rig.dragPoint(pic, from, to);
+
+    REQUIRE(rig.pumper().customCurve.has_value());
+    const auto pts = rig.pumper().customCurve->active();
+    REQUIRE(!pts.empty());
+    CHECK(pts.back().x.value() == 100);
+    CHECK(pts.back().y.value() == 100);
+}
+
+TEST_CASE("double-clicking the top plateau from default sliders adds the point near the cursor")
+{
+    PumperRig rig;
+    REQUIRE_FALSE(rig.pumper().customCurve.has_value());
+    rig.open();
+    auto& pic = *rig.picture();
+    const auto plot = pic.plotArea();
+    const juce::Point<float> onPlateau{
+        plot.getX() + plot.getWidth() * 0.80f, plot.getBottom() - plot.getHeight()};
+    rig.doubleClickAt(pic, onPlateau);
+
+    REQUIRE(rig.pumper().customCurve.has_value());
+    const auto curve = rig.pumper().customCurve.value();
+    const PumperCurvePoint* added = nullptr;
+    for (const auto& pt : curve.active())
+        if (pt.x.value() == 80)
+            added = &pt;
+    REQUIRE(added != nullptr);
+    CHECK(added->y.value() >= 95);
+    CHECK(curve.active().back().y.value() == 100);
+}
+
+TEST_CASE("right-clicking a point from default sliders keeps the post-Release plateau")
+{
+    PumperRig rig;
+    REQUIRE_FALSE(rig.pumper().customCurve.has_value());
+    rig.open();
+    auto& pic = *rig.picture();
+    const auto before = mixer::PumperPicture::curveFromSliders(rig.pumper());
+    REQUIRE(before.count >= 4);
+    rig.rightClickAt(pic, pic.pointPosition(before.points[1]));
+
+    REQUIRE(rig.pumper().customCurve.has_value());
+    CHECK(rig.pumper().customCurve->count == before.count - 1);
+    CHECK(rig.pumper().customCurve->active().back().x.value() == 100);
+    CHECK(rig.pumper().customCurve->active().back().y.value() == 100);
+}
+
+TEST_CASE("attack above zero does not pull the x=100 endpoint from default sliders into the pre-beat ramp")
+{
+    PumperRig rig;
+    rig.set(4, Pumper{.attack = PumperAttack{25}, .release = PumperRelease{60}});
+    REQUIRE_FALSE(rig.pumper().customCurve.has_value());
+    rig.open();
+    auto& pic = *rig.picture();
+    const auto plot = pic.plotArea();
+    const auto before = mixer::PumperPicture::curveFromSliders(rig.pumper());
+    REQUIRE(before.count >= 4);
+    const auto from = pic.pointPosition(before.points[1]);
+    const juce::Point<float> to{plot.getX() + plot.getWidth() * 0.25f,
+                                plot.getBottom() - plot.getHeight() * 0.50f};
+    rig.dragPoint(pic, from, to);
+
+    REQUIRE(rig.pumper().customCurve.has_value());
+    const auto pts = rig.pumper().customCurve->active();
+    REQUIRE(!pts.empty());
+    CHECK(pts.back().x.value() == 100);
+    CHECK(pts.back().y.value() == 100);
+    for (const auto& pt : pts)
+        if (pt.x.value() >= 60)
+            CHECK(pt.y.value() == 100);
+}
+
+TEST_CASE("converting sliders to an own curve keeps the release shape across default, attack and long release")
+{
+    const auto defaultCurve = mixer::PumperPicture::curveFromSliders(Pumper{});
+    CHECK(defaultCurve == makePumperCurve({{PumperCurveX{0}, PumperCurveY{0}},
+                                           {PumperCurveX{20}, PumperCurveY{26}},
+                                           {PumperCurveX{40}, PumperCurveY{74}},
+                                           {PumperCurveX{60}, PumperCurveY{100}},
+                                           {PumperCurveX{100}, PumperCurveY{100}}}));
+
+    const auto attackCurve = mixer::PumperPicture::curveFromSliders(
+        Pumper{.attack = PumperAttack{25}, .release = PumperRelease{60}});
+    CHECK(attackCurve == defaultCurve);
+
+    const auto longReleaseCurve = mixer::PumperPicture::curveFromSliders(
+        Pumper{.attack = PumperAttack{5}, .hold = PumperHold{20}, .release = PumperRelease{90}});
+    CHECK(longReleaseCurve == makePumperCurve({{PumperCurveX{0}, PumperCurveY{0}},
+                                               {PumperCurveX{20}, PumperCurveY{0}},
+                                               {PumperCurveX{50}, PumperCurveY{26}},
+                                               {PumperCurveX{80}, PumperCurveY{74}},
+                                               {PumperCurveX{99}, PumperCurveY{96}},
+                                               {PumperCurveX{100}, PumperCurveY{97}}}));
 }
 
 TEST_CASE("moving Attack, Hold, Release or Shape on the pedal returns cleanly to sliders while Depth and Shift keep the custom curve")

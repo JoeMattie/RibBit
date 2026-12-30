@@ -1,9 +1,11 @@
 #include "PumperPicture.h"
 #include "PlaceOfEffect.h"
+#include "synth/mix/DucksByNotes.h"
 #include "synth/mix/PumperEffect.h"
 
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 namespace iconsequence::mixer {
 
@@ -151,8 +153,10 @@ PumperCurve PumperPicture::curveFromSliders(const Pumper& source)
         nullptr,
     };
     constexpr double shortest = 0.005;
+    const double back = std::max(duck.release, shortest);
     const auto sample = [&](int xPercent) -> PumperCurvePoint {
-        const double open = opennessInRound(duck, static_cast<double>(xPercent) / 100.0, shortest);
+        const double share = static_cast<double>(xPercent) / 100.0;
+        const double open = wayBack((share - duck.hold) / back, duck.shape);
         return {PumperCurveX{xPercent}, PumperCurveY{pumperCurveUi::percentOf(open)}};
     };
     const int holdEnd = std::clamp(source.hold.value(), 0, 96);
@@ -169,13 +173,6 @@ PumperCurve PumperPicture::curveFromSliders(const Pumper& source)
         if (count + 1 == pumperCurveMaxPoints && clamped < 100)
             continue;
         pts[count++] = sample(clamped);
-    }
-    if (count == 0 || pts[count - 1].x.value() != 100) {
-        const int endY = pumperCurveUi::percentOf(opennessInRound(duck, 0.999, shortest));
-        if (count < pumperCurveMaxPoints)
-            pts[count++] = {PumperCurveX{100}, PumperCurveY{endY}};
-        else
-            pts[count - 1] = {PumperCurveX{100}, PumperCurveY{endY}};
     }
     return pumperCurveFrom(std::span<const PumperCurvePoint>(pts).first(count));
 }
