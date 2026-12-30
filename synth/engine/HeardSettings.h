@@ -51,10 +51,10 @@ public:
     /// A person has set this control to what the song has already. So that is heard again, until the next automation note.
     void keepByHand(std::size_t control);
 
-    /// A person holds what sounds in the reverb there, until endFreezes() or the next automation note about it. Unlike
-    /// all other changes, it outlasts a jump. Does nothing when no reverb stands there.
-    void freezeByHand(int place, const Song& song);
-    /// All reverbs ring out, whoever has frozen them.
+    /// A person holds what sounds in the effect there, until endFreezes() or the next automation note about it. Unlike
+    /// all other changes, it outlasts a jump. Does nothing for a different kind of effect.
+    void freezeByHand(int place, const Song& song, bool isStutter);
+    /// Release all held reverbs and stutters.
     void endFreezes();
 
     /// Ends all changes. Call follow() before anything is played.

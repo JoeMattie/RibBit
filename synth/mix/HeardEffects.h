@@ -304,6 +304,22 @@ struct HeardTinySpeaker {
     friend bool operator==(const HeardTinySpeaker&, const HeardTinySpeaker&) = default;
 };
 
+struct HeardStutter {
+    bool isOn = true;
+    HeardValue length;
+    HeardValue every;
+    HeardValue chance;
+    HeardValue pitch;
+    HeardValue fade;
+    HeardValue slowDown;
+    bool reverse = false;
+    bool hold = false;
+    bool chop = false;
+    HeardValue mix;
+
+    friend bool operator==(const HeardStutter&, const HeardStutter&) = default;
+};
+
 struct HeardFlanger {
     bool sync = false;
     FlangerSteps steps = Flanger{}.steps;
@@ -321,7 +337,7 @@ struct HeardFlanger {
 
 using HeardEffect = std::variant<NoEffect, HeardDelay, HeardReverb, HeardFilter, HeardEq, HeardCompressor,
     HeardTubeDrive, HeardPumper, HeardGate, HeardTremolo, HeardAmp, HeardFuzz, HeardCrusher, HeardDistortion,
-    HeardRingMod, HeardChorus, HeardFlanger, HeardMaximizer, HeardTinySpeaker>;
+    HeardRingMod, HeardChorus, HeardFlanger, HeardMaximizer, HeardTinySpeaker, HeardStutter>;
 
 /// Not for an effect that is off, and not for an empty place.
 inline bool isSwitchedOn(const HeardEffect& effect)
@@ -447,6 +463,7 @@ HeardChorus asHeard(const Chorus& chorus);
 HeardFlanger asHeard(const Flanger& flanger);
 HeardMaximizer asHeard(const Maximizer& maximizer);
 HeardGate asHeard(const Gate& gate);
+HeardStutter asHeard(const Stutter& stutter);
 HeardTremolo asHeard(const Tremolo& tremolo);
 
 /// As the song has it, without any automation. Safe on the sound thread.

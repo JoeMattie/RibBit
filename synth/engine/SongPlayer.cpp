@@ -54,6 +54,7 @@ bool goesByPlace(const Effect& effect)
     const auto* ringMod = std::get_if<RingMod>(&effect);
     return isSwitchedOn(effect) && (std::holds_alternative<Pumper>(effect) || std::holds_alternative<Tremolo>(effect)
         || std::holds_alternative<Chorus>(effect)
+        || std::holds_alternative<Stutter>(effect)
         || std::holds_alternative<Flanger>(effect)
         || (filter != nullptr && filter->wobble != Wobble{0})
         || (distortion != nullptr && distortion->magic != DistortionMagic{0})
@@ -382,6 +383,16 @@ MixSettings SongPlayer::mixToHear(const PlayableSong& song, int frameCount, bool
     settings.rack = next.rack;
     settings.masterEffects = next.masterEffects;
     settings.groupEffects = next.groupEffects;
+    // A stutter captures exactly on the step. Looking ahead would grab the preceding sound too early.
+    const auto keepStutters = [](auto& effects, const auto& current) {
+        for (std::size_t i = 0; i < effects.size(); ++i)
+            if (std::holds_alternative<HeardStutter>(current[i]))
+                effects[i] = current[i];
+    };
+    keepStutters(settings.rack.effects, now.rack.effects);
+    keepStutters(settings.masterEffects, now.masterEffects);
+    for (std::size_t group = 0; group < settings.groupEffects.size(); ++group)
+        keepStutters(settings.groupEffects[group], now.groupEffects[group]);
     if (untilNextStep > mixer.framesOfQuickMoves()) {
         takeWaysIn(settings.rack, now.rack);
         takeWaysIn(settings.masterEffects, now.masterEffects);
@@ -629,9 +640,9 @@ void SongPlayer::carryOut(const KeepByHand& command, const Song&)
 void SongPlayer::carryOut(const SetFreeze& command, const Song& song)
 {
     if (command.isOn)
-        heard.freezeByHand(command.place, song);
+        heard.freezeByHand(command.place, song, command.isStutter);
     else
-        heard.keepByHand(automated::freezeOf(command.place));
+        heard.keepByHand(command.isStutter ? automated::holdOf(command.place) : automated::freezeOf(command.place));
 }
 
 SongPlayer::SoundedNote& SongPlayer::soundedOn(Layer layer, int track)

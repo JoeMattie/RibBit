@@ -90,7 +90,7 @@ void HeardSettings::follow(const PlayableSong& song)
         if (isChangedByHand(control))
             endByHand(control);
         else if (change.isFreezeByHand() && !valueInSong(control, song))
-            end(control); // The reverb is gone, and another one there later has nothing to hold.
+            end(control); // The effect is gone, and another one there later has nothing to hold.
         else if (!change.inSong)
             change.inSong = valueInSong(control, song);
     }
@@ -130,10 +130,10 @@ void HeardSettings::keepByHand(std::size_t control)
     followed.reset(); // The next follow() brings back what the song has.
 }
 
-void HeardSettings::freezeByHand(int place, const Song& song)
+void HeardSettings::freezeByHand(int place, const Song& song, bool isStutter)
 {
-    const std::size_t control = automated::freezeOf(place);
-    if (!std::holds_alternative<Reverb>(effectAt(song, place)))
+    const std::size_t control = isStutter ? automated::holdOf(place) : automated::freezeOf(place);
+    if (!valueInSong(control, song, {}))
         return;
     if (!changes[control].holds)
         ++changesThatHold;
@@ -145,10 +145,11 @@ void HeardSettings::freezeByHand(int place, const Song& song)
 void HeardSettings::endFreezes()
 {
     for (int place = 0; hasChanges() && place < allEffectPlaceCount; ++place)
-        if (const std::size_t control = automated::freezeOf(place); changes[control].holds) {
-            end(control);
-            heardMix.front().write(control, {0});
-        }
+        for (const auto control : {automated::freezeOf(place), automated::holdOf(place)})
+            if (changes[control].holds) {
+                end(control);
+                heardMix.front().write(control, {0});
+            }
 }
 
 bool HeardSettings::hasChangesOfNotes() const
@@ -431,8 +432,9 @@ void HeardSettings::startComingMixAnew(const PlayableSong& song, const PlayPosit
 {
     comingMix.front().takeOver(song.song());
     for (int place = 0; place < allEffectPlaceCount; ++place)
-        if (const std::size_t control = automated::freezeOf(place); changes[control].isFreezeByHand())
-            comingMix.front().write(control, {1});
+        for (const auto control : {automated::freezeOf(place), automated::holdOf(place)})
+            if (changes[control].isFreezeByHand())
+                comingMix.front().write(control, {1});
     const auto controls = song.automation().controls();
     const auto values = song.automation().valuesBefore(*position.place);
     for (std::size_t index = 0; index < controls.size(); ++index)

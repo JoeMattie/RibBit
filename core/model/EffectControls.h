@@ -111,6 +111,7 @@ inline constexpr int ringModVersion = 33;
 /// Of a song with a chorus effect, or with a note that changes it.
 inline constexpr int chorusVersion = 33;
 inline constexpr int tinySpeakerVersion = 33;
+inline constexpr int stutterVersion = 33;
 /// Of a song with a flanger effect, or with a note that changes it.
 inline constexpr int flangerVersion = 33;
 
@@ -151,7 +152,7 @@ struct EffectControl {
     std::optional<int> from(const ControlValue& stored) const;
 };
 
-inline constexpr std::size_t effectControlCount = 206;
+inline constexpr std::size_t effectControlCount = 217;
 
 /// The settings of each kind in the order that they have on screen.
 std::span<const EffectControl, effectControlCount> effectControls();

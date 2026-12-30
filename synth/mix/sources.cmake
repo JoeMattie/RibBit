@@ -47,6 +47,7 @@ set(sources
     RingMods.cpp
     RoundsInSong.cpp
     TinySpeakerEffect.cpp
+    StutterEffect.cpp
     TremoloEffect.cpp
     TapeWobble.cpp
     TubeDriveEffect.cpp

@@ -25,6 +25,7 @@
 #include "synth/mix/SmoothGain.h"
 #include "synth/mix/TrackBuffers.h"
 #include "synth/mix/TinySpeakerEffect.h"
+#include "synth/mix/StutterEffect.h"
 #include "synth/mix/TremoloEffect.h"
 #include "synth/mix/TubeDriveEffect.h"
 #include "synth/mix/WhenNeeded.h"
@@ -242,12 +243,17 @@ public:
         void turnDown(float gain, const std::array<float, rowCount>& groupGains = {1, 1, 1, 1});
         /// Nothing of what has gone through rings on. A compressor goes on squashing as it does.
         void forgetSound();
-        void beginSteps() { eq.beginSteps(); }
+        void beginSteps()
+        {
+            eq.beginSteps();
+            if (auto* repeat = stutter.get())
+                repeat->end();
+        }
         /// Whether it bends what goes through, or goes by how loud all of that is. Two sounds that go through one by
         /// one then do not add up to what both together would give.
         bool needsWholeSound() const
         {
-            return tubeDrive.isAnyUsed() || gate.isAnyUsed() || amp.isAnyUsed() || fuzz.isAnyUsed()
+            return !stutter.isSilent() || tubeDrive.isAnyUsed() || gate.isAnyUsed() || amp.isAnyUsed() || fuzz.isAnyUsed()
                 || crusher.isAnyUsed() || (distortion.get() != nullptr && distortion.get()->isAnyUsed())
                 || (speaker.get() != nullptr && speaker.get()->isAnyUsed())
                 || (ringMod.get() != nullptr && ringMod.get()->isAnyUsed())
@@ -268,7 +274,7 @@ public:
         {
             return filter.isSilent() && eq.isSilent() && tubeDrive.isSilent() && pumper.isSilent() && amp.isSilent()
                 && fuzz.isSilent() && crusher.isSilent() && distortion.isSilent() && ringMod.isSilent()
-                && chorus.isSilent() && speaker.isSilent() && flanger.isSilent();
+                && chorus.isSilent() && speaker.isSilent() && stutter.isSilent() && flanger.isSilent();
         }
         bool isAtRest() const
         {
@@ -291,6 +297,7 @@ public:
         FuzzEffect fuzz;
         CrusherEffect crusher;
         float levelOfZero;
+        WhenNeeded<StutterEffect> stutter;
         WhenNeeded<DistortionEffect> distortion;
         WhenNeeded<RingModEffect> ringMod;
         WhenNeeded<ChorusEffect> chorus;

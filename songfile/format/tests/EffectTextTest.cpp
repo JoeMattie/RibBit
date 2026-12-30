@@ -50,6 +50,7 @@ std::vector<Effect> oneOfEach()
         Chorus{.sync = true, .steps = ChorusSteps{32}, .speed = ChorusSpeed{125}, .depth = ChorusDepth{65},
             .voices = ChorusVoices{6}, .stereo = ChorusStereo{90}, .cleanBass = ChorusBass{150}, .warm = true,
             .mix = ChorusMix{100}},
+        Stutter{.pitch = StutterPitch{-7}, .reverse = true, .chop = true},
         Flanger{.sync = true,
             .steps = FlangerSteps{32},
             .speed = FlangerSpeed{125},
