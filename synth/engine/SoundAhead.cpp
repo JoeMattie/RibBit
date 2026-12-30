@@ -80,6 +80,13 @@ void SoundAhead::setEqSolo(const std::optional<EqBandSolo>& solo)
     noteChange();
 }
 
+void SoundAhead::setMaximizerCompare(const std::optional<MaximizerCompare>& compare)
+{
+    const std::scoped_lock lock(shared);
+    compareMaximizer = compare;
+    noteChange();
+}
+
 void SoundAhead::begin(bool isAtHalfSpeed)
 {
     const std::scoped_lock lock(shared);
@@ -152,6 +159,7 @@ std::optional<SoundAhead::Work> SoundAhead::nextWork(const std::optional<KeptSou
         .options = played.options,
         .solo = onlyOscillator,
         .eqSolo = onlyEqBand,
+        .maximizerCompare = compareMaximizer,
         .sampleRate = rate,
         .isAtHalfSpeed = hasHalfSpeed,
         .part = *next,
@@ -185,6 +193,7 @@ std::unique_ptr<const WorkedOutColumn> SoundAhead::workOut(const Work& work)
     player.makeRoomFor(song);
     player.setSolo(work.solo);
     player.setEqSolo(work.eqSolo);
+    player.setMaximizerCompare(work.maximizerCompare);
     player.add(SetHalfSpeed{work.isAtHalfSpeed});
     player.play({before.value_or(work.part.place), 0});
 
