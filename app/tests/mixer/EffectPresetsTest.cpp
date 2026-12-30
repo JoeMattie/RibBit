@@ -841,3 +841,17 @@ TEST_CASE("Final Bell II comes with seven presets including both shift direction
     CHECK(std::get<RingMod>(defaultPreset(RingMod{}, "Shift Up").settings).direction == RingMod::Direction::up);
     CHECK(std::get<RingMod>(defaultPreset(RingMod{}, "Deep Shift Down").settings).direction == RingMod::Direction::down);
 }
+
+TEST_CASE("4xAA presets cover five speakers and two failing batteries")
+{
+    const TinySpeaker pedal;
+    REQUIRE(namesFor(pedal).size() == 7);
+    const auto preset = [&](const char* name) { return std::get<TinySpeaker>(defaultPreset(pedal, name).settings); };
+    CHECK(preset("Pocket Radio") == pedal);
+    CHECK(preset("Telephone Call").speaker == TinySpeaker::Speaker::phone);
+    CHECK(preset("Plastic Toy").speaker == TinySpeaker::Speaker::toy);
+    CHECK(preset("Late Night TV").speaker == TinySpeaker::Speaker::oldTv);
+    CHECK(preset("Street Megaphone").speaker == TinySpeaker::Speaker::megaphone);
+    CHECK(preset("Dying Batteries").battery.value() < 20);
+    CHECK(preset("Broken Handheld").noise.value() > 0);
+}

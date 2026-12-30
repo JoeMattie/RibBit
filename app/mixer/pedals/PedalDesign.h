@@ -59,6 +59,7 @@ struct PedalDesign {
         juce::Point<float> lowest, highest; // Where the cap stands. One lies above the other, or beside it.
         juce::Rectangle<int> name, value;
         juce::Justification nameAt = juce::Justification::centred, valueAt = juce::Justification::centred;
+        bool fitValue = false; // Long choices share the same space as numbers.
 
         bool isUpright() const { return std::abs(highest.y - lowest.y) > std::abs(highest.x - lowest.x); }
     };

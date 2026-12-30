@@ -315,6 +315,26 @@ Presets presetsOf(const Tremolo& usual)
     };
 }
 
+Presets presetsOf(const TinySpeaker& usual)
+{
+    using Speaker = TinySpeaker::Speaker;
+    return {
+        {"Pocket Radio", "A small radio with fresh batteries", usual},
+        {"Telephone Call", "Thin out a voice and bring the words forward",
+         TinySpeaker{.speaker = Speaker::phone, .size{43}, .dirt{12}}},
+        {"Plastic Toy", "A bright rattle for drums and short notes",
+         TinySpeaker{.speaker = Speaker::toy, .size{28}, .dirt{58}, .volume{-30}}},
+        {"Late Night TV", "A larger box with a little background hiss",
+         TinySpeaker{.speaker = Speaker::oldTv, .size{80}, .dirt{18}, .noise{16}}},
+        {"Street Megaphone", "Push a voice through a loud, gritty horn",
+         TinySpeaker{.speaker = Speaker::megaphone, .size{60}, .dirt{75}, .volume{-40}}},
+        {"Dying Batteries", "Let held notes sag and cut out as they fade",
+         TinySpeaker{.size{65}, .dirt{38}, .battery{6}, .noise{10}, .volume{60}}},
+        {"Broken Handheld", "A tiny speaker with heavy breakup and crackling static",
+         TinySpeaker{.speaker = Speaker::toy, .size{20}, .dirt{92}, .battery{22}, .noise{70}, .volume{40}}},
+    };
+}
+
 Presets presetsOf(const RingMod& usual)
 {
     using Direction = RingMod::Direction;
