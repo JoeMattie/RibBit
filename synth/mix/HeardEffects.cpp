@@ -206,6 +206,14 @@ constexpr std::array<void (*)(HeardEffect&, HeardValue), effectControlCount> wri
     write<&HeardCrusher::cleanBass>,
     write<&HeardCrusher::volume, 2>,
     write<&HeardCrusher::mix>,
+    write<&HeardDistortion::isOn>,
+    write<&HeardDistortion::gain>,
+    write<&HeardDistortion::bass>,
+    write<&HeardDistortion::treble>,
+    write<&HeardDistortion::scoop>,
+    write<&HeardDistortion::sweetSpot>,
+    write<&HeardDistortion::volume, 2>,
+    write<&HeardDistortion::mix>,
     write<&HeardMaximizer::isOn>,
     write<&HeardMaximizer::loudness, 2>,
     write<&HeardMaximizer::ceiling, 2>,
@@ -383,6 +391,18 @@ HeardCrusher asHeard(const Crusher& crusher)
         .volume = halvesOf(crusher.volume),
         .isOn = crusher.isOn,
         .mix = valueOf(crusher.mix)};
+}
+
+HeardDistortion asHeard(const Distortion& distortion)
+{
+    return {.gain = valueOf(distortion.gain),
+        .bass = valueOf(distortion.bass),
+        .treble = valueOf(distortion.treble),
+        .scoop = valueOf(distortion.scoop),
+        .sweetSpot = valueOf(distortion.sweetSpot),
+        .volume = halvesOf(distortion.volume),
+        .isOn = distortion.isOn,
+        .mix = valueOf(distortion.mix)};
 }
 
 HeardMaximizer asHeard(const Maximizer& maximizer)

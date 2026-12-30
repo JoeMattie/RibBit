@@ -50,6 +50,7 @@ public:
     void change(const Song& changed)
     {
         song = changed;
+        player.makeRoomFor(song);
         playable = std::make_unique<PlayableSong>(std::make_shared<const Song>(changed));
     }
 

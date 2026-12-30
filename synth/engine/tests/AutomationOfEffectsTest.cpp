@@ -78,7 +78,13 @@ TEST_CASE("every setting of the effects of Master changes on the first sample of
             .mid = AmpMid{10},
             .treble = AmpTreble{90},
             .volume = AmpVolume{6}},
-        Fuzz{.tone = FuzzTone{90}, .volume = FuzzVolume{6}}, Crusher{}};
+        Fuzz{.tone = FuzzTone{90}, .volume = FuzzVolume{6}}, Crusher{},
+        Distortion{.gain = DistortionGain{80},
+            .bass = DistortionBass{90},
+            .treble = DistortionTreble{90},
+            .scoop = DistortionScoop{80},
+            .sweetSpot = DistortionSweetSpot{300},
+            .volume = DistortionVolume{6}}};
     int count = 0;
     int heard = 0;
     for (std::size_t number = 0; number < effects.size(); ++number) {

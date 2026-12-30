@@ -1080,6 +1080,93 @@ TEST_CASE("a setting that a file lacks is as in a new crusher, and the report na
     check("\"on\": false,", {}, [](Crusher& crusher) { crusher.isOn = true; });
 }
 
+TEST_CASE("a song with a distortion opens, and is written back as it is")
+{
+    const std::string text = test::songWithDistortion();
+    const OpenedSong song = opened(text);
+    CHECK_FALSE(song.report.keepOriginal());
+    CHECK(withoutAppVersion(textOfSong(song.song)) == withoutAppVersion(text));
+    CHECK(song.song.effects[7]
+        == Effect{Distortion{DistortionGain{75}, DistortionBass{60}, DistortionTreble{40}, DistortionScoop{-35},
+            DistortionSweetSpot{1200}, DistortionVolume{-9}, false}});
+}
+
+TEST_CASE("only a song with a distortion gets the number of that, also on groups and Master")
+{
+    CHECK(distortionVersion > 30); // Test 70 reads up to 30, and would lose Distortion.
+    CHECK(distortionVersion > crusherVersion);
+    CHECK(songFile.version >= distortionVersion);
+    const Song plain = opened(test::sampleSong()).song;
+    CHECK(has(textOfSong(plain), "\"formatVersion\": 2,"));
+
+    Song song = plain;
+    song.effects[3] = Distortion{.isOn = false};
+    CHECK(has(textOfSong(song), numbered(distortionVersion) + ","));
+
+    song = plain;
+    song.masterEffects[1] = Distortion{.gain = DistortionGain{100}, .scoop = DistortionScoop{80}};
+    const std::string text = textOfSong(song);
+    CHECK(has(text, numbered(distortionVersion) + ","));
+    CHECK(opened(text).song == song);
+
+    song = plain;
+    song.trackGroups[2].effects[1] = Distortion{};
+    CHECK(has(textOfSong(song), numbered(distortionVersion) + ","));
+}
+
+TEST_CASE("each volume of a distortion comes back from the file as it was")
+{
+    Song song = opened(test::songWithDistortion()).song;
+    for (int halves = DistortionVolume::lowest; halves <= DistortionVolume::highest; ++halves) {
+        song.effects[7] = Distortion{.volume = DistortionVolume{halves}};
+        CHECK(opened(textOfSong(song)).song == song);
+    }
+}
+
+TEST_CASE("the settings of a distortion that another program has written wrong are repaired")
+{
+    const Distortion good = std::get<Distortion>(opened(test::songWithDistortion()).song.effects[7]);
+    const auto check = [&](const std::string& right, const std::string& wrong, const std::string& field,
+                           const std::function<void(Distortion&)>& change) {
+        CAPTURE(wrong);
+        const OpenedSong song = opened(with(test::songWithDistortion(), right, wrong));
+        Distortion expected = good;
+        change(expected);
+        CHECK(song.song.effects[7] == Effect{expected});
+        CHECK(song.report.repairs.kept() == Lines{"FX 8: " + field});
+    };
+    check("\"gain\": 75", "\"gain\": 101", "gain", [](Distortion& d) { d.gain = DistortionGain{100}; });
+    check("\"bass\": 60", "\"bass\": -5", "bass", [](Distortion& d) { d.bass = DistortionBass{0}; });
+    check("\"treble\": 40", "\"treble\": \"high\"", "treble", [](Distortion& d) { d.treble = Distortion{}.treble; });
+    check("\"scoop\": -35", "\"scoop\": -150", "scoop", [](Distortion& d) { d.scoop = DistortionScoop{-100}; });
+    check("\"sweet_spot\": 1200", "\"sweet_spot\": 5000", "sweet_spot",
+        [](Distortion& d) { d.sweetSpot = DistortionSweetSpot{4000}; });
+    check("\"volume\": -4.5", "\"volume\": -99", "volume", [](Distortion& d) { d.volume = DistortionVolume{-24}; });
+    check("\"on\": false", "\"on\": \"no\"", "on", [](Distortion& d) { d.isOn = true; });
+}
+
+TEST_CASE("a setting that a file lacks is as in a new distortion, and the report names it")
+{
+    const Distortion good = std::get<Distortion>(opened(test::songWithDistortion()).song.effects[7]);
+    const auto check = [&](const std::string& leftOut, const Lines& repairs,
+                           const std::function<void(Distortion&)>& change) {
+        CAPTURE(leftOut);
+        const OpenedSong song = opened(with(test::songWithDistortion(), leftOut, ""));
+        Distortion expected = good;
+        change(expected);
+        CHECK(song.song.effects[7] == Effect{expected});
+        CHECK(song.report.repairs.kept() == repairs);
+    };
+    const Distortion usual;
+    check("\"gain\": 75,", {"FX 8: gain missing"}, [&](Distortion& d) { d.gain = usual.gain; });
+    check("\"bass\": 60,", {"FX 8: bass missing"}, [&](Distortion& d) { d.bass = usual.bass; });
+    check("\"treble\": 40,", {"FX 8: treble missing"}, [&](Distortion& d) { d.treble = usual.treble; });
+    check("\"scoop\": -35,", {"FX 8: scoop missing"}, [&](Distortion& d) { d.scoop = usual.scoop; });
+    check("\"sweet_spot\": 1200,", {"FX 8: sweet_spot missing"}, [&](Distortion& d) { d.sweetSpot = usual.sweetSpot; });
+    check(",\n        \"volume\": -4.5", {"FX 8: volume missing"}, [&](Distortion& d) { d.volume = usual.volume; });
+    check("\"on\": false,", {}, [](Distortion& d) { d.isOn = true; });
+}
+
 TEST_CASE("a song with a gate opens, and is written back as it is")
 {
     const std::string text = test::songWithGate();
@@ -1851,11 +1938,11 @@ TEST_CASE("row Mix is saved only when not 100%, bumps formatVersion to 31, and l
     CHECK(effectMixVersion > 30); // Test 70 reads up to 30, and would lose row Mix.
     CHECK(songFile.version >= effectMixVersion);
     const std::vector<Effect> defaults{TrackFilter{}, Eq{}, TubeDrive{}, Pumper{}, Gate{}, Tremolo{}, Amp{}, Fuzz{},
-        Crusher{}};
+        Crusher{}, Distortion{}};
     const std::vector<Effect> halfWet{TrackFilter{.mix = EffectMix{55}}, Eq{.mix = EffectMix{55}},
         TubeDrive{.mix = EffectMix{55}}, Pumper{.mix = EffectMix{55}}, Gate{.mix = EffectMix{55}},
         Tremolo{.mix = EffectMix{55}}, Amp{.mix = EffectMix{55}}, Fuzz{.mix = EffectMix{55}},
-        Crusher{.mix = EffectMix{55}}};
+        Crusher{.mix = EffectMix{55}}, Distortion{.mix = EffectMix{55}}};
 
     // Existing song with a strip and Master filter at 100% writes no "mix" field and stays below version 31.
     Song plain = opened(test::sampleSong()).song;

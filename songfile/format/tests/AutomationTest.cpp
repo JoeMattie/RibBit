@@ -255,6 +255,8 @@ TEST_CASE("a song whose notes change sends or effects gets the number of that, s
             wanted = control.setting == "steps" ? tremoloStepsVersion : tremoloVersion;
         if (control.kind == "crusher")
             wanted = crusherVersion;
+        if (control.kind == "distortion")
+            wanted = distortionVersion;
         if (control.kind == "maximizer")
             wanted = maximizerVersion;
         if (control.setting == "mix" && control.kind != "compressor")
@@ -512,6 +514,10 @@ TEST_CASE("wrong values are moved into range, and a change that makes no sense i
              {R"("effect.3.crusher.volume": -3.3)", {{"effect.3.crusher.volume", -3.5}}},
              {R"("effect.3.crusher.clean_bass": 501)", {{"effect.3.crusher.clean_bass", 500.0}}},
              {R"("effect.3.crusher.clean_bass": "off")", {}},
+             {R"("effect.3.distortion.gain": 105)", {{"effect.3.distortion.gain", 100.0}}},
+             {R"("effect.3.distortion.scoop": -120)", {{"effect.3.distortion.scoop", -100.0}}},
+             {R"("effect.3.distortion.sweet_spot": 100)", {{"effect.3.distortion.sweet_spot", 150.0}}},
+             {R"("effect.3.distortion.volume": -3.3)", {{"effect.3.distortion.volume", -3.5}}},
              {R"("effect.3.delay.left": "2_steps")", {}},
              {R"("effect.3.filter.on": 1)", {}},
              {R"("instrument.1.cutoff": "loud")", {}},

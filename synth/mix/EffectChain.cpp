@@ -39,10 +39,14 @@ EffectChain::EffectChain(double sampleRateToUse, int mostFrames, float zeroDecib
 void EffectChain::makeRoomFor(std::span<const Effect> effects)
 {
     for (std::size_t number = 0; number < effects.size(); ++number) {
-        if (std::holds_alternative<Delay>(effects[number]))
+        if (std::holds_alternative<Delay>(effects[number])) {
             places[number].delay.make(sampleRate);
-        else if (std::holds_alternative<Reverb>(effects[number]))
+        } else if (std::holds_alternative<Reverb>(effects[number])) {
             places[number].reverb.make(sampleRate);
+        } else if (std::holds_alternative<Distortion>(effects[number])) {
+            places[number].passage.makeDistortion(sampleRate);
+            places[number].passageOfSongBefore.makeDistortion(sampleRate);
+        }
     }
 }
 
@@ -87,6 +91,8 @@ void EffectChain::letThrough(StereoBlock sound,
         place.endsGoingIn.addTo(sound);
         const HeardValue mix = shareOf(stripMixOf(wanted[number]));
         place.passage.follow(wanted[number], firstTrackAmount(mix), stepFrames);
+        if (isFirstBlock)
+            place.passage.arriveDistortion();
         if (startsAfresh)
             isQuiet = place.passage.arriveInSilence(isQuiet) && !place.isRinging();
         const auto* maximizer = std::get_if<HeardMaximizer>(&wanted[number]);
@@ -317,8 +323,7 @@ bool EffectChain::leaveSong(StereoBlock last, bool isAnything, float gain)
 {
     isAnything = end(last, isAnything);
     for (Place& place : places) {
-        place.passageOfSongBefore = place.passage;
-        place.passageOfSongBefore.turnDown(gain); // It is already in the notes that ring on.
+        place.passage.transferTo(place.passageOfSongBefore, sampleRate, gain);
         place.endsGoingInOfSongBefore.clear();
         if (!place.endsGoingIn.isEmpty()) { // Or it would ring until somebody lets something through.
             const StereoBlock goingIn = twoSides(ending, fadeFrames);
@@ -326,7 +331,6 @@ bool EffectChain::leaveSong(StereoBlock last, bool isAnything, float gain)
             place.endsGoingIn.addTo(goingIn, gain);
             add(place.endsGoingInOfSongBefore.roomForAnother(), goingIn);
         }
-        place.passage = EffectRack::Passage(sampleRate, zeroDecibels);
         std::swap(place.maximizer, place.maximizerOfSongBefore);
         place.maximizerOfSongBefore.turnDown(gain);
         place.maximizer.clear();

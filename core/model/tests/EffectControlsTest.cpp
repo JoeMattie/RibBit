@@ -13,8 +13,8 @@ using namespace iconsequence;
 
 namespace {
 
-const std::array<Effect, 14> kinds{NoEffect{}, Delay{}, Reverb{}, TrackFilter{}, Eq{}, Compressor{}, TubeDrive{},
-    Pumper{}, Gate{}, Tremolo{}, Amp{}, Fuzz{}, Crusher{}, Maximizer{}};
+const std::array<Effect, 15> kinds{NoEffect{}, Delay{}, Reverb{}, TrackFilter{}, Eq{}, Compressor{}, TubeDrive{},
+    Pumper{}, Gate{}, Tremolo{}, Amp{}, Fuzz{}, Crusher{}, Distortion{}, Maximizer{}};
 
 } // namespace
 
@@ -118,6 +118,10 @@ TEST_CASE("a note holds the number itself, as the song file does, and a word for
     CHECK(called("tremolo", "speed_hz").stored(47) == ControlValue(4.7));
     CHECK(called("amp", "volume").stored(5) == ControlValue(2.5));
     CHECK(called("amp", "sweet_spot").stored(525) == ControlValue(525.0));
+    CHECK(called("distortion", "gain").stored(60) == ControlValue(60.0));
+    CHECK(called("distortion", "scoop").stored(-45) == ControlValue(-45.0));
+    CHECK(called("distortion", "sweet_spot").stored(525) == ControlValue(525.0));
+    CHECK(called("distortion", "volume").stored(-7) == ControlValue(-3.5));
     for (const auto& [model, word] : std::vector<std::pair<Amp::Model, std::string>>{
              {Amp::Model::britishCrunch, "british_crunch"}, {Amp::Model::acoustic, "acoustic"},
              {Amp::Model::metal, "metal"}, {Amp::Model::bass, "bass"}, {Amp::Model::tinyRadio, "tiny_radio"},
@@ -338,7 +342,7 @@ TEST_CASE("row Mix exists for all strip and Master effects except Delay, Reverb 
 {
     CHECK(effectMixVersion == 31);
     for (const std::string_view kind :
-        {"filter", "eq", "tube_drive", "pumper", "gate", "tremolo", "amp", "fuzz", "crusher"}) {
+        {"filter", "eq", "tube_drive", "pumper", "gate", "tremolo", "amp", "fuzz", "crusher", "distortion"}) {
         CAPTURE(kind);
         const auto index = findEffectControl(kind, "mix");
         REQUIRE(index.has_value());
@@ -363,10 +367,10 @@ TEST_CASE("row Mix exists for all strip and Master effects except Delay, Reverb 
     CHECK(rowMixOf(Reverb{}) == std::nullopt);
     CHECK(rowMixOf(Maximizer{}) == std::nullopt);
 
-    const std::array<Effect, 9> mixable{TrackFilter{.mix = EffectMix{40}}, Eq{.mix = EffectMix{40}},
+    const std::array<Effect, 10> mixable{TrackFilter{.mix = EffectMix{40}}, Eq{.mix = EffectMix{40}},
         TubeDrive{.mix = EffectMix{40}}, Pumper{.mix = EffectMix{40}}, Gate{.mix = EffectMix{40}},
         Tremolo{.mix = EffectMix{40}}, Amp{.mix = EffectMix{40}}, Fuzz{.mix = EffectMix{40}},
-        Crusher{.mix = EffectMix{40}}};
+        Crusher{.mix = EffectMix{40}}, Distortion{.mix = EffectMix{40}}};
     for (const Effect& effect : mixable) {
         CAPTURE(effect.index());
         CHECK(hasRowMix(effect));

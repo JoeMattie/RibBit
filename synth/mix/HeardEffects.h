@@ -2,6 +2,7 @@
 
 #include "core/model/Amp.h"
 #include "core/model/Crusher.h"
+#include "core/model/Distortion.h"
 #include "core/model/Eq.h"
 #include "core/model/Fuzz.h"
 #include "core/model/Gate.h"
@@ -184,6 +185,19 @@ struct HeardCrusher {
     friend bool operator==(const HeardCrusher&, const HeardCrusher&) = default;
 };
 
+struct HeardDistortion {
+    HeardValue gain;      ///< In percent, and the next three too.
+    HeardValue bass;
+    HeardValue treble;
+    HeardValue scoop;     ///< From -100 to 100.
+    HeardValue sweetSpot; ///< In hertz.
+    HeardValue volume;    ///< In decibels.
+    bool isOn = true;
+    HeardValue mix{100};
+
+    friend bool operator==(const HeardDistortion&, const HeardDistortion&) = default;
+};
+
 struct HeardMaximizer {
     HeardValue loudness; ///< In decibels, no longer in halves. The ceiling too.
     HeardValue ceiling;
@@ -223,7 +237,8 @@ struct HeardTremolo {
 };
 
 using HeardEffect = std::variant<NoEffect, HeardDelay, HeardReverb, HeardFilter, HeardEq, HeardCompressor,
-    HeardTubeDrive, HeardPumper, HeardGate, HeardTremolo, HeardAmp, HeardFuzz, HeardCrusher, HeardMaximizer>;
+    HeardTubeDrive, HeardPumper, HeardGate, HeardTremolo, HeardAmp, HeardFuzz, HeardCrusher, HeardDistortion,
+    HeardMaximizer>;
 
 /// Not for an effect that is off, and not for an empty place.
 inline bool isSwitchedOn(const HeardEffect& effect)
@@ -247,7 +262,7 @@ inline bool makesEchoes(const HeardEffect& effect)
 inline bool goesHigher(const HeardEffect& effect)
 {
     return std::holds_alternative<HeardTubeDrive>(effect) || std::holds_alternative<HeardFuzz>(effect)
-        || std::holds_alternative<HeardAmp>(effect);
+        || std::holds_alternative<HeardAmp>(effect) || std::holds_alternative<HeardDistortion>(effect);
 }
 
 /// The row Mix of a strip or Master effect, in percent. 100 for Compressor (which applies HeardCompressor::mix itself),
@@ -340,6 +355,7 @@ HeardPumper asHeard(const Pumper& pumper);
 HeardAmp asHeard(const Amp& amp);
 HeardFuzz asHeard(const Fuzz& fuzz);
 HeardCrusher asHeard(const Crusher& crusher);
+HeardDistortion asHeard(const Distortion& distortion);
 HeardMaximizer asHeard(const Maximizer& maximizer);
 HeardGate asHeard(const Gate& gate);
 HeardTremolo asHeard(const Tremolo& tremolo);
