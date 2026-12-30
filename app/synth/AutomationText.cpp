@@ -326,6 +326,8 @@ std::optional<bool> isSynced(const Effect& effect)
         return tremolo->sync;
     if (const auto* distortion = std::get_if<Distortion>(&effect))
         return distortion->sync;
+    if (const auto* chorus = std::get_if<Chorus>(&effect))
+        return chorus->sync;
     return std::nullopt;
 }
 

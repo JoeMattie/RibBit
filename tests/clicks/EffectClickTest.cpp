@@ -1936,3 +1936,58 @@ TEST_CASE("an effect that moves to another place, or changes places with another
             CHECK(worstClick(song, each.change, pitch, true) < limit);
         }
 }
+
+TEST_CASE("nothing that happens to a chorus clicks, across FX Insert, FX Send, group strip, and Master")
+{
+    constexpr Chorus base{.speed = ChorusSpeed{80},
+        .depth = ChorusDepth{60},
+        .voices = ChorusVoices{3},
+        .stereo = ChorusStereo{75},
+        .mix = ChorusMix{50}};
+    Song song = songWithEchoes();
+    song.effects[0] = base;
+    const auto turn = [&](const std::function<void(Chorus&)>& change) {
+        return edit([=](Song& edited) {
+            Chorus chorus = base;
+            change(chorus);
+            edited.effects[0] = chorus;
+        });
+    };
+    const std::vector<Named> all{
+        {"nothing", [](Tape&) {}},
+        {"send to 0", edit([](Song& edited) { edited.tracks[0].sends[0] = Volume{0}; })},
+        {"voices 3 to 8", turn([](Chorus& chorus) { chorus.voices = ChorusVoices{8}; })},
+        {"voices 3 to 1", turn([](Chorus& chorus) { chorus.voices = ChorusVoices{1}; })},
+        {"depth to 100", turn([](Chorus& chorus) { chorus.depth = ChorusDepth{100}; })},
+        {"stereo to 0", turn([](Chorus& chorus) { chorus.stereo = ChorusStereo{0}; })},
+        {"mix to 100 vibrato", turn([](Chorus& chorus) { chorus.mix = ChorusMix{100}; })},
+        {"mix to 0 dry", turn([](Chorus& chorus) { chorus.mix = ChorusMix{0}; })},
+        {"clean bass on", turn([](Chorus& chorus) { chorus.cleanBass = ChorusBass{150}; })},
+        {"warm on", turn([](Chorus& chorus) { chorus.warm = true; })},
+        {"sync on", turn([](Chorus& chorus) { chorus.sync = true; })},
+        {"off", turn([](Chorus& chorus) { chorus.isOn = false; })},
+        {"off and on", [&](Tape& tape) {
+             turn([](Chorus& chorus) { chorus.isOn = false; })(tape);
+             tape.recordSeconds(stepSeconds);
+             turn([](Chorus&) {})(tape);
+         }},
+        {"taken out", edit([](Song& edited) { edited.effects[0] = NoEffect{}; })},
+        {"another song", [base](Tape& tape) {
+             Song other = songWithEchoes();
+             other.effects[0] = base;
+             other.masterVolume = Volume{20};
+             tape.change(other);
+         }},
+    };
+    for (const Named& each : all) {
+        CAPTURE(each.name);
+        CHECK(worstClick(song, each.change, 60) < limit);
+    }
+    Song onMaster = songWithEchoes();
+    onMaster.effects[0] = NoEffect{};
+    onMaster.masterEffects[0] = base;
+    CHECK(worstClick(onMaster, edit([](Song& edited) { edited.masterEffects[0] = NoEffect{}; }), 60) < limit);
+    CHECK(worstClick(onMaster, edit([](Song& edited) {
+        std::get<Chorus>(edited.masterEffects[0]).mix = ChorusMix{100};
+    }), 60) < limit);
+}

@@ -200,6 +200,10 @@ TEST_CASE("every setting of an effect that a note can change has words, in the s
             const auto name = place + std::string{control.kind} + "." + std::string{control.setting};
             CAPTURE(name);
             const ControlChanges changes{{name, control.stored(control.highest)}};
+            if (control.kind == "chorus") { // Kept hidden from the app UI until pedal art lands.
+                CHECK(linesOf(changes).contains("newer"));
+                continue;
+            }
             CHECK_FALSE(linesOf(changes).contains("newer"));
             CHECK(linesOf(changes).contains("Gap sync") == (control.setting == "gap_sync"));
             CHECK(shortTextOf(changes) != "?");

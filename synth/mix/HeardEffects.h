@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/model/Amp.h"
+#include "core/model/Chorus.h"
 #include "core/model/Crusher.h"
 #include "core/model/Distortion.h"
 #include "core/model/Eq.h"
@@ -209,6 +210,21 @@ struct HeardDistortion {
     friend bool operator==(const HeardDistortion&, const HeardDistortion&) = default;
 };
 
+struct HeardChorus {
+    bool sync = false;
+    ChorusSteps steps = Chorus{}.steps;
+    HeardValue speed;        ///< In hertz, no longer in hundredths.
+    HeardValue depth;        ///< In percent.
+    HeardValue voices;       ///< 1 to 8.
+    HeardValue stereo;       ///< In percent.
+    HeardValue cleanBass{0}; ///< In hertz. 0 is off.
+    bool warm = false;
+    HeardValue mix{50};      ///< In percent. 100 is pure wet vibrato.
+    bool isOn = true;
+
+    friend bool operator==(const HeardChorus&, const HeardChorus&) = default;
+};
+
 /// A person compares a Maximizer against its latency-matched dry input at matched loudness.
 /// Only live: never in a song, Undo, automation notes or an export.
 struct MaximizerCompare {
@@ -258,7 +274,7 @@ struct HeardTremolo {
 
 using HeardEffect = std::variant<NoEffect, HeardDelay, HeardReverb, HeardFilter, HeardEq, HeardCompressor,
     HeardTubeDrive, HeardPumper, HeardGate, HeardTremolo, HeardAmp, HeardFuzz, HeardCrusher, HeardDistortion,
-    HeardMaximizer>;
+    HeardChorus, HeardMaximizer>;
 
 /// Not for an effect that is off, and not for an empty place.
 inline bool isSwitchedOn(const HeardEffect& effect)
@@ -285,13 +301,14 @@ inline bool goesHigher(const HeardEffect& effect)
         || std::holds_alternative<HeardAmp>(effect) || std::holds_alternative<HeardDistortion>(effect);
 }
 
-/// The row Mix of a strip or Master effect, in percent. 100 for Compressor (which applies HeardCompressor::mix itself),
-/// Delay, Reverb, Maximizer and empty places.
+/// The row Mix of a strip or Master effect, in percent. 100 for Compressor (HeardCompressor::mix) and Chorus
+/// (HeardChorus::mix), which apply their own Mix, and for Delay, Reverb, Maximizer and empty places.
 inline HeardValue stripMixOf(const HeardEffect& effect)
 {
     return std::visit(
         []<typename Kind>(const Kind& kind) -> HeardValue {
-            if constexpr (requires { kind.mix; } && !std::is_same_v<Kind, HeardCompressor>)
+            if constexpr (requires { kind.mix; } && !std::is_same_v<Kind, HeardCompressor>
+                          && !std::is_same_v<Kind, HeardChorus>)
                 return withinRange<EffectMix>(kind.mix);
             else
                 return HeardValue{100};
@@ -376,6 +393,7 @@ HeardAmp asHeard(const Amp& amp);
 HeardFuzz asHeard(const Fuzz& fuzz);
 HeardCrusher asHeard(const Crusher& crusher);
 HeardDistortion asHeard(const Distortion& distortion);
+HeardChorus asHeard(const Chorus& chorus);
 HeardMaximizer asHeard(const Maximizer& maximizer);
 HeardGate asHeard(const Gate& gate);
 HeardTremolo asHeard(const Tremolo& tremolo);

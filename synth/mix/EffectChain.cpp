@@ -47,6 +47,9 @@ void EffectChain::makeRoomFor(std::span<const Effect> effects)
         } else if (std::holds_alternative<Distortion>(effects[number])) {
             places[number].passage.makeDistortion(sampleRate);
             places[number].passageOfSongBefore.makeDistortion(sampleRate);
+        } else if (std::holds_alternative<Chorus>(effects[number])) {
+            places[number].passage.makeChorus(sampleRate, 1);
+            places[number].passageOfSongBefore.makeChorus(sampleRate, 1);
         }
     }
 }
@@ -103,8 +106,10 @@ void EffectChain::letThrough(StereoBlock sound,
         place.endsGoingIn.addTo(sound);
         const HeardValue mix = shareOf(stripMixOf(wanted[number]));
         place.passage.follow(wanted[number], firstTrackAmount(mix), stepFrames);
-        if (isFirstBlock)
+        if (isFirstBlock) {
             place.passage.arriveDistortion();
+            place.passage.arriveChorus();
+        }
         if (startsAfresh)
             isQuiet = place.passage.arriveInSilence(isQuiet) && !place.isRinging();
         const auto* maximizer = std::get_if<HeardMaximizer>(&wanted[number]);

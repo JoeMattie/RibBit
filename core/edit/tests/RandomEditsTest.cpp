@@ -214,6 +214,19 @@ Effect anyEffect(Dice& dice)
             .speed = DistortionSpeed{dice.between(DistortionSpeed::lowest, DistortionSpeed::highest)},
             .isOn = dice.oneIn(2)};
     if (dice.oneIn(3))
+        return Chorus{.sync = dice.oneIn(2),
+            .steps = ChorusSteps::at(dice.between(0, ChorusSteps::count - 1)),
+            .speed = ChorusSpeed{dice.between(ChorusSpeed::lowest, ChorusSpeed::highest)},
+            .depth = ChorusDepth{dice.between(0, 100)},
+            .voices = ChorusVoices{dice.between(1, 8)},
+            .stereo = ChorusStereo{dice.between(0, 100)},
+            .cleanBass = dice.oneIn(2)
+                ? std::optional(ChorusBass{dice.between(ChorusBass::lowest, ChorusBass::highest)})
+                : std::nullopt,
+            .warm = dice.oneIn(2),
+            .mix = ChorusMix{dice.between(0, 100)},
+            .isOn = dice.oneIn(2)};
+    if (dice.oneIn(3))
         return Reverb{
             .length = ReverbLength{dice.between(200, 5000)}, .gapSync = dice.oneIn(2),
             .duck = DuckAmount{dice.between(0, 100)}, .shimmer = ShimmerAmount{dice.between(0, 100)},

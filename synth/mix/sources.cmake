@@ -3,6 +3,7 @@ set(sources
     AmpModels.cpp
     Amps.cpp
     BassSplit.cpp
+    ChorusEffect.cpp
     CompressorEffect.cpp
     CrusherEffect.cpp
     Crushers.cpp
@@ -56,6 +57,7 @@ set(tests
     tests/AmpEffectTest.cpp
     tests/AmpModelsTest.cpp
     tests/BassSplitTest.cpp
+    tests/ChorusEffectTest.cpp
     tests/CompressorEffectTest.cpp
     tests/CrusherEffectTest.cpp
     tests/DelayEffectTest.cpp

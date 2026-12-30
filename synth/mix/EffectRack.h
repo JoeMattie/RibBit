@@ -2,6 +2,7 @@
 
 #include "core/playback/PlaceInPattern.h"
 #include "synth/mix/AmpEffect.h"
+#include "synth/mix/ChorusEffect.h"
 #include "synth/mix/CompressorEffect.h"
 #include "synth/mix/CrusherEffect.h"
 #include "synth/mix/DelayEffect.h"
@@ -184,6 +185,16 @@ public:
             if (DistortionEffect* dist = distortion.get())
                 dist->arrive();
         }
+        /// Allocates ChorusEffect off the sound thread. Safe while the sound thread runs.
+        void makeChorus(double rate, std::size_t maxTracks = trackCount)
+        {
+            chorus.make(rate, distortionZero, maxTracks, true);
+        }
+        void arriveChorus()
+        {
+            if (ChorusEffect* ch = chorus.get())
+                ch->arrive();
+        }
         /// Moves current ringing state into `before` (scaled by `gain` and `groupGains`) and resets this passage in
         /// place without allocating on the sound thread.
         void transferTo(Passage& before,
@@ -217,25 +228,28 @@ public:
         bool needsWholeSound() const
         {
             return tubeDrive.isAnyUsed() || gate.isAnyUsed() || amp.isAnyUsed() || fuzz.isAnyUsed()
-                || crusher.isAnyUsed() || (distortion.get() != nullptr && distortion.get()->isAnyUsed());
+                || crusher.isAnyUsed() || (distortion.get() != nullptr && distortion.get()->isAnyUsed())
+                || (chorus.get() != nullptr && chorus.get()->isAnyUsed());
         }
         /// See EffectRack::goesBySteps().
         bool goesBySteps() const
         {
             return pumper.hasTracks() || tremolo.hasTracks() || filter.goesByPlace()
-                || (distortion.get() != nullptr && distortion.get()->goesByPlace());
+                || (distortion.get() != nullptr && distortion.get()->goesByPlace())
+                || (chorus.get() != nullptr && chorus.get()->goesByPlace());
         }
         /// The other ones hold no sound.
         bool isSilent() const
         {
             return filter.isSilent() && eq.isSilent() && tubeDrive.isSilent() && pumper.isSilent() && amp.isSilent()
-                && fuzz.isSilent() && crusher.isSilent() && distortion.isSilent();
+                && fuzz.isSilent() && crusher.isSilent() && distortion.isSilent() && chorus.isSilent();
         }
         bool isAtRest() const
         {
             return isSilent() && filter.isAtRest() && eq.isAtRest() && compressor.isAtRest() && pumper.isAtRest()
                 && gate.isAtRest() && tremolo.isAtRest()
-                && (distortion.get() == nullptr || distortion.get()->isAtRest());
+                && (distortion.get() == nullptr || distortion.get()->isAtRest())
+                && chorus.isAtRest();
         }
 
         FilterEffect filter;
@@ -250,6 +264,7 @@ public:
         CrusherEffect crusher;
         float distortionZero;
         WhenNeeded<DistortionEffect> distortion;
+        WhenNeeded<ChorusEffect> chorus;
     };
 
 private:

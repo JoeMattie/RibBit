@@ -17,6 +17,7 @@ set(tests
     tests/AutomationGlideTest.cpp
     tests/AutomationOfEffectsTest.cpp
     tests/AutomationTest.cpp
+    tests/ChorusTest.cpp
     tests/CommandOrderTest.cpp
     tests/CrusherTest.cpp
     tests/DistortionTest.cpp

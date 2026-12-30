@@ -106,6 +106,13 @@ Effect randomEffect(std::mt19937& dice)
             pick(dice, 0, 1) == 1,
             DistortionSteps::at(pick(dice, 0, DistortionSteps::count - 1)),
             DistortionSpeed{pick(dice, DistortionSpeed::lowest, DistortionSpeed::highest)}};
+    if (pick(dice, 0, 3) == 0)
+        return Chorus{pick(dice, 0, 1) == 1, ChorusSteps::at(pick(dice, 0, ChorusSteps::count - 1)),
+            ChorusSpeed{pick(dice, ChorusSpeed::lowest, ChorusSpeed::highest)}, ChorusDepth{pick(dice, 0, 100)},
+            ChorusVoices{pick(dice, 1, 8)}, ChorusStereo{pick(dice, 0, 100)},
+            pick(dice, 0, 1) == 0 ? std::nullopt
+                                  : std::optional(ChorusBass{pick(dice, ChorusBass::lowest, ChorusBass::highest)}),
+            pick(dice, 0, 1) == 1, ChorusMix{pick(dice, 0, 100)}};
     if (pick(dice, 0, 3) == 0) {
         Eq eq;
         for (EqBand& band : eq.bands)

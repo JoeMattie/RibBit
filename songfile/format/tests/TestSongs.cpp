@@ -370,6 +370,19 @@ void fillAtRandom(Dice& dice, std::span<Effect> effects)
                 .steps = DistortionSteps::at(dice.from(0, DistortionSteps::count - 1)),
                 .speed = DistortionSpeed(dice.from(DistortionSpeed::lowest, DistortionSpeed::highest)),
                 .isOn = dice.oneIn(2)};
+        else if (dice.oneIn(2))
+            effect = Chorus{.sync = dice.oneIn(2),
+                .steps = ChorusSteps::at(dice.from(0, ChorusSteps::count - 1)),
+                .speed = ChorusSpeed(dice.from(ChorusSpeed::lowest, ChorusSpeed::highest)),
+                .depth = ChorusDepth(dice.from(ChorusDepth::lowest, ChorusDepth::highest)),
+                .voices = ChorusVoices(dice.from(ChorusVoices::lowest, ChorusVoices::highest)),
+                .stereo = ChorusStereo(dice.from(ChorusStereo::lowest, ChorusStereo::highest)),
+                .cleanBass = dice.oneIn(2)
+                    ? std::optional(ChorusBass(dice.from(ChorusBass::lowest, ChorusBass::highest)))
+                    : std::nullopt,
+                .warm = dice.oneIn(2),
+                .mix = ChorusMix(dice.from(ChorusMix::lowest, ChorusMix::highest)),
+                .isOn = dice.oneIn(2)};
         else
             effect = Delay{.left = EchoSteps::at(dice.from(0, EchoSteps::count - 1)),
                 .right = EchoSteps::at(dice.from(0, EchoSteps::count - 1)),
@@ -784,6 +797,23 @@ std::string songWithDistortion()
         "sync": false,
         "speed_steps": 4,
         "speed_hz": 2.5
+      })");
+}
+
+std::string songWithChorus()
+{
+    return songWithEffect(chorusVersion, R"("kind": "chorus",
+      "on": false,
+      "settings": {
+        "sync": true,
+        "speed_steps": 32,
+        "speed_hz": 1.25,
+        "depth": 65,
+        "voices": 6,
+        "stereo": 90,
+        "clean_bass": 150,
+        "warm": true,
+        "mix": 75
       })");
 }
 

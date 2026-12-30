@@ -260,9 +260,11 @@ TEST_CASE("a song whose notes change sends or effects gets the number of that, s
             wanted = crusherVersion;
         if (control.kind == "distortion")
             wanted = distortionVersion;
+        if (control.kind == "chorus")
+            wanted = chorusVersion;
         if (control.kind == "maximizer")
             wanted = maximizerVersion;
-        if (control.setting == "mix" && control.kind != "compressor")
+        if (control.setting == "mix" && control.kind != "compressor" && control.kind != "chorus")
             wanted = effectMixVersion;
         CHECK(numberOf(name, control.stored(control.highest)) == wanted);
         name.replace(name.find('8'), 1, "4");
@@ -434,19 +436,19 @@ TEST_CASE("songs with random automation come back with every value the same")
 
 TEST_CASE("changes that only a newer app knows are reported, kept and written back")
 {
-    const std::string changes = R"("instrument.1.cutoff": 500, "effect.1.chorus.depth": [1, 2.50], "song.tempo": 90,
+    const std::string changes = R"("instrument.1.cutoff": 500, "effect.1.flanger.depth": [1, 2.50], "song.tempo": 90,
         "instrument.1.later": "x", "instrument.1.waveform": "later_wave", "track.3.send.1": 5, "own_track.1.send": null)";
-    const std::string more = R"(, {"track": 1, "step": 9, "glide": true, "changes": {"effect.1.chorus.depth": 3}})";
+    const std::string more = R"(, {"track": 1, "step": 9, "glide": true, "changes": {"effect.1.flanger.depth": 3}})";
     const OpenedSong song = opened(with(songWithChanges(changes, more), "\"formatVersion\": 2", "\"formatVersion\": 99"));
     CHECK(song.report.newer);
     CHECK(song.report.keepOriginal());
     CHECK_FALSE(song.report.losesParts);
     CHECK(song.report.repairs.empty());
     CHECK(song.report.newerParts.kept() ==
-          Lines{"Pattern 00: effect.1.chorus.depth, song.tempo, instrument.1.later, instrument.1.waveform, track.3.send.1, "
+          Lines{"Pattern 00: effect.1.flanger.depth, song.tempo, instrument.1.later, instrument.1.waveform, track.3.send.1, "
                 "own_track.1.send"});
     CHECK(changesOf(song.song) == ControlChanges{{"instrument.1.cutoff", 500.0},
-                                                 {"effect.1.chorus.depth", UnknownValue{"[1,2.50]"}},
+                                                 {"effect.1.flanger.depth", UnknownValue{"[1,2.50]"}},
                                                  {"song.tempo", UnknownValue{"90"}},
                                                  {"instrument.1.later", UnknownValue{"\"x\""}},
                                                  {"instrument.1.waveform", "later_wave"},

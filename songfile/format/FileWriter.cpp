@@ -194,6 +194,8 @@ int versionOfKind(const Effect& effect)
         return crusherVersion;
     if (std::holds_alternative<Distortion>(effect))
         return distortionVersion;
+    if (std::holds_alternative<Chorus>(effect))
+        return chorusVersion;
     if (std::holds_alternative<Maximizer>(effect))
         return maximizerVersion;
     return effectsVersion;
@@ -257,6 +259,7 @@ private:
     void writeEffect(const Fuzz& fuzz);
     void writeEffect(const Crusher& crusher);
     void writeEffect(const Distortion& distortion);
+    void writeEffect(const Chorus& chorus);
     void writeEffect(const Maximizer& maximizer);
     void writeInstrument(int number, const Instrument& sound, bool arpIsPlayed, const SoundOrigin& origin);
     void writeOrigin(const SoundOrigin& origin);
@@ -777,6 +780,25 @@ void FileWriter::writeEffect(const Distortion& distortion)
     json.name("speed_hz");
     json.number(distortion.speed.value() / 10.0);
     writeMix(distortion.mix);
+    json.endObject();
+}
+
+void FileWriter::writeEffect(const Chorus& chorus)
+{
+    writeKind("chorus", chorus.isOn);
+    json.name("settings");
+    json.beginObject();
+    flag("sync", chorus.sync);
+    steps("speed_steps", chorus.steps);
+    json.name("speed_hz");
+    json.number(chorus.speed.value() / 100.0);
+    whole("depth", chorus.depth.value());
+    whole("voices", chorus.voices.value());
+    whole("stereo", chorus.stereo.value());
+    if (chorus.cleanBass)
+        whole("clean_bass", chorus.cleanBass->value());
+    flag("warm", chorus.warm);
+    whole("mix", chorus.mix.value());
     json.endObject();
 }
 

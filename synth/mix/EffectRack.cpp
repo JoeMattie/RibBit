@@ -182,6 +182,10 @@ void EffectRack::makeRoomFor(const Song& song)
             places[number].passage.makeDistortion(sampleRate);
             places[number].passageOfSongBefore.makeDistortion(sampleRate);
             places[number].copies.passage.makeDistortion(sampleRate);
+        } else if (std::holds_alternative<Chorus>(song.effects[number])) {
+            places[number].passage.makeChorus(sampleRate, trackCount);
+            places[number].passageOfSongBefore.makeChorus(sampleRate, trackCount);
+            places[number].copies.passage.makeChorus(sampleRate, 1);
         }
     }
 }
@@ -226,8 +230,10 @@ void EffectRack::filter(const TrackBlocks& tracks,
             }
         }
         passage.follow(effect, amounts, stepFrames);
-        if (isFirstBlock)
+        if (isFirstBlock) {
             passage.arriveDistortion();
+            passage.arriveChorus();
+        }
         if (startsAfresh)
             isQuiet = passage.arriveInSilence(isQuiet);
         letThroughOnScreen(passage,
@@ -268,6 +274,8 @@ void EffectRack::Passage::follow(const HeardEffect& wanted, const Amounts& amoun
     followIfWanted<HeardCrusher>(crusher, wanted, amounts);
     if (DistortionEffect* dist = distortion.get())
         followIfWanted<HeardDistortion>(*dist, wanted, amounts, stepFrames);
+    if (ChorusEffect* ch = chorus.get())
+        followIfWanted<HeardChorus>(*ch, wanted, amounts, stepFrames);
 }
 
 bool EffectRack::Passage::arriveInSilence(bool isQuiet)
@@ -307,6 +315,12 @@ bool EffectRack::Passage::arriveInSilence(bool isQuiet)
             dist->startAfresh();
         arriveIfQuiet(*dist);
     }
+    if (ChorusEffect* ch = chorus.get()) {
+        isQuiet = isQuiet && ch->isSilent();
+        if (isQuiet)
+            ch->startAfresh();
+        arriveIfQuiet(*ch);
+    }
     return isQuiet;
 }
 
@@ -336,6 +350,8 @@ void EffectRack::Passage::letThrough(const TrackBlocks& tracks,
     crusher.letThrough(tracks);
     if (DistortionEffect* dist = distortion.get())
         dist->letThrough(tracks, place, sidechains);
+    if (ChorusEffect* ch = chorus.get())
+        ch->letThrough(tracks, place);
 }
 
 /// A pumper and a tremolo go by the song or its notes and not by the sound, so their gain stays as it is. A compressor
@@ -355,6 +371,8 @@ void EffectRack::Passage::turnDown(float gain, const std::array<float, rowCount>
     crusher.turnDown(gains);
     if (DistortionEffect* dist = distortion.get())
         dist->turnDown(gains);
+    if (ChorusEffect* ch = chorus.get())
+        ch->turnDown(gains);
 }
 
 void EffectRack::Passage::resetInPlace(double rate)
@@ -371,6 +389,8 @@ void EffectRack::Passage::resetInPlace(double rate)
     crusher = CrusherEffect(rate, distortionZero);
     if (DistortionEffect* dist = distortion.get())
         dist->reset();
+    if (ChorusEffect* ch = chorus.get())
+        ch->reset();
 }
 
 void EffectRack::Passage::transferTo(
@@ -390,6 +410,12 @@ void EffectRack::Passage::transferTo(
         if (DistortionEffect* prev = before.distortion.get())
             *prev = *active;
     } else if (DistortionEffect* prev = before.distortion.get()) {
+        prev->reset();
+    }
+    if (ChorusEffect* active = chorus.get(); active != nullptr && (!active->isSilent() || active->isAnyUsed())) {
+        if (ChorusEffect* prev = before.chorus.get())
+            prev->copyStateFrom(*active);
+    } else if (ChorusEffect* prev = before.chorus.get()) {
         prev->reset();
     }
     before.turnDown(gain, groupGains);
@@ -657,8 +683,10 @@ void EffectRack::followCopies(
     if (isNew)
         copies.passage.follow(NoEffect{}, {}, stepFrames); // What comes from others went past until now.
     copies.passage.follow(place.effect, firstTrackAmount(shareOf(stripMixOf(place.effect))), stepFrames);
-    if (isFirstBlock)
+    if (isFirstBlock) {
         copies.passage.arriveDistortion();
+        copies.passage.arriveChorus();
+    }
     const bool startsInSilence = startsAfresh && startInSilence[number];
     if (startsInSilence)
         place.entrance.arrive();
