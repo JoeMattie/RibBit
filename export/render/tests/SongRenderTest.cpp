@@ -3,6 +3,7 @@
 #include "export/render/NoTinyNumbers.h"
 #include "export/render/RenderForExport.h"
 #include "export/render/tests/TestSound.h"
+#include "synth/engine/LiveEngine.h"
 #include "synth/engine/SongPlayer.h"
 #include "tests/support/Songs.h"
 
@@ -903,4 +904,102 @@ TEST_CASE("Tiny speaker noise ends in silence and exports every sample of playba
     const auto clean = renderedLeft(dry, 48000);
     CHECK(wet != clean);
     CHECK(wet.size() < clean.size() + 12000);
+}
+
+TEST_CASE("stutter export matches playback and ends in silence with Hold still on")
+{
+    Song song = heldNoteSong(25);
+    song.masterEffects[0] = Stutter{.length = StutterLength{0}, .every = StutterEvery{1},
+        .chance = StutterChance{73}, .pitch = StutterPitch{3}, .reverse = true, .chop = true};
+    const auto before = renderedLeft(song, 48000);
+    song.patterns[0].automation[{0, 2}].changes = {{"master.effect.1.stutter.hold", "on"}};
+    CHECK_FALSE(std::ranges::equal(renderedLeft(song, 48000), before));
+    for (double rate : {44100., 48000., 96000., 192000.}) {
+        const auto rendered = renderedLeft(song, rate);
+        REQUIRE(rendered.size() < static_cast<std::size_t>(rate));
+        LiveEngine engine;
+        engine.prepare(rate, 257);
+        engine.setSong(std::make_shared<const Song>(song));
+        engine.setOptions({.loopPattern = false, .repeatSong = false});
+        engine.play(startOfSong(song));
+        const auto delay = static_cast<std::size_t>(engine.delayFrames());
+        std::vector<float> live(rendered.size() + delay + 4096), right(live.size());
+        for (std::size_t i = 0; i < live.size(); i += 257)
+            engine.process(&live[i], &right[i], static_cast<int>(std::min<std::size_t>(257, live.size() - i)));
+        CHECK(std::ranges::equal(rendered, std::span(live).subspan(delay, rendered.size())));
+        CHECK(loudestSample(std::span(live).last(4096)) == 0);
+    }
+}
+
+TEST_CASE("live playback and WAV export match bit-for-bit with Flanger across rack, strip, and Master")
+{
+    Song song = heldNoteSong(150.0);
+    song.tracks[0].sends[1] = Volume{100};
+    song.effects[1] = Flanger{.sync = true,
+        .steps = FlangerSteps{4},
+        .depth = FlangerDepth{80},
+        .delay = FlangerDelay{15},
+        .feedback = FlangerFeedback{75},
+        .stereo = FlangerStereo{80},
+        .mix = FlangerMix{50},
+        .throughZero = true};
+    song.trackGroups[0].effects[0] = Flanger{.sync = false,
+        .speed = FlangerSpeed{110},
+        .depth = FlangerDepth{70},
+        .delay = FlangerDelay{30},
+        .feedback = FlangerFeedback{-65},
+        .stereo = FlangerStereo{60},
+        .mix = FlangerMix{45},
+        .throughZero = false};
+    song.masterEffects[0] = Flanger{.sync = true,
+        .steps = FlangerSteps{8},
+        .depth = FlangerDepth{60},
+        .delay = FlangerDelay{20},
+        .feedback = FlangerFeedback{50},
+        .stereo = FlangerStereo{100},
+        .mix = FlangerMix{35},
+        .throughZero = true};
+    checkEndMatchesPlayback(song, 48000);
+
+    // Classic Flanger at Mix 0% is bit-identical to dry export.
+    Song bypass = heldNoteSong(150.0);
+    const std::vector<float> clean = renderedLeft(bypass, 48000);
+    bypass.masterEffects[0] = Flanger{.depth = FlangerDepth{100},
+        .feedback = FlangerFeedback{90},
+        .mix = FlangerMix{0},
+        .throughZero = false};
+    CHECK(renderedLeft(bypass, 48000) == clean);
+}
+
+TEST_CASE("seven through-zero flangers on Master need more than one export block of preroll at 192 kHz")
+{
+    constexpr double rate = 192000;
+    Song song = songOfThreeSteps();
+    song.masterEffects = {};
+    std::fill_n(song.masterEffects.begin(), 7, Flanger{.throughZero = true});
+    SongPlayer player(rate, {.loopPattern = false, .repeatSong = false});
+    player.makeRoomFor(song);
+    player.play(startOfSong(song));
+    const int preroll = player.delayFrames(song);
+    REQUIRE(preroll == 4416);
+
+    const auto frames = static_cast<int>(songFrames(song, rate));
+    std::vector<float> left(static_cast<std::size_t>(frames + preroll));
+    std::vector<float> right(left.size());
+    {
+        const NoTinyNumbers inEffects;
+        player.render(PlayableSong(std::make_shared<const Song>(song)), {left, right});
+    }
+    REQUIRE(loudestSample(left) > 0.0f);
+    int received = 0;
+    const Status status = renderSong(song, {.sampleRate = rate, .longestTailSeconds = 0}, [&](StereoBlock block) -> Status {
+        REQUIRE(received + block.frames() <= frames);
+        const auto expected = StereoBlock{left, right}.part(preroll + received, block.frames());
+        CHECK(std::ranges::equal(block.left, expected.left));
+        CHECK(std::ranges::equal(block.right, expected.right));
+        received += block.frames();
+        return Done{};
+    });
+    REQUIRE(status.ok());
+    CHECK(received == frames);
 }

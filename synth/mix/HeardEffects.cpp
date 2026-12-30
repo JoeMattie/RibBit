@@ -246,6 +246,16 @@ constexpr std::array<void (*)(HeardEffect&, HeardValue), effectControlCount> wri
     write<&HeardChorus::cleanBass>,
     write<&HeardChorus::warm>,
     write<&HeardChorus::mix>,
+    write<&HeardFlanger::isOn>,
+    write<&HeardFlanger::steps>,
+    write<&HeardFlanger::speed, 100>,
+    write<&HeardFlanger::sync>,
+    write<&HeardFlanger::depth>,
+    write<&HeardFlanger::delay, 10>,
+    write<&HeardFlanger::feedback>,
+    write<&HeardFlanger::stereo>,
+    write<&HeardFlanger::mix>,
+    write<&HeardFlanger::throughZero>,
     write<&HeardMaximizer::isOn>,
     write<&HeardMaximizer::loudness, 2>,
     write<&HeardMaximizer::ceiling, 2>,
@@ -258,6 +268,17 @@ constexpr std::array<void (*)(HeardEffect&, HeardValue), effectControlCount> wri
     write<&HeardTinySpeaker::noise>,
     write<&HeardTinySpeaker::volume, 10>,
     write<&HeardTinySpeaker::mix>,
+    write<&HeardStutter::isOn>,
+    write<&HeardStutter::length>,
+    write<&HeardStutter::every>,
+    write<&HeardStutter::chance>,
+    write<&HeardStutter::pitch>,
+    write<&HeardStutter::fade>,
+    write<&HeardStutter::slowDown>,
+    write<&HeardStutter::reverse>,
+    write<&HeardStutter::hold>,
+    write<&HeardStutter::chop>,
+    write<&HeardStutter::mix>,
 };
 static_assert(writers.back() != nullptr, "There is not one for each setting.");
 
@@ -498,6 +519,20 @@ HeardChorus asHeard(const Chorus& chorus)
         .isOn = chorus.isOn};
 }
 
+HeardFlanger asHeard(const Flanger& flanger)
+{
+    return {.sync = flanger.sync,
+        .steps = flanger.steps,
+        .speed = {static_cast<float>(flanger.speed.value()) / 100},
+        .depth = valueOf(flanger.depth),
+        .delay = {static_cast<float>(flanger.delay.value()) / 10},
+        .feedback = valueOf(flanger.feedback),
+        .stereo = valueOf(flanger.stereo),
+        .mix = valueOf(flanger.mix),
+        .throughZero = flanger.throughZero,
+        .isOn = flanger.isOn};
+}
+
 HeardMaximizer asHeard(const Maximizer& maximizer)
 {
     return {.loudness = halvesOf(maximizer.loudness),
@@ -516,6 +551,21 @@ HeardGate asHeard(const Gate& gate)
         .sidechain = gate.sidechain,
         .isOn = gate.isOn,
         .mix = valueOf(gate.mix)};
+}
+
+HeardStutter asHeard(const Stutter& s)
+{
+    return {.isOn = s.isOn,
+        .length = valueOf(s.length),
+        .every = valueOf(s.every),
+        .chance = valueOf(s.chance),
+        .pitch = valueOf(s.pitch),
+        .fade = valueOf(s.fade),
+        .slowDown = valueOf(s.slowDown),
+        .reverse = s.reverse,
+        .hold = s.hold,
+        .chop = s.chop,
+        .mix = valueOf(s.mix)};
 }
 
 HeardTremolo asHeard(const Tremolo& tremolo)

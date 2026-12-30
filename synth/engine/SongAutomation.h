@@ -99,8 +99,9 @@ struct EffectSetting {
     }
 };
 
-/// Of the Freeze of a reverb in this place.
+/// Reverb Freeze and Stutter Hold in this place.
 std::size_t freezeOf(int place);
+std::size_t holdOf(int place);
 
 /// The number of a control. An own name of a pattern counts as the one in the first row. Empty for a control that only a
 /// newer app has.

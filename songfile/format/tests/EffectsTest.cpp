@@ -2388,3 +2388,118 @@ TEST_CASE("Tiny speaker needs version 33 only while the song uses it")
     song.masterEffects[1] = previous;
     CHECK(textOfSong(song) == original);
 }
+
+TEST_CASE("stutter automation alone needs v33 and preserves the Hold note")
+{
+    Song song = opened(test::sampleSong()).song;
+    song.patterns[0].automation[{0, 1}].changes = {{"effect.1.stutter.hold", "on"}};
+    const auto text = textOfSong(song);
+    CHECK(has(text, numbered(33) + ","));
+    CHECK(opened(text).song == song);
+}
+
+TEST_CASE("stutter settings round trip on every rack in v33")
+{
+    Song song = opened(test::sampleSong()).song;
+    const Stutter fill{.length = StutterLength{10}, .every = StutterEvery{6}, .chance = StutterChance{43},
+        .pitch = StutterPitch{-8}, .fade = StutterFade{-50}, .slowDown = StutterSlow{60}, .reverse = true,
+        .chop = true, .isOn = false, .mix = EffectMix{72}};
+    song.effects[7] = song.trackGroups[3].effects[0] = song.masterEffects[1] = fill;
+    const auto text = textOfSong(song);
+    CHECK(has(text, numbered(33) + ","));
+    CHECK(opened(text).song == song);
+}
+
+TEST_CASE("a mixed v33 song keeps four distinct effects and their automation names")
+{
+    Song song = opened(test::sampleSong()).song;
+    song.masterEffects[0] = Pumper{.customCurve = doublePumperCurve()};
+    const auto original = textOfSong(song);
+    REQUIRE(has(original, numbered(32) + ","));
+    const auto previous = song.effects;
+    song.effects[0] = RingMod{.frequency = RingModFrequency{640}};
+    song.effects[1] = Chorus{.warm = true};
+    song.effects[2] = TinySpeaker{.speaker = TinySpeaker::Speaker::toy};
+    song.effects[3] = Stutter{.pitch = StutterPitch{7}, .chop = true};
+    auto& notes = song.patterns[0].automation;
+    const auto previousNotes = notes;
+    notes[{0, 1}].changes = {{"effect.1.ring_mod.wave", 41.0}, {"effect.2.chorus.depth", 65.0},
+        {"effect.3.tiny_speaker.noise", 12.0}, {"effect.4.stutter.hold", "on"}};
+    const auto text = textOfSong(song);
+    CHECK(has(text, numbered(33) + ","));
+    for (const std::string kind : {"ring_mod", "chorus", "tiny_speaker", "stutter"})
+        CHECK(has(text, "\"kind\": \"" + kind + "\""));
+    auto loaded = opened(text);
+    CHECK(loaded.report.repairs.empty());
+    CHECK(loaded.song == song);
+    CHECK(textOfSong(loaded.song) == text);
+    loaded.song.effects = previous;
+    loaded.song.patterns[0].automation = previousNotes;
+    CHECK(textOfSong(loaded.song) == original);
+}
+
+TEST_CASE("a song with a flanger opens at v33, round-trips byte-identically, and leaves older songs unchanged")
+{
+    CHECK(flangerVersion == 33);
+    CHECK(songFile.version == flangerVersion);
+
+    // Existing songs without Flanger stay byte-identical at their original version.
+    const OpenedSong older = opened(test::songWithDistortion());
+    CHECK(withoutAppVersion(textOfSong(older.song)) == withoutAppVersion(test::songWithDistortion()));
+    const OpenedSong plain = opened(test::sampleSong());
+    CHECK(withoutAppVersion(textOfSong(plain.song)) == withoutAppVersion(test::sampleSong()));
+
+    // A song with a Flanger in FX 8 opens at v33 and writes back byte-identically.
+    const std::string text = test::songWithFlanger();
+    const OpenedSong song = opened(text);
+    CHECK_FALSE(song.report.keepOriginal());
+    CHECK(song.report.repairs.empty());
+    CHECK(withoutAppVersion(textOfSong(song.song)) == withoutAppVersion(text));
+    CHECK(song.song.effects[7]
+        == Effect{Flanger{.sync = true,
+            .steps = FlangerSteps{32},
+            .speed = FlangerSpeed{125},
+            .depth = FlangerDepth{75},
+            .delay = FlangerDelay{25},
+            .feedback = FlangerFeedback{-65},
+            .stereo = FlangerStereo{80},
+            .mix = FlangerMix{55},
+            .throughZero = true,
+            .isOn = false}});
+
+    // Flanger on a 4-track strip and on Master also uses v33 and round-trips cleanly.
+    Song onStripAndMaster = plain.song;
+    onStripAndMaster.trackGroups[1].effects[2] = Flanger{.mix = FlangerMix{30}, .throughZero = true};
+    onStripAndMaster.masterEffects[0] = Flanger{.delay = FlangerDelay{100}, .feedback = FlangerFeedback{95}};
+    const std::string stripMasterText = textOfSong(onStripAndMaster);
+    CHECK(has(stripMasterText, numbered(flangerVersion) + ","));
+    const OpenedSong reopened = opened(stripMasterText);
+    CHECK_FALSE(reopened.report.keepOriginal());
+    CHECK(reopened.report.repairs.empty());
+    CHECK(reopened.song == onStripAndMaster);
+}
+
+TEST_CASE("the settings of a flanger that another program has written wrong are repaired")
+{
+    const Flanger good = std::get<Flanger>(opened(test::songWithFlanger()).song.effects[7]);
+    const auto check = [&](const std::string& right, const std::string& wrong, const std::string& name,
+                           const std::function<void(Flanger&)>& change) {
+        CAPTURE(wrong);
+        const OpenedSong song = opened(with(test::songWithFlanger(), right, wrong));
+        Flanger expected = good;
+        change(expected);
+        CHECK(song.song.effects[7] == Effect{expected});
+        CHECK(song.report.repairs.kept() == Lines{"FX 8: " + name});
+    };
+    check("\"sync\": true", "\"sync\": \"yes\"", "sync", [](Flanger& f) { f.sync = false; });
+    check("\"speed_steps\": 32", "\"speed_steps\": 128", "speed_steps", [](Flanger& f) { f.steps = FlangerSteps{64}; });
+    check("\"speed_hz\": 1.25", "\"speed_hz\": 99", "speed_hz", [](Flanger& f) { f.speed = FlangerSpeed{1000}; });
+    check("\"depth\": 75", "\"depth\": -5", "depth", [](Flanger& f) { f.depth = FlangerDepth{0}; });
+    check("\"delay_ms\": 2.5", "\"delay_ms\": 0.05", "delay_ms", [](Flanger& f) { f.delay = FlangerDelay{2}; });
+    check("\"feedback\": -65", "\"feedback\": -100", "feedback", [](Flanger& f) { f.feedback = FlangerFeedback{-95}; });
+    check("\"feedback\": -65", "\"feedback\": 100", "feedback", [](Flanger& f) { f.feedback = FlangerFeedback{95}; });
+    check("\"stereo\": 80", "\"stereo\": 150", "stereo", [](Flanger& f) { f.stereo = FlangerStereo{100}; });
+    check("\"mix\": 55", "\"mix\": -1", "mix", [](Flanger& f) { f.mix = FlangerMix{0}; });
+    check("\"through_zero\": true", "\"through_zero\": 1", "through_zero", [](Flanger& f) { f.throughZero = false; });
+    check("\"on\": false", "\"on\": \"no\"", "on", [](Flanger& f) { f.isOn = true; });
+}

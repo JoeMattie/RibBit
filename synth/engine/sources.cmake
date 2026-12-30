@@ -24,7 +24,9 @@ set(tests
     tests/DistortionTest.cpp
     tests/EffectsTest.cpp
     tests/EqSoloTest.cpp
+    tests/FlangerTest.cpp
     tests/FreezeTest.cpp
+    tests/StutterTest.cpp
     tests/GateTest.cpp
     tests/GroupEffectsInSongTest.cpp
     tests/HalfSpeedTest.cpp

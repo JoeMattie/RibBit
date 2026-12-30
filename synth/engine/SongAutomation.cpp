@@ -20,6 +20,7 @@ static_assert(automated::count <= std::numeric_limits<std::uint16_t>::max());
 
 constexpr float asInSong = std::numeric_limits<float>::quiet_NaN();
 
+const std::size_t stutterHold = findEffectControl("stutter", "hold").value();
 const std::size_t freeze = findEffectControl("reverb", "freeze").value();
 
 /// Every width but 50% takes a table of its own, of almost half a megabyte. So a wave with more widths than this in one
@@ -229,6 +230,11 @@ ControlName automated::nameOf(std::size_t number)
         .number = static_cast<int>(instrument) + 1,
         .setting = std::string(controlInfo(control).id),
         .oscillator = static_cast<int>(oscillator) + 1};
+}
+
+std::size_t automated::holdOf(int place)
+{
+    return EffectSetting{static_cast<std::size_t>(place), stutterHold}.number();
 }
 
 std::size_t automated::freezeOf(int place)

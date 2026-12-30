@@ -109,6 +109,14 @@ TEST_CASE("every setting of the effects of Master changes on the first sample of
             .cleanBass = ChorusBass{150},
             .warm = false,
             .mix = ChorusMix{80}},
+        Flanger{.sync = false,
+            .steps = FlangerSteps{4},
+            .speed = FlangerSpeed{120},
+            .depth = FlangerDepth{80},
+            .delay = FlangerDelay{15},
+            .feedback = FlangerFeedback{65},
+            .stereo = FlangerStereo{90},
+            .mix = FlangerMix{75}},
         TinySpeaker{.size{20}}};
     int count = 0;
     int heard = 0;
@@ -134,7 +142,7 @@ TEST_CASE("every setting of the effects of Master changes on the first sample of
         count += static_cast<int>(all.size());
     }
     CHECK(count == static_cast<int>(effectControlCount));
-    CHECK(heard == count - 8 - 2 * Eq::bandCount); // As in the rack. Chorus and RingMod have two Speeds. RingMod has Follow/Transpose.
+    CHECK(heard == count - 9 - 2 * Eq::bandCount); // As in the rack. Chorus and RingMod have two Speeds. RingMod has Follow/Transpose.
 }
 
 TEST_CASE("every setting of an amp changes on the first sample of its step in the same way")

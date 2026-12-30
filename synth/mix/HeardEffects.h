@@ -5,6 +5,7 @@
 #include "core/model/Crusher.h"
 #include "core/model/Distortion.h"
 #include "core/model/Eq.h"
+#include "core/model/Flanger.h"
 #include "core/model/Fuzz.h"
 #include "core/model/Gate.h"
 #include "core/model/Maximizer.h"
@@ -303,9 +304,40 @@ struct HeardTinySpeaker {
     friend bool operator==(const HeardTinySpeaker&, const HeardTinySpeaker&) = default;
 };
 
+struct HeardStutter {
+    bool isOn = true;
+    HeardValue length;
+    HeardValue every;
+    HeardValue chance;
+    HeardValue pitch;
+    HeardValue fade;
+    HeardValue slowDown;
+    bool reverse = false;
+    bool hold = false;
+    bool chop = false;
+    HeardValue mix;
+
+    friend bool operator==(const HeardStutter&, const HeardStutter&) = default;
+};
+
+struct HeardFlanger {
+    bool sync = false;
+    FlangerSteps steps = Flanger{}.steps;
+    HeardValue speed;    ///< In hertz, no longer in hundredths.
+    HeardValue depth;    ///< In percent.
+    HeardValue delay;    ///< In milliseconds, no longer in tenths.
+    HeardValue feedback; ///< From -95 to +95 percent.
+    HeardValue stereo;   ///< In percent.
+    HeardValue mix{50};  ///< In percent.
+    bool throughZero = false;
+    bool isOn = true;
+
+    friend bool operator==(const HeardFlanger&, const HeardFlanger&) = default;
+};
+
 using HeardEffect = std::variant<NoEffect, HeardDelay, HeardReverb, HeardFilter, HeardEq, HeardCompressor,
     HeardTubeDrive, HeardPumper, HeardGate, HeardTremolo, HeardAmp, HeardFuzz, HeardCrusher, HeardDistortion,
-    HeardRingMod, HeardChorus, HeardMaximizer, HeardTinySpeaker>;
+    HeardRingMod, HeardChorus, HeardFlanger, HeardMaximizer, HeardTinySpeaker, HeardStutter>;
 
 /// Not for an effect that is off, and not for an empty place.
 inline bool isSwitchedOn(const HeardEffect& effect)
@@ -339,7 +371,8 @@ inline HeardValue stripMixOf(const HeardEffect& effect)
         []<typename Kind>(const Kind& kind) -> HeardValue {
             if constexpr (requires { kind.mix; } && !std::is_same_v<Kind, HeardCompressor>
                           && !std::is_same_v<Kind, HeardRingMod>
-                          && !std::is_same_v<Kind, HeardChorus>)
+                          && !std::is_same_v<Kind, HeardChorus>
+                          && !std::is_same_v<Kind, HeardFlanger>)
                 return withinRange<EffectMix>(kind.mix);
             else
                 return HeardValue{100};
@@ -427,8 +460,10 @@ HeardCrusher asHeard(const Crusher& crusher);
 HeardDistortion asHeard(const Distortion& distortion);
 HeardRingMod asHeard(const RingMod& ringMod);
 HeardChorus asHeard(const Chorus& chorus);
+HeardFlanger asHeard(const Flanger& flanger);
 HeardMaximizer asHeard(const Maximizer& maximizer);
 HeardGate asHeard(const Gate& gate);
+HeardStutter asHeard(const Stutter& stutter);
 HeardTremolo asHeard(const Tremolo& tremolo);
 
 /// As the song has it, without any automation. Safe on the sound thread.

@@ -44,7 +44,8 @@ void turnDown(StereoBlock sound, float gain)
 
 } // namespace
 
-GroupEffects::Waiting::Waiting(double sampleRate, int longestEnd) : delay(sampleRate, mostDelayFrames(sampleRate))
+GroupEffects::Waiting::Waiting(double sampleRate, int longestEnd, int places)
+    : delay(sampleRate, std::max(mostDelayFrames(sampleRate), places * FlangerEffect::throughZeroDelayFrames(sampleRate)))
 {
     ends.prepare(longestEnd);
 }
@@ -83,8 +84,8 @@ void GroupEffects::Waiting::leaveSong(Waiting& before, float gain)
 }
 
 GroupEffects::Group::Group(double sampleRate, int mostFrames, int longestEnd, Rack rack)
-    : waitingForRack(sampleRate, longestEnd)
-    , waitingForRackOfSongBefore(sampleRate, longestEnd)
+    : waitingForRack(sampleRate, longestEnd, effectPlaceCount)
+    , waitingForRackOfSongBefore(sampleRate, longestEnd, effectPlaceCount)
     , effects(sampleRate, mostFrames, Limiter::ceiling, rack) // As on the meter of the group.
     , waiting(sampleRate, longestEnd)
     , waitingOfSongBefore(sampleRate, longestEnd)
