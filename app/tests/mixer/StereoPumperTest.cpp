@@ -270,7 +270,7 @@ TEST_CASE("a press beside the keys never chooses another setting, wherever the k
     auto& send = rig.send(3, 1);
     send.grabKeyboardFocus();
     REQUIRE(send.hasKeyboardFocus(false));
-    const juce::Point<float> value{300, 23}, screen{225, 50}, besideGrip{32, 80};
+    const juce::Point<float> value{300, 23}, besideGrip{32, 80};
 
     SUBCASE("on the dial")
     {
@@ -289,14 +289,12 @@ TEST_CASE("a press beside the keys never chooses another setting, wherever the k
         rig.click(value);
         CHECK(send.hasKeyboardFocus(false));
     }
-    SUBCASE("on the screen and on the empty parts")
+    SUBCASE("on the empty parts")
     {
-        for (const auto place : {screen, besideGrip}) {
-            send.grabKeyboardFocus();
-            rig.click(place);
-            CHECK(rig.value() == "Shape 50%");
-            CHECK(rig.key("Shape").hasKeyboardFocus(false)); // JUCE brings it to the first key.
-        }
+        send.grabKeyboardFocus();
+        rig.click(besideGrip);
+        CHECK(rig.value() == "Shape 50%");
+        CHECK(rig.key("Shape").hasKeyboardFocus(false)); // JUCE brings it to the first key.
         rig.window.getPeer()->handleKeyPress(juce::KeyPress{juce::KeyPress::upKey});
         rig.settle();
         CHECK(rig.pumper() == Pumper{.shape = PumperShape{51}});
@@ -893,7 +891,7 @@ TEST_CASE("each control of the stereo is where one sees it, and the pad has the 
         CHECK(at(406, y) == &rig.stereo().curve);
     }
     CHECK(at(491, 18) == &test::find(card, "Remove FX 1"));
-    CHECK(at(225, 50) == &card); // The screen is no control, and has the hint of the effect.
+    CHECK(at(225, 50) == &test::find(card, "Edit FX 1")); // The screen opens the own-curve large view.
     // The pedal does not show the first part.
     CHECK(card.getTooltip() == look::withHeader("FX 1 - Dolphin Jumper (Pumper)", "Tracks go through this effect"));
     CHECK(rig.key("Hold").getTooltip().endsWith(".\nDrag the dial to change. Double-click to return to 0%."));

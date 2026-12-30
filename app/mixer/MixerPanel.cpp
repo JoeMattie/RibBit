@@ -558,6 +558,7 @@ void MixerPanel::openLargeView(int place)
     view->open(place);
     view->chooseBand(bandShownAt(place));
     view->showEqReaction(eqReactions.reactions()[static_cast<size_t>(place)]);
+    view->showRound(rounds[static_cast<size_t>(place)].picture(false));
     cards[place]->showLargeViewOpen(true);
     board.showPicture(view->picture(), place);
     showSong();
@@ -1338,7 +1339,10 @@ void MixerPanel::followEchoes(LiveEngine::Clock::time_point now)
 // While the frogs are on the screen, too, so that View shows the sound at once.
 void MixerPanel::followRounds(LiveEngine::Clock::time_point now)
 {
-    const auto isOneInView = [this](const auto* card) { return card->hasStereo() && shelf.isInView(*card); };
+    const auto isOneInView = [this](const auto* card) {
+        const bool isInLargeView = open && card == cards[open->place];
+        return card->hasStereo() && (isInLargeView || shelf.isInView(*card));
+    };
     context.engine.watchRounds(std::any_of(cards.begin(), cards.end(), isOneInView));
     const bool showsPlace = isPlayingNow(now) && !showsLessMovement();
     for (int place = 0; place < cards.size(); ++place) {
@@ -1346,8 +1350,11 @@ void MixerPanel::followRounds(LiveEngine::Clock::time_point now)
             continue;
         const auto number = static_cast<size_t>(place);
         rounds[number].update(context.engine.roundIn(number), now, context.heard.delaySeconds());
-        cards[place]->showRound(rounds[number].picture(showsPlace));
+        const auto picture = rounds[number].picture(showsPlace);
+        cards[place]->showRound(picture);
         cards[place]->flash(rounds[number].lightOfHit(now));
+        if (open && open->place == place)
+            open->view.showRound(picture);
     }
 }
 

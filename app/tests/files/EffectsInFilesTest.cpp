@@ -684,3 +684,34 @@ TEST_CASE("a sound through a gate from the mixer is over earlier in the exported
     later.exportTo(later.wav);
     CHECK(bytesOf(later.wav) == bytesOf(rig.wav));
 }
+
+TEST_CASE("a pumper with a custom curve exports identically after Save and Open at v32 and across A/B copy")
+{
+    Song held = oneShortNote();
+    held.instruments.front().controls = {{"attack", 1.0}, {"sustain", 100.0}, {"release", 10.0}};
+    slotIn(held, 0, {0, 4}) = Empty{};
+    const Pumper custom{.steps = PumperSteps{4}, .depth = PumperDepth{100}, .customCurve = doublePumperCurve()};
+    held.effects[1] = custom;
+    held.tracks[0].sends[1] = Volume{100};
+
+    Mixed rig{held};
+    rig.exportTo(rig.wav);
+
+    const auto rules = soundRulesOf(controlTable());
+    const auto text = songToText(rig.app.editor.song(), rules);
+    REQUIRE(text.ok());
+    CHECK(text.value().find("\"formatVersion\": " + std::to_string(pumperCurveVersion) + ",") != std::string::npos);
+    CHECK(text.value().find("\"custom_curve\"") != std::string::npos);
+    const Song reopened = savedAndOpened(rig.app.editor.song());
+    CHECK(reopened.effects[1] == Effect{custom});
+    Mixed later{reopened};
+    later.exportTo(later.wav);
+    CHECK(bytesOf(later.wav) == bytesOf(rig.wav));
+
+    Song songB = rig.app.editor.song();
+    songB.identity = Identity();
+    CHECK(songB.effects[1] == Effect{custom});
+    Mixed copyB{songB};
+    copyB.exportTo(copyB.wav);
+    CHECK(bytesOf(copyB.wav) == bytesOf(rig.wav));
+}
