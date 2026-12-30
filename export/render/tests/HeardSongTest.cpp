@@ -408,6 +408,14 @@ TEST_CASE("an effect that is turned down or off adds no silence at the end")
     CHECK(exported(song).left != dry.left);
     song.effects[0] = Distortion{.isOn = false};
     CHECK(exported(song).left == dry.left);
+    song.effects[0] = RingMod{.direction = RingMod::Direction::up, .mix = RingModMix{80}};
+    CHECK(exported(song).left != dry.left);
+    song.effects[0] = RingMod{.isOn = false};
+    CHECK(exported(song).left == dry.left);
+    song.effects[0] = Chorus{.depth = ChorusDepth{70}};
+    CHECK(exported(song).left != dry.left);
+    song.effects[0] = Chorus{.isOn = false};
+    CHECK(exported(song).left == dry.left);
     song.effects[0] = Flanger{.feedback = FlangerFeedback{70}};
     CHECK(exported(song).left != dry.left);
     song.effects[0] = Flanger{.isOn = false};

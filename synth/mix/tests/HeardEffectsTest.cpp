@@ -16,7 +16,11 @@ TEST_CASE("each setting that a note can change is heard at its own place in the 
     {
         song.effects = {Delay{}, Reverb{}, TrackFilter{}, Eq{}, Compressor{}, TubeDrive{}, Pumper{}, Gate{}};
     }
-    SUBCASE("the other ones") { song.effects = {Tremolo{}, Amp{}, Fuzz{}, Crusher{}, Distortion{}, Flanger{}, Maximizer{}}; }
+    SUBCASE("the other ones")
+    {
+        song.effects = {Tremolo{}, Amp{}, Fuzz{}, Crusher{}, Distortion{}, RingMod{}, Chorus{}, Maximizer{}};
+    }
+    SUBCASE("flanger") { song.effects = {Flanger{}}; }
     for (std::size_t index = 0; index < effectControls().size(); ++index) {
         const EffectControl& control = effectControls()[index];
         CAPTURE(control.kind);

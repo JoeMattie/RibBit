@@ -171,6 +171,8 @@ private:
     Fuzz readFuzz(const std::string& part, JsonValue source);
     Crusher readCrusher(const std::string& part, JsonValue source);
     Distortion readDistortion(const std::string& part, JsonValue source);
+    RingMod readRingMod(const std::string& part, JsonValue source);
+    Chorus readChorus(const std::string& part, JsonValue source);
     Flanger readFlanger(const std::string& part, JsonValue source);
     Maximizer readMaximizer(const std::string& part, JsonValue source);
     void readMaster();
@@ -499,6 +501,10 @@ Effect SongReader::readEffect(const std::string& part, FieldReader& fields)
         return withSwitch(readCrusher(part, fields.object("settings")));
     if (kind.text() == "distortion")
         return withSwitch(readDistortion(part, fields.object("settings")));
+    if (kind.text() == "ring_mod")
+        return withSwitch(readRingMod(part, fields.object("settings")));
+    if (kind.text() == "chorus")
+        return withSwitch(readChorus(part, fields.object("settings")));
     if (kind.text() == "flanger")
         return withSwitch(readFlanger(part, fields.object("settings")));
     if (kind.text() == "maximizer")
@@ -703,7 +709,7 @@ Pumper SongReader::readPumper(const std::string& part, JsonValue source)
         return pumper;
     FieldReader fields(source,
         {"sync", "speed_steps", "speed_hz", "depth", "attack", "hold", "release", "shape", "shift", "sidechain",
-            "bass_only", "mix"});
+            "bass_only", "mix", "custom_curve"});
     pumper.sync = fields.flag("sync", pumper.sync);
     pumper.steps = readSteps(fields, "speed_steps", pumper.steps);
     pumper.speed = readParts(fields, "speed_hz", pumper.speed, 10);
@@ -719,6 +725,42 @@ Pumper SongReader::readPumper(const std::string& part, JsonValue source)
             ? fields.nearest("bass_only", PumperBass::lowest, PumperBass::highest)
             : std::nullopt)
         pumper.bassOnly = PumperBass{*hertz};
+    if (fields.has("custom_curve")) {
+        if (const JsonValue list = fields.list("custom_curve"); list.exists()) {
+            std::array<PumperCurvePoint, pumperCurveMaxPoints> raw{};
+            std::size_t count = 0;
+            bool isRight = true;
+            for (const JsonMember& member : list.members()) {
+                if (count == pumperCurveMaxPoints) {
+                    isRight = false;
+                    break;
+                }
+                if (!member.value.isObject()) {
+                    isRight = false;
+                    continue;
+                }
+                FieldReader pointFields(member.value, {"x", "y"});
+                const auto x = pointFields.nearest("x", PumperCurveX::lowest, PumperCurveX::highest);
+                const auto y = pointFields.nearest("y", PumperCurveY::lowest, PumperCurveY::highest);
+                if (!x || !y) {
+                    isRight = false;
+                    continue;
+                }
+                if (!pointFields.clean())
+                    isRight = false;
+                if (count > 0 && *x < raw[count - 1].x.value())
+                    isRight = false;
+                raw[count++] = {PumperCurveX{*x}, PumperCurveY{*y}};
+            }
+            if (count >= pumperCurveMinPoints) {
+                pumper.customCurve = pumperCurveFrom(std::span<const PumperCurvePoint>(raw).first(count));
+            } else {
+                isRight = false;
+            }
+            if (!isRight)
+                fields.markRepaired("custom_curve");
+        }
+    }
     if (fields.has("mix"))
         pumper.mix = fields.bounded("mix", pumper.mix);
     notes.add(part, fields);
@@ -902,6 +944,59 @@ Distortion SongReader::readDistortion(const std::string& part, JsonValue source)
         distortion.mix = fields.bounded("mix", distortion.mix);
     notes.add(part, fields);
     return distortion;
+}
+
+RingMod SongReader::readRingMod(const std::string& part, JsonValue source)
+{
+    RingMod ringMod;
+    if (!source.exists())
+        return ringMod;
+    FieldReader fields(source,
+        {"frequency_hz", "transpose", "wave", "direction", "wobble", "sync", "speed_steps", "speed_hz",
+            "follow_notes", "mix"});
+    ringMod.frequency = fields.bounded("frequency_hz", ringMod.frequency);
+    ringMod.transpose = fields.bounded("transpose", ringMod.transpose);
+    ringMod.wave = fields.bounded("wave", ringMod.wave);
+    const JsonValue direction = fields.any("direction");
+    if (direction.text() == "both")
+        ringMod.direction = RingMod::Direction::both;
+    else if (direction.text() == "up")
+        ringMod.direction = RingMod::Direction::up;
+    else if (direction.text() == "down")
+        ringMod.direction = RingMod::Direction::down;
+    else if (direction.exists())
+        fields.markRepaired("direction");
+    ringMod.wobble = fields.bounded("wobble", ringMod.wobble);
+    ringMod.sync = fields.flag("sync", ringMod.sync);
+    ringMod.steps = readSteps(fields, "speed_steps", ringMod.steps);
+    ringMod.speed = readParts(fields, "speed_hz", ringMod.speed, 100);
+    ringMod.followNotes = fields.flag("follow_notes", ringMod.followNotes);
+    ringMod.mix = fields.bounded("mix", ringMod.mix);
+    notes.add(part, fields);
+    return ringMod;
+}
+
+Chorus SongReader::readChorus(const std::string& part, JsonValue source)
+{
+    Chorus chorus;
+    if (!source.exists())
+        return chorus;
+    FieldReader fields(
+        source, {"sync", "speed_steps", "speed_hz", "depth", "voices", "stereo", "clean_bass", "warm", "mix"});
+    chorus.sync = fields.flag("sync", chorus.sync);
+    chorus.steps = readSteps(fields, "speed_steps", chorus.steps);
+    chorus.speed = readParts(fields, "speed_hz", chorus.speed, 100);
+    chorus.depth = fields.bounded("depth", chorus.depth);
+    chorus.voices = fields.bounded("voices", chorus.voices);
+    chorus.stereo = fields.bounded("stereo", chorus.stereo);
+    if (const auto hertz = fields.has("clean_bass") // A file leaves it out when it is off.
+            ? fields.nearest("clean_bass", ChorusBass::lowest, ChorusBass::highest)
+            : std::nullopt)
+        chorus.cleanBass = ChorusBass{*hertz};
+    chorus.warm = fields.flag("warm", chorus.warm);
+    chorus.mix = fields.bounded("mix", chorus.mix);
+    notes.add(part, fields);
+    return chorus;
 }
 
 Flanger SongReader::readFlanger(const std::string& part, JsonValue source)

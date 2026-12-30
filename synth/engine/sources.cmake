@@ -17,6 +17,7 @@ set(tests
     tests/AutomationGlideTest.cpp
     tests/AutomationOfEffectsTest.cpp
     tests/AutomationTest.cpp
+    tests/ChorusTest.cpp
     tests/CommandOrderTest.cpp
     tests/CrusherTest.cpp
     tests/DistortionTest.cpp
@@ -41,6 +42,7 @@ set(tests
     tests/PreviewTest.cpp
     tests/PumperSidechainTest.cpp
     tests/PumperTest.cpp
+    tests/RingModTest.cpp
     tests/SameStepTest.cpp
     tests/SeveralOscillatorsTest.cpp
     tests/SoundAheadTest.cpp

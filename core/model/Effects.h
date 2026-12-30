@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/model/Amp.h"
+#include "core/model/Chorus.h"
 #include "core/model/Compressor.h"
 #include "core/model/Crusher.h"
 #include "core/model/Distortion.h"
@@ -11,6 +12,7 @@
 #include "core/model/Maximizer.h"
 #include "core/model/Pumper.h"
 #include "core/model/Reverb.h"
+#include "core/model/RingMod.h"
 #include "core/model/TrackFilter.h"
 #include "core/model/Tremolo.h"
 #include "core/model/TubeDrive.h"
@@ -50,7 +52,7 @@ struct NoEffect {
 
 /// What stands in one place, of the rack or of Master.
 using Effect = std::variant<NoEffect, Delay, Reverb, TrackFilter, Eq, Compressor, TubeDrive, Pumper, Gate, Tremolo, Amp,
-    Fuzz, Crusher, Distortion, Flanger, Maximizer>;
+    Fuzz, Crusher, Distortion, RingMod, Chorus, Flanger, Maximizer>;
 using EffectPlaces = std::array<Effect, effectPlaceCount>;
 
 /// An effect that is off keeps its settings and what the tracks send to it. It takes nothing in, so it is heard like an
@@ -75,8 +77,7 @@ auto* sidechainOf(AnyEffect& effect)
         effect);
 }
 
-/// The row Mix of an effect on a 4-track strip or Master. Null for Delay, Reverb, Maximizer, empty places, Compressor
-/// and Flanger (which each have their own pedal Mix slider).
+/// The separate strip Mix excludes empty places, Delay, Reverb, Maximizer and effects with their own Mix.
 template <typename AnyEffect>
     requires std::is_same_v<std::remove_const_t<AnyEffect>, Effect>
 auto* stripMixOf(AnyEffect& effect)
@@ -100,6 +101,8 @@ auto* stripMixOf(AnyEffect& effect)
 inline bool hasRowMix(const Effect& effect)
 {
     return stripMixOf(effect) != nullptr || std::holds_alternative<Compressor>(effect)
+        || std::holds_alternative<RingMod>(effect)
+        || std::holds_alternative<Chorus>(effect)
         || std::holds_alternative<Flanger>(effect);
 }
 
@@ -110,6 +113,10 @@ inline std::optional<int> rowMixOf(const Effect& effect)
         return mix->value();
     if (const auto* compressor = std::get_if<Compressor>(&effect))
         return compressor->mix.value();
+    if (const auto* ringMod = std::get_if<RingMod>(&effect))
+        return ringMod->mix.value();
+    if (const auto* chorus = std::get_if<Chorus>(&effect))
+        return chorus->mix.value();
     if (const auto* flanger = std::get_if<Flanger>(&effect))
         return flanger->mix.value();
     return std::nullopt;

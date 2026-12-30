@@ -66,6 +66,8 @@ std::string songWithGate();       ///< The same with a gate.
 std::string songWithTremolo();    ///< The same with a tremolo.
 std::string songWithCrusher();    ///< The same with a crusher.
 std::string songWithDistortion(); ///< The same with a distortion.
+std::string songWithRingMod();    ///< The same with a ring mod.
+std::string songWithChorus();     ///< The same with a chorus.
 std::string songWithFlanger();    ///< The same with a flanger.
 std::string songWithMaximizer();  ///< With one on Master, in place 1.
 

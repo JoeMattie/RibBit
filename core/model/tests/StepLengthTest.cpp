@@ -31,6 +31,13 @@ TEST_CASE("the lengths go from a quarter of a step to 16 steps, with triplets an
 
 TEST_CASE("for slow sweeps, the same list goes on with 32, 64 and 128 steps")
 {
+    using UpTo32 = StepLengthOf<stepLengthsUpTo32>;
+    REQUIRE(UpTo32::count == StepLength::count + 1);
+    for (int place = 0; place < StepLength::count; ++place)
+        CHECK(UpTo32::at(place).twelfths() == StepLength::at(place).twelfths());
+    CHECK(UpTo32::at(StepLength::count) == UpTo32{32});
+    CHECK(UpTo32::longest() == UpTo32{32});
+
     using Longer = StepLengthOf<stepLengthsWithSweeps>;
     REQUIRE(Longer::count == StepLength::count + 3);
     for (int place = 0; place < StepLength::count; ++place)

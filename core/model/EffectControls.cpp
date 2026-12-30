@@ -81,6 +81,7 @@ constexpr std::array<std::string_view, 7> bandTypes{
 constexpr std::array<std::string_view, 4> slopes{"12", "24", "36", "48"}; // As in EqBand::Slope.
 constexpr std::array<std::string_view, 3> bandParts{"stereo", "middle", "sides"}; // As in EqBand::Part.
 constexpr std::array<std::string_view, 2> distortionBalls{"roll", "shoot"}; // As in Distortion::Ball.
+constexpr std::array<std::string_view, 3> ringModDirections{"both", "up", "down"}; // As in RingMod::Direction.
 constexpr std::array<std::string_view, Amp::modelCount> ampModels{
     "british_crunch", "acoustic", "metal", "bass", "tiny_radio", "american_clean", "american_tweed", "british_chime"}; // As in Amp::Model.
 constexpr std::array<std::string_view, Amp::boxCount> ampBoxes{"standard", "small", "open", "wall", "direct"}; // As in Amp::Box.
@@ -177,6 +178,29 @@ constexpr EffectControl cleanBassOfTubeDrive{"tube_drive",
     false,
     false,
     TubeDriveBass::lowest};
+
+/// In hertz. 0 is Off, as for Clean bass of the tube drive.
+constexpr EffectControl cleanBassOfChorus{"chorus",
+    "clean_bass",
+    0,
+    ChorusBass::highest,
+    SlideBy::octaves,
+    chorusVersion,
+    [](const Effect& effect) -> std::optional<int> {
+        const auto* chorus = std::get_if<Chorus>(&effect);
+        if (chorus == nullptr)
+            return std::nullopt;
+        return chorus->cleanBass ? chorus->cleanBass->value() : 0;
+    },
+    [](Effect& effect, int hertz) {
+        if (auto* chorus = std::get_if<Chorus>(&effect))
+            chorus->cleanBass = hertz > 0 ? std::optional(ChorusBass::clamped(hertz)) : std::nullopt;
+    },
+    1,
+    {},
+    false,
+    false,
+    ChorusBass::lowest};
 
 /// In hertz. 0 is Off, as for Bass only of the pumper.
 constexpr EffectControl cleanBassOfCrusher{"crusher",
@@ -423,6 +447,27 @@ constexpr std::array all{
     stepLength<&Distortion::steps>("distortion", "speed_steps", distortionVersion),
     control<&Distortion::speed>("distortion", "speed_hz", SlideBy::octaves, 10, distortionVersion),
     control<&Distortion::mix>("distortion", "mix", SlideBy::even, 1, effectMixVersion),
+    choice<&RingMod::isOn, offAndOn>("ring_mod", "on", ringModVersion),
+    control<&RingMod::frequency>("ring_mod", "frequency_hz", SlideBy::octaves, 1, ringModVersion),
+    control<&RingMod::transpose>("ring_mod", "transpose", SlideBy::even, 1, ringModVersion),
+    control<&RingMod::wave>("ring_mod", "wave", SlideBy::even, 1, ringModVersion),
+    choice<&RingMod::direction, ringModDirections>("ring_mod", "direction", ringModVersion),
+    control<&RingMod::wobble>("ring_mod", "wobble", SlideBy::even, 1, ringModVersion),
+    choice<&RingMod::sync, offAndOn>("ring_mod", "sync", ringModVersion),
+    stepLength<&RingMod::steps>("ring_mod", "speed_steps", ringModVersion),
+    control<&RingMod::speed>("ring_mod", "speed_hz", SlideBy::octaves, 100, ringModVersion),
+    choice<&RingMod::followNotes, offAndOn>("ring_mod", "follow_notes", ringModVersion),
+    control<&RingMod::mix>("ring_mod", "mix", SlideBy::even, 1, ringModVersion),
+    choice<&Chorus::isOn, offAndOn>("chorus", "on", chorusVersion),
+    choice<&Chorus::sync, offAndOn>("chorus", "sync", chorusVersion),
+    stepLength<&Chorus::steps>("chorus", "speed_steps", chorusVersion),
+    control<&Chorus::speed>("chorus", "speed_hz", SlideBy::octaves, 100, chorusVersion),
+    control<&Chorus::depth>("chorus", "depth", SlideBy::even, 1, chorusVersion),
+    control<&Chorus::voices>("chorus", "voices", SlideBy::even, 1, chorusVersion),
+    control<&Chorus::stereo>("chorus", "stereo", SlideBy::even, 1, chorusVersion),
+    cleanBassOfChorus,
+    choice<&Chorus::warm, offAndOn>("chorus", "warm", chorusVersion),
+    control<&Chorus::mix>("chorus", "mix", SlideBy::even, 1, chorusVersion),
     choice<&Flanger::isOn, offAndOn>("flanger", "on", flangerVersion),
     stepLength<&Flanger::steps>("flanger", "speed_steps", flangerVersion),
     control<&Flanger::speed>("flanger", "speed_hz", SlideBy::octaves, 100, flangerVersion),

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/model/Pumper.h"
 #include "synth/mix/Sidechains.h"
 
 #include <array>
@@ -16,6 +17,7 @@ struct PumperDuck {
     double release;
     double shape;
     double shift;
+    const PumperCurve* customCurve = nullptr; ///< Non-null when an own curve replaces attack/hold/release/shape.
 };
 
 /// How far the sound is back after this share of the release, from 0 to 1. One shape is the mirror image of another
@@ -32,8 +34,9 @@ public:
     /// Comes before next(), for the frames of one block. `roundFrames` is how long a round is now.
     void beginBlock(const Sidechains& sidechains, int track, double roundFrames);
 
-    /// For one frame after the other: how far the sound is back, from 0 to 1.
-    double next(const PumperDuck& duck);
+    /// For one frame after the other: how far the sound is back, from 0 to 1. When `previous` is non-null, blends from
+    /// that curve to `duck` by `blend` (0..1) so live edits never click.
+    double next(const PumperDuck& duck, const PumperDuck* previous = nullptr, double blend = 1.0);
 
     /// Where the duck that goes on now is in a round that ducks at 0, as in opennessInRound(). Empty between two ducks.
     std::optional<double> shareOfRound(const PumperDuck& duck) const;

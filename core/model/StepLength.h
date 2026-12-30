@@ -13,6 +13,14 @@ namespace iconsequence {
 inline constexpr std::array<int, 24> usualStepLengths{
     3, 4, 6, 8, 9, 12, 16, 18, 24, 32, 36, 48, 60, 72, 84, 96, 108, 120, 132, 144, 156, 168, 180, 192};
 
+/// The same, and then 32 steps for synced sweeps up to two bars.
+inline constexpr auto stepLengthsUpTo32 = [] {
+    std::array<int, usualStepLengths.size() + 1> all{};
+    auto next = std::ranges::copy(usualStepLengths, all.begin()).out;
+    *next = 32 * 12;
+    return all;
+}();
+
 /// The same, and then 32 and 64 steps for slow sweeps.
 inline constexpr auto stepLengthsUpTo64 = [] {
     std::array<int, usualStepLengths.size() + 2> all{};

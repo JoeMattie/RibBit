@@ -74,6 +74,8 @@ TEST_CASE("the folders of the files keep their names for ever, or nobody would f
         {Compressor{}, "Compressor"}, {TubeDrive{}, "Tube drive"}, {Pumper{}, "Pumper"},      {Gate{}, "Gate"},
         {Tremolo{}, "Tremolo"},       {Maximizer{}, "Maximizer"}, {Amp{}, "Amp"},
         {Fuzz{}, "Fuzz"},             {Crusher{}, "Crusher"},      {Distortion{}, "Distortion"},
+        {RingMod{}, "Ring mod"},
+        {Chorus{}, "Chorus"},
         {Flanger{}, "Flanger"}};
     CHECK(names.size() == std::variant_size_v<Effect> - 1); // All but the empty place.
     for (const auto& [kind, name] : names)
@@ -242,4 +244,26 @@ TEST_CASE("an own amp preset with non-default Box and Mic round-trips cleanly th
     REQUIRE(loaded.size() == 1);
     CHECK(loaded[0].sound.name == "Wall stack");
     CHECK(loaded[0].sound.settings == Effect{custom});
+}
+
+TEST_CASE("an own pumper preset with a custom curve saves at v32 and reloads identically from disk")
+{
+    const NamedEffect custom{"Double jump", Pumper{.depth = PumperDepth{90}, .customCurve = doublePumperCurve()}};
+    const TwoCopies copies;
+    {
+        PresetsRig rig{copies};
+        rig.save(custom);
+        rig.close();
+        rig.settle();
+        REQUIRE(rig.hasClosed);
+        const auto file = rig.effects.getChildFile("Pumper/Double jump.pedal");
+        REQUIRE(file.existsAsFile());
+        const auto text = file.loadFileAsString();
+        CHECK(text.contains("\"formatVersion\": " + juce::String(pumperCurveVersion) + ","));
+        CHECK(text.contains("\"custom_curve\""));
+    }
+    const PresetsRig reopened{copies};
+    const auto& loaded = reopened.app.ownEffects.of(Pumper{}).all();
+    REQUIRE(loaded.size() == 1);
+    CHECK(loaded[0].sound == custom);
 }

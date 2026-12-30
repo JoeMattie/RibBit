@@ -2,6 +2,7 @@
 
 #include "core/playback/PlaceInPattern.h"
 #include "synth/mix/AmpEffect.h"
+#include "synth/mix/ChorusEffect.h"
 #include "synth/mix/CompressorEffect.h"
 #include "synth/mix/CrusherEffect.h"
 #include "synth/mix/DelayEffect.h"
@@ -19,6 +20,7 @@
 #include "synth/mix/PumperEffect.h"
 #include "synth/mix/RecentSound.h"
 #include "synth/mix/ReverbEffect.h"
+#include "synth/mix/RingModEffect.h"
 #include "synth/mix/Sidechains.h"
 #include "synth/mix/SmoothGain.h"
 #include "synth/mix/TrackBuffers.h"
@@ -192,6 +194,23 @@ public:
             if (FlangerEffect* effect = flanger.get())
                 effect->arrive();
         }
+        /// Allocates RingModEffect off the sound thread. Safe while the sound thread runs.
+        void makeRingMod(double rate) { ringMod.make(rate, true); }
+        void arriveRingMod()
+        {
+            if (RingModEffect* rm = ringMod.get())
+                rm->arrive();
+        }
+        /// Allocates ChorusEffect off the sound thread. Safe while the sound thread runs.
+        void makeChorus(double rate, std::size_t maxTracks = trackCount)
+        {
+            chorus.make(rate, distortionZero, maxTracks, true);
+        }
+        void arriveChorus()
+        {
+            if (ChorusEffect* ch = chorus.get())
+                ch->arrive();
+        }
         /// Moves current ringing state into `before` (scaled by `gain` and `groupGains`) and resets this passage in
         /// place without allocating on the sound thread.
         void transferTo(Passage& before,
@@ -226,6 +245,8 @@ public:
         {
             return tubeDrive.isAnyUsed() || gate.isAnyUsed() || amp.isAnyUsed() || fuzz.isAnyUsed()
                 || crusher.isAnyUsed() || (distortion.get() != nullptr && distortion.get()->isAnyUsed())
+                || (ringMod.get() != nullptr && ringMod.get()->isAnyUsed())
+                || (chorus.get() != nullptr && chorus.get()->isAnyUsed())
                 || (flanger.get() != nullptr && flanger.get()->isAnyUsed());
         }
         /// See EffectRack::goesBySteps().
@@ -233,19 +254,24 @@ public:
         {
             return pumper.hasTracks() || tremolo.hasTracks() || filter.goesByPlace()
                 || (distortion.get() != nullptr && distortion.get()->goesByPlace())
+                || (ringMod.get() != nullptr && ringMod.get()->goesByPlace())
+                || (chorus.get() != nullptr && chorus.get()->goesByPlace())
                 || (flanger.get() != nullptr && flanger.get()->goesByPlace());
         }
         /// The other ones hold no sound.
         bool isSilent() const
         {
             return filter.isSilent() && eq.isSilent() && tubeDrive.isSilent() && pumper.isSilent() && amp.isSilent()
-                && fuzz.isSilent() && crusher.isSilent() && distortion.isSilent() && flanger.isSilent();
+                && fuzz.isSilent() && crusher.isSilent() && distortion.isSilent() && ringMod.isSilent()
+                && chorus.isSilent() && flanger.isSilent();
         }
         bool isAtRest() const
         {
             return isSilent() && filter.isAtRest() && eq.isAtRest() && compressor.isAtRest() && pumper.isAtRest()
                 && gate.isAtRest() && tremolo.isAtRest()
                 && (distortion.get() == nullptr || distortion.get()->isAtRest())
+                && (ringMod.get() == nullptr || ringMod.get()->isAtRest())
+                && chorus.isAtRest()
                 && (flanger.get() == nullptr || flanger.get()->isAtRest());
         }
 
@@ -261,6 +287,8 @@ public:
         CrusherEffect crusher;
         float distortionZero;
         WhenNeeded<DistortionEffect> distortion;
+        WhenNeeded<RingModEffect> ringMod;
+        WhenNeeded<ChorusEffect> chorus;
         WhenNeeded<FlangerEffect> flanger;
     };
 

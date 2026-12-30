@@ -354,6 +354,8 @@ TEST_CASE("a render has every sample of playback through a pumper or a tremolo, 
     song.effects.fill(NoEffect{});
     SUBCASE("a pumper in the rack") { song.effects[0] = pumper; }
     SUBCASE("a pumper on Master") { song.masterEffects[0] = pumper; }
+    SUBCASE("a pumper with a custom curve in the rack") { song.effects[0] = Pumper{.steps = PumperSteps{2}, .depth = PumperDepth{100}, .customCurve = doublePumperCurve()}; }
+    SUBCASE("a pumper with a custom curve on Master") { song.masterEffects[0] = Pumper{.steps = PumperSteps{2}, .depth = PumperDepth{100}, .customCurve = doublePumperCurve()}; }
     SUBCASE("a tremolo in the rack") { song.effects[0] = tremolo; }
     SUBCASE("a tremolo on Master") { song.masterEffects[0] = tremolo; }
     song.shuffle = Shuffle{40};
@@ -610,7 +612,42 @@ TEST_CASE("a render with effects of four tracks begins and ends in time, and has
         CHECK(renderedLeft(song, 48000).size() == plain.size());
         CHECK(renderedLeft(song, 48000) != plain);
     }
+    SUBCASE("a chorus")
+    {
+        effects[0] = Chorus{.sync = true, .steps = ChorusSteps{8}, .depth = ChorusDepth{70}, .voices = ChorusVoices{4},
+            .cleanBass = ChorusBass{150}, .warm = true, .mix = ChorusMix{65}};
+        CHECK(renderedLeft(song, 48000) != renderedLeft(dry, 48000));
+        CHECK(renderedLeft(song, 48000).size() < renderedLeft(dry, 48000).size() + 24000);
+    }
     checkEndMatchesPlayback(song, 48000);
+}
+
+TEST_CASE("a render has every sample of playback through a chorus across rack, group, and Master")
+{
+    const Song dry = shortNoteInLastBlock();
+    Song song = dry;
+    constexpr Chorus chorus{.sync = true,
+        .steps = ChorusSteps{4},
+        .depth = ChorusDepth{65},
+        .voices = ChorusVoices{5},
+        .stereo = ChorusStereo{90},
+        .cleanBass = ChorusBass{140},
+        .warm = true,
+        .mix = ChorusMix{70}};
+    SUBCASE("in the rack")
+    {
+        song.effects[0] = chorus;
+        song.tracks[0].sends[0] = Volume{100};
+    }
+    SUBCASE("on a group") { song.trackGroups[0].effects[0] = chorus; }
+    SUBCASE("on Master") { song.masterEffects[0] = chorus; }
+    for (const double sampleRate : {44100.0, 48000.0}) {
+        CAPTURE(sampleRate);
+        checkEndMatchesPlayback(song, sampleRate);
+        const auto sound = renderedLeft(song, sampleRate);
+        CHECK(sound != renderedLeft(dry, sampleRate));
+        CHECK(sound.size() < renderedLeft(dry, sampleRate).size() + 24000);
+    }
 }
 
 TEST_CASE("a render waits for an EQ that rings, and has every sample of playback")
@@ -720,6 +757,42 @@ TEST_CASE("a render has every sample of playback through a distortion, and waits
     }
     SUBCASE("shoot on a group") { song.trackGroups[0].effects[0] = pedal; }
     SUBCASE("shoot on Master") { song.masterEffects[0] = pedal; }
+    for (const double sampleRate : {44100.0, 48000.0}) {
+        CAPTURE(sampleRate);
+        checkEndMatchesPlayback(song, sampleRate);
+        const auto sound = renderedLeft(song, sampleRate);
+        CHECK(sound != renderedLeft(dry, sampleRate));
+        CHECK(sound.size() < renderedLeft(dry, sampleRate).size() + 36000);
+    }
+}
+
+TEST_CASE("a render has every sample of playback through a ring mod, and waits only a moment for it")
+{
+    const Song dry = shortNoteInLastBlock();
+    Song song = dry;
+    RingMod pedal{.frequency = RingModFrequency{330},
+        .wave = RingModWave{67},
+        .direction = RingMod::Direction::up,
+        .wobble = RingModWobble{45},
+        .sync = true,
+        .steps = RingModSteps{4},
+        .followNotes = true,
+        .mix = RingModMix{80}};
+    SUBCASE("Up with Follow notes in the rack")
+    {
+        song.effects[0] = pedal;
+        song.tracks[0].sends[0] = Volume{100};
+    }
+    SUBCASE("Down on a group")
+    {
+        pedal.direction = RingMod::Direction::down;
+        song.trackGroups[0].effects[0] = pedal;
+    }
+    SUBCASE("Both on Master")
+    {
+        pedal.direction = RingMod::Direction::both;
+        song.masterEffects[0] = pedal;
+    }
     for (const double sampleRate : {44100.0, 48000.0}) {
         CAPTURE(sampleRate);
         checkEndMatchesPlayback(song, sampleRate);
