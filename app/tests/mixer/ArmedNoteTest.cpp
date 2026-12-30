@@ -47,7 +47,7 @@ TEST_CASE("faders, MUTE and SOLO go into an armed note, and the mixer shows what
     const auto lower = std::get<double>(rig.changes().at("track.3.volume"));
     CHECK(lower < startVolume);
     CHECK(rig.fader("Track 3").volume().value() == juce::roundToInt(lower));
-    CHECK(rig.number("Track 3").getText() == juce::String(juce::roundToInt(lower)) + "%");
+    CHECK(rig.number("Track 3").getText() == juce::String(juce::roundToInt(lower)));
 
     click(rig.board(), "Track 1 mute");
     click(rig.board(), "Track 16 solo");
@@ -319,6 +319,55 @@ TEST_CASE("an armed note can switch Clean bass of a crusher off")
     CHECK(cleanBass.getTextFromValue(cleanBass.getValue()) == "Off");
     CHECK(cleanBass.isInNote());
     rig.checkSettingsStay();
+}
+
+TEST_CASE("Octave and Starve sliders of a fuzz go into an armed note, and Undo takes them out")
+{
+    ArmedMixer rig{Fuzz{}};
+    auto& octave = shownOf(rig, 1, "Octave", "Fuzz");
+    auto& starve = shownOf(rig, 1, "Starve", "Fuzz");
+    FaderMouse{octave}.turnWheel(1);
+    FaderMouse{starve}.turnWheel(1);
+    rig.deliverChanges();
+    CHECK(rig.changes() == ControlChanges{{"effect.1.fuzz.octave", 1.0}, {"effect.1.fuzz.starve", 1.0}});
+    CHECK(octave.isInNote());
+    CHECK(starve.isInNote());
+    rig.checkSettingsStay();
+
+    rig.app.workspace.undo();
+    rig.deliverChanges();
+    CHECK(rig.changes() == ControlChanges{{"effect.1.fuzz.octave", 1.0}});
+    CHECK_FALSE(starve.isInNote());
+}
+
+TEST_CASE("Clean bass and Tube, Tape and Transistor of a tube drive go into an armed note")
+{
+    ArmedMixer rig{TubeDrive{.cleanBass = TubeDriveBass{TubeDriveBass::lowest}}};
+    auto& cleanBass = shownOf(rig, 1, "Clean bass", "Tube drive");
+    auto& tape = find(*rig.panel, "FX 1 Tube drive Tape");
+    auto& transistor = find(*rig.panel, "FX 1 Tube drive Transistor");
+    FaderMouse{cleanBass}.turnWheel(-1);
+    tape.onClick();
+    rig.deliverChanges();
+    CHECK(rig.changes() == ControlChanges{{"effect.1.tube_drive.clean_bass", 0.0},
+                                          {"effect.1.tube_drive.mode", std::string{"tape"}}});
+    CHECK(cleanBass.getTextFromValue(cleanBass.getValue()) == "Off");
+    CHECK(cleanBass.isInNote());
+    CHECK(tape.getToggleState());
+    rig.checkSettingsStay();
+
+    transistor.onClick();
+    rig.deliverChanges();
+    CHECK(rig.changes() == ControlChanges{{"effect.1.tube_drive.clean_bass", 0.0},
+                                          {"effect.1.tube_drive.mode", std::string{"transistor"}}});
+    CHECK(transistor.getToggleState());
+    CHECK_FALSE(tape.getToggleState());
+
+    rig.app.workspace.undo();
+    rig.deliverChanges();
+    CHECK(rig.changes() == ControlChanges{{"effect.1.tube_drive.clean_bass", 0.0},
+                                          {"effect.1.tube_drive.mode", std::string{"tape"}}});
+    CHECK(tape.getToggleState());
 }
 
 TEST_CASE("Roll, Shoot and Sync of a distortion pedal go into an armed note")
@@ -716,4 +765,34 @@ TEST_CASE("a drag that began before its note was armed does not go on into the n
     mouse.releaseAt(120);
     rig.deliverChanges();
     CHECK(rig.app.editor.song() == now);
+}
+
+TEST_CASE("Compare on a maximizer is live-only and never goes into an armed note")
+{
+    ArmedMixer rig;
+    rig.app.workspace.setArmed(false);
+    REQUIRE(rig.app.workspace.change(setMasterEffect(0, Maximizer{})));
+    rig.app.workspace.setArmed(true);
+    rig.deliverChanges();
+    click(*rig.panel, "Master rack");
+    rig.deliverChanges();
+
+    const Song before = rig.app.editor.song();
+    const auto undoBefore = rig.app.editor.undoStepNumber();
+    auto& compare = find<juce::Button>(*rig.panel, "Master 1 Compare");
+    compare.onClick();
+    rig.deliverChanges();
+    CHECK(compare.getToggleState());
+    CHECK(rig.app.engine.maximizerCompare().has_value());
+    CHECK(rig.changes().empty());
+    CHECK(rig.app.editor.song() == before);
+    CHECK(rig.app.editor.undoStepNumber() == undoBefore);
+
+    // Moving Loudness still goes into the armed note without touching Compare.
+    auto& loudness = find<mixer::SliderBox>(*rig.panel, "Master 1 Maximizer Loudness");
+    FaderMouse{loudness}.turnWheel(1);
+    rig.deliverChanges();
+    CHECK(rig.changes().contains("master.effect.1.maximizer.loudness"));
+    CHECK(rig.changes().size() == 1);
+    CHECK(compare.getToggleState());
 }

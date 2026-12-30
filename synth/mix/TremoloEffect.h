@@ -7,6 +7,7 @@
 #include "synth/mix/TrackBuffers.h"
 
 #include <array>
+#include <cstdint>
 #include <optional>
 #include <span>
 
@@ -68,6 +69,9 @@ public:
     /// Whether the next sound begins a new wave, if the song still stands still then.
     bool isAtRest() const { return quietFrames == framesUntilRest; }
 
+    /// Current active step index (0..patternLength-1) while Steps is on and playing, or -1 when inactive/at rest.
+    std::int32_t activeStep() const { return activeStepNow; }
+
 private:
     static constexpr int mostAtOnce = 32;
 
@@ -128,6 +132,8 @@ private:
 
     TremoloGains gains;
     bool jumps = true; ///< Nobody hears it now, so the next frame has its gains at once.
+    std::int32_t activeStepNow = -1;
+    bool wasInSong = false;
 };
 
 } // namespace iconsequence

@@ -31,6 +31,7 @@ struct SoundNow {
     double sampleRate = 48000; // Of the sound device, because very high tones sound a little different with each.
     float needle = -100;       // How loud a reverb or an amp is, in dB. This is below each dial, so the needle rests.
     float heldBack = 0;        // How much a maximizer takes away from the peaks, in dB.
+    float lufs = lufsSilent;   // 3-second short-term LUFS of a maximizer, or lufsSilent when silent.
     double swum = 0;           // For how many seconds the fish have swum.
     int stereoLevel = 10;      // How much of the sound a pumper lets through, in tenths.
     std::optional<int> halfSteps = {}; // How far the song has come in its pattern. Empty for a picture that rests.
@@ -47,6 +48,7 @@ struct SoundNow {
     EqBandReactions eqReactions = {};  // How far each band of an EQ reacts to its Threshold, 0 to 1.
     std::optional<EchoLights> echoes = {}; // Of a delay. Empty at rest, when all of them shine.
     BumperGlow bumpers = {};               // Of a distortion pedal in Shoot mode: red, blue, yellow.
+    std::optional<int> tremoloStep = {};   // Active step (0..15) of a tremolo in Steps mode. Empty at rest.
     grid::Pixels pixels = {};          // How the pedal lies on those of the monitor.
 };
 
@@ -140,7 +142,8 @@ struct PedalDesign {
     bool hasTitleInMiddle = false;    // Of both its places together. Without it, the title begins at the left.
     std::vector<Slider> sliders = {}; // One for each row of settings in effectKinds().
     std::vector<Button> buttons = {}; // One for each button there.
-    std::optional<Button> solo = {};  // Live-only Solo key of an EQ.
+    std::optional<Button> solo = {};    // Live-only Solo key of an EQ.
+    std::optional<Button> compare = {}; // Live-only Compare key of a maximizer.
     std::function<std::unique_ptr<PedalParts>()> makeParts = {}; // What a pedal has instead of sliders.
 
     // What shows the settings, such as a small screen. It draws only in here.
@@ -153,6 +156,10 @@ struct PedalDesign {
     // Something small beside the screen that moves with the sound. It draws only in here.
     juce::Rectangle<int> frog = {};
     std::function<void(juce::Graphics&, const SoundNow&)> paintFrog = {};
+
+    // A second readout screen on a pedal (such as the LUFS display of a maximizer). It draws only in here.
+    juce::Rectangle<int> readout = {};
+    std::function<void(juce::Graphics&, const Effect&, const SoundNow&)> paintReadout = {};
 
     // For the large view of its effect, if there is one. A press on the glass opens and closes it, and this is the edge
     // of the glass. A hatch with the word Edit does the same. Without a hatch, the keyboard has the glass. On an EQ, it

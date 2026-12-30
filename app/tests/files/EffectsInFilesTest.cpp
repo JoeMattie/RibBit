@@ -369,7 +369,12 @@ TEST_CASE(
     rig.set("Track 1 send to FX 2", 100);
     rig.set("FX 2 Tube drive Drive", 100);
     rig.set("FX 2 Tube drive Tone", 80);
+    rig.set("FX 2 Tube drive Clean bass", 9); // 150 Hz.
+    find<juce::Button>(rig.page(), "FX 2 Tube drive Tape").onClick();
+    rig.settle();
     rig.set("FX 2 Tube drive Volume", -12);
+    CHECK(std::get<TubeDrive>(rig.app.editor.song().effects[1]).cleanBass == TubeDriveBass{150});
+    CHECK(std::get<TubeDrive>(rig.app.editor.song().effects[1]).mode == TubeDrive::Mode::tape);
     rig.press(rig.page(), "Mixer");
     rig.exportTo(rig.wav);
     CHECK(bytesOf(rig.wav) != bytesOf(without.wav));
@@ -429,6 +434,19 @@ TEST_CASE("a track that goes through a fuzz sounds other in the exported file, a
     unused.exportTo(unused.wav); // The effect is there, but no track goes through it.
     CHECK(bytesOf(unused.wav) == bytesOf(without.wav));
 
+    Mixed base{oneShortNote()};
+    REQUIRE(base.app.workspace.change(setEffect(1, Fuzz{})));
+    base.settle();
+    base.press(base.page(), "Mixer");
+    base.set("Track 1 send to FX 2", 100);
+    base.set("FX 2 Fuzz Drive", 100);
+    base.set("FX 2 Fuzz Fuzz", 80);
+    base.set("FX 2 Fuzz Tone", 90);
+    base.set("FX 2 Fuzz Volume", -12);
+    base.press(base.page(), "Mixer");
+    base.exportTo(base.wav);
+    CHECK(bytesOf(base.wav) != bytesOf(without.wav));
+
     Mixed rig{oneShortNote()};
     REQUIRE(rig.app.workspace.change(setEffect(1, Fuzz{})));
     rig.settle();
@@ -436,11 +454,14 @@ TEST_CASE("a track that goes through a fuzz sounds other in the exported file, a
     rig.set("Track 1 send to FX 2", 100);
     rig.set("FX 2 Fuzz Drive", 100);
     rig.set("FX 2 Fuzz Fuzz", 80);
+    rig.set("FX 2 Fuzz Octave", 80);
     rig.set("FX 2 Fuzz Tone", 90);
+    rig.set("FX 2 Fuzz Starve", 75);
     rig.set("FX 2 Fuzz Volume", -12);
     rig.press(rig.page(), "Mixer");
     rig.exportTo(rig.wav);
     CHECK(bytesOf(rig.wav) != bytesOf(without.wav));
+    CHECK(bytesOf(rig.wav) != bytesOf(base.wav));
 
     Mixed later{savedAndOpened(rig.app.editor.song())};
     later.exportTo(later.wav);

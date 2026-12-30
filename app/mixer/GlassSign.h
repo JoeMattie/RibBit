@@ -22,8 +22,7 @@ public:
         float glowAtEdge = 0.31f;
     };
 
-    static const Palette& redFx();     // Red studio glass for FX slots (same in every skin).
-    static const Palette& boneWhite(); // Black unlit / warm bone-white backlit studio glass for MUTE and SOLO.
+    static const Palette& redFx(); // Red studio glass for FX slots (same in every skin).
 
     explicit GlassSign(const Palette& paletteToUse = redFx()) : palette(paletteToUse) {}
 

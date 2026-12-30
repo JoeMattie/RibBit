@@ -76,7 +76,7 @@ TEST_CASE("the mixer shows what a selected note changes, and the song again when
 {
     SelectedMixer rig;
     CHECK(rig.fader("Track 3").volume().value() == 40);
-    CHECK(rig.number("Track 3").getText() == "40%");
+    CHECK(rig.number("Track 3").getText() == "40");
     CHECK(rig.fader("Track 4").volume().value() == startVolume);
     CHECK(rig.fader("Master").volume().value() == 60);
     CHECK(rig.button(1, "mute").getToggleState());

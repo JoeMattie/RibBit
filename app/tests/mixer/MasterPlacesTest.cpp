@@ -189,6 +189,10 @@ TEST_CASE("the name of each place and of its effect has room on the pedal or box
         const auto pedal = mixer::pedalOf(kind);
         if (pedal != nullptr && pedal->hatch)
             CHECK_FALSE(pedal->hatch->face.intersects(letters));
+        if (pedal != nullptr && pedal->compare)
+            CHECK_FALSE(pedal->compare->field.intersects(letters));
+        if (pedal != nullptr && !pedal->readout.isEmpty())
+            CHECK_FALSE(pedal->readout.intersects(letters));
         // Whether the shortest kind fits beside the longest name is up to the font.
         const bool mayHaveNoRoom = juce::String{kind.name} == "EQ" && onPedal == "13-16 FX 4";
         CHECK((mayHaveNoRoom || title.nameOfKind.isNotEmpty()));
@@ -564,7 +568,7 @@ TEST_CASE("a Maximizer is in the list of Master, and not in that of FX 1 to 8, w
     CHECK(text("Release") == "10 ms");
 }
 
-TEST_CASE("a Tube drive can stand on Master, and its whole name has room beside that of the place")
+TEST_CASE("a Tube drive can stand on Master, and Master 4 Drive has room on its pedal")
 {
     MasterRig rig;
     rig.choose("Tube drive", 4);
@@ -575,7 +579,7 @@ TEST_CASE("a Tube drive can stand on Master, and its whole name has room beside 
 
     const auto design = mixer::hotRodDrive();
     const auto widthOf = juce::GlyphArrangement::getStringWidth;
-    const auto name = widthOf(look::font::heading(), "Master 4"), kind = widthOf(look::font::label(), "Tube drive");
+    const auto name = widthOf(look::font::heading(), "Master 4"), kind = widthOf(look::font::label(), "Drive");
     constexpr float between = 6;
     CHECK(name + between + kind <= static_cast<float>(design->place.getWidth() + design->kind.getWidth()));
 }
@@ -598,9 +602,14 @@ TEST_CASE("a Fuzz can stand on Master, and Master 4 Fuzz has room on its pedal")
     MasterRig rig;
     rig.choose("Fuzz", 4);
     rig.setting(4, "Fuzz Fuzz").setValue(75, juce::sendNotificationSync);
+    rig.setting(4, "Fuzz Octave").setValue(60, juce::sendNotificationSync);
+    rig.setting(4, "Fuzz Starve").setValue(45, juce::sendNotificationSync);
     rig.settle();
-    CHECK(rig.effect(4) == Effect{Fuzz{.fuzz = FuzzAmount{75}}});
+    CHECK(rig.effect(4) ==
+          Effect{Fuzz{.fuzz = FuzzAmount{75}, .octave = FuzzOctave{60}, .starve = FuzzStarve{45}}});
     CHECK(placeInStrip(rig, "Show Master 4 16-Bit Master (Fuzz)").isVisible());
+    for (const char* name : {"Octave", "Starve"})
+        CHECK(rig.setting(4, juce::String{"Fuzz "} + name).getTooltip().isNotEmpty());
 
     const auto design = mixer::consoleFuzz();
     const auto widthOf = juce::GlyphArrangement::getStringWidth;

@@ -116,6 +116,7 @@ TEST_CASE("the changes of an automation note in words")
     CHECK(linesOf({{"effect.6.gate.hold_ms", 120.0}}) == "FX 6 Gate, Hold = 120 ms");
     CHECK(linesOf({{"effect.7.tube_drive.drive", 75.0}}) == "FX 7 Tube drive, Drive = 75%");
     CHECK(linesOf({{"effect.7.tube_drive.clean_bass", 150.0}}) == "FX 7 Tube drive, Clean bass = 150 Hz");
+    CHECK(linesOf({{"effect.7.tube_drive.clean_bass", 123.0}}) == "FX 7 Tube drive, Clean bass = 123 Hz");
     CHECK(linesOf({{"effect.7.tube_drive.clean_bass", 0.0}}) == "FX 7 Tube drive, Clean bass = Off");
     CHECK(shortTextOf({{"effect.7.tube_drive.clean_bass", 150.0}}) == "Bass");
     CHECK(linesOf({{"effect.7.tube_drive.mode", std::string("tube")}}) == "FX 7 Tube drive, Mode = Tube");

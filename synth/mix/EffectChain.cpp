@@ -153,6 +153,13 @@ void EffectChain::letThrough(StereoBlock sound,
                 : nullptr;
             onScreen.bumperHits->show(onScreenNumber, dist != nullptr ? dist->totalBumperHits() : 0);
         }
+        if (onScreen.tremoloSteps != nullptr) {
+            const auto* tremolo = std::get_if<HeardTremolo>(&wanted[number]);
+            const std::int32_t step = tremolo != nullptr && tremolo->isOn && tremolo->useSteps
+                ? place.passage.tremolo.activeStep()
+                : tremoloStepInactive;
+            onScreen.tremoloSteps->show(onScreenNumber, step);
+        }
         follow(place, wanted[number]);
         if (looksForPlayed && makesEchoes(wanted[number])) {
             std::ranges::fill(playedHere, 0.0f);
