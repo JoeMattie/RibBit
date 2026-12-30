@@ -171,7 +171,10 @@ Effect anyEffect(Dice& dice)
             .autoGain = dice.oneIn(2),
             .isOn = dice.oneIn(2)};
     if (dice.oneIn(3))
-        return TubeDrive{.drive = TubeDriveAmount{dice.between(0, 100)}, .isOn = dice.oneIn(2)};
+        return TubeDrive{.drive = TubeDriveAmount{dice.between(0, 100)},
+            .isOn = dice.oneIn(2),
+            .cleanBass = dice.oneIn(2) ? std::optional(TubeDriveBass{dice.between(60, 500)}) : std::nullopt,
+            .mode = static_cast<TubeDrive::Mode>(dice.between(0, TubeDrive::modeCount - 1))};
     if (dice.oneIn(3))
         return Amp{.gain = AmpGain{dice.between(0, 100)},
             .model = static_cast<Amp::Model>(dice.between(0, Amp::modelCount - 1)),

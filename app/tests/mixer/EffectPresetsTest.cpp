@@ -240,6 +240,24 @@ TEST_CASE("a preset of a compressor leaves the track that it listens to alone, b
     CHECK(rig.preset() == names[1] + " (changed)");
 }
 
+TEST_CASE("a preset of a tube drive owns Clean bass and Mode")
+{
+    PresetPage rig;
+    const auto names = namesFor(TubeDrive{});
+    auto chosen = std::get<TubeDrive>(defaultPreset(TubeDrive{}, names[0]).settings);
+    rig.putEffect(6, chosen);
+    CHECK(rig.preset() == names[0]);
+
+    chosen.cleanBass = TubeDriveBass{150};
+    rig.putEffect(6, chosen);
+    CHECK(rig.preset() == names[0] + " (changed)");
+
+    chosen = std::get<TubeDrive>(defaultPreset(TubeDrive{}, names[0]).settings);
+    chosen.mode = TubeDrive::Mode::tape;
+    rig.putEffect(6, chosen);
+    CHECK(rig.preset() == names[0] + " (changed)");
+}
+
 TEST_CASE("a preset of a pumper leaves the track that it listens to alone, but Bass only belongs to it")
 {
     PresetPage rig;

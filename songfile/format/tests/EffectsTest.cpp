@@ -436,6 +436,15 @@ TEST_CASE("an effect gets a newer number only for what older apps do not know of
     check(TrackFilter{.sidechain = Sidechain{1}}, filterFollowVersion, true);
     check(TubeDrive{.volume = TubeDriveVolume{25}}, louderTubeDriveVersion, true);
     check(TubeDrive{.volume = TubeDriveVolume{24}}, louderTubeDriveVersion, false);
+    CHECK(tubeDriveModesVersion == 31);
+    CHECK(songFile.version >= tubeDriveModesVersion);
+    check(TubeDrive{.cleanBass = TubeDriveBass{60}}, tubeDriveModesVersion, true);
+    check(TubeDrive{.cleanBass = TubeDriveBass{500}}, tubeDriveModesVersion, true);
+    check(TubeDrive{.mode = TubeDrive::Mode::tape}, tubeDriveModesVersion, true);
+    check(TubeDrive{.mode = TubeDrive::Mode::transistor}, tubeDriveModesVersion, true);
+    check(TubeDrive{.isOn = false, .cleanBass = TubeDriveBass{150}, .mode = TubeDrive::Mode::tape},
+        tubeDriveModesVersion, true);
+    check(TubeDrive{.volume = TubeDriveVolume{25}}, tubeDriveModesVersion, false);
     check(Compressor{.mix = CompressorMix{99}}, sidechainVersion, true);
     check(Compressor{.sidechain = CompressorSidechain{1}}, sidechainVersion, true);
     check(Compressor{.gain = CompressorGain{1}}, sidechainVersion, false);
@@ -1619,6 +1628,34 @@ TEST_CASE("the settings of a tube drive that another program has written wrong a
     check("\"volume\": -4.5", "\"volume\": 1e300", "volume",
         [](TubeDrive& drive) { drive.volume = TubeDriveVolume{48}; });
     check("\"on\": false", "\"on\": \"no\"", "on", [](TubeDrive& drive) { drive.isOn = true; });
+    check("\"tone\": 34", "\"tone\": 34, \"clean_bass\": 10", "clean_bass",
+        [](TubeDrive& drive) { drive.cleanBass = TubeDriveBass{60}; });
+    check("\"tone\": 34", "\"tone\": 34, \"clean_bass\": 900", "clean_bass",
+        [](TubeDrive& drive) { drive.cleanBass = TubeDriveBass{500}; });
+    check("\"tone\": 34", "\"tone\": 34, \"clean_bass\": \"low\"", "clean_bass", [](TubeDrive&) {});
+    check("\"tone\": 34", "\"tone\": 34, \"mode\": \"fuzz\"", "mode", [](TubeDrive&) {});
+}
+
+TEST_CASE("a tube drive without Clean bass and in Tube mode writes no new fields and stays at its older version")
+{
+    Song song = opened(test::sampleSong()).song;
+    song.effects[2] = TubeDrive{.drive = TubeDriveAmount{65}, .tone = TubeDriveTone{40}};
+    const std::string plain = textOfSong(song);
+    CHECK(has(plain, numbered(tubeDriveVersion) + ","));
+    CHECK_FALSE(has(plain, "clean_bass"));
+    CHECK_FALSE(has(plain, "\"mode\""));
+
+    song.effects[2] = TubeDrive{.drive = TubeDriveAmount{65},
+        .tone = TubeDriveTone{40},
+        .cleanBass = TubeDriveBass{150},
+        .mode = TubeDrive::Mode::transistor};
+    const std::string upgraded = textOfSong(song);
+    CHECK(has(upgraded, numbered(tubeDriveModesVersion) + ","));
+    CHECK(has(upgraded, "\"clean_bass\": 150"));
+    CHECK(has(upgraded, "\"mode\": \"transistor\""));
+    const OpenedSong again = opened(upgraded);
+    CHECK_FALSE(again.report.keepOriginal());
+    CHECK(again.song == song);
 }
 
 TEST_CASE("a song with an amp opens, and is written back as it is")

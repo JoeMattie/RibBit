@@ -82,6 +82,7 @@ constexpr std::array<std::string_view, 4> slopes{"12", "24", "36", "48"}; // As 
 constexpr std::array<std::string_view, 3> bandParts{"stereo", "middle", "sides"}; // As in EqBand::Part.
 constexpr std::array<std::string_view, Amp::modelCount> ampModels{
     "british_crunch", "acoustic", "metal", "bass", "tiny_radio", "american_clean", "american_tweed", "british_chime"}; // As in Amp::Model.
+constexpr std::array<std::string_view, TubeDrive::modeCount> tubeDriveModes{"tube", "tape", "transistor"}; // As in TubeDrive::Mode.
 
 template <const auto& words>
 constexpr int lastOf = static_cast<int>(words.size()) - 1;
@@ -150,6 +151,29 @@ constexpr EffectControl bassCutOfCompressor{"compressor",
     false,
     false,
     CompressorBassCut::lowest};
+
+/// In hertz. 0 is Off, as for Bass cut of the compressor.
+constexpr EffectControl cleanBassOfTubeDrive{"tube_drive",
+    "clean_bass",
+    0,
+    TubeDriveBass::highest,
+    SlideBy::octaves,
+    tubeDriveModesVersion,
+    [](const Effect& effect) -> std::optional<int> {
+        const auto* drive = std::get_if<TubeDrive>(&effect);
+        if (drive == nullptr)
+            return std::nullopt;
+        return drive->cleanBass ? drive->cleanBass->value() : 0;
+    },
+    [](Effect& effect, int hertz) {
+        if (auto* drive = std::get_if<TubeDrive>(&effect))
+            drive->cleanBass = hertz > 0 ? std::optional(TubeDriveBass::clamped(hertz)) : std::nullopt;
+    },
+    1,
+    {},
+    false,
+    false,
+    TubeDriveBass::lowest};
 
 /// In hertz. 0 is Off, as for Bass only of the pumper.
 constexpr EffectControl cleanBassOfCrusher{"crusher",
@@ -322,7 +346,9 @@ constexpr std::array all{
     choice<&TubeDrive::isOn, offAndOn>("tube_drive", "on", tubeDriveVersion),
     control<&TubeDrive::drive>("tube_drive", "drive", SlideBy::even, 1, tubeDriveVersion),
     control<&TubeDrive::tone>("tube_drive", "tone", SlideBy::even, 1, tubeDriveVersion),
+    cleanBassOfTubeDrive,
     control<&TubeDrive::volume>("tube_drive", "volume", SlideBy::even, 2, tubeDriveVersion),
+    choice<&TubeDrive::mode, tubeDriveModes>("tube_drive", "mode", tubeDriveModesVersion),
     control<&TubeDrive::mix>("tube_drive", "mix", SlideBy::even, 1, effectMixVersion),
     choice<&Pumper::isOn, offAndOn>("pumper", "on", pumperVersion),
     ofPumper<&Pumper::depth>("depth", SlideBy::even),

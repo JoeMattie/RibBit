@@ -16,6 +16,7 @@
 #include "songfile/format/SongText.h"
 #include "songfile/format/SoundReader.h"
 #include "songfile/format/SoundText.h"
+#include "songfile/format/TubeDriveNames.h"
 
 #include <algorithm>
 #include <array>
@@ -669,13 +670,20 @@ void SongReader::readEqBand(EqBand& band, std::size_t number, const std::string&
 
 TubeDrive SongReader::readTubeDrive(const std::string& part, JsonValue source)
 {
+    using Mode = TubeDrive::Mode;
     TubeDrive drive;
     if (!source.exists())
         return drive;
-    FieldReader fields(source, {"drive", "tone", "volume", "mix"});
+    FieldReader fields(source, {"drive", "tone", "clean_bass", "volume", "mode", "mix"});
     drive.drive = fields.bounded("drive", drive.drive);
     drive.tone = fields.bounded("tone", drive.tone);
+    if (const auto hertz = fields.has("clean_bass") // A file leaves it out when it is off.
+            ? fields.nearest("clean_bass", TubeDriveBass::lowest, TubeDriveBass::highest)
+            : std::nullopt)
+        drive.cleanBass = TubeDriveBass{*hertz};
     drive.volume = readParts(fields, "volume", drive.volume, 2);
+    if (fields.has("mode"))
+        drive.mode = readChoice(fields, "mode", {Mode::tube, Mode::tape, Mode::transistor}, drive.mode);
     if (fields.has("mix"))
         drive.mix = fields.bounded("mix", drive.mix);
     notes.add(part, fields);

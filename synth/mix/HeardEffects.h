@@ -121,7 +121,9 @@ struct HeardCompressor {
 struct HeardTubeDrive {
     HeardValue drive;  ///< In percent, and the tone too.
     HeardValue tone;
+    HeardValue cleanBass{0}; ///< In hertz. 0 is off.
     HeardValue volume; ///< In decibels.
+    TubeDrive::Mode mode = TubeDrive::Mode::tube;
     bool isOn = true;
     HeardValue mix{100};
 

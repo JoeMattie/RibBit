@@ -32,7 +32,7 @@ std::vector<Effect> oneOfEach()
         eq,
         Compressor{.ratio = CompressorRatio{11}, .mix = CompressorMix{35}, .bassCut = CompressorBassCut{120},
             .autoGain = true},
-        TubeDrive{.volume = TubeDriveVolume{-3}},
+        TubeDrive{.volume = TubeDriveVolume{-3}, .cleanBass = TubeDriveBass{150}, .mode = TubeDrive::Mode::tape},
         Pumper{.steps = PumperSteps{2}},
         Gate{.hold = GateHold{140}, .range = GateRange{12}},
         Tremolo{.depth = TremoloDepth{85}},

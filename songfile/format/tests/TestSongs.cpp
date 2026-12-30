@@ -296,7 +296,11 @@ void fillAtRandom(Dice& dice, std::span<Effect> effects)
             effect = TubeDrive{.drive = TubeDriveAmount(dice.from(TubeDriveAmount::lowest, TubeDriveAmount::highest)),
                 .tone = TubeDriveTone(dice.from(TubeDriveTone::lowest, TubeDriveTone::highest)),
                 .volume = TubeDriveVolume(dice.from(TubeDriveVolume::lowest, TubeDriveVolume::highest)),
-                .isOn = dice.oneIn(2)};
+                .isOn = dice.oneIn(2),
+                .cleanBass = dice.oneIn(2)
+                    ? std::optional(TubeDriveBass(dice.from(TubeDriveBass::lowest, TubeDriveBass::highest)))
+                    : std::nullopt,
+                .mode = static_cast<TubeDrive::Mode>(dice.from(0, TubeDrive::modeCount - 1))};
         else if (dice.oneIn(2))
             effect = Amp{.gain = AmpGain(dice.from(AmpGain::lowest, AmpGain::highest)),
                 .bass = AmpBass(dice.from(AmpBass::lowest, AmpBass::highest)),
