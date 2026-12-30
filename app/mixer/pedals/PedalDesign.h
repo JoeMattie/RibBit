@@ -2,6 +2,7 @@
 
 #include "PedalPicture.h"
 #include "ViewsOfPumper.h"
+#include "../BumperLights.h"
 #include "../FallingBars.h"
 #include "../HeardRound.h"
 #include "../HeardTones.h"
@@ -45,6 +46,7 @@ struct SoundNow {
     bool hasOpenMouth = false;         // The frog of an EQ.
     EqBandReactions eqReactions = {};  // How far each band of an EQ reacts to its Threshold, 0 to 1.
     std::optional<EchoLights> echoes = {}; // Of a delay. Empty at rest, when all of them shine.
+    BumperGlow bumpers = {};               // Of a distortion pedal in Shoot mode: red, blue, yellow.
     grid::Pixels pixels = {};          // How the pedal lies on those of the monitor.
 };
 

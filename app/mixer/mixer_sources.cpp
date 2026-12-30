@@ -1,4 +1,5 @@
 // Every .cpp in this folder is listed here and nowhere else.
+#include "BumperLights.cpp"
 #include "CompressorPicture.cpp"
 #include "CompressorView.cpp"
 #include "CutoutDeck.cpp"
@@ -96,3 +97,4 @@
 #include "pedals/StereoReadout.cpp"
 #include "pedals/TheBlack.cpp"
 #include "pedals/ToadFilter.cpp"
+#include "pedals/WizardDistortion.cpp"
