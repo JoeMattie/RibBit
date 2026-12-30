@@ -140,7 +140,7 @@ private:
 
     void runCore(std::span<Lanes> moments, std::span<const DistortionKnobs> knobs, const DistortionRates& rates);
     void runToneStack(std::span<Lanes> sound, std::span<const DistortionKnobs> knobs, const DistortionRates& rates);
-    void forget(std::size_t lane);
+    void forget(std::size_t lane, const DistortionKnobs& knobs);
 
     LaneRests rests;
     HigherRate higherRate;

@@ -23,9 +23,12 @@ float smoothstep(float x)
     return t * t * (3.0f - 2.0f * t);
 }
 
-float strictBound(float x, float limit)
+/// Leaves everything below the safety ceiling exactly as it is, so clean unity and normal Volume boosts stay linear.
+float safetyBound(float x, float limit)
 {
-    return x / (1.0f + std::abs(x) / limit);
+    if (std::isnan(x))
+        return 0.0f;
+    return std::clamp(x, -limit, limit);
 }
 
 ToneCoeffs makeBell(double hz, double db, double q, double sr)
@@ -176,7 +179,7 @@ void Distortions::letThrough(Stretch& stretch, std::span<const DistortionKnobs> 
         std::array<Lanes, mostFrames> room;
         const std::size_t frames = rests.listen(std::span(stretch.sounds).subspan(start, knobs.size() - start),
             std::span(stretch.inside).subspan(start, knobs.size() - start), room, rates.framesOfRest,
-            [this](std::size_t lane) { forget(lane); });
+            [this, &knobs, start](std::size_t lane) { forget(lane, knobs[start]); });
         const std::span<const Lanes> heard = std::span(room).first(frames);
         const std::span<const DistortionKnobs> partKnobs = knobs.subspan(start, frames);
         std::array<Lanes, mostFrames> throughRoom;
@@ -269,7 +272,7 @@ void Distortions::runToneStack(
                 s[l] += k.dirtBlend * (tamed[l] - s[l]);
         }
         for (std::size_t l = 0; l < laneCount; ++l)
-            s[l] = strictBound(s[l] * k.outGain, safetyCeiling);
+            s[l] = safetyBound(s[l] * k.outGain, safetyCeiling);
         sound[frame] = s;
     }
 
@@ -280,7 +283,7 @@ void Distortions::runToneStack(
     fizzFilter = fizz;
 }
 
-void Distortions::forget(std::size_t lane)
+void Distortions::forget(std::size_t lane, const DistortionKnobs& knobs)
 {
     higherRate.forget(lane);
     for (Lanes& slot : dryDelay)
@@ -289,7 +292,7 @@ void Distortions::forget(std::size_t lane)
     core.pre[lane] = 0;
     core.couple[lane] = 0;
     core.mid[lane] = 0;
-    core.stage1.startAt(lane, 0);
+    core.stage1.startAt(lane, knobs.firstBias);
     core.stage2.forget(lane);
     bassFilter.forget(lane);
     trebleFilter.forget(lane);
@@ -303,7 +306,7 @@ void Distortions::reset()
     rests = {};
     dryIndex = 0;
     for (std::size_t lane = 0; lane < laneCount; ++lane)
-        forget(lane);
+        forget(lane, DistortionKnobs{});
 }
 
 bool Distortions::isSilent(const DistortionRates& rates) const
