@@ -91,6 +91,43 @@ TEST_CASE("the place in the song says which step comes next, and when none does"
     CHECK(sequencer.placeSince(song, 0).nextStep == 5);
 }
 
+TEST_CASE("the place in the song says where its pattern begins and that of the next step, also in a part of a song")
+{
+    Song song = songWithFourPatterns();
+    song.shuffle = Shuffle{37};
+    slotIn(song, 0, {0, 7}) = PatternBreak{}; // An odd number of steps, so the shuffle makes the pattern longer.
+    song.order = inFirstRow({patternWithNumber(0), patternWithNumber(1), patternWithNumber(0)});
+    const PatternStart second{7, 7 * ticksPerStep + 37};
+    const PatternStart third{39, 39 * ticksPerStep + 37};
+    const PatternStart end{46, 46 * ticksPerStep + 2 * 37};
+    const std::vector<PatternStart> starts = startsOfPatterns(song);
+    CHECK(starts == std::vector{PatternStart{}, second, third, end});
+
+    Sequencer sequencer(sampleRate);
+    const auto placeAt = [&](const PlayPosition& from) {
+        sequencer.play(from);
+        return sequencer.placeSince(song, playSlice(sequencer, song, 64), starts);
+    };
+    const auto check = [](const PlaceInPattern& place, const PatternStart& start, const PatternStart& next) {
+        CHECK(place.start == start);
+        CHECK(place.nextStart == next);
+    };
+    check(placeAt({1, 3}), second, second);
+    check(placeAt({1, 31}), second, third);
+    check(placeAt({2, 6}), third, {}); // The song begins again.
+    sequencer.setOptions({.loopPattern = true});
+    check(placeAt({1, 31}), second, second);
+    sequencer.jumpTo({2, 1});
+    check(sequencer.placeSince(song, 0, starts), second, third);
+    sequencer.setDirection(PlayDirection::backwards);
+    sequencer.setOptions({});
+    check(placeAt({2, 0}), third, second);
+
+    const std::vector<Column> before(song.order.begin(), song.order.begin() + 2);
+    song.order.erase(song.order.begin(), song.order.begin() + 2);
+    CHECK(startsOfPatterns(song, before) == std::vector{third, end});
+}
+
 TEST_CASE("the place in the song tells a step that simply follows from a jump to the same number")
 {
     const Song song = shortSong();

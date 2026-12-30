@@ -2,6 +2,7 @@
 #include "../synth/ToText.h"
 #include "core/edit/EffectGoalCommands.h"
 #include "core/edit/MoveEffect.h"
+#include "synth/engine/SongAutomation.h"
 
 #include "EffectNames.h"
 #include "StepOfSong.h"
@@ -36,6 +37,12 @@ ControlName ofTrack(int track, std::string setting)
 ControlName ofEffect(int place, const EffectControl& control)
 {
     return ControlName::ofEffect(place, control.kind, control.setting);
+}
+
+const EffectControl& freezeControl()
+{
+    static const auto& control = *mixer::controlOf(Reverb{}, "freeze");
+    return control;
 }
 
 ControlValue switched(bool isOn)
@@ -141,7 +148,7 @@ MixerPanel::MixerPanel(AppContext& contextToUse, mixer::ShelfPositions& position
     };
     effectBar.onPreset = [this] { showPresets(!presets.isVisible()); };
     effectBar.goalButton().beforeChoice = [this] { showSong(); };
-    effectBar.goalButton().onChoose = [this](int place, const EffectGoal& goal) { send(place, goal); };
+    effectBar.goalButton().onChoose = [this](int place, const auto& goal) { chooseWay(place, goal); };
     effectBar.onStepPreset = [this](int direction) { stepPreset(direction); };
     addChildComponent(presets);
     presets.onChange = [this] { presetHasChanged(); };
@@ -179,6 +186,7 @@ MixerPanel::~MixerPanel()
     context.engine.watchLoudnessIn(false);
     context.engine.watchIntoDelays(false);
     context.engine.watchRounds(false);
+    context.engine.watchCutoffs(false);
     context.sound.removeChangeListener(this);
     context.workspace.removeListener(this);
     context.songChanges.removeChangeListener(this);
@@ -238,8 +246,7 @@ void MixerPanel::connectButton(int place, const mixer::ButtonOfSetting& each)
         const auto* control = controlOf(place, setting);
         if (control == nullptr)
             return {};
-        const bool isLit = mixer::isLit(setting, effectIn(context.workspace.songOnControls(), place));
-        return placeOf(ofEffect(place, *control), isLit);
+        return placeOf(ofEffect(place, *control), mixer::isLit(setting, shownAt(place)));
     };
     button.keepStill = [this, place, &setting]() -> HeardControls::Token {
         const auto* control = controlOf(place, setting);
@@ -577,7 +584,7 @@ void MixerPanel::connect(mixer::PointsOfEffect& points, int place)
         heldAtPoint.clear();
         letGo();
         if (hidesTheSong)
-            showEffects(context.workspace.songOnControls());
+            showEffects();
     };
     points.onTakeOutOfNote = [this, place](const Settings& ofPoint) {
         std::vector<ControlName> names;
@@ -645,7 +652,7 @@ void MixerPanel::movePoint(mixer::PointsOfEffect& points, int place, const mixer
     if (turned == &points.picture()) // Until the wheel has rested, as in move().
         handOnTurned = std::move(still);
     showOnShelf(mixer::EffectShelf::ChangedBy::hand);
-    showEffects(context.workspace.songOnControls()); // Also ends the drag when the note has no room for it.
+    showEffects(); // Also ends the drag when the note has no room for it.
 }
 
 void MixerPanel::putBack(Held& held)
@@ -665,7 +672,7 @@ void MixerPanel::takePointBack()
             putBack(held);
     heldAtPoint.clear(); // So that the point shows what the song has.
     showOnShelf(mixer::EffectShelf::ChangedBy::hand);
-    showEffects(context.workspace.songOnControls());
+    showEffects();
 }
 
 /// Undo can put another effect there, or none.
@@ -756,11 +763,11 @@ void MixerPanel::putIntoColumn(int place, const Effect& effect)
         cards[place]->grabKeyboardFocus();
 }
 
-void MixerPanel::send(int place, const EffectGoal& goal)
+void MixerPanel::chooseWay(int place, const std::optional<EffectGoal>& goal)
 {
     // While a finger holds the grid, a second one must not change the song.
     if (!context.workspace.isGridHeld() && !context.workspace.refusesWhileArmed())
-        context.workspace.change(setEffectGoal(place, goal));
+        context.workspace.change(goal ? setEffectGoal(place, *goal) : putOnInsert(place));
     showSong();
 }
 
@@ -890,9 +897,45 @@ const EffectControl* MixerPanel::controlOf(int place, const mixer::EffectButton&
 void MixerPanel::press(int place, const mixer::EffectButton& button)
 {
     if (const auto* control = controlOf(place, button)) { // Another effect can have come a moment ago.
-        const bool wasLit = mixer::isLit(button, effectIn(context.workspace.songOnControls(), place));
-        press(ofEffect(place, *control), control->stored(button.choice.value_or(wasLit ? 0 : 1)));
+        const bool wasLit = mixer::isLit(button, shownAt(place));
+        const auto name = ofEffect(place, *control);
+        if (control == &freezeControl() && !context.workspace.noteFor(name))
+            return pressFreeze(place, !wasLit);
+        press(name, control->stored(button.choice.value_or(wasLit ? 0 : 1)));
     }
+}
+
+/// The key lights up or goes out as soon as the sound has done it.
+void MixerPanel::pressFreeze(int place, bool isOn)
+{
+    if (!context.workspace.isGridHeld()) // As in the other press().
+        context.engine.setFreeze(place, isOn);
+    touch(place);
+}
+
+/// No song keeps whether a reverb holds its sound. A hand, an automation note and Stop switch it, so only the sound
+/// itself knows it, also while the song stands still. A note on the controls shows what is in it.
+bool MixerPanel::isFrozen(int place) const
+{
+    if (!context.workspace.noteFor(ofEffect(place, freezeControl())))
+        return context.engine.heardValues().at(automated::freezeOf(place)).value_or(0) > 0;
+    const auto* reverb = std::get_if<Reverb>(&effectIn(context.workspace.songOnControls(), place));
+    return reverb != nullptr && reverb->isFrozen;
+}
+
+Effect MixerPanel::shownAt(int place) const
+{
+    Effect effect = effectIn(context.workspace.songOnControls(), place);
+    if (auto* reverb = std::get_if<Reverb>(&effect))
+        reverb->isFrozen = isFrozen(place);
+    return effect;
+}
+
+void MixerPanel::followFreezes()
+{
+    for (int place = 0; place < cards.size(); ++place)
+        if (cards[place]->hasOcean() && cards[place]->isFrozen() != isFrozen(place))
+            return showEffects();
 }
 
 void MixerPanel::grab()
@@ -934,15 +977,21 @@ void MixerPanel::heardControlsMoved()
 {
     const auto& song = context.workspace.songOnControls();
     board.show(song);
-    showEffects(song);
+    showEffects();
 }
 
-void MixerPanel::showEffects(const Song& song)
+/// As they are on the controls.
+void MixerPanel::showEffects()
 {
+    const auto& song = context.workspace.songOnControls();
+    for (int place = 0; place < effectPlaceCount; ++place)
+        cards[place]->explainWith(mixer::whatTracksDoIn(song, place));
     for (int place = 0; place < cards.size(); ++place)
-        cards[place]->show(asInHand(cards[place]->points(), effectIn(song, place)));
-    if (open && mixer::kindOf(effectIn(song, open->place)) == &open->kind)
-        open->view.show(asInHand(open->view, effectIn(song, open->place)));
+        cards[place]->show(asInHand(cards[place]->points(), shownAt(place)));
+    if (!open)
+        return;
+    if (const Effect effect = shownAt(open->place); mixer::kindOf(effect) == &open->kind)
+        open->view.show(asInHand(open->view, effect));
 }
 
 /// The song can have got another value back than automation had made of it.
@@ -989,6 +1038,7 @@ void MixerPanel::showSong()
         echoes.forget();
         for (auto& round : rounds)
             round.clear();
+        cutoffs.clear();
         tones.rest();
     }
     stopDragOfAnother();
@@ -996,7 +1046,7 @@ void MixerPanel::showSong()
     closeLargeViewUnlessItFits(context.editor.song());
     board.findUsedPlaces(context.editor.song());
     board.show(song);
-    showEffects(song);
+    showEffects();
     if (isOtherSong)
         showRack(chosenRacks[shownSong]);
     else
@@ -1010,6 +1060,7 @@ void MixerPanel::showSong()
 void MixerPanel::moveWithSound()
 {
     const auto now = clock();
+    followFreezes();
     if (meters.update(context.engine.takeLevels(), now, context.heard.delaySeconds()))
         board.showMeters(meters.places());
     followSquash(now);
@@ -1019,6 +1070,7 @@ void MixerPanel::moveWithSound()
     followHits(now);
     followEchoes(now);
     followRounds(now);
+    followCutoffs(now);
     tones.update(now, showsLessMovement());
     if (open)
         open->view.moveWithSound();
@@ -1203,6 +1255,26 @@ void MixerPanel::followRounds(LiveEngine::Clock::time_point now)
         cards[place]->showRound(rounds[number].picture(showsPlace));
         cards[place]->flash(rounds[number].lightOfHit(now));
     }
+}
+
+// The curve on the pedal of a filter and the one in its large view swing together. They rest with less movement.
+void MixerPanel::followCutoffs(LiveEngine::Clock::time_point now)
+{
+    cutoffs.update(context.engine.cutoffsNow(), now, context.heard.delaySeconds());
+    const bool canMove = !showsLessMovement() && isMakingSound(context.engine, now);
+    const auto step = mixer::secondsOfStep(context);
+    const auto& song = context.workspace.songOnControls();
+    bool isAnySwinging = false;
+    for (int place = 0; place < cards.size(); ++place) {
+        const auto* filter = std::get_if<TrackFilter>(&effectIn(song, place));
+        const bool isSwinging = canMove && filter != nullptr && mixer::swings(*filter, step);
+        isAnySwinging = isAnySwinging || isSwinging;
+        const auto cutoff = isSwinging ? cutoffs.inPlace(static_cast<size_t>(place)) : std::nullopt;
+        cards[place]->showCutoff(cutoff);
+        if (open && open->place == place)
+            open->view.showCutoff(cutoff);
+    }
+    context.engine.watchCutoffs(isAnySwinging);
 }
 
 // One choice for all of them, and only on this computer.

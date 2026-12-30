@@ -71,9 +71,12 @@ private:
     juce::Rectangle<int> nameBesidePicture() const;
     std::optional<Rack> rackAt(juce::Point<int>);
     void drawOutline(juce::Graphics&, int row) const;
+    void drawDecks(juce::Graphics&) const;
     void paintLightOf(PlacesOfChain&, juce::Graphics&);
+    void paintSwitchLightOf(SwitchedStrip&, juce::Graphics&);
     void placeHeadings();
 
+    GlassSign switchGlass{GlassSign::boneWhite()}; // Shared by all MUTE and SOLO studio-glass switches.
     juce::OwnedArray<TrackStrip> tracks;
     juce::OwnedArray<GroupStrip> groups;
     std::map<Rack, NameLink> headings;

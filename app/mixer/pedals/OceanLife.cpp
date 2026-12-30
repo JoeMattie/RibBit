@@ -5,11 +5,11 @@
 namespace iconsequence::mixer {
 
 namespace {
-constexpr double secondsAround = 14;
+constexpr double secondsAround = 17.5;
 
 // The sea is wider than the window, so that a school has left it before it comes in again at the other side.
-constexpr float seaWidth = 2240, besideWindow = 220;
-const auto onPedal = juce::AffineTransform::scale(382.0f / 1800).translated(56, 6);
+constexpr float windowWidth = 2365, besideWindow = 220, seaWidth = windowWidth + 2 * besideWindow;
+const auto onPedal = juce::AffineTransform::scale(502 / windowWidth).translated(56, 6);
 
 // A wave that ends as it began when `turns` is a whole number for each time around.
 float wave(double turns, float phase = 0)
@@ -29,7 +29,7 @@ struct School {
     juce::Range<float> sizes;
     juce::Point<float> start;
     int direction;      // 1 swims to the right, and -1 to the left.
-    double timesAround; // In 14 seconds.
+    double timesAround; // In that many seconds.
     double beats;       // Of the tail, in the same time.
     float rise;
     juce::Colour colour;
@@ -93,7 +93,7 @@ void addSchool(juce::Path& path, const School& school, const Shoal& shoal, doubl
 // It swims to the left, and its wings beat slowly.
 juce::Path mantaAt(double around)
 {
-    const float beat = wave(7 * around);
+    const float beat = wave(9 * around);
     const float span = 1 - 0.26f * std::max(0.0f, beat), lift = 13 * beat;
     juce::Path manta, tail, thinTail;
     manta.startNewSubPath(-7, -20);
@@ -120,7 +120,7 @@ juce::Path mantaAt(double around)
 
 struct Bubble {
     float x, start, size, phase;
-    int timesUp; // In 14 seconds.
+    int timesUp; // While a school swims around once.
 };
 
 std::vector<Bubble> bubbles()
@@ -131,7 +131,7 @@ std::vector<Bubble> bubbles()
     };
     juce::Random random{11};
     std::vector<Bubble> all;
-    for (const auto& spring : {Spring{520, 8}, Spring{980, 7}, Spring{1475, 9}, Spring{210, 4}})
+    for (const auto& spring : {Spring{520, 8}, Spring{980, 7}, Spring{1475, 9}, Spring{210, 4}, Spring{2060, 7}})
         for (int made = 0; made < spring.count; ++made) {
             const auto x = spring.x + 16 * aboutZero(random), start = random.nextFloat();
             const auto size = 5 + 9 * random.nextFloat(), phase = 6 * random.nextFloat();
@@ -159,9 +159,9 @@ void drawBubble(juce::Graphics& g, const Bubble& bubble, double around)
 
 void drawOceanLife(juce::Graphics& g, const juce::Path& water, double seconds)
 {
-    static const School farAway{30, {95, 26}, {6, 8.5f}, {300, 118}, -1, 0.5, 17, 0, juce::Colour{0xbf0a547c}};
-    static const School closer{26, {105, 40}, {10.5f, 15.5f}, {760, 180}, 1, 1, 42, 18, juce::Colour{0xf2032e50}};
-    static const School closest{9, {75, 26}, {15, 19}, {1750, 262}, 1, 1, 34, 10, juce::Colour{0xf2021832}};
+    static const School farAway{30, {95, 26}, {6, 8.5f}, {300, 118}, -1, 0.5, 21, 0, juce::Colour{0xbf0a547c}};
+    static const School closer{26, {105, 40}, {10.5f, 15.5f}, {760, 180}, 1, 1, 53, 18, juce::Colour{0xf2032e50}};
+    static const School closest{9, {75, 26}, {15, 19}, {1750, 262}, 1, 1, 43, 10, juce::Colour{0xf2021832}};
     static const auto farFish = gather(farAway, 5), closerFish = gather(closer, 6), closestFish = gather(closest, 7);
     static const auto allBubbles = bubbles();
 

@@ -13,9 +13,9 @@ std::unique_ptr<juce::AccessibilityHandler> SilentSign::createAccessibilityHandl
     return std::make_unique<juce::AccessibilityHandler>(*this, juce::AccessibilityRole::image);
 }
 
-TrackStrip::TrackStrip(int number)
+TrackStrip::TrackStrip(int number, GlassSign& switchGlass)
     : SwitchedStrip(juce::String(number), "Track " + juce::String(number), TrackSettings{}.volume, "this track",
-                    "tracks on solo")
+                    "tracks on solo", switchGlass, VolumeFader::Appearance::darkDeck)
 {
     addSends();
     addChildComponent(silentSign);
@@ -34,8 +34,8 @@ void TrackStrip::addSends()
 
 void TrackStrip::explainSend(int place)
 {
-    const auto* kind = shownKinds[static_cast<size_t>(place)];
-    const juce::String note{kind == nullptr ? "" : kind->note};
+    const auto [kind, whatTracksDo] = shownEffects[static_cast<size_t>(place)];
+    const juce::String note{whatTracksDo};
     sends[place]->setEnabled(kind != nullptr);
     sends[place]->explain(tooltipAt(place, kind,
                                     sends[place]->getTitle() + ", from 0 to 100%. " +
@@ -57,12 +57,12 @@ void TrackStrip::show(const TrackSettings& settings, const juce::String& whySile
     silentSign.setVisible(whySilent.isNotEmpty());
 }
 
-void TrackStrip::showEffects(const EffectPlaces& effects)
+void TrackStrip::showEffects(const Song& song)
 {
     for (int place = 0; place < sends.size(); ++place) {
         const auto index = static_cast<size_t>(place);
-        const auto* kind = kindOf(effects[index]);
-        if (std::exchange(shownKinds[index], kind) != kind)
+        const Shown now{kindOf(song.effects[index]), whatTracksDoIn(song, place)};
+        if (std::exchange(shownEffects[index], now) != now)
             explainSend(place);
     }
 }

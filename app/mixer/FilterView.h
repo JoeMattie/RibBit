@@ -20,6 +20,7 @@ public:
     void show(const Effect&) override;
     void forgetInput() override;
     void moveWithSound() override;
+    void showCutoff(std::optional<Cutoff> cutoff) override { curve.showCutoff(cutoff); }
 
 private:
     TonesOnScreen tones;

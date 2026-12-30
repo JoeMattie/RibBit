@@ -24,6 +24,9 @@ public:
     // Before that: the share that Duck takes away from a delay at this moment.
     virtual void showHeldBack(float, LiveEngine::Clock::time_point) {}
 
+    // For a filter: where its cutoff is while it swings, as on its pedal. Empty while it stands still.
+    virtual void showCutoff(std::optional<Cutoff>) {}
+
     // For an effect with several bands. The pedal and the picture always show the same one.
     virtual void chooseBand(int) {}
 };

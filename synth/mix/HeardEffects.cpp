@@ -40,8 +40,8 @@ void writeTo(Value& setting, HeardValue value)
 {
     if constexpr (std::is_same_v<Value, HeardValue>)
         setting = {value.now / partsInOne, value.slides};
-    else if constexpr (std::is_same_v<Value, StepLength>)
-        setting = StepLength::at(static_cast<int>(value.now));
+    else if constexpr (requires { Value::at(0); }) // A time in steps, by its place in the list.
+        setting = Value::at(static_cast<int>(value.now));
     else // A switch, a choice or the number of a track.
         setting = static_cast<Value>(static_cast<int>(value.now));
 }
@@ -78,12 +78,23 @@ constexpr std::array<void (*)(HeardEffect&, HeardValue), effectControlCount> wri
     write<&HeardReverb::gapSync>,
     write<&HeardReverb::lowCut>,
     write<&HeardReverb::highCut>,
+    write<&HeardReverb::shimmer>,
+    write<&HeardReverb::duck>,
     write<&HeardReverb::volume>,
+    write<&HeardReverb::isFrozen>,
     write<&HeardFilter::isOn>,
     write<&HeardFilter::type>,
+    write<&HeardFilter::slope>,
     write<&HeardFilter::cutoff>,
     write<&HeardFilter::resonance>,
     write<&HeardFilter::gain, 2>,
+    write<&HeardFilter::wobble>,
+    write<&HeardFilter::shape>,
+    write<&HeardFilter::steps>,
+    write<&HeardFilter::speed, 100>,
+    write<&HeardFilter::sync>,
+    write<&HeardFilter::follow>,
+    write<&HeardFilter::sidechain>,
     write<&HeardEq::isOn>,
     writeToBand<0, &HeardEqBand::type>,
     writeToBand<0, &HeardEqBand::frequency>,
@@ -154,6 +165,8 @@ constexpr std::array<void (*)(HeardEffect&, HeardValue), effectControlCount> wri
     write<&HeardGate::attack>,
     write<&HeardGate::hold>,
     write<&HeardGate::release>,
+    write<&HeardGate::range>,
+    write<&HeardGate::sidechain>,
     write<&HeardTremolo::isOn>,
     write<&HeardTremolo::steps>,
     write<&HeardTremolo::speed, 10>,
@@ -165,6 +178,7 @@ constexpr std::array<void (*)(HeardEffect&, HeardValue), effectControlCount> wri
     write<&HeardAmp::gain>,
     write<&HeardAmp::bass>,
     write<&HeardAmp::mid>,
+    write<&HeardAmp::sweetSpot>,
     write<&HeardAmp::treble>,
     write<&HeardAmp::volume, 2>,
     write<&HeardFuzz::isOn>,
@@ -172,18 +186,32 @@ constexpr std::array<void (*)(HeardEffect&, HeardValue), effectControlCount> wri
     write<&HeardFuzz::fuzz>,
     write<&HeardFuzz::tone>,
     write<&HeardFuzz::volume, 2>,
+    write<&HeardCrusher::isOn>,
+    write<&HeardCrusher::bits>,
+    write<&HeardCrusher::rate>,
+    write<&HeardCrusher::jitter>,
+    write<&HeardCrusher::tone>,
+    write<&HeardCrusher::cleanBass>,
+    write<&HeardCrusher::volume, 2>,
     write<&HeardMaximizer::isOn>,
     write<&HeardMaximizer::loudness, 2>,
     write<&HeardMaximizer::ceiling, 2>,
     write<&HeardMaximizer::release>,
 };
+static_assert(writers.back() != nullptr, "There is not one for each setting.");
 
-void takeWayIn(HeardEffect& effect, const HeardEffect& from)
+void switchAs(const HeardEffect& from, HeardEffect& effect)
 {
-    if (auto* delay = std::get_if<HeardDelay>(&effect))
-        delay->isOn = isSwitchedOn(from);
-    else if (auto* reverb = std::get_if<HeardReverb>(&effect))
-        reverb->isOn = isSwitchedOn(from);
+    std::visit(
+        [&]<typename Kind>([[maybe_unused]] Kind& kind) {
+            if constexpr (!std::is_same_v<Kind, NoEffect>)
+                kind.isOn = isSwitchedOn(from);
+        },
+        effect);
+    if (auto* reverb = std::get_if<HeardReverb>(&effect)) {
+        const auto* before = std::get_if<HeardReverb>(&from);
+        reverb->isFrozen = before != nullptr && before->isFrozen;
+    }
 }
 
 } // namespace
@@ -230,7 +258,9 @@ HeardReverb asHeard(const Reverb& reverb)
         .highCut = valueOf(reverb.highCut),
         .volume = valueOf(reverb.volume),
         .duck = valueOf(reverb.duck),
-        .isOn = reverb.isOn};
+        .shimmer = valueOf(reverb.shimmer),
+        .isOn = reverb.isOn,
+        .isFrozen = reverb.isFrozen};
 }
 
 HeardFilter asHeard(const TrackFilter& filter)
@@ -239,6 +269,14 @@ HeardFilter asHeard(const TrackFilter& filter)
         .cutoff = valueOf(filter.cutoff),
         .resonance = valueOf(filter.resonance),
         .gain = halvesOf(filter.gain),
+        .slope = filter.slope,
+        .wobble = valueOf(filter.wobble),
+        .shape = filter.shape,
+        .sync = filter.sync,
+        .steps = filter.steps,
+        .speed = {static_cast<float>(filter.speed.value()) / 100},
+        .follow = valueOf(filter.follow),
+        .sidechain = filter.sidechain,
         .isOn = filter.isOn};
 }
 
@@ -302,6 +340,7 @@ HeardAmp asHeard(const Amp& amp)
         .treble = valueOf(amp.treble),
         .volume = halvesOf(amp.volume),
         .sweetSpot = valueOf(amp.sweetSpot),
+        .model = amp.model,
         .isOn = amp.isOn};
 }
 
@@ -312,6 +351,17 @@ HeardFuzz asHeard(const Fuzz& fuzz)
         .tone = valueOf(fuzz.tone),
         .volume = halvesOf(fuzz.volume),
         .isOn = fuzz.isOn};
+}
+
+HeardCrusher asHeard(const Crusher& crusher)
+{
+    return {.bits = valueOf(crusher.bits),
+        .rate = valueOf(crusher.rate),
+        .jitter = valueOf(crusher.jitter),
+        .tone = valueOf(crusher.tone),
+        .cleanBass = crusher.cleanBass ? valueOf(*crusher.cleanBass) : HeardValue{0},
+        .volume = halvesOf(crusher.volume),
+        .isOn = crusher.isOn};
 }
 
 HeardMaximizer asHeard(const Maximizer& maximizer)
@@ -328,6 +378,8 @@ HeardGate asHeard(const Gate& gate)
         .attack = valueOf(gate.attack),
         .hold = valueOf(gate.hold),
         .release = valueOf(gate.release),
+        .range = valueOf(gate.range),
+        .sidechain = gate.sidechain,
         .isOn = gate.isOn};
 }
 
@@ -344,18 +396,21 @@ HeardTremolo asHeard(const Tremolo& tremolo)
 
 void takeWaysIn(HeardRack& rack, const HeardRack& from)
 {
+    rack.mutedGroups = from.mutedGroups;
     for (std::size_t place = 0; place < rack.effects.size(); ++place) {
-        takeWayIn(rack.effects[place], from.effects[place]);
-        if (takesSends(rack.effects[place]))
-            for (std::size_t track = 0; track < rack.sends.size(); ++track)
-                rack.sends[track][place] = from.sends[track][place];
+        if (!isOnSend(rack, place) && !makesEchoes(rack.effects[place]))
+            continue;
+        switchAs(from.effects[place], rack.effects[place]);
+        for (std::size_t track = 0; track < rack.sends.size(); ++track)
+            rack.sends[track][place] = from.sends[track][place];
     }
 }
 
 void takeWaysIn(std::span<HeardEffect> chain, HeardChain from)
 {
     for (std::size_t place = 0; place < chain.size(); ++place)
-        takeWayIn(chain[place], from[place]);
+        if (makesEchoes(chain[place]))
+            switchAs(from[place], chain[place]);
 }
 
 void takeWaysIn(HeardGroups& groups, const HeardGroups& from)
@@ -371,6 +426,8 @@ HeardRack rackOf(const Song& song)
     for (std::size_t track = 0; track < rack.sends.size(); ++track)
         std::ranges::transform(song.tracks[track].sends, rack.sends[track].begin(), valueOf<Volume>);
     rack.goals = song.effectGoals;
+    rack.turnedAround = song.effectsTurnedAround;
+    std::ranges::transform(song.trackGroups, rack.mutedGroups.begin(), &TrackGroupSettings::mute);
     return rack;
 }
 

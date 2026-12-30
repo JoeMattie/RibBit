@@ -57,7 +57,8 @@ struct Groups {
             right.resize(left.size());
             const StereoBlock mix{std::span(left).subspan(before), std::span(right).subspan(before)};
             const std::size_t memory = allocationsOnThisThread();
-            effects.letThrough(tracks, wanted, stepFrames, std::nullopt);
+            effects.begin(tracks, wanted, false);
+            effects.letThrough(wanted, stepFrames, std::nullopt);
             if (!effects.isInUse())
                 for (const StereoBlock& track : tracks)
                     add(mix, track);
@@ -96,7 +97,8 @@ TEST_CASE("an effect that comes to four tracks while they sound fades in as on M
 {
     const std::vector<Effect> kinds{Delay{.left = EchoSteps{1}, .right = EchoSteps{1}}, Reverb{},
         TrackFilter{.cutoff = Cutoff{300}}, Eq{}, Compressor{.threshold = CompressorThreshold{-36}},
-        TubeDrive{.drive = TubeDriveAmount{70}}, Pumper{}, Gate{}, Tremolo{}, Amp{}, Fuzz{}, Maximizer{}};
+        TubeDrive{.drive = TubeDriveAmount{70}}, Pumper{}, Gate{}, Tremolo{}, Amp{}, Fuzz{}, Crusher{},
+        Maximizer{}};
     REQUIRE(kinds.size() == std::variant_size_v<Effect> - 1);
     for (const Effect& kind : kinds) {
         CAPTURE(kind.index());
@@ -119,7 +121,7 @@ TEST_CASE("an effect that comes to four tracks while they sound fades in as on M
         }
         CHECK(furthest < 2 * rounding);
         CHECK(groups.effects.isInUse());
-        groups.effects.startAfresh(false);
+        groups.effects.startAfresh({});
         CHECK(groups.effects.isInUse()); // The groups still wait in there.
     }
 }

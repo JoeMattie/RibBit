@@ -214,9 +214,16 @@ TEST_CASE("Escape brings back a setting of an effect exactly, also from between 
                                 CompressorRelease{678}, CompressorGain{15},     CompressorMix{43},
                                 CompressorSidechain{5}};
     const TubeDrive drive{TubeDriveAmount{23}, TubeDriveTone{34}, TubeDriveVolume{-5}};
-    const Amp amp{AmpGain{23}, AmpBass{34}, AmpMid{45}, AmpTreble{56}, AmpVolume{-5}};
+    const Amp amp{AmpGain{23}, AmpBass{34}, AmpMid{45}, AmpTreble{56}, AmpVolume{-5}, AmpSweetSpot{1234}};
     const Fuzz fuzz{FuzzDrive{23}, FuzzAmount{34}, FuzzTone{45}, FuzzVolume{-5}};
-    const Gate gate{GateThreshold{-23}, GateAttack{43}, GateHold{123}, GateRelease{678}};
+    const Crusher crusher{.bits = CrusherBits{6},
+                          .rate = CrusherRate{7777},
+                          .jitter = CrusherJitter{23},
+                          .tone = CrusherTone{34},
+                          .cleanBass = CrusherBass{123},
+                          .volume = CrusherVolume{-5}};
+    const Gate gate{
+        GateThreshold{-23}, GateAttack{43}, GateHold{123}, GateRelease{678}, GateRange{34}, Sidechain{5}};
     const Tremolo tremolo{.sync = false, // Two boxes are called Speed, and the rig finds the one in hertz.
                           .speed = TremoloSpeed{65},
                           .depth = TremoloDepth{23},
@@ -242,16 +249,25 @@ TEST_CASE("Escape brings back a setting of an effect exactly, also from between 
         {"FX 4 Amp Gain", amp},
         {"FX 4 Amp Bass", amp},
         {"FX 4 Amp Mid", amp},
+        {"FX 4 Amp Sweet spot", amp},
         {"FX 4 Amp Treble", amp},
         {"FX 4 Amp Volume", amp},
         {"FX 4 Fuzz Drive", fuzz},
         {"FX 4 Fuzz Fuzz", fuzz},
         {"FX 4 Fuzz Tone", fuzz},
         {"FX 4 Fuzz Volume", fuzz},
+        {"FX 4 Crusher Bits", crusher},
+        {"FX 4 Crusher Rate", crusher},
+        {"FX 4 Crusher Jitter", crusher},
+        {"FX 4 Crusher Tone", crusher},
+        {"FX 4 Crusher Clean bass", crusher},
+        {"FX 4 Crusher Volume", crusher},
         {"FX 4 Gate Threshold", gate},
         {"FX 4 Gate Attack", gate},
         {"FX 4 Gate Hold", gate},
         {"FX 4 Gate Release", gate},
+        {"FX 4 Gate Range", gate},
+        {"FX 4 Gate Sidechain", gate},
         {"FX 4 Tremolo Speed", tremolo},
         {"FX 4 Tremolo Depth", tremolo},
         {"FX 4 Tremolo Shape", tremolo},

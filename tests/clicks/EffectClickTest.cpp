@@ -194,6 +194,21 @@ TEST_CASE("nothing that happens to a delay clicks, at once or in its echoes")
         }
 }
 
+TEST_CASE("with Ping-pong, Repeats that jumps up from 0% does not click in the next echo on the other side")
+{
+    Delay delay = usual;
+    delay.repeats = Repeats{0};
+    delay.pingPong = true;
+    Song song = songWithEchoes();
+    song.effects[0] = delay;
+    delay.repeats = Repeats{60};
+    const Change more = edit([=](Song& changed) { changed.effects[0] = delay; });
+    for (const int pitch : {60, 108}) {
+        CAPTURE(pitch);
+        CHECK(worstClick(song, more, pitch) < limit);
+    }
+}
+
 TEST_CASE("Tape that comes on or goes off does not click, at once or in the echoes")
 {
     // For as long as it is on, it rounds loud peaks. That gives a loud and very high note overtones above 8 kHz, which
@@ -254,6 +269,17 @@ TEST_CASE("nothing that happens to a reverb clicks, at once or while it rings")
              tape.recordSeconds(stepSeconds);
              turn([](Reverb&) {})(tape);
          }},
+        {"held", [](Tape& tape) { tape.player.add(SetFreeze{0, true}); }},
+        {"held and let go", [](Tape& tape) {
+             tape.player.add(SetFreeze{0, true});
+             tape.recordSeconds(stepSeconds);
+             tape.player.add(SetFreeze{0, false});
+         }},
+        {"held and Stop", [](Tape& tape) {
+             tape.player.add(SetFreeze{0, true});
+             tape.recordSeconds(stepSeconds);
+             tape.player.stop();
+         }},
         {"taken out", edit([](Song& edited) { edited.effects[0] = NoEffect{}; })},
         {"off", turn([](Reverb& reverb) { reverb.isOn = false; })},
         {"off and on", [&](Tape& tape) {
@@ -282,6 +308,20 @@ TEST_CASE("nothing that happens to a reverb clicks, at once or while it rings")
             CAPTURE(pitch);
             CHECK(worstClick(song, each.change, pitch) < limit);
         }
+}
+
+TEST_CASE("Shimmer does not click when it comes or goes")
+{
+    constexpr Reverb without{.length = ReverbLength{1500}, .highCut = HighCut{HighCut::highest}};
+    Reverb bright = without;
+    bright.shimmer = ShimmerAmount{100};
+    for (const auto& [before, after] : {std::pair{without, bright}, std::pair{bright, without}}) {
+        CAPTURE(after.shimmer.value());
+        Song song = songWithEchoes();
+        song.effects[0] = before;
+        const Change change = edit([reverb = after](Song& edited) { edited.effects[0] = reverb; });
+        CHECK(worstClick(song, change, 60) < limit); // The octave of a high note would count as a click itself.
+    }
 }
 
 TEST_CASE("nothing clicks when a reverb that rings goes somewhere else, at once or in the echoes of it")
@@ -319,6 +359,18 @@ TEST_CASE("nothing clicks when a reverb that rings goes somewhere else, at once 
              tape.recordSeconds(0.007);
              edit([](Song& edited) { edited.effectGoals = {ToEffect{1}}; })(tape);
          }},
+        {"to its own four tracks", goes(0, ToGroup{0})},
+        {"to four other tracks", goes(0, ToGroup{2})},
+        {"the delay to its own four tracks", goes(1, ToGroup{0})},
+        {"to four tracks and back", [&](Tape& tape) {
+             goes(0, ToGroup{0})(tape);
+             tape.recordSeconds(0.007);
+             goes(0, ToEffect{1})(tape);
+         }},
+        {"to four tracks that are muted", edit([](Song& edited) {
+             edited.effectGoals[0] = ToGroup{2};
+             edited.trackGroups[2].mute = true;
+         })},
         {"the delay is off", edit([](Song& edited) { std::get<Delay>(edited.effects[1]).isOn = false; })},
         {"the delay is taken out", takenOut(1)},
         {"the reverb is taken out", takenOut(0)},
@@ -326,6 +378,152 @@ TEST_CASE("nothing clicks when a reverb that rings goes somewhere else, at once 
     };
     for (const Named& each : all)
         for (const int pitch : {60, 108}) {
+            CAPTURE(each.name);
+            CAPTURE(pitch);
+            CHECK(worstClick(song, each.change, pitch) < limit);
+        }
+}
+
+TEST_CASE("nothing clicks when a reverb rings in four tracks and it goes away, or they change")
+{
+    constexpr Reverb room{.length = ReverbLength{1500}, .highCut = HighCut{HighCut::highest}};
+    Song song = songWithEchoes();
+    song.effects = {room, usual, usual, room};
+    song.trackGroups[0].volume = Volume{70};
+    const auto toMaster = edit([](Song& edited) { edited.effectGoals = {}; });
+    const std::vector<Named> all{
+        {"nothing", [](Tape&) {}},
+        {"to Master", toMaster},
+        {"to Master and back", [&](Tape& tape) {
+             toMaster(tape);
+             tape.recordSeconds(0.007);
+             edit([](Song& edited) { edited.effectGoals = {ToGroup{0}, ToGroup{0}}; })(tape);
+         }},
+        {"to four others", edit([](Song& edited) { edited.effectGoals = {ToGroup{1}, ToGroup{2}}; })},
+        {"MUTE", edit([](Song& edited) { edited.trackGroups[0].mute = true; })},
+        {"their volume", edit([](Song& edited) { edited.trackGroups[0].volume = Volume{20}; })},
+        {"a filter there", edit([](Song& edited) { edited.trackGroups[0].effects[0] = TrackFilter{}; })},
+        {"the reverb is taken out", edit([](Song& edited) {
+             edited.effects[0] = NoEffect{};
+             edited.effectGoals[0] = ToMaster{};
+         })},
+        {"Stop", [](Tape& tape) { tape.player.stop(); }},
+        {"Play", [](Tape& tape) { tape.player.play(startOfSong(tape.song)); }},
+    };
+    song.effectGoals = {ToGroup{0}, ToGroup{0}};
+    for (const Named& each : all)
+        for (const int pitch : {60, 108}) {
+            CAPTURE(each.name);
+            CAPTURE(pitch);
+            CHECK(worstClick(song, each.change, pitch) < limit);
+        }
+}
+
+TEST_CASE("nothing clicks when an effect goes from Insert on Send, back, or becomes another one there")
+{
+    constexpr Reverb room{.length = ReverbLength{1500}, .highCut = HighCut{HighCut::highest}};
+    constexpr TrackFilter dark{.cutoff = Cutoff{900}, .resonance = Resonance{0}};
+    Song song = songWithEchoes();
+    song.effects = {room, dark, TubeDrive{.drive = TubeDriveAmount{0}}};
+    song.effectGoals[0] = ToEffect{1};
+    song.effectsTurnedAround[1] = true;
+    song.tracks[0].sends[1] = Volume{80};
+    const auto onInsert = edit([](Song& edited) {
+        edited.effectsTurnedAround = {};
+        edited.effectGoals = {};
+    });
+    const auto intoTubeDrive = edit([](Song& edited) {
+        edited.effectsTurnedAround[2] = true;
+        edited.effectGoals[1] = ToEffect{2};
+    });
+    const auto becomes = [](const Effect& effect, bool isTurnedAround) {
+        return edit([=](Song& edited) {
+            edited.effects[1] = effect;
+            edited.effectsTurnedAround[1] = isTurnedAround;
+            edited.effectGoals = {};
+        });
+    };
+    const std::vector<Named> all{
+        {"nothing", [](Tape&) {}},
+        {"on Insert", onInsert},
+        {"on Insert and back", [&](Tape& tape) {
+             const Song before = tape.song;
+             onInsert(tape);
+             tape.recordSeconds(0.007);
+             tape.change(before);
+         }},
+        {"into a tube drive that comes on Send", intoTubeDrive},
+        {"to its own four tracks", edit([](Song& edited) { edited.effectGoals[1] = ToGroup{0}; })},
+        {"off", edit([](Song& edited) { std::get<TrackFilter>(edited.effects[1]).isOn = false; })},
+        {"off and on", [](Tape& tape) {
+             const Song before = tape.song;
+             edit([](Song& edited) { std::get<TrackFilter>(edited.effects[1]).isOn = false; })(tape);
+             tape.recordSeconds(0.007);
+             tape.change(before);
+         }},
+        {"amount to 0", edit([](Song& edited) { edited.tracks[0].sends[1] = Volume{0}; })},
+        {"another kind on Send", becomes(Compressor{}, true)},
+        {"another kind on Insert", becomes(Compressor{}, false)},
+        {"a delay", becomes(usual, false)},
+        {"a reverb on Insert", becomes(room, true)},
+        {"taken out", becomes(NoEffect{}, false)},
+        {"Stop", [](Tape& tape) { tape.player.stop(); }},
+        {"Play", [](Tape& tape) { tape.player.play(startOfSong(tape.song)); }},
+        {"another song", [](Tape& tape) { tape.change(songWithEchoes()); }},
+    };
+    for (const Named& each : all)
+        for (const int pitch : {60, 96}) {
+            CAPTURE(each.name);
+            CAPTURE(pitch);
+            CHECK(worstClick(song, each.change, pitch) < limit);
+        }
+    // With Drive on, its own overtones stay below 8 kHz only on low notes, as in the tube drive test below.
+    song.effects[2] = TubeDrive{};
+    for (const int pitch : {36, 48}) {
+        CAPTURE(pitch);
+        CHECK(worstClick(song, intoTubeDrive, pitch) < limit);
+    }
+}
+
+TEST_CASE("nothing that happens to a delay and a reverb on Insert clicks, also in what comes after them")
+{
+    constexpr Reverb room{.length = ReverbLength{1500}, .highCut = HighCut{HighCut::highest}};
+    Song song = songWithEchoes();
+    song.effects = {usual, room, TrackFilter{.cutoff = Cutoff{2000}, .resonance = Resonance{0}}};
+    song.effectsTurnedAround = {true, true};
+    song.tracks[0].sends[1] = Volume{60};
+    song.tracks[0].sends[2] = Volume{100};
+    const auto onSend = edit([](Song& edited) { edited.effectsTurnedAround = {}; });
+    const std::vector<Named> all{
+        {"nothing", [](Tape&) {}},
+        {"on Send", onSend},
+        {"on Send and back", [&](Tape& tape) {
+             const Song before = tape.song;
+             onSend(tape);
+             tape.recordSeconds(0.007);
+             tape.change(before);
+         }},
+        {"off", edit([](Song& edited) { std::get<Delay>(edited.effects[0]).isOn = false; })},
+        {"off and on", [](Tape& tape) {
+             const Song before = tape.song;
+             edit([](Song& edited) { std::get<Reverb>(edited.effects[1]).isOn = false; })(tape);
+             tape.recordSeconds(0.007);
+             tape.change(before);
+         }},
+        {"amounts to 0", edit([](Song& edited) { edited.tracks[0].sends[0] = edited.tracks[0].sends[1] = Volume{0}; })},
+        {"another track", edit([](Song& edited) { edited.tracks[1].sends[0] = Volume{100}; })},
+        {"the two change places", edit([](Song& edited) { std::swap(edited.effects[0], edited.effects[1]); })},
+        {"taken out", edit([](Song& edited) {
+             edited.effects[0] = NoEffect{};
+             edited.effectsTurnedAround[0] = false;
+         })},
+        {"MUTE of their four tracks", edit([](Song& edited) { edited.trackGroups[0].mute = true; })},
+        {"Stop", [](Tape& tape) { tape.player.stop(); }},
+        {"Play", [](Tape& tape) { tape.player.play(startOfSong(tape.song)); }},
+        {"another song", [](Tape& tape) { tape.change(songWithEchoes()); }},
+    };
+    for (const Named& each : all)
+        for (const int pitch : {60, 96}) {
             CAPTURE(each.name);
             CAPTURE(pitch);
             CHECK(worstClick(song, each.change, pitch) < limit);
@@ -860,6 +1058,76 @@ TEST_CASE("nothing that happens to a tremolo clicks, and it does not click by it
     }
 }
 
+/// Fewer bits and a lower rate are heard above 8 kHz all the time. With these, hardly anything is, so a click stands
+/// out.
+TEST_CASE("nothing that happens to a crusher clicks")
+{
+    constexpr Crusher nearlyClean{.bits = CrusherBits{12}, .rate = CrusherRate{32000}};
+    bool isOnMaster = false;
+    SUBCASE("in the rack") {}
+    SUBCASE("on Master") { isOnMaster = true; }
+    const auto placeIn = [=](Song& song) -> Effect& { return isOnMaster ? song.masterEffects[1] : song.effects[1]; };
+    Song song = songWithEchoes();
+    placeIn(song) = nearlyClean;
+    song.tracks[0].sends[1] = Volume{100};
+    const auto put = [&](const Effect& effect) { return edit([=](Song& edited) { placeIn(edited) = effect; }); };
+    const auto turn = [&](const std::function<void(Crusher&)>& change) {
+        Crusher crusher = nearlyClean;
+        change(crusher);
+        return put(crusher);
+    };
+    const auto inTurn = [](const Change& first, double seconds, const Change& second) -> Change {
+        return [=](Tape& tape) {
+            first(tape);
+            tape.recordSeconds(seconds);
+            second(tape);
+        };
+    };
+    const Change off = turn([](Crusher& crusher) { crusher.isOn = false; });
+    const std::vector<Named> all{
+        {"nothing", [](Tape&) {}},
+        {"amount to 0", edit([](Song& edited) { edited.tracks[0].sends[1] = Volume{0}; })},
+        {"amount to 50", edit([](Song& edited) { edited.tracks[0].sends[1] = Volume{50}; })},
+        {"another one put in", edit([&](Song& edited) {
+             edited.effects[2] = nearlyClean;
+             edited.masterEffects[2] = nearlyClean;
+             edited.tracks[0].sends[2] = Volume{100};
+         })},
+        {"bits", turn([](Crusher& crusher) { crusher.bits = CrusherBits{11}; })},
+        {"rate", turn([](Crusher& crusher) { crusher.rate = CrusherRate{40000}; })},
+        {"nothing to crush any more", turn([](Crusher& crusher) {
+             crusher.bits = CrusherBits{CrusherBits::highest};
+             crusher.rate = CrusherRate{CrusherRate::highest};
+         })},
+        {"dark", turn([](Crusher& crusher) { crusher.tone = CrusherTone{0}; })},
+        {"bright", turn([](Crusher& crusher) { crusher.tone = CrusherTone{100}; })},
+        {"clean bass", turn([](Crusher& crusher) { crusher.cleanBass = CrusherBass{200}; })},
+        {"loud", turn([](Crusher& crusher) { crusher.volume = CrusherVolume{12}; })}, // The limiter leaves this alone.
+        {"quiet", turn([](Crusher& crusher) { crusher.volume = CrusherVolume{CrusherVolume::lowest}; })},
+        {"taken out", put(NoEffect{})},
+        {"off", off},
+        {"off and on", inTurn(off, 0.002, put(nearlyClean))},
+        {"off and on again later", inTurn(off, 0.05, put(nearlyClean))},
+        {"a filter instead", put(TrackFilter{.cutoff = Cutoff{400}})},
+        {"a delay instead", put(usual)},
+        {"Play", [](Tape& tape) { tape.player.play(startOfSong(tape.song)); }},
+        {"Stop", [](Tape& tape) { tape.player.stop(); }},
+        {"another song without a crusher", [](Tape& tape) {
+             Song other = songWithEchoes();
+             other.identity = Identity();
+             tape.change(other);
+         }},
+    };
+    for (const int pitch : {48, 60}) {
+        CAPTURE(pitch);
+        for (const Named& each : all) {
+            CAPTURE(each.name);
+            CHECK(worstClick(song, each.change, pitch) < limit);
+        }
+        CHECK(worstClick(songWithEchoes(), put(nearlyClean), pitch) < limit);
+    }
+}
+
 TEST_CASE("nothing that happens to a gate clicks, and it does not click by itself")
 {
     constexpr Gate quick{.threshold = GateThreshold{-12},
@@ -1219,6 +1487,12 @@ TEST_CASE("nothing that happens to a filter clicks")
         {"cutoff up", turn([](TrackFilter& filter) { filter.cutoff = Cutoff{Cutoff::highest}; })},
         {"cutoff down", turn([](TrackFilter& filter) { filter.cutoff = Cutoff{Cutoff::lowest}; })},
         {"resonance", turn([](TrackFilter& filter) { filter.resonance = Resonance{100}; })},
+        {"24 dB", turn([](TrackFilter& filter) { filter.slope = TrackFilter::Slope::of24; })},
+        {"24 dB and back", [&](Tape& tape) {
+             turn([](TrackFilter& filter) { filter.slope = TrackFilter::Slope::of24; })(tape);
+             tape.recordSeconds(stepSeconds);
+             turn([](TrackFilter&) {})(tape);
+         }},
         {"taken out", edit([](Song& edited) { edited.effects[1] = NoEffect{}; })},
         {"off and on", [&](Tape& tape) {
              turn([](TrackFilter& filter) { filter.isOn = false; })(tape);
@@ -1248,6 +1522,86 @@ TEST_CASE("nothing that happens to a filter clicks")
             CAPTURE(pitch);
             CHECK(worstClick(song, each.change, pitch) < limit);
         }
+}
+
+TEST_CASE("nothing that happens to a filter with Follow clicks, and it does not click by itself")
+{
+    constexpr TrackFilter wah{.cutoff = Cutoff{400}, .resonance = Resonance{50}, .follow = Follow{100}};
+    Song song = songWithEchoes();
+    song.effects[1] = wah;
+    song.tracks[0].sends[1] = Volume{100};
+    const auto turn = [&](const std::function<void(TrackFilter&)>& change) {
+        return edit([=](Song& edited) {
+            TrackFilter filter = wah;
+            change(filter);
+            edited.effects[1] = filter;
+        });
+    };
+    const std::vector<Named> all{
+        {"nothing", [](Tape&) {}},
+        {"it closes instead", turn([](TrackFilter& filter) { filter.follow = Follow{-100}; })},
+        {"no Follow", turn([](TrackFilter& filter) { filter.follow = Follow{0}; })},
+        {"a silent Sidechain", turn([](TrackFilter& filter) { filter.sidechain = Sidechain{9}; })},
+        {"Wobble", turn([](TrackFilter& filter) { filter.wobble = Wobble{100}; })},
+        {"24 dB", turn([](TrackFilter& filter) { filter.slope = TrackFilter::Slope::of24; })},
+        {"off", turn([](TrackFilter& filter) { filter.isOn = false; })},
+        {"Play again", [](Tape& tape) { tape.player.play(startOfSong(tape.song)); }},
+        {"Stop", [](Tape& tape) { tape.player.stop(); }},
+    };
+    for (const int pitch : {60, 108}) {
+        CAPTURE(pitch);
+        for (const Named& each : all) {
+            CAPTURE(each.name);
+            CHECK(worstClick(song, each.change, pitch, true) < limit);
+            CHECK(worstClick(song, each.change, pitch) < limit); // While the song stands still.
+        }
+    }
+}
+
+TEST_CASE("nothing that happens to a filter with Wobble clicks, and it does not click by itself")
+{
+    using Shape = TrackFilter::Shape;
+    constexpr TrackFilter strong{.wobble = Wobble{100}, .shape = Shape::square, .steps = WobbleSteps{1}};
+    Song song = songWithEchoes();
+    song.effects[1] = strong;
+    song.tracks[0].sends[1] = Volume{100};
+    const auto turn = [&](const std::function<void(TrackFilter&)>& change) {
+        return edit([=](Song& edited) {
+            TrackFilter filter = strong;
+            change(filter);
+            edited.effects[1] = filter;
+        });
+    };
+    const std::vector<Named> all{
+        {"nothing", [](Tape&) {}},
+        {"ramp", turn([](TrackFilter& filter) { filter.shape = Shape::ramp; })},
+        {"random", turn([](TrackFilter& filter) { filter.shape = Shape::random; })},
+        {"upside down", turn([](TrackFilter& filter) { filter.wobble = Wobble{-100}; })},
+        {"no Wobble", turn([](TrackFilter& filter) { filter.wobble = Wobble{0}; })},
+        {"a third of a step", turn([](TrackFilter& filter) { filter.steps = WobbleSteps{1, 3}; })},
+        {"without Sync", turn([](TrackFilter& filter) { filter.sync = false; })},
+        {"24 dB", turn([](TrackFilter& filter) { filter.slope = TrackFilter::Slope::of24; })},
+        {"cutoff up", turn([](TrackFilter& filter) { filter.cutoff = Cutoff{Cutoff::highest}; })},
+        {"tempo", edit([](Song& edited) { edited.tempo = Tempo{93}; })},
+        {"a jump in a long sweep, and the start of the song", [&](Tape& tape) {
+             turn([](TrackFilter& filter) {
+                 filter.shape = Shape::ramp;
+                 filter.steps = WobbleSteps{64};
+             })(tape);
+             tape.recordSeconds(stepSeconds);
+             tape.player.jumpTo({0, stepCount - 2});
+         }},
+        {"Play again", [](Tape& tape) { tape.player.play(startOfSong(tape.song)); }},
+        {"Stop", [](Tape& tape) { tape.player.stop(); }},
+    };
+    for (const int pitch : {60, 108}) {
+        CAPTURE(pitch);
+        for (const Named& each : all) {
+            CAPTURE(each.name);
+            CHECK(worstClick(song, each.change, pitch, true) < limit);
+            CHECK(worstClick(song, each.change, pitch) < limit); // While the song stands still.
+        }
+    }
 }
 
 TEST_CASE("nothing that happens to four tracks together clicks, whatever they go through")

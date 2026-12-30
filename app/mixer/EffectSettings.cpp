@@ -6,9 +6,11 @@
 #include "FilterView.h"
 #include "SentView.h"
 #include "WavePicture.h"
+#include "core/model/EffectGoals.h"
 #include "pedals/BoardEq.h"
 #include "pedals/ConsoleFuzz.h"
 #include "pedals/DinerTremolo.h"
+#include "pedals/EightBitHero.h"
 #include "pedals/GlassDelay.h"
 #include "pedals/GrandTouringAmp.h"
 #include "pedals/HotRodDrive.h"
@@ -58,6 +60,16 @@ juce::String tenthsOfHertz(int count)
     return (count % 10 == 0 ? juce::String(count / 10) : juce::String(count / 10.0, 1)) + " Hz";
 }
 
+juce::String hundredthsOfHertz(int count)
+{
+    return count % 10 == 0 ? tenthsOfHertz(count / 10) : juce::String(count / 100.0, 2) + " Hz";
+}
+
+juce::String trackOrOff(int number)
+{
+    return number == 0 ? juce::String{"Off"} : "Track " + juce::String(number);
+}
+
 juce::String tenthsOfSecond(int count)
 {
     return juce::String(count / 10.0, 1) + " s";
@@ -89,14 +101,15 @@ template <auto member>
 EffectSetting stepLength(const char* id, const char* name, const char* explanation)
 {
     using Kind = decltype(kindWith(member));
+    using Value = decltype(valueIn(member));
     return {id,
             name,
             explanation,
             0,
-            StepLength::count - 1,
+            Value::count - 1,
             [](const Effect& effect) { return (std::get<Kind>(effect).*member).place(); },
-            [](Effect& effect, int place) { std::get<Kind>(effect).*member = StepLength::at(place); },
-            [](int place) { return stepsText(StepLength::at(place)); }};
+            [](Effect& effect, int place) { std::get<Kind>(effect).*member = Value::at(place); },
+            [](int place) { return stepsText(Value::at(place)); }};
 }
 
 // A frequency goes from its lowest to its highest in notches that sound equally large.
@@ -125,6 +138,15 @@ struct Notches {
     static constexpr double range = static_cast<double>(Frequency::highest) / Frequency::lowest;
 };
 
+// The one with which the effect comes is a notch too, so that a hand finds back to it.
+template <auto member>
+int frequencyAt(int notch)
+{
+    constexpr auto usual = decltype(kindWith(member)){}.*member;
+    using Scale = Notches<decltype(valueIn(member))>;
+    return notch == Scale::of(usual) ? usual.value() : Scale::frequencyAt(notch);
+}
+
 template <auto member>
 EffectSetting frequency(const char* id, const char* name, const char* explanation)
 {
@@ -138,10 +160,41 @@ EffectSetting frequency(const char* id, const char* name, const char* explanatio
         0,
         Scale::highest(),
         [](const Effect& effect) { return Scale::of(std::get<Kind>(effect).*member); },
-        [](Effect& effect, int notch) { std::get<Kind>(effect).*member = Value{Scale::frequencyAt(notch)}; },
-        [](int notch) { return hertzText(Scale::frequencyAt(notch)); }};
+        [](Effect& effect, int notch) { std::get<Kind>(effect).*member = Value{frequencyAt<member>(notch)}; },
+        [](int notch) { return hertzText(frequencyAt<member>(notch)); }};
     // The point in the large view of a filter goes to every frequency.
     result.exactText = [](const Effect& effect) { return hertzText((std::get<Kind>(effect).*member).value()); };
+    return result;
+}
+
+// A frequency with Off below its lowest, for a member that is empty when it is off.
+template <auto member>
+EffectSetting frequencyOrOff(const char* id, const char* name, const char* explanation)
+{
+    using Kind = decltype(kindWith(member));
+    using Frequency = typename decltype(valueIn(member))::value_type;
+    using Scale = Notches<Frequency>;
+    EffectSetting result{
+        id,
+        name,
+        explanation,
+        0,
+        Scale::highest() + 1,
+        [](const Effect& effect) {
+            const auto& chosen = std::get<Kind>(effect).*member;
+            return chosen ? Scale::of(*chosen) + 1 : 0;
+        },
+        [](Effect& effect, int place) {
+            auto& chosen = std::get<Kind>(effect).*member;
+            chosen.reset();
+            if (place > 0)
+                chosen = Frequency{Scale::frequencyAt(place - 1)};
+        },
+        [](int place) { return place == 0 ? juce::String{"Off"} : hertzText(Scale::frequencyAt(place - 1)); }};
+    result.exactText = [](const Effect& effect) {
+        const auto& chosen = std::get<Kind>(effect).*member;
+        return chosen ? hertzText(chosen->value()) : juce::String{"Off"};
+    };
     return result;
 }
 
@@ -275,7 +328,10 @@ EffectRow reverbGap()
     inSteps.isShown = [](const Effect& effect) { return std::get<Reverb>(effect).gapSync; };
     const EffectButton sync{"gap_sync", "Sync", "Gap sync",
                             "On, Gap is in steps and follows the tempo. Off, it is in milliseconds."};
-    return {{inTime, inSteps}, {sync}};
+    const EffectButton freeze{"freeze", "Freeze", "Freeze",
+                              "On, the reverb holds what sounds in it now and takes nothing new in. It goes off at "
+                              "Stop, and the song does not keep it. An automation note can switch it, too."};
+    return {{inTime, inSteps}, {sync, freeze}}; // Freeze only stands there, because it has no slider.
 }
 
 EffectKind reverb()
@@ -289,6 +345,13 @@ EffectKind reverb()
             {{frequency<&Reverb::lowCut>("low_cut", "Low cut", "Makes everything below this quieter in the reverb")}},
             {{frequency<&Reverb::highCut>("high_cut", "High cut",
                                           "Makes everything above this quieter in the reverb")}},
+            {{setting<&Reverb::shimmer>("shimmer", "Shimmer",
+                                        "How much of the reverb comes back an octave higher, again and again. A little "
+                                        "adds light above the sound, and 100% is a cloud that rises",
+                                        percent)}},
+            {{setting<&Reverb::duck>("duck", "Duck",
+                                     "How much the reverb steps back while somebody plays. It comes up in the gaps",
+                                     percent)}},
             {{setting<&Reverb::volume>("volume", "Volume", "How loud the reverb is", percent)}},
         }};
     result.width = oceanReverbWidth;
@@ -304,13 +367,42 @@ EffectButton filterType(TrackFilter::Type type, const char* name, const char* ex
     return {"type", name, name, explanation, static_cast<int>(type)};
 }
 
+EffectButton wobbleShape(TrackFilter::Shape shape, const char* text, const char* name, const char* explanation)
+{
+    return {"shape", text, name, explanation, static_cast<int>(shape)};
+}
+
+// They stand in one column on the pedal, in this order.
+EffectRow wobbleWaves()
+{
+    using Shape = TrackFilter::Shape;
+    return {{},
+            {wobbleShape(Shape::sine, "Sine", "Sine wave", "Wobble swings softly up and down."),
+             wobbleShape(Shape::ramp, "Ramp", "Ramp wave", "Wobble falls slowly and jumps back up."),
+             wobbleShape(Shape::square, "Square", "Square wave", "Wobble jumps up and down."),
+             wobbleShape(Shape::random, "Random", "Random wave", "Wobble jumps to a new place with each wave."),
+             {"sync", "Sync", "Speed sync", "On, Speed is in steps of the song. Off, it is in hertz."}}};
+}
+
+// It is in steps, or in hertz without Sync. Each has an amount of its own, as the speed of a pumper.
+EffectRow wobbleSpeed()
+{
+    auto inSteps = stepLength<&TrackFilter::steps>("speed_steps", "Speed",
+                                                   "How long a wave of Wobble takes. Four steps are one beat");
+    inSteps.isShown = [](const Effect& effect) { return std::get<TrackFilter>(effect).sync; };
+    auto inHertz = setting<&TrackFilter::speed>("speed_hz", "Speed", "How many waves of Wobble there are in a second",
+                                                hundredthsOfHertz);
+    inHertz.isShown = [](const Effect& effect) { return !std::get<TrackFilter>(effect).sync; };
+    inHertz.perNotch = 10; // As the speed of a pumper and of a tremolo.
+    inHertz.skew = 0.35;   // Slow sweeps get as much of the way as fast ones.
+    return {{inSteps, inHertz}};
+}
+
 EffectKind filter()
 {
     using Type = TrackFilter::Type;
-    auto gain = setting<&TrackFilter::gain>("gain", "Gain",
-                                            "Makes what comes out of the filter louder again. For a track at 50%, only "
-                                            "the half that goes through",
-                                            gainText);
+    auto gain =
+        setting<&TrackFilter::gain>("gain", "Gain", "Makes what comes out of the filter louder again", gainText);
     gain.afterDoubleClick = 0;
     EffectKind result{
         "Filter",
@@ -319,10 +411,19 @@ EffectKind filter()
             {{},
              {filterType(Type::low, "Low", "Lets everything below Cutoff through."),
               filterType(Type::band, "Band", "Lets only what is near Cutoff through."),
-              filterType(Type::high, "High", "Lets everything above Cutoff through.")}},
+              filterType(Type::high, "High", "Lets everything above Cutoff through."),
+              {"slope", "24 dB", "24 dB", "On, the filter cuts twice as steeply."}}},
             {{frequency<&TrackFilter::cutoff>("cutoff", "Cutoff", "Where the filter begins to make sounds quieter")}},
             {{setting<&TrackFilter::resonance>("resonance", "Resonance",
                                                "Makes what is near Cutoff louder, up to a whistle", percent)}},
+            wobbleWaves(),
+            {{setting<&TrackFilter::wobble>(
+                "wobble", "Wobble", "How far the wave moves Cutoff. Below 0% it is upside down", signedPercent)}},
+            wobbleSpeed(),
+            {{setting<&TrackFilter::follow>(
+                "follow", "Follow", "How far a loud sound opens the filter. Below 0% it closes it", signedPercent)}},
+            {{setting<&TrackFilter::sidechain>(
+                "sidechain", "Sidechain", "Follow listens to this track. Off, to all that goes through", trackOrOff)}},
             {{gain}},
         },
         "Tracks go through this effect"};
@@ -337,11 +438,6 @@ EffectKind filter()
 juce::String ratioText(int halves)
 {
     return juce::String(halves / 2) + (halves % 2 == 0 ? ":1" : ".5:1");
-}
-
-juce::String trackOrOff(int number)
-{
-    return number == 0 ? juce::String{"Off"} : "Track " + juce::String(number);
 }
 
 EffectKind compressor()
@@ -370,8 +466,7 @@ EffectKind compressor()
                                         percent)}},
             {{setting<&Compressor::sidechain>(
                 "sidechain", "Sidechain",
-                "The track that decides how much gets quieter, also while it is muted. So a kick can push a bass down "
-                "with each hit. Off, the sound that goes through decides",
+                "The track that pushes the sound down, also while muted",
                 trackOrOff)}},
         },
         "Tracks go through this effect together"};
@@ -415,6 +510,9 @@ EffectKind amp()
                 "bass", "Bass", "How much of the low tones there is. More of it also growls more", percent)}},
             {{setting<&Amp::mid>(
                 "mid", "Mid", "How much of the middle tones there is. Less of it sounds hollow", percent)}},
+            {{frequency<&Amp::sweetSpot>(
+                "sweet_spot", "Sweet spot",
+                "Which middle tones Mid makes louder or quieter. With Mid at 50%, it changes nothing")}},
             {{setting<&Amp::treble>("treble", "Treble",
                                     "How much of the high tones there is. More of it takes a little from Bass and Mid",
                                     percent)}},
@@ -423,6 +521,7 @@ EffectKind amp()
         },
         "Tracks go through this effect"};
     kind.width = grandTouringAmpWidth;
+    kind.onlyModel = "British crunch";
     kind.pedal = grandTouringAmp;
     return kind;
 }
@@ -446,6 +545,76 @@ EffectKind fuzz()
     kind.width = consoleFuzzWidth;
     kind.pedal = consoleFuzz;
     return kind;
+}
+
+// The slider goes from one of crusherHertz to the next. A song from elsewhere can have a rate between two of them. Then
+// the nearest one sounds, and the pedal shows that one.
+EffectSetting crusherRate()
+{
+    return {"rate_hz",
+            "Rate",
+            "How many samples the sound has in a second. With fewer it gets duller and has more false tones, as in an "
+            "old game console",
+            0,
+            static_cast<int>(crusherHertz.size()) - 1,
+            [](const Effect& effect) {
+                const int hertz = nearestCrusherHertz(std::get<Crusher>(effect).rate.value());
+                return static_cast<int>(std::ranges::find(crusherHertz, hertz) - crusherHertz.begin());
+            },
+            [](Effect& effect, int place) {
+                std::get<Crusher>(effect).rate = CrusherRate{crusherHertz[static_cast<size_t>(place)]};
+            },
+            [](int place) { return hertzText(crusherHertz[static_cast<size_t>(place)]); }};
+}
+
+bool hasFewerSamples(const Effect& effect)
+{
+    return nearestCrusherHertz(std::get<Crusher>(effect).rate.value()) < CrusherRate::highest;
+}
+
+bool isCrushing(const Effect& effect)
+{
+    return std::get<Crusher>(effect).bits.value() < CrusherBits::highest || hasFewerSamples(effect);
+}
+
+EffectSetting onlyWhile(bool (*counts)(const Effect&), EffectSetting setting)
+{
+    setting.counts = counts;
+    return setting;
+}
+
+EffectKind crusher()
+{
+    EffectKind result{
+        "Crusher",
+        Crusher{},
+        {
+            {{setting<&Crusher::bits>("bits", "Bits",
+                                      "How many bits each sample has. With fewer the sound gets rougher. With 16 and a "
+                                      "Rate of 48 kHz it stays as it was",
+                                      [](int count) { return juce::String{count}; })}},
+            {{crusherRate()}},
+            {{onlyWhile(hasFewerSamples,
+                        setting<&Crusher::jitter>("jitter", "Jitter",
+                                                  "Shakes the samples, so the false tones of a low Rate turn into a "
+                                                  "soft noise. With a Rate of 48 kHz it changes nothing",
+                                                  percent))}},
+            {{onlyWhile(isCrushing,
+                        setting<&Crusher::tone>(
+                            "tone", "Tone", "How bright the crushed sound is. At 100% it keeps all of its sharp edges",
+                            percent))}},
+            {{onlyWhile(isCrushing,
+                        frequencyOrOff<&Crusher::cleanBass>(
+                            "clean_bass", "Clean bass",
+                            "Everything below this stays as it was, so a bass or a kick keeps its weight. Off, the "
+                            "whole sound gets crushed"))}},
+            {{setting<&Crusher::volume>(
+                "volume", "Volume", "How loud it comes out. Bits alone hardly makes it louder or quieter", gainText)}},
+        },
+        "Tracks go through this effect"};
+    result.width = eightBitHeroWidth;
+    result.pedal = eightBitHero;
+    return result;
 }
 
 // It is in steps, or in hertz without Sync. Each has an amount of its own, as the gap of a reverb.
@@ -537,6 +706,11 @@ EffectKind pumper()
     return result;
 }
 
+juce::String rangeText(int range)
+{
+    return range == GateRange::highest ? juce::String{"Full"} : wholeDecibels(-range);
+}
+
 EffectKind gate()
 {
     EffectKind result{
@@ -553,8 +727,11 @@ EffectKind gate()
             {{duration<&Gate::hold>(
                 "hold_ms", "Hold",
                 "How long the sound has to stay 6 dB below Threshold until the gate begins to close")}},
-            {{duration<&Gate::release>("release_ms", "Release",
-                                       "How long the gate takes to close, until nothing is left")}},
+            {{duration<&Gate::release>("release_ms", "Release", "How long the gate takes to close")}},
+            {{setting<&Gate::range>("range", "Range", "How much a closed gate takes away. At Full, nothing is left",
+                                    rangeText)}},
+            {{setting<&Gate::sidechain>("sidechain", "Sidechain",
+                                        "The track that opens the gate for all, also while muted", trackOrOff)}},
         },
         "Tracks go through this effect"};
     result.width = theBlackWidth;
@@ -659,8 +836,14 @@ bool fits(const PedalDesign& design, const EffectKind& kind)
         design.sliders.size() == rowsWithSlider && std::ranges::all_of(design.sliders, [&design](const auto& slider) {
             return (slider.isUpright() ? design.cap : design.lyingCap).has_value();
         });
-    const bool hasButtonPictures = buttons == 0 || (design.buttonOn.has_value() && design.buttonOff.has_value());
-    const bool canBeDrawn = design.paintScreen != nullptr && design.paintName != nullptr;
+    const bool hasButtonPictures = std::ranges::all_of(design.buttons, [&design](const auto& button) {
+        return (button.on.has_value() && button.off.has_value()) || button.pictures != nullptr ||
+               (design.buttonOn.has_value() && design.buttonOff.has_value());
+    });
+    const bool hasWholeLever = !design.lever || (design.lever->pictures.size() > 1 && design.lever->way > 0);
+    const bool hasNameForList = !design.list || (kind.onlyModel != nullptr && design.list->paintName != nullptr);
+    const bool canBeDrawn =
+        design.paintScreen != nullptr && design.paintName != nullptr && hasWholeLever && hasNameForList;
     return (design.makeParts != nullptr || hasEachSlider) && design.buttons.size() == buttons && hasButtonPictures &&
            canBeDrawn && design.hasSwitch() && (kind.makeLargeView == nullptr || !design.glass.isEmpty());
 }
@@ -673,9 +856,9 @@ std::shared_ptr<const PedalDesign> pedalOf(const EffectKind& kind)
 
 const std::vector<EffectKind>& effectKinds()
 {
-    static const std::vector<EffectKind> kinds{delay(),     reverb(), filter(), eq(),     compressor(),
-                                               tubeDrive(), amp(),    fuzz(),   pumper(), gate(),
-                                               tremolo(),   maximizer()};
+    static const std::vector<EffectKind> kinds{delay(),     reverb(),  filter(), eq(),      compressor(),
+                                               tubeDrive(), amp(),     fuzz(),   crusher(), pumper(),
+                                               gate(),      tremolo(), maximizer()};
     return kinds;
 }
 
@@ -695,6 +878,18 @@ const EffectKind* kindOf(const Effect& effect)
     return kind == kinds.end() ? nullptr : &*kind;
 }
 
+const char* whatTracksDoIn(const Song& song, int place)
+{
+    const auto& effect = song.effects.at(static_cast<size_t>(place));
+    const auto* kind = kindOf(effect);
+    if (kind == nullptr)
+        return "";
+    const bool isSent = isOnSend(song, place);
+    if (isSent == isUsuallyOnSend(effect))
+        return kind->note;
+    return isSent ? "A copy of the tracks goes through this effect" : "Tracks go through this effect";
+}
+
 juce::String shortNameOf(const Effect& effect)
 {
     const auto* kind = kindOf(effect);
@@ -709,11 +904,11 @@ juce::String signedPercent(int amount)
     return sign + percent(std::abs(amount));
 }
 
-juce::String stepsText(StepLength length)
+juce::String stepsText(int twelfths)
 {
-    const int whole = length.twelfths() / StepLength::twelfthsInStep;
-    const auto* rest = [&length] {
-        switch (length.twelfths() % StepLength::twelfthsInStep) {
+    const int whole = twelfths / StepLength::twelfthsInStep;
+    const auto* rest = [twelfths] {
+        switch (twelfths % StepLength::twelfthsInStep) {
         case 3: return "¼";
         case 4: return "⅓";
         case 6: return "½";
@@ -723,7 +918,7 @@ juce::String stepsText(StepLength length)
         }
     }();
     return (whole > 0 ? juce::String{whole} : juce::String{}) + juce::String::fromUTF8(rest) +
-           (length <= StepLength{1} ? " step" : " steps");
+           (twelfths <= StepLength::twelfthsInStep ? " step" : " steps");
 }
 
 juce::String gainText(int halfDecibels)

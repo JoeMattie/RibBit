@@ -1,9 +1,12 @@
 #pragma once
 
 #include "core/model/Song.h"
+#include "core/playback/PlaceInPattern.h"
 #include "core/playback/Timing.h"
 
 #include <optional>
+#include <span>
+#include <vector>
 
 namespace iconsequence {
 
@@ -37,6 +40,10 @@ struct PlayOptions {
 
 /// Step 1 of the first column.
 PlayPosition startOfSong(const Song& song);
+
+/// Of each place in the playing order, and at last where the song ends. `before` comes before the first one, when the
+/// song is a part of another one. It allocates memory.
+std::vector<PatternStart> startsOfPatterns(const Song& song, std::span<const Column> before = {});
 
 /// True when the place is in the song and the step comes before the first pattern break in any of its rows.
 bool canPlay(const Song& song, const PlayPosition& position);
