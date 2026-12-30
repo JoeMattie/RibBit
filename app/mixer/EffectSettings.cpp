@@ -14,6 +14,7 @@
 #include "pedals/CouchCoOp.h"
 #include "pedals/DinerTremolo.h"
 #include "pedals/EightBitHero.h"
+#include "pedals/FinalBell.h"
 #include "pedals/GlassDelay.h"
 #include "pedals/GrandTouringAmp.h"
 #include "pedals/HotRodDrive.h"
@@ -767,6 +768,54 @@ EffectKind crusher()
     return result;
 }
 
+EffectKind ringMod()
+{
+    auto hertz = frequency<&RingMod::frequency>("frequency_hz", "Frequency", "How far to shift each tone in hertz");
+    hertz.isShown = [](const Effect& effect) { return !std::get<RingMod>(effect).followNotes; };
+    auto transpose = setting<&RingMod::transpose>(
+        "transpose", "Frequency", "How far above or below the note the carrier plays, in semitones",
+        [](int value) { return (value > 0 ? "+" : "") + juce::String(value) + " st"; });
+    transpose.isShown = [](const Effect& effect) { return std::get<RingMod>(effect).followNotes; };
+
+    auto freeSpeed = setting<&RingMod::speed>("speed_hz", "Speed", "Wobble cycles per second", hundredthsOfHertz);
+    freeSpeed.isShown = [](const Effect& effect) { return !std::get<RingMod>(effect).sync; };
+    auto synced = stepLength<&RingMod::steps>("speed_steps", "Speed", "How many steps one wobble takes");
+    synced.isShown = [](const Effect& effect) { return std::get<RingMod>(effect).sync; };
+    const EffectSetting direction{
+        "direction", "Direction", "Shift each tone up, down or both ways", 0, 2,
+        [](const Effect& effect) { return static_cast<int>(std::get<RingMod>(effect).direction); },
+        [](Effect& effect, int value) { std::get<RingMod>(effect).direction = static_cast<RingMod::Direction>(value); },
+        [](int value) { return juce::String{value == 0 ? "Both" : value == 1 ? "Up" : "Down"}; }};
+    const auto wave = setting<&RingMod::wave>(
+        "wave", "Wave", "Blend from sine through triangle and saw to square", [](int value) -> juce::String {
+            switch (value) {
+            case 0: return "Sine";
+            case 33: return "Triangle";
+            case 67: return "Saw";
+            case 100: return "Square";
+            default: return percent(value);
+            }
+        });
+    EffectKind result{
+        "Ring mod",
+        RingMod{},
+        {
+            {{hertz, transpose}},
+            {{wave}},
+            {{direction}},
+            {{setting<&RingMod::wobble>("wobble", "Wobble", "How far the carrier pitch swings", percent)}},
+            {{freeSpeed, synced}, {{"sync", "Sync", "Speed sync", "Set Speed in steps of the song instead of hertz."}}},
+            {{setting<&RingMod::mix>("mix", "Mix", "How much of the shifted sound you hear", percent)},
+             {{"follow_notes", "Follow notes", "Follow notes",
+               "Set Frequency in semitones from the latest note. On a tie the loudest note sets the pitch."}}},
+        },
+        "Tracks go through this effect"};
+    result.width = finalBellWidth;
+    result.shortName = "Ring";
+    result.pedal = finalBell;
+    return result;
+}
+
 EffectKind chorus()
 {
     auto inSteps = stepLength<&Chorus::steps>(
@@ -1138,7 +1187,7 @@ const std::vector<EffectKind>& effectKinds()
 {
     static const std::vector<EffectKind> kinds{delay(),    reverb(),  filter(), eq(),         compressor(),
                                                tubeDrive(), amp(),    fuzz(),   crusher(),    distortion(),
-                                               pumper(),   gate(),    tremolo(), chorus(), maximizer()};
+                                               pumper(),   gate(),    tremolo(), ringMod(), chorus(), maximizer()};
     return kinds;
 }
 

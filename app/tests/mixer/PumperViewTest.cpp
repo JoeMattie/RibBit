@@ -246,8 +246,9 @@ TEST_CASE("editing from default sliders keeps the post-Release 100% plateau at x
                                 plot.getBottom() - plot.getHeight() * 0.55f};
     rig.dragPoint(pic, from, to);
 
-    REQUIRE(rig.pumper().customCurve.has_value());
-    const auto pts = rig.pumper().customCurve->active();
+    const auto after = rig.pumper();
+    REQUIRE(after.customCurve.has_value());
+    const auto pts = after.customCurve->active();
     REQUIRE(!pts.empty());
     CHECK(pts.back().x.value() == 100);
     CHECK(pts.back().y.value() == 100);
@@ -306,8 +307,9 @@ TEST_CASE("attack above zero does not pull the x=100 endpoint from default slide
                                 plot.getBottom() - plot.getHeight() * 0.50f};
     rig.dragPoint(pic, from, to);
 
-    REQUIRE(rig.pumper().customCurve.has_value());
-    const auto pts = rig.pumper().customCurve->active();
+    const auto after = rig.pumper();
+    REQUIRE(after.customCurve.has_value());
+    const auto pts = after.customCurve->active();
     REQUIRE(!pts.empty());
     CHECK(pts.back().x.value() == 100);
     CHECK(pts.back().y.value() == 100);

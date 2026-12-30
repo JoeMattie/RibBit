@@ -1415,7 +1415,8 @@ TEST_CASE("every setting shows again what it has set")
         Delay{},      Reverb{},    Reverb{.gapSync = true}, TrackFilter{}, TrackFilter{.sync = false},
         Compressor{}, TubeDrive{}, Amp{},                   Fuzz{},        Crusher{},
         Distortion{}, Distortion{.sync = false},            Pumper{},      Pumper{.sync = false},
-        Gate{},       Tremolo{},   Tremolo{.sync = false},  Chorus{},      Chorus{.sync = true}, Maximizer{}};
+        Gate{},       Tremolo{},   Tremolo{.sync = false},  Chorus{}, Chorus{.sync = true}, Maximizer{},
+        RingMod{},    RingMod{.sync = true, .followNotes = true}};
     for (const auto& effect : effects) {
         const auto* kind = mixer::kindOf(effect);
         REQUIRE(kind != nullptr);
@@ -1657,6 +1658,38 @@ TEST_CASE("a distortion from the list of the plus has its usual settings, switch
     rig.deliverChanges();
     CHECK_FALSE(sync.getToggleState());
     CHECK(textOf(shownOf(rig, 7, "Speed", "Distortion")) == "2.5 Hz");
+}
+
+TEST_CASE("Final Bell II switches Frequency and Speed units and remembers both settings through Undo")
+{
+    EffectsRig rig;
+    REQUIRE(mixer::kindOf(RingMod{}) != nullptr);
+    rig.add("Final Bell II (Ring mod)", 7);
+    REQUIRE(rig.effect(7) == Effect{RingMod{}});
+    const auto slider = [&](const char* name) -> mixer::SliderBox& { return shownOf(rig, 7, name, "Ring mod"); };
+    juce::StringArray texts;
+    for (const auto* name : {"Frequency", "Wave", "Direction", "Wobble", "Speed", "Mix"})
+        texts.add(textOf(slider(name)));
+    CHECK(texts.joinIntoString(", ") == "220 Hz, Sine, Both, 0%, 2 Hz, 50%");
+    slider("Direction").setValue(2, juce::sendNotificationSync);
+    CHECK(std::get<RingMod>(rig.effect(7)).direction == RingMod::Direction::down);
+    auto& follow = test::find(*rig.panel, "FX 7 Ring mod Follow notes");
+    auto& sync = test::find(*rig.panel, "FX 7 Ring mod Speed sync");
+    rig.press(follow);
+    CHECK(textOf(slider("Frequency")) == "0 st");
+    slider("Frequency").setValue(12, juce::sendNotificationSync);
+    rig.press(sync);
+    slider("Speed").setValue(RingModSteps{32}.place(), juce::sendNotificationSync);
+    CHECK(textOf(slider("Speed")) == "32 steps");
+    rig.press(follow);
+    CHECK(textOf(slider("Frequency")) == "220 Hz");
+    rig.app.workspace.undo();
+    rig.deliverChanges();
+    CHECK(textOf(slider("Frequency")) == "+12 st");
+    rig.press(sync);
+    CHECK(textOf(slider("Speed")) == "2 Hz");
+    rig.press(rig.onButton(7));
+    CHECK_FALSE(std::get<RingMod>(rig.effect(7)).isOn);
 }
 
 TEST_CASE("Couch Co-Op opens with six sliders and keeps both Speeds when Sync changes")

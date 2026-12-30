@@ -435,6 +435,31 @@ TEST_CASE("render Mixer screenshots with row Mix box on strips and Master at 128
     capture("daylight", daylightSkin->skin);
 }
 
+TEST_CASE("Final Bell II links strip and Master Mix in both directions and keeps a copied song independent")
+{
+    REQUIRE(mixer::kindOf(RingMod{}) != nullptr);
+    for (const int place : {firstPlaceOf(Rack::group1), firstPlaceOf(Rack::master)}) {
+        MixPage rig;
+        rig.showPlace(place, RingMod{.followNotes = true});
+        CHECK(rig.mixBox().mix() == 50);
+        rig.mixBox().numberBox().setText("35", juce::sendNotificationSync);
+        rig.settle();
+        const auto sliderName = mixer::nameOfPlace(place) + " Ring mod Mix";
+        CHECK(rig.slider(sliderName).amount() == 35);
+        SongAside other;
+        REQUIRE(rig.workspace.openAside(other, rig.app.editor.song()).ok());
+        rig.workspace.swapSong(other);
+        rig.settle();
+        rig.showPlace(place, effectAt(rig.app.editor.song(), place));
+        rig.slider(sliderName).setValue(72, juce::sendNotificationSync);
+        rig.settle();
+        CHECK(rig.mixBox().mix() == 72);
+        rig.workspace.swapSong(other);
+        rig.settle();
+        CHECK(effectAt(rig.app.editor.song(), place) == Effect{RingMod{.followNotes = true, .mix = RingModMix{35}}});
+    }
+}
+
 TEST_CASE("Couch Co-Op shares Mix with the strip and Master, including automation and song copies")
 {
     MixPage rig;

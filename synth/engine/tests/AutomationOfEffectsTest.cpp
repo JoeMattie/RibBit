@@ -108,7 +108,8 @@ TEST_CASE("every setting of the effects of Master changes on the first sample of
             .stereo = ChorusStereo{75},
             .cleanBass = ChorusBass{150},
             .warm = false,
-            .mix = ChorusMix{80}}};
+            .mix = ChorusMix{80}},
+        TinySpeaker{.size{20}}};
     int count = 0;
     int heard = 0;
     for (std::size_t number = 0; number < effects.size(); ++number) {

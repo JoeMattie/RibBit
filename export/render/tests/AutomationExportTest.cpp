@@ -154,6 +154,16 @@ TEST_CASE("a file has the same samples as playback when automation notes change 
                               {"master.effect.2.crusher.clean_bass", 0.0}});
         song.patterns[0].automation[{2, 6}].glide = true;
     }
+    SUBCASE("Tiny speaker switches and glides")
+    {
+        song.masterEffects[1] = TinySpeaker{};
+        change(song, {2, 0}, {{"master.effect.2.tiny_speaker.speaker", std::string("phone")},
+            {"master.effect.2.tiny_speaker.size", 0.0}, {"master.effect.2.tiny_speaker.battery", 100.0}});
+        change(song, {2, 6}, {{"master.effect.2.tiny_speaker.speaker", std::string("toy")},
+            {"master.effect.2.tiny_speaker.size", 100.0}, {"master.effect.2.tiny_speaker.battery", 0.0},
+            {"master.effect.2.tiny_speaker.noise", 70.0}, {"master.effect.2.tiny_speaker.volume", -4.7}});
+        song.patterns[0].automation[{2, 6}].glide = true;
+    }
     SUBCASE("and settings of distortions")
     {
         song.effects[2] = Distortion{};

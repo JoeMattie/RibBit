@@ -797,6 +797,26 @@ TEST_CASE("Compare on a maximizer is live-only and never goes into an armed note
     CHECK(compare.getToggleState());
 }
 
+TEST_CASE("Final Bell II keys and sliders write the active units into an armed note")
+{
+    REQUIRE(mixer::kindOf(RingMod{}) != nullptr);
+    ArmedMixer rig{RingMod{}};
+    find(*rig.panel, "FX 1 Ring mod Follow notes").onClick();
+    rig.deliverChanges();
+    find(*rig.panel, "FX 1 Ring mod Speed sync").onClick();
+    rig.deliverChanges();
+    shownOf(rig, 1, "Frequency", "Ring mod").setValue(7, juce::sendNotificationSync);
+    shownOf(rig, 1, "Speed", "Ring mod").setValue(RingModSteps{8}.place(), juce::sendNotificationSync);
+    shownOf(rig, 1, "Direction", "Ring mod").setValue(1, juce::sendNotificationSync);
+    rig.deliverChanges();
+    CHECK(rig.changes() == ControlChanges{{"effect.1.ring_mod.follow_notes", std::string{"on"}},
+                                          {"effect.1.ring_mod.sync", std::string{"on"}},
+                                          {"effect.1.ring_mod.transpose", 7.0},
+                                          {"effect.1.ring_mod.speed_steps", 8.0},
+                                          {"effect.1.ring_mod.direction", std::string{"up"}}});
+    rig.checkSettingsStay();
+}
+
 TEST_CASE("Couch Co-Op records Sync and Warm in an armed note and undoes them separately")
 {
     REQUIRE(mixer::kindOf(Chorus{}) != nullptr);

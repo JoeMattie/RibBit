@@ -3517,6 +3517,21 @@ TEST_CASE("The Wizard pedal is 672 units wide, flashes bumpers on Shoot hits, an
     CHECK(areAlike(rig.picture(bumpers), resting));
 }
 
+TEST_CASE("Final Bell II keeps its marquee still during playback with less movement")
+{
+    REQUIRE(mixer::kindOf(RingMod{}) != nullptr);
+    PlayingRig rig;
+    rig.putKicks(4);
+    rig.panel->showsLessMovement = [] { return true; };
+    rig.set(RingMod{.sync = true, .followNotes = true});
+    CHECK(rig.card().getWidth() == 569);
+    const juce::Rectangle<int> marquee{28, 16, 120, 60};
+    const auto resting = rig.picture(marquee);
+    rig.app.workspace.togglePlay();
+    rig.playOn(8);
+    CHECK(areAlike(rig.picture(marquee), resting));
+}
+
 TEST_CASE("Couch Co-Op keeps its six caps and keys still with less movement")
 {
     PlayingRig rig;

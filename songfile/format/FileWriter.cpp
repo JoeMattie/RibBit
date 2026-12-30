@@ -191,6 +191,8 @@ int versionOfKind(const Effect& effect)
     if (const auto* fuzz = std::get_if<Fuzz>(&effect))
         return fuzz->octave != FuzzOctave{0} || fuzz->starve != FuzzStarve{0}
             ? fuzzOctaveStarveVersion : fuzzVersion;
+    if (std::holds_alternative<TinySpeaker>(effect))
+        return tinySpeakerVersion;
     if (std::holds_alternative<Crusher>(effect))
         return crusherVersion;
     if (std::holds_alternative<Distortion>(effect))
@@ -260,6 +262,7 @@ private:
     void writeEffect(const Tremolo& tremolo);
     void writeEffect(const Amp& amp);
     void writeEffect(const Fuzz& fuzz);
+    void writeEffect(const TinySpeaker& pedal);
     void writeEffect(const Crusher& crusher);
     void writeEffect(const Distortion& distortion);
     void writeEffect(const RingMod& ringMod);
@@ -756,6 +759,22 @@ void FileWriter::writeEffect(const Fuzz& fuzz)
     json.name("volume");
     json.number(fuzz.volume.value() / 2.0);
     writeMix(fuzz.mix);
+    json.endObject();
+}
+
+void FileWriter::writeEffect(const TinySpeaker& pedal)
+{
+    writeKind("tiny_speaker", pedal.isOn);
+    json.name("settings");
+    json.beginObject();
+    text("speaker", nameInFile(pedal.speaker));
+    whole("size", pedal.size.value());
+    whole("dirt", pedal.dirt.value());
+    whole("battery", pedal.battery.value());
+    whole("noise", pedal.noise.value());
+    json.name("volume");
+    json.number(pedal.volume.value() / 10.0);
+    writeMix(pedal.mix);
     json.endObject();
 }
 

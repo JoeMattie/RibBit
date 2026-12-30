@@ -203,7 +203,7 @@ TEST_CASE("every setting of an effect that a note can change has words, in the s
             const auto name = place + std::string{control.kind} + "." + std::string{control.setting};
             CAPTURE(name);
             const ControlChanges changes{{name, control.stored(control.highest)}};
-            if (control.kind == "ring_mod") {
+            if (control.kind == "tiny_speaker") {
                 CHECK(linesOf(changes).contains("newer"));
                 continue;
             }
@@ -705,4 +705,20 @@ TEST_CASE("fuzz Octave and Starve automation notes format with percent and no sp
     CHECK(linesOf({{"master.effect.2.fuzz.starve", 75.0}}, song) == "Master 2 Fuzz, Starve = 75%");
     CHECK(inOneLine(textOf({{"effect.2.fuzz.octave", 80.0}}, song).front()) == "FX 2 Fuzz, Octave: 80%");
     CHECK(inOneLine(textOf({{"master.effect.2.fuzz.starve", 75.0}}, song).front()) == "Master 2 Fuzz, Starve: 75%");
+}
+
+TEST_CASE("Final Bell II automation names the active frequency and speed modes")
+{
+    Song song;
+    song.effects[2] = RingMod{};
+    const auto line = [&](const std::string& key, const ControlValue& value) {
+        return inOneLine(textOf({{"effect.3.ring_mod." + key, value}}, song).front());
+    };
+    CHECK(line("direction", std::string{"down"}) == "FX 3 Ring mod, Direction: Down");
+    CHECK(line("follow_notes", std::string{"on"}) == "FX 3 Ring mod, Follow notes: On");
+    CHECK(line("transpose", 7.0) == "FX 3 Ring mod, Frequency: +7 st (only with Follow notes on)");
+    CHECK(line("speed_steps", 32.0) == "FX 3 Ring mod, Speed: 32 steps (only with Sync on)");
+    song.effects[2] = RingMod{.sync = true, .followNotes = true};
+    CHECK(line("frequency_hz", 220.0) == "FX 3 Ring mod, Frequency: 220 Hz (only with Follow notes off)");
+    CHECK(line("speed_hz", 0.05) == "FX 3 Ring mod, Speed: 0.05 Hz (only with Sync off)");
 }

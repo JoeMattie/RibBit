@@ -833,6 +833,15 @@ TEST_CASE("crusher comes with Usual unchanged plus seven distinct musical preset
         }
 }
 
+TEST_CASE("Final Bell II comes with seven presets including both shift directions and note tracking")
+{
+    CHECK(namesFor(RingMod{}).size() == 7);
+    REQUIRE(namesFor(RingMod{}).contains("In-Tune Harmonics"));
+    CHECK(std::get<RingMod>(defaultPreset(RingMod{}, "In-Tune Harmonics").settings).followNotes);
+    CHECK(std::get<RingMod>(defaultPreset(RingMod{}, "Shift Up").settings).direction == RingMod::Direction::up);
+    CHECK(std::get<RingMod>(defaultPreset(RingMod{}, "Deep Shift Down").settings).direction == RingMod::Direction::down);
+}
+
 TEST_CASE("Couch Co-Op presets include single-voice vibrato and a wide ensemble")
 {
     const auto names = namesFor(Chorus{});
