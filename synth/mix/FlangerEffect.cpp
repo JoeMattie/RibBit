@@ -21,7 +21,7 @@ constexpr float defaultDelayMs = 1.5f;
 constexpr float silenceThreshold = 1e-6f; // -120 dBFS relative to 0 dB level.
 constexpr float tinyThreshold = 1e-18f;
 constexpr float ceilingKnee = 1.6f;
-constexpr float ceilingHeadroom = 0.6f; // C2-smooth tanh ceiling at 2.2 * 0 dB level.
+constexpr float ceilingHeadroom = 0.6f; // Leave quiet feedback unchanged.
 constexpr double dcCutHz = 15.0;
 constexpr double feedbackLpHz = 16000.0;
 constexpr double twoPi = 2.0 * std::numbers::pi;
@@ -49,7 +49,6 @@ float flushTiny(float sample) noexcept
     return (std::isfinite(sample) && std::abs(sample) >= tinyThreshold) ? sample : 0.0f;
 }
 
-/// Linear below `ceilingKnee`, C2-smoothly bounded strictly under `ceilingKnee + ceilingHeadroom` with slope in (0, 1].
 float softCeiling(float sample) noexcept
 {
     if (!std::isfinite(sample))
@@ -57,8 +56,9 @@ float softCeiling(float sample) noexcept
     const float magnitude = std::abs(sample);
     if (magnitude <= ceilingKnee)
         return sample;
-    const float excess = (magnitude - ceilingKnee) / ceilingHeadroom;
-    const float limited = ceilingKnee + ceilingHeadroom * std::tanh(excess);
+    // The slope falls from one at the knee to zero at the ceiling.
+    const float x = std::min(3.0f, (magnitude - ceilingKnee) / ceilingHeadroom);
+    const float limited = ceilingKnee + ceilingHeadroom * x * (27.0f + x * x) / (27.0f + 9.0f * x * x);
     return sample < 0.0f ? -limited : limited;
 }
 
@@ -123,25 +123,9 @@ FlangerEffect::FlangerEffect(double sampleRateToUse, float levelOfZero, bool sin
     , wetBuffers(laneCount * 2 * wetSize, 0.0f)
     , dryBuffers(laneCount * 2 * drySize, 0.0f)
 {
-    full.fill(levelOfZero);
     for (Lane& lane : lanes)
         lane.quietFrames = framesUntilSilent;
-
-    depth.jumpTo(withinRange<FlangerDepth>(settings.depth).now / 100.0f);
-    delayLog.jumpTo(delayLogOf(settings.delay).now);
-    feedback.jumpTo(withinRange<FlangerFeedback>(settings.feedback).now / 100.0f);
-    stereo.jumpTo(withinRange<FlangerStereo>(settings.stereo).now / 100.0f);
-    mix.jumpTo(withinRange<FlangerMix>(settings.mix).now / 100.0f);
-    tzBlend.jumpTo(settings.throughZero ? 1.0f : 0.0f);
-
-    const float speedHz = withinRange<FlangerSpeed>(settings.speed, 100).now;
-    roundLength = {.sync = settings.sync,
-        .twelfths = settings.steps.twelfths(),
-        .frames = sampleRate / static_cast<double>(speedHz),
-        .isOfWholeSong = !settings.sync || settings.steps.twelfths() > StepLength::longest().twelfths(),
-        .framesOfJump = secondsOfTurn * sampleRate};
-    rounds.follow(roundLength);
-
+    reset();
     if (fadesIn)
         leave();
 }
@@ -426,15 +410,12 @@ void FlangerEffect::letThrough(const TrackBlocks& tracks, const std::optional<Pl
 
     rounds.beginBlock(place);
 
-    // Clear any bypassed tracks whose 20 ms fade has completed so isSilent() never hangs on bypass.
-    for (std::size_t track = 0; track < laneCount; ++track)
-        if (!isTrackUsed(track) && !lanes[track].isSilent(framesUntilSilent))
-            clearLane(track);
-
     if (!isAnyUsed() || (mix.isStill() && mix.now() == 0.0f && tzBlend.isStill() && tzBlend.now() == 0.0f)) {
         for (std::size_t track = 0; track < laneCount; ++track)
             if (!lanes[track].isSilent(framesUntilSilent))
                 clearLane(track);
+        if (!isIn && isAnyUsed())
+            arrive();
         startAfresh();
         return;
     }
@@ -524,7 +505,6 @@ void FlangerEffect::letThroughChunk(
             const float fbGain = frameFb[idx];
             const float tz = frameTz[idx];
 
-            // Read pure delayed dry sample BEFORE writing current frame for exact alignment with wetLine.
             const std::size_t dryRead = (lane.dryWrite - refOffset) & dryMask;
             const float dryDelL = dryL[dryRead];
             const float dryDelR = dryR[dryRead];
@@ -566,7 +546,6 @@ void FlangerEffect::letThroughChunk(
                 outR = cOutR + tz * (tOutR - cOutR);
             }
 
-            // Strictly passive DC blocker + Nyquist damping + soft algebraic feedback ceiling.
             const auto filterFeedback = [&](std::size_t ch, float sample) {
                 const float dc = dcNorm * (sample - lane.dcX[ch]) + dcR * lane.dcY[ch];
                 lane.dcX[ch] = sample;

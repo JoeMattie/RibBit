@@ -391,7 +391,7 @@ TEST_CASE("strip and Master Mix links two-way with Flanger Mix with zero double 
         direct.letThrough(directTracks.part(pos, count));
     }
 
-    // Same Flanger on Master via EffectChain (where stripMixOf(HeardFlanger) must be 100 so Mix is NOT applied twice).
+    // Same Flanger on Master via EffectChain (where stripMixOf(HeardFlanger) must be 100 so Mix is applied once).
     EffectChain chain(usualRate, 128, Limiter::ceiling, Rack::master);
     const MasterPlaces master{flanger};
     chain.makeRoomFor(master);
@@ -407,10 +407,10 @@ TEST_CASE("strip and Master Mix links two-way with Flanger Mix with zero double 
     CHECK(std::ranges::equal(chainTracks.right(0), directTracks.right(0)));
 }
 
-TEST_CASE("FX 1-8 Send with through-zero flanger aligns dry tracks to the reference delay for true nulling")
+TEST_CASE("FX 1-8 Send with through-zero flanger aligns dry tracks to the reference delay for cancellation")
 {
     // On FX 2 Send with Mix = 100% and Feedback = 0%, Through-Zero returns -wet(t - T_var).
-    // With latency alignment in EffectRack + GroupEffects, dry(t - T_ref) + (-wet(t - T_var)) hits a deep null!
+    // With latency alignment in EffectRack + GroupEffects, dry(t - T_ref) + (-wet(t - T_var)) cancels at the crossing.
     Song song;
     song.effects.fill(NoEffect{});
     song.effects[1] = Flanger{.speed = FlangerSpeed{100},
@@ -420,7 +420,7 @@ TEST_CASE("FX 1-8 Send with through-zero flanger aligns dry tracks to the refere
         .stereo = FlangerStereo{0},
         .mix = FlangerMix{100},
         .throughZero = true};
-    song.effectsTurnedAround[1] = true; // FX 2 on Send!
+    song.effectsTurnedAround[1] = true;
     song.tracks[0].sends[1] = Volume{100};
     song.tracks[0].volume = Volume{100};
     song.masterVolume = Volume{100};
@@ -464,5 +464,33 @@ TEST_CASE("FX 1-8 Send with through-zero flanger aligns dry tracks to the refere
         maxRms = std::max(maxRms, r);
     }
     CHECK(maxRms > 0.05);
-    CHECK(minRms < 0.05 * maxRms); // Deep broadband zero-crossing null through FX Send!
+    CHECK(minRms < 0.05 * maxRms);
+}
+
+TEST_CASE("through zero adds its reference delay once per active strip and Master pedal")
+{
+    Song song;
+    for (double rate : {44100., 48000., 96000., 192000.}) {
+        Mixer mixer(rate, 128, Limiting::byCaller);
+        song.trackGroups[0].effects[0] = Flanger{.throughZero = true};
+        song.trackGroups[1].effects[0] = Flanger{.throughZero = true};
+        song.masterEffects[0] = Flanger{.throughZero = true};
+        song.masterEffects[1] = Flanger{.throughZero = true, .isOn = false};
+        song.masterEffects[2] = Flanger{};
+        CHECK(mixer.delayFrames(groupEffectsOf(song), chainOf(song.masterEffects))
+            == 2 * FlangerEffect::throughZeroDelayFrames(rate));
+    }
+}
+
+TEST_CASE("a flanger bypassed at zero Mix releases the tracks")
+{
+    FlangerEffect effect(usualRate);
+    Tracks tracks(1024);
+    effect.follow(Settings{.mix = {0}}, onlyTrack(0));
+    effect.arrive();
+    effect.letThrough(tracks.blocks());
+    effect.leave();
+    effect.letThrough(tracks.blocks());
+    CHECK_FALSE(effect.isAnyUsed());
+    CHECK(effect.isAtRest());
 }

@@ -56,13 +56,17 @@ void EffectChain::makeRoomFor(std::span<const Effect> effects)
 
 int EffectChain::delayFrames(HeardChain wanted) const
 {
-    const auto isLate = [](const HeardEffect& effect) { return std::holds_alternative<HeardMaximizer>(effect); };
-    return static_cast<int>(std::ranges::count_if(wanted, isLate)) * MaximizerEffect::delayFrames(sampleRate);
+    int frames = 0;
+    for (const HeardEffect& effect : wanted)
+        if (std::holds_alternative<HeardMaximizer>(effect) || std::holds_alternative<HeardFlanger>(effect))
+            frames += framesLateAfter(effect);
+    return frames;
 }
 
 int EffectChain::mostDelayFrames(double sampleRate, Rack rack)
 {
-    return placesIn(rack) * MaximizerEffect::delayFrames(sampleRate);
+    return placesIn(rack)
+        * std::max(MaximizerEffect::delayFrames(sampleRate), FlangerEffect::throughZeroDelayFrames(sampleRate));
 }
 
 /// How much later the sound comes out of this effect. A tube drive, a fuzz and a crusher do not count for

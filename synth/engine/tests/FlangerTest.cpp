@@ -1,6 +1,3 @@
-// Flanger in a playing song: FX Insert/Send, 4-track strip, Master, Sync determinism across jumps/loops/block sizes,
-// automation glides and switches, and zero sound-thread allocations.
-
 #include "synth/engine/LiveEngine.h"
 #include "synth/engine/tests/GainsInSongRig.h"
 #include "tests/support/AllocationCount.h"
@@ -97,6 +94,7 @@ TEST_CASE("each Play out of silence sounds identical through flanger across rack
     Playing playing(song);
     playing.play();
     const Sound first = playing.record(3 * step);
+    REQUIRE(first != soundOf(notesThrough(NoEffect{}), 3 * step));
     playing.record(1234);
     playing.player.stop();
     playing.record(24 * step);
@@ -116,9 +114,9 @@ TEST_CASE("synced flanger matches deterministic song phase across mid-song jump 
     second.identity = Identity();
     song.order.push_back(second);
 
-    const auto renderAll = [&](int blockSize) {
+    const auto renderAll = [&](int blockSize, bool loop = false) {
         const PlayableSong playable(std::make_shared<const Song>(song));
-        SongPlayer player(sampleRate, {.loopPattern = false, .repeatSong = false});
+        SongPlayer player(sampleRate, {.loopPattern = loop, .repeatSong = false});
         player.makeRoomFor(song);
         player.play(startOfSong(song));
         const int total = 2 * stepCount * step;
@@ -140,6 +138,10 @@ TEST_CASE("synced flanger matches deterministic song phase across mid-song jump 
     CHECK(r73 == r512);
     CHECK(l17 == l512);
     CHECK(r17 == r512);
+
+    const auto looped = renderAll(512, true);
+    CHECK(renderAll(73, true) == looped);
+    CHECK(renderAll(17, true) == looped);
 
     // Jumping directly to position 1, step 4 converges to the exact same phase as continuous playback.
     const PlayableSong playable(std::make_shared<const Song>(song));

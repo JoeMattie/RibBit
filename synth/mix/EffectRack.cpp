@@ -133,8 +133,8 @@ int framesLateInto(const HeardRack& rack, std::optional<int> place, double sampl
 
 int mostFramesLateFor(double sampleRate)
 {
-    const int base = effectPlaceCount * std::max(HigherRate::framesLate, static_cast<int>(Crushers::framesLate));
-    return std::max(base, 4 * FlangerEffect::throughZeroDelayFrames(sampleRate));
+    return effectPlaceCount * std::max({HigherRate::framesLate, static_cast<int>(Crushers::framesLate),
+                                  FlangerEffect::throughZeroDelayFrames(sampleRate)});
 }
 
 /// Of each track with its group and everything after that.
