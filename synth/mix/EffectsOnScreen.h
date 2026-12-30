@@ -23,6 +23,7 @@ struct EffectsOnScreen {
     WatchedEqs* eqs = nullptr;
     WatchedLufs* lufs = nullptr;
     WatchedBumperHits* bumperHits = nullptr;
+    WatchedTremoloSteps* tremoloSteps = nullptr;
 };
 
 } // namespace iconsequence

@@ -262,7 +262,8 @@ Levels SongPlayer::renderSlice(const PlayableSong& song,
         .rounds = watchedRounds,
         .eqs = ifOnScreen(watchedEqs),
         .lufs = ifOnScreen(watchedLufs),
-        .bumperHits = ifOnScreen(watchedBumperHits)};
+        .bumperHits = ifOnScreen(watchedBumperHits),
+        .tremoloSteps = ifOnScreen(watchedTremoloSteps)};
     return mixer.mix(settings, tracks, earlier, out,
                      {click, song.song().masterVolume, clicks}); // So that automation never hides the click.
 }

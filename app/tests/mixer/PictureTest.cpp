@@ -14,6 +14,7 @@
 #include "mixer/EffectCard.h"
 #include "mixer/MixerPanel.h"
 #include "mixer/TrackStrip.h"
+#include "mixer/TremoloPicture.h"
 #include "mixer/pedals/GlassDelay.h"
 #include "mixer/pedals/GrandTouringAmp.h"
 #include "synth/instruments/Presets.h"
@@ -331,20 +332,41 @@ TEST_CASE("pictures of the mixer with a tube drive beside other effects")
     test::Rig rig;
     PageView page{rig.model};
     REQUIRE(rig.app.workspace.openSong(songToMix()).ok());
-    // One slider stands at the top of its slot, one in the middle and one at the bottom.
-    const TubeDrive dirty{TubeDriveAmount{100}, TubeDriveTone{50}, TubeDriveVolume{-24}};
+    const TubeDrive tube{.drive = TubeDriveAmount{68},
+                         .tone = TubeDriveTone{54},
+                         .volume = TubeDriveVolume{0},
+                         .cleanBass = TubeDriveBass{150},
+                         .mode = TubeDrive::Mode::tube};
+    TubeDrive tape = tube;
+    tape.mode = TubeDrive::Mode::tape;
+    TubeDrive transistor = tube;
+    transistor.mode = TubeDrive::Mode::transistor;
+    TubeDrive off = tape;
+    off.isOn = false;
     for (const auto& command :
-         {setEffect(0, dirty), setEffect(1, Delay{}), setEffect(2, Reverb{}), setEffect(3, TubeDrive{.isOn = false}),
+         {setEffect(0, tape), setEffect(1, Delay{}), setEffect(2, Reverb{}), setEffect(3, off),
           setSend(0, 0, Volume{100}), setSend(4, 0, Volume{60}), setSend(4, 1, Volume{35})})
         REQUIRE(rig.app.workspace.change(command));
     buttonWithText(page, "Mixer").onClick();
-    for (const auto& size : windowSizes) {
-        page.setSize(size.x, size.y);
-        keepToLookAt(page, "mixer-tube-drive-" + juce::String(size.x) + "x" + juce::String(size.y));
-    }
     page.setSize(1280, 800);
+    test::deliverMessages();
+    auto& card = test::find<mixer::EffectCard>(page, "FX 1");
+    for (const auto& [name, state] : std::vector<std::pair<const char*, TubeDrive>>{
+             {"tube", tube}, {"tape", tape}, {"transistor", transistor}, {"off", off}}) {
+        REQUIRE(rig.app.workspace.change(setEffect(0, state)));
+        test::deliverMessages();
+        keepToLookAt(card, "tube-drive-alone-" + juce::String(name), 4.0f);
+        for (const auto& size : {juce::Point{960, 600}, juce::Point{1280, 800}}) {
+            page.setSize(size.x, size.y);
+            keepToLookAt(page, "mixer-tube-drive-" + juce::String(name) + "-" + juce::String(size.x) + "x" +
+                                   juce::String(size.y));
+        }
+        page.setSize(1280, 800);
+    }
+    REQUIRE(rig.app.workspace.change(setEffect(0, tape)));
+    test::deliverMessages();
     keepToLookAt(page, "mixer-tube-drive-sharp-screen", 2.0f);
-    keepToLookAt(test::find<mixer::EffectCard>(page, "FX 1"), "tube-drive-alone", 4.0f);
+    keepToLookAt(card, "tube-drive-alone", 4.0f);
     keepToLookAt(test::find<mixer::EffectCard>(page, "FX 4"), "tube-drive-alone-off", 4.0f);
 }
 
@@ -1797,4 +1819,59 @@ TEST_CASE("pictures of the Voodoo FX 3000 EQ pedal with Threshold, Solo, Middle 
         page.setSize(size.x, size.y);
         keepToLookAt(page, "eq-voodoo-large-" + juce::String(size.x) + "x" + juce::String(size.y));
     }
+}
+
+TEST_CASE("pictures of the Milkshake tremolo pedal and 16-step large view")
+{
+    AppLook look;
+    test::Rig rig;
+    PageView page{rig.model};
+    REQUIRE(rig.app.workspace.openSong(songForLargeViews()).ok());
+
+    Tremolo waveMode{};
+    waveMode.depth = TremoloDepth{80};
+    waveMode.shape = TremoloShape{30};
+    waveMode.stereo = TremoloStereo{60};
+
+    Tremolo stepMode = waveMode;
+    stepMode.useSteps = true;
+
+    Tremolo offMode = stepMode;
+    offMode.isOn = false;
+
+    REQUIRE(rig.app.workspace.change(setEffect(0, stepMode)));
+    REQUIRE(rig.app.workspace.change(setEffect(1, waveMode)));
+    REQUIRE(rig.app.workspace.change(setEffect(2, offMode)));
+    buttonWithText(page, "Mixer").onClick();
+    test::deliverMessages();
+
+    auto& card = test::find<mixer::EffectCard>(page, "FX 1");
+    card.showTremoloStep(6); // Step 7 lit in neon mint.
+    for (const auto& size : {juce::Point{960, 600}, juce::Point{1280, 800}}) {
+        page.setSize(size.x, size.y);
+        keepToLookAt(page, "milkshake-pedal-" + juce::String(size.x) + "x" + juce::String(size.y));
+    }
+    page.setSize(1280, 800);
+    keepToLookAt(card, "milkshake-alone-steps", 4.0f);
+    keepToLookAt(test::find<mixer::EffectCard>(page, "FX 2"), "milkshake-alone-wave", 4.0f);
+    keepToLookAt(test::find<mixer::EffectCard>(page, "FX 3"), "milkshake-alone-off", 4.0f);
+
+    test::find<juce::Button>(page, "Edit FX 1").onClick();
+    test::deliverMessages();
+    partOf<mixer::TremoloPicture>(page).showPlayheadStep(6);
+    card.showTremoloStep(6);
+    for (const auto& size : {juce::Point{960, 600}, juce::Point{1280, 800}}) {
+        page.setSize(size.x, size.y);
+        keepToLookAt(page, "milkshake-large-" + juce::String(size.x) + "x" + juce::String(size.y));
+    }
+
+    // Length 8 view showing dimmed steps 9..16 and loop boundary.
+    Tremolo len8 = stepMode;
+    len8.patternLength = TremoloPatternLength::of8;
+    REQUIRE(rig.app.workspace.change(setEffect(0, len8)));
+    test::deliverMessages();
+    partOf<mixer::TremoloPicture>(page).showPlayheadStep(2);
+    card.showTremoloStep(2);
+    page.setSize(1280, 800);
+    keepToLookAt(page, "milkshake-large-len8-1280x800");
 }

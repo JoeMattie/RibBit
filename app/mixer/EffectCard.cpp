@@ -417,6 +417,14 @@ void EffectCard::shine(float light)
         repaint(pedal->neon->glow);
 }
 
+void EffectCard::showTremoloStep(std::optional<int> step)
+{
+    const auto* tremolo = std::get_if<Tremolo>(&shown);
+    const bool changed = std::exchange(sound.tremoloStep, step) != step;
+    if (changed && tremolo != nullptr && tremolo->isOn && tremolo->useSteps && pedal != nullptr)
+        repaint(pedal->screen);
+}
+
 void EffectCard::showOpening(float share)
 {
     constexpr float placesOfDoor = 68; // Half a page unit from one to the next, so a pixel on a sharp screen.

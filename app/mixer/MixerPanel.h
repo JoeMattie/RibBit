@@ -174,6 +174,8 @@ private:
     void followCutoffs(LiveEngine::Clock::time_point now);
     void followBumpers(LiveEngine::Clock::time_point now);
     void showBumpers();
+    void followTremoloSteps(LiveEngine::Clock::time_point now);
+    void showTremoloSteps();
     mixer::ViewOfPumper viewOfPumpers() const;
     void changeViewOfPumpers();
     bool isPlayingNow(LiveEngine::Clock::time_point now) const; // As the ears have it.
@@ -268,6 +270,12 @@ private:
     std::vector<mixer::HeardRound> rounds = std::vector<mixer::HeardRound>(allEffectPlaceCount);
     mixer::HeardCutoffs cutoffs;
     mixer::BumperLights bumperLights;
+    UntilHeard<TremoloStepsOfPlaces> waitingTremoloSteps;
+    TremoloStepsOfPlaces shownTremoloSteps = [] {
+        TremoloStepsOfPlaces inactive;
+        inactive.fill(tremoloStepInactive);
+        return inactive;
+    }();
     juce::TimedCallback meterPace{[this] { moveWithSound(); }};
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(MixerPanel)

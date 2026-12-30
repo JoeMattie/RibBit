@@ -369,7 +369,12 @@ TEST_CASE(
     rig.set("Track 1 send to FX 2", 100);
     rig.set("FX 2 Tube drive Drive", 100);
     rig.set("FX 2 Tube drive Tone", 80);
+    rig.set("FX 2 Tube drive Clean bass", 9); // 150 Hz.
+    find<juce::Button>(rig.page(), "FX 2 Tube drive Tape").onClick();
+    rig.settle();
     rig.set("FX 2 Tube drive Volume", -12);
+    CHECK(std::get<TubeDrive>(rig.app.editor.song().effects[1]).cleanBass == TubeDriveBass{150});
+    CHECK(std::get<TubeDrive>(rig.app.editor.song().effects[1]).mode == TubeDrive::Mode::tape);
     rig.press(rig.page(), "Mixer");
     rig.exportTo(rig.wav);
     CHECK(bytesOf(rig.wav) != bytesOf(without.wav));

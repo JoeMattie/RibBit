@@ -204,6 +204,7 @@ MixerPanel::~MixerPanel()
     context.engine.setMaximizerCompare(std::nullopt);
     context.engine.watchCutoffs(false);
     context.engine.watchBumperHits(false);
+    context.engine.watchTremoloSteps(false);
     context.sound.removeChangeListener(this);
     context.workspace.removeListener(this);
     context.songChanges.removeChangeListener(this);
@@ -547,6 +548,7 @@ void MixerPanel::openLargeView(int place)
             connectSetting(place, each);
         for (const auto& each : view->buttons())
             connectButton(place, each);
+        view->onClose = [this] { closeLargeView(); };
         connect(*view, place);
     }
     if (board.hasFocusAtPlaces())
@@ -1121,6 +1123,9 @@ void MixerPanel::showSong()
         cutoffs.clear();
         bumperLights.forget();
         showBumpers();
+        waitingTremoloSteps = {};
+        shownTremoloSteps.fill(tremoloStepInactive);
+        showTremoloSteps();
         tones.rest();
     }
     stopDragOfAnother();
@@ -1159,6 +1164,7 @@ void MixerPanel::moveWithSound()
     followMaximizerCompare();
     followCutoffs(now);
     followBumpers(now);
+    followTremoloSteps(now);
     tones.update(now, showsLessMovement());
     if (open)
         open->view.moveWithSound();
@@ -1489,6 +1495,50 @@ void MixerPanel::showBumpers()
 {
     for (int place = 0; place < cards.size(); ++place)
         cards[place]->showBumpers(bumperLights.glowAt(static_cast<size_t>(place)));
+}
+
+void MixerPanel::followTremoloSteps(LiveEngine::Clock::time_point now)
+{
+    const bool rests = showsLessMovement();
+    const auto& song = context.workspace.songOnControls();
+    const auto isActiveStepTremolo = [&](int place) {
+        const auto* tremolo = std::get_if<Tremolo>(&effectIn(song, place));
+        if (tremolo == nullptr || !tremolo->isOn || !tremolo->useSteps)
+            return false;
+        const bool isInLargeView = open && open->place == place;
+        return isInLargeView || shelf.isInView(*cards[place]);
+    };
+    bool watch = false;
+    if (!rests) {
+        for (int place = 0; place < cards.size(); ++place)
+            if (isActiveStepTremolo(place)) {
+                watch = true;
+                break;
+            }
+    }
+    context.engine.watchTremoloSteps(watch);
+    const bool isSounding = isMakingSound(context.engine, now);
+    if (!watch || !isSounding) {
+        waitingTremoloSteps = {};
+        shownTremoloSteps.fill(tremoloStepInactive);
+        showTremoloSteps();
+        return;
+    }
+    waitingTremoloSteps.add(context.engine.tremoloStepsNow(), now, context.heard.delaySeconds());
+    while (const auto heard = waitingTremoloSteps.next(now))
+        shownTremoloSteps = *heard;
+    showTremoloSteps();
+}
+
+void MixerPanel::showTremoloSteps()
+{
+    for (int place = 0; place < cards.size(); ++place) {
+        const std::int32_t raw = shownTremoloSteps[static_cast<size_t>(place)];
+        const std::optional<int> step = raw >= 0 ? std::optional{static_cast<int>(raw)} : std::nullopt;
+        cards[place]->showTremoloStep(step);
+        if (open && open->place == place)
+            open->view.showTremoloStep(step);
+    }
 }
 
 // One choice for all of them, and only on this computer.
