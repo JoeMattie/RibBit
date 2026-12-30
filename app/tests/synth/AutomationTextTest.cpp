@@ -203,10 +203,6 @@ TEST_CASE("every setting of an effect that a note can change has words, in the s
             const auto name = place + std::string{control.kind} + "." + std::string{control.setting};
             CAPTURE(name);
             const ControlChanges changes{{name, control.stored(control.highest)}};
-            if (control.kind == "flanger") {
-                CHECK(linesOf(changes).contains("newer"));
-                continue;
-            }
             CHECK_FALSE(linesOf(changes).contains("newer"));
             CHECK(linesOf(changes).contains("Gap sync") == (control.setting == "gap_sync"));
             CHECK(shortTextOf(changes) != "?");
@@ -743,6 +739,20 @@ TEST_CASE("Fry Switch automation names Hold and shows musical repeat intervals")
     CHECK(line("length", 0.0) == "FX 3 Stutter, Length: 1/16 step");
     CHECK(line("every", 6.0) == "FX 3 Stutter, Every: 64 steps");
     CHECK(line("fade", 20.0) == "FX 3 Stutter, Fade: +20%");
+}
+
+TEST_CASE("Astro-Matic automation shows delay, keys and both Speed units")
+{
+    Song song;
+    song.effects[2] = Flanger{};
+    const auto line = [&](const std::string& key, const ControlValue& value) {
+        return inOneLine(textOf({{"effect.3.flanger." + key, value}}, song).front());
+    };
+    CHECK(line("through_zero", std::string{"on"}) == "FX 3 Flanger, Through zero: On");
+    CHECK(line("delay_ms", 0.2) == "FX 3 Flanger, Delay: 0.2 ms");
+    CHECK(line("speed_steps", 64.0) == "FX 3 Flanger, Speed: 64 steps (only with Sync on)");
+    song.effects[2] = Flanger{.sync = true};
+    CHECK(line("speed_hz", 0.05) == "FX 3 Flanger, Speed: 0.05 Hz (only with Sync off)");
 }
 
 TEST_CASE("The Bubbler automation shows a year, percentages and Stop")

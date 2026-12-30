@@ -1416,7 +1416,8 @@ TEST_CASE("every setting shows again what it has set")
         Compressor{}, TubeDrive{}, Amp{},                   Fuzz{},        Crusher{},
         Distortion{}, Distortion{.sync = false},            Pumper{},      Pumper{.sync = false},
         Gate{},       Tremolo{},   Tremolo{.sync = false},  Chorus{}, Chorus{.sync = true}, Maximizer{},
-        RingMod{},    RingMod{.sync = true, .followNotes = true}, TinySpeaker{}, Stutter{}, Vinyl{}};
+        RingMod{},    RingMod{.sync = true, .followNotes = true}, TinySpeaker{}, Stutter{}, Vinyl{},
+        Flanger{}, Flanger{.sync = true, .throughZero = true}};
     for (const auto& effect : effects) {
         const auto* kind = mixer::kindOf(effect);
         REQUIRE(kind != nullptr);
@@ -1762,6 +1763,32 @@ TEST_CASE("Couch Co-Op opens with six sliders and keeps both Speeds when Sync ch
     rig.deliverChanges();
     CHECK_FALSE(warm.getToggleState());
     CHECK(std::get<Chorus>(rig.effect(7)).steps == ChorusSteps{32});
+}
+
+TEST_CASE("Astro-Matic shows six controls and remembers both Speed units through Undo")
+{
+    REQUIRE(mixer::kindOf(Flanger{}) != nullptr);
+    EffectsRig rig;
+    rig.add("Astro-Matic (Flanger)", 7);
+    REQUIRE(rig.effect(7) == Effect{Flanger{}});
+    const auto slider = [&](const char* name) -> mixer::SliderBox& { return shownOf(rig, 7, name, "Flanger"); };
+    juce::StringArray texts;
+    for (const auto* name : {"Speed", "Depth", "Delay", "Feedback", "Stereo", "Mix"})
+        texts.add(textOf(slider(name)));
+    CHECK(texts.joinIntoString(", ") == "0.35 Hz, 60%, 1.5 ms, +50%, 50%, 50%");
+    auto& sync = test::find(*rig.panel, "FX 7 Flanger Speed sync");
+    rig.press(sync);
+    slider("Speed").setValue(FlangerSteps{64}.place(), juce::sendNotificationSync);
+    CHECK(textOf(slider("Speed")) == "64 steps");
+    rig.press(sync);
+    CHECK(textOf(slider("Speed")) == "0.35 Hz");
+    rig.app.workspace.undo();
+    rig.deliverChanges();
+    CHECK(textOf(slider("Speed")) == "64 steps");
+    rig.press(test::find(*rig.panel, "FX 7 Flanger Through zero"));
+    CHECK(std::get<Flanger>(rig.effect(7)).throughZero);
+    rig.press(rig.onButton(7));
+    CHECK_FALSE(std::get<Flanger>(rig.effect(7)).isOn);
 }
 
 TEST_CASE("The Bubbler starts at 1970 and Undo releases Stop")

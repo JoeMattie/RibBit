@@ -74,6 +74,7 @@ struct SettingInRack {
         return control.setting == "on"                   ? ""
                : control.setting == "gap_sync"           ? "Gap sync"
                : control.setting == "sync"               ? "Speed sync"
+               : control.setting == "through_zero"       ? "Through zero"
                : control.setting == "follow_notes"      ? "Follow notes"
                : control.setting == "warm"               ? "Warm"
                : control.setting == "steps"              ? "Steps"
@@ -288,6 +289,10 @@ juce::String shortNameOf(const SettingInRack& inRack)
         return "Freq";
     if (name == "Direction")
         return "Dir";
+    if (name == "Through zero")
+        return "Zero";
+    if (name == "Feedback")
+        return "Fdbk";
     if (name == "Slow down")
         return "Slow";
     if (name == "Follow notes")
@@ -336,6 +341,8 @@ std::optional<bool> isSynced(const Effect& effect)
         return pumper->sync;
     if (const auto* tremolo = std::get_if<Tremolo>(&effect))
         return tremolo->sync;
+    if (const auto* flanger = std::get_if<Flanger>(&effect))
+        return flanger->sync;
     if (const auto* ring = std::get_if<RingMod>(&effect))
         return ring->sync;
     if (const auto* distortion = std::get_if<Distortion>(&effect))

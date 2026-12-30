@@ -3589,6 +3589,21 @@ TEST_CASE("Couch Co-Op keeps its six caps and keys still with less movement")
     CHECK(areAlike(rig.picture(area), before));
 }
 
+TEST_CASE("Astro-Matic keeps its nameplate still during playback with less movement")
+{
+    REQUIRE(mixer::kindOf(Flanger{}) != nullptr);
+    PlayingRig rig;
+    rig.putKicks(4);
+    rig.panel->showsLessMovement = [] { return true; };
+    rig.set(Flanger{.sync = true, .throughZero = true});
+    CHECK(rig.card().getWidth() == 614);
+    const juce::Rectangle<int> nameplate{378, 101, 134, 21};
+    const auto resting = rig.picture(nameplate);
+    rig.app.workspace.togglePlay();
+    rig.playOn(8);
+    CHECK(areAlike(rig.picture(nameplate), resting));
+}
+
 TEST_CASE("The Bubbler keeps its platter still during playback with less movement")
 {
     REQUIRE(mixer::kindOf(Vinyl{}) != nullptr);

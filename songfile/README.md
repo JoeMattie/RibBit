@@ -2,6 +2,8 @@
 
 This library writes and reads our files, and keeps a person's work safe while that happens. It knows nothing about the screen or the synth: the app passes in the list of controls. The rules are in [docs/spec/saving-and-export.md](../docs/spec/saving-and-export.md).
 
+Test 72 writes version 32 for a song or effect preset with a **Dolphin Jumper** (Pumper) `custom_curve`. Own sounds stay at version 8. See [file versions](../docs/spec/saving-and-export.md#versions-of-the-files).
+
 | Folder | Holds |
 |---|---|
 | `format/` | The text of a song or a sound, and what to do about newer and damaged files. Start with `SongText.h` and `SoundText.h`. |

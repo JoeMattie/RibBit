@@ -77,6 +77,7 @@
 #include "pedals/EditButton.cpp"
 #include "pedals/EightBitHero.cpp"
 #include "pedals/FootSwitch.cpp"
+#include "pedals/AstroMatic.cpp"
 #include "pedals/FinalBell.cpp"
 #include "pedals/FrySwitch.cpp"
 #include "pedals/Bubbler.cpp"

@@ -1973,6 +1973,32 @@ TEST_CASE("Fry Switch on and off with all keys lit at both mixer sizes")
     }
 }
 
+TEST_CASE("Astro-Matic on and off with both keys lit at both mixer sizes")
+{
+    REQUIRE(mixer::kindOf(Flanger{}) != nullptr);
+    AppLook look;
+    test::Rig rig;
+    PageView page{rig.model};
+    auto song = songToMix();
+    Flanger pedal{.sync = true, .steps = FlangerSteps{8}, .feedback = FlangerFeedback{-65}, .throughZero = true};
+    song.effects[0] = pedal;
+    song.tracks[0].sends[0] = Volume{100};
+    REQUIRE(rig.app.workspace.openSong(song).ok());
+    buttonWithText(page, "Mixer").onClick();
+    for (bool on : {true, false}) {
+        pedal.isOn = on;
+        if (!on)
+            REQUIRE(rig.app.workspace.change(setEffect(0, pedal)));
+        for (const auto size : {juce::Point{1280, 800}, juce::Point{960, 600}}) {
+            page.setSize(size.x, size.y);
+            test::deliverMessages();
+            CHECK(test::find<mixer::EffectCard>(page, "FX 1").getWidth() == 614);
+            keepToLookAt(page, juce::String(on ? "flanger-on-" : "flanger-off-") + juce::String(size.x) + "x" +
+                                   juce::String(size.y));
+        }
+    }
+}
+
 TEST_CASE("The Bubbler on and off at both mixer sizes")
 {
     REQUIRE(mixer::kindOf(Vinyl{}) != nullptr);
