@@ -1,6 +1,7 @@
 #pragma once
 
 #include "synth/mix/HeardEffects.h"
+#include "synth/mix/LufsMeter.h"
 #include "synth/mix/PeaksBetween.h"
 #include "synth/mix/RecentPeak.h"
 #include "synth/mix/SmoothGain.h"
@@ -35,8 +36,11 @@ public:
     void follow(const HeardMaximizer& maximizer);
 
     /// Changes the sound where it is. `shown` is for the screen, and gets how much is held back. Loudness does not
-    /// count there.
-    void letThrough(StereoBlock sound, Squash* shown = nullptr);
+    /// count there. `lufs` gets the 3-second short-term K-weighted loudness in LUFS (or lufsSilent below -70 LUFS).
+    void letThrough(StereoBlock sound, Squash* shown = nullptr, float* lufs = nullptr);
+
+    /// Latest 3-second short-term K-weighted loudness in LUFS, or lufsSilent when below -70 LUFS.
+    float shortTermLufs() const noexcept { return lufsMeter.lufs(); }
 
     /// Forgets how much it holds back, and has its settings at once, as a new one does. Only while it is silent, or it
     /// would click.
@@ -70,18 +74,27 @@ private:
 
     void set(const HeardMaximizer& wanted);
     void moveInside(float target);
+    void moveCompare(float target);
     void turnDownSound(float gain);
-    void letThroughAtOnce(StereoBlock sound, Squash* shown);
+    void letThroughAtOnce(StereoBlock sound, Squash* shown, float* lufs);
     void holdBack(float level);
     double gain() const;
+    double targetMatchGain() const noexcept;
 
     double sampleRate;
     int moveFrames;
     HeardMaximizer settings = asHeard(Maximizer{});
     SmoothGain inside; ///< 0 when the sound goes past it, and 1 when all of it goes through.
+    SmoothGain compareMix; ///< 0 for normal limiting, 1 for loudness-matched dry input.
     SmoothGain loudness;
     SmoothGain ceiling;
     double releaseRest = 0; ///< The share of the way that is left after one frame.
+    double powerAlpha = 0;
+    double matchAlpha = 0;
+    double dryPower = 0;
+    double wetPower = 0;
+    double matchGain = 1;
+    ShortTermLufs lufsMeter;
 
     PeaksBetween betweenLeft;
     PeaksBetween betweenRight;

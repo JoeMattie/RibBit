@@ -29,10 +29,11 @@ struct Settings {
     HeardValue ceiling{-1};
     HeardValue release{150};
     bool isOn = true;
+    bool compare = false;
 
     operator HeardMaximizer() const
     {
-        return {.loudness = loudness, .ceiling = ceiling, .release = release, .isOn = isOn};
+        return {.loudness = loudness, .ceiling = ceiling, .release = release, .isOn = isOn, .compare = compare};
     }
 };
 constexpr Settings off{.isOn = false};
@@ -678,11 +679,140 @@ TEST_CASE("it takes no memory on the sound thread")
     Stereo sound = noise(1, 4800);
     const StereoBlock block = sound.part(0, 4800);
     Squash shown;
+    float lufs = lufsSilent;
     const std::size_t before = allocationsOnThisThread();
     effect.follow(Settings{.loudness{12}});
-    effect.letThrough(block, &shown);
+    effect.letThrough(block, &shown, &lufs);
+    effect.follow(Settings{.loudness{12}, .compare = true});
+    effect.letThrough(block, &shown, &lufs);
     effect.follow(off);
-    effect.letThrough(block);
+    effect.letThrough(block, &shown, &lufs);
     effect.startAfresh();
     CHECK(allocationsOnThisThread() == before);
+}
+
+TEST_CASE("Chick measures accurate 3-second short-term K-weighted LUFS on its output")
+{
+    for (const double rate : {44100.0, 48000.0, 96000.0}) {
+        CAPTURE(rate);
+        MaximizerEffect effect(rate);
+        // -20 dBFS stereo 997 Hz sine + +6 dB Loudness -> -14.0 LUFS output (below -1 dBFS ceiling).
+        const double amp = std::pow(10.0, -20.0 / 20.0);
+        Stereo sound = tone(997.0, amp, static_cast<int>(std::lround(rate * 3.2)), rate);
+        float reportedLufs = lufsSilent;
+        effect.follow(Settings{.loudness{6}});
+        for (int done = 0; done < sound.frames(); done += 480)
+            effect.letThrough(sound.part(done, std::min(480, sound.frames() - done)), nullptr, &reportedLufs);
+        CHECK(std::abs(static_cast<double>(reportedLufs) - (-14.0)) <= 0.2);
+        CHECK(reportedLufs == effect.shortTermLufs());
+
+        // Switching Chick off clears the readout to silent sentinel.
+        effect.follow(off);
+        Stereo more = tone(997.0, amp, static_cast<int>(std::lround(rate * 0.2)), rate);
+        effect.letThrough(more.part(0, more.frames()), nullptr, &reportedLufs);
+        CHECK(reportedLufs == lufsSilent);
+    }
+}
+
+TEST_CASE("Compare outputs latency-aligned dry input gain-matched to Chick smoothed loudness")
+{
+    // Dynamic stereo pulse train (quiet sustain + loud peaks) so Chick actually limits peaks while raising average loudness.
+    const auto makeDynamic = [](int frames) {
+        return bothSides(frames, [](int frame) {
+            const double t = static_cast<double>(frame) / usualRate;
+            const double beat = std::fmod(t, 0.25);
+            const double env = 0.08 + 0.55 * std::exp(-beat / 0.015);
+            return env * std::sin(2.0 * std::numbers::pi * 997.0 * t);
+        });
+    };
+    const int frames = static_cast<int>(usualRate * 4.0);
+    const Stereo input = makeDynamic(frames);
+    const Settings wetSettings{.loudness{12}, .ceiling{-1}, .release{100}, .isOn = true, .compare = false};
+    const Settings cmpSettings{.loudness{12}, .ceiling{-1}, .release{100}, .isOn = true, .compare = true};
+
+    Stereo wet = input;
+    Stereo compared = input;
+    MaximizerEffect wetFx(usualRate);
+    MaximizerEffect cmpFx(usualRate);
+    run(wetFx, wet, wetSettings);
+    // Run Compare after 1 s so both start matched, then measure over the last 2 seconds.
+    run(cmpFx, compared, [&](int frame) { cmpFx.follow(frame >= 48000 ? cmpSettings : wetSettings); });
+
+    const auto rmsOf = [](const Stereo& s, int start, int count) {
+        double sum = 0;
+        for (int i = start; i < start + count; ++i) {
+            const double l = s.left[static_cast<std::size_t>(i)];
+            const double r = s.right[static_cast<std::size_t>(i)];
+            sum += l * l + r * r;
+        }
+        return std::sqrt(sum / static_cast<double>(2 * count));
+    };
+    const int start = static_cast<int>(usualRate * 2.0);
+    const int len = static_cast<int>(usualRate * 2.0);
+    const double wetDb = inDecibels(rmsOf(wet, start, len));
+    const double cmpDb = inDecibels(rmsOf(compared, start, len));
+    const double dryDb = inDecibels(rmsOf(input, start - usualDelay, len));
+    // Wet is much louder than raw dry, and Compare matches wet within 0.5 dB.
+    CHECK(wetDb > dryDb + 6.0);
+    CHECK(std::abs(cmpDb - wetDb) <= 0.5);
+
+    // Compare preserves dry crest factor (higher peak-to-RMS ratio than limited wet) and is latency-aligned to late(input).
+    const Stereo delayedDry = late(input);
+    double dotAt0 = 0, dotAt1 = 0, dotAtMinus1 = 0;
+    for (int i = start; i < start + 4800; ++i) {
+        const auto idx = static_cast<std::size_t>(i);
+        dotAt0 += static_cast<double>(compared.left[idx]) * delayedDry.left[idx];
+        dotAt1 += static_cast<double>(compared.left[idx]) * delayedDry.left[idx + 1];
+        dotAtMinus1 += static_cast<double>(compared.left[idx]) * delayedDry.left[idx - 1];
+    }
+    CHECK(dotAt0 > dotAt1);
+    CHECK(dotAt0 > dotAtMinus1);
+
+    // Compare differs from limited wet (dry is not squashed like wet).
+    double maxDiff = 0;
+    for (int i = start; i < start + 4800; ++i)
+        maxDiff = std::max(maxDiff, std::abs(static_cast<double>(compared.left[static_cast<std::size_t>(i)])
+                                             - static_cast<double>(wet.left[static_cast<std::size_t>(i)])));
+    CHECK(maxDiff > 0.05);
+}
+
+TEST_CASE("toggling Compare crossfades smoothly without clicks, respects safety ceiling, and never boosts silence")
+{
+    SUBCASE("click-free crossfade on toggle ON and OFF")
+    {
+        Stereo sound = bothSides(48000, [](int) { return 0.15; });
+        MaximizerEffect effect(usualRate);
+        run(
+            effect, sound,
+            [&](int frame) {
+                const bool compareOn = frame >= 16000 && frame < 32000;
+                effect.follow(Settings{.loudness{12}, .ceiling{-6}, .isOn = true, .compare = compareOn});
+            },
+            120);
+        float widest = 0;
+        for (std::size_t frame = 1000; frame < sound.left.size(); ++frame)
+            widest = std::max(widest, std::abs(sound.left[frame] - sound.left[frame - 1]));
+        CHECK(widest < 0.02f * loudest(std::span(sound.left).subspan(1000)));
+    }
+
+    SUBCASE("silence and near-silence noise floor are never boosted by Compare")
+    {
+        // -80 dBFS noise floor with +24 dB Loudness.
+        const float floorAmp = static_cast<float>(std::pow(10.0, -80.0 / 20.0));
+        Stereo quiet = noise(floorAmp, 48000);
+        Stereo after = quiet;
+        MaximizerEffect effect(usualRate);
+        run(effect, after, Settings{.loudness{24}, .isOn = true, .compare = true});
+        // After crossfade settles, Compare output stays near unity gain (no +24 dB boost).
+        CHECK(loudest(std::span(after.left).subspan(4800)) <= floorAmp * 1.5f);
+    }
+
+    SUBCASE("safety ceiling protects against extreme dry transients under heavy gain match")
+    {
+        // Steady quiet body with huge periodic 0 dBFS spikes, +24 dB Loudness.
+        Stereo spikes = bothSides(96000, [](int frame) { return frame % 2400 == 0 ? 1.0 : 0.05; });
+        MaximizerEffect effect(usualRate);
+        run(effect, spikes, Settings{.loudness{24}, .ceiling{-1}, .release{10}, .isOn = true, .compare = true});
+        CHECK(loudest(std::span(spikes.left).subspan(4800)) <= 1.0f);
+    }
 }

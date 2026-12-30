@@ -171,10 +171,16 @@ void EffectChain::letThrough(StereoBlock sound,
             onScreen.delays->show(onScreenNumber, intoDelay / zeroDecibels, delay != nullptr ? delay->heldBack() : 0);
         }
         place.leftovers.addTo(sound);
-        place.maximizer.letThrough(
-            sound, twoSides(incoming, sound.frames()), showsSquash && maximizer != nullptr ? &squash : nullptr);
+        float lufs = lufsSilent;
+        const bool showsLufs = onScreen.lufs != nullptr && maximizer != nullptr && maximizer->isOn;
+        place.maximizer.letThrough(sound,
+            twoSides(incoming, sound.frames()),
+            showsSquash && maximizer != nullptr ? &squash : nullptr,
+            showsLufs ? &lufs : nullptr);
         if (onScreen.compressors != nullptr)
             onScreen.compressors->show(onScreenNumber, squash.most, squash.last);
+        if (onScreen.lufs != nullptr)
+            onScreen.lufs->show(onScreenNumber, lufs);
     }
     isFirstBlock = false;
     startsAfresh = false;

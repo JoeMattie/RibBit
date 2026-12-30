@@ -21,7 +21,7 @@ public:
     void follow(const HeardMaximizer* wanted, bool startsAfresh);
 
     /// Changes the sound where it is. `room` is as long, and nothing of use is left in it.
-    void letThrough(StereoBlock sound, StereoBlock room, Squash* shown = nullptr);
+    void letThrough(StereoBlock sound, StereoBlock room, Squash* shown = nullptr, float* lufs = nullptr);
 
     /// `last` is how the sound ends that has gone in so far. While a Maximizer is here, some of that sound still waits,
     /// so it keeps the end for later and leaves nothing in `last`. Otherwise the answer is no.
