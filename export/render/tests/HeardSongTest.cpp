@@ -851,3 +851,53 @@ TEST_CASE("Hot Rod (Tube drive) Clean bass and dirt modes match identically betw
     std::get<TubeDrive>(tubeOnly.masterEffects[0]).mode = TubeDrive::Mode::tube;
     CHECK(exported(tubeOnly).left != file.left);
 }
+
+TEST_CASE("Grand Touring (Amp) Box and Mic match identically between live playback and export")
+{
+    Song song = twoRows();
+    song.instruments[0].controls = {
+        {"waveform", "saw"}, {"attack", 1.0}, {"decay", 200.0}, {"sustain", 100.0}, {"release", 10.0}};
+    song.patterns[0].at({0, 0}) = Note{.pitch = Pitch{40}};
+    song.patterns[0].at({0, 8}) = Note{.pitch = Pitch{47}};
+    song.tracks[0].sends[0] = Volume{100};
+    song.tracks[0].sends[1] = Volume{50};
+    song.effects[0] = Amp{.gain = AmpGain{75},
+        .model = Amp::Model::britishCrunch,
+        .box = Amp::Box::wall,
+        .mic = Amp::Mic::nearRim};
+    song.effects[1] = Amp{.gain = AmpGain{65},
+        .model = Amp::Model::britishChime,
+        .box = Amp::Box::open,
+        .mic = Amp::Mic::farCenter};
+    song.effectsTurnedAround[1] = true; // Parallel FX Send path.
+    song.trackGroups[0].effects[0] = Amp{.gain = AmpGain{60},
+        .model = Amp::Model::americanTweed,
+        .mix = EffectMix{55},
+        .box = Amp::Box::small,
+        .mic = Amp::Mic::farRim};
+    song.masterEffects[0] = Amp{.gain = AmpGain{45},
+        .model = Amp::Model::acoustic,
+        .mix = EffectMix{50},
+        .box = Amp::Box::direct,
+        .mic = Amp::Mic::farCenter};
+    song.patterns[0].automation[{0, 4}] = {
+        .changes = {{"effect.1.amp.box", std::string("small")}, {"master.effect.1.amp.mic", std::string("far_rim")}},
+        .glide = true};
+
+    const Sound file = exported(song);
+    const Sound live = playback(song, 0);
+    REQUIRE(file.left.size() >= live.left.size());
+    CHECK(std::equal(live.left.begin(), live.left.end(), file.left.begin()));
+    CHECK(std::equal(live.right.begin(), live.right.end(), file.right.begin()));
+
+    // Verify Box and Mic each change the exported audio.
+    Song defaultBox = song;
+    std::get<Amp>(defaultBox.effects[0]).box = Amp::Box::standard;
+    std::get<Amp>(defaultBox.masterEffects[0]).box = Amp::Box::standard;
+    CHECK(exported(defaultBox).left != file.left);
+
+    Song defaultMic = song;
+    std::get<Amp>(defaultMic.effects[0]).mic = Amp::Mic::nearCenter;
+    std::get<Amp>(defaultMic.masterEffects[0]).mic = Amp::Mic::nearCenter;
+    CHECK(exported(defaultMic).left != file.left);
+}

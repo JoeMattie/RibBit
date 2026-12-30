@@ -240,9 +240,10 @@ TEST_CASE("a song whose notes change sends or effects gets the number of that, s
                 : control.setting == "clean_bass" || control.setting == "mode"   ? tubeDriveModesVersion
                                                                                  : tubeDriveVersion;
         if (control.kind == "amp")
-            wanted = control.setting == "model"        ? automatedAmpModelVersion
-                     : control.setting == "sweet_spot" ? automatedSweetSpotVersion
-                                                       : ampVersion;
+            wanted = control.setting == "model"                                ? automatedAmpModelVersion
+                     : control.setting == "sweet_spot"                         ? automatedSweetSpotVersion
+                     : control.setting == "box" || control.setting == "mic"    ? ampCabMicVersion
+                                                                               : ampVersion;
         if (control.kind == "fuzz")
             wanted = fuzzVersion;
         if (control.kind == "gate")

@@ -10,6 +10,8 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
+#include <cstring>
 #include <functional>
 #include <limits>
 #include <numbers>
@@ -25,6 +27,8 @@ namespace {
 
 /// A test names only the settings that it is about.
 using Model = Amp::Model;
+using Box = Amp::Box;
+using Mic = Amp::Mic;
 
 struct Settings {
     HeardValue gain{50};
@@ -34,6 +38,8 @@ struct Settings {
     HeardValue volume{0};
     HeardValue sweetSpot{525};
     Amp::Model model = Amp::Model::britishCrunch;
+    Amp::Box box = Amp::Box::standard;
+    Amp::Mic mic = Amp::Mic::nearCenter;
 
     operator HeardAmp() const
     {
@@ -43,9 +49,499 @@ struct Settings {
             .treble = treble,
             .volume = volume,
             .sweetSpot = sweetSpot,
-            .model = model};
+            .model = model,
+            .box = box,
+            .mic = mic};
     }
 };
+
+// Deterministic integer-derived noise in [-0.7, 0.7] so bit-for-bit reference checks never depend on std::mt19937 or
+// float-hash portability.
+float integerNoise(std::uint64_t seed)
+{
+    std::uint64_t z = seed + 0x9E3779B97F4A7C15ULL;
+    z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9ULL;
+    z = (z ^ (z >> 27)) * 0x94D049BB133111EBULL;
+    z = z ^ (z >> 31);
+    const std::int32_t signedVal = static_cast<std::int32_t>(z >> 32);
+    return 0.7f * (static_cast<float>(signedVal) / 2147483648.0f);
+}
+
+// Pre-change copy of Amps / AmpEffect before Box and Mic existed. Compiled with the exact same toolchain and flags so
+// Standard + Near center across all 8 amp models is verified bit-for-bit on every platform and build type.
+namespace pre_cab_mic {
+
+constexpr double sweetAbove = 250;
+constexpr double sweetBelow = 1100;
+constexpr float usualMid = 50;
+constexpr float loudNote = 0.06f;
+constexpr double secondsOfCalming = 0.3;
+constexpr double secondsOfHold = 0.015;
+constexpr double restSeconds = 0.2;
+constexpr double makeupRise = 1400;
+
+float gainOf(float decibels)
+{
+    constexpr float octavesPerDecibel = 0.16609640f;
+    return std::exp2(octavesPerDecibel * decibels);
+}
+
+float opened(float percent)
+{
+    const float way = percent / 100;
+    return 0.02f + 0.98f * way * way;
+}
+
+float stepAt(double hertz, double momentsInSecond)
+{
+    return static_cast<float>(1 - std::exp(-2 * std::numbers::pi * hertz / momentsInSecond));
+}
+
+struct RefAmpRates {
+    explicit RefAmpRates(double sampleRate)
+        : momentsInFrame(HigherRate::momentsInFrame(sampleRate))
+        , momentsInSecond(static_cast<double>(momentsInFrame) * sampleRate)
+        , framesOfRest(static_cast<int>(restSeconds * sampleRate))
+        , framesOfHold(static_cast<int>(secondsOfHold * sampleRate))
+        , calming(static_cast<float>(1 - std::exp(-1 / (secondsOfCalming * sampleRate))))
+    {
+        const auto step = [this](double hertz) { return stepAt(hertz, momentsInSecond); };
+        for (std::size_t model = 0; model < models.size(); ++model) {
+            const AmpDesign& design = designOf(static_cast<Amp::Model>(model));
+            models[model] = {.steps = {.thinned = step(design.thinnedBelow),
+                                 .firstRounded = step(design.firstRoundedAbove),
+                                 .coupled = step(design.coupledAbove),
+                                 .secondRounded = step(design.secondRoundedAbove),
+                                 .bass = step(design.bassBelow),
+                                 .aboveMid = step(design.midBelow),
+                                 .belowMid = step(design.midAbove),
+                                 .treble = step(design.trebleAbove)},
+                .speaker = Loudspeaker::filtersFor(design.speaker, sampleRate)};
+        }
+    }
+
+    struct Steps {
+        float thinned, firstRounded, coupled, secondRounded, bass, aboveMid, belowMid, treble;
+    };
+    struct OfModel {
+        Steps steps;
+        Loudspeaker::Filters speaker;
+    };
+
+    const OfModel& of(Amp::Model model) const { return models[static_cast<std::size_t>(model)]; }
+
+    std::size_t momentsInFrame;
+    double momentsInSecond;
+    int framesOfRest;
+    int framesOfHold;
+    float calming;
+    std::array<OfModel, Amp::modelCount> models;
+};
+
+struct RefAmpKnobs {
+    RefAmpKnobs() = default;
+    RefAmpKnobs(const AmpSliders& sliders, const AmpDesign& design, const RefAmpRates& rates)
+    {
+        const float gain = sliders.gain / 100;
+        evening = design.evening * gain * gain;
+        firstGain = design.leastGain * std::pow(design.gainRange, gain);
+        firstBias = design.leastBias + design.coldness * firstGain;
+        firstRest = SoftBend::of(firstBias);
+        secondGain = design.secondGain + design.secondMore * gain;
+
+        bass = design.bassPull * opened(sliders.bass);
+        mid = design.midPull * opened(sliders.mid);
+        treble = design.treblePull * opened(sliders.treble);
+        midChange = mid - design.midPull * opened(usualMid);
+        const float pull = bass + mid + treble + 1;
+        for (float* branch : {&bass, &mid, &treble, &midChange})
+            *branch /= pull;
+
+        const double higher = std::exp2(static_cast<double>(sliders.sweetSpot));
+        aboveSweetSpot = stepAt(sweetBelow * higher, rates.momentsInSecond);
+        belowSweetSpot = stepAt(sweetAbove * higher, rates.momentsInSecond);
+
+        thirdGain = design.thirdGain + design.thirdMore * gain;
+        loudness = gainOf(sliders.volume + sliders.makeup);
+    }
+
+    float evening = 0, firstGain = 1, firstBias = 0, firstRest = 0, secondGain = 1;
+    float bass = 0, mid = 0, treble = 0, midChange = 0, aboveSweetSpot = 0, belowSweetSpot = 0;
+    float thirdGain = 1, loudness = 1;
+};
+
+struct RefAmpPair {
+    std::array<Amp::Model, 2> models{};
+    std::array<int, 2> numbers{};
+    std::array<RefAmpKnobs, 2> knobs;
+    float shareOfSecond = 0;
+};
+
+class RefAmps {
+public:
+    static constexpr std::size_t mostFrames = HigherRate::mostFrames;
+    using Knobs = RefAmpPair;
+    using Rates = RefAmpRates;
+
+    struct Stretch {
+        std::array<Lanes, mostFrames> sounds{};
+        std::array<Lanes, mostFrames> inside{};
+        std::array<Lanes, mostFrames> amounts{};
+    };
+
+    void letThrough(Stretch& stretch, std::span<const RefAmpPair> knobs, const RefAmpRates& rates)
+    {
+        for (std::size_t start = 0; start < knobs.size();) {
+            const RefAmpPair& first = knobs[start];
+            for (Amplifier& amplifier : amplifiers)
+                amplifier.follow(first);
+            const auto isAnother = [&](const RefAmpPair& pair) { return pair.numbers != first.numbers; };
+            const auto end = std::ranges::find_if(knobs.subspan(start), isAnother);
+            const auto most = static_cast<std::size_t>(end - knobs.subspan(start).begin());
+            std::array<Lanes, mostFrames> room;
+            const std::size_t frames = rests.listen(std::span(stretch.sounds).subspan(start, most),
+                std::span(stretch.inside).subspan(start, most), room, rates.framesOfRest, [&](std::size_t lane) {
+                    cleanRate.forget(lane);
+                    for (Amplifier& amplifier : amplifiers)
+                        amplifier.startAnew(lane, first);
+                });
+            const std::span<const Lanes> heard = std::span(room).first(frames);
+            std::array<Lanes, mostFrames> roomClean;
+            const std::span<Lanes> cleanLate = std::span(roomClean).first(frames);
+            cleanRate.letThrough(heard, cleanLate, rates.momentsInFrame, [](std::span<Lanes>) {});
+            std::array<Lanes, mostFrames> roomThrough;
+            const std::span<Lanes> through = std::span(roomThrough).first(frames);
+            play(heard, through, knobs.subspan(start, frames), rates);
+
+            const Lanes awake = rests.awake(rates.framesOfRest);
+            for (std::size_t frame = 0; frame < frames; ++frame) {
+                const Lanes before = stretch.sounds[start + frame];
+                const Lanes inside = stretch.inside[start + frame];
+                const Lanes amount = stretch.amounts[start + frame];
+                const Lanes clean = cleanLate[frame];
+                const Lanes amped = through[frame];
+                Lanes result;
+                for (std::size_t lane = 0; lane < laneCount; ++lane) {
+                    const float late = (1 - amount[lane]) * clean[lane] + amount[lane] * awake[lane] * amped[lane];
+                    const float mixed = (1 - inside[lane]) * heard[frame][lane] + inside[lane] * late;
+                    result[lane] = inside[lane] != 0 ? mixed : before[lane];
+                }
+                stretch.sounds[start + frame] = result;
+            }
+            start += frames;
+        }
+    }
+
+    bool isSilent(const RefAmpRates& rates) const { return rests.isAllAtRest(rates.framesOfRest); }
+
+private:
+    struct Tube {
+        Lanes rounded{};
+        SoftBend bend;
+    };
+    struct State {
+        Lanes low{};
+        Tube first;
+        Lanes coupled{};
+        Tube second;
+        Lanes bass{}, belowTreble{}, midAndLower{}, belowMid{}, sweetAndLower{}, belowSweet{};
+        SoftBend third;
+    };
+
+    class Amplifier {
+    public:
+        explicit Amplifier(std::size_t placeInPair) : place(placeInPair) {}
+
+        void letThrough(std::span<const Lanes> sounds, std::span<Lanes> through, std::span<const RefAmpPair> knobs,
+            const RefAmpRates& rates)
+        {
+            const Amp::Model model = knobs.front().models[place];
+            std::array<Lanes, mostFrames> room;
+            if (designOf(model).evening != 0) {
+                const std::span<Lanes> evened = std::span(room).first(sounds.size());
+                even(sounds, evened, knobs, rates);
+                sounds = evened;
+            }
+            higherRate.letThrough(
+                sounds, through, rates.momentsInFrame, [&](std::span<Lanes> moments) { glow(moments, knobs, rates); });
+            for (std::size_t frame = 0; frame < through.size(); ++frame) {
+                Lanes louder = through[frame];
+                for (float& sample : louder)
+                    sample *= knobs[frame].knobs[place].loudness;
+                through[frame] = louder;
+            }
+            speaker.letThrough(through, rates.of(model).speaker);
+        }
+
+        void follow(const RefAmpPair& knobs)
+        {
+            if (knobs.numbers[place] == number)
+                return;
+            number = knobs.numbers[place];
+            for (std::size_t lane = 0; lane < laneCount; ++lane)
+                startAnew(lane, knobs);
+        }
+
+        void startAnew(std::size_t lane, const RefAmpPair& knobs)
+        {
+            higherRate.forget(lane);
+            speaker.forget(lane);
+            for (Lanes* each : {&loudest, &state.low, &state.first.rounded, &state.coupled, &state.second.rounded,
+                     &state.bass, &state.belowTreble, &state.midAndLower, &state.belowMid, &state.sweetAndLower,
+                     &state.belowSweet})
+                (*each)[lane] = 0;
+            held[lane] = 0;
+            state.first.bend.startAt(lane, knobs.knobs[place].firstBias);
+            state.second.bend.startAt(lane, designOf(knobs.models[place]).secondBias);
+            state.third.startAt(lane, 0);
+        }
+
+    private:
+        void even(std::span<const Lanes> sounds, std::span<Lanes> evened, std::span<const RefAmpPair> knobs,
+            const RefAmpRates& rates)
+        {
+            Lanes now = loudest;
+            std::array<int, laneCount> hold = held;
+            for (std::size_t frame = 0; frame < sounds.size(); ++frame) {
+                const float evening = knobs[frame].knobs[place].evening;
+                const Lanes sound = sounds[frame];
+                const Lanes before = now;
+                const std::array<int, laneCount> beforeHold = hold;
+                Lanes result;
+                for (std::size_t lane = 0; lane < laneCount; ++lane) {
+                    const std::size_t otherSide = lane ^ 1u;
+                    const float soFar = std::max(before[lane], before[otherSide]);
+                    const float loud = std::max(std::abs(sound[lane]), std::abs(sound[otherSide]));
+                    const int left = std::max(beforeHold[lane], beforeHold[otherSide]);
+                    if (loud >= soFar) {
+                        now[lane] = loud;
+                        hold[lane] = rates.framesOfHold;
+                    } else if (left > 0) {
+                        now[lane] = soFar;
+                        hold[lane] = left - 1;
+                    } else {
+                        now[lane] = soFar - rates.calming * soFar;
+                        hold[lane] = 0;
+                    }
+                    const float over = now[lane] / loudNote;
+                    result[lane] = sound[lane] / (1 - evening + evening * std::sqrt(1 + over * over));
+                }
+                evened[frame] = result;
+            }
+            loudest = now;
+            held = hold;
+        }
+
+        void glow(std::span<Lanes> moments, std::span<const RefAmpPair> knobs, const RefAmpRates& rates)
+        {
+            const Amp::Model model = knobs.front().models[place];
+            const RefAmpRates::Steps steps = rates.of(model).steps;
+            const float thinning = designOf(model).thinning;
+            const float secondBias = designOf(model).secondBias;
+            const float secondRest = SoftBend::of(secondBias);
+            State now = state;
+            for (std::size_t frame = 0; frame < knobs.size(); ++frame) {
+                const RefAmpKnobs all = knobs[frame].knobs[place];
+                for (Lanes& moment : moments.subspan(rates.momentsInFrame * frame, rates.momentsInFrame)) {
+                    const Lanes sound = moment;
+                    Lanes result;
+                    for (std::size_t lane = 0; lane < laneCount; ++lane) {
+                        now.low[lane] += steps.thinned * (sound[lane] - now.low[lane]);
+                        const float thinned = sound[lane] - thinning * now.low[lane];
+                        now.first.rounded[lane] += steps.firstRounded * (thinned - now.first.rounded[lane]);
+                        const float intoFirst = all.firstGain * now.first.rounded[lane] + all.firstBias;
+                        const float warm = now.first.bend.next(lane, intoFirst) - all.firstRest;
+
+                        now.coupled[lane] += steps.coupled * (warm - now.coupled[lane]);
+                        now.second.rounded[lane]
+                            += steps.secondRounded * (warm - now.coupled[lane] - now.second.rounded[lane]);
+                        const float intoSecond = all.secondGain * now.second.rounded[lane] + secondBias;
+                        const float dirty = now.second.bend.next(lane, intoSecond) - secondRest;
+
+                        now.bass[lane] += steps.bass * (dirty - now.bass[lane]);
+                        now.belowTreble[lane] += steps.treble * (dirty - now.belowTreble[lane]);
+                        now.midAndLower[lane] += steps.aboveMid * (dirty - now.midAndLower[lane]);
+                        now.belowMid[lane] += steps.belowMid * (now.midAndLower[lane] - now.belowMid[lane]);
+                        now.sweetAndLower[lane] += all.aboveSweetSpot * (dirty - now.sweetAndLower[lane]);
+                        now.belowSweet[lane] += all.belowSweetSpot * (now.sweetAndLower[lane] - now.belowSweet[lane]);
+                        const float usual = now.midAndLower[lane] - now.belowMid[lane];
+                        const float sweet = now.sweetAndLower[lane] - now.belowSweet[lane];
+                        const float push = all.bass * now.bass[lane] + all.mid * usual
+                            + all.treble * (dirty - now.belowTreble[lane]) + all.midChange * (sweet - usual);
+                        result[lane] = now.third.next(lane, all.thirdGain * push);
+                    }
+                    moment = result;
+                }
+            }
+            state = now;
+        }
+
+        std::size_t place;
+        int number = 0;
+        Lanes loudest{};
+        std::array<int, laneCount> held{};
+        HigherRate higherRate;
+        State state;
+        Loudspeaker speaker;
+    };
+
+    void play(std::span<const Lanes> sounds, std::span<Lanes> through, std::span<const RefAmpPair> knobs,
+        const RefAmpRates& rates)
+    {
+        const auto isAlways = [&](float share) {
+            return std::ranges::all_of(knobs, [share](const RefAmpPair& pair) { return pair.shareOfSecond == share; });
+        };
+        if (isAlways(0))
+            return amplifiers[0].letThrough(sounds, through, knobs, rates);
+        if (isAlways(1))
+            return amplifiers[1].letThrough(sounds, through, knobs, rates);
+
+        std::array<Lanes, mostFrames> room;
+        const std::span<Lanes> throughSecond = std::span(room).first(sounds.size());
+        amplifiers[0].letThrough(sounds, through, knobs, rates);
+        amplifiers[1].letThrough(sounds, throughSecond, knobs, rates);
+        for (std::size_t frame = 0; frame < sounds.size(); ++frame) {
+            const float share = knobs[frame].shareOfSecond;
+            const Lanes one = through[frame];
+            const Lanes other = throughSecond[frame];
+            Lanes both;
+            for (std::size_t lane = 0; lane < laneCount; ++lane)
+                both[lane] = (1 - share) * one[lane] + share * other[lane];
+            through[frame] = both;
+        }
+    }
+
+    LaneRests rests;
+    HigherRate cleanRate;
+    std::array<Amplifier, 2> amplifiers{Amplifier(0), Amplifier(1)};
+};
+
+class ReferenceAmpEffect {
+public:
+    using Amounts = TracksInLanes<RefAmps>::Amounts;
+
+    explicit ReferenceAmpEffect(double sampleRateToUse)
+        : way(sampleRateToUse, fullLevel), mostRise(static_cast<float>(makeupRise / sampleRateToUse))
+    {
+        gain.jumpTo(settings.gain.now);
+        bass.jumpTo(settings.bass.now);
+        mid.jumpTo(settings.mid.now);
+        treble.jumpTo(settings.treble.now);
+        volume.jumpTo(settings.volume.now);
+        sweetSpot.jumpTo(octavesOf(settings.sweetSpot).now);
+        bringIn(settings.model);
+        settled = knobsNow();
+    }
+
+    void follow(const HeardAmp& wanted, const Amounts& amounts)
+    {
+        if (wanted != settings) {
+            settings = wanted;
+            const int frames = way.framesOfMove();
+            gain.follow(withinRange<AmpGain>(wanted.gain), frames);
+            bass.follow(withinRange<AmpBass>(wanted.bass), frames);
+            mid.follow(withinRange<AmpMid>(wanted.mid), frames);
+            treble.follow(withinRange<AmpTreble>(wanted.treble), frames);
+            volume.follow(withinRange<AmpVolume>(wanted.volume, 2), frames);
+            sweetSpot.follow(octavesOf(wanted.sweetSpot), frames);
+        }
+        if (!way.isAnyUsed())
+            arrive();
+        way.follow(amounts);
+    }
+
+    void letThrough(const TrackBlocks& tracks)
+    {
+        const auto knobsOfNextFrame = [this] {
+            if (!isStill()) {
+                for (SmoothGain* value : {&gain, &bass, &mid, &treble, &volume, &sweetSpot})
+                    value->next();
+                if (shareOfSecond.isStill() && amplifiers[current].model != settings.model) {
+                    current = 1 - current;
+                    bringIn(settings.model);
+                    shareOfSecond.moveTo(static_cast<float>(current), way.framesOfMove());
+                }
+                shareOfSecond.next();
+                for (Amplifier& each : amplifiers)
+                    each.makeup = std::min(makeupFor(each.model, gain.now()), each.makeup + mostRise);
+                settled = knobsNow();
+            }
+            return settled;
+        };
+        way.letThrough(tracks, knobsOfNextFrame);
+    }
+
+private:
+    struct Amplifier {
+        Amp::Model model = Amp::Model::britishCrunch;
+        int number = 0;
+        float makeup = 0;
+    };
+
+    static HeardValue octavesOf(HeardValue hertzIn)
+    {
+        constexpr auto usual = static_cast<float>(Amp{}.sweetSpot.value());
+        const HeardValue hertz = withinRange<AmpSweetSpot>(hertzIn);
+        return {std::log2(hertz.now / usual), hertz.slides};
+    }
+
+    void arrive()
+    {
+        for (SmoothGain* value : {&gain, &bass, &mid, &treble, &volume, &sweetSpot})
+            value->arrive();
+        shareOfSecond.arrive();
+        if (amplifiers[current].model != settings.model)
+            bringIn(settings.model);
+        amplifiers[current].makeup = makeupFor(settings.model, gain.now());
+        settled = knobsNow();
+        way.arrive();
+    }
+
+    bool isStill() const
+    {
+        return gain.isStill() && bass.isStill() && mid.isStill() && treble.isStill() && volume.isStill()
+            && sweetSpot.isStill() && shareOfSecond.isStill() && amplifiers[current].model == settings.model
+            && amplifiers[current].makeup >= makeupFor(settings.model, gain.now());
+    }
+
+    void bringIn(Amp::Model model)
+    {
+        amplifiers[current] = {
+            .model = model, .number = amplifiers[current].number + 1, .makeup = makeupFor(model, gain.now())};
+    }
+
+    RefAmpPair knobsNow() const
+    {
+        RefAmpPair pair{.shareOfSecond = shareOfSecond.now()};
+        for (const std::size_t place : {0u, 1u}) {
+            const Amplifier& amplifier = amplifiers[place];
+            pair.models[place] = amplifier.model;
+            pair.numbers[place] = amplifier.number;
+            if (pair.shareOfSecond == (place == 0 ? 1.0f : 0.0f))
+                continue;
+            pair.knobs[place] = RefAmpKnobs({.gain = gain.now(),
+                                                .bass = bass.now(),
+                                                .mid = mid.now(),
+                                                .treble = treble.now(),
+                                                .volume = volume.now(),
+                                                .makeup = amplifier.makeup,
+                                                .sweetSpot = sweetSpot.now()},
+                designOf(amplifier.model), way.rates());
+        }
+        return pair;
+    }
+
+    TracksInLanes<RefAmps> way;
+    HeardAmp settings = asHeard(Amp{});
+    SmoothGain gain, bass, mid, treble, volume, sweetSpot;
+    float mostRise;
+    std::array<Amplifier, 2> amplifiers;
+    std::size_t current = 0;
+    SmoothGain shareOfSecond;
+    RefAmpPair settled;
+};
+
+} // namespace pre_cab_mic
 
 void run(AmpEffect& effect, Tracks& tracks, const Settings& settings, const Amounts& amounts)
 {
@@ -67,9 +563,16 @@ Sound afterwards(const Sound& sound, const Settings& settings, float amount = al
 
 TEST_CASE("the amp hears its sliders as the song has them, and the volume in whole decibels")
 {
-    const Amp amp{
-        .gain{10}, .bass{20}, .mid{30}, .treble{40}, .volume{-7}, .sweetSpot = AmpSweetSpot{800}, .model = Model::bass,
-        .isOn = false};
+    const Amp amp{.gain{10},
+        .bass{20},
+        .mid{30},
+        .treble{40},
+        .volume{-7},
+        .sweetSpot = AmpSweetSpot{800},
+        .model = Model::bass,
+        .isOn = false,
+        .box = Box::wall,
+        .mic = Mic::farRim};
     CHECK(asHeard(amp)
         == HeardAmp{.gain = {10},
             .bass = {20},
@@ -78,7 +581,9 @@ TEST_CASE("the amp hears its sliders as the song has them, and the volume in who
             .volume = {-3.5f},
             .sweetSpot = {800},
             .model = Model::bass,
-            .isOn = false});
+            .isOn = false,
+            .box = Box::wall,
+            .mic = Mic::farRim});
     CHECK(asHeard(Amp{}) == HeardAmp(Settings{}));
 }
 
@@ -867,7 +1372,11 @@ TEST_CASE("the amps take no memory on the sound thread")
     const std::size_t before = allocationsOnThisThread();
     effect.follow(Settings{}, allTracks(0.5f));
     effect.letThrough(blocks);
-    effect.follow(Settings{.gain{100}, .treble{0}, .model = Model::acoustic}, allTracks(all));
+    effect.follow(Settings{.gain{100}, .treble{0}, .model = Model::acoustic, .box = Box::wall, .mic = Mic::farRim},
+        allTracks(all));
+    effect.letThrough(blocks);
+    effect.follow(Settings{.gain{80}, .model = Model::britishCrunch, .box = Box::direct, .mic = Mic::nearRim},
+        allTracks(all));
     effect.letThrough(blocks);
     const AmpEffect copy = effect;
     effect.leave();
@@ -875,4 +1384,277 @@ TEST_CASE("the amps take no memory on the sound thread")
     CHECK(effect.isSilent());
     CHECK(allocationsOnThisThread() == before);
     CHECK_FALSE(copy.isSilent());
+}
+
+TEST_CASE("Standard Box and Near center Mic match the pre-change Amp reference bit for bit across all 8 models")
+{
+    struct Case {
+        Model model;
+        double rate;
+        int gain;
+        int bass;
+        int mid;
+        int treble;
+        int sweetSpot;
+        int volume;
+        float amount;
+    };
+    constexpr std::array<Case, 12> cases{{
+        {Model::britishCrunch, 44100.0, 50, 50, 50, 50, 525, 0, 1.0f},
+        {Model::acoustic, 48000.0, 65, 60, 40, 70, 800, 4, 0.75f},
+        {Model::americanClean, 48000.0, 35, 55, 45, 65, 525, -4, 1.0f},
+        {Model::americanTweed, 44100.0, 70, 65, 60, 45, 650, 2, 0.6f},
+        {Model::britishChime, 88200.0, 60, 45, 55, 75, 1100, -2, 1.0f},
+        {Model::metal, 96000.0, 90, 60, 35, 70, 400, -6, 0.85f},
+        {Model::bass, 48000.0, 55, 80, 45, 30, 300, 6, 1.0f},
+        {Model::tinyRadio, 192000.0, 75, 25, 85, 40, 1500, -8, 0.5f},
+        {Model::britishCrunch, 96000.0, 100, 75, 20, 80, 2200, 12, 0.4f},
+        {Model::metal, 44100.0, 0, 50, 50, 50, 525, 0, 1.0f},
+        {Model::acoustic, 192000.0, 100, 40, 60, 50, 525, 0, 1.0f},
+        {Model::bass, 88200.0, 85, 70, 50, 60, 525, -10, 0.9f},
+    }};
+    constexpr int frames = 1536;
+    constexpr int block = 128;
+    for (const Case& item : cases) {
+        CAPTURE(static_cast<int>(item.model));
+        CAPTURE(item.rate);
+        Tracks actual(frames);
+        Tracks expected(frames);
+        for (std::size_t track = 0; track < trackCount; ++track) {
+            const auto left = actual.left(track);
+            const auto right = actual.right(track);
+            for (int frame = 0; frame < frames; ++frame) {
+                const auto place = static_cast<std::size_t>(frame);
+                const std::uint64_t seed = (static_cast<std::uint64_t>(item.model) << 48)
+                    | (static_cast<std::uint64_t>(track) << 40) | (static_cast<std::uint64_t>(frame) << 8);
+                left[place] = fullLevel * integerNoise(seed ^ 0xA5A5A5A5ULL);
+                right[place] = fullLevel * integerNoise(seed ^ 0x5A5A5A5AULL);
+            }
+            std::ranges::copy(left, expected.left(track).begin());
+            std::ranges::copy(right, expected.right(track).begin());
+        }
+
+        AmpEffect effect(item.rate);
+        pre_cab_mic::ReferenceAmpEffect reference(item.rate);
+        const HeardAmp settings = asHeard(Amp{.gain = AmpGain{item.gain},
+            .bass = AmpBass{item.bass},
+            .mid = AmpMid{item.mid},
+            .treble = AmpTreble{item.treble},
+            .volume = AmpVolume{item.volume},
+            .sweetSpot = AmpSweetSpot{item.sweetSpot},
+            .model = item.model,
+            .box = Box::standard,
+            .mic = Mic::nearCenter});
+        const Amounts amounts = allTracks(item.amount);
+        for (int start = 0; start < frames; start += block) {
+            const int count = std::min(block, frames - start);
+            effect.follow(settings, amounts);
+            reference.follow(settings, amounts);
+            effect.letThrough(actual.part(start, count));
+            reference.letThrough(expected.part(start, count));
+        }
+
+        const Sound actualOut = actual.everything();
+        const Sound expectedOut = expected.everything();
+        REQUIRE(actualOut.size() == expectedOut.size());
+        std::size_t differingBits = 0;
+        for (std::size_t sample = 0; sample < actualOut.size(); ++sample) {
+            std::uint32_t actualBits = 0;
+            std::uint32_t expectedBits = 0;
+            std::memcpy(&actualBits, &actualOut[sample], sizeof(actualBits));
+            std::memcpy(&expectedBits, &expectedOut[sample], sizeof(expectedBits));
+            if (actualBits != expectedBits)
+                ++differingBits;
+        }
+        CHECK(differingBits == 0);
+    }
+}
+
+TEST_CASE("all 5 Box voicings and all 4 Mic voicings produce distinct frequency responses across sample rates")
+{
+    for (const double rate : {44100.0, 48000.0, 96000.0, 192000.0}) {
+        CAPTURE(rate);
+        const int stretch = static_cast<int>(rate / 100);
+        const auto levelAt = [&](int hundreds, Box box, Mic mic) {
+            const Sound note = tone(Wave::sine, hundreds, stretch, -40);
+            return loudnessOf(afterwards(note, {.gain{0}, .box = box, .mic = mic}, all, rate));
+        };
+
+        // Box voicings:
+        const double std100 = levelAt(1, Box::standard, Mic::nearCenter);
+        const double small100 = levelAt(1, Box::small, Mic::nearCenter);
+        const double open100 = levelAt(1, Box::open, Mic::nearCenter);
+        const double wall100 = levelAt(1, Box::wall, Mic::nearCenter);
+        const double std800 = levelAt(8, Box::standard, Mic::nearCenter);
+        const double small800 = levelAt(8, Box::small, Mic::nearCenter);
+        const double wall800 = levelAt(8, Box::wall, Mic::nearCenter);
+        const double std5500 = levelAt(55, Box::standard, Mic::nearCenter);
+        const double open5500 = levelAt(55, Box::open, Mic::nearCenter);
+        const double wall5500 = levelAt(55, Box::wall, Mic::nearCenter);
+        const double direct100 = levelAt(1, Box::direct, Mic::nearCenter);
+        const double direct1000 = levelAt(10, Box::direct, Mic::nearCenter);
+        const double direct9000 = levelAt(90, Box::direct, Mic::nearCenter);
+        const double std9000 = levelAt(90, Box::standard, Mic::nearCenter);
+
+        CHECK(small100 < std100 - 6.0);   // Small: tighter low end.
+        CHECK(small800 > std800 + 3.0);   // Small: boxy woody midrange.
+        CHECK(open100 < std100 - 3.0);    // Open: lighter sub-bass than Standard.
+        CHECK(open100 > small100 + 2.0);  // Open: fuller low end than Small.
+        CHECK(open5500 > std5500 + 5.0);  // Open: airier natural presence.
+        CHECK(wall100 > std100 + 1.5);    // Wall: deep closed-back weight.
+        CHECK(wall800 < std800 - 4.0);    // Wall: smooth upper-mid scoop.
+        CHECK(wall5500 < std5500 - 3.0);  // Wall: thick closed-back top rolloff.
+        CHECK(direct9000 > std9000 + 15.0); // Direct: cabinet rolloff bypassed.
+        // Direct keeps the speaker stage flat relative to the tube chain across lows/mids/highs.
+        CHECK(std::abs((direct9000 - direct1000) - (std9000 - levelAt(10, Box::standard, Mic::nearCenter))) > 15.0);
+        CHECK(std::abs(direct100 - direct1000) < 12.0);
+
+        // Mic voicings (all tested on Direct so the mic curve itself is measured cleanly):
+        const double nc100 = levelAt(1, Box::direct, Mic::nearCenter);
+        const double nr100 = levelAt(1, Box::direct, Mic::nearRim);
+        const double fc100 = levelAt(1, Box::direct, Mic::farCenter);
+        const double fr100 = levelAt(1, Box::direct, Mic::farRim);
+        const double nc1500 = levelAt(15, Box::direct, Mic::nearCenter);
+        const double fc1500 = levelAt(15, Box::direct, Mic::farCenter);
+        const double nc4000 = levelAt(40, Box::direct, Mic::nearCenter);
+        const double nr4000 = levelAt(40, Box::direct, Mic::nearRim);
+        const double fc4000 = levelAt(40, Box::direct, Mic::farCenter);
+        const double fr4000 = levelAt(40, Box::direct, Mic::farRim);
+
+        CHECK(nr4000 < nc4000 - 5.0); // Near rim: darker highs.
+        CHECK(nr100 > fc100 + 2.0);   // Near rim keeps more proximity bass than Far center.
+        CHECK(fc100 < nc100 - 2.5);   // Far center: gentler proximity bass.
+        CHECK(fc1500 > nc1500 + 2.0); // Far center: more open upper-mid balance.
+        CHECK(fc4000 > nr4000 + 6.0); // Far center stays on-axis/clear vs Near rim.
+        CHECK(fr100 < nc100 - 1.5);   // Far rim: stepped back, less proximity bass.
+        CHECK(fr4000 < nr4000 - 1.0); // Far rim: softest, roundest tone.
+        CHECK(fr4000 < nc4000 - 7.0);
+    }
+}
+
+TEST_CASE("Box and Mic work across all 8 amp models with no DC offset and rough loudness matching")
+{
+    const Sound riff = tone(Wave::saw, 2, 480, -8, 40);
+    for (const Model model : {Model::britishCrunch, Model::acoustic, Model::americanClean, Model::americanTweed,
+             Model::britishChime, Model::metal, Model::bass, Model::tinyRadio}) {
+        CAPTURE(static_cast<int>(model));
+        const Sound baseline = afterwards(riff, {.gain{65}, .model = model, .box = Box::standard, .mic = Mic::nearCenter});
+        for (const Box box : {Box::small, Box::open, Box::wall, Box::direct}) {
+            CAPTURE(static_cast<int>(box));
+            const Sound out = afterwards(riff, {.gain{65}, .model = model, .box = box, .mic = Mic::nearCenter});
+            CHECK(out != baseline);
+            CHECK(loudest(out) < 32.0f * fullLevel);
+        }
+        for (const Mic mic : {Mic::nearRim, Mic::farCenter, Mic::farRim}) {
+            CAPTURE(static_cast<int>(mic));
+            const Sound out = afterwards(riff, {.gain{65}, .model = model, .box = Box::standard, .mic = mic});
+            CHECK(out != baseline);
+            CHECK(loudest(out) < 32.0f * fullLevel);
+        }
+        // Direct bypasses the speaker HPF, so its DC blocker must still suppress asymmetric tube DC below -80 dB.
+        const Sound directDc = afterwards(
+            tone(Wave::saw, 1, 480, 0, 200), {.gain{80}, .model = model, .box = Box::direct, .mic = Mic::nearCenter});
+        CHECK(inDecibels(std::abs(tonesOf(directDc, 480)[0]) / fullLevel) < -80);
+    }
+
+    // Rough loudness matching on British crunch across all 5 Boxes and all 4 Mics.
+    const double baseLoud = loudnessOf(afterwards(riff, {.gain{65}}));
+    for (const Box box : {Box::small, Box::open, Box::wall, Box::direct}) {
+        CAPTURE(static_cast<int>(box));
+        const double diff = loudnessOf(afterwards(riff, {.gain{65}, .box = box})) - baseLoud;
+        CHECK(std::abs(diff) < 3.0);
+    }
+    for (const Mic mic : {Mic::nearRim, Mic::farCenter, Mic::farRim}) {
+        CAPTURE(static_cast<int>(mic));
+        const double diff = loudnessOf(afterwards(riff, {.gain{65}, .mic = mic})) - baseLoud;
+        CHECK(std::abs(diff) < 3.0);
+    }
+}
+
+TEST_CASE("Box and Mic add zero extra latency across all sample rates")
+{
+    for (const double rate : {44100.0, 48000.0, 88200.0, 96000.0, 192000.0}) {
+        CAPTURE(rate);
+        const Sound step(static_cast<std::size_t>(rate / 20), 0.5f * fullLevel);
+        const auto measure = [&](Box box, Mic mic) {
+            const Sound out = afterwards(step, {.gain{50}, .box = box, .mic = mic}, all, rate);
+            const auto firstNonZero = std::ranges::find_if(out, [](float s) { return std::abs(s) > 0.0f; });
+            const float threshold = 0.05f * loudest(out);
+            const auto firstHeard = std::ranges::find_if(out, [=](float s) { return std::abs(s) > threshold; });
+            return std::pair{static_cast<int>(firstNonZero - out.begin()),
+                static_cast<double>(firstHeard - out.begin()) / rate};
+        };
+        const auto [baselineFirst, baselineLate] = measure(Box::standard, Mic::nearCenter);
+        CHECK(baselineLate < 0.00025);
+        for (const Box box : {Box::standard, Box::small, Box::open, Box::wall, Box::direct}) {
+            for (const Mic mic : {Mic::nearCenter, Mic::nearRim, Mic::farCenter, Mic::farRim}) {
+                CAPTURE(static_cast<int>(box));
+                CAPTURE(static_cast<int>(mic));
+                const auto [first, late] = measure(box, mic);
+                // Minimum-phase filters add 0 samples of delay: first nonzero sample matches exactly and rise stays < 0.25 ms.
+                CHECK(first == baselineFirst);
+                CHECK(late < 0.00025);
+            }
+        }
+    }
+}
+
+TEST_CASE("switching Box and Mic while playing crossfades without clicks across 44.1 to 192 kHz")
+{
+    for (const double rate : {44100.0, 48000.0, 88200.0, 96000.0, 192000.0}) {
+        CAPTURE(rate);
+        const int stretch = static_cast<int>(rate / 100);
+        const Sound sound = tone(Wave::sine, 1, stretch, -6, 40);
+        const int switchAt = static_cast<int>(rate * 0.1);
+        const int block = std::max(1, static_cast<int>(rate / 400));
+
+        const std::vector<std::pair<Settings, Settings>> transitions{
+            {{.gain{75}, .box = Box::standard}, {.gain{75}, .box = Box::wall}},
+            {{.gain{75}, .box = Box::wall}, {.gain{75}, .box = Box::small}},
+            {{.gain{75}, .box = Box::small}, {.gain{75}, .box = Box::direct}},
+            {{.gain{75}, .box = Box::direct}, {.gain{75}, .box = Box::open}},
+            {{.gain{75}, .mic = Mic::nearCenter}, {.gain{75}, .mic = Mic::farRim}},
+            {{.gain{75}, .mic = Mic::farCenter}, {.gain{75}, .mic = Mic::nearRim}},
+            {{.gain{75}, .model = Model::metal, .box = Box::wall, .mic = Mic::nearCenter},
+                {.gain{75}, .model = Model::britishChime, .box = Box::open, .mic = Mic::farRim}},
+        };
+
+        for (std::size_t idx = 0; idx < transitions.size(); ++idx) {
+            CAPTURE(idx);
+            const auto& [before, after] = transitions[idx];
+            AmpEffect effect(rate);
+            Tracks tracks(static_cast<int>(sound.size()));
+            tracks.put(0, sound);
+            run(effect, tracks, [&](int frame) { effect.follow(frame < switchAt ? before : after, allTracks(all)); },
+                block);
+            const std::span<const float> out = tracks.left(0);
+            const auto preLen = static_cast<std::size_t>(rate * 0.02);
+            const auto preStart = static_cast<std::size_t>(rate * 0.06);
+            const auto windowLen = static_cast<std::size_t>(rate * 0.10);
+            const float usualCorner = std::max(sharpest(out.subspan(preStart, preLen)), sharpest(out.last(preLen)));
+            const float cornerWithin = sharpest(out.subspan(static_cast<std::size_t>(switchAt - block), windowLen));
+            CHECK(cornerWithin < 1.5f * usualCorner + 0.004f * fullLevel);
+        }
+
+        // Rapid double switch within one 20 ms fade settles cleanly to the final choice with no click.
+        AmpEffect rapid(rate);
+        Tracks tracks(static_cast<int>(sound.size()));
+        tracks.put(0, sound);
+        run(rapid, tracks,
+            [&](int frame) {
+                const Settings target = frame < switchAt
+                    ? Settings{.gain{70}, .box = Box::standard, .mic = Mic::nearCenter}
+                    : frame < switchAt + static_cast<int>(rate * 0.005)
+                    ? Settings{.gain{70}, .box = Box::wall, .mic = Mic::nearRim}
+                    : Settings{.gain{70}, .box = Box::small, .mic = Mic::farRim};
+                rapid.follow(target, allTracks(all));
+            },
+            block);
+        const Sound steady = afterwards(sound, {.gain{70}, .box = Box::small, .mic = Mic::farRim}, all, rate);
+        const auto tail = static_cast<std::size_t>(rate * 0.05);
+        double maxDiff = 0;
+        for (std::size_t i = sound.size() - tail; i < sound.size(); ++i)
+            maxDiff = std::max(maxDiff, std::abs(static_cast<double>(tracks.left(0)[i]) - steady[i]));
+        CHECK(maxDiff < 0.001 * loudest(steady));
+    }
 }

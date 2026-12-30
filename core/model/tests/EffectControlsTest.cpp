@@ -159,6 +159,34 @@ TEST_CASE("a note holds the number itself, as the song file does, and a word for
         CHECK(std::get<Amp>(changed).model == model);
         CHECK(ampModel.valueIn(changed) == static_cast<int>(model));
     }
+    for (const auto& [box, word] : std::vector<std::pair<Amp::Box, std::string>>{
+             {Amp::Box::standard, "standard"}, {Amp::Box::small, "small"}, {Amp::Box::open, "open"},
+             {Amp::Box::wall, "wall"}, {Amp::Box::direct, "direct"}}) {
+        CAPTURE(word);
+        const auto& ampBox = called("amp", "box");
+        CHECK(ampBox.slides == SlideBy::jump);
+        CHECK(ampBox.songVersion == ampCabMicVersion);
+        CHECK(ampBox.stored(static_cast<int>(box)) == ControlValue(word));
+        CHECK(ampBox.from(ControlValue(word)) == static_cast<int>(box));
+        Effect changed = Amp{};
+        ampBox.write(changed, static_cast<int>(box));
+        CHECK(std::get<Amp>(changed).box == box);
+        CHECK(ampBox.valueIn(changed) == static_cast<int>(box));
+    }
+    for (const auto& [mic, word] : std::vector<std::pair<Amp::Mic, std::string>>{
+             {Amp::Mic::nearCenter, "near_center"}, {Amp::Mic::nearRim, "near_rim"},
+             {Amp::Mic::farCenter, "far_center"}, {Amp::Mic::farRim, "far_rim"}}) {
+        CAPTURE(word);
+        const auto& ampMic = called("amp", "mic");
+        CHECK(ampMic.slides == SlideBy::jump);
+        CHECK(ampMic.songVersion == ampCabMicVersion);
+        CHECK(ampMic.stored(static_cast<int>(mic)) == ControlValue(word));
+        CHECK(ampMic.from(ControlValue(word)) == static_cast<int>(mic));
+        Effect changed = Amp{};
+        ampMic.write(changed, static_cast<int>(mic));
+        CHECK(std::get<Amp>(changed).mic == mic);
+        CHECK(ampMic.valueIn(changed) == static_cast<int>(mic));
+    }
     CHECK(called("fuzz", "volume").stored(7) == ControlValue(3.5));
     CHECK(called("crusher", "rate_hz").stored(8000) == ControlValue(8000.0));
     CHECK(called("crusher", "volume").stored(-7) == ControlValue(-3.5));

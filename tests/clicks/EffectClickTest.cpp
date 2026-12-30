@@ -860,6 +860,22 @@ TEST_CASE("nothing that happens to an amp clicks")
         {"all treble", turn([](Amp& amp) { amp.treble = AmpTreble{100}; })},
         {"loud", turn([](Amp& amp) { amp.volume = AmpVolume{AmpVolume::highest}; })},
         {"quiet", turn([](Amp& amp) { amp.volume = AmpVolume{AmpVolume::lowest}; })},
+        {"box to wall", turn([](Amp& amp) { amp.box = Amp::Box::wall; })},
+        {"box to direct", turn([](Amp& amp) { amp.box = Amp::Box::direct; })},
+        {"box cycle", [&](Tape& tape) {
+             for (const Amp::Box box : {Amp::Box::small, Amp::Box::open, Amp::Box::wall, Amp::Box::direct, Amp::Box::standard}) {
+                 turn([=](Amp& amp) { amp.box = box; })(tape);
+                 tape.recordSeconds(0.03);
+             }
+         }},
+        {"mic to near rim", turn([](Amp& amp) { amp.mic = Amp::Mic::nearRim; })},
+        {"mic to far rim", turn([](Amp& amp) { amp.mic = Amp::Mic::farRim; })},
+        {"mic cycle", [&](Tape& tape) {
+             for (const Amp::Mic mic : {Amp::Mic::nearRim, Amp::Mic::farCenter, Amp::Mic::farRim, Amp::Mic::nearCenter}) {
+                 turn([=](Amp& amp) { amp.mic = mic; })(tape);
+                 tape.recordSeconds(0.03);
+             }
+         }},
         {"dragged", [&](Tape& tape) {
              for (const int gain : {62, 70, 85, 100, 40, 5, 0, 30}) {
                  turn([=](Amp& amp) { amp.gain = AmpGain{gain}; })(tape);
@@ -1516,6 +1532,9 @@ TEST_CASE("nothing that happens to an amp of Master clicks")
     const std::vector<Named> all{
         {"nothing", [](Tape&) {}},
         {"gain to 100", turn([](Amp& amp) { amp.gain = AmpGain{100}; })},
+        {"box to wall", turn([](Amp& amp) { amp.box = Amp::Box::wall; })},
+        {"box to direct", turn([](Amp& amp) { amp.box = Amp::Box::direct; })},
+        {"mic to far rim", turn([](Amp& amp) { amp.mic = Amp::Mic::farRim; })},
         {"quiet", turn([](Amp& amp) { amp.volume = AmpVolume{AmpVolume::lowest}; })},
         {"off", turn([](Amp& amp) { amp.isOn = false; })},
         {"taken out", edit([](Song& edited) { edited.masterEffects[1] = NoEffect{}; })},
