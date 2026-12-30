@@ -3,22 +3,25 @@
 #include "core/playback/PlaceInPattern.h"
 #include "synth/mix/AmpEffect.h"
 #include "synth/mix/CompressorEffect.h"
+#include "synth/mix/CrusherEffect.h"
 #include "synth/mix/DelayEffect.h"
+#include "synth/mix/EchoesOnInsert.h"
 #include "synth/mix/EffectWays.h"
+#include "synth/mix/EffectsOnScreen.h"
 #include "synth/mix/EqEffect.h"
+#include "synth/mix/ExtraDelay.h"
 #include "synth/mix/FilterEffect.h"
 #include "synth/mix/FuzzEffect.h"
 #include "synth/mix/GateEffect.h"
 #include "synth/mix/HeardEffects.h"
 #include "synth/mix/PumperEffect.h"
+#include "synth/mix/RecentSound.h"
 #include "synth/mix/ReverbEffect.h"
 #include "synth/mix/Sidechains.h"
 #include "synth/mix/SmoothGain.h"
 #include "synth/mix/TrackBuffers.h"
 #include "synth/mix/TremoloEffect.h"
 #include "synth/mix/TubeDriveEffect.h"
-#include "synth/mix/WatchedPlaces.h"
-#include "synth/mix/WatchedSends.h"
 
 #include <array>
 #include <cstddef>
@@ -28,60 +31,85 @@
 
 namespace iconsequence {
 
-/// The rack of effects that all tracks share. Each place gets a share of every track, and only what its effect makes
-/// of that comes back. Through everything but a delay and a reverb, the tracks go themselves. Safe on the sound thread,
-/// apart from the constructor.
+/// For one sound that goes through a place as the first track. Nothing goes through on any other one, so those have no
+/// samples.
+TrackBlocks onFirstTrack(StereoBlock sound);
+std::array<HeardValue, trackCount> allOfFirstTrack();
+
+/// The four tracks of each group, for what goes to them.
+struct GroupsInMix {
+    GroupBlocks into{};   ///< Where it is added to them, before their effects and their volume.
+    TrackBlocks tracks{}; ///< As they are before the volume of their group.
+};
+
+/// The rack of effects that all tracks share. Each place gets a share of every track. Through an effect on Insert, the
+/// tracks go themselves. One on Send gets copies of them, and only what it makes of those comes back. Safe on the sound
+/// thread, apart from the constructor and makeRoomFor().
 class EffectRack {
 public:
-    /// Allocates the memory for every kind of effect in every place. No block may be longer than `mostFrames`.
+    /// Allocates the memory for every kind of effect in every place, except a delay and a reverb on Insert. No block may
+    /// be longer than `mostFrames`.
     EffectRack(double sampleRateToUse, int mostFrames);
 
-    /// Lets the tracks go through everything but the delays and reverbs, one after the other. Comes before addTo(), so
-    /// that those get what is left. `earlier` is what each track still plays of the song before, and goes through the
+    /// See EchoesOnInsert::makeRoomFor(). A song without any needs none.
+    void makeRoomFor(const Song& song) { echoes.makeRoomFor(song); }
+
+    /// Lets the tracks go through everything on Insert, one after the other. Comes before addTo(), so that the effects
+    /// on Send get what is left. `earlier` is what each track still plays of the song before, and goes through the
     /// effects of that song. `place` is that of the first frame, for the pumpers and tremolos. No step may begin after
-    /// that frame. It is empty while the song stands still. `stepFrames` is as for addTo(). The next seven are for
-    /// the screen, if there is one. `watchedReverbs` gets how loud the amps are, and addTo() leaves their places alone.
-    /// `sidechains` is for the compressors and the pumpers. A track that has gone through a tube drive or a fuzz comes
+    /// that frame. It is empty while the song stands still. `stepFrames` is as for addTo(). `sidechains` is for the
+    /// compressors, pumpers, gates and filters. A track that has gone through a tube drive, a fuzz or a crusher comes
     /// to them a few samples late, but not all tracks do, so nothing waits for that.
     void filter(const TrackBlocks& tracks,
         const TrackBlocks& earlier,
         const HeardRack& wanted,
         const std::optional<PlaceInPattern>& place,
         double stepFrames,
-        WatchedSounds* watchedSounds = nullptr,
-        WatchedPlaces* watchedCompressors = nullptr,
-        WatchedCompressor* watchedCompressor = nullptr,
-        WatchedPlaces* watchedGates = nullptr,
-        WatchedPlaces* watchedReverbs = nullptr,
-        WatchedPlaces* watchedLoudnessIn = nullptr,
-        WatchedRounds* watchedRounds = nullptr,
-        const Sidechains& sidechains = {},
-        WatchedEqs* watchedEqs = nullptr);
+        const EffectsOnScreen& onScreen = {},
+        const Sidechains& sidechains = {});
 
-    /// Adds what comes back from all places. What goes into another place first goes through that one, which adds its
-    /// own sound to it. `heard` is each track after its volume, MUTE and SOLO. `stepFrames` is
-    /// the length of a step now, also while the song is stopped. The last three are for the screen, if there is one.
+    /// Adds what comes back from everything on Send. What goes into another place first goes through that one. A delay
+    /// and a reverb add their own sound to it, and all others change it. `heard` is each track after its volume, MUTE
+    /// and SOLO, and after the volume of its group. What comes back to its own group takes it from `groups` instead, or
+    /// that volume would count twice. `stepFrames` is the length of a step now, also while the song is stopped.
+    /// `groups` may be empty as long as goesToGroups() has never said yes since the song has started. The last two are
+    /// as for filter().
     void addTo(StereoBlock out,
         const TrackBlocks& heard,
         const HeardRack& wanted,
         double stepFrames,
-        WatchedPlaces* watchedReverbs = nullptr,
-        WatchedSends* watchedSends = nullptr,
-        WatchedDelays* watchedDelays = nullptr);
+        const EffectsOnScreen& onScreen = {},
+        const GroupsInMix& groups = {},
+        const std::optional<PlaceInPattern>& place = std::nullopt,
+        const Sidechains& sidechains = {});
 
-    /// Ends what still sounds in here with a short fade, and adds that end to `last`, which is shortFadeFrames() long.
-    /// False when there is none. What begins now sounds the same each time, also in an export.
-    bool end(StereoBlock last);
+    /// How many samples late everything comes back from addTo(). A tube drive, a fuzz and a crusher bring their sound a
+    /// little later. Together with the tracks as they are, it would lose some of its highs, so those have to wait as
+    /// long. That is so too for one that is off, or the tracks would move whenever it is switched.
+    static int framesLate(const HeardRack& wanted);
+
+    /// Whether anything goes to four tracks with these goals, or is still on its way there.
+    bool goesToGroups(const EffectGoals& goals) const;
+    /// Whether anything still comes to these four tracks without new sound.
+    bool ringsIntoGroup(std::size_t group) const { return ways.ringsIntoGroup(group, silentPlaces()); }
+
+    /// Ends what still sounds in here with a short fade, and adds that end to `last`, or to `lastOfGroups` where it
+    /// goes to four tracks. Each is shortFadeFrames() long. False when there is none. What begins now sounds the same
+    /// each time, also in an export.
+    bool end(StereoBlock last, const GroupBlocks& lastOfGroups = {});
 
     /// The same, because another song is opened. The next block starts with its settings instead of moving there. The
     /// tracks of the song before are quieter from now on by `masterGain` and by `groupGains`, which is what they were
     /// multiplied by after filter().
-    bool leaveSong(StereoBlock last, float masterGain, const std::array<float, rowCount>& groupGains = {1, 1, 1, 1});
+    bool leaveSong(StereoBlock last,
+        float masterGain,
+        const std::array<float, rowCount>& groupGains = {1, 1, 1, 1},
+        const GroupBlocks& lastOfGroups = {});
 
     /// The next block has its sends and amounts at once, because the song starts again and no track sounds. The
     /// compressors begin anew with it, and the gates shut. What rings goes on, and no amount jumps in what it goes
     /// through, or that would click.
-    void startAfresh() { startsAfresh = true; }
+    void startAfresh();
 
     /// Whether a pumper or a tremolo has tracks, also one that is on its way out. They need each step to begin with a
     /// block.
@@ -109,11 +137,12 @@ public:
             , tremolo(sampleRate)
             , amp(sampleRate)
             , fuzz(sampleRate)
+            , crusher(sampleRate)
         {
         }
         /// `zeroDecibels` is the level that a person sees as 0 dB. For tracks, it is fullLevel.
         Passage(double sampleRate, float zeroDecibels)
-            : filter(sampleRate)
+            : filter(sampleRate, zeroDecibels)
             , eq(sampleRate, zeroDecibels)
             , compressor(sampleRate, zeroDecibels)
             , tubeDrive(sampleRate, zeroDecibels)
@@ -122,6 +151,7 @@ public:
             , tremolo(sampleRate)
             , amp(sampleRate, zeroDecibels)
             , fuzz(sampleRate, zeroDecibels)
+            , crusher(sampleRate, zeroDecibels)
         {
         }
 
@@ -149,20 +179,21 @@ public:
         /// one then do not add up to what both together would give.
         bool needsWholeSound() const
         {
-            return tubeDrive.isAnyUsed() || gate.isAnyUsed() || amp.isAnyUsed() || fuzz.isAnyUsed();
+            return tubeDrive.isAnyUsed() || gate.isAnyUsed() || amp.isAnyUsed() || fuzz.isAnyUsed()
+                || crusher.isAnyUsed();
         }
         /// See EffectRack::goesBySteps().
-        bool goesBySteps() const { return pumper.hasTracks() || tremolo.hasTracks(); }
+        bool goesBySteps() const { return pumper.hasTracks() || tremolo.hasTracks() || filter.goesByPlace(); }
         /// The other ones hold no sound.
         bool isSilent() const
         {
             return filter.isSilent() && eq.isSilent() && tubeDrive.isSilent() && pumper.isSilent() && amp.isSilent()
-                && fuzz.isSilent();
+                && fuzz.isSilent() && crusher.isSilent();
         }
         bool isAtRest() const
         {
-            return isSilent() && eq.isAtRest() && compressor.isAtRest() && pumper.isAtRest() && gate.isAtRest()
-                && tremolo.isAtRest();
+            return isSilent() && filter.isAtRest() && eq.isAtRest() && compressor.isAtRest() && pumper.isAtRest()
+                && gate.isAtRest() && tremolo.isAtRest();
         }
 
         FilterEffect filter;
@@ -174,12 +205,33 @@ public:
         TremoloEffect tremolo;
         AmpEffect amp;
         FuzzEffect fuzz;
+        CrusherEffect crusher;
     };
 
 private:
+    /// For an effect on Send that changes what goes through it. The copies of all tracks and what comes from other
+    /// effects are one sound here, and that goes through its passage as the first track.
+    struct CopiesOfTracks {
+        explicit CopiesOfTracks(double rate);
+
+        /// Nothing of what has gone through is left.
+        void beginAnew(double rate);
+        bool isSilent() const { return passage.isSilent() && !waitingToGoIn.hasMore() && !waitingToGoOn.hasMore(); }
+        bool isAtRest() const { return passage.isAtRest() && waitingToGoIn.isSilent() && waitingToGoOn.isSilent(); }
+
+        Passage passage;
+        ExtraDelay waitingToGoIn; ///< The copies, for other effects that come late.
+        ExtraDelay waitingToGoOn; ///< All of it, for the latest one of those that it comes together with.
+        RecentSound recent;       ///< Of what has gone on, for its end.
+    };
+
     struct Place {
         explicit Place(double sampleRate)
-            : delay(sampleRate), reverb(sampleRate), passage(sampleRate), passageOfSongBefore(sampleRate)
+            : delay(sampleRate)
+            , reverb(sampleRate)
+            , passage(sampleRate)
+            , passageOfSongBefore(sampleRate)
+            , copies(sampleRate)
         {
         }
 
@@ -193,33 +245,62 @@ private:
         bool needsPlayed() const;
         /// Goes on without any new sound for as long as `out` is, and then ends.
         void addLastTo(StereoBlock out, StereoBlock nothing);
-        bool isSilent() const { return delay.isSilent() && reverb.isSilent(); }
+        bool isSilent() const { return delay.isSilent() && reverb.isSilent() && copies.isSilent(); }
+        /// The same, and nothing has just come out of it either. Copies go through most effects without any delay.
+        bool isQuiet() const { return isSilent() && copies.recent.isSilent(); }
 
         std::array<SmoothGain, trackCount> sends;
+        /// The same for GroupsInMix::tracks. Each track has only one of the two, apart from the way to the other one.
+        std::array<SmoothGain, trackCount> sendsToOwnGroup;
         /// For all that comes in. It is closed while the effect is off, so what the effect still holds rings out. After
         /// an end, what sounds at that moment must not come in with a jump.
         SmoothGain entrance;
         bool isClosed() const { return entrance.isStill() && entrance.now() == 0; }
+        /// For what comes from other effects, also while this one is off. It only begins at 0 where that went through
+        /// the effect before in this place, because the end of that has all of it.
+        SmoothGain entranceOfOthers;
 
         HeardEffect effect;
+        bool changesCopies = false; ///< See changesCopies() in HeardEffects.h.
         // No more than one of them sounds, because another kind of effect ends the one before.
         DelayEffect delay;
         ReverbEffect reverb;
         Passage passage;
         Passage passageOfSongBefore;
+        CopiesOfTracks copies;
     };
 
-    void follow(std::size_t number, const HeardEffect& wanted);
+    void follow(std::size_t number, const HeardRack& wanted, double stepFrames);
+    void followCopies(std::size_t number, const HeardRack& wanted, double stepFrames, bool isNew, bool isUnheard);
     void followSends(Place& place, std::size_t number, const HeardRack& wanted);
-    int followGoals(const EffectGoals& goals);
+    int followGoals(const HeardRack& wanted);
+    EffectWays::Places silentPlaces() const;
+    EffectWays::Places placesThatChangeCopies() const;
     void addPartTo(StereoBlock out,
         const TrackBlocks& heard,
         double stepFrames,
-        WatchedPlaces* watchedReverbs,
-        WatchedSends* watchedSends,
-        WatchedDelays* watchedDelays);
+        const EffectsOnScreen& onScreen,
+        const GroupsInMix& groups,
+        const std::optional<PlaceInPattern>& songPlace,
+        const Sidechains& sidechains);
+    void addEchoesTo(StereoBlock out,
+        std::size_t number,
+        const TrackBlocks& heard,
+        double stepFrames,
+        const EffectsOnScreen& onScreen,
+        const GroupsInMix& groups,
+        std::span<float> playedHere);
+    void letCopiesThrough(StereoBlock sound,
+        std::size_t number,
+        const TrackBlocks& heard,
+        const EffectsOnScreen& onScreen,
+        const GroupsInMix& groups,
+        const std::optional<PlaceInPattern>& songPlace,
+        const Sidechains& sidechains,
+        std::span<float> playedHere);
     bool collect(Place& place,
         const TrackBlocks& heard,
+        const TrackBlocks& beforeGroups,
         std::optional<StereoBlock> others,
         StereoBlock in,
         std::span<float> playedHere);
@@ -232,6 +313,7 @@ private:
     int moveFrames;
     bool isFirstBlock = true;
     bool startsAfresh = false;
+    EffectWays::Places startInSilence{}; ///< Where nothing goes in. Only counts together with startsAfresh.
     std::vector<Place> places;
     std::vector<float> incoming; ///< For one place, first the left side and then the right one.
     std::vector<float> sent;     ///< The same, only from the tracks, for a Duck.
@@ -239,6 +321,7 @@ private:
     std::vector<float> ending;
     std::vector<float> silence;
     EffectWays ways;
+    EchoesOnInsert echoes;
 };
 
 } // namespace iconsequence

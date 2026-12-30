@@ -15,16 +15,16 @@ void PedalButton::paintButton(juce::Graphics& g, bool isHovered, bool isPressed)
         const juce::Graphics::ScopedSaveState inField{g};
         g.setOrigin(-button.field.getPosition()); // From here on, places are those on the pedal.
         const bool isOn = getToggleState();
-        const auto& picture = isOn ? (button.on ? *button.on : design->buttonOn.value())
-                                   : (button.off ? *button.off : design->buttonOff.value());
-        picture.draw(g, button.corner.value_or(button.face.getPosition()));
         const auto& letters = design->lettersOfButton(isOn);
         const auto inside = button.face.getSmallestIntegerContainer();
         if (isHovered)
             drawTouched(g, letters, inside, isPressed);
-        g.setFont(design->fontOfButtons(isOn));
+        g.setFont(design->fontOf(button, isOn));
         g.addTransform(juce::AffineTransform::translation(0, isOn ? -design->litWordHigher : 0));
-        drawOnPedal(g, letters, getButtonText(), inside, juce::Justification::centred);
+        if (button.sign.isEmpty())
+            drawOnPedal(g, letters, getButtonText(), inside, juce::Justification::centred);
+        else
+            drawOnPedal(g, letters, button.sign);
     }
     drawEdgesOnPedal(g, getLocalBounds(), {.hasKeyboard = hasKeyboardFocus(false), .isInNote = hasPurpleEdge()});
 }

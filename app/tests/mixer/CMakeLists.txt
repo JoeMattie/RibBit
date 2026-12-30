@@ -2,6 +2,7 @@ iconsequence_app_test(mixer SOURCES
     ArmedNoteTest.cpp
     BeatGlowTest.cpp
     CompressorViewTest.cpp
+    CutoutFaderTest.cpp
     DelayViewTest.cpp
     DinerTremoloTest.cpp
     EchoesForTheEyeTest.cpp
@@ -14,11 +15,13 @@ iconsequence_app_test(mixer SOURCES
     FaintZeroTest.cpp
     FallingBarsTest.cpp
     FilterViewTest.cpp
+    FlickSwitchTest.cpp
     FrogMouthTest.cpp
     GaugeNeedlesTest.cpp
     GlassPlacesTest.cpp
     GoalButtonTest.cpp
     GroupPlacesTest.cpp
+    HeardCutoffsTest.cpp
     HeardRoundTest.cpp
     HeardSquashTest.cpp
     HeardTonesTest.cpp
@@ -26,6 +29,7 @@ iconsequence_app_test(mixer SOURCES
     LargeViewStaysTest.cpp
     LevelBlocksTest.cpp
     LevelMetersTest.cpp
+    ListScreenTest.cpp
     ListeningVolumeTest.cpp
     MixerButtonTest.cpp
     MovedByHandTest.cpp

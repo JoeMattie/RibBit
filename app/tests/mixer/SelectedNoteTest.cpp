@@ -194,6 +194,8 @@ TEST_CASE("a slider of every pedal has the purple edge while a selected note cha
                                   {6, "Tube drive", "Volume", "Tone", "effect.6.tube_drive.volume", -3.0, -2.5},
                                   {7, "Gate", "Threshold", "Hold", "effect.7.gate.threshold", -30.0, -29.0},
                                   {7, "Gate", "Hold", "Release", "effect.7.gate.hold_ms", 100.0, 110.0},
+                                  {7, "Gate", "Range", "Sidechain", "effect.7.gate.range", 12.0, 13.0},
+                                  {7, "Gate", "Sidechain", "Range", "effect.7.gate.sidechain", 0.0, 1.0},
                                   {8, "Fuzz", "Fuzz", "Volume", "effect.8.fuzz.fuzz", 20.0, 21.0}};
     for (const auto& each : cases) {
         CAPTURE(each.control);
@@ -289,6 +291,9 @@ TEST_CASE("a control of a pedal that a note changes and that has the keyboard sh
                         {"effect.1.delay.on", std::string{"on"}},
                         {"effect.2.filter.cutoff", 500.0},
                         {"effect.2.filter.type", std::string{"high"}},
+                        {"effect.2.filter.slope", std::string{"24"}},
+                        {"effect.2.filter.shape", std::string{"ramp"}},
+                        {"effect.2.filter.follow", 50.0},
                         {"effect.3.compressor.threshold", -20.0},
                         {"effect.4.reverb.length_ms", 2000.0},
                         {"effect.4.reverb.gap_sync", std::string{"off"}},
@@ -298,17 +303,13 @@ TEST_CASE("a control of a pedal that a note changes and that has the keyboard sh
                         {"effect.6.pumper.release", 30.0}});
     rig.deliverChanges();
     const HiddenWindow window{*rig.panel};
-    const std::vector<std::string> names{"FX 1 Delay Repeats",
-                                         "FX 1 on",
-                                         "FX 2 Filter Cutoff",
-                                         "FX 2 Filter High",
-                                         "FX 3 Compressor Threshold",
-                                         "FX 4 Reverb Length",
-                                         "FX 4 Reverb Gap sync",
-                                         "FX 5 EQ Band 1 Gain",
-                                         "Edit FX 5, another band changed by the note",
-                                         "FX 6 Pumper Hold",
-                                         "FX 6 Pumper Release"};
+    const std::vector<std::string> names{"FX 1 Delay Repeats",  "FX 1 on",
+                                         "FX 2 Filter Cutoff",  "FX 2 Filter High",
+                                         "FX 2 Filter 24 dB",   "FX 2 Filter Ramp wave",
+                                         "FX 2 Filter Follow",  "FX 3 Compressor Threshold",
+                                         "FX 4 Reverb Length",  "FX 4 Reverb Gap sync",
+                                         "FX 5 EQ Band 1 Gain", "Edit FX 5, another band changed by the note",
+                                         "FX 6 Pumper Hold",    "FX 6 Pumper Release"};
     for (const auto& name : names) {
         CAPTURE(name);
         auto& control = find<juce::Component>(*rig.panel, name);

@@ -54,7 +54,12 @@ Effect randomEffect(std::mt19937& dice)
         return NoEffect{};
     if (pick(dice, 0, 3) == 0)
         return TrackFilter{static_cast<TrackFilter::Type>(pick(dice, 0, 2)),
-            Cutoff{pick(dice, 300, Cutoff::highest)}, Resonance{pick(dice, 0, 100)}, FilterGain{pick(dice, 0, 12)}};
+            Cutoff{pick(dice, 300, Cutoff::highest)}, Resonance{pick(dice, 0, 100)}, FilterGain{pick(dice, 0, 12)},
+            static_cast<TrackFilter::Slope>(pick(dice, 0, 1)), Wobble{25 * pick(dice, -4, 4)},
+            static_cast<TrackFilter::Shape>(pick(dice, 0, 3)), pick(dice, 0, 1) == 1,
+            WobbleSteps::at(pick(dice, 0, WobbleSteps::count - 1)),
+            WobbleSpeed{pick(dice, WobbleSpeed::lowest, WobbleSpeed::highest)}, Follow{50 * pick(dice, -2, 2)},
+            Sidechain{pick(dice, 0, trackCount)}};
     if (pick(dice, 0, 3) == 0)
         return Compressor{CompressorThreshold{pick(dice, CompressorThreshold::lowest, CompressorThreshold::highest)},
             CompressorRatio{pick(dice, CompressorRatio::lowest, CompressorRatio::highest)},
@@ -76,13 +81,21 @@ Effect randomEffect(std::mt19937& dice)
     if (pick(dice, 0, 3) == 0)
         return Gate{GateThreshold{pick(dice, GateThreshold::lowest, GateThreshold::highest)},
             GateAttack{pick(dice, GateAttack::lowest, GateAttack::highest)},
-            GateHold{pick(dice, GateHold::lowest, 300)}, GateRelease{pick(dice, GateRelease::lowest, 300)}};
+            GateHold{pick(dice, GateHold::lowest, 300)}, GateRelease{pick(dice, GateRelease::lowest, 300)},
+            GateRange{pick(dice, GateRange::lowest, GateRange::highest)}, Sidechain{pick(dice, 0, trackCount)}};
     if (pick(dice, 0, 3) == 0)
         return Tremolo{pick(dice, 0, 1) == 1, TremoloSteps::at(pick(dice, 0, TremoloSteps::count - 1)),
             TremoloSpeed{pick(dice, TremoloSpeed::lowest, TremoloSpeed::highest)},
             TremoloDepth{pick(dice, TremoloDepth::lowest, TremoloDepth::highest)},
             TremoloShape{pick(dice, TremoloShape::lowest, TremoloShape::highest)},
             TremoloStereo{pick(dice, TremoloStereo::lowest, TremoloStereo::highest)}};
+    if (pick(dice, 0, 3) == 0)
+        return Crusher{CrusherBits{pick(dice, CrusherBits::lowest, CrusherBits::highest)},
+            CrusherRate{pick(dice, CrusherRate::lowest, CrusherRate::highest)}, CrusherJitter{pick(dice, 0, 100)},
+            CrusherTone{pick(dice, 0, 100)},
+            pick(dice, 0, 1) == 0 ? std::nullopt
+                                  : std::optional(CrusherBass{pick(dice, CrusherBass::lowest, CrusherBass::highest)}),
+            CrusherVolume{pick(dice, CrusherVolume::lowest, CrusherVolume::highest)}};
     if (pick(dice, 0, 3) == 0) {
         Eq eq;
         for (EqBand& band : eq.bands)
@@ -104,7 +117,8 @@ Effect randomEffect(std::mt19937& dice)
         return Reverb{ReverbLength{pick(dice, ReverbLength::lowest, 600)}, pick(dice, 0, 1) == 1,
             ReverbGap{pick(dice, ReverbGap::lowest, ReverbGap::highest)}, ReverbGapSteps{pick(dice, 1, 5)},
             LowCut{pick(dice, LowCut::lowest, LowCut::highest)}, HighCut{pick(dice, HighCut::lowest, HighCut::highest)},
-            Volume{pick(dice, 0, 100)}, DuckAmount{std::max(0, pick(dice, -100, 100))}};
+            Volume{pick(dice, 0, 100)}, DuckAmount{std::max(0, pick(dice, -100, 100))},
+            ShimmerAmount{std::max(0, pick(dice, -100, 100))}};
     return Delay{EchoSteps{pick(dice, 1, 3)}, EchoSteps{pick(dice, 1, 3)}, Repeats{pick(dice, 0, 40)},
         HighCut{pick(dice, HighCut::lowest, HighCut::highest)}, Volume{pick(dice, 0, 100)},
         DuckAmount{std::max(0, pick(dice, -100, 100))}, pick(dice, 0, 1) == 1,
@@ -124,14 +138,21 @@ Effect randomMasterEffect(std::mt19937& dice)
     return effect;
 }
 
-/// Each delay and reverb goes into another one of FX 1 to 8, where it can, or to Master.
+/// Some of those that usually stand on Insert are on Send, and the other way round. Each effect on Send goes to four
+/// tracks, into another one of FX 1 to 8, where it can, or to Master.
 void giveRandomGoals(Song& song, std::mt19937& dice)
 {
     song.effectGoals = {};
-    for (int place = 0; place < effectPlaceCount; ++place)
-        if (const int other = pick(dice, 0, effectPlaceCount - 1);
-            canGoInto(song.effects, song.effectGoals, place, other))
-            song.effectGoals[static_cast<std::size_t>(place)] = ToEffect{other};
+    for (std::size_t place = 0; place < song.effects.size(); ++place)
+        song.effectsTurnedAround[place] = !std::holds_alternative<NoEffect>(song.effects[place])
+            && pick(dice, 0, isUsuallyOnSend(song.effects[place]) ? 2 : 1) == 0;
+    for (int place = 0; place < effectPlaceCount; ++place) {
+        const int number = pick(dice, 0, effectPlaceCount + rowCount - 1);
+        const EffectGoal goal =
+            number < effectPlaceCount ? EffectGoal{ToEffect{number}} : ToGroup{number - effectPlaceCount};
+        if (canGoTo(song, place, goal))
+            song.effectGoals[static_cast<std::size_t>(place)] = goal;
+    }
 }
 
 } // namespace

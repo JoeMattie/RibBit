@@ -29,6 +29,19 @@ TEST_CASE("the lengths go from a quarter of a step to 16 steps, with triplets an
     CHECK_THROWS_AS(StepLength(0), std::out_of_range);
 }
 
+TEST_CASE("for slow sweeps, the same list goes on with 32, 64 and 128 steps")
+{
+    using Longer = StepLengthOf<stepLengthsWithSweeps>;
+    REQUIRE(Longer::count == StepLength::count + 3);
+    for (int place = 0; place < StepLength::count; ++place)
+        CHECK(Longer::at(place).twelfths() == StepLength::at(place).twelfths());
+    CHECK(Longer::at(StepLength::count) == Longer{32});
+    CHECK(Longer::at(StepLength::count + 1) == Longer{64});
+    CHECK(Longer::longest() == Longer{128});
+    CHECK(Longer::nearest(100) == Longer{128});
+    CHECK(Longer{64}.of(5512.5) == 352800);
+}
+
 TEST_CASE("a third is exact, so three of them are a step, and a whole number of steps is not rounded")
 {
     CHECK(3 * StepLength{1, 3}.twelfths() == StepLength{1}.twelfths());

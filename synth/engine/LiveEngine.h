@@ -177,6 +177,11 @@ public:
     /// goes back to that value, until the next automation note. setSong() notices any other value by itself.
     bool keepByHand(const ControlName& control);
 
+    /// A person holds what sounds in a reverb, or lets it go. It is not in the song, so no export has it. It lasts until
+    /// the next automation note about it, and at the longest until Stop, the end of the song or a new Play.
+    /// heardValues() says whether it is on. `place` is as in Racks.h.
+    bool setFreeze(int place, bool isOn);
+
     /// A slot, or the button of a step, is pressed down or let go. Its notes sound until then, or until
     /// the song needs their tracks. A press while the song plays does nothing, so that it does not disturb
     /// the song. Letting go ends only what the same slot or button started. A slot without a note is silent.
@@ -291,6 +296,11 @@ public:
     void watchLoudnessIn(bool isOnScreen) { inView->loudnessInOnScreen.watch(isOnScreen); }
     LoudnessIntoPlaces takeLoudnessIn() { return inView->loudnessInOnScreen.take(); }
 
+    /// The same for where the cutoff of the filter in each place stands, as in CutoffOfPlaces, but always the last one.
+    /// After Stop, it goes back to where the settings say as soon as nothing has sounded for 0.2 s.
+    void watchCutoffs(bool areOnScreen) { inView->cutoffsOnScreen.watch(areOnScreen); }
+    CutoffOfPlaces cutoffsNow() const { return inView->cutoffsOnScreen.look(); }
+
     /// The same for each side of what goes into each delay, as in LoudnessIntoDelays. Its echoes come later, and this
     /// does not say when.
     void watchIntoDelays(bool areOnScreen) { inView->delaysOnScreen.watch(areOnScreen); }
@@ -389,6 +399,7 @@ private:
         WatchedPlaces reverbsOnScreen; ///< The same.
         WatchedPlaces gatesOnScreen; ///< The same.
         WatchedPlaces loudnessInOnScreen; ///< The same.
+        WatchedPlaces cutoffsOnScreen; ///< The same.
         WatchedDelays delaysOnScreen; ///< The same.
         WatchedSends sendsOnScreen; ///< The same.
         WatchedRounds roundsOnScreen; ///< The same.

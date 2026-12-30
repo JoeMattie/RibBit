@@ -1,5 +1,6 @@
 #include "synth/mix/FilterEffect.h"
 
+#include "synth/mix/Headroom.h"
 #include "synth/voices/Filter.h"
 #include "tests/support/AllocationCount.h"
 
@@ -22,10 +23,12 @@ using namespace iconsequence;
 namespace {
 
 using Type = TrackFilter::Type;
+using Slope = TrackFilter::Slope;
 using Amounts = FilterEffect::Amounts;
 
 constexpr double sampleRate = 48000;
 constexpr std::array types{Type::low, Type::band, Type::high};
+constexpr std::array slopes{Slope::of12, Slope::of24};
 
 Amounts allTracks(float amount)
 {
@@ -147,7 +150,34 @@ std::vector<double> levelsOf(const TrackFilter& filter, const std::vector<double
     return levels;
 }
 
-/// The same from the formula of such a filter.
+constexpr double inFull = -10.103; ///< The level that counts as 0 dB, fullLevel.
+
+/// `decibels` is how far the tone is from fullLevel.
+void fillWithTone(const StereoBlock& track, double hertz, float decibels)
+{
+    fillWithTone(track, hertz);
+    for (const std::span<float> side : {track.left, track.right})
+        for (float& sample : side)
+            sample *= fullLevel * std::pow(10.0f, decibels / 20);
+}
+
+/// One of 2 kHz on the first track.
+Tracks tone(float decibels)
+{
+    Tracks tracks(0.5);
+    fillWithTone(tracks.blocks()[0], 2000, decibels);
+    return tracks;
+}
+
+TrackFilter following(int percent, int sidechain = 0)
+{
+    return {.cutoff = Cutoff{500},
+        .resonance = Resonance{0},
+        .follow = Follow{percent},
+        .sidechain = Sidechain{sidechain}};
+}
+
+/// The same as levelsOf() from the formula of such a filter.
 double levelByFormula(const TrackFilter& filter, double hertz, double rate = sampleRate)
 {
     const double q = 0.7071 * std::pow(28.28, filter.resonance.value() / 100.0);
@@ -155,8 +185,15 @@ double levelByFormula(const TrackFilter& filter, double hertz, double rate = sam
     const std::complex<double> s(
         0, std::tan(std::numbers::pi * hertz / rate) / std::tan(std::numbers::pi * cutoff / rate));
     const std::array<std::complex<double>, 3> above{1, s, s * s};
-    const std::complex<double> answer = above[static_cast<std::size_t>(filter.type)] / (s * s + s / q + 1.0);
-    return 20 * std::log10(std::sqrt(0.7071 / q) * std::abs(answer));
+    const auto answer = [&](double damping) {
+        return std::abs(above[static_cast<std::size_t>(filter.type)] / (s * s + s * damping + 1.0));
+    };
+    const DampingOfTwo both(static_cast<float>(1 / q));
+    const bool isSteep = filter.slope == Slope::of24;
+    return 20
+        * std::log10(std::sqrt(0.7071 / q)
+            * (isSteep ? answer(static_cast<double>(both.first)) * answer(static_cast<double>(both.second))
+                       : answer(1 / q)));
 }
 
 } // namespace
@@ -189,6 +226,29 @@ TEST_CASE("Low takes the high tones away, High the low ones, and Band both")
     CHECK(hasLevels(Type::band, {-20, -3, -19}));
 }
 
+TEST_CASE("with 24 dB, Low and High cut twice as steeply, Band on both sides, and the peak is as high as with 12 dB")
+{
+    const std::vector<double> tones{100, 200, 1000, 5000, 10000}; // The cutoff is in the middle.
+    for (const Type type : types)
+        for (const int resonance : {0, 20, 60, 100}) {
+            CAPTURE(static_cast<int>(type));
+            CAPTURE(resonance);
+            const auto levelsWith = [&](Slope slope) {
+                return levelsOf(
+                    {.type = type, .cutoff = Cutoff{1000}, .resonance = Resonance{resonance}, .slope = slope}, tones);
+            };
+            const std::vector<double> gentle = levelsWith(Slope::of12), steep = levelsWith(Slope::of24);
+            CHECK(std::abs(steep[2] - gentle[2]) < 0.1);
+            const auto octave = [](const std::vector<double>& levels, std::size_t from, std::size_t to) {
+                return std::abs(levels[to] - levels[from]);
+            };
+            if (type != Type::low)
+                CHECK(octave(steep, 0, 1) == doctest::Approx(2 * octave(gentle, 0, 1)).epsilon(0.05));
+            if (type != Type::high)
+                CHECK(octave(steep, 3, 4) == doctest::Approx(2 * octave(gentle, 3, 4)).epsilon(0.05));
+        }
+}
+
 TEST_CASE("every tone is as loud as the formula of the filter says")
 {
     const auto checkAll = [](const TrackFilter& filter, double rate) {
@@ -198,15 +258,25 @@ TEST_CASE("every tone is as loud as the formula of the filter says")
             CAPTURE(static_cast<int>(filter.type));
             CAPTURE(filter.cutoff.value());
             CAPTURE(filter.resonance.value());
+            CAPTURE(decibelsPerOctave(filter.slope));
             CAPTURE(tones[n]);
             CAPTURE(rate);
-            CHECK(std::abs(levels[n] - levelByFormula(filter, tones[n], rate)) < 0.2);
+            const double expected = levelByFormula(filter, tones[n], rate);
+            if (expected < -120) // Below what single floats can hold, and far below anything audible.
+                CHECK(levels[n] < -120);
+            else
+                CHECK(std::abs(levels[n] - expected) < 0.2);
         }
     };
-    for (const Type type : types)
-        for (const int cutoff : {200, 9000})
-            for (const int resonance : {0, 100})
-                checkAll({.type = type, .cutoff = Cutoff{cutoff}, .resonance = Resonance{resonance}}, sampleRate);
+    for (const Slope slope : slopes)
+        for (const Type type : types)
+            for (const int cutoff : {200, 9000})
+                for (const int resonance : {0, 100})
+                    checkAll({.type = type,
+                                 .cutoff = Cutoff{cutoff},
+                                 .resonance = Resonance{resonance},
+                                 .slope = slope},
+                        sampleRate);
     for (const double rate : {8000.0, 22050.0}) // These are too low for the highest Cutoff.
         checkAll({.cutoff = Cutoff{Cutoff::highest}, .resonance = Resonance{0}}, rate);
 }
@@ -234,6 +304,103 @@ TEST_CASE("it sounds like the filter of an instrument with the same settings")
             CHECK(furthest < 0.0001);
         }
     }
+}
+
+TEST_CASE("Wobble opens and closes the filter around its cutoff, and below 0% the other way round")
+{
+    constexpr double stepFrames = 6000; // So a wave of two steps is high for one of them.
+    const auto levels = [&](int percent) {
+        FilterEffect effect(sampleRate);
+        Tracks tracks(0.25);
+        fillWithTone(tracks.blocks()[0], 1000);
+        const TrackFilter filter{.cutoff = Cutoff{1000},
+            .resonance = Resonance{0},
+            .wobble = Wobble{percent},
+            .shape = TrackFilter::Shape::square,
+            .steps = WobbleSteps{2}};
+        run(effect, tracks, [&](int) { effect.follow(asHeard(filter), onlyTrack(0), stepFrames); });
+        const std::span<const float> sound = tracks.left(0);
+        return std::pair{levelAtTheEnd(sound.first(5700)), levelAtTheEnd(sound.first(11700))};
+    };
+    const auto [high, low] = levels(50); // By two octaves.
+    CHECK(high == doctest::Approx(0).epsilon(0.1));
+    CHECK(low == doctest::Approx(-24).epsilon(0.05));
+    const auto [lowFirst, highThen] = levels(-50);
+    CHECK(lowFirst == doctest::Approx(low).epsilon(0.02));
+    CHECK(highThen == doctest::Approx(high).epsilon(0.1));
+}
+
+TEST_CASE("Wobble takes the cutoff no further than 20 Hz and 18 kHz")
+{
+    for (const auto [cutoff, percent] : {std::pair{Cutoff::highest, 100}, {Cutoff::lowest, -100}}) {
+        CAPTURE(cutoff);
+        const auto sound = [&](int wobble) {
+            FilterEffect effect(sampleRate);
+            Tracks tracks(0.1);
+            fillWithNoise(tracks);
+            const TrackFilter filter{
+                .cutoff = Cutoff{cutoff}, .wobble = Wobble{wobble}, .shape = TrackFilter::Shape::square};
+            run(effect, tracks, [&](int) { effect.follow(asHeard(filter), onlyTrack(0), 6000); });
+            return copyOf(tracks.left(0));
+        };
+        const std::vector<float> still = sound(0), wobbling = sound(percent);
+        for (std::size_t frame = 0; frame < still.size(); ++frame)
+            REQUIRE(wobbling[frame] == doctest::Approx(still[frame]).epsilon(0.001));
+    }
+}
+
+TEST_CASE("Follow opens the filter for a loud sound, not for a quiet one, and below 0% it closes it")
+{
+    const auto levels = [](int percent, float decibels) {
+        FilterEffect effect(sampleRate);
+        Tracks tracks = tone(decibels);
+        run(effect, tracks, following(percent), onlyTrack(0));
+        return std::pair{levelAtTheEnd(tracks.left(0)) - inFull - static_cast<double>(decibels), effect.cutoffNow()};
+    };
+    const auto [without, cutoff] = levels(0, 0);
+    CHECK(without == doctest::Approx(-24.1).epsilon(0.02)); // Two octaves above the cutoff.
+    CHECK(cutoff == doctest::Approx(500).epsilon(0.001));
+    CHECK(levels(100, 0).first == doctest::Approx(0).epsilon(0.1));
+    CHECK(levels(100, 0).second == doctest::Approx(16000).epsilon(0.001));
+    CHECK(levels(100, -23).second == doctest::Approx(500 * std::exp2(2.5)).epsilon(0.01));
+    CHECK(levels(-40, 0).first < without - 20);
+    CHECK(levels(-40, 0).second == doctest::Approx(125).epsilon(0.001));
+    CHECK(levels(100, -46) == levels(0, -46));
+}
+
+TEST_CASE("Follow listens to all that goes in together, each track by its amount")
+{
+    const auto cutoffWith = [](float amount) {
+        FilterEffect effect(sampleRate);
+        Tracks tracks = tone(-60);
+        fillWithTone(tracks.blocks()[1], 300, 0.0f);
+        Amounts amounts = onlyTrack(0);
+        amounts[1] = {amount};
+        run(effect, tracks, following(100), amounts);
+        return effect.cutoffNow();
+    };
+    CHECK(cutoffWith(0) == doctest::Approx(500).epsilon(0.001));
+    CHECK(cutoffWith(0.1f) == doctest::Approx(500 * std::exp2(5 * 20.0 / 34)).epsilon(0.02));
+    CHECK(cutoffWith(1) == doctest::Approx(16000).epsilon(0.001));
+}
+
+TEST_CASE("with a Sidechain, only that track opens the filter, and it does nothing without Follow")
+{
+    const auto sound = [](int percent, int track, float decibels, float ofKick) {
+        FilterEffect effect(sampleRate);
+        Tracks tracks = tone(decibels);
+        const std::vector<float> kick(static_cast<std::size_t>(tracks.frames), ofKick);
+        Sidechains sidechains;
+        sidechains.levels[9] = kick;
+        effect.follow(asHeard(following(percent, track)), onlyTrack(0));
+        effect.letThrough(tracks.blocks(), {}, std::nullopt, sidechains);
+        return copyOf(tracks.left(0));
+    };
+    const std::vector<float> closed = sound(0, 0, 0, 0);
+    CHECK(sound(0, 10, 0, 1) == closed);
+    CHECK(sound(100, 10, 0, 0) == closed);
+    CHECK(sound(100, 11, 0, 1) == closed); // Nobody listens to the kick.
+    CHECK(levelAtTheEnd(sound(100, 10, -46, 1)) == doctest::Approx(inFull - 46).epsilon(0.01));
 }
 
 TEST_CASE("each track goes through by its own amount, and that part is no longer heard as it was")
@@ -486,6 +653,22 @@ TEST_CASE("settings that change while no track goes through count at once")
     CHECK(soundAfter(before) == soundAfter(after));
 }
 
+TEST_CASE("back at 12 dB, the filter gives the exact samples of one that never had 24 dB, after the next pause")
+{
+    const auto soundAfter = [](Slope before) {
+        FilterEffect effect(sampleRate);
+        Tracks tracks(0.6);
+        fillWithNoise(tracks);
+        for (const StereoBlock& block : tracks.blocks())
+            block.part(4800, 9600).clear();
+        run(effect, tracks, [&](int frame) {
+            effect.follow(asHeard(TrackFilter{.slope = frame < 2400 ? before : Slope::of12}), allTracks(1));
+        });
+        return copyOf(tracks.left(2).subspan(14400));
+    };
+    CHECK((soundAfter(Slope::of24) == soundAfter(Slope::of12)));
+}
+
 TEST_CASE("nothing jumps when an amount or a setting changes, or when the filter is put in or taken out")
 {
     TrackFilter usual{.cutoff = Cutoff{150}, .resonance = Resonance{0}};
@@ -505,6 +688,17 @@ TEST_CASE("nothing jumps when an amount or a setting changes, or when the filter
     SUBCASE("everything")
     {
         changed = {.type = Type::high, .cutoff = Cutoff{4000}, .resonance = Resonance{100}};
+    }
+    SUBCASE("24 dB") { changed.slope = Slope::of24; }
+    SUBCASE("24 dB of High, with Resonance")
+    {
+        usual = {.type = Type::high, .cutoff = Cutoff{50}, .resonance = Resonance{80}};
+        changed = {.type = Type::high, .cutoff = Cutoff{50}, .resonance = Resonance{80}, .slope = Slope::of24};
+    }
+    SUBCASE("back to 12 dB")
+    {
+        usual = {.cutoff = Cutoff{150}, .resonance = Resonance{60}, .slope = Slope::of24};
+        changed = {.cutoff = Cutoff{150}, .resonance = Resonance{60}};
     }
     SUBCASE("the amount up")
     {
@@ -603,8 +797,11 @@ TEST_CASE("the highest Resonance never grows, however fast Cutoff moves")
         const auto somewhere = [&](int) {
             const int cutoff = dice() % 2 == 0 ? Cutoff::lowest : Cutoff::highest;
             const auto type = types[dice() % types.size()];
-            const TrackFilter filter{.type = type, .cutoff = Cutoff{cutoff}, .resonance = Resonance{100}};
-            effect.follow(asHeard(filter), allTracks(1));
+            const auto slope = slopes[dice() % slopes.size()];
+            effect.follow(
+                asHeard(TrackFilter{
+                    .type = type, .cutoff = Cutoff{cutoff}, .resonance = Resonance{100}, .slope = slope}),
+                allTracks(1));
         };
         run(effect, tracks, somewhere, static_cast<int>(rate / 200));
         const std::span<const float> sound = tracks.left(0);
@@ -635,7 +832,8 @@ TEST_CASE("it is silent soon after the last sound, and also after the longest ri
         return seconds;
     };
     CHECK(secondsToRing(TrackFilter{}) < 0.05);
-    CHECK(secondsToRing({.cutoff = Cutoff{Cutoff::lowest}, .resonance = Resonance{100}}) < 5);
+    for (const Slope slope : slopes)
+        CHECK(secondsToRing({.cutoff = Cutoff{Cutoff::lowest}, .resonance = Resonance{100}, .slope = slope}) < 5);
 }
 
 TEST_CASE("nothing rings on in a filter that all tracks have left")
@@ -658,6 +856,7 @@ TEST_CASE("blocks of any size give the same sound, also while everything changes
         FilterEffect effect(sampleRate);
         Tracks tracks(2);
         fillWithNoise(tracks);
+        const std::vector<float> kick = copyOf(tracks.left(9)); // Half of it is no level, and counts as silence.
         for (const StereoBlock& block : tracks.blocks()) // With pauses, so that tracks fall silent between.
             for (int start = 9000; start < tracks.frames; start += 24000)
                 block.part(start, 12000).clear();
@@ -665,7 +864,12 @@ TEST_CASE("blocks of any size give the same sound, also while everything changes
         while (done < tracks.frames) {
             const TrackFilter filter{.type = types[dice() % types.size()],
                 .cutoff = Cutoff{20 + static_cast<int>(dice() % 17000)},
-                .resonance = Resonance{static_cast<int>(dice() % 101)}};
+                .resonance = Resonance{static_cast<int>(dice() % 101)},
+                .wobble = Wobble{static_cast<int>(dice() % 3) * 40},
+                .shape = static_cast<TrackFilter::Shape>(dice() % 4),
+                .steps = WobbleSteps::at(static_cast<int>(dice() % WobbleSteps::count)),
+                .follow = Follow{static_cast<int>(dice() % 3) * 50 - 50},
+                .sidechain = Sidechain{static_cast<int>(dice() % 2) * 10}};
             Amounts amounts{};
             const bool isUsed = dice() % 3 != 0;
             for (HeardValue& amount : amounts)
@@ -677,8 +881,10 @@ TEST_CASE("blocks of any size give the same sound, also while everything changes
                 if (leaves)
                     effect.leave();
                 else
-                    effect.follow(asHeard(filter), amounts);
-                effect.letThrough(tracks.part(done, frames));
+                    effect.follow(asHeard(filter), amounts, 1500);
+                Sidechains sidechains;
+                sidechains.levels[9] = std::span(kick).first(static_cast<std::size_t>(done + frames));
+                effect.letThrough(tracks.part(done, frames), {}, std::nullopt, sidechains);
                 done += frames;
             }
         }
@@ -704,7 +910,7 @@ TEST_CASE("the filter takes no memory on the sound thread")
     effect.follow(asHeard(TrackFilter{}), allTracks(0.5f));
     effect.letThrough(blocks);
     effect.letThrough(blocks, &screen);
-    effect.follow(asHeard(TrackFilter{.type = Type::high, .cutoff = Cutoff{50}}), allTracks(1));
+    effect.follow(asHeard(TrackFilter{.type = Type::high, .cutoff = Cutoff{50}, .follow = Follow{50}}), allTracks(1));
     effect.letThrough(blocks);
     effect.leave();
     effect.letThrough(blocks);

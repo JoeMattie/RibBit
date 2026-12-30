@@ -282,23 +282,31 @@ TEST_CASE("an outline runs around each four tracks, and behind their strip it is
     check(mixer::TrackStrip::aboveOnlySend);
 }
 
-TEST_CASE("a lit MUTE of four tracks is lighter than one of a track, because the outline is behind it")
+TEST_CASE("a lit MUTE on a track and on four tracks lights up warm bone-white studio glass, and dark black when off")
 {
     AppLook look;
     MixerRig rig;
     const juce::StringArray muted{"Track 2", "Tracks 5-8"};
-    for (const auto& strip : muted)
-        click(rig.board(), strip + " mute");
-    rig.deliverChanges();
-    const auto picture = drawn(rig.board());
-    const auto fillOf = [&](const juce::String& strip) {
+    const auto fillOf = [&](const juce::Image& picture, const juce::String& strip) {
         auto& mute = rig.button(strip, "mute");
         const auto insideEdge = look::drawnPart(mute).getTopLeft().translated(6, 6);
         const auto place = rig.board().getLocalPoint(&mute, insideEdge);
         return picture.getPixelAt(place.x, place.y);
     };
-    CHECK(fillOf(muted[0]) == look::colour::muteOn);
-    CHECK(fillOf(muted[1]) == look::colour::muteOnGroup);
+    const auto before = drawn(rig.board());
+    for (const auto& strip : muted) {
+        const auto off = fillOf(before, strip);
+        CHECK(off.getBrightness() < 0.15f);
+    }
+    for (const auto& strip : muted)
+        click(rig.board(), strip + " mute");
+    rig.deliverChanges();
+    const auto after = drawn(rig.board());
+    for (const auto& strip : muted) {
+        const auto lit = fillOf(after, strip);
+        CHECK(lit.getBrightness() > 0.75f);
+        CHECK(lit.getRed() >= lit.getBlue());
+    }
 }
 
 TEST_CASE("a finger hits MUTE and SOLO also in the gaps around them")

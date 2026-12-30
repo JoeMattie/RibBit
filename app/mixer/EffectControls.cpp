@@ -6,6 +6,13 @@ namespace {
 constexpr int spaceBetweenRows = 3;
 constexpr int buttonWidth = 36;
 constexpr int rowsInHeight = 5;
+
+// All that the picture of a button on a pedal can cover.
+juce::Rectangle<int> around(const PedalDesign::Button& button)
+{
+    constexpr int widestShadow = 8;
+    return button.field.expanded(widestShadow);
+}
 } // namespace
 
 EffectControls::EffectControls(const EffectKind& kindToShow, const juce::String& title)
@@ -14,7 +21,6 @@ EffectControls::EffectControls(const EffectKind& kindToShow, const juce::String&
       parts(pedal != nullptr && pedal->makeParts != nullptr ? pedal->makeParts() : nullptr)
 {
     setTitle(title);
-    setNote(kind.note);
     setInterceptsMouseClicks(pedal == nullptr, true); // They cover all of a pedal, and its card has the hint.
     if (parts != nullptr)
         addAndMakeVisible(*parts);
@@ -37,6 +43,20 @@ EffectControls::EffectControls(const EffectKind& kindToShow, const juce::String&
         if (kind.bandCount > 0 && !row.buttons.empty())
             ++buttonOnPedal;
     }
+    if (pedal != nullptr && pedal->list)
+        addOnlyModel();
+}
+
+// There is nothing to choose yet. A slider needs two amounts all the same.
+void EffectControls::addOnlyModel()
+{
+    const SliderBox::Range range{0, 1, 0};
+    onlyModel = std::make_unique<ListScreen>(
+        "Model", range, [name = kind.onlyModel](int) { return juce::String{name}; }, pedal);
+    onlyModel->setTitle(getTitle() + " Model");
+    onlyModel->setEnabled(false);
+    onlyModel->explain("Which amplifier it sounds like. There is only one at the moment.");
+    addAndMakeVisible(*onlyModel);
 }
 
 void EffectControls::setNote(const juce::String& text)
@@ -183,12 +203,20 @@ void EffectControls::show(const Effect& effect)
         }
         handOverButtonKeyboard(row, nextButton);
         for (size_t place = 0; place < row.buttons.size(); ++place) {
-            auto* control = buttons[nextButton++];
-            if (kind.bandCount > 0)
-                control->setVisible(kind.bandOf(place) == band);
-            control->setToggleState(isLit(row.buttons[place], effect), juce::dontSendNotification);
+            auto* control = buttons[nextButton];
+            if (kind.bandCount > 0) {
+                const bool visible = kind.bandOf(place) == band;
+                if (control->isVisible() != visible) {
+                    control->setVisible(visible);
+                    if (pedal != nullptr)
+                        repaint(around(pedal->buttons[static_cast<const PedalButton*>(control)->placeOnPedal()]));
+                }
+            }
+            light(nextButton++, isLit(row.buttons[place], effect));
         }
     }
+    if (onlyModel != nullptr)
+        onlyModel->showEffectOn(isSwitchedOn(effect));
     if (parts != nullptr)
         parts->show(effect);
 }
@@ -213,6 +241,16 @@ void EffectControls::handOverButtonKeyboard(const EffectRow& row, int firstButto
         return;
     comes->setVisible(true);
     comes->grabKeyboardFocus();
+}
+
+void EffectControls::light(int number, bool isOn)
+{
+    auto& button = *buttons[number];
+    if (button.getToggleState() == isOn)
+        return;
+    button.setToggleState(isOn, juce::dontSendNotification);
+    if (pedal != nullptr && button.isVisible())
+        repaint(around(pedal->buttons[static_cast<const PedalButton&>(button).placeOnPedal()]));
 }
 
 // The settings of a row take turns in one place, such as the gap of a reverb in milliseconds and in steps. When one
@@ -254,12 +292,24 @@ int EffectControls::rowHeight() const
 void EffectControls::paint(juce::Graphics& g)
 {
     if (pedal != nullptr)
-        return;
+        return paintButtons(g);
     g.setColour(look::colour::textQuiet);
     g.setFont(look::font::label());
     const auto underRows = getLocalBounds().withTrimmedTop(static_cast<int>(kind.rows.size()) * rowHeight());
     // Under four rows, two lines need all the height that is left, or their letters get tiny.
     g.drawFittedText(note, underRows.reduced(2, 0), juce::Justification::centredLeft, 2, 1.0f);
+}
+
+// In their order, so that each stands in the shadow of the one above it.
+void EffectControls::paintButtons(juce::Graphics& g) const
+{
+    for (auto* control : buttons) {
+        if (!control->isVisible())
+            continue;
+        const auto& button = pedal->buttons[static_cast<const PedalButton*>(control)->placeOnPedal()];
+        if (g.clipRegionIntersects(around(button)))
+            pedal->pictureOf(button, control->getToggleState()).draw(g, button.face.getPosition());
+    }
 }
 
 void EffectControls::resized()
@@ -274,6 +324,8 @@ void EffectControls::resized()
             const auto place = static_cast<PedalButton*>(button)->placeOnPedal();
             button->setBounds(pedal->buttons[place].field);
         }
+        if (onlyModel != nullptr)
+            onlyModel->setBounds(pedal->list->field);
         return;
     }
     auto area = getLocalBounds();

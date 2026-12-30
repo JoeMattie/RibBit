@@ -623,15 +623,15 @@ TEST_CASE("every control has a name of its own and a tooltip, and as much room f
     for (const char* tracks : {"1-4", "5-8", "9-12", "13-16"})
         strips.add("Tracks " + juce::String(tracks));
     for (const auto& strip : strips) {
-        check(rig.fader(strip), rig.fader(strip).getTooltip(), strip.startsWith("Track ") ? 17 : 18);
-        check(rig.number(strip), rig.number(strip).getTooltip(), 36);
+        check(rig.fader(strip), rig.fader(strip).getTooltip(), strip.startsWith("Track ") ? 18 : 19);
+        check(rig.number(strip), rig.number(strip).getTooltip(), 35);
         if (strip == "Master")
             continue;
         for (const char* name : {"mute", "solo"}) {
             auto& button = rig.button(strip, name);
-            check(button, button.getTooltip(), 38);
+            check(button, button.getTooltip(), 37);
             CHECK(button.getHeight() >= 51);
-            CHECK(look::drawnPart(button).getWidth() == 36);
+            CHECK(look::drawnPart(button).getWidth() == 35);
             CHECK(look::drawnPart(button).getHeight() == look::size::touchTarget);
         }
     }

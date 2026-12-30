@@ -100,6 +100,7 @@ void LiveEngine::OpenSong::prepare(double sampleRate)
     next->showReverbsTo(reverbsOnScreen);
     next->showGatesTo(gatesOnScreen);
     next->showLoudnessInTo(loudnessInOnScreen);
+    next->showCutoffsTo(cutoffsOnScreen);
     next->showDelaysTo(delaysOnScreen);
     sendsOnScreen.prepare(sampleRate);
     next->showSendsTo(sendsOnScreen);
@@ -308,6 +309,7 @@ void LiveEngine::changeSongs()
     const bool areReverbsWatched = inView->reverbsOnScreen.areWatched();
     const bool areGatesWatched = inView->gatesOnScreen.areWatched();
     const bool isLoudnessInWatched = inView->loudnessInOnScreen.areWatched();
+    const bool areCutoffsWatched = inView->cutoffsOnScreen.areWatched();
     const bool areDelaysWatched = inView->delaysOnScreen.areWatched();
     const bool areRoundsWatched = inView->roundsOnScreen.areWatched();
     const bool areEqsWatched = inView->eqsOnScreen.areWatched();
@@ -317,6 +319,7 @@ void LiveEngine::changeSongs()
     inView->reverbsOnScreen.watch(false);
     inView->gatesOnScreen.watch(false);
     inView->loudnessInOnScreen.watch(false);
+    inView->cutoffsOnScreen.watch(false);
     inView->delaysOnScreen.watch(false);
     inView->roundsOnScreen.watch(false);
     inView->eqsOnScreen.watch(false);
@@ -328,6 +331,7 @@ void LiveEngine::changeSongs()
     inView->reverbsOnScreen.watch(areReverbsWatched);
     inView->gatesOnScreen.watch(areGatesWatched);
     inView->loudnessInOnScreen.watch(isLoudnessInWatched);
+    inView->cutoffsOnScreen.watch(areCutoffsWatched);
     inView->delaysOnScreen.watch(areDelaysWatched);
     inView->roundsOnScreen.watch(areRoundsWatched);
     inView->eqsOnScreen.watch(areEqsWatched);
@@ -672,6 +676,11 @@ bool LiveEngine::keepByHand(const ControlName& control)
 {
     const auto number = automated::numberOf(control);
     return !number || inView->inbox.send(KeepByHand{*number});
+}
+
+bool LiveEngine::setFreeze(int place, bool isOn)
+{
+    return inView->inbox.send(SetFreeze{place, isOn});
 }
 
 bool LiveEngine::slotDown(int place, SlotPosition position)

@@ -26,6 +26,9 @@ public:
     // And how far each band of an EQ is reacting to its Threshold.
     virtual void showEqReaction(const EqBandReactions&) {}
 
+    // For a filter: where its cutoff is while it swings, as on its pedal. Empty while it stands still.
+    virtual void showCutoff(std::optional<Cutoff>) {}
+
     // For an effect with several bands. The pedal and the picture always show the same one.
     virtual void chooseBand(int) {}
 };

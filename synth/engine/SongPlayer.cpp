@@ -49,7 +49,9 @@ bool isGlide(const NoteEvent& event)
 /// Whether it follows the place in the song.
 bool goesByPlace(const Effect& effect)
 {
-    return isSwitchedOn(effect) && (std::holds_alternative<Pumper>(effect) || std::holds_alternative<Tremolo>(effect));
+    const auto* filter = std::get_if<TrackFilter>(&effect);
+    return isSwitchedOn(effect) && (std::holds_alternative<Pumper>(effect) || std::holds_alternative<Tremolo>(effect)
+        || (filter != nullptr && filter->wobble != Wobble{0}));
 }
 
 bool hasEffectByPlace(const Song& song)
@@ -161,9 +163,10 @@ void SongPlayer::beginSlice(const Song& song)
     returnToNotes(song);
 }
 
-/// With automation, a pumper or a tremolo, every step begins with a slice, so that everything comes exactly on time. An
-/// effect that has just been switched off or taken out needs that until no track goes through it any more. The mix also
-/// sets out for the next step at the beginning of a slice, and never in the first few frames of a step.
+/// With automation, a pumper, a tremolo or a filter with Wobble, every step begins with a slice, so that everything
+/// comes exactly on time. An effect that has just been switched off or taken out needs that until no track goes through
+/// it any more. The mix also sets out for the next step at the beginning of a slice, and never in the first few frames
+/// of a step.
 int SongPlayer::framesOfSlice(const PlayableSong& song, int framesLeft) const
 {
     std::int64_t most = std::min(sliceFrames, framesLeft);
@@ -227,7 +230,7 @@ Levels SongPlayer::renderSlice(const PlayableSong& song,
                 eq->soloBand = static_cast<std::uint8_t>(eqSolo->band);
         }
     }
-    settings.place = placeSince(song.song(), out.frames());
+    settings.place = placeSince(song, out.frames());
     settings.notes = notesFor(settings, song.song(), out.frames());
     settings.onScreen = {.sounds = watchedSounds,
         .compressors = compressorsToShow(),
@@ -235,6 +238,7 @@ Levels SongPlayer::renderSlice(const PlayableSong& song,
         .reverbs = ifOnScreen(watchedReverbs),
         .gates = ifOnScreen(watchedGates),
         .loudnessIn = ifOnScreen(watchedLoudnessIn),
+        .cutoffs = ifOnScreen(watchedCutoffs),
         .delays = ifOnScreen(watchedDelays),
         .sends = watchedSends,
         .rounds = watchedRounds,
@@ -244,11 +248,11 @@ Levels SongPlayer::renderSlice(const PlayableSong& song,
 }
 
 /// Empty when the song stands still, or when it has ended in the slice that began so many frames ago.
-std::optional<PlaceInPattern> SongPlayer::placeSince(const Song& song, int framesAgo) const
+std::optional<PlaceInPattern> SongPlayer::placeSince(const PlayableSong& song, int framesAgo) const
 {
     if (sequencer.state() != PlayState::playing)
         return std::nullopt;
-    return sequencer.placeSince(song, framesAgo);
+    return sequencer.placeSince(song.song(), framesAgo, song.starts());
 }
 
 /// Of the slice that has just been played. When a pumper is wanted, no step begins later in it, and a key never does.
@@ -291,6 +295,8 @@ WatchedPlaces* SongPlayer::compressorsToShow() const
 bool SongPlayer::followAutomation(const PlayableSong& song, int frameCount, bool stepHasBegun)
 {
     const bool isPlaying = sequencer.state() == PlayState::playing;
+    if (std::exchange(wasPlaying, isPlaying) && !isPlaying)
+        heard.endFreezes(); // Or a song that has ended would sound on for ever.
     const int framesBefore = stepHasBegun ? 0 : framesInStep;
     framesInStep = isPlaying ? framesBefore + frameCount : 0;
     if (song.automation().isEmpty() && !heard.hasChanges())
@@ -338,7 +344,8 @@ MixSettings SongPlayer::mixToHear(const PlayableSong& song, int frameCount, bool
         takeWaysIn(settings.groupEffects, now.groupEffects);
         return settings;
     }
-    settings.rack.sendsAreQuick = next.rack.sends != now.rack.sends;
+    settings.rack.sendsAreQuick =
+        next.rack.sends != now.rack.sends || next.rack.mutedGroups != now.rack.mutedGroups;
     settings.fadersAreQuick = next.faders != now.faders;
     settings.faders = next.faders;
     return settings;
@@ -349,7 +356,8 @@ void SongPlayer::noticeOtherSong(const Song& song)
 {
     if (playedSong && *playedSong != song.identity.value) {
         beginWithSavedSettings();
-        for (WatchedPlaces* watched : {watchedCompressors, watchedReverbs, watchedGates, watchedLoudnessIn})
+        for (WatchedPlaces* watched :
+            {watchedCompressors, watchedReverbs, watchedGates, watchedLoudnessIn, watchedCutoffs})
             if (watched != nullptr)
                 watched->clear(); // Or the next picture would still show the song before.
         if (watchedDelays != nullptr)
@@ -418,6 +426,7 @@ void SongPlayer::carryOut(const PlayFromStep& command, const Song& song)
     }
     endPreviews(NoteCut{});
     mixer.endEffects();
+    heard.endFreezes();
     ++playsBegun;
     sequencer.play(*from, RingingNotes::leaveAlone, command.ticksLate);
     letSequencerAct(song);
@@ -428,6 +437,7 @@ void SongPlayer::carryOut(const StopPlaying&, const Song& song)
     sequencer.stop();
     letSequencerAct(song);
     endPreviews(NoteRelease{});
+    heard.endFreezes();
 }
 
 // A jump to something that is gone still waits for its time, and is refused then.
@@ -459,7 +469,7 @@ void SongPlayer::carryOut(const SoundNote& command, const Song& song)
     if (isForStoppedSong && sequencer.state() == PlayState::playing)
         return;
 
-    if (sequencer.state() != PlayState::playing && heard.hasChanges())
+    if (sequencer.state() != PlayState::playing && heard.hasChangesOfNotes())
         beginWithSavedSettings();
     const Layer layer = layerOf(command.by);
     SoundedNote& note = soundedOn(layer, command.track);
@@ -564,6 +574,14 @@ void SongPlayer::carryOut(const LeaveOutStep& command, const Song&)
 void SongPlayer::carryOut(const KeepByHand& command, const Song&)
 {
     heard.keepByHand(command.control);
+}
+
+void SongPlayer::carryOut(const SetFreeze& command, const Song& song)
+{
+    if (command.isOn)
+        heard.freezeByHand(command.place, song);
+    else
+        heard.keepByHand(automated::freezeOf(command.place));
 }
 
 SongPlayer::SoundedNote& SongPlayer::soundedOn(Layer layer, int track)

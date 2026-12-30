@@ -20,21 +20,6 @@ StereoBlock twoSides(std::vector<float>& samples, int frames)
     return StereoBlock{all.first(half), all.last(half)}.part(0, frames);
 }
 
-/// What goes through a place is the first track here. Nothing goes through on any other one, so those have no samples.
-TrackBlocks onFirstTrack(StereoBlock sound)
-{
-    TrackBlocks tracks;
-    tracks.front() = sound;
-    return tracks;
-}
-
-std::array<HeardValue, trackCount> allOfFirstTrack()
-{
-    std::array<HeardValue, trackCount> amounts;
-    amounts.front() = {1};
-    return amounts;
-}
-
 } // namespace
 
 EffectChain::EffectChain(double sampleRateToUse, int mostFrames, float zeroDecibelsToUse, Rack rack)
@@ -72,14 +57,15 @@ int EffectChain::mostDelayFrames(double sampleRate, Rack rack)
     return placesIn(rack) * MaximizerEffect::delayFrames(sampleRate);
 }
 
-/// How much later the sound comes out of this effect. A tube drive and a fuzz do not count for delayFrames(), because
-/// nobody can hear so little.
+/// How much later the sound comes out of this effect. A tube drive, a fuzz and a crusher do not count for
+/// delayFrames(), because nobody can hear so little.
 int EffectChain::framesLateAfter(const HeardEffect& effect) const
 {
     if (std::holds_alternative<HeardMaximizer>(effect))
         return MaximizerEffect::delayFrames(sampleRate);
-    const bool goesHigher = std::holds_alternative<HeardTubeDrive>(effect) || std::holds_alternative<HeardFuzz>(effect);
-    return goesHigher && isSwitchedOn(effect) ? HigherRate::framesLate : 0;
+    if (std::holds_alternative<HeardCrusher>(effect))
+        return isSwitchedOn(effect) ? static_cast<int>(Crushers::framesLate) : 0;
+    return goesHigher(effect) && isSwitchedOn(effect) ? HigherRate::framesLate : 0;
 }
 
 void EffectChain::letThrough(StereoBlock sound,
@@ -134,10 +120,14 @@ void EffectChain::letThrough(StereoBlock sound,
         framesLate += framesLateAfter(wanted[number]);
         if (onScreen.gates != nullptr)
             onScreen.gates->show(onScreenNumber, opening.most, opening.last);
+        if (onScreen.cutoffs != nullptr) {
+            const float cutoff = place.passage.filter.cutoffNow();
+            onScreen.cutoffs->show(onScreenNumber, cutoff, cutoff);
+        }
         if (onScreen.eqs != nullptr)
             onScreen.eqs->show(onScreenNumber, eqReaction);
         follow(place, wanted[number]);
-        if (looksForPlayed && takesSends(wanted[number])) {
+        if (looksForPlayed && makesEchoes(wanted[number])) {
             std::ranges::fill(playedHere, 0.0f);
             keepLouder(playedHere, sound);
             looksForPlayed = !addsSound(wanted[number]); // After it, there are echoes in the sound.

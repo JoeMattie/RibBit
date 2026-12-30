@@ -25,8 +25,10 @@ public:
         HeardValue brightness;
         HeardValue volume;
     };
-    /// Counts for what comes next. It moves there without a click, or is there at once while nothing sounds.
+    /// Counts for what comes next, and moves there without a click.
     void follow(const Settings& settings);
+    /// Ends these moves. Only where nobody can hear it.
+    void arrive();
 
     /// `gains` is what is heard of each frame. It can be empty, and then all of it is.
     void addTo(std::span<float> out, std::span<const float> in, std::span<const float> gains = {});
@@ -49,7 +51,7 @@ private:
     float soundBefore(int frames) const;
     float soundBetween(int frames, float later) const;
     bool staysSilent(float sound) const; ///< When nothing sounds and this comes in.
-    void arrive(); ///< Ends all moves to new settings, which nobody can hear while nothing sounds.
+    void forgetSound();
 
     int longest; ///< Time between two echoes.
     int mostLater;
@@ -98,6 +100,8 @@ public:
     bool isAtRest() const { return isSilent() && duck.isAtRest(); }
 
 private:
+    bool areApart() const { return crossing.isStill() && crossing.now() == 0; }
+    void arriveWhereSilent();
     void addPart(StereoBlock out, StereoBlock in, std::span<const float> gains);
     void addTogether(StereoBlock out, StereoBlock in, std::span<const float> gains);
 

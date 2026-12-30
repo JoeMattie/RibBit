@@ -41,6 +41,7 @@ struct SoundNow {
     std::optional<float> hit = {};     // How far a hit opens the flaps, as a share of Drive. Empty at rest.
     TonesOnPedal tones = {};           // How loud each tone is that comes out of a filter or an EQ.
     bool isHeard = false;              // Whether anything has come out of it in the last moment.
+    std::optional<Cutoff> cutoff = {}; // Where that of a filter is while it swings. Empty while it stands still.
     bool hasOpenMouth = false;         // The frog of an EQ.
     EqBandReactions eqReactions = {};  // How far each band of an EQ reacts to its Threshold, 0 to 1.
     std::optional<EchoLights> echoes = {}; // Of a delay. Empty at rest, when all of them shine.
@@ -57,17 +58,40 @@ struct PedalDesign {
 
         bool isUpright() const { return std::abs(highest.y - lowest.y) > std::abs(highest.x - lowest.x); }
     };
+    struct PicturesOfButton {
+        PedalPicture on, off;
+    };
     struct Button {
         juce::Rectangle<int> field;
         juce::Rectangle<float> face;
-        std::optional<PedalPicture> on = {}, off = {}; // When each button has pictures of its own.
-        std::optional<juce::Point<float>> corner = {}; // Of on/off, if not face.getPosition().
+        std::optional<PedalPicture> on = {}, off = {};         // For one that does not look like the others.
+        std::shared_ptr<const PicturesOfButton> pictures = {}; // Shared by several buttons that look alike.
+        juce::Path sign = {};                                  // On its face instead of a word, such as a wave.
+        std::optional<juce::Font> font = {};                   // Of its word, if that has one of its own.
     };
     // A tube with light in it, and all that this light falls on. It lies over the dark body while the effect is on.
     struct Neon {
         PedalPicture lit;
         juce::Rectangle<int> place;
         juce::Rectangle<int> glow; // Is drawn again while the light changes. Outside of it, nobody sees a change.
+    };
+    // A small switch that a finger flicks, in place of the one for a foot. On is up.
+    struct Lever {
+        std::vector<PedalPicture> pictures; // From down to up, evenly apart. They stay in the field of On.
+        juce::Point<float> corner;          // Of each picture.
+        juce::Rectangle<int> plate;         // All that counts for a hand.
+        float way = 0;                      // Of its tip between both ends. A hand that drags it goes as far.
+    };
+    // A screen with the one that is chosen of at least two names. At each side of its glass is a button in the frame.
+    struct ListScreen {
+        struct Button {
+            PedalPicture up, pressed;
+            juce::Point<float> corner; // Of both pictures.
+            juce::Rectangle<int> field;
+        };
+        juce::Rectangle<int> field, glass; // A hand opens the list anywhere between the buttons.
+        Button back, next;
+        std::function<void(juce::Graphics&, const juce::String& name, bool isOn)> paintName; // Only on the glass.
     };
     struct Hatch {
         PedalPicture up, pressed;
@@ -91,16 +115,19 @@ struct PedalDesign {
     std::optional<PedalLetters> titleLetters = {}; // If the title and the cross stand on another material.
     std::optional<PedalLetters> crossLetters = {}; // If the cross stands on another one than the title.
     std::optional<PedalLetters> sliderLetters = {}; // If names and amounts stand on another material than the rest.
+    std::optional<PedalLetters> nameLetters = {}; // If the names of the sliders stand on another one than the amounts.
     std::optional<PedalLetters> switchLetters = {}; // If the word On stands on another material than the sliders.
     std::optional<PedalLetters> litLetters = {};   // If a button that is on needs others, because it is so light.
     float litWordHigher = 0;                       // By how much the word goes up with a button that is on.
     bool hasBoldButtons = false;                   // On and Sync, for example.
-    bool hasBoldLitButtons = false;                // Only while they are on.
+    bool hasBoldLitButtons = false;                // Only those that are on, and not the word at the foot switch.
 
     juce::Rectangle<int> place = {}, kind = {}; // The title, such as FX 1 and Delay, if a pedal has one.
     juce::Rectangle<int> remove;      // The cross.
     juce::Rectangle<int> onField, onWord = {};
+    juce::Justification onWordAt = juce::Justification::centredLeft;
     juce::Point<float> footSwitch = {}, lamp = {};
+    juce::Rectangle<int> light = {}; // The lamp and its word, if they do not stand in the field of On.
     bool hasSwitchInParts = false; // At the field of On. Screen readers call it by both names of the effect.
     // Instead of the switch for the foot. It slides to the word On or to the word Off, and both words stay. The lamp is
     // somewhere else on the pedal, also with a word that stays.
@@ -130,14 +157,19 @@ struct PedalDesign {
     std::optional<Hatch> hatch = {};
 
     std::optional<Neon> neon = {};
+    std::optional<Lever> lever = {}; // At the field of On.
+    std::optional<ListScreen> list = {};
 
     const PedalLetters& lettersOfTitle() const { return titleLetters ? *titleLetters : letters; }
     const PedalLetters& lettersOfCross() const { return crossLetters ? *crossLetters : lettersOfTitle(); }
     const PedalLetters& lettersOfSliders() const { return sliderLetters ? *sliderLetters : letters; }
+    const PedalLetters& lettersOfNames() const { return nameLetters ? *nameLetters : lettersOfSliders(); }
     const PedalLetters& lettersOfSwitch() const { return switchLetters ? *switchLetters : letters; }
-    bool hasSwitch() const { return hasSwitchInParts || slideSwitch || (switchUp && switchPressed); }
+    bool hasSwitch() const { return hasSwitchInParts || slideSwitch || lever || (switchUp && switchPressed); }
     const PedalLetters& lettersOfButton(bool isOn) const { return isOn && litLetters ? *litLetters : letters; }
     juce::Font fontOfButtons(bool isLit = false) const;
+    juce::Font fontOf(const Button&, bool isOn) const;
+    const PedalPicture& pictureOf(const Button&, bool isOn) const;
 };
 
 // The line of an SVG file, for a name that is written by hand.
@@ -150,6 +182,7 @@ juce::Path outlineOf(const juce::Path& line, const juce::PathStrokeType&);
 // Letters stand right on the material of a pedal. A soft edge helps where it is light and dark in turn.
 void drawOnPedal(juce::Graphics&, const PedalLetters&, const juce::String&, juce::Rectangle<int> area,
                  juce::Justification);
+void drawOnPedal(juce::Graphics&, const PedalLetters&, const juce::Path& sign);
 
 // The lamp of a slide switch, with its word.
 void drawLampApart(juce::Graphics&, const PedalDesign&, bool isOn);

@@ -1,11 +1,15 @@
 set(sources
     AmpEffect.cpp
+    AmpModels.cpp
     Amps.cpp
     BassSplit.cpp
     CompressorEffect.cpp
+    CrusherEffect.cpp
+    Crushers.cpp
     DelayEffect.cpp
     Duck.cpp
     DucksByNotes.cpp
+    EchoesOnInsert.cpp
     EffectChain.cpp
     EffectRack.cpp
     EffectWays.cpp
@@ -14,6 +18,8 @@ set(sources
     EqEffect.cpp
     ExtraDelay.cpp
     FilterEffect.cpp
+    FilterFollower.cpp
+    FilterWobble.cpp
     FuzzEffect.cpp
     Fuzzes.cpp
     GateEffect.cpp
@@ -25,10 +31,12 @@ set(sources
     MaximizerEffect.cpp
     MaximizerPlace.cpp
     Mixer.cpp
+    OctaveUp.cpp
     PeaksBetween.cpp
     PumperEffect.cpp
     RecentLevels.cpp
     RecentPeak.cpp
+    RecentSound.cpp
     ReverbEffect.cpp
     RoundsInSong.cpp
     TremoloEffect.cpp
@@ -43,10 +51,13 @@ set(sources
 
 set(tests
     tests/AmpEffectTest.cpp
+    tests/AmpModelsTest.cpp
     tests/BassSplitTest.cpp
     tests/CompressorEffectTest.cpp
+    tests/CrusherEffectTest.cpp
     tests/DelayEffectTest.cpp
     tests/DuckTest.cpp
+    tests/EchoesOnInsertTest.cpp
     tests/EffectChainTest.cpp
     tests/EffectGoalsTest.cpp
     tests/EffectRackTest.cpp
@@ -54,6 +65,8 @@ set(tests
     tests/EqEffectTest.cpp
     tests/ExtraDelayTest.cpp
     tests/FilterEffectTest.cpp
+    tests/FilterFollowerTest.cpp
+    tests/FilterWobbleTest.cpp
     tests/FuzzEffectTest.cpp
     tests/GateEffectTest.cpp
     tests/GroupEffectsTest.cpp
@@ -61,10 +74,14 @@ set(tests
     tests/LoudnessTest.cpp
     tests/MaximizerEffectTest.cpp
     tests/MixerTest.cpp
+    tests/OctaveUpTest.cpp
+    tests/OnSendTest.cpp
     tests/PeaksBetweenTest.cpp
     tests/PumperEffectTest.cpp
     tests/RecentLevelsTest.cpp
+    tests/RecentSoundTest.cpp
     tests/ReverbEffectTest.cpp
+    tests/SendToGroupTest.cpp
     tests/TracksInLanesTest.cpp
     tests/TremoloEffectTest.cpp
     tests/TubeDriveEffectTest.cpp

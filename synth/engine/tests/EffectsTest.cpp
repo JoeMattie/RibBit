@@ -304,7 +304,7 @@ TEST_CASE("blocks of any size give the same effects while automation changes and
         for (const auto* setting : {"drive", "tone", "volume"})
             slid.erase(std::string("effect.7.tube_drive.") + setting);
         slid.insert({{"effect.7.amp.gain", 90.0}, {"effect.7.amp.bass", 10.0}, {"effect.7.amp.mid", 90.0},
-            {"effect.7.amp.treble", 70.0}, {"effect.7.amp.volume", -3.5}});
+            {"effect.7.amp.sweet_spot", 3000.0}, {"effect.7.amp.treble", 70.0}, {"effect.7.amp.volume", -3.5}});
     }
     const std::vector<float> whole = soundOf(song, 12 * step);
     CHECK(whole != soundOf(shortNoteWithEchoes(), 12 * step));
@@ -760,6 +760,19 @@ TEST_CASE("the first note has its effects as its automation note says from its f
         automated.patterns[0].automation[{0, 0}].changes = {
             {"effect.1.tremolo.speed_hz", 6.5}, {"effect.1.tremolo.shape", 100.0}};
     }
+    SUBCASE("a send through a crusher")
+    {
+        byHand.effects[0] = Crusher{};
+        sendsByNote();
+    }
+    SUBCASE("the settings of a crusher")
+    {
+        byHand.effects[0] = Crusher{.bits = CrusherBits{2}, .rate = CrusherRate{2000}, .volume = CrusherVolume{-9}};
+        automated = byHand;
+        automated.effects[0] = Crusher{};
+        automated.patterns[0].automation[{0, 0}].changes = {
+            {"effect.1.crusher.bits", 2.0}, {"effect.1.crusher.rate_hz", 2000.0}, {"effect.1.crusher.volume", -4.5}};
+    }
     SUBCASE("a send through a gate")
     {
         byHand.effects[0] = Gate{.attack = GateAttack{20}};
@@ -1189,6 +1202,11 @@ TEST_CASE("the last note of a song that is left goes on through its effects as i
     {
         song.instruments[0].controls = {{"release", 1000.0}};
         song.effects[0] = Fuzz{};
+    }
+    SUBCASE("a crusher")
+    {
+        song.instruments[0].controls = {{"release", 2000.0}};
+        song.effects[0] = Crusher{};
     }
     const auto lastNote = [&](bool isLeft) {
         Playing playing(song);

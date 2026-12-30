@@ -212,29 +212,26 @@ std::shared_ptr<const PedalDesign> boardEq()
     design.sliders[3].name = design.sliders[3].field.withY(75).withHeight(14);
     design.sliders[3].value = design.sliders[3].field.withY(88).withHeight(17);
 
+    const juce::Point cornerOfKey{6.0f, 6.0f};
     design.buttons = {
         {.field = {392, 107, 47, 32},
          .face = {394.0f, 110.0f, 44.0f, 22.5f},
-         .on = PedalPicture{{eqkeystereoon_png, eqkeystereoon_pngSize}},
-         .off = PedalPicture{{eqkeystereooff_png, eqkeystereooff_pngSize}},
-         .corner = juce::Point{388.0f, 104.0f}},
+         .on = PedalPicture{{eqkeystereoon_png, eqkeystereoon_pngSize}, cornerOfKey},
+         .off = PedalPicture{{eqkeystereooff_png, eqkeystereooff_pngSize}, cornerOfKey}},
         {.field = {439, 107, 47, 32},
          .face = {441.0f, 110.0f, 44.0f, 22.5f},
-         .on = PedalPicture{{eqkeymiddleon_png, eqkeymiddleon_pngSize}},
-         .off = PedalPicture{{eqkeymiddleoff_png, eqkeymiddleoff_pngSize}},
-         .corner = juce::Point{435.0f, 104.0f}},
+         .on = PedalPicture{{eqkeymiddleon_png, eqkeymiddleon_pngSize}, cornerOfKey},
+         .off = PedalPicture{{eqkeymiddleoff_png, eqkeymiddleoff_pngSize}, cornerOfKey}},
         {.field = {486, 107, 48, 32},
          .face = {488.0f, 110.0f, 44.0f, 22.5f},
-         .on = PedalPicture{{eqkeysideson_png, eqkeysideson_pngSize}},
-         .off = PedalPicture{{eqkeysidesoff_png, eqkeysidesoff_pngSize}},
-         .corner = juce::Point{482.0f, 104.0f}},
+         .on = PedalPicture{{eqkeysideson_png, eqkeysideson_pngSize}, cornerOfKey},
+         .off = PedalPicture{{eqkeysidesoff_png, eqkeysidesoff_pngSize}, cornerOfKey}},
     };
     design.solo = PedalDesign::Button{
         .field = {344, 107, 44, 32},
         .face = {346.0f, 110.0f, 40.0f, 22.5f},
-        .on = PedalPicture{{eqkeysoloon_png, eqkeysoloon_pngSize}},
-        .off = PedalPicture{{eqkeysolooff_png, eqkeysolooff_pngSize}},
-        .corner = juce::Point{340.0f, 104.0f}};
+        .on = PedalPicture{{eqkeysoloon_png, eqkeysoloon_pngSize}, cornerOfKey},
+        .off = PedalPicture{{eqkeysolooff_png, eqkeysolooff_pngSize}, cornerOfKey}};
 
     design.screen = orangeGlass.toNearestInt();
     const PedalPicture shine{{eqscreenshine_png, eqscreenshine_pngSize}};

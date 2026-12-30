@@ -419,3 +419,26 @@ TEST_CASE("echoes that are held back do not get loud when their delay is taken o
     rig.play(1000);
     CHECK(loudestOf(between(rig.heard, heldBack, 2 * step + 1000)) < 0.001f);
 }
+
+TEST_CASE("a reversed goal whose other half closes in silence gives the same samples in blocks of any size")
+{
+    const auto render = [](int blockSize) {
+        Rig rig{{TrackFilter{.cutoff = Cutoff{900}}, hall}, {fx(1), fx(2)}};
+        rig.mostInBlock = blockSize;
+        rig.song.effectsTurnedAround[fx(1)] = true;
+        rig.goes(fx(2), ToEffect{fx(1)});
+        rig.play(1000);
+        rig.song.effects[fx(2)] = TrackFilter{.cutoff = Cutoff{1500}};
+        rig.song.effectsTurnedAround[fx(2)] = true;
+        rig.goes(fx(1), ToEffect{fx(2)});
+        rig.goes(fx(2), ToMaster{});
+        rig.play(2000);
+        return rig.heard;
+    };
+    const TwoSides expected = render(512);
+    CHECK(loudestOf(expected) > 0.01f);
+    for (const int size : {1, 37, 441}) {
+        CAPTURE(size);
+        CHECK(furthestApart(render(size), expected) == 0);
+    }
+}

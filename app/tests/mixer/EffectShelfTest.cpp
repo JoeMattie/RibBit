@@ -12,6 +12,7 @@ using mixer::placesOnShelf;
 
 namespace {
 constexpr int room = 1248; // Of the whole panel. The buttons for the racks take some of it.
+constexpr int roomForThree = 1476; // So that the controls at the left of a third pedal are in view.
 constexpr float oneNotch = test::FaderMouse::oneNotch;
 
 const juce::Point<float> besideName{120.0f, 10.0f}; // On a card, where it has no control.
@@ -33,7 +34,7 @@ struct ShelfRig : test::MixerRig {
         window.reset();
         panel.reset(); // As in the app, the old one is gone before the next one opens.
         panel = std::make_unique<MixerPanel>(app, positions);
-        panel->setSize(room, 165);
+        panel->setSize(roomForThree, 165);
         board().setSize(room, 381);
         window = std::make_unique<test::HiddenWindow>(*panel);
         settle();
