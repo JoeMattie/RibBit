@@ -65,7 +65,7 @@ TEST_CASE("nothing gets louder when it rises, whatever the sound is")
     octave.follow({1}, 960);
     double in = 0, out = 0;
     for (int frame = 0; frame < 96000; ++frame) {
-        Echoes now;
+        Echoes now{};
         for (int echo = 0; echo < 16; ++echo)
             now[static_cast<std::size_t>(echo)] = soundAt(frame, echo);
         Echoes next = now;
@@ -108,7 +108,7 @@ TEST_CASE("without a share nothing changes, and nothing is kept for later")
     OctaveUp octave(sampleRate);
     CHECK(octave.isOff());
     CHECK(octave.reach() == 0);
-    Echoes loud;
+    Echoes loud{};
     loud.fill(1);
     loud[0] = loud[1] = 3;
     const auto run = [&](int frames, const Echoes& now) {
