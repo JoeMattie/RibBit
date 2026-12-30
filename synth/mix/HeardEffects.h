@@ -146,6 +146,7 @@ struct HeardPumper {
     HeardValue bassOnly{0}; ///< In hertz. 0 is off.
     bool isOn = true;
     HeardValue mix{100};
+    std::optional<PumperCurve> customCurve{};
 
     friend bool operator==(const HeardPumper&, const HeardPumper&) = default;
 };

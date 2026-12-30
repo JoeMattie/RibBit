@@ -66,12 +66,21 @@ float gainOf(float depth, double openness)
 
 double opennessInRound(const PumperDuck& duck, double share, double shortest)
 {
+    const double sinceBeat = share - duck.shift;
+    const double sinceDuck = sinceBeat - std::floor(sinceBeat); // Of a round, since the sound was all the way down.
+    if (duck.customCurve != nullptr) {
+        const double wrap = std::min(shortest, 0.5);
+        if (wrap > 0 && sinceDuck >= 1.0 - wrap) {
+            const double from = evaluatePumperCurve(*duck.customCurve, 1.0 - wrap);
+            const double to = evaluatePumperCurve(*duck.customCurve, 0.0);
+            return std::lerp(from, to, sCurve((sinceDuck - (1.0 - wrap)) / wrap));
+        }
+        return evaluatePumperCurve(*duck.customCurve, sinceDuck);
+    }
     const double down = std::max(duck.attack, shortest);
     const double back = std::max(duck.release, shortest);
     const auto afterDuck = [&](double since) { return wayBack((since - duck.hold) / back, duck.shape); };
 
-    const double sinceBeat = share - duck.shift;
-    const double sinceDuck = sinceBeat - std::floor(sinceBeat); // Of a round, since the sound was all the way down.
     if (sinceDuck < 1 - down)
         return afterDuck(sinceDuck);
     return afterDuck(1 - down) * sCurve((1 - sinceDuck) / down);
@@ -80,7 +89,8 @@ double opennessInRound(const PumperDuck& duck, double share, double shortest)
 float gainInRound(const Pumper& pumper, double share, double shortest)
 {
     const Shares all = sharesOf(asHeard(pumper));
-    const PumperDuck duck{all.attack.now, all.hold.now, all.release.now, all.shape.now, all.shift.now};
+    const PumperDuck duck{all.attack.now, all.hold.now, all.release.now, all.shape.now, all.shift.now,
+        pumper.customCurve ? &*pumper.customCurve : nullptr};
     return gainOf(all.depth.now, opennessInRound(duck, share, shortest));
 }
 
@@ -89,6 +99,7 @@ PumperEffect::PumperEffect(double sampleRateToUse)
     , moveFrames(static_cast<int>(moveSeconds * sampleRateToUse))
     , ducks(shortestWay * sampleRateToUse)
 {
+    curveBlend.jumpTo(1.0f);
     set(settings);
 }
 
@@ -124,6 +135,11 @@ bool PumperEffect::hasTracks() const
 
 void PumperEffect::set(const HeardPumper& wanted)
 {
+    if (wanted.customCurve != settings.customCurve) {
+        previousCurve = settings.customCurve;
+        curveBlend.jumpTo(0.0f);
+        curveBlend.moveTo(1.0f, moveFrames);
+    }
     settings = wanted;
     // These count at once, and the gain takes its way from where it is.
     rounds.follow({.sync = wanted.sync,
@@ -180,7 +196,7 @@ void PumperEffect::moveTo(const Amounts& amounts)
 
 void PumperEffect::arrive()
 {
-    for (SmoothGain* setting : {&depth, &attack, &hold, &release, &shape, &shift, &split, &splitOctaves})
+    for (SmoothGain* setting : {&depth, &attack, &hold, &release, &shape, &shift, &curveBlend, &split, &splitOctaves})
         setting->arrive();
     for (auto* tracks : {&amountOf, &insideOf})
         for (SmoothGain& track : *tracks)
@@ -363,13 +379,19 @@ void PumperEffect::turnDown(const std::array<float, trackCount>& gains)
 float PumperEffect::next(const std::optional<PlaceInPattern>& place, int frame)
 {
     const float deep = depth.next();
-    const PumperDuck duck{attack.next(), hold.next(), release.next(), shape.next(), shift.next()};
+    const PumperDuck duck{attack.next(), hold.next(), release.next(), shape.next(), shift.next(),
+        settings.customCurve ? &*settings.customCurve : nullptr};
+    const bool isBlending = !curveBlend.isStill();
+    const double blend = isBlending ? static_cast<double>(curveBlend.next()) : 1.0;
+    const PumperDuck previousDuck{duck.attack, duck.hold, duck.release, duck.shape, duck.shift,
+        previousCurve ? &*previousCurve : nullptr};
     const bool hasEnded = !place && !hasSidechain();
     double open = 1;
     if (hasSidechain())
-        open = ducks.next(duck);
+        open = ducks.next(duck, isBlending ? &previousDuck : nullptr, blend);
     else if (place)
-        open = openness(*place, frame, duck);
+        open = isBlending ? std::lerp(openness(*place, frame, previousDuck), openness(*place, frame, duck), blend)
+                          : openness(*place, frame, duck);
     const float aim = gainOf(deep, open);
     const auto most = static_cast<float>(1 / ((hasEnded ? secondsAfterStop : shortestJump) * sampleRate));
     if (std::exchange(jumps, false) || std::abs(aim - gain) <= most)
@@ -382,7 +404,8 @@ float PumperEffect::next(const std::optional<PlaceInPattern>& place, int frame)
 /// The notes go on, for the picture and for a track that comes in later.
 void PumperEffect::passUnheard(int frames)
 {
-    const PumperDuck duck{attack.now(), hold.now(), release.now(), shape.now(), shift.now()};
+    const PumperDuck duck{attack.now(), hold.now(), release.now(), shape.now(), shift.now(),
+        settings.customCurve ? &*settings.customCurve : nullptr};
     for (int frame = 0; frame < frames; ++frame)
         openUnheard = ducks.next(duck);
 }
@@ -392,7 +415,8 @@ float PumperEffect::gainUnheard(const std::optional<PlaceInPattern>& place, int 
 {
     if (hasSidechain())
         return gainOf(depth.now(), openUnheard);
-    const PumperDuck duck{attack.now(), hold.now(), release.now(), shape.now(), shift.now()};
+    const PumperDuck duck{attack.now(), hold.now(), release.now(), shape.now(), shift.now(),
+        settings.customCurve ? &*settings.customCurve : nullptr};
     return place ? gainOf(depth.now(), openness(*place, frame, duck)) : 1.0f;
 }
 
@@ -429,7 +453,8 @@ void PumperEffect::showRound(
     const auto fall = static_cast<float>(std::exp(-frames / (secondsShown * sampleRate)));
     loudnessShown = std::max(loudest, loudnessShown * fall);
     if (hasSidechain()) {
-        const PumperDuck duck{attack.now(), hold.now(), release.now(), shape.now(), shift.now()};
+        const PumperDuck duck{attack.now(), hold.now(), release.now(), shape.now(), shift.now(),
+            settings.customCurve ? &*settings.customCurve : nullptr};
         const auto share = ducks.shareOfRound(duck);
         return share ? shown.show(*share, roundFrames() / sampleRate, loudnessShown) : shown.standStill();
     }

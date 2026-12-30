@@ -175,6 +175,10 @@ Command setEffectControl(const ControlName& name, const EffectControl& control, 
                 if (!control.valueIn(effect))
                     return refused("There is another effect in this place now.");
                 control.write(effect, value);
+                if (auto* pumper = std::get_if<Pumper>(&effect))
+                    if (control.setting == "attack" || control.setting == "hold" || control.setting == "release"
+                        || control.setting == "shape")
+                        pumper->customCurve.reset();
                 return Done{};
             }};
 }

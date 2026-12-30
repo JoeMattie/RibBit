@@ -2243,3 +2243,61 @@ TEST_CASE("fuzz Octave and Starve are omitted at 0%, bump formatVersion to 31 wh
     CHECK(std::get<Fuzz>(badStarve.song.effects[7]).starve == FuzzStarve{0});
     CHECK(badStarve.report.repairs.kept() == Lines{"FX 8: starve"});
 }
+
+TEST_CASE("pumper custom curve is omitted when off, bumps formatVersion to 32 when set, and repairs cleanly")
+{
+    CHECK(pumperCurveVersion == 32);
+    CHECK(songFile.version >= pumperCurveVersion);
+
+    // Without a custom curve, existing Pumper songs remain 100% byte-identical at pumperVersion (20).
+    const OpenedSong baseline = opened(test::songWithPumper());
+    CHECK_FALSE(std::get<Pumper>(baseline.song.effects[7]).customCurve.has_value());
+    const std::string baselineText = textOfSong(baseline.song);
+    CHECK(baselineText == test::songWithPumper());
+    CHECK(has(baselineText, numbered(pumperVersion) + ","));
+    CHECK_FALSE(has(baselineText, "\"custom_curve\""));
+
+    // With a custom curve in FX 1-8, 4-track strip, or Master, formatVersion bumps to 32 and round-trips cleanly.
+    const PumperCurve curve = doublePumperCurve();
+    for (int rack = 0; rack < 3; ++rack) {
+        CAPTURE(rack);
+        Song song = opened(test::sampleSong()).song;
+        Pumper withCurve{.depth = PumperDepth{85}, .isOn = false, .customCurve = curve};
+        (rack == 0 ? song.effects[3] : rack == 1 ? song.trackGroups[2].effects[1] : song.masterEffects[0]) = withCurve;
+        const std::string text = textOfSong(song);
+        CHECK(has(text, numbered(pumperCurveVersion) + ","));
+        CHECK(has(text, "\"custom_curve\": ["));
+        const OpenedSong loaded = opened(text);
+        CHECK_FALSE(loaded.report.keepOriginal());
+        CHECK(loaded.report.repairs.empty());
+        CHECK(loaded.song == song);
+    }
+
+    // Damaged custom_curve values repair cleanly and report FX 8: custom_curve.
+    Song withCustom = baseline.song;
+    std::get<Pumper>(withCustom.effects[7]).customCurve =
+        makePumperCurve({{PumperCurveX{0}, PumperCurveY{10}}, {PumperCurveX{50}, PumperCurveY{60}},
+            {PumperCurveX{100}, PumperCurveY{95}}});
+    const std::string good = textOfSong(withCustom);
+
+    const OpenedSong clampedY = opened(with(good, "\"y\": 60", "\"y\": 180"));
+    REQUIRE(std::get<Pumper>(clampedY.song.effects[7]).customCurve.has_value());
+    CHECK(std::get<Pumper>(clampedY.song.effects[7]).customCurve->points[1].y == PumperCurveY{100});
+    CHECK(clampedY.report.repairs.kept() == Lines{"FX 8: custom_curve"});
+
+    const OpenedSong unsorted = opened(with(good, "\"x\": 50", "\"x\": 100"));
+    const OpenedSong reversed = opened(with(unsorted.song == withCustom ? good : good, "\"x\": 0", "\"x\": 80"));
+    REQUIRE(std::get<Pumper>(reversed.song.effects[7]).customCurve.has_value());
+    CHECK(std::get<Pumper>(reversed.song.effects[7]).customCurve->isValid());
+    CHECK(reversed.report.repairs.kept() == Lines{"FX 8: custom_curve"});
+
+    const std::size_t curveStart = good.find("\"custom_curve\": [");
+    REQUIRE(curveStart != std::string::npos);
+    const std::size_t curveEnd = good.find("]", curveStart);
+    REQUIRE(curveEnd != std::string::npos);
+    const std::string onePoint =
+        good.substr(0, curveStart) + "\"custom_curve\": [{\"x\": 0, \"y\": 50}]" + good.substr(curveEnd + 1);
+    const OpenedSong tooFew = opened(onePoint);
+    CHECK_FALSE(std::get<Pumper>(tooFew.song.effects[7]).customCurve.has_value());
+    CHECK(tooFew.report.repairs.kept() == Lines{"FX 8: custom_curve"});
+}

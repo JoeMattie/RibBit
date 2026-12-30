@@ -535,3 +535,42 @@ TEST_CASE("tremolo Steps is an on/off automation control at v31 while step level
     CHECK(presetTremolo.patternLength == TremoloPatternLength::of12);
     CHECK(presetTremolo.stepLevels == custom.stepLevels);
 }
+
+TEST_CASE("pumper custom curve is validated, evaluated, kept in presets, and stays out of automation controls")
+{
+    CHECK(pumperCurveVersion == 32);
+    CHECK_FALSE(findEffectControl("pumper", "custom_curve").has_value());
+    CHECK_FALSE(findEffectControl("pumper", "curve").has_value());
+
+    const PumperCurve smooth = smoothPumperCurve();
+    const PumperCurve tight = tightPumperCurve();
+    const PumperCurve doubled = doublePumperCurve();
+    CHECK(smooth.isValid());
+    CHECK(tight.isValid());
+    CHECK(doubled.isValid());
+    CHECK(doubled.count == 6);
+    CHECK(evaluatePumperCurve(doubled, 0.0) == doctest::Approx(0.08));
+    CHECK(evaluatePumperCurve(doubled, 0.36) == doctest::Approx(0.86));
+    CHECK(evaluatePumperCurve(doubled, 0.56) == doctest::Approx(0.35));
+    CHECK(evaluatePumperCurve(doubled, 1.0) == doctest::Approx(0.96));
+    // Linear midpoint between (36, 86) and (56, 35) is at x = 46 -> y = 60.5%.
+    CHECK(evaluatePumperCurve(doubled, 0.46) == doctest::Approx(0.605));
+
+    PumperCurve invalid{};
+    CHECK_FALSE(invalid.isValid()); // 0 points.
+    invalid.count = 1;
+    CHECK_FALSE(invalid.isValid()); // Fewer than 2 points.
+    invalid = makePumperCurve({{PumperCurveX{0}, PumperCurveY{10}}, {PumperCurveX{100}, PumperCurveY{90}}});
+    CHECK(invalid.isValid());
+    invalid.points[0].x = PumperCurveX{80};
+    invalid.points[1].x = PumperCurveX{20};
+    CHECK_FALSE(invalid.isValid()); // Unsorted.
+
+    Pumper custom{.sidechain = Sidechain{3}, .isOn = false, .mix = EffectMix{40}, .customCurve = doubled};
+    const Effect preset = settingsOfPreset(custom);
+    const auto& presetPumper = std::get<Pumper>(preset);
+    CHECK(presetPumper.isOn);
+    CHECK(presetPumper.sidechain == Sidechain{0});
+    CHECK(presetPumper.mix == EffectMix{100});
+    CHECK(presetPumper.customCurve == doubled);
+}

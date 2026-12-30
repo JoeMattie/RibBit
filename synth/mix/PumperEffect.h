@@ -146,6 +146,8 @@ private:
     SmoothGain release;
     SmoothGain shape;
     SmoothGain shift;
+    std::optional<PumperCurve> previousCurve{};
+    SmoothGain curveBlend; ///< Crossfades smoothly over 20 ms when customCurve changes live.
 
     SmoothGain split;        ///< 1 with Bass only.
     SmoothGain splitOctaves; ///< Its frequency, as in BassSplit::Point::at().

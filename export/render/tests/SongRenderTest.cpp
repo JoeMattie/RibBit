@@ -354,6 +354,8 @@ TEST_CASE("a render has every sample of playback through a pumper or a tremolo, 
     song.effects.fill(NoEffect{});
     SUBCASE("a pumper in the rack") { song.effects[0] = pumper; }
     SUBCASE("a pumper on Master") { song.masterEffects[0] = pumper; }
+    SUBCASE("a pumper with a custom curve in the rack") { song.effects[0] = Pumper{.steps = PumperSteps{2}, .depth = PumperDepth{100}, .customCurve = doublePumperCurve()}; }
+    SUBCASE("a pumper with a custom curve on Master") { song.masterEffects[0] = Pumper{.steps = PumperSteps{2}, .depth = PumperDepth{100}, .customCurve = doublePumperCurve()}; }
     SUBCASE("a tremolo in the rack") { song.effects[0] = tremolo; }
     SUBCASE("a tremolo on Master") { song.masterEffects[0] = tremolo; }
     song.shuffle = Shuffle{40};

@@ -104,6 +104,8 @@ inline constexpr int tremoloStepsVersion = 31;
 inline constexpr int ampCabMicVersion = 31;
 /// Of a song with a fuzz that has Octave or Starve above 0%, or with a note that changes either.
 inline constexpr int fuzzOctaveStarveVersion = 31;
+/// Of a song with a pumper that uses an own custom curve.
+inline constexpr int pumperCurveVersion = 32;
 /// Of a song with a ring mod effect, or with a note that changes it.
 inline constexpr int ringModVersion = 33;
 

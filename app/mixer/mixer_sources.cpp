@@ -46,6 +46,8 @@
 #include "OwnEffects.cpp"
 #include "PlacesOfChain.cpp"
 #include "PointInPlot.cpp"
+#include "PumperPicture.cpp"
+#include "PumperView.cpp"
 #include "RackButton.cpp"
 #include "RackChoice.cpp"
 #include "RaisedDeck.cpp"

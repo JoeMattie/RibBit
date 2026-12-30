@@ -1044,6 +1044,24 @@ TEST_CASE("nothing that happens to a pumper clicks, and it does not click by its
              tape.recordSeconds(0.13); // A duck of its note is on its way.
              turn([](Pumper&) {})(tape);
          }},
+        {"custom curve and back", [&](Tape& tape) {
+             turn([](Pumper& pumper) { pumper.customCurve = doublePumperCurve(); })(tape);
+             tape.recordSeconds(0.08);
+             turn([](Pumper& pumper) {
+                 pumper.customCurve = makePumperCurve({{PumperCurveX{0}, PumperCurveY{100}},
+                     {PumperCurveX{50}, PumperCurveY{0}}, {PumperCurveX{100}, PumperCurveY{100}}});
+             })(tape);
+             tape.recordSeconds(0.08);
+             turn([](Pumper&) {})(tape);
+         }},
+        {"custom curve with sidechain", [&](Tape& tape) {
+             turn([](Pumper& pumper) {
+                 pumper.sidechain = Sidechain{1};
+                 pumper.customCurve = doublePumperCurve();
+             })(tape);
+             tape.recordSeconds(0.13);
+             turn([](Pumper&) {})(tape);
+         }},
         {"taken out", edit([](Song& edited) { edited.effects[1] = NoEffect{}; })},
         {"off and on", [&](Tape& tape) {
              turn([](Pumper& pumper) { pumper.isOn = false; })(tape);
