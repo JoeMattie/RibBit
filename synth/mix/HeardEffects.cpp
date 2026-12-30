@@ -368,7 +368,8 @@ HeardPumper asHeard(const Pumper& pumper)
         .sidechain = pumper.sidechain,
         .bassOnly = pumper.bassOnly ? valueOf(*pumper.bassOnly) : HeardValue{0},
         .isOn = pumper.isOn,
-        .mix = valueOf(pumper.mix)};
+        .mix = valueOf(pumper.mix),
+        .customCurve = pumper.customCurve};
 }
 
 HeardAmp asHeard(const Amp& amp)
