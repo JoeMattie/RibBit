@@ -11,7 +11,7 @@
 
 namespace iconsequence {
 
-/// What Drive, Fuzz, Tone and Volume make of the stages at one moment.
+/// What Drive, Fuzz, Tone, Volume, Octave and Starve make of the stages at one moment.
 struct FuzzKnobs {
     float clean = 1; ///< How much of what goes through stays as it was.
     float dirty = 0; ///< How much of it comes out of the stages.
@@ -23,6 +23,8 @@ struct FuzzKnobs {
     float thinning = 0;
     float dark = 1;
     float bright = 0;
+    float octave = 0; ///< Share of the upper-octave signal blended into the first stage, from 0 to 1.
+    float starve = 0; ///< Fixed dying-battery bias gap, from 0 to 1.
 };
 
 /// What the stages need to know about the sample rate.
@@ -30,7 +32,8 @@ struct FuzzRates {
     explicit FuzzRates(double sampleRate);
 
     /// In percent, and in decibels.
-    FuzzKnobs knobsFor(float drive, float fuzz, float tone, float volume) const;
+    FuzzKnobs knobsFor(
+        float drive, float fuzz, float tone, float volume, float octave = 0, float starve = 0) const;
 
     /// Each is the share of the way that a filter goes in one of the moments at which the stages work. The last four
     /// do it only once for each sample.
@@ -43,6 +46,12 @@ struct FuzzRates {
         float dark;
         float bright;
         float direct;
+        float octaveHigh;
+        float octaveLow;
+        float octaveDirect;
+        float starveAttack;
+        float starveHold;
+        float starveSag;
         float still;
         float dull;
         float power;
@@ -114,15 +123,33 @@ private:
         Lanes driven{};   ///< How far the stages were driven, from 0 to 1. In a rest it falls with the loudness.
     };
 
+    /// Kept separate from State so the 0%/0% fast path copies and touches only State.
+    struct ExtrasState {
+        Lanes octaveHigh{};
+        Lanes octaveLow{};
+        Lanes octaveLast{};
+        Lanes octaveDirect{};
+        Lanes starveLast{};
+        Lanes starveHold{};
+        Lanes starveSag{};
+        Lanes starveBias{};
+        Lanes stageIn{};
+        bool hadExtras = false;
+    };
+
     /// What makes the sound out of the stages as loud as it is to be.
     static Lanes evenedOut(const State& now, const FuzzKnobs& knobs);
+    static Lanes evenedOutWithStarve(const State& now, const FuzzKnobs& knobs);
     void bendTwice(std::span<Lanes> moments, std::span<const Lanes> amounts, std::span<const FuzzKnobs> knobs,
+        const FuzzRates& rates);
+    void bendTwiceWithExtras(std::span<Lanes> moments, std::span<const Lanes> amounts, std::span<const FuzzKnobs> knobs,
         const FuzzRates& rates);
     void forget(std::size_t lane);
 
     LaneRests rests;
     HigherRate higherRate;
     State state;
+    ExtrasState extras;
 };
 
 } // namespace iconsequence

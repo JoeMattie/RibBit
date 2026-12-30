@@ -52,6 +52,8 @@ private:
     SmoothGain fuzz;
     SmoothGain tone;
     SmoothGain volume; ///< In decibels.
+    SmoothGain octave;
+    SmoothGain starve;
     FuzzKnobs settled;
 };
 

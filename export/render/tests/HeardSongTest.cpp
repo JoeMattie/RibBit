@@ -851,3 +851,57 @@ TEST_CASE("Hot Rod (Tube drive) Clean bass and dirt modes match identically betw
     std::get<TubeDrive>(tubeOnly.masterEffects[0]).mode = TubeDrive::Mode::tube;
     CHECK(exported(tubeOnly).left != file.left);
 }
+
+TEST_CASE("16-Bit Master (Fuzz) Octave and Starve match identically between live playback and export")
+{
+    Song song = twoRows();
+    song.instruments[0].controls = {
+        {"waveform", "saw"}, {"attack", 1.0}, {"decay", 250.0}, {"sustain", 20.0}, {"release", 150.0}};
+    song.patterns[0].at({0, 0}) = Note{.pitch = Pitch{48}};
+    song.patterns[0].at({0, 8}) = Note{.pitch = Pitch{55}};
+    song.tracks[0].sends[0] = Volume{100};
+    song.tracks[0].sends[1] = Volume{50};
+    song.effects[0] = Fuzz{.drive = FuzzDrive{75},
+        .fuzz = FuzzAmount{20},
+        .tone = FuzzTone{55},
+        .octave = FuzzOctave{80},
+        .starve = FuzzStarve{0}};
+    song.effects[1] = Fuzz{.drive = FuzzDrive{70},
+        .fuzz = FuzzAmount{30},
+        .tone = FuzzTone{60},
+        .octave = FuzzOctave{0},
+        .starve = FuzzStarve{75}};
+    song.effectsTurnedAround[1] = true; // Parallel FX Send path.
+    song.trackGroups[0].effects[0] = Fuzz{.drive = FuzzDrive{65},
+        .mix = EffectMix{50},
+        .octave = FuzzOctave{60},
+        .starve = FuzzStarve{45}};
+    song.masterEffects[0] = Fuzz{.drive = FuzzDrive{55},
+        .mix = EffectMix{60},
+        .octave = FuzzOctave{40},
+        .starve = FuzzStarve{50}};
+    song.patterns[0].automation[{0, 4}] = {
+        .changes = {{"effect.1.fuzz.octave", 20.0}, {"master.effect.1.fuzz.starve", 85.0}},
+        .glide = true};
+
+    const Sound file = exported(song);
+    const Sound live = playback(song, 0);
+    REQUIRE(file.left.size() >= live.left.size());
+    CHECK(std::equal(live.left.begin(), live.left.end(), file.left.begin()));
+    CHECK(std::equal(live.right.begin(), live.right.end(), file.right.begin()));
+
+    // Verify Octave and Starve each change the exported audio.
+    Song noOctave = song;
+    std::get<Fuzz>(noOctave.effects[0]).octave = FuzzOctave{0};
+    std::get<Fuzz>(noOctave.trackGroups[0].effects[0]).octave = FuzzOctave{0};
+    std::get<Fuzz>(noOctave.masterEffects[0]).octave = FuzzOctave{0};
+    noOctave.patterns[0].automation[{0, 4}].changes.erase("effect.1.fuzz.octave");
+    CHECK((exported(noOctave).left != file.left));
+
+    Song noStarve = song;
+    std::get<Fuzz>(noStarve.effects[1]).starve = FuzzStarve{0};
+    std::get<Fuzz>(noStarve.trackGroups[0].effects[0]).starve = FuzzStarve{0};
+    std::get<Fuzz>(noStarve.masterEffects[0]).starve = FuzzStarve{0};
+    noStarve.patterns[0].automation[{0, 4}].changes.erase("master.effect.1.fuzz.starve");
+    CHECK((exported(noStarve).left != file.left));
+}

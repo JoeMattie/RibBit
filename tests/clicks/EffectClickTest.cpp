@@ -918,6 +918,14 @@ TEST_CASE("nothing that happens to a fuzz clicks")
         {"bright", turn([](Fuzz& fuzz) { fuzz.tone = FuzzTone{100}; })},
         {"loud", turn([](Fuzz& fuzz) { fuzz.volume = FuzzVolume{24}; })},
         {"quiet", turn([](Fuzz& fuzz) { fuzz.volume = FuzzVolume{FuzzVolume::lowest}; })},
+        {"octave on", turn([](Fuzz& fuzz) { fuzz.octave = FuzzOctave{80}; })},
+        {"starve on", turn([](Fuzz& fuzz) { fuzz.starve = FuzzStarve{75}; })},
+        {"starve sweep", [&](Tape& tape) {
+             for (const int amount : {30, 75, 100, 0}) {
+                 turn([=](Fuzz& fuzz) { fuzz.starve = FuzzStarve{amount}; })(tape);
+                 tape.recordSeconds(0.025);
+             }
+         }},
         {"dragged", [&](Tape& tape) {
              for (const int drive : {62, 70, 30, 0, 5, 40, 85, 100}) {
                  turn([=](Fuzz& fuzz) { fuzz.drive = FuzzDrive{drive}; })(tape);
@@ -952,6 +960,18 @@ TEST_CASE("nothing that happens to a fuzz clicks")
     for (const int pitch : {36, 48}) {
         CAPTURE(pitch);
         CHECK(clickAboveFuzz(songWithEchoes(), insteadOfDelay, pitch) < mostAboveFuzz);
+    }
+    // Turning Octave and Starve back down to 0% also produces no click.
+    Song activeOctave = song;
+    activeOctave.effects[1] = Fuzz{.octave = FuzzOctave{100}};
+    Song activeStarve = song;
+    activeStarve.effects[1] = Fuzz{.starve = FuzzStarve{75}};
+    for (const int pitch : {36, 48}) {
+        CAPTURE(pitch);
+        CHECK(clickAboveFuzz(activeOctave, turn([](Fuzz& fuzz) { fuzz.octave = FuzzOctave{0}; }), pitch)
+            < mostAboveFuzz);
+        CHECK(clickAboveFuzz(activeStarve, turn([](Fuzz& fuzz) { fuzz.starve = FuzzStarve{0}; }), pitch)
+            < mostAboveFuzz);
     }
 }
 
@@ -1546,6 +1566,10 @@ TEST_CASE("nothing that happens to a fuzz of Master clicks")
         {"nothing", [](Tape&) {}},
         {"drive to 100", put(Fuzz{.drive = FuzzDrive{100}})},
         {"torn", put(Fuzz{.fuzz = FuzzAmount{100}})},
+        {"octave on", put(Fuzz{.octave = FuzzOctave{80}})},
+        {"octave to 100", put(Fuzz{.octave = FuzzOctave{100}})},
+        {"starve on", put(Fuzz{.starve = FuzzStarve{75}})},
+        {"starve to 100", put(Fuzz{.starve = FuzzStarve{100}})},
         {"quiet", put(Fuzz{.volume = FuzzVolume{FuzzVolume::lowest}})},
         {"off", put(Fuzz{.isOn = false})},
         {"taken out", put(NoEffect{})},
