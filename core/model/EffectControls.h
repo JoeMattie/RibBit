@@ -104,6 +104,8 @@ inline constexpr int tremoloStepsVersion = 31;
 inline constexpr int ampCabMicVersion = 31;
 /// Of a song with a fuzz that has Octave or Starve above 0%, or with a note that changes either.
 inline constexpr int fuzzOctaveStarveVersion = 31;
+/// Of a song with a flanger effect, or with a note that changes it.
+inline constexpr int flangerVersion = 33;
 
 /// How Glide gets a setting to its new value.
 enum class SlideBy {
@@ -142,7 +144,7 @@ struct EffectControl {
     std::optional<int> from(const ControlValue& stored) const;
 };
 
-inline constexpr std::size_t effectControlCount = 167;
+inline constexpr std::size_t effectControlCount = 177;
 
 /// The settings of each kind in the order that they have on screen.
 std::span<const EffectControl, effectControlCount> effectControls();

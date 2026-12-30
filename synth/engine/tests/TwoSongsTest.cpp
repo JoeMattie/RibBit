@@ -489,6 +489,8 @@ TEST_CASE("after any silence a song sounds just as if it had been worked out all
     SUBCASE("with a crusher on Master") { song.masterEffects[2] = Crusher{}; }
     SUBCASE("with a distortion") { song.effects[0] = Distortion{}; }
     SUBCASE("with a distortion on Master") { song.masterEffects[2] = Distortion{}; }
+    SUBCASE("with a flanger") { song.effects[0] = Flanger{}; }
+    SUBCASE("with a flanger on Master") { song.masterEffects[2] = Flanger{.throughZero = true}; }
     SUBCASE("with a reverb") { song.effects[0] = Reverb{.length = ReverbLength{600}}; }
     SUBCASE("with a filter in the rack that rings for long")
     {

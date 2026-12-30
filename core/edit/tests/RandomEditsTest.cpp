@@ -214,6 +214,17 @@ Effect anyEffect(Dice& dice)
             .speed = DistortionSpeed{dice.between(DistortionSpeed::lowest, DistortionSpeed::highest)},
             .isOn = dice.oneIn(2)};
     if (dice.oneIn(3))
+        return Flanger{.sync = dice.oneIn(2),
+            .steps = FlangerSteps::at(dice.between(0, FlangerSteps::count - 1)),
+            .speed = FlangerSpeed{dice.between(FlangerSpeed::lowest, FlangerSpeed::highest)},
+            .depth = FlangerDepth{dice.between(0, 100)},
+            .delay = FlangerDelay{dice.between(FlangerDelay::lowest, FlangerDelay::highest)},
+            .feedback = FlangerFeedback{dice.between(FlangerFeedback::lowest, FlangerFeedback::highest)},
+            .stereo = FlangerStereo{dice.between(0, 100)},
+            .mix = FlangerMix{dice.between(0, 100)},
+            .throughZero = dice.oneIn(2),
+            .isOn = dice.oneIn(2)};
+    if (dice.oneIn(3))
         return Reverb{
             .length = ReverbLength{dice.between(200, 5000)}, .gapSync = dice.oneIn(2),
             .duck = DuckAmount{dice.between(0, 100)}, .shimmer = ShimmerAmount{dice.between(0, 100)},

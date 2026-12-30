@@ -44,6 +44,15 @@ std::vector<Effect> oneOfEach()
         Fuzz{.tone = FuzzTone{15}, .octave = FuzzOctave{80}, .starve = FuzzStarve{75}},
         Crusher{.rate = CrusherRate{11000}},
         Distortion{.gain = DistortionGain{85}, .scoop = DistortionScoop{40}, .sweetSpot = DistortionSweetSpot{1200}},
+        Flanger{.sync = true,
+            .steps = FlangerSteps{32},
+            .speed = FlangerSpeed{125},
+            .depth = FlangerDepth{75},
+            .delay = FlangerDelay{25},
+            .feedback = FlangerFeedback{-65},
+            .stereo = FlangerStereo{80},
+            .mix = FlangerMix{45},
+            .throughZero = true},
         Maximizer{.loudness = MaximizerLoudness{17}},
     };
 }

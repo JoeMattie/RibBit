@@ -22,6 +22,7 @@ set(sources
     FilterEffect.cpp
     FilterFollower.cpp
     FilterWobble.cpp
+    FlangerEffect.cpp
     FuzzEffect.cpp
     Fuzzes.cpp
     GateEffect.cpp
@@ -71,6 +72,7 @@ set(tests
     tests/FilterEffectTest.cpp
     tests/FilterFollowerTest.cpp
     tests/FilterWobbleTest.cpp
+    tests/FlangerEffectTest.cpp
     tests/FuzzEffectTest.cpp
     tests/GateEffectTest.cpp
     tests/GroupEffectsTest.cpp

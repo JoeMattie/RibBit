@@ -225,6 +225,16 @@ constexpr std::array<void (*)(HeardEffect&, HeardValue), effectControlCount> wri
     write<&HeardDistortion::steps>,
     write<&HeardDistortion::speed, 10>,
     write<&HeardDistortion::mix>,
+    write<&HeardFlanger::isOn>,
+    write<&HeardFlanger::steps>,
+    write<&HeardFlanger::speed, 100>,
+    write<&HeardFlanger::sync>,
+    write<&HeardFlanger::depth>,
+    write<&HeardFlanger::delay, 10>,
+    write<&HeardFlanger::feedback>,
+    write<&HeardFlanger::stereo>,
+    write<&HeardFlanger::mix>,
+    write<&HeardFlanger::throughZero>,
     write<&HeardMaximizer::isOn>,
     write<&HeardMaximizer::loudness, 2>,
     write<&HeardMaximizer::ceiling, 2>,
@@ -425,6 +435,20 @@ HeardDistortion asHeard(const Distortion& distortion)
         .speed = {static_cast<float>(distortion.speed.value()) / 10},
         .isOn = distortion.isOn,
         .mix = valueOf(distortion.mix)};
+}
+
+HeardFlanger asHeard(const Flanger& flanger)
+{
+    return {.sync = flanger.sync,
+        .steps = flanger.steps,
+        .speed = {static_cast<float>(flanger.speed.value()) / 100},
+        .depth = valueOf(flanger.depth),
+        .delay = {static_cast<float>(flanger.delay.value()) / 10},
+        .feedback = valueOf(flanger.feedback),
+        .stereo = valueOf(flanger.stereo),
+        .mix = valueOf(flanger.mix),
+        .throughZero = flanger.throughZero,
+        .isOn = flanger.isOn};
 }
 
 HeardMaximizer asHeard(const Maximizer& maximizer)

@@ -47,6 +47,9 @@ void EffectChain::makeRoomFor(std::span<const Effect> effects)
         } else if (std::holds_alternative<Distortion>(effects[number])) {
             places[number].passage.makeDistortion(sampleRate);
             places[number].passageOfSongBefore.makeDistortion(sampleRate);
+        } else if (std::holds_alternative<Flanger>(effects[number])) {
+            places[number].passage.makeFlanger(sampleRate, true);
+            places[number].passageOfSongBefore.makeFlanger(sampleRate, true);
         }
     }
 }
@@ -70,6 +73,8 @@ int EffectChain::framesLateAfter(const HeardEffect& effect) const
         return MaximizerEffect::delayFrames(sampleRate);
     if (!isSwitchedOn(effect) || stripMixOf(effect).now <= 0)
         return 0;
+    if (const auto* flanger = std::get_if<HeardFlanger>(&effect))
+        return flanger->throughZero ? FlangerEffect::throughZeroDelayFrames(sampleRate) : 0;
     if (std::holds_alternative<HeardCrusher>(effect))
         return static_cast<int>(Crushers::framesLate);
     return goesHigher(effect) ? HigherRate::framesLate : 0;
@@ -103,8 +108,10 @@ void EffectChain::letThrough(StereoBlock sound,
         place.endsGoingIn.addTo(sound);
         const HeardValue mix = shareOf(stripMixOf(wanted[number]));
         place.passage.follow(wanted[number], firstTrackAmount(mix), stepFrames);
-        if (isFirstBlock)
+        if (isFirstBlock) {
             place.passage.arriveDistortion();
+            place.passage.arriveFlanger();
+        }
         if (startsAfresh)
             isQuiet = place.passage.arriveInSilence(isQuiet) && !place.isRinging();
         const auto* maximizer = std::get_if<HeardMaximizer>(&wanted[number]);

@@ -52,6 +52,7 @@ bool goesByPlace(const Effect& effect)
     const auto* filter = std::get_if<TrackFilter>(&effect);
     const auto* distortion = std::get_if<Distortion>(&effect);
     return isSwitchedOn(effect) && (std::holds_alternative<Pumper>(effect) || std::holds_alternative<Tremolo>(effect)
+        || std::holds_alternative<Flanger>(effect)
         || (filter != nullptr && filter->wobble != Wobble{0})
         || (distortion != nullptr && distortion->magic != DistortionMagic{0}));
 }

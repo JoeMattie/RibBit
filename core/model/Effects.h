@@ -5,6 +5,7 @@
 #include "core/model/Crusher.h"
 #include "core/model/Distortion.h"
 #include "core/model/Eq.h"
+#include "core/model/Flanger.h"
 #include "core/model/Fuzz.h"
 #include "core/model/Gate.h"
 #include "core/model/Maximizer.h"
@@ -49,7 +50,7 @@ struct NoEffect {
 
 /// What stands in one place, of the rack or of Master.
 using Effect = std::variant<NoEffect, Delay, Reverb, TrackFilter, Eq, Compressor, TubeDrive, Pumper, Gate, Tremolo, Amp,
-    Fuzz, Crusher, Distortion, Maximizer>;
+    Fuzz, Crusher, Distortion, Flanger, Maximizer>;
 using EffectPlaces = std::array<Effect, effectPlaceCount>;
 
 /// An effect that is off keeps its settings and what the tracks send to it. It takes nothing in, so it is heard like an
@@ -74,8 +75,8 @@ auto* sidechainOf(AnyEffect& effect)
         effect);
 }
 
-/// The row Mix of an effect on a 4-track strip or Master. Null for Delay, Reverb, Maximizer, empty places and
-/// Compressor (which has its own Compressor::mix slider).
+/// The row Mix of an effect on a 4-track strip or Master. Null for Delay, Reverb, Maximizer, empty places, Compressor
+/// and Flanger (which each have their own pedal Mix slider).
 template <typename AnyEffect>
     requires std::is_same_v<std::remove_const_t<AnyEffect>, Effect>
 auto* stripMixOf(AnyEffect& effect)
@@ -98,7 +99,8 @@ auto* stripMixOf(AnyEffect& effect)
 /// Whether this effect gets an active Mix control in the row above the shelf on a 4-track strip or Master.
 inline bool hasRowMix(const Effect& effect)
 {
-    return stripMixOf(effect) != nullptr || std::holds_alternative<Compressor>(effect);
+    return stripMixOf(effect) != nullptr || std::holds_alternative<Compressor>(effect)
+        || std::holds_alternative<Flanger>(effect);
 }
 
 /// The Mix shown in the row box on a 4-track strip or Master, from 0 to 100. Empty for excluded effects and empty places.
@@ -108,6 +110,8 @@ inline std::optional<int> rowMixOf(const Effect& effect)
         return mix->value();
     if (const auto* compressor = std::get_if<Compressor>(&effect))
         return compressor->mix.value();
+    if (const auto* flanger = std::get_if<Flanger>(&effect))
+        return flanger->mix.value();
     return std::nullopt;
 }
 

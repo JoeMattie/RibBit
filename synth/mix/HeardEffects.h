@@ -4,6 +4,7 @@
 #include "core/model/Crusher.h"
 #include "core/model/Distortion.h"
 #include "core/model/Eq.h"
+#include "core/model/Flanger.h"
 #include "core/model/Fuzz.h"
 #include "core/model/Gate.h"
 #include "core/model/Maximizer.h"
@@ -256,9 +257,24 @@ struct HeardTremolo {
     friend bool operator==(const HeardTremolo&, const HeardTremolo&) = default;
 };
 
+struct HeardFlanger {
+    bool sync = false;
+    FlangerSteps steps = Flanger{}.steps;
+    HeardValue speed;    ///< In hertz, no longer in hundredths.
+    HeardValue depth;    ///< In percent.
+    HeardValue delay;    ///< In milliseconds, no longer in tenths.
+    HeardValue feedback; ///< From -95 to +95 percent.
+    HeardValue stereo;   ///< In percent.
+    HeardValue mix{50};  ///< In percent.
+    bool throughZero = false;
+    bool isOn = true;
+
+    friend bool operator==(const HeardFlanger&, const HeardFlanger&) = default;
+};
+
 using HeardEffect = std::variant<NoEffect, HeardDelay, HeardReverb, HeardFilter, HeardEq, HeardCompressor,
     HeardTubeDrive, HeardPumper, HeardGate, HeardTremolo, HeardAmp, HeardFuzz, HeardCrusher, HeardDistortion,
-    HeardMaximizer>;
+    HeardFlanger, HeardMaximizer>;
 
 /// Not for an effect that is off, and not for an empty place.
 inline bool isSwitchedOn(const HeardEffect& effect)
@@ -285,13 +301,14 @@ inline bool goesHigher(const HeardEffect& effect)
         || std::holds_alternative<HeardAmp>(effect) || std::holds_alternative<HeardDistortion>(effect);
 }
 
-/// The row Mix of a strip or Master effect, in percent. 100 for Compressor (which applies HeardCompressor::mix itself),
-/// Delay, Reverb, Maximizer and empty places.
+/// The row Mix of a strip or Master effect, in percent. 100 for Compressor and Flanger (which apply their own pedal Mix
+/// slider directly), Delay, Reverb, Maximizer and empty places.
 inline HeardValue stripMixOf(const HeardEffect& effect)
 {
     return std::visit(
         []<typename Kind>(const Kind& kind) -> HeardValue {
-            if constexpr (requires { kind.mix; } && !std::is_same_v<Kind, HeardCompressor>)
+            if constexpr (requires { kind.mix; } && !std::is_same_v<Kind, HeardCompressor>
+                          && !std::is_same_v<Kind, HeardFlanger>)
                 return withinRange<EffectMix>(kind.mix);
             else
                 return HeardValue{100};
@@ -376,6 +393,7 @@ HeardAmp asHeard(const Amp& amp);
 HeardFuzz asHeard(const Fuzz& fuzz);
 HeardCrusher asHeard(const Crusher& crusher);
 HeardDistortion asHeard(const Distortion& distortion);
+HeardFlanger asHeard(const Flanger& flanger);
 HeardMaximizer asHeard(const Maximizer& maximizer);
 HeardGate asHeard(const Gate& gate);
 HeardTremolo asHeard(const Tremolo& tremolo);

@@ -89,7 +89,15 @@ TEST_CASE("every setting of the effects of Master changes on the first sample of
             .ball = Distortion::Ball::roll,
             .sync = true,
             .steps = DistortionSteps{4},
-            .speed = DistortionSpeed{35}}};
+            .speed = DistortionSpeed{35}},
+        Flanger{.sync = false,
+            .steps = FlangerSteps{4},
+            .speed = FlangerSpeed{120},
+            .depth = FlangerDepth{80},
+            .delay = FlangerDelay{15},
+            .feedback = FlangerFeedback{65},
+            .stereo = FlangerStereo{90},
+            .mix = FlangerMix{75}}};
     int count = 0;
     int heard = 0;
     for (std::size_t number = 0; number < effects.size(); ++number) {
@@ -114,7 +122,7 @@ TEST_CASE("every setting of the effects of Master changes on the first sample of
         count += static_cast<int>(all.size());
     }
     CHECK(count == static_cast<int>(effectControlCount));
-    CHECK(heard == count - 5 - 2 * Eq::bandCount); // As in the rack. Tremolo and distortion have two kinds of Speed.
+    CHECK(heard == count - 6 - 2 * Eq::bandCount); // As in the rack. Tremolo, distortion and flanger have two kinds of Speed.
 }
 
 TEST_CASE("every setting of an amp changes on the first sample of its step in the same way")

@@ -42,6 +42,19 @@ TEST_CASE("for slow sweeps, the same list goes on with 32, 64 and 128 steps")
     CHECK(Longer{64}.of(5512.5) == 352800);
 }
 
+TEST_CASE("flanger step lengths go from a quarter step up to 64 steps, matching the prefix of sweeps")
+{
+    using UpTo64 = StepLengthOf<stepLengthsUpTo64>;
+    using Sweeps = StepLengthOf<stepLengthsWithSweeps>;
+    REQUIRE(UpTo64::count == StepLength::count + 2);
+    for (int place = 0; place < UpTo64::count; ++place)
+        CHECK(UpTo64::at(place).twelfths() == Sweeps::at(place).twelfths());
+    CHECK(UpTo64::shortest() == UpTo64{1, 4});
+    CHECK(UpTo64::at(StepLength::count) == UpTo64{32});
+    CHECK(UpTo64::longest() == UpTo64{64});
+    CHECK(UpTo64::nearest(128) == UpTo64{64});
+}
+
 TEST_CASE("a third is exact, so three of them are a step, and a whole number of steps is not rounded")
 {
     CHECK(3 * StepLength{1, 3}.twelfths() == StepLength{1}.twelfths());

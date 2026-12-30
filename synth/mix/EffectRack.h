@@ -12,6 +12,7 @@
 #include "synth/mix/EqEffect.h"
 #include "synth/mix/ExtraDelay.h"
 #include "synth/mix/FilterEffect.h"
+#include "synth/mix/FlangerEffect.h"
 #include "synth/mix/FuzzEffect.h"
 #include "synth/mix/GateEffect.h"
 #include "synth/mix/HeardEffects.h"
@@ -55,7 +56,7 @@ public:
     /// be longer than `mostFrames`.
     EffectRack(double sampleRateToUse, int mostFrames);
 
-    /// Allocates memory for delays and reverbs on Insert, and for any Distortion effect.
+    /// Allocates memory for delays and reverbs on Insert, and for any Distortion or Flanger effect.
     void makeRoomFor(const Song& song);
 
     /// Lets the tracks go through everything on Insert, one after the other. Comes before addTo(), so that the effects
@@ -87,10 +88,11 @@ public:
         const std::optional<PlaceInPattern>& place = std::nullopt,
         const Sidechains& sidechains = {});
 
-    /// How many samples late everything comes back from addTo(). A tube drive, a fuzz and a crusher bring their sound a
-    /// little later. Together with the tracks as they are, it would lose some of its highs, so those have to wait as
-    /// long. That is so too for one that is off, or the tracks would move whenever it is switched.
-    static int framesLate(const HeardRack& wanted);
+    /// How many samples late everything comes back from addTo(). A tube drive, a fuzz, a crusher and a through-zero
+    /// flanger bring their sound later. Together with the tracks as they are, it would lose some of its highs, so those
+    /// have to wait as long.
+    static int framesLate(const HeardRack& wanted, double sampleRate = 48000);
+    int framesLateOf(const HeardRack& wanted) const { return framesLate(wanted, sampleRate); }
 
     /// Whether anything goes to four tracks with these goals, or is still on its way there.
     bool goesToGroups(const EffectGoals& goals) const;
@@ -177,12 +179,18 @@ public:
         }
         Passage& operator=(const Passage&) = delete;
 
-        /// Allocates DistortionEffect off the sound thread. Safe while the sound thread runs.
+        /// Allocates DistortionEffect or FlangerEffect off the sound thread. Safe while the sound thread runs.
         void makeDistortion(double rate) { distortion.make(rate, distortionZero, true); }
+        void makeFlanger(double rate, bool singleTrack) { flanger.make(rate, distortionZero, singleTrack, true); }
         void arriveDistortion()
         {
             if (DistortionEffect* dist = distortion.get())
                 dist->arrive();
+        }
+        void arriveFlanger()
+        {
+            if (FlangerEffect* effect = flanger.get())
+                effect->arrive();
         }
         /// Moves current ringing state into `before` (scaled by `gain` and `groupGains`) and resets this passage in
         /// place without allocating on the sound thread.
@@ -217,25 +225,28 @@ public:
         bool needsWholeSound() const
         {
             return tubeDrive.isAnyUsed() || gate.isAnyUsed() || amp.isAnyUsed() || fuzz.isAnyUsed()
-                || crusher.isAnyUsed() || (distortion.get() != nullptr && distortion.get()->isAnyUsed());
+                || crusher.isAnyUsed() || (distortion.get() != nullptr && distortion.get()->isAnyUsed())
+                || (flanger.get() != nullptr && flanger.get()->isAnyUsed());
         }
         /// See EffectRack::goesBySteps().
         bool goesBySteps() const
         {
             return pumper.hasTracks() || tremolo.hasTracks() || filter.goesByPlace()
-                || (distortion.get() != nullptr && distortion.get()->goesByPlace());
+                || (distortion.get() != nullptr && distortion.get()->goesByPlace())
+                || (flanger.get() != nullptr && flanger.get()->goesByPlace());
         }
         /// The other ones hold no sound.
         bool isSilent() const
         {
             return filter.isSilent() && eq.isSilent() && tubeDrive.isSilent() && pumper.isSilent() && amp.isSilent()
-                && fuzz.isSilent() && crusher.isSilent() && distortion.isSilent();
+                && fuzz.isSilent() && crusher.isSilent() && distortion.isSilent() && flanger.isSilent();
         }
         bool isAtRest() const
         {
             return isSilent() && filter.isAtRest() && eq.isAtRest() && compressor.isAtRest() && pumper.isAtRest()
                 && gate.isAtRest() && tremolo.isAtRest()
-                && (distortion.get() == nullptr || distortion.get()->isAtRest());
+                && (distortion.get() == nullptr || distortion.get()->isAtRest())
+                && (flanger.get() == nullptr || flanger.get()->isAtRest());
         }
 
         FilterEffect filter;
@@ -250,6 +261,7 @@ public:
         CrusherEffect crusher;
         float distortionZero;
         WhenNeeded<DistortionEffect> distortion;
+        WhenNeeded<FlangerEffect> flanger;
     };
 
 private:

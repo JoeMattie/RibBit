@@ -808,3 +808,43 @@ TEST_CASE("live playback and export match sample-for-sample with strip and Maste
     bypass.masterEffects[0] = TubeDrive{.drive = TubeDriveAmount{80}, .mix = EffectMix{0}};
     CHECK(renderedLeft(bypass, 48000) == clean);
 }
+
+TEST_CASE("live playback and WAV export match bit-for-bit with Flanger across rack, strip, and Master")
+{
+    Song song = heldNoteSong(150.0);
+    song.tracks[0].sends[1] = Volume{100};
+    song.effects[1] = Flanger{.sync = true,
+        .steps = FlangerSteps{4},
+        .depth = FlangerDepth{80},
+        .delay = FlangerDelay{15},
+        .feedback = FlangerFeedback{75},
+        .stereo = FlangerStereo{80},
+        .mix = FlangerMix{50},
+        .throughZero = true};
+    song.trackGroups[0].effects[0] = Flanger{.sync = false,
+        .speed = FlangerSpeed{110},
+        .depth = FlangerDepth{70},
+        .delay = FlangerDelay{30},
+        .feedback = FlangerFeedback{-65},
+        .stereo = FlangerStereo{60},
+        .mix = FlangerMix{45},
+        .throughZero = false};
+    song.masterEffects[0] = Flanger{.sync = true,
+        .steps = FlangerSteps{8},
+        .depth = FlangerDepth{60},
+        .delay = FlangerDelay{20},
+        .feedback = FlangerFeedback{50},
+        .stereo = FlangerStereo{100},
+        .mix = FlangerMix{35},
+        .throughZero = true};
+    checkEndMatchesPlayback(song, 48000);
+
+    // Classic Flanger at Mix 0% is bit-identical to dry export.
+    Song bypass = heldNoteSong(150.0);
+    const std::vector<float> clean = renderedLeft(bypass, 48000);
+    bypass.masterEffects[0] = Flanger{.depth = FlangerDepth{100},
+        .feedback = FlangerFeedback{90},
+        .mix = FlangerMix{0},
+        .throughZero = false};
+    CHECK(renderedLeft(bypass, 48000) == clean);
+}

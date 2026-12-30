@@ -13,8 +13,8 @@ using namespace iconsequence;
 
 namespace {
 
-const std::array<Effect, 15> kinds{NoEffect{}, Delay{}, Reverb{}, TrackFilter{}, Eq{}, Compressor{}, TubeDrive{},
-    Pumper{}, Gate{}, Tremolo{}, Amp{}, Fuzz{}, Crusher{}, Distortion{}, Maximizer{}};
+const std::array<Effect, 16> kinds{NoEffect{}, Delay{}, Reverb{}, TrackFilter{}, Eq{}, Compressor{}, TubeDrive{},
+    Pumper{}, Gate{}, Tremolo{}, Amp{}, Fuzz{}, Crusher{}, Distortion{}, Flanger{}, Maximizer{}};
 
 } // namespace
 
@@ -72,11 +72,12 @@ TEST_CASE("a note holds the number itself, as the song file does, and a word for
         CHECK(control.from(UnknownValue{"[]"}) == std::nullopt);
         const bool isNumber = control.words.empty();
         CHECK(std::holds_alternative<double>(control.stored(control.highest)) == isNumber);
-        const std::set<std::string_view> switches{"on", "gap_sync", "ping_pong", "sync", "steps", "freeze", "auto_gain"};
+        const std::set<std::string_view> switches{
+            "on", "gap_sync", "ping_pong", "sync", "steps", "freeze", "auto_gain", "through_zero"};
         const bool isSwitch = switches.contains(control.setting);
         CHECK(control.from(on).has_value() == isSwitch);
         CHECK(control.from(band).has_value() == (control.setting == "type"));
-        const double longest = control.kind == "filter" ? 128 : 16; // In steps.
+        const double longest = control.kind == "filter" ? 128 : (control.kind == "flanger" ? 64 : 16); // In steps.
         const double highest =
             control.isStepLength ? longest : static_cast<double>(control.highest) / control.partsInOne;
         CHECK(control.from(static_cast<double>(control.lowest - 1) / control.partsInOne) == std::nullopt);
@@ -406,8 +407,9 @@ TEST_CASE(
         const bool isFrequency = control.setting == "cutoff" || control.setting.ends_with("_cut")
             || control.setting.ends_with(".frequency") || control.setting == "rate_hz"
             || control.setting == "sweet_spot" || (control.kind == "tube_drive" && control.setting == "clean_bass");
-        const bool isSpeed = std::set<std::string_view>{"speed_hz", "attack_ms", "hold_ms", "release_ms"}.contains(
-            control.setting);
+        const bool isSpeed =
+            std::set<std::string_view>{"speed_hz", "attack_ms", "hold_ms", "release_ms", "delay_ms"}.contains(
+                control.setting);
         const bool isWidth = control.setting.ends_with(".q");
         CHECK((control.slides == SlideBy::jump) == (isOnTheStep || !control.words.empty()));
         CHECK((control.slides == SlideBy::octaves) == (isFrequency || isSpeed || isWidth));
@@ -455,8 +457,61 @@ TEST_CASE("row Mix exists for all strip and Master effects except Delay, Reverb 
         const Effect preset = settingsOfPreset(effect);
         CHECK(rowMixOf(preset) == 100);
     }
-    // Compressor presets still own Compressor::mix.
+    // Compressor and Flanger presets own their pedal Mix slider and link two-way with the strip/Master row Mix box.
+    CHECK(hasRowMix(Flanger{}));
+    CHECK(rowMixOf(Flanger{.mix = FlangerMix{35}}) == 35);
+    const Effect flangerEffect{Flanger{}};
+    CHECK(stripMixOf(flangerEffect) == nullptr);
     CHECK(rowMixOf(settingsOfPreset(Compressor{.mix = CompressorMix{45}})) == 45);
+    CHECK(rowMixOf(settingsOfPreset(Flanger{.mix = FlangerMix{35}})) == 35);
+}
+
+TEST_CASE("flanger controls match locked ranges, defaults, glide rules, and v33 song format")
+{
+    CHECK(flangerVersion == 33);
+    const Flanger usual{};
+    CHECK_FALSE(usual.sync);
+    CHECK(usual.speed == FlangerSpeed{35});
+    CHECK(usual.depth == FlangerDepth{60});
+    CHECK(usual.delay == FlangerDelay{15});
+    CHECK(usual.feedback == FlangerFeedback{50});
+    CHECK(usual.stereo == FlangerStereo{50});
+    CHECK(usual.mix == FlangerMix{50});
+    CHECK_FALSE(usual.throughZero);
+    CHECK(usual.isOn);
+
+    const auto called = [](std::string_view setting) -> const EffectControl& {
+        const auto index = findEffectControl("flanger", setting);
+        REQUIRE(index.has_value());
+        return effectControls()[*index];
+    };
+    for (const std::string_view setting :
+        {"on", "speed_steps", "speed_hz", "sync", "depth", "delay_ms", "feedback", "stereo", "mix", "through_zero"})
+        CHECK(called(setting).songVersion == flangerVersion);
+
+    CHECK(called("speed_hz").slides == SlideBy::octaves);
+    CHECK(called("speed_hz").partsInOne == 100);
+    CHECK(called("speed_hz").stored(35) == ControlValue(0.35));
+    CHECK(called("speed_hz").from(0.05) == 5);
+    CHECK(called("speed_hz").from(10.0) == 1000);
+    CHECK(called("speed_steps").slides == SlideBy::jump);
+    CHECK(called("speed_steps").isStepLength);
+    CHECK(called("speed_steps").stored(FlangerSteps{1, 4}.place()) == ControlValue(0.25));
+    CHECK(called("speed_steps").stored(FlangerSteps{64}.place()) == ControlValue(64.0));
+    CHECK(called("speed_steps").from(128.0) == std::nullopt);
+    CHECK(called("depth").slides == SlideBy::even);
+    CHECK(called("delay_ms").slides == SlideBy::octaves);
+    CHECK(called("delay_ms").partsInOne == 10);
+    CHECK(called("delay_ms").stored(15) == ControlValue(1.5));
+    CHECK(called("delay_ms").from(0.2) == 2);
+    CHECK(called("delay_ms").from(10.0) == 100);
+    CHECK(called("feedback").slides == SlideBy::even);
+    CHECK(called("feedback").lowest == -95);
+    CHECK(called("feedback").highest == 95);
+    CHECK(called("stereo").slides == SlideBy::even);
+    CHECK(called("mix").slides == SlideBy::even);
+    CHECK(called("sync").slides == SlideBy::jump);
+    CHECK(called("through_zero").slides == SlideBy::jump);
 }
 
 TEST_CASE("tremolo Steps is an on/off automation control at v31 while step levels and pattern length are not automated")
