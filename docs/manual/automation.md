@@ -39,6 +39,17 @@ Almost every control can go into a note: the controls of the Synth panel, includ
 
 While a note is armed, the song keeps its own settings. Moving **Tempo** or **Shuffle %**, another sound, **Drum**, copying a sound, saving a sound under a name, another own wave than the one that the oscillator has, a wave drawing, choosing or saving a preset, and adding, removing or moving an effect are refused with a message. Where an effect goes (its **Insert** or **Send** choice and its destination) belongs to the song and is not in an automation note. The kind of a band of **Voodoo FX 3000** (EQ) can go into the note. The colour of an instrument, the title of the song and **Instrument Track Lock Mode** still change the song as always. With Instrument Track Lock Mode on, a change to one of the pattern's own four tracks goes along when the pattern moves to another row.
 
+## Automate the new pedals
+
+1. Before you arm a note, [choose a preset](mixing.md#choose-a-preset). For a repeat on demand, choose **Manual Hold** on **Fry Switch**.
+2. On the back of the pattern, select an automation note and press **Arm this note**.
+3. Open the **Mixer** and press **Hold** on **Fry Switch**. The note now starts the repeat.
+4. Close the **Mixer**. Arm a later note and set **Hold** off to end the repeat.
+
+The same steps work for **Stop** on **The Bubbler**. Use the pedal button to slow the record and start it again.
+
+On the [six test 73 pedals](test-73-pedals.md), **Glide** slides numeric settings such as **Mix** and **Speed** in hertz. **Speed** in steps, **Speaker**, **Direction**, **Length**, **Every**, and switches change on the step.
+
 ## How long a change lasts
 
 - A change holds until another automation note changes the same control, or until you change that control by hand. A double-click on a control after an automation note has changed it brings back the saved value at once, without an Undo step, and that value holds until the next automation note for the control.
