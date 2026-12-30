@@ -20,6 +20,7 @@
 #include "pedals/StereoPumper.h"
 #include "pedals/TheBlack.h"
 #include "pedals/ToadFilter.h"
+#include "pedals/WizardDistortion.h"
 
 #include <algorithm>
 #include <array>
@@ -670,6 +671,64 @@ EffectKind crusher()
     return result;
 }
 
+EffectButton distortionBall(Distortion::Ball ball, const char* name, const char* explanation)
+{
+    return {"ball", name, name, explanation, static_cast<int>(ball)};
+}
+
+// It is in steps, or in hertz without Sync. Each has an amount of its own, as in Tremolo.
+EffectRow distortionSpeed()
+{
+    auto inSteps = stepLength<&Distortion::steps>(
+        "speed_steps", "Speed", "How long a glide or bounce round takes. Four steps are one beat");
+    inSteps.isShown = [](const Effect& effect) { return std::get<Distortion>(effect).sync; };
+    auto inHertz = setting<&Distortion::speed>(
+        "speed_hz", "Speed", "How fast the phaser glides or bounces, in hertz", tenthsOfHertz);
+    inHertz.isShown = [](const Effect& effect) { return !std::get<Distortion>(effect).sync; };
+    const EffectButton sync{
+        "sync", "Sync", "Speed sync", "On, Speed is in steps and follows the tempo. Off, it is in hertz."};
+    return {{inSteps, inHertz}, {sync}};
+}
+
+EffectKind distortion()
+{
+    using Ball = Distortion::Ball;
+    EffectKind result{
+        "Distortion",
+        Distortion{},
+        {
+            {{setting<&Distortion::gain>(
+                "gain", "Gain",
+                "How hard the distortion pushes the sound. At 0% it stays clean, so with Magic up you get a clean "
+                "phaser",
+                percent)}},
+            {{setting<&Distortion::bass>(
+                "bass", "Bass", "How much of the low tones there is. At 50% it is flat", percent)}},
+            {{setting<&Distortion::treble>(
+                "treble", "Treble", "How much of the high tones there is. At 50% it is flat", percent)}},
+            {{setting<&Distortion::scoop>(
+                "scoop", "Scoop", "Above 0% cuts the middle tones at Sweet spot, below 0% lifts them", signedPercent)}},
+            {{frequency<&Distortion::sweetSpot>(
+                "sweet_spot", "Sweet spot", "Which middle tones Scoop shapes, and where the phaser rests")}},
+            {{setting<&Distortion::magic>(
+                "magic", "Magic",
+                "How deep the phaser notches and feedback around the distortion are. At 0% it is distortion alone",
+                percent)},
+             {distortionBall(Ball::roll, "Roll", "The phaser notches glide up and down evenly."),
+              distortionBall(Ball::shoot, "Shoot",
+                             "Each new note launches the pinball, bouncing faster and smaller until it rests at Sweet "
+                             "spot.")}},
+            distortionSpeed(),
+            {{setting<&Distortion::volume>(
+                "volume", "Volume", "How loud it comes out. More Gain alone hardly makes it louder", gainText)}},
+        },
+        "Tracks go through this effect"};
+    result.width = wizardDistortionWidth;
+    result.shortName = "Dist";
+    result.pedal = wizardDistortion;
+    return result;
+}
+
 // It is in steps, or in hertz without Sync. Each has an amount of its own, as the gap of a reverb.
 EffectRow pumperSpeed()
 {
@@ -911,9 +970,9 @@ std::shared_ptr<const PedalDesign> pedalOf(const EffectKind& kind)
 
 const std::vector<EffectKind>& effectKinds()
 {
-    static const std::vector<EffectKind> kinds{delay(),     reverb(),  filter(), eq(),      compressor(),
-                                               tubeDrive(), amp(),     fuzz(),   crusher(), pumper(),
-                                               gate(),      tremolo(), maximizer()};
+    static const std::vector<EffectKind> kinds{delay(),    reverb(),  filter(), eq(),         compressor(),
+                                               tubeDrive(), amp(),    fuzz(),   crusher(),    distortion(),
+                                               pumper(),   gate(),    tremolo(), maximizer()};
     return kinds;
 }
 

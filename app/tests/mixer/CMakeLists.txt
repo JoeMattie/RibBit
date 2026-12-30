@@ -1,6 +1,7 @@
 iconsequence_app_test(mixer SOURCES
     ArmedNoteTest.cpp
     BeatGlowTest.cpp
+    BumperLightsTest.cpp
     CompressorViewTest.cpp
     CutoutFaderTest.cpp
     DelayViewTest.cpp

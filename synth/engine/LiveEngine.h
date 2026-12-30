@@ -326,6 +326,10 @@ public:
     void watchLufs(bool areOnScreen) { inView->lufsOnScreen.watch(areOnScreen); }
     LufsOfPlaces lufsNow() const { return inView->lufsOnScreen.look(); }
 
+    /// Monotonic Shoot-mode bumper-hit count per effect place for Distortion pedals. Hold it back until it is heard.
+    void watchBumperHits(bool areOnScreen) { inView->bumperHitsOnScreen.watch(areOnScreen); }
+    BumperHitsOfPlaces bumperHitsNow() const { return inView->bumperHitsOnScreen.look(); }
+
     /// What the tracks send to one delay or reverb of the song in view, for a picture of it, with the length of a step.
     /// The same as with watchedCompressor(), but after Stop it goes on until nothing comes back any more. Pieces of
     /// silence can come even longer, while a compressor with a long Release still lets go.
@@ -417,6 +421,7 @@ private:
         WatchedRounds roundsOnScreen; ///< The same.
         WatchedEqs eqsOnScreen; ///< The same.
         WatchedLufs lufsOnScreen; ///< The same.
+        WatchedBumperHits bumperHitsOnScreen; ///< The same.
 
     private:
         void take(const PlayFromStep& play, OpenSong* other) noexcept;

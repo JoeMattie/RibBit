@@ -6,6 +6,7 @@ namespace iconsequence {
 
 static_assert(std::atomic<float>::is_always_lock_free);
 static_assert(std::atomic<bool>::is_always_lock_free);
+static_assert(std::atomic<std::uint32_t>::is_always_lock_free);
 
 void WatchedPlaces::watch(bool areOnScreen)
 {
@@ -116,6 +117,14 @@ void WatchedLufs::watch(bool areOnScreen)
     onScreen.store(areOnScreen, std::memory_order_relaxed);
 }
 
+void WatchedBumperHits::watch(bool areOnScreen)
+{
+    if (areOnScreen == areWatched())
+        return;
+    clear();
+    onScreen.store(areOnScreen, std::memory_order_relaxed);
+}
+
 LufsOfPlaces WatchedLufs::look() const
 {
     LufsOfPlaces result;
@@ -135,6 +144,26 @@ void WatchedLufs::clear()
 {
     for (std::atomic<float>& place : places)
         place.store(lufsSilent, std::memory_order_relaxed);
+}
+
+BumperHitsOfPlaces WatchedBumperHits::look() const
+{
+    BumperHitsOfPlaces result{};
+    if (areWatched())
+        std::ranges::transform(places, result.begin(),
+            [](const std::atomic<std::uint32_t>& place) { return place.load(std::memory_order_relaxed); });
+    return result;
+}
+
+void WatchedBumperHits::show(std::size_t place, std::uint32_t totalHits)
+{
+    places[place].store(totalHits, std::memory_order_relaxed);
+}
+
+void WatchedBumperHits::clear()
+{
+    for (std::atomic<std::uint32_t>& place : places)
+        place.store(0, std::memory_order_relaxed);
 }
 
 } // namespace iconsequence

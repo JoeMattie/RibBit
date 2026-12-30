@@ -115,6 +115,7 @@ void LiveEngine::OpenSong::prepare(double sampleRate)
     next->showRoundsTo(roundsOnScreen);
     next->showEqsTo(eqsOnScreen);
     next->showLufsTo(lufsOnScreen);
+    next->showBumperHitsTo(bumperHitsOnScreen);
     next->showHeardOn(&heard);
     player = std::move(next);
     untilOther.emplace(sampleRate, Mixer::mostDelayFrames(sampleRate));
@@ -329,6 +330,7 @@ void LiveEngine::changeSongs()
     const bool areRoundsWatched = inView->roundsOnScreen.areWatched();
     const bool areEqsWatched = inView->eqsOnScreen.areWatched();
     const bool areLufsWatched = inView->lufsOnScreen.areWatched();
+    const bool areBumperHitsWatched = inView->bumperHitsOnScreen.areWatched();
     inView->compressorOnScreen.watch(std::nullopt);
     inView->sendsOnScreen.watch(std::nullopt);
     inView->compressorsOnScreen.watch(false);
@@ -340,6 +342,7 @@ void LiveEngine::changeSongs()
     inView->roundsOnScreen.watch(false);
     inView->eqsOnScreen.watch(false);
     inView->lufsOnScreen.watch(false);
+    inView->bumperHitsOnScreen.watch(false);
     OpenSong* const before = std::exchange(inView, inBackground());
     before->soundsOnScreen.handOverTo(inView->soundsOnScreen);
     inView->compressorOnScreen.watch(placeOfCompressor);
@@ -353,6 +356,7 @@ void LiveEngine::changeSongs()
     inView->roundsOnScreen.watch(areRoundsWatched);
     inView->eqsOnScreen.watch(areEqsWatched);
     inView->lufsOnScreen.watch(areLufsWatched);
+    inView->bumperHitsOnScreen.watch(areBumperHitsWatched);
     // What was refused and how loud it was while nobody looked says nothing.
     inView->jumpWasRefused.store(false, std::memory_order_relaxed);
     for (std::atomic<float>& level : inView->trackLevels)

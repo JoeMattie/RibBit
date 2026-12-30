@@ -16,6 +16,7 @@ constexpr Names namesOfPedals[]{
     {"Tube drive", "Hot Rod"},
     {"Amp", "Grand Touring"},
     {"Crusher", "8-Bit Hero"},
+    {"Distortion", "The Wizard"},
     {"Pumper", "Dolphin Jumper"},
     {"Gate", "The Black"},
     {"Tremolo", "Milkshake"},

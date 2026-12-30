@@ -22,6 +22,7 @@ struct EffectsOnScreen {
     WatchedRounds* rounds = nullptr; ///< Also while nobody looks, see roundToShow().
     WatchedEqs* eqs = nullptr;
     WatchedLufs* lufs = nullptr;
+    WatchedBumperHits* bumperHits = nullptr;
 };
 
 } // namespace iconsequence

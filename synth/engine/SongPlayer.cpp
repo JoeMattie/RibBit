@@ -261,7 +261,8 @@ Levels SongPlayer::renderSlice(const PlayableSong& song,
         .sends = watchedSends,
         .rounds = watchedRounds,
         .eqs = ifOnScreen(watchedEqs),
-        .lufs = ifOnScreen(watchedLufs)};
+        .lufs = ifOnScreen(watchedLufs),
+        .bumperHits = ifOnScreen(watchedBumperHits)};
     return mixer.mix(settings, tracks, earlier, out,
                      {click, song.song().masterVolume, clicks}); // So that automation never hides the click.
 }
@@ -403,6 +404,8 @@ void SongPlayer::noticeOtherSong(const Song& song)
             watchedEqs->clear();
         if (watchedLufs != nullptr)
             watchedLufs->clear();
+        if (watchedBumperHits != nullptr)
+            watchedBumperHits->clear();
     }
     playedSong = song.identity.value;
 }

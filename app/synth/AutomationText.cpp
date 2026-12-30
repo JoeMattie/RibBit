@@ -79,6 +79,7 @@ struct SettingInRack {
                : control.setting == "freeze"             ? "Freeze"
                : control.setting == "slope"              ? "24 dB"
                : control.setting == "shape"              ? "Shape"
+               : control.setting == "ball"               ? "Ball"
                : control.setting == "auto_gain"          ? "Auto Gain"
                : control.setting == "clean_bass"         ? "Clean bass"
                : control.setting == "mode"               ? "Mode"
@@ -328,6 +329,8 @@ std::optional<bool> isSynced(const Effect& effect)
         return pumper->sync;
     if (const auto* tremolo = std::get_if<Tremolo>(&effect))
         return tremolo->sync;
+    if (const auto* distortion = std::get_if<Distortion>(&effect))
+        return distortion->sync;
     return std::nullopt;
 }
 
