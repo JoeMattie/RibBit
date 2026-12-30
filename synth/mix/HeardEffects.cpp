@@ -193,6 +193,8 @@ constexpr std::array<void (*)(HeardEffect&, HeardValue), effectControlCount> wri
     write<&HeardAmp::sweetSpot>,
     write<&HeardAmp::treble>,
     write<&HeardAmp::volume, 2>,
+    write<&HeardAmp::box>,
+    write<&HeardAmp::mic>,
     write<&HeardAmp::mix>,
     write<&HeardFuzz::isOn>,
     write<&HeardFuzz::drive>,
@@ -379,7 +381,9 @@ HeardAmp asHeard(const Amp& amp)
         .sweetSpot = valueOf(amp.sweetSpot),
         .model = amp.model,
         .isOn = amp.isOn,
-        .mix = valueOf(amp.mix)};
+        .mix = valueOf(amp.mix),
+        .box = amp.box,
+        .mic = amp.mic};
 }
 
 HeardFuzz asHeard(const Fuzz& fuzz)

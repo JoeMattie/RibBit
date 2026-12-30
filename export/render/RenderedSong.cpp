@@ -89,7 +89,7 @@ Status stopIfCancelled(const JobControl& job)
 }
 
 RenderedSong::RenderedSong(std::unique_ptr<ScratchFile> newFile, double sampleRate)
-    : file(std::move(newFile)), rate(sampleRate)
+    : file(std::move(newFile)), rate(sampleRate), lufsMeter(sampleRate)
 {
 }
 
@@ -120,6 +120,7 @@ Status RenderedSong::add(StereoBlock block)
             }
         if (!file->write(std::span(samples).first(count)))
             return Error{ErrorKind::cannotWrite, "The sound could not be stored while exporting. The disk may be full."};
+        lufsMeter.add(part);
         frameCount += part.frames();
     }
     return Done{};
@@ -128,6 +129,11 @@ Status RenderedSong::add(StereoBlock block)
 double RenderedSong::decibelsTurnedDown() const
 {
     return loudest > fullScale ? 20 * std::log10(loudest / fullScale) - decibelsAfterTurningDown : 0;
+}
+
+ExportLoudness RenderedSong::loudness() const
+{
+    return lufsMeter.finish(-decibelsTurnedDown());
 }
 
 Status RenderedSong::play(const SoundReceiver& receive, const JobControl& job)

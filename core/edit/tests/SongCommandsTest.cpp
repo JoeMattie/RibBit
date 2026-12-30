@@ -1022,6 +1022,34 @@ TEST_CASE("a preset brings Clean bass and Mode to a tube drive while keeping Mix
     }
 }
 
+TEST_CASE("a preset brings Box and Mic to an amp while keeping Mix and On, with Undo and Redo")
+{
+    Editor editor;
+    const Amp before{.gain = AmpGain{40},
+        .model = Amp::Model::britishCrunch,
+        .isOn = false,
+        .mix = EffectMix{65},
+        .box = Amp::Box::small,
+        .mic = Amp::Mic::nearRim};
+    const Amp ofPreset{.gain = AmpGain{75},
+        .model = Amp::Model::metal,
+        .box = Amp::Box::wall,
+        .mic = Amp::Mic::farRim};
+    for (const int place : {2, firstPlaceOf(Rack::master), firstPlaceOf(Rack::group3) + 1}) {
+        CAPTURE(place);
+        REQUIRE(editor.apply(setEffectAt(place, before)).ok());
+        REQUIRE(editor.apply(chooseEffectPreset(place, ofPreset, Identity{})).ok());
+        Amp expected = ofPreset;
+        expected.mix = before.mix;
+        expected.isOn = false;
+        CHECK(effectAt(editor.song(), place) == Effect{expected});
+        editor.undo();
+        CHECK(effectAt(editor.song(), place) == Effect{before});
+        editor.redo();
+        CHECK(effectAt(editor.song(), place) == Effect{expected});
+    }
+}
+
 TEST_CASE("a preset brings Octave and Starve to a fuzz while keeping Mix and On, until Undo and Redo")
 {
     Editor editor;

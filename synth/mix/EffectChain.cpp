@@ -147,6 +147,12 @@ void EffectChain::letThrough(StereoBlock sound,
         }
         if (onScreen.eqs != nullptr)
             onScreen.eqs->show(onScreenNumber, eqReaction);
+        if (onScreen.bumperHits != nullptr) {
+            const auto* dist = std::holds_alternative<HeardDistortion>(wanted[number]) && isSwitchedOn(wanted[number])
+                ? place.passage.distortion.get()
+                : nullptr;
+            onScreen.bumperHits->show(onScreenNumber, dist != nullptr ? dist->totalBumperHits() : 0);
+        }
         follow(place, wanted[number]);
         if (looksForPlayed && makesEchoes(wanted[number])) {
             std::ranges::fill(playedHere, 0.0f);
@@ -171,10 +177,16 @@ void EffectChain::letThrough(StereoBlock sound,
             onScreen.delays->show(onScreenNumber, intoDelay / zeroDecibels, delay != nullptr ? delay->heldBack() : 0);
         }
         place.leftovers.addTo(sound);
-        place.maximizer.letThrough(
-            sound, twoSides(incoming, sound.frames()), showsSquash && maximizer != nullptr ? &squash : nullptr);
+        float lufs = lufsSilent;
+        const bool showsLufs = onScreen.lufs != nullptr && maximizer != nullptr && maximizer->isOn;
+        place.maximizer.letThrough(sound,
+            twoSides(incoming, sound.frames()),
+            showsSquash && maximizer != nullptr ? &squash : nullptr,
+            showsLufs ? &lufs : nullptr);
         if (onScreen.compressors != nullptr)
             onScreen.compressors->show(onScreenNumber, squash.most, squash.last);
+        if (onScreen.lufs != nullptr)
+            onScreen.lufs->show(onScreenNumber, lufs);
     }
     isFirstBlock = false;
     startsAfresh = false;

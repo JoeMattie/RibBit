@@ -79,9 +79,12 @@ struct SettingInRack {
                : control.setting == "freeze"             ? "Freeze"
                : control.setting == "slope"              ? "24 dB"
                : control.setting == "shape"              ? "Shape"
+               : control.setting == "ball"               ? "Ball"
                : control.setting == "auto_gain"          ? "Auto Gain"
                : control.setting == "clean_bass"         ? "Clean bass"
                : control.setting == "mode"               ? "Mode"
+               : control.setting == "box"                ? "Box"
+               : control.setting == "mic"                ? "Mic"
                : control.setting == "octave"             ? "Octave"
                : control.setting == "starve"             ? "Starve"
                : control.setting == "mix"                ? "Mix"
@@ -107,8 +110,10 @@ struct SettingInRack {
                 const auto hertz = std::get<TubeDrive>(effect).cleanBass;
                 return hertz ? juce::String{hertz->value()} + " Hz" : juce::String{"Off"};
             }
-            if (const auto* word = std::get_if<std::string>(&stored))
-                return toText(*word).substring(0, 1).toUpperCase() + toText(*word).substring(1);
+            if (const auto* word = std::get_if<std::string>(&stored)) {
+                const auto text = toText(*word).replaceCharacter('_', ' ');
+                return text.substring(0, 1).toUpperCase() + text.substring(1);
+            }
             return std::nullopt;
         }
         Effect effect = kind.usual;
@@ -330,6 +335,8 @@ std::optional<bool> isSynced(const Effect& effect)
         return pumper->sync;
     if (const auto* tremolo = std::get_if<Tremolo>(&effect))
         return tremolo->sync;
+    if (const auto* distortion = std::get_if<Distortion>(&effect))
+        return distortion->sync;
     return std::nullopt;
 }
 

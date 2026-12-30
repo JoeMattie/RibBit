@@ -727,6 +727,59 @@ TEST_CASE("pictures of the pedal of the crusher, with little and with much crush
     keepToLookAt(test::find<mixer::EffectCard>(page, "Master 4"), "crusher-alone-on-master", 4.0f);
 }
 
+TEST_CASE("pictures of the pedal of the distortion, on and off, Roll and Shoot with lit bumper, alone and on the page")
+{
+    AppLook look;
+    test::Rig rig;
+    PageView page{rig.model};
+    REQUIRE(rig.app.workspace.openSong(songToMix()).ok());
+    const Distortion roll{.gain = DistortionGain{60},
+                          .bass = DistortionBass{50},
+                          .treble = DistortionTreble{55},
+                          .scoop = DistortionScoop{20},
+                          .sweetSpot = DistortionSweetSpot{1200},
+                          .magic = DistortionMagic{35},
+                          .ball = Distortion::Ball::roll,
+                          .sync = true,
+                          .steps = DistortionSteps{4}};
+    Distortion shoot = roll;
+    shoot.ball = Distortion::Ball::shoot;
+    Distortion off = shoot;
+    off.isOn = false;
+    for (const auto& command :
+         {setEffect(0, roll), setEffect(1, Reverb{}), setSend(0, 0, Volume{100}), setSend(4, 0, Volume{60})})
+        REQUIRE(rig.app.workspace.change(command));
+    buttonWithText(page, "Mixer").onClick();
+    page.setSize(1280, 800);
+    test::deliverMessages();
+    auto& card = test::find<mixer::EffectCard>(page, "FX 1");
+    for (const auto& [name, state, bumpers] :
+         std::vector<std::tuple<const char*, Distortion, mixer::BumperGlow>>{
+             {"roll", roll, {0.0f, 0.0f, 0.0f}},
+             {"shoot-lit", shoot, {1.0f, 0.0f, 0.0f}},
+             {"off", off, {0.0f, 0.0f, 0.0f}},
+         }) {
+        REQUIRE(rig.app.workspace.change(setEffect(0, state)));
+        test::deliverMessages();
+        card.showBumpers(bumpers);
+        keepToLookAt(card, "wizard-alone-" + juce::String(name), 4.0f);
+        for (const auto& size : windowSizes) {
+            page.setSize(size.x, size.y);
+            card.showBumpers(bumpers);
+            keepToLookAt(page,
+                         "wizard-" + juce::String(name) + "-" + juce::String(size.x) + "x" + juce::String(size.y));
+        }
+        page.setSize(1280, 800);
+    }
+    REQUIRE(rig.app.workspace.change(setMasterEffect(3, shoot)));
+    test::deliverMessages();
+    test::find<juce::Button>(page, "Show Master 4 The Wizard (Distortion)").onClick();
+    test::letTimeGoBy(300);
+    auto& masterCard = test::find<mixer::EffectCard>(page, "Master 4");
+    masterCard.showBumpers({0.0f, 1.0f, 0.0f});
+    keepToLookAt(masterCard, "wizard-alone-on-master", 4.0f);
+}
+
 TEST_CASE("the faint 0% beside an effect that no track uses can be read in every skin, and is paler than an amount")
 {
     AppLook look;

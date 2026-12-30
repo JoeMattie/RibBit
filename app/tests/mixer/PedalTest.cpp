@@ -25,6 +25,7 @@
 #include "mixer/pedals/StereoPumper.h"
 #include "mixer/pedals/TheBlack.h"
 #include "mixer/pedals/ToadFilter.h"
+#include "mixer/pedals/WizardDistortion.h"
 #include "synth/instruments/LfoWave.h"
 #include "synth/instruments/Presets.h"
 #include "synth/mix/EqDesign.h"
@@ -144,11 +145,12 @@ std::shared_ptr<const mixer::PedalDesign> changedFourRows(void (*change)(mixer::
 }
 
 // All pedals with sliders. With Sync, another Gap stands in the same place.
-const std::vector<Effect> withSliders{Delay{},       Reverb{},     Reverb{.gapSync = true},
+const std::vector<Effect> withSliders{Delay{},       Reverb{},      Reverb{.gapSync = true},
                                       TrackFilter{}, TrackFilter{.sync = false},
-                                      Compressor{},  TubeDrive{},  Amp{},
-                                      Fuzz{},        Crusher{},    Gate{},
-                                      Eq{},          Maximizer{},  Tremolo{},
+                                      Compressor{},  TubeDrive{},   Amp{},
+                                      Fuzz{},        Crusher{},     Distortion{},
+                                      Distortion{.sync = false},    Gate{},
+                                      Eq{},          Maximizer{},   Tremolo{},
                                       Tremolo{.sync = false}};
 const std::vector<Effect> onPedals = [] {
     auto all = withSliders;
@@ -3035,4 +3037,60 @@ TEST_CASE("the screen of the crusher follows an automation note, and goes back w
     workspace.togglePlay();
     rig.playOn(3);
     CHECK(areAlike(rig.picture(screen), whole));
+}
+
+TEST_CASE("The Wizard pedal is 672 units wide, flashes bumpers on Shoot hits, and stays still with less movement")
+{
+    PlayingRig rig;
+    rig.putKicks(4);
+    const Distortion shoot{.gain = DistortionGain{70},
+                           .scoop = DistortionScoop{20},
+                           .magic = DistortionMagic{70},
+                           .ball = Distortion::Ball::shoot,
+                           .sync = true,
+                           .steps = DistortionSteps{4}};
+    rig.set(shoot);
+    CHECK(rig.card().getWidth() == mixer::wizardDistortionWidth);
+    const auto bumpers = mixer::wizardBumpersArea;
+    const auto resting = rig.picture(bumpers);
+
+    // Roll mode never flashes bumpers even while playing.
+    Distortion roll = shoot;
+    roll.ball = Distortion::Ball::roll;
+    rig.set(roll);
+    rig.app.workspace.togglePlay();
+    rig.playOn(10);
+    CHECK(areAlike(rig.picture(bumpers), resting));
+    rig.app.workspace.togglePlay();
+    rig.playOn(4);
+
+    // Less-movement mode strictly suppresses bumper flashes even in Shoot mode.
+    rig.set(shoot);
+    rig.panel->showsLessMovement = [] { return true; };
+    rig.app.workspace.togglePlay();
+    for (int i = 0; i < 12; ++i) {
+        rig.playOn(1);
+        CHECK(areAlike(rig.picture(bumpers), resting));
+    }
+    rig.app.workspace.togglePlay();
+    rig.playOn(4);
+
+    // With animations on in Shoot mode, bumper hits flash at least one bumper overlay cleanly.
+    rig.panel->showsLessMovement = [] { return false; };
+    rig.app.workspace.togglePlay();
+    bool sawFlash = false;
+    for (int i = 0; i < 20; ++i) {
+        rig.playOn(1);
+        if (!areAlike(rig.picture(bumpers), resting)) {
+            sawFlash = true;
+            break;
+        }
+    }
+    CHECK(sawFlash);
+
+    // Switching the pedal off clears the lit bumper immediately.
+    Distortion off = shoot;
+    off.isOn = false;
+    rig.set(off);
+    CHECK(areAlike(rig.picture(bumpers), resting));
 }

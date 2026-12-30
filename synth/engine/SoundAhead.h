@@ -31,6 +31,7 @@ public:
     void setOptions(int song, const PlayOptions& options);
     void setSolo(const std::optional<OscillatorSolo>& solo);
     void setEqSolo(const std::optional<EqBandSolo>& solo);
+    void setMaximizerCompare(const std::optional<MaximizerCompare>& compare);
     /// There is something to do from now on. What is worked out has this speed until end().
     void begin(bool isAtHalfSpeed);
     void end();
@@ -59,6 +60,7 @@ private:
         PlayOptions options;
         std::optional<OscillatorSolo> solo;
         std::optional<EqBandSolo> eqSolo;
+        std::optional<MaximizerCompare> maximizerCompare;
         double sampleRate;
         bool isAtHalfSpeed;
         Part part;
@@ -75,6 +77,7 @@ private:
     std::array<PlayedSong, 2> songs;
     std::optional<OscillatorSolo> onlyOscillator;
     std::optional<EqBandSolo> onlyEqBand;
+    std::optional<MaximizerCompare> compareMaximizer;
     double rate = 48000;
     bool isOn = false;
     bool hasHalfSpeed = false;

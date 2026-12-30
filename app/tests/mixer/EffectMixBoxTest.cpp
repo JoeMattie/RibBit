@@ -71,9 +71,9 @@ TEST_CASE("strips and Master show active Mix for mixable effects and Shark Bite,
     CHECK(rig.goalBox().isVisible());
     CHECK_FALSE(rig.mixBox().isVisible());
 
-    // On 4-track strips and Master, all 9 mixable effects and Shark Bite show active Mix box at 100%.
-    const std::array<Effect, 10> activeEffects{TrackFilter{}, Eq{}, Compressor{}, TubeDrive{}, Pumper{}, Gate{},
-        Tremolo{}, Amp{}, Fuzz{}, Crusher{}};
+    // On 4-track strips and Master, all 10 mixable effects and Shark Bite show active Mix box at 100%.
+    const std::array<Effect, 11> activeEffects{TrackFilter{}, Eq{}, Compressor{}, TubeDrive{}, Pumper{}, Gate{},
+        Tremolo{}, Amp{}, Fuzz{}, Crusher{}, Distortion{}};
     for (const int place : {firstPlaceOf(Rack::group1), firstPlaceOf(Rack::group2), firstPlaceOf(Rack::group3),
              firstPlaceOf(Rack::group4), firstPlaceOf(Rack::master)}) {
         CAPTURE(place);
@@ -292,11 +292,16 @@ TEST_CASE("row Mix works with automation notes and A/B two-song swap and copy")
 {
     MixPage rig;
     const int stripPlace = firstPlaceOf(Rack::group1);
-    const int fuzzPlace = firstPlaceOf(Rack::group2);
+    const int ampPlace = firstPlaceOf(Rack::group2);
+    const int fuzzPlace = firstPlaceOf(Rack::group3);
     const int masterPlace = firstPlaceOf(Rack::master);
     rig.showPlace(stripPlace, TubeDrive{.drive = TubeDriveAmount{65},
         .cleanBass = TubeDriveBass{150},
         .mode = TubeDrive::Mode::tape});
+    rig.showPlace(ampPlace, Amp{.gain = AmpGain{70},
+        .model = Amp::Model::metal,
+        .box = Amp::Box::wall,
+        .mic = Amp::Mic::nearRim});
     rig.showPlace(fuzzPlace, Fuzz{.drive = FuzzDrive{75},
         .octave = FuzzOctave{80},
         .starve = FuzzStarve{75}});
@@ -329,6 +334,9 @@ TEST_CASE("row Mix works with automation notes and A/B two-song swap and copy")
     const auto copiedDrive = std::get<TubeDrive>(effectAt(rig.app.editor.song(), stripPlace));
     CHECK(copiedDrive.cleanBass == TubeDriveBass{150});
     CHECK(copiedDrive.mode == TubeDrive::Mode::tape);
+    const auto copiedAmp = std::get<Amp>(effectAt(rig.app.editor.song(), ampPlace));
+    CHECK(copiedAmp.box == Amp::Box::wall);
+    CHECK(copiedAmp.mic == Amp::Mic::nearRim);
     const auto copiedFuzz = std::get<Fuzz>(effectAt(rig.app.editor.song(), fuzzPlace));
     CHECK(copiedFuzz.octave == FuzzOctave{80});
     CHECK(copiedFuzz.starve == FuzzStarve{75});
@@ -341,6 +349,11 @@ TEST_CASE("row Mix works with automation notes and A/B two-song swap and copy")
         TubeDrive{.drive = TubeDriveAmount{65},
             .cleanBass = TubeDriveBass{280},
             .mode = TubeDrive::Mode::transistor})));
+    REQUIRE(rig.workspace.change(setEffectAt(ampPlace,
+        Amp{.gain = AmpGain{70},
+            .model = Amp::Model::metal,
+            .box = Amp::Box::small,
+            .mic = Amp::Mic::farCenter})));
     REQUIRE(rig.workspace.change(setEffectAt(fuzzPlace,
         Fuzz{.drive = FuzzDrive{75},
             .octave = FuzzOctave{20},
@@ -358,6 +371,9 @@ TEST_CASE("row Mix works with automation notes and A/B two-song swap and copy")
     const auto originalDrive = std::get<TubeDrive>(effectAt(rig.app.editor.song(), stripPlace));
     CHECK(originalDrive.cleanBass == TubeDriveBass{150});
     CHECK(originalDrive.mode == TubeDrive::Mode::tape);
+    const auto originalAmp = std::get<Amp>(effectAt(rig.app.editor.song(), ampPlace));
+    CHECK(originalAmp.box == Amp::Box::wall);
+    CHECK(originalAmp.mic == Amp::Mic::nearRim);
     const auto originalFuzz = std::get<Fuzz>(effectAt(rig.app.editor.song(), fuzzPlace));
     CHECK(originalFuzz.octave == FuzzOctave{80});
     CHECK(originalFuzz.starve == FuzzStarve{75});

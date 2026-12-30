@@ -203,6 +203,18 @@ TEST_CASE("a pedal and the amounts of the tracks beside it say whether the track
     CHECK_FALSE(send.getTooltip().contains("go through")); // As people expect it.
     rig.choose("Insert");
     isSaidOnBoth(through);
+
+    rig.putEffect(2, Distortion{});
+    CHECK(rig.says() == "Insert");
+    isSaidOnBoth(through);
+    rig.choose("Send to Master");
+    CHECK(rig.goalOf(2) == EffectGoal{ToMaster{}});
+    CHECK(rig.says() == "Send to Master");
+    isSaidOnBoth(copy);
+    rig.workspace.undo();
+    rig.settle();
+    CHECK(rig.says() == "Insert");
+    isSaidOnBoth(through);
 }
 
 TEST_CASE("a delay and a reverb can go to each four tracks, which stand below Master in the list")

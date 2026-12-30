@@ -28,7 +28,7 @@ struct AmpRates;
 
 /// What the sliders make of the parts of an amp.
 struct AmpKnobs {
-    AmpKnobs(const AmpSliders& sliders, const AmpDesign& design, const AmpRates& rates);
+    AmpKnobs(const AmpSliders& sliders, const AmpDesign& design, const AmpRates& rates, float voicingTrimDb = 0.0f);
     AmpKnobs() = default;
 
     float evening = 0; ///< How far it evens out loud and quiet notes.
@@ -48,9 +48,18 @@ struct AmpKnobs {
     float loudness = 1;
 };
 
-/// Two amplifiers in one place, because one model goes over into another. Most of the time, only one is heard.
+/// Which amplifier, speaker box and microphone make one voicing. Changing any of the three fades cleanly.
+struct AmpVoicing {
+    Amp::Model model = Amp::Model::britishCrunch;
+    Amp::Box box = Amp::Box::standard;
+    Amp::Mic mic = Amp::Mic::nearCenter;
+
+    friend bool operator==(const AmpVoicing&, const AmpVoicing&) = default;
+};
+
+/// Two amplifiers in one place, because one voicing goes over into another. Most of the time, only one is heard.
 struct AmpPair {
-    std::array<Amp::Model, 2> models{};
+    std::array<AmpVoicing, 2> voicings{};
     /// Another one for each amplifier that comes in. It holds no sound at first.
     std::array<int, 2> numbers{};
     std::array<AmpKnobs, 2> knobs; ///< One that is not heard needs none.
@@ -78,6 +87,14 @@ struct AmpRates {
     };
 
     const OfModel& of(Amp::Model model) const { return models[static_cast<std::size_t>(model)]; }
+    const Loudspeaker::Filters& of(Amp::Box box) const
+    {
+        return boxes[static_cast<std::size_t>(box) - static_cast<std::size_t>(Amp::Box::small)];
+    }
+    const Loudspeaker::MicFilters& of(Amp::Mic mic) const
+    {
+        return mics[static_cast<std::size_t>(mic) - static_cast<std::size_t>(Amp::Mic::nearRim)];
+    }
 
     std::size_t momentsInFrame; ///< So often the tubes work for each sample.
     double momentsInSecond;
@@ -85,6 +102,9 @@ struct AmpRates {
     int framesOfHold; ///< So long a peak stands before it falls, where notes are evened out.
     float calming;    ///< The share by which a loud note counts for less with each frame, where notes are evened out.
     std::array<OfModel, Amp::modelCount> models;
+    std::array<Loudspeaker::Filters, 3> boxes; ///< Small, Open and Wall.
+    EqCoefficients directBlocker;
+    std::array<Loudspeaker::MicFilters, 3> mics; ///< Near rim, Far center and Far rim.
 };
 
 /// A guitar amplifier for each side of four tracks. An AmpDesign makes one model or another out of it. The first tube
@@ -164,6 +184,7 @@ private:
         HigherRate higherRate;
         State state;
         Loudspeaker speaker;
+        MicFilter mic;
     };
 
     void play(std::span<const Lanes> sounds, std::span<Lanes> through, std::span<const AmpPair> knobs,

@@ -258,6 +258,24 @@ TEST_CASE("a preset of a tube drive owns Clean bass and Mode")
     CHECK(rig.preset() == names[0] + " (changed)");
 }
 
+TEST_CASE("a preset of an amp owns Box and Mic")
+{
+    PresetPage rig;
+    const auto names = namesFor(Amp{});
+    auto chosen = std::get<Amp>(defaultPreset(Amp{}, names[0]).settings);
+    rig.putEffect(6, chosen);
+    CHECK(rig.preset() == names[0]);
+
+    chosen.box = Amp::Box::wall;
+    rig.putEffect(6, chosen);
+    CHECK(rig.preset() == names[0] + " (changed)");
+
+    chosen = std::get<Amp>(defaultPreset(Amp{}, names[0]).settings);
+    chosen.mic = Amp::Mic::farRim;
+    rig.putEffect(6, chosen);
+    CHECK(rig.preset() == names[0] + " (changed)");
+}
+
 TEST_CASE("a preset of a fuzz owns Octave and Starve")
 {
     PresetPage rig;

@@ -33,7 +33,7 @@ AmpEffect::AmpEffect(double sampleRateToUse, float levelOfZero)
     treble.jumpTo(settings.treble.now);
     volume.jumpTo(settings.volume.now);
     sweetSpot.jumpTo(octavesOf(settings.sweetSpot).now);
-    bringIn(settings.model);
+    bringIn(wantedVoicing());
     settled = knobsNow();
 }
 
@@ -64,8 +64,8 @@ void AmpEffect::arrive()
     for (SmoothGain* value : {&gain, &bass, &mid, &treble, &volume, &sweetSpot})
         value->arrive();
     shareOfSecond.arrive();
-    if (amplifiers[current].model != settings.model)
-        bringIn(settings.model);
+    if (amplifiers[current].voicing != wantedVoicing())
+        bringIn(wantedVoicing());
     amplifiers[current].makeup = makeupFor(settings.model, gain.now());
     settled = knobsNow();
     way.arrive();
@@ -74,15 +74,15 @@ void AmpEffect::arrive()
 bool AmpEffect::isStill() const
 {
     return gain.isStill() && bass.isStill() && mid.isStill() && treble.isStill() && volume.isStill()
-        && sweetSpot.isStill() && shareOfSecond.isStill() && amplifiers[current].model == settings.model
+        && sweetSpot.isStill() && shareOfSecond.isStill() && amplifiers[current].voicing == wantedVoicing()
         && amplifiers[current].makeup >= makeupFor(settings.model, gain.now());
 }
 
 /// It takes the current place, without any sound in it yet.
-void AmpEffect::bringIn(Amp::Model model)
+void AmpEffect::bringIn(AmpVoicing voicing)
 {
     amplifiers[current] = {
-        .model = model, .number = amplifiers[current].number + 1, .makeup = makeupFor(model, gain.now())};
+        .voicing = voicing, .number = amplifiers[current].number + 1, .makeup = makeupFor(voicing.model, gain.now())};
 }
 
 AmpPair AmpEffect::knobsNow() const
@@ -90,7 +90,7 @@ AmpPair AmpEffect::knobsNow() const
     AmpPair pair{.shareOfSecond = shareOfSecond.now()};
     for (const std::size_t place : {0u, 1u}) {
         const Amplifier& amplifier = amplifiers[place];
-        pair.models[place] = amplifier.model;
+        pair.voicings[place] = amplifier.voicing;
         pair.numbers[place] = amplifier.number;
         if (pair.shareOfSecond == (place == 0 ? 1.0f : 0.0f))
             continue; // Nobody hears it.
@@ -101,7 +101,8 @@ AmpPair AmpEffect::knobsNow() const
                                          .volume = volume.now(),
                                          .makeup = amplifier.makeup,
                                          .sweetSpot = sweetSpot.now()},
-            designOf(amplifier.model), way.rates());
+            designOf(amplifier.voicing.model), way.rates(),
+            voicingMakeupDb(amplifier.voicing.box, amplifier.voicing.mic));
     }
     return pair;
 }
@@ -112,15 +113,15 @@ void AmpEffect::letThrough(const TrackBlocks& tracks, float* loudest)
         if (!isStill()) {
             for (SmoothGain* value : {&gain, &bass, &mid, &treble, &volume, &sweetSpot})
                 value->next();
-            // A model that is chosen while two of them sound waits until the fade is over.
-            if (shareOfSecond.isStill() && amplifiers[current].model != settings.model) {
+            // A voicing that is chosen while two of them sound waits until the fade is over.
+            if (shareOfSecond.isStill() && amplifiers[current].voicing != wantedVoicing()) {
                 current = 1 - current;
-                bringIn(settings.model);
+                bringIn(wantedVoicing());
                 shareOfSecond.moveTo(static_cast<float>(current), way.framesOfMove());
             }
             shareOfSecond.next();
             for (Amplifier& each : amplifiers)
-                each.makeup = std::min(makeupFor(each.model, gain.now()), each.makeup + mostRise);
+                each.makeup = std::min(makeupFor(each.voicing.model, gain.now()), each.makeup + mostRise);
             settled = knobsNow();
         }
         return settled;

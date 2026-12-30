@@ -1,5 +1,6 @@
 #pragma once
 
+#include "BumperLights.h"
 #include "EchoesForTheEye.h"
 #include "EffectBar.h"
 #include "EffectDrag.h"
@@ -162,6 +163,8 @@ private:
     void toggleEqSolo(int place);
     void followEqSolo();
     void followCutoffs(LiveEngine::Clock::time_point now);
+    void followBumpers(LiveEngine::Clock::time_point now);
+    void showBumpers();
     mixer::ViewOfPumper viewOfPumpers() const;
     void changeViewOfPumpers();
     bool isPlayingNow(LiveEngine::Clock::time_point now) const; // As the ears have it.
@@ -250,6 +253,7 @@ private:
     // Of the pumpers. They would take much of a small stack.
     std::vector<mixer::HeardRound> rounds = std::vector<mixer::HeardRound>(allEffectPlaceCount);
     mixer::HeardCutoffs cutoffs;
+    mixer::BumperLights bumperLights;
     juce::TimedCallback meterPace{[this] { moveWithSound(); }};
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(MixerPanel)

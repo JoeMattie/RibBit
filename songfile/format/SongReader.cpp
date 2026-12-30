@@ -800,10 +800,12 @@ Tremolo SongReader::readTremolo(const std::string& part, JsonValue source)
 Amp SongReader::readAmp(const std::string& part, JsonValue source)
 {
     using Model = Amp::Model;
+    using Box = Amp::Box;
+    using Mic = Amp::Mic;
     Amp amp;
     if (!source.exists())
         return amp;
-    FieldReader fields(source, {"gain", "bass", "mid", "treble", "volume", "sweet_spot", "model", "mix"});
+    FieldReader fields(source, {"gain", "bass", "mid", "treble", "volume", "sweet_spot", "model", "box", "mic", "mix"});
     amp.gain = fields.bounded("gain", amp.gain);
     amp.bass = fields.bounded("bass", amp.bass);
     amp.mid = fields.bounded("mid", amp.mid);
@@ -816,6 +818,11 @@ Amp SongReader::readAmp(const std::string& part, JsonValue source)
             {Model::britishCrunch, Model::acoustic, Model::metal, Model::bass, Model::tinyRadio,
                 Model::americanClean, Model::americanTweed, Model::britishChime},
             amp.model);
+    if (fields.has("box"))
+        amp.box = readChoice(fields, "box", {Box::standard, Box::small, Box::open, Box::wall, Box::direct}, amp.box);
+    if (fields.has("mic"))
+        amp.mic = readChoice(
+            fields, "mic", {Mic::nearCenter, Mic::nearRim, Mic::farCenter, Mic::farRim}, amp.mic);
     if (fields.has("mix"))
         amp.mix = fields.bounded("mix", amp.mix);
     notes.add(part, fields);

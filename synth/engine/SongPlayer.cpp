@@ -103,6 +103,7 @@ void SongPlayer::carryOnFrom(const SongPlayer& old)
 {
     sequencer.carryOnFrom(old.sequencer);
     eqSolo = old.eqSolo;
+    maximizerCompare = old.maximizerCompare;
     heard = old.heard;
     stepSeen = old.stepSeen;
     metronome.setOn(old.metronome.isOn());
@@ -232,6 +233,21 @@ Levels SongPlayer::renderSlice(const PlayableSong& song,
                 eq->soloBand = static_cast<std::uint8_t>(eqSolo->band);
         }
     }
+    if (maximizerCompare) {
+        const auto& ids = song.song().effectIdentities.value;
+        const auto found =
+            std::ranges::find_if(ids, [&](Identity id) { return id.tag() == maximizerCompare->effect; });
+        if (found != ids.end()) {
+            const int place = static_cast<int>(found - ids.begin());
+            const Rack rack = rackOf(place);
+            const auto index = static_cast<std::size_t>(numberInRack(place) - 1);
+            HeardEffect& effect = rack == Rack::tracks ? settings.rack.effects[index]
+                : rack == Rack::master                 ? settings.masterEffects[index]
+                                                       : settings.groupEffects[static_cast<std::size_t>(*rowOfGroup(rack))][index];
+            if (auto* maximizer = std::get_if<HeardMaximizer>(&effect))
+                maximizer->compare = true;
+        }
+    }
     settings.place = placeSince(song, out.frames());
     settings.notes = notesFor(settings, song.song(), out.frames());
     settings.onScreen = {.sounds = watchedSounds,
@@ -244,7 +260,9 @@ Levels SongPlayer::renderSlice(const PlayableSong& song,
         .delays = ifOnScreen(watchedDelays),
         .sends = watchedSends,
         .rounds = watchedRounds,
-        .eqs = ifOnScreen(watchedEqs)};
+        .eqs = ifOnScreen(watchedEqs),
+        .lufs = ifOnScreen(watchedLufs),
+        .bumperHits = ifOnScreen(watchedBumperHits)};
     return mixer.mix(settings, tracks, earlier, out,
                      {click, song.song().masterVolume, clicks}); // So that automation never hides the click.
 }
@@ -310,8 +328,10 @@ WatchedPlaces* SongPlayer::compressorsToShow() const
 bool SongPlayer::followAutomation(const PlayableSong& song, int frameCount, bool stepHasBegun)
 {
     const bool isPlaying = sequencer.state() == PlayState::playing;
-    if (std::exchange(wasPlaying, isPlaying) && !isPlaying)
+    if (std::exchange(wasPlaying, isPlaying) && !isPlaying) {
         heard.endFreezes(); // Or a song that has ended would sound on for ever.
+        maximizerCompare.reset();
+    }
     const int framesBefore = stepHasBegun ? 0 : framesInStep;
     framesInStep = isPlaying ? framesBefore + frameCount : 0;
     if (song.automation().isEmpty() && !heard.hasChanges())
@@ -371,6 +391,7 @@ void SongPlayer::noticeOtherSong(const Song& song)
 {
     if (playedSong && *playedSong != song.identity.value) {
         beginWithSavedSettings();
+        maximizerCompare.reset();
         for (WatchedPlaces* watched :
             {watchedCompressors, watchedReverbs, watchedGates, watchedLoudnessIn, watchedCutoffs})
             if (watched != nullptr)
@@ -381,6 +402,10 @@ void SongPlayer::noticeOtherSong(const Song& song)
             watchedRounds->clear();
         if (watchedEqs != nullptr)
             watchedEqs->clear();
+        if (watchedLufs != nullptr)
+            watchedLufs->clear();
+        if (watchedBumperHits != nullptr)
+            watchedBumperHits->clear();
     }
     playedSong = song.identity.value;
 }
@@ -453,6 +478,7 @@ void SongPlayer::carryOut(const StopPlaying&, const Song& song)
     letSequencerAct(song);
     endPreviews(NoteRelease{});
     heard.endFreezes();
+    maximizerCompare.reset();
 }
 
 // A jump to something that is gone still waits for its time, and is refused then.

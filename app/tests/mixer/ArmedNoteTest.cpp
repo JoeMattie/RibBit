@@ -186,8 +186,8 @@ TEST_CASE("each slider of each effect goes into an armed note, and Undo takes it
 {
     for (const Effect& effect :
          std::vector<Effect>{Delay{}, Reverb{}, Reverb{.gapSync = true}, TrackFilter{}, TrackFilter{.sync = false},
-                             Compressor{}, TubeDrive{}, Amp{}, Fuzz{}, Crusher{}, Gate{}, Tremolo{},
-                             Tremolo{.sync = false}}) {
+                             Compressor{}, TubeDrive{}, Amp{}, Fuzz{}, Crusher{}, Distortion{},
+                             Distortion{.sync = false}, Gate{}, Tremolo{}, Tremolo{.sync = false}}) {
         const auto& kind = *mixer::kindOf(effect);
         for (const auto& row : kind.rows)
             for (const auto& setting : row.settings) {
@@ -264,6 +264,23 @@ TEST_CASE("an armed note can switch Clean bass of a crusher off")
     CHECK(cleanBass.getTextFromValue(cleanBass.getValue()) == "Off");
     CHECK(cleanBass.isInNote());
     rig.checkSettingsStay();
+}
+
+TEST_CASE("Roll, Shoot and Sync of a distortion pedal go into an armed note")
+{
+    ArmedMixer rig{Distortion{}};
+    auto& shoot = find(*rig.panel, "FX 1 Distortion Shoot");
+    auto& sync = find(*rig.panel, "FX 1 Distortion Speed sync");
+    shoot.onClick();
+    sync.onClick();
+    rig.deliverChanges();
+    CHECK(rig.changes() == ControlChanges{{"effect.1.distortion.ball", std::string{"shoot"}},
+                                          {"effect.1.distortion.sync", std::string{"off"}}});
+    rig.checkSettingsStay();
+
+    rig.app.workspace.undo();
+    rig.deliverChanges();
+    CHECK(rig.changes() == ControlChanges{{"effect.1.distortion.ball", std::string{"shoot"}}});
 }
 
 TEST_CASE("Mix, Sidechain, Bass cut and Auto Gain in the large view of a compressor go into an armed note, too")

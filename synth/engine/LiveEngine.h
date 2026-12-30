@@ -173,6 +173,11 @@ public:
     /// Undo, automation notes or an export. Like setSolo(), it always arrives and counts for both songs.
     void setEqSolo(const std::optional<EqBandSolo>& solo);
 
+    /// Auditions this Maximizer's latency-matched dry input at matched loudness, or returns to normal limiting.
+    /// Live only: never in a song, Undo, automation notes or an export. Resets to Off on Stop or song switch.
+    void setMaximizerCompare(const std::optional<MaximizerCompare>& compare);
+    std::optional<MaximizerCompare> maximizerCompare() const;
+
     /// A person has set this control to the value that the song has already. When an automation note has changed it, it
     /// goes back to that value, until the next automation note. setSong() notices any other value by itself.
     bool keepByHand(const ControlName& control);
@@ -316,6 +321,15 @@ public:
     void watchEqs(bool areOnScreen) { inView->eqsOnScreen.watch(areOnScreen); }
     EqReactionsOfPlaces takeEqReactions() { return inView->eqsOnScreen.take(); }
 
+    /// 3-second short-term K-weighted LUFS of each active Maximizer, or lufsSilent (below -70 LUFS) where silent or
+    /// unwatched. Lock-free atomic readout for the pedal screen.
+    void watchLufs(bool areOnScreen) { inView->lufsOnScreen.watch(areOnScreen); }
+    LufsOfPlaces lufsNow() const { return inView->lufsOnScreen.look(); }
+
+    /// Monotonic Shoot-mode bumper-hit count per effect place for Distortion pedals. Hold it back until it is heard.
+    void watchBumperHits(bool areOnScreen) { inView->bumperHitsOnScreen.watch(areOnScreen); }
+    BumperHitsOfPlaces bumperHitsNow() const { return inView->bumperHitsOnScreen.look(); }
+
     /// What the tracks send to one delay or reverb of the song in view, for a picture of it, with the length of a step.
     /// The same as with watchedCompressor(), but after Stop it goes on until nothing comes back any more. Pieces of
     /// silence can come even longer, while a compressor with a long Release still lets go.
@@ -340,8 +354,9 @@ private:
         /// Takes in what was sent before the next Play or Stop, and says which press that is, or noMorePresses.
         std::uint64_t takeUntilPress() noexcept;
         void takePress(OpenSong* other) noexcept;
-        void followScreen(
-            const std::optional<OscillatorSolo>& solo, const std::optional<EqBandSolo>& eqSolo) noexcept;
+        void followScreen(const std::optional<OscillatorSolo>& solo,
+            const std::optional<EqBandSolo>& eqSolo,
+            std::uint64_t packedCompare) noexcept;
         /// How many samples late its player is by itself.
         int delayFrames() const noexcept { return player->delayFrames(playable->song()); }
         /// From now on, it is as late as the later one of both songs, which can be itself.
@@ -382,6 +397,7 @@ private:
         int framesUntilSleep = 0;
         int framesAtRest = 0;    ///< Since something was sent, played or heard. It stops at framesUntilSleep.
         bool isCounting = false; ///< Whether its StepTimes have begun.
+        std::uint64_t seenCompare = 0;
 
         StepTimes stepTimes;
         Inbox inbox;
@@ -404,6 +420,8 @@ private:
         WatchedSends sendsOnScreen; ///< The same.
         WatchedRounds roundsOnScreen; ///< The same.
         WatchedEqs eqsOnScreen; ///< The same.
+        WatchedLufs lufsOnScreen; ///< The same.
+        WatchedBumperHits bumperHitsOnScreen; ///< The same.
 
     private:
         void take(const PlayFromStep& play, OpenSong* other) noexcept;
@@ -459,6 +477,7 @@ private:
 
     std::atomic<std::uint64_t> packedSolo{0};
     std::atomic<std::uint64_t> packedEqSolo{0};
+    std::atomic<std::uint64_t> packedMaximizerCompare{0};
     std::atomic<int> framesOfDelay{0};
     std::atomic<Clock::rep> soundBegan{0};
     std::atomic<double> secondsMade{0};

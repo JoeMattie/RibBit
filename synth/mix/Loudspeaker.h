@@ -21,11 +21,15 @@ public:
     };
     using Design = std::array<Part, 7>;
     using Filters = std::array<EqCoefficients, std::tuple_size_v<Design>>;
+    using MicDesign = std::array<Part, 3>;
+    using MicFilters = std::array<EqCoefficients, std::tuple_size_v<MicDesign>>;
 
     static Filters filtersFor(const Design& design, double sampleRate);
+    static MicFilters filtersFor(const MicDesign& design, double sampleRate);
 
     /// Changes the sounds where they are. There is one of them for each frame.
     void letThrough(std::span<Lanes> sounds, const Filters& filters);
+    void letThrough(std::span<Lanes> sounds, std::span<const EqCoefficients> filters);
 
     void forget(std::size_t lane);
 
@@ -36,6 +40,20 @@ private:
         Lanes second{};
     };
     std::array<Memory, std::tuple_size_v<Filters>> memories;
+};
+
+/// Pure zero-delay tonal microphone shaping after the loudspeaker.
+class MicFilter {
+public:
+    void letThrough(std::span<Lanes> sounds, const Loudspeaker::MicFilters& filters);
+    void forget(std::size_t lane);
+
+private:
+    struct Memory {
+        Lanes first{};
+        Lanes second{};
+    };
+    std::array<Memory, std::tuple_size_v<Loudspeaker::MicFilters>> memories;
 };
 
 } // namespace iconsequence

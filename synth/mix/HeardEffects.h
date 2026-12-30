@@ -159,6 +159,8 @@ struct HeardAmp {
     Amp::Model model = Amp::Model::britishCrunch;
     bool isOn = true;
     HeardValue mix{100};
+    Amp::Box box = Amp::Box::standard;
+    Amp::Mic mic = Amp::Mic::nearCenter;
 
     friend bool operator==(const HeardAmp&, const HeardAmp&) = default;
 };
@@ -207,11 +209,20 @@ struct HeardDistortion {
     friend bool operator==(const HeardDistortion&, const HeardDistortion&) = default;
 };
 
+/// A person compares a Maximizer against its latency-matched dry input at matched loudness.
+/// Only live: never in a song, Undo, automation notes or an export.
+struct MaximizerCompare {
+    std::uint32_t effect = 0; ///< Identity::tag() of the Maximizer in Song::effectIdentities.
+
+    friend bool operator==(const MaximizerCompare&, const MaximizerCompare&) = default;
+};
+
 struct HeardMaximizer {
     HeardValue loudness; ///< In decibels, no longer in halves. The ceiling too.
     HeardValue ceiling;
     HeardValue release;  ///< In milliseconds.
     bool isOn = true;
+    bool compare = false; ///< Live only: audition latency-matched dry input at matched loudness.
 
     friend bool operator==(const HeardMaximizer&, const HeardMaximizer&) = default;
 };

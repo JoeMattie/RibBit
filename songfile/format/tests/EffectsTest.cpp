@@ -482,6 +482,15 @@ TEST_CASE("an effect gets a newer number only for what older apps do not know of
     CHECK(moreAmpModelsVersion > 29); // Test 69 reads up to this one, and would lose these models.
     for (const auto model : {Amp::Model::americanClean, Amp::Model::americanTweed, Amp::Model::britishChime})
         check(Amp{.sweetSpot = AmpSweetSpot{2000}, .model = model}, moreAmpModelsVersion, true);
+    CHECK(ampCabMicVersion == 31);
+    CHECK(songFile.version >= ampCabMicVersion);
+    for (const auto box : {Amp::Box::small, Amp::Box::open, Amp::Box::wall, Amp::Box::direct})
+        check(Amp{.box = box}, ampCabMicVersion, true);
+    for (const auto mic : {Amp::Mic::nearRim, Amp::Mic::farCenter, Amp::Mic::farRim})
+        check(Amp{.mic = mic}, ampCabMicVersion, true);
+    check(Amp{.model = Amp::Model::britishChime, .isOn = false, .box = Amp::Box::wall, .mic = Amp::Mic::farRim},
+        ampCabMicVersion, true);
+    check(Amp{.model = Amp::Model::britishChime}, ampCabMicVersion, false);
     CHECK(partsOfStepVersion > sidechainVersion);
     CHECK(songFile.version >= partsOfStepVersion);
     for (int place = 0; place < EchoSteps::count; ++place) {
@@ -1933,6 +1942,51 @@ TEST_CASE("each model of an amp comes back from the file, and the file says noth
     check(Model::britishChime, "british_chime");
     song.masterEffects[1] = Amp{};
     CHECK_FALSE(has(textOfSong(song), "\"model\""));
+    CHECK_FALSE(has(textOfSong(song), "\"box\""));
+    CHECK_FALSE(has(textOfSong(song), "\"mic\""));
+}
+
+TEST_CASE("each Box and Mic of an amp comes back from the file, and defaults are omitted")
+{
+    using Box = Amp::Box;
+    using Mic = Amp::Mic;
+    Song song = opened(test::sampleSong()).song;
+    const auto checkBox = [&](Box box, const std::string& name) {
+        song.masterEffects[1] = Amp{.box = box};
+        const std::string text = textOfSong(song);
+        CHECK(has(text, "\"box\": \"" + name + "\""));
+        CHECK_FALSE(has(text, "\"mic\""));
+        CHECK(has(text, numbered(ampCabMicVersion) + ","));
+        const OpenedSong again = opened(text);
+        CHECK(again.song.masterEffects[1] == song.masterEffects[1]);
+        CHECK(again.report.repairs.empty());
+    };
+    checkBox(Box::small, "small");
+    checkBox(Box::open, "open");
+    checkBox(Box::wall, "wall");
+    checkBox(Box::direct, "direct");
+
+    const auto checkMic = [&](Mic mic, const std::string& name) {
+        song.masterEffects[1] = Amp{.mic = mic};
+        const std::string text = textOfSong(song);
+        CHECK_FALSE(has(text, "\"box\""));
+        CHECK(has(text, "\"mic\": \"" + name + "\""));
+        CHECK(has(text, numbered(ampCabMicVersion) + ","));
+        const OpenedSong again = opened(text);
+        CHECK(again.song.masterEffects[1] == song.masterEffects[1]);
+        CHECK(again.report.repairs.empty());
+    };
+    checkMic(Mic::nearRim, "near_rim");
+    checkMic(Mic::farCenter, "far_center");
+    checkMic(Mic::farRim, "far_rim");
+
+    song.masterEffects[1] = Amp{.model = Amp::Model::metal, .box = Box::wall, .mic = Mic::farCenter};
+    const std::string bothText = textOfSong(song);
+    CHECK(has(bothText, "\"box\": \"wall\""));
+    CHECK(has(bothText, "\"mic\": \"far_center\""));
+    const OpenedSong bothAgain = opened(bothText);
+    CHECK(bothAgain.song.masterEffects[1] == song.masterEffects[1]);
+    CHECK(bothAgain.report.repairs.empty());
 }
 
 TEST_CASE("the settings of an amp that another program has written wrong are repaired")
@@ -1958,6 +2012,8 @@ TEST_CASE("the settings of an amp that another program has written wrong are rep
         [](Amp& amp) { amp.sweetSpot = AmpSweetSpot{AmpSweetSpot::lowest}; });
     check("\"volume\": 3.5", "\"volume\": 3.5, \"sweet_spot\": \"low\"", "sweet_spot", [](Amp&) {});
     check("\"volume\": 3.5", "\"volume\": 3.5, \"model\": \"glass\"", "model", [](Amp&) {});
+    check("\"volume\": 3.5", "\"volume\": 3.5, \"box\": \"huge\"", "box", [](Amp&) {});
+    check("\"volume\": 3.5", "\"volume\": 3.5, \"mic\": \"behind\"", "mic", [](Amp&) {});
     check("\"volume\": 3.5", "\"volume\": 3.5, \"model\": 2", "model", [](Amp&) {});
     check("\"on\": false", "\"on\": \"no\"", "on", [](Amp& amp) { amp.isOn = true; });
 }

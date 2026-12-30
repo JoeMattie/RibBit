@@ -5,6 +5,7 @@
 #include "files/DriveName.h"
 #include "files/ExportBox.h"
 #include "files/Paths.h"
+#include "synth/mix/LufsMeter.h"
 #include "tests/support/Songs.h"
 
 #include <filesystem>
@@ -839,4 +840,78 @@ TEST_CASE("the page shows how far the export is, and Save works meanwhile")
         rig.waitUntil([&] { return shownBox() != nullptr; });
         CHECK(rig.box() == nullptr);
     }
+}
+
+TEST_CASE("the export completion window displays accurate integrated LUFS and sample peak dBFS")
+{
+    ExportPageRig rig;
+    rig.exportTo(rig.wav);
+    REQUIRE(rig.desk.question() != nullptr);
+    const juce::String text = rig.askedText();
+    REQUIRE(text.contains("Integrated loudness: "));
+    REQUIRE(text.contains(" LUFS, Peak: "));
+    REQUIRE(text.contains(" dBFS."));
+
+    // Verify displayed values match an independent BS.1770-4 measurement of the exported WAV file.
+    const auto wav = readWav(rig.wav);
+    IntegratedLufs meter(wav.sampleRate);
+    std::vector<float> left(static_cast<std::size_t>(wav.sound.getNumSamples()));
+    std::vector<float> right(static_cast<std::size_t>(wav.sound.getNumSamples()));
+    for (int i = 0; i < wav.sound.getNumSamples(); ++i) {
+        left[static_cast<std::size_t>(i)] = wav.sound.getSample(0, i);
+        right[static_cast<std::size_t>(i)] = wav.sound.getSample(1, i);
+    }
+    meter.add({left, right});
+    const ExportLoudness measured = meter.finish();
+    REQUIRE(measured.integratedLufs.has_value());
+    REQUIRE(measured.samplePeakDbfs.has_value());
+
+    const double shownLufs =
+        text.fromFirstOccurrenceOf("Integrated loudness: ", false, false).upToFirstOccurrenceOf(" LUFS", false, false).getDoubleValue();
+    const double shownPeak =
+        text.fromFirstOccurrenceOf("Peak: ", false, false).upToFirstOccurrenceOf(" dBFS", false, false).getDoubleValue();
+    CHECK(std::abs(shownLufs - *measured.integratedLufs) <= 0.2);
+    CHECK(std::abs(shownPeak - *measured.samplePeakDbfs) <= 0.15);
+
+    // The QuestionBox on screen exposes the loudness text as part of its description too.
+    REQUIRE(rig.box() != nullptr);
+    CHECK(rig.box()->getDescription().contains("LUFS"));
+    CHECK(rig.box()->getDescription().contains("dBFS"));
+    rig.answer("OK");
+
+    // MP3 export displays integrated LUFS and sample peak as well.
+    const auto mp3 = rig.folders.exports.getChildFile("Night bus.mp3");
+    rig.exportTo(mp3, ExportChoices{.format = ExportFormat::mp3});
+    CHECK(rig.askedText().contains("Integrated loudness: "));
+    CHECK(rig.askedText().contains(" LUFS, Peak: "));
+    CHECK(rig.askedText().contains(" dBFS."));
+}
+
+TEST_CASE("live-only Compare on Chick never affects exported WAV files")
+{
+    auto song = tune();
+    song.masterEffects[0] = Maximizer{
+        .loudness = MaximizerLoudness{36}, // +18 dB
+        .ceiling = MaximizerCeiling{-12},  // -6 dBFS
+        .release = MaximizerRelease{100},
+        .isOn = true,
+    };
+    ExportRig rig{song};
+    rig.exportTo(rig.wav);
+    rig.answer("OK");
+    const auto baseline = test::bytesOf(rig.wav);
+
+    // Turn live Compare ON for Chick on Master 1 while playing, then export again.
+    const auto place = static_cast<std::size_t>(firstPlaceOf(Rack::master));
+    const MaximizerCompare compareTarget{.effect = song.effectIdentities.value.at(place).tag()};
+    rig.app.engine.prepare(44100, 512);
+    rig.app.workspace.togglePlay();
+    rig.app.engine.setMaximizerCompare(compareTarget);
+    REQUIRE(rig.app.engine.maximizerCompare() == compareTarget);
+
+    const auto secondWav = rig.folders.exports.getChildFile("Night bus compare.wav");
+    rig.exportTo(secondWav);
+    rig.answer("OK");
+    CHECK(test::bytesOf(secondWav) == baseline);
+    CHECK_FALSE(rig.app.engine.maximizerCompare().has_value());
 }

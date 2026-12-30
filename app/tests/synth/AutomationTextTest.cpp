@@ -9,7 +9,7 @@
 using namespace iconsequence;
 
 namespace {
-juce::String linesOf(const ControlChanges& changes, const Song& song = {})
+juce::String linesOf(const ControlChanges& changes, const Song& song)
 {
     juce::StringArray lines;
     for (const auto& change : textOf(changes, song)) {
@@ -17,6 +17,12 @@ juce::String linesOf(const ControlChanges& changes, const Song& song = {})
         CHECK((!change.name || changes.contains(change.name->text())));
     }
     return lines.joinIntoString("; ");
+}
+
+juce::String linesOf(const ControlChanges& changes)
+{
+    static const Song empty;
+    return linesOf(changes, empty);
 }
 } // namespace
 
@@ -123,6 +129,17 @@ TEST_CASE("the changes of an automation note in words")
     CHECK(linesOf({{"effect.8.amp.model", std::string("american_tweed")}}) == "FX 8 Amp, Model = American tweed");
     CHECK(linesOf({{"effect.8.amp.model", std::string("british_chime")}}) == "FX 8 Amp, Model = British chime");
     CHECK(linesOf({{"effect.8.amp.model", std::string("tiny_radio")}}) == "FX 8 Amp, Model = Tiny radio");
+    CHECK(linesOf({{"effect.8.amp.box", std::string("standard")}}) == "FX 8 Amp, Box = Standard");
+    CHECK(linesOf({{"effect.8.amp.box", std::string("small")}}) == "FX 8 Amp, Box = Small");
+    CHECK(linesOf({{"effect.8.amp.box", std::string("open")}}) == "FX 8 Amp, Box = Open");
+    CHECK(linesOf({{"effect.8.amp.box", std::string("wall")}}) == "FX 8 Amp, Box = Wall");
+    CHECK(linesOf({{"effect.8.amp.box", std::string("direct")}}) == "FX 8 Amp, Box = Direct");
+    CHECK(shortTextOf({{"effect.8.amp.box", std::string("wall")}}) == "Box");
+    CHECK(linesOf({{"effect.8.amp.mic", std::string("near_center")}}) == "FX 8 Amp, Mic = Near center");
+    CHECK(linesOf({{"effect.8.amp.mic", std::string("near_rim")}}) == "FX 8 Amp, Mic = Near rim");
+    CHECK(linesOf({{"effect.8.amp.mic", std::string("far_center")}}) == "FX 8 Amp, Mic = Far center");
+    CHECK(linesOf({{"effect.8.amp.mic", std::string("far_rim")}}) == "FX 8 Amp, Mic = Far rim");
+    CHECK(shortTextOf({{"effect.8.amp.mic", std::string("far_rim")}}) == "Mic");
     CHECK(linesOf({{"effect.8.tremolo.speed_steps", 3.0}}) == "FX 8 Tremolo, Speed = 3 steps");
     CHECK(linesOf({{"effect.8.tremolo.speed_steps", 1.5}}) ==
           juce::String::fromUTF8("FX 8 Tremolo, Speed = 1½ steps"));
@@ -138,6 +155,21 @@ TEST_CASE("the changes of an automation note in words")
     CHECK(shortTextOf({{"effect.1.crusher.clean_bass", 123.0}}) == "Bass");
     CHECK(linesOf({{"master.effect.4.crusher.volume", 3.5}}) == "Master 4 Crusher, Volume = +3.5 dB");
     CHECK(linesOf({{"effect.8.fuzz.fuzz", 75.0}}) == "FX 8 Fuzz, Fuzz = 75%");
+    CHECK(linesOf({{"effect.7.distortion.gain", 80.0}}) == "FX 7 Distortion, Gain = 80%");
+    CHECK(linesOf({{"effect.7.distortion.bass", 40.0}}) == "FX 7 Distortion, Bass = 40%");
+    CHECK(linesOf({{"effect.7.distortion.treble", 65.0}}) == "FX 7 Distortion, Treble = 65%");
+    CHECK(linesOf({{"effect.7.distortion.scoop", -35.0}}) ==
+          juce::String::fromUTF8("FX 7 Distortion, Scoop = −35%"));
+    CHECK(linesOf({{"effect.7.distortion.sweet_spot", 1200.0}}) == "FX 7 Distortion, Sweet spot = 1.2 kHz");
+    CHECK(linesOf({{"effect.7.distortion.magic", 55.0}}) == "FX 7 Distortion, Magic = 55%");
+    CHECK(linesOf({{"effect.7.distortion.ball", std::string("shoot")}}) == "FX 7 Distortion, Ball = Shoot");
+    CHECK(linesOf({{"effect.7.distortion.ball", std::string("roll")}}) == "FX 7 Distortion, Ball = Roll");
+    CHECK(linesOf({{"effect.7.distortion.sync", off}}) == "FX 7 Distortion, Speed sync = Off");
+    CHECK(linesOf({{"effect.7.distortion.speed_steps", 4.0}}) == "FX 7 Distortion, Speed = 4 steps");
+    CHECK(linesOf({{"effect.7.distortion.speed_hz", 2.5}}) == "FX 7 Distortion, Speed = 2.5 Hz");
+    CHECK(linesOf({{"effect.7.distortion.volume", -3.5}}) ==
+          juce::String::fromUTF8("FX 7 Distortion, Volume = −3.5 dB"));
+    CHECK(linesOf({{"master.effect.1.distortion.mix", 60.0}}) == "Master 1 Distortion, Mix = 60%");
 
     // A song of a newer version can have these. They are kept, so they are shown.
     CHECK(linesOf({{"instrument.2.wobble", 3.0}}) == "Instrument 2, a control of a newer version = 3");
@@ -159,10 +191,6 @@ TEST_CASE("every setting of an effect that a note can change has words, in the s
             const auto name = place + std::string{control.kind} + "." + std::string{control.setting};
             CAPTURE(name);
             const ControlChanges changes{{name, control.stored(control.highest)}};
-            if (control.kind == "distortion") { // Kept hidden from the app UI until the pedal art lands.
-                CHECK(linesOf(changes).contains("newer"));
-                continue;
-            }
             CHECK_FALSE(linesOf(changes).contains("newer"));
             CHECK(linesOf(changes).contains("Gap sync") == (control.setting == "gap_sync"));
             CHECK(shortTextOf(changes) != "?");
@@ -581,6 +609,10 @@ TEST_CASE("in a slot of the grid, an automation note has one word or a number")
     CHECK(shortTextOf({{"effect.6.pumper.sync", std::string("off")}}) == "Sync");
     CHECK(shortTextOf({{"effect.6.tremolo.steps", std::string("on")}}) == "Steps");
     CHECK(shortTextOf({{"effect.6.crusher.clean_bass", 120.0}}) == "Bass");
+    CHECK(shortTextOf({{"effect.6.distortion.sweet_spot", 920.0}}) == "Sweet");
+    CHECK(shortTextOf({{"effect.6.distortion.ball", std::string("shoot")}}) == "Ball");
+    CHECK(shortTextOf({{"effect.6.distortion.sync", std::string("off")}}) == "Sync");
+    CHECK(shortTextOf({{"effect.6.distortion.magic", 50.0}}) == "Magic");
     CHECK(shortTextOf({{"master.effect.4.maximizer.loudness", 6.0}}) == "Loud");
     CHECK(shortTextOf({{"effect.6.amp.sweet_spot", 900.0}}) == "Sweet");
     CHECK(shortTextOf({{"effect.6.amp.model", std::string("metal")}}) == "Model");
@@ -622,6 +654,30 @@ TEST_CASE("row Mix automation notes format as Mix with percent and no spurious r
     CHECK(inOneLine(textOf({{"master.effect.1.filter.mix", 50.0}}, song).front()) == "Master 1 Filter, Mix: 50%");
     CHECK(inOneLine(textOf({{"group.2.effect.1.tube_drive.mix", 35.0}}, song).front()) ==
           "Tracks 5-8 FX 1 Tube drive, Mix: 35%");
+}
+
+TEST_CASE("a note says which of the two Speeds of a distortion pedal counts, also on Master")
+{
+    const ControlChanges both{{"effect.7.distortion.speed_steps", 4.0}, {"effect.7.distortion.speed_hz", 2.5}};
+    const ControlChanges bothOnMaster{{"master.effect.2.distortion.speed_steps", 4.0},
+                                      {"master.effect.2.distortion.speed_hz", 2.5}};
+    for (const bool isSynced : {true, false}) {
+        CAPTURE(isSynced);
+        Song song;
+        song.effects[6] = Distortion{.sync = isSynced};
+        song.masterEffects[1] = Distortion{.sync = isSynced};
+        const juce::String steps = isSynced ? "4 steps" : "4 steps (only with Sync on)";
+        const juce::String hertz = isSynced ? "2.5 Hz (only with Sync off)" : "2.5 Hz";
+        const auto check = [&](const ControlChanges& changes, const juce::String& place) {
+            juce::StringArray lines;
+            for (const auto& change : textOf(changes, song))
+                lines.add(inOneLine(change));
+            CHECK(lines ==
+                  juce::StringArray{place + " Distortion, Speed: " + steps, place + " Distortion, Speed: " + hertz});
+        };
+        check(both, "FX 7");
+        check(bothOnMaster, "Master 2");
+    }
 }
 
 TEST_CASE("fuzz Octave and Starve automation notes format with percent and no spurious remark")

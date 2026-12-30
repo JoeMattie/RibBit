@@ -22,4 +22,29 @@ constexpr std::string_view nameInFile(Amp::Model model)
     return {};
 }
 
+/// What the speaker box of an amp is called in a file.
+constexpr std::string_view nameInFile(Amp::Box box)
+{
+    switch (box) {
+    case Amp::Box::standard: return "standard";
+    case Amp::Box::small: return "small";
+    case Amp::Box::open: return "open";
+    case Amp::Box::wall: return "wall";
+    case Amp::Box::direct: return "direct";
+    }
+    return {};
+}
+
+/// What the microphone position of an amp is called in a file.
+constexpr std::string_view nameInFile(Amp::Mic mic)
+{
+    switch (mic) {
+    case Amp::Mic::nearCenter: return "near_center";
+    case Amp::Mic::nearRim: return "near_rim";
+    case Amp::Mic::farCenter: return "far_center";
+    case Amp::Mic::farRim: return "far_rim";
+    }
+    return {};
+}
+
 } // namespace iconsequence

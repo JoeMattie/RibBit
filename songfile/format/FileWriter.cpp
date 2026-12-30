@@ -166,19 +166,26 @@ int versionOfKind(const Effect& effect)
             tremolo->steps.isWhole() ? 0 : partsOfStepVersion,
             hasStepRhythm(*tremolo) ? tremoloStepsVersion : 0});
     if (const auto* amp = std::get_if<Amp>(&effect)) {
+        int version = ampVersion;
         switch (amp->model) {
         case Amp::Model::britishCrunch:
-            return amp->sweetSpot == Amp{}.sweetSpot ? ampVersion : sweetSpotVersion;
+            version = amp->sweetSpot == Amp{}.sweetSpot ? ampVersion : sweetSpotVersion;
+            break;
         case Amp::Model::acoustic:
         case Amp::Model::metal:
         case Amp::Model::bass:
         case Amp::Model::tinyRadio:
-            return ampModelVersion;
+            version = ampModelVersion;
+            break;
         case Amp::Model::americanClean:
         case Amp::Model::americanTweed:
         case Amp::Model::britishChime:
-            return moreAmpModelsVersion;
+            version = moreAmpModelsVersion;
+            break;
         }
+        if (amp->box != Amp::Box::standard || amp->mic != Amp::Mic::nearCenter)
+            version = std::max(version, ampCabMicVersion);
+        return version;
     }
     if (const auto* fuzz = std::get_if<Fuzz>(&effect))
         return fuzz->octave != FuzzOctave{0} || fuzz->starve != FuzzStarve{0}
@@ -708,6 +715,10 @@ void FileWriter::writeEffect(const Amp& amp)
         whole("sweet_spot", amp.sweetSpot.value());
     if (amp.model != Amp{}.model)
         text("model", nameInFile(amp.model));
+    if (amp.box != Amp{}.box)
+        text("box", nameInFile(amp.box));
+    if (amp.mic != Amp{}.mic)
+        text("mic", nameInFile(amp.mic));
     writeMix(amp.mix);
     json.endObject();
 }
