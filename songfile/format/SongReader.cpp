@@ -700,7 +700,7 @@ Pumper SongReader::readPumper(const std::string& part, JsonValue source)
         return pumper;
     FieldReader fields(source,
         {"sync", "speed_steps", "speed_hz", "depth", "attack", "hold", "release", "shape", "shift", "sidechain",
-            "bass_only", "mix"});
+            "bass_only", "mix", "custom_curve"});
     pumper.sync = fields.flag("sync", pumper.sync);
     pumper.steps = readSteps(fields, "speed_steps", pumper.steps);
     pumper.speed = readParts(fields, "speed_hz", pumper.speed, 10);
@@ -716,6 +716,42 @@ Pumper SongReader::readPumper(const std::string& part, JsonValue source)
             ? fields.nearest("bass_only", PumperBass::lowest, PumperBass::highest)
             : std::nullopt)
         pumper.bassOnly = PumperBass{*hertz};
+    if (fields.has("custom_curve")) {
+        if (const JsonValue list = fields.list("custom_curve"); list.exists()) {
+            std::array<PumperCurvePoint, pumperCurveMaxPoints> raw{};
+            std::size_t count = 0;
+            bool isRight = true;
+            for (const JsonMember& member : list.members()) {
+                if (count == pumperCurveMaxPoints) {
+                    isRight = false;
+                    break;
+                }
+                if (!member.value.isObject()) {
+                    isRight = false;
+                    continue;
+                }
+                FieldReader pointFields(member.value, {"x", "y"});
+                const auto x = pointFields.nearest("x", PumperCurveX::lowest, PumperCurveX::highest);
+                const auto y = pointFields.nearest("y", PumperCurveY::lowest, PumperCurveY::highest);
+                if (!x || !y) {
+                    isRight = false;
+                    continue;
+                }
+                if (!pointFields.clean())
+                    isRight = false;
+                if (count > 0 && *x < raw[count - 1].x.value())
+                    isRight = false;
+                raw[count++] = {PumperCurveX{*x}, PumperCurveY{*y}};
+            }
+            if (count >= pumperCurveMinPoints) {
+                pumper.customCurve = pumperCurveFrom(std::span<const PumperCurvePoint>(raw).first(count));
+            } else {
+                isRight = false;
+            }
+            if (!isRight)
+                fields.markRepaired("custom_curve");
+        }
+    }
     if (fields.has("mix"))
         pumper.mix = fields.bounded("mix", pumper.mix);
     notes.add(part, fields);
