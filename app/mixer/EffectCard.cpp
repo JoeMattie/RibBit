@@ -395,15 +395,17 @@ void EffectCard::showCompare(bool isComparing)
         repaint(pedal->compare->field.expanded(8));
 }
 
-bool EffectCard::isFrozen() const
+bool EffectCard::holdsSound() const
 {
+    if (const auto* stutter = std::get_if<Stutter>(&shown))
+        return stutter->hold;
     const auto* reverb = std::get_if<Reverb>(&shown);
     return reverb != nullptr && reverb->isFrozen;
 }
 
 void EffectCard::swimOn(double seconds)
 {
-    if (!hasOcean() || !isSwitchedOn(shown) || isFrozen() || pedal == nullptr)
+    if (!hasOcean() || !isSwitchedOn(shown) || holdsSound() || pedal == nullptr)
         return;
     sound.swum += seconds;
     repaint(pedal->screen);

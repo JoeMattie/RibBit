@@ -114,6 +114,7 @@ inline constexpr int tinySpeakerVersion = 33;
 inline constexpr int stutterVersion = 33;
 /// Of a song with a flanger effect, or with a note that changes it.
 inline constexpr int flangerVersion = 33;
+inline constexpr int vinylVersion = 33;
 
 /// How Glide gets a setting to its new value.
 enum class SlideBy {
@@ -152,7 +153,7 @@ struct EffectControl {
     std::optional<int> from(const ControlValue& stored) const;
 };
 
-inline constexpr std::size_t effectControlCount = 217;
+inline constexpr std::size_t effectControlCount = 225;
 
 /// The settings of each kind in the order that they have on screen.
 std::span<const EffectControl, effectControlCount> effectControls();

@@ -203,7 +203,7 @@ TEST_CASE("every setting of an effect that a note can change has words, in the s
             const auto name = place + std::string{control.kind} + "." + std::string{control.setting};
             CAPTURE(name);
             const ControlChanges changes{{name, control.stored(control.highest)}};
-            if (control.kind == "stutter" || control.kind == "flanger") {
+            if (control.kind == "flanger" || control.kind == "vinyl") {
                 CHECK(linesOf(changes).contains("newer"));
                 continue;
             }
@@ -730,4 +730,17 @@ TEST_CASE("4xAA automation shows the chosen speaker and slider units")
     CHECK(linesOf({{"effect.2.tiny_speaker.speaker", std::string{"old_tv"}}}, song) == "FX 2 Tiny speaker, Speaker = Old TV");
     CHECK(linesOf({{"effect.2.tiny_speaker.battery", 15.0}}, song) == "FX 2 Tiny speaker, Battery = 15%");
     CHECK(linesOf({{"effect.2.tiny_speaker.volume", 2.7}}, song) == "FX 2 Tiny speaker, Volume = +2.7 dB");
+}
+
+TEST_CASE("Fry Switch automation names Hold and shows musical repeat intervals")
+{
+    Song song;
+    song.effects[2] = Stutter{};
+    const auto line = [&](const std::string& key, const ControlValue& value) {
+        return inOneLine(textOf({{"effect.3.stutter." + key, value}}, song).front());
+    };
+    CHECK(line("hold", std::string{"on"}) == "FX 3 Stutter, Hold: On");
+    CHECK(line("length", 0.0) == "FX 3 Stutter, Length: 1/16 step");
+    CHECK(line("every", 6.0) == "FX 3 Stutter, Every: 64 steps");
+    CHECK(line("fade", 20.0) == "FX 3 Stutter, Fade: +20%");
 }

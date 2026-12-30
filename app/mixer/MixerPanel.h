@@ -128,9 +128,8 @@ private:
     void showEffect(int place);
     void press(const ControlName&, const ControlValue&);
     void press(int place, const mixer::EffectButton&);
-    void pressFreeze(int place, bool isOn);
-    void followFreezes();
-    bool isFrozen(int place) const;
+    void followHeldSounds();
+    bool holdsSound(int place, const EffectControl&) const;
     Effect shownAt(int place) const;
     void beginOrGoOn(const juce::Component& slider);
     void showWhatIsInNote();

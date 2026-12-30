@@ -32,6 +32,7 @@ public:
     void showBars(const FallingBars::Picture&); // For that.
     void glow(float strength); // The rings of a pumper, which go with the beat of the song, from 0 to 1.
     void flash(float strength); // Its drum, which goes with the notes of its Sidechain, from 0 to 1.
+    bool hasStutter() const { return std::holds_alternative<Stutter>(shown); }
     bool hasOcean() const { return std::holds_alternative<Reverb>(shown); }
     bool hasNeedle() const { return pedal != nullptr && !pedal->gauge.isEmpty(); }
     void showNeedle(float decibels); // How loud a reverb or an amp is at this moment, on its gauge.
@@ -40,7 +41,7 @@ public:
     void showLufs(float lufs);         // 3-second short-term LUFS on a maximizer's dash readout.
     void showCompare(bool);            // Live-only Compare key of a maximizer.
     void swimOn(double seconds);     // The fish in its window. They rest while it is switched off, and while it holds.
-    bool isFrozen() const; // Whether the key of a reverb shows that it holds its sound.
+    bool holdsSound() const; // Whether Freeze or Hold is lit.
     void shine(float light);         // How strongly the neon tube of a tremolo shines at this moment, from 0 to 1.
     bool hasTremolo() const { return std::holds_alternative<Tremolo>(shown); }
     void showTremoloStep(std::optional<int> step); // Active step (0..15) in Steps mode. Empty at rest.

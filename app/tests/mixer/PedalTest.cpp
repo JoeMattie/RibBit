@@ -3547,6 +3547,33 @@ TEST_CASE("4xAA keeps its grille still during playback with less movement")
     CHECK(areAlike(rig.picture(grille), resting));
 }
 
+TEST_CASE("Fry Switch live Hold lights with less movement, leaves Undo alone and releases on Stop")
+{
+    REQUIRE(mixer::kindOf(Stutter{}) != nullptr);
+    PlayingRig rig;
+    rig.putKicks(4);
+    rig.panel->showsLessMovement = [] { return true; };
+    rig.set(Stutter{});
+    CHECK(rig.card().getWidth() == 556);
+    auto& hold = test::find(*rig.panel, "FX 1 Stutter Hold");
+    rig.app.workspace.togglePlay();
+    rig.playOn(4);
+    const auto song = rig.app.editor.song();
+    const auto step = rig.app.editor.undoStepNumber();
+    hold.onClick();
+    rig.playOn(3);
+    CHECK(hold.getToggleState());
+    CHECK(rig.app.editor.song() == song);
+    CHECK(rig.app.editor.undoStepNumber() == step);
+    const juce::Rectangle<int> face{0, 0, 556, 150};
+    const auto held = rig.picture(face);
+    rig.playOn(4);
+    CHECK(areAlike(held, rig.picture(face)));
+    rig.app.workspace.togglePlay();
+    rig.playOn(3);
+    CHECK_FALSE(hold.getToggleState());
+}
+
 TEST_CASE("Couch Co-Op keeps its six caps and keys still with less movement")
 {
     PlayingRig rig;

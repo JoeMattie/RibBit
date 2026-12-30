@@ -856,6 +856,16 @@ TEST_CASE("4xAA presets cover five speakers and two failing batteries")
     CHECK(preset("Broken Handheld").noise.value() > 0);
 }
 
+TEST_CASE("Fry Switch offers seven presets including a manual trigger and a backwards chop")
+{
+    CHECK(namesFor(Stutter{}).size() == 7);
+    REQUIRE(namesFor(Stutter{}).contains("Manual Hold"));
+    CHECK(std::get<Stutter>(defaultPreset(Stutter{}, "Manual Hold").settings).every == StutterEvery{0});
+    const auto chop = std::get<Stutter>(defaultPreset(Stutter{}, "Reverse Chop").settings);
+    CHECK(chop.reverse);
+    CHECK(chop.chop);
+}
+
 TEST_CASE("Couch Co-Op presets include single-voice vibrato and a wide ensemble")
 {
     const auto names = namesFor(Chorus{});

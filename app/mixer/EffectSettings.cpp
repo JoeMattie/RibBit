@@ -15,6 +15,7 @@
 #include "pedals/DinerTremolo.h"
 #include "pedals/EightBitHero.h"
 #include "pedals/FinalBell.h"
+#include "pedals/FrySwitch.h"
 #include "pedals/GlassDelay.h"
 #include "pedals/GrandTouringAmp.h"
 #include "pedals/HotRodDrive.h"
@@ -806,6 +807,41 @@ EffectKind speakerPedal()
     return result;
 }
 
+EffectKind stutter()
+{
+    const auto length = [](int value) {
+        constexpr std::array lengths{"1/16", "1/8", "1/4", "1/3", "1/2", "2/3", "3/4", "1", "1.5", "2", "4"};
+        static_assert(lengths.size() == stutterLengths.size());
+        const auto index = static_cast<size_t>(value);
+        return juce::String{lengths[index]} + (stutterLengths[index] > 1 ? " steps" : " step");
+    };
+    const auto every = [](int value) {
+        const int period = stutterPeriods[static_cast<size_t>(value)];
+        return period == 0 ? juce::String{"Off"} : steps(period);
+    };
+    EffectKind result{
+        "Stutter",
+        Stutter{},
+        {
+            {{setting<&Stutter::length>("length", "Length", "How much sound each repeat plays, in steps", length)},
+             {{"reverse", "Reverse", "Reverse", "Play each repeat backwards."}}},
+            {{setting<&Stutter::every>("every", "Every", "Repeat at the end of each interval, or only with Hold", every)},
+             {{"hold", "Hold", "Hold", "Keep repeating until you switch Hold off or stop the song."}}},
+            {{setting<&Stutter::chance>("chance", "Chance", "How often an interval ends with repeats", percent)},
+             {{"chop", "Chop", "Chop", "Cut the end of each repeat short to leave a gap."}}},
+            {{setting<&Stutter::pitch>("pitch", "Pitch", "How many semitones each repeat goes up or down",
+                                       [](int value) { return (value > 0 ? "+" : "") + juce::String(value) + " st"; })}},
+            {{setting<&Stutter::fade>("fade", "Fade", "Below zero the repeats get quieter, above it they get louder",
+                                      signedPercent)}},
+            {{setting<&Stutter::slowDown>("slow_down", "Slow down", "How much the repeats slow and drop in pitch",
+                                          percent)}},
+        },
+        "Tracks go through this effect"};
+    result.width = frySwitchWidth;
+    result.pedal = frySwitch;
+    return result;
+}
+
 EffectKind ringMod()
 {
     auto hertz = frequency<&RingMod::frequency>("frequency_hz", "Frequency", "How far to shift each tone in hertz");
@@ -1225,7 +1261,8 @@ const std::vector<EffectKind>& effectKinds()
 {
     static const std::vector<EffectKind> kinds{delay(),    reverb(),  filter(), eq(),         compressor(),
                                                tubeDrive(), amp(),    fuzz(),   crusher(),    distortion(),
-                                               pumper(),   gate(),    tremolo(), ringMod(), chorus(), speakerPedal(), maximizer()};
+                                               pumper(),   gate(),    tremolo(), ringMod(), chorus(), speakerPedal(),
+                                               stutter(), maximizer()};
     return kinds;
 }
 

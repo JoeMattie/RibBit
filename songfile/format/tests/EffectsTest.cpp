@@ -1098,6 +1098,32 @@ TEST_CASE("a setting that a file lacks is as in a new crusher, and the report na
     check("\"on\": false,", {}, [](Crusher& crusher) { crusher.isOn = true; });
 }
 
+TEST_CASE("Vinyl and its automation require version 33")
+{
+    Song song = opened(test::sampleSong()).song;
+    const auto original = textOfSong(song);
+    CHECK(has(original, numbered(2) + ","));
+    SUBCASE("Master") { song.masterEffects[1] = Vinyl{}; }
+    SUBCASE("strip") { song.trackGroups[2].effects[1] = Vinyl{}; }
+    SUBCASE("automation alone")
+    {
+        song.patterns.front().automation[{0, 0}].changes =
+            {{"effect.1.vinyl.stop", "on"}, {"master.effect.2.vinyl.year", 1990.0}};
+    }
+    const auto text = textOfSong(song);
+    CHECK(has(text, numbered(33) + ","));
+    CHECK(opened(text).song == song);
+}
+
+TEST_CASE("Vinyl survives a version 33 file with Stop engaged")
+{
+    const std::string text = test::songWithVinyl();
+    const OpenedSong song = opened(text);
+    CHECK_FALSE(song.report.keepOriginal());
+    CHECK(rowMixOf(song.song.effects[7]) == 65);
+    CHECK(withoutAppVersion(textOfSong(song.song)) == withoutAppVersion(text));
+}
+
 TEST_CASE("a song with a distortion opens, and is written back as it is")
 {
     const std::string text = test::songWithDistortion();
@@ -2410,7 +2436,7 @@ TEST_CASE("stutter settings round trip on every rack in v33")
     CHECK(opened(text).song == song);
 }
 
-TEST_CASE("a mixed v33 song keeps four distinct effects and their automation names")
+TEST_CASE("a mixed v33 song keeps six distinct effects and their automation names")
 {
     Song song = opened(test::sampleSong()).song;
     song.masterEffects[0] = Pumper{.customCurve = doublePumperCurve()};
@@ -2421,13 +2447,16 @@ TEST_CASE("a mixed v33 song keeps four distinct effects and their automation nam
     song.effects[1] = Chorus{.warm = true};
     song.effects[2] = TinySpeaker{.speaker = TinySpeaker::Speaker::toy};
     song.effects[3] = Stutter{.pitch = StutterPitch{7}, .chop = true};
+    song.effects[4] = Flanger{.feedback = FlangerFeedback{-35}, .throughZero = true};
+    song.effects[5] = Vinyl{.year = VinylYear{1950}, .noise = VinylNoise{12}};
     auto& notes = song.patterns[0].automation;
     const auto previousNotes = notes;
     notes[{0, 1}].changes = {{"effect.1.ring_mod.wave", 41.0}, {"effect.2.chorus.depth", 65.0},
-        {"effect.3.tiny_speaker.noise", 12.0}, {"effect.4.stutter.hold", "on"}};
+        {"effect.3.tiny_speaker.noise", 12.0}, {"effect.4.stutter.hold", "on"},
+        {"effect.5.flanger.feedback", -42.0}, {"effect.6.vinyl.stop", "on"}};
     const auto text = textOfSong(song);
     CHECK(has(text, numbered(33) + ","));
-    for (const std::string kind : {"ring_mod", "chorus", "tiny_speaker", "stutter"})
+    for (const std::string kind : {"ring_mod", "chorus", "tiny_speaker", "stutter", "flanger", "vinyl"})
         CHECK(has(text, "\"kind\": \"" + kind + "\""));
     auto loaded = opened(text);
     CHECK(loaded.report.repairs.empty());

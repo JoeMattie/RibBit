@@ -164,6 +164,14 @@ TEST_CASE("a file has the same samples as playback when automation notes change 
             {"master.effect.2.tiny_speaker.noise", 70.0}, {"master.effect.2.tiny_speaker.volume", -4.7}});
         song.patterns[0].automation[{2, 6}].glide = true;
     }
+    SUBCASE("and Vinyl with Stop")
+    {
+        song.masterEffects[1] = Vinyl{};
+        change(song, {2, 0}, {{"master.effect.2.vinyl.year", 1920.0}, {"master.effect.2.vinyl.stop", "off"}});
+        change(song, {2, 1}, {{"master.effect.2.vinyl.stop", "on"}});
+        change(song, {2, 7}, {{"master.effect.2.vinyl.year", 1990.0}, {"master.effect.2.vinyl.stop", "off"}});
+        song.patterns[0].automation[{2, 7}].glide = true;
+    }
     SUBCASE("and settings of distortions")
     {
         song.effects[2] = Distortion{};
