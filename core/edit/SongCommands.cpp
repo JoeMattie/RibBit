@@ -367,6 +367,8 @@ Command chooseEffectPreset(int place, Effect settings, Identity preset)
                 const Effect before = std::exchange(effect, settings);
                 if (Sidechain* sidechain = sidechainOf(effect))
                     *sidechain = *sidechainOf(before);
+                if (EffectMix* mix = stripMixOf(effect))
+                    *mix = *stripMixOf(before);
                 song.effectPresets.value.at(place) = preset;
                 return switchTo(isSwitchedOn(before), effect);
             }};

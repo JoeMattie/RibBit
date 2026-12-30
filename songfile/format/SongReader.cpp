@@ -566,7 +566,7 @@ TrackFilter SongReader::readFilter(const std::string& part, JsonValue source)
         return filter;
     FieldReader fields(source,
         {"type", "cutoff", "resonance", "gain", "slope", "wobble", "shape", "sync", "speed_steps", "speed_hz", "follow",
-            "sidechain"});
+            "sidechain", "mix"});
     filter.type = readChoice(fields, "type", {Type::low, Type::band, Type::high}, filter.type);
     filter.cutoff = fields.bounded("cutoff", filter.cutoff);
     filter.resonance = fields.bounded("resonance", filter.resonance);
@@ -589,6 +589,8 @@ TrackFilter SongReader::readFilter(const std::string& part, JsonValue source)
         filter.follow = fields.bounded("follow", filter.follow);
     if (fields.has("sidechain"))
         filter.sidechain = fields.bounded("sidechain", filter.sidechain);
+    if (fields.has("mix"))
+        filter.mix = fields.bounded("mix", filter.mix);
     notes.add(part, fields);
     return filter;
 }
@@ -625,7 +627,7 @@ Eq SongReader::readEq(const std::string& part, JsonValue source)
     Eq eq;
     if (!source.exists())
         return eq;
-    FieldReader fields(source, {"bands"});
+    FieldReader fields(source, {"bands", "mix"});
     if (const JsonValue list = fields.list("bands"); list.exists()) {
         if (list.members().size() != eq.bands.size())
             fields.markRepaired("bands");
@@ -637,6 +639,8 @@ Eq SongReader::readEq(const std::string& part, JsonValue source)
             ++number;
         }
     }
+    if (fields.has("mix"))
+        eq.mix = fields.bounded("mix", eq.mix);
     notes.add(part, fields);
     return eq;
 }
@@ -671,10 +675,12 @@ TubeDrive SongReader::readTubeDrive(const std::string& part, JsonValue source)
     TubeDrive drive;
     if (!source.exists())
         return drive;
-    FieldReader fields(source, {"drive", "tone", "volume"});
+    FieldReader fields(source, {"drive", "tone", "volume", "mix"});
     drive.drive = fields.bounded("drive", drive.drive);
     drive.tone = fields.bounded("tone", drive.tone);
     drive.volume = readParts(fields, "volume", drive.volume, 2);
+    if (fields.has("mix"))
+        drive.mix = fields.bounded("mix", drive.mix);
     notes.add(part, fields);
     return drive;
 }
@@ -686,7 +692,7 @@ Pumper SongReader::readPumper(const std::string& part, JsonValue source)
         return pumper;
     FieldReader fields(source,
         {"sync", "speed_steps", "speed_hz", "depth", "attack", "hold", "release", "shape", "shift", "sidechain",
-            "bass_only"});
+            "bass_only", "mix"});
     pumper.sync = fields.flag("sync", pumper.sync);
     pumper.steps = readSteps(fields, "speed_steps", pumper.steps);
     pumper.speed = readParts(fields, "speed_hz", pumper.speed, 10);
@@ -702,6 +708,8 @@ Pumper SongReader::readPumper(const std::string& part, JsonValue source)
             ? fields.nearest("bass_only", PumperBass::lowest, PumperBass::highest)
             : std::nullopt)
         pumper.bassOnly = PumperBass{*hertz};
+    if (fields.has("mix"))
+        pumper.mix = fields.bounded("mix", pumper.mix);
     notes.add(part, fields);
     return pumper;
 }
@@ -711,7 +719,7 @@ Gate SongReader::readGate(const std::string& part, JsonValue source)
     Gate gate;
     if (!source.exists())
         return gate;
-    FieldReader fields(source, {"threshold", "attack_ms", "hold_ms", "release_ms", "range", "sidechain"});
+    FieldReader fields(source, {"threshold", "attack_ms", "hold_ms", "release_ms", "range", "sidechain", "mix"});
     gate.threshold = fields.bounded("threshold", gate.threshold);
     gate.attack = fields.bounded("attack_ms", gate.attack);
     gate.hold = fields.bounded("hold_ms", gate.hold);
@@ -720,6 +728,8 @@ Gate SongReader::readGate(const std::string& part, JsonValue source)
         gate.range = fields.bounded("range", gate.range);
     if (fields.has("sidechain"))
         gate.sidechain = fields.bounded("sidechain", gate.sidechain);
+    if (fields.has("mix"))
+        gate.mix = fields.bounded("mix", gate.mix);
     notes.add(part, fields);
     return gate;
 }
@@ -729,13 +739,15 @@ Tremolo SongReader::readTremolo(const std::string& part, JsonValue source)
     Tremolo tremolo;
     if (!source.exists())
         return tremolo;
-    FieldReader fields(source, {"sync", "speed_steps", "speed_hz", "depth", "shape", "stereo"});
+    FieldReader fields(source, {"sync", "speed_steps", "speed_hz", "depth", "shape", "stereo", "mix"});
     tremolo.sync = fields.flag("sync", tremolo.sync);
     tremolo.steps = readSteps(fields, "speed_steps", tremolo.steps);
     tremolo.speed = readParts(fields, "speed_hz", tremolo.speed, 10);
     tremolo.depth = fields.bounded("depth", tremolo.depth);
     tremolo.shape = fields.bounded("shape", tremolo.shape);
     tremolo.stereo = fields.bounded("stereo", tremolo.stereo);
+    if (fields.has("mix"))
+        tremolo.mix = fields.bounded("mix", tremolo.mix);
     notes.add(part, fields);
     return tremolo;
 }
@@ -746,7 +758,7 @@ Amp SongReader::readAmp(const std::string& part, JsonValue source)
     Amp amp;
     if (!source.exists())
         return amp;
-    FieldReader fields(source, {"gain", "bass", "mid", "treble", "volume", "sweet_spot", "model"});
+    FieldReader fields(source, {"gain", "bass", "mid", "treble", "volume", "sweet_spot", "model", "mix"});
     amp.gain = fields.bounded("gain", amp.gain);
     amp.bass = fields.bounded("bass", amp.bass);
     amp.mid = fields.bounded("mid", amp.mid);
@@ -759,6 +771,8 @@ Amp SongReader::readAmp(const std::string& part, JsonValue source)
             {Model::britishCrunch, Model::acoustic, Model::metal, Model::bass, Model::tinyRadio,
                 Model::americanClean, Model::americanTweed, Model::britishChime},
             amp.model);
+    if (fields.has("mix"))
+        amp.mix = fields.bounded("mix", amp.mix);
     notes.add(part, fields);
     return amp;
 }
@@ -768,11 +782,13 @@ Fuzz SongReader::readFuzz(const std::string& part, JsonValue source)
     Fuzz fuzz;
     if (!source.exists())
         return fuzz;
-    FieldReader fields(source, {"drive", "fuzz", "tone", "volume"});
+    FieldReader fields(source, {"drive", "fuzz", "tone", "volume", "mix"});
     fuzz.drive = fields.bounded("drive", fuzz.drive);
     fuzz.fuzz = fields.bounded("fuzz", fuzz.fuzz);
     fuzz.tone = fields.bounded("tone", fuzz.tone);
     fuzz.volume = readParts(fields, "volume", fuzz.volume, 2);
+    if (fields.has("mix"))
+        fuzz.mix = fields.bounded("mix", fuzz.mix);
     notes.add(part, fields);
     return fuzz;
 }
@@ -782,7 +798,7 @@ Crusher SongReader::readCrusher(const std::string& part, JsonValue source)
     Crusher crusher;
     if (!source.exists())
         return crusher;
-    FieldReader fields(source, {"bits", "rate_hz", "jitter", "tone", "clean_bass", "volume"});
+    FieldReader fields(source, {"bits", "rate_hz", "jitter", "tone", "clean_bass", "volume", "mix"});
     crusher.bits = fields.bounded("bits", crusher.bits);
     crusher.rate = fields.bounded("rate_hz", crusher.rate);
     crusher.jitter = fields.bounded("jitter", crusher.jitter);
@@ -792,6 +808,8 @@ Crusher SongReader::readCrusher(const std::string& part, JsonValue source)
             : std::nullopt)
         crusher.cleanBass = CrusherBass{*hertz};
     crusher.volume = readParts(fields, "volume", crusher.volume, 2);
+    if (fields.has("mix"))
+        crusher.mix = fields.bounded("mix", crusher.mix);
     notes.add(part, fields);
     return crusher;
 }
@@ -801,13 +819,15 @@ Distortion SongReader::readDistortion(const std::string& part, JsonValue source)
     Distortion distortion;
     if (!source.exists())
         return distortion;
-    FieldReader fields(source, {"gain", "bass", "treble", "scoop", "sweet_spot", "volume"});
+    FieldReader fields(source, {"gain", "bass", "treble", "scoop", "sweet_spot", "volume", "mix"});
     distortion.gain = fields.bounded("gain", distortion.gain);
     distortion.bass = fields.bounded("bass", distortion.bass);
     distortion.treble = fields.bounded("treble", distortion.treble);
     distortion.scoop = fields.bounded("scoop", distortion.scoop);
     distortion.sweetSpot = fields.bounded("sweet_spot", distortion.sweetSpot);
     distortion.volume = readParts(fields, "volume", distortion.volume, 2);
+    if (fields.has("mix"))
+        distortion.mix = fields.bounded("mix", distortion.mix);
     notes.add(part, fields);
     return distortion;
 }

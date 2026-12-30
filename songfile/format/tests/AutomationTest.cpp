@@ -259,6 +259,8 @@ TEST_CASE("a song whose notes change sends or effects gets the number of that, s
             wanted = distortionVersion;
         if (control.kind == "maximizer")
             wanted = maximizerVersion;
+        if (control.setting == "mix" && control.kind != "compressor")
+            wanted = effectMixVersion;
         CHECK(numberOf(name, control.stored(control.highest)) == wanted);
         name.replace(name.find('8'), 1, "4");
         CHECK(numberOf("master." + name, control.stored(control.highest))
@@ -655,4 +657,16 @@ TEST_CASE("a song with automation can always be saved, whatever its values are")
     CHECK(kept.at("master.volume") == ControlValue(33.0));
     CHECK(kept.at("later") == ControlValue(UnknownValue{"0.5"}));
     CHECK(again.song == finishedSong(song, rules));
+}
+
+TEST_CASE("Mix automation notes with glide on strips and Master round-trip at formatVersion 31")
+{
+    const AutomationNote note{.changes = {{"group.1.effect.1.filter.mix", 25.0}, {"master.effect.2.tube_drive.mix", 60.0}},
+        .glide = true};
+    const Song song = songWith(note);
+    const std::string text = textOf(song);
+    CHECK(text.find("\"formatVersion\": 31,") != std::string::npos);
+    const OpenedSong again = opened(text);
+    CHECK(again.report.repairs.empty());
+    CHECK(automationOf(again.song, 0).at({0, 0}) == note);
 }

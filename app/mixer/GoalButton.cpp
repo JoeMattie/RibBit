@@ -31,8 +31,15 @@ WayToGoal wayTo(const Song& song, int place, const EffectGoal& goal)
 
 juce::String whereItsSoundGoes(const Song& song, int place)
 {
-    if (rackOf(place) != Rack::tracks)
+    if (rackOf(place) != Rack::tracks) {
+        const auto& effect = effectIn(song, place);
+        if (std::holds_alternative<Maximizer>(effect))
+            return "Everything here goes through one after the other. Maximizer has no Mix so peaks cannot pass above "
+                   "Ceiling.";
+        if (std::holds_alternative<Delay>(effect) || std::holds_alternative<Reverb>(effect))
+            return "Everything here goes through one after the other. Use Volume on this pedal to blend it.";
         return "Everything here goes through one after the other.";
+    }
     if (kindOf(effectIn(song, place)) == nullptr)
         return "There is no effect here yet.";
     juce::String now{"The tracks go through it, in order"};

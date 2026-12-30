@@ -74,8 +74,42 @@ auto* sidechainOf(AnyEffect& effect)
         effect);
 }
 
+/// The row Mix of an effect on a 4-track strip or Master. Null for Delay, Reverb, Maximizer, empty places and
+/// Compressor (which has its own Compressor::mix slider).
+template <typename AnyEffect>
+    requires std::is_same_v<std::remove_const_t<AnyEffect>, Effect>
+auto* stripMixOf(AnyEffect& effect)
+{
+    using Found = std::conditional_t<std::is_const_v<AnyEffect>, const EffectMix, EffectMix>;
+    return std::visit(
+        [](auto& kind) -> Found* {
+            if constexpr (requires { kind.mix; }) {
+                if constexpr (std::is_same_v<std::remove_cvref_t<decltype(kind.mix)>, EffectMix>)
+                    return &kind.mix;
+            }
+            return nullptr;
+        },
+        effect);
+}
+
+/// Whether this effect gets an active Mix control in the row above the shelf on a 4-track strip or Master.
+inline bool hasRowMix(const Effect& effect)
+{
+    return stripMixOf(effect) != nullptr || std::holds_alternative<Compressor>(effect);
+}
+
+/// The Mix shown in the row box on a 4-track strip or Master, from 0 to 100. Empty for excluded effects and empty places.
+inline std::optional<int> rowMixOf(const Effect& effect)
+{
+    if (const EffectMix* mix = stripMixOf(effect))
+        return mix->value();
+    if (const auto* compressor = std::get_if<Compressor>(&effect))
+        return compressor->mix.value();
+    return std::nullopt;
+}
+
 /// The settings that a preset of it has. A preset is always on. It does not say which track the effect listens to,
-/// because the same track plays something else in the next song.
+/// because the same track plays something else in the next song, nor the row Mix of non-Compressor effects.
 inline Effect settingsOfPreset(Effect effect)
 {
     std::visit(
@@ -86,6 +120,8 @@ inline Effect settingsOfPreset(Effect effect)
         effect);
     if (Sidechain* sidechain = sidechainOf(effect))
         *sidechain = Sidechain{0};
+    if (EffectMix* mix = stripMixOf(effect))
+        *mix = EffectMix{EffectMix::highest};
     return effect;
 }
 

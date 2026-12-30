@@ -657,3 +657,27 @@ TEST_CASE("the echo of a short hit on the last step is in the file, and an exact
 
     CHECK(static_cast<std::int64_t>(framesFrom(SongEnd::stopAtLastStep).size()) == songFrames(song, 48000));
 }
+
+TEST_CASE("live playback and export match sample-for-sample with strip and Master Mix and automation glides")
+{
+    Song song = heldNoteSong(100.0);
+    song.trackGroups[0].effects[0] = TrackFilter{.type = TrackFilter::Type::high, .cutoff = Cutoff{1800},
+        .mix = EffectMix{50}};
+    song.trackGroups[0].effects[1] = Crusher{.bits = CrusherBits{8}, .rate = CrusherRate{12000}, .mix = EffectMix{40}};
+    song.masterEffects[0] = TubeDrive{.drive = TubeDriveAmount{60}, .mix = EffectMix{50}};
+    song.masterEffects[1] = Compressor{.threshold = CompressorThreshold{-24}, .mix = CompressorMix{50}};
+    song.patterns[0].automation[{0, 0}] = {.changes = {{"group.1.effect.1.filter.mix", 10.0},
+                                               {"master.effect.1.tube_drive.mix", 20.0}}};
+    song.patterns[0].automation[{0, 2}] = {.changes = {{"group.1.effect.1.filter.mix", 90.0},
+                                               {"master.effect.1.tube_drive.mix", 80.0}},
+        .glide = true};
+    checkEndMatchesPlayback(song, 48000);
+
+    // 0% Mix on strip and Master matches a song with no effects at all.
+    Song bypass = heldNoteSong(100.0);
+    const std::vector<float> clean = renderedLeft(bypass, 48000);
+    bypass.trackGroups[0].effects[0] = TrackFilter{.type = TrackFilter::Type::high, .cutoff = Cutoff{1800},
+        .mix = EffectMix{0}};
+    bypass.masterEffects[0] = TubeDrive{.drive = TubeDriveAmount{80}, .mix = EffectMix{0}};
+    CHECK(renderedLeft(bypass, 48000) == clean);
+}

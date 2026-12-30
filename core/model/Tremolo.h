@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/model/StepLength.h"
+#include "core/model/Values.h"
 #include "core/support/Bounded.h"
 
 namespace iconsequence {
@@ -30,6 +31,7 @@ struct Tremolo {
     TremoloShape shape{0};
     TremoloStereo stereo{30};
     bool isOn = true;
+    EffectMix mix{100};
 
     friend bool operator==(const Tremolo&, const Tremolo&) = default;
 };

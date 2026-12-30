@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/model/Values.h"
 #include "core/support/Bounded.h"
 
 namespace iconsequence {
@@ -25,6 +26,7 @@ struct Distortion {
     DistortionSweetSpot sweetSpot{525}; ///< Centre frequency of Scoop, in hertz.
     DistortionVolume volume{0};         ///< Output loudness, in halves of a decibel.
     bool isOn = true;
+    EffectMix mix{100};
 
     friend bool operator==(const Distortion&, const Distortion&) = default;
 };

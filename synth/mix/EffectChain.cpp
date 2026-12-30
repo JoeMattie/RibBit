@@ -67,9 +67,11 @@ int EffectChain::framesLateAfter(const HeardEffect& effect) const
 {
     if (std::holds_alternative<HeardMaximizer>(effect))
         return MaximizerEffect::delayFrames(sampleRate);
+    if (!isSwitchedOn(effect) || stripMixOf(effect).now <= 0)
+        return 0;
     if (std::holds_alternative<HeardCrusher>(effect))
-        return isSwitchedOn(effect) ? static_cast<int>(Crushers::framesLate) : 0;
-    return goesHigher(effect) && isSwitchedOn(effect) ? HigherRate::framesLate : 0;
+        return static_cast<int>(Crushers::framesLate);
+    return goesHigher(effect) ? HigherRate::framesLate : 0;
 }
 
 void EffectChain::letThrough(StereoBlock sound,
@@ -87,7 +89,8 @@ void EffectChain::letThrough(StereoBlock sound,
         Place& place = places[number];
         isQuiet = isQuiet && place.endsGoingIn.isEmpty();
         place.endsGoingIn.addTo(sound);
-        place.passage.follow(wanted[number], allOfFirstTrack(), stepFrames);
+        const HeardValue mix = shareOf(stripMixOf(wanted[number]));
+        place.passage.follow(wanted[number], firstTrackAmount(mix), stepFrames);
         if (isFirstBlock)
             place.passage.arriveDistortion();
         if (startsAfresh)
@@ -100,7 +103,7 @@ void EffectChain::letThrough(StereoBlock sound,
             onScreen.compressors != nullptr && squashes(wanted[number]) && isSwitchedOn(wanted[number]);
         const bool showsDoors = onScreen.gates != nullptr && isGateOn(wanted[number]);
         if (onScreen.loudnessIn != nullptr) {
-            const float loudest = showsLoudnessIn(wanted[number]) ? sound.loudest() / zeroDecibels : 0;
+            const float loudest = showsLoudnessIn(wanted[number]) ? mix.now * sound.loudest() / zeroDecibels : 0;
             onScreen.loudnessIn->show(onScreenNumber, loudest, loudest);
         }
         // One that is switched off rings out, but its picture shows that it is off.

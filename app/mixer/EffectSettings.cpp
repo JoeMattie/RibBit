@@ -442,6 +442,9 @@ juce::String ratioText(int halves)
 
 EffectKind compressor()
 {
+    const EffectButton autoGain{
+        "auto_gain", "Auto Gain", "Auto Gain",
+        "On, adds fixed makeup gain from Threshold and Ratio before Mix. Manual Gain stays active as trim on top."};
     EffectKind kind{
         "Compressor",
         Compressor{},
@@ -459,7 +462,8 @@ EffectKind compressor()
                 "How long it takes to get quieter. A longer one keeps the beginning of each sound")}},
             {{duration<&Compressor::release>("release_ms", "Release",
                                              "How long it takes to come back after a loud sound")}},
-            {{setting<&Compressor::gain>("gain", "Gain", "Makes everything that goes through louder again", gainText)}},
+            {{setting<&Compressor::gain>("gain", "Gain", "Makes everything that goes through louder again", gainText)},
+             {autoGain}},
             {{setting<&Compressor::mix>("mix", "Mix",
                                         "How much of the squashed sound you hear. The rest is the sound as it came "
                                         "in. The radar shows how much gets quieter as if Mix were at 100%",
@@ -468,6 +472,10 @@ EffectKind compressor()
                 "sidechain", "Sidechain",
                 "The track that pushes the sound down, also while muted",
                 trackOrOff)}},
+            {{frequencyOrOff<&Compressor::bassCut>(
+                "bass_cut", "Bass cut",
+                "Only what the compressor listens to loses tones below this, while the bass itself passes untouched. "
+                "Off, it listens to all")}},
         },
         "Tracks go through this effect together"};
     kind.width = sharkCompressorWidth;

@@ -39,6 +39,17 @@ ControlName ofEffect(int place, const EffectControl& control)
     return ControlName::ofEffect(place, control.kind, control.setting);
 }
 
+std::optional<ControlName> mixControlAt(const Song& song, int place)
+{
+    if (rackOf(place) == Rack::tracks)
+        return std::nullopt;
+    const auto& effect = effectIn(song, place);
+    if (!hasRowMix(effect))
+        return std::nullopt;
+    const auto* control = mixer::controlOf(effect, "mix");
+    return control != nullptr ? std::optional{ofEffect(place, *control)} : std::nullopt;
+}
+
 const EffectControl& freezeControl()
 {
     static const auto& control = *mixer::controlOf(Reverb{}, "freeze");
@@ -149,6 +160,7 @@ MixerPanel::MixerPanel(AppContext& contextToUse, mixer::ShelfPositions& position
     effectBar.onPreset = [this] { showPresets(!presets.isVisible()); };
     effectBar.goalButton().beforeChoice = [this] { showSong(); };
     effectBar.goalButton().onChoose = [this](int place, const auto& goal) { chooseWay(place, goal); };
+    connectMixBox();
     effectBar.onStepPreset = [this](int direction) { stepPreset(direction); };
     addChildComponent(presets);
     presets.onChange = [this] { presetHasChanged(); };
@@ -344,6 +356,8 @@ void MixerPanel::showPreset()
                                            .canStep = !openEffect.presets().in(folderForArrows()).empty(),
                                            .canSave = openEffect.canSave(),
                                            .isListOpen = presets.isVisible()});
+    effectBar.showMix(context.workspace.songOnControls(), openEffect.place());
+    showMixInNote();
 }
 
 /// The name that somebody is typing was not meant for another effect or preset.
@@ -525,6 +539,8 @@ void MixerPanel::openLargeView(int place)
         view = kind->makeLargeView(context);
         for (const auto& each : view->boxes())
             connectSetting(place, each);
+        for (const auto& each : view->buttons())
+            connectButton(place, each);
         connect(*view, place);
     }
     if (board.hasFocusAtPlaces())
@@ -737,6 +753,47 @@ void MixerPanel::connect(mixer::SliderBox& box, const ControlName& name,
     box.rightClick.action = [this, name] { return context.workspace.takeOutOfNote(name); };
 }
 
+void MixerPanel::connectMixBox()
+{
+    auto& box = effectBar.mixBox();
+    const auto controlNow = [this] { return mixControlAt(context.editor.song(), openEffect.place()); };
+    box.onChange = [this, &box, controlNow](int mix) {
+        if (const auto name = controlNow())
+            move(box, *name, ControlValue{static_cast<double>(mix)});
+    };
+    box.onStay = [this, &box, controlNow](int mix) {
+        if (const auto name = controlNow())
+            if (context.workspace.isArmed() && !context.workspace.valueInNote(*name))
+                box.onChange(mix);
+    };
+    box.keepStill = [this, controlNow]() -> HeardControls::Token {
+        const auto name = controlNow();
+        return name ? context.workspace.keepStill(*name) : nullptr;
+    };
+    box.ownMix = [this] {
+        return rowMixOf(effectIn(context.workspace.songWithNote(), openEffect.place())).value_or(EffectMix::highest);
+    };
+    box.onType = [this, controlNow](int mix) {
+        if (const auto name = controlNow()) {
+            if (!context.workspace.moveControl(*name, ControlValue{static_cast<double>(mix)}))
+                showSong();
+            else
+                showEffects();
+        }
+    };
+    box.onTakeOutOfNote = [this, controlNow] {
+        if (const auto name = controlNow())
+            context.workspace.takeOutOfNote(*name, this);
+    };
+    box.onRightClick = [this, controlNow] {
+        const auto name = controlNow();
+        return name && context.workspace.takeOutOfNote(*name);
+    };
+    box.onGrab = [this] { grab(); };
+    box.beforeMove = [this] { showSong(); };
+    box.onLetGo = [this] { letGo(); };
+}
+
 void MixerPanel::move(const juce::Component& slider, const ControlName& name, const ControlValue& value)
 {
     beginOrGoOn(slider);
@@ -746,6 +803,8 @@ void MixerPanel::move(const juce::Component& slider, const ControlName& name, co
     showOnShelf(mixer::EffectShelf::ChangedBy::hand);
     if (!isDone)
         showSong(); // Or the slider would stay where the hand has it, and say so again with each movement.
+    else if (name.setting == "mix")
+        showEffects(); // Keeps Shark Bite's pedal Mix and the row Mix box synced on the same frame.
 }
 
 /// For which effects there are.
@@ -995,6 +1054,7 @@ void MixerPanel::showEffects()
         cards[place]->explainWith(mixer::whatTracksDoIn(song, place));
     for (int place = 0; place < cards.size(); ++place)
         cards[place]->show(asInHand(cards[place]->points(), shownAt(place)));
+    effectBar.showMix(song, openEffect.place());
     if (!open)
         return;
     if (const Effect effect = shownAt(open->place); mixer::kindOf(effect) == &open->kind)
@@ -1019,6 +1079,7 @@ void MixerPanel::showSong()
     const bool isOtherSong = shownSong != song.identity.value;
     if (std::exchange(shownArmings, armings) != armings || isOtherSong) {
         board.forgetInput();
+        effectBar.forgetInput();
         for (auto* card : cards)
             card->forgetInput();
         if (open)
@@ -1440,8 +1501,18 @@ void MixerPanel::showWhatIsInNote()
     };
     if (std::ranges::any_of(heldAtPoint, goesElsewhere))
         pointsInHand->forgetInput();
-    if (open)
+    if (open) {
+        showButtons(open->place, open->view.buttons());
         open->view.showWhatIsInNote();
+    }
+    showMixInNote();
+}
+
+void MixerPanel::showMixInNote()
+{
+    const auto name = mixControlAt(context.editor.song(), openEffect.place());
+    effectBar.mixBox().showInNote(name && context.workspace.valueInNote(*name).has_value(),
+                                  name ? context.workspace.noteFor(*name) : std::nullopt);
 }
 
 void MixerPanel::resized()

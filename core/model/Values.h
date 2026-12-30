@@ -25,6 +25,9 @@ using Shuffle = Bounded<struct ShuffleTag, 0, 100>;
 /// How much of the sound gets through, in percent. At 50 the sound is half as strong.
 using Volume = Bounded<struct VolumeTag, 0, 100>;
 
+/// How much of the effected sound is heard, in percent. The rest is the dry sound as it came in.
+using EffectMix = Bounded<struct EffectMixTag, 0, 100>;
+
 /// How long after a sound its echo comes. A step here is always a plain one, without shuffle.
 using EchoSteps = StepLength;
 

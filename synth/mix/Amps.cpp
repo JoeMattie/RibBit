@@ -115,23 +115,32 @@ void Amps::letThrough(Stretch& stretch, std::span<const AmpPair> knobs, const Am
         const auto most = static_cast<std::size_t>(end - knobs.subspan(start).begin());
         std::array<Lanes, mostFrames> room;
         const std::size_t frames = rests.listen(std::span(stretch.sounds).subspan(start, most),
-            std::span(stretch.amounts).subspan(start, most), room, rates.framesOfRest, [&](std::size_t lane) {
+            std::span(stretch.inside).subspan(start, most), room, rates.framesOfRest, [&](std::size_t lane) {
+                cleanRate.forget(lane);
                 for (Amplifier& amplifier : amplifiers)
                     amplifier.startAnew(lane, first);
             });
         const std::span<const Lanes> heard = std::span(room).first(frames);
+        std::array<Lanes, mostFrames> roomClean;
+        const std::span<Lanes> cleanLate = std::span(roomClean).first(frames);
+        cleanRate.letThrough(heard, cleanLate, rates.momentsInFrame, [](std::span<Lanes>) {});
         std::array<Lanes, mostFrames> roomThrough;
         const std::span<Lanes> through = std::span(roomThrough).first(frames);
         play(heard, through, knobs.subspan(start, frames), rates);
 
         const Lanes awake = rests.awake(rates.framesOfRest);
         for (std::size_t frame = 0; frame < frames; ++frame) {
+            const Lanes before = stretch.sounds[start + frame];
+            const Lanes inside = stretch.inside[start + frame];
             const Lanes amount = stretch.amounts[start + frame];
-            const Lanes clean = heard[frame];
+            const Lanes clean = cleanLate[frame];
             const Lanes amped = through[frame];
             Lanes result;
-            for (std::size_t lane = 0; lane < laneCount; ++lane)
-                result[lane] = (1 - amount[lane]) * clean[lane] + amount[lane] * awake[lane] * amped[lane];
+            for (std::size_t lane = 0; lane < laneCount; ++lane) {
+                const float late = (1 - amount[lane]) * clean[lane] + amount[lane] * awake[lane] * amped[lane];
+                const float mixed = (1 - inside[lane]) * heard[frame][lane] + inside[lane] * late;
+                result[lane] = inside[lane] != 0 ? mixed : before[lane];
+            }
             stretch.sounds[start + frame] = result;
         }
         if (stretch.loudest != nullptr)

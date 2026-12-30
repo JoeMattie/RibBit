@@ -84,6 +84,7 @@ EffectBar::EffectBar(PanelHost& panels, const NamesInList& namesOfPresets)
     for (auto* button : std::initializer_list<juce::Button*>{&previous, &name, &next, &goal, &previousPreset,
                                                              &preset, &nextPreset, &save, &saveAs})
         addAndMakeVisible(button);
+    addChildComponent(mix);
     addAndMakeVisible(hotkeys);
     addChildComponent(lineForPreset);
     addChildComponent(lineForFolder);
@@ -157,8 +158,12 @@ void EffectBar::showLine()
 {
     lineForFolder.setVisible(namesFolder);
     lineForPreset.setVisible(namesPreset && !namesFolder);
+    if (isNaming())
+        mix.forgetInput();
+    goal.setVisible(!isNaming() && !showsMix);
+    mix.setVisible(!isNaming() && showsMix);
     for (auto* button :
-         std::initializer_list<juce::Button*>{&goal, &previousPreset, &preset, &nextPreset, &save, &saveAs})
+         std::initializer_list<juce::Button*>{&previousPreset, &preset, &nextPreset, &save, &saveAs})
         button->setVisible(!isNaming());
     hotkeys.setVisible(!isNaming());
     resized();
@@ -171,6 +176,14 @@ void EffectBar::show(const Song& song, const State& state)
     name.show(place, effect);
     goal.show(song, place);
     allow(goal, goal.hasChoice());
+    const bool wantsMix = rackOf(place) != Rack::tracks && hasRowMix(effect);
+    if (std::exchange(showsMix, wantsMix) != wantsMix) {
+        if (!showsMix && mix.hasKeyboardFocus(true))
+            name.grabKeyboardFocus();
+        else if (showsMix && goal.hasKeyboardFocus(false))
+            mix.grabKeyboardFocus();
+        showLine();
+    }
     before = nextInRack(place, -1);
     after = nextInRack(place, 1);
     allow(previous, before.has_value());
@@ -182,6 +195,11 @@ void EffectBar::show(const Song& song, const State& state)
     allow(save, state.canSave);
     for (auto* arrow : {&previousPreset, &nextPreset})
         allow(*arrow, state.canStep);
+}
+
+void EffectBar::showMix(const Song& song, int place)
+{
+    mix.show(song, place);
 }
 
 // JUCE takes the keyboard from a button that goes gray and gives it to nobody.
@@ -206,9 +224,11 @@ void EffectBar::resized()
     place(next, look::size::touchTarget);
     for (auto* line : {&lineForPreset, &lineForFolder}) // They need that of the hotkeys as well.
         line->setBounds(area.withTrimmedLeft(look::size::gap));
-    goal.setBounds(getLocalBounds()
-                        .withX(leftOfPreset - KeysField::width - GoalButton::width)
-                        .withWidth(GoalButton::width));
+    const auto boxBounds = getLocalBounds()
+                               .withX(leftOfPreset - KeysField::width - GoalButton::width)
+                               .withWidth(GoalButton::width);
+    goal.setBounds(boxBounds);
+    mix.setBounds(boxBounds);
     hotkeys.setBounds(getLocalBounds().withX(leftOfPreset - KeysField::width).withWidth(KeysField::width));
     area = getLocalBounds().withTrimmedLeft(leftOfPreset);
     place(previousPreset, look::size::touchTarget);

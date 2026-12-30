@@ -118,7 +118,7 @@ bool usesEffectWays(const Song& song)
             song.effectGoals, [](const EffectGoal& goal) { return std::holds_alternative<ToGroup>(goal); });
 }
 
-int versionFor(const Effect& effect)
+int versionOfKind(const Effect& effect)
 {
     if (const auto* delay = std::get_if<Delay>(&effect)) {
         const int ofDuck = delay->duck == Delay{}.duck ? effectsVersion : duckVersion;
@@ -186,6 +186,13 @@ int versionFor(const Effect& effect)
     return effectsVersion;
 }
 
+int versionFor(const Effect& effect)
+{
+    const int base = versionOfKind(effect);
+    const EffectMix* mix = stripMixOf(effect);
+    return mix != nullptr && *mix != EffectMix{EffectMix::highest} ? std::max(base, effectMixVersion) : base;
+}
+
 /// All other songs say nothing about it, so their files stay as they always were.
 bool knowsKeptSounds(const Song& song)
 {
@@ -221,6 +228,7 @@ private:
     void writeEffects(std::span<const Effect> effects, const GoalsInFile& goals = {});
     void writeKind(std::string_view kind, bool isOn);
     void writeDuck(DuckAmount duck);
+    void writeMix(EffectMix mix);
     void writeEffect(const NoEffect&) {}
     void writeEffect(const Delay& delay);
     void writeEffect(const Reverb& reverb);
@@ -456,6 +464,12 @@ void FileWriter::writeDuck(DuckAmount duck)
         whole("duck", duck.value());
 }
 
+void FileWriter::writeMix(EffectMix mix)
+{
+    if (mix != EffectMix{EffectMix::highest}) // Older apps do not know the field.
+        whole("mix", mix.value());
+}
+
 void FileWriter::writeEffect(const Delay& delay)
 {
     writeKind("delay", delay.isOn);
@@ -512,6 +526,7 @@ void FileWriter::writeEffect(const TrackFilter& filter)
         whole("follow", filter.follow.value());
     if (filter.sidechain != TrackFilter{}.sidechain)
         whole("sidechain", filter.sidechain.value());
+    writeMix(filter.mix);
     json.endObject();
 }
 
@@ -583,6 +598,7 @@ void FileWriter::writeEffect(const Eq& eq)
         json.endObject();
     }
     json.endList();
+    writeMix(eq.mix);
     json.endObject();
 }
 
@@ -595,6 +611,7 @@ void FileWriter::writeEffect(const TubeDrive& drive)
     whole("tone", drive.tone.value());
     json.name("volume");
     json.number(drive.volume.value() / 2.0);
+    writeMix(drive.mix);
     json.endObject();
 }
 
@@ -617,6 +634,7 @@ void FileWriter::writeEffect(const Pumper& pumper)
         whole("sidechain", pumper.sidechain.value());
     if (pumper.bassOnly)
         whole("bass_only", pumper.bassOnly->value());
+    writeMix(pumper.mix);
     json.endObject();
 }
 
@@ -633,6 +651,7 @@ void FileWriter::writeEffect(const Gate& gate)
         whole("range", gate.range.value());
     if (gate.sidechain != Gate{}.sidechain)
         whole("sidechain", gate.sidechain.value());
+    writeMix(gate.mix);
     json.endObject();
 }
 
@@ -648,6 +667,7 @@ void FileWriter::writeEffect(const Tremolo& tremolo)
     whole("depth", tremolo.depth.value());
     whole("shape", tremolo.shape.value());
     whole("stereo", tremolo.stereo.value());
+    writeMix(tremolo.mix);
     json.endObject();
 }
 
@@ -666,6 +686,7 @@ void FileWriter::writeEffect(const Amp& amp)
         whole("sweet_spot", amp.sweetSpot.value());
     if (amp.model != Amp{}.model)
         text("model", nameInFile(amp.model));
+    writeMix(amp.mix);
     json.endObject();
 }
 
@@ -679,6 +700,7 @@ void FileWriter::writeEffect(const Fuzz& fuzz)
     whole("tone", fuzz.tone.value());
     json.name("volume");
     json.number(fuzz.volume.value() / 2.0);
+    writeMix(fuzz.mix);
     json.endObject();
 }
 
@@ -695,6 +717,7 @@ void FileWriter::writeEffect(const Crusher& crusher)
         whole("clean_bass", crusher.cleanBass->value());
     json.name("volume");
     json.number(crusher.volume.value() / 2.0);
+    writeMix(crusher.mix);
     json.endObject();
 }
 
@@ -710,6 +733,7 @@ void FileWriter::writeEffect(const Distortion& distortion)
     whole("sweet_spot", distortion.sweetSpot.value());
     json.name("volume");
     json.number(distortion.volume.value() / 2.0);
+    writeMix(distortion.mix);
     json.endObject();
 }
 

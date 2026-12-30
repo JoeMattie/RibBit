@@ -161,3 +161,27 @@ TEST_CASE("nothing clicks when a maximizer comes to four tracks that sound, or g
     groups.left.erase(groups.left.begin(), groups.left.begin() + lateBefore + 1);
     CHECK(steepest(groups.left) < 1.1f * steepest(plain.left));
 }
+
+TEST_CASE("a 4-track strip effect honors row Mix at 0%, 50%, and 100% with zero allocations")
+{
+    Groups dry;
+    dry.play({TrackFilter{.isOn = false}}, {}, 20);
+    for (const int mix : {0, 50, 100}) {
+        CAPTURE(mix);
+        const GroupPlaces effects{TrackFilter{.type = TrackFilter::Type::high, .cutoff = Cutoff{2000},
+            .mix = EffectMix{mix}}};
+        Groups groups;
+        groups.play(effects, {}, 20);
+        const Sound expectedFirst = expectedOf(effects, 0, 20, 0);
+        float furthest = 0;
+        for (int frame = 0; frame < groups.frames(); ++frame) {
+            float others = 0;
+            for (std::size_t group = 1; group < 4; ++group)
+                others += toneOf(group, frame);
+            furthest = std::max(furthest, std::abs(groups.left[frame] - others - expectedFirst[frame]));
+        }
+        CHECK(furthest < 2 * rounding);
+        if (mix == 0)
+            CHECK(groups.left == dry.left);
+    }
+}

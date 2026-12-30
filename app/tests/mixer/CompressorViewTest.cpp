@@ -396,6 +396,64 @@ TEST_CASE("Mix and Sidechain stand beside the sound, change the song like the pe
     }
 }
 
+TEST_CASE("Bass cut, Gain and Auto Gain stand beside the sound, sync with the pedal, and undo in one step")
+{
+    CompressorRig rig;
+    rig.open();
+    const auto compressor = [&] { return std::get<Compressor>(rig.app.editor.song().effects[3]); };
+    auto& bassCut = test::find<mixer::SliderBox>(*rig.picture(), "Bass cut");
+    auto& gain = test::find<mixer::SliderBox>(*rig.picture(), "Gain");
+    auto& autoGain = test::find<mixer::RackButton>(*rig.picture(), "Auto Gain");
+    auto& pedalBassCut = rig.setting(4, "Bass cut", "Compressor");
+    auto& pedalGain = rig.setting(4, "Gain", "Compressor");
+    auto& pedalAutoGain = rig.button("FX 4 Compressor Auto Gain");
+
+    for (const juce::Component* control : std::initializer_list<const juce::Component*>{&bassCut, &gain, &autoGain}) {
+        CHECK(rig.picture()->getLocalBounds().contains(control->getBounds()));
+        CHECK_FALSE(control->getBounds().intersects(rig.picture()->plot()));
+        CHECK_FALSE(control->getBounds().intersects(rig.picture()->bar()));
+    }
+    CHECK(gain.getRight() < autoGain.getX());
+    CHECK(gain.getY() == autoGain.getY());
+    CHECK(gain.getHeight() == autoGain.getHeight());
+    CHECK(bassCut.getBottom() < gain.getY());
+    CHECK_FALSE(bassCut.getBounds().intersects(gain.getBounds()));
+
+    // Bass cut drags from Off to 500 Hz, syncs with the pedal, and undoes in one step.
+    CHECK(bassCut.amount() == 0);
+    FaderMouse{bassCut}.drag(-300);
+    rig.deliverChanges();
+    CHECK(compressor().bassCut == std::optional{CompressorBassCut{500}});
+    CHECK(pedalBassCut.amount() == bassCut.amount());
+    rig.app.workspace.undo();
+    rig.deliverChanges();
+    CHECK_FALSE(compressor().bassCut.has_value());
+    CHECK(bassCut.amount() == 0);
+
+    // Auto Gain toggles beside Gain, syncs with the pedal, keeps manual Gain active as trim, and undoes.
+    CHECK_FALSE(autoGain.getToggleState());
+    autoGain.onClick();
+    rig.deliverChanges();
+    CHECK(compressor().autoGain);
+    CHECK(autoGain.getToggleState());
+    CHECK(pedalAutoGain.getToggleState());
+    CHECK(gain.isEnabled());
+    FaderMouse{gain}.turnWheel(2);
+    rig.deliverChanges();
+    CHECK(compressor().gain == CompressorGain{2});
+    CHECK(pedalGain.amount() == 2);
+    CHECK(compressor().autoGain);
+    rig.app.workspace.undo();
+    rig.deliverChanges();
+    CHECK(compressor().gain == CompressorGain{0});
+    CHECK(compressor().autoGain);
+    rig.app.workspace.undo();
+    rig.deliverChanges();
+    CHECK_FALSE(compressor().autoGain);
+    CHECK_FALSE(autoGain.getToggleState());
+    CHECK_FALSE(pedalAutoGain.getToggleState());
+}
+
 TEST_CASE("the line goes into an armed automation note, and its name gets the purple edge")
 {
     CompressorRig rig;
@@ -506,9 +564,15 @@ TEST_CASE("the words of the picture of a compressor have room beside each other"
         CHECK(picture.plot().getX() + widthOf(label, widest) + 12 <= threeSecondsAgo - widthOf(label, "3 s ago") / 2);
     }
     const auto& sidechain = test::find<mixer::SliderBox>(picture, "Sidechain");
+    const auto& bassCut = test::find<mixer::SliderBox>(picture, "Bass cut");
+    const auto& gain = test::find<mixer::SliderBox>(picture, "Gain");
+    const auto& autoGain = test::find<mixer::RackButton>(picture, "Auto Gain");
     CHECK(widthOf(label, "Squashed") + 4 <= picture.getWidth() - sidechain.getRight());
     CHECK(widthOf(number, minus + "36.0 dB") <= picture.getWidth() - sidechain.getRight());
     CHECK(widthOf(label, "Sidechain") + 6 + widthOf(number, "Track 16") <= sidechain.getWidth() - 12);
+    CHECK(widthOf(label, "Bass cut") + 6 + widthOf(number, "500 Hz") <= bassCut.getWidth() - 12);
+    CHECK(widthOf(label, "Gain") + 6 + widthOf(number, minus + "18.0 dB") <= gain.getWidth() - 12);
+    CHECK(widthOf(label, autoGain.getButtonText()) + 8 <= autoGain.getWidth());
     const int insideLabel = picture.threshold().labelArea().getWidth() - 16;
     CHECK(widthOf(label, "Threshold") + 6 + widthOf(number, threshold().text(-36)) <= insideLabel);
 }
@@ -561,6 +625,41 @@ TEST_CASE("the sound runs by while the song plays, and only while the large view
         rig.panel.reset();
         CHECK_FALSE(rig.watchedPlace().has_value());
     }
+}
+
+TEST_CASE("the large view waveform shows the post-Bass-cut detector signal so the Threshold line matches what triggers")
+{
+    CompressorRig rig;
+    // Pure low sine (~65 Hz, C2) triggers heavily with Bass cut Off, and drops below threshold with Bass cut at 500 Hz.
+    Song song = rig.app.editor.song();
+    song.instruments[0].controls["waveform"] = std::string{"sine"};
+    song.effects[3] = Compressor{.threshold = CompressorThreshold{-20}, .ratio = CompressorRatio{16}};
+    for (int step = 0; step < stepCount; ++step)
+        slotIn(song, 0, {0, step}) = test::noteWith(36);
+    song.tracks[0].sends[3] = Volume{100};
+    REQUIRE(rig.app.workspace.openSong(song).ok());
+    rig.deliverChanges();
+
+    const auto squashed = [&] { return countOf(look::fixed::squashed, drawn(*rig.picture()), rig.picture()->plot()); };
+    const auto letItPlay = [&] {
+        for (int round = 0; round < 8; ++round) {
+            rig.run(4800);
+            test::letTimeGoBy(100);
+        }
+    };
+    rig.app.workspace.togglePlay();
+    rig.open();
+    letItPlay();
+    const int squashedOff = squashed();
+    CHECK(squashedOff > 500);
+
+    // Turn Bass cut to 500 Hz and re-open so only the post-Bass-cut detector waveform fills the plot.
+    rig.set(4, Compressor{
+                   .threshold = CompressorThreshold{-20}, .ratio = CompressorRatio{16}, .bassCut = CompressorBassCut{500}});
+    rig.open();
+    rig.open();
+    letItPlay();
+    CHECK(squashed() < squashedOff / 10);
 }
 
 TEST_CASE("after a press on the line or beside it, the arrow keys move the threshold, and nothing else")

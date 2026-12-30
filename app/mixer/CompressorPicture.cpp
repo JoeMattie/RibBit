@@ -6,8 +6,8 @@ namespace iconsequence::mixer {
 
 namespace {
 constexpr int roomForDecibels = 34, roomForTimes = 17;
-constexpr int barWidth = 56, besideBar = 12, aboveBar = 19;
-constexpr int boxWidthInPicture = 132, boxHeight = 32, betweenBoxes = 6;
+constexpr int barWidth = 52, besideBar = 10, aboveBar = 19;
+constexpr int boxWidthInPicture = 148, boxHeight = 32, betweenBoxes = 6, betweenInRow = 4, autoGainWidth = 42;
 constexpr float mostInBar = 24; // In decibels.
 constexpr int wordHeight = 16;
 
@@ -27,17 +27,32 @@ const EffectSetting& ofCompressor(std::string_view id)
     return std::ranges::find(rows, id, idOf)->settings.front();
 }
 
+const EffectButton& autoGainOfCompressor()
+{
+    const auto& rows = kindOf(Compressor{})->rows;
+    const auto found = std::ranges::find_if(rows, [](const EffectRow& row) { return !row.buttons.empty(); });
+    return found->buttons.front();
+}
+
 // Screen readers have the slider in the rack.
 std::unique_ptr<SliderBox> boxFor(const EffectSetting& setting)
 {
-    const int usual = setting.read(Compressor{});
-    const SliderBox::Range range{setting.lowest, setting.highest, usual, setting.perNotch};
+    const int usual = setting.afterDoubleClick.value_or(setting.read(Compressor{}));
+    const SliderBox::Range range{setting.lowest, setting.highest, usual, setting.perNotch, setting.skew};
     auto box = std::make_unique<SliderBox>(setting.name, range, setting.text);
     box->setAccessible(false);
     box->setTitle(setting.name);
     box->explain(juce::String(setting.explanation) + ".\nDrag to change. Double-click to return to " +
                  setting.text(usual) + ".");
     return box;
+}
+
+std::unique_ptr<RackButton> buttonFor(const EffectButton& button, const juce::String& label)
+{
+    auto control = std::make_unique<RackButton>(label, button.explanation, button.choice.has_value());
+    control->setAccessible(false);
+    control->setTitle(button.name);
+    return control;
 }
 } // namespace
 
@@ -54,12 +69,17 @@ CompressorPicture::CompressorPicture(const SquashHistory& historyToShow)
     : history(historyToShow),
       line(ofCompressor("threshold")),
       mix(boxFor(ofCompressor("mix"))),
-      sidechain(boxFor(ofCompressor("sidechain")))
+      sidechain(boxFor(ofCompressor("sidechain"))),
+      bassCut(boxFor(ofCompressor("bass_cut"))),
+      gain(boxFor(ofCompressor("gain"))),
+      autoGain(buttonFor(autoGainOfCompressor(), "Auto"))
 {
     setTitle("Sound in the compressor");
     setOpaque(true);
     for (const auto& each : boxes())
         addAndMakeVisible(each.box);
+    for (const auto& each : buttons())
+        addAndMakeVisible(each.button);
 }
 
 std::vector<BoxOfSetting> CompressorPicture::boxes()
@@ -67,7 +87,14 @@ std::vector<BoxOfSetting> CompressorPicture::boxes()
     const auto& kind = *kindOf(Compressor{});
     return {{line, kind, ofCompressor("threshold")},
             {*mix, kind, ofCompressor("mix")},
-            {*sidechain, kind, ofCompressor("sidechain")}};
+            {*sidechain, kind, ofCompressor("sidechain")},
+            {*bassCut, kind, ofCompressor("bass_cut")},
+            {*gain, kind, ofCompressor("gain")}};
+}
+
+std::vector<ButtonOfSetting> CompressorPicture::buttons()
+{
+    return {{*autoGain, autoGainOfCompressor()}};
 }
 
 void CompressorPicture::show(const Compressor& compressor)
@@ -76,6 +103,12 @@ void CompressorPicture::show(const Compressor& compressor)
     line.setAlpha(compressor.isOn ? 1.0f : 0.5f);
     mix->showAmount(compressor.mix.value());
     sidechain->showAmount(compressor.sidechain.value());
+    const auto& cut = ofCompressor("bass_cut");
+    bassCut->showAmount(cut.read(compressor));
+    if (cut.exactText != nullptr)
+        bassCut->showExactly(cut.exactText(compressor));
+    gain->showAmount(compressor.gain.value());
+    autoGain->setToggleState(compressor.autoGain, juce::dontSendNotification);
 }
 
 void CompressorPicture::soundMoved()
@@ -100,10 +133,14 @@ void CompressorPicture::resized()
 {
     line.setBounds(plot());
     juce::Rectangle place{plot().getRight() + besideBar, 0, boxWidthInPicture, boxHeight};
-    for (auto* box : {mix.get(), sidechain.get()}) {
+    for (auto* box : {mix.get(), sidechain.get(), bassCut.get()}) {
         box->setBounds(place);
         place.translate(0, boxHeight + betweenBoxes);
     }
+    auto gainRow = place;
+    autoGain->setBounds(gainRow.removeFromRight(autoGainWidth));
+    gainRow.removeFromRight(betweenInRow);
+    gain->setBounds(gainRow);
 }
 
 void CompressorPicture::mouseWheelMove(const juce::MouseEvent& event, const juce::MouseWheelDetails& wheel)

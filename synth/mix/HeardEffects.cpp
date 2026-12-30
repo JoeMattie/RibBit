@@ -95,6 +95,7 @@ constexpr std::array<void (*)(HeardEffect&, HeardValue), effectControlCount> wri
     write<&HeardFilter::sync>,
     write<&HeardFilter::follow>,
     write<&HeardFilter::sidechain>,
+    write<&HeardFilter::mix>,
     write<&HeardEq::isOn>,
     writeToBand<0, &HeardEqBand::type>,
     writeToBand<0, &HeardEqBand::frequency>,
@@ -136,6 +137,7 @@ constexpr std::array<void (*)(HeardEffect&, HeardValue), effectControlCount> wri
     writeToBand<4, &HeardEqBand::shift, 100>,
     writeToBand<4, &HeardEqBand::part>,
     writeToBand<4, &HeardEqBand::threshold>,
+    write<&HeardEq::mix>,
     write<&HeardCompressor::isOn>,
     write<&HeardCompressor::threshold>,
     write<&HeardCompressor::ratio, 2>,
@@ -150,6 +152,7 @@ constexpr std::array<void (*)(HeardEffect&, HeardValue), effectControlCount> wri
     write<&HeardTubeDrive::drive>,
     write<&HeardTubeDrive::tone>,
     write<&HeardTubeDrive::volume, 2>,
+    write<&HeardTubeDrive::mix>,
     write<&HeardPumper::isOn>,
     write<&HeardPumper::depth>,
     write<&HeardPumper::steps>,
@@ -162,6 +165,7 @@ constexpr std::array<void (*)(HeardEffect&, HeardValue), effectControlCount> wri
     write<&HeardPumper::shift>,
     write<&HeardPumper::sidechain>,
     write<&HeardPumper::bassOnly>,
+    write<&HeardPumper::mix>,
     write<&HeardGate::isOn>,
     write<&HeardGate::threshold>,
     write<&HeardGate::attack>,
@@ -169,6 +173,7 @@ constexpr std::array<void (*)(HeardEffect&, HeardValue), effectControlCount> wri
     write<&HeardGate::release>,
     write<&HeardGate::range>,
     write<&HeardGate::sidechain>,
+    write<&HeardGate::mix>,
     write<&HeardTremolo::isOn>,
     write<&HeardTremolo::steps>,
     write<&HeardTremolo::speed, 10>,
@@ -176,6 +181,7 @@ constexpr std::array<void (*)(HeardEffect&, HeardValue), effectControlCount> wri
     write<&HeardTremolo::depth>,
     write<&HeardTremolo::shape>,
     write<&HeardTremolo::stereo>,
+    write<&HeardTremolo::mix>,
     write<&HeardAmp::isOn>,
     write<&HeardAmp::model>,
     write<&HeardAmp::gain>,
@@ -184,11 +190,13 @@ constexpr std::array<void (*)(HeardEffect&, HeardValue), effectControlCount> wri
     write<&HeardAmp::sweetSpot>,
     write<&HeardAmp::treble>,
     write<&HeardAmp::volume, 2>,
+    write<&HeardAmp::mix>,
     write<&HeardFuzz::isOn>,
     write<&HeardFuzz::drive>,
     write<&HeardFuzz::fuzz>,
     write<&HeardFuzz::tone>,
     write<&HeardFuzz::volume, 2>,
+    write<&HeardFuzz::mix>,
     write<&HeardCrusher::isOn>,
     write<&HeardCrusher::bits>,
     write<&HeardCrusher::rate>,
@@ -196,6 +204,7 @@ constexpr std::array<void (*)(HeardEffect&, HeardValue), effectControlCount> wri
     write<&HeardCrusher::tone>,
     write<&HeardCrusher::cleanBass>,
     write<&HeardCrusher::volume, 2>,
+    write<&HeardCrusher::mix>,
     write<&HeardDistortion::isOn>,
     write<&HeardDistortion::gain>,
     write<&HeardDistortion::bass>,
@@ -203,6 +212,7 @@ constexpr std::array<void (*)(HeardEffect&, HeardValue), effectControlCount> wri
     write<&HeardDistortion::scoop>,
     write<&HeardDistortion::sweetSpot>,
     write<&HeardDistortion::volume, 2>,
+    write<&HeardDistortion::mix>,
     write<&HeardMaximizer::isOn>,
     write<&HeardMaximizer::loudness, 2>,
     write<&HeardMaximizer::ceiling, 2>,
@@ -287,12 +297,13 @@ HeardFilter asHeard(const TrackFilter& filter)
         .speed = {static_cast<float>(filter.speed.value()) / 100},
         .follow = valueOf(filter.follow),
         .sidechain = filter.sidechain,
-        .isOn = filter.isOn};
+        .isOn = filter.isOn,
+        .mix = valueOf(filter.mix)};
 }
 
 HeardEq asHeard(const Eq& eq)
 {
-    HeardEq heard{.bands = {}, .isOn = eq.isOn};
+    HeardEq heard{.bands = {}, .isOn = eq.isOn, .mix = valueOf(eq.mix)};
     std::ranges::transform(eq.bands, heard.bands.begin(), [](const EqBand& band) {
         return HeardEqBand{.type = band.type,
             .frequency = valueOf(band.frequency),
@@ -325,7 +336,8 @@ HeardTubeDrive asHeard(const TubeDrive& drive)
     return {.drive = valueOf(drive.drive),
         .tone = valueOf(drive.tone),
         .volume = halvesOf(drive.volume),
-        .isOn = drive.isOn};
+        .isOn = drive.isOn,
+        .mix = valueOf(drive.mix)};
 }
 
 HeardPumper asHeard(const Pumper& pumper)
@@ -341,7 +353,8 @@ HeardPumper asHeard(const Pumper& pumper)
         .shift = valueOf(pumper.shift),
         .sidechain = pumper.sidechain,
         .bassOnly = pumper.bassOnly ? valueOf(*pumper.bassOnly) : HeardValue{0},
-        .isOn = pumper.isOn};
+        .isOn = pumper.isOn,
+        .mix = valueOf(pumper.mix)};
 }
 
 HeardAmp asHeard(const Amp& amp)
@@ -353,7 +366,8 @@ HeardAmp asHeard(const Amp& amp)
         .volume = halvesOf(amp.volume),
         .sweetSpot = valueOf(amp.sweetSpot),
         .model = amp.model,
-        .isOn = amp.isOn};
+        .isOn = amp.isOn,
+        .mix = valueOf(amp.mix)};
 }
 
 HeardFuzz asHeard(const Fuzz& fuzz)
@@ -362,7 +376,8 @@ HeardFuzz asHeard(const Fuzz& fuzz)
         .fuzz = valueOf(fuzz.fuzz),
         .tone = valueOf(fuzz.tone),
         .volume = halvesOf(fuzz.volume),
-        .isOn = fuzz.isOn};
+        .isOn = fuzz.isOn,
+        .mix = valueOf(fuzz.mix)};
 }
 
 HeardCrusher asHeard(const Crusher& crusher)
@@ -373,7 +388,8 @@ HeardCrusher asHeard(const Crusher& crusher)
         .tone = valueOf(crusher.tone),
         .cleanBass = crusher.cleanBass ? valueOf(*crusher.cleanBass) : HeardValue{0},
         .volume = halvesOf(crusher.volume),
-        .isOn = crusher.isOn};
+        .isOn = crusher.isOn,
+        .mix = valueOf(crusher.mix)};
 }
 
 HeardDistortion asHeard(const Distortion& distortion)
@@ -384,7 +400,8 @@ HeardDistortion asHeard(const Distortion& distortion)
         .scoop = valueOf(distortion.scoop),
         .sweetSpot = valueOf(distortion.sweetSpot),
         .volume = halvesOf(distortion.volume),
-        .isOn = distortion.isOn};
+        .isOn = distortion.isOn,
+        .mix = valueOf(distortion.mix)};
 }
 
 HeardMaximizer asHeard(const Maximizer& maximizer)
@@ -403,7 +420,8 @@ HeardGate asHeard(const Gate& gate)
         .release = valueOf(gate.release),
         .range = valueOf(gate.range),
         .sidechain = gate.sidechain,
-        .isOn = gate.isOn};
+        .isOn = gate.isOn,
+        .mix = valueOf(gate.mix)};
 }
 
 HeardTremolo asHeard(const Tremolo& tremolo)
@@ -414,7 +432,8 @@ HeardTremolo asHeard(const Tremolo& tremolo)
         .depth = valueOf(tremolo.depth),
         .shape = valueOf(tremolo.shape),
         .stereo = valueOf(tremolo.stereo),
-        .isOn = tremolo.isOn};
+        .isOn = tremolo.isOn,
+        .mix = valueOf(tremolo.mix)};
 }
 
 void takeWaysIn(HeardRack& rack, const HeardRack& from)
