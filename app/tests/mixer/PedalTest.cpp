@@ -152,7 +152,7 @@ const std::vector<Effect> withSliders{Delay{},       Reverb{},      Reverb{.gapS
                                       Fuzz{},        Crusher{},     Distortion{},
                                       Distortion{.sync = false},    Gate{},
                                       Eq{},          Maximizer{},   Tremolo{},
-                                      Tremolo{.sync = false}};
+                                      Tremolo{.sync = false}, Chorus{},       Chorus{.sync = true}};
 const std::vector<Effect> onPedals = [] {
     auto all = withSliders;
     all.push_back(Pumper{});
@@ -3530,6 +3530,63 @@ TEST_CASE("Final Bell II keeps its marquee still during playback with less movem
     rig.app.workspace.togglePlay();
     rig.playOn(8);
     CHECK(areAlike(rig.picture(marquee), resting));
+}
+
+TEST_CASE("4xAA keeps its grille still during playback with less movement")
+{
+    REQUIRE(mixer::kindOf(TinySpeaker{}) != nullptr);
+    PlayingRig rig;
+    rig.putKicks(4);
+    rig.panel->showsLessMovement = [] { return true; };
+    rig.set(TinySpeaker{});
+    CHECK(rig.card().getWidth() == 560);
+    const juce::Rectangle<int> grille{28, 16, 120, 60};
+    const auto resting = rig.picture(grille);
+    rig.app.workspace.togglePlay();
+    rig.playOn(8);
+    CHECK(areAlike(rig.picture(grille), resting));
+}
+
+TEST_CASE("Fry Switch live Hold lights with less movement, leaves Undo alone and releases on Stop")
+{
+    REQUIRE(mixer::kindOf(Stutter{}) != nullptr);
+    PlayingRig rig;
+    rig.putKicks(4);
+    rig.panel->showsLessMovement = [] { return true; };
+    rig.set(Stutter{});
+    CHECK(rig.card().getWidth() == 556);
+    auto& hold = test::find(*rig.panel, "FX 1 Stutter Hold");
+    rig.app.workspace.togglePlay();
+    rig.playOn(4);
+    const auto song = rig.app.editor.song();
+    const auto step = rig.app.editor.undoStepNumber();
+    hold.onClick();
+    rig.playOn(3);
+    CHECK(hold.getToggleState());
+    CHECK(rig.app.editor.song() == song);
+    CHECK(rig.app.editor.undoStepNumber() == step);
+    const juce::Rectangle<int> face{0, 0, 556, 150};
+    const auto held = rig.picture(face);
+    rig.playOn(4);
+    CHECK(areAlike(held, rig.picture(face)));
+    rig.app.workspace.togglePlay();
+    rig.playOn(3);
+    CHECK_FALSE(hold.getToggleState());
+}
+
+TEST_CASE("Couch Co-Op keeps its six caps and keys still with less movement")
+{
+    PlayingRig rig;
+    REQUIRE(mixer::kindOf(Chorus{}) != nullptr);
+    rig.putKicks(4);
+    rig.set(Chorus{.sync = true, .warm = true});
+    REQUIRE(rig.card().getWidth() == 580);
+    rig.panel->showsLessMovement = [] { return true; };
+    const auto area = rig.card().getLocalBounds();
+    const auto before = rig.picture(area);
+    rig.app.workspace.togglePlay();
+    rig.playOn(10);
+    CHECK(areAlike(rig.picture(area), before));
 }
 
 TEST_CASE("Astro-Matic keeps its nameplate still during playback with less movement")

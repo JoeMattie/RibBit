@@ -60,6 +60,7 @@ std::vector<Effect> oneOfEach()
             .stereo = FlangerStereo{80},
             .mix = FlangerMix{45},
             .throughZero = true},
+        Vinyl{.year = VinylYear{1950}},
         Maximizer{.loudness = MaximizerLoudness{17}},
     };
 }

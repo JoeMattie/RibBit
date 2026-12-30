@@ -337,6 +337,44 @@ Presets presetsOf(const Flanger& usual)
     };
 }
 
+Presets presetsOf(const TinySpeaker& usual)
+{
+    using Speaker = TinySpeaker::Speaker;
+    return {
+        {"Pocket Radio", "A small radio with fresh batteries", usual},
+        {"Telephone Call", "Thin out a voice and bring the words forward",
+         TinySpeaker{.speaker = Speaker::phone, .size{43}, .dirt{12}}},
+        {"Plastic Toy", "A bright rattle for drums and short notes",
+         TinySpeaker{.speaker = Speaker::toy, .size{28}, .dirt{58}, .volume{-30}}},
+        {"Late Night TV", "A larger box with a little background hiss",
+         TinySpeaker{.speaker = Speaker::oldTv, .size{80}, .dirt{18}, .noise{16}}},
+        {"Street Megaphone", "Push a voice through a loud, gritty horn",
+         TinySpeaker{.speaker = Speaker::megaphone, .size{60}, .dirt{75}, .volume{-40}}},
+        {"Dying Batteries", "Let held notes sag and cut out as they fade",
+         TinySpeaker{.size{65}, .dirt{38}, .battery{6}, .noise{10}, .volume{60}}},
+        {"Broken Handheld", "A tiny speaker with heavy breakup and crackling static",
+         TinySpeaker{.speaker = Speaker::toy, .size{20}, .dirt{92}, .battery{22}, .noise{70}, .volume{40}}},
+    };
+}
+
+Presets presetsOf(const Stutter& usual)
+{
+    return {
+        {"Classic Fill", "Repeat half a step at the end of every 16 steps", usual},
+        {"Fast Glitch", "A quick roll of eighth-step repeats every eight steps",
+         Stutter{.length = StutterLength{1}, .every = StutterEvery{3}}},
+        {"Reverse Chop", "Play each slice backwards with a gap before the next",
+         Stutter{.length = StutterLength{5}, .reverse = true, .chop = true}},
+        {"Rising Stutter", "Climb two semitones with each repeat and swell",
+         Stutter{.length = StutterLength{2}, .pitch = StutterPitch{2}, .fade = StutterFade{50}}},
+        {"Tape Drag", "Slow the repeats to a crawl as they fade out",
+         Stutter{.length = StutterLength{7}, .fade = StutterFade{-60}, .slowDown = StutterSlow{95}}},
+        {"Random Spark", "Give every four steps a one-in-four chance of a short burst",
+         Stutter{.length = StutterLength{2}, .every = StutterEvery{2}, .chance = StutterChance{25}, .chop = true}},
+        {"Manual Hold", "Repeat only when you or an automation note switch Hold on", Stutter{.every = StutterEvery{0}}},
+    };
+}
+
 Presets presetsOf(const RingMod& usual)
 {
     using Direction = RingMod::Direction;
@@ -355,6 +393,27 @@ Presets presetsOf(const RingMod& usual)
         {"Subtle Shimmer", "Blend in a quiet second tone that drifts above the first",
          RingMod{.frequency = RingModFrequency{10}, .direction = Direction::up, .wobble = RingModWobble{12},
                  .speed = RingModSpeed{25}, .mix = RingModMix{18}}},
+    };
+}
+
+Presets presetsOf(const Chorus& usual)
+{
+    return {
+        {"Classic", "Three gently moving voices around the original sound", usual},
+        {"Warm 80s", "Two soft voices with a little more pitch movement",
+         Chorus{.speed = ChorusSpeed{85}, .depth = ChorusDepth{55}, .voices = ChorusVoices{2}, .warm = true}},
+        {"Wide Ensemble", "Eight voices across the full stereo field",
+         Chorus{.speed = ChorusSpeed{40}, .voices = ChorusVoices{8}, .stereo = ChorusStereo{100}, .mix = ChorusMix{65}}},
+        {"Clean Sub", "A wide top with the bass held steady in the centre",
+         Chorus{.depth = ChorusDepth{35}, .voices = ChorusVoices{4}, .cleanBass = ChorusBass{150}}},
+        {"Vibrato", "One voice bends in pitch with no original sound underneath",
+         Chorus{.speed = ChorusSpeed{450}, .depth = ChorusDepth{12}, .voices = ChorusVoices{1},
+                .stereo = ChorusStereo{0}, .mix = ChorusMix{100}}},
+        {"Slow Drift", "One slow sweep every eight beats",
+         Chorus{.sync = true, .steps = ChorusSteps{32}, .depth = ChorusDepth{70}, .mix = ChorusMix{40}}},
+        {"Lush Pad", "Six warm voices spread out behind sustained chords",
+         Chorus{.speed = ChorusSpeed{28}, .depth = ChorusDepth{60}, .voices = ChorusVoices{6},
+                .stereo = ChorusStereo{90}, .warm = true, .mix = ChorusMix{55}}},
     };
 }
 

@@ -187,7 +187,7 @@ TEST_CASE("each slider of each effect goes into an armed note, and Undo takes it
     for (const Effect& effect :
          std::vector<Effect>{Delay{}, Reverb{}, Reverb{.gapSync = true}, TrackFilter{}, TrackFilter{.sync = false},
                              Compressor{}, TubeDrive{}, Amp{}, Fuzz{}, Crusher{}, Distortion{},
-                             Distortion{.sync = false}, Gate{}, Tremolo{}, Tremolo{.sync = false}}) {
+                             Distortion{.sync = false}, Chorus{}, Chorus{.sync = true}, Gate{}, Tremolo{}, Tremolo{.sync = false}}) {
         const auto& kind = *mixer::kindOf(effect);
         for (const auto& row : kind.rows)
             for (const auto& setting : row.settings) {
@@ -815,6 +815,63 @@ TEST_CASE("Final Bell II keys and sliders write the active units into an armed n
                                           {"effect.1.ring_mod.speed_steps", 8.0},
                                           {"effect.1.ring_mod.direction", std::string{"up"}}});
     rig.checkSettingsStay();
+}
+
+TEST_CASE("4xAA records Speaker as a choice and the other five sliders as numbers")
+{
+    REQUIRE(mixer::kindOf(TinySpeaker{}) != nullptr);
+    ArmedMixer rig{TinySpeaker{}};
+    const auto turn = [&](const char* name, int value) {
+        shownOf(rig, 1, name, "Tiny speaker").setValue(value, juce::sendNotificationSync);
+        rig.deliverChanges();
+    };
+    turn("Speaker", 2);
+    turn("Size", 72);
+    turn("Dirt", 85);
+    turn("Battery", 8);
+    turn("Noise", 25);
+    turn("Volume", -47);
+    CHECK(rig.changes() == ControlChanges{{"effect.1.tiny_speaker.speaker", std::string{"toy"}},
+                                          {"effect.1.tiny_speaker.size", 72.0},
+                                          {"effect.1.tiny_speaker.dirt", 85.0},
+                                          {"effect.1.tiny_speaker.battery", 8.0},
+                                          {"effect.1.tiny_speaker.noise", 25.0},
+                                          {"effect.1.tiny_speaker.volume", -4.7}});
+    rig.checkSettingsStay();
+}
+
+TEST_CASE("Fry Switch writes keys including Hold and a pitch change into an armed note")
+{
+    REQUIRE(mixer::kindOf(Stutter{}) != nullptr);
+    ArmedMixer rig{Stutter{}};
+    for (const auto* key : {"Reverse", "Hold", "Chop"}) {
+        auto& button = find(*rig.panel, juce::String{"FX 1 Stutter "} + key);
+        button.onClick();
+        rig.deliverChanges();
+        CHECK(button.getToggleState());
+    }
+    shownOf(rig, 1, "Pitch", "Stutter").setValue(7, juce::sendNotificationSync);
+    rig.deliverChanges();
+    CHECK(rig.changes() == ControlChanges{{"effect.1.stutter.reverse", std::string{"on"}},
+                                          {"effect.1.stutter.hold", std::string{"on"}},
+                                          {"effect.1.stutter.chop", std::string{"on"}},
+                                          {"effect.1.stutter.pitch", 7.0}});
+    rig.checkSettingsStay();
+}
+
+TEST_CASE("Couch Co-Op records Sync and Warm in an armed note and undoes them separately")
+{
+    REQUIRE(mixer::kindOf(Chorus{}) != nullptr);
+    ArmedMixer rig{Chorus{}};
+    click(*rig.panel, "FX 1 Chorus Speed sync");
+    click(*rig.panel, "FX 1 Chorus Warm");
+    rig.deliverChanges();
+    CHECK(rig.changes() == ControlChanges{{"effect.1.chorus.sync", std::string{"on"}},
+                                          {"effect.1.chorus.warm", std::string{"on"}}});
+    rig.checkSettingsStay();
+    rig.app.workspace.undo();
+    rig.deliverChanges();
+    CHECK(rig.changes() == ControlChanges{{"effect.1.chorus.sync", std::string{"on"}}});
 }
 
 TEST_CASE("Astro-Matic keys and sliders write the active units into an armed note")

@@ -179,6 +179,9 @@ TEST_CASE("the changes of an automation note in words")
     CHECK(linesOf({{"effect.7.distortion.volume", -3.5}}) ==
           juce::String::fromUTF8("FX 7 Distortion, Volume = −3.5 dB"));
     CHECK(linesOf({{"master.effect.1.distortion.mix", 60.0}}) == "Master 1 Distortion, Mix = 60%");
+    CHECK(linesOf({{"effect.2.chorus.warm", on}}) == "FX 2 Chorus, Warm = On");
+    CHECK(linesOf({{"effect.2.chorus.speed_hz", 0.05}}) == "FX 2 Chorus, Speed = 0.05 Hz");
+    CHECK(linesOf({{"master.effect.1.chorus.mix", 75.0}}) == "Master 1 Chorus, Mix = 75%");
 
     // A song of a newer version can have these. They are kept, so they are shown.
     CHECK(linesOf({{"instrument.2.wobble", 3.0}}) == "Instrument 2, a control of a newer version = 3");
@@ -200,7 +203,7 @@ TEST_CASE("every setting of an effect that a note can change has words, in the s
             const auto name = place + std::string{control.kind} + "." + std::string{control.setting};
             CAPTURE(name);
             const ControlChanges changes{{name, control.stored(control.highest)}};
-            if (control.kind == "chorus" || control.kind == "tiny_speaker" || control.kind == "stutter") {
+            if (control.kind == "vinyl") {
                 CHECK(linesOf(changes).contains("newer"));
                 continue;
             }
@@ -718,6 +721,28 @@ TEST_CASE("Final Bell II automation names the active frequency and speed modes")
     song.effects[2] = RingMod{.sync = true, .followNotes = true};
     CHECK(line("frequency_hz", 220.0) == "FX 3 Ring mod, Frequency: 220 Hz (only with Follow notes off)");
     CHECK(line("speed_hz", 0.05) == "FX 3 Ring mod, Speed: 0.05 Hz (only with Sync off)");
+}
+
+TEST_CASE("4xAA automation shows the chosen speaker and slider units")
+{
+    Song song;
+    song.effects[1] = TinySpeaker{};
+    CHECK(linesOf({{"effect.2.tiny_speaker.speaker", std::string{"old_tv"}}}, song) == "FX 2 Tiny speaker, Speaker = Old TV");
+    CHECK(linesOf({{"effect.2.tiny_speaker.battery", 15.0}}, song) == "FX 2 Tiny speaker, Battery = 15%");
+    CHECK(linesOf({{"effect.2.tiny_speaker.volume", 2.7}}, song) == "FX 2 Tiny speaker, Volume = +2.7 dB");
+}
+
+TEST_CASE("Fry Switch automation names Hold and shows musical repeat intervals")
+{
+    Song song;
+    song.effects[2] = Stutter{};
+    const auto line = [&](const std::string& key, const ControlValue& value) {
+        return inOneLine(textOf({{"effect.3.stutter." + key, value}}, song).front());
+    };
+    CHECK(line("hold", std::string{"on"}) == "FX 3 Stutter, Hold: On");
+    CHECK(line("length", 0.0) == "FX 3 Stutter, Length: 1/16 step");
+    CHECK(line("every", 6.0) == "FX 3 Stutter, Every: 64 steps");
+    CHECK(line("fade", 20.0) == "FX 3 Stutter, Fade: +20%");
 }
 
 TEST_CASE("Astro-Matic automation shows delay, keys and both Speed units")

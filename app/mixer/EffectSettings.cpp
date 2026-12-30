@@ -11,16 +11,19 @@
 #include "core/model/EffectGoals.h"
 #include "pedals/BoardEq.h"
 #include "pedals/ConsoleFuzz.h"
+#include "pedals/CouchCoOp.h"
 #include "pedals/DinerTremolo.h"
 #include "pedals/EightBitHero.h"
 #include "pedals/AstroMatic.h"
 #include "pedals/FinalBell.h"
+#include "pedals/FrySwitch.h"
 #include "pedals/GlassDelay.h"
 #include "pedals/GrandTouringAmp.h"
 #include "pedals/HotRodDrive.h"
 #include "pedals/OceanReverb.h"
 #include "pedals/RacerMaximizer.h"
 #include "pedals/SharkCompressor.h"
+#include "pedals/Speaker.h"
 #include "pedals/StereoPumper.h"
 #include "pedals/TheBlack.h"
 #include "pedals/ToadFilter.h"
@@ -53,6 +56,13 @@ juce::String percent(int amount)
 juce::String milliseconds(int count)
 {
     return juce::String(count) + " ms";
+}
+
+juce::String signedDecibels(double value)
+{
+    const auto minus = juce::String::charToString(0x2212);
+    const auto sign = value > 0 ? juce::String{"+"} : value < 0 ? minus : juce::String{};
+    return sign + juce::String(std::abs(value), 1) + " dB";
 }
 
 juce::String wholeDecibels(int count)
@@ -796,6 +806,71 @@ EffectKind flanger()
     return result;
 }
 
+EffectKind speakerPedal()
+{
+    const EffectSetting speaker{
+        "speaker", "Speaker", "Choose the type of speaker", 0, 4,
+        [](const Effect& effect) { return static_cast<int>(std::get<TinySpeaker>(effect).speaker); },
+        [](Effect& effect, int value) { std::get<TinySpeaker>(effect).speaker = static_cast<TinySpeaker::Speaker>(value); },
+        [](int value) {
+            constexpr std::array names{"Phone", "Pocket radio", "Toy", "Old TV", "Megaphone"};
+            return value >= 0 && value < static_cast<int>(names.size()) ? juce::String{names[static_cast<size_t>(value)]}
+                                                                      : juce::String{};
+        }};
+    EffectKind result{
+        "Tiny speaker",
+        TinySpeaker{},
+        {
+            {{speaker}},
+            {{setting<&TinySpeaker::size>("size", "Size", "Turn up for a larger box with a lower resonance", percent)}},
+            {{setting<&TinySpeaker::dirt>("dirt", "Dirt", "How much the speaker breaks up on loud sounds", percent)}},
+            {{setting<&TinySpeaker::battery>("battery", "Battery", "Turn down to make fading notes sputter", percent)}},
+            {{setting<&TinySpeaker::noise>("noise", "Noise", "How much hiss and hum the speaker adds", percent)}},
+            {{setting<&TinySpeaker::volume>("volume", "Volume", "How loud the speaker sounds",
+                                            [](int value) { return signedDecibels(value / 10.0); })}},
+        },
+        "Tracks go through this effect"};
+    result.width = tinySpeakerWidth;
+    result.shortName = "Spkr";
+    result.pedal = tinySpeaker;
+    return result;
+}
+
+EffectKind stutter()
+{
+    const auto length = [](int value) {
+        constexpr std::array lengths{"1/16", "1/8", "1/4", "1/3", "1/2", "2/3", "3/4", "1", "1.5", "2", "4"};
+        static_assert(lengths.size() == stutterLengths.size());
+        const auto index = static_cast<size_t>(value);
+        return juce::String{lengths[index]} + (stutterLengths[index] > 1 ? " steps" : " step");
+    };
+    const auto every = [](int value) {
+        const int period = stutterPeriods[static_cast<size_t>(value)];
+        return period == 0 ? juce::String{"Off"} : steps(period);
+    };
+    EffectKind result{
+        "Stutter",
+        Stutter{},
+        {
+            {{setting<&Stutter::length>("length", "Length", "How much sound each repeat plays, in steps", length)},
+             {{"reverse", "Reverse", "Reverse", "Play each repeat backwards."}}},
+            {{setting<&Stutter::every>("every", "Every", "Repeat at the end of each interval, or only with Hold", every)},
+             {{"hold", "Hold", "Hold", "Keep repeating until you switch Hold off or stop the song."}}},
+            {{setting<&Stutter::chance>("chance", "Chance", "How often an interval ends with repeats", percent)},
+             {{"chop", "Chop", "Chop", "Cut the end of each repeat short to leave a gap."}}},
+            {{setting<&Stutter::pitch>("pitch", "Pitch", "How many semitones each repeat goes up or down",
+                                       [](int value) { return (value > 0 ? "+" : "") + juce::String(value) + " st"; })}},
+            {{setting<&Stutter::fade>("fade", "Fade", "Below zero the repeats get quieter, above it they get louder",
+                                      signedPercent)}},
+            {{setting<&Stutter::slowDown>("slow_down", "Slow down", "How much the repeats slow and drop in pitch",
+                                          percent)}},
+        },
+        "Tracks go through this effect"};
+    result.width = frySwitchWidth;
+    result.pedal = frySwitch;
+    return result;
+}
+
 EffectKind ringMod()
 {
     auto hertz = frequency<&RingMod::frequency>("frequency_hz", "Frequency", "How far to shift each tone in hertz");
@@ -842,6 +917,37 @@ EffectKind ringMod()
     result.shortName = "Ring";
     result.pedal = finalBell;
     return result;
+}
+
+EffectKind chorus()
+{
+    auto inSteps = stepLength<&Chorus::steps>(
+        "speed_steps", "Speed", "How long one sweep takes in steps. Four steps are one beat");
+    inSteps.isShown = [](const Effect& effect) { return std::get<Chorus>(effect).sync; };
+    auto inHertz = setting<&Chorus::speed>(
+        "speed_hz", "Speed", "How many sweeps the voices make each second", hundredthsOfHertz);
+    inHertz.isShown = [](const Effect& effect) { return !std::get<Chorus>(effect).sync; };
+    inHertz.skew = 0.35;
+    EffectKind kind{
+        "Chorus",
+        Chorus{},
+        {
+            {{inSteps, inHertz},
+             {{"sync", "Sync", "Speed sync", "On, Speed follows the tempo in steps. Off, it is in hertz."}}},
+            {{setting<&Chorus::depth>("depth", "Depth", "How far each voice bends in pitch", percent)},
+             {{"warm", "Warm", "Warm", "Softens the high notes of the added voices only."}}},
+            {{setting<&Chorus::voices>("voices", "Voices", "From one moving voice to an ensemble of eight",
+                                       [](int count) { return juce::String(count); })}},
+            {{setting<&Chorus::stereo>("stereo", "Stereo", "How far apart the left and right sweeps are", percent)}},
+            {{frequencyOrOff<&Chorus::cleanBass>(
+                "clean_bass", "Clean bass", "Keep notes below this frequency steady and in the centre")}},
+            {{setting<&Chorus::mix>(
+                "mix", "Mix", "How much chorus you hear. For pitch vibrato, set Voices to 1 and Mix to 100%", percent)}},
+        },
+        "Tracks go through this effect"};
+    kind.width = couchCoOpWidth;
+    kind.pedal = couchCoOp;
+    return kind;
 }
 
 EffectButton distortionBall(Distortion::Ball ball, const char* name, const char* explanation)
@@ -1159,7 +1265,7 @@ bool fits(const PedalDesign& design, const EffectKind& kind)
     }
     const bool hasEachSlider =
         design.sliders.size() == rowsWithSlider && std::ranges::all_of(design.sliders, [&design](const auto& slider) {
-            return (slider.isUpright() ? design.cap : design.lyingCap).has_value();
+            return design.capOf(slider).has_value();
         });
     const bool hasButtonPictures = std::ranges::all_of(design.buttons, [&design](const auto& button) {
         return (button.on.has_value() && button.off.has_value()) || button.pictures != nullptr ||
@@ -1184,7 +1290,8 @@ const std::vector<EffectKind>& effectKinds()
 {
     static const std::vector<EffectKind> kinds{delay(),    reverb(),  filter(), eq(),         compressor(),
                                                tubeDrive(), amp(),    fuzz(),   crusher(),    distortion(),
-                                               pumper(),   gate(),    tremolo(), ringMod(), flanger(), maximizer()};
+                                               pumper(),   gate(),    tremolo(), ringMod(), chorus(), speakerPedal(),
+                                               stutter(), flanger(), maximizer()};
     return kinds;
 }
 
@@ -1249,9 +1356,7 @@ juce::String stepsText(int twelfths)
 
 juce::String gainText(int halfDecibels)
 {
-    const auto minus = juce::String::charToString(0x2212);
-    const auto sign = halfDecibels > 0 ? juce::String{"+"} : halfDecibels < 0 ? minus : juce::String{};
-    return sign + juce::String(std::abs(halfDecibels) / 2.0, 1) + " dB";
+    return signedDecibels(halfDecibels / 2.0);
 }
 
 const EffectSetting* sliderFor(const EffectControl& control)

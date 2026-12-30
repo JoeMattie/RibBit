@@ -39,11 +39,19 @@ void PedalSlider::paint(juce::Graphics& g)
         const juce::Graphics::ScopedSaveState inField{g};
         g.setOrigin(-place().field.getPosition()); // From here on, places are those on the pedal.
         const float ofCap = isEnabled() ? 1.0f : greyCap / greyLetters;
-        (place().isUpright() ? design->cap : design->lyingCap).value().draw(g, capOnPedal(), ofCap);
+        design->capOf(place()).value().draw(g, capOnPedal(), ofCap);
         g.setFont(look::font::label());
         drawOnPedal(g, design->lettersOfNames(), name, place().name, place().nameAt);
-        g.setFont(look::font::heading());
-        drawOnPedal(g, design->lettersOfSliders(), getTextFromValue(getValue()), place().value, place().valueAt);
+        const auto text = getTextFromValue(getValue());
+        auto font = look::font::heading();
+        if (place().fitValue) {
+            const float width = juce::GlyphArrangement::getStringWidth(font, text);
+            const float room = static_cast<float>(place().value.getWidth() - 1);
+            if (width > room)
+                font.setHorizontalScale(font.getHorizontalScale() * room / width);
+        }
+        g.setFont(font);
+        drawOnPedal(g, design->lettersOfSliders(), text, place().value, place().valueAt);
     }
     drawEdgesOnPedal(g, getLocalBounds(), {.hasKeyboard = hasKeyboardFocus(false), .isInNote = isInNote()});
 }

@@ -1415,8 +1415,9 @@ TEST_CASE("every setting shows again what it has set")
         Delay{},      Reverb{},    Reverb{.gapSync = true}, TrackFilter{}, TrackFilter{.sync = false},
         Compressor{}, TubeDrive{}, Amp{},                   Fuzz{},        Crusher{},
         Distortion{}, Distortion{.sync = false},            Pumper{},      Pumper{.sync = false},
-        Gate{},       Tremolo{},   Tremolo{.sync = false},  Maximizer{},
-        RingMod{},    RingMod{.sync = true, .followNotes = true}, Flanger{}, Flanger{.sync = true, .throughZero = true}};
+        Gate{},       Tremolo{},   Tremolo{.sync = false},  Chorus{}, Chorus{.sync = true}, Maximizer{},
+        RingMod{},    RingMod{.sync = true, .followNotes = true}, TinySpeaker{}, Stutter{},
+        Flanger{}, Flanger{.sync = true, .throughZero = true}};
     for (const auto& effect : effects) {
         const auto* kind = mixer::kindOf(effect);
         REQUIRE(kind != nullptr);
@@ -1690,6 +1691,78 @@ TEST_CASE("Final Bell II switches Frequency and Speed units and remembers both s
     CHECK(textOf(slider("Speed")) == "2 Hz");
     rig.press(rig.onButton(7));
     CHECK_FALSE(std::get<RingMod>(rig.effect(7)).isOn);
+}
+
+TEST_CASE("4xAA starts with six sliders and restores Speaker with Undo")
+{
+    EffectsRig rig;
+    const auto* kind = mixer::kindOf(TinySpeaker{});
+    REQUIRE(kind != nullptr);
+    rig.add("4xAA (Tiny speaker)", 7);
+    REQUIRE(rig.effect(7) == Effect{TinySpeaker{}});
+    const auto slider = [&](const char* name) -> mixer::SliderBox& { return shownOf(rig, 7, name, "Tiny speaker"); };
+    juce::StringArray texts;
+    for (const auto* name : {"Speaker", "Size", "Dirt", "Battery", "Noise", "Volume"})
+        texts.add(textOf(slider(name)));
+    CHECK(texts.joinIntoString(", ") == "Pocket radio, 50%, 30%, 100%, 0%, 0.0 dB");
+    slider("Speaker").setValue(4, juce::sendNotificationSync);
+    CHECK(textOf(slider("Speaker")) == "Megaphone");
+    rig.app.workspace.undo();
+    rig.deliverChanges();
+    CHECK(rig.effect(7) == Effect{TinySpeaker{}});
+    rig.press(rig.onButton(7));
+    CHECK_FALSE(std::get<TinySpeaker>(rig.effect(7)).isOn);
+}
+
+TEST_CASE("Fry Switch sets the six repeat controls, keys and bypass through the mixer")
+{
+    REQUIRE(mixer::kindOf(Stutter{}) != nullptr);
+    EffectsRig rig;
+    rig.add("Fry Switch (Stutter)", 7);
+    REQUIRE(rig.effect(7) == Effect{Stutter{}});
+    const auto slider = [&](const char* name) -> mixer::SliderBox& { return shownOf(rig, 7, name, "Stutter"); };
+    juce::StringArray texts;
+    for (const auto* name : {"Length", "Every", "Chance", "Pitch", "Fade", "Slow down"})
+        texts.add(textOf(slider(name)));
+    CHECK(texts.joinIntoString(", ") == "1/2 step, 16 steps, 100%, 0 st, 0%, 0%");
+    slider("Every").setValue(0, juce::sendNotificationSync);
+    CHECK(textOf(slider("Every")) == "Off");
+    rig.press(test::find(*rig.panel, "FX 7 Stutter Reverse"));
+    rig.press(test::find(*rig.panel, "FX 7 Stutter Chop"));
+    CHECK(std::get<Stutter>(rig.effect(7)).chop);
+    rig.app.workspace.undo();
+    rig.deliverChanges();
+    CHECK(rig.effect(7) == Effect{Stutter{.every = StutterEvery{0}, .reverse = true}});
+    rig.press(rig.onButton(7));
+    CHECK_FALSE(std::get<Stutter>(rig.effect(7)).isOn);
+}
+
+TEST_CASE("Couch Co-Op opens with six sliders and keeps both Speeds when Sync changes")
+{
+    EffectsRig rig;
+    REQUIRE(mixer::kindOf(Chorus{}) != nullptr);
+    rig.add("Chorus", 7);
+    REQUIRE(rig.effect(7) == Effect{Chorus{}});
+    const auto slider = [&](const char* name) -> mixer::SliderBox& { return shownOf(rig, 7, name, "Chorus"); };
+    juce::StringArray texts;
+    for (const auto* name : {"Speed", "Depth", "Voices", "Stereo", "Clean bass", "Mix"})
+        texts.add(textOf(slider(name)));
+    CHECK(texts.joinIntoString(", ") == "0.6 Hz, 45%, 3, 75%, Off, 50%");
+    auto& sync = test::find(*rig.panel, "FX 7 Chorus Speed sync");
+    auto& warm = test::find(*rig.panel, "FX 7 Chorus Warm");
+    slider("Speed").setValue(5, juce::sendNotificationSync);
+    CHECK(textOf(slider("Speed")) == "0.05 Hz");
+    rig.press(sync);
+    slider("Speed").setValue(ChorusSteps{32}.place(), juce::sendNotificationSync);
+    CHECK(textOf(slider("Speed")) == "32 steps");
+    rig.press(sync);
+    CHECK(textOf(slider("Speed")) == "0.05 Hz");
+    rig.press(warm);
+    CHECK(std::get<Chorus>(rig.effect(7)).warm);
+    rig.app.workspace.undo();
+    rig.deliverChanges();
+    CHECK_FALSE(warm.getToggleState());
+    CHECK(std::get<Chorus>(rig.effect(7)).steps == ChorusSteps{32});
 }
 
 TEST_CASE("Astro-Matic shows six controls and remembers both Speed units through Undo")

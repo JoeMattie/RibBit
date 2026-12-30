@@ -842,6 +842,48 @@ TEST_CASE("Final Bell II comes with seven presets including both shift direction
     CHECK(std::get<RingMod>(defaultPreset(RingMod{}, "Deep Shift Down").settings).direction == RingMod::Direction::down);
 }
 
+TEST_CASE("4xAA presets cover five speakers and two failing batteries")
+{
+    const TinySpeaker pedal;
+    REQUIRE(namesFor(pedal).size() == 7);
+    const auto preset = [&](const char* name) { return std::get<TinySpeaker>(defaultPreset(pedal, name).settings); };
+    CHECK(preset("Pocket Radio") == pedal);
+    CHECK(preset("Telephone Call").speaker == TinySpeaker::Speaker::phone);
+    CHECK(preset("Plastic Toy").speaker == TinySpeaker::Speaker::toy);
+    CHECK(preset("Late Night TV").speaker == TinySpeaker::Speaker::oldTv);
+    CHECK(preset("Street Megaphone").speaker == TinySpeaker::Speaker::megaphone);
+    CHECK(preset("Dying Batteries").battery.value() < 20);
+    CHECK(preset("Broken Handheld").noise.value() > 0);
+}
+
+TEST_CASE("Fry Switch offers seven presets including a manual trigger and a backwards chop")
+{
+    CHECK(namesFor(Stutter{}).size() == 7);
+    REQUIRE(namesFor(Stutter{}).contains("Manual Hold"));
+    CHECK(std::get<Stutter>(defaultPreset(Stutter{}, "Manual Hold").settings).every == StutterEvery{0});
+    const auto chop = std::get<Stutter>(defaultPreset(Stutter{}, "Reverse Chop").settings);
+    CHECK(chop.reverse);
+    CHECK(chop.chop);
+}
+
+TEST_CASE("Couch Co-Op presets include single-voice vibrato and a wide ensemble")
+{
+    const auto names = namesFor(Chorus{});
+    REQUIRE(names.size() == 7);
+    CHECK(names[0] == "Classic");
+    const auto vibrato = std::get<Chorus>(defaultPreset(Chorus{}, "Vibrato").settings);
+    CHECK(vibrato.voices == ChorusVoices{1});
+    CHECK(vibrato.mix == ChorusMix{100});
+    CHECK(std::get<Chorus>(defaultPreset(Chorus{}, "Wide Ensemble").settings).voices == ChorusVoices{8});
+    PresetPage rig;
+    rig.putEffect(5, Chorus{});
+    rig.press(arrowOn);
+    CHECK(rig.preset() == "Warm 80s");
+    CHECK(std::get<Chorus>(rig.effect()).warm);
+    rig.undo();
+    CHECK(rig.effect() == Effect{Chorus{}});
+}
+
 TEST_CASE("Astro-Matic presets include a tape null, hollow feedback and a synced sweep")
 {
     REQUIRE(namesFor(Flanger{}).size() == 7);

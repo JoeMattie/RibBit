@@ -501,6 +501,14 @@ constexpr std::array all{
     choice<&Stutter::hold, offAndOn>("stutter", "hold", stutterVersion),
     choice<&Stutter::chop, offAndOn>("stutter", "chop", stutterVersion),
     control<&Stutter::mix>("stutter", "mix", SlideBy::even, 1, stutterVersion),
+    choice<&Vinyl::isOn, offAndOn>("vinyl", "on", vinylVersion),
+    control<&Vinyl::year>("vinyl", "year", SlideBy::even, 1, vinylVersion),
+    control<&Vinyl::wear>("vinyl", "wear", SlideBy::even, 1, vinylVersion),
+    control<&Vinyl::crackle>("vinyl", "crackle", SlideBy::even, 1, vinylVersion),
+    control<&Vinyl::warp>("vinyl", "warp", SlideBy::even, 1, vinylVersion),
+    control<&Vinyl::noise>("vinyl", "noise", SlideBy::even, 1, vinylVersion),
+    control<&Vinyl::mix>("vinyl", "mix", SlideBy::even, 1, vinylVersion),
+    choice<&Vinyl::stop, offAndOn>("vinyl", "stop", vinylVersion),
 };
 static_assert(all.size() == effectControlCount); // Two branches that each add some need the sum of both.
 

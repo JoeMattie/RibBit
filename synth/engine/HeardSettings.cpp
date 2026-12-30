@@ -13,6 +13,8 @@ namespace iconsequence {
 
 namespace {
 
+const auto vinylStop = findEffectControl("vinyl", "stop").value();
+
 using automated::Setting;
 using automated::TrackControl;
 
@@ -144,12 +146,14 @@ void HeardSettings::freezeByHand(int place, const Song& song, bool isStutter)
 
 void HeardSettings::endFreezes()
 {
-    for (int place = 0; hasChanges() && place < allEffectPlaceCount; ++place)
-        for (const auto control : {automated::freezeOf(place), automated::holdOf(place)})
+    for (int place = 0; hasChanges() && place < allEffectPlaceCount; ++place) {
+        const auto stop = automated::EffectSetting{static_cast<std::size_t>(place), vinylStop}.number();
+        for (const auto control : {automated::freezeOf(place), automated::holdOf(place), stop})
             if (changes[control].holds) {
                 end(control);
                 heardMix.front().write(control, {0});
             }
+    }
 }
 
 bool HeardSettings::hasChangesOfNotes() const

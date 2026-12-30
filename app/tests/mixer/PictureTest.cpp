@@ -1911,6 +1911,68 @@ TEST_CASE("Final Bell II on and off with both keys lit at both mixer sizes")
     }
 }
 
+TEST_CASE("4xAA on and off at both mixer sizes")
+{
+    REQUIRE(mixer::kindOf(TinySpeaker{}) != nullptr);
+    AppLook look;
+    test::Rig rig;
+    PageView page{rig.model};
+    auto song = songToMix();
+    TinySpeaker pedal;
+    song.effects[0] = pedal;
+    song.tracks[0].sends[0] = Volume{100};
+    REQUIRE(rig.app.workspace.openSong(song).ok());
+    buttonWithText(page, "Mixer").onClick();
+    for (bool on : {true, false}) {
+        pedal.isOn = on;
+        if (!on)
+            REQUIRE(rig.app.workspace.change(setEffect(0, pedal)));
+        for (const auto size : {juce::Point{1280, 800}, juce::Point{960, 600}}) {
+            page.setSize(size.x, size.y);
+            test::deliverMessages();
+            CHECK(test::find<mixer::EffectCard>(page, "FX 1").getWidth() == 560);
+            keepToLookAt(page, juce::String(on ? "speaker-on-" : "speaker-off-") + juce::String(size.x) + "x" +
+                                   juce::String(size.y));
+        }
+    }
+}
+
+TEST_CASE("Fry Switch on and off with all keys lit at both mixer sizes")
+{
+    REQUIRE(mixer::kindOf(Stutter{}) != nullptr);
+    AppLook look;
+    test::Rig rig;
+    PageView page{rig.model};
+    auto song = songToMix();
+    Stutter fill{.pitch = StutterPitch{7}, .fade = StutterFade{-35}, .slowDown = StutterSlow{40},
+                 .reverse = true, .chop = true};
+    song.effects[0] = fill;
+    song.tracks[0].sends[0] = Volume{100};
+    REQUIRE(rig.app.workspace.openSong(song).ok());
+    page.setSize(1280, 800);
+    buttonWithText(page, "Mixer").onClick();
+    rig.app.workspace.togglePlay();
+    rig.run(2400);
+    test::find(page, "FX 1 Stutter Hold").onClick();
+    for (bool on : {true, false}) {
+        fill.isOn = on;
+        if (!on)
+            REQUIRE(rig.app.workspace.change(setEffect(0, fill)));
+        for (int frame = 0; frame < 4; ++frame) {
+            rig.run(2400);
+            test::letTimeGoBy(50);
+        }
+        CHECK(test::find(page, "FX 1 Stutter Hold").getToggleState());
+        for (const auto size : {juce::Point{1280, 800}, juce::Point{960, 600}}) {
+            page.setSize(size.x, size.y);
+            test::deliverMessages();
+            CHECK(test::find<mixer::EffectCard>(page, "FX 1").getWidth() == 556);
+            keepToLookAt(page, juce::String(on ? "stutter-on-" : "stutter-off-") + juce::String(size.x) + "x" +
+                                   juce::String(size.y));
+        }
+    }
+}
+
 TEST_CASE("Astro-Matic on and off with both keys lit at both mixer sizes")
 {
     REQUIRE(mixer::kindOf(Flanger{}) != nullptr);
