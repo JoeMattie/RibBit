@@ -570,3 +570,28 @@ TEST_CASE("pictures of Couch Co-Op with Sync and Warm lit")
     rig.savePicture("chorus-off-1280x800", 1280, 800);
     rig.savePicture("chorus-off-960x600", 960, 600);
 }
+
+TEST_CASE("The Bubbler links strip and Master Mix in both directions and keeps a copied song independent")
+{
+    REQUIRE(mixer::kindOf(Vinyl{}) != nullptr);
+    for (const int place : {firstPlaceOf(Rack::group1), firstPlaceOf(Rack::master)}) {
+        MixPage rig;
+        rig.showPlace(place, Vinyl{.stop = true});
+        CHECK(rig.mixBox().mix() == 100);
+        rig.mixBox().numberBox().setText("35", juce::sendNotificationSync);
+        rig.settle();
+        const auto sliderName = mixer::nameOfPlace(place) + " Vinyl Mix";
+        CHECK(rig.slider(sliderName).amount() == 35);
+        SongAside other;
+        REQUIRE(rig.workspace.openAside(other, rig.app.editor.song()).ok());
+        rig.workspace.swapSong(other);
+        rig.settle();
+        rig.showPlace(place, effectAt(rig.app.editor.song(), place));
+        rig.slider(sliderName).setValue(72, juce::sendNotificationSync);
+        rig.settle();
+        CHECK(rig.mixBox().mix() == 72);
+        rig.workspace.swapSong(other);
+        rig.settle();
+        CHECK(effectAt(rig.app.editor.song(), place) == Effect{Vinyl{.mix = VinylMix{35}, .stop = true}});
+    }
+}

@@ -21,7 +21,7 @@ TEST_CASE("the list of effects says the name of each pedal and what it is")
           "Shark Bite (Compressor)", "Hot Rod (Tube drive)", "Grand Touring (Amp)", "16-Bit Master (Fuzz)",
           "8-Bit Hero (Crusher)", "The Wizard (Distortion)", "Dolphin Jumper (Pumper)", "The Black (Gate)",
           "Milkshake (Tremolo)", "Couch Co-Op (Chorus)", "Chick (Maximizer)", "Final Bell II (Ring mod)", "4xAA (Tiny speaker)",
-          "Fry Switch (Stutter)"}) {
+          "Fry Switch (Stutter)", "The Bubbler (Vinyl)"}) {
         CAPTURE(both);
         CHECK(lists.has(both));
     }

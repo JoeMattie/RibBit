@@ -315,6 +315,25 @@ Presets presetsOf(const Tremolo& usual)
     };
 }
 
+Presets presetsOf(const Vinyl& usual)
+{
+    return {
+        {"1970s Crate", "Warm stereo with light wear and a few ticks", usual},
+        {"1920s Shellac", "A narrow, scratchy sound for an old dance tune",
+         Vinyl{.year{1920}, .wear{65}, .crackle{55}, .warp{12}, .noise{35}}},
+        {"1950s Lounge", "Bring a small band close together with a soft top end",
+         Vinyl{.year{1954}, .wear{32}, .crackle{12}, .warp{8}, .noise{10}}},
+        {"Dusty Lo-Fi", "Worn grooves and loud pops for a drum loop",
+         Vinyl{.year{1973}, .wear{82}, .crackle{78}, .warp{28}, .noise{40}}},
+        {"Warped Thrift", "Let held chords bend with each turn of the record",
+         Vinyl{.year{1968}, .wear{42}, .crackle{25}, .warp{85}, .noise{18}}},
+        {"Subtle Warmth", "Blend in a little soft colour without the clicks",
+         Vinyl{.year{1978}, .wear{30}, .crackle{0}, .warp{4}, .noise{0}, .mix{35}}},
+        {"Clean 1990", "A wide stereo pressing with a quiet surface",
+         Vinyl{.year{1990}, .wear{0}, .crackle{0}, .warp{0}, .noise{0}}},
+    };
+}
+
 Presets presetsOf(const TinySpeaker& usual)
 {
     using Speaker = TinySpeaker::Speaker;

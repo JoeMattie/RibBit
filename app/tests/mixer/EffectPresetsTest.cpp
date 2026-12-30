@@ -883,3 +883,11 @@ TEST_CASE("Couch Co-Op presets include single-voice vibrato and a wide ensemble"
     rig.undo();
     CHECK(rig.effect() == Effect{Chorus{}});
 }
+
+TEST_CASE("The Bubbler presets span shellac to clean vinyl")
+{
+    REQUIRE(mixer::kindOf(Vinyl{}) != nullptr);
+    CHECK(namesFor(Vinyl{}).size() == 7);
+    CHECK(std::get<Vinyl>(defaultPreset(Vinyl{}, "1920s Shellac").settings).year.value() == 1920);
+    CHECK(std::get<Vinyl>(defaultPreset(Vinyl{}, "Clean 1990").settings).year.value() == 1990);
+}

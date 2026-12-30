@@ -873,3 +873,26 @@ TEST_CASE("Couch Co-Op records Sync and Warm in an armed note and undoes them se
     rig.deliverChanges();
     CHECK(rig.changes() == ControlChanges{{"effect.1.chorus.sync", std::string{"on"}}});
 }
+
+TEST_CASE("The Bubbler writes all six sliders and Stop to an armed note")
+{
+    REQUIRE(mixer::kindOf(Vinyl{}) != nullptr);
+    ArmedMixer rig{Vinyl{}};
+    const auto turn = [&](const char* name, int value) {
+        shownOf(rig, 1, name, "Vinyl").setValue(value, juce::sendNotificationSync);
+        rig.deliverChanges();
+    };
+    turn("Year", 1940);
+    turn("Wear", 72);
+    turn("Crackle", 85);
+    turn("Warp", 8);
+    turn("Noise", 25);
+    turn("Mix", 47);
+    find(*rig.panel, "FX 1 Vinyl Stop").onClick();
+    rig.deliverChanges();
+    CHECK(rig.changes() == ControlChanges{{"effect.1.vinyl.year", 1940.0}, {"effect.1.vinyl.wear", 72.0},
+                                          {"effect.1.vinyl.crackle", 85.0}, {"effect.1.vinyl.warp", 8.0},
+                                          {"effect.1.vinyl.noise", 25.0}, {"effect.1.vinyl.mix", 47.0},
+                                          {"effect.1.vinyl.stop", std::string{"on"}}});
+    rig.checkSettingsStay();
+}

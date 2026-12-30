@@ -79,6 +79,7 @@
 #include "pedals/FootSwitch.cpp"
 #include "pedals/FinalBell.cpp"
 #include "pedals/FrySwitch.cpp"
+#include "pedals/Bubbler.cpp"
 #include "pedals/Speaker.cpp"
 #include "pedals/GlassDelay.cpp"
 #include "pedals/GrandTouringAmp.cpp"

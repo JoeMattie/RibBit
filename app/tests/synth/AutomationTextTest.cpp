@@ -203,7 +203,7 @@ TEST_CASE("every setting of an effect that a note can change has words, in the s
             const auto name = place + std::string{control.kind} + "." + std::string{control.setting};
             CAPTURE(name);
             const ControlChanges changes{{name, control.stored(control.highest)}};
-            if (control.kind == "flanger" || control.kind == "vinyl") {
+            if (control.kind == "flanger") {
                 CHECK(linesOf(changes).contains("newer"));
                 continue;
             }
@@ -743,4 +743,13 @@ TEST_CASE("Fry Switch automation names Hold and shows musical repeat intervals")
     CHECK(line("length", 0.0) == "FX 3 Stutter, Length: 1/16 step");
     CHECK(line("every", 6.0) == "FX 3 Stutter, Every: 64 steps");
     CHECK(line("fade", 20.0) == "FX 3 Stutter, Fade: +20%");
+}
+
+TEST_CASE("The Bubbler automation shows a year, percentages and Stop")
+{
+    Song song;
+    song.effects[1] = Vinyl{};
+    CHECK(linesOf({{"effect.2.vinyl.year", 1962.0}}, song) == "FX 2 Vinyl, Year = 1962");
+    CHECK(linesOf({{"effect.2.vinyl.crackle", 30.0}}, song) == "FX 2 Vinyl, Crackle = 30%");
+    CHECK(linesOf({{"effect.2.vinyl.stop", std::string{"on"}}}, song) == "FX 2 Vinyl, Stop = On");
 }

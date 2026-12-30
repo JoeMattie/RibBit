@@ -1416,7 +1416,7 @@ TEST_CASE("every setting shows again what it has set")
         Compressor{}, TubeDrive{}, Amp{},                   Fuzz{},        Crusher{},
         Distortion{}, Distortion{.sync = false},            Pumper{},      Pumper{.sync = false},
         Gate{},       Tremolo{},   Tremolo{.sync = false},  Chorus{}, Chorus{.sync = true}, Maximizer{},
-        RingMod{},    RingMod{.sync = true, .followNotes = true}, TinySpeaker{}, Stutter{}};
+        RingMod{},    RingMod{.sync = true, .followNotes = true}, TinySpeaker{}, Stutter{}, Vinyl{}};
     for (const auto& effect : effects) {
         const auto* kind = mixer::kindOf(effect);
         REQUIRE(kind != nullptr);
@@ -1762,4 +1762,28 @@ TEST_CASE("Couch Co-Op opens with six sliders and keeps both Speeds when Sync ch
     rig.deliverChanges();
     CHECK_FALSE(warm.getToggleState());
     CHECK(std::get<Chorus>(rig.effect(7)).steps == ChorusSteps{32});
+}
+
+TEST_CASE("The Bubbler starts at 1970 and Undo releases Stop")
+{
+    EffectsRig rig;
+    REQUIRE(mixer::kindOf(Vinyl{}) != nullptr);
+    rig.add("The Bubbler (Vinyl)", 7);
+    REQUIRE(rig.effect(7) == Effect{Vinyl{}});
+    juce::StringArray texts;
+    for (const auto* name : {"Year", "Wear", "Crackle", "Warp", "Noise", "Mix"})
+        texts.add(textOf(shownOf(rig, 7, name, "Vinyl")));
+    CHECK(texts.joinIntoString(", ") == "1970, 25%, 20%, 15%, 15%, 100%");
+    auto& year = shownOf(rig, 7, "Year", "Vinyl");
+    year.setValue(1919, juce::sendNotificationSync);
+    CHECK(textOf(year) == "1920");
+    year.setValue(1991, juce::sendNotificationSync);
+    CHECK(textOf(year) == "1990");
+    rig.press(test::find(*rig.panel, "FX 7 Vinyl Stop"));
+    CHECK(std::get<Vinyl>(rig.effect(7)).stop);
+    rig.app.workspace.undo();
+    rig.deliverChanges();
+    CHECK_FALSE(std::get<Vinyl>(rig.effect(7)).stop);
+    rig.press(rig.onButton(7));
+    CHECK_FALSE(std::get<Vinyl>(rig.effect(7)).isOn);
 }

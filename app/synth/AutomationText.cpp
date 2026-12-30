@@ -78,6 +78,7 @@ struct SettingInRack {
                : control.setting == "warm"               ? "Warm"
                : control.setting == "steps"              ? "Steps"
                : control.setting == "ping_pong"          ? "Ping-pong"
+               : control.setting == "stop"               ? "Stop"
                : control.setting == "freeze"             ? "Freeze"
                : control.setting == "reverse"            ? "Reverse"
                : control.setting == "hold"               ? "Hold"
