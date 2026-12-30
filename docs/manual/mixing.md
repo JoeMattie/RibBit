@@ -2,7 +2,7 @@
 
 Use the **Mixer** to set the volume of each track and of each four tracks together, to mute or solo tracks or four tracks, to send tracks to eight shared effects, to choose the effect in each of **FX 1** to **FX 8**, to put its effect on **Insert** or **Send**, to route a Send effect to **Master**, to four tracks or into another Send effect, to set the row **Mix** on four tracks together and **Master**, and to add up to four effects to each four tracks together and up to eight to **Master**. For how tracks, instruments, and volumes relate, see [Tracks, sounds, and mixing](tracks-and-sounds.md).
 
-![With RibBit 0.1.0-test.71 in the title bar, the big Mixer panel is open over the Note Grid while the song plays. At the top left, Song and Save are narrower, with the A and B buttons beside them and a triangle on A. The Pattern Grid stays above with four rows and 18 whole numbered columns, 16 with patterns; its chips show the colours of notes and instruments, and pattern 07 in the bottom row of column 6 is chosen and playing. The Play button in the left shelf shows Stop. The Mixer has eight send boxes, FX 1 to FX 8, above each track. Below them, each channel has its volume fader inside a recessed cutout in the flat deck, with its level meter in the same cutout. To the right of the cutout are its dark percentage box, then its **MUTE** and **SOLO** glass buttons. The buttons are black glass when off and glow warm bone-white when on. At the left of the sends, FX 1 to FX 8 are buttons: 1 Delay, 2 Reverb, 3 Filter, 4 EQ, 5 Comp, 6 Amp, 7 Crusher and 8 Tremolo. Every used place glows like a sign of red glass: these buttons, the four places of Tracks 1-4, and the used places on Master. A grey outline runs around each four tracks and their column: Tracks 1-4, 5-8, 9-12 and 13-16. Behind tracks 4, 8, 12 and 16 is a strip for those four tracks together, with four places for its own effects above its fader, meter, percentage box, MUTE and SOLO: Tracks 1-4 have **Grand Touring** (Amp), **Milkshake** (Tremolo), **16-Bit Master** (Fuzz) and **Chick** (Maximizer) in their four places, which show Amp, Tremolo, Fuzz and Max; Tracks 13-16 have **Deep Ocean** (Reverb) in their second place; Tracks 5-8 and 9-12 have four plus signs each. Tracks 5-8 are at 65%, Tracks 9-12 are muted together, and the other two are at 100%. Track 1 is on SOLO and is the only track heard, so its SOLO button glows warm bone-white. Tracks 2 and 7 are muted, and tracks 9 to 12 are muted together by their strip; the MUTE buttons of tracks 2, 7 and Tracks 9-12 glow warm bone-white, while every other MUTE and SOLO button is dark glass. Every track from 2 to 16 is silent and shows the crossed-out loudspeaker sign and no blocks: tracks 2 and 7 through their own MUTE, tracks 9 to 12 through their strip's MUTE, and the rest through track 1's SOLO. Track 1's fader, the Tracks 1-4 meter and Master show coloured blocks, and the other strip meters show none. Each fader and Master is also a level meter, with coloured blocks in its cutout behind the setting, green lower down and yellow higher up, and small marks at -6, -12 and -24 dB. Every track is at 80%, Master is at 100% in the song and shows 70% while the automation note moves it, and Playback Volume in the upper control row is at 100% for listening. Track 1 shows 60% to FX 1, 80% to FX 3, 100% to FX 4 and 40% to FX 5; track 2 shows 35% to FX 2, 100% to FX 3 and 80% to FX 5; track 5 shows 50% to FX 1; track 7 shows 30% to FX 2; track 13 shows 35% to FX 1 and 60% to FX 4; all other send boxes are 0%. Above the Master volume are its eight places: Master 1 **Hot Rod** (Tube drive) shows Drive, Master 2 **The Black** (Gate) shows Gate, Master 3 **Chick** (Maximizer) shows Max, Master 4 is empty and shows a plus, Master 5 **Hot Toad** (Filter) shows Filter, Master 6 is empty and shows a plus, Master 7 **Deep Ocean** (Reverb) shows Reverb, and Master 8 is empty and shows a plus. The controls show Record, Track, All, Drag: Move, Velocity, Glide, Automation and Playback Volume above, and Slower, Faster and Tempo below; Options and Shuffle are hidden while the Mixer is open, and Mixer is at the right. The first two rows of the left shelf stay visible at the left: To start, Stop, Loop, Undo, and Redo above Clear, Clone, Clone →, and the two Step buttons. Under the controls, the six buttons FX 1-8, Master, 1-4, 5-8, 9-12 and 13-16 choose the rack; FX 1-8 is lit green, and its column has a green frame. The effect bar shows **FX 1** over **Lily Echo** (Delay), with arrows to the other effects in that rack. Beside it the routing box says **Send to FX 2**, and the preset row shows **No preset**; Save is grey and Save as is lit. The FX 1-8 rack shows the **Lily Echo** (Delay) pedal, with On lit green, Ping-pong lit, seven sliders labelled Left, Right, Repeats, High cut, Tape, Duck and Volume showing 3 steps, 5 steps, 45%, 6.3 kHz, 30%, 40% and 70%, and a cross; then the wider **Deep Ocean** (Reverb) pedal, with On lit green, Length 2.4 s, Gap 20 ms, Low cut 200 Hz, High cut 6.3 kHz, Shimmer 35%, Duck 40% and Volume 70%, Sync and Freeze below the glass, fish, a manta and bubbles, and the needle up, with its right edge at the right edge of the window; no part of **Hot Toad** (Filter) is in view. The bar below the effects shows that the row can slide sideways.](../images/mixer.png)
+![Test 72 Mixer during playback. Track 1 has S lit. Tracks 2 and 7 and the 9-12 strip have M lit. The track faders read 80.](../images/mixer.png)
 
 ## Open the Mixer
 
@@ -15,9 +15,9 @@ The button is lit while the **Mixer** is open. Click it again or press Escape to
 1. Open the **Mixer**.
 2. Drag a track's fader up or down.
 
-Each track has a fader from 0 to 100%, with its percentage in a box beside it. The fader sits in a recessed cutout in the flat deck, with its level meter in the same cutout. To the right of the cutout are the percentage box and the **MUTE** and **SOLO** glass buttons. A new song starts every track at 60%. The tracks of an old song keep their own volume. You hear a fader while you move it, also during playback. One drag is one undo step. Two faders held at the same time are one undo step together.
+Each track has a wide, upright glass fader on a raised, hand-painted plate. The number beside it gives the volume from 0 to 100 without a percent sign. A new song starts every track at 60%. The tracks of an old song keep their own volume. You hear a fader while you move it, also during playback. One drag is one undo step. Two faders held at the same time are one undo step together.
 
-To set a value without dragging, click the percentage box and type a value. You can also drag up or down on the percentage box to move the fader; a plain click still opens typing. A double click on the fader returns a track to 60%. With the fader selected, the up and down arrow keys move it, and the mouse wheel changes it by 1 for each notch. Each press or notch is undoable. The faders of four tracks and **Master** work the same way, with their own cutouts and percentage boxes.
+To set a value without dragging, click the number box and type a value. You can also drag up or down on the number box to move the fader; a plain click still opens typing. A double click on the fader returns a track to 60%. With the fader selected, the up and down arrow keys move it, and the mouse wheel changes it by 1 for each notch. Each press or notch is undoable. The faders of four tracks and **Master** work the same way, with their own raised plates and number boxes.
 
 Track volume belongs to the track. It affects every instrument played on that track. A track fades out and in without a click, and its notes keep playing underneath, so the track returns in time. Press Escape while you are dragging a fader to get the value from before the press back; whatever is open stays open.
 
@@ -33,7 +33,7 @@ The **Mixer** has a strip behind tracks 4, 8, 12 and 16. It sets the volume of t
 
 ## Read the meters
 
-Each track fader, each fader of four tracks, and **Master** also shows a level meter. Small coloured blocks light up in the cutout behind the fader setting, and the blocks show how loud the sound is right now.
+Each track fader, each fader of four tracks, and **Master** also shows a level meter. Small coloured blocks light up behind the fader setting, and the blocks show how loud the sound is right now.
 
 - On a track, the blocks show the sound after the fader, **MUTE** and **SOLO**. They fall when you turn the fader down, and a track that is muted or silent through another track's solo shows none. One ordinary loud note at full velocity comes close to the white line. Drums and chords can go over it, and that is fine.
 - On a strip of four tracks, the blocks show those four tracks together, after their faders and before **Master**. A strip that is muted, or whose four tracks are silent through **SOLO**, shows none.
@@ -99,7 +99,7 @@ On a four-track strip (**1-4**, **5-8**, **9-12** or **13-16**) and on **Master*
 
 Above the pedals is a row that shows the place over both names of the effect you touched last, such as **FX 2** over **Hot Toad** (Filter) or **Tracks 1-4 FX 1** over **Voodoo FX 3000** (EQ). Its arrows go to the effect before or after it in the same rack, and a press on the name brings that pedal into view. The tooltips of places also give the place and both names. Between the effect name and the preset row stands the routing box. The same row shows the preset of that effect. Its arrows try one preset after another, and a press on the preset name opens the list of all presets for this effect; the list heading and side name both kinds, such as **Deep Ocean** (Reverb).
 
-In the list, press a preset to choose it. The list stays open, so you can try another one. **Back to the pedals** or Escape closes it. Each effect has presets, such as **Small room** and **Cathedral** for **Deep Ocean** (Reverb), or **Telephone** and **Under water** for **Hot Toad** (Filter). **Grand Touring** (Amp) has eight built-in presets, one for each model: **Crunch**, **Acoustic**, **American clean**, **Tweed**, **Chime**, **Metal**, **Deep bass** and **Tiny radio**. **The Wizard** (Distortion) has seven: **Crunch**, **Scooped wall**, **Mid bite**, **Clean phaser**, **Talking dirt**, **Pinball lead** and **Wild wizard**. The seven presets of **Hot Toad** (Filter) each have their own **Gain**. A preset changes only the settings of the effect: it does not change whether the effect is on, where its sound goes, and it does not change how much of each track goes there, or the row **Mix** on a four-track strip or **Master**. For **Shark Bite** (Compressor), a preset keeps **Mix**, and it never changes **Sidechain**. A preset of **Hot Toad** (Filter), **The Black** (Gate) or **Dolphin Jumper** (Pumper) leaves **Sidechain** as it is too. A preset of **Dolphin Jumper** (Pumper) includes **Bass only**. One **Undo** takes it back. After you change a setting by hand, the name says "(changed)". A song does not store which preset an effect had; when you open it, the row shows the preset with exactly the same settings, or **No preset**. You cannot choose or save a preset while an automation note is armed.
+In the list, press a preset to choose it. The list stays open, so you can try another one. **Back to the pedals** or Escape closes it. Each effect has presets, such as **Small room** and **Cathedral** for **Deep Ocean** (Reverb), or **Telephone** and **Under water** for **Hot Toad** (Filter). **Grand Touring** (Amp) has eight built-in presets, one for each model: **Crunch**, **Acoustic**, **American clean**, **Tweed**, **Chime**, **Metal**, **Deep bass** and **Tiny radio**. **The Wizard** (Distortion) has seven: **Crunch**, **Scooped wall**, **Mid bite**, **Clean phaser**, **Talking dirt**, **Pinball lead** and **Wild wizard**. The seven presets of **Hot Toad** (Filter) each have their own **Gain**. A preset changes only the settings of the effect: it does not change whether the effect is on, where its sound goes, and it does not change how much of each track goes there, or the row **Mix** on a four-track strip or **Master**. For **Shark Bite** (Compressor), a preset keeps **Mix**, and it never changes **Sidechain**. A preset of **Hot Toad** (Filter), **The Black** (Gate) or **Dolphin Jumper** (Pumper) leaves **Sidechain** as it is too. A preset of **Dolphin Jumper** (Pumper) includes **Bass only** and any curve of your own. One **Undo** takes it back. After you change a setting by hand, the name says "(changed)". A song does not store which preset an effect had; when you open it, the row shows the preset with exactly the same settings, or **No preset**. You cannot choose or save a preset while an automation note is armed.
 
 **Save** and **Save as** stand beside the preset name. **Save** writes at once only into a preset of yours that you have chosen or saved for this effect since you opened the song. Otherwise it asks for a name first. **Save as** always asks for a name and puts the preset into the folder that is open in the list, or into **My presets**.
 
@@ -134,7 +134,7 @@ The effects with pedals are listed below. Every kind has a pedal, including **16
 - **16-Bit Master** (Fuzz) is a black console with a wide screen where a frog sits on a wave of pixels. The screen shines while the effect is on.
 - **8-Bit Hero** (Crusher) is a grey box with a screen of two pixel frogs on a wave, which gets as coarse as the sound.
 - **The Black** (Gate) is a black pedal with two doors.
-- **Milkshake** (Tremolo) is a small diner at night. Its neon tube is lit while the effect is on, and glows with the wave while the song plays. Its screen shows how loud each side is, as **Depth**, **Shape** and **Stereo** make them.
+- **Milkshake** (Tremolo) is a small diner at night. Its neon tube is lit while the effect is on, and glows with the wave while the song plays. With **Steps** on, the screen shows the rhythm as neon bars. With **Steps** off, it shows how loud each side is, as **Depth**, **Shape** and **Stereo** make them.
 - **Chick** (Maximizer) is the front of a red racing car. Its yellow gauge has a line for every 2 dB, and its needle shows how much of the peaks it holds back at this moment.
 
 **Lily Echo** (Delay) has these controls:
@@ -228,6 +228,10 @@ The pedal has a flick lever for **On**, a model picker on its screen, and six sl
 - **Bass**, **Mid** and **Treble** each go from 0 to 100%. They shape the sound, and each changes a little what the others do.
 - **Sweet spot** goes from 150 Hz to 4 kHz. It chooses which middle tones **Mid** boosts or cuts. With **Mid** at 50%, it changes nothing. Its usual value is 525 Hz.
 - **Volume** sets how loud the track comes out, from -12 to +24 dB in steps of 0.5 dB. More **Gain** alone hardly makes a track louder.
+- Choose **Standard**, **Small**, **Open**, **Wall**, or **Direct** with **Box**.
+- Set **Mic** to **Near center**, **Near rim**, **Far center**, or **Far rim**.
+
+Both selectors work with presets, **Undo**, **Redo**, and copies between A and B. Automation notes change them on the step.
 
 Its eight built-in presets, one for each model, are **Crunch**, **Acoustic**, **American clean**, **Tweed**, **Chime**, **Metal**, **Deep bass** and **Tiny radio**. The pedal has a gauge for the loudness. While the song plays, its needle moves with it. Its **Model** picker, six sliders and **On** go into automation notes. **Sweet spot** and the other sliders slide with **Glide**; **Model** changes on the step.
 
@@ -237,7 +241,7 @@ Its eight built-in presets, one for each model, are **Crunch**, **Acoustic**, **
 
 ![The built-in presets for Grand Touring (Amp) in RibBit 0.1.0-test.71, open in place of the pedals over the Mixer in the same test song with FX 6 chosen. The effect row shows FX 6 over Grand Touring (Amp), Insert, and No preset. Under Defaults, 8 PRESETS FOR GRAND TOURING (AMP), are Crunch, Acoustic, American clean, Tweed, Chime, Metal, Deep bass and Tiny radio, with My presets beside them, Back to the pedals and New folder at the right.](../images/amp-presets.png)
 
-![The **Grand Touring** (Amp) pedal from 0.1.0-test.71, cropped to just the pedal, while the song plays. It is wider, the inside of an old red car with leather, wood and steel. Its gauge shows how loud the sound comes out at this moment, a green lamp shows **On**, and its screen shows **American tweed** between its arrows. It has a flick lever at the right that switches the effect on and off, six sliders showing Gain 50%, Bass 50%, Mid 50%, Sweet spot 800 Hz, Treble 50% and Volume 0.0 dB, and a cross at the right to take it out.](../images/pedal-amp.png)
+![Grand Touring (Amp) with the American tweed model, Standard box, and Near center mic.](../images/pedal-amp.png)
 
 ## Use the Fuzz
 
@@ -245,18 +249,20 @@ Its eight built-in presets, one for each model, are **Crunch**, **Acoustic**, **
 
 To use it, press the plus of an empty effect place in the **Mixer**, choose **16-Bit Master** (Fuzz), and drag the **FX** box of each track that should go through it. The amount is how much of the track goes through the effect: at 100% all of it does, at 50% half does, and at 0% none does. On **Master**, there is no send box.
 
-The pedal has **On** and four sliders. They start at Drive 60%, Fuzz 0%, Tone 50% and Volume 0.0 dB.
+The pedal has **On** and six sliders in two columns. **Octave** and **Starve** start at 0%. The other settings start at Drive 60%, Fuzz 0%, Tone 50%, and Volume 0.0 dB.
 
 - **Drive** goes from 0 to 100%. It makes the sound thicker and holds each note longer. At 0% the sound stays as it was.
 - **Fuzz** goes from 0 to 100%, from smooth to torn. With more of it, a note tears and breaks up.
+- Raise **Octave** from 0% to 100% to mix in a higher octave.
+- Raise **Starve** from 0% to 100% for the sound of a dying battery.
 - **Tone** goes from 0 to 100%, from dark to bright. Halfway, the tones in the middle are quieter.
 - **Volume** sets how loud the track comes out, from -12 to +24 dB in steps of 0.5 dB. More **Drive** alone hardly makes it louder.
 
-Its eight presets are **Thick**, **A little**, **Endless**, **Heavy**, **Bright**, **Rough**, **Torn** and **All the way**. The four sliders and **On** go into automation notes.
+Its eight presets are **Thick**, **A little**, **Endless**, **Heavy**, **Bright**, **Rough**, **Torn** and **All the way**. The six sliders and **On** go into automation notes.
 
 Songs made with the earlier Fuzz sound different now. A quiet track comes out louder than before, and one with its fader all the way up a little quieter.
 
-![The **16-Bit Master** (Fuzz) pedal from 0.1.0-test.71, cropped to just the pedal. It is a black console with a wide screen where a frog sits on a wave of pixels; the screen shines while the effect is on. It shows Drive 60%, Fuzz 0%, Tone 50% and Volume 0.0 dB, with the On lamp lit green, and a cross at the right to take it out.](../images/pedal-fuzz.png)
+![16-Bit Master (Fuzz) with Octave below Fuzz and Starve below Tone.](../images/pedal-fuzz.png)
 
 ## Use the Crusher
 
@@ -273,7 +279,11 @@ The pedal has **On** and six sliders. They start at Bits 4, Rate 8 kHz, Jitter 0
 - **Clean bass** is **Off**, or a frequency from 60 to 500 Hz. Below that frequency the sound stays clean, and the rest gets crushed. Its usual value is **Off**.
 - **Volume** sets how loud the track comes out, from -12 to +24 dB in steps of 0.5 dB.
 
-It has no presets beyond **Usual** yet. The six sliders and **On** go into automation notes. **Bits**, **Rate**, **Jitter**, **Tone** and **Volume** slide with **Glide**, and **Clean bass** changes on the step.
+Open **Defaults** to try **12-bit sampler**, **8-bit console**, **Clean sub crush**, **4-bit grit**, **Lo-fi radio**, **Jitter dust**, and **Broken chip**. Choose **Usual** to restore the starting settings.
+
+![8-Bit Hero (Crusher) with Usual and seven presets under Defaults.](../images/crusher-large.png)
+
+The six sliders and **On** go into automation notes. **Bits**, **Rate**, **Jitter**, **Tone** and **Volume** slide with **Glide**, and **Clean bass** changes on the step.
 
 ![The **8-Bit Hero** (Crusher) pedal from 0.1.0-test.71, cropped to just the pedal, while the song plays. It is a grey box with a red button and a green **On** light, a pixel picture of two green frogs on a blue and orange mound, six sliders showing Bits 6, Rate 12 kHz, Jitter 30%, Tone 80%, Clean bass 220 Hz and Volume -2.0 dB, a red pixel **8-BIT HERO** title, **FX 1 Crusher**, and a cross at the right to take it out.](../images/pedal-crusher.png)
 
@@ -308,17 +318,19 @@ In **Shoot** mode, the three bumper lights on the pinball table flash when the b
 
 To use it, press the plus of an empty effect place in the **Mixer**, choose **Tube drive**, and drag the **Drive** box of each track that should go through it. The amount is how much of the track goes through the effect: at 100% all of it does, at 50% half does, and at 0% none does.
 
-The pedal has **On** and three sliders:
+Choose **Tube**, **Tape**, or **Transistor** with the keys below the sliders. To keep low notes clean, raise **Clean bass** from **Off** to a frequency between 60 and 500 Hz.
+
+The other three sliders set the drive, tone, and level.
 
 - **Drive** sets how warm or dirty the sound is, from 0 to 100%. At 0% the sound stays as it was. Its usual value is 40%.
 - **Tone** sets how bright the dirt is, from 0 to 100%. Its usual value is 50%.
 - **Volume** sets how loud the track comes out, from -12 to +24 dB in steps of 0.5 dB. Its usual value is 0 dB. More **Drive** alone hardly makes a track louder.
 
-The three flaps of the engine open with **Drive**. While the song plays, they open with each hit, and the more **Drive**, the wider they open. After **Stop**, the flaps go on until its sound has ended. The three sliders and **On** go into automation notes, as with the other effects.
+The three flaps of the engine open with **Drive**. While the song plays, they open with each hit, and the more **Drive**, the wider they open. After **Stop**, the flaps go on until its sound has ended. Automation notes can change all four sliders, the mode, and **On**.
 
 A hi-hat or cymbal can get up to 10 dB quieter in the Tube drive, and a bass with its fader very low gets quieter too. Turn up **Volume** to bring it back.
 
-![The **Hot Rod** (Tube drive) pedal from 0.1.0-test.71, cropped to just the pedal, while the song plays. It is a red pedal with flames and chrome. Its screen shows the three flaps of its engine, open with Drive and with the hits of the song. It has On lit green, Drive 65%, Tone 50% and Volume 0.0 dB, and a cross at the right to take it out. The sliders move between two rubber lips.](../images/pedal-tube-drive.png)
+![Hot Rod (Tube drive) with Clean bass off and Tube selected beside Tape and Transistor.](../images/pedal-tube-drive.png)
 
 ## Use the Gate
 
@@ -345,7 +357,7 @@ The six settings and **On** go into automation notes. **Threshold**, **Attack**,
 
 ## Use the Tremolo
 
-**Milkshake** (Tremolo) makes a track or the whole song louder and quieter in an even wave, from a soft swing to a hard chop. In the list of effects it is **Tremolo**. It is loud on the beat. With **Reverse** on, it is loud where the first note of each wave begins, in both directions. **Dolphin Jumper** (Pumper) is down on the beat and comes back. The pedal is a small diner at night. Its neon tube is lit while the effect is on, and glows with the wave while the song plays. Its screen shows how loud each side is, as **Depth**, **Shape** and **Stereo** make them. On **Insert**, each track goes through it by itself. On **Send**, copies of all tracks go through one together. In a four-track strip, the four tracks go through it together. On **Master**, the whole song goes through one. On **Insert**, an effect in a later place processes it in order; a delay or reverb on **Send** gets a copy after it, so an echo of it does not sway again.
+**Milkshake** (Tremolo) makes a track or the whole song louder and quieter in an even wave, from a soft swing to a hard chop. In the list of effects it is **Tremolo**. It is loud on the beat. With **Reverse** on, it is loud where the first note of each wave begins, in both directions. **Dolphin Jumper** (Pumper) is down on the beat and comes back. The pedal is a small diner at night. Its neon tube is lit while the effect is on, and glows with the wave while the song plays. With **Steps** on, the screen shows the rhythm as neon bars. With **Steps** off, it shows how loud each side is, as **Depth**, **Shape** and **Stereo** make them. On **Insert**, each track goes through it by itself. On **Send**, copies of all tracks go through one together. In a four-track strip, the four tracks go through it together. On **Master**, the whole song goes through one. On **Insert**, an effect in a later place processes it in order; a delay or reverb on **Send** gets a copy after it, so an echo of it does not sway again.
 
 To use it, press the plus of an empty effect place in the **Mixer**, choose **Tremolo**, and drag the **Tremolo** box of each track that should go through it. The amount is how much of the track goes through the effect: at 100% all of it does, at 50% half does, and at 0% none does. On **Master**, there is no send box.
 
@@ -360,7 +372,19 @@ It also works while the song stands still, so you can play through it. A key pla
 
 The settings, **Sync** and **On** go into automation notes. The effect's **On** works as on every effect: off, it takes nothing in and its settings and sends stay; a click on the dial does the same on the pedal.
 
-![**Milkshake** (Tremolo) from 0.1.0-test.71, cropped to just the pedal, while the song plays. It is a small diner at night, with a pink neon tube around its mint panel and a screen that shows two waves: pink for the left side and light blue for the right. It has On lit green, Speed 2 steps, Sync lit, Depth 60%, Shape 0% and Stereo 30%, and a cross at the right to take it out.](../images/pedal-tremolo.png)
+### Draw a rhythm
+
+1. On **Milkshake** (Tremolo), turn on **Steps**.
+2. Click the oval screen to open **16-step Rhythm**.
+3. Choose **4**, **8**, **12**, or **16** under **Length**.
+4. Drag across the bars to paint levels from 0% to 100%. Right-click a bar for 0%. Double-click it for 100%.
+5. Press **Play**. The mint marker follows the current step.
+
+At 0%, the sound dips by the full **Depth**. At 100%, it passes unchanged. For a quick fill, choose **All 100%**, **Alternating**, or **Clear**. For a complete preset, try **Trance gate** or **Ping-pong chop**. Automation notes can switch **Steps** on or off. The length and levels stay with the song.
+
+![Milkshake (Tremolo) with Steps on and pink bars in the oval screen.](../images/pedal-tremolo.png)
+
+![Milkshake (Tremolo) with all 16 steps visible and the mint playhead on step 6.](../images/tremolo-view.png)
 
 ## Use the Pumper
 
@@ -391,13 +415,25 @@ The nine settings are:
 - **Shape** sets how the sound comes back. At 0% most of it comes back early, at 50% it comes back evenly, and at 100% most of it comes back late. Its usual value is 50%.
 - **Shift** moves each dip against the beat, or against the note in a **Sidechain**, as a percent of the time from one dip to the next. Below 0% the dip comes earlier, and above 0% it comes later. Its usual value is 0%, from -50% to +50%.
 - **Sidechain** chooses the track whose notes start the dips, from **Track 1** to **Track 16**, or **Off**. Its usual value is **Off**. Each note on that track starts one dip, also when the track is muted, and also when you play it by hand while the song stands still. With **Off**, the beat starts the dips. A preset never changes **Sidechain**.
-- **Bass only** (called **Bass** on the key) goes from **Off** to a frequency from 60 to 500 Hz. Off, all of the sound goes down. At a frequency, only the tones below it go down in each dip, so a bass makes room for a kick and still keeps its bright tones. Its usual value is **Off**. A preset includes **Bass only**.
+- **Bass only** (called **Bass** on the key) goes from **Off** to a frequency from 60 to 500 Hz. Off, all of the sound goes down. At a frequency, only the tones below it go down in each dip, so a bass makes room for a kick and still keeps its bright tones. Its usual value is **Off**. A preset includes **Bass only** and any curve of your own.
 
 **Sync** makes **Speed** follow the tempo, in steps. Off, **Speed** is in hertz. Both values stay when you switch it. The effect's **On** works as on every effect: off, it takes nothing in and its settings and sends stay; a click on the dial does the same on the pedal.
 
 The nine settings, the **Sync** switch and **On** also go into automation notes. In a note, **Depth**, **Attack**, **Hold**, **Release**, **Shape** and **Shift** slide with **Glide**. **Speed** in steps changes on the step, because a sliding time would bend the sound. **Sidechain** and **Bass only** also change on the step, without **Glide**. Switch **Sync** in the note to choose which **Speed** counts. Both values stay in the note, and the list says "only with Sync on" or "only with Sync off". The **View** key is not in a note. The **On** switch changes on the step, and a click on the dial also switches the effect.
 
-![The **Dolphin Jumper** (Pumper) pedal from 0.1.0-test.71, cropped to just the pedal, while the song plays and the effect is on. It is a wide car stereo with the pump view on its screen, a dial on the left and a pad on the right. Its screen shows the name Dolphin Jumper and Depth 70%, with no FX number on the pedal and no coarse grid. The pump view shows the line of how much sound gets through, the beat marks, the sound bright where it is heard and faint where it is pumped, and a small box riding on the line. At the right of the screen are a small drum above Track 2 and a small curve above 120 Hz. The dial stands out with its ring lit, the key View is lit blue, the Depth key is lit, and the keys are Depth, Speed, Attack, Hold, Release, Shape, Shift, Sidechain and Bass, with Sync at the right.](../images/pedal-pumper.png)
+### Draw a dip
+
+1. Click the dot-matrix screen of **Dolphin Jumper** (Pumper) to open **Own Curve**.
+2. Start with **Smooth**, **Tight**, or **Double**.
+3. Drag a point sideways to change the timing. Drag it down for a deeper dip.
+4. Double-click the line to add a point. The curve holds up to eight points.
+5. To remove a point, right-click it. Both endpoints stay in place.
+
+Choose **Use sliders** to leave the curve. Moving **Attack**, **Hold**, **Release**, or **Shape** also returns to the sliders. Automation notes cannot change the points. A song or preset with your own curve needs [version 32](version-notes.md#file-versions).
+
+![Dolphin Jumper (Pumper) with the pump view on its blue dot-matrix screen.](../images/pedal-pumper.png)
+
+![Dolphin Jumper (Pumper) with Double selected and six points in Own Curve.](../images/pumper-view.png)
 
 
 ![The **Dolphin Jumper** (Pumper) pedal from 0.1.0-test.71 after one click on View, cropped to just the pedal, while the song plays and the effect is on. The screen shows the spectrum of the sound that comes out of the pedal, as bars from low tones at the left to high tones at the right, with brighter dots floating above some bars. The dial stands out with its ring lit, View is lit blue, Depth is lit, and the keys are Depth, Speed, Attack, Hold, Release, Shape, Shift, Sidechain and Bass, with Sync at the right. At the right of the screen are the small drum above Track 2 and the small curve above 120 Hz.](../images/pedal-pumper-spectrum.png)
@@ -443,11 +479,15 @@ The pedal has **On** and three sliders. They start at Loudness +6.0 dB, Ceiling 
 
 The three sliders and **On** go into automation notes.
 
-![**Chick** (Maximizer) from 0.1.0-test.71, cropped to just the pedal, while the song plays. It is the front of a red racing car, with a yellow gauge and a line for every 2 dB. Its needle shows how much of the peaks it holds back at this moment. The pedal shows Master 1 Maximizer, with On lit green, Loudness +6.0 dB, Ceiling -1.0 dB, Release 150 ms, and a cross at the right to take it out.](../images/pedal-maximizer.png)
+Watch **LUFS (3s)** on **Chick** (Maximizer) for loudness over the last three seconds. The export dialog measures the whole file.
+
+Press **Compare** to hear the bypassed signal at matched loudness. Compare resets on **Stop**, at the end of the song, or when you switch songs. Compare affects only live playback. Songs, presets, and exports ignore it.
+
+![Chick (Maximizer) on Master 1 with a reading of -7.3 LUFS above Compare.](../images/pedal-maximizer.png)
 
 ## Set the master volume
 
-The **Master** fader at the right end of the **Mixer** sets the volume of the whole song from 0 to 100%. It starts at 100%. A double click returns it to 100%. Drag it, drag up or down on its percentage box, use the mouse wheel over it, or click its percentage box and type a value. It is saved with the song, goes into exports, and can be changed by automation notes and **Undo**.
+The **Master** fader at the right end of the **Mixer** sets the volume of the whole song from 0 to 100%. It starts at 100%. A double click returns it to 100%. Drag it, drag up or down on its number box, use the mouse wheel over it, or click its number box and type a value. It is saved with the song, goes into exports, and can be changed by automation notes and **Undo**.
 
 ## Listen at another volume
 
@@ -457,11 +497,10 @@ It runs from 0 to 100%, starts at 100%, and is a fader with a meter. The meter s
 
 ## Mute and solo tracks
 
-**MUTE** and **SOLO** are the glass buttons beside each track's percentage box, on the flat deck to the right of its fader. Each strip of four tracks has the same two buttons for those four tracks together. Both are black glass when off and glow warm bone-white when on.
+The angled frosted-glass **M** (mute) and **S** (solo) switches sit below the volume number on each track and four-track strip. Off, the letters glow cyan on dark glass. On, the glass glows indigo and the letters turn dark.
 
 - **MUTE** silences the track, or all four tracks of a strip of four.
-- **SOLO** silences every track that is not on **SOLO**, or not in a strip of four that is on **SOLO**. It glows warm bone-white.
-- The words on the buttons and the bright glass show when each is on, so colour is not the only sign.
+- **SOLO** silences tracks outside the soloed tracks and strips.
 - **MUTE** wins over **SOLO**, on a track or on four tracks. A track on both is silent, and a track in a strip on **MUTE** is silent even if its track or strip is on **SOLO**. While any track or strip of four is on **SOLO**, you hear only tracks that are on **SOLO** or belong to a strip on **SOLO**, and that are not muted.
 - Several tracks and strips of four can be on **SOLO** together. Each press is one undo step.
 - While you hold a copy or the second corner in the **Note Grid**, **MUTE** and **SOLO** do nothing.

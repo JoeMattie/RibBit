@@ -2,6 +2,8 @@
 
 Songs are `.rib` files. Use the **SONG** window to open or save them, and to export audio, MIDI or a copy of the project. For every rule about the **SONG** window and file locations, see [Song window and files](song-window.md).
 
+If you share a song with someone on test 71 or earlier, check the [file versions](version-notes.md#file-versions) before you save a **Dolphin Jumper** (Pumper) curve of your own.
+
 ## Open a song
 
 1. Click **Song** at the top left, or press Escape when nothing else is open or under way.
