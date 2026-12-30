@@ -112,6 +112,7 @@ struct PedalDesign {
     };
 
     PedalPicture body;
+    std::optional<PedalPicture> shadow = {};
     std::optional<PedalPicture> cap = {}; // For a pedal that has such a thing, as further down.
     std::optional<PedalPicture> switchUp = {}, switchPressed = {}; // The switch for the foot, if there is one.
     std::optional<PedalPicture> lampOn = {}, lampOff = {};         // Or the body has them.
@@ -131,6 +132,7 @@ struct PedalDesign {
     juce::Rectangle<int> place = {}, kind = {}; // The title, such as FX 1 and Delay, if a pedal has one.
     juce::Rectangle<int> remove;      // The cross.
     juce::Rectangle<int> onField, onWord = {};
+    std::optional<juce::Rectangle<int>> switchTarget = {}; // Where the foot switch takes a press inside its picture.
     juce::Justification onWordAt = juce::Justification::centredLeft;
     juce::Point<float> footSwitch = {}, lamp = {};
     juce::Rectangle<int> light = {}; // The lamp and its word, if they do not stand in the field of On.

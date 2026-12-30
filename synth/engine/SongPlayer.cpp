@@ -51,10 +51,13 @@ bool goesByPlace(const Effect& effect)
 {
     const auto* filter = std::get_if<TrackFilter>(&effect);
     const auto* distortion = std::get_if<Distortion>(&effect);
+    const auto* ringMod = std::get_if<RingMod>(&effect);
     return isSwitchedOn(effect) && (std::holds_alternative<Pumper>(effect) || std::holds_alternative<Tremolo>(effect)
+        || std::holds_alternative<Chorus>(effect)
         || std::holds_alternative<Stutter>(effect)
         || (filter != nullptr && filter->wobble != Wobble{0})
-        || (distortion != nullptr && distortion->magic != DistortionMagic{0}));
+        || (distortion != nullptr && distortion->magic != DistortionMagic{0})
+        || (ringMod != nullptr && (ringMod->wobble != RingModWobble{0} || ringMod->followNotes)));
 }
 
 bool hasEffectByPlace(const Song& song)
@@ -291,6 +294,9 @@ SidechainNotes SongPlayer::notesFor(const MixSettings& settings, const Song& son
         } else if (const auto* distortion = std::get_if<HeardDistortion>(&effect)) {
             if (distortion->isOn && distortion->ball == Distortion::Ball::shoot)
                 isNeeded = true;
+        } else if (const auto* ringMod = std::get_if<HeardRingMod>(&effect)) {
+            if (ringMod->isOn && ringMod->followNotes)
+                isNeeded = true;
         }
     });
     // After a new Play, no step counts as one that a pumper has seen coming.
@@ -304,10 +310,11 @@ SidechainNotes SongPlayer::notesFor(const MixSettings& settings, const Song& son
             continue;
         const auto track = static_cast<std::size_t>(event.track);
         notes.begin.set(track);
-        if (!start->note.glide) {
-            const auto vel = static_cast<std::uint8_t>(std::clamp(start->note.velocity.value(), 1, 127));
+        const auto vel = static_cast<std::uint8_t>(std::clamp(start->note.velocity.value(), 1, 127));
+        notes.pitch[track] = static_cast<std::uint8_t>(start->note.pitch.value());
+        notes.pitchVelocity[track] = vel;
+        if (!start->note.glide)
             notes.velocity[track] = std::max(notes.velocity[track], vel);
-        }
     }
     if (comesEarlier && !hasKeptSound)
         notes.ahead = sequencer.stepsAhead(song, frameCount, stepsAhead);

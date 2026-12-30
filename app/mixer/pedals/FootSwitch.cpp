@@ -111,6 +111,8 @@ void FootSwitch::mouseUp(const juce::MouseEvent& event)
 
 juce::Rectangle<int> FootSwitch::fieldForHand() const
 {
+    if (design != nullptr && design->switchTarget)
+        return *design->switchTarget - design->onField.getPosition();
     return hasLever() ? design->lever->plate - design->onField.getPosition() : getLocalBounds();
 }
 

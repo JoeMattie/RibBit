@@ -3,6 +3,7 @@ set(sources
     AmpModels.cpp
     Amps.cpp
     BassSplit.cpp
+    ChorusEffect.cpp
     CompressorEffect.cpp
     CrusherEffect.cpp
     Crushers.cpp
@@ -41,7 +42,10 @@ set(sources
     RecentPeak.cpp
     RecentSound.cpp
     ReverbEffect.cpp
+    RingModEffect.cpp
+    RingMods.cpp
     RoundsInSong.cpp
+    TinySpeakerEffect.cpp
     StutterEffect.cpp
     TremoloEffect.cpp
     TapeWobble.cpp
@@ -57,6 +61,7 @@ set(tests
     tests/AmpEffectTest.cpp
     tests/AmpModelsTest.cpp
     tests/BassSplitTest.cpp
+    tests/ChorusEffectTest.cpp
     tests/CompressorEffectTest.cpp
     tests/CrusherEffectTest.cpp
     tests/DelayEffectTest.cpp
@@ -87,8 +92,10 @@ set(tests
     tests/RecentLevelsTest.cpp
     tests/RecentSoundTest.cpp
     tests/ReverbEffectTest.cpp
+    tests/RingModEffectTest.cpp
     tests/SendToGroupTest.cpp
     tests/TracksInLanesTest.cpp
+    tests/TinySpeakerEffectTest.cpp
     tests/TremoloEffectTest.cpp
     tests/TubeDriveEffectTest.cpp
     tests/WatchedCompressorTest.cpp

@@ -123,7 +123,27 @@ std::vector<Effect> oneOfEach()
             .ball = Distortion::Ball::roll,
             .sync = true,
             .steps = DistortionSteps{4},
-            .speed = DistortionSpeed{35}}};
+            .speed = DistortionSpeed{35}},
+        RingMod{.frequency = RingModFrequency{300},
+            .transpose = RingModTranspose{5},
+            .wave = RingModWave{25},
+            .direction = RingMod::Direction::both,
+            .wobble = RingModWobble{40},
+            .sync = false,
+            .steps = RingModSteps{4},
+            .speed = RingModSpeed{350},
+            .followNotes = false,
+            .mix = RingModMix{75}},
+        Chorus{.sync = true,
+            .steps = ChorusSteps{8},
+            .speed = ChorusSpeed{120},
+            .depth = ChorusDepth{60},
+            .voices = ChorusVoices{3},
+            .stereo = ChorusStereo{75},
+            .cleanBass = ChorusBass{150},
+            .warm = false,
+            .mix = ChorusMix{80}},
+        TinySpeaker{.size{20}}};
 }
 
 /// Changes one after the other on the step of a note, and says how many are heard. Each has to sound as if the song had
@@ -167,9 +187,9 @@ TEST_CASE("whatever an automation note changes in the mixer, a note on its step 
         count += static_cast<int>(all.size());
         heard += heardOnStepOfNote(song, all);
     }
-    // Gap in steps counts only with Sync, and the Speeds of a filter, a pumper, a tremolo and a distortion in hertz
-    // only without. A Bell has no slope and no shift.
-    CHECK(heard >= count - 5 - 2 * Eq::bandCount);
+    // Gap in steps counts only with Sync, the Speeds of filter, pumper, tremolo, distortion, chorus and ring mod only in their
+    // active mode, and ring mod transpose only with Follow notes. A Bell has no slope and no shift.
+    CHECK(heard >= count - 8 - 2 * Eq::bandCount);
 }
 
 TEST_CASE("a note on the step of a change also begins with the volume, MUTE and SOLO of its four tracks")
@@ -249,7 +269,7 @@ TEST_CASE("a note also has what an automation note on its step changes in the ef
         heard += heardOnStepOfNote(song, all);
     }
     CHECK(count == static_cast<int>(effectControlCount));
-    CHECK(heard >= count - 5 - 2 * Eq::bandCount); // As in the rack.
+    CHECK(heard >= count - 8 - 2 * Eq::bandCount); // As in the rack.
 }
 
 TEST_CASE("an echo that opens on a step gets only the last 5 ms of the note before, and it shuts as late")

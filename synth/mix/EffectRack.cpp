@@ -186,6 +186,18 @@ void EffectRack::makeRoomFor(const Song& song)
             places[number].passage.makeDistortion(sampleRate);
             places[number].passageOfSongBefore.makeDistortion(sampleRate);
             places[number].copies.passage.makeDistortion(sampleRate);
+        } else if (std::holds_alternative<RingMod>(song.effects[number])) {
+            places[number].passage.makeRingMod(sampleRate);
+            places[number].passageOfSongBefore.makeRingMod(sampleRate);
+            places[number].copies.passage.makeRingMod(sampleRate);
+        } else if (std::holds_alternative<Chorus>(song.effects[number])) {
+            places[number].passage.makeChorus(sampleRate, trackCount);
+            places[number].passageOfSongBefore.makeChorus(sampleRate, trackCount);
+            places[number].copies.passage.makeChorus(sampleRate, 1);
+        } else if (std::holds_alternative<TinySpeaker>(song.effects[number])) {
+            places[number].passage.makeSpeaker(sampleRate);
+            places[number].passageOfSongBefore.makeSpeaker(sampleRate);
+            places[number].copies.passage.makeSpeaker(sampleRate);
         }
     }
 }
@@ -230,8 +242,11 @@ void EffectRack::filter(const TrackBlocks& tracks,
             }
         }
         passage.follow(effect, amounts, stepFrames);
-        if (isFirstBlock)
-            passage.arriveDistortion();
+        if (isFirstBlock) {
+            passage.arrivePreparedEffects();
+            passage.arriveRingMod();
+            passage.arriveChorus();
+        }
         if (startsAfresh)
             isQuiet = passage.arriveInSilence(isQuiet);
         letThroughOnScreen(passage,
@@ -270,8 +285,14 @@ void EffectRack::Passage::follow(const HeardEffect& wanted, const Amounts& amoun
     followIfWanted<HeardAmp>(amp, wanted, amounts);
     followIfWanted<HeardFuzz>(fuzz, wanted, amounts);
     followIfWanted<HeardCrusher>(crusher, wanted, amounts);
+    if (auto* pedal = speaker.get())
+        followIfWanted<HeardTinySpeaker>(*pedal, wanted, amounts);
     if (DistortionEffect* dist = distortion.get())
         followIfWanted<HeardDistortion>(*dist, wanted, amounts, stepFrames);
+    if (RingModEffect* rm = ringMod.get())
+        followIfWanted<HeardRingMod>(*rm, wanted, amounts, stepFrames);
+    if (ChorusEffect* ch = chorus.get())
+        followIfWanted<HeardChorus>(*ch, wanted, amounts, stepFrames);
     if (auto* repeat = stutter.get())
         followIfWanted<HeardStutter>(*repeat, wanted, amounts, stepFrames);
 }
@@ -307,11 +328,26 @@ bool EffectRack::Passage::arriveInSilence(bool isQuiet)
     arriveIfQuiet(fuzz);
     isQuiet = isQuiet && crusher.isSilent();
     arriveIfQuiet(crusher);
+    isQuiet = isQuiet && speaker.isSilent();
+    if (auto* pedal = speaker.get())
+        arriveIfQuiet(*pedal);
     if (DistortionEffect* dist = distortion.get()) {
         isQuiet = isQuiet && dist->isSilent();
         if (isQuiet)
             dist->startAfresh();
         arriveIfQuiet(*dist);
+    }
+    if (RingModEffect* rm = ringMod.get()) {
+        isQuiet = isQuiet && rm->isSilent();
+        if (isQuiet)
+            rm->startAfresh();
+        arriveIfQuiet(*rm);
+    }
+    if (ChorusEffect* ch = chorus.get()) {
+        isQuiet = isQuiet && ch->isSilent();
+        if (isQuiet)
+            ch->startAfresh();
+        arriveIfQuiet(*ch);
     }
     return isQuiet;
 }
@@ -340,8 +376,14 @@ void EffectRack::Passage::letThrough(const TrackBlocks& tracks,
     amp.letThrough(tracks, loudestOfAmp);
     fuzz.letThrough(tracks);
     crusher.letThrough(tracks);
+    if (auto* pedal = speaker.get())
+        pedal->letThrough(tracks);
     if (DistortionEffect* dist = distortion.get())
         dist->letThrough(tracks, place, sidechains);
+    if (RingModEffect* rm = ringMod.get())
+        rm->letThrough(tracks, place, sidechains);
+    if (ChorusEffect* ch = chorus.get())
+        ch->letThrough(tracks, place);
     if (auto* repeat = stutter.get())
         repeat->letThrough(tracks, place);
 }
@@ -361,25 +403,37 @@ void EffectRack::Passage::turnDown(float gain, const std::array<float, rowCount>
     amp.turnDown(gains);
     fuzz.turnDown(gains);
     crusher.turnDown(gains);
+    if (auto* pedal = speaker.get())
+        pedal->turnDown(gains);
     if (DistortionEffect* dist = distortion.get())
         dist->turnDown(gains);
+    if (RingModEffect* rm = ringMod.get())
+        rm->turnDown(gains);
+    if (ChorusEffect* ch = chorus.get())
+        ch->turnDown(gains);
 }
 
 void EffectRack::Passage::resetInPlace(double rate)
 {
     stutter.clear();
-    filter = FilterEffect(rate, distortionZero);
-    eq = EqEffect(rate, distortionZero);
-    compressor = CompressorEffect(rate, distortionZero);
-    tubeDrive = TubeDriveEffect(rate, distortionZero);
+    filter = FilterEffect(rate, levelOfZero);
+    eq = EqEffect(rate, levelOfZero);
+    compressor = CompressorEffect(rate, levelOfZero);
+    tubeDrive = TubeDriveEffect(rate, levelOfZero);
     pumper = PumperEffect(rate);
-    gate = GateEffect(rate, distortionZero);
+    gate = GateEffect(rate, levelOfZero);
     tremolo = TremoloEffect(rate);
-    amp = AmpEffect(rate, distortionZero);
-    fuzz = FuzzEffect(rate, distortionZero);
-    crusher = CrusherEffect(rate, distortionZero);
+    amp = AmpEffect(rate, levelOfZero);
+    fuzz = FuzzEffect(rate, levelOfZero);
+    crusher = CrusherEffect(rate, levelOfZero);
+    if (auto* pedal = speaker.get())
+        *pedal = TinySpeakerEffect(rate, levelOfZero);
     if (DistortionEffect* dist = distortion.get())
         dist->reset();
+    if (RingModEffect* rm = ringMod.get())
+        rm->reset();
+    if (ChorusEffect* ch = chorus.get())
+        ch->reset();
 }
 
 void EffectRack::Passage::transferTo(
@@ -395,10 +449,28 @@ void EffectRack::Passage::transferTo(
     before.amp = amp;
     before.fuzz = fuzz;
     before.crusher = crusher;
+    if (auto* previous = before.speaker.get()) {
+        if (auto* current = speaker.get())
+            *previous = *current;
+        else
+            *previous = TinySpeakerEffect(rate, levelOfZero);
+    }
     if (DistortionEffect* active = distortion.get(); active != nullptr && (!active->isSilent() || active->isAnyUsed())) {
         if (DistortionEffect* prev = before.distortion.get())
             *prev = *active;
     } else if (DistortionEffect* prev = before.distortion.get()) {
+        prev->reset();
+    }
+    if (RingModEffect* active = ringMod.get(); active != nullptr && (!active->isSilent() || active->isAnyUsed())) {
+        if (RingModEffect* prev = before.ringMod.get())
+            *prev = *active;
+    } else if (RingModEffect* prev = before.ringMod.get()) {
+        prev->reset();
+    }
+    if (ChorusEffect* active = chorus.get(); active != nullptr && (!active->isSilent() || active->isAnyUsed())) {
+        if (ChorusEffect* prev = before.chorus.get())
+            prev->copyStateFrom(*active);
+    } else if (ChorusEffect* prev = before.chorus.get()) {
         prev->reset();
     }
     before.turnDown(gain, groupGains);
@@ -446,6 +518,8 @@ void EffectRack::addTo(StereoBlock out,
         if (done > 0) {
             partSidechains.notes.begin.reset();
             partSidechains.notes.velocity.fill(0);
+            partSidechains.notes.pitch.fill(0);
+            partSidechains.notes.pitchVelocity.fill(0);
             const std::size_t aheadCount = std::min(sidechains.notes.ahead.size(), shiftedAhead.size());
             for (std::size_t i = 0; i < aheadCount; ++i) {
                 shiftedAhead[i] = sidechains.notes.ahead[i];
@@ -554,19 +628,33 @@ void EffectRack::letCopiesThrough(StereoBlock sound,
     CopiesOfTracks& copies = place.copies;
     Sidechains busSidechains = sidechains;
     busSidechains.notes.velocity.fill(0);
+    busSidechains.notes.pitch.fill(0);
+    busSidechains.notes.pitchVelocity.fill(0);
     if (!place.isClosed()) {
         std::uint8_t loudest = 0;
+        std::uint8_t bestPitch = 0;
+        std::uint8_t bestPitchVel = 0;
         for (std::size_t track = 0; track < trackCount; ++track) {
-            const std::uint8_t vel = sidechains.notes.velocity[track];
-            if (vel == 0)
-                continue;
             const float send = std::max(place.sends[track].now(), place.sendsToOwnGroup[track].now());
             if (send <= 0.0f)
                 continue;
-            const int scaled = static_cast<int>(std::lround(static_cast<float>(vel) * send));
-            loudest = std::max(loudest, static_cast<std::uint8_t>(std::clamp(scaled, 1, 127)));
+            if (const std::uint8_t vel = sidechains.notes.velocity[track]; vel > 0) {
+                const int scaled = static_cast<int>(std::lround(static_cast<float>(vel) * send));
+                loudest = std::max(loudest, static_cast<std::uint8_t>(std::clamp(scaled, 1, 127)));
+            }
+            if (const std::uint8_t pVel = sidechains.notes.pitchVelocity[track];
+                pVel > 0 && sidechains.notes.pitch[track] > 0) {
+                const int scaled = static_cast<int>(std::lround(static_cast<float>(pVel) * send));
+                const auto clamped = static_cast<std::uint8_t>(std::clamp(scaled, 1, 127));
+                if (clamped >= bestPitchVel) {
+                    bestPitchVel = clamped;
+                    bestPitch = sidechains.notes.pitch[track];
+                }
+            }
         }
         busSidechains.notes.velocity[0] = loudest;
+        busSidechains.notes.pitch[0] = bestPitch;
+        busSidechains.notes.pitchVelocity[0] = bestPitchVel;
     }
     const StereoBlock in = twoSides(incoming, sound.frames());
     collect(place, heard, groups.tracks, std::nullopt, in, playedHere);
@@ -666,8 +754,11 @@ void EffectRack::followCopies(
     if (isNew)
         copies.passage.follow(NoEffect{}, {}, stepFrames); // What comes from others went past until now.
     copies.passage.follow(place.effect, firstTrackAmount(shareOf(stripMixOf(place.effect))), stepFrames);
-    if (isFirstBlock)
-        copies.passage.arriveDistortion();
+    if (isFirstBlock) {
+        copies.passage.arrivePreparedEffects();
+        copies.passage.arriveRingMod();
+        copies.passage.arriveChorus();
+    }
     const bool startsInSilence = startsAfresh && startInSilence[number];
     if (startsInSilence)
         place.entrance.arrive();

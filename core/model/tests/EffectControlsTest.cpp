@@ -13,8 +13,8 @@ using namespace iconsequence;
 
 namespace {
 
-const std::array<Effect, 16> kinds{NoEffect{}, Delay{}, Reverb{}, TrackFilter{}, Eq{}, Compressor{}, TubeDrive{},
-    Pumper{}, Gate{}, Tremolo{}, Amp{}, Fuzz{}, Crusher{}, Distortion{}, Maximizer{}, Stutter{}};
+const std::array<Effect, 19> kinds{NoEffect{}, Delay{}, Reverb{}, TrackFilter{}, Eq{}, Compressor{}, TubeDrive{},
+    Pumper{}, Gate{}, Tremolo{}, Amp{}, Fuzz{}, Crusher{}, Distortion{}, RingMod{}, Chorus{}, Maximizer{}, TinySpeaker{}, Stutter{}};
 
 } // namespace
 
@@ -72,13 +72,15 @@ TEST_CASE("a note holds the number itself, as the song file does, and a word for
         CHECK(control.from(UnknownValue{"[]"}) == std::nullopt);
         const bool isNumber = control.words.empty();
         CHECK(std::holds_alternative<double>(control.stored(control.highest)) == isNumber);
-        const std::set<std::string_view> switches{"on", "gap_sync", "ping_pong", "sync", "steps", "freeze", "auto_gain"};
+        const std::set<std::string_view> switches{
+            "on", "gap_sync", "ping_pong", "sync", "steps", "freeze", "auto_gain", "follow_notes", "warm"};
         const bool isSwitch = switches.contains(control.setting)
             || (control.kind == "stutter" && (control.setting == "hold" || control.setting == "reverse"
                 || control.setting == "chop"));
         CHECK(control.from(on).has_value() == isSwitch);
         CHECK(control.from(band).has_value() == (control.setting == "type"));
-        const double longest = control.kind == "filter" ? 128 : 16; // In steps.
+        const double longest = control.kind == "filter" ? 128 :
+            (control.kind == "ring_mod" || control.kind == "chorus" ? 32 : 16);
         const double highest =
             control.isStepLength ? longest : static_cast<double>(control.highest) / control.partsInOne;
         CHECK(control.from(static_cast<double>(control.lowest - 1) / control.partsInOne) == std::nullopt);
@@ -140,12 +142,48 @@ TEST_CASE("a note holds the number itself, as the song file does, and a word for
     CHECK(called("distortion", "sweet_spot").stored(525) == ControlValue(525.0));
     CHECK(called("distortion", "volume").stored(-7) == ControlValue(-3.5));
     CHECK(called("distortion", "magic").stored(75) == ControlValue(75.0));
+    CHECK(called("chorus", "speed_hz").stored(60) == ControlValue(0.6));
+    CHECK(called("chorus", "speed_steps").stored(ChorusSteps{32}.place()) == ControlValue(32.0));
+    CHECK(called("chorus", "speed_steps").from(1.0 / 4) == ChorusSteps{1, 4}.place());
+    CHECK(called("chorus", "speed_steps").from(32.1) == std::nullopt);
+    CHECK(called("chorus", "depth").stored(45) == ControlValue(45.0));
+    CHECK(called("chorus", "voices").stored(8) == ControlValue(8.0));
+    CHECK(called("chorus", "stereo").stored(75) == ControlValue(75.0));
+    CHECK(called("chorus", "clean_bass").stored(150) == ControlValue(150.0));
+    CHECK(called("chorus", "warm").stored(1) == ControlValue(std::string("on")));
+    CHECK(called("chorus", "mix").stored(100) == ControlValue(100.0));
     CHECK(called("distortion", "ball").stored(0) == ControlValue(std::string("roll")));
     CHECK(called("distortion", "ball").stored(1) == ControlValue(std::string("shoot")));
     CHECK(called("distortion", "ball").from(ControlValue(std::string("shoot"))) == 1);
     CHECK(called("distortion", "sync").stored(1) == ControlValue(std::string("on")));
     CHECK(called("distortion", "speed_steps").stored(DistortionSteps{4}.place()) == ControlValue(4.0));
     CHECK(called("distortion", "speed_hz").stored(25) == ControlValue(2.5));
+    CHECK(ringModVersion == 33);
+    CHECK(called("ring_mod", "on").songVersion == ringModVersion);
+    CHECK(called("ring_mod", "frequency_hz").stored(220) == ControlValue(220.0));
+    CHECK(called("ring_mod", "transpose").stored(-12) == ControlValue(-12.0));
+    CHECK(called("ring_mod", "wave").stored(67) == ControlValue(67.0));
+    for (const auto& [dir, word] : std::vector<std::pair<RingMod::Direction, std::string>>{
+             {RingMod::Direction::both, "both"}, {RingMod::Direction::up, "up"}, {RingMod::Direction::down, "down"}}) {
+        CAPTURE(word);
+        const auto& dirControl = called("ring_mod", "direction");
+        CHECK(dirControl.slides == SlideBy::jump);
+        CHECK(dirControl.songVersion == ringModVersion);
+        CHECK(dirControl.stored(static_cast<int>(dir)) == ControlValue(word));
+        CHECK(dirControl.from(ControlValue(word)) == static_cast<int>(dir));
+        Effect changed = RingMod{};
+        dirControl.write(changed, static_cast<int>(dir));
+        CHECK(std::get<RingMod>(changed).direction == dir);
+        CHECK(dirControl.valueIn(changed) == static_cast<int>(dir));
+    }
+    CHECK(called("ring_mod", "wobble").stored(40) == ControlValue(40.0));
+    CHECK(called("ring_mod", "sync").stored(1) == ControlValue(std::string("on")));
+    CHECK(called("ring_mod", "speed_steps").stored(RingModSteps{32}.place()) == ControlValue(32.0));
+    CHECK(called("ring_mod", "speed_steps").from(32.1) == std::nullopt);
+    CHECK(called("ring_mod", "speed_hz").stored(5) == ControlValue(0.05));
+    CHECK(called("ring_mod", "speed_hz").stored(200) == ControlValue(2.0));
+    CHECK(called("ring_mod", "follow_notes").stored(1) == ControlValue(std::string("on")));
+    CHECK(called("ring_mod", "mix").stored(50) == ControlValue(50.0));
     for (const auto& [model, word] : std::vector<std::pair<Amp::Model, std::string>>{
              {Amp::Model::britishCrunch, "british_crunch"}, {Amp::Model::acoustic, "acoustic"},
              {Amp::Model::metal, "metal"}, {Amp::Model::bass, "bass"}, {Amp::Model::tinyRadio, "tiny_radio"},
@@ -408,8 +446,9 @@ TEST_CASE(
             || (control.kind == "stutter" && (control.setting == "length" || control.setting == "every"))
             || (control.kind == "crusher" && control.setting == "clean_bass");
         const bool isFrequency = control.setting == "cutoff" || control.setting.ends_with("_cut")
-            || control.setting.ends_with(".frequency") || control.setting == "rate_hz"
-            || control.setting == "sweet_spot" || (control.kind == "tube_drive" && control.setting == "clean_bass");
+            || control.setting.ends_with(".frequency") || control.setting == "frequency_hz"
+            || control.setting == "rate_hz" || control.setting == "sweet_spot"
+            || ((control.kind == "tube_drive" || control.kind == "chorus") && control.setting == "clean_bass");
         const bool isSpeed = std::set<std::string_view>{"speed_hz", "attack_ms", "hold_ms", "release_ms"}.contains(
             control.setting);
         const bool isWidth = control.setting.ends_with(".q");
@@ -437,13 +476,22 @@ TEST_CASE("row Mix exists for all strip and Master effects except Delay, Reverb 
     CHECK_FALSE(findEffectControl("reverb", "mix").has_value());
     CHECK_FALSE(findEffectControl("maximizer", "mix").has_value());
     REQUIRE(findEffectControl("compressor", "mix").has_value());
+    REQUIRE(findEffectControl("ring_mod", "mix").has_value());
+    REQUIRE(findEffectControl("chorus", "mix").has_value());
 
     CHECK_FALSE(hasRowMix(NoEffect{}));
     CHECK_FALSE(hasRowMix(Delay{}));
     CHECK_FALSE(hasRowMix(Reverb{}));
     CHECK_FALSE(hasRowMix(Maximizer{}));
     CHECK(hasRowMix(Compressor{}));
+    CHECK(hasRowMix(Chorus{}));
     CHECK(rowMixOf(Compressor{.mix = CompressorMix{45}}) == 45);
+    CHECK(hasRowMix(RingMod{}));
+    CHECK(rowMixOf(RingMod{}) == 50);
+    CHECK(rowMixOf(RingMod{.mix = RingModMix{35}}) == 35);
+    const Effect ringModEffect{RingMod{}};
+    CHECK(stripMixOf(ringModEffect) == nullptr);
+    CHECK(rowMixOf(Chorus{.mix = ChorusMix{75}}) == 75);
     CHECK(rowMixOf(Delay{}) == std::nullopt);
     CHECK(rowMixOf(Reverb{}) == std::nullopt);
     CHECK(rowMixOf(Maximizer{}) == std::nullopt);
@@ -459,8 +507,11 @@ TEST_CASE("row Mix exists for all strip and Master effects except Delay, Reverb 
         const Effect preset = settingsOfPreset(effect);
         CHECK(rowMixOf(preset) == 100);
     }
-    // Compressor presets still own Compressor::mix.
+    // Compressor, RingMod and Chorus presets own their own pedal Mix slider (no second strip blend).
     CHECK(rowMixOf(settingsOfPreset(Compressor{.mix = CompressorMix{45}})) == 45);
+    CHECK(rowMixOf(settingsOfPreset(RingMod{.mix = RingModMix{35}, .isOn = false})) == 35);
+    CHECK(std::get<RingMod>(settingsOfPreset(RingMod{.mix = RingModMix{35}, .isOn = false})).isOn);
+    CHECK(rowMixOf(settingsOfPreset(Chorus{.mix = ChorusMix{100}})) == 100);
 }
 
 TEST_CASE("tremolo Steps is an on/off automation control at v31 while step levels and pattern length are not automated")
@@ -541,4 +592,15 @@ TEST_CASE("pumper custom curve is validated, evaluated, kept in presets, and sta
     CHECK(presetPumper.sidechain == Sidechain{0});
     CHECK(presetPumper.mix == EffectMix{100});
     CHECK(presetPumper.customCurve == doubled);
+}
+
+TEST_CASE("Tiny speaker switches Speaker on the step and glides the five continuous sliders")
+{
+    for (const std::string_view setting : {"speaker", "size", "dirt", "battery", "noise", "volume"}) {
+        CAPTURE(setting);
+        const auto index = findEffectControl("tiny_speaker", setting);
+        REQUIRE(index);
+        const auto& control = effectControls()[*index];
+        CHECK(control.slides == (setting == "speaker" ? SlideBy::jump : SlideBy::even));
+    }
 }

@@ -154,6 +154,16 @@ TEST_CASE("a file has the same samples as playback when automation notes change 
                               {"master.effect.2.crusher.clean_bass", 0.0}});
         song.patterns[0].automation[{2, 6}].glide = true;
     }
+    SUBCASE("Tiny speaker switches and glides")
+    {
+        song.masterEffects[1] = TinySpeaker{};
+        change(song, {2, 0}, {{"master.effect.2.tiny_speaker.speaker", std::string("phone")},
+            {"master.effect.2.tiny_speaker.size", 0.0}, {"master.effect.2.tiny_speaker.battery", 100.0}});
+        change(song, {2, 6}, {{"master.effect.2.tiny_speaker.speaker", std::string("toy")},
+            {"master.effect.2.tiny_speaker.size", 100.0}, {"master.effect.2.tiny_speaker.battery", 0.0},
+            {"master.effect.2.tiny_speaker.noise", 70.0}, {"master.effect.2.tiny_speaker.volume", -4.7}});
+        song.patterns[0].automation[{2, 6}].glide = true;
+    }
     SUBCASE("and settings of distortions")
     {
         song.effects[2] = Distortion{};
@@ -164,6 +174,38 @@ TEST_CASE("a file has the same samples as playback when automation notes change 
                               {"effect.3.distortion.treble", 30.0}, {"effect.3.distortion.scoop", -60.0},
                               {"effect.3.distortion.sweet_spot", 400.0}, {"effect.3.distortion.volume", -4.5},
                               {"master.effect.2.distortion.scoop", -40.0}, {"master.effect.2.distortion.volume", 3.5}});
+        song.patterns[0].automation[{2, 6}].glide = true;
+    }
+    SUBCASE("and settings of ring mods")
+    {
+        song.effects[2] = RingMod{};
+        song.tracks[1].sends[2] = Volume{100};
+        song.masterEffects[1] = RingMod{.direction = RingMod::Direction::up, .followNotes = true, .mix = RingModMix{75}};
+        change(song, {2, 0},
+            {{"effect.3.ring_mod.frequency_hz", 320.0}, {"master.effect.2.ring_mod.transpose", 7.0}});
+        change(song, {2, 6},
+            {{"effect.3.ring_mod.frequency_hz", 1400.0},
+                {"effect.3.ring_mod.wave", 80.0},
+                {"effect.3.ring_mod.direction", std::string("down")},
+                {"effect.3.ring_mod.wobble", 60.0},
+                {"effect.3.ring_mod.sync", std::string("on")},
+                {"effect.3.ring_mod.speed_steps", 8.0},
+                {"effect.3.ring_mod.mix", 90.0},
+                {"master.effect.2.ring_mod.transpose", -12.0},
+                {"master.effect.2.ring_mod.mix", 40.0}});
+        song.patterns[0].automation[{2, 6}].glide = true;
+    }
+    SUBCASE("and settings of choruses")
+    {
+        song.effects[2] = Chorus{};
+        song.tracks[1].sends[2] = Volume{100};
+        song.masterEffects[1] = Chorus{.depth = ChorusDepth{50}, .voices = ChorusVoices{4}, .mix = ChorusMix{60}};
+        change(song, {2, 0}, {{"effect.3.chorus.depth", 80.0}, {"master.effect.2.chorus.clean_bass", 150.0}});
+        change(song, {2, 6}, {{"effect.3.chorus.speed_hz", 3.5}, {"effect.3.chorus.depth", 30.0},
+                              {"effect.3.chorus.voices", 7.0}, {"effect.3.chorus.stereo", 100.0},
+                              {"effect.3.chorus.clean_bass", 220.0}, {"effect.3.chorus.warm", std::string("on")},
+                              {"effect.3.chorus.mix", 100.0}, {"master.effect.2.chorus.sync", std::string("on")},
+                              {"master.effect.2.chorus.speed_steps", 4.0}, {"master.effect.2.chorus.mix", 40.0}});
         song.patterns[0].automation[{2, 6}].glide = true;
     }
     SUBCASE("and settings of effects on Master")

@@ -191,10 +191,16 @@ int versionOfKind(const Effect& effect)
     if (const auto* fuzz = std::get_if<Fuzz>(&effect))
         return fuzz->octave != FuzzOctave{0} || fuzz->starve != FuzzStarve{0}
             ? fuzzOctaveStarveVersion : fuzzVersion;
+    if (std::holds_alternative<TinySpeaker>(effect))
+        return tinySpeakerVersion;
     if (std::holds_alternative<Crusher>(effect))
         return crusherVersion;
     if (std::holds_alternative<Distortion>(effect))
         return distortionVersion;
+    if (std::holds_alternative<RingMod>(effect))
+        return ringModVersion;
+    if (std::holds_alternative<Chorus>(effect))
+        return chorusVersion;
     if (std::holds_alternative<Stutter>(effect))
         return stutterVersion;
     if (std::holds_alternative<Maximizer>(effect))
@@ -259,8 +265,11 @@ private:
     void writeEffect(const Tremolo& tremolo);
     void writeEffect(const Amp& amp);
     void writeEffect(const Fuzz& fuzz);
+    void writeEffect(const TinySpeaker& pedal);
     void writeEffect(const Crusher& crusher);
     void writeEffect(const Distortion& distortion);
+    void writeEffect(const RingMod& ringMod);
+    void writeEffect(const Chorus& chorus);
     void writeEffect(const Maximizer& maximizer);
     void writeInstrument(int number, const Instrument& sound, bool arpIsPlayed, const SoundOrigin& origin);
     void writeOrigin(const SoundOrigin& origin);
@@ -773,6 +782,22 @@ void FileWriter::writeEffect(const Fuzz& fuzz)
     json.endObject();
 }
 
+void FileWriter::writeEffect(const TinySpeaker& pedal)
+{
+    writeKind("tiny_speaker", pedal.isOn);
+    json.name("settings");
+    json.beginObject();
+    text("speaker", nameInFile(pedal.speaker));
+    whole("size", pedal.size.value());
+    whole("dirt", pedal.dirt.value());
+    whole("battery", pedal.battery.value());
+    whole("noise", pedal.noise.value());
+    json.name("volume");
+    json.number(pedal.volume.value() / 10.0);
+    writeMix(pedal.mix);
+    json.endObject();
+}
+
 void FileWriter::writeEffect(const Crusher& crusher)
 {
     writeKind("crusher", crusher.isOn);
@@ -809,6 +834,47 @@ void FileWriter::writeEffect(const Distortion& distortion)
     json.name("speed_hz");
     json.number(distortion.speed.value() / 10.0);
     writeMix(distortion.mix);
+    json.endObject();
+}
+
+void FileWriter::writeEffect(const RingMod& ringMod)
+{
+    writeKind("ring_mod", ringMod.isOn);
+    json.name("settings");
+    json.beginObject();
+    whole("frequency_hz", ringMod.frequency.value());
+    whole("transpose", ringMod.transpose.value());
+    whole("wave", ringMod.wave.value());
+    const std::string_view dir = ringMod.direction == RingMod::Direction::up ? "up"
+        : ringMod.direction == RingMod::Direction::down                      ? "down"
+                                                                             : "both";
+    text("direction", dir);
+    whole("wobble", ringMod.wobble.value());
+    flag("sync", ringMod.sync);
+    steps("speed_steps", ringMod.steps);
+    json.name("speed_hz");
+    json.number(ringMod.speed.value() / 100.0);
+    flag("follow_notes", ringMod.followNotes);
+    whole("mix", ringMod.mix.value());
+    json.endObject();
+}
+
+void FileWriter::writeEffect(const Chorus& chorus)
+{
+    writeKind("chorus", chorus.isOn);
+    json.name("settings");
+    json.beginObject();
+    flag("sync", chorus.sync);
+    steps("speed_steps", chorus.steps);
+    json.name("speed_hz");
+    json.number(chorus.speed.value() / 100.0);
+    whole("depth", chorus.depth.value());
+    whole("voices", chorus.voices.value());
+    whole("stereo", chorus.stereo.value());
+    if (chorus.cleanBass)
+        whole("clean_bass", chorus.cleanBass->value());
+    flag("warm", chorus.warm);
+    whole("mix", chorus.mix.value());
     json.endObject();
 }
 

@@ -170,8 +170,11 @@ private:
     Tremolo readTremolo(const std::string& part, JsonValue source);
     Amp readAmp(const std::string& part, JsonValue source);
     Fuzz readFuzz(const std::string& part, JsonValue source);
+    TinySpeaker readTinySpeaker(const std::string& part, JsonValue source);
     Crusher readCrusher(const std::string& part, JsonValue source);
     Distortion readDistortion(const std::string& part, JsonValue source);
+    RingMod readRingMod(const std::string& part, JsonValue source);
+    Chorus readChorus(const std::string& part, JsonValue source);
     Maximizer readMaximizer(const std::string& part, JsonValue source);
     void readMaster();
     bool readInstruments();
@@ -497,10 +500,16 @@ Effect SongReader::readEffect(const std::string& part, FieldReader& fields)
         return withSwitch(readAmp(part, fields.object("settings")));
     if (kind.text() == "fuzz")
         return withSwitch(readFuzz(part, fields.object("settings")));
+    if (kind.text() == "tiny_speaker")
+        return withSwitch(readTinySpeaker(part, fields.object("settings")));
     if (kind.text() == "crusher")
         return withSwitch(readCrusher(part, fields.object("settings")));
     if (kind.text() == "distortion")
         return withSwitch(readDistortion(part, fields.object("settings")));
+    if (kind.text() == "ring_mod")
+        return withSwitch(readRingMod(part, fields.object("settings")));
+    if (kind.text() == "chorus")
+        return withSwitch(readChorus(part, fields.object("settings")));
     if (kind.text() == "maximizer")
         return withSwitch(readMaximizer(part, fields.object("settings")));
     if (const auto laterKind = kind.text())
@@ -908,6 +917,26 @@ Fuzz SongReader::readFuzz(const std::string& part, JsonValue source)
     return fuzz;
 }
 
+TinySpeaker SongReader::readTinySpeaker(const std::string& part, JsonValue source)
+{
+    TinySpeaker pedal;
+    if (!source.exists())
+        return pedal;
+    FieldReader fields(source, {"speaker", "size", "dirt", "battery", "noise", "volume", "mix"});
+    using Speaker = TinySpeaker::Speaker;
+    pedal.speaker = readChoice(fields, "speaker",
+        {Speaker::phone, Speaker::pocketRadio, Speaker::toy, Speaker::oldTv, Speaker::megaphone}, pedal.speaker);
+    pedal.size = fields.bounded("size", pedal.size);
+    pedal.dirt = fields.bounded("dirt", pedal.dirt);
+    pedal.battery = fields.bounded("battery", pedal.battery);
+    pedal.noise = fields.bounded("noise", pedal.noise);
+    pedal.volume = readParts(fields, "volume", pedal.volume, 10);
+    if (fields.has("mix"))
+        pedal.mix = fields.bounded("mix", pedal.mix);
+    notes.add(part, fields);
+    return pedal;
+}
+
 Crusher SongReader::readCrusher(const std::string& part, JsonValue source)
 {
     Crusher crusher;
@@ -958,6 +987,59 @@ Distortion SongReader::readDistortion(const std::string& part, JsonValue source)
         distortion.mix = fields.bounded("mix", distortion.mix);
     notes.add(part, fields);
     return distortion;
+}
+
+RingMod SongReader::readRingMod(const std::string& part, JsonValue source)
+{
+    RingMod ringMod;
+    if (!source.exists())
+        return ringMod;
+    FieldReader fields(source,
+        {"frequency_hz", "transpose", "wave", "direction", "wobble", "sync", "speed_steps", "speed_hz",
+            "follow_notes", "mix"});
+    ringMod.frequency = fields.bounded("frequency_hz", ringMod.frequency);
+    ringMod.transpose = fields.bounded("transpose", ringMod.transpose);
+    ringMod.wave = fields.bounded("wave", ringMod.wave);
+    const JsonValue direction = fields.any("direction");
+    if (direction.text() == "both")
+        ringMod.direction = RingMod::Direction::both;
+    else if (direction.text() == "up")
+        ringMod.direction = RingMod::Direction::up;
+    else if (direction.text() == "down")
+        ringMod.direction = RingMod::Direction::down;
+    else if (direction.exists())
+        fields.markRepaired("direction");
+    ringMod.wobble = fields.bounded("wobble", ringMod.wobble);
+    ringMod.sync = fields.flag("sync", ringMod.sync);
+    ringMod.steps = readSteps(fields, "speed_steps", ringMod.steps);
+    ringMod.speed = readParts(fields, "speed_hz", ringMod.speed, 100);
+    ringMod.followNotes = fields.flag("follow_notes", ringMod.followNotes);
+    ringMod.mix = fields.bounded("mix", ringMod.mix);
+    notes.add(part, fields);
+    return ringMod;
+}
+
+Chorus SongReader::readChorus(const std::string& part, JsonValue source)
+{
+    Chorus chorus;
+    if (!source.exists())
+        return chorus;
+    FieldReader fields(
+        source, {"sync", "speed_steps", "speed_hz", "depth", "voices", "stereo", "clean_bass", "warm", "mix"});
+    chorus.sync = fields.flag("sync", chorus.sync);
+    chorus.steps = readSteps(fields, "speed_steps", chorus.steps);
+    chorus.speed = readParts(fields, "speed_hz", chorus.speed, 100);
+    chorus.depth = fields.bounded("depth", chorus.depth);
+    chorus.voices = fields.bounded("voices", chorus.voices);
+    chorus.stereo = fields.bounded("stereo", chorus.stereo);
+    if (const auto hertz = fields.has("clean_bass") // A file leaves it out when it is off.
+            ? fields.nearest("clean_bass", ChorusBass::lowest, ChorusBass::highest)
+            : std::nullopt)
+        chorus.cleanBass = ChorusBass{*hertz};
+    chorus.warm = fields.flag("warm", chorus.warm);
+    chorus.mix = fields.bounded("mix", chorus.mix);
+    notes.add(part, fields);
+    return chorus;
 }
 
 Maximizer SongReader::readMaximizer(const std::string& part, JsonValue source)

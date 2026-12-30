@@ -1198,6 +1198,112 @@ TEST_CASE("a setting that a file lacks is as in a new distortion, and the report
     check("\"on\": false,", {}, [](Distortion& d) { d.isOn = true; });
 }
 
+TEST_CASE("a song with a ring mod opens, and is written back as it is")
+{
+    const std::string text = test::songWithRingMod();
+    const OpenedSong song = opened(text);
+    CHECK_FALSE(song.report.keepOriginal());
+    CHECK(withoutAppVersion(textOfSong(song.song)) == withoutAppVersion(text));
+    CHECK(song.song.effects[7]
+        == Effect{RingMod{.frequency = RingModFrequency{640},
+            .transpose = RingModTranspose{7},
+            .wave = RingModWave{67},
+            .direction = RingMod::Direction::up,
+            .wobble = RingModWobble{45},
+            .sync = true,
+            .steps = RingModSteps{32},
+            .speed = RingModSpeed{125},
+            .followNotes = true,
+            .mix = RingModMix{70},
+            .isOn = false}});
+}
+
+TEST_CASE("a song with a ring mod gets version 33, while older songs stay byte-identical")
+{
+    CHECK(ringModVersion == 33);
+    CHECK(songFile.version >= ringModVersion);
+    const std::string plainText = test::sampleSong();
+    const Song plain = opened(plainText).song;
+    CHECK(withoutAppVersion(textOfSong(plain)) == withoutAppVersion(plainText));
+    CHECK(has(textOfSong(plain), "\"formatVersion\": 2,"));
+
+    const std::string distText = test::songWithDistortion();
+    CHECK(withoutAppVersion(textOfSong(opened(distText).song)) == withoutAppVersion(distText));
+
+    Song song = plain;
+    song.effects[3] = RingMod{.isOn = false};
+    CHECK(has(textOfSong(song), numbered(ringModVersion) + ","));
+
+    song = plain;
+    song.masterEffects[1] = RingMod{.direction = RingMod::Direction::down, .mix = RingModMix{80}};
+    const std::string text = textOfSong(song);
+    CHECK(has(text, numbered(ringModVersion) + ","));
+    CHECK(opened(text).song == song);
+
+    song = plain;
+    song.trackGroups[2].effects[1] = RingMod{.followNotes = true, .mix = RingModMix{30}};
+    CHECK(has(textOfSong(song), numbered(ringModVersion) + ","));
+    CHECK(opened(textOfSong(song)).song == song);
+}
+
+TEST_CASE("the settings of a ring mod that another program has written wrong are repaired")
+{
+    const RingMod good = std::get<RingMod>(opened(test::songWithRingMod()).song.effects[7]);
+    const auto check = [&](const std::string& right, const std::string& wrong, const std::string& field,
+                           const std::function<void(RingMod&)>& change) {
+        CAPTURE(wrong);
+        const OpenedSong song = opened(with(test::songWithRingMod(), right, wrong));
+        RingMod expected = good;
+        change(expected);
+        CHECK(song.song.effects[7] == Effect{expected});
+        CHECK(song.report.repairs.kept() == Lines{"FX 8: " + field});
+    };
+    check("\"frequency_hz\": 640", "\"frequency_hz\": 5000", "frequency_hz",
+        [](RingMod& r) { r.frequency = RingModFrequency{4000}; });
+    check("\"transpose\": 7", "\"transpose\": -99", "transpose",
+        [](RingMod& r) { r.transpose = RingModTranspose{-24}; });
+    check("\"wave\": 67", "\"wave\": 150", "wave", [](RingMod& r) { r.wave = RingModWave{100}; });
+    check("\"direction\": \"up\"", "\"direction\": \"sideways\"", "direction",
+        [](RingMod& r) { r.direction = RingMod{}.direction; });
+    check("\"wobble\": 45", "\"wobble\": -10", "wobble", [](RingMod& r) { r.wobble = RingModWobble{0}; });
+    check("\"sync\": true", "\"sync\": 2", "sync", [](RingMod& r) { r.sync = RingMod{}.sync; });
+    check("\"speed_steps\": 32", "\"speed_steps\": 99", "speed_steps",
+        [](RingMod& r) { r.steps = RingModSteps{32}; });
+    check("\"speed_hz\": 1.25", "\"speed_hz\": 50.0", "speed_hz",
+        [](RingMod& r) { r.speed = RingModSpeed{RingModSpeed::highest}; });
+    check("\"follow_notes\": true", "\"follow_notes\": \"yes\"", "follow_notes",
+        [](RingMod& r) { r.followNotes = RingMod{}.followNotes; });
+    check("\"mix\": 70", "\"mix\": 120", "mix", [](RingMod& r) { r.mix = RingModMix{100}; });
+    check("\"on\": false", "\"on\": \"no\"", "on", [](RingMod& r) { r.isOn = true; });
+}
+
+TEST_CASE("a setting that a file lacks is as in a new ring mod, and the report names it")
+{
+    const RingMod good = std::get<RingMod>(opened(test::songWithRingMod()).song.effects[7]);
+    const auto check = [&](const std::string& leftOut, const Lines& repairs,
+                           const std::function<void(RingMod&)>& change) {
+        CAPTURE(leftOut);
+        const OpenedSong song = opened(with(test::songWithRingMod(), leftOut, ""));
+        RingMod expected = good;
+        change(expected);
+        CHECK(song.song.effects[7] == Effect{expected});
+        CHECK(song.report.repairs.kept() == repairs);
+    };
+    const RingMod usual;
+    check("\"frequency_hz\": 640,", {"FX 8: frequency_hz missing"}, [&](RingMod& r) { r.frequency = usual.frequency; });
+    check("\"transpose\": 7,", {"FX 8: transpose missing"}, [&](RingMod& r) { r.transpose = usual.transpose; });
+    check("\"wave\": 67,", {"FX 8: wave missing"}, [&](RingMod& r) { r.wave = usual.wave; });
+    check("\"direction\": \"up\",", {"FX 8: direction missing"}, [&](RingMod& r) { r.direction = usual.direction; });
+    check("\"wobble\": 45,", {"FX 8: wobble missing"}, [&](RingMod& r) { r.wobble = usual.wobble; });
+    check("\"sync\": true,", {"FX 8: sync missing"}, [&](RingMod& r) { r.sync = usual.sync; });
+    check("\"speed_steps\": 32,", {"FX 8: speed_steps missing"}, [&](RingMod& r) { r.steps = usual.steps; });
+    check("\"speed_hz\": 1.25,", {"FX 8: speed_hz missing"}, [&](RingMod& r) { r.speed = usual.speed; });
+    check("\"follow_notes\": true,", {"FX 8: follow_notes missing"},
+        [&](RingMod& r) { r.followNotes = usual.followNotes; });
+    check(",\n        \"mix\": 70", {"FX 8: mix missing"}, [&](RingMod& r) { r.mix = usual.mix; });
+    check("\"on\": false,", {}, [](RingMod& r) { r.isOn = true; });
+}
+
 TEST_CASE("a song with a gate opens, and is written back as it is")
 {
     const std::string text = test::songWithGate();
@@ -2196,6 +2302,93 @@ TEST_CASE("pumper custom curve is omitted when off, bumps formatVersion to 32 wh
     CHECK(tooFew.report.repairs.kept() == Lines{"FX 8: custom_curve"});
 }
 
+TEST_CASE("chorus round-trips at formatVersion 33, omits clean_bass when off, repairs bad fields, and keeps older songs byte-identical")
+{
+    CHECK(chorusVersion == 33);
+    CHECK(songFile.version >= chorusVersion);
+
+    // Older songs without Chorus stay byte-identical and keep their original formatVersion.
+    const std::string olderBefore = test::songWithDistortion();
+    const OpenedSong olderLoaded = opened(olderBefore);
+    CHECK_FALSE(olderLoaded.report.keepOriginal());
+    CHECK(textOfSong(olderLoaded.song) == olderBefore);
+
+    // Hand-written v33 Chorus song opens cleanly and round-trips byte-identically.
+    const OpenedSong loaded = opened(test::songWithChorus());
+    CHECK_FALSE(loaded.report.keepOriginal());
+    CHECK(loaded.report.repairs.empty());
+    const Chorus expected{.sync = true,
+        .steps = ChorusSteps{32},
+        .speed = ChorusSpeed{125},
+        .depth = ChorusDepth{65},
+        .voices = ChorusVoices{6},
+        .stereo = ChorusStereo{90},
+        .cleanBass = ChorusBass{150},
+        .warm = true,
+        .mix = ChorusMix{75},
+        .isOn = false};
+    CHECK(loaded.song.effects[7] == Effect{expected});
+    CHECK(textOfSong(loaded.song) == test::songWithChorus());
+
+    // Default Chorus with cleanBass off omits "clean_bass" and still writes formatVersion 33 across all racks.
+    Song song = opened(test::sampleSong()).song;
+    song.effects[0] = Pumper{.customCurve = doublePumperCurve()};
+    const std::string curveOnly = textOfSong(song);
+    CHECK(has(curveOnly, numbered(32) + ","));
+    CHECK(textOfSong(opened(curveOnly).song) == curveOnly);
+    song.effects[1] = RingMod{.mix = RingModMix{25}};
+    song.effects[2] = Chorus{};
+    song.trackGroups[0].effects[1] = Chorus{.voices = ChorusVoices{1}, .mix = ChorusMix{100}};
+    song.masterEffects[3] = Chorus{.sync = true, .steps = ChorusSteps{1, 4}, .cleanBass = ChorusBass{80}, .warm = true};
+    const std::string written = textOfSong(song);
+    CHECK(has(written, numbered(chorusVersion) + ","));
+    const OpenedSong back = opened(written);
+    CHECK_FALSE(back.report.keepOriginal());
+    CHECK(back.report.repairs.empty());
+    CHECK(back.song == song);
+
+    // Clean bass omitted when off.
+    Song onlyDefault = opened(test::sampleSong()).song;
+    onlyDefault.masterEffects[0] = Chorus{};
+    const std::string defaultText = textOfSong(onlyDefault);
+    CHECK_FALSE(has(defaultText, "\"clean_bass\""));
+    CHECK(opened(defaultText).song == onlyDefault);
+
+    // Out-of-range and wrong-type values repair cleanly.
+    const std::string base = test::songWithChorus();
+    const OpenedSong badVoices = opened(with(base, "\"voices\": 6", "\"voices\": 99"));
+    CHECK(std::get<Chorus>(badVoices.song.effects[7]).voices == ChorusVoices{8});
+    CHECK(badVoices.report.repairs.kept() == Lines{"FX 8: voices"});
+    const OpenedSong badBass = opened(with(base, "\"clean_bass\": 150", "\"clean_bass\": 10"));
+    CHECK(std::get<Chorus>(badBass.song.effects[7]).cleanBass == ChorusBass{60});
+    CHECK(badBass.report.repairs.kept() == Lines{"FX 8: clean_bass"});
+    const OpenedSong badWarm = opened(with(base, "\"warm\": true", "\"warm\": 123"));
+    CHECK(std::get<Chorus>(badWarm.song.effects[7]).warm == false);
+    CHECK(badWarm.report.repairs.kept() == Lines{"FX 8: warm"});
+    const OpenedSong badMix = opened(with(base, "\"mix\": 75", "\"mix\": -5"));
+    CHECK(std::get<Chorus>(badMix.song.effects[7]).mix == ChorusMix{0});
+    CHECK(badMix.report.repairs.kept() == Lines{"FX 8: mix"});
+}
+
+TEST_CASE("Tiny speaker needs version 33 only while the song uses it")
+{
+    Song song = opened(test::sampleSong()).song;
+    const auto original = textOfSong(song);
+    const auto previous = song.masterEffects[1];
+    using Speaker = TinySpeaker::Speaker;
+    for (auto speaker : {Speaker::phone, Speaker::pocketRadio, Speaker::toy, Speaker::oldTv, Speaker::megaphone}) {
+        song.masterEffects[1] = TinySpeaker{.speaker = speaker, .size{0}, .dirt{81}, .battery{7},
+            .noise{100}, .volume{-143}, .isOn = false, .mix{42}};
+        const auto text = textOfSong(song);
+        CHECK(has(text, numbered(33)));
+        auto again = opened(text);
+        CHECK_FALSE(again.report.keepOriginal());
+        CHECK(again.song == song);
+    }
+    song.masterEffects[1] = previous;
+    CHECK(textOfSong(song) == original);
+}
+
 TEST_CASE("stutter automation alone needs v33 and preserves the Hold note")
 {
     Song song = opened(test::sampleSong()).song;
@@ -2215,4 +2408,32 @@ TEST_CASE("stutter settings round trip on every rack in v33")
     const auto text = textOfSong(song);
     CHECK(has(text, numbered(33) + ","));
     CHECK(opened(text).song == song);
+}
+
+TEST_CASE("a mixed v33 song keeps four distinct effects and their automation names")
+{
+    Song song = opened(test::sampleSong()).song;
+    song.masterEffects[0] = Pumper{.customCurve = doublePumperCurve()};
+    const auto original = textOfSong(song);
+    REQUIRE(has(original, numbered(32) + ","));
+    const auto previous = song.effects;
+    song.effects[0] = RingMod{.frequency = RingModFrequency{640}};
+    song.effects[1] = Chorus{.warm = true};
+    song.effects[2] = TinySpeaker{.speaker = TinySpeaker::Speaker::toy};
+    song.effects[3] = Stutter{.pitch = StutterPitch{7}, .chop = true};
+    auto& notes = song.patterns[0].automation;
+    const auto previousNotes = notes;
+    notes[{0, 1}].changes = {{"effect.1.ring_mod.wave", 41.0}, {"effect.2.chorus.depth", 65.0},
+        {"effect.3.tiny_speaker.noise", 12.0}, {"effect.4.stutter.hold", "on"}};
+    const auto text = textOfSong(song);
+    CHECK(has(text, numbered(33) + ","));
+    for (const std::string kind : {"ring_mod", "chorus", "tiny_speaker", "stutter"})
+        CHECK(has(text, "\"kind\": \"" + kind + "\""));
+    auto loaded = opened(text);
+    CHECK(loaded.report.repairs.empty());
+    CHECK(loaded.song == song);
+    CHECK(textOfSong(loaded.song) == text);
+    loaded.song.effects = previous;
+    loaded.song.patterns[0].automation = previousNotes;
+    CHECK(textOfSong(loaded.song) == original);
 }

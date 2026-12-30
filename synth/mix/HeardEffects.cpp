@@ -225,10 +225,39 @@ constexpr std::array<void (*)(HeardEffect&, HeardValue), effectControlCount> wri
     write<&HeardDistortion::steps>,
     write<&HeardDistortion::speed, 10>,
     write<&HeardDistortion::mix>,
+    write<&HeardRingMod::isOn>,
+    write<&HeardRingMod::frequency>,
+    write<&HeardRingMod::transpose>,
+    write<&HeardRingMod::wave>,
+    write<&HeardRingMod::direction>,
+    write<&HeardRingMod::wobble>,
+    write<&HeardRingMod::sync>,
+    write<&HeardRingMod::steps>,
+    write<&HeardRingMod::speed, 100>,
+    write<&HeardRingMod::followNotes>,
+    write<&HeardRingMod::mix>,
+    write<&HeardChorus::isOn>,
+    write<&HeardChorus::sync>,
+    write<&HeardChorus::steps>,
+    write<&HeardChorus::speed, 100>,
+    write<&HeardChorus::depth>,
+    write<&HeardChorus::voices>,
+    write<&HeardChorus::stereo>,
+    write<&HeardChorus::cleanBass>,
+    write<&HeardChorus::warm>,
+    write<&HeardChorus::mix>,
     write<&HeardMaximizer::isOn>,
     write<&HeardMaximizer::loudness, 2>,
     write<&HeardMaximizer::ceiling, 2>,
     write<&HeardMaximizer::release>,
+    write<&HeardTinySpeaker::isOn>,
+    write<&HeardTinySpeaker::speaker>,
+    write<&HeardTinySpeaker::size>,
+    write<&HeardTinySpeaker::dirt>,
+    write<&HeardTinySpeaker::battery>,
+    write<&HeardTinySpeaker::noise>,
+    write<&HeardTinySpeaker::volume, 10>,
+    write<&HeardTinySpeaker::mix>,
     write<&HeardStutter::isOn>,
     write<&HeardStutter::length>,
     write<&HeardStutter::every>,
@@ -410,6 +439,18 @@ HeardFuzz asHeard(const Fuzz& fuzz)
         .starve = valueOf(fuzz.starve)};
 }
 
+HeardTinySpeaker asHeard(const TinySpeaker& pedal)
+{
+    return {.speaker = pedal.speaker,
+        .size = valueOf(pedal.size),
+        .dirt = valueOf(pedal.dirt),
+        .battery = valueOf(pedal.battery),
+        .noise = valueOf(pedal.noise),
+        .volume = {static_cast<float>(pedal.volume.value()) / 10},
+        .isOn = pedal.isOn,
+        .mix = valueOf(pedal.mix)};
+}
+
 HeardCrusher asHeard(const Crusher& crusher)
 {
     return {.bits = valueOf(crusher.bits),
@@ -437,6 +478,35 @@ HeardDistortion asHeard(const Distortion& distortion)
         .speed = {static_cast<float>(distortion.speed.value()) / 10},
         .isOn = distortion.isOn,
         .mix = valueOf(distortion.mix)};
+}
+
+HeardRingMod asHeard(const RingMod& ringMod)
+{
+    return {.frequency = valueOf(ringMod.frequency),
+        .transpose = valueOf(ringMod.transpose),
+        .wave = valueOf(ringMod.wave),
+        .direction = ringMod.direction,
+        .wobble = valueOf(ringMod.wobble),
+        .sync = ringMod.sync,
+        .steps = ringMod.steps,
+        .speed = {static_cast<float>(ringMod.speed.value()) / 100},
+        .followNotes = ringMod.followNotes,
+        .mix = valueOf(ringMod.mix),
+        .isOn = ringMod.isOn};
+}
+
+HeardChorus asHeard(const Chorus& chorus)
+{
+    return {.sync = chorus.sync,
+        .steps = chorus.steps,
+        .speed = {static_cast<float>(chorus.speed.value()) / 100},
+        .depth = valueOf(chorus.depth),
+        .voices = valueOf(chorus.voices),
+        .stereo = valueOf(chorus.stereo),
+        .cleanBass = chorus.cleanBass ? valueOf(*chorus.cleanBass) : HeardValue{0},
+        .warm = chorus.warm,
+        .mix = valueOf(chorus.mix),
+        .isOn = chorus.isOn};
 }
 
 HeardMaximizer asHeard(const Maximizer& maximizer)

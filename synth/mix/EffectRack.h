@@ -2,6 +2,7 @@
 
 #include "core/playback/PlaceInPattern.h"
 #include "synth/mix/AmpEffect.h"
+#include "synth/mix/ChorusEffect.h"
 #include "synth/mix/CompressorEffect.h"
 #include "synth/mix/CrusherEffect.h"
 #include "synth/mix/DelayEffect.h"
@@ -18,9 +19,11 @@
 #include "synth/mix/PumperEffect.h"
 #include "synth/mix/RecentSound.h"
 #include "synth/mix/ReverbEffect.h"
+#include "synth/mix/RingModEffect.h"
 #include "synth/mix/Sidechains.h"
 #include "synth/mix/SmoothGain.h"
 #include "synth/mix/TrackBuffers.h"
+#include "synth/mix/TinySpeakerEffect.h"
 #include "synth/mix/StutterEffect.h"
 #include "synth/mix/TremoloEffect.h"
 #include "synth/mix/TubeDriveEffect.h"
@@ -56,7 +59,7 @@ public:
     /// be longer than `mostFrames`.
     EffectRack(double sampleRateToUse, int mostFrames);
 
-    /// Allocates memory for delays and reverbs on Insert, and for any Distortion effect.
+    /// Allocates memory for delays and reverbs on Insert, and for Distortion and Tiny speaker.
     void makeRoomFor(const Song& song);
 
     /// Lets the tracks go through everything on Insert, one after the other. Comes before addTo(), so that the effects
@@ -143,7 +146,7 @@ public:
             , amp(sampleRate)
             , fuzz(sampleRate)
             , crusher(sampleRate)
-            , distortionZero(fullLevel)
+            , levelOfZero(fullLevel)
         {
         }
         /// `zeroDecibels` is the level that a person sees as 0 dB. For tracks, it is fullLevel.
@@ -158,7 +161,7 @@ public:
             , amp(sampleRate, zeroDecibels)
             , fuzz(sampleRate, zeroDecibels)
             , crusher(sampleRate, zeroDecibels)
-            , distortionZero(zeroDecibels)
+            , levelOfZero(zeroDecibels)
         {
         }
         /// Shallow copy for EffectChain::end() when needsWholeSound() is false; does not allocate WhenNeeded effects.
@@ -173,17 +176,37 @@ public:
             , amp(other.amp)
             , fuzz(other.fuzz)
             , crusher(other.crusher)
-            , distortionZero(other.distortionZero)
+            , levelOfZero(other.levelOfZero)
         {
         }
         Passage& operator=(const Passage&) = delete;
 
         /// Allocates DistortionEffect off the sound thread. Safe while the sound thread runs.
-        void makeDistortion(double rate) { distortion.make(rate, distortionZero, true); }
-        void arriveDistortion()
+        void makeDistortion(double rate) { distortion.make(rate, levelOfZero, true); }
+        void makeSpeaker(double rate) { speaker.make(rate, levelOfZero); }
+        void arrivePreparedEffects()
         {
             if (DistortionEffect* dist = distortion.get())
                 dist->arrive();
+            if (auto* pedal = speaker.get())
+                pedal->arrive();
+        }
+        /// Allocates RingModEffect off the sound thread. Safe while the sound thread runs.
+        void makeRingMod(double rate) { ringMod.make(rate, true); }
+        void arriveRingMod()
+        {
+            if (RingModEffect* rm = ringMod.get())
+                rm->arrive();
+        }
+        /// Allocates ChorusEffect off the sound thread. Safe while the sound thread runs.
+        void makeChorus(double rate, std::size_t maxTracks = trackCount)
+        {
+            chorus.make(rate, levelOfZero, maxTracks, true);
+        }
+        void arriveChorus()
+        {
+            if (ChorusEffect* ch = chorus.get())
+                ch->arrive();
         }
         /// Moves current ringing state into `before` (scaled by `gain` and `groupGains`) and resets this passage in
         /// place without allocating on the sound thread.
@@ -223,25 +246,33 @@ public:
         bool needsWholeSound() const
         {
             return !stutter.isSilent() || tubeDrive.isAnyUsed() || gate.isAnyUsed() || amp.isAnyUsed() || fuzz.isAnyUsed()
-                || crusher.isAnyUsed() || (distortion.get() != nullptr && distortion.get()->isAnyUsed());
+                || crusher.isAnyUsed() || (distortion.get() != nullptr && distortion.get()->isAnyUsed())
+                || (speaker.get() != nullptr && speaker.get()->isAnyUsed())
+                || (ringMod.get() != nullptr && ringMod.get()->isAnyUsed())
+                || (chorus.get() != nullptr && chorus.get()->isAnyUsed());
         }
         /// See EffectRack::goesBySteps().
         bool goesBySteps() const
         {
             return pumper.hasTracks() || tremolo.hasTracks() || filter.goesByPlace()
-                || (distortion.get() != nullptr && distortion.get()->goesByPlace());
+                || (distortion.get() != nullptr && distortion.get()->goesByPlace())
+                || (ringMod.get() != nullptr && ringMod.get()->goesByPlace())
+                || (chorus.get() != nullptr && chorus.get()->goesByPlace());
         }
         /// The other ones hold no sound.
         bool isSilent() const
         {
             return filter.isSilent() && eq.isSilent() && tubeDrive.isSilent() && pumper.isSilent() && amp.isSilent()
-                && fuzz.isSilent() && crusher.isSilent() && distortion.isSilent() && stutter.isSilent();
+                && fuzz.isSilent() && crusher.isSilent() && distortion.isSilent() && ringMod.isSilent()
+                && chorus.isSilent() && speaker.isSilent() && stutter.isSilent();
         }
         bool isAtRest() const
         {
             return isSilent() && filter.isAtRest() && eq.isAtRest() && compressor.isAtRest() && pumper.isAtRest()
                 && gate.isAtRest() && tremolo.isAtRest()
-                && (distortion.get() == nullptr || distortion.get()->isAtRest());
+                && (distortion.get() == nullptr || distortion.get()->isAtRest())
+                && (ringMod.get() == nullptr || ringMod.get()->isAtRest())
+                && chorus.isAtRest();
         }
 
         FilterEffect filter;
@@ -254,9 +285,12 @@ public:
         AmpEffect amp;
         FuzzEffect fuzz;
         CrusherEffect crusher;
-        float distortionZero;
+        float levelOfZero;
         WhenNeeded<StutterEffect> stutter;
         WhenNeeded<DistortionEffect> distortion;
+        WhenNeeded<RingModEffect> ringMod;
+        WhenNeeded<ChorusEffect> chorus;
+        WhenNeeded<TinySpeakerEffect> speaker;
     };
 
 private:

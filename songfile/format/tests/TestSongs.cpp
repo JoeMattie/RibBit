@@ -370,6 +370,31 @@ void fillAtRandom(Dice& dice, std::span<Effect> effects)
                 .steps = DistortionSteps::at(dice.from(0, DistortionSteps::count - 1)),
                 .speed = DistortionSpeed(dice.from(DistortionSpeed::lowest, DistortionSpeed::highest)),
                 .isOn = dice.oneIn(2)};
+        else if (dice.oneIn(2))
+            effect = RingMod{.frequency = RingModFrequency(dice.from(RingModFrequency::lowest, RingModFrequency::highest)),
+                .transpose = RingModTranspose(dice.from(RingModTranspose::lowest, RingModTranspose::highest)),
+                .wave = RingModWave(dice.from(RingModWave::lowest, RingModWave::highest)),
+                .direction = static_cast<RingMod::Direction>(dice.from(0, 2)),
+                .wobble = RingModWobble(dice.from(RingModWobble::lowest, RingModWobble::highest)),
+                .sync = dice.oneIn(2),
+                .steps = RingModSteps::at(dice.from(0, RingModSteps::count - 1)),
+                .speed = RingModSpeed(dice.from(RingModSpeed::lowest, RingModSpeed::highest)),
+                .followNotes = dice.oneIn(2),
+                .mix = RingModMix(dice.from(RingModMix::lowest, RingModMix::highest)),
+                .isOn = dice.oneIn(2)};
+        else if (dice.oneIn(2))
+            effect = Chorus{.sync = dice.oneIn(2),
+                .steps = ChorusSteps::at(dice.from(0, ChorusSteps::count - 1)),
+                .speed = ChorusSpeed(dice.from(ChorusSpeed::lowest, ChorusSpeed::highest)),
+                .depth = ChorusDepth(dice.from(ChorusDepth::lowest, ChorusDepth::highest)),
+                .voices = ChorusVoices(dice.from(ChorusVoices::lowest, ChorusVoices::highest)),
+                .stereo = ChorusStereo(dice.from(ChorusStereo::lowest, ChorusStereo::highest)),
+                .cleanBass = dice.oneIn(2)
+                    ? std::optional(ChorusBass(dice.from(ChorusBass::lowest, ChorusBass::highest)))
+                    : std::nullopt,
+                .warm = dice.oneIn(2),
+                .mix = ChorusMix(dice.from(ChorusMix::lowest, ChorusMix::highest)),
+                .isOn = dice.oneIn(2)};
         else
             effect = Delay{.left = EchoSteps::at(dice.from(0, EchoSteps::count - 1)),
                 .right = EchoSteps::at(dice.from(0, EchoSteps::count - 1)),
@@ -784,6 +809,41 @@ std::string songWithDistortion()
         "sync": false,
         "speed_steps": 4,
         "speed_hz": 2.5
+      })");
+}
+
+std::string songWithRingMod()
+{
+    return songWithEffect(ringModVersion, R"("kind": "ring_mod",
+      "on": false,
+      "settings": {
+        "frequency_hz": 640,
+        "transpose": 7,
+        "wave": 67,
+        "direction": "up",
+        "wobble": 45,
+        "sync": true,
+        "speed_steps": 32,
+        "speed_hz": 1.25,
+        "follow_notes": true,
+        "mix": 70
+      })");
+}
+
+std::string songWithChorus()
+{
+    return songWithEffect(chorusVersion, R"("kind": "chorus",
+      "on": false,
+      "settings": {
+        "sync": true,
+        "speed_steps": 32,
+        "speed_hz": 1.25,
+        "depth": 65,
+        "voices": 6,
+        "stereo": 90,
+        "clean_bass": 150,
+        "warm": true,
+        "mix": 75
       })");
 }
 
