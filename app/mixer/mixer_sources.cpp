@@ -27,6 +27,7 @@
 #include "GlassSign.cpp"
 #include "GoalButton.cpp"
 #include "GroupStrip.cpp"
+#include "HeardCutoffs.cpp"
 #include "HeardRound.cpp"
 #include "HeardSquash.cpp"
 #include "HeardTones.cpp"

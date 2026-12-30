@@ -186,6 +186,7 @@ MixerPanel::~MixerPanel()
     context.engine.watchLoudnessIn(false);
     context.engine.watchIntoDelays(false);
     context.engine.watchRounds(false);
+    context.engine.watchCutoffs(false);
     context.sound.removeChangeListener(this);
     context.workspace.removeListener(this);
     context.songChanges.removeChangeListener(this);
@@ -1037,6 +1038,7 @@ void MixerPanel::showSong()
         echoes.forget();
         for (auto& round : rounds)
             round.clear();
+        cutoffs.clear();
         tones.rest();
     }
     stopDragOfAnother();
@@ -1068,6 +1070,7 @@ void MixerPanel::moveWithSound()
     followHits(now);
     followEchoes(now);
     followRounds(now);
+    followCutoffs(now);
     tones.update(now, showsLessMovement());
     if (open)
         open->view.moveWithSound();
@@ -1252,6 +1255,26 @@ void MixerPanel::followRounds(LiveEngine::Clock::time_point now)
         cards[place]->showRound(rounds[number].picture(showsPlace));
         cards[place]->flash(rounds[number].lightOfHit(now));
     }
+}
+
+// The curve on the pedal of a filter and the one in its large view swing together. They rest with less movement.
+void MixerPanel::followCutoffs(LiveEngine::Clock::time_point now)
+{
+    cutoffs.update(context.engine.cutoffsNow(), now, context.heard.delaySeconds());
+    const bool canMove = !showsLessMovement() && isMakingSound(context.engine, now);
+    const auto step = mixer::secondsOfStep(context);
+    const auto& song = context.workspace.songOnControls();
+    bool isAnySwinging = false;
+    for (int place = 0; place < cards.size(); ++place) {
+        const auto* filter = std::get_if<TrackFilter>(&effectIn(song, place));
+        const bool isSwinging = canMove && filter != nullptr && mixer::swings(*filter, step);
+        isAnySwinging = isAnySwinging || isSwinging;
+        const auto cutoff = isSwinging ? cutoffs.inPlace(static_cast<size_t>(place)) : std::nullopt;
+        cards[place]->showCutoff(cutoff);
+        if (open && open->place == place)
+            open->view.showCutoff(cutoff);
+    }
+    context.engine.watchCutoffs(isAnySwinging);
 }
 
 // One choice for all of them, and only on this computer.

@@ -88,7 +88,12 @@ const EffectKind* kindOf(const Effect&); // Null for an empty place.
 const char* whatTracksDoIn(const Song&, int place);
 juce::String shortNameOf(const Effect&); // Empty for an empty place.
 
-juce::String stepsText(StepLength);      // Such as "1⅓ steps"
+juce::String stepsText(int twelfths); // Such as "1⅓ steps" for 16
+template <const auto& all>
+juce::String stepsText(StepLengthOf<all> length)
+{
+    return stepsText(length.twelfths());
+}
 juce::String gainText(int halfDecibels); // Such as "+3.5 dB"
 juce::String signedPercent(int amount);  // Such as "+40%"
 

@@ -106,7 +106,9 @@ struct EffectControl {
     void (*write)(Effect&, int);                  ///< Does nothing then.
     int partsInOne = 1; ///< More for a value in halves or tenths. The song file and a note have the number itself.
     std::span<const std::string_view> words{}; ///< What a note holds instead of a number, such as "off" and "on".
-    bool isStepLength = false; ///< The value is a place in the list of StepLength, and a note has the number of steps.
+    /// The value is a place in a list of times, and a note has the number of steps. It is the one of WobbleSteps, which
+    /// begins with the one of StepLength, where all others end.
+    bool isStepLength = false;
 
     /// What a note holds for this value, such as 1.5 for 15 tenths.
     ControlValue stored(int value) const;
@@ -114,7 +116,7 @@ struct EffectControl {
     std::optional<int> from(const ControlValue& stored) const;
 };
 
-inline constexpr std::size_t effectControlCount = 117;
+inline constexpr std::size_t effectControlCount = 125;
 
 /// The settings of each kind in the order that they have on screen.
 std::span<const EffectControl, effectControlCount> effectControls();

@@ -14,7 +14,9 @@
 #include <algorithm>
 #include <array>
 #include <random>
+#include <set>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -205,8 +207,17 @@ TEST_CASE("a song whose notes change sends or effects gets the number of that, s
             wanted = pumperVersion;
         if (control.kind == "filter" && control.setting == "gain")
             wanted = filterGainVersion;
+        if (control.kind == "filter" && control.setting == "slope")
+            wanted = filterSlopeVersion;
+        const std::set<std::string_view> ofWobble{"wobble", "shape", "speed_steps", "speed_hz", "sync"};
+        if (control.kind == "filter" && ofWobble.contains(control.setting))
+            wanted = filterWobbleVersion;
+        if (control.kind == "filter" && control.setting == "follow")
+            wanted = filterFollowVersion;
         if (control.setting == "mix" || control.setting == "sidechain")
-            wanted = control.kind == "pumper" ? pumperSidechainVersion : automatedSidechainVersion;
+            wanted = control.kind == "pumper"   ? pumperSidechainVersion
+                     : control.kind == "filter" ? filterFollowVersion
+                                                : automatedSidechainVersion;
         if (control.setting == "bass_only")
             wanted = pumperBassVersion;
         if (control.setting == "duck")

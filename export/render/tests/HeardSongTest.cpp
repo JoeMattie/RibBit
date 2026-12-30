@@ -275,6 +275,9 @@ TEST_CASE("a silent track that an effect listens to works it in the file, as in 
         checkSilenced(true);
         followIn(2, 0);
         checkSilenced(false);
+        song.patterns[1].automation[{0, 0}] = {.changes = {{"effect.3.filter.follow", 100.0}}};
+        checkSilenced(true);
+        song.patterns[1].automation.clear();
         gateIn(2);
         checkSilenced(true);
     }

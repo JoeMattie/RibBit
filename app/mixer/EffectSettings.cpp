@@ -60,6 +60,16 @@ juce::String tenthsOfHertz(int count)
     return (count % 10 == 0 ? juce::String(count / 10) : juce::String(count / 10.0, 1)) + " Hz";
 }
 
+juce::String hundredthsOfHertz(int count)
+{
+    return count % 10 == 0 ? tenthsOfHertz(count / 10) : juce::String(count / 100.0, 2) + " Hz";
+}
+
+juce::String trackOrOff(int number)
+{
+    return number == 0 ? juce::String{"Off"} : "Track " + juce::String(number);
+}
+
 juce::String tenthsOfSecond(int count)
 {
     return juce::String(count / 10.0, 1) + " s";
@@ -91,14 +101,15 @@ template <auto member>
 EffectSetting stepLength(const char* id, const char* name, const char* explanation)
 {
     using Kind = decltype(kindWith(member));
+    using Value = decltype(valueIn(member));
     return {id,
             name,
             explanation,
             0,
-            StepLength::count - 1,
+            Value::count - 1,
             [](const Effect& effect) { return (std::get<Kind>(effect).*member).place(); },
-            [](Effect& effect, int place) { std::get<Kind>(effect).*member = StepLength::at(place); },
-            [](int place) { return stepsText(StepLength::at(place)); }};
+            [](Effect& effect, int place) { std::get<Kind>(effect).*member = Value::at(place); },
+            [](int place) { return stepsText(Value::at(place)); }};
 }
 
 // A frequency goes from its lowest to its highest in notches that sound equally large.
@@ -356,13 +367,42 @@ EffectButton filterType(TrackFilter::Type type, const char* name, const char* ex
     return {"type", name, name, explanation, static_cast<int>(type)};
 }
 
+EffectButton wobbleShape(TrackFilter::Shape shape, const char* text, const char* name, const char* explanation)
+{
+    return {"shape", text, name, explanation, static_cast<int>(shape)};
+}
+
+// They stand in one column on the pedal, in this order.
+EffectRow wobbleWaves()
+{
+    using Shape = TrackFilter::Shape;
+    return {{},
+            {wobbleShape(Shape::sine, "Sine", "Sine wave", "Wobble swings softly up and down."),
+             wobbleShape(Shape::ramp, "Ramp", "Ramp wave", "Wobble falls slowly and jumps back up."),
+             wobbleShape(Shape::square, "Square", "Square wave", "Wobble jumps up and down."),
+             wobbleShape(Shape::random, "Random", "Random wave", "Wobble jumps to a new place with each wave."),
+             {"sync", "Sync", "Speed sync", "On, Speed is in steps of the song. Off, it is in hertz."}}};
+}
+
+// It is in steps, or in hertz without Sync. Each has an amount of its own, as the speed of a pumper.
+EffectRow wobbleSpeed()
+{
+    auto inSteps = stepLength<&TrackFilter::steps>("speed_steps", "Speed",
+                                                   "How long a wave of Wobble takes. Four steps are one beat");
+    inSteps.isShown = [](const Effect& effect) { return std::get<TrackFilter>(effect).sync; };
+    auto inHertz = setting<&TrackFilter::speed>("speed_hz", "Speed", "How many waves of Wobble there are in a second",
+                                                hundredthsOfHertz);
+    inHertz.isShown = [](const Effect& effect) { return !std::get<TrackFilter>(effect).sync; };
+    inHertz.perNotch = 10; // As the speed of a pumper and of a tremolo.
+    inHertz.skew = 0.35;   // Slow sweeps get as much of the way as fast ones.
+    return {{inSteps, inHertz}};
+}
+
 EffectKind filter()
 {
     using Type = TrackFilter::Type;
-    auto gain = setting<&TrackFilter::gain>("gain", "Gain",
-                                            "Makes what comes out of the filter louder again. For a track at 50%, only "
-                                            "the half that goes through",
-                                            gainText);
+    auto gain =
+        setting<&TrackFilter::gain>("gain", "Gain", "Makes what comes out of the filter louder again", gainText);
     gain.afterDoubleClick = 0;
     EffectKind result{
         "Filter",
@@ -371,10 +411,19 @@ EffectKind filter()
             {{},
              {filterType(Type::low, "Low", "Lets everything below Cutoff through."),
               filterType(Type::band, "Band", "Lets only what is near Cutoff through."),
-              filterType(Type::high, "High", "Lets everything above Cutoff through.")}},
+              filterType(Type::high, "High", "Lets everything above Cutoff through."),
+              {"slope", "24 dB", "24 dB", "On, the filter cuts twice as steeply."}}},
             {{frequency<&TrackFilter::cutoff>("cutoff", "Cutoff", "Where the filter begins to make sounds quieter")}},
             {{setting<&TrackFilter::resonance>("resonance", "Resonance",
                                                "Makes what is near Cutoff louder, up to a whistle", percent)}},
+            wobbleWaves(),
+            {{setting<&TrackFilter::wobble>(
+                "wobble", "Wobble", "How far the wave moves Cutoff. Below 0% it is upside down", signedPercent)}},
+            wobbleSpeed(),
+            {{setting<&TrackFilter::follow>(
+                "follow", "Follow", "How far a loud sound opens the filter. Below 0% it closes it", signedPercent)}},
+            {{setting<&TrackFilter::sidechain>(
+                "sidechain", "Sidechain", "Follow listens to this track. Off, to all that goes through", trackOrOff)}},
             {{gain}},
         },
         "Tracks go through this effect"};
@@ -389,11 +438,6 @@ EffectKind filter()
 juce::String ratioText(int halves)
 {
     return juce::String(halves / 2) + (halves % 2 == 0 ? ":1" : ".5:1");
-}
-
-juce::String trackOrOff(int number)
-{
-    return number == 0 ? juce::String{"Off"} : "Track " + juce::String(number);
 }
 
 EffectKind compressor()
@@ -792,7 +836,10 @@ bool fits(const PedalDesign& design, const EffectKind& kind)
         design.sliders.size() == rowsWithSlider && std::ranges::all_of(design.sliders, [&design](const auto& slider) {
             return (slider.isUpright() ? design.cap : design.lyingCap).has_value();
         });
-    const bool hasButtonPictures = buttons == 0 || (design.buttonOn.has_value() && design.buttonOff.has_value());
+    const bool hasButtonPictures = std::ranges::all_of(design.buttons, [&design](const auto& button) {
+        return (button.on.has_value() && button.off.has_value()) || button.pictures != nullptr ||
+               (design.buttonOn.has_value() && design.buttonOff.has_value());
+    });
     const bool hasWholeLever = !design.lever || (design.lever->pictures.size() > 1 && design.lever->way > 0);
     const bool hasNameForList = !design.list || (kind.onlyModel != nullptr && design.list->paintName != nullptr);
     const bool canBeDrawn =
@@ -857,11 +904,11 @@ juce::String signedPercent(int amount)
     return sign + percent(std::abs(amount));
 }
 
-juce::String stepsText(StepLength length)
+juce::String stepsText(int twelfths)
 {
-    const int whole = length.twelfths() / StepLength::twelfthsInStep;
-    const auto* rest = [&length] {
-        switch (length.twelfths() % StepLength::twelfthsInStep) {
+    const int whole = twelfths / StepLength::twelfthsInStep;
+    const auto* rest = [twelfths] {
+        switch (twelfths % StepLength::twelfthsInStep) {
         case 3: return "¼";
         case 4: return "⅓";
         case 6: return "½";
@@ -871,7 +918,7 @@ juce::String stepsText(StepLength length)
         }
     }();
     return (whole > 0 ? juce::String{whole} : juce::String{}) + juce::String::fromUTF8(rest) +
-           (length <= StepLength{1} ? " step" : " steps");
+           (twelfths <= StepLength::twelfthsInStep ? " step" : " steps");
 }
 
 juce::String gainText(int halfDecibels)

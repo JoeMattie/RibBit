@@ -182,9 +182,10 @@ TEST_CASE("the rest of a drag of a send goes nowhere when its note is not armed 
 
 TEST_CASE("each slider of each effect goes into an armed note, and Undo takes it out again")
 {
-    for (const Effect& effect : std::vector<Effect>{Delay{}, Reverb{}, Reverb{.gapSync = true}, TrackFilter{},
-                                                    Compressor{}, TubeDrive{}, Amp{}, Fuzz{}, Crusher{}, Gate{},
-                                                    Tremolo{}, Tremolo{.sync = false}}) {
+    for (const Effect& effect :
+         std::vector<Effect>{Delay{}, Reverb{}, Reverb{.gapSync = true}, TrackFilter{}, TrackFilter{.sync = false},
+                             Compressor{}, TubeDrive{}, Amp{}, Fuzz{}, Crusher{}, Gate{}, Tremolo{},
+                             Tremolo{.sync = false}}) {
         const auto& kind = *mixer::kindOf(effect);
         for (const auto& row : kind.rows)
             for (const auto& setting : row.settings) {
@@ -375,6 +376,24 @@ TEST_CASE("On, the types of a filter and Sync go into an armed note, also what i
     auto& waves = shownOf(tremolo, 1, "Speed", "Tremolo");
     CHECK(waves.getTextFromValue(waves.getValue()) == "5 Hz");
     tremolo.checkSettingsStay();
+}
+
+TEST_CASE("24 dB, the waves of Wobble and Sync of a filter go into an armed note")
+{
+    for (const auto& [name, setting, word] : {std::tuple{"24 dB", "slope", "24"},
+                                              {"Sine wave", "shape", "sine"},
+                                              {"Ramp wave", "shape", "ramp"},
+                                              {"Square wave", "shape", "square"},
+                                              {"Random wave", "shape", "random"},
+                                              {"Speed sync", "sync", "off"}}) {
+        CAPTURE(name);
+        ArmedMixer other{TrackFilter{}};
+        click(*other.panel, juce::String{"FX 1 Filter "} + name);
+        other.deliverChanges();
+        CHECK(other.changes() == ControlChanges{{std::string{"effect.1.filter."} + setting, std::string{word}}});
+        CHECK(other.effectButton(juce::String{"FX 1 Filter "} + name).getToggleState() == (std::string{word} != "off"));
+        other.checkSettingsStay();
+    }
 }
 
 TEST_CASE("Freeze goes into an armed note as on or off, and its key shows what the note has")

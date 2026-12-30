@@ -76,9 +76,11 @@ TEST_CASE("a note holds the number itself, as the song file does, and a word for
         const bool isSwitch = switches.contains(control.setting);
         CHECK(control.from(on).has_value() == isSwitch);
         CHECK(control.from(band).has_value() == (control.setting == "type"));
-        for (const int value : {control.lowest - 1, control.highest + 1})
-            CHECK(control.from(static_cast<double>(value) / control.partsInOne) == std::nullopt);
-        const double highest = control.isStepLength ? 16.0 : static_cast<double>(control.highest) / control.partsInOne;
+        const double longest = control.kind == "filter" ? 128 : 16; // In steps.
+        const double highest =
+            control.isStepLength ? longest : static_cast<double>(control.highest) / control.partsInOne;
+        CHECK(control.from(static_cast<double>(control.lowest - 1) / control.partsInOne) == std::nullopt);
+        CHECK(control.from(highest + 1.0 / control.partsInOne) == std::nullopt);
         CHECK(control.from(highest).has_value() == isNumber);
         CHECK((isNumber || control.slides == SlideBy::jump));
     }
@@ -93,6 +95,13 @@ TEST_CASE("a note holds the number itself, as the song file does, and a word for
     CHECK(called("delay", "right").stored(EchoSteps{5}.place()) == ControlValue(5.0));
     CHECK(called("delay", "left").from(0.2) == std::nullopt);
     CHECK(called("delay", "left").from(16.1) == std::nullopt);
+    CHECK(called("filter", "speed_steps").from(1.0 / 3) == WobbleSteps{1, 3}.place());
+    CHECK(called("filter", "speed_steps").stored(WobbleSteps{64}.place()) == ControlValue(64.0));
+    CHECK(called("filter", "speed_steps").from(128.1) == std::nullopt);
+    CHECK(called("filter", "speed_hz").stored(5) == ControlValue(0.05));
+    CHECK(called("filter", "wobble").stored(-40) == ControlValue(-40.0));
+    CHECK(called("filter", "follow").stored(-40) == ControlValue(-40.0));
+    CHECK(called("filter", "sidechain").stored(16) == ControlValue(16.0)); // The track. 0 is Off.
     CHECK(called("compressor", "ratio").stored(8) == ControlValue(4.0));
     CHECK(called("compressor", "gain").stored(7) == ControlValue(3.5));
     CHECK(called("compressor", "sidechain").stored(16) == ControlValue(16.0)); // The track. 0 is Off.

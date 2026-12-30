@@ -162,6 +162,17 @@ TEST_CASE("a note gives the Gain of a filter in decibels")
     CHECK(inOneLine(textOf({{"effect.3.filter.gain", 8.0}}, song).front()) == "FX 3 Filter, Gain: +8.0 dB");
 }
 
+TEST_CASE("a note says whether it switches the 24 dB of a filter on or off")
+{
+    Song song;
+    song.effects[2] = TrackFilter{};
+    const auto lineOf = [&](const std::string& word) {
+        return inOneLine(textOf({{"effect.3.filter.slope", word}}, song).front());
+    };
+    CHECK(lineOf("24") == "FX 3 Filter, 24 dB: On");
+    CHECK(lineOf("12") == "FX 3 Filter, 24 dB: Off");
+}
+
 TEST_CASE("a note says when the effect that it changes is not on Master, whatever stands in the rack")
 {
     const auto lineOf = [](const Song& song) {
@@ -385,6 +396,27 @@ TEST_CASE("a note says the same of the two Speeds of a pumper")
           juce::StringArray{inSteps + " (only with Sync on)", inHertz, "FX 3 Pumper, Speed sync: Off"});
 }
 
+TEST_CASE("a note gives Wobble and Follow with a sign and Shape as a word, and says which Speed of a filter counts")
+{
+    const ControlChanges all{{"effect.3.filter.wobble", -40.0},     {"effect.3.filter.shape", std::string{"random"}},
+                             {"effect.3.filter.speed_steps", 64.0}, {"effect.3.filter.speed_hz", 0.25},
+                             {"effect.3.filter.follow", 60.0},      {"effect.3.filter.sidechain", 7.0}};
+    const auto lines = [&all](bool isSynced) {
+        Song song;
+        song.effects[2] = TrackFilter{.sync = isSynced};
+        juce::StringArray found;
+        for (const auto& change : textOf(all, song))
+            found.add(inOneLine(change));
+        return found;
+    };
+    const auto wobble = "FX 3 Filter, Wobble: " + juce::String::charToString(0x2212) + "40%";
+    const juce::String shape{"FX 3 Filter, Shape: Random"};
+    const juce::String inSteps{"FX 3 Filter, Speed: 64 steps"}, inHertz{"FX 3 Filter, Speed: 0.25 Hz"};
+    const juce::String follow{"FX 3 Filter, Follow: +60%"}, side{"FX 3 Filter, Sidechain: Track 7"};
+    CHECK(lines(true) == juce::StringArray{wobble, shape, inSteps, inHertz + " (only with Sync off)", follow, side});
+    CHECK(lines(false) == juce::StringArray{wobble, shape, inSteps + " (only with Sync on)", inHertz, follow, side});
+}
+
 TEST_CASE("a note says the same of the two Speeds of a tremolo, also on Master")
 {
     const ControlChanges both{{"effect.3.tremolo.speed_steps", 3.0}, {"effect.3.tremolo.speed_hz", 6.5}};
@@ -493,6 +525,12 @@ TEST_CASE("in a slot of the grid, an automation note has one word or a number")
     CHECK(shortTextOf({{"group.2.mute", std::string("on")}}) == "MUTE");
     CHECK(shortTextOf({{"track.6.send_3", 1.0}}) == "FX 3");
     CHECK(shortTextOf({{"effect.6.filter.resonance", 1.0}}) == "Reso");
+    CHECK(shortTextOf({{"effect.6.filter.slope", std::string("24")}}) == "24 dB");
+    CHECK(shortTextOf({{"effect.6.filter.wobble", 1.0}}) == "Wobble");
+    CHECK(shortTextOf({{"effect.6.filter.follow", 1.0}}) == "Follow");
+    CHECK(shortTextOf({{"effect.6.filter.sidechain", 3.0}}) == "Side");
+    CHECK(shortTextOf({{"effect.6.filter.shape", std::string("ramp")}}) == "Shape");
+    CHECK(shortTextOf({{"effect.6.filter.sync", std::string("off")}}) == "Sync");
     CHECK(shortTextOf({{"effect.6.reverb.low_cut", 100.0}}) == "Lo cut");
     CHECK(shortTextOf({{"effect.6.reverb.shimmer", 40.0}}) == "Shimmer");
     CHECK(shortTextOf({{"effect.6.reverb.duck", 60.0}}) == "Duck");
