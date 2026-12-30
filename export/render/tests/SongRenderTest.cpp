@@ -881,3 +881,26 @@ TEST_CASE("live playback and export match sample-for-sample with strip and Maste
     bypass.masterEffects[0] = TubeDrive{.drive = TubeDriveAmount{80}, .mix = EffectMix{0}};
     CHECK(renderedLeft(bypass, 48000) == clean);
 }
+
+TEST_CASE("Tiny speaker noise ends in silence and exports every sample of playback")
+{
+    const Song dry = shortNoteInLastBlock();
+    Song song = dry;
+    const TinySpeaker pedal{.battery{25}, .noise{100}};
+    SUBCASE("insert") {
+        song.effects[7] = pedal;
+        song.tracks[0].sends[7] = Volume{100};
+    }
+    SUBCASE("send") {
+        song.effects[7] = pedal;
+        song.effectsTurnedAround[7] = true;
+        song.tracks[0].sends[7] = Volume{100};
+    }
+    SUBCASE("strip") { song.trackGroups[0].effects[1] = pedal; }
+    SUBCASE("Master") { song.masterEffects[1] = pedal; }
+    checkEndMatchesPlayback(song, 48000);
+    const auto wet = renderedLeft(song, 48000);
+    const auto clean = renderedLeft(dry, 48000);
+    CHECK(wet != clean);
+    CHECK(wet.size() < clean.size() + 12000);
+}
