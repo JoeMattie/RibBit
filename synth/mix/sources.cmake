@@ -30,6 +30,7 @@ set(sources
     Limiter.cpp
     Loudness.cpp
     Loudspeaker.cpp
+    LufsMeter.cpp
     MaximizerEffect.cpp
     MaximizerPlace.cpp
     Mixer.cpp
@@ -75,6 +76,7 @@ set(tests
     tests/GroupEffectsTest.cpp
     tests/HeardEffectsTest.cpp
     tests/LoudnessTest.cpp
+    tests/LufsMeterTest.cpp
     tests/MaximizerEffectTest.cpp
     tests/MixerTest.cpp
     tests/OctaveUpTest.cpp
