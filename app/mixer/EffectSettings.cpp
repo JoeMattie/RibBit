@@ -488,8 +488,14 @@ EffectKind compressor()
     return kind;
 }
 
+EffectButton tubeDriveMode(TubeDrive::Mode mode, const char* name, const char* explanation)
+{
+    return {"mode", name, name, explanation, static_cast<int>(mode)};
+}
+
 EffectKind tubeDrive()
 {
+    using Mode = TubeDrive::Mode;
     EffectKind kind{
         "Tube drive",
         TubeDrive{},
@@ -497,8 +503,16 @@ EffectKind tubeDrive()
             {{setting<&TubeDrive::drive>(
                 "drive", "Drive", "From warm to really dirty. At 0%, the sound stays as it was", percent)}},
             {{setting<&TubeDrive::tone>("tone", "Tone", "How bright the dirt is", percent)}},
+            {{frequencyOrOff<&TubeDrive::cleanBass>(
+                "clean_bass", "Clean bass",
+                "Everything below this stays clean, so a bass or a kick keeps its weight. Off, the whole sound goes "
+                "through the drive")}},
             {{setting<&TubeDrive::volume>(
                 "volume", "Volume", "How loud it comes out. More Drive alone hardly makes it louder", gainText)}},
+            {{},
+             {tubeDriveMode(Mode::tube, "Tube", "Warm overdrive that stays soft as you push it."),
+              tubeDriveMode(Mode::tape, "Tape", "Thick magnetic warmth that rounds off sharp peaks."),
+              tubeDriveMode(Mode::transistor, "Transistor", "Tight, punchy crunch with more edge and bite.")}},
         },
         "Tracks go through this effect"};
     kind.width = hotRodDriveWidth;
