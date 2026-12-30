@@ -8,6 +8,7 @@
 
 #include <array>
 #include <optional>
+#include <span>
 
 namespace iconsequence {
 
@@ -27,6 +28,11 @@ struct TremoloGains {
 /// A wave begins at each whole number of `share`, and is loud there. `shortestTurn` is the least share of a wave in which
 /// it gets quiet or loud again. The pedal draws its waves with this too.
 TremoloGains gainsInWave(const TremoloWave& wave, double share, double shortestTurn);
+
+/// Gains for the 16-step rhythm at `stepPhase` (continuous step count from the start of the pattern, wrapping modulo
+/// `stepLevels.size()`). `shortestTurn` is the least share of one step over which a level change ramps.
+TremoloGains gainsInSteps(
+    const TremoloWave& wave, std::span<const float> stepLevels, double stepPhase, double shortestTurn);
 
 /// The sound of a Tremolo. While the song plays, its wave goes by the place in the song, so each place sounds the same
 /// whenever it is played. Each wave begins to be loud on its beat, also when the song goes backwards. Without Sync, a
@@ -71,12 +77,28 @@ private:
         double frames; ///< How long the wave is.
     };
 
+    /// A moment in the step rhythm.
+    struct StepMoment {
+        double phase;  ///< Continuous step position, increasing in the direction of play.
+        double frames; ///< How long one step is.
+    };
+
+    struct StepPlace {
+        StepMoment now;
+        std::optional<StepMoment> next;
+        double over = 0;
+    };
+
     void set(const HeardTremolo& wanted);
     void moveTo(const Amounts& amounts);
     void letThrough(const TrackBlocks& tracks, const std::optional<PlaceInPattern>& place, int start, int frames);
     bool hasSound(const TrackBlocks& tracks, int frame) const;
     TremoloGains next(const PlaceInPattern& place, int frame);
     TremoloGains nextWithoutSong(bool isHeard);
+    TremoloGains nextSteps(const PlaceInPattern& place, int frame);
+    TremoloGains nextStepsWithoutSong(bool isHeard);
+    StepPlace stepPlaceAt(const PlaceInPattern& place, int frame) const;
+    std::span<const float> activeSteps() const;
     TremoloWave nextWave();
     TremoloGains gainsAt(const Moment& moment, const TremoloWave& wave) const;
     void moveGains(const TremoloGains& aim);
@@ -97,9 +119,12 @@ private:
     SmoothGain depth; ///< From 0 to 1, as the next two.
     SmoothGain shape;
     SmoothGain stereo;
+    int patternLength = static_cast<int>(tremoloStepCount);
+    std::array<float, tremoloStepCount> stepLevels{};
 
-    double shareNext = 0; ///< Where the wave is in the next frame, if the song stands still then.
-    int quietFrames;      ///< In a row, while the song stands still.
+    double shareNext = 0;     ///< Where the wave is in the next frame, if the song stands still then.
+    double stepPhaseNext = 0; ///< Where the step rhythm is in the next frame, if the song stands still then.
+    int quietFrames;          ///< In a row, while the song stands still.
 
     TremoloGains gains;
     bool jumps = true; ///< Nobody hears it now, so the next frame has its gains at once.

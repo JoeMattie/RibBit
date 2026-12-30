@@ -162,7 +162,9 @@ int versionOfKind(const Effect& effect)
             gate->range == Gate{}.range ? 0 : gateRangeVersion,
             gate->sidechain == Gate{}.sidechain ? 0 : gateSidechainVersion});
     if (const auto* tremolo = std::get_if<Tremolo>(&effect))
-        return tremolo->steps.isWhole() ? tremoloVersion : partsOfStepVersion;
+        return std::max({tremoloVersion,
+            tremolo->steps.isWhole() ? 0 : partsOfStepVersion,
+            hasStepRhythm(*tremolo) ? tremoloStepsVersion : 0});
     if (const auto* amp = std::get_if<Amp>(&effect)) {
         switch (amp->model) {
         case Amp::Model::britishCrunch:
@@ -182,6 +184,8 @@ int versionOfKind(const Effect& effect)
         return fuzzVersion;
     if (std::holds_alternative<Crusher>(effect))
         return crusherVersion;
+    if (std::holds_alternative<Distortion>(effect))
+        return distortionVersion;
     if (std::holds_alternative<Maximizer>(effect))
         return maximizerVersion;
     return effectsVersion;
@@ -244,6 +248,7 @@ private:
     void writeEffect(const Amp& amp);
     void writeEffect(const Fuzz& fuzz);
     void writeEffect(const Crusher& crusher);
+    void writeEffect(const Distortion& distortion);
     void writeEffect(const Maximizer& maximizer);
     void writeInstrument(int number, const Instrument& sound, bool arpIsPlayed, const SoundOrigin& origin);
     void writeOrigin(const SoundOrigin& origin);
@@ -671,6 +676,18 @@ void FileWriter::writeEffect(const Tremolo& tremolo)
     whole("depth", tremolo.depth.value());
     whole("shape", tremolo.shape.value());
     whole("stereo", tremolo.stereo.value());
+    constexpr Tremolo usual;
+    if (tremolo.useSteps != usual.useSteps) // Older apps do not know these fields.
+        flag("steps", tremolo.useSteps);
+    if (tremolo.patternLength != usual.patternLength)
+        whole("pattern_length", stepCountOf(tremolo.patternLength));
+    if (tremolo.stepLevels != usual.stepLevels) {
+        json.name("step_levels");
+        json.beginList();
+        for (const TremoloStepLevel level : tremolo.stepLevels)
+            json.whole(level.value());
+        json.endList();
+    }
     writeMix(tremolo.mix);
     json.endObject();
 }
@@ -722,6 +739,28 @@ void FileWriter::writeEffect(const Crusher& crusher)
     json.name("volume");
     json.number(crusher.volume.value() / 2.0);
     writeMix(crusher.mix);
+    json.endObject();
+}
+
+void FileWriter::writeEffect(const Distortion& distortion)
+{
+    writeKind("distortion", distortion.isOn);
+    json.name("settings");
+    json.beginObject();
+    whole("gain", distortion.gain.value());
+    whole("bass", distortion.bass.value());
+    whole("treble", distortion.treble.value());
+    whole("scoop", distortion.scoop.value());
+    whole("sweet_spot", distortion.sweetSpot.value());
+    json.name("volume");
+    json.number(distortion.volume.value() / 2.0);
+    whole("magic", distortion.magic.value());
+    text("ball", distortion.ball == Distortion::Ball::shoot ? "shoot" : "roll");
+    flag("sync", distortion.sync);
+    steps("speed_steps", distortion.steps);
+    json.name("speed_hz");
+    json.number(distortion.speed.value() / 10.0);
+    writeMix(distortion.mix);
     json.endObject();
 }
 

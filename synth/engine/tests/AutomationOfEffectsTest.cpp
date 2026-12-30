@@ -78,7 +78,18 @@ TEST_CASE("every setting of the effects of Master changes on the first sample of
             .mid = AmpMid{10},
             .treble = AmpTreble{90},
             .volume = AmpVolume{6}},
-        Fuzz{.tone = FuzzTone{90}, .volume = FuzzVolume{6}}, Crusher{}};
+        Fuzz{.tone = FuzzTone{90}, .volume = FuzzVolume{6}}, Crusher{},
+        Distortion{.gain = DistortionGain{80},
+            .bass = DistortionBass{90},
+            .treble = DistortionTreble{90},
+            .scoop = DistortionScoop{80},
+            .sweetSpot = DistortionSweetSpot{300},
+            .volume = DistortionVolume{6},
+            .magic = DistortionMagic{75},
+            .ball = Distortion::Ball::roll,
+            .sync = true,
+            .steps = DistortionSteps{4},
+            .speed = DistortionSpeed{35}}};
     int count = 0;
     int heard = 0;
     for (std::size_t number = 0; number < effects.size(); ++number) {
@@ -103,7 +114,7 @@ TEST_CASE("every setting of the effects of Master changes on the first sample of
         count += static_cast<int>(all.size());
     }
     CHECK(count == static_cast<int>(effectControlCount));
-    CHECK(heard == count - 4 - 2 * Eq::bandCount); // As in the rack. A tremolo has two kinds of Speed, too.
+    CHECK(heard == count - 5 - 2 * Eq::bandCount); // As in the rack. Tremolo and distortion have two kinds of Speed.
 }
 
 TEST_CASE("every setting of an amp changes on the first sample of its step in the same way")

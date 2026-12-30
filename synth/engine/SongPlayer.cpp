@@ -50,8 +50,10 @@ bool isGlide(const NoteEvent& event)
 bool goesByPlace(const Effect& effect)
 {
     const auto* filter = std::get_if<TrackFilter>(&effect);
+    const auto* distortion = std::get_if<Distortion>(&effect);
     return isSwitchedOn(effect) && (std::holds_alternative<Pumper>(effect) || std::holds_alternative<Tremolo>(effect)
-        || (filter != nullptr && filter->wobble != Wobble{0}));
+        || (filter != nullptr && filter->wobble != Wobble{0})
+        || (distortion != nullptr && distortion->magic != DistortionMagic{0}));
 }
 
 bool hasEffectByPlace(const Song& song)
@@ -255,25 +257,38 @@ std::optional<PlaceInPattern> SongPlayer::placeSince(const PlayableSong& song, i
     return sequencer.placeSince(song.song(), framesAgo, song.starts());
 }
 
-/// Of the slice that has just been played. When a pumper is wanted, no step begins later in it, and a key never does.
+/// Of the slice that has just been played. When a pumper or distortion is wanted, no step begins later in it, and a key
+/// never does.
 SidechainNotes SongPlayer::notesFor(const MixSettings& settings, const Song& song, int frameCount)
 {
     bool isNeeded = false, comesEarlier = false;
     forEachEffect(settings, [&](const HeardEffect& effect) {
-        const auto* pumper = std::get_if<HeardPumper>(&effect);
-        if (pumper == nullptr || !pumper->isOn || pumper->sidechain.value() == 0)
-            return;
-        isNeeded = true;
-        comesEarlier = comesEarlier || pumper->shift.now < 0;
+        if (const auto* pumper = std::get_if<HeardPumper>(&effect)) {
+            if (!pumper->isOn || pumper->sidechain.value() == 0)
+                return;
+            isNeeded = true;
+            comesEarlier = comesEarlier || pumper->shift.now < 0;
+        } else if (const auto* distortion = std::get_if<HeardDistortion>(&effect)) {
+            if (distortion->isOn && distortion->ball == Distortion::Ball::shoot)
+                isNeeded = true;
+        }
     });
     // After a new Play, no step counts as one that a pumper has seen coming.
     constexpr std::uint32_t outOfSight = 1000;
     SidechainNotes notes{.step = sequencer.stepsStarted() + outOfSight * playsBegun};
     if (!isNeeded)
         return notes;
-    for (const NoteEvent& event : events)
-        if (isNoteStart(event))
-            notes.begin.set(static_cast<std::size_t>(event.track));
+    for (const NoteEvent& event : events) {
+        const auto* start = std::get_if<NoteStart>(&event.action);
+        if (start == nullptr)
+            continue;
+        const auto track = static_cast<std::size_t>(event.track);
+        notes.begin.set(track);
+        if (!start->note.glide) {
+            const auto vel = static_cast<std::uint8_t>(std::clamp(start->note.velocity.value(), 1, 127));
+            notes.velocity[track] = std::max(notes.velocity[track], vel);
+        }
+    }
     if (comesEarlier && !hasKeptSound)
         notes.ahead = sequencer.stepsAhead(song, frameCount, stepsAhead);
     return notes;

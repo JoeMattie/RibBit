@@ -1072,6 +1072,27 @@ TEST_CASE("nothing that happens to a tremolo clicks, and it does not click by it
         {"speed", turn([](Tremolo& tremolo) { tremolo.steps = TremoloSteps{7}; })},
         {"a quarter of a step", turn([](Tremolo& tremolo) { tremolo.steps = TremoloSteps{1, 4}; })},
         {"without Sync", turn([](Tremolo& tremolo) { tremolo.sync = false; })},
+        {"steps on", turn([](Tremolo& tremolo) { tremolo.useSteps = true; })},
+        {"steps on and off", [&](Tape& tape) {
+             turn([](Tremolo& tremolo) { tremolo.useSteps = true; })(tape);
+             tape.recordSeconds(0.05);
+             turn([](Tremolo& tremolo) { tremolo.useSteps = false; })(tape);
+         }},
+        {"steps pattern length and levels", [&](Tape& tape) {
+             turn([](Tremolo& tremolo) {
+                 tremolo.useSteps = true;
+                 tremolo.patternLength = TremoloPatternLength::of12;
+                 tremolo.stereo = TremoloStereo{100};
+             })(tape);
+             tape.recordSeconds(0.05);
+             turn([](Tremolo& tremolo) {
+                 tremolo.useSteps = true;
+                 tremolo.patternLength = TremoloPatternLength::of4;
+                 tremolo.stepLevels[0] = TremoloStepLevel{0};
+                 tremolo.stepLevels[1] = TremoloStepLevel{100};
+                 tremolo.stereo = TremoloStereo{0};
+             })(tape);
+         }},
         {"taken out", put(NoEffect{})},
         {"off and on", inTurn(off, 0.002, put(strong))},
         {"off and on again later", inTurn(off, 0.05, put(strong))},
@@ -1164,6 +1185,106 @@ TEST_CASE("nothing that happens to a crusher clicks")
             CHECK(worstClick(song, each.change, pitch) < limit);
         }
         CHECK(worstClick(songWithEchoes(), put(nearlyClean), pitch) < limit);
+    }
+}
+
+TEST_CASE("nothing that happens to a distortion clicks")
+{
+    constexpr Distortion gentle{.gain = DistortionGain{0}, .scoop = DistortionScoop{20}};
+    bool isOnMaster = false;
+    SUBCASE("in the rack") {}
+    SUBCASE("on Master") { isOnMaster = true; }
+    const auto placeIn = [=](Song& song) -> Effect& { return isOnMaster ? song.masterEffects[1] : song.effects[1]; };
+    Song song = songWithEchoes();
+    placeIn(song) = gentle;
+    song.tracks[0].sends[1] = Volume{100};
+    const auto put = [&](const Effect& effect) { return edit([=](Song& edited) { placeIn(edited) = effect; }); };
+    const auto turn = [&](const std::function<void(Distortion&)>& change) {
+        Distortion distortion = gentle;
+        change(distortion);
+        return put(distortion);
+    };
+    const auto inTurn = [](const Change& first, double seconds, const Change& second) -> Change {
+        return [=](Tape& tape) {
+            first(tape);
+            tape.recordSeconds(seconds);
+            second(tape);
+        };
+    };
+    const Change off = turn([](Distortion& d) { d.isOn = false; });
+    const std::vector<Named> all{
+        {"nothing", [](Tape&) {}},
+        {"amount to 0", edit([](Song& edited) { edited.tracks[0].sends[1] = Volume{0}; })},
+        {"amount to 50", edit([](Song& edited) { edited.tracks[0].sends[1] = Volume{50}; })},
+        {"gain up", turn([](Distortion& d) { d.gain = DistortionGain{10}; })},
+        {"bass", turn([](Distortion& d) { d.bass = DistortionBass{80}; })},
+        {"treble", turn([](Distortion& d) { d.treble = DistortionTreble{80}; })},
+        {"scoop", turn([](Distortion& d) { d.scoop = DistortionScoop{-50}; })},
+        {"sweet spot", turn([](Distortion& d) { d.sweetSpot = DistortionSweetSpot{1800}; })},
+        {"magic up", turn([](Distortion& d) { d.magic = DistortionMagic{70}; })},
+        {"magic full and shoot", turn([](Distortion& d) {
+             d.magic = DistortionMagic{100};
+             d.ball = Distortion::Ball::shoot;
+         })},
+        {"sync off and fast", turn([](Distortion& d) {
+             d.magic = DistortionMagic{75};
+             d.sync = false;
+             d.speed = DistortionSpeed{80};
+         })},
+        {"speed steps", turn([](Distortion& d) {
+             d.magic = DistortionMagic{75};
+             d.steps = DistortionSteps{2};
+         })},
+        {"loud", turn([](Distortion& d) { d.volume = DistortionVolume{12}; })},
+        {"quiet", turn([](Distortion& d) { d.volume = DistortionVolume{DistortionVolume::lowest}; })},
+        {"taken out", put(NoEffect{})},
+        {"off", off},
+        {"off and on", inTurn(off, 0.002, put(gentle))},
+        {"off and on again later", inTurn(off, 0.05, put(gentle))},
+        {"a filter instead", put(TrackFilter{.cutoff = Cutoff{400}})},
+        {"Play", [](Tape& tape) { tape.player.play(startOfSong(tape.song)); }},
+        {"Stop", [](Tape& tape) { tape.player.stop(); }},
+        {"another song without distortion", [](Tape& tape) {
+             Song other = songWithEchoes();
+             other.identity = Identity();
+             tape.change(other);
+         }},
+    };
+    for (const int pitch : {48, 60}) {
+        CAPTURE(pitch);
+        for (const Named& each : all) {
+            CAPTURE(each.name);
+            CHECK(worstClick(song, each.change, pitch) < limit);
+        }
+        CHECK(worstClick(songWithEchoes(), put(gentle), pitch) < limit);
+    }
+}
+
+TEST_CASE("sweeping distortion Magic across 0% at driven Gain does not click")
+{
+    for (const int gain : {60, 100}) {
+        CAPTURE(gain);
+        const Distortion off{.gain = DistortionGain{gain}, .magic = DistortionMagic{0}};
+        const Distortion low{.gain = DistortionGain{gain}, .magic = DistortionMagic{10}};
+        for (const bool isOnMaster : {false, true}) {
+            CAPTURE(isOnMaster);
+            Song song = songWithEchoes();
+            const auto placeIn = [=](Song& edited) -> Effect& {
+                return isOnMaster ? edited.masterEffects[1] : edited.effects[1];
+            };
+            placeIn(song) = off;
+            song.tracks[0].sends[1] = Volume{100};
+            const auto put = [&](const Effect& effect) {
+                return edit([=](Song& edited) { placeIn(edited) = effect; });
+            };
+            for (const int pitch : {48, 60}) {
+                CAPTURE(pitch);
+                CHECK(clickAboveFuzz(song, put(low), pitch) < mostAboveFuzz);
+                Song startingLow = song;
+                placeIn(startingLow) = low;
+                CHECK(clickAboveFuzz(startingLow, put(off), pitch) < mostAboveFuzz);
+            }
+        }
     }
 }
 

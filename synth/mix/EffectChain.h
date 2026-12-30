@@ -160,6 +160,7 @@ private:
 
     double sampleRate;
     float zeroDecibels;
+    Rack rack;
     std::size_t firstOnScreen; ///< The number of its first place, as in Racks.h.
     int fadeFrames;
     bool isFirstBlock = true;

@@ -5,6 +5,7 @@
 #include "synth/mix/CompressorEffect.h"
 #include "synth/mix/CrusherEffect.h"
 #include "synth/mix/DelayEffect.h"
+#include "synth/mix/DistortionEffect.h"
 #include "synth/mix/EchoesOnInsert.h"
 #include "synth/mix/EffectWays.h"
 #include "synth/mix/EffectsOnScreen.h"
@@ -22,9 +23,11 @@
 #include "synth/mix/TrackBuffers.h"
 #include "synth/mix/TremoloEffect.h"
 #include "synth/mix/TubeDriveEffect.h"
+#include "synth/mix/WhenNeeded.h"
 
 #include <array>
 #include <cstddef>
+#include <deque>
 #include <optional>
 #include <span>
 #include <vector>
@@ -52,8 +55,8 @@ public:
     /// be longer than `mostFrames`.
     EffectRack(double sampleRateToUse, int mostFrames);
 
-    /// See EchoesOnInsert::makeRoomFor(). A song without any needs none.
-    void makeRoomFor(const Song& song) { echoes.makeRoomFor(song); }
+    /// Allocates memory for delays and reverbs on Insert, and for any Distortion effect.
+    void makeRoomFor(const Song& song);
 
     /// Lets the tracks go through everything on Insert, one after the other. Comes before addTo(), so that the effects
     /// on Send get what is left. `earlier` is what each track still plays of the song before, and goes through the
@@ -139,6 +142,7 @@ public:
             , amp(sampleRate)
             , fuzz(sampleRate)
             , crusher(sampleRate)
+            , distortionZero(fullLevel)
         {
         }
         /// `zeroDecibels` is the level that a person sees as 0 dB. For tracks, it is fullLevel.
@@ -153,8 +157,40 @@ public:
             , amp(sampleRate, zeroDecibels)
             , fuzz(sampleRate, zeroDecibels)
             , crusher(sampleRate, zeroDecibels)
+            , distortionZero(zeroDecibels)
         {
         }
+        /// Shallow copy for EffectChain::end() when needsWholeSound() is false; does not allocate WhenNeeded effects.
+        Passage(const Passage& other)
+            : filter(other.filter)
+            , eq(other.eq)
+            , compressor(other.compressor)
+            , tubeDrive(other.tubeDrive)
+            , pumper(other.pumper)
+            , gate(other.gate)
+            , tremolo(other.tremolo)
+            , amp(other.amp)
+            , fuzz(other.fuzz)
+            , crusher(other.crusher)
+            , distortionZero(other.distortionZero)
+        {
+        }
+        Passage& operator=(const Passage&) = delete;
+
+        /// Allocates DistortionEffect off the sound thread. Safe while the sound thread runs.
+        void makeDistortion(double rate) { distortion.make(rate, distortionZero, true); }
+        void arriveDistortion()
+        {
+            if (DistortionEffect* dist = distortion.get())
+                dist->arrive();
+        }
+        /// Moves current ringing state into `before` (scaled by `gain` and `groupGains`) and resets this passage in
+        /// place without allocating on the sound thread.
+        void transferTo(Passage& before,
+            double rate,
+            float gain,
+            const std::array<float, rowCount>& groupGains = {1, 1, 1, 1});
+        void resetInPlace(double rate);
 
         void follow(
             const HeardEffect& wanted, const std::array<HeardValue, trackCount>& amounts, double stepFrames);
@@ -181,20 +217,25 @@ public:
         bool needsWholeSound() const
         {
             return tubeDrive.isAnyUsed() || gate.isAnyUsed() || amp.isAnyUsed() || fuzz.isAnyUsed()
-                || crusher.isAnyUsed();
+                || crusher.isAnyUsed() || (distortion.get() != nullptr && distortion.get()->isAnyUsed());
         }
         /// See EffectRack::goesBySteps().
-        bool goesBySteps() const { return pumper.hasTracks() || tremolo.hasTracks() || filter.goesByPlace(); }
+        bool goesBySteps() const
+        {
+            return pumper.hasTracks() || tremolo.hasTracks() || filter.goesByPlace()
+                || (distortion.get() != nullptr && distortion.get()->goesByPlace());
+        }
         /// The other ones hold no sound.
         bool isSilent() const
         {
             return filter.isSilent() && eq.isSilent() && tubeDrive.isSilent() && pumper.isSilent() && amp.isSilent()
-                && fuzz.isSilent() && crusher.isSilent();
+                && fuzz.isSilent() && crusher.isSilent() && distortion.isSilent();
         }
         bool isAtRest() const
         {
             return isSilent() && filter.isAtRest() && eq.isAtRest() && compressor.isAtRest() && pumper.isAtRest()
-                && gate.isAtRest() && tremolo.isAtRest();
+                && gate.isAtRest() && tremolo.isAtRest()
+                && (distortion.get() == nullptr || distortion.get()->isAtRest());
         }
 
         FilterEffect filter;
@@ -207,6 +248,8 @@ public:
         AmpEffect amp;
         FuzzEffect fuzz;
         CrusherEffect crusher;
+        float distortionZero;
+        WhenNeeded<DistortionEffect> distortion;
     };
 
 private:
@@ -315,7 +358,7 @@ private:
     bool isFirstBlock = true;
     bool startsAfresh = false;
     EffectWays::Places startInSilence{}; ///< Where nothing goes in. Only counts together with startsAfresh.
-    std::vector<Place> places;
+    std::deque<Place> places;
     std::vector<float> incoming; ///< For one place, first the left side and then the right one.
     std::vector<float> sent;     ///< The same, only from the tracks, for a Duck.
     std::vector<float> played;   ///< For the Duck of each place: how loud each frame is that somebody plays into it.

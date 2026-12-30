@@ -451,3 +451,49 @@ TEST_CASE("only the neon is drawn again while it glows, and nothing while it res
     rig.hear(500);
     CHECK(inView.isEmpty());
 }
+
+TEST_CASE("tremolo step rhythm settings and Steps automation notes survive A/B song copy, swap, and pattern copy")
+{
+    DinerRig rig;
+    Tremolo stepped{};
+    stepped.useSteps = true;
+    stepped.patternLength = TremoloPatternLength::of12;
+    stepped.stepLevels[0] = TremoloStepLevel{20};
+    stepped.stepLevels[11] = TremoloStepLevel{85};
+    rig.set(stepped);
+
+    REQUIRE(rig.app.workspace.change(
+        setAutomationNote(0, {0, 4}, AutomationNote{.changes = {{"effect.1.tremolo.steps", ControlValue{std::string("off")}}}})));
+    rig.deliverChanges();
+
+    SongAside songB;
+    REQUIRE(rig.app.workspace.openAside(songB, rig.app.editor.song()).ok());
+    rig.app.workspace.swapSong(songB);
+    rig.deliverChanges();
+    CHECK(rig.app.editor.song().effects[0] == Effect{stepped});
+
+    // Edit Song B independently.
+    Tremolo editedB = stepped;
+    editedB.patternLength = TremoloPatternLength::of8;
+    editedB.stepLevels[0] = TremoloStepLevel{90};
+    rig.set(editedB);
+    CHECK(rig.app.editor.song().effects[0] == Effect{editedB});
+
+    // Swap back to Song A: Song A keeps its own step rhythm and automation note.
+    rig.app.workspace.swapSong(songB);
+    rig.deliverChanges();
+    CHECK(rig.app.editor.song().effects[0] == Effect{stepped});
+    CHECK(rig.app.editor.song().patterns[0].automation.at({0, 4}).changes.at("effect.1.tremolo.steps")
+        == ControlValue{std::string("off")});
+
+    // Copy pattern with tremolo.steps automation note from Song A to Song B.
+    const auto copied = copyPlaces(rig.app.editor.song(), 0, 1);
+    rig.app.workspace.swapSong(songB);
+    rig.deliverChanges();
+    REQUIRE(rig.app.workspace.change(pasteAsCopies(copied, 1)));
+    rig.deliverChanges();
+    const PatternId pastedId = rig.app.editor.song().order.at(1).at(0).value();
+    const auto& pastedAuto = rig.app.editor.song().findPattern(pastedId)->automation;
+    REQUIRE(pastedAuto.contains({0, 4}));
+    CHECK(pastedAuto.at({0, 4}).changes.at("effect.1.tremolo.steps") == ControlValue{std::string("off")});
+}

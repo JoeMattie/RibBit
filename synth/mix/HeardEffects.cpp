@@ -180,6 +180,7 @@ constexpr std::array<void (*)(HeardEffect&, HeardValue), effectControlCount> wri
     write<&HeardTremolo::steps>,
     write<&HeardTremolo::speed, 10>,
     write<&HeardTremolo::sync>,
+    write<&HeardTremolo::useSteps>,
     write<&HeardTremolo::depth>,
     write<&HeardTremolo::shape>,
     write<&HeardTremolo::stereo>,
@@ -207,6 +208,19 @@ constexpr std::array<void (*)(HeardEffect&, HeardValue), effectControlCount> wri
     write<&HeardCrusher::cleanBass>,
     write<&HeardCrusher::volume, 2>,
     write<&HeardCrusher::mix>,
+    write<&HeardDistortion::isOn>,
+    write<&HeardDistortion::gain>,
+    write<&HeardDistortion::bass>,
+    write<&HeardDistortion::treble>,
+    write<&HeardDistortion::scoop>,
+    write<&HeardDistortion::sweetSpot>,
+    write<&HeardDistortion::volume, 2>,
+    write<&HeardDistortion::magic>,
+    write<&HeardDistortion::ball>,
+    write<&HeardDistortion::sync>,
+    write<&HeardDistortion::steps>,
+    write<&HeardDistortion::speed, 10>,
+    write<&HeardDistortion::mix>,
     write<&HeardMaximizer::isOn>,
     write<&HeardMaximizer::loudness, 2>,
     write<&HeardMaximizer::ceiling, 2>,
@@ -388,6 +402,23 @@ HeardCrusher asHeard(const Crusher& crusher)
         .mix = valueOf(crusher.mix)};
 }
 
+HeardDistortion asHeard(const Distortion& distortion)
+{
+    return {.gain = valueOf(distortion.gain),
+        .bass = valueOf(distortion.bass),
+        .treble = valueOf(distortion.treble),
+        .scoop = valueOf(distortion.scoop),
+        .sweetSpot = valueOf(distortion.sweetSpot),
+        .volume = halvesOf(distortion.volume),
+        .magic = valueOf(distortion.magic),
+        .ball = distortion.ball,
+        .sync = distortion.sync,
+        .steps = distortion.steps,
+        .speed = {static_cast<float>(distortion.speed.value()) / 10},
+        .isOn = distortion.isOn,
+        .mix = valueOf(distortion.mix)};
+}
+
 HeardMaximizer asHeard(const Maximizer& maximizer)
 {
     return {.loudness = halvesOf(maximizer.loudness),
@@ -417,7 +448,10 @@ HeardTremolo asHeard(const Tremolo& tremolo)
         .shape = valueOf(tremolo.shape),
         .stereo = valueOf(tremolo.stereo),
         .isOn = tremolo.isOn,
-        .mix = valueOf(tremolo.mix)};
+        .mix = valueOf(tremolo.mix),
+        .useSteps = tremolo.useSteps,
+        .patternLength = tremolo.patternLength,
+        .stepLevels = tremolo.stepLevels};
 }
 
 void takeWaysIn(HeardRack& rack, const HeardRack& from)

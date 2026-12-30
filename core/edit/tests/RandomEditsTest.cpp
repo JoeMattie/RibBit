@@ -199,6 +199,16 @@ Effect anyEffect(Dice& dice)
     if (dice.oneIn(3))
         return Crusher{.bits = CrusherBits{dice.between(1, 16)}, .isOn = dice.oneIn(2)};
     if (dice.oneIn(3))
+        return Distortion{.gain = DistortionGain{dice.between(0, 100)},
+            .scoop = DistortionScoop{dice.between(-100, 100)},
+            .sweetSpot = DistortionSweetSpot{dice.between(150, 4000)},
+            .magic = DistortionMagic{dice.between(0, 100)},
+            .ball = dice.oneIn(2) ? Distortion::Ball::shoot : Distortion::Ball::roll,
+            .sync = dice.oneIn(2),
+            .steps = DistortionSteps::at(dice.between(0, DistortionSteps::count - 1)),
+            .speed = DistortionSpeed{dice.between(DistortionSpeed::lowest, DistortionSpeed::highest)},
+            .isOn = dice.oneIn(2)};
+    if (dice.oneIn(3))
         return Reverb{
             .length = ReverbLength{dice.between(200, 5000)}, .gapSync = dice.oneIn(2),
             .duck = DuckAmount{dice.between(0, 100)}, .shimmer = ShimmerAmount{dice.between(0, 100)},

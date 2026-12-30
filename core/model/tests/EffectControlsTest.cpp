@@ -13,8 +13,8 @@ using namespace iconsequence;
 
 namespace {
 
-const std::array<Effect, 14> kinds{NoEffect{}, Delay{}, Reverb{}, TrackFilter{}, Eq{}, Compressor{}, TubeDrive{},
-    Pumper{}, Gate{}, Tremolo{}, Amp{}, Fuzz{}, Crusher{}, Maximizer{}};
+const std::array<Effect, 15> kinds{NoEffect{}, Delay{}, Reverb{}, TrackFilter{}, Eq{}, Compressor{}, TubeDrive{},
+    Pumper{}, Gate{}, Tremolo{}, Amp{}, Fuzz{}, Crusher{}, Distortion{}, Maximizer{}};
 
 } // namespace
 
@@ -72,7 +72,7 @@ TEST_CASE("a note holds the number itself, as the song file does, and a word for
         CHECK(control.from(UnknownValue{"[]"}) == std::nullopt);
         const bool isNumber = control.words.empty();
         CHECK(std::holds_alternative<double>(control.stored(control.highest)) == isNumber);
-        const std::set<std::string_view> switches{"on", "gap_sync", "ping_pong", "sync", "freeze", "auto_gain"};
+        const std::set<std::string_view> switches{"on", "gap_sync", "ping_pong", "sync", "steps", "freeze", "auto_gain"};
         const bool isSwitch = switches.contains(control.setting);
         CHECK(control.from(on).has_value() == isSwitch);
         CHECK(control.from(band).has_value() == (control.setting == "type"));
@@ -133,6 +133,17 @@ TEST_CASE("a note holds the number itself, as the song file does, and a word for
     CHECK(called("tremolo", "speed_hz").stored(47) == ControlValue(4.7));
     CHECK(called("amp", "volume").stored(5) == ControlValue(2.5));
     CHECK(called("amp", "sweet_spot").stored(525) == ControlValue(525.0));
+    CHECK(called("distortion", "gain").stored(60) == ControlValue(60.0));
+    CHECK(called("distortion", "scoop").stored(-45) == ControlValue(-45.0));
+    CHECK(called("distortion", "sweet_spot").stored(525) == ControlValue(525.0));
+    CHECK(called("distortion", "volume").stored(-7) == ControlValue(-3.5));
+    CHECK(called("distortion", "magic").stored(75) == ControlValue(75.0));
+    CHECK(called("distortion", "ball").stored(0) == ControlValue(std::string("roll")));
+    CHECK(called("distortion", "ball").stored(1) == ControlValue(std::string("shoot")));
+    CHECK(called("distortion", "ball").from(ControlValue(std::string("shoot"))) == 1);
+    CHECK(called("distortion", "sync").stored(1) == ControlValue(std::string("on")));
+    CHECK(called("distortion", "speed_steps").stored(DistortionSteps{4}.place()) == ControlValue(4.0));
+    CHECK(called("distortion", "speed_hz").stored(25) == ControlValue(2.5));
     for (const auto& [model, word] : std::vector<std::pair<Amp::Model, std::string>>{
              {Amp::Model::britishCrunch, "british_crunch"}, {Amp::Model::acoustic, "acoustic"},
              {Amp::Model::metal, "metal"}, {Amp::Model::bass, "bass"}, {Amp::Model::tinyRadio, "tiny_radio"},
@@ -374,7 +385,7 @@ TEST_CASE("row Mix exists for all strip and Master effects except Delay, Reverb 
 {
     CHECK(effectMixVersion == 31);
     for (const std::string_view kind :
-        {"filter", "eq", "tube_drive", "pumper", "gate", "tremolo", "amp", "fuzz", "crusher"}) {
+        {"filter", "eq", "tube_drive", "pumper", "gate", "tremolo", "amp", "fuzz", "crusher", "distortion"}) {
         CAPTURE(kind);
         const auto index = findEffectControl(kind, "mix");
         REQUIRE(index.has_value());
@@ -399,10 +410,10 @@ TEST_CASE("row Mix exists for all strip and Master effects except Delay, Reverb 
     CHECK(rowMixOf(Reverb{}) == std::nullopt);
     CHECK(rowMixOf(Maximizer{}) == std::nullopt);
 
-    const std::array<Effect, 9> mixable{TrackFilter{.mix = EffectMix{40}}, Eq{.mix = EffectMix{40}},
+    const std::array<Effect, 10> mixable{TrackFilter{.mix = EffectMix{40}}, Eq{.mix = EffectMix{40}},
         TubeDrive{.mix = EffectMix{40}}, Pumper{.mix = EffectMix{40}}, Gate{.mix = EffectMix{40}},
         Tremolo{.mix = EffectMix{40}}, Amp{.mix = EffectMix{40}}, Fuzz{.mix = EffectMix{40}},
-        Crusher{.mix = EffectMix{40}}};
+        Crusher{.mix = EffectMix{40}}, Distortion{.mix = EffectMix{40}}};
     for (const Effect& effect : mixable) {
         CAPTURE(effect.index());
         CHECK(hasRowMix(effect));
@@ -412,4 +423,45 @@ TEST_CASE("row Mix exists for all strip and Master effects except Delay, Reverb 
     }
     // Compressor presets still own Compressor::mix.
     CHECK(rowMixOf(settingsOfPreset(Compressor{.mix = CompressorMix{45}})) == 45);
+}
+
+TEST_CASE("tremolo Steps is an on/off automation control at v31 while step levels and pattern length are not automated")
+{
+    CHECK(tremoloStepsVersion == 31);
+    const auto index = findEffectControl("tremolo", "steps");
+    REQUIRE(index.has_value());
+    const EffectControl& control = effectControls()[*index];
+    CHECK(control.lowest == 0);
+    CHECK(control.highest == 1);
+    CHECK(control.slides == SlideBy::jump);
+    CHECK(control.songVersion == tremoloStepsVersion);
+    CHECK(control.stored(0) == ControlValue(std::string("off")));
+    CHECK(control.stored(1) == ControlValue(std::string("on")));
+    CHECK(control.from(ControlValue(std::string("off"))) == 0);
+    CHECK(control.from(ControlValue(std::string("on"))) == 1);
+
+    CHECK_FALSE(findEffectControl("tremolo", "pattern_length").has_value());
+    CHECK_FALSE(findEffectControl("tremolo", "step_levels").has_value());
+    CHECK_FALSE(findEffectControl("tremolo", "step.1").has_value());
+
+    Tremolo custom{};
+    CHECK_FALSE(hasStepRhythm(custom));
+    CHECK(custom.patternLength == TremoloPatternLength::of16);
+    CHECK(custom.stepLevels == defaultTremoloStepLevels);
+
+    custom.useSteps = true;
+    custom.patternLength = TremoloPatternLength::of12;
+    custom.stepLevels[0] = TremoloStepLevel{25};
+    custom.stepLevels[15] = TremoloStepLevel{90};
+    custom.mix = EffectMix{40};
+    custom.isOn = false;
+    CHECK(hasStepRhythm(custom));
+
+    const Effect preset = settingsOfPreset(custom);
+    const auto& presetTremolo = std::get<Tremolo>(preset);
+    CHECK(presetTremolo.isOn);
+    CHECK(presetTremolo.mix == EffectMix{100});
+    CHECK(presetTremolo.useSteps);
+    CHECK(presetTremolo.patternLength == TremoloPatternLength::of12);
+    CHECK(presetTremolo.stepLevels == custom.stepLevels);
 }

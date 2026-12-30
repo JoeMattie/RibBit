@@ -170,6 +170,7 @@ private:
     Amp readAmp(const std::string& part, JsonValue source);
     Fuzz readFuzz(const std::string& part, JsonValue source);
     Crusher readCrusher(const std::string& part, JsonValue source);
+    Distortion readDistortion(const std::string& part, JsonValue source);
     Maximizer readMaximizer(const std::string& part, JsonValue source);
     void readMaster();
     bool readInstruments();
@@ -495,6 +496,8 @@ Effect SongReader::readEffect(const std::string& part, FieldReader& fields)
         return withSwitch(readFuzz(part, fields.object("settings")));
     if (kind.text() == "crusher")
         return withSwitch(readCrusher(part, fields.object("settings")));
+    if (kind.text() == "distortion")
+        return withSwitch(readDistortion(part, fields.object("settings")));
     if (kind.text() == "maximizer")
         return withSwitch(readMaximizer(part, fields.object("settings")));
     if (const auto laterKind = kind.text())
@@ -744,13 +747,50 @@ Tremolo SongReader::readTremolo(const std::string& part, JsonValue source)
     Tremolo tremolo;
     if (!source.exists())
         return tremolo;
-    FieldReader fields(source, {"sync", "speed_steps", "speed_hz", "depth", "shape", "stereo", "mix"});
+    FieldReader fields(source,
+        {"sync", "speed_steps", "speed_hz", "depth", "shape", "stereo", "mix", "steps", "pattern_length",
+            "step_levels"});
     tremolo.sync = fields.flag("sync", tremolo.sync);
     tremolo.steps = readSteps(fields, "speed_steps", tremolo.steps);
     tremolo.speed = readParts(fields, "speed_hz", tremolo.speed, 10);
     tremolo.depth = fields.bounded("depth", tremolo.depth);
     tremolo.shape = fields.bounded("shape", tremolo.shape);
     tremolo.stereo = fields.bounded("stereo", tremolo.stereo);
+    if (fields.has("steps"))
+        tremolo.useSteps = fields.flag("steps", tremolo.useSteps);
+    if (fields.has("pattern_length")) {
+        const auto count = fields.exact("pattern_length", 4, 16);
+        const auto length = count ? tremoloPatternLengthFrom(*count) : std::nullopt;
+        if (length)
+            tremolo.patternLength = *length;
+        else
+            fields.markRepaired("pattern_length");
+    }
+    if (fields.has("step_levels")) {
+        if (const JsonValue list = fields.list("step_levels"); list.exists()) {
+            std::size_t index = 0;
+            bool isRight = true;
+            for (const JsonMember& member : list.members()) {
+                if (index == tremoloStepCount) {
+                    isRight = false;
+                    ++index;
+                    break;
+                }
+                if (const auto number = member.value.number()) {
+                    const double rounded = std::clamp(std::round(*number),
+                        static_cast<double>(TremoloStepLevel::lowest),
+                        static_cast<double>(TremoloStepLevel::highest));
+                    isRight = isRight && rounded == *number;
+                    tremolo.stepLevels[index] = TremoloStepLevel{static_cast<int>(rounded)};
+                } else {
+                    isRight = false;
+                }
+                ++index;
+            }
+            if (!isRight || index != tremoloStepCount)
+                fields.markRepaired("step_levels");
+        }
+    }
     if (fields.has("mix"))
         tremolo.mix = fields.bounded("mix", tremolo.mix);
     notes.add(part, fields);
@@ -817,6 +857,37 @@ Crusher SongReader::readCrusher(const std::string& part, JsonValue source)
         crusher.mix = fields.bounded("mix", crusher.mix);
     notes.add(part, fields);
     return crusher;
+}
+
+Distortion SongReader::readDistortion(const std::string& part, JsonValue source)
+{
+    Distortion distortion;
+    if (!source.exists())
+        return distortion;
+    FieldReader fields(source,
+        {"gain", "bass", "treble", "scoop", "sweet_spot", "volume", "magic", "ball", "sync", "speed_steps",
+            "speed_hz", "mix"});
+    distortion.gain = fields.bounded("gain", distortion.gain);
+    distortion.bass = fields.bounded("bass", distortion.bass);
+    distortion.treble = fields.bounded("treble", distortion.treble);
+    distortion.scoop = fields.bounded("scoop", distortion.scoop);
+    distortion.sweetSpot = fields.bounded("sweet_spot", distortion.sweetSpot);
+    distortion.volume = readParts(fields, "volume", distortion.volume, 2);
+    distortion.magic = fields.bounded("magic", distortion.magic);
+    const JsonValue ball = fields.any("ball");
+    if (ball.text() == "roll")
+        distortion.ball = Distortion::Ball::roll;
+    else if (ball.text() == "shoot")
+        distortion.ball = Distortion::Ball::shoot;
+    else if (ball.exists())
+        fields.markRepaired("ball");
+    distortion.sync = fields.flag("sync", distortion.sync);
+    distortion.steps = readSteps(fields, "speed_steps", distortion.steps);
+    distortion.speed = readParts(fields, "speed_hz", distortion.speed, 10);
+    if (fields.has("mix"))
+        distortion.mix = fields.bounded("mix", distortion.mix);
+    notes.add(part, fields);
+    return distortion;
 }
 
 Maximizer SongReader::readMaximizer(const std::string& part, JsonValue source)

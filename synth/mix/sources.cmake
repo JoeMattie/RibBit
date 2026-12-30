@@ -7,6 +7,8 @@ set(sources
     CrusherEffect.cpp
     Crushers.cpp
     DelayEffect.cpp
+    DistortionEffect.cpp
+    Distortions.cpp
     Duck.cpp
     DucksByNotes.cpp
     EchoesOnInsert.cpp
@@ -56,6 +58,7 @@ set(tests
     tests/CompressorEffectTest.cpp
     tests/CrusherEffectTest.cpp
     tests/DelayEffectTest.cpp
+    tests/DistortionEffectTest.cpp
     tests/DuckTest.cpp
     tests/EchoesOnInsertTest.cpp
     tests/EffectChainTest.cpp

@@ -1030,6 +1030,42 @@ TEST_CASE("a filter goes on listening to the same track with another preset")
     CHECK(editor.song().effects[2] == Effect{TrackFilter{.follow = Follow{90}, .sidechain = Sidechain{5}}});
 }
 
+TEST_CASE("tremolo step rhythm settings support Undo, Redo, and presets while keeping On and Mix")
+{
+    Editor editor;
+    const Tremolo before{.depth = TremoloDepth{80}, .isOn = false, .mix = EffectMix{45}};
+    Tremolo stepped = before;
+    stepped.useSteps = true;
+    stepped.patternLength = TremoloPatternLength::of12;
+    stepped.stepLevels[0] = TremoloStepLevel{15};
+    stepped.stepLevels[11] = TremoloStepLevel{95};
+
+    for (const int place : {2, firstPlaceOf(Rack::master), firstPlaceOf(Rack::group2) + 1}) {
+        CAPTURE(place);
+        REQUIRE(editor.apply(setEffectAt(place, before)).ok());
+        REQUIRE(editor.apply(setEffectAt(place, stepped)).ok());
+        CHECK(effectAt(editor.song(), place) == Effect{stepped});
+
+        REQUIRE(editor.undo().has_value());
+        CHECK(effectAt(editor.song(), place) == Effect{before});
+        REQUIRE(editor.redo().has_value());
+        CHECK(effectAt(editor.song(), place) == Effect{stepped});
+
+        Tremolo ofPreset{};
+        ofPreset.useSteps = true;
+        ofPreset.patternLength = TremoloPatternLength::of8;
+        ofPreset.stepLevels[3] = TremoloStepLevel{20};
+        REQUIRE(editor.apply(chooseEffectPreset(place, ofPreset, Identity{})).ok());
+        Tremolo expected = ofPreset;
+        expected.isOn = false;
+        expected.mix = before.mix;
+        CHECK(effectAt(editor.song(), place) == Effect{expected});
+
+        REQUIRE(editor.undo().has_value());
+        CHECK(effectAt(editor.song(), place) == Effect{stepped});
+    }
+}
+
 TEST_CASE("a pumper or a gate goes on listening to the same track with another preset, until Undo")
 {
     const auto check = [](const Effect& before, const Effect& ofPreset, const Effect& expected) {
