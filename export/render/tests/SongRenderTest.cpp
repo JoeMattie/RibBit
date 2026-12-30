@@ -736,6 +736,32 @@ TEST_CASE("a render has every sample of playback through a crusher, and waits on
     }
 }
 
+TEST_CASE("Vinyl renders the live samples and leaves no surface noise in the tail")
+{
+    const Song dry = shortNoteInLastBlock();
+    Song song = dry;
+    SUBCASE("Insert")
+    {
+        song.effects[0] = Vinyl{};
+        song.tracks[0].sends[0] = Volume{100};
+    }
+    SUBCASE("Send")
+    {
+        song.effects[0] = Vinyl{};
+        song.effectsTurnedAround[0] = true;
+        song.tracks[0].sends[0] = Volume{100};
+    }
+    SUBCASE("strip") { song.trackGroups[0].effects[0] = Vinyl{}; }
+    SUBCASE("Master") { song.masterEffects[0] = Vinyl{}; }
+    for (double rate : {44100.0, 192000.0}) {
+        checkEndMatchesPlayback(song, rate);
+        const auto sound = renderedLeft(song, rate);
+        const auto plain = renderedLeft(dry, rate);
+        CHECK(sound != plain);
+        CHECK(sound.size() < plain.size() + static_cast<std::size_t>(rate / 2));
+    }
+}
+
 TEST_CASE("a render has every sample of playback through a distortion, and waits only a moment for it")
 {
     const Song dry = shortNoteInLastBlock();
