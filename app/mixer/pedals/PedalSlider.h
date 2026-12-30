@@ -15,6 +15,7 @@ public:
     const PedalDesign::Slider& place() const { return design->sliders[index]; }
     juce::Point<float> capOnPedal(); // Where the cap stands now.
 
+    bool hitTest(int x, int y) override { return y < place().field.getHeight() && !design->remove.contains(x + getX(), y + getY()) && SliderBox::hitTest(x, y); }
     void paint(juce::Graphics&) override;
     void enablementChanged() override;
     void paintOverChildren(juce::Graphics&) override {} // The edge of a note comes with that of the keyboard.
