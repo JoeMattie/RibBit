@@ -298,6 +298,11 @@ Presets presetsOf(const Tremolo& usual)
     auto flutter = wave(2, 40, 0, 50);
     flutter.sync = false;
     flutter.speed = TremoloSpeed{80};
+    auto tranceGate = wave(1, 100, 85, 40);
+    tranceGate.useSteps = true;
+    auto pingPongChop = wave(1, 100, 75, 100);
+    pingPongChop.useSteps = true;
+    pingPongChop.patternLength = TremoloPatternLength::of8;
     return {
         {"Gentle", "The sound swings softly, twice on every beat", usual},
         {"On the beat", "One wave on every beat, the same on both sides", wave(4, 60, 0, 0)},
@@ -305,6 +310,8 @@ Presets presetsOf(const Tremolo& usual)
         {"Side to side", "The sound goes from one side to the other and back", wave(8, 100, 0, 100)},
         {"Slow tide", "It comes and goes once in 16 steps", wave(16, 80, 0, 0)},
         {"Flutter", "Fast and light, whatever the tempo is", flutter},
+        {"Trance gate", "Sixteen-step rhythmic chop synced to the pattern", tranceGate},
+        {"Ping-pong chop", "Eight-step stereo bounce across both ears", pingPongChop},
     };
 }
 

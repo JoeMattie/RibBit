@@ -166,4 +166,25 @@ private:
     std::atomic<bool> onScreen{false};
 };
 
+/// Active step index (0..15) of each Tremolo in Steps mode, or tremoloStepInactive when off, stopped, or unwatched.
+inline constexpr std::int32_t tremoloStepInactive = -1;
+using TremoloStepsOfPlaces = std::array<std::int32_t, allEffectPlaceCount>;
+
+/// Lock-free atomic step-playhead mirror for Tremolo pedals and large views.
+class WatchedTremoloSteps {
+public:
+    WatchedTremoloSteps();
+
+    void watch(bool areOnScreen);
+    bool areWatched() const { return onScreen.load(std::memory_order_relaxed); }
+    TremoloStepsOfPlaces look() const;
+
+    void show(std::size_t place, std::int32_t step);
+    void clear();
+
+private:
+    std::array<std::atomic<std::int32_t>, allEffectPlaceCount> places;
+    std::atomic<bool> onScreen{false};
+};
+
 } // namespace iconsequence

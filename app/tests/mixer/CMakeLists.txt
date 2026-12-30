@@ -49,6 +49,7 @@ iconsequence_app_test(mixer SOURCES
     SquashHistoryTest.cpp
     TonesOnShelfTest.cpp
     TrackGroupsTest.cpp
+    TremoloViewTest.cpp
     VolumeFaderTest.cpp
     SLOW DragEffectsTest.cpp EffectBarTest.cpp EffectPresetsTest.cpp EffectShelfTest.cpp MasterPlacesTest.cpp
          PedalTest.cpp SavingPresetsTest.cpp StereoPumperTest.cpp

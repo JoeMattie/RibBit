@@ -5,6 +5,7 @@
 #include "EqView.h"
 #include "FilterView.h"
 #include "SentView.h"
+#include "TremoloView.h"
 #include "WavePicture.h"
 #include "core/model/EffectGoals.h"
 #include "pedals/BoardEq.h"
@@ -879,38 +880,72 @@ EffectRow tremoloSpeed()
         "The time from one wave to the next. It follows the tempo. Four steps are one beat. In each wave the sound "
         "gets quieter and comes back");
     inSteps.isShown = [](const Effect& effect) { return std::get<Tremolo>(effect).sync; };
+    inSteps.explanationNow = [](const Effect& effect) -> juce::String {
+        return std::get<Tremolo>(effect).useSteps
+                   ? "The length of one step in the rhythm pattern. It follows the tempo. Four steps are one beat."
+                   : "The time from one wave to the next. It follows the tempo. Four steps are one beat. In each wave "
+                     "the sound gets quieter and comes back.";
+    };
     auto inHertz = setting<&Tremolo::speed>(
         "speed_hz", "Speed", "How many waves there are in a second, whatever the tempo is", tenthsOfHertz);
     inHertz.isShown = [](const Effect& effect) { return !std::get<Tremolo>(effect).sync; };
+    inHertz.explanationNow = [](const Effect& effect) -> juce::String {
+        return std::get<Tremolo>(effect).useSteps
+                   ? "How many steps of the rhythm pattern play in a second, whatever the tempo is."
+                   : "How many waves there are in a second, whatever the tempo is.";
+    };
     const EffectButton sync{
         "sync", "Sync", "Speed sync", "On, Speed is in steps and follows the tempo. Off, it is in hertz."};
-    return {{inSteps, inHertz}, {sync}};
+    const EffectButton steps{
+        "steps", "Steps", "Steps",
+        "On, plays your 16-step rhythm pattern. Off, plays the classic tremolo wave. Click the neon screen to edit."};
+    return {{inSteps, inHertz}, {sync, steps}};
 }
 
 EffectKind tremolo()
 {
+    auto depth = setting<&Tremolo::depth>(
+        "depth", "Depth",
+        "How far the sound goes down between the waves. At 0% nothing changes, at 100% there is silence", percent);
+    depth.explanationNow = [](const Effect& effect) -> juce::String {
+        return std::get<Tremolo>(effect).useSteps
+                   ? "How deeply quiet steps dip. At 0% nothing changes, at 100% a 0% step is silent."
+                   : "How far the sound goes down between the waves. At 0% nothing changes, at 100% there is silence.";
+    };
+    auto shape = setting<&Tremolo::shape>(
+        "shape", "Shape",
+        "How the sound moves. At 0% it swings softly, at 100% it is chopped into loud and quiet", percent);
+    shape.explanationNow = [](const Effect& effect) -> juce::String {
+        return std::get<Tremolo>(effect).useSteps
+                   ? "How the sound moves between steps. At 0% it swells smoothly, at 100% it is a tight rhythmic gate."
+                   : "How the sound moves. At 0% it swings softly, at 100% it is chopped into loud and quiet.";
+    };
+    auto stereo = setting<&Tremolo::stereo>(
+        "stereo", "Stereo",
+        "How much later the right side comes. At 0% both sides move together, at 100% one side is loud when the other "
+        "is quiet. Above 50%, a hard Shape cuts off the beginning of a note on the right",
+        percent);
+    stereo.explanationNow = [](const Effect& effect) -> juce::String {
+        return std::get<Tremolo>(effect).useSteps
+                   ? "Shifts the right side's step phase by up to half the pattern length for stereo rhythmic bounce."
+                   : "How much later the right side comes. At 0% both sides move together, at 100% one side is loud "
+                     "when the other is quiet. Above 50%, a hard Shape cuts off the beginning of a note on the right.";
+    };
     EffectKind result{
         "Tremolo",
         Tremolo{},
         {
             tremoloSpeed(),
-            {{setting<&Tremolo::depth>(
-                "depth", "Depth",
-                "How far the sound goes down between the waves. At 0% nothing changes, at 100% there is silence",
-                percent)}},
-            {{setting<&Tremolo::shape>("shape", "Shape",
-                                       "How the sound moves. At 0% it swings softly, at 100% it is chopped into loud "
-                                       "and quiet",
-                                       percent)}},
-            {{setting<&Tremolo::stereo>("stereo", "Stereo",
-                                        "How much later the right side comes. At 0% both sides move together, at 100% "
-                                        "one side is loud when the other is quiet. Above 50%, a hard Shape cuts off "
-                                        "the beginning of a note on the right",
-                                        percent)}},
+            {{depth}},
+            {{shape}},
+            {{stereo}},
         },
         "Tracks go through this effect"};
     result.width = dinerTremoloWidth;
     result.pedal = dinerTremolo;
+    result.makeLargeView = [](AppContext& context) -> std::unique_ptr<LargeView> {
+        return std::make_unique<TremoloView>(context);
+    };
     return result;
 }
 

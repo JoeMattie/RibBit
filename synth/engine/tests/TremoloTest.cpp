@@ -1,8 +1,12 @@
 // A tremolo in the song that plays: its wave goes by the place in the song, and goes on while the song stands still.
 
+#include "synth/engine/LiveEngine.h"
 #include "synth/engine/tests/GainsInSongRig.h"
+#include "tests/support/AllocationCount.h"
 
 #include <algorithm>
+#include <array>
+#include <vector>
 
 using namespace iconsequence;
 using namespace iconsequence::test;
@@ -188,4 +192,125 @@ TEST_CASE("with Steps on, a 12-step rhythm continues across patterns and automat
         == std::vector<float>(alwaysStepped.begin() + 9 * step, alwaysStepped.begin() + 14 * step));
     CHECK(std::vector<float>(autoSound.begin() + 17 * step, autoSound.begin() + 22 * step)
         == std::vector<float>(alwaysWave.begin() + 17 * step, alwaysWave.begin() + 22 * step));
+}
+
+TEST_CASE("watchTremoloSteps tracks active step across racks, clears on Stop and song end, and never allocates")
+{
+    const auto renderBlocks = [](LiveEngine& engine, int totalFrames) {
+        std::array<float, 512> left{}, right{};
+        for (int done = 0; done < totalFrames; done += static_cast<int>(left.size())) {
+            const int count = std::min(static_cast<int>(left.size()), totalFrames - done);
+            engine.process(left.data(), right.data(), count);
+        }
+    };
+
+    Tremolo stepped{};
+    stepped.useSteps = true;
+    stepped.steps = TremoloSteps{1};
+    stepped.patternLength = TremoloPatternLength::of8;
+
+    SUBCASE("advances through steps on FX Insert, Group, and Master, even with 0% track sends")
+    {
+        Song song = notesThrough(stepped);
+        song.tracks[0].sends[1] = Volume{0}; // 0% send on FX 2 Insert still reports playhead.
+        song.trackGroups[0].effects[0] = stepped;
+        song.masterEffects[0] = stepped;
+        const auto fxPlace = static_cast<std::size_t>(1);
+        const auto groupPlace = static_cast<std::size_t>(firstPlaceOf(Rack::group1));
+        const auto masterPlace = static_cast<std::size_t>(firstPlaceOf(Rack::master));
+
+        LiveEngine engine;
+        engine.prepare(48000.0, 512);
+        engine.setSong(std::make_shared<Song>(song));
+        engine.play({0, 0});
+        renderBlocks(engine, step / 2);
+
+        // Unwatched returns inactive for every place.
+        CHECK(engine.tremoloStepsNow()[fxPlace] == tremoloStepInactive);
+        CHECK(engine.tremoloStepsNow()[groupPlace] == tremoloStepInactive);
+        CHECK(engine.tremoloStepsNow()[masterPlace] == tremoloStepInactive);
+
+        engine.watchTremoloSteps(true);
+        {
+            const std::size_t beforeAllocs = allocationsOnThisThread();
+            renderBlocks(engine, step / 4);
+            CHECK(allocationsOnThisThread() == beforeAllocs);
+        }
+        CHECK(engine.tremoloStepsNow()[fxPlace] == 0);
+        CHECK(engine.tremoloStepsNow()[groupPlace] == 0);
+        CHECK(engine.tremoloStepsNow()[masterPlace] == 0);
+
+        // Advance one step at a time and check wrap at length 8.
+        for (int expected = 1; expected <= 9; ++expected) {
+            renderBlocks(engine, step);
+            const std::int32_t wrapped = expected % 8;
+            CAPTURE(expected);
+            CHECK(engine.tremoloStepsNow()[fxPlace] == wrapped);
+            CHECK(engine.tremoloStepsNow()[groupPlace] == wrapped);
+            CHECK(engine.tremoloStepsNow()[masterPlace] == wrapped);
+        }
+
+        // Stop clears playhead immediately (no stale step).
+        engine.stop();
+        renderBlocks(engine, 512);
+        CHECK(engine.tremoloStepsNow()[fxPlace] == tremoloStepInactive);
+        CHECK(engine.tremoloStepsNow()[groupPlace] == tremoloStepInactive);
+        CHECK(engine.tremoloStepsNow()[masterPlace] == tremoloStepInactive);
+    }
+
+    SUBCASE("clears to tremoloStepInactive after natural song end")
+    {
+        Song song = notesThrough(stepped);
+        slotIn(song, 0, {0, 4}) = PatternBreak{};
+        song.masterEffects[0] = stepped;
+        const auto fxPlace = static_cast<std::size_t>(1);
+        const auto masterPlace = static_cast<std::size_t>(firstPlaceOf(Rack::master));
+
+        LiveEngine engine;
+        engine.prepare(48000.0, 512);
+        engine.setSong(std::make_shared<Song>(song));
+        engine.setOptions({.loopPattern = false, .repeatSong = false});
+        engine.watchTremoloSteps(true);
+        engine.play({0, 0});
+        renderBlocks(engine, 2 * step);
+        REQUIRE(engine.tremoloStepsNow()[fxPlace] >= 0);
+        REQUIRE(engine.tremoloStepsNow()[masterPlace] >= 0);
+
+        for (int tries = 0; engine.playhead().state != PlayState::songEnded && tries < 200; ++tries)
+            renderBlocks(engine, 512);
+        REQUIRE(engine.playhead().state == PlayState::songEnded);
+        renderBlocks(engine, 1024);
+        CHECK(engine.tremoloStepsNow()[fxPlace] == tremoloStepInactive);
+        CHECK(engine.tremoloStepsNow()[masterPlace] == tremoloStepInactive);
+    }
+
+    SUBCASE("reports inactive when Steps is off or Tremolo is off, and transfers watch across changeSongs")
+    {
+        Song songA = notesThrough(stepped);
+        Tremolo waveOnly = stepped;
+        waveOnly.useSteps = false;
+        songA.effects[2] = waveOnly;
+        Tremolo switchedOff = stepped;
+        switchedOff.isOn = false;
+        songA.effects[3] = switchedOff;
+
+        Song songB = notesThrough(stepped);
+        songB.identity = Identity{};
+
+        LiveEngine engine;
+        engine.prepare(48000.0, 512);
+        engine.watchTremoloSteps(true);
+        engine.setSong(std::make_shared<Song>(songA));
+        engine.play({0, 0});
+        renderBlocks(engine, step / 2);
+        CHECK(engine.tremoloStepsNow()[1] == 0);
+        CHECK(engine.tremoloStepsNow()[2] == tremoloStepInactive);
+        CHECK(engine.tremoloStepsNow()[3] == tremoloStepInactive);
+
+        engine.changeSongs();
+        engine.setSong(std::make_shared<Song>(songB));
+        engine.play({0, 0});
+        renderBlocks(engine, 2 * step);
+        CHECK(engine.tremoloStepsNow()[1] >= 0);
+    }
 }

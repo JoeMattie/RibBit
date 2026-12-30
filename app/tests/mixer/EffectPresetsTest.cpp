@@ -317,6 +317,29 @@ TEST_CASE("a preset of a fuzz owns Octave and Starve")
     CHECK(std::get<Fuzz>(rig.effect(6)).starve.value() > 0);
 }
 
+TEST_CASE("a preset of a tremolo owns Steps, pattern length, and step levels")
+{
+    PresetPage rig;
+    const auto names = namesFor(Tremolo{});
+    auto chosen = std::get<Tremolo>(defaultPreset(Tremolo{}, names[0]).settings);
+    rig.putEffect(6, chosen);
+    CHECK(rig.preset() == names[0]);
+
+    chosen.useSteps = true;
+    rig.putEffect(6, chosen);
+    CHECK(rig.preset() == names[0] + " (changed)");
+
+    chosen = std::get<Tremolo>(defaultPreset(Tremolo{}, names[0]).settings);
+    chosen.patternLength = TremoloPatternLength::of12;
+    rig.putEffect(6, chosen);
+    CHECK(rig.preset() == names[0] + " (changed)");
+
+    chosen = std::get<Tremolo>(defaultPreset(Tremolo{}, names[0]).settings);
+    chosen.stepLevels[0] = TremoloStepLevel{25};
+    rig.putEffect(6, chosen);
+    CHECK(rig.preset() == names[0] + " (changed)");
+}
+
 TEST_CASE("a preset of a pumper leaves the track that it listens to alone, but Bass only belongs to it")
 {
     PresetPage rig;

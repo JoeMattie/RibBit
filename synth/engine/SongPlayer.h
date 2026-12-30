@@ -207,6 +207,8 @@ public:
     void showLufsTo(WatchedLufs& watched) { watchedLufs = &watched; }
     /// And for Shoot-mode bumper hits of each Distortion pedal.
     void showBumperHitsTo(WatchedBumperHits& watched) { watchedBumperHits = &watched; }
+    /// And for the active step playhead of each Tremolo in Steps mode.
+    void showTremoloStepsTo(WatchedTremoloSteps& watched) { watchedTremoloSteps = &watched; }
 
     /// Replaces what is in `out`, which may be of any length.
     /// `times` learns when each step plays. `lastCommand` is the number of the last command from add().
@@ -324,6 +326,7 @@ private:
     WatchedEqs* watchedEqs = nullptr;
     WatchedLufs* watchedLufs = nullptr;
     WatchedBumperHits* watchedBumperHits = nullptr;
+    WatchedTremoloSteps* watchedTremoloSteps = nullptr;
     HeardSettings heard; ///< Only for a song with automation.
     std::uint32_t stepSeen = 0; ///< As Sequencer::stepsStarted() counts.
     int framesInStep = 0; ///< Since the step began that plays now. 0 while nothing plays.

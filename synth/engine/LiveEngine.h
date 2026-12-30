@@ -330,6 +330,10 @@ public:
     void watchBumperHits(bool areOnScreen) { inView->bumperHitsOnScreen.watch(areOnScreen); }
     BumperHitsOfPlaces bumperHitsNow() const { return inView->bumperHitsOnScreen.look(); }
 
+    /// Active step index (0..15) per effect place for Tremolo pedals in Steps mode, or tremoloStepInactive (-1).
+    void watchTremoloSteps(bool areOnScreen) { inView->tremoloStepsOnScreen.watch(areOnScreen); }
+    TremoloStepsOfPlaces tremoloStepsNow() const { return inView->tremoloStepsOnScreen.look(); }
+
     /// What the tracks send to one delay or reverb of the song in view, for a picture of it, with the length of a step.
     /// The same as with watchedCompressor(), but after Stop it goes on until nothing comes back any more. Pieces of
     /// silence can come even longer, while a compressor with a long Release still lets go.
@@ -422,6 +426,7 @@ private:
         WatchedEqs eqsOnScreen; ///< The same.
         WatchedLufs lufsOnScreen; ///< The same.
         WatchedBumperHits bumperHitsOnScreen; ///< The same.
+        WatchedTremoloSteps tremoloStepsOnScreen; ///< The same.
 
     private:
         void take(const PlayFromStep& play, OpenSong* other) noexcept;

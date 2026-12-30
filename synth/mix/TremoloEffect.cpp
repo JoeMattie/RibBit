@@ -35,6 +35,12 @@ double wrapStepPhase(double phase, int count)
     return phase - std::floor(phase / count) * count;
 }
 
+std::int32_t stepIndexOf(double phase, int count)
+{
+    const double wrapped = wrapStepPhase(phase, count);
+    return static_cast<std::int32_t>(std::clamp(static_cast<int>(std::floor(wrapped)), 0, count - 1));
+}
+
 /// From 0 to 1. Holds each step at its level and transitions into the next step over the last `turn` of the step.
 double stepLoudnessAt(std::span<const float> levels, double phase, double turn)
 {
@@ -121,6 +127,8 @@ void TremoloEffect::follow(const HeardTremolo& tremolo, const Amounts& amounts, 
 void TremoloEffect::leave()
 {
     isIn = false;
+    activeStepNow = -1;
+    wasInSong = false;
     moveTo({});
 }
 
@@ -145,6 +153,12 @@ void TremoloEffect::set(const HeardTremolo& wanted)
     patternLength = stepCountOf(wanted.patternLength);
     for (std::size_t index = 0; index < tremoloStepCount; ++index)
         stepLevels[index] = static_cast<float>(wanted.stepLevels[index].value()) / 100.0f;
+    if (!wanted.useSteps) {
+        activeStepNow = -1;
+        wasInSong = false;
+    } else if (activeStepNow >= patternLength) {
+        activeStepNow %= patternLength;
+    }
 }
 
 void TremoloEffect::moveTo(const Amounts& amounts)
@@ -174,6 +188,16 @@ void TremoloEffect::letThrough(const TrackBlocks& tracks, const std::optional<Pl
 {
     const int frames = tracks.front().frames();
     waves.beginBlock(place);
+    if (!hasTracks()) {
+        quietFrames = framesUntilRest;
+        rest();
+        if (isIn && settings.useSteps && place && frames > 0) {
+            const StepPlace at = stepPlaceAt(*place, frames - 1);
+            activeStepNow = stepIndexOf(at.now.phase, patternLength);
+            wasInSong = true;
+        }
+        return;
+    }
     for (int done = 0; done < frames; done += mostAtOnce)
         letThrough(tracks, place, done, std::min(mostAtOnce, frames - done));
 }
@@ -268,6 +292,8 @@ TremoloGains TremoloEffect::nextSteps(const PlaceInPattern& place, int frame)
     }
     moveGains(aim);
     stepPhaseNext = wrapStepPhase(at.now.phase + 1.0 / at.now.frames, patternLength);
+    activeStepNow = stepIndexOf(at.now.phase, patternLength);
+    wasInSong = true;
     quietFrames = 0;
     return gains;
 }
@@ -281,6 +307,8 @@ TremoloGains TremoloEffect::nextStepsWithoutSong(bool isHeard)
     quietFrames = isHeard ? 0 : std::min(quietFrames + 1, framesUntilRest);
     if (isAtRest())
         rest();
+    else
+        activeStepNow = wasInSong ? -1 : stepIndexOf(phase, patternLength);
     return gains;
 }
 
@@ -346,6 +374,8 @@ void TremoloEffect::rest()
 {
     shareNext = 0;
     stepPhaseNext = 0;
+    activeStepNow = -1;
+    wasInSong = false;
     jumps = true;
 }
 

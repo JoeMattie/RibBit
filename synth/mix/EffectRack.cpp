@@ -97,6 +97,13 @@ void letThroughOnScreen(EffectRack::Passage& passage,
             : nullptr;
         onScreen.bumperHits->show(number, dist != nullptr ? dist->totalBumperHits() : 0);
     }
+    if (onScreen.tremoloSteps != nullptr) {
+        const auto* tremolo = std::get_if<HeardTremolo>(&effect);
+        const std::int32_t step = tremolo != nullptr && tremolo->isOn && tremolo->useSteps
+            ? passage.tremolo.activeStep()
+            : tremoloStepInactive;
+        onScreen.tremoloSteps->show(number, step);
+    }
 }
 
 /// How many samples late the sound comes out of this effect on Send.

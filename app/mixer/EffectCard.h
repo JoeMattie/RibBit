@@ -40,6 +40,8 @@ public:
     void swimOn(double seconds);     // The fish in its window. They rest while it is switched off, and while it holds.
     bool isFrozen() const; // Whether the key of a reverb shows that it holds its sound.
     void shine(float light);         // How strongly the neon tube of a tremolo shines at this moment, from 0 to 1.
+    bool hasTremolo() const { return std::holds_alternative<Tremolo>(shown); }
+    void showTremoloStep(std::optional<int> step); // Active step (0..15) in Steps mode. Empty at rest.
     bool hasDoors() const { return std::holds_alternative<Gate>(shown); }
     void showOpening(float share); // How far a gate is open at this moment, from 0 for shut to 1.
     bool hasFlaps() const { return std::holds_alternative<TubeDrive>(shown); }
