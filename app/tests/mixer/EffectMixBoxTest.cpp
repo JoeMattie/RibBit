@@ -71,9 +71,9 @@ TEST_CASE("strips and Master show active Mix for mixable effects and Shark Bite,
     CHECK(rig.goalBox().isVisible());
     CHECK_FALSE(rig.mixBox().isVisible());
 
-    // On 4-track strips and Master, all 9 mixable effects and Shark Bite show active Mix box at 100%.
-    const std::array<Effect, 10> activeEffects{TrackFilter{}, Eq{}, Compressor{}, TubeDrive{}, Pumper{}, Gate{},
-        Tremolo{}, Amp{}, Fuzz{}, Crusher{}};
+    // On 4-track strips and Master, all 10 mixable effects and Shark Bite show active Mix box at 100%.
+    const std::array<Effect, 11> activeEffects{TrackFilter{}, Eq{}, Compressor{}, TubeDrive{}, Pumper{}, Gate{},
+        Tremolo{}, Amp{}, Fuzz{}, Crusher{}, Distortion{}};
     for (const int place : {firstPlaceOf(Rack::group1), firstPlaceOf(Rack::group2), firstPlaceOf(Rack::group3),
              firstPlaceOf(Rack::group4), firstPlaceOf(Rack::master)}) {
         CAPTURE(place);

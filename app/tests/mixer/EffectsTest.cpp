@@ -35,6 +35,8 @@ const juce::StringArray tubeDriveSettingNames{"Drive", "Tone", "Volume"};
 const juce::StringArray ampSettingNames{"Gain", "Bass", "Mid", "Sweet spot", "Treble", "Volume"};
 const juce::StringArray fuzzSettingNames{"Drive", "Fuzz", "Tone", "Volume"};
 const juce::StringArray crusherSettingNames{"Bits", "Rate", "Jitter", "Tone", "Clean bass", "Volume"};
+const juce::StringArray distortionSettingNames{"Gain", "Bass", "Treble", "Scoop", "Sweet spot", "Magic", "Speed",
+                                               "Volume"};
 const juce::StringArray pumperSettingNames{"Depth", "Attack", "Hold",      "Release",
                                            "Shape", "Shift",  "Sidechain", "Bass only"}; // Beside Speed.
 const juce::StringArray gateSettingNames{"Threshold", "Attack", "Hold", "Release", "Range", "Sidechain"};
@@ -1343,8 +1345,8 @@ TEST_CASE("every setting shows again what it has set")
     const std::vector<Effect> effects{
         Delay{},      Reverb{},    Reverb{.gapSync = true}, TrackFilter{}, TrackFilter{.sync = false},
         Compressor{}, TubeDrive{}, Amp{},                   Fuzz{},        Crusher{},
-        Pumper{},     Pumper{.sync = false},                Gate{},        Tremolo{},
-        Tremolo{.sync = false},                             Maximizer{}};
+        Distortion{}, Distortion{.sync = false},            Pumper{},      Pumper{.sync = false},
+        Gate{},       Tremolo{},   Tremolo{.sync = false},  Maximizer{}};
     for (const auto& effect : effects) {
         const auto* kind = mixer::kindOf(effect);
         REQUIRE(kind != nullptr);
@@ -1527,4 +1529,50 @@ TEST_CASE("every box lies in its part of the mixer, and none covers another")
     // glass and Edit. Each has On and Remove.
     auto& allOnShelf = *test::find<mixer::EffectCard>(*rig.panel, "FX 1").getParentComponent();
     CHECK(check(allOnShelf) == 11 + 12 + 6 + 7 + 19 + 5 + 8 + 13);
+
+    // Swap FX 3 (Fuzz, 6 controls) to Distortion (8 sliders + Roll + Shoot + Sync + On + Remove = 13 controls).
+    REQUIRE(rig.app.workspace.change(setEffect(2, Distortion{})));
+    rig.deliverChanges();
+    CHECK(check(allOnShelf) == 11 + 12 + 13 + 7 + 19 + 5 + 8 + 13);
+}
+
+TEST_CASE("a distortion from the list of the plus has its usual settings, switches Roll/Shoot and Sync, and undoes")
+{
+    EffectsRig rig;
+    rig.add("Distortion", 7);
+    CHECK(rig.effect(7) == Effect{Distortion{}});
+    CHECK_FALSE(rig.plus(7).isVisible());
+    CHECK(rig.onButton(7).getToggleState());
+    juce::StringArray texts;
+    for (const auto& name : distortionSettingNames)
+        texts.add(textOf(shownOf(rig, 7, name, "Distortion")));
+    CHECK(texts.joinIntoString(", ") == "60%, 50%, 50%, 0%, 525 Hz, 0%, 4 steps, 0.0 dB");
+
+    auto& roll = test::find(*rig.panel, "FX 7 Distortion Roll");
+    auto& shoot = test::find(*rig.panel, "FX 7 Distortion Shoot");
+    auto& sync = test::find(*rig.panel, "FX 7 Distortion Speed sync");
+    CHECK(roll.getToggleState());
+    CHECK_FALSE(shoot.getToggleState());
+    CHECK(sync.getToggleState());
+
+    rig.press(shoot);
+    CHECK(std::get<Distortion>(rig.effect(7)).ball == Distortion::Ball::shoot);
+    CHECK_FALSE(roll.getToggleState());
+    CHECK(shoot.getToggleState());
+
+    shownOf(rig, 7, "Speed", "Distortion").setValue(DistortionSteps{8}.place(), juce::sendNotificationSync);
+    rig.press(sync);
+    CHECK_FALSE(sync.getToggleState());
+    CHECK(textOf(shownOf(rig, 7, "Speed", "Distortion")) == "1 Hz");
+    shownOf(rig, 7, "Speed", "Distortion").setValue(25, juce::sendNotificationSync);
+    CHECK(textOf(shownOf(rig, 7, "Speed", "Distortion")) == "2.5 Hz");
+
+    rig.press(sync);
+    CHECK(sync.getToggleState());
+    CHECK(textOf(shownOf(rig, 7, "Speed", "Distortion")) == "8 steps");
+
+    rig.app.workspace.undo();
+    rig.deliverChanges();
+    CHECK_FALSE(sync.getToggleState());
+    CHECK(textOf(shownOf(rig, 7, "Speed", "Distortion")) == "2.5 Hz");
 }
