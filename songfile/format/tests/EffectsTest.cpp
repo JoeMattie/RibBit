@@ -1019,7 +1019,8 @@ TEST_CASE("a song with a distortion opens, and is written back as it is")
     CHECK(withoutAppVersion(textOfSong(song.song)) == withoutAppVersion(text));
     CHECK(song.song.effects[7]
         == Effect{Distortion{DistortionGain{75}, DistortionBass{60}, DistortionTreble{40}, DistortionScoop{-35},
-            DistortionSweetSpot{1200}, DistortionVolume{-9}, false}});
+            DistortionSweetSpot{1200}, DistortionVolume{-9}, DistortionMagic{70}, Distortion::Ball::shoot, false,
+            DistortionSteps{4}, DistortionSpeed{25}, false}});
 }
 
 TEST_CASE("only a song with a distortion gets the number of that, also on groups and Master")
@@ -1072,6 +1073,13 @@ TEST_CASE("the settings of a distortion that another program has written wrong a
     check("\"sweet_spot\": 1200", "\"sweet_spot\": 5000", "sweet_spot",
         [](Distortion& d) { d.sweetSpot = DistortionSweetSpot{4000}; });
     check("\"volume\": -4.5", "\"volume\": -99", "volume", [](Distortion& d) { d.volume = DistortionVolume{-24}; });
+    check("\"magic\": 70", "\"magic\": 120", "magic", [](Distortion& d) { d.magic = DistortionMagic{100}; });
+    check("\"ball\": \"shoot\"", "\"ball\": \"bounce\"", "ball", [](Distortion& d) { d.ball = Distortion{}.ball; });
+    check("\"sync\": false", "\"sync\": 2", "sync", [](Distortion& d) { d.sync = Distortion{}.sync; });
+    check("\"speed_steps\": 4", "\"speed_steps\": 99", "speed_steps",
+        [](Distortion& d) { d.steps = DistortionSteps{16}; });
+    check("\"speed_hz\": 2.5", "\"speed_hz\": 50.0", "speed_hz",
+        [](Distortion& d) { d.speed = DistortionSpeed{DistortionSpeed::highest}; });
     check("\"on\": false", "\"on\": \"no\"", "on", [](Distortion& d) { d.isOn = true; });
 }
 
@@ -1093,7 +1101,12 @@ TEST_CASE("a setting that a file lacks is as in a new distortion, and the report
     check("\"treble\": 40,", {"FX 8: treble missing"}, [&](Distortion& d) { d.treble = usual.treble; });
     check("\"scoop\": -35,", {"FX 8: scoop missing"}, [&](Distortion& d) { d.scoop = usual.scoop; });
     check("\"sweet_spot\": 1200,", {"FX 8: sweet_spot missing"}, [&](Distortion& d) { d.sweetSpot = usual.sweetSpot; });
-    check(",\n        \"volume\": -4.5", {"FX 8: volume missing"}, [&](Distortion& d) { d.volume = usual.volume; });
+    check("\"volume\": -4.5,", {"FX 8: volume missing"}, [&](Distortion& d) { d.volume = usual.volume; });
+    check("\"magic\": 70,", {"FX 8: magic missing"}, [&](Distortion& d) { d.magic = usual.magic; });
+    check("\"ball\": \"shoot\",", {"FX 8: ball missing"}, [&](Distortion& d) { d.ball = usual.ball; });
+    check("\"sync\": false,", {"FX 8: sync missing"}, [&](Distortion& d) { d.sync = usual.sync; });
+    check("\"speed_steps\": 4,", {"FX 8: speed_steps missing"}, [&](Distortion& d) { d.steps = usual.steps; });
+    check(",\n        \"speed_hz\": 2.5", {"FX 8: speed_hz missing"}, [&](Distortion& d) { d.speed = usual.speed; });
     check("\"on\": false,", {}, [](Distortion& d) { d.isOn = true; });
 }
 

@@ -185,6 +185,11 @@ struct HeardDistortion {
     HeardValue scoop;     ///< From -100 to 100.
     HeardValue sweetSpot; ///< In hertz.
     HeardValue volume;    ///< In decibels.
+    HeardValue magic;     ///< In percent. 0 is Piece 1 distortion alone.
+    Distortion::Ball ball = Distortion::Ball::roll;
+    bool sync = true;
+    DistortionSteps steps = Distortion{}.steps;
+    HeardValue speed;     ///< In hertz, no longer in tenths.
     bool isOn = true;
 
     friend bool operator==(const HeardDistortion&, const HeardDistortion&) = default;

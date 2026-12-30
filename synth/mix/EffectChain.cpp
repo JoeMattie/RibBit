@@ -22,10 +22,11 @@ StereoBlock twoSides(std::vector<float>& samples, int frames)
 
 } // namespace
 
-EffectChain::EffectChain(double sampleRateToUse, int mostFrames, float zeroDecibelsToUse, Rack rack)
+EffectChain::EffectChain(double sampleRateToUse, int mostFrames, float zeroDecibelsToUse, Rack rackToUse)
     : sampleRate(sampleRateToUse)
     , zeroDecibels(zeroDecibelsToUse)
-    , firstOnScreen(static_cast<std::size_t>(firstPlaceOf(rack)))
+    , rack(rackToUse)
+    , firstOnScreen(static_cast<std::size_t>(firstPlaceOf(rackToUse)))
     , fadeFrames(shortFadeFrames(sampleRateToUse))
     , incoming(2 * static_cast<std::size_t>(mostFrames))
     , played(static_cast<std::size_t>(mostFrames))
@@ -81,6 +82,17 @@ void EffectChain::letThrough(StereoBlock sound,
 {
     bool isQuiet = !soundRingsBefore; // Nothing rings yet up to here. What rings in one place goes into all after it.
     int framesLate = 0; // The same for how late the sound is.
+    Sidechains busSidechains = sidechains;
+    busSidechains.notes.velocity.fill(0);
+    {
+        const std::optional<int> group = rowOfGroup(rack);
+        const std::size_t first = group ? static_cast<std::size_t>(*group * tracksInPattern) : 0;
+        const std::size_t end = group ? first + tracksInPattern : trackCount;
+        std::uint8_t loudest = 0;
+        for (std::size_t track = first; track < end; ++track)
+            loudest = std::max(loudest, sidechains.notes.velocity[track]);
+        busSidechains.notes.velocity[0] = loudest;
+    }
     const std::span<float> playedHere = std::span(played).first(sound.left.size());
     bool looksForPlayed = isAnyDucking(wanted);
     for (std::size_t number = 0; number < places.size(); ++number) {
@@ -121,7 +133,7 @@ void EffectChain::letThrough(StereoBlock sound,
             showsDoors ? &opening : nullptr,
             showsLoudness && isAmp ? &loudest : nullptr,
             roundToShow(onScreen.rounds, onScreenNumber, wanted[number]),
-            sidechains.later(framesLate),
+            busSidechains.later(framesLate),
             showsEq ? &eqReaction : nullptr);
         framesLate += framesLateAfter(wanted[number]);
         if (onScreen.gates != nullptr)

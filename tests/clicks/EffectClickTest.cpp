@@ -1183,6 +1183,20 @@ TEST_CASE("nothing that happens to a distortion clicks")
         {"treble", turn([](Distortion& d) { d.treble = DistortionTreble{80}; })},
         {"scoop", turn([](Distortion& d) { d.scoop = DistortionScoop{-50}; })},
         {"sweet spot", turn([](Distortion& d) { d.sweetSpot = DistortionSweetSpot{1800}; })},
+        {"magic up", turn([](Distortion& d) { d.magic = DistortionMagic{70}; })},
+        {"magic full and shoot", turn([](Distortion& d) {
+             d.magic = DistortionMagic{100};
+             d.ball = Distortion::Ball::shoot;
+         })},
+        {"sync off and fast", turn([](Distortion& d) {
+             d.magic = DistortionMagic{75};
+             d.sync = false;
+             d.speed = DistortionSpeed{80};
+         })},
+        {"speed steps", turn([](Distortion& d) {
+             d.magic = DistortionMagic{75};
+             d.steps = DistortionSteps{2};
+         })},
         {"loud", turn([](Distortion& d) { d.volume = DistortionVolume{12}; })},
         {"quiet", turn([](Distortion& d) { d.volume = DistortionVolume{DistortionVolume::lowest}; })},
         {"taken out", put(NoEffect{})},

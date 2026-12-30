@@ -710,6 +710,12 @@ void FileWriter::writeEffect(const Distortion& distortion)
     whole("sweet_spot", distortion.sweetSpot.value());
     json.name("volume");
     json.number(distortion.volume.value() / 2.0);
+    whole("magic", distortion.magic.value());
+    text("ball", distortion.ball == Distortion::Ball::shoot ? "shoot" : "roll");
+    flag("sync", distortion.sync);
+    steps("speed_steps", distortion.steps);
+    json.name("speed_hz");
+    json.number(distortion.speed.value() / 10.0);
     json.endObject();
 }
 

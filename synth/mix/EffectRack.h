@@ -219,7 +219,11 @@ public:
                 || crusher.isAnyUsed() || (distortion.get() != nullptr && distortion.get()->isAnyUsed());
         }
         /// See EffectRack::goesBySteps().
-        bool goesBySteps() const { return pumper.hasTracks() || tremolo.hasTracks() || filter.goesByPlace(); }
+        bool goesBySteps() const
+        {
+            return pumper.hasTracks() || tremolo.hasTracks() || filter.goesByPlace()
+                || (distortion.get() != nullptr && distortion.get()->goesByPlace());
+        }
         /// The other ones hold no sound.
         bool isSilent() const
         {
@@ -229,7 +233,8 @@ public:
         bool isAtRest() const
         {
             return isSilent() && filter.isAtRest() && eq.isAtRest() && compressor.isAtRest() && pumper.isAtRest()
-                && gate.isAtRest() && tremolo.isAtRest();
+                && gate.isAtRest() && tremolo.isAtRest()
+                && (distortion.get() == nullptr || distortion.get()->isAtRest());
         }
 
         FilterEffect filter;
