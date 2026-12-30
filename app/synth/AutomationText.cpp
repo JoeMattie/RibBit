@@ -74,6 +74,7 @@ struct SettingInRack {
         return control.setting == "on"                   ? ""
                : control.setting == "gap_sync"           ? "Gap sync"
                : control.setting == "sync"               ? "Speed sync"
+               : control.setting == "follow_notes"      ? "Follow notes"
                : control.setting == "steps"              ? "Steps"
                : control.setting == "ping_pong"          ? "Ping-pong"
                : control.setting == "freeze"             ? "Freeze"
@@ -280,6 +281,10 @@ juce::String shortNameOf(const SettingInRack& inRack)
         return "Reso";
     if (name == "Frequency")
         return "Freq";
+    if (name == "Direction")
+        return "Dir";
+    if (name == "Follow notes")
+        return "Follow";
     if (name == "Loudness")
         return "Loud";
     if (name == "Sweet spot")
@@ -324,6 +329,8 @@ std::optional<bool> isSynced(const Effect& effect)
         return pumper->sync;
     if (const auto* tremolo = std::get_if<Tremolo>(&effect))
         return tremolo->sync;
+    if (const auto* ring = std::get_if<RingMod>(&effect))
+        return ring->sync;
     if (const auto* distortion = std::get_if<Distortion>(&effect))
         return distortion->sync;
     if (const auto* chorus = std::get_if<Chorus>(&effect))
@@ -403,6 +410,9 @@ juce::String whyItDoesNothing(const std::optional<ControlName>& name, const AllE
                    ? "not while Type is Off"
                    : juce::String{};
     }
+    if (const auto* ring = std::get_if<RingMod>(&effect);
+        ring != nullptr && (name->setting == "transpose" || name->setting == "frequency_hz") && !slider->isShown(effect))
+        return ring->followNotes ? "only with Follow notes off" : "only with Follow notes on";
     if (const auto synced = isSynced(effect); synced && !slider->isShown(effect))
         return *synced ? "only with Sync off" : "only with Sync on";
     if (!canDoNothing(*name, slider->counts, effect, changes, song))

@@ -1883,3 +1883,30 @@ TEST_CASE("pictures of the Milkshake tremolo pedal and 16-step large view")
     page.setSize(1280, 800);
     keepToLookAt(page, "milkshake-large-len8-1280x800");
 }
+
+TEST_CASE("Final Bell II on and off with both keys lit at both mixer sizes")
+{
+    REQUIRE(mixer::kindOf(RingMod{}) != nullptr);
+    AppLook look;
+    test::Rig rig;
+    PageView page{rig.model};
+    auto song = songToMix();
+    RingMod bell{.transpose = RingModTranspose{7}, .wave = RingModWave{33}, .direction = RingMod::Direction::up,
+                 .wobble = RingModWobble{20}, .sync = true, .followNotes = true, .mix = RingModMix{65}};
+    song.effects[0] = bell;
+    song.tracks[0].sends[0] = Volume{100};
+    REQUIRE(rig.app.workspace.openSong(song).ok());
+    buttonWithText(page, "Mixer").onClick();
+    for (bool on : {true, false}) {
+        bell.isOn = on;
+        if (!on)
+            REQUIRE(rig.app.workspace.change(setEffect(0, bell)));
+        for (const auto size : {juce::Point{1280, 800}, juce::Point{960, 600}}) {
+            page.setSize(size.x, size.y);
+            test::deliverMessages();
+            CHECK(test::find<mixer::EffectCard>(page, "FX 1").getWidth() == 569);
+            keepToLookAt(page, juce::String(on ? "ring-on-" : "ring-off-") + juce::String(size.x) + "x" +
+                                   juce::String(size.y));
+        }
+    }
+}
