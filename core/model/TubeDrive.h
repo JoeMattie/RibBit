@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/model/Values.h"
 #include "core/support/Bounded.h"
 
 namespace iconsequence {
@@ -20,6 +21,7 @@ struct TubeDrive {
     /// quiet lead can gain up to 7 dB. A hi-hat, or a track with its fader near the bottom, can lose up to 10 dB.
     TubeDriveVolume volume{0};
     bool isOn = true;
+    EffectMix mix{100};
 
     friend bool operator==(const TubeDrive&, const TubeDrive&) = default;
 };

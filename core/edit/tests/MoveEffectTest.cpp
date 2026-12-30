@@ -327,3 +327,39 @@ TEST_CASE("a pattern in several rows gets a copy for the row whose effect moves,
     }
     checkUndoneAtOnce(editor, before);
 }
+
+TEST_CASE("moving a mixable effect keeps its Mix between strips and Master, resets it into FX 1-8, and presets keep it")
+{
+    const TrackFilter halfWet{.cutoff = Cutoff{900}, .mix = EffectMix{45}};
+    const TrackFilter presetFilter{.cutoff = Cutoff{2400}, .mix = EffectMix{100}};
+
+    // Strip to Master keeps Mix; Master to another strip keeps Mix.
+    Editor editor{songWithout({onStrip(1, 1), onMaster(2), onStrip(3, 2), fx(2)})};
+    REQUIRE(editor.apply(setEffectAt(onStrip(1, 1), halfWet)).ok());
+    const Song atStart = editor.song();
+    REQUIRE(editor.apply(moveEffect(onStrip(1, 1), onMaster(2))).ok());
+    CHECK(rowMixOf(effectAt(editor.song(), onMaster(2))) == 45);
+    REQUIRE(editor.apply(moveEffect(onMaster(2), onStrip(3, 2))).ok());
+    CHECK(rowMixOf(effectAt(editor.song(), onStrip(3, 2))) == 45);
+
+    // Choosing a preset preserves row Mix on non-Compressor effects and Undo restores cleanly.
+    const Identity presetId;
+    REQUIRE(editor.apply(chooseEffectPreset(onStrip(3, 2), presetFilter, presetId)).ok());
+    const auto& afterPreset = std::get<TrackFilter>(effectAt(editor.song(), onStrip(3, 2)));
+    CHECK(afterPreset.cutoff == Cutoff{2400});
+    CHECK(afterPreset.mix == EffectMix{45});
+    REQUIRE(editor.undo().has_value());
+    CHECK(std::get<TrackFilter>(effectAt(editor.song(), onStrip(3, 2))).cutoff == Cutoff{900});
+    CHECK(std::get<TrackFilter>(effectAt(editor.song(), onStrip(3, 2))).mix == EffectMix{45});
+
+    // Moving into FX 1-8 resets non-Compressor Mix to 100%, and Undo brings back 45%.
+    const Song beforeFxMove = editor.song();
+    REQUIRE(editor.apply(moveEffect(onStrip(3, 2), fx(2))).ok());
+    CHECK(rowMixOf(effectAt(editor.song(), fx(2))) == 100);
+    checkUndoneAtOnce(editor, beforeFxMove);
+
+    // Compressor keeps its own Compressor::mix even when moved into FX 1-8.
+    REQUIRE(editor.apply(setEffectAt(onMaster(1), Compressor{.mix = CompressorMix{60}})).ok());
+    REQUIRE(editor.apply(moveEffect(onMaster(1), fx(2))).ok());
+    CHECK(std::get<Compressor>(effectAt(editor.song(), fx(2))).mix == CompressorMix{60});
+}

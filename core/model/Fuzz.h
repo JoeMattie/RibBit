@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/model/Values.h"
 #include "core/support/Bounded.h"
 
 namespace iconsequence {
@@ -19,6 +20,7 @@ struct Fuzz {
     FuzzTone tone{50};    ///< From dark to bright, with quieter mids halfway.
     FuzzVolume volume{0}; ///< At 0, a loud note stays about as loud as it was, whatever the others say.
     bool isOn = true;
+    EffectMix mix{100};
 
     friend bool operator==(const Fuzz&, const Fuzz&) = default;
 };
