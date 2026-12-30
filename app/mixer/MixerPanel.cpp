@@ -56,6 +56,12 @@ const EffectControl& freezeControl()
     return control;
 }
 
+const EffectControl& holdControl()
+{
+    static const auto& control = *mixer::controlOf(Stutter{}, "hold");
+    return control;
+}
+
 ControlValue switched(bool isOn)
 {
     return std::string{isOn ? "on" : "off"};
@@ -971,46 +977,50 @@ const EffectControl* MixerPanel::controlOf(int place, const mixer::EffectButton&
 
 void MixerPanel::press(int place, const mixer::EffectButton& button)
 {
-    if (const auto* control = controlOf(place, button)) { // Another effect can have come a moment ago.
-        const bool wasLit = mixer::isLit(button, shownAt(place));
-        const auto name = ofEffect(place, *control);
-        if (control == &freezeControl() && !context.workspace.noteFor(name))
-            return pressFreeze(place, !wasLit);
-        press(name, control->stored(button.choice.value_or(wasLit ? 0 : 1)));
-    }
-}
+    const auto* control = controlOf(place, button);
+    if (control == nullptr) // Another effect can have come a moment ago.
+        return;
+    const bool wasLit = mixer::isLit(button, shownAt(place));
+    const auto name = ofEffect(place, *control);
+    if ((control != &freezeControl() && control != &holdControl()) || context.workspace.noteFor(name))
+        return press(name, control->stored(button.choice.value_or(wasLit ? 0 : 1)));
 
-/// The key lights up or goes out as soon as the sound has done it.
-void MixerPanel::pressFreeze(int place, bool isOn)
-{
-    if (!context.workspace.isGridHeld()) // As in the other press().
-        context.engine.setFreeze(place, isOn);
+    if (!context.workspace.isGridHeld()) {
+        if (control == &holdControl())
+            context.engine.setStutterHold(place, !wasLit);
+        else
+            context.engine.setFreeze(place, !wasLit);
+    }
     touch(place);
 }
 
-/// No song keeps whether a reverb holds its sound. A hand, an automation note and Stop switch it, so only the sound
-/// itself knows it, also while the song stands still. A note on the controls shows what is in it.
-bool MixerPanel::isFrozen(int place) const
+// Freeze and Hold belong to the sound until a note is on the controls. Stop releases both.
+bool MixerPanel::holdsSound(int place, const EffectControl& control) const
 {
-    if (!context.workspace.noteFor(ofEffect(place, freezeControl())))
-        return context.engine.heardValues().at(automated::freezeOf(place)).value_or(0) > 0;
-    const auto* reverb = std::get_if<Reverb>(&effectIn(context.workspace.songOnControls(), place));
-    return reverb != nullptr && reverb->isFrozen;
+    if (context.workspace.noteFor(ofEffect(place, control)))
+        return control.valueIn(effectIn(context.workspace.songOnControls(), place)).value_or(0) > 0;
+    const auto index = &control == &holdControl() ? automated::holdOf(place) : automated::freezeOf(place);
+    return context.engine.heardValues().at(index).value_or(0) > 0;
 }
 
 Effect MixerPanel::shownAt(int place) const
 {
     Effect effect = effectIn(context.workspace.songOnControls(), place);
     if (auto* reverb = std::get_if<Reverb>(&effect))
-        reverb->isFrozen = isFrozen(place);
+        reverb->isFrozen = holdsSound(place, freezeControl());
+    if (auto* stutter = std::get_if<Stutter>(&effect))
+        stutter->hold = holdsSound(place, holdControl());
     return effect;
 }
 
-void MixerPanel::followFreezes()
+void MixerPanel::followHeldSounds()
 {
-    for (int place = 0; place < cards.size(); ++place)
-        if (cards[place]->hasOcean() && cards[place]->isFrozen() != isFrozen(place))
+    for (int place = 0; place < cards.size(); ++place) {
+        const auto& card = *cards[place];
+        if ((card.hasOcean() && card.holdsSound() != holdsSound(place, freezeControl())) ||
+            (card.hasStutter() && card.holdsSound() != holdsSound(place, holdControl())))
             return showEffects();
+    }
 }
 
 void MixerPanel::grab()
@@ -1150,7 +1160,7 @@ void MixerPanel::showSong()
 void MixerPanel::moveWithSound()
 {
     const auto now = clock();
-    followFreezes();
+    followHeldSounds();
     if (meters.update(context.engine.takeLevels(), now, context.heard.delaySeconds()))
         board.showMeters(meters.places());
     followSquash(now);
