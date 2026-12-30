@@ -2370,6 +2370,25 @@ TEST_CASE("chorus round-trips at formatVersion 33, omits clean_bass when off, re
     CHECK(badMix.report.repairs.kept() == Lines{"FX 8: mix"});
 }
 
+TEST_CASE("Tiny speaker needs version 33 only while the song uses it")
+{
+    Song song = opened(test::sampleSong()).song;
+    const auto original = textOfSong(song);
+    const auto previous = song.masterEffects[1];
+    using Speaker = TinySpeaker::Speaker;
+    for (auto speaker : {Speaker::phone, Speaker::pocketRadio, Speaker::toy, Speaker::oldTv, Speaker::megaphone}) {
+        song.masterEffects[1] = TinySpeaker{.speaker = speaker, .size{0}, .dirt{81}, .battery{7},
+            .noise{100}, .volume{-143}, .isOn = false, .mix{42}};
+        const auto text = textOfSong(song);
+        CHECK(has(text, numbered(33)));
+        auto again = opened(text);
+        CHECK_FALSE(again.report.keepOriginal());
+        CHECK(again.song == song);
+    }
+    song.masterEffects[1] = previous;
+    CHECK(textOfSong(song) == original);
+}
+
 TEST_CASE("a song with a flanger opens at v33, round-trips byte-identically, and leaves older songs unchanged")
 {
     CHECK(flangerVersion == 33);

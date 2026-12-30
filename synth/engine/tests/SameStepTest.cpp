@@ -150,7 +150,8 @@ std::vector<Effect> oneOfEach()
             .delay = FlangerDelay{15},
             .feedback = FlangerFeedback{65},
             .stereo = FlangerStereo{90},
-            .mix = FlangerMix{75}}};
+            .mix = FlangerMix{75}},
+        TinySpeaker{.size{20}}};
 }
 
 /// Changes one after the other on the step of a note, and says how many are heard. Each has to sound as if the song had

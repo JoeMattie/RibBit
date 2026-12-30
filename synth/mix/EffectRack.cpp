@@ -199,6 +199,10 @@ void EffectRack::makeRoomFor(const Song& song)
             places[number].passage.makeChorus(sampleRate, trackCount);
             places[number].passageOfSongBefore.makeChorus(sampleRate, trackCount);
             places[number].copies.passage.makeChorus(sampleRate, 1);
+        } else if (std::holds_alternative<TinySpeaker>(song.effects[number])) {
+            places[number].passage.makeSpeaker(sampleRate);
+            places[number].passageOfSongBefore.makeSpeaker(sampleRate);
+            places[number].copies.passage.makeSpeaker(sampleRate);
         } else if (std::holds_alternative<Flanger>(song.effects[number])) {
             places[number].passage.makeFlanger(sampleRate, false);
             places[number].passageOfSongBefore.makeFlanger(sampleRate, false);
@@ -248,7 +252,7 @@ void EffectRack::filter(const TrackBlocks& tracks,
         }
         passage.follow(effect, amounts, stepFrames);
         if (isFirstBlock) {
-            passage.arriveDistortion();
+            passage.arrivePreparedEffects();
             passage.arriveRingMod();
             passage.arriveChorus();
             passage.arriveFlanger();
@@ -291,6 +295,8 @@ void EffectRack::Passage::follow(const HeardEffect& wanted, const Amounts& amoun
     followIfWanted<HeardAmp>(amp, wanted, amounts);
     followIfWanted<HeardFuzz>(fuzz, wanted, amounts);
     followIfWanted<HeardCrusher>(crusher, wanted, amounts);
+    if (auto* pedal = speaker.get())
+        followIfWanted<HeardTinySpeaker>(*pedal, wanted, amounts);
     if (DistortionEffect* dist = distortion.get())
         followIfWanted<HeardDistortion>(*dist, wanted, amounts, stepFrames);
     if (RingModEffect* rm = ringMod.get())
@@ -332,6 +338,9 @@ bool EffectRack::Passage::arriveInSilence(bool isQuiet)
     arriveIfQuiet(fuzz);
     isQuiet = isQuiet && crusher.isSilent();
     arriveIfQuiet(crusher);
+    isQuiet = isQuiet && speaker.isSilent();
+    if (auto* pedal = speaker.get())
+        arriveIfQuiet(*pedal);
     if (DistortionEffect* dist = distortion.get()) {
         isQuiet = isQuiet && dist->isSilent();
         if (isQuiet)
@@ -383,6 +392,8 @@ void EffectRack::Passage::letThrough(const TrackBlocks& tracks,
     amp.letThrough(tracks, loudestOfAmp);
     fuzz.letThrough(tracks);
     crusher.letThrough(tracks);
+    if (auto* pedal = speaker.get())
+        pedal->letThrough(tracks);
     if (DistortionEffect* dist = distortion.get())
         dist->letThrough(tracks, place, sidechains);
     if (RingModEffect* rm = ringMod.get())
@@ -408,6 +419,8 @@ void EffectRack::Passage::turnDown(float gain, const std::array<float, rowCount>
     amp.turnDown(gains);
     fuzz.turnDown(gains);
     crusher.turnDown(gains);
+    if (auto* pedal = speaker.get())
+        pedal->turnDown(gains);
     if (DistortionEffect* dist = distortion.get())
         dist->turnDown(gains);
     if (RingModEffect* rm = ringMod.get())
@@ -420,16 +433,18 @@ void EffectRack::Passage::turnDown(float gain, const std::array<float, rowCount>
 
 void EffectRack::Passage::resetInPlace(double rate)
 {
-    filter = FilterEffect(rate, distortionZero);
-    eq = EqEffect(rate, distortionZero);
-    compressor = CompressorEffect(rate, distortionZero);
-    tubeDrive = TubeDriveEffect(rate, distortionZero);
+    filter = FilterEffect(rate, levelOfZero);
+    eq = EqEffect(rate, levelOfZero);
+    compressor = CompressorEffect(rate, levelOfZero);
+    tubeDrive = TubeDriveEffect(rate, levelOfZero);
     pumper = PumperEffect(rate);
-    gate = GateEffect(rate, distortionZero);
+    gate = GateEffect(rate, levelOfZero);
     tremolo = TremoloEffect(rate);
-    amp = AmpEffect(rate, distortionZero);
-    fuzz = FuzzEffect(rate, distortionZero);
-    crusher = CrusherEffect(rate, distortionZero);
+    amp = AmpEffect(rate, levelOfZero);
+    fuzz = FuzzEffect(rate, levelOfZero);
+    crusher = CrusherEffect(rate, levelOfZero);
+    if (auto* pedal = speaker.get())
+        *pedal = TinySpeakerEffect(rate, levelOfZero);
     if (DistortionEffect* dist = distortion.get())
         dist->reset();
     if (RingModEffect* rm = ringMod.get())
@@ -453,6 +468,12 @@ void EffectRack::Passage::transferTo(
     before.amp = amp;
     before.fuzz = fuzz;
     before.crusher = crusher;
+    if (auto* previous = before.speaker.get()) {
+        if (auto* current = speaker.get())
+            *previous = *current;
+        else
+            *previous = TinySpeakerEffect(rate, levelOfZero);
+    }
     if (DistortionEffect* active = distortion.get(); active != nullptr && (!active->isSilent() || active->isAnyUsed())) {
         if (DistortionEffect* prev = before.distortion.get())
             *prev = *active;
@@ -759,7 +780,7 @@ void EffectRack::followCopies(
         copies.passage.follow(NoEffect{}, {}, stepFrames); // What comes from others went past until now.
     copies.passage.follow(place.effect, firstTrackAmount(shareOf(stripMixOf(place.effect))), stepFrames);
     if (isFirstBlock) {
-        copies.passage.arriveDistortion();
+        copies.passage.arrivePreparedEffects();
         copies.passage.arriveRingMod();
         copies.passage.arriveChorus();
         copies.passage.arriveFlanger();

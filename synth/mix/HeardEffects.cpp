@@ -260,6 +260,14 @@ constexpr std::array<void (*)(HeardEffect&, HeardValue), effectControlCount> wri
     write<&HeardMaximizer::loudness, 2>,
     write<&HeardMaximizer::ceiling, 2>,
     write<&HeardMaximizer::release>,
+    write<&HeardTinySpeaker::isOn>,
+    write<&HeardTinySpeaker::speaker>,
+    write<&HeardTinySpeaker::size>,
+    write<&HeardTinySpeaker::dirt>,
+    write<&HeardTinySpeaker::battery>,
+    write<&HeardTinySpeaker::noise>,
+    write<&HeardTinySpeaker::volume, 10>,
+    write<&HeardTinySpeaker::mix>,
 };
 static_assert(writers.back() != nullptr, "There is not one for each setting.");
 
@@ -428,6 +436,18 @@ HeardFuzz asHeard(const Fuzz& fuzz)
         .mix = valueOf(fuzz.mix),
         .octave = valueOf(fuzz.octave),
         .starve = valueOf(fuzz.starve)};
+}
+
+HeardTinySpeaker asHeard(const TinySpeaker& pedal)
+{
+    return {.speaker = pedal.speaker,
+        .size = valueOf(pedal.size),
+        .dirt = valueOf(pedal.dirt),
+        .battery = valueOf(pedal.battery),
+        .noise = valueOf(pedal.noise),
+        .volume = {static_cast<float>(pedal.volume.value()) / 10},
+        .isOn = pedal.isOn,
+        .mix = valueOf(pedal.mix)};
 }
 
 HeardCrusher asHeard(const Crusher& crusher)

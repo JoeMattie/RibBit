@@ -482,6 +482,14 @@ constexpr std::array all{
     control<&Maximizer::loudness>("maximizer", "loudness", SlideBy::even, 2, maximizerVersion),
     control<&Maximizer::ceiling>("maximizer", "ceiling", SlideBy::even, 2, maximizerVersion),
     control<&Maximizer::release>("maximizer", "release_ms", SlideBy::octaves, 1, maximizerVersion),
+    choice<&TinySpeaker::isOn, offAndOn>("tiny_speaker", "on", tinySpeakerVersion),
+    choice<&TinySpeaker::speaker, speakerNames>("tiny_speaker", "speaker", tinySpeakerVersion),
+    control<&TinySpeaker::size>("tiny_speaker", "size", SlideBy::even, 1, tinySpeakerVersion),
+    control<&TinySpeaker::dirt>("tiny_speaker", "dirt", SlideBy::even, 1, tinySpeakerVersion),
+    control<&TinySpeaker::battery>("tiny_speaker", "battery", SlideBy::even, 1, tinySpeakerVersion),
+    control<&TinySpeaker::noise>("tiny_speaker", "noise", SlideBy::even, 1, tinySpeakerVersion),
+    control<&TinySpeaker::volume>("tiny_speaker", "volume", SlideBy::even, 10, tinySpeakerVersion),
+    control<&TinySpeaker::mix>("tiny_speaker", "mix", SlideBy::even, 1, tinySpeakerVersion),
 };
 static_assert(all.size() == effectControlCount); // Two branches that each add some need the sum of both.
 

@@ -291,6 +291,19 @@ struct HeardTremolo {
     friend bool operator==(const HeardTremolo&, const HeardTremolo&) = default;
 };
 
+struct HeardTinySpeaker {
+    TinySpeaker::Speaker speaker = TinySpeaker::Speaker::pocketRadio;
+    HeardValue size{50};
+    HeardValue dirt{30};
+    HeardValue battery{100};
+    HeardValue noise{0};
+    HeardValue volume{0};
+    bool isOn = true;
+    HeardValue mix{100};
+
+    friend bool operator==(const HeardTinySpeaker&, const HeardTinySpeaker&) = default;
+};
+
 struct HeardFlanger {
     bool sync = false;
     FlangerSteps steps = Flanger{}.steps;
@@ -308,7 +321,7 @@ struct HeardFlanger {
 
 using HeardEffect = std::variant<NoEffect, HeardDelay, HeardReverb, HeardFilter, HeardEq, HeardCompressor,
     HeardTubeDrive, HeardPumper, HeardGate, HeardTremolo, HeardAmp, HeardFuzz, HeardCrusher, HeardDistortion,
-    HeardRingMod, HeardChorus, HeardFlanger, HeardMaximizer>;
+    HeardRingMod, HeardChorus, HeardFlanger, HeardMaximizer, HeardTinySpeaker>;
 
 /// Not for an effect that is off, and not for an empty place.
 inline bool isSwitchedOn(const HeardEffect& effect)
@@ -426,6 +439,7 @@ HeardTubeDrive asHeard(const TubeDrive& drive);
 HeardPumper asHeard(const Pumper& pumper);
 HeardAmp asHeard(const Amp& amp);
 HeardFuzz asHeard(const Fuzz& fuzz);
+HeardTinySpeaker asHeard(const TinySpeaker& pedal);
 HeardCrusher asHeard(const Crusher& crusher);
 HeardDistortion asHeard(const Distortion& distortion);
 HeardRingMod asHeard(const RingMod& ringMod);

@@ -13,8 +13,8 @@ using namespace iconsequence;
 
 namespace {
 
-const std::array<Effect, 18> kinds{NoEffect{}, Delay{}, Reverb{}, TrackFilter{}, Eq{}, Compressor{}, TubeDrive{},
-    Pumper{}, Gate{}, Tremolo{}, Amp{}, Fuzz{}, Crusher{}, Distortion{}, RingMod{}, Chorus{}, Flanger{}, Maximizer{}};
+const std::array<Effect, 19> kinds{NoEffect{}, Delay{}, Reverb{}, TrackFilter{}, Eq{}, Compressor{}, TubeDrive{},
+    Pumper{}, Gate{}, Tremolo{}, Amp{}, Fuzz{}, Crusher{}, Distortion{}, RingMod{}, Chorus{}, Flanger{}, Maximizer{}, TinySpeaker{}};
 
 } // namespace
 
@@ -641,4 +641,15 @@ TEST_CASE("pumper custom curve is validated, evaluated, kept in presets, and sta
     CHECK(presetPumper.sidechain == Sidechain{0});
     CHECK(presetPumper.mix == EffectMix{100});
     CHECK(presetPumper.customCurve == doubled);
+}
+
+TEST_CASE("Tiny speaker switches Speaker on the step and glides the five continuous sliders")
+{
+    for (const std::string_view setting : {"speaker", "size", "dirt", "battery", "noise", "volume"}) {
+        CAPTURE(setting);
+        const auto index = findEffectControl("tiny_speaker", setting);
+        REQUIRE(index);
+        const auto& control = effectControls()[*index];
+        CHECK(control.slides == (setting == "speaker" ? SlideBy::jump : SlideBy::even));
+    }
 }

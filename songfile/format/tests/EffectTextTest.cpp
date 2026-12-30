@@ -42,6 +42,7 @@ std::vector<Effect> oneOfEach()
             .box = Amp::Box::wall,
             .mic = Amp::Mic::farRim},
         Fuzz{.tone = FuzzTone{15}, .octave = FuzzOctave{80}, .starve = FuzzStarve{75}},
+        TinySpeaker{.speaker = TinySpeaker::Speaker::toy},
         Crusher{.rate = CrusherRate{11000}},
         Distortion{.gain = DistortionGain{85}, .scoop = DistortionScoop{40}, .sweetSpot = DistortionSweetSpot{1200}},
         RingMod{.frequency = RingModFrequency{640}, .wave = RingModWave{67}, .direction = RingMod::Direction::up,

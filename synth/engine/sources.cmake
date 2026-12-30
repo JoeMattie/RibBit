@@ -20,6 +20,7 @@ set(tests
     tests/ChorusTest.cpp
     tests/CommandOrderTest.cpp
     tests/CrusherTest.cpp
+    tests/TinySpeakerTest.cpp
     tests/DistortionTest.cpp
     tests/EffectsTest.cpp
     tests/EqSoloTest.cpp

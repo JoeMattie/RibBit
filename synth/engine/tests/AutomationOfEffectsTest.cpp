@@ -116,7 +116,8 @@ TEST_CASE("every setting of the effects of Master changes on the first sample of
             .delay = FlangerDelay{15},
             .feedback = FlangerFeedback{65},
             .stereo = FlangerStereo{90},
-            .mix = FlangerMix{75}}};
+            .mix = FlangerMix{75}},
+        TinySpeaker{.size{20}}};
     int count = 0;
     int heard = 0;
     for (std::size_t number = 0; number < effects.size(); ++number) {

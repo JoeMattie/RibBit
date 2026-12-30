@@ -53,6 +53,9 @@ void EffectChain::makeRoomFor(std::span<const Effect> effects)
         } else if (std::holds_alternative<Chorus>(effects[number])) {
             places[number].passage.makeChorus(sampleRate, 1);
             places[number].passageOfSongBefore.makeChorus(sampleRate, 1);
+        } else if (std::holds_alternative<TinySpeaker>(effects[number])) {
+            places[number].passage.makeSpeaker(sampleRate);
+            places[number].passageOfSongBefore.makeSpeaker(sampleRate);
         } else if (std::holds_alternative<Flanger>(effects[number])) {
             places[number].passage.makeFlanger(sampleRate, true);
             places[number].passageOfSongBefore.makeFlanger(sampleRate, true);
@@ -131,7 +134,7 @@ void EffectChain::letThrough(StereoBlock sound,
         const HeardValue mix = shareOf(stripMixOf(wanted[number]));
         place.passage.follow(wanted[number], firstTrackAmount(mix), stepFrames);
         if (isFirstBlock) {
-            place.passage.arriveDistortion();
+            place.passage.arrivePreparedEffects();
             place.passage.arriveRingMod();
             place.passage.arriveChorus();
             place.passage.arriveFlanger();
