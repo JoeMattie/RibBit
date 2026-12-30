@@ -256,7 +256,7 @@ Levels Mixer::mix(const MixSettings& settings,
     groups.begin(tracks,
         settings.groupEffects,
         effects.goesToGroups(settings.rack.goals),
-        EffectRack::framesLate(settings.rack));
+        effects.framesLateOf(settings.rack));
     GroupsInMix groupsInMix;
     if (groups.isInUse()) { // Also a little longer than anything goes there, for the sends that still turn down.
         groupsInMix.tracks = copyOf(tracks);

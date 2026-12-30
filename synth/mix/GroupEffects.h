@@ -90,7 +90,7 @@ public:
 private:
     /// A sound that waits for a group that is late.
     struct Waiting {
-        Waiting(double sampleRate, int longestEnd);
+        Waiting(double sampleRate, int longestEnd, int places = groupPlaceCount);
 
         /// See EffectChain::beginAgain().
         void beginAgain(bool isInMidSound);

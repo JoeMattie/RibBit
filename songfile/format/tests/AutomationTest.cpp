@@ -260,6 +260,8 @@ TEST_CASE("a song whose notes change sends or effects gets the number of that, s
             wanted = crusherVersion;
         if (control.kind == "distortion")
             wanted = distortionVersion;
+        if (control.kind == "flanger")
+            wanted = flangerVersion;
         if (control.kind == "chorus")
             wanted = chorusVersion;
         if (control.kind == "ring_mod")
@@ -267,7 +269,7 @@ TEST_CASE("a song whose notes change sends or effects gets the number of that, s
         if (control.kind == "maximizer")
             wanted = maximizerVersion;
         if (control.setting == "mix" && control.kind != "compressor" && control.kind != "ring_mod"
-            && control.kind != "chorus")
+            && control.kind != "chorus" && control.kind != "flanger")
             wanted = effectMixVersion;
         if (control.kind == "tiny_speaker")
             wanted = tinySpeakerVersion;
@@ -530,6 +532,11 @@ TEST_CASE("wrong values are moved into range, and a change that makes no sense i
              {R"("effect.3.distortion.scoop": -120)", {{"effect.3.distortion.scoop", -100.0}}},
              {R"("effect.3.distortion.sweet_spot": 100)", {{"effect.3.distortion.sweet_spot", 150.0}}},
              {R"("effect.3.distortion.volume": -3.3)", {{"effect.3.distortion.volume", -3.5}}},
+             {R"("effect.3.flanger.speed_hz": 12.5)", {{"effect.3.flanger.speed_hz", 10.0}}},
+             {R"("effect.3.flanger.delay_ms": 0.1)", {{"effect.3.flanger.delay_ms", 0.2}}},
+             {R"("effect.3.flanger.feedback": -100)", {{"effect.3.flanger.feedback", -95.0}}},
+             {R"("effect.3.flanger.mix": 120)", {{"effect.3.flanger.mix", 100.0}}},
+             {R"("effect.3.flanger.through_zero": 1)", {}},
              {R"("effect.3.delay.left": "2_steps")", {}},
              {R"("effect.3.filter.on": 1)", {}},
              {R"("instrument.1.cutoff": "loud")", {}},

@@ -203,6 +203,8 @@ int versionOfKind(const Effect& effect)
         return chorusVersion;
     if (std::holds_alternative<Stutter>(effect))
         return stutterVersion;
+    if (std::holds_alternative<Flanger>(effect))
+        return flangerVersion;
     if (std::holds_alternative<Maximizer>(effect))
         return maximizerVersion;
     return effectsVersion;
@@ -270,6 +272,7 @@ private:
     void writeEffect(const Distortion& distortion);
     void writeEffect(const RingMod& ringMod);
     void writeEffect(const Chorus& chorus);
+    void writeEffect(const Flanger& flanger);
     void writeEffect(const Maximizer& maximizer);
     void writeInstrument(int number, const Instrument& sound, bool arpIsPlayed, const SoundOrigin& origin);
     void writeOrigin(const SoundOrigin& origin);
@@ -875,6 +878,25 @@ void FileWriter::writeEffect(const Chorus& chorus)
         whole("clean_bass", chorus.cleanBass->value());
     flag("warm", chorus.warm);
     whole("mix", chorus.mix.value());
+    json.endObject();
+}
+
+void FileWriter::writeEffect(const Flanger& flanger)
+{
+    writeKind("flanger", flanger.isOn);
+    json.name("settings");
+    json.beginObject();
+    flag("sync", flanger.sync);
+    steps("speed_steps", flanger.steps);
+    json.name("speed_hz");
+    json.number(flanger.speed.value() / 100.0);
+    whole("depth", flanger.depth.value());
+    json.name("delay_ms");
+    json.number(flanger.delay.value() / 10.0);
+    whole("feedback", flanger.feedback.value());
+    whole("stereo", flanger.stereo.value());
+    whole("mix", flanger.mix.value());
+    flag("through_zero", flanger.throughZero);
     json.endObject();
 }
 

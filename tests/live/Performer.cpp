@@ -121,6 +121,13 @@ Effect randomEffect(std::mt19937& dice)
             pick(dice, 0, 1) == 0 ? std::nullopt
                                   : std::optional(ChorusBass{pick(dice, ChorusBass::lowest, ChorusBass::highest)}),
             pick(dice, 0, 1) == 1, ChorusMix{pick(dice, 0, 100)}};
+    if (pick(dice, 0, 3) == 0)
+        return Flanger{pick(dice, 0, 1) == 1, FlangerSteps::at(pick(dice, 0, FlangerSteps::count - 1)),
+            FlangerSpeed{pick(dice, FlangerSpeed::lowest, FlangerSpeed::highest)},
+            FlangerDepth{pick(dice, 0, 100)},
+            FlangerDelay{pick(dice, FlangerDelay::lowest, FlangerDelay::highest)},
+            FlangerFeedback{pick(dice, FlangerFeedback::lowest, FlangerFeedback::highest)},
+            FlangerStereo{pick(dice, 0, 100)}, FlangerMix{pick(dice, 0, 100)}, pick(dice, 0, 1) == 1};
     if (pick(dice, 0, 3) == 0) {
         Eq eq;
         for (EqBand& band : eq.bands)

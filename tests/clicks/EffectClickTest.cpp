@@ -2078,3 +2078,53 @@ TEST_CASE("nothing that happens to a chorus clicks, across FX Insert, FX Send, g
         std::get<Chorus>(edited.masterEffects[0]).mix = ChorusMix{100};
     }), 60) < limit);
 }
+
+TEST_CASE("nothing that happens to a flanger clicks, including toggling Through zero and Sync")
+{
+    constexpr Flanger starting{.sync = false,
+        .steps = FlangerSteps{8},
+        .speed = FlangerSpeed{120},
+        .depth = FlangerDepth{70},
+        .delay = FlangerDelay{15},
+        .feedback = FlangerFeedback{65},
+        .stereo = FlangerStereo{60},
+        .mix = FlangerMix{50},
+        .throughZero = false};
+    const auto turnFlanger = [=](const std::function<void(Flanger&)>& change) {
+        return edit([=](Song& song) {
+            Flanger flanger = starting;
+            change(flanger);
+            song.effects[1] = flanger;
+        });
+    };
+    Song song = songWithEchoes();
+    song.effects[1] = starting;
+    song.tracks[0].sends[1] = Volume{100};
+
+    const std::vector<Named> all{
+        {"switched off", turnFlanger([](Flanger& f) { f.isOn = false; })},
+        {"taken out", edit([](Song& s) { s.effects[1] = NoEffect{}; })},
+        {"Through zero on", turnFlanger([](Flanger& f) { f.throughZero = true; })},
+        {"Sync on", turnFlanger([](Flanger& f) { f.sync = true; })},
+        {"Feedback inverted", turnFlanger([](Flanger& f) { f.feedback = FlangerFeedback{-85}; })},
+        {"Delay moved", turnFlanger([](Flanger& f) { f.delay = FlangerDelay{85}; })},
+        {"Depth maxed", turnFlanger([](Flanger& f) { f.depth = FlangerDepth{100}; })},
+        {"Stereo spread", turnFlanger([](Flanger& f) { f.stereo = FlangerStereo{100}; })},
+        {"Mix changed", turnFlanger([](Flanger& f) { f.mix = FlangerMix{100}; })},
+    };
+    for (const Named& each : all)
+        for (const int pitch : {60, 84}) {
+            CAPTURE(each.name);
+            CAPTURE(pitch);
+            CHECK(worstClick(song, each.change, pitch, true) < limit);
+        }
+
+    // Toggling Through zero back Off while ringing must also be click-free.
+    Song tzSong = song;
+    std::get<Flanger>(tzSong.effects[1]).throughZero = true;
+    const Change tzOff = edit([](Song& s) { std::get<Flanger>(s.effects[1]).throughZero = false; });
+    for (const int pitch : {60, 84}) {
+        CAPTURE(pitch);
+        CHECK(worstClick(tzSong, tzOff, pitch, true) < limit);
+    }
+}

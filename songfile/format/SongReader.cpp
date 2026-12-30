@@ -175,6 +175,7 @@ private:
     Distortion readDistortion(const std::string& part, JsonValue source);
     RingMod readRingMod(const std::string& part, JsonValue source);
     Chorus readChorus(const std::string& part, JsonValue source);
+    Flanger readFlanger(const std::string& part, JsonValue source);
     Maximizer readMaximizer(const std::string& part, JsonValue source);
     void readMaster();
     bool readInstruments();
@@ -510,6 +511,8 @@ Effect SongReader::readEffect(const std::string& part, FieldReader& fields)
         return withSwitch(readRingMod(part, fields.object("settings")));
     if (kind.text() == "chorus")
         return withSwitch(readChorus(part, fields.object("settings")));
+    if (kind.text() == "flanger")
+        return withSwitch(readFlanger(part, fields.object("settings")));
     if (kind.text() == "maximizer")
         return withSwitch(readMaximizer(part, fields.object("settings")));
     if (const auto laterKind = kind.text())
@@ -1040,6 +1043,26 @@ Chorus SongReader::readChorus(const std::string& part, JsonValue source)
     chorus.mix = fields.bounded("mix", chorus.mix);
     notes.add(part, fields);
     return chorus;
+}
+
+Flanger SongReader::readFlanger(const std::string& part, JsonValue source)
+{
+    Flanger flanger;
+    if (!source.exists())
+        return flanger;
+    FieldReader fields(source,
+        {"sync", "speed_steps", "speed_hz", "depth", "delay_ms", "feedback", "stereo", "mix", "through_zero"});
+    flanger.sync = fields.flag("sync", flanger.sync);
+    flanger.steps = readSteps(fields, "speed_steps", flanger.steps);
+    flanger.speed = readParts(fields, "speed_hz", flanger.speed, 100);
+    flanger.depth = fields.bounded("depth", flanger.depth);
+    flanger.delay = readParts(fields, "delay_ms", flanger.delay, 10);
+    flanger.feedback = fields.bounded("feedback", flanger.feedback);
+    flanger.stereo = fields.bounded("stereo", flanger.stereo);
+    flanger.mix = fields.bounded("mix", flanger.mix);
+    flanger.throughZero = fields.flag("through_zero", flanger.throughZero);
+    notes.add(part, fields);
+    return flanger;
 }
 
 Maximizer SongReader::readMaximizer(const std::string& part, JsonValue source)
