@@ -112,7 +112,7 @@ void EffectMixBox::show(const Song& song, int place)
     }
     showNumber();
     const auto* kind = kindOf(effect);
-    const juce::String detail = std::holds_alternative<Compressor>(effect)
+    const juce::String detail = (std::holds_alternative<Compressor>(effect) || std::holds_alternative<Chorus>(effect))
                                     ? "Dry/wet blend, linked to the pedal's Mix slider. Drag up or down to change, or "
                                       "click to type a number from 0 to 100."
                                     : "Dry/wet blend, from 0 to 100%. Drag up or down to change, or click to type a "

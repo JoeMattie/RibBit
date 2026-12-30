@@ -1,5 +1,6 @@
 // An effect moves to another place, or changes places with another one. Places count as in Racks.h.
 
+#include "core/edit/AutomationCommands.h"
 #include "core/edit/Editor.h"
 #include "core/edit/MoveEffect.h"
 #include "core/edit/SongCommands.h"
@@ -358,7 +359,7 @@ TEST_CASE("moving a mixable effect keeps its Mix between strips and Master, rese
     CHECK(rowMixOf(effectAt(editor.song(), fx(2))) == 100);
     checkUndoneAtOnce(editor, beforeFxMove);
 
-    // Compressor and RingMod keep their own Mix even when moved into FX 1-8 or when choosing a preset.
+    // Effects with their own Mix keep it when moved into FX 1-8.
     REQUIRE(editor.apply(setEffectAt(onMaster(1), Compressor{.mix = CompressorMix{60}})).ok());
     REQUIRE(editor.apply(moveEffect(onMaster(1), fx(2))).ok());
     CHECK(std::get<Compressor>(effectAt(editor.song(), fx(2))).mix == CompressorMix{60});
@@ -374,6 +375,19 @@ TEST_CASE("moving a mixable effect keeps its Mix between strips and Master, rese
     CHECK(editor.song() == beforeRingPreset);
     REQUIRE(editor.apply(moveEffect(onStrip(1, 2), fx(2))).ok());
     CHECK(std::get<RingMod>(effectAt(editor.song(), fx(2))).mix == RingModMix{35});
+
+    REQUIRE(editor.apply(setEffectAt(onStrip(1, 1), Chorus{.mix = ChorusMix{85}})).ok());
+    REQUIRE(editor.apply(moveEffect(onStrip(1, 1), onMaster(2))).ok());
+    CHECK(rowMixOf(effectAt(editor.song(), onMaster(2))) == 85);
+    const Song beforeChorusPreset = editor.song();
+    const Identity chorusPresetId;
+    const Chorus vibrato{.voices = ChorusVoices{1}, .mix = ChorusMix{100}};
+    REQUIRE(editor.apply(chooseEffectPreset(onMaster(2), vibrato, chorusPresetId)).ok());
+    CHECK(std::get<Chorus>(effectAt(editor.song(), onMaster(2))).mix == ChorusMix{100});
+    REQUIRE(editor.undo().has_value());
+    CHECK(editor.song() == beforeChorusPreset);
+    REQUIRE(editor.apply(moveEffect(onMaster(2), fx(2))).ok());
+    CHECK(std::get<Chorus>(effectAt(editor.song(), fx(2))).mix == ChorusMix{85});
 }
 
 TEST_CASE("ring mod row Mix edits the pedal in the copied song and Undo belongs to that song")
@@ -399,4 +413,25 @@ TEST_CASE("ring mod row Mix edits the pedal in the copied song and Undo belongs 
         REQUIRE(editor.undo().has_value());
         CHECK(effectAt(editor.song(), place) == Effect{bell});
     }
+}
+
+TEST_CASE("the strip and Master Mix boxes edit the same Chorus setting in each copy of a song")
+{
+    int place = onMaster(1);
+    std::string name = "master.effect.1.chorus.mix";
+    SUBCASE("Master") {}
+    SUBCASE("strip")
+    {
+        place = onStrip(1, 1);
+        name = "group.1.effect.1.chorus.mix";
+    }
+    Editor a{songWithout({place})};
+    REQUIRE(a.apply(setEffectAt(place, Chorus{.warm = true, .mix = ChorusMix{85}})).ok());
+    Editor b{a.song()};
+    REQUIRE(rowMixOf(effectAt(b.song(), place)) == 85);
+    REQUIRE(b.apply(setControl(ControlName::from(name).value(), 30.0)).ok());
+    CHECK(std::get<Chorus>(effectAt(b.song(), place)).mix == ChorusMix{30});
+    CHECK(rowMixOf(effectAt(a.song(), place)) == 85);
+    REQUIRE(b.undo().has_value());
+    CHECK(b.song() == a.song());
 }

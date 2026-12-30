@@ -13,8 +13,8 @@ using namespace iconsequence;
 
 namespace {
 
-const std::array<Effect, 16> kinds{NoEffect{}, Delay{}, Reverb{}, TrackFilter{}, Eq{}, Compressor{}, TubeDrive{},
-    Pumper{}, Gate{}, Tremolo{}, Amp{}, Fuzz{}, Crusher{}, Distortion{}, RingMod{}, Maximizer{}};
+const std::array<Effect, 17> kinds{NoEffect{}, Delay{}, Reverb{}, TrackFilter{}, Eq{}, Compressor{}, TubeDrive{},
+    Pumper{}, Gate{}, Tremolo{}, Amp{}, Fuzz{}, Crusher{}, Distortion{}, RingMod{}, Chorus{}, Maximizer{}};
 
 } // namespace
 
@@ -73,11 +73,12 @@ TEST_CASE("a note holds the number itself, as the song file does, and a word for
         const bool isNumber = control.words.empty();
         CHECK(std::holds_alternative<double>(control.stored(control.highest)) == isNumber);
         const std::set<std::string_view> switches{
-            "on", "gap_sync", "ping_pong", "sync", "steps", "freeze", "auto_gain", "follow_notes"};
+            "on", "gap_sync", "ping_pong", "sync", "steps", "freeze", "auto_gain", "follow_notes", "warm"};
         const bool isSwitch = switches.contains(control.setting);
         CHECK(control.from(on).has_value() == isSwitch);
         CHECK(control.from(band).has_value() == (control.setting == "type"));
-        const double longest = control.kind == "filter" ? 128 : (control.kind == "ring_mod" ? 32 : 16); // In steps.
+        const double longest = control.kind == "filter" ? 128 :
+            (control.kind == "ring_mod" || control.kind == "chorus" ? 32 : 16);
         const double highest =
             control.isStepLength ? longest : static_cast<double>(control.highest) / control.partsInOne;
         CHECK(control.from(static_cast<double>(control.lowest - 1) / control.partsInOne) == std::nullopt);
@@ -139,6 +140,16 @@ TEST_CASE("a note holds the number itself, as the song file does, and a word for
     CHECK(called("distortion", "sweet_spot").stored(525) == ControlValue(525.0));
     CHECK(called("distortion", "volume").stored(-7) == ControlValue(-3.5));
     CHECK(called("distortion", "magic").stored(75) == ControlValue(75.0));
+    CHECK(called("chorus", "speed_hz").stored(60) == ControlValue(0.6));
+    CHECK(called("chorus", "speed_steps").stored(ChorusSteps{32}.place()) == ControlValue(32.0));
+    CHECK(called("chorus", "speed_steps").from(1.0 / 4) == ChorusSteps{1, 4}.place());
+    CHECK(called("chorus", "speed_steps").from(32.1) == std::nullopt);
+    CHECK(called("chorus", "depth").stored(45) == ControlValue(45.0));
+    CHECK(called("chorus", "voices").stored(8) == ControlValue(8.0));
+    CHECK(called("chorus", "stereo").stored(75) == ControlValue(75.0));
+    CHECK(called("chorus", "clean_bass").stored(150) == ControlValue(150.0));
+    CHECK(called("chorus", "warm").stored(1) == ControlValue(std::string("on")));
+    CHECK(called("chorus", "mix").stored(100) == ControlValue(100.0));
     CHECK(called("distortion", "ball").stored(0) == ControlValue(std::string("roll")));
     CHECK(called("distortion", "ball").stored(1) == ControlValue(std::string("shoot")));
     CHECK(called("distortion", "ball").from(ControlValue(std::string("shoot"))) == 1);
@@ -433,7 +444,7 @@ TEST_CASE(
         const bool isFrequency = control.setting == "cutoff" || control.setting.ends_with("_cut")
             || control.setting.ends_with(".frequency") || control.setting == "frequency_hz"
             || control.setting == "rate_hz" || control.setting == "sweet_spot"
-            || (control.kind == "tube_drive" && control.setting == "clean_bass");
+            || ((control.kind == "tube_drive" || control.kind == "chorus") && control.setting == "clean_bass");
         const bool isSpeed = std::set<std::string_view>{"speed_hz", "attack_ms", "hold_ms", "release_ms"}.contains(
             control.setting);
         const bool isWidth = control.setting.ends_with(".q");
@@ -462,18 +473,21 @@ TEST_CASE("row Mix exists for all strip and Master effects except Delay, Reverb 
     CHECK_FALSE(findEffectControl("maximizer", "mix").has_value());
     REQUIRE(findEffectControl("compressor", "mix").has_value());
     REQUIRE(findEffectControl("ring_mod", "mix").has_value());
+    REQUIRE(findEffectControl("chorus", "mix").has_value());
 
     CHECK_FALSE(hasRowMix(NoEffect{}));
     CHECK_FALSE(hasRowMix(Delay{}));
     CHECK_FALSE(hasRowMix(Reverb{}));
     CHECK_FALSE(hasRowMix(Maximizer{}));
     CHECK(hasRowMix(Compressor{}));
+    CHECK(hasRowMix(Chorus{}));
     CHECK(rowMixOf(Compressor{.mix = CompressorMix{45}}) == 45);
     CHECK(hasRowMix(RingMod{}));
     CHECK(rowMixOf(RingMod{}) == 50);
     CHECK(rowMixOf(RingMod{.mix = RingModMix{35}}) == 35);
     const Effect ringModEffect{RingMod{}};
     CHECK(stripMixOf(ringModEffect) == nullptr);
+    CHECK(rowMixOf(Chorus{.mix = ChorusMix{75}}) == 75);
     CHECK(rowMixOf(Delay{}) == std::nullopt);
     CHECK(rowMixOf(Reverb{}) == std::nullopt);
     CHECK(rowMixOf(Maximizer{}) == std::nullopt);
@@ -489,10 +503,11 @@ TEST_CASE("row Mix exists for all strip and Master effects except Delay, Reverb 
         const Effect preset = settingsOfPreset(effect);
         CHECK(rowMixOf(preset) == 100);
     }
-    // Compressor and RingMod presets own their own pedal Mix slider (no second strip blend).
+    // Compressor, RingMod and Chorus presets own their own pedal Mix slider (no second strip blend).
     CHECK(rowMixOf(settingsOfPreset(Compressor{.mix = CompressorMix{45}})) == 45);
     CHECK(rowMixOf(settingsOfPreset(RingMod{.mix = RingModMix{35}, .isOn = false})) == 35);
     CHECK(std::get<RingMod>(settingsOfPreset(RingMod{.mix = RingModMix{35}, .isOn = false})).isOn);
+    CHECK(rowMixOf(settingsOfPreset(Chorus{.mix = ChorusMix{100}})) == 100);
 }
 
 TEST_CASE("tremolo Steps is an on/off automation control at v31 while step levels and pattern length are not automated")

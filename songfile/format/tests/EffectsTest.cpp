@@ -1218,7 +1218,7 @@ TEST_CASE("a song with a ring mod opens, and is written back as it is")
             .isOn = false}});
 }
 
-TEST_CASE("only a song with a ring mod gets version 33, while older songs stay byte-identical")
+TEST_CASE("a song with a ring mod gets version 33, while older songs stay byte-identical")
 {
     CHECK(ringModVersion == 33);
     CHECK(songFile.version >= ringModVersion);
@@ -2300,4 +2300,72 @@ TEST_CASE("pumper custom curve is omitted when off, bumps formatVersion to 32 wh
     const OpenedSong tooFew = opened(onePoint);
     CHECK_FALSE(std::get<Pumper>(tooFew.song.effects[7]).customCurve.has_value());
     CHECK(tooFew.report.repairs.kept() == Lines{"FX 8: custom_curve"});
+}
+
+TEST_CASE("chorus round-trips at formatVersion 33, omits clean_bass when off, repairs bad fields, and keeps older songs byte-identical")
+{
+    CHECK(chorusVersion == 33);
+    CHECK(songFile.version >= chorusVersion);
+
+    // Older songs without Chorus stay byte-identical and keep their original formatVersion.
+    const std::string olderBefore = test::songWithDistortion();
+    const OpenedSong olderLoaded = opened(olderBefore);
+    CHECK_FALSE(olderLoaded.report.keepOriginal());
+    CHECK(textOfSong(olderLoaded.song) == olderBefore);
+
+    // Hand-written v33 Chorus song opens cleanly and round-trips byte-identically.
+    const OpenedSong loaded = opened(test::songWithChorus());
+    CHECK_FALSE(loaded.report.keepOriginal());
+    CHECK(loaded.report.repairs.empty());
+    const Chorus expected{.sync = true,
+        .steps = ChorusSteps{32},
+        .speed = ChorusSpeed{125},
+        .depth = ChorusDepth{65},
+        .voices = ChorusVoices{6},
+        .stereo = ChorusStereo{90},
+        .cleanBass = ChorusBass{150},
+        .warm = true,
+        .mix = ChorusMix{75},
+        .isOn = false};
+    CHECK(loaded.song.effects[7] == Effect{expected});
+    CHECK(textOfSong(loaded.song) == test::songWithChorus());
+
+    // Default Chorus with cleanBass off omits "clean_bass" and still writes formatVersion 33 across all racks.
+    Song song = opened(test::sampleSong()).song;
+    song.effects[0] = Pumper{.customCurve = doublePumperCurve()};
+    const std::string curveOnly = textOfSong(song);
+    CHECK(has(curveOnly, numbered(32) + ","));
+    CHECK(textOfSong(opened(curveOnly).song) == curveOnly);
+    song.effects[1] = RingMod{.mix = RingModMix{25}};
+    song.effects[2] = Chorus{};
+    song.trackGroups[0].effects[1] = Chorus{.voices = ChorusVoices{1}, .mix = ChorusMix{100}};
+    song.masterEffects[3] = Chorus{.sync = true, .steps = ChorusSteps{1, 4}, .cleanBass = ChorusBass{80}, .warm = true};
+    const std::string written = textOfSong(song);
+    CHECK(has(written, numbered(chorusVersion) + ","));
+    const OpenedSong back = opened(written);
+    CHECK_FALSE(back.report.keepOriginal());
+    CHECK(back.report.repairs.empty());
+    CHECK(back.song == song);
+
+    // Clean bass omitted when off.
+    Song onlyDefault = opened(test::sampleSong()).song;
+    onlyDefault.masterEffects[0] = Chorus{};
+    const std::string defaultText = textOfSong(onlyDefault);
+    CHECK_FALSE(has(defaultText, "\"clean_bass\""));
+    CHECK(opened(defaultText).song == onlyDefault);
+
+    // Out-of-range and wrong-type values repair cleanly.
+    const std::string base = test::songWithChorus();
+    const OpenedSong badVoices = opened(with(base, "\"voices\": 6", "\"voices\": 99"));
+    CHECK(std::get<Chorus>(badVoices.song.effects[7]).voices == ChorusVoices{8});
+    CHECK(badVoices.report.repairs.kept() == Lines{"FX 8: voices"});
+    const OpenedSong badBass = opened(with(base, "\"clean_bass\": 150", "\"clean_bass\": 10"));
+    CHECK(std::get<Chorus>(badBass.song.effects[7]).cleanBass == ChorusBass{60});
+    CHECK(badBass.report.repairs.kept() == Lines{"FX 8: clean_bass"});
+    const OpenedSong badWarm = opened(with(base, "\"warm\": true", "\"warm\": 123"));
+    CHECK(std::get<Chorus>(badWarm.song.effects[7]).warm == false);
+    CHECK(badWarm.report.repairs.kept() == Lines{"FX 8: warm"});
+    const OpenedSong badMix = opened(with(base, "\"mix\": 75", "\"mix\": -5"));
+    CHECK(std::get<Chorus>(badMix.song.effects[7]).mix == ChorusMix{0});
+    CHECK(badMix.report.repairs.kept() == Lines{"FX 8: mix"});
 }

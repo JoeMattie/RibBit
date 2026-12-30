@@ -1302,10 +1302,15 @@ TEST_CASE("row Mix blends 0% dry, 50% matched-latency wet, and 100% full wet wit
         CHECK(voicingDiff < 1e-4f);
     }
 
-    // Compressor (Shark Bite) applies Compressor::mix once — no double dry/wet blend.
+    // Compressor (Shark Bite) and Chorus (Couch Co-Op) apply their own Mix once — no double dry/wet blend.
     Compressor halfComp = strong;
     halfComp.mix = CompressorMix{50};
     const Sound viaChain = Chain({halfComp}).play(input);
     const Sound direct = through(CompressorEffect(sampleRate, zeroDecibels), halfComp, input);
     CHECK((viaChain == direct));
+
+    const Chorus halfChorus{.depth = ChorusDepth{65}, .voices = ChorusVoices{4}, .mix = ChorusMix{40}};
+    const Sound chorusViaChain = Chain({halfChorus}).play(input);
+    const Sound chorusDirect = through(ChorusEffect(sampleRate, zeroDecibels, 1), halfChorus, input);
+    CHECK((chorusViaChain == chorusDirect));
 }

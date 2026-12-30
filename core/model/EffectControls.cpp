@@ -179,6 +179,29 @@ constexpr EffectControl cleanBassOfTubeDrive{"tube_drive",
     false,
     TubeDriveBass::lowest};
 
+/// In hertz. 0 is Off, as for Clean bass of the tube drive.
+constexpr EffectControl cleanBassOfChorus{"chorus",
+    "clean_bass",
+    0,
+    ChorusBass::highest,
+    SlideBy::octaves,
+    chorusVersion,
+    [](const Effect& effect) -> std::optional<int> {
+        const auto* chorus = std::get_if<Chorus>(&effect);
+        if (chorus == nullptr)
+            return std::nullopt;
+        return chorus->cleanBass ? chorus->cleanBass->value() : 0;
+    },
+    [](Effect& effect, int hertz) {
+        if (auto* chorus = std::get_if<Chorus>(&effect))
+            chorus->cleanBass = hertz > 0 ? std::optional(ChorusBass::clamped(hertz)) : std::nullopt;
+    },
+    1,
+    {},
+    false,
+    false,
+    ChorusBass::lowest};
+
 /// In hertz. 0 is Off, as for Bass only of the pumper.
 constexpr EffectControl cleanBassOfCrusher{"crusher",
     "clean_bass",
@@ -435,6 +458,16 @@ constexpr std::array all{
     control<&RingMod::speed>("ring_mod", "speed_hz", SlideBy::octaves, 100, ringModVersion),
     choice<&RingMod::followNotes, offAndOn>("ring_mod", "follow_notes", ringModVersion),
     control<&RingMod::mix>("ring_mod", "mix", SlideBy::even, 1, ringModVersion),
+    choice<&Chorus::isOn, offAndOn>("chorus", "on", chorusVersion),
+    choice<&Chorus::sync, offAndOn>("chorus", "sync", chorusVersion),
+    stepLength<&Chorus::steps>("chorus", "speed_steps", chorusVersion),
+    control<&Chorus::speed>("chorus", "speed_hz", SlideBy::octaves, 100, chorusVersion),
+    control<&Chorus::depth>("chorus", "depth", SlideBy::even, 1, chorusVersion),
+    control<&Chorus::voices>("chorus", "voices", SlideBy::even, 1, chorusVersion),
+    control<&Chorus::stereo>("chorus", "stereo", SlideBy::even, 1, chorusVersion),
+    cleanBassOfChorus,
+    choice<&Chorus::warm, offAndOn>("chorus", "warm", chorusVersion),
+    control<&Chorus::mix>("chorus", "mix", SlideBy::even, 1, chorusVersion),
     choice<&Maximizer::isOn, offAndOn>("maximizer", "on", maximizerVersion),
     control<&Maximizer::loudness>("maximizer", "loudness", SlideBy::even, 2, maximizerVersion),
     control<&Maximizer::ceiling>("maximizer", "ceiling", SlideBy::even, 2, maximizerVersion),

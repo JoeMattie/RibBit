@@ -46,6 +46,9 @@ std::vector<Effect> oneOfEach()
         Distortion{.gain = DistortionGain{85}, .scoop = DistortionScoop{40}, .sweetSpot = DistortionSweetSpot{1200}},
         RingMod{.frequency = RingModFrequency{640}, .wave = RingModWave{67}, .direction = RingMod::Direction::up,
             .mix = RingModMix{75}},
+        Chorus{.sync = true, .steps = ChorusSteps{32}, .speed = ChorusSpeed{125}, .depth = ChorusDepth{65},
+            .voices = ChorusVoices{6}, .stereo = ChorusStereo{90}, .cleanBass = ChorusBass{150}, .warm = true,
+            .mix = ChorusMix{100}},
         Maximizer{.loudness = MaximizerLoudness{17}},
     };
 }
