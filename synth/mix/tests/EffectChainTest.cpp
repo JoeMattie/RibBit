@@ -376,6 +376,18 @@ TEST_CASE("the screen gets how loud the sound is that goes into a Tube drive, wh
     std::get<TubeDrive>(seen.effects[1]).isOn = false;
     seen.play(loud);
     CHECK(loudness.take() == LoudnessIntoPlaces{});
+
+    // Intake-flap loudness driver continues reporting identically across Tape, Transistor, and Clean bass.
+    for (const TubeDrive::Mode mode : {TubeDrive::Mode::tube, TubeDrive::Mode::tape, TubeDrive::Mode::transistor}) {
+        CAPTURE(static_cast<int>(mode));
+        TubeDrive variant = dirty;
+        variant.mode = mode;
+        variant.cleanBass = TubeDriveBass{150};
+        Chain variantChain({strong, variant});
+        variantChain.onScreen.loudnessIn = &loudness;
+        variantChain.play(loud);
+        CHECK(loudness.take() == expected);
+    }
 }
 
 TEST_CASE("the screen gets how loud each side of the sound is that goes into a delay, which changes no sound")
@@ -1208,6 +1220,26 @@ TEST_CASE("row Mix blends 0% dry, 50% matched-latency wet, and 100% full wet wit
     const Sound tube50 = Chain({cleanTube}).play(high8k);
     const double tubeDropDb = 20.0 * std::log10(rms(std::span(tube50).last(2400)) / rms(std::span(high8k).last(2400)));
     CHECK(std::abs(tubeDropDb) < 0.15);
+
+    // TubeDrive with Clean bass 150 Hz and Tape/Transistor modes stays latency- and phase-aligned at 50% Mix.
+    const Sound cross150 = sine(9600, 150.0);
+    for (const TubeDrive::Mode mode : {TubeDrive::Mode::tube, TubeDrive::Mode::tape, TubeDrive::Mode::transistor}) {
+        CAPTURE(static_cast<int>(mode));
+        const TubeDrive splitTube{.drive = TubeDriveAmount{0},
+            .tone = TubeDriveTone{100},
+            .volume = TubeDriveVolume{0},
+            .mix = EffectMix{50},
+            .cleanBass = TubeDriveBass{150},
+            .mode = mode};
+        const Sound splitHigh50 = Chain({splitTube}).play(high8k);
+        const double highDropDb =
+            20.0 * std::log10(rms(std::span(splitHigh50).last(2400)) / rms(std::span(high8k).last(2400)));
+        CHECK(std::abs(highDropDb) < 0.15);
+        const Sound splitCross50 = Chain({splitTube}).play(cross150);
+        const double crossDropDb =
+            20.0 * std::log10(rms(std::span(splitCross50).last(4800)) / rms(std::span(cross150).last(4800)));
+        CHECK(std::abs(crossDropDb) < 0.15);
+    }
 
     // Fuzz (HigherRate ~3 samples late -> 8000 Hz):
     const Fuzz cleanFuzz{.drive = FuzzDrive{0}, .fuzz = FuzzAmount{0}, .tone = FuzzTone{100}, .volume = FuzzVolume{0},

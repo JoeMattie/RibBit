@@ -652,6 +652,75 @@ TEST_CASE("Bass cut glides in octaves in automation notes, including from Off an
     }
 }
 
+TEST_CASE("Tube drive Clean bass glides in octaves in automation notes and Mode switches on step across racks")
+{
+    Song song = oneRow();
+    song.instruments[0].controls = {
+        {"waveform", "saw"}, {"attack", 1.0}, {"sustain", 100.0}, {"release", 10.0}};
+    song.patterns[0].at({0, 0}) = Note{.pitch = Pitch{36}}; // ~65 Hz bass note with rich harmonics.
+    const TubeDrive hot{.drive = TubeDriveAmount{85}, .tone = TubeDriveTone{60}};
+
+    for (const std::string rack : {"effect.3.", "group.1.effect.2.", "master.effect.2."}) {
+        CAPTURE(rack);
+        Song base = song;
+        if (rack == "effect.3.") {
+            base.effects[2] = hot;
+            base.tracks[0].sends[2] = Volume{100};
+        } else if (rack == "group.1.effect.2.") {
+            base.trackGroups[0].effects[1] = hot;
+        } else {
+            base.masterEffects[1] = hot;
+        }
+
+        // Mode switches on step even when Glide is set.
+        for (const std::string mode : {"tape", "transistor"}) {
+            CAPTURE(mode);
+            Song modeGlide = base;
+            modeGlide.patterns[0].automation[{0, 10}] = gliding(rack + "tube_drive.mode", mode);
+            Song modeJump = modeGlide;
+            modeJump.patterns[0].automation[{0, 10}].glide = false;
+            CHECK(isSame(played(modeGlide, 15 * framesInStep), played(modeJump, 15 * framesInStep)));
+            CHECK((played(modeGlide, 15 * framesInStep) != played(base, 15 * framesInStep)));
+        }
+
+        // Clean bass glides in octaves from 60 to 480 Hz, Off to 480 Hz, and 480 Hz to Off.
+        for (const auto& [from, to] : std::vector<std::pair<double, double>>{{0.0, 480.0}, {480.0, 0.0}, {60.0, 480.0}}) {
+            CAPTURE(from);
+            CAPTURE(to);
+            Song bassGlide = base;
+            bassGlide.patterns[0].automation[{0, 2}].changes[rack + "tube_drive.clean_bass"] = from;
+            bassGlide.patterns[0].automation[{0, 12}] = gliding(rack + "tube_drive.clean_bass", to);
+            Song bassJump = bassGlide;
+            bassJump.patterns[0].automation[{0, 12}].glide = false;
+            const std::vector<float> sGlide = played(bassGlide, 15 * framesInStep);
+            const std::vector<float> sJump = played(bassJump, 15 * framesInStep);
+            const auto part = (std::ranges::mismatch(sGlide, sJump).in1 - sGlide.begin()) / 2;
+            CHECK(part >= 2 * framesInStep);
+            CHECK(part < 12 * framesInStep);
+
+            // Arbitrary block sizes match identically.
+            Recorder small;
+            const auto same = playable(bassGlide);
+            small.player->play({0, 0});
+            while (small.frames() < 15 * framesInStep)
+                small.record(*same, std::min(73, 15 * framesInStep - small.frames()));
+            CHECK(isSame(small.sound, sGlide));
+        }
+    }
+
+    // Verify Clean bass slide follows octaves (geometric midpoint between 60 Hz and 240 Hz is 120 Hz).
+    Song octaves = song;
+    octaves.effects[2] = hot;
+    octaves.tracks[0].sends[2] = Volume{100};
+    octaves.patterns[0].automation[{0, 2}].changes["effect.3.tube_drive.clean_bass"] = 60.0;
+    octaves.patterns[0].automation[{0, 10}] = gliding("effect.3.tube_drive.clean_bass", 240.0);
+    const std::vector<InstrumentSound> sounds(octaves.instruments.begin(), octaves.instruments.end());
+    const std::vector<Slide> slides = SongAutomation::slidesOf(octaves, sounds);
+    REQUIRE(slides.size() == 1);
+    const double midTick = 0.5 * static_cast<double>(slides[0].begins + slides[0].ends);
+    CHECK(slides[0].valueAt(midTick) == doctest::Approx(120.0f).epsilon(0.001));
+}
+
 TEST_CASE("with Glide and shuffle, blocks of any size give the same samples")
 {
     Song song = ringingSong();

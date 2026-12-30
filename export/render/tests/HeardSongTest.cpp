@@ -799,3 +799,51 @@ TEST_CASE("Shark Bite (Compressor) Bass cut and Auto Gain match identically betw
     std::get<Compressor>(noAuto.masterEffects[0]).autoGain = false;
     CHECK(exported(noAuto).left != file.left);
 }
+
+TEST_CASE("Hot Rod (Tube drive) Clean bass and dirt modes match identically between live playback and export")
+{
+    Song song = twoRows();
+    song.instruments[0].controls = {
+        {"waveform", "saw"}, {"attack", 1.0}, {"decay", 200.0}, {"sustain", 100.0}, {"release", 10.0}};
+    song.patterns[0].at({0, 0}) = Note{.pitch = Pitch{36}}; // 65 Hz bass note.
+    song.patterns[0].at({0, 8}) = Note{.pitch = Pitch{43}};
+    song.tracks[0].sends[0] = Volume{100};
+    song.tracks[0].sends[1] = Volume{50};
+    song.effects[0] = TubeDrive{.drive = TubeDriveAmount{80},
+        .tone = TubeDriveTone{55},
+        .cleanBass = TubeDriveBass{150},
+        .mode = TubeDrive::Mode::tape};
+    song.effects[1] = TubeDrive{.drive = TubeDriveAmount{75},
+        .tone = TubeDriveTone{60},
+        .cleanBass = TubeDriveBass{200},
+        .mode = TubeDrive::Mode::transistor};
+    song.effectsTurnedAround[1] = true; // Parallel FX Send path.
+    song.trackGroups[0].effects[0] = TubeDrive{.drive = TubeDriveAmount{65},
+        .mix = EffectMix{50},
+        .cleanBass = TubeDriveBass{120},
+        .mode = TubeDrive::Mode::transistor};
+    song.masterEffects[0] = TubeDrive{.drive = TubeDriveAmount{55},
+        .mix = EffectMix{60},
+        .cleanBass = TubeDriveBass{140},
+        .mode = TubeDrive::Mode::tape};
+    song.patterns[0].automation[{0, 4}] = {
+        .changes = {{"effect.1.tube_drive.clean_bass", 300.0}, {"master.effect.1.tube_drive.mode", std::string("transistor")}},
+        .glide = true};
+
+    const Sound file = exported(song);
+    const Sound live = playback(song, 0);
+    REQUIRE(file.left.size() >= live.left.size());
+    CHECK(std::equal(live.left.begin(), live.left.end(), file.left.begin()));
+    CHECK(std::equal(live.right.begin(), live.right.end(), file.right.begin()));
+
+    // Verify Clean bass and mode each change the exported audio.
+    Song noCleanBass = song;
+    std::get<TubeDrive>(noCleanBass.effects[0]).cleanBass = std::nullopt;
+    std::get<TubeDrive>(noCleanBass.masterEffects[0]).cleanBass = std::nullopt;
+    CHECK(exported(noCleanBass).left != file.left);
+
+    Song tubeOnly = song;
+    std::get<TubeDrive>(tubeOnly.effects[0]).mode = TubeDrive::Mode::tube;
+    std::get<TubeDrive>(tubeOnly.masterEffects[0]).mode = TubeDrive::Mode::tube;
+    CHECK(exported(tubeOnly).left != file.left);
+}

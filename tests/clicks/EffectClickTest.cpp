@@ -785,6 +785,23 @@ TEST_CASE("nothing that happens to a tube drive clicks")
         {"bright", turn([](TubeDrive& drive) { drive.tone = TubeDriveTone{100}; })},
         {"loud", turn([](TubeDrive& drive) { drive.volume = TubeDriveVolume{TubeDriveVolume::highest}; })},
         {"quiet", turn([](TubeDrive& drive) { drive.volume = TubeDriveVolume{TubeDriveVolume::lowest}; })},
+        {"clean bass on", turn([](TubeDrive& drive) { drive.cleanBass = TubeDriveBass{150}; })},
+        {"clean bass sweep", [&](Tape& tape) {
+             turn([](TubeDrive& drive) { drive.cleanBass = TubeDriveBass{60}; })(tape);
+             tape.recordSeconds(0.03);
+             turn([](TubeDrive& drive) { drive.cleanBass = TubeDriveBass{500}; })(tape);
+             tape.recordSeconds(0.03);
+             turn([](TubeDrive& drive) { drive.cleanBass = std::nullopt; })(tape);
+         }},
+        {"mode to tape", turn([](TubeDrive& drive) { drive.mode = TubeDrive::Mode::tape; })},
+        {"mode to transistor", turn([](TubeDrive& drive) { drive.mode = TubeDrive::Mode::transistor; })},
+        {"mode cycle", [&](Tape& tape) {
+             turn([](TubeDrive& drive) { drive.mode = TubeDrive::Mode::tape; })(tape);
+             tape.recordSeconds(0.03);
+             turn([](TubeDrive& drive) { drive.mode = TubeDrive::Mode::transistor; })(tape);
+             tape.recordSeconds(0.03);
+             turn([](TubeDrive& drive) { drive.mode = TubeDrive::Mode::tube; })(tape);
+         }},
         {"dragged", [&](Tape& tape) {
              for (const int amount : {62, 70, 85, 100, 40, 5, 0, 30}) {
                  turn([=](TubeDrive& drive) { drive.drive = TubeDriveAmount{amount}; })(tape);
@@ -1333,6 +1350,9 @@ TEST_CASE("nothing that happens to a tube drive of Master clicks")
     const std::vector<Named> all{
         {"nothing", [](Tape&) {}},
         {"drive to 100", turn([](TubeDrive& drive) { drive.drive = TubeDriveAmount{100}; })},
+        {"clean bass on", turn([](TubeDrive& drive) { drive.cleanBass = TubeDriveBass{150}; })},
+        {"mode to tape", turn([](TubeDrive& drive) { drive.mode = TubeDrive::Mode::tape; })},
+        {"mode to transistor", turn([](TubeDrive& drive) { drive.mode = TubeDrive::Mode::transistor; })},
         {"quiet", turn([](TubeDrive& drive) { drive.volume = TubeDriveVolume{TubeDriveVolume::lowest}; })},
         {"off", turn([](TubeDrive& drive) { drive.isOn = false; })},
         {"taken out", edit([](Song& edited) { edited.masterEffects[1] = NoEffect{}; })},

@@ -293,7 +293,9 @@ TEST_CASE("row Mix works with automation notes and A/B two-song swap and copy")
     MixPage rig;
     const int stripPlace = firstPlaceOf(Rack::group1);
     const int masterPlace = firstPlaceOf(Rack::master);
-    rig.showPlace(stripPlace, TubeDrive{});
+    rig.showPlace(stripPlace, TubeDrive{.drive = TubeDriveAmount{65},
+        .cleanBass = TubeDriveBass{150},
+        .mode = TubeDrive::Mode::tape});
     rig.showPlace(masterPlace, TrackFilter{});
     rig.mixBox().numberBox().setText("45", juce::sendNotificationSync);
     rig.settle();
@@ -320,11 +322,19 @@ TEST_CASE("row Mix works with automation notes and A/B two-song swap and copy")
     rig.settle();
     rig.showPlace(masterPlace, effectAt(rig.app.editor.song(), masterPlace));
     CHECK(std::get<TrackFilter>(effectAt(rig.app.editor.song(), masterPlace)).mix.value() == 45);
+    const auto copiedDrive = std::get<TubeDrive>(effectAt(rig.app.editor.song(), stripPlace));
+    CHECK(copiedDrive.cleanBass == TubeDriveBass{150});
+    CHECK(copiedDrive.mode == TubeDrive::Mode::tape);
     rig.workspace.tapSlot({0, 1}); // Un-select the automation note so we edit Song B base Mix.
     rig.settle();
     rig.mixBox().numberBox().setText("80", juce::sendNotificationSync);
     rig.settle();
     CHECK(std::get<TrackFilter>(effectAt(rig.app.editor.song(), masterPlace)).mix.value() == 80);
+    REQUIRE(rig.workspace.change(setEffectAt(stripPlace,
+        TubeDrive{.drive = TubeDriveAmount{65},
+            .cleanBass = TubeDriveBass{280},
+            .mode = TubeDrive::Mode::transistor})));
+    rig.settle();
 
     // Swap back to Song A: Song A keeps its own Mix (45%) and its Mix automation note (20%).
     rig.workspace.swapSong(songB);
@@ -334,6 +344,9 @@ TEST_CASE("row Mix works with automation notes and A/B two-song swap and copy")
     rig.workspace.tapSlot({0, 0});
     rig.settle();
     CHECK(std::get<TrackFilter>(effectAt(rig.app.editor.song(), masterPlace)).mix.value() == 45);
+    const auto originalDrive = std::get<TubeDrive>(effectAt(rig.app.editor.song(), stripPlace));
+    CHECK(originalDrive.cleanBass == TubeDriveBass{150});
+    CHECK(originalDrive.mode == TubeDrive::Mode::tape);
     CHECK(rig.app.editor.song().patterns[0].automation.at({0, 0}).changes.at("master.effect.1.filter.mix") ==
           ControlValue{20.0});
     CHECK(rig.workspace.valueInNote(mixControl) == ControlValue{20.0});
