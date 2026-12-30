@@ -1482,11 +1482,11 @@ TEST_CASE("all 5 Box voicings and all 4 Mic voicings produce distinct frequency 
 
         // Box voicings:
         const double std100 = levelAt(1, Box::standard, Mic::nearCenter);
-        const double small100 = levelAt(1, Box::small, Mic::nearCenter);
+        const double small100 = levelAt(1, Box::smallBox, Mic::nearCenter);
         const double open100 = levelAt(1, Box::open, Mic::nearCenter);
         const double wall100 = levelAt(1, Box::wall, Mic::nearCenter);
         const double std800 = levelAt(8, Box::standard, Mic::nearCenter);
-        const double small800 = levelAt(8, Box::small, Mic::nearCenter);
+        const double small800 = levelAt(8, Box::smallBox, Mic::nearCenter);
         const double wall800 = levelAt(8, Box::wall, Mic::nearCenter);
         const double std5500 = levelAt(55, Box::standard, Mic::nearCenter);
         const double open5500 = levelAt(55, Box::open, Mic::nearCenter);
@@ -1539,7 +1539,7 @@ TEST_CASE("Box and Mic work across all 8 amp models with no DC offset and rough 
              Model::britishChime, Model::metal, Model::bass, Model::tinyRadio}) {
         CAPTURE(static_cast<int>(model));
         const Sound baseline = afterwards(riff, {.gain{65}, .model = model, .box = Box::standard, .mic = Mic::nearCenter});
-        for (const Box box : {Box::small, Box::open, Box::wall, Box::direct}) {
+        for (const Box box : {Box::smallBox, Box::open, Box::wall, Box::direct}) {
             CAPTURE(static_cast<int>(box));
             const Sound out = afterwards(riff, {.gain{65}, .model = model, .box = box, .mic = Mic::nearCenter});
             CHECK(out != baseline);
@@ -1559,7 +1559,7 @@ TEST_CASE("Box and Mic work across all 8 amp models with no DC offset and rough 
 
     // Rough loudness matching on British crunch across all 5 Boxes and all 4 Mics.
     const double baseLoud = loudnessOf(afterwards(riff, {.gain{65}}));
-    for (const Box box : {Box::small, Box::open, Box::wall, Box::direct}) {
+    for (const Box box : {Box::smallBox, Box::open, Box::wall, Box::direct}) {
         CAPTURE(static_cast<int>(box));
         const double diff = loudnessOf(afterwards(riff, {.gain{65}, .box = box})) - baseLoud;
         CHECK(std::abs(diff) < 3.0);
@@ -1586,7 +1586,7 @@ TEST_CASE("Box and Mic add zero extra latency across all sample rates")
         };
         const auto [baselineFirst, baselineLate] = measure(Box::standard, Mic::nearCenter);
         CHECK(baselineLate < 0.00025);
-        for (const Box box : {Box::standard, Box::small, Box::open, Box::wall, Box::direct}) {
+        for (const Box box : {Box::standard, Box::smallBox, Box::open, Box::wall, Box::direct}) {
             for (const Mic mic : {Mic::nearCenter, Mic::nearRim, Mic::farCenter, Mic::farRim}) {
                 CAPTURE(static_cast<int>(box));
                 CAPTURE(static_cast<int>(mic));
@@ -1610,8 +1610,8 @@ TEST_CASE("switching Box and Mic while playing crossfades without clicks across 
 
         const std::vector<std::pair<Settings, Settings>> transitions{
             {{.gain{75}, .box = Box::standard}, {.gain{75}, .box = Box::wall}},
-            {{.gain{75}, .box = Box::wall}, {.gain{75}, .box = Box::small}},
-            {{.gain{75}, .box = Box::small}, {.gain{75}, .box = Box::direct}},
+            {{.gain{75}, .box = Box::wall}, {.gain{75}, .box = Box::smallBox}},
+            {{.gain{75}, .box = Box::smallBox}, {.gain{75}, .box = Box::direct}},
             {{.gain{75}, .box = Box::direct}, {.gain{75}, .box = Box::open}},
             {{.gain{75}, .mic = Mic::nearCenter}, {.gain{75}, .mic = Mic::farRim}},
             {{.gain{75}, .mic = Mic::farCenter}, {.gain{75}, .mic = Mic::nearRim}},
@@ -1646,11 +1646,11 @@ TEST_CASE("switching Box and Mic while playing crossfades without clicks across 
                     ? Settings{.gain{70}, .box = Box::standard, .mic = Mic::nearCenter}
                     : frame < switchAt + static_cast<int>(rate * 0.005)
                     ? Settings{.gain{70}, .box = Box::wall, .mic = Mic::nearRim}
-                    : Settings{.gain{70}, .box = Box::small, .mic = Mic::farRim};
+                    : Settings{.gain{70}, .box = Box::smallBox, .mic = Mic::farRim};
                 rapid.follow(target, allTracks(all));
             },
             block);
-        const Sound steady = afterwards(sound, {.gain{70}, .box = Box::small, .mic = Mic::farRim}, all, rate);
+        const Sound steady = afterwards(sound, {.gain{70}, .box = Box::smallBox, .mic = Mic::farRim}, all, rate);
         const auto tail = static_cast<std::size_t>(rate * 0.05);
         double maxDiff = 0;
         for (std::size_t i = sound.size() - tail; i < sound.size(); ++i)

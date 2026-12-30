@@ -2,6 +2,12 @@
 
 #include "PresetPage.h"
 #include "mixer/EqCurve.h"
+#include "synth/mix/CrusherEffect.h"
+#include "synth/mix/Headroom.h"
+
+#include <cmath>
+#include <numbers>
+#include <set>
 
 using namespace iconsequence;
 using namespace iconsequence::test;
@@ -668,4 +674,127 @@ TEST_CASE("the keyboard goes to the name of the preset when what it was on is hi
     rig.type(juce::KeyPress::returnKey);
     REQUIRE_FALSE(rig.isListOpen());
     CHECK(hasIt());
+}
+
+TEST_CASE("crusher comes with Usual unchanged plus seven distinct musical presets with finite balanced audio")
+{
+    const auto& presets = mixer::defaultPresetsFor(Crusher{});
+    REQUIRE(presets.size() == 8);
+    CHECK(presets.front().name == "Usual");
+    CHECK(presets.front().purpose == "As the effect comes into the rack");
+    CHECK(presets.front().settings == Effect{Crusher{}});
+
+    std::set<int> bitsSeen, ratesSeen, jittersSeen, tonesSeen, volumesSeen;
+    bool hasCleanBassOn = false, hasCleanBassOff = false;
+    for (size_t i = 0; i < presets.size(); ++i) {
+        CAPTURE(presets[i].name);
+        REQUIRE(std::holds_alternative<Crusher>(presets[i].settings));
+        const auto& crusher = std::get<Crusher>(presets[i].settings);
+        bitsSeen.insert(crusher.bits.value());
+        ratesSeen.insert(crusher.rate.value());
+        jittersSeen.insert(crusher.jitter.value());
+        tonesSeen.insert(crusher.tone.value());
+        volumesSeen.insert(crusher.volume.value());
+        hasCleanBassOn = hasCleanBassOn || crusher.cleanBass.has_value();
+        hasCleanBassOff = hasCleanBassOff || !crusher.cleanBass.has_value();
+        for (size_t j = i + 1; j < presets.size(); ++j)
+            CHECK_FALSE(mixer::haveSameSettings(presets[i].settings, presets[j].settings));
+    }
+    CHECK(bitsSeen.size() >= 4);
+    CHECK(ratesSeen.size() >= 5);
+    CHECK(jittersSeen.size() >= 4);
+    CHECK(tonesSeen.size() >= 5);
+    CHECK(volumesSeen.size() >= 2);
+    CHECK(hasCleanBassOn);
+    CHECK(hasCleanBassOff);
+
+    PresetPage rig;
+    rig.putEffect(6, Crusher{});
+    REQUIRE(rig.shown() == "FX 6 Crusher");
+    for (const auto& preset : presets) {
+        CAPTURE(preset.name);
+        CHECK(rig.preset() == juce::String{preset.name});
+        CHECK(mixer::haveSameSettings(rig.effect(6), preset.settings));
+        rig.press(arrowOn);
+    }
+    CHECK(rig.preset() == "Usual");
+
+    constexpr double sampleRate = 48000.0;
+    constexpr int totalFrames = 24000;
+    constexpr int settleFrames = 4800;
+    std::vector<float> dry(static_cast<size_t>(totalFrames));
+    for (int frame = 0; frame < totalFrames; ++frame) {
+        const double t = static_cast<double>(frame) / sampleRate;
+        const double sample = 0.45 * std::sin(2.0 * std::numbers::pi * 80.0 * t) +
+                              0.30 * std::sin(2.0 * std::numbers::pi * 330.0 * t) +
+                              0.18 * std::sin(2.0 * std::numbers::pi * 1180.0 * t) +
+                              0.10 * std::sin(2.0 * std::numbers::pi * 3400.0 * t);
+        dry[static_cast<size_t>(frame)] = static_cast<float>(sample * 0.5 * fullLevel);
+    }
+
+    const auto rmsOf = [](const std::vector<float>& buffer, int from) {
+        double sum = 0.0;
+        const auto start = static_cast<size_t>(from);
+        for (size_t i = start; i < buffer.size(); ++i)
+            sum += static_cast<double>(buffer[i]) * static_cast<double>(buffer[i]);
+        return std::sqrt(sum / static_cast<double>(buffer.size() - start));
+    };
+    const double dryRms = rmsOf(dry, settleFrames);
+    REQUIRE(dryRms > 0.0);
+
+    std::vector<std::vector<float>> rendered;
+    rendered.reserve(presets.size());
+    for (const auto& preset : presets) {
+        CAPTURE(preset.name);
+        CrusherEffect effect(sampleRate);
+        std::array<std::vector<float>, trackCount> lefts, rights;
+        for (size_t track = 0; track < trackCount; ++track) {
+            lefts[track].assign(static_cast<size_t>(totalFrames), 0.0f);
+            rights[track].assign(static_cast<size_t>(totalFrames), 0.0f);
+        }
+        lefts[0] = dry;
+        rights[0] = dry;
+
+        CrusherEffect::Amounts amounts{};
+        amounts[0] = HeardValue{1.0f};
+        effect.follow(asHeard(std::get<Crusher>(preset.settings)), amounts);
+
+        constexpr int blockSize = 480;
+        for (int start = 0; start < totalFrames; start += blockSize) {
+            const int frames = std::min(blockSize, totalFrames - start);
+            TrackBlocks blocks{};
+            for (size_t track = 0; track < trackCount; ++track)
+                blocks[track] = {std::span<float>(lefts[track]).subspan(static_cast<size_t>(start),
+                                                                        static_cast<size_t>(frames)),
+                                 std::span<float>(rights[track]).subspan(static_cast<size_t>(start),
+                                                                         static_cast<size_t>(frames))};
+            effect.letThrough(blocks);
+        }
+
+        CHECK(std::ranges::all_of(lefts[0], [](float sample) { return std::isfinite(sample); }));
+        float peak = 0.0f;
+        for (const float sample : lefts[0])
+            peak = std::max(peak, std::abs(sample));
+        const double wetRms = rmsOf(lefts[0], settleFrames);
+        const double gainDb = 20.0 * std::log10(wetRms / dryRms);
+        CAPTURE(gainDb);
+        CAPTURE(peak);
+        CHECK(gainDb > -8.0);
+        CHECK(gainDb < 6.0);
+        CHECK(peak < 2.0f * fullLevel);
+        rendered.push_back(std::move(lefts[0]));
+    }
+
+    for (size_t i = 0; i < rendered.size(); ++i)
+        for (size_t j = i + 1; j < rendered.size(); ++j) {
+            CAPTURE(presets[i].name);
+            CAPTURE(presets[j].name);
+            double diffSum = 0.0;
+            for (size_t frame = static_cast<size_t>(settleFrames); frame < static_cast<size_t>(totalFrames); ++frame) {
+                const double diff = static_cast<double>(rendered[i][frame] - rendered[j][frame]);
+                diffSum += diff * diff;
+            }
+            const double diffRms = std::sqrt(diffSum / static_cast<double>(totalFrames - settleFrames));
+            CHECK(diffRms > 0.01 * dryRms);
+        }
 }

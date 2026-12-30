@@ -484,7 +484,7 @@ TEST_CASE("an effect gets a newer number only for what older apps do not know of
         check(Amp{.sweetSpot = AmpSweetSpot{2000}, .model = model}, moreAmpModelsVersion, true);
     CHECK(ampCabMicVersion == 31);
     CHECK(songFile.version >= ampCabMicVersion);
-    for (const auto box : {Amp::Box::small, Amp::Box::open, Amp::Box::wall, Amp::Box::direct})
+    for (const auto box : {Amp::Box::smallBox, Amp::Box::open, Amp::Box::wall, Amp::Box::direct})
         check(Amp{.box = box}, ampCabMicVersion, true);
     for (const auto mic : {Amp::Mic::nearRim, Amp::Mic::farCenter, Amp::Mic::farRim})
         check(Amp{.mic = mic}, ampCabMicVersion, true);
@@ -1961,7 +1961,7 @@ TEST_CASE("each Box and Mic of an amp comes back from the file, and defaults are
         CHECK(again.song.masterEffects[1] == song.masterEffects[1]);
         CHECK(again.report.repairs.empty());
     };
-    checkBox(Box::small, "small");
+    checkBox(Box::smallBox, "small");
     checkBox(Box::open, "open");
     checkBox(Box::wall, "wall");
     checkBox(Box::direct, "direct");
