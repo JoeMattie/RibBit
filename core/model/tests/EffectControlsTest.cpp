@@ -336,7 +336,7 @@ TEST_CASE(
 
 TEST_CASE("row Mix exists for all strip and Master effects except Delay, Reverb and Maximizer, and presets keep it")
 {
-    CHECK(effectMixVersion == 30);
+    CHECK(effectMixVersion == 31);
     for (const std::string_view kind :
         {"filter", "eq", "tube_drive", "pumper", "gate", "tremolo", "amp", "fuzz", "crusher"}) {
         CAPTURE(kind);

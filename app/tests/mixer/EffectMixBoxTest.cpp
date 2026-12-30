@@ -194,6 +194,57 @@ TEST_CASE("row Mix supports vertical drag, click-to-type, 1% mouse wheel, Escape
     CHECK(number.getText() == "100%");
 }
 
+TEST_CASE("a drag on the upper Mix label that is forgotten still releases the slider, Escape, and the held control")
+{
+    MixPage rig;
+    const int place = firstPlaceOf(Rack::group1);
+    rig.showPlace(place, TrackFilter{});
+    auto& box = rig.mixBox();
+    auto& number = box.numberBox();
+    number.setText("50", juce::sendNotificationSync);
+    rig.settle();
+    REQUIRE(box.mix() == 50);
+
+    int grabs = 0, letsGo = 0;
+    const auto grab = box.onGrab;
+    const auto letGo = box.onLetGo;
+    box.onGrab = [&] {
+        ++grabs;
+        if (grab)
+            grab();
+    };
+    box.onLetGo = [&] {
+        ++letsGo;
+        if (letGo)
+            letGo();
+    };
+
+    // Press and drag on the "Mix" label above the number, where EffectMixBox itself receives the mouse.
+    const auto labelPoint = juce::Point<float>{static_cast<float>(box.getWidth()) / 2.0f, 10.0f};
+    const auto dragPoint = labelPoint.translated(0.0f, 7.0f);
+    REQUIRE_FALSE(number.getBounds().contains(dragPoint.roundToInt()));
+    const auto t0 = rig.time += 1000;
+    rig.window.pressAt(box, labelPoint, t0);
+    rig.window.dragTo(box, dragPoint, t0 + 20);
+    REQUIRE(grabs == 1);
+    CHECK(box.mix() < 50);
+
+    // A song or arming update while the hand is still down forgets the input, and the release still ends the drag.
+    box.forgetInput();
+    rig.window.releaseAt(box, dragPoint, t0 + 40);
+    rig.settle();
+
+    CHECK(letsGo == 1);
+    CHECK_FALSE(number.isBeingEdited());
+    // The slider released its HeardControls token.
+    const auto name = ControlName::ofEffect(place, "filter", "mix");
+    CHECK(rig.workspace.keepStill(name).use_count() == 1);
+    // EscapeWhileHeld is not listening any more, so Escape closes the mixer panel as usual.
+    REQUIRE(rig.isPanelOpen());
+    rig.type(juce::KeyPress::escapeKey);
+    CHECK_FALSE(rig.isPanelOpen());
+}
+
 TEST_CASE("Shark Bite row Mix and pedal Mix slider stay two-way synced, including automation note highlighting")
 {
     MixPage rig;

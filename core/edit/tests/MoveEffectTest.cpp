@@ -336,7 +336,6 @@ TEST_CASE("moving a mixable effect keeps its Mix between strips and Master, rese
     // Strip to Master keeps Mix; Master to another strip keeps Mix.
     Editor editor{songWithout({onStrip(1, 1), onMaster(2), onStrip(3, 2), fx(2)})};
     REQUIRE(editor.apply(setEffectAt(onStrip(1, 1), halfWet)).ok());
-    const Song atStart = editor.song();
     REQUIRE(editor.apply(moveEffect(onStrip(1, 1), onMaster(2))).ok());
     CHECK(rowMixOf(effectAt(editor.song(), onMaster(2))) == 45);
     REQUIRE(editor.apply(moveEffect(onMaster(2), onStrip(3, 2))).ok());

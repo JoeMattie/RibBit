@@ -653,13 +653,13 @@ TEST_CASE("a song with automation can always be saved, whatever its values are")
     CHECK(again.song == finishedSong(song, rules));
 }
 
-TEST_CASE("Mix automation notes with glide on strips and Master round-trip at formatVersion 30")
+TEST_CASE("Mix automation notes with glide on strips and Master round-trip at formatVersion 31")
 {
     const AutomationNote note{.changes = {{"group.1.effect.1.filter.mix", 25.0}, {"master.effect.2.tube_drive.mix", 60.0}},
         .glide = true};
     const Song song = songWith(note);
     const std::string text = textOf(song);
-    CHECK(text.find("\"formatVersion\": 30,") != std::string::npos);
+    CHECK(text.find("\"formatVersion\": 31,") != std::string::npos);
     const OpenedSong again = opened(text);
     CHECK(again.report.repairs.empty());
     CHECK(automationOf(again.song, 0).at({0, 0}) == note);

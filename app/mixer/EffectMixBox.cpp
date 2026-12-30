@@ -136,7 +136,6 @@ void EffectMixBox::showInNote(bool isNowInNote, const std::optional<AutomationNo
 void EffectMixBox::forgetInput()
 {
     isInputOutdated = true;
-    boxDragSource.reset();
     slider.endDrag();
     number.hideEditor(true);
 }

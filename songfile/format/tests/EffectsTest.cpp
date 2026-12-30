@@ -1777,8 +1777,10 @@ TEST_CASE("the settings of a fuzz that another program has written wrong are rep
     check("\"on\": false", "\"on\": \"no\"", "on", [](Fuzz& fuzz) { fuzz.isOn = true; });
 }
 
-TEST_CASE("row Mix is saved only when not 100%, bumps formatVersion to 30, and leaves default songs byte-identical")
+TEST_CASE("row Mix is saved only when not 100%, bumps formatVersion to 31, and leaves default songs byte-identical")
 {
+    CHECK(effectMixVersion > 30); // Test 70 reads up to 30, and would lose row Mix.
+    CHECK(songFile.version >= effectMixVersion);
     const std::vector<Effect> defaults{TrackFilter{}, Eq{}, TubeDrive{}, Pumper{}, Gate{}, Tremolo{}, Amp{}, Fuzz{},
         Crusher{}};
     const std::vector<Effect> halfWet{TrackFilter{.mix = EffectMix{55}}, Eq{.mix = EffectMix{55}},
@@ -1786,7 +1788,7 @@ TEST_CASE("row Mix is saved only when not 100%, bumps formatVersion to 30, and l
         Tremolo{.mix = EffectMix{55}}, Amp{.mix = EffectMix{55}}, Fuzz{.mix = EffectMix{55}},
         Crusher{.mix = EffectMix{55}}};
 
-    // Existing song with a strip and Master filter at 100% writes no "mix" field and stays below version 30.
+    // Existing song with a strip and Master filter at 100% writes no "mix" field and stays below version 31.
     Song plain = opened(test::sampleSong()).song;
     plain.trackGroups[0].effects[0] = TrackFilter{.cutoff = Cutoff{1200}};
     plain.masterEffects[0] = TubeDrive{.drive = TubeDriveAmount{40}};
@@ -1795,7 +1797,7 @@ TEST_CASE("row Mix is saved only when not 100%, bumps formatVersion to 30, and l
     CHECK_FALSE(has(plainText, numbered(effectMixVersion) + ","));
     CHECK(opened(plainText).song == plain);
 
-    // Every mixable effect at 100% writes no "mix", and at 55% writes "mix": 55 with formatVersion 30.
+    // Every mixable effect at 100% writes no "mix", and at 55% writes "mix": 55 with formatVersion 31.
     for (std::size_t i = 0; i < defaults.size(); ++i) {
         CAPTURE(i);
         Song atFull = opened(test::sampleSong()).song;
