@@ -848,3 +848,36 @@ TEST_CASE("live playback and WAV export match bit-for-bit with Flanger across ra
         .throughZero = false};
     CHECK(renderedLeft(bypass, 48000) == clean);
 }
+
+TEST_CASE("seven through-zero flangers on Master need more than one export block of preroll at 192 kHz")
+{
+    constexpr double rate = 192000;
+    Song song = songOfThreeSteps();
+    song.masterEffects = {};
+    std::fill_n(song.masterEffects.begin(), 7, Flanger{.throughZero = true});
+    SongPlayer player(rate, {.loopPattern = false, .repeatSong = false});
+    player.makeRoomFor(song);
+    player.play(startOfSong(song));
+    const int preroll = player.delayFrames(song);
+    REQUIRE(preroll == 4416);
+
+    const auto frames = static_cast<int>(songFrames(song, rate));
+    std::vector<float> left(static_cast<std::size_t>(frames + preroll));
+    std::vector<float> right(left.size());
+    {
+        const NoTinyNumbers inEffects;
+        player.render(PlayableSong(std::make_shared<const Song>(song)), {left, right});
+    }
+    REQUIRE(loudestSample(left) > 0.0f);
+    int received = 0;
+    const Status status = renderSong(song, {.sampleRate = rate, .longestTailSeconds = 0}, [&](StereoBlock block) -> Status {
+        REQUIRE(received + block.frames() <= frames);
+        const auto expected = StereoBlock{left, right}.part(preroll + received, block.frames());
+        CHECK(std::ranges::equal(block.left, expected.left));
+        CHECK(std::ranges::equal(block.right, expected.right));
+        received += block.frames();
+        return Done{};
+    });
+    REQUIRE(status.ok());
+    CHECK(received == frames);
+}
