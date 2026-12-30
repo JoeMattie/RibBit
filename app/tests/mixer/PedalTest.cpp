@@ -31,6 +31,7 @@
 #include "synth/mix/EqDesign.h"
 #include "synth/mix/FilterEffect.h"
 
+#include <limits>
 #include <numbers>
 
 using namespace iconsequence;
@@ -323,6 +324,12 @@ TEST_CASE("each control of a pedal has a field of its own, and its words fit")
             addFieldOf(test::find(*rig.panel, rig.place + " Solo"));
             CHECK(fits(look::font::label(), "Solo", design->solo->face.toNearestInt()));
         }
+        if (design->compare) {
+            addFieldOf(test::find(*rig.panel, rig.place + " Compare"));
+            CHECK(fits(design->fontOf(*design->compare, true), "Compare", design->compare->face.toNearestInt()));
+        }
+        if (!design->readout.isEmpty())
+            fields.push_back(design->readout);
         for (size_t one = 0; one < fields.size(); ++one) {
             CAPTURE(fields[one].toString());
             CHECK(whole.contains(fields[one]));
@@ -717,7 +724,7 @@ TEST_CASE("the name of a pedal is whole, stays bright while the pedal is off, an
          {Named{Compressor{}, Compressor{.isOn = false}, {359.75f, 110, 90.5f, 22}},
           Named{Reverb{}, Reverb{.isOn = false}, {407.75f, 121.25f, 122.5f, 17.5f}},
           Named{TubeDrive{}, TubeDrive{.isOn = false}, {125.5f, 107.75f, 81, 18.5f}},
-          Named{Maximizer{}, Maximizer{.isOn = false}, {183.5f, 109.5f, 81, 17.5f}},
+          Named{Maximizer{}, Maximizer{.isOn = false}, {209.5f, 109.5f, 81, 17.5f}},
           Named{Fuzz{}, Fuzz{.isOn = false}, {272.75f, 99, 98.5f, 12}},
           Named{Gate{}, Gate{.isOn = false}, {229, 109.5f, 129, 17}},
           Named{Crusher{}, Crusher{.isOn = false}, {269.75f, 108.5f, 104.5f, 14.5f}},
@@ -774,6 +781,10 @@ TEST_CASE("a part of a pedal that is drawn alone looks as it does in the whole")
                 parts.push_back(hatch->field);
             if (const auto& slide = kind.pedal()->slideSwitch)
                 parts.push_back(slide->lampField);
+            if (!kind.pedal()->readout.isEmpty())
+                parts.push_back(kind.pedal()->readout);
+            if (const auto& compare = kind.pedal()->compare)
+                parts.push_back(compare->field);
             for (const auto& slider : kind.pedal()->sliders)
                 parts.push_back(slider.field);
             checkThatPartsLookAsInTheWhole(rig, rig.card().getLocalBounds(), parts, 2);
@@ -2733,11 +2744,11 @@ TEST_CASE("the needle of the maximizer points to the line for the decibels that 
 {
     RacerRig rig;
     // On the yellow of the dial, on the way to these lines. They go from the lower left over the top.
-    const std::vector<std::pair<float, juce::Point<float>>> lines{{0.0f, {103.6f, 32.6f}},
-                                                                  {6.0f, {103.6f, 22.4f}},
-                                                                  {12.0f, {114, 17.3f}},
-                                                                  {18.0f, {124.4f, 22.4f}},
-                                                                  {24.0f, {124.4f, 32.6f}}};
+    const std::vector<std::pair<float, juce::Point<float>>> lines{{0.0f, {101.6f, 32.6f}},
+                                                                  {6.0f, {101.6f, 22.4f}},
+                                                                  {12.0f, {112.0f, 17.3f}},
+                                                                  {18.0f, {122.4f, 22.4f}},
+                                                                  {24.0f, {122.4f, 32.6f}}};
     const auto isRed = [&](const juce::Image& dial, juce::Point<float> place) {
         const auto inDial = (place - rig.design->screen.getPosition().toFloat()) * 4;
         const auto colour = dial.getPixelAt(juce::roundToInt(inDial.x), juce::roundToInt(inDial.y));
@@ -2825,6 +2836,198 @@ TEST_CASE("the words Master 1 Maximizer stand in the middle, below the name of t
     CHECK(atLeft > 0); // Nothing is cut off.
     CHECK(atRight > 0);
     CHECK(std::abs(atLeft - atRight) <= 3 * pixels);
+}
+
+TEST_CASE("the maximizer LUFS readout formats cleanly, repaints only its screen, and tracks live loudness")
+{
+    CHECK(mixer::lufsText(lufsSilent) == "--");
+    CHECK(mixer::lufsText(-70.1f) == "--");
+    CHECK(mixer::lufsText(std::numeric_limits<float>::quiet_NaN()) == "--");
+    CHECK(mixer::lufsText(-70.0f) == "-70.0");
+    CHECK(mixer::lufsText(-14.24f) == "-14.2");
+    CHECK(mixer::lufsText(-0.01f) == "0.0");
+
+    RacerRig rig;
+    CHECK(rig.card().getWidth() == 500);
+    const auto screen = rig.design->readout;
+    REQUIRE_FALSE(screen.isEmpty());
+    const auto silentPicture = rig.picture(screen);
+
+    juce::Rectangle<int> drawn;
+    rig.card().setCachedComponentImage(new test::WantsDrawing{drawn});
+    const auto drawnBy = [&](float lufs) {
+        drawn = {};
+        rig.card().showLufs(lufs);
+        return drawn;
+    };
+    CHECK(drawnBy(lufsSilent).isEmpty());
+    CHECK(drawnBy(-14.2f) == screen);
+    CHECK(drawnBy(-14.21f).isEmpty()); // Same 0.1-LU digit needs no repaint.
+    CHECK(drawnBy(-12.5f) == screen);
+    rig.card().setCachedComponentImage(nullptr);
+
+    const auto activePicture = rig.picture(screen);
+    CHECK_FALSE(areAlike(activePicture, silentPicture));
+
+    auto off = RacerRig::strong;
+    off.isOn = false;
+    rig.set(off);
+    const auto offPicture = rig.picture(screen);
+    CHECK_FALSE(areAlike(offPicture, activePicture));
+
+    // Live audio playback updates WatchedLufs and the dash display (including with less movement).
+    RacerRig live;
+    live.panel->showsLessMovement = [] { return true; };
+    const auto beforePlay = live.picture(screen);
+    live.play();
+    const auto afterPlay = live.picture(screen);
+    CHECK(live.app.engine.lufsNow()[effectPlaceCount] > static_cast<float>(lufsAbsoluteGate));
+    CHECK_FALSE(areAlike(afterPlay, beforePlay));
+
+    // Switching racks stops watching LUFS so unwatched instances cost nothing.
+    test::find(*live.panel, "FX 1-8 rack").onClick();
+    live.goOn(2);
+    CHECK(live.app.engine.lufsNow()[effectPlaceCount] == lufsSilent);
+    test::find(*live.panel, "Master rack").onClick();
+    live.goOn(4);
+    CHECK(live.app.engine.lufsNow()[effectPlaceCount] > static_cast<float>(lufsAbsoluteGate));
+
+    // Closing the mixer panel clears watching.
+    live.panel.reset();
+    CHECK(live.app.engine.lufsNow()[effectPlaceCount] == lufsSilent);
+}
+
+TEST_CASE("Compare on the maximizer is live-only, lights yellow, and resets on Stop, song end, switch and bypass")
+{
+    RacerRig rig;
+    REQUIRE(rig.app.workspace.change(setMasterEffect(1, RacerRig::strong)));
+    rig.deliverChanges();
+
+    auto& compare1 = test::find<juce::Button>(*rig.panel, "Master 1 Compare");
+    auto& compare2 = test::find<juce::Button>(*rig.panel, "Master 2 Compare");
+    CHECK(compare1.getButtonText() == "Compare");
+    CHECK(compare1.getTooltip().contains("Live only"));
+    CHECK_FALSE(compare1.getToggleState());
+    CHECK_FALSE(rig.app.engine.maximizerCompare().has_value());
+
+    const auto faceCentre = rig.design->compare->face.getCentre().toInt();
+    const auto sampleButtonBg = [&] {
+        // Upper edge of the button face, above the centred word "Compare".
+        return rig.picture({faceCentre.x - 1, rig.design->compare->face.toNearestInt().getY() + 2, 2, 2}, 2.0f)
+            .getPixelAt(1, 1);
+    };
+    const auto darkColour = sampleButtonBg();
+    CHECK(darkColour.getBrightness() < 0.35f);
+
+    const Song songBefore = rig.app.editor.song();
+    const auto undoBefore = rig.app.editor.undoStepNumber();
+    const auto id1 = songBefore.effectIdentities.value.at(effectPlaceCount).tag();
+    const auto id2 = songBefore.effectIdentities.value.at(effectPlaceCount + 1).tag();
+
+    compare1.onClick();
+    rig.deliverChanges();
+    CHECK(compare1.getToggleState());
+    CHECK_FALSE(compare2.getToggleState());
+    REQUIRE(rig.app.engine.maximizerCompare().has_value());
+    CHECK(rig.app.engine.maximizerCompare()->effect == id1);
+    CHECK(rig.app.editor.song() == songBefore);
+    CHECK(rig.app.editor.undoStepNumber() == undoBefore);
+
+    const auto litColour = sampleButtonBg();
+    CHECK(litColour.getRed() > 220);
+    CHECK(litColour.getGreen() > 180);
+    CHECK(litColour.getBlue() < 60);
+
+    // Editing a setting on the SAME song keeps Compare active.
+    REQUIRE(rig.app.workspace.change(setMasterEffect(0, Maximizer{.loudness = MaximizerLoudness{20}})));
+    rig.deliverChanges();
+    CHECK(compare1.getToggleState());
+    CHECK(rig.app.engine.maximizerCompare() == std::optional{MaximizerCompare{id1}});
+
+    // Only one Maximizer can be in Compare at a time.
+    compare2.onClick();
+    rig.deliverChanges();
+    CHECK_FALSE(compare1.getToggleState());
+    CHECK(compare2.getToggleState());
+    CHECK(rig.app.engine.maximizerCompare() == std::optional{MaximizerCompare{id2}});
+
+    // Bypassing the Maximizer clears Compare, and clicking Compare while bypassed does nothing.
+    test::find<juce::Button>(*rig.panel, "Master 2 on").onClick();
+    rig.deliverChanges();
+    CHECK_FALSE(compare2.getToggleState());
+    CHECK_FALSE(rig.app.engine.maximizerCompare().has_value());
+    compare2.onClick();
+    rig.deliverChanges();
+    CHECK_FALSE(compare2.getToggleState());
+    CHECK_FALSE(rig.app.engine.maximizerCompare().has_value());
+
+    // Switching racks clears Compare because its button is out of view.
+    compare1.onClick();
+    rig.deliverChanges();
+    REQUIRE(compare1.getToggleState());
+    test::find<juce::Button>(*rig.panel, "FX 1-8 rack").onClick();
+    rig.deliverChanges();
+    CHECK_FALSE(compare1.getToggleState());
+    CHECK_FALSE(rig.app.engine.maximizerCompare().has_value());
+    test::find<juce::Button>(*rig.panel, "Master rack").onClick();
+    rig.deliverChanges();
+    CHECK_FALSE(compare1.getToggleState());
+
+    // Stop resets Compare in both LiveEngine and UI immediately.
+    rig.play();
+    compare1.onClick();
+    rig.deliverChanges();
+    REQUIRE(compare1.getToggleState());
+    REQUIRE(rig.app.engine.maximizerCompare().has_value());
+    rig.app.workspace.togglePlay(); // Stop.
+    rig.deliverChanges();
+    CHECK_FALSE(compare1.getToggleState());
+    CHECK_FALSE(rig.app.engine.maximizerCompare().has_value());
+
+    // Natural end of song resets Compare in both LiveEngine and UI.
+    rig.app.workspace.setLooping(false);
+    rig.app.workspace.togglePlay();
+    rig.app.engine.setOptions({.loopPattern = false, .repeatSong = false});
+    rig.goOn(4);
+    compare1.onClick();
+    rig.deliverChanges();
+    REQUIRE(compare1.getToggleState());
+    rig.goOn(80); // Let the 1-pattern song finish.
+    REQUIRE(rig.app.engine.playhead().state == PlayState::songEnded);
+    CHECK_FALSE(rig.app.engine.maximizerCompare().has_value());
+    CHECK_FALSE(compare1.getToggleState());
+
+    // Switching songs (openSong) resets Compare.
+    compare1.onClick();
+    rig.deliverChanges();
+    REQUIRE(compare1.getToggleState());
+    Song other = rig.app.editor.song();
+    other.identity = Identity{};
+    REQUIRE(rig.app.workspace.openSong(other).ok());
+    rig.deliverChanges();
+    CHECK_FALSE(compare1.getToggleState());
+    CHECK_FALSE(rig.app.engine.maximizerCompare().has_value());
+
+    // Swapping A/B songs resets Compare.
+    test::find<juce::Button>(*rig.panel, "Master rack").onClick();
+    rig.deliverChanges();
+    compare1.onClick();
+    rig.deliverChanges();
+    REQUIRE(compare1.getToggleState());
+    SongAside aside{other};
+    rig.app.workspace.swapSong(aside);
+    rig.deliverChanges();
+    CHECK_FALSE(compare1.getToggleState());
+    CHECK_FALSE(rig.app.engine.maximizerCompare().has_value());
+
+    // Closing MixerPanel clears Compare.
+    test::find<juce::Button>(*rig.panel, "Master rack").onClick();
+    rig.deliverChanges();
+    compare1.onClick();
+    rig.deliverChanges();
+    REQUIRE(rig.app.engine.maximizerCompare().has_value());
+    rig.panel.reset();
+    CHECK_FALSE(rig.app.engine.maximizerCompare().has_value());
 }
 
 // The fuzz

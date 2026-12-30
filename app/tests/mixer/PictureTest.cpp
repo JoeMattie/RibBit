@@ -1149,16 +1149,29 @@ TEST_CASE("pictures of the pedal of the maximizer, alone and on the page")
     };
     for (const int decibels : {6, 0, 15, 24}) {
         pedal("Master 1").showHeldBack(static_cast<float>(decibels));
+        pedal("Master 1").showLufs(decibels == 0 ? lufsSilent : -14.2f);
         keepToLookAt(pedal("Master 1"), "maximizer-alone-" + juce::String(decibels), 4.0f);
     }
+    pedal("Master 1").showHeldBack(6);
+    pedal("Master 1").showLufs(-14.2f);
     for (const auto& size : windowSizes) {
         page.setSize(size.x, size.y);
-        pedal("Master 1").showHeldBack(6);
         keepToLookAt(page, "mixer-maximizer-" + juce::String(size.x) + "x" + juce::String(size.y));
     }
     page.setSize(1280, 800);
-    pedal("Master 1").showHeldBack(6);
     keepToLookAt(page, "mixer-maximizer-sharp-screen", 2.0f);
+
+    test::find<juce::Button>(page, "Master 1 Compare").onClick();
+    test::deliverMessages();
+    keepToLookAt(pedal("Master 1"), "maximizer-alone-compare", 4.0f);
+    for (const auto& size : {juce::Point{960, 600}, juce::Point{1280, 800}}) {
+        page.setSize(size.x, size.y);
+        keepToLookAt(page, "mixer-maximizer-compare-" + juce::String(size.x) + "x" + juce::String(size.y));
+    }
+    test::find<juce::Button>(page, "Master 1 Compare").onClick();
+    test::deliverMessages();
+
+    page.setSize(1280, 800);
     put(3, Maximizer{MaximizerLoudness{MaximizerLoudness::highest}, MaximizerCeiling{MaximizerCeiling::lowest},
                      MaximizerRelease{MaximizerRelease::highest}, false});
     test::letTimeGoBy(50);
