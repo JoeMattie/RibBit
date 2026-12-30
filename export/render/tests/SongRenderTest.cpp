@@ -3,6 +3,7 @@
 #include "export/render/NoTinyNumbers.h"
 #include "export/render/RenderForExport.h"
 #include "export/render/tests/TestSound.h"
+#include "synth/engine/LiveEngine.h"
 #include "synth/engine/SongPlayer.h"
 #include "tests/support/Songs.h"
 
@@ -903,4 +904,29 @@ TEST_CASE("Tiny speaker noise ends in silence and exports every sample of playba
     const auto clean = renderedLeft(dry, 48000);
     CHECK(wet != clean);
     CHECK(wet.size() < clean.size() + 12000);
+}
+
+TEST_CASE("stutter export matches playback and ends in silence with Hold still on")
+{
+    Song song = heldNoteSong(25);
+    song.masterEffects[0] = Stutter{.length = StutterLength{0}, .every = StutterEvery{1},
+        .chance = StutterChance{73}, .pitch = StutterPitch{3}, .reverse = true, .chop = true};
+    const auto before = renderedLeft(song, 48000);
+    song.patterns[0].automation[{0, 2}].changes = {{"master.effect.1.stutter.hold", "on"}};
+    CHECK_FALSE(std::ranges::equal(renderedLeft(song, 48000), before));
+    for (double rate : {44100., 48000., 96000., 192000.}) {
+        const auto rendered = renderedLeft(song, rate);
+        REQUIRE(rendered.size() < static_cast<std::size_t>(rate));
+        LiveEngine engine;
+        engine.prepare(rate, 257);
+        engine.setSong(std::make_shared<const Song>(song));
+        engine.setOptions({.loopPattern = false, .repeatSong = false});
+        engine.play(startOfSong(song));
+        const auto delay = static_cast<std::size_t>(engine.delayFrames());
+        std::vector<float> live(rendered.size() + delay + 4096), right(live.size());
+        for (std::size_t i = 0; i < live.size(); i += 257)
+            engine.process(&live[i], &right[i], static_cast<int>(std::min<std::size_t>(257, live.size() - i)));
+        CHECK(std::ranges::equal(rendered, std::span(live).subspan(delay, rendered.size())));
+        CHECK(loudestSample(std::span(live).last(4096)) == 0);
+    }
 }

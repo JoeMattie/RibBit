@@ -2388,3 +2388,52 @@ TEST_CASE("Tiny speaker needs version 33 only while the song uses it")
     song.masterEffects[1] = previous;
     CHECK(textOfSong(song) == original);
 }
+
+TEST_CASE("stutter automation alone needs v33 and preserves the Hold note")
+{
+    Song song = opened(test::sampleSong()).song;
+    song.patterns[0].automation[{0, 1}].changes = {{"effect.1.stutter.hold", "on"}};
+    const auto text = textOfSong(song);
+    CHECK(has(text, numbered(33) + ","));
+    CHECK(opened(text).song == song);
+}
+
+TEST_CASE("stutter settings round trip on every rack in v33")
+{
+    Song song = opened(test::sampleSong()).song;
+    const Stutter fill{.length = StutterLength{10}, .every = StutterEvery{6}, .chance = StutterChance{43},
+        .pitch = StutterPitch{-8}, .fade = StutterFade{-50}, .slowDown = StutterSlow{60}, .reverse = true,
+        .chop = true, .isOn = false, .mix = EffectMix{72}};
+    song.effects[7] = song.trackGroups[3].effects[0] = song.masterEffects[1] = fill;
+    const auto text = textOfSong(song);
+    CHECK(has(text, numbered(33) + ","));
+    CHECK(opened(text).song == song);
+}
+
+TEST_CASE("a mixed v33 song keeps four distinct effects and their automation names")
+{
+    Song song = opened(test::sampleSong()).song;
+    song.masterEffects[0] = Pumper{.customCurve = doublePumperCurve()};
+    const auto original = textOfSong(song);
+    REQUIRE(has(original, numbered(32) + ","));
+    const auto previous = song.effects;
+    song.effects[0] = RingMod{.frequency = RingModFrequency{640}};
+    song.effects[1] = Chorus{.warm = true};
+    song.effects[2] = TinySpeaker{.speaker = TinySpeaker::Speaker::toy};
+    song.effects[3] = Stutter{.pitch = StutterPitch{7}, .chop = true};
+    auto& notes = song.patterns[0].automation;
+    const auto previousNotes = notes;
+    notes[{0, 1}].changes = {{"effect.1.ring_mod.wave", 41.0}, {"effect.2.chorus.depth", 65.0},
+        {"effect.3.tiny_speaker.noise", 12.0}, {"effect.4.stutter.hold", "on"}};
+    const auto text = textOfSong(song);
+    CHECK(has(text, numbered(33) + ","));
+    for (const std::string kind : {"ring_mod", "chorus", "tiny_speaker", "stutter"})
+        CHECK(has(text, "\"kind\": \"" + kind + "\""));
+    auto loaded = opened(text);
+    CHECK(loaded.report.repairs.empty());
+    CHECK(loaded.song == song);
+    CHECK(textOfSong(loaded.song) == text);
+    loaded.song.effects = previous;
+    loaded.song.patterns[0].automation = previousNotes;
+    CHECK(textOfSong(loaded.song) == original);
+}

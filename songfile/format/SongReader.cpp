@@ -165,6 +165,7 @@ private:
     void readEqBand(EqBand& band, std::size_t number, const std::string& part, JsonValue source);
     TubeDrive readTubeDrive(const std::string& part, JsonValue source);
     Pumper readPumper(const std::string& part, JsonValue source);
+    Stutter readStutter(const std::string& part, JsonValue source);
     Gate readGate(const std::string& part, JsonValue source);
     Tremolo readTremolo(const std::string& part, JsonValue source);
     Amp readAmp(const std::string& part, JsonValue source);
@@ -489,6 +490,8 @@ Effect SongReader::readEffect(const std::string& part, FieldReader& fields)
         return withSwitch(readTubeDrive(part, fields.object("settings")));
     if (kind.text() == "pumper")
         return withSwitch(readPumper(part, fields.object("settings")));
+    if (kind.text() == "stutter")
+        return withSwitch(readStutter(part, fields.object("settings")));
     if (kind.text() == "gate")
         return withSwitch(readGate(part, fields.object("settings")));
     if (kind.text() == "tremolo")
@@ -765,6 +768,26 @@ Pumper SongReader::readPumper(const std::string& part, JsonValue source)
         pumper.mix = fields.bounded("mix", pumper.mix);
     notes.add(part, fields);
     return pumper;
+}
+
+Stutter SongReader::readStutter(const std::string& part, JsonValue source)
+{
+    Stutter s;
+    if (!source.exists())
+        return s;
+    FieldReader fields(source, {"length", "every", "chance", "pitch", "fade", "slow_down", "reverse", "chop", "mix"});
+    s.length = fields.bounded("length", s.length);
+    s.every = fields.bounded("every", s.every);
+    s.chance = fields.bounded("chance", s.chance);
+    s.pitch = fields.bounded("pitch", s.pitch);
+    s.fade = fields.bounded("fade", s.fade);
+    s.slowDown = fields.bounded("slow_down", s.slowDown);
+    s.reverse = fields.flag("reverse", s.reverse);
+    s.chop = fields.flag("chop", s.chop);
+    if (fields.has("mix"))
+        s.mix = fields.bounded("mix", s.mix);
+    notes.add(part, fields);
+    return s;
 }
 
 Gate SongReader::readGate(const std::string& part, JsonValue source)

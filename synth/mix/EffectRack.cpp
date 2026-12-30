@@ -178,6 +178,10 @@ void EffectRack::makeRoomFor(const Song& song)
 {
     echoes.makeRoomFor(song);
     for (std::size_t number = 0; number < places.size(); ++number) {
+        if (std::holds_alternative<Stutter>(song.effects[number])) {
+            places[number].passage.stutter.make(sampleRate, number, trackCount);
+            places[number].copies.passage.stutter.make(sampleRate, number, 1);
+        }
         if (std::holds_alternative<Distortion>(song.effects[number])) {
             places[number].passage.makeDistortion(sampleRate);
             places[number].passageOfSongBefore.makeDistortion(sampleRate);
@@ -289,6 +293,8 @@ void EffectRack::Passage::follow(const HeardEffect& wanted, const Amounts& amoun
         followIfWanted<HeardRingMod>(*rm, wanted, amounts, stepFrames);
     if (ChorusEffect* ch = chorus.get())
         followIfWanted<HeardChorus>(*ch, wanted, amounts, stepFrames);
+    if (auto* repeat = stutter.get())
+        followIfWanted<HeardStutter>(*repeat, wanted, amounts, stepFrames);
 }
 
 bool EffectRack::Passage::arriveInSilence(bool isQuiet)
@@ -378,6 +384,8 @@ void EffectRack::Passage::letThrough(const TrackBlocks& tracks,
         rm->letThrough(tracks, place, sidechains);
     if (ChorusEffect* ch = chorus.get())
         ch->letThrough(tracks, place);
+    if (auto* repeat = stutter.get())
+        repeat->letThrough(tracks, place);
 }
 
 /// A pumper and a tremolo go by the song or its notes and not by the sound, so their gain stays as it is. A compressor
@@ -407,6 +415,7 @@ void EffectRack::Passage::turnDown(float gain, const std::array<float, rowCount>
 
 void EffectRack::Passage::resetInPlace(double rate)
 {
+    stutter.clear();
     filter = FilterEffect(rate, levelOfZero);
     eq = EqEffect(rate, levelOfZero);
     compressor = CompressorEffect(rate, levelOfZero);

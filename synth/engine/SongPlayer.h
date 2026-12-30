@@ -93,10 +93,11 @@ struct LeaveOutStep {
 struct KeepByHand {
     std::size_t control; ///< By the numbers in SongAutomation.h.
 };
-/// A person holds what sounds in the reverb in this place, or lets it go. See Racks.h for the places.
+/// A person holds what sounds in the reverb or stutter in this place, or lets it go. See Racks.h for the places.
 struct SetFreeze {
     int place;
     bool isOn;
+    bool isStutter = false;
 };
 using PlayerCommand = std::variant<PlayFromStep,
     JumpToStep,

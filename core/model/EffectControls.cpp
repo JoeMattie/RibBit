@@ -480,6 +480,17 @@ constexpr std::array all{
     control<&TinySpeaker::noise>("tiny_speaker", "noise", SlideBy::even, 1, tinySpeakerVersion),
     control<&TinySpeaker::volume>("tiny_speaker", "volume", SlideBy::even, 10, tinySpeakerVersion),
     control<&TinySpeaker::mix>("tiny_speaker", "mix", SlideBy::even, 1, tinySpeakerVersion),
+    choice<&Stutter::isOn, offAndOn>("stutter", "on", stutterVersion),
+    control<&Stutter::length>("stutter", "length", SlideBy::jump, 1, stutterVersion),
+    control<&Stutter::every>("stutter", "every", SlideBy::jump, 1, stutterVersion),
+    control<&Stutter::chance>("stutter", "chance", SlideBy::even, 1, stutterVersion),
+    control<&Stutter::pitch>("stutter", "pitch", SlideBy::even, 1, stutterVersion),
+    control<&Stutter::fade>("stutter", "fade", SlideBy::even, 1, stutterVersion),
+    control<&Stutter::slowDown>("stutter", "slow_down", SlideBy::even, 1, stutterVersion),
+    choice<&Stutter::reverse, offAndOn>("stutter", "reverse", stutterVersion),
+    choice<&Stutter::hold, offAndOn>("stutter", "hold", stutterVersion),
+    choice<&Stutter::chop, offAndOn>("stutter", "chop", stutterVersion),
+    control<&Stutter::mix>("stutter", "mix", SlideBy::even, 1, stutterVersion),
 };
 static_assert(all.size() == effectControlCount); // Two branches that each add some need the sum of both.
 

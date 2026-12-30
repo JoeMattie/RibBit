@@ -1323,3 +1323,17 @@ TEST_CASE("pumper custom curve edits support Undo, Redo, presets, and reject inv
     broken.count = 1;
     CHECK_FALSE(editor.apply(setPumperCurve(3, broken)).ok());
 }
+
+TEST_CASE("copying a stutter between songs leaves each editor with its own undo")
+{
+    Editor a;
+    Editor b;
+    const Stutter fill{.length = StutterLength{0}, .every = StutterEvery{6}, .chop = true};
+    REQUIRE(a.apply(setEffect(0, fill)).ok());
+    const auto before = b.song().masterEffects[0];
+    REQUIRE(b.apply(setMasterEffect(0, a.song().effects[0])).ok());
+    REQUIRE(a.undo());
+    CHECK(b.song().masterEffects[0] == Effect{fill});
+    REQUIRE(b.undo());
+    CHECK(b.song().masterEffects[0] == before);
+}
