@@ -26,16 +26,18 @@ std::vector<Effect> oneOfEach()
     eq.bands[1].gain = EqGain{-7};
     return {
         Delay{.left = EchoSteps{5}, .duck = DuckAmount{45}, .pingPong = true, .tape = TapeAmount{30}},
-        Reverb{.gapSync = true, .gapSteps = ReverbGapSteps{15}, .duck = DuckAmount{100}},
+        Reverb{.gapSync = true, .gapSteps = ReverbGapSteps{15}, .duck = DuckAmount{100},
+            .shimmer = ShimmerAmount{35}},
         TrackFilter{.type = TrackFilter::Type::band, .gain = FilterGain{15}},
         eq,
         Compressor{.ratio = CompressorRatio{11}, .mix = CompressorMix{35}},
         TubeDrive{.volume = TubeDriveVolume{-3}},
         Pumper{.steps = PumperSteps{2}},
-        Gate{.hold = GateHold{140}},
+        Gate{.hold = GateHold{140}, .range = GateRange{12}},
         Tremolo{.depth = TremoloDepth{85}},
-        Amp{.gain = AmpGain{80}, .sweetSpot = AmpSweetSpot{2000}},
+        Amp{.gain = AmpGain{80}, .sweetSpot = AmpSweetSpot{2000}, .model = Amp::Model::tinyRadio},
         Fuzz{.tone = FuzzTone{15}},
+        Crusher{.rate = CrusherRate{11000}},
         Maximizer{.loudness = MaximizerLoudness{17}},
     };
 }
@@ -144,6 +146,42 @@ TEST_CASE("the preset of a filter has the new number only with a Gain, and an ol
     CHECK(numberIn(textOf({"Quick", Tremolo{.steps = TremoloSteps{1, 2}}})) == partsOfStepVersion);
 }
 
+TEST_CASE("the preset of a filter keeps its 24 dB, and says nothing of 12 dB")
+{
+    const NamedEffect steep{"Steep", TrackFilter{.slope = TrackFilter::Slope::of24}};
+    const std::string text = textOf(steep);
+    CHECK(text.find("\"slope\": 24") != std::string::npos);
+    CHECK(text.find("\"formatVersion\": " + std::to_string(filterSlopeVersion) + ",") != std::string::npos);
+    CHECK(opened(text).preset == steep);
+    CHECK(textOf({"Steep", TrackFilter{}}).find("\"slope\"") == std::string::npos);
+}
+
+TEST_CASE("the preset of a filter keeps Wobble and all that belongs to it, and says nothing of it at the start values")
+{
+    const NamedEffect wobbling{"Wob", TrackFilter{.wobble = Wobble{-60},
+                                          .shape = TrackFilter::Shape::random,
+                                          .sync = false,
+                                          .steps = WobbleSteps{128},
+                                          .speed = WobbleSpeed{5}}};
+    const std::string text = textOf(wobbling);
+    for (const char* field : {"\"wobble\": -60", "\"shape\": \"random\"", "\"sync\": false",
+             "\"speed_steps\": 128", "\"speed_hz\": 0.05"})
+        CHECK(text.find(field) != std::string::npos);
+    CHECK(text.find("\"formatVersion\": " + std::to_string(filterWobbleVersion) + ",") != std::string::npos);
+    CHECK(opened(text).preset == wobbling);
+    const std::string usual = textOf({"Wob", TrackFilter{}});
+    for (const char* name : {"wobble", "shape", "sync", "speed", "follow", "sidechain"})
+        CHECK(usual.find(name) == std::string::npos);
+}
+
+TEST_CASE("the preset of a filter keeps Follow but not its Sidechain")
+{
+    const std::string text = textOf({"Wah", TrackFilter{.follow = Follow{70}, .sidechain = Sidechain{1}}});
+    CHECK(text.find("\"follow\": 70") != std::string::npos);
+    CHECK(text.find("sidechain") == std::string::npos);
+    CHECK(opened(text).preset == NamedEffect{"Wah", TrackFilter{.follow = Follow{70}}});
+}
+
 TEST_CASE("the preset of a compressor has its Mix but not its Sidechain, and an older one without Mix has 100%")
 {
     constexpr CompressorSidechain kick{1};
@@ -161,9 +199,10 @@ TEST_CASE("the preset of a compressor has its Mix but not its Sidechain, and an 
     CHECK(opened(byHand).preset == NamedEffect{"Tight", Compressor{.mix = CompressorMix{50}}});
 }
 
-TEST_CASE("the preset of a pumper has no Sidechain, so older apps open it too")
+TEST_CASE("the preset of a pumper or a gate has no Sidechain, so older apps open it too")
 {
     CHECK(textOf({"Deep", Pumper{.sidechain = Sidechain{1}}}) == textOf({"Deep", Pumper{}}));
+    CHECK(textOf({"Tight", Gate{.sidechain = Sidechain{1}}}) == textOf({"Tight", Gate{}}));
 }
 
 TEST_CASE("a preset of a newer version opens with what this one knows, and its file stays as it is")

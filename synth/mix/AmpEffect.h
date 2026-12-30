@@ -44,8 +44,15 @@ public:
     bool isSilent() const;
 
 private:
+    struct Amplifier {
+        Amp::Model model = Amp::Model::britishCrunch;
+        int number = 0;   ///< As in AmpPair.
+        float makeup = 0; ///< In decibels. When Gain falls far, it takes a little longer.
+    };
+
     bool isStill() const;
-    AmpKnobs knobsNow() const;
+    void bringIn(Amp::Model model);
+    AmpPair knobsNow() const;
 
     TracksInLanes<Amps> way;
     HeardAmp settings = asHeard(Amp{});
@@ -56,9 +63,14 @@ private:
     SmoothGain treble;
     SmoothGain volume;    ///< In decibels.
     SmoothGain sweetSpot; ///< In octaves, so that it slides evenly for the ear.
-    float makeup;         ///< In decibels too. When Gain falls far, it takes a little longer.
-    float mostRise;       ///< Of that in one frame.
-    AmpKnobs settled;
+    float mostRise;       ///< Of the makeup in one frame.
+
+    /// Another model fades in beside the one before. If the numbers of its design slid over there instead, a sound
+    /// could get very loud on the way.
+    std::array<Amplifier, 2> amplifiers;
+    std::size_t current = 0;
+    SmoothGain shareOfSecond;
+    AmpPair settled;
 };
 
 } // namespace iconsequence

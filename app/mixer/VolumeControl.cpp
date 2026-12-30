@@ -3,7 +3,7 @@
 namespace iconsequence::mixer {
 
 namespace {
-constexpr int numberWidth = 36;
+constexpr int numberWidth = 35;
 constexpr float digitsHeight = 14.0f; // The next larger ones have no room for 100%.
 constexpr int labelHeight = 17;
 constexpr int mostDigits = 3;
@@ -25,8 +25,9 @@ private:
 };
 } // namespace
 
-VolumeControl::VolumeControl(const juce::String& label, const juce::String& name, Volume usual)
-    : VolumeControl(label, name, std::make_unique<VolumeFader>(usual))
+VolumeControl::VolumeControl(const juce::String& label, const juce::String& name, Volume usual,
+                             VolumeFader::Appearance appearance)
+    : VolumeControl(label, name, std::make_unique<VolumeFader>(usual, juce::Slider::LinearVertical, appearance))
 {
     setTitle(label);
     number.setFont(look::font::heading().withHeight(digitsHeight));
@@ -58,9 +59,13 @@ VolumeControl::VolumeControl(const juce::String& label, const juce::String& name
     number.setFont(look::font::heading());
     number.setBorderSize(juce::BorderSize<int>{1});
     number.setJustificationType(juce::Justification::centred);
-    look::setColour(number, juce::Label::backgroundColourId, &look::Skin::page);
-    look::setColour(number, juce::Label::outlineColourId, &look::Skin::outline);
+    number.setColour(juce::Label::backgroundColourId, juce::Colours::transparentBlack);
+    number.setColour(juce::Label::outlineColourId, juce::Colours::transparentBlack);
+    look::setColour(number, juce::Label::backgroundWhenEditingColourId, &look::Skin::page);
+    look::setColour(number, juce::Label::outlineWhenEditingColourId, &look::Skin::outline);
     look::setColour(number, juce::Label::textWhenEditingColourId, &look::Skin::text);
+    number.setMouseCursor(juce::MouseCursor::UpDownResizeCursor);
+    number.addMouseListener(&numberDrag, false);
     number.onEditorShow = [this] { editNumber(); };
     number.onEditorHide = [this] { handOnNumber.reset(); };
     number.onTextChange = [this] { useTypedNumber(); };
@@ -69,12 +74,46 @@ VolumeControl::VolumeControl(const juce::String& label, const juce::String& name
     showNumber();
 }
 
+VolumeControl::~VolumeControl()
+{
+    number.removeMouseListener(&numberDrag);
+}
+
+float VolumeControl::meterLevel() const
+{
+    if (const auto* fader = dynamic_cast<const VolumeFader*>(slider.get()))
+        return fader->level();
+    return 0.0f;
+}
+
+juce::Rectangle<float> VolumeControl::holeBoundsInParent() const
+{
+    const auto* fader = dynamic_cast<const VolumeFader*>(slider.get());
+    if (fader == nullptr || !fader->isRecessed())
+        return {};
+    return fader->holeBounds().translated(static_cast<float>(getX() + fader->getX()),
+                                          static_cast<float>(getY() + fader->getY()));
+}
+
+void VolumeControl::setOnRimGlowChanged(std::function<void(juce::Rectangle<int>)> callback)
+{
+    if (auto* fader = dynamic_cast<VolumeFader*>(slider.get())) {
+        if (!callback) {
+            fader->onRimGlowChanged = nullptr;
+            return;
+        }
+        fader->onRimGlowChanged = [this, fader, onChanged = std::move(callback)](juce::Rectangle<int> dirty) {
+            onChanged(dirty.translated(getX() + fader->getX(), getY() + fader->getY()));
+        };
+    }
+}
+
 void VolumeControl::explain(const juce::String& what, const juce::String& note)
 {
     const auto usualAmount = slider->getTextFromValue(slider->getDoubleClickReturnValue());
     const auto after = note.isEmpty() ? juce::String{" "} : " " + note + " ";
     slider->explain(what + ", from 0 to 100%." + after + "Double-click to return to " + usualAmount + ".");
-    tooltipOfNumber = what + "." + after + "Click to type a number from 0 to 100.";
+    tooltipOfNumber = what + "." + after + "Drag up or down to change, or click to type a number from 0 to 100.";
     describe();
 }
 
@@ -102,10 +141,16 @@ void VolumeControl::describe()
     number.setTooltip(tooltipOfNumber + (slider->isInNote() ? howToTakeOutOfNote : ""));
 }
 
+juce::Rectangle<int> VolumeControl::numberBoxBounds() const
+{
+    const auto area = number.getBounds();
+    return area.getHeight() > 42 ? area.reduced(0, 1) : area;
+}
+
 void VolumeControl::paintOverChildren(juce::Graphics& g)
 {
     if (slider->isInNote())
-        look::drawInNote(g, number.getBounds());
+        look::drawInNote(g, numberBoxBounds(), 3.0f);
 }
 
 void VolumeControl::forgetInput()
@@ -158,6 +203,29 @@ void VolumeControl::useTypedNumber()
     showNumber();
 }
 
+void VolumeControl::NumberDrag::mouseDown(const juce::MouseEvent& event)
+{
+    if (event.originalComponent != &owner.number || owner.number.isBeingEdited() || event.mods.isPopupMenu() ||
+        owner.number.rightClick.hasUsedPress() || dragSource)
+        return;
+    owner.slider->mouseDown(event.getEventRelativeTo(owner.slider.get()));
+    dragSource = event.source; // Also when forgetInput() ran inside mouseDown().
+}
+
+void VolumeControl::NumberDrag::mouseDrag(const juce::MouseEvent& event)
+{
+    if (dragSource == event.source && event.originalComponent == &owner.number && !owner.number.isBeingEdited())
+        owner.slider->mouseDrag(event.getEventRelativeTo(owner.slider.get()));
+}
+
+void VolumeControl::NumberDrag::mouseUp(const juce::MouseEvent& event)
+{
+    if (event.originalComponent != &owner.number || dragSource != event.source)
+        return;
+    dragSource.reset();
+    owner.slider->mouseUp(event.getEventRelativeTo(owner.slider.get()));
+}
+
 // The wheel comes here from the digits. They turn the slider, but not while somebody types there.
 void VolumeControl::mouseWheelMove(const juce::MouseEvent& event, const juce::MouseWheelDetails& wheel)
 {
@@ -172,6 +240,15 @@ void VolumeControl::paint(juce::Graphics& g)
     g.setColour(look::colour::text);
     g.setFont(look::font::heading());
     g.drawText(getName(), labelRow(), juce::Justification::centred, false);
+
+    // Flush rounded % readout box matching the flat deck controls.
+    const auto box = numberBoxBounds().toFloat();
+    if (!box.isEmpty()) {
+        g.setColour(look::colour::outline);
+        g.fillRoundedRectangle(box, 3.0f);
+        g.setColour(look::colour::page);
+        g.fillRoundedRectangle(box.reduced(1.0f), 2.2f);
+    }
 }
 
 void VolumeControl::resized()
@@ -184,7 +261,8 @@ void VolumeControl::placeFader(int spaceUnderLabel)
     auto area = getLocalBounds().withTrimmedTop(labelHeight + spaceUnderLabel);
     area.removeFromRight(besideStrip);
     number.setBounds(area.removeFromRight(numberWidth).withHeight(look::size::touchTarget));
-    slider->setBounds(area);
+    const int faderHeight = std::max(look::size::touchTarget, area.getHeight() - 3);
+    slider->setBounds(area.withHeight(faderHeight));
 }
 
 juce::Rectangle<int> VolumeControl::spaceUnderNumber() const

@@ -35,6 +35,10 @@ inline constexpr int ampVersion = 25;
 inline constexpr int fuzzVersion = ampVersion;
 /// The same for an amp whose Sweet spot is not where it is at the start.
 inline constexpr int sweetSpotVersion = 28;
+/// Of a song with a note that changes it. It came one release later.
+inline constexpr int automatedSweetSpotVersion = 29;
+/// The same for an amp that is another model than at the start.
+inline constexpr int ampModelVersion = 29;
 /// The same for a filter with a Gain, and for a note that changes it.
 inline constexpr int filterGainVersion = 25;
 /// The same for a tube drive with a Volume above the one at which it ended before.
@@ -60,10 +64,26 @@ inline constexpr int tapeVersion = 28;
 /// The same for a song in which something of an effect takes a part of a step, such as 1/3 or 1 1/2, or gets that from
 /// a note. Until then, there were only whole steps. See StepLength.
 inline constexpr int partsOfStepVersion = 28;
+/// Of a song with a gate that has a Range below Full, or with a note that changes it.
+inline constexpr int gateRangeVersion = 29;
+/// The same for a gate with a Sidechain.
+inline constexpr int gateSidechainVersion = 29;
+/// Of a song with a note that switches the Freeze of a reverb.
+inline constexpr int freezeVersion = 29;
+/// Of a song with a reverb that has a Shimmer.
+inline constexpr int shimmerVersion = freezeVersion;
+/// The same for a filter with 24 dB per octave.
+inline constexpr int filterSlopeVersion = 29;
+/// And for one with Wobble, or with another start value of what belongs to it.
+inline constexpr int filterWobbleVersion = 29;
+/// The same for one with Follow or a Sidechain.
+inline constexpr int filterFollowVersion = 29;
+/// Of a song with a crusher.
+inline constexpr int crusherVersion = 29;
 /// Of a song with an EQ band on Middle or Sides, or with a note that changes that.
-inline constexpr int eqPartVersion = 29;
+inline constexpr int eqPartVersion = 30;
 /// Of a song with an EQ band that has a Threshold, or with a note that changes it.
-inline constexpr int eqThresholdVersion = 29;
+inline constexpr int eqThresholdVersion = 30;
 
 /// How Glide gets a setting to its new value.
 enum class SlideBy {
@@ -90,8 +110,10 @@ struct EffectControl {
     void (*write)(Effect&, int);                  ///< Does nothing then.
     int partsInOne = 1; ///< More for a value in halves or tenths. The song file and a note have the number itself.
     std::span<const std::string_view> words{}; ///< What a note holds instead of a number, such as "off" and "on".
-    bool isStepLength = false; ///< The value is a place in the list of StepLength, and a note has the number of steps.
-    bool canBeOff = false;     ///< `lowest` means Off, stored as "off"; `lowest + 1` to `highest` are numbers.
+    /// The value is a place in a list of times, and a note has the number of steps. It is the one of WobbleSteps, which
+    /// begins with the one of StepLength, where all others end.
+    bool isStepLength = false;
+    bool canBeOff = false; ///< `lowest` means Off, stored as "off"; `lowest + 1` to `highest` are numbers.
 
     /// What a note holds for this value, such as 1.5 for 15 tenths.
     ControlValue stored(int value) const;
@@ -99,7 +121,7 @@ struct EffectControl {
     std::optional<int> from(const ControlValue& stored) const;
 };
 
-inline constexpr std::size_t effectControlCount = 114;
+inline constexpr std::size_t effectControlCount = 135;
 
 /// The settings of each kind in the order that they have on screen.
 std::span<const EffectControl, effectControlCount> effectControls();

@@ -72,6 +72,8 @@ inline constexpr int moreMasterPlacesVersion = 26;
 inline constexpr int oldMasterPlaceCount = 4;
 /// Of a song in which an effect goes into another one. It came together with the Sidechain of a compressor.
 inline constexpr int effectGoalsVersion = 27;
+/// Of a song in which an effect goes to four tracks, or stands on Insert or on Send where it usually does not.
+inline constexpr int effectWaysVersion = 29;
 /// Of a song that also says which state a kept sound had, because the instrument has other settings by now.
 inline constexpr int soundStateVersion = 24;
 
@@ -81,7 +83,11 @@ inline constexpr FileKind songFile{".rib", "pattern-song", "song",
     std::max({groupEffectsVersion, tremoloVersion, soundStateVersion, ampVersion, fuzzVersion, filterGainVersion,
               louderTubeDriveVersion, eqTypesVersion, moreMasterPlacesVersion, sidechainVersion,
               effectGoalsVersion, automatedSidechainVersion, pumperSidechainVersion, pumperBassVersion, duckVersion,
-              pingPongVersion, tapeVersion, partsOfStepVersion, sweetSpotVersion, eqPartVersion, eqThresholdVersion}),
+              pingPongVersion, tapeVersion, partsOfStepVersion, sweetSpotVersion, automatedSweetSpotVersion,
+              effectWaysVersion,
+              gateRangeVersion, gateSidechainVersion, freezeVersion, shimmerVersion, filterSlopeVersion,
+              filterWobbleVersion, filterFollowVersion, crusherVersion, ampModelVersion, eqPartVersion,
+              eqThresholdVersion}),
     2, 3, 4, 7, 8, 10, 13, partsOfStepVersion, 2};
 inline constexpr FileKind soundFile{".bit", "pattern-sound", "sound", 8, 1, 2, 3, 4, 5, 6, 7, 8, 1};
 /// Of an effect preset. Its numbers are those of a song with this effect, so a new effect needs none of its own here.

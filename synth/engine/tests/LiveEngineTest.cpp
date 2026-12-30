@@ -701,6 +701,67 @@ TEST_CASE("how far a gate is open goes to the screen only while it is watched, a
     CHECK(rig.engine.takeGateOpenings() == OpeningOfPlaces{});
 }
 
+TEST_CASE("the screen gets where Wobble has the cutoff of a filter, and after a stop where the settings say")
+{
+    Editor editor;
+    REQUIRE(editor.apply(setSlot(0, {2, 0}, Note{})).ok());
+    const TrackFilter swinging{
+        .wobble = Wobble{50}, .shape = TrackFilter::Shape::square, .steps = WobbleSteps{2}}; // High for a step.
+    REQUIRE(editor.apply(setEffect(3, swinging)).ok());
+    REQUIRE(editor.apply(setSend(2, 3, Volume{100})).ok());
+    REQUIRE(editor.apply(setMasterEffect(1, TrackFilter{.cutoff = Cutoff{3000}})).ok());
+    Rig rig(editor);
+    rig.engine.play({0, 0});
+    rig.loudestOf(4800);
+    CHECK(rig.engine.cutoffsNow() == CutoffOfPlaces{}); // Nobody looks.
+
+    rig.engine.watchCutoffs(true);
+    const std::size_t before = allocationsOnThisThread();
+    rig.engine.process(rig.left.data(), rig.right.data(), 480);
+    const CutoffOfPlaces high = rig.engine.cutoffsNow();
+    CHECK(allocationsOnThisThread() == before);
+    CHECK(high[3] == doctest::Approx(4000).epsilon(0.001));
+    CHECK(high[effectPlaceCount + 1] == doctest::Approx(3000).epsilon(0.001));
+    CHECK(std::ranges::count(high, 0.0f) == allEffectPlaceCount - 2);
+    CHECK(rig.engine.cutoffsNow() == high); // Another picture, before any new sound.
+    rig.loudestOf(6000);
+    CHECK(rig.engine.cutoffsNow()[3] == doctest::Approx(250).epsilon(0.001));
+
+    rig.engine.stop();
+    for (int second = 0; second < 6; ++second)
+        rig.loudestOf(48000);
+    CHECK(rig.engine.cutoffsNow()[3] == doctest::Approx(1000).epsilon(0.001));
+
+    REQUIRE(editor.apply(switchEffectAt(3, false)).ok());
+    rig.engine.setSong(editor.snapshot());
+    rig.loudestOf(480);
+    CHECK(rig.engine.cutoffsNow()[3] == 0);
+}
+
+TEST_CASE("a key after a pause begins a new wave of Wobble, however long the pause was")
+{
+    Editor editor;
+    const TrackFilter swinging{.wobble = Wobble{100}, .sync = false, .speed = WobbleSpeed{40}}; // 2.5 s for a wave.
+    REQUIRE(editor.apply(setMasterEffect(0, swinging)).ok());
+    Rig rig(editor);
+    rig.engine.watchCutoffs(true);
+    const auto afterKey = [&] {
+        rig.engine.keyDown(0, Note{});
+        rig.loudestOf(24000);
+        const float cutoff = rig.engine.cutoffsNow()[effectPlaceCount];
+        rig.engine.keyUp(0);
+        return cutoff;
+    };
+    const float first = afterKey();
+    CHECK(first > 4000);
+    for (const int seconds : {3, 4}) {
+        CAPTURE(seconds);
+        for (int second = 0; second < seconds; ++second)
+            rig.loudestOf(48000);
+        CHECK(afterKey() == doctest::Approx(first).epsilon(0.001));
+    }
+}
+
 TEST_CASE("how loud the sound is that goes into a delay goes to the screen while watched, and ends with the notes")
 {
     Editor editor;

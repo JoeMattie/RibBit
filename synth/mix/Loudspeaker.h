@@ -9,13 +9,20 @@
 
 namespace iconsequence {
 
-/// What a large loudspeaker in a wooden box makes of a sound. The box rings a little at its lowest notes, the stiff
-/// paper cries between 2 and 4 kHz, and it is too heavy for anything much higher. It is a row of plain filters.
+/// What a loudspeaker in its box makes of a sound. Most boxes ring a little at their lowest notes, the stiff paper
+/// cries between 2 and 4 kHz, and it is too heavy for anything much higher. It is a row of plain filters.
 class Loudspeaker {
 public:
-    using Filters = std::array<EqCoefficients, 7>;
+    struct Part {
+        EqBand::Type type;
+        double hertz;
+        double decibels;
+        double q;
+    };
+    using Design = std::array<Part, 7>;
+    using Filters = std::array<EqCoefficients, std::tuple_size_v<Design>>;
 
-    static Filters filtersFor(double sampleRate);
+    static Filters filtersFor(const Design& design, double sampleRate);
 
     /// Changes the sounds where they are. There is one of them for each frame.
     void letThrough(std::span<Lanes> sounds, const Filters& filters);

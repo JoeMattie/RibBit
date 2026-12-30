@@ -1,22 +1,16 @@
 #include "synth/mix/Loudspeaker.h"
 
+#include <algorithm>
+
 namespace iconsequence {
 
-Loudspeaker::Filters Loudspeaker::filtersFor(double sampleRate)
+Loudspeaker::Filters Loudspeaker::filtersFor(const Design& design, double sampleRate)
 {
-    using Type = EqBand::Type;
-    const auto filter = [sampleRate](Type type, double hertz, double decibels, double q) {
-        return designFilter(type, hertz, decibels, q, sampleRate);
-    };
-    return {
-        filter(Type::highPass, 78, 0, 1.1),
-        filter(Type::bell, 115, 2.5, 1.2),
-        filter(Type::bell, 420, -4, 0.9),
-        filter(Type::bell, 2300, 4.5, 1),
-        filter(Type::bell, 3700, 2.5, 2.5),
-        filter(Type::lowPass, 4700, 0, 1),
-        filter(Type::lowPass, 5200, 0, 0.7),
-    };
+    Filters filters;
+    std::ranges::transform(design, filters.begin(), [sampleRate](const Part& part) {
+        return designFilter(part.type, part.hertz, part.decibels, part.q, sampleRate);
+    });
+    return filters;
 }
 
 /// The filter is the one of EqBandFilter, without anything that moves. It works with copies, so that the compiler takes

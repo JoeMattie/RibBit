@@ -564,6 +564,7 @@ TEST_CASE("all that automation can move in the mixer moves, also after an edit, 
     SUBCASE("with a gate") { second = Gate{}; }
     SUBCASE("with an amp") { second = Amp{}; }
     SUBCASE("with a fuzz") { second = Fuzz{}; }
+    SUBCASE("with a crusher") { second = Crusher{}; }
     PlayingMixer rig;
     REQUIRE(rig.workspace.change(setEffect(0, Delay{})));
     REQUIRE(rig.workspace.change(setEffect(1, second)));
@@ -589,9 +590,13 @@ TEST_CASE("all that automation can move in the mixer moves, also after an edit, 
         expected += settingsOf(effect);
     REQUIRE(std::ssize(all) == expected);
     // They are too many for one note.
-    const auto middle = std::next(all.begin(), std::ssize(all) / 2);
-    rig.putNote(2, ControlChanges(all.begin(), middle));
-    rig.putNote(2, ControlChanges(middle, all.end()), false, 1);
+    int track = 0;
+    for (auto from = all.begin(); from != all.end(); ++track) {
+        const auto count = std::min(static_cast<std::ptrdiff_t>(mostChangesInNote), std::distance(from, all.end()));
+        const auto to = std::next(from, count);
+        rig.putNote(2, ControlChanges(from, to), false, track);
+        from = to;
+    }
     rig.deliverChanges();
     rig.before = rig.app.editor.song();
     const auto asHeard = [&] {

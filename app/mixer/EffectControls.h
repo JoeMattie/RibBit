@@ -3,6 +3,7 @@
 #include "EffectSettings.h"
 #include "RackButton.h"
 #include "SliderBox.h"
+#include "pedals/ListScreen.h"
 #include "pedals/PedalButton.h"
 #include "pedals/PedalParts.h"
 #include "pedals/PedalSlider.h"
@@ -28,7 +29,7 @@ class EffectControls final : public juce::Component {
 public:
     // Screen readers say the title before the name of each setting.
     EffectControls(const EffectKind&, const juce::String& title);
-    void setNote(const juce::String&); // Instead of the one that the kind has.
+    void setNote(const juce::String&); // Stands under the rows, and a screen reader says it.
     ~EffectControls() override;
 
     void show(const Effect&); // Whatever stands in the place now.
@@ -55,8 +56,11 @@ private:
     juce::String add(SliderBox&, const char* explanation, size_t placeOnPedal);
     void add(const EffectSetting&, const juce::String& title, size_t placeOnPedal);
     void addChoiceOfBand();
+    void addOnlyModel();
     void add(const EffectButton&);
     void handOverKeyboard(const EffectRow&, int firstBox);
+    void light(int button, bool isOn);
+    void paintButtons(juce::Graphics&) const;
     bool isHere() const { return shown.index() == kind.usual.index(); }
     // Whether it is the one of its row that is shown.
     bool isInTurn(const EffectRow&, const EffectSetting&) const;
@@ -69,6 +73,7 @@ private:
     juce::String note;
     std::unique_ptr<SliderBox> choiceOfBand; // Null for an effect without bands.
     int band = 0;
+    std::unique_ptr<ListScreen> onlyModel; // Null for an effect without a screen for its models.
     // Both are in the order of the rows.
     juce::OwnedArray<SliderBox> sliders;
     juce::StringArray waysToChange; // For the tooltip of each slider.

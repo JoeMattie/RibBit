@@ -310,7 +310,7 @@ TEST_CASE("low tones stand at the left of the filter's screen, and high ones at 
     REQUIRE_FALSE(low.isEmpty());
     REQUIRE_FALSE(high.isEmpty());
     CHECK(low.getRight() < high.getX());
-    CHECK(low.getWidth() < 12); // A few of 244 pixels.
+    CHECK(low.getWidth() < 12); // A few of 220 pixels.
     CHECK(low.getY() < 12);     // Nearly at full scale.
 }
 

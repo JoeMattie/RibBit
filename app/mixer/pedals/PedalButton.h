@@ -5,7 +5,8 @@
 
 namespace iconsequence::mixer {
 
-// A button on a pedal with a word on it, such as Low, Band and High. A lit one has another colour.
+// A button on a pedal with a word or a sign on it, such as Low, Band and High. A lit one has another colour. Its
+// picture lies below it, where EffectControls draws it, because its front and its shadow reach out of the field.
 class PedalButton final : public RackButton {
 public:
     PedalButton(const juce::String& text, const juce::String& explanation, bool isOneOfSeveral,

@@ -28,15 +28,16 @@ struct EffectsRig : MixerRig {
 };
 
 const juce::StringArray settingNames{"Left", "Right", "Repeats", "High cut", "Tape", "Duck", "Volume"};
-const juce::StringArray reverbSettingNames{"Length", "Gap", "Low cut", "High cut", "Volume"};
+const juce::StringArray reverbSettingNames{"Length", "Gap", "Low cut", "High cut", "Shimmer", "Duck", "Volume"};
 const juce::StringArray compressorSettingNames{"Threshold", "Ratio", "Attack", "Release",
                                                "Gain",      "Mix",   "Sidechain"};
 const juce::StringArray tubeDriveSettingNames{"Drive", "Tone", "Volume"};
-const juce::StringArray ampSettingNames{"Gain", "Bass", "Mid", "Treble", "Volume"};
+const juce::StringArray ampSettingNames{"Gain", "Bass", "Mid", "Sweet spot", "Treble", "Volume"};
 const juce::StringArray fuzzSettingNames{"Drive", "Fuzz", "Tone", "Volume"};
+const juce::StringArray crusherSettingNames{"Bits", "Rate", "Jitter", "Tone", "Clean bass", "Volume"};
 const juce::StringArray pumperSettingNames{"Depth", "Attack", "Hold",      "Release",
                                            "Shape", "Shift",  "Sidechain", "Bass only"}; // Beside Speed.
-const juce::StringArray gateSettingNames{"Threshold", "Attack", "Hold", "Release"};
+const juce::StringArray gateSettingNames{"Threshold", "Attack", "Hold", "Release", "Range", "Sidechain"};
 const juce::StringArray tremoloSettingNames{"Speed", "Depth", "Shape", "Stereo"};
 
 juce::String textOf(mixer::SliderBox& box)
@@ -310,6 +311,8 @@ TEST_CASE("one notch of the wheel changes Gap in milliseconds by 5, and all else
         check(rig.setting(4, name, "Compressor"), 1);
     for (const auto& name : tubeDriveSettingNames)
         check(rig.setting(5, name, "Tube drive"), 1);
+    REQUIRE(rig.app.workspace.change(setEffect(5, Gate{.range = GateRange{12}}))); // With room above it.
+    rig.deliverChanges();
     for (const auto& name : gateSettingNames)
         check(rig.setting(6, name, "Gate"), 1);
     for (const auto& name : ampSettingNames)
@@ -322,6 +325,10 @@ TEST_CASE("one notch of the wheel changes Gap in milliseconds by 5, and all else
         for (const auto& name : tremoloSettingNames)
             check(shownOf(rig, 7, name, "Tremolo"), 1);
     }
+    REQUIRE(rig.app.workspace.change(setEffect(7, Crusher{})));
+    rig.deliverChanges();
+    for (const auto& name : crusherSettingNames)
+        check(rig.setting(8, name, "Crusher"), 1);
 }
 
 TEST_CASE("a box with a larger step for the wheel goes to the next multiple of it, and an arrow key still by 1")
@@ -446,7 +453,7 @@ TEST_CASE("a reverb from the list of the plus has its usual settings, and Undo t
     juce::StringArray texts;
     for (const auto& name : reverbSettingNames)
         texts.add(textOf(name == "Gap" ? gapOf(rig, 3) : rig.setting(3, name, "Reverb")));
-    CHECK(texts.joinIntoString(", ") == "1.8 s, 10 ms, 200 Hz, 6.3 kHz, 70%");
+    CHECK(texts.joinIntoString(", ") == "1.8 s, 10 ms, 200 Hz, 6.3 kHz, 0%, 0%, 70%");
 
     rig.app.workspace.undo();
     rig.deliverChanges();
@@ -470,6 +477,8 @@ TEST_CASE("each setting of a reverb changes only what it is called")
           Reverb{.gapSync = true, .gapSteps = ReverbGapSteps{ReverbGapSteps::highest}});
     CHECK(dragUp("Low cut") == Reverb{.lowCut = LowCut{LowCut::highest}});
     CHECK(dragUp("High cut") == Reverb{.highCut = HighCut{HighCut::highest}});
+    CHECK(dragUp("Shimmer") == Reverb{.shimmer = ShimmerAmount{ShimmerAmount::highest}});
+    CHECK(dragUp("Duck") == Reverb{.duck = DuckAmount{DuckAmount::highest}});
     CHECK(dragUp("Volume") == Reverb{.volume = Volume{Volume::highest}});
 }
 
@@ -550,6 +559,51 @@ TEST_CASE("a filter has a type, Cutoff and Resonance, and says what the amounts 
     CHECK_FALSE(rig.send(3, 1).getTooltip().contains(note));
     rig.press(rig.remove(5));
     CHECK_FALSE(rig.send(3, 5).getTooltip().contains(note));
+}
+
+TEST_CASE("the keys of a filter choose its slope and its wave, and Sync chooses which Speed counts")
+{
+    using Shape = TrackFilter::Shape;
+    EffectsRig rig;
+    rig.add("Filter", 5);
+    auto expected = std::get<TrackFilter>(rig.effect(5));
+    const auto key = [&](const juce::String& name) -> juce::Button& {
+        return test::find(*rig.panel, "FX 5 Filter " + name);
+    };
+    const auto pressAndCheck = [&](const juce::String& name) {
+        CAPTURE(name.toStdString());
+        rig.press(key(name));
+        CHECK(rig.effect(5) == Effect{expected});
+    };
+    const auto speed = [&]() -> mixer::SliderBox& { return shownOf(rig, 5, "Speed", "Filter"); };
+
+    CHECK_FALSE(key("24 dB").getToggleState());
+    expected.slope = TrackFilter::Slope::of24;
+    pressAndCheck("24 dB");
+    CHECK(key("24 dB").getToggleState());
+    CHECK(key("Low").getToggleState()); // It is no fourth type.
+    expected.slope = TrackFilter::Slope::of12;
+    pressAndCheck("24 dB");
+
+    CHECK(key("Sine wave").getToggleState());
+    for (const auto& [name, shape] : {std::pair{"Random wave", Shape::random},
+                                      {"Square wave", Shape::square},
+                                      {"Ramp wave", Shape::ramp},
+                                      {"Sine wave", Shape::sine}}) {
+        expected.shape = shape;
+        pressAndCheck(name);
+        for (const auto* each : {"Sine wave", "Ramp wave", "Square wave", "Random wave"})
+            CHECK(key(each).getToggleState() == (juce::String{each} == name));
+    }
+
+    CHECK(key("Speed sync").getToggleState());
+    CHECK(textOf(speed()) == "4 steps");
+    expected.sync = false;
+    pressAndCheck("Speed sync");
+    CHECK_FALSE(key("Speed sync").getToggleState());
+    CHECK(textOf(speed()) == "5 Hz");
+    FaderMouse{speed()}.turnWheel(1);
+    CHECK(textOf(speed()) == "5.1 Hz");
 }
 
 TEST_CASE("a compressor from the list of the plus has its usual settings, and Undo takes it out again")
@@ -689,13 +743,39 @@ TEST_CASE("an amp from the list of the plus has its usual settings, and Undo tak
         CHECK(rig.isShown(rig.setting(6, name, "Amp")));
         texts.add(textOf(rig.setting(6, name, "Amp")));
     }
-    CHECK(texts.joinIntoString(", ") == "50%, 50%, 50%, 50%, 0.0 dB");
+    CHECK(texts.joinIntoString(", ") == "50%, 50%, 50%, 525 Hz, 50%, 0.0 dB");
 
     rig.app.workspace.undo();
     rig.deliverChanges();
     CHECK(rig.effect(6) == Effect{NoEffect{}});
     CHECK(rig.plus(6).isVisible());
     CHECK_FALSE(rig.isShown(rig.setting(6, "Gain", "Amp")));
+}
+
+TEST_CASE("Sweet spot goes from 150 Hz to 4 kHz, and a hand and a double click find back to where it began")
+{
+    EffectsRig rig;
+    rig.add("Amp", 2);
+    auto& box = rig.setting(2, "Sweet spot", "Amp");
+    CHECK(box.getTooltip().contains("Which middle tones Mid makes louder or quieter."));
+    FaderMouse mouse{box};
+    const auto turn = [&](int notches) {
+        mouse.turnWheel(notches);
+        rig.deliverChanges();
+        return textOf(box);
+    };
+    CHECK(turn(1) == "580 Hz");
+    CHECK(turn(-1) == "525 Hz");
+    CHECK(rig.effect(2) == Effect{Amp{}});
+    CHECK(turn(-1) == "470 Hz");
+    CHECK(turn(1) == "525 Hz");
+    CHECK(turn(-100) == "150 Hz");
+    CHECK(rig.effect(2) == Effect{Amp{.sweetSpot = AmpSweetSpot{150}}});
+    CHECK(turn(100) == "4 kHz");
+    CHECK(rig.effect(2) == Effect{Amp{.sweetSpot = AmpSweetSpot{4000}}});
+    mouse.doubleClick();
+    rig.deliverChanges();
+    CHECK(rig.effect(2) == Effect{Amp{}});
 }
 
 TEST_CASE("each setting of an amp changes only what it is called, and one drag is one step to undo")
@@ -724,6 +804,9 @@ TEST_CASE("each setting of an amp changes only what it is called, and one drag i
     expected = before;
     expected.mid = AmpMid{100};
     check("Mid", "100%", expected);
+    expected = before;
+    expected.sweetSpot = AmpSweetSpot{4000};
+    check("Sweet spot", "4 kHz", expected);
     expected = before;
     expected.treble = AmpTreble{100};
     check("Treble", "100%", expected);
@@ -786,6 +869,148 @@ TEST_CASE("each setting of a fuzz changes only what it is called, and one drag i
     check("Volume", "+24.0 dB", expected);
 }
 
+TEST_CASE("a crusher from the list of the plus has its usual settings, and Undo takes it out again")
+{
+    EffectsRig rig;
+    const juce::String note{"Tracks go through this effect"};
+    rig.add("8-Bit Hero (Crusher)", 6);
+    CHECK(rig.effect(6) == Effect{Crusher{}});
+    CHECK_FALSE(rig.plus(6).isVisible());
+    CHECK(rig.onButton(6).getToggleState());
+    CHECK(rig.send(1, 6).isEnabled());
+    CHECK(rig.send(1, 6).getTooltip().contains(note));
+    juce::StringArray texts;
+    for (const auto& name : crusherSettingNames) {
+        CHECK(rig.isShown(rig.setting(6, name, "Crusher")));
+        texts.add(textOf(rig.setting(6, name, "Crusher")));
+    }
+    CHECK(texts.joinIntoString(", ") == "4, 8 kHz, 0%, 70%, Off, 0.0 dB");
+
+    rig.app.workspace.undo();
+    rig.deliverChanges();
+    CHECK(rig.effect(6) == Effect{NoEffect{}});
+    CHECK(rig.plus(6).isVisible());
+    CHECK_FALSE(rig.isShown(rig.setting(6, "Bits", "Crusher")));
+}
+
+TEST_CASE("each setting of a crusher changes only what it is called, and one drag is one step to undo")
+{
+    EffectsRig rig;
+    const Crusher before{.bits = CrusherBits{6},
+                         .rate = CrusherRate{11000},
+                         .jitter = CrusherJitter{20},
+                         .tone = CrusherTone{30},
+                         .cleanBass = CrusherBass{120},
+                         .volume = CrusherVolume{-5}};
+    REQUIRE(rig.app.workspace.change(setEffect(0, before)));
+    rig.deliverChanges();
+    const auto check = [&](const juce::String& name, float way, const juce::String& text, const Crusher& expected) {
+        CAPTURE(name);
+        CAPTURE(way);
+        auto& box = rig.setting(1, name, "Crusher");
+        FaderMouse{box}.drag(way);
+        rig.deliverChanges();
+        CHECK(rig.effect(1) == Effect{expected});
+        CHECK(textOf(box) == text);
+        rig.app.workspace.undo();
+        rig.deliverChanges();
+        CHECK(rig.effect(1) == Effect{before});
+    };
+    constexpr float up = -500, down = 500;
+    Crusher expected = before;
+    expected.bits = CrusherBits{16};
+    check("Bits", up, "16", expected);
+    expected.bits = CrusherBits{1};
+    check("Bits", down, "1", expected);
+    expected = before;
+    expected.rate = CrusherRate{48000};
+    check("Rate", up, "48 kHz", expected);
+    expected.rate = CrusherRate{1000};
+    check("Rate", down, "1 kHz", expected);
+    expected = before;
+    expected.jitter = CrusherJitter{100};
+    check("Jitter", up, "100%", expected);
+    expected = before;
+    expected.tone = CrusherTone{100};
+    check("Tone", up, "100%", expected);
+    expected = before;
+    expected.cleanBass = CrusherBass{500};
+    check("Clean bass", up, "500 Hz", expected);
+    expected.cleanBass = {};
+    check("Clean bass", down, "Off", expected);
+    expected = before;
+    expected.volume = CrusherVolume{48};
+    check("Volume", up, "+24.0 dB", expected);
+}
+
+TEST_CASE("Rate of a crusher goes through round values, and shows the one that sounds for a value between them")
+{
+    EffectsRig rig;
+    REQUIRE(rig.app.workspace.change(setEffect(1, Crusher{.rate = CrusherRate{10300}}))); // From another program.
+    rig.deliverChanges();
+    auto& rate = rig.setting(2, "Rate", "Crusher");
+    CHECK(textOf(rate) == "10.5 kHz");
+    CHECK(rig.effect(2) == Effect{Crusher{.rate = CrusherRate{10300}}});
+    struct Turn {
+        int notches;
+        const char* text;
+        int hertz;
+    };
+    FaderMouse mouse{rate};
+    for (const auto& [notches, text, hertz] :
+         {Turn{1, "11 kHz", 11000}, Turn{1, "12 kHz", 12000}, Turn{-3, "10 kHz", 10000}, Turn{-1, "9.5 kHz", 9500}}) {
+        mouse.turnWheel(notches);
+        rig.deliverChanges();
+        CHECK(textOf(rate) == text);
+        CHECK(rig.effect(2) == Effect{Crusher{.rate = CrusherRate{hertz}}});
+    }
+}
+
+TEST_CASE("Clean bass of a crusher goes from Off to its lowest, and shows a value between two steps as it is")
+{
+    EffectsRig rig;
+    REQUIRE(rig.app.workspace.change(setEffect(1, Crusher{})));
+    rig.deliverChanges();
+    auto& cleanBass = rig.setting(2, "Clean bass", "Crusher");
+    const auto isNow = [&](std::optional<CrusherBass> expected, const char* text) {
+        CHECK(rig.effect(2) == Effect{Crusher{.cleanBass = expected}});
+        CHECK(textOf(cleanBass) == text);
+    };
+    FaderMouse mouse{cleanBass};
+    mouse.turnWheel(1);
+    rig.deliverChanges();
+    isNow(CrusherBass{60}, "60 Hz");
+    mouse.turnWheel(-1);
+    rig.deliverChanges();
+    isNow({}, "Off");
+    REQUIRE(rig.app.workspace.change(setEffect(1, Crusher{.cleanBass = CrusherBass{123}}))); // From another program.
+    rig.deliverChanges();
+    isNow(CrusherBass{123}, "123 Hz");
+}
+
+TEST_CASE("a setting of a crusher is grey while it changes nothing, and has its amount when it counts again")
+{
+    EffectsRig rig;
+    struct Case {
+        int bits, hertz;
+        const char* grey;
+    };
+    for (const auto& [bits, hertz, grey] : {Case{16, 48000, "Jitter, Tone, Clean bass"}, Case{4, 48000, "Jitter"},
+                                            Case{16, 45000, ""}, Case{4, 8000, ""}}) {
+        CAPTURE(bits);
+        CAPTURE(hertz);
+        const Crusher crusher{.bits = CrusherBits{bits}, .rate = CrusherRate{hertz}, .jitter = CrusherJitter{40}};
+        REQUIRE(rig.app.workspace.change(setEffect(1, crusher)));
+        rig.deliverChanges();
+        juce::StringArray found;
+        for (const auto& name : crusherSettingNames)
+            if (!rig.setting(2, name, "Crusher").isEnabled())
+                found.add(name);
+        CHECK(found.joinIntoString(", ") == grey);
+        CHECK(textOf(rig.setting(2, "Jitter", "Crusher")) == "40%");
+    }
+}
+
 TEST_CASE("a gate from the list of the plus has its usual settings, and Undo takes it out again")
 {
     EffectsRig rig;
@@ -804,7 +1029,7 @@ TEST_CASE("a gate from the list of the plus has its usual settings, and Undo tak
         texts.add(textOf(rig.setting(6, name, "Gate")));
     }
     const auto minus = juce::String::charToString(0x2212);
-    CHECK(texts.joinIntoString(", ") == minus + "18 dB, 1 ms, 20 ms, 50 ms");
+    CHECK(texts.joinIntoString(", ") == minus + "18 dB, 1 ms, 20 ms, 50 ms, Full, Off");
     CHECK(rig.setting(6, "Hold", "Gate").getParentComponent()->getDescription() == note);
 
     rig.app.workspace.undo();
@@ -817,7 +1042,8 @@ TEST_CASE("a gate from the list of the plus has its usual settings, and Undo tak
 TEST_CASE("each setting of a gate changes only what it is called, and one drag is one step to undo")
 {
     EffectsRig rig;
-    const Gate before{GateThreshold{-30}, GateAttack{5}, GateHold{40}, GateRelease{300}};
+    const Gate before{
+        GateThreshold{-30}, GateAttack{5}, GateHold{40}, GateRelease{300}, GateRange{12}, Sidechain{3}};
     REQUIRE(rig.app.workspace.change(setEffect(0, before)));
     rig.deliverChanges();
     const auto check = [&](const juce::String& name, const juce::String& text, const Gate& expected) {
@@ -843,31 +1069,42 @@ TEST_CASE("each setting of a gate changes only what it is called, and one drag i
     expected = before;
     expected.release = GateRelease{2000};
     check("Release", "2000 ms", expected);
+    expected = before;
+    expected.range = GateRange{61};
+    check("Range", "Full", expected);
+    expected = before;
+    expected.sidechain = Sidechain{16};
+    check("Sidechain", "Track 16", expected);
 }
 
 TEST_CASE("a gate shows any time of a song exactly, and a double-click brings back the usual one")
 {
     EffectsRig rig;
-    const Gate between{.attack = GateAttack{11}, .hold = GateHold{123}, .release = GateRelease{1234}};
+    const Gate between{.attack = GateAttack{11},
+                       .hold = GateHold{123},
+                       .release = GateRelease{1234},
+                       .range = GateRange{60},
+                       .sidechain = Sidechain{2}};
     REQUIRE(rig.app.workspace.change(setEffect(0, between)));
     rig.deliverChanges();
     const auto texts = [&] {
         juce::StringArray all;
-        for (const char* name : {"Attack", "Hold", "Release"})
+        for (const char* name : {"Attack", "Hold", "Release", "Range", "Sidechain"})
             all.add(textOf(rig.setting(1, name, "Gate")));
         return all.joinIntoString(", ");
     };
-    CHECK(texts() == "11 ms, 123 ms, 1234 ms");
+    const auto rangeAndTrack = ", " + juce::String::charToString(0x2212) + "60 dB, Track 2";
+    CHECK(texts() == "11 ms, 123 ms, 1234 ms" + rangeAndTrack);
     CHECK(rig.effect(1) == Effect{between});
 
     CHECK(rig.setting(1, "Hold", "Gate").keyPressed(juce::KeyPress{juce::KeyPress::upKey}));
     rig.deliverChanges();
-    CHECK(texts() == "11 ms, 130 ms, 1234 ms");
-    for (const char* name : {"Attack", "Hold", "Release"})
+    CHECK(texts() == "11 ms, 130 ms, 1234 ms" + rangeAndTrack);
+    for (const char* name : {"Attack", "Hold", "Release", "Range", "Sidechain"})
         FaderMouse{rig.setting(1, name, "Gate")}.doubleClick();
     rig.deliverChanges();
     CHECK(rig.effect(1) == Effect{Gate{}});
-    CHECK(texts() == "1 ms, 20 ms, 50 ms");
+    CHECK(texts() == "1 ms, 20 ms, 50 ms, Full, Off");
 }
 
 TEST_CASE("Attack and Release show any time of a song exactly, and a double-click brings back the usual one")
@@ -1101,10 +1338,11 @@ TEST_CASE("an effect that comes back while the list is open is not written over"
 
 TEST_CASE("every setting shows again what it has set")
 {
-    const std::vector<Effect> effects{Delay{},      Reverb{},    Reverb{.gapSync = true}, TrackFilter{},
-                                      Compressor{}, TubeDrive{}, Amp{},                   Fuzz{},
-                                      Pumper{},     Pumper{.sync = false},                Gate{},
-                                      Tremolo{},    Tremolo{.sync = false},               Maximizer{}};
+    const std::vector<Effect> effects{
+        Delay{},      Reverb{},    Reverb{.gapSync = true}, TrackFilter{}, TrackFilter{.sync = false},
+        Compressor{}, TubeDrive{}, Amp{},                   Fuzz{},        Crusher{},
+        Pumper{},     Pumper{.sync = false},                Gate{},        Tremolo{},
+        Tremolo{.sync = false},                             Maximizer{}};
     for (const auto& effect : effects) {
         const auto* kind = mixer::kindOf(effect);
         REQUIRE(kind != nullptr);
@@ -1268,7 +1506,7 @@ TEST_CASE("every box lies in its part of the mixer, and none covers another")
         for (std::size_t one = 0; one < places.size(); ++one) {
             CAPTURE(places[one].toString());
             CHECK(part.getLocalBounds().contains(places[one]));
-            CHECK(places[one].getHeight() >= 19); // The rows of the fuzz are the lowest.
+            CHECK(places[one].getHeight() >= 17); // The small wave keys of the filter are the lowest.
             for (std::size_t other = one + 1; other < places.size(); ++other)
                 CHECK_FALSE(places[one].intersects(places[other]));
         }
@@ -1279,8 +1517,9 @@ TEST_CASE("every box lies in its part of the mixer, and none covers another")
     // columns lead to their racks.
     constexpr int inTracks = trackCount * (effectPlaceCount + 4), inGroups = rowCount * (groupPlaceCount + 4);
     CHECK(check(rig.board()) == inTracks + inGroups + 2 + masterPlaceCount + effectPlaceCount + rowCount + 2);
-    // A delay with Ping-pong and a glass, a reverb with Sync and a glass, a fuzz, a tremolo with Sync, a filter with
-    // three types and a glass, a tube drive, a gate, and a compressor with its glass and Edit. Each has On and Remove.
+    // A delay with Ping-pong and a glass, a reverb with Sync, Freeze and a glass, a fuzz, a tremolo with Sync, a filter
+    // with three types, 24 dB, Wobble, Follow and a glass, a tube drive, a gate, and a compressor with its glass and
+    // Edit. Each has On and Remove.
     auto& allOnShelf = *test::find<mixer::EffectCard>(*rig.panel, "FX 1").getParentComponent();
-    CHECK(check(allOnShelf) == 11 + 9 + 6 + 7 + 9 + 5 + 6 + 11);
+    CHECK(check(allOnShelf) == 11 + 12 + 6 + 7 + 19 + 5 + 8 + 11);
 }

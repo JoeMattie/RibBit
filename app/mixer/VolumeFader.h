@@ -1,5 +1,6 @@
 #pragma once
 
+#include "CutoutDeck.h"
 #include "LevelBlocks.h"
 #include "VolumeSlider.h"
 
@@ -8,19 +9,33 @@
 namespace iconsequence::mixer {
 
 // A fader for a volume, so its middle is 25%. It is a white line across a level meter, which shows how loud it is at
-// the moment, on the scale of the fader. It stands upright, or lies on its side with silence at the left.
+// the moment, on the scale of the fader. It stands upright (flat, or recessed in a 3D cutout hole on the mixer deck),
+// or lies on its side with silence at the left.
 //
 // It moves by as much as the finger or the mouse does, wherever that began. A tap alone changes nothing, so the
 // volume never jumps by accident.
 class VolumeFader : public VolumeSlider {
 public:
-    explicit VolumeFader(Volume usual, SliderStyle = LinearVertical); // Or LinearHorizontal.
+    enum class Appearance { flat, darkDeck, lightDeck };
+
+    explicit VolumeFader(Volume usual, SliderStyle = LinearVertical, Appearance = Appearance::flat);
+
+    void setAppearance(Appearance);
+    Appearance appearance() const { return lookStyle; }
+    bool isRecessed() const { return lookStyle != Appearance::flat && !isHorizontal(); }
+
+    // Milled cutout hole bounds in local coordinates (when recessed).
+    juce::Rectangle<float> holeBounds() const;
 
     // The distance between the lowest and the highest position.
     float travel() const { return upright().getHeight() - spaceForLine; }
 
     void showLevel(float) override;
     float level() const { return shownLevel; }
+
+    // Called when a recessed fader's lit bar count changes, with the changed vertical range in local coordinates,
+    // so the board can update the outer rim glow spill.
+    std::function<void(juce::Rectangle<int>)> onRimGlowChanged;
 
     juce::String getTooltip() override;
 
@@ -41,8 +56,9 @@ private:
     void drawMarks(juce::Graphics&) const;
     void drawLine(juce::Graphics&) const;
 
+    Appearance lookStyle = Appearance::flat;
     float shownLevel = 0;
-    std::optional<LevelBlocks> blocks; // As they were drawn last.
+    std::optional<LevelBlocks> blocks; // As they were drawn last (flat mode).
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(VolumeFader)
 };

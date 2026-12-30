@@ -9,8 +9,10 @@
 
 #include <algorithm>
 #include <cmath>
+#include <complex>
 #include <cstdint>
 #include <memory>
+#include <numbers>
 #include <set>
 #include <span>
 #include <utility>
@@ -88,6 +90,21 @@ std::vector<float> playedLeft(const Song& song, double sampleRate, int frames)
     player.render(PlayableSong(std::make_shared<const Song>(song)), {left, right});
     left.erase(left.begin(), left.begin() + player.delayFrames(song));
     return left;
+}
+
+/// How loud this tone is while the note of heldNoteSong() is held.
+double levelOf(std::span<const float> sound, double hertz, double sampleRate)
+{
+    const auto framesIn = [&](double seconds) { return static_cast<std::size_t>(seconds * sampleRate); };
+    const auto middle = sound.subspan(framesIn(0.1), framesIn(0.3));
+    std::complex<double> sum;
+    for (std::size_t frame = 0; frame < middle.size(); ++frame) {
+        const double turns = (static_cast<double>(frame) + 0.5) / static_cast<double>(middle.size());
+        const double share = 1 - std::cos(2 * std::numbers::pi * turns); // So the ends of the part make no tones.
+        sum += share * middle[frame]
+            * std::polar(1.0, -2 * std::numbers::pi * hertz * static_cast<double>(frame) / sampleRate);
+    }
+    return 2 * std::abs(sum) / static_cast<double>(middle.size());
 }
 
 void checkEndMatchesPlayback(const Song& song, double sampleRate)
@@ -344,6 +361,57 @@ TEST_CASE("a render has every sample of playback through a pumper or a tremolo, 
     CHECK(sound != dry);
 }
 
+TEST_CASE("a render has every sample of playback through a filter with Wobble or Follow")
+{
+    Song song = heldNoteSong(1000);
+    song.shuffle = Shuffle{40};
+    TrackFilter filter{.wobble = Wobble{80}, .shape = TrackFilter::Shape::random, .steps = WobbleSteps{1}};
+    song.effects.fill(NoEffect{});
+    song.tracks[0].sends[0] = Volume{100};
+    SUBCASE("in the rack") { song.effects[0] = filter; }
+    SUBCASE("on Master, without Sync")
+    {
+        filter.sync = false;
+        song.masterEffects[0] = filter;
+    }
+    SUBCASE("in the rack, with Follow") { song.effects[0] = TrackFilter{.follow = Follow{100}}; }
+    checkEndMatchesPlayback(song, 48000);
+}
+
+TEST_CASE("a position that is exported alone has the part of a long sweep that it has in the song")
+{
+    Song song = songWithFourPatterns();
+    song.instruments[0].controls = {{"waveform", std::string("square")}, {"sustain", 100.0}};
+    song.order = inFirstRow({patternWithNumber(0), patternWithNumber(1), patternWithNumber(2)});
+    slotIn(song, 2, {0, 0}) = Note{};
+    song.effects.fill(NoEffect{});
+    song.effects[0] =
+        TrackFilter{.wobble = Wobble{100}, .shape = TrackFilter::Shape::ramp, .steps = WobbleSteps{128}};
+    song.tracks[0].sends[0] = Volume{100};
+    const auto soundOf = [&](std::optional<PositionRange> positions) {
+        std::vector<float> left;
+        const Status status = renderSong(song,
+            {.sampleRate = 48000, .longestTailSeconds = 0, .positions = positions}, [&](StereoBlock block) -> Status {
+                left.insert(left.end(), block.left.begin(), block.left.end());
+                return Done{};
+            });
+        REQUIRE(status.ok());
+        return left;
+    };
+    const std::vector<float> whole = soundOf({});
+    const std::vector<float> alone = soundOf(PositionRange{2, 2});
+    constexpr std::size_t length = stepCount * 6000;
+    REQUIRE(whole.size() == 3 * length);
+    REQUIRE(alone.size() == length);
+    float loudest = 0, difference = 0;
+    for (std::size_t frame = 0; frame < length; ++frame) {
+        loudest = std::max(loudest, std::abs(alone[frame]));
+        difference = std::max(difference, std::abs(alone[frame] - whole[2 * length + frame]));
+    }
+    CHECK(loudest > 0.01f);
+    CHECK(difference < 0.001f * loudest);
+}
+
 TEST_CASE("a render has every sample of playback through a gate, and does not wait until that is shut")
 {
     const Song dry = shortNoteInLastBlock();
@@ -481,6 +549,46 @@ TEST_CASE("a render waits a moment for a fuzz, and has every sample of playback"
     const auto sound = renderedLeft(song, 48000);
     CHECK(sound != renderedLeft(dry, 48000));
     CHECK(sound.size() < renderedLeft(dry, 48000).size() + 24000);
+}
+
+TEST_CASE("a render has every sample of playback through a crusher, and waits only a moment for it")
+{
+    const Song dry = shortNoteInLastBlock();
+    Song song = dry;
+    constexpr Crusher rough{.bits = CrusherBits{1}, .rate = CrusherRate{2000}, .jitter = CrusherJitter{60},
+        .cleanBass = CrusherBass{80}};
+    SUBCASE("in the rack")
+    {
+        song.effects[0] = rough;
+        song.tracks[0].sends[0] = Volume{100};
+    }
+    SUBCASE("on Master") { song.masterEffects[0] = rough; }
+    for (const double sampleRate : {44100.0, 48000.0}) {
+        CAPTURE(sampleRate);
+        checkEndMatchesPlayback(song, sampleRate);
+        const auto sound = renderedLeft(song, sampleRate);
+        CHECK(sound != renderedLeft(dry, sampleRate));
+        CHECK(sound.size() < renderedLeft(dry, sampleRate).size() + 24000);
+    }
+}
+
+TEST_CASE("a crusher takes as many samples a second in a file of any sample rate")
+{
+    constexpr double rate = 3000;
+    const double note = 440 * std::pow(2, (Note{}.pitch.value() - 69) / 12.0);
+    Song song = heldNoteSong(10);
+    song.instruments[0].controls["waveform"] = std::string("sine");
+    song.effects[0] = Crusher{.bits = CrusherBits{16}, .rate = CrusherRate{3000}, .tone = CrusherTone{100}};
+    song.tracks[0].sends[0] = Volume{100};
+    for (const double sampleRate : {44100.0, 48000.0}) {
+        CAPTURE(sampleRate);
+        const auto sound = renderedLeft(song, sampleRate);
+        const double level = levelOf(sound, note, sampleRate);
+        REQUIRE(level > 0.01);
+        // The tones that a sound gets when each of its samples stays until the next one.
+        for (const double hertz : {rate - note, rate + note})
+            CHECK(levelOf(sound, hertz, sampleRate) / level == doctest::Approx(note / hertz).epsilon(0.1));
+    }
 }
 
 TEST_CASE("echoes that ring for longer than the longest tail are faded out there")

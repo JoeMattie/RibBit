@@ -26,6 +26,15 @@ std::array<float, allEffectPlaceCount> WatchedPlaces::take()
     return result;
 }
 
+std::array<float, allEffectPlaceCount> WatchedPlaces::look() const
+{
+    std::array<float, allEffectPlaceCount> result{};
+    if (areWatched())
+        std::ranges::transform(places, result.begin(),
+            [](const Place& place) { return place.last.load(std::memory_order_relaxed); });
+    return result;
+}
+
 void WatchedPlaces::show(std::size_t place, float mostOfBlock, float lastOfBlock)
 {
     Place& shown = places[place];

@@ -41,7 +41,8 @@ bool soundTheSame(const Song& one, const Song& other)
 {
     const auto parts = [](const Song& song) {
         return std::tie(song.tempo, song.shuffle, song.tracks, song.trackGroups, song.effects, song.effectGoals,
-            song.masterEffects, song.masterVolume, song.instruments, song.patterns, song.trackLock);
+            song.effectsTurnedAround, song.masterEffects, song.masterVolume, song.instruments, song.patterns,
+            song.trackLock);
     };
     const auto haveSamePatterns = [](const Column& first, const Column& second) {
         return first.patterns == second.patterns && first.identity == second.identity;

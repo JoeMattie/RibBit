@@ -37,6 +37,8 @@ constexpr Amp cranked{.gain = AmpGain{80}};
 constexpr Fuzz torn{.drive = FuzzDrive{80}, .fuzz = FuzzAmount{60}};
 constexpr Gate atHalf{.threshold = GateThreshold{-6}, .hold = GateHold{GateHold::lowest}}; ///< Opens over about 0.4.
 constexpr Tremolo swaying{.steps = TremoloSteps{1}, .depth = TremoloDepth{100}, .shape = TremoloShape{100}};
+constexpr Crusher rough{.bits = CrusherBits{2}, .rate = CrusherRate{3000}};
+constexpr Crusher smallSteps{.bits = CrusherBits{8}, .rate = CrusherRate{8000}}; ///< With large ones, each is an edge.
 constexpr Maximizer calm{.loudness = MaximizerLoudness{0}}; ///< Lets everything here pass as it is, but late.
 constexpr Maximizer raised{.loudness = MaximizerLoudness{24}};
 constexpr int late = 144; ///< Each Maximizer, and 3 ms.
@@ -235,6 +237,15 @@ TEST_CASE("the whole sound goes through an amp, by the level that the chain has 
     CHECK((Chain({cranked}).play(sound) == amped));
     CHECK((Chain({onlyHigh, cranked}).play(sound)
            == through(AmpEffect(sampleRate, zeroDecibels), cranked, filtered(sound))));
+}
+
+TEST_CASE("a crusher makes the whole sound rough, by the level that the chain has for 0 dB")
+{
+    const Sound sound = tone(step);
+    const Sound crushed = through(CrusherEffect(sampleRate, zeroDecibels), rough, sound);
+    REQUIRE((crushed != through(CrusherEffect(sampleRate, zeroDecibels / 2), rough, sound)));
+    CHECK((Chain({rough}).play(sound) == crushed));
+    CHECK((Chain({rough, onlyHigh}).play(sound) == filtered(crushed)));
 }
 
 TEST_CASE("a gate opens and shuts for the whole sound, by the level that the chain has for 0 dB")
@@ -557,6 +568,7 @@ TEST_CASE("blocks of any size give the same sound")
     SUBCASE("with a fuzz") { first = torn; }
     SUBCASE("with a gate") { first = atHalf; }
     SUBCASE("with a tremolo") { first = swaying; }
+    SUBCASE("with a crusher") { first = rough; }
     const Sound whole = playWith(longestBlock);
     for (const int blockFrames : {1, 37, 100})
         CHECK((playWith(blockFrames) == whole));
@@ -600,6 +612,8 @@ TEST_CASE("nothing jumps when an effect comes, goes, is switched over or makes w
                                   Gate{.threshold = GateThreshold{0}}, // Nothing here opens it.
                                   swaying,
                                   switchedOff(swaying),
+                                  smallSteps,
+                                  switchedOff(smallSteps),
                                   calm,
                                   raised,
                                   switchedOff(raised)};
@@ -776,6 +790,10 @@ TEST_CASE("an end goes into what needs the whole sound together with the sound t
     {
         checkEndGoesInWithTheRest(torn);
     }
+    SUBCASE("a crusher") // Its steps depend on the whole sound.
+    {
+        checkEndGoesInWithTheRest(rough);
+    }
     SUBCASE("a gate") // The rest is too quiet to hold it open alone, so it would begin to shut too early.
     {
         checkEndGoesInWithTheRest(atHalf);
@@ -877,7 +895,7 @@ TEST_CASE("each maximizer brings the sound 3 ms later, also while it is off")
     }
 }
 
-TEST_CASE("a compressor hears its Sidechain as late as the sound comes to it from the places before")
+TEST_CASE("a compressor or a gate hears its Sidechain as late as the sound comes to it from the places before")
 {
     // How many frames after the kick the compressor in the last place begins to take anything away.
     const auto framesUntilDip = [](MasterPlaces effects) {
@@ -904,12 +922,35 @@ TEST_CASE("a compressor hears its Sidechain as late as the sound comes to it fro
         }
         return -1;
     };
+    // And how many after it a gate there begins to open.
+    const auto framesUntilOpen = [](MasterPlaces effects) {
+        constexpr int longestWait = 1000;
+        constexpr int kick = 3000; // By then, the first sound is long through the places before.
+        effects.back() = Gate{.sidechain = Sidechain{1}};
+        EffectChain chain{sampleRate, longestBlock, zeroDecibels};
+        chain.makeRoomFor(effects);
+        Sound levels = steady(longestWait + kick, 0);
+        levels.resize(2 * levels.size(), 1);
+        for (int frame = 0; frame < kick + longestWait; ++frame) {
+            float left = 0.1f;
+            float right = 0.1f;
+            Sidechains sidechains;
+            sidechains.levels.front() = std::span(levels).first(static_cast<std::size_t>(longestWait + frame + 1));
+            chain.letThrough({{&left, 1}, {&right, 1}}, chainOf(effects), step, std::nullopt, {}, sidechains);
+            if (left != 0)
+                return frame - kick;
+        }
+        return -1;
+    };
+    CHECK(framesUntilOpen({}) == 0);
+    CHECK(framesUntilOpen({calm}) == late);
     CHECK(framesUntilDip({}) == 0);
     CHECK(framesUntilDip({calm}) == late);
     CHECK(framesUntilDip({switchedOff(calm), NoEffect{}, raised}) == 2 * late);
     CHECK(framesUntilDip({dirty}) == 3);
     CHECK(framesUntilDip({calm, torn}) == late + 3);
-    CHECK(framesUntilDip({switchedOff(dirty), switchedOff(torn), onlyHigh}) == 0);
+    CHECK(framesUntilDip({calm, rough}) == late + 4);
+    CHECK(framesUntilDip({switchedOff(dirty), switchedOff(torn), switchedOff(rough), onlyHigh}) == 0);
 }
 
 TEST_CASE("a maximizer makes the sound louder up to its Ceiling, and Off lets it through as it is")

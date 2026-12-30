@@ -17,4 +17,16 @@ constexpr std::string_view nameInFile(TrackFilter::Type type)
     return {};
 }
 
+/// The same for the shape of Wobble. These are the names that a sound has for its LFO.
+constexpr std::string_view nameInFile(TrackFilter::Shape shape)
+{
+    switch (shape) {
+    case TrackFilter::Shape::sine: return "sine";
+    case TrackFilter::Shape::ramp: return "ramp";
+    case TrackFilter::Shape::square: return "square";
+    case TrackFilter::Shape::random: return "random";
+    }
+    return {};
+}
+
 } // namespace iconsequence

@@ -18,8 +18,10 @@ set(tests
     tests/AutomationOfEffectsTest.cpp
     tests/AutomationTest.cpp
     tests/CommandOrderTest.cpp
+    tests/CrusherTest.cpp
     tests/EffectsTest.cpp
     tests/EqSoloTest.cpp
+    tests/FreezeTest.cpp
     tests/GateTest.cpp
     tests/GroupEffectsInSongTest.cpp
     tests/HalfSpeedTest.cpp
