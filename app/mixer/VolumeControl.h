@@ -26,6 +26,7 @@ public:
     // The label is short, for the eye. The name is for screen readers and tooltips.
     VolumeControl(const juce::String& label, const juce::String& name, Volume usual,
                   VolumeFader::Appearance = VolumeFader::Appearance::darkDeck);
+    ~VolumeControl() override;
 
     void show(Volume);
 
@@ -70,9 +71,6 @@ public:
     void paint(juce::Graphics&) override;
     void paintOverChildren(juce::Graphics&) override;
     void resized() override;
-    void mouseDown(const juce::MouseEvent&) override;
-    void mouseDrag(const juce::MouseEvent&) override;
-    void mouseUp(const juce::MouseEvent&) override;
     void mouseWheelMove(const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
 
     // So that all tracks, each four of them together and the master stand side by side. The strip of a track is a little
@@ -95,6 +93,21 @@ protected:
     TypedNumber number;
 
 private:
+    // Forwards vertical drags on the digits to the fader without registering VolumeControl itself as a MouseListener
+    // of its own child (which would double-deliver bubbling events such as mouseWheelMove).
+    class NumberDrag final : public juce::MouseListener {
+    public:
+        explicit NumberDrag(VolumeControl& ownerToUse) : owner(ownerToUse) {}
+
+        void mouseDown(const juce::MouseEvent&) override;
+        void mouseDrag(const juce::MouseEvent&) override;
+        void mouseUp(const juce::MouseEvent&) override;
+
+    private:
+        VolumeControl& owner;
+        std::optional<juce::MouseInputSource> dragSource; // The hand dragging on the digits, until its release.
+    };
+
     juce::Rectangle<int> numberBoxBounds() const;
     void editNumber();
     void useTypedNumber();
@@ -106,7 +119,7 @@ private:
     juce::String tooltipOfNumber; // While no note changes this.
     bool isInputOutdated = false; // It was meant for another amount, another note or another song.
     bool hasTyped = false;        // Or else the field still holds the amount that was there when it opened.
-    std::optional<juce::MouseInputSource> numberDragSource; // The hand dragging on the digits, until its release.
+    NumberDrag numberDrag{*this};
 
     HeardControls::Token handOnNumber;
 
