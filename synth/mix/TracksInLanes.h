@@ -209,6 +209,8 @@ private:
         [[maybe_unused]] Lanes loudest{};
         if constexpr (saysHowLoud)
             lanes.loudest = stretch.loudest != nullptr ? &loudest : nullptr;
+        if constexpr (requires(Row& r, std::size_t index) { r.setRow(index); })
+            rows[row].setRow(row);
         rows[row].letThrough(lanes, std::span(stretch.knobs).first(stretch.frames), allRates);
         for (std::size_t n = 0; n < tracksInRow; ++n) {
             if constexpr (saysHowLoud)

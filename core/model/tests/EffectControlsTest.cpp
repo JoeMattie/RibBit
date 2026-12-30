@@ -122,6 +122,13 @@ TEST_CASE("a note holds the number itself, as the song file does, and a word for
     CHECK(called("distortion", "scoop").stored(-45) == ControlValue(-45.0));
     CHECK(called("distortion", "sweet_spot").stored(525) == ControlValue(525.0));
     CHECK(called("distortion", "volume").stored(-7) == ControlValue(-3.5));
+    CHECK(called("distortion", "magic").stored(75) == ControlValue(75.0));
+    CHECK(called("distortion", "ball").stored(0) == ControlValue(std::string("roll")));
+    CHECK(called("distortion", "ball").stored(1) == ControlValue(std::string("shoot")));
+    CHECK(called("distortion", "ball").from(ControlValue(std::string("shoot"))) == 1);
+    CHECK(called("distortion", "sync").stored(1) == ControlValue(std::string("on")));
+    CHECK(called("distortion", "speed_steps").stored(DistortionSteps{4}.place()) == ControlValue(4.0));
+    CHECK(called("distortion", "speed_hz").stored(25) == ControlValue(2.5));
     for (const auto& [model, word] : std::vector<std::pair<Amp::Model, std::string>>{
              {Amp::Model::britishCrunch, "british_crunch"}, {Amp::Model::acoustic, "acoustic"},
              {Amp::Model::metal, "metal"}, {Amp::Model::bass, "bass"}, {Amp::Model::tinyRadio, "tiny_radio"},

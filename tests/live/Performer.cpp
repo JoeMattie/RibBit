@@ -100,7 +100,12 @@ Effect randomEffect(std::mt19937& dice)
         return Distortion{DistortionGain{pick(dice, 0, 100)}, DistortionBass{pick(dice, 0, 100)},
             DistortionTreble{pick(dice, 0, 100)}, DistortionScoop{pick(dice, -100, 100)},
             DistortionSweetSpot{pick(dice, DistortionSweetSpot::lowest, DistortionSweetSpot::highest)},
-            DistortionVolume{pick(dice, DistortionVolume::lowest, DistortionVolume::highest)}};
+            DistortionVolume{pick(dice, DistortionVolume::lowest, DistortionVolume::highest)},
+            DistortionMagic{pick(dice, 0, 100)},
+            pick(dice, 0, 1) == 0 ? Distortion::Ball::roll : Distortion::Ball::shoot,
+            pick(dice, 0, 1) == 1,
+            DistortionSteps::at(pick(dice, 0, DistortionSteps::count - 1)),
+            DistortionSpeed{pick(dice, DistortionSpeed::lowest, DistortionSpeed::highest)}};
     if (pick(dice, 0, 3) == 0) {
         Eq eq;
         for (EqBand& band : eq.bands)

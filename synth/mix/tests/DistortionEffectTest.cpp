@@ -28,17 +28,27 @@ struct Settings {
     HeardValue scoop{0};
     HeardValue sweetSpot{525};
     HeardValue volume{0};
+    HeardValue magic{0};
+    Distortion::Ball ball = Distortion::Ball::roll;
+    bool sync = true;
+    DistortionSteps steps{4};
+    HeardValue speed{1};
 
     operator HeardDistortion() const
     {
-        return {.gain = gain, .bass = bass, .treble = treble, .scoop = scoop, .sweetSpot = sweetSpot, .volume = volume};
+        return {.gain = gain,
+            .bass = bass,
+            .treble = treble,
+            .scoop = scoop,
+            .sweetSpot = sweetSpot,
+            .volume = volume,
+            .magic = magic,
+            .ball = ball,
+            .sync = sync,
+            .steps = steps,
+            .speed = speed};
     }
 };
-
-void run(DistortionEffect& effect, Tracks& tracks, const Settings& settings, const Amounts& amounts)
-{
-    run(effect, tracks, [&](int) { effect.follow(settings, amounts); });
-}
 
 Sound afterwards(const Sound& sound, const Settings& settings, float amount = all, double rate = usualRate)
 {
@@ -54,6 +64,17 @@ double rmsOf(std::span<const float> sound)
     for (const float s : sound)
         sum += static_cast<double>(s) * s;
     return std::sqrt(sum / static_cast<double>(std::max<std::size_t>(1, sound.size())));
+}
+
+double rmsDiff(std::span<const float> a, std::span<const float> b)
+{
+    REQUIRE(a.size() == b.size());
+    double sum = 0;
+    for (std::size_t i = 0; i < a.size(); ++i) {
+        const double d = static_cast<double>(a[i]) - static_cast<double>(b[i]);
+        sum += d * d;
+    }
+    return std::sqrt(sum / static_cast<double>(std::max<std::size_t>(1, a.size())));
 }
 
 /// Share of signal energy at the 3rd harmonic and above (for a pure sine at `fundamentalHz`).
@@ -72,13 +93,59 @@ double harmonicShare(std::span<const float> sound, double fundamentalHz, double 
     return total > 1e-12 ? std::max(0.0, (total - fundEnergy) / total) : 0.0;
 }
 
+Sound runWithTrigger(const Sound& sound,
+    const Settings& settings,
+    std::uint8_t velocity,
+    int framesLate,
+    int blockSize,
+    std::uint32_t* hitsOut = nullptr)
+{
+    DistortionEffect effect(usualRate);
+    Tracks tracks(static_cast<int>(sound.size()));
+    tracks.put(0, sound);
+    const Amounts amounts = allTracks(all);
+    const int total = static_cast<int>(sound.size());
+    for (int pos = 0; pos < total; pos += blockSize) {
+        const int count = std::min(blockSize, total - pos);
+        effect.follow(settings, amounts, usualRate / 8.0);
+        Sidechains sc;
+        sc.framesLate = framesLate;
+        if (pos == 0 && velocity > 0)
+            sc.notes.velocity[0] = velocity;
+        effect.letThrough(tracks.part(pos, count), std::nullopt, sc);
+    }
+    if (hitsOut != nullptr)
+        *hitsOut = effect.bumperHits(0);
+    return Sound(tracks.left(0).begin(), tracks.left(0).end());
+}
+
 } // namespace
 
-TEST_CASE("distortion hears its sliders as the song has them, and volume in whole decibels")
+TEST_CASE("distortion hears its sliders as the song has them, and volume and speed in their units")
 {
-    const Distortion d{.gain{75}, .bass{60}, .treble{40}, .scoop{-35}, .sweetSpot{1200}, .volume{-7}, .isOn = false};
-    const HeardDistortion heard{
-        .gain = {75}, .bass = {60}, .treble = {40}, .scoop = {-35}, .sweetSpot = {1200}, .volume = {-3.5f},
+    const Distortion d{.gain{75},
+        .bass{60},
+        .treble{40},
+        .scoop{-35},
+        .sweetSpot{1200},
+        .volume{-7},
+        .magic{80},
+        .ball = Distortion::Ball::shoot,
+        .sync = false,
+        .steps{4},
+        .speed{25},
+        .isOn = false};
+    const HeardDistortion heard{.gain = {75},
+        .bass = {60},
+        .treble = {40},
+        .scoop = {-35},
+        .sweetSpot = {1200},
+        .volume = {-3.5f},
+        .magic = {80},
+        .ball = Distortion::Ball::shoot,
+        .sync = false,
+        .steps{4},
+        .speed = {2.5f},
         .isOn = false};
     CHECK(asHeard(d) == heard);
     CHECK(asHeard(Distortion{}) == HeardDistortion(Settings{}));
@@ -95,10 +162,18 @@ TEST_CASE("a track that does not go through distortion keeps its exact samples, 
     Amounts amounts = allTracks(all);
     amounts[7] = {0};
 
-    const Settings settings{.gain = {80}, .scoop = {40}};
-    const std::function<void(int)> follow = [&](int) { effect.follow(settings, amounts); };
+    const Settings settings{.gain = {80}, .scoop = {40}, .magic = {80}, .ball = Distortion::Ball::shoot, .sync = false,
+        .speed = {2.0f}};
     const std::size_t before = allocationsOnThisThread();
-    run(effect, tracks, follow);
+    const int total = static_cast<int>(sound.size());
+    for (int pos = 0; pos < total; pos += 128) {
+        const int count = std::min(128, total - pos);
+        effect.follow(settings, amounts);
+        Sidechains sc;
+        if (pos == 0)
+            sc.notes.velocity[2] = 120;
+        effect.letThrough(tracks.part(pos, count), std::nullopt, sc);
+    }
     CHECK(allocationsOnThisThread() == before);
     CHECK(std::ranges::equal(tracks.left(7), sound));
     CHECK_FALSE(std::ranges::equal(tracks.left(2), sound));
@@ -117,11 +192,74 @@ TEST_CASE("gain 0% stays clean while high gain adds strong hard-edge harmonics")
     CHECK(harmonicShare(drivenSteady, exactHz, usualRate) > 0.20);
 }
 
+TEST_CASE("gain 0% with magic acts as a clean phaser without hard distortion")
+{
+    const Sound saw = tone(Wave::saw, 2, 480, -8, 100);
+    const Sound dry = afterwards(saw, Settings{.gain = {0}, .magic = {0}});
+    const Sound cleanPhaser =
+        afterwards(saw, Settings{.gain = {0}, .magic = {80}, .ball = Distortion::Ball::roll, .sync = false, .speed = {2.0f}});
+    const Sound dirtyPhaser =
+        afterwards(saw, Settings{.gain = {75}, .magic = {80}, .ball = Distortion::Ball::roll, .sync = false, .speed = {2.0f}});
+
+    CHECK(rmsDiff(dry, cleanPhaser) > 0.03);
+    CHECK(rmsDiff(cleanPhaser, dirtyPhaser) > 0.05);
+
+    const Sound sine = tone(Wave::sine, 4, 436, -12, 80);
+    const Sound phasedSine = afterwards(
+        sine, Settings{.gain = {0}, .magic = {80}, .ball = Distortion::Ball::shoot, .sync = false, .speed = {1.0f}});
+    const double exactHz = 4.0 * usualRate / 436.0;
+    CHECK(harmonicShare(std::span(phasedSine).last(phasedSine.size() / 2), exactHz, usualRate) < 0.01);
+}
+
+TEST_CASE("shoot bounces deterministically on note triggers, responds to velocity, and differs clearly from roll")
+{
+    const Sound saw = tone(Wave::saw, 2, 480, -8, 100); // 1 second at 48 kHz
+    const Settings rollSettings{.gain = {72},
+        .scoop = {35},
+        .magic = {80},
+        .ball = Distortion::Ball::roll,
+        .sync = false,
+        .speed = {1.0f}};
+    Settings shootSettings = rollSettings;
+    shootSettings.ball = Distortion::Ball::shoot;
+
+    std::uint32_t loudHits = 0;
+    std::uint32_t softHits = 0;
+    const Sound rolled = runWithTrigger(saw, rollSettings, 127, 0, 256);
+    const Sound shotLoud = runWithTrigger(saw, shootSettings, 127, 0, 256, &loudHits);
+    const Sound shotSoft = runWithTrigger(saw, shootSettings, 32, 0, 256, &softHits);
+    const Sound shotQuiet = runWithTrigger(saw, shootSettings, 0, 0, 256);
+
+    CHECK(loudHits >= 10);
+    CHECK(softHits > 0);
+    CHECK(rmsDiff(rolled, shotLoud) > 0.04);
+    CHECK(rmsDiff(shotLoud, shotSoft) > 0.02);
+    CHECK(rmsDiff(shotLoud, shotQuiet) > 0.04);
+}
+
+TEST_CASE("shoot with Sidechains::framesLate is bit-identical across variable block sizes")
+{
+    const Sound saw = tone(Wave::saw, 2, 480, -8, 60);
+    const Settings shootSettings{.gain = {75},
+        .magic = {85},
+        .ball = Distortion::Ball::shoot,
+        .sync = false,
+        .speed = {1.5f}};
+    const Sound by512 = runWithTrigger(saw, shootSettings, 115, 144, 512);
+    const Sound by73 = runWithTrigger(saw, shootSettings, 115, 144, 73);
+    const Sound by17 = runWithTrigger(saw, shootSettings, 115, 144, 17);
+    const Sound immediate = runWithTrigger(saw, shootSettings, 115, 0, 512);
+
+    CHECK(by73 == by512);
+    CHECK(by17 == by512);
+    CHECK(by512 != immediate);
+}
+
 TEST_CASE("scoop cuts at sweet spot above 0 and lifts below 0, while bass and treble shape lows and highs")
 {
-    const Sound low = tone(Wave::sine, 1, 533, -12, 40);    // ~90 Hz
-    const Sound mid = tone(Wave::sine, 8, 480, -12, 50);    // 800 Hz
-    const Sound high = tone(Wave::sine, 40, 480, -12, 50);  // 4000 Hz
+    const Sound low = tone(Wave::sine, 1, 533, -12, 40);
+    const Sound mid = tone(Wave::sine, 8, 480, -12, 50);
+    const Sound high = tone(Wave::sine, 40, 480, -12, 50);
 
     const auto steadyRms = [](const Sound& s) { return rmsOf(std::span(s).last(s.size() / 2)); };
 
@@ -140,30 +278,56 @@ TEST_CASE("scoop cuts at sweet spot above 0 and lifts below 0, while bass and tr
     CHECK(highBoost > 4.0 * highCut);
 }
 
-TEST_CASE("distortion stays bounded and decays to silence across 44.1 to 192 kHz")
+TEST_CASE("phaser-around-distortion feedback loop stays unconditionally bounded and decays across 44.1 to 192 kHz")
 {
-    for (const double rate : {44100.0, 48000.0, 96000.0, 192000.0}) {
-        CAPTURE(rate);
-        DistortionEffect effect(rate);
-        const int driveFrames = static_cast<int>(0.2 * rate);
-        const int restFrames = static_cast<int>(0.5 * rate);
-        Tracks tracks(driveFrames + restFrames);
-        for (int f = 0; f < driveFrames; ++f) {
-            const float x = f == 0 ? 8.0f * fullLevel
-                                   : 1.5f * fullLevel * static_cast<float>(std::sin(2.0 * std::numbers::pi * 220.0 * f / rate));
-            tracks.left(0)[static_cast<std::size_t>(f)] = x;
-            tracks.right(0)[static_cast<std::size_t>(f)] = x;
+    for (const double rate : {44100.0, 48000.0, 88200.0, 96000.0, 176400.0, 192000.0}) {
+        for (const float sweet : {150.0f, 4000.0f}) {
+            for (const float scoop : {-100.0f, 100.0f}) {
+                CAPTURE(rate);
+                CAPTURE(sweet);
+                CAPTURE(scoop);
+                DistortionEffect effect(rate);
+                const int driveFrames = static_cast<int>(0.15 * rate);
+                const int restFrames = static_cast<int>(1.1 * rate);
+                Tracks tracks(driveFrames + restFrames);
+                for (int f = 0; f < driveFrames; ++f) {
+                    const float x = f == 0
+                        ? 8.0f * fullLevel
+                        : 1.5f * fullLevel * static_cast<float>(std::sin(2.0 * std::numbers::pi * 220.0 * f / rate));
+                    tracks.left(0)[static_cast<std::size_t>(f)] = x;
+                    tracks.right(0)[static_cast<std::size_t>(f)] = x;
+                }
+                const Settings extreme{.gain = {100},
+                    .bass = {100},
+                    .treble = {100},
+                    .scoop = {scoop},
+                    .sweetSpot = {sweet},
+                    .volume = {12},
+                    .magic = {100},
+                    .ball = Distortion::Ball::shoot,
+                    .sync = false,
+                    .speed = {4.0f}};
+                const int total = driveFrames + restFrames;
+                for (int pos = 0; pos < total; pos += 256) {
+                    const int count = std::min(256, total - pos);
+                    effect.follow(extreme, allTracks(all));
+                    Sidechains sc;
+                    if (pos == 0)
+                        sc.notes.velocity[0] = 127;
+                    effect.letThrough(tracks.part(pos, count), std::nullopt, sc);
+                }
+                float peak = 0;
+                for (const float s : tracks.left(0)) {
+                    REQUIRE(std::isfinite(s));
+                    peak = std::max(peak, std::abs(s));
+                }
+                const std::span<const float> tail = tracks.left(0).last(static_cast<std::size_t>(0.1 * rate));
+                CHECK(peak <= 2.01f * fullLevel);
+                CHECK(rmsOf(tail) < 1e-6);
+                CHECK(effect.isSilent());
+                CHECK(effect.isAtRest());
+            }
         }
-        const Settings extreme{.gain = {100}, .bass = {100}, .treble = {100}, .scoop = {-100}, .sweetSpot = {150},
-            .volume = {12}};
-        run(effect, tracks, extreme, allTracks(all));
-        float peak = 0;
-        for (const float s : tracks.left(0)) {
-            REQUIRE(std::isfinite(s));
-            peak = std::max(peak, std::abs(s));
-        }
-        CHECK(peak <= 2.01f * fullLevel);
-        CHECK(effect.isSilent());
     }
 }
 
@@ -172,9 +336,11 @@ TEST_CASE("distortion in WhenNeeded stays null until makeRoomFor allocates it")
     EffectRack::Passage passage(usualRate);
     CHECK(passage.distortion.get() == nullptr);
     CHECK(passage.isSilent());
+    CHECK(passage.isAtRest());
     passage.makeDistortion(usualRate);
     CHECK(passage.distortion.get() != nullptr);
     CHECK(passage.isSilent());
+    CHECK(passage.isAtRest());
 }
 
 TEST_CASE("waking from rest after silence starts on the settled bias without a pop at driven Gain")
@@ -228,3 +394,228 @@ TEST_CASE("gain 0% passes a full-level sine at unity and Volume boosts scale lin
         CHECK(harmonicShare(boostedSteady, 4.0 * usualRate / 480.0, usualRate) < 1e-4);
     }
 }
+
+TEST_CASE("switching Ball from Shoot to Roll mid-bounce rests and does not replay stale shots")
+{
+    Settings shoot{.gain = {60}, .magic = {80}, .ball = Distortion::Ball::shoot, .sync = false, .speed = {2.0f}};
+    Settings roll = shoot;
+    roll.ball = Distortion::Ball::roll;
+
+    const int total = static_cast<int>(1.3 * usualRate);
+    Tracks tracks(total);
+    const int audioFrames = static_cast<int>(0.1 * usualRate);
+    for (int f = 0; f < audioFrames; ++f) {
+        const float x = 0.1f * fullLevel * static_cast<float>(std::sin(2.0 * std::numbers::pi * 220.0 * f / usualRate));
+        tracks.left(0)[static_cast<std::size_t>(f)] = x;
+        tracks.right(0)[static_cast<std::size_t>(f)] = x;
+    }
+    DistortionEffect effect(usualRate);
+    const Amounts amounts = allTracks(all);
+    int pos = 0;
+    const auto advance = [&](int until, bool trigger, const Settings& settings) {
+        while (pos < until) {
+            const int count = std::min(64, until - pos);
+            effect.follow(settings, amounts);
+            Sidechains sc;
+            if (trigger && pos == 0)
+                sc.notes.velocity[0] = 127;
+            effect.letThrough(tracks.part(pos, count), std::nullopt, sc);
+            pos += count;
+        }
+    };
+    advance(static_cast<int>(0.06 * usualRate), true, shoot);
+    CHECK(effect.bumperHits(0) > 0);
+    // Queue a delayed shot just before going to Roll, so clearing queued shots is covered too.
+    {
+        const int count = 64;
+        effect.follow(shoot, amounts);
+        Sidechains sc;
+        sc.framesLate = static_cast<int>(0.1 * usualRate);
+        sc.notes.velocity[0] = 127;
+        effect.letThrough(tracks.part(pos, count), std::nullopt, sc);
+        pos += count;
+    }
+    advance(total, false, roll);
+    CHECK(effect.isAtRest());
+
+    const std::uint32_t hitsAtRest = effect.bumperHits(0);
+    Tracks fresh(static_cast<int>(0.3 * usualRate));
+    for (int at = 0; at < fresh.frames; at += 64) {
+        effect.follow(shoot, amounts);
+        effect.letThrough(fresh.part(at, std::min(64, fresh.frames - at)));
+    }
+    CHECK(effect.bumperHits(0) == hitsAtRest);
+    CHECK(effect.isAtRest());
+}
+
+TEST_CASE("phaser feedback tail decays smoothly without a hard chop at the rest boundary")
+{
+    const int driveFrames = static_cast<int>(0.15 * usualRate);
+    const int restFrames = static_cast<int>(1.1 * usualRate);
+    for (const float gain : {0.0f, 100.0f}) {
+        CAPTURE(gain);
+        Sound input(static_cast<std::size_t>(driveFrames + restFrames), 0.0f);
+        for (int f = 0; f < driveFrames; ++f) {
+            const float x = f == 0 ? 8.0f * fullLevel
+                : 1.5f * fullLevel * static_cast<float>(std::sin(2.0 * std::numbers::pi * 220.0 * f / usualRate));
+            input[static_cast<std::size_t>(f)] = x;
+        }
+        const Settings settings{.gain = {gain}, .sweetSpot = {150}, .magic = {100}};
+        const Sound output = afterwards(input, settings);
+        const auto peakAt = [&](int startFrame, int frames) {
+            const int end = std::min(startFrame + frames, static_cast<int>(output.size()));
+            float most = 0;
+            for (int f = startFrame; f < end; ++f)
+                most = std::max(most, std::abs(output[static_cast<std::size_t>(f)]) / fullLevel);
+            return most;
+        };
+        const auto stepAt = [&](int startFrame, int frames) {
+            const int end = std::min(startFrame + frames, static_cast<int>(output.size()));
+            float most = 0;
+            for (int f = std::max(startFrame, 1); f < end; ++f)
+                most = std::max(most,
+                    std::abs(output[static_cast<std::size_t>(f)] - output[static_cast<std::size_t>(f - 1)])
+                        / fullLevel);
+            return most;
+        };
+        // Full 0..1.1 s envelope: no window after the drive ends rises again, and no hard chop or self-oscillation.
+        float previous = peakAt(driveFrames, static_cast<int>(0.05 * usualRate));
+        for (int ms = 50; ms <= 1100; ms += 50) {
+            CAPTURE(ms);
+            const int start = driveFrames + static_cast<int>(ms * usualRate / 1000);
+            const float peak = peakAt(start, static_cast<int>(0.05 * usualRate));
+            CHECK(peak <= previous * 1.05f + 1e-6f);
+            previous = peak;
+        }
+        CHECK(stepAt(driveFrames + static_cast<int>(0.15 * usualRate), static_cast<int>(0.6 * usualRate)) < 2e-3f);
+        // By 200 ms after the drive, the tail is well decayed and not self-oscillating, before any rest boundary.
+        CHECK(peakAt(driveFrames + static_cast<int>(0.20 * usualRate), static_cast<int>(0.05 * usualRate)) < 0.05f);
+        CHECK(peakAt(static_cast<int>(output.size()) - static_cast<int>(0.05 * usualRate), static_cast<int>(0.05 * usualRate)) < 1e-4f);
+    }
+}
+
+TEST_CASE("LaneRests waits for output tail energy before it lets a lane rest")
+{
+    constexpr int framesOfRest = 100;
+    constexpr int total = 420;
+    std::array<Lanes, total> sounds{};
+    std::array<Lanes, total> shares{};
+    std::array<Lanes, total> tails{};
+    for (int frame = 0; frame < total; ++frame) {
+        shares[frame][0] = 1.0f;
+        if (frame < 5)
+            sounds[frame][0] = 1.0f;
+        if (frame < 300)
+            tails[frame][0] = 0.01f;
+    }
+    LaneRests rests;
+    int events = 0;
+    for (int frame = 0; frame < total; ++frame) {
+        Lanes heard{};
+        const Lanes awake = rests.beginFrame(sounds[frame], shares[frame], heard, framesOfRest, 1,
+            [&](std::size_t) { ++events; });
+        CHECK(awake[0] == (frame <= 300 ? 1.0f : 0.0f));
+        rests.endFrame(awake, tails[frame], framesOfRest, 1, [&](std::size_t) { ++events; });
+    }
+    CHECK(events == 2); // Once when the sound wakes it, once when both the input and the tail have gone quiet.
+    CHECK(rests.isAllAtRest(framesOfRest, 1));
+}
+
+TEST_CASE("turning any distortion stage back to neutral still rests after audio stops")
+{
+    struct Case {
+        const char* name;
+        Settings active;
+        Settings neutral;
+    };
+    const Settings flat;
+    const std::vector<Case> cases{
+        {"magic", Settings{.gain = {60}, .magic = {80}}, Settings{.gain = {60}, .magic = {0}}},
+        {"gain", Settings{.gain = {80}}, flat},
+        {"bass", Settings{.gain = {0}, .bass = {100}}, Settings{.gain = {0}}},
+        {"treble", Settings{.gain = {0}, .treble = {100}}, Settings{.gain = {0}}},
+        {"scoop", Settings{.gain = {0}, .scoop = {100}}, Settings{.gain = {0}}},
+    };
+
+    for (const Case& each : cases) {
+        CAPTURE(each.name);
+        const int audioFrames = static_cast<int>(0.3 * usualRate);
+        const int total = static_cast<int>(1.4 * usualRate);
+        Tracks tracks(total);
+        for (int f = 0; f < audioFrames; ++f) {
+            const float x = fullLevel * static_cast<float>(std::sin(2.0 * std::numbers::pi * 220.0 * f / usualRate));
+            tracks.left(0)[static_cast<std::size_t>(f)] = x;
+            tracks.right(0)[static_cast<std::size_t>(f)] = x;
+        }
+        DistortionEffect effect(usualRate);
+        const Amounts amounts = allTracks(all);
+        const int changeAt = static_cast<int>(0.12 * usualRate);
+        for (int pos = 0; pos < total; pos += 64) {
+            const int count = std::min(64, total - pos);
+            effect.follow(pos < changeAt ? each.active : each.neutral, amounts);
+            effect.letThrough(tracks.part(pos, count));
+        }
+        CHECK(effect.isSilent());
+        CHECK(effect.isAtRest());
+    }
+}
+
+TEST_CASE("phaser feedback tail past 250 ms decays smoothly and stays block-size invariant")
+{
+    const int driveFrames = static_cast<int>(0.15 * usualRate);
+    const int total = static_cast<int>(1.25 * usualRate);
+    Sound input(static_cast<std::size_t>(total), 0.0f);
+    for (int f = 0; f < driveFrames; ++f)
+        input[static_cast<std::size_t>(f)]
+            = 1.5f * fullLevel * static_cast<float>(std::sin(2.0 * std::numbers::pi * 150.0 * f / usualRate));
+    const Settings settings{.gain = {0}, .sweetSpot = {150}, .volume = {24}, .magic = {100}};
+    const auto render = [&](int blockSize) {
+        DistortionEffect effect(usualRate);
+        Tracks tracks(total);
+        tracks.put(0, input);
+        const Amounts amounts = allTracks(all);
+        for (int pos = 0; pos < total; pos += blockSize) {
+            const int count = std::min(blockSize, total - pos);
+            effect.follow(settings, amounts);
+            effect.letThrough(tracks.part(pos, count));
+        }
+        CHECK(effect.isSilent());
+        CHECK(effect.isAtRest());
+        return Sound(tracks.left(0).begin(), tracks.left(0).end());
+    };
+    const Sound by512 = render(512);
+    const Sound by73 = render(73);
+    const Sound by17 = render(17);
+    CHECK(by73 == by512);
+    CHECK(by17 == by512);
+
+    const auto peakAt = [&](int startFrame, int frames) {
+        const int end = std::min(startFrame + frames, static_cast<int>(by512.size()));
+        float most = 0;
+        for (int f = startFrame; f < end; ++f)
+            most = std::max(most, std::abs(by512[static_cast<std::size_t>(f)]) / fullLevel);
+        return most;
+    };
+    const auto stepAt = [&](int startFrame, int frames) {
+        const int end = std::min(startFrame + frames, static_cast<int>(by512.size()));
+        float most = 0;
+        for (int f = std::max(startFrame, 1); f < end; ++f)
+            most = std::max(most,
+                std::abs(by512[static_cast<std::size_t>(f)] - by512[static_cast<std::size_t>(f - 1)]) / fullLevel);
+        return most;
+    };
+    // The active tail rings past the 250 ms boundary; it must decay smoothly without a hard chop or oscillator.
+    CHECK(peakAt(driveFrames + static_cast<int>(0.25 * usualRate), static_cast<int>(0.05 * usualRate)) > 1e-4f);
+    float previous = peakAt(driveFrames, static_cast<int>(0.05 * usualRate));
+    for (int ms = 50; ms <= 1100; ms += 50) {
+        CAPTURE(ms);
+        const int start = driveFrames + static_cast<int>(ms * usualRate / 1000);
+        const float peak = peakAt(start, static_cast<int>(0.05 * usualRate));
+        CHECK(peak <= previous * 1.05f + 1e-6f);
+        previous = peak;
+    }
+    CHECK(stepAt(driveFrames + static_cast<int>(0.15 * usualRate), static_cast<int>(0.8 * usualRate)) < 2e-3f);
+    CHECK(peakAt(static_cast<int>(by512.size()) - static_cast<int>(0.05 * usualRate),
+              static_cast<int>(0.05 * usualRate)) < 1e-4f);
+}
+

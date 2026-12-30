@@ -356,6 +356,11 @@ void fillAtRandom(Dice& dice, std::span<Effect> effects)
                 .scoop = DistortionScoop(dice.from(DistortionScoop::lowest, DistortionScoop::highest)),
                 .sweetSpot = DistortionSweetSpot(dice.from(DistortionSweetSpot::lowest, DistortionSweetSpot::highest)),
                 .volume = DistortionVolume(dice.from(DistortionVolume::lowest, DistortionVolume::highest)),
+                .magic = DistortionMagic(dice.from(DistortionMagic::lowest, DistortionMagic::highest)),
+                .ball = dice.oneIn(2) ? Distortion::Ball::shoot : Distortion::Ball::roll,
+                .sync = dice.oneIn(2),
+                .steps = DistortionSteps::at(dice.from(0, DistortionSteps::count - 1)),
+                .speed = DistortionSpeed(dice.from(DistortionSpeed::lowest, DistortionSpeed::highest)),
                 .isOn = dice.oneIn(2)};
         else
             effect = Delay{.left = EchoSteps::at(dice.from(0, EchoSteps::count - 1)),
@@ -765,7 +770,12 @@ std::string songWithDistortion()
         "treble": 40,
         "scoop": -35,
         "sweet_spot": 1200,
-        "volume": -4.5
+        "volume": -4.5,
+        "magic": 70,
+        "ball": "shoot",
+        "sync": false,
+        "speed_steps": 4,
+        "speed_hz": 2.5
       })");
 }
 

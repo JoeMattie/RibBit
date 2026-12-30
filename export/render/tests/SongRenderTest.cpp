@@ -702,21 +702,30 @@ TEST_CASE("a render has every sample of playback through a distortion, and waits
 {
     const Song dry = shortNoteInLastBlock();
     Song song = dry;
-    constexpr Distortion crunchy{
-        .gain = DistortionGain{80}, .scoop = DistortionScoop{45}, .sweetSpot = DistortionSweetSpot{700}};
-    SUBCASE("in the rack")
+    Distortion pedal{.gain = DistortionGain{80},
+        .scoop = DistortionScoop{45},
+        .sweetSpot = DistortionSweetSpot{700},
+        .magic = DistortionMagic{75},
+        .ball = Distortion::Ball::shoot};
+    SUBCASE("shoot in the rack")
     {
-        song.effects[0] = crunchy;
+        song.effects[0] = pedal;
         song.tracks[0].sends[0] = Volume{100};
     }
-    SUBCASE("on a group") { song.trackGroups[0].effects[0] = crunchy; }
-    SUBCASE("on Master") { song.masterEffects[0] = crunchy; }
+    SUBCASE("roll in the rack")
+    {
+        pedal.ball = Distortion::Ball::roll;
+        song.effects[0] = pedal;
+        song.tracks[0].sends[0] = Volume{100};
+    }
+    SUBCASE("shoot on a group") { song.trackGroups[0].effects[0] = pedal; }
+    SUBCASE("shoot on Master") { song.masterEffects[0] = pedal; }
     for (const double sampleRate : {44100.0, 48000.0}) {
         CAPTURE(sampleRate);
         checkEndMatchesPlayback(song, sampleRate);
         const auto sound = renderedLeft(song, sampleRate);
         CHECK(sound != renderedLeft(dry, sampleRate));
-        CHECK(sound.size() < renderedLeft(dry, sampleRate).size() + 24000);
+        CHECK(sound.size() < renderedLeft(dry, sampleRate).size() + 36000);
     }
 }
 
