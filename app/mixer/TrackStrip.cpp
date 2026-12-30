@@ -13,9 +13,9 @@ std::unique_ptr<juce::AccessibilityHandler> SilentSign::createAccessibilityHandl
     return std::make_unique<juce::AccessibilityHandler>(*this, juce::AccessibilityRole::image);
 }
 
-TrackStrip::TrackStrip(int number)
+TrackStrip::TrackStrip(int number, GlassSign& switchGlass)
     : SwitchedStrip(juce::String(number), "Track " + juce::String(number), TrackSettings{}.volume, "this track",
-                    "tracks on solo")
+                    "tracks on solo", switchGlass, VolumeFader::Appearance::darkDeck)
 {
     addSends();
     addChildComponent(silentSign);

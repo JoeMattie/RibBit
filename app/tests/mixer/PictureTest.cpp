@@ -86,12 +86,6 @@ juce::Rectangle<int> wordOf(const juce::Button& button)
     return look::drawnPart(button).reduced(edge).withTrimmedBottom(3);
 }
 
-// Where a lit button has the bar that says "on", without its ends.
-juce::Rectangle<int> barOf(const juce::Button& button)
-{
-    return look::drawnPart(button).reduced(10, 2).removeFromBottom(3);
-}
-
 // The strongest contrast between what is behind and any pixel.
 double strongestContrast(const juce::Image& image, juce::Colour behind)
 {
@@ -1491,7 +1485,7 @@ TEST_CASE("pictures of an EQ on the shelf, and of its large view with a band tha
     }
 }
 
-TEST_CASE("MUTE lights up grey and SOLO yellow, both with a bar, and all the words can be read in every window")
+TEST_CASE("MUTE and SOLO light up warm bone-white studio glass when on and black glass when off, readable in every window")
 {
     AppLook look;
     AppModel model{std::make_unique<juce::PropertySet>()};
@@ -1500,7 +1494,6 @@ TEST_CASE("MUTE lights up grey and SOLO yellow, both with a bar, and all the wor
     const auto button = [&](int track, const juce::String& name) -> juce::Button& {
         return test::find<juce::TextButton>(page, "Track " + juce::String(track) + " " + name);
     };
-    const juce::Colour grey{0xff7a8798}, yellow{0xffffe83b};
     const auto check = [&](int muted, int solo) {
         for (const auto& size : windowSizes) {
             page.setSize(size.x, size.y);
@@ -1510,15 +1503,18 @@ TEST_CASE("MUTE lights up grey and SOLO yellow, both with a bar, and all the wor
                     CAPTURE(track);
                     CAPTURE(name);
                     const bool isOn = track == (name == "mute" ? muted : solo);
-                    const auto fill = !isOn ? look::colour::control : name == "mute" ? grey : yellow;
                     const auto word = wordOf(button(track, name));
                     const auto image = drawn(page, button(track, name), word);
-                    CHECK(image.getPixelAt(0, 0) == fill);
-                    CHECK(strongestContrast(image, fill) >= isLeftOfThinStroke);
+                    const auto glass = image.getPixelAt(0, 0);
+                    if (isOn) {
+                        CHECK(glass.getBrightness() > 0.75f);
+                        CHECK(glass.getRed() >= glass.getBlue());
+                    } else {
+                        CHECK(glass.getBrightness() < 0.15f);
+                    }
+                    CHECK(strongestContrast(image, glass) >= isLeftOfThinStroke);
                     const auto enlarged = drawn(page, button(track, name), word, untilStrokesFillPixels);
-                    CHECK(strongestContrast(enlarged, fill) >= canBeRead);
-                    const auto bar = drawn(page, button(track, name), barOf(button(track, name)));
-                    CHECK((strongestContrast(bar, fill) >= canBeRead) == isOn);
+                    CHECK(strongestContrast(enlarged, glass) >= canBeRead);
                 }
         }
     };
