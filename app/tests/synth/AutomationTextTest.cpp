@@ -9,7 +9,7 @@
 using namespace iconsequence;
 
 namespace {
-juce::String linesOf(const ControlChanges& changes, const Song& song = {})
+juce::String linesOf(const ControlChanges& changes, const Song& song)
 {
     juce::StringArray lines;
     for (const auto& change : textOf(changes, song)) {
@@ -17,6 +17,12 @@ juce::String linesOf(const ControlChanges& changes, const Song& song = {})
         CHECK((!change.name || changes.contains(change.name->text())));
     }
     return lines.joinIntoString("; ");
+}
+
+juce::String linesOf(const ControlChanges& changes)
+{
+    static const Song empty;
+    return linesOf(changes, empty);
 }
 } // namespace
 
@@ -610,6 +616,8 @@ TEST_CASE("in a slot of the grid, an automation note has one word or a number")
     CHECK(shortTextOf({{"master.effect.4.maximizer.loudness", 6.0}}) == "Loud");
     CHECK(shortTextOf({{"effect.6.amp.sweet_spot", 900.0}}) == "Sweet");
     CHECK(shortTextOf({{"effect.6.amp.model", std::string("metal")}}) == "Model");
+    CHECK(shortTextOf({{"effect.6.fuzz.octave", 80.0}}) == "Octave");
+    CHECK(shortTextOf({{"effect.6.fuzz.starve", 75.0}}) == "Starve");
     CHECK(shortTextOf({{"effect.6.chorus.volume", 1.0}}) == "?");
     CHECK(shortTextOf({{"nobody knows", 1.0}}) == "?");
     CHECK(shortTextOf({{"instrument.6.cutoff", 1.0}, {"track.6.volume", 1.0}, {"master.volume", 1.0}}) == "3");
@@ -670,4 +678,15 @@ TEST_CASE("a note says which of the two Speeds of a distortion pedal counts, als
         check(both, "FX 7");
         check(bothOnMaster, "Master 2");
     }
+}
+
+TEST_CASE("fuzz Octave and Starve automation notes format with percent and no spurious remark")
+{
+    Song song;
+    song.effects[1] = Fuzz{};
+    song.masterEffects[1] = Fuzz{};
+    CHECK(linesOf({{"effect.2.fuzz.octave", 80.0}}, song) == "FX 2 Fuzz, Octave = 80%");
+    CHECK(linesOf({{"master.effect.2.fuzz.starve", 75.0}}, song) == "Master 2 Fuzz, Starve = 75%");
+    CHECK(inOneLine(textOf({{"effect.2.fuzz.octave", 80.0}}, song).front()) == "FX 2 Fuzz, Octave: 80%");
+    CHECK(inOneLine(textOf({{"master.effect.2.fuzz.starve", 75.0}}, song).front()) == "Master 2 Fuzz, Starve: 75%");
 }

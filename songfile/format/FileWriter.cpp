@@ -187,8 +187,9 @@ int versionOfKind(const Effect& effect)
             version = std::max(version, ampCabMicVersion);
         return version;
     }
-    if (std::holds_alternative<Fuzz>(effect))
-        return fuzzVersion;
+    if (const auto* fuzz = std::get_if<Fuzz>(&effect))
+        return fuzz->octave != FuzzOctave{0} || fuzz->starve != FuzzStarve{0}
+            ? fuzzOctaveStarveVersion : fuzzVersion;
     if (std::holds_alternative<Crusher>(effect))
         return crusherVersion;
     if (std::holds_alternative<Distortion>(effect))
@@ -729,6 +730,10 @@ void FileWriter::writeEffect(const Fuzz& fuzz)
     json.beginObject();
     whole("drive", fuzz.drive.value());
     whole("fuzz", fuzz.fuzz.value());
+    if (fuzz.octave != Fuzz{}.octave) // Older apps do not know these two.
+        whole("octave", fuzz.octave.value());
+    if (fuzz.starve != Fuzz{}.starve)
+        whole("starve", fuzz.starve.value());
     whole("tone", fuzz.tone.value());
     json.name("volume");
     json.number(fuzz.volume.value() / 2.0);

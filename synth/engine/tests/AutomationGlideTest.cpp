@@ -774,6 +774,65 @@ TEST_CASE("Amp Box and Mic switch on step in automation notes across FX, strip, 
     }
 }
 
+TEST_CASE("Fuzz Octave and Starve glide evenly in automation notes across racks and arbitrary block sizes")
+{
+    Song song = oneRow();
+    song.instruments[0].controls = {
+        {"waveform", "saw"}, {"attack", 1.0}, {"sustain", 100.0}, {"release", 10.0}};
+    song.patterns[0].at({0, 0}) = Note{.pitch = Pitch{48}};
+    const Fuzz fuzzy{.drive = FuzzDrive{75}, .tone = FuzzTone{60}};
+
+    for (const std::string rack : {"effect.3.", "group.1.effect.2.", "master.effect.2."}) {
+        CAPTURE(rack);
+        Song base = song;
+        if (rack == "effect.3.") {
+            base.effects[2] = fuzzy;
+            base.tracks[0].sends[2] = Volume{100};
+        } else if (rack == "group.1.effect.2.") {
+            base.trackGroups[0].effects[1] = fuzzy;
+        } else {
+            base.masterEffects[1] = fuzzy;
+        }
+
+        for (const std::string setting : {"octave", "starve"}) {
+            CAPTURE(setting);
+            Song glidingSong = base;
+            glidingSong.patterns[0].automation[{0, 2}].changes[rack + "fuzz." + setting] = 0.0;
+            glidingSong.patterns[0].automation[{0, 12}] = gliding(rack + "fuzz." + setting, 100.0);
+            Song jumpingSong = glidingSong;
+            jumpingSong.patterns[0].automation[{0, 12}].glide = false;
+            const std::vector<float> sGlide = played(glidingSong, 15 * framesInStep);
+            const std::vector<float> sJump = played(jumpingSong, 15 * framesInStep);
+            const auto part = (std::ranges::mismatch(sGlide, sJump).in1 - sGlide.begin()) / 2;
+            CHECK(part >= 2 * framesInStep);
+            CHECK(part < 12 * framesInStep);
+            CHECK((sGlide != played(base, 15 * framesInStep)));
+
+            Recorder small;
+            const auto same = playable(glidingSong);
+            small.player->play({0, 0});
+            while (small.frames() < 15 * framesInStep)
+                small.record(*same, std::min(73, 15 * framesInStep - small.frames()));
+            CHECK(isSame(small.sound, sGlide));
+        }
+    }
+
+    // Verify linear (even) midpoint of Octave and Starve slides.
+    Song linear = song;
+    linear.effects[2] = fuzzy;
+    linear.tracks[0].sends[2] = Volume{100};
+    linear.patterns[0].automation[{0, 2}].changes = {{"effect.3.fuzz.octave", 20.0}, {"effect.3.fuzz.starve", 10.0}};
+    linear.patterns[0].automation[{0, 10}] = {
+        .changes = {{"effect.3.fuzz.octave", 80.0}, {"effect.3.fuzz.starve", 90.0}}, .glide = true};
+    const std::vector<InstrumentSound> sounds(linear.instruments.begin(), linear.instruments.end());
+    const std::vector<Slide> slides = SongAutomation::slidesOf(linear, sounds);
+    REQUIRE(slides.size() == 2);
+    for (const Slide& slide : slides) {
+        const double midTick = 0.5 * static_cast<double>(slide.begins + slide.ends);
+        CHECK(slide.valueAt(midTick) == doctest::Approx(50.0f).epsilon(0.001));
+    }
+}
+
 TEST_CASE("with Glide and shuffle, blocks of any size give the same samples")
 {
     Song song = ringingSong();

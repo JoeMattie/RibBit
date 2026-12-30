@@ -834,9 +834,13 @@ Fuzz SongReader::readFuzz(const std::string& part, JsonValue source)
     Fuzz fuzz;
     if (!source.exists())
         return fuzz;
-    FieldReader fields(source, {"drive", "fuzz", "tone", "volume", "mix"});
+    FieldReader fields(source, {"drive", "fuzz", "octave", "starve", "tone", "volume", "mix"});
     fuzz.drive = fields.bounded("drive", fuzz.drive);
     fuzz.fuzz = fields.bounded("fuzz", fuzz.fuzz);
+    if (fields.has("octave")) // A file leaves these two out when they are 0.
+        fuzz.octave = fields.bounded("octave", fuzz.octave);
+    if (fields.has("starve"))
+        fuzz.starve = fields.bounded("starve", fuzz.starve);
     fuzz.tone = fields.bounded("tone", fuzz.tone);
     fuzz.volume = readParts(fields, "volume", fuzz.volume, 2);
     if (fields.has("mix"))

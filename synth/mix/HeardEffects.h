@@ -172,6 +172,8 @@ struct HeardFuzz {
     HeardValue volume; ///< In decibels.
     bool isOn = true;
     HeardValue mix{100};
+    HeardValue octave{0}; ///< In percent, as Starve.
+    HeardValue starve{0};
 
     friend bool operator==(const HeardFuzz&, const HeardFuzz&) = default;
 };

@@ -12,8 +12,11 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
+#include <cstring>
 #include <functional>
 #include <limits>
+#include <numbers>
 #include <random>
 #include <span>
 #include <string>
@@ -30,8 +33,13 @@ struct Settings {
     HeardValue fuzz{0};
     HeardValue tone{50};
     HeardValue volume{0};
+    HeardValue octave{0};
+    HeardValue starve{0};
 
-    operator HeardFuzz() const { return {.drive = drive, .fuzz = fuzz, .tone = tone, .volume = volume}; }
+    operator HeardFuzz() const
+    {
+        return {.drive = drive, .fuzz = fuzz, .tone = tone, .volume = volume, .octave = octave, .starve = starve};
+    }
 };
 
 void run(FuzzEffect& effect, Tracks& tracks, const Settings& settings, const Amounts& amounts)
@@ -68,8 +76,21 @@ double distanceBetween(const std::vector<double>& one, const std::vector<double>
 
 TEST_CASE("the Fuzz hears its sliders as the song has them, and the volume in whole decibels")
 {
-    const Fuzz fuzz{.drive{10}, .fuzz{20}, .tone{30}, .volume{-7}, .isOn = false};
-    CHECK(asHeard(fuzz) == HeardFuzz{.drive = {10}, .fuzz = {20}, .tone = {30}, .volume = {-3.5f}, .isOn = false});
+    const Fuzz fuzz{.drive{10},
+        .fuzz{20},
+        .tone{30},
+        .volume{-7},
+        .isOn = false,
+        .octave{80},
+        .starve{75}};
+    CHECK(asHeard(fuzz)
+        == HeardFuzz{.drive = {10},
+            .fuzz = {20},
+            .tone = {30},
+            .volume = {-3.5f},
+            .isOn = false,
+            .octave = {80},
+            .starve = {75}});
     CHECK(asHeard(Fuzz{}) == HeardFuzz(Settings{}));
 }
 
@@ -444,10 +465,19 @@ TEST_CASE("nothing jumps when a setting of the Fuzz changes, or when it is put i
     SUBCASE("Tone up") { usual.tone = {0}, changed.tone = {100}; }
     SUBCASE("Tone down") { usual.tone = {100}, changed.tone = {0}; }
     SUBCASE("Volume") { changed.volume = {24}; }
+    SUBCASE("Octave up") { usual.octave = {0}, changed.octave = {100}; }
+    SUBCASE("Octave down") { usual.octave = {100}, changed.octave = {0}; }
+    SUBCASE("Starve up") { usual.starve = {0}, changed.starve = {100}; }
+    SUBCASE("Starve down") { usual.starve = {100}, changed.starve = {0}; }
+    SUBCASE("Octave and Starve")
+    {
+        usual = {.drive{70}, .octave{0}, .starve{0}};
+        changed = {.drive{70}, .octave{80}, .starve{75}};
+    }
     SUBCASE("everything")
     {
-        usual = {.drive{10}, .fuzz{100}, .tone{0}, .volume{-12}};
-        changed = {.drive{90}, .fuzz{0}, .tone{100}, .volume{24}};
+        usual = {.drive{10}, .fuzz{100}, .tone{0}, .volume{-12}, .octave{100}, .starve{0}};
+        changed = {.drive{90}, .fuzz{0}, .tone{100}, .volume{24}, .octave{0}, .starve{100}};
         mostSharper = 1.9f; // Too loud for a moment, until it has measured how loud the new sound is.
     }
     SUBCASE("put in") { amountBefore = 0; }
@@ -483,7 +513,7 @@ TEST_CASE("a broken sample or setting leaves nothing behind in the Fuzz")
         Tracks tracks(4800);
         tracks.fillWithNoise(0.3f);
         tracks.left(0)[1000] = broken;
-        run(effect, tracks, Settings{.drive{100}, .fuzz{100}}, allTracks(all));
+        run(effect, tracks, Settings{.drive{100}, .fuzz{100}, .octave{80}, .starve{75}}, allTracks(all));
         const Sound everything = tracks.everything();
         CHECK(std::ranges::all_of(everything, [](float sample) { return std::isfinite(sample); }));
         CHECK(loudest(tracks.left(1)) < 4);
@@ -493,11 +523,11 @@ TEST_CASE("a broken sample or setting leaves nothing behind in the Fuzz")
         return afterwards(sound, wrong) == afterwards(sound, right);
     };
     for (const float low : {-100.0f, -infinite, notANumber})
-        CHECK(isTheSame({.drive{low}, .fuzz{low}, .tone{low}, .volume{low}},
-            {.drive{0}, .fuzz{0}, .tone{0}, .volume{-12}}));
+        CHECK(isTheSame({.drive{low}, .fuzz{low}, .tone{low}, .volume{low}, .octave{low}, .starve{low}},
+            {.drive{0}, .fuzz{0}, .tone{0}, .volume{-12}, .octave{0}, .starve{0}}));
     for (const float high : {500.0f, infinite})
-        CHECK(isTheSame({.drive{high}, .fuzz{high}, .tone{high}, .volume{high}},
-            {.drive{100}, .fuzz{100}, .tone{100}, .volume{24}}));
+        CHECK(isTheSame({.drive{high}, .fuzz{high}, .tone{high}, .volume{high}, .octave{high}, .starve{high}},
+            {.drive{100}, .fuzz{100}, .tone{100}, .volume{24}, .octave{100}, .starve{100}}));
 }
 
 TEST_CASE("the loudest sounds stay within bounds in the Fuzz at every sample rate")
@@ -510,7 +540,8 @@ TEST_CASE("the loudest sounds stay within bounds in the Fuzz at every sample rat
         tracks.fillWithNoise(1);
         const auto somewhere = [&](int) {
             const auto any = [&](int most) { return static_cast<float>(dice() % static_cast<unsigned>(most + 1)); };
-            const Settings settings{.drive{any(100)}, .fuzz{any(100)}, .tone{any(100)}, .volume{any(36) - 12}};
+            const Settings settings{.drive{any(100)}, .fuzz{any(100)}, .tone{any(100)}, .volume{any(36) - 12},
+                .octave{any(100)}, .starve{any(100)}};
             effect.follow(settings, allTracks(any(4) / 4));
         };
         run(effect, tracks, somewhere, static_cast<int>(rate / 100));
@@ -532,7 +563,8 @@ TEST_CASE("blocks of any size give the same sound in the Fuzz, also while everyt
             const auto any = [&](int most) { return static_cast<float>(dice() % static_cast<unsigned>(most + 1)); };
             const bool slides = dice() % 2 == 0;
             const Settings settings{.drive{any(100), slides}, .fuzz{any(100), slides}, .tone{any(100), slides},
-                .volume{any(36) - 12, slides}};
+                .volume{any(36) - 12, slides}, .octave{dice() % 3 == 0 ? 0.0f : any(100), slides},
+                .starve{dice() % 3 == 0 ? 0.0f : any(100), slides}};
             Amounts amounts{};
             for (HeardValue& amount : amounts)
                 amount.now = dice() % 2 == 0 ? any(100) / 100 : 0.0f;
@@ -603,11 +635,591 @@ TEST_CASE("the Fuzz takes no memory on the sound thread")
     const std::size_t before = allocationsOnThisThread();
     effect.follow(Settings{}, allTracks(0.5f));
     effect.letThrough(blocks);
-    effect.follow(Settings{.drive{100}, .fuzz{100}, .tone{0}}, allTracks(all));
+    effect.follow(Settings{.drive{100}, .fuzz{100}, .tone{0}, .octave{80}, .starve{75}}, allTracks(all));
     effect.letThrough(blocks);
     effect.turnDown({0.5f});
     effect.leave();
     effect.letThrough(blocks);
     CHECK(effect.isSilent());
     CHECK(allocationsOnThisThread() == before);
+}
+
+namespace {
+
+/// Deterministic integer-derived noise in [-1, 1], independent of libm float rounding.
+float integerNoise(std::uint64_t state)
+{
+    state += 0x9E3779B97F4A7C15ULL;
+    state = (state ^ (state >> 30)) * 0xBF58476D1CE4E5B9ULL;
+    state = (state ^ (state >> 27)) * 0x94D049BB133111EBULL;
+    state ^= (state >> 31);
+    const std::int32_t signedSample = static_cast<std::int32_t>(state >> 40) - (1 << 23);
+    return static_cast<float>(signedSample) / static_cast<float>(1 << 23);
+}
+
+/// Exact pre-Octave/Starve Fuzzes implementation compiled with the same toolchain and flags.
+struct ReferenceFuzzKnobs {
+    float clean = 1;
+    float dirty = 0;
+    float firstGain = 1;
+    float softBelow = 1;
+    float gapAbove = 0;
+    float gapBelow = 0;
+    float thinnedStep = 1;
+    float thinning = 0;
+    float dark = 1;
+    float bright = 0;
+};
+
+struct ReferenceFuzzRates {
+    static constexpr double thinnedBelow = 100;
+    static constexpr double tornThinnedBelow = 500;
+    static constexpr double softenedAbove = 5000;
+    static constexpr double firstRoundedAbove = 2000;
+    static constexpr double secondRoundedAbove = 2500;
+    static constexpr double darkBelow = 280;
+    static constexpr double brightAbove = 2200;
+    static constexpr double letOutAbove = 10;
+    static constexpr double heardMoreAbove = 1700;
+    static constexpr float thinning = 0.4f;
+    static constexpr float tornThinning = 0.9f;
+    static constexpr float leastGain = 2;
+    static constexpr float mostGain = 30;
+    static constexpr float tornGain = 10;
+    static constexpr float darkInBright = 0.5f;
+    static constexpr float mostBright = 3;
+    static constexpr float widestAbove = 0.85f;
+    static constexpr float widestBelow = 0.5f;
+    static constexpr double secondsToGetLouder = 0.002;
+    static constexpr double secondsToGetQuieter = 0.12;
+    static constexpr double secondsOfLoudness = 0.015;
+    static constexpr double restSeconds = 0.2;
+    static constexpr float mostSoftBelow = 0.15f;
+    static constexpr float leastSoftBelow = 0.007f;
+    static constexpr double secondsOfStart = 0.001;
+
+    struct Steps {
+        float softened;
+        float firstRounded;
+        float secondRounded;
+        float louder;
+        float quieter;
+        float dark;
+        float bright;
+        float direct;
+        float still;
+        float dull;
+        float power;
+        float sudden;
+    };
+
+    explicit ReferenceFuzzRates(double sampleRate)
+        : momentsInFrame(HigherRate::momentsInFrame(sampleRate))
+        , momentsInSecond(static_cast<double>(momentsInFrame) * sampleRate)
+        , framesOfRest(static_cast<int>(restSeconds * sampleRate))
+    {
+        const auto shareOfWay = [](double part) { return static_cast<float>(1 - std::exp(-part)); };
+        const double turnOfMoment = 2 * std::numbers::pi / momentsInSecond;
+        const double turnOfFrame = 2 * std::numbers::pi / sampleRate;
+        steps = {.softened = shareOfWay(turnOfMoment * softenedAbove),
+            .firstRounded = shareOfWay(turnOfMoment * firstRoundedAbove),
+            .secondRounded = shareOfWay(turnOfMoment * secondRoundedAbove),
+            .louder = shareOfWay(1 / (secondsToGetLouder * momentsInSecond)),
+            .quieter = shareOfWay(1 / (secondsToGetQuieter * momentsInSecond)),
+            .dark = shareOfWay(turnOfMoment * darkBelow),
+            .bright = shareOfWay(turnOfMoment * brightAbove),
+            .direct = shareOfWay(turnOfMoment * letOutAbove),
+            .still = shareOfWay(turnOfFrame * letOutAbove),
+            .dull = shareOfWay(turnOfFrame * heardMoreAbove),
+            .power = shareOfWay(1 / (secondsOfLoudness * sampleRate)),
+            .sudden = shareOfWay(1 / (secondsOfStart * sampleRate))};
+    }
+
+    ReferenceFuzzKnobs knobsFor(float drive, float fuzz, float tone, float volume) const
+    {
+        drive /= 100;
+        fuzz /= 100;
+        tone /= 100;
+        constexpr float allDirt = 0.4f;
+        const float way = std::min(drive / allDirt, 1.0f);
+        const float dirt = way * way * (3 - 2 * way);
+        constexpr float octavesPerDecibel = 0.16609640f;
+        const float gain = std::exp2(octavesPerDecibel * volume);
+        const float torn = fuzz * (2 - fuzz);
+        const double thinned = thinnedBelow * std::pow(tornThinnedBelow / thinnedBelow, static_cast<double>(torn));
+        return {.clean = gain * (1 - dirt),
+            .dirty = gain * dirt,
+            .firstGain = leastGain * std::pow(mostGain / leastGain, drive) + tornGain * torn,
+            .softBelow = mostSoftBelow * std::pow(leastSoftBelow / mostSoftBelow, drive),
+            .gapAbove = widestAbove * torn,
+            .gapBelow = widestBelow * torn,
+            .thinnedStep = static_cast<float>(1 - std::exp(-2 * std::numbers::pi * thinned / momentsInSecond)),
+            .thinning = std::lerp(thinning, tornThinning, torn),
+            .dark = std::lerp(1.0f, darkInBright, tone),
+            .bright = mostBright * tone};
+    }
+
+    std::size_t momentsInFrame;
+    double momentsInSecond;
+    int framesOfRest;
+    Steps steps;
+};
+
+class ReferenceFuzzes {
+public:
+    static constexpr std::size_t mostFrames = HigherRate::mostFrames;
+    using Knobs = ReferenceFuzzKnobs;
+    using Rates = ReferenceFuzzRates;
+
+    struct Stretch {
+        std::array<Lanes, mostFrames> sounds{};
+        std::array<Lanes, mostFrames> inside{};
+        std::array<Lanes, mostFrames> amounts{};
+    };
+
+    void letThrough(Stretch& stretch, std::span<const ReferenceFuzzKnobs> knobs, const ReferenceFuzzRates& rates)
+    {
+        for (std::size_t start = 0; start < knobs.size();) {
+            const std::size_t most = knobs.size() - start;
+            std::array<Lanes, mostFrames> heard;
+            const std::size_t frames = rests.listen(std::span(stretch.sounds).subspan(start, most),
+                std::span(stretch.inside).subspan(start, most), heard, rates.framesOfRest,
+                [this](std::size_t lane) { forget(lane); });
+            const std::span<const Lanes> amounts = std::span(stretch.amounts).subspan(start, frames);
+            const std::span<const ReferenceFuzzKnobs> knobsNow = knobs.subspan(start, frames);
+            std::array<Lanes, mostFrames> through;
+            higherRate.letThrough(std::span(heard).first(frames), std::span(through).first(frames),
+                rates.momentsInFrame, [&](std::span<Lanes> moments) { bendTwice(moments, amounts, knobsNow, rates); });
+
+            const Lanes awake = rests.awake(rates.framesOfRest);
+            for (std::size_t frame = 0; frame < frames; ++frame) {
+                const Lanes before = stretch.sounds[start + frame];
+                const Lanes inside = stretch.inside[start + frame];
+                const Lanes clean = heard[frame];
+                const Lanes dirty = through[frame];
+                Lanes result;
+                for (std::size_t lane = 0; lane < laneCount; ++lane) {
+                    const float mixed = clean[lane] + inside[lane] * (awake[lane] * dirty[lane] - clean[lane]);
+                    result[lane] = inside[lane] != 0 ? mixed : before[lane];
+                }
+                stretch.sounds[start + frame] = result;
+            }
+            start += frames;
+        }
+    }
+
+    bool isSilent(const ReferenceFuzzRates& rates) const { return rests.isAllAtRest(rates.framesOfRest); }
+
+private:
+    struct Loudness {
+        Lanes still{};
+        Lanes dull{};
+        Lanes power{};
+    };
+
+    struct State {
+        Lanes low{};
+        Lanes softened{};
+        Lanes peak{};
+        Lanes level{};
+        SoftBend above;
+        SoftBend below;
+        Lanes first{};
+        SoftBend second;
+        Lanes both{};
+        Lanes dark{};
+        Lanes belowBright{};
+        Lanes direct{};
+        Loudness in;
+        Loudness out;
+        Lanes suddenIn{};
+        Lanes driven{};
+    };
+
+    static Lanes evenedOut(const State& now, const ReferenceFuzzKnobs& knobs)
+    {
+        constexpr float usualLevel = 0.3f;
+        constexpr float holding = 0.8f;
+        constexpr float letsGoBelow = 0.003f * 0.003f;
+        constexpr float startCounts = 0.5f;
+        constexpr float leastOut = 0.01f;
+        constexpr float faintest = 1e-9f;
+        Lanes result;
+        for (std::size_t lane = 0; lane < laneCount; ++lane) {
+            const float start = startCounts * now.suddenIn[lane];
+            const float power = now.in.power[lane] < start ? start : now.in.power[lane];
+            const float level = std::sqrt(power);
+            const float held = (usualLevel + knobs.softBelow) / (level + knobs.softBelow);
+            const float wanted = level * (1 + holding * (held - 1) * power / (power + letsGoBelow));
+            const float driven = now.driven[lane];
+            result[lane] = wanted * std::sqrt(driven / (now.out.power[lane] + leastOut * driven + faintest));
+        }
+        return result;
+    }
+
+    void bendTwice(std::span<Lanes> moments, std::span<const Lanes> amounts,
+        std::span<const ReferenceFuzzKnobs> knobs, const ReferenceFuzzRates& rates)
+    {
+        constexpr float secondGain = 8;
+        constexpr float highsCount = 0.58f;
+        State now = state;
+        const ReferenceFuzzRates::Steps steps = rates.steps;
+        for (std::size_t frame = 0; frame < knobs.size(); ++frame) {
+            const ReferenceFuzzKnobs all = knobs[frame];
+            const Lanes amount = amounts[frame];
+            const Lanes even = evenedOut(now, all);
+            Lanes gapAbove;
+            Lanes gapBelow;
+            Lanes rest;
+            for (std::size_t lane = 0; lane < laneCount; ++lane) {
+                gapAbove[lane] = all.firstGain * all.gapAbove * now.level[lane];
+                gapBelow[lane] = all.firstGain * all.gapBelow * now.level[lane];
+                rest[lane] = SoftBend::of(gapBelow[lane]) - SoftBend::of(gapAbove[lane]);
+                now.above.startAt(lane, all.firstGain * now.softened[lane] - gapAbove[lane]);
+                now.below.startAt(lane, all.firstGain * now.softened[lane] + gapBelow[lane]);
+            }
+
+            Lanes in{};
+            Lanes out{};
+            for (Lanes& moment : moments.subspan(rates.momentsInFrame * frame, rates.momentsInFrame)) {
+                const Lanes sound = moment;
+                Lanes result;
+                for (std::size_t lane = 0; lane < laneCount; ++lane) {
+                    now.low[lane] += all.thinnedStep * (sound[lane] - now.low[lane]);
+                    const float thinned = sound[lane] - all.thinning * now.low[lane];
+                    now.softened[lane] += steps.softened * (thinned - now.softened[lane]);
+                    const float height = std::abs(now.softened[lane]);
+                    now.peak[lane]
+                        += (height > now.peak[lane] ? steps.louder : steps.quieter) * (height - now.peak[lane]);
+                    now.level[lane] += steps.louder * (now.peak[lane] - now.level[lane]);
+
+                    const float intoFirst = all.firstGain * now.softened[lane];
+                    const float halves = now.above.next(lane, intoFirst - gapAbove[lane])
+                        + now.below.next(lane, intoFirst + gapBelow[lane]);
+                    now.first[lane] += steps.firstRounded * (0.5f * (halves - rest[lane]) - now.first[lane]);
+                    const float bentTwice = now.second.next(lane, secondGain * now.first[lane]);
+                    now.both[lane] += steps.secondRounded * (bentTwice - now.both[lane]);
+
+                    now.dark[lane] += steps.dark * (now.both[lane] - now.dark[lane]);
+                    now.belowBright[lane] += steps.bright * (now.both[lane] - now.belowBright[lane]);
+                    const float voiced
+                        = all.dark * now.dark[lane] + all.bright * (now.both[lane] - now.belowBright[lane]);
+                    out[lane] = voiced;
+
+                    const float evened = even[lane] * voiced;
+                    now.direct[lane] += steps.direct * (evened - now.direct[lane]);
+                    const float through = all.clean * sound[lane] + all.dirty * (evened - now.direct[lane]);
+                    result[lane] = sound[lane] + amount[lane] * (through - sound[lane]);
+                }
+                in = sound;
+                moment = result;
+            }
+
+            const auto measure = [&](Loudness& loudness, const Lanes& sound) {
+                Lanes power;
+                for (std::size_t lane = 0; lane < laneCount; ++lane) {
+                    loudness.still[lane] += steps.still * (sound[lane] - loudness.still[lane]);
+                    const float moving = sound[lane] - loudness.still[lane];
+                    loudness.dull[lane] += steps.dull * (moving - loudness.dull[lane]);
+                    const float heard = moving + highsCount * (moving - loudness.dull[lane]);
+                    power[lane] = heard * heard;
+                    loudness.power[lane] += steps.power * (power[lane] - loudness.power[lane]);
+                }
+                return power;
+            };
+            measure(now.out, out);
+            const Lanes powerIn = measure(now.in, in);
+            const float gain = all.firstGain * secondGain;
+            for (std::size_t lane = 0; lane < laneCount; ++lane) {
+                now.suddenIn[lane] += steps.sudden * (powerIn[lane] - now.suddenIn[lane]);
+                const float reach = gain * gain * now.suddenIn[lane];
+                now.driven[lane] += steps.power * (reach / (1 + reach) - now.driven[lane]);
+            }
+        }
+        state = now;
+    }
+
+    void forget(std::size_t lane)
+    {
+        higherRate.forget(lane);
+        for (Lanes* each : {&state.low, &state.softened, &state.peak, &state.level, &state.first, &state.both,
+                 &state.dark, &state.belowBright, &state.direct, &state.in.still, &state.in.dull, &state.in.power,
+                 &state.out.still, &state.out.dull, &state.out.power, &state.suddenIn, &state.driven})
+            (*each)[lane] = 0;
+        for (SoftBend* each : {&state.above, &state.below, &state.second})
+            each->startAt(lane, 0);
+    }
+
+    LaneRests rests;
+    HigherRate higherRate;
+    State state;
+};
+
+class ReferenceFuzzEffect {
+public:
+    explicit ReferenceFuzzEffect(double sampleRate) : way(sampleRate, fullLevel)
+    {
+        drive.jumpTo(settings.drive.now);
+        fuzz.jumpTo(settings.fuzz.now);
+        tone.jumpTo(settings.tone.now);
+        volume.jumpTo(settings.volume.now);
+        settled = knobsNow();
+    }
+
+    void follow(const HeardFuzz& wanted, const Amounts& amounts)
+    {
+        if (wanted != settings) {
+            settings = wanted;
+            const int frames = way.framesOfMove();
+            drive.follow(withinRange<FuzzDrive>(wanted.drive), frames);
+            fuzz.follow(withinRange<FuzzAmount>(wanted.fuzz), frames);
+            tone.follow(withinRange<FuzzTone>(wanted.tone), frames);
+            volume.follow(withinRange<FuzzVolume>(wanted.volume, 2), frames);
+        }
+        if (!way.isAnyUsed()) {
+            for (SmoothGain* value : {&drive, &fuzz, &tone, &volume})
+                value->arrive();
+            settled = knobsNow();
+            way.arrive();
+        }
+        way.follow(amounts);
+    }
+
+    void letThrough(const TrackBlocks& tracks)
+    {
+        way.letThrough(tracks, [this] {
+            if (!(drive.isStill() && fuzz.isStill() && tone.isStill() && volume.isStill())) {
+                for (SmoothGain* value : {&drive, &fuzz, &tone, &volume})
+                    value->next();
+                settled = knobsNow();
+            }
+            return settled;
+        });
+    }
+
+private:
+    ReferenceFuzzKnobs knobsNow() const
+    {
+        return way.rates().knobsFor(drive.now(), fuzz.now(), tone.now(), volume.now());
+    }
+
+    TracksInLanes<ReferenceFuzzes> way;
+    HeardFuzz settings = asHeard(Fuzz{});
+    SmoothGain drive;
+    SmoothGain fuzz;
+    SmoothGain tone;
+    SmoothGain volume;
+    ReferenceFuzzKnobs settled;
+};
+
+} // namespace
+
+TEST_CASE("Fuzz at Octave 0% and Starve 0% matches the pre-change reference bit for bit")
+{
+    struct Case {
+        double rate;
+        int drive;
+        int fuzz;
+        int tone;
+        int volume;
+        float amount;
+    };
+    constexpr std::array<Case, 9> cases{{
+        {44100.0, 0, 0, 50, 0, 1.0f},
+        {44100.0, 60, 40, 20, -6, 0.75f},
+        {48000.0, 60, 0, 50, 0, 1.0f},
+        {48000.0, 85, 80, 80, 6, 0.5f},
+        {48000.0, 100, 100, 0, -3, 1.0f},
+        {48000.0, 25, 65, 100, 3, 0.35f},
+        {88200.0, 60, 30, 50, 0, 1.0f},
+        {96000.0, 75, 50, 30, -3, 0.8f},
+        {192000.0, 50, 70, 60, 9, 0.6f},
+    }};
+    constexpr int frames = 2048;
+    constexpr int block = 128;
+    for (const Case& item : cases) {
+        CAPTURE(item.rate);
+        CAPTURE(item.drive);
+        CAPTURE(item.fuzz);
+        CAPTURE(item.tone);
+        CAPTURE(item.volume);
+        CAPTURE(item.amount);
+        Tracks actual(frames);
+        Tracks expected(frames);
+        for (std::size_t track = 0; track < trackCount; ++track) {
+            const auto left = actual.left(track);
+            const auto right = actual.right(track);
+            for (int frame = 0; frame < frames; ++frame) {
+                const auto place = static_cast<std::size_t>(frame);
+                const std::uint64_t seed = (static_cast<std::uint64_t>(track) << 40)
+                    | (static_cast<std::uint64_t>(frame) << 8);
+                left[place] = fullLevel * integerNoise(seed ^ 0xA5A5A5A5ULL);
+                right[place] = fullLevel * integerNoise(seed ^ 0x5A5A5A5AULL);
+            }
+            std::ranges::copy(left, expected.left(track).begin());
+            std::ranges::copy(right, expected.right(track).begin());
+        }
+
+        FuzzEffect effect(item.rate);
+        ReferenceFuzzEffect reference(item.rate);
+        const HeardFuzz settings = asHeard(Fuzz{.drive = FuzzDrive{item.drive},
+            .fuzz = FuzzAmount{item.fuzz},
+            .tone = FuzzTone{item.tone},
+            .volume = FuzzVolume{2 * item.volume},
+            .octave = FuzzOctave{0},
+            .starve = FuzzStarve{0}});
+        const Amounts amounts = allTracks(item.amount);
+        for (int start = 0; start < frames; start += block) {
+            const int count = std::min(block, frames - start);
+            effect.follow(settings, amounts);
+            reference.follow(settings, amounts);
+            effect.letThrough(actual.part(start, count));
+            reference.letThrough(expected.part(start, count));
+        }
+
+        const Sound actualOut = actual.everything();
+        const Sound expectedOut = expected.everything();
+        REQUIRE(actualOut.size() == expectedOut.size());
+        std::size_t differingBits = 0;
+        for (std::size_t sample = 0; sample < actualOut.size(); ++sample) {
+            std::uint32_t actualBits = 0;
+            std::uint32_t expectedBits = 0;
+            std::memcpy(&actualBits, &actualOut[sample], sizeof(actualBits));
+            std::memcpy(&expectedBits, &expectedOut[sample], sizeof(expectedBits));
+            if (actualBits != expectedBits)
+                ++differingBits;
+        }
+        CHECK(differingBits == 0);
+    }
+}
+
+TEST_CASE("Octave adds clean upper-octave fuzz shimmer on leads, basses, and fifths without harsh aliasing")
+{
+    // Single-note lead (200 Hz sine): Octave lifts the 2nd harmonic dramatically and monotonically.
+    const auto secondHarmonicAt = [](float octave, Wave wave = Wave::sine, int times = 2, int stretch = 480) {
+        const Sound input = tone(wave, times, stretch, -6, 120);
+        const Sound out = afterwards(input, {.drive{70}, .fuzz{0}, .tone{55}, .octave{octave}});
+        const auto tones = tonesOf(out, stretch);
+        const double dc = inDecibels(std::abs(tones[0]) / fullLevel);
+        CHECK(dc < -70);
+        const auto harmonics = harmonicsOf(out, times, stretch, 6);
+        return harmonics[1]; // 2nd harmonic relative to fundamental, in dB.
+    };
+    const double oct0 = secondHarmonicAt(0);
+    const double oct40 = secondHarmonicAt(40);
+    const double oct80 = secondHarmonicAt(80);
+    const double oct100 = secondHarmonicAt(100);
+    MESSAGE("values: 200 Hz sine 2nd harmonic at Octave 0, 40, 80, 100%: ", oct0, ", ", oct40, ", ", oct80, ", ",
+        oct100, " dB");
+    CHECK(oct0 < -70);
+    CHECK(oct40 > -25);
+    CHECK(oct80 > oct40 + 4);
+    CHECK(oct100 > oct80 + 4);
+    CHECK(oct100 > 12); // At 100% Octave on a sine wave, the upper octave strongly dominates the fundamental.
+
+    // Bass (50 Hz saw): Octave adds strong 100 Hz upper-octave energy while keeping level balanced.
+    const Sound bass = tone(Wave::saw, 1, 960, -8, 80);
+    const Sound bassDry = afterwards(bass, {.drive{70}, .tone{50}, .octave{0}});
+    const Sound bassOct = afterwards(bass, {.drive{70}, .tone{50}, .octave{80}});
+    const auto bassDryHarm = harmonicsOf(bassDry, 1, 960, 6);
+    const auto bassOctHarm = harmonicsOf(bassOct, 1, 960, 6);
+    CHECK(bassOctHarm[1] > bassDryHarm[1] + 5);
+    CHECK(std::abs(loudnessOf(bassOct) - loudnessOf(bassDry)) < 4.5);
+
+    // Crunchy fifth (200 Hz + 300 Hz): Octave stays well-behaved, zero DC, balanced level.
+    const Sound root = tone(Wave::saw, 2, 480, -10, 100);
+    const Sound fifth = tone(Wave::saw, 3, 480, -10, 100);
+    Sound chord(root.size());
+    for (std::size_t i = 0; i < chord.size(); ++i)
+        chord[i] = root[i] + fifth[i];
+    const Sound chordDry = afterwards(chord, {.drive{70}, .tone{50}, .octave{0}});
+    const Sound chordOct = afterwards(chord, {.drive{70}, .tone{50}, .octave{80}});
+    CHECK(std::abs(loudnessOf(chordOct) - loudnessOf(chordDry)) < 4.5);
+    CHECK(inDecibels(std::abs(tonesOf(chordOct, 480)[0]) / fullLevel) < -70);
+
+    // Aliasing across 44.1 kHz to 192 kHz with high notes and full Drive + Tone + Octave.
+    for (const double rate : {44100.0, 48000.0, 96000.0, 192000.0}) {
+        CAPTURE(rate);
+        const double more = rate >= 80000 ? 15 : 0;
+        const int stretch = static_cast<int>(rate / 100);
+        const auto worst = [&](int hundreds) {
+            double most = -200;
+            for (const Wave wave : {Wave::sine, Wave::square, Wave::saw})
+                most = std::max(most,
+                    falseTones(afterwards(tone(wave, hundreds, stretch, -6),
+                                   {.drive{100}, .fuzz{0}, .tone{100}, .octave{80}}, all, rate),
+                        hundreds, stretch, rate));
+            MESSAGE("values: Octave 80% at ", rate, " Hz, note ", 100 * hundreds, " Hz: ", most, " dB");
+            return most;
+        };
+        CHECK(worst(11) < -68 + more);
+        CHECK(worst(23) < -65 + more);
+        CHECK(worst(41) < -55 + more);
+        CHECK(worst(83) < -42 + more);
+    }
+}
+
+TEST_CASE("Starve makes decaying notes choke, sputter, and die out to exact silence while loud attacks punch through")
+{
+    // A 1.2-second decaying saw note (-6 dB down by 42 dB) followed by 0.4 s of silence.
+    const int rate = 48000;
+    Sound note = tone(Wave::saw, 2, 480, -6, 120);
+    for (std::size_t frame = 0; frame < note.size(); ++frame)
+        note[frame] *= static_cast<float>(std::pow(10.0, -2.1 * static_cast<double>(frame) / (1.2 * rate)));
+    const std::size_t noteEnd = note.size();
+    note.resize(noteEnd + static_cast<std::size_t>(0.4 * rate), 0.0f);
+
+    const Sound unstarved = afterwards(note, {.drive{70}, .fuzz{0}, .tone{55}, .starve{0}});
+    const Sound dynamicFuzz = afterwards(note, {.drive{70}, .fuzz{80}, .tone{55}, .starve{0}});
+    const Sound starved = afterwards(note, {.drive{70}, .fuzz{0}, .tone{55}, .starve{75}});
+    const Sound both = afterwards(note, {.drive{70}, .fuzz{40}, .tone{55}, .octave{80}, .starve{75}});
+
+    CHECK(std::ranges::all_of(starved, [](float s) { return std::isfinite(s); }));
+    CHECK(std::ranges::all_of(both, [](float s) { return std::isfinite(s); }));
+    CHECK(loudest(starved) < 4.0f * fullLevel);
+    CHECK(loudest(both) < 4.0f * fullLevel);
+
+    // Loud attack (first 80 ms) punches through strongly.
+    const double attackNormal = loudnessOf(std::span(unstarved).subspan(480, 3840));
+    const double attackStarved = loudnessOf(std::span(starved).subspan(480, 3840));
+    MESSAGE("values: attack loudness normal ", attackNormal, " dB, starved ", attackStarved, " dB");
+    CHECK(attackStarved > attackNormal - 4.0);
+
+    // Late decaying tail (0.8 s to 1.15 s) is choked far below both unstarved and dynamic Fuzz.
+    const double tailNormal = loudnessOf(std::span(unstarved).subspan(38400, 16800));
+    const double tailDynamic = loudnessOf(std::span(dynamicFuzz).subspan(38400, 16800));
+    const double tailStarved = loudnessOf(std::span(starved).subspan(38400, 16800));
+    MESSAGE("values: late tail normal ", tailNormal, ", dynamic fuzz ", tailDynamic, ", starved ", tailStarved, " dB");
+    CHECK(tailStarved < tailNormal - 20.0);
+    CHECK(tailStarved < tailDynamic - 18.0);
+
+    // During the sputter transition (0.15 s to 0.85 s), short 10 ms windows show choked dips and sputter bursts
+    // (non-monotonic envelope drops and recoveries) rather than a smooth fade.
+    std::vector<double> windowPeaks;
+    for (std::size_t pos = 7200; pos + 480 <= 40800; pos += 480)
+        windowPeaks.push_back(loudest(std::span(starved).subspan(pos, 480)));
+    int sputterRecoveries = 0;
+    for (std::size_t i = 1; i + 1 < windowPeaks.size(); ++i)
+        if (windowPeaks[i] < 0.04 * fullLevel && windowPeaks[i + 1] > windowPeaks[i] * 2.5 + 0.02 * fullLevel)
+            ++sputterRecoveries;
+    MESSAGE("values: dying-battery sputter recoveries ", sputterRecoveries);
+    CHECK(sputterRecoveries >= 1);
+
+    // Exact silence after the note ends, and zero DC offset.
+    CHECK(loudest(std::span(starved).last(4800)) == 0.0f);
+    CHECK(loudest(std::span(both).last(4800)) == 0.0f);
+    const Sound steady = afterwards(tone(Wave::saw, 2, 480, -6, 120), {.drive{70}, .starve{75}});
+    CHECK(inDecibels(std::abs(tonesOf(steady, 480)[0]) / fullLevel) < -75);
+
+    // Proper isSilent() / wake-from-rest across 44.1-192 kHz, with identical re-attack after rest.
+    for (const double sampleRate : {44100.0, 48000.0, 96000.0, 192000.0}) {
+        CAPTURE(sampleRate);
+        const int stretch = static_cast<int>(sampleRate / 100);
+        const Sound burst = tone(Wave::saw, 2, stretch, -6, 12);
+        Sound twice = burst;
+        twice.resize(burst.size() + static_cast<std::size_t>(0.3 * sampleRate), 0.0f);
+        twice.insert(twice.end(), burst.begin(), burst.end());
+        const Sound out = afterwards(twice, {.drive{75}, .octave{80}, .starve{75}}, all, sampleRate);
+        CHECK(std::ranges::equal(std::span(out).first(burst.size()), std::span(out).last(burst.size())));
+    }
 }

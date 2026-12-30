@@ -276,6 +276,24 @@ TEST_CASE("a preset of an amp owns Box and Mic")
     CHECK(rig.preset() == names[0] + " (changed)");
 }
 
+TEST_CASE("a preset of a fuzz owns Octave and Starve")
+{
+    PresetPage rig;
+    const auto names = namesFor(Fuzz{});
+    auto chosen = std::get<Fuzz>(defaultPreset(Fuzz{}, names[0]).settings);
+    rig.putEffect(6, chosen);
+    CHECK(rig.preset() == names[0]);
+
+    chosen.octave = FuzzOctave{80};
+    rig.putEffect(6, chosen);
+    CHECK(rig.preset() == names[0] + " (changed)");
+
+    chosen = std::get<Fuzz>(defaultPreset(Fuzz{}, names[0]).settings);
+    chosen.starve = FuzzStarve{75};
+    rig.putEffect(6, chosen);
+    CHECK(rig.preset() == names[0] + " (changed)");
+}
+
 TEST_CASE("a preset of a pumper leaves the track that it listens to alone, but Bass only belongs to it")
 {
     PresetPage rig;

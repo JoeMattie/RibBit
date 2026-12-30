@@ -1248,6 +1248,26 @@ TEST_CASE("row Mix blends 0% dry, 50% matched-latency wet, and 100% full wet wit
     const double fuzzDropDb = 20.0 * std::log10(rms(std::span(fuzz50).last(2400)) / rms(std::span(high8k).last(2400)));
     CHECK(std::abs(fuzzDropDb) < 0.15);
 
+    // Fuzz with Octave and Starve active preserves HigherRate latency alignment at 50% Mix.
+    const Fuzz octaveStarve100{.drive = FuzzDrive{70},
+        .fuzz = FuzzAmount{25},
+        .tone = FuzzTone{60},
+        .volume = FuzzVolume{0},
+        .mix = EffectMix{100},
+        .octave = FuzzOctave{80},
+        .starve = FuzzStarve{75}};
+    Fuzz octaveStarve50 = octaveStarve100;
+    octaveStarve50.mix = EffectMix{50};
+    const Sound fuzzWet100 = Chain({octaveStarve100}).play(high8k);
+    const Sound fuzzMix50 = Chain({octaveStarve50}).play(high8k);
+    const Fuzz unityFuzz{.drive = FuzzDrive{0}, .fuzz = FuzzAmount{0}, .tone = FuzzTone{100}, .volume = FuzzVolume{0},
+        .mix = EffectMix{100}};
+    const Sound dryFuzzHigherRate = Chain({unityFuzz}).play(high8k);
+    float maxFuzzMixDiff = 0;
+    for (std::size_t i = 2400; i < high8k.size(); ++i)
+        maxFuzzMixDiff = std::max(maxFuzzMixDiff, std::abs(fuzzMix50[i] - 0.5f * (dryFuzzHigherRate[i] + fuzzWet100[i])));
+    CHECK(maxFuzzMixDiff < 1e-4f);
+
     // Amp (HigherRate ~3 samples late -> Acoustic model passes 8000 Hz; dry matches HigherRate delay so 50% equals
     // the exact half-sum of HigherRate-delayed dry and 100% wet):
     const Amp acoustic100{.gain = AmpGain{0}, .model = Amp::Model::acoustic, .mix = EffectMix{100}};

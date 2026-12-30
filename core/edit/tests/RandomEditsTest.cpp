@@ -182,7 +182,10 @@ Effect anyEffect(Dice& dice)
             .box = static_cast<Amp::Box>(dice.between(0, Amp::boxCount - 1)),
             .mic = static_cast<Amp::Mic>(dice.between(0, Amp::micCount - 1))};
     if (dice.oneIn(3))
-        return Fuzz{.fuzz = FuzzAmount{dice.between(0, 100)}, .isOn = dice.oneIn(2)};
+        return Fuzz{.fuzz = FuzzAmount{dice.between(0, 100)},
+            .isOn = dice.oneIn(2),
+            .octave = FuzzOctave{dice.between(0, 100)},
+            .starve = FuzzStarve{dice.between(0, 100)}};
     if (dice.oneIn(3))
         return Pumper{.sync = dice.oneIn(2),
             .depth = PumperDepth{dice.between(0, 100)},

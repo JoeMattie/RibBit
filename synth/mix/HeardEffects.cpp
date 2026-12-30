@@ -199,6 +199,8 @@ constexpr std::array<void (*)(HeardEffect&, HeardValue), effectControlCount> wri
     write<&HeardFuzz::isOn>,
     write<&HeardFuzz::drive>,
     write<&HeardFuzz::fuzz>,
+    write<&HeardFuzz::octave>,
+    write<&HeardFuzz::starve>,
     write<&HeardFuzz::tone>,
     write<&HeardFuzz::volume, 2>,
     write<&HeardFuzz::mix>,
@@ -391,7 +393,9 @@ HeardFuzz asHeard(const Fuzz& fuzz)
         .tone = valueOf(fuzz.tone),
         .volume = halvesOf(fuzz.volume),
         .isOn = fuzz.isOn,
-        .mix = valueOf(fuzz.mix)};
+        .mix = valueOf(fuzz.mix),
+        .octave = valueOf(fuzz.octave),
+        .starve = valueOf(fuzz.starve)};
 }
 
 HeardCrusher asHeard(const Crusher& crusher)

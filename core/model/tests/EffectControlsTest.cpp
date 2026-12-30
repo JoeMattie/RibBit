@@ -188,6 +188,12 @@ TEST_CASE("a note holds the number itself, as the song file does, and a word for
         CHECK(ampMic.valueIn(changed) == static_cast<int>(mic));
     }
     CHECK(called("fuzz", "volume").stored(7) == ControlValue(3.5));
+    CHECK(called("fuzz", "octave").stored(80) == ControlValue(80.0));
+    CHECK(called("fuzz", "octave").slides == SlideBy::even);
+    CHECK(called("fuzz", "octave").songVersion == fuzzOctaveStarveVersion);
+    CHECK(called("fuzz", "starve").stored(75) == ControlValue(75.0));
+    CHECK(called("fuzz", "starve").slides == SlideBy::even);
+    CHECK(called("fuzz", "starve").songVersion == fuzzOctaveStarveVersion);
     CHECK(called("crusher", "rate_hz").stored(8000) == ControlValue(8000.0));
     CHECK(called("crusher", "volume").stored(-7) == ControlValue(-3.5));
     CHECK(called("crusher", "clean_bass").stored(200) == ControlValue(200.0)); // In hertz. 0 is Off.

@@ -41,7 +41,7 @@ std::vector<Effect> oneOfEach()
             .model = Amp::Model::tinyRadio,
             .box = Amp::Box::wall,
             .mic = Amp::Mic::farRim},
-        Fuzz{.tone = FuzzTone{15}},
+        Fuzz{.tone = FuzzTone{15}, .octave = FuzzOctave{80}, .starve = FuzzStarve{75}},
         Crusher{.rate = CrusherRate{11000}},
         Distortion{.gain = DistortionGain{85}, .scoop = DistortionScoop{40}, .sweetSpot = DistortionSweetSpot{1200}},
         Maximizer{.loudness = MaximizerLoudness{17}},
