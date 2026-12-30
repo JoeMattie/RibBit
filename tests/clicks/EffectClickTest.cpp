@@ -1055,6 +1055,27 @@ TEST_CASE("nothing that happens to a tremolo clicks, and it does not click by it
         {"speed", turn([](Tremolo& tremolo) { tremolo.steps = TremoloSteps{7}; })},
         {"a quarter of a step", turn([](Tremolo& tremolo) { tremolo.steps = TremoloSteps{1, 4}; })},
         {"without Sync", turn([](Tremolo& tremolo) { tremolo.sync = false; })},
+        {"steps on", turn([](Tremolo& tremolo) { tremolo.useSteps = true; })},
+        {"steps on and off", [&](Tape& tape) {
+             turn([](Tremolo& tremolo) { tremolo.useSteps = true; })(tape);
+             tape.recordSeconds(0.05);
+             turn([](Tremolo& tremolo) { tremolo.useSteps = false; })(tape);
+         }},
+        {"steps pattern length and levels", [&](Tape& tape) {
+             turn([](Tremolo& tremolo) {
+                 tremolo.useSteps = true;
+                 tremolo.patternLength = TremoloPatternLength::of12;
+                 tremolo.stereo = TremoloStereo{100};
+             })(tape);
+             tape.recordSeconds(0.05);
+             turn([](Tremolo& tremolo) {
+                 tremolo.useSteps = true;
+                 tremolo.patternLength = TremoloPatternLength::of4;
+                 tremolo.stepLevels[0] = TremoloStepLevel{0};
+                 tremolo.stepLevels[1] = TremoloStepLevel{100};
+                 tremolo.stereo = TremoloStereo{0};
+             })(tape);
+         }},
         {"taken out", put(NoEffect{})},
         {"off and on", inTurn(off, 0.002, put(strong))},
         {"off and on again later", inTurn(off, 0.05, put(strong))},

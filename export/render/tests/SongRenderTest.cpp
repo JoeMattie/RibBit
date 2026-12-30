@@ -363,6 +363,124 @@ TEST_CASE("a render has every sample of playback through a pumper or a tremolo, 
     CHECK(sound != dry);
 }
 
+TEST_CASE("a tremolo with Steps on matches live playback after a mid-song jump and across variable block sizes")
+{
+    Song song = songWithFourPatterns();
+    song.instruments[0].controls["sustain"] = 100.0;
+    song.instruments[0].controls["release"] = 10.0; // Previous notes fade out completely within settle window.
+    song.order = inFirstRow({patternWithNumber(0), patternWithNumber(1)});
+    slotIn(song, 0, {0, 0}) = Note{};
+    slotIn(song, 0, {0, 8}) = Stop{}; // Silence before pattern 1 so single-position export matches whole song.
+    slotIn(song, 1, {0, 5}) = Note{};
+    song.tempo = Tempo{120}; // Exact 6000 frames per step (30 frames/tick) so note onsets align to whole samples.
+    song.shuffle = Shuffle{40};
+    Tremolo stepped{};
+    stepped.useSteps = true;
+    stepped.steps = TremoloSteps{1};
+    stepped.depth = TremoloDepth{95};
+    stepped.shape = TremoloShape{80};
+    stepped.stereo = TremoloStereo{65};
+    stepped.patternLength = TremoloPatternLength::of12;
+    song.tracks[0].sends[0] = Volume{100};
+    song.effects.fill(NoEffect{});
+    SUBCASE("in the rack") { song.effects[0] = stepped; }
+    SUBCASE("on Master") { song.masterEffects[0] = stepped; }
+
+    // First verify end-of-song export parity on a short 4-step pattern too.
+    {
+        Song shortSong = heldNoteSong(1000);
+        shortSong.tracks[0].sends[0] = Volume{100};
+        shortSong.effects.fill(NoEffect{});
+        shortSong.effects[0] = stepped;
+        checkEndMatchesPlayback(shortSong, 48000);
+    }
+
+    // Export the whole 2-pattern song, then compare against live playback that jumps mid-song to position 1, step 5.
+    std::vector<float> exportedLeft, exportedRight;
+    REQUIRE(renderSong(song, {.sampleRate = 48000, .longestTailSeconds = 0}, [&](StereoBlock block) -> Status {
+        exportedLeft.insert(exportedLeft.end(), block.left.begin(), block.left.end());
+        exportedRight.insert(exportedRight.end(), block.right.begin(), block.right.end());
+        return Done{};
+    }).ok());
+
+    const PlayableSong playable(std::make_shared<const Song>(song));
+    SongPlayer player(48000, {.loopPattern = false, .repeatSong = false});
+    player.makeRoomFor(song);
+    const int delay = player.delayFrames(song);
+    player.play({0, 0});
+    std::vector<float> scratchL(512), scratchR(512);
+    auto renderFor = [&](int frames, int blockSize, std::vector<float>& outL, std::vector<float>& outR) {
+        int done = 0;
+        while (done < frames) {
+            const int count = std::min(blockSize, frames - done);
+            if (static_cast<int>(scratchL.size()) < count) {
+                scratchL.resize(static_cast<std::size_t>(count));
+                scratchR.resize(static_cast<std::size_t>(count));
+            }
+            player.render(playable,
+                {std::span(scratchL).first(static_cast<std::size_t>(count)),
+                    std::span(scratchR).first(static_cast<std::size_t>(count))});
+            outL.insert(outL.end(), scratchL.begin(), scratchL.begin() + count);
+            outR.insert(outR.end(), scratchR.begin(), scratchR.begin() + count);
+            done += count;
+        }
+    };
+
+    // Play 2 steps, then request a jump to column 1, step 5 (song step 37).
+    constexpr int stepLen = 6000;
+    std::vector<float> discardL, discardR;
+    renderFor(2 * stepLen + 500, 256, discardL, discardR);
+    player.jumpTo({1, 5});
+    // Advance until the jump takes effect on the step boundary.
+    while (player.position() != PlayPosition{1, 5})
+        renderFor(64, 64, discardL, discardR);
+    const auto leftInStep5 = player.framesUntilNextStep(playable);
+    REQUIRE(leftInStep5.has_value());
+    const int framesOfStep5 = static_cast<int>(std::llround(
+        exactFrame(static_cast<double>(stepStartTick(6, song.shuffle) - stepStartTick(5, song.shuffle)),
+            song.tempo, 48000)));
+    const int alreadyIntoStep5 = framesOfStep5 - static_cast<int>(*leftInStep5);
+
+    // Render 6 steps after the jump with variable block sizes (73 frames) and compare against export.
+    std::vector<float> liveL, liveR;
+    renderFor(6 * stepLen, 73, liveL, liveR);
+
+    const auto jumpFrame = static_cast<std::size_t>(std::llround(
+        exactFrame(static_cast<double>(stepStartTick(stepCount, song.shuffle) + stepStartTick(5, song.shuffle)),
+            song.tempo, 48000))) + static_cast<std::size_t>(alreadyIntoStep5);
+    const std::size_t settle = static_cast<std::size_t>(delay + 1200);
+    const std::size_t compareFrames = static_cast<std::size_t>(3 * stepLen);
+    REQUIRE(jumpFrame + settle + compareFrames <= exportedLeft.size());
+    REQUIRE(settle + compareFrames <= liveL.size());
+    float maxDiff = 0;
+    for (std::size_t i = 0; i < compareFrames; ++i) {
+        const std::size_t exportIdx = jumpFrame + settle - static_cast<std::size_t>(delay) + i;
+        maxDiff = std::max(maxDiff, std::abs(liveL[settle + i] - exportedLeft[exportIdx]));
+        maxDiff = std::max(maxDiff, std::abs(liveR[settle + i] - exportedRight[exportIdx]));
+    }
+    CHECK(maxDiff < 0.001f);
+
+    // Single-position export of column 1 also matches the full song export (including non-integer tempo).
+    song.tempo = Tempo{118};
+    const auto renderPart = [&](std::optional<PositionRange> positions) {
+        std::vector<float> left;
+        REQUIRE(renderSong(song, {.sampleRate = 48000, .longestTailSeconds = 0, .positions = positions},
+            [&](StereoBlock block) -> Status {
+                left.insert(left.end(), block.left.begin(), block.left.end());
+                return Done{};
+            }).ok());
+        return left;
+    };
+    const std::vector<float> whole = renderPart({});
+    const std::vector<float> second = renderPart(PositionRange{1, 1});
+    REQUIRE(whole.size() >= second.size());
+    const std::size_t offset = whole.size() - second.size();
+    float maxPosDiff = 0;
+    for (std::size_t i = 1200; i < second.size(); ++i)
+        maxPosDiff = std::max(maxPosDiff, std::abs(second[i] - whole[offset + i]));
+    CHECK(maxPosDiff < 0.001f);
+}
+
 TEST_CASE("a render has every sample of playback through a filter with Wobble or Follow")
 {
     Song song = heldNoteSong(1000);
