@@ -2,7 +2,7 @@
 
 RibBit is a pattern sequencer with a built-in synthesizer for Windows and Mac. This manual is organised by what you want to do. If RibBit is new to you, start with the tutorial. If you already have a song open, choose a task below.
 
-This manual describes the released build, [RibBit 0.1.0-test.71](https://github.com/JoeMattie/RibBit/releases/tag/0.1.0-test.71). Changes on `main` that are not in test 71 are not described here. [Help](manual/controls.md#options) opens the newest manual on `main`, so a link opened from the app can differ a little from your build. [Version notes](manual/version-notes.md) collect what changed in test 71 and in older test builds.
+This manual describes the released build, [RibBit 0.1.0-test.72](https://github.com/JoeMattie/RibBit/releases/tag/0.1.0-test.72). Changes on `main` that are not in test 72 are not described here. [Help](manual/controls.md#options) opens the newest manual on `main`, so a link opened from the app can differ a little from your build. [Version notes](manual/version-notes.md) collect what changed in test 72 and in older test builds.
 
 ## Start here
 
@@ -39,5 +39,5 @@ Start with [Build your first song](manual/first-song.md). It is a guided tutoria
 
 ## About this manual
 
-- [Version notes and test 71 changes](manual/version-notes.md) lists what changed in test 71, older test build differences, and picture sources.
+- [Version notes and test 72 changes](manual/version-notes.md) lists what changed in test 72, older test build differences, and picture sources.
 - [RibBit README](../README.md) has the short overview and download links.
