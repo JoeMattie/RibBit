@@ -3,11 +3,23 @@
 
 #include <PedalData.h>
 
+#include <algorithm>
+
 namespace iconsequence::mixer {
 
-namespace {
+namespace diner_tremolo {
 const juce::Rectangle<float> roomForWaves{44, 23.5f, 72, 21}; // The highest place is loud, and the lowest silent.
+const juce::Rectangle<float> roomForSteps{44, 22.5f, 72, 21.5f};
 constexpr int cornerOfScreenX = 35, cornerOfScreenY = 15;
+const juce::Colour neonPink{0xffff6fd0};
+const juce::Colour neonMint{0xff7df5c8};
+
+juce::Path edgeOfGlass()
+{
+    juce::Path edge;
+    edge.addRoundedRectangle(36.0f, 15.5f, 88.0f, 34.75f, 21.0f, 17.375f);
+    return edge;
+}
 
 void drawWave(juce::Graphics& g, const std::vector<juce::Point<float>>& points, juce::Colour colour)
 {
@@ -20,10 +32,42 @@ void drawWave(juce::Graphics& g, const std::vector<juce::Point<float>>& points, 
         g.fillPath(outlineOf(line, {width, juce::PathStrokeType::curved, juce::PathStrokeType::rounded}));
     }
 }
-} // namespace
+
+void drawStepBars(juce::Graphics& g, const Tremolo& tremolo, std::optional<int> playheadStep)
+{
+    const auto bars = stepBarsOf(tremolo);
+    for (size_t index = 0; index < bars.size(); ++index) {
+        const auto& step = bars[index];
+        const bool isPlayhead = playheadStep && *playheadStep == static_cast<int>(index);
+        const float corner = std::min(1.2f, step.bar.getWidth() * 0.35f);
+        if (step.level == 0) {
+            if (isPlayhead) {
+                g.setColour(neonMint.withAlpha(0.28f));
+                g.fillRoundedRectangle(step.bar.expanded(1.2f, 1.0f), corner + 0.8f);
+                g.setColour(neonMint);
+                g.fillRoundedRectangle(step.bar, corner);
+            } else {
+                g.setColour(neonPink.withAlpha(0.25f));
+                g.fillRoundedRectangle(step.bar, corner);
+            }
+            continue;
+        }
+        const auto colour = isPlayhead ? neonMint : neonPink;
+        g.setColour(colour.withAlpha(isPlayhead ? 0.20f : 0.14f));
+        g.fillRoundedRectangle(step.bar.expanded(1.6f), corner + 1.2f);
+        g.setColour(colour.withAlpha(isPlayhead ? 0.38f : 0.26f));
+        g.fillRoundedRectangle(step.bar.expanded(0.75f), corner + 0.5f);
+        g.setColour(colour);
+        g.fillRoundedRectangle(step.bar, corner);
+        g.setColour(juce::Colours::white.withAlpha(isPlayhead ? 0.50f : 0.35f));
+        g.fillRoundedRectangle(step.bar.withHeight(std::min(1.5f, step.bar.getHeight())), corner);
+    }
+}
+} // namespace diner_tremolo
 
 WavesOfTremolo wavesOf(const Tremolo& tremolo)
 {
+    using namespace diner_tremolo;
     constexpr int wavesInScreen = 2, pointsPerUnit = 4;
     constexpr double shortestTurn = 0.02; // Of a wave. The line of a hard one still has a slope that can be seen.
     const TremoloWave wave{.depth = tremolo.depth.value() / 100.0,
@@ -41,8 +85,28 @@ WavesOfTremolo wavesOf(const Tremolo& tremolo)
     return all;
 }
 
+std::vector<StepBarOfTremolo> stepBarsOf(const Tremolo& tremolo)
+{
+    using namespace diner_tremolo;
+    const int count = stepCountOf(tremolo.patternLength);
+    const float slotWidth = roomForSteps.getWidth() / static_cast<float>(count);
+    const float widthOfBar = std::min(11.0f, slotWidth * 0.68f);
+    std::vector<StepBarOfTremolo> all;
+    all.reserve(static_cast<size_t>(count));
+    for (int index = 0; index < count; ++index) {
+        const int level = tremolo.stepLevels[static_cast<size_t>(index)].value();
+        const float centreX = roomForSteps.getX() + (static_cast<float>(index) + 0.5f) * slotWidth;
+        const float height = level == 0
+                                 ? 1.4f
+                                 : std::max(2.0f, roomForSteps.getHeight() * static_cast<float>(level) / 100.0f);
+        all.push_back({{centreX - widthOfBar / 2.0f, roomForSteps.getBottom() - height, widthOfBar, height}, level});
+    }
+    return all;
+}
+
 std::shared_ptr<const PedalDesign> dinerTremolo()
 {
+    using namespace diner_tremolo;
     // The mixer keeps it while it is open, and the pictures go with it.
     static std::weak_ptr<const PedalDesign> inUse;
     if (auto design = inUse.lock())
@@ -72,7 +136,9 @@ std::shared_ptr<const PedalDesign> dinerTremolo()
         .onWord = {95, 83, 24, 16},
         .footSwitch = {47, 91},
         .lamp = {85, 91},
-        .buttons = {{{187, 118, 56, 32}, {191, 124.5f, 48, 20}}},
+        .buttons = {{{187, 118, 56, 32}, {191, 124.5f, 48, 20}},
+                    // Placeholder Steps button using the front-rail key cap until final rendered PNGs and places arrive.
+                    {{244, 118, 56, 32}, {248, 124.5f, 48, 20}}},
     };
     for (const int slot : {215, 275, 335, 395}) {
         const auto middle = static_cast<float>(slot);
@@ -88,14 +154,21 @@ std::shared_ptr<const PedalDesign> dinerTremolo()
                    {104, 1, 372, 147}};
 
     design.screen = {cornerOfScreenX, cornerOfScreenY, 90, 36};
+    design.glass = edgeOfGlass();
     const PedalPicture lit{{tremoloscreenlit_png, tremoloscreenlit_pngSize}};
     const PedalPicture shine{{tremoloscreenshine_png, tremoloscreenshine_pngSize}};
-    design.paintScreen = [lit, shine](juce::Graphics& g, const Effect& effect, const SoundNow&) {
+    design.paintScreen = [lit, shine](juce::Graphics& g, const Effect& effect, const SoundNow& sound) {
         if (const auto* tremolo = std::get_if<Tremolo>(&effect); tremolo != nullptr && tremolo->isOn) {
             lit.draw(g, {cornerOfScreenX, cornerOfScreenY});
-            const auto waves = wavesOf(*tremolo);
-            drawWave(g, waves.right, juce::Colour{0xff6fe9ee});
-            drawWave(g, waves.left, juce::Colour{0xffff6fd0});
+            if (tremolo->useSteps) {
+                const juce::Graphics::ScopedSaveState withoutClip{g};
+                g.reduceClipRegion(edgeOfGlass());
+                drawStepBars(g, *tremolo, sound.tremoloStep);
+            } else {
+                const auto waves = wavesOf(*tremolo);
+                drawWave(g, waves.right, juce::Colour{0xff6fe9ee});
+                drawWave(g, waves.left, neonPink);
+            }
         }
         shine.draw(g, {cornerOfScreenX, cornerOfScreenY});
     };

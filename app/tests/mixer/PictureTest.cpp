@@ -14,6 +14,7 @@
 #include "mixer/EffectCard.h"
 #include "mixer/MixerPanel.h"
 #include "mixer/TrackStrip.h"
+#include "mixer/TremoloPicture.h"
 #include "mixer/pedals/GlassDelay.h"
 #include "mixer/pedals/GrandTouringAmp.h"
 #include "synth/instruments/Presets.h"
@@ -1770,4 +1771,59 @@ TEST_CASE("pictures of the Voodoo FX 3000 EQ pedal with Threshold, Solo, Middle 
         page.setSize(size.x, size.y);
         keepToLookAt(page, "eq-voodoo-large-" + juce::String(size.x) + "x" + juce::String(size.y));
     }
+}
+
+TEST_CASE("pictures of the Milkshake tremolo pedal and 16-step large view")
+{
+    AppLook look;
+    test::Rig rig;
+    PageView page{rig.model};
+    REQUIRE(rig.app.workspace.openSong(songForLargeViews()).ok());
+
+    Tremolo waveMode{};
+    waveMode.depth = TremoloDepth{80};
+    waveMode.shape = TremoloShape{30};
+    waveMode.stereo = TremoloStereo{60};
+
+    Tremolo stepMode = waveMode;
+    stepMode.useSteps = true;
+
+    Tremolo offMode = stepMode;
+    offMode.isOn = false;
+
+    REQUIRE(rig.app.workspace.change(setEffect(0, stepMode)));
+    REQUIRE(rig.app.workspace.change(setEffect(1, waveMode)));
+    REQUIRE(rig.app.workspace.change(setEffect(2, offMode)));
+    buttonWithText(page, "Mixer").onClick();
+    test::deliverMessages();
+
+    auto& card = test::find<mixer::EffectCard>(page, "FX 1");
+    card.showTremoloStep(6); // Step 7 lit in neon mint.
+    for (const auto& size : {juce::Point{960, 600}, juce::Point{1280, 800}}) {
+        page.setSize(size.x, size.y);
+        keepToLookAt(page, "milkshake-pedal-" + juce::String(size.x) + "x" + juce::String(size.y));
+    }
+    page.setSize(1280, 800);
+    keepToLookAt(card, "milkshake-alone-steps", 4.0f);
+    keepToLookAt(test::find<mixer::EffectCard>(page, "FX 2"), "milkshake-alone-wave", 4.0f);
+    keepToLookAt(test::find<mixer::EffectCard>(page, "FX 3"), "milkshake-alone-off", 4.0f);
+
+    test::find<juce::Button>(page, "Edit FX 1").onClick();
+    test::deliverMessages();
+    partOf<mixer::TremoloPicture>(page).showPlayheadStep(6);
+    card.showTremoloStep(6);
+    for (const auto& size : {juce::Point{960, 600}, juce::Point{1280, 800}}) {
+        page.setSize(size.x, size.y);
+        keepToLookAt(page, "milkshake-large-" + juce::String(size.x) + "x" + juce::String(size.y));
+    }
+
+    // Length 8 view showing dimmed steps 9..16 and loop boundary.
+    Tremolo len8 = stepMode;
+    len8.patternLength = TremoloPatternLength::of8;
+    REQUIRE(rig.app.workspace.change(setEffect(0, len8)));
+    test::deliverMessages();
+    partOf<mixer::TremoloPicture>(page).showPlayheadStep(2);
+    card.showTremoloStep(2);
+    page.setSize(1280, 800);
+    keepToLookAt(page, "milkshake-large-len8-1280x800");
 }

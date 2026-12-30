@@ -497,3 +497,64 @@ TEST_CASE("tremolo step rhythm settings and Steps automation notes survive A/B s
     REQUIRE(pastedAuto.contains({0, 4}));
     CHECK(pastedAuto.at({0, 4}).changes.at("effect.1.tremolo.steps") == ControlValue{std::string("off")});
 }
+
+TEST_CASE("the Milkshake screen shows active neon step bars and playhead when Steps is on, and waves when Steps is off")
+{
+    DinerRig rig;
+    const auto screen = mixer::dinerTremolo()->screen;
+    const auto waveImage = rig.picture(screen);
+
+    for (const auto length : {TremoloPatternLength::of4, TremoloPatternLength::of8, TremoloPatternLength::of12,
+                              TremoloPatternLength::of16}) {
+        Tremolo stepped{};
+        stepped.useSteps = true;
+        stepped.patternLength = length;
+        const auto bars = mixer::stepBarsOf(stepped);
+        CHECK(static_cast<int>(bars.size()) == stepCountOf(length));
+        for (size_t i = 0; i < bars.size(); ++i) {
+            CHECK(screen.toFloat().contains(bars[i].bar));
+            CHECK(bars[i].level == stepped.stepLevels[i].value());
+        }
+    }
+
+    Tremolo stepped{};
+    stepped.useSteps = true;
+    stepped.patternLength = TremoloPatternLength::of8;
+    rig.set(stepped);
+    const auto stepsImage = rig.picture(screen);
+    CHECK_FALSE(areSame(stepsImage, waveImage));
+
+    // Active playhead highlights its step in mint and repaints only the screen.
+    juce::Rectangle<int> drawn;
+    rig.card().setCachedComponentImage(new test::WantsDrawing{drawn});
+    drawn = {};
+    rig.card().showTremoloStep(2);
+    CHECK(drawn == screen);
+    drawn = {};
+    rig.card().showTremoloStep(2); // Same step triggers no redundant repaint.
+    CHECK(drawn.isEmpty());
+    rig.card().setCachedComponentImage(nullptr);
+
+    const auto playheadImage = rig.picture(screen);
+    CHECK_FALSE(areSame(playheadImage, stepsImage));
+
+    // Silent (0%) step still shows a mint playhead floor indicator.
+    rig.card().showTremoloStep(1); // Step index 1 defaults to 0%.
+    CHECK_FALSE(areSame(rig.picture(screen), stepsImage));
+
+    // Turning Tremolo off leaves the screen dark even when Steps is on.
+    stepped.isOn = false;
+    rig.set(stepped);
+    const auto offWithSteps = rig.picture(screen);
+    rig.set(Tremolo{.isOn = false});
+    CHECK(areSame(offWithSteps, rig.picture(screen)));
+
+    // Turning Steps off via the front-rail button restores classic wave display.
+    rig.set(Tremolo{.useSteps = true});
+    auto& stepsBtn = test::find(*rig.panel, "FX 1 Tremolo Steps");
+    CHECK(stepsBtn.getToggleState());
+    stepsBtn.onClick();
+    rig.deliverChanges();
+    CHECK_FALSE(std::get<Tremolo>(rig.app.editor.song().effects[0]).useSteps);
+    CHECK(areSame(rig.picture(screen), waveImage));
+}

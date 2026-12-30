@@ -60,6 +60,8 @@
 #include "TonesOnScreen.cpp"
 #include "TonesOnShelf.cpp"
 #include "TrackStrip.cpp"
+#include "TremoloPicture.cpp"
+#include "TremoloView.cpp"
 #include "TwoSidedPlot.cpp"
 #include "VolumeControl.cpp"
 #include "VolumeFader.cpp"

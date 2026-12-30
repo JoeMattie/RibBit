@@ -1524,16 +1524,16 @@ TEST_CASE("every box lies in its part of the mixer, and none covers another")
     // columns lead to their racks.
     constexpr int inTracks = trackCount * (effectPlaceCount + 4), inGroups = rowCount * (groupPlaceCount + 4);
     CHECK(check(rig.board()) == inTracks + inGroups + 2 + masterPlaceCount + effectPlaceCount + rowCount + 2);
-    // A delay with Ping-pong and a glass, a reverb with Sync, Freeze and a glass, a fuzz, a tremolo with Sync, a filter
-    // with three types, 24 dB, Wobble, Follow and a glass, a tube drive, a gate, and a compressor with Auto Gain, its
-    // glass and Edit. Each has On and Remove.
+    // A delay with Ping-pong and a glass, a reverb with Sync, Freeze and a glass, a fuzz, a tremolo with Sync, Steps
+    // and a glass, a filter with three types, 24 dB, Wobble, Follow and a glass, a tube drive, a gate, and a
+    // compressor with Auto Gain, its glass and Edit. Each has On and Remove.
     auto& allOnShelf = *test::find<mixer::EffectCard>(*rig.panel, "FX 1").getParentComponent();
-    CHECK(check(allOnShelf) == 11 + 12 + 6 + 7 + 19 + 5 + 8 + 13);
+    CHECK(check(allOnShelf) == 11 + 12 + 6 + 9 + 19 + 5 + 8 + 13);
 
     // Swap FX 3 (Fuzz, 6 controls) to Distortion (8 sliders + Roll + Shoot + Sync + On + Remove = 13 controls).
     REQUIRE(rig.app.workspace.change(setEffect(2, Distortion{})));
     rig.deliverChanges();
-    CHECK(check(allOnShelf) == 11 + 12 + 13 + 7 + 19 + 5 + 8 + 13);
+    CHECK(check(allOnShelf) == 11 + 12 + 13 + 9 + 19 + 5 + 8 + 13);
 }
 
 TEST_CASE("a distortion from the list of the plus has its usual settings, switches Roll/Shoot and Sync, and undoes")

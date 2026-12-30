@@ -31,8 +31,14 @@ public:
     // For a filter: where its cutoff is while it swings, as on its pedal. Empty while it stands still.
     virtual void showCutoff(std::optional<Cutoff>) {}
 
+    // For a tremolo in Steps mode: the active step (0..15) while playing, or empty at rest.
+    virtual void showTremoloStep(std::optional<int>) {}
+
     // For an effect with several bands. The pedal and the picture always show the same one.
     virtual void chooseBand(int) {}
+
+    // Optional close button inside a large view.
+    std::function<void()> onClose;
 };
 
 } // namespace iconsequence::mixer
