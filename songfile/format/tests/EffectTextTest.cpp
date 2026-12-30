@@ -51,6 +51,7 @@ std::vector<Effect> oneOfEach()
             .voices = ChorusVoices{6}, .stereo = ChorusStereo{90}, .cleanBass = ChorusBass{150}, .warm = true,
             .mix = ChorusMix{100}},
         Stutter{.pitch = StutterPitch{-7}, .reverse = true, .chop = true},
+        Vinyl{.year = VinylYear{1950}},
         Maximizer{.loudness = MaximizerLoudness{17}},
     };
 }

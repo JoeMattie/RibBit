@@ -273,6 +273,8 @@ TEST_CASE("a song whose notes change sends or effects gets the number of that, s
             wanted = tinySpeakerVersion;
         if (control.kind == "stutter")
             wanted = stutterVersion;
+        if (control.kind == "vinyl")
+            wanted = vinylVersion;
         CHECK(numberOf(name, control.stored(control.highest)) == wanted);
         name.replace(name.find('8'), 1, "4");
         CHECK(numberOf("master." + name, control.stored(control.highest))

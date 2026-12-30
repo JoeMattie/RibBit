@@ -13,8 +13,8 @@ using namespace iconsequence;
 
 namespace {
 
-const std::array<Effect, 19> kinds{NoEffect{}, Delay{}, Reverb{}, TrackFilter{}, Eq{}, Compressor{}, TubeDrive{},
-    Pumper{}, Gate{}, Tremolo{}, Amp{}, Fuzz{}, Crusher{}, Distortion{}, RingMod{}, Chorus{}, Maximizer{}, TinySpeaker{}, Stutter{}};
+const std::array<Effect, 20> kinds{NoEffect{}, Delay{}, Reverb{}, TrackFilter{}, Eq{}, Compressor{}, TubeDrive{},
+    Pumper{}, Gate{}, Tremolo{}, Amp{}, Fuzz{}, Crusher{}, Distortion{}, RingMod{}, Chorus{}, Maximizer{}, TinySpeaker{}, Stutter{}, Vinyl{}};
 
 } // namespace
 
@@ -73,7 +73,7 @@ TEST_CASE("a note holds the number itself, as the song file does, and a word for
         const bool isNumber = control.words.empty();
         CHECK(std::holds_alternative<double>(control.stored(control.highest)) == isNumber);
         const std::set<std::string_view> switches{
-            "on", "gap_sync", "ping_pong", "sync", "steps", "freeze", "auto_gain", "follow_notes", "warm"};
+            "on", "gap_sync", "ping_pong", "sync", "steps", "freeze", "auto_gain", "follow_notes", "warm", "stop"};
         const bool isSwitch = switches.contains(control.setting)
             || (control.kind == "stutter" && (control.setting == "hold" || control.setting == "reverse"
                 || control.setting == "chop"));

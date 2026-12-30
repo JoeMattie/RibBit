@@ -319,9 +319,22 @@ struct HeardStutter {
     friend bool operator==(const HeardStutter&, const HeardStutter&) = default;
 };
 
+struct HeardVinyl {
+    HeardValue year;
+    HeardValue wear;
+    HeardValue crackle;
+    HeardValue warp;
+    HeardValue noise;
+    HeardValue mix;
+    bool stop = false;
+    bool isOn = true;
+
+    friend bool operator==(const HeardVinyl&, const HeardVinyl&) = default;
+};
+
 using HeardEffect = std::variant<NoEffect, HeardDelay, HeardReverb, HeardFilter, HeardEq, HeardCompressor,
     HeardTubeDrive, HeardPumper, HeardGate, HeardTremolo, HeardAmp, HeardFuzz, HeardCrusher, HeardDistortion,
-    HeardRingMod, HeardChorus, HeardMaximizer, HeardTinySpeaker, HeardStutter>;
+    HeardRingMod, HeardChorus, HeardMaximizer, HeardTinySpeaker, HeardStutter, HeardVinyl>;
 
 /// Not for an effect that is off, and not for an empty place.
 inline bool isSwitchedOn(const HeardEffect& effect)
@@ -440,6 +453,7 @@ HeardAmp asHeard(const Amp& amp);
 HeardFuzz asHeard(const Fuzz& fuzz);
 HeardTinySpeaker asHeard(const TinySpeaker& pedal);
 HeardCrusher asHeard(const Crusher& crusher);
+HeardVinyl asHeard(const Vinyl& vinyl);
 HeardDistortion asHeard(const Distortion& distortion);
 HeardRingMod asHeard(const RingMod& ringMod);
 HeardChorus asHeard(const Chorus& chorus);

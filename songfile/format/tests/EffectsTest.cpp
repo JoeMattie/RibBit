@@ -1098,6 +1098,32 @@ TEST_CASE("a setting that a file lacks is as in a new crusher, and the report na
     check("\"on\": false,", {}, [](Crusher& crusher) { crusher.isOn = true; });
 }
 
+TEST_CASE("Vinyl and its automation require version 33")
+{
+    Song song = opened(test::sampleSong()).song;
+    const auto original = textOfSong(song);
+    CHECK(has(original, numbered(2) + ","));
+    SUBCASE("Master") { song.masterEffects[1] = Vinyl{}; }
+    SUBCASE("strip") { song.trackGroups[2].effects[1] = Vinyl{}; }
+    SUBCASE("automation alone")
+    {
+        song.patterns.front().automation[{0, 0}].changes =
+            {{"effect.1.vinyl.stop", "on"}, {"master.effect.2.vinyl.year", 1990.0}};
+    }
+    const auto text = textOfSong(song);
+    CHECK(has(text, numbered(33) + ","));
+    CHECK(opened(text).song == song);
+}
+
+TEST_CASE("Vinyl survives a version 33 file with Stop engaged")
+{
+    const std::string text = test::songWithVinyl();
+    const OpenedSong song = opened(text);
+    CHECK_FALSE(song.report.keepOriginal());
+    CHECK(rowMixOf(song.song.effects[7]) == 65);
+    CHECK(withoutAppVersion(textOfSong(song.song)) == withoutAppVersion(text));
+}
+
 TEST_CASE("a song with a distortion opens, and is written back as it is")
 {
     const std::string text = test::songWithDistortion();

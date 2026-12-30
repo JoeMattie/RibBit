@@ -793,6 +793,21 @@ std::string songWithCrusher()
       })");
 }
 
+std::string songWithVinyl()
+{
+    return songWithEffect(33, R"("kind": "vinyl",
+      "on": false,
+      "settings": {
+        "year": 1920,
+        "wear": 72,
+        "crackle": 35,
+        "warp": 8,
+        "noise": 11,
+        "mix": 65,
+        "stop": true
+      })");
+}
+
 std::string songWithDistortion()
 {
     return songWithEffect(distortionVersion, R"("kind": "distortion",

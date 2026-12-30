@@ -269,6 +269,14 @@ constexpr std::array<void (*)(HeardEffect&, HeardValue), effectControlCount> wri
     write<&HeardStutter::hold>,
     write<&HeardStutter::chop>,
     write<&HeardStutter::mix>,
+    write<&HeardVinyl::isOn>,
+    write<&HeardVinyl::year>,
+    write<&HeardVinyl::wear>,
+    write<&HeardVinyl::crackle>,
+    write<&HeardVinyl::warp>,
+    write<&HeardVinyl::noise>,
+    write<&HeardVinyl::mix>,
+    write<&HeardVinyl::stop>,
 };
 static_assert(writers.back() != nullptr, "There is not one for each setting.");
 
@@ -461,6 +469,18 @@ HeardCrusher asHeard(const Crusher& crusher)
         .volume = halvesOf(crusher.volume),
         .isOn = crusher.isOn,
         .mix = valueOf(crusher.mix)};
+}
+
+HeardVinyl asHeard(const Vinyl& vinyl)
+{
+    return {.year = valueOf(vinyl.year),
+        .wear = valueOf(vinyl.wear),
+        .crackle = valueOf(vinyl.crackle),
+        .warp = valueOf(vinyl.warp),
+        .noise = valueOf(vinyl.noise),
+        .mix = valueOf(vinyl.mix),
+        .stop = vinyl.stop,
+        .isOn = vinyl.isOn};
 }
 
 HeardDistortion asHeard(const Distortion& distortion)

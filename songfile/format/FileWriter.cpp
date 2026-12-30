@@ -195,6 +195,8 @@ int versionOfKind(const Effect& effect)
         return tinySpeakerVersion;
     if (std::holds_alternative<Crusher>(effect))
         return crusherVersion;
+    if (std::holds_alternative<Vinyl>(effect))
+        return vinylVersion;
     if (std::holds_alternative<Distortion>(effect))
         return distortionVersion;
     if (std::holds_alternative<RingMod>(effect))
@@ -267,6 +269,7 @@ private:
     void writeEffect(const Fuzz& fuzz);
     void writeEffect(const TinySpeaker& pedal);
     void writeEffect(const Crusher& crusher);
+    void writeEffect(const Vinyl& vinyl);
     void writeEffect(const Distortion& distortion);
     void writeEffect(const RingMod& ringMod);
     void writeEffect(const Chorus& chorus);
@@ -812,6 +815,21 @@ void FileWriter::writeEffect(const Crusher& crusher)
     json.name("volume");
     json.number(crusher.volume.value() / 2.0);
     writeMix(crusher.mix);
+    json.endObject();
+}
+
+void FileWriter::writeEffect(const Vinyl& vinyl)
+{
+    writeKind("vinyl", vinyl.isOn);
+    json.name("settings");
+    json.beginObject();
+    whole("year", vinyl.year.value());
+    whole("wear", vinyl.wear.value());
+    whole("crackle", vinyl.crackle.value());
+    whole("warp", vinyl.warp.value());
+    whole("noise", vinyl.noise.value());
+    whole("mix", vinyl.mix.value());
+    flag("stop", vinyl.stop);
     json.endObject();
 }
 

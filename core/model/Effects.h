@@ -70,6 +70,26 @@ struct Stutter {
     friend bool operator==(const Stutter&, const Stutter&) = default;
 };
 
+using VinylYear = Bounded<struct VinylYearTag, 1920, 1990>;
+using VinylWear = Bounded<struct VinylWearTag, 0, 100>;
+using VinylCrackle = Bounded<struct VinylCrackleTag, 0, 100>;
+using VinylWarp = Bounded<struct VinylWarpTag, 0, 100>;
+using VinylNoise = Bounded<struct VinylNoiseTag, 0, 100>;
+using VinylMix = Bounded<struct VinylMixTag, 0, 100>;
+
+struct Vinyl {
+    VinylYear year{1970};
+    VinylWear wear{25};
+    VinylCrackle crackle{20};
+    VinylWarp warp{15};
+    VinylNoise noise{15};
+    VinylMix mix{100};
+    bool stop = false;
+    bool isOn = true;
+
+    friend bool operator==(const Vinyl&, const Vinyl&) = default;
+};
+
 struct NoEffect {
     static constexpr bool isOn = false;
 
@@ -102,7 +122,7 @@ constexpr std::string_view nameInFile(TinySpeaker::Speaker speaker)
 
 /// What stands in one place, of the rack or of Master.
 using Effect = std::variant<NoEffect, Delay, Reverb, TrackFilter, Eq, Compressor, TubeDrive, Pumper, Gate, Tremolo, Amp,
-    Fuzz, Crusher, Distortion, RingMod, Chorus, Maximizer, TinySpeaker, Stutter>;
+    Fuzz, Crusher, Distortion, RingMod, Chorus, Maximizer, TinySpeaker, Stutter, Vinyl>;
 using EffectPlaces = std::array<Effect, effectPlaceCount>;
 
 /// An effect that is off keeps its settings and what the tracks send to it. It takes nothing in, so it is heard like an
@@ -152,7 +172,7 @@ inline bool hasRowMix(const Effect& effect)
 {
     return stripMixOf(effect) != nullptr || std::holds_alternative<Compressor>(effect)
         || std::holds_alternative<RingMod>(effect)
-        || std::holds_alternative<Chorus>(effect);
+        || std::holds_alternative<Chorus>(effect) || std::holds_alternative<Vinyl>(effect);
 }
 
 /// The Mix shown in the row box on a 4-track strip or Master, from 0 to 100. Empty for excluded effects and empty places.
@@ -164,6 +184,8 @@ inline std::optional<int> rowMixOf(const Effect& effect)
         return compressor->mix.value();
     if (const auto* ringMod = std::get_if<RingMod>(&effect))
         return ringMod->mix.value();
+    if (const auto* vinyl = std::get_if<Vinyl>(&effect))
+        return vinyl->mix.value();
     if (const auto* chorus = std::get_if<Chorus>(&effect))
         return chorus->mix.value();
     return std::nullopt;
