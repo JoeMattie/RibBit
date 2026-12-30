@@ -261,8 +261,8 @@ TEST_CASE("each control of a pedal has a field of its own, and its words fit")
                 if (band == 0)
                     addFieldOf(*slider);
                 CHECK(place.field.getWidth() >= look::size::touchTarget);
-                const bool isFuzz = std::holds_alternative<Fuzz>(effect); // Only its four rows may be lower.
-                CHECK(place.field.getHeight() >= (isFuzz ? 19 : look::size::touchTarget));
+                const bool isFuzz = std::holds_alternative<Fuzz>(effect); // Only its rows may be lower.
+                CHECK(place.field.getHeight() >= (isFuzz ? 22 : look::size::touchTarget));
                 const auto drawnOfCap = isFuzz                ? juce::Rectangle{-9.7f, -9.9f, 19.3f, 16.3f}
                                         : place.isUpright() ? juce::Rectangle{-11.2f, -12.5f, 22.4f, 17.8f}
                                                             : juce::Rectangle{-7.2f, -14.8f, 14.3f, 22.3f};
@@ -717,7 +717,7 @@ TEST_CASE("the name of a pedal is whole, stays bright while the pedal is off, an
          {Named{Compressor{}, Compressor{.isOn = false}, {359.75f, 110, 90.5f, 22}},
           Named{Reverb{}, Reverb{.isOn = false}, {407.75f, 121.25f, 122.5f, 17.5f}},
           Named{Maximizer{}, Maximizer{.isOn = false}, {183.5f, 109.5f, 81, 17.5f}},
-          Named{Fuzz{}, Fuzz{.isOn = false}, {220.75f, 99, 98.5f, 12}},
+          Named{Fuzz{}, Fuzz{.isOn = false}, {272.75f, 99, 98.5f, 12}},
           Named{Gate{}, Gate{.isOn = false}, {229, 109.5f, 129, 17}},
           Named{Crusher{}, Crusher{.isOn = false}, {269.75f, 108.5f, 104.5f, 14.5f}},
           // Without Sync, because the foot of the p in steps stands close above the name.
@@ -2867,7 +2867,12 @@ TEST_CASE("the screen of the fuzz stands still while its settings change")
 {
     ConsoleRig rig;
     const auto on = rig.signs();
-    rig.set(Fuzz{.drive = FuzzDrive{100}, .fuzz = FuzzAmount{100}, .tone = FuzzTone{0}, .volume = FuzzVolume{-24}});
+    rig.set(Fuzz{.drive = FuzzDrive{100},
+                 .fuzz = FuzzAmount{100},
+                 .tone = FuzzTone{0},
+                 .volume = FuzzVolume{-24},
+                 .octave = FuzzOctave{80},
+                 .starve = FuzzStarve{75}});
     CHECK(rig.shows(on));
 }
 
@@ -2876,22 +2881,27 @@ TEST_CASE("each cap of the fuzz goes to the right with the hand, also when that 
     ConsoleRig rig;
     test::HiddenWindow window{*rig.panel};
     constexpr float way = 20;
-    const Fuzz quarter{FuzzDrive{25}, FuzzAmount{25}, FuzzTone{25}, FuzzVolume{-6}};
+    const Fuzz quarter{.drive = FuzzDrive{25},
+                       .fuzz = FuzzAmount{25},
+                       .tone = FuzzTone{25},
+                       .volume = FuzzVolume{-6},
+                       .octave = FuzzOctave{25},
+                       .starve = FuzzStarve{25}};
     juce::int64 now = 1'000'000;
-    for (const char* name : {"Drive", "Fuzz", "Tone", "Volume"})
-        for (const float begin : {10.0f, 90.0f, 200.0f}) {
+    for (const char* name : {"Drive", "Fuzz", "Octave", "Tone", "Starve", "Volume"})
+        for (const float begin : {15.0f, 85.0f, 145.0f}) {
             CAPTURE(name);
             CAPTURE(begin);
             rig.set(quarter);
             auto& slider = rig.slider(name, "Fuzz");
             const auto before = slider.capOnPedal();
-            window.pressAt(slider, {begin, 10}, now += 5000);
+            window.pressAt(slider, {begin, 11}, now += 5000);
             CHECK(slider.capOnPedal() == before);
             for (const float gone : {5.0f, 10.0f, 15.0f, way})
-                window.dragTo(slider, {begin + gone, 10}, now += 50);
-            CHECK(std::abs(slider.capOnPedal().x - before.x - way) < 1.4f); // One step of Volume is 1.375 units.
+                window.dragTo(slider, {begin + gone, 11}, now += 50);
+            CHECK(std::abs(slider.capOnPedal().x - before.x - way) < 1.0f); // One step of Volume is 0.82 units.
             CHECK(juce::approximatelyEqual(slider.capOnPedal().y, before.y));
-            window.releaseAt(slider, {begin + way, 10}, now += 50);
+            window.releaseAt(slider, {begin + way, 11}, now += 50);
         }
 }
 

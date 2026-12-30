@@ -33,7 +33,7 @@ const juce::StringArray compressorSettingNames{"Threshold", "Ratio", "Attack", "
                                                "Gain",      "Mix",   "Sidechain"};
 const juce::StringArray tubeDriveSettingNames{"Drive", "Tone", "Volume"};
 const juce::StringArray ampSettingNames{"Gain", "Bass", "Mid", "Sweet spot", "Treble", "Volume"};
-const juce::StringArray fuzzSettingNames{"Drive", "Fuzz", "Tone", "Volume"};
+const juce::StringArray fuzzSettingNames{"Drive", "Fuzz", "Octave", "Tone", "Starve", "Volume"};
 const juce::StringArray crusherSettingNames{"Bits", "Rate", "Jitter", "Tone", "Clean bass", "Volume"};
 const juce::StringArray distortionSettingNames{"Gain", "Bass", "Treble", "Scoop", "Sweet spot", "Magic", "Speed",
                                                "Volume"};
@@ -833,7 +833,7 @@ TEST_CASE("a fuzz from the list of the plus has its usual settings, and Undo tak
         CHECK(rig.isShown(rig.setting(6, name, "Fuzz")));
         texts.add(textOf(rig.setting(6, name, "Fuzz")));
     }
-    CHECK(texts.joinIntoString(", ") == "60%, 0%, 50%, 0.0 dB");
+    CHECK(texts.joinIntoString(", ") == "60%, 0%, 0%, 50%, 0%, 0.0 dB");
 
     rig.app.workspace.undo();
     rig.deliverChanges();
@@ -866,8 +866,14 @@ TEST_CASE("each setting of a fuzz changes only what it is called, and one drag i
     expected.fuzz = FuzzAmount{100};
     check("Fuzz", "100%", expected);
     expected = before;
+    expected.octave = FuzzOctave{100};
+    check("Octave", "100%", expected);
+    expected = before;
     expected.tone = FuzzTone{100};
     check("Tone", "100%", expected);
+    expected = before;
+    expected.starve = FuzzStarve{100};
+    check("Starve", "100%", expected);
     expected = before;
     expected.volume = FuzzVolume{48};
     check("Volume", "+24.0 dB", expected);
@@ -1528,9 +1534,9 @@ TEST_CASE("every box lies in its part of the mixer, and none covers another")
     // with three types, 24 dB, Wobble, Follow and a glass, a tube drive, a gate, and a compressor with Auto Gain, its
     // glass and Edit. Each has On and Remove.
     auto& allOnShelf = *test::find<mixer::EffectCard>(*rig.panel, "FX 1").getParentComponent();
-    CHECK(check(allOnShelf) == 11 + 12 + 6 + 7 + 19 + 5 + 8 + 13);
+    CHECK(check(allOnShelf) == 11 + 12 + 8 + 7 + 19 + 5 + 8 + 13);
 
-    // Swap FX 3 (Fuzz, 6 controls) to Distortion (8 sliders + Roll + Shoot + Sync + On + Remove = 13 controls).
+    // Swap FX 3 (Fuzz, 8 controls) to Distortion (8 sliders + Roll + Shoot + Sync + On + Remove = 13 controls).
     REQUIRE(rig.app.workspace.change(setEffect(2, Distortion{})));
     rig.deliverChanges();
     CHECK(check(allOnShelf) == 11 + 12 + 13 + 7 + 19 + 5 + 8 + 13);

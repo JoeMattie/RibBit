@@ -266,6 +266,25 @@ TEST_CASE("an armed note can switch Clean bass of a crusher off")
     rig.checkSettingsStay();
 }
 
+TEST_CASE("Octave and Starve sliders of a fuzz go into an armed note, and Undo takes them out")
+{
+    ArmedMixer rig{Fuzz{}};
+    auto& octave = shownOf(rig, 1, "Octave", "Fuzz");
+    auto& starve = shownOf(rig, 1, "Starve", "Fuzz");
+    FaderMouse{octave}.turnWheel(1);
+    FaderMouse{starve}.turnWheel(1);
+    rig.deliverChanges();
+    CHECK(rig.changes() == ControlChanges{{"effect.1.fuzz.octave", 1.0}, {"effect.1.fuzz.starve", 1.0}});
+    CHECK(octave.isInNote());
+    CHECK(starve.isInNote());
+    rig.checkSettingsStay();
+
+    rig.app.workspace.undo();
+    rig.deliverChanges();
+    CHECK(rig.changes() == ControlChanges{{"effect.1.fuzz.octave", 1.0}});
+    CHECK_FALSE(starve.isInNote());
+}
+
 TEST_CASE("Roll, Shoot and Sync of a distortion pedal go into an armed note")
 {
     ArmedMixer rig{Distortion{}};
