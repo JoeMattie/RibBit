@@ -3,8 +3,8 @@
 namespace iconsequence::mixer {
 
 ListScreen::ListScreen(const juce::String& name, const Range& range, std::function<juce::String(int)> textOf,
-                       std::shared_ptr<const PedalDesign> designToUse)
-    : SliderBox(name, range, std::move(textOf)), design(std::move(designToUse))
+                       std::shared_ptr<const PedalDesign> designToUse, size_t placeOnPedal)
+    : SliderBox(name, range, std::move(textOf)), design(std::move(designToUse)), place(placeOnPedal)
 {
     setMouseCursor(juce::MouseCursor::PointingHandCursor);
 }
@@ -29,14 +29,16 @@ void ListScreen::forgetInput()
         juce::PopupMenu::dismissAllActiveMenus(); // Only one can be open at a time.
 }
 
-ListScreen::Part ListScreen::partAt(juce::Point<float> place) const
+ListScreen::Part ListScreen::partAt(juce::Point<float> point) const
 {
-    const auto onPedal = place.toInt() + screen().field.getPosition();
+    const auto onPedal = point.toInt() + screen().field.getPosition();
     if (!isEnabled() || !screen().field.contains(onPedal))
         return Part::none;
-    return screen().back.field.contains(onPedal)   ? Part::back
-           : screen().next.field.contains(onPedal) ? Part::next
-                                                   : Part::glass;
+    if (screen().back && screen().back->field.contains(onPedal))
+        return Part::back;
+    if (screen().next && screen().next->field.contains(onPedal))
+        return Part::next;
+    return Part::glass;
 }
 
 void ListScreen::pointAt(Part part)
@@ -127,12 +129,17 @@ void ListScreen::paint(juce::Graphics& g)
     {
         const juce::Graphics::ScopedSaveState inField{g};
         g.setOrigin(-screen().field.getPosition()); // From here on, places are those on the pedal.
-        paintButton(g, screen().back, Part::back);
-        paintButton(g, screen().next, Part::next);
+        if (screen().back)
+            paintButton(g, *screen().back, Part::back);
+        if (screen().next)
+            paintButton(g, *screen().next, Part::next);
         screen().paintName(g, getTextFromValue(getValue()), isEffectOn);
         if (pointedAt == Part::glass) {
             g.setColour(juce::Colours::white.withAlpha(held == Part::glass ? 0.2f : 0.1f)); // As on every glass.
-            g.fillRect(screen().glass);
+            if (screen().glassCorner > 0)
+                g.fillRoundedRectangle(screen().glass.toFloat(), screen().glassCorner);
+            else
+                g.fillRect(screen().glass);
         }
     }
     drawEdgesOnPedal(g, getLocalBounds(), {.hasKeyboard = hasKeyboardFocus(false), .isInNote = isInNote()});

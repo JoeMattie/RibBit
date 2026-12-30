@@ -27,6 +27,44 @@ void drawOnGlass(juce::Graphics& g, const juce::String& words, juce::Rectangle<i
     g.setColour(isOn ? lit : dim);
     letters.draw(g);
 }
+
+// Recessed chrome-bezel selector pod on the lower bolster: small uppercase heading above a glowing value and arrow.
+void drawPodOnGlass(juce::Graphics& g, const juce::String& heading, const juce::String& words,
+                    juce::Rectangle<int> glass, bool isOn)
+{
+    constexpr float headingSize = 6.5f, valueSize = 9.5f;
+    constexpr int inOneLine = 1;
+    const juce::Colour lit{0xffffba58}, dim{0xff70522a};
+    const juce::Colour headingLit{0xffb8945c}, headingDim{0xff594224};
+
+    const auto textArea = glass.toFloat().withTrimmedLeft(4.0f).withTrimmedRight(12.0f);
+    juce::GlyphArrangement title;
+    title.addFittedText(look::font::heading().withPointHeight(headingSize), heading, textArea.getX(),
+                        textArea.getY() + 1.5f, textArea.getWidth(), 7.0f, juce::Justification::centred, inOneLine);
+    g.setColour(isOn ? headingLit : headingDim);
+    title.draw(g);
+
+    juce::GlyphArrangement value;
+    value.addFittedText(look::font::heading().withPointHeight(valueSize), words, textArea.getX(),
+                        textArea.getY() + 8.5f, textArea.getWidth(), 11.5f, juce::Justification::centred, inOneLine);
+    if (isOn) {
+        juce::Path outline;
+        value.createPath(outline);
+        for (const auto& [strength, width] : {std::pair{0.08f, 3.0f}, {0.12f, 1.8f}, {0.18f, 0.9f}}) {
+            g.setColour(lit.withAlpha(strength));
+            g.fillPath(outlineOf(outline, {width, juce::PathStrokeType::curved, juce::PathStrokeType::rounded}));
+        }
+    }
+    g.setColour(isOn ? lit : dim);
+    value.draw(g);
+
+    const float cx = static_cast<float>(glass.getRight()) - 11.0f;
+    const float cy = static_cast<float>(glass.getY()) + 11.4f;
+    juce::Path triangle;
+    triangle.addTriangle({cx - 3.1f, cy - 2.3f}, {cx + 3.1f, cy - 2.3f}, {cx, cy + 2.3f});
+    g.setColour(isOn ? lit : dim);
+    g.fillPath(triangle);
+}
 } // namespace
 
 std::shared_ptr<const PedalDesign> grandTouringAmp()
@@ -79,22 +117,45 @@ std::shared_ptr<const PedalDesign> grandTouringAmp()
 
     const juce::Rectangle glass{47, 66, 78, 26};
     const PedalPicture shine{{ampscreenshine_png, ampscreenshine_pngSize}};
-    design.list = PedalDesign::ListScreen{
-        .field = {27, 58, 117, 37},
-        .glass = glass,
-        .back = {.up = PedalPicture{{amparrowupleft_png, amparrowupleft_pngSize}},
-                 .pressed = PedalPicture{{amparrowpressedleft_png, amparrowpressedleft_pngSize}},
-                 .corner = {26, 56},
-                 .field = {27, 58, 20, 37}},
-        .next = {.up = PedalPicture{{amparrowupright_png, amparrowupright_pngSize}},
-                 .pressed = PedalPicture{{amparrowpressedright_png, amparrowpressedright_pngSize}},
-                 .corner = {119, 56},
-                 .field = {125, 58, 19, 37}},
-        .paintName =
-            [glass, shine](juce::Graphics& g, const juce::String& name, bool isOn) {
-                drawOnGlass(g, name, glass, isOn);
-                shine.draw(g, glass.getPosition().toFloat());
-            },
+    const juce::Rectangle boxGlass{275, 119, 104, 21}, micGlass{391, 119, 116, 21};
+    design.lists = {
+        PedalDesign::ListScreen{
+            .field = {27, 58, 117, 37},
+            .glass = glass,
+            .back = PedalDesign::ListScreen::Button{
+                .up = PedalPicture{{amparrowupleft_png, amparrowupleft_pngSize}},
+                .pressed = PedalPicture{{amparrowpressedleft_png, amparrowpressedleft_pngSize}},
+                .corner = {26, 56},
+                .field = {27, 58, 20, 37}},
+            .next = PedalDesign::ListScreen::Button{
+                .up = PedalPicture{{amparrowupright_png, amparrowupright_pngSize}},
+                .pressed = PedalPicture{{amparrowpressedright_png, amparrowpressedright_pngSize}},
+                .corner = {119, 56},
+                .field = {125, 58, 19, 37}},
+            .paintName =
+                [glass, shine](juce::Graphics& g, const juce::String& name, bool isOn) {
+                    drawOnGlass(g, name, glass, isOn);
+                    shine.draw(g, {47.0f, 65.0f});
+                },
+        },
+        PedalDesign::ListScreen{
+            .field = {270, 116, 114, 28},
+            .glass = boxGlass,
+            .glassCorner = 4.0f,
+            .paintName =
+                [boxGlass](juce::Graphics& g, const juce::String& name, bool isOn) {
+                    drawPodOnGlass(g, "BOX", name, boxGlass, isOn);
+                },
+        },
+        PedalDesign::ListScreen{
+            .field = {386, 116, 126, 28},
+            .glass = micGlass,
+            .glassCorner = 4.0f,
+            .paintName =
+                [micGlass](juce::Graphics& g, const juce::String& name, bool isOn) {
+                    drawPodOnGlass(g, "MIC", name, micGlass, isOn);
+                },
+        },
     };
 
     design.gauge = {38, 11, 45, 31}; // All that the needle can reach.
@@ -107,9 +168,9 @@ std::shared_ptr<const PedalDesign> grandTouringAmp()
     };
     // It has some of the leather around its letters, so it fits only here.
     design.paintName = [name = PedalPicture{{ampname_png, ampname_pngSize}}](juce::Graphics& g) {
-        name.draw(g, {219, 112});
+        name.draw(g, {113, 112});
         g.setFont(look::font::label());
-        drawOnPedal(g, PedalLetters{}, "Amp", {30, 120, 60, 16}, juce::Justification::centredLeft);
+        drawOnPedal(g, PedalLetters{}, "Amp", {24, 120, 74, 16}, juce::Justification::centredLeft);
     };
 
     const auto kept = std::make_shared<const PedalDesign>(std::move(design));

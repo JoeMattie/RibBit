@@ -83,8 +83,6 @@ struct SettingInRack {
                : control.setting == "auto_gain"          ? "Auto Gain"
                : control.setting == "clean_bass"         ? "Clean bass"
                : control.setting == "mode"               ? "Mode"
-               : control.setting == "box"                ? "Box"
-               : control.setting == "mic"                ? "Mic"
                : control.setting == "octave"             ? "Octave"
                : control.setting == "starve"             ? "Starve"
                : control.setting == "mix"                ? "Mix"

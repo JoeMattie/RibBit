@@ -535,6 +535,53 @@ juce::String ampModelText(int place)
     return place >= 0 && place < Amp::modelCount ? ampModelOrder[static_cast<size_t>(place)].name : "";
 }
 
+struct AmpBoxEntry {
+    Amp::Box box;
+    const char* name;
+};
+
+constexpr std::array<AmpBoxEntry, Amp::boxCount> ampBoxOrder{{
+    {Amp::Box::standard, "Standard"},
+    {Amp::Box::smallBox, "Small"},
+    {Amp::Box::open, "Open"},
+    {Amp::Box::wall, "Wall"},
+    {Amp::Box::direct, "Direct"},
+}};
+
+int placeOfAmpBox(Amp::Box box)
+{
+    const auto found = std::ranges::find(ampBoxOrder, box, &AmpBoxEntry::box);
+    return found == ampBoxOrder.end() ? 0 : static_cast<int>(found - ampBoxOrder.begin());
+}
+
+juce::String ampBoxText(int place)
+{
+    return place >= 0 && place < Amp::boxCount ? ampBoxOrder[static_cast<size_t>(place)].name : "";
+}
+
+struct AmpMicEntry {
+    Amp::Mic mic;
+    const char* name;
+};
+
+constexpr std::array<AmpMicEntry, Amp::micCount> ampMicOrder{{
+    {Amp::Mic::nearCenter, "Near center"},
+    {Amp::Mic::nearRim, "Near rim"},
+    {Amp::Mic::farCenter, "Far center"},
+    {Amp::Mic::farRim, "Far rim"},
+}};
+
+int placeOfAmpMic(Amp::Mic mic)
+{
+    const auto found = std::ranges::find(ampMicOrder, mic, &AmpMicEntry::mic);
+    return found == ampMicOrder.end() ? 0 : static_cast<int>(found - ampMicOrder.begin());
+}
+
+juce::String ampMicText(int place)
+{
+    return place >= 0 && place < Amp::micCount ? ampMicOrder[static_cast<size_t>(place)].name : "";
+}
+
 EffectKind amp()
 {
     auto gain = setting<&Amp::gain>(
@@ -564,18 +611,44 @@ EffectKind amp()
         },
         "Tracks go through this effect"};
     kind.width = grandTouringAmpWidth;
-    kind.list = EffectSetting{
-        "model",
-        "Model",
-        "Which amplifier it sounds like. Each breaks up in its own way and has a loudspeaker of its own",
-        0,
-        Amp::modelCount - 1,
-        [](const Effect& effect) { return placeOfAmpModel(std::get<Amp>(effect).model); },
-        [](Effect& effect, int place) {
-            if (place >= 0 && place < Amp::modelCount)
-                std::get<Amp>(effect).model = ampModelOrder[static_cast<size_t>(place)].model;
-        },
-        ampModelText};
+    kind.lists = {
+        EffectSetting{
+            "model",
+            "Model",
+            "Which amplifier it sounds like. Each breaks up in its own way and has a loudspeaker of its own",
+            0,
+            Amp::modelCount - 1,
+            [](const Effect& effect) { return placeOfAmpModel(std::get<Amp>(effect).model); },
+            [](Effect& effect, int place) {
+                if (place >= 0 && place < Amp::modelCount)
+                    std::get<Amp>(effect).model = ampModelOrder[static_cast<size_t>(place)].model;
+            },
+            ampModelText},
+        EffectSetting{
+            "box",
+            "Box",
+            "Which speaker box shapes the sound of the amp. Standard is the built-in box of the chosen model",
+            0,
+            Amp::boxCount - 1,
+            [](const Effect& effect) { return placeOfAmpBox(std::get<Amp>(effect).box); },
+            [](Effect& effect, int place) {
+                if (place >= 0 && place < Amp::boxCount)
+                    std::get<Amp>(effect).box = ampBoxOrder[static_cast<size_t>(place)].box;
+            },
+            ampBoxText},
+        EffectSetting{
+            "mic",
+            "Mic",
+            "Where the virtual microphone sits in front of the speaker. Shapes the tone with no added delay",
+            0,
+            Amp::micCount - 1,
+            [](const Effect& effect) { return placeOfAmpMic(std::get<Amp>(effect).mic); },
+            [](Effect& effect, int place) {
+                if (place >= 0 && place < Amp::micCount)
+                    std::get<Amp>(effect).mic = ampMicOrder[static_cast<size_t>(place)].mic;
+            },
+            ampMicText},
+    };
     kind.pedal = grandTouringAmp;
     return kind;
 }
@@ -929,8 +1002,9 @@ EffectKind eq()
 
 const EffectSetting* sliderIn(const EffectKind& kind, const EffectControl& control)
 {
-    if (kind.list && control.valueIn(kind.usual) && control.setting == kind.list->id)
-        return &*kind.list;
+    for (const auto& list : kind.lists)
+        if (control.valueIn(kind.usual) && control.setting == list.id)
+            return &list;
     for (const auto& row : kind.rows)
         for (const auto& setting : row.settings)
             if (control.valueIn(kind.usual) && control.setting == setting.id)
@@ -955,9 +1029,10 @@ bool fits(const PedalDesign& design, const EffectKind& kind)
                (design.buttonOn.has_value() && design.buttonOff.has_value());
     });
     const bool hasWholeLever = !design.lever || (design.lever->pictures.size() > 1 && design.lever->way > 0);
-    const bool hasNameForList = !design.list || (kind.list.has_value() && design.list->paintName != nullptr);
+    const bool hasLists = design.lists.size() == kind.lists.size() &&
+                          std::ranges::all_of(design.lists, [](const auto& list) { return list.paintName != nullptr; });
     const bool canBeDrawn =
-        design.paintScreen != nullptr && design.paintName != nullptr && hasWholeLever && hasNameForList;
+        design.paintScreen != nullptr && design.paintName != nullptr && hasWholeLever && hasLists;
     return (design.makeParts != nullptr || hasEachSlider) && design.buttons.size() == buttons && hasButtonPictures &&
            canBeDrawn && design.hasSwitch() && (kind.makeLargeView == nullptr || !design.glass.isEmpty());
 }
