@@ -31,6 +31,7 @@ set(tests
     tests/KeptSoundTest.cpp
     tests/LiveEngineTest.cpp
     tests/MasterEffectsTest.cpp
+    tests/MaximizerCompareTest.cpp
     tests/MetronomeTest.cpp
     tests/MuteSoloTest.cpp
     tests/NamedCommandsTest.cpp

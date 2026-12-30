@@ -104,12 +104,46 @@ void WatchedEqs::clear()
         band.clear();
 }
 
+WatchedLufs::WatchedLufs()
+{
+    clear();
+}
+
+void WatchedLufs::watch(bool areOnScreen)
+{
+    if (areOnScreen == areWatched())
+        return;
+    clear();
+    onScreen.store(areOnScreen, std::memory_order_relaxed);
+}
+
 void WatchedBumperHits::watch(bool areOnScreen)
 {
     if (areOnScreen == areWatched())
         return;
     clear();
     onScreen.store(areOnScreen, std::memory_order_relaxed);
+}
+
+LufsOfPlaces WatchedLufs::look() const
+{
+    LufsOfPlaces result;
+    result.fill(lufsSilent);
+    if (areWatched())
+        std::ranges::transform(places, result.begin(),
+            [](const std::atomic<float>& place) { return place.load(std::memory_order_relaxed); });
+    return result;
+}
+
+void WatchedLufs::show(std::size_t place, float lufs)
+{
+    places[place].store(lufs, std::memory_order_relaxed);
+}
+
+void WatchedLufs::clear()
+{
+    for (std::atomic<float>& place : places)
+        place.store(lufsSilent, std::memory_order_relaxed);
 }
 
 BumperHitsOfPlaces WatchedBumperHits::look() const

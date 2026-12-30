@@ -70,6 +70,14 @@ std::optional<EqBandSolo> unpackEqSolo(std::uint64_t packed)
     return EqBandSolo{static_cast<std::uint32_t>(packed >> 32), static_cast<std::size_t>(packed & 0xffffffff)};
 }
 
+std::optional<MaximizerCompare> unpackMaximizerCompare(std::uint64_t packed)
+{
+    const auto tag = static_cast<std::uint32_t>(packed >> 32);
+    if (tag == 0)
+        return std::nullopt;
+    return MaximizerCompare{tag};
+}
+
 constexpr std::size_t mostCrossingsKept = 512;
 constexpr int framesAtOnce = 512;         // Of two songs that are added together.
 constexpr double secondsUntilSleep = 0.1; // Longer than any fader is on its way.
@@ -106,6 +114,7 @@ void LiveEngine::OpenSong::prepare(double sampleRate)
     next->showSendsTo(sendsOnScreen);
     next->showRoundsTo(roundsOnScreen);
     next->showEqsTo(eqsOnScreen);
+    next->showLufsTo(lufsOnScreen);
     next->showBumperHitsTo(bumperHitsOnScreen);
     next->showHeardOn(&heard);
     player = std::move(next);
@@ -156,11 +165,16 @@ void LiveEngine::OpenSong::takePress(OpenSong* other) noexcept
         take(std::get<StopPlaying>(command), other);
 }
 
-void LiveEngine::OpenSong::followScreen(
-    const std::optional<OscillatorSolo>& solo, const std::optional<EqBandSolo>& eqSolo) noexcept
+void LiveEngine::OpenSong::followScreen(const std::optional<OscillatorSolo>& solo,
+    const std::optional<EqBandSolo>& eqSolo,
+    std::uint64_t packedCompare) noexcept
 {
     player->setSolo(solo);
     player->setEqSolo(eqSolo);
+    if (std::exchange(seenCompare, packedCompare) != packedCompare) {
+        player->setMaximizerCompare(unpackMaximizerCompare(packedCompare));
+        framesAtRest = 0;
+    }
     if (std::exchange(heardSong, playable->identity()) != playable->identity())
         framesAtRest = 0;
 }
@@ -290,6 +304,7 @@ void LiveEngine::prepare(double sampleRate, int)
 
 void LiveEngine::changeSongs()
 {
+    setMaximizerCompare(std::nullopt);
     if (!second) {
         auto made = std::make_unique<OpenSong>();
         made->inbox.send(SetMetronome{hasMetronome});
@@ -314,6 +329,7 @@ void LiveEngine::changeSongs()
     const bool areDelaysWatched = inView->delaysOnScreen.areWatched();
     const bool areRoundsWatched = inView->roundsOnScreen.areWatched();
     const bool areEqsWatched = inView->eqsOnScreen.areWatched();
+    const bool areLufsWatched = inView->lufsOnScreen.areWatched();
     const bool areBumperHitsWatched = inView->bumperHitsOnScreen.areWatched();
     inView->compressorOnScreen.watch(std::nullopt);
     inView->sendsOnScreen.watch(std::nullopt);
@@ -325,6 +341,7 @@ void LiveEngine::changeSongs()
     inView->delaysOnScreen.watch(false);
     inView->roundsOnScreen.watch(false);
     inView->eqsOnScreen.watch(false);
+    inView->lufsOnScreen.watch(false);
     inView->bumperHitsOnScreen.watch(false);
     OpenSong* const before = std::exchange(inView, inBackground());
     before->soundsOnScreen.handOverTo(inView->soundsOnScreen);
@@ -338,6 +355,7 @@ void LiveEngine::changeSongs()
     inView->delaysOnScreen.watch(areDelaysWatched);
     inView->roundsOnScreen.watch(areRoundsWatched);
     inView->eqsOnScreen.watch(areEqsWatched);
+    inView->lufsOnScreen.watch(areLufsWatched);
     inView->bumperHitsOnScreen.watch(areBumperHitsWatched);
     // What was refused and how loud it was while nobody looked says nothing.
     inView->jumpWasRefused.store(false, std::memory_order_relaxed);
@@ -366,6 +384,15 @@ void LiveEngine::process(float* left, float* right, int frameCount, Clock::time_
     keepTogether(songs);
     const double secondsBefore = clock->stepTimes.secondsMade();
     render(songs, out);
+    for (OpenSong* song : songs) {
+        if (song && (song->seenCompare >> 32) != 0 && !song->player->maximizerCompareNow()) {
+            std::uint64_t expected = song->seenCompare;
+            const std::uint64_t cleared = expected & 0xffffffffu;
+            if (packedMaximizerCompare.compare_exchange_strong(
+                    expected, cleared, std::memory_order_acq_rel, std::memory_order_acquire))
+                song->seenCompare = cleared;
+        }
+    }
     limiter->process(out);
     keepLoudest(leftLevel, loudestSample(out.left));
     keepLoudest(rightLevel, loudestSample(out.right));
@@ -414,9 +441,10 @@ void LiveEngine::takeCommands(const Songs& songs) noexcept
     }
     const auto solo = unpackSolo(packedSolo.load(std::memory_order_acquire));
     const auto eqSolo = unpackEqSolo(packedEqSolo.load(std::memory_order_acquire));
+    const auto packedCompare = packedMaximizerCompare.load(std::memory_order_acquire);
     for (OpenSong* song : songs)
         if (song)
-            song->followScreen(solo, eqSolo);
+            song->followScreen(solo, eqSolo, packedCompare);
 }
 
 /// Replaces what is in `out`.
@@ -491,6 +519,8 @@ void LiveEngine::renderBoth(
 
 void LiveEngine::setSong(std::shared_ptr<const Song> song)
 {
+    if (inView->onScreen && inView->onScreen->identity.value != song->identity.value)
+        setMaximizerCompare(std::nullopt);
     if (inView->onScreen)
         followGroup(*song);
     const bool isSame = kept && inView->onScreen && soundTheSame(*inView->onScreen, *song);
@@ -559,12 +589,14 @@ bool LiveEngine::takeRefusedJump()
 
 bool LiveEngine::stop()
 {
+    setMaximizerCompare(std::nullopt);
     return inView->inbox.send(StopPlaying{++presses});
 }
 
 // Older than any press, so it takes none back.
 bool LiveEngine::stopOnlyThis()
 {
+    setMaximizerCompare(std::nullopt);
     return inView->inbox.send(StopPlaying{});
 }
 
@@ -578,6 +610,7 @@ bool LiveEngine::stopInBackground()
 // when the queue is emptied in between. Its player has room for both.
 bool LiveEngine::stopBoth()
 {
+    setMaximizerCompare(std::nullopt);
     StopPlaying stop{++presses};
     if (sendToAll(stop))
         return true;
@@ -674,6 +707,32 @@ void LiveEngine::setEqSolo(const std::optional<EqBandSolo>& solo)
     for (OpenSong* song : {&first, second.get()})
         if (song && song->onScreen)
             send(*song, false);
+}
+
+void LiveEngine::setMaximizerCompare(const std::optional<MaximizerCompare>& compare)
+{
+    const std::uint32_t nextTag = compare ? compare->effect : 0;
+    std::uint64_t current = packedMaximizerCompare.load(std::memory_order_acquire);
+    for (;;) {
+        if (static_cast<std::uint32_t>(current >> 32) == nextTag)
+            return;
+        const std::uint32_t nextSeq = static_cast<std::uint32_t>(current & 0xffffffffu) + 1;
+        const std::uint64_t desired = (static_cast<std::uint64_t>(nextTag) << 32) | nextSeq;
+        if (packedMaximizerCompare.compare_exchange_weak(
+                current, desired, std::memory_order_acq_rel, std::memory_order_acquire))
+            break;
+    }
+    ahead.setMaximizerCompare(compare);
+    if (!kept)
+        return;
+    for (OpenSong* song : {&first, second.get()})
+        if (song && song->onScreen)
+            send(*song, false);
+}
+
+std::optional<MaximizerCompare> LiveEngine::maximizerCompare() const
+{
+    return unpackMaximizerCompare(packedMaximizerCompare.load(std::memory_order_acquire));
 }
 
 bool LiveEngine::keepByHand(const ControlName& control)

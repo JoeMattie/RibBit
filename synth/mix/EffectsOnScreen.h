@@ -21,6 +21,7 @@ struct EffectsOnScreen {
     WatchedSends* sends = nullptr;
     WatchedRounds* rounds = nullptr; ///< Also while nobody looks, see roundToShow().
     WatchedEqs* eqs = nullptr;
+    WatchedLufs* lufs = nullptr;
     WatchedBumperHits* bumperHits = nullptr;
 };
 

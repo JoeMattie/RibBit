@@ -46,17 +46,19 @@ void MaximizerPlace::arrive()
     framesToFill = 0;
 }
 
-void MaximizerPlace::letThrough(StereoBlock sound, StereoBlock room, Squash* shown)
+void MaximizerPlace::letThrough(StereoBlock sound, StereoBlock room, Squash* shown, float* lufs)
 {
     ends.addTo(sound, gainOfEnds); // Also when the Maximizer is gone before they are.
     if (!isUsed()) {
+        if (lufs != nullptr)
+            *lufs = lufsSilent;
         for (std::size_t frame = 0; frame < sound.left.size(); ++frame)
             countSilence(sound.left[frame], sound.right[frame]);
         return;
     }
     std::ranges::copy(sound.left, room.left.begin());
     std::ranges::copy(sound.right, room.right.begin());
-    effect.letThrough(room, shown);
+    effect.letThrough(room, shown, lufs);
     for (std::size_t frame = 0; frame < sound.left.size(); ++frame) {
         countSilence(sound.left[frame], sound.right[frame]);
         const float now = framesToFill > 0 ? 0 : share.next();

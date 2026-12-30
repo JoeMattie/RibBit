@@ -2,6 +2,7 @@
 
 #include "core/model/Eq.h"
 #include "core/model/Racks.h"
+#include "synth/mix/LufsMeter.h"
 #include "synth/mix/StereoBlock.h"
 
 #include <array>
@@ -124,6 +125,27 @@ public:
 
 private:
     std::array<WatchedPlaces, Eq::bandCount> bands;
+};
+
+/// Short-term (3 s) LUFS of each effect place, as they count in Racks.h.
+/// lufsSilent where no active Maximizer is at work or the sound is below -70 LUFS.
+using LufsOfPlaces = std::array<float, allEffectPlaceCount>;
+
+/// Lock-free atomic short-term LUFS readout for every effect place.
+class WatchedLufs {
+public:
+    WatchedLufs();
+
+    void watch(bool areOnScreen);
+    bool areWatched() const { return onScreen.load(std::memory_order_relaxed); }
+    LufsOfPlaces look() const;
+
+    void show(std::size_t place, float lufs);
+    void clear();
+
+private:
+    std::array<std::atomic<float>, allEffectPlaceCount> places;
+    std::atomic<bool> onScreen{false};
 };
 
 /// Monotonic Shoot-mode bumper-hit count per effect place, as counted in Racks.h. 0 where no Distortion is active.

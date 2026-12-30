@@ -175,6 +175,11 @@ public:
     /// Only this band of its EQ is heard from the next render() on, or all of it again. Live only, never in exports.
     void setEqSolo(const std::optional<EqBandSolo>& solo) { eqSolo = solo; }
 
+    /// Auditions this Maximizer's latency-matched dry input at matched loudness, or returns to normal limiting.
+    /// Live only: never in a song, Undo, automation notes or exports. Resets on Stop or song switch.
+    void setMaximizerCompare(const std::optional<MaximizerCompare>& compare) { maximizerCompare = compare; }
+    std::optional<MaximizerCompare> maximizerCompareNow() const { return maximizerCompare; }
+
     /// What comes out of each EQ and filter on screen goes there too. It has to last as long as the player.
     void showSoundsTo(WatchedSounds& watched) { watchedSounds = &watched; }
     /// The same for how much each compressor squashes.
@@ -198,6 +203,8 @@ public:
     void showRoundsTo(WatchedRounds& watched) { watchedRounds = &watched; }
     /// And for how far each band of each EQ is reacting to its Threshold.
     void showEqsTo(WatchedEqs& watched) { watchedEqs = &watched; }
+    /// And for the 3-second short-term LUFS of each Maximizer.
+    void showLufsTo(WatchedLufs& watched) { watchedLufs = &watched; }
     /// And for Shoot-mode bumper hits of each Distortion pedal.
     void showBumperHitsTo(WatchedBumperHits& watched) { watchedBumperHits = &watched; }
 
@@ -315,6 +322,7 @@ private:
     WatchedSends* watchedSends = nullptr;
     WatchedRounds* watchedRounds = nullptr;
     WatchedEqs* watchedEqs = nullptr;
+    WatchedLufs* watchedLufs = nullptr;
     WatchedBumperHits* watchedBumperHits = nullptr;
     HeardSettings heard; ///< Only for a song with automation.
     std::uint32_t stepSeen = 0; ///< As Sequencer::stepsStarted() counts.
@@ -337,6 +345,7 @@ private:
     std::array<SoundedNote, trackCount> sounded;
     std::array<SoundedNote, trackCount> previews;
     std::optional<EqBandSolo> eqSolo;
+    std::optional<MaximizerCompare> maximizerCompare;
 };
 
 } // namespace iconsequence

@@ -6,6 +6,7 @@
 #include "songfile/storage/SeveralFiles.h"
 #include "songfile/storage/SongKeeper.h"
 #include "songfile/storage/SongsAtStart.h"
+#include "synth/mix/LufsMeter.h"
 
 namespace iconsequence {
 
@@ -95,7 +96,7 @@ juce::String exporting(const juce::String& fileName);
 // Such as "Left out: tracks 3 and 5 (muted)." Empty when none are.
 juce::String leftOut(const LeftOutTracks&);
 // OK, Show in folder
-Question exported(const juce::File&, const juce::String& leftOut);
+Question exported(const juce::File&, const juce::String& leftOut, std::optional<ExportLoudness> loudness = std::nullopt);
 Question midiExported(const juce::File&, const juce::String& leftOut, int tracksInFile);
 Question pictureSaved(const juce::File&);
 // Keep exporting, Cancel export

@@ -1630,7 +1630,7 @@ void SongDesk::exportSoundAs(const ExportChoices& choices, const SongState& song
         changed();
     };
     const auto tell = [this](const juce::File& file) {
-        ask(questions::exported(file, sound->leftOut()), {{}, [this, file] { showInFolder(file); }});
+        ask(questions::exported(file, sound->leftOut(), sound->loudness()), {{}, [this, file] { showInFolder(file); }});
     };
     const auto isMp3 = choices.format == ExportFormat::mp3;
     startExport({{.own = *inView,

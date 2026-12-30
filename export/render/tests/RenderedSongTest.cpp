@@ -6,6 +6,7 @@
 
 #include <cmath>
 #include <limits>
+#include <numbers>
 
 using namespace iconsequence;
 using namespace iconsequence::test;
@@ -99,4 +100,43 @@ TEST_CASE("playing stored sound can be cancelled, and passes on an error")
     const Status failed = song.play([](StereoBlock) -> Status { return Error{ErrorKind::cannotWrite, "Full."}; });
     REQUIRE_FALSE(failed.ok());
     CHECK(failed.error().message == "Full.");
+}
+
+TEST_CASE("RenderedSong computes single-pass BS.1770-4 gated integrated LUFS and sample peak dBFS")
+{
+    const TemporaryFolder folder;
+    constexpr double sampleRate = 44100.0;
+    constexpr int frames = static_cast<int>(sampleRate * 2.0);
+    const double amplitude = std::pow(10.0, -14.0 / 20.0);
+    Sound tone;
+    tone.left.resize(static_cast<std::size_t>(frames));
+    tone.right.resize(static_cast<std::size_t>(frames));
+    for (int i = 0; i < frames; ++i) {
+        const float sample = static_cast<float>(amplitude * std::sin(2.0 * std::numbers::pi * 997.0 * i / sampleRate));
+        tone.left[static_cast<std::size_t>(i)] = sample;
+        tone.right[static_cast<std::size_t>(i)] = sample;
+    }
+
+    const RenderedSong song = store(folder, tone, sampleRate);
+    const ExportLoudness summary = song.loudness();
+    REQUIRE(summary.integratedLufs.has_value());
+    REQUIRE(summary.samplePeakDbfs.has_value());
+    CHECK(std::abs(*summary.integratedLufs - (-14.0)) <= 0.2);
+    CHECK(std::abs(*summary.samplePeakDbfs - (-14.0)) <= 0.05);
+
+    // When a song exceeds full scale and gets turned down to -1 dBFS, loudness() reflects the turned-down file.
+    Sound tooLoud;
+    tooLoud.left.resize(static_cast<std::size_t>(frames));
+    tooLoud.right.resize(static_cast<std::size_t>(frames));
+    for (int i = 0; i < frames; ++i) {
+        const float sample = static_cast<float>(2.0 * std::sin(2.0 * std::numbers::pi * 997.0 * i / sampleRate));
+        tooLoud.left[static_cast<std::size_t>(i)] = sample;
+        tooLoud.right[static_cast<std::size_t>(i)] = sample;
+    }
+    const RenderedSong scaled = store(folder, tooLoud, sampleRate);
+    const ExportLoudness scaledSummary = scaled.loudness();
+    REQUIRE(scaledSummary.integratedLufs.has_value());
+    REQUIRE(scaledSummary.samplePeakDbfs.has_value());
+    CHECK(std::abs(*scaledSummary.samplePeakDbfs - (-1.0)) <= 0.05);
+    CHECK(std::abs(*scaledSummary.integratedLufs - (-1.0)) <= 0.2);
 }
