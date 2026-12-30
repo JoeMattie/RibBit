@@ -239,6 +239,47 @@ TEST_CASE("Compare resets to Off automatically on Stop and on song switch")
     }
 }
 
+TEST_CASE("lufsNow decays to lufsSilent after Stop and after natural song end")
+{
+    const auto place = static_cast<std::size_t>(firstPlaceOf(Rack::master));
+
+    SUBCASE("after Stop")
+    {
+        Player player(songWithChickIn(Rack::master, 0));
+        player.engine.watchLufs(true);
+        player.engine.play({0, 0});
+        player.hear(static_cast<int>(sampleRate * 2.0));
+        const float loud = player.engine.lufsNow()[place];
+        REQUIRE(loud > -40.0f);
+
+        player.engine.stop();
+        player.hear(static_cast<int>(sampleRate * 2.0));
+        const float decaying = player.engine.lufsNow()[place];
+        CHECK(decaying < loud - 1.0f);
+        CHECK(decaying > lufsSilent);
+        player.hear(static_cast<int>(sampleRate * 2.0));
+        CHECK(player.engine.lufsNow()[place] == lufsSilent);
+    }
+
+    SUBCASE("after natural song end")
+    {
+        Player player(songWithChickIn(Rack::master, 0));
+        player.engine.watchLufs(true);
+        player.engine.setOptions({.loopPattern = false, .repeatSong = false});
+        player.engine.play({0, 0});
+        player.hear(static_cast<int>(sampleRate * 0.5));
+        const float loud = player.engine.lufsNow()[place];
+        REQUIRE(loud > -40.0f);
+
+        for (int waited = 0; player.engine.playhead().state != PlayState::songEnded && waited < 5 * blockFrames;
+             ++waited)
+            player.hear(blockFrames);
+        REQUIRE(player.engine.playhead().state == PlayState::songEnded);
+        player.hear(static_cast<int>(sampleRate * 4.0));
+        CHECK(player.engine.lufsNow()[place] == lufsSilent);
+    }
+}
+
 TEST_CASE("without Compare or with an unknown identity, LiveEngine output is bit-identical")
 {
     const Song song = songWithChickIn(Rack::master, 0);

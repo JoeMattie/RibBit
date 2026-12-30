@@ -56,8 +56,12 @@ public:
     /// Whether nothing would come any more without a new sound. True as soon as the last sample is out, so that an
     /// export does not get longer.
     bool isSilent() const { return silentFrames == waiting.size(); }
-    /// The same, and it has forgotten that sound, and holds nothing back any more.
-    bool isAtRest() const { return isSilent() && peak.isNothing() && sum == 0; }
+    /// The same, and it has forgotten that sound, holds nothing back any more, and its LUFS meter has drained.
+    /// isSilent() stays free of the LUFS meter, so exports do not get a 3-second tail.
+    bool isAtRest() const
+    {
+        return isSilent() && peak.isNothing() && sum == 0 && lufsMeter.isSilent() && compareMix.isStill();
+    }
 
 private:
     /// The part of the sound that is held back. These are whole numbers, so that adding them up for hours loses
