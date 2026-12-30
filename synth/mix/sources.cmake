@@ -1,5 +1,6 @@
 set(sources
     AmpEffect.cpp
+    AmpModels.cpp
     Amps.cpp
     BassSplit.cpp
     CompressorEffect.cpp
@@ -50,6 +51,7 @@ set(sources
 
 set(tests
     tests/AmpEffectTest.cpp
+    tests/AmpModelsTest.cpp
     tests/BassSplitTest.cpp
     tests/CompressorEffectTest.cpp
     tests/CrusherEffectTest.cpp

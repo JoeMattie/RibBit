@@ -1,4 +1,5 @@
 #include "core/model/Racks.h"
+#include "songfile/format/AmpNames.h"
 #include "songfile/format/ArpeggiatorUse.h"
 #include "songfile/format/AutomationRules.h"
 #include "songfile/format/BandNames.h"
@@ -711,10 +712,11 @@ Tremolo SongReader::readTremolo(const std::string& part, JsonValue source)
 
 Amp SongReader::readAmp(const std::string& part, JsonValue source)
 {
+    using Model = Amp::Model;
     Amp amp;
     if (!source.exists())
         return amp;
-    FieldReader fields(source, {"gain", "bass", "mid", "treble", "volume", "sweet_spot"});
+    FieldReader fields(source, {"gain", "bass", "mid", "treble", "volume", "sweet_spot", "model"});
     amp.gain = fields.bounded("gain", amp.gain);
     amp.bass = fields.bounded("bass", amp.bass);
     amp.mid = fields.bounded("mid", amp.mid);
@@ -722,6 +724,9 @@ Amp SongReader::readAmp(const std::string& part, JsonValue source)
     amp.volume = readParts(fields, "volume", amp.volume, 2);
     if (fields.has("sweet_spot")) // A file leaves it out where it is at the start.
         amp.sweetSpot = fields.bounded("sweet_spot", amp.sweetSpot);
+    if (fields.has("model"))
+        amp.model = readChoice(fields, "model",
+            {Model::britishCrunch, Model::acoustic, Model::metal, Model::bass, Model::tinyRadio}, amp.model);
     notes.add(part, fields);
     return amp;
 }

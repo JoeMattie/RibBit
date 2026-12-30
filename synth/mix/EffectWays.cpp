@@ -48,18 +48,24 @@ void EffectWays::jumpTo(const EffectGoals& goals, const Groups& mutedGroups)
 int EffectWays::follow(
     const EffectGoals& goals, const Groups& mutedGroups, const Places& silentEffects, int moveFrames)
 {
-    for (std::size_t place = 0; place < ways.size(); ++place) {
-        const auto open = openWays(goals[place], mutedGroups);
-        if (std::ranges::equal(ways[place], open, {}, &SmoothGain::target))
-            continue;
-        const std::size_t goal = indexOf(goals[place]);
-        if (goal < effectPlaceCount && !goesTo(place, goal) && leadsTo(goal, place))
-            continue;
-        for (std::size_t way = 0; way < goalCount; ++way)
-            ways[place][way].moveTo(open[way], moveFrames);
-        if (isQuiet(place, silentEffects))
-            std::ranges::for_each(ways[place], &SmoothGain::arrive);
-    }
+    bool arrived = false;
+    do {
+        arrived = false;
+        for (std::size_t place = 0; place < ways.size(); ++place) {
+            const auto open = openWays(goals[place], mutedGroups);
+            if (std::ranges::equal(ways[place], open, {}, &SmoothGain::target))
+                continue;
+            const std::size_t goal = indexOf(goals[place]);
+            if (goal < effectPlaceCount && !goesTo(place, goal) && leadsTo(goal, place))
+                continue;
+            for (std::size_t way = 0; way < goalCount; ++way)
+                ways[place][way].moveTo(open[way], moveFrames);
+            if (isQuiet(place, silentEffects)) {
+                std::ranges::for_each(ways[place], &SmoothGain::arrive);
+                arrived = true;
+            }
+        }
+    } while (arrived);
     return framesToNextChange();
 }
 

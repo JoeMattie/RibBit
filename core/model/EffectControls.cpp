@@ -287,7 +287,7 @@ constexpr std::array all{
     control<&Amp::gain>("amp", "gain", SlideBy::even, 1, ampVersion),
     control<&Amp::bass>("amp", "bass", SlideBy::even, 1, ampVersion),
     control<&Amp::mid>("amp", "mid", SlideBy::even, 1, ampVersion),
-    control<&Amp::sweetSpot>("amp", "sweet_spot", SlideBy::octaves, 1, sweetSpotVersion),
+    control<&Amp::sweetSpot>("amp", "sweet_spot", SlideBy::octaves, 1, automatedSweetSpotVersion),
     control<&Amp::treble>("amp", "treble", SlideBy::even, 1, ampVersion),
     control<&Amp::volume>("amp", "volume", SlideBy::even, 2, ampVersion),
     choice<&Fuzz::isOn, offAndOn>("fuzz", "on", fuzzVersion),
