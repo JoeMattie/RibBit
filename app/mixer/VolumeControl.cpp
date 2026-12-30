@@ -65,13 +65,18 @@ VolumeControl::VolumeControl(const juce::String& label, const juce::String& name
     look::setColour(number, juce::Label::outlineWhenEditingColourId, &look::Skin::outline);
     look::setColour(number, juce::Label::textWhenEditingColourId, &look::Skin::text);
     number.setMouseCursor(juce::MouseCursor::UpDownResizeCursor);
-    number.addMouseListener(this, false);
+    number.addMouseListener(&numberDrag, false);
     number.onEditorShow = [this] { editNumber(); };
     number.onEditorHide = [this] { handOnNumber.reset(); };
     number.onTextChange = [this] { useTypedNumber(); };
     addAndMakeVisible(number);
     explain(name);
     showNumber();
+}
+
+VolumeControl::~VolumeControl()
+{
+    number.removeMouseListener(&numberDrag);
 }
 
 float VolumeControl::meterLevel() const
@@ -198,27 +203,27 @@ void VolumeControl::useTypedNumber()
     showNumber();
 }
 
-void VolumeControl::mouseDown(const juce::MouseEvent& event)
+void VolumeControl::NumberDrag::mouseDown(const juce::MouseEvent& event)
 {
-    if (event.originalComponent != &number || number.isBeingEdited() || event.mods.isPopupMenu() ||
-        number.rightClick.hasUsedPress() || numberDragSource)
+    if (event.originalComponent != &owner.number || owner.number.isBeingEdited() || event.mods.isPopupMenu() ||
+        owner.number.rightClick.hasUsedPress() || dragSource)
         return;
-    slider->mouseDown(event.getEventRelativeTo(slider.get()));
-    numberDragSource = event.source; // Also when forgetInput() ran inside mouseDown().
+    owner.slider->mouseDown(event.getEventRelativeTo(owner.slider.get()));
+    dragSource = event.source; // Also when forgetInput() ran inside mouseDown().
 }
 
-void VolumeControl::mouseDrag(const juce::MouseEvent& event)
+void VolumeControl::NumberDrag::mouseDrag(const juce::MouseEvent& event)
 {
-    if (numberDragSource == event.source && event.originalComponent == &number && !number.isBeingEdited())
-        slider->mouseDrag(event.getEventRelativeTo(slider.get()));
+    if (dragSource == event.source && event.originalComponent == &owner.number && !owner.number.isBeingEdited())
+        owner.slider->mouseDrag(event.getEventRelativeTo(owner.slider.get()));
 }
 
-void VolumeControl::mouseUp(const juce::MouseEvent& event)
+void VolumeControl::NumberDrag::mouseUp(const juce::MouseEvent& event)
 {
-    if (event.originalComponent != &number || numberDragSource != event.source)
+    if (event.originalComponent != &owner.number || dragSource != event.source)
         return;
-    numberDragSource.reset();
-    slider->mouseUp(event.getEventRelativeTo(slider.get()));
+    dragSource.reset();
+    owner.slider->mouseUp(event.getEventRelativeTo(owner.slider.get()));
 }
 
 // The wheel comes here from the digits. They turn the slider, but not while somebody types there.
