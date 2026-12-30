@@ -29,7 +29,7 @@ std::shared_ptr<const PedalDesign> astroMatic()
         .place = {72, 103, 34, 17},
         .kind = {106, 103, 84, 17},
         .remove = {550, 31, 24, 24},
-        .onField = {52, 56, 88, 53},
+        .onField = {52, 56, 88, 48},
         .onWord = {117, 74, 22, 16},
         .switchTarget = juce::Rectangle<int>{54, 65, 70, 36},
         .footSwitch = {78.0f, 82.77f},
