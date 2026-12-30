@@ -114,7 +114,7 @@ std::shared_ptr<const PedalDesign> dinerTremolo()
 
     using namespace PedalData;
     const juce::Point middleOfSwitch{26.0f, 26.0f}, middleOfLamp{7.0f, 8.0f};
-    const juce::Point keyInItsPicture{7.0f, 7.0f}; // Where the room for its word begins.
+    const juce::Point keyInItsPicture{7.0f, 7.5f}; // Where the room for its word begins.
     const juce::Colour lightEdge{0x80ffffff};
     PedalDesign design{
         .body = PedalPicture{{tremolobody_jpg, tremolobody_jpgSize}, {tremolobodymask_png, tremolobodymask_pngSize}},
@@ -136,9 +136,11 @@ std::shared_ptr<const PedalDesign> dinerTremolo()
         .onWord = {95, 83, 24, 16},
         .footSwitch = {47, 91},
         .lamp = {85, 91},
-        .buttons = {{{187, 118, 56, 32}, {191, 124.5f, 48, 20}},
-                    // Placeholder Steps button using the front-rail key cap until final rendered PNGs and places arrive.
-                    {{244, 118, 56, 32}, {248, 124.5f, 48, 20}}},
+        .buttons = {{{187, 120, 52, 29}, {190, 124.5f, 46, 20}},
+                    {{240, 120, 52, 29},
+                     {243, 124.5f, 46, 20},
+                     PedalPicture{{tremolostepson_png, tremolostepson_pngSize}, keyInItsPicture},
+                     PedalPicture{{tremolostepsoff_png, tremolostepsoff_pngSize}, keyInItsPicture}}},
     };
     for (const int slot : {215, 275, 335, 395}) {
         const auto middle = static_cast<float>(slot);
@@ -153,7 +155,7 @@ std::shared_ptr<const PedalDesign> dinerTremolo()
                    {4, 1, 472, 147},
                    {104, 1, 372, 147}};
 
-    design.screen = {cornerOfScreenX, cornerOfScreenY, 90, 36};
+    design.screen = {cornerOfScreenX, cornerOfScreenY, 89, 36};
     design.glass = edgeOfGlass();
     const PedalPicture lit{{tremoloscreenlit_png, tremoloscreenlit_pngSize}};
     const PedalPicture shine{{tremoloscreenshine_png, tremoloscreenshine_pngSize}};

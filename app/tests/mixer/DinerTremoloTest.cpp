@@ -149,6 +149,14 @@ TEST_CASE("the word on the Sync of a tremolo goes up with its key when that is l
     REQUIRE_FALSE(std::get<Tremolo>(rig.app.editor.song().effects[0]).sync);
     const float dark = middleOf(rig.picture(word), juce::Colours::white);
     CHECK(dark - lit == doctest::Approx(2.3).epsilon(0.2));
+
+    const juce::Rectangle stepsWord{250, 122, 32, 24};
+    const float stepsDark = middleOf(rig.picture(stepsWord), juce::Colours::white);
+    test::find(*rig.panel, "FX 1 Tremolo Steps").onClick();
+    rig.deliverChanges();
+    REQUIRE(std::get<Tremolo>(rig.app.editor.song().effects[0]).useSteps);
+    const float stepsLit = middleOf(rig.picture(stepsWord), juce::Colour{0xff3a0a2c});
+    CHECK(stepsDark - stepsLit == doctest::Approx(2.3).epsilon(0.2));
 }
 
 namespace {
