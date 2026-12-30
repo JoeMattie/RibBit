@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/model/Sidechain.h"
+#include "core/model/Values.h"
 #include "core/support/Bounded.h"
 
 namespace iconsequence {
@@ -27,6 +28,7 @@ struct Gate {
     GateRange range{GateRange::highest};
     Sidechain sidechain{0}; ///< It hears that track before its fader, MUTE, SOLO and effects.
     bool isOn = true;
+    EffectMix mix{100};
 
     friend bool operator==(const Gate&, const Gate&) = default;
 };

@@ -38,6 +38,7 @@ namespace iconsequence {
 /// samples.
 TrackBlocks onFirstTrack(StereoBlock sound);
 std::array<HeardValue, trackCount> allOfFirstTrack();
+std::array<HeardValue, trackCount> firstTrackAmount(HeardValue amount);
 
 /// The four tracks of each group, for what goes to them.
 struct GroupsInMix {

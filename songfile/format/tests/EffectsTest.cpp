@@ -1025,6 +1025,7 @@ TEST_CASE("a song with a distortion opens, and is written back as it is")
 
 TEST_CASE("only a song with a distortion gets the number of that, also on groups and Master")
 {
+    CHECK(distortionVersion > 30); // Test 70 reads up to 30, and would lose Distortion.
     CHECK(distortionVersion > crusherVersion);
     CHECK(songFile.version >= distortionVersion);
     const Song plain = opened(test::sampleSong()).song;
@@ -1874,4 +1875,58 @@ TEST_CASE("the settings of a fuzz that another program has written wrong are rep
     check("\"volume\": 3.5", "\"volume\": 3.6", "volume", [](Fuzz&) {});
     check("\"volume\": 3.5", "\"volume\": -1e300", "volume", [](Fuzz& fuzz) { fuzz.volume = FuzzVolume{-24}; });
     check("\"on\": false", "\"on\": \"no\"", "on", [](Fuzz& fuzz) { fuzz.isOn = true; });
+}
+
+TEST_CASE("row Mix is saved only when not 100%, bumps formatVersion to 31, and leaves default songs byte-identical")
+{
+    CHECK(effectMixVersion > 30); // Test 70 reads up to 30, and would lose row Mix.
+    CHECK(songFile.version >= effectMixVersion);
+    const std::vector<Effect> defaults{TrackFilter{}, Eq{}, TubeDrive{}, Pumper{}, Gate{}, Tremolo{}, Amp{}, Fuzz{},
+        Crusher{}, Distortion{}};
+    const std::vector<Effect> halfWet{TrackFilter{.mix = EffectMix{55}}, Eq{.mix = EffectMix{55}},
+        TubeDrive{.mix = EffectMix{55}}, Pumper{.mix = EffectMix{55}}, Gate{.mix = EffectMix{55}},
+        Tremolo{.mix = EffectMix{55}}, Amp{.mix = EffectMix{55}}, Fuzz{.mix = EffectMix{55}},
+        Crusher{.mix = EffectMix{55}}, Distortion{.mix = EffectMix{55}}};
+
+    // Existing song with a strip and Master filter at 100% writes no "mix" field and stays below version 31.
+    Song plain = opened(test::sampleSong()).song;
+    plain.trackGroups[0].effects[0] = TrackFilter{.cutoff = Cutoff{1200}};
+    plain.masterEffects[0] = TubeDrive{.drive = TubeDriveAmount{40}};
+    const std::string plainText = textOfSong(plain);
+    CHECK_FALSE(has(plainText, "\"mix\""));
+    CHECK_FALSE(has(plainText, numbered(effectMixVersion) + ","));
+    CHECK(opened(plainText).song == plain);
+
+    // Every mixable effect at 100% writes no "mix", and at 55% writes "mix": 55 with formatVersion 31.
+    for (std::size_t i = 0; i < defaults.size(); ++i) {
+        CAPTURE(i);
+        Song atFull = opened(test::sampleSong()).song;
+        atFull.masterEffects[0] = defaults[i];
+        atFull.trackGroups[1].effects[0] = defaults[i];
+        const std::string fullText = textOfSong(atFull);
+        CHECK_FALSE(has(fullText, "\"mix\""));
+        CHECK(opened(fullText).song == atFull);
+
+        Song atHalf = opened(test::sampleSong()).song;
+        atHalf.masterEffects[0] = halfWet[i];
+        atHalf.trackGroups[1].effects[0] = halfWet[i];
+        const std::string halfText = textOfSong(atHalf);
+        CHECK(has(halfText, "\"mix\": 55"));
+        CHECK(has(halfText, numbered(effectMixVersion) + ","));
+        const OpenedSong loaded = opened(halfText);
+        CHECK_FALSE(loaded.report.keepOriginal());
+        CHECK(loaded.report.repairs.empty());
+        CHECK(loaded.song == atHalf);
+    }
+
+    // Invalid mix values are repaired cleanly.
+    Song withMix = opened(test::sampleSong()).song;
+    withMix.masterEffects[0] = TrackFilter{.mix = EffectMix{40}};
+    const std::string good = textOfSong(withMix);
+    const OpenedSong tooHigh = opened(with(good, "\"mix\": 40", "\"mix\": 150"));
+    CHECK(std::get<TrackFilter>(tooHigh.song.masterEffects[0]).mix == EffectMix{100});
+    CHECK(tooHigh.report.repairs.kept() == Lines{"Master FX 1: mix"});
+    const OpenedSong wrongType = opened(with(good, "\"mix\": 40", "\"mix\": \"half\""));
+    CHECK(std::get<TrackFilter>(wrongType.song.masterEffects[0]).mix == EffectMix{100});
+    CHECK(wrongType.report.repairs.kept() == Lines{"Master FX 1: mix"});
 }

@@ -4,6 +4,7 @@
 #include "../synth/NameEntry.h"
 #include "../synth/SmallButtons.h"
 #include "PlaceOfEffect.h"
+#include "EffectMixBox.h"
 #include "EffectSettings.h"
 #include "GoalButton.h"
 
@@ -27,8 +28,11 @@ public:
         bool canStep, canSave, isListOpen;
     };
     void show(const Song&, const State&);
+    void showMix(const Song&, int place);
+    void forgetInput() { mix.forgetInput(); }
     void focusPreset() { preset.grabKeyboardFocus(); }
     GoalButton& goalButton() { return goal; }
+    EffectMixBox& mixBox() { return mix; }
 
     // An arrow or the name was pressed. The name is for an effect that has slid out of view.
     std::function<void(int place)> onGoTo = [](int) {};
@@ -76,6 +80,8 @@ private:
     NameButton name;
     ArrowButton next{"Next effect", ArrowButton::Points::right};
     GoalButton goal;
+    EffectMixBox mix;
+    bool showsMix = false;
     KeysField hotkeys;
     ArrowButton previousPreset{"Previous preset", ArrowButton::Points::left};
     SoundNameButton preset{"Preset", SoundNameButton::Room::narrow};

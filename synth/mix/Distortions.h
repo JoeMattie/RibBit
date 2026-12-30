@@ -196,7 +196,7 @@ private:
         std::span<const Lanes> kEffPerFrame,
         const DistortionRates& rates);
     void runToneStack(std::span<Lanes> sound, std::span<const DistortionKnobs> knobs, const DistortionRates& rates);
-    void forget(std::size_t lane);
+    void forget(std::size_t lane, const DistortionKnobs& knobs);
 
     std::size_t firstTrack = 0;
     LaneRests rests;

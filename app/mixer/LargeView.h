@@ -15,6 +15,8 @@ class LargeView : public PointsOfEffect {
 public:
     // Every slider in it. The frame connects each like one of the rack, so automation notes can hold it too.
     virtual std::vector<BoxOfSetting> boxes() { return {}; }
+    // Every button in it, connected in the same way.
+    virtual std::vector<ButtonOfSetting> buttons() { return {}; }
 
     // Each place of the rack and of Master has a view of its own, and only one is open at a time.
     virtual void open(int place) = 0;

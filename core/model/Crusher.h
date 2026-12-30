@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/model/Values.h"
 #include "core/support/Bounded.h"
 
 #include <algorithm>
@@ -47,6 +48,7 @@ struct Crusher {
     std::optional<CrusherBass> cleanBass{}; ///< What lies below it goes past uncrushed. Empty when it is off.
     CrusherVolume volume{0}; ///< At 0, most sounds stay as loud as they were within 2 dB, whatever Bits says.
     bool isOn = true;
+    EffectMix mix{100};
 
     friend bool operator==(const Crusher&, const Crusher&) = default;
 };

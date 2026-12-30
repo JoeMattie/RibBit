@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/model/StepLength.h"
+#include "core/model/Values.h"
 #include "core/support/Bounded.h"
 
 namespace iconsequence {
@@ -45,6 +46,7 @@ struct Distortion {
     DistortionSteps steps{4};
     DistortionSpeed speed{10};
     bool isOn = true;
+    EffectMix mix{100};
 
     friend bool operator==(const Distortion&, const Distortion&) = default;
 };

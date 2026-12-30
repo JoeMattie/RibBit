@@ -342,3 +342,55 @@ TEST_CASE("distortion in WhenNeeded stays null until makeRoomFor allocates it")
     CHECK(passage.isSilent());
     CHECK(passage.isAtRest());
 }
+
+TEST_CASE("waking from rest after silence starts on the settled bias without a pop at driven Gain")
+{
+    for (const float gain : {60.0f, 100.0f}) {
+        CAPTURE(gain);
+        const int silence = static_cast<int>(0.35 * usualRate);
+        const int noteFrames = static_cast<int>(0.15 * usualRate);
+        Sound input(static_cast<std::size_t>(silence + noteFrames), 0.0f);
+        const double amplitude = 0.01 * fullLevel; // Quiet note, about -40 dB.
+        for (int frame = 0; frame < noteFrames; ++frame) {
+            const double phase = 2.0 * std::numbers::pi * 220.0 * frame / usualRate;
+            input[static_cast<std::size_t>(silence + frame)] = static_cast<float>(amplitude * std::sin(phase));
+        }
+
+        const Sound output = afterwards(input, Settings{.gain = {gain}});
+        const auto steepest = [&](std::size_t from, std::size_t to) {
+            float most = 0;
+            for (std::size_t frame = std::max<std::size_t>(from, 1); frame < to; ++frame)
+                most = std::max(most, std::abs(output[frame] - output[frame - 1]));
+            return most;
+        };
+        const float wake = steepest(static_cast<std::size_t>(silence), static_cast<std::size_t>(silence) + 256);
+        const float steady = steepest(output.size() - 2048, output.size());
+        CHECK(steady > 0);
+        CHECK(wake < 4.0f * steady);
+    }
+}
+
+TEST_CASE("gain 0% passes a full-level sine at unity and Volume boosts scale linearly")
+{
+    // Peak of one fullLevel, the 0 dB level the tone helper and the effect use.
+    const Sound sine = tone(Wave::sine, 4, 480, -3.0103, 60);
+    const std::span<const float> steady = std::span(sine).last(sine.size() / 2);
+    const double inputRms = rmsOf(steady);
+    const float inputPeak = loudest(steady);
+
+    const Sound clean = afterwards(sine, Settings{.gain = {0}});
+    const std::span<const float> cleanSteady = std::span(clean).last(clean.size() / 2);
+    CHECK(std::abs(inDecibels(rmsOf(cleanSteady) / inputRms) - 0.0) < 0.05);
+    CHECK(std::abs(inDecibels(static_cast<double>(loudest(cleanSteady)) / inputPeak) - 0.0) < 0.05);
+    CHECK(harmonicShare(cleanSteady, 4.0 * usualRate / 480.0, usualRate) < 1e-4);
+
+    const Sound quiet = tone(Wave::sine, 4, 480, -18.0, 60);
+    const double quietRms = rmsOf(std::span(quiet).last(quiet.size() / 2));
+    for (const float db : {6.0f, 12.0f, 18.0f}) {
+        CAPTURE(db);
+        const Sound boosted = afterwards(quiet, Settings{.gain = {0}, .volume = {db}});
+        const std::span<const float> boostedSteady = std::span(boosted).last(boosted.size() / 2);
+        CHECK(std::abs(inDecibels(rmsOf(boostedSteady) / quietRms) - db) < 0.05);
+        CHECK(harmonicShare(boostedSteady, 4.0 * usualRate / 480.0, usualRate) < 1e-4);
+    }
+}

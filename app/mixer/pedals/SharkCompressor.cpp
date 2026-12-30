@@ -7,7 +7,7 @@
 namespace iconsequence::mixer {
 
 namespace {
-const juce::Rectangle<float> radarGlass{147.5f, 12.75f, 55.0f, 46.75f}; // Not round, because the pedal leans back.
+const juce::Rectangle<float> radarGlass{147.5f, 12.68f, 55.0f, 46.64f}; // Not round, because the pedal leans back.
 const juce::Colour radarGreen{0xff39e58a};
 const juce::Colour cream{0xfff4ecd2}, onPaint{0xc0141a0c}; // Letters on the green paint, and their edge.
 
@@ -90,7 +90,7 @@ std::shared_ptr<const PedalDesign> sharkCompressor()
         return design;
 
     using namespace PedalData;
-    const juce::Point middleOfSwitch{26.0f, 26.0f}, middleOfLamp{7.0f, 8.0f};
+    const juce::Point middleOfSwitch{26.0f, 26.0f}, middleOfLamp{7.0f, 8.0f}, cornerOfFace{6.0f, 6.0f};
     PedalDesign design{
         .body = PedalPicture{{compressorbody_jpg, compressorbody_jpgSize},
                              {compressorbodymask_png, compressorbodymask_pngSize}},
@@ -101,18 +101,24 @@ std::shared_ptr<const PedalDesign> sharkCompressor()
         .lampOff = PedalPicture{{compressorlampoff_png, compressorlampoff_pngSize}, middleOfLamp},
         .letters = {.colour = juce::Colour{0xff15191d}, .edge = juce::Colour{0x90ffffff}}, // On metal.
         .titleLetters = PedalLetters{.colour = cream, .edge = onPaint},
+        .litLetters = PedalLetters{.colour = juce::Colour{0xff1e1202}, .edge = juce::Colours::transparentBlack},
+        .litWordHigher = -0.8f,
         .place = {88, 26, 46, 16},
         .kind = {88, 41, 46, 15},
-        .remove = {635, 24, 24, 22},
-        .onField = {142, 65, 72, 41},
-        .onWord = {192, 85, 22, 16},
+        .remove = {672, 24, 24, 22},
+        .onField = {142, 65, 70, 41},
+        .onWord = {190, 85, 22, 16},
         .footSwitch = {164, 87},
         .lamp = {202, 76.5f},
+        .buttons = {{{500, 104, 80, 34},
+                     {504.0f, 109.0f, 72.0f, 22.5f},
+                     PedalPicture{{compressorautoon_png, compressorautoon_pngSize}, cornerOfFace},
+                     PedalPicture{{compressorautooff_png, compressorautooff_pngSize}, cornerOfFace}}},
     };
-    constexpr int fieldWidth = 60;
-    for (int x = 214; x < 634; x += fieldWidth) {
-        const juce::Rectangle field{x, 5, fieldWidth, 99};
-        const auto middle = static_cast<float>(field.getCentreX());
+    constexpr int sliderCount = 8, fieldWidth = 57;
+    for (int slider = 0; slider < sliderCount; ++slider) {
+        const juce::Rectangle field{213 + slider * fieldWidth, 5, fieldWidth, 99};
+        const float middle = 241.0f + static_cast<float>(slider * fieldWidth);
         design.sliders.push_back({.field = field,
                                   .lowest = {middle, 65.43f},
                                   .highest = {middle, 17.94f},
@@ -132,12 +138,12 @@ std::shared_ptr<const PedalDesign> sharkCompressor()
     design.hatch =
         PedalDesign::Hatch{.up = PedalPicture{{compressoreditup_png, compressoreditup_pngSize}},
                            .pressed = PedalPicture{{compressoreditpressed_png, compressoreditpressed_pngSize}},
-                           .corner = {570, 103},
-                           .field = {568, 104, 66, 34},
-                           .face = {576, 109, 50, 23}};
+                           .corner = {595, 103},
+                           .field = {593, 104, 66, 34},
+                           .face = {601, 109, 50, 23}};
 
     const PedalPicture name{{compressorname_png, compressorname_pngSize}};
-    design.paintName = [name](juce::Graphics& g) { name.draw(g, {343, 109}); };
+    design.paintName = [name](juce::Graphics& g) { name.draw(g, {359.75f, 110.0f}); };
 
     const auto kept = std::make_shared<const PedalDesign>(std::move(design));
     inUse = kept;

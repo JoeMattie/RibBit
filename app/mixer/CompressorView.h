@@ -14,6 +14,7 @@ public:
 
     juce::Component& picture() override { return sound; }
     std::vector<BoxOfSetting> boxes() override;
+    std::vector<ButtonOfSetting> buttons() override;
 
     void open(int place) override;
     void close() override;

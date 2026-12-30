@@ -71,6 +71,7 @@ public:
 
 private:
     void connect(mixer::VolumeControl&, const ControlName&);
+    void connectMixBox();
     // The functions say what a song has there, and what the control holds for an amount.
     void connect(mixer::SliderBox&, const ControlName&, std::function<std::optional<ControlValue>(const Song&)> valueIn,
                  std::function<ControlValue(int)> stored);
@@ -132,6 +133,7 @@ private:
     Effect shownAt(int place) const;
     void beginOrGoOn(const juce::Component& slider);
     void showWhatIsInNote();
+    void showMixInNote();
     void grab();
     void letGo();
     void endUndoStep();

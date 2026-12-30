@@ -14,6 +14,11 @@ std::vector<BoxOfSetting> CompressorView::boxes()
     return sound.boxes();
 }
 
+std::vector<ButtonOfSetting> CompressorView::buttons()
+{
+    return sound.buttons();
+}
+
 void CompressorView::open(int place)
 {
     context.engine.watchedCompressor().watch(place);

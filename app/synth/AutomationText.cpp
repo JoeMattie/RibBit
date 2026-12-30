@@ -78,8 +78,8 @@ struct SettingInRack {
                : control.setting == "freeze"             ? "Freeze"
                : control.setting == "slope"              ? "24 dB"
                : control.setting == "shape"              ? "Shape"
-               : control.setting == "bass_cut"           ? "Bass cut"
                : control.setting == "auto_gain"          ? "Auto Gain"
+               : control.setting == "mix"                ? "Mix"
                : control.setting.ends_with(".part")      ? "Part"
                : control.setting.ends_with(".threshold") ? "Threshold"
                                                          : "Type";
@@ -94,12 +94,8 @@ struct SettingInRack {
         if (slider == nullptr && control.setting == "slope") // A key with 24 dB on it.
             return *value == static_cast<int>(TrackFilter::Slope::of24) ? "On" : "Off";
         if (slider == nullptr) {
-            if (control.setting == "bass_cut") {
-                Effect effect = kind.usual;
-                control.write(effect, *value);
-                const auto hertz = std::get<Compressor>(effect).bassCut;
-                return hertz ? juce::String{hertz->value()} + " Hz" : juce::String{"Off"};
-            }
+            if (control.setting == "mix")
+                return juce::String{*value} + "%";
             if (const auto* word = std::get_if<std::string>(&stored))
                 return toText(*word).substring(0, 1).toUpperCase() + toText(*word).substring(1);
             return std::nullopt;
