@@ -371,6 +371,17 @@ void fillAtRandom(Dice& dice, std::span<Effect> effects)
                 .speed = DistortionSpeed(dice.from(DistortionSpeed::lowest, DistortionSpeed::highest)),
                 .isOn = dice.oneIn(2)};
         else if (dice.oneIn(2))
+            effect = Flanger{.sync = dice.oneIn(2),
+                .steps = FlangerSteps::at(dice.from(0, FlangerSteps::count - 1)),
+                .speed = FlangerSpeed(dice.from(FlangerSpeed::lowest, FlangerSpeed::highest)),
+                .depth = FlangerDepth(dice.from(FlangerDepth::lowest, FlangerDepth::highest)),
+                .delay = FlangerDelay(dice.from(FlangerDelay::lowest, FlangerDelay::highest)),
+                .feedback = FlangerFeedback(dice.from(FlangerFeedback::lowest, FlangerFeedback::highest)),
+                .stereo = FlangerStereo(dice.from(FlangerStereo::lowest, FlangerStereo::highest)),
+                .mix = FlangerMix(dice.from(FlangerMix::lowest, FlangerMix::highest)),
+                .throughZero = dice.oneIn(2),
+                .isOn = dice.oneIn(2)};
+        else if (dice.oneIn(2))
             effect = RingMod{.frequency = RingModFrequency(dice.from(RingModFrequency::lowest, RingModFrequency::highest)),
                 .transpose = RingModTranspose(dice.from(RingModTranspose::lowest, RingModTranspose::highest)),
                 .wave = RingModWave(dice.from(RingModWave::lowest, RingModWave::highest)),
@@ -824,6 +835,23 @@ std::string songWithDistortion()
         "sync": false,
         "speed_steps": 4,
         "speed_hz": 2.5
+      })");
+}
+
+std::string songWithFlanger()
+{
+    return songWithEffect(flangerVersion, R"("kind": "flanger",
+      "on": false,
+      "settings": {
+        "sync": true,
+        "speed_steps": 32,
+        "speed_hz": 1.25,
+        "depth": 75,
+        "delay_ms": 2.5,
+        "feedback": -65,
+        "stereo": 80,
+        "mix": 55,
+        "through_zero": true
       })");
 }
 

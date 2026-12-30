@@ -21,6 +21,15 @@ inline constexpr auto stepLengthsUpTo32 = [] {
     return all;
 }();
 
+/// The same, and then 32 and 64 steps for slow sweeps.
+inline constexpr auto stepLengthsUpTo64 = [] {
+    std::array<int, usualStepLengths.size() + 2> all{};
+    auto next = std::ranges::copy(usualStepLengths, all.begin()).out;
+    for (const int steps : {32, 64})
+        *next++ = steps * 12;
+    return all;
+}();
+
 /// The same, and then 32, 64 and 128 steps for slow sweeps.
 inline constexpr auto stepLengthsWithSweeps = [] {
     std::array<int, usualStepLengths.size() + 3> all{};

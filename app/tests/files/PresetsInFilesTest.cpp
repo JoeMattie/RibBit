@@ -76,6 +76,7 @@ TEST_CASE("the folders of the files keep their names for ever, or nobody would f
         {Fuzz{}, "Fuzz"},             {Crusher{}, "Crusher"},      {Distortion{}, "Distortion"},
         {RingMod{}, "Ring mod"},
         {Chorus{}, "Chorus"},
+        {Flanger{}, "Flanger"},
         {TinySpeaker{}, "Tiny speaker"},
         {Stutter{}, "Stutter"},
         {Vinyl{}, "Vinyl"}};

@@ -55,6 +55,7 @@ bool goesByPlace(const Effect& effect)
     return isSwitchedOn(effect) && (std::holds_alternative<Pumper>(effect) || std::holds_alternative<Tremolo>(effect)
         || std::holds_alternative<Chorus>(effect)
         || std::holds_alternative<Stutter>(effect)
+        || std::holds_alternative<Flanger>(effect)
         || (filter != nullptr && filter->wobble != Wobble{0})
         || (distortion != nullptr && distortion->magic != DistortionMagic{0})
         || (ringMod != nullptr && (ringMod->wobble != RingModWobble{0} || ringMod->followNotes)));

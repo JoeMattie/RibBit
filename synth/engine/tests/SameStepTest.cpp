@@ -88,9 +88,10 @@ void addOtherValues(Changes& all, const std::string& place, const Effect& effect
 {
     for (const EffectControl& control : effectControls())
         if (const auto now = control.valueIn(effect)) {
-            const int middle = (control.lowest + control.highest + 1) / 2;
+            // Turn Chance all the way down so a missed fill never depends on the slot.
+            const int other = control.setting == "chance" ? 0 : (control.lowest + control.highest + 1) / 2;
             all.emplace_back(place + std::string(control.kind) + "." + std::string(control.setting),
-                control.stored(control.words.size() == 2 ? 1 - *now : middle));
+                control.stored(control.words.size() == 2 ? 1 - *now : other));
         }
 }
 
@@ -125,6 +126,12 @@ std::vector<Effect> oneOfEach()
             .sync = true,
             .steps = DistortionSteps{4},
             .speed = DistortionSpeed{35}},
+        Stutter{.length = StutterLength{7},
+            .every = StutterEvery{2},
+            .pitch = StutterPitch{3},
+            .fade = StutterFade{-40},
+            .slowDown = StutterSlow{20},
+            .mix = EffectMix{80}},
         RingMod{.frequency = RingModFrequency{300},
             .transpose = RingModTranspose{5},
             .wave = RingModWave{25},
@@ -144,11 +151,19 @@ std::vector<Effect> oneOfEach()
             .cleanBass = ChorusBass{150},
             .warm = false,
             .mix = ChorusMix{80}},
+        Flanger{.sync = true,
+            .steps = FlangerSteps{4},
+            .speed = FlangerSpeed{120},
+            .depth = FlangerDepth{80},
+            .delay = FlangerDelay{15},
+            .feedback = FlangerFeedback{65},
+            .stereo = FlangerStereo{90},
+            .mix = FlangerMix{75}},
         TinySpeaker{.size{20}}};
 }
 
 /// Changes one after the other on the step of a note, and says how many are heard. Each has to sound as if the song had
-/// been like that from the start.
+/// been like that from the start, except for switches that start a brake or capture a slice.
 int heardOnStepOfNote(Song song, const Changes& all)
 {
     song.patterns[0].at({0, 9}) = Note{.pitch = Pitch{45}};
@@ -161,8 +176,8 @@ int heardOnStepOfNote(Song song, const Changes& all)
         automated.patterns[0].automation[{1, 9}].changes = {{name, value}};
         const std::vector<float> sound = played(automated, frames);
         const Song changed = always(song, {{name, value}});
-        if (name.ends_with(".vinyl.stop")) {
-            // The brake must begin on this step. A brake engaged at the start would already be silent.
+        if (name.ends_with(".vinyl.stop") || name.ends_with(".stutter.hold")) {
+            // Starting earlier would have finished braking or captured a different slice.
             Recorder live;
             live.player->play({0, 0});
             live.record(*playable(song), 9 * framesInStep);
@@ -200,7 +215,7 @@ TEST_CASE("whatever an automation note changes in the mixer, a note on its step 
     }
     // Gap in steps counts only with Sync, the Speeds of filter, pumper, tremolo, distortion, chorus and ring mod only in their
     // active mode, and ring mod transpose only with Follow notes. A Bell has no slope and no shift.
-    CHECK(heard >= count - 8 - 2 * Eq::bandCount);
+    CHECK(heard >= count - 9 - 2 * Eq::bandCount);
 }
 
 TEST_CASE("a note on the step of a change also begins with the volume, MUTE and SOLO of its four tracks")
@@ -280,7 +295,7 @@ TEST_CASE("a note also has what an automation note on its step changes in the ef
         heard += heardOnStepOfNote(song, all);
     }
     CHECK(count == static_cast<int>(effectControlCount));
-    CHECK(heard >= count - 8 - 2 * Eq::bandCount); // As in the rack.
+    CHECK(heard >= count - 9 - 2 * Eq::bandCount); // As in the rack.
 }
 
 TEST_CASE("an echo that opens on a step gets only the last 5 ms of the note before, and it shuts as late")

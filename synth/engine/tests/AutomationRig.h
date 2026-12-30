@@ -45,7 +45,7 @@ inline int framesBeforeStep(const std::string& control)
 {
     if (!isOfMixer(control))
         return 0;
-    if (control.ends_with("vinyl.stop"))
+    if (control.ends_with("vinyl.stop") || control.find(".stutter.") != std::string::npos)
         return 0;
     for (const char* wayIn : {"delay.on", "reverb.on", "reverb.freeze"})
         if (control.ends_with(wayIn))

@@ -398,6 +398,20 @@ TEST_CASE("moving a mixable effect keeps its Mix between strips and Master, rese
     REQUIRE(editor.apply(moveEffect(onMaster(1), fx(2))).ok());
     CHECK(std::get<Compressor>(effectAt(editor.song(), fx(2))).mix == CompressorMix{60});
 
+    // Flanger keeps its own Flanger::mix across strips, Master, FX 1-8, presets, and Undo.
+    const Flanger halfFlange{.mix = FlangerMix{40}, .throughZero = true};
+    REQUIRE(editor.apply(setEffectAt(onStrip(1, 0), halfFlange)).ok());
+    CHECK(rowMixOf(effectAt(editor.song(), onStrip(1, 0))) == 40);
+    REQUIRE(editor.apply(moveEffect(onStrip(1, 0), onMaster(0))).ok());
+    CHECK(rowMixOf(effectAt(editor.song(), onMaster(0))) == 40);
+    REQUIRE(editor.apply(moveEffect(onMaster(0), fx(3))).ok());
+    CHECK(std::get<Flanger>(effectAt(editor.song(), fx(3))).mix == FlangerMix{40});
+    const Flanger presetFlange{.depth = FlangerDepth{90}, .mix = FlangerMix{65}};
+    REQUIRE(editor.apply(chooseEffectPreset(fx(3), presetFlange, Identity{})).ok());
+    CHECK(std::get<Flanger>(effectAt(editor.song(), fx(3))).mix == FlangerMix{65});
+    REQUIRE(editor.undo().has_value());
+    CHECK(std::get<Flanger>(effectAt(editor.song(), fx(3))).mix == FlangerMix{40});
+
     REQUIRE(editor.apply(setEffectAt(onMaster(1), RingMod{.frequency = RingModFrequency{440}, .mix = RingModMix{35}}))
                 .ok());
     REQUIRE(editor.apply(moveEffect(onMaster(1), onStrip(1, 2))).ok());
