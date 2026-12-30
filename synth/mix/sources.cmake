@@ -45,6 +45,7 @@ set(sources
     RingModEffect.cpp
     RingMods.cpp
     RoundsInSong.cpp
+    TinySpeakerEffect.cpp
     TremoloEffect.cpp
     TapeWobble.cpp
     TubeDriveEffect.cpp
@@ -93,6 +94,7 @@ set(tests
     tests/RingModEffectTest.cpp
     tests/SendToGroupTest.cpp
     tests/TracksInLanesTest.cpp
+    tests/TinySpeakerEffectTest.cpp
     tests/TremoloEffectTest.cpp
     tests/TubeDriveEffectTest.cpp
     tests/WatchedCompressorTest.cpp

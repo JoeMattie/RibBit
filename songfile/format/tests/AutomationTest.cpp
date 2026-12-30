@@ -269,6 +269,8 @@ TEST_CASE("a song whose notes change sends or effects gets the number of that, s
         if (control.setting == "mix" && control.kind != "compressor" && control.kind != "ring_mod"
             && control.kind != "chorus")
             wanted = effectMixVersion;
+        if (control.kind == "tiny_speaker")
+            wanted = tinySpeakerVersion;
         CHECK(numberOf(name, control.stored(control.highest)) == wanted);
         name.replace(name.find('8'), 1, "4");
         CHECK(numberOf("master." + name, control.stored(control.highest))

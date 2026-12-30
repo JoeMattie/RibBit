@@ -142,7 +142,8 @@ std::vector<Effect> oneOfEach()
             .stereo = ChorusStereo{75},
             .cleanBass = ChorusBass{150},
             .warm = false,
-            .mix = ChorusMix{80}}};
+            .mix = ChorusMix{80}},
+        TinySpeaker{.size{20}}};
 }
 
 /// Changes one after the other on the step of a note, and says how many are heard. Each has to sound as if the song had

@@ -169,6 +169,7 @@ private:
     Tremolo readTremolo(const std::string& part, JsonValue source);
     Amp readAmp(const std::string& part, JsonValue source);
     Fuzz readFuzz(const std::string& part, JsonValue source);
+    TinySpeaker readTinySpeaker(const std::string& part, JsonValue source);
     Crusher readCrusher(const std::string& part, JsonValue source);
     Distortion readDistortion(const std::string& part, JsonValue source);
     RingMod readRingMod(const std::string& part, JsonValue source);
@@ -496,6 +497,8 @@ Effect SongReader::readEffect(const std::string& part, FieldReader& fields)
         return withSwitch(readAmp(part, fields.object("settings")));
     if (kind.text() == "fuzz")
         return withSwitch(readFuzz(part, fields.object("settings")));
+    if (kind.text() == "tiny_speaker")
+        return withSwitch(readTinySpeaker(part, fields.object("settings")));
     if (kind.text() == "crusher")
         return withSwitch(readCrusher(part, fields.object("settings")));
     if (kind.text() == "distortion")
@@ -889,6 +892,26 @@ Fuzz SongReader::readFuzz(const std::string& part, JsonValue source)
         fuzz.mix = fields.bounded("mix", fuzz.mix);
     notes.add(part, fields);
     return fuzz;
+}
+
+TinySpeaker SongReader::readTinySpeaker(const std::string& part, JsonValue source)
+{
+    TinySpeaker pedal;
+    if (!source.exists())
+        return pedal;
+    FieldReader fields(source, {"speaker", "size", "dirt", "battery", "noise", "volume", "mix"});
+    using Speaker = TinySpeaker::Speaker;
+    pedal.speaker = readChoice(fields, "speaker",
+        {Speaker::phone, Speaker::pocketRadio, Speaker::toy, Speaker::oldTv, Speaker::megaphone}, pedal.speaker);
+    pedal.size = fields.bounded("size", pedal.size);
+    pedal.dirt = fields.bounded("dirt", pedal.dirt);
+    pedal.battery = fields.bounded("battery", pedal.battery);
+    pedal.noise = fields.bounded("noise", pedal.noise);
+    pedal.volume = readParts(fields, "volume", pedal.volume, 10);
+    if (fields.has("mix"))
+        pedal.mix = fields.bounded("mix", pedal.mix);
+    notes.add(part, fields);
+    return pedal;
 }
 
 Crusher SongReader::readCrusher(const std::string& part, JsonValue source)

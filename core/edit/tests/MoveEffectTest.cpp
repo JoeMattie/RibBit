@@ -435,3 +435,16 @@ TEST_CASE("the strip and Master Mix boxes edit the same Chorus setting in each c
     REQUIRE(b.undo().has_value());
     CHECK(b.song() == a.song());
 }
+
+TEST_CASE("Tiny speaker edits on the B copy leave A alone and Undo restores the settings")
+{
+    Editor a{songWithout({onMaster(2)})};
+    const TinySpeaker toy{.speaker = TinySpeaker::Speaker::toy, .battery{13}, .mix{58}};
+    REQUIRE(a.apply(setEffectAt(onMaster(2), toy)).ok());
+    Editor b{a.song()};
+    REQUIRE(b.apply(setEffectAt(onMaster(2), TinySpeaker{})).ok());
+    CHECK(std::get<TinySpeaker>(a.song().masterEffects[1]) == toy);
+    CHECK(std::get<TinySpeaker>(b.song().masterEffects[1]) == TinySpeaker{});
+    REQUIRE(b.undo());
+    CHECK(isSame(b.song(), a.song()));
+}
