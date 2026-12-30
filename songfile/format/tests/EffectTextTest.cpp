@@ -220,6 +220,30 @@ TEST_CASE("the preset of a pumper or a gate has no Sidechain, so older apps open
     CHECK(textOf({"Tight", Gate{.sidechain = Sidechain{1}}}) == textOf({"Tight", Gate{}}));
 }
 
+TEST_CASE("the preset of a tremolo keeps Steps, pattern length, and step levels at v31 and omits them when default")
+{
+    const std::string waveText = textOf({"Wave", Tremolo{}});
+    CHECK(waveText.find("\"formatVersion\": " + std::to_string(tremoloVersion) + ",") != std::string::npos);
+    CHECK(waveText.find("\"steps\"") == std::string::npos);
+    CHECK(waveText.find("\"pattern_length\"") == std::string::npos);
+    CHECK(waveText.find("\"step_levels\"") == std::string::npos);
+
+    Tremolo stepped{};
+    stepped.useSteps = true;
+    stepped.patternLength = TremoloPatternLength::of12;
+    stepped.stepLevels[0] = TremoloStepLevel{20};
+    stepped.stepLevels[5] = TremoloStepLevel{80};
+    const NamedEffect preset{"Trance gate", stepped};
+    const std::string text = textOf(preset);
+    CHECK(text.find("\"formatVersion\": " + std::to_string(tremoloStepsVersion) + ",") != std::string::npos);
+    CHECK(text.find("\"steps\": true") != std::string::npos);
+    CHECK(text.find("\"pattern_length\": 12") != std::string::npos);
+    CHECK(text.find("\"step_levels\"") != std::string::npos);
+    const OpenedEffect back = opened(text);
+    CHECK_FALSE(back.report.keepOriginal());
+    CHECK(back.preset == preset);
+}
+
 TEST_CASE("a preset of a newer version opens with what this one knows, and its file stays as it is")
 {
     const std::string text = textOf({"Deep", Pumper{}});

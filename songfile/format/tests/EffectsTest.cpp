@@ -869,6 +869,75 @@ TEST_CASE("the settings of a tremolo that another program has written wrong are 
     check("\"on\": false", "\"on\": \"no\"", "on", [](Tremolo& tremolo) { tremolo.isOn = true; });
 }
 
+TEST_CASE("tremolo Steps, pattern length, and step levels round-trip at v31 and stay omitted when default")
+{
+    CHECK(tremoloStepsVersion == 31);
+    CHECK(songFile.version >= tremoloStepsVersion);
+    Song song = opened(test::songWithTremolo()).song;
+    const std::string baselineText = textOfSong(song);
+    CHECK(has(baselineText, numbered(tremoloVersion) + ","));
+    CHECK_FALSE(has(baselineText, "\"steps\": true"));
+    CHECK_FALSE(has(baselineText, "\"steps\": false"));
+    CHECK_FALSE(has(baselineText, "\"pattern_length\""));
+    CHECK_FALSE(has(baselineText, "\"step_levels\""));
+
+    // Turning Steps on writes v31 and only "steps": true when length & levels remain default.
+    Tremolo stepped = std::get<Tremolo>(song.effects[7]);
+    stepped.useSteps = true;
+    song.effects[7] = stepped;
+    const std::string stepsOnText = textOfSong(song);
+    CHECK(has(stepsOnText, numbered(tremoloStepsVersion) + ","));
+    CHECK(has(stepsOnText, "\"steps\": true"));
+    CHECK_FALSE(has(stepsOnText, "\"pattern_length\""));
+    CHECK_FALSE(has(stepsOnText, "\"step_levels\""));
+    const OpenedSong reopenedOn = opened(stepsOnText);
+    CHECK_FALSE(reopenedOn.report.keepOriginal());
+    CHECK(reopenedOn.song == song);
+
+    // Custom pattern length or step levels write v31 even when Steps is off.
+    for (const TremoloPatternLength length :
+        {TremoloPatternLength::of4, TremoloPatternLength::of8, TremoloPatternLength::of12}) {
+        CAPTURE(stepCountOf(length));
+        Tremolo custom = std::get<Tremolo>(opened(test::songWithTremolo()).song.effects[7]);
+        custom.useSteps = false;
+        custom.patternLength = length;
+        song.effects[7] = custom;
+        const std::string text = textOfSong(song);
+        CHECK(has(text, numbered(tremoloStepsVersion) + ","));
+        CHECK_FALSE(has(text, "\"steps\": true"));
+        CHECK_FALSE(has(text, "\"steps\": false"));
+        CHECK(has(text, "\"pattern_length\": " + std::to_string(stepCountOf(length))));
+        CHECK_FALSE(has(text, "\"step_levels\""));
+        const OpenedSong again = opened(text);
+        CHECK_FALSE(again.report.keepOriginal());
+        CHECK(again.song == song);
+    }
+
+    Tremolo withLevels = std::get<Tremolo>(opened(test::songWithTremolo()).song.effects[7]);
+    withLevels.useSteps = true;
+    withLevels.patternLength = TremoloPatternLength::of12;
+    for (std::size_t i = 0; i < tremoloStepCount; ++i)
+        withLevels.stepLevels[i] = TremoloStepLevel{static_cast<int>((i * 7) % 101)};
+    song.effects[7] = withLevels;
+    const std::string fullText = textOfSong(song);
+    CHECK(has(fullText, numbered(tremoloStepsVersion) + ","));
+    CHECK(has(fullText, "\"steps\": true"));
+    CHECK(has(fullText, "\"pattern_length\": 12"));
+    CHECK(has(fullText, "\"step_levels\": ["));
+    const OpenedSong fullAgain = opened(fullText);
+    CHECK_FALSE(fullAgain.report.keepOriginal());
+    CHECK(fullAgain.song == song);
+
+    // Damaged pattern_length or step_levels are repaired cleanly.
+    const OpenedSong badLength = opened(with(fullText, "\"pattern_length\": 12", "\"pattern_length\": 7"));
+    CHECK(std::get<Tremolo>(badLength.song.effects[7]).patternLength == TremoloPatternLength::of16);
+    CHECK(badLength.report.repairs.kept() == Lines{"FX 8: pattern_length"});
+
+    const OpenedSong clampedLevel = opened(with(fullText, "\"step_levels\": [\n          0,", "\"step_levels\": [\n          150,"));
+    CHECK(std::get<Tremolo>(clampedLevel.song.effects[7]).stepLevels[0] == TremoloStepLevel{100});
+    CHECK(clampedLevel.report.repairs.kept() == Lines{"FX 8: step_levels"});
+}
+
 TEST_CASE("a setting that a file lacks is as in a new tremolo, and the report names it")
 {
     const Tremolo good = std::get<Tremolo>(opened(test::songWithTremolo()).song.effects[7]);
