@@ -59,7 +59,7 @@ void TinySpeakerEffect::follow(const HeardTinySpeaker& wanted, const TracksInLan
 {
     const int frames = way.framesOfMove();
     for (std::size_t i = 0; i < count; ++i)
-        weights[i].moveTo(i == static_cast<std::size_t>(wanted.speaker) ? 1 : 0, frames);
+        weights[i].moveTo(i == static_cast<std::size_t>(wanted.speaker) ? 1.0f : 0.0f, frames);
     size.follow(shareOf(wanted.size), frames);
     dirt.follow(shareOf(wanted.dirt), frames);
     battery.follow(shareOf(wanted.battery), frames);
