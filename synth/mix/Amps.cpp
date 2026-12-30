@@ -52,7 +52,7 @@ void raise(Lanes& loudest, std::span<const Lanes> amped, std::span<const Lanes> 
 
 } // namespace
 
-AmpKnobs::AmpKnobs(const AmpSliders& sliders, const AmpDesign& design, const AmpRates& rates)
+AmpKnobs::AmpKnobs(const AmpSliders& sliders, const AmpDesign& design, const AmpRates& rates, float voicingTrimDb)
 {
     const float gain = sliders.gain / 100;
     evening = design.evening * gain * gain;
@@ -76,7 +76,8 @@ AmpKnobs::AmpKnobs(const AmpSliders& sliders, const AmpDesign& design, const Amp
     belowSweetSpot = stepAt(sweetAbove * higher, rates.momentsInSecond);
 
     thirdGain = design.thirdGain + design.thirdMore * gain;
-    loudness = gainOf(sliders.volume + sliders.makeup);
+    loudness = voicingTrimDb == 0.0f ? gainOf(sliders.volume + sliders.makeup)
+                                     : gainOf(sliders.volume + sliders.makeup + voicingTrimDb);
 }
 
 AmpRates::AmpRates(double sampleRate)
@@ -99,6 +100,14 @@ AmpRates::AmpRates(double sampleRate)
                              .treble = step(design.trebleAbove)},
             .speaker = Loudspeaker::filtersFor(design.speaker, sampleRate)};
     }
+    boxes[0] = Loudspeaker::filtersFor(boxDesignOf(Amp::Box::small).speaker, sampleRate);
+    boxes[1] = Loudspeaker::filtersFor(boxDesignOf(Amp::Box::open).speaker, sampleRate);
+    boxes[2] = Loudspeaker::filtersFor(boxDesignOf(Amp::Box::wall).speaker, sampleRate);
+    const Loudspeaker::Part dc = directDcBlocker();
+    directBlocker = designFilter(dc.type, dc.hertz, dc.decibels, dc.q, sampleRate);
+    mics[0] = Loudspeaker::filtersFor(micDesignOf(Amp::Mic::nearRim).filters, sampleRate);
+    mics[1] = Loudspeaker::filtersFor(micDesignOf(Amp::Mic::farCenter).filters, sampleRate);
+    mics[2] = Loudspeaker::filtersFor(micDesignOf(Amp::Mic::farRim).filters, sampleRate);
 }
 
 // Each filter takes a whole part of the stretch before the next one begins, and all of them work with copies. So the
@@ -178,9 +187,9 @@ void Amps::play(
 void Amps::Amplifier::letThrough(
     std::span<const Lanes> sounds, std::span<Lanes> through, std::span<const AmpPair> knobs, const AmpRates& rates)
 {
-    const Amp::Model model = knobs.front().models[place];
+    const AmpVoicing voicing = knobs.front().voicings[place];
     std::array<Lanes, mostFrames> room;
-    if (designOf(model).evening != 0) {
+    if (designOf(voicing.model).evening != 0) {
         const std::span<Lanes> evened = std::span(room).first(sounds.size());
         even(sounds, evened, knobs, rates);
         sounds = evened;
@@ -195,7 +204,21 @@ void Amps::Amplifier::letThrough(
             sample *= knobs[frame].knobs[place].loudness;
         through[frame] = louder;
     }
-    speaker.letThrough(through, rates.of(model).speaker);
+    switch (voicing.box) {
+    case Amp::Box::standard:
+        speaker.letThrough(through, rates.of(voicing.model).speaker);
+        break;
+    case Amp::Box::small:
+    case Amp::Box::open:
+    case Amp::Box::wall:
+        speaker.letThrough(through, rates.of(voicing.box));
+        break;
+    case Amp::Box::direct:
+        speaker.letThrough(through, std::span(&rates.directBlocker, 1));
+        break;
+    }
+    if (voicing.mic != Amp::Mic::nearCenter)
+        mic.letThrough(through, rates.of(voicing.mic));
 }
 
 void Amps::Amplifier::follow(const AmpPair& knobs)
@@ -211,13 +234,14 @@ void Amps::Amplifier::startAnew(std::size_t lane, const AmpPair& knobs)
 {
     higherRate.forget(lane);
     speaker.forget(lane);
+    mic.forget(lane);
     for (Lanes* each :
         {&loudest, &state.low, &state.first.rounded, &state.coupled, &state.second.rounded, &state.bass,
             &state.belowTreble, &state.midAndLower, &state.belowMid, &state.sweetAndLower, &state.belowSweet})
         (*each)[lane] = 0;
     held[lane] = 0;
     state.first.bend.startAt(lane, knobs.knobs[place].firstBias);
-    state.second.bend.startAt(lane, designOf(knobs.models[place]).secondBias);
+    state.second.bend.startAt(lane, designOf(knobs.voicings[place].model).secondBias);
     state.third.startAt(lane, 0);
 }
 
@@ -262,7 +286,7 @@ void Amps::Amplifier::even(
 /// There are two or four moments for each of the knobs.
 void Amps::Amplifier::glow(std::span<Lanes> moments, std::span<const AmpPair> knobs, const AmpRates& rates)
 {
-    const Amp::Model model = knobs.front().models[place];
+    const Amp::Model model = knobs.front().voicings[place].model;
     const AmpRates::Steps steps = rates.of(model).steps;
     const float thinning = designOf(model).thinning;
     const float secondBias = designOf(model).secondBias;

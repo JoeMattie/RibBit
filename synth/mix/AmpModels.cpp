@@ -266,6 +266,62 @@ constexpr AmpDesign britishChime{
     .makeup = {11.5f, 6.7f, 2.7f, -0.7f, -3.2f, -5.0f, -6.4f, -7.2f, -8.2f, -8.9f, -9.3f},
 };
 
+/// Compact combo box: tighter low end, boxy woody midrange, crisp top.
+constexpr BoxDesign smallBox{
+    .speaker = {{
+        {Type::highPass, 145, 0, 1.0}, {Type::bell, 230, 1.5, 1.3}, {Type::bell, 780, 5.5, 1.15},
+        {Type::bell, 1650, -2.5, 1.3}, {Type::bell, 3600, 4.5, 1.3},
+        {Type::lowPass, 5800, 0, 0.95}, {Type::lowPass, 6800, 0, 0.7},
+    }},
+    .makeupDb = -1.9f,
+};
+
+/// Open-back cabinet: airy mids, slightly lighter sub-bass, natural presence.
+constexpr BoxDesign openBox{
+    .speaker = {{
+        {Type::highPass, 95, 0, 0.75}, {Type::bell, 165, -2.0, 0.95}, {Type::bell, 1050, 2.5, 0.8},
+        {Type::bell, 3200, 3.5, 0.9}, {Type::bell, 5400, 2.5, 1.4},
+        {Type::lowPass, 7400, 0, 0.8}, {Type::lowPass, 9000, 0, 0.7},
+    }},
+    .makeupDb = 0.8f,
+};
+
+/// Large closed-back stack: deep resonant low-mid punch, smooth upper-mid scoop, big weight.
+constexpr BoxDesign wallBox{
+    .speaker = {{
+        {Type::highPass, 55, 0, 1.15}, {Type::bell, 92, 6.5, 1.35}, {Type::bell, 210, 2.5, 1.2},
+        {Type::bell, 850, -5.5, 0.85}, {Type::bell, 2500, 2.5, 1.1},
+        {Type::lowPass, 4300, 0, 0.95}, {Type::lowPass, 5000, 0, 0.7},
+    }},
+    .makeupDb = -2.4f,
+};
+
+constexpr float directMakeupDb = 0.5f;
+
+/// Off-axis at the speaker edge: smoother, darker highs and warmer upper mids.
+constexpr MicDesign nearRimMic{
+    .filters = {{
+        {Type::bell, 320, 1.5, 0.8}, {Type::bell, 2600, -3.5, 0.9}, {Type::highShelf, 2600, -6.5, 0.65},
+    }},
+    .makeupDb = -0.3f,
+};
+
+/// Stepped back on-axis: gentler proximity bass, slightly more open upper-mid balance (zero delay).
+constexpr MicDesign farCenterMic{
+    .filters = {{
+        {Type::lowShelf, 165, -5.5, 0.7}, {Type::bell, 1500, 2.5, 0.8}, {Type::highShelf, 5500, -2.0, 0.7},
+    }},
+    .makeupDb = 1.3f,
+};
+
+/// Stepped back off-axis: softest, roundest tone that sits back in a mix (zero delay).
+constexpr MicDesign farRimMic{
+    .filters = {{
+        {Type::lowShelf, 165, -4.5, 0.7}, {Type::bell, 2200, -4.0, 0.75}, {Type::highShelf, 2200, -10.5, 0.65},
+    }},
+    .makeupDb = 1.8f,
+};
+
 } // namespace
 
 const AmpDesign& designOf(Amp::Model model)
@@ -281,6 +337,58 @@ const AmpDesign& designOf(Amp::Model model)
     case Amp::Model::britishChime: return britishChime;
     }
     return britishCrunch;
+}
+
+const BoxDesign& boxDesignOf(Amp::Box box)
+{
+    switch (box) {
+    case Amp::Box::small: return smallBox;
+    case Amp::Box::open: return openBox;
+    case Amp::Box::wall: return wallBox;
+    case Amp::Box::standard:
+    case Amp::Box::direct:
+        break;
+    }
+    return smallBox;
+}
+
+const MicDesign& micDesignOf(Amp::Mic mic)
+{
+    switch (mic) {
+    case Amp::Mic::nearRim: return nearRimMic;
+    case Amp::Mic::farCenter: return farCenterMic;
+    case Amp::Mic::farRim: return farRimMic;
+    case Amp::Mic::nearCenter:
+        break;
+    }
+    return nearRimMic;
+}
+
+Loudspeaker::Part directDcBlocker()
+{
+    return {Type::highPass, 20, 0, 0.7071067811865475};
+}
+
+float voicingMakeupDb(Amp::Box box, Amp::Mic mic)
+{
+    if (box == Amp::Box::standard && mic == Amp::Mic::nearCenter)
+        return 0.0f;
+    float boxDb = 0.0f;
+    switch (box) {
+    case Amp::Box::standard: break;
+    case Amp::Box::small: boxDb = smallBox.makeupDb; break;
+    case Amp::Box::open: boxDb = openBox.makeupDb; break;
+    case Amp::Box::wall: boxDb = wallBox.makeupDb; break;
+    case Amp::Box::direct: boxDb = directMakeupDb; break;
+    }
+    float micDb = 0.0f;
+    switch (mic) {
+    case Amp::Mic::nearCenter: break;
+    case Amp::Mic::nearRim: micDb = nearRimMic.makeupDb; break;
+    case Amp::Mic::farCenter: micDb = farCenterMic.makeupDb; break;
+    case Amp::Mic::farRim: micDb = farRimMic.makeupDb; break;
+    }
+    return boxDb + micDb;
 }
 
 float makeupFor(Amp::Model model, float gain)

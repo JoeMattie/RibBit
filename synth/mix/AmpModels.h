@@ -50,7 +50,31 @@ struct AmpDesign {
     std::array<float, 11> makeup;
 };
 
+/// A swap-in speaker cabinet voicing (Small, Open, Wall) and its loudness trim against Standard.
+struct BoxDesign {
+    Loudspeaker::Design speaker;
+    float makeupDb;
+};
+
+/// A zero-delay tonal microphone voicing (Near rim, Far center, Far rim) and its loudness trim against Near center.
+struct MicDesign {
+    Loudspeaker::MicDesign filters;
+    float makeupDb;
+};
+
 const AmpDesign& designOf(Amp::Model model);
+
+/// For Small, Open and Wall. Standard uses designOf(model).speaker, and Direct bypasses cabinet shaping.
+const BoxDesign& boxDesignOf(Amp::Box box);
+
+/// For Near rim, Far center and Far rim. Near center bypasses mic shaping.
+const MicDesign& micDesignOf(Amp::Mic mic);
+
+/// Sub-audible high-pass that keeps asymmetric tube DC out when Box is Direct.
+Loudspeaker::Part directDcBlocker();
+
+/// Roughly matches loudness across Box and Mic choices. Exactly 0 at Standard + Near center.
+float voicingMakeupDb(Amp::Box box, Amp::Mic mic);
 
 /// How many decibels louder or quieter the amp has to be with this Gain, so that a sound stays as loud as it was.
 float makeupFor(Amp::Model model, float gain);
