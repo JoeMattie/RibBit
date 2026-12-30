@@ -86,8 +86,11 @@ auto* stripMixOf(AnyEffect& effect)
             if constexpr (requires { kind.mix; }) {
                 if constexpr (std::is_same_v<std::remove_cvref_t<decltype(kind.mix)>, EffectMix>)
                     return &kind.mix;
+                else
+                    return nullptr;
+            } else {
+                return nullptr;
             }
-            return nullptr;
         },
         effect);
 }
