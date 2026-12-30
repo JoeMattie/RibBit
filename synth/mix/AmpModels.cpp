@@ -170,6 +170,102 @@ constexpr AmpDesign tinyRadio{
     .makeup = {-1.7f, -4.4f, -6.2f, -7.7f, -8.8f, -9.5f, -10.0f, -10.6f, -11.1f, -11.4f, -11.6f},
 };
 
+/// Glassy and scooped, stays clean for long, with bright highs from its loudspeaker.
+constexpr AmpDesign americanClean{
+    .thinnedBelow = 100,
+    .thinning = 0.4f,
+    .firstRoundedAbove = 9000,
+    .leastGain = 0.12f,
+    .gainRange = 30.0f,
+    .leastBias = 0.05f,
+    .coldness = 0.03f,
+    .coupledAbove = 40,
+    .secondRoundedAbove = 9000,
+    .secondGain = 0.8f,
+    .secondMore = 0.8f,
+    .secondBias = 0.1f,
+    .bassBelow = 150,
+    .midAbove = 300,
+    .midBelow = 900,
+    .trebleAbove = 1300,
+    .bassPull = 1.8f,
+    .midPull = 0.55f,
+    .treblePull = 1.7f,
+    .thirdGain = 1.4f,
+    .thirdMore = 1.0f,
+    .evening = 0.0f,
+    .speaker = {{
+        {Type::highPass, 65, 0, 1}, {Type::bell, 100, 3, 1.2}, {Type::bell, 480, -5, 0.8},
+        {Type::bell, 2700, 4, 1.2}, {Type::bell, 4600, 5, 1.8},
+        {Type::lowPass, 6400, 0, 0.9}, {Type::lowPass, 7000, 0, 0.7},
+    }},
+    .makeup = {35.2f, 30.9f, 26.7f, 22.6f, 18.6f, 14.8f, 11.3f, 8.1f, 5.4f, 3.1f, 1.0f},
+};
+
+/// Small, woody and warm. Breaks up early and softly, with rolled-off highs.
+constexpr AmpDesign americanTweed{
+    .thinnedBelow = 160,
+    .thinning = 0.5f,
+    .firstRoundedAbove = 3800,
+    .leastGain = 0.9f,
+    .gainRange = 28.0f,
+    .leastBias = 0.3f,
+    .coldness = 0.03f,
+    .coupledAbove = 30,
+    .secondRoundedAbove = 3800,
+    .secondGain = 1.0f,
+    .secondMore = 1.2f,
+    .secondBias = 0.35f,
+    .bassBelow = 180,
+    .midAbove = 300,
+    .midBelow = 1300,
+    .trebleAbove = 1400,
+    .bassPull = 0.9f,
+    .midPull = 2.2f,
+    .treblePull = 0.7f,
+    .thirdGain = 2.0f,
+    .thirdMore = 1.4f,
+    .evening = 0.0f,
+    .speaker = {{
+        {Type::highPass, 130, 0, 0.9}, {Type::bell, 240, 2, 1.2}, {Type::bell, 800, 6, 0.9},
+        {Type::bell, 1500, 2, 1.2}, {Type::bell, 2600, -3, 2},
+        {Type::lowPass, 3500, 0, 0.9}, {Type::lowPass, 4200, 0, 0.7},
+    }},
+    .makeup = {8.8f, 4.7f, 0.9f, -2.2f, -4.9f, -6.5f, -7.9f, -9.1f, -10.0f, -10.8f, -11.7f},
+};
+
+/// Bright and jangling, tight on the lows, and rough when pushed.
+constexpr AmpDesign britishChime{
+    .thinnedBelow = 320,
+    .thinning = 0.8f,
+    .firstRoundedAbove = 9000,
+    .leastGain = 0.7f,
+    .gainRange = 45.0f,
+    .leastBias = 0.1f,
+    .coldness = 0.06f,
+    .coupledAbove = 80,
+    .secondRoundedAbove = 9000,
+    .secondGain = 1.0f,
+    .secondMore = 1.6f,
+    .secondBias = 0.2f,
+    .bassBelow = 120,
+    .midAbove = 350,
+    .midBelow = 1500,
+    .trebleAbove = 2000,
+    .bassPull = 0.8f,
+    .midPull = 1.6f,
+    .treblePull = 2.2f,
+    .thirdGain = 2.2f,
+    .thirdMore = 1.6f,
+    .evening = 0.0f,
+    .speaker = {{
+        {Type::highPass, 120, 0, 0.9}, {Type::bell, 200, 1, 1.2}, {Type::bell, 700, 3, 1},
+        {Type::bell, 2300, 7, 1.3}, {Type::bell, 4000, 5, 2},
+        {Type::lowPass, 5600, 0, 0.9}, {Type::lowPass, 6200, 0, 0.7},
+    }},
+    .makeup = {11.5f, 6.7f, 2.7f, -0.7f, -3.2f, -5.0f, -6.4f, -7.2f, -8.2f, -8.9f, -9.3f},
+};
+
 } // namespace
 
 const AmpDesign& designOf(Amp::Model model)
@@ -180,6 +276,9 @@ const AmpDesign& designOf(Amp::Model model)
     case Amp::Model::metal: return metal;
     case Amp::Model::bass: return bass;
     case Amp::Model::tinyRadio: return tinyRadio;
+    case Amp::Model::americanClean: return americanClean;
+    case Amp::Model::americanTweed: return americanTweed;
+    case Amp::Model::britishChime: return britishChime;
     }
     return britishCrunch;
 }

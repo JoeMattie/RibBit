@@ -470,6 +470,9 @@ TEST_CASE("an effect gets a newer number only for what older apps do not know of
     CHECK(ampModelVersion > 28); // Test 68 reads up to this one, and would lose the model.
     for (const auto model : {Amp::Model::acoustic, Amp::Model::metal, Amp::Model::bass, Amp::Model::tinyRadio})
         check(Amp{.sweetSpot = AmpSweetSpot{2000}, .model = model}, ampModelVersion, true);
+    CHECK(moreAmpModelsVersion > 29); // Test 69 reads up to this one, and would lose these models.
+    for (const auto model : {Amp::Model::americanClean, Amp::Model::americanTweed, Amp::Model::britishChime})
+        check(Amp{.sweetSpot = AmpSweetSpot{2000}, .model = model}, moreAmpModelsVersion, true);
     CHECK(partsOfStepVersion > sidechainVersion);
     CHECK(songFile.version >= partsOfStepVersion);
     for (int place = 0; place < EchoSteps::count; ++place) {
@@ -1719,6 +1722,9 @@ TEST_CASE("each model of an amp comes back from the file, and the file says noth
     check(Model::metal, "metal");
     check(Model::bass, "bass");
     check(Model::tinyRadio, "tiny_radio");
+    check(Model::americanClean, "american_clean");
+    check(Model::americanTweed, "american_tweed");
+    check(Model::britishChime, "british_chime");
     song.masterEffects[1] = Amp{};
     CHECK_FALSE(has(textOfSong(song), "\"model\""));
 }

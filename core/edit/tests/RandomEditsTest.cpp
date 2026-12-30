@@ -173,7 +173,9 @@ Effect anyEffect(Dice& dice)
     if (dice.oneIn(3))
         return TubeDrive{.drive = TubeDriveAmount{dice.between(0, 100)}, .isOn = dice.oneIn(2)};
     if (dice.oneIn(3))
-        return Amp{.gain = AmpGain{dice.between(0, 100)}, .isOn = dice.oneIn(2)};
+        return Amp{.gain = AmpGain{dice.between(0, 100)},
+            .model = static_cast<Amp::Model>(dice.between(0, Amp::modelCount - 1)),
+            .isOn = dice.oneIn(2)};
     if (dice.oneIn(3))
         return Fuzz{.fuzz = FuzzAmount{dice.between(0, 100)}, .isOn = dice.oneIn(2)};
     if (dice.oneIn(3))

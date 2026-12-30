@@ -102,6 +102,14 @@ TEST_CASE("a preset for each kind of effect comes back from its file as it was")
         CHECK_FALSE(back.report.keepOriginal());
         CHECK(textOf(back.preset) == textOf(preset));
     }
+    for (const auto model : {Amp::Model::americanClean, Amp::Model::americanTweed, Amp::Model::britishChime}) {
+        const NamedEffect preset{"Warm", Amp{.gain = AmpGain{60}, .model = model}};
+        const std::string text = textOf(preset);
+        CHECK(text.find("\"formatVersion\": " + std::to_string(moreAmpModelsVersion) + ",") != std::string::npos);
+        const OpenedEffect back = opened(text);
+        CHECK(back.preset == preset);
+        CHECK_FALSE(back.report.keepOriginal());
+    }
 }
 
 TEST_CASE("the settings in the file of a preset are written as in a song")
