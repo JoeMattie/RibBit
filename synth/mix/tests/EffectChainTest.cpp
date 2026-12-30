@@ -1157,3 +1157,84 @@ TEST_CASE("on Master, Duck goes by the sound before all echoes, so they come up 
     CHECK(apart(step / 2, soundEnds) < 0.001f);
     CHECK(apart(soundEnds, soundEnds + step) > 0.1f);
 }
+
+TEST_CASE("row Mix blends 0% dry, 50% matched-latency wet, and 100% full wet without double-blending Compressor")
+{
+    const auto sine = [](int frames, double hertz, float level = 0.4f) {
+        Sound s(static_cast<std::size_t>(frames));
+        for (int i = 0; i < frames; ++i)
+            s[static_cast<std::size_t>(i)] =
+                level * static_cast<float>(std::sin(2 * std::numbers::pi * hertz * i / sampleRate));
+        return s;
+    };
+    const auto rms = [](std::span<const float> part) {
+        double sum = 0;
+        for (const float v : part)
+            sum += static_cast<double>(v) * v;
+        return std::sqrt(sum / static_cast<double>(part.size()));
+    };
+
+    // 100% is sample-identical to default, 0% is sample-identical to dry, 50% is exact midpoint for zero-latency Filter.
+    const Sound input = tone(step);
+    const Sound fullWet = Chain({onlyHigh}).play(input);
+    TrackFilter filter0 = onlyHigh;
+    filter0.mix = EffectMix{0};
+    TrackFilter filter50 = onlyHigh;
+    filter50.mix = EffectMix{50};
+    TrackFilter filter100 = onlyHigh;
+    filter100.mix = EffectMix{100};
+    CHECK((Chain({filter100}).play(input) == fullWet));
+    CHECK((Chain({filter0}).play(input) == input));
+    const Sound halfWet = Chain({filter50}).play(input);
+    float maxDiff = 0;
+    for (std::size_t i = 0; i < input.size(); ++i)
+        maxDiff = std::max(maxDiff, std::abs(halfWet[i] - 0.5f * (input[i] + fullWet[i])));
+    CHECK(maxDiff < 1e-5f);
+
+    // Latency-bearing effects at 50% stay phase-aligned with no comb-filtering cancellation at half-wave frequencies.
+    // Crusher (4 samples late -> 6000 Hz is a half-wave at 48 kHz):
+    const Sound high6k = sine(4800, 6000.0);
+    const Crusher cleanCrusher{.bits = CrusherBits{15}, .rate = CrusherRate{48000}, .tone = CrusherTone{100},
+        .mix = EffectMix{50}};
+    const Sound crushed50 = Chain({cleanCrusher}).play(high6k);
+    const double crusherDropDb =
+        20.0 * std::log10(rms(std::span(crushed50).last(2400)) / rms(std::span(high6k).last(2400)));
+    CHECK(std::abs(crusherDropDb) < 0.15);
+
+    // TubeDrive (HigherRate ~3 samples late -> 8000 Hz is a half-wave at 48 kHz):
+    const Sound high8k = sine(4800, 8000.0);
+    const TubeDrive cleanTube{.drive = TubeDriveAmount{0}, .tone = TubeDriveTone{100}, .volume = TubeDriveVolume{0},
+        .mix = EffectMix{50}};
+    const Sound tube50 = Chain({cleanTube}).play(high8k);
+    const double tubeDropDb = 20.0 * std::log10(rms(std::span(tube50).last(2400)) / rms(std::span(high8k).last(2400)));
+    CHECK(std::abs(tubeDropDb) < 0.15);
+
+    // Fuzz (HigherRate ~3 samples late -> 8000 Hz):
+    const Fuzz cleanFuzz{.drive = FuzzDrive{0}, .fuzz = FuzzAmount{0}, .tone = FuzzTone{100}, .volume = FuzzVolume{0},
+        .mix = EffectMix{50}};
+    const Sound fuzz50 = Chain({cleanFuzz}).play(high8k);
+    const double fuzzDropDb = 20.0 * std::log10(rms(std::span(fuzz50).last(2400)) / rms(std::span(high8k).last(2400)));
+    CHECK(std::abs(fuzzDropDb) < 0.15);
+
+    // Amp (HigherRate ~3 samples late -> Acoustic model passes 8000 Hz; dry matches HigherRate delay so 50% equals
+    // the exact half-sum of HigherRate-delayed dry and 100% wet):
+    const Amp acoustic100{.gain = AmpGain{0}, .model = Amp::Model::acoustic, .mix = EffectMix{100}};
+    const Amp acoustic50{.gain = AmpGain{0}, .model = Amp::Model::acoustic, .mix = EffectMix{50}};
+    const Sound amp100 = Chain({acoustic100}).play(high8k);
+    const Sound amp50 = Chain({acoustic50}).play(high8k);
+    // Clean TubeDrive at 100% passes through HigherRate with unity gain, giving the exact HigherRate-delayed dry signal.
+    const TubeDrive unityHigherRate{.drive = TubeDriveAmount{0}, .tone = TubeDriveTone{100}, .volume = TubeDriveVolume{0},
+        .mix = EffectMix{100}};
+    const Sound dryHigherRate = Chain({unityHigherRate}).play(high8k);
+    float maxAmpDiff = 0;
+    for (std::size_t i = 2400; i < high8k.size(); ++i)
+        maxAmpDiff = std::max(maxAmpDiff, std::abs(amp50[i] - 0.5f * (dryHigherRate[i] + amp100[i])));
+    CHECK(maxAmpDiff < 1e-4f);
+
+    // Compressor (Shark Bite) applies Compressor::mix once — no double dry/wet blend.
+    Compressor halfComp = strong;
+    halfComp.mix = CompressorMix{50};
+    const Sound viaChain = Chain({halfComp}).play(input);
+    const Sound direct = through(CompressorEffect(sampleRate, zeroDecibels), halfComp, input);
+    CHECK((viaChain == direct));
+}
