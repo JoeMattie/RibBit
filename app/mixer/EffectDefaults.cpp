@@ -214,6 +214,29 @@ Presets presetsOf(const Fuzz& usual)
     };
 }
 
+Presets presetsOf(const Crusher& usual)
+{
+    const auto crush = [](int bits, int rate, int jitter, int tone, std::optional<int> cleanBass = std::nullopt,
+                          int halfDecibels = 0) {
+        return Crusher{.bits = CrusherBits{bits},
+                       .rate = CrusherRate{rate},
+                       .jitter = CrusherJitter{jitter},
+                       .tone = CrusherTone{tone},
+                       .cleanBass = cleanBass ? std::optional<CrusherBass>{CrusherBass{*cleanBass}} : std::nullopt,
+                       .volume = CrusherVolume{halfDecibels}};
+    };
+    return {
+        {"Usual", "As the effect comes into the rack", usual},
+        {"12-bit sampler", "Warm sampler grit with soft highs", crush(12, 24000, 15, 65)},
+        {"8-bit console", "Crisp retro crunch with bright edges", crush(8, 16000, 0, 85)},
+        {"Clean sub crush", "Crushed highs above an untouched low end", crush(4, 11000, 10, 75, 190)},
+        {"4-bit grit", "Raw open crunch with every sharp edge kept", crush(4, 12000, 0, 100, 110, -2)},
+        {"Lo-fi radio", "Dark and narrow, like a worn broadcast", crush(6, 5600, 25, 20, std::nullopt, 4)},
+        {"Jitter dust", "Heavy jitter that turns aliasing into soft dust", crush(7, 6400, 85, 55, 140, 2)},
+        {"Broken chip", "Severe low-rate sputter with an unsteady clock", crush(2, 1800, 40, 45, std::nullopt, -2)},
+    };
+}
+
 Presets presetsOf(const Distortion& usual)
 {
     using Ball = Distortion::Ball;
