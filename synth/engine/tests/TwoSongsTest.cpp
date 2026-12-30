@@ -493,6 +493,8 @@ TEST_CASE("after any silence a song sounds just as if it had been worked out all
     SUBCASE("with a ring mod on Master") { song.masterEffects[2] = RingMod{.followNotes = true}; }
     SUBCASE("with a chorus") { song.effects[0] = Chorus{}; }
     SUBCASE("with a chorus on Master") { song.masterEffects[2] = Chorus{}; }
+    SUBCASE("with a flanger") { song.effects[0] = Flanger{}; }
+    SUBCASE("with a flanger on Master") { song.masterEffects[2] = Flanger{.throughZero = true}; }
     SUBCASE("with a reverb") { song.effects[0] = Reverb{.length = ReverbLength{600}}; }
     SUBCASE("with a filter in the rack that rings for long")
     {
