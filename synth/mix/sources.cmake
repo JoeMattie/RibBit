@@ -42,6 +42,7 @@ set(sources
     RecentSound.cpp
     ReverbEffect.cpp
     RoundsInSong.cpp
+    StutterEffect.cpp
     TremoloEffect.cpp
     TapeWobble.cpp
     TubeDriveEffect.cpp
