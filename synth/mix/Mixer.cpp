@@ -218,6 +218,21 @@ Levels Mixer::mix(const MixSettings& settings,
     const Sidechains sidechains{
         .sounds = levelsOfTracks.listenTo(tracks, tracksListenedTo(settings)), .notes = settings.notes};
     const FaderPlaces& faders = settings.faders;
+    const auto weightedVelocity = [](std::uint8_t velocity, float gain) -> std::uint8_t {
+        if (velocity == 0 || gain <= 0.0f)
+            return 0;
+        const int scaled = static_cast<int>(std::lround(static_cast<float>(velocity) * gain));
+        return static_cast<std::uint8_t>(std::clamp(scaled, 1, 127));
+    };
+    Sidechains trackSidechains = sidechains;
+    Sidechains masterSidechains = sidechains;
+    for (std::size_t track = 0; track < tracks.size(); ++track) {
+        const std::uint8_t rawVel = sidechains.notes.velocity[track];
+        const float trackFader = faders.isSilent[track] ? 0.0f : faders.tracks[track];
+        trackSidechains.notes.velocity[track] = weightedVelocity(rawVel, trackFader);
+        masterSidechains.notes.velocity[track] =
+            weightedVelocity(rawVel, trackFader * faders.groups[track / tracksInPattern]);
+    }
     for (std::size_t track = 0; track < tracks.size(); ++track) {
         SmoothGain& gain = gains[track];
         follow(gain, faders.isSilent[track] ? 0.0f : headroom * faders.tracks[track], isFirstMix, headroom);
@@ -229,7 +244,7 @@ Levels Mixer::mix(const MixSettings& settings,
         settings.place,
         settings.stepFrames,
         settings.onScreen,
-        sidechains);
+        trackSidechains);
     groups.begin(tracks,
         settings.groupEffects,
         effects.goesToGroups(settings.rack.goals),
@@ -269,8 +284,8 @@ Levels Mixer::mix(const MixSettings& settings,
         settings.onScreen,
         groupsInMix,
         settings.place,
-        sidechains);
-    groups.letThrough(settings.groupEffects, settings.stepFrames, settings.place, settings.onScreen, sidechains);
+        trackSidechains);
+    groups.letThrough(settings.groupEffects, settings.stepFrames, settings.place, settings.onScreen, trackSidechains);
     if (groups.isInUse())
         for (std::size_t group = 0; group < gainsOfSums.size(); ++group)
             turnDown(groups.soundOf(group), gainsOfSums[group]);
@@ -281,7 +296,7 @@ Levels Mixer::mix(const MixSettings& settings,
         settings.stepFrames,
         settings.place,
         settings.onScreen,
-        sidechains.later(groups.delayFrames(settings.groupEffects)));
+        masterSidechains.later(groups.delayFrames(settings.groupEffects)));
     follow(masterGain, faders.master, isFirstMix && masterJumps);
     turnDown(out, masterGain);
     groups.addUpSongBefore(earlier);

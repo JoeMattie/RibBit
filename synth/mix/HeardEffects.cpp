@@ -212,6 +212,11 @@ constexpr std::array<void (*)(HeardEffect&, HeardValue), effectControlCount> wri
     write<&HeardDistortion::scoop>,
     write<&HeardDistortion::sweetSpot>,
     write<&HeardDistortion::volume, 2>,
+    write<&HeardDistortion::magic>,
+    write<&HeardDistortion::ball>,
+    write<&HeardDistortion::sync>,
+    write<&HeardDistortion::steps>,
+    write<&HeardDistortion::speed, 10>,
     write<&HeardDistortion::mix>,
     write<&HeardMaximizer::isOn>,
     write<&HeardMaximizer::loudness, 2>,
@@ -400,6 +405,11 @@ HeardDistortion asHeard(const Distortion& distortion)
         .scoop = valueOf(distortion.scoop),
         .sweetSpot = valueOf(distortion.sweetSpot),
         .volume = halvesOf(distortion.volume),
+        .magic = valueOf(distortion.magic),
+        .ball = distortion.ball,
+        .sync = distortion.sync,
+        .steps = distortion.steps,
+        .speed = {static_cast<float>(distortion.speed.value()) / 10},
         .isOn = distortion.isOn,
         .mix = valueOf(distortion.mix)};
 }

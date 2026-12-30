@@ -5,6 +5,7 @@
 #include "synth/mix/ShortFade.h"
 
 #include <algorithm>
+#include <cmath>
 #include <span>
 #include <utility>
 #include <variant>
@@ -253,7 +254,7 @@ void EffectRack::Passage::follow(const HeardEffect& wanted, const Amounts& amoun
     followIfWanted<HeardFuzz>(fuzz, wanted, amounts);
     followIfWanted<HeardCrusher>(crusher, wanted, amounts);
     if (DistortionEffect* dist = distortion.get())
-        followIfWanted<HeardDistortion>(*dist, wanted, amounts);
+        followIfWanted<HeardDistortion>(*dist, wanted, amounts, stepFrames);
 }
 
 bool EffectRack::Passage::arriveInSilence(bool isQuiet)
@@ -289,6 +290,8 @@ bool EffectRack::Passage::arriveInSilence(bool isQuiet)
     arriveIfQuiet(crusher);
     if (DistortionEffect* dist = distortion.get()) {
         isQuiet = isQuiet && dist->isSilent();
+        if (isQuiet)
+            dist->startAfresh();
         arriveIfQuiet(*dist);
     }
     return isQuiet;
@@ -319,7 +322,7 @@ void EffectRack::Passage::letThrough(const TrackBlocks& tracks,
     fuzz.letThrough(tracks);
     crusher.letThrough(tracks);
     if (DistortionEffect* dist = distortion.get())
-        dist->letThrough(tracks);
+        dist->letThrough(tracks, place, sidechains);
 }
 
 /// A pumper and a tremolo go by the song or its notes and not by the sound, so their gain stays as it is. A compressor
@@ -420,6 +423,7 @@ void EffectRack::addTo(StereoBlock out,
                 }
         if (done > 0) {
             partSidechains.notes.begin.reset();
+            partSidechains.notes.velocity.fill(0);
             const std::size_t aheadCount = std::min(sidechains.notes.ahead.size(), shiftedAhead.size());
             for (std::size_t i = 0; i < aheadCount; ++i) {
                 shiftedAhead[i] = sidechains.notes.ahead[i];
@@ -526,6 +530,22 @@ void EffectRack::letCopiesThrough(StereoBlock sound,
 {
     Place& place = places[number];
     CopiesOfTracks& copies = place.copies;
+    Sidechains busSidechains = sidechains;
+    busSidechains.notes.velocity.fill(0);
+    if (!place.isClosed()) {
+        std::uint8_t loudest = 0;
+        for (std::size_t track = 0; track < trackCount; ++track) {
+            const std::uint8_t vel = sidechains.notes.velocity[track];
+            if (vel == 0)
+                continue;
+            const float send = std::max(place.sends[track].now(), place.sendsToOwnGroup[track].now());
+            if (send <= 0.0f)
+                continue;
+            const int scaled = static_cast<int>(std::lround(static_cast<float>(vel) * send));
+            loudest = std::max(loudest, static_cast<std::uint8_t>(std::clamp(scaled, 1, 127)));
+        }
+        busSidechains.notes.velocity[0] = loudest;
+    }
     const StereoBlock in = twoSides(incoming, sound.frames());
     collect(place, heard, groups.tracks, std::nullopt, in, playedHere);
     copies.waitingToGoIn.letThrough(in);
@@ -537,7 +557,7 @@ void EffectRack::letCopiesThrough(StereoBlock sound,
         allOfFirstTrack(),
         songPlace,
         onScreen,
-        sidechains);
+        busSidechains);
     copies.waitingToGoOn.letThrough(sound);
     copies.recent.take(sound);
 }

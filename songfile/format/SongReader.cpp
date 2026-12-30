@@ -819,13 +819,26 @@ Distortion SongReader::readDistortion(const std::string& part, JsonValue source)
     Distortion distortion;
     if (!source.exists())
         return distortion;
-    FieldReader fields(source, {"gain", "bass", "treble", "scoop", "sweet_spot", "volume", "mix"});
+    FieldReader fields(source,
+        {"gain", "bass", "treble", "scoop", "sweet_spot", "volume", "magic", "ball", "sync", "speed_steps",
+            "speed_hz", "mix"});
     distortion.gain = fields.bounded("gain", distortion.gain);
     distortion.bass = fields.bounded("bass", distortion.bass);
     distortion.treble = fields.bounded("treble", distortion.treble);
     distortion.scoop = fields.bounded("scoop", distortion.scoop);
     distortion.sweetSpot = fields.bounded("sweet_spot", distortion.sweetSpot);
     distortion.volume = readParts(fields, "volume", distortion.volume, 2);
+    distortion.magic = fields.bounded("magic", distortion.magic);
+    const JsonValue ball = fields.any("ball");
+    if (ball.text() == "roll")
+        distortion.ball = Distortion::Ball::roll;
+    else if (ball.text() == "shoot")
+        distortion.ball = Distortion::Ball::shoot;
+    else if (ball.exists())
+        fields.markRepaired("ball");
+    distortion.sync = fields.flag("sync", distortion.sync);
+    distortion.steps = readSteps(fields, "speed_steps", distortion.steps);
+    distortion.speed = readParts(fields, "speed_hz", distortion.speed, 10);
     if (fields.has("mix"))
         distortion.mix = fields.bounded("mix", distortion.mix);
     notes.add(part, fields);

@@ -199,6 +199,11 @@ Effect anyEffect(Dice& dice)
         return Distortion{.gain = DistortionGain{dice.between(0, 100)},
             .scoop = DistortionScoop{dice.between(-100, 100)},
             .sweetSpot = DistortionSweetSpot{dice.between(150, 4000)},
+            .magic = DistortionMagic{dice.between(0, 100)},
+            .ball = dice.oneIn(2) ? Distortion::Ball::shoot : Distortion::Ball::roll,
+            .sync = dice.oneIn(2),
+            .steps = DistortionSteps::at(dice.between(0, DistortionSteps::count - 1)),
+            .speed = DistortionSpeed{dice.between(DistortionSpeed::lowest, DistortionSpeed::highest)},
             .isOn = dice.oneIn(2)};
     if (dice.oneIn(3))
         return Reverb{
