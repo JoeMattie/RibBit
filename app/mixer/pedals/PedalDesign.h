@@ -143,6 +143,7 @@ struct PedalDesign {
     // Instead of the switch for the foot. It slides to the word On or to the word Off, and both words stay. The lamp is
     // somewhere else on the pedal, also with a word that stays.
     std::optional<SlideSwitch> slideSwitch = {};
+    std::optional<PicturesOfButton> powerKey = {}; // A lit On key instead of a foot switch and lamp.
     bool saysWholeName = false;       // The title. Without it, the effect has the short name that others show.
     bool hasTitleInMiddle = false;    // Of both its places together. Without it, the title begins at the left.
     std::vector<Slider> sliders = {}; // One for each row of settings in effectKinds().
@@ -187,7 +188,7 @@ struct PedalDesign {
     const PedalLetters& lettersOfSliders() const { return sliderLetters ? *sliderLetters : letters; }
     const PedalLetters& lettersOfNames() const { return nameLetters ? *nameLetters : lettersOfSliders(); }
     const PedalLetters& lettersOfSwitch() const { return switchLetters ? *switchLetters : letters; }
-    bool hasSwitch() const { return hasSwitchInParts || slideSwitch || lever || (switchUp && switchPressed); }
+    bool hasSwitch() const { return hasSwitchInParts || powerKey || slideSwitch || lever || (switchUp && switchPressed); }
     const PedalLetters& lettersOfButton(bool isOn) const { return isOn && litLetters ? *litLetters : letters; }
     juce::Font fontOfButtons(bool isLit = false) const;
     juce::Font fontOf(const Button&, bool isOn) const;

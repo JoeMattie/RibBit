@@ -203,10 +203,6 @@ TEST_CASE("every setting of an effect that a note can change has words, in the s
             const auto name = place + std::string{control.kind} + "." + std::string{control.setting};
             CAPTURE(name);
             const ControlChanges changes{{name, control.stored(control.highest)}};
-            if (control.kind == "vinyl") {
-                CHECK(linesOf(changes).contains("newer"));
-                continue;
-            }
             CHECK_FALSE(linesOf(changes).contains("newer"));
             CHECK(linesOf(changes).contains("Gap sync") == (control.setting == "gap_sync"));
             CHECK(shortTextOf(changes) != "?");
@@ -757,4 +753,13 @@ TEST_CASE("Astro-Matic automation shows delay, keys and both Speed units")
     CHECK(line("speed_steps", 64.0) == "FX 3 Flanger, Speed: 64 steps (only with Sync on)");
     song.effects[2] = Flanger{.sync = true};
     CHECK(line("speed_hz", 0.05) == "FX 3 Flanger, Speed: 0.05 Hz (only with Sync off)");
+}
+
+TEST_CASE("The Bubbler automation shows a year, percentages and Stop")
+{
+    Song song;
+    song.effects[1] = Vinyl{};
+    CHECK(linesOf({{"effect.2.vinyl.year", 1962.0}}, song) == "FX 2 Vinyl, Year = 1962");
+    CHECK(linesOf({{"effect.2.vinyl.crackle", 30.0}}, song) == "FX 2 Vinyl, Crackle = 30%");
+    CHECK(linesOf({{"effect.2.vinyl.stop", std::string{"on"}}}, song) == "FX 2 Vinyl, Stop = On");
 }

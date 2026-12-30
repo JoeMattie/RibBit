@@ -22,6 +22,7 @@ constexpr Names namesOfPedals[]{
     {"Tremolo", "Milkshake"},
     {"Flanger", "Astro-Matic"},
     {"Ring mod", "Final Bell II"},
+    {"Vinyl", "The Bubbler"},
     {"Tiny speaker", "4xAA"},
     {"Stutter", "Fry Switch"},
     {"Chorus", "Couch Co-Op"},

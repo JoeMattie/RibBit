@@ -10,6 +10,7 @@
 #include "WavePicture.h"
 #include "core/model/EffectGoals.h"
 #include "pedals/BoardEq.h"
+#include "pedals/Bubbler.h"
 #include "pedals/ConsoleFuzz.h"
 #include "pedals/CouchCoOp.h"
 #include "pedals/DinerTremolo.h"
@@ -806,6 +807,27 @@ EffectKind flanger()
     return result;
 }
 
+EffectKind vinylPedal()
+{
+    EffectKind result{
+        "Vinyl",
+        Vinyl{},
+        {
+            {{setting<&Vinyl::year>("year", "Year", "Choose the tone and stereo width of a record from this year",
+                                    [](int year) { return juce::String(year); })}},
+            {{setting<&Vinyl::wear>("wear", "Wear", "Soften the highs as the groove wears down", percent)}},
+            {{setting<&Vinyl::crackle>("crackle", "Crackle", "Add clicks and pops from dust in the groove", percent)}},
+            {{setting<&Vinyl::warp>("warp", "Warp", "How far the pitch wavers as the record turns", percent)}},
+            {{setting<&Vinyl::noise>("noise", "Noise", "Add surface hiss and turntable rumble", percent)}},
+            {{setting<&Vinyl::mix>("mix", "Mix", "How much of the record sound you hear", percent)},
+             {{"stop", "Stop", "Stop", "Slow the record to a stop. Press again to spin it back up."}}},
+        },
+        "Tracks go through this effect"};
+    result.width = bubblerWidth;
+    result.pedal = bubbler;
+    return result;
+}
+
 EffectKind speakerPedal()
 {
     const EffectSetting speaker{
@@ -1291,7 +1313,7 @@ const std::vector<EffectKind>& effectKinds()
     static const std::vector<EffectKind> kinds{delay(),    reverb(),  filter(), eq(),         compressor(),
                                                tubeDrive(), amp(),    fuzz(),   crusher(),    distortion(),
                                                pumper(),   gate(),    tremolo(), ringMod(), chorus(), speakerPedal(),
-                                               stutter(), flanger(), maximizer()};
+                                               stutter(), flanger(), vinylPedal(), maximizer()};
     return kinds;
 }
 

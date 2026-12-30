@@ -3603,3 +3603,18 @@ TEST_CASE("Astro-Matic keeps its nameplate still during playback with less movem
     rig.playOn(8);
     CHECK(areAlike(rig.picture(nameplate), resting));
 }
+
+TEST_CASE("The Bubbler keeps its platter still during playback with less movement")
+{
+    REQUIRE(mixer::kindOf(Vinyl{}) != nullptr);
+    PlayingRig rig;
+    rig.putKicks(4);
+    rig.panel->showsLessMovement = [] { return true; };
+    rig.set(Vinyl{});
+    CHECK(rig.card().getWidth() == 588);
+    const juce::Rectangle<int> platter{28, 16, 120, 60};
+    const auto resting = rig.picture(platter);
+    rig.app.workspace.togglePlay();
+    rig.playOn(8);
+    CHECK(areAlike(rig.picture(platter), resting));
+}

@@ -893,3 +893,11 @@ TEST_CASE("Astro-Matic presets include a tape null, hollow feedback and a synced
     CHECK(pedal("Hollow Metallic").feedback.value() < 0);
     CHECK(pedal("Slow Sweep").sync);
 }
+
+TEST_CASE("The Bubbler presets span shellac to clean vinyl")
+{
+    REQUIRE(mixer::kindOf(Vinyl{}) != nullptr);
+    CHECK(namesFor(Vinyl{}).size() == 7);
+    CHECK(std::get<Vinyl>(defaultPreset(Vinyl{}, "1920s Shellac").settings).year.value() == 1920);
+    CHECK(std::get<Vinyl>(defaultPreset(Vinyl{}, "Clean 1990").settings).year.value() == 1990);
+}

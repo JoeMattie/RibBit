@@ -133,7 +133,12 @@ void FootSwitch::paintButton(juce::Graphics& g, bool isHovered, bool isPressed)
         const juce::Graphics::ScopedSaveState inField{g};
         g.setOrigin(-design->onField.getPosition());
         g.setFont(design->fontOfButtons());
-        if (design->slideSwitch)
+        if (const auto& key = design->powerKey) {
+            const bool lit = getToggleState();
+            (lit ? key->on : key->off).draw(g, design->onField.getPosition().toFloat());
+            g.setFont(design->fontOfButtons(lit));
+            drawOnPedal(g, design->lettersOfSwitch(), "On", design->onWord, juce::Justification::centred);
+        } else if (design->slideSwitch)
             paintSlide(g, *design->slideSwitch);
         else
             paintForFoot(g, isPressed);
