@@ -13,6 +13,7 @@
 #include "pedals/ConsoleFuzz.h"
 #include "pedals/DinerTremolo.h"
 #include "pedals/EightBitHero.h"
+#include "pedals/AstroMatic.h"
 #include "pedals/FinalBell.h"
 #include "pedals/GlassDelay.h"
 #include "pedals/GrandTouringAmp.h"
@@ -767,6 +768,34 @@ EffectKind crusher()
     return result;
 }
 
+EffectKind flanger()
+{
+    auto speed = setting<&Flanger::speed>("speed_hz", "Speed", "Sweeps per second", hundredthsOfHertz);
+    speed.isShown = [](const Effect& effect) { return !std::get<Flanger>(effect).sync; };
+    auto synced = stepLength<&Flanger::steps>("speed_steps", "Speed", "How many steps one sweep takes");
+    synced.isShown = [](const Effect& effect) { return std::get<Flanger>(effect).sync; };
+    EffectKind result{
+        "Flanger",
+        Flanger{},
+        {
+            {{speed, synced}, {{"sync", "Sync", "Speed sync", "Set Speed in steps of the song instead of hertz."}}},
+            {{setting<&Flanger::depth>("depth", "Depth", "How far the delay sweeps", percent)}},
+            {{setting<&Flanger::delay>("delay_ms", "Delay", "The base delay in milliseconds",
+                [](int value) { return juce::String(value / 10.0, 1) + " ms"; })},
+             {{"through_zero", "Through zero", "Through zero",
+               "Delay the dry sound so the two signals cross and cancel. Try Mix at 50% and Feedback at 0%."}}},
+            {{setting<&Flanger::feedback>("feedback", "Feedback",
+                "How much comes back into the delay. Below 0% the sound turns hollow", signedPercent)}},
+            {{setting<&Flanger::stereo>("stereo", "Stereo", "At 100% the two sides sweep in opposite directions", percent)}},
+            {{setting<&Flanger::mix>("mix", "Mix", "How much of the delayed sound you hear", percent)}},
+        },
+        "Tracks go through this effect"};
+    result.width = astroMaticWidth;
+    result.shortName = "Flange";
+    result.pedal = astroMatic;
+    return result;
+}
+
 EffectKind ringMod()
 {
     auto hertz = frequency<&RingMod::frequency>("frequency_hz", "Frequency", "How far to shift each tone in hertz");
@@ -1155,7 +1184,7 @@ const std::vector<EffectKind>& effectKinds()
 {
     static const std::vector<EffectKind> kinds{delay(),    reverb(),  filter(), eq(),         compressor(),
                                                tubeDrive(), amp(),    fuzz(),   crusher(),    distortion(),
-                                               pumper(),   gate(),    tremolo(), ringMod(), maximizer()};
+                                               pumper(),   gate(),    tremolo(), ringMod(), flanger(), maximizer()};
     return kinds;
 }
 
