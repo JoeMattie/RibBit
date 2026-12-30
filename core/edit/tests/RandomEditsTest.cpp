@@ -154,7 +154,12 @@ Effect anyEffect(Dice& dice)
     if (dice.oneIn(3))
         return NoEffect{};
     if (dice.oneIn(3))
-        return TrackFilter{.cutoff = Cutoff{dice.between(20, 18000)}, .isOn = dice.oneIn(2)};
+        return TrackFilter{.cutoff = Cutoff{dice.between(20, 18000)},
+            .slope = dice.oneIn(2) ? TrackFilter::Slope::of24 : TrackFilter::Slope::of12,
+            .wobble = Wobble{dice.between(-100, 100)},
+            .follow = Follow{dice.between(-100, 100)},
+            .sidechain = Sidechain{dice.between(0, trackCount)},
+            .isOn = dice.oneIn(2)};
     if (dice.oneIn(3)) {
         Eq eq{.isOn = dice.oneIn(2)};
         eq.bands[1].gain = EqGain{dice.between(EqGain::lowest, EqGain::highest)};
@@ -177,13 +182,19 @@ Effect anyEffect(Dice& dice)
     if (dice.oneIn(3)) // Only Master takes it.
         return Maximizer{.loudness = MaximizerLoudness{dice.between(0, 48)}, .isOn = dice.oneIn(2)};
     if (dice.oneIn(3))
-        return Gate{.threshold = GateThreshold{dice.between(-60, 0)}, .isOn = dice.oneIn(2)};
+        return Gate{.threshold = GateThreshold{dice.between(-60, 0)},
+            .range = GateRange{dice.between(GateRange::lowest, GateRange::highest)},
+            .sidechain = Sidechain{dice.between(0, trackCount)},
+            .isOn = dice.oneIn(2)};
     if (dice.oneIn(3))
         return Tremolo{.sync = dice.oneIn(2), .depth = TremoloDepth{dice.between(0, 100)}, .isOn = dice.oneIn(2)};
     if (dice.oneIn(3))
+        return Crusher{.bits = CrusherBits{dice.between(1, 16)}, .isOn = dice.oneIn(2)};
+    if (dice.oneIn(3))
         return Reverb{
             .length = ReverbLength{dice.between(200, 5000)}, .gapSync = dice.oneIn(2),
-            .duck = DuckAmount{dice.between(0, 100)}, .isOn = dice.oneIn(2)};
+            .duck = DuckAmount{dice.between(0, 100)}, .shimmer = ShimmerAmount{dice.between(0, 100)},
+            .isOn = dice.oneIn(2)};
     return Delay{
         .left = EchoSteps{dice.between(1, 16)}, .repeats = Repeats{dice.between(0, 90)}, .isOn = dice.oneIn(2)};
 }
@@ -243,6 +254,8 @@ Command anySongEdit(Dice& dice, const Song& song)
     case 32: return setTrackGroupMuted(dice.between(0, rowCount), dice.oneIn(2));
     case 33: return setTrackGroupSolo(dice.between(0, rowCount), dice.oneIn(2));
     case 34:
+        if (dice.oneIn(4))
+            return putOnInsert(dice.between(0, effectPlaceCount));
         return setEffectGoal(dice.between(0, effectPlaceCount), ToEffect{dice.between(0, effectPlaceCount)});
     case 35: return moveEffect(dice.between(0, allEffectPlaceCount), dice.between(0, allEffectPlaceCount));
     default: return renameSong("Song " + std::to_string(dice.between(0, 999)));

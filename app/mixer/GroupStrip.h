@@ -10,7 +10,7 @@ namespace iconsequence::mixer {
 class GroupStrip final : public SwitchedStrip {
 public:
     // Rows count from 0.
-    explicit GroupStrip(int row);
+    GroupStrip(int row, GlassSign& switchGlass);
 
     void show(const TrackGroupSettings&);
     PlacesOfChain& effects() { return places; }

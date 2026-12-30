@@ -8,27 +8,15 @@ namespace iconsequence {
 
 namespace {
 
-// In hertz.
-constexpr double thinnedBelow = 180; // Less of this goes into the first tube, or low notes would flap.
-constexpr double roundedAbove = 5500;
-constexpr double coupledAbove = 40;
-constexpr double bassBelow = 130;
-constexpr double midAbove = 250;
-constexpr double midBelow = 1100;
-constexpr double trebleAbove = 1500;
+// In hertz. Between these two, Mid works at the start of Sweet spot.
+constexpr double sweetAbove = 250;
+constexpr double sweetBelow = 1100;
 
-constexpr float thinning = 0.6f;
 constexpr float usualMid = 50; // Of the slider, in percent. Sweet spot changes nothing there.
-// The bias of the first tube grows with its gain, or a loud sound would clip on both sides alike. With more of it, a
-// quiet sound would no longer get out of the cold part of the tube, and all Gain would make it quieter.
-constexpr float leastBias = 0.12f;
-constexpr float coldness = 0.08f; // As a share of the level that counts as 0 dB.
-constexpr float secondBias = 0.2f;
+constexpr float loudNote = 0.06f; // Notes above it are evened out. It is 24 dB below what counts as 0 dB.
+constexpr double secondsOfCalming = 0.3;
+constexpr double secondsOfHold = 0.015;
 constexpr double restSeconds = 0.2;
-
-/// What makeupFor() says at each tenth of the way of Gain. This is the middle of what our own sounds need with the
-/// other sliders at 50% and the fader of their track at 60%.
-constexpr std::array<float, 11> makeup{20.8f, 14.2f, 8.9f, 4.0f, 0.4f, -2.2f, -4.1f, -5.3f, -6.2f, -6.9f, -7.3f};
 
 float gainOf(float decibels)
 {
@@ -64,36 +52,30 @@ void raise(Lanes& loudest, std::span<const Lanes> amped, std::span<const Lanes> 
 
 } // namespace
 
-float makeupFor(float gain)
-{
-    const float place = gain / 100 * static_cast<float>(makeup.size() - 1);
-    const auto before = std::min(static_cast<std::size_t>(place), makeup.size() - 2);
-    return std::lerp(makeup[before], makeup[before + 1], place - static_cast<float>(before));
-}
-
-AmpKnobs::AmpKnobs(const AmpSliders& sliders, const AmpRates& rates)
+AmpKnobs::AmpKnobs(const AmpSliders& sliders, const AmpDesign& design, const AmpRates& rates)
 {
     const float gain = sliders.gain / 100;
-    firstGain = 0.4f * std::pow(75.0f, gain);
-    firstBias = leastBias + coldness * firstGain;
+    evening = design.evening * gain * gain;
+    firstGain = design.leastGain * std::pow(design.gainRange, gain);
+    firstBias = design.leastBias + design.coldness * firstGain;
     firstRest = SoftBend::of(firstBias);
-    secondGain = 1 + 3 * gain;
+    secondGain = design.secondGain + design.secondMore * gain;
 
     // The three branches meet in one point. Each pulls it towards itself as hard as it is open, and the 1 pulls it back
     // to silence. So each of them takes something away from the others.
-    bass = 1.6f * opened(sliders.bass);
-    mid = opened(sliders.mid);
-    treble = 1.2f * opened(sliders.treble);
-    midChange = mid - opened(usualMid);
+    bass = design.bassPull * opened(sliders.bass);
+    mid = design.midPull * opened(sliders.mid);
+    treble = design.treblePull * opened(sliders.treble);
+    midChange = mid - design.midPull * opened(usualMid);
     const float pull = bass + mid + treble + 1;
     for (float* branch : {&bass, &mid, &treble, &midChange})
         *branch /= pull;
 
     const double higher = std::exp2(static_cast<double>(sliders.sweetSpot));
-    aboveSweetSpot = stepAt(midBelow * higher, rates.momentsInSecond);
-    belowSweetSpot = stepAt(midAbove * higher, rates.momentsInSecond);
+    aboveSweetSpot = stepAt(sweetBelow * higher, rates.momentsInSecond);
+    belowSweetSpot = stepAt(sweetAbove * higher, rates.momentsInSecond);
 
-    thirdGain = 2.2f + 2 * gain;
+    thirdGain = design.thirdGain + design.thirdMore * gain;
     loudness = gainOf(sliders.volume + sliders.makeup);
 }
 
@@ -101,44 +83,46 @@ AmpRates::AmpRates(double sampleRate)
     : momentsInFrame(HigherRate::momentsInFrame(sampleRate))
     , momentsInSecond(static_cast<double>(momentsInFrame) * sampleRate)
     , framesOfRest(static_cast<int>(restSeconds * sampleRate))
-    , speaker(Loudspeaker::filtersFor(sampleRate))
+    , framesOfHold(static_cast<int>(secondsOfHold * sampleRate))
+    , calming(static_cast<float>(1 - std::exp(-1 / (secondsOfCalming * sampleRate))))
 {
     const auto step = [this](double hertz) { return stepAt(hertz, momentsInSecond); };
-    steps = {.thinned = step(thinnedBelow),
-        .rounded = step(roundedAbove),
-        .coupled = step(coupledAbove),
-        .bass = step(bassBelow),
-        .aboveMid = step(midBelow),
-        .belowMid = step(midAbove),
-        .treble = step(trebleAbove)};
+    for (std::size_t model = 0; model < models.size(); ++model) {
+        const AmpDesign& design = designOf(static_cast<Amp::Model>(model));
+        models[model] = {.steps = {.thinned = step(design.thinnedBelow),
+                             .firstRounded = step(design.firstRoundedAbove),
+                             .coupled = step(design.coupledAbove),
+                             .secondRounded = step(design.secondRoundedAbove),
+                             .bass = step(design.bassBelow),
+                             .aboveMid = step(design.midBelow),
+                             .belowMid = step(design.midAbove),
+                             .treble = step(design.trebleAbove)},
+            .speaker = Loudspeaker::filtersFor(design.speaker, sampleRate)};
+    }
 }
 
 // Each filter takes a whole part of the stretch before the next one begins, and all of them work with copies. So the
 // compiler knows that no result changes the next value to read. Only then does it take several lanes at once.
 
-void Amps::letThrough(Stretch& stretch, std::span<const AmpKnobs> knobs, const AmpRates& rates)
+void Amps::letThrough(Stretch& stretch, std::span<const AmpPair> knobs, const AmpRates& rates)
 {
     for (std::size_t start = 0; start < knobs.size();) {
-        const std::size_t most = knobs.size() - start;
+        const AmpPair& first = knobs[start];
+        for (Amplifier& amplifier : amplifiers)
+            amplifier.follow(first);
+        const auto isAnother = [&](const AmpPair& pair) { return pair.numbers != first.numbers; };
+        const auto end = std::ranges::find_if(knobs.subspan(start), isAnother);
+        const auto most = static_cast<std::size_t>(end - knobs.subspan(start).begin());
         std::array<Lanes, mostFrames> room;
         const std::size_t frames = rests.listen(std::span(stretch.sounds).subspan(start, most),
-            std::span(stretch.amounts).subspan(start, most), room, rates.framesOfRest,
-            [&](std::size_t lane) { startAnew(lane, knobs[start]); });
+            std::span(stretch.amounts).subspan(start, most), room, rates.framesOfRest, [&](std::size_t lane) {
+                for (Amplifier& amplifier : amplifiers)
+                    amplifier.startAnew(lane, first);
+            });
         const std::span<const Lanes> heard = std::span(room).first(frames);
-        const std::span<const AmpKnobs> knobsNow = knobs.subspan(start, frames);
         std::array<Lanes, mostFrames> roomThrough;
         const std::span<Lanes> through = std::span(roomThrough).first(frames);
-        higherRate.letThrough(heard, through, rates.momentsInFrame,
-            [&](std::span<Lanes> moments) { glow(moments, knobsNow, rates); });
-        // What still rings in the loudspeaker keeps the loudness that it came with. A low note with all Gain would
-        // thump otherwise when Gain falls, because the loudness rises then.
-        for (std::size_t frame = 0; frame < frames; ++frame) {
-            Lanes louder = through[frame];
-            for (float& sample : louder)
-                sample *= knobsNow[frame].loudness;
-            through[frame] = louder;
-        }
-        speaker.letThrough(through, rates.speaker);
+        play(heard, through, knobs.subspan(start, frames), rates);
 
         const Lanes awake = rests.awake(rates.framesOfRest);
         for (std::size_t frame = 0; frame < frames; ++frame) {
@@ -156,38 +140,139 @@ void Amps::letThrough(Stretch& stretch, std::span<const AmpKnobs> knobs, const A
     }
 }
 
-void Amps::startAnew(std::size_t lane, const AmpKnobs& knobs)
+void Amps::play(
+    std::span<const Lanes> sounds, std::span<Lanes> through, std::span<const AmpPair> knobs, const AmpRates& rates)
+{
+    const auto isAlways = [&](float share) {
+        return std::ranges::all_of(knobs, [share](const AmpPair& pair) { return pair.shareOfSecond == share; });
+    };
+    if (isAlways(0))
+        return amplifiers[0].letThrough(sounds, through, knobs, rates);
+    if (isAlways(1))
+        return amplifiers[1].letThrough(sounds, through, knobs, rates);
+
+    std::array<Lanes, mostFrames> room;
+    const std::span<Lanes> throughSecond = std::span(room).first(sounds.size());
+    amplifiers[0].letThrough(sounds, through, knobs, rates);
+    amplifiers[1].letThrough(sounds, throughSecond, knobs, rates);
+    for (std::size_t frame = 0; frame < sounds.size(); ++frame) {
+        const float share = knobs[frame].shareOfSecond;
+        const Lanes one = through[frame];
+        const Lanes other = throughSecond[frame];
+        Lanes both;
+        for (std::size_t lane = 0; lane < laneCount; ++lane)
+            both[lane] = (1 - share) * one[lane] + share * other[lane];
+        through[frame] = both;
+    }
+}
+
+void Amps::Amplifier::letThrough(
+    std::span<const Lanes> sounds, std::span<Lanes> through, std::span<const AmpPair> knobs, const AmpRates& rates)
+{
+    const Amp::Model model = knobs.front().models[place];
+    std::array<Lanes, mostFrames> room;
+    if (designOf(model).evening != 0) {
+        const std::span<Lanes> evened = std::span(room).first(sounds.size());
+        even(sounds, evened, knobs, rates);
+        sounds = evened;
+    }
+    higherRate.letThrough(sounds, through, rates.momentsInFrame,
+        [&](std::span<Lanes> moments) { glow(moments, knobs, rates); });
+    // What still rings in the loudspeaker keeps the loudness that it came with. A low note with all Gain would thump
+    // otherwise when Gain falls, because the loudness rises then.
+    for (std::size_t frame = 0; frame < through.size(); ++frame) {
+        Lanes louder = through[frame];
+        for (float& sample : louder)
+            sample *= knobs[frame].knobs[place].loudness;
+        through[frame] = louder;
+    }
+    speaker.letThrough(through, rates.of(model).speaker);
+}
+
+void Amps::Amplifier::follow(const AmpPair& knobs)
+{
+    if (knobs.numbers[place] == number)
+        return;
+    number = knobs.numbers[place];
+    for (std::size_t lane = 0; lane < laneCount; ++lane)
+        startAnew(lane, knobs);
+}
+
+void Amps::Amplifier::startAnew(std::size_t lane, const AmpPair& knobs)
 {
     higherRate.forget(lane);
     speaker.forget(lane);
-    for (Lanes* each : {&state.low, &state.first.rounded, &state.coupled, &state.second.rounded, &state.bass,
-             &state.belowTreble, &state.midAndLower, &state.belowMid, &state.sweetAndLower, &state.belowSweet})
+    for (Lanes* each :
+        {&loudest, &state.low, &state.first.rounded, &state.coupled, &state.second.rounded, &state.bass,
+            &state.belowTreble, &state.midAndLower, &state.belowMid, &state.sweetAndLower, &state.belowSweet})
         (*each)[lane] = 0;
-    state.first.bend.startAt(lane, knobs.firstBias);
-    state.second.bend.startAt(lane, secondBias);
+    held[lane] = 0;
+    state.first.bend.startAt(lane, knobs.knobs[place].firstBias);
+    state.second.bend.startAt(lane, designOf(knobs.models[place]).secondBias);
     state.third.startAt(lane, 0);
 }
 
-/// There are two or four moments for each of the knobs.
-void Amps::glow(std::span<Lanes> moments, std::span<const AmpKnobs> knobs, const AmpRates& rates)
+/// It goes by the louder side of a track, so that no sound moves from one side to the other. It turns down at once, or
+/// the start of a note would stick out, holds the peak for a moment so cycles of a note do not ripple into false tones,
+/// and then comes back slowly, or it would bend the low notes.
+void Amps::Amplifier::even(
+    std::span<const Lanes> sounds, std::span<Lanes> evened, std::span<const AmpPair> knobs, const AmpRates& rates)
 {
-    State now = state;
-    const AmpRates::Steps steps = rates.steps;
+    Lanes now = loudest;
+    std::array<int, laneCount> hold = held;
+    for (std::size_t frame = 0; frame < sounds.size(); ++frame) {
+        const float evening = knobs[frame].knobs[place].evening;
+        const Lanes sound = sounds[frame];
+        const Lanes before = now;
+        const std::array<int, laneCount> beforeHold = hold;
+        Lanes result;
+        for (std::size_t lane = 0; lane < laneCount; ++lane) {
+            const std::size_t otherSide = lane ^ 1u;
+            const float soFar = std::max(before[lane], before[otherSide]);
+            const float loud = std::max(std::abs(sound[lane]), std::abs(sound[otherSide]));
+            const int left = std::max(beforeHold[lane], beforeHold[otherSide]);
+            if (loud >= soFar) {
+                now[lane] = loud;
+                hold[lane] = rates.framesOfHold;
+            } else if (left > 0) {
+                now[lane] = soFar;
+                hold[lane] = left - 1;
+            } else {
+                now[lane] = soFar - rates.calming * soFar;
+                hold[lane] = 0;
+            }
+            const float over = now[lane] / loudNote;
+            result[lane] = sound[lane] / (1 - evening + evening * std::sqrt(1 + over * over));
+        }
+        evened[frame] = result;
+    }
+    loudest = now;
+    held = hold;
+}
+
+/// There are two or four moments for each of the knobs.
+void Amps::Amplifier::glow(std::span<Lanes> moments, std::span<const AmpPair> knobs, const AmpRates& rates)
+{
+    const Amp::Model model = knobs.front().models[place];
+    const AmpRates::Steps steps = rates.of(model).steps;
+    const float thinning = designOf(model).thinning;
+    const float secondBias = designOf(model).secondBias;
     const float secondRest = SoftBend::of(secondBias);
+    State now = state;
     for (std::size_t frame = 0; frame < knobs.size(); ++frame) {
-        const AmpKnobs all = knobs[frame];
+        const AmpKnobs all = knobs[frame].knobs[place];
         for (Lanes& moment : moments.subspan(rates.momentsInFrame * frame, rates.momentsInFrame)) {
             const Lanes sound = moment;
             Lanes result;
             for (std::size_t lane = 0; lane < laneCount; ++lane) {
                 now.low[lane] += steps.thinned * (sound[lane] - now.low[lane]);
                 const float thinned = sound[lane] - thinning * now.low[lane];
-                now.first.rounded[lane] += steps.rounded * (thinned - now.first.rounded[lane]);
+                now.first.rounded[lane] += steps.firstRounded * (thinned - now.first.rounded[lane]);
                 const float intoFirst = all.firstGain * now.first.rounded[lane] + all.firstBias;
                 const float warm = now.first.bend.next(lane, intoFirst) - all.firstRest;
 
                 now.coupled[lane] += steps.coupled * (warm - now.coupled[lane]);
-                now.second.rounded[lane] += steps.rounded * (warm - now.coupled[lane] - now.second.rounded[lane]);
+                now.second.rounded[lane] += steps.secondRounded * (warm - now.coupled[lane] - now.second.rounded[lane]);
                 const float intoSecond = all.secondGain * now.second.rounded[lane] + secondBias;
                 const float dirty = now.second.bend.next(lane, intoSecond) - secondRest;
 

@@ -54,7 +54,11 @@ struct RackRig {
         }
         std::vector<float> outLeft(tracks[0].left.size());
         std::vector<float> outRight(outLeft.size());
-        rack.addTo({outLeft, outRight}, tracks, wanted, step, screen, sends, delays);
+        rack.addTo({outLeft, outRight},
+            tracks,
+            wanted,
+            step,
+            {.reverbs = screen, .delays = delays, .sends = sends});
         ends.addTo({outLeft, outRight});
         for (const auto& side : {outLeft, outRight})
             for (const float sample : side)
@@ -120,7 +124,7 @@ struct SlowCompressor {
         std::ranges::fill(tracks[0].left, level);
         std::ranges::fill(tracks[other].left, level);
         const HeardRack wanted = rackOf(song);
-        played.filter(tracks, earlier, wanted, std::nullopt, step, nullptr, screen);
+        played.filter(tracks, earlier, wanted, std::nullopt, step, {.compressors = screen});
         std::vector<float> left(tracks[0].left.begin(), tracks[0].left.end());
         std::vector<float> outLeft(left.size());
         std::vector<float> outRight(left.size());
@@ -158,8 +162,8 @@ std::vector<Effect> allThatTracksGoThrough()
             .hold = GateHold{GateHold::lowest},
             .release = GateRelease{GateRelease::lowest}},
         Tremolo{.sync = false, .speed = TremoloSpeed{TremoloSpeed::highest}, .depth = TremoloDepth{100}},
-        TubeDrive{.drive = TubeDriveAmount{100}}, Amp{.gain = AmpGain{100}},
-        Fuzz{.drive = FuzzDrive{100}}};
+        TubeDrive{.drive = TubeDriveAmount{100}}, Amp{.gain = AmpGain{100}}, Fuzz{.drive = FuzzDrive{100}},
+        Crusher{.bits = CrusherBits{1}, .rate = CrusherRate{1000}}};
 }
 
 } // namespace
@@ -331,13 +335,14 @@ TEST_CASE("effects come and go while automation slides them just as they do at r
     const Reverb reverb{.length = ReverbLength{500}};
     const Gate gate{.threshold = GateThreshold{-6}};
     const Tremolo tremolo{.sync = false, .speed = TremoloSpeed{70}, .shape = TremoloShape{40}};
+    const Crusher crusher{.bits = CrusherBits{2}, .rate = CrusherRate{3000}, .tone = CrusherTone{40}};
     const auto off = [](auto effect) {
         effect.isOn = false;
         return effect;
     };
     const std::vector<Effect> oneAfterTheOther{delay, off(delay), delay, NoEffect{}, filter, off(filter), filter,
         reverb, off(reverb), reverb, filter, gate, off(gate), gate, filter, gate, tremolo, off(tremolo), tremolo,
-        filter, tremolo, delay, NoEffect{}, reverb, delay};
+        filter, tremolo, crusher, off(crusher), crusher, filter, crusher, delay, NoEffect{}, reverb, delay};
 
     // The slides stand still. So only their marks make a difference, if anything does.
     const auto wantedFor = [](const Song& song, bool slides) {
@@ -355,6 +360,8 @@ TEST_CASE("effects come and go while automation slides them just as they do at r
             settings = {&doors->threshold, &doors->attack, &doors->hold, &doors->release};
         else if (auto* waves = std::get_if<HeardTremolo>(&wanted.effects[0]))
             settings = {&waves->speed, &waves->depth, &waves->shape, &waves->stereo};
+        else if (auto* steps = std::get_if<HeardCrusher>(&wanted.effects[0]))
+            settings = {&steps->bits, &steps->rate, &steps->tone, &steps->volume};
         for (HeardValue* setting : settings)
             setting->slides = slides;
         return wanted;
@@ -661,7 +668,7 @@ TEST_CASE("the screen gets how far each of two gates is open, and nothing from a
             for (const std::size_t track : {0u, 2u})
                 std::ranges::fill(tracks[track].left, level);
             screen.take();
-            rack.filter(tracks, earlier, rackOf(song), std::nullopt, step, nullptr, nullptr, nullptr, &screen);
+            rack.filter(tracks, earlier, rackOf(song), std::nullopt, step, {.gates = &screen});
         }
         return screen.take();
     };
@@ -718,7 +725,7 @@ TEST_CASE("the screen gets how loud the sound is that goes into each Tube drive:
         std::ranges::fill(tracks[6].left, 2 * level); // It goes nowhere.
         screen.take();
         const HeardRack wanted = rackOf(song);
-        rack.filter(tracks, earlier, wanted, std::nullopt, step, nullptr, nullptr, nullptr, nullptr, nullptr, &screen);
+        rack.filter(tracks, earlier, wanted, std::nullopt, step, {.loudnessIn = &screen});
         return screen.take();
     };
     song.tracks[4].sends[1] = Volume{0};
@@ -953,11 +960,11 @@ TEST_CASE("the screen gets how loud the loudest of the amps in a place is, and n
                         side[frame] = frame % 50 < 25 ? 0.1f : -0.1f;
             }
             const HeardRack wanted = rackOf(song);
-            rack.filter(tracks, earlier, wanted, std::nullopt, step, nullptr, nullptr, nullptr, nullptr, &screen);
+            rack.filter(tracks, earlier, wanted, std::nullopt, step, {.reverbs = &screen});
             for (const float sample : tracks[0].left)
                 most = std::max(most, std::abs(sample));
             std::vector<float> left(RackRig::blockFrames), right(RackRig::blockFrames);
-            rack.addTo({left, right}, tracks, wanted, step, &screen);
+            rack.addTo({left, right}, tracks, wanted, step, {.reverbs = &screen});
         }
         return most;
     };

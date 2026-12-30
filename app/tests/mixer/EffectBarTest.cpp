@@ -5,6 +5,10 @@
 using namespace iconsequence;
 using namespace iconsequence::test;
 
+namespace {
+constexpr int bothFilters = 450; // How far the shelf is slid when the left parts of FX 2 and FX 3 are in view.
+} // namespace
+
 TEST_CASE("the row names the effect that somebody touched last")
 {
     BarPage rig;
@@ -18,6 +22,7 @@ TEST_CASE("the row names the effect that somebody touched last")
     }
     SUBCASE("a press on a button")
     {
+        rig.shelf().slideTo(bothFilters);
         rig.clickButton("FX 2 on");
         rig.settle();
         CHECK(rig.shown() == "FX 2 Filter");
@@ -49,6 +54,7 @@ TEST_CASE("the row names the effect that somebody touched last")
         int turns = 0;
         while (turnsIt())
             REQUIRE(++turns < 1000);
+        rig.shelf().slideTo(bothFilters);
         rig.clickAt(rig.card(3), besideControls);
         REQUIRE(rig.shown() == "FX 3 Filter");
         CHECK_FALSE(turnsIt());
@@ -59,6 +65,7 @@ TEST_CASE("the row names the effect that somebody touched last")
         rig.slider("FX 3 Filter Cutoff").grabKeyboardFocus();
         rig.settle();
         CHECK(rig.shown() == "FX 3 Filter");
+        rig.shelf().slideTo(bothFilters);
         rig.clickAt(rig.card(2), besideControls); // The keyboard stays where it is.
         REQUIRE(rig.shown() == "FX 2 Filter");
         REQUIRE(rig.slider("FX 3 Filter Cutoff").hasKeyboardFocus(true));
@@ -85,20 +92,20 @@ TEST_CASE("what is no touch of an effect leaves the row as it is")
     BarPage rig;
     rig.clickAt(rig.card(2), besideControls);
     REQUIRE(rig.shown() == "FX 2 Filter");
+    rig.shelf().slideTo(bothFilters);
 
     SUBCASE("a swipe that slides the shelf")
     {
         rig.shelf().isFinger = [](const auto&) { return true; };
-        const int before = rig.shelf().position();
         rig.dragToTheLeft(rig.card(3), besideControls);
-        CHECK(rig.shelf().position() > before);
+        CHECK(rig.shelf().position() > bothFilters);
     }
     SUBCASE("the wheel beside the sliders")
     {
         rig.window.turnWheelAt(rig.card(3), besideControls, {0, -FaderMouse::oneNotch, false, false, false},
                                rig.time += 1000);
         rig.settle();
-        CHECK(rig.shelf().position() > 0);
+        CHECK(rig.shelf().position() > bothFilters);
     }
     SUBCASE("how much a track sends")
     {
@@ -332,6 +339,7 @@ TEST_CASE("the keyboard touches no effect of a song that comes into view, wherev
         rig.clickAt(rig.card(2), besideControls);
         REQUIRE(rig.shown() == "FX 2 Filter");
         openSong(first);
+        rig.shelf().slideTo(bothFilters);
         auto& cutoff = rig.slider("FX 3 Filter Cutoff");
         rig.clickAt(cutoff, cutoff.getLocalBounds().toFloat().getCentre());
         REQUIRE(cutoff.hasKeyboardFocus(true));

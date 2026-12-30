@@ -74,6 +74,17 @@ struct WavesOfSound {
 };
 
 const juce::Colour ground = look::fixed::meterGround;
+
+// How far a wave reaches up at this place, in pixels. The other picture has no wave there.
+int heightOfWave(const juce::Image& picture, const juce::Image& without, float seconds)
+{
+    const mixer::WavePlot plot{picture.getBounds()};
+    const auto x = static_cast<int>(plot.xOf(seconds)), middle = static_cast<int>(plot.middle());
+    int height = 0;
+    for (int y = plot.area().toNearestInt().getY(); y < middle; ++y)
+        height += picture.getPixelAt(x, y) != without.getPixelAt(x, y) ? 1 : 0;
+    return height;
+}
 } // namespace
 
 TEST_CASE("the dial of the reverb's pedal opens and closes its large view, and all effects stay on the shelf")
@@ -412,6 +423,47 @@ TEST_CASE("high tones are light and end first, a low High cut leaves only deep w
     CHECK(whileOff.getSaturation() < 0.2f);
     waves.soundWas(1);
     CHECK(waves.colourAt(1, 5) == whileOff); // No wave either.
+}
+
+TEST_CASE("the waves that Freeze holds roll on as tall as they were and come again, and no other sound becomes one")
+{
+    auto reverb = with(100, 1000, 100);
+    WavesOfSound waves{reverb};
+    mixer::SentHistory::Clock::time_point now{};
+    waves.picture.clock = [&now] { return now; };
+    const auto after = [&](int milliseconds) {
+        now += std::chrono::milliseconds{milliseconds};
+        waves.picture.followSound(false, 0.125);
+        return drawn(waves.picture);
+    };
+    const auto hold = [&](bool isFrozen) {
+        reverb.isFrozen = isFrozen;
+        waves.picture.show(reverb);
+        return after(0);
+    };
+    waves.soundWas(0.8f);
+    const auto later = after(0);
+    waves.soundWas(0.3f);
+    const auto before = after(0);
+    const int height = heightOfWave(before, later, 0.3f);
+    REQUIRE(height > 10);
+    CHECK(heightOfWave(later, before, 0.8f) < height / 2); // It gets flatter without Freeze.
+
+    const auto isAsTall = [&](const juce::Image& picture, const juce::Image& without, float seconds) {
+        constexpr int roundedBy = 2;
+        return std::abs(heightOfWave(picture, without, seconds) - height) <= roundedBy;
+    };
+    CHECK(isAsTall(hold(true), later, 0.3f));
+    const auto halfASecond = after(500), wholeSecond = after(500);
+    CHECK(isAsTall(halfASecond, before, 0.8f));
+    CHECK(isAsTall(wholeSecond, halfASecond, 1.3f));
+    CHECK(isAsTall(wholeSecond, halfASecond, 0.7f)); // The same one again.
+    waves.soundWas(0.2f);
+    CHECK(isSameIn(wholeSecond.getBounds(), after(0), wholeSecond));
+
+    hold(false);
+    const int ringing = heightOfWave(after(500), wholeSecond, 1.2f);
+    CHECK((ringing > 0 && ringing < height / 2)); // After Freeze, they get flatter where they are.
 }
 
 TEST_CASE("the water is brighter while no sound comes, and gets dark around the waves bit by bit")

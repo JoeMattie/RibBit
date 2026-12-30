@@ -75,6 +75,9 @@ struct SettingInRack {
                : control.setting == "gap_sync"     ? "Gap sync"
                : control.setting == "sync"         ? "Speed sync"
                : control.setting == "ping_pong"    ? "Ping-pong"
+               : control.setting == "freeze"       ? "Freeze"
+               : control.setting == "slope"        ? "24 dB"
+               : control.setting == "shape"        ? "Shape"
                : control.setting.ends_with(".part") ? "Part"
                                                    : "Type";
     }
@@ -85,6 +88,8 @@ struct SettingInRack {
         const auto value = control.from(stored);
         if (!value)
             return std::nullopt;
+        if (slider == nullptr && control.setting == "slope") // A key with 24 dB on it.
+            return *value == static_cast<int>(TrackFilter::Slope::of24) ? "On" : "Off";
         if (slider == nullptr) {
             const auto* word = std::get_if<std::string>(&stored);
             return word ? std::optional(toText(*word).substring(0, 1).toUpperCase() + toText(*word).substring(1))
@@ -267,9 +272,11 @@ juce::String shortNameOf(const SettingInRack& inRack)
         return "Freq";
     if (name == "Loudness")
         return "Loud";
+    if (name == "Sweet spot")
+        return "Sweet";
     if (name == "Sidechain")
         return "Side";
-    if (name == "Bass only")
+    if (name == "Bass only" || name == "Clean bass")
         return "Bass";
     if (name == "Ping-pong")
         return "Ping";
@@ -299,6 +306,8 @@ std::optional<bool> isSynced(const Effect& effect)
 {
     if (const auto* reverb = std::get_if<Reverb>(&effect))
         return reverb->gapSync;
+    if (const auto* filter = std::get_if<TrackFilter>(&effect))
+        return filter->sync;
     if (const auto* pumper = std::get_if<Pumper>(&effect))
         return pumper->sync;
     if (const auto* tremolo = std::get_if<Tremolo>(&effect))
@@ -354,9 +363,9 @@ bool canDoNothing(const ControlName& name, const mixer::EffectSetting& slider, c
     });
 }
 
-// Another effect can stand in the place now, or none. A reverb has two Gaps, and a pumper and a tremolo have two
-// Speeds. Sync chooses one of the two. And the type of a band of an EQ decides what counts. Other notes can switch both
-// over, so the words are right in any case.
+// Another effect can stand in the place now, or none. A reverb has two Gaps, and a filter, a pumper and a tremolo have
+// two Speeds. Sync chooses one of the two. And the type of a band of an EQ decides what counts. Other notes can switch
+// both over, so the words are right in any case.
 juce::String whyItDoesNothing(const std::optional<ControlName>& name, const AllEffects& effects,
                               const ControlChanges& changes, const Song& song)
 {
@@ -374,6 +383,8 @@ juce::String whyItDoesNothing(const std::optional<ControlName>& name, const AllE
         return *synced ? "only with Sync off" : "only with Sync on";
     if (!canDoNothing(*name, *slider, effect, changes, song))
         return {};
+    if (name->kind == "crusher")
+        return name->setting == "jitter" ? "only below 48 kHz" : "not at 16 bits and 48 kHz";
     return name->setting.ends_with(".gain")    ? "only with Shelf or Bell"
            : name->setting.ends_with(".slope") ? "only with a Pass"
            : name->setting.ends_with(".shift") ? "only with a Shelf"

@@ -58,20 +58,23 @@ template <auto member>
 constexpr EffectControl stepLength(std::string_view kind, std::string_view setting, int songVersion)
 {
     using Kind = decltype(kindWith(member));
-    return {kind, setting, 0, StepLength::count - 1, SlideBy::jump, songVersion,
+    using Value = decltype(valueWith(member));
+    return {kind, setting, 0, Value::count - 1, SlideBy::jump, songVersion,
         [](const Effect& effect) {
             const auto* found = std::get_if<Kind>(&effect);
             return found ? std::optional((found->*member).place()) : std::nullopt;
         },
         [](Effect& effect, int value) {
             if (auto* found = std::get_if<Kind>(&effect))
-                found->*member = StepLength::at(value);
+                found->*member = Value::at(value);
         },
         1, {}, true};
 }
 
 constexpr std::array<std::string_view, 2> offAndOn{"off", "on"};
 constexpr std::array<std::string_view, 3> filterTypes{"low", "band", "high"}; // As in TrackFilter::Type.
+constexpr std::array<std::string_view, 2> filterSlopes{"12", "24"};           // As in TrackFilter::Slope.
+constexpr std::array<std::string_view, 4> wobbleShapes{"sine", "ramp", "square", "random"}; // As in TrackFilter::Shape.
 /// As in EqBand::Type.
 constexpr std::array<std::string_view, 7> bandTypes{
     "off", "bell", "low_pass", "high_pass", "band_pass", "low_shelf", "high_shelf"};
@@ -121,6 +124,24 @@ constexpr EffectControl bassOnlyOfPumper{"pumper",
     [](Effect& effect, int hertz) {
         if (auto* pumper = std::get_if<Pumper>(&effect))
             pumper->bassOnly = hertz > 0 ? std::optional(PumperBass::clamped(hertz)) : std::nullopt;
+    }};
+
+/// In hertz. 0 is Off, as for Bass only of the pumper.
+constexpr EffectControl cleanBassOfCrusher{"crusher",
+    "clean_bass",
+    0,
+    CrusherBass::highest,
+    SlideBy::jump,
+    crusherVersion,
+    [](const Effect& effect) -> std::optional<int> {
+        const auto* crusher = std::get_if<Crusher>(&effect);
+        if (crusher == nullptr)
+            return std::nullopt;
+        return crusher->cleanBass ? crusher->cleanBass->value() : 0;
+    },
+    [](Effect& effect, int hertz) {
+        if (auto* crusher = std::get_if<Crusher>(&effect))
+            crusher->cleanBass = hertz > 0 ? std::optional(CrusherBass::clamped(hertz)) : std::nullopt;
     }};
 
 template <std::size_t band, auto member, const auto& words>
@@ -183,12 +204,23 @@ constexpr std::array all{
     choice<&Reverb::gapSync, offAndOn>("reverb", "gap_sync"),
     control<&Reverb::lowCut>("reverb", "low_cut", SlideBy::octaves),
     control<&Reverb::highCut>("reverb", "high_cut", SlideBy::octaves),
+    control<&Reverb::shimmer>("reverb", "shimmer", SlideBy::even, 1, shimmerVersion),
+    control<&Reverb::duck>("reverb", "duck", SlideBy::even, 1, shimmerVersion), // The notes for both came together.
     control<&Reverb::volume>("reverb", "volume", SlideBy::even),
+    choice<&Reverb::isFrozen, offAndOn>("reverb", "freeze", freezeVersion),
     choice<&TrackFilter::isOn, offAndOn>("filter", "on"),
     choice<&TrackFilter::type, filterTypes>("filter", "type"),
+    choice<&TrackFilter::slope, filterSlopes>("filter", "slope", filterSlopeVersion),
     control<&TrackFilter::cutoff>("filter", "cutoff", SlideBy::octaves),
     control<&TrackFilter::resonance>("filter", "resonance", SlideBy::even),
     control<&TrackFilter::gain>("filter", "gain", SlideBy::even, 2, filterGainVersion),
+    control<&TrackFilter::wobble>("filter", "wobble", SlideBy::even, 1, filterWobbleVersion),
+    choice<&TrackFilter::shape, wobbleShapes>("filter", "shape", filterWobbleVersion),
+    stepLength<&TrackFilter::steps>("filter", "speed_steps", filterWobbleVersion),
+    control<&TrackFilter::speed>("filter", "speed_hz", SlideBy::octaves, 100, filterWobbleVersion),
+    choice<&TrackFilter::sync, offAndOn>("filter", "sync", filterWobbleVersion),
+    control<&TrackFilter::follow>("filter", "follow", SlideBy::even, 1, filterFollowVersion),
+    control<&TrackFilter::sidechain>("filter", "sidechain", SlideBy::jump, 1, filterFollowVersion),
     choice<&Eq::isOn, offAndOn>("eq", "on"),
     typeOfBand<0>("band.1.type"),
     ofBand<0, &EqBand::frequency>("band.1.frequency", SlideBy::octaves),
@@ -254,6 +286,8 @@ constexpr std::array all{
     control<&Gate::attack>("gate", "attack_ms", SlideBy::octaves, 1, gateVersion),
     control<&Gate::hold>("gate", "hold_ms", SlideBy::octaves, 1, gateVersion),
     control<&Gate::release>("gate", "release_ms", SlideBy::octaves, 1, gateVersion),
+    control<&Gate::range>("gate", "range", SlideBy::even, 1, gateRangeVersion),
+    control<&Gate::sidechain>("gate", "sidechain", SlideBy::jump, 1, gateSidechainVersion),
     choice<&Tremolo::isOn, offAndOn>("tremolo", "on", tremoloVersion),
     stepLength<&Tremolo::steps>("tremolo", "speed_steps", tremoloVersion),
     ofTremolo<&Tremolo::speed>("speed_hz", SlideBy::octaves, 10),
@@ -265,6 +299,7 @@ constexpr std::array all{
     control<&Amp::gain>("amp", "gain", SlideBy::even, 1, ampVersion),
     control<&Amp::bass>("amp", "bass", SlideBy::even, 1, ampVersion),
     control<&Amp::mid>("amp", "mid", SlideBy::even, 1, ampVersion),
+    control<&Amp::sweetSpot>("amp", "sweet_spot", SlideBy::octaves, 1, automatedSweetSpotVersion),
     control<&Amp::treble>("amp", "treble", SlideBy::even, 1, ampVersion),
     control<&Amp::volume>("amp", "volume", SlideBy::even, 2, ampVersion),
     choice<&Fuzz::isOn, offAndOn>("fuzz", "on", fuzzVersion),
@@ -272,6 +307,13 @@ constexpr std::array all{
     control<&Fuzz::fuzz>("fuzz", "fuzz", SlideBy::even, 1, fuzzVersion),
     control<&Fuzz::tone>("fuzz", "tone", SlideBy::even, 1, fuzzVersion),
     control<&Fuzz::volume>("fuzz", "volume", SlideBy::even, 2, fuzzVersion),
+    choice<&Crusher::isOn, offAndOn>("crusher", "on", crusherVersion),
+    control<&Crusher::bits>("crusher", "bits", SlideBy::even, 1, crusherVersion),
+    control<&Crusher::rate>("crusher", "rate_hz", SlideBy::octaves, 1, crusherVersion),
+    control<&Crusher::jitter>("crusher", "jitter", SlideBy::even, 1, crusherVersion),
+    control<&Crusher::tone>("crusher", "tone", SlideBy::even, 1, crusherVersion),
+    cleanBassOfCrusher,
+    control<&Crusher::volume>("crusher", "volume", SlideBy::even, 2, crusherVersion),
     choice<&Maximizer::isOn, offAndOn>("maximizer", "on", maximizerVersion),
     control<&Maximizer::loudness>("maximizer", "loudness", SlideBy::even, 2, maximizerVersion),
     control<&Maximizer::ceiling>("maximizer", "ceiling", SlideBy::even, 2, maximizerVersion),
@@ -284,7 +326,7 @@ static_assert(all.size() == effectControlCount); // Two branches that each add s
 ControlValue EffectControl::stored(int value) const
 {
     if (isStepLength)
-        return StepLength::at(value).inSteps();
+        return WobbleSteps::at(value).inSteps();
     if (words.empty())
         return static_cast<double>(value) / partsInOne;
     return std::string(words[static_cast<std::size_t>(value)]);
@@ -298,9 +340,9 @@ std::optional<int> EffectControl::from(const ControlValue& stored) const
     }
     const auto* number = std::get_if<double>(&stored);
     if (isStepLength) {
-        const bool isInList =
-            number && *number >= StepLength::shortest().inSteps() && *number <= StepLength::longest().inSteps();
-        return isInList ? std::optional(StepLength::nearest(*number).place()) : std::nullopt;
+        const bool isInList = number && *number >= WobbleSteps::at(lowest).inSteps()
+            && *number <= WobbleSteps::at(highest).inSteps();
+        return isInList ? std::optional(WobbleSteps::nearest(*number).place()) : std::nullopt;
     }
     const double parts = number ? *number * partsInOne : 0.0;
     const bool fits = number && words.empty() && parts >= lowest && parts <= highest;

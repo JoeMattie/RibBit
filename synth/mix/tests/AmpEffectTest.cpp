@@ -24,6 +24,8 @@ using namespace iconsequence::throughtracks;
 namespace {
 
 /// A test names only the settings that it is about.
+using Model = Amp::Model;
+
 struct Settings {
     HeardValue gain{50};
     HeardValue bass{50};
@@ -31,6 +33,7 @@ struct Settings {
     HeardValue treble{50};
     HeardValue volume{0};
     HeardValue sweetSpot{525};
+    Amp::Model model = Amp::Model::britishCrunch;
 
     operator HeardAmp() const
     {
@@ -39,7 +42,8 @@ struct Settings {
             .mid = mid,
             .treble = treble,
             .volume = volume,
-            .sweetSpot = sweetSpot};
+            .sweetSpot = sweetSpot,
+            .model = model};
     }
 };
 
@@ -64,7 +68,8 @@ Sound afterwards(const Sound& sound, const Settings& settings, float amount = al
 TEST_CASE("the amp hears its sliders as the song has them, and the volume in whole decibels")
 {
     const Amp amp{
-        .gain{10}, .bass{20}, .mid{30}, .treble{40}, .volume{-7}, .sweetSpot = AmpSweetSpot{800}, .isOn = false};
+        .gain{10}, .bass{20}, .mid{30}, .treble{40}, .volume{-7}, .sweetSpot = AmpSweetSpot{800}, .model = Model::bass,
+        .isOn = false};
     CHECK(asHeard(amp)
         == HeardAmp{.gain = {10},
             .bass = {20},
@@ -72,6 +77,7 @@ TEST_CASE("the amp hears its sliders as the song has them, and the volume in who
             .treble = {40},
             .volume = {-3.5f},
             .sweetSpot = {800},
+            .model = Model::bass,
             .isOn = false});
     CHECK(asHeard(Amp{}) == HeardAmp(Settings{}));
 }
@@ -238,7 +244,7 @@ TEST_CASE("the loudspeaker sounds the same at every sample rate")
     };
     for (const double rate : {44100.0, 48000.0, 88200.0, 96000.0, 192000.0}) {
         CAPTURE(rate);
-        const Loudspeaker::Filters filters = Loudspeaker::filtersFor(rate);
+        const Loudspeaker::Filters filters = Loudspeaker::filtersFor(designOf(Model::britishCrunch).speaker, rate);
         for (const auto& [hertz, decibels] : {Place{40, -10.2}, {100, 3.8}, {400, -3.4}, {1000, 0.3}, {3000, 5.2},
                  {4000, 3.6}, {7000, -11.4}, {10000, -23.7}}) {
             double gain = 0;
@@ -487,6 +493,21 @@ TEST_CASE("nothing jumps when an amount or a setting changes, or when the effect
         usual = {.gain{80}, .mid{0}, .sweetSpot{150}};
         changed = {.gain{80}, .mid{0}, .sweetSpot{4000}};
     }
+    SUBCASE("the model")
+    {
+        usual = {.gain{80}, .model = Model::bass};
+        changed = {.gain{80}, .model = Model::metal};
+    }
+    SUBCASE("the model, twice within its fade")
+    {
+        usual = {.model = Model::tinyRadio};
+        changed = {.model = Model::acoustic};
+        change = [&](AmpEffect& effect, bool isAfter) {
+            if (isAfter)
+                effect.follow(Settings{.model = Model::metal}, allTracks(all));
+            effect.follow(isAfter ? changed : usual, allTracks(all));
+        };
+    }
     SUBCASE("Volume")
     {
         changed.volume = {24};
@@ -663,7 +684,7 @@ TEST_CASE("settings that change while no track goes through count at once")
         const std::span<const float> end = tracks.left(0).last(4800);
         return Sound(end.begin(), end.end());
     };
-    CHECK(soundAfter({.gain{0}, .bass{0}, .mid{0}, .treble{0}, .volume{12}, .sweetSpot{4000}})
+    CHECK(soundAfter({.gain{0}, .bass{0}, .mid{0}, .treble{0}, .volume{12}, .sweetSpot{4000}, .model = Model::metal})
         == soundAfter({.gain{70}}));
 }
 
@@ -786,7 +807,8 @@ TEST_CASE("the loudest sounds stay within bounds at every sample rate")
         const auto somewhere = [&](int) {
             const auto any = [&](int most) { return static_cast<float>(dice() % static_cast<unsigned>(most + 1)); };
             const Settings settings{.gain{any(100)}, .bass{any(100)}, .mid{any(100)}, .treble{any(100)},
-                .volume{any(36) - 12}, .sweetSpot{150 + any(3850)}};
+                .volume{any(36) - 12}, .sweetSpot{150 + any(3850)},
+                .model = static_cast<Model>(any(Amp::modelCount - 1))};
             effect.follow(settings, allTracks(any(4) / 4));
         };
         run(effect, tracks, somewhere, static_cast<int>(rate / 100));
@@ -811,7 +833,8 @@ TEST_CASE("blocks of any size give the same sound, also while everything changes
         while (done < tracks.frames) {
             const auto any = [&](int most) { return static_cast<float>(dice() % static_cast<unsigned>(most + 1)); };
             const Settings settings{.gain{any(100)}, .bass{any(100)}, .mid{any(100)}, .treble{any(100)},
-                .volume{any(36) - 12}, .sweetSpot{150 + any(3850)}};
+                .volume{any(36) - 12}, .sweetSpot{150 + any(3850)},
+                .model = static_cast<Model>(any(Amp::modelCount - 1))};
             Amounts amounts{};
             const bool isUsed = dice() % 3 != 0;
             for (HeardValue& amount : amounts)
@@ -844,7 +867,7 @@ TEST_CASE("the amps take no memory on the sound thread")
     const std::size_t before = allocationsOnThisThread();
     effect.follow(Settings{}, allTracks(0.5f));
     effect.letThrough(blocks);
-    effect.follow(Settings{.gain{100}, .treble{0}}, allTracks(all));
+    effect.follow(Settings{.gain{100}, .treble{0}, .model = Model::acoustic}, allTracks(all));
     effect.letThrough(blocks);
     const AmpEffect copy = effect;
     effect.leave();

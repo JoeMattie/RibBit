@@ -54,6 +54,9 @@ TEST_CASE("the changes of an automation note in words")
     CHECK(linesOf({{"effect.8.reverb.length_ms", 1500.0}}) == "FX 8 Reverb, Length = 1.5 s");
     CHECK(linesOf({{"effect.8.reverb.gap_ms", 25.0}}) == "FX 8 Reverb, Gap = 25 ms");
     CHECK(linesOf({{"effect.8.reverb.gap_steps", 1.5}}) == "FX 8 Reverb, Gap = 1.5 steps");
+    CHECK(linesOf({{"effect.8.reverb.shimmer", 40.0}}) == "FX 8 Reverb, Shimmer = 40%");
+    CHECK(linesOf({{"effect.8.reverb.duck", 60.0}}) == "FX 8 Reverb, Duck = 60%");
+    CHECK(linesOf({{"effect.8.reverb.freeze", on}}) == "FX 8 Reverb, Freeze = On");
     CHECK(linesOf({{"effect.3.filter.resonance", 40.0}}) == "FX 3 Filter, Resonance = 40%");
     CHECK(linesOf({{"effect.4.eq.band.2.gain", 3.5}}) == "FX 4 EQ, band 2 Gain = +3.5 dB");
     CHECK(linesOf({{"effect.4.eq.band.1.frequency", 82.0}}) == "FX 4 EQ, band 1 Frequency = 82 Hz");
@@ -86,6 +89,10 @@ TEST_CASE("the changes of an automation note in words")
     CHECK(linesOf({{"effect.6.pumper.bass_only", 123.0}}) == "FX 6 Pumper, Bass only = below 123 Hz");
     CHECK(linesOf({{"effect.6.pumper.bass_only", 0.0}}) == "FX 6 Pumper, Bass only = Off");
     CHECK(linesOf({{"effect.6.pumper.on", off}}) == "FX 6 Pumper = Off");
+    CHECK(linesOf({{"effect.6.gate.range", 12.0}}) == juce::String::fromUTF8("FX 6 Gate, Range = −12 dB"));
+    CHECK(linesOf({{"effect.6.gate.range", 61.0}}) == "FX 6 Gate, Range = Full");
+    CHECK(linesOf({{"effect.6.gate.sidechain", 2.0}}) == "FX 6 Gate, Sidechain = Track 2");
+    CHECK(linesOf({{"effect.6.gate.sidechain", 0.0}}) == "FX 6 Gate, Sidechain = Off");
     CHECK(linesOf({{"master.effect.2.eq.band.2.gain", 3.5}}) == "Master 2 EQ, band 2 Gain = +3.5 dB");
     CHECK(linesOf({{"master.effect.4.maximizer.loudness", 6.0}}) == "Master 4 Maximizer, Loudness = +6.0 dB");
     CHECK(linesOf({{"master.effect.1.delay.on", off}}) == "Master 1 Delay = Off");
@@ -95,11 +102,19 @@ TEST_CASE("the changes of an automation note in words")
     CHECK(linesOf({{"effect.6.gate.hold_ms", 120.0}}) == "FX 6 Gate, Hold = 120 ms");
     CHECK(linesOf({{"effect.7.tube_drive.drive", 75.0}}) == "FX 7 Tube drive, Drive = 75%");
     CHECK(linesOf({{"effect.8.amp.treble", 75.0}}) == "FX 8 Amp, Treble = 75%");
+    CHECK(linesOf({{"effect.8.amp.sweet_spot", 1230.0}}) == "FX 8 Amp, Sweet spot = 1.23 kHz");
     CHECK(linesOf({{"effect.8.tremolo.speed_steps", 3.0}}) == "FX 8 Tremolo, Speed = 3 steps");
     CHECK(linesOf({{"effect.8.tremolo.speed_steps", 1.5}}) ==
           juce::String::fromUTF8("FX 8 Tremolo, Speed = 1½ steps"));
     CHECK(linesOf({{"effect.8.tremolo.speed_hz", 6.5}}) == "FX 8 Tremolo, Speed = 6.5 Hz");
     CHECK(linesOf({{"master.effect.3.tremolo.stereo", 80.0}}) == "Master 3 Tremolo, Stereo = 80%");
+    CHECK(linesOf({{"effect.1.crusher.bits", 1.0}}) == "FX 1 Crusher, Bits = 1");
+    CHECK(linesOf({{"effect.1.crusher.rate_hz", 11000.0}}) == "FX 1 Crusher, Rate = 11 kHz");
+    CHECK(linesOf({{"effect.1.crusher.jitter", 40.0}}) == "FX 1 Crusher, Jitter = 40%");
+    CHECK(linesOf({{"effect.1.crusher.clean_bass", 123.0}}) == "FX 1 Crusher, Clean bass = 123 Hz");
+    CHECK(linesOf({{"effect.1.crusher.clean_bass", 0.0}}) == "FX 1 Crusher, Clean bass = Off");
+    CHECK(shortTextOf({{"effect.1.crusher.clean_bass", 123.0}}) == "Bass");
+    CHECK(linesOf({{"master.effect.4.crusher.volume", 3.5}}) == "Master 4 Crusher, Volume = +3.5 dB");
     CHECK(linesOf({{"effect.8.fuzz.fuzz", 75.0}}) == "FX 8 Fuzz, Fuzz = 75%");
 
     // A song of a newer version can have these. They are kept, so they are shown.
@@ -147,6 +162,17 @@ TEST_CASE("a note gives the Gain of a filter in decibels")
     Song song;
     song.effects[2] = TrackFilter{};
     CHECK(inOneLine(textOf({{"effect.3.filter.gain", 8.0}}, song).front()) == "FX 3 Filter, Gain: +8.0 dB");
+}
+
+TEST_CASE("a note says whether it switches the 24 dB of a filter on or off")
+{
+    Song song;
+    song.effects[2] = TrackFilter{};
+    const auto lineOf = [&](const std::string& word) {
+        return inOneLine(textOf({{"effect.3.filter.slope", word}}, song).front());
+    };
+    CHECK(lineOf("24") == "FX 3 Filter, 24 dB: On");
+    CHECK(lineOf("12") == "FX 3 Filter, 24 dB: Off");
 }
 
 TEST_CASE("a note says when the effect that it changes is not on Master, whatever stands in the rack")
@@ -372,6 +398,27 @@ TEST_CASE("a note says the same of the two Speeds of a pumper")
           juce::StringArray{inSteps + " (only with Sync on)", inHertz, "FX 3 Pumper, Speed sync: Off"});
 }
 
+TEST_CASE("a note gives Wobble and Follow with a sign and Shape as a word, and says which Speed of a filter counts")
+{
+    const ControlChanges all{{"effect.3.filter.wobble", -40.0},     {"effect.3.filter.shape", std::string{"random"}},
+                             {"effect.3.filter.speed_steps", 64.0}, {"effect.3.filter.speed_hz", 0.25},
+                             {"effect.3.filter.follow", 60.0},      {"effect.3.filter.sidechain", 7.0}};
+    const auto lines = [&all](bool isSynced) {
+        Song song;
+        song.effects[2] = TrackFilter{.sync = isSynced};
+        juce::StringArray found;
+        for (const auto& change : textOf(all, song))
+            found.add(inOneLine(change));
+        return found;
+    };
+    const auto wobble = "FX 3 Filter, Wobble: " + juce::String::charToString(0x2212) + "40%";
+    const juce::String shape{"FX 3 Filter, Shape: Random"};
+    const juce::String inSteps{"FX 3 Filter, Speed: 64 steps"}, inHertz{"FX 3 Filter, Speed: 0.25 Hz"};
+    const juce::String follow{"FX 3 Filter, Follow: +60%"}, side{"FX 3 Filter, Sidechain: Track 7"};
+    CHECK(lines(true) == juce::StringArray{wobble, shape, inSteps, inHertz + " (only with Sync off)", follow, side});
+    CHECK(lines(false) == juce::StringArray{wobble, shape, inSteps + " (only with Sync on)", inHertz, follow, side});
+}
+
 TEST_CASE("a note says the same of the two Speeds of a tremolo, also on Master")
 {
     const ControlChanges both{{"effect.3.tremolo.speed_steps", 3.0}, {"effect.3.tremolo.speed_hz", 6.5}};
@@ -480,7 +527,16 @@ TEST_CASE("in a slot of the grid, an automation note has one word or a number")
     CHECK(shortTextOf({{"group.2.mute", std::string("on")}}) == "MUTE");
     CHECK(shortTextOf({{"track.6.send_3", 1.0}}) == "FX 3");
     CHECK(shortTextOf({{"effect.6.filter.resonance", 1.0}}) == "Reso");
+    CHECK(shortTextOf({{"effect.6.filter.slope", std::string("24")}}) == "24 dB");
+    CHECK(shortTextOf({{"effect.6.filter.wobble", 1.0}}) == "Wobble");
+    CHECK(shortTextOf({{"effect.6.filter.follow", 1.0}}) == "Follow");
+    CHECK(shortTextOf({{"effect.6.filter.sidechain", 3.0}}) == "Side");
+    CHECK(shortTextOf({{"effect.6.filter.shape", std::string("ramp")}}) == "Shape");
+    CHECK(shortTextOf({{"effect.6.filter.sync", std::string("off")}}) == "Sync");
     CHECK(shortTextOf({{"effect.6.reverb.low_cut", 100.0}}) == "Lo cut");
+    CHECK(shortTextOf({{"effect.6.reverb.shimmer", 40.0}}) == "Shimmer");
+    CHECK(shortTextOf({{"effect.6.reverb.duck", 60.0}}) == "Duck");
+    CHECK(shortTextOf({{"effect.6.reverb.freeze", std::string("on")}}) == "Freeze");
     CHECK(shortTextOf({{"effect.6.compressor.sidechain", 3.0}}) == "Side");
     CHECK(shortTextOf({{"effect.6.eq.band.2.frequency", 100.0}}) == "Freq");
     CHECK(shortTextOf({{"effect.6.eq.band.2.gain", 1.0}}) == "Gain");
@@ -490,8 +546,27 @@ TEST_CASE("in a slot of the grid, an automation note has one word or a number")
     CHECK(shortTextOf({{"effect.6.delay.ping_pong", std::string("on")}}) == "Ping");
     CHECK(shortTextOf({{"effect.6.delay.duck", 50.0}}) == "Duck");
     CHECK(shortTextOf({{"effect.6.pumper.sync", std::string("off")}}) == "Sync");
+    CHECK(shortTextOf({{"effect.6.crusher.clean_bass", 120.0}}) == "Bass");
     CHECK(shortTextOf({{"master.effect.4.maximizer.loudness", 6.0}}) == "Loud");
+    CHECK(shortTextOf({{"effect.6.amp.sweet_spot", 900.0}}) == "Sweet");
     CHECK(shortTextOf({{"effect.6.chorus.volume", 1.0}}) == "?");
     CHECK(shortTextOf({{"nobody knows", 1.0}}) == "?");
     CHECK(shortTextOf({{"instrument.6.cutoff", 1.0}, {"track.6.volume", 1.0}, {"master.volume", 1.0}}) == "3");
+}
+
+TEST_CASE("a note says when a setting of a crusher changes nothing at 48 kHz or at 16 bits")
+{
+    Song song;
+    song.effects[0] = Crusher{.bits = CrusherBits{16}, .rate = CrusherRate{48000}};
+    const auto lineOf = [&song](const ControlChanges& changes) { return inOneLine(textOf(changes, song).front()); };
+    CHECK(lineOf({{"effect.1.crusher.jitter", 40.0}}) == "FX 1 Crusher, Jitter: 40% (only below 48 kHz)");
+    CHECK(lineOf({{"effect.1.crusher.tone", 50.0}}) == "FX 1 Crusher, Tone: 50% (not at 16 bits and 48 kHz)");
+    CHECK(lineOf({{"effect.1.crusher.clean_bass", 120.0}}) ==
+          "FX 1 Crusher, Clean bass: 120 Hz (not at 16 bits and 48 kHz)");
+    song.effects[0] = Crusher{.bits = CrusherBits{8}, .rate = CrusherRate{48000}};
+    CHECK(lineOf({{"effect.1.crusher.jitter", 40.0}}) == "FX 1 Crusher, Jitter: 40% (only below 48 kHz)");
+    CHECK(lineOf({{"effect.1.crusher.tone", 50.0}}) == "FX 1 Crusher, Tone: 50%");
+    CHECK(lineOf({{"effect.1.crusher.clean_bass", 120.0}}) == "FX 1 Crusher, Clean bass: 120 Hz");
+    song.effects[0] = Crusher{};
+    CHECK(lineOf({{"effect.1.crusher.jitter", 40.0}}) == "FX 1 Crusher, Jitter: 40%");
 }

@@ -397,6 +397,7 @@ TEST_CASE("a track that goes through an amp sounds other in the exported file, a
     rig.set("FX 2 Amp Gain", 90);
     rig.set("FX 2 Amp Bass", 70);
     rig.set("FX 2 Amp Mid", 20);
+    rig.set("FX 2 Amp Sweet spot", 20);
     rig.set("FX 2 Amp Treble", 80);
     rig.set("FX 2 Amp Volume", -12);
     rig.press(rig.page(), "Mixer");
@@ -430,6 +431,60 @@ TEST_CASE("a track that goes through a fuzz sounds other in the exported file, a
     rig.press(rig.page(), "Mixer");
     rig.exportTo(rig.wav);
     CHECK(bytesOf(rig.wav) != bytesOf(without.wav));
+
+    Mixed later{savedAndOpened(rig.app.editor.song())};
+    later.exportTo(later.wav);
+    CHECK(bytesOf(later.wav) == bytesOf(rig.wav));
+}
+
+TEST_CASE("a crusher from the mixer holds the sound in steps in the exported file, also after Save and Open")
+{
+    Song held = oneShortNote();
+    held.instruments.front().controls = {
+        {"waveform", std::string{"sine"}}, {"attack", 1.0}, {"sustain", 100.0}, {"release", 10.0}};
+    slotIn(held, 0, {0, 4}) = Empty{}; // It lasts for the whole pattern of four seconds.
+    Mixed without{held};
+    without.exportTo(without.wav);
+
+    bool isOnMaster = false;
+    SUBCASE("of a track")
+    {
+        Mixed unused{held};
+        REQUIRE(unused.app.workspace.change(setEffect(1, Crusher{})));
+        unused.exportTo(unused.wav); // The effect is there, but no track goes through it.
+        CHECK(bytesOf(unused.wav) == bytesOf(without.wav));
+    }
+    SUBCASE("of Master")
+    {
+        isOnMaster = true;
+    }
+    const juce::String crusher{isOnMaster ? "Master 1 Crusher " : "FX 2 Crusher "};
+    Mixed rig{held};
+    REQUIRE(rig.app.workspace.change(isOnMaster ? setMasterEffect(0, Crusher{}) : setEffect(1, Crusher{})));
+    rig.settle();
+    rig.press(rig.page(), "Mixer");
+    if (!isOnMaster)
+        rig.set("Track 1 send to FX 2", 100);
+    rig.set(crusher + "Bits", 3);
+    rig.set(crusher + "Rate", 0); // 1 kHz.
+    rig.set(crusher + "Tone", 100);
+    rig.press(rig.page(), "Mixer");
+    rig.exportTo(rig.wav);
+
+    // How much of the time the sound stays where it is.
+    const auto shareThatStays = [](const juce::File& file) {
+        const auto wav = readWav(file);
+        const int from = static_cast<int>(wav.sampleRate), count = from; // The second second.
+        REQUIRE(from + count < wav.sound.getNumSamples());
+        const float small = 0.02f * wav.sound.getMagnitude(0, from, count);
+        REQUIRE(small > 0.0005f);
+        int staying = 0;
+        for (int frame = from; frame < from + count; ++frame)
+            staying += std::abs(wav.sound.getSample(0, frame + 1) - wav.sound.getSample(0, frame)) < small ? 1 : 0;
+        return static_cast<double>(staying) / count;
+    };
+    CHECK(shareThatStays(without.wav) < 0.5);
+    CHECK(shareThatStays(rig.wav) > 0.75); // Each jump takes about six samples of 44 or 48.
 
     Mixed later{savedAndOpened(rig.app.editor.song())};
     later.exportTo(later.wav);

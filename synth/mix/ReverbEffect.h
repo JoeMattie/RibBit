@@ -2,6 +2,7 @@
 
 #include "synth/mix/Duck.h"
 #include "synth/mix/HeardEffects.h"
+#include "synth/mix/OctaveUp.h"
 #include "synth/mix/SmoothGain.h"
 #include "synth/mix/StereoBlock.h"
 
@@ -42,6 +43,11 @@ public:
     /// Frames to add to the time of each of the four. They are never less than 0.
     void next(Block& more, int frames);
     void restart();
+    void arrive() { shareOfWhole.arrive(); }
+
+    /// Stands still, at whole frames. Anything in between takes a little of the high tones away, each time.
+    void hold(int fadeFrames);
+    void goOn(int fadeFrames);
 
 private:
     double depth;
@@ -49,6 +55,42 @@ private:
     double turnCosine;
     double sine = 0;
     double cosine = 1;
+    bool stands = false;
+    SmoothGain shareOfWhole; ///< Of the way to the nearest whole frame.
+};
+
+/// Turns pairs of the sixteen echoes into each other and back, by a little and very slowly. A held reverb would repeat
+/// the same beat again and again without it. A turn takes no energy away and adds none, so the sound stays as loud and
+/// as bright for as long as anybody holds it.
+class SlowTurns {
+public:
+    explicit SlowTurns(double sampleRate);
+
+    void begin() { depth.moveTo(1, fadeFrames); }
+    void end() { depth.moveTo(0, fadeFrames); }
+    void restart();
+
+    /// Whether all angles are back at 0, so that nothing turns.
+    bool isOff() const;
+    void turn(Sixteen& sounds);
+
+private:
+    /// One angle for half of the pairs. The sine and the cosine move evenly between two moments that are close.
+    struct Angle {
+        double sway = 0; ///< Where it is in its slow round, in radians.
+        double swayPerStretch = 0;
+        double radians = 0;
+        float sine = 0;
+        float cosine = 1;
+        float sineStep = 0;
+        float cosineStep = 0;
+    };
+    void setOut();
+
+    int fadeFrames;
+    std::array<Angle, 2> angles;
+    SmoothGain depth;
+    int framesLeft = 0;
 };
 
 /// Lines of sound that are read at sixteen places. Place `n` reads line `n % lineCount`.
@@ -129,7 +171,10 @@ private:
 
     double gapOf(const HeardReverb& reverb, double stepFrames) const;
     void set(const HeardReverb& reverb, double newGap);
+    void hold();
+    void letGo();
     void arrive();
+    bool isClosed() const { return gate.isStill() && gate.now() == 0; }
     int framesAtOnce();
     void render(StereoBlock out, StereoBlock in, std::span<const float> played, float* loudest);
     void forgetSound();
@@ -137,12 +182,17 @@ private:
 
     double sampleRate;
     int fadeFrames;
+    int gateFrames;
     HeardReverb settings = asHeard(Reverb{});
     double gap = 0; ///< In seconds.
+    bool isHeld = false;
+    bool keepsSoundOut = false; ///< Something plays, but the gate is shut and nothing rings.
 
     ReadLines entrance; ///< The left and the right side.
     ReadLines rounds;   ///< One line for each echo that goes round.
     Sway sway;
+    SlowTurns turns;
+    OctaveUp octave;
     std::array<Cut, 2> cuts;
     Sixteen dampened{};
     int quietFrames = 0;    ///< Since the last sample that can be heard.
@@ -153,6 +203,7 @@ private:
     SmoothGain lowShare;
     SmoothGain highShare;
     SmoothGain loudness; ///< Of what comes in, so that a long reverb is as loud as a short one.
+    SmoothGain gate;     ///< For what comes in. It is shut while the reverb is held.
     SmoothGain volume;
     Duck duck;
 };

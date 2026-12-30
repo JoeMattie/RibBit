@@ -6,6 +6,7 @@
 #include "EffectPresetList.h"
 #include "EffectShelf.h"
 #include "GaugeNeedles.h"
+#include "HeardCutoffs.h"
 #include "HeardSquash.h"
 #include "HitsForTheEye.h"
 #include "LargeView.h"
@@ -109,7 +110,7 @@ private:
     void move(const juce::Component& slider, const ControlName&, const ControlValue&);
     void putInto(int place, const Effect&);
     void putIntoColumn(int place, const Effect&);
-    void send(int place, const EffectGoal&);
+    void chooseWay(int place, const std::optional<EffectGoal>&); // Empty for Insert.
     std::optional<mixer::EffectDrag::Grip> gripOf(const juce::MouseEvent& press);
     std::optional<int> placeAt(juce::Point<float> onScreen);
     std::optional<mixer::DraggedEffect> pickUp(int place);
@@ -125,6 +126,10 @@ private:
     void showEffect(int place);
     void press(const ControlName&, const ControlValue&);
     void press(int place, const mixer::EffectButton&);
+    void pressFreeze(int place, bool isOn);
+    void followFreezes();
+    bool isFrozen(int place) const;
+    Effect shownAt(int place) const;
     void beginOrGoOn(const juce::Component& slider);
     void showWhatIsInNote();
     void grab();
@@ -136,7 +141,7 @@ private:
     void heardControlsMoved() override;
     void otherSongInView() override { motion.changeSongs(); }
     void showSong();
-    void showEffects(const Song&);
+    void showEffects();
     void showOnShelf(mixer::EffectShelf::ChangedBy);
     void moveWithSound();
     void followSquash(LiveEngine::Clock::time_point now);
@@ -150,6 +155,7 @@ private:
     void followHits(LiveEngine::Clock::time_point now);
     void followEchoes(LiveEngine::Clock::time_point now);
     void followRounds(LiveEngine::Clock::time_point now);
+    void followCutoffs(LiveEngine::Clock::time_point now);
     mixer::ViewOfPumper viewOfPumpers() const;
     void changeViewOfPumpers();
     bool isPlayingNow(LiveEngine::Clock::time_point now) const; // As the ears have it.
@@ -235,6 +241,7 @@ private:
     std::array<mixer::NeonLight, allEffectPlaceCount> neons;
     // Of the pumpers. They would take much of a small stack.
     std::vector<mixer::HeardRound> rounds = std::vector<mixer::HeardRound>(allEffectPlaceCount);
+    mixer::HeardCutoffs cutoffs;
     juce::TimedCallback meterPace{[this] { moveWithSound(); }};
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(MixerPanel)
