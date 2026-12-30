@@ -266,22 +266,39 @@ TEST_CASE("an armed note can switch Clean bass of a crusher off")
     rig.checkSettingsStay();
 }
 
-TEST_CASE("Mix and Sidechain in the large view of a compressor go into an armed note, too")
+TEST_CASE("Mix, Sidechain, Bass cut and Auto Gain in the large view of a compressor go into an armed note, too")
 {
     ArmedMixer rig{Compressor{.mix = CompressorMix{60}, .sidechain = CompressorSidechain{4}}};
     find<juce::Button>(*rig.panel, "Edit FX 1").onClick();
     auto& mix = find<mixer::SliderBox>(rig.board(), "Mix");
     auto& sidechain = find<mixer::SliderBox>(rig.board(), "Sidechain");
+    auto& bassCut = find<mixer::SliderBox>(rig.board(), "Bass cut");
+    auto& autoGain = find<mixer::RackButton>(rig.board(), "Auto Gain");
     FaderMouse{mix}.turnWheel(-1);
     FaderMouse{sidechain}.drag(300);
+    FaderMouse{bassCut}.drag(-300);
+    autoGain.onClick();
     rig.deliverChanges();
     CHECK(rig.changes() ==
-          ControlChanges{{"effect.1.compressor.mix", 59.0}, {"effect.1.compressor.sidechain", 0.0}});
-    CHECK((mix.amount() == 59 && sidechain.amount() == 0));
-    CHECK((mix.isInNote() && sidechain.isInNote()));
+          ControlChanges{{"effect.1.compressor.mix", 59.0},
+                         {"effect.1.compressor.sidechain", 0.0},
+                         {"effect.1.compressor.bass_cut", 500.0},
+                         {"effect.1.compressor.auto_gain", std::string{"on"}}});
+    CHECK((mix.amount() == 59 && sidechain.amount() == 0 && bassCut.amount() > 0 && autoGain.getToggleState()));
+    CHECK((mix.isInNote() && sidechain.isInNote() && bassCut.isInNote() && autoGain.isInNote()));
     CHECK(find<mixer::SliderBox>(*rig.panel, "FX 1 Compressor Sidechain").amount() == 0);
+    CHECK(find<mixer::SliderBox>(*rig.panel, "FX 1 Compressor Bass cut").amount() == bassCut.amount());
+    CHECK(find<mixer::RackButton>(*rig.panel, "FX 1 Compressor Auto Gain").getToggleState());
+    CHECK(find<mixer::RackButton>(*rig.panel, "FX 1 Compressor Auto Gain").isInNote());
     rig.checkSettingsStay();
 
+    rig.app.workspace.undo();
+    rig.deliverChanges();
+    CHECK_FALSE(autoGain.getToggleState());
+    CHECK_FALSE(autoGain.isInNote());
+    rig.app.workspace.undo();
+    rig.deliverChanges();
+    CHECK(bassCut.amount() == 0);
     rig.app.workspace.undo();
     rig.deliverChanges();
     CHECK(rig.changes() == ControlChanges{{"effect.1.compressor.mix", 59.0}});

@@ -525,6 +525,8 @@ void MixerPanel::openLargeView(int place)
         view = kind->makeLargeView(context);
         for (const auto& each : view->boxes())
             connectSetting(place, each);
+        for (const auto& each : view->buttons())
+            connectButton(place, each);
         connect(*view, place);
     }
     if (board.hasFocusAtPlaces())
@@ -1440,8 +1442,10 @@ void MixerPanel::showWhatIsInNote()
     };
     if (std::ranges::any_of(heldAtPoint, goesElsewhere))
         pointsInHand->forgetInput();
-    if (open)
+    if (open) {
+        showButtons(open->place, open->view.buttons());
         open->view.showWhatIsInNote();
+    }
 }
 
 void MixerPanel::resized()

@@ -1109,6 +1109,51 @@ TEST_CASE("pictures of a bass that ducks with each kick, on the pedal and in the
     keepSizes("sidechain-large");
 }
 
+TEST_CASE("pictures of Shark Bite (Compressor) with Bass cut and Auto Gain off and on, pedal and large view")
+{
+    AppLook look;
+    test::Rig rig;
+    PageView page{rig.model};
+    REQUIRE(rig.app.workspace.openSong(songForLargeViews()).ok());
+    const auto setup = [&](bool autoGainOn) {
+        const Compressor comp{.threshold = CompressorThreshold{-24},
+                              .ratio = CompressorRatio{8},
+                              .mix = CompressorMix{60},
+                              .sidechain = CompressorSidechain{1},
+                              .bassCut = CompressorBassCut{120},
+                              .autoGain = autoGainOn};
+        for (const auto& command : {setEffect(2, NoEffect{}), setEffect(3, comp)})
+            REQUIRE(rig.app.workspace.change(command));
+        rig.deliverChanges();
+    };
+    setup(false);
+    buttonWithText(page, "Mixer").onClick();
+    test::find<juce::Button>(page, "Show FX 4 Shark Bite (Compressor)").onClick();
+    test::letTimeGoBy(300);
+    const auto keepSizes = [&](const juce::String& name) {
+        for (const auto& size : {juce::Point{960, 600}, juce::Point{1280, 800}}) {
+            page.setSize(size.x, size.y);
+            keepToLookAt(page, name + "-" + juce::String(size.x) + "x" + juce::String(size.y));
+        }
+    };
+    keepToLookAt(test::find<mixer::EffectCard>(page, "FX 4"), "shark-bite-pedal-auto-off", 4.0f);
+    keepSizes("shark-bite-pedal-auto-off");
+    setup(true);
+    keepToLookAt(test::find<mixer::EffectCard>(page, "FX 4"), "shark-bite-pedal-auto-on", 4.0f);
+    keepSizes("shark-bite-pedal-auto-on");
+
+    test::find<juce::Button>(page, "Edit FX 4").onClick();
+    rig.app.workspace.togglePlay();
+    for (int step = 0; step < 44; ++step) {
+        rig.run(test::Rig::framesPerStep);
+        if (step % 4 == 3)
+            test::letTimeGoBy(60);
+    }
+    keepSizes("shark-bite-large-auto-on");
+    setup(false);
+    keepSizes("shark-bite-large-auto-off");
+}
+
 TEST_CASE("pictures of the large views of a compressor and of a filter while a song plays")
 {
     for (const auto& [kind, place, bothNames] : {std::tuple{"compressor", "FX 4", "Shark Bite (Compressor)"},

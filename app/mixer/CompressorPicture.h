@@ -14,7 +14,8 @@ public:
     explicit CompressorPicture(const SquashHistory&); // Which has to outlive it.
 
     ThresholdLine& threshold() { return line; }
-    std::vector<BoxOfSetting> boxes(); // Every slider in it.
+    std::vector<BoxOfSetting> boxes();      // Every slider in it.
+    std::vector<ButtonOfSetting> buttons(); // Every button in it.
 
     void show(const Compressor&);
     void soundMoved(); // The history has something new.
@@ -39,7 +40,8 @@ private:
 
     const SquashHistory& history;
     ThresholdLine line;
-    const std::unique_ptr<SliderBox> mix, sidechain;
+    const std::unique_ptr<SliderBox> mix, sidechain, bassCut, gain;
+    const std::unique_ptr<RackButton> autoGain;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(CompressorPicture)
 };
