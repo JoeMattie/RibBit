@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/model/Values.h"
 #include "core/support/Bounded.h"
 
 #include <array>
@@ -104,6 +105,7 @@ struct Eq {
         {.type = EqBand::Type::highShelf, .frequency = EqFrequency{10000}, .q = EqQ{7}},
     }};
     bool isOn = true;
+    EffectMix mix{100};
 
     friend bool operator==(const Eq&, const Eq&) = default;
 };

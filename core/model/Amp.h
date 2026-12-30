@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/model/Values.h"
 #include "core/support/Bounded.h"
 
 namespace iconsequence {
@@ -43,6 +44,7 @@ struct Amp {
     AmpSweetSpot sweetSpot{525};
     Model model = Model::britishCrunch;
     bool isOn = true;
+    EffectMix mix{100};
 
     friend bool operator==(const Amp&, const Amp&) = default;
 };

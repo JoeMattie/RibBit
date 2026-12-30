@@ -2,6 +2,7 @@
 
 #include "core/model/Sidechain.h"
 #include "core/model/StepLength.h"
+#include "core/model/Values.h"
 #include "core/support/Bounded.h"
 
 #include <optional>
@@ -52,6 +53,7 @@ struct Pumper {
     Sidechain sidechain{0};
     std::optional<PumperBass> bassOnly{}; ///< Empty when it is off.
     bool isOn = true;
+    EffectMix mix{100};
 
     friend bool operator==(const Pumper&, const Pumper&) = default;
 };

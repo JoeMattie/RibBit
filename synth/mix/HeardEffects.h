@@ -67,6 +67,7 @@ struct HeardFilter {
     HeardValue follow; ///< In percent.
     Sidechain sidechain{0}; ///< As in TrackFilter.
     bool isOn = true;
+    HeardValue mix{100};
 
     friend bool operator==(const HeardFilter&, const HeardFilter&) = default;
 };
@@ -96,6 +97,7 @@ struct EqBandSolo {
 struct HeardEq {
     std::array<HeardEqBand, Eq::bandCount> bands;
     bool isOn = true;
+    HeardValue mix{100};
     std::optional<std::uint8_t> soloBand{}; ///< Live only: hear only this band's part of the sound, before its Gain.
 
     friend bool operator==(const HeardEq&, const HeardEq&) = default;
@@ -121,6 +123,7 @@ struct HeardTubeDrive {
     HeardValue tone;
     HeardValue volume; ///< In decibels.
     bool isOn = true;
+    HeardValue mix{100};
 
     friend bool operator==(const HeardTubeDrive&, const HeardTubeDrive&) = default;
 };
@@ -138,6 +141,7 @@ struct HeardPumper {
     Sidechain sidechain{0}; ///< As in Pumper.
     HeardValue bassOnly{0}; ///< In hertz. 0 is off.
     bool isOn = true;
+    HeardValue mix{100};
 
     friend bool operator==(const HeardPumper&, const HeardPumper&) = default;
 };
@@ -151,6 +155,7 @@ struct HeardAmp {
     HeardValue sweetSpot; ///< In hertz.
     Amp::Model model = Amp::Model::britishCrunch;
     bool isOn = true;
+    HeardValue mix{100};
 
     friend bool operator==(const HeardAmp&, const HeardAmp&) = default;
 };
@@ -161,6 +166,7 @@ struct HeardFuzz {
     HeardValue tone;
     HeardValue volume; ///< In decibels.
     bool isOn = true;
+    HeardValue mix{100};
 
     friend bool operator==(const HeardFuzz&, const HeardFuzz&) = default;
 };
@@ -173,6 +179,7 @@ struct HeardCrusher {
     HeardValue cleanBass{0}; ///< In hertz. 0 is off.
     HeardValue volume; ///< In decibels.
     bool isOn = true;
+    HeardValue mix{100};
 
     friend bool operator==(const HeardCrusher&, const HeardCrusher&) = default;
 };
@@ -194,6 +201,7 @@ struct HeardGate {
     HeardValue range{GateRange::highest}; ///< In decibels. The highest is Full.
     Sidechain sidechain{0};               ///< As in Gate.
     bool isOn = true;
+    HeardValue mix{100};
 
     friend bool operator==(const HeardGate&, const HeardGate&) = default;
 };
@@ -206,6 +214,7 @@ struct HeardTremolo {
     HeardValue shape;
     HeardValue stereo;
     bool isOn = true;
+    HeardValue mix{100};
 
     friend bool operator==(const HeardTremolo&, const HeardTremolo&) = default;
 };
@@ -234,7 +243,22 @@ inline bool makesEchoes(const HeardEffect& effect)
 /// Whether it works at a higher rate, which brings its sound HigherRate::framesLate later.
 inline bool goesHigher(const HeardEffect& effect)
 {
-    return std::holds_alternative<HeardTubeDrive>(effect) || std::holds_alternative<HeardFuzz>(effect);
+    return std::holds_alternative<HeardTubeDrive>(effect) || std::holds_alternative<HeardFuzz>(effect)
+        || std::holds_alternative<HeardAmp>(effect);
+}
+
+/// The row Mix of a strip or Master effect, in percent. 100 for Compressor (which applies HeardCompressor::mix itself),
+/// Delay, Reverb, Maximizer and empty places.
+inline HeardValue stripMixOf(const HeardEffect& effect)
+{
+    return std::visit(
+        []<typename Kind>(const Kind& kind) -> HeardValue {
+            if constexpr (requires { kind.mix; } && !std::is_same_v<Kind, HeardCompressor>)
+                return withinRange<EffectMix>(kind.mix);
+            else
+                return HeardValue{100};
+        },
+        effect);
 }
 
 /// Whether it is a delay or a reverb that anything new is heard of: it is on, and its Volume is not 0.

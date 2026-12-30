@@ -140,6 +140,10 @@ void exchangeEffects(Song& song, const Exchange& exchange)
     if (!exchange.isInsideTracks()) {
         forgetGoalsOf(song, one);
         forgetGoalsOf(song, other);
+        for (const int place : {one, other})
+            if (rackOf(place) == Rack::tracks)
+                if (EffectMix* mix = stripMixOf(effectAt(song, place)))
+                    *mix = EffectMix{EffectMix::highest};
         return;
     }
     exchangeGoals(song, exchange);

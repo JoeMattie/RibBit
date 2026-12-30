@@ -108,6 +108,7 @@ public:
     /// wants to know.
     struct Stretch {
         std::array<Lanes, mostFrames> sounds{};
+        std::array<Lanes, mostFrames> inside{}; ///< As in TracksInLanes.
         std::array<Lanes, mostFrames> amounts{};
         Lanes* loudest = nullptr;
     };
@@ -169,6 +170,7 @@ private:
         const AmpRates& rates);
 
     LaneRests rests;
+    HigherRate cleanRate; ///< Matches the higher-rate latency of the dry share when blending.
     std::array<Amplifier, 2> amplifiers{Amplifier(0), Amplifier(1)};
 };
 

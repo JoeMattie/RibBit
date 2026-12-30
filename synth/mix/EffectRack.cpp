@@ -137,8 +137,13 @@ TrackBlocks onFirstTrack(StereoBlock sound)
 
 std::array<HeardValue, trackCount> allOfFirstTrack()
 {
+    return firstTrackAmount({1});
+}
+
+std::array<HeardValue, trackCount> firstTrackAmount(HeardValue amount)
+{
     Amounts amounts;
-    amounts.front() = {1};
+    amounts.front() = amount;
     return amounts;
 }
 
@@ -186,9 +191,15 @@ void EffectRack::filter(const TrackBlocks& tracks,
         Passage& passage = places[number].passage;
         const bool goesPast = changesCopies(wanted, number); // Then addTo() has the pictures of this place.
         const HeardEffect& effect = goesPast ? nothing : wanted.effects[number];
+        const HeardValue mix = stripMixOf(effect);
         Amounts amounts;
-        for (std::size_t track = 0; track < amounts.size(); ++track)
+        for (std::size_t track = 0; track < amounts.size(); ++track) {
             amounts[track] = shareOf(wanted.sends[track][number]);
+            if (mix.now != 100.0f) {
+                amounts[track].now *= mix.now / 100.0f;
+                amounts[track].slides = amounts[track].slides || mix.slides;
+            }
+        }
         passage.follow(effect, amounts, stepFrames);
         if (startsAfresh)
             isQuiet = passage.arriveInSilence(isQuiet);
@@ -550,7 +561,7 @@ void EffectRack::followCopies(
     CopiesOfTracks& copies = place.copies;
     if (isNew)
         copies.passage.follow(NoEffect{}, {}, stepFrames); // What comes from others went past until now.
-    copies.passage.follow(place.effect, allOfFirstTrack(), stepFrames);
+    copies.passage.follow(place.effect, firstTrackAmount(shareOf(stripMixOf(place.effect))), stepFrames);
     const bool startsInSilence = startsAfresh && startInSilence[number];
     if (startsInSilence)
         place.entrance.arrive();

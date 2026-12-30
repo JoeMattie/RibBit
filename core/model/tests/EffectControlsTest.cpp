@@ -333,3 +333,47 @@ TEST_CASE(
         CHECK((control.slides != SlideBy::octaves || control.lowest > 0 || control.lowestActive > 0));
     }
 }
+
+TEST_CASE("row Mix exists for all strip and Master effects except Delay, Reverb and Maximizer, and presets keep it")
+{
+    CHECK(effectMixVersion == 31);
+    for (const std::string_view kind :
+        {"filter", "eq", "tube_drive", "pumper", "gate", "tremolo", "amp", "fuzz", "crusher"}) {
+        CAPTURE(kind);
+        const auto index = findEffectControl(kind, "mix");
+        REQUIRE(index.has_value());
+        const EffectControl& control = effectControls()[*index];
+        CHECK(control.lowest == 0);
+        CHECK(control.highest == 100);
+        CHECK(control.slides == SlideBy::even);
+        CHECK(control.songVersion == effectMixVersion);
+    }
+    CHECK_FALSE(findEffectControl("delay", "mix").has_value());
+    CHECK_FALSE(findEffectControl("reverb", "mix").has_value());
+    CHECK_FALSE(findEffectControl("maximizer", "mix").has_value());
+    REQUIRE(findEffectControl("compressor", "mix").has_value());
+
+    CHECK_FALSE(hasRowMix(NoEffect{}));
+    CHECK_FALSE(hasRowMix(Delay{}));
+    CHECK_FALSE(hasRowMix(Reverb{}));
+    CHECK_FALSE(hasRowMix(Maximizer{}));
+    CHECK(hasRowMix(Compressor{}));
+    CHECK(rowMixOf(Compressor{.mix = CompressorMix{45}}) == 45);
+    CHECK(rowMixOf(Delay{}) == std::nullopt);
+    CHECK(rowMixOf(Reverb{}) == std::nullopt);
+    CHECK(rowMixOf(Maximizer{}) == std::nullopt);
+
+    const std::array<Effect, 9> mixable{TrackFilter{.mix = EffectMix{40}}, Eq{.mix = EffectMix{40}},
+        TubeDrive{.mix = EffectMix{40}}, Pumper{.mix = EffectMix{40}}, Gate{.mix = EffectMix{40}},
+        Tremolo{.mix = EffectMix{40}}, Amp{.mix = EffectMix{40}}, Fuzz{.mix = EffectMix{40}},
+        Crusher{.mix = EffectMix{40}}};
+    for (const Effect& effect : mixable) {
+        CAPTURE(effect.index());
+        CHECK(hasRowMix(effect));
+        CHECK(rowMixOf(effect) == 40);
+        const Effect preset = settingsOfPreset(effect);
+        CHECK(rowMixOf(preset) == 100);
+    }
+    // Compressor presets still own Compressor::mix.
+    CHECK(rowMixOf(settingsOfPreset(Compressor{.mix = CompressorMix{45}})) == 45);
+}

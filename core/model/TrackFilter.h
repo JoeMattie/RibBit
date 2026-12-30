@@ -59,6 +59,7 @@ struct TrackFilter {
     Follow follow{0};       ///< The louder the sound, the further the cutoff goes. It adds up with Wobble.
     Sidechain sidechain{0}; ///< What Follow listens to. When it is off, that is all that goes in, together.
     bool isOn = true;
+    EffectMix mix{100};
 
     friend bool operator==(const TrackFilter&, const TrackFilter&) = default;
 };
