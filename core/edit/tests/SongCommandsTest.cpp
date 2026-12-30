@@ -1029,7 +1029,7 @@ TEST_CASE("a preset brings Box and Mic to an amp while keeping Mix and On, with 
         .model = Amp::Model::britishCrunch,
         .isOn = false,
         .mix = EffectMix{65},
-        .box = Amp::Box::small,
+        .box = Amp::Box::smallBox,
         .mic = Amp::Mic::nearRim};
     const Amp ofPreset{.gain = AmpGain{75},
         .model = Amp::Model::metal,

@@ -89,7 +89,7 @@ struct AmpRates {
     const OfModel& of(Amp::Model model) const { return models[static_cast<std::size_t>(model)]; }
     const Loudspeaker::Filters& of(Amp::Box box) const
     {
-        return boxes[static_cast<std::size_t>(box) - static_cast<std::size_t>(Amp::Box::small)];
+        return boxes[static_cast<std::size_t>(box) - static_cast<std::size_t>(Amp::Box::smallBox)];
     }
     const Loudspeaker::MicFilters& of(Amp::Mic mic) const
     {

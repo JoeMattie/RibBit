@@ -873,7 +873,7 @@ TEST_CASE("Grand Touring (Amp) Box and Mic match identically between live playba
     song.trackGroups[0].effects[0] = Amp{.gain = AmpGain{60},
         .model = Amp::Model::americanTweed,
         .mix = EffectMix{55},
-        .box = Amp::Box::small,
+        .box = Amp::Box::smallBox,
         .mic = Amp::Mic::farRim};
     song.masterEffects[0] = Amp{.gain = AmpGain{45},
         .model = Amp::Model::acoustic,

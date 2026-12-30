@@ -160,7 +160,7 @@ TEST_CASE("a note holds the number itself, as the song file does, and a word for
         CHECK(ampModel.valueIn(changed) == static_cast<int>(model));
     }
     for (const auto& [box, word] : std::vector<std::pair<Amp::Box, std::string>>{
-             {Amp::Box::standard, "standard"}, {Amp::Box::small, "small"}, {Amp::Box::open, "open"},
+             {Amp::Box::standard, "standard"}, {Amp::Box::smallBox, "small"}, {Amp::Box::open, "open"},
              {Amp::Box::wall, "wall"}, {Amp::Box::direct, "direct"}}) {
         CAPTURE(word);
         const auto& ampBox = called("amp", "box");

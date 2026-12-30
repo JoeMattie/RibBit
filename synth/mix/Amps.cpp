@@ -100,7 +100,7 @@ AmpRates::AmpRates(double sampleRate)
                              .treble = step(design.trebleAbove)},
             .speaker = Loudspeaker::filtersFor(design.speaker, sampleRate)};
     }
-    boxes[0] = Loudspeaker::filtersFor(boxDesignOf(Amp::Box::small).speaker, sampleRate);
+    boxes[0] = Loudspeaker::filtersFor(boxDesignOf(Amp::Box::smallBox).speaker, sampleRate);
     boxes[1] = Loudspeaker::filtersFor(boxDesignOf(Amp::Box::open).speaker, sampleRate);
     boxes[2] = Loudspeaker::filtersFor(boxDesignOf(Amp::Box::wall).speaker, sampleRate);
     const Loudspeaker::Part dc = directDcBlocker();
@@ -208,7 +208,7 @@ void Amps::Amplifier::letThrough(
     case Amp::Box::standard:
         speaker.letThrough(through, rates.of(voicing.model).speaker);
         break;
-    case Amp::Box::small:
+    case Amp::Box::smallBox:
     case Amp::Box::open:
     case Amp::Box::wall:
         speaker.letThrough(through, rates.of(voicing.box));

@@ -352,7 +352,7 @@ TEST_CASE("row Mix works with automation notes and A/B two-song swap and copy")
     REQUIRE(rig.workspace.change(setEffectAt(ampPlace,
         Amp{.gain = AmpGain{70},
             .model = Amp::Model::metal,
-            .box = Amp::Box::small,
+            .box = Amp::Box::smallBox,
             .mic = Amp::Mic::farCenter})));
     REQUIRE(rig.workspace.change(setEffectAt(fuzzPlace,
         Fuzz{.drive = FuzzDrive{75},

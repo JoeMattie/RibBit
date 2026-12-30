@@ -819,7 +819,7 @@ Amp SongReader::readAmp(const std::string& part, JsonValue source)
                 Model::americanClean, Model::americanTweed, Model::britishChime},
             amp.model);
     if (fields.has("box"))
-        amp.box = readChoice(fields, "box", {Box::standard, Box::small, Box::open, Box::wall, Box::direct}, amp.box);
+        amp.box = readChoice(fields, "box", {Box::standard, Box::smallBox, Box::open, Box::wall, Box::direct}, amp.box);
     if (fields.has("mic"))
         amp.mic = readChoice(
             fields, "mic", {Mic::nearCenter, Mic::nearRim, Mic::farCenter, Mic::farRim}, amp.mic);

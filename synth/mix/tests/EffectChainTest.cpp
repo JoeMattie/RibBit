@@ -1286,7 +1286,7 @@ TEST_CASE("row Mix blends 0% dry, 50% matched-latency wet, and 100% full wet wit
     // Amp Box and Mic choices add zero latency, so 50% Mix still equals the exact half-sum of HigherRate-delayed dry
     // and 100% wet across all non-default Boxes and Mics (including Far center and Far rim).
     for (const auto& [box, mic] : std::vector<std::pair<Amp::Box, Amp::Mic>>{
-             {Amp::Box::small, Amp::Mic::nearCenter}, {Amp::Box::open, Amp::Mic::nearRim},
+             {Amp::Box::smallBox, Amp::Mic::nearCenter}, {Amp::Box::open, Amp::Mic::nearRim},
              {Amp::Box::wall, Amp::Mic::farCenter}, {Amp::Box::direct, Amp::Mic::farRim}}) {
         CAPTURE(static_cast<int>(box));
         CAPTURE(static_cast<int>(mic));
