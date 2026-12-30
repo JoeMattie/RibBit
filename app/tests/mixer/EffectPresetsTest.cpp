@@ -841,3 +841,13 @@ TEST_CASE("Final Bell II comes with seven presets including both shift direction
     CHECK(std::get<RingMod>(defaultPreset(RingMod{}, "Shift Up").settings).direction == RingMod::Direction::up);
     CHECK(std::get<RingMod>(defaultPreset(RingMod{}, "Deep Shift Down").settings).direction == RingMod::Direction::down);
 }
+
+TEST_CASE("Astro-Matic presets include a tape null, hollow feedback and a synced sweep")
+{
+    REQUIRE(namesFor(Flanger{}).size() == 7);
+    const auto pedal = [](const char* name) { return std::get<Flanger>(defaultPreset(Flanger{}, name).settings); };
+    CHECK(pedal("Through-Zero Tape").throughZero);
+    CHECK(pedal("Through-Zero Tape").feedback == FlangerFeedback{0});
+    CHECK(pedal("Hollow Metallic").feedback.value() < 0);
+    CHECK(pedal("Slow Sweep").sync);
+}

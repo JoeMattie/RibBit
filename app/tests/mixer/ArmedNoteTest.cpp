@@ -816,3 +816,23 @@ TEST_CASE("Final Bell II keys and sliders write the active units into an armed n
                                           {"effect.1.ring_mod.direction", std::string{"up"}}});
     rig.checkSettingsStay();
 }
+
+TEST_CASE("Astro-Matic keys and sliders write the active units into an armed note")
+{
+    REQUIRE(mixer::kindOf(Flanger{}) != nullptr);
+    ArmedMixer rig{Flanger{}};
+    find(*rig.panel, "FX 1 Flanger Through zero").onClick();
+    rig.deliverChanges();
+    find(*rig.panel, "FX 1 Flanger Speed sync").onClick();
+    rig.deliverChanges();
+    shownOf(rig, 1, "Delay", "Flanger").setValue(25, juce::sendNotificationSync);
+    shownOf(rig, 1, "Speed", "Flanger").setValue(FlangerSteps{8}.place(), juce::sendNotificationSync);
+    shownOf(rig, 1, "Feedback", "Flanger").setValue(-75, juce::sendNotificationSync);
+    rig.deliverChanges();
+    CHECK(rig.changes() == ControlChanges{{"effect.1.flanger.through_zero", std::string{"on"}},
+                                          {"effect.1.flanger.sync", std::string{"on"}},
+                                          {"effect.1.flanger.delay_ms", 2.5},
+                                          {"effect.1.flanger.speed_steps", 8.0},
+                                          {"effect.1.flanger.feedback", -75.0}});
+    rig.checkSettingsStay();
+}

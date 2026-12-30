@@ -200,8 +200,7 @@ TEST_CASE("every setting of an effect that a note can change has words, in the s
             const auto name = place + std::string{control.kind} + "." + std::string{control.setting};
             CAPTURE(name);
             const ControlChanges changes{{name, control.stored(control.highest)}};
-            if (control.kind == "chorus" || control.kind == "tiny_speaker" || control.kind == "stutter"
-                || control.kind == "flanger") {
+            if (control.kind == "chorus" || control.kind == "tiny_speaker" || control.kind == "stutter") {
                 CHECK(linesOf(changes).contains("newer"));
                 continue;
             }
@@ -719,4 +718,18 @@ TEST_CASE("Final Bell II automation names the active frequency and speed modes")
     song.effects[2] = RingMod{.sync = true, .followNotes = true};
     CHECK(line("frequency_hz", 220.0) == "FX 3 Ring mod, Frequency: 220 Hz (only with Follow notes off)");
     CHECK(line("speed_hz", 0.05) == "FX 3 Ring mod, Speed: 0.05 Hz (only with Sync off)");
+}
+
+TEST_CASE("Astro-Matic automation shows delay, keys and both Speed units")
+{
+    Song song;
+    song.effects[2] = Flanger{};
+    const auto line = [&](const std::string& key, const ControlValue& value) {
+        return inOneLine(textOf({{"effect.3.flanger." + key, value}}, song).front());
+    };
+    CHECK(line("through_zero", std::string{"on"}) == "FX 3 Flanger, Through zero: On");
+    CHECK(line("delay_ms", 0.2) == "FX 3 Flanger, Delay: 0.2 ms");
+    CHECK(line("speed_steps", 64.0) == "FX 3 Flanger, Speed: 64 steps (only with Sync on)");
+    song.effects[2] = Flanger{.sync = true};
+    CHECK(line("speed_hz", 0.05) == "FX 3 Flanger, Speed: 0.05 Hz (only with Sync off)");
 }
