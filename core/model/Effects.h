@@ -18,6 +18,7 @@
 #include "core/model/Values.h"
 
 #include <array>
+#include <string_view>
 #include <type_traits>
 #include <variant>
 
@@ -49,9 +50,33 @@ struct NoEffect {
     friend bool operator==(const NoEffect&, const NoEffect&) = default;
 };
 
+using SpeakerPercent = Bounded<struct SpeakerPercentTag, 0, 100>;
+using SpeakerVolume = Bounded<struct SpeakerVolumeTag, -240, 120>; // Tenths of a decibel.
+
+struct TinySpeaker {
+    enum class Speaker { phone, pocketRadio, toy, oldTv, megaphone };
+    Speaker speaker = Speaker::pocketRadio;
+    SpeakerPercent size{50};
+    SpeakerPercent dirt{30};
+    SpeakerPercent battery{100};
+    SpeakerPercent noise{0};
+    SpeakerVolume volume{0};
+    bool isOn = true;
+    EffectMix mix{100};
+
+    friend bool operator==(const TinySpeaker&, const TinySpeaker&) = default;
+};
+
+inline constexpr std::array<std::string_view, 5> speakerNames{"phone", "pocket_radio", "toy", "old_tv", "megaphone"};
+
+constexpr std::string_view nameInFile(TinySpeaker::Speaker speaker)
+{
+    return speakerNames[static_cast<std::size_t>(speaker)];
+}
+
 /// What stands in one place, of the rack or of Master.
 using Effect = std::variant<NoEffect, Delay, Reverb, TrackFilter, Eq, Compressor, TubeDrive, Pumper, Gate, Tremolo, Amp,
-    Fuzz, Crusher, Distortion, RingMod, Chorus, Maximizer>;
+    Fuzz, Crusher, Distortion, RingMod, Chorus, Maximizer, TinySpeaker>;
 using EffectPlaces = std::array<Effect, effectPlaceCount>;
 
 /// An effect that is off keeps its settings and what the tracks send to it. It takes nothing in, so it is heard like an
