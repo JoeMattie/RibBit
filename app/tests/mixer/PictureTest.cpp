@@ -474,7 +474,7 @@ TEST_CASE("pictures of the mixer with an amp in the rack and one on Master")
                     .treble = AmpTreble{60},
                     .sweetSpot = AmpSweetSpot{920}};
     Amp quiet = dirty;
-    quiet.model = Amp::Model::metal;
+    quiet.model = Amp::Model::americanTweed;
     quiet.volume = AmpVolume{-24}; // In half decibels.
     for (const auto& command :
          {setEffect(0, dirty), setEffect(1, Reverb{}), setEffect(2, Amp{.model = Amp::Model::acoustic, .isOn = false}),

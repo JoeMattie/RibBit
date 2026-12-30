@@ -58,10 +58,10 @@ std::shared_ptr<const PedalDesign> grandTouringAmp()
         const int x = 144 + i * fieldWidth;
         const auto slot = static_cast<float>(x + 29);
         // Sweet spot needs extra width so the automation edge stays clear of its letters.
-        const int left = i == 3 ? x - 3 : i == 4 ? x + 4 : x;
-        const int right = i == 2 ? x + fieldWidth - 3 : i == 3 ? x + fieldWidth + 4 : x + fieldWidth;
+        const int left = i == 3 ? x - 4 : i == 4 ? x + 5 : x;
+        const int right = i == 2 ? x + fieldWidth - 4 : i == 3 ? x + fieldWidth + 5 : x + fieldWidth;
         const juce::Rectangle field{left, 0, right - left, 107};
-        const int labelHalf = i == 3 ? 32 : i == 2 || i == 4 ? 24 : 28;
+        const int labelHalf = i == 3 ? 33 : i == 2 || i == 4 ? 23 : 28;
         const int labelLeft = juce::roundToInt(slot) - labelHalf;
         design.sliders.push_back({.field = field,
                                   .lowest = {slot, 65.43f},

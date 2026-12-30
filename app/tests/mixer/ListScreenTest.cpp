@@ -19,6 +19,7 @@ struct ListRig {
         screen.emplace("Model", mixer::SliderBox::Range{0, 2, 0}, textOf,
                        std::make_shared<const mixer::PedalDesign>(std::move(design)));
         screen->onValueChange = [this] { ++changes; };
+        screen->onSetAgain = [this] { ++setAgain; };
         page.setSize(400, 400);
         page.addAndMakeVisible(*screen);
         screen->setBounds(field);
@@ -42,6 +43,7 @@ struct ListRig {
     std::optional<test::FaderMouse> mouse;
     juce::String shown;
     int changes = 0;
+    int setAgain = 0;
 };
 } // namespace
 
@@ -69,6 +71,13 @@ TEST_CASE("a click on the glass opens the list of all names")
     rig.press(ListRig::glass);
     for (const auto* name : {"Loud", "Clean", "Deep"})
         CHECK(rig.lists.has(name));
+    rig.lists.choose("Loud"); // Choosing what is already shown calls onSetAgain.
+    test::letTimeGoBy(50);
+    CHECK(rig.name() == "Loud");
+    CHECK(rig.changes == 0);
+    CHECK(rig.setAgain == 1);
+
+    rig.press(ListRig::glass);
     rig.lists.choose("Deep");
     test::letTimeGoBy(50);
     CHECK(rig.name() == "Deep");

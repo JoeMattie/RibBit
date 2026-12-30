@@ -55,6 +55,10 @@ TEST_CASE("each kind of effect comes with some presets, all different, and the f
         }
     }
     CHECK(mixer::defaultPresetsFor(NoEffect{}).empty());
+    std::set<Amp::Model> ampModels;
+    for (const auto& preset : mixer::defaultPresetsFor(Amp{}))
+        ampModels.insert(std::get<Amp>(preset.settings).model);
+    CHECK(static_cast<int>(ampModels.size()) == Amp::modelCount);
 }
 
 TEST_CASE("the arrows go through all presets in turn, each is one step for Undo, and On stays as it is")

@@ -120,7 +120,9 @@ TEST_CASE("a note holds the number itself, as the song file does, and a word for
     CHECK(called("amp", "sweet_spot").stored(525) == ControlValue(525.0));
     for (const auto& [model, word] : std::vector<std::pair<Amp::Model, std::string>>{
              {Amp::Model::britishCrunch, "british_crunch"}, {Amp::Model::acoustic, "acoustic"},
-             {Amp::Model::metal, "metal"}, {Amp::Model::bass, "bass"}, {Amp::Model::tinyRadio, "tiny_radio"}}) {
+             {Amp::Model::metal, "metal"}, {Amp::Model::bass, "bass"}, {Amp::Model::tinyRadio, "tiny_radio"},
+             {Amp::Model::americanClean, "american_clean"}, {Amp::Model::americanTweed, "american_tweed"},
+             {Amp::Model::britishChime, "british_chime"}}) {
         CAPTURE(word);
         const auto& ampModel = called("amp", "model");
         CHECK(ampModel.slides == SlideBy::jump);

@@ -273,6 +273,7 @@ TEST_CASE("a song whose notes change sends or effects gets the number of that, s
     CHECK(numberOf("effect.8.tube_drive.volume", 12.5) == louderTubeDriveVersion);
     CHECK(numberOf("effect.8.amp.sweet_spot", 525.0) == 29); // Test 68 reads up to 28 and knows no notes for it.
     CHECK(numberOf("effect.8.amp.model", std::string("metal")) == 30); // Test 69 reads up to 29 without model notes.
+    CHECK(numberOf("effect.8.amp.model", std::string("american_tweed")) == 30);
     CHECK(numberOf("effect.8.delay.left", 1.0) == automatedSettingsVersion);
     for (const std::string rack : {"effect.8.", "master.effect.8.", "own_group.effect.4."})
         for (const std::string time : {"delay.left", "delay.right", "pumper.speed_steps", "tremolo.speed_steps"})

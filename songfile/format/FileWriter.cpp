@@ -161,9 +161,19 @@ int versionFor(const Effect& effect)
     if (const auto* tremolo = std::get_if<Tremolo>(&effect))
         return tremolo->steps.isWhole() ? tremoloVersion : partsOfStepVersion;
     if (const auto* amp = std::get_if<Amp>(&effect)) {
-        if (amp->model != Amp{}.model)
+        switch (amp->model) {
+        case Amp::Model::britishCrunch:
+            return amp->sweetSpot == Amp{}.sweetSpot ? ampVersion : sweetSpotVersion;
+        case Amp::Model::acoustic:
+        case Amp::Model::metal:
+        case Amp::Model::bass:
+        case Amp::Model::tinyRadio:
             return ampModelVersion;
-        return amp->sweetSpot == Amp{}.sweetSpot ? ampVersion : sweetSpotVersion;
+        case Amp::Model::americanClean:
+        case Amp::Model::americanTweed:
+        case Amp::Model::britishChime:
+            return moreAmpModelsVersion;
+        }
     }
     if (std::holds_alternative<Fuzz>(effect))
         return fuzzVersion;

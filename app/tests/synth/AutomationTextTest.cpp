@@ -112,6 +112,8 @@ TEST_CASE("the changes of an automation note in words")
     CHECK(linesOf({{"effect.8.amp.treble", 75.0}}) == "FX 8 Amp, Treble = 75%");
     CHECK(linesOf({{"effect.8.amp.sweet_spot", 1230.0}}) == "FX 8 Amp, Sweet spot = 1.23 kHz");
     CHECK(linesOf({{"effect.8.amp.model", std::string("metal")}}) == "FX 8 Amp, Model = Metal");
+    CHECK(linesOf({{"effect.8.amp.model", std::string("american_tweed")}}) == "FX 8 Amp, Model = American tweed");
+    CHECK(linesOf({{"effect.8.amp.model", std::string("british_chime")}}) == "FX 8 Amp, Model = British chime");
     CHECK(linesOf({{"effect.8.amp.model", std::string("tiny_radio")}}) == "FX 8 Amp, Model = Tiny radio");
     CHECK(linesOf({{"effect.8.tremolo.speed_steps", 3.0}}) == "FX 8 Tremolo, Speed = 3 steps");
     CHECK(linesOf({{"effect.8.tremolo.speed_steps", 1.5}}) ==

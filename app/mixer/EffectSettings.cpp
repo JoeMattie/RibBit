@@ -498,21 +498,32 @@ EffectKind tubeDrive()
     return kind;
 }
 
-juce::String ampModelText(int number)
+struct AmpModelEntry {
+    Amp::Model model;
+    const char* name;
+};
+
+// Default first, then clean and vintage amplifiers, then heavy and specialty ones.
+constexpr std::array<AmpModelEntry, Amp::modelCount> ampModelOrder{{
+    {Amp::Model::britishCrunch, "British crunch"},
+    {Amp::Model::acoustic, "Acoustic"},
+    {Amp::Model::americanClean, "American clean"},
+    {Amp::Model::americanTweed, "American tweed"},
+    {Amp::Model::britishChime, "British chime"},
+    {Amp::Model::metal, "Metal"},
+    {Amp::Model::bass, "Bass"},
+    {Amp::Model::tinyRadio, "Tiny radio"},
+}};
+
+int placeOfAmpModel(Amp::Model model)
 {
-    switch (static_cast<Amp::Model>(number)) {
-    case Amp::Model::britishCrunch:
-        return "British crunch";
-    case Amp::Model::acoustic:
-        return "Acoustic";
-    case Amp::Model::metal:
-        return "Metal";
-    case Amp::Model::bass:
-        return "Bass";
-    case Amp::Model::tinyRadio:
-        return "Tiny radio";
-    }
-    return {};
+    const auto found = std::ranges::find(ampModelOrder, model, &AmpModelEntry::model);
+    return found == ampModelOrder.end() ? 0 : static_cast<int>(found - ampModelOrder.begin());
+}
+
+juce::String ampModelText(int place)
+{
+    return place >= 0 && place < Amp::modelCount ? ampModelOrder[static_cast<size_t>(place)].name : "";
 }
 
 EffectKind amp()
@@ -550,8 +561,11 @@ EffectKind amp()
         "Which amplifier it sounds like. Each breaks up in its own way and has a loudspeaker of its own",
         0,
         Amp::modelCount - 1,
-        [](const Effect& effect) { return static_cast<int>(std::get<Amp>(effect).model); },
-        [](Effect& effect, int number) { std::get<Amp>(effect).model = static_cast<Amp::Model>(number); },
+        [](const Effect& effect) { return placeOfAmpModel(std::get<Amp>(effect).model); },
+        [](Effect& effect, int place) {
+            if (place >= 0 && place < Amp::modelCount)
+                std::get<Amp>(effect).model = ampModelOrder[static_cast<size_t>(place)].model;
+        },
         ampModelText};
     kind.pedal = grandTouringAmp;
     return kind;

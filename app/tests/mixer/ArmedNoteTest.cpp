@@ -236,7 +236,10 @@ TEST_CASE("the model of an amp goes into an armed note by arrow or list, and rig
     CHECK_FALSE(screen.isInNote());
 
     // Choosing the model that is already set puts it into the armed note too.
-    window.clickAt(screen, {59.0f, 18.0f}, now += 1000);
+    // Not through HiddenWindow: JUCE closes a list at its next peer mouse event while tests run in the background.
+    FaderMouse mouse{screen};
+    mouse.pressAt({59.0f, 18.0f});
+    mouse.release();
     lists.choose("British crunch");
     test::letTimeGoBy(50);
     rig.deliverChanges();

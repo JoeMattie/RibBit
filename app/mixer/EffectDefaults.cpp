@@ -184,11 +184,11 @@ Presets presetsOf(const Amp& usual)
     // Volume makes up for what the others do, so that most sounds stay about as loud.
     return {
         {"Crunch", "Loud notes get dirty, and quiet ones stay nearly clean", usual},
-        {"Clean", "The sound of the amp, with hardly any dirt", amp(Model::britishCrunch, 10, 50, 50, 60, 0)},
-        {"Melody", "Dirty and full in the middle, to stand in front of the song", amp(Model::britishCrunch, 70, 30, 90, 60, -3)},
         {"Acoustic", "Wide and clear, with a little body and even loudness", amp(Model::acoustic, 50, 50, 50, 55, 0)},
+        {"American clean", "Glassy and scooped, stays clean for long", amp(Model::americanClean, 25, 50, 45, 60, 0)},
+        {"Tweed", "Small and warm, breaks up early and softly", amp(Model::americanTweed, 55, 55, 60, 50, -1)},
+        {"Chime", "Bright and jangling, rough when pushed", amp(Model::britishChime, 50, 45, 55, 70, -1)},
         {"Metal", "Tight low end with a lot of gain", amp(Model::metal, 75, 55, 45, 65, -1)},
-        {"Hollow", "Heavy lows and highs with scooped mids", amp(Model::metal, 85, 80, 15, 80, -1)},
         {"Deep bass", "Deep and round, growls when pushed", amp(Model::bass, 35, 70, 45, 30, -2)},
         {"Tiny radio", "Thin and broken, as from a pocket radio", amp(Model::tinyRadio, 60, 20, 80, 40, -2)},
     };

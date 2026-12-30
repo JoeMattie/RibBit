@@ -20,8 +20,17 @@ using AmpVolume = Bounded<struct AmpVolumeTag, -24, 48>;
 /// itself.
 struct Amp {
     /// Which amplifier it is. Each breaks up in its own way and has a loudspeaker of its own.
-    enum class Model { britishCrunch, acoustic, metal, bass, tinyRadio };
-    static constexpr int modelCount = 5;
+    enum class Model {
+        britishCrunch,
+        acoustic,
+        metal,
+        bass,
+        tinyRadio,
+        americanClean,
+        americanTweed,
+        britishChime
+    };
+    static constexpr int modelCount = 8;
 
     AmpGain gain{50}; ///< From clean to a lot of dirt. The acoustic one stays clean and evens out loud and quiet notes.
     AmpBass bass{50}; ///< This one and the next two act on each other, and none of them leaves a sound as it was.

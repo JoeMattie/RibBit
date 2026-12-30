@@ -2021,10 +2021,14 @@ TEST_CASE("the arrows and the list on the screen of an amp choose its model, wit
         rig.deliverChanges();
     };
     const std::vector<std::pair<Amp::Model, juce::String>> order{{Amp::Model::acoustic, "Acoustic"},
+                                                                 {Amp::Model::americanClean, "American clean"},
+                                                                 {Amp::Model::americanTweed, "American tweed"},
+                                                                 {Amp::Model::britishChime, "British chime"},
                                                                  {Amp::Model::metal, "Metal"},
                                                                  {Amp::Model::bass, "Bass"},
                                                                  {Amp::Model::tinyRadio, "Tiny radio"},
                                                                  {Amp::Model::britishCrunch, "British crunch"}};
+    REQUIRE(std::ssize(order) == Amp::modelCount);
     for (const auto& [model, name] : order) {
         CAPTURE(name);
         click(108.0f);
@@ -2035,7 +2039,10 @@ TEST_CASE("the arrows and the list on the screen of an amp choose its model, wit
     CHECK(modelNow() == Amp::Model::tinyRadio);
     CHECK(screen.getTextFromValue(screen.getValue()) == "Tiny radio");
 
-    click(59.0f); // Opens the popup list on the glass.
+    // Not through HiddenWindow: JUCE closes a list at its next peer mouse event while tests run in the background.
+    test::FaderMouse mouse{screen};
+    mouse.pressAt({59.0f, 18.0f});
+    mouse.release();
     for (const auto& [_, name] : order)
         CHECK(lists.has(name));
     lists.choose("Acoustic");
@@ -2055,8 +2062,10 @@ TEST_CASE("the arrows and the list on the screen of an amp choose its model, wit
     screen.grabKeyboardFocus();
     CHECK(screen.hasKeyboardFocus(true));
     // Sweet spot keeps room inside its field on both sides so the armed automation edge never clips its letters.
-    const auto& sweetSpot = mixer::grandTouringAmp()->sliders[3];
-    CHECK(fits(look::font::label(), "Sweet spot", sweetSpot.field.reduced(4, 0)));
+    const auto design = mixer::grandTouringAmp();
+    CHECK(fits(look::font::label(), "Sweet spot", design->sliders[3].field.reduced(4, 0)));
+    CHECK(fits(look::font::label(), "Mid", design->sliders[2].name));
+    CHECK(fits(look::font::label(), "Treble", design->sliders[4].name));
 }
 
 TEST_CASE("the lever of an amp switches it with a click and a drag, and the light beside the dial goes with it")

@@ -81,7 +81,7 @@ constexpr std::array<std::string_view, 7> bandTypes{
 constexpr std::array<std::string_view, 4> slopes{"12", "24", "36", "48"}; // As in EqBand::Slope.
 constexpr std::array<std::string_view, 3> bandParts{"stereo", "middle", "sides"}; // As in EqBand::Part.
 constexpr std::array<std::string_view, Amp::modelCount> ampModels{
-    "british_crunch", "acoustic", "metal", "bass", "tiny_radio"}; // As in Amp::Model.
+    "british_crunch", "acoustic", "metal", "bass", "tiny_radio", "american_clean", "american_tweed", "british_chime"}; // As in Amp::Model.
 
 template <const auto& words>
 constexpr int lastOf = static_cast<int>(words.size()) - 1;
