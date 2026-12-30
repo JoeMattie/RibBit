@@ -36,15 +36,20 @@ std::shared_ptr<const PedalDesign> oceanReverb()
         .litLetters = PedalLetters{.colour = juce::Colour{0xff06222b}, .edge = juce::Colour{0x60ffffff}},
         .place = {52, 121, 34, 16},
         .kind = {86, 121, 80, 16}, // Up to the screw. It moves on when the name of the place is longer.
-        .remove = {447, 28, 24, 24},
+        .remove = {567, 28, 24, 24},
         .onField = {60, 64, 78, 46},
         .onWord = {108, 86, 24, 16},
         .footSwitch = {83, 88},
         .lamp = {115, 77.5f},
-        .buttons = {{{200, 115, 56, 32}, {203, 119.75f, 50, 22.5f}}},
+        .buttons = {{{200, 115, 56, 32}, {203, 119.75f, 50, 22.5f}},
+                    // Pale as ice when it is on, so that nobody takes it for Sync.
+                    {{262, 115, 56, 32},
+                     {265, 119.75f, 50, 22.5f},
+                     PedalPicture{{reverbfreezeon_png, reverbfreezeon_pngSize}, cornerOfFace},
+                     PedalPicture{{reverbfreezeoff_png, reverbfreezeoff_pngSize}, cornerOfFace}}},
     };
     constexpr int fieldWidth = 60;
-    for (int x = 138; x < 438; x += fieldWidth) {
+    for (int x = 138; x < 558; x += fieldWidth) {
         const juce::Rectangle field{x, 0, fieldWidth, 107};
         const auto middle = static_cast<float>(field.getCentreX());
         design.sliders.push_back({.field = field,
@@ -54,7 +59,7 @@ std::shared_ptr<const PedalDesign> oceanReverb()
                                   .value = field.withY(88).withHeight(17)});
     }
 
-    design.screen = {56, 6, 382, 68}; // All open water. The dial lies in it, and the words of the sliders below.
+    design.screen = {56, 6, 502, 68}; // All open water. The dial lies in it, and the words of the sliders below.
     const PedalPicture hub{{reverbhub_png, reverbhub_pngSize}, juce::Point{7.0f, 7.05f}};
     const PedalPicture darkness{{reverbdark_png, reverbdark_pngSize}};
     design.paintScreen = [hub, darkness, corner = design.screen.getPosition().toFloat(),
@@ -70,7 +75,7 @@ std::shared_ptr<const PedalDesign> oceanReverb()
     design.gauge = oceanGauge;
     design.glass.addEllipse(65.0f, 8.0f, 62.0f, 52.6f); // The dial.
     const PedalPicture name{{reverbname_png, reverbname_pngSize}};
-    design.paintName = [name](juce::Graphics& g) { name.draw(g, {286, 120}); };
+    design.paintName = [name](juce::Graphics& g) { name.draw(g, {406, 120}); };
 
     const auto kept = std::make_shared<const PedalDesign>(std::move(design));
     inUse = kept;

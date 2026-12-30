@@ -37,7 +37,8 @@ public:
     void showNeedle(float decibels); // How loud a reverb or an amp is at this moment, on its gauge.
     bool hasRacer() const { return std::holds_alternative<Maximizer>(shown); }
     void showHeldBack(float decibels); // How much a maximizer takes away from the peaks at this moment, on its gauge.
-    void swimOn(double seconds);     // The fish in its window. They rest while it is switched off.
+    void swimOn(double seconds);     // The fish in its window. They rest while it is switched off, and while it holds.
+    bool isFrozen() const; // Whether the key of a reverb shows that it holds its sound.
     void shine(float light);         // How strongly the neon tube of a tremolo shines at this moment, from 0 to 1.
     bool hasDoors() const { return std::holds_alternative<Gate>(shown); }
     void showOpening(float share); // How far a gate is open at this moment, from 0 for shut to 1.
@@ -50,6 +51,8 @@ public:
         return (std::holds_alternative<TrackFilter>(shown) || std::holds_alternative<Eq>(shown)) && isSwitchedOn(shown);
     }
     void showTones(const HeardTones::Levels&, bool isHeard);
+    // Where the cutoff of a filter is while it swings. Empty while it stands still, and the curve is at its own Cutoff.
+    void showCutoff(std::optional<Cutoff>);
     bool hasFrog() const { return std::holds_alternative<Eq>(shown); }
     void openMouth(bool);
     const Delay* delay() const { return std::get_if<Delay>(&shown); }

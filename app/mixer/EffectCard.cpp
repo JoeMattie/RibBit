@@ -1,6 +1,7 @@
 #include "EffectCard.h"
 #include "EffectNames.h"
 #include "PlaceOfEffect.h"
+#include "pedals/EightBitHero.h"
 #include "pedals/HotRodDrive.h"
 #include "pedals/StereoPumper.h"
 #include "pedals/TheBlack.h"
@@ -175,7 +176,9 @@ void EffectCard::show(const Effect& effect)
     const bool hasSameDoors = hasDoors() && juce::exactlyEqual(leastOpening(before), leastOpening(effect));
     const bool showsNoSettings =
         hasNeedle() || showsNoPump || hasSameDoors || hasRacer() || std::holds_alternative<Fuzz>(shown);
-    const bool isSamePicture = showsNoSettings && isSwitchedOn(before) == isSwitchedOn(effect);
+    const bool isCrushedAlike =
+        std::holds_alternative<Crusher>(effect) && crushedScreenOf(before) == crushedScreenOf(effect);
+    const bool isSamePicture = isCrushedAlike || (showsNoSettings && isSwitchedOn(before) == isSwitchedOn(effect));
     if (before.index() != effect.index())
         changeKind();
     else if (pedal != nullptr && before != effect && !isSamePicture) {
@@ -318,9 +321,15 @@ void EffectCard::showHeldBack(float decibels)
         repaint(pedal->screen);
 }
 
+bool EffectCard::isFrozen() const
+{
+    const auto* reverb = std::get_if<Reverb>(&shown);
+    return reverb != nullptr && reverb->isFrozen;
+}
+
 void EffectCard::swimOn(double seconds)
 {
-    if (!hasOcean() || !isSwitchedOn(shown) || pedal == nullptr)
+    if (!hasOcean() || !isSwitchedOn(shown) || isFrozen() || pedal == nullptr)
         return;
     sound.swum += seconds;
     repaint(pedal->screen);
@@ -356,6 +365,13 @@ void EffectCard::showTones(const HeardTones::Levels& levels, bool isHeard)
     const bool hasOtherTones = std::exchange(sound.tones, seen) != seen;
     const bool hasBegunOrEnded = std::exchange(sound.isHeard, isHeard) != isHeard;
     if ((hasOtherTones || hasBegunOrEnded) && showsTones() && pedal != nullptr)
+        repaint(pedal->screen);
+}
+
+void EffectCard::showCutoff(std::optional<Cutoff> cutoff)
+{
+    const bool isNew = std::exchange(sound.cutoff, cutoff) != cutoff;
+    if (isNew && std::holds_alternative<TrackFilter>(shown) && pedal != nullptr)
         repaint(pedal->screen);
 }
 

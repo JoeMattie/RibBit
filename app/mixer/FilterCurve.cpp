@@ -31,7 +31,8 @@ void FilterCurve::nameIt()
     const auto type = shown.type == TrackFilter::Type::low    ? "Low"
                       : shown.type == TrackFilter::Type::band ? "Band"
                                                               : "High";
-    setDescription(juce::String{type} + ", Cutoff " + hertzText(shown.cutoff.value()) + ", Resonance " +
+    const auto steeper = shown.slope == TrackFilter::Slope::of24 ? " with 24 dB" : "";
+    setDescription(juce::String{type} + steeper + ", Cutoff " + hertzText(shown.cutoff.value()) + ", Resonance " +
                    percentOf(shown.resonance) + (isInNote ? ", changed by the note" : ""));
 }
 
@@ -61,6 +62,12 @@ void FilterCurve::showTones(const HeardTones::Levels& levels)
 {
     tones = levels;
     repaint(plot().area().getSmallestIntegerContainer());
+}
+
+void FilterCurve::showCutoff(std::optional<Cutoff> cutoff)
+{
+    if (std::exchange(swinging, cutoff) != cutoff)
+        repaint(plot().area().getSmallestIntegerContainer());
 }
 
 void FilterCurve::setSampleRate(double rate)
@@ -227,8 +234,10 @@ juce::Path FilterCurve::curveIn(const TonePlot& ground) const
     constexpr float step = 2;
     const auto area = ground.area();
     const double highest = 0.499 * sampleRate; // Nothing above half of it can sound, so the curve ends there.
+    auto heard = shown;
+    heard.cutoff = swinging.value_or(shown.cutoff);
     const auto pointAt = [&](float x) {
-        const auto y = ground.yOf(loudnessAt(shown, ground.hertzAt(x), sampleRate));
+        const auto y = ground.yOf(loudnessAt(heard, ground.hertzAt(x), sampleRate));
         return juce::Point{x, juce::jlimit(area.getY() - 4, area.getBottom() + 4, y)};
     };
     juce::Path curve;

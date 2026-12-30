@@ -13,8 +13,8 @@ using namespace iconsequence;
 
 namespace {
 
-const std::array<Effect, 13> kinds{NoEffect{}, Delay{}, Reverb{}, TrackFilter{}, Eq{}, Compressor{}, TubeDrive{},
-    Pumper{}, Gate{}, Tremolo{}, Amp{}, Fuzz{}, Maximizer{}};
+const std::array<Effect, 14> kinds{NoEffect{}, Delay{}, Reverb{}, TrackFilter{}, Eq{}, Compressor{}, TubeDrive{},
+    Pumper{}, Gate{}, Tremolo{}, Amp{}, Fuzz{}, Crusher{}, Maximizer{}};
 
 } // namespace
 
@@ -76,9 +76,11 @@ TEST_CASE("a note holds the number itself, as the song file does, and a word for
         const bool isSwitch = switches.contains(control.setting);
         CHECK(control.from(on).has_value() == isSwitch);
         CHECK(control.from(band).has_value() == (control.setting == "type"));
-        for (const int value : {control.lowest - 1, control.highest + 1})
-            CHECK(control.from(static_cast<double>(value) / control.partsInOne) == std::nullopt);
-        const double highest = control.isStepLength ? 16.0 : static_cast<double>(control.highest) / control.partsInOne;
+        const double longest = control.kind == "filter" ? 128 : 16; // In steps.
+        const double highest =
+            control.isStepLength ? longest : static_cast<double>(control.highest) / control.partsInOne;
+        CHECK(control.from(static_cast<double>(control.lowest - 1) / control.partsInOne) == std::nullopt);
+        CHECK(control.from(highest + 1.0 / control.partsInOne) == std::nullopt);
         CHECK(control.from(highest).has_value() == isNumber);
         CHECK((isNumber || control.slides == SlideBy::jump));
     }
@@ -93,6 +95,13 @@ TEST_CASE("a note holds the number itself, as the song file does, and a word for
     CHECK(called("delay", "right").stored(EchoSteps{5}.place()) == ControlValue(5.0));
     CHECK(called("delay", "left").from(0.2) == std::nullopt);
     CHECK(called("delay", "left").from(16.1) == std::nullopt);
+    CHECK(called("filter", "speed_steps").from(1.0 / 3) == WobbleSteps{1, 3}.place());
+    CHECK(called("filter", "speed_steps").stored(WobbleSteps{64}.place()) == ControlValue(64.0));
+    CHECK(called("filter", "speed_steps").from(128.1) == std::nullopt);
+    CHECK(called("filter", "speed_hz").stored(5) == ControlValue(0.05));
+    CHECK(called("filter", "wobble").stored(-40) == ControlValue(-40.0));
+    CHECK(called("filter", "follow").stored(-40) == ControlValue(-40.0));
+    CHECK(called("filter", "sidechain").stored(16) == ControlValue(16.0)); // The track. 0 is Off.
     CHECK(called("compressor", "ratio").stored(8) == ControlValue(4.0));
     CHECK(called("compressor", "gain").stored(7) == ControlValue(3.5));
     CHECK(called("compressor", "sidechain").stored(16) == ControlValue(16.0)); // The track. 0 is Off.
@@ -110,6 +119,9 @@ TEST_CASE("a note holds the number itself, as the song file does, and a word for
     CHECK(called("amp", "volume").stored(5) == ControlValue(2.5));
     CHECK(called("amp", "sweet_spot").stored(525) == ControlValue(525.0));
     CHECK(called("fuzz", "volume").stored(7) == ControlValue(3.5));
+    CHECK(called("crusher", "rate_hz").stored(8000) == ControlValue(8000.0));
+    CHECK(called("crusher", "volume").stored(-7) == ControlValue(-3.5));
+    CHECK(called("crusher", "clean_bass").stored(200) == ControlValue(200.0)); // In hertz. 0 is Off.
     CHECK(called("maximizer", "loudness").stored(13) == ControlValue(6.5));
     CHECK(called("maximizer", "ceiling").stored(-3) == ControlValue(-1.5));
 }
@@ -223,15 +235,33 @@ TEST_CASE("a note switches Bass cut of a compressor off with 0, and clamps 1..29
     CHECK(after(501) == CompressorBassCut{CompressorBassCut::highest});
 }
 
-TEST_CASE("echo times, steps, a Sidechain and Bass only change on the step, and frequencies, speeds and a Q in octaves")
+TEST_CASE("a note switches Clean bass of a crusher off with 0, and no frequency is too low or too high")
+{
+    const EffectControl& bass = effectControls()[findEffectControl("crusher", "clean_bass").value()];
+    Effect effect = Crusher{};
+    const auto after = [&](int hertz) {
+        bass.write(effect, hertz);
+        return std::get<Crusher>(effect).cleanBass;
+    };
+    CHECK(after(200) == CrusherBass{200});
+    CHECK(bass.valueIn(effect) == 200);
+    CHECK(after(0) == std::nullopt);
+    CHECK(bass.valueIn(effect) == 0);
+    CHECK(after(1) == CrusherBass{CrusherBass::lowest});
+    CHECK(after(501) == CrusherBass{CrusherBass::highest});
+}
+
+TEST_CASE(
+    "echo times, steps, a Sidechain, Bass only and Clean bass change on the step, and frequencies, speeds and a Q in octaves")
 {
     for (const EffectControl& control : effectControls()) {
         CAPTURE(control.setting);
         const std::set<std::string_view> onTheStep{
-            "left", "right", "gap_ms", "gap_steps", "speed_steps", "sidechain", "bass_only"};
+            "left", "right", "gap_ms", "gap_steps", "speed_steps", "sidechain", "bass_only", "clean_bass"};
         const bool isOnTheStep = onTheStep.contains(control.setting);
         const bool isFrequency = control.setting == "cutoff" || control.setting.ends_with("_cut")
-            || control.setting.ends_with(".frequency") || control.setting == "sweet_spot";
+            || control.setting.ends_with(".frequency") || control.setting == "rate_hz"
+            || control.setting == "sweet_spot";
         const bool isSpeed = std::set<std::string_view>{"speed_hz", "attack_ms", "hold_ms", "release_ms"}.contains(
             control.setting);
         const bool isWidth = control.setting.ends_with(".q");

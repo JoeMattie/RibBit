@@ -223,6 +223,47 @@ TEST_CASE("a delay and a reverb on Insert give the same samples in blocks of any
         CHECK(furthestApart(heard(song, frames, size), expected) == 0);
 }
 
+TEST_CASE("a ducked delay or reverb on Insert gives the same samples after a fresh start in blocks of any size")
+{
+    constexpr int frames = 16000;
+    Delay duckedEcho = echo;
+    duckedEcho.duck = DuckAmount{50};
+    Reverb duckedHall = hall;
+    duckedHall.duck = DuckAmount{50};
+    const auto render = [&](const Song& song, int mostInBlock) {
+        Mixer mixer{sampleRate, mostFrames, Limiting::byCaller};
+        mixer.makeRoomFor(song);
+        mixer.startAfresh();
+        TrackBuffers buffers{mostFrames}, silence{mostFrames};
+        Sound left(static_cast<std::size_t>(frames)), right(left.size());
+        const MixSettings settings{.faders = fadersOf(song),
+            .rack = rackOf(song),
+            .stepFrames = step,
+            .masterEffects = chainOf(song.masterEffects),
+            .groupEffects = groupEffectsOf(song)};
+        for (int done = 0, count = 0; done < frames; done += count) {
+            count = std::min(mostInBlock, frames - done);
+            const TrackBlocks tracks = buffers.blocks(count);
+            for (std::size_t track = 0; track < tracks.size(); ++track)
+                for (int frame = 0; frame < count; ++frame)
+                    tracks[track].left[static_cast<std::size_t>(frame)] =
+                        tracks[track].right[static_cast<std::size_t>(frame)] = toneOf(track, done + frame);
+            mixer.mix(settings, tracks, silence.blocks(count), StereoBlock{left, right}.part(done, count));
+        }
+        return left;
+    };
+    for (const Effect& effect : {Effect{duckedEcho}, Effect{duckedHall}}) {
+        CAPTURE(effect.index());
+        const Song song = songWith(effect, 100);
+        const Sound expected = render(song, 512);
+        CHECK(loudestSample(expected) > 0.01f);
+        for (const int size : {1, 37, 441}) {
+            CAPTURE(size);
+            CHECK(furthestApart(render(song, size), expected) == 0);
+        }
+    }
+}
+
 TEST_CASE("the echoes of the song before end on their own tracks, and the next song has nothing of them")
 {
     EffectRack rack{sampleRate, mostFrames};

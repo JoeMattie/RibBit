@@ -275,6 +275,9 @@ TEST_CASE("a silent track that an effect listens to works it in the file, as in 
         checkSilenced(true);
         followIn(2, 0);
         checkSilenced(false);
+        song.patterns[1].automation[{0, 0}] = {.changes = {{"effect.3.filter.follow", 100.0}}};
+        checkSilenced(true);
+        song.patterns[1].automation.clear();
         gateIn(2);
         checkSilenced(true);
     }
@@ -396,6 +399,10 @@ TEST_CASE("an effect that is turned down or off adds no silence at the end")
     CHECK(exported(song).left != dry.left);
     CHECK(exported(song).left.size() == dry.left.size());
     song.effects[0] = Tremolo{.isOn = false};
+    CHECK(exported(song).left == dry.left);
+    song.effects[0] = Crusher{.volume = CrusherVolume{CrusherVolume::lowest}};
+    CHECK(exported(song).left != dry.left);
+    song.effects[0] = Crusher{.isOn = false};
     CHECK(exported(song).left == dry.left);
     song.effects[0] = TubeDrive{}; // Its Volume of 0 dB silences nothing, and neither does a lower one.
     const Sound dirty = exported(song);

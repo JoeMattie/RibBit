@@ -59,6 +59,8 @@ private:
     void addOnlyModel();
     void add(const EffectButton&);
     void handOverKeyboard(const EffectRow&, int firstBox);
+    void light(int button, bool isOn);
+    void paintButtons(juce::Graphics&) const;
     bool isHere() const { return shown.index() == kind.usual.index(); }
     // Whether it is the one of its row that is shown.
     bool isInTurn(const EffectRow&, const EffectSetting&) const;

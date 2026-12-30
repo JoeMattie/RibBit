@@ -1,5 +1,6 @@
 #include "songfile/format/FileWriter.h"
 
+#include "songfile/format/AmpNames.h"
 #include "songfile/format/ArpeggiatorUse.h"
 #include "songfile/format/AutomationRules.h"
 #include "songfile/format/BandNames.h"
@@ -135,10 +136,15 @@ int versionFor(const Effect& effect)
             gate->sidechain == Gate{}.sidechain ? 0 : gateSidechainVersion});
     if (const auto* tremolo = std::get_if<Tremolo>(&effect))
         return tremolo->steps.isWhole() ? tremoloVersion : partsOfStepVersion;
-    if (const auto* amp = std::get_if<Amp>(&effect))
+    if (const auto* amp = std::get_if<Amp>(&effect)) {
+        if (amp->model != Amp{}.model)
+            return ampModelVersion;
         return amp->sweetSpot == Amp{}.sweetSpot ? ampVersion : sweetSpotVersion;
+    }
     if (std::holds_alternative<Fuzz>(effect))
         return fuzzVersion;
+    if (std::holds_alternative<Crusher>(effect))
+        return crusherVersion;
     if (std::holds_alternative<Maximizer>(effect))
         return maximizerVersion;
     return effectsVersion;
@@ -192,6 +198,7 @@ private:
     void writeEffect(const Tremolo& tremolo);
     void writeEffect(const Amp& amp);
     void writeEffect(const Fuzz& fuzz);
+    void writeEffect(const Crusher& crusher);
     void writeEffect(const Maximizer& maximizer);
     void writeInstrument(int number, const Instrument& sound, bool arpIsPlayed, const SoundOrigin& origin);
     void writeOrigin(const SoundOrigin& origin);
@@ -616,6 +623,8 @@ void FileWriter::writeEffect(const Amp& amp)
     json.number(amp.volume.value() / 2.0);
     if (amp.sweetSpot != Amp{}.sweetSpot) // Older apps do not know the field.
         whole("sweet_spot", amp.sweetSpot.value());
+    if (amp.model != Amp{}.model)
+        text("model", nameInFile(amp.model));
     json.endObject();
 }
 
@@ -629,6 +638,22 @@ void FileWriter::writeEffect(const Fuzz& fuzz)
     whole("tone", fuzz.tone.value());
     json.name("volume");
     json.number(fuzz.volume.value() / 2.0);
+    json.endObject();
+}
+
+void FileWriter::writeEffect(const Crusher& crusher)
+{
+    writeKind("crusher", crusher.isOn);
+    json.name("settings");
+    json.beginObject();
+    whole("bits", crusher.bits.value());
+    whole("rate_hz", crusher.rate.value());
+    whole("jitter", crusher.jitter.value());
+    whole("tone", crusher.tone.value());
+    if (crusher.cleanBass)
+        whole("clean_bass", crusher.cleanBass->value());
+    json.name("volume");
+    json.number(crusher.volume.value() / 2.0);
     json.endObject();
 }
 

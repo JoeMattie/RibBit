@@ -35,6 +35,10 @@ inline constexpr int ampVersion = 25;
 inline constexpr int fuzzVersion = ampVersion;
 /// The same for an amp whose Sweet spot is not where it is at the start.
 inline constexpr int sweetSpotVersion = 28;
+/// Of a song with a note that changes it. It came one release later.
+inline constexpr int automatedSweetSpotVersion = 29;
+/// The same for an amp that is another model than at the start.
+inline constexpr int ampModelVersion = 29;
 /// The same for a filter with a Gain, and for a note that changes it.
 inline constexpr int filterGainVersion = 25;
 /// The same for a tube drive with a Volume above the one at which it ended before.
@@ -74,10 +78,12 @@ inline constexpr int filterSlopeVersion = 29;
 inline constexpr int filterWobbleVersion = 29;
 /// The same for one with Follow or a Sidechain.
 inline constexpr int filterFollowVersion = 29;
+/// Of a song with a crusher.
+inline constexpr int crusherVersion = 29;
 /// Of a song with a compressor that has a Bass cut, or with a note that changes it.
-inline constexpr int bassCutVersion = 29;
+inline constexpr int bassCutVersion = 30;
 /// The same for Auto Gain.
-inline constexpr int autoGainVersion = 29;
+inline constexpr int autoGainVersion = 30;
 
 /// How Glide gets a setting to its new value.
 enum class SlideBy {
@@ -104,8 +110,10 @@ struct EffectControl {
     void (*write)(Effect&, int);                  ///< Does nothing then.
     int partsInOne = 1; ///< More for a value in halves or tenths. The song file and a note have the number itself.
     std::span<const std::string_view> words{}; ///< What a note holds instead of a number, such as "off" and "on".
-    bool isStepLength = false; ///< The value is a place in the list of StepLength, and a note has the number of steps.
-    int lowestActive = 0;      ///< Above 0 when 0 means Off and octaves slide from this floor instead.
+    /// The value is a place in a list of times, and a note has the number of steps. It is the one of WobbleSteps, which
+    /// begins with the one of StepLength, where all others end.
+    bool isStepLength = false;
+    int lowestActive = 0; ///< Above 0 when 0 means Off and octaves slide from this floor instead.
 
     /// What a note holds for this value, such as 1.5 for 15 tenths.
     ControlValue stored(int value) const;
@@ -113,7 +121,7 @@ struct EffectControl {
     std::optional<int> from(const ControlValue& stored) const;
 };
 
-inline constexpr std::size_t effectControlCount = 110;
+inline constexpr std::size_t effectControlCount = 127;
 
 /// The settings of each kind in the order that they have on screen.
 std::span<const EffectControl, effectControlCount> effectControls();

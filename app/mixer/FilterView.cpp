@@ -34,6 +34,7 @@ void FilterView::close()
     tones.close();
     forgetInput();
     curve.showTones(tones.levels());
+    curve.showCutoff({});
 }
 
 void FilterView::moveWithSound()

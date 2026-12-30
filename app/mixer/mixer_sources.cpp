@@ -1,6 +1,7 @@
 // Every .cpp in this folder is listed here and nowhere else.
 #include "CompressorPicture.cpp"
 #include "CompressorView.cpp"
+#include "CutoutDeck.cpp"
 #include "EchoPicture.cpp"
 #include "EchoPlot.cpp"
 #include "EchoesForTheEye.cpp"
@@ -26,6 +27,7 @@
 #include "GlassSign.cpp"
 #include "GoalButton.cpp"
 #include "GroupStrip.cpp"
+#include "HeardCutoffs.cpp"
 #include "HeardRound.cpp"
 #include "HeardSquash.cpp"
 #include "HeardTones.cpp"
@@ -67,6 +69,7 @@
 #include "pedals/ConsoleFuzz.cpp"
 #include "pedals/DinerTremolo.cpp"
 #include "pedals/EditButton.cpp"
+#include "pedals/EightBitHero.cpp"
 #include "pedals/FootSwitch.cpp"
 #include "pedals/GlassDelay.cpp"
 #include "pedals/GrandTouringAmp.cpp"

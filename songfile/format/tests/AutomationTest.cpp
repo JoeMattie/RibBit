@@ -14,7 +14,9 @@
 #include <algorithm>
 #include <array>
 #include <random>
+#include <set>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -179,6 +181,8 @@ TEST_CASE("a song whose notes change sends or effects gets the number of that, s
     CHECK(songFile.version >= std::max(ampVersion, fuzzVersion));
     CHECK(automatedSidechainVersion > sidechainVersion); // The first release with a Sidechain knows no notes for it.
     CHECK(songFile.version >= automatedSidechainVersion);
+    CHECK(automatedSweetSpotVersion > sweetSpotVersion); // The first release with a Sweet spot knows no notes for it.
+    CHECK(songFile.version >= automatedSweetSpotVersion);
     const auto numberOf = [](const std::string& control, const ControlValue& value) {
         const std::string text = textOf(songWith({.changes = {{"track.1.volume", 5.0}, {control, value}}}));
         const std::string field = "\"formatVersion\": ";
@@ -203,8 +207,17 @@ TEST_CASE("a song whose notes change sends or effects gets the number of that, s
             wanted = pumperVersion;
         if (control.kind == "filter" && control.setting == "gain")
             wanted = filterGainVersion;
+        if (control.kind == "filter" && control.setting == "slope")
+            wanted = filterSlopeVersion;
+        const std::set<std::string_view> ofWobble{"wobble", "shape", "speed_steps", "speed_hz", "sync"};
+        if (control.kind == "filter" && ofWobble.contains(control.setting))
+            wanted = filterWobbleVersion;
+        if (control.kind == "filter" && control.setting == "follow")
+            wanted = filterFollowVersion;
         if (control.setting == "mix" || control.setting == "sidechain")
-            wanted = control.kind == "pumper" ? pumperSidechainVersion : automatedSidechainVersion;
+            wanted = control.kind == "pumper"   ? pumperSidechainVersion
+                     : control.kind == "filter" ? filterFollowVersion
+                                                : automatedSidechainVersion;
         if (control.setting == "bass_only")
             wanted = pumperBassVersion;
         if (control.setting == "bass_cut")
@@ -220,7 +233,7 @@ TEST_CASE("a song whose notes change sends or effects gets the number of that, s
         if (control.kind == "tube_drive")
             wanted = control.setting == "volume" ? louderTubeDriveVersion : tubeDriveVersion;
         if (control.kind == "amp")
-            wanted = control.setting == "sweet_spot" ? sweetSpotVersion : ampVersion;
+            wanted = control.setting == "sweet_spot" ? automatedSweetSpotVersion : ampVersion;
         if (control.kind == "fuzz")
             wanted = fuzzVersion;
         if (control.kind == "gate")
@@ -229,8 +242,12 @@ TEST_CASE("a song whose notes change sends or effects gets the number of that, s
                                                  : gateVersion;
         if (control.setting == "freeze")
             wanted = freezeVersion;
+        if (control.kind == "reverb" && (control.setting == "duck" || control.setting == "shimmer"))
+            wanted = shimmerVersion;
         if (control.kind == "tremolo")
             wanted = tremoloVersion;
+        if (control.kind == "crusher")
+            wanted = crusherVersion;
         if (control.kind == "maximizer")
             wanted = maximizerVersion;
         CHECK(numberOf(name, control.stored(control.highest)) == wanted);
@@ -247,6 +264,7 @@ TEST_CASE("a song whose notes change sends or effects gets the number of that, s
     }
     CHECK(numberOf("effect.8.tube_drive.volume", 12.0) == tubeDriveVersion); // Here it ended before.
     CHECK(numberOf("effect.8.tube_drive.volume", 12.5) == louderTubeDriveVersion);
+    CHECK(numberOf("effect.8.amp.sweet_spot", 525.0) == 29); // Test 68 reads up to 28 and knows no notes for it.
     CHECK(numberOf("effect.8.delay.left", 1.0) == automatedSettingsVersion);
     for (const std::string rack : {"effect.8.", "master.effect.8.", "own_group.effect.4."})
         for (const std::string time : {"delay.left", "delay.right", "pumper.speed_steps", "tremolo.speed_steps"})
@@ -478,6 +496,11 @@ TEST_CASE("wrong values are moved into range, and a change that makes no sense i
              {R"("effect.3.gate.hold_ms": 5)", {{"effect.3.gate.hold_ms", 10.0}}},
              {R"("effect.3.tremolo.speed_hz": 20.6)", {{"effect.3.tremolo.speed_hz", 20.0}}},
              {R"("effect.3.tremolo.stereo": -1)", {{"effect.3.tremolo.stereo", 0.0}}},
+             {R"("effect.3.crusher.rate_hz": 900)", {{"effect.3.crusher.rate_hz", 1000.0}}},
+             {R"("effect.3.crusher.bits": 17)", {{"effect.3.crusher.bits", 16.0}}},
+             {R"("effect.3.crusher.volume": -3.3)", {{"effect.3.crusher.volume", -3.5}}},
+             {R"("effect.3.crusher.clean_bass": 501)", {{"effect.3.crusher.clean_bass", 500.0}}},
+             {R"("effect.3.crusher.clean_bass": "off")", {}},
              {R"("effect.3.delay.left": "2_steps")", {}},
              {R"("effect.3.filter.on": 1)", {}},
              {R"("instrument.1.cutoff": "loud")", {}},

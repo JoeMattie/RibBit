@@ -10,10 +10,11 @@ namespace iconsequence::mixer {
 
 // How much louder or quieter a filter makes each tone. Behind it stands how loud each tone is at the moment.
 //
-// It has one point, on the curve at Cutoff. A drag to the side changes Cutoff, and one up or down Resonance. The right
-// button and the wheel change only Resonance. The arrow keys go by the steps of both sliders. The point moves by as
-// much as the hand does, but the first bit in each direction does not count. So a tap moves nothing, and a drag to the
-// side leaves the height alone. A click with the right button is for a point that an automation note changes.
+// It has one point, on the curve at Cutoff. While the cutoff swings by itself, the curve goes along, and the point
+// stays where a hand has put Cutoff. A drag to the side changes Cutoff, and one up or down Resonance. The right button
+// and the wheel change only Resonance. The arrow keys go by the steps of both sliders. The point moves by as much as
+// the hand does, but the first bit in each direction does not count. So a tap moves nothing, and a drag to the side
+// leaves the height alone. A click with the right button is for a point that an automation note changes.
 class FilterCurve final : public PictureWithPoints {
 public:
     FilterCurve();
@@ -21,6 +22,7 @@ public:
     void show(const TrackFilter&); // When the point that a hand holds has gone elsewhere, this ends the drag.
     void showInNote(bool);         // It gets the edge of what an automation note changes.
     void showTones(const HeardTones::Levels&); // Behind the curve.
+    void showCutoff(std::optional<Cutoff>);    // Of the curve while it swings. Empty while it stands still.
     void forgetInput();
 
     std::function<void()> onGrab;
@@ -64,6 +66,7 @@ private:
     juce::Path curveIn(const TonePlot&) const;
 
     TrackFilter shown;
+    std::optional<Cutoff> swinging;
     bool isInNote = false;
     double sampleRate = 48000;
     HeardTones::Levels tones = HeardTones{}.levels();

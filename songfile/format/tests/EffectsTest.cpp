@@ -439,8 +439,8 @@ TEST_CASE("an effect gets a newer number only for what older apps do not know of
     check(Compressor{.mix = CompressorMix{99}}, sidechainVersion, true);
     check(Compressor{.sidechain = CompressorSidechain{1}}, sidechainVersion, true);
     check(Compressor{.gain = CompressorGain{1}}, sidechainVersion, false);
-    CHECK(bassCutVersion == 29);
-    CHECK(autoGainVersion == 29);
+    CHECK(bassCutVersion == 30);
+    CHECK(autoGainVersion == 30);
     CHECK(songFile.version >= std::max(bassCutVersion, autoGainVersion));
     check(Compressor{.bassCut = CompressorBassCut{30}}, bassCutVersion, true);
     check(Compressor{.bassCut = CompressorBassCut{500}}, bassCutVersion, true);
@@ -467,6 +467,9 @@ TEST_CASE("an effect gets a newer number only for what older apps do not know of
     for (const int hertz : {AmpSweetSpot::lowest, 524, 526, AmpSweetSpot::highest})
         check(Amp{.sweetSpot = AmpSweetSpot{hertz}}, sweetSpotVersion, true);
     check(Amp{.mid = AmpMid{0}}, ampVersion, true);
+    CHECK(ampModelVersion > 28); // Test 68 reads up to this one, and would lose the model.
+    for (const auto model : {Amp::Model::acoustic, Amp::Model::metal, Amp::Model::bass, Amp::Model::tinyRadio})
+        check(Amp{.sweetSpot = AmpSweetSpot{2000}, .model = model}, ampModelVersion, true);
     CHECK(partsOfStepVersion > sidechainVersion);
     CHECK(songFile.version >= partsOfStepVersion);
     for (int place = 0; place < EchoSteps::count; ++place) {
@@ -885,6 +888,124 @@ TEST_CASE("a setting that a file lacks is as in a new tremolo, and the report na
     check(",\n        \"stereo\": 45", {"FX 8: stereo missing"},
         [&](Tremolo& tremolo) { tremolo.stereo = usual.stereo; });
     check("\"on\": false,", {}, [](Tremolo& tremolo) { tremolo.isOn = true; });
+}
+
+TEST_CASE("a song with a crusher opens, and is written back as it is")
+{
+    const std::string text = test::songWithCrusher();
+    const OpenedSong song = opened(text);
+    CHECK_FALSE(song.report.keepOriginal());
+    CHECK(withoutAppVersion(textOfSong(song.song)) == withoutAppVersion(text));
+    CHECK(song.song.effects[7]
+        == Effect{Crusher{CrusherBits{6}, CrusherRate{11000}, CrusherJitter{25}, CrusherTone{35}, CrusherBass{150},
+            CrusherVolume{-9}, false}});
+}
+
+TEST_CASE("only a song with a crusher gets the number of that, also on Master")
+{
+    CHECK(crusherVersion > partsOfStepVersion); // A release that reads up to this one does not know the crusher.
+    CHECK(songFile.version >= crusherVersion);
+    Song song = opened(test::songWithTremolo()).song;
+    const std::string before = textOfSong(song);
+    CHECK(has(before, numbered(tremoloVersion) + ","));
+    song.effects[3] = Crusher{.isOn = false};
+    CHECK(has(textOfSong(song), numbered(crusherVersion) + ","));
+    CHECK(has(textOfSong(song), "\"oldestReader\": 2,"));
+    song.effects[3] = NoEffect{};
+    song.masterEffects[1] = Crusher{.bits = CrusherBits{1}, .rate = CrusherRate{1000}};
+    const std::string text = textOfSong(song);
+    CHECK(has(text, numbered(crusherVersion) + ","));
+    CHECK(opened(text).song == song);
+    song.masterEffects[1] = NoEffect{};
+    song.trackGroups[2].effects[1] = Crusher{};
+    CHECK(has(textOfSong(song), numbered(crusherVersion) + ","));
+    CHECK(opened(textOfSong(song)).song == song);
+    song.trackGroups[2].effects[1] = NoEffect{};
+    CHECK(textOfSong(song) == before);
+}
+
+TEST_CASE("each rate of a crusher comes back from the file as it was, also one that no slider has")
+{
+    Song song = opened(test::songWithCrusher()).song;
+    std::vector<int> rates(crusherHertz.begin(), crusherHertz.end());
+    rates.push_back(7777);
+    for (const int hertz : rates) {
+        song.effects[7] = Crusher{.rate = CrusherRate{hertz}};
+        const OpenedSong again = opened(textOfSong(song));
+        CHECK_FALSE(again.report.keepOriginal());
+        CHECK(again.song == song);
+    }
+}
+
+TEST_CASE("each volume of a crusher comes back from the file as it was")
+{
+    Song song = opened(test::songWithCrusher()).song;
+    for (int halves = CrusherVolume::lowest; halves <= CrusherVolume::highest; ++halves) {
+        song.effects[7] = Crusher{.volume = CrusherVolume{halves}};
+        CHECK(opened(textOfSong(song)).song == song);
+    }
+}
+
+TEST_CASE("the file of a crusher keeps Clean bass, and says nothing about it when it is off")
+{
+    Song song = opened(test::songWithCrusher()).song;
+    for (const std::optional<CrusherBass> bass :
+        {std::optional<CrusherBass>(), std::optional(CrusherBass{60}), std::optional(CrusherBass{500})}) {
+        song.effects[7] = Crusher{.cleanBass = bass};
+        CHECK(has(textOfSong(song), "clean_bass") == bass.has_value());
+        CHECK(opened(textOfSong(song)).song == song);
+    }
+}
+
+TEST_CASE("the settings of a crusher that another program has written wrong are repaired")
+{
+    const Crusher good = std::get<Crusher>(opened(test::songWithCrusher()).song.effects[7]);
+    const auto check = [&](const std::string& right, const std::string& wrong, const std::string& name,
+                           const std::function<void(Crusher&)>& change) {
+        CAPTURE(wrong);
+        const OpenedSong song = opened(with(test::songWithCrusher(), right, wrong));
+        Crusher expected = good;
+        change(expected);
+        CHECK(song.song.effects[7] == Effect{expected});
+        CHECK(song.report.repairs.kept() == Lines{"FX 8: " + name});
+    };
+    check("\"bits\": 6", "\"bits\": 0", "bits", [](Crusher& crusher) { crusher.bits = CrusherBits{1}; });
+    check("\"bits\": 6", "\"bits\": \"few\"", "bits", [](Crusher& crusher) { crusher.bits = Crusher{}.bits; });
+    check("\"rate_hz\": 11000", "\"rate_hz\": 96000", "rate_hz",
+        [](Crusher& crusher) { crusher.rate = CrusherRate{48000}; });
+    check("\"rate_hz\": 11000", "\"rate_hz\": null", "rate_hz",
+        [](Crusher& crusher) { crusher.rate = Crusher{}.rate; });
+    check("\"jitter\": 25", "\"jitter\": 101", "jitter",
+        [](Crusher& crusher) { crusher.jitter = CrusherJitter{100}; });
+    check("\"tone\": 35", "\"tone\": 101", "tone", [](Crusher& crusher) { crusher.tone = CrusherTone{100}; });
+    check("\"clean_bass\": 150", "\"clean_bass\": 20", "clean_bass",
+        [](Crusher& crusher) { crusher.cleanBass = CrusherBass{60}; });
+    check("\"volume\": -4.5", "\"volume\": -13.0", "volume",
+        [](Crusher& crusher) { crusher.volume = CrusherVolume{-24}; });
+    check("\"on\": false", "\"on\": \"no\"", "on", [](Crusher& crusher) { crusher.isOn = true; });
+}
+
+TEST_CASE("a setting that a file lacks is as in a new crusher, and the report names it")
+{
+    const Crusher good = std::get<Crusher>(opened(test::songWithCrusher()).song.effects[7]);
+    const auto check = [&](const std::string& leftOut, const Lines& repairs,
+                           const std::function<void(Crusher&)>& change) {
+        CAPTURE(leftOut);
+        const OpenedSong song = opened(with(test::songWithCrusher(), leftOut, ""));
+        Crusher expected = good;
+        change(expected);
+        CHECK(song.song.effects[7] == Effect{expected});
+        CHECK(song.report.repairs.kept() == repairs);
+    };
+    const Crusher usual;
+    check("\"bits\": 6,", {"FX 8: bits missing"}, [&](Crusher& crusher) { crusher.bits = usual.bits; });
+    check("\"rate_hz\": 11000,", {"FX 8: rate_hz missing"}, [&](Crusher& crusher) { crusher.rate = usual.rate; });
+    check("\"jitter\": 25,", {"FX 8: jitter missing"}, [&](Crusher& crusher) { crusher.jitter = usual.jitter; });
+    check("\"tone\": 35,", {"FX 8: tone missing"}, [&](Crusher& crusher) { crusher.tone = usual.tone; });
+    check("\"clean_bass\": 150,", {}, [&](Crusher& crusher) { crusher.cleanBass = usual.cleanBass; });
+    check(",\n        \"volume\": -4.5", {"FX 8: volume missing"},
+        [&](Crusher& crusher) { crusher.volume = usual.volume; });
+    check("\"on\": false,", {}, [](Crusher& crusher) { crusher.isOn = true; });
 }
 
 TEST_CASE("a song with a gate opens, and is written back as it is")
@@ -1422,7 +1543,8 @@ TEST_CASE("a song with an amp opens, and is written back as it is")
     CHECK_FALSE(song.report.keepOriginal());
     CHECK(withoutAppVersion(textOfSong(song.song)) == withoutAppVersion(text));
     CHECK(song.song.effects[7]
-        == Effect{Amp{AmpGain{78}, AmpBass{34}, AmpMid{12}, AmpTreble{91}, AmpVolume{7}, AmpSweetSpot{525}, false}});
+        == Effect{Amp{AmpGain{78}, AmpBass{34}, AmpMid{12}, AmpTreble{91}, AmpVolume{7}, AmpSweetSpot{525},
+            Amp::Model::britishCrunch, false}});
 }
 
 TEST_CASE("a song with a fuzz opens, and is written back as it is")
@@ -1489,13 +1611,34 @@ TEST_CASE("an amp on Master and each half decibel of its Volume come back from t
     Song song = opened(test::sampleSong()).song;
     for (int half = AmpVolume::lowest; half <= AmpVolume::highest; ++half) {
         song.masterEffects[1] =
-            Amp{AmpGain{78}, AmpBass{34}, AmpMid{12}, AmpTreble{91}, AmpVolume{half}, AmpSweetSpot{525}, half % 2 == 0};
+            Amp{AmpGain{78}, AmpBass{34}, AmpMid{12}, AmpTreble{91}, AmpVolume{half}, AmpSweetSpot{525},
+                Amp::Model::britishCrunch, half % 2 == 0};
         const std::string text = textOfSong(song);
         CHECK(has(text, numbered(ampVersion) + ","));
         const OpenedSong again = opened(text);
         CHECK_FALSE(again.report.keepOriginal());
         CHECK(again.song == song);
     }
+}
+
+TEST_CASE("each model of an amp comes back from the file, and the file says nothing of the one at the start")
+{
+    using Model = Amp::Model;
+    Song song = opened(test::sampleSong()).song;
+    const auto check = [&](Model model, const std::string& name) {
+        song.masterEffects[1] = Amp{.model = model};
+        const std::string text = textOfSong(song);
+        CHECK(has(text, "\"model\": \"" + name + "\""));
+        const OpenedSong again = opened(text);
+        CHECK(again.song.masterEffects[1] == song.masterEffects[1]);
+        CHECK(again.report.repairs.empty());
+    };
+    check(Model::acoustic, "acoustic");
+    check(Model::metal, "metal");
+    check(Model::bass, "bass");
+    check(Model::tinyRadio, "tiny_radio");
+    song.masterEffects[1] = Amp{};
+    CHECK_FALSE(has(textOfSong(song), "\"model\""));
 }
 
 TEST_CASE("the settings of an amp that another program has written wrong are repaired")
@@ -1520,6 +1663,8 @@ TEST_CASE("the settings of an amp that another program has written wrong are rep
     check("\"volume\": 3.5", "\"volume\": 3.5, \"sweet_spot\": 100", "sweet_spot",
         [](Amp& amp) { amp.sweetSpot = AmpSweetSpot{AmpSweetSpot::lowest}; });
     check("\"volume\": 3.5", "\"volume\": 3.5, \"sweet_spot\": \"low\"", "sweet_spot", [](Amp&) {});
+    check("\"volume\": 3.5", "\"volume\": 3.5, \"model\": \"glass\"", "model", [](Amp&) {});
+    check("\"volume\": 3.5", "\"volume\": 3.5, \"model\": 2", "model", [](Amp&) {});
     check("\"on\": false", "\"on\": \"no\"", "on", [](Amp& amp) { amp.isOn = true; });
 }
 

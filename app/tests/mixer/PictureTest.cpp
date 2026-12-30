@@ -86,12 +86,6 @@ juce::Rectangle<int> wordOf(const juce::Button& button)
     return look::drawnPart(button).reduced(edge).withTrimmedBottom(3);
 }
 
-// Where a lit button has the bar that says "on", without its ends.
-juce::Rectangle<int> barOf(const juce::Button& button)
-{
-    return look::drawnPart(button).reduced(10, 2).removeFromBottom(3);
-}
-
 // The strongest contrast between what is behind and any pixel.
 double strongestContrast(const juce::Image& image, juce::Colour behind)
 {
@@ -524,6 +518,57 @@ TEST_CASE("pictures of the mixer with an amp in the rack and one on Master")
     window.releaseAt(lever, {12, 21}, 1020);
 }
 
+TEST_CASE("pictures of a reverb while a song plays, before Freeze and with it")
+{
+    AppLook look;
+    test::Rig rig;
+    PageView page{rig.model};
+    Song song = songForLargeViews();
+    song.effects = {Delay{}, Reverb{.length = ReverbLength{2600}, .duck = DuckAmount{40}, .shimmer = ShimmerAmount{30}},
+                    Compressor{}, TubeDrive{}};
+    song.tracks[0].sends[1] = Volume{100};
+    song.tracks[1].sends[1] = Volume{60};
+    REQUIRE(rig.app.workspace.openSong(song).ok());
+    page.setSize(1280, 800);
+    buttonWithText(page, "Mixer").onClick();
+    const auto playOn = [&] {
+        for (int picture = 0; picture < 20; ++picture) {
+            rig.run(2400);
+            test::letTimeGoBy(50);
+        }
+        rig.deliverChanges();
+    };
+    const auto keep = [&](const juce::String& moment) {
+        for (const auto& size : {juce::Point{960, 600}, juce::Point{1280, 800}}) {
+            page.setSize(size.x, size.y);
+            const auto name = "ocean-" + moment + "-" + juce::String(size.x) + "x" + juce::String(size.y);
+            keepToLookAt(page, name);
+            keepToLookAt(page, name + "-sharp", 2.0f);
+        }
+        keepToLookAt(test::find<mixer::EffectCard>(page, "FX 2"), "ocean-" + moment, 4.0f);
+    };
+    keep("at-rest");
+    rig.app.workspace.togglePlay();
+    playOn();
+    keep("playing");
+    auto& freeze = test::find<juce::Button>(page, "FX 2 Reverb Freeze");
+    freeze.onClick();
+    playOn();
+    CHECK(freeze.getToggleState());
+    keep("frozen");
+    freeze.onClick();
+    test::find<juce::Button>(page, "Edit FX 2").onClick(); // Its picture begins with the sound that it sees.
+    playOn();
+    keep("large-view");
+    freeze.onClick();
+    playOn();
+    keep("large-view-frozen");
+    freeze.onClick();
+    playOn();
+    CHECK_FALSE(freeze.getToggleState());
+    keep("large-view-after-freeze");
+}
+
 TEST_CASE("pictures of the places of effects in all columns, with effects that are on and off")
 {
     AppLook look;
@@ -623,6 +668,49 @@ TEST_CASE("pictures of the mixer with a fuzz beside other effects")
         test::letTimeGoBy(50);
         keepToLookAt(test::find<mixer::EffectCard>(page, "Master 4"), name, 4.0f);
     }
+}
+
+TEST_CASE("pictures of the pedal of the crusher, with little and with much crushing, alone and on the page")
+{
+    AppLook look;
+    test::Rig rig;
+    PageView page{rig.model};
+    REQUIRE(rig.app.workspace.openSong(songToMix()).ok());
+    const Crusher little{
+        .bits = CrusherBits{12}, .rate = CrusherRate{24000}, .tone = CrusherTone{100}, .cleanBass = CrusherBass{120}};
+    const Crusher much{
+        .bits = CrusherBits{1}, .rate = CrusherRate{1500}, .jitter = CrusherJitter{60}, .volume = CrusherVolume{-9}};
+    const Crusher none{.bits = CrusherBits{16}, .rate = CrusherRate{48000}};
+    for (const auto& command :
+         {setEffect(0, Crusher{}), setEffect(1, Reverb{}), setSend(0, 0, Volume{100}), setSend(4, 0, Volume{60})})
+        REQUIRE(rig.app.workspace.change(command));
+    buttonWithText(page, "Mixer").onClick();
+    page.setSize(1280, 800);
+    test::deliverMessages();
+    auto& card = test::find<mixer::EffectCard>(page, "FX 1");
+    auto off = much;
+    off.isOn = false;
+    for (const auto& [name, crusher] :
+         {std::pair{"as-new", Crusher{}}, {"none", none}, {"little", little}, {"much", much}, {"off", off}}) {
+        REQUIRE(rig.app.workspace.change(setEffect(0, crusher)));
+        test::deliverMessages();
+        keepToLookAt(card, "crusher-alone-" + juce::String(name), 4.0f);
+        for (const auto& size : windowSizes) {
+            page.setSize(size.x, size.y);
+            keepToLookAt(page,
+                         "crusher-" + juce::String(name) + "-" + juce::String(size.x) + "x" + juce::String(size.y));
+        }
+        page.setSize(1280, 800);
+    }
+    REQUIRE(rig.app.workspace.change(setEffect(0, little)));
+    test::deliverMessages();
+    keepToLookAt(page, "crusher-sharp-screen", 2.0f);
+    keepToLookAt(page, "crusher-screen-at-125", 1.25f);
+    REQUIRE(rig.app.workspace.change(setMasterEffect(3, Crusher{})));
+    test::deliverMessages();
+    test::find<juce::Button>(page, "Show Master 4 8-Bit Hero (Crusher)").onClick();
+    test::letTimeGoBy(300); // Until then, the effects of Master have no size.
+    keepToLookAt(test::find<mixer::EffectCard>(page, "Master 4"), "crusher-alone-on-master", 4.0f);
 }
 
 TEST_CASE("the faint 0% beside an effect that no track uses can be read in every skin, and is paler than an amount")
@@ -1083,6 +1171,50 @@ TEST_CASE("pictures of the pedal of the tremolo, alone and on the page")
     keepToLookAt(test::find<mixer::EffectCard>(page, "FX 2"), "tremolo-without-sync", 4.0f);
 }
 
+TEST_CASE("pictures of the pedal of the filter, new, with Wobble turned up and switched off, alone and on the page")
+{
+    AppLook look;
+    test::Rig rig;
+    PageView page{rig.model};
+    REQUIRE(rig.app.workspace.openSong(songToMix()).ok());
+    const TrackFilter wobbling{.type = TrackFilter::Type::band,
+                               .cutoff = Cutoff{900},
+                               .resonance = Resonance{55},
+                               .gain = FilterGain{25},
+                               .slope = TrackFilter::Slope::of24,
+                               .wobble = Wobble{80},
+                               .shape = TrackFilter::Shape::ramp,
+                               .follow = Follow{40}};
+    auto inHertz = wobbling;
+    inHertz.shape = TrackFilter::Shape::random;
+    inHertz.sync = false;
+    auto off = wobbling;
+    off.isOn = false;
+    REQUIRE(rig.app.workspace.change(setEffect(1, Reverb{})));
+    for (const int track : {0, 1, 2, 5})
+        REQUIRE(rig.app.workspace.change(setSend(track, 0, Volume{100})));
+    buttonWithText(page, "Mixer").onClick();
+    rig.app.workspace.togglePlay();
+    auto& pedal = test::find<mixer::EffectCard>(page, "FX 1");
+    for (const auto& [name, filter] : {std::pair{"new", TrackFilter{}},
+                                       {"off", TrackFilter{.isOn = false}},
+                                       {"wobble", wobbling},
+                                       {"wobble-in-hertz", inHertz},
+                                       {"wobble-off", off}}) {
+        REQUIRE(rig.app.workspace.change(setEffect(0, filter)));
+        rig.run(test::Rig::framesPerStep);
+        test::letTimeGoBy(60);
+        const auto beginning = "filter-" + juce::String(name);
+        for (const auto& size : {juce::Point{960, 600}, juce::Point{1280, 800}}) {
+            page.setSize(size.x, size.y);
+            const auto named = beginning + "-" + juce::String(size.x) + "x" + juce::String(size.y);
+            keepToLookAt(page, named);
+            keepToLookAt(page, named + "-sharp-screen", 2.0f);
+        }
+        keepToLookAt(pedal, beginning, 4.0f);
+    }
+}
+
 TEST_CASE("pictures of a pumper and a tremolo with a part of a step, alone and on the page")
 {
     AppLook look;
@@ -1397,7 +1529,7 @@ TEST_CASE("pictures of an EQ on the shelf, and of its large view with a band tha
     }
 }
 
-TEST_CASE("MUTE lights up grey and SOLO yellow, both with a bar, and all the words can be read in every window")
+TEST_CASE("MUTE and SOLO light up warm bone-white studio glass when on and black glass when off, readable in every window")
 {
     AppLook look;
     AppModel model{std::make_unique<juce::PropertySet>()};
@@ -1406,7 +1538,6 @@ TEST_CASE("MUTE lights up grey and SOLO yellow, both with a bar, and all the wor
     const auto button = [&](int track, const juce::String& name) -> juce::Button& {
         return test::find<juce::TextButton>(page, "Track " + juce::String(track) + " " + name);
     };
-    const juce::Colour grey{0xff7a8798}, yellow{0xffffe83b};
     const auto check = [&](int muted, int solo) {
         for (const auto& size : windowSizes) {
             page.setSize(size.x, size.y);
@@ -1416,15 +1547,18 @@ TEST_CASE("MUTE lights up grey and SOLO yellow, both with a bar, and all the wor
                     CAPTURE(track);
                     CAPTURE(name);
                     const bool isOn = track == (name == "mute" ? muted : solo);
-                    const auto fill = !isOn ? look::colour::control : name == "mute" ? grey : yellow;
                     const auto word = wordOf(button(track, name));
                     const auto image = drawn(page, button(track, name), word);
-                    CHECK(image.getPixelAt(0, 0) == fill);
-                    CHECK(strongestContrast(image, fill) >= isLeftOfThinStroke);
+                    const auto glass = image.getPixelAt(0, 0);
+                    if (isOn) {
+                        CHECK(glass.getBrightness() > 0.75f);
+                        CHECK(glass.getRed() >= glass.getBlue());
+                    } else {
+                        CHECK(glass.getBrightness() < 0.15f);
+                    }
+                    CHECK(strongestContrast(image, glass) >= isLeftOfThinStroke);
                     const auto enlarged = drawn(page, button(track, name), word, untilStrokesFillPixels);
-                    CHECK(strongestContrast(enlarged, fill) >= canBeRead);
-                    const auto bar = drawn(page, button(track, name), barOf(button(track, name)));
-                    CHECK((strongestContrast(bar, fill) >= canBeRead) == isOn);
+                    CHECK(strongestContrast(enlarged, glass) >= canBeRead);
                 }
         }
     };

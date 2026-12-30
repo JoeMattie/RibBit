@@ -1,5 +1,6 @@
 #include "MixerBoard.h"
 #include "../look/SilentTrackText.h"
+#include "CutoutDeck.h"
 #include "EffectSettings.h"
 #include "RackChoice.h"
 
@@ -50,12 +51,29 @@ MixerBoard::MixerBoard()
 {
     setTitle("Mixer");
     setFocusContainerType(FocusContainerType::focusContainer);
-    for (int number = 1; number <= trackCount; ++number)
-        addAndMakeVisible(tracks.add(new TrackStrip(number)));
-    for (int row = 0; row < rowCount; ++row)
-        addAndMakeVisible(groups.add(new GroupStrip(row)));
+    const auto watchGlow = [this](VolumeControl& strip) {
+        strip.setOnRimGlowChanged([this](juce::Rectangle<int> dirty) {
+            repaint(dirty.expanded(static_cast<int>(std::ceil(CutoutDeck::glowPad))));
+        });
+    };
+    const auto watchSwitches = [this](SwitchedStrip& strip) {
+        strip.onNewLight = [this, &strip] { repaint(strip.getBounds().expanded(GlassSign::reach)); };
+    };
+    for (int number = 1; number <= trackCount; ++number) {
+        auto* track = tracks.add(new TrackStrip(number, switchGlass));
+        watchGlow(*track);
+        watchSwitches(*track);
+        addAndMakeVisible(track);
+    }
+    for (int row = 0; row < rowCount; ++row) {
+        auto* group = groups.add(new GroupStrip(row, switchGlass));
+        watchGlow(*group);
+        watchSwitches(*group);
+        addAndMakeVisible(group);
+    }
     addAndMakeVisible(besideSends);
     master.explain("Volume of the song, also in exports");
+    watchGlow(master);
     addAndMakeVisible(master);
     for (const auto rack : allRacks)
         addColumn(rack);
@@ -289,6 +307,50 @@ void MixerBoard::paint(juce::Graphics& g)
     }
     for (int row = 0; row < groups.size(); ++row)
         drawOutline(g, row);
+    drawDecks(g);
+}
+
+void MixerBoard::drawDecks(juce::Graphics& g) const
+{
+    const auto masterHole = master.holeBoundsInParent();
+    if (masterHole.isEmpty())
+        return;
+    const float deckTop = masterHole.getY() - CutoutDeck::deckBridge;
+    const float deckHeight = masterHole.getHeight() + 2.0f * CutoutDeck::deckBridge;
+
+    // Continuous dead-flat chassis plates across each 4-track group, each group strip, and Master,
+    // with each plate's outer milled hole bevels clipped cleanly to the plate itself.
+    for (int row = 0; row < groups.size(); ++row) {
+        const float groupLeft = static_cast<float>(tracks[row * tracksInPattern]->getX());
+        const float groupRight = static_cast<float>(tracks[row * tracksInPattern + tracksInPattern - 1]->getRight());
+        const juce::Rectangle<float> groupPlate{groupLeft, deckTop, groupRight - groupLeft, deckHeight};
+        CutoutDeck::paintFlatPlate(g, groupPlate, false);
+        {
+            const juce::Graphics::ScopedSaveState clipGroup{g};
+            g.reduceClipRegion(groupPlate.getSmallestIntegerContainer());
+            for (int offset = 0; offset < tracksInPattern; ++offset)
+                CutoutDeck::paintOuterBevel(g, tracks[row * tracksInPattern + offset]->holeBoundsInParent(), false);
+        }
+
+        const float stripLeft = static_cast<float>(groups[row]->getX()) + 1.0f;
+        const float stripRight = static_cast<float>(groups[row]->getRight()) - 1.0f;
+        const juce::Rectangle<float> stripPlate{stripLeft, deckTop, stripRight - stripLeft, deckHeight};
+        CutoutDeck::paintFlatPlate(g, stripPlate, true);
+        {
+            const juce::Graphics::ScopedSaveState clipStrip{g};
+            g.reduceClipRegion(stripPlate.getSmallestIntegerContainer());
+            CutoutDeck::paintOuterBevel(g, groups[row]->holeBoundsInParent(), true);
+        }
+    }
+    const float masterLeft = static_cast<float>(master.getX()) + 0.5f;
+    const float masterRight = static_cast<float>(master.getRight()) - 0.5f;
+    const juce::Rectangle<float> masterPlate{masterLeft, deckTop, masterRight - masterLeft, deckHeight};
+    CutoutDeck::paintFlatPlate(g, masterPlate, false);
+    {
+        const juce::Graphics::ScopedSaveState clipMaster{g};
+        g.reduceClipRegion(masterPlate.getSmallestIntegerContainer());
+        CutoutDeck::paintOuterBevel(g, masterHole, false);
+    }
 }
 
 void MixerBoard::drawOutline(juce::Graphics& g, int row) const
@@ -308,6 +370,17 @@ void MixerBoard::drawOutline(juce::Graphics& g, int row) const
 
 void MixerBoard::paintOverChildren(juce::Graphics& g)
 {
+    for (const auto* track : tracks)
+        CutoutDeck::paintRimGlow(g, track->holeBoundsInParent(), false, track->meterLevel());
+    for (const auto* group : groups)
+        CutoutDeck::paintRimGlow(g, group->holeBoundsInParent(), true, group->meterLevel());
+    CutoutDeck::paintRimGlow(g, master.holeBoundsInParent(), false, master.meterLevel());
+
+    for (auto* track : tracks)
+        paintSwitchLightOf(*track, g);
+    for (auto* group : groups)
+        paintSwitchLightOf(*group, g);
+
     for (const auto rack : allRacks)
         paintLightOf(placesOf(rack), g);
     const auto frame = columnOf(shownRack);
@@ -316,6 +389,16 @@ void MixerBoard::paintOverChildren(juce::Graphics& g)
     constexpr float half = VolumeControl::besideStrip / 2.0f;
     g.setColour(look::colour::active);
     g.drawRoundedRectangle(frame.toFloat().reduced(half), cornerOfOutline - half, 2 * half);
+}
+
+void MixerBoard::paintSwitchLightOf(SwitchedStrip& strip, juce::Graphics& g)
+{
+    const auto area = strip.getBounds();
+    if (!g.clipRegionIntersects(area.expanded(GlassSign::reach)))
+        return;
+    const juce::Graphics::ScopedSaveState atBoard{g};
+    g.setOrigin(area.getPosition());
+    strip.paintLight(g);
 }
 
 void MixerBoard::paintLightOf(PlacesOfChain& places, juce::Graphics& g)
@@ -344,8 +427,9 @@ void MixerBoard::resized()
             area.removeFromLeft(betweenOutlines);
         }
     }
-    const auto aboveFader = area.withHeight(TrackStrip::spaceForSends).withTrimmedTop(TrackStrip::aboveOnlySend);
-    wayBack.setBounds(aboveFader.withWidth(VolumeControl::width).reduced(VolumeControl::besideStrip, 2));
+    const juce::Rectangle<int> aboveFader{area.getX(), TrackStrip::aboveOnlySend, VolumeControl::width,
+                                          TrackStrip::spaceAboveDeck - 2 - TrackStrip::aboveOnlySend};
+    wayBack.setBounds(aboveFader.reduced(VolumeControl::besideStrip, 0));
     master.setBounds(area.removeFromLeft(VolumeControl::width));
     placeHeadings();
 }

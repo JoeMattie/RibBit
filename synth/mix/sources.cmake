@@ -1,8 +1,11 @@
 set(sources
     AmpEffect.cpp
+    AmpModels.cpp
     Amps.cpp
     BassSplit.cpp
     CompressorEffect.cpp
+    CrusherEffect.cpp
+    Crushers.cpp
     DelayEffect.cpp
     Duck.cpp
     DucksByNotes.cpp
@@ -48,8 +51,10 @@ set(sources
 
 set(tests
     tests/AmpEffectTest.cpp
+    tests/AmpModelsTest.cpp
     tests/BassSplitTest.cpp
     tests/CompressorEffectTest.cpp
+    tests/CrusherEffectTest.cpp
     tests/DelayEffectTest.cpp
     tests/DuckTest.cpp
     tests/EchoesOnInsertTest.cpp
