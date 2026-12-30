@@ -75,6 +75,7 @@ struct SettingInRack {
                : control.setting == "gap_sync"  ? "Gap sync"
                : control.setting == "sync"      ? "Speed sync"
                : control.setting == "ping_pong" ? "Ping-pong"
+               : control.setting == "freeze"    ? "Freeze"
                                                 : "Type";
     }
 
@@ -270,7 +271,7 @@ juce::String shortNameOf(const SettingInRack& inRack)
         return "Sweet";
     if (name == "Sidechain")
         return "Side";
-    if (name == "Bass only")
+    if (name == "Bass only" || name == "Clean bass")
         return "Bass";
     if (name == "Ping-pong")
         return "Ping";
@@ -375,6 +376,8 @@ juce::String whyItDoesNothing(const std::optional<ControlName>& name, const AllE
         return *synced ? "only with Sync off" : "only with Sync on";
     if (!canDoNothing(*name, *slider, effect, changes, song))
         return {};
+    if (name->kind == "crusher")
+        return name->setting == "jitter" ? "only below 48 kHz" : "not at 16 bits and 48 kHz";
     return name->setting.ends_with(".gain")    ? "only with Shelf or Bell"
            : name->setting.ends_with(".slope") ? "only with a Pass"
            : name->setting.ends_with(".shift") ? "only with a Shelf"

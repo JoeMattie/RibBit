@@ -11,6 +11,7 @@
 #include "mixer/EffectNames.h"
 #include "mixer/pedals/BoardEq.h"
 #include "mixer/pedals/ConsoleFuzz.h"
+#include "mixer/pedals/EightBitHero.h"
 #include "mixer/pedals/GlassDelay.h"
 #include "mixer/pedals/GrandTouringAmp.h"
 #include "mixer/pedals/HotRodDrive.h"
@@ -126,9 +127,9 @@ std::shared_ptr<const mixer::PedalDesign> changedFilter(void (*change)(mixer::Pe
 // All pedals with sliders. With Sync, another Gap stands in the same place.
 const std::vector<Effect> withSliders{Delay{},       Reverb{},     Reverb{.gapSync = true},
                                       TrackFilter{}, Compressor{}, TubeDrive{},
-                                      Amp{},         Fuzz{},       Gate{},
-                                      Eq{},          Maximizer{},  Tremolo{},
-                                      Tremolo{.sync = false}};
+                                      Amp{},         Fuzz{},       Crusher{},
+                                      Gate{},        Eq{},         Maximizer{},
+                                      Tremolo{},     Tremolo{.sync = false}};
 const std::vector<Effect> onPedals = [] {
     auto all = withSliders;
     all.push_back(Pumper{});
@@ -675,10 +676,11 @@ TEST_CASE("the name of a pedal is whole, stays bright while the pedal is off, an
     };
     for (const auto& pedal :
          {Named{Compressor{}, Compressor{.isOn = false}, {344.75f, 110, 90.5f, 22}},
-          Named{Reverb{}, Reverb{.isOn = false}, {287.75f, 121.25f, 122.5f, 17.5f}},
+          Named{Reverb{}, Reverb{.isOn = false}, {407.75f, 121.25f, 122.5f, 17.5f}},
           Named{Maximizer{}, Maximizer{.isOn = false}, {183.5f, 109.5f, 81, 17.5f}},
           Named{Fuzz{}, Fuzz{.isOn = false}, {220.75f, 99, 98.5f, 12}},
-          Named{Gate{}, Gate{.isOn = false}, {208.5f, 109.5f, 129, 17}}}) {
+          Named{Gate{}, Gate{.isOn = false}, {229, 109.5f, 129, 17}},
+          Named{Crusher{}, Crusher{.isOn = false}, {269.75f, 108.5f, 104.5f, 14.5f}}}) {
         const auto& kind = *mixer::kindOf(pedal.on);
         CAPTURE(std::string{kind.name});
         PedalRig rig;
@@ -1342,6 +1344,18 @@ struct SharkRig : PedalRig {
 };
 } // namespace
 
+TEST_CASE("the tooltip of Sidechain explains it in one line, so that it does not cover the sliders beside it")
+{
+    SharkRig rig;
+    look::AppLookAndFeel look;
+    const auto heightOf = [&look](const juce::String& words) {
+        return look.getTooltipBounds(words, {}, {0, 0, 1280, 800}).getHeight();
+    };
+    const auto explanation = rig.slider("Sidechain").getTooltip().upToFirstOccurrenceOf("\n", false, false);
+    CHECK(explanation.isNotEmpty());
+    CHECK(heightOf(explanation) == heightOf("Sidechain"));
+}
+
 TEST_CASE("Mix and Sidechain stand in the last two slots of the compressor, and the cross to the right of them")
 {
     SharkRig rig;
@@ -1540,7 +1554,7 @@ TEST_CASE("fish, manta and bubbles are drawn only in the water, wherever they ar
     int inside = 0; // Nothing may be there for a moment.
     for (const double seconds : {0.0, 3.0, 7.7, 11.2, 60.0}) {
         CAPTURE(seconds);
-        juce::Image image{juce::Image::ARGB, 494, 150, true, juce::SoftwareImageType{}};
+        juce::Image image{juce::Image::ARGB, mixer::oceanReverbWidth, 150, true, juce::SoftwareImageType{}};
         {
             juce::Graphics g{image};
             mixer::drawOceanLife(g, water, seconds);
@@ -1579,6 +1593,39 @@ TEST_CASE("the fish swim while the song plays, and rest while it does not")
     rig.app.workspace.togglePlay();
     rig.goOn();
     CHECK_FALSE(rig.swims());
+}
+
+TEST_CASE("a hand on Freeze changes neither the song nor Undo, and its key is lit and the fish rest until it ends")
+{
+    OceanRig rig;
+    auto& freeze = test::find(*rig.panel, "FX 1 Reverb Freeze");
+    const auto key = [&] { return rig.picture(mixer::oceanReverb()->buttons.back().field); };
+    const auto dark = key();
+    rig.app.workspace.togglePlay();
+    REQUIRE(rig.swims());
+    const auto song = rig.app.editor.song();
+    const auto step = rig.app.editor.undoStepNumber();
+    freeze.onClick();
+    rig.goOn();
+    CHECK(freeze.getToggleState());
+    CHECK_FALSE(areAlike(key(), dark));
+    CHECK(rig.app.editor.song() == song);
+    CHECK(rig.app.editor.undoStepNumber() == step);
+    CHECK_FALSE(rig.swims());
+
+    SUBCASE("with another press")
+    {
+        freeze.onClick();
+        rig.goOn();
+        CHECK(rig.swims());
+    }
+    SUBCASE("at Stop")
+    {
+        rig.app.workspace.togglePlay();
+        rig.goOn();
+    }
+    CHECK_FALSE(freeze.getToggleState());
+    CHECK(areAlike(key(), dark));
 }
 
 TEST_CASE("the fish rest while the sound device is gone, also when the song counts as playing")
@@ -1654,9 +1701,9 @@ TEST_CASE("eight reverbs stand on the shelf, each with its own settings, and fis
         return found;
     };
     shelf.slideTo(0);
-    CHECK(swimmers() == std::vector{1, 2, 3});
+    CHECK(swimmers() == std::vector{1, 2});
     shelf.slideTo(shelf.getViewedComponent()->getWidth());
-    CHECK(swimmers() == std::vector{6, 7, 8});
+    CHECK(swimmers() == std::vector{7, 8});
 }
 
 TEST_CASE("the needle rises when a song plays into the reverb, and rests again when another song comes")
@@ -2134,7 +2181,7 @@ struct BlackRig : PedalRig {
         goOn();
     }
 
-    static constexpr int widest = 184; // Then 20 of each door can still be seen.
+    static constexpr int widest = 136; // Then 16 of each door can still be seen.
     const std::shared_ptr<const mixer::PedalDesign> design = mixer::theBlack();
 };
 } // namespace
@@ -2171,14 +2218,37 @@ TEST_CASE("the doors stand as far apart as the gate is open, with green light be
 {
     BlackRig rig;
     CHECK(rig.light().isEmpty());
-    for (const auto& [share, aside] : {std::pair{0.1f, 9}, {0.5f, 46}, {1.0f, 92}, {0.25f, 23}}) {
+    for (const auto& [share, aside] : {std::pair{0.1f, 7}, {0.5f, 34}, {1.0f, 68}, {0.25f, 17}}) {
         CAPTURE(share);
         rig.card().showOpening(share);
         const auto light = rig.light();
-        CHECK(std::abs(light.getStart() - (112 - aside)) <= 1); // Edges are drawn a little differently on each system.
-        CHECK(std::abs(light.getEnd() - (112 + aside)) <= 1);
+        CHECK(std::abs(light.getStart() - (84 - aside)) <= 1); // Edges are drawn a little differently on each system.
+        CHECK(std::abs(light.getEnd() - (84 + aside)) <= 1);
     }
     rig.card().showOpening(0);
+    CHECK(rig.light().isEmpty());
+}
+
+TEST_CASE("with a Range, the shut doors leave a gap for what still gets through, also while nothing sounds")
+{
+    BlackRig rig;
+    const auto isOpenBy = [&](int aside) {
+        const auto light = rig.light();
+        CHECK(std::abs(light.getStart() - (84 - aside)) <= 1);
+        CHECK(std::abs(light.getEnd() - (84 + aside)) <= 1);
+    };
+    for (const auto& [range, aside] : {std::pair{1, 61}, {6, 34}, {12, 17}, {24, 4}, {40, 2}, {60, 2}}) {
+        CAPTURE(range);
+        rig.card().showOpening(0);
+        rig.set(Gate{.range = GateRange{range}});
+        isOpenBy(aside);
+        rig.card().showOpening(1);
+        isOpenBy(68);
+    }
+    rig.card().showOpening(0);
+    rig.set(Gate{.range = GateRange{GateRange::highest}});
+    CHECK(rig.light().isEmpty());
+    rig.set(Gate{.range = GateRange{12}, .isOn = false});
     CHECK(rig.light().isEmpty());
 }
 
@@ -2231,6 +2301,63 @@ TEST_CASE("the doors open when a song plays into the gate, also with less moveme
     }
 }
 
+TEST_CASE("the doors stop at the gap of Range while a song plays that is not loud enough")
+{
+    BlackRig rig;
+    rig.playIntoGate({.threshold = GateThreshold{0}, .range = GateRange{12}});
+    CHECK(std::abs(rig.light().getLength() - 34) <= 2);
+    rig.set(Gate{.threshold = GateThreshold{0}});
+    rig.goOn();
+    CHECK(rig.light().isEmpty());
+}
+
+TEST_CASE("with a Sidechain, the doors open for that track, also while it is muted, and for no other")
+{
+    BlackRig rig;
+    constexpr int hat = 4;
+    for (int step = 0; step < stepCount; ++step)
+        REQUIRE(rig.app.workspace.change(setSlot(0, {hat, step}, Note{})));
+    REQUIRE(rig.app.workspace.change(setMuted(hat, true)));
+    rig.playIntoGate({.threshold = GateThreshold{-60}, .sidechain = Sidechain{hat}}); // The track before it is silent.
+    CHECK(rig.light().isEmpty());
+    rig.set(Gate{.threshold = GateThreshold{-60}, .sidechain = Sidechain{hat + 1}});
+    rig.goOn();
+    CHECK(rig.isWideOpen());
+}
+
+TEST_CASE("Range and Sidechain stand in the last two slots of the gate, and the cross to the right of them")
+{
+    BlackRig rig;
+    CHECK(rig.card().getWidth() == 510);
+    constexpr float below = 65.43f, above = 17.94f;
+    const auto stands = [&](const char* name, juce::Point<float> place) {
+        CAPTURE(name);
+        CHECK(rig.slider(name, "Gate").capOnPedal().getDistanceFrom(place) < 0.01f);
+    };
+    stands("Attack", {208, below});
+    stands("Range", {379, above});
+    stands("Sidechain", {436, below});
+    rig.set(Gate{.range = GateRange{1}, .sidechain = Sidechain{16}});
+    stands("Range", {379, below});
+    stands("Sidechain", {436, above});
+    for (const char* name : {"Range", "Sidechain"})
+        CHECK(rig.slider(name, "Gate").getRight() <= test::find(*rig.panel, "Remove FX 1").getX());
+}
+
+TEST_CASE("the tooltips of Range and Sidechain of a gate have two lines, or they cover too much")
+{
+    BlackRig rig;
+    look::AppLookAndFeel drawing;
+    const auto heightOf = [&](const juce::String& text) {
+        return drawing.getTooltipBounds(text, {}, {0, 0, 1280, 800}).getHeight();
+    };
+    for (const char* name : {"Range", "Sidechain"}) {
+        const auto tooltip = rig.slider(name, "Gate").getTooltip();
+        CAPTURE(tooltip);
+        CHECK(heightOf(tooltip) == heightOf("one\ntwo"));
+    }
+}
+
 TEST_CASE("after Stop, the doors slide shut as slowly as Release says")
 {
     BlackRig rig;
@@ -2273,6 +2400,7 @@ TEST_CASE("the doors draw only their window again, and the settings of the gate 
     const auto drawnForHold = drawnBy([&] { rig.set(Gate{.hold = GateHold{500}}); });
     CHECK_FALSE(drawnForHold.isEmpty());
     CHECK_FALSE(drawnForHold.intersects(window));
+    CHECK(drawnBy([&] { rig.set(Gate{.range = GateRange{12}}); }).contains(window)); // It moves the doors.
     CHECK(drawnBy([&] { rig.set(Gate{.isOn = false}); }).contains(window));
     rig.card().setCachedComponentImage(nullptr);
 }
@@ -2542,4 +2670,148 @@ TEST_CASE("each cap of the fuzz goes to the right with the hand, also when that 
             CHECK(juce::approximatelyEqual(slider.capOnPedal().y, before.y));
             window.releaseAt(slider, {begin + way, 10}, now += 50);
         }
+}
+
+// The crusher
+
+namespace {
+struct CrusherRig : PedalRig {
+    static Crusher crusherOf(int bits, int hertz) { return {.bits = CrusherBits{bits}, .rate = CrusherRate{hertz}}; }
+
+    // What the glass shows, with a pixel for each unit, without the light on it and the round corners.
+    std::vector<juce::Colour> squares(const Crusher& crusher)
+    {
+        juce::Image picture{juce::Image::ARGB, design->screen.getWidth(), design->screen.getHeight(), true,
+                            juce::SoftwareImageType{}};
+        {
+            juce::Graphics g{picture};
+            g.setOrigin(-design->screen.getPosition());
+            design->paintScreen(g, crusher, {});
+        }
+        std::vector<juce::Colour> all;
+        for (int y = 0; y < picture.getHeight(); ++y)
+            for (int x = 0; x < picture.getWidth(); ++x)
+                all.push_back(picture.getPixelAt(x, y));
+        return all;
+    }
+
+    const std::shared_ptr<const mixer::PedalDesign> design = mixer::eightBitHero();
+};
+} // namespace
+
+TEST_CASE("Rate makes the squares on the screen of the crusher larger, and Bits takes colours away")
+{
+    using Screen = mixer::CrushedScreen;
+    const auto screenOf = [](int bits, int hertz) {
+        return mixer::crushedScreenOf(CrusherRig::crusherOf(bits, hertz));
+    };
+    CHECK(screenOf(16, 48000) == Screen{.square = 1, .shades = 256});
+    CHECK(screenOf(8, 16000) == Screen{.square = 1, .shades = 256});
+    CHECK(screenOf(7, 15000) == Screen{.square = 2, .shades = 8});
+    CHECK(screenOf(4, 6000) == Screen{.square = 2, .shades = 5});
+    CHECK(screenOf(3, 5600) == Screen{.square = 4, .shades = 4});
+    CHECK(screenOf(2, 2000) == Screen{.square = 4, .shades = 3});
+    CHECK(screenOf(1, 1000) == Screen{.square = 8, .shades = 2});
+    CHECK(screenOf(16, 15900) == screenOf(16, 16000)); // The nearest one in the list is what sounds.
+    CHECK_FALSE(mixer::crushedScreenOf(Crusher{.isOn = false}).has_value());
+    CHECK_FALSE(mixer::crushedScreenOf(Reverb{}).has_value());
+}
+
+TEST_CASE("the picture on the crusher is whole at its best, and has large squares of few colours at its worst")
+{
+    CrusherRig rig;
+    const int width = rig.design->screen.getWidth(), height = rig.design->screen.getHeight();
+    constexpr int square = 8;
+    // How many pixels differ from the one at their left within the same square. The light on the glass is soft.
+    const auto edgesInSquares = [&](const std::vector<juce::Colour>& drawn) {
+        constexpr int light = 12;
+        int edges = 0;
+        for (int y = square; y < height - square; ++y)
+            for (int x = square; x < width - square; ++x) {
+                const auto at = static_cast<size_t>(y * width + x);
+                const auto here = drawn[at], before = drawn[at - 1];
+                const int step =
+                    std::max({std::abs(here.getRed() - before.getRed()), std::abs(here.getGreen() - before.getGreen()),
+                              std::abs(here.getBlue() - before.getBlue())});
+                if (x % square != 0 && step > light)
+                    ++edges;
+            }
+        return edges;
+    };
+    const auto whole = rig.squares(CrusherRig::crusherOf(16, 48000));
+    const auto crushed = rig.squares(CrusherRig::crusherOf(1, 1000));
+    CHECK(edgesInSquares(whole) > 100);
+    CHECK(edgesInSquares(crushed) == 0);
+    CHECK(edgesInSquares(rig.squares(CrusherRig::crusherOf(1, 48000))) > 100); // Only Rate makes the squares larger.
+    CHECK(rig.squares(CrusherRig::crusherOf(2, 48000)) != rig.squares(CrusherRig::crusherOf(8, 48000)));
+    CHECK(rig.squares(CrusherRig::crusherOf(9, 48000)) == whole);
+}
+
+TEST_CASE("the glass of the crusher is dark while it is off, whatever its settings are")
+{
+    CrusherRig rig;
+    const auto brightest = [&](const Crusher& crusher) {
+        float found = 0;
+        for (const auto& pixel : rig.squares(crusher))
+            found = std::max(found, pixel.getFloatAlpha() * pixel.getBrightness());
+        return found;
+    };
+    auto off = CrusherRig::crusherOf(16, 48000);
+    CHECK(brightest(off) > 0.9f);
+    off.isOn = false;
+    CHECK(brightest(off) < 0.25f); // Only the light on the glass.
+}
+
+TEST_CASE("the screen of the crusher is drawn again only when its picture changes")
+{
+    CrusherRig rig;
+    rig.set(CrusherRig::crusherOf(4, 8000));
+    const auto screen = rig.design->screen;
+    juce::Rectangle<int> drawn;
+    rig.card().setCachedComponentImage(new test::WantsDrawing{drawn}); // The card owns it.
+    const auto isDrawnFor = [&](const Crusher& crusher) {
+        drawn = {};
+        rig.set(crusher);
+        CHECK_FALSE(drawn.isEmpty());
+        return drawn.intersects(screen);
+    };
+    auto crusher = CrusherRig::crusherOf(4, 8500);
+    CHECK_FALSE(isDrawnFor(crusher)); // The squares are as large as they were.
+    crusher.jitter = CrusherJitter{50};
+    CHECK_FALSE(isDrawnFor(crusher));
+    crusher.tone = CrusherTone{20};
+    CHECK_FALSE(isDrawnFor(crusher));
+    crusher.cleanBass = CrusherBass{120};
+    CHECK_FALSE(isDrawnFor(crusher));
+    crusher.volume = CrusherVolume{6};
+    CHECK_FALSE(isDrawnFor(crusher));
+    crusher.bits = CrusherBits{3};
+    CHECK(isDrawnFor(crusher));
+    crusher.rate = CrusherRate{3000};
+    CHECK(isDrawnFor(crusher));
+    crusher.isOn = false;
+    CHECK(isDrawnFor(crusher));
+    crusher.bits = CrusherBits{12};
+    CHECK_FALSE(isDrawnFor(crusher)); // It is dark.
+    rig.card().setCachedComponentImage(nullptr);
+}
+
+TEST_CASE("the screen of the crusher follows an automation note, and goes back when it ends")
+{
+    PlayingRig rig;
+    rig.set(CrusherRig::crusherOf(16, 48000));
+    const auto screen = mixer::eightBitHero()->screen;
+    const auto whole = rig.picture(screen);
+    auto& workspace = rig.app.workspace;
+    const AutomationNote note{.changes = {{"effect.1.crusher.rate_hz", 1000.0}}};
+    REQUIRE(workspace.change(setAutomationNote(workspace.shownPlace(), SlotPosition{0, 2}, note)));
+    rig.deliverChanges();
+    workspace.togglePlay();
+    rig.playOn(3); // The note begins with the sixth picture.
+    CHECK(areAlike(rig.picture(screen), whole));
+    rig.playOn(7);
+    CHECK_FALSE(areAlike(rig.picture(screen), whole));
+    workspace.togglePlay();
+    rig.playOn(3);
+    CHECK(areAlike(rig.picture(screen), whole));
 }

@@ -161,6 +161,7 @@ TEST_CASE("the last note of a song that is left keeps the effects of its Master"
     {
         song.masterEffects = {Amp{.gain = AmpGain{80}, .volume = AmpVolume{AmpVolume::lowest}}};
     }
+    SUBCASE("a crusher") { song.masterEffects = {Crusher{.volume = CrusherVolume{CrusherVolume::lowest}}}; }
     const auto lastNote = [](const Song& leaving, bool isLeft) {
         Rig rig(leaving);
         rig.engine.play({0, 0});
@@ -179,7 +180,7 @@ TEST_CASE("the last note of a song that is left keeps the effects of its Master"
     CHECK(difference(stays, lastNote(song, true)) < 0.01f * loudest);
 }
 
-TEST_CASE("a pumper or a tremolo on Master goes by the song exactly as one that the only track goes through")
+TEST_CASE("an effect on Master goes by the song exactly as one that the only track goes through")
 {
     Pumper pumper{.steps = PumperSteps{3}, .depth = PumperDepth{100}, .shift = PumperShift{-15}};
     Tremolo tremolo{.steps = TremoloSteps{3}, .depth = TremoloDepth{100}};
@@ -196,6 +197,8 @@ TEST_CASE("a pumper or a tremolo on Master goes by the song exactly as one that 
         tremolo.sync = false;
         effect = tremolo;
     }
+    SUBCASE("a filter with Wobble") { effect = TrackFilter{.wobble = Wobble{60}, .steps = WobbleSteps{3}}; }
+    SUBCASE("a filter with a long sweep") { effect = TrackFilter{.wobble = Wobble{60}, .steps = WobbleSteps{64}}; }
     Song dry = songWithFourPatterns();
     dry.effects.fill(NoEffect{});
     dry.instruments[0].controls = {{"sustain", 100.0}, {"release", 300.0}};
@@ -253,6 +256,7 @@ TEST_CASE("each Play out of silence sounds the same with effects on Master")
     SUBCASE("a gate") { effects[3] = Gate{.threshold = GateThreshold{-40}, .attack = GateAttack{100}}; }
     SUBCASE("a tremolo") { effects[3] = Tremolo{.steps = TremoloSteps{3}}; }
     SUBCASE("a fuzz") { effects[3] = Fuzz{.drive = FuzzDrive{80}}; }
+    SUBCASE("a crusher") { effects[3] = Crusher{}; }
     Rig rig(withMaster(songWithNotes(50), effects));
     const Sound first = played(rig.engine);
     rig.engine.stop();

@@ -262,12 +262,19 @@ void fillAtRandom(Dice& dice, std::span<Effect> effects)
                 .highCut = HighCut(dice.from(HighCut::lowest, HighCut::highest)),
                 .volume = Volume(dice.from(0, 100)),
                 .duck = DuckAmount(dice.oneIn(2) ? 0 : dice.from(0, 100)),
+                .shimmer = ShimmerAmount(dice.oneIn(2) ? 0 : dice.from(0, 100)),
                 .isOn = dice.oneIn(2)};
         else if (dice.oneIn(2))
             effect = TrackFilter{.type = static_cast<TrackFilter::Type>(dice.from(0, 2)),
                 .cutoff = Cutoff(dice.from(Cutoff::lowest, Cutoff::highest)),
                 .resonance = Resonance(dice.from(Resonance::lowest, Resonance::highest)),
                 .gain = FilterGain(dice.from(FilterGain::lowest, FilterGain::highest)),
+                .slope = static_cast<TrackFilter::Slope>(dice.from(0, 1)),
+                .wobble = Wobble(dice.from(Wobble::lowest, Wobble::highest)),
+                .shape = static_cast<TrackFilter::Shape>(dice.from(0, 3)),
+                .sync = dice.oneIn(2),
+                .steps = WobbleSteps::at(dice.from(0, WobbleSteps::count - 1)),
+                .speed = WobbleSpeed(dice.from(WobbleSpeed::lowest, WobbleSpeed::highest)),
                 .isOn = dice.oneIn(2)};
         else if (dice.oneIn(2))
             effect = Compressor{
@@ -319,6 +326,8 @@ void fillAtRandom(Dice& dice, std::span<Effect> effects)
                 .attack = GateAttack(dice.from(GateAttack::lowest, GateAttack::highest)),
                 .hold = GateHold(dice.from(GateHold::lowest, GateHold::highest)),
                 .release = GateRelease(dice.from(GateRelease::lowest, GateRelease::highest)),
+                .range = GateRange(dice.from(GateRange::lowest, GateRange::highest)),
+                .sidechain = Sidechain(dice.from(0, trackCount)),
                 .isOn = dice.oneIn(2)};
         else if (dice.oneIn(2))
             effect = Tremolo{.sync = dice.oneIn(2),
@@ -327,6 +336,14 @@ void fillAtRandom(Dice& dice, std::span<Effect> effects)
                 .depth = TremoloDepth(dice.from(TremoloDepth::lowest, TremoloDepth::highest)),
                 .shape = TremoloShape(dice.from(TremoloShape::lowest, TremoloShape::highest)),
                 .stereo = TremoloStereo(dice.from(TremoloStereo::lowest, TremoloStereo::highest)),
+                .isOn = dice.oneIn(2)};
+        else if (dice.oneIn(2))
+            effect = Crusher{.bits = CrusherBits(dice.from(CrusherBits::lowest, CrusherBits::highest)),
+                .rate = CrusherRate(dice.from(CrusherRate::lowest, CrusherRate::highest)),
+                .jitter = CrusherJitter(dice.from(CrusherJitter::lowest, CrusherJitter::highest)),
+                .tone = CrusherTone(dice.from(CrusherTone::lowest, CrusherTone::highest)),
+                .cleanBass = dice.oneIn(2) ? std::optional(CrusherBass(dice.from(60, 500))) : std::nullopt,
+                .volume = CrusherVolume(dice.from(CrusherVolume::lowest, CrusherVolume::highest)),
                 .isOn = dice.oneIn(2)};
         else
             effect = Delay{.left = EchoSteps::at(dice.from(0, EchoSteps::count - 1)),
@@ -709,6 +726,20 @@ std::string songWithTremolo()
         "depth": 85,
         "shape": 23,
         "stereo": 45
+      })");
+}
+
+std::string songWithCrusher()
+{
+    return songWithEffect(crusherVersion, R"("kind": "crusher",
+      "on": false,
+      "settings": {
+        "bits": 6,
+        "rate_hz": 11000,
+        "jitter": 25,
+        "tone": 35,
+        "clean_bass": 150,
+        "volume": -4.5
       })");
 }
 

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/model/EffectControls.h"
+#include "core/model/Song.h"
 #include "pedals/PedalDesign.h"
 
 #include <vector>
@@ -83,6 +84,8 @@ const std::vector<EffectKind>& effectKinds();
 const EffectButton& onButton(); // Every kind has it.
 
 const EffectKind* kindOf(const Effect&); // Null for an empty place.
+// In FX 1 to 8: the note of the kind, or what is so instead because somebody has chosen Insert or Send.
+const char* whatTracksDoIn(const Song&, int place);
 juce::String shortNameOf(const Effect&); // Empty for an empty place.
 
 juce::String stepsText(StepLength);      // Such as "1⅓ steps"

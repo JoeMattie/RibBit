@@ -24,6 +24,18 @@ TEST_CASE("a picture gets the most since the last one, and what was last goes on
     CHECK(watched.take() == LoudnessOfPlaces{});
 }
 
+TEST_CASE("a look at what is now takes nothing away from the next picture")
+{
+    WatchedPlaces watched;
+    watched.show(2, 8, 6);
+    CHECK(watched.look() == CutoffOfPlaces{}); // Nobody watches.
+    watched.watch(true);
+    watched.show(2, 8, 6);
+    CHECK(watched.look() == CutoffOfPlaces{0, 0, 6});
+    CHECK(watched.look() == CutoffOfPlaces{0, 0, 6});
+    CHECK(watched.take() == LoudnessOfPlaces{0, 0, 8});
+}
+
 TEST_CASE("places that are watched again begin without what was shown before")
 {
     WatchedPlaces watched;

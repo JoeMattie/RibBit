@@ -1,8 +1,10 @@
 #include "EffectCard.h"
 #include "EffectNames.h"
 #include "PlaceOfEffect.h"
+#include "pedals/EightBitHero.h"
 #include "pedals/HotRodDrive.h"
 #include "pedals/StereoPumper.h"
+#include "pedals/TheBlack.h"
 
 #include <cmath>
 
@@ -96,8 +98,7 @@ EffectCard::EffectCard(int place)
     addChildComponent(takeOut); // Where a control of a pedal reaches over it, that has the press.
     for (const auto& kind : effectKinds()) {
         auto* each = controls.add(new EffectControls(kind, getName() + " " + kind.name));
-        if (whatGoesThrough.isNotEmpty())
-            each->setNote(whatGoesThrough);
+        each->setNote(whatGoesThrough);
         each->onChooseBand = [this](int band) { onChooseBand(band); };
         addChildComponent(each);
     }
@@ -172,9 +173,12 @@ void EffectCard::show(const Effect& effect)
     for (auto* each : controls)
         each->show(effect);
     const bool showsNoPump = hasStereo() && sound.view != ViewOfPumper::pump;
+    const bool hasSameDoors = hasDoors() && juce::exactlyEqual(leastOpening(before), leastOpening(effect));
     const bool showsNoSettings =
-        hasNeedle() || showsNoPump || hasDoors() || hasRacer() || std::holds_alternative<Fuzz>(shown);
-    const bool isSamePicture = showsNoSettings && isSwitchedOn(before) == isSwitchedOn(effect);
+        hasNeedle() || showsNoPump || hasSameDoors || hasRacer() || std::holds_alternative<Fuzz>(shown);
+    const bool isCrushedAlike =
+        std::holds_alternative<Crusher>(effect) && crushedScreenOf(before) == crushedScreenOf(effect);
+    const bool isSamePicture = isCrushedAlike || (showsNoSettings && isSwitchedOn(before) == isSwitchedOn(effect));
     if (before.index() != effect.index())
         changeKind();
     else if (pedal != nullptr && before != effect && !isSamePicture) {
@@ -193,6 +197,16 @@ void EffectCard::show(const Effect& effect)
     // Last, when the controls of a new effect are there. JUCE gives the keyboard from the plus to the first of them, or
     // else to one in another place, and the shelf would slide there.
     plus.setVisible(isEmpty());
+}
+
+void EffectCard::explainWith(const char* whatTracksDo)
+{
+    if (whatGoesThrough == whatTracksDo)
+        return;
+    whatGoesThrough = whatTracksDo;
+    for (auto* each : controls)
+        each->setNote(whatGoesThrough);
+    explain();
 }
 
 void EffectCard::changeKind()
@@ -237,8 +251,8 @@ void EffectCard::explain()
                                           : "Takes the effect out."));
     if (pedal == nullptr) // A box shows all of this itself.
         return setTooltip({});
-    const auto note = isSentTo ? juce::String{kind->note} : whatGoesThrough;
-    setTooltip(pedal->place.isEmpty() ? withNames(note) : note); // Most pedals have their names on them.
+    // Most pedals have their names on them.
+    setTooltip(pedal->place.isEmpty() ? withNames(whatGoesThrough) : whatGoesThrough);
 }
 
 void EffectCard::showSquashed(float decibels)
@@ -307,9 +321,15 @@ void EffectCard::showHeldBack(float decibels)
         repaint(pedal->screen);
 }
 
+bool EffectCard::isFrozen() const
+{
+    const auto* reverb = std::get_if<Reverb>(&shown);
+    return reverb != nullptr && reverb->isFrozen;
+}
+
 void EffectCard::swimOn(double seconds)
 {
-    if (!hasOcean() || !isSwitchedOn(shown) || pedal == nullptr)
+    if (!hasOcean() || !isSwitchedOn(shown) || isFrozen() || pedal == nullptr)
         return;
     sound.swum += seconds;
     repaint(pedal->screen);
@@ -325,7 +345,7 @@ void EffectCard::shine(float light)
 
 void EffectCard::showOpening(float share)
 {
-    constexpr float placesOfDoor = 92; // Half a page unit from one to the next, so a pixel on a sharp screen.
+    constexpr float placesOfDoor = 68; // Half a page unit from one to the next, so a pixel on a sharp screen.
     const auto seen = std::round(share * placesOfDoor) / placesOfDoor;
     if (!juce::exactlyEqual(std::exchange(sound.opened, seen), seen) && hasDoors() && pedal != nullptr)
         repaint(pedal->screen);

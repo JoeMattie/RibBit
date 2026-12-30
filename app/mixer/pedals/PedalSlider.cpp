@@ -41,7 +41,7 @@ void PedalSlider::paint(juce::Graphics& g)
         const float ofCap = isEnabled() ? 1.0f : greyCap / greyLetters;
         (place().isUpright() ? design->cap : design->lyingCap).value().draw(g, capOnPedal(), ofCap);
         g.setFont(look::font::label());
-        drawOnPedal(g, design->lettersOfSliders(), name, place().name, place().nameAt);
+        drawOnPedal(g, design->lettersOfNames(), name, place().name, place().nameAt);
         g.setFont(look::font::heading());
         drawOnPedal(g, design->lettersOfSliders(), getTextFromValue(getValue()), place().value, place().valueAt);
     }

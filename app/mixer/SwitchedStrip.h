@@ -1,20 +1,22 @@
 #pragma once
 
+#include "GlassSign.h"
 #include "SwitchPlace.h"
 #include "VolumeControl.h"
 #include "core/model/Effects.h"
 
 namespace iconsequence::mixer {
 
-struct LitMute {
-    look::ColourName fill = &look::Skin::muteOn, word = &look::Skin::textOnMute;
-};
-
-// A strip of the mixer with MUTE and SOLO under the number: that of a track, or of four tracks together.
+// A strip of the mixer with studio-glass MUTE and SOLO buttons under the number: that of a track, or of four tracks
+// together.
 class SwitchedStrip : public VolumeControl {
 public:
     // The same as showInNote() for the two buttons.
     void showSwitchesInNote(bool isMuteInNote, bool isSoloInNote);
+
+    // Backlit glow thrown onto the surrounding deck by lit MUTE or SOLO switches. Called from MixerBoard::paintOverChildren.
+    void paintLight(juce::Graphics&);
+    std::function<void()> onNewLight = [] {};
 
     // A button was pressed. It only lights up or goes out when showSwitches() says so.
     std::function<void()> onMute;
@@ -36,6 +38,7 @@ public:
     static constexpr int sendStep = 25;
     static constexpr int aboveSends = 18;
     static constexpr int spaceForSends = effectPlaceCount * sendStep + 12;
+    static constexpr int spaceAboveDeck = spaceForSends - 2;
     // How much stays free above a single send and the name.
     static constexpr int aboveOnlySend = (effectPlaceCount - 1) * sendStep;
     // Where a strip of this width has its sends, or the places for its own effects.
@@ -48,17 +51,28 @@ protected:
     // The label is what the eye sees, such as "3". The name is for screen readers and tooltips, such as "Track 3".
     // `soloed` are those that SOLO leaves to be heard.
     SwitchedStrip(const juce::String& label, const juce::String& name, Volume usual, const juce::String& muted,
-                  const juce::String& soloed, const LitMute& = {});
+                  const juce::String& soloed, GlassSign& switchGlass,
+                  VolumeFader::Appearance = VolumeFader::Appearance::darkDeck);
 
     void showSwitches(bool isMuted, bool isSolo);
 
 private:
-    void add(juce::TextButton&, look::ColourName whenOn, look::ColourName wordWhenOn, const juce::String& name);
+    class GlassSwitch : public juce::TextButton {
+    public:
+        GlassSwitch(const juce::String& text, GlassSign&);
+        void paintButton(juce::Graphics&, bool isHovered, bool isPressed) override;
+
+    private:
+        GlassSign& glass;
+    };
+
+    void add(GlassSwitch&, const juce::String& name);
     void describeSwitches();
 
+    GlassSign& switchGlass;
     const juce::String whatMuteDoes, whatSoloDoes;
-    MeantSwitch<juce::TextButton, SwitchPlace> mute{"MUTE"};
-    MeantSwitch<juce::TextButton, SwitchPlace> solo{"SOLO"};
+    MeantSwitch<GlassSwitch, SwitchPlace> mute{"MUTE", switchGlass};
+    MeantSwitch<GlassSwitch, SwitchPlace> solo{"SOLO", switchGlass};
     bool isMuteInNote = false, isSoloInNote = false;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(SwitchedStrip)

@@ -207,6 +207,11 @@ TEST_CASE("what rings on of a song that is left keeps the volume of its four tra
         song.instruments[0].controls = {{"release", 2000.0}};
         song.effects[0] = Fuzz{.drive = FuzzDrive{90}};
     }
+    SUBCASE("a crusher")
+    {
+        song.instruments[0].controls = {{"release", 2000.0}};
+        song.effects[0] = Crusher{};
+    }
     for (const std::size_t track : {0, 1, 4})
         for (std::size_t place = 0; place < 3; ++place)
             song.tracks[track].sends[place] = Volume{100};

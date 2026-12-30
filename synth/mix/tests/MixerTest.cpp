@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <functional>
 #include <initializer_list>
 #include <numbers>
 #include <span>
@@ -283,21 +284,21 @@ TEST_CASE("the metronome's click gets its own volume and the limiter, but no fad
 
 TEST_CASE("the meter of a sound at full level stands as high as its fader, and an empty one at the bottom")
 {
-    const auto fullLevel = [](int) { return 1.0; };
+    const auto full = [](int) { return 1.0; };
     for (const int volume : {1, 25, 60, 100}) {
         CAPTURE(volume);
         Desk desk(2000);
         desk.settings.fill({.volume = Volume{0}});
         desk.settings[3] = {.volume = Volume{volume}};
         desk.settings[4] = {.volume = Volume{100}, .mute = true};
-        const MeterPlaces places = metersOf(desk.mix(fullLevel));
+        const MeterPlaces places = metersOf(desk.mix(full));
         CHECK(places.tracks[3] == doctest::Approx(volume / 100.0));
         CHECK(places.tracks[2] == 0.0f);
         CHECK(places.tracks[4] == 0.0f);
 
         desk.settings[4].solo = true; // Now neither of them is heard.
-        desk.mix(fullLevel);          // The faders are still on their way.
-        CHECK(metersOf(desk.mix(fullLevel)) == MeterPlaces{});
+        desk.mix(full);               // The faders are still on their way.
+        CHECK(metersOf(desk.mix(full)) == MeterPlaces{});
     }
 }
 
@@ -690,6 +691,61 @@ TEST_CASE("a track that goes through and is its own Sidechain sounds as without 
     };
     CHECK(play(CompressorSidechain{BassUnderKick::bass + 1}) == play(CompressorSidechain{0}));
     CHECK(play(CompressorSidechain{1}) != play(CompressorSidechain{0}));
+}
+
+TEST_CASE("in every rack, a muted hi-hat opens a gate for a pad, before its fader, SOLO and effects")
+{
+    constexpr std::size_t hat = 0;
+    constexpr std::size_t pad = 5;
+    const auto levelOfPad = [](Desk& desk, bool isPlayed) {
+        const auto play = [&] {
+            return desk.mixEach([&](std::size_t track, int frame) {
+                return track == pad ? 0.1 * toneOf(frame) : track == hat && isPlayed ? toneOf(2 * frame) : 0.0;
+            });
+        };
+        play();
+        play(); // By now it has settled.
+        return loudestSample(desk.left);
+    };
+    const auto putGate = [](Desk& desk, Rack rack) {
+        desk.settings.fill({});
+        desk.settings[pad].sends[2] = Volume{100};
+        desk.settings[hat].mute = true;
+        // Without a Sidechain, the pad does not get over this one.
+        effectAt(desk.song, firstPlaceOf(rack) + 2) =
+            Gate{.threshold = GateThreshold{-3}, .sidechain = Sidechain{static_cast<int>(hat) + 1}};
+    };
+    Desk plain(8000);
+    putGate(plain, Rack::tracks);
+    plain.song.effects = {};
+    const float open = levelOfPad(plain, true);
+    REQUIRE(open > 0.01f);
+
+    for (const Rack rack : {Rack::tracks, Rack::group2, Rack::master}) {
+        CAPTURE(firstPlaceOf(rack));
+        const auto check = [&](const std::function<void(Song&)>& change) {
+            Desk desk(8000);
+            putGate(desk, rack);
+            change(desk.song);
+            CHECK(levelOfPad(desk, true) == open);
+            Desk silent(8000);
+            putGate(silent, rack);
+            change(silent.song);
+            CHECK(levelOfPad(silent, false) == 0);
+        };
+        check([](Song&) {});
+        check([](Song& song) { song.tracks[hat].volume = Volume{0}; });
+        check([](Song& song) { song.tracks[pad].solo = true; });
+        check([](Song& song) { song.trackGroups[0].mute = true; });
+        check([](Song& song) {
+            song.effects[0] = TrackFilter{.type = TrackFilter::Type::high, .cutoff = Cutoff{18000}};
+            song.tracks[hat].sends[0] = Volume{100};
+        });
+        Desk alone(8000);
+        putGate(alone, rack);
+        std::get<Gate>(effectAt(alone.song, firstPlaceOf(rack) + 2)).sidechain = Sidechain{0};
+        CHECK(levelOfPad(alone, true) == 0);
+    }
 }
 
 TEST_CASE("behind a Maximizer, a bass makes room when the kick comes, and not before")

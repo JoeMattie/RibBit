@@ -16,22 +16,27 @@ inline ControlValue toStore(Volume volume)
     return static_cast<double>(volume.value());
 }
 
-// A slider for a volume, and the amount in digits, which can also be typed.
+// A slider for a volume, and the amount in digits, which can also be typed or dragged vertically to move the fader.
 //
 // It is one strip of the mixer unless a subclass lays it out in another way: a label at the top, and under it a fader
-// with the digits to its right. The space under the digits stays free, and so does as much as wanted between the label
-// and the fader. TrackStrip fills them.
+// in a milled cutout hole with the digits to its right. The space under the digits stays free, and so does as much as
+// wanted between the label and the fader. TrackStrip fills them.
 class VolumeControl : public juce::Component {
 public:
     // The label is short, for the eye. The name is for screen readers and tooltips.
-    VolumeControl(const juce::String& label, const juce::String& name, Volume usual);
+    VolumeControl(const juce::String& label, const juce::String& name, Volume usual,
+                  VolumeFader::Appearance = VolumeFader::Appearance::darkDeck);
 
     void show(Volume);
 
     // How loud it is at the moment, from 0 for silence to 1.
     void showLevel(float level) { slider->showLevel(level); }
+    float meterLevel() const;
+    juce::Rectangle<float> holeBoundsInParent() const;
+    void setOnRimGlowChanged(std::function<void(juce::Rectangle<int>)>);
 
-    // Forgets a drag and a number that is being typed. For another song, which neither of them was meant for.
+    // Forgets the rest of a drag and a number that is being typed. For another song, which neither of them was meant for.
+    // A hand still on the digits gets its release, so the slider lets go of it.
     void forgetInput();
 
     // What the tooltips say about this volume, without a full stop. A note is a sentence of its own.
@@ -65,6 +70,9 @@ public:
     void paint(juce::Graphics&) override;
     void paintOverChildren(juce::Graphics&) override;
     void resized() override;
+    void mouseDown(const juce::MouseEvent&) override;
+    void mouseDrag(const juce::MouseEvent&) override;
+    void mouseUp(const juce::MouseEvent&) override;
     void mouseWheelMove(const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
 
     // So that all tracks, each four of them together and the master stand side by side. The strip of a track is a little
@@ -87,6 +95,7 @@ protected:
     TypedNumber number;
 
 private:
+    juce::Rectangle<int> numberBoxBounds() const;
     void editNumber();
     void useTypedNumber();
     bool isInputUpToDate();
@@ -97,6 +106,7 @@ private:
     juce::String tooltipOfNumber; // While no note changes this.
     bool isInputOutdated = false; // It was meant for another amount, another note or another song.
     bool hasTyped = false;        // Or else the field still holds the amount that was there when it opened.
+    std::optional<juce::MouseInputSource> numberDragSource; // The hand dragging on the digits, until its release.
 
     HeardControls::Token handOnNumber;
 

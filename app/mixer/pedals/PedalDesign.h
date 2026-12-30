@@ -58,6 +58,7 @@ struct PedalDesign {
     struct Button {
         juce::Rectangle<int> field;
         juce::Rectangle<float> face;
+        std::optional<PedalPicture> on = {}, off = {}; // For one that does not look like the others.
     };
     // A tube with light in it, and all that this light falls on. It lies over the dark body while the effect is on.
     struct Neon {
@@ -105,6 +106,7 @@ struct PedalDesign {
     std::optional<PedalLetters> titleLetters = {}; // If the title and the cross stand on another material.
     std::optional<PedalLetters> crossLetters = {}; // If the cross stands on another one than the title.
     std::optional<PedalLetters> sliderLetters = {}; // If names and amounts stand on another material than the rest.
+    std::optional<PedalLetters> nameLetters = {}; // If the names of the sliders stand on another one than the amounts.
     std::optional<PedalLetters> switchLetters = {}; // If the word On stands on another material than the sliders.
     std::optional<PedalLetters> litLetters = {};   // If a button that is on needs others, because it is so light.
     float litWordHigher = 0;                       // By how much the word goes up with a button that is on.
@@ -151,6 +153,7 @@ struct PedalDesign {
     const PedalLetters& lettersOfTitle() const { return titleLetters ? *titleLetters : letters; }
     const PedalLetters& lettersOfCross() const { return crossLetters ? *crossLetters : lettersOfTitle(); }
     const PedalLetters& lettersOfSliders() const { return sliderLetters ? *sliderLetters : letters; }
+    const PedalLetters& lettersOfNames() const { return nameLetters ? *nameLetters : lettersOfSliders(); }
     const PedalLetters& lettersOfSwitch() const { return switchLetters ? *switchLetters : letters; }
     bool hasSwitch() const { return hasSwitchInParts || slideSwitch || lever || (switchUp && switchPressed); }
     const PedalLetters& lettersOfButton(bool isOn) const { return isOn && litLetters ? *litLetters : letters; }

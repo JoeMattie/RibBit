@@ -3,6 +3,7 @@
 #include "core/playback/PlaceInPattern.h"
 #include "synth/mix/AmpEffect.h"
 #include "synth/mix/CompressorEffect.h"
+#include "synth/mix/CrusherEffect.h"
 #include "synth/mix/DelayEffect.h"
 #include "synth/mix/EchoesOnInsert.h"
 #include "synth/mix/EffectWays.h"
@@ -57,8 +58,8 @@ public:
     /// on Send get what is left. `earlier` is what each track still plays of the song before, and goes through the
     /// effects of that song. `place` is that of the first frame, for the pumpers and tremolos. No step may begin after
     /// that frame. It is empty while the song stands still. `stepFrames` is as for addTo(). `sidechains` is for the
-    /// compressors and the pumpers. A track that has gone through a tube drive or a fuzz comes to them a few samples
-    /// late, but not all tracks do, so nothing waits for that.
+    /// compressors, pumpers, gates and filters. A track that has gone through a tube drive, a fuzz or a crusher comes
+    /// to them a few samples late, but not all tracks do, so nothing waits for that.
     void filter(const TrackBlocks& tracks,
         const TrackBlocks& earlier,
         const HeardRack& wanted,
@@ -82,9 +83,9 @@ public:
         const std::optional<PlaceInPattern>& place = std::nullopt,
         const Sidechains& sidechains = {});
 
-    /// How many samples late everything comes back from addTo(). A tube drive and a fuzz bring their sound a little
-    /// later. Together with the tracks as they are, it would lose some of its highs, so those have to wait as long.
-    /// That is so too for one that is off, or the tracks would move whenever it is switched.
+    /// How many samples late everything comes back from addTo(). A tube drive, a fuzz and a crusher bring their sound a
+    /// little later. Together with the tracks as they are, it would lose some of its highs, so those have to wait as
+    /// long. That is so too for one that is off, or the tracks would move whenever it is switched.
     static int framesLate(const HeardRack& wanted);
 
     /// Whether anything goes to four tracks with these goals, or is still on its way there.
@@ -136,11 +137,12 @@ public:
             , tremolo(sampleRate)
             , amp(sampleRate)
             , fuzz(sampleRate)
+            , crusher(sampleRate)
         {
         }
         /// `zeroDecibels` is the level that a person sees as 0 dB. For tracks, it is fullLevel.
         Passage(double sampleRate, float zeroDecibels)
-            : filter(sampleRate)
+            : filter(sampleRate, zeroDecibels)
             , eq(sampleRate)
             , compressor(sampleRate, zeroDecibels)
             , tubeDrive(sampleRate, zeroDecibels)
@@ -149,6 +151,7 @@ public:
             , tremolo(sampleRate)
             , amp(sampleRate, zeroDecibels)
             , fuzz(sampleRate, zeroDecibels)
+            , crusher(sampleRate, zeroDecibels)
         {
         }
 
@@ -175,19 +178,21 @@ public:
         /// one then do not add up to what both together would give.
         bool needsWholeSound() const
         {
-            return tubeDrive.isAnyUsed() || gate.isAnyUsed() || amp.isAnyUsed() || fuzz.isAnyUsed();
+            return tubeDrive.isAnyUsed() || gate.isAnyUsed() || amp.isAnyUsed() || fuzz.isAnyUsed()
+                || crusher.isAnyUsed();
         }
         /// See EffectRack::goesBySteps().
-        bool goesBySteps() const { return pumper.hasTracks() || tremolo.hasTracks(); }
+        bool goesBySteps() const { return pumper.hasTracks() || tremolo.hasTracks() || filter.goesByPlace(); }
         /// The other ones hold no sound.
         bool isSilent() const
         {
             return filter.isSilent() && eq.isSilent() && tubeDrive.isSilent() && pumper.isSilent() && amp.isSilent()
-                && fuzz.isSilent();
+                && fuzz.isSilent() && crusher.isSilent();
         }
         bool isAtRest() const
         {
-            return isSilent() && compressor.isAtRest() && pumper.isAtRest() && gate.isAtRest() && tremolo.isAtRest();
+            return isSilent() && filter.isAtRest() && compressor.isAtRest() && pumper.isAtRest() && gate.isAtRest()
+                && tremolo.isAtRest();
         }
 
         FilterEffect filter;
@@ -199,6 +204,7 @@ public:
         TremoloEffect tremolo;
         AmpEffect amp;
         FuzzEffect fuzz;
+        CrusherEffect crusher;
     };
 
 private:

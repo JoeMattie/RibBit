@@ -360,6 +360,7 @@ TEST_CASE("the delay on screen is always one of the song in view")
 
 TEST_CASE("what the effects do on screen is always that of the song in view")
 {
+    constexpr int firstOfGroup = firstPlaceOf(rackOfGroup(0));
     const auto withAll = [](Song song, std::size_t place) {
         song.effects[place] = Compressor{.threshold = CompressorThreshold{-36}};
         song.effects[place + 1] = Reverb{};
@@ -369,6 +370,7 @@ TEST_CASE("what the effects do on screen is always that of the song in view")
         song.masterEffects[place / 2] = TubeDrive{};
         song.masterEffects[place / 2 + 1] = Delay{};
         song.masterEffects[0] = Pumper{};
+        effectAt(song, firstOfGroup + static_cast<int>(place) % 4) = TrackFilter{};
         return song;
     };
     const Song song = withAll(songWithNotes(40), 2);
@@ -379,6 +381,8 @@ TEST_CASE("what the effects do on screen is always that of the song in view")
     rig.engine.watchLoudnessIn(true);
     rig.engine.watchIntoDelays(true);
     rig.engine.watchRounds(true);
+    rig.engine.watchCutoffs(true);
+    const auto hasFilter = [&](std::size_t place) { return rig.engine.cutoffsNow()[firstOfGroup + place] > 0; };
     const auto placeInRound = [&] { return rig.engine.roundIn(effectPlaceCount).share; };
     const auto isNothing = [&] {
         const bool isSquashed = rig.engine.takeSquash() != SquashOfPlaces{};
@@ -397,9 +401,11 @@ TEST_CASE("what the effects do on screen is always that of the song in view")
     CHECK(rig.engine.takeIntoDelays().left[effectPlaceCount + 2] > 0);
     const auto placeBefore = placeInRound();
     CHECK(placeBefore.has_value());
+    CHECK(hasFilter(2));
 
     rig.openSecond(withAll(songWithNotes(60), 5));
     CHECK(isNothing());
+    CHECK(rig.engine.cutoffsNow() == CutoffOfPlaces{});
     CHECK_FALSE(placeInRound().has_value());
     rig.sound.hear(rig.engine, blocksInStep);
     CHECK(isNothing()); // Only the other one plays.
@@ -420,9 +426,12 @@ TEST_CASE("what the effects do on screen is always that of the song in view")
     const LoudnessIntoDelays delaysOfSecond = rig.engine.takeIntoDelays();
     CHECK(delaysOfSecond.left[effectPlaceCount + 2] == 0);
     CHECK(delaysOfSecond.left[effectPlaceCount + 3] > 0);
+    CHECK(hasFilter(1));
+    CHECK_FALSE(hasFilter(2));
 
     rig.engine.changeSongs();
     CHECK(isNothing()); // Nothing from before.
+    CHECK(rig.engine.cutoffsNow() == CutoffOfPlaces{});
     rig.sound.hear(rig.engine, 4 * blocksInStep);
     const SquashOfPlaces ofFirst = rig.engine.takeSquash();
     CHECK(ofFirst[2] > 0);
@@ -441,6 +450,8 @@ TEST_CASE("what the effects do on screen is always that of the song in view")
     const LoudnessIntoDelays delaysOfFirst = rig.engine.takeIntoDelays();
     CHECK(delaysOfFirst.left[effectPlaceCount + 2] > 0);
     CHECK(delaysOfFirst.left[effectPlaceCount + 3] == 0);
+    CHECK(hasFilter(2));
+    CHECK_FALSE(hasFilter(1));
 }
 
 TEST_CASE("a solo counts for the sound that it names, whichever song is in view")
@@ -474,6 +485,8 @@ TEST_CASE("after any silence a song sounds just as if it had been worked out all
     SUBCASE("with such a gate on Master") { song.masterEffects[2] = slow; }
     SUBCASE("with a tremolo") { song.effects[0] = Tremolo{.steps = TremoloSteps{5}}; }
     SUBCASE("with a tremolo on Master") { song.masterEffects[2] = Tremolo{.sync = false}; }
+    SUBCASE("with a crusher") { song.effects[0] = Crusher{}; }
+    SUBCASE("with a crusher on Master") { song.masterEffects[2] = Crusher{}; }
     SUBCASE("with a reverb") { song.effects[0] = Reverb{.length = ReverbLength{600}}; }
     SUBCASE("with a filter in the rack that rings for long")
     {
