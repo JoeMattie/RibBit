@@ -195,6 +195,8 @@ int versionOfKind(const Effect& effect)
         return tinySpeakerVersion;
     if (std::holds_alternative<Crusher>(effect))
         return crusherVersion;
+    if (std::holds_alternative<Vinyl>(effect))
+        return vinylVersion;
     if (std::holds_alternative<Distortion>(effect))
         return distortionVersion;
     if (std::holds_alternative<RingMod>(effect))
@@ -203,6 +205,8 @@ int versionOfKind(const Effect& effect)
         return chorusVersion;
     if (std::holds_alternative<Stutter>(effect))
         return stutterVersion;
+    if (std::holds_alternative<Flanger>(effect))
+        return flangerVersion;
     if (std::holds_alternative<Maximizer>(effect))
         return maximizerVersion;
     return effectsVersion;
@@ -267,9 +271,11 @@ private:
     void writeEffect(const Fuzz& fuzz);
     void writeEffect(const TinySpeaker& pedal);
     void writeEffect(const Crusher& crusher);
+    void writeEffect(const Vinyl& vinyl);
     void writeEffect(const Distortion& distortion);
     void writeEffect(const RingMod& ringMod);
     void writeEffect(const Chorus& chorus);
+    void writeEffect(const Flanger& flanger);
     void writeEffect(const Maximizer& maximizer);
     void writeInstrument(int number, const Instrument& sound, bool arpIsPlayed, const SoundOrigin& origin);
     void writeOrigin(const SoundOrigin& origin);
@@ -815,6 +821,21 @@ void FileWriter::writeEffect(const Crusher& crusher)
     json.endObject();
 }
 
+void FileWriter::writeEffect(const Vinyl& vinyl)
+{
+    writeKind("vinyl", vinyl.isOn);
+    json.name("settings");
+    json.beginObject();
+    whole("year", vinyl.year.value());
+    whole("wear", vinyl.wear.value());
+    whole("crackle", vinyl.crackle.value());
+    whole("warp", vinyl.warp.value());
+    whole("noise", vinyl.noise.value());
+    whole("mix", vinyl.mix.value());
+    flag("stop", vinyl.stop);
+    json.endObject();
+}
+
 void FileWriter::writeEffect(const Distortion& distortion)
 {
     writeKind("distortion", distortion.isOn);
@@ -875,6 +896,25 @@ void FileWriter::writeEffect(const Chorus& chorus)
         whole("clean_bass", chorus.cleanBass->value());
     flag("warm", chorus.warm);
     whole("mix", chorus.mix.value());
+    json.endObject();
+}
+
+void FileWriter::writeEffect(const Flanger& flanger)
+{
+    writeKind("flanger", flanger.isOn);
+    json.name("settings");
+    json.beginObject();
+    flag("sync", flanger.sync);
+    steps("speed_steps", flanger.steps);
+    json.name("speed_hz");
+    json.number(flanger.speed.value() / 100.0);
+    whole("depth", flanger.depth.value());
+    json.name("delay_ms");
+    json.number(flanger.delay.value() / 10.0);
+    whole("feedback", flanger.feedback.value());
+    whole("stereo", flanger.stereo.value());
+    whole("mix", flanger.mix.value());
+    flag("through_zero", flanger.throughZero);
     json.endObject();
 }
 

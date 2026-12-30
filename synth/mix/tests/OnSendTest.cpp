@@ -344,3 +344,16 @@ TEST_CASE("the end of an effect on Send is short, and the next song has nothing 
     play(songWith(TubeDrive{}), false);
     CHECK(loudest(out.left) == 0);
 }
+
+TEST_CASE("dry tracks wait for all eight through-zero flangers chained on Send")
+{
+    constexpr int frames = 6000;
+    Song song;
+    song.effects.fill(Flanger{.throughZero = true});
+    song.effectsTurnedAround.fill(true);
+    for (int i = 0; i + 1 < effectPlaceCount; ++i)
+        song.effectGoals[static_cast<std::size_t>(i)] = ToEffect{i + 1};
+    const int latency = effectPlaceCount * FlangerEffect::throughZeroDelayFrames(sampleRate);
+    CHECK(EffectRack::framesLate(rackOf(song), sampleRate) == latency);
+    CHECK(heard(song, frames) == later(heard(Song{}, frames), latency));
+}

@@ -172,9 +172,11 @@ private:
     Fuzz readFuzz(const std::string& part, JsonValue source);
     TinySpeaker readTinySpeaker(const std::string& part, JsonValue source);
     Crusher readCrusher(const std::string& part, JsonValue source);
+    Vinyl readVinyl(const std::string& part, JsonValue source);
     Distortion readDistortion(const std::string& part, JsonValue source);
     RingMod readRingMod(const std::string& part, JsonValue source);
     Chorus readChorus(const std::string& part, JsonValue source);
+    Flanger readFlanger(const std::string& part, JsonValue source);
     Maximizer readMaximizer(const std::string& part, JsonValue source);
     void readMaster();
     bool readInstruments();
@@ -504,12 +506,16 @@ Effect SongReader::readEffect(const std::string& part, FieldReader& fields)
         return withSwitch(readTinySpeaker(part, fields.object("settings")));
     if (kind.text() == "crusher")
         return withSwitch(readCrusher(part, fields.object("settings")));
+    if (kind.text() == "vinyl")
+        return withSwitch(readVinyl(part, fields.object("settings")));
     if (kind.text() == "distortion")
         return withSwitch(readDistortion(part, fields.object("settings")));
     if (kind.text() == "ring_mod")
         return withSwitch(readRingMod(part, fields.object("settings")));
     if (kind.text() == "chorus")
         return withSwitch(readChorus(part, fields.object("settings")));
+    if (kind.text() == "flanger")
+        return withSwitch(readFlanger(part, fields.object("settings")));
     if (kind.text() == "maximizer")
         return withSwitch(readMaximizer(part, fields.object("settings")));
     if (const auto laterKind = kind.text())
@@ -958,6 +964,23 @@ Crusher SongReader::readCrusher(const std::string& part, JsonValue source)
     return crusher;
 }
 
+Vinyl SongReader::readVinyl(const std::string& part, JsonValue source)
+{
+    Vinyl vinyl;
+    if (!source.exists())
+        return vinyl;
+    FieldReader fields(source, {"year", "wear", "crackle", "warp", "noise", "mix", "stop"});
+    vinyl.year = fields.bounded("year", vinyl.year);
+    vinyl.wear = fields.bounded("wear", vinyl.wear);
+    vinyl.crackle = fields.bounded("crackle", vinyl.crackle);
+    vinyl.warp = fields.bounded("warp", vinyl.warp);
+    vinyl.noise = fields.bounded("noise", vinyl.noise);
+    vinyl.mix = fields.bounded("mix", vinyl.mix);
+    vinyl.stop = fields.flag("stop", vinyl.stop);
+    notes.add(part, fields);
+    return vinyl;
+}
+
 Distortion SongReader::readDistortion(const std::string& part, JsonValue source)
 {
     Distortion distortion;
@@ -1040,6 +1063,26 @@ Chorus SongReader::readChorus(const std::string& part, JsonValue source)
     chorus.mix = fields.bounded("mix", chorus.mix);
     notes.add(part, fields);
     return chorus;
+}
+
+Flanger SongReader::readFlanger(const std::string& part, JsonValue source)
+{
+    Flanger flanger;
+    if (!source.exists())
+        return flanger;
+    FieldReader fields(source,
+        {"sync", "speed_steps", "speed_hz", "depth", "delay_ms", "feedback", "stereo", "mix", "through_zero"});
+    flanger.sync = fields.flag("sync", flanger.sync);
+    flanger.steps = readSteps(fields, "speed_steps", flanger.steps);
+    flanger.speed = readParts(fields, "speed_hz", flanger.speed, 100);
+    flanger.depth = fields.bounded("depth", flanger.depth);
+    flanger.delay = readParts(fields, "delay_ms", flanger.delay, 10);
+    flanger.feedback = fields.bounded("feedback", flanger.feedback);
+    flanger.stereo = fields.bounded("stereo", flanger.stereo);
+    flanger.mix = fields.bounded("mix", flanger.mix);
+    flanger.throughZero = fields.flag("through_zero", flanger.throughZero);
+    notes.add(part, fields);
+    return flanger;
 }
 
 Maximizer SongReader::readMaximizer(const std::string& part, JsonValue source)

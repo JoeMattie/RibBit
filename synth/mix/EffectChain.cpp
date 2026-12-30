@@ -46,6 +46,9 @@ void EffectChain::makeRoomFor(std::span<const Effect> effects)
             places[number].reverb.make(sampleRate);
         } else if (std::holds_alternative<Stutter>(effects[number])) {
             places[number].passage.stutter.make(sampleRate, firstOnScreen + number, 1);
+        } else if (std::holds_alternative<Vinyl>(effects[number])) {
+            places[number].passage.makeVinyl(sampleRate, 1);
+            places[number].passageOfSongBefore.makeVinyl(sampleRate, 1);
         } else if (std::holds_alternative<Distortion>(effects[number])) {
             places[number].passage.makeDistortion(sampleRate);
             places[number].passageOfSongBefore.makeDistortion(sampleRate);
@@ -58,19 +61,26 @@ void EffectChain::makeRoomFor(std::span<const Effect> effects)
         } else if (std::holds_alternative<TinySpeaker>(effects[number])) {
             places[number].passage.makeSpeaker(sampleRate);
             places[number].passageOfSongBefore.makeSpeaker(sampleRate);
+        } else if (std::holds_alternative<Flanger>(effects[number])) {
+            places[number].passage.makeFlanger(sampleRate, true);
+            places[number].passageOfSongBefore.makeFlanger(sampleRate, true);
         }
     }
 }
 
 int EffectChain::delayFrames(HeardChain wanted) const
 {
-    const auto isLate = [](const HeardEffect& effect) { return std::holds_alternative<HeardMaximizer>(effect); };
-    return static_cast<int>(std::ranges::count_if(wanted, isLate)) * MaximizerEffect::delayFrames(sampleRate);
+    int frames = 0;
+    for (const HeardEffect& effect : wanted)
+        if (std::holds_alternative<HeardMaximizer>(effect) || std::holds_alternative<HeardFlanger>(effect))
+            frames += framesLateAfter(effect);
+    return frames;
 }
 
 int EffectChain::mostDelayFrames(double sampleRate, Rack rack)
 {
-    return placesIn(rack) * MaximizerEffect::delayFrames(sampleRate);
+    return placesIn(rack)
+        * std::max(MaximizerEffect::delayFrames(sampleRate), FlangerEffect::throughZeroDelayFrames(sampleRate));
 }
 
 /// How much later the sound comes out of this effect. A tube drive, a fuzz and a crusher do not count for
@@ -81,6 +91,8 @@ int EffectChain::framesLateAfter(const HeardEffect& effect) const
         return MaximizerEffect::delayFrames(sampleRate);
     if (!isSwitchedOn(effect) || stripMixOf(effect).now <= 0)
         return 0;
+    if (const auto* flanger = std::get_if<HeardFlanger>(&effect))
+        return flanger->throughZero ? FlangerEffect::throughZeroDelayFrames(sampleRate) : 0;
     if (std::holds_alternative<HeardCrusher>(effect))
         return static_cast<int>(Crushers::framesLate);
     return goesHigher(effect) ? HigherRate::framesLate : 0;
@@ -130,6 +142,7 @@ void EffectChain::letThrough(StereoBlock sound,
             place.passage.arrivePreparedEffects();
             place.passage.arriveRingMod();
             place.passage.arriveChorus();
+            place.passage.arriveFlanger();
         }
         if (startsAfresh)
             isQuiet = place.passage.arriveInSilence(isQuiet) && !place.isRinging();

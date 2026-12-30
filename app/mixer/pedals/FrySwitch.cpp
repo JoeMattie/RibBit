@@ -26,7 +26,7 @@ std::shared_ptr<const PedalDesign> frySwitch()
         .place = {14, 103, 34, 17},
         .kind = {48, 103, 84, 17},
         .remove = {517, 31, 24, 24},
-        .onField = {22, 59, 88, 53},
+        .onField = {22, 59, 88, 46},
         .onWord = {87, 76, 22, 16},
         .switchTarget = juce::Rectangle<int>{24, 67, 70, 36},
         .footSwitch = {48.0f, 85.31f},

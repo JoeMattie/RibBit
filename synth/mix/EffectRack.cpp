@@ -107,8 +107,10 @@ void letThroughOnScreen(EffectRack::Passage& passage,
 }
 
 /// How many samples late the sound comes out of this effect on Send.
-int framesLateOf(const HeardEffect& effect)
+int framesLateOfEffect(const HeardEffect& effect, double sampleRate)
 {
+    if (const auto* flanger = std::get_if<HeardFlanger>(&effect))
+        return flanger->isOn && flanger->throughZero ? FlangerEffect::throughZeroDelayFrames(sampleRate) : 0;
     if (std::holds_alternative<HeardCrusher>(effect))
         return static_cast<int>(Crushers::framesLate);
     return goesHigher(effect) ? HigherRate::framesLate : 0;
@@ -116,20 +118,24 @@ int framesLateOf(const HeardEffect& effect)
 
 /// How many samples late the sound comes to this place from the effects that go into it, or where nothing is given, to
 /// Master and to the groups. All that comes together there waits for the latest one.
-int framesLateInto(const HeardRack& rack, std::optional<int> place)
+int framesLateInto(const HeardRack& rack, std::optional<int> place, double sampleRate)
 {
     int latest = 0;
     for (int from = 0; from < effectPlaceCount; ++from) {
         const auto index = static_cast<std::size_t>(from);
         if (!isOnSend(rack, index) || placeOf(rack.goals[index]) != place)
             continue;
-        latest = std::max(latest, framesLateInto(rack, from) + framesLateOf(rack.effects[index]));
+        latest =
+            std::max(latest, framesLateInto(rack, from, sampleRate) + framesLateOfEffect(rack.effects[index], sampleRate));
     }
     return latest;
 }
 
-constexpr int mostFramesLate =
-    effectPlaceCount * std::max(HigherRate::framesLate, static_cast<int>(Crushers::framesLate));
+int mostFramesLateFor(double sampleRate)
+{
+    return effectPlaceCount * std::max({HigherRate::framesLate, static_cast<int>(Crushers::framesLate),
+                                  FlangerEffect::throughZeroDelayFrames(sampleRate)});
+}
 
 /// Of each track with its group and everything after that.
 std::array<float, trackCount> gainsOfTracks(float gain, const std::array<float, rowCount>& groupGains)
@@ -162,7 +168,10 @@ std::array<HeardValue, trackCount> firstTrackAmount(HeardValue amount)
 }
 
 EffectRack::CopiesOfTracks::CopiesOfTracks(double rate)
-    : passage(rate), waitingToGoIn(rate, mostFramesLate), waitingToGoOn(rate, mostFramesLate), recent(rate)
+    : passage(rate)
+    , waitingToGoIn(rate, mostFramesLateFor(rate))
+    , waitingToGoOn(rate, mostFramesLateFor(rate))
+    , recent(rate)
 {
 }
 
@@ -182,7 +191,14 @@ void EffectRack::makeRoomFor(const Song& song)
             places[number].passage.stutter.make(sampleRate, number, trackCount);
             places[number].copies.passage.stutter.make(sampleRate, number, 1);
         }
-        if (std::holds_alternative<Distortion>(song.effects[number])) {
+        if (std::holds_alternative<Vinyl>(song.effects[number])) {
+            if (isOnSend(song, static_cast<int>(number))) {
+                places[number].copies.passage.makeVinyl(sampleRate, 1);
+            } else {
+                places[number].passage.makeVinyl(sampleRate, trackCount);
+                places[number].passageOfSongBefore.makeVinyl(sampleRate, trackCount);
+            }
+        } else if (std::holds_alternative<Distortion>(song.effects[number])) {
             places[number].passage.makeDistortion(sampleRate);
             places[number].passageOfSongBefore.makeDistortion(sampleRate);
             places[number].copies.passage.makeDistortion(sampleRate);
@@ -198,6 +214,10 @@ void EffectRack::makeRoomFor(const Song& song)
             places[number].passage.makeSpeaker(sampleRate);
             places[number].passageOfSongBefore.makeSpeaker(sampleRate);
             places[number].copies.passage.makeSpeaker(sampleRate);
+        } else if (std::holds_alternative<Flanger>(song.effects[number])) {
+            places[number].passage.makeFlanger(sampleRate, false);
+            places[number].passageOfSongBefore.makeFlanger(sampleRate, false);
+            places[number].copies.passage.makeFlanger(sampleRate, true);
         }
     }
 }
@@ -246,6 +266,7 @@ void EffectRack::filter(const TrackBlocks& tracks,
             passage.arrivePreparedEffects();
             passage.arriveRingMod();
             passage.arriveChorus();
+            passage.arriveFlanger();
         }
         if (startsAfresh)
             isQuiet = passage.arriveInSilence(isQuiet);
@@ -295,6 +316,10 @@ void EffectRack::Passage::follow(const HeardEffect& wanted, const Amounts& amoun
         followIfWanted<HeardChorus>(*ch, wanted, amounts, stepFrames);
     if (auto* repeat = stutter.get())
         followIfWanted<HeardStutter>(*repeat, wanted, amounts, stepFrames);
+    if (FlangerEffect* effect = flanger.get())
+        followIfWanted<HeardFlanger>(*effect, wanted, amounts, stepFrames);
+    if (auto* record = vinyl.get())
+        followIfWanted<HeardVinyl>(*record, wanted, amounts);
 }
 
 bool EffectRack::Passage::arriveInSilence(bool isQuiet)
@@ -349,6 +374,17 @@ bool EffectRack::Passage::arriveInSilence(bool isQuiet)
             ch->startAfresh();
         arriveIfQuiet(*ch);
     }
+    if (FlangerEffect* effect = flanger.get()) {
+        isQuiet = isQuiet && effect->isSilent();
+        if (isQuiet)
+            effect->startAfresh();
+        arriveIfQuiet(*effect);
+    }
+    if (auto* record = vinyl.get()) {
+        isQuiet = isQuiet && record->isSilent();
+        if (isQuiet)
+            record->startAfresh();
+    }
     return isQuiet;
 }
 
@@ -386,6 +422,10 @@ void EffectRack::Passage::letThrough(const TrackBlocks& tracks,
         ch->letThrough(tracks, place);
     if (auto* repeat = stutter.get())
         repeat->letThrough(tracks, place);
+    if (FlangerEffect* effect = flanger.get())
+        effect->letThrough(tracks, place);
+    if (auto* record = vinyl.get())
+        record->letThrough(tracks);
 }
 
 /// A pumper and a tremolo go by the song or its notes and not by the sound, so their gain stays as it is. A compressor
@@ -411,6 +451,10 @@ void EffectRack::Passage::turnDown(float gain, const std::array<float, rowCount>
         rm->turnDown(gains);
     if (ChorusEffect* ch = chorus.get())
         ch->turnDown(gains);
+    if (FlangerEffect* effect = flanger.get())
+        effect->turnDown(gains);
+    if (auto* record = vinyl.get())
+        record->turnDown(gains);
 }
 
 void EffectRack::Passage::resetInPlace(double rate)
@@ -434,6 +478,10 @@ void EffectRack::Passage::resetInPlace(double rate)
         rm->reset();
     if (ChorusEffect* ch = chorus.get())
         ch->reset();
+    if (FlangerEffect* effect = flanger.get())
+        effect->reset();
+    if (auto* record = vinyl.get())
+        record->reset();
 }
 
 void EffectRack::Passage::transferTo(
@@ -471,6 +519,16 @@ void EffectRack::Passage::transferTo(
         if (ChorusEffect* prev = before.chorus.get())
             prev->copyStateFrom(*active);
     } else if (ChorusEffect* prev = before.chorus.get()) {
+        prev->reset();
+    }
+    if (auto* previous = before.vinyl.get()) {
+        if (auto* active = vinyl.get())
+            std::swap(*previous, *active);
+    }
+    if (FlangerEffect* active = flanger.get(); active != nullptr && (!active->isSilent() || active->isAnyUsed())) {
+        if (FlangerEffect* prev = before.flanger.get())
+            prev->copyStateFrom(*active);
+    } else if (FlangerEffect* prev = before.flanger.get()) {
         prev->reset();
     }
     before.turnDown(gain, groupGains);
@@ -758,21 +816,22 @@ void EffectRack::followCopies(
         copies.passage.arrivePreparedEffects();
         copies.passage.arriveRingMod();
         copies.passage.arriveChorus();
+        copies.passage.arriveFlanger();
     }
     const bool startsInSilence = startsAfresh && startInSilence[number];
     if (startsInSilence)
         place.entrance.arrive();
     if (startsInSilence || (isUnheard && copies.passage.isSilent()))
         copies.passage.arriveInSilence(true);
-    const int framesLateIn = framesLateInto(wanted, static_cast<int>(number));
-    const int framesLateOut = framesLateIn + framesLateOf(place.effect);
+    const int framesLateIn = framesLateInto(wanted, static_cast<int>(number), sampleRate);
+    const int framesLateOut = framesLateIn + framesLateOfEffect(place.effect, sampleRate);
     copies.waitingToGoIn.waitFor(framesLateIn);
-    copies.waitingToGoOn.waitFor(framesLateInto(wanted, placeOf(wanted.goals[number])) - framesLateOut);
+    copies.waitingToGoOn.waitFor(framesLateInto(wanted, placeOf(wanted.goals[number]), sampleRate) - framesLateOut);
 }
 
-int EffectRack::framesLate(const HeardRack& wanted)
+int EffectRack::framesLate(const HeardRack& wanted, double sampleRate)
 {
-    return framesLateInto(wanted, std::nullopt);
+    return framesLateInto(wanted, std::nullopt, sampleRate);
 }
 
 void EffectRack::followSends(Place& place, std::size_t number, const HeardRack& wanted)

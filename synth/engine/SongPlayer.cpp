@@ -55,6 +55,7 @@ bool goesByPlace(const Effect& effect)
     return isSwitchedOn(effect) && (std::holds_alternative<Pumper>(effect) || std::holds_alternative<Tremolo>(effect)
         || std::holds_alternative<Chorus>(effect)
         || std::holds_alternative<Stutter>(effect)
+        || std::holds_alternative<Flanger>(effect)
         || (filter != nullptr && filter->wobble != Wobble{0})
         || (distortion != nullptr && distortion->magic != DistortionMagic{0})
         || (ringMod != nullptr && (ringMod->wobble != RingModWobble{0} || ringMod->followNotes)));
@@ -382,16 +383,18 @@ MixSettings SongPlayer::mixToHear(const PlayableSong& song, int frameCount, bool
     settings.rack = next.rack;
     settings.masterEffects = next.masterEffects;
     settings.groupEffects = next.groupEffects;
-    // A stutter captures exactly on the step. Looking ahead would grab the preceding sound too early.
-    const auto keepStutters = [](auto& effects, const auto& current) {
+    // Capturing a stutter or starting a brake early would change the sound before the step.
+    const auto keepUntilStep = [](auto& effects, const auto& current) {
         for (std::size_t i = 0; i < effects.size(); ++i)
             if (std::holds_alternative<HeardStutter>(current[i]))
                 effects[i] = current[i];
+            else if (auto* vinyl = std::get_if<HeardVinyl>(&effects[i]))
+                vinyl->stop = std::get<HeardVinyl>(current[i]).stop;
     };
-    keepStutters(settings.rack.effects, now.rack.effects);
-    keepStutters(settings.masterEffects, now.masterEffects);
+    keepUntilStep(settings.rack.effects, now.rack.effects);
+    keepUntilStep(settings.masterEffects, now.masterEffects);
     for (std::size_t group = 0; group < settings.groupEffects.size(); ++group)
-        keepStutters(settings.groupEffects[group], now.groupEffects[group]);
+        keepUntilStep(settings.groupEffects[group], now.groupEffects[group]);
     if (untilNextStep > mixer.framesOfQuickMoves()) {
         takeWaysIn(settings.rack, now.rack);
         takeWaysIn(settings.masterEffects, now.masterEffects);

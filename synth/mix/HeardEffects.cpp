@@ -246,6 +246,16 @@ constexpr std::array<void (*)(HeardEffect&, HeardValue), effectControlCount> wri
     write<&HeardChorus::cleanBass>,
     write<&HeardChorus::warm>,
     write<&HeardChorus::mix>,
+    write<&HeardFlanger::isOn>,
+    write<&HeardFlanger::steps>,
+    write<&HeardFlanger::speed, 100>,
+    write<&HeardFlanger::sync>,
+    write<&HeardFlanger::depth>,
+    write<&HeardFlanger::delay, 10>,
+    write<&HeardFlanger::feedback>,
+    write<&HeardFlanger::stereo>,
+    write<&HeardFlanger::mix>,
+    write<&HeardFlanger::throughZero>,
     write<&HeardMaximizer::isOn>,
     write<&HeardMaximizer::loudness, 2>,
     write<&HeardMaximizer::ceiling, 2>,
@@ -269,6 +279,14 @@ constexpr std::array<void (*)(HeardEffect&, HeardValue), effectControlCount> wri
     write<&HeardStutter::hold>,
     write<&HeardStutter::chop>,
     write<&HeardStutter::mix>,
+    write<&HeardVinyl::isOn>,
+    write<&HeardVinyl::year>,
+    write<&HeardVinyl::wear>,
+    write<&HeardVinyl::crackle>,
+    write<&HeardVinyl::warp>,
+    write<&HeardVinyl::noise>,
+    write<&HeardVinyl::mix>,
+    write<&HeardVinyl::stop>,
 };
 static_assert(writers.back() != nullptr, "There is not one for each setting.");
 
@@ -463,6 +481,18 @@ HeardCrusher asHeard(const Crusher& crusher)
         .mix = valueOf(crusher.mix)};
 }
 
+HeardVinyl asHeard(const Vinyl& vinyl)
+{
+    return {.year = valueOf(vinyl.year),
+        .wear = valueOf(vinyl.wear),
+        .crackle = valueOf(vinyl.crackle),
+        .warp = valueOf(vinyl.warp),
+        .noise = valueOf(vinyl.noise),
+        .mix = valueOf(vinyl.mix),
+        .stop = vinyl.stop,
+        .isOn = vinyl.isOn};
+}
+
 HeardDistortion asHeard(const Distortion& distortion)
 {
     return {.gain = valueOf(distortion.gain),
@@ -507,6 +537,20 @@ HeardChorus asHeard(const Chorus& chorus)
         .warm = chorus.warm,
         .mix = valueOf(chorus.mix),
         .isOn = chorus.isOn};
+}
+
+HeardFlanger asHeard(const Flanger& flanger)
+{
+    return {.sync = flanger.sync,
+        .steps = flanger.steps,
+        .speed = {static_cast<float>(flanger.speed.value()) / 100},
+        .depth = valueOf(flanger.depth),
+        .delay = {static_cast<float>(flanger.delay.value()) / 10},
+        .feedback = valueOf(flanger.feedback),
+        .stereo = valueOf(flanger.stereo),
+        .mix = valueOf(flanger.mix),
+        .throughZero = flanger.throughZero,
+        .isOn = flanger.isOn};
 }
 
 HeardMaximizer asHeard(const Maximizer& maximizer)

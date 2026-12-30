@@ -91,6 +91,40 @@ const Automation& automationIn(const Song& song, int column, int row)
 
 } // namespace
 
+TEST_CASE("Vinyl keeps one Mix on a strip and Master, and Undo restores the previous pedal")
+{
+    for (const int place : {onStrip(1, 1), onMaster(2)}) {
+        Editor a{songWithout({place})};
+        REQUIRE(a.apply(setEffectAt(place, Vinyl{.mix = VinylMix{42}})).ok());
+        Editor b{a.song()};
+        REQUIRE(rowMixOf(effectAt(b.song(), place)) == 42);
+        REQUIRE(b.apply(setControl(ControlName::ofEffect(place, "vinyl", "mix"), 17.0)).ok());
+        CHECK(std::get<Vinyl>(effectAt(b.song(), place)).mix == VinylMix{17});
+        CHECK(rowMixOf(effectAt(a.song(), place)) == 42);
+        REQUIRE(b.apply(moveEffect(place, fx(2))).ok());
+        CHECK(rowMixOf(effectAt(b.song(), fx(2))) == 17);
+        REQUIRE(b.undo());
+        REQUIRE(b.undo());
+        CHECK(b.song() == a.song());
+    }
+}
+
+TEST_CASE("Vinyl automation copies between songs and undoes independently")
+{
+    Song source = songWithFourPatterns();
+    AutomationNote note{.glide = true};
+    note.changes = {{"effect.1.vinyl.year", 1930.0}, {"effect.1.vinyl.stop", "on"}};
+    source.patterns.front().automation[{0, 0}] = note;
+    Editor other{songWithFourPatterns()};
+    const Song before = other.song();
+    REQUIRE(other.apply(pasteAsCopies(copyPlaces(source, 0, 1), 0)).ok());
+    const auto copy = copyPlaces(other.song(), 0, 1);
+    REQUIRE_FALSE(copy.patterns.empty());
+    CHECK(copy.patterns.front().automation == source.patterns.front().automation);
+    REQUIRE(other.undo());
+    CHECK(other.song() == before);
+}
+
 TEST_CASE("an effect moves from any rack to an empty place in any other with all that it has, and Undo takes it back")
 {
     for (const Rack one : allRacks)
@@ -363,6 +397,20 @@ TEST_CASE("moving a mixable effect keeps its Mix between strips and Master, rese
     REQUIRE(editor.apply(setEffectAt(onMaster(1), Compressor{.mix = CompressorMix{60}})).ok());
     REQUIRE(editor.apply(moveEffect(onMaster(1), fx(2))).ok());
     CHECK(std::get<Compressor>(effectAt(editor.song(), fx(2))).mix == CompressorMix{60});
+
+    // Flanger keeps its own Flanger::mix across strips, Master, FX 1-8, presets, and Undo.
+    const Flanger halfFlange{.mix = FlangerMix{40}, .throughZero = true};
+    REQUIRE(editor.apply(setEffectAt(onStrip(1, 0), halfFlange)).ok());
+    CHECK(rowMixOf(effectAt(editor.song(), onStrip(1, 0))) == 40);
+    REQUIRE(editor.apply(moveEffect(onStrip(1, 0), onMaster(0))).ok());
+    CHECK(rowMixOf(effectAt(editor.song(), onMaster(0))) == 40);
+    REQUIRE(editor.apply(moveEffect(onMaster(0), fx(3))).ok());
+    CHECK(std::get<Flanger>(effectAt(editor.song(), fx(3))).mix == FlangerMix{40});
+    const Flanger presetFlange{.depth = FlangerDepth{90}, .mix = FlangerMix{65}};
+    REQUIRE(editor.apply(chooseEffectPreset(fx(3), presetFlange, Identity{})).ok());
+    CHECK(std::get<Flanger>(effectAt(editor.song(), fx(3))).mix == FlangerMix{65});
+    REQUIRE(editor.undo().has_value());
+    CHECK(std::get<Flanger>(effectAt(editor.song(), fx(3))).mix == FlangerMix{40});
 
     REQUIRE(editor.apply(setEffectAt(onMaster(1), RingMod{.frequency = RingModFrequency{440}, .mix = RingModMix{35}}))
                 .ok());
