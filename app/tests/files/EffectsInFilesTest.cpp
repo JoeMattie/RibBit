@@ -394,7 +394,7 @@ TEST_CASE("a track that goes through an amp sounds other in the exported file, a
     rig.settle();
     rig.press(rig.page(), "Mixer");
     rig.set("Track 1 send to FX 2", 100);
-    rig.set("FX 2 Amp Model", mixer::kindOf(Amp{})->list->read(Amp{.model = Amp::Model::americanTweed}));
+    rig.set("FX 2 Amp Model", mixer::kindOf(Amp{})->lists[0].read(Amp{.model = Amp::Model::americanTweed}));
     CHECK(std::get<Amp>(rig.app.editor.song().effects[1]).model == Amp::Model::americanTweed);
     rig.set("FX 2 Amp Gain", 90);
     rig.set("FX 2 Amp Bass", 70);
@@ -402,11 +402,19 @@ TEST_CASE("a track that goes through an amp sounds other in the exported file, a
     rig.set("FX 2 Amp Sweet spot", 20);
     rig.set("FX 2 Amp Treble", 80);
     rig.set("FX 2 Amp Volume", -12);
+    const auto withDefaultBoxMic = heard(rig.app.editor.song());
+    rig.set("FX 2 Amp Box", mixer::kindOf(Amp{})->lists[1].read(Amp{.box = Amp::Box::wall}));
+    rig.set("FX 2 Amp Mic", mixer::kindOf(Amp{})->lists[2].read(Amp{.mic = Amp::Mic::farRim}));
+    CHECK(std::get<Amp>(rig.app.editor.song().effects[1]).box == Amp::Box::wall);
+    CHECK(std::get<Amp>(rig.app.editor.song().effects[1]).mic == Amp::Mic::farRim);
+    CHECK(heard(rig.app.editor.song()) != withDefaultBoxMic);
     rig.press(rig.page(), "Mixer");
     rig.exportTo(rig.wav);
     CHECK(bytesOf(rig.wav) != bytesOf(without.wav));
 
     Mixed later{savedAndOpened(rig.app.editor.song())};
+    CHECK(std::get<Amp>(later.app.editor.song().effects[1]).box == Amp::Box::wall);
+    CHECK(std::get<Amp>(later.app.editor.song().effects[1]).mic == Amp::Mic::farRim);
     later.exportTo(later.wav);
     CHECK(bytesOf(later.wav) == bytesOf(rig.wav));
 }

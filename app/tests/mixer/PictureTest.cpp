@@ -468,16 +468,21 @@ TEST_CASE("pictures of the mixer with an amp in the rack and one on Master")
     test::Rig rig;
     PageView page{rig.model};
     REQUIRE(rig.app.workspace.openSong(songToMix()).ok());
-    const Amp dirty{.gain = AmpGain{70},
+    const Amp dirty{.gain = AmpGain{65},
                     .bass = AmpBass{55},
-                    .mid = AmpMid{35},
-                    .treble = AmpTreble{60},
-                    .sweetSpot = AmpSweetSpot{920}};
+                    .mid = AmpMid{70},
+                    .treble = AmpTreble{40},
+                    .sweetSpot = AmpSweetSpot{900},
+                    .box = Amp::Box::wall,
+                    .mic = Amp::Mic::nearRim};
     Amp quiet = dirty;
     quiet.model = Amp::Model::americanTweed;
     quiet.volume = AmpVolume{-24}; // In half decibels.
+    quiet.box = Amp::Box::smallBox;
+    quiet.mic = Amp::Mic::farCenter;
     for (const auto& command :
-         {setEffect(0, dirty), setEffect(1, Reverb{}), setEffect(2, Amp{.model = Amp::Model::acoustic, .isOn = false}),
+         {setEffect(0, dirty), setEffect(1, Reverb{}),
+          setEffect(2, Amp{.model = Amp::Model::acoustic, .isOn = false, .box = Amp::Box::open, .mic = Amp::Mic::farRim}),
           setSend(0, 0, Volume{100}), setSend(4, 0, Volume{60}), setMasterEffect(3, quiet)})
         REQUIRE(rig.app.workspace.change(command));
     buttonWithText(page, "Mixer").onClick();
@@ -519,12 +524,15 @@ TEST_CASE("pictures of the mixer with an amp in the rack and one on Master")
     keepToLookAt(test::find<mixer::EffectCard>(page, "Master 4"), "amp-lever-in-hand", 4.0f);
     window.releaseAt(lever, {12, 21}, 1020);
 
-    // Armed note on FX 1 Amp Model and Sweet spot: purple outline must stay clear of "Sweet spot".
+    // Armed note on FX 1 Amp Model, Sweet spot, Box and Mic: purple outlines must stay clear of all labels and bezels.
     rig.app.workspace.showSide(PatternSide::automation);
     rig.app.workspace.putAutomationNote({0, 0});
     REQUIRE(rig.app.workspace.change(setAutomationNote(
         rig.app.workspace.shownPlace(), {0, 0},
-        {.changes = {{"effect.1.amp.model", std::string("bass")}, {"effect.1.amp.sweet_spot", 1200.0}}})));
+        {.changes = {{"effect.1.amp.model", std::string("bass")},
+                     {"effect.1.amp.sweet_spot", 1200.0},
+                     {"effect.1.amp.box", std::string("direct")},
+                     {"effect.1.amp.mic", std::string("far_center")}}})));
     rig.app.workspace.setArmed(true);
     test::deliverMessages();
     test::find<juce::Button>(page, "Show FX 1 Grand Touring (Amp)").onClick();

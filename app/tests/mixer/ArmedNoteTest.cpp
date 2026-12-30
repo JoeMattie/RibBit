@@ -254,6 +254,61 @@ TEST_CASE("the model of an amp goes into an armed note by arrow or list, and rig
     CHECK_FALSE(screen.isInNote());
 }
 
+TEST_CASE("Box and Mic of an amp go into an armed note by list, and right-click or Undo takes them out")
+{
+    ArmedMixer rig{Amp{}};
+    test::ListsInside lists{*rig.panel};
+    test::HiddenWindow window{*rig.panel};
+    auto& boxPod = test::find<mixer::ListScreen>(*rig.panel, "FX 1 Amp Box");
+    auto& micPod = test::find<mixer::ListScreen>(*rig.panel, "FX 1 Amp Mic");
+    const auto pick = [&](mixer::ListScreen& pod, const juce::String& choice) {
+        FaderMouse mouse{pod};
+        mouse.pressAt(pod.getLocalBounds().toFloat().getCentre());
+        mouse.release();
+        lists.choose(choice);
+        test::letTimeGoBy(50);
+        rig.deliverChanges();
+    };
+
+    pick(boxPod, "Wall");
+    CHECK(rig.changes() == ControlChanges{{"effect.1.amp.box", std::string("wall")}});
+    CHECK(boxPod.isInNote());
+    CHECK(boxPod.getTextFromValue(boxPod.getValue()) == "Wall");
+    rig.checkSettingsStay();
+
+    rig.app.workspace.undo();
+    rig.deliverChanges();
+    CHECK(rig.changes().empty());
+    CHECK_FALSE(boxPod.isInNote());
+
+    // Choosing the already-selected default puts it into the armed note too.
+    pick(boxPod, "Standard");
+    CHECK(rig.changes() == ControlChanges{{"effect.1.amp.box", std::string("standard")}});
+    CHECK(boxPod.isInNote());
+
+    pick(micPod, "Far rim");
+    CHECK(rig.changes() == ControlChanges{{"effect.1.amp.box", std::string("standard")},
+                                          {"effect.1.amp.mic", std::string("far_rim")}});
+    CHECK(micPod.isInNote());
+    rig.checkSettingsStay();
+
+    juce::int64 now = 1000;
+    window.changeKeys(juce::ModifierKeys::rightButtonModifier);
+    window.clickAt(boxPod, boxPod.getLocalBounds().toFloat().getCentre(), now += 1000);
+    window.changeKeys(0);
+    rig.deliverChanges();
+    CHECK(rig.changes() == ControlChanges{{"effect.1.amp.mic", std::string("far_rim")}});
+    CHECK_FALSE(boxPod.isInNote());
+    CHECK(micPod.isInNote());
+
+    window.changeKeys(juce::ModifierKeys::rightButtonModifier);
+    window.clickAt(micPod, micPod.getLocalBounds().toFloat().getCentre(), now += 1000);
+    window.changeKeys(0);
+    rig.deliverChanges();
+    CHECK(rig.changes().empty());
+    CHECK_FALSE(micPod.isInNote());
+}
+
 TEST_CASE("an armed note can switch Clean bass of a crusher off")
 {
     ArmedMixer rig{Crusher{.cleanBass = CrusherBass{CrusherBass::lowest}}};

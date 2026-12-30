@@ -46,9 +46,9 @@ TEST_CASE("each kind of effect comes with some presets, all different, and the f
                        mixer::haveSameSettings(other.settings, preset.settings);
             });
             CHECK(twins == 1); // Itself.
-            if (kind.list) {
+            for (const auto& list : kind.lists) {
                 auto byHand = preset.settings;
-                kind.list->write(byHand, kind.list->read(preset.settings));
+                list.write(byHand, list.read(preset.settings));
                 CHECK(byHand == preset.settings);
             }
             for (const auto& row : kind.rows)
@@ -280,6 +280,23 @@ TEST_CASE("a preset of an amp owns Box and Mic")
     chosen.mic = Amp::Mic::farRim;
     rig.putEffect(6, chosen);
     CHECK(rig.preset() == names[0] + " (changed)");
+
+    // Changing Box/Mic through the pedal controls marks the preset changed and choosing the preset restores them.
+    rig.openList();
+    rig.choose(names[0]);
+    CHECK(rig.preset() == names[0]);
+    rig.pressName();
+    rig.slider("FX 6 Amp Box").setValue(3, juce::sendNotificationSync);
+    rig.settle();
+    CHECK(rig.preset() == names[0] + " (changed)");
+    rig.slider("FX 6 Amp Mic").setValue(2, juce::sendNotificationSync);
+    rig.settle();
+    CHECK(rig.preset() == names[0] + " (changed)");
+    rig.openList();
+    rig.choose(names[0]);
+    CHECK(rig.preset() == names[0]);
+    CHECK(std::get<Amp>(rig.effect(6)).box == Amp::Box::standard);
+    CHECK(std::get<Amp>(rig.effect(6)).mic == Amp::Mic::nearCenter);
 }
 
 TEST_CASE("a preset of a fuzz owns Octave and Starve")

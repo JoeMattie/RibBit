@@ -748,12 +748,18 @@ TEST_CASE("an amp from the list of the plus has its usual settings, and Undo tak
     CHECK(texts.joinIntoString(", ") == "50%, 50%, 50%, 525 Hz, 50%, 0.0 dB");
     CHECK(rig.isShown(rig.setting(6, "Model", "Amp")));
     CHECK(textOf(rig.setting(6, "Model", "Amp")) == "British crunch");
+    CHECK(rig.isShown(rig.setting(6, "Box", "Amp")));
+    CHECK(textOf(rig.setting(6, "Box", "Amp")) == "Standard");
+    CHECK(rig.isShown(rig.setting(6, "Mic", "Amp")));
+    CHECK(textOf(rig.setting(6, "Mic", "Amp")) == "Near center");
 
     rig.app.workspace.undo();
     rig.deliverChanges();
     CHECK(rig.effect(6) == Effect{NoEffect{}});
     CHECK(rig.plus(6).isVisible());
     CHECK_FALSE(rig.isShown(rig.setting(6, "Gain", "Amp")));
+    CHECK_FALSE(rig.isShown(rig.setting(6, "Box", "Amp")));
+    CHECK_FALSE(rig.isShown(rig.setting(6, "Mic", "Amp")));
 }
 
 TEST_CASE("Sweet spot goes from 150 Hz to 4 kHz, and a hand and a double click find back to where it began")
@@ -817,6 +823,24 @@ TEST_CASE("each setting of an amp changes only what it is called, and one drag i
     expected = before;
     expected.volume = AmpVolume{48};
     check("Volume", "+24.0 dB", expected);
+
+    const auto checkList = [&](const juce::String& name, int choice, const juce::String& text, const Amp& expectedAmp) {
+        CAPTURE(name);
+        auto& box = rig.setting(1, name, "Amp");
+        box.setValue(choice, juce::sendNotificationSync);
+        rig.deliverChanges();
+        CHECK(rig.effect(1) == Effect{expectedAmp});
+        CHECK(textOf(box) == text);
+        rig.app.workspace.undo();
+        rig.deliverChanges();
+        CHECK(rig.effect(1) == Effect{before});
+    };
+    expected = before;
+    expected.box = Amp::Box::wall;
+    checkList("Box", 3, "Wall", expected);
+    expected = before;
+    expected.mic = Amp::Mic::farRim;
+    checkList("Mic", 3, "Far rim", expected);
 }
 
 TEST_CASE("a fuzz from the list of the plus has its usual settings, and Undo takes it out again")
@@ -1361,8 +1385,8 @@ TEST_CASE("every setting shows again what it has set")
                 CHECK(setting.read(changed) == amount);
             }
         };
-        if (kind->list)
-            checkSetting(*kind->list);
+        for (const auto& list : kind->lists)
+            checkSetting(list);
         for (const auto& row : kind->rows)
             for (const auto& setting : row.settings)
                 if (setting.isShown(effect))
@@ -1534,6 +1558,11 @@ TEST_CASE("every box lies in its part of the mixer, and none covers another")
     REQUIRE(rig.app.workspace.change(setEffect(2, Distortion{})));
     rig.deliverChanges();
     CHECK(check(allOnShelf) == 11 + 12 + 13 + 7 + 19 + 5 + 8 + 13);
+
+    // Swap FX 3 to Amp (6 sliders + Model + Box + Mic + On + Remove = 11 controls).
+    REQUIRE(rig.app.workspace.change(setEffect(2, Amp{})));
+    rig.deliverChanges();
+    CHECK(check(allOnShelf) == 11 + 12 + 11 + 7 + 19 + 5 + 8 + 13);
 }
 
 TEST_CASE("a distortion from the list of the plus has its usual settings, switches Roll/Shoot and Sync, and undoes")
