@@ -14,8 +14,8 @@ using namespace iconsequence::throughtracks;
 namespace {
 
 using Model = Amp::Model;
-constexpr std::initializer_list<Model> models{
-    Model::britishCrunch, Model::acoustic, Model::metal, Model::bass, Model::tinyRadio};
+constexpr std::initializer_list<Model> models{Model::britishCrunch, Model::acoustic, Model::metal, Model::bass,
+    Model::tinyRadio, Model::americanClean, Model::americanTweed, Model::britishChime};
 
 HeardAmp amp(Model model, int gain = 50)
 {
@@ -62,6 +62,12 @@ TEST_CASE("each model of the amp breaks up in its own way")
     CHECK(dirtOf(Model::metal, 0, -6) > -5);   // It is never clean.
     CHECK(dirtOf(Model::metal, 50, -30) > dirtOf(Model::britishCrunch, 50, -30) + 12);
     CHECK(dirtOf(Model::tinyRadio, 0, -6) > -12);
+    CHECK(dirtOf(Model::americanClean, 50, -6) < -15); // Stays clean for long.
+    CHECK(dirtOf(Model::americanClean, 100, -6) > -8);
+    CHECK(dirtOf(Model::americanTweed, 0, -6) > -15); // Breaks up early and softly.
+    CHECK(dirtOf(Model::americanTweed, 100, -6) < -4);
+    CHECK(dirtOf(Model::britishChime, 0, -6) < -15);
+    CHECK(dirtOf(Model::britishChime, 100, -6) > -6);
 }
 
 TEST_CASE("each model of the amp has a loudspeaker of its own")
@@ -75,6 +81,12 @@ TEST_CASE("each model of the amp has a loudspeaker of its own")
     CHECK(against1kHz(Model::tinyRadio, 2) < -30);
     CHECK(against1kHz(Model::tinyRadio, 60) < -30);
     CHECK(against1kHz(Model::metal, 30) > 6);
+    CHECK(against1kHz(Model::americanClean, 5) < -3);  // Scooped mids.
+    CHECK(against1kHz(Model::americanClean, 46) > 5);  // Glassy highs.
+    CHECK(against1kHz(Model::americanTweed, 1) < -12); // Small warm box.
+    CHECK(against1kHz(Model::americanTweed, 23) < -6);
+    CHECK(against1kHz(Model::britishChime, 1) < -18);  // Tight low end, bright jangle.
+    CHECK(against1kHz(Model::britishChime, 23) > 3);
 }
 
 TEST_CASE("Gain in the acoustic amp evens out loud and quiet notes, and at 0% it leaves them alone")

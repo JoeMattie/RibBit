@@ -1,5 +1,6 @@
 #include "export/render/SongRender.h"
 
+#include "export/render/NoTinyNumbers.h"
 #include "export/render/RenderForExport.h"
 #include "export/render/tests/TestSound.h"
 #include "synth/engine/SongPlayer.h"
@@ -87,6 +88,7 @@ std::vector<float> playedLeft(const Song& song, double sampleRate, int frames)
     player.play(startOfSong(song));
     std::vector<float> left(static_cast<std::size_t>(frames));
     std::vector<float> right(static_cast<std::size_t>(frames));
+    const NoTinyNumbers inEffects;
     player.render(PlayableSong(std::make_shared<const Song>(song)), {left, right});
     left.erase(left.begin(), left.begin() + player.delayFrames(song));
     return left;
@@ -532,6 +534,12 @@ TEST_CASE("a render waits a moment for an amp, and has every sample of playback"
     const auto sound = renderedLeft(song, 48000);
     CHECK(sound != renderedLeft(dry, 48000));
     CHECK(sound.size() < renderedLeft(dry, 48000).size() + 24000);
+
+    for (const auto model : {Amp::Model::americanClean, Amp::Model::americanTweed, Amp::Model::britishChime}) {
+        song.effects[0] = Amp{.gain = AmpGain{60}, .model = model};
+        checkEndMatchesPlayback(song, 48000);
+        CHECK(renderedLeft(song, 48000) != sound);
+    }
 }
 
 TEST_CASE("a render waits a moment for a fuzz, and has every sample of playback")

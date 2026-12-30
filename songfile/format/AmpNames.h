@@ -15,6 +15,9 @@ constexpr std::string_view nameInFile(Amp::Model model)
     case Amp::Model::metal: return "metal";
     case Amp::Model::bass: return "bass";
     case Amp::Model::tinyRadio: return "tiny_radio";
+    case Amp::Model::americanClean: return "american_clean";
+    case Amp::Model::americanTweed: return "american_tweed";
+    case Amp::Model::britishChime: return "british_chime";
     }
     return {};
 }

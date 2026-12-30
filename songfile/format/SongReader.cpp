@@ -753,7 +753,9 @@ Amp SongReader::readAmp(const std::string& part, JsonValue source)
         amp.sweetSpot = fields.bounded("sweet_spot", amp.sweetSpot);
     if (fields.has("model"))
         amp.model = readChoice(fields, "model",
-            {Model::britishCrunch, Model::acoustic, Model::metal, Model::bass, Model::tinyRadio}, amp.model);
+            {Model::britishCrunch, Model::acoustic, Model::metal, Model::bass, Model::tinyRadio,
+                Model::americanClean, Model::americanTweed, Model::britishChime},
+            amp.model);
     notes.add(part, fields);
     return amp;
 }
