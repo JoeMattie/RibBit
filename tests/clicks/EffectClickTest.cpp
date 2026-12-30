@@ -863,7 +863,7 @@ TEST_CASE("nothing that happens to an amp clicks")
         {"box to wall", turn([](Amp& amp) { amp.box = Amp::Box::wall; })},
         {"box to direct", turn([](Amp& amp) { amp.box = Amp::Box::direct; })},
         {"box cycle", [&](Tape& tape) {
-             for (const Amp::Box box : {Amp::Box::small, Amp::Box::open, Amp::Box::wall, Amp::Box::direct, Amp::Box::standard}) {
+             for (const Amp::Box box : {Amp::Box::smallBox, Amp::Box::open, Amp::Box::wall, Amp::Box::direct, Amp::Box::standard}) {
                  turn([=](Amp& amp) { amp.box = box; })(tape);
                  tape.recordSeconds(0.03);
              }

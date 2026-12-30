@@ -36,7 +36,7 @@ struct Amp {
     /// Which speaker cabinet shapes what comes out of the tubes. `standard` is the cabinet of the chosen Model.
     enum class Box {
         standard,
-        small,
+        smallBox,
         open,
         wall,
         direct

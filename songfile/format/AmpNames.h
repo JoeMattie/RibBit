@@ -27,7 +27,7 @@ constexpr std::string_view nameInFile(Amp::Box box)
 {
     switch (box) {
     case Amp::Box::standard: return "standard";
-    case Amp::Box::small: return "small";
+    case Amp::Box::smallBox: return "small";
     case Amp::Box::open: return "open";
     case Amp::Box::wall: return "wall";
     case Amp::Box::direct: return "direct";

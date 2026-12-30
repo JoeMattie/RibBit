@@ -342,7 +342,7 @@ const AmpDesign& designOf(Amp::Model model)
 const BoxDesign& boxDesignOf(Amp::Box box)
 {
     switch (box) {
-    case Amp::Box::small: return smallBox;
+    case Amp::Box::smallBox: return smallBox;
     case Amp::Box::open: return openBox;
     case Amp::Box::wall: return wallBox;
     case Amp::Box::standard:
@@ -376,7 +376,7 @@ float voicingMakeupDb(Amp::Box box, Amp::Mic mic)
     float boxDb = 0.0f;
     switch (box) {
     case Amp::Box::standard: break;
-    case Amp::Box::small: boxDb = smallBox.makeupDb; break;
+    case Amp::Box::smallBox: boxDb = smallBox.makeupDb; break;
     case Amp::Box::open: boxDb = openBox.makeupDb; break;
     case Amp::Box::wall: boxDb = wallBox.makeupDb; break;
     case Amp::Box::direct: boxDb = directMakeupDb; break;
