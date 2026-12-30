@@ -252,15 +252,12 @@ void DistortionEffect::letThrough(
         const float shootMaxOct = 0.6f + 1.7f * magicShare;
 
         const bool isHeard = !place && (!isSilent() || hasSound(tracks, frame));
-        const float roll = (usesRoll && (magicShare > 1e-5f || !magic.isStill()))
-            ? nextRoll(place, frame, isHeard, rollOctMax)
-            : 0.0f;
+        const float roll = usesRoll ? nextRoll(place, frame, isHeard, rollOctMax) : 0.0f;
 
         if (!usesShoot) {
-            if (magicShare > 1e-5f) {
-                const float coeff = roll == 0.0f ? settledApCoeff : way.rates().allPassCoeff(sweetSpotHz, roll);
-                settled.apCoeff.fill(coeff);
-            }
+            for (PinballLane& lane : balls)
+                lane.reset();
+            settled.apCoeff.fill(way.rates().allPassCoeff(sweetSpotHz, roll));
             return settled;
         }
 
@@ -268,9 +265,7 @@ void DistortionEffect::letThrough(
         bool hasPrev = false;
         for (std::size_t track = 0; track < trackCount; ++track) {
             const float shot = balls[track].step(dt, shootMaxOct, roundSec);
-            if (magicShare <= 1e-5f)
-                continue;
-            const float oct = blend == 1.0f ? shot : std::lerp(roll, shot, blend);
+            const float oct = magicShare <= 1e-5f ? 0.0f : (blend == 1.0f ? shot : std::lerp(roll, shot, blend));
             if (oct == 0.0f) {
                 settled.apCoeff[track] = settledApCoeff;
             } else if (hasPrev && oct == prevOct) {

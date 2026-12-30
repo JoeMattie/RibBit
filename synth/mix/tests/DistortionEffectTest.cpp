@@ -394,3 +394,136 @@ TEST_CASE("gain 0% passes a full-level sine at unity and Volume boosts scale lin
         CHECK(harmonicShare(boostedSteady, 4.0 * usualRate / 480.0, usualRate) < 1e-4);
     }
 }
+
+TEST_CASE("switching Ball from Shoot to Roll mid-bounce rests and does not replay stale shots")
+{
+    Settings shoot{.gain = {60}, .magic = {80}, .ball = Distortion::Ball::shoot, .sync = false, .speed = {2.0f}};
+    Settings roll = shoot;
+    roll.ball = Distortion::Ball::roll;
+
+    const int total = static_cast<int>(1.3 * usualRate);
+    Tracks tracks(total);
+    const int audioFrames = static_cast<int>(0.1 * usualRate);
+    for (int f = 0; f < audioFrames; ++f) {
+        const float x = 0.1f * fullLevel * static_cast<float>(std::sin(2.0 * std::numbers::pi * 220.0 * f / usualRate));
+        tracks.left(0)[static_cast<std::size_t>(f)] = x;
+        tracks.right(0)[static_cast<std::size_t>(f)] = x;
+    }
+    DistortionEffect effect(usualRate);
+    const Amounts amounts = allTracks(all);
+    int pos = 0;
+    const auto advance = [&](int until, bool trigger, const Settings& settings) {
+        while (pos < until) {
+            const int count = std::min(64, until - pos);
+            effect.follow(settings, amounts);
+            Sidechains sc;
+            if (trigger && pos == 0)
+                sc.notes.velocity[0] = 127;
+            effect.letThrough(tracks.part(pos, count), std::nullopt, sc);
+            pos += count;
+        }
+    };
+    advance(static_cast<int>(0.06 * usualRate), true, shoot);
+    CHECK(effect.bumperHits(0) > 0);
+    // Queue a delayed shot just before going to Roll, so clearing queued shots is covered too.
+    {
+        const int count = 64;
+        effect.follow(shoot, amounts);
+        Sidechains sc;
+        sc.framesLate = static_cast<int>(0.1 * usualRate);
+        sc.notes.velocity[0] = 127;
+        effect.letThrough(tracks.part(pos, count), std::nullopt, sc);
+        pos += count;
+    }
+    advance(total, false, roll);
+    CHECK(effect.isAtRest());
+
+    const std::uint32_t hitsAtRest = effect.bumperHits(0);
+    Tracks fresh(static_cast<int>(0.3 * usualRate));
+    for (int at = 0; at < fresh.frames; at += 64) {
+        effect.follow(shoot, amounts);
+        effect.letThrough(fresh.part(at, std::min(64, fresh.frames - at)));
+    }
+    CHECK(effect.bumperHits(0) == hitsAtRest);
+    CHECK(effect.isAtRest());
+}
+
+TEST_CASE("phaser feedback tail decays smoothly without a hard chop at the rest boundary")
+{
+    const int driveFrames = static_cast<int>(0.15 * usualRate);
+    const int restFrames = static_cast<int>(1.1 * usualRate);
+    for (const float gain : {0.0f, 100.0f}) {
+        CAPTURE(gain);
+        Sound input(static_cast<std::size_t>(driveFrames + restFrames), 0.0f);
+        for (int f = 0; f < driveFrames; ++f) {
+            const float x = f == 0 ? 8.0f * fullLevel
+                : 1.5f * fullLevel * static_cast<float>(std::sin(2.0 * std::numbers::pi * 220.0 * f / usualRate));
+            input[static_cast<std::size_t>(f)] = x;
+        }
+        const Settings settings{.gain = {gain}, .sweetSpot = {150}, .magic = {100}};
+        const Sound output = afterwards(input, settings);
+        const auto peakAt = [&](int startFrame, int frames) {
+            const int end = std::min(startFrame + frames, static_cast<int>(output.size()));
+            float most = 0;
+            for (int f = startFrame; f < end; ++f)
+                most = std::max(most, std::abs(output[static_cast<std::size_t>(f)]) / fullLevel);
+            return most;
+        };
+        const auto stepAt = [&](int startFrame, int frames) {
+            const int end = std::min(startFrame + frames, static_cast<int>(output.size()));
+            float most = 0;
+            for (int f = std::max(startFrame, 1); f < end; ++f)
+                most = std::max(most,
+                    std::abs(output[static_cast<std::size_t>(f)] - output[static_cast<std::size_t>(f - 1)])
+                        / fullLevel);
+            return most;
+        };
+        // Full 0..1.1 s envelope: no window after the drive ends rises again, and no hard chop or self-oscillation.
+        float previous = peakAt(driveFrames, static_cast<int>(0.05 * usualRate));
+        for (int ms = 50; ms <= 1100; ms += 50) {
+            CAPTURE(ms);
+            const int start = driveFrames + static_cast<int>(ms * usualRate / 1000);
+            const float peak = peakAt(start, static_cast<int>(0.05 * usualRate));
+            CHECK(peak <= previous * 1.05f + 1e-6f);
+            previous = peak;
+        }
+        CHECK(stepAt(driveFrames + static_cast<int>(0.15 * usualRate), static_cast<int>(0.6 * usualRate)) < 2e-3f);
+        // By 200 ms after the drive, the tail is well decayed and not self-oscillating, before any rest boundary.
+        CHECK(peakAt(driveFrames + static_cast<int>(0.20 * usualRate), static_cast<int>(0.05 * usualRate)) < 0.05f);
+        CHECK(peakAt(static_cast<int>(output.size()) - static_cast<int>(0.05 * usualRate), static_cast<int>(0.05 * usualRate)) < 1e-4f);
+    }
+}
+
+TEST_CASE("LaneRests waits for output tail energy before it lets a lane rest")
+{
+    constexpr int framesOfRest = 100;
+    constexpr int total = 420;
+    std::array<Lanes, total> sounds{};
+    std::array<Lanes, total> shares{};
+    std::array<Lanes, total> tails{};
+    std::array<Lanes, total> room{};
+    for (int frame = 0; frame < total; ++frame) {
+        shares[frame][0] = 1.0f;
+        if (frame < 5)
+            sounds[frame][0] = 1.0f;
+        if (frame < 300)
+            tails[frame][0] = 0.01f;
+    }
+    LaneRests rests;
+    int events = 0;
+    std::size_t start = 0;
+    while (start < total) {
+        const std::size_t frames = rests.listen(std::span(sounds).subspan(start), std::span(shares).subspan(start),
+            std::span(room).subspan(start), framesOfRest, [&](std::size_t) { ++events; },
+            std::span(tails).subspan(start), 1);
+        REQUIRE(frames > 0);
+        for (std::size_t frame = start; frame < start + frames; ++frame) {
+            if (frame < 300)
+                CHECK(rests.awake(framesOfRest, 1)[0] == 1.0f);
+        }
+        start += frames;
+    }
+    CHECK(events == 2); // Once when the sound wakes it, once when both the input and the tail have gone quiet.
+    CHECK(rests.awake(framesOfRest, 1)[0] == 0.0f);
+    CHECK(rests.isAllAtRest(framesOfRest, 1));
+}

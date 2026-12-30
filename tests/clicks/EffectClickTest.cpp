@@ -1222,6 +1222,34 @@ TEST_CASE("nothing that happens to a distortion clicks")
     }
 }
 
+TEST_CASE("sweeping distortion Magic across 0% at driven Gain does not click")
+{
+    for (const int gain : {60, 100}) {
+        CAPTURE(gain);
+        const Distortion off{.gain = DistortionGain{gain}, .magic = DistortionMagic{0}};
+        const Distortion low{.gain = DistortionGain{gain}, .magic = DistortionMagic{10}};
+        for (const bool isOnMaster : {false, true}) {
+            CAPTURE(isOnMaster);
+            Song song = songWithEchoes();
+            const auto placeIn = [=](Song& edited) -> Effect& {
+                return isOnMaster ? edited.masterEffects[1] : edited.effects[1];
+            };
+            placeIn(song) = off;
+            song.tracks[0].sends[1] = Volume{100};
+            const auto put = [&](const Effect& effect) {
+                return edit([=](Song& edited) { placeIn(edited) = effect; });
+            };
+            for (const int pitch : {48, 60}) {
+                CAPTURE(pitch);
+                CHECK(clickAboveFuzz(song, put(low), pitch) < mostAboveFuzz);
+                Song startingLow = song;
+                placeIn(startingLow) = low;
+                CHECK(clickAboveFuzz(startingLow, put(off), pitch) < mostAboveFuzz);
+            }
+        }
+    }
+}
+
 TEST_CASE("nothing that happens to a gate clicks, and it does not click by itself")
 {
     constexpr Gate quick{.threshold = GateThreshold{-12},

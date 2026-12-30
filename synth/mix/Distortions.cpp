@@ -9,9 +9,11 @@ namespace iconsequence {
 namespace {
 
 constexpr double restSeconds = 0.25;
+constexpr int tailRestFrames = 1;
 constexpr double defaultSweetSpotHz = 525.0;
 constexpr float fbCeiling = 1.25f;
 constexpr float safetyCeiling = 2.0f;
+constexpr float stableLoopCeiling = 0.95f;
 
 float onePole(double hz, double rate)
 {
@@ -22,6 +24,11 @@ float smoothstep(float x)
 {
     const float t = std::clamp(x, 0.0f, 1.0f);
     return t * t * (3.0f - 2.0f * t);
+}
+
+float strictBound(float x, float limit)
+{
+    return x / (1.0f + std::abs(x) / limit);
 }
 
 /// Leaves everything below the safety ceiling exactly as it is, so clean unity and normal Volume boosts stay linear.
@@ -240,12 +247,10 @@ DistortionKnobs DistortionRates::knobsFor(float gainPercent,
     k.outGain = std::pow(10.0f, volumeDb / 20.0f);
 
     const double sweetHz = defaultSweetSpotHz * std::exp2(static_cast<double>(sweetSpotOctaves));
-    if (k.magic > 1e-5f) {
-        const float firstCoeff = allPassCoeff(sweetHz, notchOctaves[0]);
-        k.apCoeff[0] = firstCoeff;
-        for (std::size_t t = 1; t < trackCount; ++t)
-            k.apCoeff[t] = notchOctaves[t] == notchOctaves[0] ? firstCoeff : allPassCoeff(sweetHz, notchOctaves[t]);
-    }
+    const float firstCoeff = allPassCoeff(sweetHz, notchOctaves[0]);
+    k.apCoeff[0] = firstCoeff;
+    for (std::size_t t = 1; t < trackCount; ++t)
+        k.apCoeff[t] = notchOctaves[t] == notchOctaves[0] ? firstCoeff : allPassCoeff(sweetHz, notchOctaves[t]);
 
     const double bassDb = 12.0 * (static_cast<double>(bassPercent) / 50.0 - 1.0);
     const double trebleDb = 12.0 * (static_cast<double>(treblePercent) / 50.0 - 1.0);
@@ -267,9 +272,13 @@ void Distortions::letThrough(Stretch& stretch, std::span<const DistortionKnobs> 
 {
     for (std::size_t start = 0; start < knobs.size();) {
         std::array<Lanes, mostFrames> room;
+        std::array<Lanes, mostFrames> tailRoom;
+        const Lanes tail = tailPeak();
+        for (Lanes& slot : tailRoom)
+            slot = tail;
         const std::size_t frames = rests.listen(std::span(stretch.sounds).subspan(start, knobs.size() - start),
             std::span(stretch.inside).subspan(start, knobs.size() - start), room, rates.framesOfRest,
-            [this, &knobs, start](std::size_t lane) { forget(lane, knobs[start]); });
+            [this, &knobs, start](std::size_t lane) { forget(lane, knobs[start]); }, tailRoom, tailRestFrames);
         const std::span<const Lanes> heard = std::span(room).first(frames);
         const std::span<const DistortionKnobs> partKnobs = knobs.subspan(start, frames);
 
@@ -281,13 +290,17 @@ void Distortions::letThrough(Stretch& stretch, std::span<const DistortionKnobs> 
             for (std::size_t f = 0; f < frames; ++f) {
                 const DistortionKnobs& k = partKnobs[f];
                 const float minFactor = 1.0f / k.smallSigGain;
+                const float maxFactor = k.kMagic > 0
+                    ? std::min(1.0f, stableLoopCeiling / (k.kMagic * k.smallSigGain))
+                    : 1.0f;
+                const float ceiling = std::max(minFactor, maxFactor);
                 const Lanes x = heard[f];
                 Lanes kEff{};
                 for (std::size_t l = 0; l < laneCount; ++l) {
                     const float ax = std::abs(x[l]);
                     const float c = ax > envX[l] ? rates.envAtkStep : rates.envRelStep;
                     envX[l] += c * (ax - envX[l]);
-                    const float factor = std::clamp(envX[l] + minFactor, minFactor, 1.0f);
+                    const float factor = std::clamp(envX[l] + minFactor, minFactor, ceiling);
                     kEff[l] = k.kMagic * factor;
                 }
                 kEffRoom[f] = kEff;
@@ -307,7 +320,7 @@ void Distortions::letThrough(Stretch& stretch, std::span<const DistortionKnobs> 
         });
         runToneStack(through, partKnobs, rates);
 
-        const Lanes awake = rests.awake(rates.framesOfRest);
+        const Lanes awake = rests.awake(rates.framesOfRest, tailRestFrames);
         for (std::size_t frame = 0; frame < frames; ++frame) {
             const Lanes before = stretch.sounds[start + frame];
             const Lanes inside = stretch.inside[start + frame];
@@ -337,28 +350,29 @@ void Distortions::runCore(std::span<Lanes> moments,
     const DistortionRates& rates)
 {
     CoreState now = core;
-    const float lTight = rates.tightStep;
-    const float lPre = rates.preStep;
-    const float lCouple = rates.coupleStep;
-    const float lMid = rates.midStep;
-    const float lDcFb = rates.dcFbStep;
+    [[maybe_unused]] const float lTight = rates.tightStep;
+    [[maybe_unused]] const float lPre = rates.preStep;
+    [[maybe_unused]] const float lCouple = rates.coupleStep;
+    [[maybe_unused]] const float lMid = rates.midStep;
+    [[maybe_unused]] const float lDcFb = rates.dcFbStep;
 
     for (std::size_t frame = 0; frame < knobs.size(); ++frame) {
         const DistortionKnobs& k = knobs[frame];
-        const float thin = 0.90f * k.dirtBlend;
-        Lanes cAp{};
+        [[maybe_unused]] const float thin = 0.90f * k.dirtBlend;
+        [[maybe_unused]] const float preMix = smoothstep(k.magic / 0.55f);
+        [[maybe_unused]] Lanes cAp{};
         if constexpr (UsePhaser) {
             for (std::size_t l = 0; l < laneCount; ++l)
                 cAp[l] = k.apCoeff[firstTrack + (l / 2)];
         }
-        const Lanes kEff = UsePhaser ? kEffPerFrame[frame] : Lanes{};
+        [[maybe_unused]] const Lanes kEff = UsePhaser ? kEffPerFrame[frame] : Lanes{};
 
         for (Lanes& moment : moments.subspan(rates.momentsInFrame * frame, rates.momentsInFrame)) {
             const Lanes in = moment;
             Lanes out{};
             for (std::size_t l = 0; l < laneCount; ++l) {
                 const float x = in[l];
-                float u = x;
+                [[maybe_unused]] float u = x;
                 float p1 = x;
 
                 if constexpr (UsePhaser) {
@@ -367,17 +381,19 @@ void Distortions::runCore(std::span<Lanes> moments,
                     const float fbSat = strictBound(fbClean, fbCeiling);
                     u = x + kEff[l] * fbSat;
 
-                    p1 = u;
+                    float ap = u;
                     for (std::size_t sIdx = 0; sIdx < 4; ++sIdx) {
                         const float s = now.apPre[sIdx][l];
-                        const float v = cAp[l] * (p1 - s);
+                        const float v = cAp[l] * (ap - s);
                         const float lp = v + s;
                         now.apPre[sIdx][l] = lp + v;
-                        p1 = 2.0f * lp - p1;
+                        ap = 2.0f * lp - ap;
                     }
+                    p1 = u + preMix * (ap - u);
                 }
 
                 float d = p1;
+                float coreOut = p1;
                 if constexpr (UseDirt) {
                     now.low[l] += lTight * (p1 - now.low[l]);
                     const float tightened = p1 - thin * now.low[l];
@@ -387,7 +403,8 @@ void Distortions::runCore(std::span<Lanes> moments,
                     now.couple[l] += lCouple * (s1 - now.couple[l]);
                     now.mid[l] += lMid * ((s1 - now.couple[l]) - now.mid[l]);
                     const float s2 = now.stage2.next(l, k.secondGain * now.mid[l]);
-                    d = p1 + k.dirtBlend * (s2 * k.makeup - p1);
+                    coreOut = s2 * k.makeup;
+                    d = p1 + k.dirtBlend * (coreOut - p1);
                 }
 
                 float y = d;
@@ -401,7 +418,7 @@ void Distortions::runCore(std::span<Lanes> moments,
                         p2 = 2.0f * lp - p2;
                     }
                     now.fbLast[l] = p2;
-                    const float ref = u + k.dirtBlend * (d - u);
+                    const float ref = u + k.dirtBlend * (coreOut - u);
                     y = ((1.0f - k.wetMix) * ref + k.wetMix * p2) * k.phaserNorm;
                 }
                 out[l] = y;
@@ -483,7 +500,39 @@ void Distortions::reset()
 
 bool Distortions::isSilent(const DistortionRates& rates) const
 {
-    return rests.isAllAtRest(rates.framesOfRest);
+    return rests.isAllAtRest(rates.framesOfRest, tailRestFrames);
+}
+
+Lanes Distortions::tailPeak() const
+{
+    Lanes peak{};
+    const auto with = [&](const Lanes& values) {
+        for (std::size_t l = 0; l < laneCount; ++l)
+            peak[l] = std::max(peak[l], std::abs(values[l]));
+    };
+    with(core.low);
+    with(core.pre);
+    with(core.couple);
+    with(core.mid);
+    with(core.fbDc);
+    with(core.fbLast);
+    for (const Lanes& slot : core.apPre)
+        with(slot);
+    for (const Lanes& slot : core.apPost)
+        with(slot);
+    with(bassFilter.ic1);
+    with(bassFilter.ic2);
+    with(trebleFilter.ic1);
+    with(trebleFilter.ic2);
+    with(scoopFilter.ic1);
+    with(scoopFilter.ic2);
+    with(presenceFilter.ic1);
+    with(presenceFilter.ic2);
+    with(fizzFilter.ic1);
+    with(fizzFilter.ic2);
+    for (const Lanes& slot : dryDelay)
+        with(slot);
+    return peak;
 }
 
 } // namespace iconsequence

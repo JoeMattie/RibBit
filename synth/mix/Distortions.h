@@ -197,6 +197,7 @@ private:
         const DistortionRates& rates);
     void runToneStack(std::span<Lanes> sound, std::span<const DistortionKnobs> knobs, const DistortionRates& rates);
     void forget(std::size_t lane, const DistortionKnobs& knobs);
+    Lanes tailPeak() const;
 
     std::size_t firstTrack = 0;
     LaneRests rests;
