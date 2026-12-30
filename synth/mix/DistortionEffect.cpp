@@ -255,9 +255,11 @@ void DistortionEffect::letThrough(
         const float roll = usesRoll ? nextRoll(place, frame, isHeard, rollOctMax) : 0.0f;
 
         if (!usesShoot) {
-            for (PinballLane& lane : balls)
-                lane.reset();
-            settled.apCoeff.fill(way.rates().allPassCoeff(sweetSpotHz, roll));
+            if (!std::ranges::all_of(balls, &PinballLane::isAtRest))
+                for (PinballLane& lane : balls)
+                    lane.reset();
+            const float coeff = roll == 0.0f ? settledApCoeff : way.rates().allPassCoeff(sweetSpotHz, roll);
+            settled.apCoeff.fill(coeff);
             return settled;
         }
 

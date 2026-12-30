@@ -501,7 +501,6 @@ TEST_CASE("LaneRests waits for output tail energy before it lets a lane rest")
     std::array<Lanes, total> sounds{};
     std::array<Lanes, total> shares{};
     std::array<Lanes, total> tails{};
-    std::array<Lanes, total> room{};
     for (int frame = 0; frame < total; ++frame) {
         shares[frame][0] = 1.0f;
         if (frame < 5)
@@ -511,19 +510,112 @@ TEST_CASE("LaneRests waits for output tail energy before it lets a lane rest")
     }
     LaneRests rests;
     int events = 0;
-    std::size_t start = 0;
-    while (start < total) {
-        const std::size_t frames = rests.listen(std::span(sounds).subspan(start), std::span(shares).subspan(start),
-            std::span(room).subspan(start), framesOfRest, [&](std::size_t) { ++events; },
-            std::span(tails).subspan(start), 1);
-        REQUIRE(frames > 0);
-        for (std::size_t frame = start; frame < start + frames; ++frame) {
-            if (frame < 300)
-                CHECK(rests.awake(framesOfRest, 1)[0] == 1.0f);
-        }
-        start += frames;
+    for (int frame = 0; frame < total; ++frame) {
+        Lanes heard{};
+        const Lanes awake = rests.beginFrame(sounds[frame], shares[frame], heard, framesOfRest, 1,
+            [&](std::size_t) { ++events; });
+        CHECK(awake[0] == (frame <= 300 ? 1.0f : 0.0f));
+        rests.endFrame(awake, tails[frame], framesOfRest, 1, [&](std::size_t) { ++events; });
     }
     CHECK(events == 2); // Once when the sound wakes it, once when both the input and the tail have gone quiet.
-    CHECK(rests.awake(framesOfRest, 1)[0] == 0.0f);
     CHECK(rests.isAllAtRest(framesOfRest, 1));
 }
+
+TEST_CASE("turning any distortion stage back to neutral still rests after audio stops")
+{
+    struct Case {
+        const char* name;
+        Settings active;
+        Settings neutral;
+    };
+    const Settings flat;
+    const std::vector<Case> cases{
+        {"magic", Settings{.gain = {60}, .magic = {80}}, Settings{.gain = {60}, .magic = {0}}},
+        {"gain", Settings{.gain = {80}}, flat},
+        {"bass", Settings{.gain = {0}, .bass = {100}}, Settings{.gain = {0}}},
+        {"treble", Settings{.gain = {0}, .treble = {100}}, Settings{.gain = {0}}},
+        {"scoop", Settings{.gain = {0}, .scoop = {100}}, Settings{.gain = {0}}},
+    };
+
+    for (const Case& each : cases) {
+        CAPTURE(each.name);
+        const int audioFrames = static_cast<int>(0.3 * usualRate);
+        const int total = static_cast<int>(1.4 * usualRate);
+        Tracks tracks(total);
+        for (int f = 0; f < audioFrames; ++f) {
+            const float x = fullLevel * static_cast<float>(std::sin(2.0 * std::numbers::pi * 220.0 * f / usualRate));
+            tracks.left(0)[static_cast<std::size_t>(f)] = x;
+            tracks.right(0)[static_cast<std::size_t>(f)] = x;
+        }
+        DistortionEffect effect(usualRate);
+        const Amounts amounts = allTracks(all);
+        const int changeAt = static_cast<int>(0.12 * usualRate);
+        for (int pos = 0; pos < total; pos += 64) {
+            const int count = std::min(64, total - pos);
+            effect.follow(pos < changeAt ? each.active : each.neutral, amounts);
+            effect.letThrough(tracks.part(pos, count));
+        }
+        CHECK(effect.isSilent());
+        CHECK(effect.isAtRest());
+    }
+}
+
+TEST_CASE("phaser feedback tail past 250 ms decays smoothly and stays block-size invariant")
+{
+    const int driveFrames = static_cast<int>(0.15 * usualRate);
+    const int total = static_cast<int>(1.25 * usualRate);
+    Sound input(static_cast<std::size_t>(total), 0.0f);
+    for (int f = 0; f < driveFrames; ++f)
+        input[static_cast<std::size_t>(f)]
+            = 1.5f * fullLevel * static_cast<float>(std::sin(2.0 * std::numbers::pi * 150.0 * f / usualRate));
+    const Settings settings{.gain = {0}, .sweetSpot = {150}, .volume = {24}, .magic = {100}};
+    const auto render = [&](int blockSize) {
+        DistortionEffect effect(usualRate);
+        Tracks tracks(total);
+        tracks.put(0, input);
+        const Amounts amounts = allTracks(all);
+        for (int pos = 0; pos < total; pos += blockSize) {
+            const int count = std::min(blockSize, total - pos);
+            effect.follow(settings, amounts);
+            effect.letThrough(tracks.part(pos, count));
+        }
+        CHECK(effect.isSilent());
+        CHECK(effect.isAtRest());
+        return Sound(tracks.left(0).begin(), tracks.left(0).end());
+    };
+    const Sound by512 = render(512);
+    const Sound by73 = render(73);
+    const Sound by17 = render(17);
+    CHECK(by73 == by512);
+    CHECK(by17 == by512);
+
+    const auto peakAt = [&](int startFrame, int frames) {
+        const int end = std::min(startFrame + frames, static_cast<int>(by512.size()));
+        float most = 0;
+        for (int f = startFrame; f < end; ++f)
+            most = std::max(most, std::abs(by512[static_cast<std::size_t>(f)]) / fullLevel);
+        return most;
+    };
+    const auto stepAt = [&](int startFrame, int frames) {
+        const int end = std::min(startFrame + frames, static_cast<int>(by512.size()));
+        float most = 0;
+        for (int f = std::max(startFrame, 1); f < end; ++f)
+            most = std::max(most,
+                std::abs(by512[static_cast<std::size_t>(f)] - by512[static_cast<std::size_t>(f - 1)]) / fullLevel);
+        return most;
+    };
+    // The active tail rings past the 250 ms boundary; it must decay smoothly without a hard chop or oscillator.
+    CHECK(peakAt(driveFrames + static_cast<int>(0.25 * usualRate), static_cast<int>(0.05 * usualRate)) > 1e-4f);
+    float previous = peakAt(driveFrames, static_cast<int>(0.05 * usualRate));
+    for (int ms = 50; ms <= 1100; ms += 50) {
+        CAPTURE(ms);
+        const int start = driveFrames + static_cast<int>(ms * usualRate / 1000);
+        const float peak = peakAt(start, static_cast<int>(0.05 * usualRate));
+        CHECK(peak <= previous * 1.05f + 1e-6f);
+        previous = peak;
+    }
+    CHECK(stepAt(driveFrames + static_cast<int>(0.15 * usualRate), static_cast<int>(0.8 * usualRate)) < 2e-3f);
+    CHECK(peakAt(static_cast<int>(by512.size()) - static_cast<int>(0.05 * usualRate),
+              static_cast<int>(0.05 * usualRate)) < 1e-4f);
+}
+

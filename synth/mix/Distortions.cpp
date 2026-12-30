@@ -270,76 +270,65 @@ DistortionKnobs DistortionRates::knobsFor(float gainPercent,
 
 void Distortions::letThrough(Stretch& stretch, std::span<const DistortionKnobs> knobs, const DistortionRates& rates)
 {
-    for (std::size_t start = 0; start < knobs.size();) {
-        std::array<Lanes, mostFrames> room;
-        std::array<Lanes, mostFrames> tailRoom;
-        const Lanes tail = tailPeak();
-        for (Lanes& slot : tailRoom)
-            slot = tail;
-        const std::size_t frames = rests.listen(std::span(stretch.sounds).subspan(start, knobs.size() - start),
-            std::span(stretch.inside).subspan(start, knobs.size() - start), room, rates.framesOfRest,
-            [this, &knobs, start](std::size_t lane) { forget(lane, knobs[start]); }, tailRoom, tailRestFrames);
-        const std::span<const Lanes> heard = std::span(room).first(frames);
-        const std::span<const DistortionKnobs> partKnobs = knobs.subspan(start, frames);
+    for (std::size_t frame = 0; frame < knobs.size(); ++frame) {
+        const DistortionKnobs& k = knobs[frame];
+        const Lanes before = stretch.sounds[frame];
+        const Lanes share = stretch.inside[frame];
+        Lanes heard{};
+        const Lanes awake = rests.beginFrame(before, share, heard, rates.framesOfRest, tailRestFrames,
+            [this, &k](std::size_t lane) { forget(lane, k); });
+
+        const bool anyPhaser = k.magic > 1e-5f;
+        const bool anyDirt = k.gain > 1e-5f;
 
         // Passive dry-input envelope strictly outside the feedback loop.
-        std::array<Lanes, mostFrames> kEffRoom;
-        const bool anyPhaser = std::ranges::any_of(partKnobs, [](const DistortionKnobs& k) { return k.magic > 1e-5f; });
-        const bool anyDirt = std::ranges::any_of(partKnobs, [](const DistortionKnobs& k) { return k.gain > 1e-5f; });
+        Lanes kEff{};
         if (anyPhaser) {
-            for (std::size_t f = 0; f < frames; ++f) {
-                const DistortionKnobs& k = partKnobs[f];
-                const float minFactor = 1.0f / k.smallSigGain;
-                const float maxFactor = k.kMagic > 0
-                    ? std::min(1.0f, stableLoopCeiling / (k.kMagic * k.smallSigGain))
-                    : 1.0f;
-                const float ceiling = std::max(minFactor, maxFactor);
-                const Lanes x = heard[f];
-                Lanes kEff{};
-                for (std::size_t l = 0; l < laneCount; ++l) {
-                    const float ax = std::abs(x[l]);
-                    const float c = ax > envX[l] ? rates.envAtkStep : rates.envRelStep;
-                    envX[l] += c * (ax - envX[l]);
-                    const float factor = std::clamp(envX[l] + minFactor, minFactor, ceiling);
-                    kEff[l] = k.kMagic * factor;
-                }
-                kEffRoom[f] = kEff;
-            }
-        }
-        const std::span<const Lanes> kEffSpan = std::span(kEffRoom).first(frames);
-
-        std::array<Lanes, mostFrames> throughRoom;
-        const std::span<Lanes> through = std::span(throughRoom).first(frames);
-        higherRate.letThrough(heard, through, rates.momentsInFrame, [&](std::span<Lanes> moments) {
-            if (anyPhaser && anyDirt)
-                runCore<true, true>(moments, partKnobs, kEffSpan, rates);
-            else if (anyPhaser)
-                runCore<true, false>(moments, partKnobs, kEffSpan, rates);
-            else if (anyDirt)
-                runCore<false, true>(moments, partKnobs, kEffSpan, rates);
-        });
-        runToneStack(through, partKnobs, rates);
-
-        const Lanes awake = rests.awake(rates.framesOfRest, tailRestFrames);
-        for (std::size_t frame = 0; frame < frames; ++frame) {
-            const Lanes before = stretch.sounds[start + frame];
-            const Lanes inside = stretch.inside[start + frame];
-            const Lanes amount = stretch.amounts[start + frame];
-            const Lanes clean = heard[frame];
-            const Lanes delayedClean = dryDelay[dryIndex];
-            dryDelay[dryIndex] = clean;
-            dryIndex = (dryIndex + 1) % dryDelay.size();
-            const Lanes processed = through[frame];
-            Lanes result;
+            const float minFactor = 1.0f / k.smallSigGain;
+            const float maxFactor = k.kMagic > 0
+                ? std::min(1.0f, stableLoopCeiling / (k.kMagic * k.smallSigGain))
+                : 1.0f;
+            const float ceiling = std::max(minFactor, maxFactor);
             for (std::size_t l = 0; l < laneCount; ++l) {
-                const float wet = awake[l] * processed[l];
-                const float inEffect = delayedClean[l] + amount[l] * (wet - delayedClean[l]);
-                const float mixed = clean[l] + inside[l] * (inEffect - clean[l]);
-                result[l] = inside[l] != 0 ? mixed : before[l];
+                const float ax = std::abs(heard[l]);
+                const float c = ax > envX[l] ? rates.envAtkStep : rates.envRelStep;
+                envX[l] += c * (ax - envX[l]);
+                const float factor = std::clamp(envX[l] + minFactor, minFactor, ceiling);
+                kEff[l] = k.kMagic * factor;
             }
-            stretch.sounds[start + frame] = result;
         }
-        start += frames;
+
+        const std::span<const DistortionKnobs> knobSpan(&k, 1);
+        const std::span<const Lanes> kEffSpan(&kEff, 1);
+        std::array<Lanes, 1> heardFrame{heard};
+        std::array<Lanes, 1> throughFrame{};
+        higherRate.letThrough(heardFrame, throughFrame, rates.momentsInFrame, [&](std::span<Lanes> moments) {
+            if (anyPhaser && anyDirt)
+                runCore<true, true>(moments, knobSpan, kEffSpan, rates);
+            else if (anyPhaser)
+                runCore<true, false>(moments, knobSpan, kEffSpan, rates);
+            else if (anyDirt)
+                runCore<false, true>(moments, knobSpan, kEffSpan, rates);
+        });
+        runToneStack(throughFrame, knobSpan, rates);
+
+        const Lanes amount = stretch.amounts[frame];
+        const Lanes delayedClean = dryDelay[dryIndex];
+        dryDelay[dryIndex] = heard;
+        dryIndex = (dryIndex + 1) % dryDelay.size();
+        const Lanes processed = throughFrame[0];
+        Lanes result;
+        Lanes displayed{};
+        for (std::size_t l = 0; l < laneCount; ++l) {
+            const float wet = awake[l] * processed[l];
+            const float inEffect = delayedClean[l] + amount[l] * (wet - delayedClean[l]);
+            const float mixed = heard[l] + share[l] * (inEffect - heard[l]);
+            result[l] = share[l] != 0 ? mixed : before[l];
+            displayed[l] = wet;
+        }
+        stretch.sounds[frame] = result;
+        rests.endFrame(awake, displayed, rates.framesOfRest, tailRestFrames,
+            [this, &k](std::size_t lane) { forget(lane, k); });
     }
 }
 
@@ -503,36 +492,5 @@ bool Distortions::isSilent(const DistortionRates& rates) const
     return rests.isAllAtRest(rates.framesOfRest, tailRestFrames);
 }
 
-Lanes Distortions::tailPeak() const
-{
-    Lanes peak{};
-    const auto with = [&](const Lanes& values) {
-        for (std::size_t l = 0; l < laneCount; ++l)
-            peak[l] = std::max(peak[l], std::abs(values[l]));
-    };
-    with(core.low);
-    with(core.pre);
-    with(core.couple);
-    with(core.mid);
-    with(core.fbDc);
-    with(core.fbLast);
-    for (const Lanes& slot : core.apPre)
-        with(slot);
-    for (const Lanes& slot : core.apPost)
-        with(slot);
-    with(bassFilter.ic1);
-    with(bassFilter.ic2);
-    with(trebleFilter.ic1);
-    with(trebleFilter.ic2);
-    with(scoopFilter.ic1);
-    with(scoopFilter.ic2);
-    with(presenceFilter.ic1);
-    with(presenceFilter.ic2);
-    with(fizzFilter.ic1);
-    with(fizzFilter.ic2);
-    for (const Lanes& slot : dryDelay)
-        with(slot);
-    return peak;
-}
 
 } // namespace iconsequence

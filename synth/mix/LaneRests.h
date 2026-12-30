@@ -17,21 +17,16 @@ class LaneRests {
 public:
     /// Works out what goes into each lane, up to the next frame in which one starts anew, and says how many frames
     /// these are. `startAnew` gets each lane that begins or ends its rest at the first of them. Nothing goes in where
-    /// `shares` is 0, and a lane counts as quiet for long enough there. `tails` optionally carries the energy of each
-    /// lane's output and feedback state; a lane only rests once that has fallen below `tailLevel` for
-    /// `framesOfTailRest` frames too.
+    /// `shares` is 0, and a lane counts as quiet for long enough there.
     template <typename StartAnew>
     std::size_t listen(std::span<const Lanes> sounds, std::span<const Lanes> shares, std::span<Lanes> heard,
-        int framesOfRest, StartAnew startAnew, std::span<const Lanes> tails = {}, int framesOfTailRest = 0)
+        int framesOfRest, StartAnew startAnew)
     {
         for (std::size_t frame = 0; frame < sounds.size(); ++frame) {
             const Counts before = quietFrames;
-            const Counts beforeTail = tailQuietFrames;
             const Lanes sound = sounds[frame];
             const Lanes share = shares[frame];
-            const Lanes tail = tails.empty() ? Lanes{} : tails[frame];
             Counts now;
-            Counts nowTail;
             Lanes in;
             for (std::size_t lane = 0; lane < laneCount; ++lane) {
                 // A broken sample, also one that is not a number, would stay in the filters for good.
@@ -40,32 +35,71 @@ public:
                 const std::int32_t waited = std::min(before[lane] + 1, longEnough);
                 const std::int32_t quiet = share[lane] != 0 ? waited : std::max(waited, framesOfRest);
                 now[lane] = in[lane] != 0 ? 0 : quiet;
-                const std::int32_t tailWaited = std::min(beforeTail[lane] + 1, longEnough);
-                const bool tailLoud = !tails.empty() && std::abs(tail[lane]) > tailLevel;
-                nowTail[lane]
-                    = share[lane] == 0 ? longEnough : (tailLoud ? 0 : std::max(tailWaited, framesOfTailRest));
             }
             bool changes = false;
-            for (std::size_t lane = 0; lane < laneCount; ++lane) {
-                const bool wasRested = before[lane] >= framesOfRest && beforeTail[lane] >= framesOfTailRest;
-                const bool isRested = now[lane] >= framesOfRest && nowTail[lane] >= framesOfTailRest;
-                changes = changes || wasRested != isRested;
-            }
+            for (std::size_t lane = 0; lane < laneCount; ++lane)
+                changes = changes || (before[lane] >= framesOfRest) != (now[lane] >= framesOfRest);
             if (changes) {
                 if (frame > 0)
                     return frame;
-                for (std::size_t lane = 0; lane < laneCount; ++lane) {
-                    const bool wasRested = before[lane] >= framesOfRest && beforeTail[lane] >= framesOfTailRest;
-                    const bool isRested = now[lane] >= framesOfRest && nowTail[lane] >= framesOfTailRest;
-                    if (wasRested != isRested)
+                for (std::size_t lane = 0; lane < laneCount; ++lane)
+                    if ((before[lane] >= framesOfRest) != (now[lane] >= framesOfRest))
                         startAnew(lane);
-                }
             }
             quietFrames = now;
-            tailQuietFrames = nowTail;
             heard[frame] = in;
         }
         return sounds.size();
+    }
+
+    /// Handles the input of one frame before it goes through the effect. `heard` is what goes in. A lane that was
+    /// resting and now gets a sound calls `startAnew` before the sound goes in, and every lane that will be heard in
+    /// this frame is 1 in the answer. The matching endFrame() updates the output tail and lets a lane rest.
+    template <typename StartAnew>
+    Lanes beginFrame(const Lanes& sound, const Lanes& share, Lanes& heard, int framesOfRest, int framesOfTailRest,
+        StartAnew startAnew)
+    {
+        Lanes awake{};
+        for (std::size_t lane = 0; lane < laneCount; ++lane) {
+            const float fine = std::abs(sound[lane]) < loudestSound ? sound[lane] : 0.0f;
+            const float in = share[lane] != 0 ? fine : 0.0f;
+            heard[lane] = in;
+            const bool wasRested = quietFrames[lane] >= framesOfRest && tailQuietFrames[lane] >= framesOfTailRest;
+            if (share[lane] == 0) {
+                quietFrames[lane] = longEnough;
+                tailQuietFrames[lane] = longEnough;
+                if (!wasRested)
+                    startAnew(lane);
+                continue;
+            }
+            if (in != 0) {
+                if (wasRested)
+                    startAnew(lane);
+                quietFrames[lane] = 0;
+                awake[lane] = 1;
+            } else {
+                quietFrames[lane] = std::min(quietFrames[lane] + 1, longEnough);
+                awake[lane] = wasRested ? 0.0f : 1.0f;
+            }
+        }
+        return awake;
+    }
+
+    /// Handles the active output tail of one frame after it has gone through the effect, and calls `startAnew` when a
+    /// lane has rested. Only the lanes that beginFrame() said are awake count.
+    template <typename StartAnew>
+    void endFrame(
+        const Lanes& awake, const Lanes& tail, int framesOfRest, int framesOfTailRest, StartAnew startAnew)
+    {
+        for (std::size_t lane = 0; lane < laneCount; ++lane) {
+            if (awake[lane] == 0)
+                continue;
+            tailQuietFrames[lane] = std::abs(tail[lane]) > tailLevel
+                ? 0
+                : std::min(tailQuietFrames[lane] + 1, longEnough);
+            if (quietFrames[lane] >= framesOfRest && tailQuietFrames[lane] >= framesOfTailRest)
+                startAnew(lane);
+        }
     }
 
     /// 0 for a lane that rests, and 1 for the others.
