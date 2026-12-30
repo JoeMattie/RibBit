@@ -459,3 +459,27 @@ TEST_CASE("Final Bell II links strip and Master Mix in both directions and keeps
         CHECK(effectAt(rig.app.editor.song(), place) == Effect{RingMod{.followNotes = true, .mix = RingModMix{35}}});
     }
 }
+
+TEST_CASE("4xAA keeps row Mix on strips and Master when song B changes")
+{
+    REQUIRE(mixer::kindOf(TinySpeaker{}) != nullptr);
+    for (const int place : {firstPlaceOf(Rack::group1), firstPlaceOf(Rack::master)}) {
+        MixPage rig;
+        rig.showPlace(place, TinySpeaker{});
+        CHECK(rig.mixBox().mix() == 100);
+        rig.mixBox().numberBox().setText("35", juce::sendNotificationSync);
+        rig.settle();
+        SongAside other;
+        REQUIRE(rig.workspace.openAside(other, rig.app.editor.song()).ok());
+        rig.workspace.swapSong(other);
+        rig.settle();
+        rig.showPlace(place, effectAt(rig.app.editor.song(), place));
+        CHECK(rig.mixBox().mix() == 35);
+        rig.slider(mixer::nameOfPlace(place) + " Tiny speaker Battery").setValue(19, juce::sendNotificationSync);
+        rig.settle();
+        CHECK(effectAt(rig.app.editor.song(), place) == Effect{TinySpeaker{.battery{19}, .mix{35}}});
+        rig.workspace.swapSong(other);
+        rig.settle();
+        CHECK(effectAt(rig.app.editor.song(), place) == Effect{TinySpeaker{.mix{35}}});
+    }
+}
