@@ -19,7 +19,11 @@ using AmpVolume = Bounded<struct AmpVolumeTag, -24, 48>;
 /// Makes whole tracks sound as if they came out of a guitar amplifier with its loudspeaker. Each track goes through by
 /// itself.
 struct Amp {
-    AmpGain gain{50}; ///< From clean to a lot of dirt.
+    /// Which amplifier it is. Each breaks up in its own way and has a loudspeaker of its own.
+    enum class Model { britishCrunch, acoustic, metal, bass, tinyRadio };
+    static constexpr int modelCount = 5;
+
+    AmpGain gain{50}; ///< From clean to a lot of dirt. The acoustic one stays clean and evens out loud and quiet notes.
     AmpBass bass{50}; ///< This one and the next two act on each other, and none of them leaves a sound as it was.
     AmpMid mid{50};
     AmpTreble treble{50};
@@ -28,6 +32,7 @@ struct Amp {
     AmpVolume volume{0};
     /// The middle of the tones that Mid makes louder or quieter. With Mid at 50%, it changes nothing.
     AmpSweetSpot sweetSpot{525};
+    Model model = Model::britishCrunch;
     bool isOn = true;
 
     friend bool operator==(const Amp&, const Amp&) = default;
