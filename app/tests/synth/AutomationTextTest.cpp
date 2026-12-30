@@ -67,6 +67,12 @@ TEST_CASE("the changes of an automation note in words")
     CHECK(linesOf({{"effect.4.eq.band.5.slope", steep}}) == "FX 4 EQ, band 5 Slope = 48 dB/oct");
     CHECK(linesOf({{"effect.4.eq.band.5.shift", 40.0}}) == "FX 4 EQ, band 5 Shift = +40%");
     CHECK(linesOf({{"effect.4.eq.band.5.shift", 0.0}}) == "FX 4 EQ, band 5 Shift = 0%");
+    CHECK(linesOf({{"effect.4.eq.band.1.part", std::string("sides")}}) == "FX 4 EQ, band 1 Part = Sides");
+    CHECK(linesOf({{"effect.4.eq.band.2.part", std::string("middle")}}) == "FX 4 EQ, band 2 Part = Middle");
+    CHECK(linesOf({{"effect.4.eq.band.5.threshold", std::string("off")}}) == "FX 4 EQ, band 5 Threshold = Off");
+    CHECK(linesOf({{"effect.4.eq.band.5.threshold", -30.0}})
+          == juce::String::fromUTF8("FX 4 EQ, band 5 Threshold = −30 dB"));
+    CHECK(linesOf({{"effect.4.eq.band.5.threshold", 0.0}}) == "FX 4 EQ, band 5 Threshold = 0 dB");
     CHECK(linesOf({{"effect.3.filter.type", low}}) == "FX 3 Filter, Type = Low");
     CHECK(linesOf({{"effect.3.filter.on", off}}) == "FX 3 Filter = Off");
     CHECK(linesOf({{"effect.8.reverb.gap_sync", on}}) == "FX 8 Reverb, Gap sync = On");
@@ -322,8 +328,11 @@ TEST_CASE("a note says that a Slope needs a Pass and a Shift needs a Shelf")
 
 TEST_CASE("a note says when the band whose settings it changes is off, or another note switches it off")
 {
-    const ControlChanges three{
-        {"effect.4.eq.band.2.frequency", 500.0}, {"effect.4.eq.band.2.gain", 3.0}, {"effect.4.eq.band.2.q", 2.0}};
+    const ControlChanges three{{"effect.4.eq.band.2.frequency", 500.0},
+                               {"effect.4.eq.band.2.gain", 3.0},
+                               {"effect.4.eq.band.2.q", 2.0},
+                               {"effect.4.eq.band.2.part", std::string{"sides"}},
+                               {"effect.4.eq.band.2.threshold", -30.0}};
     Song song;
     song.effects[3] = Eq{};
     song.patterns.resize(1);
@@ -333,20 +342,21 @@ TEST_CASE("a note says when the band whose settings it changes is off, or anothe
             all.add(change.remark);
         return all;
     };
-    const juce::StringArray none{"", "", ""};
-    const juce::StringArray whileOff{"not while Type is Off", "only with Shelf or Bell", "not while Type is Off"};
+    const juce::StringArray none{"", "", "", "", ""};
+    const juce::StringArray whileOff{"not while Type is Off", "only with Shelf or Bell", "not while Type is Off",
+                                     "not while Type is Off", "only with Shelf or Bell"};
     CHECK(remarks(three) == none);
 
     song.patterns[0].automation[{2, 5}].changes = {{"effect.4.eq.band.2.type", std::string{"off"}}};
     CHECK(remarks(three) == whileOff);
     song.patterns[0].automation[{2, 5}].changes = {{"effect.4.eq.band.2.type", std::string{"low_pass"}}};
-    CHECK(remarks(three) == juce::StringArray{"", "only with Shelf or Bell", ""});
+    CHECK(remarks(three) == juce::StringArray{"", "only with Shelf or Bell", "", "", "only with Shelf or Bell"});
     song.patterns[0].automation.clear();
     std::get<Eq>(song.effects[3]).bands[1].type = EqBand::Type::off;
     CHECK(remarks(three) == whileOff);
     auto withBell = three;
     withBell["effect.4.eq.band.2.type"] = std::string{"bell"};
-    CHECK(remarks(withBell) == juce::StringArray{"", "", "", ""});
+    CHECK(remarks(withBell) == juce::StringArray{"", "", "", "", "", ""});
 }
 
 TEST_CASE("a note says which of its Gaps counts only with Sync, and which only without")
@@ -545,6 +555,8 @@ TEST_CASE("in a slot of the grid, an automation note has one word or a number")
     CHECK(shortTextOf({{"effect.6.eq.band.2.frequency", 100.0}}) == "Freq");
     CHECK(shortTextOf({{"effect.6.eq.band.2.gain", 1.0}}) == "Gain");
     CHECK(shortTextOf({{"effect.6.eq.band.5.type", std::string("bell")}}) == "Type");
+    CHECK(shortTextOf({{"effect.6.eq.band.5.part", std::string("sides")}}) == "Part");
+    CHECK(shortTextOf({{"effect.6.eq.band.5.threshold", -30.0}}) == "Thresh");
     CHECK(shortTextOf({{"effect.6.delay.on", std::string("off")}}) == "On/Off");
     CHECK(shortTextOf({{"effect.6.delay.ping_pong", std::string("on")}}) == "Ping");
     CHECK(shortTextOf({{"effect.6.delay.duck", 50.0}}) == "Duck");

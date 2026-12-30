@@ -62,9 +62,12 @@ void letThroughOnScreen(EffectRack::Passage& passage,
         onScreen.loudnessIn->show(number, loudest / fullLevel, loudest / fullLevel);
     }
     const bool hasAmpOnScreen = onScreen.reverbs != nullptr && std::holds_alternative<HeardAmp>(effect);
+    const bool showsEq =
+        onScreen.eqs != nullptr && std::holds_alternative<HeardEq>(effect) && isSwitchedOn(effect);
     Squash squash;
     Opening opening;
     float loudestOfAmp = 0;
+    EqReaction eqReaction;
     passage.letThrough(tracks,
         songPlace,
         onScreen.sounds != nullptr ? onScreen.sounds->watchersOf(number) : SoundToScreen{},
@@ -73,7 +76,8 @@ void letThroughOnScreen(EffectRack::Passage& passage,
         showsDoors ? &opening : nullptr,
         hasAmpOnScreen && isSwitchedOn(effect) ? &loudestOfAmp : nullptr,
         roundToShow(onScreen.rounds, number, effect),
-        sidechains);
+        sidechains,
+        showsEq ? &eqReaction : nullptr);
     if (onScreen.compressors != nullptr)
         onScreen.compressors->show(number, squash.most, squash.last);
     if (onScreen.gates != nullptr)
@@ -84,6 +88,8 @@ void letThroughOnScreen(EffectRack::Passage& passage,
     }
     if (hasAmpOnScreen)
         onScreen.reverbs->show(number, loudestOfAmp / fullLevel, loudestOfAmp / fullLevel);
+    if (onScreen.eqs != nullptr)
+        onScreen.eqs->show(number, eqReaction);
 }
 
 /// How many samples late the sound comes out of this effect on Send.
@@ -233,6 +239,8 @@ bool EffectRack::Passage::arriveInSilence(bool isQuiet)
     isQuiet = isQuiet && filter.isSilent();
     arriveIfQuiet(filter);
     isQuiet = isQuiet && eq.isSilent();
+    if (isQuiet)
+        eq.startAfresh();
     arriveIfQuiet(eq);
     if (isQuiet || compressor.hearsNothing())
         compressor.startAfresh();
@@ -264,12 +272,13 @@ void EffectRack::Passage::letThrough(const TrackBlocks& tracks,
     Opening* shownDoors,
     float* loudestOfAmp,
     WatchedRound* shownRound,
-    const Sidechains& sidechains)
+    const Sidechains& sidechains,
+    EqReaction* shownEq)
 {
     // While one of these takes the place of another, both sound for a moment. The picture gets only the new one.
     const auto toScreenUnless = [&](bool isAnotherIn) { return isAnotherIn ? SoundToScreen{} : soundToScreen; };
     filter.letThrough(tracks, toScreenUnless(!eq.hasLeft() || !pumper.hasLeft()), place, sidechains);
-    eq.letThrough(tracks, toScreenUnless(!filter.hasLeft() || !pumper.hasLeft()));
+    eq.letThrough(tracks, toScreenUnless(!filter.hasLeft() || !pumper.hasLeft()), shownEq);
     compressor.letThrough(tracks, shown, watchedCompressor, sidechains);
     tubeDrive.letThrough(tracks);
     pumper.letThrough(
@@ -288,7 +297,7 @@ void EffectRack::Passage::turnDown(float gain, const std::array<float, rowCount>
 {
     const std::array<float, trackCount> gains = gainsOfTracks(gain, groupGains);
     filter.turnDown(gains, gain);
-    eq.turnDown(gains);
+    eq.turnDown(gains, gain);
     compressor.turnDown(gain);
     tubeDrive.turnDown(gains);
     pumper.turnDown(gains);

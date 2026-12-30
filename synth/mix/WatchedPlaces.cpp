@@ -72,4 +72,35 @@ void WatchedDelays::clear()
     heldBack.clear();
 }
 
+void WatchedEqs::watch(bool areOnScreen)
+{
+    for (WatchedPlaces& band : bands)
+        band.watch(areOnScreen);
+}
+
+EqReactionsOfPlaces WatchedEqs::take()
+{
+    EqReactionsOfPlaces result{};
+    if (!areWatched())
+        return result;
+    for (std::size_t band = 0; band < bands.size(); ++band) {
+        const auto taken = bands[band].take();
+        for (std::size_t place = 0; place < result.size(); ++place)
+            result[place][band] = taken[place];
+    }
+    return result;
+}
+
+void WatchedEqs::show(std::size_t place, const EqReaction& reaction)
+{
+    for (std::size_t band = 0; band < bands.size(); ++band)
+        bands[band].show(place, reaction.most[band], reaction.last[band]);
+}
+
+void WatchedEqs::clear()
+{
+    for (WatchedPlaces& band : bands)
+        band.clear();
+}
+
 } // namespace iconsequence

@@ -186,6 +186,8 @@ MixerPanel::~MixerPanel()
     context.engine.watchLoudnessIn(false);
     context.engine.watchIntoDelays(false);
     context.engine.watchRounds(false);
+    context.engine.watchEqs(false);
+    context.engine.setEqSolo(std::nullopt);
     context.engine.watchCutoffs(false);
     context.sound.removeChangeListener(this);
     context.workspace.removeListener(this);
@@ -277,6 +279,7 @@ void MixerPanel::addCard(int place)
     card->onReplace = [this, place](const Effect& effect) { putInto(place, effect); };
     card->beforePress = [this] { showSong(); }; // The news of a change from elsewhere may still be on its way.
     card->onEdit = [this, place] { openOrClose(place); };
+    card->onSolo = [this, place] { toggleEqSolo(place); };
     card->showsLessMovement = [this] { return showsLessMovement(); };
     card->onView = [this] { changeViewOfPumpers(); };
     card->showView(viewOfPumpers());
@@ -318,6 +321,8 @@ void MixerPanel::showList(bool isShown)
         effectBar.focusPreset(); // What is hidden cannot keep it.
     presets.setVisible(isShown);
     shelf.setVisible(!isShown);
+    if (isShown)
+        followEqSolo(); // Its button is out of view.
 }
 
 void MixerPanel::showPreset()
@@ -486,6 +491,7 @@ void MixerPanel::chooseBand(int place, int band)
     cards[place]->chooseBand(band);
     if (open && open->place == place)
         open->view.chooseBand(band);
+    followEqSolo();
     showWhatIsInNote();
 }
 
@@ -527,6 +533,7 @@ void MixerPanel::openLargeView(int place)
     touch(place);
     view->open(place);
     view->chooseBand(bandShownAt(place));
+    view->showEqReaction(eqReactions.reactions()[static_cast<size_t>(place)]);
     cards[place]->showLargeViewOpen(true);
     board.showPicture(view->picture(), place);
     showSong();
@@ -1020,6 +1027,7 @@ void MixerPanel::showSong()
     if (isOtherSong) {
         drag.stop();
         closeLargeView(); // The shelf still belongs to the song before.
+        soloedEq.reset();
         shownSong = song.identity.value;
         showPresets(false);
         for (int place = 0; place < cards.size(); ++place)
@@ -1038,6 +1046,8 @@ void MixerPanel::showSong()
         echoes.forget();
         for (auto& round : rounds)
             round.clear();
+        eqReactions.clear();
+        showEqReactions();
         cutoffs.clear();
         tones.rest();
     }
@@ -1047,6 +1057,7 @@ void MixerPanel::showSong()
     board.findUsedPlaces(context.editor.song());
     board.show(song);
     showEffects();
+    followEqSolo();
     if (isOtherSong)
         showRack(chosenRacks[shownSong]);
     else
@@ -1070,6 +1081,7 @@ void MixerPanel::moveWithSound()
     followHits(now);
     followEchoes(now);
     followRounds(now);
+    followEqs(now);
     followCutoffs(now);
     tones.update(now, showsLessMovement());
     if (open)
@@ -1257,6 +1269,62 @@ void MixerPanel::followRounds(LiveEngine::Clock::time_point now)
     }
 }
 
+void MixerPanel::followEqs(LiveEngine::Clock::time_point now)
+{
+    const auto isOneInView = [this](const auto* card) {
+        const bool isInLargeView = open && card == cards[open->place];
+        return card->hasFrog() && (isInLargeView || shelf.isInView(*card));
+    };
+    context.engine.watchEqs(std::any_of(cards.begin(), cards.end(), isOneInView));
+    const auto workedOut = isMakingSound(context.engine, now) ? context.engine.takeEqReactions() : EqReactionsOfPlaces{};
+    if (eqReactions.update(workedOut, now, context.heard.delaySeconds()))
+        showEqReactions();
+}
+
+void MixerPanel::showEqReactions()
+{
+    for (int place = 0; place < cards.size(); ++place)
+        cards[place]->showEqReaction(eqReactions.reactions()[static_cast<size_t>(place)]);
+    if (open)
+        open->view.showEqReaction(eqReactions.reactions()[static_cast<size_t>(open->place)]);
+}
+
+void MixerPanel::toggleEqSolo(int place)
+{
+    showSong();
+    const auto& song = context.editor.song();
+    const auto id = song.effectIdentities.value.at(static_cast<size_t>(place));
+    const auto* eq = std::get_if<Eq>(&effectIn(song, place));
+    if (soloedEq == id)
+        soloedEq.reset();
+    else if (eq != nullptr && eq->isOn)
+        soloedEq = id;
+    followEqSolo();
+}
+
+void MixerPanel::followEqSolo()
+{
+    std::optional<int> activePlace;
+    if (soloedEq && !presets.isVisible()) {
+        const auto& song = context.editor.song();
+        const auto& ids = song.effectIdentities.value;
+        const auto found = std::ranges::find(ids, *soloedEq);
+        if (found != ids.end()) {
+            const int place = static_cast<int>(found - ids.begin());
+            const auto* eq = std::get_if<Eq>(&effectIn(song, place));
+            if (eq != nullptr && eq->isOn && rackOf(place) == shelf.rack())
+                activePlace = place;
+        }
+    }
+    if (!activePlace)
+        soloedEq.reset();
+    context.engine.setEqSolo(
+        activePlace ? std::optional{EqBandSolo{soloedEq->tag(), static_cast<size_t>(bandShownAt(*activePlace))}}
+                    : std::nullopt);
+    for (int place = 0; place < cards.size(); ++place)
+        cards[place]->showSolo(activePlace && *activePlace == place);
+}
+
 // The curve on the pedal of a filter and the one in its large view swing together. They rest with less movement.
 void MixerPanel::followCutoffs(LiveEngine::Clock::time_point now)
 {
@@ -1325,6 +1393,7 @@ void MixerPanel::showRack(Rack rack)
     openEffect.showRack(rack);
     board.showRack(rack);
     touch(openEffect.place());
+    followEqSolo();
 }
 
 /// A large view of another effect stays open.

@@ -79,6 +79,7 @@ constexpr std::array<std::string_view, 4> wobbleShapes{"sine", "ramp", "square",
 constexpr std::array<std::string_view, 7> bandTypes{
     "off", "bell", "low_pass", "high_pass", "band_pass", "low_shelf", "high_shelf"};
 constexpr std::array<std::string_view, 4> slopes{"12", "24", "36", "48"}; // As in EqBand::Slope.
+constexpr std::array<std::string_view, 3> bandParts{"stereo", "middle", "sides"}; // As in EqBand::Part.
 
 template <const auto& words>
 constexpr int lastOf = static_cast<int>(words.size()) - 1;
@@ -145,6 +146,7 @@ constexpr EffectControl bassCutOfCompressor{"compressor",
     1,
     {},
     false,
+    false,
     CompressorBassCut::lowest};
 
 /// In hertz. 0 is Off, as for Bass only of the pumper.
@@ -202,6 +204,32 @@ constexpr EffectControl slopeOfBand(std::string_view setting)
     return choiceOfBand<band, &EqBand::slope, slopes>(setting, eqTypesVersion);
 }
 
+template <std::size_t band>
+constexpr EffectControl partOfBand(std::string_view setting)
+{
+    return choiceOfBand<band, &EqBand::part, bandParts>(setting, eqPartVersion);
+}
+
+template <std::size_t band>
+constexpr EffectControl thresholdOfBand(std::string_view setting)
+{
+    return {"eq", setting, eqThresholdOff, EqThreshold::highest, SlideBy::even, eqThresholdVersion,
+        [](const Effect& effect) -> std::optional<int> {
+            const auto* found = std::get_if<Eq>(&effect);
+            if (found == nullptr)
+                return std::nullopt;
+            const auto& threshold = found->bands[band].threshold;
+            return threshold ? threshold->value() : eqThresholdOff;
+        },
+        [](Effect& effect, int value) {
+            if (auto* found = std::get_if<Eq>(&effect))
+                found->bands[band].threshold = value <= eqThresholdOff
+                    ? std::nullopt
+                    : std::optional(EqThreshold::clamped(value));
+        },
+        1, {}, false, true};
+}
+
 constexpr std::array all{
     choice<&Delay::isOn, offAndOn>("delay", "on"),
     stepLength<&Delay::left>("delay", "left", automatedSettingsVersion),
@@ -243,30 +271,40 @@ constexpr std::array all{
     ofBand<0, &EqBand::q>("band.1.q", SlideBy::octaves, 10),
     slopeOfBand<0>("band.1.slope"),
     ofBand<0, &EqBand::shift>("band.1.shift", SlideBy::even, 1, eqTypesVersion),
+    partOfBand<0>("band.1.part"),
+    thresholdOfBand<0>("band.1.threshold"),
     typeOfBand<1>("band.2.type"),
     ofBand<1, &EqBand::frequency>("band.2.frequency", SlideBy::octaves),
     ofBand<1, &EqBand::gain>("band.2.gain", SlideBy::even, 2),
     ofBand<1, &EqBand::q>("band.2.q", SlideBy::octaves, 10),
     slopeOfBand<1>("band.2.slope"),
     ofBand<1, &EqBand::shift>("band.2.shift", SlideBy::even, 1, eqTypesVersion),
+    partOfBand<1>("band.2.part"),
+    thresholdOfBand<1>("band.2.threshold"),
     typeOfBand<2>("band.3.type"),
     ofBand<2, &EqBand::frequency>("band.3.frequency", SlideBy::octaves),
     ofBand<2, &EqBand::gain>("band.3.gain", SlideBy::even, 2),
     ofBand<2, &EqBand::q>("band.3.q", SlideBy::octaves, 10),
     slopeOfBand<2>("band.3.slope"),
     ofBand<2, &EqBand::shift>("band.3.shift", SlideBy::even, 1, eqTypesVersion),
+    partOfBand<2>("band.3.part"),
+    thresholdOfBand<2>("band.3.threshold"),
     typeOfBand<3>("band.4.type"),
     ofBand<3, &EqBand::frequency>("band.4.frequency", SlideBy::octaves),
     ofBand<3, &EqBand::gain>("band.4.gain", SlideBy::even, 2),
     ofBand<3, &EqBand::q>("band.4.q", SlideBy::octaves, 10),
     slopeOfBand<3>("band.4.slope"),
     ofBand<3, &EqBand::shift>("band.4.shift", SlideBy::even, 1, eqTypesVersion),
+    partOfBand<3>("band.4.part"),
+    thresholdOfBand<3>("band.4.threshold"),
     typeOfBand<4>("band.5.type"),
     ofBand<4, &EqBand::frequency>("band.5.frequency", SlideBy::octaves),
     ofBand<4, &EqBand::gain>("band.5.gain", SlideBy::even, 2),
     ofBand<4, &EqBand::q>("band.5.q", SlideBy::octaves, 10),
     slopeOfBand<4>("band.5.slope"),
     ofBand<4, &EqBand::shift>("band.5.shift", SlideBy::even, 1, eqTypesVersion),
+    partOfBand<4>("band.5.part"),
+    thresholdOfBand<4>("band.5.threshold"),
     choice<&Compressor::isOn, offAndOn>("compressor", "on"),
     control<&Compressor::threshold>("compressor", "threshold", SlideBy::even),
     control<&Compressor::ratio>("compressor", "ratio", SlideBy::even, 2),
@@ -337,6 +375,8 @@ static_assert(all.size() == effectControlCount); // Two branches that each add s
 
 ControlValue EffectControl::stored(int value) const
 {
+    if (canBeOff && value == lowest)
+        return std::string("off");
     if (isStepLength)
         return WobbleSteps::at(value).inSteps();
     if (words.empty())
@@ -347,6 +387,8 @@ ControlValue EffectControl::stored(int value) const
 std::optional<int> EffectControl::from(const ControlValue& stored) const
 {
     if (const auto* word = std::get_if<std::string>(&stored)) {
+        if (canBeOff && *word == "off")
+            return lowest;
         const auto found = std::ranges::find(words, *word);
         return found == words.end() ? std::nullopt : std::optional(static_cast<int>(found - words.begin()));
     }
@@ -357,7 +399,8 @@ std::optional<int> EffectControl::from(const ControlValue& stored) const
         return isInList ? std::optional(WobbleSteps::nearest(*number).place()) : std::nullopt;
     }
     const double parts = number ? *number * partsInOne : 0.0;
-    const bool fits = number && words.empty() && parts >= lowest && parts <= highest;
+    const int firstNumber = canBeOff ? lowest + 1 : lowest;
+    const bool fits = number && words.empty() && parts >= firstNumber && parts <= highest;
     return fits ? std::optional(static_cast<int>(std::lround(parts))) : std::nullopt;
 }
 

@@ -23,6 +23,8 @@ public:
     virtual void moveWithSound() = 0;     // Called for each picture while it is open.
     // Before that: the share that Duck takes away from a delay at this moment.
     virtual void showHeldBack(float, LiveEngine::Clock::time_point) {}
+    // And how far each band of an EQ is reacting to its Threshold.
+    virtual void showEqReaction(const EqBandReactions&) {}
 
     // For a filter: where its cutoff is while it swings, as on its pedal. Empty while it stands still.
     virtual void showCutoff(std::optional<Cutoff>) {}

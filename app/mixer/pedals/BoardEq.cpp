@@ -10,8 +10,8 @@
 namespace iconsequence::mixer {
 
 namespace {
-const juce::Rectangle<float> orangeGlass{34, 11, 118, 50};
-const juce::Rectangle<float> frogChip{124, 78, 22, 22}; // What the frog may fill of it.
+const juce::Rectangle<float> orangeGlass{34, 11, 98, 50};
+const juce::Rectangle<float> frogChip{109, 79, 20, 20}; // What the frog may fill of it.
 const juce::Colour betweenDots{0x99140800};
 
 float pixelOf(juce::Graphics& g)
@@ -36,13 +36,20 @@ void drawDots(juce::Graphics& g, const Eq& eq, const SoundNow& sound)
     const auto upTo = [&](float share) {
         return column.withTop(area.getY() + dot * static_cast<float>(dots.rowOf(share)));
     };
-    size_t number = 0;
-    for (const float lit : litOnBoard(eq, sound.sampleRate, columns)) {
-        const auto tone = sound.tones[number++ * sound.tones.size() / static_cast<size_t>(columns)];
+    const bool isReacting = hasReactingBand(eq);
+    const auto target = litOnBoard(eq, sound.sampleRate, columns);
+    const auto live = isReacting ? litOnBoard(reactingHeard(eq, sound.eqReactions), sound.sampleRate, columns) : target;
+    const auto faintTarget = darkDot.interpolatedWith(lineDot, 0.45f);
+    for (size_t number = 0; number < live.size(); ++number) {
+        const auto tone = sound.tones[number * sound.tones.size() / static_cast<size_t>(columns)];
         g.setColour(juce::Colour{sound.isHeard ? 0xffb0500c : 0xffff7a14});
-        g.fillRect(upTo(sound.isHeard ? tone : lit));
+        g.fillRect(upTo(sound.isHeard ? tone : live[number]));
+        if (isReacting && dots.rowOf(target[number]) != dots.rowOf(live[number])) {
+            g.setColour(faintTarget);
+            g.fillRect(upTo(target[number]).removeFromTop(dot));
+        }
         g.setColour(lineDot);
-        g.fillRect(upTo(lit).removeFromTop(dot));
+        g.fillRect(upTo(live[number]).removeFromTop(dot));
         column.translate(dot, 0);
     }
     g.setColour(betweenDots);
@@ -122,10 +129,24 @@ void DotsOnBoard::drawRound(juce::Graphics& g, juce::Point<int> middle, int acro
     g.fillRectList(dots);
 }
 
-std::vector<float> litOnBoard(const Eq& eq, double sampleRate, int columns)
+bool hasReactingBand(const Eq& eq)
+{
+    return std::ranges::any_of(eq.bands, [](const EqBand& band) { return hasThreshold(band.type) && band.threshold; });
+}
+
+HeardEq reactingHeard(const Eq& eq, const EqBandReactions& reactions)
+{
+    auto heard = asHeard(eq);
+    for (size_t band = 0; band < eq.bands.size(); ++band)
+        if (hasThreshold(eq.bands[band].type) && eq.bands[band].threshold)
+            heard.bands[band].gain.now *= reactions[band];
+    return heard;
+}
+
+std::vector<float> litOnBoard(const HeardEq& heard, double sampleRate, int columns)
 {
     constexpr double upToEdge = 18, decades = 3; // In decibels, and from 20 Hz to 20 kHz.
-    const EqResponse response{asHeard(eq), sampleRate};
+    const EqResponse response{heard, sampleRate};
     std::vector<float> all;
     for (int column = 0; column < columns; ++column) {
         const double hertz = EqFrequency::lowest * std::pow(10.0, decades * (column + 0.5) / columns);
@@ -134,6 +155,11 @@ std::vector<float> litOnBoard(const Eq& eq, double sampleRate, int columns)
         all.push_back(static_cast<float>(std::clamp((1 + response.gainAt(hertz) / upToEdge) / 2, 0.0, 1.0)));
     }
     return all;
+}
+
+std::vector<float> litOnBoard(const Eq& eq, double sampleRate, int columns)
+{
+    return litOnBoard(asHeard(eq), sampleRate, columns);
 }
 
 std::shared_ptr<const PedalDesign> boardEq()
@@ -147,31 +173,65 @@ std::shared_ptr<const PedalDesign> boardEq()
     const juce::Point middleOfSwitch{26.0f, 26.0f}, middleOfLamp{7.0f, 8.0f};
     PedalDesign design{
         .body = PedalPicture{{eqbody_jpg, eqbody_jpgSize}, {eqbodymask_png, eqbodymask_pngSize}},
-        .cap = PedalPicture{{eqcapupright_png, eqcapupright_pngSize}, juce::Point{18.0f, 18.05f}},
+        .cap = PedalPicture{{eqcapupright_png, eqcapupright_pngSize}, juce::Point{18.0f, 17.94f}},
         .switchUp = PedalPicture{{eqswitchup_png, eqswitchup_pngSize}, middleOfSwitch},
         .switchPressed = PedalPicture{{eqswitchpressed_png, eqswitchpressed_pngSize}, middleOfSwitch},
         .lampOn = PedalPicture{{eqlampon_png, eqlampon_pngSize}, middleOfLamp},
         .lampOff = PedalPicture{{eqlampoff_png, eqlampoff_pngSize}, middleOfLamp},
+        .litLetters = PedalLetters{.colour = juce::Colour{0xff220e02}, .edge = juce::Colours::transparentBlack},
+        .litWordHigher = -1.0f,
         .place = {28, 113, 34, 16},
-        .kind = {62, 113, 46, 16}, // Up to Edit. It moves on when the name of the place is longer.
-        .remove = {526, 28, 24, 24},
-        .onField = {34, 70, 76, 37},
-        .onWord = {84, 87, 24, 16},
-        .footSwitch = {56, 88},
-        .lamp = {96, 79},
+        .kind = {62, 113, 42, 16}, // Up to Edit. It moves on when the name of the place is longer.
+        .remove = {548, 28, 24, 24},
+        .onField = {28, 70, 72, 37},
+        .onWord = {72, 87, 24, 16},
+        .footSwitch = {50, 88},
+        .lamp = {84, 79},
     };
-    constexpr int sliderCount = 6, fieldWidth = 60; // Band, and one for each row of eqRows().
+    constexpr int sliderCount = 7, fieldWidth = 57; // Band, and one for each slider row of eqRows().
     for (int slider = 0; slider < sliderCount; ++slider) {
-        const juce::Rectangle field{166 + slider * fieldWidth, 0, fieldWidth, 107};
-        const auto middle = static_cast<float>(field.getCentreX());
+        const juce::Rectangle field{148 + slider * fieldWidth, 0, fieldWidth, 107};
+        const float middle = 176.0f + static_cast<float>(slider * fieldWidth);
         design.sliders.push_back({.field = field,
                                   .lowest = {middle, 65.43f},
                                   .highest = {middle, 17.94f},
                                   .name = field.withY(75).withHeight(14),
                                   .value = field.withY(88).withHeight(17)});
     }
-    auto& type = design.sliders[1].value; // Its longest words need a little more than the field.
-    type = type.expanded(4, 0);
+    // Type's longest words ("Band pass", "High shelf") need 67 units; neighbouring fields stay well above touch target.
+    design.sliders[0].field = {148, 0, 51, 107};
+    design.sliders[0].name = design.sliders[0].field.withY(75).withHeight(14);
+    design.sliders[0].value = design.sliders[0].field.withY(88).withHeight(17);
+    design.sliders[1].field = {199, 0, 67, 107};
+    design.sliders[1].name = design.sliders[1].field.withY(75).withHeight(14);
+    design.sliders[1].value = design.sliders[1].field.withY(88).withHeight(17);
+    design.sliders[2].field = {266, 0, 54, 107};
+    design.sliders[2].name = design.sliders[2].field.withY(75).withHeight(14);
+    design.sliders[2].value = design.sliders[2].field.withY(88).withHeight(17);
+    design.sliders[3].field = {320, 0, 56, 107};
+    design.sliders[3].name = design.sliders[3].field.withY(75).withHeight(14);
+    design.sliders[3].value = design.sliders[3].field.withY(88).withHeight(17);
+
+    const juce::Point cornerOfKey{6.0f, 6.0f};
+    design.buttons = {
+        {.field = {392, 107, 47, 32},
+         .face = {394.0f, 110.0f, 44.0f, 22.5f},
+         .on = PedalPicture{{eqkeystereoon_png, eqkeystereoon_pngSize}, cornerOfKey},
+         .off = PedalPicture{{eqkeystereooff_png, eqkeystereooff_pngSize}, cornerOfKey}},
+        {.field = {439, 107, 47, 32},
+         .face = {441.0f, 110.0f, 44.0f, 22.5f},
+         .on = PedalPicture{{eqkeymiddleon_png, eqkeymiddleon_pngSize}, cornerOfKey},
+         .off = PedalPicture{{eqkeymiddleoff_png, eqkeymiddleoff_pngSize}, cornerOfKey}},
+        {.field = {486, 107, 48, 32},
+         .face = {488.0f, 110.0f, 44.0f, 22.5f},
+         .on = PedalPicture{{eqkeysideson_png, eqkeysideson_pngSize}, cornerOfKey},
+         .off = PedalPicture{{eqkeysidesoff_png, eqkeysidesoff_pngSize}, cornerOfKey}},
+    };
+    design.solo = PedalDesign::Button{
+        .field = {344, 107, 44, 32},
+        .face = {346.0f, 110.0f, 40.0f, 22.5f},
+        .on = PedalPicture{{eqkeysoloon_png, eqkeysoloon_pngSize}, cornerOfKey},
+        .off = PedalPicture{{eqkeysolooff_png, eqkeysolooff_pngSize}, cornerOfKey}};
 
     design.screen = orangeGlass.toNearestInt();
     const PedalPicture shine{{eqscreenshine_png, eqscreenshine_pngSize}};
@@ -180,14 +240,14 @@ std::shared_ptr<const PedalDesign> boardEq()
             drawDots(g, *eq, sound);
         shine.draw(g, orangeGlass.getPosition());
     };
-    design.glass.addRoundedRectangle(117.5f, 72.5f, 35.0f, 34.0f, 2.0f); // The whole chip with the frog.
+    design.glass.addRoundedRectangle(103.5f, 73.5f, 31.0f, 30.5f, 2.0f); // The whole chip with the frog.
     design.hatch = PedalDesign::Hatch{.up = PedalPicture{{eqeditup_png, eqeditup_pngSize}},
                                       .pressed = PedalPicture{{eqeditpressed_png, eqeditpressed_pngSize}},
                                       .corner = {102, 104},
-                                      .field = {105, 107, 56, 32},
-                                      .face = {108, 110, 50, 23}};
+                                      .field = {105, 107, 44, 32},
+                                      .face = {108, 110, 38, 23}};
     const PedalPicture name{{eqname_png, eqname_pngSize}};
-    design.paintName = [name](juce::Graphics& g) { name.draw(g, boardEqName.getPosition().toFloat()); };
+    design.paintName = [name](juce::Graphics& g) { name.draw(g, {162.75f, 114.5f}); };
     design.frog = frogChip.toNearestInt();
     design.paintFrog = [shut = squaresOfFrog(LogoData::ribbitfrog_svg), open = squaresOfFrog(eqfrogopen_svg)](
                            juce::Graphics& g, const SoundNow& sound) {

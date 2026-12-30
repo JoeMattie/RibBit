@@ -176,6 +176,54 @@ TEST_CASE("a note can give each slope to each band of an EQ, whatever type it ha
     }
 }
 
+TEST_CASE("a note can give Stereo, Middle or Sides to each band of an EQ, and the other bands stay as they are")
+{
+    using Part = EqBand::Part;
+    const std::vector<std::pair<Part, std::string>> all{
+        {Part::stereo, "stereo"}, {Part::middle, "middle"}, {Part::sides, "sides"}};
+    for (std::size_t band = 0; band < Eq::bandCount; ++band) {
+        CAPTURE(band);
+        const std::string setting = "band." + std::to_string(band + 1) + ".part";
+        const EffectControl& control = effectControls()[findEffectControl("eq", setting).value()];
+        CHECK(control.words.size() == all.size());
+        CHECK(control.slides == SlideBy::jump);
+        for (const auto& [part, word] : all) {
+            CAPTURE(word);
+            Eq expected;
+            expected.bands[band].part = part;
+            Effect changed = Eq{};
+            control.write(changed, control.from(ControlValue(word)).value());
+            CHECK(changed == Effect{expected});
+            CHECK(control.stored(control.valueIn(changed).value()) == ControlValue(word));
+        }
+    }
+}
+
+TEST_CASE("a note can set Threshold of each band to Off or -60 to 0 dB, and it can glide")
+{
+    for (std::size_t band = 0; band < Eq::bandCount; ++band) {
+        CAPTURE(band);
+        const std::string setting = "band." + std::to_string(band + 1) + ".threshold";
+        const EffectControl& control = effectControls()[findEffectControl("eq", setting).value()];
+        CHECK(control.canBeOff);
+        CHECK(control.slides == SlideBy::even);
+        CHECK(control.lowest == eqThresholdOff);
+        CHECK(control.highest == EqThreshold::highest);
+        CHECK(control.stored(eqThresholdOff) == ControlValue(std::string("off")));
+        CHECK(control.from(ControlValue(std::string("off"))) == eqThresholdOff);
+        CHECK(control.from(static_cast<double>(eqThresholdOff)) == std::nullopt);
+        CHECK(control.stored(-30) == ControlValue(-30.0));
+        CHECK(control.from(-30.0) == -30);
+        Effect changed = Eq{};
+        control.write(changed, -30);
+        CHECK(std::get<Eq>(changed).bands[band].threshold == EqThreshold{-30});
+        CHECK(control.valueIn(changed) == -30);
+        control.write(changed, eqThresholdOff);
+        CHECK(std::get<Eq>(changed).bands[band].threshold == std::nullopt);
+        CHECK(control.valueIn(changed) == eqThresholdOff);
+    }
+}
+
 TEST_CASE("only the shelves have a shift")
 {
     using Type = EqBand::Type;

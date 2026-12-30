@@ -73,6 +73,13 @@ void SoundAhead::setSolo(const std::optional<OscillatorSolo>& solo)
     noteChange();
 }
 
+void SoundAhead::setEqSolo(const std::optional<EqBandSolo>& solo)
+{
+    const std::scoped_lock lock(shared);
+    onlyEqBand = solo;
+    noteChange();
+}
+
 void SoundAhead::begin(bool isAtHalfSpeed)
 {
     const std::scoped_lock lock(shared);
@@ -144,6 +151,7 @@ std::optional<SoundAhead::Work> SoundAhead::nextWork(const std::optional<KeptSou
     return Work{.song = played.song,
         .options = played.options,
         .solo = onlyOscillator,
+        .eqSolo = onlyEqBand,
         .sampleRate = rate,
         .isAtHalfSpeed = hasHalfSpeed,
         .part = *next,
@@ -176,6 +184,7 @@ std::unique_ptr<const WorkedOutColumn> SoundAhead::workOut(const Work& work)
     SongPlayer player(work.sampleRate, work.options, Limiting::byCaller);
     player.makeRoomFor(song);
     player.setSolo(work.solo);
+    player.setEqSolo(work.eqSolo);
     player.add(SetHalfSpeed{work.isAtHalfSpeed});
     player.play({before.value_or(work.part.place), 0});
 

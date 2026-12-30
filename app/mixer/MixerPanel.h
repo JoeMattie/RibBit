@@ -155,6 +155,10 @@ private:
     void followHits(LiveEngine::Clock::time_point now);
     void followEchoes(LiveEngine::Clock::time_point now);
     void followRounds(LiveEngine::Clock::time_point now);
+    void followEqs(LiveEngine::Clock::time_point now);
+    void showEqReactions();
+    void toggleEqSolo(int place);
+    void followEqSolo();
     void followCutoffs(LiveEngine::Clock::time_point now);
     mixer::ViewOfPumper viewOfPumpers() const;
     void changeViewOfPumpers();
@@ -235,6 +239,8 @@ private:
     bool wasPlaying = false; // At the last picture of the echoes.
     mixer::GaugeNeedles maximizerNeedles{mixer::racerDial};
     mixer::TonesOnShelf tones{context, shelf, cards};
+    mixer::HeardEqReactions eqReactions;
+    std::optional<Identity> soloedEq; // Live-only Solo, in Song::effectIdentities.
     LiveEngine::Clock::time_point lastPicture{}; // Of the fish.
     LineMotion motion{StepReader::mixer};        // For the pumpers and the tremolos.
     mixer::StepPictures pumperPictures;

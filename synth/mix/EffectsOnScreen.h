@@ -20,6 +20,7 @@ struct EffectsOnScreen {
     WatchedDelays* delays = nullptr;
     WatchedSends* sends = nullptr;
     WatchedRounds* rounds = nullptr; ///< Also while nobody looks, see roundToShow().
+    WatchedEqs* eqs = nullptr;
 };
 
 } // namespace iconsequence

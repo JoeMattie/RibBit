@@ -124,7 +124,7 @@ TEST_CASE("the mouse sets all five bands on the small screen, and each drag is o
         const auto moved = rig.band(band);
         CHECK(moved.gain.value() == doctest::Approx(10).epsilon(0.05)); // 5 dB.
         const auto usual = Eq{}.bands[static_cast<std::size_t>(band - 1)].frequency.value();
-        CHECK(moved.frequency.value() == doctest::Approx(usual / 1.7).epsilon(0.05));
+        CHECK(moved.frequency.value() == doctest::Approx(usual / 1.89).epsilon(0.05));
         rig.undo();
         CHECK(rig.eq() == before);
         rig.app.workspace.redo();

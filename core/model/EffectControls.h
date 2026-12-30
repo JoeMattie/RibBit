@@ -80,6 +80,10 @@ inline constexpr int filterWobbleVersion = 29;
 inline constexpr int filterFollowVersion = 29;
 /// Of a song with a crusher.
 inline constexpr int crusherVersion = 29;
+/// Of a song with an EQ band on Middle or Sides, or with a note that changes that.
+inline constexpr int eqPartVersion = 30;
+/// Of a song with an EQ band that has a Threshold, or with a note that changes it.
+inline constexpr int eqThresholdVersion = 30;
 /// Of a song with a compressor that has a Bass cut, or with a note that changes it.
 inline constexpr int bassCutVersion = 30;
 /// The same for Auto Gain.
@@ -113,7 +117,8 @@ struct EffectControl {
     /// The value is a place in a list of times, and a note has the number of steps. It is the one of WobbleSteps, which
     /// begins with the one of StepLength, where all others end.
     bool isStepLength = false;
-    int lowestActive = 0; ///< Above 0 when 0 means Off and octaves slide from this floor instead.
+    bool canBeOff = false; ///< `lowest` means Off, stored as "off"; `lowest + 1` to `highest` are numbers.
+    int lowestActive = 0;  ///< Above 0 when 0 means Off and octaves slide from this floor instead.
 
     /// What a note holds for this value, such as 1.5 for 15 tenths.
     ControlValue stored(int value) const;
@@ -121,7 +126,7 @@ struct EffectControl {
     std::optional<int> from(const ControlValue& stored) const;
 };
 
-inline constexpr std::size_t effectControlCount = 127;
+inline constexpr std::size_t effectControlCount = 137;
 
 /// The settings of each kind in the order that they have on screen.
 std::span<const EffectControl, effectControlCount> effectControls();

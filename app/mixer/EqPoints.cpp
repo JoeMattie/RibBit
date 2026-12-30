@@ -13,8 +13,10 @@ constexpr float dragForStepOfQ = 6.0f;
 // What the point of a band stands for.
 PointsOfEffect::Settings settingsOfBand(int band)
 {
-    const auto& [type, frequency, gain, q, slope, shift] = eqBandSettings()[static_cast<size_t>(band)];
-    return {type.id, frequency.id, gain.id, q.id, slope.id, shift.id};
+    static constexpr std::array<const char*, Eq::bandCount> partIds{"band.1.part", "band.2.part", "band.3.part",
+                                                                    "band.4.part", "band.5.part"};
+    const auto& [type, frequency, gain, q, slope, shift, threshold] = eqBandSettings()[static_cast<size_t>(band)];
+    return {type.id, frequency.id, gain.id, q.id, slope.id, shift.id, threshold.id, partIds[static_cast<size_t>(band)]};
 }
 } // namespace
 

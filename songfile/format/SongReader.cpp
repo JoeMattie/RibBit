@@ -115,6 +115,20 @@ Slope readSlope(FieldReader& fields, std::initializer_list<Slope> known)
     return *known.begin();
 }
 
+EqBand::Part readPart(FieldReader& fields)
+{
+    using Part = EqBand::Part;
+    const auto word = fields.any("part").text();
+    if (word == "stereo")
+        return Part::stereo;
+    if (word == "middle")
+        return Part::middle;
+    if (word == "sides")
+        return Part::sides;
+    fields.markRepaired("part");
+    return EqBand{}.part;
+}
+
 /// Reads the parts of a song file one after the other. It keeps the song within limits while it reads, so
 /// that a small file cannot make a huge song.
 class SongReader {
@@ -628,7 +642,7 @@ Eq SongReader::readEq(const std::string& part, JsonValue source)
 void SongReader::readEqBand(EqBand& band, std::size_t number, const std::string& part, JsonValue source)
 {
     using Slope = EqBand::Slope;
-    FieldReader fields(source, {"type", "frequency", "gain", "q", "slope", "shift"});
+    FieldReader fields(source, {"type", "frequency", "gain", "q", "slope", "shift", "part", "threshold"});
     const JsonValue name = fields.any("type");
     const auto type = typeFromFile(name.text().value_or(""), number);
     if (name.exists() && !type)
@@ -640,6 +654,12 @@ void SongReader::readEqBand(EqBand& band, std::size_t number, const std::string&
     band.slope = readSlope(fields, {Slope::of12, Slope::of24, Slope::of36, Slope::of48});
     if (fields.has("shift"))
         band.shift = fields.bounded("shift", band.shift);
+    if (fields.has("part"))
+        band.part = readPart(fields);
+    if (const auto decibels = fields.has("threshold")
+            ? fields.nearest("threshold", EqThreshold::lowest, EqThreshold::highest)
+            : std::nullopt)
+        band.threshold = EqThreshold{*decibels};
     notes.add(part, fields);
 }
 

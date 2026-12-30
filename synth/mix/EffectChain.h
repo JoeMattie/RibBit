@@ -142,7 +142,8 @@ private:
         Opening* shownDoors,
         float* loudestOfAmp,
         WatchedRound* shownRound,
-        const Sidechains& sidechains);
+        const Sidechains& sidechains,
+        EqReaction* shownEq);
     /// `playedHere` is for Duck::next(). `loudestOfReverb` rises to its loudest sample, if there is one, and
     /// `intoDelay` gets how loud the sound is that goes into a delay.
     void addEchoes(Place& place,
