@@ -483,7 +483,7 @@ TEST_CASE("a song from before opens with Volume at 100 percent and its own Maste
     VolumePage rig{true, 100};
     rig.checkThatItIs(100);
     CHECK(rig.master().volume().value() == ofMaster);
-    CHECK(rig.masterNumber().getText() == juce::String{ofMaster} + "%");
+    CHECK(rig.masterNumber().getText() == juce::String{ofMaster});
 }
 
 TEST_CASE("Volume stays for the next song, also under a hand")

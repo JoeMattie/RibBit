@@ -76,7 +76,6 @@ private:
     void paintSwitchLightOf(SwitchedStrip&, juce::Graphics&);
     void placeHeadings();
 
-    GlassSign switchGlass{GlassSign::boneWhite()}; // Shared by all MUTE and SOLO studio-glass switches.
     juce::OwnedArray<TrackStrip> tracks;
     juce::OwnedArray<GroupStrip> groups;
     std::map<Rack, NameLink> headings;

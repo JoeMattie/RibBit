@@ -1,8 +1,8 @@
 #include "MixerBoard.h"
 #include "../look/SilentTrackText.h"
-#include "CutoutDeck.h"
 #include "EffectSettings.h"
 #include "RackChoice.h"
+#include "RaisedDeck.h"
 
 namespace iconsequence::mixer {
 
@@ -53,20 +53,22 @@ MixerBoard::MixerBoard()
     setFocusContainerType(FocusContainerType::focusContainer);
     const auto watchGlow = [this](VolumeControl& strip) {
         strip.setOnRimGlowChanged([this](juce::Rectangle<int> dirty) {
-            repaint(dirty.expanded(static_cast<int>(std::ceil(CutoutDeck::glowPad))));
+            repaint(dirty.expanded(static_cast<int>(std::ceil(RaisedDeck::glowPad))));
         });
     };
     const auto watchSwitches = [this](SwitchedStrip& strip) {
-        strip.onNewLight = [this, &strip] { repaint(strip.getBounds().expanded(GlassSign::reach)); };
+        strip.onNewLight = [this, &strip] {
+            repaint(strip.getBounds().expanded(static_cast<int>(std::ceil(RaisedDeck::switchGlowPad))));
+        };
     };
     for (int number = 1; number <= trackCount; ++number) {
-        auto* track = tracks.add(new TrackStrip(number, switchGlass));
+        auto* track = tracks.add(new TrackStrip(number));
         watchGlow(*track);
         watchSwitches(*track);
         addAndMakeVisible(track);
     }
     for (int row = 0; row < rowCount; ++row) {
-        auto* group = groups.add(new GroupStrip(row, switchGlass));
+        auto* group = groups.add(new GroupStrip(row));
         watchGlow(*group);
         watchSwitches(*group);
         addAndMakeVisible(group);
@@ -298,59 +300,43 @@ void MixerBoard::forgetInput()
 
 void MixerBoard::paint(juce::Graphics& g)
 {
-    g.setColour(look::colour::text);
-    g.setFont(look::font::heading());
-    g.drawText(nameOf(Rack::tracks), headingOf(Rack::tracks), juce::Justification::centred, false);
-    if (const auto name = nameBesidePicture(); !name.isEmpty()) {
+    if (const auto heading = headingOf(Rack::tracks); g.clipRegionIntersects(heading)) {
+        g.setColour(look::colour::text);
+        g.setFont(look::font::heading());
+        g.drawText(nameOf(Rack::tracks), heading, juce::Justification::centred, false);
+    }
+    if (const auto name = nameBesidePicture(); !name.isEmpty() && g.clipRegionIntersects(name)) {
         g.setFont(look::font::label().boldened());
         g.drawText(shortNameOfPlace(placeOfPicture), name, juce::Justification::centred, false);
     }
-    for (int row = 0; row < groups.size(); ++row)
-        drawOutline(g, row);
+    const auto clip = g.getClipBounds();
+    const auto plateY = master.plateVerticalInParent();
+    const bool onlyInsideOpaqueDeck =
+        !plateY.isEmpty() && static_cast<float>(clip.getY()) >= plateY.getStart() + 2.0f &&
+        static_cast<float>(clip.getBottom()) <= plateY.getEnd() - 6.0f;
+    if (!onlyInsideOpaqueDeck)
+        for (int row = 0; row < groups.size(); ++row)
+            drawOutline(g, row);
     drawDecks(g);
 }
 
 void MixerBoard::drawDecks(juce::Graphics& g) const
 {
-    const auto masterHole = master.holeBoundsInParent();
-    if (masterHole.isEmpty())
+    const auto plateY = master.plateVerticalInParent();
+    if (plateY.isEmpty())
         return;
-    const float deckTop = masterHole.getY() - CutoutDeck::deckBridge;
-    const float deckHeight = masterHole.getHeight() + 2.0f * CutoutDeck::deckBridge;
+    const float deckTop = plateY.getStart();
+    const float deckHeight = plateY.getLength();
 
-    // Continuous dead-flat chassis plates across each 4-track group, each group strip, and Master,
-    // with each plate's outer milled hole bevels clipped cleanly to the plate itself.
+    // Hand-painted raised chassis plates aligned flush to the upper group/strip borders and Master's active outline.
     for (int row = 0; row < groups.size(); ++row) {
-        const float groupLeft = static_cast<float>(tracks[row * tracksInPattern]->getX());
-        const float groupRight = static_cast<float>(tracks[row * tracksInPattern + tracksInPattern - 1]->getRight());
-        const juce::Rectangle<float> groupPlate{groupLeft, deckTop, groupRight - groupLeft, deckHeight};
-        CutoutDeck::paintFlatPlate(g, groupPlate, false);
-        {
-            const juce::Graphics::ScopedSaveState clipGroup{g};
-            g.reduceClipRegion(groupPlate.getSmallestIntegerContainer());
-            for (int offset = 0; offset < tracksInPattern; ++offset)
-                CutoutDeck::paintOuterBevel(g, tracks[row * tracksInPattern + offset]->holeBoundsInParent(), false);
-        }
-
-        const float stripLeft = static_cast<float>(groups[row]->getX()) + 1.0f;
-        const float stripRight = static_cast<float>(groups[row]->getRight()) - 1.0f;
-        const juce::Rectangle<float> stripPlate{stripLeft, deckTop, stripRight - stripLeft, deckHeight};
-        CutoutDeck::paintFlatPlate(g, stripPlate, true);
-        {
-            const juce::Graphics::ScopedSaveState clipStrip{g};
-            g.reduceClipRegion(stripPlate.getSmallestIntegerContainer());
-            CutoutDeck::paintOuterBevel(g, groups[row]->holeBoundsInParent(), true);
-        }
+        const float groupLeft = static_cast<float>(tracks[row * tracksInPattern]->getX() - lineOfOutline);
+        const float groupRight = static_cast<float>(groups[row]->getRight());
+        RaisedDeck::paintGroupPlate(g, {groupLeft, deckTop, groupRight - groupLeft, deckHeight});
     }
-    const float masterLeft = static_cast<float>(master.getX()) + 0.5f;
-    const float masterRight = static_cast<float>(master.getRight()) - 0.5f;
-    const juce::Rectangle<float> masterPlate{masterLeft, deckTop, masterRight - masterLeft, deckHeight};
-    CutoutDeck::paintFlatPlate(g, masterPlate, false);
-    {
-        const juce::Graphics::ScopedSaveState clipMaster{g};
-        g.reduceClipRegion(masterPlate.getSmallestIntegerContainer());
-        CutoutDeck::paintOuterBevel(g, masterHole, false);
-    }
+    const float masterLeft = static_cast<float>(master.getX()) + 1.5f;
+    const float masterRight = static_cast<float>(master.getRight()) - 2.0f;
+    RaisedDeck::paintMasterPlate(g, {masterLeft, deckTop, masterRight - masterLeft, deckHeight});
 }
 
 void MixerBoard::drawOutline(juce::Graphics& g, int row) const
@@ -371,10 +357,10 @@ void MixerBoard::drawOutline(juce::Graphics& g, int row) const
 void MixerBoard::paintOverChildren(juce::Graphics& g)
 {
     for (const auto* track : tracks)
-        CutoutDeck::paintRimGlow(g, track->holeBoundsInParent(), false, track->meterLevel());
+        RaisedDeck::paintRimGlow(g, track->faderFrameInParent(), track->meterLevel());
     for (const auto* group : groups)
-        CutoutDeck::paintRimGlow(g, group->holeBoundsInParent(), true, group->meterLevel());
-    CutoutDeck::paintRimGlow(g, master.holeBoundsInParent(), false, master.meterLevel());
+        RaisedDeck::paintRimGlow(g, group->faderFrameInParent(), group->meterLevel());
+    RaisedDeck::paintRimGlow(g, master.faderFrameInParent(), master.meterLevel());
 
     for (auto* track : tracks)
         paintSwitchLightOf(*track, g);
@@ -394,7 +380,7 @@ void MixerBoard::paintOverChildren(juce::Graphics& g)
 void MixerBoard::paintSwitchLightOf(SwitchedStrip& strip, juce::Graphics& g)
 {
     const auto area = strip.getBounds();
-    if (!g.clipRegionIntersects(area.expanded(GlassSign::reach)))
+    if (!g.clipRegionIntersects(area.expanded(static_cast<int>(std::ceil(RaisedDeck::switchGlowPad)))))
         return;
     const juce::Graphics::ScopedSaveState atBoard{g};
     g.setOrigin(area.getPosition());
@@ -417,7 +403,7 @@ void MixerBoard::resized()
         picture->setBounds(getLocalBounds().withHeight(TrackStrip::aboveOnlySend - spaceUnderPicture));
     besideSends.setBounds(TrackStrip::areaOfSends(columnBesideSends).translated(0, lineOfOutline));
     auto area = getLocalBounds().withTrimmedLeft(columnBesideSends + betweenOutlines).withTrimmedTop(lineOfOutline);
-    area.removeFromBottom(lineOfOutline + VolumeControl::besideStrip);
+    area.removeFromBottom(lineOfOutline);
     for (int track = 0; track < tracks.size(); ++track) {
         if (track % tracksInPattern == 0)
             area.removeFromLeft(lineOfOutline);

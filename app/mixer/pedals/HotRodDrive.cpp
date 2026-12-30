@@ -30,32 +30,50 @@ std::shared_ptr<const PedalDesign> hotRodDrive()
         return design;
 
     using namespace PedalData;
-    const juce::Point middleOfSwitch{26.0f, 26.0f}, middleOfLamp{7.0f, 8.0f};
+    const juce::Point middleOfSwitch{26.0f, 26.0f}, middleOfLamp{7.0f, 8.0f}, cornerOfKey{6.5f, 6.0f};
     PedalDesign design{
         .body = PedalPicture{{drivebody_jpg, drivebody_jpgSize}, {drivebodymask_png, drivebodymask_pngSize}},
-        .cap = PedalPicture{{drivecapupright_png, drivecapupright_pngSize}, juce::Point{18.0f, 17.98f}},
+        .cap = PedalPicture{{drivecapupright_png, drivecapupright_pngSize}, juce::Point{18.0f, 17.88f}},
         .switchUp = PedalPicture{{driveswitchup_png, driveswitchup_pngSize}, middleOfSwitch},
         .switchPressed = PedalPicture{{driveswitchpressed_png, driveswitchpressed_pngSize}, middleOfSwitch},
         .lampOn = PedalPicture{{drivelampon_png, drivelampon_pngSize}, middleOfLamp},
         .lampOff = PedalPicture{{drivelampoff_png, drivelampoff_pngSize}, middleOfLamp},
         .letters = {.colour = juce::Colour{0xfffff1d6}, .edge = juce::Colour{0xb3200304}},
-        .place = {62, 111, 34, 12},
-        .kind = {96, 111, 108, 12}, // Up to the picture of the name. It moves on when the name of the place is longer.
-        .remove = {317, 28, 24, 24},
-        .onField = {14, 74, 94, 37}, // The shadow of the switch ends there, and the title begins.
-        .onWord = {80, 76, 24, 16},
+        .litLetters = PedalLetters{.colour = juce::Colour{0xff1f0e02}, .edge = juce::Colours::transparentBlack},
+        .hasBoldLitButtons = true,
+        .place = {24, 110, 30, 14},
+        .kind = {54, 110, 66, 14}, // Up to the picture of the name. It moves on when the name of the place is longer.
+        .remove = {382, 22, 24, 24},
+        .onField = {16, 70, 74, 40}, // Ends just above the title.
+        .onWord = {60, 88, 24, 16},
+        .onWordAt = juce::Justification::centred,
         .footSwitch = {38, 92},
         .lamp = {72, 84},
-        .saysWholeName = true,
+        .buttons =
+            {
+                {.field = {221, 102, 46, 21},
+                 .face = {223.5f, 104.0f, 41.0f, 16.5f},
+                 .on = PedalPicture{{drivemodetubeon_png, drivemodetubeon_pngSize}, cornerOfKey},
+                 .off = PedalPicture{{drivemodetubeoff_png, drivemodetubeoff_pngSize}, cornerOfKey}},
+                {.field = {271, 102, 46, 21},
+                 .face = {273.5f, 104.0f, 41.0f, 16.5f},
+                 .on = PedalPicture{{drivemodetapeon_png, drivemodetapeon_pngSize}, cornerOfKey},
+                 .off = PedalPicture{{drivemodetapeoff_png, drivemodetapeoff_pngSize}, cornerOfKey}},
+                {.field = {321, 102, 70, 21},
+                 .face = {323.5f, 104.0f, 65.0f, 16.5f},
+                 .on = PedalPicture{{drivemodetranson_png, drivemodetranson_pngSize}, cornerOfKey},
+                 .off = PedalPicture{{drivemodetransoff_png, drivemodetransoff_pngSize}, cornerOfKey}},
+            },
     };
-    for (const int slot : {170, 230, 290}) {
-        const auto middle = static_cast<float>(slot);
-        const auto field = juce::Rectangle{slot - 30, 0, 60, 105}; // The name begins below it.
-        design.sliders.push_back({.field = field.withRight(std::min(field.getRight(), design.remove.getX())),
+    constexpr int sliderCount = 4, fieldWidth = 57;
+    for (int slider = 0; slider < sliderCount; ++slider) {
+        const juce::Rectangle field{146 + slider * fieldWidth, 0, fieldWidth, 102};
+        const float middle = 174.0f + static_cast<float>(slider * fieldWidth);
+        design.sliders.push_back({.field = field,
                                   .lowest = {middle, 65.43f},
                                   .highest = {middle, 17.94f},
-                                  .name = {slot - 27, 75, 54, 14},
-                                  .value = {slot - 27, 87, 54, 17}}); // Just above the ring of the keyboard.
+                                  .name = field.withY(72).withHeight(14),
+                                  .value = field.withY(84).withHeight(15)});
     }
 
     design.screen = {18, 20, 112, 36}; // The three openings of the engine.
@@ -69,7 +87,7 @@ std::shared_ptr<const PedalDesign> hotRodDrive()
             flap.draw(g, {x, 20});
     };
     design.paintName = [name = PedalPicture{{drivename_png, drivename_pngSize}}](juce::Graphics& g) {
-        name.draw(g, {212, 105.5f});
+        name.draw(g, {125.5f, 107.75f});
     };
 
     const auto kept = std::make_shared<const PedalDesign>(std::move(design));

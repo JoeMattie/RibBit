@@ -1,5 +1,5 @@
-// Cutout-hole 3D backlit-glass faders, continuous flat chassis plates, bone-white studio-glass MUTE/SOLO, and
-// vertical dragging on the % readout box.
+// Raised hand-painted Mixer fader chassis plates, wide upright backlit glowing glass faders, angled frosted-glass M/S
+// buttons, number-only readout, and vertical dragging on the volume readout box.
 
 #include "../HiddenWindow.h"
 #include "../Messages.h"
@@ -7,13 +7,16 @@
 #include "../TimeGoesBy.h"
 #include "../controls/Rig.h"
 #include "MixerRig.h"
+#include "core/edit/AutomationCommands.h"
 #include "look/Skins.h"
-#include "mixer/CutoutDeck.h"
-#include "mixer/GlassSign.h"
 #include "mixer/MixerBoard.h"
 #include "mixer/MixerPanel.h"
-#include "core/edit/AutomationCommands.h"
+#include "mixer/RaisedDeck.h"
 #include "tests/support/Songs.h"
+
+#include <chrono>
+#include <cmath>
+#include <iostream>
 
 using namespace iconsequence;
 using test::MixerRig;
@@ -63,87 +66,116 @@ juce::Button& buttonNamed(juce::Component& parent, const juce::String& text)
 
 } // namespace
 
-TEST_CASE("cutout holes have a rounded top-left inner corner and a crisp 90-degree bottom-left corner")
+TEST_CASE("raised chassis plates align flush to group/strip borders and Master active outline")
 {
     AppLook look;
     MixerRig rig;
     auto& board = static_cast<mixer::MixerBoard&>(rig.board());
-    const auto& track1 = *board.strips()[0];
-    const auto hole = track1.holeBoundsInParent();
-    REQUIRE(hole.getWidth() == doctest::Approx(mixer::CutoutDeck::holeWidth));
+    const auto plateY = board.masterStrip().plateVerticalInParent();
+    REQUIRE(plateY.getStart() == doctest::Approx(216.0f));
+    REQUIRE(plateY.getEnd() == doctest::Approx(381.0f));
+
+    // All 21 fader frames match the 24.6u wide upright well width and share the same vertical span.
+    const auto masterFrame = board.masterStrip().faderFrameInParent();
+    CHECK(masterFrame.getWidth() == doctest::Approx(mixer::RaisedDeck::faderWidth));
+    for (int t = 0; t < trackCount; ++t) {
+        const auto f = board.strips()[t]->faderFrameInParent();
+        CHECK(f.getWidth() == doctest::Approx(mixer::RaisedDeck::faderWidth));
+        CHECK(f.getY() == doctest::Approx(masterFrame.getY()));
+        CHECK(f.getBottom() == doctest::Approx(masterFrame.getBottom()));
+    }
+    for (int row = 0; row < rowCount; ++row) {
+        const auto f = board.groupStrips()[row]->faderFrameInParent();
+        CHECK(f.getWidth() == doctest::Approx(mixer::RaisedDeck::faderWidth));
+        CHECK(f.getY() == doctest::Approx(masterFrame.getY()));
+        CHECK(f.getBottom() == doctest::Approx(masterFrame.getBottom()));
+    }
 
     const auto img = renderComponent(board, 2.0f);
     const auto pxAt = [&](float x, float y) {
         return img.getPixelAt(juce::roundToInt(x * 2.0f), juce::roundToInt(y * 2.0f));
     };
 
-    const auto deck = mixer::CutoutDeck::deckPalette(false);
-    // Top-left corner (0.5u inside top-left of bounding rect) is outside the r=4.5 rounded curve -> flat deck/bevel,
-    // NOT the recessed pit wall.
-    const auto tlCorner = pxAt(hole.getX() + 0.5f, hole.getY() + 0.5f);
-    // Bottom-left corner (0.5u inside bottom-left of bounding rect) is INSIDE the crisp 90-degree corner -> pit wall!
-    const auto blCorner = pxAt(hole.getX() + 0.5f, hole.getBottom() - 0.5f);
-    CHECK(tlCorner != blCorner);
+    // Sculpted vertical ridge between side pocket and fader well stays uncovered (brighter than dark fader cavity).
+    const auto track1Frame = board.strips()[0]->faderFrameInParent();
+    const float clearY = track1Frame.getCentreY() + 10.0f; // Clear of the handle and -6/-12/-24 dB marks.
+    const auto ridgePx = pxAt(track1Frame.getX() - 3.5f, clearY);
+    const auto faderCavityPx = pxAt(track1Frame.getX() + 1.5f, clearY);
+    CHECK(ridgePx.getBrightness() > faderCavityPx.getBrightness() + 0.08f);
 
-    // Top bridge above the hole and bottom bridge below the hole are continuous flat deck face across tracks 1-4.
-    const auto& track2 = *board.strips()[1];
-    const float bridgeTopY = hole.getY() - 2.0f;
-    const float bridgeBotY = hole.getBottom() + 2.0f;
-    const float betweenTracks = static_cast<float>(track1.getRight());
-    CHECK(pxAt(betweenTracks, bridgeTopY) == deck.face);
-    CHECK(pxAt(betweenTracks, bridgeBotY) == deck.face);
-    CHECK(pxAt(static_cast<float>(track2.getX()) + 25.0f, bridgeTopY) == deck.face);
+    // Light-gray encapsulating bottom rim runs continuously under all 4 tracks and the group strip (zero bottom gap).
+    const auto group1Right = static_cast<float>(board.groupStrips()[0]->getRight());
+    const auto rimUnderTrack = pxAt(static_cast<float>(board.strips()[1]->getBounds().getCentreX()), 379.5f);
+    const auto rimUnderStrip = pxAt(group1Right - 10.0f, 379.5f);
+    CHECK(rimUnderTrack.getBrightness() > 0.25f);
+    CHECK(rimUnderStrip.getBrightness() > 0.25f);
+
+    // Clean 2u dark gutter separates Group 1-4 (right=350) from Group 5-8 (left=352) with zero doubled right bevel.
+    const auto gutterPx = pxAt(group1Right + 1.0f, 300.0f);
+    CHECK(gutterPx.getBrightness() < 0.22f);
 }
 
-TEST_CASE("angled backlit-glass faders light up with saturated glass colour and glow onto the rim")
+TEST_CASE("wide upright backlit-glass faders glow with saturated lime-to-red gradient and outer rim spill")
 {
     AppLook look;
     MixerRig rig;
     auto& board = static_cast<mixer::MixerBoard&>(rig.board());
     auto& fader = rig.fader("Track 1");
-    const auto hole = board.strips()[0]->holeBoundsInParent();
+    const auto frame = board.strips()[0]->faderFrameInParent();
 
     fader.show(Volume{60});
     fader.showLevel(0.0f);
     const auto silent = renderComponent(board, 2.0f);
 
-    fader.showLevel(0.65f);
+    fader.showLevel(0.85f);
     const auto loud = renderComponent(board, 2.0f);
 
     const auto px = [](const juce::Image& img, float x, float y) {
         return img.getPixelAt(juce::roundToInt(x * 2.0f), juce::roundToInt(y * 2.0f));
     };
 
-    // Lower third of the meter glows bright saturated emerald green when loud, dark smoked glass when silent.
-    const float midX = hole.getCentreX();
-    const float lowY = hole.getBottom() - 30.0f;
-    const auto offPx = px(silent, midX, lowY);
-    const auto litPx = px(loud, midX, lowY);
+    // Lower third glows vivid saturated lime-emerald green when loud, dark smoked glass when silent.
+    const float midX = frame.getCentreX();
+    const float lowY = frame.getBottom() - 25.0f;
+    // Pick the brightest bar row near lowY so we don't sample an inter-bar gap.
+    float barY = lowY;
+    juce::Colour litPx = px(loud, midX, lowY);
+    for (float dy = -2.0f; dy <= 2.0f; dy += 0.5f) {
+        const auto candidate = px(loud, midX, lowY + dy);
+        if (candidate.getGreen() > litPx.getGreen()) {
+            litPx = candidate;
+            barY = lowY + dy;
+        }
+    }
+    const auto offPx = px(silent, midX, barY);
     CHECK(offPx.getGreen() < 60);
-    CHECK(litPx.getGreen() > 160);
-    CHECK(litPx.getGreen() > litPx.getRed() + 80);
+    CHECK(litPx.getGreen() > 200);
+    CHECK(litPx.getGreen() > litPx.getBlue() + 100);
 
-    // Faint colored glow spills onto the right rim beside the lit bars.
-    const float rimX = hole.getRight() + 0.8f;
-    const auto rimOff = px(silent, rimX, lowY);
-    const auto rimLit = px(loud, rimX, lowY);
+    // Upper region (around 78% height) transitions into warm gold / tangerine orange.
+    const float highY = frame.getBottom() - frame.getHeight() * 0.78f;
+    juce::Colour warmPx = px(loud, midX, highY);
+    for (float dy = -2.0f; dy <= 2.0f; dy += 0.5f) {
+        const auto candidate = px(loud, midX, highY + dy);
+        if (candidate.getRed() > warmPx.getRed())
+            warmPx = candidate;
+    }
+    CHECK(warmPx.getRed() > 200);
+    CHECK(warmPx.getGreen() > 100);
+
+    // Upright bars: left and right halves of the same lit bar share the same horizontal level (zero diagonal slant).
+    const auto leftBar = px(loud, frame.getX() + 5.0f, barY);
+    const auto rightBar = px(loud, frame.getRight() - 5.0f, barY);
+    CHECK(std::abs(static_cast<int>(leftBar.getGreen()) - static_cast<int>(rightBar.getGreen())) < 35);
+
+    // Outer colored glow spills onto the raised plateau beside the lit bars.
+    const float rimX = frame.getRight() + 1.2f;
+    const auto rimOff = px(silent, rimX, barY);
+    const auto rimLit = px(loud, rimX, barY);
     CHECK(rimLit.getGreen() > rimOff.getGreen() + 3);
-
-    // Linear perspective slant: near the top of a loud meter, the right edge of the highest lit bar sits higher on
-    // screen than the left edge (so at that same screen Y, the right side is bright while the left side is unlit).
-    fader.showLevel(0.85f);
-    const auto high = renderComponent(board, 2.0f);
-    const mixer::CutoutDeck::Geometry geom{hole};
-    const int topBar = mixer::CutoutDeck::Geometry::litBars(0.85f);
-    const float barSpan = (geom.t1 - geom.t0) / static_cast<float>(mixer::CutoutDeck::ledCount);
-    const float vTop = geom.t1 - (static_cast<float>(topBar) - 0.5f) * barSpan;
-    const float yAtRight = geom.screenY(0.78f, vTop);
-    const auto rightSide = px(high, hole.getX() + hole.getWidth() * 0.78f, yAtRight);
-    const auto leftSide = px(high, hole.getX() + hole.getWidth() * 0.22f, yAtRight);
-    CHECK(rightSide.getBrightness() > leftSide.getBrightness() + 0.25f);
 }
 
-TEST_CASE("bone-white studio-glass MUTE and SOLO glow warm white when lit and stay black when off, also in Daylight")
+TEST_CASE("angled frosted-glass M and S buttons show cyan-on-black off and indigo-with-black on, also in Daylight")
 {
     AppLook look;
     const test::SkinForATest usualAfterwards{{}};
@@ -163,22 +195,36 @@ TEST_CASE("bone-white studio-glass MUTE and SOLO glow warm white when lit and st
 
         for (auto* btn : {&mute, &solo}) {
             const auto drawn = look::drawnPart(*btn) + btn->getPosition() + btn->getParentComponent()->getPosition();
-            const auto inside = drawn.getTopLeft().translated(6, 6);
-            const auto glowSpot = juce::Point<int>{drawn.getCentreX(), drawn.getY() - 2};
-            const auto offPx = before.getPixelAt(inside.x * 2, inside.y * 2);
-            const auto litPx = after.getPixelAt(inside.x * 2, inside.y * 2);
+            const auto glassSpot = drawn.getTopLeft().translated(6, 10);
+            const auto glowSpot = juce::Point<int>{drawn.getRight() + 2, drawn.getCentreY()};
+            const auto offPx = before.getPixelAt(glassSpot.x * 2, glassSpot.y * 2);
+            const auto litPx = after.getPixelAt(glassSpot.x * 2, glassSpot.y * 2);
             const auto glowOff = before.getPixelAt(glowSpot.x * 2, glowSpot.y * 2);
             const auto glowOn = after.getPixelAt(glowSpot.x * 2, glowSpot.y * 2);
 
-            CHECK(offPx.getBrightness() < 0.15f);
-            CHECK(litPx.getBrightness() > 0.78f);
-            CHECK(litPx.getRed() >= litPx.getBlue());
-            CHECK(glowOn.getBrightness() > glowOff.getBrightness() + 0.01f);
+            // OFF: nearly black frosted glass; ON: dull glowing indigo (RGB ~38, 96, 246) + indigo glow spill.
+            CHECK(offPx.getBrightness() < 0.18f);
+            CHECK(litPx.getBlue() > 160);
+            CHECK(litPx.getBlue() > litPx.getRed() + 80);
+            CHECK(glowOn.getBlue() > glowOff.getBlue() + 10);
+
+            // OFF center contains glowing cyan letter (RGB ~42, 194, 238); ON center contains crisp dark letter.
+            int maxCyanOff = 0;
+            int minLumOn = 255;
+            for (int y = drawn.getCentreY() * 2 - 14; y <= drawn.getCentreY() * 2 + 14; ++y)
+                for (int x = drawn.getCentreX() * 2 - 10; x <= drawn.getCentreX() * 2 + 10; ++x) {
+                    const auto cOff = before.getPixelAt(x, y);
+                    const auto cOn = after.getPixelAt(x, y);
+                    maxCyanOff = std::max(maxCyanOff, static_cast<int>(cOff.getBlue()) - static_cast<int>(cOff.getRed()));
+                    minLumOn = std::min(minLumOn, static_cast<int>(cOn.getBlue()));
+                }
+            CHECK(maxCyanOff > 90);
+            CHECK(minLumOn < 50);
         }
     }
 }
 
-TEST_CASE("dragging vertically on the % box moves the fader even past its edges, while a plain click opens typing")
+TEST_CASE("dragging vertically on the number box moves the fader even past its edges, while a plain click opens typing")
 {
     AppLook look;
     MixerRig rig;
@@ -195,8 +241,8 @@ TEST_CASE("dragging vertically on the % box moves the fader even past its edges,
         const auto centre = number.getLocalBounds().getCentre().toFloat();
         const auto t0 = juce::Time::currentTimeMillis();
 
-        // 1) Drag UP past the top of the % box -> volume climbs all the way to 100%, as ONE undo step, without opening
-        //    the text editor.
+        // 1) Drag UP past the top of the number box -> volume climbs all the way to 100, as ONE undo step, without
+        //    opening the text editor.
         window.pressAt(number, centre, t0);
         window.dragTo(number, centre.translated(0.0f, -35.0f), t0 + 20);
         CHECK_FALSE(number.isBeingEdited());
@@ -207,21 +253,21 @@ TEST_CASE("dragging vertically on the % box moves the fader even past its edges,
         CHECK_FALSE(number.isBeingEdited());
         CHECK(fader.volume().value() == 100);
         CHECK(fader.volume().value() > midDrag);
-        CHECK(number.getText() == "100%");
+        CHECK(number.getText() == "100");
 
-        // Single undo step returns straight to 50%.
+        // Single undo step returns straight to 50.
         rig.app.workspace.undo();
         rig.checkThatThePanelShowsTheSong();
         CHECK(fader.volume().value() == 50);
 
-        // 2) Drag DOWN past the bottom of the % box -> drops to 0%.
+        // 2) Drag DOWN past the bottom of the number box -> drops to 0.
         window.pressAt(number, centre, t0 + 100);
         window.dragTo(number, centre.translated(0.0f, 220.0f), t0 + 140);
         window.releaseAt(number, centre.translated(0.0f, 220.0f), t0 + 160);
         CHECK_FALSE(number.isBeingEdited());
         CHECK(fader.volume().value() == 0);
 
-        // 3) Escape cancels an in-progress % box drag back to the starting volume.
+        // 3) Escape cancels an in-progress number box drag back to the starting volume.
         number.setText("60", juce::sendNotificationSync);
         REQUIRE(fader.volume().value() == 60);
         window.pressAt(number, centre, t0 + 200);
@@ -246,8 +292,8 @@ constexpr SlotPosition forgottenNotePlace{5, 0};
 
 /// A mixer with an armed automation note, so that ending the arming changes the panel's armings count and makes
 /// MixerPanel::showSong() forget input on its next beforeMove().
-struct ArmedCutoutRig : MixerRig {
-    ArmedCutoutRig()
+struct ArmedRaisedRig : MixerRig {
+    ArmedRaisedRig()
     {
         app.workspace.showSide(PatternSide::automation);
         app.workspace.putAutomationNote(forgottenNotePlace);
@@ -257,9 +303,9 @@ struct ArmedCutoutRig : MixerRig {
     }
 };
 
-/// Track 3 has automation at step 3 (40%) and step 7 (20%), while the song stands at 80%.
-struct PlayingCutoutRig : MixerRig {
-    PlayingCutoutRig()
+/// Track 3 has automation at step 3 (40) and step 7 (20), while the song stands at 80.
+struct PlayingRaisedRig : MixerRig {
+    PlayingRaisedRig()
     {
         REQUIRE(workspace.moveControl(*ControlName::from("track.3.volume"), 80.0));
         putNote(2, 40.0);
@@ -290,11 +336,11 @@ struct PlayingCutoutRig : MixerRig {
 };
 } // namespace
 
-TEST_CASE("a % box drag whose input is forgotten still releases the slider and its Escape key")
+TEST_CASE("a number box drag whose input is forgotten still releases the slider and its Escape key")
 {
     for (const bool forgottenDuringPress : {true, false}) {
         CAPTURE(forgottenDuringPress);
-        ArmedCutoutRig rig;
+        ArmedRaisedRig rig;
         test::HiddenWindow window{rig.board()};
         auto& board = static_cast<mixer::MixerBoard&>(rig.board());
         auto& strip = *board.strips()[0];
@@ -333,9 +379,9 @@ TEST_CASE("a % box drag whose input is forgotten still releases the slider and i
     }
 }
 
-TEST_CASE("a % box drag forgotten while automation plays lets the next automation value show")
+TEST_CASE("a number box drag forgotten while automation plays lets the next automation value show")
 {
-    PlayingCutoutRig rig;
+    PlayingRaisedRig rig;
     test::HiddenWindow window{rig.board()};
     auto& board = static_cast<mixer::MixerBoard&>(rig.board());
     auto& number = rig.number("Track 3");
@@ -352,10 +398,10 @@ TEST_CASE("a % box drag forgotten while automation plays lets the next automatio
 
     rig.playTo(6.5);
     CHECK(fader.volume().value() == 20);
-    CHECK(number.getText() == "20%");
+    CHECK(number.getText() == "20");
 }
 
-TEST_CASE("pictures of the cutout-hole backlit-glass mixer for visual inspection")
+TEST_CASE("pictures of the raised hand-painted mixer for visual inspection")
 {
     const auto folder = juce::SystemStats::getEnvironmentVariable("ICONSEQUENCE_PICTURES", {});
     if (folder.isEmpty())
@@ -396,7 +442,6 @@ TEST_CASE("pictures of the cutout-hole backlit-glass mixer for visual inspection
     test::find<juce::Button>(page, "Master rack").onClick();
     test::letTimeGoBy(300);
 
-    // Put representative live meter levels on all 21 meters.
     auto& board = [&]() -> mixer::MixerBoard& {
         mixer::MixerBoard* found = nullptr;
         const std::function<void(juce::Component&)> walk = [&](juce::Component& c) {
@@ -411,7 +456,6 @@ TEST_CASE("pictures of the cutout-hole backlit-glass mixer for visual inspection
         return *found;
     }();
     MeterPlaces live{};
-    // Square-law visual levels so the screenshot shows the full green-to-red range.
     const std::array<float, 16> trVisual{0.62f, 0.80f, 0.38f, 0.55f, 0.60f, 0.00f, 0.30f, 0.70f,
                                          0.52f, 0.44f, 0.66f, 0.00f, 0.25f, 0.58f, 0.74f, 0.50f};
     const std::array<float, 4> grVisual{0.86f, 0.70f, 0.72f, 0.76f};
@@ -423,18 +467,20 @@ TEST_CASE("pictures of the cutout-hole backlit-glass mixer for visual inspection
     board.showMeters(live);
 
     page.setSize(1280, 800);
-    savePictureIfWanted(page, "cutout-1280x800", 1.0f);
-    savePictureIfWanted(page, "cutout-1280x800-sharp", 2.0f);
-    savePictureIfWanted(board, "cutout-close", 5.0f, {70, 222, 284, 159});
+    savePictureIfWanted(page, "raised-1280x800", 1.0f);
+    savePictureIfWanted(page, "raised-1280x800-sharp", 2.0f);
+    // Exact seam-check region: Strip 1-4 -> Group 5-8 -> Track 9 (page x=305..705, y=310..506).
+    savePictureIfWanted(page, "raised-seam-check", 4.0f, {305, 310, 400, 196});
+    savePictureIfWanted(board, "raised-close", 4.0f, {68, 212, 286, 169});
 
     page.setSize(960, 600);
-    savePictureIfWanted(page, "cutout-960x600", 1.0f);
+    savePictureIfWanted(page, "raised-960x600", 1.0f);
 
     page.setSize(1280, 800);
     test::find<juce::Button>(page, "Edit Master 1").onClick();
     test::letTimeGoBy(300);
     board.showMeters(live);
-    savePictureIfWanted(page, "cutout-large-view-1280x800", 1.0f);
+    savePictureIfWanted(page, "raised-large-view-1280x800", 1.0f);
 
     test::find<juce::Button>(page, "Back to all effects").onClick();
     test::letTimeGoBy(300);
@@ -442,7 +488,77 @@ TEST_CASE("pictures of the cutout-hole backlit-glass mixer for visual inspection
     {
         const test::SkinForATest usualAfterwards{{}};
         look::changeSkin(look::readyMadeSkin("Daylight")->skin, page);
-        savePictureIfWanted(page, "cutout-daylight-1280x800", 1.0f);
-        savePictureIfWanted(board, "cutout-daylight-close", 4.0f, {70, 222, 284, 159});
+        savePictureIfWanted(page, "raised-daylight-1280x800", 1.0f);
+        savePictureIfWanted(page, "raised-daylight-seam", 3.0f, {305, 310, 400, 196});
     }
+}
+
+TEST_CASE("benchmark drawing the 21 live meters")
+{
+    if (juce::SystemStats::getEnvironmentVariable("ICONSEQUENCE_BENCH_METERS", {}).isEmpty())
+        return;
+
+    AppLook look;
+    MixerRig rig;
+    auto& board = static_cast<mixer::MixerBoard&>(rig.board());
+    const float scale = 2.0f;
+    const int w = juce::roundToInt(static_cast<float>(board.getWidth()) * scale);
+    const int h = juce::roundToInt(static_cast<float>(board.getHeight()) * scale);
+    juce::Image canvas{juce::Image::ARGB, w, h, true};
+
+    juce::RectangleList<int> meterRegion;
+    for (int t = 0; t < trackCount; ++t) {
+        auto& f = rig.fader("Track " + juce::String(t + 1));
+        meterRegion.add(board.getLocalArea(&f, f.getLocalBounds()).expanded(6));
+    }
+    for (const char* g : {"1-4", "5-8", "9-12", "13-16"}) {
+        auto& f = rig.fader("Tracks " + juce::String(g));
+        meterRegion.add(board.getLocalArea(&f, f.getLocalBounds()).expanded(6));
+    }
+    {
+        auto& f = rig.fader("Master");
+        meterRegion.add(board.getLocalArea(&f, f.getLocalBounds()).expanded(6));
+    }
+
+    auto frameLevels = [](int frame) {
+        MeterPlaces p{};
+        for (size_t i = 0; i < 16; ++i) {
+            const float phase =
+                0.5f + 0.45f * std::sin(static_cast<float>(frame) * 0.27f + static_cast<float>(i) * 0.51f);
+            p.tracks[i] = phase * phase;
+        }
+        for (size_t i = 0; i < 4; ++i) {
+            const float phase =
+                0.5f + 0.45f * std::cos(static_cast<float>(frame) * 0.23f + static_cast<float>(i) * 0.83f);
+            p.groups[i] = phase * phase;
+        }
+        const float mp = 0.55f + 0.40f * std::sin(static_cast<float>(frame) * 0.19f);
+        p.master = mp * mp;
+        return p;
+    };
+
+    {
+        juce::Graphics g{canvas};
+        g.addTransform(juce::AffineTransform::scale(scale));
+        board.paintEntireComponent(g, false);
+    }
+    for (int f = 0; f < 10; ++f) {
+        board.showMeters(frameLevels(f));
+        juce::Graphics g{canvas};
+        g.addTransform(juce::AffineTransform::scale(scale));
+        g.reduceClipRegion(meterRegion);
+        board.paintEntireComponent(g, false);
+    }
+
+    constexpr int frames = 200;
+    const auto start = std::chrono::steady_clock::now();
+    for (int f = 0; f < frames; ++f) {
+        board.showMeters(frameLevels(f + 10));
+        juce::Graphics g{canvas};
+        g.addTransform(juce::AffineTransform::scale(scale));
+        g.reduceClipRegion(meterRegion);
+        board.paintEntireComponent(g, false);
+    }
+    const std::chrono::duration<double, std::milli> elapsed = std::chrono::steady_clock::now() - start;
+    std::cout << "BENCH_21_METERS_MS_PER_FRAME=" << (elapsed.count() / frames) << std::endl;
 }

@@ -81,13 +81,6 @@ juce::Image drawn(juce::Component& page, const juce::Component& owner, juce::Rec
     return page.createComponentSnapshot(page.getLocalArea(&owner, part), true, scale);
 }
 
-// A button without its edge and without the bar at the bottom that says "on".
-juce::Rectangle<int> wordOf(const juce::Button& button)
-{
-    constexpr int edge = 5;
-    return look::drawnPart(button).reduced(edge).withTrimmedBottom(3);
-}
-
 // The strongest contrast between what is behind and any pixel.
 double strongestContrast(const juce::Image& image, juce::Colour behind)
 {
@@ -339,20 +332,41 @@ TEST_CASE("pictures of the mixer with a tube drive beside other effects")
     test::Rig rig;
     PageView page{rig.model};
     REQUIRE(rig.app.workspace.openSong(songToMix()).ok());
-    // One slider stands at the top of its slot, one in the middle and one at the bottom.
-    const TubeDrive dirty{TubeDriveAmount{100}, TubeDriveTone{50}, TubeDriveVolume{-24}};
+    const TubeDrive tube{.drive = TubeDriveAmount{68},
+                         .tone = TubeDriveTone{54},
+                         .volume = TubeDriveVolume{0},
+                         .cleanBass = TubeDriveBass{150},
+                         .mode = TubeDrive::Mode::tube};
+    TubeDrive tape = tube;
+    tape.mode = TubeDrive::Mode::tape;
+    TubeDrive transistor = tube;
+    transistor.mode = TubeDrive::Mode::transistor;
+    TubeDrive off = tape;
+    off.isOn = false;
     for (const auto& command :
-         {setEffect(0, dirty), setEffect(1, Delay{}), setEffect(2, Reverb{}), setEffect(3, TubeDrive{.isOn = false}),
+         {setEffect(0, tape), setEffect(1, Delay{}), setEffect(2, Reverb{}), setEffect(3, off),
           setSend(0, 0, Volume{100}), setSend(4, 0, Volume{60}), setSend(4, 1, Volume{35})})
         REQUIRE(rig.app.workspace.change(command));
     buttonWithText(page, "Mixer").onClick();
-    for (const auto& size : windowSizes) {
-        page.setSize(size.x, size.y);
-        keepToLookAt(page, "mixer-tube-drive-" + juce::String(size.x) + "x" + juce::String(size.y));
-    }
     page.setSize(1280, 800);
+    test::deliverMessages();
+    auto& card = test::find<mixer::EffectCard>(page, "FX 1");
+    for (const auto& [name, state] : std::vector<std::pair<const char*, TubeDrive>>{
+             {"tube", tube}, {"tape", tape}, {"transistor", transistor}, {"off", off}}) {
+        REQUIRE(rig.app.workspace.change(setEffect(0, state)));
+        test::deliverMessages();
+        keepToLookAt(card, "tube-drive-alone-" + juce::String(name), 4.0f);
+        for (const auto& size : {juce::Point{960, 600}, juce::Point{1280, 800}}) {
+            page.setSize(size.x, size.y);
+            keepToLookAt(page, "mixer-tube-drive-" + juce::String(name) + "-" + juce::String(size.x) + "x" +
+                                   juce::String(size.y));
+        }
+        page.setSize(1280, 800);
+    }
+    REQUIRE(rig.app.workspace.change(setEffect(0, tape)));
+    test::deliverMessages();
     keepToLookAt(page, "mixer-tube-drive-sharp-screen", 2.0f);
-    keepToLookAt(test::find<mixer::EffectCard>(page, "FX 1"), "tube-drive-alone", 4.0f);
+    keepToLookAt(card, "tube-drive-alone", 4.0f);
     keepToLookAt(test::find<mixer::EffectCard>(page, "FX 4"), "tube-drive-alone-off", 4.0f);
 }
 
@@ -666,7 +680,20 @@ TEST_CASE("pictures of the mixer with a fuzz beside other effects")
     test::Rig rig;
     PageView page{rig.model};
     REQUIRE(rig.app.workspace.openSong(songToMix()).ok());
-    for (const auto& command : {setEffect(0, Fuzz{}), setEffect(1, TubeDrive{}), setEffect(2, Fuzz{.isOn = false}),
+    const Fuzz lit{.drive = FuzzDrive{62},
+                   .fuzz = FuzzAmount{75},
+                   .tone = FuzzTone{50},
+                   .volume = FuzzVolume{0},
+                   .octave = FuzzOctave{45},
+                   .starve = FuzzStarve{35}};
+    const Fuzz switchedOff{.drive = FuzzDrive{80},
+                           .fuzz = FuzzAmount{60},
+                           .tone = FuzzTone{70},
+                           .volume = FuzzVolume{-6},
+                           .isOn = false,
+                           .octave = FuzzOctave{80},
+                           .starve = FuzzStarve{75}};
+    for (const auto& command : {setEffect(0, lit), setEffect(1, TubeDrive{}), setEffect(2, switchedOff),
                                 setSend(0, 0, Volume{100}), setSend(4, 1, Volume{35})})
         REQUIRE(rig.app.workspace.change(command));
     buttonWithText(page, "Mixer").onClick();
@@ -676,8 +703,13 @@ TEST_CASE("pictures of the mixer with a fuzz beside other effects")
     }
     page.setSize(1280, 800);
     keepToLookAt(page, "mixer-fuzz-sharp-screen", 2.0f);
-    const Fuzz lit{FuzzDrive{60}, FuzzAmount{75}, FuzzTone{40}, FuzzVolume{0}};
-    const Fuzz dark{FuzzDrive{100}, FuzzAmount{0}, FuzzTone{100}, FuzzVolume{FuzzVolume::lowest}, false};
+    const Fuzz dark{.drive = FuzzDrive{100},
+                    .fuzz = FuzzAmount{0},
+                    .tone = FuzzTone{100},
+                    .volume = FuzzVolume{FuzzVolume::lowest},
+                    .isOn = false,
+                    .octave = FuzzOctave{80},
+                    .starve = FuzzStarve{75}};
     for (const auto& [name, fuzz] : {std::pair{"fuzz-alone", lit}, std::pair{"fuzz-alone-off", dark}}) {
         REQUIRE(rig.app.workspace.change(setMasterEffect(3, fuzz)));
         test::letTimeGoBy(50);
@@ -1642,7 +1674,7 @@ TEST_CASE("pictures of an EQ on the shelf, and of its large view with a band tha
     }
 }
 
-TEST_CASE("MUTE and SOLO light up warm bone-white studio glass when on and black glass when off, readable in every window")
+TEST_CASE("MUTE and SOLO light up glowing indigo frosted glass when on and nearly black with cyan letter when off")
 {
     AppLook look;
     AppModel model{std::make_unique<juce::PropertySet>()};
@@ -1660,18 +1692,21 @@ TEST_CASE("MUTE and SOLO light up warm bone-white studio glass when on and black
                     CAPTURE(track);
                     CAPTURE(name);
                     const bool isOn = track == (name == "mute" ? muted : solo);
-                    const auto word = wordOf(button(track, name));
-                    const auto image = drawn(page, button(track, name), word);
-                    const auto glass = image.getPixelAt(0, 0);
+                    const auto drawnBox = look::drawnPart(button(track, name));
+                    const auto glyphBand = drawnBox.reduced(3, 12);
+                    const auto image = drawn(page, button(track, name), glyphBand);
+                    // Sample lit/unlit glass just above the letter inside the glowing lamp core.
+                    const auto glass = image.getPixelAt(image.getWidth() / 2, 1);
                     if (isOn) {
-                        CHECK(glass.getBrightness() > 0.75f);
-                        CHECK(glass.getRed() >= glass.getBlue());
+                        CHECK(glass.getBlue() > 160);
+                        CHECK(glass.getBlue() > glass.getRed() + 80);
                     } else {
-                        CHECK(glass.getBrightness() < 0.15f);
+                        CHECK(glass.getBrightness() < 0.18f);
                     }
                     CHECK(strongestContrast(image, glass) >= isLeftOfThinStroke);
-                    const auto enlarged = drawn(page, button(track, name), word, untilStrokesFillPixels);
-                    CHECK(strongestContrast(enlarged, glass) >= canBeRead);
+                    const auto enlarged = drawn(page, button(track, name), glyphBand, untilStrokesFillPixels);
+                    const auto enlargedGlass = enlarged.getPixelAt(enlarged.getWidth() / 2, 2);
+                    CHECK(strongestContrast(enlarged, enlargedGlass) >= canBeRead);
                 }
         }
     };

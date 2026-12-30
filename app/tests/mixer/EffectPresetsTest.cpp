@@ -298,6 +298,23 @@ TEST_CASE("a preset of a fuzz owns Octave and Starve")
     chosen.starve = FuzzStarve{75};
     rig.putEffect(6, chosen);
     CHECK(rig.preset() == names[0] + " (changed)");
+
+    rig.putEffect(6, std::get<Fuzz>(defaultPreset(Fuzz{}, names[0]).settings));
+    REQUIRE(rig.preset() == names[0]);
+    rig.moveSlider("FX 6 Fuzz Octave");
+    CHECK(rig.preset() == names[0] + " (changed)");
+    CHECK(std::get<Fuzz>(rig.effect(6)).octave.value() > 0);
+    rig.moveSlider("FX 6 Fuzz Starve");
+    CHECK(rig.preset() == names[0] + " (changed)");
+    CHECK(std::get<Fuzz>(rig.effect(6)).starve.value() > 0);
+    rig.openList();
+    rig.choose(names[0]);
+    CHECK(rig.preset() == names[0]);
+    CHECK(std::get<Fuzz>(rig.effect(6)).octave == FuzzOctave{0});
+    CHECK(std::get<Fuzz>(rig.effect(6)).starve == FuzzStarve{0});
+    rig.undo();
+    CHECK(rig.preset() == names[0] + " (changed)");
+    CHECK(std::get<Fuzz>(rig.effect(6)).starve.value() > 0);
 }
 
 TEST_CASE("a preset of a tremolo owns Steps, pattern length, and step levels")

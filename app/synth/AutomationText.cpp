@@ -81,12 +81,9 @@ struct SettingInRack {
                : control.setting == "shape"              ? "Shape"
                : control.setting == "ball"               ? "Ball"
                : control.setting == "auto_gain"          ? "Auto Gain"
-               : control.setting == "clean_bass"         ? "Clean bass"
                : control.setting == "mode"               ? "Mode"
                : control.setting == "box"                ? "Box"
                : control.setting == "mic"                ? "Mic"
-               : control.setting == "octave"             ? "Octave"
-               : control.setting == "starve"             ? "Starve"
                : control.setting == "mix"                ? "Mix"
                : control.setting.ends_with(".part")      ? "Part"
                : control.setting.ends_with(".threshold") ? "Threshold"
@@ -102,14 +99,8 @@ struct SettingInRack {
         if (slider == nullptr && control.setting == "slope") // A key with 24 dB on it.
             return *value == static_cast<int>(TrackFilter::Slope::of24) ? "On" : "Off";
         if (slider == nullptr) {
-            if (control.setting == "mix" || control.setting == "octave" || control.setting == "starve")
+            if (control.setting == "mix")
                 return juce::String{*value} + "%";
-            if (control.setting == "clean_bass") {
-                Effect effect = kind.usual;
-                control.write(effect, *value);
-                const auto hertz = std::get<TubeDrive>(effect).cleanBass;
-                return hertz ? juce::String{hertz->value()} + " Hz" : juce::String{"Off"};
-            }
             if (const auto* word = std::get_if<std::string>(&stored)) {
                 const auto text = toText(*word).replaceCharacter('_', ' ');
                 return text.substring(0, 1).toUpperCase() + text.substring(1);
