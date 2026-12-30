@@ -200,6 +200,8 @@ MixerPanel::~MixerPanel()
     context.engine.watchRounds(false);
     context.engine.watchEqs(false);
     context.engine.setEqSolo(std::nullopt);
+    context.engine.watchLufs(false);
+    context.engine.setMaximizerCompare(std::nullopt);
     context.engine.watchCutoffs(false);
     context.engine.watchBumperHits(false);
     context.sound.removeChangeListener(this);
@@ -293,6 +295,7 @@ void MixerPanel::addCard(int place)
     card->beforePress = [this] { showSong(); }; // The news of a change from elsewhere may still be on its way.
     card->onEdit = [this, place] { openOrClose(place); };
     card->onSolo = [this, place] { toggleEqSolo(place); };
+    card->onCompare = [this, place] { toggleMaximizerCompare(place); };
     card->showsLessMovement = [this] { return showsLessMovement(); };
     card->onView = [this] { changeViewOfPumpers(); };
     card->showView(viewOfPumpers());
@@ -334,8 +337,10 @@ void MixerPanel::showList(bool isShown)
         effectBar.focusPreset(); // What is hidden cannot keep it.
     presets.setVisible(isShown);
     shelf.setVisible(!isShown);
-    if (isShown)
+    if (isShown) {
         followEqSolo(); // Its button is out of view.
+        followMaximizerCompare();
+    }
 }
 
 void MixerPanel::showPreset()
@@ -1103,6 +1108,9 @@ void MixerPanel::showSong()
         showOpenings();
         maximizerNeedles.rest();
         showHeldBack();
+        shownLufs.fill(lufsSilent);
+        for (auto* card : cards)
+            card->showLufs(lufsSilent);
         loudnessIn.clear();
         hits.forget();
         echoes.forget();
@@ -1122,6 +1130,7 @@ void MixerPanel::showSong()
     board.show(song);
     showEffects();
     followEqSolo();
+    followMaximizerCompare();
     if (isOtherSong)
         showRack(chosenRacks[shownSong]);
     else
@@ -1146,6 +1155,8 @@ void MixerPanel::moveWithSound()
     followEchoes(now);
     followRounds(now);
     followEqs(now);
+    followLufs(now);
+    followMaximizerCompare();
     followCutoffs(now);
     followBumpers(now);
     tones.update(now, showsLessMovement());
@@ -1390,6 +1401,58 @@ void MixerPanel::followEqSolo()
         cards[place]->showSolo(activePlace && *activePlace == place);
 }
 
+void MixerPanel::followLufs(LiveEngine::Clock::time_point now)
+{
+    const auto isOneInView = [this](const auto* card) { return card->hasRacer() && shelf.isInView(*card); };
+    const bool watch = std::any_of(cards.begin(), cards.end(), isOneInView);
+    context.engine.watchLufs(watch);
+    LufsOfPlaces workedOut;
+    workedOut.fill(lufsSilent);
+    if (watch && isMakingSound(context.engine, now))
+        workedOut = context.engine.lufsNow();
+    if (workedOut == shownLufs)
+        return;
+    shownLufs = workedOut;
+    for (int place = 0; place < cards.size(); ++place)
+        if (cards[place]->hasRacer())
+            cards[place]->showLufs(shownLufs[static_cast<size_t>(place)]);
+}
+
+void MixerPanel::toggleMaximizerCompare(int place)
+{
+    showSong();
+    const auto& song = context.editor.song();
+    const auto id = song.effectIdentities.value.at(static_cast<size_t>(place));
+    const auto* maximizer = std::get_if<Maximizer>(&effectIn(song, place));
+    const auto current = context.engine.maximizerCompare();
+    if (current && current->effect == id.tag())
+        context.engine.setMaximizerCompare(std::nullopt);
+    else if (maximizer != nullptr && maximizer->isOn)
+        context.engine.setMaximizerCompare(MaximizerCompare{id.tag()});
+    followMaximizerCompare();
+}
+
+void MixerPanel::followMaximizerCompare()
+{
+    const auto active = context.engine.maximizerCompare();
+    std::optional<int> activePlace;
+    if (active && !presets.isVisible()) {
+        const auto& song = context.editor.song();
+        const auto& ids = song.effectIdentities.value;
+        const auto found = std::ranges::find_if(ids, [&](Identity id) { return id.tag() == active->effect; });
+        if (found != ids.end()) {
+            const int place = static_cast<int>(found - ids.begin());
+            const auto* maximizer = std::get_if<Maximizer>(&effectIn(song, place));
+            if (maximizer != nullptr && maximizer->isOn && rackOf(place) == shelf.rack())
+                activePlace = place;
+        }
+    }
+    if (active && !activePlace)
+        context.engine.setMaximizerCompare(std::nullopt);
+    for (int place = 0; place < cards.size(); ++place)
+        cards[place]->showCompare(activePlace && *activePlace == place);
+}
+
 // The curve on the pedal of a filter and the one in its large view swing together. They rest with less movement.
 void MixerPanel::followCutoffs(LiveEngine::Clock::time_point now)
 {
@@ -1477,6 +1540,7 @@ void MixerPanel::showRack(Rack rack)
     board.showRack(rack);
     touch(openEffect.place());
     followEqSolo();
+    followMaximizerCompare();
 }
 
 /// A large view of another effect stays open.

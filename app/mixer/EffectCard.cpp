@@ -81,26 +81,27 @@ void EffectCard::RemoveButton::paintButton(juce::Graphics& g, bool isHovered, bo
         drawFocusOnPedal(g, getLocalBounds());
 }
 
-void EffectCard::SoloButton::standOn(std::shared_ptr<const PedalDesign> pedalToUse)
+void EffectCard::LiveButton::standOn(std::shared_ptr<const PedalDesign> pedalToUse,
+                                     const PedalDesign::Button* buttonToUse)
 {
     pedal = std::move(pedalToUse);
+    button = buttonToUse;
     repaint();
 }
 
-void EffectCard::SoloButton::paintButton(juce::Graphics& g, bool isHovered, bool isPressed)
+void EffectCard::LiveButton::paintButton(juce::Graphics& g, bool isHovered, bool isPressed)
 {
-    if (pedal == nullptr || !pedal->solo)
+    if (pedal == nullptr || button == nullptr)
         return TextButton::paintButton(g, isHovered, isPressed);
-    const auto& button = *pedal->solo;
     {
         const juce::Graphics::ScopedSaveState inField{g};
-        g.setOrigin(-button.field.getPosition());
+        g.setOrigin(-button->field.getPosition());
         const bool isOn = getToggleState();
         const auto& letters = pedal->lettersOfButton(isOn);
-        const auto inside = button.face.getSmallestIntegerContainer();
+        const auto inside = button->face.getSmallestIntegerContainer();
         if (isHovered)
             drawTouched(g, letters, inside, isPressed);
-        g.setFont(pedal->fontOfButtons(isOn));
+        g.setFont(pedal->fontOf(*button, isOn));
         g.addTransform(juce::AffineTransform::translation(0, isOn ? -pedal->litWordHigher : 0));
         drawOnPedal(g, letters, getButtonText(), inside, juce::Justification::centred);
     }
@@ -147,16 +148,24 @@ EffectCard::EffectCard(int place)
     solo.setTitle(getName() + " Solo");
     solo.setToggleable(true);
     solo.setTooltip("You hear only the band that is chosen, before its Gain. Never saved or exported.");
+    compare.onClick = [this] {
+        if (onCompare)
+            onCompare();
+    };
+    compare.setTitle(getName() + " Compare");
+    compare.setToggleable(true);
+    compare.setTooltip("Hear the dry sound at matched loudness to judge what Chick changes. Live only: never saved, "
+                       "undone, automated or exported.");
     edit.rightClick.action = [this] { return edit.isInNote() && onRightClickEdit(); };
     glass.setMouseClickGrabsKeyboardFocus(false);
     glass.setViewportIgnoreDragFlag(true);
     glass.setMouseCursor(juce::MouseCursor::PointingHandCursor);
     nameEdit();
-    for (auto* button : std::initializer_list<juce::TextButton*>{&edit, &solo, &takeOut}) {
+    for (auto* button : std::initializer_list<juce::TextButton*>{&edit, &solo, &compare, &takeOut}) {
         look::setSmallWords(*button);
         button->setMouseClickGrabsKeyboardFocus(false);
     }
-    for (auto* button : std::initializer_list<juce::Component*>{&on, &edit, &solo, &takeOut})
+    for (auto* button : std::initializer_list<juce::Component*>{&on, &edit, &solo, &compare, &takeOut})
         button->setViewportIgnoreDragFlag(true); // Only the empty parts of the card are for the shelf.
     plus.onClick = [this, place] {
         const auto isStillEmpty = [this] {
@@ -228,6 +237,8 @@ void EffectCard::show(const Effect& effect)
             repaint(pedal->neon->place);
         if (!pedal->light.isEmpty())
             repaint(pedal->light);
+        if (!pedal->readout.isEmpty())
+            repaint(pedal->readout);
     }
     pointsOfBands.show(effect);
     showOrTakeAway(pointsOfBands.picture(), hasFrog() && isSwitchedOn(effect)); // Else the screen is dark.
@@ -259,10 +270,14 @@ void EffectCard::changeKind()
     const bool hasHatch = pedal != nullptr && pedal->hatch;
     edit.standOn(hasHatch ? pedal : nullptr);
     const bool hasSolo = pedal != nullptr && pedal->solo.has_value();
-    solo.standOn(hasSolo ? pedal : nullptr);
+    solo.standOn(hasSolo ? pedal : nullptr, hasSolo ? &*pedal->solo : nullptr);
+    const bool hasCompare = pedal != nullptr && pedal->compare.has_value();
+    compare.standOn(hasCompare ? pedal : nullptr, hasCompare ? &*pedal->compare : nullptr);
+    sound.lufs = lufsSilent;
     glass.standOn(pedal);
     showOrTakeAway(edit, hasLargeView() && (hasHatch || pedal == nullptr));
     showOrTakeAway(solo, hasSolo);
+    showOrTakeAway(compare, hasCompare);
     showOrTakeAway(glass, hasLargeView() && pedal != nullptr);
     glass.setWantsKeyboardFocus(!hasHatch); // Or the keyboard and a screen reader would find the same thing twice.
     glass.setAccessible(!hasHatch);
@@ -359,6 +374,25 @@ void EffectCard::showHeldBack(float decibels)
 {
     if (!juce::exactlyEqual(std::exchange(sound.heldBack, decibels), decibels) && hasRacer() && pedal != nullptr)
         repaint(pedal->screen);
+}
+
+void EffectCard::showLufs(float lufs)
+{
+    const float seen = std::isfinite(lufs) && lufs >= static_cast<float>(lufsAbsoluteGate)
+                           ? std::round(lufs * 10.0f) / 10.0f
+                           : lufsSilent;
+    if (!juce::exactlyEqual(std::exchange(sound.lufs, seen), seen) && hasRacer() && pedal != nullptr &&
+        !pedal->readout.isEmpty())
+        repaint(pedal->readout);
+}
+
+void EffectCard::showCompare(bool isComparing)
+{
+    if (compare.getToggleState() == isComparing)
+        return;
+    compare.setToggleState(isComparing, juce::dontSendNotification);
+    if (pedal != nullptr && pedal->compare)
+        repaint(pedal->compare->field.expanded(8));
 }
 
 bool EffectCard::isFrozen() const
@@ -637,8 +671,12 @@ void EffectCard::paintPedal(juce::Graphics& g)
     pedal->paintName(g);
     if (pedal->paintFrog != nullptr)
         pedal->paintFrog(g, sound);
+    if (pedal->paintReadout != nullptr && g.clipRegionIntersects(pedal->readout))
+        pedal->paintReadout(g, shown, sound);
     if (pedal->solo && g.clipRegionIntersects(pedal->solo->field.expanded(8)))
         pedal->pictureOf(*pedal->solo, solo.getToggleState()).draw(g, pedal->solo->face.getPosition());
+    if (pedal->compare && g.clipRegionIntersects(pedal->compare->field.expanded(8)))
+        pedal->pictureOf(*pedal->compare, compare.getToggleState()).draw(g, pedal->compare->face.getPosition());
 }
 
 void EffectCard::resized()
@@ -653,6 +691,8 @@ void EffectCard::resized()
             edit.setBounds(pedal->hatch->field);
         if (pedal->solo)
             solo.setBounds(pedal->solo->field);
+        if (pedal->compare)
+            compare.setBounds(pedal->compare->field);
         for (auto* each : controls)
             each->setBounds(getLocalBounds());
         return;

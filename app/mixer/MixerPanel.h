@@ -142,7 +142,13 @@ private:
 
     void changeListenerCallback(juce::ChangeBroadcaster*) override;
     void heardControlsMoved() override;
-    void otherSongInView() override { motion.changeSongs(); }
+    void modeChanged() override { followMaximizerCompare(); }
+    void letGoOfKeys() override { followMaximizerCompare(); }
+    void otherSongInView() override
+    {
+        motion.changeSongs();
+        followMaximizerCompare();
+    }
     void showSong();
     void showEffects();
     void showOnShelf(mixer::EffectShelf::ChangedBy);
@@ -162,6 +168,9 @@ private:
     void showEqReactions();
     void toggleEqSolo(int place);
     void followEqSolo();
+    void followLufs(LiveEngine::Clock::time_point now);
+    void toggleMaximizerCompare(int place);
+    void followMaximizerCompare();
     void followCutoffs(LiveEngine::Clock::time_point now);
     void followBumpers(LiveEngine::Clock::time_point now);
     void showBumpers();
@@ -243,6 +252,11 @@ private:
     mixer::EchoesForTheEye echoes;
     bool wasPlaying = false; // At the last picture of the echoes.
     mixer::GaugeNeedles maximizerNeedles{mixer::racerDial};
+    LufsOfPlaces shownLufs = [] {
+        LufsOfPlaces silent;
+        silent.fill(lufsSilent);
+        return silent;
+    }();
     mixer::TonesOnShelf tones{context, shelf, cards};
     mixer::HeardEqReactions eqReactions;
     std::optional<Identity> soloedEq; // Live-only Solo, in Song::effectIdentities.
