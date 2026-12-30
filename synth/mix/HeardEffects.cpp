@@ -229,6 +229,17 @@ constexpr std::array<void (*)(HeardEffect&, HeardValue), effectControlCount> wri
     write<&HeardMaximizer::loudness, 2>,
     write<&HeardMaximizer::ceiling, 2>,
     write<&HeardMaximizer::release>,
+    write<&HeardStutter::isOn>,
+    write<&HeardStutter::length>,
+    write<&HeardStutter::every>,
+    write<&HeardStutter::chance>,
+    write<&HeardStutter::pitch>,
+    write<&HeardStutter::fade>,
+    write<&HeardStutter::slowDown>,
+    write<&HeardStutter::reverse>,
+    write<&HeardStutter::hold>,
+    write<&HeardStutter::chop>,
+    write<&HeardStutter::mix>,
 };
 static_assert(writers.back() != nullptr, "There is not one for each setting.");
 
@@ -446,6 +457,21 @@ HeardGate asHeard(const Gate& gate)
         .sidechain = gate.sidechain,
         .isOn = gate.isOn,
         .mix = valueOf(gate.mix)};
+}
+
+HeardStutter asHeard(const Stutter& s)
+{
+    return {.isOn = s.isOn,
+        .length = valueOf(s.length),
+        .every = valueOf(s.every),
+        .chance = valueOf(s.chance),
+        .pitch = valueOf(s.pitch),
+        .fade = valueOf(s.fade),
+        .slowDown = valueOf(s.slowDown),
+        .reverse = s.reverse,
+        .hold = s.hold,
+        .chop = s.chop,
+        .mix = valueOf(s.mix)};
 }
 
 HeardTremolo asHeard(const Tremolo& tremolo)

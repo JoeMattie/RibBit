@@ -41,6 +41,32 @@ struct Delay {
     friend bool operator==(const Delay&, const Delay&) = default;
 };
 
+/// Length and Every are positions in these lists. Zero steps switches automatic fills off.
+inline constexpr std::array stutterLengths{1.0 / 16, 0.125, 0.25, 1.0 / 3, 0.5, 2.0 / 3, 0.75, 1.0, 1.5, 2.0, 4.0};
+inline constexpr std::array stutterPeriods{0, 2, 4, 8, 16, 32, 64};
+using StutterLength = Bounded<struct StutterLengthTag, 0, 10>;
+using StutterEvery = Bounded<struct StutterEveryTag, 0, 6>;
+using StutterChance = Bounded<struct StutterChanceTag, 0, 100>;
+using StutterPitch = Bounded<struct StutterPitchTag, -12, 12>;
+using StutterFade = Bounded<struct StutterFadeTag, -100, 100>;
+using StutterSlow = Bounded<struct StutterSlowTag, 0, 100>;
+
+struct Stutter {
+    StutterLength length{4};
+    StutterEvery every{4};
+    StutterChance chance{100};
+    StutterPitch pitch{0};
+    StutterFade fade{0};
+    StutterSlow slowDown{0};
+    bool reverse = false;
+    bool hold = false; ///< Like Reverb::isFrozen, held by hand or by a note only.
+    bool chop = false;
+    bool isOn = true;
+    EffectMix mix{100};
+
+    friend bool operator==(const Stutter&, const Stutter&) = default;
+};
+
 struct NoEffect {
     static constexpr bool isOn = false;
 
@@ -49,7 +75,7 @@ struct NoEffect {
 
 /// What stands in one place, of the rack or of Master.
 using Effect = std::variant<NoEffect, Delay, Reverb, TrackFilter, Eq, Compressor, TubeDrive, Pumper, Gate, Tremolo, Amp,
-    Fuzz, Crusher, Distortion, Maximizer>;
+    Fuzz, Crusher, Distortion, Maximizer, Stutter>;
 using EffectPlaces = std::array<Effect, effectPlaceCount>;
 
 /// An effect that is off keeps its settings and what the tracks send to it. It takes nothing in, so it is heard like an

@@ -257,9 +257,25 @@ struct HeardTremolo {
     friend bool operator==(const HeardTremolo&, const HeardTremolo&) = default;
 };
 
+struct HeardStutter {
+    bool isOn = true;
+    HeardValue length;
+    HeardValue every;
+    HeardValue chance;
+    HeardValue pitch;
+    HeardValue fade;
+    HeardValue slowDown;
+    bool reverse = false;
+    bool hold = false;
+    bool chop = false;
+    HeardValue mix;
+
+    friend bool operator==(const HeardStutter&, const HeardStutter&) = default;
+};
+
 using HeardEffect = std::variant<NoEffect, HeardDelay, HeardReverb, HeardFilter, HeardEq, HeardCompressor,
     HeardTubeDrive, HeardPumper, HeardGate, HeardTremolo, HeardAmp, HeardFuzz, HeardCrusher, HeardDistortion,
-    HeardMaximizer>;
+    HeardMaximizer, HeardStutter>;
 
 /// Not for an effect that is off, and not for an empty place.
 inline bool isSwitchedOn(const HeardEffect& effect)
@@ -379,6 +395,7 @@ HeardCrusher asHeard(const Crusher& crusher);
 HeardDistortion asHeard(const Distortion& distortion);
 HeardMaximizer asHeard(const Maximizer& maximizer);
 HeardGate asHeard(const Gate& gate);
+HeardStutter asHeard(const Stutter& stutter);
 HeardTremolo asHeard(const Tremolo& tremolo);
 
 /// As the song has it, without any automation. Safe on the sound thread.

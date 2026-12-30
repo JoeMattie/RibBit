@@ -264,6 +264,8 @@ TEST_CASE("a song whose notes change sends or effects gets the number of that, s
             wanted = maximizerVersion;
         if (control.setting == "mix" && control.kind != "compressor")
             wanted = effectMixVersion;
+        if (control.kind == "stutter")
+            wanted = stutterVersion;
         CHECK(numberOf(name, control.stored(control.highest)) == wanted);
         name.replace(name.find('8'), 1, "4");
         CHECK(numberOf("master." + name, control.stored(control.highest))

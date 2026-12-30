@@ -2141,7 +2141,7 @@ TEST_CASE("fuzz Octave and Starve are omitted at 0%, bump formatVersion to 31 wh
 TEST_CASE("pumper custom curve is omitted when off, bumps formatVersion to 32 when set, and repairs cleanly")
 {
     CHECK(pumperCurveVersion == 32);
-    CHECK(songFile.version == pumperCurveVersion);
+    CHECK(songFile.version >= pumperCurveVersion);
 
     // Without a custom curve, existing Pumper songs remain 100% byte-identical at pumperVersion (20).
     const OpenedSong baseline = opened(test::songWithPumper());
@@ -2194,4 +2194,25 @@ TEST_CASE("pumper custom curve is omitted when off, bumps formatVersion to 32 wh
     const OpenedSong tooFew = opened(onePoint);
     CHECK_FALSE(std::get<Pumper>(tooFew.song.effects[7]).customCurve.has_value());
     CHECK(tooFew.report.repairs.kept() == Lines{"FX 8: custom_curve"});
+}
+
+TEST_CASE("stutter automation alone needs v33 and preserves the Hold note")
+{
+    Song song = opened(test::sampleSong()).song;
+    song.patterns[0].automation[{0, 1}].changes = {{"effect.1.stutter.hold", "on"}};
+    const auto text = textOfSong(song);
+    CHECK(has(text, numbered(33) + ","));
+    CHECK(opened(text).song == song);
+}
+
+TEST_CASE("stutter settings round trip on every rack in v33")
+{
+    Song song = opened(test::sampleSong()).song;
+    const Stutter fill{.length = StutterLength{10}, .every = StutterEvery{6}, .chance = StutterChance{43},
+        .pitch = StutterPitch{-8}, .fade = StutterFade{-50}, .slowDown = StutterSlow{60}, .reverse = true,
+        .chop = true, .isOn = false, .mix = EffectMix{72}};
+    song.effects[7] = song.trackGroups[3].effects[0] = song.masterEffects[1] = fill;
+    const auto text = textOfSong(song);
+    CHECK(has(text, numbered(33) + ","));
+    CHECK(opened(text).song == song);
 }

@@ -195,6 +195,8 @@ int versionOfKind(const Effect& effect)
         return crusherVersion;
     if (std::holds_alternative<Distortion>(effect))
         return distortionVersion;
+    if (std::holds_alternative<Stutter>(effect))
+        return stutterVersion;
     if (std::holds_alternative<Maximizer>(effect))
         return maximizerVersion;
     return effectsVersion;
@@ -252,6 +254,7 @@ private:
     void writeEffect(const Eq& eq);
     void writeEffect(const TubeDrive& drive);
     void writeEffect(const Pumper& pumper);
+    void writeEffect(const Stutter& stutter);
     void writeEffect(const Gate& gate);
     void writeEffect(const Tremolo& tremolo);
     void writeEffect(const Amp& amp);
@@ -664,6 +667,23 @@ void FileWriter::writeEffect(const Pumper& pumper)
         json.endList();
     }
     writeMix(pumper.mix);
+    json.endObject();
+}
+
+void FileWriter::writeEffect(const Stutter& s)
+{
+    writeKind("stutter", s.isOn);
+    json.name("settings");
+    json.beginObject();
+    whole("length", s.length.value());
+    whole("every", s.every.value());
+    whole("chance", s.chance.value());
+    whole("pitch", s.pitch.value());
+    whole("fade", s.fade.value());
+    whole("slow_down", s.slowDown.value());
+    flag("reverse", s.reverse);
+    flag("chop", s.chop);
+    writeMix(s.mix);
     json.endObject();
 }
 
