@@ -3,6 +3,7 @@
 #include "core/support/Bounded.h"
 
 #include <array>
+#include <optional>
 
 namespace iconsequence {
 
@@ -17,6 +18,12 @@ using EqQ = Bounded<struct EqQTag, 3, 100>;
 
 /// In percent. It makes the hill at the edge of a shelf larger and the valley smaller, or below 0 the other way round.
 using EqShift = Bounded<struct EqShiftTag, -100, 100>;
+
+/// In decibels. At 0, a sound on a track reaches fullLevel.
+using EqThreshold = Bounded<struct EqThresholdTag, -60, 0>;
+
+/// One notch below the lowest Threshold, used by automation and controls to mean Off.
+inline constexpr int eqThresholdOff = EqThreshold::lowest - 1;
 
 /// One part of what an EQ does.
 struct EqBand {
@@ -34,12 +41,21 @@ struct EqBand {
     /// sides.
     enum class Slope { of12, of24, of36, of48 };
 
+    /// Which part of the stereo sound this band changes.
+    enum class Part {
+        stereo, ///< Both sides together, as before.
+        middle, ///< What both sides share.
+        sides   ///< What makes the sound wide.
+    };
+
     Type type = Type::bell;
     EqFrequency frequency{1000};
     EqGain gain{0};
     EqQ q{10};
     Slope slope = Slope::of12;
     EqShift shift{0};
+    Part part = Part::stereo;
+    std::optional<EqThreshold> threshold{}; ///< Empty when off: the band always stands at its Gain.
 
     friend bool operator==(const EqBand&, const EqBand&) = default;
 };
@@ -49,6 +65,12 @@ constexpr bool hasGain(EqBand::Type type)
 {
     using Type = EqBand::Type;
     return type == Type::bell || type == Type::lowShelf || type == Type::highShelf;
+}
+
+/// Whether the threshold of a band counts. Only the types with a Gain have one.
+constexpr bool hasThreshold(EqBand::Type type)
+{
+    return hasGain(type);
 }
 
 /// Whether the slope of a band counts. Only a pass has one.

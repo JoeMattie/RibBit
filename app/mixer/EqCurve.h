@@ -1,6 +1,7 @@
 #pragma once
 
 #include "EqPoints.h"
+#include "synth/mix/WatchedPlaces.h"
 
 namespace iconsequence::mixer {
 
@@ -11,6 +12,7 @@ public:
     EqCurve();
 
     void showTones(const HeardTones::Levels&); // Behind the curve.
+    void showReaction(const EqBandReactions&); // How far reacting bands are toward their Gain.
     void setSampleRate(double); // Of the sound device, because very high bands sound a little different with each.
 
     // Where a tone that gets louder by so much lies in the picture.
@@ -34,7 +36,9 @@ private:
     void paintPoint(juce::Graphics&, int band) const;
 
     double sampleRate = 48000;
-    std::vector<Gains> columns; // From the left to the right end of the plot.
+    EqBandReactions reactions{};
+    std::vector<Gains> columns;       // From the left to the right end of the plot (live).
+    std::vector<Gains> targetColumns; // Non-empty while any band has a Threshold.
     HeardTones::Levels tones = HeardTones{}.levels();
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(EqCurve)

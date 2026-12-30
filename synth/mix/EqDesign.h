@@ -48,6 +48,12 @@ std::size_t filterCountOf(EqBand::Type type, EqBand::Slope slope);
 
 EqFilters designEqBand(const EqShape& shape, double sampleRate);
 
+/// How many filters Solo uses for such a band.
+std::size_t soloFilterCountOf(EqBand::Type type, EqBand::Slope slope);
+
+/// The filters that leave only the part of the sound this band touches, before its Gain.
+EqFilters designEqSolo(const EqShape& shape, double sampleRate);
+
 /// The same for an effect that needs a single filter. Not for a Band pass, which is two of them.
 EqCoefficients designFilter(EqBand::Type type, double hertz, double decibels, double q, double sampleRate);
 

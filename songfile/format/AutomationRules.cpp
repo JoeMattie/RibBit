@@ -37,9 +37,10 @@ const SettingRule* ruleOfEffect(const ControlName& name)
                                 .highest = std::get<double>(control.stored(control.highest)), .isStepLength = true});
             else
                 made.push_back({.id = std::string(control.setting),
-                                .lowest = static_cast<double>(control.lowest) / control.partsInOne,
+                                .lowest = static_cast<double>(control.canBeOff ? control.lowest + 1 : control.lowest)
+                                          / control.partsInOne,
                                 .highest = static_cast<double>(control.highest) / control.partsInOne, .whole = true,
-                                .partsInOne = control.partsInOne,
+                                .partsInOne = control.partsInOne, .canBeOff = control.canBeOff,
                                 .choices = {control.words.begin(), control.words.end()}});
         return made;
     }();

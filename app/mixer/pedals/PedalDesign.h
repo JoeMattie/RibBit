@@ -7,6 +7,7 @@
 #include "../HeardTones.h"
 #include "../../grid/RaisedKey.h"
 #include "core/model/Effects.h"
+#include "synth/mix/WatchedPlaces.h"
 
 namespace iconsequence::mixer {
 
@@ -42,6 +43,7 @@ struct SoundNow {
     bool isHeard = false;              // Whether anything has come out of it in the last moment.
     std::optional<Cutoff> cutoff = {}; // Where that of a filter is while it swings. Empty while it stands still.
     bool hasOpenMouth = false;         // The frog of an EQ.
+    EqBandReactions eqReactions = {};  // How far each band of an EQ reacts to its Threshold, 0 to 1.
     std::optional<EchoLights> echoes = {}; // Of a delay. Empty at rest, when all of them shine.
     grid::Pixels pixels = {};          // How the pedal lies on those of the monitor.
 };
@@ -134,6 +136,7 @@ struct PedalDesign {
     bool hasTitleInMiddle = false;    // Of both its places together. Without it, the title begins at the left.
     std::vector<Slider> sliders = {}; // One for each row of settings in effectKinds().
     std::vector<Button> buttons = {}; // One for each button there.
+    std::optional<Button> solo = {};  // Live-only Solo key of an EQ.
     std::function<std::unique_ptr<PedalParts>()> makeParts = {}; // What a pedal has instead of sliders.
 
     // What shows the settings, such as a small screen. It draws only in here.

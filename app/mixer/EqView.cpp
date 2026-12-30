@@ -22,6 +22,7 @@ void EqView::close()
     tones.close();
     forgetInput();
     curve.showTones(tones.levels());
+    curve.showReaction({});
 }
 
 void EqView::moveWithSound()

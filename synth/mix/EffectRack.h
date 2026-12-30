@@ -143,7 +143,7 @@ public:
         /// `zeroDecibels` is the level that a person sees as 0 dB. For tracks, it is fullLevel.
         Passage(double sampleRate, float zeroDecibels)
             : filter(sampleRate, zeroDecibels)
-            , eq(sampleRate)
+            , eq(sampleRate, zeroDecibels)
             , compressor(sampleRate, zeroDecibels)
             , tubeDrive(sampleRate, zeroDecibels)
             , pumper(sampleRate)
@@ -169,7 +169,8 @@ public:
             Opening* shownDoors = nullptr,
             float* loudestOfAmp = nullptr,
             WatchedRound* shownRound = nullptr,
-            const Sidechains& sidechains = {});
+            const Sidechains& sidechains = {},
+            EqReaction* shownEq = nullptr);
         void turnDown(float gain, const std::array<float, rowCount>& groupGains = {1, 1, 1, 1});
         /// Nothing of what has gone through rings on. A compressor goes on squashing as it does.
         void forgetSound();
@@ -191,8 +192,8 @@ public:
         }
         bool isAtRest() const
         {
-            return isSilent() && filter.isAtRest() && compressor.isAtRest() && pumper.isAtRest() && gate.isAtRest()
-                && tremolo.isAtRest();
+            return isSilent() && filter.isAtRest() && eq.isAtRest() && compressor.isAtRest() && pumper.isAtRest()
+                && gate.isAtRest() && tremolo.isAtRest();
         }
 
         FilterEffect filter;

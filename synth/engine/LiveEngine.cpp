@@ -58,6 +58,18 @@ std::optional<OscillatorSolo> unpackSolo(std::uint64_t packed)
     return OscillatorSolo{static_cast<std::uint32_t>(packed >> 32), static_cast<std::size_t>(packed & 0xffffffff)};
 }
 
+std::uint64_t packEqSolo(const std::optional<EqBandSolo>& solo)
+{
+    return solo ? static_cast<std::uint64_t>(solo->effect) << 32 | solo->band : 0;
+}
+
+std::optional<EqBandSolo> unpackEqSolo(std::uint64_t packed)
+{
+    if (packed == 0)
+        return std::nullopt;
+    return EqBandSolo{static_cast<std::uint32_t>(packed >> 32), static_cast<std::size_t>(packed & 0xffffffff)};
+}
+
 constexpr std::size_t mostCrossingsKept = 512;
 constexpr int framesAtOnce = 512;         // Of two songs that are added together.
 constexpr double secondsUntilSleep = 0.1; // Longer than any fader is on its way.
@@ -93,6 +105,7 @@ void LiveEngine::OpenSong::prepare(double sampleRate)
     sendsOnScreen.prepare(sampleRate);
     next->showSendsTo(sendsOnScreen);
     next->showRoundsTo(roundsOnScreen);
+    next->showEqsTo(eqsOnScreen);
     next->showHeardOn(&heard);
     player = std::move(next);
     untilOther.emplace(sampleRate, Mixer::mostDelayFrames(sampleRate));
@@ -142,9 +155,11 @@ void LiveEngine::OpenSong::takePress(OpenSong* other) noexcept
         take(std::get<StopPlaying>(command), other);
 }
 
-void LiveEngine::OpenSong::followScreen(const std::optional<OscillatorSolo>& solo) noexcept
+void LiveEngine::OpenSong::followScreen(
+    const std::optional<OscillatorSolo>& solo, const std::optional<EqBandSolo>& eqSolo) noexcept
 {
     player->setSolo(solo);
+    player->setEqSolo(eqSolo);
     if (std::exchange(heardSong, playable->identity()) != playable->identity())
         framesAtRest = 0;
 }
@@ -297,6 +312,7 @@ void LiveEngine::changeSongs()
     const bool areCutoffsWatched = inView->cutoffsOnScreen.areWatched();
     const bool areDelaysWatched = inView->delaysOnScreen.areWatched();
     const bool areRoundsWatched = inView->roundsOnScreen.areWatched();
+    const bool areEqsWatched = inView->eqsOnScreen.areWatched();
     inView->compressorOnScreen.watch(std::nullopt);
     inView->sendsOnScreen.watch(std::nullopt);
     inView->compressorsOnScreen.watch(false);
@@ -306,6 +322,7 @@ void LiveEngine::changeSongs()
     inView->cutoffsOnScreen.watch(false);
     inView->delaysOnScreen.watch(false);
     inView->roundsOnScreen.watch(false);
+    inView->eqsOnScreen.watch(false);
     OpenSong* const before = std::exchange(inView, inBackground());
     before->soundsOnScreen.handOverTo(inView->soundsOnScreen);
     inView->compressorOnScreen.watch(placeOfCompressor);
@@ -317,6 +334,7 @@ void LiveEngine::changeSongs()
     inView->cutoffsOnScreen.watch(areCutoffsWatched);
     inView->delaysOnScreen.watch(areDelaysWatched);
     inView->roundsOnScreen.watch(areRoundsWatched);
+    inView->eqsOnScreen.watch(areEqsWatched);
     // What was refused and how loud it was while nobody looked says nothing.
     inView->jumpWasRefused.store(false, std::memory_order_relaxed);
     for (std::atomic<float>& level : inView->trackLevels)
@@ -391,9 +409,10 @@ void LiveEngine::takeCommands(const Songs& songs) noexcept
         songs[next]->takePress(songs[1 - next]);
     }
     const auto solo = unpackSolo(packedSolo.load(std::memory_order_acquire));
+    const auto eqSolo = unpackEqSolo(packedEqSolo.load(std::memory_order_acquire));
     for (OpenSong* song : songs)
         if (song)
-            song->followScreen(solo);
+            song->followScreen(solo, eqSolo);
 }
 
 /// Replaces what is in `out`.
@@ -632,6 +651,20 @@ void LiveEngine::setSolo(const std::optional<OscillatorSolo>& solo)
     if (!isOther)
         return;
     ahead.setSolo(solo);
+    if (!kept)
+        return;
+    for (OpenSong* song : {&first, second.get()})
+        if (song && song->onScreen)
+            send(*song, false);
+}
+
+void LiveEngine::setEqSolo(const std::optional<EqBandSolo>& solo)
+{
+    const std::uint64_t next = packEqSolo(solo);
+    const bool isOther = packedEqSolo.exchange(next, std::memory_order_acq_rel) != next;
+    if (!isOther)
+        return;
+    ahead.setEqSolo(solo);
     if (!kept)
         return;
     for (OpenSong* song : {&first, second.get()})

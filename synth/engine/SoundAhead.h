@@ -5,6 +5,7 @@
 #include "synth/engine/ColumnShelf.h"
 #include "synth/engine/KeptSound.h"
 #include "synth/engine/PlayableSong.h"
+#include "synth/mix/HeardEffects.h"
 #include "synth/voices/OscillatorSolo.h"
 
 #include <array>
@@ -29,6 +30,7 @@ public:
     void setSong(int song, std::shared_ptr<const Song> newest, std::uint64_t sound);
     void setOptions(int song, const PlayOptions& options);
     void setSolo(const std::optional<OscillatorSolo>& solo);
+    void setEqSolo(const std::optional<EqBandSolo>& solo);
     /// There is something to do from now on. What is worked out has this speed until end().
     void begin(bool isAtHalfSpeed);
     void end();
@@ -56,6 +58,7 @@ private:
         std::shared_ptr<const Song> song;
         PlayOptions options;
         std::optional<OscillatorSolo> solo;
+        std::optional<EqBandSolo> eqSolo;
         double sampleRate;
         bool isAtHalfSpeed;
         Part part;
@@ -71,6 +74,7 @@ private:
     mutable std::mutex shared; ///< For all up to `changes`.
     std::array<PlayedSong, 2> songs;
     std::optional<OscillatorSolo> onlyOscillator;
+    std::optional<EqBandSolo> onlyEqBand;
     double rate = 48000;
     bool isOn = false;
     bool hasHalfSpeed = false;

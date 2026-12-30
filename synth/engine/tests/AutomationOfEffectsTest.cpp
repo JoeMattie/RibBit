@@ -30,6 +30,7 @@ TEST_CASE("every setting of the effects and how much goes through them is change
     song.effects[1] = Gate{};
     song.effects[6] = TubeDrive{.tone = TubeDriveTone{90}, .volume = TubeDriveVolume{6}};
     song.effects[7] = TrackFilter{.wobble = Wobble{50}, .follow = Follow{40}};
+    song.instruments[0].controls["pan"] = 40.0; // Stereo, so Middle and Sides of an EQ are heard too.
     song.instruments[2].controls["decay"] = 300.0; // So the gate opens and shuts for every note of track 6.
     song.instruments[2].controls["sustain"] = 0.0;
     song.tracks[0].sends[0] = Volume{60};
@@ -86,6 +87,7 @@ TEST_CASE("every setting of the effects of Master changes on the first sample of
         for (Instrument& instrument : song.instruments) { // So a gate opens and shuts for every note.
             instrument.controls["decay"] = 300.0;
             instrument.controls["sustain"] = 0.0;
+            instrument.controls["pan"] = 40.0; // Stereo, so Middle and Sides of an EQ are heard too.
         }
         song.masterEffects[place] = effects[number];
         song.effects[place] = effects[number]; // Nothing goes through it, so a change of this one is not heard.

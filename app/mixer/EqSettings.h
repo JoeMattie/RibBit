@@ -6,7 +6,7 @@ namespace iconsequence::mixer {
 
 // What a person can set about one band of an EQ.
 struct EqBandSettings {
-    EffectSetting type, frequency, gain, q, slope, shift;
+    EffectSetting type, frequency, gain, q, slope, shift, threshold;
 };
 
 const std::array<EqBandSettings, Eq::bandCount>& eqBandSettings();

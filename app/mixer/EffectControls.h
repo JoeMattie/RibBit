@@ -57,8 +57,9 @@ private:
     void add(const EffectSetting&, const juce::String& title, size_t placeOnPedal);
     void addChoiceOfBand();
     void addOnlyModel();
-    void add(const EffectButton&);
+    void add(const EffectButton&, const juce::String& title, size_t placeOnPedal);
     void handOverKeyboard(const EffectRow&, int firstBox);
+    void handOverButtonKeyboard(const EffectRow&, int firstButton);
     void light(int button, bool isOn);
     void paintButtons(juce::Graphics&) const;
     bool isHere() const { return shown.index() == kind.usual.index(); }

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/model/Eq.h"
 #include "core/model/Racks.h"
 #include "synth/mix/StereoBlock.h"
 
@@ -97,6 +98,31 @@ private:
     WatchedPlaces left;
     WatchedPlaces right;
     WatchedPlaces heldBack;
+};
+
+/// How far each band of an EQ reacts to its Threshold, from 0 (resting at 0 dB) to 1 (at full Gain).
+using EqBandReactions = std::array<float, Eq::bandCount>;
+
+struct EqReaction {
+    EqBandReactions most{}; ///< While a block went through.
+    EqBandReactions last{}; ///< At its end.
+};
+
+/// The same for each place, as they count in Racks.h.
+using EqReactionsOfPlaces = std::array<EqBandReactions, allEffectPlaceCount>;
+
+/// The same as WatchedPlaces, with one reaction for each band of an EQ.
+class WatchedEqs {
+public:
+    void watch(bool areOnScreen);
+    bool areWatched() const { return bands.front().areWatched(); }
+    EqReactionsOfPlaces take();
+
+    void show(std::size_t place, const EqReaction& reaction);
+    void clear();
+
+private:
+    std::array<WatchedPlaces, Eq::bandCount> bands;
 };
 
 } // namespace iconsequence

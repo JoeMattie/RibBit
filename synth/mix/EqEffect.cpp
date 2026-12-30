@@ -1,4 +1,5 @@
 #include "synth/mix/EqEffect.h"
+#include "synth/mix/Headroom.h"
 
 #include <algorithm>
 #include <cmath>
@@ -43,17 +44,31 @@ void show(SoundToScreen screen, std::span<const Frame> sound, std::span<const Fr
 } // namespace
 
 EqEffect::EqEffect(double sampleRate)
+    : EqEffect(sampleRate, fullLevel)
+{
+}
+
+EqEffect::EqEffect(double sampleRate, float levelOfZero)
     : moveFrames(static_cast<int>(moveSeconds * sampleRate))
-    , bands{EqBandFilter(0, sampleRate), EqBandFilter(1, sampleRate), EqBandFilter(2, sampleRate),
-          EqBandFilter(3, sampleRate), EqBandFilter(4, sampleRate)}
+    , bands{EqBandFilter(0, sampleRate, levelOfZero), EqBandFilter(1, sampleRate, levelOfZero),
+          EqBandFilter(2, sampleRate, levelOfZero), EqBandFilter(3, sampleRate, levelOfZero),
+          EqBandFilter(4, sampleRate, levelOfZero)}
+    , solo(sampleRate)
 {
 }
 
 void EqEffect::follow(const HeardEq& eq, const Amounts& amounts)
 {
     const bool isUnheard = !isInUse(); // So nobody can hear a jump.
-    for (std::size_t number = 0; number < bands.size(); ++number)
+    for (std::size_t number = 0; number < bands.size(); ++number) {
+        if (isUnheard)
+            bands[number].startAfresh();
         bands[number].follow(eq.bands[number], isUnheard);
+    }
+    const std::optional<HeardEqBand> soloed = eq.soloBand && *eq.soloBand < eq.bands.size()
+        ? std::optional(eq.bands[*eq.soloBand])
+        : std::nullopt;
+    solo.follow(soloed, isUnheard);
     moveTo(amounts);
     isIn = true;
 }
@@ -68,6 +83,7 @@ void EqEffect::arrive()
 {
     for (EqBandFilter& band : bands)
         band.arrive();
+    solo.arrive();
     for (SmoothGain& amount : amountOf)
         amount.arrive();
 }
@@ -88,15 +104,20 @@ void EqEffect::moveTo(const Amounts& amounts)
 
 void EqEffect::beginSteps()
 {
-    if (frameInStep != 0)
+    if (frameInStep != 0) {
         for (EqBandFilter& band : bands)
             band.cutStep(frameInStep);
+        solo.cutStep(frameInStep);
+    }
     frameInStep = 0;
 }
 
-void EqEffect::letThrough(const TrackBlocks& tracks, SoundToScreen screen)
+void EqEffect::letThrough(const TrackBlocks& tracks, SoundToScreen screen, EqReaction* shown)
 {
     const std::size_t frames = tracks.front().left.size();
+    if (shown != nullptr)
+        for (std::size_t number = 0; number < bands.size(); ++number)
+            shown->most[number] = shown->last[number] = bands[number].reactionNow();
     if (!isInUse()) { // That stays so until follow() changes it, and an EQ that nobody uses must cost nothing.
         frameInStep = (frameInStep + frames) % framesInStep;
         return;
@@ -106,12 +127,17 @@ void EqEffect::letThrough(const TrackBlocks& tracks, SoundToScreen screen)
             beginStep();
         const std::size_t count = std::min(framesInStep - frameInStep, frames - done);
         if (laneCount() == FewLanes{}.size())
-            letThrough<FewLanes>(tracks, done, count, screen);
+            letThrough<FewLanes>(tracks, done, count, screen, shown);
         else
-            letThrough<Lanes>(tracks, done, count, screen);
+            letThrough<Lanes>(tracks, done, count, screen, shown);
         done += count;
         frameInStep = (frameInStep + count) % framesInStep;
     }
+    if (shown != nullptr)
+        for (std::size_t number = 0; number < bands.size(); ++number) {
+            shown->last[number] = bands[number].reactionNow();
+            shown->most[number] = std::max(shown->most[number], shown->last[number]);
+        }
 }
 
 void EqEffect::beginStep()
@@ -127,6 +153,7 @@ void EqEffect::beginStep()
         bands[number].beginStep(usedLanes, loudestIn, liftAfter, lanes);
         liftAfter *= bands[number].mostLift();
     }
+    solo.beginStep(usedLanes, loudestIn, lanes);
     loudestIn.fill(0);
 }
 
@@ -134,7 +161,7 @@ void EqEffect::beginStep()
 /// at once. The one sound of Master or of four tracks is the first track, and with FewLanes nothing works on the others.
 template <typename Frame>
 void EqEffect::letThrough(
-    const TrackBlocks& tracks, std::size_t start, std::size_t frames, SoundToScreen screen)
+    const TrackBlocks& tracks, std::size_t start, std::size_t frames, SoundToScreen screen, EqReaction* shown)
 {
     if (!isInUse())
         return;
@@ -160,10 +187,23 @@ void EqEffect::letThrough(
     for (std::size_t frame = 0; frame < frames; ++frame)
         for (std::size_t lane = 0; lane < lanes; ++lane)
             loudestIn[lane] = std::max(loudestIn[lane], std::abs(dry[frame][lane]));
+    std::array<EqBandFilter::StereoFrame, framesInStep> incoming{};
+    const bool anyListens = std::ranges::any_of(bands, &EqBandFilter::listens);
+    if (anyListens)
+        for (std::size_t frame = 0; frame < frames; ++frame)
+            for (std::size_t lane = 0; lane < lanes; lane += 2) {
+                incoming[frame][0] += shares[frame][lane] * dry[frame][lane];
+                incoming[frame][1] += shares[frame][lane + 1] * dry[frame][lane + 1];
+            }
+    const auto heard = anyListens ? std::span<const EqBandFilter::StereoFrame>(incoming).first(frames)
+                                  : std::span<const EqBandFilter::StereoFrame>{};
     std::array<Frame, framesInStep> wet = dry;
-    for (EqBandFilter& band : bands)
-        if (band.isAtWork())
-            band.letThrough(std::span(wet).first(frames), frameInStep);
+    for (std::size_t number = 0; number < bands.size(); ++number)
+        if (bands[number].isAtWork())
+            bands[number].letThrough(
+                std::span(wet).first(frames), frameInStep, heard, shown != nullptr ? &shown->most[number] : nullptr);
+    if (solo.isAtWork())
+        solo.letThrough<Frame>(std::span<const Frame>(dry).first(frames), std::span(wet).first(frames), frameInStep);
     if (screen.isWatched())
         show<Frame>(screen, std::span(wet).first(frames), std::span(shares).first(frames));
     for (std::size_t frame = 0; frame < frames; ++frame)
@@ -179,9 +219,9 @@ void EqEffect::letThrough(
 
 bool EqEffect::wouldChangeNothing(const TrackBlocks& tracks, std::size_t start, std::size_t frames) const
 {
-    if (std::ranges::none_of(bands, &EqBandFilter::isAtWork))
+    if (std::ranges::none_of(bands, &EqBandFilter::isAtWork) && !solo.isAtWork())
         return true;
-    if (!isSilent())
+    if (!isAtRest())
         return false;
     for (std::size_t track = 0; track < tracks.size(); ++track)
         if (isUsed[track]
@@ -206,13 +246,30 @@ bool EqEffect::isInUse() const
 
 void EqEffect::turnDown(const std::array<float, trackCount>& gains)
 {
+    turnDown(gains, std::ranges::max(gains));
+}
+
+void EqEffect::turnDown(const std::array<float, trackCount>& gains, float overallGain)
+{
     for (EqBandFilter& band : bands)
-        band.turnDown(gains);
+        band.turnDown(gains, overallGain);
+    solo.turnDown(gains);
+}
+
+void EqEffect::startAfresh()
+{
+    for (EqBandFilter& band : bands)
+        band.startAfresh();
 }
 
 bool EqEffect::isSilent() const
 {
-    return !isInUse() || std::ranges::all_of(bands, &EqBandFilter::isSilent); // Unused bands remember nothing.
+    return !isInUse() || (std::ranges::all_of(bands, &EqBandFilter::isSilent) && solo.isSilent());
+}
+
+bool EqEffect::isAtRest() const
+{
+    return !isInUse() || (std::ranges::all_of(bands, &EqBandFilter::isAtRest) && solo.isAtRest());
 }
 
 } // namespace iconsequence

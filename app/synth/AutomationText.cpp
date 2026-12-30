@@ -71,14 +71,16 @@ struct SettingInRack {
     {
         if (slider != nullptr)
             return slider->name;
-        return control.setting == "on"          ? ""
-               : control.setting == "gap_sync"  ? "Gap sync"
-               : control.setting == "sync"      ? "Speed sync"
-               : control.setting == "ping_pong" ? "Ping-pong"
-               : control.setting == "freeze"    ? "Freeze"
-               : control.setting == "slope"     ? "24 dB"
-               : control.setting == "shape"     ? "Shape"
-                                                : "Type";
+        return control.setting == "on"                  ? ""
+               : control.setting == "gap_sync"          ? "Gap sync"
+               : control.setting == "sync"              ? "Speed sync"
+               : control.setting == "ping_pong"         ? "Ping-pong"
+               : control.setting == "freeze"            ? "Freeze"
+               : control.setting == "slope"             ? "24 dB"
+               : control.setting == "shape"             ? "Shape"
+               : control.setting.ends_with(".part")     ? "Part"
+               : control.setting.ends_with(".threshold") ? "Threshold"
+                                                        : "Type";
     }
 
     // Empty for something that only a newer version has.
@@ -90,9 +92,9 @@ struct SettingInRack {
         if (slider == nullptr && control.setting == "slope") // A key with 24 dB on it.
             return *value == static_cast<int>(TrackFilter::Slope::of24) ? "On" : "Off";
         if (slider == nullptr) {
-            const auto* word = std::get_if<std::string>(&stored);
-            return word ? std::optional(toText(*word).substring(0, 1).toUpperCase() + toText(*word).substring(1))
-                        : std::nullopt;
+            if (const auto* word = std::get_if<std::string>(&stored))
+                return toText(*word).substring(0, 1).toUpperCase() + toText(*word).substring(1);
+            return std::nullopt;
         }
         Effect effect = kind.usual;
         control.write(effect, *value);
@@ -328,10 +330,10 @@ std::optional<ControlName> typeOfBandWith(const ControlName& name)
 // A Pass has no Gain, only a Pass has a Slope, only a Shelf has a Shift, and a band that is Off has nothing. What a
 // note makes of a band still holds when a later one changes the setting, but which notes play before that one depends
 // on where a person starts. So any note of the song that makes such a type counts here.
-bool canDoNothing(const ControlName& name, const mixer::EffectSetting& slider, const Effect& effect,
+bool canDoNothing(const ControlName& name, bool (*counts)(const Effect&), const Effect& effect,
                   const ControlChanges& ofThisNote, const Song& song)
 {
-    if (!slider.counts(effect))
+    if (!counts(effect))
         return true;
     const auto type = typeOfBandWith(name);
     if (!type || ofThisNote.contains(type->text()))
@@ -346,7 +348,7 @@ bool canDoNothing(const ControlName& name, const mixer::EffectSetting& slider, c
                 return false;
             auto after = effect;
             control.write(after, *number);
-            return !slider.counts(after);
+            return !counts(after);
         });
     };
     if (std::ranges::any_of(song.patterns, [&](const Pattern& pattern) { return endsIt(pattern, *type); }))
@@ -376,18 +378,26 @@ juce::String whyItDoesNothing(const std::optional<ControlName>& name, const AllE
     if (!inRack->control.valueIn(effect))
         return juce::String{"no "} + inRack->kind.name + " in " + placeText(*name) + " now";
     const auto* slider = inRack->slider;
-    if (slider == nullptr)
-        return {};
+    if (slider == nullptr) {
+        if (!name->setting.ends_with(".part"))
+            return {};
+        auto frequency = *name;
+        frequency.setting.replace(frequency.setting.rfind('.') + 1, std::string::npos, "frequency");
+        const auto band = settingInRack(frequency);
+        return band && band->slider != nullptr && canDoNothing(*name, band->slider->counts, effect, changes, song)
+                   ? "not while Type is Off"
+                   : juce::String{};
+    }
     if (const auto synced = isSynced(effect); synced && !slider->isShown(effect))
         return *synced ? "only with Sync off" : "only with Sync on";
-    if (!canDoNothing(*name, *slider, effect, changes, song))
+    if (!canDoNothing(*name, slider->counts, effect, changes, song))
         return {};
     if (name->kind == "crusher")
         return name->setting == "jitter" ? "only below 48 kHz" : "not at 16 bits and 48 kHz";
-    return name->setting.ends_with(".gain")    ? "only with Shelf or Bell"
-           : name->setting.ends_with(".slope") ? "only with a Pass"
-           : name->setting.ends_with(".shift") ? "only with a Shelf"
-                                               : "not while Type is Off";
+    return name->setting.ends_with(".gain") || name->setting.ends_with(".threshold") ? "only with Shelf or Bell"
+           : name->setting.ends_with(".slope")                                       ? "only with a Pass"
+           : name->setting.ends_with(".shift")                                       ? "only with a Shelf"
+                                                                                     : "not while Type is Off";
 }
 
 } // namespace

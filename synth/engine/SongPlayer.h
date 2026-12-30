@@ -172,6 +172,9 @@ public:
     /// Only this oscillator of its sound is heard from the next render() on, or all of them again.
     void setSolo(const std::optional<OscillatorSolo>& solo) { synth.setSolo(solo); }
 
+    /// Only this band of its EQ is heard from the next render() on, or all of it again. Live only, never in exports.
+    void setEqSolo(const std::optional<EqBandSolo>& solo) { eqSolo = solo; }
+
     /// What comes out of each EQ and filter on screen goes there too. It has to last as long as the player.
     void showSoundsTo(WatchedSounds& watched) { watchedSounds = &watched; }
     /// The same for how much each compressor squashes.
@@ -193,6 +196,8 @@ public:
 
     /// And for the round of each pumper.
     void showRoundsTo(WatchedRounds& watched) { watchedRounds = &watched; }
+    /// And for how far each band of each EQ is reacting to its Threshold.
+    void showEqsTo(WatchedEqs& watched) { watchedEqs = &watched; }
 
     /// Replaces what is in `out`, which may be of any length.
     /// `times` learns when each step plays. `lastCommand` is the number of the last command from add().
@@ -307,6 +312,7 @@ private:
     WatchedDelays* watchedDelays = nullptr;
     WatchedSends* watchedSends = nullptr;
     WatchedRounds* watchedRounds = nullptr;
+    WatchedEqs* watchedEqs = nullptr;
     HeardSettings heard; ///< Only for a song with automation.
     std::uint32_t stepSeen = 0; ///< As Sequencer::stepsStarted() counts.
     int framesInStep = 0; ///< Since the step began that plays now. 0 while nothing plays.
@@ -327,6 +333,7 @@ private:
     std::vector<NoteEvent> events;
     std::array<SoundedNote, trackCount> sounded;
     std::array<SoundedNote, trackCount> previews;
+    std::optional<EqBandSolo> eqSolo;
 };
 
 } // namespace iconsequence

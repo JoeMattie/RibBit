@@ -274,12 +274,23 @@ TEST_CASE("each control of a pedal has a field of its own, and its words fit")
                     for (const auto* text : {"8.88 kHz", "18.8 kHz"}) // Between two amounts.
                         CHECK(fits(look::font::heading(), text, place.value));
             }
-            for (const auto& each : buttons) {
-                addFieldOf(test::find(*rig.panel, rig.place + " " + kind.name + " " + each.name));
-                const auto& key = design->buttons.at(button++);
+            for (size_t number = 0; number < buttons.size(); ++number) {
+                const auto& each = buttons[number];
+                const int band = kind.bandCount > 0 ? kind.bandOf(number) : 0;
+                if (kind.bandCount > 0)
+                    card.chooseBand(band);
+                const auto ofBand = kind.bandCount > 0 ? " Band " + juce::String(band + 1) : juce::String{};
+                auto& control = test::find(*rig.panel, rig.place + " " + kind.name + ofBand + " " + each.name);
+                if (band == 0)
+                    addFieldOf(control);
+                const auto& key = design->buttons.at(button);
                 if (key.sign.isEmpty())
                     CHECK(fits(design->fontOf(key, true), each.text, key.face.toNearestInt()));
+                if (kind.bandCount == 0)
+                    ++button;
             }
+            if (kind.bandCount > 0 && !buttons.empty())
+                ++button;
         }
         for (const auto& field : fields) {
             CAPTURE(field.toString());
@@ -304,6 +315,10 @@ TEST_CASE("each control of a pedal has a field of its own, and its words fit")
         if (design->hatch) {
             addFieldOf(test::find(*rig.panel, "Edit " + rig.place));
             CHECK(fits(look::font::label(), "Edit", design->hatch->face));
+        }
+        if (design->solo) {
+            addFieldOf(test::find(*rig.panel, rig.place + " Solo"));
+            CHECK(fits(look::font::label(), "Solo", design->solo->face.toNearestInt()));
         }
         for (size_t one = 0; one < fields.size(); ++one) {
             CAPTURE(fields[one].toString());
@@ -1062,7 +1077,7 @@ TEST_CASE("the screen of the EQ is orange below its curve and dark above, and bl
         return red / (part.getWidth() * part.getHeight());
     };
     const auto middle = screen.getCentre();
-    const auto above = middle.translated(12, -21), inHill = middle.translated(0, -9), atSide = inHill.translated(-52, 0);
+    const auto above = middle.translated(12, -21), inHill = middle.translated(0, -9), atSide = inHill.translated(-40, 0);
     CHECK(redAt(inHill) > 110);
     CHECK(redAt(middle.translated(0, 18)) > 110);
     CHECK(redAt(above) < 60);
@@ -1076,10 +1091,10 @@ TEST_CASE("the frog on the board has the colours of the logo, on plain black")
 {
     PedalRig rig;
     rig.set(Eq{});
-    const juce::Rectangle chip{122, 76, 26, 26};
+    const juce::Rectangle chip{107, 77, 24, 24};
     const auto picture = rig.picture(chip);
     const auto hasColour = [&](juce::Point<int> square, juce::uint32 colour) { // Each is 5 pixels wide.
-        const juce::Point corner{2 * 3, 2 * 3};
+        const juce::Point corner{2 * 2, 2 * 2};
         const auto drawn = picture.getPixelAt(corner.x + 5 * square.x + 2, corner.y + 5 * square.y + 2);
         return drawn == juce::Colour{colour};
     };
