@@ -3,6 +3,8 @@
 #include "core/model/Sidechain.h"
 #include "core/support/Bounded.h"
 
+#include <optional>
+
 namespace iconsequence {
 
 /// In decibels. 0 is the top of the level meter of a track.
@@ -23,6 +25,9 @@ using CompressorMix = Bounded<struct CompressorMixTag, 0, 100>;
 
 using CompressorSidechain = Sidechain;
 
+/// In hertz. The compressor ignores lows below this when deciding how hard to squash.
+using CompressorBassCut = Bounded<struct CompressorBassCutTag, 30, 500>;
+
 /// Makes the loud parts of whole tracks quieter. All tracks that go through it are squashed together, so that a bass
 /// makes room for a kick. With a Sidechain, it goes by that track alone, which need not go through or be heard.
 struct Compressor {
@@ -33,6 +38,8 @@ struct Compressor {
     CompressorGain gain{0};         ///< Makes up for what was squashed.
     CompressorMix mix{100};
     CompressorSidechain sidechain{0};
+    std::optional<CompressorBassCut> bassCut{}; ///< Empty when it is off.
+    bool autoGain = false;
     bool isOn = true;
 
     friend bool operator==(const Compressor&, const Compressor&) = default;

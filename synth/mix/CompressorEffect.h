@@ -53,7 +53,7 @@ public:
     void arrive();
 
     /// Whether nothing has gone into it for 12 ms. It cannot tell while it listens to another track.
-    bool hearsNothing() const { return !hasSidechain() && shareBefore.isStill() && loudness.isNothing(); }
+    bool hearsNothing() const { return !hasSidechain() && shareBefore.isStill() && loudness.isNothing() && isHpSilent(); }
 
     /// Whether it would squash the next sound just as a new one does.
     bool isAtRest() const;
@@ -69,11 +69,20 @@ private:
         WatchedCompressor* watched,
         const Sidechains& sidechains);
     bool hasSidechain() const { return settings.sidechain.value() > 0; }
+    bool isAutoGainUsed() const { return !autoGain.isStill() || autoGain.now() != 0; }
+    bool isBassCutUsed() const { return !bassCutShare.isStill() || bassCutShare.now() != 0; }
+    bool isHpSilent() const { return hpFirst[0] == 0 && hpFirst[1] == 0 && hpSecond[0] == 0 && hpSecond[1] == 0; }
+    void clearHp()
+    {
+        hpFirst = {};
+        hpSecond = {};
+    }
+    float highPassedLevel(float detLeft, float detRight);
     float changeFor(float level);
     float squash(float level);
     /// `share` is that of squashedBefore.
     float squashNow(float share) const { return squashed + share * (squashedBefore - squashed); }
-    bool hasLetGo() const { return squashed == 0 && loudness.isNothing(); }
+    bool hasLetGo() const { return squashed == 0 && loudness.isNothing() && isHpSilent(); }
 
     double sampleRate;
     int moveFrames;
@@ -82,13 +91,19 @@ private:
     HeardCompressor settings = asHeard(Compressor{});
     std::array<SmoothGain, trackCount> amountOf;
 
-    SmoothGain threshold;  ///< In decibels.
-    SmoothGain strength;   ///< The share of the decibels over the threshold that goes away.
-    SmoothGain gain;       ///< No longer in decibels.
-    SmoothGain mix;        ///< The share of what is squashed.
-    float attackStep = 0;  ///< The share of the way that one frame takes.
-    float releaseRest = 0; ///< The share of the way that is left after one frame.
+    SmoothGain threshold;      ///< In decibels.
+    SmoothGain strength;       ///< The share of the decibels over the threshold that goes away.
+    SmoothGain gain;           ///< No longer in decibels.
+    SmoothGain autoGain;       ///< Share of |Threshold| * (1 - 1 / Ratio) added as makeup gain.
+    SmoothGain mix;            ///< The share of what is squashed.
+    SmoothGain bassCutShare;   ///< 0 when Off, 1 when On.
+    SmoothGain bassCutOctaves; ///< In octaves of tan(pi * fc / sampleRate), so it slides evenly for the ear.
+    float settledBassCutG = 0; ///< Where bassCutOctaves goes, no longer in octaves.
+    float attackStep = 0;      ///< The share of the way that one frame takes.
+    float releaseRest = 0;     ///< The share of the way that is left after one frame.
 
+    std::array<float, 2> hpFirst{};  ///< 12 dB/oct SVF high-pass state for detector left and right.
+    std::array<float, 2> hpSecond{};
     Loudness loudness;  ///< Of what decides.
     float squashed = 0; ///< In decibels. It rises with Attack and falls with Release.
 

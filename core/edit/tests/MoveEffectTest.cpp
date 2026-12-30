@@ -36,6 +36,8 @@ constexpr Compressor listening{.sidechain = CompressorSidechain{13}, .isOn = fal
 constexpr Compressor squeezed{.threshold = CompressorThreshold{-30},
     .mix = CompressorMix{60},
     .sidechain = listening.sidechain, // A preset does not change it.
+    .bassCut = CompressorBassCut{120},
+    .autoGain = true,
     .isOn = false};
 constexpr Reverb hall{.length = ReverbLength{4000}};
 

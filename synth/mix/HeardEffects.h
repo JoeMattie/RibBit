@@ -109,6 +109,8 @@ struct HeardCompressor {
     HeardValue gain;      ///< In decibels.
     HeardValue mix{100};  ///< In percent.
     CompressorSidechain sidechain{0}; ///< As in Compressor.
+    HeardValue bassCut{0};            ///< In hertz. 0 when it is off.
+    bool autoGain = false;
     bool isOn = true;
 
     friend bool operator==(const HeardCompressor&, const HeardCompressor&) = default;

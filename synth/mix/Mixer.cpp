@@ -216,7 +216,7 @@ Levels Mixer::mix(const MixSettings& settings,
     };
 
     const Sidechains sidechains{
-        .levels = levelsOfTracks.listenTo(tracks, tracksListenedTo(settings)), .notes = settings.notes};
+        .sounds = levelsOfTracks.listenTo(tracks, tracksListenedTo(settings)), .notes = settings.notes};
     const FaderPlaces& faders = settings.faders;
     for (std::size_t track = 0; track < tracks.size(); ++track) {
         SmoothGain& gain = gains[track];

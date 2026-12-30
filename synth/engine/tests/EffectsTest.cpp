@@ -1242,3 +1242,86 @@ TEST_CASE("Play from a step and another song end the echoes that still ring")
     playing.record(1000);
     CHECK(playing.loudestIn(10 * step) == 0.0f);
 }
+
+TEST_CASE("a song of today with a compressor sounds sample-for-sample identical with Bass cut and Auto Gain off")
+{
+    Song song = shortNoteWithEchoes();
+    song.effects[0] = Compressor{.threshold = CompressorThreshold{-24}, .ratio = CompressorRatio{8}};
+    song.effects[1] = Compressor{
+        .threshold = CompressorThreshold{-24}, .ratio = CompressorRatio{8}, .sidechain = CompressorSidechain{1}};
+    song.tracks[0].sends[0] = Volume{100};
+    song.tracks[0].sends[1] = Volume{50};
+    song.masterEffects[0] = Compressor{.threshold = CompressorThreshold{-18}, .ratio = CompressorRatio{6}};
+
+    Song explicitOff = song;
+    for (Effect* each : {&explicitOff.effects[0], &explicitOff.effects[1], &explicitOff.masterEffects[0]}) {
+        auto& comp = std::get<Compressor>(*each);
+        comp.bassCut = std::nullopt;
+        comp.autoGain = false;
+    }
+    const std::vector<float> a = soundOf(song, 8 * step);
+    const std::vector<float> b = soundOf(explicitOff, 8 * step);
+    CHECK(a == b);
+    CHECK(loudest(a) > 0.01f);
+}
+
+TEST_CASE("Bass cut and Auto Gain work in FX 1-8, on four tracks, and on Master, identically from a mid-song start")
+{
+    const auto makeSong = [](std::optional<CompressorBassCut> bassCut, bool autoGain, int rackKind) {
+        Song song = shortNoteWithEchoes();
+        song.instruments[0].controls = {
+            {"waveform", "sine"}, {"attack", 1.0}, {"decay", 100.0}, {"sustain", 100.0}, {"release", 10.0}};
+        slotIn(song, 0, {0, 0}) = Note{.pitch = Pitch{36}}; // Low bass note (~65 Hz).
+        slotIn(song, 0, {0, 4}) = Stop{};
+        slotIn(song, 0, {0, 8}) = Note{.pitch = Pitch{36}};
+        const Compressor comp{.threshold = CompressorThreshold{-30},
+            .ratio = CompressorRatio{16},
+            .attack = CompressorAttack{2},
+            .release = CompressorRelease{30},
+            .bassCut = bassCut,
+            .autoGain = autoGain};
+        song.effects[0] = NoEffect{};
+        song.tracks[0].sends[0] = Volume{0};
+        if (rackKind == 0) {
+            song.effects[0] = comp;
+            song.tracks[0].sends[0] = Volume{100};
+        } else if (rackKind == 1) {
+            song.trackGroups[0].effects[0] = comp;
+        } else {
+            song.masterEffects[0] = comp;
+        }
+        return song;
+    };
+
+    for (const int rackKind : {0, 1, 2}) {
+        CAPTURE(rackKind);
+        const Song plain = makeSong(std::nullopt, false, rackKind);
+        const Song withCut = makeSong(CompressorBassCut{200}, false, rackKind);
+        const Song withAuto = makeSong(std::nullopt, true, rackKind);
+
+        const std::vector<float> sPlain = soundOf(plain, 12 * step);
+        const std::vector<float> sCut = soundOf(withCut, 12 * step);
+        const std::vector<float> sAuto = soundOf(withAuto, 12 * step);
+        const std::size_t window = static_cast<std::size_t>(2 * step);
+        // Bass cut ignores the 65 Hz note on the detector -> louder output than squashed plain.
+        CHECK(loudest(std::span(sCut).subspan(window, window))
+            > 1.5f * loudest(std::span(sPlain).subspan(window, window)));
+        // Auto Gain adds deterministic makeup gain -> louder output than plain.
+        CHECK(loudest(std::span(sAuto).subspan(window, window))
+            > 2.0f * loudest(std::span(sPlain).subspan(window, window)));
+
+        // Starting in the middle (step 8, after the silence from step 4) is sample-identical to full playback.
+        for (const Song* tested : {&withCut, &withAuto}) {
+            Playing fromStart(*tested);
+            fromStart.player.play({0, 0});
+            const std::vector<float> full = fromStart.record(12 * step);
+
+            Playing fromMid(*tested);
+            fromMid.player.play({0, 8});
+            const std::vector<float> mid = fromMid.record(4 * step);
+
+            const auto fullSlice = std::span(full).subspan(static_cast<std::size_t>(8 * step), mid.size());
+            CHECK(std::ranges::equal(mid, fullSlice));
+        }
+    }
+}

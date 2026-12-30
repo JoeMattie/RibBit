@@ -672,6 +672,28 @@ TEST_CASE("nothing that happens to a compressor clicks")
              tape.recordSeconds(stepSeconds);
              turn([](Compressor&) {})(tape);
          }},
+        {"bass cut on", turn([](Compressor& compressor) { compressor.bassCut = CompressorBassCut{500}; })},
+        {"bass cut on, dragged and off", [&](Tape& tape) {
+             for (const int hertz : {30, 80, 200, 500, 120, 40}) {
+                 turn([=](Compressor& compressor) { compressor.bassCut = CompressorBassCut{hertz}; })(tape);
+                 tape.recordSeconds(0.011);
+             }
+             turn([](Compressor&) {})(tape);
+         }},
+        {"auto gain on", turn([](Compressor& compressor) { compressor.autoGain = true; })},
+        {"auto gain on, threshold and ratio dragged, then off", [&](Tape& tape) {
+             turn([](Compressor& compressor) { compressor.autoGain = true; })(tape);
+             tape.recordSeconds(0.03);
+             for (const int db : {-36, -24, -12, 0, -28}) {
+                 turn([=](Compressor& compressor) {
+                     compressor.autoGain = true;
+                     compressor.threshold = CompressorThreshold{db};
+                     compressor.ratio = CompressorRatio{db < -20 ? 20 : 4};
+                 })(tape);
+                 tape.recordSeconds(0.011);
+             }
+             turn([](Compressor&) {})(tape);
+         }},
         {"taken out", edit([](Song& edited) { edited.effects[1] = NoEffect{}; })},
         {"off and on", [&](Tape& tape) {
              turn([](Compressor& compressor) { compressor.isOn = false; })(tape);

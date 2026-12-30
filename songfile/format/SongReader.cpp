@@ -595,16 +595,23 @@ Compressor SongReader::readCompressor(const std::string& part, JsonValue source)
     Compressor compressor;
     if (!source.exists())
         return compressor;
-    FieldReader fields(source, {"threshold", "ratio", "attack_ms", "release_ms", "gain", "mix", "sidechain"});
+    FieldReader fields(source,
+        {"threshold", "ratio", "attack_ms", "release_ms", "gain", "mix", "sidechain", "bass_cut", "auto_gain"});
     compressor.threshold = fields.bounded("threshold", compressor.threshold);
     compressor.ratio = readParts(fields, "ratio", compressor.ratio, 2);
     compressor.attack = fields.bounded("attack_ms", compressor.attack);
     compressor.release = fields.bounded("release_ms", compressor.release);
     compressor.gain = readParts(fields, "gain", compressor.gain, 2);
-    if (fields.has("mix")) // A file leaves out 100%, and also a Sidechain that is off.
+    if (fields.has("mix")) // A file leaves out 100%, and also a Sidechain, Bass cut or Auto Gain that is off.
         compressor.mix = fields.bounded("mix", compressor.mix);
     if (fields.has("sidechain"))
         compressor.sidechain = fields.bounded("sidechain", compressor.sidechain);
+    if (const auto hertz = fields.has("bass_cut")
+            ? fields.nearest("bass_cut", CompressorBassCut::lowest, CompressorBassCut::highest)
+            : std::nullopt)
+        compressor.bassCut = CompressorBassCut{*hertz};
+    if (fields.has("auto_gain"))
+        compressor.autoGain = fields.flag("auto_gain", compressor.autoGain);
     notes.add(part, fields);
     return compressor;
 }

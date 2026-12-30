@@ -914,7 +914,8 @@ TEST_CASE("a compressor or a gate hears its Sidechain as late as the sound comes
             float left = 0;
             float right = 0;
             Sidechains sidechains;
-            sidechains.levels.front() = std::span(levels).first(static_cast<std::size_t>(longestWait + frame + 1));
+            const auto slice = std::span(levels).first(static_cast<std::size_t>(longestWait + frame + 1));
+            sidechains.sounds.front() = {slice, slice};
             chain.letThrough(
                 {{&left, 1}, {&right, 1}}, chainOf(effects), step, std::nullopt, {.compressors = &shown}, sidechains);
             if (shown.take().at(static_cast<std::size_t>(firstPlaceOf(Rack::master)) + effects.size() - 1) > 0)
@@ -935,7 +936,8 @@ TEST_CASE("a compressor or a gate hears its Sidechain as late as the sound comes
             float left = 0.1f;
             float right = 0.1f;
             Sidechains sidechains;
-            sidechains.levels.front() = std::span(levels).first(static_cast<std::size_t>(longestWait + frame + 1));
+            const auto slice = std::span(levels).first(static_cast<std::size_t>(longestWait + frame + 1));
+            sidechains.sounds.front() = {slice, slice};
             chain.letThrough({{&left, 1}, {&right, 1}}, chainOf(effects), step, std::nullopt, {}, sidechains);
             if (left != 0)
                 return frame - kick;

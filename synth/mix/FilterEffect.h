@@ -98,7 +98,7 @@ private:
         std::size_t start,
         std::size_t frames,
         SoundToScreen screen,
-        std::span<const float> sidechain);
+        SidechainSound sidechain);
     bool hasTracks() const;
     bool hasSidechain() const { return settings.sidechain.value() > 0; }
     bool isMoving() const;

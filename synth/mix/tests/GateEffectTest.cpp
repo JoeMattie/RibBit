@@ -198,7 +198,7 @@ Sound tone(double hertz, double seconds, double decibels)
 Sidechains withHat(std::span<const float> levels)
 {
     Sidechains sidechains;
-    sidechains.levels[static_cast<std::size_t>(toHat.value() - 1)] = levels;
+    sidechains.sounds[static_cast<std::size_t>(toHat.value() - 1)] = {levels, levels};
     return sidechains;
 }
 

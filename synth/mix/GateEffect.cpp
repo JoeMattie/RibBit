@@ -147,16 +147,17 @@ void GateEffect::set(const HeardGate& wanted)
 void GateEffect::letThrough(const TrackBlocks& tracks, Opening* shown, const Sidechains& sidechains)
 {
     const int frames = tracks.front().frames();
-    std::span<const float> sidechain;
+    SidechainSound sidechain;
     if (hasSidechain())
-        sidechain = sidechains.levelsOf(
+        sidechain = sidechains.soundOf(
             static_cast<std::size_t>(settings.sidechain.value() - 1), tracks.front().left.size());
     for (int done = 0; done < frames && isAnyUsed(); done += mostAtOnce) {
         const int count = std::min(mostAtOnce, frames - done);
         Line line = nextLine(count);
         if (!sidechain.empty())
-            std::ranges::copy(sidechain.subspan(static_cast<std::size_t>(done), static_cast<std::size_t>(count)),
-                line.levels.begin());
+            for (std::size_t frame = 0; frame < static_cast<std::size_t>(count); ++frame)
+                line.levels[frame] = std::max(std::abs(sidechain.left[static_cast<std::size_t>(done) + frame]),
+                    std::abs(sidechain.right[static_cast<std::size_t>(done) + frame]));
         for (std::size_t track = 0; track < tracks.size(); ++track)
             if (isUsed(amountOf[track]))
                 letThrough(tracks[track].part(done, count), track, line);

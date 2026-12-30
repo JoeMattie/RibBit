@@ -219,6 +219,16 @@ TEST_CASE("a preset of a compressor leaves the track that it listens to alone, b
     chosen.mix = CompressorMix{70};
     rig.putEffect(6, chosen);
     CHECK(rig.preset() == names[1] + " (changed)");
+
+    chosen = std::get<Compressor>(defaultPreset(Compressor{}, names[1]).settings);
+    chosen.bassCut = CompressorBassCut{120};
+    rig.putEffect(6, chosen);
+    CHECK(rig.preset() == names[1] + " (changed)");
+
+    chosen = std::get<Compressor>(defaultPreset(Compressor{}, names[1]).settings);
+    chosen.autoGain = true;
+    rig.putEffect(6, chosen);
+    CHECK(rig.preset() == names[1] + " (changed)");
 }
 
 TEST_CASE("a preset of a pumper leaves the track that it listens to alone, but Bass only belongs to it")

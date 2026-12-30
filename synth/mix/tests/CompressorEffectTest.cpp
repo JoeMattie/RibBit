@@ -37,11 +37,13 @@ struct Settings {
     HeardValue gain{0};
     HeardValue mix{100};
     CompressorSidechain sidechain{0};
+    HeardValue bassCut{0};
+    bool autoGain = false;
 
     operator HeardCompressor() const
     {
         return {.threshold = threshold, .ratio = ratio, .attack = attack, .release = release, .gain = gain,
-            .mix = mix, .sidechain = sidechain};
+            .mix = mix, .sidechain = sidechain, .bassCut = bassCut, .autoGain = autoGain};
     }
 };
 constexpr Settings fastest{.threshold{-36}, .ratio{20}, .attack{1}, .release{20}};
@@ -156,10 +158,10 @@ Sound afterwards(const Sound& sound, const Settings& settings, float amount = al
 
 constexpr CompressorSidechain toKick{10};
 
-Sidechains withKick(std::span<const float> levels)
+Sidechains withKick(std::span<const float> sound)
 {
     Sidechains sidechains;
-    sidechains.levels[9] = levels;
+    sidechains.sounds[9] = {sound, sound};
     return sidechains;
 }
 
@@ -167,7 +169,7 @@ Sidechains withKick(std::span<const float> levels)
 Sound duckedBy(Sound kick, const Sound& sound, Settings settings)
 {
     for (float& sample : kick)
-        sample = std::abs(sample) / fullLevel;
+        sample /= fullLevel;
     settings.sidechain = toKick;
     CompressorEffect effect(sampleRate);
     Tracks tracks(static_cast<int>(sound.size()));
@@ -512,6 +514,8 @@ TEST_CASE("a hand that throws a setting about does not click")
     SUBCASE("Gain") { high.gain = {24}; }
     SUBCASE("Mix") { low.mix = {0}; }
     SUBCASE("Sidechain, to a silent track and back") { low.sidechain = toKick; }
+    SUBCASE("Bass cut") { high.bassCut = {500}; }
+    SUBCASE("Auto Gain") { high.autoGain = true; }
     SUBCASE("the amount") { least = 0; }
 
     std::mt19937 dice(1);
@@ -777,7 +781,7 @@ TEST_CASE("blocks of any size give the same sound, also while everything changes
         tracks.fillWithNoise(0.2f);
         Sound kick = tracks.everything();
         for (float& sample : kick)
-            sample = std::abs(sample) / fullLevel;
+            sample /= fullLevel;
         for (int start = 9000; start < tracks.frames; start += 24000) // With pauses, so that it comes to rest.
             for (const StereoBlock& block : tracks.part(start, 12000))
                 block.clear();
@@ -785,7 +789,9 @@ TEST_CASE("blocks of any size give the same sound, also while everything changes
         while (done < tracks.frames) {
             const Settings settings{.threshold = between(-36, 0), .ratio = between(1, 20),
                 .attack = between(1, 100), .release = between(20, 200), .gain = between(0, 24),
-                .mix = between(0, 100), .sidechain = CompressorSidechain{dice() % 2 == 0 ? toKick.value() : 0}};
+                .mix = between(0, 100), .sidechain = CompressorSidechain{dice() % 2 == 0 ? toKick.value() : 0},
+                .bassCut = dice() % 2 == 0 ? between(30, 500) : HeardValue{0},
+                .autoGain = dice() % 2 == 0};
             Amounts amounts{};
             const bool isUsed = dice() % 3 != 0;
             for (HeardValue& amount : amounts)
@@ -859,7 +865,7 @@ TEST_CASE("the compressor takes no memory on the sound thread")
     tracks.fillWithNoise(0.3f);
     const TrackBlocks blocks = tracks.blocks();
     const std::size_t before = allocationsOnThisThread();
-    effect.follow(Settings{}, allTracks(0.5f));
+    effect.follow(Settings{.bassCut{120}, .autoGain = true}, allTracks(0.5f));
     effect.letThrough(blocks);
     effect.follow(fastest, allTracks(1));
     effect.letThrough(blocks);
@@ -867,4 +873,119 @@ TEST_CASE("the compressor takes no memory on the sound thread")
     effect.leave();
     effect.letThrough(blocks);
     CHECK(allocationsOnThisThread() == before);
+}
+
+TEST_CASE("Bass cut keeps a loud bass from pumping highs while the bass itself passes through untouched")
+{
+    const Sound kick = tone(50, 0.5, 0);
+    const Sound hat = tone(4000, 0.5, -24);
+    Sound mix(kick.size());
+    for (std::size_t i = 0; i < mix.size(); ++i)
+        mix[i] = kick[i] + hat[i];
+
+    const Settings base{.threshold{-12}, .ratio{10}, .attack{5}, .release{100}};
+    Settings withCut = base;
+    withCut.bassCut = {120};
+
+    const Sound withoutCut = afterwards(mix, base);
+    const Sound cut = afterwards(mix, withCut);
+
+    // Without Bass cut, the 0 dB 50 Hz kick squashes the mix (including the 4 kHz hi-hat) by ~10.8 dB.
+    CHECK(squashedAt(0.4, mix, withoutCut) > 10.0);
+    // With Bass cut at 120 Hz, 50 Hz is ~15.6 dB down at the detector (below the -12 dB threshold), so the audio
+    // passes through untouched — both the 50 Hz bass and the 4 kHz hi-hat keep their level.
+    CHECK(squashedAt(0.4, mix, cut) < 0.2);
+    const Sound cutHighs = highsOf(cut);
+    const Sound withoutHighs = highsOf(withoutCut);
+    CHECK(inDecibels(loudest(std::span(cutHighs).subspan(12000)))
+        > inDecibels(loudest(std::span(withoutHighs).subspan(12000))) + 9.0);
+    // Passing a pure 50 Hz tone at 0 dB with Bass cut at 200 Hz leaves the 50 Hz audio untouched (no audio HPF).
+    const Sound bassOnly = tone(50, 0.5, 0);
+    const Sound bassAfter = afterwards(bassOnly, {.threshold{-18}, .ratio{10}, .attack{5}, .bassCut{200}});
+    CHECK(std::abs(squashedAt(0.4, bassOnly, bassAfter)) < 0.05);
+}
+
+TEST_CASE("Bass cut is a 12 dB/oct high-pass on the detector signal, and WatchedCompressor shows it")
+{
+    const auto detectedDb = [](double hertz, float cutoff) {
+        WatchedCompressor watched;
+        watched.prepare(sampleRate);
+        watched.watch(0);
+        CompressorEffect effect(sampleRate);
+        Tracks tracks(framesIn(0.4));
+        tracks.put(0, tone(hertz, 0.4, 0));
+        effect.follow(Settings{.threshold{0}, .bassCut{cutoff}}, allTracks(all));
+        effect.letThrough(tracks.blocks(), nullptr, &watched);
+        const auto pieces = watched.takeNew();
+        REQUIRE_FALSE(pieces.empty());
+        return 20.0 * std::log10(pieces.back().before);
+    };
+    CHECK(std::abs(detectedDb(120.0, 120.0f) - (-3.01)) < 0.15);
+    CHECK(std::abs(detectedDb(60.0, 120.0f) - (-12.30)) < 0.15);
+    CHECK(std::abs(detectedDb(30.0, 120.0f) - (-24.10)) < 0.25);
+    CHECK(std::abs(detectedDb(2000.0, 120.0f)) < 0.1);
+}
+
+TEST_CASE("Bass cut also filters a Sidechain track")
+{
+    const Sound target = tone(1000, 0.5, -12);
+    const Sound lowKick = tone(50, 0.5, 0);
+    const Sound highSnare = tone(2000, 0.5, 0);
+    const Settings base{.threshold{-15}, .ratio{10}, .attack{5}, .release{100}};
+    Settings withCut = base;
+    withCut.bassCut = {120};
+
+    CHECK(squashedAt(0.4, target, duckedBy(lowKick, target, base)) > 12.0);
+    CHECK(squashedAt(0.4, target, duckedBy(lowKick, target, withCut)) < 0.5);
+    CHECK(squashedAt(0.4, target, duckedBy(highSnare, target, withCut)) > 12.0);
+}
+
+TEST_CASE("Bass cut clamps out-of-range and NaN values safely and comes to rest after silence")
+{
+    const Sound low = tone(50, 0.3, 0);
+    CHECK(afterwards(low, {.threshold{-24}, .bassCut{10}}) == afterwards(low, {.threshold{-24}, .bassCut{30}}));
+    CHECK(afterwards(low, {.threshold{-24}, .bassCut{9000}}) == afterwards(low, {.threshold{-24}, .bassCut{500}}));
+    CHECK(afterwards(low, {.threshold{-24}, .bassCut{-50}}) == afterwards(low, {.threshold{-24}, .bassCut{0}}));
+    CHECK(afterwards(low, {.threshold{-24}, .bassCut{std::numeric_limits<float>::quiet_NaN()}})
+        == afterwards(low, {.threshold{-24}, .bassCut{0}}));
+
+    CompressorEffect effect(sampleRate);
+    Tracks loud(framesIn(0.2));
+    loud.put(0, tone(50, 0.2, 0));
+    run(effect, loud, {.threshold{-24}, .release{20}, .bassCut{120}}, allTracks(all));
+    Tracks silence(framesIn(0.5));
+    run(effect, silence, {.threshold{-24}, .release{20}, .bassCut{120}}, allTracks(all));
+    CHECK(effect.isAtRest());
+}
+
+TEST_CASE("Auto Gain adds half of |Threshold| * (1 - 1 / Ratio) dB before Mix, with manual Gain as trim")
+{
+    // Below threshold so compression is 0 dB: output level directly shows makeup gain.
+    const Sound quiet = steady(-30, 0.2);
+    const auto gainDb = [&](Settings settings) {
+        const Sound out = afterwards(quiet, settings);
+        return inDecibels(out.back()) - (-30.0);
+    };
+
+    // At Threshold -24 dB, Ratio 4:1: full loss = 24 * 0.75 = 18 dB -> Auto Gain = +9.0 dB.
+    CHECK(gainDb({.threshold{-24}, .ratio{4}, .autoGain = true}) == doctest::Approx(9.0).epsilon(0.01));
+    CHECK(gainDb({.threshold{-24}, .ratio{4}, .autoGain = false}) == doctest::Approx(0.0).epsilon(0.01));
+    // Manual Gain stays active on top as trim: +9.0 + 3.0 = +12.0 dB.
+    CHECK(gainDb({.threshold{-24}, .ratio{4}, .gain{3}, .autoGain = true}) == doctest::Approx(12.0).epsilon(0.01));
+    // Threshold 0 dB or Ratio 1:1 -> +0 dB.
+    CHECK(gainDb({.threshold{0}, .ratio{4}, .autoGain = true}) == doctest::Approx(0.0).epsilon(0.01));
+    CHECK(gainDb({.threshold{-24}, .ratio{1}, .autoGain = true}) == doctest::Approx(0.0).epsilon(0.01));
+
+    // Applied before Mix: at Mix 0%, pure dry; at Mix 50%, 0.5 * dry + 0.5 * wet.
+    CHECK(gainDb({.threshold{-24}, .ratio{4}, .mix{0}, .autoGain = true}) == doctest::Approx(0.0).epsilon(0.001));
+    const double expectedHalf = 20.0 * std::log10(0.5 + 0.5 * std::pow(10.0, 9.0 / 20.0));
+    CHECK(gainDb({.threshold{-24}, .ratio{4}, .mix{50}, .autoGain = true}) == doctest::Approx(expectedHalf).epsilon(0.01));
+
+    // Never measures live loudness: a quiet passage after a loud burst gets the exact same gain as after silence.
+    const Sound burstThenQuiet = oneAfterTheOther(steady(0, 0.3), steady(-30, 0.5));
+    const Sound silenceThenQuiet = oneAfterTheOther(Sound(static_cast<std::size_t>(framesIn(0.3))), steady(-30, 0.5));
+    const Settings ag{.threshold{-24}, .ratio{4}, .release{20}, .autoGain = true};
+    const Sound a = afterwards(burstThenQuiet, ag);
+    const Sound b = afterwards(silenceThenQuiet, ag);
+    CHECK(inDecibels(a.back()) == doctest::Approx(inDecibels(b.back())).epsilon(0.001));
 }

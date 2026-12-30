@@ -223,6 +223,10 @@ TEST_CASE("a song whose notes change sends or effects gets the number of that, s
                                                 : automatedSidechainVersion;
         if (control.setting == "bass_only")
             wanted = pumperBassVersion;
+        if (control.setting == "bass_cut")
+            wanted = bassCutVersion;
+        if (control.setting == "auto_gain")
+            wanted = autoGainVersion;
         if (control.setting == "duck")
             wanted = duckVersion;
         if (control.setting == "ping_pong")

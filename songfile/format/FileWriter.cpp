@@ -139,9 +139,10 @@ int versionFor(const Effect& effect)
         return filter->gain == TrackFilter{}.gain ? filterVersion : filterGainVersion;
     }
     if (const auto* compressor = std::get_if<Compressor>(&effect)) {
-        const bool isAsBefore =
-            compressor->mix == Compressor{}.mix && compressor->sidechain == Compressor{}.sidechain;
-        return isAsBefore ? compressorVersion : sidechainVersion;
+        const int ofSidechain =
+            compressor->mix == Compressor{}.mix && compressor->sidechain == Compressor{}.sidechain ? 0 : sidechainVersion;
+        return std::max({compressorVersion, ofSidechain, compressor->bassCut ? bassCutVersion : 0,
+            compressor->autoGain ? autoGainVersion : 0});
     }
     if (const auto* eq = std::get_if<Eq>(&effect))
         return std::max({eqVersion, hasLaterBand(*eq) ? eqTypesVersion : 0,
@@ -531,10 +532,14 @@ void FileWriter::writeEffect(const Compressor& compressor)
     whole("release_ms", compressor.release.value());
     json.name("gain");
     json.number(compressor.gain.value() / 2.0);
-    if (compressor.mix != Compressor{}.mix) // Older apps do not know this field and the next one.
+    if (compressor.mix != Compressor{}.mix) // Older apps do not know these fields.
         whole("mix", compressor.mix.value());
     if (compressor.sidechain != Compressor{}.sidechain)
         whole("sidechain", compressor.sidechain.value());
+    if (compressor.bassCut)
+        whole("bass_cut", compressor.bassCut->value());
+    if (compressor.autoGain)
+        flag("auto_gain", true);
     json.endObject();
 }
 

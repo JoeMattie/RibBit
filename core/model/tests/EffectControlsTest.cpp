@@ -72,7 +72,7 @@ TEST_CASE("a note holds the number itself, as the song file does, and a word for
         CHECK(control.from(UnknownValue{"[]"}) == std::nullopt);
         const bool isNumber = control.words.empty();
         CHECK(std::holds_alternative<double>(control.stored(control.highest)) == isNumber);
-        const std::set<std::string_view> switches{"on", "gap_sync", "ping_pong", "sync", "freeze"};
+        const std::set<std::string_view> switches{"on", "gap_sync", "ping_pong", "sync", "freeze", "auto_gain"};
         const bool isSwitch = switches.contains(control.setting);
         CHECK(control.from(on).has_value() == isSwitch);
         CHECK(control.from(band).has_value() == (control.setting == "type"));
@@ -105,6 +105,8 @@ TEST_CASE("a note holds the number itself, as the song file does, and a word for
     CHECK(called("compressor", "ratio").stored(8) == ControlValue(4.0));
     CHECK(called("compressor", "gain").stored(7) == ControlValue(3.5));
     CHECK(called("compressor", "sidechain").stored(16) == ControlValue(16.0)); // The track. 0 is Off.
+    CHECK(called("compressor", "bass_cut").stored(120) == ControlValue(120.0)); // In hertz. 0 is Off.
+    CHECK(called("compressor", "auto_gain").stored(1) == ControlValue(std::string("on")));
     CHECK(called("pumper", "sidechain").stored(16) == ControlValue(16.0));
     CHECK(called("pumper", "bass_only").stored(200) == ControlValue(200.0)); // In hertz. 0 is Off.
     CHECK(called("eq", "band.1.frequency").stored(400) == ControlValue(400.0));
@@ -265,6 +267,22 @@ TEST_CASE("a note switches Bass only of a pumper off with 0, and no frequency is
     CHECK(after(501) == PumperBass{PumperBass::highest});
 }
 
+TEST_CASE("a note switches Bass cut of a compressor off with 0, and clamps 1..29 to 30 Hz and above 500 to 500 Hz")
+{
+    const EffectControl& cut = effectControls()[findEffectControl("compressor", "bass_cut").value()];
+    Effect effect = Compressor{};
+    const auto after = [&](int hertz) {
+        cut.write(effect, hertz);
+        return std::get<Compressor>(effect).bassCut;
+    };
+    CHECK(after(120) == CompressorBassCut{120});
+    CHECK(cut.valueIn(effect) == 120);
+    CHECK(after(0) == std::nullopt);
+    CHECK(cut.valueIn(effect) == 0);
+    CHECK(after(1) == CompressorBassCut{CompressorBassCut::lowest});
+    CHECK(after(501) == CompressorBassCut{CompressorBassCut::highest});
+}
+
 TEST_CASE("a note switches Clean bass of a crusher off with 0, and no frequency is too low or too high")
 {
     const EffectControl& bass = effectControls()[findEffectControl("crusher", "clean_bass").value()];
@@ -297,6 +315,6 @@ TEST_CASE(
         const bool isWidth = control.setting.ends_with(".q");
         CHECK((control.slides == SlideBy::jump) == (isOnTheStep || !control.words.empty()));
         CHECK((control.slides == SlideBy::octaves) == (isFrequency || isSpeed || isWidth));
-        CHECK((control.slides != SlideBy::octaves || control.lowest > 0)); // There is no octave above 0.
+        CHECK((control.slides != SlideBy::octaves || control.lowest > 0 || control.lowestActive > 0));
     }
 }
