@@ -69,7 +69,7 @@ struct EffectKind {
     int bandOf(size_t placeInRow) const { return static_cast<int>(placeInRow) % bandCount; } // Both count from 0.
     int width = boxWidth;            // On the shelf.
     const char* shortName = nullptr; // For the head of its box and beside the sends, if the name is too long for these.
-    const char* onlyModel = nullptr; // Stands on the screen for its models, as long as there is one alone.
+    std::optional<EffectSetting> list = {}; // Shown on a screen with arrows and a list, instead of a slider.
     // Null as long as it is only a box with rows.
     std::shared_ptr<const PedalDesign> (*pedal)() = [] { return std::shared_ptr<const PedalDesign>{}; };
 };

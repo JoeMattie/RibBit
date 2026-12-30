@@ -26,6 +26,8 @@ EffectControls::EffectControls(const EffectKind& kindToShow, const juce::String&
         addAndMakeVisible(*parts);
     if (kind.bandCount > 0)
         addChoiceOfBand();
+    if (pedal != nullptr && pedal->list && kind.list)
+        addList();
     size_t placeOnPedal = kind.bandCount > 0 ? 1 : 0;
     size_t buttonOnPedal = 0;
     for (const auto& row : kind.rows) {
@@ -43,20 +45,19 @@ EffectControls::EffectControls(const EffectKind& kindToShow, const juce::String&
         if (kind.bandCount > 0 && !row.buttons.empty())
             ++buttonOnPedal;
     }
-    if (pedal != nullptr && pedal->list)
-        addOnlyModel();
 }
 
-// There is nothing to choose yet. A slider needs two amounts all the same.
-void EffectControls::addOnlyModel()
+void EffectControls::addList()
 {
-    const SliderBox::Range range{0, 1, 0};
-    onlyModel = std::make_unique<ListScreen>(
-        "Model", range, [name = kind.onlyModel](int) { return juce::String{name}; }, pedal);
-    onlyModel->setTitle(getTitle() + " Model");
-    onlyModel->setEnabled(false);
-    onlyModel->explain("Which amplifier it sounds like. There is only one at the moment.");
-    addAndMakeVisible(*onlyModel);
+    const auto& setting = *kind.list;
+    const auto usual = setting.afterDoubleClick.value_or(setting.read(kind.usual));
+    const SliderBox::Range range{setting.lowest, setting.highest, usual, setting.perNotch, setting.skew};
+    list = std::make_unique<ListScreen>(setting.name, range, setting.text, pedal);
+    list->setTitle(getTitle() + " " + setting.name);
+    list->explain(juce::String(setting.explanation) +
+                  ".\nUse the arrows to step through, or click the name to open the list.");
+    list->setExplicitFocusOrder(getNumChildComponents() + 1);
+    addAndMakeVisible(*list);
 }
 
 void EffectControls::setNote(const juce::String& text)
@@ -139,6 +140,8 @@ std::vector<BoxOfSetting> EffectControls::boxes() const
     for (const auto& row : kind.rows)
         for (const auto& setting : row.settings)
             all.push_back({*sliders[static_cast<int>(all.size())], kind, setting});
+    if (list != nullptr)
+        all.push_back({*list, kind, *kind.list});
     return all;
 }
 
@@ -147,6 +150,8 @@ std::vector<SliderBox*> EffectControls::allSliders() const
     std::vector<SliderBox*> all;
     if (choiceOfBand != nullptr)
         all.push_back(choiceOfBand.get());
+    if (list != nullptr)
+        all.push_back(list.get());
     all.insert(all.end(), sliders.begin(), sliders.end());
     return all;
 }
@@ -215,8 +220,11 @@ void EffectControls::show(const Effect& effect)
             light(nextButton++, isLit(row.buttons[place], effect));
         }
     }
-    if (onlyModel != nullptr)
-        onlyModel->showEffectOn(isSwitchedOn(effect));
+    if (list != nullptr) {
+        list->setEnabled(kind.list->counts(effect));
+        list->showAmount(kind.list->read(effect));
+        list->showEffectOn(isSwitchedOn(effect));
+    }
     if (parts != nullptr)
         parts->show(effect);
 }
@@ -280,6 +288,8 @@ void EffectControls::forgetInput()
 {
     for (auto* box : allSliders())
         box->endDrag();
+    if (list != nullptr)
+        list->forgetInput();
     if (parts != nullptr)
         parts->forgetInput();
 }
@@ -315,17 +325,20 @@ void EffectControls::paintButtons(juce::Graphics& g) const
 void EffectControls::resized()
 {
     if (pedal != nullptr) {
-        if (parts != nullptr)
+        if (parts != nullptr) {
             parts->setBounds(getLocalBounds()); // The boxes have their places already.
-        else
-            for (auto* each : allSliders())
+        } else {
+            if (choiceOfBand != nullptr)
+                choiceOfBand->setBounds(static_cast<PedalSlider*>(choiceOfBand.get())->place().field);
+            for (auto* each : sliders)
                 each->setBounds(static_cast<PedalSlider*>(each)->place().field);
+        }
         for (auto* button : buttons) {
             const auto place = static_cast<PedalButton*>(button)->placeOnPedal();
             button->setBounds(pedal->buttons[place].field);
         }
-        if (onlyModel != nullptr)
-            onlyModel->setBounds(pedal->list->field);
+        if (list != nullptr)
+            list->setBounds(pedal->list->field);
         return;
     }
     auto area = getLocalBounds();

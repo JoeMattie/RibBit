@@ -40,6 +40,11 @@ TEST_CASE("each kind of effect comes with some presets, all different, and the f
                        mixer::haveSameSettings(other.settings, preset.settings);
             });
             CHECK(twins == 1); // Itself.
+            if (kind.list) {
+                auto byHand = preset.settings;
+                kind.list->write(byHand, kind.list->read(preset.settings));
+                CHECK(byHand == preset.settings);
+            }
             for (const auto& row : kind.rows)
                 for (const auto& setting : row.settings) {
                     CAPTURE(setting.name);
@@ -50,6 +55,10 @@ TEST_CASE("each kind of effect comes with some presets, all different, and the f
         }
     }
     CHECK(mixer::defaultPresetsFor(NoEffect{}).empty());
+    std::set<Amp::Model> ampModels;
+    for (const auto& preset : mixer::defaultPresetsFor(Amp{}))
+        ampModels.insert(std::get<Amp>(preset.settings).model);
+    CHECK(static_cast<int>(ampModels.size()) == Amp::modelCount);
 }
 
 TEST_CASE("the arrows go through all presets in turn, each is one step for Undo, and On stays as it is")

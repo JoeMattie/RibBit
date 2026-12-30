@@ -177,6 +177,7 @@ constexpr std::array<void (*)(HeardEffect&, HeardValue), effectControlCount> wri
     write<&HeardTremolo::shape>,
     write<&HeardTremolo::stereo>,
     write<&HeardAmp::isOn>,
+    write<&HeardAmp::model>,
     write<&HeardAmp::gain>,
     write<&HeardAmp::bass>,
     write<&HeardAmp::mid>,

@@ -394,6 +394,8 @@ TEST_CASE("a track that goes through an amp sounds other in the exported file, a
     rig.settle();
     rig.press(rig.page(), "Mixer");
     rig.set("Track 1 send to FX 2", 100);
+    rig.set("FX 2 Amp Model", mixer::kindOf(Amp{})->list->read(Amp{.model = Amp::Model::americanTweed}));
+    CHECK(std::get<Amp>(rig.app.editor.song().effects[1]).model == Amp::Model::americanTweed);
     rig.set("FX 2 Amp Gain", 90);
     rig.set("FX 2 Amp Bass", 70);
     rig.set("FX 2 Amp Mid", 20);

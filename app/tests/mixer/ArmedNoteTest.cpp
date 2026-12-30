@@ -1,3 +1,5 @@
+#include "../HiddenWindow.h"
+#include "../ListsInside.h"
 #include "FaderMouse.h"
 #include "MixerRig.h"
 
@@ -213,6 +215,43 @@ TEST_CASE("each slider of each effect goes into an armed note, and Undo takes it
                 CHECK_FALSE(box.isInNote());
             }
     }
+}
+
+TEST_CASE("the model of an amp goes into an armed note by arrow or list, and right-click or Undo takes it out")
+{
+    ArmedMixer rig{Amp{}};
+    test::ListsInside lists{*rig.panel};
+    test::HiddenWindow window{*rig.panel};
+    auto& screen = test::find<mixer::ListScreen>(*rig.panel, "FX 1 Amp Model");
+    juce::int64 now = 1000;
+    window.clickAt(screen, {108.0f, 18.0f}, now += 1000);
+    rig.deliverChanges();
+    CHECK(rig.changes() == ControlChanges{{"effect.1.amp.model", std::string("acoustic")}});
+    CHECK(screen.isInNote());
+    rig.checkSettingsStay();
+
+    rig.app.workspace.undo();
+    rig.deliverChanges();
+    CHECK(rig.changes().empty());
+    CHECK_FALSE(screen.isInNote());
+
+    // Choosing the model that is already set puts it into the armed note too.
+    // Not through HiddenWindow: JUCE closes a list at its next peer mouse event while tests run in the background.
+    FaderMouse mouse{screen};
+    mouse.pressAt({59.0f, 18.0f});
+    mouse.release();
+    lists.choose("British crunch");
+    test::letTimeGoBy(50);
+    rig.deliverChanges();
+    CHECK(rig.changes() == ControlChanges{{"effect.1.amp.model", std::string("british_crunch")}});
+    CHECK(screen.isInNote());
+
+    window.changeKeys(juce::ModifierKeys::rightButtonModifier);
+    window.clickAt(screen, {59.0f, 18.0f}, now += 1000);
+    window.changeKeys(0);
+    rig.deliverChanges();
+    CHECK(rig.changes().empty());
+    CHECK_FALSE(screen.isInNote());
 }
 
 TEST_CASE("an armed note can switch Clean bass of a crusher off")

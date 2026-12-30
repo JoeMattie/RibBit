@@ -498,14 +498,48 @@ EffectKind tubeDrive()
     return kind;
 }
 
+struct AmpModelEntry {
+    Amp::Model model;
+    const char* name;
+};
+
+// Default first, then clean and vintage amplifiers, then heavy and specialty ones.
+constexpr std::array<AmpModelEntry, Amp::modelCount> ampModelOrder{{
+    {Amp::Model::britishCrunch, "British crunch"},
+    {Amp::Model::acoustic, "Acoustic"},
+    {Amp::Model::americanClean, "American clean"},
+    {Amp::Model::americanTweed, "American tweed"},
+    {Amp::Model::britishChime, "British chime"},
+    {Amp::Model::metal, "Metal"},
+    {Amp::Model::bass, "Bass"},
+    {Amp::Model::tinyRadio, "Tiny radio"},
+}};
+
+int placeOfAmpModel(Amp::Model model)
+{
+    const auto found = std::ranges::find(ampModelOrder, model, &AmpModelEntry::model);
+    return found == ampModelOrder.end() ? 0 : static_cast<int>(found - ampModelOrder.begin());
+}
+
+juce::String ampModelText(int place)
+{
+    return place >= 0 && place < Amp::modelCount ? ampModelOrder[static_cast<size_t>(place)].name : "";
+}
+
 EffectKind amp()
 {
+    auto gain = setting<&Amp::gain>(
+        "gain", "Gain", "From clean to a lot of dirt. A soft note stays cleaner than a loud one", percent);
+    gain.explanationNow = [](const Effect& effect) -> juce::String {
+        return std::get<Amp>(effect).model == Amp::Model::acoustic
+                   ? "Evens out loud and quiet notes, because Acoustic stays clean."
+                   : "From clean to a lot of dirt. A soft note stays cleaner than a loud one.";
+    };
     EffectKind kind{
         "Amp",
         Amp{},
         {
-            {{setting<&Amp::gain>(
-                "gain", "Gain", "From clean to a lot of dirt. A soft note stays cleaner than a loud one", percent)}},
+            {{gain}},
             {{setting<&Amp::bass>(
                 "bass", "Bass", "How much of the low tones there is. More of it also growls more", percent)}},
             {{setting<&Amp::mid>(
@@ -521,7 +555,18 @@ EffectKind amp()
         },
         "Tracks go through this effect"};
     kind.width = grandTouringAmpWidth;
-    kind.onlyModel = "British crunch";
+    kind.list = EffectSetting{
+        "model",
+        "Model",
+        "Which amplifier it sounds like. Each breaks up in its own way and has a loudspeaker of its own",
+        0,
+        Amp::modelCount - 1,
+        [](const Effect& effect) { return placeOfAmpModel(std::get<Amp>(effect).model); },
+        [](Effect& effect, int place) {
+            if (place >= 0 && place < Amp::modelCount)
+                std::get<Amp>(effect).model = ampModelOrder[static_cast<size_t>(place)].model;
+        },
+        ampModelText};
     kind.pedal = grandTouringAmp;
     return kind;
 }
@@ -817,6 +862,8 @@ EffectKind eq()
 
 const EffectSetting* sliderIn(const EffectKind& kind, const EffectControl& control)
 {
+    if (kind.list && control.valueIn(kind.usual) && control.setting == kind.list->id)
+        return &*kind.list;
     for (const auto& row : kind.rows)
         for (const auto& setting : row.settings)
             if (control.valueIn(kind.usual) && control.setting == setting.id)
@@ -841,7 +888,7 @@ bool fits(const PedalDesign& design, const EffectKind& kind)
                (design.buttonOn.has_value() && design.buttonOff.has_value());
     });
     const bool hasWholeLever = !design.lever || (design.lever->pictures.size() > 1 && design.lever->way > 0);
-    const bool hasNameForList = !design.list || (kind.onlyModel != nullptr && design.list->paintName != nullptr);
+    const bool hasNameForList = !design.list || (kind.list.has_value() && design.list->paintName != nullptr);
     const bool canBeDrawn =
         design.paintScreen != nullptr && design.paintName != nullptr && hasWholeLever && hasNameForList;
     return (design.makeParts != nullptr || hasEachSlider) && design.buttons.size() == buttons && hasButtonPictures &&

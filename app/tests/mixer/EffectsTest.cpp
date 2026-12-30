@@ -744,6 +744,8 @@ TEST_CASE("an amp from the list of the plus has its usual settings, and Undo tak
         texts.add(textOf(rig.setting(6, name, "Amp")));
     }
     CHECK(texts.joinIntoString(", ") == "50%, 50%, 50%, 525 Hz, 50%, 0.0 dB");
+    CHECK(rig.isShown(rig.setting(6, "Model", "Amp")));
+    CHECK(textOf(rig.setting(6, "Model", "Amp")) == "British crunch");
 
     rig.app.workspace.undo();
     rig.deliverChanges();
@@ -1347,19 +1349,22 @@ TEST_CASE("every setting shows again what it has set")
         const auto* kind = mixer::kindOf(effect);
         REQUIRE(kind != nullptr);
         CHECK(kind->usual.index() == effect.index());
-        for (const auto& row : kind->rows)
-            for (const auto& setting : row.settings) {
-                if (!setting.isShown(effect))
-                    continue;
-                CAPTURE(setting.name);
-                Effect changed = effect;
-                setting.write(changed, setting.read(effect));
-                CHECK(changed == effect); // The box shows the usual amount as it is.
-                for (int amount = setting.lowest; amount <= setting.highest; ++amount) {
-                    setting.write(changed, amount);
-                    CHECK(setting.read(changed) == amount);
-                }
+        const auto checkSetting = [&](const mixer::EffectSetting& setting) {
+            CAPTURE(setting.name);
+            Effect changed = effect;
+            setting.write(changed, setting.read(effect));
+            CHECK(changed == effect); // The box shows the usual amount as it is.
+            for (int amount = setting.lowest; amount <= setting.highest; ++amount) {
+                setting.write(changed, amount);
+                CHECK(setting.read(changed) == amount);
             }
+        };
+        if (kind->list)
+            checkSetting(*kind->list);
+        for (const auto& row : kind->rows)
+            for (const auto& setting : row.settings)
+                if (setting.isShown(effect))
+                    checkSetting(setting);
     }
 }
 

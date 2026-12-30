@@ -118,6 +118,21 @@ TEST_CASE("a note holds the number itself, as the song file does, and a word for
     CHECK(called("tremolo", "speed_hz").stored(47) == ControlValue(4.7));
     CHECK(called("amp", "volume").stored(5) == ControlValue(2.5));
     CHECK(called("amp", "sweet_spot").stored(525) == ControlValue(525.0));
+    for (const auto& [model, word] : std::vector<std::pair<Amp::Model, std::string>>{
+             {Amp::Model::britishCrunch, "british_crunch"}, {Amp::Model::acoustic, "acoustic"},
+             {Amp::Model::metal, "metal"}, {Amp::Model::bass, "bass"}, {Amp::Model::tinyRadio, "tiny_radio"},
+             {Amp::Model::americanClean, "american_clean"}, {Amp::Model::americanTweed, "american_tweed"},
+             {Amp::Model::britishChime, "british_chime"}}) {
+        CAPTURE(word);
+        const auto& ampModel = called("amp", "model");
+        CHECK(ampModel.slides == SlideBy::jump);
+        CHECK(ampModel.stored(static_cast<int>(model)) == ControlValue(word));
+        CHECK(ampModel.from(ControlValue(word)) == static_cast<int>(model));
+        Effect changed = Amp{};
+        ampModel.write(changed, static_cast<int>(model));
+        CHECK(std::get<Amp>(changed).model == model);
+        CHECK(ampModel.valueIn(changed) == static_cast<int>(model));
+    }
     CHECK(called("fuzz", "volume").stored(7) == ControlValue(3.5));
     CHECK(called("crusher", "rate_hz").stored(8000) == ControlValue(8000.0));
     CHECK(called("crusher", "volume").stored(-7) == ControlValue(-3.5));

@@ -56,7 +56,7 @@ private:
     juce::String add(SliderBox&, const char* explanation, size_t placeOnPedal);
     void add(const EffectSetting&, const juce::String& title, size_t placeOnPedal);
     void addChoiceOfBand();
-    void addOnlyModel();
+    void addList();
     void add(const EffectButton&, const juce::String& title, size_t placeOnPedal);
     void handOverKeyboard(const EffectRow&, int firstBox);
     void handOverButtonKeyboard(const EffectRow&, int firstButton);
@@ -74,7 +74,7 @@ private:
     juce::String note;
     std::unique_ptr<SliderBox> choiceOfBand; // Null for an effect without bands.
     int band = 0;
-    std::unique_ptr<ListScreen> onlyModel; // Null for an effect without a screen for its models.
+    std::unique_ptr<ListScreen> list; // Null for an effect without a screen with a list.
     // Both are in the order of the rows.
     juce::OwnedArray<SliderBox> sliders;
     juce::StringArray waysToChange; // For the tooltip of each slider.
