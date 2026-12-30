@@ -13,8 +13,8 @@ using namespace iconsequence;
 
 namespace {
 
-const std::array<Effect, 18> kinds{NoEffect{}, Delay{}, Reverb{}, TrackFilter{}, Eq{}, Compressor{}, TubeDrive{},
-    Pumper{}, Gate{}, Tremolo{}, Amp{}, Fuzz{}, Crusher{}, Distortion{}, RingMod{}, Chorus{}, Maximizer{}, TinySpeaker{}};
+const std::array<Effect, 19> kinds{NoEffect{}, Delay{}, Reverb{}, TrackFilter{}, Eq{}, Compressor{}, TubeDrive{},
+    Pumper{}, Gate{}, Tremolo{}, Amp{}, Fuzz{}, Crusher{}, Distortion{}, RingMod{}, Chorus{}, Maximizer{}, TinySpeaker{}, Stutter{}};
 
 } // namespace
 
@@ -74,7 +74,9 @@ TEST_CASE("a note holds the number itself, as the song file does, and a word for
         CHECK(std::holds_alternative<double>(control.stored(control.highest)) == isNumber);
         const std::set<std::string_view> switches{
             "on", "gap_sync", "ping_pong", "sync", "steps", "freeze", "auto_gain", "follow_notes", "warm"};
-        const bool isSwitch = switches.contains(control.setting);
+        const bool isSwitch = switches.contains(control.setting)
+            || (control.kind == "stutter" && (control.setting == "hold" || control.setting == "reverse"
+                || control.setting == "chop"));
         CHECK(control.from(on).has_value() == isSwitch);
         CHECK(control.from(band).has_value() == (control.setting == "type"));
         const double longest = control.kind == "filter" ? 128 :
@@ -440,7 +442,9 @@ TEST_CASE(
         const std::set<std::string_view> onTheStep{
             "left", "right", "gap_ms", "gap_steps", "speed_steps", "sidechain", "bass_only"};
         const bool isOnTheStep =
-            onTheStep.contains(control.setting) || (control.kind == "crusher" && control.setting == "clean_bass");
+            onTheStep.contains(control.setting)
+            || (control.kind == "stutter" && (control.setting == "length" || control.setting == "every"))
+            || (control.kind == "crusher" && control.setting == "clean_bass");
         const bool isFrequency = control.setting == "cutoff" || control.setting.ends_with("_cut")
             || control.setting.ends_with(".frequency") || control.setting == "frequency_hz"
             || control.setting == "rate_hz" || control.setting == "sweet_spot"

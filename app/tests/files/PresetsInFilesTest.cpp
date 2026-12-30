@@ -76,7 +76,8 @@ TEST_CASE("the folders of the files keep their names for ever, or nobody would f
         {Fuzz{}, "Fuzz"},             {Crusher{}, "Crusher"},      {Distortion{}, "Distortion"},
         {RingMod{}, "Ring mod"},
         {Chorus{}, "Chorus"},
-        {TinySpeaker{}, "Tiny speaker"}};
+        {TinySpeaker{}, "Tiny speaker"},
+        {Stutter{}, "Stutter"}};
     CHECK(names.size() == std::variant_size_v<Effect> - 1); // All but the empty place.
     for (const auto& [kind, name] : names)
         CHECK(OwnEffects::folderOf(kind) == name);
