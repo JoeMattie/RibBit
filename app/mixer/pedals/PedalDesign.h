@@ -60,6 +60,8 @@ struct PedalDesign {
         juce::Rectangle<int> name, value;
         juce::Justification nameAt = juce::Justification::centred, valueAt = juce::Justification::centred;
 
+        std::optional<PedalPicture> cap = {}; // Overrides the shared cap for this slider.
+
         bool isUpright() const { return std::abs(highest.y - lowest.y) > std::abs(highest.x - lowest.x); }
     };
     struct PicturesOfButton {
@@ -112,6 +114,7 @@ struct PedalDesign {
     };
 
     PedalPicture body;
+    std::optional<PedalPicture> shadow = {};
     std::optional<PedalPicture> cap = {}; // For a pedal that has such a thing, as further down.
     std::optional<PedalPicture> switchUp = {}, switchPressed = {}; // The switch for the foot, if there is one.
     std::optional<PedalPicture> lampOn = {}, lampOff = {};         // Or the body has them.
@@ -171,6 +174,12 @@ struct PedalDesign {
     std::optional<Lever> lever = {}; // At the field of On.
     std::vector<ListScreen> lists = {};
 
+    const std::optional<PedalPicture>& capOf(const Slider& slider) const
+    {
+        if (slider.cap)
+            return slider.cap;
+        return slider.isUpright() ? cap : lyingCap;
+    }
     const PedalLetters& lettersOfTitle() const { return titleLetters ? *titleLetters : letters; }
     const PedalLetters& lettersOfCross() const { return crossLetters ? *crossLetters : lettersOfTitle(); }
     const PedalLetters& lettersOfSliders() const { return sliderLetters ? *sliderLetters : letters; }

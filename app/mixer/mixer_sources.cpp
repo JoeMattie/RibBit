@@ -101,4 +101,5 @@
 #include "pedals/StereoReadout.cpp"
 #include "pedals/TheBlack.cpp"
 #include "pedals/ToadFilter.cpp"
+#include "pedals/CouchCoOp.cpp"
 #include "pedals/WizardDistortion.cpp"

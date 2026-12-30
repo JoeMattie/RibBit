@@ -655,6 +655,8 @@ void EffectCard::paintOverChildren(juce::Graphics& g)
 
 void EffectCard::paintPedal(juce::Graphics& g)
 {
+    if (pedal->shadow)
+        pedal->shadow->draw(g, {});
     pedal->body.draw(g, {});
     for (const auto* each : controls)
         if (const auto* parts = each->partsOfPedal(); parts != nullptr && each->isVisible())
