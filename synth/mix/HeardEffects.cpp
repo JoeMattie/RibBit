@@ -151,7 +151,9 @@ constexpr std::array<void (*)(HeardEffect&, HeardValue), effectControlCount> wri
     write<&HeardTubeDrive::isOn>,
     write<&HeardTubeDrive::drive>,
     write<&HeardTubeDrive::tone>,
+    write<&HeardTubeDrive::cleanBass>,
     write<&HeardTubeDrive::volume, 2>,
+    write<&HeardTubeDrive::mode>,
     write<&HeardTubeDrive::mix>,
     write<&HeardPumper::isOn>,
     write<&HeardPumper::depth>,
@@ -341,7 +343,9 @@ HeardTubeDrive asHeard(const TubeDrive& drive)
 {
     return {.drive = valueOf(drive.drive),
         .tone = valueOf(drive.tone),
+        .cleanBass = drive.cleanBass ? valueOf(*drive.cleanBass) : HeardValue{0},
         .volume = halvesOf(drive.volume),
+        .mode = drive.mode,
         .isOn = drive.isOn,
         .mix = valueOf(drive.mix)};
 }

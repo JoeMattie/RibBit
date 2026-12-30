@@ -6,6 +6,10 @@
 #include "synth/mix/TracksInLanes.h"
 #include "synth/mix/Tubes.h"
 
+#include <array>
+#include <cstddef>
+#include <cstdint>
+
 namespace iconsequence {
 
 /// The sound of a TubeDrive. Each track goes through by itself, and what goes through is no longer heard without it.
@@ -42,13 +46,28 @@ public:
     bool isSilent() const;
 
 private:
+    struct ModeSlot {
+        TubeDrive::Mode mode = TubeDrive::Mode::tube;
+        std::uint64_t number = 0;
+    };
+
+    void followBass(HeardValue wanted);
+    bool isStill() const;
+    void bringIn(TubeDrive::Mode mode);
+    TubePair knobsNow() const;
+
     TracksInLanes<Tubes> way;
     HeardTubeDrive settings = asHeard(TubeDrive{});
 
     SmoothGain drive;
     SmoothGain tone;
-    SmoothGain volume; ///< In decibels.
-    TubeKnobs settled;
+    SmoothGain volume;       ///< In decibels.
+    SmoothGain cleanBass;    ///< 1 when Clean bass is on.
+    SmoothGain splitOctaves; ///< Its frequency, as in BassSplit::Point::at().
+    SmoothGain shareOfSecond;
+    std::array<ModeSlot, 2> slots{};
+    std::size_t current = 0;
+    TubePair settled;
 };
 
 } // namespace iconsequence

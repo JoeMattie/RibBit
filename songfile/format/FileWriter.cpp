@@ -12,6 +12,7 @@
 #include "songfile/format/GoalNames.h"
 #include "songfile/format/JsonWriter.h"
 #include "songfile/format/OriginNames.h"
+#include "songfile/format/TubeDriveNames.h"
 #include "songfile/format/WaveNames.h"
 
 #include <algorithm>
@@ -148,7 +149,9 @@ int versionOfKind(const Effect& effect)
         return std::max({eqVersion, hasLaterBand(*eq) ? eqTypesVersion : 0,
             hasNonStereoBand(*eq) ? eqPartVersion : 0, hasBandThreshold(*eq) ? eqThresholdVersion : 0});
     if (const auto* drive = std::get_if<TubeDrive>(&effect))
-        return drive->volume > oldTopOfTubeDrive ? louderTubeDriveVersion : tubeDriveVersion;
+        return std::max({tubeDriveVersion,
+            drive->volume > oldTopOfTubeDrive ? louderTubeDriveVersion : 0,
+            drive->cleanBass || drive->mode != TubeDrive::Mode::tube ? tubeDriveModesVersion : 0});
     if (const auto* pumper = std::get_if<Pumper>(&effect))
         return std::max({pumperVersion,
             pumper->steps.isWhole() ? 0 : partsOfStepVersion,
@@ -611,8 +614,12 @@ void FileWriter::writeEffect(const TubeDrive& drive)
     json.beginObject();
     whole("drive", drive.drive.value());
     whole("tone", drive.tone.value());
+    if (drive.cleanBass) // Older apps do not know these two.
+        whole("clean_bass", drive.cleanBass->value());
     json.name("volume");
     json.number(drive.volume.value() / 2.0);
+    if (drive.mode != TubeDrive::Mode::tube)
+        text("mode", nameInFile(drive.mode));
     writeMix(drive.mix);
     json.endObject();
 }

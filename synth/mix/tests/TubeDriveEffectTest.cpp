@@ -1,5 +1,6 @@
 #include "synth/mix/TubeDriveEffect.h"
 
+#include "synth/mix/FuzzEffect.h"
 #include "synth/mix/Headroom.h"
 #include "synth/mix/tests/ThroughTracks.h"
 #include "tests/support/AllocationCount.h"
@@ -10,9 +11,12 @@
 #include <cmath>
 #include <complex>
 #include <cstddef>
+#include <cstdint>
+#include <cstring>
 #include <functional>
 #include <limits>
 #include <numbers>
+#include <optional>
 #include <random>
 #include <span>
 #include <string>
@@ -27,9 +31,14 @@ namespace {
 struct Settings {
     HeardValue drive{40};
     HeardValue tone{50};
+    HeardValue cleanBass{0};
     HeardValue volume{0};
+    TubeDrive::Mode mode = TubeDrive::Mode::tube;
 
-    operator HeardTubeDrive() const { return {.drive = drive, .tone = tone, .volume = volume}; }
+    operator HeardTubeDrive() const
+    {
+        return {.drive = drive, .tone = tone, .cleanBass = cleanBass, .volume = volume, .mode = mode};
+    }
 };
 
 void run(TubeDriveEffect& effect, Tracks& tracks, const Settings& settings, const Amounts& amounts)
@@ -46,6 +55,285 @@ Sound afterwards(const Sound& sound, const Settings& settings, float amount = al
 {
     const auto follow = [&](TubeDriveEffect& effect, int) { effect.follow(settings, allTracks(amount)); };
     return afterwards(sound, follow, rate);
+}
+
+// A copy of the Tube saturator as it was before the modes were added. It is the reference that Mode::tube, with Clean
+// bass off, must match bit for bit on whatever machine and in whatever build it runs.
+constexpr double refThinnedBelow = 350;
+constexpr double refRoundedAbove = 8000;
+constexpr double refCoupledAbove = 30;
+constexpr double refLetOutAbove = 10;
+constexpr double refDarkestTone = 1500;
+constexpr double refBrightestTone = 20000;
+constexpr float refThinning = 0.7f;
+constexpr float refLeastBias = 0.3f;
+constexpr float refColdness = 0.1f;
+constexpr float refSecondBias = 0.3f;
+constexpr double refRestSeconds = 0.2;
+constexpr std::array<float, 11> refMakeup{
+    5.2f, 1.2f, -2.7f, -5.3f, -7.1f, -8.1f, -8.8f, -9.3f, -9.7f, -9.9f, -10.1f};
+
+float refGainOf(float decibels)
+{
+    constexpr float octavesPerDecibel = 0.16609640f;
+    return std::exp2(octavesPerDecibel * decibels);
+}
+
+float refMakeupAt(float drive)
+{
+    const float place = drive * static_cast<float>(refMakeup.size() - 1);
+    const auto before = std::min(static_cast<std::size_t>(place), refMakeup.size() - 2);
+    return std::lerp(refMakeup[before], refMakeup[before + 1], place - static_cast<float>(before));
+}
+
+float refDirtAt(float drive)
+{
+    constexpr float allDirt = 0.5f;
+    const float way = std::min(drive / allDirt, 1.0f);
+    return way * way * (3 - 2 * way);
+}
+
+struct ReferenceTubeKnobs {
+    float clean = 1;
+    float dirty = 0;
+    float firstGain = 1;
+    float firstBias = 0;
+    float firstRest = 0;
+    float secondGain = 1;
+    float toneStep = 1;
+
+    friend bool operator==(const ReferenceTubeKnobs&, const ReferenceTubeKnobs&) = default;
+};
+
+struct ReferenceTubeRates {
+    explicit ReferenceTubeRates(double sampleRate)
+        : momentsInFrame(HigherRate::momentsInFrame(sampleRate))
+        , momentsInSecond(static_cast<double>(momentsInFrame) * sampleRate)
+        , framesOfRest(static_cast<int>(refRestSeconds * sampleRate))
+    {
+        const auto stepAt = [this](double hertz) {
+            return static_cast<float>(1 - std::exp(-2 * std::numbers::pi * hertz / momentsInSecond));
+        };
+        lowStep = stepAt(refThinnedBelow);
+        roundStep = stepAt(refRoundedAbove);
+        coupleStep = stepAt(refCoupledAbove);
+        directStep = stepAt(refLetOutAbove);
+        secondRest = SoftBend::of(refSecondBias);
+    }
+
+    ReferenceTubeKnobs knobsFor(float drive, float tone, float volume) const
+    {
+        drive /= 100;
+        const float dirt = refDirtAt(drive);
+        const float gain = refGainOf(volume);
+        const double hertz =
+            refDarkestTone * std::pow(refBrightestTone / refDarkestTone, static_cast<double>(tone) / 100);
+        ReferenceTubeKnobs knobs;
+        knobs.clean = gain * (1 - dirt);
+        knobs.dirty = gain * dirt * refGainOf(refMakeupAt(drive));
+        knobs.firstGain = 1.5f * std::pow(20.0f, drive);
+        knobs.firstBias = refLeastBias + refColdness * knobs.firstGain;
+        knobs.firstRest = SoftBend::of(knobs.firstBias);
+        knobs.secondGain = 1 + 3 * drive;
+        knobs.toneStep = static_cast<float>(1 - std::exp(-2 * std::numbers::pi * hertz / momentsInSecond));
+        return knobs;
+    }
+
+    std::size_t momentsInFrame;
+    double momentsInSecond;
+    int framesOfRest;
+    float lowStep;
+    float roundStep;
+    float coupleStep;
+    float directStep;
+    float secondRest;
+};
+
+class ReferenceTubes {
+public:
+    static constexpr std::size_t mostFrames = HigherRate::mostFrames;
+    using Knobs = ReferenceTubeKnobs;
+    using Rates = ReferenceTubeRates;
+
+    struct Stretch {
+        std::array<Lanes, mostFrames> sounds{};
+        std::array<Lanes, mostFrames> inside{};
+        std::array<Lanes, mostFrames> amounts{};
+    };
+
+    void letThrough(Stretch& stretch, std::span<const ReferenceTubeKnobs> knobs, const ReferenceTubeRates& rates)
+    {
+        for (std::size_t start = 0; start < knobs.size();) {
+            const std::size_t most = knobs.size() - start;
+            std::array<Lanes, mostFrames> heard;
+            const std::size_t frames = rests.listen(std::span(stretch.sounds).subspan(start, most),
+                std::span(stretch.inside).subspan(start, most), heard, rates.framesOfRest,
+                [this](std::size_t lane) { forget(lane); });
+            const std::span<const Lanes> amounts = std::span(stretch.amounts).subspan(start, frames);
+            const std::span<const ReferenceTubeKnobs> knobsNow = knobs.subspan(start, frames);
+            std::array<Lanes, mostFrames> through;
+            higherRate.letThrough(std::span(heard).first(frames), std::span(through).first(frames),
+                rates.momentsInFrame, [&](std::span<Lanes> moments) { glow(moments, amounts, knobsNow, rates); });
+
+            const Lanes awake = rests.awake(rates.framesOfRest);
+            for (std::size_t frame = 0; frame < frames; ++frame) {
+                const Lanes before = stretch.sounds[start + frame];
+                const Lanes inside = stretch.inside[start + frame];
+                const Lanes clean = heard[frame];
+                const Lanes dirty = through[frame];
+                Lanes result;
+                for (std::size_t lane = 0; lane < laneCount; ++lane) {
+                    const float mixed = clean[lane] + inside[lane] * (awake[lane] * dirty[lane] - clean[lane]);
+                    result[lane] = inside[lane] != 0 ? mixed : before[lane];
+                }
+                stretch.sounds[start + frame] = result;
+            }
+            start += frames;
+        }
+    }
+
+    bool isSilent(const ReferenceTubeRates& rates) const { return rests.isAllAtRest(rates.framesOfRest); }
+
+private:
+    struct Tube {
+        Lanes rounded{};
+        SoftBend bend;
+    };
+
+    struct State {
+        Lanes low{};
+        Tube first;
+        Lanes coupled{};
+        Tube second;
+        Lanes bright{};
+        Lanes direct{};
+    };
+
+    void forget(std::size_t lane)
+    {
+        higherRate.forget(lane);
+        for (Lanes* each : {&state.low, &state.first.rounded, &state.coupled, &state.second.rounded, &state.bright,
+                 &state.direct})
+            (*each)[lane] = 0;
+        warmFor.reset();
+    }
+
+    static void warmUp(State& state, ReferenceTubeKnobs knobs)
+    {
+        const auto warm = [](Tube& tube, float gain, float bias) {
+            for (std::size_t lane = 0; lane < laneCount; ++lane)
+                tube.bend.startAt(lane, gain * tube.rounded[lane] + bias);
+        };
+        warm(state.first, knobs.firstGain, knobs.firstBias);
+        warm(state.second, knobs.secondGain, refSecondBias);
+    }
+
+    void glow(std::span<Lanes> moments, std::span<const Lanes> amounts, std::span<const ReferenceTubeKnobs> knobs,
+        const ReferenceTubeRates& rates)
+    {
+        State now = state;
+        const ReferenceTubeRates steps = rates;
+        for (std::size_t frame = 0; frame < knobs.size(); ++frame) {
+            const ReferenceTubeKnobs all = knobs[frame];
+            const Lanes amount = amounts[frame];
+            if (warmFor != all) {
+                warmUp(now, all);
+                warmFor = all;
+            }
+            for (Lanes& moment : moments.subspan(rates.momentsInFrame * frame, rates.momentsInFrame)) {
+                const Lanes sound = moment;
+                Lanes result;
+                for (std::size_t lane = 0; lane < laneCount; ++lane) {
+                    now.low[lane] += steps.lowStep * (sound[lane] - now.low[lane]);
+                    const float thinned = sound[lane] - refThinning * now.low[lane];
+                    now.first.rounded[lane] += steps.roundStep * (thinned - now.first.rounded[lane]);
+                    const float intoFirst = all.firstGain * now.first.rounded[lane] + all.firstBias;
+                    const float warm = now.first.bend.next(lane, intoFirst) - all.firstRest;
+
+                    now.coupled[lane] += steps.coupleStep * (warm - now.coupled[lane]);
+                    now.second.rounded[lane] += steps.roundStep * (warm - now.coupled[lane] - now.second.rounded[lane]);
+                    const float intoSecond = all.secondGain * now.second.rounded[lane] + refSecondBias;
+                    const float square = now.second.bend.next(lane, intoSecond) - steps.secondRest;
+
+                    now.bright[lane] += all.toneStep * (square - now.bright[lane]);
+                    now.direct[lane] += steps.directStep * (now.bright[lane] - now.direct[lane]);
+                    const float through = all.clean * sound[lane] + all.dirty * (now.bright[lane] - now.direct[lane]);
+                    result[lane] = sound[lane] + amount[lane] * (through - sound[lane]);
+                }
+                moment = result;
+            }
+        }
+        state = now;
+    }
+
+    LaneRests rests;
+    HigherRate higherRate;
+    std::optional<ReferenceTubeKnobs> warmFor;
+    State state;
+};
+
+class ReferenceTubeDriveEffect {
+public:
+    using Amounts = TracksInLanes<ReferenceTubes>::Amounts;
+
+    explicit ReferenceTubeDriveEffect(double sampleRate) : way(sampleRate, fullLevel)
+    {
+        drive.jumpTo(settings.drive.now);
+        tone.jumpTo(settings.tone.now);
+        volume.jumpTo(settings.volume.now);
+        settled = way.rates().knobsFor(drive.now(), tone.now(), volume.now());
+    }
+
+    void follow(const HeardTubeDrive& wanted, const Amounts& amounts)
+    {
+        if (wanted != settings) {
+            settings = wanted;
+            const int frames = way.framesOfMove();
+            drive.follow(withinRange<TubeDriveAmount>(wanted.drive), frames);
+            tone.follow(withinRange<TubeDriveTone>(wanted.tone), frames);
+            volume.follow(withinRange<TubeDriveVolume>(wanted.volume, 2), frames);
+        }
+        if (!isAnyUsed())
+            arrive();
+        way.follow(amounts);
+    }
+
+    void letThrough(const TrackBlocks& tracks)
+    {
+        way.letThrough(tracks, [this] {
+            if (!drive.isStill() || !tone.isStill() || !volume.isStill())
+                settled = way.rates().knobsFor(drive.next(), tone.next(), volume.next());
+            return settled;
+        });
+    }
+
+    void arrive()
+    {
+        for (SmoothGain* value : {&drive, &tone, &volume})
+            value->arrive();
+        settled = way.rates().knobsFor(drive.now(), tone.now(), volume.now());
+        way.arrive();
+    }
+
+    bool isAnyUsed() const { return way.isAnyUsed(); }
+
+private:
+    TracksInLanes<ReferenceTubes> way;
+    HeardTubeDrive settings = asHeard(TubeDrive{});
+    SmoothGain drive;
+    SmoothGain tone;
+    SmoothGain volume;
+    ReferenceTubeKnobs settled;
+};
+
+float integerNoise(std::uint64_t seed)
+{
+    std::uint64_t z = seed + 0x9E3779B97F4A7C15ULL;
+    z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9ULL;
+    z = (z ^ (z >> 27)) * 0x94D049BB133111EBULL;
+    z ^= z >> 31;
+    const auto value = static_cast<std::int32_t>(z >> 40) - 0x800000;
+    return static_cast<float>(value) / 8388608.0f;
 }
 
 } // namespace
@@ -339,6 +627,36 @@ TEST_CASE("nothing jumps when an amount or a setting changes, or when the effect
         usual = {.drive{10}, .tone{0}, .volume{-12}};
         changed = {.drive{90}, .tone{100}, .volume{12}};
     }
+    SUBCASE("Clean bass on")
+    {
+        usual = {.drive{80}, .cleanBass{0}};
+        changed = {.drive{80}, .cleanBass{150}};
+    }
+    SUBCASE("Clean bass off")
+    {
+        usual = {.drive{80}, .cleanBass{150}};
+        changed = {.drive{80}, .cleanBass{0}};
+    }
+    SUBCASE("Clean bass frequency")
+    {
+        usual = {.drive{80}, .cleanBass{60}};
+        changed = {.drive{80}, .cleanBass{500}};
+    }
+    SUBCASE("Tube to Tape")
+    {
+        usual = {.drive{60}, .mode = TubeDrive::Mode::tube};
+        changed = {.drive{60}, .mode = TubeDrive::Mode::tape};
+    }
+    SUBCASE("Tape to Transistor")
+    {
+        usual = {.drive{60}, .mode = TubeDrive::Mode::tape};
+        changed = {.drive{60}, .mode = TubeDrive::Mode::transistor};
+    }
+    SUBCASE("Transistor to Tube")
+    {
+        usual = {.drive{60}, .mode = TubeDrive::Mode::transistor};
+        changed = {.drive{60}, .mode = TubeDrive::Mode::tube};
+    }
     SUBCASE("the amount up")
     {
         change = [&](TubeDriveEffect& effect, bool isAfter) {
@@ -601,7 +919,11 @@ TEST_CASE("blocks of any size give the same sound, also while everything changes
         int done = 0;
         while (done < tracks.frames) {
             const auto any = [&](int most) { return static_cast<float>(dice() % static_cast<unsigned>(most + 1)); };
-            const Settings settings{.drive{any(100)}, .tone{any(100)}, .volume{any(24) - 12}};
+            const Settings settings{.drive{any(100)},
+                .tone{any(100)},
+                .cleanBass{dice() % 2 == 0 ? 0.0f : 60.0f + any(440)},
+                .volume{any(24) - 12},
+                .mode = static_cast<TubeDrive::Mode>(dice() % TubeDrive::modeCount)};
             Amounts amounts{};
             const bool isUsed = dice() % 3 != 0;
             for (HeardValue& amount : amounts)
@@ -634,7 +956,9 @@ TEST_CASE("the tubes take no memory on the sound thread")
     const std::size_t before = allocationsOnThisThread();
     effect.follow(Settings{}, allTracks(0.5f));
     effect.letThrough(blocks);
-    effect.follow(Settings{.drive{100}, .tone{0}}, allTracks(all));
+    effect.follow(Settings{.drive{100}, .tone{0}, .cleanBass{150}, .mode = TubeDrive::Mode::tape}, allTracks(all));
+    effect.letThrough(blocks);
+    effect.follow(Settings{.drive{80}, .tone{60}, .cleanBass{220}, .mode = TubeDrive::Mode::transistor}, allTracks(all));
     effect.letThrough(blocks);
     const TubeDriveEffect copy = effect;
     effect.leave();
@@ -642,4 +966,223 @@ TEST_CASE("the tubes take no memory on the sound thread")
     CHECK(effect.isSilent());
     CHECK(allocationsOnThisThread() == before);
     CHECK_FALSE(copy.isSilent());
+}
+
+TEST_CASE("Tube mode with Clean bass off is bit-identical to the pre-modes baseline")
+{
+    struct Case {
+        double rate;
+        int drive;
+        int tone;
+        int volume;
+        float amount;
+    };
+    constexpr std::array<Case, 9> cases{{
+        {44100.0, 0, 50, 0, 1.0f},
+        {44100.0, 60, 20, -12, 0.75f},
+        {48000.0, 40, 50, 0, 1.0f},
+        {48000.0, 85, 80, 12, 0.5f},
+        {48000.0, 100, 0, -6, 1.0f},
+        {48000.0, 25, 100, 6, 0.35f},
+        {88200.0, 0, 50, 0, 1.0f},
+        {96000.0, 75, 30, -3, 0.8f},
+        {192000.0, 50, 60, 9, 0.6f},
+    }};
+    constexpr int frames = 2048;
+    constexpr int block = 128;
+    for (const Case& item : cases) {
+        CAPTURE(item.rate);
+        CAPTURE(item.drive);
+        CAPTURE(item.tone);
+        CAPTURE(item.volume);
+        CAPTURE(item.amount);
+        Tracks actual(frames);
+        Tracks expected(frames);
+        for (std::size_t track = 0; track < trackCount; ++track) {
+            const auto left = actual.left(track);
+            const auto right = actual.right(track);
+            for (int frame = 0; frame < frames; ++frame) {
+                const auto place = static_cast<std::size_t>(frame);
+                const std::uint64_t seed = (static_cast<std::uint64_t>(track) << 40)
+                    | (static_cast<std::uint64_t>(frame) << 8);
+                left[place] = fullLevel * integerNoise(seed ^ 0xA5A5A5A5ULL);
+                right[place] = fullLevel * integerNoise(seed ^ 0x5A5A5A5AULL);
+            }
+            std::ranges::copy(left, expected.left(track).begin());
+            std::ranges::copy(right, expected.right(track).begin());
+        }
+
+        TubeDriveEffect effect(item.rate);
+        ReferenceTubeDriveEffect reference(item.rate);
+        const HeardTubeDrive settings = asHeard(TubeDrive{.drive = TubeDriveAmount{item.drive},
+            .tone = TubeDriveTone{item.tone},
+            .volume = TubeDriveVolume{2 * item.volume}});
+        const Amounts amounts = allTracks(item.amount);
+        for (int start = 0; start < frames; start += block) {
+            const int count = std::min(block, frames - start);
+            effect.follow(settings, amounts);
+            reference.follow(settings, amounts);
+            effect.letThrough(actual.part(start, count));
+            reference.letThrough(expected.part(start, count));
+        }
+
+        const Sound actualOut = actual.everything();
+        const Sound expectedOut = expected.everything();
+        REQUIRE(actualOut.size() == expectedOut.size());
+        std::size_t differingBits = 0;
+        for (std::size_t sample = 0; sample < actualOut.size(); ++sample) {
+            std::uint32_t actualBits = 0;
+            std::uint32_t expectedBits = 0;
+            std::memcpy(&actualBits, &actualOut[sample], sizeof(actualBits));
+            std::memcpy(&expectedBits, &expectedOut[sample], sizeof(expectedBits));
+            if (actualBits != expectedBits)
+                ++differingBits;
+        }
+        CHECK(differingBits == 0);
+    }
+}
+
+TEST_CASE("Clean bass keeps sub-bass clean, drives highs, stays phase-aligned, and applies Volume after recombining")
+{
+    // 60 Hz sub-bass stays clean at Clean bass 150 Hz with high Drive, while 600 Hz highs stay driven.
+    const Sound sub = tone(Wave::sine, 3, 2400, -6, 30); // 60 Hz at 48 kHz.
+    const Sound high = tone(Wave::sine, 6, 480, -6, 150); // 600 Hz at 48 kHz.
+    for (const TubeDrive::Mode mode : {TubeDrive::Mode::tube, TubeDrive::Mode::tape, TubeDrive::Mode::transistor}) {
+        CAPTURE(static_cast<int>(mode));
+        const auto subOff = harmonicsOf(afterwards(sub, {.drive{90}, .cleanBass{0}, .mode = mode}), 3, 2400, 5);
+        const auto subClean = harmonicsOf(afterwards(sub, {.drive{90}, .cleanBass{150}, .mode = mode}), 3, 2400, 5);
+        const double worstHarmonicOff = std::max({subOff[1], subOff[2], subOff[3], subOff[4]});
+        const double worstHarmonicClean = std::max({subClean[1], subClean[2], subClean[3], subClean[4]});
+        CHECK(worstHarmonicOff > -20);
+        CHECK(worstHarmonicClean < worstHarmonicOff - 25);
+
+        const auto highOff = harmonicsOf(afterwards(high, {.drive{90}, .cleanBass{0}, .mode = mode}), 6, 480, 5);
+        const auto highClean = harmonicsOf(afterwards(high, {.drive{90}, .cleanBass{150}, .mode = mode}), 6, 480, 5);
+        CHECK(std::abs(std::max(highClean[1], highClean[2]) - std::max(highOff[1], highOff[2])) < 3);
+
+        // Volume applies after recombining clean bass and driven highs.
+        const double subLoud0 = loudnessOf(afterwards(sub, {.drive{80}, .cleanBass{150}, .volume{0}, .mode = mode}));
+        const double subLoud12 = loudnessOf(afterwards(sub, {.drive{80}, .cleanBass{150}, .volume{12}, .mode = mode}));
+        CHECK(std::abs((subLoud12 - subLoud0) - 12.0) < 0.05);
+    }
+
+    // With Drive at 0 and Clean bass at 150 Hz, magnitude is flat across crossover and at 50% dry/wet Mix.
+    for (const int hertz : {60, 150, 500, 2000, 8000}) {
+        CAPTURE(hertz);
+        const int stretch = 4800;
+        const int cycles = hertz / 10;
+        const Sound before = tone(Wave::sine, cycles, stretch, -6, 4);
+        for (const float amount : {all, 0.5f}) {
+            CAPTURE(amount);
+            const Sound after = afterwards(before, {.drive{0}, .tone{100}, .cleanBass{150}}, amount);
+            CHECK(std::abs(loudnessOf(after) - loudnessOf(before)) < 0.1);
+        }
+    }
+
+    // Clean bass path matches HigherRate latency (~3.14 samples at 48 kHz) so bass and highs recombine in phase.
+    {
+        const int stretch = 480;
+        const Sound sub100 = tone(Wave::sine, 1, stretch, -6, 20);
+        const Sound split = afterwards(sub100, {.drive{0}, .tone{100}, .cleanBass{500}});
+        const Sound plain = afterwards(sub100, {.drive{0}, .tone{100}, .cleanBass{0}});
+        const std::complex<double> in = tonesOf(sub100, stretch).at(1);
+        const std::complex<double> outSplit = tonesOf(split, stretch).at(1);
+        const std::complex<double> outPlain = tonesOf(plain, stretch).at(1);
+        const double plainSamples = -std::arg(outPlain / in) / (2 * std::numbers::pi / stretch);
+        const double r = 100.0 / 500.0;
+        const double splitPhase = -2.0 * std::atan2(std::numbers::sqrt2 * r, 1.0 - r * r);
+        const double splitSamples = -(std::arg(outSplit / in) - splitPhase) / (2 * std::numbers::pi / stretch);
+        CHECK(std::abs(splitSamples - plainSamples) < 0.1);
+    }
+}
+
+TEST_CASE("Tube, Tape and Transistor are distinct in character, loudness-matched around 50% Drive, and distinct from Fuzz")
+{
+    const Sound s200 = tone(Wave::sine, 2, 480, -6, 200);
+    const auto hTube = harmonicsOf(afterwards(s200, {.drive{50}, .mode = TubeDrive::Mode::tube}), 2, 480, 9);
+    const auto hTape = harmonicsOf(afterwards(s200, {.drive{50}, .mode = TubeDrive::Mode::tape}), 2, 480, 9);
+    const auto hTrans = harmonicsOf(afterwards(s200, {.drive{50}, .mode = TubeDrive::Mode::transistor}), 2, 480, 9);
+
+    // Tube is asymmetric even-harmonic warm; Tape is smooth 3rd-dominant with low upper fizz;
+    // Transistor is pure symmetric odd-harmonic with sharper 5th/7th crunch than Tape.
+    CHECK(hTube[1] > -15);
+    CHECK(hTape[1] < hTube[1] - 15);
+    CHECK(hTape[2] > -20);
+    CHECK(hTape[6] < hTube[6] - 10);
+    CHECK(hTape[6] < hTrans[6] - 8);
+    CHECK(hTrans[1] < -60);
+    CHECK(hTrans[2] > -18);
+    CHECK(hTrans[4] > hTape[4] + 6);
+
+    // Tape has warmer low-mid body (120 Hz) than Tube; Transistor has stronger midrange/edge than Tape.
+    const Sound lowMid = tone(Wave::sine, 6, 2400, -8, 15); // 120 Hz.
+    const Sound midBite = tone(Wave::sine, 12, 480, -8, 60); // 1200 Hz.
+    CHECK(loudnessOf(afterwards(lowMid, {.drive{50}, .mode = TubeDrive::Mode::tape}))
+        > loudnessOf(afterwards(lowMid, {.drive{50}, .mode = TubeDrive::Mode::tube})) + 0.5);
+    CHECK(loudnessOf(afterwards(midBite, {.drive{50}, .mode = TubeDrive::Mode::transistor}))
+        > loudnessOf(afterwards(midBite, {.drive{50}, .mode = TubeDrive::Mode::tape})) + 0.5);
+
+    // Loudness-matched around 50% Drive across waves.
+    double sumTube = 0, sumTape = 0, sumTrans = 0;
+    int count = 0;
+    for (const Wave wave : {Wave::sine, Wave::square, Wave::saw})
+        for (const int times : {1, 2, 4, 9}) {
+            const Sound before = tone(wave, times, 480, -8);
+            sumTube += loudnessOf(afterwards(before, {.drive{50}, .mode = TubeDrive::Mode::tube}));
+            sumTape += loudnessOf(afterwards(before, {.drive{50}, .mode = TubeDrive::Mode::tape}));
+            sumTrans += loudnessOf(afterwards(before, {.drive{50}, .mode = TubeDrive::Mode::transistor}));
+            ++count;
+        }
+    CHECK(std::abs((sumTape - sumTube) / count) < 1.0);
+    CHECK(std::abs((sumTrans - sumTube) / count) < 1.0);
+
+    // Transistor stays tight and dynamic on quiet tails, distinct from Fuzz's sustain leveling.
+    const Sound medium = tone(Wave::sine, 4, 480, -12, 60);
+    const Sound quiet = tone(Wave::sine, 4, 480, -36, 60);
+    const double transSpread =
+        loudnessOf(afterwards(medium, {.drive{60}, .mode = TubeDrive::Mode::transistor}))
+        - loudnessOf(afterwards(quiet, {.drive{60}, .mode = TubeDrive::Mode::transistor}));
+    const auto throughFuzz = [](const Sound& sound) {
+        const std::function<void(FuzzEffect&, int)> follow = [](FuzzEffect& fuzz, int) {
+            fuzz.follow(asHeard(Fuzz{.drive = FuzzDrive{60}}), allTracks(all));
+        };
+        return soundThrough(sound, follow, usualRate);
+    };
+    const double fuzzSpread = loudnessOf(throughFuzz(medium)) - loudnessOf(throughFuzz(quiet));
+    CHECK(transSpread > fuzzSpread + 4.0);
+}
+
+TEST_CASE("Tape and Transistor stay clean of false tones, DC, and instability across 44.1 to 192 kHz")
+{
+    for (const TubeDrive::Mode mode : {TubeDrive::Mode::tape, TubeDrive::Mode::transistor}) {
+        CAPTURE(static_cast<int>(mode));
+        for (const double rate : {44100.0, 48000.0, 88200.0, 96000.0, 192000.0}) {
+            CAPTURE(rate);
+            const double more = rate >= 80000.0 ? 12.0 : 0.0;
+            const int stretch = static_cast<int>(rate / 100);
+            const auto worst = [&](int hundreds, float drive) {
+                double most = -200;
+                for (const Wave wave : {Wave::sine, Wave::saw})
+                    most = std::max(most,
+                        falseTones(afterwards(tone(wave, hundreds, stretch, -6),
+                                       {.drive{drive}, .tone{100}, .mode = mode}, all, rate),
+                            hundreds, stretch, rate));
+                return most;
+            };
+            CHECK(worst(11, 100) < -70 + more);
+            CHECK(worst(23, 100) < -60 + more);
+            CHECK(worst(83, 100) < -42 + more);
+            CHECK(worst(23, 40) < -78 + more);
+        }
+        const Sound dcCheck = afterwards(tone(Wave::saw, 1, 480, 0, 200), {.drive{100}, .mode = mode});
+        CHECK(inDecibels(std::abs(tonesOf(dcCheck, 480)[0]) / fullLevel) < -80);
+
+        TubeDriveEffect effect(usualRate);
+        Tracks tracks(4800);
+        tracks.fillWithNoise(0.3f);
+        tracks.left(0)[1000] = std::numeric_limits<float>::quiet_NaN();
+        tracks.right(0)[1200] = std::numeric_limits<float>::infinity();
+        run(effect, tracks, Settings{.drive{100}, .cleanBass{150}, .mode = mode}, allTracks(all));
+        CHECK(std::ranges::all_of(tracks.everything(), [](float sample) { return std::isfinite(sample) && std::abs(sample) < 4; }));
+    }
 }

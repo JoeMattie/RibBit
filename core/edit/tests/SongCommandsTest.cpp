@@ -997,6 +997,31 @@ TEST_CASE("a preset brings its Mix, Bass cut and Auto Gain, and the compressor g
     }
 }
 
+TEST_CASE("a preset brings Clean bass and Mode to a tube drive while keeping Mix and On, until Undo")
+{
+    Editor editor;
+    const TubeDrive before{.drive = TubeDriveAmount{30},
+        .isOn = false,
+        .mix = EffectMix{55},
+        .cleanBass = TubeDriveBass{90},
+        .mode = TubeDrive::Mode::tube};
+    const TubeDrive ofPreset{.drive = TubeDriveAmount{75},
+        .tone = TubeDriveTone{60},
+        .cleanBass = TubeDriveBass{150},
+        .mode = TubeDrive::Mode::tape};
+    for (const int place : {2, firstPlaceOf(Rack::master), firstPlaceOf(Rack::group3) + 1}) {
+        CAPTURE(place);
+        REQUIRE(editor.apply(setEffectAt(place, before)).ok());
+        REQUIRE(editor.apply(chooseEffectPreset(place, ofPreset, Identity{})).ok());
+        TubeDrive expected = ofPreset;
+        expected.mix = before.mix;
+        expected.isOn = false;
+        CHECK(effectAt(editor.song(), place) == Effect{expected});
+        editor.undo();
+        CHECK(effectAt(editor.song(), place) == Effect{before});
+    }
+}
+
 TEST_CASE("a filter goes on listening to the same track with another preset")
 {
     Editor editor;

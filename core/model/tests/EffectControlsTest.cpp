@@ -114,6 +114,21 @@ TEST_CASE("a note holds the number itself, as the song file does, and a word for
     CHECK(called("eq", "band.5.q").stored(14) == ControlValue(1.4));
     CHECK(called("eq", "band.3.shift").stored(-35) == ControlValue(-35.0));
     CHECK(called("tube_drive", "volume").stored(-9) == ControlValue(-4.5));
+    CHECK(called("tube_drive", "clean_bass").stored(150) == ControlValue(150.0)); // In hertz. 0 is Off.
+    for (const auto& [mode, word] : std::vector<std::pair<TubeDrive::Mode, std::string>>{
+             {TubeDrive::Mode::tube, "tube"}, {TubeDrive::Mode::tape, "tape"},
+             {TubeDrive::Mode::transistor, "transistor"}}) {
+        CAPTURE(word);
+        const auto& driveMode = called("tube_drive", "mode");
+        CHECK(driveMode.slides == SlideBy::jump);
+        CHECK(driveMode.songVersion == tubeDriveModesVersion);
+        CHECK(driveMode.stored(static_cast<int>(mode)) == ControlValue(word));
+        CHECK(driveMode.from(ControlValue(word)) == static_cast<int>(mode));
+        Effect changed = TubeDrive{};
+        driveMode.write(changed, static_cast<int>(mode));
+        CHECK(std::get<TubeDrive>(changed).mode == mode);
+        CHECK(driveMode.valueIn(changed) == static_cast<int>(mode));
+    }
     CHECK(called("pumper", "speed_hz").stored(25) == ControlValue(2.5));
     CHECK(called("tremolo", "speed_hz").stored(47) == ControlValue(4.7));
     CHECK(called("amp", "volume").stored(5) == ControlValue(2.5));
@@ -325,17 +340,38 @@ TEST_CASE("a note switches Clean bass of a crusher off with 0, and no frequency 
     CHECK(after(501) == CrusherBass{CrusherBass::highest});
 }
 
+TEST_CASE("a note switches Clean bass of a tube drive off with 0, glides in octaves, and clamps to 60..500 Hz")
+{
+    const EffectControl& bass = effectControls()[findEffectControl("tube_drive", "clean_bass").value()];
+    CHECK(bass.slides == SlideBy::octaves);
+    CHECK(bass.lowestActive == TubeDriveBass::lowest);
+    CHECK(bass.songVersion == tubeDriveModesVersion);
+    Effect effect = TubeDrive{};
+    const auto after = [&](int hertz) {
+        bass.write(effect, hertz);
+        return std::get<TubeDrive>(effect).cleanBass;
+    };
+    CHECK(after(150) == TubeDriveBass{150});
+    CHECK(bass.valueIn(effect) == 150);
+    CHECK(after(0) == std::nullopt);
+    CHECK(bass.valueIn(effect) == 0);
+    CHECK(after(1) == TubeDriveBass{TubeDriveBass::lowest});
+    CHECK(after(501) == TubeDriveBass{TubeDriveBass::highest});
+}
+
 TEST_CASE(
-    "echo times, steps, a Sidechain, Bass only and Clean bass change on the step, and frequencies, speeds and a Q in octaves")
+    "echo times, steps, a Sidechain, Bass only and Clean bass of a crusher change on the step, and frequencies, speeds and a Q in octaves")
 {
     for (const EffectControl& control : effectControls()) {
+        CAPTURE(control.kind);
         CAPTURE(control.setting);
         const std::set<std::string_view> onTheStep{
-            "left", "right", "gap_ms", "gap_steps", "speed_steps", "sidechain", "bass_only", "clean_bass"};
-        const bool isOnTheStep = onTheStep.contains(control.setting);
+            "left", "right", "gap_ms", "gap_steps", "speed_steps", "sidechain", "bass_only"};
+        const bool isOnTheStep =
+            onTheStep.contains(control.setting) || (control.kind == "crusher" && control.setting == "clean_bass");
         const bool isFrequency = control.setting == "cutoff" || control.setting.ends_with("_cut")
             || control.setting.ends_with(".frequency") || control.setting == "rate_hz"
-            || control.setting == "sweet_spot";
+            || control.setting == "sweet_spot" || (control.kind == "tube_drive" && control.setting == "clean_bass");
         const bool isSpeed = std::set<std::string_view>{"speed_hz", "attack_ms", "hold_ms", "release_ms"}.contains(
             control.setting);
         const bool isWidth = control.setting.ends_with(".q");

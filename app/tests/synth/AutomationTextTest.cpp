@@ -109,6 +109,14 @@ TEST_CASE("the changes of an automation note in words")
     CHECK(linesOf({{"group.4.effect.4.gate.on", off}}) == "Tracks 13-16 FX 4 Gate = Off");
     CHECK(linesOf({{"effect.6.gate.hold_ms", 120.0}}) == "FX 6 Gate, Hold = 120 ms");
     CHECK(linesOf({{"effect.7.tube_drive.drive", 75.0}}) == "FX 7 Tube drive, Drive = 75%");
+    CHECK(linesOf({{"effect.7.tube_drive.clean_bass", 150.0}}) == "FX 7 Tube drive, Clean bass = 150 Hz");
+    CHECK(linesOf({{"effect.7.tube_drive.clean_bass", 0.0}}) == "FX 7 Tube drive, Clean bass = Off");
+    CHECK(shortTextOf({{"effect.7.tube_drive.clean_bass", 150.0}}) == "Bass");
+    CHECK(linesOf({{"effect.7.tube_drive.mode", std::string("tube")}}) == "FX 7 Tube drive, Mode = Tube");
+    CHECK(linesOf({{"effect.7.tube_drive.mode", std::string("tape")}}) == "FX 7 Tube drive, Mode = Tape");
+    CHECK(linesOf({{"effect.7.tube_drive.mode", std::string("transistor")}})
+          == "FX 7 Tube drive, Mode = Transistor");
+    CHECK(shortTextOf({{"effect.7.tube_drive.mode", std::string("tape")}}) == "Mode");
     CHECK(linesOf({{"effect.8.amp.treble", 75.0}}) == "FX 8 Amp, Treble = 75%");
     CHECK(linesOf({{"effect.8.amp.sweet_spot", 1230.0}}) == "FX 8 Amp, Sweet spot = 1.23 kHz");
     CHECK(linesOf({{"effect.8.amp.model", std::string("metal")}}) == "FX 8 Amp, Model = Metal");
