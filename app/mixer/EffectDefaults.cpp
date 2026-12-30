@@ -374,6 +374,27 @@ Presets presetsOf(const RingMod& usual)
     };
 }
 
+Presets presetsOf(const Chorus& usual)
+{
+    return {
+        {"Classic", "Three gently moving voices around the original sound", usual},
+        {"Warm 80s", "Two soft voices with a little more pitch movement",
+         Chorus{.speed = ChorusSpeed{85}, .depth = ChorusDepth{55}, .voices = ChorusVoices{2}, .warm = true}},
+        {"Wide Ensemble", "Eight voices across the full stereo field",
+         Chorus{.speed = ChorusSpeed{40}, .voices = ChorusVoices{8}, .stereo = ChorusStereo{100}, .mix = ChorusMix{65}}},
+        {"Clean Sub", "A wide top with the bass held steady in the centre",
+         Chorus{.depth = ChorusDepth{35}, .voices = ChorusVoices{4}, .cleanBass = ChorusBass{150}}},
+        {"Vibrato", "One voice bends in pitch with no original sound underneath",
+         Chorus{.speed = ChorusSpeed{450}, .depth = ChorusDepth{12}, .voices = ChorusVoices{1},
+                .stereo = ChorusStereo{0}, .mix = ChorusMix{100}}},
+        {"Slow Drift", "One slow sweep every eight beats",
+         Chorus{.sync = true, .steps = ChorusSteps{32}, .depth = ChorusDepth{70}, .mix = ChorusMix{40}}},
+        {"Lush Pad", "Six warm voices spread out behind sustained chords",
+         Chorus{.speed = ChorusSpeed{28}, .depth = ChorusDepth{60}, .voices = ChorusVoices{6},
+                .stereo = ChorusStereo{90}, .warm = true, .mix = ChorusMix{55}}},
+    };
+}
+
 Presets presetsOf(const Maximizer& usual)
 {
     const auto push = [](int decibels, int ceiling, int release) {
