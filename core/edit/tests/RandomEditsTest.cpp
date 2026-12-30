@@ -214,6 +214,18 @@ Effect anyEffect(Dice& dice)
             .speed = DistortionSpeed{dice.between(DistortionSpeed::lowest, DistortionSpeed::highest)},
             .isOn = dice.oneIn(2)};
     if (dice.oneIn(3))
+        return RingMod{.frequency = RingModFrequency{dice.between(RingModFrequency::lowest, RingModFrequency::highest)},
+            .transpose = RingModTranspose{dice.between(RingModTranspose::lowest, RingModTranspose::highest)},
+            .wave = RingModWave{dice.between(0, 100)},
+            .direction = static_cast<RingMod::Direction>(dice.between(0, 2)),
+            .wobble = RingModWobble{dice.between(0, 100)},
+            .sync = dice.oneIn(2),
+            .steps = RingModSteps::at(dice.between(0, RingModSteps::count - 1)),
+            .speed = RingModSpeed{dice.between(RingModSpeed::lowest, RingModSpeed::highest)},
+            .followNotes = dice.oneIn(2),
+            .mix = RingModMix{dice.between(0, 100)},
+            .isOn = dice.oneIn(2)};
+    if (dice.oneIn(3))
         return Reverb{
             .length = ReverbLength{dice.between(200, 5000)}, .gapSync = dice.oneIn(2),
             .duck = DuckAmount{dice.between(0, 100)}, .shimmer = ShimmerAmount{dice.between(0, 100)},

@@ -171,6 +171,7 @@ private:
     Fuzz readFuzz(const std::string& part, JsonValue source);
     Crusher readCrusher(const std::string& part, JsonValue source);
     Distortion readDistortion(const std::string& part, JsonValue source);
+    RingMod readRingMod(const std::string& part, JsonValue source);
     Maximizer readMaximizer(const std::string& part, JsonValue source);
     void readMaster();
     bool readInstruments();
@@ -498,6 +499,8 @@ Effect SongReader::readEffect(const std::string& part, FieldReader& fields)
         return withSwitch(readCrusher(part, fields.object("settings")));
     if (kind.text() == "distortion")
         return withSwitch(readDistortion(part, fields.object("settings")));
+    if (kind.text() == "ring_mod")
+        return withSwitch(readRingMod(part, fields.object("settings")));
     if (kind.text() == "maximizer")
         return withSwitch(readMaximizer(part, fields.object("settings")));
     if (const auto laterKind = kind.text())
@@ -899,6 +902,36 @@ Distortion SongReader::readDistortion(const std::string& part, JsonValue source)
         distortion.mix = fields.bounded("mix", distortion.mix);
     notes.add(part, fields);
     return distortion;
+}
+
+RingMod SongReader::readRingMod(const std::string& part, JsonValue source)
+{
+    RingMod ringMod;
+    if (!source.exists())
+        return ringMod;
+    FieldReader fields(source,
+        {"frequency_hz", "transpose", "wave", "direction", "wobble", "sync", "speed_steps", "speed_hz",
+            "follow_notes", "mix"});
+    ringMod.frequency = fields.bounded("frequency_hz", ringMod.frequency);
+    ringMod.transpose = fields.bounded("transpose", ringMod.transpose);
+    ringMod.wave = fields.bounded("wave", ringMod.wave);
+    const JsonValue direction = fields.any("direction");
+    if (direction.text() == "both")
+        ringMod.direction = RingMod::Direction::both;
+    else if (direction.text() == "up")
+        ringMod.direction = RingMod::Direction::up;
+    else if (direction.text() == "down")
+        ringMod.direction = RingMod::Direction::down;
+    else if (direction.exists())
+        fields.markRepaired("direction");
+    ringMod.wobble = fields.bounded("wobble", ringMod.wobble);
+    ringMod.sync = fields.flag("sync", ringMod.sync);
+    ringMod.steps = readSteps(fields, "speed_steps", ringMod.steps);
+    ringMod.speed = readParts(fields, "speed_hz", ringMod.speed, 100);
+    ringMod.followNotes = fields.flag("follow_notes", ringMod.followNotes);
+    ringMod.mix = fields.bounded("mix", ringMod.mix);
+    notes.add(part, fields);
+    return ringMod;
 }
 
 Maximizer SongReader::readMaximizer(const std::string& part, JsonValue source)

@@ -729,6 +729,42 @@ TEST_CASE("a render has every sample of playback through a distortion, and waits
     }
 }
 
+TEST_CASE("a render has every sample of playback through a ring mod, and waits only a moment for it")
+{
+    const Song dry = shortNoteInLastBlock();
+    Song song = dry;
+    RingMod pedal{.frequency = RingModFrequency{330},
+        .wave = RingModWave{67},
+        .direction = RingMod::Direction::up,
+        .wobble = RingModWobble{45},
+        .sync = true,
+        .steps = RingModSteps{4},
+        .followNotes = true,
+        .mix = RingModMix{80}};
+    SUBCASE("Up with Follow notes in the rack")
+    {
+        song.effects[0] = pedal;
+        song.tracks[0].sends[0] = Volume{100};
+    }
+    SUBCASE("Down on a group")
+    {
+        pedal.direction = RingMod::Direction::down;
+        song.trackGroups[0].effects[0] = pedal;
+    }
+    SUBCASE("Both on Master")
+    {
+        pedal.direction = RingMod::Direction::both;
+        song.masterEffects[0] = pedal;
+    }
+    for (const double sampleRate : {44100.0, 48000.0}) {
+        CAPTURE(sampleRate);
+        checkEndMatchesPlayback(song, sampleRate);
+        const auto sound = renderedLeft(song, sampleRate);
+        CHECK(sound != renderedLeft(dry, sampleRate));
+        CHECK(sound.size() < renderedLeft(dry, sampleRate).size() + 36000);
+    }
+}
+
 TEST_CASE("a crusher takes as many samples a second in a file of any sample rate")
 {
     constexpr double rate = 3000;

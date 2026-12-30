@@ -194,6 +194,8 @@ int versionOfKind(const Effect& effect)
         return crusherVersion;
     if (std::holds_alternative<Distortion>(effect))
         return distortionVersion;
+    if (std::holds_alternative<RingMod>(effect))
+        return ringModVersion;
     if (std::holds_alternative<Maximizer>(effect))
         return maximizerVersion;
     return effectsVersion;
@@ -257,6 +259,7 @@ private:
     void writeEffect(const Fuzz& fuzz);
     void writeEffect(const Crusher& crusher);
     void writeEffect(const Distortion& distortion);
+    void writeEffect(const RingMod& ringMod);
     void writeEffect(const Maximizer& maximizer);
     void writeInstrument(int number, const Instrument& sound, bool arpIsPlayed, const SoundOrigin& origin);
     void writeOrigin(const SoundOrigin& origin);
@@ -777,6 +780,28 @@ void FileWriter::writeEffect(const Distortion& distortion)
     json.name("speed_hz");
     json.number(distortion.speed.value() / 10.0);
     writeMix(distortion.mix);
+    json.endObject();
+}
+
+void FileWriter::writeEffect(const RingMod& ringMod)
+{
+    writeKind("ring_mod", ringMod.isOn);
+    json.name("settings");
+    json.beginObject();
+    whole("frequency_hz", ringMod.frequency.value());
+    whole("transpose", ringMod.transpose.value());
+    whole("wave", ringMod.wave.value());
+    const std::string_view dir = ringMod.direction == RingMod::Direction::up ? "up"
+        : ringMod.direction == RingMod::Direction::down                      ? "down"
+                                                                             : "both";
+    text("direction", dir);
+    whole("wobble", ringMod.wobble.value());
+    flag("sync", ringMod.sync);
+    steps("speed_steps", ringMod.steps);
+    json.name("speed_hz");
+    json.number(ringMod.speed.value() / 100.0);
+    flag("follow_notes", ringMod.followNotes);
+    whole("mix", ringMod.mix.value());
     json.endObject();
 }
 

@@ -166,6 +166,25 @@ TEST_CASE("a file has the same samples as playback when automation notes change 
                               {"master.effect.2.distortion.scoop", -40.0}, {"master.effect.2.distortion.volume", 3.5}});
         song.patterns[0].automation[{2, 6}].glide = true;
     }
+    SUBCASE("and settings of ring mods")
+    {
+        song.effects[2] = RingMod{};
+        song.tracks[1].sends[2] = Volume{100};
+        song.masterEffects[1] = RingMod{.direction = RingMod::Direction::up, .followNotes = true, .mix = RingModMix{75}};
+        change(song, {2, 0},
+            {{"effect.3.ring_mod.frequency_hz", 320.0}, {"master.effect.2.ring_mod.transpose", 7.0}});
+        change(song, {2, 6},
+            {{"effect.3.ring_mod.frequency_hz", 1400.0},
+                {"effect.3.ring_mod.wave", 80.0},
+                {"effect.3.ring_mod.direction", std::string("down")},
+                {"effect.3.ring_mod.wobble", 60.0},
+                {"effect.3.ring_mod.sync", std::string("on")},
+                {"effect.3.ring_mod.speed_steps", 8.0},
+                {"effect.3.ring_mod.mix", 90.0},
+                {"master.effect.2.ring_mod.transpose", -12.0},
+                {"master.effect.2.ring_mod.mix", 40.0}});
+        song.patterns[0].automation[{2, 6}].glide = true;
+    }
     SUBCASE("and settings of effects on Master")
     {
         song.masterEffects = {TrackFilter{}, Delay{}, NoEffect{}, Maximizer{.loudness = MaximizerLoudness{0}}};
