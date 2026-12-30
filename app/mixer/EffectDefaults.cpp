@@ -315,6 +315,28 @@ Presets presetsOf(const Tremolo& usual)
     };
 }
 
+Presets presetsOf(const Flanger& usual)
+{
+    return {
+        {"Classic Jet", "A bright rising and falling sweep", usual},
+        {"Through-Zero Tape", "The two sounds cancel as they pass each other",
+         Flanger{.depth = FlangerDepth{100}, .feedback = FlangerFeedback{0}, .stereo = FlangerStereo{0},
+                 .throughZero = true}},
+        {"Hollow Metallic", "Inverted feedback for a hollow metallic ring",
+         Flanger{.speed = FlangerSpeed{65}, .delay = FlangerDelay{28}, .feedback = FlangerFeedback{-75}}},
+        {"Slow Sweep", "One wide sweep over 64 steps",
+         Flanger{.sync = true, .steps = FlangerSteps{64}, .depth = FlangerDepth{90}}},
+        {"Stereo Wide", "The left and right sweeps move in opposite directions",
+         Flanger{.speed = FlangerSpeed{25}, .depth = FlangerDepth{80}, .stereo = FlangerStereo{100}}},
+        {"Subtle Shimmer", "A little fast movement behind the dry sound",
+         Flanger{.speed = FlangerSpeed{210}, .depth = FlangerDepth{20}, .delay = FlangerDelay{8},
+                 .feedback = FlangerFeedback{15}, .mix = FlangerMix{22}}},
+        {"Deep Comb", "A long delay with strong resonant peaks",
+         Flanger{.speed = FlangerSpeed{12}, .depth = FlangerDepth{45}, .delay = FlangerDelay{60},
+                 .feedback = FlangerFeedback{82}}},
+    };
+}
+
 Presets presetsOf(const TinySpeaker& usual)
 {
     using Speaker = TinySpeaker::Speaker;

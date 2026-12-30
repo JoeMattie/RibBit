@@ -883,3 +883,13 @@ TEST_CASE("Couch Co-Op presets include single-voice vibrato and a wide ensemble"
     rig.undo();
     CHECK(rig.effect() == Effect{Chorus{}});
 }
+
+TEST_CASE("Astro-Matic presets include a tape null, hollow feedback and a synced sweep")
+{
+    REQUIRE(namesFor(Flanger{}).size() == 7);
+    const auto pedal = [](const char* name) { return std::get<Flanger>(defaultPreset(Flanger{}, name).settings); };
+    CHECK(pedal("Through-Zero Tape").throughZero);
+    CHECK(pedal("Through-Zero Tape").feedback == FlangerFeedback{0});
+    CHECK(pedal("Hollow Metallic").feedback.value() < 0);
+    CHECK(pedal("Slow Sweep").sync);
+}
