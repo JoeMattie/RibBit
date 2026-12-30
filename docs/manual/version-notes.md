@@ -1,6 +1,37 @@
-# Version notes and test 72 changes
+# Version notes and test 73 changes
 
-This manual describes the released build, [RibBit 0.1.0-test.72](https://github.com/JoeMattie/RibBit/releases/tag/0.1.0-test.72). This page collects what changed in test 72, notes for older test builds, and the sources of the pictures. Changes on `main` that are not in test 72 are not described here.
+This manual covers [RibBit 0.1.0-test.73](https://github.com/JoeMattie/RibBit/releases/tag/0.1.0-test.73).
+
+## Changes in test 73
+
+The [six new Mixer pedals](test-73-pedals.md) each have seven presets. All six work in **FX 1** to **FX 8**, on a four-track strip, or on **Master**.
+
+- **Final Bell II** (Ring mod) follows the melody with **In-Tune Harmonics**.
+- **Couch Co-Op** (Chorus) layers voices over chords. **Clean Sub** keeps the bass steady.
+- **4xAA** (Tiny speaker) models five speakers. **Dying Batteries** makes fading notes sputter.
+- **Fry Switch** (Stutter) repeats slices on a schedule or with **Hold**.
+- **Astro-Matic** (Flanger) sweeps a delayed copy through the original sound.
+- **The Bubbler** (Vinyl) adds wear, pops, and pitch bends. Its **Stop** slows the record to a halt.
+
+## Known issues in test 73
+
+- Test 72 and older warn about songs with [any of the six new pedals](test-73-pedals.md) or their automation. They play without the parts they cannot read. **Save** asks for a new name to protect the original.
+- Test 71 and older warn about a **Dolphin Jumper** (Pumper) curve of your own. See [file versions](#file-versions) for earlier limits.
+- At low **Bits** or on quiet tracks at 4 bits, **8-Bit Hero** (Crusher) can delay a soft note after a loud one by 12 to 22 ms.
+- On many tracks, **Deep Ocean** (Reverb) and **Lily Echo** (Delay) use more CPU and memory on **Insert** than on **Send**.
+- Tests 64 and 65 can report damage for effects in **Master 5** to **Master 8**. Test 73 opens those files intact.
+- Songs keep settings. If no preset matches exactly, the row shows **No preset**. Disarm automation to choose or save presets. You cannot drag presets between folders.
+- Cymbals can lose up to 18 dB in **Grand Touring** (Amp) at zero **Gain**, or 10 dB in **Hot Rod** (Tube drive). Raise **Volume**.
+- **Send** bypasses four-track effects unless you route the send back to those tracks.
+- Press **Mixer** again or Escape to see **Options** and **Shuffle**.
+- If **The Black** (Gate) stops opening after you lower track volume, lower **Threshold**.
+- Many simultaneous notes with **All at once** and several oscillators can break up on slower computers.
+- Mac exports support WAV and MIDI. **MP3** is grey.
+- On a Mac, you cannot rename or move songs on ExFAT or FAT32 USB drives.
+- On Windows, keep songs outside the app folder so updates can find them.
+- Use a mouse for box selection in the **Note Grid**, folder drags for songs or sounds, and drag gestures to clone, repeat, or erase in the **Pattern Grid** or **Note Grid**.
+
+The Mac zip is signed, and Apple has checked it. Nobody has opened a downloaded copy yet, so please use the Windows zip for testing until we have.
 
 ## Changes in test 72
 
@@ -13,25 +44,6 @@ The [Mixer](mixing.md) has hand-painted raised plates, wider glowing faders, num
 - [Grand Touring (Amp)](mixing.md#use-the-amp) lets you choose a cabinet and microphone position.
 - [Chick (Maximizer)](mixing.md#use-the-maximizer) shows three-second loudness and lets you compare at matched loudness.
 - [8-Bit Hero (Crusher)](mixing.md#use-the-crusher) adds seven presets alongside **Usual**.
-
-## Known issues in test 72
-
-- Test 71 and older warn about a **Dolphin Jumper** (Pumper) curve of your own. See [file versions](#file-versions) for earlier limits.
-- At low **Bits** or on quiet tracks at 4 bits, **8-Bit Hero** (Crusher) can delay a soft note after a loud one by 12 to 22 ms.
-- On many tracks, **Deep Ocean** (Reverb) and **Lily Echo** (Delay) use more CPU and memory on **Insert** than on **Send**.
-- Tests 64 and 65 can report damage for effects in **Master 5** to **Master 8**. Test 72 opens those files intact.
-- Songs keep settings, so a preset name appears only for an exact match. Disarm automation to choose or save presets. You cannot drag presets between folders.
-- Cymbals can lose up to 18 dB in **Grand Touring** (Amp) at zero **Gain**, or 10 dB in **Hot Rod** (Tube drive). Raise **Volume**.
-- **Send** bypasses four-track effects unless you route the send back to those tracks.
-- Close the **Mixer** to see **Options** and **Shuffle**.
-- If **The Black** (Gate) stops opening after you lower track volume, lower **Threshold**.
-- Many simultaneous notes with **All at once** and several oscillators can break up on slower computers.
-- Mac exports support WAV and MIDI. **MP3** is grey.
-- On a Mac, you cannot rename or move songs on ExFAT or FAT32 USB drives.
-- On Windows, keep songs outside the app folder so updates can find them.
-- Use a mouse for box selection in the **Note Grid**, folder drags for songs or sounds, and drag gestures to clone, repeat, or erase in the **Pattern Grid** or **Note Grid**.
-
-The Mac zip is signed, and Apple has checked it. Nobody has opened a downloaded copy yet, so please use the Windows zip for testing until we have.
 
 ## Changes in test 71
 
@@ -53,6 +65,8 @@ The Mac zip is signed, and Apple has checked it. Nobody has opened a downloaded 
 
 ## File versions
 
+Test 73 writes version **33** for a song with any of the six new pedals or their automation. Other songs keep the earliest version their contents need. Own sounds stay at version **8**. In test 72 and older, the new parts are missing during playback. **Save** asks for another name.
+
 Test 72 writes version **32** only when **Dolphin Jumper** (Pumper) uses a curve of your own. This applies to songs and `.pedal` presets. Other songs keep the lowest version their settings need. Your own sounds stay at version **8**.
 
 Test 71 and older warn about version 32 songs and play without the custom curve. **Save** asks for a new name to protect the original. To share a slider version, choose **Use sliders** in test 72 and save a copy.
@@ -61,11 +75,11 @@ Test 71 adds file version **31** for songs. A sound of your own stays at format 
 
 Test 70 and older open a song with version 31 with the message "This song was made with a newer version. Some of it will be missing or sound different." They play it without the parts that they do not know, and **Save** asks for a new name, so the first file stays as it is.
 
-Test 70 adds file version **30** for songs. A sound of your own stays at format version **8** and keeps the version it had in test 69. A song gets version 30 with a **Voodoo FX 3000** (EQ) band set to **Middle** or **Sides** or with **Threshold**, **Grand Touring** (Amp) set to **American clean**, **American tweed** or **British chime**, an automation note for **Grand Touring** **Model**, or a **Grand Touring** (Amp) model automation note, or **Shark Bite** (Compressor) with **Bass cut** or **Auto Gain**, or an automation note for any of these controls. A song without these parts keeps the number it had in test 69. [Saving and export](../spec/saving-and-export.md#versions-of-the-files) lists every field that needs version 30.
+Test 70 adds file version **30** for songs. A sound of your own stays at format version **8** and keeps the version it had in test 69. A song gets version 30 with a **Voodoo FX 3000** (EQ) band set to **Middle** or **Sides** or with **Threshold**, **Grand Touring** (Amp) set to **American clean**, **American tweed** or **British chime**, an automation note for **Grand Touring** **Model**, or **Shark Bite** (Compressor) with **Bass cut** or **Auto Gain**, or an automation note for any of these controls. A song without these parts keeps the number it had in test 69. [Saving and export](../spec/saving-and-export.md#versions-of-the-files) lists every field that needs version 30.
 
 Test 69 and older open a song with version 30 with the message "This song was made with a newer version. Some of it will be missing or sound different." They play it without the parts that they do not know, and **Save** asks for a new name, so the first file stays as it is.
 
-Test 69 adds file version **29** for songs. A sound of your own stays at format version **8** and keeps the version it had in test 68. A song gets version 29 with **8-Bit Hero** (Crusher), an effect in **FX 1** to **FX 8** on a non-default **Insert** or **Send**, a **Send** effect that goes to four tracks, **Hot Toad** (Filter) with **24 dB**, **Wobble**, **Follow** or **Sidechain**, **Deep Ocean** (Reverb) with **Shimmer** or an automation note for **Shimmer**, **Duck** or **Freeze**, **The Black** (Gate) with **Range** or **Sidechain**, or an automation note for **Sweet spot** of **Grand Touring** (Amp). A song without these parts keeps the number it had in test 68. [Saving and export](../spec/saving-and-export.md#versions-of-the-files) lists every field that needs version 29.
+Test 69 adds file version **29** for songs. A sound of your own stays at format version **8** and keeps the version it had in test 68. A song gets version 29 with **8-Bit Hero** (Crusher), an effect in **FX 1** to **FX 8** on a non-default **Insert** or **Send**, a **Send** effect that goes to four tracks, **Hot Toad** (Filter) with **24 dB**, **Wobble**, **Follow** or **Sidechain**, **Deep Ocean** (Reverb) with **Shimmer** or an automation note for **Shimmer**, **Duck** or **Freeze**, **The Black** (Gate) with **Range** or **Sidechain**, or **Grand Touring** (Amp) with **Acoustic**, **Metal**, **Bass**, **Tiny radio**, or a **Sweet spot** automation note. A song without these parts keeps the number it had in test 68. [Saving and export](../spec/saving-and-export.md#versions-of-the-files) lists every field that needs version 29.
 
 Test 68 and older open a song with version 29 with the message "This song was made with a newer version. Some of it will be missing or sound different." They play it without the parts that they do not know, and **Save** asks for a new name, so the first file stays as it is.
 
@@ -120,9 +134,11 @@ These changes affect test 70 and earlier builds and are kept here for readers us
 
 ## Picture sources
 
-The Mixer overview, the six updated pedals, both new editors, and the Crusher preset list come from the packaged Mac build of [test 72](https://github.com/JoeMattie/RibBit/releases/tag/0.1.0-test.72). The Mac ZIP has SHA-256 `79b9c9315dd4340e23cf919697a0525a9a5d3dd6c1a2c66a360a673cc1ad329b`. The app reported commit `e8d9d4d2cd13bd2890d63295f5244838155cb2bf` and `changed=no`. For capture, a locally signed copy drew the hidden window on the CPU with audio muted. The pictures use the invented song Pond at midnight in an isolated home. Earlier pictures retain their build labels and may show the old faders.
+The Mixer overview, the four-track effect menu, and the six new pedal close-ups come from the packaged Mac build of test 73. The zip has SHA-256 `dc3e2596d342f5a131638a57676ce4403e3c4db2b8ed85efcc81e6aca3b4cd6b`. The app reported commit `c0435cec7a18dccf5885986baa8b63e406c6c741` and `changed=no`. A locally signed copy drew the hidden window on the CPU with sound muted. Each capture used an isolated home and the invented song Pond at midnight. The pictures show prefilled settings.
 
-The main window, **SONG** window, **Version mode**, the Export completion dialog picture **export-complete**, the large view pictures of **Lily Echo** (Delay), **Deep Ocean** (Reverb), **Hot Toad** (Filter), **Voodoo FX 3000** (EQ) and **Shark Bite** (Compressor), **Options**, sound list, sound folder, **Keytar**, **Clone** waiting, multi-pattern box, hotkeys guide, Synth display, Synth oscillators, **Settings** Folders, **Settings** Skins, Skin page, instrument colour picker, automation-armed, automation-selected, automation-send, automation-effects, arp-notes, wave-drawing, new-song, the Note Grid silent-track picture, the eight unchanged pedal pictures including the Distortion **pedal-distortion**, the extra Pumper spectrum, frogs and off pictures, the shelf picture, the presets picture, the model picker picture **amp-picker**, the model presets picture **amp-presets**, the Distortion presets picture **distortion-presets**, the row Mix pictures **mix-strip**, **mix-master** and **mix-insert**, the two-songs picture, the effect drag picture, the effect list picture and the routing list picture are from the packaged app for `0.1.0-test.71`, commit `5b9e9c479ef1f5273f68e66530e52b78e7da6340`, with its window hidden and its sound off, using temporary home folders and invented songs, so no real songs or settings were shared. The app was the signed `RibBit-0.1.0-test.71-Mac.zip` release file (SHA-256 `0b4857778285a85d16eec8257458d8c459b1bab6a2b6141dae41c19b1c918cc9`, 16320288 bytes), run from an ad-hoc-signed trial copy with its drawing on the CPU instead of Metal so its hidden window could be read; its `--build-info` named version `0.1.0-test.71` and that commit, tree `12af7b6955eab2fecb01a20be0c29deea43d3ab0`, with nothing changed. Each full window picture shows the title bar with the version. In the test 71 pictures with the **Mixer** open, each fader sits in its recessed cutout with its percentage box, **MUTE** and **SOLO** glass buttons beside it. The **MUTE** and **SOLO** buttons are black glass when off and glow warm bone-white when on. Every picture that shows the top left shows the narrower **Song** and **Save**, with **A** and **B** beside them; the song in view is lit green with a dark underline, and a triangle marks the song that plays, none while stopped. The new-song picture was taken in an empty temporary home; it shows the one blank pattern 00 in the top row of the first column, selected, with the rest empty. The **SONG** window, **Version mode**, **export-complete** and **Settings** Folders pictures used a temporary shared folder. The **Settings** Folders picture has a chosen **Sounds** folder and a chosen **Presets** folder there as well as **Songs** and **Exports**, with four fields in two rows, the start of each path clipped at the left, and the line "Choosing another folder moves no file. The songs, sounds and presets in the usual folder can still be used." The effect list picture, the routing list picture and the amp-picker picture each combine the app picture and the picture of its open menu window, both from the same run, at the menu's position.
+The six updated pedals, both new editors, and the Crusher preset list come from the packaged Mac build of [test 72](https://github.com/JoeMattie/RibBit/releases/tag/0.1.0-test.72). The Mac ZIP has SHA-256 `79b9c9315dd4340e23cf919697a0525a9a5d3dd6c1a2c66a360a673cc1ad329b`. The app reported commit `e8d9d4d2cd13bd2890d63295f5244838155cb2bf` and `changed=no`. For capture, a locally signed copy drew the hidden window on the CPU with audio muted. The pictures use the invented song Pond at midnight in an isolated home. Earlier pictures retain their build labels and may show the old faders.
+
+The main window, **SONG** window, **Version mode**, the Export completion dialog picture **export-complete**, the large view pictures of **Lily Echo** (Delay), **Deep Ocean** (Reverb), **Hot Toad** (Filter), **Voodoo FX 3000** (EQ) and **Shark Bite** (Compressor), **Options**, sound list, sound folder, **Keytar**, **Clone** waiting, multi-pattern box, hotkeys guide, Synth display, Synth oscillators, **Settings** Folders, **Settings** Skins, Skin page, instrument colour picker, automation-armed, automation-selected, automation-send, automation-effects, arp-notes, wave-drawing, new-song, the Note Grid silent-track picture, the eight unchanged pedal pictures including the Distortion **pedal-distortion**, the extra Pumper spectrum, frogs and off pictures, the shelf picture, the presets picture, the model picker picture **amp-picker**, the model presets picture **amp-presets**, the Distortion presets picture **distortion-presets**, the row Mix pictures **mix-strip**, **mix-master** and **mix-insert**, the two-songs picture, the effect drag picture, and the routing list picture are from the packaged app for `0.1.0-test.71`, commit `5b9e9c479ef1f5273f68e66530e52b78e7da6340`, with its window hidden and its sound off, using temporary home folders and invented songs, so no real songs or settings were shared. The app was the signed `RibBit-0.1.0-test.71-Mac.zip` release file (SHA-256 `0b4857778285a85d16eec8257458d8c459b1bab6a2b6141dae41c19b1c918cc9`, 16320288 bytes), run from an ad-hoc-signed trial copy with its drawing on the CPU instead of Metal so its hidden window could be read; its `--build-info` named version `0.1.0-test.71` and that commit, tree `12af7b6955eab2fecb01a20be0c29deea43d3ab0`, with nothing changed. Each full window picture shows the title bar with the version. In the test 71 pictures with the **Mixer** open, each fader sits in its recessed cutout with its percentage box, **MUTE** and **SOLO** glass buttons beside it. The **MUTE** and **SOLO** buttons are black glass when off and glow warm bone-white when on. Every picture that shows the top left shows the narrower **Song** and **Save**, with **A** and **B** beside them; the song in view is lit green with a dark underline, and a triangle marks the song that plays, none while stopped. The new-song picture was taken in an empty temporary home; it shows the one blank pattern 00 in the top row of the first column, selected, with the rest empty. The **SONG** window, **Version mode**, **export-complete** and **Settings** Folders pictures used a temporary shared folder. The **Settings** Folders picture has a chosen **Sounds** folder and a chosen **Presets** folder there as well as **Songs** and **Exports**, with four fields in two rows, the start of each path clipped at the left, and the line "Choosing another folder moves no file. The songs, sounds and presets in the usual folder can still be used." The routing list picture and the amp-picker picture each combine the app picture and the picture of its open menu window, both from the same run, at the menu's position.
 
 The close-up picture is a crop of the test 71 main window at the first 16 steps across all 16 tracks, showing the filled empty cells with no outline, the glass tops on plain notes, the metal keys and interval marks of the arp notes on track 15, and the arp tail that reaches the next note. The effect settings picture is a crop of the test 71 **Mixer** at the effect row and pedals while the song plays, showing the FX 1-8 buttons at the left of the sends, the six rack buttons, the effect bar with FX 1 over Lily Echo (Delay), the routing box Send to FX 2 and No preset, Lily Echo (Delay) with Ping-pong lit, Left 3 steps, Right 5 steps, Repeats 45%, High cut 6.3 kHz, Tape 30%, Duck 40% and Volume 70%, and the wider Deep Ocean (Reverb) with Length 2.4 s, Gap 20 ms, Low cut 200 Hz, High cut 6.3 kHz, Shimmer 35%, Duck 40% and Volume 70%, Sync and Freeze dark, and its right edge clipped at the right edge of the crop. The Pattern Grid picture is a crop of the test 71 main window at columns 1 to 18 and part of the next, showing the clear-glass chip of pattern 03 in the bottom row and the row labels 1-4, 5-8, 9-12 and 13-16 clipped at the left.
 

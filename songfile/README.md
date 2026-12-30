@@ -2,7 +2,7 @@
 
 This library writes and reads our files, and keeps a person's work safe while that happens. It knows nothing about the screen or the synth: the app passes in the list of controls. The rules are in [docs/spec/saving-and-export.md](../docs/spec/saving-and-export.md).
 
-Test 72 writes version 32 for a song or effect preset with a **Dolphin Jumper** (Pumper) `custom_curve`. Own sounds stay at version 8. See [file versions](../docs/spec/saving-and-export.md#versions-of-the-files).
+Test 73 writes version 33 for [six new effects](../docs/spec/saving-and-export.md#version-33-effects) or their automation. Test 72 and older skip unknown parts and ask for a new name on save. A song without these additions keeps the lowest version its contents need. Test 72 introduced version 32 for a song or effect preset with a **Dolphin Jumper** (Pumper) `custom_curve`. Own sounds stay at version 8. See [file versions](../docs/spec/saving-and-export.md#versions-of-the-files).
 
 | Folder | Holds |
 |---|---|
