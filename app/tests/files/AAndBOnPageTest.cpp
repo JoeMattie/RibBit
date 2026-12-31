@@ -7,10 +7,10 @@
 using namespace iconsequence;
 using test::PageRig;
 
-// The buttons A and B on the page, with what the desk knows about both songs.
+// The buttons X and Y on the page, with what the desk knows about both songs.
 
 namespace {
-// "Bus" is open in A.
+// "Bus" is open in X.
 struct ButtonsRig : PageRig {
     ButtonsRig()
     {
@@ -23,37 +23,37 @@ struct ButtonsRig : PageRig {
     juce::String shown()
     {
         juce::StringArray all;
-        for (const auto* text : {"A", "B"}) {
+        for (const auto* text : {"X", "Y"}) {
             const auto title = letter(text).getTitle();
             all.add(letter(text).getToggleState() ? "[" + title + "]" : title);
         }
         return all.joinIntoString(" | ");
     }
-    bool areGrey() { return !letter("A").isEnabled() && !letter("B").isEnabled(); }
+    bool areGrey() { return !letter("X").isEnabled() && !letter("Y").isEnabled(); }
 };
 } // namespace
 
-TEST_CASE("A and B each have a dot while their own song is not saved")
+TEST_CASE("X and Y each have a dot while their own song is not saved")
 {
     ButtonsRig rig;
-    CHECK(rig.shown() == "[Song A] | Song B");
+    CHECK(rig.shown() == "[Song X] | Song Y");
     rig.edit(97);
     rig.settle();
-    CHECK(rig.shown() == "[Song A, not saved] | Song B");
+    CHECK(rig.shown() == "[Song X, not saved] | Song Y");
 
-    rig.press(rig.area(), "B");
+    rig.press(rig.area(), "Y");
     CHECK(rig.shownTitle() == "New song");
-    CHECK(rig.shown() == "Song A, not saved | [Song B]");
+    CHECK(rig.shown() == "Song X, not saved | [Song Y]");
     rig.edit(133);
     rig.settle();
-    CHECK(rig.shown() == "Song A, not saved | [Song B, not saved]");
+    CHECK(rig.shown() == "Song X, not saved | [Song Y, not saved]");
 
-    rig.press(rig.area(), "A");
+    rig.press(rig.area(), "X");
     CHECK(rig.shownTitle() == "Bus, not saved");
     rig.type(juce::KeyPress{'s', test::command, 0});
     rig.settle();
     CHECK(rig.shownTitle() == "Bus");
-    CHECK(rig.shown() == "[Song A] | Song B, not saved");
+    CHECK(rig.shown() == "[Song X] | Song Y, not saved");
 }
 
 TEST_CASE("the sign for playing stands at the song that is heard, in view or not")
@@ -67,24 +67,24 @@ TEST_CASE("the sign for playing stands at the song that is heard, in view or not
     constexpr double partOfAStep = 0.02, severalSteps = 1;
     rig.app.workspace.togglePlay();
     listen(partOfAStep);
-    CHECK(rig.shown() == "[Song A, playing] | Song B");
-    rig.press(rig.area(), "B");
-    CHECK(rig.shown() == "Song A, playing | [Song B]");
+    CHECK(rig.shown() == "[Song X, playing] | Song Y");
+    rig.press(rig.area(), "Y");
+    CHECK(rig.shown() == "Song X, playing | [Song Y]");
     listen(severalSteps);
-    CHECK(rig.shown() == "Song A, playing | [Song B]");
+    CHECK(rig.shown() == "Song X, playing | [Song Y]");
 
     rig.app.workspace.togglePlay();
-    listen(severalSteps); // B takes over when the step of A has ended.
-    CHECK(rig.shown() == "Song A | [Song B, playing]");
-    rig.press(rig.area(), "A");
-    CHECK(rig.shown() == "[Song A] | Song B, playing");
-    rig.press(rig.area(), "B");
+    listen(severalSteps); // Y takes over when the step of X has ended.
+    CHECK(rig.shown() == "Song X | [Song Y, playing]");
+    rig.press(rig.area(), "X");
+    CHECK(rig.shown() == "[Song X] | Song Y, playing");
+    rig.press(rig.area(), "Y");
     rig.app.workspace.togglePlay();
     listen(partOfAStep);
-    CHECK(rig.shown() == "Song A | [Song B]");
+    CHECK(rig.shown() == "Song X | [Song Y]");
 }
 
-TEST_CASE("A and B are grey for as long as the desk refuses the other song, and not after it")
+TEST_CASE("X and Y are grey for as long as the desk refuses the other song, and not after it")
 {
     constexpr int aMoment = 150;
     ButtonsRig rig;
@@ -140,7 +140,7 @@ TEST_CASE("A and B are grey for as long as the desk refuses the other song, and 
     CHECK_FALSE(rig.areGrey());
 }
 
-TEST_CASE("an ordinary Save does not make A and B grey")
+TEST_CASE("an ordinary Save does not make X and Y grey")
 {
     ButtonsRig rig;
     rig.edit(97);
@@ -149,16 +149,16 @@ TEST_CASE("an ordinary Save does not make A and B grey")
     rig.settle();
     REQUIRE(rig.keeper->isSaving());
     CHECK_FALSE(rig.areGrey());
-    rig.press(rig.area(), "B");
+    rig.press(rig.area(), "Y");
     CHECK(rig.desk.songInView() == WhichSong::b);
     rig.keeper->endSaveWell();
     rig.settle();
-    CHECK(rig.shown() == "Song A | [Song B]");
+    CHECK(rig.shown() == "Song X | [Song Y]");
 }
 
 // Draws the page with two songs when this names a folder:
-//   ICONSEQUENCE_PICTURES=/tmp/pictures app_files_tests -tc="pictures of A and B"
-TEST_CASE("pictures of A and B")
+//   ICONSEQUENCE_PICTURES=/tmp/pictures app_files_tests -tc="pictures of X and Y"
+TEST_CASE("pictures of X and Y")
 {
     const auto folder = juce::SystemStats::getEnvironmentVariable("ICONSEQUENCE_PICTURES", {});
     if (folder.isEmpty())
@@ -196,16 +196,16 @@ TEST_CASE("pictures of A and B")
             rig.put(2, step + 2, Note{.pitch = Pitch{60 + step / 4}});
         }
         rig.saveOpenSongAs("Night bus");
-        press("B");
+        press("Y");
         for (int step = 0; step < stepCount; step += 8)
             rig.put(1, step, Note{.pitch = Pitch{48 + step / 8}});
-        press("A");
+        press("X");
         juce::Component::unfocusAllComponents();
         save("1-a-in-view");
         rig.app.workspace.togglePlay();
         listen();
         save("2-a-in-view-and-plays");
-        press("B");
+        press("Y");
         save("3-b-in-view-while-a-plays");
         isGuideOpen = true;
         save("4-with-the-keys");

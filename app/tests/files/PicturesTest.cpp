@@ -164,7 +164,7 @@ std::vector<std::pair<std::string, Question>> everyQuestion()
             {"open-loses-changes", questions::losesChangesByOpening("Night bus", "Rain on the tram")},
             {"copy-stays-behind", questions::copyStaysBehind()},
             {"came-back-without-file",
-             questions::cameBackWithoutFile("Night bus (B)",
+             questions::cameBackWithoutFile("Night bus (Y)",
                                             questions::isOpenIn(questions::quoted(file), WhichSong::a, true))},
             {"file-changed-on-disk", questions::fileChangedOnDisk(file)},
             {"name-is-taken", questions::nameIsTaken(file)},
@@ -174,7 +174,7 @@ std::vector<std::pair<std::string, Question>> everyQuestion()
                  {ErrorKind::refused, "Files cannot be saved safely on this drive. Save somewhere else, then copy the "
                                       "finished file here in Finder."})},
             {"could-not-save", questions::couldNotSave(file, becauseFull)},
-            {"could-not-save-one-of-two", questions::about("Night bus (B)", questions::couldNotSave(file, becauseFull))},
+            {"could-not-save-one-of-two", questions::about("Night bus (Y)", questions::couldNotSave(file, becauseFull))},
             {"could-not-replace", questions::couldNotReplace(file)},
             {"overwrite-song", questions::overwriteSong("Rain on the tram", "Night bus", {})},
             {"replace-with-recovered", questions::replaceWithRecovered(file)},

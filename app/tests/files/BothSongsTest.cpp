@@ -94,10 +94,10 @@ TEST_CASE("closing with two songs asks about both, and says where each of them i
 {
     ClosingBoth rig;
     rig.close();
-    CHECK(rig.asked() == saveQuestion("Tram", "B"));
+    CHECK(rig.asked() == saveQuestion("Tram", "Y"));
     rig.answer("Save");
     CHECK_FALSE(rig.hasClosed);
-    CHECK(rig.asked() == saveQuestion("Bus", "A"));
+    CHECK(rig.asked() == saveQuestion("Bus", "X"));
     rig.answer("Save");
     CHECK(rig.hasClosed);
     CHECK(rig.tempoIn("Tram") == 144);
@@ -115,9 +115,9 @@ TEST_CASE("closing with two songs takes a message as read, and then asks about b
         rig.settle();
         REQUIRE(rig.asked().isNotEmpty());
         rig.close();
-        CHECK(rig.asked() == saveQuestion("Tram", "B"));
+        CHECK(rig.asked() == saveQuestion("Tram", "Y"));
         rig.answer("Save");
-        CHECK(rig.asked() == saveQuestion("Bus", "A"));
+        CHECK(rig.asked() == saveQuestion("Bus", "X"));
         CHECK_FALSE(rig.hasClosed);
         rig.answer("Don't save");
         CHECK(rig.hasClosed);
@@ -179,7 +179,7 @@ TEST_CASE("closing asks only about a song with changes, and names no place when 
         rig.edit(133);
         rig.show(b);
         close();
-        CHECK(rig.asked() == saveQuestion("Bus", "A"));
+        CHECK(rig.asked() == saveQuestion("Bus", "X"));
         rig.answer("Don't save");
     }
     SUBCASE("B has closed by itself")
@@ -251,7 +251,7 @@ TEST_CASE("closing: an edit after both answers is never lost, and both songs hav
     rig.keeper->letDropGo();
     rig.settle();
     CHECK_FALSE(rig.hasClosed);
-    CHECK(rig.asked() == saveQuestion("Tram", "B"));
+    CHECK(rig.asked() == saveQuestion("Tram", "Y"));
     CHECK(rig.keeper->writesCopies);
     CHECK(rig.keeperB->writesCopies);
     rig.answer("Save");
@@ -275,7 +275,7 @@ TEST_CASE("closing: an edit while the other song is still being saved never lose
     CHECK_FALSE(rig.hasDropped(rig.keeperB));
     CHECK(rig.keeperB->writesCopies);
     CHECK_FALSE(rig.hasClosed);
-    CHECK(rig.asked() == saveQuestion("Tram", "B"));
+    CHECK(rig.asked() == saveQuestion("Tram", "Y"));
     rig.answer("Save");
     CHECK(rig.desk.question() == nullptr); // Bus is saved already.
     CHECK(rig.hasClosed);
@@ -290,11 +290,11 @@ TEST_CASE("closing: a save of the song that waits fails, and the question about 
     rig.beginSave();
     rig.show(b);
     rig.close();
-    CHECK(rig.asked() == saveQuestion("Tram", "B"));
+    CHECK(rig.asked() == saveQuestion("Tram", "Y"));
     rig.keeper->endSaveBadly(SaveTrouble::other);
     rig.settle();
     rig.answer("Save");
-    CHECK(rig.asked() == saveQuestion("Bus", "A"));
+    CHECK(rig.asked() == saveQuestion("Bus", "X"));
     rig.answer("Save");
     CHECK(rig.desk.question() == nullptr);
     CHECK(rig.hasClosed);
@@ -321,7 +321,7 @@ TEST_CASE("closing: the app waits for the save of the song that is not in view")
         rig.keeper->endSaveBadly(SaveTrouble::other);
         rig.settle();
         CHECK_FALSE(rig.hasClosed);
-        CHECK(rig.asked() == saveQuestion("Bus", "A"));
+        CHECK(rig.asked() == saveQuestion("Bus", "X"));
         rig.answer("Save");
     }
     CHECK(rig.desk.question() == nullptr);
@@ -335,11 +335,11 @@ TEST_CASE("after a crash, each song comes back in its own place")
     AfterCrash rig{{{"Tram", b, "Tram"}, {"Bus", a, "Bus"}, {"Older bus", a, "Older bus"}}};
     rig.start();
     CHECK(rig.asked() == recoverQuestion("Bus"));
-    CHECK_FALSE(rig.askedText().contains("comes back in B"));
+    CHECK_FALSE(rig.askedText().contains("comes back in Y"));
     rig.answer("Recover");
     CHECK(rig.desk.title() == "Bus");
     CHECK(rig.asked() == recoverQuestion("Tram")); // One song for each place. The rest comes at the next start.
-    CHECK(rig.askedText().contains("It comes back in B."));
+    CHECK(rig.askedText().contains("It comes back in Y."));
     CHECK_FALSE(rig.desk.canChangeSongs());
     rig.answer("Recover");
     CHECK(rig.desk.question() == nullptr);
@@ -430,7 +430,7 @@ TEST_CASE("after a crash, work whose file is open in the other place comes back 
     rig.answer("Recover");
     CHECK(rig.asked() == recoverQuestion("Bus of last week"));
     rig.answer("Recover");
-    CHECK(rig.asked() == questions::quoted("Bus of last week (B)") + " came back without its file.");
+    CHECK(rig.asked() == questions::quoted("Bus of last week (Y)") + " came back without its file.");
     CHECK(rig.askedText().startsWith(questions::isOpenIn(questions::quoted("Bus.rib"), a, isCertain)));
     rig.answer("OK");
     CHECK(rig.desk.songInView() == b);
@@ -514,7 +514,7 @@ TEST_CASE("after a crash, a song does not replace its own file when that one is 
     REQUIRE(rig.desk.file() == bus);
     rig.answer("Replace");
     CHECK(rig.asked() == "Nothing was saved.");
-    CHECK(rig.askedText().contains(questions::quoted("Bus.rib") + " is open in B."));
+    CHECK(rig.askedText().contains(questions::quoted("Bus.rib") + " is open in Y."));
     rig.answer("Other place");
     rig.windows->choose(rig.song("Ferry"));
     rig.settle();

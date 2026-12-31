@@ -13,7 +13,7 @@ using namespace iconsequence::test;
 namespace {
 
 constexpr int onShelf = 25, inRowsOfPiano = 10;
-constexpr int elsewhere = 8; // Song, A or B, Cut, Copy, Paste, All and the two Octaves.
+constexpr int elsewhere = 8; // Song, X or Y, Cut, Copy, Paste, All and the two Octaves.
 
 struct GuidePage : PageWithButtons {
     /// The pointer goes there without a button. The field is directly left of Cut.
@@ -152,7 +152,7 @@ TEST_CASE("every button that has a key gets one cap, on the page and beside all 
     CHECK(rig.capOn("Glide").isEmpty());
 }
 
-TEST_CASE("of A and B, the one that is not in view shows the key beside ], also right after a switch with that key")
+TEST_CASE("of X and Y, the one that is not in view shows the key beside ], also right after a switch with that key")
 {
     GuidePage rig;
     const auto letterAt = [](char place) { return systemLetterAt(place); };
@@ -160,14 +160,14 @@ TEST_CASE("of A and B, the one that is not in view shows the key beside ], also 
     rig.pointAtField();
     for (const bool isAInView : {true, false, true}) {
         CAPTURE(isAInView);
-        CHECK(rig.capOn("Song A") == (isAInView ? juce::String{} : key.label));
-        CHECK(rig.capOn("Song B") == (isAInView ? key.label : juce::String{}));
+        CHECK(rig.capOn("Song X") == (isAInView ? juce::String{} : key.label));
+        CHECK(rig.capOn("Song Y") == (isAInView ? key.label : juce::String{}));
         CHECK(rig.caps().size() == onShelf + elsewhere);
         rig.type({key.keyCode, 0, static_cast<juce::juce_wchar>(letterAt('\\'))});
     }
 }
 
-TEST_CASE("no cap covers the triangle or the dot on A and B, and no cap covers another")
+TEST_CASE("no cap covers the triangle or the dot on X and Y, and no cap covers another")
 {
     GuidePage rig;
     rig.pointAtField();
@@ -175,7 +175,7 @@ TEST_CASE("no cap covers the triangle or the dot on A and B, and no cap covers a
     for (const auto& cap : caps)
         for (const auto& other : caps)
             CHECK((&cap == &other || !cap.place.intersects(other.place)));
-    for (const char* name : {"Song A", "Song B"}) {
+    for (const char* name : {"Song X", "Song Y"}) {
         const auto& target = rig.button(name);
         const auto place = rig.all<KeyGuide>().front()->getLocalArea(&target, target.getLocalBounds()).toFloat();
         const auto letter = place.getCentre();
@@ -205,7 +205,7 @@ TEST_CASE("only buttons that can be seen get a cap")
     rig.clickAt(find(rig.page, "Mixer"), {20.0f, 20.0f});
     REQUIRE(rig.isPanelOpen());
     rig.pointAtFieldInRow();
-    // The transport keys and Back to start, and Song, A or B, and All.
+    // The transport keys and Back to start, and Song, X or Y, and All.
     CHECK(rig.caps().size() == 7 + 3);
     CHECK(rig.capOn("Play") == "F1");
     for (const char* covered : {"Clear", "Rotate left", "Cut", "Paste"})

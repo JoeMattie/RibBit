@@ -1,4 +1,4 @@
-// The buttons A and B on the whole page. Clicks and keys go the whole way through JUCE.
+// The buttons X and Y on the whole page. Clicks and keys go the whole way through JUCE.
 
 #include "../Contrast.h"
 #include "../OtherSkin.h"
@@ -70,25 +70,25 @@ struct ButtonsAlone {
 
 } // namespace
 
-TEST_CASE("a click on A or B shows that song, and the one in view is lit")
+TEST_CASE("a click on X or Y shows that song, and the one in view is lit")
 {
     SwitchPage rig;
-    auto& buttonA = find(rig.page, "Song A");
-    auto& buttonB = find(rig.page, "Song B");
+    auto& buttonA = find(rig.page, "Song X");
+    auto& buttonB = find(rig.page, "Song Y");
     CHECK(buttonA.getToggleState());
     CHECK_FALSE(buttonB.getToggleState());
 
-    rig.clickButton("Song B");
+    rig.clickButton("Song Y");
     CHECK(rig.desk.songInView() == b);
     CHECK(buttonB.getToggleState());
     CHECK_FALSE(buttonA.getToggleState());
     CHECK(rig.app.editor.song() != rig.song);
-    rig.clickButton("Song A");
+    rig.clickButton("Song X");
     CHECK(rig.desk.songInView() == a);
     CHECK(rig.app.editor.song() == rig.song);
 }
 
-TEST_CASE("a click on A or B leaves the Song window, the Edit panel and the Mixer open")
+TEST_CASE("a click on X or Y leaves the Song window, the Edit panel and the Mixer open")
 {
     SwitchPage rig;
     for (const char* text : {"Edit", "Mixer", "Song"}) {
@@ -96,7 +96,7 @@ TEST_CASE("a click on A or B leaves the Song window, the Edit panel and the Mixe
         rig.clickText(text);
         const auto opened = rig.all<LargePanel>();
         REQUIRE(opened.size() == 1);
-        for (const auto& [letter, song] : {std::pair{"Song B", b}, {"Song A", a}}) {
+        for (const auto& [letter, song] : {std::pair{"Song Y", b}, {"Song X", a}}) {
             rig.clickButton(letter);
             CHECK(rig.desk.songInView() == song);
             CHECK(rig.all<LargePanel>() == opened);
@@ -104,7 +104,7 @@ TEST_CASE("a click on A or B leaves the Song window, the Edit panel and the Mixe
     }
 }
 
-TEST_CASE("a finger on B ends what the mouse still holds in A")
+TEST_CASE("a finger on Y ends what the mouse still holds in X")
 {
     SwitchPage rig;
     auto& faster = find(rig.page, "Faster");
@@ -112,13 +112,13 @@ TEST_CASE("a finger on B ends what the mouse still holds in A")
     rig.window.pressAt(faster, middle, rig.time += 1000);
     deliverMessages();
     const Song left = rig.app.editor.song();
-    rig.touchButton("Song B");
+    rig.touchButton("Song Y");
     REQUIRE(rig.desk.songInView() == b);
     const Song untouched = rig.app.editor.song();
     rig.window.releaseAt(faster, middle, rig.time += 1000);
     deliverMessages();
     CHECK(rig.app.editor.song() == untouched);
-    rig.clickButton("Song A");
+    rig.clickButton("Song X");
     CHECK(rig.app.editor.song() == left);
 }
 
@@ -128,15 +128,15 @@ TEST_CASE("the signs have words too, and each button says what it does")
     auto& buttons = alone.buttons;
     const juce::String triangle = "\nThe triangle means that you hear this song.";
     const juce::String dot = "\nThe dot means that there are changes to save.";
-    CHECK(find(buttons, "Song A").getTooltip() == "This is song A");
-    CHECK(find(buttons, "Song B").getTooltip() == "Shows song B (\\)");
+    CHECK(find(buttons, "Song X").getTooltip() == "This is song X");
+    CHECK(find(buttons, "Song Y").getTooltip() == "Shows song Y (\\)");
 
     buttons.show({.inView = b, .playing = a, .isAUnsaved = true});
-    CHECK(find(buttons, "Song A, playing, not saved").getTooltip() == "Shows song A (\\)" + triangle + dot);
-    CHECK(find(buttons, "Song B").getTooltip() == "This is song B");
+    CHECK(find(buttons, "Song X, playing, not saved").getTooltip() == "Shows song X (\\)" + triangle + dot);
+    CHECK(find(buttons, "Song Y").getTooltip() == "This is song Y");
     buttons.show({.inView = b, .playing = b, .isBUnsaved = true});
-    CHECK(find(buttons, "Song A").getTooltip() == "Shows song A (\\)");
-    CHECK(find(buttons, "Song B, playing, not saved").getTooltip() == "This is song B" + triangle + dot);
+    CHECK(find(buttons, "Song X").getTooltip() == "Shows song X (\\)");
+    CHECK(find(buttons, "Song Y, playing, not saved").getTooltip() == "This is song Y" + triangle + dot);
 }
 
 TEST_CASE("in every skin, the triangle and the dot can be seen on both buttons, and neither covers the other")
@@ -179,7 +179,7 @@ TEST_CASE("in every skin, the triangle and the dot can be seen on both buttons, 
     }
 }
 
-TEST_CASE("Song, A and B stand beside each other, and their words have room")
+TEST_CASE("Song, X and Y stand beside each other, and their words have room")
 {
     SwitchPage rig;
     const auto withText = [&rig](const juce::String& text) {
@@ -188,7 +188,7 @@ TEST_CASE("Song, A and B stand beside each other, and their words have room")
         REQUIRE(found != buttons.end());
         return *found;
     };
-    const std::array row{withText("Song"), &find(rig.page, "Song A"), &find(rig.page, "Song B")};
+    const std::array row{withText("Song"), &find(rig.page, "Song X"), &find(rig.page, "Song Y")};
     auto right = 0;
     for (const auto* button : row) {
         CAPTURE(button->getButtonText());
@@ -229,7 +229,7 @@ TEST_CASE("the key does nothing while the buttons cannot be pressed")
         rig.desk.ask(questions::saveChanges("Bus"), {});
         deliverMessages();
         REQUIRE(rig.desk.question() != nullptr);
-        CHECK_FALSE(find(rig.page, "Song B").isEnabled());
+        CHECK_FALSE(find(rig.page, "Song Y").isEnabled());
         CHECK(rig.doesNothing());
         rig.desk.answer(0, rig.desk.questionNumber());
         deliverMessages();
@@ -240,7 +240,7 @@ TEST_CASE("the key does nothing while the buttons cannot be pressed")
         CHECK(rig.doesNothing());
         rig.type(juce::KeyPress::escapeKey);
     }
-    CHECK(find(rig.page, "Song B").isEnabled());
+    CHECK(find(rig.page, "Song Y").isEnabled());
     CHECK(rig.canSwitch());
 }
 
@@ -248,7 +248,7 @@ TEST_CASE("the key does nothing while the buttons are grey")
 {
     ButtonsAlone alone;
     alone.buttons.show({.canChange = false});
-    CHECK_FALSE(find(alone.buttons, "Song B").isEnabled());
+    CHECK_FALSE(find(alone.buttons, "Song Y").isEnabled());
     CHECK(alone.buttons.press(juce::KeyPress{'\\'})); // Or a Mac would beep.
     CHECK(alone.asked.empty());
     alone.buttons.show({});
@@ -349,10 +349,10 @@ TEST_CASE("on every keyboard the key beside ] counts, with the sign that it has 
             return dynamic_cast<HasKey&>(find(alone.buttons, title)).keyNow();
         };
         const auto text = juce::String::charToString(static_cast<juce::juce_wchar>(sign));
-        CHECK(shownOn("Song A").isEmpty());
-        CHECK(shownOn("Song B") == text);
+        CHECK(shownOn("Song X").isEmpty());
+        CHECK(shownOn("Song Y") == text);
         alone.buttons.show({.inView = b});
-        CHECK(shownOn("Song A") == text);
-        CHECK(shownOn("Song B").isEmpty());
+        CHECK(shownOn("Song X") == text);
+        CHECK(shownOn("Song Y").isEmpty());
     }
 }

@@ -1,4 +1,5 @@
 #include "SongSwitch.h"
+#include "Question.h"
 #include "../keyboard/ComputerKeys.h"
 
 namespace iconsequence {
@@ -68,9 +69,10 @@ private:
 
 SongSwitch::SongSwitch(LetterAt letterAtPlace)
     : letterAt(std::move(letterAtPlace)),
-      buttons{std::make_unique<LetterButton>("A"), std::make_unique<LetterButton>("B")}
+      buttons{std::make_unique<LetterButton>(questions::letterOf(WhichSong::a)),
+              std::make_unique<LetterButton>(questions::letterOf(WhichSong::b))}
 {
-    setTitle("Songs A and B");
+    setTitle("Songs X and Y");
     for (const auto song : {WhichSong::a, WhichSong::b}) {
         auto& button = *buttons[static_cast<std::size_t>(song)];
         button.keyNow = [this, &button] { // It leads away from the one in view.

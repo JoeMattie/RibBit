@@ -60,14 +60,14 @@ TEST_CASE("the file that A is being saved into does not open in B")
     rig.settle();
     REQUIRE(rig.keeper->isSaving());
     rig.open(rig.song("Tram"));
-    CHECK(rig.asked() == isAlreadyOpen("Tram", "A"));
+    CHECK(rig.asked() == isAlreadyOpen("Tram", "X"));
     rig.answer("OK");
     rig.checkInView();
     rig.keeper->endSaveWell();
     rig.settle();
     CHECK(rig.tempoIn("Tram") == 133);
     rig.open(rig.song("Tram"));
-    CHECK(rig.asked() == isAlreadyOpen("Tram", "A"));
+    CHECK(rig.asked() == isAlreadyOpen("Tram", "X"));
 }
 
 TEST_CASE("A is not saved into the file that is on its way into B")
@@ -86,7 +86,7 @@ TEST_CASE("A is not saved into the file that is on its way into B")
     rig.windows->choose(rig.song("Tram"));
     rig.settle();
     CHECK(rig.asked() == "Nothing was saved.");
-    CHECK(rig.askedText().contains(questions::quoted("Tram.rib") + " is open in B."));
+    CHECK(rig.askedText().contains(questions::quoted("Tram.rib") + " is open in Y."));
     rig.answer("Cancel");
     rig.keeperB->letDropGo();
     rig.settle();
@@ -104,12 +104,12 @@ TEST_CASE("a file opens in A while B is in view, and Paste there forgets the gro
     test::find<juce::Button>(songs, "Copy group").onClick();
     rig.show(b);
     auto& paste = test::find<juce::Button>(songs, "Paste group as repeats");
-    CHECK(paste.getTooltip().contains("This group was copied in A. It can only be pasted there."));
+    CHECK(paste.getTooltip().contains("This group was copied in X. It can only be pasted there."));
 
     rig.desk.open(rig.song("Tram"), a);
     rig.settle();
     rig.answer("Lose changes");
-    REQUIRE(rig.ear.message == "Opened Tram.rib in A.");
+    REQUIRE(rig.ear.message == "Opened Tram.rib in X.");
     rig.checkInView();
     CHECK_FALSE(paste.isEnabled());
     CHECK(paste.getTooltip().contains("Nothing is copied yet."));
@@ -121,7 +121,7 @@ TEST_CASE("Open for the song that is not in view")
     const auto filesOpened = rig.desk.filesOpened(), songsOpened = rig.desk.songsOpened();
     rig.desk.open(rig.song("Tram"), a);
     rig.settle();
-    CHECK(rig.asked() == "You are about to lose changes in " + questions::quoted("Bus (A)") + ".");
+    CHECK(rig.asked() == "You are about to lose changes in " + questions::quoted("Bus (X)") + ".");
     SUBCASE("Save and open")
     {
         rig.answer("Save and open");
@@ -142,7 +142,7 @@ TEST_CASE("Open for the song that is not in view")
         return;
     }
     CHECK(rig.desk.question() == nullptr);
-    CHECK(rig.ear.message == "Opened Tram.rib in A.");
+    CHECK(rig.ear.message == "Opened Tram.rib in X.");
     rig.checkInView();
     CHECK(rig.desk.filesOpened() == filesOpened); // The SONG window stays, because it is about the song in view.
     CHECK(rig.desk.songsOpened() == songsOpened);
@@ -162,7 +162,7 @@ TEST_CASE("a file that does not open leaves the song that is not in view alone, 
     rig.settle();
     rig.answer("Lose changes");
     CHECK(rig.asked() == questions::quoted("Not there.rib") + " was not opened.");
-    CHECK(rig.askedText().endsWith(questions::quoted("Bus (A)") + " is still open."));
+    CHECK(rig.askedText().endsWith(questions::quoted("Bus (X)") + " is still open."));
     rig.answer("OK");
     rig.checkInView();
     rig.show(a);
@@ -214,7 +214,7 @@ TEST_CASE("Overwrite for the song that is not in view")
     rig.desk.overwrite(rig.song("Tram"), {}, a);
     rig.settle();
     CHECK(rig.asked() ==
-          "Replace " + questions::quoted("Tram") + " with your song " + questions::quoted("Bus (A)") + "?");
+          "Replace " + questions::quoted("Tram") + " with your song " + questions::quoted("Bus (X)") + "?");
     rig.answer("Overwrite");
     CHECK(rig.tempoIn("Tram") == 133);
     CHECK(rig.keeper->file() == pathTo(rig.song("Tram")));
@@ -236,7 +236,7 @@ TEST_CASE("Delete and a move for the song that is not in view")
     {
         rig.desk.deleteVersions("Tram", {rig.song("Ferry"), rig.song("Tram")}, a);
         rig.settle();
-        CHECK(rig.askedText().startsWith(questions::quoted("Ferry.rib") + " stays. It is open in B."));
+        CHECK(rig.askedText().startsWith(questions::quoted("Ferry.rib") + " stays. It is open in Y."));
         rig.answer("Delete");
         CHECK(rig.recycled == std::vector{rig.song("Tram")});
     }
@@ -261,8 +261,8 @@ TEST_CASE("a file that comes while the app looks at another one does not take th
     rig.desk.open(rig.song("Bus"));
     rig.desk.open(rig.song("Tram")); // Such as a double click in Finder.
     rig.settle();
-    REQUIRE(rig.asked() == isAlreadyOpen("Bus", "A"));
-    rig.answer("Show A");
+    REQUIRE(rig.asked() == isAlreadyOpen("Bus", "X"));
+    rig.answer("Show X");
     CHECK(rig.desk.question() == nullptr);
     CHECK(rig.desk.songInView() == a);
     CHECK(rig.desk.file() == rig.song("Bus"));
@@ -278,10 +278,10 @@ TEST_CASE("Show A comes after another question")
     rig.beginSave();
     rig.show(b);
     rig.open(rig.song("Bus"));
-    REQUIRE(rig.asked() == isAlreadyOpen("Bus", "A"));
+    REQUIRE(rig.asked() == isAlreadyOpen("Bus", "X"));
     rig.keeper->endSaveBadly(SaveTrouble::other);
     rig.settle();
-    rig.answer("Show A");
+    rig.answer("Show X");
     CHECK(rig.asked() == questions::quoted("Bus.rib") + " was not saved.");
     rig.answer("Cancel");
     CHECK(rig.desk.question() == nullptr);
@@ -298,9 +298,9 @@ TEST_CASE("Show A comes after a Save as of the song in view, and says so")
     rig.settle();
     REQUIRE(rig.keeperB->isSaving());
     rig.open(rig.song("Bus"));
-    rig.answer("Show A");
+    rig.answer("Show X");
     CHECK(rig.desk.songInView() == b);
-    CHECK(rig.ear.message.contains("A comes into view after that"));
+    CHECK(rig.ear.message.contains("X comes into view after that"));
     SUBCASE("it works")
     {
         rig.keeperB->endSaveWell();
@@ -329,10 +329,10 @@ TEST_CASE("Show A comes as soon as the song in view has got its other place, and
     rig.settle();
     rig.keeperB->holdsSavesBack = false;
     rig.open(rig.song("Bus"));
-    REQUIRE(rig.asked() == isAlreadyOpen("Bus", "A"));
+    REQUIRE(rig.asked() == isAlreadyOpen("Bus", "X"));
     rig.keeperB->endSaveBadly(SaveTrouble::other);
     rig.settle();
-    rig.answer("Show A");
+    rig.answer("Show X");
     REQUIRE(rig.asked() == questions::quoted("Ferry.rib") + " was not saved.");
     rig.answer("Other place");
     rig.windows->choose(rig.song("Van"));
@@ -351,7 +351,7 @@ TEST_CASE("whoever chooses a song by hand takes back a Show A that waits")
     rig.windows->choose(rig.song("Ferry"));
     rig.settle();
     rig.open(rig.song("Bus"));
-    rig.answer("Show A");
+    rig.answer("Show X");
     REQUIRE(rig.desk.songInView() == b);
     rig.desk.show(b);
     rig.keeperB->endSaveWell();
@@ -369,7 +369,7 @@ TEST_CASE("a Save that waits for a new song ends when Show A closes that one aga
     rig.desk.open(rig.song("Bus"));
     rig.desk.save(); // Just now, RibBit looks where that file leads.
     rig.settle();
-    rig.answer("Show A");
+    rig.answer("Show X");
     rig.settle();
     CHECK(rig.desk.songInView() == a);
     CHECK_FALSE(rig.desk.isOpen(b));
@@ -385,7 +385,7 @@ TEST_CASE("nobody is offered to show the song that is in view")
     rig.open(rig.song("Tram"));
     rig.desk.open(rig.song("Tram"), a);
     rig.settle();
-    CHECK(rig.asked() == isAlreadyOpen("Tram", "B"));
+    CHECK(rig.asked() == isAlreadyOpen("Tram", "Y"));
     REQUIRE(rig.desk.question() != nullptr);
     CHECK(rig.desk.question()->answers.size() == 1);
 }
@@ -397,16 +397,16 @@ TEST_CASE("each question says which of two songs it means")
     {
         rig.desk.newSong();
         rig.settle();
-        CHECK(rig.asked() == "Save changes to " + questions::quoted("New song (B)") + "?");
-        CHECK_FALSE(rig.askedText().contains("(B)"));
+        CHECK(rig.asked() == "Save changes to " + questions::quoted("New song (Y)") + "?");
+        CHECK_FALSE(rig.askedText().contains("(Y)"));
     }
     SUBCASE("in the text, when the title has only a file, or none")
     {
         rig.failToSaveA();
-        const auto isAboutA = "This is about " + questions::quoted("Bus (A)") + ".\n";
+        const auto isAboutA = "This is about " + questions::quoted("Bus (X)") + ".\n";
         CHECK(rig.askedText().startsWith(isAboutA));
         rig.answer("Other place");
-        CHECK(rig.windows->heading == "Save " + questions::quoted("Bus (A)") + " as");
+        CHECK(rig.windows->heading == "Save " + questions::quoted("Bus (X)") + " as");
         rig.keeper->nextTroubles.push_back(SaveTrouble::driveIsNotSafe);
         rig.windows->choose(rig.song("Tram"));
         rig.settle();
@@ -420,7 +420,7 @@ TEST_CASE("each question says which of two songs it means")
         rig.edit(150);
         rig.desk.newSong();
         rig.settle();
-        CHECK(rig.askedText().startsWith("This is about " + questions::quoted(longTitle + " (B)") + ".\n"));
+        CHECK(rig.askedText().startsWith("This is about " + questions::quoted(longTitle + " (Y)") + ".\n"));
     }
 }
 

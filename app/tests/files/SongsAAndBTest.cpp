@@ -309,7 +309,7 @@ TEST_CASE("a song that is open in the other place is not opened again")
     SUBCASE("OK changes nothing")
     {
         rig.open(rig.song("Bus"));
-        CHECK(rig.asked() == isAlreadyOpen("Bus", "A"));
+        CHECK(rig.asked() == isAlreadyOpen("Bus", "X"));
         rig.answer("OK");
         CHECK(rig.desk.songInView() == b);
         CHECK(rig.desk.title() == "Tram");
@@ -317,7 +317,7 @@ TEST_CASE("a song that is open in the other place is not opened again")
     SUBCASE("Show A goes there")
     {
         rig.open(rig.song("Bus"));
-        rig.answer("Show A");
+        rig.answer("Show X");
         CHECK(rig.desk.songInView() == a);
         CHECK(rig.desk.title() == "Bus");
     }
@@ -325,8 +325,8 @@ TEST_CASE("a song that is open in the other place is not opened again")
     {
         rig.show(a);
         rig.open(rig.song("Tram"));
-        CHECK(rig.asked() == isAlreadyOpen("Tram", "B"));
-        rig.answer("Show B");
+        CHECK(rig.asked() == isAlreadyOpen("Tram", "Y"));
+        rig.answer("Show Y");
         CHECK(rig.desk.songInView() == b);
     }
     // Nobody was asked about the changes first, and nothing was read.
@@ -351,7 +351,7 @@ TEST_CASE("another way to the file of the other place leads to the same answer")
         }
     }
     rig.open(way);
-    CHECK(rig.asked() == questions::quoted(way.getFileName()) + " is already open in A.");
+    CHECK(rig.asked() == questions::quoted(way.getFileName()) + " is already open in X.");
     CHECK(rig.keeperB->events == std::vector<std::string>{"opened"}); // Only as a new song.
 }
 
@@ -389,7 +389,7 @@ TEST_CASE("a Save as of which nobody knows yet how it ended keeps its file for i
     rig.edit(144);
     for (const auto* name : {"Tram", "Bus"}) {
         rig.open(rig.song(name));
-        CHECK(rig.asked() == isAlreadyOpen(name, "A"));
+        CHECK(rig.asked() == isAlreadyOpen(name, "X"));
         rig.answer("OK");
     }
     rig.keeper->endUnfinished(true);
