@@ -3,6 +3,7 @@
 #include "keyboard/ComputerKeyboard.h"
 #include "keyboard/ComputerKeys.h"
 #include "mixer/VolumeSlider.h"
+#include "synth/ControlTile.h"
 
 using namespace iconsequence;
 using namespace iconsequence::test;
@@ -85,7 +86,19 @@ TEST_CASE("a key does nothing while a panel covers its button")
     rig.clickText("Edit");
     REQUIRE(rig.isPanelOpen());
     CHECK(rig.canPlay());
-    CHECK_FALSE(rig.canClear());
+    auto& clear = find(rig.page, "Clear");
+    REQUIRE(clear.isEnabled());
+    REQUIRE(rig.page.getComponentAt(rig.page.getLocalArea(&clear, clear.getLocalBounds()).getCentre()) == &clear);
+    REQUIRE(find<juce::Label>(rig.page, "Edit target").getText() == "Notes");
+    const auto before = rig.app.editor.song();
+    auto expected = rig.workspace.shownSlots();
+    REQUIRE(rig.noteAt(rig.start.track, rig.start.step));
+    expected.at(rig.start) = Empty{};
+    rig.typeAt('1');
+    CHECK(rig.workspace.shownSlots() == expected);
+    rig.workspace.undo();
+    rig.deliverChanges();
+    CHECK(rig.app.editor.song() == before);
     CHECK_FALSE(rig.canStopNote());
 
     rig.clickText("Mixer");
@@ -183,4 +196,35 @@ TEST_CASE("the playing bank keeps the two-semitone shortcuts without showing two
     rig.clickButton("Write notes");
     rig.typeAt('S');
     CHECK(rig.app.editor.song() == rig.song);
+}
+
+TEST_CASE("the Clear shortcut leaves notes alone while typing a Synth value")
+{
+    HotkeyPage rig;
+    rig.clickText("Edit");
+    auto& tune = find<ControlTile>(rig.page, "Sound Tune");
+    tune.grabKeyboardFocus();
+    REQUIRE(tune.hasKeyboardFocus(false));
+    const auto before = rig.app.editor.song();
+    rig.typeAt('1');
+    CHECK(tune.isTyping());
+    CHECK(rig.app.editor.song() == before);
+}
+
+TEST_CASE("the Clear shortcut leaves the song alone when Patterns owns the edit bar")
+{
+    for (const char key : {'1', '2', '3'}) {
+        CAPTURE(key);
+        HotkeyPage rig;
+        rig.clickAt(find<juce::Component>(rig.page, "Song"), {42.0f, 22.0f});
+        REQUIRE(find<juce::Label>(rig.page, "Edit target").getText() == "Patterns");
+        REQUIRE_FALSE(find(rig.page, "Clear").isShowing());
+        REQUIRE(rig.workspace.isNoteSelected());
+        REQUIRE(rig.noteAt(rig.start.track, rig.start.step));
+        const auto before = rig.app.editor.song();
+        rig.typeAt(key);
+        CHECK(rig.app.editor.song() == before);
+        CHECK_FALSE(rig.workspace.isHalfDone());
+        CHECK(find<juce::Label>(rig.page, "Edit target").getText() == "Patterns");
+    }
 }
