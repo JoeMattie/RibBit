@@ -147,7 +147,8 @@ Song songPlaying(const std::vector<int>& numbers)
 
 SongRig::SongRig(const Song& song) : strip(findStrip(area))
 {
-    area.setSize(layout::areaBounds().songs.getWidth(), layout::areaBounds().songs.getHeight());
+    // The isolated strip tests exercise a wide viewport with 18 whole columns and half of the next.
+    area.setSize(1057, layout::areaBounds().songs.getHeight());
     open(song);
 }
 
