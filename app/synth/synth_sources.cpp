@@ -9,6 +9,7 @@
 #include "ControlsView.cpp"
 #include "EnvelopeShape.cpp"
 #include "HoldToHearButton.cpp"
+#include "InstrumentKnobs.cpp"
 #include "InstrumentPicker.cpp"
 #include "ListSide.cpp"
 #include "NameEntry.cpp"

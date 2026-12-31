@@ -53,6 +53,17 @@ double ControlTurn::stepDistance() const
     return hasSteps && info.highest > info.lowest ? 1 / (info.highest - info.lowest) : 0;
 }
 
+void ControlTurn::turnTo(double position, int holdMilliseconds)
+{
+    if (running && !instrument.isOpen(*running->turn))
+        end();
+    if (!running && !start(true))
+        return;
+    running->toStepAbove = running->toStepBelow = 0;
+    moveTo(position, false);
+    startTimer(holdMilliseconds);
+}
+
 void ControlTurn::moveBy(double distance, bool isDrag)
 {
     if (!beginMovement(distance, isDrag))

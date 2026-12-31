@@ -1,4 +1,5 @@
 #include "ControlTile.h"
+#include "InstrumentKnobs.h"
 #include "ToText.h"
 #include "ValueText.h"
 
@@ -176,6 +177,11 @@ void ControlTile::letGo()
 
 void ControlTile::mouseDown(const juce::MouseEvent& event)
 {
+    if (instrument.knobs().choosing()) {
+        if (event.mods.isLeftButtonDown())
+            instrument.knobs().select(info);
+        return;
+    }
     const auto otherFingerIsDown = drag && drag->finger != event.source && drag->finger.isDragging();
     if (otherFingerIsDown || rightClick.uses(event) || !isEnabled() || !event.mods.isLeftButtonDown())
         return;
@@ -293,7 +299,7 @@ void ControlTile::tap()
 
 void ControlTile::mouseWheelMove(const juce::MouseEvent& event, const juce::MouseWheelDetails& wheel)
 {
-    if (drag || isTyping() || !isEnabled())
+    if (instrument.knobs().choosing() || drag || isTyping() || !isEnabled())
         return;
     turn.turnWheel(wheel, event.mods);
     refresh();
@@ -432,7 +438,7 @@ juce::Rectangle<int> ControlTile::valueBounds() const
 
 void ControlTile::paint(juce::Graphics& g)
 {
-    const auto hasFocus = hasKeyboardFocus(true);
+    const auto hasFocus = hasKeyboardFocus(true) || instrument.knobs().selected(info);
     const auto thickness = hasFocus ? look::size::focusRing : look::size::outline;
     const auto shape = getLocalBounds().toFloat().reduced(thickness / 2);
     const auto isHovered = isEnabled() && (isMouseOver(true) || drag);
@@ -456,7 +462,18 @@ void ControlTile::paint(juce::Graphics& g)
         return;
     g.setColour(look::colour::text);
     g.setFont(look::font::body());
-    g.drawFittedText(instrument.text(info), valueBounds(), juce::Justification::centred, 1);
+    const auto& knobs = instrument.knobs();
+    const auto label = knobs.label(info);
+    const auto showKnob = knobs.choosing() && label.isNotEmpty();
+    g.drawFittedText(showKnob ? label : instrument.text(info), valueBounds(), juce::Justification::centred, 1);
+    if (label.isNotEmpty()) {
+        const auto marker = [bar](float position) {
+            return juce::Rectangle<float>{8, 8}.withCentre({bar.getX() + position * bar.getWidth(), bar.getCentreY()});
+        };
+        g.fillEllipse(marker(static_cast<float>(positionOf(info, instrument.value(info)))));
+        if (const auto waiting = knobs.waiting(info))
+            g.drawEllipse(marker(*waiting), 1.5f);
+    }
 }
 
 // A row of steps where there are few, and otherwise a bar. The bar grows from zero, wherever that is. A

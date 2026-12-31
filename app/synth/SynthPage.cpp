@@ -1,5 +1,6 @@
 #include "SynthPage.h"
 #include "../controls/MeantSwitch.h"
+#include "InstrumentKnobs.h"
 #include "ToText.h"
 
 namespace iconsequence {
@@ -105,6 +106,13 @@ public:
         for (auto* component : std::initializer_list<juce::Component*>{&picker, &previous, &name, &next, &save, &saveAs,
                                                                        &drum, &arp, &hold})
             addAndMakeVisible(component);
+        addChildComponent(knobs);
+        addChildComponent(hint);
+        addChildComponent(done);
+        addChildComponent(takeOff);
+        done.onClick = [this] { instrument.knobs().done(); };
+        takeOff.onClick = [this] { instrument.knobs().takeOff(); };
+        knobs.setTooltip("Tie a slider to a knob of your MIDI keyboard");
         addChildComponent(naming);
         addChildComponent(folderNaming);
         addChildComponent(namingWave);
@@ -132,6 +140,8 @@ public:
         }
         hold.setEnabled(sound != nullptr);
         namingWave.setReady(drawing.hasWave());
+        showsControls = !listIsOpen;
+        showLine();
     }
 
     void followHeard() { arp.refresh(); }
@@ -182,8 +192,16 @@ public:
             component.setBounds(area.removeFromRight(width));
             area.removeFromRight(gapBefore);
         };
+        if (instrument.knobs().choosing()) {
+            placeLast(done, 76, look::size::gap);
+            placeLast(takeOff, 96, look::size::gap);
+            hint.setBounds(area);
+            return;
+        }
         placeLast(hold, holdWidth, look::size::gap);
         namingWave.setBounds(area);
+        if (knobs.isVisible())
+            placeLast(knobs, 64, look::size::gap);
         placeLast(arp, arpWidth, look::size::gap);
         placeLast(drum, drumWidth, look::size::gap);
         placeLast(saveAs, saveAsWidth, titleGap);
@@ -203,6 +221,7 @@ public:
     std::function<void()> onNamingEnd;
     // Tapped by the page's user, handled by the page.
     SoundNameButton name;
+    juce::TextButton knobs{"Knobs"};
     juce::TextButton save{"Save"};
     juce::TextButton saveAs{"Save as"};
     NameEntry naming;
@@ -223,13 +242,21 @@ private:
 
     void showLine()
     {
+        auto& mapping = instrument.knobs();
+        const auto choosing = mapping.choosing();
+        knobs.setVisible(showsControls && !choosing && !isNaming() && !drawing.isOn() && mapping.available());
+        done.setVisible(choosing);
+        takeOff.setVisible(mapping.canTakeOff());
+        hint.setVisible(choosing);
+        hint.setText(mapping.hint(), juce::dontSendNotification);
         folderNaming.setVisible(isNamingFolder());
         naming.setVisible(soundToName && !isNamingFolder());
         namingWave.setVisible(!isNaming() && drawing.isOn());
         for (auto* component :
              std::initializer_list<juce::Component*>{&previous, &name, &next, &save, &saveAs, &drum, &arp})
-            component->setVisible(!isNaming() && !drawing.isOn());
-        hold.setVisible(!isNaming()); // One wants to hear what one draws.
+            component->setVisible(!choosing && !isNaming() && !drawing.isOn());
+        hold.setVisible(!choosing && !isNaming()); // One wants to hear what one draws.
+        resized();
     }
 
     OpenInstrument& instrument;
@@ -244,6 +271,9 @@ private:
                     &controlInfo(Control::arpeggio)};
     bool arpIsInNote = false;
     HoldToHearButton hold;
+    bool showsControls = true;
+    juce::Label hint;
+    juce::TextButton done{"Done"}, takeOff{"Take off"};
 };
 
 SynthPage::SynthPage(AppContext& context, OpenInstrument& openInstrument, Shows showsFirst)
@@ -258,6 +288,14 @@ SynthPage::SynthPage(AppContext& context, OpenInstrument& openInstrument, Shows 
       wanted(showsFirst)
 {
     setTitle("Edit instrument");
+    title->knobs.onClick = [this] {
+        controls.letGo();
+        instrument.knobs().begin();
+    };
+    instrument.knobs().onChange = [this] {
+        title->refresh(sounds.isVisible());
+        controls.repaint();
+    };
     title->name.onClick = [this] { show(sounds.isVisible() ? Shows::controls : Shows::sounds); };
     title->save.onClick = [this] { save(); };
     title->saveAs.onClick = [this] {
@@ -292,6 +330,8 @@ SynthPage::SynthPage(AppContext& context, OpenInstrument& openInstrument, Shows 
 
 SynthPage::~SynthPage()
 {
+    instrument.knobs().onChange = [] {};
+    instrument.knobs().done();
     drawing.onBeginOrEnd = [] {};
     drawing.cancel();
     instrument.setSolo(false); // Nothing would show any more why the others are silent.
@@ -307,6 +347,10 @@ juce::Component& SynthPage::titleRow()
 
 bool SynthPage::goBack()
 {
+    if (instrument.knobs().choosing()) {
+        instrument.knobs().done();
+        return true;
+    }
     const auto wasDrawing = drawing.isOn();
     drawing.cancel();
     return wasDrawing;
@@ -354,6 +398,8 @@ void SynthPage::refresh()
         title->naming.saveInto(whereToSave, instrument.suggestName(whereToSave)); // It could not be made on the disk.
     const auto folderToSaveIn = title->folderToSaveIn();
     const auto showsSounds = wanted == Shows::sounds || isChoosingForNew || folderToSaveIn;
+    if ((showsSounds || drawing.isOn() || numberChanged || songChanged) && instrument.knobs().choosing())
+        instrument.knobs().done();
     if (showsSounds)
         instrument.setSolo(false); // Its button is out of view.
     if (numberChanged || soundChanged || songChanged || showsSounds)

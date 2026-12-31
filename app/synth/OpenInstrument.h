@@ -10,6 +10,7 @@
 namespace iconsequence {
 
 struct AppContext;
+class InstrumentKnobs;
 
 // Which of the ArpPitches this control sets. Never the first, because that is the note itself.
 std::optional<size_t> arpPitchOf(const ControlInfo&);
@@ -25,6 +26,7 @@ public:
     // The controls and presets outlive this.
     OpenInstrument(AppContext&, std::span<const ControlInfo> controls, PresetList&);
     ~OpenInstrument();
+    InstrumentKnobs& knobs() { return *midiKnobs; }
 
     InstrumentNumber number() const;
     const Instrument* sound() const; // Null in the empty slot.
@@ -424,6 +426,7 @@ private:
     std::optional<Seen> lastSeen; // By followSong(), or after a change that was made here.
     std::optional<OscillatorAt> chosenOscillator; // Of a sound that may not be open any more. Another one opens its first.
     std::optional<SoundAt> soloSound; // The one that Solo was switched on for.
+    std::unique_ptr<InstrumentKnobs> midiKnobs;
     bool emptySlotIsOpen; // As the person left it, which tells it apart from an instrument that vanished.
 };
 

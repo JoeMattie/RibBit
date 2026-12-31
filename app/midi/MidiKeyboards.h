@@ -41,6 +41,7 @@ public:
     juce::String problem() const;
     /// One line about what came last, for the settings. Empty while there is no keyboard.
     juce::String status() const;
+    juce::String nameOfKeyboard(int number) const;
     KeyboardNames names() const;
     /// Whether there is a keyboard that RibBit has opened.
     bool hasKeyboards() const { return !keyboards.empty(); }

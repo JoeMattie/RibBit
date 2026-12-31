@@ -21,6 +21,7 @@ public:
 
     // 1 is the whole range.
     void dragBy(double distance) { moveBy(distance, true); }
+    void turnTo(double position, int holdMilliseconds);
     void end();
     // Ends it, and the control is as it was before.
     void takeBack();
