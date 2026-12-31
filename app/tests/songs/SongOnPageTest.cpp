@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <functional>
+#include <type_traits>
 #include <vector>
 
 using namespace iconsequence;
@@ -21,7 +22,7 @@ namespace {
 constexpr int left = Mods::leftButtonModifier, middle = Mods::middleButtonModifier, right = Mods::rightButtonModifier;
 constexpr int withCtrl = left | Mods::ctrlModifier;
 constexpr int none = -1, columnCount = 60;
-constexpr std::size_t wholeInView = 9;
+constexpr int columnWidth = songs::ColumnBox::width;
 
 // Every column has an empty slot in its third row.
 Columns longSong()
@@ -116,22 +117,28 @@ struct SongPage : SongRig {
         Seen result;
         for (const auto* column : all) {
             const int width = visible(*column).getWidth(), place = column->number.face().place;
-            if (width == songs::ColumnBox::width)
+            if (width == columnWidth)
                 result.whole.push_back(place);
             else if (width > 0)
                 result.cutOff.push_back(place);
-            (result.whole.empty() ? result.cutLeft : result.cutRight) += width % songs::ColumnBox::width;
+            (result.whole.empty() ? result.cutLeft : result.cutRight) += width % columnWidth;
         }
         return result;
     }
+    int viewWidth() { return onlyOneIn<juce::Viewport>(onPage).getWidth(); }
+
     bool isAtRest()
     {
         const auto now = seen();
-        if (now.whole.size() != wholeInView)
+        const int spare = viewWidth() % columnWidth;
+        if (now.whole.empty() || std::ssize(now.whole) != viewWidth() / columnWidth ||
+            now.cutLeft + now.cutRight != spare)
             return false;
-        const bool isAtStart = now.cutLeft == 0 && now.whole.front() == 0;
-        const bool isAtEnd = now.cutRight == 0 && now.whole.back() == std::ssize(app.editor.song().order);
-        return isAtStart || isAtEnd || (now.cutLeft == 10 && now.cutRight == 10);
+        if (now.whole.front() == 0)
+            return now.cutLeft == 0;
+        if (now.whole.back() == std::ssize(app.editor.song().order))
+            return now.cutRight == 0;
+        return now.cutLeft == spare / 2;
     }
 
     // A real pointer moves to a place before its button goes down there, and a tooltip in the way closes.
@@ -239,23 +246,40 @@ void everywhere(const Check& check)
         SongPage rig{size};
         for (const auto where : {Where::start, Where::middle, Where::end}) {
             CAPTURE(static_cast<int>(where));
-            rig.scrollTo(where);
+            const auto page = [&] { rig.scrollTo(where); };
+            page();
             REQUIRE(rig.isAtRest());
             const auto seen = rig.seen();
-            REQUIRE(seen.cutOff.size() == (where == Where::middle ? 2u : 1u));
-            auto places = seen.cutOff;
-            places.insert(places.end(), {seen.whole.front(), seen.whole.at(6), seen.whole.at(7)});
-            for (const int place : places) {
+            for (const int place : {seen.whole.front(), seen.whole.at(seen.whole.size() - 3),
+                                    seen.whole.at(seen.whole.size() - 2)}) {
                 CAPTURE(place);
-                rig.scrollTo(where);
-                check(rig, place, seen.whole.at(3), [&rig, where] { rig.scrollTo(where); });
+                page();
+                check(rig, place, seen.whole.at(3), page);
             }
+
+            // At a page stop the hint can be less than a screen pixel. Expose enough to hit either side.
+            const auto between = [&] {
+                page();
+                rig.turnWheel(where == Where::end ? -0.4f : 0.4f);
+            };
+            between();
+            const auto partial = rig.seen();
+            REQUIRE(partial.cutOff.size() == 2);
+            const auto checkEdge = [&](int place) {
+                CAPTURE(place);
+                between();
+                check(rig, place, partial.whole.at(3), between);
+            };
+            if (where != Where::start)
+                checkEdge(partial.cutOff.front());
+            if (where != Where::end)
+                checkEdge(partial.cutOff.back());
         }
     }
 }
 } // namespace
 
-TEST_CASE("a long song opens at its first column with a hint of more columns on the right")
+TEST_CASE("a long song opens at the first column and pages to the free place at the end")
 {
     for (const auto size : {smallest, usual, wideWindow}) {
         CAPTURE(size.x);
@@ -263,13 +287,21 @@ TEST_CASE("a long song opens at its first column with a hint of more columns on 
         const auto seen = rig.seen();
         REQUIRE(rig.isAtRest());
         CHECK(seen.whole.front() == 0);
-        CHECK(seen.cutOff == std::vector{9});
+        CHECK(seen.cutOff == std::vector{rig.viewWidth() / columnWidth});
+
+        rig.onPage.turnPage(1);
+        REQUIRE(rig.isAtRest());
+        CHECK(rig.seen().whole.front() == seen.whole.back());
+        rig.scrollTo(Where::end);
+        REQUIRE(rig.isAtRest());
+        CHECK(rig.seen().whole.back() == columnCount);
     }
 }
 
-TEST_CASE("in every window that the app allows, a pattern in the song is as large as a note, and 9 and a half show")
+TEST_CASE("resizing keeps patterns as large as notes and the same span of the song in view")
 {
     SongPage rig{usual};
+    const auto span = static_cast<double>(rig.viewWidth()) / columnWidth;
     const auto& grid = onlyOneIn<GridArea>(rig.page);
     const auto check = [&](juce::Point<int> size) {
         CAPTURE(size.x);
@@ -286,7 +318,7 @@ TEST_CASE("in every window that the app allows, a pattern in the song is as larg
 
         const auto& columns = onlyOneIn<juce::Viewport>(rig.onPage);
         const auto window = onScreen(columns, columns.getLocalBounds().toFloat());
-        CHECK(window.getWidth() / inSong.getWidth() == doctest::Approx(9.5).epsilon(0.002));
+        CHECK(window.getWidth() / inSong.getWidth() == doctest::Approx(span).epsilon(0.002));
         const auto& chosen = rig.box(rig.shown());
         CHECK(window.expanded(0.01f).contains(onScreen(chosen, chosen.getLocalBounds().toFloat())));
     };
@@ -721,13 +753,20 @@ void changeTempo(SongPage& rig)
     rig.deliverAll();
 }
 
-// Drops it in a column that is cut off, but not so near the edge that the drag scrolls it in.
 template <typename Part>
 void dragIntoCutOff(SongPage& rig, juce::Point<float> from, Part target, float fromItsLeft)
 {
+    rig.window.pressAt(rig.onPage, from, rig.time += 2000);
+    if constexpr (std::is_same_v<Part, int>) {
+        // Expose more of the target while keeping the grab near the left of the number.
+        const auto& view = onlyOneIn<juce::Viewport>(rig.onPage);
+        const int before = rig.position();
+        rig.window.dragTo(rig.onPage, from.withX(static_cast<float>(view.getRight() - 2)), rig.time += 50);
+        REQUIRE(rig.position() > before);
+        REQUIRE_FALSE(rig.onPage.isInView(target));
+    }
     const auto to = rig.pointOn(target).withX(static_cast<float>(rig.visible(rig.part(target)).getX()) + fromItsLeft);
     const int position = rig.position();
-    rig.window.pressAt(rig.onPage, from, rig.time += 2000);
     rig.window.dragTo(rig.onPage, to, rig.time += 50);
     REQUIRE(rig.position() == position);
     rig.window.releaseAt(rig.onPage, to, rig.time += 50);
@@ -749,10 +788,12 @@ TEST_CASE("the column that plays is whole where a drag drops something, also aft
             rig.app.workspace.togglePlay();
             rig.runSteps(1);
             rig.deliverAll();
-            rig.turnWheel(isColumnDragged ? 0.2f : 0.1f); // So that the middle of slot 1 is not at the edge
+            rig.turnWheel(0.1f);
             REQUIRE(rig.app.workspace.playhead().place == 0);
             REQUIRE_FALSE(rig.onPage.isInView(0));
-            const int target = rig.seen().cutOff.back();
+            const auto partial = rig.seen().cutOff;
+            REQUIRE(partial.size() == 2);
+            const int target = partial.back();
             REQUIRE(target > 5);
 
             const auto number = rig.visible(rig.part(0)).toFloat();
@@ -781,13 +822,16 @@ TEST_CASE("a clone that is dropped right beside the column that Loop repeats lea
     for (const bool isBefore : {true, false}) {
         CAPTURE(isBefore);
         SongPage rig{usual};
-        const int looped = isBefore ? rig.seen().cutOff.back() : 0;
+        const float notches = isBefore ? 0.6f : 0.2f; // Keep the insertion point clear of the scrolling edge.
+        rig.turnWheel(notches);
+        const auto partial = rig.seen().cutOff;
+        REQUIRE(partial.size() == 2);
+        const int looped = isBefore ? partial.back() : partial.front();
         rig.click(left, rig.pointOn(OrderSlot{looped, 0}));
         rig.app.workspace.setLooping(true);
         play(rig);
         rig.scrollTo(Where::start);
-        if (!isBefore)
-            rig.turnWheel(0.2f);
+        rig.turnWheel(notches);
         REQUIRE_FALSE(rig.onPage.isInView(looped));
         const int position = rig.position();
 
