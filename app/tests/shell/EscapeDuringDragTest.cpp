@@ -339,6 +339,7 @@ TEST_CASE("after Escape has closed the large view of an EQ, the keyboard is at E
     REQUIRE(rig.curve().hasKeyboardFocus(false));
     rig.escape();
     REQUIRE_FALSE(rig.isOpen());
+    CHECK(find(rig.page, "Edit FX 4").hasKeyboardFocus(false));
     rig.type(juce::KeyPress::returnKey);
     CHECK(rig.eq().isOn);
     CHECK(rig.isOpen());
