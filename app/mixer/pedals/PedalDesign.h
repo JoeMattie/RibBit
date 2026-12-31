@@ -67,6 +67,11 @@ struct SoundNow {
         float lift = 0;
     } chorus = {};
     SurfWave surf = {};
+    struct Record {
+        double angle = 0;
+        double speed = 1;
+        float glow = 0;
+    } record = {};
     grid::Pixels pixels = {};          // How the pedal lies on those of the monitor.
 };
 
