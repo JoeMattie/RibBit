@@ -298,10 +298,14 @@ public:
         auto* panel = frontPanel();
         if (drawer != nullptr && panel != nullptr && panel->isParentOf(&drawer->openedBy()))
             closeDrawer(); // Its button goes with the panel.
+        const bool keepMixer = other != nullptr && mixer != nullptr;
+        // Removing the grid from the viewport takes away its focus.
+        if (!keepMixer)
+            layoutGrid(Board::hidden);
         giveFocusBack(panel, focusedBeforePanel);
         if (panel != nullptr && panel->isParentOf(focusedBeforeQuestion.get()))
             focusedBeforeQuestion = focusedBeforePanel; // The question that is in front stays.
-        if (other != nullptr && mixer != nullptr) {
+        if (keepMixer) {
             other.reset();
             showMixer(currentBoard(), false);
             return;
@@ -311,7 +315,6 @@ public:
         footer = Footer::play;
         views.showFooter(false, false);
         files.refreshButtons();
-        layoutGrid(Board::hidden);
         const bool wasWindow = std::exchange(isWindowOpen, false);
         if (wasWindow)
             pauseClicks();
