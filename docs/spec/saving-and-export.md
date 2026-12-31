@@ -65,7 +65,7 @@ In the title field, Return presses Save, never Rename or Overwrite. The signs `\
 
 While another song is selected, its title, author and picture are shown and can only be read. **Save** is called **Save (Current)**, saves the open song to its own file, and is grey without unsaved changes. The **Save** button of the page and the shortcut do nothing then either. Both exports are grey. A song that is only in the cloud is not downloaded by a click. **Save picture** saves the picture that is shown, beside the file of that song, and is grey when there is no picture of that song to show.
 
-Two songs can be open at once in **A** and **B**. Each has its own file and unsaved changes. The same file cannot be open in both by any way to it. The message names where it is open and offers **Show A** or **Show B**. A file open in the other song cannot be replaced, moved, renamed or deleted by this one, including by **Save as**, **Save new**, **Overwrite**, **Save New Version**, **Rename**, **Export project file**, and when several files are handled together. In **Version mode**, two versions are different files. Closing asks about both songs. A message that only has to be read is taken as read by the close button of the window; a question with a choice stays and says that RibBit can only close after the answer. Recovery covers both and restores each to its own place; unsaved work whose file is open in the other song comes back without a file and Save asks for a new name. A **Save** pressed while RibBit is busy runs afterwards in the song where it was pressed, also after **Lose changes** or **Don't save** and while closing; while it waits, RibBit says what it waits for. See [feature-spec.md](feature-spec.md#two-songs-at-once).
+Two songs can be open at once in **X** and **Y**. Each has its own file and unsaved changes. The same file cannot be open in both by any way to it. The message names where it is open and offers **Show A** or **Show B**. A file open in the other song cannot be replaced, moved, renamed or deleted by this one, including by **Save as**, **Save new**, **Overwrite**, **Save New Version**, **Rename**, **Export project file**, and when several files are handled together. In **Version mode**, two versions are different files. Closing asks about both songs. A message that only has to be read is taken as read by the close button of the window; a question with a choice stays and says that RibBit can only close after the answer. Recovery covers both and restores each to its own place; unsaved work whose file is open in the other song comes back without a file and Save asks for a new name. A **Save** pressed while RibBit is busy runs afterwards in the song where it was pressed, also after **Lose changes** or **Don't save** and while closing; while it waits, RibBit says what it waits for. See [feature-spec.md](feature-spec.md#two-songs-at-once).
 
 ### Folders and songs
 
@@ -967,6 +967,8 @@ Every release before the one with 16 tracks made them. A pattern had all 8 track
 - One line in the code, `opensOldSongs`, can switch this off. Then such a song is refused: "This song comes from an older version of RibBit and cannot be opened. The file stays as it is."
 
 ### Versions of the files
+
+Test 76 keeps the test 75 formats. The context bar and grid gestures add no fields. Songs use up to version 33 and own sounds up to version 8.
 
 Test 75 adds no song or sound settings for the [pedal displays](../manual/pedal-displays.md). Song format 33 and sound format 8 stay compatible with test 74.
 
