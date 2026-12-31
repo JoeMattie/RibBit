@@ -162,6 +162,7 @@ private:
     void showOpenings();
     void followHits(LiveEngine::Clock::time_point now);
     void followEchoes(LiveEngine::Clock::time_point now);
+    void followStutters(LiveEngine::Clock::time_point now);
     void followRounds(LiveEngine::Clock::time_point now);
     void followEqs(LiveEngine::Clock::time_point now);
     void showEqReactions();

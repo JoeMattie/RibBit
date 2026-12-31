@@ -203,6 +203,7 @@ MixerPanel::~MixerPanel()
     context.engine.watchGates(false);
     context.engine.watchLoudnessIn(false);
     context.engine.watchIntoDelays(false);
+    context.engine.stopWatchingStutters();
     context.engine.watchRounds(false);
     context.engine.watchEqs(false);
     context.engine.setEqSolo(std::nullopt);
@@ -1127,6 +1128,8 @@ void MixerPanel::showSong()
         loudnessIn.clear();
         hits.forget();
         echoes.forget();
+        for (auto* card : cards)
+            card->clearSlice();
         for (auto& round : rounds)
             round.clear();
         eqReactions.clear();
@@ -1169,6 +1172,7 @@ void MixerPanel::moveWithSound()
     followGates(now);
     followHits(now);
     followEchoes(now);
+    followStutters(now);
     followRounds(now);
     followEqs(now);
     followLufs(now);
@@ -1357,6 +1361,20 @@ void MixerPanel::followEchoes(LiveEngine::Clock::time_point now)
             const bool isMoving = delay->isOn && (isPlaying || echoes.goesOn(index, *delay, step));
             cards[place]->showEchoes(isMoving ? std::optional{echoes.lightsOf(index, *delay, step)} : std::nullopt);
         }
+}
+
+void MixerPanel::followStutters(LiveEngine::Clock::time_point now)
+{
+    const bool playing = isPlayingNow(now) && !showsLessMovement();
+    for (int place = 0; place < cards.size(); ++place) {
+        auto& card = *cards[place];
+        const bool watch = playing && card.repeats() && shelf.isInView(card);
+        const auto slice = context.engine.stutterIn(static_cast<std::size_t>(place), watch);
+        if (watch)
+            card.showSlice(slice, now, context.heard.delaySeconds());
+        else if (card.hasStutter())
+            card.clearSlice();
+    }
 }
 
 // While the frogs are on the screen, too, so that View shows the sound at once.

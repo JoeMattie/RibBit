@@ -33,6 +33,9 @@ public:
     void glow(float strength); // The rings of a pumper, which go with the beat of the song, from 0 to 1.
     void flash(float strength); // Its drum, which goes with the notes of its Sidechain, from 0 to 1.
     bool hasStutter() const { return std::holds_alternative<Stutter>(shown); }
+    bool repeats() const { return hasStutter() && isSwitchedOn(shown); }
+    void showSlice(std::optional<StutterPicture>, LiveEngine::Clock::time_point now, double delaySeconds);
+    void clearSlice();
     bool hasOcean() const { return std::holds_alternative<Reverb>(shown); }
     bool hasNeedle() const { return pedal != nullptr && !pedal->gauge.isEmpty(); }
     void showNeedle(float decibels); // How loud a reverb or an amp is at this moment, on its gauge.
@@ -151,6 +154,8 @@ private:
     const juce::String shortName; // Of the place, for the pedal.
     juce::String whatGoesThrough; // In words, where that is not what people expect.
     Effect shown;
+    std::optional<UntilHeard<std::optional<StutterPicture>>> slices;
+    LiveEngine::Clock::time_point litUntil{};
     SoundNow sound;
     LiveEngine::Clock::time_point lastRide{}, lastChorusSound{};
     juce::OwnedArray<EffectControls> controls; // As in effectKinds().
