@@ -129,7 +129,8 @@ const std::vector<VelocityChange> velocityChanges{
          rig.slider().setWantsKeyboardFocus(true); // Tab does not stop there, but a screen reader can.
          rig.slider().grabKeyboardFocus();
          rig.type(juce::KeyPress::leftKey);
-         rig.slider().giveAwayKeyboardFocus();
+         // A disabled slider can pass the focus request to Select. Return in the next case would press it.
+         juce::Component::unfocusAllComponents();
          rig.slider().setWantsKeyboardFocus(false);
      },
      true},
