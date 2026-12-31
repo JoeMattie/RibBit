@@ -29,6 +29,8 @@ public:
     /// For a button that changes with what it shows, such as Play and Stop.
     void change(Icon, const juce::String& label, const juce::String& fullName, const juce::String& explanation = {});
 
+    void setWords(const juce::String& fullName, const juce::String& explanation = {});
+
     /// Gives the picture and the edge a colour of their own, but not the label or the fill. While the button is lit or
     /// cannot be pressed, both look like any other.
     void setSignColour(look::ColourName);
@@ -67,7 +69,6 @@ protected:
     void mouseUp(const juce::MouseEvent&) override;
 
 private:
-    void setWords(const juce::String& fullName, const juce::String& explanation);
     std::optional<look::ColourName> signColourNow() const;
     bool isLit() const { return getToggleState() && !colourWhenOn; }
     std::optional<look::ColourName> pictureColour() const;

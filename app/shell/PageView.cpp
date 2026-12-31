@@ -246,6 +246,8 @@ public:
     {
         const auto bounds = layout::areaBounds();
         shelf.stepPattern = [this](int steps) { songs.moveSelector({.steps = steps}); };
+        shelf.changePatternNumber = [this](int step) { songs.changePatternNumber(step); };
+        shelf.canChangePatternNumber = [this](int step) { return songs.canChangePatternNumber(step); };
         place(files, bounds.files);
         place(songs, bounds.songs);
         place(transport, bounds.transport);
