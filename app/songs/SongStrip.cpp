@@ -1086,6 +1086,8 @@ void SongStrip::update()
     const int first = position() / ColumnBox::width;
     for (int place = first; place < first + columns->boxCount(); ++place) {
         auto& box = columns->boxFor(place);
+        // A cut-off drop target would suggest another column after the end of the song.
+        box.setVisible(place < count() || isInView(place) || (held && held->isLifted));
         box.show(columnFace(place));
         box.setTopLeftPosition(place * ColumnBox::width, 0);
     }

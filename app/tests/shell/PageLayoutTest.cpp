@@ -71,7 +71,15 @@ TEST_CASE("no two buttons on the page lie on each other")
         for (std::size_t j = i + 1; j < parts.size(); ++j) {
             CAPTURE(parts[i]->getTitle());
             CAPTURE(parts[j]->getTitle());
-            CHECK_FALSE(placeOf(*parts[i]).intersects(placeOf(*parts[j])));
+            const auto overlap = placeOf(*parts[i]).getIntersection(placeOf(*parts[j]));
+            for (int y = overlap.getY(); y < overlap.getBottom(); ++y)
+                for (int x = overlap.getX(); x < overlap.getRight(); ++x) {
+                    const auto hits = [&](juce::Component* part) {
+                        const auto point = part->getLocalPoint(&page, juce::Point{x, y});
+                        return part->hitTest(point.x, point.y);
+                    };
+                    REQUIRE_FALSE((hits(parts[i]) && hits(parts[j])));
+                }
         }
 }
 
@@ -89,8 +97,8 @@ TEST_CASE("areas have the sizes their builders were promised")
     CHECK(a.synth.getHeight() == 48);
     CHECK(a.shelf.getWidth() == 210);
     CHECK(a.shelf.getHeight() == 286);
-    CHECK(a.songs.getWidth() == 706);
-    CHECK(a.transport.getWidth() == 346);
+    CHECK(a.songs.getWidth() == 659);
+    CHECK(a.transport.getWidth() == 393);
     CHECK(a.songs.getHeight() == 106);
     CHECK(a.files.getWidth() == 202);
     CHECK(a.files.getHeight() == 106);

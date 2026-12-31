@@ -115,8 +115,7 @@ struct TwoLongOnPage : PageWithButtons {
     SongAside other;
 };
 
-constexpr std::array thatRepeat{"Slower",         "Faster",               "Scroll back",
-                                "Scroll forward", "Lower pattern number", "Higher pattern number"};
+constexpr std::array thatRepeat{"Slower", "Faster"};
 
 } // namespace
 

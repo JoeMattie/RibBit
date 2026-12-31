@@ -92,15 +92,17 @@ void ListeningVolumeControl::moveWithSound()
 
 void ListeningVolumeControl::paint(juce::Graphics& g)
 {
-    NumberControl::paintName(g, getName(), fader->getBounds());
+    const auto caption = getLocalBounds().removeFromTop(NumberControl::captionHeight);
+    g.setColour(look::colour::textQuiet);
+    g.setFont(look::font::label());
+    g.drawFittedText(getName(), caption.withTrimmedRight(36), juce::Justification::centredLeft, 1);
 }
 
 void ListeningVolumeControl::resized()
 {
     constexpr int height = 27;     // Odd, as the thickness of the bar in its middle, which is on whole pixels then.
-    constexpr int besideTrack = 9; // It ends where the track of the slider below ends, and not the room for its knob.
     const auto underName = getLocalBounds().withTrimmedTop(NumberControl::captionHeight);
-    fader->setBounds(underName.withHeight(height).withTrimmedRight(besideTrack));
+    fader->setBounds(underName.withHeight(height));
 }
 
 } // namespace iconsequence

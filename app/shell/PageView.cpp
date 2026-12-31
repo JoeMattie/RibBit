@@ -7,6 +7,7 @@
 #include "../files/FilesArea.h"
 #include "../files/OwnSkins.h"
 #include "../grid/GridArea.h"
+#include "../grid/GridKeys.h"
 #include "../keyboard/KeyboardArea.h"
 #include "../look/Skins.h"
 #include "../mixer/ListeningVolumeControl.h"
@@ -54,22 +55,39 @@ bool tabInto(juce::Component& inFront, bool isBackwards)
 
 class Transport final : public juce::Component, private Workspace::Listener, private juce::Slider::Listener {
 public:
-    Transport(AppContext& context, LeftShelf::TransportButtons buttons)
+    Transport(AppContext& context, LeftShelf::TransportButtons buttons, SongsArea& songs)
         : workspace(context.workspace), volume(context.listeningVolume, context.heard)
     {
         setTitle("Transport");
         setFocusContainerType(FocusContainerType::focusContainer);
-        const auto place = [this](ToolButton& button, int x, int y, int width = 80) {
+        const auto place = [this](ToolButton& button, int x, int y, int width = 60) {
             button.setMargins({});
             button.setBounds(x, y, width, 44);
             addAndMakeVisible(button);
         };
-        place(buttons.play, 6, 6);
-        place(buttons.loop, 91, 6, 38);
-        place(follow, 133, 6, 38);
-        place(buttons.stepBack, 176, 6);
-        place(buttons.stepForward, 261, 6);
-        volume.setBounds(6, 56, 165, 44);
+        auto& group = songs.groupButton();
+        group.setBounds(8, 6, 55, 44);
+        addAndMakeVisible(group);
+        place(buttons.play, 69, 6, 63);
+        place(buttons.loop, 145, 6);
+        place(follow, 213, 6);
+        const juce::Rectangle pad{291, 6, 94, 94};
+        using Direction = StepButton::Direction;
+        buttons.stepBack.placeInPad(pad, Direction::left);
+        buttons.stepForward.placeInPad(pad, Direction::right);
+        up.placeInPad(pad, Direction::up);
+        down.placeInPad(pad, Direction::down);
+        for (auto* button : {&up, &buttons.stepBack, &buttons.stepForward, &down})
+            addAndMakeVisible(button);
+        const auto vertical = [this, &songs](int tracks) {
+            if (targetsPatterns)
+                songs.moveSelector({.tracks = tracks});
+            else if (!workspace.isDragging() || workspace.isSelecting())
+                grid::handleKey(juce::KeyPress{tracks < 0 ? juce::KeyPress::upKey : juce::KeyPress::downKey}, workspace);
+        };
+        up.onClick = [vertical] { vertical(-1); };
+        down.onClick = [vertical] { vertical(1); };
+        volume.setBounds(8, 56, 124, 44);
         addAndMakeVisible(volume);
         for (auto* child : volume.getChildren())
             if (auto* fader = dynamic_cast<juce::Slider*>(child)) {
@@ -82,15 +100,24 @@ public:
         readout.setJustificationType(juce::Justification::centredRight);
         readout.setFont(look::font::label());
         readout.setBorderSize({});
-        readout.setBounds(125, 0, 40, NumberControl::captionHeight);
+        readout.setBounds(88, 0, 36, NumberControl::captionHeight);
         volume.addAndMakeVisible(readout);
-        place(buttons.undo, 176, 56);
-        place(buttons.redo, 261, 56);
+        place(buttons.undo, 145, 56);
+        place(buttons.redo, 213, 56);
 
         follow.setLampColour(&look::Skin::ribbitRed);
         follow.onClick = [this] { workspace.setRecordOn(!workspace.isRecordOn()); };
         workspace.addListener(this);
         modeChanged();
+    }
+
+    void setPatternTarget(bool patterns)
+    {
+        targetsPatterns = patterns;
+        for (auto* button : {&up, &down}) {
+            button->setEnabled(patterns || (!workspace.isGridCovered() && !workspace.isCloning()));
+            button->setNeededFirst(patterns ? juce::String{} : neededToReachNotes(workspace));
+        }
     }
 
     ~Transport() override { workspace.removeListener(this); }
@@ -108,6 +135,9 @@ private:
     }
 
     Workspace& workspace;
+    bool targetsPatterns = false;
+    StepButton up{"", "", "Step up", "Moves the selector one row up"};
+    StepButton down{"", "", "Step down", "Moves the selector one row down"};
     ToolButton follow{Icon::record, "Follow", "Follow",
                       "During playback, Write records keys and Arm records control changes at the playhead"};
     ListeningVolumeControl volume;
@@ -216,6 +246,7 @@ public:
         : context(model.contextWith(*this)), everyRefresh(this, [&model] { model.refreshHeardPlayhead(); })
     {
         const auto bounds = layout::areaBounds();
+        shelf.stepPattern = [this](int steps) { songs.moveSelector({.steps = steps}); };
         place(files, bounds.files);
         place(songs, bounds.songs);
         place(transport, bounds.transport);
@@ -229,6 +260,7 @@ public:
         place(shelf, bounds.shelf);
         place(edits, bounds.edits);
         songs.addMouseListener(this, true);
+        songs.groupButton().addMouseListener(this, false);
         grid.addMouseListener(this, true);
         targetPatterns(false);
         synth.addEntryButtons(keyboard.entryButtons());
@@ -600,14 +632,14 @@ private:
             return false;
         auto* focused = getCurrentlyFocusedComponent();
         juce::KeyboardFocusTraverser order;
-        if (!backwards && songs.hasKeyboardFocus(true) && focused == order.getAllComponents(&songs).back()) {
+        if (!backwards && focused == &songs.groupButton()) {
             targetPatterns(true);
             return tabInto(edits, false);
         }
         if (editingPatterns && edits.hasKeyboardFocus(true)) {
             const auto buttons = order.getAllComponents(&edits);
             if (focused == (backwards ? buttons.front() : buttons.back())) {
-                auto* last = order.getAllComponents(&songs).back();
+                auto* last = &songs.groupButton();
                 last->grabKeyboardFocus();
                 if (!backwards)
                     last->moveKeyboardFocusToSibling(true);
@@ -623,6 +655,8 @@ private:
         lastSide = context.workspace.side();
         editingPatterns = patterns;
         controls.setPatternTarget(patterns);
+        shelf.setPatternTarget(patterns);
+        transport.setPatternTarget(patterns);
         edits.showTarget(patterns, lastSide);
     }
 
@@ -641,7 +675,7 @@ private:
     void mouseDown(const juce::MouseEvent& event) override
     {
         auto* part = event.originalComponent;
-        if (part == &songs || songs.isParentOf(part))
+        if (part == &songs || part == &songs.groupButton() || songs.isParentOf(part))
             targetPatterns(true);
         else if (part == &grid || grid.isParentOf(part))
             targetPatterns(false);
@@ -691,7 +725,7 @@ private:
     SongsArea songs{context};
     GridArea grid{context};
     LeftShelf shelf{context};
-    Transport transport{context, shelf.transportButtons()};
+    Transport transport{context, shelf.transportButtons(), songs};
     ControlsArea controls{context};
     EditBar edits{songs.editButtons(), shelf.editButtons(), controls.editButtons()};
     bool editingPatterns = false;

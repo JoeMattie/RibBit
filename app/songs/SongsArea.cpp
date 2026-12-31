@@ -212,6 +212,22 @@ void SongsArea::pressGroup()
     refresh();
 }
 
+void SongsArea::moveSelector(SlotDistance distance)
+{
+    if (!canUseStrip())
+        return;
+    const int place = workspace.shownPlace() + distance.steps;
+    if (place < 0 || place >= static_cast<int>(context.editor.song().order.size()))
+        return;
+    auto row = workspace.selectedRow();
+    if (distance.tracks != 0)
+        row = std::clamp(row.value_or(distance.tracks > 0 ? -1 : rowCount) + distance.tracks, 0, rowCount - 1);
+    const juce::ScopedValueSetter<bool> duringTap{tappingSlot, true};
+    arranger.selectBlock(std::nullopt);
+    workspace.selectByTap(place, row);
+    refresh();
+}
+
 void SongsArea::tap(int place, std::optional<int> row)
 {
     arranger.selectBlock(std::nullopt);
@@ -527,31 +543,24 @@ void SongsArea::lookAndFeelChanged()
 void SongsArea::paint(juce::Graphics& g)
 {
     look::drawPanel(g, stripPanel);
-    look::drawPanel(g, buttonsPanel);
+    if (!buttonsPanel.isEmpty())
+        look::drawPanel(g, buttonsPanel);
 }
 
 void SongsArea::resized()
 {
     stripPanel = getLocalBounds();
     const bool editsInFooter = addNew.getParentComponent() != this;
-    buttonsPanel = stripPanel.removeFromRight(editsInFooter ? 90 : buttonsWidth);
-    stripPanel.removeFromRight(gapBetweenPanels);
-    strip.setBounds(stripPanel.reduced(1));
-
     if (editsInFooter) {
-        auto buttons = buttonsPanel.reduced(4, 5);
-        const auto pair = [&buttons](SongButton& left, SongButton& right) {
-            auto row = buttons.removeFromTop(30);
-            left.setBounds(row.removeFromLeft(39));
-            right.setBounds(row.removeFromRight(39));
-            buttons.removeFromTop(3);
-        };
-        pair(back, forward);
-        pair(numberDown, numberUp);
-        group.setBounds(buttons);
+        for (auto* button : {&back, &forward, &numberDown, &numberUp})
+            button->setVisible(false);
+        strip.setBounds(stripPanel.reduced(1));
         return;
     }
 
+    buttonsPanel = stripPanel.removeFromRight(buttonsWidth);
+    stripPanel.removeFromRight(gapBetweenPanels);
+    strip.setBounds(stripPanel.reduced(1));
     constexpr int columns = 4, width = 72, height = 30, gap = 3;
     const juce::Point<int> topLeft = buttonsPanel.getTopLeft().translated(4, 5);
     const std::array all{&addNew, &clone,   &repeat,     &remove, //
