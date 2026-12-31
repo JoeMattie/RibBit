@@ -1356,7 +1356,7 @@ TEST_CASE("the strip opens the page, and closing it in the middle of anything is
         test::press(view, title);
         test::deliverMessages();
     };
-    press("Edit");
+    press("Instrument Edit");
     auto& page = test::find<SynthPage>(view, "Edit instrument");
     CHECK(page.getWidth() == 1248);
     CHECK(page.titleRow().getHeight() == look::size::touchTarget);
@@ -1377,7 +1377,7 @@ TEST_CASE("the strip opens the page, and closing it in the middle of anything is
         press("Save as");
     }
     press("Close");
-    press("Edit");
+    press("Instrument Edit");
     press("Close");
 }
 
@@ -1409,7 +1409,7 @@ TEST_CASE("pictures of the page")
             isListShown = !isListShown;
         };
         save("strip");
-        test::press(view, "Edit");
+        test::press(view, "Instrument Edit");
         for (const auto& sound : sounds) {
             switchView();
             test::press(view, sound);

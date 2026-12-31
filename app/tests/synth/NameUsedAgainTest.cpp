@@ -184,7 +184,7 @@ TEST_CASE("the page and the strip call an instrument what the list calls its sou
         test::press(parent, name);
         test::deliverMessages();
     };
-    press(view, "Edit");
+    press(view, "Instrument Edit");
     auto& page = test::find<SynthPage>(view, "Edit instrument");
     auto& field = test::find<juce::TextEditor>(page.titleRow(), "Name of the sound");
     press(page.titleRow(), "Save as");

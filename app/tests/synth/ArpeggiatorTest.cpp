@@ -521,7 +521,7 @@ TEST_CASE("pictures of Arp without a pitch")
         AppModel model{std::make_unique<juce::PropertySet>()};
         PageView view{model};
         view.setSize(size.x, size.y);
-        test::press(view, "Edit");
+        test::press(view, "Instrument Edit");
         test::buttonNamed(view, "Arp").triggerClick();
         test::deliverMessages();
         const auto name = "arp-without-a-pitch-" + juce::String(size.x) + ".png";
