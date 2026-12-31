@@ -266,6 +266,26 @@ bool Arranger::addPatternIn(OrderSlot slot)
     return true;
 }
 
+RightClicked Arranger::repeatAt(OrderSlot slot, std::optional<OrderSlot> selected)
+{
+    constexpr auto repeat = CopyOfPattern::withSameNumber;
+    if (const auto box = block()) {
+        const auto to = box->movedTo(slot);
+        const bool overlaps = to.places.first <= box->places.last && box->places.first <= to.places.last &&
+                              to.firstRow <= box->lastRow && box->firstRow <= to.lastRow;
+        if (overlaps || to.lastRow >= rowCount || to.places.last >= mostOrderEntries)
+            return RightClicked::nothing;
+        return dropBlock(*box, {slot}, repeat) ? RightClicked::copied : RightClicked::nothing;
+    }
+    if (!selected || patternIn(*selected) == patternIn(slot))
+        return RightClicked::nothing;
+    if (!patternIn(*selected)) {
+        return workspace.change(copyPatternTo(slot, *selected, repeat)) ? RightClicked::copiedBack
+                                                                       : RightClicked::nothing;
+    }
+    return placeCopy(*selected, slot, repeat);
+}
+
 RightClicked Arranger::takeOutOrCopyInto(OrderSlot slot, std::optional<OrderSlot> selected)
 {
     if (patternIn(slot)) {
@@ -278,9 +298,14 @@ RightClicked Arranger::takeOutOrCopyInto(OrderSlot slot, std::optional<OrderSlot
         workspace.say(needsOnePattern);
         return RightClicked::nothing;
     }
-    if (!workspace.change(copyPatternTo(*selected, slot, CopyOfPattern::withNewNumber)))
+    return placeCopy(*selected, slot, CopyOfPattern::withNewNumber);
+}
+
+RightClicked Arranger::placeCopy(OrderSlot source, OrderSlot slot, CopyOfPattern kind)
+{
+    if (!workspace.change(copyPatternTo(source, slot, kind)))
         return RightClicked::nothing;
-    workspace.selectRightClickCopy(slot, *selected);
+    workspace.selectRightClickCopy(slot, source);
     return RightClicked::copied;
 }
 

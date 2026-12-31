@@ -106,6 +106,13 @@ struct MouseRig : SongRig {
     }
     void rightClick(OrderSlot slot, int millisecondsLater = 1000) { click(right, middleOf(slot), millisecondsLater); }
 
+    void penClickAt(juce::Point<float> point, int millisecondsLater = 1000)
+    {
+        const juce::ScopedValueSetter pen{mouse.source, test::penSource().value()};
+        click(right, point, millisecondsLater);
+    }
+    void penClick(OrderSlot slot, int millisecondsLater = 1000) { penClickAt(middleOf(slot), millisecondsLater); }
+
     void pressHolding(int keysAndButtons, OrderSlot slot)
     {
         mouse.held = Mods{keysAndButtons};
@@ -299,19 +306,19 @@ TEST_CASE("a right click on an empty slot puts a copy of the pattern with the fr
         for (const OrderSlot empty : {OrderSlot{0, row}, {2, row}, {3, row}}) {
             CAPTURE(empty.place);
             auto expected = columns;
-            at(expected, empty) = lowestFree(columns);
+            at(expected, empty) = at(expected, framed);
             const auto selected = std::to_string(empty.place + 1) + ':' + std::to_string(row + 1);
             checkGesture(columns, situation, expected, selected, [&](MouseRig& rig) {
                 const auto original = rig.patternAt(framed);
                 rig.rightClick(empty);
                 CHECK(rig.patternAt(empty).slots == original.slots);
-                CHECK(rig.patternAt(empty).identity != original.identity);
+                CHECK(rig.patternAt(empty).identity == original.identity);
             });
         }
     });
 }
 
-TEST_CASE("the next arranger right click copies the edited copy that is now shown")
+TEST_CASE("editing a right-click repeat changes its source and the next repeat")
 {
     MouseRig rig(songWithRoomIn(3));
     const OrderSlot first{0, 3}, second{2, 3};
@@ -328,12 +335,12 @@ TEST_CASE("the next arranger right click copies the edited copy that is now show
     rig.deliverChanges();
     const auto edited = rig.patternAt(first);
     REQUIRE(edited.slots != original.slots);
-    CHECK(rig.patternAt(framed).slots == original.slots);
+    CHECK(rig.patternAt(framed).slots == edited.slots);
     const auto afterEdit = rig.app.editor.snapshot();
 
     rig.rightClick(second);
     CHECK(rig.selectedInView() == "3:4");
-    CHECK(rig.patternAt(second).identity != edited.identity);
+    CHECK(rig.patternAt(second).identity == edited.identity);
     CHECK(rig.patternAt(second).slots == edited.slots);
     CHECK(rig.app.workspace.shownSlot(noteOnScreen) == edited.at({0, 0}));
     const auto both = rig.app.editor.snapshot();
@@ -667,7 +674,7 @@ TEST_CASE("stopping leaves a strip scrolled by hand alone after a right click th
         rig.strip.turnPage(1);
         rig.ear.last.clear();
         const auto patternsBefore = rig.app.editor.song().patterns.size();
-        rig.rightClick(slot);
+        rig.penClick(slot);
         CHECK(rig.ear.last == message);
         CHECK(rig.app.editor.song().patterns.size() == patternsBefore);
         rig.checkStopLeavesTheStrip();
@@ -678,20 +685,20 @@ TEST_CASE("stopping leaves a strip scrolled by hand alone after a right click th
             HeldCopyRig rig(hasGroup);
             REQUIRE(rig.app.workspace.change(removeFromColumn(framed))); // Its source
             rig.deliverChanges();
-            rig.rightClick(HeldCopyRig::firstCopy); // Takes it out again, so an empty slot is selected.
+            rig.penClick(HeldCopyRig::firstCopy); // Takes it out again, so an empty slot is selected.
             check(rig, {5, 1}, "Tap one pattern in the song first.");
         }
         {
             Columns columns;
-            for (int number = 0; number < mostPatterns - 1; number += 3)
-                columns.push_back({number, number + 1, number + 2});
+            for (int number = 0; number < mostPatterns; number += 3)
+                columns.push_back({number, (number + 1) % mostPatterns, (number + 2) % mostPatterns});
             HeldCopyRig rig(hasGroup, columns);
             check(rig, {5, 3}, "A song can have 1000 patterns at most.");
         }
         {
             HeldCopyRig rig(hasGroup, {{0}, {4, 5}, {8}, {9}, {10}, {11, 13}, {12}});
             check(rig, {5, 1}, ""); // It takes a pattern out.
-            CHECK(rig.order() == "00 04/05 08 09/--/--/01 10 11 12");
+            CHECK(rig.order() == "00 04/05 08 09/--/--/05 10 11 12");
         }
     }
 }
@@ -802,7 +809,7 @@ TEST_CASE("stopping leaves the strip alone when the column of the latest copy is
             if (byUndo)
                 rig.undo();
             else
-                rig.rightClick(behindTheLast); // Takes it out again.
+                rig.penClick(behindTheLast); // Takes it out again.
             REQUIRE(rig.selected() == "4:4"); // The copy that it was a copy of.
             rig.checkStopLeavesTheStrip();
         }
@@ -816,7 +823,7 @@ TEST_CASE("stopping leaves a strip scrolled by hand alone when a column before t
         rig.strip.turnPage(1);
         rig.strip.turnPage(1);
         rig.strip.turnPage(-1);
-        rig.rightClick({2, 0});
+        rig.penClick({2, 0});
         REQUIRE(rig.selected() == "3:4");
         rig.strip.turnPage(1);
         rig.strip.turnPage(1);
@@ -1012,7 +1019,7 @@ TEST_CASE("with Loop off, the screen stays at a copy by right click while the mu
         rig.copyFarAway();
         rig.playUntil(6);
         rig.press("Lower pattern number");
-        REQUIRE(rig.patternIn(LoopOffRig::copy) == test::numbered(3));
+        REQUIRE(rig.patternIn(LoopOffRig::copy) == test::numbered(0));
         rig.checkStaysAt(LoopOffRig::copy, {7, 8});
     }
 }
@@ -1057,7 +1064,7 @@ TEST_CASE("a double right click takes nothing out of the column that a copy has 
             CHECK(rig.selected() == LoopOffRig::nameOf(cutOff));
             CHECK(rig.ear.last.isEmpty());
 
-            rig.click(right, pointer); // Later it counts, and takes out what lies there now.
+            rig.penClickAt(pointer); // A later pen click can remove the pattern now under the pointer.
             CHECK(rig.order() != copied);
             CHECK(rig.patternIn(cutOff));
             rig.undo();
@@ -1066,7 +1073,7 @@ TEST_CASE("a double right click takes nothing out of the column that a copy has 
         }
 }
 
-TEST_CASE("a double right click at the end of the song makes one copy if it moves the song, and none otherwise")
+TEST_CASE("a double right click at the end of the song makes one repeat even when the song moves")
 {
     constexpr int atOnce = 90;
     for (const bool plays : {false, true})
@@ -1092,7 +1099,9 @@ TEST_CASE("a double right click at the end of the song makes one copy if it move
                 CHECK(hasMoved == isCutOff); // A new column has its room at the end already.
                 const auto copied = rig.order();
                 rig.click(right, pointer, atOnce);
-                CHECK(rig.order() == (hasMoved ? copied : test::orderAsText(*before)));
+                CHECK(rig.order() == copied);
+                rig.undo();
+                CHECK(rig.app.editor.song() == *before);
             }
 }
 
@@ -1113,8 +1122,9 @@ TEST_CASE("with Loop off, the next right click copies the copy with its changes,
     constexpr OrderSlot next{23, 2};
     rig.copyInto(next);
     CHECK(rig.patternAt(next).slots == changed.slots);
-    CHECK(rig.patternIn(next) != rig.patternIn(LoopOffRig::copy));
-    for (const auto id : {test::numbered(0), test::numbered(1), test::numbered(2), test::numbered(3)})
+    CHECK(rig.patternIn(next) == rig.patternIn(LoopOffRig::copy));
+    CHECK(rig.patternAt({LoopOffRig::firstPlace, 1}).slots == changed.slots);
+    for (const auto id : {test::numbered(0), test::numbered(2), test::numbered(3)})
         CHECK(*rig.app.editor.song().findPattern(id) == *before->findPattern(id));
     rig.checkStaysAt(next, {9, 10});
 }
@@ -1382,7 +1392,7 @@ TEST_CASE("when Loop is switched off, the screen follows the music if a copy by 
 namespace {
 std::vector<Ending> waysToTakeOut()
 {
-    return {{"a right click", [](auto& rig, OrderSlot slot) { rig.rightClick(slot); }},
+    return {{"a pen click", [](auto& rig, OrderSlot slot) { rig.penClick(slot); }},
             {"DELETE", [](auto& rig, OrderSlot) { rig.press("Delete"); }}};
 }
 
@@ -1631,10 +1641,10 @@ TEST_CASE("DELETE leaves the frame at the slot of a copy when it is not the copy
     LoopOffRig rig;
     rig.togglePlay();
     rig.copyFarAway();
-    rig.rightClick({24, 0});
+    rig.penClick({24, 0});
     CHECK(rig.selected() == "22:3");
     rig.tap(OrderSlot{24, 1});
-    rig.rightClick(LoopOffRig::copy);
+    rig.penClick(LoopOffRig::copy);
     CHECK_FALSE(rig.patternIn(LoopOffRig::copy));
     CHECK(rig.selected() == "25:2");
 }
@@ -1873,7 +1883,7 @@ TEST_CASE("a copy that Redo brings back into the column that plays is shown whol
         }
 }
 
-TEST_CASE("a right click on a pattern takes that one out, wherever the frame is, and the frame stays")
+TEST_CASE("a pen click on a pattern takes that one out, wherever the frame is, and the frame stays")
 {
     inEachRowAndSituation([](int row, const Situation& situation) {
         const Columns columns{{0, 1, 2, 3}, {4, 5, 6, 7}, {8, 9, 10, 11}};
@@ -1883,7 +1893,7 @@ TEST_CASE("a right click on a pattern takes that one out, wherever the frame is,
             at(expected, {place, row}) = none;
             checkGesture(columns, situation, expected, "2:2", [&](MouseRig& rig) {
                 const auto patterns = rig.app.editor.song().patterns;
-                rig.rightClick({place, row});
+                rig.penClick({place, row});
                 CHECK(rig.app.editor.song().patterns == patterns); // It leaves the slot and not the song.
             });
         }
@@ -1897,14 +1907,14 @@ TEST_CASE("a column goes away with its last pattern, and the frame stays on its 
     for (const auto& situation : situations) {
         if (situation.hasGroup) // The group loses a column, which another test looks at.
             continue;
-        checkGesture(columns, situation, withoutFirst, "1:2", [](auto& rig) { rig.rightClick({0, 0}); });
-        checkGesture(columns, situation, withoutLast, "2:2", [](auto& rig) { rig.rightClick({2, 0}); });
+        checkGesture(columns, situation, withoutFirst, "1:2", [](auto& rig) { rig.penClick({0, 0}); });
+        checkGesture(columns, situation, withoutLast, "2:2", [](auto& rig) { rig.penClick({2, 0}); });
     }
     SUBCASE("and so does what DELETE takes out")
     {
         MouseRig rig(columns, {"", false, false, true});
         REQUIRE(rig.deleteSays() == "DELETE 1-2");
-        rig.rightClick({0, 0});
+        rig.penClick({0, 0});
         CHECK(rig.order() == "04/05 08");
         CHECK(rig.deleteSays() == "DELETE 1-1");
         rig.undo();
@@ -1913,7 +1923,7 @@ TEST_CASE("a column goes away with its last pattern, and the frame stays on its 
     SUBCASE("and with the pattern that has the frame, the next column is shown, as after DELETE")
     {
         MouseRig rig(Columns{{0}, {none, 5}, {8, 9}});
-        rig.rightClick(framed);
+        rig.penClick(framed);
         CHECK(rig.order() == "00 08/09");
         CHECK(rig.selected() == "2:2");
         rig.undo();
@@ -1921,7 +1931,7 @@ TEST_CASE("a column goes away with its last pattern, and the frame stays on its 
     }
 }
 
-TEST_CASE("a double right click on a pattern only takes it out, and one after a rest puts a copy into the empty slot")
+TEST_CASE("a double pen click on a pattern only takes it out, and one after a rest puts a copy into the empty slot")
 {
     constexpr int atOnce = 100;
     for (int row = 0; row < rowCount; ++row) {
@@ -1929,31 +1939,31 @@ TEST_CASE("a double right click on a pattern only takes it out, and one after a 
         MouseRig rig(Columns{{0, 1}, {4, 5}, {8, 9, 10, 11}});
         const auto before = rig.app.editor.snapshot();
         const auto pattern = rig.middleOf(OrderSlot{2, row});
-        rig.click(right, pattern);
+        rig.penClickAt(pattern);
         const auto without = rig.order();
         CHECK(rig.boxesInView() == without);
         for (const auto shaken : {pattern, pattern.translated(7, 0), pattern.translated(-5, 5)})
-            rig.click(right, shaken, atOnce);
+            rig.penClickAt(shaken, atOnce);
         CHECK(rig.order() == without);
         CHECK(rig.ear.last.isEmpty());
         rig.undo(); // One step
         CHECK(*rig.app.editor.snapshot() == *before);
 
-        rig.click(right, pattern, atOnce); // Undo has brought it back, so this is no second one.
+        rig.penClickAt(pattern, atOnce); // Undo has brought it back, so this is no second one.
         CHECK(rig.order() == without);
         rig.tap(framed);
-        rig.click(right, pattern);
+        rig.penClickAt(pattern);
         CHECK(rig.patternAt({2, row}).slots == rig.patternAt(framed).slots);
     }
 }
 
-TEST_CASE("right after a right click that took out a pattern, one on another pattern of the column counts")
+TEST_CASE("right after a pen click that took out a pattern, one on another pattern of the column counts")
 {
     MouseRig rig(Columns{{0, 1}, {4, 5}, {8, 9, 10, 11}, {12}});
     for (int row = rowCount; --row > 0;)
-        rig.rightClick({2, row}, 100);
+        rig.penClick({2, row}, 100);
     CHECK(rig.order() == "00/01 04/05 08 12");
-    rig.rightClick({3, 1}, 100); // Or on an empty slot.
+    rig.penClick({3, 1}, 100); // Or on an empty slot.
     CHECK(rig.order() == "00/01 04/05 08 12/02");
 }
 
@@ -1962,7 +1972,7 @@ TEST_CASE("a Ctrl-drag beside a pattern that was just removed still copies")
 {
     const test::DoubleClickTime time{500};
     MouseRig rig(Columns{{0, 1}, {4, 5}, {8}});
-    rig.click(right, rig.inSlot({1, 0}, songs::SlotBox::width - 2));
+    rig.penClickAt(rig.inSlot({1, 0}, songs::SlotBox::width - 2));
     REQUIRE(rig.order() == "00/01 --/05 08");
 
     rig.mouse.held = Mods{withCtrl};
@@ -1976,28 +1986,28 @@ TEST_CASE("a Ctrl-drag beside a pattern that was just removed still copies")
 }
 #endif
 
-TEST_CASE("after a right click that took out a column, one on what has moved up counts after half a second at most")
+TEST_CASE("after a pen click that took out a column, one on what has moved up counts after half a second at most")
 {
-    // How long a double click may take, and how long a right click on another column does nothing
+    // How long a double click may take, and how long a pen click on another column does nothing
     for (const auto& [doubleClick, elsewhere] : {std::pair{400, 400}, {900, 500}}) {
         CAPTURE(doubleClick);
         const test::DoubleClickTime time{doubleClick};
         const auto takenOut = [] {
             auto rig = std::make_unique<MouseRig>(Columns{{0}, {4, 5}, {8}, {9}, {10}});
-            rig->rightClick({2, 0});
+            rig->penClick({2, 0});
             REQUIRE(rig->order() == "00 04/05 09 10");
             return rig;
         };
         const auto other = takenOut();
-        other->rightClick({3, 0}, elsewhere);
+        other->penClick({3, 0}, elsewhere);
         CHECK(other->order() == "00 04/05 09 10");
-        other->rightClick({3, 0}, 1);
+        other->penClick({3, 0}, 1);
         CHECK(other->order() == "00 04/05 09");
 
         const auto same = takenOut();
-        same->rightClick({2, 0}, doubleClick);
+        same->penClick({2, 0}, doubleClick);
         CHECK(same->order() == "00 04/05 09 10");
-        same->rightClick({2, 0}, 1);
+        same->penClick({2, 0}, 1);
         CHECK(same->order() == "00 04/05 10");
         same->undo();
         same->undo();
@@ -2006,78 +2016,80 @@ TEST_CASE("after a right click that took out a column, one on what has moved up 
     }
 }
 
-TEST_CASE("after a right click that took out a column, one to the left of it counts at once")
+TEST_CASE("after a pen click that took out a column, one to the left of it counts at once")
 {
     MouseRig rig(Columns{{0}, {4, 5}, {8}, {9}, {10}});
-    rig.rightClick({2, 0});
-    rig.rightClick({1, 0}, 100); // Nothing has moved there.
+    rig.penClick({2, 0});
+    rig.penClick({1, 0}, 100); // Nothing has moved there.
     CHECK(rig.order() == "00 --/05 09 10");
 }
 
-TEST_CASE("after the last column goes, a right click in the blank space behind it puts a copy there at once")
+TEST_CASE("after the last column goes, a pen click in the blank space behind it puts a copy there at once")
 {
     const test::DoubleClickTime time{500};
     MouseRig rig(Columns{{0, 1}, {4, 5}, {8}});
     REQUIRE(rig.selected() == "2:2");
-    rig.rightClick({2, 0});
+    rig.penClick({2, 0});
     REQUIRE(rig.order() == "00/01 04/05");
-    rig.rightClick({6, 2}, 100);
+    rig.penClick({6, 2}, 100);
     REQUIRE(rig.order() == "00/01 04/05 --/--/02");
     CHECK(rig.patternAt({2, 2}).slots == rig.patternAt(framed).slots);
 }
 
-TEST_CASE("when a right click finds the song shorter and takes nothing out, the next one counts at once")
+TEST_CASE("when a pen click finds the song shorter and takes nothing out, the next one counts at once")
 {
     MouseRig rig(Columns{{0}, {4, 5}, {8}});
     rig.dragHolding(withCtrl, framed, OrderSlot{3, 0});
     REQUIRE(rig.order() == "00 04/05 08 01");
     rig.tap(framed); // Undo need not move the selection off the last column during the press.
+    rig.mouse.usePen();
     rig.pressHolding(right, {0, 0});
     rig.app.workspace.undo();
     REQUIRE(rig.boxesInView() == "00 04/05 08 01"); // The strip has not heard of it when the button goes up.
     rig.mouse.release();
     rig.deliverChanges();
     REQUIRE(rig.order() == "00 04/05 08");
-    rig.rightClick({2, 0}, 100);
+    rig.penClick({2, 0}, 100);
     CHECK(rig.order() == "00 04/05");
 }
 
-TEST_CASE("the time for a second right click begins when the column goes, however long the button was held")
+TEST_CASE("the time for a second pen click begins when the column goes, however long the button was held")
 {
     const int atOnce = 100, limit = juce::MouseEvent::getDoubleClickTimeout(), heldFor = limit + 500;
     MouseRig rig(Columns{{0}, {4, 5}, {8}, {9}, {10}});
+    rig.mouse.usePen();
     rig.pressHolding(right, {2, 0});
     rig.mouse.hold(heldFor);
     rig.mouse.release();
     rig.deliverChanges();
     REQUIRE(rig.order() == "00 04/05 09 10");
-    rig.rightClick({2, 0}, heldFor + atOnce);
+    rig.penClick({2, 0}, heldFor + atOnce);
     CHECK(rig.order() == "00 04/05 09 10");
-    rig.rightClick({2, 0}, limit);
+    rig.penClick({2, 0}, limit);
     CHECK(rig.order() == "00 04/05 10");
 }
 
-TEST_CASE("Undo brings the column back under the pointer, so a right click right after it counts")
+TEST_CASE("Undo brings the column back under the pointer, so a pen click right after it counts")
 {
     MouseRig rig(Columns{{0}, {4, 5}, {8}, {9}});
-    rig.rightClick({2, 0});
+    rig.penClick({2, 0});
     REQUIRE(rig.order() == "00 04/05 09");
     rig.undo();
-    rig.rightClick({3, 0}, 100);
+    rig.penClick({3, 0}, 100);
     CHECK(rig.order() == "00 04/05 08");
 }
 
 TEST_CASE("the last pattern of the song stays, and the message says why")
 {
     MouseRig rig(Columns{{0}, {none, 5}});
-    rig.rightClick({0, 0});
+    rig.penClick({0, 0});
     REQUIRE(rig.order() == "--/05");
-    rig.rightClick({0, 1});
+    rig.penClick({0, 1});
     CHECK(rig.order() == "--/05");
     CHECK(rig.ear.last == "A song needs at least one pattern.");
 }
 
-TEST_CASE("a right click on an empty slot copies nothing unless a single pattern has the frame, and says so")
+TEST_CASE("a pen click on an empty slot copies nothing unless a single pattern has the frame, and says so")
 {
     MouseRig rig(Columns{{0}, {4, 5}, {8}});
     SUBCASE("a whole column has it, as in a song that was just opened")
@@ -2091,20 +2103,20 @@ TEST_CASE("a right click on an empty slot copies nothing unless a single pattern
     const auto selected = rig.selected();
     for (const OrderSlot empty : {OrderSlot{0, 1}, {2, 3}, {3, 0}}) {
         rig.ear.last.clear();
-        rig.rightClick(empty);
+        rig.penClick(empty);
         CHECK(rig.ear.last == "Tap one pattern in the song first.");
     }
     CHECK(rig.order() == "00 04/05 08");
     CHECK(rig.selected() == selected);
     CHECK_FALSE(rig.app.editor.canUndo());
-    rig.rightClick({1, 0}); // Taking one out needs no frame.
+    rig.penClick({1, 0}); // Taking one out needs no frame.
     CHECK(rig.order() == "00 --/05 08");
 }
 
-TEST_CASE("a right click far behind the last column counts as one right behind it")
+TEST_CASE("a pen click far behind the last column counts as one right behind it")
 {
     MouseRig rig(Columns{{0}, {4, 5}});
-    rig.click(right, rig.middleOf(OrderSlot{9, 2}));
+    rig.penClickAt(rig.middleOf(OrderSlot{9, 2}));
     CHECK(rig.order() == "00 04/05 --/--/01");
 }
 
@@ -2663,7 +2675,7 @@ TEST_CASE("a copy can be changed without touching the first one")
         MouseRig rig(Columns{{0}, {4, 5}});
         const auto original = rig.patternAt(framed);
         if (byRightClick)
-            rig.rightClick({0, 2});
+            rig.penClick({0, 2});
         else
             rig.dragHolding(withCtrl, framed, OrderSlot{0, 2});
         rig.app.workspace.showPlace(0);
@@ -2798,7 +2810,7 @@ TEST_CASE("a drag is never a right click")
     rig.mouse.dragTo(rig.middleOf(OrderSlot{0, 1}).translated(3.0f, 0.0f));
     rig.mouse.release();
     rig.deliverChanges();
-    CHECK(rig.order() == "00 04/05 08");
+    CHECK(rig.order() == "00/05 04/05 08");
 }
 
 TEST_CASE("a right drag inside one empty slot is not a right click")
@@ -2902,7 +2914,7 @@ TEST_CASE("a still right click on an empty slot pastes, and so does one that sli
             rig.mouse.dragTo(start.translated(slip, 0.0f));
         rig.mouse.release();
         rig.deliverChanges();
-        CHECK(rig.order() == "00/01 04/05 08/--/02");
+        CHECK(rig.order() == "00/01 04/05 08/--/05");
         CHECK(rig.boxesInView() == rig.order());
         CHECK(rig.selected() == "3:3");
         CHECK(rig.app.editor.canUndo());
@@ -3030,11 +3042,11 @@ TEST_CASE("in the whole page, Escape reaches the drag, and the right button the 
     rig.click(left, {1, 1});
     REQUIRE(rig.selected() == "2:2");
     rig.click(right, {2, 1});
-    CHECK(rig.order() == "00/01 04/05 08/02");
+    CHECK(rig.order() == "00/01 04/05 08/05");
     rig.drag(withCtrl, {0, 0}, {2, 2}, KeyPress::escapeKey);
-    CHECK(rig.order() == "00/01 04/05 08/02");
+    CHECK(rig.order() == "00/01 04/05 08/05");
     rig.drag(withCtrl, {0, 0}, {2, 2});
-    CHECK(rig.order() == "00/01 04/05 08/02/03");
+    CHECK(rig.order() == "00/01 04/05 08/05/02");
 }
 
 TEST_CASE("Escape ends a drag beside the open mixer, which stays open and gets the next Escape")
@@ -3217,10 +3229,10 @@ TEST_CASE("a right click copies the pattern that had the frame when the button w
     REQUIRE(rig.selected() == "2:2");
     rig.mouse.release();
     rig.deliverChanges();
-    REQUIRE(rig.order() == "04/05 06/07 08/--/00");
+    REQUIRE(rig.order() == "04/05 06/07 08/--/05");
     CHECK(rig.patternAt({2, 2}).slots == rig.patternAt({0, 1}).slots);
     rig.rightClick({2, 3}); // The next one copies what has the frame now.
-    REQUIRE(rig.order() == "04/05 06/07 08/--/00/01");
+    REQUIRE(rig.order() == "04/05 06/07 08/--/05/05");
     CHECK(rig.patternAt({2, 3}).slots == rig.patternAt({2, 2}).slots);
 }
 
@@ -3284,7 +3296,7 @@ TEST_CASE("at the limits of a song nothing changes, and the message says why")
             columns.push_back({number, (number + 1) % mostPatterns, (number + 2) % mostPatterns});
         MouseRig rig(columns);
         const auto before = rig.app.editor.snapshot();
-        rig.rightClick({0, 3});
+        rig.penClick({0, 3});
         CHECK(rig.ear.last == "A song can have 1000 patterns at most.");
         for (const auto to : {rig.middleOf(OrderSlot{0, 0}), rig.between(1, 0)}) {
             rig.ear.last.clear();
@@ -3343,11 +3355,26 @@ TEST_CASE("the mouse changes nothing in the song while a finger holds the grid o
     SUBCASE("the strip has not heard of an edit yet")
     {
         rig.rightClick({0, 2});
-        REQUIRE(rig.order() == "00/01/02 04/05 08");
+        REQUIRE(rig.order() == "00/01/05 04/05 08");
         rig.pressHolding(right, {0, 1});
         rig.app.workspace.undo();
         rig.mouse.release();
         rig.deliverChanges();
     }
     CHECK(rig.order() == "00/01 04/05 08");
+}
+
+TEST_CASE("mouse right click repeats a pattern in either direction without removing a column")
+{
+    for (const bool back : {false, true}) {
+        MouseRig rig({{0}, {1, 2}, {3}});
+        const OrderSlot target{2, back ? 1 : 0};
+        const OrderSlot source{1, 1};
+        rig.tap(back ? target : source);
+        const auto before = rig.order();
+        rig.click(right, rig.middleOf(back ? source : target));
+        CHECK(rig.order() == (back ? "00 01/02 03/02" : "00 01/02 02"));
+        rig.app.workspace.undo();
+        CHECK(rig.order() == before);
+    }
 }

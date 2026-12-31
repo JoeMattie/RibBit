@@ -108,9 +108,10 @@ TEST_CASE("a right drag that comes back, or that Escape ends, changes nothing an
     CHECK(rig.order() == "00/01 04/05 08/--/09");
     CHECK_FALSE(rig.app.editor.canUndo());
 
-    rig.mouse.held = Mods{right}; // A click still takes it out.
+    rig.tap(OrderSlot{0, 0});
+    rig.mouse.held = Mods{right};
     rig.tap(from);
-    CHECK(rig.order() == "00/01 04 08/--/09");
+    CHECK(rig.order() == "00/01 04/00 08/--/09");
 }
 
 TEST_CASE("while Loop plays, a right drag into another column leaves the screen and the music where they are")

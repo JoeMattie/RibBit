@@ -725,7 +725,7 @@ TEST_CASE("DELETE takes a double click for one click when the first one has take
     rig.tap(OrderSlot{1, 1});
     rig.mouse.held = juce::ModifierKeys::rightButtonModifier;
     rig.tap(OrderSlot{2, 2});
-    REQUIRE(rig.order() == "00/01 04/05 08/09/02");
+    REQUIRE(rig.order() == "00/01 04/05 08/09/05");
 
     MouseOver mouse(rig.area, test::find(rig.area, "Delete"));
     for (int click = 0; click < 2; ++click) {
