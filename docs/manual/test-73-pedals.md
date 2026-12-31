@@ -6,7 +6,7 @@ tags: [mixer, effects, automation]
 
 # Mixer pedals added in test 73
 
-Each pedal has seven built-in presets. The first preset in each list gives the starting settings. The pictures show other settings in an example song.
+Each pedal has seven built-in presets. The first preset in each list gives the starting settings. The pictures show [the displays in test 75](pedal-displays.md) with other settings in an example song.
 
 All six work in [FX 1 to FX 8](mixing.md#use-the-effects) on **Insert** or **Send**, on a [four-track strip](mixing.md#use-effects-on-four-tracks), or on [Master](mixing.md#use-master-effects). On a strip or **Master**, the row **Mix** and the pedal's **Mix** slider control the same blend. **4xAA** and **Fry Switch** have only the row box.
 
@@ -42,7 +42,7 @@ The presets are **Pocket Radio**, **Telephone Call**, **Plastic Toy**, **Late Ni
 
 ## Fry Switch (Stutter)
 
-![Fry Switch repeats a quarter-step slice every eight steps with 75% Chance. Reverse and Chop are on.](../images/pedal-stutter.png)
+![Fry Switch with a playhead over a quarter-step slice. Hold, Reverse, and Chop are on.](../images/pedal-stutter.png)
 
 **Length** sets the slice to repeat, from 1/16 to 4 steps. **Every** schedules a fill every 2, 4, 8, 16, 32, or 64 steps. **Chance** picks which fills play. The same song position gives the same result.
 

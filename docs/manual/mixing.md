@@ -2,9 +2,22 @@
 
 Use the **Mixer** to set the volume of each track and of each four tracks together, to mute or solo tracks or four tracks, to send tracks to eight shared effects, to choose the effect in each of **FX 1** to **FX 8**, to put its effect on **Insert** or **Send**, to route a Send effect to **Master**, to four tracks or into another Send effect, to set the row **Mix** on four tracks together and **Master**, and to add up to four effects to each four tracks together and up to eight to **Master**. For how tracks, instruments, and volumes relate, see [Tracks, sounds, and mixing](tracks-and-sounds.md).
 
-![Test 73 Mixer with Couch Co-Op on Insert in FX 1. Track 1 sends 100% through the chorus.](../images/mixer.png)
+![Test 75 Mixer during playback. Track 1 sends 100% through Couch Co-Op (Chorus) on Insert in FX 1.](../images/mixer.png)
 
 See [the six pedals added in test 73](test-73-pedals.md) for controls, pictures, and presets.
+
+## Watch a pedal during playback
+
+1. Open **Mixer**.
+2. Select **Master**.
+3. Press **+** in an empty slot.
+4. Choose **Fry Switch** (Stutter).
+5. Select the **Manual Hold** preset.
+6. Press **Play**.
+7. When you hear a hit, press **Hold**. The playhead crosses the waveform on each repeat.
+8. Press **Hold** again to release the slice.
+
+See [all eight pedal displays](pedal-displays.md) and [known display limits](version-notes.md#display-limits).
 
 ## Open the Mixer
 
@@ -248,7 +261,7 @@ Its eight built-in presets, one for each model, are **Crunch**, **Acoustic**, **
 
 ## Use the Fuzz
 
-**16-Bit Master** (Fuzz) cuts a track off hard, so that it buzzes. **Hot Rod** (Tube drive) sounds warm, and **16-Bit Master** (Fuzz) sounds thick and torn, with its lows still there, and each note sings on. Its pedal is a black console with a wide screen where a frog sits on a wave of pixels. The screen shines while the effect is on. On **Insert**, each track goes through it by itself. On **Send**, copies of all tracks go through one together. In a four-track strip, the four tracks go through it together. On **Master**, the whole song goes through one.
+**16-Bit Master** (Fuzz) cuts a track off hard, so that it buzzes. **Hot Rod** (Tube drive) sounds warm, and **16-Bit Master** (Fuzz) sounds thick and torn, with its lows still there, and each note sings on. The frog rides the waveform of the fuzz output. On **Insert**, each track goes through it by itself. On **Send**, copies of all tracks go through one together. In a four-track strip, the four tracks go through it together. On **Master**, the whole song goes through one.
 
 To use it, press the plus of an empty effect place in the **Mixer**, choose **16-Bit Master** (Fuzz), and drag the **FX** box of each track that should go through it. The amount is how much of the track goes through the effect: at 100% all of it does, at 50% half does, and at 0% none does. On **Master**, there is no send box.
 
@@ -269,7 +282,7 @@ Songs made with the earlier Fuzz sound different now. A quiet track comes out lo
 
 ## Use the Crusher
 
-**8-Bit Hero** (Crusher) makes a track or the whole song rough and small, like an old game console. In the list of effects it is **Crusher**. Its pedal is a grey box with a small screen where two frogs sit on a wave of pixels. The picture on the screen gets as coarse as the sound. On **Insert**, each track goes through a Crusher of its own. On **Send**, copies of all tracks go through one together. In a four-track strip, the four tracks go through it together. On **Master**, the whole song goes through one.
+**8-Bit Hero** (Crusher) makes a track or the whole song rough and small, like an old game console. In the list of effects it is **Crusher**. Strong hits make the frog jump. **Rate** changes how the hills scroll. On **Insert**, each track goes through a Crusher of its own. On **Send**, copies of all tracks go through one together. In a four-track strip, the four tracks go through it together. On **Master**, the whole song goes through one.
 
 To use it, press the plus of an empty effect place in the **Mixer**, choose **8-Bit Hero** (Crusher), and drag the **FX** box of each track that should go through it. The amount is how much of the track goes through the effect: at 100% all of it does, at 50% half does, and at 0% none does.
 
@@ -288,7 +301,7 @@ Open **Defaults** to try **12-bit sampler**, **8-bit console**, **Clean sub crus
 
 The six sliders and **On** go into automation notes. **Bits**, **Rate**, **Jitter**, **Tone** and **Volume** slide with **Glide**, and **Clean bass** changes on the step.
 
-![The **8-Bit Hero** (Crusher) pedal from 0.1.0-test.71, cropped to just the pedal, while the song plays. It is a grey box with a red button and a green **On** light, a pixel picture of two green frogs on a blue and orange mound, six sliders showing Bits 6, Rate 12 kHz, Jitter 30%, Tone 80%, Clean bass 220 Hz and Volume -2.0 dB, a red pixel **8-BIT HERO** title, **FX 1 Crusher**, and a cross at the right to take it out.](../images/pedal-crusher.png)
+![8-Bit Hero (Crusher) with the frog above the hills, Bits at 6, and Rate at 12 kHz.](../images/pedal-crusher.png)
 
 ## Use the Distortion
 
