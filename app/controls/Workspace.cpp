@@ -2393,6 +2393,20 @@ void Workspace::copy()
     tellModeChanged();
 }
 
+void Workspace::copyPatternNotes(int row)
+{
+    const SlotRect pattern{row * tracksInPattern, 0, tracksInPattern, stepCount};
+    clipboards.at(static_cast<std::size_t>(PatternSide::notes)) =
+        Copied{copyOf(PatternSide::notes, editor.song(), shownColumn(), pattern), std::nullopt, true};
+    tellModeChanged();
+}
+
+void Workspace::togglePasteWrap()
+{
+    wrapPaste = !wrapPaste;
+    tellModeChanged();
+}
+
 void Workspace::paste()
 {
     auto& clip = clipboards.at(static_cast<std::size_t>(sideInView));
@@ -2400,12 +2414,22 @@ void Workspace::paste()
         return;
     const WholeAction whole{*this};
     const SlotPosition topLeft = clip->wasOtherSongInView ? clip->from.value_or(cursorPosition) : cursorPosition;
-    if (!pasteAt(topLeft, clip->block))
+    auto block = clip->block;
+    if (clip->wholePattern) {
+        auto& notes = std::get<SlotBlock>(block);
+        notes.tracks -= inPattern(topLeft).track;
+        notes.slots.resize(static_cast<std::size_t>(notes.tracks * notes.steps));
+    }
+    const bool replace = clip->wholePattern && inPattern(topLeft) == SlotPosition{};
+    const PasteOptions options{.gaps = replace ? Gaps::erase : pasteGaps(),
+                               .wrapSteps = sideInView == PatternSide::notes && wrapPaste};
+    if (!change(pasteBlock(shownPlace(), topLeft, block, options)))
         return;
     clip->from.reset();
     const SlotPosition next = stepCursor(topLeft, stepsOf(clip->block));
     carryCursorTo(next, SlotRect::single(next)); // What was copied on the other side still goes where it was taken.
-    if (const auto silent = silentAfterPaste(editor.song(), shownColumn(), topLeft, clip->block); silent.isNotEmpty())
+    if (const auto silent = silentAfterPaste(editor.song(), shownColumn(), topLeft, block, options);
+        silent.isNotEmpty())
         say(silent);
 }
 
@@ -2589,10 +2613,14 @@ CopyStep Workspace::copyStepOf(const std::optional<HistoryStep>& done) const
     return isUndo == copied->isTakenOut ? CopyStep::place : CopyStep::takeBack;
 }
 
+Gaps Workspace::pasteGaps() const
+{
+    return toggles.isOn(Toggle::pastedGapsErase) ? Gaps::erase : Gaps::keep;
+}
+
 bool Workspace::pasteAt(SlotPosition topLeft, const SideBlock& block)
 {
-    const Gaps gaps = toggles.isOn(Toggle::pastedGapsErase) ? Gaps::erase : Gaps::keep;
-    return change(pasteBlock(shownPlace(), topLeft, block, {.gaps = gaps}));
+    return change(pasteBlock(shownPlace(), topLeft, block, {.gaps = pasteGaps()}));
 }
 
 void Workspace::transpose(int semitones)

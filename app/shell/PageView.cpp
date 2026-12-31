@@ -117,10 +117,11 @@ private:
 class EditBar final : public juce::Component {
 public:
     EditBar(SongsArea::EditButtons patterns, LeftShelf::EditButtons notes, ControlsArea::EditButtons clipboard)
-        : slots{{{patterns.addNew, &clipboard.cut, 44}, {patterns.clone, &notes.clone, 44},
-                 {patterns.repeat, &notes.cloneToTheRight, 48}, {patterns.remove, &notes.clear, 50},
-                 {patterns.copy, &clipboard.copy, 44}, {patterns.pasteClones, &clipboard.paste, 50},
-                 {patterns.pasteRepeats, &clipboard.selectAll, 47}}}
+        : slots{{{patterns.addNew, clipboard.cut, 44}, {patterns.clone, notes.clone, 44},
+                 {patterns.repeat, notes.cloneToTheRight, 48}, {patterns.remove, notes.clear, 50},
+                 {patterns.copy, clipboard.copy, 44}, {patterns.pasteClones, clipboard.paste, 50},
+                 {patterns.pasteRepeats, clipboard.wrap, 47}}},
+          wrap(clipboard.wrap)
     {
         target.setTitle("Edit target");
         target.setFont(look::font::label());
@@ -134,11 +135,9 @@ public:
             look::setSmallWords(slot.pattern);
             addChildComponent(slot.pattern);
             slot.pattern.setBounds(x, 0, slot.width, 44);
-            if (slot.note != nullptr) {
-                slot.note->setMargins({});
-                addChildComponent(slot.note);
-                slot.note->setBounds(slot.pattern.getBounds());
-            }
+            slot.note.setMargins({});
+            addChildComponent(slot.note);
+            slot.note.setBounds(slot.pattern.getBounds());
             x += slot.width + 3;
         }
     }
@@ -149,18 +148,19 @@ public:
                        juce::dontSendNotification);
         for (auto& slot : slots) {
             slot.pattern.setVisible(patterns);
-            if (slot.note != nullptr)
-                slot.note->setVisible(!patterns);
+            slot.note.setVisible(!patterns);
         }
+        wrap.setVisible(!patterns && side == PatternSide::notes);
     }
 
 private:
     struct Slot {
         songs::SongButton& pattern;
-        ToolButton* note;
+        ToolButton& note;
         int width;
     };
     std::array<Slot, 7> slots;
+    ToolButton& wrap;
     juce::Label target;
 };
 

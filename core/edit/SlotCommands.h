@@ -21,6 +21,9 @@ enum class Gaps { erase, keep };
 
 struct PasteOptions {
     Gaps gaps = Gaps::erase;
+    bool wrapSteps = false;
+
+    int targetStep(int step) const { return wrapSteps ? step % stepCount : step; }
 };
 
 struct TransposeOptions {
@@ -58,7 +61,7 @@ Command clearSlots(int place, const SlotRect& rect);
 /// Empties the rectangle. Call copySlots first to fill the clipboard.
 Command cutSlots(int place, const SlotRect& rect);
 
-/// Puts the block's top left corner at the position. What falls off the grid is dropped.
+/// Puts the block's top left corner at the position. Overflow is dropped unless steps wrap.
 Command pasteSlots(int place, SlotPosition topLeft, SlotBlock block, PasteOptions options = {});
 
 /// Moves a block as far as limitToGrid() allows, so no slot is ever lost off the edge.

@@ -351,6 +351,8 @@ void SongsArea::explainButtons()
 void SongsArea::refreshGroupButtons()
 {
     const auto selected = workspace.group();
+    copy.explain(selected ? "Remembers the columns of the group."
+                          : "Copies the pattern for Paste in the Note Grid. At the top left, gaps erase too.");
     const auto toDelete = workspace.groupToDelete();
     remove.setButtonText(toDelete ? "DELETE " + namesOf(*toDelete, "-") : "DELETE");
     look::setSmallWords(remove, toDelete.has_value() || remove.getParentComponent() != this);

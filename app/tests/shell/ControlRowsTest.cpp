@@ -91,7 +91,7 @@ TEST_CASE("the persistent footer keeps edits, selection, playback and stacked nu
             CHECK(button(name).getCentreY() == doctest::Approx(row.getCentreY()));
         }
         CHECK(isInOrder({button("Cut"), button("Clone notes"), button("Clone notes to the right"), row,
-                         button("Copy"), button("Paste"), button("Select all"), button("Select track"),
+                         button("Copy"), button("Paste"), button("Wrap"), button("Select all"), button("Select track"),
                          button("Rotate left"), button("Rotate right"), number("Velocity"), button("Metronome"),
                          button("Half speed"), button("Reverse"), button("Options"), number("Tempo")}));
         CHECK(isSameColumn(number("Tempo"), number("Shuffle %")));
@@ -630,4 +630,83 @@ TEST_CASE("a click on an empty or filled cell keeps the edit bar on the clicked 
         CHECK(rig.noteAt(4, 9) != nullptr);
         CHECK(rig.app.editor.snapshot() == before);
     }
+}
+
+TEST_CASE("Pattern Copy pastes into one row of the Note Grid")
+{
+    RowsPage rig;
+    for (int step = 0; step < stepCount; ++step)
+        rig.put(0, step, noteWith(40 + step));
+    rig.put(3, 1, Stop{});
+    rig.put(5, 2, Stop{});
+    rig.put(8, 1, noteWith(90));
+    rig.app.toggles.set(Toggle::pastedGapsErase, false);
+    rig.clickAt(find<juce::Component>(rig.page, "Song"), {42.0f, 22.0f});
+    REQUIRE(rig.workspace.selectedRow() == 0);
+    rig.clickButton("Copy group");
+    const auto before = rig.app.editor.snapshot();
+    int start = 0;
+    bool wrap = false;
+    SUBCASE("top left replaces gaps too") {}
+    SUBCASE("step nine clips") { start = 8; }
+    SUBCASE("step nine wraps")
+    {
+        start = 8;
+        wrap = true;
+    }
+    rig.clickSlot({4, start});
+    if (wrap)
+        rig.clickButton("Wrap");
+    REQUIRE(find(rig.page, "Paste").isEnabled());
+    rig.clickButton("Paste");
+    for (int step = 0; step < stepCount; ++step) {
+        if (step < start) {
+            const Slot expected = wrap ? Slot{noteWith(64 + step)} : Slot{Empty{}};
+            CHECK(rig.at(4, step) == expected);
+        } else
+            CHECK(rig.at(4, step) == Slot{noteWith(40 + step - start)});
+    }
+    CHECK(rig.at(5, 2) == (start == 0 ? Slot{Empty{}} : Slot{Stop{}}));
+    CHECK(rig.at(7, start + 1) == Slot{Stop{}});
+    CHECK(rig.at(8, 1) == Slot{noteWith(90)});
+    CHECK(rig.at(0, 0) == Slot{noteWith(40)});
+    rig.clickButton("Undo");
+    CHECK(rig.app.editor.song() == *before);
+}
+
+TEST_CASE("Wrap beside Paste works in an empty row and Auto step always wraps")
+{
+    RowsPage rig;
+    rig.clickAt(find<juce::Component>(rig.page, "Song"), {42.0f, 68.0f});
+    rig.clickButton("Delete");
+    REQUIRE_FALSE(rig.workspace.shownColumn().at(2));
+    rig.clickSlot({0, 0});
+    rig.put(0, 0, noteWith(55));
+    rig.put(0, 1, Stop{});
+    SUBCASE("notes")
+    {
+        rig.workspace.select({0, 0, 1, 2});
+        rig.clickButton("Copy");
+    }
+    SUBCASE("a pattern")
+    {
+        rig.clickAt(find<juce::Component>(rig.page, "Song"), {42.0f, 22.0f});
+        rig.clickButton("Copy group");
+    }
+    rig.clickSlot({8, 31});
+    auto& wrap = find(rig.page, "Wrap");
+    REQUIRE(wrap.isShowing());
+    REQUIRE_FALSE(wrap.getToggleState());
+    rig.clickButton("Wrap");
+    rig.clickButton("Paste");
+    CHECK(rig.at(8, 31) == Slot{noteWith(55)});
+    CHECK(rig.at(8, 0) == Slot{Stop{}});
+    rig.clickButton("Undo");
+    CHECK_FALSE(rig.workspace.shownColumn().at(2));
+    rig.clickButton("Wrap");
+    REQUIRE_FALSE(wrap.getToggleState());
+    rig.app.toggles.set(Toggle::moveCursorAfterNote, true);
+    rig.workspace.tapSlot({8, 31});
+    rig.workspace.enterNote(Pitch(60));
+    CHECK(rig.workspace.cursor() == SlotPosition{8, 0});
 }

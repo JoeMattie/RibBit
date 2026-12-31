@@ -487,6 +487,9 @@ public:
     std::optional<SlotRect> carriedFrom() const;
     void cut();
     void copy();
+    void copyPatternNotes(int row);
+    bool wrapsPaste() const { return wrapPaste; }
+    void togglePasteWrap();
     /// What was copied on one side cannot be pasted on the other. Each keeps its own.
     bool canPaste() const { return copied().has_value(); }
     /// At the cursor, which then moves right by the width of the block. When the other song has come into view since
@@ -774,6 +777,7 @@ private:
         SideBlock block;
         /// Its top left. Empty once the person has moved the cursor or the selection, or has pasted it.
         std::optional<SlotPosition> from;
+        bool wholePattern = false;
         bool wasOtherSongInView = false; ///< Since then.
     };
     const std::optional<Copied>& copied() const { return clipboards.at(static_cast<std::size_t>(sideInView)); }
@@ -789,6 +793,7 @@ private:
     void placeCopy(const Landing&);
     std::optional<Landing> landingOfCopyAt(SlotPosition topLeft) const;
     SlotPosition besideSelection(SlotDistance direction) const;
+    Gaps pasteGaps() const;
     bool pasteAt(SlotPosition topLeft, const SideBlock&);
     void moveCursorTo(int row);
     SlotRect slotsOfNoteSliders() const;
@@ -878,6 +883,7 @@ private:
     std::optional<Carried> carried;
     CopyStep stepNow = CopyStep::none; // See copyStep().
     bool isHistoryShown = false; // See isInHistory().
+    bool wrapPaste = false;
     std::array<std::optional<Copied>, 2> clipboards; // One for each side.
     DragAction chosenDragAction = DragAction::move;
     bool writing = true;

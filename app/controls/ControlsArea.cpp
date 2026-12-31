@@ -127,6 +127,7 @@ void ControlsArea::connectNoteTools()
     connectEdit(cut, [this] { workspace.cut(); });
     connectEdit(copy, [this] { workspace.copy(); });
     connectEdit(paste, [this] { workspace.paste(); });
+    wrap.onClick = unlessDragging(workspace, [this] { workspace.togglePasteWrap(); });
     connectEdit(selectTrack, [this] { workspace.selectTrack(); });
     connectEdit(selectAll, [this] { workspace.selectAll(); });
     for (const auto& [button, letter] : {std::pair{&cut, "X"}, {&copy, "C"}, {&paste, "V"}, {&selectAll, "A"}})
@@ -180,10 +181,12 @@ void ControlsArea::refresh()
 
     const auto neededFirst = neededToReachNotes(workspace);
     velocity.setNeededFirst(neededFirst);
-    for (auto* button : {&glide, &cut, &copy, &paste, &selectTrack, &selectAll})
+    for (auto* button : {&glide, &cut, &copy, &paste, &wrap, &selectTrack, &selectAll})
         button->setNeededFirst(neededFirst);
 
     paste.setEnabled(canEdit && workspace.canPaste());
+    wrap.setOn(workspace.wrapsPaste());
+    wrap.setEnabled(canEdit);
     for (auto* button : {&cut, &copy, &selectTrack, &selectAll})
         button->setEnabled(canSelect);
 }
@@ -230,20 +233,22 @@ void ControlsArea::placeFooter(FooterButtons buttons, juce::Rectangle<int> views
     auto tools = row.withRight(views.getX()).withTrimmedLeft(2);
     const auto place = [&tools](juce::Component& part, int width) {
         part.setBounds(tools.removeFromLeft(width));
-        tools.removeFromLeft(3);
+        tools.removeFromLeft(2);
     };
+    selectAll.setMargins({});
+    place(selectAll, 38);
     place(selectTrack, 40);
     place(buttons.select, 40);
     place(buttons.rotateLeft, 40);
     place(buttons.rotateRight, 40);
     place(dragAction, 48);
     place(glide, 40);
-    place(velocity, 98);
+    place(velocity, 90);
     arm.setBounds(velocity.getBounds());
     place(buttons.metronome, 42);
-    place(buttons.halfSpeed, 48);
+    place(buttons.halfSpeed, 42);
     place(buttons.reverse, 48);
-    place(options, 44);
+    place(options, 40);
 
     auto numbers = tools.expanded(0, 2).withTrimmedRight(4);
     auto steps = numbers.removeFromLeft(25);
@@ -257,7 +262,7 @@ void ControlsArea::placeFooter(FooterButtons buttons, juce::Rectangle<int> views
     // With stacked controls, JUCE's top-to-bottom order jumps to Tempo before Select.
     int order = 1;
     for (auto* part : std::initializer_list<juce::Component*>{
-             &selectTrack, &buttons.select, &buttons.rotateLeft, &buttons.rotateRight, &dragAction, &glide,
+             &selectAll, &selectTrack, &buttons.select, &buttons.rotateLeft, &buttons.rotateRight, &dragAction, &glide,
              &velocity, &arm, &buttons.metronome, &buttons.halfSpeed, &buttons.reverse, &options,
              &slower, &faster, &tempo, &shuffle})
         part->setExplicitFocusOrder(order++);

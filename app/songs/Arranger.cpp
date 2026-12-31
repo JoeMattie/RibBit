@@ -141,8 +141,12 @@ std::optional<PlaceRange> Arranger::deleteGroup() const
 
 std::optional<juce::String> Arranger::whyNot(Action action) const
 {
-    if (action == Action::copyGroup)
-        return workspace.group() ? std::nullopt : std::optional<juce::String>("Select a group first.");
+    if (action == Action::copyGroup) {
+        const auto slot = workspace.selectedSlot();
+        if (workspace.group() || (slot && !block() && patternIn(*slot)))
+            return std::nullopt;
+        return "Select a pattern or a group first.";
+    }
     const auto planned = plan(action);
     if (!planned)
         return wordsOf(planned.error());
@@ -152,8 +156,13 @@ std::optional<juce::String> Arranger::whyNot(Action action) const
 
 void Arranger::perform(Action action, HeldSlider heldButton)
 {
-    if (action == Action::copyGroup)
-        return rememberGroup();
+    if (action == Action::copyGroup) {
+        if (workspace.group())
+            rememberGroup();
+        else if (const auto slot = workspace.selectedSlot(); slot && !block() && patternIn(*slot))
+            workspace.copyPatternNotes(slot->row);
+        return;
+    }
     if (const auto box = block(); box && copiesOf(action)) {
         dropBlock(*box, rightOf(*box), copiesOf(action)); // The Workspace says why when it does not fit.
         return;
