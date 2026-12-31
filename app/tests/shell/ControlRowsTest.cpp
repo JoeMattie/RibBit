@@ -631,3 +631,36 @@ TEST_CASE("a click on an empty or filled cell keeps the edit bar on the clicked 
         CHECK(rig.app.editor.snapshot() == before);
     }
 }
+
+TEST_CASE("Pattern Copy pastes into one row of the Note Grid")
+{
+    RowsPage rig;
+    for (int step = 0; step < stepCount; ++step)
+        rig.put(0, step, noteWith(40 + step));
+    rig.put(3, 1, Stop{});
+    rig.put(5, 2, Stop{});
+    rig.put(8, 1, noteWith(90));
+    rig.app.toggles.set(Toggle::pastedGapsErase, false);
+    rig.clickAt(find<juce::Component>(rig.page, "Song"), {42.0f, 22.0f});
+    REQUIRE(rig.workspace.selectedRow() == 0);
+    rig.clickButton("Copy group");
+    const auto before = rig.app.editor.snapshot();
+    int start = 0;
+    SUBCASE("top left replaces gaps too") {}
+    SUBCASE("step nine clips") { start = 8; }
+    rig.clickSlot({4, start});
+    REQUIRE(find(rig.page, "Paste").isEnabled());
+    rig.clickButton("Paste");
+    for (int step = 0; step < stepCount; ++step) {
+        if (step < start)
+            CHECK(rig.at(4, step) == Slot{Empty{}});
+        else
+            CHECK(rig.at(4, step) == Slot{noteWith(40 + step - start)});
+    }
+    CHECK(rig.at(5, 2) == (start == 0 ? Slot{Empty{}} : Slot{Stop{}}));
+    CHECK(rig.at(7, start + 1) == Slot{Stop{}});
+    CHECK(rig.at(8, 1) == Slot{noteWith(90)});
+    CHECK(rig.at(0, 0) == Slot{noteWith(40)});
+    rig.clickButton("Undo");
+    CHECK(rig.app.editor.song() == *before);
+}

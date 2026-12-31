@@ -1173,7 +1173,7 @@ TEST_CASE("the group buttons are greyed out until there is something to work on"
 {
     SongRig rig({0, 1, 2});
     CHECK(rig.isGreyedOut("Copy group"));
-    CHECK(rig.tooltip("Copy group").contains("Select a group first."));
+    CHECK(rig.tooltip("Copy group").contains("Select a pattern or a group first."));
     CHECK(rig.isGreyedOut("Paste group as clones"));
     CHECK(rig.isGreyedOut("Paste group as repeats"));
     CHECK(rig.tooltip("Paste group as repeats").contains("Nothing is copied yet."));
