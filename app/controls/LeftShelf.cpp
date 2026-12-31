@@ -218,6 +218,8 @@ void LeftShelf::resized()
         const auto edge = rowEdges.begin() + row;
         const int x = look::size::gap + column * columnStep, y = aboveFirstRow + row * rowStep;
         auto& button = *all[static_cast<std::size_t>(index)];
+        if (button.getParentComponent() != this)
+            continue;
         button.setMargins({y - edge[0], leftOfButton, edge[1] - y - buttonHeight,
                            columnStep - buttonWidth - leftOfButton});
         button.setBounds(x - leftOfButton, edge[0], columnStep, edge[1] - edge[0]);

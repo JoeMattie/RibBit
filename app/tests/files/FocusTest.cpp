@@ -565,8 +565,17 @@ TEST_CASE("Tab and a screen reader go through the left shelf row by row, and the
     rig.settle();
 
     const juce::StringArray numbers{"Velocity number", "Shuffle % number", "Tempo number"};
-    const juce::StringArray shelf{"Back to start", "Play", "Loop", "Undo", "Redo",
-                                  "Clear", "Clone notes", "Clone notes to the right", "Step back", "Step forward",
+    const juce::StringArray transport{"Play", "Loop", "Follow", "Step back", "Step forward", "Playback Volume",
+                                      "Undo", "Redo"};
+    auto& header = test::find<juce::Component>(rig.page, "Transport");
+    juce::StringArray inHeader;
+    for (const auto* part : header.createFocusTraverser()->getAllComponents(&header))
+        if (part->isAccessible() && part->getTitle().isNotEmpty())
+            inHeader.add(part->getTitle());
+    CHECK(inHeader == transport);
+
+    const juce::StringArray shelf{"Back to start",
+                                  "Clear", "Clone notes", "Clone notes to the right",
                                   "Rotate left", "Rotate right", "Select between two slots", "Pattern break",
                                   "Stop note",
                                   "Transpose up a semitone", "Transpose up 2 semitones", "Transpose up 3 semitones",
@@ -574,8 +583,8 @@ TEST_CASE("Tab and a screen reader go through the left shelf row by row, and the
                                   "Transpose down a semitone", "Transpose down 2 semitones",
                                   "Transpose down 3 semitones", "Transpose down 5 semitones",
                                   "Transpose down an octave"};
-    const juce::StringArray upperRow{"Record", "Select track", "Select all", "Dragging moves notes and patterns",
-                                     "Velocity number", "Glide", "Automation", "Playback Volume", "Mixer"};
+    const juce::StringArray upperRow{"Select track", "Select all", "Dragging moves notes and patterns",
+                                     "Velocity number", "Glide", "Automation", "Mixer"};
     const juce::StringArray lowerRow{"Cut", "Copy", "Paste", "Options", "Shuffle % number", "Slower", "Faster",
                                      "Tempo number"};
     juce::StringArray order{shelf};

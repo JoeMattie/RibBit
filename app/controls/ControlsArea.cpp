@@ -34,7 +34,6 @@ ControlsArea::ControlsArea(AppContext& contextToUse)
     : context(contextToUse),
       workspace(contextToUse.workspace),
       arm(contextToUse.workspace),
-      volume(contextToUse.listeningVolume, contextToUse.heard),
       mixer(contextToUse),
       keysField(contextToUse.panels)
 {
@@ -42,11 +41,9 @@ ControlsArea::ControlsArea(AppContext& contextToUse)
     setFocusContainerType(FocusContainerType::focusContainer);
 
     connectNumbers();
-    connectRecord();
     connectBack();
     connectNoteTools();
     connectOptions();
-    addAndMakeVisible(volume);
     addAndMakeVisible(mixer);
     addAndMakeVisible(keysField);
 
@@ -106,12 +103,6 @@ void ControlsArea::changeSpeed(const Command& command, HeldSlider slider)
         workspace.change(command, slider);
 }
 
-void ControlsArea::connectRecord()
-{
-    record.setLampColour(&look::Skin::ribbitRed);
-    connect(record, [this] { workspace.setRecordOn(!workspace.isRecordOn()); });
-}
-
 void ControlsArea::connectBack()
 {
     automation.setLitColours(&look::Skin::automation, &look::Skin::textOnAutomation);
@@ -159,14 +150,12 @@ void ControlsArea::refresh()
     faster.setEnabled(song.tempo < Tempo(Tempo::highest));
     shuffle.show(song.shuffle.value());
     velocity.show(workspace.velocity().value());
-    record.setOn(workspace.isRecordOn());
     refreshDragAction();
 
     const bool canEdit = workspace.canEditNotes();
     const bool canSelect = canEdit && !workspace.cursorFollows();
     const bool showsNotes = workspace.side() == PatternSide::notes;
     const auto isGliding = canSelect ? workspace.glideAtCursor() : std::nullopt;
-    record.setEnabled(showsNotes);
     automation.setOn(!showsNotes);
     automation.setEnabled(canEdit);
     velocity.setVisible(showsNotes);
@@ -221,17 +210,17 @@ void ControlsArea::resized()
 {
     constexpr int button = 60, tool = 56;
     constexpr int inBlock = 72; // For the word Automation. Slower and Faster are as wide as the two above them.
-    constexpr int number = NumberControl::numberWidth + 115; // So all four sliders are equally long.
+    constexpr int number = NumberControl::numberWidth + 115; // So all three sliders are equally long.
     auto area = getLocalBounds().reduced(look::size::gap, 6);
     mixer.setBounds(area.removeFromRight(93)); // As tall as both rows.
     const auto top = area.removeFromTop(look::size::touchTarget);
     const auto bottom = area.removeFromBottom(look::size::touchTarget);
 
     constexpr int numbers = 281, block = 468, lastNumbers = 624; // Where these begin in both rows.
-    placeRow(top, {{area.getX(), {{&record, button}, {&selectTrack, tool}, {&selectAll, tool}, {&dragAction, 77}}},
+    constexpr int selection = 72; // The drag switch ends above the right edge of Options.
+    placeRow(top, {{selection, {{&selectTrack, tool}, {&selectAll, tool}, {&dragAction, 77}}},
                    {numbers, {{&velocity, number}}},
-                   {block, {{&glide, inBlock}, {&automation, inBlock}}},
-                   {lastNumbers, {{&volume, number}}}});
+                   {block, {{&glide, inBlock}, {&automation, inBlock}}}});
     placeRow(bottom, {{KeysField::width, {{&cut, tool}, {&copy, tool}, {&paste, tool}, {&options, button}}},
                       {numbers, {{&shuffle, number}}},
                       {block, {{&slower, inBlock}, {&faster, inBlock}}},

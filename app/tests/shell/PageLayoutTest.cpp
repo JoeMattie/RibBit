@@ -13,7 +13,7 @@ namespace {
 std::vector<juce::Rectangle<int>> everyArea()
 {
     const auto a = layout::areaBounds();
-    return {a.files, a.songs, a.grid, a.shelf, a.controls, a.synth, a.keyboard};
+    return {a.files, a.songs, a.transport, a.grid, a.shelf, a.controls, a.synth, a.keyboard};
 }
 
 // Everything on the page that draws or can be pressed and holds nothing else.
@@ -86,7 +86,8 @@ TEST_CASE("areas have the sizes their builders were promised")
     CHECK(a.synth.getHeight() == 48);
     CHECK(a.shelf.getWidth() == 344);
     CHECK(a.shelf.getHeight() == 286);
-    CHECK(a.songs.getWidth() == 1057);
+    CHECK(a.songs.getWidth() == 706);
+    CHECK(a.transport.getWidth() == 346);
     CHECK(a.songs.getHeight() == 106);
     CHECK(a.files.getWidth() == 202);
     CHECK(a.files.getHeight() == 106);

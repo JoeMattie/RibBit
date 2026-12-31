@@ -10,19 +10,21 @@ namespace iconsequence {
 
 struct AppContext;
 
-/// The left side of the page below the grid: five rows of five buttons, all equally large. The first row plays, loops,
-/// undoes and redoes. The others edit a pattern step by step: clear, clone, select, rotate, end the pattern or a note,
-/// step around, and move notes up and down. On the back of the patterns, a list of what the automation note changes
-/// takes the place of the last two rows. A finger hits one of them everywhere between the first row and the last.
-///
-/// No large panel covers the first row, so Play is always in reach. Each button has a key of the computer, see
-/// ShelfHotkeys, and the space bar plays too.
+/// The buttons to the left of the piano and their keyboard shortcuts. The page places the transport buttons
+/// in the header, but they keep their keys. On the back of a pattern, the automation note's changes take
+/// the place of the last two rows.
 class LeftShelf final : public juce::Component, private Workspace::Listener, private juce::ChangeListener {
 public:
     /// `letterAt` says what stands on the computer's keyboard. Tests can bring a German or a French one.
     explicit LeftShelf(
         AppContext&, ShelfHotkeys::LetterAt letterAt = [](char place) { return systemLetterAt(place); });
     ~LeftShelf() override;
+
+    // The page places these in the header. They keep their shelf shortcuts.
+    struct TransportButtons {
+        ToolButton &play, &loop, &stepBack, &stepForward, &undo, &redo;
+    };
+    TransportButtons transportButtons() { return {play, loop, stepBack, stepForward, undo, redo}; }
 
     /// For tests, which have no real keys.
     WindowKeys& windowKeys() { return keys; }

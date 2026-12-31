@@ -1,4 +1,5 @@
 #include "PageWithButtons.h"
+#include "../ButtonLook.h"
 #include "controls/ControlsArea.h"
 
 #include <map>
@@ -30,11 +31,11 @@ struct RowsPage : PageWithButtons {
         return page.getLocalArea(&part, part.getLocalBounds().toFloat());
     }
     juce::Rectangle<float> placeOfButton(const char* title) { return placeOf(find(page, title)); }
-    juce::Rectangle<float> placeOfSlider(const char* name) { return placeOf(find<juce::Slider>(controls, name)); }
+    juce::Rectangle<float> placeOfSlider(const char* name) { return placeOf(find<juce::Slider>(page, name)); }
     /// A number with its name above it and its slider.
     juce::Rectangle<float> placeOfNumber(const char* name)
     {
-        return placeOf(*find<juce::Slider>(controls, name).getParentComponent());
+        return placeOf(*find<juce::Slider>(page, name).getParentComponent());
     }
 
     std::vector<juce::Component*> visibleParts() const
@@ -82,16 +83,15 @@ TEST_CASE("the two rows of controls have their order, three sliders of one lengt
         rig.setPageSize(size);
         const auto button = [&rig](const char* title) { return rig.placeOfButton(title); };
         const auto number = [&rig](const char* name) { return rig.placeOfNumber(name); };
-        CHECK(isInOrder({button("Record"), button("Select track"), button("Select all"),
+        CHECK(isInOrder({button("Select track"), button("Select all"),
                          button("Dragging moves notes and patterns"), number("Velocity"), button("Glide"),
-                         button("Automation"), number("Playback Volume"), button("Mixer")}));
+                         button("Automation"), button("Mixer")}));
         CHECK(isInOrder({button("Cut"), button("Copy"), button("Paste"), button("Options"), number("Shuffle %"),
                          button("Slower"), button("Faster"), number("Tempo"), button("Mixer")}));
 
         CHECK(isSameColumn(number("Velocity"), number("Shuffle %")));
         CHECK(isSameColumn(button("Glide"), button("Slower")));
         CHECK(isSameColumn(button("Automation"), button("Faster")));
-        CHECK(isSameColumn(number("Playback Volume"), number("Tempo")));
         const auto exact = [](float value) { return doctest::Approx(value).epsilon(0.001); };
         for (const char* name : {"Shuffle %", "Tempo"}) {
             CAPTURE(name);
@@ -230,7 +230,7 @@ TEST_CASE("a message can be seen beside every panel, on both sides of a pattern"
             const auto inside = place.reduced(2);
             for (const auto point : {inside.getTopLeft(), inside.getCentre(), inside.getBottomRight()})
                 CHECK(rig.page.getComponentAt(point) == &rig.message);
-            CHECK_FALSE(place.intersects(rig.placeOfButton("Record")));
+            CHECK_FALSE(place.intersects(rig.placeOfButton("Follow")));
             CHECK_FALSE(place.intersects(rig.placeOfNumber("Playback Volume")));
         }
 }
@@ -340,4 +340,76 @@ TEST_CASE("on the back, a message leaves the row of the mixer free and stays whi
             rig.clickButton("Mixer");
             CHECK(isInFront());
         }
+}
+
+TEST_CASE("the transport stays at the top right with Loop and Follow sharing one slot")
+{
+    RowsPage rig;
+    for (const auto size : sizes) {
+        CAPTURE(size.x);
+        rig.setPageSize(size);
+        const auto play = rig.placeOfButton("Play");
+        REQUIRE(play.getX() > size.toFloat().x * 0.7f);
+        REQUIRE(play.getY() < size.toFloat().y * 0.05f);
+        const auto loop = rig.placeOfButton("Loop");
+        const auto follow = rig.placeOfButton("Follow");
+        const auto back = rig.placeOfButton("Step back");
+        const auto forward = rig.placeOfButton("Step forward");
+        CHECK(isInOrder({play, loop, follow, back, forward}));
+        CHECK(loop.getWidth() == doctest::Approx(follow.getWidth()));
+        CHECK(loop.getUnion(follow).getWidth() == doctest::Approx(play.getWidth()));
+        CHECK(isSameColumn(back, rig.placeOfButton("Undo")));
+        CHECK(isSameColumn(forward, rig.placeOfButton("Redo")));
+        CHECK(isSameColumn(play.getUnion(follow), rig.placeOfNumber("Playback Volume")));
+    }
+}
+
+TEST_CASE("Follow has a red dot, and lights up in red while it is on")
+{
+    RowsPage rig;
+    auto& record = find(rig.page, "Follow");
+    CHECK(pointsIn(record, look::colour::ribbitRed) > 100);
+    CHECK(edgeOf(record) == look::colour::outline);
+
+    rig.clickButton("Follow");
+    CHECK(rig.workspace.isRecordOn());
+    CHECK(record.getToggleState());
+    record.setState(juce::Button::buttonNormal);
+    CHECK(pointsIn(record, look::colour::ribbitRed) > record.getWidth() * record.getHeight() / 2);
+    CHECK(pointsIn(record, look::colour::text) > 100); // The dot, the word and the bar that says "on".
+
+    rig.workspace.togglePlay();
+    CHECK(rig.workspace.isRecording());
+    rig.workspace.togglePlay();
+    CHECK(record.getToggleState()); // For the next try.
+    rig.clickButton("Follow");
+    CHECK_FALSE(rig.workspace.isRecordOn());
+    CHECK_FALSE(record.getToggleState());
+}
+
+TEST_CASE("Follow toggles live recording without changing Write or Loop")
+{
+    RowsPage rig;
+    rig.workspace.setWriting(false);
+    rig.clickButton("Follow");
+    CHECK(rig.workspace.isRecordOn());
+    CHECK_FALSE(rig.workspace.isWriting());
+    rig.clickButton("Loop");
+    CHECK(rig.workspace.isLooping());
+    CHECK(rig.workspace.isRecordOn());
+    rig.workspace.setWriting(true);
+    rig.clickButton("Follow");
+    CHECK_FALSE(rig.workspace.isRecordOn());
+    CHECK(rig.workspace.isWriting());
+    CHECK(rig.workspace.isLooping());
+}
+
+TEST_CASE("the playback volume readout follows the fader")
+{
+    RowsPage rig;
+    auto& slider = find<juce::Slider>(rig.page, "Playback Volume");
+    for (const int value : {43, 0, 100}) {
+        slider.setValue(value, juce::sendNotificationSync);
+        CHECK(find<juce::Label>(rig.page, "Playback volume value").getText() == juce::String(value) + "%");
+    }
 }

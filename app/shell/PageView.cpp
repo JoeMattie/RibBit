@@ -9,6 +9,7 @@
 #include "../grid/GridArea.h"
 #include "../keyboard/KeyboardArea.h"
 #include "../look/Skins.h"
+#include "../mixer/ListeningVolumeControl.h"
 #include "../options/LeavingSkin.h"
 #include "../songs/SongsArea.h"
 #include "../sound/OverloadLine.h"
@@ -50,6 +51,69 @@ bool tabInto(juce::Component& inFront, bool isBackwards)
         (isBackwards ? inside.back() : inside.front())->grabKeyboardFocus();
     return true; // Or else JUCE would go to something that is covered.
 }
+
+class Transport final : public juce::Component, private Workspace::Listener, private juce::Slider::Listener {
+public:
+    Transport(AppContext& context, LeftShelf::TransportButtons buttons)
+        : workspace(context.workspace), volume(context.listeningVolume, context.heard)
+    {
+        setTitle("Transport");
+        setFocusContainerType(FocusContainerType::focusContainer);
+        const auto place = [this](ToolButton& button, int x, int y, int width = 80) {
+            button.setMargins({});
+            button.setBounds(x, y, width, 44);
+            addAndMakeVisible(button);
+        };
+        place(buttons.play, 6, 6);
+        place(buttons.loop, 91, 6, 38);
+        place(follow, 133, 6, 38);
+        place(buttons.stepBack, 176, 6);
+        place(buttons.stepForward, 261, 6);
+        volume.setBounds(6, 56, 165, 44);
+        addAndMakeVisible(volume);
+        for (auto* child : volume.getChildren())
+            if (auto* fader = dynamic_cast<juce::Slider*>(child)) {
+                sliderValueChanged(fader);
+                fader->addListener(this);
+            }
+        readout.setTitle("Playback volume value");
+        readout.setAccessible(false); // The fader already announces its value.
+        readout.setInterceptsMouseClicks(false, false);
+        readout.setJustificationType(juce::Justification::centredRight);
+        readout.setFont(look::font::label());
+        readout.setBorderSize({});
+        readout.setBounds(125, 0, 40, NumberControl::captionHeight);
+        volume.addAndMakeVisible(readout);
+        place(buttons.undo, 176, 56);
+        place(buttons.redo, 261, 56);
+
+        follow.setLampColour(&look::Skin::ribbitRed);
+        follow.onClick = [this] { workspace.setRecordOn(!workspace.isRecordOn()); };
+        workspace.addListener(this);
+        modeChanged();
+    }
+
+    ~Transport() override { workspace.removeListener(this); }
+    void paint(juce::Graphics& g) override { look::drawPanel(g, getLocalBounds()); }
+
+private:
+    void sliderValueChanged(juce::Slider* fader) override
+    {
+        readout.setText(fader->getTextFromValue(fader->getValue()), juce::dontSendNotification);
+    }
+
+    void modeChanged() override
+    {
+        follow.setOn(workspace.isRecordOn());
+        follow.setEnabled(workspace.side() == PatternSide::notes);
+    }
+
+    Workspace& workspace;
+    ToolButton follow{Icon::record, "Follow", "Follow",
+                      "While the song plays and Write is on, keys write their notes on the steps where you hear them"};
+    ListeningVolumeControl volume;
+    juce::Label readout;
+};
 } // namespace
 
 class PageView::Page final : public juce::Component,
@@ -63,6 +127,7 @@ public:
         const auto bounds = layout::areaBounds();
         place(files, bounds.files);
         place(songs, bounds.songs);
+        place(transport, bounds.transport);
         place(grid, bounds.grid);
         place(shelf, bounds.shelf);
         place(controls, bounds.controls);
@@ -375,6 +440,7 @@ private:
     SongsArea songs{context};
     GridArea grid{context};
     LeftShelf shelf{context};
+    Transport transport{context, shelf.transportButtons()};
     ControlsArea controls{context};
     SynthArea synth{context};
     KeyboardArea keyboard{context};

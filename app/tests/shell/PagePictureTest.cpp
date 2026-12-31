@@ -267,12 +267,12 @@ TEST_CASE("pictures of the page with the metronome on")
     rig.keepInEverySize("metronome-on");
 }
 
-TEST_CASE("pictures of the page with Record on, and while it records")
+TEST_CASE("pictures of the page with Follow on, and while it records")
 {
     PageWithNotes rig;
     Workspace& workspace = rig.app.workspace;
     workspace.setWriting(true);
-    click(*rig.page, "Record");
+    click(*rig.page, "Follow");
     rig.keepInEverySize("record-on");
     workspace.togglePlay();
     rig.runSteps(5);

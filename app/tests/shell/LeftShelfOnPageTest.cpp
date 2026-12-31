@@ -175,7 +175,7 @@ TEST_CASE("while the mixer covers the notes, a piano key sounds and writes nothi
 TEST_CASE("a recording goes on while the mixer covers the notes")
 {
     PageWithButtons rig;
-    rig.clickButton("Record");
+    rig.clickButton("Follow");
     rig.workspace.togglePlay();
     rig.playStepByStep(2);
     rig.workspace.hearSteps();
@@ -251,7 +251,7 @@ TEST_CASE("a panel covers a button as a whole or not at all")
             CHECK(isCovered({0, area.getBottom() - 1}) == isTopCovered);
             CHECK(isCovered({area.getRight() - 1, area.getBottom() - 1}) == isTopCovered);
         }
-        CHECK(coveredInShelf == (hasTitle ? 20 : 15));
+        CHECK(coveredInShelf == (hasTitle ? 18 : 15));
         CHECK(covered >= coveredInShelf);
     }
 }

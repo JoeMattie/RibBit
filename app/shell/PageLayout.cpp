@@ -42,6 +42,8 @@ AreaBounds areaBounds()
     areas.songs = takeRow(topHeight);
     areas.files = areas.songs.removeFromLeft(filesWidth);
     areas.songs.removeFromLeft(gapBetweenRows);
+    areas.transport = areas.songs.removeFromRight(346);
+    areas.songs.removeFromRight(gapBetweenRows);
     areas.logo = FilesArea::logoPlace(areas.files.withZeroOrigin()) + areas.files.getPosition();
     areas.soundWarning = FilesArea::titlePlace(areas.files.withZeroOrigin()) + areas.files.getPosition();
     areas.message = FilesArea::placeAboveButtons(areas.files.withZeroOrigin()) + areas.files.getPosition();
