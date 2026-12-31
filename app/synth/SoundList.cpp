@@ -42,11 +42,93 @@ private:
     bool isTarget = false;
 };
 
-class SoundList::SoundButton final : public juce::TextButton {
+namespace {
+class PreviewButton : public juce::TextButton, private juce::Timer {
+public:
+    explicit PreviewButton(NotePreview& player, const juce::String& name = {}) : TextButton(name), preview(player) {}
+    ~PreviewButton() override { end(); }
+
+    void mouseDown(const juce::MouseEvent& event) override
+    {
+        if (finger || !isEnabled() || !event.mods.isLeftButtonDown() || event.mods.isPopupMenu())
+            return;
+        TextButton::mouseDown(event);
+        finger = event.source;
+        press = begin();
+        escape.pressed();
+        startTimerHz(10);
+    }
+
+    void mouseUp(const juce::MouseEvent& event) override
+    {
+        if (finger != event.source)
+            return;
+        if (!getLocalBounds().contains(event.getPosition()))
+            return cancel();
+        SafePointer<PreviewButton> alive{this};
+        TextButton::mouseUp(event);
+        if (alive != nullptr)
+            end();
+    }
+
+    void visibilityChanged() override
+    {
+        TextButton::visibilityChanged();
+        if (!isVisible())
+            cancel();
+    }
+
+    void enablementChanged() override
+    {
+        TextButton::enablementChanged();
+        if (!isEnabled())
+            cancel();
+    }
+
+protected:
+    std::function<Press()> begin;
+
+    // An accessibility click has no pointer press and still needs a short note.
+    bool end()
+    {
+        if (!finger)
+            return false;
+        stopTimer();
+        escape.released();
+        finger.reset();
+        preview.releasePreset(std::exchange(press, Press::none));
+        return true;
+    }
+
+private:
+    void cancel()
+    {
+        if (end())
+            setState(buttonNormal);
+    }
+
+    void timerCallback() override
+    {
+        if (!finger->isDragging() || !isShowing() ||
+            (finger->isMouse() && !juce::ModifierKeys::getCurrentModifiersRealtime().isAnyMouseButtonDown()))
+            cancel();
+    }
+
+    NotePreview& preview;
+    Press press = Press::none;
+    std::optional<juce::MouseInputSource> finger;
+    EscapeWhileHeld escape{*this, [this] { cancel(); }};
+};
+} // namespace
+
+class SoundList::SoundButton final : public PreviewButton {
 public:
     SoundButton(SoundList& list, const PresetList::Entry& entry)
-        : TextButton(toText(entry.sound->name)), which(whichIs(entry)), sound(*entry.sound)
+        : PreviewButton(list.preview, toText(entry.sound->name)), which(whichIs(entry)), sound(*entry.sound)
     {
+        begin = [this, &list] {
+            return list.preview.holdPreset(std::cref(sound), list.instrument.hasAlready(sound, which.first));
+        };
         // A long name does not fit on the button.
         setTooltip(toText(entry.isBuiltIn() ? entry.purpose : sound.name) +
                    (entry.isBuiltIn() ? "" : (entry.isOwn() ? howToMove : howToCopy)));
@@ -59,8 +141,10 @@ public:
             auto& owner = list;
             const auto isChosenAgain = owner.instrument.hasAlready(wanted, from);
             const auto isOtherInHand = std::exchange(owner.wasFolderPressed, false);
+            const bool wasPointerPress = end();
             owner.instrument.load(wanted, from);
-            owner.preview.hearChosenPreset(isChosenAgain);
+            if (!wasPointerPress)
+                owner.preview.hearChosenPreset(isChosenAgain);
             if (isOtherInHand)
                 owner.refresh();
         };
@@ -76,17 +160,21 @@ private:
 };
 
 // One line under In use. It keeps no sound itself, because that of its instrument can change at any time.
-class SoundList::InstrumentButton final : public juce::TextButton {
+class SoundList::InstrumentButton final : public PreviewButton {
 public:
-    InstrumentButton(SoundList& list, InstrumentNumber itsNumber) : number(itsNumber)
+    InstrumentButton(SoundList& list, InstrumentNumber itsNumber)
+        : PreviewButton(list.preview), number(itsNumber)
     {
+        begin = [this, &list] { return list.preview.holdPreset(number, list.instrument.hasSoundOf(number)); };
         onClick = [this, &list] {
             if (list.instruments->isScrolling() || list.dragInUse.takesRelease())
                 return;
             const auto isChosenAgain = list.instrument.hasSoundOf(number);
             auto& player = list.preview;
+            const bool wasPointerPress = end();
             list.instrument.loadFrom(number);
-            player.hearChosenPreset(isChosenAgain);
+            if (!wasPointerPress)
+                player.hearChosenPreset(isChosenAgain);
         };
     }
 

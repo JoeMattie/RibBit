@@ -482,11 +482,13 @@ TEST_CASE("going quickly through the list lets each sound be heard, and none of 
         names.push_back("Major Pad"); // The last one is a sound that would ring on.
         for (const auto& name : names) {
             CAPTURE(name);
-            window.click(test::buttonNamed(*rig.page, name), time += 120);
-            rig.settle();
-            REQUIRE(rig.sound().name == name);
+            auto& button = test::buttonNamed(*rig.page, name);
+            window.press(button, time += 120);
             rig.record(3360); // The one before fades out for 60 ms.
             CHECK(loudest(rig.record(1440)) > 0.001f);
+            window.release(button, time + 100);
+            rig.settle();
+            REQUIRE(rig.sound().name == name);
         }
         test::letTimeGoBy(700);
         rig.record(longestFadeOut);
@@ -798,4 +800,102 @@ TEST_CASE("Set notes while the song plays changes only the notes that start late
     const auto expected = songIn(changedBefore, [](ChoosingRig&) {});
     REQUIRE((expected != unchanged));
     CHECK((afterSetNotes == expected));
+}
+
+namespace {
+struct PadRig : ChoosingRig {
+    explicit PadRig(bool oneShot = false)
+    {
+        Instrument pad{.name = "Held pad", .controls = {{"sustain", 100.0}, {"release", 300.0}}};
+        if (oneShot)
+            pad.controls["length_ms"] = 200.0;
+        REQUIRE(app.workspace.change(replaceInstrument(InstrumentNumber{2}, pad)));
+        REQUIRE(own.save({pad}).ok());
+        settle();
+    }
+
+    juce::Button& padButton(bool inUse)
+    {
+        test::press(*page, inUse ? "This song" : "Custom 1");
+        settle();
+        return test::buttonNamed(*page, inUse ? "Instrument 2: Held pad" : "Held pad");
+    }
+
+    Recording oneRelease(int frames)
+    {
+        const auto press = app.workspace.pressNote(app.workspace.noteAtCursor().value());
+        auto heard = record(frames);
+        app.workspace.letGo(press);
+        append(heard, record(33600));
+        return heard;
+    }
+};
+} // namespace
+
+TEST_CASE("list preview holds a pad until release or cancellation")
+{
+    for (const int frames : {0, 960, 144000}) {
+        CAPTURE(frames);
+        const auto expected = PadRig{}.oneRelease(frames);
+        for (const bool inUse : {false, true}) {
+            CAPTURE(inUse);
+            for (const bool cancel : {false, true}) {
+                if (cancel && frames == 0)
+                    continue;
+                CAPTURE(cancel);
+                PadRig rig;
+                auto& button = rig.padButton(inUse);
+                test::HiddenWindow window{*rig.page};
+                window.press(button, 1000);
+                auto heard = rig.record(frames);
+                if (frames > 0) {
+                    CHECK(loudest({heard.begin(), heard.begin() + 960}) > 0.001f);
+                    CHECK(loudest({heard.end() - 960, heard.end()}) > 0.01f);
+                }
+                window.release(button, 1000 + frames / 48, {cancel ? -2000 : 0, 0});
+                const auto tail = rig.record(33600);
+                CHECK(loudest({tail.begin(), tail.begin() + 960}) > 0.001f);
+                CHECK(loudest({tail.begin() + 9600, tail.begin() + 10560}) < 0.01f);
+                CHECK(loudest({tail.end() - 9600, tail.end()}) == 0.0f);
+                append(heard, tail);
+                CHECK(loudest(minus(heard, expected)) == 0.0f);
+                CHECK(rig.sound().name == (cancel ? "Buzz Bass" : "Held pad"));
+            }
+        }
+    }
+}
+
+TEST_CASE("list preview lets go when the release is lost and ignores a late release")
+{
+    for (const bool inUse : {false, true}) {
+        CAPTURE(inUse);
+        PadRig rig;
+        auto& button = rig.padButton(inUse);
+        test::HiddenWindow window{*rig.page};
+        window.press(button, 1000);
+        auto heard = rig.record(4800);
+        test::letTimeGoBy(300); // The real mouse is up.
+        append(heard, rig.record(4800));
+        window.release(button, 1400);
+        append(heard, rig.record(28800));
+        CHECK(loudest(minus(heard, PadRig{}.oneRelease(4800))) == 0.0f);
+        CHECK(rig.sound().name == "Buzz Bass");
+    }
+}
+
+TEST_CASE("list preview respects the length of a one-shot sound even when held longer")
+{
+    for (const bool inUse : {false, true}) {
+        CAPTURE(inUse);
+        PadRig rig{true};
+        auto& button = rig.padButton(inUse);
+        test::HiddenWindow window{*rig.page};
+        window.press(button, 1000);
+        CHECK(loudest(rig.record(4800)) > 0.01f);
+        rig.record(43200);
+        CHECK(loudest(rig.record(4800)) == 0.0f);
+        window.release(button, 2100);
+        CHECK(loudest(rig.record(4800)) == 0.0f);
+        CHECK(rig.sound().name == "Held pad");
+    }
 }
