@@ -95,7 +95,7 @@ TEST_CASE("all 24 buttons are drawn equally large, in straight columns and rows 
             continue;
         auto& button = dynamic_cast<ToolButton&>(*child);
         INFO(button.getTitle());
-        const auto drawn = button.drawnBounds() + button.getPosition() + layout::areaBounds().shelf.getPosition();
+        const auto drawn = button.drawnBounds() + button.getPosition();
         CHECK(drawn.getWidth() == 60);
         CHECK(drawn.getHeight() == 49);
         columns.insert(drawn.getX());
@@ -109,8 +109,8 @@ TEST_CASE("all 24 buttons are drawn equally large, in straight columns and rows 
         CHECK(whole.getPixelAt(whole.getWidth() / 2, 0).isTransparent()); // The gap, which belongs to the button.
         CHECK(whole.getPixelAt(0, whole.getHeight() / 2).isTransparent());
     }
-    CHECK(columns == std::set{16, 83, 150, 217, 284});
-    CHECK(rows == std::set{511, 568, 625, 682, 739});
+    CHECK(columns == std::set{8, 75, 142, 209, 276});
+    CHECK(rows == std::set{1, 58, 115, 172, 229});
 }
 
 TEST_CASE("Play lights up and turns into Stop")
