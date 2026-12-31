@@ -595,7 +595,9 @@ private:
         auto* panel = frontPanel();
         if (panel == nullptr || !panel->isShowing()) // Not while a picture is drawn or a test runs.
             return;
-        panel->grabKeyboardFocus();
+        // Closing a pedal display can already have given the keyboard back to Edit.
+        if (panel != mixer.get() || !panel->hasKeyboardFocus(true))
+            panel->grabKeyboardFocus();
         lastInput.followFocus();
     }
 
