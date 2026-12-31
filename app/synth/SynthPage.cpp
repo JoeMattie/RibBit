@@ -292,6 +292,7 @@ SynthPage::SynthPage(AppContext& context, OpenInstrument& openInstrument, Shows 
         controls.letGo();
         instrument.knobs().begin();
     };
+    instrument.knobs().onPosition = [this] { controls.repaint(); };
     instrument.knobs().onChange = [this] {
         title->refresh(sounds.isVisible());
         controls.repaint();
@@ -330,6 +331,7 @@ SynthPage::SynthPage(AppContext& context, OpenInstrument& openInstrument, Shows 
 
 SynthPage::~SynthPage()
 {
+    instrument.knobs().onPosition = [] {};
     instrument.knobs().onChange = [] {};
     instrument.knobs().done();
     drawing.onBeginOrEnd = [] {};

@@ -20,8 +20,10 @@ public:
     bool canTakeOff() const;
     juce::String hint() const;
     juce::String label(const ControlInfo&) const;
+    juce::String source(const ControlInfo&) const;
     std::optional<float> waiting(const ControlInfo&) const;
     std::function<void()> onChange = [] {};
+    std::function<void()> onPosition = [] {};
 
 private:
     struct Knob {

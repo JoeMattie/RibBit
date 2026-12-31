@@ -99,13 +99,22 @@ juce::String InstrumentKnobs::hint() const
 {
     if (!choice || !choice->slider)
         return "Tap a slider, then turn a knob of your keyboard.";
+    if (canTakeOff())
+        return source(*choice->slider) + ". Turn another knob to replace it.";
     return "Turn a knob through three positions for " + toText(choice->slider->name) + ".";
 }
 
 juce::String InstrumentKnobs::label(const ControlInfo& info) const
 {
     if (const auto* tie = tieFor(info))
-        return "Knob " + juce::String(tie->knob.number) + " on " + tie->knob.name;
+        return "Knob " + juce::String(tie->knob.number);
+    return {};
+}
+
+juce::String InstrumentKnobs::source(const ControlInfo& info) const
+{
+    if (const auto* tie = tieFor(info))
+        return label(info) + " on " + tie->knob.name + " (channel " + juce::String(tie->knob.channel) + ")";
     return {};
 }
 
@@ -191,7 +200,7 @@ void InstrumentKnobs::midiCame(int keyboard, const juce::MidiMessage& message, s
         return;
     }
     move(*tie, keyboard, value, context.workspace.keyClock() - age);
-    onChange();
+    onPosition();
 }
 
 void InstrumentKnobs::move(Tie& tie, int keyboard, int value, WaitingKeys::Time when)

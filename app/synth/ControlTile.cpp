@@ -308,6 +308,12 @@ void ControlTile::mouseWheelMove(const juce::MouseEvent& event, const juce::Mous
 bool ControlTile::keyPressed(const juce::KeyPress& key)
 {
     lastTap.reset();
+    if (instrument.knobs().choosing()) {
+        if (key != juce::KeyPress::returnKey && key != juce::KeyPress::spaceKey)
+            return false;
+        instrument.knobs().select(info);
+        return true;
+    }
     if (!isEnabled())
         return false;
     if (turn.pressKey(key)) {
@@ -436,6 +442,13 @@ juce::Rectangle<int> ControlTile::valueBounds() const
     return area.withTrimmedBottom(static_cast<int>(barHeight)).withSizeKeepingCentre(area.getWidth(), tileValueHeight);
 }
 
+juce::String ControlTile::getTooltip()
+{
+    const auto source = instrument.knobs().source(info);
+    const auto text = juce::SettableTooltipClient::getTooltip();
+    return source.isEmpty() ? text : source + "\n" + text;
+}
+
 void ControlTile::paint(juce::Graphics& g)
 {
     const auto hasFocus = hasKeyboardFocus(true) || instrument.knobs().selected(info);
@@ -518,10 +531,15 @@ std::unique_ptr<juce::AccessibilityHandler> ControlTile::createAccessibilityHand
 
         bool isReadOnly() const override
         {
-            return !tile.isEnabled() || tile.instrument.showsHeldKeys(tile.info);
+            return tile.instrument.knobs().choosing() || !tile.isEnabled() || tile.instrument.showsHeldKeys(tile.info);
         }
         double getCurrentValue() const override { return tile.instrument.value(tile.info); }
-        juce::String getCurrentValueAsString() const override { return tile.instrument.text(tile.info); }
+        juce::String getCurrentValueAsString() const override
+        {
+            const auto source = tile.instrument.knobs().source(tile.info);
+            const auto text = tile.instrument.text(tile.info);
+            return source.isEmpty() ? text : text + ", " + source;
+        }
         void setValue(double value) override
         {
             if (isReadOnly())
@@ -553,7 +571,9 @@ std::unique_ptr<juce::AccessibilityHandler> ControlTile::createAccessibilityHand
 
     const auto actions =
         juce::AccessibilityActions{}.addAction(juce::AccessibilityActionType::press, [this] {
-            if (isEnabled())
+            if (instrument.knobs().choosing())
+                instrument.knobs().select(info);
+            else if (isEnabled())
                 tap();
         });
     return std::make_unique<juce::AccessibilityHandler>(
