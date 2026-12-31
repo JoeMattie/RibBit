@@ -413,3 +413,38 @@ TEST_CASE("the playback volume readout follows the fader")
         CHECK(find<juce::Label>(rig.page, "Playback volume value").getText() == juce::String(value) + "%");
     }
 }
+
+TEST_CASE("shared edits keep their slots when the target changes between grids")
+{
+    for (const auto size : sizes) {
+        RowsPage rig;
+        rig.setPageSize(size);
+        auto& strip = find<juce::Component>(rig.page, "Song");
+        CHECK(strip.getWidth() >= 15 * 39);
+        const auto row = rig.placeOfButton("Automation");
+        const auto checkRow = [&](const char* name) {
+            auto& button = find(rig.page, name);
+            CHECK(button.isShowing());
+            CHECK(rig.placeOf(button).getCentreY() == doctest::Approx(row.getCentreY()));
+        };
+        for (const auto* name : {"Clone notes", "Clone notes to the right", "Clear", "Copy", "Paste"})
+            checkRow(name);
+        const auto before = rig.workspace.selection();
+        rig.clickAt(strip, {19.0f, 22.0f});
+        for (const auto* name : {"New", "Clone", "Repeat", "Delete", "Copy group", "Paste group as clones",
+                                 "Paste group as repeats"})
+            checkRow(name);
+        CHECK_FALSE(find(rig.page, "Clone notes").isShowing());
+        CHECK(rig.workspace.selection() == before);
+        CHECK(rig.placeOfButton("Clone") == rig.placeOfButton("Clone notes"));
+        CHECK(rig.placeOfButton("Delete") == rig.placeOfButton("Clear"));
+        CHECK(rig.placeOfButton("Copy group") == rig.placeOfButton("Copy"));
+        CHECK(rig.placeOfButton("Paste group as clones") == rig.placeOfButton("Paste"));
+        rig.clickSlot({2, 3});
+        CHECK_FALSE(find(rig.page, "New").isShowing());
+        checkRow("Copy");
+        rig.clickButton("Automation");
+        checkRow("Clone notes");
+        CHECK(find(rig.page, "Arm automation note").isShowing());
+    }
+}
