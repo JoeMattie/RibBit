@@ -3416,3 +3416,32 @@ TEST_CASE("mouse right click repeats a pattern in either direction without remov
         CHECK(rig.order() == before);
     }
 }
+
+TEST_CASE("a sideways second press paints linked repeats of the previously selected pattern")
+{
+    for (const bool cancel : {false, true}) {
+        MouseRig rig({{0}, {1, 2}, {3}, {4, 5}, {6}});
+        const auto before = rig.order();
+        rig.tap(framed);
+        rig.mouse.press(rig.middleOf(framed), 100);
+        rig.mouse.dragTo(rig.middleOf(OrderSlot{4, 1}));
+        CHECK(rig.order() == before);
+        if (cancel)
+            rig.type(KeyPress{KeyPress::escapeKey});
+        rig.mouse.release();
+        rig.deliverChanges();
+        if (!cancel) {
+            CHECK(rig.order() == "00 01/02 03/02 04/02 06/02");
+            rig.app.workspace.undo();
+        }
+        CHECK(rig.order() == before);
+    }
+
+    MouseRig unselected({{0}, {1, 2}, {3, 4}, {5}, {6}});
+    const OrderSlot other{2, 1};
+    unselected.tap(other);
+    unselected.mouse.press(unselected.middleOf(other), 100);
+    unselected.mouse.dragTo(unselected.middleOf(OrderSlot{4, 1}));
+    unselected.mouse.release();
+    CHECK_FALSE(unselected.app.editor.song().order[3].at(1));
+}

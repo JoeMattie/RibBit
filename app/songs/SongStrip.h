@@ -74,6 +74,7 @@ public:
     // The place after the last column is possible, too, also for a right click.
     // Without a kind of copy, the pattern itself moves there.
     std::function<bool(OrderSlot from, DropTarget to, std::optional<CopyOfPattern>)> onDropPattern;
+    std::function<bool(OrderSlot from, int lastPlace)> onPaintRepeats;
     std::function<bool(OrderSlot, PatternId)> onChangeNumber; // The slot plays this pattern then.
     // A box that was drawn around these slots. All its columns are in the song.
     std::function<void(const PatternBlock&)> onSelectBlock;
@@ -147,7 +148,7 @@ private:
     //                is let go there.
     //   middleClick: on a pattern or a number. Does nothing unless it becomes a drag, which always copies.
     //   editClick: a mouse click clones or repeats. A pen click can also remove a pattern.
-    enum class PressKind { tap, secondPress, middleClick, editClick };
+    enum class PressKind { tap, secondPress, paintRepeats, middleClick, editClick };
 
     // Ctrl asks for a clone and Shift for a repeat, at any moment of a drag. Of both, the one pressed last counts, and
     // the clone when both were down already.
@@ -172,7 +173,9 @@ private:
         Part to;
         bool isBetween = false; // It gets a column of its own there, or a copied column comes in. Not for a moved one.
         bool hasRoom = true;    // In the song
-        std::optional<OrderSlot> selected; // What had the frame, if it was a single slot
+        // The selection before the first press of a pair, or before this press alone.
+        std::optional<OrderSlot> selected;
+        std::optional<PatternBlock> selectedBlock;
         juce::Point<float> grabbedAt;      // Distance from the top left of the slot or the column
         PressTime pressed;
         bool skipsRightClick = false;
@@ -199,13 +202,15 @@ private:
         bool copiesSlot() const { return from.row && button == PressButton::right && source.isMouse(); }
         bool changesNothing() const { return to == from && !isBetween; }
         bool drawsGroup() const { return firstWay == FirstDirection::left && !from.row; }
-        PlaceRange drawnGroup() const { return {std::min(from.place, to.place), std::max(from.place, to.place)}; }
+        PlaceRange sweptPlaces() const { return {std::min(from.place, to.place), std::max(from.place, to.place)}; }
     };
 
     // The last press, if it was a tap and nothing has changed since.
     struct Click {
         Part part;
         PressTime pressed;
+        std::optional<OrderSlot> selected;
+        std::optional<PatternBlock> selectedBlock;
     };
 
     struct LastRightClick {
@@ -233,6 +238,7 @@ private:
 
     void press(const juce::MouseEvent&);
     void drag(const juce::MouseEvent&);
+    bool paintsRepeats(const juce::MouseEvent&);
     void release(const juce::MouseEvent&);
     void letGo();
     bool isReadyToLift(const juce::MouseEvent&);
