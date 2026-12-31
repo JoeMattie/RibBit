@@ -208,7 +208,8 @@ TEST_CASE("pictures of the two rows of controls: the mixer closed and open, the 
     workspace.setArmed(true);
     deliverMessages();
     rig.keepInEverySize("rows-automation-armed");
-    click(*rig.page, "Faster");
+    click(*rig.page, "Tempo");
+    click(*rig.page, "Tempo up");
     rig.keepInEverySize("rows-automation-message");
 
     REQUIRE(rig.app.editor.apply(setEffect(1, Reverb{})).ok());

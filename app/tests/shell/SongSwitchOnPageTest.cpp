@@ -107,7 +107,8 @@ TEST_CASE("a click on X or Y leaves the Song window, the Edit panel and the Mixe
 TEST_CASE("a finger on Y ends what the mouse still holds in X")
 {
     SwitchPage rig;
-    auto& faster = find(rig.page, "Faster");
+    rig.clickButton("Tempo");
+    auto& faster = find(rig.page, "Tempo up");
     const auto middle = faster.getLocalBounds().toFloat().getCentre();
     rig.window.pressAt(faster, middle, rig.time += 1000);
     deliverMessages();
@@ -305,6 +306,7 @@ TEST_CASE("while somebody types, the key belongs to the text or the number")
     }
     SUBCASE("a number")
     {
+        rig.clickButton("Tempo");
         auto& number = find<TypedNumber>(rig.page, "Tempo number");
         rig.clickAt(number, number.getLocalBounds().toFloat().getCentre());
         REQUIRE(number.isBeingEdited());

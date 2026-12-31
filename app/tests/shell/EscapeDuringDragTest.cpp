@@ -44,7 +44,14 @@ struct DragPage : PageWithButtons {
 
     void press(const juce::String& title, int later = 5000)
     {
-        held = &find<juce::Component>(page, title);
+        if (title == "Velocity" || title == "Tempo" || title == "Shuffle %") {
+            held = &find<juce::Slider>(page, title);
+            if (!held->isShowing())
+                clickButton(title);
+            REQUIRE(held->isShowing());
+        } else {
+            held = &find<juce::Component>(page, title);
+        }
         window.press(*held, time += later);
         deliverMessages();
     }
@@ -413,11 +420,13 @@ TEST_CASE("Escape gives every selected note the velocity it had before the drag"
     CHECK(rig.now() == before);
 }
 
-TEST_CASE("Escape also takes back the velocity for the next note, where there is no note yet")
+TEST_CASE("Escape restores the next velocity with a selected note and an empty cursor slot")
 {
     DragPage rig;
     rig.workspace.tapSlot({3, 3});
     const auto before = rig.workspace.velocity();
+    CHECK_FALSE(find(rig.page, "Velocity").isShowing());
+    rig.workspace.select(SlotRect::spanning({3, 3}, {4, 9})); // A selected note, but an empty cursor slot.
     rig.drag("Velocity");
     REQUIRE(rig.workspace.velocity() != before);
     rig.escape();
@@ -497,7 +506,7 @@ TEST_CASE("a note that a key writes during a drag stays, and the value goes back
 TEST_CASE("while the mouse holds a slider, a fader or a synth control, a finger or a pen does nothing to it")
 {
     using Source = juce::MouseInputSource::InputSourceType;
-    constexpr int endDistance = 35; // At 40, Velocity returns to its starting value of 127.
+    constexpr int endDistance = 35;
     std::vector others{Source::pen};
 #if !JUCE_MAC
     others.push_back(Source::touch); // A Mac has no touch mouse source.

@@ -52,9 +52,9 @@ AreaBounds areaBounds()
     areas.shelf = page.removeFromLeft(shelfWidth);
     page.removeFromLeft(gap);
     areas.views = {page.getRight() - gap - viewWidth, page.getY(), viewWidth, viewHeight};
-    areas.edits = {56, page.getY() + 4, 404, look::size::touchTarget};
-    areas.controls = page.withLeft(areas.edits.getRight() + 4).withHeight(firstRowHeight);
+    areas.controls = areas.grid.withY(page.getY()).withHeight(firstRowHeight).withRight(areas.views.getX() - 6);
     page.removeFromTop(controlsHeight - synthHeight);
+    areas.shelf = areas.shelf.withTop(page.getY());
     areas.synth = takeRow(synthHeight);
     areas.keyboard = page;
     areas.largePanel = page.withLeft(areas.shelf.getX());
