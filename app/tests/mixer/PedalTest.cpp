@@ -724,9 +724,9 @@ TEST_CASE("the name of a pedal is whole, stays bright while the pedal is off, an
         juce::Rectangle<float> place;
     };
     for (const auto& pedal :
-         {Named{Compressor{}, Compressor{.isOn = false}, {359.75f, 110, 90.5f, 22}},
+         {Named{Compressor{}, Compressor{.isOn = false}, {302.75f, 110, 90.5f, 22}},
           Named{Reverb{}, Reverb{.isOn = false}, {407.75f, 121.25f, 122.5f, 17.5f}},
-          Named{TubeDrive{}, TubeDrive{.isOn = false}, {125.5f, 107.75f, 81, 18.5f}},
+          Named{TubeDrive{}, TubeDrive{.isOn = false}, {106.75f, 110, 52.75f, 12}},
           Named{Maximizer{}, Maximizer{.isOn = false}, {209.5f, 109.5f, 81, 17.5f}},
           Named{Fuzz{}, Fuzz{.isOn = false}, {272.75f, 99, 98.5f, 12}},
           Named{Gate{}, Gate{.isOn = false}, {229, 109.5f, 129, 17}},
@@ -3428,8 +3428,11 @@ TEST_CASE("the screen of the crusher is drawn again only when its picture change
     CHECK_FALSE(isDrawnFor(crusher));
     crusher.cleanBass = CrusherBass{120};
     CHECK_FALSE(isDrawnFor(crusher));
+    drawn = {};
     crusher.volume = CrusherVolume{6};
-    CHECK_FALSE(isDrawnFor(crusher));
+    rig.set(crusher);
+    CHECK(rig.setting(1, "Volume", "Crusher").amount() == 6);
+    CHECK(drawn.isEmpty()); // Volume is on the shelf above the pedal.
     crusher.bits = CrusherBits{3};
     CHECK(isDrawnFor(crusher));
     crusher.rate = CrusherRate{3000};
