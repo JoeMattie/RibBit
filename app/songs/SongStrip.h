@@ -96,7 +96,7 @@ public:
     std::function<void(OrderSlot, PatternId)> onWheelPattern;
     std::function<void()> onEndPatternTurn;
     // Also says which slot had the frame when the button went down, if it was a single one. The music can move it on.
-    std::function<RightClicked(OrderSlot, std::optional<OrderSlot> selected, CopyOfPattern)> onRightClick;
+    std::function<RightClicked(OrderSlot, std::optional<OrderSlot> selected, std::optional<CopyOfPattern>)> onEditClick;
 
     // To the left with -1 and to the right with 1.
     void turnPage(int direction);
@@ -146,8 +146,8 @@ private:
     //   secondPress: on what was just tapped. A pattern is always copied then. An empty slot gets a new pattern when it
     //                is let go there.
     //   middleClick: on a pattern or a number. Does nothing unless it becomes a drag, which always copies.
-    //   rightClick: on a number it does nothing unless it becomes a drag.
-    enum class PressKind { tap, secondPress, middleClick, rightClick };
+    //   editClick: a mouse click clones or repeats. A pen click can also remove a pattern.
+    enum class PressKind { tap, secondPress, middleClick, editClick };
 
     // Ctrl asks for a clone and Shift for a repeat, at any moment of a drag. Of both, the one pressed last counts, and
     // the clone when both were down already.
@@ -257,7 +257,7 @@ private:
     void showWhereItLands();
     void finish(const Press&, const juce::MouseEvent& release);
     void tap(const Part&);
-    void rightClick(const Press&, const juce::MouseEvent& release);
+    void editClick(const Press&, const juce::MouseEvent& release);
     bool isMeantForWhatIsGone(const juce::MouseEvent& rightClick, const Part&) const;
     juce::Point<float> placeOnStrip(const juce::MouseEvent&) const;
     void drop(const Press&);

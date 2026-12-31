@@ -82,13 +82,13 @@ SongsArea::SongsArea(AppContext& contextToUse) : context(contextToUse), workspac
     strip.canDropPattern = [this](OrderSlot from, const songs::DropTarget& to, std::optional<CopyOfPattern> copies) {
         return canUseStrip() && arranger.canDropPattern(from, to, copies);
     };
-    strip.onRightClick = [this](OrderSlot slot, std::optional<OrderSlot> selected, CopyOfPattern kind) {
+    strip.onEditClick = [this](OrderSlot slot, std::optional<OrderSlot> selected, std::optional<CopyOfPattern> kind) {
         auto done = songs::RightClicked::nothing;
         arrange([&] {
             if (!canUseStrip())
                 return;
-            if (kind == CopyOfPattern::withSameNumber)
-                done = arranger.repeatAt(slot, selected);
+            if (kind)
+                done = arranger.copyAt(slot, selected, *kind);
             else {
                 arranger.selectBlock(std::nullopt);
                 done = arranger.takeOutOrCopyInto(slot, selected);

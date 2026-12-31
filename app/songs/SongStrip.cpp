@@ -381,15 +381,18 @@ std::optional<SongStrip::PressKind> SongStrip::kindOfPress(const juce::MouseEven
     if (part.place < 0)
         return std::nullopt;
     const auto button = buttonOf(event);
+    if (part.row && event.source.isMouse() &&
+        (button == PressButton::middle || (button == PressButton::left && event.mods.isCtrlDown())))
+        return PressKind::editClick;
     if (button == PressButton::middle)
         return part.place < count() && canBeDragged(part) ? std::optional(PressKind::middleClick) : std::nullopt;
     const auto now = PressTime::of(event);
-    if (part.row && event.mods.isPopupMenu()) // On a Mac also a click with Ctrl, which copies when it becomes a drag.
-        return PressKind::rightClick;
+    if (part.row && event.mods.isPopupMenu())
+        return PressKind::editClick;
     if (part.place >= count() && !part.row)
         return std::nullopt;
     if (button == PressButton::right)
-        return PressKind::rightClick;
+        return PressKind::editClick;
     const bool isPlain = !event.mods.isAnyModifierKeyDown();
     const bool isSecond = isPlain && earlier && earlier->part == part && now.isSecondAfter(earlier->pressed);
     return isSecond ? PressKind::secondPress : PressKind::tap;
@@ -441,7 +444,7 @@ void SongStrip::press(const juce::MouseEvent& event)
                  .selected = selectedSlot(),
                  .grabbedAt = event.position - topLeftOf(part).toFloat(),
                  .pressed = PressTime::of(event),
-                 .skipsRightClick = *kind == PressKind::rightClick && isMeantForWhatIsGone(event, part),
+                 .skipsRightClick = *kind == PressKind::editClick && isMeantForWhatIsGone(event, part),
                  .keys = CopyKeys{event.mods}};
     beginDragAutoRepeat(dragRepeatMilliseconds); // What is held still at the edge goes on scrolling.
     listenForKeys(getCurrentlyFocusedComponent());
@@ -513,7 +516,8 @@ void SongStrip::dragByRightButton(const juce::MouseEvent& event)
 // as the pointer is in another one, so that a click may slip. A finger scrolls instead.
 bool SongStrip::drawsBlock(const juce::MouseEvent& event)
 {
-    if (held->drawsBlock || held->copiesSlot() || !held->from.row || isFinger(event))
+    if (held->drawsBlock || held->copiesSlot() || held->button == PressButton::middle || !held->from.row ||
+        isFinger(event))
         return held->drawsBlock;
     held->drawsBlock = canBeDragged(held->from)
                            ? held->button == PressButton::right && held->firstWay == FirstDirection::left
@@ -843,7 +847,7 @@ void SongStrip::release(const juce::MouseEvent& event)
         return;
     // The release can be all that tells of a way.
     held->hasLeft = held->hasLeft || !isOn(held->from, event.position);
-    if (held->kind == PressKind::rightClick)
+    if (held->kind == PressKind::editClick)
         held->hasMoved = held->hasMoved || event.getDistanceFromDragStart() > mouseSlip;
     if (held->button == PressButton::right)
         chooseByFirstWay(event);
@@ -878,10 +882,10 @@ void SongStrip::finish(const Press& done, const juce::MouseEvent& release)
     } else if (done.kind == PressKind::tap || done.kind == PressKind::secondPress) {
         lastClick = Click{done.from, done.pressed};
         tap(done.from);
-    } else if (done.kind == PressKind::rightClick && !done.from.row) {
+    } else if (done.kind == PressKind::editClick && !done.from.row) {
         onEndBlock();
-    } else if (done.kind == PressKind::rightClick && !done.hasLeft && !done.skipsRightClick) {
-        rightClick(done, release);
+    } else if (done.kind == PressKind::editClick && !done.hasLeft && !done.skipsRightClick) {
+        editClick(done, release);
     }
 }
 
@@ -895,14 +899,16 @@ void SongStrip::tap(const Part& part)
         bringIntoView(part.place, false);
 }
 
-void SongStrip::rightClick(const Press& done, const juce::MouseEvent& release)
+void SongStrip::editClick(const Press& done, const juce::MouseEvent& release)
 {
     // All places behind the last column are the same one, because the song has no gaps.
     const OrderSlot slot{std::min(done.from.place, count()), *done.from.row};
     const auto pointer = placeOnStrip(release); // Before the columns move.
     const int positionBefore = position();
-    const auto kind = done.copiesSlot() ? CopyOfPattern::withSameNumber : CopyOfPattern::withNewNumber;
-    const auto what = onRightClick(slot, done.selected, kind);
+    std::optional<CopyOfPattern> kind;
+    if (done.source.isMouse())
+        kind = done.copiesSlot() ? CopyOfPattern::withSameNumber : CopyOfPattern::withNewNumber;
+    const auto what = onEditClick(slot, done.selected, kind);
     if (what == RightClicked::copiedBack)
         return;
     const bool isCopy = what == RightClicked::copied;
