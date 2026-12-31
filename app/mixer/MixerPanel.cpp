@@ -657,7 +657,13 @@ void MixerPanel::openLargeView(int place, bool selectPedal)
     if (selectPedal) {
         auto& saved = positions[shownSong];
         const auto id = saved.effects.at(static_cast<size_t>(place));
-        std::erase_if(saved.displays, [id](const auto& display) { return display.effect == id; });
+        const auto earlier = std::ranges::find(saved.displays, id, &mixer::SongOnShelf::Display::effect);
+        if (earlier != saved.displays.end()) {
+            const auto next = std::next(earlier);
+            if (next != saved.displays.end() && next->previous == MixerView::pedal)
+                next->previous = earlier->previous;
+            saved.displays.erase(earlier);
+        }
         saved.displays.push_back({id, effectIn(context.editor.song(), place).index(), saved.view});
         saved.view = MixerView::pedal;
         touch(place);

@@ -587,6 +587,9 @@ TEST_CASE("Mixer returns to the grid under SENDS and the delay before switching 
             CAPTURE(side);
             RowsPage rig;
             rig.setPageSize(size);
+            if (side == PatternSide::notes)
+                rig.clickButton("Write notes");
+            rig.workspace.setDragAction(DragAction::copy);
             rig.workspace.showSide(side);
             rig.clickButton("Mixer");
             rig.clickButton("FX Shelf");
@@ -596,6 +599,7 @@ TEST_CASE("Mixer returns to the grid under SENDS and the delay before switching 
                 CHECK(rig.workspace.side() == side);
                 CHECK(rig.workspace.cursor() == rig.start);
                 CHECK(rig.workspace.isWriting() == writing);
+                CHECK(rig.workspace.dragAction() == DragAction::copy);
                 CHECK(find(rig.page, "Mixer").getToggleState());
                 CHECK(find(rig.page, "FX Shelf").getToggleState());
             };
@@ -623,6 +627,24 @@ TEST_CASE("Mixer returns to the grid under SENDS and the delay before switching 
             CHECK(rig.workspace.side() != side);
         }
     }
+}
+
+TEST_CASE("bringing an earlier pedal forward keeps SENDS under the pedal stack")
+{
+    RowsPage rig;
+    REQUIRE(rig.workspace.change(setEffect(1, Compressor{})));
+    rig.clickButton("Mixer");
+    rig.clickButton("FX Shelf");
+    rig.clickButton("SENDS");
+    rig.clickButton("Edit FX 1");
+    rig.clickButton("Glass of FX 2");
+    rig.clickButton("Edit FX 1");
+    rig.clickButton("Edit FX 1");
+    REQUIRE(find(rig.page, "Glass of FX 2").getToggleState());
+    rig.clickButton("Glass of FX 2");
+    CHECK(find(rig.page, "SENDS").getToggleState());
+    rig.clickButton("SENDS");
+    CHECK_FALSE(rig.workspace.isGridCovered());
 }
 
 TEST_CASE("Escape closes Mixer without popping the delay behind Automation")
