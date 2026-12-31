@@ -579,3 +579,32 @@ TEST_CASE("a frame that reaches outside the grid is there too when only a strip 
         CHECK(inFrame > 300);
     }
 }
+
+TEST_CASE("pictures of write track 11 in the Mixer and both grids")
+{
+    PageWithNotes rig;
+    auto& workspace = rig.app.workspace;
+    pressText(*rig.page, "Mixer");
+    click(*rig.page, "Write on track 11");
+    REQUIRE(workspace.cursor() == SlotPosition{10, 8});
+    rig.keepInEverySize("track-11-mixer");
+    click(*rig.page, "Track 11 mute");
+    rig.deliverChanges();
+    rig.keepInEverySize("track-11-muted");
+    click(*rig.page, "Track 11 mute");
+    click(*rig.page, "Track 2 solo");
+    rig.deliverChanges();
+    rig.keepInEverySize("track-11-solo");
+    click(*rig.page, "Track 2 solo");
+    pressText(*rig.page, "Mixer");
+    rig.keepInEverySize("track-11-notes");
+    click(*rig.page, "Automation");
+    rig.keepInEverySize("track-11-automation");
+    workspace.putAutomationNote(workspace.cursor());
+    workspace.setArmed(true);
+    pressText(*rig.page, "Mixer");
+    click(*rig.page, "Track 3 mute");
+    rig.deliverChanges();
+    REQUIRE(workspace.shownAutomation().at({10, 8}).changes.contains("track.3.mute"));
+    rig.keepInEverySize("track-11-armed");
+}

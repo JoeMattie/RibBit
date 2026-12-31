@@ -344,9 +344,7 @@ public:
     /// Only the first of the two.
     bool isGridHeld() const { return gridIsHeld; }
 
-    /// Something lies over the grid, so nobody sees what happens at the cursor. Until it is gone, a piano key only
-    /// sounds, and the buttons and keys that change or select notes are off. Undo and Redo work, and a recording goes
-    /// on.
+    /// The Mixer covers the grid. Grid edits are off, but Write, recording, Undo and Redo still work.
     void setGridCovered(bool);
     bool isGridCovered() const { return gridIsCovered; }
     /// For those buttons. Some of them need more than this.
@@ -665,7 +663,7 @@ private:
     void endTakeAtOnce();
     bool isWritingKeys() const
     {
-        return writing && !gridIsCovered && !showsBack() && !isDragging() && !isCarrying() && !wantsToRecord();
+        return writing && !showsBack() && !isDragging() && !isCarrying() && !wantsToRecord();
     }
     bool wantsToRecord() const { return playing && recordOn && writing && !showsBack(); }
     void tellWhyNothingIsRecorded();
