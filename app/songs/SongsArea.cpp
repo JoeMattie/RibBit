@@ -58,6 +58,10 @@ SongsArea::SongsArea(AppContext& contextToUse) : context(contextToUse), workspac
             workspace.keepTurning();
         return true;
     };
+    strip.onWheelPattern = whenUsable([this](OrderSlot slot, PatternId pattern) {
+        return workspace.change(setInOrder(slot, pattern), &strip);
+    });
+    strip.onEndPatternTurn = [this] { workspace.letGoOfSlider(&strip); };
     strip.onSelectGroup = whenTappable([this](PlaceRange places) { selectGroup(places); });
     strip.onDropPattern = whenUsable([this](OrderSlot from, songs::DropTarget to, std::optional<CopyOfPattern> copies) {
         return arranger.dropPattern(from, to, copies);
@@ -134,6 +138,7 @@ SongsArea::~SongsArea()
     context.desk.changes.removeChangeListener(this);
     context.songChanges.removeChangeListener(this);
     workspace.removeListener(this);
+    workspace.letGoOfSlider(&strip);
 }
 
 void SongsArea::connect(SongButton& button, Action action)

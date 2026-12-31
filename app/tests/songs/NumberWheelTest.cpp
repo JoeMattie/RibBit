@@ -1,4 +1,4 @@
-// The mouse wheel over the numbers above the columns.
+// The mouse wheel over column numbers and patterns.
 
 #include "SongRig.h"
 
@@ -478,4 +478,62 @@ TEST_CASE("a change of the song while the wheel turns keeps the way to the same 
     rig.deliverChanges();
     rig.letWheelRest();
     CHECK(identityAt(rig.app.editor.song().order, rig.heard()) == framed);
+}
+
+TEST_CASE("the wheel changes only the sole selected pattern under the pointer and undoes a turn together")
+{
+    WheelRig rig;
+    const OrderSlot slot{3, 0};
+    rig.tap(slot);
+    rig.pointer = rig.middleOf(slot);
+    const auto before = rig.order();
+    rig.turn(-1);
+    rig.turn(-1);
+    CHECK(rig.slotInView(slot).number == 5);
+    CHECK(rig.position() == 0);
+    CHECK(rig.selected() == "4:1");
+    rig.turn(1, 1000);
+    CHECK(rig.slotInView(slot).number == 4);
+    rig.undo();
+    CHECK(rig.slotInView(slot).number == 5);
+    rig.undo();
+    CHECK(rig.order() == before);
+    CHECK_FALSE(rig.app.editor.canUndo());
+}
+
+TEST_CASE("the wheel scrolls without editing when the pointer or selection leaves a single pattern")
+{
+    WheelRig rig;
+    const OrderSlot slot{3, 0};
+    rig.tap(slot);
+    rig.pointer = rig.middleOf(slot);
+    rig.turn(-0.5f);
+    CHECK(rig.slotInView(slot).number == 3);
+    rig.turn(-0.5f);
+    REQUIRE(rig.slotInView(slot).number == 4);
+    rig.undo();
+    const auto before = rig.order();
+
+    SUBCASE("another pattern") { rig.pointer = rig.middleOf(OrderSlot{2, 0}); }
+    SUBCASE("an empty selected slot")
+    {
+        rig.tap(OrderSlot{3, 1});
+        rig.pointer = rig.onPatterns;
+    }
+    SUBCASE("a whole column") { rig.tap(3); }
+    SUBCASE("a box that includes the selected pattern")
+    {
+        rig.drag(OrderSlot{2, 1}, slot);
+        REQUIRE(test::find(rig.area, "Delete").getButtonText() == "DELETE BOX");
+    }
+    const auto selected = rig.selected();
+    rig.turn(1);
+    REQUIRE(rig.position() > 0);
+    const int scrolled = rig.position();
+    rig.pointer = rig.middleOf(slot);
+    rig.turn(1);
+    CHECK(rig.position() > scrolled);
+    CHECK(rig.order() == before);
+    CHECK(rig.selected() == selected);
+    CHECK_FALSE(rig.app.editor.canUndo());
 }
