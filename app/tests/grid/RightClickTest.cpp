@@ -95,12 +95,13 @@ struct LastMessage final : Workspace::Listener {
 };
 } // namespace
 
-TEST_CASE("a right click erases what is in its slot, and moves neither the cursor, the selection nor the playhead")
+TEST_CASE("a pen click erases what is in its slot, and moves neither the cursor, the selection nor the playhead")
 {
     constexpr SlotRect several{.track = 2, .step = 2, .tracks = 3, .steps = 4};
     for (const auto& erased : {Slot{high}, Slot{Stop{}}, Slot{PatternBreak{}}})
         for (const auto slot : {SlotPosition{3, 4}, SlotPosition{6, 20}}) { // Inside the selection, and outside.
             GridWithSelectedNote t;
+            t.finger.source = test::penSource().value();
             t.context.toggles.set(Toggle::tapMovesPlayhead, true);
             t.put(slot, erased);
             t.put({3, 3}, high);
@@ -309,6 +310,7 @@ TEST_CASE("Undo goes back along a branch of placed copies of equal stops to the 
     t.put(second, Stop{});
     t.context.workspace.select(SlotRect::single(first));
     t.rightClick(target); // A to C.
+    t.finger.source = test::penSource().value();
     t.rightClick(target); // Erases the copy.
     CHECK(t.slots().at(target) == empty);
     t.context.workspace.select(SlotRect::single(second));
@@ -426,7 +428,7 @@ TEST_CASE("Undo of an earlier edit leaves the selection on a placed copy that ch
 TEST_CASE("Undo and Redo keep the velocity for new notes when a placed copy selects a stop")
 {
     RightClickGrid t;
-    constexpr SlotPosition stopSlot{2, 4}, noteSlot{2, 5}, target{2, 3};
+    constexpr SlotPosition stopSlot{2, 4}, noteSlot{2, 5}, target{2, 2};
     t.put(stopSlot, Stop{});
     t.put(noteSlot, low); // Velocity 90.
     auto& workspace = t.context.workspace;
@@ -434,12 +436,12 @@ TEST_CASE("Undo and Redo keep the velocity for new notes when a placed copy sele
     workspace.setVelocity(Velocity{33});
     REQUIRE(workspace.velocity() == Velocity{33});
     constexpr SlotRect source{.track = 2, .step = 4, .tracks = 1, .steps = 2};
-    constexpr SlotRect landed{.track = 2, .step = 3, .tracks = 1, .steps = 2};
+    constexpr SlotRect landed{.track = 2, .step = 2, .tracks = 1, .steps = 2};
     workspace.select(source);
     REQUIRE(workspace.velocity() == Velocity{33});
 
     t.rightClick(target);
-    CHECK(t.slots().at(stopSlot) == Slot{low});
+    CHECK(t.slots().at({2, 3}) == Slot{low});
     CHECK(workspace.selection() == landed);
     CHECK(workspace.velocity() == Velocity{33});
 
@@ -493,11 +495,12 @@ TEST_CASE("Undo of a placed copy leaves a selection alone that was made since th
     t.checkSelected({4, 4});
 }
 
-TEST_CASE("Undo and Redo of erasing a placed copy leave the selection alone")
+TEST_CASE("Undo and Redo of erasing a placed copy with the pen leave the selection alone")
 {
     GridWithSelectedNote t;
     const auto before = t.slots();
     t.rightClick({2, 6});
+    t.finger.source = test::penSource().value();
     t.rightClick({2, 6});
     t.context.workspace.undo();
     t.checkSelected({2, 6});
@@ -523,13 +526,14 @@ TEST_CASE("Undo of another edit in the slot of a copy that is gone again does no
     t.checkSelected({2, 6});
 }
 
-TEST_CASE("a second right click by mistake erases the new copy, and one Undo brings it back as the selection")
+TEST_CASE("a pen click erases the new copy, and one Undo brings it back as the selection")
 {
     for (const auto& selected : {Slot{low}, Slot{Stop{}}}) {
         GridWithSelectedNote t;
         t.put(original, selected);
         const auto before = t.slots();
         t.rightClick({5, 5});
+        t.finger.source = test::penSource().value();
         t.finger.press(t.centreOf({5, 5}), 100);
         t.finger.release();
         t.settle();
@@ -585,9 +589,10 @@ TEST_CASE("a right click on an empty slot copies a selected note or stop in one 
         }
 }
 
-TEST_CASE("with a stop selected, a right click on a filled slot erases it, also the stop itself")
+TEST_CASE("with a stop selected, a pen click on a filled slot erases it, also the stop itself")
 {
     RightClickGrid t;
+    t.finger.source = test::penSource().value();
     t.put(original, Stop{});
     t.put({4, 4}, high);
     t.context.workspace.select(SlotRect::single(original));
@@ -599,10 +604,11 @@ TEST_CASE("with a stop selected, a right click on a filled slot erases it, also 
     CHECK(t.slots().at({4, 4}) == empty);
 }
 
-TEST_CASE("a right click on an empty slot does nothing unless the selected slot shows a note or a stop")
+TEST_CASE("a pen click on an empty slot does nothing unless the selected slot shows a note or a stop")
 {
     for (const auto& selected : {empty, Slot{PatternBreak{}}}) {
         RightClickGrid t;
+        t.finger.source = test::penSource().value();
         t.put({5, 5}, high); // Was selected before, which makes no difference.
         t.context.workspace.select(SlotRect::single({5, 5}));
         t.put({4, 8}, selected);
@@ -659,9 +665,10 @@ TEST_CASE("a right click copies a single note whose instrument is missing, keeps
     }
 }
 
-TEST_CASE("once the selected note is erased, there is nothing left to copy")
+TEST_CASE("once the selected note is erased with the pen, there is nothing left to copy")
 {
     GridWithSelectedNote t;
+    t.finger.source = test::penSource().value();
     t.rightClick(original);
     t.rightClick({2, 6});
     t.rightClick(original);
@@ -739,7 +746,7 @@ TEST_CASE("Ctrl with a click is a right click on a Mac, and a plain tap elsewher
     t.checkSelected({5, 5}); // The copy or the empty slot.
 }
 
-TEST_CASE("placing a copy sounds like typing it, and erasing is silent from the press on")
+TEST_CASE("placing a copy sounds like typing it, and clicking the copy again is silent")
 {
     for (const auto hearsTaps : {true, false}) { // That toggle is about choosing notes.
         GridWithSelectedNote t;
@@ -826,17 +833,36 @@ TEST_CASE("while playing, a right click works in the column that was pressed, ev
     GridWithSelectedNote t;
     const auto first = t.context.workspace.shownPlace(), second = t.addColumn();
     const auto secondBefore = t.slotsAt(second);
-    for (const auto& expected : {Slot{low}, empty}) { // Places a copy, and then erases it.
+    for (int click = 0; click < 2; ++click) {
         t.context.workspace.showPlace(first);
         t.finger.press(t.centreOf({3, 8}));
         t.playUntilHeard(second);
         t.finger.release();
         t.settle();
-        CHECK(t.slotsAt(first).at({3, 8}) == expected);
+        CHECK(t.slotsAt(first).at({3, 8}) == Slot{low});
         CHECK(t.slotsAt(second) == secondBefore);
         CHECK(t.context.workspace.shownPlace() == second);
         CHECK(t.context.workspace.isPlaying());
         t.checkSelected({3, 8});
         t.playUntilHeard(first);
+    }
+}
+
+TEST_CASE("mouse right click copies a note in either direction without erasing the source")
+{
+    for (const bool back : {false, true}) {
+        RightClickGrid t;
+        constexpr SlotPosition target{5, 8};
+        t.put(original, low);
+        if (!back)
+            t.put(target, high);
+        t.context.workspace.select(SlotRect::single(back ? target : original));
+        const auto before = t.slots();
+        t.rightClick(back ? original : target);
+        CHECK(t.slots().at(target) == Slot{low});
+        CHECK(t.slots().at(original) == Slot{low});
+        t.checkSelected(target);
+        t.context.workspace.undo();
+        CHECK(t.slots() == before);
     }
 }

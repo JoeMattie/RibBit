@@ -155,7 +155,7 @@ private:
     void dragPitchTo(juce::Point<float>, bool byOctaves);
     Command changeOfPitch(const GridPress&) const;
     std::optional<SlotPosition> landingOfSlot(const GridPress&) const;
-    void eraseOrCopyInto(SlotPosition);
+    void rightClick(const GridPress&);
     SlotRect slotsInBox(const GridPress&) const;
     void drawSelection(const GridPress&);
     void drop(const GridPress&);

@@ -192,11 +192,11 @@ void GridArea::mouseUp(const juce::MouseEvent& event)
         break;
     case PressKind::rightClickOnFilled:
         if (!done.firstDirection || places.slotAt(event.position) == done.from)
-            eraseOrCopyInto(done.from);
+            rightClick(done);
         break;
     case PressKind::rightClick:
         if (places.slotAt(event.position) == done.from) // And not outside the grid.
-            eraseOrCopyInto(done.from);
+            rightClick(done);
         break;
     case PressKind::copySlot:
         if (landingOfSlot(done) && workspace.change(copySlot(done)))
@@ -513,8 +513,12 @@ std::optional<SlotPosition> GridArea::landingOfSlot(const GridPress& drag) const
 }
 
 // The copy is selected then, so that the next right click copies it. Erasing leaves the selection where it is.
-void GridArea::eraseOrCopyInto(SlotPosition slot)
+void GridArea::rightClick(const GridPress& done)
 {
+    const auto slot = done.from;
+    if (done.button == PressButton::right && done.finger.isMouse() && workspace.side() == PatternSide::notes)
+        return workspace.copyNotesAt(slot);
+
     if (std::holds_alternative<Empty>(workspace.shownContents(slot)))
         workspace.copySelectionTo(slot);
     else

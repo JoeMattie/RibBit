@@ -497,6 +497,8 @@ public:
     /// selection stays when none of them fits. What copy() holds stays as it is.
     /// Undo then selects what was selected before, and Redo the copy, unless something else has been selected since.
     void copySelectionTo(SlotPosition topLeft);
+    /// Copy the selection here, or copy this slot back to an empty selection.
+    void copyNotesAt(SlotPosition slot);
     /// Does copySelectionTo() right behind the selection, over what is there, also an END mark. So the next call goes
     /// on to the right. Does nothing during a drag, or when no note or stop would fit.
     void cloneToTheRight();
@@ -784,6 +786,7 @@ private:
     void crossMovedSelection(const Song& left, std::size_t step, bool isUndo);
     void selectSourceOrCopy(std::size_t step);
     CopyStep copyStepOf(const std::optional<HistoryStep>&) const;
+    void placeCopy(const Landing&);
     std::optional<Landing> landingOfCopyAt(SlotPosition topLeft) const;
     SlotPosition besideSelection(SlotDistance direction) const;
     bool pasteAt(SlotPosition topLeft, const SideBlock&);
