@@ -103,6 +103,32 @@ TEST_CASE("Shift left drag draws a box in both grids at both window sizes")
     }
 }
 
+TEST_CASE("plain left drag swaps from an empty slot in both grids at both window sizes")
+{
+    for (const auto width : {960, 1280}) {
+        SongRig rig(shortSong);
+        REQUIRE(rig.app.workspace.change(setSlot(0, {1, 6}, Note{.pitch = Pitch{60}})));
+        PageView page{rig.model};
+        page.setSize(width, width * 5 / 8);
+        test::HiddenWindow window{page};
+        auto& grid = test::find<GridArea>(page, "Grid");
+        const auto start = grid.slotPlaces().slot({0, 2}).getCentre();
+        const auto end = grid.slotPlaces().slot({1, 6}).getCentre();
+        window.pressAt(grid, start, 1000);
+        window.dragTo(grid, end, 1050);
+        keepToLookAt(page, "swap-note-" + juce::String(width), 1.0f);
+        window.releaseAt(grid, end, 1100);
+        CHECK(rig.app.workspace.shownSlot({0, 2}) == Slot{Note{.pitch = Pitch{60}}});
+
+        auto& strip = test::find<songs::SongStrip>(page, "Song");
+        window.pressAt(strip, test::pointInStrip({0, 1}), 2000);
+        window.dragTo(strip, test::pointInStrip({4, 2}), 2050);
+        keepToLookAt(page, "swap-pattern-" + juce::String(width), 1.0f);
+        window.releaseAt(strip, test::pointInStrip({4, 2}), 2100);
+        CHECK(rig.order().starts_with("00/06 "));
+    }
+}
+
 TEST_CASE("right drag preview on the note grid at both window sizes")
 {
     SongRig rig(shortSong);

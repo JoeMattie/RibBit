@@ -180,6 +180,7 @@ private:
         RowAction rowAction;
         juce::Point<float> grabbedAt;      // Distance from the top left of the slot or the column
         PressTime pressed;
+        bool plainSlot = false;
         bool skipsRightClick = false;
         bool hasLeft = false; // It was somewhere else than where it began, so it is no right click any more.
         bool isLifted = false;
@@ -234,6 +235,7 @@ private:
     static OrderSlot slotOf(const Part&); // Not for a number.
     bool isOn(const Part&, juce::Point<float>) const;
     static juce::Point<int> topLeftOf(const Part&);
+    bool movesEmptySlot(const Press&) const;
     bool canBeDragged(const Part&) const;
     std::optional<PressKind> kindOfPress(const juce::MouseEvent&, const Part&, const std::optional<Click>&) const;
 

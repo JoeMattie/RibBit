@@ -10,6 +10,7 @@ using Look = songs::BlockFrame::Look;
 
 namespace {
 constexpr int left = juce::ModifierKeys::leftButtonModifier, right = juce::ModifierKeys::rightButtonModifier;
+constexpr int shiftLeft = left | juce::ModifierKeys::shiftModifier;
 const std::string asBefore = "00/01/02 03/04 05/--/06/07 08";
 constexpr PatternBlock middleBox{{0, 2}, 1, 2};
 } // namespace
@@ -53,9 +54,9 @@ TEST_CASE("a pen drag to the left from a pattern draws a box around all between,
     CHECK_FALSE(rig.app.editor.canUndo());
 }
 
-TEST_CASE("from an empty slot, the left button and the pen draw a box in any direction, also from behind the song")
+TEST_CASE("from an empty slot, Shift-left and the pen draw a box in any direction, also from behind the song")
 {
-    for (const int button : {left, right}) {
+    for (const int button : {shiftLeft, right}) {
         CAPTURE(button);
         for (const auto& [from, to, wanted] :
              {std::tuple{OrderSlot{2, 1}, OrderSlot{3, 0}, PatternBlock{{2, 3}, 0, 1}},
@@ -107,7 +108,7 @@ TEST_CASE("a small slip on an empty slot draws no box, and neither does a finger
 
 TEST_CASE("a box is drawn too when the release is the first that tells of a way")
 {
-    for (const auto& [button, from] : {std::pair{left, OrderSlot{2, 1}}, {right, {2, 1}}, {right, {2, 0}}}) {
+    for (const auto& [button, from] : {std::pair{shiftLeft, OrderSlot{2, 1}}, {right, {2, 1}}, {right, {2, 0}}}) {
         CAPTURE(button);
         BoxRig rig;
         if (button == right)
@@ -212,7 +213,7 @@ TEST_CASE("a tap, a group and any change of the song end the box")
         CHECK(rig.order() == asBefore);
         CHECK(rig.selected() == "1");
     }
-    SUBCASE("a new box around nothing, behind the last column") { rig.draw({4, 0}, {4, 2}, left); }
+    SUBCASE("a new box around nothing, behind the last column") { rig.draw({4, 0}, {4, 2}, shiftLeft); }
     SUBCASE("GROUP") { rig.press("Group"); }
     SUBCASE("a group by its numbers")
     {

@@ -445,6 +445,8 @@ void SongStrip::press(const juce::MouseEvent& event)
                  .rowAction = *kind == PressKind::secondPress ? earlierClick->rowAction : rowActionFor(part),
                  .grabbedAt = event.position - topLeftOf(part).toFloat(),
                  .pressed = PressTime::of(event),
+                 .plainSlot = isPlainLeft && event.source.isMouse() && !isFinger(event) && *kind == PressKind::tap &&
+                              part.row && part.place < count(),
                  .skipsRightClick = *kind == PressKind::editClick && isMeantForWhatIsGone(event, part),
                  .keys = CopyKeys{event.mods}};
     beginDragAutoRepeat(dragRepeatMilliseconds); // What is held still at the edge goes on scrolling.
@@ -551,7 +553,7 @@ bool SongStrip::drawsBlock(const juce::MouseEvent& event)
     if (held->drawsBlock || held->copiesSlot() || held->button == PressButton::middle || !held->from.row ||
         isFinger(event))
         return held->drawsBlock;
-    if (held->startsShiftBox() || !canBeDragged(held->from))
+    if (held->startsShiftBox() || (!held->plainSlot && !canBeDragged(held->from)))
         held->drawsBlock = partAt(event.position) != held->from;
     else
         held->drawsBlock = held->button == PressButton::right && held->firstWay == FirstDirection::left;
@@ -582,6 +584,8 @@ bool SongStrip::isReadyToLift(const juce::MouseEvent& event)
         letGo();
         return false;
     }
+    if (held->plainSlot && !canBeDragged(held->from))
+        return !held->startsShiftBox() && partAt(event.position) != held->from;
     if (!canBeDragged(held->from) || (!isFinger(event) && held->startsShiftBox()))
         return false;
     return isFinger(event) ? event.getLengthOfMousePress() >= holdToLiftMilliseconds : distance > mouseSlip;
@@ -611,7 +615,7 @@ void SongStrip::lift()
     held->isLifted = true;
     const bool isPattern = held->from.row.has_value();
     const bool isInBox = isPattern && !held->copiesSlot() && state.block && state.block->contains(slotOf(held->from));
-    if (isInBox && patternsIn(state.order, *state.block).size() > 1) // One alone changes places with another one.
+    if (isInBox && (held->plainSlot || patternsIn(state.order, *state.block).size() > 1))
         held->box = state.block;
     const bool clones = held->button == PressButton::middle ||
                         (isPattern && (held->kind == PressKind::secondPress || state.dragAction == DragAction::copy));
@@ -821,10 +825,17 @@ DropTarget SongStrip::boxTarget(const Press& press)
     return cornerTarget(*press.box, slotOf(press.from), slotOf(press.to), press.isBetween);
 }
 
+bool SongStrip::movesEmptySlot(const Press& drag) const
+{
+    return drag.plainSlot && !drag.box && !canBeDragged(drag.from);
+}
+
 bool SongStrip::hasRoomNow() const
 {
     if (held->changesNothing())
         return true;
+    if (movesEmptySlot(*held))
+        return !held->copies && canBeDragged(held->to);
     if (held->box)
         return canDropBlock(*held->box, boxTarget(*held), held->copies);
     if (!held->copies && !held->isBetween)
@@ -838,7 +849,7 @@ void SongStrip::aimAt(juce::Point<float> pointer, juce::Point<float> landing)
 {
     const auto way = pointer - (topLeftOf(held->from).toFloat() + held->grabbedAt);
     auto to = partAt(landing);
-    auto border = held->copiesSlot() ? std::nullopt : borderAt(landing.x);
+    auto border = held->copiesSlot() || movesEmptySlot(*held) ? std::nullopt : borderAt(landing.x);
     if (!held->copiesSlot() && std::abs(way.x) < reachOfStart) {
         to.place = held->from.place;
         border.reset();
@@ -991,6 +1002,8 @@ bool SongStrip::sendDrop(const Press& done)
     if (!done.from.row)
         return done.copies ? onCopyColumns(columnsToCopy(done.from.place), done.to.place, *done.copies)
                            : onMoveColumn(done.from.place, done.to.place);
+    if (movesEmptySlot(done))
+        return done.hasRoom && onDropPattern(slotOf(done.to), {slotOf(done.from), false}, std::nullopt);
     return onDropPattern(slotOf(done.from), {slotOf(done.to), done.isBetween}, done.copies);
 }
 
@@ -1193,7 +1206,7 @@ juce::String SongStrip::tooltipAt(juce::Point<int> point) const
     const auto pattern = patternIn({part.place, *part.row});
     if (!pattern)
         return slot + ". No pattern plays here. Tap to select this place, or tap twice to put a new pattern here. "
-                      "Right-click to repeat the selection here. Left-drag to draw a box around "
+                      "Right-click to repeat the selection here. Shift-drag to draw a box around "
                       "patterns. Right-drag onto a pattern to remove it.";
 
     const bool isInBox = state.block && state.block->contains({part.place, *part.row});

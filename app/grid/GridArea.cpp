@@ -214,6 +214,7 @@ void GridArea::mouseUp(const juce::MouseEvent& event)
     case PressKind::selectionBox:
         drawSelection(done);
         break;
+    case PressKind::swapSlot:
     case PressKind::block:
         drop(done);
         workspace.cancelHalfDone(); // A copy that was on the pointer is placed now.
@@ -303,7 +304,7 @@ juce::MouseCursor GridArea::getMouseCursor()
         return juce::MouseCursor::LeftRightResizeCursor;
     if (press && (press->kind == PressKind::copySlot || press->kind == PressKind::paintNotes))
         return juce::MouseCursor::CopyingCursor;
-    if (!press || press->kind != PressKind::block)
+    if (!press || (press->kind != PressKind::block && press->kind != PressKind::swapSlot))
         return juce::MouseCursor::NormalCursor;
     return press->action() == DragAction::copy ? juce::MouseCursor::CopyingCursor
                                                : juce::MouseCursor::DraggingHandCursor;
@@ -418,6 +419,12 @@ Command GridArea::copySlot(const GridPress& drag) const
     return setSlot(workspace.shownPlace(), drag.to, workspace.shownSlots().at(drag.from));
 }
 
+Command GridArea::swapSlots(const GridPress& drag) const
+{
+    const auto slots = workspace.shownSlots();
+    return setSlots(workspace.shownPlace(), {{drag.from, slots.at(drag.to)}, {drag.to, slots.at(drag.from)}});
+}
+
 void GridArea::beginDrag()
 {
     const auto contents = workspace.shownContents(press->from);
@@ -426,9 +433,14 @@ void GridArea::beginDrag()
     const bool secondNote = press->kind == PressKind::secondPress &&
                             (std::holds_alternative<Note>(contents) || std::holds_alternative<AutomationNote>(contents));
     press->actionWithoutKeys = secondNote ? DragAction::copy : workspace.dragAction();
-    const auto drawsBox = !isFilled || press->held.isShiftDown() || press->drawsBoxToTheLeft();
+    const bool plainDrag = press->kind == PressKind::tap && press->isPlain && press->finger.isMouse() &&
+                           press->button == PressButton::left && workspace.side() == PatternSide::notes;
+    const auto drawsBox = (!isFilled && !plainDrag) || press->held.isShiftDown() || press->drawsBoxToTheLeft();
+    press->grabbed = slotsMovingWith(press->from);
     if (drawsBox)
         press->kind = PressKind::selectionBox;
+    else if (plainDrag && press->grabbed == SlotRect::single(press->from))
+        press->kind = PressKind::swapSlot;
     else if (isMiddle && std::holds_alternative<Note>(contents))
         press->kind = PressKind::copySlot;
     else if (isMiddle && std::holds_alternative<Stop>(contents))
@@ -436,7 +448,6 @@ void GridArea::beginDrag()
     else
         press->kind = PressKind::block;
     press->startsOnFilledSlot = isFilled;
-    press->grabbed = slotsMovingWith(press->from);
     workspace.letGoOfNotes();
 }
 
@@ -595,6 +606,11 @@ void GridArea::drop(const GridPress& done)
     const auto distance = done.distance();
     if (distance == SlotDistance{})
         return;
+    if (done.kind == PressKind::swapSlot && done.action() == DragAction::move) {
+        if (workspace.shownSlot(done.from) != workspace.shownSlot(done.to) && workspace.change(swapSlots(done)))
+            workspace.select(SlotRect::single(done.to));
+        return;
+    }
     workspace.select(done.grabbed);
     workspace.dropSelection(distance, done.action());
 }
@@ -776,13 +792,14 @@ void GridArea::showWhatTheReleaseWillDo(grid::GridPicture& picture)
             showAfter(picture, editRow(*press));
         return;
     }
-    if (press->kind == PressKind::copySlot) {
-        if (landingOfSlot(*press)) {
-            showAfter(picture, copySlot(*press));
+    const bool swaps = press->kind == PressKind::swapSlot && press->action() == DragAction::move;
+    if (swaps || press->kind == PressKind::copySlot) {
+        if (swaps ? press->from != press->to : landingOfSlot(*press).has_value()) {
+            showAfter(picture, swaps ? swapSlots(*press) : copySlot(*press));
             picture.selection = SlotRect::single(press->to);
             picture.cursor = press->to;
             picture.liftedFrom = SlotRect::single(press->from);
-            picture.landsAsCopy = true;
+            picture.landsAsCopy = !swaps;
         }
         return;
     }

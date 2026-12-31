@@ -236,6 +236,7 @@ TEST_CASE("keys wait until a drag is over, because it shows what is not there ye
         CAPTURE(key.getTextDescription());
         GridWithBlock t;
         t.context.workspace.selectAll();
+        t.finger.changeKeys(juce::ModifierKeys::shiftModifier);
         t.finger.press(t.centreOf({0, 0})); // A new selection box, around nothing.
         t.finger.dragTo(t.centreOf({1, 1}));
         t.type(key);
@@ -244,6 +245,7 @@ TEST_CASE("keys wait until a drag is over, because it shows what is not there ye
         t.finger.release();
         CHECK(t.context.workspace.selection() == SlotRect::spanning({0, 0}, {1, 1}));
 
+        t.finger.changeKeys(0);
         t.finger.press(t.centreOf({3, 12})); // A note that is not selected.
         t.finger.dragTo(t.centreOf({6, 20}));
         t.type(key);
@@ -344,4 +346,25 @@ TEST_CASE("a drag goes on when its column moves to another place in the song")
     REQUIRE(t.context.workspace.shownPlace() == 1);
     t.finger.release();
     checkOnlyBlockIsAt(t.slots(), 3, 14);
+}
+
+TEST_CASE("a plain mouse drag swaps both slots in preview and in one edit")
+{
+    for (const auto& source : {Slot{low}, empty}) {
+        GridWithBlock t;
+        t.put({6, 20}, source);
+        t.put({1, 25}, high);
+        t.finger.press(t.centreOf({6, 20}));
+        t.finger.dragTo(t.centreOf({1, 25}));
+        CHECK(t.grid.shownPicture().slots.at({6, 20}) == Slot{high});
+        CHECK(t.grid.shownPicture().slots.at({1, 25}) == source);
+        CHECK(t.slots().at({1, 25}) == Slot{high});
+        t.finger.release();
+        CHECK(t.slots().at({6, 20}) == Slot{high});
+        CHECK(t.slots().at({1, 25}) == source);
+        checkBlockIsAt(t.slots(), 3, 12);
+        t.context.workspace.undo();
+        CHECK(t.slots().at({6, 20}) == source);
+        CHECK(t.slots().at({1, 25}) == Slot{high});
+    }
 }

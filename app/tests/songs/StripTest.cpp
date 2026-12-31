@@ -530,10 +530,10 @@ TEST_CASE("a column goes away with its last pattern, and what was dragged stays 
     CHECK(rig.selected() == "2:1");
 }
 
-TEST_CASE("an empty slot cannot be dragged")
+TEST_CASE("dragging between two empty slots leaves the song unchanged")
 {
     SongRig rig(threeColumns);
-    rig.drag(OrderSlot{1, 1}, OrderSlot{0, 0});
+    rig.drag(OrderSlot{1, 1}, OrderSlot{0, 2});
     CHECK(rig.order() == "00/01 02/--/03 00/04");
     CHECK_FALSE(rig.app.editor.canUndo());
 }
