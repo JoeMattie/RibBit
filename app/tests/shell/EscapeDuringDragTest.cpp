@@ -497,6 +497,7 @@ TEST_CASE("a note that a key writes during a drag stays, and the value goes back
 TEST_CASE("while the mouse holds a slider, a fader or a synth control, a finger or a pen does nothing to it")
 {
     using Source = juce::MouseInputSource::InputSourceType;
+    constexpr int endDistance = 35; // At 40, Velocity returns to its starting value of 127.
     std::vector others{Source::pen};
 #if !JUCE_MAC
     others.push_back(Source::touch); // A Mac has no touch mouse source.
@@ -508,9 +509,10 @@ TEST_CASE("while the mouse holds a slider, a fader or a synth control, a finger 
             CAPTURE(juce::String{panel});
             DragPage rig{panel};
             rig.drag(title);
-            rig.moveTo(40);
+            rig.moveTo(endDistance);
             rig.release();
             const auto alone = rig.now();
+            REQUIRE(alone != rig.song);
             rig.workspace.undo();
             rig.deliverChanges();
             REQUIRE(rig.now() != alone);
@@ -520,7 +522,7 @@ TEST_CASE("while the mouse holds a slider, a fader or a synth control, a finger 
             rig.drag(title);
             const auto before = rig.now();
             const auto middle = control.getLocalBounds().toFloat().getCentre();
-            const auto beside = middle.translated(-std::min(15.0f, middle.x / 2), 5);
+            const auto beside = middle.translated(-std::min(15.0f, middle.x / 2), std::min(5.0f, middle.y / 2));
             const auto* touched = rig.page.getComponentAt(rig.page.getLocalPoint(&control, beside));
             REQUIRE((touched == &control || control.isParentOf(touched))); // And not what is next to it.
             for (int tap = 0; tap < 2; ++tap) {
@@ -532,7 +534,7 @@ TEST_CASE("while the mouse holds a slider, a fader or a synth control, a finger 
             deliverMessages();
             CHECK(rig.now() == before);
 
-            rig.moveTo(40);
+            rig.moveTo(endDistance);
             rig.release();
             CHECK(rig.now() == alone);
             rig.window.dragTo(control, middle.translated(-60, 50), rig.time += 20, other); // It is still down.
