@@ -109,6 +109,7 @@ void LiveEngine::OpenSong::prepare(double sampleRate)
     next->showGatesTo(gatesOnScreen);
     next->showLoudnessInTo(loudnessInOnScreen);
     next->showCutoffsTo(cutoffsOnScreen);
+    next->showFlangerSweepsTo(*flangerSweepsOnScreen);
     next->showDelaysTo(delaysOnScreen);
     sendsOnScreen.prepare(sampleRate);
     next->showSendsTo(sendsOnScreen);
@@ -327,6 +328,7 @@ void LiveEngine::changeSongs()
     const bool areGatesWatched = inView->gatesOnScreen.areWatched();
     const bool isLoudnessInWatched = inView->loudnessInOnScreen.areWatched();
     const bool areCutoffsWatched = inView->cutoffsOnScreen.areWatched();
+    const bool areFlangerSweepsWatched = inView->flangerSweepsOnScreen->areWatched();
     const bool areDelaysWatched = inView->delaysOnScreen.areWatched();
     const bool areRoundsWatched = inView->roundsOnScreen.areWatched();
     const bool areEqsWatched = inView->eqsOnScreen.areWatched();
@@ -340,6 +342,7 @@ void LiveEngine::changeSongs()
     inView->gatesOnScreen.watch(false);
     inView->loudnessInOnScreen.watch(false);
     inView->cutoffsOnScreen.watch(false);
+    inView->flangerSweepsOnScreen->watch(false);
     inView->delaysOnScreen.watch(false);
     inView->roundsOnScreen.watch(false);
     inView->eqsOnScreen.watch(false);
@@ -355,6 +358,7 @@ void LiveEngine::changeSongs()
     inView->gatesOnScreen.watch(areGatesWatched);
     inView->loudnessInOnScreen.watch(isLoudnessInWatched);
     inView->cutoffsOnScreen.watch(areCutoffsWatched);
+    inView->flangerSweepsOnScreen->watch(areFlangerSweepsWatched);
     inView->delaysOnScreen.watch(areDelaysWatched);
     inView->roundsOnScreen.watch(areRoundsWatched);
     inView->eqsOnScreen.watch(areEqsWatched);

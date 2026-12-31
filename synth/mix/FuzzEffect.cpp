@@ -58,7 +58,7 @@ FuzzKnobs FuzzEffect::knobsNow() const
     return way.rates().knobsFor(drive.now(), fuzz.now(), tone.now(), volume.now(), octave.now(), starve.now());
 }
 
-void FuzzEffect::letThrough(const TrackBlocks& tracks)
+void FuzzEffect::letThrough(const TrackBlocks& tracks, SoundToScreen screen)
 {
     way.letThrough(tracks, [this] {
         if (!isStill()) {
@@ -67,7 +67,7 @@ void FuzzEffect::letThrough(const TrackBlocks& tracks)
             settled = knobsNow();
         }
         return settled;
-    });
+    }, nullptr, screen);
 }
 
 void FuzzEffect::turnDown(const std::array<float, trackCount>& gains)

@@ -31,6 +31,8 @@ public:
     void showRound(const HeardRound::Picture&); // For the one of the pump.
     bool showsSpectrum() const { return hasStereo() && sound.view == ViewOfPumper::spectrum && isSwitchedOn(shown); }
     void showBars(const FallingBars::Picture&); // For that.
+    bool showsSurf() const { return std::holds_alternative<Fuzz>(shown) && isSwitchedOn(shown); }
+    void showSurf(const SurfWave&);
     void glow(float strength); // The rings of a pumper, which go with the beat of the song, from 0 to 1.
     void flash(float strength); // Its drum, which goes with the notes of its Sidechain, from 0 to 1.
     bool hasStutter() const { return std::holds_alternative<Stutter>(shown); }
@@ -50,7 +52,11 @@ public:
     void showOpening(float share); // How far a gate is open at this moment, from 0 for shut to 1.
     bool hasFight() const { return std::holds_alternative<RingMod>(shown) && isSwitchedOn(shown); }
     void showFight(std::optional<float> level, Fight::Clock::time_point now);
+    const Chorus* chorus() const { return std::get_if<Chorus>(&shown); }
+    void rideWaves(std::optional<float> level, double step, LiveEngine::Clock::time_point now);
     bool hasFlaps() const { return std::holds_alternative<TubeDrive>(shown); }
+    const Flanger* flanger() const { return std::get_if<Flanger>(&shown); }
+    void showFlanger(FlangerPicture);
     void showHit(std::optional<float> share); // How far a hit opens the flaps of a tube drive. Empty at rest.
     // Whether its small screen shows the sound that comes out, and how loud each tone of it is at this moment.
     // `isHeard` says whether there was anything in the last moment.
@@ -154,6 +160,7 @@ private:
     Effect shown;
     SoundNow sound;
     Fight fight;
+    LiveEngine::Clock::time_point lastRide{}, lastChorusSound{};
     juce::OwnedArray<EffectControls> controls; // As in effectKinds().
     std::shared_ptr<const PedalDesign> pedal;  // Null while a box stands here, or nothing.
     FootSwitch on;

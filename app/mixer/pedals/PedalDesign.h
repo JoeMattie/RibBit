@@ -31,6 +31,16 @@ struct FightFrame {
     bool operator==(const FightFrame&) const = default;
 };
 
+using SurfWave = std::array<int, 33>; // Signed heights of the wave on 16-Bit Master. All zero at rest.
+inline constexpr size_t frogColumn = 15;
+
+struct FlangerPicture {
+    int sweep = 0; // -32 to 32, left to right.
+    int level = 0; // 0 for the unlit artwork, 16 at the peak of a hit.
+
+    bool operator==(const FlangerPicture&) const = default;
+};
+
 // What the picture on a screen goes by, besides the settings of its effect.
 struct SoundNow {
     float squashed = 0;        // By how many dB a compressor makes the sound quieter at this moment.
@@ -47,6 +57,7 @@ struct SoundNow {
     float neon = 1;                    // How strongly a neon tube shines while its effect is on. 0 is dark.
     float opened = 0;                  // How far a gate is open, from 0 for shut to 1.
     std::optional<float> hit = {};     // How far a hit opens the flaps, as a share of Drive. Empty at rest.
+    FlangerPicture flanger = {};
     TonesOnPedal tones = {};           // How loud each tone is that comes out of a filter or an EQ.
     bool isHeard = false;              // Whether anything has come out of it in the last moment.
     std::optional<Cutoff> cutoff = {}; // Where that of a filter is while it swings. Empty while it stands still.
@@ -56,6 +67,11 @@ struct SoundNow {
     BumperGlow bumpers = {};               // Of a distortion pedal in Shoot mode: red, blue, yellow.
     std::optional<int> tremoloStep = {};   // Active step (0..15) of a tremolo in Steps mode. Empty at rest.
     FightFrame fight = {};
+    struct ChorusRide {
+        double phase = 0;
+        float lift = 0;
+    } chorus = {};
+    SurfWave surf = {};
     grid::Pixels pixels = {};          // How the pedal lies on those of the monitor.
 };
 

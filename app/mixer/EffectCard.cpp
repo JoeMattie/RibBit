@@ -7,6 +7,7 @@
 #include "pedals/TheBlack.h"
 
 #include <cmath>
+#include <numbers>
 
 namespace iconsequence::mixer {
 
@@ -278,6 +279,8 @@ void EffectCard::changeKind()
     const bool hasCompare = pedal != nullptr && pedal->compare.has_value();
     compare.standOn(hasCompare ? pedal : nullptr, hasCompare ? &*pedal->compare : nullptr);
     sound.lufs = lufsSilent;
+    sound.flanger = {};
+    sound.chorus = {};
     glass.standOn(pedal);
     showOrTakeAway(edit, hasLargeView() && (hasHatch || pedal == nullptr));
     showOrTakeAway(solo, hasSolo);
@@ -359,6 +362,12 @@ void EffectCard::showRound(const HeardRound::Picture& round)
 {
     const bool isNew = std::exchange(sound.round, round) != round;
     if (isNew && hasStereo() && sound.view == ViewOfPumper::pump && isSwitchedOn(shown) && pedal != nullptr)
+        repaint(pedal->screen);
+}
+
+void EffectCard::showSurf(const SurfWave& wave)
+{
+    if (std::exchange(sound.surf, wave) != wave && showsSurf() && pedal != nullptr)
         repaint(pedal->screen);
 }
 
@@ -448,6 +457,47 @@ void EffectCard::showFight(std::optional<float> level, Fight::Clock::time_point 
         repaint(bellRing);
     if (before.glow != sound.fight.glow)
         repaint(bellMarquee);
+}
+
+void EffectCard::showFlanger(FlangerPicture picture)
+{
+    const auto before = std::exchange(sound.flanger, picture);
+    if (before == picture || pedal == nullptr)
+        return;
+    repaint(pedal->screen);
+    if (before.sweep != picture.sweep || (before.level == 0) != (picture.level == 0))
+        repaint(pedal->readout);
+}
+
+void EffectCard::rideWaves(std::optional<float> level, double step, LiveEngine::Clock::time_point now)
+{
+    const auto* settings = chorus();
+    if (settings == nullptr || pedal == nullptr)
+        return;
+
+    auto& ride = sound.chorus;
+    if (!level) {
+        if (ride.lift > 0) {
+            ride = {};
+            repaint(pedal->screen);
+        }
+        return;
+    }
+
+    const double seconds = std::chrono::duration<double>(now - std::exchange(lastRide, now)).count();
+    const float peak = *level > 0.001f ? std::sqrt(std::min(*level, 1.0f)) : 0;
+    if (peak <= 0 && ride.lift <= 0)
+        return;
+
+    if (peak > 0)
+        lastChorusSound = now;
+    // Hold the lit display across quick hits, even when they are quiet.
+    const float glow = now - lastChorusSound < std::chrono::milliseconds{334} ? 0.05f : 0;
+    ride.lift = std::max({peak, glow, ride.lift - static_cast<float>(seconds) * 2});
+    const double speed = settings->sync ? 1 / settings->steps.of(step) : settings->speed.value() / 100.0;
+    // At twenty pictures per second a fast sweep would flicker or appear to run backwards.
+    ride.phase += 2 * std::numbers::pi * std::min(speed, 2.5) * std::min(seconds, 0.1);
+    repaint(pedal->screen);
 }
 
 void EffectCard::showHit(std::optional<float> share)

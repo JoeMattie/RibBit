@@ -42,6 +42,7 @@ public:
     bool goesByPlace() const;
     bool isSilent() const;
     bool isAtRest() const;
+    float sweep() const { return lfoL * depth.now(); }
 
 private:
     static constexpr int mostAtOnce = 32;

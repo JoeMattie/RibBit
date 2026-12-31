@@ -87,6 +87,12 @@ void letThroughOnScreen(EffectRack::Passage& passage,
         const float cutoff = passage.filter.cutoffNow();
         onScreen.cutoffs->show(number, cutoff, cutoff);
     }
+    if (onScreen.flangerSweeps != nullptr) {
+        const auto* flanger = std::holds_alternative<HeardFlanger>(effect) && isSwitchedOn(effect)
+            ? passage.flanger.get()
+            : nullptr;
+        onScreen.flangerSweeps->show(number, 0, flanger != nullptr ? flanger->sweep() : 0);
+    }
     if (hasAmpOnScreen)
         onScreen.reverbs->show(number, loudestOfAmp / fullLevel, loudestOfAmp / fullLevel);
     if (onScreen.eqs != nullptr)
@@ -400,6 +406,7 @@ void EffectRack::Passage::letThrough(const TrackBlocks& tracks,
     EqReaction* shownEq)
 {
     // While one of these takes the place of another, both sound for a moment. The picture gets only the new one.
+    const auto fuzzScreen = fuzz.hasLeft() ? SoundToScreen{} : std::exchange(soundToScreen, SoundToScreen{});
     const auto toScreenUnless = [&](bool isAnotherIn) { return isAnotherIn ? SoundToScreen{} : soundToScreen; };
     filter.letThrough(tracks, toScreenUnless(!eq.hasLeft() || !pumper.hasLeft()), place, sidechains);
     eq.letThrough(tracks, toScreenUnless(!filter.hasLeft() || !pumper.hasLeft()), shownEq);
@@ -410,7 +417,7 @@ void EffectRack::Passage::letThrough(const TrackBlocks& tracks,
     gate.letThrough(tracks, shownDoors, sidechains);
     tremolo.letThrough(tracks, place);
     amp.letThrough(tracks, loudestOfAmp);
-    fuzz.letThrough(tracks);
+    fuzz.letThrough(tracks, fuzzScreen);
     crusher.letThrough(tracks);
     if (auto* pedal = speaker.get())
         pedal->letThrough(tracks);

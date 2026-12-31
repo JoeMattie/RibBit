@@ -184,6 +184,12 @@ void EffectChain::letThrough(StereoBlock sound,
             const float cutoff = place.passage.filter.cutoffNow();
             onScreen.cutoffs->show(onScreenNumber, cutoff, cutoff);
         }
+        if (onScreen.flangerSweeps != nullptr) {
+            const auto* flanger = std::holds_alternative<HeardFlanger>(wanted[number]) && isSwitchedOn(wanted[number])
+                ? place.passage.flanger.get()
+                : nullptr;
+            onScreen.flangerSweeps->show(onScreenNumber, 0, flanger != nullptr ? flanger->sweep() : 0);
+        }
         if (onScreen.eqs != nullptr)
             onScreen.eqs->show(onScreenNumber, eqReaction);
         if (onScreen.bumperHits != nullptr) {

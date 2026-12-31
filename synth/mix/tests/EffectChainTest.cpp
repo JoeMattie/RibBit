@@ -375,6 +375,24 @@ TEST_CASE("watching Ring mod reports its input until bypass and leaves the sound
     CHECK(loudness.take() == LoudnessIntoPlaces{});
 }
 
+TEST_CASE("the screen gets how loud the sound is that goes into Chorus, which changes no sound")
+{
+    WatchedPlaces loudness;
+    loudness.watch(true);
+    Chain unseen({strong, Chorus{}}), seen(unseen.effects);
+    seen.onScreen.loudnessIn = &loudness;
+    const Sound loud = steady(longestBlock, zeroDecibels / 2);
+    CHECK((seen.play(loud) == unseen.play(loud)));
+    const Sound goingIn = Chain({strong}).play(loud);
+    LoudnessIntoPlaces expected{};
+    expected[effectPlaceCount + 1] = *std::ranges::max_element(goingIn) / zeroDecibels;
+    CHECK(loudness.take() == expected);
+
+    std::get<Chorus>(seen.effects[1]).isOn = false;
+    seen.play(loud);
+    CHECK(loudness.take() == LoudnessIntoPlaces{});
+}
+
 TEST_CASE("the screen gets how loud the sound is that goes into a Tube drive, which changes no sound")
 {
     WatchedPlaces loudness;
@@ -450,17 +468,19 @@ TEST_CASE("the screen gets what comes out of a filter, too, and only while that 
     CHECK(sound.framesHeard() == heard.size());
 }
 
-TEST_CASE("the screen gets what comes out of a pumper as well, and of it alone once it has taken the place of an EQ")
+TEST_CASE("the screen gets only the new effect as EQ, pumper, filter and Fuzz replace one another")
 {
     WatchedSounds sounds;
     WatchedSound& sound = sounds.inLargeView;
     sound.watch(effectPlaceCount);
-    Chain chain({Eq{}});
+    Chain chain({Eq{}}), unseen({Eq{}});
     chain.onScreen.sounds = &sounds;
     std::uint64_t played = 0;
-    for (const Effect& next : {Effect{Eq{}}, Effect{Pumper{}}, Effect{onlyHigh}, Effect{Pumper{}}, Effect{Eq{}}}) {
-        chain.effects[0] = next;
+    for (const Effect& next :
+        {Effect{Eq{}}, Effect{Pumper{}}, Effect{onlyHigh}, Effect{torn}, Effect{Pumper{}}, Effect{Eq{}}}) {
+        chain.effects[0] = unseen.effects[0] = next;
         const Sound heard = chain.play(tone(step));
+        CHECK((heard == unseen.play(tone(step))));
         played += heard.size();
         CHECK(sound.framesHeard() == played); // For a moment, both sound.
         Sound left(256);

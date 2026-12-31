@@ -248,7 +248,7 @@ private:
     mixer::HeardSquash squash;
     mixer::ReverbNeedles needles{mixer::oceanDial}, ampNeedles{mixer::ampDial};
     mixer::HeardSquash openings;                 // Of the gates. It holds back any number until it is heard.
-    mixer::HeardSquash loudnessIn;               // The same, of what goes into the tube drives.
+    mixer::HeardSquash loudnessIn;               // The same, of what goes into the tube drives and flangers.
     mixer::HitsForTheEye hits;
     mixer::EchoesForTheEye echoes;
     bool wasPlaying = false; // At the last picture of the echoes.
@@ -268,6 +268,8 @@ private:
     // Of the pumpers. They would take much of a small stack.
     std::vector<mixer::HeardRound> rounds = std::vector<mixer::HeardRound>(allEffectPlaceCount);
     mixer::HeardCutoffs cutoffs;
+    UntilHeard<FlangerSweeps> waitingSweeps;
+    FlangerSweeps sweeps{};
     mixer::BumperLights bumperLights;
     UntilHeard<TremoloStepsOfPlaces> waitingTremoloSteps;
     TremoloStepsOfPlaces shownTremoloSteps = [] {

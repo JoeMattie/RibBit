@@ -5,6 +5,7 @@
 #include "synth/mix/SmoothGain.h"
 #include "synth/mix/TrackBuffers.h"
 #include "synth/mix/TracksInLanes.h"
+#include "synth/mix/WatchedSound.h"
 
 namespace iconsequence {
 
@@ -30,7 +31,8 @@ public:
     void arrive();
 
     /// Changes the tracks where they are. One that does not go through needs no samples.
-    void letThrough(const TrackBlocks& tracks);
+    void letThrough(const TrackBlocks& tracks, SoundToScreen screen = {});
+    bool hasLeft() const { return way.hasLeft(); }
 
     /// Each track is this much quieter from now on, and it cuts them as hard as before.
     void turnDown(const std::array<float, trackCount>& gains);

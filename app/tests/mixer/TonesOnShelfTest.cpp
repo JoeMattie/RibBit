@@ -3,6 +3,7 @@
 #include "RackRig.h"
 #include "WantsDrawing.h"
 #include "mixer/pedals/BoardEq.h"
+#include "mixer/pedals/ConsoleFuzz.h"
 #include "mixer/pedals/ToadFilter.h"
 
 using namespace iconsequence;
@@ -337,4 +338,87 @@ TEST_CASE("the screen of a filter that is off stays dark")
     rig.hearAWhile();
     CHECK(rig.framesFor(0) == before);
     CHECK(areAlike(rig.screen(), dark));
+}
+
+TEST_CASE("the Fuzz frog rides its sound only while playing, in view and with movement")
+{
+    TonesRig rig{Fuzz{}, mixer::consoleFuzz()};
+    const auto listen = [&] {
+        for (int frame = 0; frame < 6; ++frame) {
+            rig.run(2400);
+            test::letTimeGoBy(50);
+        }
+    };
+    auto& tap = rig.app.engine.watchedSoundOnPedal(0);
+    rig.app.workspace.togglePlay();
+    listen();
+    CHECK(tap.framesHeard() > 0);
+    CHECK_FALSE(rig.isAtRest());
+
+    rig.change(setEffect(0, Eq{}));
+    listen();
+    rig.change(setEffect(0, Fuzz{}));
+    test::letTimeGoBy(60); // Only the EQ has sounded so far.
+    CHECK(rig.isAtRest());
+    listen();
+    CHECK_FALSE(rig.isAtRest());
+
+    rig.change(setSend(2, 0, Volume{0}));
+    listen();
+    listen();
+    CHECK(rig.isAtRest());
+    rig.change(setSend(2, 0, Volume{100}));
+    listen();
+    CHECK_FALSE(rig.isAtRest());
+
+    rig.panel->showsLessMovement = [] { return true; };
+    listen();
+    CHECK_FALSE(tap.place());
+    CHECK(rig.isAtRest());
+    rig.panel->showsLessMovement = [] { return false; };
+    listen();
+    CHECK_FALSE(rig.isAtRest());
+
+    rig.showRack("Master");
+    listen();
+    CHECK_FALSE(tap.isWatched(0));
+    CHECK(rig.isAtRest());
+    rig.showRack("FX 1-8");
+    listen();
+    rig.change(switchEffect(0, false));
+    listen();
+    CHECK_FALSE(tap.place());
+    const auto dark = rig.screen();
+    CHECK_FALSE(areAlike(rig.atRest, dark));
+    listen();
+    CHECK(areAlike(dark, rig.screen()));
+
+    rig.change(switchEffect(0, true));
+    listen();
+    rig.app.workspace.togglePlay();
+    listen();
+    CHECK(rig.isAtRest());
+}
+
+TEST_CASE("the Fuzz frog rises with the louder side and the wave follows its samples")
+{
+    WatchedSound sound;
+    sound.watch(0);
+    std::array<float, 3120> left{}, right{};
+    const auto picture = [&] {
+        sound.add(left, right);
+        return mixer::waveOf(sound, 48000);
+    };
+    CHECK(picture() == mixer::SurfWave{});
+    right[2000] = -0.01f;
+    const auto low = picture();
+    CHECK(low[mixer::frogColumn] > 0);
+    right[2000] = -0.8f;
+    std::fill_n(right.begin() + 2010, 40, 0.4f);
+    const auto high = picture();
+    CHECK(high[mixer::frogColumn] > low[mixer::frogColumn]);
+    CHECK(high[mixer::frogColumn + 1] < 0);
+    CHECK(high[mixer::frogColumn - 1] == 0);
+    std::swap(left, right);
+    CHECK(picture() == high);
 }
