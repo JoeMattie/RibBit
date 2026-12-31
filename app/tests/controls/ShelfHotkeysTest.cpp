@@ -35,8 +35,7 @@ constexpr std::array otherRows{
     Hotkey{'3', "Clone notes to the right"},
     Hotkey{'4', "Step back"},
     Hotkey{'5', "Step forward"},
-    Hotkey{'Q', "Rotate left"},
-    Hotkey{'W', "Rotate right"},
+    Hotkey{'Q', "Rotate"},
     Hotkey{'E', "Select between two slots"},
     Hotkey{'R', "Pattern break"},
     Hotkey{'T', "Stop note"},
@@ -64,7 +63,7 @@ struct State {
     Song song;
     SlotRect selection;
     int step;
-    bool isPlaying, isLooping, isCloning, isSelecting, canUndo, canRedo;
+    bool isPlaying, isLooping, isCloning, isSelecting, isRotating, canUndo, canRedo;
 
     friend bool operator==(const State&, const State&) = default;
 };
@@ -116,7 +115,7 @@ struct HotkeyRig : Rig {
         return isUsed;
     }
 
-    State state() const
+    State state()
     {
         const Workspace& now = app.workspace;
         return {.song = app.editor.song(),
@@ -126,6 +125,7 @@ struct HotkeyRig : Rig {
                 .isLooping = now.isLooping(),
                 .isCloning = now.isCloning(),
                 .isSelecting = now.isSelecting(),
+                .isRotating = find(area, "Rotate").getToggleState(),
                 .canUndo = app.editor.canUndo(),
                 .canRedo = app.editor.canRedo()};
     }
@@ -144,11 +144,11 @@ State stateAfterClick(const char* title)
 
 } // namespace
 
-TEST_CASE("each of the 25 keys does what a click on its button does, on every keyboard")
+TEST_CASE("each of the 24 keys does what a click on its button does, on every keyboard")
 {
     const State before = HotkeyRig{}.state();
     const auto all = allHotkeys();
-    REQUIRE(all.size() == ShelfHotkeys::count);
+    REQUIRE(all.size() == ShelfHotkeys::count - 1);
     for (const auto& [place, title] : all) {
         CAPTURE(title);
         const State clicked = stateAfterClick(title);
@@ -172,7 +172,7 @@ TEST_CASE("the keys lie like the buttons, from the left and from the top")
         const auto place = find(rig.area, key.title).getBounds();
         CHECK(place.getX() == find(rig.area, all[static_cast<std::size_t>(index % 5)].title).getX());
         CHECK(place.getY() == find(rig.area, all[static_cast<std::size_t>(index / 5 * 5)].title).getY());
-        ++index;
+        index += key.place == 'Q' ? 2 : 1;
     }
 }
 
@@ -316,9 +316,9 @@ TEST_CASE("while Clone or Select waits, its own key ends it, and the first three
 
 TEST_CASE("each button knows what its key says on the keyboard in use, and forgets it while the piano has the key")
 {
-    for (const auto& [keyboard, first, rows] : {std::tuple{us, U'~', "12345QWERTASDFGZXCVB"},
-                                                {german, U'^', "12345QWERTASDFGYXCVB"},
-                                                {french, U'\u00b2', "12345AZERTQSDFGWXCVB"}}) {
+    for (const auto& [keyboard, first, rows] : {std::tuple{us, U'~', "12345QERTASDFGZXCVB"},
+                                                {german, U'^', "12345QERTASDFGYXCVB"},
+                                                {french, U'\u00b2', "12345AERTQSDFGWXCVB"}}) {
         CAPTURE(keyboard.name);
         HotkeyRig rig{keyboard};
         const auto keyOf = [&rig](const char* title) {
@@ -336,6 +336,6 @@ TEST_CASE("each button knows what its key says on the keyboard in use, and forge
         shown.clear();
         for (const auto& key : otherRows)
             shown += keyOf(key.title);
-        CHECK(shown == juce::String(rows).substring(0, 10));
+        CHECK(shown == juce::String(rows).substring(0, 9));
     }
 }

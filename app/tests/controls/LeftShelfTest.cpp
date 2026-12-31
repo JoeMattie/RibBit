@@ -56,13 +56,13 @@ TEST_CASE("the buttons of the left shelf are named, explained, large enough to t
     checkButtons(rig.area);
 }
 
-TEST_CASE("the left shelf has five rows of five, in the order that Louie chose, and no gap that a finger could hit")
+TEST_CASE("the left shelf has five shortcut rows with the W position unused")
 {
     ShelfRig rig;
     const std::array<std::array<const char*, 5>, 5> rows{{
         {"Back to start", "Play", "Loop", "Undo", "Redo"},
         {"Clear", "Clone notes", "Clone notes to the right", "Step back", "Step forward"},
-        {"Rotate left", "Rotate right", "Select between two slots", "Pattern break", "Stop note"},
+        {"Rotate", nullptr, "Select between two slots", "Pattern break", "Stop note"},
         {"Transpose up a semitone", "Transpose up 2 semitones", "Transpose up 3 semitones", "Transpose up 5 semitones",
          "Transpose up an octave"},
         {"Transpose down a semitone", "Transpose down 2 semitones", "Transpose down 3 semitones",
@@ -71,20 +71,22 @@ TEST_CASE("the left shelf has five rows of five, in the order that Louie chose, 
     const auto placeOf = [&](std::size_t row, std::size_t column) {
         return find(rig.area, rows[row][column]).getBounds();
     };
-    CHECK(std::ranges::count_if(rig.area.getChildren(), &juce::Component::isVisible) == 25);
+    CHECK(std::ranges::count_if(rig.area.getChildren(), &juce::Component::isVisible) == 24);
     for (std::size_t row = 0; row < rows.size(); ++row)
         for (std::size_t column = 0; column < rows[row].size(); ++column) {
+            if (!rows[row][column])
+                continue;
             INFO(rows[row][column]);
             CHECK(placeOf(row, column).getY() == placeOf(row, 0).getY());
             CHECK(placeOf(row, column).getX() == placeOf(0, column).getX());
-            if (row > 0)
+            if (row > 0 && rows[row - 1][column])
                 CHECK(placeOf(row, column).getY() == placeOf(row - 1, column).getBottom());
-            if (column > 0)
+            if (column > 0 && rows[row][column - 1])
                 CHECK(placeOf(row, column).getX() == placeOf(row, column - 1).getRight());
         }
 }
 
-TEST_CASE("all 25 buttons are drawn equally large, in straight columns and rows with the same gaps between them")
+TEST_CASE("all 24 buttons are drawn equally large, in straight columns and rows with the same gaps between them")
 {
     ShelfRig rig;
     std::set<int> columns, rows;
@@ -232,19 +234,22 @@ TEST_CASE("Break ends the pattern at the cursor, and its tooltip says the whole 
     CHECK(std::holds_alternative<PatternBreak>(rig.at(0, 0)));
 }
 
-TEST_CASE("the Rotate buttons move the selected steps round, and can be pressed only with several steps selected")
+TEST_CASE("Rotate turns off when the selection shrinks to one step")
 {
     ShelfRig rig;
     rig.put(0, 0, noteWith(60));
-    for (const auto* title : {"Rotate left", "Rotate right"})
-        CHECK_FALSE(rig.canPress(title));
+    CHECK_FALSE(rig.canPress("Rotate"));
     rig.app.workspace.select(SlotRect::spanning({0, 0}, {0, 3}));
-    rig.press("Rotate left");
+    rig.press("Rotate");
+    rig.press("Step back");
     CHECK(rig.noteAt(0, 3));
     CHECK_FALSE(rig.noteAt(0, 0));
-    rig.press("Rotate right");
+    rig.press("Step forward");
     CHECK(rig.noteAt(0, 0));
     CHECK_FALSE(rig.noteAt(0, 3));
+    rig.app.workspace.tapSlot({0, 2});
+    CHECK_FALSE(rig.isLit("Rotate"));
+    CHECK_FALSE(rig.canPress("Rotate"));
 }
 
 TEST_CASE("after Rotate, Velocity is that of the note that is at the cursor now")
@@ -255,11 +260,12 @@ TEST_CASE("after Rotate, Velocity is that of the note that is at the cursor now"
     rig.put(0, 1, noteWith(62, 30));
     workspace.select(SlotRect::spanning({0, 0}, {0, 1}));
     REQUIRE(workspace.velocity() == Velocity{120});
-    rig.press("Rotate left");
+    rig.press("Rotate");
+    rig.press("Step back");
     CHECK(workspace.velocity() == Velocity{30});
     workspace.undo();
     CHECK(workspace.velocity() == Velocity{120});
-    rig.press("Rotate right");
+    rig.press("Step forward");
     CHECK(workspace.velocity() == Velocity{30});
 }
 
@@ -350,8 +356,7 @@ TEST_CASE("while a finger holds the grid, only To start, Play and Loop do anythi
 
     workspace.setDragging(true);
     std::vector<const char*> edits{"Undo",        "Redo",         "Clear",         "Clone notes to the right",
-                                   "Rotate left", "Rotate right", "Pattern break", "Stop note",
-                                   "Step back",   "Step forward"};
+                                   "Rotate",      "Pattern break", "Stop note", "Step back", "Step forward"};
     for (const auto& button : pitchButtons)
         edits.push_back(button.title);
     for (const auto* title : edits) {
@@ -440,7 +445,7 @@ struct HalfDoneRig : ShelfRig {
     std::shared_ptr<const Song> song;
 };
 const std::vector<const char*> buttonsThatWait{
-    "Undo", "Redo", "Clear", "Clone notes to the right", "Rotate left", "Rotate right", "Pattern break", "Stop note"};
+    "Undo", "Redo", "Clear", "Clone notes to the right", "Rotate", "Pattern break", "Stop note"};
 } // namespace
 
 TEST_CASE("the Clone button takes the copy onto the pointer and puts it away again, and needs a note or a stop")

@@ -85,14 +85,14 @@ TEST_CASE("the persistent footer keeps edits, selection, playback and stacked nu
         const auto button = [&rig](const char* title) { return rig.placeOfButton(title); };
         const auto number = [&rig](const char* name) { return rig.placeOfNumber(name); };
         const auto row = button("Clear");
-        for (const char* name : {"Cut", "Clone notes", "Copy", "Paste", "Select track", "Select all", "Rotate left",
-                                 "Rotate right", "Glide", "Metronome", "Half speed", "Reverse", "Options"}) {
+        for (const char* name : {"Cut", "Clone notes", "Copy", "Paste", "Select track", "Select all", "Rotate",
+                                 "Glide", "Metronome", "Half speed", "Reverse", "Options"}) {
             CAPTURE(name);
             CHECK(button(name).getCentreY() == doctest::Approx(row.getCentreY()));
         }
         CHECK(isInOrder({button("Cut"), button("Clone notes"), button("Clone notes to the right"), row,
                          button("Copy"), button("Paste"), button("Wrap"), button("Select all"), button("Select track"),
-                         button("Rotate left"), button("Rotate right"), number("Velocity"), button("Metronome"),
+                         button("Rotate"), number("Velocity"), button("Metronome"),
                          button("Half speed"), button("Reverse"), button("Options"), number("Tempo")}));
         CHECK(isSameColumn(number("Tempo"), number("Shuffle %")));
         CHECK(number("Shuffle %").getBottom() <= button("Stop note").getY());
@@ -766,9 +766,10 @@ TEST_CASE("Group beside Play still selects the columns that Loop repeats")
 
 TEST_CASE("Rotate borrows the horizontal pad until tapped again")
 {
-    for (const auto size : sizes) {
+    for (const bool patterns : {false, true}) {
+        CAPTURE(patterns);
         RowsPage rig;
-        rig.setPageSize(size);
+        rig.openTwoColumns();
         rig.put(2, 4, noteWith(60));
         rig.clickSlot({2, 4});
         auto& rotate = find(rig.page, "Rotate");
@@ -778,7 +779,10 @@ TEST_CASE("Rotate borrows the horizontal pad until tapped again")
         rig.workspace.setDragAction(DragAction::copy);
         const auto before = rig.app.editor.song();
         const auto& target = find<juce::Label>(rig.page, "Edit target");
-        const auto grid = target.getText();
+        if (patterns)
+            rig.clickAt(find<juce::Component>(rig.page, "Song"), {42, 22});
+        const juce::String grid = patterns ? "Patterns" : "Notes";
+        REQUIRE(target.getText() == grid);
         rig.clickButton("Rotate");
         REQUIRE(rotate.getToggleState());
         CHECK(rig.app.editor.song() == before);
@@ -789,11 +793,18 @@ TEST_CASE("Rotate borrows the horizontal pad until tapped again")
             CHECK(rig.workspace.dragAction() == DragAction::copy);
             CHECK(target.getText() == grid);
         }
+        const auto afterRotation = rig.app.editor.snapshot();
         rig.clickButton("Rotate");
         CHECK_FALSE(rotate.getToggleState());
+        CHECK(rig.app.editor.snapshot() == afterRotation);
+        CHECK(rig.workspace.dragAction() == DragAction::copy);
+        CHECK(target.getText() == grid);
         CHECK(rig.workspace.selection() == box);
         rig.clickButton("Step forward");
-        CHECK(rig.workspace.cursor() == SlotPosition{2, 5});
+        if (patterns)
+            CHECK(rig.workspace.selectedSlot() == OrderSlot{1, 0});
+        else
+            CHECK(rig.workspace.cursor() == SlotPosition{2, 5});
         CHECK(rig.app.editor.song() == before);
     }
 }

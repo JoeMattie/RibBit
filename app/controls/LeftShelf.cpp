@@ -56,13 +56,12 @@ LeftShelf::LeftShelf(AppContext& contextToUse, ShelfHotkeys::LetterAt letterAt)
     connectPlaying();
     clear.setSignColour(&look::Skin::ribbitRed);
     connectEdit(clear, [this] { workspace.clear(); });
-    for (auto* button : {&clone, &select})
+    for (auto* button : {&clone, &select, &rotate})
         button->setColourWhenOn(&look::Skin::ribbitRed);
     connect(clone, [this] { workspace.pressClone(); });
     connectEdit(cloneToTheRight, [this] { workspace.cloneToTheRight(); });
     connect(select, [this] { workspace.pressSelect(); });
-    connectEdit(rotateLeft, [this] { workspace.rotate(-1); });
-    connectEdit(rotateRight, [this] { workspace.rotate(1); });
+    connectEdit(rotate, [this] { rotate.setOn(!rotate.getToggleState()); });
     connectEdit(patternBreak, [this] { workspace.enterBreak(); });
     connectEdit(stopNote, [this] {
         if (workspace.side() == PatternSide::automation)
@@ -179,6 +178,11 @@ void LeftShelf::connectStepButton(ToolButton& button, int steps, Press& press)
             workspace.letGo(std::exchange(press, Press::none));
     };
     button.onClick = [this, steps, &press] {
+        if (rotate.getToggleState()) {
+            if (!workspace.isDragging())
+                workspace.rotate(steps);
+            return;
+        }
         if (targetsPatterns)
             return stepPattern(steps);
         if (!workspace.isDragging() || workspace.isSelecting())
@@ -221,12 +225,12 @@ void LeftShelf::refresh()
     refreshStopNote(showsNotes);
     stopNote.setEnabled(canEdit);
     const bool canRotate = canEdit && workspace.selection().steps > 1;
-    rotateLeft.setEnabled(canRotate);
-    rotateRight.setEnabled(canRotate);
+    rotate.setEnabled(canRotate);
+    if (!canRotate)
+        rotate.setOn(false);
     const bool canTranspose = canEdit && workspace.isNoteSelected();
     const auto neededFirst = neededToReachNotes(workspace);
-    for (auto* button : {&clear, &clone, &cloneToTheRight, &select, &patternBreak, &stopNote,
-                         &rotateLeft, &rotateRight})
+    for (auto* button : {&clear, &clone, &cloneToTheRight, &select, &patternBreak, &stopNote, &rotate})
         button->setNeededFirst(neededFirst);
     for (auto* button : {&stepBack, &stepForward}) {
         button->setEnabled(targetsPatterns || (canSelect && !workspace.isCloning()));
@@ -267,7 +271,7 @@ ShelfHotkeys::Buttons LeftShelf::buttonsInOrder()
 {
     return {&toStart,        &play,           &loop,            &undo,           &redo,
             &clear,          &clone,          &cloneToTheRight, &stepBack,       &stepForward,
-            &rotateLeft,     &rotateRight,    &select,          &patternBreak,   &stopNote,
+            &rotate,         nullptr,         &select,          &patternBreak,   &stopNote,
             pitchButtons[0], pitchButtons[1], pitchButtons[2],  pitchButtons[3], pitchButtons[4],
             pitchButtons[5], pitchButtons[6], pitchButtons[7],  pitchButtons[8], pitchButtons[9]};
 }
@@ -328,7 +332,10 @@ void LeftShelf::resized()
             continue;
         const auto edge = rowEdges.begin() + row;
         const int x = look::size::gap + column * columnStep, y = aboveFirstRow + row * rowStep;
-        auto& button = *all[static_cast<std::size_t>(index)];
+        auto* slot = all[static_cast<std::size_t>(index)];
+        if (!slot)
+            continue;
+        auto& button = *slot;
         if (button.getParentComponent() != this)
             continue;
         button.setMargins({y - edge[0], leftOfButton, edge[1] - y - buttonHeight,

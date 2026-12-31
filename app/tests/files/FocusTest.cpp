@@ -581,8 +581,8 @@ TEST_CASE("Tab and a screen reader go through the bank, persistent controls and 
                                   "Transpose down 3 semitones", "Transpose up 3 semitones", "Pattern break",
                                   "Transpose down 5 semitones", "Transpose up 5 semitones", "Auto Step",
                                   "Transpose down an octave", "Transpose up an octave", "PADS"};
-    const juce::StringArray controls{"Select all", "Select track", "Select between two slots", "Rotate left",
-                                     "Rotate right", "Dragging moves notes and patterns", "Glide", "Velocity number",
+    const juce::StringArray controls{"Select all", "Select track", "Select between two slots", "Rotate",
+                                     "Dragging moves notes and patterns", "Glide", "Velocity number",
                                      "Metronome", "Half speed", "Reverse", "Options", "Slower", "Faster", "Tempo number",
                                      "Shuffle % number", "Automation", "Mixer", "Instrument Edit", "FX Shelf"};
     const juce::StringArray edits{"Cut", "Clone notes", "Clone notes to the right", "Clear", "Copy", "Paste",
