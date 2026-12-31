@@ -14,7 +14,7 @@ constexpr int buttonHeight = 26;
 constexpr int spaceBelow = 5;
 constexpr int gapBetweenButtons = 4;
 constexpr int gapBeforeSwitch = 8;
-constexpr int switchWidth = 62;
+constexpr int switchWidth = 74;
 
 constexpr auto command = juce::ModifierKeys::commandModifier; // Cmd on a Mac and Ctrl on Windows.
 
@@ -73,12 +73,19 @@ FilesArea::FilesArea(AppContext& appContext)
     : context(appContext), desk(appContext.desk), title(std::make_unique<SongTitle>())
 {
     setTitle("Files");
-    song.setTooltip("Title, author and picture, your songs, New and Open (Esc)");
-    save.setTooltip("Saves the song (" + withCommandKey("S") + ")");
-    song.keyNow = [] { return "Esc"; };
-    save.keyNow = [] { return withCommandKey("S"); };
-    song.onClick = [this] { openSongWindow(); };
-    save.onClick = [this] { saveSong(); };
+    song.onClick = [this] {
+        if (songWindow != nullptr)
+            context.panels.closePanel();
+        else
+            openSongWindow();
+    };
+    song.keyNow = [this] { return cancel.isVisible() ? juce::String{} : juce::String{"Esc"}; };
+    cancel.setTooltip("Cancels the unfinished edit (Esc)");
+    cancel.keyNow = [] { return "Esc"; };
+    cancel.onClick = [this] {
+        context.workspace.cancelHalfDone();
+        context.workspace.putCarriedBack();
+    };
     songs.onSwitch = [this](WhichSong wanted) {
         desk.show(wanted);
         showSongs(); // At once, or a quick second press of the key would go to the same song.
@@ -87,7 +94,8 @@ FilesArea::FilesArea(AppContext& appContext)
 
     addAndMakeVisible(*title);
     addAndMakeVisible(song);
-    addAndMakeVisible(save);
+    addChildComponent(cancel);
+    refreshButtons();
     addAndMakeVisible(songs);
     desk.changes.addChangeListener(this);
     context.songChanges.addChangeListener(this);
@@ -132,6 +140,19 @@ void FilesArea::openSongWindow()
     context.panels.openWindow("Song", std::move(window));
     if (songWindow != nullptr) // Some pages in tests have no windows.
         songWindow->focusSongs();
+}
+
+void FilesArea::refreshButtons()
+{
+    const bool isOpen = songWindow != nullptr;
+    song.setButtonText(isOpen ? "Close" : "Song");
+    song.setName(song.getButtonText());
+    song.setTooltip(isOpen ? "Closes the Song window" : "Title, author and picture, your songs, New, Open and Save");
+    const bool pending = context.workspace.isHalfDone() || context.workspace.isCarrying();
+    if (cancel.isVisible() != pending) {
+        cancel.setVisible(pending);
+        resized();
+    }
 }
 
 // Beside another song in the SONG window, nobody should take it for a way to save over that one.
@@ -197,9 +218,11 @@ void FilesArea::resized()
     auto buttons = getLocalBounds().reduced(spaceBeside, spaceBelow).removeFromBottom(buttonHeight);
     songs.setBounds(buttons.removeFromRight(switchWidth));
     buttons.removeFromRight(gapBeforeSwitch);
-    song.setBounds(buttons.removeFromLeft((buttons.getWidth() - gapBetweenButtons) / 2));
-    buttons.removeFromLeft(gapBetweenButtons);
-    save.setBounds(buttons);
+    if (cancel.isVisible()) {
+        cancel.setBounds(buttons.removeFromRight((buttons.getWidth() - gapBetweenButtons) / 2));
+        buttons.removeFromRight(gapBetweenButtons);
+    }
+    song.setBounds(buttons);
 }
 
 } // namespace iconsequence

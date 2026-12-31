@@ -179,7 +179,7 @@ TEST_CASE("in every skin, the triangle and the dot can be seen on both buttons, 
     }
 }
 
-TEST_CASE("Song, Save, A and B stand beside each other, and their words have room")
+TEST_CASE("Song, A and B stand beside each other, and their words have room")
 {
     SwitchPage rig;
     const auto withText = [&rig](const juce::String& text) {
@@ -188,7 +188,7 @@ TEST_CASE("Song, Save, A and B stand beside each other, and their words have roo
         REQUIRE(found != buttons.end());
         return *found;
     };
-    const std::array row{withText("Song"), withText("Save"), &find(rig.page, "Song A"), &find(rig.page, "Song B")};
+    const std::array row{withText("Song"), &find(rig.page, "Song A"), &find(rig.page, "Song B")};
     auto right = 0;
     for (const auto* button : row) {
         CAPTURE(button->getButtonText());

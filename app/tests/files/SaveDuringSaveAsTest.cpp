@@ -50,7 +50,12 @@ TEST_CASE("Save during a Save as waits for it and goes into the new file, howeve
 {
     DuringSaveAs<test::QuickPage> rig;
     const juce::KeyPress saveKey{'s', juce::ModifierKeys::commandModifier, 0};
-    const auto clickSave = [&] { rig.click(rig.placeOf(rig.button("Save"))); };
+    const auto clickSave = [&] {
+        rig.click(rig.placeOf(rig.button("Song")));
+        auto* window = test::partOf<SongWindow>(rig.page);
+        REQUIRE(window != nullptr);
+        rig.click(rig.placeOf(test::PageRig::button(*window, "Save")));
+    };
     SUBCASE("the Save button")
     {
         clickSave();
@@ -64,13 +69,6 @@ TEST_CASE("Save during a Save as waits for it and goes into the new file, howeve
         rig.type(saveKey);
         rig.type(saveKey);
         clickSave();
-    }
-    SUBCASE("Save in the SONG window")
-    {
-        rig.click(rig.placeOf(rig.button("Song")));
-        auto* window = test::partOf<SongWindow>(rig.page);
-        REQUIRE(window != nullptr);
-        rig.click(rig.placeOf(test::PageRig::button(*window, "Save")));
     }
     CHECK(rig.keeper->allSaves.size() == 1); // Only the Save as. Nothing else is on its way.
     CHECK_FALSE(rig.windows->isOpen());

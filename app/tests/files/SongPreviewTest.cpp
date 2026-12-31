@@ -283,11 +283,10 @@ TEST_CASE("beside another song, Save is only there for unsaved changes of the op
     for (const auto* name : {"New", "Overwrite", "Save picture", "Open", "Delete", "Cancel"})
         CHECK(rig.button(name).isEnabled());
 
-    SUBCASE("without any, the shortcut and the button on the page write nothing")
+    SUBCASE("without any, the shortcut writes nothing")
     {
         const auto before = songs.bus.getLastModificationTime();
         rig.type(saveKey);
-        test::PageRig::button(rig.filesArea(), "Save").onClick();
         CHECK_FALSE(rig.waitUntil([&rig] { return rig.desk.isSaving(); }, 100));
         CHECK(songs.bus.getLastModificationTime() == before);
     }

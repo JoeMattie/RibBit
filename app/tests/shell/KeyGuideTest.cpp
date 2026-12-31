@@ -13,7 +13,7 @@ using namespace iconsequence::test;
 namespace {
 
 constexpr int onShelf = 25, inRowsOfPiano = 10;
-constexpr int elsewhere = 9; // Song, Save, A or B, Cut, Copy, Paste, All and the two Octaves.
+constexpr int elsewhere = 8; // Song, A or B, Cut, Copy, Paste, All and the two Octaves.
 
 struct GuidePage : PageWithButtons {
     /// The pointer goes there without a button. The field is directly left of Cut.
@@ -144,7 +144,6 @@ TEST_CASE("every button that has a key gets one cap, on the page and beside all 
     CHECK(rig.capOn("Clear") == "1");
     CHECK(rig.capOn("Step forward") == "5");
     CHECK(rig.capOn("Song") == "Esc");
-    CHECK(rig.capOn("Save") == withCommandKey("S"));
     CHECK(rig.capOn("Cut") == withCommandKey("X"));
     CHECK(rig.capOn("Copy") == withCommandKey("C"));
     CHECK(rig.capOn("Paste") == withCommandKey("V"));
@@ -206,10 +205,9 @@ TEST_CASE("only buttons that can be seen get a cap")
     rig.clickAt(find(rig.page, "Mixer"), {20.0f, 20.0f});
     REQUIRE(rig.isPanelOpen());
     rig.pointAtFieldInRow();
-    // The first row of the shelf, and Song, Save, A or B, and All.
-    CHECK(rig.caps().size() == 5 + 4);
+    // The transport keys and Back to start, and Song, A or B, and All.
+    CHECK(rig.caps().size() == 7 + 3);
     CHECK(rig.capOn("Play") == "F1");
-    CHECK(rig.capOn("Save") == withCommandKey("S"));
     for (const char* covered : {"Clear", "Rotate left", "Cut", "Paste"})
         CHECK(rig.capOn(covered).isEmpty());
 }
@@ -285,7 +283,6 @@ TEST_CASE("the tooltip of a button ends with its key, also for screen readers")
     CHECK(textOf("Play").endsWith(" (F1)"));
     CHECK(textOf("Clear").endsWith(" (1)"));
     CHECK(textOf("Cut") == "Cut (" + withCommandKey("X") + ")");
-    CHECK(textOf("Save").endsWith("(" + withCommandKey("S") + ")"));
     CHECK_FALSE(textOf("Glide").endsWith(")"));
 
     const auto up = find(rig.page, "Transpose up a semitone").getTooltip();

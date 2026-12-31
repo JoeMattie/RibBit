@@ -50,7 +50,7 @@ TEST_CASE("A and B each have a dot while their own song is not saved")
 
     rig.press(rig.area(), "A");
     CHECK(rig.shownTitle() == "Bus, not saved");
-    rig.press(rig.area(), "Save");
+    rig.type(juce::KeyPress{'s', test::command, 0});
     rig.settle();
     CHECK(rig.shownTitle() == "Bus");
     CHECK(rig.shown() == "[Song A] | Song B, not saved");
@@ -145,7 +145,7 @@ TEST_CASE("an ordinary Save does not make A and B grey")
     ButtonsRig rig;
     rig.edit(97);
     rig.keeper->holdsSavesBack = true;
-    rig.press(rig.area(), "Save");
+    rig.type(juce::KeyPress{'s', test::command, 0});
     rig.settle();
     REQUIRE(rig.keeper->isSaving());
     CHECK_FALSE(rig.areGrey());
