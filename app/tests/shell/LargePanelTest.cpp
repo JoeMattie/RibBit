@@ -178,7 +178,7 @@ TEST_CASE("content can put its own row in place of the title, beside the Close b
     CHECK(row.getY() == close.getY());
     CHECK(row.getRight() < close.getX());
     CHECK(row.getX() == look::size::gap);
-    CHECK(row.getWidth() == 1063);
+    CHECK(row.getWidth() == 1048);
 }
 
 TEST_CASE("a panel looks the same with and without a row, apart from the row")
@@ -247,10 +247,10 @@ TEST_CASE("content without a title can have a row over the controls, and what is
     panel.place(areas.panelTitle, areas.largePanel, {}, areas.panelRow);
     const auto onPage = [&panel](const juce::Component& part) { return part.getBounds() + panel.getPosition(); };
 
-    CHECK(onPage(inside.row) == juce::Rectangle{16, 567, 799, look::size::touchTarget});
+    CHECK(onPage(inside.row) == juce::Rectangle{16, 567, 1128, look::size::touchTarget});
     CHECK(onPage(inside).getY() == areas.largePanel.getY() + 6); // As without a row.
     CHECK(panel.covers(areas.panelRow));
-    const auto beside = areas.panelTitle.withLeft(areas.panelRow.getRight());
+    const auto beside = areas.views.withTop(areas.panelRow.getY());
     CHECK_FALSE(panel.covers(beside));
     const auto middle = beside.getCentre() - panel.getPosition();
     CHECK_FALSE(panel.hitTest(middle.x, middle.y));

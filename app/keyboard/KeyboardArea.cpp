@@ -370,6 +370,22 @@ void KeyboardArea::paint(juce::Graphics& g)
     look::drawPanel(g, getLocalBounds());
 }
 
+juce::Component& KeyboardArea::entryButtons()
+{
+    int x = 0;
+    const auto place = [&](ToolButton& button, int width) {
+        entryStrip.addAndMakeVisible(button);
+        button.setBounds(x, 0, width, look::size::touchTarget);
+        x += width + look::size::gap;
+    };
+    place(write, 90);
+    place(computerKeys, 124);
+    place(octaveDown, 72);
+    place(octaveUp, 72);
+    entryStrip.setSize(x - look::size::gap, look::size::touchTarget);
+    return entryStrip;
+}
+
 void KeyboardArea::resized()
 {
     constexpr int buttonWidth = 60;
@@ -382,9 +398,9 @@ void KeyboardArea::resized()
     if (write.getParentComponent() == this) {
         write.setBounds(top.removeFromRight(buttonWidth + gap).withTrimmedLeft(gap));
         computerKeys.setBounds(top.removeFromRight(buttonWidth + gap).withTrimmedLeft(gap));
+        octaveDown.setBounds(top.removeFromLeft(buttonWidth));
+        octaveUp.setBounds(top.removeFromRight(buttonWidth));
     }
-    octaveDown.setBounds(top.removeFromLeft(buttonWidth));
-    octaveUp.setBounds(top.removeFromRight(buttonWidth));
     if (scale.isVisible()) {
         constexpr int rootWidth = 66;
         // In the smallest window, the overview needs 4 pixels for each of its 85 keys and a few for the first dot.

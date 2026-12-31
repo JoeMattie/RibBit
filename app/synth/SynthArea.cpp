@@ -39,12 +39,10 @@ SynthArea::~SynthArea()
     context.songChanges.removeChangeListener(this);
 }
 
-void SynthArea::addEntryButtons(ToolButton& write, ToolButton& computerKeys)
+void SynthArea::addEntryButtons(juce::Component& buttons)
 {
-    writeButton = &write;
-    computerButton = &computerKeys;
-    addAndMakeVisible(write);
-    addAndMakeVisible(computerKeys);
+    entryStrip = &buttons;
+    addAndMakeVisible(buttons);
 }
 
 void SynthArea::paint(juce::Graphics& g)
@@ -57,17 +55,18 @@ void SynthArea::resized()
     auto area = getLocalBounds().withSizeKeepingCentre(getWidth() - 2 * look::size::gap, look::size::touchTarget);
     picker.setBounds(area.removeFromLeft(InstrumentPicker::width));
     area.removeFromLeft(2 * look::size::gap);
-    edit.setBounds(area.removeFromRight(writeButton ? 64 : editWidth));
-    area.removeFromRight(look::size::gap);
-    for (juce::Component* button : std::initializer_list<juce::Component*>{&reverse, &halfSpeed, &metronome}) {
-        button->setBounds(area.removeFromRight(switchWidth));
+    if (entryStrip) {
+        edit.setBounds(area.removeFromRight(layout::viewWidth).reduced(3, 0));
         area.removeFromRight(look::size::gap);
-    }
-    if (writeButton) {
-        computerButton->setBounds(area.removeFromRight(96));
+        entryStrip->setBounds(area.removeFromRight(entryStrip->getWidth()));
         area.removeFromRight(look::size::gap);
-        writeButton->setBounds(area.removeFromRight(60));
+    } else {
+        edit.setBounds(area.removeFromRight(editWidth));
         area.removeFromRight(look::size::gap);
+        for (juce::Component* button : std::initializer_list<juce::Component*>{&reverse, &halfSpeed, &metronome}) {
+            button->setBounds(area.removeFromRight(switchWidth));
+            area.removeFromRight(look::size::gap);
+        }
     }
     sound.setBounds(area);
 }

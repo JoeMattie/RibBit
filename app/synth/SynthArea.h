@@ -16,7 +16,12 @@ public:
     explicit SynthArea(AppContext&);
     ~SynthArea() override;
 
-    void addEntryButtons(ToolButton& write, ToolButton& computerKeys);
+    struct PlaybackButtons {
+        ToolButton &metronome, &halfSpeed, &reverse;
+    };
+    PlaybackButtons playbackButtons() { return {metronome, halfSpeed, reverse}; }
+
+    void addEntryButtons(juce::Component& buttons);
     void paint(juce::Graphics&) override;
     void resized() override;
 
@@ -31,8 +36,7 @@ private:
     OpenInstrument instrument;
     InstrumentPicker picker;
     SoundNameButton sound;
-    ToolButton* writeButton = nullptr;
-    ToolButton* computerButton = nullptr;
+    juce::Component* entryStrip = nullptr;
     ToolButton metronome{Icon::metronome, "Metro", "Metronome",
                          "A click on every fourth step while the song plays. Exported files never have it"};
     ToolButton halfSpeed{juce::String::fromUTF8("½"), "Speed", "Half speed",

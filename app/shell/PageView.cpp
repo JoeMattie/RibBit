@@ -117,17 +117,19 @@ private:
 class EditBar final : public juce::Component {
 public:
     EditBar(SongsArea::EditButtons patterns, LeftShelf::EditButtons notes, ControlsArea::EditButtons clipboard)
-        : slots{{{patterns.addNew, nullptr, 44}, {patterns.clone, &notes.clone, 49},
-                 {patterns.repeat, &notes.cloneToTheRight, 54}, {patterns.remove, &notes.clear, 50},
-                 {patterns.copy, &clipboard.copy, 45}, {patterns.pasteClones, &clipboard.paste, 69},
-                 {patterns.pasteRepeats, nullptr, 69}}}
+        : slots{{{patterns.addNew, &clipboard.cut, 44}, {patterns.clone, &notes.clone, 44},
+                 {patterns.repeat, &notes.cloneToTheRight, 48}, {patterns.remove, &notes.clear, 50},
+                 {patterns.copy, &clipboard.copy, 44}, {patterns.pasteClones, &clipboard.paste, 50},
+                 {patterns.pasteRepeats, &clipboard.selectAll, 47}}}
     {
         target.setTitle("Edit target");
         target.setFont(look::font::label());
         target.setJustificationType(juce::Justification::centred);
         addAndMakeVisible(target);
-        target.setBounds(0, 0, 62, 44);
-        int x = 66;
+        target.setBounds(0, 0, 60, 20);
+        addAndMakeVisible(clipboard.keys);
+        clipboard.keys.setBounds(0, 20, 59, 24);
+        int x = 59;
         for (auto& slot : slots) {
             look::setSmallWords(slot.pattern);
             addChildComponent(slot.pattern);
@@ -137,7 +139,7 @@ public:
                 addChildComponent(slot.note);
                 slot.note->setBounds(slot.pattern.getBounds());
             }
-            x += slot.width + 4;
+            x += slot.width + 3;
         }
     }
 
@@ -176,14 +178,18 @@ public:
         place(songs, bounds.songs);
         place(transport, bounds.transport);
         place(grid, bounds.grid);
-        place(shelf, bounds.shelf);
+        const auto selection = shelf.selectionButtons();
+        const auto playback = synth.playbackButtons();
         place(controls, bounds.controls);
-        place(edits, {bounds.shelf.getX() + 68, bounds.controls.getY() + 6, 470, 44});
+        controls.placeFooter({selection.select, selection.rotateLeft, selection.rotateRight,
+                              playback.metronome, playback.halfSpeed, playback.reverse},
+                             bounds.views - bounds.controls.getPosition());
+        place(shelf, bounds.shelf);
+        place(edits, bounds.edits);
         songs.addMouseListener(this, true);
         grid.addMouseListener(this, true);
         targetPatterns(false);
-        const auto entry = keyboard.entryButtons();
-        synth.addEntryButtons(entry.write, entry.computerKeys);
+        synth.addEntryButtons(keyboard.entryButtons());
         place(synth, bounds.synth);
         place(keyboard, bounds.keyboard);
         place(logo, bounds.logo);

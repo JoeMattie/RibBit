@@ -9,8 +9,8 @@ namespace {
 constexpr int topMargin = 5;
 constexpr int topHeight = songs::ColumnBox::height + 2; // All rows of the song, and the edge of their panel
 constexpr int gridHeight = grid::GridLayout::wholeHeight;
-constexpr int controlsHeight = 104; // Two rows of touch-sized buttons
-constexpr int lowerHeight = 177;    // The synth strip and the piano, or a large panel
+constexpr int controlsHeight = 104; // Persistent tools and instrument strip
+constexpr int lowerHeight = 177;    // Keyboard or a large panel
 constexpr int bottomMargin = 4;
 constexpr int gapBetweenRows = 5;
 static_assert(topMargin + topHeight + gridHeight + controlsHeight + lowerHeight + bottomMargin + 3 * gapBetweenRows ==
@@ -18,12 +18,10 @@ static_assert(topMargin + topHeight + gridHeight + controlsHeight + lowerHeight 
 static_assert(grid::GridLayout::wholeWidth + 2 * look::size::gap == pageWidth);
 
 constexpr int filesWidth = 202;
-constexpr int shelfWidth = 344;
+constexpr int shelfWidth = 210;
 constexpr int synthHeight = 48;
 constexpr int titleHeight = 58;
-constexpr int titleOverControls = 53; // As much as covers the lower row and leaves the upper one free.
-constexpr int titleWidth = 1159;
-constexpr int rowWidth = 815; // Up to Slower.
+constexpr int firstRowHeight = 51;
 } // namespace
 
 AreaBounds areaBounds()
@@ -53,12 +51,16 @@ AreaBounds areaBounds()
     areas.grid = takeRow(gridHeight);
     areas.shelf = page.removeFromLeft(shelfWidth);
     page.removeFromLeft(gap);
-    areas.controls = takeRow(controlsHeight);
-    areas.largePanel = page.withLeft(areas.shelf.getX());
-    areas.panelTitle = {areas.shelf.getX(), areas.controls.getBottom() - titleOverControls, titleWidth, titleHeight};
-    areas.panelRow = areas.panelTitle.withWidth(rowWidth);
+    areas.views = {page.getRight() - gap - viewWidth, page.getY(), viewWidth, viewHeight};
+    areas.edits = {56, page.getY() + 4, 404, look::size::touchTarget};
+    areas.controls = page.withLeft(areas.edits.getRight() + 4).withHeight(firstRowHeight);
+    page.removeFromTop(controlsHeight - synthHeight);
     areas.synth = takeRow(synthHeight);
     areas.keyboard = page;
+    areas.largePanel = page.withLeft(areas.shelf.getX());
+    areas.panelTitle = {areas.shelf.getX(), areas.largePanel.getY() - titleHeight,
+                        areas.views.getX() - areas.shelf.getX(), titleHeight};
+    areas.panelRow = areas.panelTitle;
     return areas;
 }
 

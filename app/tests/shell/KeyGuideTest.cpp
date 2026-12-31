@@ -23,8 +23,11 @@ struct GuidePage : PageWithButtons {
     {
         auto fields = all<KeysField>();
         std::erase_if(fields, [](const auto* field) { return !isInReach(*field); });
-        REQUIRE(fields.size() == 1);
-        movePointer(*fields.front(), fields.front()->getLocalBounds().toFloat().getCentre());
+        REQUIRE(fields.size() == 2);
+        for (auto* field : fields)
+            if (all<LargePanel>().front()->isParentOf(field))
+                return movePointer(*field, field->getLocalBounds().toFloat().getCentre());
+        FAIL("No key guide in the Mixer");
     }
     void pointAtButton(const char* name)
     {
@@ -205,16 +208,18 @@ TEST_CASE("only buttons that can be seen get a cap")
     rig.clickAt(find(rig.page, "Mixer"), {20.0f, 20.0f});
     REQUIRE(rig.isPanelOpen());
     rig.pointAtFieldInRow();
-    // Transport and Back to start, Song and X or Y, and the five shared note edits.
-    CHECK(rig.caps().size() == 7 + 2 + 5);
+    // Transport and Back to start, Song and X or Y, five edits, Cut, All, two rotates and Select.
+    CHECK(rig.caps().size() == 7 + 2 + 5 + 5);
     CHECK(rig.capOn("Clear") == "1");
     CHECK(rig.capOn("Paste") == withCommandKey("V"));
     CHECK(rig.capOn("Play") == "F1");
-    for (const char* covered : {"Rotate left", "Cut", "Select all"})
+    for (const char* visible : {"Rotate left", "Cut", "Select all"})
+        CHECK(rig.capOn(visible).isNotEmpty());
+    for (const char* covered : {"Stop note", "Pattern break", "Transpose up a semitone"})
         CHECK(rig.capOn(covered).isEmpty());
 }
 
-TEST_CASE("the row of the open mixer has the field too, because it lies over the one beside Cut")
+TEST_CASE("the row of the open mixer keeps its own field below the one beside Cut")
 {
     GuidePage rig;
     rig.button("Mixer").onClick();
@@ -258,7 +263,7 @@ TEST_CASE("Tab does not stop at the field, and screen readers find neither it no
 {
     GuidePage rig;
     rig.pointAtField();
-    auto& controls = *rig.all<ControlsArea>().front();
+    auto& controls = *find(rig.page, "Cut").getParentComponent();
     const auto field = controls.getLocalPoint(&find(rig.page, "Cut"), GuidePage::besideCut);
     for (const auto* part : juce::KeyboardFocusTraverser{}.getAllComponents(&controls))
         CHECK_FALSE(controls.getLocalArea(part, part->getLocalBounds()).toFloat().contains(field));

@@ -31,10 +31,7 @@ public:
         AppContext&, std::function<char32_t(char place)> letterAt = [](char place) { return systemLetterAt(place); });
     ~KeyboardArea() override;
 
-    struct EntryButtons {
-        ToolButton &write, &computerKeys;
-    };
-    EntryButtons entryButtons() { return {write, computerKeys}; }
+    juce::Component& entryButtons();
 
     /// For tests, which have no real keys.
     WindowKeys& windowKeys() { return keys; }
@@ -93,6 +90,7 @@ private:
     TwoRowLayout twoRowLayout;
     Piano piano{pianoLayout};
     KeyRange range{pianoLayout};
+    juce::Component entryStrip;
     ToolButton octaveDown{Icon::stepBack, "Octave", "Octave down", "Shows lower keys"};
     ToolButton octaveUp{Icon::stepForward, "Octave", "Octave up", "Shows higher keys"};
     ChoiceButton root;

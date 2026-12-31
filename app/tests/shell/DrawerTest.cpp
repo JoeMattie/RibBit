@@ -504,7 +504,7 @@ TEST_CASE("Escape closes the drawer first and the panel behind it next")
     CHECK(partOf<LargePanel>(rig.page) == nullptr);
 }
 
-TEST_CASE("when a panel covers Options, a click there closes the drawer and does not reach the panel")
+TEST_CASE("Options stays available above a panel and closes the drawer without closing the panel")
 {
     PageRig rig;
     SUBCASE("the Synth page")
@@ -516,10 +516,10 @@ TEST_CASE("when a panel covers Options, a click there closes the drawer and does
         rig.pressText("Mixer");
     }
     const auto place = rig.onPage(rig.options()).getCentre();
-    REQUIRE(partOf<LargePanel>(rig.page)->isParentOf(rig.page.getComponentAt(place)));
+    REQUIRE(rig.page.getComponentAt(place) == &rig.options());
     rig.options().onClick(); // As a screen reader does.
     REQUIRE(rig.isDrawerOpen());
-    CHECK(rig.page.getComponentAt(place) == partOf<Drawer>(rig.page));
+    CHECK(rig.page.getComponentAt(place) == &rig.options());
     rig.clickAt(rig.page, place.toFloat());
     CHECK_FALSE(rig.isDrawerOpen());
     CHECK(partOf<LargePanel>(rig.page) != nullptr);
@@ -602,7 +602,7 @@ TEST_CASE("Undo and Redo work beside every panel, and leave it open")
     }
 }
 
-TEST_CASE("the two rows of controls stay on the page and in their places, and the mixer leaves the tempo in reach")
+TEST_CASE("the persistent control row stays in reach beside every panel")
 {
     PageRig rig;
     auto& controls = *partOf<ControlsArea>(rig.page);
@@ -616,7 +616,6 @@ TEST_CASE("the two rows of controls stay on the page and in their places, and th
             found.push_back(rig.onPage(*part));
         return found;
     };
-    const auto upperRow = find(rig.page, "Glide").getY(), besideRow = find(rig.page, "Slower").getX();
 
     for (const juce::Point size :
          {juce::Point{960, 600}, {960, 1600}, {1000, 900}, {1280, 800}, {1920, 1200}, {2560, 1080}, {3440, 700}}) {
@@ -637,9 +636,7 @@ TEST_CASE("the two rows of controls stay on the page and in their places, and th
             CHECK(places() == before);
             for (auto* part : parts) {
                 INFO(part->getTitle(), part->getName());
-                const auto isSpeed = part->getX() >= besideRow;
-                const auto staysInReach = part->getY() == upperRow || (juce::String{panel} == "Mixer" && isSpeed);
-                CHECK(rig.pointsInReach(*part) == (staysInReach ? rig.allPoints : 0));
+                CHECK(rig.pointsInReach(*part) == rig.allPoints);
             }
             rig.type(escape);
             REQUIRE(partOf<LargePanel>(rig.page) == nullptr);
@@ -653,7 +650,7 @@ TEST_CASE("only the first row of the left shelf stays in reach beside a panel")
     auto& shelf = *partOf<LeftShelf>(rig.page);
     std::vector<juce::Button*> buttons; // The list of what an automation note changes is no part of the rows.
     for (auto* child : shelf.getChildren())
-        if (auto* button = dynamic_cast<juce::Button*>(child))
+        if (auto* button = dynamic_cast<juce::Button*>(child); button && button->isVisible())
             buttons.push_back(button);
     std::set<int> rows; // Where they begin.
     for (const auto* button : buttons)

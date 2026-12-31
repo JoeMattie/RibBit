@@ -44,6 +44,17 @@ void MixerButton::paintButton(juce::Graphics& g, bool isHovered, bool isPressed)
         g.setColour(look::colour::mixerGreen);
         g.drawRoundedRectangle(getLocalBounds().toFloat().reduced(edge / 2), look::size::corner, edge);
     }
+    if (getHeight() <= look::size::touchTarget) {
+        {
+            juce::Graphics::ScopedSaveState save(g);
+            g.addTransform(juce::AffineTransform::scale(0.55f, 0.4f).translated(static_cast<float>(getWidth()) * 0.225f, 0.0f));
+            paintFaders(g);
+        }
+        g.setColour(getToggleState() ? look::colour::textOnActive : look::colour::mixerWord);
+        g.setFont(look::font::label());
+        g.drawText(getButtonText(), getLocalBounds().removeFromBottom(18), juce::Justification::centred);
+        return;
+    }
     paintFaders(g);
 
     constexpr int wordHeight = 28;
