@@ -395,3 +395,23 @@ TEST_CASE("MIDI knob lets Undo interrupt a long move and waits again after recon
     rig.send(65);
     CHECK(rig.pan() == doctest::Approx(valueAt(controlInfo(Control::pan), 65.0 / 127)));
 }
+
+TEST_CASE("MIDI knob moves Width through its stops when the keyboard skips positions")
+{
+    KnobPage rig;
+    rig.click(rig.placeOf(rig.button("Edit")));
+    rig.click(rig.placeOf(rig.button("Knobs")));
+    rig.click(rig.placeOf(find<ControlTile>(rig.page, "Sound Width")));
+    for (int value : {0, 25, 50})
+        rig.send(value);
+    rig.click(rig.placeOf(rig.button("Done")));
+    rig.send(127);
+    rig.send(25);
+    const auto width = [&] {
+        return std::get<double>(rig.app.editor.song().instruments.front().controls.at("width"));
+    };
+    const auto wanted = valueAt(controlInfo(Control::width), 25.0 / 127);
+    CHECK(width() > wanted);
+    letTimeGoBy(250);
+    CHECK(width() == wanted);
+}
