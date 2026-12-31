@@ -87,6 +87,13 @@ MixerBoard::MixerBoard()
     look::setSmallWords(wayBack);
     wayBack.onClick = [this] { onWayBack(); };
     addChildComponent(wayBack);
+    sends.setTitle("SENDS");
+    sends.setTooltip("Switch between channel sends and the last pedal display.");
+    sends.setMouseClickGrabsKeyboardFocus(false);
+    sends.setToggleState(true, juce::dontSendNotification);
+    look::setSmallWords(sends);
+    sends.onClick = [this] { onToggleSends(); };
+    addAndMakeVisible(sends);
 }
 
 void MixerBoard::addColumn(Rack rack)
@@ -168,6 +175,7 @@ void MixerBoard::showPicture(juce::Component& pictureToShow, int place)
     placeOfPicture = place;
     addAndMakeVisible(picture);
     wayBack.setVisible(true);
+    sends.setToggleState(false, juce::dontSendNotification);
     for (auto* track : tracks)
         track->showOnlySendTo(place);
     for (auto* group : groups)
@@ -182,6 +190,7 @@ void MixerBoard::showAllSends()
 {
     removeChildComponent(std::exchange(picture, nullptr));
     wayBack.setVisible(false);
+    sends.setToggleState(true, juce::dontSendNotification);
     for (auto* track : tracks)
         track->showOnlySendTo({});
     for (auto* group : groups)
@@ -313,7 +322,7 @@ void MixerBoard::paint(juce::Graphics& g)
     if (const auto heading = headingOf(Rack::tracks); g.clipRegionIntersects(heading)) {
         g.setColour(look::colour::text);
         g.setFont(look::font::heading());
-        g.drawText(nameOf(Rack::tracks), heading, juce::Justification::centred, false);
+        g.drawText("FX SENDS", heading, juce::Justification::centred, false);
     }
     if (const auto name = nameBesidePicture(); !name.isEmpty() && g.clipRegionIntersects(name)) {
         g.setFont(look::font::label().boldened());
@@ -412,6 +421,8 @@ void MixerBoard::resized()
     if (picture != nullptr)
         picture->setBounds(getLocalBounds().withHeight(TrackStrip::aboveOnlySend - spaceUnderPicture));
     besideSends.setBounds(TrackStrip::areaOfSends(columnBesideSends).translated(0, lineOfOutline));
+    sends.setBounds(VolumeControl::besideStrip, besideSends.getBottom() + 8,
+                    columnBesideSends - 2 * VolumeControl::besideStrip, look::size::touchTarget);
     auto area = getLocalBounds().withTrimmedLeft(columnBesideSends + betweenOutlines).withTrimmedTop(lineOfOutline);
     area.removeFromBottom(lineOfOutline);
     for (int track = 0; track < tracks.size(); ++track) {

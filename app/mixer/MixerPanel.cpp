@@ -133,12 +133,19 @@ MixerPanel::MixerPanel(AppContext& contextToUse, mixer::ShelfPositions& position
     showRack(positions[shownSong].chosenRack);
     shelf.onSlide = [this] { onShelf(shelf.rack()).position = shelf.position(); };
     shelf.onTouch = [this](size_t place) { touch(static_cast<int>(place)); };
-    racks.onChoose = board.onChooseRack = [this](Rack rack) {
+    racks.onChoose = [this](Rack rack) {
         context.panels.showEffectShelf();
         showPresets(false);
         showRack(rack);
     };
+    board.onChooseRack = [this](Rack rack) {
+        if (rack == Rack::tracks)
+            showSends();
+        racks.onChoose(rack);
+    };
     board.onShowEffect = [this](int place) {
+        if (rackOf(place) == Rack::tracks)
+            showSends();
         context.panels.showEffectShelf();
         auto& card = *cards[place];
         const bool isThere = shelf.isWhole(card) && mixer::kindOf(effectIn(context.editor.song(), place)) != nullptr;
@@ -147,7 +154,16 @@ MixerPanel::MixerPanel(AppContext& contextToUse, mixer::ShelfPositions& position
         if (isThere) // Or nothing would tell that the click has arrived.
             card.lightUp();
     };
-    board.onWayBack = [this] { popDisplay(); };
+    board.onWayBack = [this] { showSends(); };
+    board.onToggleSends = [this] {
+        auto& saved = positions[shownSong];
+        if (open)
+            showSends();
+        else if (!saved.displays.empty()) {
+            saved.showingSends = false;
+            restoreDisplay();
+        }
+    };
     for (const auto rack : allRacks) {
         auto& places = board.placesOf(rack);
         places.beforePutIn = [this] { showSong(); }; // The news of a change may still be on its way.
@@ -565,10 +581,16 @@ void MixerPanel::openOrClose(int place)
     openLargeView(place);
 }
 
+void MixerPanel::showSends()
+{
+    positions[shownSong].showingSends = true;
+    closeLargeView();
+}
+
 void MixerPanel::restoreDisplay()
 {
     auto& saved = positions[shownSong];
-    if (saved.displays.empty())
+    if (saved.showingSends || saved.displays.empty())
         return;
     const auto place = std::ranges::find(saved.effects, saved.displays.back().effect);
     openLargeView(static_cast<int>(place - saved.effects.begin()), false);
@@ -578,7 +600,9 @@ bool MixerPanel::popDisplay()
 {
     if (!closeLargeView())
         return false;
-    positions[shownSong].displays.pop_back();
+    auto& saved = positions[shownSong];
+    saved.showingSends = saved.displays.back().returnToSends;
+    saved.displays.pop_back();
     restoreDisplay();
     return true;
 }
@@ -606,7 +630,8 @@ void MixerPanel::openLargeView(int place, bool selectPedal)
         auto& saved = positions[shownSong];
         const auto id = saved.effects.at(static_cast<size_t>(place));
         std::erase_if(saved.displays, [id](const auto& display) { return display.effect == id; });
-        saved.displays.push_back({id, effectIn(context.editor.song(), place).index()});
+        saved.displays.push_back({id, effectIn(context.editor.song(), place).index(), saved.showingSends});
+        saved.showingSends = false;
         touch(place);
     }
     view->open(place);
