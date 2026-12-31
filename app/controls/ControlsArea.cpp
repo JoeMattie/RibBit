@@ -34,8 +34,7 @@ ControlsArea::ControlsArea(AppContext& contextToUse)
     : context(contextToUse),
       workspace(contextToUse.workspace),
       arm(contextToUse.workspace),
-      mixer(contextToUse),
-      keysField(contextToUse.panels)
+      mixer(contextToUse)
 {
     setTitle("Controls");
     setFocusContainerType(FocusContainerType::focusContainer);
@@ -45,7 +44,6 @@ ControlsArea::ControlsArea(AppContext& contextToUse)
     connectNoteTools();
     connectOptions();
     addAndMakeVisible(mixer);
-    addAndMakeVisible(keysField);
 
     workspace.addListener(this);
     context.songChanges.addChangeListener(this);
@@ -128,7 +126,6 @@ void ControlsArea::connectNoteTools()
     connectEdit(copy, [this] { workspace.copy(); });
     connectEdit(paste, [this] { workspace.paste(); });
     wrap.onClick = unlessDragging(workspace, [this] { workspace.togglePasteWrap(); });
-    connectEdit(selectTrack, [this] { workspace.selectTrack(); });
     connectEdit(selectAll, [this] { workspace.selectAll(); });
     for (const auto& [button, letter] : {std::pair{&cut, "X"}, {&copy, "C"}, {&paste, "V"}, {&selectAll, "A"}})
         button->keyNow = [key = withCommandKey(letter)] { return key; };
@@ -152,7 +149,7 @@ void ControlsArea::setPatternTarget(bool patterns)
 {
     patternTarget = patterns;
     velocity.setVisible(!patterns && workspace.side() == PatternSide::notes);
-    for (auto* button : {&cut, &selectTrack, &selectAll})
+    for (auto* button : {&cut, &selectAll})
         button->setVisible(!patterns);
     refreshClipboardVisibility();
 }
@@ -190,14 +187,14 @@ void ControlsArea::refresh()
 
     const auto neededFirst = neededToReachNotes(workspace);
     velocity.setNeededFirst(neededFirst);
-    for (auto* button : {&glide, &cut, &copy, &paste, &wrap, &selectTrack, &selectAll})
+    for (auto* button : {&glide, &cut, &copy, &paste, &wrap, &selectAll})
         button->setNeededFirst(neededFirst);
 
     refreshClipboardVisibility();
     paste.setEnabled(canEdit && workspace.canPaste());
     wrap.setOn(workspace.wrapsPaste());
     wrap.setEnabled(canEdit);
-    for (auto* button : {&cut, &copy, &selectTrack, &selectAll})
+    for (auto* button : {&cut, &copy, &selectAll})
         button->setEnabled(canSelect);
 }
 
@@ -247,7 +244,6 @@ void ControlsArea::placeFooter(FooterButtons buttons, juce::Rectangle<int> views
     };
     selectAll.setMargins({});
     place(selectAll, 38);
-    place(selectTrack, 40);
     place(buttons.select, 40);
     place(buttons.rotateLeft, 40);
     place(buttons.rotateRight, 40);
@@ -272,7 +268,7 @@ void ControlsArea::placeFooter(FooterButtons buttons, juce::Rectangle<int> views
     // With stacked controls, JUCE's top-to-bottom order jumps to Tempo before Select.
     int order = 1;
     for (auto* part : std::initializer_list<juce::Component*>{
-             &selectAll, &selectTrack, &buttons.select, &buttons.rotateLeft, &buttons.rotateRight, &dragAction, &glide,
+             &selectAll, &buttons.select, &buttons.rotateLeft, &buttons.rotateRight, &dragAction, &glide,
              &velocity, &arm, &buttons.metronome, &buttons.halfSpeed, &buttons.reverse, &options,
              &slower, &faster, &tempo, &shuffle})
         part->setExplicitFocusOrder(order++);
@@ -292,18 +288,16 @@ void ControlsArea::resized()
 
     constexpr int numbers = 281, block = 468, lastNumbers = 624; // Where these begin in both rows.
     constexpr int selection = 72; // The drag switch ends above the right edge of Options.
-    placeRow(top, {{selection, {{&selectTrack, tool}, {&selectAll, tool}}}});
+    placeRow(top, {{selection, {{&selectAll, tool}}}});
     placeRow(top, {{selection + 2 * (tool + 4), {{&dragAction, 77}}},
                    {numbers, {{&velocity, number}}},
                    {block, {{&glide, inBlock}, {&automation, inBlock}}}});
-    placeRow(bottom, {{KeysField::width + tool + 4, {{&copy, tool}, {&paste, tool}}}});
-    placeRow(bottom, {{KeysField::width, {{&cut, tool}}},
-                      {KeysField::width + 3 * (tool + 4), {{&options, button}}},
+    placeRow(bottom, {{look::size::gap, {{&cut, tool}, {&copy, tool}, {&paste, tool}}},
+                      {dragAction.getRight() - button, {{&options, button}}},
                       {numbers, {{&shuffle, number}}},
                       {block, {{&slower, inBlock}, {&faster, inBlock}}},
                       {lastNumbers, {{&tempo, number}}}});
     arm.setBounds(velocity.getBounds());
-    keysField.setBounds(bottom.withX(0).withWidth(KeysField::width));
 }
 
 } // namespace iconsequence

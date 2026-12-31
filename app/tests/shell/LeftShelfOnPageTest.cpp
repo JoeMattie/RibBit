@@ -137,7 +137,7 @@ TEST_CASE("while the mixer covers the notes, grid edit buttons and shortcuts sta
     rig.workspace.copy();
     rig.deliverChanges();
     const auto noteButtons = {"Clear", "Clone notes", "Clone notes to the right", "Step back", "Step forward",
-                              "Cut",   "Copy",        "Paste",                    "Select track", "Select all",
+                              "Cut",   "Copy",        "Paste",                    "Select all",
                               "Glide"};
     const auto checkThatTheyAreOn = [&](bool areOn) {
         for (const char* title : noteButtons) {

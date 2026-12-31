@@ -89,7 +89,7 @@ TEST_CASE("a key does nothing while a panel covers its button")
     auto& clear = find(rig.page, "Clear");
     REQUIRE(clear.isEnabled());
     REQUIRE(rig.page.getComponentAt(rig.page.getLocalArea(&clear, clear.getLocalBounds()).getCentre()) == &clear);
-    REQUIRE(find<juce::Label>(rig.page, "Edit target").getText() == "Notes");
+    REQUIRE(find<juce::Component>(rig.page, "Edit target").getDescription() == "Notes");
     const auto before = rig.app.editor.song();
     auto expected = rig.workspace.shownSlots();
     REQUIRE(rig.noteAt(rig.start.track, rig.start.step));
@@ -219,7 +219,7 @@ TEST_CASE("the Clear shortcut leaves the song alone when Patterns owns the edit 
         CAPTURE(key);
         HotkeyPage rig;
         rig.clickAt(find<juce::Component>(rig.page, "Song"), {42.0f, 22.0f});
-        REQUIRE(find<juce::Label>(rig.page, "Edit target").getText() == "Patterns");
+        REQUIRE(find<juce::Component>(rig.page, "Edit target").getDescription() == "Patterns");
         REQUIRE_FALSE(find(rig.page, "Clear").isShowing());
         REQUIRE(rig.workspace.isNoteSelected());
         REQUIRE(rig.noteAt(rig.start.track, rig.start.step));
@@ -227,6 +227,6 @@ TEST_CASE("the Clear shortcut leaves the song alone when Patterns owns the edit 
         rig.typeAt(key);
         CHECK(rig.app.editor.song() == before);
         CHECK_FALSE(rig.workspace.isHalfDone());
-        CHECK(find<juce::Label>(rig.page, "Edit target").getText() == "Patterns");
+        CHECK(find<juce::Component>(rig.page, "Edit target").getDescription() == "Patterns");
     }
 }

@@ -79,7 +79,7 @@ TEST_CASE("the controls stand in two rows, in their order, with room between the
             end = place.getRight();
         }
     };
-    checkRow({"Select track", "Select all", "Dragging moves notes and patterns", "Velocity", "Glide",
+    checkRow({"Select all", "Dragging moves notes and patterns", "Velocity", "Glide",
               "Automation", "Mixer"});
     checkRow({"Cut", "Copy", "Paste", "Options", "Shuffle %", "Slower", "Faster", "Tempo", "Mixer"});
     CHECK(placeOf("Cut").getY() >= placeOf("Glide").getBottom());
@@ -88,7 +88,7 @@ TEST_CASE("the controls stand in two rows, in their order, with room between the
         return placeOf(left).withLeft(placeOf(left).getRight()).withRight(placeOf(right).getX());
     };
 
-    CHECK(placeOf("Cut").getX() == KeysField::width);
+    CHECK(placeOf("Cut").getX() == look::size::gap);
 
     CHECK(placeOf("Dragging moves notes and patterns").getRight() == placeOf("Options").getRight());
     CHECK(between("Options", "Shuffle %").getWidth() >= look::size::gap);
@@ -207,8 +207,6 @@ TEST_CASE("the selection and clipboard buttons do their jobs")
     ControlsRig rig;
     rig.put(0, 0, noteWith(60));
     CHECK_FALSE(rig.canPress("Paste"));
-    rig.press("Select track");
-    CHECK(rig.app.workspace.selection() == SlotRect::wholeTrack(0));
     rig.press("Copy");
     CHECK(rig.noteAt(0, 0));
     CHECK(rig.canPress("Paste"));
@@ -248,7 +246,7 @@ TEST_CASE("while a finger holds the grid, buttons that edit or select do nothing
     const SlotRect selected = workspace.selection();
 
     workspace.setDragging(true);
-    for (const auto* title : {"Glide", "Cut", "Copy", "Paste", "Select track", "Select all"}) {
+    for (const auto* title : {"Glide", "Cut", "Copy", "Paste", "Select all"}) {
         INFO(title);
         rig.press(title);
         CHECK(rig.song() == before);
@@ -276,7 +274,7 @@ TEST_CASE("while Clone or Select waits, the controls that edit or select are gre
         rig.deliverChanges();
         const Song before = rig.song();
         const std::vector<const char*> edits{"Glide", "Automation",   "Cut",       "Copy",
-                                             "Paste", "Select track", "Select all"};
+                                             "Paste", "Select all"};
         const auto checkCanPress = [&](bool canPress) {
             for (const auto* title : edits) {
                 CAPTURE(title);

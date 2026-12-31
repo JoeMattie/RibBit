@@ -30,7 +30,6 @@ enum class Icon {
     paste,
     rotateLeft,
     rotateRight,
-    selectTrack,
     selectAll,
     dragMoves,
     dragCopies,

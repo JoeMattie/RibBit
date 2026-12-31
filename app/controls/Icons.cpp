@@ -68,10 +68,6 @@ Drawing drawingOf(Icon icon)
     case Icon::rotateRight:
         return {.lines = "M4 8 H19 M15 4 L19 8 L15 12",
                 .solid = "M2 15 H7 V20 H2 Z M9 15 H14 V20 H9 Z M16 15 H21 V20 H16 Z"};
-    case Icon::selectTrack:
-        return {.lines = "M2 8 H22 V16 H2 Z",
-                .solid = "M4 3 H7 V5 H4 Z M10 3 H14 V5 H10 Z M17 3 H20 V5 H17 Z "
-                         "M4 19 H7 V21 H4 Z M10 19 H14 V21 H10 Z M17 19 H20 V21 H17 Z"};
     case Icon::selectAll:
         return {.lines = "M3 3 H21 V21 H3 Z",
                 .solid = "M7 7 H10 V10 H7 Z M14 7 H17 V10 H14 Z M7 14 H10 V17 H7 Z M14 14 H17 V17 H14 Z"};

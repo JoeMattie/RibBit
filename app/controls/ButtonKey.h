@@ -2,7 +2,7 @@
 
 namespace iconsequence {
 
-/// For a button that a key of the computer presses too. The guide beside Cut finds all of them on the page.
+/// For a button that a key of the computer presses too. The shortcut guide finds all of them on the page.
 class HasKey {
 public:
     virtual ~HasKey() = default;

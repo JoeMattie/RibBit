@@ -581,7 +581,7 @@ TEST_CASE("Tab and a screen reader go through the bank, persistent controls and 
                                   "Transpose down 3 semitones", "Transpose up 3 semitones", "Pattern break",
                                   "Transpose down 5 semitones", "Transpose up 5 semitones", "Auto Step",
                                   "Transpose down an octave", "Transpose up an octave", "PADS"};
-    const juce::StringArray controls{"Select all", "Select track", "Select between two slots", "Rotate left",
+    const juce::StringArray controls{"Select all", "Select between two slots", "Rotate left",
                                      "Rotate right", "Dragging moves notes and patterns", "Glide", "Velocity number",
                                      "Metronome", "Half speed", "Reverse", "Options", "Slower", "Faster", "Tempo number",
                                      "Shuffle % number", "Automation", "Mixer", "Instrument Edit", "FX Shelf"};
@@ -601,6 +601,10 @@ TEST_CASE("Tab and a screen reader go through the bank, persistent controls and 
 
     juce::StringArray heard, expected;
     auto* editBar = test::find<juce::Button>(rig.page, "Clear").getParentComponent();
+    const auto handler = editBar->createAccessibilityHandler();
+    REQUIRE(handler != nullptr);
+    CHECK(handler->getTitle() == "Edit target");
+    CHECK(handler->getDescription() == "Notes");
     for (juce::Component* area :
          std::initializer_list<juce::Component*>{partOf<LeftShelf>(rig.page), partOf<ControlsArea>(rig.page),
                                                 test::find(rig.page, "Mixer").getParentComponent(), editBar})
@@ -608,8 +612,6 @@ TEST_CASE("Tab and a screen reader go through the bank, persistent controls and 
             if (part->isAccessible() && part->getTitle().isNotEmpty())
                 heard.add(part->getTitle());
     for (const auto& next : order) {
-        if (next == edits[0])
-            expected.add("Edit target"); // The label is read before the buttons but has no Tab stop.
         if (numbers.contains(next)) // Tab leaves out the slider beside it.
             expected.add(next.upToLastOccurrenceOf(" number", false, false));
         expected.add(next);

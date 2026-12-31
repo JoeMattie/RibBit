@@ -16,14 +16,14 @@ constexpr int onShelf = 23, inRowsOfPiano = 8;
 constexpr int elsewhere = 7; // Song, X or Y, Cut, Copy, All and the two Octaves.
 
 struct GuidePage : PageWithButtons {
-    /// The pointer goes there without a button. The field is directly left of Cut.
-    void pointAtField() { movePointer(find(page, "Cut"), besideCut); }
+    juce::Component& logo() { return find<juce::Component>(page, "RibBit"); }
+    void pointAtLogo() { movePointer(logo(), logo().getLocalBounds().toFloat().getCentre()); }
     /// The one in the row of the open mixer.
     void pointAtFieldInRow()
     {
         auto fields = all<KeysField>();
         std::erase_if(fields, [](const auto* field) { return !isInReach(*field); });
-        REQUIRE(fields.size() == 2);
+        REQUIRE(fields.size() == 1);
         for (auto* field : fields)
             if (all<LargePanel>().front()->isParentOf(field))
                 return movePointer(*field, field->getLocalBounds().toFloat().getCentre());
@@ -70,8 +70,6 @@ struct GuidePage : PageWithButtons {
                 return cap.key;
         return {};
     }
-
-    static constexpr juce::Point<float> besideCut{-14.0f, 22.0f};
 };
 
 } // namespace
@@ -80,13 +78,13 @@ TEST_CASE("hovering over the RibBit logo shows shortcuts and points to Help with
 {
     GuidePage rig;
     auto& logo = find<juce::Component>(rig.page, "RibBit");
-    auto& target = find<juce::Label>(rig.page, "Edit target");
+    auto& target = find<juce::Component>(rig.page, "Edit target");
     for (const int width : {960, 1280}) {
         CAPTURE(width);
         rig.page.setSize(width, width * 5 / 8);
         rig.window.setSize(width, width * 5 / 8);
         rig.clickAt(find<juce::Component>(rig.page, "Song"), {42.0f, 22.0f});
-        REQUIRE(target.getText() == "Patterns");
+        REQUIRE(target.getDescription() == "Patterns");
         auto* focus = juce::Component::getCurrentlyFocusedComponent();
         rig.movePointer(logo, logo.getLocalBounds().toFloat().getCentre());
         REQUIRE(rig.isGuideShown());
@@ -95,60 +93,47 @@ TEST_CASE("hovering over the RibBit logo shows shortcuts and points to Help with
         REQUIRE(tip != nullptr);
         CHECK(tip->getTooltip().contains("Options"));
         CHECK(tip->getTooltip().contains("Help"));
-        CHECK(target.getText() == "Patterns");
+        CHECK(target.getDescription() == "Patterns");
         CHECK(juce::Component::getCurrentlyFocusedComponent() == focus);
         rig.pointAtNotes();
         CHECK_FALSE(rig.isGuideShown());
     }
 }
 
-TEST_CASE("the keys show only while the pointer is on the field beside Cut")
+TEST_CASE("the keys show only while the pointer is on the logo")
 {
     GuidePage rig;
     CHECK_FALSE(rig.isGuideShown());
     for (int times = 0; times < 2; ++times) {
-        rig.pointAtField();
+        rig.pointAtLogo();
         CHECK(rig.isGuideShown());
         rig.pointAtNotes();
         CHECK_FALSE(rig.isGuideShown());
     }
 }
 
-TEST_CASE("the whole free width beside Cut counts, and Cut itself does not")
+TEST_CASE("a click on the logo does not keep the keys there")
 {
     GuidePage rig;
-    auto& cut = find(rig.page, "Cut");
-    for (const float x : {-28.0f, -1.0f}) {
-        CAPTURE(x);
-        rig.movePointer(cut, {x, 22.0f});
-        CHECK(rig.isGuideShown());
-    }
-    rig.movePointer(cut, {1.0f, 22.0f});
-    CHECK_FALSE(rig.isGuideShown());
-}
-
-TEST_CASE("a click on the field does not keep the keys there")
-{
-    GuidePage rig;
-    rig.clickAt(find(rig.page, "Cut"), GuidePage::besideCut);
+    rig.clickAt(rig.logo(), rig.logo().getLocalBounds().toFloat().getCentre());
     CHECK(rig.isGuideShown());
     rig.pointAtNotes();
     CHECK_FALSE(rig.isGuideShown());
     CHECK(rig.app.editor.song() == rig.song);
 }
 
-TEST_CASE("a finger that is held on the field shows the keys until it goes up, and the mouse can click meanwhile")
+TEST_CASE("a finger that is held on the logo shows the keys until it goes up, and the mouse can click meanwhile")
 {
     GuidePage rig;
-    auto& cut = find(rig.page, "Cut");
-    rig.window.pressAt(cut, GuidePage::besideCut, rig.time += 1000, PageWithButtons::pen);
+    const auto centre = rig.logo().getLocalBounds().toFloat().getCentre();
+    rig.window.pressAt(rig.logo(), centre, rig.time += 1000, PageWithButtons::pen);
     deliverMessages();
     REQUIRE(rig.isGuideShown());
     rig.clickSlot({6, 12});
     CHECK(rig.workspace.cursor() == SlotPosition{6, 12});
     CHECK(rig.isGuideShown());
     // A finger is nowhere once it is up.
-    rig.window.releaseAt(cut, GuidePage::besideCut, rig.time += 1000, PageWithButtons::pen);
+    rig.window.releaseAt(rig.logo(), centre, rig.time += 1000, PageWithButtons::pen);
     rig.window.releaseAt(rig.page, {-1000.0f, -1000.0f}, rig.time += 10, PageWithButtons::pen);
     deliverMessages();
     CHECK_FALSE(rig.isGuideShown());
@@ -157,7 +142,7 @@ TEST_CASE("a finger that is held on the field shows the keys until it goes up, a
 TEST_CASE("every button that has a key gets one cap, on the page and beside all others")
 {
     GuidePage rig;
-    rig.pointAtField();
+    rig.pointAtLogo();
     const auto caps = rig.caps();
     CHECK(caps.size() == onShelf + elsewhere);
     const juce::Rectangle<int> page{layout::pageWidth, layout::pageHeight};
@@ -177,7 +162,6 @@ TEST_CASE("every button that has a key gets one cap, on the page and beside all 
     CHECK(rig.capOn("Copy") == withCommandKey("C"));
     CHECK(rig.capOn("Paste").isEmpty());
     CHECK(rig.capOn("Select all") == withCommandKey("A"));
-    CHECK(rig.capOn("Select track").isEmpty());
     CHECK(rig.capOn("Glide").isEmpty());
 }
 
@@ -186,7 +170,7 @@ TEST_CASE("of X and Y, the one that is not in view shows the key beside ], also 
     GuidePage rig;
     const auto letterAt = [](char place) { return systemLetterAt(place); };
     const auto key = keyAtPlace('\\', letterAt);
-    rig.pointAtField();
+    rig.pointAtLogo();
     for (const bool isAInView : {true, false, true}) {
         CAPTURE(isAInView);
         CHECK(rig.capOn("Song X") == (isAInView ? juce::String{} : key.label));
@@ -200,7 +184,7 @@ TEST_CASE("of X and Y, the one that is not in view shows the key beside ], also 
 TEST_CASE("no cap covers the triangle or the dot on X and Y, and no cap covers another")
 {
     GuidePage rig;
-    rig.pointAtField();
+    rig.pointAtLogo();
     const auto caps = rig.caps();
     for (const auto& cap : caps)
         for (const auto& other : caps)
@@ -222,7 +206,7 @@ TEST_CASE("while Computer is on, the keys of the piano are no hotkeys and have n
 {
     GuidePage rig;
     rig.app.toggles.setComputerKeysPlayNotes(true);
-    rig.pointAtField();
+    rig.pointAtLogo();
     CHECK(rig.caps().size() == onShelf - inRowsOfPiano + elsewhere);
     CHECK(rig.capOn("Transpose up a semitone").isEmpty());
     CHECK(rig.capOn("Transpose down an octave").isEmpty());
@@ -248,7 +232,7 @@ TEST_CASE("only buttons that can be seen get a cap")
         CHECK(rig.capOn(covered).isEmpty());
 }
 
-TEST_CASE("the row of the open mixer keeps its own field below the one beside Cut")
+TEST_CASE("the row of the open mixer keeps its own hotkey field")
 {
     GuidePage rig;
     rig.button("Mixer").onClick();
@@ -270,7 +254,7 @@ TEST_CASE("the row of the open mixer keeps its own field below the one beside Cu
 TEST_CASE("the keys go when something opens over the page while the pointer stays")
 {
     GuidePage rig;
-    rig.pointAtField();
+    rig.pointAtLogo();
     REQUIRE(rig.isGuideShown());
     rig.button("Mixer").onClick();
     deliverMessages();
@@ -282,29 +266,19 @@ TEST_CASE("a key does the same while the guide is there")
 {
     GuidePage rig;
     rig.clickSlot(PageWithButtons::start);
-    rig.pointAtField();
+    rig.pointAtLogo();
     REQUIRE(rig.isGuideShown());
     rig.type(keyAtPlace('1', [](char place) { return systemLetterAt(place); }).keyCode);
     CHECK(rig.app.editor.song() != rig.song);
     CHECK(rig.isGuideShown());
 }
 
-TEST_CASE("Tab does not stop at the field, and screen readers find neither it nor the guide")
+TEST_CASE("Tab skips the logo and the guide adds no screen reader stop")
 {
     GuidePage rig;
-    rig.pointAtField();
-    auto& controls = *find(rig.page, "Cut").getParentComponent();
-    const auto field = controls.getLocalPoint(&find(rig.page, "Cut"), GuidePage::besideCut);
-    for (const auto* part : juce::KeyboardFocusTraverser{}.getAllComponents(&controls))
-        CHECK_FALSE(controls.getLocalArea(part, part->getLocalBounds()).toFloat().contains(field));
-    int fields = 0;
-    for (const auto* child : controls.getChildren()) {
-        if (!child->getBounds().toFloat().contains(field))
-            continue;
-        CHECK_FALSE(child->isAccessible());
-        ++fields;
-    }
-    CHECK(fields == 1);
+    rig.pointAtLogo();
+    const auto order = juce::KeyboardFocusTraverser{}.getAllComponents(rig.logo().getParentComponent());
+    CHECK(std::ranges::find(order, &rig.logo()) == order.end());
     CHECK_FALSE(rig.all<KeyGuide>().front()->isAccessible());
 }
 

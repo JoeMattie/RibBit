@@ -4,8 +4,7 @@
 
 namespace iconsequence {
 
-/// The small field that shows all hotkeys. It stands beside Cut, and in the row that a panel puts over the lower row of
-/// controls.
+/// The small field in the Mixer that shows all hotkeys.
 ///
 /// Only the pointer uses it, or a finger that is held on it. A click does nothing, so nobody leaves the keys on by
 /// accident. Who cannot see them hears each key at its button.
