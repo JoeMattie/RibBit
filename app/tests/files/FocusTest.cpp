@@ -567,8 +567,8 @@ TEST_CASE("Tab and a screen reader go through the bank, persistent controls and 
     rig.settle();
 
     const juce::StringArray numbers{"Velocity number", "Shuffle % number", "Tempo number"};
-    const juce::StringArray transport{"Play", "Loop", "Follow", "Step back", "Step forward", "Playback Volume",
-                                      "Undo", "Redo"};
+    const juce::StringArray transport{"Group", "Play", "Loop", "Follow", "Step up", "Step back", "Step forward",
+                                      "Step down", "Playback Volume", "Undo", "Redo"};
     auto& header = test::find<juce::Component>(rig.page, "Transport");
     juce::StringArray inHeader;
     for (const auto* part : header.createFocusTraverser()->getAllComponents(&header))
@@ -581,12 +581,12 @@ TEST_CASE("Tab and a screen reader go through the bank, persistent controls and 
                                   "Transpose down 3 semitones", "Transpose up 3 semitones", "Pattern break",
                                   "Transpose down 5 semitones", "Transpose up 5 semitones", "Auto Step",
                                   "Transpose down an octave", "Transpose up an octave", "PADS"};
-    const juce::StringArray controls{"Select track", "Select between two slots", "Rotate left", "Rotate right",
-                                     "Dragging moves notes and patterns", "Glide", "Velocity number", "Metronome",
-                                     "Half speed", "Reverse", "Options", "Slower", "Faster", "Tempo number",
+    const juce::StringArray controls{"Select all", "Select track", "Select between two slots", "Rotate left",
+                                     "Rotate right", "Dragging moves notes and patterns", "Glide", "Velocity number",
+                                     "Metronome", "Half speed", "Reverse", "Options", "Slower", "Faster", "Tempo number",
                                      "Shuffle % number", "Automation", "Mixer", "Instrument Edit", "FX Shelf"};
     const juce::StringArray edits{"Cut", "Clone notes", "Clone notes to the right", "Clear", "Copy", "Paste",
-                                  "Select all"};
+                                  "Wrap"};
     juce::StringArray order{shelf};
     order.addArray(controls);
     order.addArray(edits);

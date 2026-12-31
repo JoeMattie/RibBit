@@ -11,6 +11,19 @@ namespace iconsequence {
 
 struct AppContext;
 
+class StepButton final : public ToolButton {
+public:
+    using ToolButton::ToolButton;
+
+    enum class Direction { up, right, down, left };
+    void placeInPad(juce::Rectangle<int>, Direction);
+    bool hitTest(int x, int y) override;
+    void paintButton(juce::Graphics&, bool hovered, bool pressed) override;
+
+private:
+    juce::Path wedge, arrow;
+};
+
 /// The buttons to the left of the piano and their keyboard shortcuts. The page places the transport buttons
 /// in the header, but they keep their keys. On the back of a pattern, the automation note's changes take
 /// the place of the last two rows.
@@ -24,9 +37,14 @@ public:
 
     // The page places these in the header. They keep their shelf shortcuts.
     struct TransportButtons {
-        ToolButton &play, &loop, &stepBack, &stepForward, &undo, &redo;
+        ToolButton &play, &loop;
+        StepButton &stepBack, &stepForward;
+        ToolButton &undo, &redo;
     };
     TransportButtons transportButtons() { return {play, loop, stepBack, stepForward, undo, redo}; }
+
+    void setPatternTarget(bool patterns);
+    std::function<void(int)> stepPattern;
 
     /// For tests, which have no real keys.
     WindowKeys& windowKeys() { return keys; }
@@ -87,10 +105,11 @@ private:
     ToolButton stopNote{Icon::stopNote, "", ""}; // refresh() names it.
     ToolButton autoStep{Icon::cursorMovesOn, "Auto Step", "Auto Step", "Advance after each note or stop"};
     ToolButton pads{Icon::twoRowsOfKeys, "PADS", "PADS", "Switch between piano and two rows of keys"};
-    ToolButton stepBack{Icon::stepBack, "Step", "Step back", "Moves the cursor one step left"};
-    ToolButton stepForward{Icon::stepForward, "Step", "Step forward", "Moves the cursor one step right"};
+    StepButton stepBack{Icon::stepBack, "Step", "Step back", "Moves the cursor one step left"};
+    StepButton stepForward{Icon::stepForward, "Step", "Step forward", "Moves the cursor one step right"};
     juce::OwnedArray<ToolButton> pitchButtons; // The row that goes up, then the row that goes down.
     NoteChanges noteChanges;                   // In their place on the back, where nothing has a pitch.
+    bool targetsPatterns = false;
     Press stepBackPress = Press::none;
     Press stepForwardPress = Press::none;
     std::optional<ShelfHotkeys> hotkeys; // When all buttons are there.

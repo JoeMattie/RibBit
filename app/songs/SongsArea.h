@@ -23,6 +23,9 @@ public:
     };
     EditButtons editButtons() { return {addNew, clone, repeat, remove, copy, pasteClones, pasteRepeats}; }
 
+    songs::SongButton& groupButton() { return group; }
+    void moveSelector(SlotDistance);
+
     bool isTappingSlot() const { return tappingSlot; }
 
     void paint(juce::Graphics&) override;

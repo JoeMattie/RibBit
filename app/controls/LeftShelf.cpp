@@ -125,6 +125,51 @@ void LeftShelf::connectPlaying()
     connectEdit(redo, [this] { workspace.redo(); });
 }
 
+void StepButton::placeInPad(juce::Rectangle<int> pad, Direction direction)
+{
+    const auto side = static_cast<float>(pad.getWidth());
+    const float half = side / 2;
+    const auto rotate = juce::AffineTransform::rotation(static_cast<float>(direction) * juce::MathConstants<float>::halfPi,
+                                                        half, half);
+    wedge.clear();
+    wedge.addTriangle(0, 0, side, 0, half, half);
+    wedge.applyTransform(rotate);
+    const auto bounds = wedge.getBounds().toNearestInt();
+    setBounds(bounds + pad.getPosition());
+    const auto local = juce::AffineTransform::translation(-bounds.getPosition().toFloat());
+    wedge.applyTransform(local);
+    arrow.clear();
+    arrow.addTriangle(half - 8, 22, half + 8, 22, half, 10);
+    arrow.applyTransform(rotate.followedBy(local));
+}
+
+bool StepButton::hitTest(int x, int y)
+{
+    // Sample off the diagonal so adjacent triangles never both claim a pixel on the line.
+    return wedge.isEmpty() || wedge.contains(static_cast<float>(x) + 0.25f, static_cast<float>(y) + 0.5f);
+}
+
+void StepButton::paintButton(juce::Graphics& g, bool hovered, bool pressed)
+{
+    if (wedge.isEmpty())
+        return ToolButton::paintButton(g, hovered, pressed);
+    g.setColour(pressed ? look::colour::active : look::colour::control);
+    g.fillPath(wedge);
+    g.setColour(hovered || hasKeyboardFocus(false) ? look::colour::focus : look::colour::outline);
+    g.strokePath(wedge, juce::PathStrokeType{2.5f});
+    const auto ink = pressed ? look::colour::textOnActive : look::colour::text;
+    g.setColour(ink.withMultipliedAlpha(isEnabled() ? 1.0f : 0.4f));
+    g.strokePath(arrow, juce::PathStrokeType{2.0f});
+}
+
+void LeftShelf::setPatternTarget(bool patterns)
+{
+    if (targetsPatterns != patterns) {
+        targetsPatterns = patterns;
+        refresh();
+    }
+}
+
 // The step sounds for as long as the button is held.
 void LeftShelf::connectStepButton(ToolButton& button, int steps, Press& press)
 {
@@ -134,6 +179,8 @@ void LeftShelf::connectStepButton(ToolButton& button, int steps, Press& press)
             workspace.letGo(std::exchange(press, Press::none));
     };
     button.onClick = [this, steps, &press] {
+        if (targetsPatterns)
+            return stepPattern(steps);
         if (!workspace.isDragging() || workspace.isSelecting())
             press = workspace.pressStep(steps);
     };
@@ -169,8 +216,6 @@ void LeftShelf::refresh()
     cloneToTheRight.setEnabled(!workspace.isGridCovered() && workspace.canCloneToTheRight());
     select.setEnabled(canSelect || workspace.isSelecting());
     select.setOn(workspace.isSelecting());
-    for (auto* button : {&stepBack, &stepForward})
-        button->setEnabled(canSelect && !workspace.isCloning());
     const bool showsNotes = workspace.side() == PatternSide::notes;
     patternBreak.setEnabled(canEdit && showsNotes);
     refreshStopNote(showsNotes);
@@ -180,9 +225,13 @@ void LeftShelf::refresh()
     rotateRight.setEnabled(canRotate);
     const bool canTranspose = canEdit && workspace.isNoteSelected();
     const auto neededFirst = neededToReachNotes(workspace);
-    for (auto* button : {&clear, &clone, &cloneToTheRight, &select, &stepBack, &stepForward, &patternBreak, &stopNote,
+    for (auto* button : {&clear, &clone, &cloneToTheRight, &select, &patternBreak, &stopNote,
                          &rotateLeft, &rotateRight})
         button->setNeededFirst(neededFirst);
+    for (auto* button : {&stepBack, &stepForward}) {
+        button->setEnabled(targetsPatterns || (canSelect && !workspace.isCloning()));
+        button->setNeededFirst(targetsPatterns ? juce::String{} : neededFirst);
+    }
     for (auto* button : pitchButtons) {
         button->setNeededFirst(neededFirst);
         button->setEnabled(canTranspose);

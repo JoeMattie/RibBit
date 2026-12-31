@@ -348,7 +348,7 @@ TEST_CASE("on the back, a message leaves the row of the mixer free and stays whi
         }
 }
 
-TEST_CASE("the transport stays at the top right with Loop and Follow sharing one slot")
+TEST_CASE("the transport stays at the top right with a square direction pad")
 {
     RowsPage rig;
     for (const auto size : sizes) {
@@ -361,12 +361,18 @@ TEST_CASE("the transport stays at the top right with Loop and Follow sharing one
         const auto follow = rig.placeOfButton("Follow");
         const auto back = rig.placeOfButton("Step back");
         const auto forward = rig.placeOfButton("Step forward");
-        CHECK(isInOrder({play, loop, follow, back, forward}));
-        CHECK(loop.getWidth() == doctest::Approx(follow.getWidth()));
-        CHECK(loop.getUnion(follow).getWidth() == doctest::Approx(play.getWidth()));
-        CHECK(isSameColumn(back, rig.placeOfButton("Undo")));
-        CHECK(isSameColumn(forward, rig.placeOfButton("Redo")));
-        CHECK(isSameColumn(play.getUnion(follow), rig.placeOfNumber("Playback Volume")));
+        const auto group = rig.placeOfButton("Group");
+        const auto pad = back.getUnion(forward);
+        CHECK(isInOrder({group, play, loop, follow, pad}));
+        CHECK(play.getWidth() > loop.getWidth());
+        CHECK(play.getWidth() > group.getWidth());
+        CHECK(pad.getWidth() == doctest::Approx(pad.getHeight()));
+        CHECK(pad == rig.placeOfButton("Step up").getUnion(rig.placeOfButton("Step down")));
+        CHECK(isSameColumn(loop, rig.placeOfButton("Undo")));
+        CHECK(isSameColumn(follow, rig.placeOfButton("Redo")));
+        CHECK(isSameColumn(group.getUnion(play), rig.placeOfNumber("Playback Volume")));
+        for (const auto* name : {"Scroll back", "Scroll forward", "Lower pattern number", "Higher pattern number"})
+            CHECK_FALSE(find(rig.page, name).isShowing());
     }
 }
 
@@ -431,7 +437,8 @@ TEST_CASE("shared edits keep their slots when the target changes between grids")
             if (dynamic_cast<juce::Viewport*>(child))
                 viewport = child;
         REQUIRE(viewport != nullptr);
-        CHECK(viewport->getWidth() >= 15 * look::size::slotWidth);
+        CHECK(viewport->getWidth() >= 16 * look::size::slotWidth + 8);
+        CHECK(viewport->getWidth() <= 16 * look::size::slotWidth + 12);
         const auto& target = find<juce::Label>(rig.page, "Edit target");
         CHECK(target.getText() == "Notes");
         const auto row = rig.placeOfButton("Automation");
@@ -709,4 +716,50 @@ TEST_CASE("Wrap beside Paste works in an empty row and Auto step always wraps")
     rig.workspace.tapSlot({8, 31});
     rig.workspace.enterNote(Pitch(60));
     CHECK(rig.workspace.cursor() == SlotPosition{8, 0});
+}
+
+TEST_CASE("the direction pad moves only the targeted grid selector")
+{
+    for (const auto size : sizes) {
+        RowsPage rig;
+        rig.setPageSize(size);
+        auto& strip = find<juce::Component>(rig.page, "Song");
+        rig.openTwoColumns();
+        rig.clickAt(strip, {42, 22});
+        const auto before = rig.app.editor.song();
+        rig.clickButton("Step forward");
+        CHECK(rig.workspace.selectedSlot() == OrderSlot{1, 0});
+        rig.clickButton("Step down");
+        CHECK(rig.workspace.selectedSlot() == OrderSlot{1, 1});
+        rig.clickButton("Step back");
+        CHECK(rig.workspace.selectedSlot() == OrderSlot{0, 1});
+        rig.clickButton("Step up");
+        CHECK(rig.workspace.selectedSlot() == OrderSlot{0, 0});
+
+        rig.clickSlot({2, 4});
+        rig.clickButton("Step forward");
+        CHECK(rig.workspace.cursor() == SlotPosition{2, 5});
+        rig.clickButton("Step down");
+        CHECK(rig.workspace.cursor() == SlotPosition{3, 5});
+        rig.clickButton("Step back");
+        CHECK(rig.workspace.cursor() == SlotPosition{3, 4});
+        rig.clickButton("Step up");
+        CHECK(rig.workspace.cursor() == SlotPosition{2, 4});
+        CHECK(rig.app.editor.song() == before);
+    }
+}
+
+TEST_CASE("Group beside Play still selects the columns that Loop repeats")
+{
+    RowsPage rig;
+    rig.openTwoColumns();
+    rig.clickButton("Group");
+    CHECK(find<juce::Label>(rig.page, "Edit target").getText() == "Patterns");
+    auto& strip = find<juce::Component>(rig.page, "Song");
+    rig.clickAt(strip, {42, 6});
+    rig.clickAt(strip, {81, 6});
+    REQUIRE(rig.workspace.group() == PlaceRange{0, 1});
+    if (!rig.workspace.isLooping())
+        rig.clickButton("Loop");
+    CHECK(rig.workspace.loopedPlaces() == PlaceRange{0, 1});
 }
