@@ -590,6 +590,16 @@ void MixerPanel::openOrClose(int place)
     openLargeView(place);
 }
 
+void MixerPanel::setCompact(bool compact)
+{
+    board.setCompact(compact);
+    auto& saved = positions[shownSong];
+    if (compact && !open && !saved.displays.empty()) {
+        saved.view = MixerView::pedal;
+        restoreDisplay();
+    }
+}
+
 void MixerPanel::showSends()
 {
     auto& saved = positions[shownSong];

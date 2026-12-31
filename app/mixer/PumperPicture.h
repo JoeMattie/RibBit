@@ -96,7 +96,7 @@ private:
     PillButton useSliders{"Use sliders", "Use sliders",
                           "Returns to Attack, Hold, Release and Shape sliders.", false};
     PillButton closeBtn{juce::String::charToString(0x00d7), "Close own curve",
-                        "Shows the sends to all effects again.", false};
+                        "Return to the previous view.", false};
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(PumperPicture)
 };

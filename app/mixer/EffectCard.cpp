@@ -722,8 +722,8 @@ void EffectCard::nameEdit()
     const bool hasHatch = pedal != nullptr && pedal->hatch;
     glass.setTitle((hasFrog() ? "Frog of " : hasHatch ? "Glass of " : "Edit ") + getName());
     for (auto* button : std::initializer_list<juce::Button*>{&edit, &glass}) {
-        button->setTooltip(isLargeViewOpen ? juce::String{"Shows the sends again."}
-                                           : "Shows the sound in " + getName() + " large, over the sends.");
+        button->setTooltip(isLargeViewOpen ? juce::String{"Return to the previous view."}
+                                           : "Shows the sound in " + getName() + " large.");
         button->setToggleable(true);
         button->setToggleState(isLargeViewOpen, juce::dontSendNotification);
     }

@@ -659,6 +659,9 @@ TEST_CASE("the open delay stays at the same shelf position through an automation
     checkPedal();
     rig.clickButton("Automation");
     CHECK(rig.workspace.side() == PatternSide::notes);
+    rig.clickButton("SENDS");
+    rig.clickButton("SENDS");
+    checkPedal();
     rig.clickButton("Automation");
     checkPedal();
     REQUIRE(find(rig.page, "Mixer").getToggleState());
