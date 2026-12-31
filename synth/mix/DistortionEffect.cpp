@@ -31,6 +31,7 @@ double withoutWholes(double share)
 void DistortionEffect::clearShots()
 {
     count = 0;
+    hits = {};
     for (auto& lane : lanes) {
         lane.envelope = 0;
         lane.hold = 0;
@@ -68,12 +69,14 @@ std::array<float, trackCount> DistortionEffect::advanceShots(double dt, float ma
         if (ball.arcSeconds == 0)
             ball.shoot(maxOctaves, seconds);
         const int before = ball.bounceIndex;
+        const auto bumper = ball.bumper();
         offsets[ball.track] += ball.step(dt, seconds);
         if (before != ball.bounceIndex) {
             if (ball.yStart == 0) {
                 balls[i] = balls[--count];
                 continue;
             }
+            ++hits[bumper];
             ++lanes[ball.track].hits;
         }
         ++i;
@@ -359,14 +362,21 @@ std::uint32_t DistortionEffect::bumperHits(std::size_t track) const
     return lanes.at(track).hits;
 }
 
-std::uint32_t DistortionEffect::totalBumperHits() const
+PinballFrame DistortionEffect::pinballFrame() const
 {
-    if (!isAnyUsed())
-        return 0;
-    std::uint32_t sum = 0;
-    for (const Lane& lane : lanes)
-        sum += lane.hits;
-    return sum;
+    using Leg = BallPosition::Leg;
+    PinballFrame frame;
+    if (!isAnyUsed() || settings.ball != Distortion::Ball::shoot)
+        return frame;
+    frame.hits = hits;
+    for (std::size_t i = 0; i < count; ++i) {
+        const auto& ball = balls[i];
+        if (ball.arcSeconds == 0)
+            continue;
+        const auto leg = ball.bounceIndex == 0 ? Leg::rail : ball.yTarget == 0 ? Leg::drain : Leg::rebound;
+        frame.balls[i] = {leg, ball.bumper(), static_cast<std::uint16_t>(ball.phase * 65535)};
+    }
+    return frame;
 }
 
 } // namespace iconsequence

@@ -41,7 +41,11 @@ struct PinballTrajectory {
     double arcSeconds = 0;
     float accent = 0;
 
-    int bumper() const { return ((strength < 0.4f ? 0 : strength < 0.75f ? 1 : 2) + bounceIndex) % 3; }
+    std::uint8_t bumper() const
+    {
+        const int first = strength < 0.4f ? 0 : strength < 0.75f ? 1 : 2;
+        return static_cast<std::uint8_t>((first + bounceIndex) % 3);
+    }
     void shoot(float maxOctaves, double roundSeconds);
     float step(double dt, double roundSeconds);
 };

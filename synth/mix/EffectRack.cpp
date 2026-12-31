@@ -103,7 +103,7 @@ void letThroughOnScreen(EffectRack::Passage& passage,
         const auto* dist = std::holds_alternative<HeardDistortion>(effect) && isSwitchedOn(effect)
             ? passage.distortion.get()
             : nullptr;
-        onScreen.bumperHits->show(number, dist != nullptr ? dist->totalBumperHits() : 0);
+        onScreen.bumperHits->show(number, dist != nullptr ? dist->pinballFrame() : PinballFrame{});
     }
     if (onScreen.tremoloSteps != nullptr) {
         const auto* tremolo = std::get_if<HeardTremolo>(&effect);

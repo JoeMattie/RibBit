@@ -8,6 +8,7 @@
 #include "synth/mix/SmoothGain.h"
 #include "synth/mix/TrackBuffers.h"
 #include "synth/mix/TracksInLanes.h"
+#include "synth/mix/WatchedPlaces.h"
 
 #include <array>
 #include <cstddef>
@@ -40,7 +41,7 @@ public:
     bool isSilent() const;
     bool isAtRest() const;
     std::uint32_t bumperHits(std::size_t track = 0) const;
-    std::uint32_t totalBumperHits() const;
+    PinballFrame pinballFrame() const;
 
 private:
     struct Lane {
@@ -84,7 +85,8 @@ private:
     bool rollJumps = true;
     int quietFrames = 0;
     std::array<Lane, trackCount> lanes{};
-    std::array<PinballTrajectory, 32> balls{};
+    std::array<PinballTrajectory, BallPositions{}.size()> balls{};
+    BumperCounts hits{};
     std::size_t count = 0;
     float peakDecay;
 

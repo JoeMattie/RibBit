@@ -337,9 +337,9 @@ public:
     void watchLufs(bool areOnScreen) { inView->lufsOnScreen.watch(areOnScreen); }
     LufsOfPlaces lufsNow() const { return inView->lufsOnScreen.look(); }
 
-    /// Monotonic Shoot-mode bumper-hit count per effect place for Distortion pedals. Hold it back until it is heard.
-    void watchBumperHits(bool areOnScreen) { inView->bumperHitsOnScreen.watch(areOnScreen); }
-    BumperHitsOfPlaces bumperHitsNow() const { return inView->bumperHitsOnScreen.look(); }
+    /// Shoot positions and counts for each bumper of each Distortion pedal. Hold it back until it is heard.
+    void watchBumperHits(bool areOnScreen) { inView->bumperHitsOnScreen->watch(areOnScreen); }
+    BumperHitsOfPlaces bumperHitsNow() const { return inView->bumperHitsOnScreen->look(); }
 
     /// Active step index (0..15) per effect place for Tremolo pedals in Steps mode, or tremoloStepInactive (-1).
     void watchTremoloSteps(bool areOnScreen) { inView->tremoloStepsOnScreen.watch(areOnScreen); }
@@ -438,7 +438,7 @@ private:
         WatchedRounds roundsOnScreen; ///< The same.
         WatchedEqs eqsOnScreen; ///< The same.
         WatchedLufs lufsOnScreen; ///< The same.
-        WatchedBumperHits bumperHitsOnScreen; ///< The same.
+        std::unique_ptr<WatchedBumperHits> bumperHitsOnScreen = std::make_unique<WatchedBumperHits>();
         WatchedTremoloSteps tremoloStepsOnScreen; ///< The same.
 
     private:

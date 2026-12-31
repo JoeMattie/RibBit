@@ -151,21 +151,39 @@ private:
     std::atomic<bool> onScreen{false};
 };
 
-/// Monotonic Shoot-mode bumper-hit count per effect place, as counted in Racks.h. 0 where no Distortion is active.
-using BumperHitsOfPlaces = std::array<std::uint32_t, allEffectPlaceCount>;
+struct BallPosition {
+    enum class Leg : std::uint8_t { absent, rail, rebound, drain };
+    Leg leg = Leg::absent;
+    std::uint8_t destination = 0;
+    std::uint16_t progress = 0;
+    friend bool operator==(BallPosition, BallPosition) = default;
+};
 
-/// Lock-free counter mirror for Distortion Shoot-mode bumper flashes.
+using BallPositions = std::array<BallPosition, 32>;
+using BumperCounts = std::array<std::uint32_t, 3>;
+
+struct PinballFrame {
+    BallPositions balls{};
+    BumperCounts hits{};
+};
+
+using BumperHitsOfPlaces = std::array<PinballFrame, allEffectPlaceCount>;
+
 class WatchedBumperHits {
 public:
     void watch(bool areOnScreen);
     bool areWatched() const { return onScreen.load(std::memory_order_relaxed); }
     BumperHitsOfPlaces look() const;
 
-    void show(std::size_t place, std::uint32_t totalHits);
+    void show(std::size_t place, const PinballFrame& frame);
     void clear();
 
 private:
-    std::array<std::atomic<std::uint32_t>, allEffectPlaceCount> places{};
+    struct Place {
+        std::array<std::atomic<BallPosition>, BallPositions{}.size()> balls{};
+        std::array<std::atomic<std::uint32_t>, BumperCounts{}.size()> hits{};
+    };
+    std::array<Place, allEffectPlaceCount> places{};
     std::atomic<bool> onScreen{false};
 };
 

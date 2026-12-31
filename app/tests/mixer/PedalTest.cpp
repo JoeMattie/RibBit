@@ -4072,3 +4072,39 @@ TEST_CASE("The Bubbler keeps its platter still during playback with less movemen
     rig.playOn(8);
     CHECK(areAlike(rig.picture(platter), resting));
 }
+
+TEST_CASE("The Wizard shows two moving Shoot balls on the rail before the first collision")
+{
+    PlayingRig rig;
+    rig.putKicks(1);
+    rig.set(Distortion{.magic = DistortionMagic{75}, .ball = Distortion::Ball::shoot,
+        .sync = false, .speed = DistortionSpeed{2}});
+    rig.panel->showsLessMovement = [] { return false; };
+    const juce::Rectangle<int> rail{180, 0, 415, 20};
+    const auto resting = rig.picture(rail);
+    rig.app.workspace.togglePlay();
+    rig.playOn(4);
+    const auto moving = rig.picture(rail);
+    const auto changed = [&](int left, int width) {
+        const juce::Rectangle<int> area{left * 2, 0, width * 2, moving.getHeight()};
+        return between(resting.getClippedImage(area), moving.getClippedImage(area)).pixels;
+    };
+    CHECK(changed(0, 225) > 20);
+    CHECK(changed(225, 190) > 20);
+    rig.playOn();
+    CHECK_FALSE(areAlike(moving, rig.picture(rail)));
+}
+
+TEST_CASE("simultaneous Wizard launches are distinguishable even at equal velocity")
+{
+    PedalRig rig;
+    rig.set(Distortion{.ball = Distortion::Ball::shoot});
+    BallPositions balls{};
+    balls[0] = {BallPosition::Leg::rail, 1, 32000};
+    const juce::Rectangle<int> rail{180, 0, 415, 20};
+    rig.card().showBumpers({}, balls);
+    const auto one = rig.picture(rail);
+    balls[1] = balls[0];
+    rig.card().showBumpers({}, balls);
+    CHECK(between(one, rig.picture(rail)).pixels > 150);
+}

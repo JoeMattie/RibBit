@@ -775,6 +775,44 @@ TEST_CASE("pictures of the pedal of the crusher, with little and with much crush
     keepToLookAt(test::find<mixer::EffectCard>(page, "Master 4"), "crusher-alone-on-master", 4.0f);
 }
 
+TEST_CASE("pictures of overlapping Wizard shots on the rail and at the bumpers")
+{
+    AppLook look;
+    test::Rig rig;
+    PageView page{rig.model};
+    Song song = songToMix();
+    song.effects[0] = Distortion{.magic = DistortionMagic{85}, .ball = Distortion::Ball::shoot,
+        .sync = false, .speed = DistortionSpeed{2}};
+    song.tracks[0].sends[0] = Volume{100};
+    song.tracks[0].volume = Volume{100};
+    song.patterns[0].at({0, 1}) = Note{.velocity = Velocity{70}};
+    song.patterns[0].at({0, 2}) = Note{.velocity = Velocity{35}};
+    REQUIRE(rig.app.workspace.openSong(song).ok());
+    page.setSize(1280, 800);
+    openMixerAndShelf(page);
+    auto& panel = partOf<MixerPanel>(page);
+    auto now = LiveEngine::Clock::now();
+    panel.clock = [&now] { return now; };
+    panel.showsLessMovement = [] { return false; };
+    test::letTimeGoBy(60);
+    rig.app.workspace.togglePlay();
+    std::array<float, 2400> left{}, right{};
+    for (int frame = 1; frame <= 15; ++frame) {
+        rig.app.engine.process(left.data(), right.data(), 2400, now);
+        rig.model.refreshHeardPlayhead();
+        now += std::chrono::milliseconds{50};
+        test::letTimeGoBy(60);
+        rig.deliverChanges();
+        for (const auto& size : {juce::Point{960, 600}, juce::Point{1280, 800}}) {
+            page.setSize(size.x, size.y);
+            keepToLookAt(page, "wizard-flight-" + juce::String(frame) + "-" + juce::String(size.x)
+                + "x" + juce::String(size.y));
+        }
+    }
+    const auto seen = rig.app.engine.bumperHitsNow()[0];
+    CHECK(seen.hits == BumperCounts{1, 1, 1});
+}
+
 TEST_CASE("pictures of the pedal of the distortion, on and off, Roll and Shoot with lit bumper, alone and on the page")
 {
     AppLook look;

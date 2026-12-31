@@ -83,7 +83,7 @@ public:
     const Delay* delay() const { return std::get_if<Delay>(&shown); }
     void showEchoes(std::optional<EchoLights>); // In the tube of a delay. Empty at rest.
     bool hasBumpers() const { return std::holds_alternative<Distortion>(shown); }
-    void showBumpers(const BumperGlow&); // Flashing pinball bumpers on a distortion pedal in Shoot mode.
+    void showBumpers(const BumperGlow&, const BallPositions& = {}); // Flashing pinball bumpers on a distortion pedal in Shoot mode.
     void setSampleRate(double); // Of the sound device.
     void showLargeViewOpen(bool);
     void chooseBand(int band); // For an effect with several. Its pedal shows this one from now on.

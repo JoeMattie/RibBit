@@ -196,7 +196,7 @@ void EffectChain::letThrough(StereoBlock sound,
             const auto* dist = std::holds_alternative<HeardDistortion>(wanted[number]) && isSwitchedOn(wanted[number])
                 ? place.passage.distortion.get()
                 : nullptr;
-            onScreen.bumperHits->show(onScreenNumber, dist != nullptr ? dist->totalBumperHits() : 0);
+            onScreen.bumperHits->show(onScreenNumber, dist != nullptr ? dist->pinballFrame() : PinballFrame{});
         }
         if (onScreen.tremoloSteps != nullptr) {
             const auto* tremolo = std::get_if<HeardTremolo>(&wanted[number]);
