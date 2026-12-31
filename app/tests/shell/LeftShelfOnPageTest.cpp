@@ -1,5 +1,6 @@
 #include "PageWithButtons.h"
 #include "controls/LeftShelf.h"
+#include "core/edit/AutomationCommands.h"
 
 using namespace iconsequence;
 using namespace iconsequence::test;
@@ -369,4 +370,54 @@ TEST_CASE("a silent track 11 still takes a click and shows the write track")
     auto& number = find(rig.page, "Write on track 11");
     auto& board = *number.getParentComponent()->getParentComponent();
     checkHighlight(board, board.getLocalArea(&number, number.getLocalBounds()));
+}
+
+TEST_CASE("one Mixer drag writes track 11 across Follow steps with the grid covered")
+{
+    PageWithButtons rig;
+    rig.clickButton("Automation");
+    const AutomationNote later{.changes = {{"track.3.volume", 11.0}, {"track.2.mute", std::string{"on"}}}};
+    REQUIRE(rig.workspace.change(setAutomationNote(0, {10, 2}, later)));
+    rig.clickButton("Mixer");
+    rig.clickButton("Write on track 11");
+    const Song before = rig.app.editor.song();
+    rig.clickButton("Arm automation note");
+    REQUIRE(rig.workspace.isArmed());
+    rig.clickButton("Follow");
+    REQUIRE(rig.workspace.isRecordOn());
+    rig.workspace.togglePlay();
+    rig.run(1000);
+    deliverMessages();
+    REQUIRE(rig.workspace.isGridCovered());
+    auto& fader = find<juce::Slider>(rig.page, "Track 3 volume");
+    rig.window.press(fader, rig.time += 1000);
+    deliverMessages();
+    CHECK(rig.app.editor.song() == before);
+    const auto centre = fader.getLocalBounds().toFloat().getCentre();
+    for (int step = 0; step < 2; ++step) {
+        REQUIRE(rig.workspace.playhead().step == step);
+        rig.window.dragTo(fader, centre.translated(0, step == 0 ? 15.0f : 30.0f), rig.time += 20);
+        deliverMessages();
+        const auto notes = rig.workspace.shownAutomation();
+        REQUIRE(notes.contains({10, step}));
+        CHECK(notes.at({10, step}).changes == ControlChanges{{"track.3.volume", fader.getValue()}});
+        rig.runSteps(1);
+        deliverMessages();
+    }
+    REQUIRE(rig.workspace.playhead().step == 2);
+    CHECK(rig.workspace.shownAutomation().at({10, 2}) == later);
+    bool cancel = false;
+    SUBCASE("Escape restores the song without changing the next step") { cancel = true; }
+    SUBCASE("release keeps both steps") {}
+    if (cancel)
+        rig.type(juce::KeyPress::escapeKey);
+    rig.window.release(fader, rig.time += 20, {0, 30});
+    deliverMessages();
+    CHECK(rig.workspace.shownAutomation().at({10, 2}) == later);
+    if (!cancel) {
+        CHECK(rig.workspace.shownAutomation().size() == 3);
+        CHECK(rig.app.editor.song().tracks == before.tracks);
+        rig.workspace.undo();
+    }
+    CHECK(rig.app.editor.song() == before);
 }
