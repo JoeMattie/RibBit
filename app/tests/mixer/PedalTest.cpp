@@ -13,6 +13,7 @@
 #include "mixer/pedals/BoardEq.h"
 #include "mixer/pedals/ConsoleFuzz.h"
 #include "mixer/pedals/EightBitHero.h"
+#include "mixer/pedals/FinalBell.h"
 #include "mixer/pedals/GlassDelay.h"
 #include "mixer/pedals/GrandTouringAmp.h"
 #include "mixer/pedals/HotRodDrive.h"
@@ -2328,11 +2329,12 @@ TEST_CASE("the needle stays inside the part of the pedal that is drawn again for
     }
 }
 
-TEST_CASE("nobody works out how loud a reverb or an amp is while its pedal is out of view")
+TEST_CASE("nobody works out how loud a reverb, amp or Tiny speaker is while its pedal is out of view")
 {
     Effect effect = Reverb{};
     SUBCASE("a reverb") {}
     SUBCASE("an amp") { effect = Amp{}; }
+    SUBCASE("Tiny speaker") { effect = TinySpeaker{}; }
     NeedleRig rig{effect};
     rig.app.workspace.togglePlay();
     for (int place = 1; place < 4; ++place)
@@ -3517,6 +3519,65 @@ TEST_CASE("The Wizard pedal is 672 units wide, flashes bumpers on Shoot hits, an
     CHECK(areAlike(rig.picture(bumpers), resting));
 }
 
+TEST_CASE("Final Bell II holds the light through rapid hits and reserves jumps for stronger ones")
+{
+    using namespace std::chrono_literals;
+    mixer::Fight fight;
+    const auto start = mixer::Fight::Clock::time_point{1s};
+    const auto soft = fight.follow(0.03f, start);
+    CHECK(soft.punch != 0);
+    CHECK(soft.jump == 0);
+    CHECK(soft.glow > 0);
+    CHECK(fight.follow(0, start + 200ms).glow == soft.glow);
+    const auto strong = fight.follow(0.5f, start + 250ms);
+    CHECK(strong.punch == -soft.punch);
+    CHECK(strong.jump > 0);
+    CHECK(strong.glow == soft.glow);
+    CHECK(fight.follow(0.5f, start + 500ms).punch == 0);
+    CHECK(fight.follow(0, start + 1s) == mixer::FightFrame{});
+}
+
+TEST_CASE("Final Bell II trades punches on kicks and blacks out the CRT mid-punch")
+{
+    PlayingRig rig;
+    rig.putKicks(4);
+    rig.panel->showsLessMovement = [] { return false; };
+    rig.set(RingMod{});
+    const juce::Rectangle<int> gloves{66, 61, 49, 11}, referee{83, 45, 14, 12}, marquee{175, 6, 218, 22};
+    const auto rest = rig.picture(gloves), seated = rig.picture(referee), unlit = rig.picture(marquee);
+    rig.app.workspace.togglePlay();
+    juce::Image first;
+    for (int frame = 0; frame < 24; ++frame) {
+        rig.playOn();
+        const auto punch = rig.picture(gloves);
+        if (areAlike(punch, rest))
+            continue;
+        if (!first.isValid()) {
+            first = punch;
+            CHECK_FALSE(areAlike(rig.picture(referee), seated));
+            CHECK_FALSE(areAlike(rig.picture(marquee), unlit));
+        } else if (!areAlike(first, punch))
+            break;
+    }
+    REQUIRE(first.isValid());
+    CHECK_FALSE(areAlike(rig.picture(gloves), rest));
+    CHECK_FALSE(areAlike(rig.picture(gloves), first));
+
+    rig.set(RingMod{.isOn = false});
+    CHECK(areAlike(rig.picture(marquee), unlit));
+    const juce::Rectangle<int> glass{34, 49, 112, 33};
+    const auto dark = rig.picture(glass);
+    int lit = 0;
+    for (int y = 0; y < dark.getHeight(); ++y)
+        for (int x = 0; x < dark.getWidth(); ++x)
+            if (dark.getPixelAt(x, y) != juce::Colours::black)
+                ++lit;
+    CHECK(lit == 0);
+    CHECK(rig.picture({60, 39, 60, 53}).getPixelAt(60, 0) == juce::Colours::black);
+    rig.playOn(10);
+    CHECK(areAlike(rig.picture(glass), dark));
+}
+
 TEST_CASE("Final Bell II keeps its marquee still during playback with less movement")
 {
     REQUIRE(mixer::kindOf(RingMod{}) != nullptr);
@@ -3530,6 +3591,66 @@ TEST_CASE("Final Bell II keeps its marquee still during playback with less movem
     rig.app.workspace.togglePlay();
     rig.playOn(8);
     CHECK(areAlike(rig.picture(marquee), resting));
+}
+
+TEST_CASE("4xAA opens both mouths and lifts the bars on a kick, then rests")
+{
+    PlayingRig rig;
+    rig.putKicks(32);
+    rig.set(TinySpeaker{});
+    const juce::Rectangle<int> lcd{50, 20, 84, 50};
+    const auto resting = rig.picture(lcd);
+    rig.app.workspace.togglePlay();
+    rig.playOn(3);
+    const auto active = rig.picture(lcd);
+    for (const auto area : {juce::Rectangle<int>{31, 30, 24, 8}, {109, 26, 24, 8}, {9, 58, 148, 30}})
+        CHECK_FALSE(areAlike(active.getClippedImage(area), resting.getClippedImage(area)));
+
+    SUBCASE("silence") { rig.playOn(24); }
+    SUBCASE("less movement")
+    {
+        rig.panel->showsLessMovement = [] { return true; };
+        rig.playOn(2);
+    }
+    SUBCASE("bypass")
+    {
+        rig.set(TinySpeaker{.isOn = false});
+        rig.playOn(2);
+    }
+    SUBCASE("another rack")
+    {
+        test::find(*rig.panel, "Master rack").onClick();
+        rig.playOn(2);
+        test::find(*rig.panel, "FX 1-8 rack").onClick();
+    }
+    CHECK(areAlike(rig.picture(lcd), resting));
+}
+
+TEST_CASE("4xAA holds fast hits, follows the output level and fades on a weak battery")
+{
+    PlayingRig rig;
+    rig.set(TinySpeaker{});
+    const auto show = [&](float peak) {
+        rig.now += std::chrono::milliseconds{50};
+        rig.card().showSpeaker(peak, rig.now);
+        return rig.picture({50, 20, 84, 50});
+    };
+    const auto quiet = show(0.04f);
+    const auto loud = show(1);
+    CHECK_FALSE(areAlike(quiet, loud));
+    for (int i = 0; i < 6; ++i)
+        CHECK(areAlike(show(0), loud));
+    CHECK(areAlike(show(1), loud));
+
+    rig.set(TinySpeaker{.battery = SpeakerPercent{5}});
+    const auto dim = show(1);
+    CHECK(dim.getPixelAt(10, 10).getGreen() < loud.getPixelAt(10, 10).getGreen());
+    rig.now += std::chrono::milliseconds{400};
+    CHECK_FALSE(areAlike(show(1), dim));
+    rig.now += std::chrono::seconds{1};
+    const auto silent = show(0);
+    rig.now += std::chrono::seconds{1};
+    CHECK(areAlike(show(0), silent));
 }
 
 TEST_CASE("4xAA keeps its grille still during playback with less movement")

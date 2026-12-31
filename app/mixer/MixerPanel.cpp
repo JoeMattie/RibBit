@@ -1217,12 +1217,28 @@ void MixerPanel::showHeldBack()
 
 void MixerPanel::followReverbs(LiveEngine::Clock::time_point now)
 {
-    const auto isNeedleInView = [this](const auto* card) { return card->hasNeedle() && shelf.isInView(*card); };
+    const bool rests = showsLessMovement();
+    const auto showsSpeaker = [this, rests](const auto* card) {
+        const auto* speaker = card->speaker();
+        return speaker != nullptr && speaker->isOn && !rests && shelf.isInView(*card);
+    };
+    const auto isNeedleInView = [&](const auto* card) {
+        return (card->hasNeedle() && shelf.isInView(*card)) || showsSpeaker(card);
+    };
     context.engine.watchReverbs(std::any_of(cards.begin(), cards.end(), isNeedleInView));
     const bool isSounding = isMakingSound(context.engine, now); // Not when the sound device went away during a song.
     const auto workedOut = isSounding ? context.engine.takeReverbLoudness() : LoudnessOfPlaces{};
     needles.update(workedOut, now, context.heard.delaySeconds());
     ampNeedles.update(workedOut, now, context.heard.delaySeconds());
+    for (int place = 0; place < cards.size(); ++place) {
+        auto* card = cards[place];
+        if (card->speaker() != nullptr) {
+            const auto peak = isSounding && showsSpeaker(card)
+                ? std::optional{ampNeedles.peaks()[static_cast<size_t>(place)]}
+                : std::nullopt;
+            card->showSpeaker(peak, now);
+        }
+    }
     showNeedles(); // Each time, because an effect that has just come needs the rest of its own dial.
 
     // After a while without pictures, the fish go on from where they were.
@@ -1321,7 +1337,8 @@ void MixerPanel::followHits(LiveEngine::Clock::time_point now)
         return vinyl != nullptr && vinyl->isOn && vinyl->mix.value() > 0 && !rests && shelf.isInView(*card);
     };
     const auto isOneInView = [&](const auto* card) {
-        return rides(card) || spins(card) || (card->hasFlaps() && shelf.isInView(*card));
+        return rides(card) || spins(card)
+            || ((card->hasFlaps() || (!rests && card->hasFight())) && shelf.isInView(*card));
     };
     const auto watchesFlanger = [this](const auto* card) {
         const auto* flanger = card->flanger();
@@ -1347,6 +1364,11 @@ void MixerPanel::followHits(LiveEngine::Clock::time_point now)
     const bool isPlaying = isPlayingNow(now);
     for (int place = 0; place < cards.size(); ++place) {
         const auto index = static_cast<size_t>(place);
+        if (cards[place]->hasFight()) {
+            const bool visible = isOneInView(cards[place]);
+            const auto level = hasSound ? loudnessIn.decibels()[index] : 0.0f;
+            cards[place]->showFight(visible ? std::optional{level} : std::nullopt, now);
+        }
         if (cards[place]->chorus() != nullptr) {
             const auto level = hasSound && rides(cards[place]) ? std::optional{loudnessIn.decibels()[index]}
                                                                : std::nullopt;

@@ -132,7 +132,7 @@ private:
     bool isAnyDucking(HeardChain wanted) const;
     void follow(Place& place, const HeardEffect& wanted);
     /// `shown` is for how much a compressor or a pumper takes away, and `shownDoors` for how far a gate is open.
-    /// `loudestOfAmp` is as in AmpEffect, and `shownRound` as in PumperEffect.
+    /// `shownRound` as in PumperEffect.
     void letThroughPassage(Place& place,
         std::size_t onScreenNumber,
         StereoBlock sound,
@@ -140,7 +140,7 @@ private:
         const EffectsOnScreen& onScreen,
         Squash* shown,
         Opening* shownDoors,
-        float* loudestOfAmp,
+        PassagePeaks peaks,
         WatchedRound* shownRound,
         const Sidechains& sidechains,
         EqReaction* shownEq);

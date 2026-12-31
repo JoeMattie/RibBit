@@ -4,6 +4,7 @@
 #include "EffectDrag.h"
 #include "ListOfKinds.h"
 #include "pedals/EditButton.h"
+#include "pedals/FinalBell.h"
 #include "pedals/FootSwitch.h"
 #include "pedals/PointsOnBoard.h"
 
@@ -39,6 +40,8 @@ public:
     void showSlice(std::optional<StutterPicture>, LiveEngine::Clock::time_point now, double delaySeconds);
     void clearSlice();
     bool hasOcean() const { return std::holds_alternative<Reverb>(shown); }
+    const TinySpeaker* speaker() const { return std::get_if<TinySpeaker>(&shown); }
+    void showSpeaker(std::optional<float> peak, LiveEngine::Clock::time_point now);
     bool hasNeedle() const { return pedal != nullptr && !pedal->gauge.isEmpty(); }
     void showNeedle(float decibels); // How loud a reverb or an amp is at this moment, on its gauge.
     bool hasRacer() const { return std::holds_alternative<Maximizer>(shown); }
@@ -52,6 +55,8 @@ public:
     void showTremoloStep(std::optional<int> step); // Active step (0..15) in Steps mode. Empty at rest.
     bool hasDoors() const { return std::holds_alternative<Gate>(shown); }
     void showOpening(float share); // How far a gate is open at this moment, from 0 for shut to 1.
+    bool hasFight() const { return std::holds_alternative<RingMod>(shown) && isSwitchedOn(shown); }
+    void showFight(std::optional<float> level, Fight::Clock::time_point now);
     const Chorus* chorus() const { return std::get_if<Chorus>(&shown); }
     void rideWaves(std::optional<float> level, double step, LiveEngine::Clock::time_point now);
     const Vinyl* vinyl() const { return std::get_if<Vinyl>(&shown); }
@@ -164,6 +169,9 @@ private:
     LiveEngine::Clock::time_point litUntil{};
     SoundNow sound;
     LiveEngine::Clock::time_point lastTurn{};
+    LiveEngine::Clock::time_point lastSpeakerSound{};
+    int speakerPeak = 0;
+    Fight fight;
     LiveEngine::Clock::time_point lastRide{}, lastChorusSound{};
     juce::OwnedArray<EffectControls> controls; // As in effectKinds().
     std::shared_ptr<const PedalDesign> pedal;  // Null while a box stands here, or nothing.

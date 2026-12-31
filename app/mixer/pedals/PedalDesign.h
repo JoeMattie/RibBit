@@ -26,6 +26,12 @@ struct EchoLights {
     bool operator==(const EchoLights&) const = default;
 };
 
+struct FightFrame {
+    int punch = 0, jump = 0, glow = 0;
+
+    bool operator==(const FightFrame&) const = default;
+};
+
 using SurfWave = std::array<int, 33>; // Signed heights of the wave on 16-Bit Master. All zero at rest.
 inline constexpr size_t frogColumn = 15;
 
@@ -40,6 +46,8 @@ struct FlangerPicture {
 struct SoundNow {
     float squashed = 0;        // By how many dB a compressor makes the sound quieter at this moment.
     double sampleRate = 48000; // Of the sound device, because very high tones sound a little different with each.
+    int speakerBars = 0;       // Height of the LCD bars in sixteenths.
+    int speakerSag = 0;        // Extra dimming at low battery, in percent.
     float needle = -100;       // How loud a reverb or an amp is, in dB. This is below each dial, so the needle rests.
     float heldBack = 0;        // How much a maximizer takes away from the peaks, in dB.
     float lufs = lufsSilent;   // 3-second short-term LUFS of a maximizer, or lufsSilent when silent.
@@ -61,6 +69,7 @@ struct SoundNow {
     std::optional<EchoLights> echoes = {}; // Of a delay. Empty at rest, when all of them shine.
     BumperGlow bumpers = {};               // Of a distortion pedal in Shoot mode: red, blue, yellow.
     std::optional<int> tremoloStep = {};   // Active step (0..15) of a tremolo in Steps mode. Empty at rest.
+    FightFrame fight = {};
     std::optional<StutterPicture> stutter = {};
     struct ChorusRide {
         double phase = 0;

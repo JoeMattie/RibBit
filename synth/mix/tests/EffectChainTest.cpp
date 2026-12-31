@@ -360,6 +360,21 @@ TEST_CASE("the screen gets how far a gate is open, which changes no sound, and n
     CHECK(gates.take() == OpeningOfPlaces{});
 }
 
+TEST_CASE("watching Ring mod reports its input until bypass and leaves the sound alone")
+{
+    WatchedPlaces loudness;
+    loudness.watch(true);
+    Chain unseen({RingMod{}}), seen(unseen.effects);
+    seen.onScreen.loudnessIn = &loudness;
+    const Sound loud = steady(longestBlock, zeroDecibels / 2);
+    CHECK((seen.play(loud) == unseen.play(loud)));
+    CHECK(loudness.take()[effectPlaceCount] == doctest::Approx(0.5));
+
+    std::get<RingMod>(seen.effects[0]).isOn = false;
+    seen.play(loud);
+    CHECK(loudness.take() == LoudnessIntoPlaces{});
+}
+
 TEST_CASE("the screen gets how loud the sound is that goes into Chorus, which changes no sound")
 {
     WatchedPlaces loudness;
@@ -488,6 +503,22 @@ TEST_CASE("the screen gets how loud a reverb is as a part of 0 dB")
     REQUIRE(echoes > 0);
     // It is that of the louder side, and this is the left one.
     CHECK(reverbs.take()[effectPlaceCount] == doctest::Approx(echoes / zeroDecibels).epsilon(0.05));
+}
+
+TEST_CASE("Tiny speaker reports its output without changing the sound")
+{
+    WatchedPlaces screen;
+    screen.watch(true);
+    Chain seen({TinySpeaker{}}), unseen(seen.effects);
+    seen.onScreen.reverbs = &screen;
+    const auto input = tone(step);
+    const auto output = seen.play(input);
+    CHECK(output == unseen.play(input));
+    REQUIRE(loudest(output) != doctest::Approx(loudest(input)));
+    CHECK(screen.take()[effectPlaceCount] == doctest::Approx(loudest(output) / zeroDecibels));
+    std::get<TinySpeaker>(seen.effects[0]).isOn = false;
+    seen.play(input);
+    CHECK(screen.take() == LoudnessOfPlaces{});
 }
 
 TEST_CASE("the screen gets how loud an amp is as a part of 0 dB, and nothing while it is off")
