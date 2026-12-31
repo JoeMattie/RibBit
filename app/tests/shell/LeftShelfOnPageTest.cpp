@@ -476,9 +476,9 @@ TEST_CASE("Mixer sweeps glide within a drag and hold between drags after reopeni
         CAPTURE(quarter);
         if (quarter <= 8)
             CHECK(heard == doctest::Approx(firstAmount + (end - firstAmount) * quarter / 8).epsilon(0.02));
-        else if (quarter < 20)
+        else if (quarter <= 20)
             CHECK(heard == end);
-        else if (quarter > 20)
+        else
             CHECK(heard == next);
     }
 }
