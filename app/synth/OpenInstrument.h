@@ -171,6 +171,7 @@ public:
     // The wave of a sound that may not be open any more. Nothing when the song has it no longer.
     std::optional<Setting> waveOf(const OscillatorAt&) const;
     void putWave(const OscillatorAt&, const Setting&); // An undo step of its own.
+    void restoreWave(const OscillatorAt&, const Setting&); // Arming a note can itself cancel a drawing.
 
     // A turn of a control, for as long as somebody keeps it. All that goes into it is undone in one go, up to a note
     // that a key writes in between. Two fingers may turn two controls at the same time, and share one. Null in the
