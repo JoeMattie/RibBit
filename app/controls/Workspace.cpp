@@ -47,8 +47,8 @@ bool canSetSweepGlide(const AutomationNote& note, const ControlName& control, in
 
 constexpr double millisecondsPerSecond = 1000;
 constexpr std::chrono::milliseconds chosenSoundLength{500};
+constexpr Press shortPresetPress{-1};
 constexpr auto chooseSoundFirst = "Choose a sound first.";
-constexpr Press chosenPresetPress{-1}; // A press of its own, so that ending it leaves copies, steps and taps alone.
 
 /// Where the order has the same patterns, as close to a place as possible.
 std::optional<int> placeOf(const std::vector<Column>& order, const Column& column, int near)
@@ -2307,7 +2307,7 @@ void Workspace::playNextKeyWith(InstrumentNumber instrument)
     if (needsSound)
         needsSound = instrument;
     lookForNeededSound();
-    held.letGo(chosenPresetPress);
+    releasePreset(chosenPresetPress);
 }
 
 /// The cursor stays on its step.
@@ -2349,10 +2349,45 @@ void Workspace::hearChosenWaveform(const Note& note)
 
 void Workspace::hearChosenPreset(const Note& note, bool isChosenAgain)
 {
-    held.letGo(chosenPresetPress); // Even when the new choice is silent, the one before ends with its release.
+    releasePreset(chosenPresetPress);
+    chosenPresetPress = shortPresetPress;
     const bool isLeftToSong = !isChosenAgain && isHeardInSong(note.instrument);
     if (!isLeftToSong && !held.isHeld(cursorPosition.track))
         held.sound(chosenPresetPress, cursorPosition.track, note, layerBesideSong(), chosenSoundLength);
+}
+
+Press Workspace::holdPreset(Note note, PresetSource source, bool isChosenAgain)
+{
+    releasePreset(chosenPresetPress);
+    if ((!isChosenAgain && isHeardInSong(note.instrument)) || held.isHeld(cursorPosition.track))
+        return Press::none;
+
+    if (const auto* number = std::get_if<InstrumentNumber>(&source)) {
+        note.instrument = *number;
+    } else {
+        // The engine takes only the newest song. Use the same slot as the eventual click so a
+        // press and release between two audio blocks still play the right sound.
+        auto song = std::make_shared<Song>(editor.song());
+        const auto index = static_cast<std::size_t>(note.instrument.value() - 1);
+        if (index == song->instruments.size())
+            song->instruments.emplace_back();
+        auto& slot = song->instruments.at(index);
+        slot = std::get<std::reference_wrapper<const Instrument>>(source).get();
+        slot.sound = Identity{};
+        engine.setSong(std::move(song));
+    }
+    chosenPresetPress = held.newPress();
+    held.sound(chosenPresetPress, cursorPosition.track, note, layerBesideSong());
+    return chosenPresetPress;
+}
+
+void Workspace::releasePreset(Press press)
+{
+    if (press == Press::none || press != chosenPresetPress)
+        return;
+    held.letGo(std::exchange(chosenPresetPress, Press::none));
+    if (press != shortPresetPress)
+        sendSong();
 }
 
 bool Workspace::isAnythingSelected() const
@@ -2678,7 +2713,7 @@ void Workspace::undoOrRedo(bool isUndo)
 {
     ++timesInHistory;
     dropCarried();
-    held.letGo(chosenPresetPress);
+    releasePreset(chosenPresetPress);
     if (chord)
         holdTogether(); // What waits is written first, because it came last.
     const WholeAction whole{*this};
@@ -3325,8 +3360,8 @@ void Workspace::startPlaying()
                                                    : firstOfPlay(song, start, options, direction());
     if (!firstStep)
         return sayNothingToPlay();
-    if (armed || soundInNote)
-        engine.setSong(editor.snapshot()); // The song begins with its own settings, not with those of the note.
+    if (armed || soundInNote || (chosenPresetPress != Press::none && chosenPresetPress != shortPresetPress))
+        engine.setSong(editor.snapshot()); // Play begins with the settings in the song.
     if (!sendPlayOptions() || !endPreviewsAndPlay(*firstStep)) {
         playTriedChange();
         return sayEngineIsBehind();
