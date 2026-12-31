@@ -151,10 +151,8 @@ void SongStrip::paint(juce::Graphics& g)
     g.setColour(look::colour::textQuiet);
     g.setFont(look::font::tiny());
     for (int row = 0; row < rowCount; ++row) {
-        const int first = row * tracksInPattern + 1;
         const juce::Rectangle place{0, topLeftOf({0, row}).y, rowNamesWidth, SlotBox::height};
-        g.drawText(juce::String(first) + "-" + juce::String(first + tracksInPattern - 1), place,
-                   juce::Justification::centred, false);
+        g.drawText(rowLetter(row), place, juce::Justification::centred, false);
     }
 }
 
@@ -1113,7 +1111,8 @@ juce::String SongStrip::tooltipAt(juce::Point<int> point) const
                               ? "clone " + dragged + ", or with Shift to repeat " + them + "."
                               : "move " + dragged + ", with Ctrl or the middle button to clone " + them +
                                     ", or with Shift to repeat " + them + ".";
-    auto text = slot + ", pattern " + patternName(shownNumber(*pattern)) + ". Tap to select it. Drag to " + dragging +
+    auto text = slot + ", pattern " + patternInRow(shownNumber(*pattern), *part.row) + ". Tap to select it. Drag to " +
+                dragging +
                 " Right-click to take it out. With the right button, drag it to the right to repeat " + them +
                 ", to the left to draw a box around several, or up or down to change its number.";
     std::ptrdiff_t uses = 0;

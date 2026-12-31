@@ -122,10 +122,21 @@ juce::String patternName(int number)
     return juce::String(number).paddedLeft('0', 2);
 }
 
+juce::String rowLetter(int row)
+{
+    return juce::String::charToString(static_cast<juce::juce_wchar>('A' + row));
+}
+
+juce::String patternInRow(int number, int row)
+{
+    return juce::String(number) + rowLetter(row);
+}
+
 juce::String tracksOfRow(int row)
 {
     const int first = row * tracksInPattern + 1;
-    return "tracks " + juce::String(first) + " to " + juce::String(first + tracksInPattern - 1);
+    return "row " + rowLetter(row) + ", tracks " + juce::String(first) + " to " +
+           juce::String(first + tracksInPattern - 1);
 }
 
 SlotBox::SlotBox()
@@ -140,7 +151,7 @@ void SlotBox::show(const SlotFace& face)
         return;
     shown = face;
     setTitle("Column " + juce::String(face.slot.place + 1) + ", " + tracksOfRow(face.slot.row) + ", " +
-             (face.number ? "pattern " + patternName(*face.number) : "empty"));
+             (face.number ? "pattern " + patternInRow(*face.number, face.slot.row) : "empty"));
     setDescription(describe(face));
     setAccessible(face.isInSong);
     repaint();
@@ -184,7 +195,8 @@ void SlotBox::paint(juce::Graphics& g)
                   shown.copies ? colourOf(shown.copies) : look::colour::active);
     g.setColour(look::colour::textOnNote);
     g.setFont(look::font::label().boldened());
-    g.drawText(patternName(*shown.number), numberArea.withTrimmedBottom(1.5f), juce::Justification::centred, false);
+    g.drawFittedText(patternInRow(*shown.number, shown.slot.row), numberArea.withTrimmedBottom(1.5f).toNearestInt(),
+                     juce::Justification::centred, 1);
 }
 
 std::unique_ptr<juce::AccessibilityHandler> SlotBox::createAccessibilityHandler()
