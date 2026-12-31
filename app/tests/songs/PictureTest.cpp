@@ -397,3 +397,35 @@ TEST_CASE("a sideways second press previews a row of repeats and a row of notes 
         CHECK(rig.order() == "04 04 05");
     }
 }
+
+TEST_CASE("a sideways second press sweeps the original box in both grids at both window sizes")
+{
+    for (const auto width : {960, 1280}) {
+        SongRig rig(std::vector<test::ColumnNumbers>{{0, 1}, {2, 3}, {4, 5}, {6, 7}, {8, 9}});
+        REQUIRE(rig.app.workspace.change(setSlot(0, {0, 1}, Stop{})));
+        REQUIRE(rig.app.workspace.change(setSlot(0, {1, 5}, Stop{})));
+        PageView page{rig.model};
+        page.setSize(width, width * 5 / 8);
+        test::HiddenWindow window{page};
+        const auto sweep = [&](juce::Component& area, auto start, auto corner, auto end, juce::String name) {
+            window.changeKeys(juce::ModifierKeys::shiftModifier);
+            window.pressAt(area, start, 1000);
+            window.dragTo(area, corner, 1100);
+            window.releaseAt(area, corner, 1200);
+            window.changeKeys(0);
+            window.clickAt(area, start, 2000);
+            window.pressAt(area, start, 2100);
+            window.dragTo(area, end, 2200);
+            keepToLookAt(page, name + juce::String(width), 1.0f);
+            window.releaseAt(area, end, 2300);
+        };
+        auto& grid = test::find<GridArea>(page, "Grid");
+        const auto centre = [&](SlotPosition slot) { return grid.slotPlaces().slot(slot).getCentre(); };
+        sweep(grid, centre({0, 1}), centre({1, 2}), centre({0, 4}), "box-notes-");
+        CHECK(rig.app.workspace.shownSlot({1, 5}) == Slot{Empty{}});
+        auto& strip = test::find<songs::SongStrip>(page, "Song");
+        sweep(strip, test::pointInStrip({1, 0}), test::pointInStrip({2, 1}), test::pointInStrip({3, 0}),
+              "box-patterns-");
+        CHECK(rig.order() == "00/01");
+    }
+}

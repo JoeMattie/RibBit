@@ -356,7 +356,7 @@ GridArea::PressKind GridArea::kindOfPress(const std::optional<Click>& lastClick,
         return PressKind::secondPressOnEmpty;
     const bool isNote = std::holds_alternative<Note>(contents) || std::holds_alternative<AutomationNote>(contents);
     const bool canErase = event.source.isMouse() && workspace.side() == PatternSide::notes &&
-                          !lastClick->selectionBefore.contains(slot);
+                          lastClick->selectionBefore != SlotRect::single(slot);
     return isNote || canErase ? PressKind::secondPress : PressKind::tap;
 }
 
@@ -379,7 +379,8 @@ void GridArea::dragTo(juce::Point<float> point, const juce::ModifierKeys& held)
             const auto& before = press->selectionBeforeFirstClick;
             const auto contents = workspace.shownContents(press->from);
             const bool paints = before == SlotRect::single(press->from) && std::holds_alternative<Note>(contents);
-            const bool erases = before && !before->contains(press->from) && !std::holds_alternative<Empty>(contents);
+            const bool erases = before && *before != SlotRect::single(press->from) &&
+                                !std::holds_alternative<Empty>(contents);
             if (press->kind == PressKind::secondPress && press->finger.isMouse() && !held.isShiftDown() &&
                 workspace.side() == PatternSide::notes && press->firstDirection != FirstDirection::upOrDown &&
                 slot.track == press->from.track && (paints || erases)) {
@@ -404,8 +405,14 @@ void GridArea::dragTo(juce::Point<float> point, const juce::ModifierKeys& held)
 
 Command GridArea::editRow(const GridPress& drag) const
 {
-    if (drag.kind == PressKind::eraseRow)
-        return clearing(SlotRect::spanning(drag.from, {drag.from.track, drag.to.step}));
+    if (drag.kind == PressKind::eraseRow) {
+        const auto& before = *drag.selectionBeforeFirstClick;
+        const auto box = before.contains(drag.from) ? before : SlotRect::single(drag.from);
+        const int offset = drag.to.step - drag.from.step;
+        const int first = box.step + std::min(0, offset);
+        const int last = box.step + box.steps - 1 + std::max(0, offset);
+        return clearing(SlotRect::spanning({box.track, first}, {box.track + box.tracks - 1, last}));
+    }
     const auto note = workspace.shownSlots().at(drag.from);
     const int direction = drag.to.step > drag.from.step ? 1 : -1;
     std::vector<NewSlot> copies;

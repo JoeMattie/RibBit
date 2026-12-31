@@ -151,7 +151,10 @@ private:
     //   editClick: a mouse click clones or repeats. A pen click can also remove a pattern.
     enum class PressKind { tap, secondPress, editRow, middleClick, editClick };
 
-    enum class RowAction { none, repeat, erase };
+    struct RowAction {
+        enum Kind { none, repeat, erase } kind = none;
+        PatternBlock footprint{};
+    };
 
     // Ctrl asks for a clone and Shift for a repeat, at any moment of a drag. Of both, the one pressed last counts, and
     // the clone when both were down already.
@@ -205,6 +208,7 @@ private:
         bool copiesSlot() const { return from.row && button == PressButton::right && source.isMouse(); }
         bool changesNothing() const { return to == from && !isBetween; }
         bool drawsGroup() const { return firstWay == FirstDirection::left && !from.row; }
+        PatternBlock sweptBlock(int columnCount) const;
         PlaceRange sweptPlaces() const { return {std::min(from.place, to.place), std::max(from.place, to.place)}; }
     };
 

@@ -275,3 +275,41 @@ TEST_CASE("a box ends the group, and the column on screen, the music and Loop st
     CHECK(rig.app.workspace.playhead().place == 2);
     CHECK(rig.box());
 }
+
+TEST_CASE("a sideways second press sweeps the original pattern box from the grabbed cell")
+{
+    for (const bool cancel : {false, true}) {
+        BoxRig rig({{0, 1, 2}, {3, 4}, {5, 6}, {7, 8, 9}, {0, 1}});
+        rig.draw({2, 0}, {3, 1}, left | juce::ModifierKeys::shiftModifier);
+        const auto before = rig.app.editor.song();
+        const OrderSlot start{3, 1};
+        rig.tap(start);
+        rig.mouse.press(rig.middleOf(start), 100);
+        rig.mouse.dragTo(rig.middleOf(OrderSlot{1, 1}));
+        CHECK(rig.app.editor.song() == before);
+        CHECK(rig.boxesInView() == "--/--/02 -- -- --/--/09 00/01");
+        if (cancel)
+            rig.type(juce::KeyPress{juce::KeyPress::escapeKey});
+        rig.letGo();
+        if (!cancel) {
+            CHECK(rig.order() == "--/--/02 --/--/09 00/01");
+            CHECK(rig.app.editor.song().patterns == before.patterns);
+            rig.app.workspace.undo();
+        }
+        CHECK(rig.app.editor.song() == before);
+    }
+}
+
+TEST_CASE("a sideways second press cannot sweep away the last pattern in the song")
+{
+    BoxRig rig({{0, 1}, {2, 3}, {4}});
+    rig.draw({0, 0}, {1, 1}, left | juce::ModifierKeys::shiftModifier);
+    const OrderSlot start{0, 0};
+    rig.tap(start);
+    rig.mouse.press(rig.middleOf(start), 100);
+    rig.mouse.dragTo(rig.middleOf(OrderSlot{2, 0}));
+    CHECK(rig.boxesInView() == rig.order());
+    rig.letGo();
+    CHECK(rig.order() == "00/01 02/03 04");
+    CHECK_FALSE(rig.app.editor.canUndo());
+}

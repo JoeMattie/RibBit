@@ -40,6 +40,17 @@ std::optional<int> borderAt(float x)
     return std::abs(x - place * width) < reachOfBorder ? std::optional(static_cast<int>(place)) : std::nullopt;
 }
 
+bool leavesPattern(const std::vector<Column>& order, const PatternBlock& erased)
+{
+    if (erased.places.first > 0 || erased.places.last < static_cast<int>(order.size()) - 1)
+        return true;
+    for (const auto& column : order)
+        for (int row = 0; row < rowCount; ++row)
+            if ((row < erased.firstRow || row > erased.lastRow) && column.at(row))
+                return true;
+    return false;
+}
+
 // Whether another column is on screen now, or the same one with other patterns, as after Undo or NEW in an empty slot.
 // One that only has another number now has not been chosen.
 bool showsSomethingElse(const StripState& now, const StripState& before)
@@ -456,14 +467,28 @@ void SongStrip::press(const juce::MouseEvent& event)
 SongStrip::RowAction SongStrip::rowActionFor(const Part& part) const
 {
     if (!part.row || !canBeDragged(part))
-        return RowAction::none;
+        return {};
     const auto slot = slotOf(part);
     if (!state.block && !state.group && selectedSlot() == slot)
-        return RowAction::repeat;
-    if (isSelected(slot) || (state.block && state.block->contains(slot)) ||
-        (state.group && iconsequence::contains(*state.group, part.place)))
-        return RowAction::none;
-    return RowAction::erase;
+        return {RowAction::repeat, blockBetween(slot, slot)};
+    if (state.block && state.block->contains(slot)) {
+        if (*state.block == blockBetween(slot, slot))
+            return {};
+        return {RowAction::erase, *state.block};
+    }
+    if (isSelected(slot) || (state.group && iconsequence::contains(*state.group, part.place)))
+        return {};
+    return {RowAction::erase, blockBetween(slot, slot)};
+}
+
+PatternBlock SongStrip::Press::sweptBlock(int columnCount) const
+{
+    auto block = rowAction.footprint;
+    const int offset = to.place - from.place;
+    block.places.first = std::max(0, block.places.first + std::min(0, offset));
+    const int last = rowAction.kind == RowAction::erase ? columnCount - 1 : columnCount;
+    block.places.last = std::min(last, block.places.last + std::max(0, offset));
+    return block;
 }
 
 bool SongStrip::editsRow(const juce::MouseEvent& event)
@@ -471,7 +496,8 @@ bool SongStrip::editsRow(const juce::MouseEvent& event)
     if (held->kind == PressKind::editRow)
         return true;
     if (held->kind != PressKind::secondPress || !held->source.isMouse() || isFinger(event) || held->isLifted ||
-        held->rowAction == RowAction::none || held->startsShiftBox() || held->drawsBlock || !canBeDragged(held->from))
+        held->rowAction.kind == RowAction::none || held->startsShiftBox() || held->drawsBlock ||
+        !canBeDragged(held->from))
         return false;
     const auto way = firstDirectionOf(event.position - event.mouseDownPosition);
     if (!way || *way == FirstDirection::upOrDown || partAt(event.position).row != held->from.row)
@@ -670,8 +696,8 @@ DropSign SongStrip::signForDrop() const
 juce::MouseCursor SongStrip::cursorNow() const
 {
     if (held && held->kind == PressKind::editRow)
-        return held->rowAction == RowAction::erase ? juce::MouseCursor::LeftRightResizeCursor
-                                                   : juce::MouseCursor::CopyingCursor;
+        return held->rowAction.kind == RowAction::erase ? juce::MouseCursor::LeftRightResizeCursor
+                                                        : juce::MouseCursor::CopyingCursor;
     if (!held || !held->isLifted)
         return juce::MouseCursor::NormalCursor;
     if (held->copies)
@@ -770,8 +796,9 @@ void SongStrip::aimAtPointer(juce::Point<float> pointer)
     const juce::Point landing{juce::jlimit(inView.getX(), inView.getRight() - 1, real.x),
                               juce::jlimit(inView.getY(), inView.getBottom() - 1, real.y)};
     if (held->kind == PressKind::editRow) {
-        const int last = held->rowAction == RowAction::erase ? count() - 1 : count();
+        const int last = held->rowAction.kind == RowAction::erase ? count() - 1 : count();
         held->to.place = std::clamp(partAt(landing).place, 0, last);
+        held->hasRoom = held->rowAction.kind != RowAction::erase || leavesPattern(state.order, held->sweptBlock(count()));
     } else if (held->drawsBlock)
         held->to = partAt(landing);
     else
@@ -914,10 +941,10 @@ void SongStrip::release(const juce::MouseEvent& event)
 void SongStrip::finish(const Press& done, const juce::MouseEvent& release)
 {
     if (done.kind == PressKind::editRow) {
-        if (done.to.place == done.from.place)
+        if (!done.hasRoom || done.to.place == done.from.place)
             return;
-        if (done.rowAction == RowAction::erase)
-            onEraseRow(blockBetween(slotOf(done.from), slotOf(done.to)));
+        if (done.rowAction.kind == RowAction::erase)
+            onEraseRow(done.sweptBlock(count()));
         else
             onPaintRepeats(slotOf(done.from), done.to.place);
     } else if (done.drawsBlock) {
@@ -1133,10 +1160,10 @@ ColumnFace SongStrip::columnFace(int place) const
     for (int row = 0; row < rowCount; ++row) {
         const OrderSlot here{place, row};
         auto& slot = face.slots[static_cast<size_t>(row)];
-        if (held && held->kind == PressKind::editRow && held->from.row == row &&
-            held->from.place != held->to.place && iconsequence::contains(held->sweptPlaces(), place)) {
+        if (held && held->kind == PressKind::editRow && held->hasRoom && held->from.place != held->to.place &&
+            held->sweptBlock(count()).contains(here)) {
             const OrderSlot empty{count(), row};
-            slot = slotFace(here, held->rowAction == RowAction::erase ? empty : slotOf(held->from));
+            slot = slotFace(here, held->rowAction.kind == RowAction::erase ? empty : slotOf(held->from));
             slot.isSelected = isSelected(here);
         } else if (!isPatternDragged) {
             slot = slotFace(here, {position, row});
