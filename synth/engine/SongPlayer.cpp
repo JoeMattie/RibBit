@@ -262,6 +262,7 @@ Levels SongPlayer::renderSlice(const PlayableSong& song,
         .gates = ifOnScreen(watchedGates),
         .loudnessIn = ifOnScreen(watchedLoudnessIn),
         .cutoffs = ifOnScreen(watchedCutoffs),
+        .flangerSweeps = ifOnScreen(watchedFlangerSweeps),
         .delays = ifOnScreen(watchedDelays),
         .sends = watchedSends,
         .rounds = watchedRounds,
@@ -415,7 +416,7 @@ void SongPlayer::noticeOtherSong(const Song& song)
         beginWithSavedSettings();
         maximizerCompare.reset();
         for (WatchedPlaces* watched :
-            {watchedCompressors, watchedReverbs, watchedGates, watchedLoudnessIn, watchedCutoffs})
+            {watchedCompressors, watchedReverbs, watchedGates, watchedLoudnessIn, watchedCutoffs, watchedFlangerSweeps})
             if (watched != nullptr)
                 watched->clear(); // Or the next picture would still show the song before.
         if (watchedDelays != nullptr)

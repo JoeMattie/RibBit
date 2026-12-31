@@ -45,6 +45,9 @@ using OpeningOfPlaces = std::array<float, allEffectPlaceCount>;
 /// at work.
 using CutoffOfPlaces = std::array<float, allEffectPlaceCount>;
 
+/// Left flanger sweep at the end of the block, from -1 to 1 at full depth.
+using FlangerSweeps = std::array<float, allEffectPlaceCount>;
+
 /// One number for each place of an effect that changes all the time. It is for a picture, so the sound thread writes on
 /// without a look at who reads.
 class WatchedPlaces {

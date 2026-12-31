@@ -824,6 +824,38 @@ TEST_CASE("how loud the sound is that goes into a Tube drive goes to the screen 
     CHECK(rig.engine.takeLoudnessIn() == LoudnessIntoPlaces{});
 }
 
+TEST_CASE("Astro-Matic sees only sound routed into a live flanger")
+{
+    Editor editor;
+    REQUIRE(editor.apply(setSlot(0, {2, 0}, Note{})).ok());
+    REQUIRE(editor.apply(setEffect(3, Flanger{})).ok());
+    REQUIRE(editor.apply(setSend(2, 3, Volume{100})).ok());
+    REQUIRE(editor.apply(setMasterEffect(1, Flanger{})).ok());
+    REQUIRE(editor.apply(setMasterEffect(2, Flanger{.isOn = false})).ok());
+    Rig rig(editor);
+    rig.engine.play({0, 0});
+    rig.loudestOf(4800);
+    CHECK(rig.engine.takeLoudnessIn() == LoudnessIntoPlaces{});
+
+    rig.engine.watchLoudnessIn(true);
+    const auto before = allocationsOnThisThread();
+    rig.engine.watchFlangerSweeps(true);
+    rig.engine.process(rig.left.data(), rig.right.data(), 480);
+    const auto levels = rig.engine.takeLoudnessIn();
+    CHECK(allocationsOnThisThread() == before);
+    CHECK(levels[3] > 0.01f);
+    CHECK(levels[effectPlaceCount + 1] > 0.01f);
+    CHECK(std::ranges::count(levels, 0.0f) == allEffectPlaceCount - 2);
+    const auto sweeps = rig.engine.flangerSweepsNow();
+    CHECK(sweeps[3] > 0);
+    CHECK(sweeps[effectPlaceCount + 1] > 0);
+    CHECK(sweeps[effectPlaceCount + 2] == 0);
+    rig.loudestOf(4800);
+    CHECK(rig.engine.flangerSweepsNow()[3] > sweeps[3]);
+    rig.engine.watchFlangerSweeps(false);
+    CHECK(rig.engine.flangerSweepsNow() == FlangerSweeps{});
+}
+
 TEST_CASE("the round of each pumper goes to the screen while it is watched, and ends with the song")
 {
     Editor editor;

@@ -275,6 +275,7 @@ void EffectCard::changeKind()
     const bool hasCompare = pedal != nullptr && pedal->compare.has_value();
     compare.standOn(hasCompare ? pedal : nullptr, hasCompare ? &*pedal->compare : nullptr);
     sound.lufs = lufsSilent;
+    sound.flanger = {};
     sound.chorus = {};
     glass.standOn(pedal);
     showOrTakeAway(edit, hasLargeView() && (hasHatch || pedal == nullptr));
@@ -441,6 +442,16 @@ void EffectCard::showOpening(float share)
     const auto seen = std::round(share * placesOfDoor) / placesOfDoor;
     if (!juce::exactlyEqual(std::exchange(sound.opened, seen), seen) && hasDoors() && pedal != nullptr)
         repaint(pedal->screen);
+}
+
+void EffectCard::showFlanger(FlangerPicture picture)
+{
+    const auto before = std::exchange(sound.flanger, picture);
+    if (before == picture || pedal == nullptr)
+        return;
+    repaint(pedal->screen);
+    if (before.sweep != picture.sweep || (before.level == 0) != (picture.level == 0))
+        repaint(pedal->readout);
 }
 
 void EffectCard::rideWaves(std::optional<float> level, double step, LiveEngine::Clock::time_point now)

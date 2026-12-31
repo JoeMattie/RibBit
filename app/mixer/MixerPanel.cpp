@@ -6,6 +6,7 @@
 
 #include "EffectNames.h"
 #include "StepOfSong.h"
+#include "pedals/AstroMatic.h"
 #include "pedals/BeatGlow.h"
 
 namespace iconsequence {
@@ -202,6 +203,7 @@ MixerPanel::~MixerPanel()
     context.engine.watchReverbs(false);
     context.engine.watchGates(false);
     context.engine.watchLoudnessIn(false);
+    context.engine.watchFlangerSweeps(false);
     context.engine.watchIntoDelays(false);
     context.engine.watchRounds(false);
     context.engine.watchEqs(false);
@@ -1126,6 +1128,8 @@ void MixerPanel::showSong()
             card->showLufs(lufsSilent);
         loudnessIn.clear();
         hits.forget();
+        waitingSweeps = {};
+        sweeps = {};
         echoes.forget();
         for (auto& round : rounds)
             round.clear();
@@ -1311,7 +1315,21 @@ void MixerPanel::followHits(LiveEngine::Clock::time_point now)
     const auto isOneInView = [&](const auto* card) {
         return rides(card) || (card->hasFlaps() && shelf.isInView(*card));
     };
-    context.engine.watchLoudnessIn(std::any_of(cards.begin(), cards.end(), isOneInView));
+    const auto watchesFlanger = [this](const auto* card) {
+        const auto* flanger = card->flanger();
+        return flanger != nullptr && flanger->isOn && flanger->mix.value() > 0 && shelf.isInView(*card);
+    };
+    const bool watching = !rests && std::any_of(cards.begin(), cards.end(), watchesFlanger);
+    context.engine.watchFlangerSweeps(watching);
+    if (watching) {
+        waitingSweeps.add(context.engine.flangerSweepsNow(), now, context.heard.delaySeconds());
+        while (const auto heard = waitingSweeps.next(now))
+            sweeps = *heard;
+    } else if (waitingSweeps.newest() != nullptr) {
+        waitingSweeps = {};
+        sweeps = {};
+    }
+    context.engine.watchLoudnessIn(watching || std::any_of(cards.begin(), cards.end(), isOneInView));
     loudnessIn.update(context.engine.takeLoudnessIn(), now, context.heard.delaySeconds());
     const bool hasSound = isMakingSound(context.engine, now);
     if (hasSound)
@@ -1328,6 +1346,12 @@ void MixerPanel::followHits(LiveEngine::Clock::time_point now)
         }
         const bool isMoving = isPlaying || hits.isSounding(index);
         cards[place]->showHit(isMoving ? std::optional{hits.shares()[index]} : std::nullopt);
+        if (const auto* flanger = cards[place]->flanger()) {
+            const auto picture = watching && watchesFlanger(cards[place])
+                ? mixer::flangerPicture(*flanger, mixer::secondsOfStep(context), sweeps[index], hits.shares()[index])
+                : mixer::FlangerPicture{};
+            cards[place]->showFlanger(picture);
+        }
     }
 }
 
