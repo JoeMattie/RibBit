@@ -4,6 +4,7 @@
 #include "EffectDrag.h"
 #include "ListOfKinds.h"
 #include "pedals/EditButton.h"
+#include "pedals/FinalBell.h"
 #include "pedals/FootSwitch.h"
 #include "pedals/PointsOnBoard.h"
 
@@ -52,6 +53,8 @@ public:
     void showTremoloStep(std::optional<int> step); // Active step (0..15) in Steps mode. Empty at rest.
     bool hasDoors() const { return std::holds_alternative<Gate>(shown); }
     void showOpening(float share); // How far a gate is open at this moment, from 0 for shut to 1.
+    bool hasFight() const { return std::holds_alternative<RingMod>(shown) && isSwitchedOn(shown); }
+    void showFight(std::optional<float> level, Fight::Clock::time_point now);
     const Chorus* chorus() const { return std::get_if<Chorus>(&shown); }
     void rideWaves(std::optional<float> level, double step, LiveEngine::Clock::time_point now);
     bool hasFlaps() const { return std::holds_alternative<TubeDrive>(shown); }
@@ -161,6 +164,7 @@ private:
     std::optional<UntilHeard<std::optional<StutterPicture>>> slices;
     LiveEngine::Clock::time_point litUntil{};
     SoundNow sound;
+    Fight fight;
     LiveEngine::Clock::time_point lastRide{}, lastChorusSound{};
     juce::OwnedArray<EffectControls> controls; // As in effectKinds().
     std::shared_ptr<const PedalDesign> pedal;  // Null while a box stands here, or nothing.

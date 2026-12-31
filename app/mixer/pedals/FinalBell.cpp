@@ -4,6 +4,88 @@
 
 namespace iconsequence::mixer {
 
+namespace {
+void paintFight(juce::Graphics& g, const Effect& effect, const SoundNow& sound)
+{
+    if (!isSwitchedOn(effect)) {
+        // The curved glass, including the bright rim at the top, is printed on the body.
+        juce::Path glass;
+        glass.startNewSubPath(31, 51);
+        glass.quadraticTo(33, 35, 68, 36);
+        glass.lineTo(112, 36);
+        glass.quadraticTo(147, 35, 149, 51);
+        glass.lineTo(149, 77);
+        glass.quadraticTo(149, 94, 125, 94);
+        glass.lineTo(55, 94);
+        glass.quadraticTo(31, 94, 31, 77);
+        glass.closeSubPath();
+        g.setColour(juce::Colours::black);
+        g.fillPath(glass);
+        return;
+    }
+
+    const auto frame = sound.fight;
+    if (frame.glow > 0 && g.clipRegionIntersects(bellMarquee)) {
+        juce::ColourGradient glow{juce::Colour{0xffffdf68}.withAlpha(0.055f * static_cast<float>(frame.glow)),
+                                  284, 26, juce::Colours::transparentBlack, 284, 4, false};
+        g.setGradientFill(glow);
+        g.fillRect(bellMarquee);
+    }
+    if (frame.punch == 0 || !g.clipRegionIntersects(bellRing))
+        return;
+
+    // Move the point where the gloves meet. Each sleeve stretches from its own shoulder.
+    const auto design = finalBell();
+    const auto sleeve = [&](int left, int right, int from, int to) {
+        const juce::Graphics::ScopedSaveState save{g};
+        g.reduceClipRegion(left, 60, right - left, 12);
+        const auto scale = static_cast<float>(right - left) / static_cast<float>(to - from);
+        g.addTransform(juce::AffineTransform::scale(scale, 1).translated(
+            static_cast<float>(left) - scale * static_cast<float>(from), 0));
+        design->body.draw(g, {});
+    };
+    sleeve(66, 84 + frame.punch, 66, 84);
+    sleeve(84 + frame.punch, 96 + frame.punch, 84, 96);
+    sleeve(96 + frame.punch, 111, 96, 111);
+    if (frame.jump > 0) {
+        const juce::Graphics::ScopedSaveState save{g};
+        g.reduceClipRegion(82, 45 - frame.jump, 16, 14 + frame.jump);
+        // Reveal the striped shirt below the referee's head as it rises.
+        g.setColour(juce::Colour{0xff442351});
+        g.fillRect(82, 59 - frame.jump, 16, frame.jump);
+        g.setColour(juce::Colour{0xfffff3b9});
+        for (int x = 84; x < 96; x += 4)
+            g.fillRect(x, 59 - frame.jump, 2, frame.jump);
+        g.reduceClipRegion(82, 45 - frame.jump, 16, 14);
+        design->body.draw(g, {0, -static_cast<float>(frame.jump)});
+    }
+}
+} // namespace
+
+FightFrame Fight::follow(float level, Clock::time_point now)
+{
+    using namespace std::chrono_literals;
+    constexpr float audible = 0.001f, punchLevel = 0.005f, jumpLevel = 0.1f;
+    constexpr auto punchTime = 150ms;
+    if (level > audible)
+        litUntil = now + 450ms;
+    if (level > punchLevel && level > previous * 1.6f && (!lastHit || now - *lastHit >= punchTime)) {
+        lastHit = now;
+        direction = -direction;
+        jumps = level >= jumpLevel;
+    }
+    previous = level;
+    FightFrame frame;
+    if (now < litUntil)
+        frame.glow = std::min(5, 1 + static_cast<int>((litUntil - now) / 20ms));
+    if (lastHit && now - *lastHit < punchTime) {
+        frame.punch = direction * 6;
+        if (jumps)
+            frame.jump = now - *lastHit < 100ms ? 5 : 3;
+    }
+    return frame;
+}
+
 std::shared_ptr<const PedalDesign> finalBell()
 {
     static std::weak_ptr<const PedalDesign> inUse;
@@ -41,7 +123,8 @@ std::shared_ptr<const PedalDesign> finalBell()
              .on = PedalPicture{{ringfollowon_png, ringfollowon_pngSize}, keyPoint},
              .off = PedalPicture{{ringfollowoff_png, ringfollowoff_pngSize}, keyPoint}},
         },
-        .paintScreen = [](juce::Graphics&, const Effect&, const SoundNow&) {},
+        .screen = bellRing.getUnion(bellMarquee),
+        .paintScreen = paintFight,
         .paintName = [](juce::Graphics&) {}, // The marquee is part of the body.
     };
     for (int x = 201; x <= 501; x += 60) {
