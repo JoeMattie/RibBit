@@ -58,10 +58,10 @@ std::string messageOf(const Status& status)
 
 TEST_CASE("a sound moves to another folder in one step, and its file stays as it is")
 {
+    int renames = 0;
     Rig rig;
     const OwnSound bass = rig.save("Bass");
     const auto before = rig.disk.at(bass.file);
-    int renames = 0;
     rig.disk.beforeCall = [&](const std::string& kind, const fs::path&) { renames += kind == "rename"; };
     const MovedSound moved = rig.move(bass);
     CHECK(moved.end.renamed);

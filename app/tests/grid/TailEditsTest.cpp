@@ -100,7 +100,8 @@ private:
     void turnControl()
     {
         const auto position = anySlot();
-        const auto* note = std::get_if<Note>(&slots().at(position));
+        const Slot slot = slots().at(position);
+        const auto* note = std::get_if<Note>(&slot);
         const auto instrument = note != nullptr ? note->instrument : InstrumentNumber{random(1, trackCount)};
         struct Way {
             std::string control;
