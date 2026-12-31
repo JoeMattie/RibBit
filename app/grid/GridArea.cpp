@@ -198,6 +198,10 @@ void GridArea::mouseUp(const juce::MouseEvent& event)
         if (places.slotAt(event.position) == done.from) // And not outside the grid.
             eraseOrCopyInto(done.from);
         break;
+    case PressKind::copySlot:
+        if (landingOfSlot(done) && workspace.change(copySlot(done)))
+            workspace.select(SlotRect::single(done.to));
+        break;
     case PressKind::selectionBox:
         drawSelection(done);
         break;
@@ -209,7 +213,7 @@ void GridArea::mouseUp(const juce::MouseEvent& event)
         workspace.change(changeOfPitch(done)); // The selection stays where it is, as for the wheel.
         break;
     case PressKind::carriedStop:
-        if (const auto slot = landingOfStop(done))
+        if (const auto slot = landingOfSlot(done))
             putStop(*slot);
         break;
     case PressKind::eraser:
@@ -278,6 +282,8 @@ juce::MouseCursor GridArea::getMouseCursor()
         return juce::MouseCursor::DraggingHandCursor;
     if (press && press->kind == PressKind::eraser)
         return juce::MouseCursor::LeftRightResizeCursor;
+    if (press && press->kind == PressKind::copySlot)
+        return juce::MouseCursor::CopyingCursor;
     if (!press || press->kind != PressKind::block)
         return juce::MouseCursor::NormalCursor;
     return press->action() == DragAction::copy ? juce::MouseCursor::CopyingCursor
@@ -338,7 +344,11 @@ void GridArea::dragTo(juce::Point<float> point, const juce::ModifierKeys& held)
     if (!press->firstDirection)
         press->firstDirection = firstDirectionOf(point - press->start);
     if (!press->isDrag() && !press->onlyShakes(point)) {
-        if (press->kind == PressKind::rightClickOnFilled)
+        if (press->button == PressButton::right && workspace.side() == PatternSide::notes &&
+            press->finger.isMouse()) {
+            if (press->firstDirection)
+                press->kind = PressKind::copySlot;
+        } else if (press->kind == PressKind::rightClickOnFilled)
             beginRightDrag(point, hasLeftSlot);
         else if (slot != press->from)
             beginDrag();
@@ -353,6 +363,11 @@ void GridArea::dragTo(juce::Point<float> point, const juce::ModifierKeys& held)
     if (press->kind == PressKind::eraser)
         eraseUpTo(point.x);
     refresh();
+}
+
+Command GridArea::copySlot(const GridPress& drag) const
+{
+    return setSlot(workspace.shownPlace(), drag.to, workspace.shownSlots().at(drag.from));
 }
 
 void GridArea::beginDrag()
@@ -481,7 +496,7 @@ Command GridArea::changeOfPitch(const GridPress& drag) const
 }
 
 // None outside the grid and on the slot where the drag began, and then the release changes nothing.
-std::optional<SlotPosition> GridArea::landingOfStop(const GridPress& drag) const
+std::optional<SlotPosition> GridArea::landingOfSlot(const GridPress& drag) const
 {
     const auto slot = places.slotAt(drag.now);
     return slot == drag.from ? std::nullopt : slot;
@@ -673,12 +688,22 @@ void GridArea::showAfter(grid::GridPicture& picture, const Command& command)
 
 void GridArea::showWhatTheReleaseWillDo(grid::GridPicture& picture)
 {
+    if (press->kind == PressKind::copySlot) {
+        if (landingOfSlot(*press)) {
+            showAfter(picture, copySlot(*press));
+            picture.selection = SlotRect::single(press->to);
+            picture.cursor = press->to;
+            picture.liftedFrom = SlotRect::single(press->from);
+            picture.landsAsCopy = true;
+        }
+        return;
+    }
     if (press->kind == PressKind::pitch) {
         showAfter(picture, changeOfPitch(*press));
         return;
     }
     if (press->kind == PressKind::carriedStop) {
-        if (const auto slot = landingOfStop(*press)) {
+        if (const auto slot = landingOfSlot(*press)) {
             picture.slots.at(*slot) = Stop{};
             picture.selection = SlotRect::single(*slot);
             picture.cursor = *slot;

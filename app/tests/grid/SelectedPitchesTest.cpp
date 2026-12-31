@@ -92,9 +92,9 @@ struct Way {
     std::string name;
     std::function<void(SelectionGrid&, int steps, int keys, SlotPosition note)> move;
 };
-const std::vector<Way> bothWays{{"right drag",
+const std::vector<Way> bothWays{{"pen drag",
                                  [](SelectionGrid& t, int steps, int keys, SlotPosition note) {
-                                     t.pressRight(note);
+                                     t.pressPen(note);
                                      t.dragBy(steps, keys, note);
                                      t.finger.release();
                                  }},
@@ -103,12 +103,12 @@ const std::vector<Way> bothWays{{"right drag",
                                  }}};
 } // namespace
 
-TEST_CASE("a right drag on a selected note moves all selected notes, in both patterns, and is one step to undo")
+TEST_CASE("a pen drag on a selected note moves all selected notes, in both patterns, and is one step to undo")
 {
     SelectionGrid t;
     const auto before = t.slots();
     const auto cursor = t.context.workspace.cursor();
-    t.pressRight(dragged);
+    t.pressPen(dragged);
     for (const int semitones : {1, 7, 2, 0, -3, 4}) {
         CAPTURE(semitones);
         t.dragBy(semitones);
@@ -169,7 +169,7 @@ TEST_CASE("with Shift in the middle of a drag, all selected notes go on by octav
 {
     SelectionGrid t;
     const auto before = t.slots();
-    t.pressRight(dragged);
+    t.pressPen(dragged);
     t.dragBy(2);
     t.dragBy(3, shift);
     CHECK(t.shown() == moved(before, 14));
@@ -264,7 +264,7 @@ TEST_CASE("Escape brings back exactly what is there, also when another finger ha
     for (const auto& [what, change] : changes) {
         CAPTURE(what);
         SelectionGrid t;
-        t.pressRight(dragged);
+        t.pressPen(dragged);
         t.dragBy(3);
         change(t);
         const auto song = t.context.editor.snapshot();
@@ -306,7 +306,7 @@ TEST_CASE("the pitches that are shown are saved, also when another finger change
             if (!isLowestThere)
                 expected.at(lowest) = Empty{};
 
-            t.pressRight(dragged);
+            t.pressPen(dragged);
             t.dragBy(4);
             change(t);
             const auto afterTheChange = t.slots();
@@ -328,7 +328,7 @@ TEST_CASE("the pitches that are shown are saved, also when another finger change
 TEST_CASE("when the note under the pointer goes during the drag, the other selected notes stay as they are")
 {
     SelectionGrid t;
-    t.pressRight(dragged);
+    t.pressPen(dragged);
     t.dragBy(3);
     t.put(dragged, Empty{});
     const auto song = t.context.editor.snapshot();
@@ -364,7 +364,7 @@ TEST_CASE("only the note under the pointer sounds while all selected notes move"
         alone.context.workspace.select(SlotRect::single({9, 9}));
         for (auto* t : {&several, &alone}) {
             if (!isWheel)
-                t->pressRight(dragged);
+                t->pressPen(dragged);
             isWheel ? t->turnWheel(5) : t->dragBy(5);
         }
         const auto heard = alone.hear(frames);

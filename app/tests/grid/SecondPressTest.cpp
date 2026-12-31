@@ -93,7 +93,6 @@ TEST_CASE("only a plain press on the same note, right after a click on it, is a 
         {"with Shift", pressHolding(Mods::leftButtonModifier | Mods::shiftModifier), false},
         {"with Ctrl", pressHolding(Mods::leftButtonModifier | Mods::ctrlModifier), false},
         {"with Option", pressHolding(Mods::leftButtonModifier | Mods::altModifier), false},
-        {"with the right button", pressHolding(Mods::rightButtonModifier), false},
     };
     for (const auto& [what, pressIt, isSecondPress] : cases) {
         CAPTURE(what);
@@ -102,6 +101,18 @@ TEST_CASE("only a plain press on the same note, right after a click on it, is a 
         t.finger.held = Mods{Mods::leftButtonModifier};
         CHECK(t.dragClones() == isSecondPress);
     }
+}
+
+TEST_CASE("a right drag copies even immediately after a left click")
+{
+    GridWithNote t;
+    t.tap(clicked);
+    t.finger.held = Mods{Mods::rightButtonModifier};
+    t.finger.press(t.centreOf(clicked), 200);
+    CHECK(t.dragClones());
+    t.finger.release();
+    CHECK(t.slots().at(clicked) == Slot{note});
+    CHECK(t.slots().at(target) == Slot{note});
 }
 
 TEST_CASE("a second press may come as late as the double-click time that is set")

@@ -29,7 +29,7 @@ struct GridWithStop : test::SevenInstrumentGrid {
         put(place, stop);
         context.workspace.setInstrument(InstrumentNumber{4});
         context.workspace.setVelocity(Velocity{55});
-        pressRight(place);
+        pressPen(place);
     }
 
     void dragUp(float points, int held = right)
@@ -45,7 +45,7 @@ struct GridWithStop : test::SevenInstrumentGrid {
 };
 } // namespace
 
-TEST_CASE("a right drag up or down on a stop makes it a note of the chosen instrument and velocity, in one undo step")
+TEST_CASE("a pen drag up or down on a stop makes it a note of the chosen instrument and velocity, in one undo step")
 {
     for (const auto semitones : {1, 7, -1, -4}) {
         CAPTURE(semitones);
@@ -149,7 +149,7 @@ TEST_CASE("of several selected slots, only the stop under the pointer changes")
     const SlotRect selected{.track = place.track, .step = 9, .tracks = 1, .steps = 3};
     t.context.workspace.select(selected);
     auto expected = t.slots();
-    t.pressRight(place);
+    t.pressPen(place);
     t.dragUp(2.2f * oneStep);
     t.finger.release();
     const auto start = std::get<Note>(expected.at({place.track, 9})).pitch.value();
@@ -200,7 +200,7 @@ TEST_CASE("while the song plays, it plays the new note already during the drag, 
     test::SongGrid t{song};
     t.context.workspace.togglePlay();
     t.hear(twoSteps / 2);
-    t.pressRight(test::dragged);
+    t.pressPen(test::dragged);
     t.dragUp(2.2f);
     CHECK(t.listen(twoSteps / 2) > 0.001f); // At once, beside the song.
     t.context.workspace.letGoOfNotes();     // So that only the song is heard. The drag goes on.

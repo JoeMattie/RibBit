@@ -1,4 +1,5 @@
 #include "TestGrid.h"
+#include "../HiddenWindow.h"
 #include "ExamplePatterns.h"
 #include "tests/support/Songs.h"
 
@@ -17,7 +18,7 @@ constexpr int blockFrames = 4096;
 juce::MouseEvent Finger::eventAt(juce::Point<float> point, bool isDrag, juce::ModifierKeys mods) const
 {
     using Source = juce::MouseInputSource;
-    return {juce::Desktop::getInstance().getMainMouseSource(),
+    return {source,
             point,
             mods,
             Source::defaultPressure,
@@ -138,6 +139,13 @@ void TestGrid::pressTwice(SlotPosition slot)
 {
     tap(slot);
     finger.press(centreOf(slot), 200);
+}
+
+void TestGrid::pressPen(SlotPosition slot)
+{
+    finger.source = penSource().value();
+    finger.held = finger.held.withoutMouseButtons().withFlags(juce::ModifierKeys::rightButtonModifier);
+    finger.press(centreOf(slot));
 }
 
 void TestGrid::pressRight(SlotPosition slot)

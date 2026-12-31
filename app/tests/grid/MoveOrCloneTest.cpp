@@ -325,7 +325,7 @@ TEST_CASE("a drag that always clones is red whatever keys are held or let go of"
         if (!isSecondPress)
             t.finger.press(t.centreOf(source));
         const auto before = t.song();
-        t.finger.dragTo(t.centreOf({source.track - 1, source.step})); // To the right, the right button would erase.
+        t.finger.dragTo(t.centreOf({source.track - 1, source.step}));
         t.finger.dragTo(t.centreOf(target));
         for (const auto keys : {noKey, ctrl, noKey, static_cast<int>(Mods::shiftModifier), noKey}) {
             t.finger.changeKeys(keys);

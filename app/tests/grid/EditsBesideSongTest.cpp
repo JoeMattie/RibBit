@@ -53,9 +53,9 @@ struct Player : TestGrid {
         const auto more = hear(frames);
         heard.insert(heard.end(), more.begin(), more.end());
     }
-    void pressRightAndDragUp(SlotPosition slot, float pixels)
+    void pressPenAndDragUp(SlotPosition slot, float pixels)
     {
-        pressRight(slot);
+        pressPen(slot);
         finger.dragTo(centreOf(slot).translated(0, -pixels));
     }
     void turnWheel(SlotPosition slot)
@@ -144,7 +144,7 @@ const std::vector<Edit>& edits()
          }},
         {"a pitch drag", true,
          [](Player& t) {
-             t.pressRightAndDragUp(edited, 20);
+             t.pressPenAndDragUp(edited, 20);
              t.play(500);
              t.finger.dragTo(t.centreOf(edited).translated(0, -50));
              t.play(500);
@@ -152,7 +152,7 @@ const std::vector<Edit>& edits()
          }},
         {"Escape during a pitch drag", true,
          [](Player& t) {
-             t.pressRightAndDragUp(edited, 20);
+             t.pressPenAndDragUp(edited, 20);
              t.play(500);
              t.type(KeyPress{KeyPress::escapeKey});
              t.finger.release();
@@ -249,7 +249,7 @@ struct QuietPlayer : Player {
         return song;
     }
     void hold() { finger.press(centreOf(late)); }
-    void dragPitch() { pressRightAndDragUp(late, 20); }
+    void dragPitch() { pressPenAndDragUp(late, 20); }
 
     static constexpr SlotPosition late{track, 28};
 };

@@ -42,7 +42,7 @@ struct DraggingGrid : SongGrid {
     {
         context.workspace.togglePlay();
         hear(twoSteps);
-        pressRight(dragged);
+        pressPen(dragged);
         dragUp(12.2f);
     }
 };
@@ -66,7 +66,7 @@ TEST_CASE("while the song plays, each new pitch of a drag sounds at once, also w
         const auto other = t.addColumn();
         t.context.workspace.togglePlay();
         t.hear(7 * twoSteps); // The song's own note is over.
-        t.pressRight(dragged);
+        t.pressPen(dragged);
         if (playsOtherColumn)
             t.playUntilHeard(other);
         REQUIRE(t.context.workspace.isPlayheadShown() == !playsOtherColumn);
@@ -96,7 +96,7 @@ TEST_CASE("the last pitch of a drag sounds on in the next column of a group, unt
     t.context.workspace.setLooping(true);
     t.context.workspace.togglePlay();
     t.hear(7 * twoSteps);
-    t.pressRight(dragged);
+    t.pressPen(dragged);
     t.dragUp(12.2f);
     t.hear(oneRound - 7 * twoSteps + 3 * twoSteps);
     REQUIRE(t.context.heard.heard().position.place == next);
@@ -111,7 +111,7 @@ TEST_CASE("the song plays a dragged note at the pitch it has when the playhead g
     SongGrid t{songWithPitch(60)};
     t.context.workspace.togglePlay();
     t.hear(8 * twoSteps);
-    t.pressRight(dragged);
+    t.pressPen(dragged);
     int rounds = 0;
     for (const auto semitones : {12, -5, 3}) {
         CAPTURE(semitones);
@@ -137,7 +137,7 @@ TEST_CASE("while the song plays, dragging a pitch changes no sample of the other
     SongGrid untouched{song}, t{song};
     for (auto* grid : {&untouched, &t})
         grid->context.workspace.togglePlay();
-    t.pressRight(dragged);
+    t.pressPen(dragged);
     for (const auto semitones : {1.2f, 5.2f, -7.2f}) {
         t.dragUp(semitones);
         const auto heard = untouched.hear(3 * twoSteps);
@@ -158,7 +158,7 @@ TEST_CASE("the open song stays as it is until the release, which is one step to 
         tellTheApp();
     };
     t.context.workspace.togglePlay();
-    t.pressRight(dragged);
+    t.pressPen(dragged);
     for (const auto semitones : {1.2f, 2.2f, 5.2f, 12.2f}) {
         t.dragUp(semitones);
         t.hear(4 * twoSteps);
