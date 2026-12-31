@@ -10,6 +10,7 @@
 #include <cstddef>
 #include <functional>
 #include <span>
+#include <type_traits>
 
 namespace iconsequence {
 
@@ -34,6 +35,7 @@ public:
         full.fill(levelOfZero);
     }
 
+    bool hasLeft() const { return !isIn; }
     const Rates& rates() const { return allRates; }
 
     /// So long everything takes that a person moves, or that a note changes without Glide.
@@ -76,8 +78,9 @@ public:
     /// Changes the tracks where they are. One that does not go through needs no samples. `knobsOfNextFrame` is asked
     /// once for each frame, unless there is nothing to do. `loudest` rises to the loudest sample that comes out of a
     /// row, without what goes past it. Only a row with a `loudest` in its Stretch says that.
-    template <typename KnobsOfNextFrame>
-    void letThrough(const TrackBlocks& tracks, KnobsOfNextFrame knobsOfNextFrame, float* loudest = nullptr)
+    template <typename KnobsOfNextFrame, typename Screen = std::nullptr_t>
+    void letThrough(const TrackBlocks& tracks, KnobsOfNextFrame knobsOfNextFrame, float* loudest = nullptr,
+        Screen screen = nullptr)
     {
         if (!isAnyUsed() && isSilent())
             return; // It stays so for the whole block. Most places hold another effect, or none.
@@ -95,6 +98,9 @@ public:
                 stretch.knobs[frame] = knobsOfNextFrame();
             for (std::size_t row = 0; row < rowCount; ++row)
                 letThrough(row, stretch);
+            if constexpr (!std::is_same_v<Screen, std::nullptr_t>)
+                if (screen.isWatched())
+                    show(stretch, screen);
         }
     }
 
@@ -133,6 +139,23 @@ private:
         std::array<Knobs, Row::mostFrames> knobs;
         float* loudest; ///< Null when nobody wants to know.
     };
+
+    template <typename Screen>
+    static void show(const Stretch& stretch, Screen screen)
+    {
+        std::array<float, Row::mostFrames> left{}, right{};
+        for (std::size_t track = 0; track < trackCount; ++track) {
+            const Way& way = stretch.ways[track];
+            if (!way.isUsed)
+                continue;
+            const auto& sound = stretch.tracks[track];
+            for (std::size_t frame = 0; frame < stretch.frames; ++frame) {
+                left[frame] += sound.left[frame] * way.amount[frame];
+                right[frame] += sound.right[frame] * way.amount[frame];
+            }
+        }
+        screen.add(std::span(left).first(stretch.frames), std::span(right).first(stretch.frames));
+    }
 
     bool isUsed(std::size_t track) const
     {
