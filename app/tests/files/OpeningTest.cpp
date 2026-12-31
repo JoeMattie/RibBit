@@ -155,6 +155,7 @@ TEST_CASE("a tempo that is half typed goes with its song, whichever way the next
         rig.edit(101);
         rig.saveOpenSongAs("Bus");
         begin(rig);
+        test::click(rig.page, "Tempo");
         auto& number = test::find<juce::Label>(rig.page, "Tempo number");
         number.showEditor();
         REQUIRE(number.isBeingEdited());

@@ -592,7 +592,15 @@ struct TypingMidiPage : MidiPage {
             button(field.panel).onClick();
             settle();
         }
-        app.workspace.tapSlot({3, 1});
+        if (title == "Velocity number") {
+            put(3, 2, noteWith(64, 100));
+            REQUIRE(app.editor.open(app.editor.song()).ok());
+            app.workspace.select(SlotRect::spanning({3, 1}, {3, 2})); // Keep the write slot empty.
+        } else {
+            app.workspace.tapSlot({3, 1});
+        }
+        if (juce::String(field.panel).isEmpty())
+            test::click(page, title.upToLastOccurrenceOf(" number", false, false));
         numberBefore = number().getText();
         REQUIRE_FALSE(numberBefore.contains("78"));
     }

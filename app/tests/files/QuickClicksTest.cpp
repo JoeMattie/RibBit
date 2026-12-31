@@ -294,6 +294,11 @@ TEST_CASE("after a double click on a number or a name, typing works as after one
             rig.button(field.panel).onClick();
             rig.settle();
         }
+        if (juce::String(field.panel).isEmpty()) {
+            if (juce::String(field.title) == "Velocity number")
+                rig.put(0, 0, Note{Pitch{60}, InstrumentNumber{1}, Velocity{100}});
+            test::click(rig.page, juce::String(field.title).upToLastOccurrenceOf(" number", false, false));
+        }
         REQUIRE_FALSE(usedBy(rig, field).contains(field.typed));
         const auto isButton = juce::String(field.title) == "Save as"; // The line for the name comes up in its place.
         const auto place =
@@ -330,6 +335,7 @@ TEST_CASE("a click that the page refuses changes nothing, not even for somebody 
     REQUIRE(rig.panel().isEmpty());
     SUBCASE("a number that JUCE would close on any click")
     {
+        test::click(rig.page, "Tempo");
         test::find<juce::Label>(rig.page, "Tempo number").showEditor();
     }
     SUBCASE("a value of the synth")
@@ -355,6 +361,7 @@ TEST_CASE("a click in the margin beside the page still ends typing")
     QuickPage rig;
     rig.page.setSize(layout::pageWidth, layout::pageHeight + 200);
     rig.window.setSize(rig.page.getWidth(), rig.page.getHeight());
+    test::click(rig.page, "Tempo");
     auto& tempo = test::find<juce::Label>(rig.page, "Tempo number");
     tempo.showEditor();
     rig.settle();
