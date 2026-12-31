@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <functional>
+#include <type_traits>
 #include <vector>
 
 using namespace iconsequence;
@@ -752,13 +753,20 @@ void changeTempo(SongPage& rig)
     rig.deliverAll();
 }
 
-// Drops it in a column that is cut off, but not so near the edge that the drag scrolls it in.
 template <typename Part>
 void dragIntoCutOff(SongPage& rig, juce::Point<float> from, Part target, float fromItsLeft)
 {
+    rig.window.pressAt(rig.onPage, from, rig.time += 2000);
+    if constexpr (std::is_same_v<Part, int>) {
+        // Expose more of the target while keeping the grab near the left of the number.
+        const auto& view = onlyOneIn<juce::Viewport>(rig.onPage);
+        const int before = rig.position();
+        rig.window.dragTo(rig.onPage, from.withX(static_cast<float>(view.getRight() - 2)), rig.time += 50);
+        REQUIRE(rig.position() > before);
+        REQUIRE_FALSE(rig.onPage.isInView(target));
+    }
     const auto to = rig.pointOn(target).withX(static_cast<float>(rig.visible(rig.part(target)).getX()) + fromItsLeft);
     const int position = rig.position();
-    rig.window.pressAt(rig.onPage, from, rig.time += 2000);
     rig.window.dragTo(rig.onPage, to, rig.time += 50);
     REQUIRE(rig.position() == position);
     rig.window.releaseAt(rig.onPage, to, rig.time += 50);
@@ -780,10 +788,12 @@ TEST_CASE("the column that plays is whole where a drag drops something, also aft
             rig.app.workspace.togglePlay();
             rig.runSteps(1);
             rig.deliverAll();
-            rig.turnWheel(isColumnDragged ? 0.2f : 0.1f); // So that the middle of slot 1 is not at the edge
+            rig.turnWheel(0.1f);
             REQUIRE(rig.app.workspace.playhead().place == 0);
             REQUIRE_FALSE(rig.onPage.isInView(0));
-            const int target = rig.seen().cutOff.back();
+            const auto partial = rig.seen().cutOff;
+            REQUIRE(partial.size() == 2);
+            const int target = partial.back();
             REQUIRE(target > 5);
 
             const auto number = rig.visible(rig.part(0)).toFloat();
@@ -812,13 +822,16 @@ TEST_CASE("a clone that is dropped right beside the column that Loop repeats lea
     for (const bool isBefore : {true, false}) {
         CAPTURE(isBefore);
         SongPage rig{usual};
-        const int looped = isBefore ? rig.seen().cutOff.back() : 0;
+        const float notches = isBefore ? 0.6f : 0.2f; // Keep the insertion point clear of the scrolling edge.
+        rig.turnWheel(notches);
+        const auto partial = rig.seen().cutOff;
+        REQUIRE(partial.size() == 2);
+        const int looped = isBefore ? partial.back() : partial.front();
         rig.click(left, rig.pointOn(OrderSlot{looped, 0}));
         rig.app.workspace.setLooping(true);
         play(rig);
         rig.scrollTo(Where::start);
-        if (!isBefore)
-            rig.turnWheel(0.2f);
+        rig.turnWheel(notches);
         REQUIRE_FALSE(rig.onPage.isInView(looped));
         const int position = rig.position();
 
