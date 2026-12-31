@@ -180,7 +180,7 @@ TremoloPicture::TremoloPicture()
     addAndMakeVisible(*clearButton);
 
     closeButton->setTitle("Close Milkshake editor");
-    closeButton->setTooltip("Closes the 16-step rhythm editor and shows the sends again.");
+    closeButton->setTooltip("Close the 16-step rhythm editor and return to the previous view.");
     closeButton->onClick = [this] { onClose(); };
     addAndMakeVisible(*closeButton);
 

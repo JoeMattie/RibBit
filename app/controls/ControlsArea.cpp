@@ -107,7 +107,6 @@ void ControlsArea::connectBack()
     connectEdit(automation, [this] {
         if (workspace.isGridCovered()) {
             context.panels.showMixerBoard(true);
-            workspace.showSide(PatternSide::automation);
             return;
         }
         const bool showsNotes = workspace.side() == PatternSide::notes;

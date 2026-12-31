@@ -91,11 +91,22 @@ TEST_CASE("a click on X or Y shows that song, and the one in view is lit")
 TEST_CASE("a click on X or Y leaves the Song window, the Edit panel and the Mixer open")
 {
     SwitchPage rig;
+    juce::Component::SafePointer<LargePanel> editor;
     for (const char* text : {"Edit", "Mixer", "Song"}) {
         CAPTURE(juce::String{text});
         rig.clickText(text);
         const auto opened = rig.all<LargePanel>();
-        REQUIRE(opened.size() == 1);
+        if (juce::String{text} == "Mixer") {
+            REQUIRE(opened.size() == 2);
+            CHECK(std::ranges::find(opened, editor.getComponent()) != opened.end());
+            CHECK(std::ranges::count_if(opened, &LargePanel::showsBoard) == 1);
+        } else {
+            REQUIRE(opened.size() == 1);
+            if (juce::String{text} == "Edit")
+                editor = opened.front();
+            else
+                CHECK(editor == nullptr);
+        }
         for (const auto& [letter, song] : {std::pair{"Song Y", b}, {"Song X", a}}) {
             rig.clickButton(letter);
             CHECK(rig.desk.songInView() == song);

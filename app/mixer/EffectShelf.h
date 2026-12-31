@@ -29,13 +29,14 @@ struct RackOnShelf {
 // It outlives the mixer, which is made anew each time that it opens.
 struct SongOnShelf {
     Rack chosenRack = Rack::tracks;
+    enum class View { grid, pedal, sendsOverGrid, sendsOverPedal };
     struct Display {
         Identity effect;
         size_t kind;
-        bool returnToSends;
+        View previous;
     };
-    std::vector<Display> displays; // The last is on top. Channel sends are always underneath.
-    bool showingSends = true;
+    std::vector<Display> displays; // The last pedal is on top.
+    View view = View::sendsOverGrid;
     std::map<Rack, RackOnShelf> racks;
     EffectIdentities effects; // Whose the next two are. They go along when an effect moves.
     std::array<std::optional<LastPreset>, allEffectPlaceCount> lastPresets{}; // See EffectPresets::inUse().

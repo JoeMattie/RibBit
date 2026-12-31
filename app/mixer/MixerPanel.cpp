@@ -12,6 +12,7 @@
 namespace iconsequence {
 
 using mixer::effectIn;
+using MixerView = mixer::SongOnShelf::View;
 
 namespace {
 constexpr double longestWithoutSound = 0.3; // In seconds. Even large blocks come far sooner after each other.
@@ -156,13 +157,15 @@ MixerPanel::MixerPanel(AppContext& contextToUse, mixer::ShelfPositions& position
     board.onToggleSends = [this] {
         auto& saved = positions[shownSong];
         if (board.isCompact()) {
-            context.panels.showMixerDisplay();
             showSends();
+            context.panels.showMixerDisplay();
         } else if (open)
             showSends();
-        else if (!saved.displays.empty()) {
-            saved.showingSends = false;
+        else if (saved.view == MixerView::sendsOverPedal && !saved.displays.empty()) {
+            saved.view = MixerView::pedal;
             restoreDisplay();
+        } else {
+            context.panels.showMixerBoard(true);
         }
     };
     for (const auto rack : allRacks) {
@@ -573,6 +576,8 @@ void MixerPanel::chooseBandChangedBy(const AllEffects& now)
 void MixerPanel::openOrClose(int place)
 {
     if (!board.isVisible() || board.isCompact()) {
+        if (!open)
+            positions[shownSong].view = MixerView::grid;
         context.panels.showMixerDisplay();
         if (board.isVisible() && open && open->place == place)
             return;
@@ -585,16 +590,30 @@ void MixerPanel::openOrClose(int place)
     openLargeView(place);
 }
 
+void MixerPanel::setCompact(bool compact)
+{
+    board.setCompact(compact);
+    auto& saved = positions[shownSong];
+    if (compact && !open && !saved.displays.empty()) {
+        saved.view = MixerView::pedal;
+        restoreDisplay();
+    }
+}
+
 void MixerPanel::showSends()
 {
-    positions[shownSong].showingSends = true;
+    auto& saved = positions[shownSong];
+    if (board.isCompact())
+        saved.view = MixerView::sendsOverGrid;
+    else if (open)
+        saved.view = MixerView::sendsOverPedal;
     closeLargeView();
 }
 
 void MixerPanel::restoreDisplay()
 {
     auto& saved = positions[shownSong];
-    if (saved.showingSends || saved.displays.empty())
+    if (saved.view != MixerView::pedal || saved.displays.empty())
         return;
     const auto place = std::ranges::find(saved.effects, saved.displays.back().effect);
     openLargeView(static_cast<int>(place - saved.effects.begin()), false);
@@ -605,9 +624,14 @@ bool MixerPanel::popDisplay()
     if (!closeLargeView())
         return false;
     auto& saved = positions[shownSong];
-    saved.showingSends = saved.displays.back().returnToSends;
+    saved.view = saved.displays.back().previous;
     saved.displays.pop_back();
-    restoreDisplay();
+    if (saved.view == MixerView::pedal && saved.displays.empty())
+        saved.view = MixerView::grid;
+    if (saved.view == MixerView::grid)
+        context.panels.showMixerBoard(true);
+    else
+        restoreDisplay();
     return true;
 }
 
@@ -633,9 +657,15 @@ void MixerPanel::openLargeView(int place, bool selectPedal)
     if (selectPedal) {
         auto& saved = positions[shownSong];
         const auto id = saved.effects.at(static_cast<size_t>(place));
-        std::erase_if(saved.displays, [id](const auto& display) { return display.effect == id; });
-        saved.displays.push_back({id, effectIn(context.editor.song(), place).index(), saved.showingSends});
-        saved.showingSends = false;
+        const auto earlier = std::ranges::find(saved.displays, id, &mixer::SongOnShelf::Display::effect);
+        if (earlier != saved.displays.end()) {
+            const auto next = std::next(earlier);
+            if (next != saved.displays.end() && next->previous == MixerView::pedal)
+                next->previous = earlier->previous;
+            saved.displays.erase(earlier);
+        }
+        saved.displays.push_back({id, effectIn(context.editor.song(), place).index(), saved.view});
+        saved.view = MixerView::pedal;
         touch(place);
     }
     view->open(place);
@@ -655,7 +685,7 @@ bool MixerPanel::goBack()
         return true;
     }
     if (!presets.isVisible())
-        return popDisplay();
+        return board.isVisible() && !board.isCompact() && popDisplay();
     showPresets(false);
     return true;
 }
