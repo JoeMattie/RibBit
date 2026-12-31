@@ -18,6 +18,11 @@ public:
     // The clock for a portion of the chips. Tests replace it, as DeliberatePress::millisecondsNow.
     static inline double (*millisecondsNow)() = [] { return juce::Time::getMillisecondCounterHiRes(); };
 
+    struct EditButtons {
+        songs::SongButton &addNew, &clone, &repeat, &remove, &copy, &pasteClones, &pasteRepeats;
+    };
+    EditButtons editButtons() { return {addNew, clone, repeat, remove, copy, pasteClones, pasteRepeats}; }
+
     void paint(juce::Graphics&) override;
     void resized() override;
     void lookAndFeelChanged() override;

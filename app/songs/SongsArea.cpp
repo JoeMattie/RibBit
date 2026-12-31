@@ -343,7 +343,7 @@ void SongsArea::refreshGroupButtons()
     const auto selected = workspace.group();
     const auto toDelete = workspace.groupToDelete();
     remove.setButtonText(toDelete ? "DELETE " + namesOf(*toDelete, "-") : "DELETE");
-    look::setSmallWords(remove, toDelete.has_value());
+    look::setSmallWords(remove, toDelete.has_value() || remove.getParentComponent() != this);
     if (toDelete)
         remove.explain("Takes columns " + namesOf(*toDelete, " to ") +
                        " out of the song. The patterns keep their notes.");
@@ -503,9 +503,24 @@ void SongsArea::paint(juce::Graphics& g)
 void SongsArea::resized()
 {
     stripPanel = getLocalBounds();
-    buttonsPanel = stripPanel.removeFromRight(buttonsWidth);
+    const bool editsInFooter = addNew.getParentComponent() != this;
+    buttonsPanel = stripPanel.removeFromRight(editsInFooter ? 90 : buttonsWidth);
     stripPanel.removeFromRight(gapBetweenPanels);
     strip.setBounds(stripPanel.reduced(1));
+
+    if (editsInFooter) {
+        auto buttons = buttonsPanel.reduced(4, 5);
+        const auto pair = [&buttons](SongButton& left, SongButton& right) {
+            auto row = buttons.removeFromTop(30);
+            left.setBounds(row.removeFromLeft(39));
+            right.setBounds(row.removeFromRight(39));
+            buttons.removeFromTop(3);
+        };
+        pair(back, forward);
+        pair(numberDown, numberUp);
+        group.setBounds(buttons);
+        return;
+    }
 
     constexpr int columns = 4, width = 72, height = 30, gap = 3;
     const juce::Point<int> topLeft = buttonsPanel.getTopLeft().translated(4, 5);

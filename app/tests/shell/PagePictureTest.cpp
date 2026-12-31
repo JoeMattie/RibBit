@@ -608,3 +608,17 @@ TEST_CASE("pictures of write track 11 in the Mixer and both grids")
     REQUIRE(workspace.shownAutomation().at({10, 8}).changes.contains("track.3.mute"));
     rig.keepInEverySize("track-11-armed");
 }
+
+TEST_CASE("pictures of the shared edit row for notes, automation and patterns")
+{
+    PageWithNotes rig;
+    HiddenWindow window{*rig.page};
+    rig.keepInEverySize("notes");
+    click(*rig.page, "Automation");
+    rig.keepInEverySize("automation");
+    click(*rig.page, "Automation");
+    auto& strip = find<juce::Component>(*rig.page, "Song");
+    window.clickAt(strip, {42.0f, 22.0f}, juce::Time::currentTimeMillis());
+    deliverMessages();
+    rig.keepInEverySize("patterns");
+}

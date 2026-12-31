@@ -279,7 +279,7 @@ TEST_CASE("a panel covers a button as a whole or not at all")
             CHECK(isCovered({0, area.getBottom() - 1}) == isTopCovered);
             CHECK(isCovered({area.getRight() - 1, area.getBottom() - 1}) == isTopCovered);
         }
-        CHECK(coveredInShelf == (hasTitle ? 18 : 15));
+        CHECK(coveredInShelf == 15);
         CHECK(covered >= coveredInShelf);
     }
 }

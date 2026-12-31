@@ -83,11 +83,11 @@ TEST_CASE("the two rows of controls have their order, three sliders of one lengt
         rig.setPageSize(size);
         const auto button = [&rig](const char* title) { return rig.placeOfButton(title); };
         const auto number = [&rig](const char* name) { return rig.placeOfNumber(name); };
-        CHECK(isInOrder({button("Select track"), button("Select all"),
-                         button("Dragging moves notes and patterns"), number("Velocity"), button("Glide"),
-                         button("Automation"), button("Mixer")}));
-        CHECK(isInOrder({button("Cut"), button("Copy"), button("Paste"), button("Options"), number("Shuffle %"),
-                         button("Slower"), button("Faster"), number("Tempo"), button("Mixer")}));
+        CHECK(isInOrder({button("Clone notes"), button("Clone notes to the right"), button("Clear"), button("Copy"),
+                         button("Paste"), button("Dragging moves notes and patterns"), number("Velocity"),
+                         button("Glide"), button("Automation"), button("Mixer")}));
+        CHECK(isInOrder({button("Cut"), button("Select track"), button("Select all"), button("Options"),
+                         number("Shuffle %"), button("Slower"), button("Faster"), number("Tempo"), button("Mixer")}));
 
         CHECK(isSameColumn(number("Velocity"), number("Shuffle %")));
         CHECK(isSameColumn(button("Glide"), button("Slower")));
@@ -412,4 +412,71 @@ TEST_CASE("the playback volume readout follows the fader")
         slider.setValue(value, juce::sendNotificationSync);
         CHECK(find<juce::Label>(rig.page, "Playback volume value").getText() == juce::String(value) + "%");
     }
+}
+
+TEST_CASE("shared edits keep their slots when the target changes between grids")
+{
+    for (const auto size : sizes) {
+        RowsPage rig;
+        rig.setPageSize(size);
+        auto& strip = find<juce::Component>(rig.page, "Song");
+        juce::Component* viewport = nullptr;
+        for (auto* child : strip.getChildren())
+            if (dynamic_cast<juce::Viewport*>(child))
+                viewport = child;
+        REQUIRE(viewport != nullptr);
+        CHECK(viewport->getWidth() >= 15 * look::size::slotWidth);
+        const auto& target = find<juce::Label>(rig.page, "Edit target");
+        CHECK(target.getText() == "Notes");
+        const auto row = rig.placeOfButton("Automation");
+        const auto checkRow = [&](const char* name) {
+            auto& button = find(rig.page, name);
+            CHECK(button.isShowing());
+            const auto place = rig.placeOf(button);
+            CHECK(place.getCentreY() == doctest::Approx(row.getCentreY()));
+            CHECK(rig.page.getComponentAt(place.getCentre()) == &button);
+        };
+        for (const auto* name : {"Clone notes", "Clone notes to the right", "Clear", "Copy", "Paste"})
+            checkRow(name);
+        const auto before = rig.workspace.selection();
+        rig.clickAt(strip, {42.0f, 22.0f});
+        for (const auto* name : {"New", "Clone", "Repeat", "Delete", "Copy group", "Paste group as clones",
+                                 "Paste group as repeats"})
+            checkRow(name);
+        CHECK(target.getText() == "Patterns");
+        CHECK_FALSE(find<juce::Slider>(rig.page, "Velocity").isShowing());
+        CHECK_FALSE(find(rig.page, "Clone notes").isShowing());
+        CHECK(rig.workspace.selection() == before);
+        CHECK(rig.placeOfButton("Clone") == rig.placeOfButton("Clone notes"));
+        CHECK(rig.placeOfButton("Delete") == rig.placeOfButton("Clear"));
+        CHECK(rig.placeOfButton("Copy group") == rig.placeOfButton("Copy"));
+        CHECK(rig.placeOfButton("Paste group as clones") == rig.placeOfButton("Paste"));
+        rig.clickAt(strip, {42.0f, 68.0f});
+        rig.clickButton("Delete");
+        REQUIRE_FALSE(rig.workspace.shownColumn().at(2));
+        rig.clickButton("New");
+        CHECK(rig.workspace.shownColumn().at(2).has_value());
+        rig.clickSlot({2, 3});
+        CHECK(target.getText() == "Notes");
+        CHECK_FALSE(find(rig.page, "New").isShowing());
+        checkRow("Copy");
+        rig.clickButton("Automation");
+        checkRow("Clone notes");
+        CHECK(target.getText() == "Automation");
+        CHECK(find(rig.page, "Arm automation note").isShowing());
+    }
+}
+
+TEST_CASE("Tab reaches pattern edits and Return adds a column without touching the mouse")
+{
+    RowsPage rig;
+    rig.grid.grabKeyboardFocus();
+    auto& add = find(rig.page, "New");
+    for (int i = 0; i < 300 && !add.hasKeyboardFocus(false); ++i)
+        rig.type(juce::KeyPress::tabKey);
+    REQUIRE(add.hasKeyboardFocus(false));
+    CHECK(find<juce::Label>(rig.page, "Edit target").getText() == "Patterns");
+    const auto columns = rig.app.editor.song().order.size();
+    rig.type(juce::KeyPress::returnKey);
+    CHECK(rig.app.editor.song().order.size() == columns + 1);
 }

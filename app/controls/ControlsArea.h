@@ -17,6 +17,12 @@ public:
     explicit ControlsArea(AppContext&);
     ~ControlsArea() override;
 
+    void setPatternTarget(bool);
+    struct EditButtons {
+        ToolButton &copy, &paste;
+    };
+    EditButtons editButtons() { return {copy, paste}; }
+
     void paint(juce::Graphics&) override;
     void resized() override;
 
@@ -40,6 +46,7 @@ private:
 
     AppContext& context;
     Workspace& workspace;
+    bool patternTarget = false;
 
     NumberControl tempo{"Tempo", "Tempo in beats per minute", {Tempo::lowest, Tempo::highest, 120}};
     ToolButton slower{minusSign(), "Slower", "Slower", "One beat per minute less"};
