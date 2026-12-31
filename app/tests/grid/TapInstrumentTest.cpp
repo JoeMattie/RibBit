@@ -208,17 +208,30 @@ TEST_CASE("a tap on a glide note switches to its own instrument, whose colour it
     CHECK(t.afterTap(bassNote) == bass);
 }
 
-TEST_CASE("a click with a key held does the rest of a tap and leaves the instrument")
+TEST_CASE("a click with a key held leaves the instrument until a plain tap")
 {
-    for (const auto key : {Mods::shiftModifier, Mods::altModifier, Mods::commandModifier}) {
+    const auto keys = {
+        Mods::shiftModifier, Mods::altModifier, Mods::ctrlModifier,
+#if JUCE_MAC
+        Mods::commandModifier,
+#endif
+    };
+    for (const auto key : keys) {
         CAPTURE(static_cast<int>(key));
         TappedGrid t;
+        t.workspace.select(SlotRect::single(empty));
         t.finger.held = Mods{Mods::leftButtonModifier | key};
         t.tap(bassNote);
-        CHECK(t.workspace.selection() == SlotRect::single(bassNote));
+        if (key == Mods::ctrlModifier) {
+            CHECK(t.slots().at(empty) == t.slots().at(bassNote));
+            CHECK(t.workspace.selection() == SlotRect::single(empty));
+        } else {
+            CHECK(t.workspace.selection() == SlotRect::single(bassNote));
+        }
         CHECK(t.workspace.instrument() == chosen);
         t.finger.held = Mods{Mods::leftButtonModifier};
         t.tap(bassNote);
+        CHECK(t.workspace.selection() == SlotRect::single(bassNote));
         CHECK(t.workspace.instrument() == bass);
     }
 }
