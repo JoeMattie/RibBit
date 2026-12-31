@@ -36,6 +36,8 @@ public:
     void flash(float strength); // Its drum, which goes with the notes of its Sidechain, from 0 to 1.
     bool hasStutter() const { return std::holds_alternative<Stutter>(shown); }
     bool hasOcean() const { return std::holds_alternative<Reverb>(shown); }
+    const TinySpeaker* speaker() const { return std::get_if<TinySpeaker>(&shown); }
+    void showSpeaker(std::optional<float> peak, LiveEngine::Clock::time_point now);
     bool hasNeedle() const { return pedal != nullptr && !pedal->gauge.isEmpty(); }
     void showNeedle(float decibels); // How loud a reverb or an amp is at this moment, on its gauge.
     bool hasRacer() const { return std::holds_alternative<Maximizer>(shown); }
@@ -156,6 +158,8 @@ private:
     juce::String whatGoesThrough; // In words, where that is not what people expect.
     Effect shown;
     SoundNow sound;
+    LiveEngine::Clock::time_point lastSpeakerSound{};
+    int speakerPeak = 0;
     LiveEngine::Clock::time_point lastRide{}, lastChorusSound{};
     juce::OwnedArray<EffectControls> controls; // As in effectKinds().
     std::shared_ptr<const PedalDesign> pedal;  // Null while a box stands here, or nothing.

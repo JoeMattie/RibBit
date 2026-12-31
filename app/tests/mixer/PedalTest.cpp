@@ -2328,11 +2328,12 @@ TEST_CASE("the needle stays inside the part of the pedal that is drawn again for
     }
 }
 
-TEST_CASE("nobody works out how loud a reverb or an amp is while its pedal is out of view")
+TEST_CASE("nobody works out how loud a reverb, amp or Tiny speaker is while its pedal is out of view")
 {
     Effect effect = Reverb{};
     SUBCASE("a reverb") {}
     SUBCASE("an amp") { effect = Amp{}; }
+    SUBCASE("Tiny speaker") { effect = TinySpeaker{}; }
     NeedleRig rig{effect};
     rig.app.workspace.togglePlay();
     for (int place = 1; place < 4; ++place)
@@ -3530,6 +3531,66 @@ TEST_CASE("Final Bell II keeps its marquee still during playback with less movem
     rig.app.workspace.togglePlay();
     rig.playOn(8);
     CHECK(areAlike(rig.picture(marquee), resting));
+}
+
+TEST_CASE("4xAA opens both mouths and lifts the bars on a kick, then rests")
+{
+    PlayingRig rig;
+    rig.putKicks(32);
+    rig.set(TinySpeaker{});
+    const juce::Rectangle<int> lcd{50, 20, 84, 50};
+    const auto resting = rig.picture(lcd);
+    rig.app.workspace.togglePlay();
+    rig.playOn(3);
+    const auto active = rig.picture(lcd);
+    for (const auto area : {juce::Rectangle<int>{31, 30, 24, 8}, {109, 26, 24, 8}, {9, 58, 148, 30}})
+        CHECK_FALSE(areAlike(active.getClippedImage(area), resting.getClippedImage(area)));
+
+    SUBCASE("silence") { rig.playOn(24); }
+    SUBCASE("less movement")
+    {
+        rig.panel->showsLessMovement = [] { return true; };
+        rig.playOn(2);
+    }
+    SUBCASE("bypass")
+    {
+        rig.set(TinySpeaker{.isOn = false});
+        rig.playOn(2);
+    }
+    SUBCASE("another rack")
+    {
+        test::find(*rig.panel, "Master rack").onClick();
+        rig.playOn(2);
+        test::find(*rig.panel, "FX 1-8 rack").onClick();
+    }
+    CHECK(areAlike(rig.picture(lcd), resting));
+}
+
+TEST_CASE("4xAA holds fast hits, follows the output level and fades on a weak battery")
+{
+    PlayingRig rig;
+    rig.set(TinySpeaker{});
+    const auto show = [&](float peak) {
+        rig.now += std::chrono::milliseconds{50};
+        rig.card().showSpeaker(peak, rig.now);
+        return rig.picture({50, 20, 84, 50});
+    };
+    const auto quiet = show(0.04f);
+    const auto loud = show(1);
+    CHECK_FALSE(areAlike(quiet, loud));
+    for (int i = 0; i < 6; ++i)
+        CHECK(areAlike(show(0), loud));
+    CHECK(areAlike(show(1), loud));
+
+    rig.set(TinySpeaker{.battery = SpeakerPercent{5}});
+    const auto dim = show(1);
+    CHECK(dim.getPixelAt(10, 10).getGreen() < loud.getPixelAt(10, 10).getGreen());
+    rig.now += std::chrono::milliseconds{400};
+    CHECK_FALSE(areAlike(show(1), dim));
+    rig.now += std::chrono::seconds{1};
+    const auto silent = show(0);
+    rig.now += std::chrono::seconds{1};
+    CHECK(areAlike(show(0), silent));
 }
 
 TEST_CASE("4xAA keeps its grille still during playback with less movement")
