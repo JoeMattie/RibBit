@@ -42,6 +42,7 @@ public:
     bool isTyping() const { return editor != nullptr; }
     void backToPreset();
 
+    juce::String getTooltip() override;
     void paint(juce::Graphics&) override;
     void resized() override;
     void mouseDown(const juce::MouseEvent&) override;

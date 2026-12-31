@@ -1,6 +1,7 @@
 #include "OpenInstrument.h"
 #include "../files/SynthRules.h"
 #include "../keyboard/PianoLayout.h"
+#include "InstrumentKnobs.h"
 #include "ToText.h"
 #include "ValueText.h"
 #include "core/edit/AutomationCommands.h"
@@ -194,6 +195,7 @@ OpenInstrument::OpenInstrument(AppContext& context, std::span<const ControlInfo>
       allWaves(PresetList::ofWaves(presets.own())),
       emptySlotIsOpen(isEmptySlot())
 {
+    midiKnobs = std::make_unique<InstrumentKnobs>(context, *this);
     desk.asWritten = [this](const SongState& song) { return withOrigins(song); };
 }
 

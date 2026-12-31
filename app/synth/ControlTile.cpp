@@ -1,4 +1,5 @@
 #include "ControlTile.h"
+#include "InstrumentKnobs.h"
 #include "ToText.h"
 #include "ValueText.h"
 
@@ -176,6 +177,11 @@ void ControlTile::letGo()
 
 void ControlTile::mouseDown(const juce::MouseEvent& event)
 {
+    if (instrument.knobs().choosing()) {
+        if (event.mods.isLeftButtonDown())
+            instrument.knobs().select(info);
+        return;
+    }
     const auto otherFingerIsDown = drag && drag->finger != event.source && drag->finger.isDragging();
     if (otherFingerIsDown || rightClick.uses(event) || !isEnabled() || !event.mods.isLeftButtonDown())
         return;
@@ -293,7 +299,7 @@ void ControlTile::tap()
 
 void ControlTile::mouseWheelMove(const juce::MouseEvent& event, const juce::MouseWheelDetails& wheel)
 {
-    if (drag || isTyping() || !isEnabled())
+    if (instrument.knobs().choosing() || drag || isTyping() || !isEnabled())
         return;
     turn.turnWheel(wheel, event.mods);
     refresh();
@@ -302,6 +308,12 @@ void ControlTile::mouseWheelMove(const juce::MouseEvent& event, const juce::Mous
 bool ControlTile::keyPressed(const juce::KeyPress& key)
 {
     lastTap.reset();
+    if (instrument.knobs().choosing()) {
+        if (key != juce::KeyPress::returnKey && key != juce::KeyPress::spaceKey)
+            return false;
+        instrument.knobs().select(info);
+        return true;
+    }
     if (!isEnabled())
         return false;
     if (turn.pressKey(key)) {
@@ -430,9 +442,16 @@ juce::Rectangle<int> ControlTile::valueBounds() const
     return area.withTrimmedBottom(static_cast<int>(barHeight)).withSizeKeepingCentre(area.getWidth(), tileValueHeight);
 }
 
+juce::String ControlTile::getTooltip()
+{
+    const auto source = instrument.knobs().source(info);
+    const auto text = juce::SettableTooltipClient::getTooltip();
+    return source.isEmpty() ? text : source + "\n" + text;
+}
+
 void ControlTile::paint(juce::Graphics& g)
 {
-    const auto hasFocus = hasKeyboardFocus(true);
+    const auto hasFocus = hasKeyboardFocus(true) || instrument.knobs().selected(info);
     const auto thickness = hasFocus ? look::size::focusRing : look::size::outline;
     const auto shape = getLocalBounds().toFloat().reduced(thickness / 2);
     const auto isHovered = isEnabled() && (isMouseOver(true) || drag);
@@ -456,7 +475,18 @@ void ControlTile::paint(juce::Graphics& g)
         return;
     g.setColour(look::colour::text);
     g.setFont(look::font::body());
-    g.drawFittedText(instrument.text(info), valueBounds(), juce::Justification::centred, 1);
+    const auto& knobs = instrument.knobs();
+    const auto label = knobs.label(info);
+    const auto showKnob = knobs.choosing() && label.isNotEmpty();
+    g.drawFittedText(showKnob ? label : instrument.text(info), valueBounds(), juce::Justification::centred, 1);
+    if (label.isNotEmpty()) {
+        const auto marker = [bar](float position) {
+            return juce::Rectangle<float>{8, 8}.withCentre({bar.getX() + position * bar.getWidth(), bar.getCentreY()});
+        };
+        g.fillEllipse(marker(static_cast<float>(positionOf(info, instrument.value(info)))));
+        if (const auto waiting = knobs.waiting(info))
+            g.drawEllipse(marker(*waiting), 1.5f);
+    }
 }
 
 // A row of steps where there are few, and otherwise a bar. The bar grows from zero, wherever that is. A
@@ -501,10 +531,15 @@ std::unique_ptr<juce::AccessibilityHandler> ControlTile::createAccessibilityHand
 
         bool isReadOnly() const override
         {
-            return !tile.isEnabled() || tile.instrument.showsHeldKeys(tile.info);
+            return tile.instrument.knobs().choosing() || !tile.isEnabled() || tile.instrument.showsHeldKeys(tile.info);
         }
         double getCurrentValue() const override { return tile.instrument.value(tile.info); }
-        juce::String getCurrentValueAsString() const override { return tile.instrument.text(tile.info); }
+        juce::String getCurrentValueAsString() const override
+        {
+            const auto source = tile.instrument.knobs().source(tile.info);
+            const auto text = tile.instrument.text(tile.info);
+            return source.isEmpty() ? text : text + ", " + source;
+        }
         void setValue(double value) override
         {
             if (isReadOnly())
@@ -536,7 +571,9 @@ std::unique_ptr<juce::AccessibilityHandler> ControlTile::createAccessibilityHand
 
     const auto actions =
         juce::AccessibilityActions{}.addAction(juce::AccessibilityActionType::press, [this] {
-            if (isEnabled())
+            if (instrument.knobs().choosing())
+                instrument.knobs().select(info);
+            else if (isEnabled())
                 tap();
         });
     return std::make_unique<juce::AccessibilityHandler>(

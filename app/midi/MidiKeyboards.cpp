@@ -196,6 +196,12 @@ juce::String MidiKeyboards::problem() const
     return names.isEmpty() ? juce::String{} : cannotUse(names.joinIntoString(", "), names.size());
 }
 
+juce::String MidiKeyboards::nameOfKeyboard(int number) const
+{
+    const auto* keyboard = find(number);
+    return keyboard != nullptr ? keyboard->info.name : juce::String{};
+}
+
 KeyboardNames MidiKeyboards::names() const
 {
     KeyboardNames all{.refused = namesOf(refused), .lost = lost};

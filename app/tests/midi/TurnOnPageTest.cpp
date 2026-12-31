@@ -1,6 +1,7 @@
 // Width turns with the mouse in the open synth panel while a hand plays with Write and Auto step on: on the keys of the
 // screen, on the computer's keyboard and on a MIDI keyboard.
 
+#include "../files/ExportRig.h"
 #include "PlayedPage.h"
 #include "synth/ControlTile.h"
 
@@ -257,4 +258,160 @@ TEST_CASE("while Clone or Select waits over a held chord, Undo and Redo do nothi
                 CAPTURE(isReleasedFirst);
                 forAllKeys([&](TurningPage& rig) { check(rig, title, before, isReleasedFirst); });
             }
+}
+
+namespace {
+struct KnobPage : QuickPage {
+    explicit KnobPage(const juce::PropertySet& settings = {}) : QuickPage({}, {}, settings)
+    {
+        midi.plugIn("Keyboard A");
+        midi.plugIn("Keyboard B");
+        model.openMidi(midi.inputs());
+    }
+
+    void choosePan()
+    {
+        click(placeOf(button("Edit")));
+        click(placeOf(button("Knobs")));
+        click(placeOf(find<ControlTile>(page, "Output Pan")));
+    }
+
+    void send(int value, int channel = 11, const juce::String& source = "Keyboard A")
+    {
+        midi.send(source, juce::MidiMessage::controllerEvent(channel, 0, value));
+    }
+
+    double pan() const
+    {
+        const auto& controls = app.editor.song().instruments.front().controls;
+        const auto found = controls.find("pan");
+        return found == controls.end() ? 0 : std::get<double>(found->second);
+    }
+
+    PretendKeyboards midi;
+};
+} // namespace
+
+TEST_CASE("MIDI knob waits for Pan, follows only its keyboard and channel and survives restart")
+{
+    SettingsFile settings;
+    {
+        KnobPage rig;
+        rig.choosePan();
+        for (int value : {0, 2, 25})
+            rig.send(value);
+        rig.click(rig.placeOf(rig.button("Done")));
+        const auto tooltip = find<ControlTile>(rig.page, "Output Pan").getTooltip();
+        CHECK(tooltip.contains("Knob 0 on Keyboard A"));
+        CHECK(tooltip.contains("channel 11"));
+        rig.send(50);
+        CHECK(rig.pan() == 0);
+        rig.send(64);
+        rig.send(75);
+        letTimeGoBy(100);
+        CHECK(rig.pan() == doctest::Approx(valueAt(controlInfo(Control::pan), 75.0 / 127)));
+        rig.type(juce::KeyPress{'z', command, 0});
+        CHECK(rig.pan() == 0);
+        rig.send(76);
+        CHECK(rig.pan() == 0);
+        settings.open()->getAllProperties() = rig.app.settings.getAllProperties();
+    }
+    KnobPage again(*settings.open());
+    for (int value : {0, 64, 127}) {
+        again.send(value, 12);
+        again.send(value, 11, "Keyboard B");
+    }
+    again.send(127);
+    CHECK(again.pan() == 0);
+    again.send(64);
+    again.send(0);
+    letTimeGoBy(200);
+    CHECK(again.pan() == -100);
+    again.choosePan();
+    again.click(again.placeOf(again.button("Take off")));
+    again.click(again.placeOf(again.button("Done")));
+    again.send(0);
+    again.send(127);
+    CHECK(again.pan() == -100);
+}
+
+TEST_CASE("MIDI knob crosses Pan in coarse steps without jumping and a burst can reverse before repaint")
+{
+    KnobPage rig;
+    rig.choosePan();
+    for (int value : {16, 32, 48})
+        rig.send(value);
+    rig.click(rig.placeOf(rig.button("Done")));
+    rig.send(50);
+    rig.send(75);
+    const double right = valueAt(controlInfo(Control::pan), 75.0 / 127);
+    CHECK(rig.pan() < right);
+    letTimeGoBy(100);
+    CHECK(rig.pan() == doctest::Approx(right));
+    for (int value : {127, 100, 75, 50, 25})
+        rig.midi.sendOnly("Keyboard A", juce::MidiMessage(0xba, 0, value));
+    deliverMessages();
+    CHECK(rig.pan() > -50);
+    letTimeGoBy(200);
+    CHECK(rig.pan() == doctest::Approx(valueAt(controlInfo(Control::pan), 25.0 / 127)));
+    letTimeGoBy(600);
+    rig.send(127);
+    letTimeGoBy(200);
+    CHECK(rig.pan() == doctest::Approx(valueAt(controlInfo(Control::pan), 25.0 / 127)));
+}
+
+TEST_CASE("MIDI knob learning ignores repeats and alternating switch values")
+{
+    KnobPage rig;
+    rig.choosePan();
+    for (int value : {1, 1, 1, 127, 1, 127})
+        rig.send(value);
+    for (int value : {16, 32, 48})
+        rig.midi.send("Keyboard A", juce::MidiMessage::controllerEvent(11, 4, value));
+    rig.click(rig.placeOf(rig.button("Done")));
+    for (int value : {0, 64, 65, 66})
+        rig.midi.send("Keyboard A", juce::MidiMessage::controllerEvent(11, 4, value));
+    CHECK(rig.pan() == doctest::Approx(valueAt(controlInfo(Control::pan), 66.0 / 127)));
+}
+
+TEST_CASE("MIDI knob lets Undo interrupt a long move and waits again after reconnecting")
+{
+    KnobPage rig;
+    rig.choosePan();
+    for (int value : {0, 25, 50})
+        rig.send(value);
+    rig.click(rig.placeOf(rig.button("Done")));
+    rig.send(0);
+    rig.send(127);
+    REQUIRE(rig.pan() > 0);
+    rig.type(juce::KeyPress{'z', command, 0});
+    letTimeGoBy(200);
+    CHECK(rig.pan() == 0);
+    rig.midi.unplugAndPlugIn("Keyboard A");
+    rig.send(0);
+    letTimeGoBy(200);
+    CHECK(rig.pan() == 0);
+    rig.send(64);
+    rig.send(65);
+    CHECK(rig.pan() == doctest::Approx(valueAt(controlInfo(Control::pan), 65.0 / 127)));
+}
+
+TEST_CASE("MIDI knob moves Width through its stops when the keyboard skips positions")
+{
+    KnobPage rig;
+    rig.click(rig.placeOf(rig.button("Edit")));
+    rig.click(rig.placeOf(rig.button("Knobs")));
+    rig.click(rig.placeOf(find<ControlTile>(rig.page, "Sound Width")));
+    for (int value : {0, 25, 50})
+        rig.send(value);
+    rig.click(rig.placeOf(rig.button("Done")));
+    rig.send(127);
+    rig.send(25);
+    const auto width = [&] {
+        return std::get<double>(rig.app.editor.song().instruments.front().controls.at("width"));
+    };
+    const auto wanted = valueAt(controlInfo(Control::width), 25.0 / 127);
+    CHECK(width() > wanted);
+    letTimeGoBy(250);
+    CHECK(width() == wanted);
 }
