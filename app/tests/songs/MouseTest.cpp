@@ -3159,7 +3159,7 @@ TEST_CASE("only a plain press on the same pattern, right after a click on it, is
         std::string what;
         std::function<void(MouseRig&)> pressIt;
         bool copies;
-        bool repeats = false;
+        bool selects = false;
     };
     const auto pressAfter = [](int milliseconds) {
         return [=](MouseRig& rig) {
@@ -3224,7 +3224,7 @@ TEST_CASE("only a plain press on the same pattern, right after a click on it, is
          },
          false, true},
     };
-    for (const auto& [what, pressIt, copies, repeats] : cases) {
+    for (const auto& [what, pressIt, copies, selects] : cases) {
         CAPTURE(what);
         MouseRig rig(Columns{{0, 1}, {4, 5}, {8}});
         pressIt(rig);
@@ -3232,7 +3232,7 @@ TEST_CASE("only a plain press on the same pattern, right after a click on it, is
         rig.mouse.release();
         rig.deliverChanges();
         const auto* const expected = copies    ? "00/01 04/05 08/--/--/02"
-                                     : repeats ? "00/01 04/05 08/--/--/05"
+                                     : selects ? "00/01 04/05 08"
                                                : "00/01 04 08/--/--/05";
         CHECK(rig.order() == expected);
     }

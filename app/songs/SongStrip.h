@@ -191,6 +191,11 @@ private:
         std::optional<NumberDrag> number; // Of the pattern, while this drag changes it
         bool drawsBlock = false;
 
+        bool startsShiftBox() const
+        {
+            return from.row && button == PressButton::left && source.isMouse() && !isLifted &&
+                   keys.asked() == CopyOfPattern::withSameNumber;
+        }
         bool copiesSlot() const { return from.row && button == PressButton::right && source.isMouse(); }
         bool changesNothing() const { return to == from && !isBetween; }
         bool drawsGroup() const { return firstWay == FirstDirection::left && !from.row; }
