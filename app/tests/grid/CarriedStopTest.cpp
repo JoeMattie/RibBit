@@ -105,7 +105,7 @@ TEST_CASE("a stop can be dropped where only the release says it is")
     CHECK(t.slots() == withStopAt(before, {4, 9}));
 }
 
-TEST_CASE("up or down too, the middle button carries a stop, and the right one changes the pitch")
+TEST_CASE("up or down too, the middle button carries a stop, and the pen changes the pitch")
 {
     GridWithNote t;
     const auto before = t.slots();
@@ -117,7 +117,7 @@ TEST_CASE("up or down too, the middle button carries a stop, and the right one c
     CHECK(t.slots() == withStopAt(before, {1, origin.step}));
 
     t.context.workspace.undo();
-    t.pressRight(origin);
+    t.pressPen(origin);
     t.finger.dragTo(t.centreOf(origin) - juce::Point{2.0f, 17.0f});
     t.finger.dragTo(t.centreOf({origin.track, 12}) - juce::Point{0.0f, 17.0f});
     t.finger.release();

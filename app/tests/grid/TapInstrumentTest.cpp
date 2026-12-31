@@ -131,7 +131,7 @@ TEST_CASE("only a tap switches the instrument")
              t.pressRight(empty);
              t.finger.release();
          }},
-        {"a pitch drag",
+        {"a vertical right drag",
          [](auto& t) {
              t.pressRight(bassNote);
              t.finger.dragTo(t.centreOf(bassNote).translated(0, -60));
@@ -143,7 +143,7 @@ TEST_CASE("only a tap switches the instrument")
              t.finger.dragTo(t.centreOf({bassNote.track, 7}));
              t.finger.release();
          }},
-        {"a right drag that erases",
+        {"a horizontal right drag",
          [](auto& t) {
              t.pressRight(bassNote);
              t.finger.dragTo(t.centreOf({bassNote.track, 7}));

@@ -209,11 +209,15 @@ bool Arranger::canCopyColumns(PlaceRange from, int place, CopyOfPattern kind) co
 
 bool Arranger::canDropPattern(OrderSlot from, const DropTarget& to, std::optional<CopyOfPattern> copies) const
 {
+    if (copies == CopyOfPattern::withSameNumber && !patternIn(from))
+        return patternIn(to.slot) && editor.check(removeFromColumn(to.slot)).ok();
     return editor.check(dropAt(from, to, copies)).ok();
 }
 
 bool Arranger::dropPattern(OrderSlot from, const DropTarget& to, std::optional<CopyOfPattern> copies)
 {
+    if (copies == CopyOfPattern::withSameNumber && !patternIn(from))
+        return patternIn(to.slot) && carryOut(planToEmpty(to.slot));
     const auto landing = slotAfterDrop(editor.song(), from, to, copies.has_value());
     const auto shownBefore = workspace.shownColumn().identity;
     if (!workspace.change(dropAt(from, to, copies)))

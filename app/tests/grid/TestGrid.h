@@ -27,6 +27,7 @@ public:
     void changeKeys(int keys); // Holds only these from now on. The buttons and the pointer stay as they are.
     void turnWheel(juce::Point<float> point, const juce::MouseWheelDetails&, juce::ModifierKeys mods = {});
 
+    juce::MouseInputSource source = juce::Desktop::getInstance().getMainMouseSource();
     juce::ModifierKeys held = juce::ModifierKeys::leftButtonModifier; // Buttons, and keys such as Shift.
 
 private:
@@ -53,6 +54,7 @@ public:
 
     void tap(SlotPosition);
     void pressTwice(SlotPosition); // As fast as a double click, and still down after it.
+    void pressPen(SlotPosition);
     void pressRight(SlotPosition); // Holds the right button down, also for whatever the finger does next.
     void pressMiddle(SlotPosition); // The same with the middle button.
     void dragToPoint(SlotPosition from, juce::Point<float> to);

@@ -118,7 +118,7 @@ TEST_CASE("pictures of a stop that a right click copies: before it, and after")
     keepToLookAt(test::stacked(images), "right-click-stop");
 }
 
-TEST_CASE("pictures of a pitch that is dragged: before it, just before letting go, and after")
+TEST_CASE("pictures of a right drag copy: before it, just before letting go, and after")
 {
     constexpr SlotPosition note{5, 8};
     test::TestGrid t;
@@ -129,7 +129,7 @@ TEST_CASE("pictures of a pitch that is dragged: before it, just before letting g
     images.push_back(drawGrid(t.grid.shownPicture()));
     t.finger.release();
     images.push_back(drawGrid(t.grid.shownPicture()));
-    keepToLookAt(test::stacked(images), "drag-pitch");
+    keepToLookAt(test::stacked(images), "right-drag-note");
 }
 
 TEST_CASE("pictures of a stop that is carried out of a note: before it, just before letting go, and after")

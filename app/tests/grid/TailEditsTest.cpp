@@ -32,7 +32,7 @@ public:
         case 2:
         case 3: return turnControl();
         case 4: return drag(juce::ModifierKeys::leftButtonModifier, "moves");
-        case 5: return drag(juce::ModifierKeys::rightButtonModifier, "erases or sets the pitch");
+        case 5: return drag(juce::ModifierKeys::rightButtonModifier, "copies a slot");
         case 9: return drag(juce::ModifierKeys::middleButtonModifier, "sets the stop");
         case 6: return copyOnThePointer();
         case 7: return select();

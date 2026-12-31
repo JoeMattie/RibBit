@@ -67,7 +67,8 @@ private:
     //   automation note on the back.
     //   middleClick: does nothing unless it becomes a drag. That is a carriedStop on a note or a stop, and copies a
     //   break or an automation note.
-    //   rightClickOnFilled: the first movement decides. To the left it becomes a selectionBox, and to the right an
+    //   A right mouse drag on the note grid copies one slot, including when it is empty.
+    //   For the pen and automation, the first movement decides. To the left it becomes a selectionBox, and to the right an
     //   eraser. Up or down it becomes a pitch, also on a stop, which is a note from then on. A break is copied, and
     //   so is an automation note.
     // A drag then stays what it is, also when it comes back.
@@ -78,6 +79,7 @@ private:
         middleClick,
         rightClick,
         rightClickOnFilled,
+        copySlot,
         selectionBox,
         block,
         pitch,
@@ -143,6 +145,7 @@ private:
     void beginSecondCorner(const juce::MouseEvent&);
     void dragTo(juce::Point<float>, const juce::ModifierKeys& held);
     void beginDrag();
+    Command copySlot(const GridPress&) const;
     void beginRightDrag(juce::Point<float>, bool hasLeftSlot);
     void turnStopIntoNote(juce::Point<float>);
     void eraseUpTo(float x);
@@ -151,7 +154,7 @@ private:
     std::vector<NotePitch> notesMovingWith(SlotPosition) const;
     void dragPitchTo(juce::Point<float>, bool byOctaves);
     Command changeOfPitch(const GridPress&) const;
-    std::optional<SlotPosition> landingOfStop(const GridPress&) const;
+    std::optional<SlotPosition> landingOfSlot(const GridPress&) const;
     void eraseOrCopyInto(SlotPosition);
     SlotRect slotsInBox(const GridPress&) const;
     void drawSelection(const GridPress&);

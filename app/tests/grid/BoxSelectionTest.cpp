@@ -52,19 +52,12 @@ struct WayToDraw {
     Slot contents; // Of the slot where it starts.
 };
 
-// Each of them goes to the left at first, because the right button draws no other box from a filled slot.
 const std::vector<WayToDraw>& waysToDraw()
 {
-    constexpr int left = Mods::leftButtonModifier, right = Mods::rightButtonModifier,
-                  middle = Mods::middleButtonModifier, shift = Mods::shiftModifier;
+    constexpr int left = Mods::leftButtonModifier, middle = Mods::middleButtonModifier, shift = Mods::shiftModifier;
     static const std::vector<WayToDraw> all{{"left, from an empty slot", left, Empty{}},
                                             {"left with Shift, from an empty slot", left | shift, Empty{}},
                                             {"left with Shift, from a note", left | shift, note},
-                                            {"right, from an empty slot", right, Empty{}},
-                                            {"right, from a note", right, note},
-                                            {"right, from a stop", right, Stop{}},
-                                            {"right, from a break", right, PatternBreak{}},
-                                            {"right with Shift, from a note", right | shift, note},
                                             {"middle, from an empty slot", middle, Empty{}},
                                             {"middle with Shift, from a note", middle | shift, note}};
     return all;
@@ -438,7 +431,7 @@ TEST_CASE("Escape while a box is drawn brings the old selection back in green")
     }
 }
 
-TEST_CASE("notes that move, a stop, a pitch and an eraser that is dragged are not red")
+TEST_CASE("a copy is red while moving notes and carrying a stop are not")
 {
     struct Drag {
         std::string name;
@@ -447,13 +440,13 @@ TEST_CASE("notes that move, a stop, a pitch and an eraser that is dragged are no
     };
     for (const auto& [name, held, to] : {Drag{"notes", Mods::leftButtonModifier, {5, 14}},
                                          Drag{"a stop", Mods::middleButtonModifier, {3, 14}},
-                                         Drag{"an eraser", Mods::rightButtonModifier, {3, 14}},
-                                         Drag{"a pitch", Mods::rightButtonModifier, {1, 10}}}) {
+                                         Drag{"horizontal copy", Mods::rightButtonModifier, {3, 14}},
+                                         Drag{"vertical copy", Mods::rightButtonModifier, {1, 10}}}) {
         CAPTURE(name);
         DrawnGrid t{{name, held, note}};
         t.finger.press(t.at({boxStart}));
         t.finger.dragTo(t.at({to}));
-        CHECK(t.pixels().red == 0);
+        CHECK((t.pixels().red > 0) == (held == Mods::rightButtonModifier));
         t.finger.release();
     }
 }

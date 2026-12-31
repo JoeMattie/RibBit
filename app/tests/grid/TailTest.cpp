@@ -629,7 +629,7 @@ TEST_CASE("a pitch, a stop, a block or a copy that is still on the pointer shows
     t.finger.dragTo(t.centreOf({track, 4}) - juce::Point{0.0f, 25.0f});
     CHECK(t.checkRedraw());
     const auto shown = std::get<Note>(t.grid.shownPicture().slots.at({track, 4}));
-    CHECK(shown.pitch != Pitch{88});
+    CHECK(shown.pitch == Pitch{88});
     CHECK(t.tails()[0].pitch == shown.pitch);
     t.type(juce::KeyPress{juce::KeyPress::escapeKey});
     CHECK(t.checkRedraw());

@@ -189,4 +189,17 @@ private:
     bool hasAskedBehind = false;
 };
 
+// A first event registers the pen with JUCE without moving the component under test into another window.
+inline std::optional<juce::MouseInputSource> penSource()
+{
+    juce::Component pad;
+    pad.setSize(20, 20);
+    HiddenWindow window{pad};
+    window.releaseAt(pad, {10, 10}, 4000, juce::MouseInputSource::InputSourceType::pen);
+    for (const auto& source : juce::Desktop::getInstance().getMouseSources())
+        if (source.isPen())
+            return source;
+    return std::nullopt;
+}
+
 } // namespace iconsequence::test

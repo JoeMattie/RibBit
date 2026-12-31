@@ -156,10 +156,10 @@ TEST_CASE("a placed copy can be changed at once, and the next right click copies
     };
     const Way ways[] = {
         {"the wheel", [](RightClickGrid& t, SlotPosition slot, int semitones) { t.turnWheel(slot, semitones); }},
-        {"a right drag that begins soon after the click",
+        {"a pen drag after the click",
          [](RightClickGrid& t, SlotPosition slot, int semitones) {
              const auto way = static_cast<float>(semitones) * 8.0f; // Pixels for each semitone.
-             t.finger.press(t.centreOf(slot), 100);
+             t.pressPen(slot);
              t.finger.dragTo(t.centreOf(slot).translated(0, semitones < 0 ? 2 - way : -2 - way));
              t.finger.release();
          }},
@@ -680,7 +680,7 @@ TEST_CASE("a copy has what the selected note has now")
           Slot{Note{.pitch = Pitch{53}, .instrument = InstrumentNumber{7}, .velocity = Velocity{33}, .glide = false}});
 }
 
-TEST_CASE("a right drag up from a break copies it, from an empty slot it draws a box, and it is never a click")
+TEST_CASE("a right drag up from a break copies it, from an empty slot it clears, and it is never a click")
 {
     GridWithSelectedNote t;
     const Slot mark{PatternBreak{}};
@@ -689,10 +689,11 @@ TEST_CASE("a right drag up from a break copies it, from an empty slot it draws a
     CHECK(t.slots().at({4, 4}) == mark);
     CHECK(t.slots().at({1, 5}) == mark);
 
-    const auto before = t.slots();
+    t.put({6, 6}, high);
+    auto expected = t.slots();
+    expected.at({6, 6}) = Empty{};
     t.drag({5, 5}, {6, 6});
-    CHECK(t.slots() == before);
-    CHECK(t.context.workspace.selection() == SlotRect::spanning({5, 5}, {6, 6}));
+    CHECK(t.slots() == expected);
 }
 
 TEST_CASE("a right click that leaves its empty slot, or the grid, does nothing, also when it comes back")

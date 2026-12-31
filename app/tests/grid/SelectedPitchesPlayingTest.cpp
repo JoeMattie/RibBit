@@ -68,7 +68,7 @@ TEST_CASE("the song plays all selected notes at the pitches of the drag, whether
                 t.context.workspace.togglePlay();
             t.hear(twoSteps);
             const auto before = t.context.editor.snapshot();
-            t.pressRight(dragged);
+            t.pressPen(dragged);
             t.dragUp(5.2f);
             t.context.workspace.letGoOfNotes(); // So that only the song is heard. The drag goes on.
             CHECK(playsLike(t, song(5)));
@@ -118,7 +118,7 @@ TEST_CASE("a drag of several notes ends in the column where it began, also when 
         SongGrid t{twoColumns(0)};
         t.context.workspace.select(selections.front().selection);
         t.context.workspace.togglePlay();
-        t.pressRight(dragged);
+        t.pressPen(dragged);
         t.dragUp(5.2f);
         t.playUntilHeard(1);
         t.dragUp(7.2f);
@@ -138,14 +138,14 @@ TEST_CASE("when an edit from elsewhere changes one of several dragged notes, the
     t.context.workspace.select(selections.front().selection);
     t.context.workspace.togglePlay();
     t.hear(twoSteps);
-    t.pressRight(dragged);
+    t.pressPen(dragged);
     t.dragUp(5.2f);
     t.put({6, 6}, Note{.pitch = Pitch{80}});
     CHECK(playsLike(t, songOverTwoPatterns(5)));
     t.finger.release();
     CHECK(t.context.editor.song() == songOverTwoPatterns(5));
 
-    t.pressRight(dragged);
+    t.pressPen(dragged);
     t.dragUp(5.2f);
     t.put({6, 6}, Note{.pitch = Pitch{80}});
     const auto afterTheEdit = t.context.editor.song();
@@ -160,7 +160,7 @@ TEST_CASE("when the note under the pointer goes during the drag, the song plays 
     t.context.workspace.select(selections.front().selection);
     t.context.workspace.togglePlay();
     t.hear(twoSteps);
-    t.pressRight(dragged);
+    t.pressPen(dragged);
     t.dragUp(5.2f);
     t.put(dragged, Empty{});
     const auto afterTheEdit = t.context.editor.song();
@@ -181,7 +181,7 @@ TEST_CASE("while the song plays, dragging several notes changes no sample of the
     t.context.workspace.select(selections.front().selection);
     for (auto* grid : {&untouched, &t})
         grid->context.workspace.togglePlay();
-    t.pressRight(dragged);
+    t.pressPen(dragged);
     for (const auto semitones : {1.2f, 5.2f, -7.2f}) {
         t.dragUp(semitones);
         const auto heard = untouched.hear(3 * twoSteps);

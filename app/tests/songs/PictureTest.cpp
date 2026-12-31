@@ -1,6 +1,7 @@
 #include "../AtGitHub.h"
 #include "../HiddenWindow.h"
 #include "SongRig.h"
+#include "grid/GridArea.h"
 
 #include "core/edit/SongCommands.h"
 
@@ -48,8 +49,9 @@ void keepWholePageDragging(SongRig& rig, int keysAndButtons, OrderSlot from, Ord
         window.button = juce::ModifierKeys{keysAndButtons};
         window.pressAt(strip, test::pointInStrip(from), 1000);
         window.dragTo(strip, test::pointInStrip(to) + besideMiddle, 1050);
+        const auto copies = window.button.isCtrlDown() || window.button.isRightButtonDown();
         CHECK(strip.getComponentAt(test::pointInStrip(to))->getMouseCursor() ==
-              (window.button.isCtrlDown() ? juce::MouseCursor::CopyingCursor : juce::MouseCursor::DraggingHandCursor));
+              (copies ? juce::MouseCursor::CopyingCursor : juce::MouseCursor::DraggingHandCursor));
         keepToLookAt(page, name + "-" + juce::String(width), 1.0f);
         window.dragTo(strip, test::pointInStrip(from), 1100);
         window.releaseAt(strip, test::pointInStrip(from), 1150);
@@ -74,6 +76,25 @@ void play(SongRig& rig, int steps)
     rig.runSteps(steps);
 }
 } // namespace
+
+TEST_CASE("right drag preview on the note grid at both window sizes")
+{
+    SongRig rig(shortSong);
+    for (const auto width : {960, 1280}) {
+        PageView page{rig.model};
+        page.setSize(width, width * 5 / 8);
+        test::HiddenWindow window{page};
+        auto& grid = test::find<GridArea>(page, "Grid");
+        window.button = juce::ModifierKeys::rightButtonModifier;
+        const auto start = grid.slotPlaces().slot({0, 0}).getCentre();
+        const auto end = grid.slotPlaces().slot({3, 6}).getCentre();
+        window.pressAt(grid, start, 1000);
+        window.dragTo(grid, end, 1050);
+        CHECK(grid.shownPicture().landsAsCopy);
+        keepToLookAt(page, "page-note-right-drag-" + juce::String(width), 1.0f);
+        window.releaseAt(grid, start, 1100);
+    }
+}
 
 TEST_CASE("pictures to check by eye")
 {
@@ -184,6 +205,7 @@ TEST_CASE("pictures of what is being dragged, to check by eye")
         keepWholePageDragging(rig, left | ctrl, {4, 3}, {10, 2}, "page-copying-behind-the-last-column");
         keepWholePageDragging(rig, left | ctrl, {4, 3}, {6, 1}, "page-copying-between-two-columns", {-16.0f, 3.0f});
         keepWholePageDragging(rig, left | ctrl, {4, 3}, {6, 1}, "page-copying-exactly-onto-a-pattern", {});
+        keepWholePageDragging(rig, juce::ModifierKeys::rightButtonModifier, {4, 3}, {2, 1}, "page-right-drag");
         keepWholePageDragging(rig, left, {4, 3}, {2, 3}, "page-moving");
         keepWholePageDragging(rig, left, {4, 3}, {6, 1}, "page-swapping");
     }
