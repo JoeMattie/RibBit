@@ -78,6 +78,7 @@ private:
         cloneClick,
         rightClick,
         rightClickOnFilled,
+        paintNotes,
         copySlot,
         selectionBox,
         block,
@@ -91,6 +92,7 @@ private:
         juce::MouseInputSource finger;
         ShownPatterns patterns;
         SlotRect selectionBefore;
+        std::optional<SlotRect> selectionBeforeFirstClick{};
         SlotPosition from;
         SlotPosition to;
         juce::Point<float> start; // Exactly, for a selection box.
@@ -124,6 +126,7 @@ private:
         ShownPatterns patterns;
         SlotPosition slot;
         PressTime pressed;
+        SlotRect selectionBefore;
         SideSlot contents; // As the click left it. A note that came there since then was not clicked yet.
     };
 
@@ -144,6 +147,7 @@ private:
     void beginSecondCorner(const juce::MouseEvent&);
     void dragTo(juce::Point<float>, const juce::ModifierKeys& held);
     void beginDrag();
+    Command paintNotes(const GridPress&) const;
     Command copySlot(const GridPress&) const;
     void beginRightDrag(juce::Point<float>, bool hasLeftSlot);
     void turnStopIntoNote(juce::Point<float>);

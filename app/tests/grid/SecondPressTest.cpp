@@ -383,3 +383,38 @@ TEST_CASE("whatever is dragged, the grid shows before the release what the relea
         CHECK(t.slots() == shown.slots);
     }
 }
+
+TEST_CASE("a sideways second press paints only a note selected before the first click")
+{
+    for (const int end : {2, 10}) {
+        GridWithNote t;
+        t.put({2, (clicked.step + end) / 2}, Stop{});
+        t.context.workspace.select(SlotRect::single(clicked));
+        const auto before = t.slots();
+        auto painted = before;
+        for (int step = std::min(end, clicked.step); step <= std::max(end, clicked.step); ++step)
+            painted.at({2, step}) = note;
+        t.pressTwice(clicked);
+        t.finger.dragTo(t.centreOf({2, end}));
+        CHECK(t.slots() == before);
+        CHECK(t.grid.shownPicture().slots == painted);
+        if (end == 2) {
+            t.type(KeyPress{KeyPress::escapeKey});
+            t.finger.release();
+            CHECK(t.slots() == before);
+            t.pressTwice(clicked);
+            t.finger.dragTo(t.centreOf({2, end}));
+        }
+        t.finger.release();
+        CHECK(t.slots() == painted);
+        t.context.workspace.undo();
+        CHECK(t.slots() == before);
+    }
+
+    GridWithNote unselected;
+    unselected.context.workspace.select(SlotRect::single(target));
+    unselected.pressTwice(clicked);
+    unselected.finger.dragTo(unselected.centreOf({2, 10}));
+    unselected.finger.release();
+    CHECK(unselected.slots().at({2, 8}) == Slot{Empty{}});
+}
