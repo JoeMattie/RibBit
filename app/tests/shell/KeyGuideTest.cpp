@@ -76,6 +76,32 @@ struct GuidePage : PageWithButtons {
 
 } // namespace
 
+TEST_CASE("hovering over the RibBit logo shows shortcuts and points to Help without changing the edit target")
+{
+    GuidePage rig;
+    auto& logo = find<juce::Component>(rig.page, "RibBit");
+    auto& target = find<juce::Label>(rig.page, "Edit target");
+    for (const int width : {960, 1280}) {
+        CAPTURE(width);
+        rig.page.setSize(width, width * 5 / 8);
+        rig.window.setSize(width, width * 5 / 8);
+        rig.clickAt(find<juce::Component>(rig.page, "Song"), {42.0f, 22.0f});
+        REQUIRE(target.getText() == "Patterns");
+        auto* focus = juce::Component::getCurrentlyFocusedComponent();
+        rig.movePointer(logo, logo.getLocalBounds().toFloat().getCentre());
+        REQUIRE(rig.isGuideShown());
+        CHECK(rig.capOn("Play") == "F1");
+        auto* tip = dynamic_cast<juce::TooltipClient*>(&logo);
+        REQUIRE(tip != nullptr);
+        CHECK(tip->getTooltip().contains("Options"));
+        CHECK(tip->getTooltip().contains("Help"));
+        CHECK(target.getText() == "Patterns");
+        CHECK(juce::Component::getCurrentlyFocusedComponent() == focus);
+        rig.pointAtNotes();
+        CHECK_FALSE(rig.isGuideShown());
+    }
+}
+
 TEST_CASE("the keys show only while the pointer is on the field beside Cut")
 {
     GuidePage rig;

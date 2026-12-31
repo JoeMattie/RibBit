@@ -6,7 +6,7 @@ namespace iconsequence {
 // together cover whole pixels of the screen, so that all squares look alike in a window of any size.
 //
 // It has to lie on a panel. "Bit" is dark on a light one and white on a dark one.
-class Logo final : public juce::Component {
+class Logo final : public juce::Component, public juce::SettableTooltipClient {
 public:
     // Says where the logo is within its bounds, because it only fills them when they are a multiple of its squares.
     explicit Logo(juce::Justification = juce::Justification::topLeft);

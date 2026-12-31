@@ -237,6 +237,10 @@ public:
         place(views, bounds.views);
         views.fx.onClick = [this] { toggleShelf(); };
         place(logo, bounds.logo);
+        logo.setInterceptsMouseClicks(true, false);
+        logo.setMouseClickGrabsKeyboardFocus(false);
+        logo.setTooltip("Keyboard shortcuts. For the manual, choose Help in Options.");
+        logo.addMouseListener(this, false);
         soundWarning.setBounds(bounds.soundWarning);
         addChildComponent(soundWarning);
         soundWarning.announce = [](const juce::String& text) {
@@ -620,6 +624,18 @@ private:
         editingPatterns = patterns;
         controls.setPatternTarget(patterns);
         edits.showTarget(patterns, lastSide);
+    }
+
+    void mouseEnter(const juce::MouseEvent& event) override
+    {
+        if (event.originalComponent == &logo)
+            showHotkeys(true);
+    }
+
+    void mouseExit(const juce::MouseEvent& event) override
+    {
+        if (event.originalComponent == &logo)
+            showHotkeys(false);
     }
 
     void mouseDown(const juce::MouseEvent& event) override
