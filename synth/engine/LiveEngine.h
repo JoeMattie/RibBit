@@ -316,6 +316,12 @@ public:
     void watchIntoDelays(bool areOnScreen) { inView->delaysOnScreen.watch(areOnScreen); }
     LoudnessIntoDelays takeIntoDelays() { return inView->delaysOnScreen.take(); }
 
+    void stopWatchingStutters() { inView->stuttersOnScreen.stop(); }
+    std::optional<StutterPicture> stutterIn(std::size_t place, bool visible)
+    {
+        return inView->stuttersOnScreen.look(place, visible);
+    }
+
     /// The round of the pumper in one place, as in WatchedRound::Seen. While the song stands still, and while the pumper
     /// is switched off or nobody watches, what came last stays. Hold it back until it is heard, like the others.
     void watchRounds(bool areOnScreen) { inView->roundsOnScreen.watch(areOnScreen); }
@@ -428,6 +434,7 @@ private:
         std::unique_ptr<WatchedPlaces> flangerSweepsOnScreen = std::make_unique<WatchedPlaces>();
         WatchedDelays delaysOnScreen; ///< The same.
         WatchedSends sendsOnScreen; ///< The same.
+        WatchedStutters stuttersOnScreen;
         WatchedRounds roundsOnScreen; ///< The same.
         WatchedEqs eqsOnScreen; ///< The same.
         WatchedLufs lufsOnScreen; ///< The same.

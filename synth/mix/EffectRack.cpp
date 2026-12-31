@@ -97,6 +97,8 @@ void letThroughOnScreen(EffectRack::Passage& passage,
         onScreen.reverbs->show(number, loudest / fullLevel, loudest / fullLevel);
     if (onScreen.eqs != nullptr)
         onScreen.eqs->show(number, eqReaction);
+    if (onScreen.stutters != nullptr && std::holds_alternative<HeardStutter>(effect))
+        onScreen.stutters->show(number, isSwitchedOn(effect) ? passage.stutter.get() : nullptr);
     if (onScreen.bumperHits != nullptr) {
         const auto* dist = std::holds_alternative<HeardDistortion>(effect) && isSwitchedOn(effect)
             ? passage.distortion.get()

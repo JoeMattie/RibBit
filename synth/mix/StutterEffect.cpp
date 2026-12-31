@@ -128,6 +128,7 @@ void StutterEffect::process(Lane& lane, Frame* ring, StereoBlock sound, bool rep
     for (std::size_t i = 0; i < sound.left.size(); ++i) {
         const Frame dry{sound.left[i], sound.right[i]};
         if (repeat && !lane.length && lane.recorded >= sliceFrames) {
+            lane.slice.reset();
             lane.captured = lane.head;
             lane.length = sliceFrames;
             lane.phase = 0;
@@ -144,7 +145,7 @@ void StutterEffect::process(Lane& lane, Frame* ring, StereoBlock sound, bool rep
                 lane.phase = std::fmod(lane.phase, lane.length);
                 lane.crossfade(fadeFrames);
             }
-            const bool gap = settings.chop && lane.phase >= 0.60 * lane.length;
+            const bool gap = settings.chop && lane.phase >= StutterPicture::chopAt * lane.length;
             const int gateFrames = std::min(2 * fadeFrames / 3, std::max(1, lane.length / 7));
             lane.gate.moveTo(gap ? 0.0f : 1.0f, gateFrames);
             const float gate = lane.gate.next();
@@ -179,6 +180,42 @@ void StutterEffect::process(Lane& lane, Frame* ring, StereoBlock sound, bool rep
         sound.left[i] = out.left;
         sound.right[i] = out.right;
     }
+}
+
+std::optional<StutterPicture> StutterEffect::picture()
+{
+    std::optional<StutterPicture> result;
+    float loudest = 0.00001f;
+    for (std::size_t i = 0; i < tracksHere; ++i) {
+        auto& lane = lanes[i];
+        if (!lane.length || lane.mix.now() == 0 || lane.moving.now() == 0)
+            continue;
+        if (!lane.slice) {
+            auto& slice = lane.slice.emplace();
+            const auto* ring = samples.get() + i * 2 * capacity;
+            // Bound the work even at the slowest tempo and highest sample rate.
+            constexpr int taps = 8;
+            for (int point = 0; point < StutterPicture::columns * taps; ++point) {
+                const int offset = static_cast<int>(static_cast<double>(point) * lane.length /
+                    (StutterPicture::columns * taps));
+                const int index = lane.captured - lane.length + offset;
+                const auto frame = ring[index < 0 ? index + 2 * capacity : index];
+                auto& peak = slice.peaks[static_cast<std::size_t>(point / taps)];
+                peak = std::max({peak, std::abs(frame.left), std::abs(frame.right)});
+            }
+            lane.peak = std::ranges::max(slice.peaks);
+        }
+        const float peak = lane.peak * lane.mix.now();
+        if (peak <= loudest)
+            continue;
+        loudest = peak;
+        result = lane.slice;
+        const auto phase = static_cast<float>(std::fmod(lane.phase, lane.length) / lane.length);
+        result->head = lane.reverse ? 1 - phase : phase;
+        result->reverse = lane.reverse;
+        result->chop = settings.chop;
+    }
+    return result;
 }
 
 void StutterEffect::letThrough(const TrackBlocks& tracks, const std::optional<PlaceInPattern>& place)
