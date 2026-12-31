@@ -1346,22 +1346,36 @@ Note Workspace::asPlayedOn(int track, Note note) const
     return note;
 }
 
-/// Of the instrument that a key would play now.
-bool Workspace::hasArpOn(const Note& note) const
-{
-    const auto* instrument = editor.song().findInstrument(asPlayedOn(cursorPosition.track, note).instrument);
-    if (instrument == nullptr)
-        return false;
-    const ControlInfo& info = controlInfo(Control::arpeggio);
-    const auto set = instrument->controls.find(std::string{info.id});
-    return set != instrument->controls.end() && valueFrom(info, set->second).value_or(info.defaultValue) != 0;
-}
-
 /// The first key decides it for all that come until none is held any more.
 void Workspace::decideArp(const Note& ofFirstKey)
 {
-    keysAreArp = hasArpOn(ofFirstKey);
     arpTrack = cursorPosition.track;
+    const auto* instrument = editor.song().findInstrument(asPlayedOn(arpTrack, ofFirstKey).instrument);
+    const auto value = [&](Control control) {
+        const auto& info = controlInfo(control);
+        const auto set = instrument->controls.find(std::string{info.id});
+        const auto stored = set == instrument->controls.end() ? std::nullopt : valueFrom(info, set->second);
+        return stored.value_or(info.defaultValue);
+    };
+    keysAreArp = instrument && value(Control::arpeggio) != 0;
+    if (!keysAreArp) {
+        liveArp.reset();
+        return;
+    }
+
+    // A new sound or an edit to its pitches takes precedence over the last chord played.
+    const std::array settings{value(Control::arpeggio2), value(Control::arpeggio3),
+                              value(Control::arpeggio4), value(Control::arpeggio5)};
+    if (!liveArp || liveArp->sound != instrument->sound || liveArp->settings != settings)
+        liveArp = LiveArp{instrument->sound, settings, std::nullopt};
+}
+
+Note Workspace::soundingArp(const ArpKeys& keys) const
+{
+    Note note = keys.sounding();
+    if (!note.arp && liveArp)
+        note.arp = liveArp->chord;
+    return note;
 }
 
 void Workspace::soundInArp(const WaitingKeys::Key& key, Press slidFrom, bool beginsChord)
@@ -1372,7 +1386,7 @@ void Workspace::soundInArp(const WaitingKeys::Key& key, Press slidFrom, bool beg
     }
     arpKeys.takeOut(slidFrom);
     arpKeys.add(key.press, asPlayedOn(arpTrack, key.note), key.isDown);
-    held.soundTogether(arpKeys.presses(), arpTrack, arpKeys.sounding(), beginsChord);
+    held.soundTogether(arpKeys.presses(), arpTrack, soundingArp(arpKeys), beginsChord);
     heldKeys.hold(key.press, key.note.pitch, arpTrack);
     tellHeldArp();
 }
@@ -1384,7 +1398,7 @@ void Workspace::soundWaitingInArp(const WaitingKeys::Key& key)
     waitingArpKeys.add(key.press, asPlayedOn(arpTrack, key.note), key.isDown);
     const auto* inRecording = recorded.find(key.press);
     const bool startsAgain = isFirst || (inRecording && inRecording->beginsNote);
-    held.soundTogether(waitingArpKeys.presses(), arpTrack, waitingArpKeys.sounding(), startsAgain, visitOf(key.press));
+    held.soundTogether(waitingArpKeys.presses(), arpTrack, soundingArp(waitingArpKeys), startsAgain, visitOf(key.press));
     heldKeys.hold(key.press, key.note.pitch, arpTrack);
 }
 
@@ -1403,7 +1417,7 @@ void Workspace::settleArp(const WaitingKeys::Answer& answer)
     arpKeys.goOnFrom(heardNow);
     const ArpKeys& now = waitingArpKeys.isEmpty() ? arpKeys : waitingArpKeys;
     if (now.isHeld())
-        held.soundTogether(now.presses(), arpTrack, now.sounding(), false, visit);
+        held.soundTogether(now.presses(), arpTrack, soundingArp(now), false, visit);
     if (visit)
         goOnWiping();
     tellHeldArp();
@@ -1455,6 +1469,8 @@ std::optional<Note> Workspace::heldArpNote() const
 void Workspace::tellHeldArp()
 {
     const auto now = heldArpNote();
+    if (!now && toldArpNote && liveArp)
+        liveArp->chord = toldArpNote->arp;
     if (std::exchange(toldArpNote, now) != now)
         tellModeChanged();
 }
@@ -2125,7 +2141,7 @@ void Workspace::pressToRecordInArp(const WaitingKeys::Key& key, Press slidFrom, 
         arpKeys = {};
     heldKeys.hold(key.press, key.note.pitch, arpTrack);
     recordInArp(key);
-    held.soundTogether(arpKeys.presses(), arpTrack, arpKeys.sounding(), true, visitOf(key.press));
+    held.soundTogether(arpKeys.presses(), arpTrack, soundingArp(arpKeys), true, visitOf(key.press));
     goOnWiping();
     tellHeldArp();
 }

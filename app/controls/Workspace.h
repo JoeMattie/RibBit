@@ -680,7 +680,7 @@ private:
     std::optional<int> trackWhileWaiting(Pitch) const;
     void sound(const WaitingKeys::Key&, int track);
     Note asPlayedOn(int track, Note) const;
-    bool hasArpOn(const Note&) const;
+    Note soundingArp(const ArpKeys&) const;
     void decideArp(const Note& ofFirstKey);
     void soundInArp(const WaitingKeys::Key&, Press slidFrom, bool beginsChord);
     void soundWaitingInArp(const WaitingKeys::Key&);
@@ -908,6 +908,12 @@ private:
     ArpKeys waitingArpKeys;  // Those of waitingKeys. While there are any, only these are heard.
     int arpTrack = 0;
     std::optional<Note> toldArpNote;
+    struct LiveArp {
+        Identity sound;
+        std::array<double, ArpPitches::count - 1> settings;
+        std::optional<ArpPitches> chord;
+    };
+    std::optional<LiveArp> liveArp;
     std::optional<InstrumentNumber> needsSound; // The last message to choose one was about this instrument.
     juce::TimedCallback settleSoon{[this] { settleWaitingKeys(); }};
     WaitingKeys::Time lastLook;
