@@ -16,6 +16,7 @@ static_assert(buttonsInRow * shelfRowCount == ShelfHotkeys::count);
 constexpr int buttonWidth = 60, buttonHeight = 49;
 constexpr int columnStep = 67, rowStep = 57;
 constexpr int aboveFirstRow = 1;
+constexpr int bankTop = rowStep - aboveFirstRow; // On the page the shared row stands above the bank.
 static_assert(buttonWidth >= look::size::touchTarget && buttonHeight >= look::size::touchTarget);
 
 // Where a finger goes from one row to the next. A large panel opens right under the first row. One without a title or a
@@ -303,8 +304,9 @@ void LeftShelf::placeBank(bool showsNotes)
     const auto place = [](ToolButton& button, int row, int x, int width) {
         const auto edge = rowEdges.begin() + row;
         const int y = aboveFirstRow + row * rowStep;
-        button.setMargins({y - edge[0], 3, edge[1] - y - buttonHeight, 3});
-        button.setBounds(x, edge[0], width, edge[1] - edge[0]);
+        const int top = std::max(edge[0], bankTop);
+        button.setMargins({y - top, 3, edge[1] - y - buttonHeight, 3});
+        button.setBounds(x, top - bankTop, width, edge[1] - top);
     };
     if (!showsNotes) {
         place(autoStep, 1, 5, 100);
@@ -356,13 +358,10 @@ void LeftShelf::resized()
                            columnStep - buttonWidth - leftOfButton});
         button.setBounds(x - leftOfButton, edge[0], columnStep, edge[1] - edge[0]);
     }
-    if (onPage) {
-        toStart.setBounds(3, 0, 45, rowEdges[1]);
-        toStart.setMargins({4, 1, 3, 1});
+    if (onPage)
         placeBank(showsNotes);
-    }
     constexpr int rowsWithoutPitch = 3;
-    noteChanges.setBounds(look::size::gap, rowEdges[rowsWithoutPitch] + aboveFirstRow,
+    noteChanges.setBounds(look::size::gap, rowEdges[rowsWithoutPitch] + aboveFirstRow - (onPage ? bankTop : 0),
                           getWidth() - 2 * look::size::gap,
                           rowEdges.back() - rowEdges[rowsWithoutPitch] - 2 * aboveFirstRow);
 }

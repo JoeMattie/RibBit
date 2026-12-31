@@ -31,7 +31,9 @@ void ValueSliderRow::place(juce::Rectangle<int> bounds, std::vector<juce::Compon
         if (auto* value = dynamic_cast<NumberControl*>(part); value && !value->footer) {
             value->footer = std::make_unique<ValueSlider>(*this, *value);
             value->addAndMakeVisible(*value->footer);
-            value->slider.setVisible(false);
+            // A quick second click on the revealed track still belongs to the same button.
+            value->footer->addChildComponent(value->slider);
+            value->footer->addChildComponent(value->number);
         }
     }
     layout();
@@ -39,6 +41,8 @@ void ValueSliderRow::place(juce::Rectangle<int> bounds, std::vector<juce::Compon
 
 void ValueSliderRow::open(NumberControl* next, std::optional<int> dragLeft)
 {
+    if (active && active != next && active->heldSlider())
+        return;
     active = next;
     anchor = dragLeft;
     layout();
@@ -87,14 +91,22 @@ void ValueSlider::refresh()
 {
     setBounds(control.getLocalBounds());
     const bool persistent = expanded() && !row.anchor;
+    const auto enable = [](ToolButton& step, bool available) {
+        if (!available && step.hasKeyboardFocus(false))
+            step.giveAwayKeyboardFocus();
+        step.setEnabled(available);
+    };
+    enable(up, control.value() < control.range.highest);
+    enable(down, control.value() > control.range.lowest);
     up.setVisible(persistent);
     down.setVisible(persistent);
     up.setBounds(dragWidth, 2, 32, getHeight() / 2 - 3);
     down.setBounds(dragWidth, getHeight() / 2 + 1, 32, getHeight() / 2 - 3);
+    control.slider.setVisible(persistent);
     control.number.setVisible(persistent);
     if (persistent) {
+        control.slider.setBounds(0, getHeight() - 24, dragWidth, 20);
         control.number.setBounds(100, 2, 44, 18);
-        control.number.toFront(false);
     }
     repaint();
 }
@@ -121,8 +133,9 @@ void ValueSlider::paintButton(juce::Graphics& g, bool hovered, bool pressed)
     }
     g.setFont(look::font::label().boldened());
     g.drawText(getButtonText(), inset, 2, 86, 18, juce::Justification::centredLeft);
-    if (row.anchor)
-        g.drawText(value, inset, 2, travel, 18, juce::Justification::centredRight);
+    if (!row.anchor)
+        return;
+    g.drawText(value, inset, 2, travel, 18, juce::Justification::centredRight);
     const float x = static_cast<float>(position(control.value()));
     const float y = static_cast<float>(getHeight() - 14);
     g.setColour(look::colour::page);
@@ -135,24 +148,14 @@ void ValueSlider::paintButton(juce::Graphics& g, bool hovered, bool pressed)
 
 void ValueSlider::mouseDown(const juce::MouseEvent& event)
 {
-    if (!isEnabled() || finger || row.anchor || !event.mods.isLeftButtonDown())
+    if (!isEnabled() || finger || row.anchor || (row.active && row.active->heldSlider()) ||
+        !event.mods.isLeftButtonDown())
         return;
     finger = event.source;
     pressX = event.getEventRelativeTo(control.getParentComponent()).x;
     before = control.value();
     gesture = Gesture::pressed;
     escape.pressed();
-    if (expanded() && event.y >= 21) {
-        gesture = Gesture::track;
-        control.slider.onDragStart();
-        moveTo(event.x);
-    }
-}
-
-void ValueSlider::moveTo(int x)
-{
-    const double fraction = std::clamp(static_cast<double>(x - inset) / travel, 0.0, 1.0);
-    control.change(juce::roundToInt(control.slider.proportionOfLengthToValue(fraction)));
 }
 
 void ValueSlider::mouseDrag(const juce::MouseEvent& event)
@@ -169,8 +172,7 @@ void ValueSlider::mouseDrag(const juce::MouseEvent& event)
     if (gesture == Gesture::temporary) {
         const int range = control.range.highest - control.range.lowest;
         control.change(before + juce::roundToInt(static_cast<double>(dx) * range / travel));
-    } else if (gesture == Gesture::track)
-        moveTo(event.x);
+    }
 }
 
 void ValueSlider::mouseUp(const juce::MouseEvent& event)
@@ -192,15 +194,15 @@ void ValueSlider::finish()
     escape.released();
     finger.reset();
     const auto last = std::exchange(gesture, Gesture::idle);
-    if (last == Gesture::temporary)
-        row.open(nullptr);
-    if (last == Gesture::temporary || last == Gesture::track)
+    if (last == Gesture::temporary) {
         control.slider.onDragEnd();
+        row.open(nullptr);
+    }
 }
 
 void ValueSlider::cancel()
 {
-    if (gesture == Gesture::temporary || gesture == Gesture::track)
+    if (gesture == Gesture::temporary)
         control.slider.onTakeBack(before);
     finish();
 }

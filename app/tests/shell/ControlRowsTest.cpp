@@ -1,5 +1,6 @@
 #include "PageWithButtons.h"
 #include "../ButtonLook.h"
+#include "../DoubleClickTime.h"
 #include "controls/ControlsArea.h"
 #include "mixer/EffectShelf.h"
 
@@ -32,8 +33,7 @@ struct RowsPage : PageWithButtons {
         return page.getLocalArea(&part, part.getLocalBounds().toFloat());
     }
     juce::Rectangle<float> placeOfButton(const char* title) { return placeOf(find(page, title)); }
-    juce::Rectangle<float> placeOfSlider(const char* name) { return placeOf(find<juce::Slider>(page, name)); }
-    /// A number with its name above it and its slider.
+    /// The whole control, including the readout.
     juce::Rectangle<float> placeOfNumber(const char* name)
     {
         return placeOf(*find<juce::Slider>(page, name).getParentComponent());
@@ -76,9 +76,10 @@ const std::vector<juce::Point<int>> sizes{{1280, 800}, {960, 600}};
 
 } // namespace
 
-TEST_CASE("the persistent footer keeps edits, selection, playback and stacked numbers above the playing strip")
+TEST_CASE("the persistent footer keeps edits, selection, playback and adjacent values above the playing strip")
 {
     RowsPage rig;
+    rig.clickButton("Copy");
     for (const auto size : sizes) {
         CAPTURE(size.x);
         rig.setPageSize(size);
@@ -90,11 +91,11 @@ TEST_CASE("the persistent footer keeps edits, selection, playback and stacked nu
             CAPTURE(name);
             CHECK(button(name).getCentreY() == doctest::Approx(row.getCentreY()));
         }
-        CHECK(isInOrder({button("Cut"), button("Clone notes"), button("Clone notes to the right"), row,
-                         button("Copy"), button("Paste"), button("Wrap"), button("Select all"),
-                         button("Select between two slots"), button("Rotate"), number("Velocity"), button("Metronome"),
-                         button("Half speed"), button("Reverse"), button("Options"), number("Tempo")}));
-        CHECK(isSameColumn(number("Tempo"), number("Shuffle %")));
+        CHECK(isInOrder({button("Back to start"), row, button("Clone notes"), button("Clone notes to the right"),
+                         button("Cut"), button("Copy"), button("Paste"), button("Wrap"), button("Select all"),
+                         button("Select between two slots"), button("Rotate"), button("Dragging moves notes and patterns"),
+                         button("Glide"), number("Velocity"), number("Tempo"), number("Shuffle %"), button("Metronome"),
+                         button("Half speed"), button("Reverse"), button("Options"), button("Automation")}));
         CHECK(number("Shuffle %").getBottom() <= button("Stop note").getY());
         CHECK(number("Tempo").getRight() <= static_cast<float>(size.x) * 0.9f);
         for (const auto* name : {"Previous instrument", "Write notes", "Computer keys", "Octave down", "Octave up"}) {
@@ -104,7 +105,8 @@ TEST_CASE("the persistent footer keeps edits, selection, playback and stacked nu
         }
         CHECK(isInOrder({button("Previous instrument"), button("Write notes"), button("Computer keys"),
                          button("Octave down"), button("Octave up")}));
-        CHECK(rig.placeOfSlider("Velocity").getWidth() > button("Glide").getWidth());
+        for (const auto* name : {"Velocity", "Tempo", "Shuffle %"})
+            CHECK(std::abs(number(name).getWidth() - row.getWidth()) <= 1);
     }
 }
 
@@ -135,13 +137,13 @@ TEST_CASE("no two controls overlap, and all of them stay in their places when th
         }
 }
 
-TEST_CASE("Arm stands exactly where the velocity is on the front")
+TEST_CASE("Arm takes the place of Velocity between Glide and Tempo")
 {
     RowsPage rig;
-    const auto velocity = rig.placeOfNumber("Velocity");
+    CHECK(isInOrder({rig.placeOfButton("Glide"), rig.placeOfNumber("Velocity"), rig.placeOfNumber("Tempo")}));
     rig.workspace.showSide(PatternSide::automation);
     CHECK(find(rig.page, "Arm automation note").isShowing());
-    CHECK(rig.placeOfButton("Arm automation note") == velocity);
+    CHECK(isInOrder({rig.placeOfButton("Glide"), rig.placeOfButton("Arm automation note"), rig.placeOfNumber("Tempo")}));
 }
 
 TEST_CASE("what is grey only because the mixer covers the notes says that it has to be closed first")
@@ -309,7 +311,8 @@ TEST_CASE("the wheel changes Velocity at once after a song or a sound is saved, 
         rig.workspace.say("Saved Night bus.rib.");
         REQUIRE(rig.message.isVisible());
         constexpr float oneNotch = 60.0f / 256.0f;
-        rig.window.turnWheelAt(velocity, velocity.getLocalBounds().toFloat().getCentre(),
+        auto& button = find(rig.page, "Velocity");
+        rig.window.turnWheelAt(button, button.getLocalBounds().toFloat().getCentre(),
                                {0.0f, -oneNotch, false, false, false}, rig.time += 1000);
         deliverMessages();
         rig.deliverChanges();
@@ -428,8 +431,9 @@ TEST_CASE("the playback volume readout follows the fader")
     }
 }
 
-TEST_CASE("shared edits keep their slots when the target changes between grids")
+TEST_CASE("shared edits keep their order when the target changes between grids")
 {
+    const DoubleClickTime distinctClicks{0};
     for (const auto size : sizes) {
         RowsPage rig;
         rig.setPageSize(size);
@@ -450,6 +454,7 @@ TEST_CASE("shared edits keep their slots when the target changes between grids")
             CHECK(button.isShowing());
             const auto place = rig.placeOf(button);
             CHECK(place.getCentreY() == doctest::Approx(row.getCentreY()));
+            CAPTURE(juce::String{name});
             CHECK(rig.page.getComponentAt(place.getCentre()) == &button);
         };
         for (const auto* name : {"Clone notes", "Clone notes to the right", "Clear", "Copy", "Paste"})
@@ -460,13 +465,12 @@ TEST_CASE("shared edits keep their slots when the target changes between grids")
                                  "Paste group as repeats"})
             checkRow(name);
         CHECK(target.getDescription() == "Patterns");
-        CHECK_FALSE(find<juce::Slider>(rig.page, "Velocity").isShowing());
+        CHECK_FALSE(find(rig.page, "Velocity").isShowing());
         CHECK_FALSE(find(rig.page, "Clone notes").isShowing());
         CHECK(rig.workspace.selection() == before);
-        CHECK(rig.placeOfButton("Clone") == rig.placeOfButton("Clone notes"));
-        CHECK(rig.placeOfButton("Delete") == rig.placeOfButton("Clear"));
-        CHECK(rig.placeOfButton("Copy group") == rig.placeOfButton("Copy"));
-        CHECK(rig.placeOfButton("Paste group as clones") == rig.placeOfButton("Paste"));
+        CHECK(isInOrder({rig.placeOfButton("New"), rig.placeOfButton("Clone"), rig.placeOfButton("Repeat"),
+                         rig.placeOfButton("Delete"), rig.placeOfButton("Copy group"),
+                         rig.placeOfButton("Paste group as clones"), rig.placeOfButton("Paste group as repeats")}));
         rig.clickAt(strip, {42.0f, 68.0f});
         rig.clickButton("Delete");
         REQUIRE_FALSE(rig.workspace.shownColumn().at(2));
@@ -748,7 +752,7 @@ TEST_CASE("a row label takes the target from Patterns and selects the track with
         RowsPage rig;
         rig.setPageSize(size);
         auto& cut = find(rig.page, "Cut");
-        CHECK(cut.getX() == 0);
+        CHECK(cut.getX() > find(rig.page, "Clone notes to the right").getRight());
         for (const auto* button : rig.all<juce::Button>())
             CHECK(button->getTitle() != "Select track");
         for (const auto* label : rig.all<juce::Label>())
@@ -1017,4 +1021,93 @@ TEST_CASE("Rotate borrows the horizontal pad until tapped again")
             CHECK(rig.workspace.cursor() == SlotPosition{2, 5});
         CHECK(rig.app.editor.song() == before);
     }
+}
+
+TEST_CASE("footer switches value buttons and anchors drags without moving navigation")
+{
+    const DoubleClickTime distinctClicks{0};
+    for (const auto size : sizes)
+        for (const bool full : {false, true}) {
+            CAPTURE(size.x);
+            CAPTURE(full);
+            RowsPage rig;
+            rig.setPageSize(size);
+            rig.clickSlot({2, 7});
+            auto& velocity = find<juce::Slider>(rig.page, "Velocity");
+            CHECK_FALSE(find(rig.page, "Velocity").isShowing());
+            if (full) {
+                rig.clickSlot(rig.start);
+                rig.clickButton("Copy");
+                rig.workspace.select({1, 4, 1, 4});
+                CHECK(find(rig.page, "Velocity").isShowing());
+                CHECK_FALSE(velocity.isShowing());
+                rig.clickButton("Rotate");
+                CHECK(find(rig.page, "Rotate").getToggleState());
+                rig.clickButton("Rotate");
+            }
+            rig.clickButton("Dragging moves notes and patterns");
+            CHECK(rig.workspace.dragAction() == DragAction::copy);
+            auto& tempo = find(rig.page, "Tempo");
+            auto& shuffle = find(rig.page, "Shuffle %");
+            auto& track = find<juce::Slider>(rig.page, "Tempo");
+            const auto navigation = rig.placeOfButton("Automation");
+            const auto closed = rig.places();
+            rig.clickButton("Dragging copies notes and patterns");
+            rig.clickButton("Mixer");
+            REQUIRE(find(rig.page, "Mixer").getToggleState());
+            CHECK_FALSE(rig.workspace.isGridCovered());
+            CHECK(rig.placeOfButton("Automation") == navigation);
+            rig.clickButton("Mixer");
+            CHECK(rig.places() == closed);
+            rig.pressWithReturn("Tempo");
+            REQUIRE(track.isShowing());
+            CHECK(track.getPositionOfValue(280) - track.getPositionOfValue(40) == doctest::Approx(134));
+            const auto before = rig.app.editor.song().tempo.value();
+            rig.clickButton("Tempo up");
+            CHECK(rig.app.editor.song().tempo.value() == before + 1);
+            rig.clickButton("Tempo down");
+            CHECK(rig.app.editor.song().tempo.value() == before);
+            CHECK(rig.placeOfButton("Automation") == navigation);
+            rig.window.press(track, rig.time += 1000);
+            rig.touchButton("Shuffle %");
+            CHECK(track.isShowing());
+            rig.window.release(track, rig.time += 20);
+            {
+                const DoubleClickTime doubleClick{500};
+                rig.window.clickAt(track, {10, 10}, rig.time += 1000);
+                rig.window.clickAt(track, {10, 10}, rig.time += 100);
+                deliverMessages();
+                CHECK(rig.app.editor.song().tempo.value() == 120);
+            }
+            rig.clickButton("Shuffle %");
+            CHECK_FALSE(track.isShowing());
+            CHECK(shuffle.getWidth() == 190);
+            rig.clickAt(shuffle, {30, 10});
+            CHECK(rig.places() == closed);
+            const auto press = rig.placeOf(tempo).getCentre();
+            const auto start = rig.app.editor.song().tempo.value();
+            rig.window.pressAt(rig.page, press, rig.time += 1000);
+            CHECK(rig.app.editor.song().tempo.value() == start);
+            const auto move = press.translated(0.01f * static_cast<float>(size.x), 0);
+            rig.window.dragTo(rig.page, move, rig.time += 20);
+            REQUIRE(tempo.getWidth() == 154);
+            CHECK_FALSE(find(rig.page, "Tempo up").isShowing());
+            CHECK(std::abs(rig.app.editor.song().tempo.value() - start - 23) <= 2);
+            CHECK(rig.placeOfButton("Automation") == navigation);
+            CHECK(rig.placeOfButton("Options").getRight() < navigation.getX());
+            rig.window.releaseAt(rig.page, move, rig.time += 20);
+            CHECK(rig.places() == closed);
+
+            // At zero Shuffle needs the whole track to the right, nearest navigation.
+            const auto right = rig.placeOf(shuffle).getCentre();
+            rig.window.pressAt(rig.page, right, rig.time += 1000);
+            rig.window.dragTo(rig.page, right.translated(8, 0), rig.time += 20);
+            CHECK(shuffle.getWidth() == 154);
+            CHECK(rig.placeOfButton("Options").getRight() < navigation.getX());
+            CHECK(rig.placeOfButton("Automation") == navigation);
+            rig.type(juce::KeyPress::escapeKey);
+            rig.window.releaseAt(rig.page, right.translated(8, 0), rig.time += 20);
+            CHECK(rig.app.editor.song().shuffle.value() == 0);
+            CHECK(rig.places() == closed);
+        }
 }

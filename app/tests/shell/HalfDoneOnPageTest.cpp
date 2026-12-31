@@ -62,6 +62,7 @@ struct VelocityPage : PageWithButtons {
         song = app.editor.song();
         if (isPlaying)
             play(*this);
+        clickButton("Velocity");
         checkThatItSays(usual);
     }
 
@@ -253,6 +254,7 @@ TEST_CASE("an arrow places the copy of Clone, but not while a number is typed")
     {
         PageWithButtons rig;
         rig.clickButton(cloneTitle);
+        rig.clickButton("Tempo");
         auto& number = find<juce::Label>(rig.page, "Tempo number");
         rig.clickAt(number, number.getLocalBounds().toFloat().getCentre());
         REQUIRE(number.isBeingEdited());
@@ -285,15 +287,16 @@ TEST_CASE("Tab passes Velocity while Clone or Select waits")
             FAIL("Tab does not come round.");
             return titles;
         };
-        CHECK(stops().contains("Velocity number"));
+        CHECK(stops().contains("Velocity"));
         rig.clickButton(button.title);
         const auto stopsNow = stops();
         CHECK_FALSE(stopsNow.contains("Velocity number"));
+        CHECK_FALSE(stopsNow.contains("Velocity"));
         CHECK_FALSE(stopsNow.contains("Undo"));
-        CHECK(stopsNow.contains("Tempo number"));
+        CHECK(stopsNow.contains("Tempo"));
         CHECK(rig.workspace.isHalfDone());
         rig.type(juce::KeyPress::escapeKey);
-        CHECK(stops().contains("Velocity number"));
+        CHECK(stops().contains("Velocity"));
         CHECK(rig.app.editor.song() == rig.song);
     }
 }
@@ -380,7 +383,11 @@ struct TempoPage : PageWithButtons {
     juce::Slider& slider() { return find<juce::Slider>(page, "Tempo"); }
     juce::Label& number() { return find<juce::Label>(page, "Tempo number"); }
 
-    void hold() { window.press(slider(), time += 5000); }
+    void hold()
+    {
+        clickButton("Tempo");
+        window.press(slider(), time += 5000);
+    }
     void pull(int fromStart)
     {
         window.press(slider(), time += 10, {fromStart, 0});

@@ -38,12 +38,11 @@ private:
     void mouseUp(const juce::MouseEvent&) override;
     void cancel();
     int position(int value) const;
-    void moveTo(int x);
 
     ValueSliderRow& row;
     NumberControl& control;
     ToolButton up, down;
-    enum class Gesture { idle, pressed, track, temporary };
+    enum class Gesture { idle, pressed, temporary };
     Gesture gesture = Gesture::idle;
     int pressX = 0, before = 0;
     std::optional<juce::MouseInputSource> finger;

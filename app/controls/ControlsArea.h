@@ -4,6 +4,7 @@
 #include "ArmButton.h"
 #include "NumberControl.h"
 #include "ToolButton.h"
+#include "ValueSlider.h"
 #include "Workspace.h"
 
 namespace iconsequence {
@@ -20,15 +21,10 @@ public:
     MixerButton& mixerButton() { return mixer; }
 
     void setPatternTarget(bool);
-    struct EditButtons {
-        ToolButton &cut, &copy, &paste, &wrap;
-    };
-    EditButtons editButtons() { return {cut, copy, paste, wrap}; }
-
     struct FooterButtons {
-        ToolButton &select, &rotate, &metronome, &halfSpeed, &reverse;
+        ToolButton &toStart, &clear, &clone, &repeat, &select, &rotate, &metronome, &halfSpeed, &reverse;
     };
-    void placeFooter(FooterButtons, juce::Rectangle<int> views);
+    void placeFooter(FooterButtons, const std::vector<juce::Component*>& patternEdits);
 
     void paint(juce::Graphics&) override;
     void resized() override;
@@ -44,6 +40,7 @@ private:
     void refresh();
     void refreshDragAction();
     void refreshClipboardVisibility();
+    void layoutFooter();
 
     void modeChanged() override { refresh(); }
     void selectionChanged() override { showOtherNote(); }
@@ -56,6 +53,9 @@ private:
     Workspace& workspace;
     bool patternTarget = false;
 
+    ValueSliderRow row;
+    std::vector<juce::Component*> footer;
+    std::vector<ToolButton*> noteEdits;
     NumberControl tempo{"Tempo", "Tempo in beats per minute", {Tempo::lowest, Tempo::highest, 120}};
     ToolButton slower{minusSign(), "Slower", "Slower", "One beat per minute less"};
     ToolButton faster{"+", "Faster", "Faster", "One beat per minute more"};

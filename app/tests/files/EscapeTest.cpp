@@ -127,6 +127,7 @@ TEST_CASE("Escape ends whatever is open or under way first, one thing for each p
     }
     SUBCASE("a number that somebody types")
     {
+        test::click(rig.page, "Tempo");
         auto& tempo = test::find<juce::Label>(rig.page, "Tempo number");
         rig.click(rig.placeOf(tempo));
         isThere = [&tempo] { return tempo.isBeingEdited(); };
