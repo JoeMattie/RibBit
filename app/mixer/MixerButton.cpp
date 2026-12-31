@@ -4,7 +4,7 @@
 namespace iconsequence {
 
 MixerButton::MixerButton(AppContext& contextToUse)
-    : ToolButton("", "Mixer", "Mixer", "The volume of every track, with MUTE and SOLO, and of the whole song"),
+    : ViewButton("", "Mixer", "Mixer", "The volume of every track, with MUTE and SOLO, and of the whole song"),
       context(contextToUse)
 {
     setOn(false);
@@ -20,8 +20,12 @@ MixerButton::~MixerButton()
 void MixerButton::openOrClose()
 {
     if (mixer != nullptr) {
+        const bool wasCovered = context.workspace.isGridCovered();
         context.panels.closePanel();
-        return;
+        if (wasCovered) {
+            context.workspace.showSide(PatternSide::notes);
+            return;
+        }
     }
     auto panel = std::make_unique<MixerPanel>(context, shelfPositions);
     panel->addComponentListener(this);
@@ -38,22 +42,13 @@ void MixerButton::componentBeingDeleted(juce::Component&)
 
 void MixerButton::paintButton(juce::Graphics& g, bool isHovered, bool isPressed)
 {
+    if (view)
+        return ViewButton::paintButton(g, isHovered, isPressed);
     paintBody(g, isHovered, isPressed);
     if (!hasKeyboardFocus(false)) { // The ring around the focused control is more important.
         constexpr float edge = 2.0f;
         g.setColour(look::colour::mixerGreen);
         g.drawRoundedRectangle(getLocalBounds().toFloat().reduced(edge / 2), look::size::corner, edge);
-    }
-    if (getHeight() <= look::size::touchTarget) {
-        {
-            juce::Graphics::ScopedSaveState save(g);
-            g.addTransform(juce::AffineTransform::scale(0.55f, 0.4f).translated(static_cast<float>(getWidth()) * 0.225f, 0.0f));
-            paintFaders(g);
-        }
-        g.setColour(getToggleState() ? look::colour::textOnActive : look::colour::mixerWord);
-        g.setFont(look::font::label());
-        g.drawText(getButtonText(), getLocalBounds().removeFromBottom(18), juce::Justification::centred);
-        return;
     }
     paintFaders(g);
 

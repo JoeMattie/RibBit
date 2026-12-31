@@ -644,3 +644,28 @@ TEST_CASE("the playing strip keeps Write and Computer Keys beside the preset in 
         click(page, "PADS");
     }
 }
+
+TEST_CASE("the view buttons outline the selected view and its pair")
+{
+    PageWithNotes rig;
+    auto& page = *rig.page;
+    const auto views = layout::areaBounds().views;
+    const auto check = [&](const char* name, bool upper, bool lower) {
+        rig.keepInEverySize(name);
+        auto image = page.createComponentSnapshot(views, true, 2.0f);
+        for (int row : {0, 1}) {
+            const auto strip = image.getClippedImage({0, row * 110, 224, 106});
+            const bool active = row == 0 ? upper : lower;
+            CHECK((strip.getPixelAt(112, 2) == juce::Colour{0xff42eb96}) == active);
+            CHECK((strip.getPixelAt(58, 11) == juce::Colour{0xffff607d}) == active);
+        }
+    };
+    check("views", false, false);
+    click(page, "Automation");
+    click(page, "Instrument Edit");
+    check("views-edit", true, true);
+    click(page, "FX Shelf");
+    rig.keepInEverySize("views-shelf");
+    click(page, "Mixer");
+    rig.keepInEverySize("views-mixer");
+}

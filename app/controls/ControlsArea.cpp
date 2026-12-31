@@ -107,6 +107,11 @@ void ControlsArea::connectBack()
 {
     automation.setLitColours(&look::Skin::automation, &look::Skin::textOnAutomation);
     connectEdit(automation, [this] {
+        if (workspace.isGridCovered()) {
+            context.panels.closePanel();
+            workspace.showSide(PatternSide::automation);
+            return;
+        }
         const bool showsNotes = workspace.side() == PatternSide::notes;
         workspace.showSide(showsNotes ? PatternSide::automation : PatternSide::notes);
     });
@@ -164,8 +169,8 @@ void ControlsArea::refresh()
     const bool canSelect = canEdit && !workspace.cursorFollows();
     const bool showsNotes = workspace.side() == PatternSide::notes;
     const auto isGliding = canSelect ? workspace.glideAtCursor() : std::nullopt;
-    automation.setOn(!showsNotes);
-    automation.setEnabled(canEdit);
+    automation.setOn(!showsNotes && !workspace.isGridCovered());
+    automation.setEnabled(!workspace.isHalfDone());
     velocity.setVisible(showsNotes && !patternTarget);
     velocity.setEnabled(canEdit);
     arm.setVisible(!showsNotes);
@@ -175,7 +180,7 @@ void ControlsArea::refresh()
 
     const auto neededFirst = neededToReachNotes(workspace);
     velocity.setNeededFirst(neededFirst);
-    for (auto* button : {&automation, &glide, &cut, &copy, &paste, &selectTrack, &selectAll})
+    for (auto* button : {&glide, &cut, &copy, &paste, &selectTrack, &selectAll})
         button->setNeededFirst(neededFirst);
 
     paste.setEnabled(canEdit && workspace.canPaste());
@@ -249,16 +254,12 @@ void ControlsArea::placeFooter(FooterButtons buttons, juce::Rectangle<int> views
     tempo.setBounds(numbers.removeFromTop(24));
     shuffle.setBounds(numbers);
 
-    auto switches = row.withX(views.getX()).withWidth(views.getWidth()).reduced(2, 0);
-    automation.setBounds(switches.removeFromLeft(54));
-    mixer.setBounds(switches.withTrimmedLeft(3));
-
     // With stacked controls, JUCE's top-to-bottom order jumps to Tempo before Select.
     int order = 1;
     for (auto* part : std::initializer_list<juce::Component*>{
              &selectTrack, &buttons.select, &buttons.rotateLeft, &buttons.rotateRight, &dragAction, &glide,
              &velocity, &arm, &buttons.metronome, &buttons.halfSpeed, &buttons.reverse, &options,
-             &slower, &faster, &tempo, &shuffle, &automation, &mixer})
+             &slower, &faster, &tempo, &shuffle})
         part->setExplicitFocusOrder(order++);
 }
 

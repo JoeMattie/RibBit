@@ -17,6 +17,9 @@ public:
     explicit ControlsArea(AppContext&);
     ~ControlsArea() override;
 
+    ViewButton& automationButton() { return automation; }
+    MixerButton& mixerButton() { return mixer; }
+
     void setPatternTarget(bool);
     struct EditButtons {
         ToolButton &cut, &copy, &paste, &selectAll;
@@ -63,7 +66,7 @@ private:
                            "Loudness of the next note, and of the note at the cursor",
                            {Velocity::lowest, Velocity::highest, Velocity::highest}};
     ToolButton glide{Icon::glide, "Glide", "Glide", "The note at the cursor slides from the note before it"};
-    ToolButton automation{Icon::automationNote, "Automation", "Automation",
+    ViewButton automation{Icon::automationNote, "Automation", "Automation",
                           "Turns the pattern over. On its back are the notes that change the sound of the song"};
     ArmButton arm; // Where the velocity is on the front, because automation notes have none.
     ToolButton cut{Icon::cut, "Cut", "Cut"};

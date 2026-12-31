@@ -173,20 +173,20 @@ TEST_CASE("the Mixer button can go away before the mixer does")
     keeper.closePanel();
 }
 
-TEST_CASE("the Mixer button is at the right end of the controls, as tall as both rows, and always in view")
+TEST_CASE("the four view buttons stay in reach in the right corner of both footer rows")
 {
     PageRig rig;
     auto& button = rig.mixer();
-    auto& controls = *button.getParentComponent();
-    const auto place = button.getBounds();
-    const auto top = find(controls, "Glide").getBounds(), bottom = find(controls, "Options").getBounds();
-    REQUIRE(top.getBottom() < bottom.getY());
-    CHECK(place.getY() == top.getY());
-    CHECK(place.getBottom() == bottom.getBottom());
-    CHECK(controls.getWidth() - place.getRight() == look::size::gap);
-    for (auto* other : controls.getChildren())
-        if (other != &button)
-            CHECK_MESSAGE(other->getRight() < place.getX(), other->getTitle());
+    const auto bounds = layout::areaBounds().views;
+    for (const auto* name : {"Automation", "Mixer", "Instrument Edit", "FX Shelf"}) {
+        auto& part = find(rig.page, name);
+        CHECK(bounds.contains(rig.onPage(part)));
+        CHECK(part.getWidth() >= look::size::touchTarget);
+        CHECK(part.getHeight() >= look::size::touchTarget);
+    }
+    CHECK(rig.onPage(find(rig.page, "Automation")).getRight() < rig.onPage(button).getX());
+    CHECK(rig.onPage(button).getBottom() < rig.onPage(find(rig.page, "FX Shelf")).getY());
+    CHECK(rig.onPage(find(rig.page, "Instrument Edit")).getRight() < rig.onPage(find(rig.page, "FX Shelf")).getX());
 
     rig.press(button);
     for (const juce::Point size : {juce::Point{960, 600}, {1000, 700}, {1280, 800}, {1920, 1200}}) {
