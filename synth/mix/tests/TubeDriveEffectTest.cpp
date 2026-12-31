@@ -796,15 +796,16 @@ TEST_CASE("when a track gets quieter, the tubes make it as dirty as before, and 
         const int half = tracks.frames / 2;
         effect.follow(Settings{.drive{90}}, allTracks(all));
         effect.letThrough(tracks.part(0, half));
+        const TrackBlocks secondHalf = tracks.part(half, half);
         if (isQuieter) {
             std::array<float, trackCount> gains;
             gains.fill(1);
             gains[0] = quieter;
             effect.turnDown(gains);
-            for (float& sample : tracks.part(half, half)[0].left)
+            for (float& sample : secondHalf[0].left)
                 sample *= quieter;
         }
-        effect.letThrough(tracks.part(half, half));
+        effect.letThrough(secondHalf);
         const auto endOf = [&](int track) {
             const std::span<const float> end = tracks.left(track).last(static_cast<std::size_t>(half));
             return Sound(end.begin(), end.end());

@@ -925,8 +925,9 @@ TEST_CASE("Sides leaves a mono sound untouched to the last bit, and Middle leave
     CHECK(mono.all() == monoBefore);
 
     Tracks pureSide(0.2);
-    fillWithTone(pureSide.blocks()[0], 220, sampleRate, 0.5);
-    for (float& sample : pureSide.blocks()[0].right)
+    const StereoBlock side = pureSide.blocks()[0];
+    fillWithTone(side, 220, sampleRate, 0.5);
+    for (float& sample : side.right)
         sample = -sample; // Left + right is 0.
     const std::vector<float> sideBefore = pureSide.all();
     HeardEqBand onMiddle = band(Type::bell, 220, 18, 2);
