@@ -228,7 +228,7 @@ void ViewButton::paintButton(juce::Graphics& g, bool isHovered, bool isPressed)
             g.setColour(juce::Colour{0xffb0bed0});
             g.fillRoundedRectangle(x - 1.5f, -16, 3, 32, 1.5f);
             g.setColour(x == 0 ? viewRed : viewGreen);
-            g.fillRoundedRectangle(x - 5, x < 0 ? 0 : x > 0 ? 5 : -12, 10, 8, 2);
+            g.fillRoundedRectangle(x - 5, x < 0 ? 0.0f : x > 0 ? 5.0f : -12.0f, 10, 8, 2);
         }
         break;
     case Picture::guitar: drawGuitar(g); break;
