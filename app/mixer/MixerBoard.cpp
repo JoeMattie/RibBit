@@ -117,7 +117,7 @@ MixerBoard::MixerBoard()
     wayBack.onClick = [this] { onWayBack(); };
     addChildComponent(wayBack);
     sends.setTitle("SENDS");
-    sends.setTooltip("Switch between channel sends and the last pedal display.");
+    sends.setTooltip("Show channel sends or return to the previous view.");
     sends.setMouseClickGrabsKeyboardFocus(false);
     sends.setToggleState(true, juce::dontSendNotification);
     look::setSmallWords(sends);

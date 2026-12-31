@@ -61,7 +61,7 @@ public:
     MixerPanel(AppContext&, mixer::ShelfPositions&);
     ~MixerPanel() override;
 
-    void setCompact(bool compact) override { board.setCompact(compact); }
+    void setCompact(bool compact) override;
     juce::Component& partOverGrid() override { return board; }
     juce::Component& rowOverControls() override { return effectBar; }
     bool goBack() override; // From the list of presets, or else from a large view.
