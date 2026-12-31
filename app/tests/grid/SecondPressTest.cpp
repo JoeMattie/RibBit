@@ -462,3 +462,32 @@ TEST_CASE("Escape cancels a sideways erase from any filled note slot")
         CHECK(t.slots() == before);
     }
 }
+
+TEST_CASE("a sideways second press sweeps the original note box from the grabbed cell")
+{
+    for (const bool cancel : {false, true}) {
+        GridWithNote t;
+        t.put({1, 5}, Stop{});
+        t.put({1, 11}, note);
+        t.put({2, 12}, note);
+        t.put({3, 8}, note);
+        t.context.workspace.select(SlotRect::spanning({1, 5}, {2, 7}));
+        const auto before = t.slots();
+        auto erased = before;
+        erased.at(clicked) = Empty{};
+        erased.at({1, 5}) = Empty{};
+        erased.at({1, 11}) = Empty{};
+        t.pressTwice(clicked);
+        t.finger.dragTo(t.centreOf({2, 10}));
+        CHECK(t.grid.shownPicture().slots == erased);
+        CHECK(t.slots() == before);
+        if (cancel)
+            t.type(KeyPress{KeyPress::escapeKey});
+        t.finger.release();
+        if (!cancel) {
+            CHECK(t.slots() == erased);
+            t.context.workspace.undo();
+        }
+        CHECK(t.slots() == before);
+    }
+}
