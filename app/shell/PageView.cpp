@@ -633,7 +633,8 @@ private:
 
     void selectionChanged() override
     {
-        if (editingPatterns && grid.hasKeyboardFocus(true))
+        // A pattern tap can move the write track while the note grid still has keyboard focus.
+        if (editingPatterns && grid.hasKeyboardFocus(true) && !songs.isTappingSlot())
             targetPatterns(false);
     }
 

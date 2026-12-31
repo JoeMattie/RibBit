@@ -192,6 +192,7 @@ void SongsArea::tap(int place, std::optional<int> row)
     if (place >= static_cast<int>(context.editor.song().order.size()))
         return; // Behind the last column. Or a screen reader names a column that has just gone.
     if (!isChoosingGroup) {
+        const juce::ScopedValueSetter<bool> duringTap{tappingSlot, row.has_value()};
         const auto& column = context.editor.song().order[static_cast<size_t>(place)];
         if (!row)
             workspace.goToPlace(place);

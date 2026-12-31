@@ -23,6 +23,8 @@ public:
     };
     EditButtons editButtons() { return {addNew, clone, repeat, remove, copy, pasteClones, pasteRepeats}; }
 
+    bool isTappingSlot() const { return tappingSlot; }
+
     void paint(juce::Graphics&) override;
     void resized() override;
     void lookAndFeelChanged() override;
@@ -80,6 +82,7 @@ private:
     songs::Arranger arranger{context};
 
     std::optional<Column> columnBefore; // The one on screen, while arrange() changes the song
+    bool tappingSlot = false;
     bool isStripWaiting = false; // For the end of Undo or Redo
     bool hasHistoryArranged = false; // For the strip, see historyLedHere().
 

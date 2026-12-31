@@ -593,3 +593,41 @@ TEST_CASE("requesting a large display opens Mixer and returning to Mixer restore
     CHECK(find(rig.page, "Back to all effects").isShowing());
     CHECK_FALSE(find(rig.page, "FX Shelf").getToggleState());
 }
+
+TEST_CASE("a click on an empty or filled cell keeps the edit bar on the clicked grid")
+{
+    for (const auto size : sizes) {
+        RowsPage rig;
+        rig.setPageSize(size);
+        auto& strip = find<juce::Component>(rig.page, "Song");
+        const auto& target = find<juce::Label>(rig.page, "Edit target");
+        rig.clickAt(strip, {42.0f, 68.0f});
+        rig.clickButton("Delete");
+        REQUIRE_FALSE(rig.workspace.shownColumn().at(2));
+        rig.clickSlot({1, 3});
+        const auto before = rig.app.editor.snapshot();
+
+        rig.clickAt(strip, {42.0f, 68.0f});
+        CHECK(target.getText() == "Patterns");
+        CHECK(rig.workspace.selectedSlot() == OrderSlot{0, 2});
+        CHECK(rig.workspace.cursor() == SlotPosition{9, 3});
+        CHECK(rig.app.editor.snapshot() == before);
+
+        rig.clickSlot({8, 7});
+        CHECK(target.getText() == "Notes");
+        CHECK(rig.workspace.selection() == SlotRect::single({8, 7}));
+        CHECK(rig.app.editor.snapshot() == before);
+
+        rig.clickAt(strip, {42.0f, 22.0f});
+        CHECK(target.getText() == "Patterns");
+        CHECK(rig.workspace.selectedSlot() == OrderSlot{0, 0});
+        CHECK(rig.workspace.cursor() == SlotPosition{0, 7});
+        CHECK(rig.app.editor.snapshot() == before);
+
+        rig.clickSlot({4, 9});
+        CHECK(target.getText() == "Notes");
+        CHECK(rig.workspace.selection() == SlotRect::single({4, 9}));
+        CHECK(rig.noteAt(4, 9) != nullptr);
+        CHECK(rig.app.editor.snapshot() == before);
+    }
+}
