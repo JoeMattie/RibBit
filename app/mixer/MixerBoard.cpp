@@ -14,6 +14,35 @@ constexpr int lineOfOutline = 2; // Beside, above and below the strips of the tr
 constexpr int betweenOutlines = 2;
 constexpr float cornerOfOutline = look::size::corner + lineOfOutline;
 
+// The moulding belongs to the shared plate, so it stays light under a dimmed strip.
+void paintTrackRim(juce::Graphics& g, const TrackStrip& track, bool first)
+{
+    const auto bounds = track.getBounds().toFloat();
+    const auto left = bounds.getX();
+    const auto right = bounds.getRight();
+    const auto base = bounds.getBottom();
+    const auto top = first ? track.plateVerticalInParent().getStart() : base - 5.0f;
+    const auto outer = first ? left - lineOfOutline : left;
+    if (!g.clipRegionIntersects(juce::Rectangle<float>::leftTopRightBottom(outer, top, right, base + 0.5f)
+                                    .getSmallestIntegerContainer()))
+        return;
+
+    juce::Path rim;
+    rim.startNewSubPath(left, top);
+    if (first)
+        rim.lineTo(left, base - 5.0f);
+    rim.cubicTo(left + 2.0f, base - 2.0f, left + 9.0f, base, left + 17.0f, base);
+    rim.lineTo(right - 5.0f, base);
+    rim.quadraticTo(right - 1.0f, base, right, base - 5.0f);
+    rim.lineTo(right, base + 0.5f);
+    rim.lineTo(left + (first ? 0.5f : 0.0f), base + 0.5f);
+    if (first)
+        rim.quadraticTo(outer, base - 0.5f, outer, base - 3.5f);
+    rim.lineTo(outer, top);
+    rim.closeSubPath();
+    g.fillPath(rim);
+}
+
 // Empty for a control that is not the amount of a track.
 std::optional<int> placeSentTo(const std::string& control)
 {
@@ -387,6 +416,11 @@ void MixerBoard::paintOverChildren(juce::Graphics& g)
         paintSwitchLightOf(*track, g);
     for (auto* group : groups)
         paintSwitchLightOf(*group, g);
+
+    // Match the grey plastic in mixer-group-plate.png.
+    g.setColour(juce::Colour{0xff5f6a79});
+    for (int i = 0; i < tracks.size(); ++i)
+        paintTrackRim(g, *tracks[i], i % tracksInPattern == 0);
 
     const auto frame = columnOf(shownRack);
     if (!g.clipRegionIntersects(frame))
