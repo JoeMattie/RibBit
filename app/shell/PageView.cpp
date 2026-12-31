@@ -121,7 +121,7 @@ public:
                  {patterns.repeat, notes.cloneToTheRight, 48}, {patterns.remove, notes.clear, 50},
                  {patterns.copy, clipboard.copy, 44}, {patterns.pasteClones, clipboard.paste, 50},
                  {patterns.pasteRepeats, clipboard.wrap, 47}}},
-          wrap(clipboard.wrap)
+          noteEdits(notes)
     {
         target.setTitle("Edit target");
         target.setFont(look::font::label());
@@ -146,11 +146,10 @@ public:
     {
         target.setText(patterns ? "Patterns" : side == PatternSide::notes ? "Notes" : "Automation",
                        juce::dontSendNotification);
-        for (auto& slot : slots) {
+        for (auto& slot : slots)
             slot.pattern.setVisible(patterns);
-            slot.note.setVisible(!patterns);
-        }
-        wrap.setVisible(!patterns && side == PatternSide::notes);
+        for (auto* button : {&noteEdits.clone, &noteEdits.cloneToTheRight, &noteEdits.clear})
+            button->setVisible(!patterns);
     }
 
 private:
@@ -160,7 +159,7 @@ private:
         int width;
     };
     std::array<Slot, 7> slots;
-    ToolButton& wrap;
+    LeftShelf::EditButtons noteEdits;
     juce::Label target;
 };
 

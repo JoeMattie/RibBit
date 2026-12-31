@@ -434,6 +434,7 @@ TEST_CASE("shared edits keep their slots when the target changes between grids")
         CHECK(viewport->getWidth() >= 15 * look::size::slotWidth);
         const auto& target = find<juce::Label>(rig.page, "Edit target");
         CHECK(target.getText() == "Notes");
+        rig.clickButton("Copy");
         const auto row = rig.placeOfButton("Automation");
         const auto checkRow = [&](const char* name) {
             auto& button = find(rig.page, name);
@@ -465,7 +466,8 @@ TEST_CASE("shared edits keep their slots when the target changes between grids")
         rig.clickSlot({2, 3});
         CHECK(target.getText() == "Notes");
         CHECK_FALSE(find(rig.page, "New").isShowing());
-        checkRow("Copy");
+        CHECK_FALSE(find(rig.page, "Copy").isShowing());
+        checkRow("Paste");
         rig.clickButton("Automation");
         checkRow("Clone notes");
         CHECK(target.getText() == "Automation");
@@ -629,6 +631,48 @@ TEST_CASE("a click on an empty or filled cell keeps the edit bar on the clicked 
         CHECK(rig.workspace.selection() == SlotRect::single({4, 9}));
         CHECK(rig.noteAt(4, 9) != nullptr);
         CHECK(rig.app.editor.snapshot() == before);
+    }
+}
+
+TEST_CASE("Copy follows the selection and Paste follows the clipboard independently")
+{
+    for (const auto size : sizes) {
+        CAPTURE(size.x);
+        RowsPage rig;
+        rig.setPageSize(size);
+        const auto check = [&](bool copy, bool paste) {
+            CHECK(find(rig.page, "Copy").isShowing() == copy);
+            CHECK(find(rig.page, "Paste").isShowing() == paste);
+            CHECK(find(rig.page, "Wrap").isShowing() == paste);
+            auto* bar = find(rig.page, "Cut").getParentComponent();
+            const auto order = juce::KeyboardFocusTraverser{}.getAllComponents(bar);
+            const auto copyAt = std::ranges::find(order, &find(rig.page, "Copy"));
+            const auto pasteAt = std::ranges::find(order, &find(rig.page, "Paste"));
+            CHECK((copyAt != order.end()) == copy);
+            CHECK((pasteAt != order.end()) == paste);
+            if (copy && paste)
+                CHECK(copyAt < pasteAt);
+        };
+
+        rig.clickSlot({2, 7});
+        check(false, false);
+        rig.clickSlot(rig.start);
+        check(true, false);
+        rig.clickButton("Copy");
+        check(true, true);
+        rig.clickSlot({2, 7});
+        check(false, true);
+        rig.clickButton("Paste");
+        CHECK(rig.at(2, 7) == rig.at(rig.start.track, rig.start.step));
+        rig.clickButton("Automation");
+        check(false, false);
+        rig.workspace.putAutomationNote(rig.workspace.cursor());
+        rig.deliverChanges();
+        rig.clickButton("Copy");
+        CHECK(find(rig.page, "Paste").isShowing());
+        CHECK_FALSE(find(rig.page, "Wrap").isShowing());
+        rig.clickButton("Automation");
+        check(false, true);
     }
 }
 
