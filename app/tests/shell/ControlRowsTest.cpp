@@ -579,6 +579,67 @@ TEST_CASE("Automation and Mixer toggle independently of the last playing surface
     CHECK(rig.workspace.cursor().track == rig.start.track);
 }
 
+TEST_CASE("Mixer returns to the grid under SENDS and the delay before switching sides")
+{
+    for (const auto size : sizes) {
+        for (const auto side : {PatternSide::notes, PatternSide::automation}) {
+            CAPTURE(size.x);
+            CAPTURE(side);
+            RowsPage rig;
+            rig.setPageSize(size);
+            rig.workspace.showSide(side);
+            rig.clickButton("Mixer");
+            rig.clickButton("FX Shelf");
+            const auto writing = rig.workspace.isWriting();
+            const auto checkGrid = [&] {
+                CHECK_FALSE(rig.workspace.isGridCovered());
+                CHECK(rig.workspace.side() == side);
+                CHECK(rig.workspace.cursor() == rig.start);
+                CHECK(rig.workspace.isWriting() == writing);
+                CHECK(find(rig.page, "Mixer").getToggleState());
+                CHECK(find(rig.page, "FX Shelf").getToggleState());
+            };
+            rig.clickButton("SENDS");
+            REQUIRE(rig.workspace.isGridCovered());
+            rig.clickButton("SENDS");
+            checkGrid();
+            rig.clickButton("Edit FX 1");
+            REQUIRE(rig.workspace.isGridCovered());
+            rig.clickButton("SENDS");
+            rig.clickButton("SENDS");
+            REQUIRE(find(rig.page, "Back to all effects").isShowing());
+            rig.clickButton("Edit FX 1");
+            checkGrid();
+            rig.clickButton("SENDS");
+            rig.clickButton("Edit FX 1");
+            rig.clickButton("Edit FX 1");
+            REQUIRE(find(rig.page, "SENDS").getToggleState());
+            rig.clickButton("Automation");
+            checkGrid();
+            rig.clickButton("Edit FX 1");
+            rig.clickButton("Automation");
+            checkGrid();
+            rig.clickButton("Automation");
+            CHECK(rig.workspace.side() != side);
+        }
+    }
+}
+
+TEST_CASE("Escape closes Mixer without popping the delay behind Automation")
+{
+    RowsPage rig;
+    rig.clickButton("Automation");
+    rig.clickButton("FX Shelf");
+    rig.clickButton("Edit FX 1");
+    rig.clickButton("Automation");
+    REQUIRE(rig.workspace.side() == PatternSide::automation);
+    REQUIRE_FALSE(rig.workspace.isGridCovered());
+    rig.type(juce::KeyPress::escapeKey);
+    CHECK_FALSE(rig.isPanelOpen());
+    rig.clickButton("FX Shelf");
+    CHECK(find(rig.page, "Edit FX 1").getToggleState());
+}
+
 TEST_CASE("the open delay stays at the same shelf position through an automation edit and back to notes")
 {
     RowsPage rig;
@@ -593,9 +654,11 @@ TEST_CASE("the open delay stays at the same shelf position through an automation
         REQUIRE(find(rig.page, "FX Shelf").getToggleState());
         REQUIRE(rig.all<mixer::EffectShelf>().size() == 1);
         CHECK(rig.all<mixer::EffectShelf>().front()->position() == 48);
-        CHECK(find(rig.page, "Edit FX 1").getTooltip().contains("sends again"));
+        CHECK(find(rig.page, "Edit FX 1").getToggleState());
     };
     checkPedal();
+    rig.clickButton("Automation");
+    CHECK(rig.workspace.side() == PatternSide::notes);
     rig.clickButton("Automation");
     checkPedal();
     REQUIRE(find(rig.page, "Mixer").getToggleState());
