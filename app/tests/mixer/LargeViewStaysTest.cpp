@@ -209,7 +209,7 @@ TEST_CASE("All FX and Escape close a large view beside another rack, and the key
     CHECK(rig.buttonOf("Master").hasKeyboardFocus(false));
 }
 
-TEST_CASE("a large view closes when its effect goes, with another song and with the mixer, after a change of the rack")
+TEST_CASE("a large view closes when its effect goes or another song opens, even after a change of rack")
 {
     ViewRig rig;
     rig.showRack("Master");
@@ -229,11 +229,16 @@ TEST_CASE("a large view closes when its effect goes, with another song and with 
         other.effects[ofTracks] = Compressor{};
         rig.openSong(other);
     }
-    SUBCASE("the mixer closes")
-    {
-        rig.closeAndOpenMixer();
-    }
     CHECK(rig.placesInView() == none);
+}
+
+TEST_CASE("the mixer reopens with the same large view and the other rack on the shelf")
+{
+    ViewRig rig;
+    rig.showRack("Master");
+    rig.closeAndOpenMixer();
+    CHECK(rig.isChosen("Master"));
+    CHECK(rig.placesInView() == std::vector{ofTracks});
 }
 
 TEST_CASE("Undo of what the large view shows leaves the other rack on the shelf")

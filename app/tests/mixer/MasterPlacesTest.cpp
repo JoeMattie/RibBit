@@ -223,6 +223,7 @@ TEST_CASE("the mixer opens with FX 1 to 8, and a button shows all places of Mast
     for (const int place : {8, 6, 4})
         rig.put(place, Reverb{});
     rig.put(2, Compressor{});
+    rig.showRack("FX 1-8");
     rig.closeAndOpenMixer();
     CHECK(rig.namesOnShelf() == ofTracks);
     CHECK(rig.isChosen("FX 1-8"));
@@ -370,7 +371,7 @@ TEST_CASE("each rack of each song comes back where it was slid to, also when the
     rig.openSong(first);
     check(900, 300);
     rig.closeAndOpenMixer();
-    CHECK(rig.namesOnShelf() == ofTracks);
+    CHECK(rig.namesOnShelf() == ofMaster);
     check(900, 300);
     rig.openSong(second);
     check(200, 700);

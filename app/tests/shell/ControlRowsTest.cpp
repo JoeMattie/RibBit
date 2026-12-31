@@ -557,3 +557,39 @@ TEST_CASE("the open delay stays at the same shelf position through an automation
     CHECK(rig.workspace.cursor() == rig.start);
     checkPedal();
 }
+
+TEST_CASE("Mixer keeps the instrument editor until a rack opens its shelf")
+{
+    RowsPage rig;
+    rig.clickButton("Instrument Edit");
+    juce::Component::SafePointer<LargePanel> editor = rig.all<LargePanel>().front();
+    rig.clickButton("Mixer");
+    REQUIRE(editor != nullptr);
+    CHECK(editor->isShowing());
+    CHECK(rig.workspace.isGridCovered());
+    rig.clickButton("Automation");
+    REQUIRE(editor != nullptr);
+    CHECK(editor->isShowing());
+    rig.clickButton("Mixer");
+    rig.clickButton("Show Master rack");
+    REQUIRE(find(rig.page, "FX Shelf").getToggleState());
+    CHECK(rig.all<mixer::EffectShelf>().front()->rack() == Rack::master);
+    rig.clickButton("Mixer");
+    rig.clickButton("FX Shelf");
+    rig.clickButton("FX Shelf");
+    CHECK(rig.all<mixer::EffectShelf>().front()->rack() == Rack::master);
+}
+
+TEST_CASE("requesting a large display opens Mixer and returning to Mixer restores it")
+{
+    RowsPage rig;
+    rig.clickButton("FX Shelf");
+    rig.clickButton("Edit FX 1");
+    REQUIRE(rig.workspace.isGridCovered());
+    rig.clickButton("FX Shelf");
+    rig.clickButton("Mixer");
+    REQUIRE_FALSE(rig.isPanelOpen());
+    rig.clickButton("Mixer");
+    CHECK(find(rig.page, "Back to all effects").isShowing());
+    CHECK_FALSE(find(rig.page, "FX Shelf").getToggleState());
+}

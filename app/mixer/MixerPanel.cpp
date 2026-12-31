@@ -130,7 +130,7 @@ MixerPanel::MixerPanel(AppContext& contextToUse, mixer::ShelfPositions& position
     addAndMakeVisible(racks);
     addAndMakeVisible(shelf);
     followMovedEffects(); // Undo can have moved some while the mixer was closed. The row below remembers presets.
-    showRack(Rack::tracks);
+    showRack(positions[shownSong].chosenRack);
     shelf.onSlide = [this] { onShelf(shelf.rack()).position = shelf.position(); };
     shelf.onTouch = [this](size_t place) { touch(static_cast<int>(place)); };
     racks.onChoose = board.onChooseRack = [this](Rack rack) {
@@ -197,11 +197,21 @@ MixerPanel::MixerPanel(AppContext& contextToUse, mixer::ShelfPositions& position
     context.sound.addChangeListener(this);
     useSampleRate();
     showSong();
+    auto& saved = positions[shownSong];
+    if (auto display = std::exchange(saved.largeDisplay, std::nullopt)) {
+        const auto place = std::ranges::find(saved.effects, *display);
+        if (place != saved.effects.end())
+            openLargeView(static_cast<int>(place - saved.effects.begin()), false);
+    }
     meterPace.startTimerHz(mixer::meterPicturesPerSecond);
 }
 
 MixerPanel::~MixerPanel()
 {
+    if (open) {
+        auto& saved = positions[shownSong];
+        saved.largeDisplay = saved.effects.at(static_cast<size_t>(open->place));
+    }
     context.engine.watchCompressors(false);
     context.engine.watchReverbs(false);
     context.engine.watchGates(false);
@@ -553,7 +563,7 @@ void MixerPanel::openOrClose(int place)
 {
     if (!board.isVisible()) {
         context.panels.showMixerBoard(true);
-        if (open && open->place == place)
+        if (board.isVisible() && open && open->place == place)
             return;
     }
     const bool wasOpen = open && open->place == place;
@@ -562,7 +572,7 @@ void MixerPanel::openOrClose(int place)
         openLargeView(place);
 }
 
-void MixerPanel::openLargeView(int place)
+void MixerPanel::openLargeView(int place, bool selectPedal)
 {
     showSong(); // The news of a change from elsewhere may still be on its way.
     const auto* kind = mixer::kindOf(effectIn(context.workspace.songOnControls(), place));
@@ -581,7 +591,8 @@ void MixerPanel::openLargeView(int place)
     if (board.hasFocusAtPlaces())
         cards[place]->focusEdit(); // They make room for the picture.
     open.emplace(OpenView{*view, *kind, place});
-    touch(place);
+    if (selectPedal)
+        touch(place);
     view->open(place);
     view->chooseBand(bandShownAt(place));
     view->showEqReaction(eqReactions.reactions()[static_cast<size_t>(place)]);
@@ -1180,7 +1191,7 @@ void MixerPanel::showSong()
     followEqSolo();
     followMaximizerCompare();
     if (isOtherSong)
-        showRack(chosenRacks[shownSong]);
+        showRack(positions[shownSong].chosenRack);
     else
         showOnShelf(heldSliders > 0 ? mixer::EffectShelf::ChangedBy::hand : mixer::EffectShelf::ChangedBy::elsewhere);
     if (movedWithKeyboard && cards[*movedWithKeyboard]->isShowing())
@@ -1715,7 +1726,7 @@ void MixerPanel::showRack(Rack rack)
     racks.show(rack);
     if (rack != shelf.rack() && shelf.hasKeyboardFocus(true))
         racks.focusChosen();
-    chosenRacks[shownSong] = rack;
+    positions[shownSong].chosenRack = rack;
     shelf.showRack(rack, mixer::allEffectsOf(context.editor.song()), onShelf(rack).position);
     openEffect.showRack(rack);
     board.showRack(rack);
