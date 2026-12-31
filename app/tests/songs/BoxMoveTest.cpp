@@ -173,16 +173,17 @@ TEST_CASE("the music goes along when a column moves past others with the same pa
     }
 }
 
-TEST_CASE("a pattern alone in its box still changes places with another one")
+TEST_CASE("a box with one pattern moves with its gap")
 {
     BoxRig rig;
     rig.draw({1, 1}, {1, 2});
     REQUIRE(rig.box() == SeenBox{{{1, 1}, 1, 2}, Look::done});
     rig.drag(OrderSlot{1, 1}, OrderSlot{0, 1});
-    CHECK(rig.order() == "00/04/02 03/01 05/--/06/07 08");
+    CHECK(rig.order() == "00/04/02 03 05/--/06/07 08");
+    CHECK(rig.box() == SeenBox{{{0, 0}, 1, 2}, Look::done});
 }
 
-TEST_CASE("a pattern beside the box moves alone, and a drag from an empty slot in the box draws a new one")
+TEST_CASE("a pattern beside the box swaps alone and a gap inside moves the box")
 {
     BoxRig rig;
     rig.draw({2, 2}, {0, 1});
@@ -193,9 +194,11 @@ TEST_CASE("a pattern beside the box moves alone, and a drag from an empty slot i
     }
     SUBCASE("an empty slot")
     {
-        rig.drag(OrderSlot{2, 1}, OrderSlot{1, 0});
+        rig.drag(OrderSlot{2, 1}, OrderSlot{3, 1});
+        CHECK(rig.order() == "00 03/01/02 05/04/--/07 08/--/06");
+        CHECK(rig.box() == SeenBox{{{1, 3}, 1, 2}, Look::done});
+        rig.undo();
         CHECK(rig.order() == asBefore);
-        CHECK(rig.box() == SeenBox{{{1, 2}, 0, 1}, Look::done});
     }
 }
 
@@ -232,4 +235,13 @@ TEST_CASE("while a box moves, the column on screen and the music stay, also when
         CHECK(rig.selected() == "4");
         CHECK(rig.app.workspace.isLooping() == isLooping);
     }
+}
+
+TEST_CASE("a plain mouse drag from an empty slot brings the destination pattern back")
+{
+    BoxRig rig;
+    rig.drag(OrderSlot{2, 1}, OrderSlot{0, 1});
+    CHECK(rig.order() == "00/--/02 03/04 05/01/06/07 08");
+    rig.undo();
+    CHECK(rig.order() == asBefore);
 }
