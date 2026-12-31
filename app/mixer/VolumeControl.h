@@ -67,6 +67,7 @@ public:
     // note than before, or into none, this forgets a drag that was meant for that one.
     void showInNote(bool isInNote, const std::optional<AutomationInput>& goesInto);
 
+    void setCompact(bool compact) { isCompact = compact; }
     juce::Rectangle<int> labelRow() const; // As wide as the strip.
 
     void paint(juce::Graphics&) override;
@@ -87,6 +88,7 @@ protected:
     VolumeControl(const juce::String& label, const juce::String& name, std::unique_ptr<VolumeSlider>,
                   RaisedDeck::ChannelSlot);
 
+    bool isCompact = false;
     void placeLabel(int top);
     void placeFader(int spaceUnderLabel, bool hasSwitches = false);
     RaisedDeck::FlankGeometry flankInStrip() const;
