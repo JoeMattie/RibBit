@@ -615,10 +615,12 @@ TEST_CASE("a pen click that takes out a column before the chosen one leaves the 
     SongPage rig{usual};
     chooseAndLeave(rig, chosen, Where::start);
     const int position = rig.position();
+    constexpr auto pen = juce::MouseInputSource::InputSourceType::pen;
     rig.window.button = Mods{right};
     for (const int row : {0, 1, 3}) {
-        rig.window.clickAt(rig.onPage, rig.pointOn(OrderSlot{gone, row}), rig.time += 2000,
-                           juce::MouseInputSource::InputSourceType::pen);
+        const auto point = rig.pointOn(OrderSlot{gone, row});
+        rig.window.releaseAt(rig.onPage, point, rig.time, pen);
+        rig.window.clickAt(rig.onPage, point, rig.time += 2000, pen);
         rig.deliverAll();
     }
     REQUIRE(rig.app.editor.song().order.size() == columnCount - 1);
@@ -823,7 +825,7 @@ TEST_CASE("a clone that is dropped right beside the column that Loop repeats lea
     for (const bool isBefore : {true, false}) {
         CAPTURE(isBefore);
         SongPage rig{usual};
-        const float notches = isBefore ? 0.6f : 0.2f; // Keep the insertion point clear of the scrolling edge.
+        const float notches = isBefore ? 0.3f : 0.2f; // Keep the insertion point clear of the scrolling edge.
         rig.turnWheel(notches);
         const auto partial = rig.seen().cutOff;
         REQUIRE(partial.size() == 2);
@@ -963,7 +965,8 @@ TEST_CASE("two Undos or two Redos in one go scroll only when one of them chooses
     SUBCASE("another number for the chosen pattern, and the tempo")
     {
         const auto before = rig.order();
-        const auto& up = test::find(rig.page, "Higher pattern number");
+        const auto& up = test::find(rig.page, "Increase pattern number");
+        REQUIRE(up.isShowing());
         rig.window.clickAt(up, up.getLocalBounds().toFloat().getCentre(), rig.time += 2000);
         rig.deliverAll();
         REQUIRE(rig.order() != before);

@@ -523,6 +523,7 @@ TEST_CASE("the wheel scrolls without editing when the pointer or selection leave
     SUBCASE("a whole column") { rig.tap(3); }
     SUBCASE("a box that includes the selected pattern")
     {
+        rig.mouse.held = Mods{Mods::leftButtonModifier | Mods::shiftModifier};
         rig.drag(OrderSlot{2, 1}, slot);
         REQUIRE(test::find(rig.area, "Delete").getButtonText() == "DELETE BOX");
     }
