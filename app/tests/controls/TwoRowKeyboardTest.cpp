@@ -271,3 +271,33 @@ TEST_CASE("the keyboard's buttons do not change with the two rows")
     TwoRowRig rig;
     checkButtons(rig.area);
 }
+
+TEST_CASE("Scale only maps the overview and both rows to the same notes even without a C")
+{
+    TwoRowLayout layout;
+    layout.setScale({.root = 2, .scale = Scale::major}, true);
+    const Pitch start(48);
+    CHECK(layout.pitchOfWideKey(0) == Pitch(37));
+    CHECK(layout.pitchOfWideKey(layout.wideKeyOf(Pitch(120))) == Pitch(119));
+    CHECK(layout.noteAt(KeyRow::bottom, 0, start) == Pitch(49));
+    CHECK(layout.noteAt(KeyRow::top, 0, start) == Pitch(54));
+    CHECK(layout.noteAt(KeyRow::bottom, 7, start) == Pitch(61));
+    CHECK(layout.noteAt(KeyRow::top, 7, start) == Pitch(66));
+
+    layout.setScale({.root = 0, .scale = Scale::seventh}, true);
+    CHECK(layout.noteAt(KeyRow::bottom, 4, start) == Pitch(60));
+    CHECK(layout.noteAt(KeyRow::top, 4, start) == Pitch(67));
+    layout.setScale({.scale = Scale::off}, true);
+    CHECK(layout.noteAt(KeyRow::bottom, 1, start) == Pitch(49));
+    CHECK(layout.noteAt(KeyRow::top, 1, start) == Pitch(54));
+}
+
+TEST_CASE("Scale only fills the left edge when there is no lower octave")
+{
+    TwoRowLayout layout;
+    layout.setScale({.root = 2, .scale = Scale::major}, true);
+    const Pitch lowest(Pitch::lowest);
+    CHECK(layout.keyAt({1, 90}, lowest, {1500, 100}) == Key(Pitch(37)));
+    CHECK(layout.keyAt({100, 10}, lowest, {1500, 100}) == Key(Pitch(42), KeyRow::top));
+    CHECK(layout.wideKeysInView(lowest).highest == Pitch(61));
+}
