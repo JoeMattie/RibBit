@@ -252,7 +252,7 @@ TEST_CASE("each control of a pedal has a field of its own, and its words fit")
                 const auto& setting = settings[number];
                 const int band = kind.bandCount > 0 ? kind.bandOf(number) : 0;
                 card.chooseBand(band);
-                if (!setting.isShown(effect))
+                if (!setting.isShown(effect) || mixer::isOutputVolume(effect, setting))
                     continue;
                 CAPTURE(std::string{setting.name});
                 CAPTURE(band);
@@ -881,7 +881,7 @@ TEST_CASE("the ring of the keyboard does not cut off the lower edge of an amount
         for (const auto& [settings, buttons] : kind.rows) {
             const auto& place = design->sliders.at(settings.empty() ? 0 : row++);
             for (const auto& setting : settings) {
-                if (!setting.isShown(effect))
+                if (!setting.isShown(effect) || mixer::isOutputVolume(effect, setting))
                     continue;
                 CAPTURE(std::string{setting.name});
                 const auto drawn = [&](const std::function<void(juce::Graphics&)>& draw) {
@@ -2448,7 +2448,7 @@ TEST_CASE("the flaps open with the Drive that is heard, and after Stop they show
     CHECK(areAlike(rig.flaps(), shut));
 }
 
-TEST_CASE("Hot Rod is 412 units wide, has four sliders 57 apart, and lights only the active mode key")
+TEST_CASE("Hot Rod has three tone sliders 57 apart, and lights only the active mode key")
 {
     HotRodRig rig;
     rig.set(TubeDrive{});
@@ -2466,7 +2466,7 @@ TEST_CASE("Hot Rod is 412 units wide, has four sliders 57 apart, and lights only
     stands("Drive", {174, above});
     stands("Tone", {231, above});
     stands("Clean bass", {288, above});
-    stands("Volume", {345, above});
+    CHECK(rig.setting(1, "Volume", "Tube drive").amount() == TubeDriveVolume::highest);
 
     const auto keyColour = [&](size_t index) {
         const auto face = rig.design->buttons.at(index).face;
@@ -3302,7 +3302,7 @@ TEST_CASE("each cap of the fuzz goes to the right with the hand, also when that 
                        .octave = FuzzOctave{25},
                        .starve = FuzzStarve{25}};
     juce::int64 now = 1'000'000;
-    for (const char* name : {"Drive", "Fuzz", "Octave", "Tone", "Starve", "Volume"})
+    for (const char* name : {"Drive", "Fuzz", "Octave", "Tone", "Starve"})
         for (const float begin : {15.0f, 85.0f, 145.0f}) {
             CAPTURE(name);
             CAPTURE(begin);
@@ -3313,7 +3313,7 @@ TEST_CASE("each cap of the fuzz goes to the right with the hand, also when that 
             CHECK(slider.capOnPedal() == before);
             for (const float gone : {5.0f, 10.0f, 15.0f, way})
                 window.dragTo(slider, {begin + gone, 11}, now += 50);
-            CHECK(std::abs(slider.capOnPedal().x - before.x - way) < 1.0f); // One step of Volume is 0.82 units.
+            CHECK(std::abs(slider.capOnPedal().x - before.x - way) < 1.0f);
             CHECK(juce::approximatelyEqual(slider.capOnPedal().y, before.y));
             window.releaseAt(slider, {begin + way, 11}, now += 50);
         }

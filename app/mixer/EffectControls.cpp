@@ -98,7 +98,9 @@ void EffectControls::add(const EffectSetting& setting, const juce::String& title
 {
     const auto usual = setting.afterDoubleClick.value_or(setting.read(kind.usual));
     const SliderBox::Range range{setting.lowest, setting.highest, usual, setting.perNotch, setting.skew};
-    auto* box = sliders.add(boxFor(setting.name, range, setting.text, placeOnPedal));
+    auto* box = sliders.add(isOutputVolume(kind.usual, setting)
+                                ? std::make_unique<SliderBox>(setting.name, range, setting.text)
+                                : boxFor(setting.name, range, setting.text, placeOnPedal));
     box->setTitle(title);
     waysToChange.add(add(*box, setting.explanation, placeOnPedal));
 }
@@ -120,7 +122,7 @@ juce::String EffectControls::add(SliderBox& box, const char* explanation, size_t
         how = parts->howToChange(usual);
     } else {
         const char* way = "";
-        if (pedal != nullptr)
+        if (dynamic_cast<PedalSlider*>(&box) != nullptr)
             way = pedal->sliders[placeOnPedal].isUpright() ? " up or down" : " left or right";
         how = juce::String("Drag") + way + " to change. Double-click to return to " + usual + ".";
     }
@@ -206,7 +208,8 @@ void EffectControls::show(const Effect& effect)
         for (const auto& setting : row.settings) {
             const auto& way = waysToChange.getReference(nextBox);
             auto* box = sliders[nextBox++];
-            box->setVisible(isInTurn(row, setting));
+            if (box->getParentComponent() == this)
+                box->setVisible(isInTurn(row, setting));
             if (!box->isVisible())
                 box->endDrag();
             box->setEnabled(setting.counts(effect));
@@ -342,7 +345,10 @@ void EffectControls::resized()
             if (choiceOfBand != nullptr)
                 choiceOfBand->setBounds(static_cast<PedalSlider*>(choiceOfBand.get())->place().field);
             for (auto* each : sliders) {
-                const auto& slot = static_cast<PedalSlider*>(each)->place();
+                const auto* slider = dynamic_cast<PedalSlider*>(each);
+                if (slider == nullptr)
+                    continue;
+                const auto& slot = slider->place();
                 // Values below the touch field leave the shelf free to scroll.
                 each->setBounds(slot.field.withBottom(std::max(slot.field.getBottom(), slot.value.getBottom())));
             }

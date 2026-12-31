@@ -69,7 +69,7 @@ TEST_CASE("strips and Master show active Mix for mixable effects and Shark Bite,
     rig.putEffect(3, Compressor{});
     rig.clickAt(rig.card(3), besideControls);
     CHECK(rig.goalBox().isVisible());
-    CHECK_FALSE(rig.mixBox().isVisible());
+    CHECK(rig.mixBox().isVisible());
 
     // On 4-track strips and Master, all 10 mixable effects and Shark Bite show active Mix box at 100%.
     const std::array<Effect, 11> activeEffects{TrackFilter{}, Eq{}, Compressor{}, TubeDrive{}, Pumper{}, Gate{},
@@ -619,4 +619,31 @@ TEST_CASE("The Bubbler links strip and Master Mix in both directions and keeps a
         rig.settle();
         CHECK(effectAt(rig.app.editor.song(), place) == Effect{Vinyl{.mix = VinylMix{35}, .stop = true}});
     }
+}
+
+TEST_CASE("FX Shelf restores Mix and output Volume when stepping between two Hot Rods")
+{
+    MixPage rig;
+    const int first = firstPlaceOf(Rack::master);
+    rig.putAt(first + 1, TubeDrive{.volume = TubeDriveVolume{8}, .mix = EffectMix{65}});
+    rig.showPlace(first, TubeDrive{.volume = TubeDriveVolume{-6}, .mix = EffectMix{25}});
+    auto& volume = rig.slider("Master 1 Tube drive Volume");
+    REQUIRE(rig.bar().isParentOf(&volume));
+    CHECK(volume.amount() == -6);
+    CHECK(rig.mixBox().mix() == 25);
+    volume.setValue(-5, juce::sendNotificationSync);
+    rig.settle();
+    rig.clickButton(next);
+    rig.settle();
+    CHECK_FALSE(volume.isShowing());
+    CHECK(rig.slider("Master 2 Tube drive Volume").amount() == 8);
+    CHECK(rig.mixBox().mix() == 65);
+    rig.mixBox().numberBox().setText("42", juce::sendNotificationSync);
+    rig.settle();
+    rig.clickButton(previous);
+    rig.settle();
+    CHECK(volume.isShowing());
+    CHECK(volume.amount() == -5);
+    CHECK(rig.mixBox().mix() == 25);
+    CHECK(std::get<TubeDrive>(effectAt(rig.app.editor.song(), first + 1)).mix == EffectMix{42});
 }

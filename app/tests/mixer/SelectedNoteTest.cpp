@@ -201,7 +201,10 @@ TEST_CASE("a slider of every pedal has the purple edge while a selected note cha
         CAPTURE(each.control);
         auto& slider =
             each.changed == "Gap" ? gapOf(rig, each.number) : rig.setting(each.number, each.changed, each.kind);
-        REQUIRE(dynamic_cast<mixer::PedalSlider*>(&slider) != nullptr);
+        if (each.changed == "Volume")
+            REQUIRE(rig.panel->rowOverControls().isParentOf(&slider));
+        else
+            REQUIRE(dynamic_cast<mixer::PedalSlider*>(&slider) != nullptr);
         CHECK_FALSE(isPurple(slider));
         rig.putNote(place, {{each.control, each.value}});
         rig.deliverChanges();

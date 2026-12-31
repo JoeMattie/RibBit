@@ -42,10 +42,8 @@ ControlName ofEffect(int place, const EffectControl& control)
 
 std::optional<ControlName> mixControlAt(const Song& song, int place)
 {
-    if (rackOf(place) == Rack::tracks)
-        return std::nullopt;
     const auto& effect = effectIn(song, place);
-    if (!hasRowMix(effect))
+    if (!mixer::showsRowMix(effect, place))
         return std::nullopt;
     const auto* control = mixer::controlOf(effect, "mix");
     return control != nullptr ? std::optional{ofEffect(place, *control)} : std::nullopt;
@@ -327,8 +325,11 @@ mixer::SwitchPlace MixerPanel::placeOf(const ControlName& name, bool isOn) const
 void MixerPanel::addCard(int place)
 {
     auto* card = cards.add(new mixer::EffectCard(place));
-    for (const auto& box : card->boxes())
+    for (const auto& box : card->boxes()) {
+        if (mixer::isOutputVolume(box.kind.usual, box.setting))
+            effectBar.addVolume(place, box.kind, box.box);
         connectSetting(place, box);
+    }
     for (const auto& button : card->rackButtons())
         connectButton(place, button);
     card->onReplace = [this, place](const Effect& effect) { putInto(place, effect); };

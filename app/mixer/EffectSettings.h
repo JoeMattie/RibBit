@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/model/EffectControls.h"
+#include "core/model/Racks.h"
 #include "core/model/Song.h"
 #include "pedals/PedalDesign.h"
 
@@ -33,6 +34,17 @@ struct EffectSetting {
     // For a setting that does not go back to the amount with which the effect comes into the rack.
     std::optional<int> afterDoubleClick = {};
 };
+
+inline bool isOutputVolume(const Effect& effect, const EffectSetting& setting)
+{
+    return std::string_view{setting.id} == "volume" && !std::holds_alternative<Delay>(effect)
+        && !std::holds_alternative<Reverb>(effect);
+}
+
+inline bool showsRowMix(const Effect& effect, int place)
+{
+    return hasRowMix(effect) && (rackOf(place) != Rack::tracks || stripMixOf(effect) == nullptr);
+}
 
 // A button of an effect. It switches something on and off, or it is one of several of which only one is lit.
 struct EffectButton {

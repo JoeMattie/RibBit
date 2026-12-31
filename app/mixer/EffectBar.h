@@ -7,6 +7,7 @@
 #include "EffectMixBox.h"
 #include "EffectSettings.h"
 #include "GoalButton.h"
+#include "SliderBox.h"
 
 namespace iconsequence::mixer {
 
@@ -28,6 +29,7 @@ public:
         bool canStep, canSave, isListOpen;
     };
     void show(const Song&, const State&);
+    void addVolume(int place, const EffectKind&, SliderBox&);
     void showMix(const Song&, int place);
     void forgetInput() { mix.forgetInput(); }
     void focusPreset() { preset.grabKeyboardFocus(); }
@@ -81,7 +83,10 @@ private:
     ArrowButton next{"Next effect", ArrowButton::Points::right};
     GoalButton goal;
     EffectMixBox mix;
+    std::map<std::pair<int, const EffectKind*>, SliderBox*> volumes;
+    SliderBox* volume = nullptr;
     bool showsMix = false;
+    bool showsGoal = true;
     KeysField hotkeys;
     ArrowButton previousPreset{"Previous preset", ArrowButton::Points::left};
     SoundNameButton preset{"Preset", SoundNameButton::Room::narrow};

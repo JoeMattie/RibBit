@@ -160,13 +160,21 @@ void EffectBar::showLine()
     lineForPreset.setVisible(namesPreset && !namesFolder);
     if (isNaming())
         mix.forgetInput();
-    goal.setVisible(!isNaming() && !showsMix);
+    goal.setVisible(!isNaming() && showsGoal);
+    if (volume != nullptr)
+        volume->setVisible(!isNaming());
     mix.setVisible(!isNaming() && showsMix);
     for (auto* button :
          std::initializer_list<juce::Button*>{&previousPreset, &preset, &nextPreset, &save, &saveAs})
         button->setVisible(!isNaming());
     hotkeys.setVisible(!isNaming());
     resized();
+}
+
+void EffectBar::addVolume(int place, const EffectKind& kind, SliderBox& box)
+{
+    volumes.emplace(std::pair{place, &kind}, &box);
+    addChildComponent(box);
 }
 
 void EffectBar::show(const Song& song, const State& state)
@@ -176,11 +184,21 @@ void EffectBar::show(const Song& song, const State& state)
     name.show(place, effect);
     goal.show(song, place);
     allow(goal, goal.hasChoice());
-    const bool wantsMix = rackOf(place) != Rack::tracks && hasRowMix(effect);
-    if (std::exchange(showsMix, wantsMix) != wantsMix) {
+    const auto found = volumes.find({place, kindOf(effect)});
+    auto* output = found == volumes.end() ? nullptr : found->second;
+    const bool wantsMix = showsRowMix(effect, place);
+    const bool wantsGoal = rackOf(place) == Rack::tracks || !wantsMix;
+    if (output != volume || showsMix != wantsMix || showsGoal != wantsGoal) {
+        if (volume != nullptr && output != volume) {
+            volume->endDrag();
+            volume->setVisible(false);
+        }
+        volume = output;
+        showsMix = wantsMix;
+        showsGoal = wantsGoal;
         if (!showsMix && mix.hasKeyboardFocus(true))
             name.grabKeyboardFocus();
-        else if (showsMix && goal.hasKeyboardFocus(false))
+        else if (!showsGoal && goal.hasKeyboardFocus(false))
             mix.grabKeyboardFocus();
         showLine();
     }
@@ -229,8 +247,13 @@ void EffectBar::resized()
                                .withWidth(GoalButton::width);
     goal.setBounds(boxBounds);
     mix.setBounds(boxBounds);
+
     hotkeys.setBounds(getLocalBounds().withX(leftOfPreset - KeysField::width).withWidth(KeysField::width));
     area = getLocalBounds().withTrimmedLeft(leftOfPreset);
+    if (showsMix && showsGoal)
+        place(mix, EffectMixBox::width);
+    if (volume != nullptr)
+        place(*volume, 142);
     place(previousPreset, look::size::touchTarget);
     place(preset, presetWidth);
     place(nextPreset, look::size::touchTarget);
