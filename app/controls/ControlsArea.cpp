@@ -108,7 +108,7 @@ void ControlsArea::connectBack()
     automation.setLitColours(&look::Skin::automation, &look::Skin::textOnAutomation);
     connectEdit(automation, [this] {
         if (workspace.isGridCovered()) {
-            context.panels.showMixerBoard(false);
+            context.panels.showMixerBoard(true);
             workspace.showSide(PatternSide::automation);
             return;
         }

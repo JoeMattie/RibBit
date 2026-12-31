@@ -155,7 +155,10 @@ MixerPanel::MixerPanel(AppContext& contextToUse, mixer::ShelfPositions& position
     board.onWayBack = [this] { showSends(); };
     board.onToggleSends = [this] {
         auto& saved = positions[shownSong];
-        if (open)
+        if (board.isCompact()) {
+            context.panels.showMixerDisplay();
+            showSends();
+        } else if (open)
             showSends();
         else if (!saved.displays.empty()) {
             saved.showingSends = false;
@@ -569,8 +572,8 @@ void MixerPanel::chooseBandChangedBy(const AllEffects& now)
 /// From the view of another effect, this goes straight there.
 void MixerPanel::openOrClose(int place)
 {
-    if (!board.isVisible()) {
-        context.panels.showMixerBoard(true);
+    if (!board.isVisible() || board.isCompact()) {
+        context.panels.showMixerDisplay();
         if (board.isVisible() && open && open->place == place)
             return;
     }

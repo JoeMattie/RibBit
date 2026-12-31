@@ -131,7 +131,7 @@ TEST_CASE("a second finger on Step moves the corner that the mouse holds, and th
     CHECK(rig.app.editor.song() == rig.song);
 }
 
-TEST_CASE("while the mixer covers the notes, grid edit buttons and shortcuts stay off")
+TEST_CASE("while SENDS covers the notes, grid edit buttons and shortcuts stay off")
 {
     PageWithButtons rig;
     rig.workspace.copy();
@@ -148,6 +148,7 @@ TEST_CASE("while the mixer covers the notes, grid edit buttons and shortcuts sta
     };
     checkThatTheyAreOn(true);
     rig.clickButton("Mixer");
+    rig.clickButton("SENDS");
     REQUIRE(rig.workspace.isGridCovered());
     checkThatTheyAreOn(false);
 
@@ -178,7 +179,7 @@ TEST_CASE("the Mixer keeps Write on or off and the first key uses track 11")
     rig.put(10, start.step, noteWith(55));
     const Song before = rig.app.editor.song();
     bool write = true;
-    SUBCASE("Write on replaces just the hidden note") { REQUIRE(rig.workspace.isWriting()); }
+    SUBCASE("Write on replaces just the selected note") { REQUIRE(rig.workspace.isWriting()); }
     SUBCASE("Write off only previews")
     {
         rig.clickButton("Write notes");
@@ -187,7 +188,7 @@ TEST_CASE("the Mixer keeps Write on or off and the first key uses track 11")
     rig.clickButton("Mixer");
     CHECK(find(rig.page, "Write notes").getToggleState() == write);
     rig.clickButton("Write on track 11");
-    REQUIRE(rig.workspace.isGridCovered());
+    REQUIRE_FALSE(rig.workspace.isGridCovered());
     auto expected = rig.workspace.shownSlots();
     if (write)
         expected.at({10, start.step}) = rig.workspace.nextNote(Pitch{72});
@@ -203,7 +204,7 @@ TEST_CASE("the Mixer keeps Write on or off and the first key uses track 11")
     CHECK(find(rig.page, "Write notes").getToggleState() == write);
 }
 
-TEST_CASE("a recording goes on while the mixer covers the notes")
+TEST_CASE("a recording goes on with the faders open")
 {
     PageWithButtons rig;
     rig.clickButton("Follow");
@@ -221,7 +222,7 @@ TEST_CASE("a recording goes on while the mixer covers the notes")
     CHECK(rig.app.editor.song() != rig.song);
 }
 
-TEST_CASE("Undo and Redo work while the mixer covers the notes, by button and by key")
+TEST_CASE("Undo and Redo work with the faders open, by button and by key")
 {
     PageWithButtons rig;
     rig.clickButton("Clear");
@@ -299,7 +300,7 @@ TEST_CASE("Mixer numbers choose the write track on the current step without leav
         rig.clickButton(title);
         CHECK(rig.workspace.cursor() == SlotPosition{number - 1, start.step});
         CHECK(find(rig.page, title).getToggleState());
-        CHECK(rig.workspace.isGridCovered());
+        CHECK_FALSE(rig.workspace.isGridCovered());
         CHECK(rig.app.editor.song() == rig.song);
     }
 }
@@ -318,7 +319,7 @@ TEST_CASE("both grid labels and the Mixer share write track 11")
     {
         rig.clickButton("Mixer");
         rig.clickButton("Write on track 11");
-        REQUIRE(rig.workspace.isGridCovered());
+        REQUIRE_FALSE(rig.workspace.isGridCovered());
         rig.clickButton("Mixer");
     }
     REQUIRE(rig.workspace.cursor().track == 10);
@@ -354,7 +355,7 @@ TEST_CASE("Mixer numbers retarget Armed at the same step without writing on sele
         CHECK(rig.app.editor.song() == before);
     }
     rig.clickButton("Write on track 11");
-    REQUIRE(rig.workspace.isGridCovered());
+    REQUIRE_FALSE(rig.workspace.isGridCovered());
     REQUIRE(rig.workspace.isArmed());
     CHECK(rig.workspace.armedSlot() == target);
     CHECK(rig.app.editor.song() == before);
@@ -378,7 +379,7 @@ TEST_CASE("a silent track 11 still takes a click and shows the write track")
     checkHighlight(board, board.getLocalArea(&number, number.getLocalBounds()));
 }
 
-TEST_CASE("one Mixer drag writes track 11 across Follow steps with the grid covered")
+TEST_CASE("one Mixer drag writes track 11 across Follow steps above the faders")
 {
     PageWithButtons rig;
     rig.clickButton("Automation");
@@ -394,7 +395,7 @@ TEST_CASE("one Mixer drag writes track 11 across Follow steps with the grid cove
     rig.workspace.togglePlay();
     rig.run(1000);
     deliverMessages();
-    REQUIRE(rig.workspace.isGridCovered());
+    REQUIRE_FALSE(rig.workspace.isGridCovered());
     auto& fader = find<juce::Slider>(rig.page, "Track 3 volume");
     rig.window.press(fader, rig.time += 1000);
     deliverMessages();

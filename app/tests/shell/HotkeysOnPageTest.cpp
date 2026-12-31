@@ -104,7 +104,7 @@ TEST_CASE("a key does nothing while a panel covers its button")
     rig.clickText("Mixer");
     REQUIRE(rig.isPanelOpen());
     CHECK(rig.canPlay());
-    CHECK_FALSE(rig.canClear()); // Its button is in reach, but the mixer covers the notes.
+    CHECK(rig.canClear());
     CHECK_FALSE(rig.canStopNote());
 
     // At once, also while clicks wait because one has just closed something.
