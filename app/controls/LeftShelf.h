@@ -57,9 +57,9 @@ public:
     EditButtons editButtons() { return {clone, cloneToTheRight, clear}; }
 
     struct SelectionButtons {
-        ToolButton &select, &rotateLeft, &rotateRight;
+        ToolButton &select, &rotate;
     };
-    SelectionButtons selectionButtons() { return {select, rotateLeft, rotateRight}; }
+    SelectionButtons selectionButtons() { return {select, rotate}; }
 
     void paint(juce::Graphics&) override;
     void resized() override;
@@ -98,10 +98,8 @@ private:
     ToolButton cloneToTheRight;
     ToolButton select{Icon::selectBetween, "Select", "Select between two slots",
                       "Press it, click another slot or go there with Step, and press it again. Escape cancels"};
-    ToolButton rotateLeft{Icon::rotateLeft, "Rotate", "Rotate left",
-                          "Moves the selected steps one left. The first comes back at the end"};
-    ToolButton rotateRight{Icon::rotateRight, "Rotate", "Rotate right",
-                           "Moves the selected steps one right. The last comes back at the start"};
+    ToolButton rotate{Icon::rotate, "Rotate", "Rotate",
+                      "Use the left and right arrows to wrap the selected steps around. Press Rotate again to move the cursor"};
     ToolButton patternBreak{Icon::patternBreak, "Break", "Pattern break",
                             "Ends the whole column before this step, on all tracks"};
     ToolButton stopNote{Icon::stopNote, "", ""}; // refresh() names it.

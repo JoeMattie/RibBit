@@ -234,7 +234,7 @@ void ControlsArea::paint(juce::Graphics& g)
 
 void ControlsArea::placeFooter(FooterButtons buttons, juce::Rectangle<int> views)
 {
-    for (auto* button : {&buttons.select, &buttons.rotateLeft, &buttons.rotateRight, &buttons.metronome,
+    for (auto* button : {&buttons.select, &buttons.rotate, &buttons.metronome,
                          &buttons.halfSpeed, &buttons.reverse}) {
         button->setMargins({});
         addAndMakeVisible(button);
@@ -249,8 +249,7 @@ void ControlsArea::placeFooter(FooterButtons buttons, juce::Rectangle<int> views
     place(selectAll, 38);
     place(selectTrack, 40);
     place(buttons.select, 40);
-    place(buttons.rotateLeft, 40);
-    place(buttons.rotateRight, 40);
+    place(buttons.rotate, 82);
     place(dragAction, 48);
     place(glide, 40);
     place(velocity, 90);
@@ -272,7 +271,7 @@ void ControlsArea::placeFooter(FooterButtons buttons, juce::Rectangle<int> views
     // With stacked controls, JUCE's top-to-bottom order jumps to Tempo before Select.
     int order = 1;
     for (auto* part : std::initializer_list<juce::Component*>{
-             &selectAll, &selectTrack, &buttons.select, &buttons.rotateLeft, &buttons.rotateRight, &dragAction, &glide,
+             &selectAll, &selectTrack, &buttons.select, &buttons.rotate, &dragAction, &glide,
              &velocity, &arm, &buttons.metronome, &buttons.halfSpeed, &buttons.reverse, &options,
              &slower, &faster, &tempo, &shuffle})
         part->setExplicitFocusOrder(order++);

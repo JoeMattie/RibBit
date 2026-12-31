@@ -40,7 +40,8 @@ ShelfHotkeys::ShelfHotkeys(const Buttons& buttonsToPress, const Toggles& toggles
     : buttons(buttonsToPress), toggles(togglesToAsk), letterAt(std::move(letterAtPlace))
 {
     for (int index = 0; index < count; ++index)
-        buttons[static_cast<std::size_t>(index)]->keyNow = [this, index] { return shownKey(index); };
+        if (auto* button = buttons[static_cast<std::size_t>(index)])
+            button->keyNow = [this, index] { return shownKey(index); };
     juce::Desktop::getInstance().addFocusChangeListener(this);
     juce::Desktop::getInstance().addGlobalMouseListener(this);
 }
@@ -83,7 +84,7 @@ std::optional<int> ShelfHotkeys::buttonFor(const juce::KeyPress& press) const
         return isFirst ? std::optional{0} : std::nullopt;
     }
     for (int index = 0; index < count; ++index)
-        if (keyAt(index).isPressedBy(press))
+        if (buttons[static_cast<std::size_t>(index)] && keyAt(index).isPressedBy(press))
             return index;
     return std::nullopt;
 }
