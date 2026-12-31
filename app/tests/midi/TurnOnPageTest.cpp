@@ -356,3 +356,39 @@ TEST_CASE("MIDI knob crosses Pan in coarse steps without jumping and a burst can
     letTimeGoBy(200);
     CHECK(rig.pan() == doctest::Approx(valueAt(controlInfo(Control::pan), 25.0 / 127)));
 }
+
+TEST_CASE("MIDI knob learning ignores repeats and alternating switch values")
+{
+    KnobPage rig;
+    rig.choosePan();
+    for (int value : {1, 1, 1, 127, 1, 127})
+        rig.send(value);
+    for (int value : {16, 32, 48})
+        rig.midi.send("Keyboard A", juce::MidiMessage::controllerEvent(11, 4, value));
+    rig.click(rig.placeOf(rig.button("Done")));
+    for (int value : {0, 64, 65, 66})
+        rig.midi.send("Keyboard A", juce::MidiMessage::controllerEvent(11, 4, value));
+    CHECK(rig.pan() == doctest::Approx(valueAt(controlInfo(Control::pan), 66.0 / 127)));
+}
+
+TEST_CASE("MIDI knob lets Undo interrupt a long move and waits again after reconnecting")
+{
+    KnobPage rig;
+    rig.choosePan();
+    for (int value : {0, 25, 50})
+        rig.send(value);
+    rig.click(rig.placeOf(rig.button("Done")));
+    rig.send(0);
+    rig.send(127);
+    REQUIRE(rig.pan() > 0);
+    rig.type(juce::KeyPress{'z', command, 0});
+    letTimeGoBy(200);
+    CHECK(rig.pan() == 0);
+    rig.midi.unplugAndPlugIn("Keyboard A");
+    rig.send(0);
+    letTimeGoBy(200);
+    CHECK(rig.pan() == 0);
+    rig.send(64);
+    rig.send(65);
+    CHECK(rig.pan() == doctest::Approx(valueAt(controlInfo(Control::pan), 65.0 / 127)));
+}
