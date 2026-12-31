@@ -549,7 +549,7 @@ TEST_CASE("a pen click erases the new copy, and one Undo brings it back as the s
     }
 }
 
-TEST_CASE("a drag with the middle button that begins on a new copy carries a stop out of it")
+TEST_CASE("a drag with the middle button that begins on a new copy clones it")
 {
     GridWithSelectedNote t;
     t.rightClick({2, 6});
@@ -557,8 +557,8 @@ TEST_CASE("a drag with the middle button that begins on a new copy carries a sto
     t.finger.dragTo(t.centreOf({2, 9}));
     t.finger.release();
     CHECK(t.slots().at({2, 6}) == Slot{low});
-    CHECK(t.slots().at({2, 9}) == Slot{Stop{}});
-    t.checkSelected({2, 9}); // Like any stop that is dropped.
+    CHECK(t.slots().at({2, 9}) == Slot{low});
+    t.checkSelected({2, 9});
 }
 
 TEST_CASE("a right click on an empty slot copies a selected note or stop in one undo step, stopped and while playing")
@@ -732,18 +732,28 @@ TEST_CASE("Escape takes a right click back")
     CHECK(t.slots() == before);
 }
 
-TEST_CASE("Ctrl with a click is a right click on a Mac, and a plain tap elsewhere")
+TEST_CASE("middle and Ctrl-left clone notes on release in either direction")
 {
-#if JUCE_MAC
-    constexpr bool isRightClick = true;
-#else
-    constexpr bool isRightClick = false;
-#endif
-    GridWithSelectedNote t;
-    t.finger.held = Mods{Mods::leftButtonModifier | Mods::ctrlModifier};
-    t.rightClick({5, 5});
-    CHECK((t.slots().at({5, 5}) == Slot{low}) == isRightClick);
-    t.checkSelected({5, 5}); // The copy or the empty slot.
+    for (const int button : {int{Mods::middleButtonModifier}, Mods::leftButtonModifier | Mods::ctrlModifier})
+        for (const bool reverse : {false, true}) {
+            GridWithSelectedNote t;
+            constexpr SlotPosition target{5, 5};
+            if (reverse)
+                t.context.workspace.select(SlotRect::single(target));
+            else
+                t.put(target, high);
+            const auto before = t.slots();
+            t.finger.held = Mods{button};
+            t.finger.press(t.centreOf(reverse ? original : target));
+            CHECK(t.slots() == before);
+            t.finger.release();
+            auto expected = before;
+            expected.at(target) = low;
+            CHECK(t.slots() == expected);
+            t.checkSelected(target);
+            t.context.workspace.undo();
+            CHECK(t.slots() == before);
+        }
 }
 
 TEST_CASE("placing a copy sounds like typing it, and clicking the copy again is silent")

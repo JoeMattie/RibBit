@@ -367,7 +367,7 @@ TEST_CASE("whatever is dragged, the grid shows before the release what the relea
             t.finger.dragTo(t.centreOf(from) + juce::Point{0.0f, dice.nextBool() ? 20.0f : -20.0f});
         else if (first == 1) // For the eraser.
             t.finger.dragTo(t.centreOf(from) + juce::Point{5.0f, 0.0f});
-        if (isRight || wouldPutStop) // So that it is no click, which shows nothing before the release.
+        if (button != Mods::leftButtonModifier || wouldPutStop) // A click has no preview.
             t.finger.dragTo(t.centreOf({from.track, from.step == 0 ? 1 : 0}));
         for (int moves = dice.nextInt(4); moves > 0; --moves)
             if (const auto next = anySlot(); !isRight || next != from) // Or it could be a click again.

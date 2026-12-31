@@ -1,12 +1,7 @@
-// A drag with the middle button carries a stop out of a note or a stop, and clones an END mark. A click does nothing.
-
 #include "../HiddenWindow.h"
 #include "TestGrid.h"
 
 #include <doctest/doctest.h>
-
-#include <string>
-#include <vector>
 
 using namespace iconsequence;
 using juce::KeyPress;
@@ -29,7 +24,7 @@ struct MiddleGrid : test::TestGrid {
 };
 } // namespace
 
-TEST_CASE("a drag with the middle button leaves a note or a stop where it is, and a stop lands where it is let go")
+TEST_CASE("a drag with the middle button leaves a note or a stop where it is, and a copy lands where it is let go")
 {
     for (const auto& dragged : {Slot{note}, Slot{Stop{}}})
         for (const auto button : {DragAction::move, DragAction::copy})
@@ -39,13 +34,15 @@ TEST_CASE("a drag with the middle button leaves a note or a stop where it is, an
                 t.context.workspace.select(SlotRect::spanning(source, target)); // Only one stop, also from in there.
                 const auto before = t.song();
                 auto expected = t.slots();
-                expected.at(place) = Stop{};
+                expected.at(place) = dragged;
                 t.finger.press(t.centreOf(source));
                 t.finger.dragTo(t.centreOf(place));
                 CHECK(t.song() == before); // Nothing changes before the release.
                 CHECK(t.grid.shownPicture().slots == expected);
-                CHECK_FALSE(t.grid.shownPicture().landsAsCopy);
-                CHECK(t.grid.getMouseCursor() == juce::MouseCursor::DraggingHandCursor);
+                const bool clonesNote = dragged == Slot{note};
+                CHECK(t.grid.shownPicture().landsAsCopy == clonesNote);
+                CHECK(t.grid.getMouseCursor() == (clonesNote ? juce::MouseCursor::CopyingCursor
+                                                              : juce::MouseCursor::DraggingHandCursor));
                 t.finger.release();
                 CHECK(t.slots() == expected);
                 CHECK(t.context.workspace.selection() == SlotRect::single(place));
@@ -103,34 +100,20 @@ TEST_CASE("a drag with the middle button draws a selection box from an empty slo
     CHECK(t.song() == before);
 }
 
-TEST_CASE("a click with the middle button does nothing and makes no sound, also when the hand shakes")
+TEST_CASE("Escape cancels a pending clone before release")
 {
-    struct Case {
-        std::string where;
-        SlotPosition slot;
-    };
-    for (const auto& [where, slot] : {Case{"a note", source}, Case{"a stop", {8, 8}}, Case{"an empty slot", {1, 4}},
-                                      Case{"a note in the selection", {9, 9}}})
-        for (const float shake : {0.0f, 3.0f}) {
-            CAPTURE(where);
-            CAPTURE(shake);
-            MiddleGrid t;
-            t.put({8, 8}, Stop{});
-            t.put({9, 9}, note);
-            t.context.workspace.select(SlotRect::spanning({9, 9}, {10, 12}));
-            const auto before = t.song();
-            const auto selection = t.context.workspace.selection();
-            const auto cursor = t.context.workspace.cursor();
-            const auto rim = t.grid.slotPlaces().slot(slot).getTopLeft() + juce::Point{1.0f, 1.0f};
-            t.finger.press(rim);
-            CHECK_FALSE(t.isSounding());
-            t.finger.dragTo(rim - juce::Point{shake, shake}); // Over the rim, into other slots.
-            t.finger.release();
-            CHECK_FALSE(t.isSounding());
-            CHECK(t.song() == before);
-            CHECK(t.context.workspace.selection() == selection);
-            CHECK(t.context.workspace.cursor() == cursor);
-        }
+    for (const int button : {middle, left | Mods::ctrlModifier}) {
+        MiddleGrid t;
+        t.context.workspace.select(SlotRect::single(source));
+        const auto before = t.song();
+        t.finger.held = Mods{button};
+        t.finger.press(t.centreOf(target));
+        CHECK_FALSE(t.isSounding());
+        t.type(KeyPress{KeyPress::escapeKey});
+        t.finger.release();
+        CHECK(t.song() == before);
+        CHECK(t.context.workspace.selection() == SlotRect::single(source));
+    }
 }
 
 TEST_CASE("a click with the middle button on the number of a track selects nothing")
@@ -177,7 +160,7 @@ TEST_CASE("the button that began the press counts, and one that comes down after
             t.finger.held = Mods{firstGoesUpFirst ? second : first};
             t.finger.dragTo(t.centreOf(target));
             t.finger.release(); // JUCE says so once all buttons are up.
-            CHECK(t.slots().at(target) == (stays ? Slot{Stop{}} : Slot{note}));
+            CHECK(t.slots().at(target) == Slot{note});
             CHECK((t.slots().at(source) == Slot{note}) == stays);
         }
 }
@@ -188,7 +171,7 @@ TEST_CASE("Escape ends a drag with the middle button")
     const auto before = t.song();
     t.finger.press(t.centreOf(source));
     t.finger.dragTo(t.centreOf(target));
-    CHECK(t.grid.shownPicture().slots.at(target) == Slot{Stop{}});
+    CHECK(t.grid.shownPicture().slots.at(target) == Slot{note});
     t.type(KeyPress{KeyPress::escapeKey});
     CHECK(t.grid.shownPicture().slots.at(target) == empty);
     t.finger.dragTo(t.centreOf({6, 12}));

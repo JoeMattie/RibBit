@@ -132,7 +132,7 @@ TEST_CASE("pictures of a right drag copy: before it, just before letting go, and
     keepToLookAt(test::stacked(images), "right-drag-note");
 }
 
-TEST_CASE("pictures of a stop that is carried out of a note: before it, just before letting go, and after")
+TEST_CASE("pictures of a note cloned with the middle button: before it, just before letting go, and after")
 {
     test::TestGrid t;
     t.openBusyPattern();
@@ -142,7 +142,7 @@ TEST_CASE("pictures of a stop that is carried out of a note: before it, just bef
     images.push_back(drawGrid(t.grid.shownPicture()));
     t.finger.release();
     images.push_back(drawGrid(t.grid.shownPicture()));
-    keepToLookAt(test::stacked(images), "carried-stop");
+    keepToLookAt(test::stacked(images), "middle-clone");
 }
 
 TEST_CASE("pictures of a selection box: just before letting go, and after")
