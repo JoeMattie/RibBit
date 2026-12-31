@@ -1468,7 +1468,7 @@ TEST_CASE("while the cursor follows, no key changes the notes on its way, and Pa
     const auto place = layout::areaBounds().shelf;
     shelf.setSize(place.getWidth(), place.getHeight());
     const auto pressOnShelf = [&shelf](int letter) {
-        CHECK(shelf.windowKeys().keyPressed(KeyPress{letter}, nullptr));
+        CHECK(shelf.windowKeys().keyPressed(KeyPress{letter}, nullptr) == (letter != 'w'));
         shelf.windowKeys().keyStateChanged(false, nullptr);
     };
     shelf.windowKeys().isKeyDown = [](int) { return false; };
