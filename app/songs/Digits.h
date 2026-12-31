@@ -1,15 +1,13 @@
 #pragma once
 
 #include <array>
-#include <string_view>
 
 namespace iconsequence::songs {
 
-// The outlines of the digits and row letters, as tall as the numbers in the Pattern Grid.
+// The outlines of the ten digits, as tall as the numbers in the Pattern Grid.
 struct DigitShapes {
-    static constexpr std::string_view characters = "0123456789ABCD";
-    std::array<juce::Path, characters.size()> outlines; // They begin at the left end of their base line.
-    std::array<float, characters.size()> widths;
+    std::array<juce::Path, 10> outlines; // They begin at the left end of their base line.
+    std::array<float, 10> widths;
     float ascent, height;
 };
 
@@ -17,7 +15,7 @@ struct DigitShapes {
 // threads, whenever it writes text.
 DigitShapes digitShapes();
 
-// Fills the label of a pattern on its chip, whatever the size of that is.
-void fillNumber(juce::Graphics&, juce::Rectangle<float> chip, const juce::String& label, const DigitShapes&);
+// Fills the number of a pattern on its chip, whatever the size of that is.
+void fillNumber(juce::Graphics&, juce::Rectangle<float> chip, int number, const DigitShapes&);
 
 } // namespace iconsequence::songs

@@ -556,7 +556,7 @@ TEST_CASE("the arrows stop at the first and the last number, and say what they w
     CHECK(rig.isGreyedOut("Lower pattern number"));
     CHECK(rig.tooltip("Lower pattern number").contains("Pattern numbers go from 0 to 999."));
     rig.tap(OrderSlot{1, 0});
-    CHECK(rig.tooltip("Higher pattern number").contains("Plays pattern 999A here instead."));
+    CHECK(rig.tooltip("Higher pattern number").contains("Plays pattern 999 here instead."));
     rig.press("Higher pattern number");
     CHECK(rig.order() == "00 999");
     CHECK(rig.isGreyedOut("Higher pattern number"));
