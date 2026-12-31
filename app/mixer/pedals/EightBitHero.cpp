@@ -97,13 +97,13 @@ std::shared_ptr<const PedalDesign> eightBitHero()
         .nameLetters = onGray,
         .place = {16, 109, 34, 15},
         .kind = {50, 109, 74, 15},
-        .remove = {494, 30, 24, 24},
+        .remove = {434, 30, 24, 24},
         .onField = {28, 66, 84, 38},
         .onWord = {90, 76, 22, 17},
         .footSwitch = {47, 84.5f},
         .lamp = {79, 84.5f},
     };
-    for (int slot = 0; slot < 6; ++slot) {
+    for (int slot = 0; slot < 5; ++slot) {
         constexpr int first = 128, width = 60;
         const juce::Rectangle field{first + width * slot, 0, width, 107};
         const auto middle = static_cast<float>(field.getCentreX());
@@ -127,6 +127,7 @@ std::shared_ptr<const PedalDesign> eightBitHero()
         name.draw(g, {269.75f, 108.5f});
     };
 
+    design.body.omitColumn(368, 60);
     const auto kept = std::make_shared<const PedalDesign>(std::move(design));
     inUse = kept;
     return kept;

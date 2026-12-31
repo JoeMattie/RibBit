@@ -7,7 +7,7 @@
 
 namespace iconsequence::mixer {
 
-// Stands in the row above the shelf in place of GoalButton for mixable effects on 4-track strips and Master.
+// The selected effect's own blend or its strip Mix. In SENDS, routing stays beside it.
 // Shows "Mix" above the percentage (0% to 100%). Vertical drag changes the value smoothly, a plain click opens
 // click-to-type digits, mouse wheel steps by 1%, Escape cancels a drag or edit, and right-click takes it out of an
 // automation note.
@@ -92,6 +92,7 @@ private:
 
     std::optional<Identity> shownSong;
     int shownPlace = -1;
+    size_t shownKind = 0;
     juce::String tooltipText;
     bool isInputOutdated = false;
     bool hasTyped = false;

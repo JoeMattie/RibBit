@@ -5,7 +5,7 @@
 namespace iconsequence::mixer {
 
 // "The Wizard": an 8-slider pinball pedal for Distortion, with front apron arcade keys and flashing Shoot-mode bumpers.
-inline constexpr int wizardDistortionWidth = 672;
+inline constexpr int wizardDistortionWidth = 615;
 inline const juce::Rectangle<int> wizardBumpersArea{44, 5, 92, 82};
 std::shared_ptr<const PedalDesign> wizardDistortion();
 

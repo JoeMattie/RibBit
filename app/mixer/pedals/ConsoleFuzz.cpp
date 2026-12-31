@@ -68,21 +68,21 @@ void drawSurf(juce::Graphics& g, const PedalPicture& lit, juce::Point<float> cor
     lit.draw(g, {});
 }
 
-// Six horizontal sliders sit in two columns of three rows inside the glossy oval: Drive, Fuzz, Octave on the left,
-// then Tone, Starve, Volume on the right. Each field spans its name, slot and value.
+// Drive, Fuzz and Octave on the left, Tone and Starve on the right.
 std::vector<PedalDesign::Slider> rowsOfConsole()
 {
     struct Column {
         int fieldX, fieldWidth, nameX, valueX, valueWidth;
         float lowestX, highestX;
+        size_t count;
     };
     struct Row {
         int fieldY, fieldHeight, nameY, nameHeight, valueY, valueHeight;
         float slotY;
     };
     constexpr std::array<Column, 2> columns{{
-        {.fieldX = 150, .fieldWidth = 174, .nameX = 150, .valueX = 279, .valueWidth = 45, .lowestX = 206.5f, .highestX = 265.5f},
-        {.fieldX = 326, .fieldWidth = 184, .nameX = 326, .valueX = 455, .valueWidth = 54, .lowestX = 382.5f, .highestX = 441.5f},
+        {.fieldX = 150, .fieldWidth = 174, .nameX = 150, .valueX = 279, .valueWidth = 45, .lowestX = 206.5f, .highestX = 265.5f, .count = 3},
+        {.fieldX = 326, .fieldWidth = 184, .nameX = 326, .valueX = 455, .valueWidth = 54, .lowestX = 382.5f, .highestX = 441.5f, .count = 2},
     }};
     constexpr std::array<Row, 3> rows{{
         {.fieldY = 23, .fieldHeight = 22, .nameY = 27, .nameHeight = 14, .valueY = 25, .valueHeight = 18, .slotY = 34.0f},
@@ -94,7 +94,7 @@ std::vector<PedalDesign::Slider> rowsOfConsole()
     std::vector<PedalDesign::Slider> sliders;
     sliders.reserve(columns.size() * rows.size());
     for (const auto& column : columns)
-        for (const auto& row : rows)
+        for (const auto& row : std::span{rows}.first(column.count))
             sliders.push_back({.field = {column.fieldX, row.fieldY, column.fieldWidth, row.fieldHeight},
                                .lowest = {column.lowestX, row.slotY},
                                .highest = {column.highestX, row.slotY},
@@ -146,6 +146,10 @@ std::shared_ptr<const PedalDesign> consoleFuzz()
     };
     design.paintName = [name = PedalPicture{{fuzzname_png, fuzzname_pngSize}}](juce::Graphics& g) {
         name.draw(g, {272.75f, 99.0f});
+        // Cover the old Volume groove with the texture between the two columns.
+        const juce::Graphics::ScopedSaveState save{g};
+        if (g.reduceClipRegion(369, 71, 86, 16))
+            consoleFuzz()->body.draw(g, {90, 0});
     };
 
     const auto kept = std::make_shared<const PedalDesign>(std::move(design));

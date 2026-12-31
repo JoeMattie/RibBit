@@ -18,6 +18,8 @@ struct MixerRig : Rig {
     {
         panel->setSize(1248, 165); // What a large panel gives its content.
         board().setSize(1248, 381);
+        panel->rowOverControls().setSize(1100, 44);
+        panel->rowOverControls().setVisible(true);
         panel->showsLessMovement = [] { return false; }; // Whatever this computer is set to.
     }
 
@@ -70,7 +72,9 @@ struct MixerRig : Rig {
     }
     mixer::SliderBox& setting(int place, const juce::String& name, const juce::String& kind = "Delay")
     {
-        return find<mixer::SliderBox>(*panel, "FX " + juce::String(place) + " " + kind + " " + name);
+        const bool output = name == "Volume" && kind != "Delay" && kind != "Reverb";
+        auto& parent = output ? panel->rowOverControls() : *panel;
+        return find<mixer::SliderBox>(parent, "FX " + juce::String(place) + " " + kind + " " + name);
     }
 
     // Such as "FX 1 on" and "FX 2 Filter Low".

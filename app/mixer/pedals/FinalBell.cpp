@@ -106,7 +106,7 @@ std::shared_ptr<const PedalDesign> finalBell()
         .hasBoldLitButtons = true,
         .place = {22, 127, 34, 15},
         .kind = {56, 127, 84, 15},
-        .remove = {518, 54, 24, 24},
+        .remove = {458, 54, 24, 24},
         .onField = {26, 83, 84, 44},
         .onWord = {87, 98, 22, 16},
         .switchTarget = juce::Rectangle<int>{28, 91, 70, 36},
@@ -127,14 +127,16 @@ std::shared_ptr<const PedalDesign> finalBell()
         .paintScreen = paintFight,
         .paintName = [](juce::Graphics&) {}, // The marquee is part of the body.
     };
-    for (int x = 201; x <= 501; x += 60) {
+    for (int x = 201; x <= 441; x += 60) {
         const float middle = static_cast<float>(x);
-        design.sliders.push_back({.field = {x - 30, 0, 60, 108},
+        design.sliders.push_back({.field = {x - 30, 0, std::min(60, design.remove.getX() - x + 30), 108},
                                   .lowest = {middle, 86.69f},
                                   .highest = {middle, 47.68f},
                                   .name = {x - 28, 101, 56, 13},
                                   .value = {x - 28, 113, 56, 14}});
     }
+    design.body.omitColumn(414, 60, 32, 397);
+    design.shadow->omitColumn(457, 60);
     const auto kept = std::make_shared<const PedalDesign>(std::move(design));
     inUse = kept;
     return kept;

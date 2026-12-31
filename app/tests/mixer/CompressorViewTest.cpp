@@ -370,11 +370,13 @@ TEST_CASE("Mix and Sidechain stand beside the sound, change the song like the pe
         const Compressor before{.mix = CompressorMix{40}, .sidechain = CompressorSidechain{3}};
         rig.set(4, before);
         auto& box = test::find<mixer::SliderBox>(*rig.picture(), name);
-        auto& onPedal = rig.setting(4, name, "Compressor");
+        auto& row = dynamic_cast<mixer::EffectBar&>(rig.panel->rowOverControls()).mixBox();
+        const bool isMix = juce::String{name} == "Mix";
+        const auto onShelf = [&] { return isMix ? row.mix() : rig.setting(4, name, "Compressor").amount(); };
         CHECK(rig.picture()->getLocalBounds().contains(box.getBounds()));
         CHECK_FALSE(box.getBounds().intersects(rig.picture()->plot()));
         CHECK_FALSE(box.getBounds().intersects(rig.picture()->bar()));
-        CHECK(box.amount() == onPedal.amount());
+        CHECK(box.amount() == onShelf());
 
         FaderMouse{box}.drag(-300);
         rig.deliverChanges();
@@ -384,14 +386,17 @@ TEST_CASE("Mix and Sidechain stand beside the sound, change the song like the pe
         else
             expected.sidechain = CompressorSidechain{16};
         CHECK(compressor() == expected);
-        CHECK(onPedal.amount() == box.amount());
+        CHECK(onShelf() == box.amount());
         rig.app.workspace.undo();
         rig.deliverChanges();
         CHECK(compressor() == before);
 
-        FaderMouse{onPedal}.turnWheel(-1);
+        if (isMix)
+            row.numberBox().setText("39", juce::sendNotificationSync);
+        else
+            FaderMouse{rig.setting(4, name, "Compressor")}.turnWheel(-1);
         rig.deliverChanges();
-        CHECK(box.amount() == onPedal.amount());
+        CHECK(box.amount() == onShelf());
         CHECK(compressor() != before);
     }
 }

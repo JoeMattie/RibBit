@@ -73,7 +73,7 @@ std::shared_ptr<const PedalDesign> bubbler()
         .hasBoldLitButtons = true,
         .place = {84, 120, 30, 17},
         .kind = {114, 120, 70, 17},
-        .remove = {534, 31, 24, 24},
+        .remove = {474, 31, 24, 24},
         .onField = {184, 105, 58, 27},
         .onWord = {190, 111, 46, 15},
         .switchTarget = juce::Rectangle<int>{188, 109, 50, 20},
@@ -87,16 +87,18 @@ std::shared_ptr<const PedalDesign> bubbler()
         },
         .screen = {10, 2, 157, 116},
         .paintScreen = turntable,
-        .paintName = [name](juce::Graphics& g) { name.draw(g, {377.38f, 111.88f}); },
+        .paintName = [name](juce::Graphics& g) { name.draw(g, {327.38f, 111.88f}); },
     };
-    for (int x = 214; x <= 514; x += 60) {
+    for (int x = 214; x <= 454; x += 60) {
         const float middle = static_cast<float>(x);
-        design.sliders.push_back({.field = {x - 30, 0, 60, 108},
+        design.sliders.push_back({.field = {x - 30, 0, std::min(60, design.remove.getX() - x + 30), 108},
                                   .lowest = {middle, 67.19f},
                                   .highest = {middle, 19.7f},
                                   .name = {x - 28, 76, 56, 13},
                                   .value = {x - 28, 88, 56, 14}});
     }
+    design.body.omitColumn(414, 60);
+    design.shadow->omitColumn(414, 60);
     const auto kept = std::make_shared<const PedalDesign>(std::move(design));
     inUse = kept;
     return kept;

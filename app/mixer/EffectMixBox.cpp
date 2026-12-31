@@ -100,7 +100,8 @@ void EffectMixBox::show(const Song& song, int place)
 {
     const auto& effect = effectIn(song, place);
     const auto value = rowMixOf(effect);
-    const bool switchedTarget = shownSong != song.identity.value || shownPlace != place;
+    const bool switchedTarget = shownSong != song.identity.value || shownPlace != place || shownKind != effect.index();
+    shownKind = effect.index();
     shownSong = song.identity.value;
     shownPlace = place;
     if (switchedTarget)
@@ -112,12 +113,11 @@ void EffectMixBox::show(const Song& song, int place)
     }
     showNumber();
     const auto* kind = kindOf(effect);
-    const juce::String detail = (std::holds_alternative<Compressor>(effect) || std::holds_alternative<Chorus>(effect))
-                                    ? "Dry/wet blend, linked to the pedal's Mix slider. Drag up or down to change, or "
-                                      "click to type a number from 0 to 100."
-                                    : "Dry/wet blend, from 0 to 100%. Drag up or down to change, or click to type a "
-                                      "number from 0 to 100.";
-    tooltipText = tooltipAt(place, kind, detail);
+    if (kind != nullptr)
+        slider.setDoubleClickReturnValue(true, rowMixOf(kind->usual).value_or(EffectMix::highest));
+    const juce::String detail = kind != nullptr && kind->mix ? kind->mix->explanation : "Dry/wet blend";
+    tooltipText = tooltipAt(place, kind,
+                            detail + ". Drag up or down to change, or click to type a number from 0 to 100.");
     describe();
     repaint();
 }

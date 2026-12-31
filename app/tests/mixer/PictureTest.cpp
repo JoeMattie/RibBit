@@ -1910,7 +1910,7 @@ TEST_CASE("Final Bell II on and off with both keys lit at both mixer sizes")
         for (const auto size : {juce::Point{1280, 800}, juce::Point{960, 600}}) {
             page.setSize(size.x, size.y);
             test::deliverMessages();
-            CHECK(test::find<mixer::EffectCard>(page, "FX 1").getWidth() == 569);
+            CHECK(test::find<mixer::EffectCard>(page, "FX 1").getWidth() == 509);
             keepToLookAt(page, juce::String(on ? "ring-on-" : "ring-off-") + juce::String(size.x) + "x" +
                                    juce::String(size.y));
         }
@@ -1936,7 +1936,7 @@ TEST_CASE("4xAA on and off at both mixer sizes")
         for (const auto size : {juce::Point{1280, 800}, juce::Point{960, 600}}) {
             page.setSize(size.x, size.y);
             test::deliverMessages();
-            CHECK(test::find<mixer::EffectCard>(page, "FX 1").getWidth() == 560);
+            CHECK(test::find<mixer::EffectCard>(page, "FX 1").getWidth() == 500);
             keepToLookAt(page, juce::String(on ? "speaker-on-" : "speaker-off-") + juce::String(size.x) + "x" +
                                    juce::String(size.y));
         }
@@ -1998,7 +1998,7 @@ TEST_CASE("Astro-Matic on and off with both keys lit at both mixer sizes")
         for (const auto size : {juce::Point{1280, 800}, juce::Point{960, 600}}) {
             page.setSize(size.x, size.y);
             test::deliverMessages();
-            CHECK(test::find<mixer::EffectCard>(page, "FX 1").getWidth() == 614);
+            CHECK(test::find<mixer::EffectCard>(page, "FX 1").getWidth() == 554);
             keepToLookAt(page, juce::String(on ? "flanger-on-" : "flanger-off-") + juce::String(size.x) + "x" +
                                    juce::String(size.y));
         }
@@ -2024,7 +2024,7 @@ TEST_CASE("The Bubbler on and off at both mixer sizes")
         for (const auto size : {juce::Point{1280, 800}, juce::Point{960, 600}}) {
             page.setSize(size.x, size.y);
             test::deliverMessages();
-            CHECK(test::find<mixer::EffectCard>(page, "FX 1").getWidth() == 588);
+            CHECK(test::find<mixer::EffectCard>(page, "FX 1").getWidth() == 528);
             keepToLookAt(page, juce::String(on ? "vinyl-on-" : "vinyl-off-") + juce::String(size.x) + "x" +
                                    juce::String(size.y));
         }

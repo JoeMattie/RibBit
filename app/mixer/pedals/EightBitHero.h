@@ -5,7 +5,7 @@
 namespace iconsequence::mixer {
 
 // "8-Bit Hero": a gray console with red stripes. The picture on its small screen is crushed as the sound is.
-inline constexpr int eightBitHeroWidth = 542;
+inline constexpr int eightBitHeroWidth = 482;
 std::shared_ptr<const PedalDesign> eightBitHero();
 
 // Rate makes the squares of the picture larger, and Bits takes colours away.

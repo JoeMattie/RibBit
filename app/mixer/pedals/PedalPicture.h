@@ -22,11 +22,18 @@ public:
     // A JPEG takes far less room, but knows no edges that can be seen through. The mask has them.
     PedalPicture(File jpeg, File mask);
 
+    // The slot is painted into the body. Below the sliders the join can fall between different controls.
+    void omitColumn(int x, int width, int below = 0, int lowerX = 0);
+
     void draw(juce::Graphics&, juce::Point<float> where, float opacity = 1) const;
 
 private:
     const juce::Image& sizeFor(float pixelsForUnit) const;
 
+    struct Cut {
+        int x, width, below, lowerX;
+    };
+    std::optional<Cut> cut;
     File colours, mask{};
     juce::Point<float> point;
     mutable std::vector<juce::Image> sizes; // Each half as large as the one before.

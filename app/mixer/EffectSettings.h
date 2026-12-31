@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/model/EffectControls.h"
+#include "core/model/Racks.h"
 #include "core/model/Song.h"
 #include "pedals/PedalDesign.h"
 
@@ -33,6 +34,11 @@ struct EffectSetting {
     // For a setting that does not go back to the amount with which the effect comes into the rack.
     std::optional<int> afterDoubleClick = {};
 };
+
+inline bool showsRowMix(const Effect& effect, int place)
+{
+    return hasRowMix(effect) && (rackOf(place) != Rack::tracks || stripMixOf(effect) == nullptr);
+}
 
 // A button of an effect. It switches something on and off, or it is one of several of which only one is lit.
 struct EffectButton {
@@ -70,6 +76,8 @@ struct EffectKind {
     int width = boxWidth;            // On the shelf.
     const char* shortName = nullptr; // For the head of its box and beside the sends, if the name is too long for these.
     std::vector<EffectSetting> lists = {}; // Shown on screens with arrows or a dropdown list, instead of sliders.
+    std::optional<EffectSetting> outputVolume = {};
+    std::optional<EffectSetting> mix = {}; // An effect's own blend, edited in the preset row.
     // Null as long as it is only a box with rows.
     std::shared_ptr<const PedalDesign> (*pedal)() = [] { return std::shared_ptr<const PedalDesign>{}; };
 };

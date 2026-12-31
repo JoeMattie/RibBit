@@ -54,10 +54,25 @@ PedalPicture::PedalPicture(File png, juce::Point<float> pointToUse) : colours(pn
 
 PedalPicture::PedalPicture(File jpeg, File maskToUse) : colours(jpeg), mask(maskToUse) {}
 
+void PedalPicture::omitColumn(int x, int width, int below, int lowerX)
+{
+    cut = Cut{x * pixelsPerUnit, width * pixelsPerUnit, below * pixelsPerUnit, lowerX * pixelsPerUnit};
+}
+
 const juce::Image& PedalPicture::sizeFor(float pixelsForUnit) const
 {
     if (sizes.empty()) {
         sizes.push_back(mask.data == nullptr ? read(colours) : cutOut(read(colours), read(mask)));
+        if (cut) {
+            auto& body = sizes.front();
+            const int width = body.getWidth() - cut->width;
+            const int split = cut->below == 0 ? body.getHeight() : cut->below;
+            body.moveImageSection(cut->x, 0, cut->x + cut->width, 0, width - cut->x, split);
+            if (split < body.getHeight())
+                body.moveImageSection(cut->lowerX, split, cut->lowerX + cut->width, split,
+                                      width - cut->lowerX, body.getHeight() - split);
+            body = body.getClippedImage({0, 0, width, body.getHeight()});
+        }
         while (sizes.size() < sizesToKeep)
             sizes.push_back(halfOf(sizes.back()));
         for (auto& image : sizes)

@@ -45,7 +45,10 @@ struct MixPage : BarPage {
             return;
         page.setSize(width, height);
         settle();
-        const auto image = page.createComponentSnapshot(page.getLocalBounds(), true, 1.0f);
+        shelf().slideTo(0);
+        const auto area = name.startsWith("level-") ? page.getLocalBounds().withTrimmedTop(height - 240)
+                                                    : page.getLocalBounds();
+        const auto image = page.createComponentSnapshot(area, true, 1.0f);
         const auto file = juce::File{folder}.getChildFile(name + ".png");
         file.deleteFile();
         juce::FileOutputStream stream{file};
@@ -69,7 +72,7 @@ TEST_CASE("strips and Master show active Mix for mixable effects and Shark Bite,
     rig.putEffect(3, Compressor{});
     rig.clickAt(rig.card(3), besideControls);
     CHECK(rig.goalBox().isVisible());
-    CHECK_FALSE(rig.mixBox().isVisible());
+    CHECK(rig.mixBox().isVisible());
 
     // On 4-track strips and Master, all 10 mixable effects and Shark Bite show active Mix box at 100%.
     const std::array<Effect, 11> activeEffects{TrackFilter{}, Eq{}, Compressor{}, TubeDrive{}, Pumper{}, Gate{},
@@ -245,30 +248,25 @@ TEST_CASE("a drag on the upper Mix label that is forgotten still releases the sl
     CHECK_FALSE(rig.isPanelOpen());
 }
 
-TEST_CASE("Shark Bite row Mix and pedal Mix slider stay two-way synced, including automation note highlighting")
+TEST_CASE("Shark Bite row Mix edits the song and highlights automation notes")
 {
     MixPage rig;
     const int place = firstPlaceOf(Rack::master);
     rig.showPlace(place, Compressor{});
     auto& rowMix = rig.mixBox();
-    auto& pedalMix = rig.slider("Master 1 Compressor Mix");
     const auto compMix = [&] { return std::get<Compressor>(effectAt(rig.app.editor.song(), place)).mix.value(); };
 
-    // Row box -> pedal slider.
     rowMix.numberBox().setText("35", juce::sendNotificationSync);
     rig.settle();
     CHECK(compMix() == 35);
     CHECK(rowMix.mix() == 35);
-    CHECK(pedalMix.amount() == 35);
 
-    // Pedal slider -> row box.
-    pedalMix.setValue(72, juce::sendNotificationSync);
+    rowMix.numberBox().setText("72", juce::sendNotificationSync);
     rig.settle();
     CHECK(compMix() == 72);
     CHECK(rowMix.mix() == 72);
     CHECK(rowMix.numberBox().getText() == "72%");
 
-    // Armed automation note highlights BOTH purple and right-click on row Mix takes it out of the note.
     rig.workspace.showSide(PatternSide::automation);
     rig.workspace.putAutomationNote({0, 0});
     rig.workspace.setArmed(true);
@@ -278,14 +276,12 @@ TEST_CASE("Shark Bite row Mix and pedal Mix slider stay two-way synced, includin
     const auto name = ControlName::from("master.effect.1.compressor.mix").value();
     CHECK(rig.workspace.valueInNote(name) == ControlValue{50.0});
     CHECK(rowMix.isInNote());
-    CHECK(pedalMix.isInNote());
     CHECK(compMix() == 72); // Song's base setting stays untouched while armed.
 
     CHECK(rowMix.onRightClick());
     rig.settle();
     CHECK_FALSE(rig.workspace.valueInNote(name).has_value());
     CHECK_FALSE(rowMix.isInNote());
-    CHECK_FALSE(pedalMix.isInNote());
 }
 
 TEST_CASE("row Mix works with automation notes and A/B two-song swap and copy")
@@ -424,6 +420,14 @@ TEST_CASE("render Mixer screenshots with row Mix box on strips and Master at 128
         rig.savePicture(skinPrefix + "-master-shark-1280x800", 1280, 800);
         rig.savePicture(skinPrefix + "-master-shark-960x600", 960, 600);
 
+        if (skinPrefix == "dark") {
+            for (const auto& effect : std::array<Effect, 9>{Amp{}, Fuzz{}, Crusher{}, Distortion{}, TinySpeaker{},
+                                                            Chorus{}, RingMod{}, Flanger{}, Vinyl{}}) {
+                rig.showPlace(firstPlaceOf(Rack::master), effect);
+                rig.savePicture("level-" + juce::String{mixer::kindOf(effect)->name}, 1280, 800);
+            }
+        }
+
         // 3. Master Chick (Maximizer) excluded — greyed Insert.
         rig.showPlace(firstPlaceOf(Rack::master) + 1, effectAt(rig.app.editor.song(), firstPlaceOf(Rack::master) + 1));
         rig.savePicture(skinPrefix + "-master-chick-1280x800", 1280, 800);
@@ -435,7 +439,7 @@ TEST_CASE("render Mixer screenshots with row Mix box on strips and Master at 128
     capture("daylight", daylightSkin->skin);
 }
 
-TEST_CASE("Final Bell II links strip and Master Mix in both directions and keeps a copied song independent")
+TEST_CASE("Final Bell II edits strip and Master Mix and keeps a copied song independent")
 {
     REQUIRE(mixer::kindOf(RingMod{}) != nullptr);
     for (const int place : {firstPlaceOf(Rack::group1), firstPlaceOf(Rack::master)}) {
@@ -444,14 +448,13 @@ TEST_CASE("Final Bell II links strip and Master Mix in both directions and keeps
         CHECK(rig.mixBox().mix() == 50);
         rig.mixBox().numberBox().setText("35", juce::sendNotificationSync);
         rig.settle();
-        const auto sliderName = mixer::nameOfPlace(place) + " Ring mod Mix";
-        CHECK(rig.slider(sliderName).amount() == 35);
+        CHECK(rowMixOf(effectAt(rig.app.editor.song(), place)) == 35);
         SongAside other;
         REQUIRE(rig.workspace.openAside(other, rig.app.editor.song()).ok());
         rig.workspace.swapSong(other);
         rig.settle();
         rig.showPlace(place, effectAt(rig.app.editor.song(), place));
-        rig.slider(sliderName).setValue(72, juce::sendNotificationSync);
+        rig.mixBox().numberBox().setText("72", juce::sendNotificationSync);
         rig.settle();
         CHECK(rig.mixBox().mix() == 72);
         rig.workspace.swapSong(other);
@@ -522,13 +525,12 @@ TEST_CASE("Couch Co-Op shares Mix with the strip and Master, including automatio
     }
     rig.showPlace(place, Chorus{});
     auto& row = rig.mixBox();
-    auto& pedal = rig.slider(mixer::nameOfPlace(place) + " Chorus Mix");
     const auto now = [&] { return std::get<Chorus>(effectAt(rig.app.editor.song(), place)); };
     CHECK(row.mix() == 50);
     row.numberBox().setText("37", juce::sendNotificationSync);
     rig.settle();
-    CHECK(pedal.amount() == 37);
-    pedal.setValue(100, juce::sendNotificationSync);
+    CHECK(now().mix == ChorusMix{37});
+    row.numberBox().setText("100", juce::sendNotificationSync);
     rig.settle();
     CHECK(row.mix() == 100);
     CHECK(now().mix == ChorusMix{100});
@@ -540,7 +542,6 @@ TEST_CASE("Couch Co-Op shares Mix with the strip and Master, including automatio
     rig.settle();
     CHECK(rig.workspace.valueInNote(ControlName::from(prefix + "mix").value()) == ControlValue{42.0});
     CHECK(row.isInNote());
-    CHECK(pedal.isInNote());
     CHECK(now().mix == ChorusMix{100});
     SongAside other;
     REQUIRE(rig.workspace.openAside(other, rig.app.editor.song()).ok());
@@ -571,7 +572,7 @@ TEST_CASE("pictures of Couch Co-Op with Sync and Warm lit")
     rig.savePicture("chorus-off-960x600", 960, 600);
 }
 
-TEST_CASE("Astro-Matic links strip and Master Mix in both directions and keeps a copied song independent")
+TEST_CASE("Astro-Matic edits strip and Master Mix and keeps a copied song independent")
 {
     REQUIRE(mixer::kindOf(Flanger{}) != nullptr);
     for (const int place : {firstPlaceOf(Rack::group1), firstPlaceOf(Rack::master)}) {
@@ -580,14 +581,13 @@ TEST_CASE("Astro-Matic links strip and Master Mix in both directions and keeps a
         CHECK(rig.mixBox().mix() == 50);
         rig.mixBox().numberBox().setText("35", juce::sendNotificationSync);
         rig.settle();
-        const auto sliderName = mixer::nameOfPlace(place) + " Flanger Mix";
-        CHECK(rig.slider(sliderName).amount() == 35);
+        CHECK(rowMixOf(effectAt(rig.app.editor.song(), place)) == 35);
         SongAside other;
         REQUIRE(rig.workspace.openAside(other, rig.app.editor.song()).ok());
         rig.workspace.swapSong(other);
         rig.settle();
         rig.showPlace(place, effectAt(rig.app.editor.song(), place));
-        rig.slider(sliderName).setValue(72, juce::sendNotificationSync);
+        rig.mixBox().numberBox().setText("72", juce::sendNotificationSync);
         rig.settle();
         CHECK(rig.mixBox().mix() == 72);
         rig.workspace.swapSong(other);
@@ -596,7 +596,7 @@ TEST_CASE("Astro-Matic links strip and Master Mix in both directions and keeps a
     }
 }
 
-TEST_CASE("The Bubbler links strip and Master Mix in both directions and keeps a copied song independent")
+TEST_CASE("The Bubbler edits strip and Master Mix and keeps a copied song independent")
 {
     REQUIRE(mixer::kindOf(Vinyl{}) != nullptr);
     for (const int place : {firstPlaceOf(Rack::group1), firstPlaceOf(Rack::master)}) {
@@ -605,18 +605,64 @@ TEST_CASE("The Bubbler links strip and Master Mix in both directions and keeps a
         CHECK(rig.mixBox().mix() == 100);
         rig.mixBox().numberBox().setText("35", juce::sendNotificationSync);
         rig.settle();
-        const auto sliderName = mixer::nameOfPlace(place) + " Vinyl Mix";
-        CHECK(rig.slider(sliderName).amount() == 35);
+        CHECK(rowMixOf(effectAt(rig.app.editor.song(), place)) == 35);
         SongAside other;
         REQUIRE(rig.workspace.openAside(other, rig.app.editor.song()).ok());
         rig.workspace.swapSong(other);
         rig.settle();
         rig.showPlace(place, effectAt(rig.app.editor.song(), place));
-        rig.slider(sliderName).setValue(72, juce::sendNotificationSync);
+        rig.mixBox().numberBox().setText("72", juce::sendNotificationSync);
         rig.settle();
         CHECK(rig.mixBox().mix() == 72);
         rig.workspace.swapSong(other);
         rig.settle();
         CHECK(effectAt(rig.app.editor.song(), place) == Effect{Vinyl{.mix = VinylMix{35}, .stop = true}});
+    }
+}
+
+TEST_CASE("FX Shelf restores Mix and output Volume when stepping between two Hot Rods")
+{
+    MixPage rig;
+    const int first = firstPlaceOf(Rack::master);
+    rig.putAt(first + 1, TubeDrive{.volume = TubeDriveVolume{8}, .mix = EffectMix{65}});
+    rig.showPlace(first, TubeDrive{.volume = TubeDriveVolume{-6}, .mix = EffectMix{25}});
+    auto& volume = rig.slider("Master 1 Tube drive Volume");
+    REQUIRE(rig.bar().isParentOf(&volume));
+    CHECK(volume.amount() == -6);
+    CHECK(rig.mixBox().mix() == 25);
+    volume.setValue(-5, juce::sendNotificationSync);
+    rig.settle();
+    rig.clickButton(next);
+    rig.settle();
+    CHECK_FALSE(volume.isShowing());
+    CHECK(rig.slider("Master 2 Tube drive Volume").amount() == 8);
+    CHECK(rig.mixBox().mix() == 65);
+    rig.mixBox().numberBox().setText("42", juce::sendNotificationSync);
+    rig.settle();
+    rig.clickButton(previous);
+    rig.settle();
+    CHECK(volume.isShowing());
+    CHECK(volume.amount() == -5);
+    CHECK(rig.mixBox().mix() == 25);
+    CHECK(std::get<TubeDrive>(effectAt(rig.app.editor.song(), first + 1)).mix == EffectMix{42});
+}
+
+TEST_CASE("FX Shelf keeps Routing and a single Mix for each linked effect in SENDS")
+{
+    MixPage rig;
+    for (const auto& effect : std::array<Effect, 5>{Compressor{}, Chorus{}, Flanger{}, RingMod{}, Vinyl{}}) {
+        const auto& kind = *mixer::kindOf(effect);
+        CAPTURE(std::string{kind.name});
+        rig.putEffect(1, effect);
+        rig.clickButton("Show FX 1 " + mixer::bothNamesOf(kind));
+        rig.settle();
+        CHECK(rig.goalBox().isShowing());
+        CHECK(rig.mixBox().isShowing());
+        CHECK_FALSE(std::ranges::any_of(rig.card(1).allSliders(), [](auto* slider) {
+            return slider->isShowing() && slider->getTitle().endsWith(" Mix");
+        }));
+        rig.mixBox().numberBox().setText("31", juce::sendNotificationSync);
+        rig.settle();
+        CHECK(rowMixOf(effectAt(rig.app.editor.song(), 0)) == 31);
     }
 }

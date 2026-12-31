@@ -89,7 +89,7 @@ std::shared_ptr<const PedalDesign> couchCoOp()
         .hasBoldLitButtons = true,
         .place = {26, 111, 34, 17},
         .kind = {60, 111, 106, 17},
-        .remove = {520, 31, 24, 24},
+        .remove = {460, 31, 24, 24},
         .onField = {42, 68, 84, 36},
         .onWord = {104, 76, 22, 16},
         .onWordAt = juce::Justification::centred,
@@ -110,7 +110,7 @@ std::shared_ptr<const PedalDesign> couchCoOp()
             },
         .screen = display,
         .paintScreen = paintWaves,
-        .paintName = [name](juce::Graphics& g) { name.draw(g, {353.88f, 109.5f}); },
+        .paintName = [name](juce::Graphics& g) { name.draw(g, {310.88f, 109.5f}); },
     };
     const auto addSlider = [&](int x, PedalPicture::File cap, float centre) {
         const float middle = static_cast<float>(x);
@@ -127,7 +127,8 @@ std::shared_ptr<const PedalDesign> couchCoOp()
     addSlider(318, {choruscap3_png, choruscap3_pngSize}, 17.96f);
     addSlider(378, {choruscap4_png, choruscap4_pngSize}, 17.89f);
     addSlider(438, {choruscap5_png, choruscap5_pngSize}, 18.08f);
-    addSlider(498, {choruscap6_png, choruscap6_pngSize}, 17.89f);
+    design.body.omitColumn(401, 60);
+    design.shadow->omitColumn(401, 60);
     const auto kept = std::make_shared<const PedalDesign>(std::move(design));
     inUse = kept;
     return kept;

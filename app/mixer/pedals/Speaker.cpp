@@ -62,7 +62,7 @@ std::shared_ptr<const PedalDesign> tinySpeaker()
         .letters = PedalLetters{juce::Colour{0xff18181c}, juce::Colours::transparentBlack},
         .place = {14, 120, 28, 17},
         .kind = {42, 120, 130, 17},
-        .remove = {522, 31, 24, 24},
+        .remove = {462, 31, 24, 24},
         .onField = {22, 67, 85, 53},
         .onWord = {85, 82, 22, 16},
         .switchTarget = juce::Rectangle<int>{24, 75, 70, 36},
@@ -73,15 +73,17 @@ std::shared_ptr<const PedalDesign> tinySpeaker()
         .paintScreen = paintSpeaker,
         .paintName = [name](juce::Graphics& g) { name.draw(g, {232.25f, 103.6f}); },
     };
-    for (int x = 202; x <= 502; x += 60) {
+    for (int x = 202; x <= 442; x += 60) {
         const float middle = static_cast<float>(x);
-        design.sliders.push_back({.field = {x - 30, 0, 60, 108},
+        design.sliders.push_back({.field = {x - 30, 0, std::min(60, design.remove.getX() - x + 30), 108},
                                   .lowest = {middle, 73.02f},
                                   .highest = {middle, 25.52f},
                                   .name = {x - 28, 79, 56, 13},
                                   .value = {x - 28, 90, 56, 14},
                                   .fitValue = x == 202});
     }
+    design.body.omitColumn(410, 60);
+    design.shadow->omitColumn(410, 60);
     const auto kept = std::make_shared<const PedalDesign>(std::move(design));
     inUse = kept;
     return kept;
