@@ -153,7 +153,7 @@ TEST_CASE("what the pointer or a key of the grid enters in a row without a patte
                 }
 }
 
-TEST_CASE("a stop that is carried out of a note lands in a row without a pattern and makes one")
+TEST_CASE("a middle-dragged note lands in a row without a pattern and makes one")
 {
     test::TestGrid t;
     REQUIRE(t.context.workspace.openSong(songOf({.id = patternWithNumber(0)})).ok());
@@ -164,7 +164,7 @@ TEST_CASE("a stop that is carried out of a note lands in a row without a pattern
     t.finger.dragTo(t.centreOf(original) + juce::Point{5.0f, 2.0f});
     t.finger.dragTo(t.centreOf({9, 7}));
     t.finger.release();
-    CHECK(t.slots().at({9, 7}) == Slot{Stop{}});
+    CHECK(t.slots().at({9, 7}) == Slot{Note{}});
     CHECK(t.context.workspace.shownColumn().at(2) == patternWithNumber(1));
     t.context.workspace.undo();
     CHECK(*t.context.editor.snapshot() == *before);

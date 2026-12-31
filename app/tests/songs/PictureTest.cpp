@@ -267,24 +267,28 @@ TEST_CASE("the strip stays quick with 500 columns while playing")
         CHECK(best < oneScreenRefresh);
 }
 
-TEST_CASE("mouse right clicks repeat a pattern and copy a note at both window sizes")
+TEST_CASE("mouse clicks clone or repeat a pattern and copy a note at both window sizes")
 {
-    for (const auto width : {960, 1280}) {
-        SongRig rig(shortSong);
-        PageView page{rig.model};
-        page.setSize(width, width * 5 / 8);
-        test::HiddenWindow window{page};
-        auto& strip = test::find<songs::SongStrip>(page, "Song");
-        window.clickAt(strip, test::pointInStrip({0, 0}), 1000);
-        window.button = juce::ModifierKeys::rightButtonModifier;
-        window.clickAt(strip, test::pointInStrip({1, 1}), 2000);
-        REQUIRE(rig.app.editor.song().order[1].at(1) == rig.app.editor.song().order[0].at(0));
-        auto& grid = test::find<GridArea>(page, "Grid");
-        window.button = juce::ModifierKeys::leftButtonModifier;
-        window.clickAt(grid, grid.slotPlaces().slot({0, 0}).getCentre(), 3000);
-        window.button = juce::ModifierKeys::rightButtonModifier;
-        window.clickAt(grid, grid.slotPlaces().slot({3, 6}).getCentre(), 4000);
-        CHECK(rig.app.workspace.shownSlot({3, 6}) == rig.app.workspace.shownSlot({0, 0}));
-        keepToLookAt(page, "right-click-" + juce::String(width), 1.0f);
-    }
+    using Mods = juce::ModifierKeys;
+    for (const auto width : {960, 1280})
+        for (const bool clone : {false, true}) {
+            SongRig rig(shortSong);
+            PageView page{rig.model};
+            page.setSize(width, width * 5 / 8);
+            test::HiddenWindow window{page};
+            auto& strip = test::find<songs::SongStrip>(page, "Song");
+            window.clickAt(strip, test::pointInStrip({0, 0}), 1000);
+            window.button = clone ? Mods::middleButtonModifier : Mods::rightButtonModifier;
+            window.clickAt(strip, test::pointInStrip({1, 1}), 2000);
+            const auto& order = rig.app.editor.song().order;
+            REQUIRE(order[1].at(1));
+            CHECK((order[1].at(1) != order[0].at(0)) == clone);
+            auto& grid = test::find<GridArea>(page, "Grid");
+            window.button = Mods::leftButtonModifier;
+            window.clickAt(grid, grid.slotPlaces().slot({0, 0}).getCentre(), 3000);
+            window.button = clone ? (Mods::leftButtonModifier | Mods::ctrlModifier) : Mods::rightButtonModifier;
+            window.clickAt(grid, grid.slotPlaces().slot({3, 6}).getCentre(), 4000);
+            CHECK(rig.app.workspace.shownSlot({3, 6}) == rig.app.workspace.shownSlot({0, 0}));
+            keepToLookAt(page, (clone ? "clone-" : "right-click-") + juce::String(width), 1.0f);
+        }
 }

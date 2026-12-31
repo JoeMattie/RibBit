@@ -318,6 +318,49 @@ TEST_CASE("a right click on an empty slot puts a copy of the pattern with the fr
     });
 }
 
+TEST_CASE("middle and Ctrl-left clone patterns on release and edits stay with the clone")
+{
+    for (const int button : {middle, withCtrl})
+        for (const bool reverse : {false, true}) {
+            MouseRig rig(songWithRoomIn(3));
+            const OrderSlot target{0, reverse ? 3 : 1};
+            if (reverse)
+                rig.tap(target);
+            const auto before = rig.app.editor.snapshot();
+            const auto original = rig.patternAt(framed);
+            rig.pressHolding(button, reverse ? framed : target);
+            CHECK(rig.app.editor.snapshot() == before);
+            rig.mouse.release();
+            rig.deliverChanges();
+            REQUIRE(rig.app.editor.song().order[0].at(target.row));
+            CHECK(rig.patternAt(target).identity != original.identity);
+            CHECK(rig.patternAt(target).slots == original.slots);
+            rig.app.workspace.enterNote(Pitch{100});
+            rig.deliverChanges();
+            CHECK(rig.patternAt(target).slots != original.slots);
+            CHECK(rig.patternAt(framed).slots == original.slots);
+            rig.undo();
+            rig.undo();
+            CHECK(rig.app.editor.song() == *before);
+            CHECK(haveSameIdentities(rig.app.editor.song(), *before));
+        }
+}
+
+TEST_CASE("middle and Ctrl-left can turn a linked repeat into an independent pattern")
+{
+    for (const int button : {middle, withCtrl}) {
+        MouseRig rig(Columns{{0, 5}, {4, 5}, {8}});
+        const OrderSlot target{0, 1};
+        const auto before = rig.app.editor.snapshot();
+        rig.click(button, rig.middleOf(target));
+        REQUIRE(rig.app.editor.song().order[0].at(1));
+        CHECK(rig.patternAt(target).identity != rig.patternAt(framed).identity);
+        CHECK(rig.patternAt(target).slots == rig.patternAt(framed).slots);
+        rig.undo();
+        CHECK(rig.app.editor.song() == *before);
+    }
+}
+
 TEST_CASE("editing a right-click repeat changes its source and the next repeat")
 {
     MouseRig rig(songWithRoomIn(3));
@@ -2860,7 +2903,7 @@ TEST_CASE("a right drag behind the last column is not a right click")
     CHECK_FALSE(rig.app.editor.canRedo());
 }
 
-TEST_CASE("a Control drag in an empty slot is no right click, and a Control click there pastes only on a Mac")
+TEST_CASE("Ctrl-click clones into an empty slot and dragging within it places nothing")
 {
     const Columns columns{{0, 1}, {4, 5}, {8}};
     const OrderSlot empty{2, 2};
@@ -2882,13 +2925,8 @@ TEST_CASE("a Control drag in an empty slot is no right click, and a Control clic
         rig.mouse.release();
         rig.mouse.held = Mods{left};
         rig.deliverChanges();
-#if JUCE_MAC
         CHECK(rig.order() == "00/01 04/05 08/--/02");
         CHECK(rig.app.editor.canUndo());
-#else
-        CHECK(rig.order() == "00/01 04/05 08");
-        CHECK_FALSE(rig.app.editor.canUndo());
-#endif
     }
     {
         MouseRig rig(columns);
@@ -2936,7 +2974,7 @@ TEST_CASE("a right drag that begins to the left repeats even if it turns back")
     CHECK(rig.order() == "00/01 04/05 08");
 }
 
-TEST_CASE("the middle button does nothing without a drag, and nothing on an empty slot")
+TEST_CASE("middle-click skips the source and numbers, and middle-drag from empty does nothing")
 {
     MouseRig rig(Columns{{0, 1}, {4, 5}, {8}});
     const auto pressAndGo = [&](juce::Point<float> from, juce::Point<float> to) {
@@ -2953,7 +2991,7 @@ TEST_CASE("the middle button does nothing without a drag, and nothing on an empt
     };
     const auto pattern = rig.middleOf(OrderSlot{0, 1}), empty = rig.middleOf(OrderSlot{2, 2});
     const auto behind = rig.middleOf(OrderSlot{3, 0}), number = rig.middleOf(0);
-    for (const auto start : {pattern, empty, behind, number})
+    for (const auto start : {rig.middleOf(framed), number})
         for (const float shake : {0.0f, 3.0f})
             pressAndGo(start, start.translated(shake, 0));
     pressAndGo(empty, pattern);

@@ -431,7 +431,7 @@ TEST_CASE("Escape while a box is drawn brings the old selection back in green")
     }
 }
 
-TEST_CASE("a copy is red while moving notes and carrying a stop are not")
+TEST_CASE("a copy is red while moving notes is not")
 {
     struct Drag {
         std::string name;
@@ -439,14 +439,14 @@ TEST_CASE("a copy is red while moving notes and carrying a stop are not")
         SlotPosition to;
     };
     for (const auto& [name, held, to] : {Drag{"notes", Mods::leftButtonModifier, {5, 14}},
-                                         Drag{"a stop", Mods::middleButtonModifier, {3, 14}},
+                                         Drag{"middle copy", Mods::middleButtonModifier, {3, 14}},
                                          Drag{"horizontal copy", Mods::rightButtonModifier, {3, 14}},
                                          Drag{"vertical copy", Mods::rightButtonModifier, {1, 10}}}) {
         CAPTURE(name);
         DrawnGrid t{{name, held, note}};
         t.finger.press(t.at({boxStart}));
         t.finger.dragTo(t.at({to}));
-        CHECK((t.pixels().red > 0) == (held == Mods::rightButtonModifier));
+        CHECK((t.pixels().red > 0) == (held != Mods::leftButtonModifier));
         t.finger.release();
     }
 }

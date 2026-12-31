@@ -12,10 +12,10 @@ namespace {
 const Note note{.pitch = Pitch{60}, .velocity = Velocity{90}, .glide = true};
 constexpr SlotPosition origin{3, 6};
 
-struct GridWithNote : test::TestGrid {
-    GridWithNote()
+struct GridWithStop : test::TestGrid {
+    GridWithStop()
     {
-        put(origin, note);
+        put(origin, Stop{});
         tap(origin);
     }
     bool looksLike(const grid::GridPicture& picture) const
@@ -43,18 +43,18 @@ SlotGrid withStopAt(SlotGrid slots, SlotPosition slot)
 }
 } // namespace
 
-TEST_CASE("a drag with the middle button carries a stop out of a note, which lands on any slot and is one undo step")
+TEST_CASE("a drag with the middle button copies a stop, which lands on any slot and is one undo step")
 {
     for (const auto action : {DragAction::move, DragAction::copy}) // That button is about notes.
         for (const auto target :
              {SlotPosition{3, 7}, SlotPosition{3, 31}, SlotPosition{3, 0}, SlotPosition{7, 9}, SlotPosition{0, 6}}) {
-            GridWithNote t;
+            GridWithStop t;
             t.context.workspace.setDragAction(action);
             const auto before = t.slots();
             t.carryStopTo(target);
             CHECK(t.slots() == before); // The song waits for the release.
             t.finger.release();
-            CHECK(t.slots() == withStopAt(before, target)); // So the note is as it was.
+            CHECK(t.slots() == withStopAt(before, target)); // The source stays.
             CHECK(t.context.workspace.selection() == SlotRect::single(target));
             t.context.workspace.undo();
             CHECK(t.slots() == before);
@@ -63,7 +63,8 @@ TEST_CASE("a drag with the middle button carries a stop out of a note, which lan
 
 TEST_CASE("dropping a stop on a softer note leaves the loudness of the next note alone")
 {
-    GridWithNote t;
+    GridWithStop t;
+    t.context.workspace.setVelocity(Velocity{90});
     constexpr SlotPosition target{5, 12};
     t.put(target, Note{.pitch = Pitch{72}, .velocity = Velocity{20}});
     t.carryStopTo(target);
@@ -81,7 +82,7 @@ TEST_CASE("dropping a stop on a softer note leaves the loudness of the next note
 
 TEST_CASE("the slot under the pointer shows where the stop will land")
 {
-    GridWithNote t;
+    GridWithStop t;
     const auto before = t.grid.shownPicture();
     t.takeStop();
     CHECK(t.looksLike(before));
@@ -98,7 +99,7 @@ TEST_CASE("the slot under the pointer shows where the stop will land")
 
 TEST_CASE("a stop can be dropped where only the release says it is")
 {
-    GridWithNote t;
+    GridWithStop t;
     const auto before = t.slots();
     t.pressMiddle(origin);
     t.finger.releaseAt(t.centreOf({4, 9}));
@@ -107,7 +108,7 @@ TEST_CASE("a stop can be dropped where only the release says it is")
 
 TEST_CASE("up or down too, the middle button carries a stop, and the pen changes the pitch")
 {
-    GridWithNote t;
+    GridWithStop t;
     const auto before = t.slots();
     t.takeStop();
     t.finger.dragTo(t.centreOf(origin) - juce::Point{0.0f, 10.0f}); // Enough for a semitone, and still in the slot.
@@ -117,6 +118,7 @@ TEST_CASE("up or down too, the middle button carries a stop, and the pen changes
     CHECK(t.slots() == withStopAt(before, {1, origin.step}));
 
     t.context.workspace.undo();
+    t.put(origin, note);
     t.pressPen(origin);
     t.finger.dragTo(t.centreOf(origin) - juce::Point{2.0f, 17.0f});
     t.finger.dragTo(t.centreOf({origin.track, 12}) - juce::Point{0.0f, 17.0f});
@@ -129,7 +131,7 @@ TEST_CASE("a dropped stop replaces a note or a break, and on another stop it cha
 {
     constexpr SlotPosition target{5, 12};
     for (const auto& there : {Slot{Note{.pitch = Pitch{72}}}, Slot{PatternBreak{}}, Slot{Stop{}}}) {
-        GridWithNote t;
+        GridWithStop t;
         t.put(target, there);
         const auto before = t.slots();
         const auto song = t.context.editor.snapshot();
@@ -145,10 +147,10 @@ TEST_CASE("a dropped stop replaces a note or a break, and on another stop it cha
     }
 }
 
-TEST_CASE("Escape, and letting go outside the grid or on the slot of the note, change nothing")
+TEST_CASE("Escape, and letting go outside the grid or on the slot of the stop, change nothing")
 {
-    using End = std::function<void(GridWithNote&)>;
-    const auto letGoAt = [](auto findPoint) { return End{[=](GridWithNote& t) { t.finger.releaseAt(findPoint(t)); }}; };
+    using End = std::function<void(GridWithStop&)>;
+    const auto letGoAt = [](auto findPoint) { return End{[=](GridWithStop& t) { t.finger.releaseAt(findPoint(t)); }}; };
     const std::vector<End> ends{
         [](auto& t) {
             t.type(KeyPress{KeyPress::escapeKey});
@@ -161,7 +163,7 @@ TEST_CASE("Escape, and letting go outside the grid or on the slot of the note, c
         letGoAt([](auto&) { return juce::Point{100.0f, 9000.0f}; })};
     for (size_t i = 0; i < ends.size(); ++i) {
         CAPTURE(i);
-        GridWithNote t;
+        GridWithStop t;
         t.put({4, 9}, Note{});
         const auto before = t.grid.shownPicture();
         const auto song = t.context.editor.snapshot();
@@ -174,9 +176,9 @@ TEST_CASE("Escape, and letting go outside the grid or on the slot of the note, c
     }
 }
 
-TEST_CASE("pressing the note, pulling a stop out of it and dropping that are silent")
+TEST_CASE("pressing a stop, dragging it and dropping it are silent")
 {
-    GridWithNote t;
+    GridWithStop t;
     t.pressMiddle(origin);
     CHECK_FALSE(t.isSounding());
     t.finger.dragTo(t.centreOf(origin) + juce::Point{5.0f, 0.0f});
@@ -188,7 +190,7 @@ TEST_CASE("pressing the note, pulling a stop out of it and dropping that are sil
 
 TEST_CASE("while playing, a carried stop lands in the pattern where it was taken, even if the song has moved on since")
 {
-    GridWithNote t;
+    GridWithStop t;
     const auto first = t.context.workspace.shownPlace(), second = t.addColumn();
     const auto firstBefore = t.slotsAt(first), secondBefore = t.slotsAt(second);
     t.carryStopTo({3, 8});
@@ -202,7 +204,7 @@ TEST_CASE("while playing, a carried stop lands in the pattern where it was taken
 
 TEST_CASE("keys wait while a stop is carried")
 {
-    GridWithNote t;
+    GridWithStop t;
     const auto before = t.slots();
     t.carryStopTo({3, 8});
     t.type(KeyPress{KeyPress::deleteKey});

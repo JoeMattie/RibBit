@@ -616,7 +616,8 @@ TEST_CASE("tails follow every change of the notes at once, and nothing old stays
 TEST_CASE("a pitch, a stop, a block or a copy that is still on the pointer shows the tails that the release will leave")
 {
     WatchedGrid t{onOneTrack({{4, noteOf(held)}})};
-    t.pressMiddle({track, 4});
+    t.put({track, 20}, Stop{});
+    t.pressMiddle({track, 20});
     for (const auto step : {7, 15, 11}) {
         t.finger.dragTo(t.centreOf({track, step}));
         CHECK(t.checkRedraw());

@@ -60,13 +60,12 @@ public:
 
 private:
     // How a press begins, until it moves.
-    //   tap, secondPress, secondPressOnEmpty, middleClick, rightClick: becomes a drag, selectionBox or block, at
+    //   tap, secondPress, secondPressOnEmpty, cloneClick, rightClick: becomes a drag, selectionBox or block, at
     //   another slot.
     //   secondPress: on a note that was just clicked. It always copies.
     //   secondPressOnEmpty: on an empty slot that was just clicked. It places a stop unless it becomes a drag, and an
     //   automation note on the back.
-    //   middleClick: does nothing unless it becomes a drag. That is a carriedStop on a note or a stop, and copies a
-    //   break or an automation note.
+    //   cloneClick: middle or Ctrl-left copies notes on release. Ctrl can still change during a drag.
     //   A right mouse drag on the note grid copies one slot, including when it is empty.
     //   For the pen and automation, the first movement decides. To the left it becomes a selectionBox, and to the right an
     //   eraser. Up or down it becomes a pitch, also on a stop, which is a note from then on. A break is copied, and
@@ -76,7 +75,7 @@ private:
         tap,
         secondPress,
         secondPressOnEmpty,
-        middleClick,
+        cloneClick,
         rightClick,
         rightClickOnFilled,
         copySlot,

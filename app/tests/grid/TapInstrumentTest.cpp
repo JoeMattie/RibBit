@@ -138,7 +138,7 @@ TEST_CASE("only a tap switches the instrument")
              t.finger.dragTo(t.centreOf(bassNote).translated(0, -60));
              t.finger.release();
          }},
-        {"a stop that is carried out of a note",
+        {"a note cloned with the middle button",
          [](auto& t) {
              t.pressMiddle(bassNote);
              t.finger.dragTo(t.centreOf({bassNote.track, 7}));

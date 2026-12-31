@@ -188,7 +188,9 @@ void GridArea::mouseUp(const juce::MouseEvent& event)
         else if (std::holds_alternative<Empty>(workspace.shownSlot(done.from)))
             putStop(done.from);
         break;
-    case PressKind::middleClick:
+    case PressKind::cloneClick:
+        if (done.finger.isMouse() && workspace.side() == PatternSide::notes && places.slotAt(event.position) == done.from)
+            workspace.copyNotesAt(done.from);
         break;
     case PressKind::rightClickOnFilled:
         if (!done.firstDirection || places.slotAt(event.position) == done.from)
@@ -328,8 +330,9 @@ GridArea::PressKind GridArea::kindOfPress(const std::optional<Click>& lastClick,
     const auto& held = event.mods;
     const auto contents = workspace.shownContents(slot);
     const auto button = buttonOf(event);
-    if (button == PressButton::middle)
-        return PressKind::middleClick;
+    if (button == PressButton::middle || (button == PressButton::left && held.isCtrlDown() &&
+                                          event.source.isMouse() && workspace.side() == PatternSide::notes))
+        return PressKind::cloneClick;
     if (button == PressButton::right && !std::holds_alternative<Empty>(contents))
         return PressKind::rightClickOnFilled;
     if (held.isPopupMenu())
@@ -384,13 +387,17 @@ void GridArea::beginDrag()
 {
     const auto contents = workspace.shownContents(press->from);
     const auto isFilled = !std::holds_alternative<Empty>(contents);
-    const auto isMiddle = press->kind == PressKind::middleClick;
+    const auto isMiddle = press->button == PressButton::middle;
     press->actionWithoutKeys = press->kind == PressKind::secondPress ? DragAction::copy : workspace.dragAction();
     const auto drawsBox = !isFilled || press->held.isShiftDown() || press->drawsBoxToTheLeft();
-    const auto carriesStop =
-        isMiddle && (std::holds_alternative<Note>(contents) || std::holds_alternative<Stop>(contents));
-    const auto kindOfDrag = carriesStop ? PressKind::carriedStop : PressKind::block;
-    press->kind = drawsBox ? PressKind::selectionBox : kindOfDrag;
+    if (drawsBox)
+        press->kind = PressKind::selectionBox;
+    else if (isMiddle && std::holds_alternative<Note>(contents))
+        press->kind = PressKind::copySlot;
+    else if (isMiddle && std::holds_alternative<Stop>(contents))
+        press->kind = PressKind::carriedStop;
+    else
+        press->kind = PressKind::block;
     press->startsOnFilledSlot = isFilled;
     press->grabbed = slotsMovingWith(press->from);
     workspace.letGoOfNotes();
@@ -634,7 +641,7 @@ bool GridArea::GridPress::isTap() const
 
 bool GridArea::GridPress::isDrag() const
 {
-    return !isTap() && kind != PressKind::middleClick && kind != PressKind::rightClick &&
+    return !isTap() && kind != PressKind::cloneClick && kind != PressKind::rightClick &&
            kind != PressKind::rightClickOnFilled;
 }
 
@@ -642,7 +649,7 @@ bool GridArea::GridPress::isDrag() const
 bool GridArea::GridPress::onlyShakes(juce::Point<float>) const
 {
     const auto isQuickClick = kind == PressKind::secondPress || kind == PressKind::secondPressOnEmpty ||
-                              kind == PressKind::middleClick || kind == PressKind::rightClickOnFilled;
+                              kind == PressKind::cloneClick || kind == PressKind::rightClickOnFilled;
     return isQuickClick && !firstDirection;
 }
 

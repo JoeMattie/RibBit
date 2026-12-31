@@ -75,8 +75,8 @@ public:
     // Puts a new, empty pattern into an empty slot and selects it. The place after the last column is allowed, too.
     bool addPatternIn(OrderSlot);
 
-    // A mouse right click repeats the selection here, or this pattern in a selected empty slot.
-    RightClicked repeatAt(OrderSlot, std::optional<OrderSlot> selected);
+    // A mouse click copies the selection here, or this pattern in a selected empty slot.
+    RightClicked copyAt(OrderSlot, std::optional<OrderSlot> selected, CopyOfPattern);
 
     // A pen click takes the pattern out of its slot, or puts a copy of the selected one into an empty slot, also
     // after the last column. The copy is then selected.
