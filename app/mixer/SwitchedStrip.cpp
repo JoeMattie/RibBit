@@ -75,10 +75,17 @@ void SwitchedStrip::paintLight(juce::Graphics& g)
     const auto flank = flankInStrip();
     if (dimmed) {
         const juce::Graphics::ScopedSaveState restore{g};
-        // Keep the lit glass and its immediate glow clear of the shade.
-        for (const auto* button : {&mute, &solo})
+        // A lighter shade keeps the cyan letters readable. Lit switches keep their glow.
+        g.setColour(juce::Colours::black.withAlpha(0.22f));
+        for (const auto* button : {&mute, &solo}) {
+            const auto glass = look::drawnPart(*button) + button->getPosition();
             if (button->getToggleState())
-                g.excludeClipRegion((look::drawnPart(*button) + button->getPosition()).expanded(3));
+                g.excludeClipRegion(glass.expanded(3));
+            else {
+                g.fillRect(glass);
+                g.excludeClipRegion(glass);
+            }
+        }
         g.setColour(juce::Colours::black.withAlpha(0.52f));
         g.fillRect(getLocalBounds().withTop(labelRow().getBottom()));
     }
