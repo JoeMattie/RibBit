@@ -62,12 +62,12 @@ void letThroughOnScreen(EffectRack::Passage& passage,
         const float loudest = showsLoudnessIn(effect) ? loudestOf(tracks, amounts) : 0;
         onScreen.loudnessIn->show(number, loudest / fullLevel, loudest / fullLevel);
     }
-    const bool hasAmpOnScreen = onScreen.reverbs != nullptr && std::holds_alternative<HeardAmp>(effect);
+    const bool showsPeak = onScreen.reverbs != nullptr && showsOutputPeak(effect);
     const bool showsEq =
         onScreen.eqs != nullptr && std::holds_alternative<HeardEq>(effect) && isSwitchedOn(effect);
     Squash squash;
     Opening opening;
-    float loudestOfAmp = 0;
+    float loudest = 0;
     EqReaction eqReaction;
     passage.letThrough(tracks,
         songPlace,
@@ -75,7 +75,7 @@ void letThroughOnScreen(EffectRack::Passage& passage,
         showsSquash ? &squash : nullptr,
         isCompressorOnScreen ? onScreen.compressor : nullptr,
         showsDoors ? &opening : nullptr,
-        hasAmpOnScreen && isSwitchedOn(effect) ? &loudestOfAmp : nullptr,
+        showsPeak ? outputPeakOf(effect, loudest) : PassagePeaks{},
         roundToShow(onScreen.rounds, number, effect),
         sidechains,
         showsEq ? &eqReaction : nullptr);
@@ -93,8 +93,8 @@ void letThroughOnScreen(EffectRack::Passage& passage,
             : nullptr;
         onScreen.flangerSweeps->show(number, 0, flanger != nullptr ? flanger->sweep() : 0);
     }
-    if (hasAmpOnScreen)
-        onScreen.reverbs->show(number, loudestOfAmp / fullLevel, loudestOfAmp / fullLevel);
+    if (showsPeak)
+        onScreen.reverbs->show(number, loudest / fullLevel, loudest / fullLevel);
     if (onScreen.eqs != nullptr)
         onScreen.eqs->show(number, eqReaction);
     if (onScreen.bumperHits != nullptr) {
@@ -400,7 +400,7 @@ void EffectRack::Passage::letThrough(const TrackBlocks& tracks,
     Squash* shown,
     WatchedCompressor* watchedCompressor,
     Opening* shownDoors,
-    float* loudestOfAmp,
+    PassagePeaks peaks,
     WatchedRound* shownRound,
     const Sidechains& sidechains,
     EqReaction* shownEq)
@@ -416,11 +416,11 @@ void EffectRack::Passage::letThrough(const TrackBlocks& tracks,
         tracks, place, shown, shownRound, sidechains, toScreenUnless(!filter.hasLeft() || !eq.hasLeft()));
     gate.letThrough(tracks, shownDoors, sidechains);
     tremolo.letThrough(tracks, place);
-    amp.letThrough(tracks, loudestOfAmp);
+    amp.letThrough(tracks, peaks.amp);
     fuzz.letThrough(tracks, fuzzScreen);
     crusher.letThrough(tracks);
     if (auto* pedal = speaker.get())
-        pedal->letThrough(tracks);
+        pedal->letThrough(tracks, peaks.speaker);
     if (DistortionEffect* dist = distortion.get())
         dist->letThrough(tracks, place, sidechains);
     if (RingModEffect* rm = ringMod.get())
@@ -672,7 +672,7 @@ void EffectRack::addEchoesTo(StereoBlock out,
         if (isUsed || !place.isSilent() || place.needsPlayed())
             place.addTo(ways.soundOf(number, out), in, playedHere, stepFrames, showsLoudness ? &loudest : nullptr);
     }
-    if (onScreen.reverbs != nullptr && !std::holds_alternative<HeardAmp>(place.effect))
+    if (onScreen.reverbs != nullptr && !showsOutputPeak(place.effect))
         onScreen.reverbs->show(number, loudest / fullLevel, loudest / fullLevel);
     if (onScreen.delays != nullptr)
         onScreen.delays->show(number, intoDelay / fullLevel, place.delay.heldBack());

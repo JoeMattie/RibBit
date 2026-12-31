@@ -490,6 +490,22 @@ TEST_CASE("the screen gets how loud a reverb is as a part of 0 dB")
     CHECK(reverbs.take()[effectPlaceCount] == doctest::Approx(echoes / zeroDecibels).epsilon(0.05));
 }
 
+TEST_CASE("Tiny speaker reports its output without changing the sound")
+{
+    WatchedPlaces screen;
+    screen.watch(true);
+    Chain seen({TinySpeaker{}}), unseen(seen.effects);
+    seen.onScreen.reverbs = &screen;
+    const auto input = tone(step);
+    const auto output = seen.play(input);
+    CHECK(output == unseen.play(input));
+    REQUIRE(loudest(output) != doctest::Approx(loudest(input)));
+    CHECK(screen.take()[effectPlaceCount] == doctest::Approx(loudest(output) / zeroDecibels));
+    std::get<TinySpeaker>(seen.effects[0]).isOn = false;
+    seen.play(input);
+    CHECK(screen.take() == LoudnessOfPlaces{});
+}
+
 TEST_CASE("the screen gets how loud an amp is as a part of 0 dB, and nothing while it is off")
 {
     WatchedPlaces reverbs;

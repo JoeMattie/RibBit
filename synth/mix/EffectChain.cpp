@@ -159,7 +159,6 @@ void EffectChain::letThrough(StereoBlock sound,
         }
         // One that is switched off rings out, but its picture shows that it is off.
         const bool showsLoudness = onScreen.reverbs != nullptr && isSwitchedOn(wanted[number]);
-        const bool isAmp = std::holds_alternative<HeardAmp>(wanted[number]);
         const bool showsEq =
             onScreen.eqs != nullptr && std::holds_alternative<HeardEq>(wanted[number]) && isSwitchedOn(wanted[number]);
         Squash squash;
@@ -173,7 +172,7 @@ void EffectChain::letThrough(StereoBlock sound,
             onScreen,
             showsSquash ? &squash : nullptr,
             showsDoors ? &opening : nullptr,
-            showsLoudness && isAmp ? &loudest : nullptr,
+            showsLoudness ? outputPeakOf(wanted[number], loudest) : PassagePeaks{},
             roundToShow(onScreen.rounds, onScreenNumber, wanted[number]),
             busSidechains.later(framesLate),
             showsEq ? &eqReaction : nullptr);
@@ -251,7 +250,7 @@ void EffectChain::letThroughPassage(Place& place,
     const EffectsOnScreen& onScreen,
     Squash* shown,
     Opening* shownDoors,
-    float* loudestOfAmp,
+    PassagePeaks peaks,
     WatchedRound* shownRound,
     const Sidechains& sidechains,
     EqReaction* shownEq)
@@ -264,7 +263,7 @@ void EffectChain::letThroughPassage(Place& place,
         shown,
         isCompressorOnScreen ? onScreen.compressor : nullptr,
         shownDoors,
-        loudestOfAmp,
+        peaks,
         shownRound,
         sidechains,
         shownEq);

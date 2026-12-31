@@ -56,6 +56,7 @@ class TinySpeakerEffect {
         using Knobs = TinySpeakerEffect::Knobs;
         struct Stretch {
             std::array<Lanes, mostFrames> sounds{}, amounts{};
+            Lanes* loudest = nullptr;
         };
         std::array<Channel, laneCount> channels{};
         void letThrough(Stretch& stretch, std::span<const Knobs> knobs, const Rates& rates);
@@ -67,7 +68,7 @@ public:
     void follow(const HeardTinySpeaker& wanted, const TracksInLanes<Row>::Amounts& amounts);
     void arrive();
     void leave() { way.leave(); }
-    void letThrough(const TrackBlocks& tracks);
+    void letThrough(const TrackBlocks& tracks, float* loudest = nullptr);
     void turnDown(const std::array<float, trackCount>& gains) { way.turnDown(gains); }
     bool isAnyUsed() const { return way.isAnyUsed(); }
     bool isSilent() const { return way.isSilent(); }
