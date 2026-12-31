@@ -26,7 +26,7 @@ public:
     EditButtons editButtons() { return {cut, copy, paste, wrap}; }
 
     struct FooterButtons {
-        ToolButton &select, &rotateLeft, &rotateRight, &metronome, &halfSpeed, &reverse;
+        ToolButton &select, &rotate, &metronome, &halfSpeed, &reverse;
     };
     void placeFooter(FooterButtons, juce::Rectangle<int> views);
 

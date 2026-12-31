@@ -238,6 +238,8 @@ public:
     {
         const auto bounds = layout::areaBounds();
         shelf.stepPattern = [this](int steps) { songs.moveSelector({.steps = steps}); };
+        shelf.changePatternNumber = [this](int step) { songs.changePatternNumber(step); };
+        shelf.canChangePatternNumber = [this](int step) { return songs.canChangePatternNumber(step); };
         place(files, bounds.files);
         place(songs, bounds.songs);
         place(transport, bounds.transport);
@@ -245,7 +247,7 @@ public:
         const auto selection = shelf.selectionButtons();
         const auto playback = synth.playbackButtons();
         place(controls, bounds.controls);
-        controls.placeFooter({selection.select, selection.rotateLeft, selection.rotateRight,
+        controls.placeFooter({selection.select, selection.rotate,
                               playback.metronome, playback.halfSpeed, playback.reverse},
                              bounds.views - bounds.controls.getPosition());
         place(shelf, bounds.shelf);

@@ -12,7 +12,7 @@ using namespace iconsequence::test;
 
 namespace {
 
-constexpr int onShelf = 23, inRowsOfPiano = 8;
+constexpr int onShelf = 22, inRowsOfPiano = 8;
 constexpr int elsewhere = 7; // Song, X or Y, Cut, Copy, All and the two Octaves.
 
 struct GuidePage : PageWithButtons {
@@ -210,7 +210,7 @@ TEST_CASE("while Computer is on, the keys of the piano are no hotkeys and have n
     CHECK(rig.caps().size() == onShelf - inRowsOfPiano + elsewhere);
     CHECK(rig.capOn("Transpose up a semitone").isEmpty());
     CHECK(rig.capOn("Transpose down an octave").isEmpty());
-    CHECK(rig.capOn("Rotate left").isNotEmpty());
+    CHECK(rig.capOn("Rotate").isNotEmpty());
 }
 
 TEST_CASE("only buttons that can be seen get a cap")
@@ -221,12 +221,12 @@ TEST_CASE("only buttons that can be seen get a cap")
     REQUIRE(rig.isPanelOpen());
     rig.clickButton("FX Shelf");
     rig.pointAtFieldInRow();
-    // Transport and Back to start, Song and X or Y, five edits, Cut, All, two rotates and Select.
-    CHECK(rig.caps().size() == 7 + 2 + 5 + 5);
+    // Transport and Back to start, Song and X or Y, five edits, Cut, All, Rotate and Select.
+    CHECK(rig.caps().size() == 7 + 2 + 5 + 4);
     CHECK(rig.capOn("Clear") == "1");
     CHECK(rig.capOn("Paste") == withCommandKey("V"));
     CHECK(rig.capOn("Play") == "F1");
-    for (const char* visible : {"Rotate left", "Cut", "Select all"})
+    for (const char* visible : {"Rotate", "Cut", "Select all"})
         CHECK(rig.capOn(visible).isNotEmpty());
     for (const char* covered : {"Stop note", "Pattern break", "Transpose up a semitone"})
         CHECK(rig.capOn(covered).isEmpty());

@@ -62,12 +62,9 @@ Drawing drawingOf(Icon icon)
         return {.lines = "M9 9 H20 V20 H9 Z M15 9 V4 H4 V15 H9"};
     case Icon::paste:
         return {.lines = "M9 5 H5 V21 H19 V5 H15", .solid = "M9 3 H15 V8 H9 Z"};
-    case Icon::rotateLeft:
-        return {.lines = "M20 8 H5 M9 4 L5 8 L9 12",
-                .solid = "M3 15 H8 V20 H3 Z M10 15 H15 V20 H10 Z M17 15 H22 V20 H17 Z"};
-    case Icon::rotateRight:
-        return {.lines = "M4 8 H19 M15 4 L19 8 L15 12",
-                .solid = "M2 15 H7 V20 H2 Z M9 15 H14 V20 H9 Z M16 15 H21 V20 H16 Z"};
+    case Icon::rotate:
+        return {.lines = "M4 8 H20 M8 4 L4 8 L8 12 M16 4 L20 8 L16 12",
+                .solid = "M2 15 H7 V20 H2 Z M9 15 H14 V20 H9 Z M17 15 H22 V20 H17 Z"};
     case Icon::selectAll:
         return {.lines = "M3 3 H21 V21 H3 Z",
                 .solid = "M7 7 H10 V10 H7 Z M14 7 H17 V10 H14 Z M7 14 H10 V17 H7 Z M14 14 H17 V17 H14 Z"};

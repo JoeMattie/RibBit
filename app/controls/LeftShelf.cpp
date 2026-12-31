@@ -56,13 +56,12 @@ LeftShelf::LeftShelf(AppContext& contextToUse, ShelfHotkeys::LetterAt letterAt)
     connectPlaying();
     clear.setSignColour(&look::Skin::ribbitRed);
     connectEdit(clear, [this] { workspace.clear(); });
-    for (auto* button : {&clone, &select})
+    for (auto* button : {&clone, &select, &rotate})
         button->setColourWhenOn(&look::Skin::ribbitRed);
     connect(clone, [this] { workspace.pressClone(); });
     connectEdit(cloneToTheRight, [this] { workspace.cloneToTheRight(); });
     connect(select, [this] { workspace.pressSelect(); });
-    connectEdit(rotateLeft, [this] { workspace.rotate(-1); });
-    connectEdit(rotateRight, [this] { workspace.rotate(1); });
+    connectEdit(rotate, [this] { rotate.setOn(!rotate.getToggleState()); });
     connectEdit(patternBreak, [this] { workspace.enterBreak(); });
     connectEdit(stopNote, [this] {
         if (workspace.side() == PatternSide::automation)
@@ -166,6 +165,13 @@ void LeftShelf::setPatternTarget(bool patterns)
 {
     if (targetsPatterns != patterns) {
         targetsPatterns = patterns;
+        if (patterns) {
+            pitchButtons[0]->setWords("Increase pattern number");
+            pitchButtons[buttonsInRow]->setWords("Decrease pattern number");
+        } else {
+            pitchButtons[0]->setWords("Transpose up a semitone", "Changes the selected notes");
+            pitchButtons[buttonsInRow]->setWords("Transpose down a semitone", "Changes the selected notes");
+        }
         refresh();
     }
 }
@@ -179,6 +185,11 @@ void LeftShelf::connectStepButton(ToolButton& button, int steps, Press& press)
             workspace.letGo(std::exchange(press, Press::none));
     };
     button.onClick = [this, steps, &press] {
+        if (rotate.getToggleState()) {
+            if (!workspace.isDragging())
+                workspace.rotate(steps);
+            return;
+        }
         if (targetsPatterns)
             return stepPattern(steps);
         if (!workspace.isDragging() || workspace.isSelecting())
@@ -194,7 +205,12 @@ void LeftShelf::addPitchButtons()
             auto* button = pitchButtons.add(new ToolButton(sign + juce::String(interval), "",
                                                            "Transpose " + direction + " " + nameOfInterval(interval),
                                                            "Changes the selected notes"));
-            connectEdit(*button, [this, semitones = factor * interval] { workspace.transpose(semitones); });
+            connectEdit(*button, [this, semitones = factor * interval] {
+                if (targetsPatterns && std::abs(semitones) == 1)
+                    changePatternNumber(semitones);
+                else
+                    workspace.transpose(semitones);
+            });
         }
     };
     addRow("+", "up", 1);
@@ -221,20 +237,22 @@ void LeftShelf::refresh()
     refreshStopNote(showsNotes);
     stopNote.setEnabled(canEdit);
     const bool canRotate = canEdit && workspace.selection().steps > 1;
-    rotateLeft.setEnabled(canRotate);
-    rotateRight.setEnabled(canRotate);
+    rotate.setEnabled(canRotate);
+    if (!canRotate)
+        rotate.setOn(false);
     const bool canTranspose = canEdit && workspace.isNoteSelected();
     const auto neededFirst = neededToReachNotes(workspace);
-    for (auto* button : {&clear, &clone, &cloneToTheRight, &select, &patternBreak, &stopNote,
-                         &rotateLeft, &rotateRight})
+    for (auto* button : {&clear, &clone, &cloneToTheRight, &select, &patternBreak, &stopNote, &rotate})
         button->setNeededFirst(neededFirst);
     for (auto* button : {&stepBack, &stepForward}) {
         button->setEnabled(targetsPatterns || (canSelect && !workspace.isCloning()));
         button->setNeededFirst(targetsPatterns ? juce::String{} : neededFirst);
     }
-    for (auto* button : pitchButtons) {
-        button->setNeededFirst(neededFirst);
-        button->setEnabled(canTranspose);
+    for (int i = 0; i < pitchButtons.size(); ++i) {
+        auto& button = *pitchButtons[i];
+        const bool changesNumber = targetsPatterns && (i == 0 || i == buttonsInRow);
+        button.setNeededFirst(changesNumber ? juce::String{} : neededFirst);
+        button.setEnabled(changesNumber ? canChangePatternNumber(i == 0 ? 1 : -1) : canTranspose);
     }
     const bool showsChanges = !showsNotes;
     if (noteChanges.isVisible() != showsChanges) {
@@ -267,7 +285,7 @@ ShelfHotkeys::Buttons LeftShelf::buttonsInOrder()
 {
     return {&toStart,        &play,           &loop,            &undo,           &redo,
             &clear,          &clone,          &cloneToTheRight, &stepBack,       &stepForward,
-            &rotateLeft,     &rotateRight,    &select,          &patternBreak,   &stopNote,
+            &rotate,         nullptr,         &select,          &patternBreak,   &stopNote,
             pitchButtons[0], pitchButtons[1], pitchButtons[2],  pitchButtons[3], pitchButtons[4],
             pitchButtons[5], pitchButtons[6], pitchButtons[7],  pitchButtons[8], pitchButtons[9]};
 }
@@ -328,7 +346,10 @@ void LeftShelf::resized()
             continue;
         const auto edge = rowEdges.begin() + row;
         const int x = look::size::gap + column * columnStep, y = aboveFirstRow + row * rowStep;
-        auto& button = *all[static_cast<std::size_t>(index)];
+        auto* slot = all[static_cast<std::size_t>(index)];
+        if (!slot)
+            continue;
+        auto& button = *slot;
         if (button.getParentComponent() != this)
             continue;
         button.setMargins({y - edge[0], leftOfButton, edge[1] - y - buttonHeight,

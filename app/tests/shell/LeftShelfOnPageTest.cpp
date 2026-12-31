@@ -558,3 +558,49 @@ TEST_CASE("Mixer sweeps glide within a drag and hold between drags after reopeni
             CHECK(heard == next);
     }
 }
+
+TEST_CASE("the piano bank steps the selected pattern number or the note pitch with the same buttons")
+{
+    PageWithButtons rig;
+    auto& up = find(rig.page, "Transpose up a semitone");
+    auto& down = find(rig.page, "Transpose down a semitone");
+    const auto press = [&rig](juce::Button& button) {
+        rig.clickAt(button, button.getLocalBounds().toFloat().getCentre());
+    };
+    const auto& target = find<juce::Component>(rig.page, "Edit target");
+    rig.clickAt(find<juce::Component>(rig.page, "Song"), {42.0f, 22.0f});
+    REQUIRE(target.getDescription() == "Patterns");
+    REQUIRE(rig.workspace.selectedSlot() == OrderSlot{0, 0});
+    auto next = rig.song;
+    next.order.front().at(0) = patternWithNumber(1);
+    CHECK_FALSE(down.isEnabled());
+    CHECK(up.getTooltip().contains("pattern number"));
+    press(up);
+    REQUIRE(rig.app.editor.song() == next);
+    CHECK(target.getDescription() == "Patterns");
+    press(down);
+    CHECK(rig.app.editor.song() == rig.song);
+    rig.clickButton("Undo");
+    CHECK(rig.app.editor.song() == next);
+    rig.clickButton("Undo");
+    CHECK(rig.app.editor.song() == rig.song);
+
+    rig.clickButton("Transpose up 3 semitones");
+    CHECK(rig.at(start.track, start.step) == Slot{noteWith(63)});
+    rig.clickButton("Undo");
+    CHECK(rig.app.editor.song() == rig.song);
+
+    rig.clickSlot(start);
+    REQUIRE(target.getDescription() == "Notes");
+    CHECK(up.getTooltip().contains("semitone"));
+    press(up);
+    CHECK(rig.at(start.track, start.step) == Slot{noteWith(61)});
+    press(down);
+    CHECK(rig.app.editor.song() == rig.song);
+
+    rig.clickAt(find<juce::Component>(rig.page, "Song"), {42.0f, 68.0f});
+    rig.clickButton("Delete");
+    REQUIRE_FALSE(rig.workspace.shownColumn().at(2));
+    CHECK_FALSE(up.isEnabled());
+    CHECK_FALSE(down.isEnabled());
+}
