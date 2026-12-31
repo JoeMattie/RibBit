@@ -192,10 +192,10 @@ TEST_CASE("a note that was pasted or typed since the click has not been clicked 
         }
 }
 
-TEST_CASE("after a click, pressing again and dragging clones the note to where it is let go, whatever the button says")
+TEST_CASE("after a click, a second drag to another track clones the note in Move and Copy")
 {
     for (const auto button : {DragAction::move, DragAction::copy})
-        for (const auto place : {SlotPosition{0, 6}, SlotPosition{2, 7}, SlotPosition{2, 0}, test::lastSlot}) {
+        for (const auto place : {SlotPosition{0, 6}, SlotPosition{1, 7}, SlotPosition{3, 0}, test::lastSlot}) {
             GridWithNote t;
             t.context.workspace.setDragAction(button);
             const auto before = t.slots();
@@ -417,4 +417,48 @@ TEST_CASE("a sideways second press paints only a note selected before the first 
     unselected.finger.dragTo(unselected.centreOf({2, 10}));
     unselected.finger.release();
     CHECK(unselected.slots().at({2, 8}) == Slot{Empty{}});
+}
+
+TEST_CASE("a sideways second press erases only the unselected note row on release")
+{
+    for (const int end : {2, 10}) {
+        GridWithNote t;
+        t.put({2, end}, Stop{});
+        t.put({2, 12}, note);
+        t.put({3, end}, note);
+        t.context.workspace.select(SlotRect::single(target));
+        const auto before = t.slots();
+        auto erased = before;
+        erased.at(clicked) = Empty{};
+        erased.at({2, end}) = Empty{};
+        t.pressTwice(clicked);
+        t.finger.dragTo(t.centreOf({2, end}));
+        CHECK(t.slots() == before);
+        CHECK(t.grid.shownPicture().slots == erased);
+        t.finger.dragTo(t.centreOf(clicked));
+        CHECK(t.grid.shownPicture().slots == before);
+        t.finger.dragTo(t.centreOf({3, end}));
+        t.finger.release();
+        CHECK(t.slots() == erased);
+        t.context.workspace.undo();
+        CHECK(t.slots() == before);
+    }
+}
+
+TEST_CASE("Escape cancels a sideways erase from any filled note slot")
+{
+    for (const auto& slot : {Slot{note}, Slot{Stop{}}, Slot{PatternBreak{}}}) {
+        test::TestGrid t;
+        t.put(clicked, slot);
+        t.put({2, 7}, note);
+        t.context.workspace.select(SlotRect::single(target));
+        const auto before = t.slots();
+        t.pressTwice(clicked);
+        t.finger.dragTo(t.centreOf({2, 8}));
+        CHECK(t.grid.shownPicture().slots.at(clicked) == Slot{Empty{}});
+        CHECK(t.grid.shownPicture().slots.at({2, 7}) == Slot{Empty{}});
+        t.type(KeyPress{KeyPress::escapeKey});
+        t.finger.release();
+        CHECK(t.slots() == before);
+    }
 }

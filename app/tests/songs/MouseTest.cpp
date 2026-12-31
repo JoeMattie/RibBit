@@ -2254,7 +2254,7 @@ TEST_CASE("everything that copies in the grid of notes copies here too, in any r
                 CAPTURE(row);
                 CAPTURE(place);
                 const Columns columns{{0, 1, 2, 3}, {4, 5, none, none}, {6, 7, 8, 9}};
-                const OrderSlot from{place, row}, to{1, 3};
+                const OrderSlot from{place, row}, to{1, row == 3 ? 2 : 3};
                 auto expected = columns;
                 at(expected, to) = copies ? lowestFree(columns) : at(expected, from);
                 if (!copies)
@@ -2262,7 +2262,7 @@ TEST_CASE("everything that copies in the grid of notes copies here too, in any r
                 MouseRig rig(columns);
                 drag(rig, from, rig.middleOf(to));
                 CHECK(rig.order() == textOf(expected));
-                CHECK(rig.selected() == "2:4");
+                CHECK(rig.selected() == (row == 3 ? "2:3" : "2:4"));
             }
 }
 
@@ -3444,4 +3444,27 @@ TEST_CASE("a sideways second press paints linked repeats of the previously selec
     unselected.mouse.dragTo(unselected.middleOf(OrderSlot{4, 1}));
     unselected.mouse.release();
     CHECK_FALSE(unselected.app.editor.song().order[3].at(1));
+}
+
+TEST_CASE("a sideways second press erases only the unselected pattern row on release")
+{
+    for (const bool cancel : {false, true}) {
+        MouseRig rig({{0}, {1, 2}, {3}, {4, 5}, {6}, {3}});
+        const auto before = rig.app.editor.song();
+        const OrderSlot source{4, 0};
+        rig.tap(source);
+        rig.mouse.press(rig.middleOf(source), 100);
+        rig.mouse.dragTo(rig.middleOf(OrderSlot{1, 0}));
+        CHECK(rig.app.editor.song() == before);
+        if (cancel)
+            rig.type(KeyPress{KeyPress::escapeKey});
+        rig.mouse.release();
+        rig.deliverChanges();
+        if (!cancel) {
+            CHECK(rig.order() == "00 --/02 --/05 03");
+            CHECK(rig.app.editor.song().patterns == before.patterns);
+            rig.app.workspace.undo();
+        }
+        CHECK(rig.app.editor.song() == before);
+    }
 }

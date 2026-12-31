@@ -83,6 +83,7 @@ SongsArea::SongsArea(AppContext& contextToUse) : context(contextToUse), workspac
     strip.onPaintRepeats = whenUsable([this](OrderSlot from, int lastPlace) {
         return workspace.change(paintRepeats(from, lastPlace));
     });
+    strip.onEraseRow = whenUsable([this](const songs::PatternBlock& row) { return arranger.eraseRow(row); });
     strip.onChangeNumber = whenUsable([this](OrderSlot slot, PatternId pattern) {
         return arranger.changeNumber(slot, pattern);
     });

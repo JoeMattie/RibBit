@@ -62,7 +62,7 @@ private:
     // How a press begins, until it moves.
     //   tap, secondPress, secondPressOnEmpty, cloneClick, rightClick: becomes a drag, selectionBox or block, at
     //   another slot.
-    //   secondPress: on a note that was just clicked. It always copies.
+    //   secondPress: on a filled slot. A sideways mouse drag paints or erases along the row.
     //   secondPressOnEmpty: on an empty slot that was just clicked. It places a stop unless it becomes a drag, and an
     //   automation note on the back.
     //   cloneClick: middle or Ctrl-left copies notes on release. Ctrl can still change during a drag.
@@ -79,6 +79,7 @@ private:
         rightClick,
         rightClickOnFilled,
         paintNotes,
+        eraseRow,
         copySlot,
         swapSlot,
         selectionBox,
@@ -148,7 +149,7 @@ private:
     void beginSecondCorner(const juce::MouseEvent&);
     void dragTo(juce::Point<float>, const juce::ModifierKeys& held);
     void beginDrag();
-    Command paintNotes(const GridPress&) const;
+    Command editRow(const GridPress&) const;
     Command swapSlots(const GridPress&) const;
     Command copySlot(const GridPress&) const;
     void beginRightDrag(juce::Point<float>, bool hasLeftSlot);
