@@ -186,6 +186,8 @@ void EffectChain::letThrough(StereoBlock sound,
         }
         if (onScreen.eqs != nullptr)
             onScreen.eqs->show(onScreenNumber, eqReaction);
+        if (onScreen.stutters != nullptr && std::holds_alternative<HeardStutter>(wanted[number]))
+            onScreen.stutters->show(onScreenNumber, isSwitchedOn(wanted[number]) ? place.passage.stutter.get() : nullptr);
         if (onScreen.bumperHits != nullptr) {
             const auto* dist = std::holds_alternative<HeardDistortion>(wanted[number]) && isSwitchedOn(wanted[number])
                 ? place.passage.distortion.get()

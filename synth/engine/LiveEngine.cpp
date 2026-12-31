@@ -112,6 +112,7 @@ void LiveEngine::OpenSong::prepare(double sampleRate)
     next->showDelaysTo(delaysOnScreen);
     sendsOnScreen.prepare(sampleRate);
     next->showSendsTo(sendsOnScreen);
+    next->showStuttersTo(stuttersOnScreen);
     next->showRoundsTo(roundsOnScreen);
     next->showEqsTo(eqsOnScreen);
     next->showLufsTo(lufsOnScreen);
@@ -341,6 +342,7 @@ void LiveEngine::changeSongs()
     inView->loudnessInOnScreen.watch(false);
     inView->cutoffsOnScreen.watch(false);
     inView->delaysOnScreen.watch(false);
+    stopWatchingStutters();
     inView->roundsOnScreen.watch(false);
     inView->eqsOnScreen.watch(false);
     inView->lufsOnScreen.watch(false);

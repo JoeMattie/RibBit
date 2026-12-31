@@ -9,12 +9,24 @@
 
 namespace iconsequence {
 
+struct StutterPicture {
+    static constexpr int columns = 56;
+    static constexpr double chopAt = 0.60;
+    std::array<float, columns> peaks{};
+    std::optional<float> head; ///< Share across the slice. Empty while only the glow remains.
+    bool reverse = false;
+    bool chop = false;
+
+    friend bool operator==(const StutterPicture&, const StutterPicture&) = default;
+};
+
 class StutterEffect {
 public:
     using Amounts = std::array<HeardValue, trackCount>;
 
     StutterEffect(double sampleRate, std::size_t place, std::size_t tracksToUse);
     void follow(const HeardStutter& wanted, const Amounts& amounts, double stepFrames);
+    std::optional<StutterPicture> picture();
     void leave() { enabled = false; }
     void clear();
     void end();
@@ -41,6 +53,9 @@ private:
         bool reverse = false;
         SmoothGain gate;
         SmoothGain moving;
+
+        std::optional<StutterPicture> slice;
+        float peak = 0;
 
         void crossfade(int frames);
     };
