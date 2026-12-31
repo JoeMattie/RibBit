@@ -16,7 +16,8 @@ ArmButton::ArmButton(Workspace& workspaceToUse) : Button("Arm"), workspace(works
 
 void ArmButton::refresh()
 {
-    setButtonText(workspace.isArmed() ? "Armed: move any control" : "Arm this note");
+    const auto armedText = workspace.armedSlot() ? "Armed: move any control" : "Armed: no note here";
+    setButtonText(workspace.isArmed() ? armedText : "Arm this note");
     setToggleState(workspace.isArmed(), juce::dontSendNotification);
     setEnabled(workspace.isArmed() || workspace.canArm());
 }

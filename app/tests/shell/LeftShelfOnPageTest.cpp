@@ -304,3 +304,35 @@ TEST_CASE("both grid labels and the Mixer share write track 11")
         rig.clickButton("Automation");
     }
 }
+
+TEST_CASE("Mixer numbers retarget Armed at the same step without writing on selection")
+{
+    PageWithButtons rig;
+    rig.clickButton("Automation");
+    constexpr SlotPosition old{1, 4}, target{10, 4};
+    rig.workspace.putAutomationNote(target);
+    rig.workspace.putAutomationNote(old);
+    rig.clickButton("Arm automation note");
+    REQUIRE(rig.workspace.isArmed());
+    rig.clickButton("Mixer");
+    const Song before = rig.app.editor.song();
+    SUBCASE("an empty track keeps Arm without editing the song or the previous note")
+    {
+        rig.clickButton("Write on track 16");
+        CHECK(rig.workspace.cursor() == SlotPosition{15, 4});
+        CHECK(rig.workspace.isArmed());
+        CHECK_FALSE(rig.workspace.noteOnControls());
+        rig.clickButton("Track 3 mute");
+        CHECK(rig.app.editor.song() == before);
+    }
+    rig.clickButton("Write on track 11");
+    REQUIRE(rig.workspace.isGridCovered());
+    REQUIRE(rig.workspace.isArmed());
+    CHECK(rig.workspace.armedSlot() == target);
+    CHECK(rig.app.editor.song() == before);
+    rig.clickButton("Track 3 mute");
+    const auto notes = rig.workspace.shownAutomation();
+    CHECK(notes.at(target).changes == ControlChanges{{"track.3.mute", std::string{"on"}}});
+    CHECK(notes.at(old).changes.empty());
+    CHECK(rig.app.editor.song().tracks == before.tracks);
+}

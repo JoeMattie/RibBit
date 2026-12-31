@@ -203,7 +203,7 @@ public:
     /// It also ends when anything else is selected or shown, and when the note is gone. The column stays on screen
     /// meanwhile, also while the song plays on. In Instrument Track Lock Mode, setInstrument() leaves the cursor.
     void setArmed(bool);
-    bool isArmed() const { return armed.has_value(); }
+    bool isArmed() const { return armed.has_value() || armPending; }
     /// Another number whenever a note is armed or not armed any more. What a hand began before that was meant for
     /// something else, so the rest of it must go nowhere.
     int armings() const { return timesArmed; }
@@ -255,6 +255,7 @@ public:
     /// For something that a person changes and that an automation note cannot hold. While one is armed, says so and
     /// returns true. Then the song must stay as it is, because nobody meant that.
     bool refusesWhileArmed();
+    bool refusesPendingArm();
     /// The same for a value of this control that no note can hold. Also when the note is only selected.
     bool refusesInNote(const ControlName&);
 
@@ -286,6 +287,7 @@ public:
     void tapSlot(SlotPosition, bool isPlain = true);
     /// Selects a rectangle, such as SlotRect::spanning() while dragging. The cursor goes to its top left.
     void select(const SlotRect&);
+    void selectWriteTrack(int track); ///< The Mixer keeps the step and Arm when the track changes.
     void selectTrack(); ///< The cursor's whole track. The cursor stays.
     void selectAll();   ///< All tracks. The cursor stays.
     /// If that toggle is on, the notes in the new step sound for a beat, but only while stopped. While isSelecting(),
@@ -718,7 +720,7 @@ private:
     void placeCursor(SlotPosition, const SlotRect& newSelection);
     void forgetPlaceOfCopy();
     /// The same when it was not the person who moved it. See paste().
-    void carryCursorTo(SlotPosition, const SlotRect& newSelection);
+    void carryCursorTo(SlotPosition, const SlotRect& newSelection, bool keepArm = false);
     void selectWritten(const SlotRect&);
     void moveCursorOn(const SlotRect& written);
     void moveCursorBy(int steps);
@@ -857,6 +859,7 @@ private:
     juce::uint32 lastTurn = 0;
     juce::TimedCallback wheelRests{[this] { goWhereWheelRests(); }};
     std::optional<AutomationNoteAt> armed;
+    bool armPending = false; // The Mixer moved Arm to an empty slot.
     int timesArmed = 0; // Counts the ends, too.
     int timesSongChanged = 0;
     int timesInHistory = 0;

@@ -287,3 +287,19 @@ TEST_CASE("a drag that began before its note was armed does not go on into the n
     rig.settle();
     CHECK(rig.app.editor.song() == now);
 }
+
+TEST_CASE("Arm on an empty Mixer target protects the saved instrument")
+{
+    ArmedSynth rig;
+    rig.app.workspace.selectWriteTrack(10);
+    rig.settle();
+    REQUIRE(rig.app.workspace.isArmed());
+    REQUIRE_FALSE(rig.app.workspace.noteOnControls());
+    Pointer finger{*rig.tile("cutoff")};
+    finger.press();
+    finger.moveBy(0, 40);
+    finger.release();
+    rig.settle();
+    CHECK(rig.app.editor.song() == rig.before);
+    CHECK(rig.newUndoSteps() == 0);
+}

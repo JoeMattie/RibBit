@@ -445,6 +445,8 @@ void OpenInstrument::changeOscillator(int index, ControlValues settings, const T
 
 void OpenInstrument::changeOscillator(const OscillatorAt& place, ControlValues settings, const Turn* turn)
 {
+    if (workspace.refusesPendingArm())
+        return;
     const auto& changed = *find(place.sound);
     const auto index = static_cast<size_t>(place.oscillator);
     if (settings == settingsOf(changed, index))

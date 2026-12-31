@@ -233,8 +233,7 @@ void MixerPanel::selectionChanged()
 void MixerPanel::connectTrack(int track)
 {
     board.strips()[track]->writeTrack.onClick = [this, track] {
-        auto& workspace = context.workspace;
-        workspace.select(SlotRect::single({track, workspace.cursor().step}));
+        context.workspace.selectWriteTrack(track);
     };
     connectStrip(*board.strips()[track], ControlName::Owner::track, track + 1);
     for (int place = 0; place < effectPlaceCount; ++place)
