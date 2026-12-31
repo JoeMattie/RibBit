@@ -6,6 +6,8 @@
 
 namespace iconsequence {
 
+class ValueSlider;
+
 /// A slider beside a number that can also be typed. Whole numbers only, always inside the range. One notch of the mouse
 /// wheel over either of them changes it by 1.
 class NumberControl final : public juce::Component, private juce::Timer {
@@ -17,6 +19,7 @@ public:
     };
 
     NumberControl(const juce::String& name, const juce::String& explanation, Range);
+    ~NumberControl() override;
 
     int value() const { return current; }
     /// Shows a value from elsewhere without calling onChange.
@@ -51,6 +54,9 @@ public:
                           bool canBeUsed = true);
 
 private:
+    friend class ValueSlider;
+    friend class ValueSliderRow;
+    std::unique_ptr<ValueSlider> footer;
     void change(int newValue);
     void display(int value);
     void enablementChanged() override;
