@@ -93,6 +93,8 @@ public:
     // The wheel over the numbers: so many columns to the right, or to the left when it is negative. 0 for a movement
     // that does not reach the next one yet. Says whether the wheel may choose columns now.
     std::function<bool(int columns)> onTurnWheel;
+    std::function<void(OrderSlot, PatternId)> onWheelPattern;
+    std::function<void()> onEndPatternTurn;
     // Also says which slot had the frame when the button went down, if it was a single one. The music can move it on.
     std::function<RightClicked(OrderSlot, std::optional<OrderSlot> selected)> onRightClick;
 
@@ -209,11 +211,12 @@ private:
 
     // The wheel, until it rests. Where it began decides what it does, so that a hand that slips changes nothing.
     struct WheelRun {
-        bool isOnNumbers;
+        std::optional<Part> target; // Empty for horizontal scrolling.
         juce::Time last;
         WheelNotches notches;
     };
 
+    void endWheelTurn();
     bool turnWheelOnNumbers(const juce::MouseEvent& inWindow, const juce::MouseWheelDetails&);
     Part partAt(juce::Point<float>) const;
     static OrderSlot slotOf(const Part&); // Not for a number.
@@ -283,6 +286,7 @@ private:
     StripState state;
     std::optional<Press> held;
     std::optional<WheelRun> wheelRun;
+    juce::TimedCallback wheelRest{[this] { endWheelTurn(); }};
     std::optional<Click> lastClick;
     std::optional<LastRightClick> lastRightClick; // If it has put something else under the pointer
     std::array<SafePointer<juce::Component>, 2> keySources; // While something is held

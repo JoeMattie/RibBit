@@ -294,22 +294,47 @@ bool SongStrip::canTurnPage(int direction) const
     return scrolling().restAfterPage(position(), direction) != position();
 }
 
-// Whether the wheel is for the numbers. Then it chooses columns, in the direction in which it scrolls elsewhere.
+void SongStrip::endWheelTurn()
+{
+    wheelRest.stopTimer();
+    if (wheelRun && wheelRun->target && wheelRun->target->row)
+        onEndPatternTurn();
+    wheelRun.reset();
+}
+
 bool SongStrip::turnWheelOnNumbers(const juce::MouseEvent& inWindow, const juce::MouseWheelDetails& wheel)
 {
     if (inWindow.mods.isAnyMouseButtonDown())
         return false; // It scrolls under what is being dragged.
+    const auto part = partAt(inWindow.getEventRelativeTo(columns.get()).position);
+    const auto pattern = part.row && !state.block && !state.group && selectedSlot() == slotOf(part)
+                             ? patternIn(slotOf(part))
+                             : std::nullopt;
     const auto rest = juce::RelativeTime::milliseconds(millisecondsUntilTurnEnds);
-    if (!wheelRun || inWindow.eventTime - wheelRun->last > rest)
-        wheelRun = WheelRun{.isOnNumbers = inWindow.position.y < static_cast<float>(NumberBox::height),
-                            .last = inWindow.eventTime,
-                            .notches = {}};
+    if (!wheelRun || inWindow.eventTime - wheelRun->last > rest) {
+        endWheelTurn();
+        wheelRun.emplace();
+        if (!part.row || pattern)
+            wheelRun->target = part;
+    } else if (wheelRun->target && wheelRun->target->row && (!pattern || part != *wheelRun->target)) {
+        endWheelTurn();
+        wheelRun.emplace(); // Scroll for the rest of this turn, even if the selection comes back under the pointer.
+    }
     wheelRun->last = inWindow.eventTime;
-    if (!wheelRun->isOnNumbers)
+    if (!wheelRun->target)
         return false;
     const auto& keys = inWindow.mods;
     if (wheel.isInertial || keys.isCtrlDown() || keys.isAltDown() || keys.isCommandDown())
         return true;
+    if (wheelRun->target->row) {
+        wheelRest.startTimer(millisecondsUntilTurnEnds);
+        const int steps = wheelRun->notches.add(movementUp(wheel, keys), wheel.isSmooth);
+        const int number = shownNumber(*pattern);
+        const int next = std::clamp(number + steps, 0, mostPatterns - 1);
+        if (number != next)
+            onWheelPattern(slotOf(part), patternWithNumber(next));
+        return true;
+    }
     const auto reported = std::abs(wheel.deltaX) > std::abs(wheel.deltaY) ? wheel.deltaX : wheel.deltaY;
     const int notches = wheelRun->notches.add(reported, wheel.isSmooth);
     if (onTurnWheel(-notches) && notches != 0)
@@ -394,6 +419,7 @@ void SongStrip::press(const juce::MouseEvent& event)
     const bool otherFingerIsDown = held && held->source != event.source && held->source.isDragging();
     if (otherFingerIsDown || !event.mods.isAnyMouseButtonDown())
         return;
+    endWheelTurn();
     letGo(); // In case the last release never arrived.
     const bool isPlainLeft = buttonOf(event) == PressButton::left && !event.mods.isAnyModifierKeyDown();
     if (isPlainLeft && hasMovedSincePress && event.getNumberOfClicks() > 1)
