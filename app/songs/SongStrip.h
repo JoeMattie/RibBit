@@ -67,7 +67,7 @@ public:
     std::function<void(OrderSlot)> onTapSlot;
     // The second click of two. The place after the last column is possible, too.
     std::function<void(OrderSlot)> onDoubleClickEmpty;
-    // These four say whether they have changed the song.
+    // These callbacks say whether they have changed the song.
     std::function<bool(int from, int to)> onMoveColumn;
     // Copies of neighbouring columns come in at this place, in the same order, between two others or at an end.
     std::function<bool(PlaceRange from, int place, CopyOfPattern)> onCopyColumns;
@@ -75,6 +75,7 @@ public:
     // Without a kind of copy, the pattern itself moves there.
     std::function<bool(OrderSlot from, DropTarget to, std::optional<CopyOfPattern>)> onDropPattern;
     std::function<bool(OrderSlot from, int lastPlace)> onPaintRepeats;
+    std::function<bool(const PatternBlock&)> onEraseRow;
     std::function<bool(OrderSlot, PatternId)> onChangeNumber; // The slot plays this pattern then.
     // A box that was drawn around these slots. All its columns are in the song.
     std::function<void(const PatternBlock&)> onSelectBlock;
@@ -144,11 +145,13 @@ private:
     };
 
     // How a press began. Each can become a drag, unless it is on an empty slot.
-    //   secondPress: on what was just tapped. A pattern is always copied then. An empty slot gets a new pattern when it
+    //   secondPress: on what was just tapped. A sideways mouse drag paints or erases. An empty slot gets a new pattern when it
     //                is let go there.
     //   middleClick: on a pattern or a number. Does nothing unless it becomes a drag, which always copies.
     //   editClick: a mouse click clones or repeats. A pen click can also remove a pattern.
-    enum class PressKind { tap, secondPress, paintRepeats, middleClick, editClick };
+    enum class PressKind { tap, secondPress, editRow, middleClick, editClick };
+
+    enum class RowAction { none, repeat, erase };
 
     // Ctrl asks for a clone and Shift for a repeat, at any moment of a drag. Of both, the one pressed last counts, and
     // the clone when both were down already.
@@ -173,9 +176,8 @@ private:
         Part to;
         bool isBetween = false; // It gets a column of its own there, or a copied column comes in. Not for a moved one.
         bool hasRoom = true;    // In the song
-        // The selection before the first press of a pair, or before this press alone.
         std::optional<OrderSlot> selected;
-        std::optional<PatternBlock> selectedBlock;
+        RowAction rowAction;
         juce::Point<float> grabbedAt;      // Distance from the top left of the slot or the column
         PressTime pressed;
         bool skipsRightClick = false;
@@ -209,8 +211,7 @@ private:
     struct Click {
         Part part;
         PressTime pressed;
-        std::optional<OrderSlot> selected;
-        std::optional<PatternBlock> selectedBlock;
+        RowAction rowAction;
     };
 
     struct LastRightClick {
@@ -238,7 +239,8 @@ private:
 
     void press(const juce::MouseEvent&);
     void drag(const juce::MouseEvent&);
-    bool paintsRepeats(const juce::MouseEvent&);
+    RowAction rowActionFor(const Part&) const;
+    bool editsRow(const juce::MouseEvent&);
     void release(const juce::MouseEvent&);
     void letGo();
     bool isReadyToLift(const juce::MouseEvent&);
