@@ -274,6 +274,7 @@ void EffectCard::changeKind()
     solo.standOn(hasSolo ? pedal : nullptr, hasSolo ? &*pedal->solo : nullptr);
     const bool hasCompare = pedal != nullptr && pedal->compare.has_value();
     compare.standOn(hasCompare ? pedal : nullptr, hasCompare ? &*pedal->compare : nullptr);
+    clearSlice();
     sound.lufs = lufsSilent;
     sound.flanger = {};
     sound.chorus = {};
@@ -402,6 +403,39 @@ void EffectCard::showCompare(bool isComparing)
     compare.setToggleState(isComparing, juce::dontSendNotification);
     if (pedal != nullptr && pedal->compare)
         repaint(pedal->compare->field.expanded(8));
+}
+
+void EffectCard::clearSlice()
+{
+    slices.reset();
+    if (sound.stutter && pedal != nullptr)
+        repaint(pedal->screen);
+    sound.stutter.reset();
+}
+
+void EffectCard::showSlice(std::optional<StutterPicture> slice, LiveEngine::Clock::time_point now, double delaySeconds)
+{
+    if (!slices && slice)
+        slices.emplace();
+    if (!slices)
+        return;
+    const auto* pending = slices->newest();
+    if (slice || sound.stutter || (pending && *pending))
+        slices->add(slice, now, delaySeconds);
+    const auto before = sound.stutter;
+    while (auto heard = slices->next(now)) {
+        if (*heard) {
+            sound.stutter = *heard;
+            litUntil = now + std::chrono::milliseconds{334};
+        } else if (now >= litUntil) {
+            sound.stutter.reset();
+        } else if (sound.stutter) {
+            // Keep the glow between quick bursts, without a moving head.
+            sound.stutter->head.reset();
+        }
+    }
+    if (before != sound.stutter && pedal != nullptr)
+        repaint(pedal->screen);
 }
 
 bool EffectCard::holdsSound() const
