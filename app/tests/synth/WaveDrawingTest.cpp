@@ -257,6 +257,8 @@ TEST_CASE("whoever arms an automation note during a drawing gets the earlier wav
         REQUIRE(rig.sound() != before);
         rig.armNote();
         CHECK_FALSE(rig.isDrawing());
+        CHECK(rig.sound().controls.at("waveform") == saw);
+        CHECK(rig.drawnWave() == nullptr);
         CHECK(rig.sound() == before);
         CHECK(rig.app.workspace.isArmed());
         CHECK(rig.inArmedNote().empty());
