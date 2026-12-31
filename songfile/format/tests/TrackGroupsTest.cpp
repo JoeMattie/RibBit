@@ -213,7 +213,7 @@ TEST_CASE("effects for four tracks that another program has written wrong are re
 {
     const std::string text = songWithGroupEffects();
     const GroupPlaces good = opened(text).song.trackGroups[1].effects;
-    const OpenedSong place = opened(with(text, "\"place\": 4", "\"place\": 5"));
+    const OpenedSong place = opened(with(text, "\"place\": 4", "\"place\": 9"));
     CHECK(place.song.trackGroups[1].effects == GroupPlaces{good[0]});
     CHECK(place.report.keepOriginal());
     const OpenedSong setting = opened(with(text, "\"cutoff\": 1234", "\"cutoff\": 0"));
@@ -229,4 +229,21 @@ TEST_CASE("a file with the number of the volumes of four tracks need not have an
     CHECK_FALSE(song.report.keepOriginal());
     CHECK(song.song.trackGroups == Groups{});
     CHECK(withoutAppVersion(textOfSong(song.song)) == withoutAppVersion(test::sampleSong()));
+}
+
+TEST_CASE("all four groups keep eight distinct effects when a song reopens")
+{
+    Song song = opened(test::sampleSong()).song;
+    int repeats = 0;
+    for (auto& group : song.trackGroups) {
+        REQUIRE(group.effects.size() == 8);
+        for (auto& effect : group.effects)
+            effect = Delay{.repeats = Repeats{++repeats}};
+    }
+    CHECK(has(textOfSong(song), numbered(34)));
+    song.patterns.front().automation[{0, 0}] = {
+        .changes = {{"group.4.effect.5.delay.repeats", 70.0}, {"own_group.effect.8.delay.repeats", 80.0}}};
+    const auto again = opened(textOfSong(song));
+    CHECK_FALSE(again.report.keepOriginal());
+    CHECK(again.song == song);
 }

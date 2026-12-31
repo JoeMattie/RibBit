@@ -2470,7 +2470,7 @@ TEST_CASE("a mixed v33 song keeps six distinct effects and their automation name
 TEST_CASE("a song with a flanger opens at v33, round-trips byte-identically, and leaves older songs unchanged")
 {
     CHECK(flangerVersion == 33);
-    CHECK(songFile.version == flangerVersion);
+    CHECK(songFile.version >= flangerVersion);
 
     // Existing songs without Flanger stay byte-identical at their original version.
     const OpenedSong older = opened(test::songWithDistortion());
