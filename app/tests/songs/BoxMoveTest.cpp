@@ -95,17 +95,20 @@ TEST_CASE("a key that is let go before the button changes nothing about where a 
           Case{"left", {2, 2}, {0, 2}, "00/04/02 03/--/06 05/--/--/07 08"},
           Case{"right", {1, 1}, {6, 1}, "00/01/02 03 05/--/--/07 08 --/04 --/--/06"}})
         for (const int key : {0, int{Mods::shiftModifier}, int{Mods::ctrlModifier}})
-            for (const bool isDownFromTheStart : {true, false}) {
+            for (const bool beforeMovingToEdge : {true, false}) {
                 CAPTURE(edge);
                 CAPTURE(key);
-                CAPTURE(isDownFromTheStart);
+                CAPTURE(beforeMovingToEdge);
                 BoxRig rig;
                 rig.draw({2, 2}, {1, 1});
                 const auto hold = [&](int keys) {
                     rig.mouse.held = Mods{Mods::leftButtonModifier | keys};
                     rig.strip.modifierKeysChanged(rig.mouse.held);
                 };
-                rig.press(Mods::leftButtonModifier | (isDownFromTheStart ? key : 0), rig.middleOf(from));
+                rig.press(Mods::leftButtonModifier, rig.middleOf(from));
+                rig.mouse.dragTo(rig.middleOf(from).translated(6, 0));
+                if (beforeMovingToEdge)
+                    hold(key);
                 rig.mouse.dragTo(rig.middleOf(to));
                 hold(key);
                 hold(0);

@@ -512,16 +512,16 @@ void SongStrip::dragByRightButton(const juce::MouseEvent& event)
     }
 }
 
-// From a pattern, a box begins with the right button to the left. From an empty slot, it begins with any button as soon
-// as the pointer is in another one, so that a click may slip. A finger scrolls instead.
+// A Shift drag waits for another slot, just like a drag from an empty slot. A finger scrolls instead.
 bool SongStrip::drawsBlock(const juce::MouseEvent& event)
 {
     if (held->drawsBlock || held->copiesSlot() || held->button == PressButton::middle || !held->from.row ||
         isFinger(event))
         return held->drawsBlock;
-    held->drawsBlock = canBeDragged(held->from)
-                           ? held->button == PressButton::right && held->firstWay == FirstDirection::left
-                           : partAt(event.position) != held->from;
+    if (held->startsShiftBox() || !canBeDragged(held->from))
+        held->drawsBlock = partAt(event.position) != held->from;
+    else
+        held->drawsBlock = held->button == PressButton::right && held->firstWay == FirstDirection::left;
     return held->drawsBlock;
 }
 
@@ -549,7 +549,7 @@ bool SongStrip::isReadyToLift(const juce::MouseEvent& event)
         letGo();
         return false;
     }
-    if (!canBeDragged(held->from))
+    if (!canBeDragged(held->from) || (!isFinger(event) && held->startsShiftBox()))
         return false;
     return isFinger(event) ? event.getLengthOfMousePress() >= holdToLiftMilliseconds : distance > mouseSlip;
 }
@@ -1148,11 +1148,10 @@ juce::String SongStrip::tooltipAt(juce::Point<int> point) const
     const bool isInBox = state.block && state.block->contains({part.place, *part.row});
     const juce::String dragged = isInBox ? "all patterns in the box" : "it", them = isInBox ? "them" : "it";
     const auto dragging = state.dragAction == DragAction::copy
-                              ? "clone " + dragged + ", or with Shift to repeat " + them + "."
-                              : "move " + dragged + ", with Ctrl or the middle button to clone " + them +
-                                    ", or with Shift to repeat " + them + ".";
+                              ? "clone " + dragged
+                              : "move " + dragged + ", with Ctrl or the middle button to clone " + them;
     auto text = slot + ", pattern " + patternInRow(shownNumber(*pattern), *part.row) + ". Tap to select it. Drag to " +
-                dragging +
+                dragging + ". Press Shift during the drag to repeat " + them + ". Shift-drag to draw a box." +
                 " Right-click to repeat the selection here. If the selection is empty, this pattern repeats there. "
                 "Right-drag to repeat this pattern in another slot.";
     std::ptrdiff_t uses = 0;

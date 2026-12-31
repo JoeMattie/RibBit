@@ -17,6 +17,14 @@ juce::Point<float> borderBefore(BoxRig& rig, OrderSlot slot)
 {
     return rig.middleOf(slot).translated(-0.5f * songs::SlotBox::width, 0);
 }
+
+void liftAndRepeat(BoxRig& rig)
+{
+    const auto start = rig.middleOf(OrderSlot{0, 0});
+    rig.press(leftButton, start);
+    rig.mouse.dragTo(start.translated(6, 0));
+    rig.mouse.held = Mods{leftButton | Mods::shiftModifier};
+}
 } // namespace
 
 TEST_CASE("Ctrl and the middle button clone the box, and Shift repeats it")
@@ -34,8 +42,10 @@ TEST_CASE("Ctrl and the middle button clone the box, and Shift repeats it")
         CAPTURE(held);
         BoxRig rig;
         rig.draw({1, 1}, {0, 0});
-        rig.press(held, rig.middleOf(OrderSlot{0, 0}));
-        rig.mouse.dragTo(rig.middleOf(OrderSlot{0, 0}).translated(6, 0));
+        if (look == Look::repeated)
+            liftAndRepeat(rig);
+        else
+            rig.press(held, rig.middleOf(OrderSlot{0, 0}));
         rig.mouse.dragTo(rig.middleOf(OrderSlot{2, 0}));
         CHECK(rig.box() == SeenBox{{{2, 3}, 0, 1}, look});
         CHECK(rig.boxesInView() == "00/01/02 03/04 __/01/06/07 03/04"); // A clone gets its number with the drop.
@@ -70,7 +80,7 @@ TEST_CASE("the keys count at any moment of a drag of the box")
     CHECK(rig.order() == "--/--/02 00/01/06/07 03/04");
 }
 
-TEST_CASE("a key that is pressed at an edge of the grid copies the box as if it had been down from the start")
+TEST_CASE("a key that is pressed at an edge of the grid copies the box as if it had been down before reaching the edge")
 {
     for (const auto& [from, to] : {std::pair{OrderSlot{2, 2}, OrderSlot{2, 0}}, {OrderSlot{1, 1}, OrderSlot{1, 3}},
                                    {OrderSlot{2, 2}, OrderSlot{0, 2}}, {OrderSlot{1, 1}, OrderSlot{6, 1}}})
@@ -78,10 +88,13 @@ TEST_CASE("a key that is pressed at an edge of the grid copies the box as if it 
             CAPTURE(to.place);
             CAPTURE(to.row);
             CAPTURE(key);
-            const auto orderAfter = [&, start = from, end = to](bool isDownFromTheStart) {
+            const auto orderAfter = [&, start = from, end = to](bool beforeMovingToEdge) {
                 BoxRig rig;
                 rig.draw({2, 2}, {1, 1});
-                rig.press(leftButton | (isDownFromTheStart ? key : 0), rig.middleOf(start));
+                rig.press(leftButton, rig.middleOf(start));
+                rig.mouse.dragTo(rig.middleOf(start).translated(6, 0));
+                if (beforeMovingToEdge)
+                    rig.mouse.held = Mods{leftButton | key};
                 rig.mouse.dragTo(rig.middleOf(end));
                 rig.mouse.held = Mods{leftButton | key};
                 rig.strip.modifierKeysChanged(rig.mouse.held);
@@ -99,7 +112,7 @@ TEST_CASE("copies of a box can lie on the box itself, and between two columns th
 {
     BoxRig rig;
     rig.draw({1, 1}, {0, 0});
-    rig.press(leftButton | Mods::shiftModifier, rig.middleOf(OrderSlot{0, 0}));
+    liftAndRepeat(rig);
     SUBCASE("on itself")
     {
         rig.mouse.dragTo(rig.middleOf(OrderSlot{1, 0}));
@@ -136,7 +149,7 @@ TEST_CASE("in a song that is as long as it can be, a box still finds room on col
         rig.draw({1, 1}, {0, 0});
         const auto before = rig.order();
         const auto go = [&](juce::Point<float> to) {
-            rig.press(leftButton | Mods::shiftModifier, rig.middleOf(OrderSlot{0, 0}));
+            liftAndRepeat(rig);
             rig.mouse.dragTo(to);
         };
         go(borderBefore(rig, {3, 0}));
@@ -186,7 +199,7 @@ TEST_CASE("without enough free numbers a clone of the box changes nothing and sa
     CHECK(rig.order() == before);
     CHECK_FALSE(rig.app.editor.canUndo());
     CHECK(ear.last == "A song can have 1000 patterns at most.");
-    rig.press(leftButton | Mods::shiftModifier, rig.middleOf(OrderSlot{0, 0}));
+    liftAndRepeat(rig);
     rig.mouse.dragTo(rig.middleOf(OrderSlot{3, 0}));
     rig.letGo();
     CHECK(rig.app.editor.canUndo());

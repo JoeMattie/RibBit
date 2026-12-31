@@ -83,7 +83,7 @@ std::string dropped(Copies copies)
 }
 } // namespace
 
-TEST_CASE("Ctrl clones and Shift repeats, at any moment of a drag, and the last key counts")
+TEST_CASE("after lift Ctrl clones and Shift repeats, and the last key counts")
 {
     struct Way {
         const char* name;
@@ -93,14 +93,13 @@ TEST_CASE("Ctrl clones and Shift repeats, at any moment of a drag, and the last 
     for (const auto& way : std::initializer_list<Way>{
              {"no key", {none}, moves},
              {"Ctrl from the start", {ctrl}, clones},
-             {"Shift from the start", {shift}, repeats},
              {"both from the start", {both}, clones},
              {"Ctrl later", {none, ctrl}, clones},
              {"Shift later", {none, shift}, repeats},
              {"Ctrl let go", {ctrl, none}, moves},
-             {"Shift let go", {shift, none}, moves},
+             {"Shift let go", {none, shift, none}, moves},
              {"Shift after Ctrl", {ctrl, both}, repeats},
-             {"Ctrl after Shift", {shift, both}, clones},
+             {"Ctrl after Shift", {none, shift, both}, clones},
              {"Shift after Ctrl, and Shift let go", {ctrl, both, ctrl}, clones},
              {"Shift after Ctrl, and Ctrl let go", {ctrl, both, shift}, repeats},
              {"both, and Ctrl let go", {both, shift}, repeats},
@@ -117,6 +116,7 @@ TEST_CASE("Ctrl clones and Shift repeats, at any moment of a drag, and the last 
             CAPTURE(rests);
             KeysRig rig;
             rig.press(way.keys.front());
+            rig.dragTo(rig.middleOf(from).translated(6, 0));
             if (rests)
                 rig.dragTo(rig.middleOf(to));
             for (std::size_t i = 1; i < way.keys.size(); ++i) {
@@ -240,7 +240,9 @@ TEST_CASE("the box around the place, and the one around what hangs on the pointe
 TEST_CASE("a pattern that is repeated replaces what is there and changes together with the first one")
 {
     KeysRig rig;
-    rig.press(shift);
+    rig.press(none);
+    rig.dragTo(rig.middleOf(from).translated(6, 0));
+    rig.hold(shift);
     rig.dragTo(rig.middleOf(OrderSlot{0, 0}));
     CHECK(rig.onTop<songs::SlotBox>()->face().sign == songs::DropSign::copy);
     rig.letGo();

@@ -14,6 +14,25 @@ const std::string asBefore = "00/01/02 03/04 05/--/06/07 08";
 constexpr PatternBlock middleBox{{0, 2}, 1, 2};
 } // namespace
 
+TEST_CASE("Shift and a left drag select patterns from filled and empty slots without editing the song")
+{
+    for (const OrderSlot start : {OrderSlot{2, 2}, OrderSlot{2, 1}}) {
+        CAPTURE(start.row);
+        BoxRig rig;
+        rig.draw({1, 1}, {2, 2});
+        rig.press(left | juce::ModifierKeys::shiftModifier, rig.middleOf(start));
+        rig.mouse.dragTo(rig.middleOf(start).translated(-6, 0));
+        rig.mouse.dragTo(rig.middleOf(OrderSlot{0, 0}));
+        const PatternBlock wanted{{0, 2}, 0, start.row};
+        CHECK(rig.box() == SeenBox{wanted, Look::drawn});
+        rig.mouse.held = juce::ModifierKeys{left};
+        rig.letGo();
+        CHECK(rig.box() == SeenBox{wanted, Look::done});
+        CHECK(rig.order() == asBefore);
+        CHECK_FALSE(rig.app.editor.canUndo());
+    }
+}
+
 TEST_CASE("a pen drag to the left from a pattern draws a box around all between, red at first and then green")
 {
     BoxRig rig;

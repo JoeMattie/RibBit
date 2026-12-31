@@ -77,6 +77,32 @@ void play(SongRig& rig, int steps)
 }
 } // namespace
 
+TEST_CASE("Shift left drag draws a box in both grids at both window sizes")
+{
+    for (const auto width : {960, 1280}) {
+        SongRig rig(shortSong);
+        PageView page{rig.model};
+        page.setSize(width, width * 5 / 8);
+        test::HiddenWindow window{page};
+        window.button = juce::ModifierKeys{juce::ModifierKeys::leftButtonModifier | juce::ModifierKeys::shiftModifier};
+        auto& strip = test::find<songs::SongStrip>(page, "Song");
+        window.pressAt(strip, test::pointInStrip({0, 0}), 1000);
+        window.dragTo(strip, test::pointInStrip({4, 2}), 1050);
+        keepToLookAt(page, "shift-pattern-" + juce::String(width), 1.0f);
+        window.releaseAt(strip, test::pointInStrip({4, 2}), 1100);
+        CHECK_FALSE(rig.app.editor.canUndo());
+
+        auto& grid = test::find<GridArea>(page, "Grid");
+        const auto end = grid.slotPlaces().slot({3, 6}).getCentre();
+        window.pressAt(grid, grid.slotPlaces().slot({0, 0}).getCentre(), 2000);
+        window.dragTo(grid, end, 2050);
+        CHECK(grid.shownPicture().isBoxBeingDrawn);
+        keepToLookAt(page, "shift-note-" + juce::String(width), 1.0f);
+        window.releaseAt(grid, end, 2100);
+        CHECK_FALSE(rig.app.editor.canUndo());
+    }
+}
+
 TEST_CASE("right drag preview on the note grid at both window sizes")
 {
     SongRig rig(shortSong);
