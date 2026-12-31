@@ -964,6 +964,13 @@ TEST_CASE("footer switches value buttons and anchors drags without moving naviga
             auto& track = find<juce::Slider>(rig.page, "Tempo");
             const auto navigation = rig.placeOfButton("Automation");
             const auto closed = rig.places();
+            rig.clickButton("Dragging copies notes and patterns");
+            rig.clickButton("Mixer");
+            REQUIRE(find(rig.page, "Mixer").getToggleState());
+            CHECK_FALSE(rig.workspace.isGridCovered());
+            CHECK(rig.placeOfButton("Automation") == navigation);
+            rig.clickButton("Mixer");
+            CHECK(rig.places() == closed);
             rig.pressWithReturn("Tempo");
             REQUIRE(track.isShowing());
             CHECK(track.getPositionOfValue(280) - track.getPositionOfValue(40) == doctest::Approx(134));
