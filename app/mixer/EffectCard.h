@@ -50,6 +50,8 @@ public:
     const Chorus* chorus() const { return std::get_if<Chorus>(&shown); }
     void rideWaves(std::optional<float> level, double step, LiveEngine::Clock::time_point now);
     bool hasFlaps() const { return std::holds_alternative<TubeDrive>(shown); }
+    const Flanger* flanger() const { return std::get_if<Flanger>(&shown); }
+    void showFlanger(FlangerPicture);
     void showHit(std::optional<float> share); // How far a hit opens the flaps of a tube drive. Empty at rest.
     // Whether its small screen shows the sound that comes out, and how loud each tone of it is at this moment.
     // `isHeard` says whether there was anything in the last moment.

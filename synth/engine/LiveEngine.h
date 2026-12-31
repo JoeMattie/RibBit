@@ -307,6 +307,10 @@ public:
     void watchCutoffs(bool areOnScreen) { inView->cutoffsOnScreen.watch(areOnScreen); }
     CutoffOfPlaces cutoffsNow() const { return inView->cutoffsOnScreen.look(); }
 
+    /// The last sweep position of each flanger, as in FlangerSweeps.
+    void watchFlangerSweeps(bool areOnScreen) { inView->flangerSweepsOnScreen->watch(areOnScreen); }
+    FlangerSweeps flangerSweepsNow() const { return inView->flangerSweepsOnScreen->look(); }
+
     /// The same for each side of what goes into each delay, as in LoudnessIntoDelays. Its echoes come later, and this
     /// does not say when.
     void watchIntoDelays(bool areOnScreen) { inView->delaysOnScreen.watch(areOnScreen); }
@@ -421,6 +425,7 @@ private:
         WatchedPlaces gatesOnScreen; ///< The same.
         WatchedPlaces loudnessInOnScreen; ///< The same.
         WatchedPlaces cutoffsOnScreen; ///< The same.
+        std::unique_ptr<WatchedPlaces> flangerSweepsOnScreen = std::make_unique<WatchedPlaces>();
         WatchedDelays delaysOnScreen; ///< The same.
         WatchedSends sendsOnScreen; ///< The same.
         WatchedRounds roundsOnScreen; ///< The same.

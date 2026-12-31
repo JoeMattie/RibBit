@@ -87,6 +87,12 @@ void letThroughOnScreen(EffectRack::Passage& passage,
         const float cutoff = passage.filter.cutoffNow();
         onScreen.cutoffs->show(number, cutoff, cutoff);
     }
+    if (onScreen.flangerSweeps != nullptr) {
+        const auto* flanger = std::holds_alternative<HeardFlanger>(effect) && isSwitchedOn(effect)
+            ? passage.flanger.get()
+            : nullptr;
+        onScreen.flangerSweeps->show(number, 0, flanger != nullptr ? flanger->sweep() : 0);
+    }
     if (hasAmpOnScreen)
         onScreen.reverbs->show(number, loudestOfAmp / fullLevel, loudestOfAmp / fullLevel);
     if (onScreen.eqs != nullptr)
