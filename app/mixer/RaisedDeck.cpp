@@ -273,6 +273,31 @@ juce::Image loadChassisPlate(const char* data, int size, float bottomCornerU, fl
     return image;
 }
 
+// Source coordinates on the painted Master plate. Fade the reflection into the
+// surround before it reaches the foot of the meter, keeping the corner mask.
+void blendMasterMount(juce::Image& plate)
+{
+    const juce::Image::BitmapData pixels{plate, juce::Image::BitmapData::readWrite};
+    const auto backing = look::Skin{}.panel;
+    const juce::Colour reflection{0xff35425a};
+    for (int y = 143; y < pixels.height; ++y) {
+        const float row = static_cast<float>(y);
+        const float belowValue = smoothStep(143.0f, 166.0f, row);
+        const float sheen = (0.75f * std::exp(-sq((row - 210.0f) / 82.0f)) +
+                             0.50f * std::exp(-sq((row - 449.0f) / 105.0f))) *
+                            (1.0f - smoothStep(472.0f, 510.0f, row));
+        for (int x = 0; x < pixels.width; ++x) {
+            const float column = static_cast<float>(x);
+            const float flank = 1.0f - smoothStep(78.0f, 85.0f, column);
+            const float blend = y > 510 ? 1.0f : belowValue * flank;
+            const float light = smoothStep(7.0f, 56.0f, column) * sheen;
+            const auto paint = pixels.getPixelColour(x, y);
+            const auto finish = backing.interpolatedWith(reflection, light).withAlpha(paint.getAlpha());
+            pixels.setPixelColour(x, y, paint.interpolatedWith(finish, blend));
+        }
+    }
+}
+
 // High-quality area/box downsampler into a native image for crisp 1:1 blits at live 20 Hz repaint speeds.
 juce::Image prescalePlate(const juce::Image& src, int dstW, int dstH)
 {
@@ -332,6 +357,8 @@ public:
                                               4.0f, masterPlateAppW)
                            : loadChassisPlate(PedalData::mixergroupplate_png, PedalData::mixergroupplate_pngSize, 5.5f,
                                               groupPlateAppW);
+            if (isMaster)
+                blendMasterMount(img);
         }
         return img;
     }

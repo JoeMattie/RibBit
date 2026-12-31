@@ -96,6 +96,15 @@ TEST_CASE("raised chassis plates align flush to group/strip borders and Master a
         return img.getPixelAt(juce::roundToInt(x * 2.0f), juce::roundToInt(y * 2.0f));
     };
 
+    // Master has a soft reflection below the value and no black lip under the meter.
+    const auto backing = look::colour::panel.getBrightness();
+    const auto sheen = pxAt(masterFrame.getX() - 12.0f, 357.0f).getBrightness();
+    CHECK(sheen > backing + 0.03f);
+    CHECK(sheen < backing + 0.10f);
+    CHECK(sheen > pxAt(masterFrame.getX() - 21.0f, 357.0f).getBrightness() + 0.025f);
+    for (const auto x : {masterFrame.getCentreX(), masterFrame.getX() - 12.0f})
+        CHECK(std::abs(pxAt(x, 378.5f).getBrightness() - backing) < 0.02f);
+
     // Sculpted vertical ridge between side pocket and fader well stays uncovered (brighter than dark fader cavity).
     const auto track1Frame = board.strips()[0]->faderFrameInParent();
     const float clearY = track1Frame.getCentreY() + 10.0f; // Clear of the handle and -6/-12/-24 dB marks.
@@ -549,6 +558,7 @@ TEST_CASE("pictures of the raised hand-painted mixer for visual inspection")
 
     page.setSize(1280, 800);
     savePictureIfWanted(page, "raised-1280x800", 1.0f);
+    savePictureIfWanted(page, "master-1280", 4.0f, {1150, 330, 130, 180});
     savePictureIfWanted(page, "raised-1280x800-sharp", 2.0f);
     // Exact seam-check region: Strip 1-4 -> Group 5-8 -> Track 9 (page x=305..705, y=310..506).
     savePictureIfWanted(page, "raised-seam-check", 4.0f, {305, 310, 400, 196});
@@ -556,6 +566,7 @@ TEST_CASE("pictures of the raised hand-painted mixer for visual inspection")
 
     page.setSize(960, 600);
     savePictureIfWanted(page, "raised-960x600", 1.0f);
+    savePictureIfWanted(page, "master-960", 4.0f, {862, 247, 98, 136});
 
     page.setSize(1280, 800);
     test::find<juce::Button>(page, "Edit Master 1").onClick();
