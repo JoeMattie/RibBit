@@ -300,6 +300,10 @@ TEST_CASE("Arm on an empty Mixer target protects the saved instrument")
     finger.moveBy(0, 40);
     finger.release();
     rig.settle();
+    const auto notes = rig.app.workspace.shownAutomation();
+    REQUIRE(notes.contains({10, 4}));
+    CHECK(notes.at({10, 4}).changes.contains("instrument.1.cutoff"));
+    CHECK(rig.newUndoSteps() == 1);
+    rig.app.workspace.undo();
     CHECK(rig.app.editor.song() == rig.before);
-    CHECK(rig.newUndoSteps() == 0);
 }

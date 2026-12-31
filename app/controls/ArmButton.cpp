@@ -6,8 +6,8 @@ namespace iconsequence {
 ArmButton::ArmButton(Workspace& workspaceToUse) : Button("Arm"), workspace(workspaceToUse)
 {
     setTitle("Arm automation note");
-    setTooltip("Arm automation note. From then on, every control that you move goes into the selected note. The song "
-               "makes that change when it gets there, and everything else stays as it was");
+    setTooltip("Record control changes on the selected track at the cursor. With Follow on during playback, "
+               "record at the playhead instead");
     setMouseClickGrabsKeyboardFocus(false);
     setToggleable(true);
     onClick = [this] { workspace.setArmed(!workspace.isArmed()); };
@@ -16,8 +16,7 @@ ArmButton::ArmButton(Workspace& workspaceToUse) : Button("Arm"), workspace(works
 
 void ArmButton::refresh()
 {
-    const auto armedText = workspace.armedSlot() ? "Armed: move any control" : "Armed: no note here";
-    setButtonText(workspace.isArmed() ? armedText : "Arm this note");
+    setButtonText(workspace.isArmed() ? "Armed: move any control" : "Arm this note");
     setToggleState(workspace.isArmed(), juce::dontSendNotification);
     setEnabled(workspace.isArmed() || workspace.canArm());
 }

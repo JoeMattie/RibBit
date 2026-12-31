@@ -650,8 +650,7 @@ void Workspace::turnOver(PatternSide side)
     closeChord();
     sideInView = side;
     forgetArmed();
-    if (showsBack())
-        recordOn = false; // Or a recording would begin by itself as soon as the notes are in view again.
+    recordOn = false; // Follow on one side must not start recording on the other.
     beginOrEndTake();
     lastErasure.reset();
     takeInstrumentOfFront();
@@ -671,8 +670,8 @@ void Workspace::putAutomationNote(SlotPosition position)
 
 bool Workspace::canArm() const
 {
-    return !isDragging() && !isHalfDone() && !isCarrying() && selectedSlots == SlotRect::single(cursorPosition) &&
-           std::holds_alternative<AutomationNote>(shownContents(cursorPosition));
+    return showsBack() && !isDragging() && !isHalfDone() && !isCarrying() &&
+           selectedSlots == SlotRect::single(cursorPosition);
 }
 
 void Workspace::setArmed(bool shouldBeArmed)
@@ -683,6 +682,7 @@ void Workspace::setArmed(bool shouldBeArmed)
     holdTogether();
     if (shouldBeArmed) {
         armed = selectedAutomationNote();
+        armPending = !armed;
         armingChanged();
     } else {
         forgetArmed();
@@ -696,8 +696,7 @@ const AutomationNote* Workspace::find(const AutomationNoteAt& wanted) const
 {
     const auto& patterns = editor.song().patterns;
     const auto pattern = std::ranges::find(patterns, wanted.pattern, &Pattern::identity);
-    const auto onScreen = shownPatterns().patterns.at(static_cast<std::size_t>(rowOf(wanted.slot.track)));
-    if (pattern == patterns.end() || onScreen != wanted.pattern)
+    if (pattern == patterns.end())
         return nullptr;
     const auto note = pattern->automation.find(inPattern(wanted.slot));
     return note == pattern->automation.end() ? nullptr : &note->second;
@@ -708,18 +707,36 @@ std::optional<AutomationNoteAt> Workspace::selectedAutomationNote() const
 {
     if (!showsBack() || selectedSlots != SlotRect::single(cursorPosition))
         return std::nullopt;
-    const auto pattern = shownPatterns().patterns.at(static_cast<std::size_t>(rowOf(cursorPosition.track)));
-    if (!pattern)
+    return automationAt({shownPlace(), cursorPosition.step});
+}
+
+PlayPosition Workspace::automationPosition() const
+{
+    if (isArmed() && playing && recordOn)
+        return playhead();
+    return {shownPlace(), cursorPosition.step};
+}
+
+std::optional<AutomationNoteAt> Workspace::automationAt(PlayPosition position) const
+{
+    if (!position.place)
         return std::nullopt;
-    const AutomationNoteAt here{.slot = cursorPosition, .pattern = *pattern};
-    return find(here) ? std::optional(here) : std::nullopt;
+    const auto& column = editor.song().order.at(*position.place);
+    const auto id = column.at(rowOf(cursorPosition.track));
+    if (!id)
+        return std::nullopt;
+    const auto* pattern = editor.song().findPattern(*id);
+    const SlotPosition slot{cursorPosition.track, position.step};
+    if (!pattern->automation.contains(inPattern(slot)))
+        return std::nullopt;
+    return AutomationNoteAt{slot, pattern->identity};
 }
 
 /// While the song plays, a selected note is not what is heard, so the controls show it only when it is armed.
 std::optional<AutomationNoteAt> Workspace::noteOnControls() const
 {
-    if (armed)
-        return find(*armed) ? armed : std::nullopt;
+    if (isArmed())
+        return automationAt(automationPosition());
     return playing ? std::nullopt : selectedAutomationNote();
 }
 
@@ -760,10 +777,13 @@ bool Workspace::followNote()
     const auto now = noteOnControls();
     if (std::exchange(toldNote, now) != now) {
         soundInNote.reset();
-        controlsChanged();
+        if (isArmed())
+            songChanges.sendChangeMessage(); // The same gesture can write several notes.
+        else
+            controlsChanged();
         isOther = true;
     }
-    if (now && !armed && !openedNote) {
+    if (now && !isArmed() && !openedNote) {
         openedNote = now;
         isOther = openInstrumentInNote() || isOther;
     }
@@ -864,16 +884,31 @@ void Workspace::refreshHeardControls(HeardPlayhead::Clock::time_point now)
 
 bool Workspace::moveControl(const ControlName& control, const ControlValue& value, HeldSlider slider)
 {
-    if (refusesPendingArm())
-        return false;
-    if (armed && !ControlName::from(control.text()))
+    if (isArmed() && !ControlName::from(control.text()))
         return !refusesWhileArmed();
     if (!isInControlTable(control, value)) {
         say("This control cannot be set to that.");
         return false;
     }
-    if (const auto note = noteFor(control))
-        return change(setInAutomationNote(shownPlace(), note->slot, control, value), slider);
+    if (isArmed()) {
+        const auto target = automationPosition();
+        if (!target.place) {
+            say("The playing column is no longer in the song.");
+            return false;
+        }
+        const SlotPosition slot{cursorPosition.track, target.step};
+        auto write = setInAutomationNote(*target.place, slot, control, value);
+        if (!automationAt(target)) {
+            const auto create = setAutomationNote(*target.place, slot, {});
+            write.change = [create, set = std::move(write.change)](Song& song) {
+                const auto made = create.change(song);
+                return made ? set(song) : made;
+            };
+        }
+        return change(write, slider);
+    }
+    if (valueInNote(control))
+        return change(setInAutomationNote(shownPlace(), cursorPosition, control, value), slider);
     const auto before = editor.snapshot();
     const bool isDone = change(setControl(control, value), slider);
     if (isDone && editor.snapshot() == before)
@@ -896,9 +931,11 @@ std::optional<ControlValue> Workspace::valueInNote(const ControlName& control) c
     return found == changes.end() ? std::nullopt : std::optional(found->second);
 }
 
-std::optional<AutomationNoteAt> Workspace::noteFor(const ControlName& control) const
+std::optional<AutomationInput> Workspace::noteFor(const ControlName& control) const
 {
-    return armed || valueInNote(control) ? noteOnControls() : std::nullopt;
+    if (isArmed())
+        return ArmedInput{cursorPosition, playing && recordOn, historySteps()};
+    return valueInNote(control) ? noteOnControls() : std::nullopt;
 }
 
 bool Workspace::takeOutOfNote(const ControlName& control, HeldSlider slider)
@@ -910,7 +947,7 @@ bool Workspace::takeOutOfNote(const std::vector<ControlName>& controls, HeldSlid
 {
     if (std::ranges::none_of(controls, [this](const auto& control) { return valueInNote(control).has_value(); }))
         return false;
-    change(takeOutOfAutomationNote(shownPlace(), noteOnControls()->slot, controls), slider);
+    change(takeOutOfAutomationNote(*automationPosition().place, noteOnControls()->slot, controls), slider);
     return true;
 }
 
@@ -920,19 +957,9 @@ void Workspace::takeOutOfNoteAtCursor(const ControlName& control)
         change(takeOutOfAutomationNote(shownPlace(), cursorPosition, control));
 }
 
-bool Workspace::refusesPendingArm()
-{
-    if (!armPending)
-        return false;
-    say("No automation note here. Choose a track with a note or switch Armed off.");
-    return true;
-}
-
 bool Workspace::refusesWhileArmed()
 {
-    if (refusesPendingArm())
-        return true;
-    if (!armed)
+    if (!isArmed())
         return false;
     say("An automation note cannot change this. Switch Armed off first.");
     return true;
@@ -1805,6 +1832,10 @@ void Workspace::setRecordOn(bool shouldRecord)
     followedInHistory.reset();
     if (std::exchange(recordOn, shouldRecord) == shouldRecord)
         return;
+    if (isArmed()) {
+        followNote();
+        controlsChanged();
+    }
     beginOrEndTake();
     tellModeChanged();
 }
@@ -2851,11 +2882,10 @@ void Workspace::followSong(std::optional<PlaceRange> groupNow)
     shown = shownPlace();
     followSongInBackground();
     const bool showsAnother = shown != before;
-    const bool endsArmed = armed && !find(*armed) && forgetArmed();
+    const bool endsArmed = armed && armed != selectedAutomationNote() && forgetArmed();
     if (armPending && selectedAutomationNote()) {
         armed = selectedAutomationNote();
         armPending = false;
-        armingChanged();
     }
     playTriedChange(); // Because the engine has just got the song without it.
     if (!areSamePlaces(knownOrder, order))

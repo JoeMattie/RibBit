@@ -66,7 +66,7 @@ EffectMixBox::EffectMixBox()
     slider.onDragEnd = [this] { onLetGo(); };
     slider.onSetAgain = [this] { onType(slider.amount()); };
     slider.onStay = [this] { onStay(slider.amount()); };
-    slider.onTakeOutOfNote = [this] { onTakeOutOfNote(); };
+    slider.onCancelRecording = [this] { onCancelRecording(); };
     addChildComponent(slider);
 
     number.setTitle("Mix number");
@@ -122,7 +122,7 @@ void EffectMixBox::show(const Song& song, int place)
     repaint();
 }
 
-void EffectMixBox::showInNote(bool isNowInNote, const std::optional<AutomationNoteAt>& goesInto)
+void EffectMixBox::showInNote(bool isNowInNote, const std::optional<AutomationInput>& goesInto)
 {
     const bool wasInNote = slider.isInNote();
     if (slider.showInNote(isNowInNote, goesInto))

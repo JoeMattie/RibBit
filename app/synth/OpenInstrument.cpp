@@ -445,7 +445,7 @@ void OpenInstrument::changeOscillator(int index, ControlValues settings, const T
 
 void OpenInstrument::changeOscillator(const OscillatorAt& place, ControlValues settings, const Turn* turn)
 {
-    if (workspace.refusesPendingArm())
+    if (workspace.refusesWhileArmed())
         return;
     const auto& changed = *find(place.sound);
     const auto index = static_cast<size_t>(place.oscillator);
@@ -719,7 +719,7 @@ void OpenInstrument::put(const ControlInfo& info, const Setting& wanted, const T
 void OpenInstrument::putIntoNote(const ControlInfo& info, const Setting& wanted, HeldSlider slider)
 {
     const auto before = setting(info);
-    const auto slot = workspace.noteFor(nameOf(info))->slot;
+    const auto slot = workspace.cursor();
     if (wanted.drawnWave != before.drawnWave)
         refusesDrawing();
     else if (!wanted.value)
@@ -733,7 +733,9 @@ void OpenInstrument::putIntoNote(const ControlInfo& info, const Setting& wanted,
         const auto value = stored(wanted.switched, other->id);
         if (value == stored(before.switched, other->id))
             continue;
-        if (value)
+        if (value && workspace.isArmed())
+            workspace.moveControl(nameOf(*other), *value, slider);
+        else if (value)
             workspace.change(setInAutomationNote(workspace.shownPlace(), slot, nameOf(*other), *value), slider);
         else if (!canCountAgain(*other, info))
             workspace.takeOutOfNote(nameOf(*other), slider);
@@ -770,7 +772,7 @@ bool OpenInstrument::anyNoteSwitchesTo(const ControlInfo& info, const ControlInf
 
 void OpenInstrument::takeBack(const ControlInfo& info, const Setting& before, const Turn& turn)
 {
-    if (showsArpNote(info)) // Several notes can have changed, and each of them had its own pitch.
+    if (showsArpNote(info) || workspace.isArmed()) // One turn can change several notes.
         workspace.takeBackSlider(&turn.slider);
     else
         put(info, before, &turn);

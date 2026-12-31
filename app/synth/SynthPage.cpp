@@ -26,7 +26,7 @@ const SoundFolder whereToSave{SoundFolder::Kind::song};
 // What a click on such a switch changes: this sound or an automation note, and from which state.
 struct SoundSwitchPlace {
     std::optional<OpenInstrument::SoundAt> sound;
-    std::optional<AutomationNoteAt> note;
+    std::optional<AutomationInput> note;
     bool isOn;
 
     bool operator==(const SoundSwitchPlace&) const = default;

@@ -56,7 +56,7 @@ VolumeControl::VolumeControl(const juce::String& label, const juce::String& name
     slider->onDragEnd = [this] { onLetGo(); };
     slider->onSetAgain = [this] { onType(slider->volume()); };
     slider->onStay = [this] { onStay(slider->volume()); };
-    slider->onTakeOutOfNote = [this] { onTakeOutOfNote(); };
+    slider->onCancelRecording = [this] { onCancelRecording(); };
     addAndMakeVisible(*slider);
 
     number.setTitle(name + " number");
@@ -143,7 +143,7 @@ void VolumeControl::show(Volume volume)
     showNumber();
 }
 
-void VolumeControl::showInNote(bool isNowInNote, const std::optional<AutomationNoteAt>& goesInto)
+void VolumeControl::showInNote(bool isNowInNote, const std::optional<AutomationInput>& goesInto)
 {
     const bool wasInNote = slider->isInNote();
     if (slider->showInNote(isNowInNote, goesInto))

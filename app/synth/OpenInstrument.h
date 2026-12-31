@@ -95,7 +95,7 @@ public:
         OscillatorAt oscillator;
         const ControlInfo* info = nullptr;      // Null for what is no control, such as the colour.
         std::optional<ArpNoteAt> arpNote{};     // Only for an arp pitch.
-        std::optional<AutomationNoteAt> note{}; // The one that the input goes into. See Workspace::noteFor().
+        std::optional<AutomationInput> note{}; // The one that the input goes into. See Workspace::noteFor().
 
         bool operator==(const ControlAt&) const = default;
     };

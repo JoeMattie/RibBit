@@ -27,14 +27,14 @@ public:
     void forgetInput();
 
     // Marks it as changed by the automation note on the controls.
-    void showInNote(bool isInNote, const std::optional<AutomationNoteAt>& goesInto);
+    void showInNote(bool isInNote, const std::optional<AutomationInput>& goesInto);
 
     std::function<void(int)> onChange = [](int) {};
     std::function<void(int)> onType = [](int) {};
     std::function<void()> onGrab = [] {};
     std::function<void()> beforeMove = [] {};
     std::function<void()> onLetGo = [] {};
-    std::function<void()> onTakeOutOfNote = [] {};
+    std::function<void()> onCancelRecording = [] {};
     std::function<bool()> onRightClick = [] { return false; };
     std::function<void(int)> onStay = [](int) {};
     std::function<HeardControls::Token()> keepStill = [] { return nullptr; };

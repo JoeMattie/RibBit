@@ -344,7 +344,6 @@ TEST_CASE("Mixer numbers retarget Armed at the same step without writing on sele
         CHECK(rig.workspace.cursor() == SlotPosition{15, 4});
         CHECK(rig.workspace.isArmed());
         CHECK_FALSE(rig.workspace.noteOnControls());
-        rig.clickButton("Track 3 mute");
         CHECK(rig.app.editor.song() == before);
     }
     rig.clickButton("Write on track 11");

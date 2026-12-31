@@ -198,7 +198,7 @@ public:
     // what it changes. Those belong to the note, so moving one of them changes the note. All others belong to the song.
     // Arming is for more of them: what a person moves then goes into the note, and the settings of the song stay as they
     // are. Each control asks here what it shows and tells here where it goes, so that it need not know which it is.
-    /// Whether an automation note is selected, and nothing beside it.
+    /// Whether a single slot on the automation side is selected.
     bool canArm() const;
     /// It also ends when anything else is selected or shown, and when the note is gone. The column stays on screen
     /// meanwhile, also while the song plays on. In Instrument Track Lock Mode, setInstrument() leaves the cursor.
@@ -244,7 +244,7 @@ public:
     std::optional<ControlValue> valueInNote(const ControlName&) const;
     /// The note that a hand on this control changes. None when that changes the song. When this has become another one
     /// since the hand began, the rest of its movement was meant for something else and must go nowhere.
-    std::optional<AutomationNoteAt> noteFor(const ControlName&) const;
+    std::optional<AutomationInput> noteFor(const ControlName&) const;
     /// The note on the controls does not change this one any more, so it shows what the song has. Returns whether the
     /// note did change it.
     bool takeOutOfNote(const ControlName&, HeldSlider = nullptr);
@@ -255,7 +255,6 @@ public:
     /// For something that a person changes and that an automation note cannot hold. While one is armed, says so and
     /// returns true. Then the song must stay as it is, because nobody meant that.
     bool refusesWhileArmed();
-    bool refusesPendingArm();
     /// The same for a value of this control that no note can hold. Also when the note is only selected.
     bool refusesInNote(const ControlName&);
 
@@ -745,6 +744,8 @@ private:
         std::optional<AutomationNoteAt> note;
         ControlChanges changes;
     };
+    PlayPosition automationPosition() const;
+    std::optional<AutomationNoteAt> automationAt(PlayPosition) const;
     const AutomationNote* find(const AutomationNoteAt&) const;
     std::optional<AutomationNoteAt> selectedAutomationNote() const;
     const SettingsWithNote& settingsWithNote() const;
@@ -857,7 +858,7 @@ private:
     juce::uint32 lastTurn = 0;
     juce::TimedCallback wheelRests{[this] { goWhereWheelRests(); }};
     std::optional<AutomationNoteAt> armed;
-    bool armPending = false; // The Mixer moved Arm to an empty slot.
+    bool armPending = false; // Armed at an empty cursor.
     int timesArmed = 0; // Counts the ends, too.
     int timesSongChanged = 0;
     int timesInHistory = 0;

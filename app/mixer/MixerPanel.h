@@ -200,10 +200,11 @@ private:
         ControlName name;
         EffectControl control;
         HeardControls::Token still;
-        std::optional<AutomationNoteAt> goesInto; // Or else into the song.
+        std::optional<AutomationInput> goesInto; // Or else into the song.
         std::optional<ControlValue> before;       // There, or in the song.
         std::optional<ControlValue> atStart;      // What the point showed. Automation can have made that of it.
         bool wasInNote;
+        std::optional<ControlValue> last = atStart; // A point can move along just one axis.
         bool hasMoved = false;
         bool isBack = false; // At the start, after it had moved.
     };

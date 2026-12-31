@@ -50,7 +50,7 @@ public:
     std::function<void()> beforeMove;     // Something here is about to change the amount. Call show() first.
     std::function<void()> onLetGo;        // And let go of it.
     // Escape has taken back a drag that has put this into an automation note.
-    std::function<void()> onTakeOutOfNote = [] {};
+    std::function<void()> onCancelRecording = [] {};
     // A right click on the slider or the digits. Returns false when no note changes this. Then the click does what any
     // other one does.
     std::function<bool()> onRightClick = [] { return false; };
@@ -65,7 +65,7 @@ public:
 
     // Marks it as one that the automation note on the controls changes. When what somebody does here goes into another
     // note than before, or into none, this forgets a drag that was meant for that one.
-    void showInNote(bool isInNote, const std::optional<AutomationNoteAt>& goesInto);
+    void showInNote(bool isInNote, const std::optional<AutomationInput>& goesInto);
 
     juce::Rectangle<int> labelRow() const; // As wide as the strip.
 
