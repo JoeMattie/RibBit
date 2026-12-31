@@ -17,7 +17,7 @@ RackChoice::RackChoice()
     setTitle("Racks of effects");
     setFocusContainerType(FocusContainerType::focusContainer);
     for (const auto rack : racksInRows) {
-        auto* button = buttons.add(new juce::TextButton(nameOf(rack)));
+        auto* button = buttons.add(new juce::TextButton(rack == Rack::tracks ? "SENDS" : nameOf(rack)));
         button->setTitle(titleOf(rack));
         button->setTooltip(tooltipOf(rack));
         button->setRadioGroupId(groupOfRacks, juce::dontSendNotification);

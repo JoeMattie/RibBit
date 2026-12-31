@@ -427,7 +427,8 @@ TEST_CASE("a finger can hit each button of the racks, and the shelf begins besid
         const auto name = mixer::nameOf(rack);
         CAPTURE(name);
         auto& button = rig.buttonOf(rowOfGroup(rack) ? "Tracks " + name : name);
-        CHECK(button.getButtonText() == name);
+        const auto label = rack == Rack::tracks ? "SENDS" : name;
+        CHECK(button.getButtonText() == label);
         const auto area = rig.panel->getLocalArea(&button, button.getLocalBounds());
         CHECK(area.getWidth() >= look::size::touchTarget);
         CHECK(area.getHeight() >= look::size::touchTarget);
@@ -437,7 +438,7 @@ TEST_CASE("a finger can hit each button of the racks, and the shelf begins besid
             CHECK_FALSE(area.intersects(other));
         buttons.push_back(area);
         constexpr int besideWord = 3;
-        CHECK(juce::GlyphArrangement::getStringWidthInt(look::font::label(), name) <= area.getWidth() - 2 * besideWord);
+        CHECK(juce::GlyphArrangement::getStringWidthInt(look::font::label(), label) <= area.getWidth() - 2 * besideWord);
     }
 }
 
