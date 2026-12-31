@@ -207,6 +207,7 @@ TEST_CASE("only buttons that can be seen get a cap")
     GuidePage rig;
     rig.clickAt(find(rig.page, "Mixer"), {20.0f, 20.0f});
     REQUIRE(rig.isPanelOpen());
+    rig.clickButton("FX Shelf");
     rig.pointAtFieldInRow();
     // Transport and Back to start, Song and X or Y, five edits, Cut, All, two rotates and Select.
     CHECK(rig.caps().size() == 7 + 2 + 5 + 5);
@@ -223,6 +224,7 @@ TEST_CASE("the row of the open mixer keeps its own field below the one beside Cu
 {
     GuidePage rig;
     rig.button("Mixer").onClick();
+    rig.clickButton("FX Shelf");
     deliverMessages();
     REQUIRE(rig.isPanelOpen());
     for (int times = 0; times < 2; ++times) {

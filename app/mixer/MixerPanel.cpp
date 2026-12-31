@@ -134,10 +134,12 @@ MixerPanel::MixerPanel(AppContext& contextToUse, mixer::ShelfPositions& position
     shelf.onSlide = [this] { onShelf(shelf.rack()).position = shelf.position(); };
     shelf.onTouch = [this](size_t place) { touch(static_cast<int>(place)); };
     racks.onChoose = board.onChooseRack = [this](Rack rack) {
+        context.panels.showEffectShelf();
         showPresets(false);
         showRack(rack);
     };
     board.onShowEffect = [this](int place) {
+        context.panels.showEffectShelf();
         auto& card = *cards[place];
         const bool isThere = shelf.isWhole(card) && mixer::kindOf(effectIn(context.editor.song(), place)) != nullptr;
         showPresets(false);
@@ -549,6 +551,11 @@ void MixerPanel::chooseBandChangedBy(const AllEffects& now)
 /// From the view of another effect, this goes straight there.
 void MixerPanel::openOrClose(int place)
 {
+    if (!board.isVisible()) {
+        context.panels.showMixerBoard(true);
+        if (open && open->place == place)
+            return;
+    }
     const bool wasOpen = open && open->place == place;
     closeLargeView();
     if (!wasOpen)
@@ -858,6 +865,7 @@ void MixerPanel::putInto(int place, const Effect& effect)
 void MixerPanel::putIntoColumn(int place, const Effect& effect)
 {
     const bool hadKeyboard = board.placesOf(rackOf(place)).hasFocusAt(place);
+    context.panels.showEffectShelf();
     putInto(place, effect);
     const bool isThere = effectIn(context.editor.song(), place) == effect;
     if (hadKeyboard && isThere && cards[place]->isShowing()) // An armed note or a held grid can have refused it.

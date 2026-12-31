@@ -644,7 +644,7 @@ TEST_CASE("the persistent control row stays in reach beside every panel")
     }
 }
 
-TEST_CASE("only the first row of the left shelf stays in reach beside a panel")
+TEST_CASE("the playing bank stays in reach with Mixer and gives way to footer panels")
 {
     PageRig rig;
     auto& shelf = *partOf<LeftShelf>(rig.page);
@@ -669,7 +669,7 @@ TEST_CASE("only the first row of the left shelf stays in reach beside a panel")
             for (auto* button : buttons) {
                 INFO(button->getTitle());
                 const auto row = std::distance(rows.begin(), rows.find(button->getY()));
-                CHECK(rig.pointsInReach(*button) == (row == 0 ? rig.allPoints : 0));
+                CHECK(rig.pointsInReach(*button) == (row == 0 || juce::String{panel} == "Mixer" ? rig.allPoints : 0));
             }
             rig.type(escape);
             REQUIRE(partOf<LargePanel>(rig.page) == nullptr);
@@ -677,15 +677,16 @@ TEST_CASE("only the first row of the left shelf stays in reach beside a panel")
     }
 }
 
-TEST_CASE("a panel takes the place of the one before it, and Close leaves none")
+TEST_CASE("closing Instrument Edit leaves the Mixer in place")
 {
     PageRig rig;
     rig.pressText("Mixer");
     REQUIRE(partOf<MixerPanel>(rig.page) != nullptr);
     rig.pressText("Edit");
-    CHECK(partOf<MixerPanel>(rig.page) == nullptr);
-    REQUIRE(partOf<LargePanel>(rig.page) != nullptr);
+    REQUIRE(partOf<MixerPanel>(rig.page) != nullptr);
     rig.pressText("Close");
+    CHECK(partOf<MixerPanel>(rig.page) != nullptr);
+    rig.pressText("Mixer");
     CHECK(partOf<LargePanel>(rig.page) == nullptr);
 }
 

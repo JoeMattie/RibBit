@@ -1,6 +1,7 @@
 #include "PageWithButtons.h"
 #include "../ButtonLook.h"
 #include "controls/ControlsArea.h"
+#include "mixer/EffectShelf.h"
 
 #include <map>
 
@@ -327,6 +328,7 @@ TEST_CASE("on the back, a message leaves the row of the mixer free and stays whi
             rig.setPageSize(size);
             rig.workspace.showSide(PatternSide::automation);
             rig.clickButton("Mixer");
+            rig.clickButton("FX Shelf");
             rig.workspace.say(text);
             const auto isInFront = [&rig] {
                 return rig.message.isVisible() &&
@@ -509,7 +511,6 @@ TEST_CASE("the view buttons toggle back to notes and the last playing surface")
     rig.clickButton("Mixer");
     CHECK_FALSE(lit("Automation"));
     CHECK(lit("Mixer"));
-    rig.clickButton("FX Shelf");
     CHECK_FALSE(lit("FX Shelf"));
     CHECK(lit("PADS"));
     CHECK(rig.workspace.isGridCovered());
@@ -525,4 +526,34 @@ TEST_CASE("the view buttons toggle back to notes and the last playing surface")
     CHECK_FALSE(lit("Automation"));
     CHECK_FALSE(lit("Mixer"));
     CHECK(rig.workspace.cursor().track == rig.start.track);
+}
+
+TEST_CASE("the open delay stays at the same shelf position through an automation edit and back to notes")
+{
+    RowsPage rig;
+    REQUIRE(rig.workspace.change(setEffect(1, Eq{})));
+    REQUIRE(rig.workspace.change(setEffect(2, Reverb{})));
+    rig.clickButton("Mixer");
+    rig.clickButton("FX Shelf");
+    rig.clickButton("Edit FX 1");
+    auto* shelf = rig.all<mixer::EffectShelf>().front();
+    shelf->slideTo(48);
+    const auto checkPedal = [&] {
+        REQUIRE(find(rig.page, "FX Shelf").getToggleState());
+        REQUIRE(rig.all<mixer::EffectShelf>().size() == 1);
+        CHECK(rig.all<mixer::EffectShelf>().front()->position() == 48);
+        CHECK(find(rig.page, "Edit FX 1").getTooltip().contains("sends again"));
+    };
+    checkPedal();
+    rig.clickButton("Automation");
+    checkPedal();
+    rig.workspace.putAutomationNote(rig.start);
+    rig.clickButton("Arm automation note");
+    rig.clickButton("FX 1 Delay Ping-pong");
+    REQUIRE(rig.workspace.shownAutomation().at(rig.start).changes.contains("effect.1.delay.ping_pong"));
+    checkPedal();
+    rig.clickButton("Automation");
+    CHECK(rig.workspace.side() == PatternSide::notes);
+    CHECK(rig.workspace.cursor() == rig.start);
+    checkPedal();
 }

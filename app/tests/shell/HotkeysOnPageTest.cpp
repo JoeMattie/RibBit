@@ -109,6 +109,8 @@ TEST_CASE("a key does nothing while a panel covers its button")
 
     // At once, also while clicks wait because one has just closed something.
     rig.clickText("Mixer");
+    CHECK(find(rig.page, "Instrument Edit").getToggleState());
+    rig.clickButton("Instrument Edit");
     REQUIRE_FALSE(rig.isPanelOpen());
     CHECK(rig.canStopNote());
 }

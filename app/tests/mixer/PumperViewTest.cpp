@@ -448,6 +448,7 @@ TEST_CASE("visual snapshot of Dolphin Jumper pedal and own-curve large view at 1
 
     page.setSize(1280, 800);
     test::find<juce::Button>(page, "Mixer").onClick();
+    test::click(page, "FX Shelf");
     rig.deliverChanges();
 
     // Open FX 1 Dolphin Jumper own-curve large view and feed a representative round + playhead for visual inspection.

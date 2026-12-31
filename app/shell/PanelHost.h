@@ -25,6 +25,10 @@ public:
     // too, unless it is a PanelOverLowerRow. When it is a PanelOverGrid, a second part of it covers the grid.
     virtual void openPanel(const juce::String& title, std::unique_ptr<juce::Component> content) = 0;
 
+    // The board and the shelf can be shown independently on the main page.
+    virtual void showMixerBoard(bool show) { if (!show) closePanel(); }
+    virtual void showEffectShelf() {}
+
     // The Close button and the Escape key do the same.
     // When a click has closed a window or a question, nothing takes clicks for as long as a double click can last,
     // a second at most. That goes for a window behind it and for the next question too. Keys count at once,

@@ -58,6 +58,12 @@ juce::Button& buttonWithText(juce::Component& parent, const juce::String& text)
     return *found;
 }
 
+void openMixerAndShelf(juce::Component& page)
+{
+    buttonWithText(page, "Mixer").onClick();
+    test::click(page, "FX Shelf");
+}
+
 // The only one of its kind on the page.
 template <typename Kind>
 Kind& partOf(juce::Component& parent)
@@ -160,7 +166,7 @@ struct DelayThatPlays {
         song.tracks[1].sends[0] = Volume{0};
         REQUIRE(rig.app.workspace.openSong(song).ok());
         page.setSize(1280, 800);
-        buttonWithText(page, "Mixer").onClick();
+        openMixerAndShelf(page);
         auto& panel = partOf<MixerPanel>(page);
         panel.clock = [this] { return now; };
         panel.showsLessMovement = [] { return false; }; // Whatever this computer is set to.
@@ -220,7 +226,7 @@ TEST_CASE("the Mixer button opens the mixer over the grid, and the settings of t
     AppLook look;
     test::Rig rig;
     PageView page{rig.model};
-    buttonWithText(page, "Mixer").onClick();
+    openMixerAndShelf(page);
 
     auto& fader = test::find<juce::Slider>(page, "Track 1 volume");
     const auto areas = layout::areaBounds();
@@ -286,7 +292,7 @@ TEST_CASE("pictures of the mixer over a song that plays, with every kind of effe
         commands.push_back(setSend(track, place, Volume{amount}));
     for (const auto& command : commands)
         REQUIRE(rig.app.workspace.change(command));
-    buttonWithText(page, "Mixer").onClick();
+    openMixerAndShelf(page);
     rig.app.workspace.togglePlay();
     for (int part = 0; part < 3; ++part) {
         rig.run(test::Rig::framesPerStep);
@@ -347,7 +353,7 @@ TEST_CASE("pictures of the mixer with a tube drive beside other effects")
          {setEffect(0, tape), setEffect(1, Delay{}), setEffect(2, Reverb{}), setEffect(3, off),
           setSend(0, 0, Volume{100}), setSend(4, 0, Volume{60}), setSend(4, 1, Volume{35})})
         REQUIRE(rig.app.workspace.change(command));
-    buttonWithText(page, "Mixer").onClick();
+    openMixerAndShelf(page);
     page.setSize(1280, 800);
     test::deliverMessages();
     auto& card = test::find<mixer::EffectCard>(page, "FX 1");
@@ -382,7 +388,7 @@ TEST_CASE("pictures of a tube drive while a song plays, at a kick and before the
     song.tracks[1].sends[0] = Volume{0};
     REQUIRE(rig.app.workspace.openSong(song).ok());
     page.setSize(1280, 800);
-    buttonWithText(page, "Mixer").onClick();
+    openMixerAndShelf(page);
     rig.app.workspace.togglePlay();
     constexpr int picture = 2400;
     const auto playOn = [&](int pictures) {
@@ -451,7 +457,7 @@ TEST_CASE("pictures of a delay with parts of a step, on its pedal and in its lar
     test::Rig rig;
     PageView page{rig.model};
     REQUIRE(rig.app.workspace.openSong(songToMix()).ok());
-    buttonWithText(page, "Mixer").onClick();
+    openMixerAndShelf(page);
     struct Case {
         const char* name;
         EchoSteps left, right;
@@ -500,7 +506,7 @@ TEST_CASE("pictures of the mixer with an amp in the rack and one on Master")
           setEffect(2, Amp{.model = Amp::Model::acoustic, .isOn = false, .box = Amp::Box::open, .mic = Amp::Mic::farRim}),
           setSend(0, 0, Volume{100}), setSend(4, 0, Volume{60}), setMasterEffect(3, quiet)})
         REQUIRE(rig.app.workspace.change(command));
-    buttonWithText(page, "Mixer").onClick();
+    openMixerAndShelf(page);
     page.setSize(1280, 800);
     test::deliverMessages();
     const auto keepAlone = [&page](const juce::String& place, const juce::String& name, float loudness) {
@@ -567,7 +573,7 @@ TEST_CASE("pictures of a reverb while a song plays, before Freeze and with it")
     song.tracks[1].sends[1] = Volume{60};
     REQUIRE(rig.app.workspace.openSong(song).ok());
     page.setSize(1280, 800);
-    buttonWithText(page, "Mixer").onClick();
+    openMixerAndShelf(page);
     const auto playOn = [&] {
         for (int picture = 0; picture < 20; ++picture) {
             rig.run(2400);
@@ -621,7 +627,7 @@ TEST_CASE("pictures of the places of effects in all columns, with effects that a
           setEffectAt(firstPlaceOf(Rack::group2) + 2, Pumper{.isOn = false}), setEffectAt(last, Eq{}),
           setMasterEffect(0, Eq{}), setMasterEffect(1, Tremolo{}), setMasterEffect(2, TubeDrive{.isOn = false})})
         REQUIRE(rig.app.workspace.change(command));
-    buttonWithText(page, "Mixer").onClick();
+    openMixerAndShelf(page);
     test::find<juce::Button>(page, "FX 1-8 rack").onClick();
     const auto keep = [&](const juce::String& name) {
         test::letTimeGoBy(300);
@@ -658,7 +664,7 @@ TEST_CASE("a picture of the mixer while a delay is dragged")
           setEffectAt(ofLast + 1, Delay{.isOn = false}), setEffectAt(ofLast + 2, Maximizer{}),
           setMasterEffect(3, Eq{})})
         REQUIRE(rig.app.workspace.change(command));
-    buttonWithText(page, "Mixer").onClick();
+    openMixerAndShelf(page);
     test::deliverMessages();
     const auto& from = test::find<juce::Button>(page, "Show Tracks 13-16 FX 2 Lily Echo (Delay), off");
     test::find<juce::Button>(page, "Show Tracks 13-16 FX 2 Lily Echo (Delay), off").onClick();
@@ -704,7 +710,7 @@ TEST_CASE("pictures of the mixer with a fuzz beside other effects")
     for (const auto& command : {setEffect(0, lit), setEffect(1, TubeDrive{}), setEffect(2, switchedOff),
                                 setSend(0, 0, Volume{100}), setSend(4, 1, Volume{35})})
         REQUIRE(rig.app.workspace.change(command));
-    buttonWithText(page, "Mixer").onClick();
+    openMixerAndShelf(page);
     for (const auto& size : windowSizes) {
         page.setSize(size.x, size.y);
         keepToLookAt(page, "mixer-fuzz-" + juce::String(size.x) + "x" + juce::String(size.y));
@@ -739,7 +745,7 @@ TEST_CASE("pictures of the pedal of the crusher, with little and with much crush
     for (const auto& command :
          {setEffect(0, Crusher{}), setEffect(1, Reverb{}), setSend(0, 0, Volume{100}), setSend(4, 0, Volume{60})})
         REQUIRE(rig.app.workspace.change(command));
-    buttonWithText(page, "Mixer").onClick();
+    openMixerAndShelf(page);
     page.setSize(1280, 800);
     test::deliverMessages();
     auto& card = test::find<mixer::EffectCard>(page, "FX 1");
@@ -790,7 +796,7 @@ TEST_CASE("pictures of the pedal of the distortion, on and off, Roll and Shoot w
     for (const auto& command :
          {setEffect(0, roll), setEffect(1, Reverb{}), setSend(0, 0, Volume{100}), setSend(4, 0, Volume{60})})
         REQUIRE(rig.app.workspace.change(command));
-    buttonWithText(page, "Mixer").onClick();
+    openMixerAndShelf(page);
     page.setSize(1280, 800);
     test::deliverMessages();
     auto& card = test::find<mixer::EffectCard>(page, "FX 1");
@@ -829,7 +835,7 @@ TEST_CASE("the faint 0% beside an effect that no track uses can be read in every
     for (const auto& command : {setEffect(1, Reverb{}), setEffect(2, TrackFilter{}), switchEffect(2, false),
                                 setEffect(3, Compressor{}), setSend(5, 0, Volume{40})})
         REQUIRE(rig.app.workspace.change(command));
-    buttonWithText(page, "Mixer").onClick();
+    openMixerAndShelf(page);
     test::deliverMessages();
     const auto strongestIn = [&page](const juce::String& name, float scale) {
         const auto& box = test::find<mixer::SliderBox>(page, name);
@@ -863,7 +869,7 @@ TEST_CASE("pictures of the mixer with a gate beside other effects")
          {setEffect(0, slow), setEffect(1, Gate{.isOn = false}), setEffect(2, Compressor{}), setEffect(3, Delay{}),
           setEffect(4, Reverb{}), setSend(0, 0, Volume{100}), setSend(4, 0, Volume{60}), setSend(4, 3, Volume{35})})
         REQUIRE(rig.app.workspace.change(command));
-    buttonWithText(page, "Mixer").onClick();
+    openMixerAndShelf(page);
     auto& threshold = test::find<juce::Slider>(page, "FX 1 Gate Threshold");
     CHECK(layout::areaBounds().largePanel.contains(page.getLocalArea(&threshold, threshold.getLocalBounds())));
     for (const auto& size : windowSizes) {
@@ -911,7 +917,7 @@ TEST_CASE("pictures of the effects of Master, in its strip and on the shelf")
          {setMasterEffect(0, Eq{}), setMasterEffect(1, Compressor{.threshold = CompressorThreshold{-20}}),
           setMasterEffect(2, Reverb{}), switchMasterEffect(2, false)})
         REQUIRE(rig.app.workspace.change(command));
-    buttonWithText(page, "Mixer").onClick();
+    openMixerAndShelf(page);
     test::letTimeGoBy(50);
     const auto keepBoth = [&](const juce::String& name) {
         for (const auto& size : {juce::Point{960, 600}, juce::Point{1280, 800}}) {
@@ -961,7 +967,7 @@ TEST_CASE("pictures of the effects of four tracks, above their faders and on the
           setEffectAt(first, Eq{}), setEffectAt(first + 1, Delay{}), setEffectAt(first + 2, Maximizer{}),
           switchEffectAt(first + 1, false), setMasterEffect(3, Maximizer{})})
         REQUIRE(rig.app.workspace.change(command));
-    buttonWithText(page, "Mixer").onClick();
+    openMixerAndShelf(page);
     const auto keep = [&](const juce::String& name) {
         test::letTimeGoBy(300);
         for (const auto& size : {juce::Point{960, 600}, juce::Point{1280, 800}}) {
@@ -1012,7 +1018,7 @@ TEST_CASE("pictures of both names of an effect, in the list, in a tooltip and in
     REQUIRE(rig.app.workspace.openSong(songForLargeViews()).ok());
     const int last = firstPlaceOf(Rack::group4) + 3;
     REQUIRE(rig.app.workspace.change(setEffectAt(last, Pumper{}))); // It has the longest name.
-    buttonWithText(page, "Mixer").onClick();
+    openMixerAndShelf(page);
     test::find<juce::Button>(page, "Tracks 13-16 rack").onClick();
     test::letTimeGoBy(300);
     const std::array sizes{juce::Point{960, 600}, juce::Point{1280, 800}};
@@ -1066,7 +1072,7 @@ TEST_CASE("pictures of the row that says where an effect goes, beside the longes
     const int last = firstPlaceOf(Rack::group4) + 3;
     for (const auto& command : {setEffectAt(last, Pumper{}), setEffectAt(6, Reverb{}), setEffectGoal(6, ToEffect{1})})
         REQUIRE(rig.app.workspace.change(command)); // The Pumper has the longest name of all effects.
-    buttonWithText(page, "Mixer").onClick();
+    openMixerAndShelf(page);
     auto& bar = partOf<mixer::EffectBar>(page);
     const std::array sizes{juce::Point{960, 600}, juce::Point{1280, 800}};
     const auto keep = [&](const juce::String& name) {
@@ -1148,7 +1154,7 @@ TEST_CASE("pictures of the pedal of the maximizer, alone and on the page")
     };
     put(0, Maximizer{});
     put(1, Reverb{});
-    buttonWithText(page, "Mixer").onClick();
+    openMixerAndShelf(page);
     page.setSize(1280, 800);
     test::find<juce::Button>(page, "Show Master 1 Chick (Maximizer)").onClick();
     test::letTimeGoBy(1000);
@@ -1195,7 +1201,7 @@ TEST_CASE("pictures of a bass that ducks with each kick, on the pedal and in the
     const Compressor ducking{.threshold = CompressorThreshold{-24}, .sidechain = CompressorSidechain{1}};
     for (const auto& command : {setEffect(2, NoEffect{}), setEffect(3, ducking), setSend(0, 3, Volume{0})})
         REQUIRE(rig.app.workspace.change(command));
-    buttonWithText(page, "Mixer").onClick();
+    openMixerAndShelf(page);
     test::find<juce::Button>(page, "Show FX 4 Shark Bite (Compressor)").onClick();
     test::letTimeGoBy(300);
     const auto keepSizes = [&](const juce::String& name) {
@@ -1234,7 +1240,7 @@ TEST_CASE("pictures of Shark Bite (Compressor) with Bass cut and Auto Gain off a
         rig.deliverChanges();
     };
     setup(false);
-    buttonWithText(page, "Mixer").onClick();
+    openMixerAndShelf(page);
     test::find<juce::Button>(page, "Show FX 4 Shark Bite (Compressor)").onClick();
     test::letTimeGoBy(300);
     const auto keepSizes = [&](const juce::String& name) {
@@ -1269,7 +1275,7 @@ TEST_CASE("pictures of the large views of a compressor and of a filter while a s
         test::Rig rig;
         PageView page{rig.model};
         REQUIRE(rig.app.workspace.openSong(songForLargeViews()).ok());
-        buttonWithText(page, "Mixer").onClick();
+        openMixerAndShelf(page);
         test::find<juce::Button>(page, "Show " + juce::String(place) + " " + bothNames).onClick();
         test::letTimeGoBy(300);
         auto& edit = test::find<juce::Button>(page, "Edit " + juce::String(place));
@@ -1321,7 +1327,7 @@ TEST_CASE("pictures of the pedal of the tremolo, alone and on the page")
     change(setEffect(2, Gate{}));
     for (const int track : {0, 1, 2, 5})
         change(setSend(track, 0, Volume{100}));
-    buttonWithText(page, "Mixer").onClick();
+    openMixerAndShelf(page);
     auto& pedal = test::find<mixer::EffectCard>(page, "FX 1");
     for (const bool isOn : {true, false}) {
         change(switchEffect(0, isOn));
@@ -1359,7 +1365,7 @@ TEST_CASE("pictures of the pedal of the filter, new, with Wobble turned up and s
     REQUIRE(rig.app.workspace.change(setEffect(1, Reverb{})));
     for (const int track : {0, 1, 2, 5})
         REQUIRE(rig.app.workspace.change(setSend(track, 0, Volume{100})));
-    buttonWithText(page, "Mixer").onClick();
+    openMixerAndShelf(page);
     rig.app.workspace.togglePlay();
     auto& pedal = test::find<mixer::EffectCard>(page, "FX 1");
     for (const auto& [name, filter] : {std::pair{"new", TrackFilter{}},
@@ -1387,7 +1393,7 @@ TEST_CASE("pictures of a pumper and a tremolo with a part of a step, alone and o
     test::Rig rig;
     PageView page{rig.model};
     REQUIRE(rig.app.workspace.openSong(songToMix()).ok());
-    buttonWithText(page, "Mixer").onClick();
+    openMixerAndShelf(page);
     struct Case {
         const char* name;
         StepLength length;
@@ -1442,7 +1448,7 @@ TEST_CASE("pictures of the pedal of the pumper, alone and on the page")
     change(setEffect(2, Reverb{}));
     for (const int track : {0, 1, 2, 5})
         change(setSend(track, 0, Volume{100}));
-    buttonWithText(page, "Mixer").onClick();
+    openMixerAndShelf(page);
     for (const auto& size : {juce::Point{960, 600}, juce::Point{1280, 800}}) {
         page.setSize(size.x, size.y);
         keepToLookAt(page, "pumper-on-page-" + juce::String(size.x) + "x" + juce::String(size.y), 2.0f);
@@ -1510,7 +1516,7 @@ TEST_CASE("pictures of the pump view while a song plays, then with Shift turned,
         song.tracks[track].sends[0] = Volume{100};
     REQUIRE(rig.app.workspace.openSong(song).ok());
     page.setSize(1280, 800);
-    buttonWithText(page, "Mixer").onClick();
+    openMixerAndShelf(page);
     auto& pedal = test::find<mixer::EffectCard>(page, "FX 1");
     rig.app.workspace.togglePlay();
     const auto playOn = [&](int pictures) {
@@ -1568,7 +1574,7 @@ TEST_CASE("pictures of the spectrum of a pumper while a song plays, on a drum an
         song.tracks[track].sends[0] = Volume{100};
     REQUIRE(rig.app.workspace.openSong(song).ok());
     page.setSize(1280, 800);
-    buttonWithText(page, "Mixer").onClick();
+    openMixerAndShelf(page);
     auto& pedal = test::find<mixer::EffectCard>(page, "FX 1");
     test::find<juce::Button>(pedal, "FX 1 View").onClick();
     rig.app.workspace.togglePlay();
@@ -1601,7 +1607,7 @@ TEST_CASE("pictures of the rings of a pumper on a beat and between two beats")
     song.effects = {Pumper{}, Compressor{}, Reverb{}};
     REQUIRE(rig.app.workspace.openSong(song).ok());
     page.setSize(1280, 800);
-    buttonWithText(page, "Mixer").onClick();
+    openMixerAndShelf(page);
     auto& panel = partOf<MixerPanel>(page);
     panel.showsLessMovement = [] { return false; }; // Whatever this computer is set to.
     auto now = LiveEngine::Clock::now();
@@ -1664,7 +1670,7 @@ TEST_CASE("pictures of an EQ on the shelf, and of its large view with a band tha
     eq.bands[4].gain = EqGain{-5};
     REQUIRE(rig.app.workspace.change(setEffect(0, eq)));
     REQUIRE(rig.app.workspace.change(setEffect(1, Delay{})));
-    buttonWithText(page, "Mixer").onClick();
+    openMixerAndShelf(page);
     test::deliverMessages();
     auto& on = test::find<juce::Button>(page, "FX 1 on");
     keepToLookAt(*on.getParentComponent(), "eq-alone", 4.0f);
@@ -1700,7 +1706,7 @@ TEST_CASE("MUTE and SOLO light up glowing indigo frosted glass when on and nearl
     AppLook look;
     AppModel model{std::make_unique<juce::PropertySet>()};
     PageView page{model};
-    buttonWithText(page, "Mixer").onClick();
+    openMixerAndShelf(page);
     const auto button = [&](int track, const juce::String& name) -> juce::Button& {
         return test::find<juce::TextButton>(page, "Track " + juce::String(track) + " " + name);
     };
@@ -1751,7 +1757,7 @@ TEST_CASE("the sign of a silent track can be read in every window")
     AppLook look;
     AppModel model{std::make_unique<juce::PropertySet>()};
     PageView page{model};
-    buttonWithText(page, "Mixer").onClick();
+    openMixerAndShelf(page);
     test::find<juce::TextButton>(page, "Track 2 mute").onClick();
     test::deliverMessages();
     const auto picture = [&page](const char* name) {
@@ -1803,7 +1809,7 @@ TEST_CASE("pictures of the Voodoo FX 3000 EQ pedal with Threshold, Solo, Middle 
     offEq.isOn = false;
     REQUIRE(rig.app.workspace.change(setEffect(0, eq)));
     REQUIRE(rig.app.workspace.change(setEffect(1, offEq)));
-    buttonWithText(page, "Mixer").onClick();
+    openMixerAndShelf(page);
     test::deliverMessages();
 
     auto& card = test::find<mixer::EffectCard>(page, "FX 1");
@@ -1850,7 +1856,7 @@ TEST_CASE("pictures of the Milkshake tremolo pedal and 16-step large view")
     REQUIRE(rig.app.workspace.change(setEffect(0, stepMode)));
     REQUIRE(rig.app.workspace.change(setEffect(1, waveMode)));
     REQUIRE(rig.app.workspace.change(setEffect(2, offMode)));
-    buttonWithText(page, "Mixer").onClick();
+    openMixerAndShelf(page);
     test::deliverMessages();
 
     auto& card = test::find<mixer::EffectCard>(page, "FX 1");
@@ -1896,7 +1902,7 @@ TEST_CASE("Final Bell II on and off with both keys lit at both mixer sizes")
     song.effects[0] = bell;
     song.tracks[0].sends[0] = Volume{100};
     REQUIRE(rig.app.workspace.openSong(song).ok());
-    buttonWithText(page, "Mixer").onClick();
+    openMixerAndShelf(page);
     for (bool on : {true, false}) {
         bell.isOn = on;
         if (!on)
@@ -1922,7 +1928,7 @@ TEST_CASE("4xAA on and off at both mixer sizes")
     song.effects[0] = pedal;
     song.tracks[0].sends[0] = Volume{100};
     REQUIRE(rig.app.workspace.openSong(song).ok());
-    buttonWithText(page, "Mixer").onClick();
+    openMixerAndShelf(page);
     for (bool on : {true, false}) {
         pedal.isOn = on;
         if (!on)
@@ -1950,7 +1956,7 @@ TEST_CASE("Fry Switch on and off with all keys lit at both mixer sizes")
     song.tracks[0].sends[0] = Volume{100};
     REQUIRE(rig.app.workspace.openSong(song).ok());
     page.setSize(1280, 800);
-    buttonWithText(page, "Mixer").onClick();
+    openMixerAndShelf(page);
     rig.app.workspace.togglePlay();
     rig.run(2400);
     test::find(page, "FX 1 Stutter Hold").onClick();
@@ -1984,7 +1990,7 @@ TEST_CASE("Astro-Matic on and off with both keys lit at both mixer sizes")
     song.effects[0] = pedal;
     song.tracks[0].sends[0] = Volume{100};
     REQUIRE(rig.app.workspace.openSong(song).ok());
-    buttonWithText(page, "Mixer").onClick();
+    openMixerAndShelf(page);
     for (bool on : {true, false}) {
         pedal.isOn = on;
         if (!on)
@@ -2010,7 +2016,7 @@ TEST_CASE("The Bubbler on and off at both mixer sizes")
     song.effects[0] = pedal;
     song.tracks[0].sends[0] = Volume{100};
     REQUIRE(rig.app.workspace.openSong(song).ok());
-    buttonWithText(page, "Mixer").onClick();
+    openMixerAndShelf(page);
     for (bool on : {true, false}) {
         pedal.isOn = on;
         if (!on)

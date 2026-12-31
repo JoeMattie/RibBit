@@ -24,7 +24,7 @@ constexpr std::array controls{
     Control{"Track 3 volume", "Mixer"},
     Control{"Master volume", "Mixer"},
     Control{"Track 3 send to FX 1", "Mixer"},
-    Control{"FX 1 Delay Repeats", "Mixer"},
+    Control{"FX 1 Delay Repeats", "FX Shelf"},
     Control{"Sound Tune", "Edit"},
     Control{"Envelope Attack", "Edit"},
     Control{"Filter Type", "Edit"},
@@ -81,6 +81,7 @@ struct DragPage : PageWithButtons {
 struct EffectPage : DragPage {
     explicit EffectPage(const Effect& effect) : DragPage("Mixer")
     {
+        clickButton("FX Shelf");
         REQUIRE(workspace.change(setEffect(3, effect)));
         deliverChanges();
         if (std::holds_alternative<Eq>(effect))
@@ -178,6 +179,7 @@ TEST_CASE(
     "Escape takes back the drag of a point of an EQ, and after that leaves its large view before the mixer closes")
 {
     DragPage rig{"Mixer"};
+    rig.clickButton("FX Shelf");
     REQUIRE(rig.workspace.change(setEffect(3, Eq{})));
     rig.deliverChanges();
     find(rig.page, "Edit FX 4").onClick();

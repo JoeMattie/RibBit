@@ -58,6 +58,7 @@ TEST_CASE("at each size of the window, all lines between the points of the pumpe
     PageView page{rig.model};
     REQUIRE(rig.app.workspace.change(setEffect(0, Pumper{})));
     test::find<MixerButton>(page, "Mixer").onClick();
+    test::click(page, "FX Shelf");
     rig.deliverChanges();
     auto& card = test::find<mixer::EffectCard>(page, "FX 1");
 
