@@ -206,12 +206,25 @@ TEST_CASE("the sign stands beside the name of the track and covers nothing")
     MixerRig rig;
     for (int number = 1; number <= trackCount; ++number) {
         CAPTURE(number);
+        rig.button(number, "mute").onClick();
         const auto& sign = rig.sign(number);
+        REQUIRE(sign.isVisible());
         const auto* strip = sign.getParentComponent();
         CHECK(strip->getLocalBounds().contains(sign.getBounds()));
         CHECK(sign.getBottom() <= rig.fader("Track " + juce::String(number)).getY());
+
+        // The whole row takes a click. Only the number and its highlight need to stay clear of the sign.
+        auto& write = test::find<juce::Button>(rig.board(), "Write on track " + juce::String(number));
+        for (bool selected : {false, true}) {
+            CAPTURE(selected);
+            write.setToggleState(selected, juce::dontSendNotification);
+            juce::RectangleList<int> ink;
+            write.createComponentSnapshot(write.getLocalBounds()).createSolidAreaMask(ink, 1.0f / 255.0f);
+            REQUIRE_FALSE(ink.isEmpty());
+            CHECK(sign.getRight() <= write.getX() + ink.getBounds().getX());
+        }
         for (const auto* child : strip->getChildren())
-            if (child != &sign)
+            if (child != &sign && child != &write)
                 CHECK_FALSE(child->getBounds().intersects(sign.getBounds()));
     }
 }

@@ -119,7 +119,7 @@ void TrackStrip::resized()
     }
     SwitchedStrip::resized();
     writeTrack.setBounds(labelRow());
-    silentSign.setBounds(labelRow().withX(besideStrip).withWidth(14)); // Two digits stand right after it.
+    silentSign.setBounds(labelRow().withX(1).withWidth(14)); // Leave room for the write highlight.
 }
 
 } // namespace iconsequence::mixer
