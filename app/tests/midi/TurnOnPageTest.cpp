@@ -329,3 +329,28 @@ TEST_CASE("MIDI knob waits for Pan, follows only its keyboard and channel and su
     again.send(127);
     CHECK(again.pan() == -100);
 }
+
+TEST_CASE("MIDI knob crosses Pan in coarse steps without jumping and a burst can reverse before repaint")
+{
+    KnobPage rig;
+    rig.choosePan();
+    for (int value : {16, 32, 48})
+        rig.send(value);
+    rig.click(rig.placeOf(rig.button("Done")));
+    rig.send(50);
+    rig.send(75);
+    const double right = valueAt(controlInfo(Control::pan), 75.0 / 127);
+    CHECK(rig.pan() < right);
+    letTimeGoBy(100);
+    CHECK(rig.pan() == doctest::Approx(right));
+    for (int value : {127, 100, 75, 50, 25})
+        rig.midi.sendOnly("Keyboard A", juce::MidiMessage(0xba, 0, value));
+    deliverMessages();
+    CHECK(rig.pan() > -50);
+    letTimeGoBy(200);
+    CHECK(rig.pan() == doctest::Approx(valueAt(controlInfo(Control::pan), 25.0 / 127)));
+    letTimeGoBy(600);
+    rig.send(127);
+    letTimeGoBy(200);
+    CHECK(rig.pan() == doctest::Approx(valueAt(controlInfo(Control::pan), 25.0 / 127)));
+}
