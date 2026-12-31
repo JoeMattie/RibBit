@@ -132,15 +132,19 @@ TEST_CASE("stutter live capture and release allocate nothing on the audio thread
     engine.play(startOfSong(*song));
     Sound left(480), right(480);
     const auto before = allocationsOnThisThread();
+    engine.stutterIn(1, true);
+    bool seen = false;
     int silent = 0;
     for (int i = 0; i < 100; ++i) {
         if (i == 26 || i == 62)
             engine.setStutterHold(1, i == 26);
         engine.process(left.data(), right.data(), 480);
+        seen |= engine.stutterIn(1, true).has_value();
         if (i >= 30 && i < 60)
             silent += static_cast<int>(std::ranges::count(left, 0.0f));
     }
     CHECK(allocationsOnThisThread() == before);
+    CHECK(seen);
     CHECK(silent > 100);
 }
 
@@ -201,4 +205,50 @@ TEST_CASE("stutter keys fade between slices and a full tape stop leaves no DC")
     }
     CHECK(largest < 0.01f);
     CHECK(last == 0.5f);
+}
+
+TEST_CASE("stutter screen follows the captured right channel, repeat, Reverse, Chop and Slow Down")
+{
+    StutterEffect effect(48000, 0, 1);
+    StutterEffect::Amounts amounts{};
+    amounts[0].now = 1;
+    Stutter settings{.length = StutterLength{7}, .hold = true, .chop = true};
+    SUBCASE("forward") {}
+    SUBCASE("reverse") { settings.reverse = true; }
+    SUBCASE("slow") { settings.slowDown = StutterSlow{100}; }
+    SUBCASE("no send") { amounts[0].now = 0; }
+    effect.follow(asHeard(settings), amounts, 1024);
+    Sound left(1024), right(1024);
+    std::fill_n(right.begin(), 512, 0.5f);
+    SUBCASE("silent capture") { std::ranges::fill(right, 0); }
+    TrackBlocks tracks{};
+    tracks[0] = {left, right};
+    const PlaceInPattern here{.step = 0, .nextStep = 1, .goesOn = true, .stretch = 1,
+        .shuffle = Shuffle{0}, .ticks = {}};
+    const bool silent = right.front() == 0;
+    effect.letThrough(tracks, here);
+    CHECK_FALSE(effect.picture());
+    tracks[0] = StereoBlock{left, right}.part(0, 256);
+    effect.letThrough(tracks, here);
+    const auto first = effect.picture();
+    if (amounts[0].now == 0 || silent) {
+        CHECK_FALSE(first);
+        return;
+    }
+    REQUIRE(first);
+    CHECK(first->peaks.front() == 0.5f);
+    CHECK(first->peaks.back() == 0);
+    CHECK(first->chop);
+    CHECK(first->reverse == settings.reverse);
+    if (settings.slowDown == StutterSlow{100}) {
+        CHECK(first->head < 0.25f);
+        CHECK(first->head > 0.24f);
+    } else {
+        CHECK(first->head == (settings.reverse ? 0.75f : 0.25f));
+        for (int i = 0; i < 4; ++i)
+            effect.letThrough(tracks, here);
+        CHECK(effect.picture() == first);
+    }
+    effect.end();
+    CHECK_FALSE(effect.picture());
 }

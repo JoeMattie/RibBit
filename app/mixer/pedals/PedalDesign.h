@@ -8,6 +8,7 @@
 #include "../HeardTones.h"
 #include "../../grid/RaisedKey.h"
 #include "core/model/Effects.h"
+#include "synth/mix/StutterEffect.h"
 #include "synth/mix/WatchedPlaces.h"
 
 namespace iconsequence::mixer {
@@ -67,6 +68,7 @@ struct SoundNow {
     BumperGlow bumpers = {};               // Of a distortion pedal in Shoot mode: red, blue, yellow.
     std::optional<int> tremoloStep = {};   // Active step (0..15) of a tremolo in Steps mode. Empty at rest.
     FightFrame fight = {};
+    std::optional<StutterPicture> stutter = {};
     struct ChorusRide {
         double phase = 0;
         float lift = 0;

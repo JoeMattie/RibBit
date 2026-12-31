@@ -3607,6 +3607,59 @@ TEST_CASE("4xAA keeps its grille still during playback with less movement")
     CHECK(areAlike(rig.picture(grille), resting));
 }
 
+TEST_CASE("Fry Switch shows the held kick until Stop, bypass or less movement")
+{
+    PlayingRig rig;
+    rig.putKicks(1);
+    rig.set(Stutter{.length = StutterLength{7}, .chop = true});
+    const juce::Rectangle<int> screen{26, 21, 111, 40};
+    const auto resting = rig.picture(screen);
+    rig.app.workspace.togglePlay();
+    rig.playOn(4);
+    test::find(*rig.panel, "FX 1 Stutter Hold").onClick();
+    rig.playOn(3);
+    const auto held = rig.picture(screen);
+    CHECK_FALSE(areAlike(held, resting));
+    rig.playOn();
+    CHECK_FALSE(areAlike(rig.picture(screen), held));
+    SUBCASE("Stop") { rig.app.workspace.togglePlay(); }
+    SUBCASE("bypass") { rig.set(Stutter{.isOn = false}); }
+    SUBCASE("less movement") { rig.panel->showsLessMovement = [] { return true; }; }
+    SUBCASE("hidden") { test::find(*rig.panel, "Master rack").onClick(); }
+    rig.playOn(3);
+    CHECK(areAlike(rig.picture(screen), resting));
+}
+
+TEST_CASE("Fry Switch leaves the Chop gap at the end of playback and holds a steady glow between fills")
+{
+    PedalRig rig;
+    rig.set(Stutter{.chop = true});
+    const juce::Rectangle<int> screen{25, 20, 112, 42};
+    const auto idle = rig.picture(screen);
+    auto now = LiveEngine::Clock::now();
+    StutterPicture slice;
+    slice.peaks.fill(1);
+    slice.head = 0.5f;
+    slice.chop = true;
+    const auto gap = [&](bool reverse) {
+        slice.reverse = reverse;
+        rig.card().showSlice(slice, now, 0);
+        const auto picture = rig.picture(screen);
+        const auto left = picture.getPixelAt(20, 42).getBrightness();
+        const auto right = picture.getPixelAt(204, 42).getBrightness();
+        return left < right;
+    };
+    CHECK_FALSE(gap(false));
+    CHECK(gap(true));
+    rig.card().showSlice(std::nullopt, now + std::chrono::milliseconds{50}, 0);
+    const auto glow = rig.picture(screen);
+    CHECK_FALSE(areAlike(glow, idle));
+    rig.card().showSlice(std::nullopt, now + std::chrono::milliseconds{300}, 0);
+    CHECK(areAlike(glow, rig.picture(screen)));
+    rig.card().showSlice(std::nullopt, now + std::chrono::milliseconds{350}, 0);
+    CHECK(areAlike(idle, rig.picture(screen)));
+}
+
 TEST_CASE("Fry Switch live Hold lights with less movement, leaves Undo alone and releases on Stop")
 {
     REQUIRE(mixer::kindOf(Stutter{}) != nullptr);
