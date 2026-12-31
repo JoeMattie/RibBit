@@ -2,6 +2,7 @@
 
 #include "core/edit/InstrumentCommands.h"
 
+#include <algorithm>
 #include <map>
 #include <optional>
 #include <string>
@@ -269,6 +270,48 @@ TEST_CASE("without Write, the chord is heard and shown, and nothing is written")
     CHECK(rig.app.workspace.heldArpNote() == shown);
     rig.letGo(60, 1600);
     CHECK_FALSE(rig.app.workspace.heldArpNote());
+    CHECK(rig.notesWritten() == 0);
+}
+
+TEST_CASE("one key transposes the last arp chord without leftover pitches")
+{
+    ArpRig rig(false);
+    ArpRig wanted(false);
+    for (auto* player : {&rig, &wanted}) {
+        for (int pitch : {60, 63, 67, 70, 74})
+            player->press(pitch, 1000);
+        const auto five = player->app.workspace.heldArpNote();
+        REQUIRE(five);
+        checkNote(&*five, 60, {0, 3, 7, 10, 14});
+        player->letGoOfAll(1500);
+        player->listen(12000);
+        player->press(60, 2000);
+        player->press(64, 2010);
+        player->press(67, 2020);
+        const auto held = player->app.workspace.heldArpNote();
+        REQUIRE(held);
+        checkNote(&*held, 60, {0, 4, 7});
+        player->listen(24000);
+        player->letGoOfAll(2600);
+        player->listen(12000);
+    }
+
+    rig.press(62, 3000);
+    wanted.app.engine.keyDown(0, Note{.pitch = Pitch{62},
+                                      .velocity = wanted.app.workspace.velocity(),
+                                      .arp = chordOf({0, 4, 7})});
+    CHECK(std::ranges::equal(rig.listen(30000), wanted.listen(30000)));
+
+    rig.letGoOfAll(3600);
+    wanted.app.engine.keyUp(0);
+    for (auto* player : {&rig, &wanted}) {
+        player->listen(12000);
+        REQUIRE(player->app.workspace.change(setInstrumentControl(InstrumentNumber{1}, "arpeggio_2", 5.0)));
+        player->deliverChanges();
+    }
+    rig.press(62, 4000);
+    wanted.app.engine.keyDown(0, Note{.pitch = Pitch{62}, .velocity = wanted.app.workspace.velocity()});
+    CHECK(std::ranges::equal(rig.listen(30000), wanted.listen(30000)));
     CHECK(rig.notesWritten() == 0);
 }
 
