@@ -46,6 +46,8 @@ struct FlangerPicture {
 struct SoundNow {
     float squashed = 0;        // By how many dB a compressor makes the sound quieter at this moment.
     double sampleRate = 48000; // Of the sound device, because very high tones sound a little different with each.
+    int speakerBars = 0;       // Height of the LCD bars in sixteenths.
+    int speakerSag = 0;        // Extra dimming at low battery, in percent.
     float needle = -100;       // How loud a reverb or an amp is, in dB. This is below each dial, so the needle rests.
     float heldBack = 0;        // How much a maximizer takes away from the peaks, in dB.
     float lufs = lufsSilent;   // 3-second short-term LUFS of a maximizer, or lufsSilent when silent.
@@ -77,6 +79,11 @@ struct SoundNow {
         int scroll = 0, lift = 0;
     } hero = {};
     SurfWave surf = {};
+    struct Record {
+        double angle = 0;
+        double speed = 1;
+        float glow = 0;
+    } record = {};
     grid::Pixels pixels = {};          // How the pedal lies on those of the monitor.
 };
 

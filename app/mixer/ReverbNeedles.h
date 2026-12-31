@@ -21,6 +21,8 @@ public:
     // 0 is the full level of a track, or of Master in its places.
     const Places& decibels() const { return needles.decibels(); }
 
+    const Places& peaks() const { return heard.decibels(); } // Before the dial slows the movement.
+
     void clear(); // For when another song has come into view.
 
 private:

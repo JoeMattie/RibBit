@@ -40,6 +40,27 @@
 
 namespace iconsequence {
 
+struct PassagePeaks {
+    float* amp = nullptr;
+    float* speaker = nullptr;
+};
+
+inline bool showsOutputPeak(const HeardEffect& effect)
+{
+    return std::holds_alternative<HeardAmp>(effect) || std::holds_alternative<HeardTinySpeaker>(effect);
+}
+
+inline PassagePeaks outputPeakOf(const HeardEffect& effect, float& peak)
+{
+    if (!isSwitchedOn(effect))
+        return {};
+    if (std::holds_alternative<HeardAmp>(effect))
+        return {.amp = &peak};
+    if (std::holds_alternative<HeardTinySpeaker>(effect))
+        return {.speaker = &peak};
+    return {};
+}
+
 /// For one sound that goes through a place as the first track. Nothing goes through on any other one, so those have no
 /// samples.
 TrackBlocks onFirstTrack(StereoBlock sound);
@@ -233,14 +254,14 @@ public:
         /// Whatever holds no sound stands where it goes at once, unless something rings into it. `isQuiet` says whether
         /// nothing rings in the places before, and the answer says the same for the next place.
         bool arriveInSilence(bool isQuiet);
-        /// `loudestOfAmp` is as in AmpEffect.
+        /// The peaks measure only the part that goes through the pedal.
         void letThrough(const TrackBlocks& tracks,
             const std::optional<PlaceInPattern>& place,
             SoundToScreen soundToScreen = {},
             Squash* shown = nullptr,
             WatchedCompressor* watchedCompressor = nullptr,
             Opening* shownDoors = nullptr,
-            float* loudestOfAmp = nullptr,
+            PassagePeaks peaks = {},
             WatchedRound* shownRound = nullptr,
             const Sidechains& sidechains = {},
             EqReaction* shownEq = nullptr);

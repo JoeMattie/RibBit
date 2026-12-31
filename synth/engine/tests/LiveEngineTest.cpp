@@ -856,6 +856,29 @@ TEST_CASE("Astro-Matic sees only sound routed into a live flanger")
     CHECK(rig.engine.flangerSweepsNow() == FlangerSweeps{});
 }
 
+TEST_CASE("The Bubbler sees the input of enabled Vinyl places only while watched")
+{
+    Editor editor;
+    REQUIRE(editor.apply(setSlot(0, {2, 0}, Note{})).ok());
+    REQUIRE(editor.apply(setEffect(3, Vinyl{})).ok());
+    REQUIRE(editor.apply(setSend(2, 3, Volume{100})).ok());
+    REQUIRE(editor.apply(setMasterEffect(1, Vinyl{})).ok());
+    REQUIRE(editor.apply(setMasterEffect(2, Vinyl{.isOn = false})).ok());
+    Rig rig(editor);
+    rig.engine.play({0, 0});
+    rig.loudestOf(4800);
+    CHECK(rig.engine.takeLoudnessIn() == LoudnessIntoPlaces{});
+
+    rig.engine.watchLoudnessIn(true);
+    const auto before = allocationsOnThisThread();
+    rig.engine.process(rig.left.data(), rig.right.data(), 480);
+    const auto levels = rig.engine.takeLoudnessIn();
+    CHECK(allocationsOnThisThread() == before);
+    CHECK(levels[3] > 0.01f);
+    CHECK(levels[effectPlaceCount + 1] > 0.01f);
+    CHECK(std::ranges::count(levels, 0.0f) == allEffectPlaceCount - 2);
+}
+
 TEST_CASE("the round of each pumper goes to the screen while it is watched, and ends with the song")
 {
     Editor editor;
