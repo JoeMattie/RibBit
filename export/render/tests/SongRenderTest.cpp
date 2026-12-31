@@ -1029,3 +1029,30 @@ TEST_CASE("seven through-zero flangers on Master need more than one export block
     REQUIRE(status.ok());
     CHECK(received == frames);
 }
+
+TEST_CASE("distortion on Master hears both simultaneous Shoot launches in playback and offline")
+{
+    Song one = heldNoteSong(30);
+    one.instruments.push_back({.name = "Silent", .controls = {}});
+    one.instruments[1].controls["volume"] = 0.0;
+    Song two = one;
+    // A silent oscillator adds a note trigger without changing the samples entering the pedal.
+    two.patterns[0].at({1, 0}) = Note{.instrument = InstrumentNumber{2}};
+    Distortion pedal{.gain = DistortionGain{0}, .magic = DistortionMagic{85}};
+    one.masterEffects[0] = two.masterEffects[0] = pedal;
+    const auto roll = renderedLeft(one, 48000);
+    CHECK(renderedLeft(two, 48000) == roll);
+    pedal.ball = Distortion::Ball::shoot;
+    one.masterEffects[0] = two.masterEffects[0] = pedal;
+    const auto single = renderedLeft(one, 48000);
+    const auto both = renderedLeft(two, 48000);
+    const auto onset = [](const auto& samples) {
+        return std::ranges::find_if(samples, [](float x) { return std::abs(x) > 1e-7f; }) - samples.begin();
+    };
+    CHECK(onset(both) == onset(roll));
+    CHECK(onset(both) < 48);
+    REQUIRE(both.size() > 6000);
+    REQUIRE(single.size() > 6000);
+    CHECK_FALSE(std::ranges::equal(std::span(both).subspan(1944, 480), std::span(single).subspan(1944, 480)));
+    checkEndMatchesPlayback(two, 48000);
+}

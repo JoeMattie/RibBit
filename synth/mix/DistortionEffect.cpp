@@ -28,42 +28,57 @@ double withoutWholes(double share)
 
 } // namespace
 
-void DistortionEffect::PinballLane::reset()
+void DistortionEffect::clearShots()
 {
-    trajectory.reset();
-    pendingCount = 0;
-}
-
-void DistortionEffect::PinballLane::enqueue(int framesLate, float strength)
-{
-    const int delay = std::max(framesLate, 0);
-    if (pendingCount < maxPending) {
-        pending[pendingCount++] = {delay, strength};
-        return;
+    count = 0;
+    for (auto& lane : lanes) {
+        lane.envelope = 0;
+        lane.hold = 0;
+        lane.hits = 0;
     }
-    // Keep the loudest or newest shot if the delay queue is saturated.
-    std::size_t victim = 0;
-    for (std::size_t i = 1; i < maxPending; ++i)
-        if (pending[i].framesUntil < pending[victim].framesUntil)
-            victim = i;
-    pending[victim] = {delay, strength};
 }
 
-float DistortionEffect::PinballLane::step(double dt, float maxOctaves, double roundSeconds)
+void DistortionEffect::launch(std::size_t track, int delay, float strength)
 {
-    float triggerStrength = 0;
-    std::size_t keep = 0;
-    for (std::size_t i = 0; i < pendingCount; ++i) {
-        if (pending[i].framesUntil <= 0) {
-            triggerStrength = std::max(triggerStrength, pending[i].strength);
-        } else {
-            pending[keep++] = {pending[i].framesUntil - 1, pending[i].strength};
+    std::size_t slot = count;
+    if (count < balls.size()) {
+        ++count;
+    } else {
+        // Prefer the quietest rebound. Pending shots and balls on the rail still have their full swing ahead.
+        const auto weakest = std::ranges::min_element(balls, {}, [](const PinballTrajectory& ball) {
+            return ball.yStart == 0 ? 4.0f + ball.strength : std::abs(ball.yStart);
+        });
+        std::move(weakest + 1, balls.end(), weakest);
+        slot = count - 1;
+    }
+    balls[slot] = {.track = track, .framesUntil = delay, .strength = strength};
+    lanes[track].hold = delay + static_cast<int>(0.025 * sampleRate);
+}
+
+std::array<float, trackCount> DistortionEffect::advanceShots(double dt, float maxOctaves, double seconds)
+{
+    std::array<float, trackCount> offsets{};
+    for (std::size_t i = 0; i < count;) {
+        auto& ball = balls[i];
+        if (ball.framesUntil > 0) {
+            --ball.framesUntil;
+            ++i;
+            continue;
         }
+        if (ball.arcSeconds == 0)
+            ball.shoot(maxOctaves, seconds);
+        const int before = ball.bounceIndex;
+        offsets[ball.track] += ball.step(dt, seconds);
+        if (before != ball.bounceIndex) {
+            if (ball.yStart == 0) {
+                balls[i] = balls[--count];
+                continue;
+            }
+            ++lanes[ball.track].hits;
+        }
+        ++i;
     }
-    pendingCount = keep;
-    if (triggerStrength > 0)
-        trajectory.shoot(triggerStrength, maxOctaves, roundSeconds);
-    return trajectory.step(dt, roundSeconds);
+    return offsets;
 }
 
 DistortionEffect::DistortionEffect(double sampleRateToUse) : DistortionEffect(sampleRateToUse, fullLevel) {}
@@ -75,6 +90,7 @@ DistortionEffect::DistortionEffect(double sampleRateToUse, float levelOfZero, bo
     , mostRollOctPerFrame(static_cast<float>(maxRollOctavesPerSecond / sampleRateToUse))
     , way(sampleRateToUse, levelOfZero)
     , quietFrames(framesUntilRest)
+    , peakDecay(static_cast<float>(std::exp(-1.0 / (0.012 * sampleRate))))
 {
     gain.jumpTo(settings.gain.now);
     bass.jumpTo(settings.bass.now);
@@ -114,6 +130,8 @@ void DistortionEffect::follow(const HeardDistortion& wanted, const Amounts& amou
     }
     if (!isAnyUsed())
         arrive();
+    for (std::size_t track = 0; track < trackCount; ++track)
+        lanes[track].routed = amounts[track].now > 0;
     way.follow(amounts);
 }
 
@@ -139,8 +157,7 @@ void DistortionEffect::startAfresh()
     rollOct = 0;
     rollJumps = true;
     quietFrames = framesUntilRest;
-    for (PinballLane& lane : balls)
-        lane.reset();
+    clearShots();
 }
 
 bool DistortionEffect::isStill() const
@@ -216,8 +233,7 @@ void DistortionEffect::letThrough(
 
     rounds.beginBlock(place);
     if (!isAnyUsed()) {
-        for (PinballLane& lane : balls)
-            lane.reset();
+        clearShots();
         quietFrames = framesUntilRest;
         freePhase = 0;
         rollOct = 0;
@@ -228,8 +244,9 @@ void DistortionEffect::letThrough(
     if (settings.ball == Distortion::Ball::shoot) {
         for (std::size_t track = 0; track < trackCount; ++track) {
             const std::uint8_t vel = sidechains.notes.velocity[track];
-            if (vel > 0)
-                balls[track].enqueue(sidechains.framesLate, static_cast<float>(vel) / 127.0f);
+            const auto destination = sidechains.notes.onBus ? 0 : track;
+            if (vel > 0 && lanes[destination].routed)
+                launch(destination, sidechains.framesLate, static_cast<float>(vel) / 127.0f);
         }
     }
 
@@ -255,18 +272,32 @@ void DistortionEffect::letThrough(
         const float roll = usesRoll ? nextRoll(place, frame, isHeard, rollOctMax) : 0.0f;
 
         if (!usesShoot) {
-            if (!std::ranges::all_of(balls, &PinballLane::isAtRest))
-                for (PinballLane& lane : balls)
-                    lane.reset();
+            if (count != 0)
+                clearShots();
             const float coeff = roll == 0.0f ? settledApCoeff : way.rates().allPassCoeff(sweetSpotHz, roll);
             settled.apCoeff.fill(coeff);
             return settled;
         }
 
+        if (settings.ball == Distortion::Ball::shoot) {
+            const auto at = static_cast<std::size_t>(frame);
+            for (std::size_t track = 0; track < trackCount; ++track) {
+                auto& lane = lanes[track];
+                if (!lane.routed || tracks[track].left.empty())
+                    continue;
+                const float level = std::max(std::abs(tracks[track].left[at]), std::abs(tracks[track].right[at]));
+                if (lane.hold > 0)
+                    --lane.hold;
+                else if (level > initialZeroDecibels * 0.6f && level > lane.envelope * 2.5f)
+                    launch(track, 0, std::min(1.0f, level / initialZeroDecibels));
+                lane.envelope += (level - lane.envelope) * (1 - peakDecay);
+            }
+        }
+        const auto offsets = advanceShots(dt, shootMaxOct, roundSec);
         float prevOct = 0;
         bool hasPrev = false;
         for (std::size_t track = 0; track < trackCount; ++track) {
-            const float shot = balls[track].step(dt, shootMaxOct, roundSec);
+            const float shot = offsets[track] / std::sqrt(1.0f + 0.1f * offsets[track] * offsets[track]);
             const float oct = magicShare <= 1e-5f ? 0.0f : (blend == 1.0f ? shot : std::lerp(roll, shot, blend));
             if (oct == 0.0f) {
                 settled.apCoeff[track] = settledApCoeff;
@@ -314,8 +345,7 @@ bool DistortionEffect::isAtRest() const
         return false;
     if (!isAnyUsed())
         return true;
-    const bool allBallsAtRest = std::ranges::all_of(balls, &PinballLane::isAtRest);
-    if (!allBallsAtRest)
+    if (count != 0)
         return false;
     if (magic.isStill() && magic.now() == 0)
         return true;
@@ -326,7 +356,7 @@ bool DistortionEffect::isAtRest() const
 
 std::uint32_t DistortionEffect::bumperHits(std::size_t track) const
 {
-    return balls.at(track).trajectory.bumperHits;
+    return lanes.at(track).hits;
 }
 
 std::uint32_t DistortionEffect::totalBumperHits() const
@@ -334,8 +364,8 @@ std::uint32_t DistortionEffect::totalBumperHits() const
     if (!isAnyUsed())
         return 0;
     std::uint32_t sum = 0;
-    for (const PinballLane& lane : balls)
-        sum += lane.trajectory.bumperHits;
+    for (const Lane& lane : lanes)
+        sum += lane.hits;
     return sum;
 }
 

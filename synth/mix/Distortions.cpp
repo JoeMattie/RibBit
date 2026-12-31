@@ -106,65 +106,31 @@ Lanes stepSvf(const Lanes& in, Lanes& s1, Lanes& s2, const ToneCoeffs& c)
 
 } // namespace
 
-void PinballTrajectory::reset()
+void PinballTrajectory::shoot(float maxOctaves, double roundSeconds)
 {
-    active = false;
-    bounceIndex = 0;
-    yStart = yTarget = peakAmp = yNow = 0;
-    phase = 0;
-    arcSeconds = 0.12;
-    bumperHits = 0;
-}
-
-void PinballTrajectory::shoot(float strength, float maxOctaves, double roundSeconds)
-{
-    const float s = std::clamp(strength, 0.05f, 1.0f);
-    peakAmp = maxOctaves * (0.28f + 0.72f * s);
-    yStart = yNow;
-    yTarget = peakAmp;
-    bounceIndex = 0;
-    phase = 0;
-    const double baseArc = 0.18 * std::clamp(roundSeconds, 0.04, 10.0);
-    arcSeconds = std::max(0.018, 0.45 * baseArc);
-    active = true;
+    yTarget = maxOctaves * (0.28f + 0.72f * strength);
+    arcSeconds = std::max(0.018, 0.081 * std::min(roundSeconds, 10.0));
 }
 
 float PinballTrajectory::step(double dt, double roundSeconds)
 {
-    if (!active) {
-        yNow = 0;
-        return 0;
-    }
     phase += dt / arcSeconds;
-    while (phase >= 1.0) {
+    if (phase >= 1.0) {
         phase -= 1.0;
-        yNow = yTarget;
-        ++bumperHits;
+        yStart = yTarget;
+        accent = yStart * 0.35f;
         ++bounceIndex;
-        peakAmp *= ampDecay;
-        if (bounceIndex >= maxBounces || peakAmp < restOctaves) {
-            if (std::abs(yNow) > 1e-4f && bounceIndex <= maxBounces) {
-                yStart = yNow;
-                yTarget = 0;
-                arcSeconds = std::max(0.008, arcSeconds * timeDecay);
-                bounceIndex = maxBounces + 1;
-            } else {
-                active = false;
-                yNow = 0;
-                return 0;
-            }
-        } else {
-            yStart = yNow;
-            const float sign = (bounceIndex % 2 == 1) ? -1.0f : 1.0f;
-            yTarget = sign * peakAmp;
-            const double baseArc = 0.18 * std::clamp(roundSeconds, 0.04, 10.0);
-            arcSeconds = std::max(0.008, baseArc * std::pow(static_cast<double>(timeDecay), bounceIndex - 1));
-        }
+        yTarget = -yStart * ampDecay;
+        if (bounceIndex >= maxBounces || std::abs(yTarget) < restOctaves)
+            yTarget = 0;
+        const double base = 0.18 * std::min(roundSeconds, 10.0);
+        arcSeconds = std::max(0.008, base * std::pow(static_cast<double>(timeDecay), bounceIndex - 1));
     }
-    const double u = std::clamp(phase, 0.0, 1.0);
-    const double shaped = bounceIndex == 0 ? (1.0 - (1.0 - u) * (1.0 - u)) : (0.5 * (1.0 - std::cos(std::numbers::pi * u)));
-    yNow = yStart + static_cast<float>(shaped) * (yTarget - yStart);
-    return yNow;
+    const auto u = static_cast<float>(phase);
+    const float shaped = bounceIndex == 0 ? u * (2 - u) : u * u * (3 - 2 * u);
+    const float offset = std::lerp(yStart, yTarget, shaped) + accent;
+    accent -= accent * static_cast<float>(dt / 0.003);
+    return offset;
 }
 
 float HardEdge::antideriv(float x)

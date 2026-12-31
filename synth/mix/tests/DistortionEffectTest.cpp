@@ -619,3 +619,26 @@ TEST_CASE("phaser feedback tail past 250 ms decays smoothly and stays block-size
               static_cast<int>(0.05 * usualRate)) < 1e-4f);
 }
 
+
+TEST_CASE("Shoot keeps both first collisions when a second note arrives on the rail")
+{
+    const auto play = [](bool first, bool second, bool transient) {
+        DistortionEffect effect(usualRate);
+        Tracks tracks(6000);
+        Sound input(6000, 0.12f);
+        if (transient)
+            input[960] = 0.95f;
+        tracks.put(0, input);
+        effect.follow(Settings{.magic = {90}, .ball = Distortion::Ball::shoot, .sync = false}, allTracks(all));
+        Sidechains sc;
+        sc.notes.velocity[0] = first ? 110 : 0;
+        effect.letThrough(tracks.part(0, 960), {}, sc);
+        sc.notes.velocity[0] = second ? 90 : 0;
+        effect.letThrough(tracks.part(960, 5040), {}, sc);
+        return effect.bumperHits();
+    };
+    CHECK(play(true, true, false) == 2);
+    CHECK(play(false, false, true) == 1);
+    CHECK(play(false, true, true) == 1);
+    CHECK(play(false, false, false) == 0);
+}

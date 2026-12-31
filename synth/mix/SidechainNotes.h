@@ -17,6 +17,7 @@ struct SidechainNotes {
     std::bitset<trackCount> begin;
     /// Velocity (1 to 127) of a non-glide note starting on the first frame of each track, or 0 when none starts.
     std::array<std::uint8_t, trackCount> velocity{};
+    bool onBus = false; ///< Every velocity launches on the same mixed signal.
     /// MIDI pitch (Pitch::lowest..Pitch::highest) of a note starting (including glide) on the first frame of each
     /// track, or 0 when none starts.
     std::array<std::uint8_t, trackCount> pitch{};
