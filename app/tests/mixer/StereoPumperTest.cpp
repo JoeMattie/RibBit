@@ -937,6 +937,7 @@ TEST_CASE("the tooltips of the dial and of the pad lie beside the glass, and so 
     for (const int place : {0, 1, 2}) // At the left and at the right of the page, a tooltip has another side.
         REQUIRE(rig.app.workspace.change(setEffect(place, Pumper{})));
     test::find<MixerButton>(page, "Mixer").onClick();
+    test::click(page, "FX Shelf");
     checkThatTooltipsLieBesideTheGlass(page, test::find<Tooltips>(page, {}));
 }
 

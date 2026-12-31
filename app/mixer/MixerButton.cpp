@@ -21,11 +21,10 @@ void MixerButton::openOrClose()
 {
     if (mixer != nullptr) {
         const bool wasCovered = context.workspace.isGridCovered();
-        context.panels.closePanel();
-        if (wasCovered) {
+        context.panels.showMixerBoard(!wasCovered);
+        if (wasCovered)
             context.workspace.showSide(PatternSide::notes);
-            return;
-        }
+        return;
     }
     auto panel = std::make_unique<MixerPanel>(context, shelfPositions);
     panel->addComponentListener(this);

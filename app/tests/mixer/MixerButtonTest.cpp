@@ -144,7 +144,6 @@ TEST_CASE("the Mixer button goes dark whatever closes the mixer")
         rig.window.getPeer()->handleKeyPress(juce::KeyPress{juce::KeyPress::escapeKey});
         deliverMessages();
     });
-    closesWith("another panel", [&] { rig.pressText("Edit"); });
     closesWith("Settings", [&] {
         rig.pressText("Options");
         rig.pressText("Settings");

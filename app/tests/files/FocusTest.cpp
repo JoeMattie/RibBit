@@ -380,8 +380,10 @@ TEST_CASE("the keyboard goes back to where it was before the first of two panels
     rig.open("Edit");
     rig.button("Mixer").onClick(); // Without taking the keyboard, as from a screen reader.
     rig.settle();
-    REQUIRE(rig.panel()->getTitle() == "Mixer");
+    REQUIRE(rig.panel()->getTitle() == "Synth");
     CHECK(rig.isInPanel());
+    rig.type(escape);
+    REQUIRE(rig.panel()->getTitle() == "Mixer");
     rig.type(escape);
     CHECK(rig.focused() == rig.opener);
 }

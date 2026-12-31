@@ -281,13 +281,20 @@ public:
 
     void closePanel() override
     {
+        auto* panel = frontPanel();
         if (drawer != nullptr && panel != nullptr && panel->isParentOf(&drawer->openedBy()))
             closeDrawer(); // Its button goes with the panel.
-        giveFocusBack(panel.get(), focusedBeforePanel);
+        giveFocusBack(panel, focusedBeforePanel);
         if (panel != nullptr && panel->isParentOf(focusedBeforeQuestion.get()))
             focusedBeforeQuestion = focusedBeforePanel; // The question that is in front stays.
-        mixerView = MixerView::none;
-        panel.reset();
+        if (other != nullptr && mixer != nullptr) {
+            other.reset();
+            showMixer(true, false);
+            return;
+        }
+        other.reset();
+        mixer.reset();
+        footer = Footer::play;
         views.showFooter(false, false);
         files.refreshButtons();
         context.workspace.setGridCovered(false);
@@ -310,6 +317,7 @@ public:
         context.workspace.cancelHalfDone();
         focusedBeforeDrawer = getCurrentlyFocusedComponent();
         drawer = std::make_unique<Drawer>(button, std::move(content));
+        auto* panel = frontPanel();
         drawer->isButtonCovered = panel != nullptr && !panel->isParentOf(&button) &&
                                   panel->covers(getLocalArea(&button, button.getLocalBounds()));
         drawer->onEscape = [this] { closeDrawer(); };
@@ -427,28 +435,43 @@ private:
         guardKeys();
     }
 
-    enum class MixerView { none, board, shelf, both };
-    void showMixer(MixerView view)
+    enum class Footer { play, instrument, effects };
+
+    void showMixerBoard(bool show) override { showMixer(show, footer == Footer::effects); }
+
+    void showEffectShelf() override
     {
-        mixerView = view;
-        panel->showMixerParts(view != MixerView::shelf, view != MixerView::board);
-        views.mixer.setOn(panel->coversGrid());
-        views.showFooter(false, view != MixerView::board);
-        context.workspace.setGridCovered(panel->coversGrid());
-        focusPanel();
+        if (footer != Footer::effects)
+            showMixer(true, true);
     }
 
     void toggleShelf()
     {
-        switch (mixerView) {
-        case MixerView::none:
+        if (mixer == nullptr) {
+            footer = Footer::effects;
             views.mixer.onClick();
-            showMixer(MixerView::shelf);
-            break;
-        case MixerView::shelf: closePanel(); break;
-        case MixerView::both: showMixer(MixerView::board); break;
-        case MixerView::board: showMixer(MixerView::both); break;
+            return;
         }
+        showMixer(mixer->coversGrid(), footer != Footer::effects);
+    }
+
+    void showMixer(bool board, bool effects)
+    {
+        if (effects) {
+            other.reset();
+            footer = Footer::effects;
+        } else if (footer == Footer::effects) {
+            footer = Footer::play;
+        }
+        if (!board && !effects) {
+            if (other == nullptr)
+                return closePanel();
+            mixer.reset();
+        } else {
+            mixer->showMixerParts(board, effects);
+        }
+        views.mixer.setOn(board);
+        present();
     }
 
     void open(const juce::String& title, std::unique_ptr<juce::Component> content, juce::Rectangle<int> titlePart,
@@ -456,32 +479,52 @@ private:
     {
         context.workspace.cancelHalfDone();
         closeDrawer();
+        auto* panel = frontPanel();
         if (panel == nullptr || !panel->hasKeyboardFocus(true))
             focusedBeforePanel = getCurrentlyFocusedComponent();
-        mixerView = dynamic_cast<PanelOverGrid*>(content.get()) ? MixerView::both : MixerView::none;
-        views.showFooter(dynamic_cast<SynthPage*>(content.get()) != nullptr, mixerView == MixerView::both);
-        panel = std::make_unique<LargePanel>(title, std::move(content));
-        files.refreshButtons();
-        panel->onClose = [this] { closePanel(); };
+        const bool isMixer = dynamic_cast<PanelOverGrid*>(content.get()) != nullptr;
+        const bool isInstrument = dynamic_cast<SynthPage*>(content.get()) != nullptr;
+        auto frame = std::make_unique<LargePanel>(title, std::move(content));
+        frame->onClose = [this] { closePanel(); };
         // Shift with an arrow key works beside a panel that leaves the grid free, and a screen reader can press Clone.
-        panel->onEscape = [&workspace = context.workspace] {
+        frame->onEscape = [&workspace = context.workspace] {
             const bool wasBusy = workspace.isHalfDone() || workspace.isCarrying();
             workspace.cancelHalfDone();
             workspace.putCarriedBack();
             return wasBusy;
         };
-        panel->place(titlePart, contentPart, layout::areaBounds().grid, layout::areaBounds().panelRow);
-        context.workspace.setGridCovered(panel->coversGrid());
-        addAndMakeVisible(*panel);
+        frame->place(titlePart, contentPart, layout::areaBounds().grid, layout::areaBounds().panelRow);
+        addAndMakeVisible(*frame);
+        if (isMixer) {
+            mixer = std::move(frame);
+            const bool effects = footer == Footer::effects;
+            if (footer != Footer::instrument)
+                other.reset();
+            return showMixer(!effects, effects);
+        }
+        other = std::move(frame);
+        footer = isInstrument ? Footer::instrument : Footer::play;
+        if (isInstrument && mixer != nullptr && mixer->coversGrid())
+            return showMixer(true, false);
+        mixer.reset();
+        present();
+    }
+
+    void present()
+    {
+        views.showFooter(footer == Footer::instrument, footer == Footer::effects);
+        files.refreshButtons();
+        context.workspace.setGridCovered(mixer != nullptr && mixer->coversGrid());
         guardKeys();
         if (question == nullptr)
             return focusPanel();
-        focusedBeforeQuestion = panel.get();
+        focusedBeforeQuestion = frontPanel();
         question->toFront(false);
     }
 
     void focusPanel()
     {
+        auto* panel = frontPanel();
         if (panel == nullptr || !panel->isShowing()) // Not while a picture is drawn or a test runs.
             return;
         panel->grabKeyboardFocus();
@@ -505,7 +548,7 @@ private:
         closing->giveAwayKeyboardFocus();
         if (before != nullptr && mayHaveFocus(*before))
             before->grabKeyboardFocus();
-        else if (closing != panel.get() && panel != nullptr)
+        else if (closing != frontPanel() && frontPanel() != nullptr)
             focusPanel();
         else if (before != nullptr || before.wasObjectDeleted())
             grid.grabKeyboardFocus();
@@ -526,7 +569,7 @@ private:
     {
         showHotkeys(false); // They are for what could be seen until now.
         listenForKeys(nullptr);
-        if (question != nullptr || panel != nullptr || drawer != nullptr)
+        if (question != nullptr || frontPanel() != nullptr || drawer != nullptr)
             listenForKeys(getTopLevelComponent());
     }
 
@@ -543,7 +586,7 @@ private:
     {
         if (drawer != nullptr)
             return *drawer;
-        return question != nullptr ? *question : *panel;
+        return question != nullptr ? *question : *frontPanel();
     }
 
     // Keep the pattern edits in the header's Tab order even though they share the note buttons' places.
@@ -639,11 +682,12 @@ private:
     SynthArea synth{context};
     KeyboardArea keyboard{context};
     ViewButtons views{controls, synth};
-    MixerView mixerView = MixerView::none;
+    Footer footer = Footer::play;
     Logo logo{juce::Justification::bottomLeft}; // Right above the name of the song.
     OverloadLine soundWarning{context.sound, OverloadLine::Room::fewWords};
     WindowKeys keys{*this}; // What lies over the page gets them first.
-    std::unique_ptr<LargePanel> panel;
+    std::unique_ptr<LargePanel> mixer, other;
+    LargePanel* frontPanel() const { return other != nullptr ? other.get() : mixer.get(); }
     bool isWindowOpen = false;                 // The panel is one that covers the grid and the controls.
     std::unique_ptr<juce::Component> question; // Or the progress of something.
     bool questionLetsShortcutsPass = false;

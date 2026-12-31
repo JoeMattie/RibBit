@@ -101,7 +101,7 @@ private:
     void startRenaming();
     void startNewFolder();
     void startRenamingFolder(const std::string& folder);
-    void openLargeView(int place);
+    void openLargeView(int place, bool selectPedal = true);
     bool closeLargeView();
     void openOrClose(int place);
     void connect(mixer::PointsOfEffect&, int place);
@@ -228,7 +228,6 @@ private:
     };
     std::optional<Naming> naming; // What the line is for that somebody is typing a name on.
     mixer::RackChoice racks;
-    std::map<Identity, Rack> chosenRacks; // Of each song that was in view since the mixer opened.
 
     struct OpenView {
         mixer::LargeView& view;

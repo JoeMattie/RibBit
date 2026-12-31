@@ -309,6 +309,7 @@ TEST_CASE("pictures of the presets for effects: the name in the row, the list, t
     REQUIRE(rig.app.workspace.change(setEffect(1, Pumper{})));
     REQUIRE(rig.app.workspace.change(setEffect(2, Eq{})));
     pressText(*rig.page, "Mixer");
+    click(*rig.page, "FX Shelf");
     click(*rig.page, "Next effect");
     rig.keepInEverySize("presets-row");
     click(*rig.page, "Preset: On every beat");
@@ -344,6 +345,7 @@ TEST_CASE("pictures of the own presets for effects: their folder in the list, sa
         REQUIRE(own.save({{name, Pumper{.depth = PumperDepth{depth += 20}}}}));
     REQUIRE(own.save({{"Encore", Pumper{.depth = PumperDepth{95}}}, "Live"}));
     pressText(*rig.page, "Mixer");
+    click(*rig.page, "FX Shelf");
     click(*rig.page, "Next effect");
     click(*rig.page, "Preset: On every beat");
     pressText(*rig.page, "My presets");
@@ -482,6 +484,7 @@ TEST_CASE("pictures of all hotkeys, with the pointer on the field beside Cut or 
         const juce::String name = playsNotes ? "hotkeys-beside-piano" : "hotkeys";
         keep("Cut", -14.0f, name);
         pressText(*rig.page, "Mixer");
+        click(*rig.page, "FX Shelf");
         keep("Next effect", 158.0f, name + "-mixer-open");
     }
 }
@@ -668,4 +671,11 @@ TEST_CASE("the view buttons outline the selected view and its pair")
     rig.keepInEverySize("views-shelf");
     click(page, "Mixer");
     rig.keepInEverySize("views-mixer");
+    click(page, "Instrument Edit");
+    REQUIRE(find(page, "Mixer").getToggleState());
+    rig.keepInEverySize("views-mixer-edit");
+    click(page, "FX Shelf");
+    click(page, "Automation");
+    click(page, "Automation");
+    rig.keepInEverySize("views-notes-shelf");
 }
