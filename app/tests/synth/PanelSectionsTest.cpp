@@ -19,7 +19,7 @@ struct PanelOnPage : test::Rig {
     explicit PanelOnPage(juce::Point<int> size)
     {
         page.setSize(size.x, size.y);
-        test::press(page, "Edit");
+        test::press(page, "Instrument Edit");
         test::buttonNamed(page, "Arp").triggerClick(); // Or its pitches are grey, and Tab leaves them out.
         test::deliverMessages();
         deliverChanges();
