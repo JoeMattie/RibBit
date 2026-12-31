@@ -350,5 +350,24 @@ TEST_CASE("a sideways second press previews a row of repeats and a row of notes 
         window.releaseAt(grid, finish, 4300);
         for (int step = 1; step <= 6; ++step)
             CHECK(rig.app.workspace.shownSlot({0, step}) == rig.app.workspace.shownSlot({0, 0}));
+
+        const auto firstNote = grid.slotPlaces().slot({0, 1}).getCentre();
+        const auto lastNote = grid.slotPlaces().slot({0, 5}).getCentre();
+        window.clickAt(grid, firstNote, 5000);
+        window.pressAt(grid, firstNote, 5100);
+        window.dragTo(grid, lastNote, 5200);
+        keepToLookAt(page, "erase-notes-" + juce::String(width), 1.0f);
+        window.releaseAt(grid, lastNote, 5300);
+        for (int step = 1; step <= 5; ++step)
+            CHECK(rig.app.workspace.shownSlot({0, step}) == Slot{Empty{}});
+
+        const auto firstPattern = test::pointInStrip({1, 0});
+        const auto lastPattern = test::pointInStrip({3, 0});
+        window.clickAt(strip, firstPattern, 6000);
+        window.pressAt(strip, firstPattern, 6100);
+        window.dragTo(strip, lastPattern, 6200);
+        keepToLookAt(page, "erase-patterns-" + juce::String(width), 1.0f);
+        window.releaseAt(strip, lastPattern, 6300);
+        CHECK(rig.order() == "04 04 05");
     }
 }

@@ -399,6 +399,12 @@ DropTarget Arranger::rightOf(const PatternBlock& box) const
     return {.slot = {box.places.last + 1, box.firstRow}, .isNewColumn = isTaken};
 }
 
+bool Arranger::eraseRow(const PatternBlock& row)
+{
+    const auto planned = planForBlock(Action::remove, row);
+    return planned && carryOut(planned.value());
+}
+
 Result<Arranger::Plan> Arranger::planForBlock(Action action, const PatternBlock& box) const
 {
     const int shown = workspace.shownPlace();

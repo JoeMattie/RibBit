@@ -75,6 +75,8 @@ public:
     // Puts a new, empty pattern into an empty slot and selects it. The place after the last column is allowed, too.
     bool addPatternIn(OrderSlot);
 
+    bool eraseRow(const PatternBlock&);
+
     // A mouse click copies the selection here, or this pattern in a selected empty slot.
     RightClicked copyAt(OrderSlot, std::optional<OrderSlot> selected, CopyOfPattern);
 
