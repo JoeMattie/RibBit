@@ -222,6 +222,25 @@ TEST_CASE("the picture of a song changes with the colour of an instrument, also 
     }
 }
 
+TEST_CASE("pattern 4 at column 17 in row D reads 04 and looks the same as in the other rows")
+{
+    std::vector<test::ColumnNumbers> columns(60);
+    columns[16] = {4, 4, 4, 4};
+    const auto song = test::songWithColumns(columns);
+    songs::SlotBox box;
+    box.show({.slot = {16, 3}, .number = shownNumber(*song.order[16].at(3))});
+    CHECK(box.getTitle() == "Column 17, row D, tracks 13 to 16, pattern 04");
+
+    const auto picture = songs::songPictureForFile(song, digitShapes(), *look::palette());
+    const auto layout = songPictureLayout(60, picture.getWidth(), 2);
+    REQUIRE(layout.hasDetails);
+    const auto chip = [&](int row) {
+        return picture.getClippedImage(layout.slotAt(16 % layout.across, 16 / layout.across * rowCount + row));
+    };
+    for (int row = 0; row < 3; ++row)
+        CHECK(areSamePixels(chip(row), chip(3)));
+}
+
 TEST_CASE("a chip in a song picture has the pixels of the chip in the Pattern Grid")
 {
     const auto song = songOfDifferentPatterns(60);
