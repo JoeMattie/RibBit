@@ -197,6 +197,25 @@ TEST_CASE("MIDI keys play and write while the Options drawer or a panel is open"
     CHECK(rig.pitchAt(3, 1) == Pitch(64));
 }
 
+TEST_CASE("the first MIDI key writes to Mixer track 11 with the grid hidden")
+{
+    MidiPage rig;
+    rig.app.workspace.setWriting(true);
+    rig.app.workspace.tapSlot({3, 1});
+    const auto before = rig.app.workspace.shownSlots();
+    rig.button("Mixer").onClick();
+    rig.settle();
+    rig.click(rig.placeOf(find<juce::Button>(rig.page, "Write on track 11")));
+    REQUIRE(rig.app.workspace.isGridCovered());
+    rig.hit(64);
+    rig.letGo(64);
+    REQUIRE(rig.noteAt(10, 1));
+    CHECK(rig.pitchAt(10, 1) == Pitch(64));
+    auto after = rig.app.workspace.shownSlots();
+    after.at({10, 1}) = before.at({10, 1});
+    CHECK(after == before);
+}
+
 TEST_CASE("one hand holds a MIDI chord while the other turns Width, and the next key still joins the chord")
 {
     MidiPage rig;
@@ -596,8 +615,6 @@ struct TypingMidiPage : MidiPage {
     }
     juce::Label& number() { return find<juce::Label>(page, title); }
     bool isWritten() const { return noteAt(3, 1) != nullptr; }
-    /// Not while the mixer covers the notes.
-    bool canWrite() const { return app.workspace.isWriting() && !app.workspace.isGridCovered(); }
 
     const juce::String title;
     juce::String numberBefore;
@@ -618,7 +635,7 @@ TEST_CASE("MIDI keys play and write while a number is typed, and the field stays
             rig.startTyping();
             CHECK(rig.playsKey(60));
             rig.checkField();
-            CHECK(rig.isWritten() == rig.canWrite());
+            CHECK(rig.isWritten() == writes);
 
             rig.type(returnKey);
             CHECK(rig.number().getText().startsWith("78"));
@@ -649,10 +666,10 @@ TEST_CASE("after a MIDI key, Escape in a number leaves the note and the number t
 
             rig.type(escape);
             REQUIRE_FALSE(rig.number().isBeingEdited());
-            CHECK(rig.isWritten() == rig.canWrite());
-            const bool showsTheNote = rig.canWrite() && rig.title == "Velocity number"; // The cursor stands on it.
+            CHECK(rig.isWritten() == writes);
+            const bool showsTheNote = writes && rig.title == "Velocity number"; // The cursor stands on it.
             CHECK(rig.number().getText() == (showsTheNote ? "90" : rig.numberBefore));
-            CHECK(rig.undoAll() == (rig.canWrite() ? 1 : 0));
+            CHECK(rig.undoAll() == (writes ? 1 : 0));
         }
 }
 

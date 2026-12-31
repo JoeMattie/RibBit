@@ -6,6 +6,17 @@ using namespace iconsequence::test;
 
 namespace {
 constexpr SlotPosition start = PageWithButtons::start;
+
+void checkHighlight(juce::Component& part, juce::Rectangle<int> label)
+{
+    const auto image = part.createComponentSnapshot(label);
+    int activePixels = 0;
+    for (int y = 0; y < image.getHeight(); ++y)
+        for (int x = 0; x < image.getWidth(); ++x)
+            if (image.getPixelAt(x, y) == look::colour::active)
+                ++activePixels;
+    CHECK(activePixels > label.getWidth());
+}
 } // namespace
 
 TEST_CASE("on the page, Select takes everything between the cursor and a clicked slot")
@@ -116,7 +127,7 @@ TEST_CASE("a second finger on Step moves the corner that the mouse holds, and th
     CHECK(rig.app.editor.song() == rig.song);
 }
 
-TEST_CASE("while the mixer covers the notes, no button and no key changes or selects them")
+TEST_CASE("while the mixer covers the notes, grid edit buttons and shortcuts stay off")
 {
     PageWithButtons rig;
     rig.workspace.copy();
@@ -157,19 +168,35 @@ TEST_CASE("while the mixer covers the notes, no button and no key changes or sel
     checkThatTheyAreOn(true);
 }
 
-TEST_CASE("while the mixer covers the notes, a piano key sounds and writes nothing")
+TEST_CASE("the Mixer keeps Write on or off and the first key uses track 11")
 {
     PageWithButtons rig;
+    rig.put(10, start.step, noteWith(55));
+    const Song before = rig.app.editor.song();
+    bool write = true;
+    SUBCASE("Write on replaces just the hidden note") { REQUIRE(rig.workspace.isWriting()); }
+    SUBCASE("Write off only previews")
+    {
+        rig.clickButton("Write notes");
+        write = false;
+    }
     rig.clickButton("Mixer");
+    CHECK(find(rig.page, "Write notes").getToggleState() == write);
+    rig.clickButton("Write on track 11");
+    REQUIRE(rig.workspace.isGridCovered());
+    auto expected = rig.workspace.shownSlots();
+    if (write)
+        expected.at({10, start.step}) = rig.workspace.nextNote(Pitch{72});
     const Press press = rig.workspace.pressKey(Pitch{72});
     CHECK(press != Press::none);
     CHECK(rig.run(4800) > 0.0f);
     rig.workspace.letGo(press);
-    CHECK(rig.app.editor.song() == rig.song);
-
+    CHECK(rig.workspace.shownSlots() == expected);
+    if (write)
+        rig.clickButton("Undo");
+    CHECK(rig.app.editor.song() == before);
     rig.clickButton("Mixer");
-    rig.workspace.letGo(rig.workspace.pressKey(Pitch{72}));
-    CHECK(rig.app.editor.song() != rig.song);
+    CHECK(find(rig.page, "Write notes").getToggleState() == write);
 }
 
 TEST_CASE("a recording goes on while the mixer covers the notes")
@@ -254,4 +281,93 @@ TEST_CASE("a panel covers a button as a whole or not at all")
         CHECK(coveredInShelf == (hasTitle ? 18 : 15));
         CHECK(covered >= coveredInShelf);
     }
+}
+
+TEST_CASE("Mixer numbers choose the write track on the current step without leaving the Mixer")
+{
+    PageWithButtons rig;
+    rig.clickButton("Mixer");
+    for (int number = 1; number <= trackCount; ++number) {
+        const auto title = "Write on track " + juce::String(number);
+        rig.clickButton(title);
+        CHECK(rig.workspace.cursor() == SlotPosition{number - 1, start.step});
+        CHECK(find(rig.page, title).getToggleState());
+        CHECK(rig.workspace.isGridCovered());
+        CHECK(rig.app.editor.song() == rig.song);
+    }
+}
+
+TEST_CASE("both grid labels and the Mixer share write track 11")
+{
+    PageWithButtons rig;
+    SUBCASE("Note Grid") { rig.clickAt(rig.grid, rig.grid.slotPlaces().trackLabel(10).getCentre()); }
+    SUBCASE("Automation Grid")
+    {
+        rig.clickButton("Automation");
+        rig.clickAt(rig.grid, rig.grid.slotPlaces().trackLabel(10).getCentre());
+        CHECK(rig.workspace.side() == PatternSide::automation);
+    }
+    SUBCASE("Mixer")
+    {
+        rig.clickButton("Mixer");
+        rig.clickButton("Write on track 11");
+        REQUIRE(rig.workspace.isGridCovered());
+        rig.clickButton("Mixer");
+    }
+    REQUIRE(rig.workspace.cursor().track == 10);
+    rig.clickButton("Mixer");
+    for (int number = 1; number <= trackCount; ++number)
+        CHECK(find(rig.page, "Write on track " + juce::String(number)).getToggleState() == (number == 11));
+    rig.clickButton("Mixer");
+    for (int side = 0; side < 2; ++side) {
+        const auto label = rig.grid.slotPlaces().trackLabel(10).toNearestInt();
+        checkHighlight(rig.grid, label);
+        rig.clickButton("Automation");
+    }
+}
+
+TEST_CASE("Mixer numbers retarget Armed at the same step without writing on selection")
+{
+    PageWithButtons rig;
+    rig.clickButton("Automation");
+    constexpr SlotPosition old{1, 4}, target{10, 4};
+    rig.workspace.putAutomationNote(target);
+    rig.workspace.putAutomationNote(old);
+    rig.clickButton("Arm automation note");
+    REQUIRE(rig.workspace.isArmed());
+    rig.clickButton("Mixer");
+    const Song before = rig.app.editor.song();
+    SUBCASE("directly from another armed note") { REQUIRE(rig.workspace.armedSlot() == old); }
+    SUBCASE("an empty track keeps Arm without editing the song or the previous note")
+    {
+        rig.clickButton("Write on track 16");
+        CHECK(rig.workspace.cursor() == SlotPosition{15, 4});
+        CHECK(rig.workspace.isArmed());
+        CHECK_FALSE(rig.workspace.noteOnControls());
+        rig.clickButton("Track 3 mute");
+        CHECK(rig.app.editor.song() == before);
+    }
+    rig.clickButton("Write on track 11");
+    REQUIRE(rig.workspace.isGridCovered());
+    REQUIRE(rig.workspace.isArmed());
+    CHECK(rig.workspace.armedSlot() == target);
+    CHECK(rig.app.editor.song() == before);
+    rig.clickButton("Track 3 mute");
+    const auto notes = rig.workspace.shownAutomation();
+    CHECK(notes.at(target).changes == ControlChanges{{"track.3.mute", std::string{"on"}}});
+    CHECK(notes.at(old).changes.empty());
+    CHECK(rig.app.editor.song().tracks == before.tracks);
+}
+
+TEST_CASE("a silent track 11 still takes a click and shows the write track")
+{
+    PageWithButtons rig;
+    rig.clickButton("Mixer");
+    SUBCASE("muted") { rig.clickButton("Track 11 mute"); }
+    SUBCASE("another track on solo") { rig.clickButton("Track 2 solo"); }
+    rig.clickButton("Write on track 11");
+    REQUIRE(rig.workspace.cursor() == SlotPosition{10, start.step});
+    auto& number = find(rig.page, "Write on track 11");
+    auto& board = *number.getParentComponent()->getParentComponent();
+    checkHighlight(board, board.getLocalArea(&number, number.getLocalBounds()));
 }
