@@ -48,6 +48,8 @@ public:
     bool hasDoors() const { return std::holds_alternative<Gate>(shown); }
     void showOpening(float share); // How far a gate is open at this moment, from 0 for shut to 1.
     bool hasFlaps() const { return std::holds_alternative<TubeDrive>(shown); }
+    const Flanger* flanger() const { return std::get_if<Flanger>(&shown); }
+    void showFlanger(FlangerPicture);
     void showHit(std::optional<float> share); // How far a hit opens the flaps of a tube drive. Empty at rest.
     // Whether its small screen shows the sound that comes out, and how loud each tone of it is at this moment.
     // `isHeard` says whether there was anything in the last moment.

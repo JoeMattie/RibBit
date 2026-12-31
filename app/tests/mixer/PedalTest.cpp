@@ -3589,6 +3589,70 @@ TEST_CASE("Couch Co-Op keeps its six caps and keys still with less movement")
     CHECK(areAlike(rig.picture(area), before));
 }
 
+TEST_CASE("Astro-Matic stops watching the sweep when it leaves the shelf")
+{
+    PlayingRig rig;
+    rig.putKicks(1);
+    rig.set(Flanger{});
+    for (int place = 1; place < 4; ++place)
+        REQUIRE(rig.app.workspace.change(setEffect(place, Delay{})));
+    rig.deliverChanges();
+    rig.app.workspace.togglePlay();
+    auto& shelf = *rig.card().findParentComponentOfClass<mixer::EffectShelf>();
+    shelf.slideTo(0);
+    rig.playOn(3);
+    CHECK(rig.app.engine.flangerSweepsNow()[0] > 0);
+    shelf.slideTo(shelf.getViewedComponent()->getWidth());
+    rig.playOn(3);
+    CHECK(rig.app.engine.flangerSweepsNow() == FlangerSweeps{});
+    CHECK(rig.app.engine.takeLoudnessIn() == LoudnessIntoPlaces{});
+}
+
+TEST_CASE("Astro-Matic follows the sweep and input only while audible")
+{
+    PlayingRig rig;
+    rig.putKicks(16);
+    rig.set(Flanger{.speed = FlangerSpeed{100}, .depth = FlangerDepth{100}});
+    const juce::Rectangle<int> eyes{73, 18, 24, 26}, wave{100, 20, 20, 21}, trim{85, 128, 435, 6};
+    const auto resting = rig.picture(eyes), quiet = rig.picture(wave), still = rig.picture(trim);
+    rig.app.workspace.togglePlay();
+    rig.playOn(3);
+    const auto looking = rig.picture(eyes);
+    CHECK_FALSE(areAlike(looking, resting));
+    CHECK_FALSE(areAlike(rig.picture(wave), quiet));
+    CHECK_FALSE(areAlike(rig.picture(trim), still));
+    rig.playOn(3);
+    CHECK_FALSE(areAlike(rig.picture(eyes), looking));
+    rig.playOn(23);
+    CHECK(areAlike(rig.picture(eyes), resting));
+    CHECK(areAlike(rig.picture(wave), quiet));
+    CHECK(areAlike(rig.picture(trim), still));
+
+    rig.set(Flanger{.isOn = false});
+    rig.playOn(15);
+    CHECK(areAlike(rig.picture(eyes), resting));
+    CHECK(areAlike(rig.picture(wave), quiet));
+    CHECK(areAlike(rig.picture(trim), still));
+}
+
+TEST_CASE("Astro-Matic holds a steady light on fast sweeps and repeated hits")
+{
+    PlayingRig rig;
+    rig.putKicks(1);
+    rig.set(Flanger{.speed = FlangerSpeed{670}});
+    const juce::Rectangle<int> face{65, 14, 90, 32};
+    const auto resting = rig.picture(face);
+    rig.app.workspace.togglePlay();
+    rig.playOn(6);
+    const auto lit = rig.picture(face);
+    CHECK_FALSE(areAlike(lit, resting));
+    rig.playOn(5);
+    CHECK(areAlike(rig.picture(face), lit));
+    rig.panel->showsLessMovement = [] { return true; };
+    rig.playOn(2);
+    CHECK(areAlike(rig.picture(face), resting));
+}
+
 TEST_CASE("Astro-Matic keeps its nameplate still during playback with less movement")
 {
     REQUIRE(mixer::kindOf(Flanger{}) != nullptr);
