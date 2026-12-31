@@ -1303,16 +1303,29 @@ void MixerPanel::showOpenings()
 // show what it does to the sound, so they go on with less movement. At rest they show Drive.
 void MixerPanel::followHits(LiveEngine::Clock::time_point now)
 {
-    const auto isOneInView = [this](const auto* card) { return card->hasFlaps() && shelf.isInView(*card); };
+    const bool rests = showsLessMovement();
+    const auto rides = [this, rests](const auto* card) {
+        const auto* chorus = card->chorus();
+        return chorus != nullptr && chorus->isOn && !rests && shelf.isInView(*card);
+    };
+    const auto isOneInView = [&](const auto* card) {
+        return rides(card) || (card->hasFlaps() && shelf.isInView(*card));
+    };
     context.engine.watchLoudnessIn(std::any_of(cards.begin(), cards.end(), isOneInView));
     loudnessIn.update(context.engine.takeLoudnessIn(), now, context.heard.delaySeconds());
-    if (isMakingSound(context.engine, now))
+    const bool hasSound = isMakingSound(context.engine, now);
+    if (hasSound)
         hits.follow(loudnessIn.decibels(), now);
     else
         hits.forget();
     const bool isPlaying = isPlayingNow(now);
     for (int place = 0; place < cards.size(); ++place) {
         const auto index = static_cast<size_t>(place);
+        if (cards[place]->chorus() != nullptr) {
+            const auto level = hasSound && rides(cards[place]) ? std::optional{loudnessIn.decibels()[index]}
+                                                               : std::nullopt;
+            cards[place]->rideWaves(level, mixer::secondsOfStep(context), now);
+        }
         const bool isMoving = isPlaying || hits.isSounding(index);
         cards[place]->showHit(isMoving ? std::optional{hits.shares()[index]} : std::nullopt);
     }

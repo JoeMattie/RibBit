@@ -47,6 +47,8 @@ public:
     void showTremoloStep(std::optional<int> step); // Active step (0..15) in Steps mode. Empty at rest.
     bool hasDoors() const { return std::holds_alternative<Gate>(shown); }
     void showOpening(float share); // How far a gate is open at this moment, from 0 for shut to 1.
+    const Chorus* chorus() const { return std::get_if<Chorus>(&shown); }
+    void rideWaves(std::optional<float> level, double step, LiveEngine::Clock::time_point now);
     bool hasFlaps() const { return std::holds_alternative<TubeDrive>(shown); }
     void showHit(std::optional<float> share); // How far a hit opens the flaps of a tube drive. Empty at rest.
     // Whether its small screen shows the sound that comes out, and how loud each tone of it is at this moment.
@@ -150,6 +152,7 @@ private:
     juce::String whatGoesThrough; // In words, where that is not what people expect.
     Effect shown;
     SoundNow sound;
+    LiveEngine::Clock::time_point lastRide{}, lastChorusSound{};
     juce::OwnedArray<EffectControls> controls; // As in effectKinds().
     std::shared_ptr<const PedalDesign> pedal;  // Null while a box stands here, or nothing.
     FootSwitch on;
