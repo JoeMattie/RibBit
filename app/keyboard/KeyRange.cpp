@@ -20,6 +20,11 @@ void KeyRange::show(const KeyLayout& wanted, Pitch start)
         return;
     layout = &wanted;
     first = start;
+    refresh();
+}
+
+void KeyRange::refresh()
+{
     const KeySpan playable = layout->keysInView(first);
     setDescription(piano::nameOf(playable.lowest) + " to " + piano::nameOf(playable.highest));
     repaint();
@@ -53,7 +58,9 @@ void KeyRange::paint(juce::Graphics& g)
     g.setFont(look::font::label());
     g.setColour(look::colour::textQuiet);
     for (int value = Pitch::lowest; value <= Pitch::highest; value += semitonesPerOctave) {
-        const Pitch pitch(value);
+        const Pitch pitch = layout->pitchOfWideKey(layout->wideKeyOf(Pitch(value)));
+        if (pitch.value() < value)
+            continue;
         const bool isLast = value == Pitch::highest;
         const auto place = isLast ? names.withLeft(names.getRight() - 40) : names.withX(leftOf(pitch)).withWidth(40);
         g.drawText(piano::nameOf(pitch), place, isLast ? juce::Justification::topRight : juce::Justification::topLeft,

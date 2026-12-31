@@ -301,3 +301,43 @@ TEST_CASE("Scale only fills the left edge when there is no lower octave")
     CHECK(layout.keyAt({100, 10}, lowest, {1500, 100}) == Key(Pitch(42), KeyRow::top));
     CHECK(layout.wideKeysInView(lowest).highest == Pitch(61));
 }
+
+TEST_CASE("Scale only packs both Keytar rows and follows the root and octave")
+{
+    TwoRowRig rig;
+    rig.app.toggles.setRootAndScale({.root = 2, .scale = Scale::minor});
+    click(rig.area, "Scale only");
+    const float width = static_cast<float>(rig.keys().getWidth()) / 15;
+    const auto row = [&](bool top) {
+        juce::StringArray notes;
+        for (int i = 0; i < (top ? 14 : 15); ++i)
+            notes.add(rig.clickWrites({(static_cast<float>(i) + (top ? 1.0f : 0.5f)) * width,
+                                       top ? 10.0f : rig.onBottomKey(0).y}));
+        return notes.joinIntoString(" ");
+    };
+    CHECK(row(false) == "A#0 C-1 D-1 E-1 F-1 G-1 A-1 A#1 C-2 D-2 E-2 F-2 G-2 A-2 A#2");
+    CHECK(row(true) == "E-1 F-1 G-1 A-1 A#1 C-2 D-2 E-2 F-2 G-2 A-2 A#2 C-3 D-3");
+    CHECK(rig.range().getDescription() == "A#0 to D-3");
+    rig.app.toggles.setRootAndScale({.root = 2, .scale = Scale::major});
+    click(rig.area, "Octave up");
+    CHECK(row(false) == "B-1 C#2 D-2 E-2 F#2 G-2 A-2 B-2 C#3 D-3 E-3 F#3 G-3 A-3 B-3");
+    rig.app.toggles.setRootAndScale({.root = 0, .scale = Scale::major});
+    CHECK(row(true) == "E-2 F-2 G-2 A-2 B-2 C-3 D-3 E-3 F-3 G-3 A-3 B-3 C-4 D-4");
+    click(rig.area, "Scale only");
+    CHECK(rig.clickWrites(rig.onBottomKey(2)) == "C#2");
+    CHECK(rig.clickWrites(rig.onTopKey(2)) == "F#2");
+    CHECK(rig.range().getDescription() == "B-1 to D#4");
+}
+
+TEST_CASE("Scale only leaves a held accidental sounding until release")
+{
+    TwoRowRig rig;
+    rig.press(rig.onBottomKey(2));
+    click(rig.area, "Scale only");
+    CHECK(rig.noteAt(0, 0)->pitch == Pitch(49));
+    rig.runSteps(2);
+    CHECK(rig.run(1000) > silent);
+    rig.release(rig.onBottomKey(2));
+    rig.runSteps(1);
+    CHECK(rig.run(1000) < silent);
+}

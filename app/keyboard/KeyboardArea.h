@@ -95,6 +95,7 @@ private:
     ToolButton octaveUp{Icon::stepForward, "Octave", "Octave up", "Shows higher keys"};
     ChoiceButton root;
     ChoiceButton scale;
+    ToolButton scaleOnly{"Scale", "Only", "Scale only", "Hide notes outside the chosen scale or chord"};
     ToolButton computerKeys{Icon::computerKeys, "Computer Keys", "Computer keys"};
     ToolButton write{Icon::write, "WRITE", "Write notes", "The keys put notes at the cursor. Off: they only play"};
 
