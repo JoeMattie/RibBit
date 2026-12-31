@@ -1217,12 +1217,28 @@ void MixerPanel::showHeldBack()
 
 void MixerPanel::followReverbs(LiveEngine::Clock::time_point now)
 {
-    const auto isNeedleInView = [this](const auto* card) { return card->hasNeedle() && shelf.isInView(*card); };
+    const bool rests = showsLessMovement();
+    const auto showsSpeaker = [this, rests](const auto* card) {
+        const auto* speaker = card->speaker();
+        return speaker != nullptr && speaker->isOn && !rests && shelf.isInView(*card);
+    };
+    const auto isNeedleInView = [&](const auto* card) {
+        return (card->hasNeedle() && shelf.isInView(*card)) || showsSpeaker(card);
+    };
     context.engine.watchReverbs(std::any_of(cards.begin(), cards.end(), isNeedleInView));
     const bool isSounding = isMakingSound(context.engine, now); // Not when the sound device went away during a song.
     const auto workedOut = isSounding ? context.engine.takeReverbLoudness() : LoudnessOfPlaces{};
     needles.update(workedOut, now, context.heard.delaySeconds());
     ampNeedles.update(workedOut, now, context.heard.delaySeconds());
+    for (int place = 0; place < cards.size(); ++place) {
+        auto* card = cards[place];
+        if (card->speaker() != nullptr) {
+            const auto peak = isSounding && showsSpeaker(card)
+                ? std::optional{ampNeedles.peaks()[static_cast<size_t>(place)]}
+                : std::nullopt;
+            card->showSpeaker(peak, now);
+        }
+    }
     showNeedles(); // Each time, because an effect that has just come needs the rest of its own dial.
 
     // After a while without pictures, the fish go on from where they were.

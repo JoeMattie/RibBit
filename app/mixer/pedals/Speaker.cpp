@@ -4,6 +4,44 @@
 
 namespace iconsequence::mixer {
 
+namespace {
+const juce::Rectangle<int> speakerLcd{50, 20, 84, 46};
+
+void paintSpeaker(juce::Graphics& g, const Effect& effect, const SoundNow& sound)
+{
+    const auto& speaker = std::get<TinySpeaker>(effect);
+    const int height = speaker.isOn ? sound.speakerBars : 0;
+    // The original picture has open mouths and full bars. Cover only the unused parts of the glass.
+    if (height == 0) {
+        g.setColour(juce::Colour{0xff5e8f3a});
+        g.fillRect(66.0f, 34.75f, 12.5f, 5.0f);
+        g.fillRect(104.5f, 33.0f, 12.5f, 5.0f);
+        g.setColour(juce::Colour{0xffb0d51e});
+        g.fillRect(66.5f, 36.0f, 11.5f, 1.0f);
+        g.fillRect(105.0f, 34.25f, 11.5f, 1.0f);
+    }
+    if (height < 16) {
+        constexpr int lengths[]{7, 9, 12, 13, 11, 7, 11, 15, 15, 12, 7, 11, 13, 13, 10, 7, 9, 9, 9, 8};
+        g.setColour(juce::Colour{0xffb3db1d});
+        int left = 54;
+        float edge = 54.25f;
+        for (int length : lengths) {
+            const int visible = (length * height + 8) / 16;
+            edge += 3.75f;
+            const int right = juce::roundToInt(edge);
+            g.fillRect(left, 49, right - left, 16 - visible);
+            left = right;
+        }
+    }
+    const int fade = (100 - speaker.battery.value()) / 2 + (height > 0 ? sound.speakerSag : 0);
+    if (fade > 0) {
+        const auto shade = juce::Colour{0xff60664c}.withAlpha(static_cast<float>(fade) / 100);
+        g.setGradientFill(juce::ColourGradient{shade, 0, 56, shade.withAlpha(0.0f), 0, 66, false});
+        g.fillRoundedRectangle(speakerLcd.toFloat(), 1.5f);
+    }
+}
+} // namespace
+
 std::shared_ptr<const PedalDesign> tinySpeaker()
 {
     static std::weak_ptr<const PedalDesign> inUse;
@@ -31,7 +69,8 @@ std::shared_ptr<const PedalDesign> tinySpeaker()
         .footSwitch = {48.0f, 93.37f},
         .lamp = {80.0f, 92.52f},
         .saysWholeName = true,
-        .paintScreen = [](juce::Graphics&, const Effect&, const SoundNow&) {},
+        .screen = speakerLcd,
+        .paintScreen = paintSpeaker,
         .paintName = [name](juce::Graphics& g) { name.draw(g, {232.25f, 103.6f}); },
     };
     for (int x = 202; x <= 502; x += 60) {

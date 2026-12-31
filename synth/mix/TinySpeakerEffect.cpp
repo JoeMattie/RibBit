@@ -165,6 +165,10 @@ void TinySpeakerEffect::Row::letThrough(Stretch& stretch, std::span<const Knobs>
             auto& sample = stretch.sounds[frame][lane];
             const float amount = stretch.amounts[frame][lane];
             const float wet = process(channels[lane], amount > 0 ? sample : 0, knobs[frame], rates);
+            if (stretch.loudest != nullptr) {
+                auto& peak = (*stretch.loudest)[lane];
+                peak = std::max(peak, amount * std::abs(wet));
+            }
             sample += amount * (wet - sample);
         }
     }
@@ -175,9 +179,9 @@ bool TinySpeakerEffect::Row::isSilent(const Rates&) const
     return std::ranges::all_of(channels, [](const Channel& c) { return c.remaining == 0; });
 }
 
-void TinySpeakerEffect::letThrough(const TrackBlocks& tracks)
+void TinySpeakerEffect::letThrough(const TrackBlocks& tracks, float* loudest)
 {
-    way.letThrough(tracks, [this] { return next(); });
+    way.letThrough(tracks, [this] { return next(); }, loudest);
 }
 
 } // namespace iconsequence

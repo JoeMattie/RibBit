@@ -280,6 +280,7 @@ void EffectCard::changeKind()
     compare.standOn(hasCompare ? pedal : nullptr, hasCompare ? &*pedal->compare : nullptr);
     clearSlice();
     sound.lufs = lufsSilent;
+    speakerPeak = sound.speakerBars = sound.speakerSag = 0;
     sound.flanger = {};
     sound.chorus = {};
     glass.standOn(pedal);
@@ -376,6 +377,43 @@ void EffectCard::showBars(const FallingBars::Picture& bars)
 {
     if (std::exchange(sound.bars, bars) != bars && showsSpectrum() && pedal != nullptr)
         repaint(pedal->screen);
+}
+
+void EffectCard::showSpeaker(std::optional<float> peak, LiveEngine::Clock::time_point now)
+{
+    const auto* settings = speaker();
+    if (settings == nullptr || pedal == nullptr)
+        return;
+
+    if (!settings->isOn)
+        peak.reset();
+    if (!peak)
+        speakerPeak = 0;
+    const int incoming = peak && *peak > 0.001f
+        ? juce::jlimit(1, 16, juce::roundToInt(32 * std::sqrt(*peak)))
+        : 0;
+    if (incoming == 0 && speakerPeak == 0 && sound.speakerBars == 0)
+        return;
+
+    // Hold across rapid hits, then drop two rows per picture at 20 Hz.
+    const double age = std::chrono::duration<double>(now - lastSpeakerSound).count();
+    const int falling = age >= 0.75 ? 0 : speakerPeak - juce::roundToInt(std::max(0.0, age - 0.334) * 40);
+    if (incoming >= falling) {
+        speakerPeak = incoming;
+        lastSpeakerSound = now;
+    }
+    const int height = std::max(incoming, falling);
+    int sag = 0;
+    if (height > 0 && settings->battery.value() < 100) {
+        const double t = std::chrono::duration<double>(now.time_since_epoch()).count();
+        const double drain = 1 - settings->battery.value() / 100.0;
+        sag = juce::roundToInt(drain * drain * (6 + 4 * std::sin(4 * t) + 2 * std::sin(7 * t)));
+    }
+    if (sound.speakerBars == height && sound.speakerSag == sag)
+        return;
+    sound.speakerBars = height;
+    sound.speakerSag = sag;
+    repaint(pedal->screen);
 }
 
 void EffectCard::showNeedle(float decibels)
