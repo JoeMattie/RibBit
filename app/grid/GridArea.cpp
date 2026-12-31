@@ -202,9 +202,10 @@ void GridArea::mouseUp(const juce::MouseEvent& event)
         if (places.slotAt(event.position) == done.from) // And not outside the grid.
             rightClick(done);
         break;
+    case PressKind::eraseRow:
     case PressKind::paintNotes:
         if (done.to.step != done.from.step)
-            workspace.change(paintNotes(done));
+            workspace.change(editRow(done));
         break;
     case PressKind::copySlot:
         if (landingOfSlot(done) && workspace.change(copySlot(done)))
@@ -298,7 +299,7 @@ juce::MouseCursor GridArea::getMouseCursor()
         return juce::MouseCursor::UpDownResizeCursor;
     if (press && press->kind == PressKind::carriedStop)
         return juce::MouseCursor::DraggingHandCursor;
-    if (press && press->kind == PressKind::eraser)
+    if (press && (press->kind == PressKind::eraser || press->kind == PressKind::eraseRow))
         return juce::MouseCursor::LeftRightResizeCursor;
     if (press && (press->kind == PressKind::copySlot || press->kind == PressKind::paintNotes))
         return juce::MouseCursor::CopyingCursor;
@@ -348,10 +349,14 @@ GridArea::PressKind GridArea::kindOfPress(const std::optional<Click>& lastClick,
     const auto isSecondPress = isPlain && lastClick && lastClick->patterns.areStillIn(workspace.shownPatterns()) &&
                                lastClick->slot == slot && PressTime::of(event).isSecondAfter(lastClick->pressed) &&
                                lastClick->contents == contents;
-    const auto isNote = std::holds_alternative<Note>(contents) || std::holds_alternative<AutomationNote>(contents);
-    if (isSecondPress && isNote)
-        return PressKind::secondPress;
-    return isSecondPress && std::holds_alternative<Empty>(contents) ? PressKind::secondPressOnEmpty : PressKind::tap;
+    if (!isSecondPress)
+        return PressKind::tap;
+    if (std::holds_alternative<Empty>(contents))
+        return PressKind::secondPressOnEmpty;
+    const bool isNote = std::holds_alternative<Note>(contents) || std::holds_alternative<AutomationNote>(contents);
+    const bool canErase = event.source.isMouse() && workspace.side() == PatternSide::notes &&
+                          !lastClick->selectionBefore.contains(slot);
+    return isNote || canErase ? PressKind::secondPress : PressKind::tap;
 }
 
 void GridArea::dragTo(juce::Point<float> point, const juce::ModifierKeys& held)
@@ -370,11 +375,14 @@ void GridArea::dragTo(juce::Point<float> point, const juce::ModifierKeys& held)
         } else if (press->kind == PressKind::rightClickOnFilled)
             beginRightDrag(point, hasLeftSlot);
         else if (slot != press->from) {
-            if (press->kind == PressKind::secondPress && press->finger.isMouse() &&
-                press->selectionBeforeFirstClick == SlotRect::single(press->from) &&
-                press->firstDirection != FirstDirection::upOrDown && slot.track == press->from.track &&
-                std::holds_alternative<Note>(workspace.shownContents(press->from))) {
-                press->kind = PressKind::paintNotes;
+            const auto& before = press->selectionBeforeFirstClick;
+            const auto contents = workspace.shownContents(press->from);
+            const bool paints = before == SlotRect::single(press->from) && std::holds_alternative<Note>(contents);
+            const bool erases = before && !before->contains(press->from) && !std::holds_alternative<Empty>(contents);
+            if (press->kind == PressKind::secondPress && press->finger.isMouse() && !held.isShiftDown() &&
+                workspace.side() == PatternSide::notes && press->firstDirection != FirstDirection::upOrDown &&
+                slot.track == press->from.track && (paints || erases)) {
+                press->kind = paints ? PressKind::paintNotes : PressKind::eraseRow;
                 workspace.letGoOfNotes();
             } else {
                 beginDrag();
@@ -393,8 +401,10 @@ void GridArea::dragTo(juce::Point<float> point, const juce::ModifierKeys& held)
     refresh();
 }
 
-Command GridArea::paintNotes(const GridPress& drag) const
+Command GridArea::editRow(const GridPress& drag) const
 {
+    if (drag.kind == PressKind::eraseRow)
+        return clearing(SlotRect::spanning(drag.from, {drag.from.track, drag.to.step}));
     const auto note = workspace.shownSlots().at(drag.from);
     const int direction = drag.to.step > drag.from.step ? 1 : -1;
     std::vector<NewSlot> copies;
@@ -413,7 +423,9 @@ void GridArea::beginDrag()
     const auto contents = workspace.shownContents(press->from);
     const auto isFilled = !std::holds_alternative<Empty>(contents);
     const auto isMiddle = press->button == PressButton::middle;
-    press->actionWithoutKeys = press->kind == PressKind::secondPress ? DragAction::copy : workspace.dragAction();
+    const bool secondNote = press->kind == PressKind::secondPress &&
+                            (std::holds_alternative<Note>(contents) || std::holds_alternative<AutomationNote>(contents));
+    press->actionWithoutKeys = secondNote ? DragAction::copy : workspace.dragAction();
     const auto drawsBox = !isFilled || press->held.isShiftDown() || press->drawsBoxToTheLeft();
     if (drawsBox)
         press->kind = PressKind::selectionBox;
@@ -759,8 +771,9 @@ void GridArea::showAfter(grid::GridPicture& picture, const Command& command)
 
 void GridArea::showWhatTheReleaseWillDo(grid::GridPicture& picture)
 {
-    if (press->kind == PressKind::paintNotes) {
-        showAfter(picture, paintNotes(*press));
+    if (press->kind == PressKind::paintNotes || press->kind == PressKind::eraseRow) {
+        if (press->to.step != press->from.step)
+            showAfter(picture, editRow(*press));
         return;
     }
     if (press->kind == PressKind::copySlot) {
