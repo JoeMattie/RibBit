@@ -160,7 +160,7 @@ void KeyboardArea::showLetters()
     const auto letterFor = [&all](int octaves) {
         return std::ranges::find(all, octaves, &ComputerKey::octaves)->label;
     };
-    computerKeys.change(Icon::computerKeys, "Computer", "Computer keys",
+    computerKeys.change(Icon::computerKeys, "Computer Keys", "Computer keys",
                         "Letters on the computer's keyboard play the notes marked on the keys. " + letterFor(-1) +
                             " and " + letterFor(1) + " change the octave, also while this is off");
     piano.showLetters(toggles.computerKeysPlayNotes() ? all : std::vector<ComputerKey>{});
@@ -379,8 +379,10 @@ void KeyboardArea::resized()
     area.removeFromTop(gap);
     piano.setBounds(area);
 
-    write.setBounds(top.removeFromRight(buttonWidth + gap).withTrimmedLeft(gap));
-    computerKeys.setBounds(top.removeFromRight(buttonWidth + gap).withTrimmedLeft(gap));
+    if (write.getParentComponent() == this) {
+        write.setBounds(top.removeFromRight(buttonWidth + gap).withTrimmedLeft(gap));
+        computerKeys.setBounds(top.removeFromRight(buttonWidth + gap).withTrimmedLeft(gap));
+    }
     octaveDown.setBounds(top.removeFromLeft(buttonWidth));
     octaveUp.setBounds(top.removeFromRight(buttonWidth));
     if (scale.isVisible()) {

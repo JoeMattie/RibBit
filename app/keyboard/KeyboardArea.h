@@ -31,6 +31,11 @@ public:
         AppContext&, std::function<char32_t(char place)> letterAt = [](char place) { return systemLetterAt(place); });
     ~KeyboardArea() override;
 
+    struct EntryButtons {
+        ToolButton &write, &computerKeys;
+    };
+    EntryButtons entryButtons() { return {write, computerKeys}; }
+
     /// For tests, which have no real keys.
     WindowKeys& windowKeys() { return keys; }
 
@@ -92,8 +97,8 @@ private:
     ToolButton octaveUp{Icon::stepForward, "Octave", "Octave up", "Shows higher keys"};
     ChoiceButton root;
     ChoiceButton scale;
-    ToolButton computerKeys{Icon::computerKeys, "Computer", "Computer keys"};
-    ToolButton write{Icon::write, "Write", "Write notes", "The keys put notes at the cursor. Off: they only play"};
+    ToolButton computerKeys{Icon::computerKeys, "Computer Keys", "Computer keys"};
+    ToolButton write{Icon::write, "WRITE", "Write notes", "The keys put notes at the cursor. Off: they only play"};
 
     WindowKeys keys{*this};
     /// Looks while a MIDI keyboard is connected, also one that RibBit cannot use, at least every 1/30 s. Menus and
