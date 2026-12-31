@@ -2401,6 +2401,12 @@ void Workspace::copyPatternNotes(int row)
     tellModeChanged();
 }
 
+void Workspace::togglePasteWrap()
+{
+    wrapPaste = !wrapPaste;
+    tellModeChanged();
+}
+
 void Workspace::paste()
 {
     auto& clip = clipboards.at(static_cast<std::size_t>(sideInView));
@@ -2415,12 +2421,15 @@ void Workspace::paste()
         notes.slots.resize(static_cast<std::size_t>(notes.tracks * notes.steps));
     }
     const bool replace = clip->wholePattern && inPattern(topLeft) == SlotPosition{};
-    if (!change(pasteBlock(shownPlace(), topLeft, block, {.gaps = replace ? Gaps::erase : pasteGaps()})))
+    const PasteOptions options{.gaps = replace ? Gaps::erase : pasteGaps(),
+                               .wrapSteps = sideInView == PatternSide::notes && wrapPaste};
+    if (!change(pasteBlock(shownPlace(), topLeft, block, options)))
         return;
     clip->from.reset();
     const SlotPosition next = stepCursor(topLeft, stepsOf(clip->block));
     carryCursorTo(next, SlotRect::single(next)); // What was copied on the other side still goes where it was taken.
-    if (const auto silent = silentAfterPaste(editor.song(), shownColumn(), topLeft, block); silent.isNotEmpty())
+    if (const auto silent = silentAfterPaste(editor.song(), shownColumn(), topLeft, block, options);
+        silent.isNotEmpty())
         say(silent);
 }
 

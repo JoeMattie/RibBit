@@ -488,6 +488,8 @@ public:
     void cut();
     void copy();
     void copyPatternNotes(int row);
+    bool wrapsPaste() const { return wrapPaste; }
+    void togglePasteWrap();
     /// What was copied on one side cannot be pasted on the other. Each keeps its own.
     bool canPaste() const { return copied().has_value(); }
     /// At the cursor, which then moves right by the width of the block. When the other song has come into view since
@@ -878,6 +880,7 @@ private:
     std::optional<Carried> carried;
     CopyStep stepNow = CopyStep::none; // See copyStep().
     bool isHistoryShown = false; // See isInHistory().
+    bool wrapPaste = false;
     std::array<std::optional<Copied>, 2> clipboards; // One for each side.
     DragAction chosenDragAction = DragAction::move;
     bool writing = true;

@@ -8,14 +8,14 @@ namespace {
 /// The numbers that the pasted notes play in this song, as far as it has no sound for them. A note that fell off the
 /// edge does not count, and neither does one that was there before.
 std::set<InstrumentNumber> numbersWithoutSound(const Song& song, const Column& column, SlotPosition topLeft,
-                                               const SlotBlock& pasted)
+                                               const SlotBlock& pasted, PasteOptions options)
 {
     std::set<InstrumentNumber> numbers;
     auto next = pasted.slots.begin();
     for (int track = topLeft.track; track < topLeft.track + pasted.tracks; ++track) {
         for (int step = topLeft.step; step < topLeft.step + pasted.steps; ++step) {
             const bool isNote = std::holds_alternative<Note>(*next++);
-            const SlotPosition position{track, step};
+            const SlotPosition position{track, options.targetStep(step)};
             if (!isNote || !isInGrid(position))
                 continue;
             if (const auto* note = std::get_if<Note>(&slotAt(song, column, position)))
@@ -42,12 +42,13 @@ juce::String listOf(const std::set<InstrumentNumber>& numbers)
 }
 } // namespace
 
-juce::String silentAfterPaste(const Song& song, const Column& column, SlotPosition topLeft, const SideBlock& pasted)
+juce::String silentAfterPaste(const Song& song, const Column& column, SlotPosition topLeft, const SideBlock& pasted,
+                              PasteOptions options)
 {
     const auto* notes = std::get_if<SlotBlock>(&pasted);
     if (!notes)
         return {};
-    const auto numbers = numbersWithoutSound(song, column, topLeft, *notes);
+    const auto numbers = numbersWithoutSound(song, column, topLeft, *notes, options);
     if (numbers.empty())
         return {};
     if (numbers.size() == 1)

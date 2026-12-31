@@ -108,14 +108,14 @@ bool isWhole(const SlotBlock& block)
 }
 
 /// Slots that would land outside the grid are left out.
-void lay(SlotGrid& grid, SlotPosition topLeft, const SlotBlock& block, Gaps gaps)
+void lay(SlotGrid& grid, SlotPosition topLeft, const SlotBlock& block, PasteOptions options)
 {
     auto next = block.slots.begin();
     for (int track = 0; track < block.tracks; ++track) {
         for (int step = 0; step < block.steps; ++step) {
             const Slot& slot = *next++;
-            const SlotPosition target{topLeft.track + track, topLeft.step + step};
-            const bool leaveAlone = gaps == Gaps::keep && std::holds_alternative<Empty>(slot);
+            const SlotPosition target{topLeft.track + track, options.targetStep(topLeft.step + step)};
+            const bool leaveAlone = options.gaps == Gaps::keep && std::holds_alternative<Empty>(slot);
             if (isInGrid(target) && !leaveAlone)
                 grid.at(target) = slot;
         }
@@ -141,7 +141,7 @@ Command dragSlots(std::string label, int place, const SlotRect& rect, SlotDistan
                 // A step of its own: when a pattern stands in two rows, a note can land on the slot it came from.
                 return changeGrid(song, place, [&](const Song&, SlotGrid& grid) -> Status {
                     const SlotDistance allowed = limitToGrid(rect, distance);
-                    lay(grid, {rect.track + allowed.tracks, rect.step + allowed.steps}, block, Gaps::keep);
+                    lay(grid, {rect.track + allowed.tracks, rect.step + allowed.steps}, block, {.gaps = Gaps::keep});
                     return Done{};
                 });
             }};
@@ -214,7 +214,7 @@ Command pasteSlots(int place, SlotPosition topLeft, SlotBlock block, PasteOption
                 return outsideGrid();
             if (!isWhole(block))
                 return refused("There is nothing to paste. Copy some slots first.");
-            lay(grid, topLeft, block, options.gaps);
+            lay(grid, topLeft, block, options);
             return Done{};
         });
 }

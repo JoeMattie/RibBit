@@ -22,10 +22,10 @@ public:
 
     void setPatternTarget(bool);
     struct EditButtons {
-        ToolButton &cut, &copy, &paste, &selectAll;
+        ToolButton &cut, &copy, &paste, &wrap;
         KeysField& keys;
     };
-    EditButtons editButtons() { return {cut, copy, paste, selectAll, keysField}; }
+    EditButtons editButtons() { return {cut, copy, paste, wrap, keysField}; }
 
     struct FooterButtons {
         ToolButton &select, &rotateLeft, &rotateRight, &metronome, &halfSpeed, &reverse;
@@ -72,6 +72,7 @@ private:
     ToolButton cut{Icon::cut, "Cut", "Cut"};
     ToolButton copy{Icon::copy, "Copy", "Copy"};
     ToolButton paste{Icon::paste, "Paste", "Paste", "Puts the copied notes at the cursor"};
+    ToolButton wrap{Icon::loop, "Wrap", "Wrap", "Paste continues at the start of each track after step 32"};
     ToolButton selectTrack{Icon::selectTrack, "Track", "Select track"};
     ToolButton selectAll{Icon::selectAll, "All", "Select all"};
     ToolButton dragAction{Icon::dragMoves, "", ""}; // refresh() names it.
