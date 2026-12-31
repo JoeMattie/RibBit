@@ -153,14 +153,8 @@ public:
                  {patterns.pasteRepeats, clipboard.wrap, 47}}},
           noteEdits(notes)
     {
-        target.setTitle("Edit target");
-        target.setFont(look::font::label());
-        target.setJustificationType(juce::Justification::centred);
-        addAndMakeVisible(target);
-        target.setBounds(0, 0, 60, 20);
-        addAndMakeVisible(clipboard.keys);
-        clipboard.keys.setBounds(0, 20, 59, 24);
-        int x = 59;
+        setTitle("Edit target");
+        int x = 0;
         for (auto& slot : slots) {
             look::setSmallWords(slot.pattern);
             addChildComponent(slot.pattern);
@@ -174,8 +168,7 @@ public:
 
     void showTarget(bool patterns, PatternSide side)
     {
-        target.setText(patterns ? "Patterns" : side == PatternSide::notes ? "Notes" : "Automation",
-                       juce::dontSendNotification);
+        setDescription(patterns ? "Patterns" : side == PatternSide::notes ? "Notes" : "Automation");
         for (auto& slot : slots)
             slot.pattern.setVisible(patterns);
         for (auto* button : {&noteEdits.clone, &noteEdits.cloneToTheRight, &noteEdits.clear})
@@ -190,7 +183,6 @@ private:
     };
     std::array<Slot, 7> slots;
     LeftShelf::EditButtons noteEdits;
-    juce::Label target;
 };
 
 class ViewButtons final : public juce::Component {

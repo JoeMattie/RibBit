@@ -85,14 +85,14 @@ TEST_CASE("the persistent footer keeps edits, selection, playback and stacked nu
         const auto button = [&rig](const char* title) { return rig.placeOfButton(title); };
         const auto number = [&rig](const char* name) { return rig.placeOfNumber(name); };
         const auto row = button("Clear");
-        for (const char* name : {"Cut", "Clone notes", "Copy", "Paste", "Select track", "Select all", "Rotate",
+        for (const char* name : {"Cut", "Clone notes", "Copy", "Paste", "Select all", "Rotate",
                                  "Glide", "Metronome", "Half speed", "Reverse", "Options"}) {
             CAPTURE(name);
             CHECK(button(name).getCentreY() == doctest::Approx(row.getCentreY()));
         }
         CHECK(isInOrder({button("Cut"), button("Clone notes"), button("Clone notes to the right"), row,
-                         button("Copy"), button("Paste"), button("Wrap"), button("Select all"), button("Select track"),
-                         button("Rotate"), number("Velocity"), button("Metronome"),
+                         button("Copy"), button("Paste"), button("Wrap"), button("Select all"),
+                         button("Select between two slots"), button("Rotate"), number("Velocity"), button("Metronome"),
                          button("Half speed"), button("Reverse"), button("Options"), number("Tempo")}));
         CHECK(isSameColumn(number("Tempo"), number("Shuffle %")));
         CHECK(number("Shuffle %").getBottom() <= button("Stop note").getY());
@@ -174,7 +174,7 @@ TEST_CASE("what is grey only because the mixer covers the notes says that it has
         CHECK((saysIt(*button) || !isGreyForMixer));
         CHECK_FALSE((saysIt(*button) && button->isEnabled()));
     }
-    for (const char* title : {"Glide", "Select track", "Select all", "Cut", "Copy", "Paste", "Clear",
+    for (const char* title : {"Glide", "Select all", "Cut", "Copy", "Paste", "Clear",
                               "Clone notes", "Clone notes to the right", "Step back", "Step forward"}) {
         CAPTURE(juce::String{title});
         CHECK(waiting.contains(title));
@@ -439,8 +439,8 @@ TEST_CASE("shared edits keep their slots when the target changes between grids")
         REQUIRE(viewport != nullptr);
         CHECK(viewport->getWidth() >= 16 * look::size::slotWidth + 8);
         CHECK(viewport->getWidth() <= 16 * look::size::slotWidth + 12);
-        const auto& target = find<juce::Label>(rig.page, "Edit target");
-        CHECK(target.getText() == "Notes");
+        const auto& target = find<juce::Component>(rig.page, "Edit target");
+        CHECK(target.getDescription() == "Notes");
         rig.clickButton("Copy");
         const auto row = rig.placeOfButton("Automation");
         const auto checkRow = [&](const char* name) {
@@ -457,7 +457,7 @@ TEST_CASE("shared edits keep their slots when the target changes between grids")
         for (const auto* name : {"New", "Clone", "Repeat", "Delete", "Copy group", "Paste group as clones",
                                  "Paste group as repeats"})
             checkRow(name);
-        CHECK(target.getText() == "Patterns");
+        CHECK(target.getDescription() == "Patterns");
         CHECK_FALSE(find<juce::Slider>(rig.page, "Velocity").isShowing());
         CHECK_FALSE(find(rig.page, "Clone notes").isShowing());
         CHECK(rig.workspace.selection() == before);
@@ -471,13 +471,13 @@ TEST_CASE("shared edits keep their slots when the target changes between grids")
         rig.clickButton("New");
         CHECK(rig.workspace.shownColumn().at(2).has_value());
         rig.clickSlot({2, 3});
-        CHECK(target.getText() == "Notes");
+        CHECK(target.getDescription() == "Notes");
         CHECK_FALSE(find(rig.page, "New").isShowing());
         CHECK_FALSE(find(rig.page, "Copy").isShowing());
         checkRow("Paste");
         rig.clickButton("Automation");
         checkRow("Clone notes");
-        CHECK(target.getText() == "Automation");
+        CHECK(target.getDescription() == "Automation");
         CHECK(find(rig.page, "Arm automation note").isShowing());
     }
 }
@@ -490,7 +490,7 @@ TEST_CASE("Tab reaches pattern edits and Return adds a column without touching t
     for (int i = 0; i < 300 && !add.hasKeyboardFocus(false); ++i)
         rig.type(juce::KeyPress::tabKey);
     REQUIRE(add.hasKeyboardFocus(false));
-    CHECK(find<juce::Label>(rig.page, "Edit target").getText() == "Patterns");
+    CHECK(find<juce::Component>(rig.page, "Edit target").getDescription() == "Patterns");
     const auto columns = rig.app.editor.song().order.size();
     rig.type(juce::KeyPress::returnKey);
     CHECK(rig.app.editor.song().order.size() == columns + 1);
@@ -603,13 +603,41 @@ TEST_CASE("requesting a large display opens Mixer and returning to Mixer restore
     CHECK_FALSE(find(rig.page, "FX Shelf").getToggleState());
 }
 
+TEST_CASE("a row label takes the target from Patterns and selects the track without a Track button")
+{
+    for (const auto size : sizes) {
+        CAPTURE(size.x);
+        RowsPage rig;
+        rig.setPageSize(size);
+        auto& cut = find(rig.page, "Cut");
+        CHECK(cut.getX() == 0);
+        for (const auto* button : rig.all<juce::Button>())
+            CHECK(button->getTitle() != "Select track");
+        for (const auto* label : rig.all<juce::Label>())
+            CHECK(label->getTitle() != "Edit target");
+
+        rig.clickAt(find<juce::Component>(rig.page, "Song"), {42.0f, 22.0f});
+        REQUIRE(find(rig.page, "New").isShowing());
+        REQUIRE_FALSE(find(rig.page, "Select all").isShowing());
+        rig.clickAt(rig.grid, rig.grid.slotPlaces().trackLabel(4).getCentre());
+        CHECK(rig.workspace.selection() == SlotRect::wholeTrack(4));
+        CHECK(cut.isShowing());
+        CHECK_FALSE(find(rig.page, "New").isShowing());
+        rig.clickButton("Select all");
+        CHECK(rig.workspace.selection() == SlotRect::wholeGrid());
+        rig.clickButton("Dragging moves notes and patterns");
+        CHECK(rig.workspace.dragAction() == DragAction::copy);
+        CHECK(rig.app.editor.song() == rig.song);
+    }
+}
+
 TEST_CASE("a click on an empty or filled cell keeps the edit bar on the clicked grid")
 {
     for (const auto size : sizes) {
         RowsPage rig;
         rig.setPageSize(size);
         auto& strip = find<juce::Component>(rig.page, "Song");
-        const auto& target = find<juce::Label>(rig.page, "Edit target");
+        const auto& target = find<juce::Component>(rig.page, "Edit target");
         rig.clickAt(strip, {42.0f, 68.0f});
         rig.clickButton("Delete");
         REQUIRE_FALSE(rig.workspace.shownColumn().at(2));
@@ -617,24 +645,24 @@ TEST_CASE("a click on an empty or filled cell keeps the edit bar on the clicked 
         const auto before = rig.app.editor.snapshot();
 
         rig.clickAt(strip, {42.0f, 68.0f});
-        CHECK(target.getText() == "Patterns");
+        CHECK(target.getDescription() == "Patterns");
         CHECK(rig.workspace.selectedSlot() == OrderSlot{0, 2});
         CHECK(rig.workspace.cursor() == SlotPosition{9, 3});
         CHECK(rig.app.editor.snapshot() == before);
 
         rig.clickSlot({8, 7});
-        CHECK(target.getText() == "Notes");
+        CHECK(target.getDescription() == "Notes");
         CHECK(rig.workspace.selection() == SlotRect::single({8, 7}));
         CHECK(rig.app.editor.snapshot() == before);
 
         rig.clickAt(strip, {42.0f, 22.0f});
-        CHECK(target.getText() == "Patterns");
+        CHECK(target.getDescription() == "Patterns");
         CHECK(rig.workspace.selectedSlot() == OrderSlot{0, 0});
         CHECK(rig.workspace.cursor() == SlotPosition{0, 7});
         CHECK(rig.app.editor.snapshot() == before);
 
         rig.clickSlot({4, 9});
-        CHECK(target.getText() == "Notes");
+        CHECK(target.getDescription() == "Notes");
         CHECK(rig.workspace.selection() == SlotRect::single({4, 9}));
         CHECK(rig.noteAt(4, 9) != nullptr);
         CHECK(rig.app.editor.snapshot() == before);
@@ -798,7 +826,7 @@ TEST_CASE("Group beside Play still selects the columns that Loop repeats")
     RowsPage rig;
     rig.openTwoColumns();
     rig.clickButton("Group");
-    CHECK(find<juce::Label>(rig.page, "Edit target").getText() == "Patterns");
+    CHECK(find<juce::Component>(rig.page, "Edit target").getDescription() == "Patterns");
     auto& strip = find<juce::Component>(rig.page, "Song");
     rig.clickAt(strip, {42, 6});
     rig.clickAt(strip, {81, 6});
@@ -822,11 +850,11 @@ TEST_CASE("Rotate borrows the horizontal pad until tapped again")
         rig.workspace.select(box);
         rig.workspace.setDragAction(DragAction::copy);
         const auto before = rig.app.editor.song();
-        const auto& target = find<juce::Label>(rig.page, "Edit target");
+        const auto& target = find<juce::Component>(rig.page, "Edit target");
         if (patterns)
             rig.clickAt(find<juce::Component>(rig.page, "Song"), {42, 22});
         const juce::String grid = patterns ? "Patterns" : "Notes";
-        REQUIRE(target.getText() == grid);
+        REQUIRE(target.getDescription() == grid);
         rig.clickButton("Rotate");
         REQUIRE(rotate.getToggleState());
         CHECK(rig.app.editor.song() == before);
@@ -835,14 +863,14 @@ TEST_CASE("Rotate borrows the horizontal pad until tapped again")
             CHECK(rig.noteAt(2, step));
             CHECK(rig.workspace.selection() == box);
             CHECK(rig.workspace.dragAction() == DragAction::copy);
-            CHECK(target.getText() == grid);
+            CHECK(target.getDescription() == grid);
         }
         const auto afterRotation = rig.app.editor.snapshot();
         rig.clickButton("Rotate");
         CHECK_FALSE(rotate.getToggleState());
         CHECK(rig.app.editor.snapshot() == afterRotation);
         CHECK(rig.workspace.dragAction() == DragAction::copy);
-        CHECK(target.getText() == grid);
+        CHECK(target.getDescription() == grid);
         CHECK(rig.workspace.selection() == box);
         rig.clickButton("Step forward");
         if (patterns)

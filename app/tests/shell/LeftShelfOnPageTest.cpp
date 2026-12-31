@@ -26,11 +26,23 @@ void checkHighlight(juce::Component& part, juce::Rectangle<int> label)
 TEST_CASE("on the page, Select takes everything between the cursor and a clicked slot")
 {
     PageWithButtons rig;
-    rig.clickButton(selectTitle);
-    CHECK(rig.workspace.isSelecting());
-    rig.clickSlot({4, 9});
-    CHECK(rig.workspace.selection() == SlotRect::single(start));
-    rig.clickButton(selectTitle);
+    SUBCASE("mouse")
+    {
+        rig.clickButton(selectTitle);
+        CHECK(rig.workspace.isSelecting());
+        rig.clickSlot({4, 9});
+        CHECK(rig.workspace.selection() == SlotRect::single(start));
+        rig.clickButton(selectTitle);
+    }
+    SUBCASE("touch")
+    {
+        rig.touchButton(selectTitle);
+        CHECK(rig.workspace.isSelecting());
+        rig.window.clickAt(rig.grid, rig.centreOf({4, 9}), rig.time += 1000, PageWithButtons::pen);
+        deliverMessages();
+        CHECK(rig.workspace.selection() == SlotRect::single(start));
+        rig.touchButton(selectTitle);
+    }
     CHECK(rig.workspace.selection() == SlotRect::spanning(start, {4, 9}));
     CHECK_FALSE(rig.workspace.isHalfDone());
     CHECK(rig.app.editor.song() == rig.song);
@@ -49,14 +61,18 @@ TEST_CASE("on the page, the two Step buttons move the second corner of Select")
 TEST_CASE("Select can be used with the keyboard alone, also while its button has the focus")
 {
     PageWithButtons rig;
-    rig.pressWithReturn(selectTitle);
+    find(rig.page, "Select all").grabKeyboardFocus();
+    rig.type(juce::KeyPress::tabKey);
+    REQUIRE(find(rig.page, selectTitle).hasKeyboardFocus(false));
+    rig.type(juce::KeyPress::returnKey);
     REQUIRE(rig.workspace.isSelecting());
     for (const int key : {juce::KeyPress::rightKey, juce::KeyPress::rightKey, juce::KeyPress::downKey})
         rig.type(key);
 
     SUBCASE("a second press selects")
     {
-        rig.pressWithReturn(selectTitle);
+        REQUIRE(find(rig.page, selectTitle).hasKeyboardFocus(false));
+        rig.type(juce::KeyPress::returnKey);
         CHECK(rig.workspace.selection() == SlotRect::spanning(start, {2, 6}));
     }
     SUBCASE("Escape puts back what was selected")
@@ -137,7 +153,7 @@ TEST_CASE("while the mixer covers the notes, grid edit buttons and shortcuts sta
     rig.workspace.copy();
     rig.deliverChanges();
     const auto noteButtons = {"Clear", "Clone notes", "Clone notes to the right", "Step back", "Step forward",
-                              "Cut",   "Copy",        "Paste",                    "Select track", "Select all",
+                              "Cut",   "Copy",        "Paste",                    "Select all",
                               "Glide"};
     const auto checkThatTheyAreOn = [&](bool areOn) {
         for (const char* title : noteButtons) {
@@ -551,9 +567,9 @@ TEST_CASE("the piano bank steps the selected pattern number or the note pitch wi
     const auto press = [&rig](juce::Button& button) {
         rig.clickAt(button, button.getLocalBounds().toFloat().getCentre());
     };
-    const auto& target = find<juce::Label>(rig.page, "Edit target");
+    const auto& target = find<juce::Component>(rig.page, "Edit target");
     rig.clickAt(find<juce::Component>(rig.page, "Song"), {42.0f, 22.0f});
-    REQUIRE(target.getText() == "Patterns");
+    REQUIRE(target.getDescription() == "Patterns");
     REQUIRE(rig.workspace.selectedSlot() == OrderSlot{0, 0});
     auto next = rig.song;
     next.order.front().at(0) = patternWithNumber(1);
@@ -561,7 +577,7 @@ TEST_CASE("the piano bank steps the selected pattern number or the note pitch wi
     CHECK(up.getTooltip().contains("pattern number"));
     press(up);
     REQUIRE(rig.app.editor.song() == next);
-    CHECK(target.getText() == "Patterns");
+    CHECK(target.getDescription() == "Patterns");
     press(down);
     CHECK(rig.app.editor.song() == rig.song);
     rig.clickButton("Undo");
@@ -575,7 +591,7 @@ TEST_CASE("the piano bank steps the selected pattern number or the note pitch wi
     CHECK(rig.app.editor.song() == rig.song);
 
     rig.clickSlot(start);
-    REQUIRE(target.getText() == "Notes");
+    REQUIRE(target.getDescription() == "Notes");
     CHECK(up.getTooltip().contains("semitone"));
     press(up);
     CHECK(rig.at(start.track, start.step) == Slot{noteWith(61)});

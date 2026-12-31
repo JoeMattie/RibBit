@@ -29,7 +29,6 @@ enum class Icon {
     copy,
     paste,
     rotate,
-    selectTrack,
     selectAll,
     dragMoves,
     dragCopies,

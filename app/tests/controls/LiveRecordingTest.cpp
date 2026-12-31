@@ -1429,13 +1429,13 @@ TEST_CASE("tools for selected slots are grey while recording, so that they do no
                                   "Transpose up a semitone", "Step forward", "Pattern break", "Stop note"})
             if (find(shelf, title).isEnabled())
                 titles.add(title);
-        for (const char* title : {"Glide", "Cut", "Copy", "Select track", "Select all"})
+        for (const char* title : {"Glide", "Cut", "Copy", "Select all"})
             if (find(controls, title).isEnabled())
                 titles.add(title);
         return titles;
     };
     const auto all = enabled();
-    CHECK(all.size() == 13);
+    CHECK(all.size() == 12);
     CHECK(workspace.isNoteSelected());
 
     rig.play();

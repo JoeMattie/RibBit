@@ -2,7 +2,6 @@
 
 #include "../mixer/MixerButton.h"
 #include "ArmButton.h"
-#include "KeysField.h"
 #include "NumberControl.h"
 #include "ToolButton.h"
 #include "Workspace.h"
@@ -23,9 +22,8 @@ public:
     void setPatternTarget(bool);
     struct EditButtons {
         ToolButton &cut, &copy, &paste, &wrap;
-        KeysField& keys;
     };
-    EditButtons editButtons() { return {cut, copy, paste, wrap, keysField}; }
+    EditButtons editButtons() { return {cut, copy, paste, wrap}; }
 
     struct FooterButtons {
         ToolButton &select, &rotate, &metronome, &halfSpeed, &reverse;
@@ -74,14 +72,11 @@ private:
     ToolButton copy{Icon::copy, "Copy", "Copy"};
     ToolButton paste{Icon::paste, "Paste", "Paste", "Puts the copied notes at the cursor"};
     ToolButton wrap{Icon::loop, "Wrap", "Wrap", "Paste continues at the start of each track after step 32"};
-    ToolButton selectTrack{Icon::selectTrack, "Track", "Select track"};
     ToolButton selectAll{Icon::selectAll, "All", "Select all"};
     ToolButton dragAction{Icon::dragMoves, "", ""}; // refresh() names it.
     ToolButton options{Icon::options, "Options", "Options",
                        "Shows the switches for editing and for the playhead, Settings and About"};
     MixerButton mixer;
-
-    KeysField keysField;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(ControlsArea)
 };
