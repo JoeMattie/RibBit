@@ -62,6 +62,7 @@ void openMixerAndShelf(juce::Component& page)
 {
     buttonWithText(page, "Mixer").onClick();
     test::click(page, "FX Shelf");
+    test::click(page, "SENDS");
 }
 
 // The only one of its kind on the page.

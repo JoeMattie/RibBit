@@ -676,12 +676,15 @@ TEST_CASE("the view buttons outline the selected view and its pair")
     rig.keepInEverySize("views-shelf");
     click(page, "Mixer");
     rig.keepInEverySize("views-mixer");
+    click(page, "Automation");
+    rig.keepInEverySize("views-notes-mixer");
+    click(page, "Automation");
     click(page, "Instrument Edit");
     REQUIRE(find(page, "Mixer").getToggleState());
     rig.keepInEverySize("views-mixer-edit");
     click(page, "FX Shelf");
     click(page, "Automation");
-    click(page, "Automation");
+    click(page, "Mixer");
     rig.keepInEverySize("views-notes-shelf");
 }
 

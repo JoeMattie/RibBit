@@ -94,7 +94,7 @@ void TrackStrip::showOnlySendTo(std::optional<int> place)
 {
     onlyPlace = place;
     for (int index = 0; index < sends.size(); ++index) {
-        sends[index]->setVisible(!onlyPlace || index == *onlyPlace);
+        sends[index]->setVisible(!isCompact && (!onlyPlace || index == *onlyPlace));
         if (!sends[index]->isVisible())
             sends[index]->endDrag();
     }

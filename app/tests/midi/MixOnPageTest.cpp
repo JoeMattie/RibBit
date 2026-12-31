@@ -1,6 +1,5 @@
 // One hand plays with Write and Auto step on, on the keys of the screen, on the computer's keyboard and on a MIDI
-// keyboard. The other one changes the tempo, the shuffle and Velocity, in every way that the page has. The mixer is
-// closed, because it covers the notes and keys only sound while it is open.
+// keyboard. The other one changes the tempo, the shuffle and Velocity, in every way that the page has.
 
 #include "../TimeGoesBy.h"
 #include "PlayedPage.h"
@@ -449,7 +448,7 @@ TEST_CASE("Velocity stays when Undo or Redo takes the note at the cursor away, a
             }
 }
 
-TEST_CASE("when the mixer opens, a held chord stays as it is, and what is played then only sounds")
+TEST_CASE("opening Mixer keeps the held chord and Write puts the next key on the next step")
 {
     for (const auto keys : {Keys::onScreen, Keys::ofComputer, Keys::midi}) {
         CAPTURE(static_cast<int>(keys));
@@ -460,9 +459,8 @@ TEST_CASE("when the mixer opens, a held chord stays as it is, and what is played
         rig.down(e);
         rig.after(300);
         REQUIRE(rig.notesOn(0) == std::vector{c, e});
-        const auto withChord = rig.app.editor.song();
-
         rig.open("Mixer");
+        CHECK(rig.app.workspace.isWriting());
         rig.up(c);
         rig.up(e);
         rig.after(300);
@@ -473,7 +471,8 @@ TEST_CASE("when the mixer opens, a held chord stays as it is, and what is played
         rig.up(g);
         rig.after(200);
         CHECK_FALSE(rig.isAnyKeyDown());
-        CHECK(rig.app.editor.song() == withChord);
+        CHECK(rig.notesOn(0) == std::vector{c, e});
+        CHECK(rig.notesOn(1) == std::vector{g});
         rig.undoAll();
         CHECK(rig.app.editor.song() == before);
     }

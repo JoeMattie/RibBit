@@ -302,6 +302,8 @@ void VolumeControl::resized()
 
 void VolumeControl::placeFader(int spaceUnderLabel, bool hasSwitches)
 {
+    if (isCompact)
+        spaceUnderLabel = labelHeight;
     if (spaceUnderLabel > 0) {
         plateTopInStrip = static_cast<float>(spaceUnderLabel + 4);
         // The strip ends 2u above the board's bottom rim so the hand-painted bottom bezel spans to the board edge.
@@ -353,7 +355,7 @@ void VolumeControl::placeFader(int spaceUnderLabel, bool hasSwitches)
 
 juce::Rectangle<int> VolumeControl::labelRow() const
 {
-    return getLocalBounds().withY(labelTop).withHeight(labelHeight);
+    return getLocalBounds().withY(isCompact ? 0 : labelTop).withHeight(labelHeight);
 }
 
 void VolumeControl::placeLabel(int top)

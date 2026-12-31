@@ -130,8 +130,7 @@ TEST_CASE("no two controls overlap, and all of them stay in their places when th
             for (const bool isOpen : {true, false}) {
                 rig.clickButton("Mixer");
                 REQUIRE(rig.isPanelOpen() == isOpen);
-                if (!isOpen && side == PatternSide::automation)
-                    rig.workspace.showSide(side); // Mixer toggles off to notes.
+                CHECK(rig.workspace.side() == side);
                 CHECK(rig.visibleParts() == parts);
                 CHECK(rig.places() == before);
             }
@@ -166,6 +165,7 @@ TEST_CASE("what is grey only because the mixer covers the notes says that it has
     const auto ofVelocity = velocity.getTooltip(), ofNumber = number.getTooltip();
 
     rig.clickButton("Mixer");
+    rig.clickButton("SENDS");
     REQUIRE(rig.isPanelOpen());
     juce::StringArray waiting;
     for (auto* button : buttons) {
@@ -205,6 +205,7 @@ TEST_CASE("while the mixer covers the notes, an armed note stays armed, Arm work
     REQUIRE(rig.workspace.isArmed());
 
     rig.clickButton("Mixer");
+    rig.clickButton("SENDS");
     REQUIRE(rig.isPanelOpen());
     CHECK(rig.workspace.isArmed());
     CHECK(button("Automation").isEnabled());
@@ -217,7 +218,8 @@ TEST_CASE("while the mixer covers the notes, an armed note stays armed, Arm work
     CHECK(rig.workspace.isArmed());
 
     rig.clickButton("Automation");
-    REQUIRE_FALSE(rig.isPanelOpen());
+    REQUIRE(button("Mixer").getToggleState());
+    CHECK_FALSE(rig.workspace.isGridCovered());
     CHECK(rig.workspace.isArmed());
     CHECK(button("Automation").isEnabled());
 }
@@ -500,7 +502,46 @@ TEST_CASE("Tab reaches pattern edits and Return adds a column without touching t
     CHECK(rig.app.editor.song().order.size() == columns + 1);
 }
 
-TEST_CASE("the view buttons toggle back to notes and the last playing surface")
+TEST_CASE("both grids scroll and edit above Mixer faders")
+{
+    for (const auto size : sizes) {
+        RowsPage rig;
+        rig.setPageSize(size);
+        rig.clickButton("Mixer");
+        REQUIRE_FALSE(rig.workspace.isGridCovered());
+        for (const auto side : {PatternSide::notes, PatternSide::automation}) {
+            REQUIRE(rig.workspace.side() == side);
+            REQUIRE(find(rig.page, "Mixer").getToggleState());
+            rig.clickButton("Track 4 mute");
+            CHECK(rig.app.editor.song().tracks[3].mute);
+            rig.clickButton("Track 4 mute");
+            rig.clickButton("Track 5 solo");
+            CHECK(rig.app.editor.song().tracks[4].solo);
+            rig.clickButton("Track 5 solo");
+            const SlotPosition last{15, 7};
+            if (side == PatternSide::notes)
+                rig.put(last.track, last.step, noteWith(64));
+            else
+                rig.workspace.putAutomationNote(last);
+            rig.workspace.tapSlot(rig.start);
+            rig.window.turnWheelAt(rig.grid, rig.centreOf({2, 2}), {.deltaY = -10.0f}, rig.time += 1000);
+            rig.clickSlot(last);
+            REQUIRE(rig.workspace.cursor() == last);
+            rig.clickButton("Clear");
+            CHECK(std::holds_alternative<Empty>(rig.workspace.shownSlot(last)));
+            CHECK_FALSE(rig.workspace.shownAutomation().contains(last));
+            rig.clickButton("Mixer");
+            CHECK(rig.workspace.side() == side);
+            CHECK(rig.workspace.cursor() == last);
+            rig.clickSlot(rig.start);
+            REQUIRE(rig.workspace.cursor() == rig.start);
+            rig.clickButton("Mixer");
+            rig.clickButton("Automation");
+        }
+    }
+}
+
+TEST_CASE("Automation and Mixer toggle independently of the last playing surface")
 {
     RowsPage rig;
     const auto lit = [&rig](const char* name) { return find(rig.page, name).getToggleState(); };
@@ -522,22 +563,23 @@ TEST_CASE("the view buttons toggle back to notes and the last playing surface")
     CHECK_FALSE(rig.isPanelOpen());
     CHECK(lit("PADS"));
     rig.clickButton("Mixer");
-    CHECK_FALSE(lit("Automation"));
+    CHECK(lit("Automation"));
     CHECK(lit("Mixer"));
     CHECK_FALSE(lit("FX Shelf"));
     CHECK(lit("PADS"));
-    CHECK(rig.workspace.isGridCovered());
+    CHECK_FALSE(rig.workspace.isGridCovered());
     rig.clickButton("FX Shelf");
     CHECK(lit("FX Shelf"));
-    CHECK(rig.workspace.isGridCovered());
+    CHECK_FALSE(rig.workspace.isGridCovered());
     rig.clickButton("Automation");
-    CHECK_FALSE(lit("Mixer"));
-    CHECK(lit("Automation"));
-    rig.clickButton("Mixer");
-    rig.clickButton("Mixer");
-    CHECK(rig.workspace.side() == PatternSide::notes);
+    CHECK(lit("Mixer"));
     CHECK_FALSE(lit("Automation"));
+    rig.clickButton("Automation");
+    rig.clickButton("Mixer");
+    CHECK(rig.workspace.side() == PatternSide::automation);
+    CHECK(lit("Automation"));
     CHECK_FALSE(lit("Mixer"));
+    CHECK(lit("FX Shelf"));
     CHECK(rig.workspace.cursor().track == rig.start.track);
 }
 
@@ -560,6 +602,11 @@ TEST_CASE("the open delay stays at the same shelf position through an automation
     checkPedal();
     rig.clickButton("Automation");
     checkPedal();
+    REQUIRE(find(rig.page, "Mixer").getToggleState());
+    rig.clickButton("Mixer");
+    checkPedal();
+    rig.clickButton("Mixer");
+    checkPedal();
     rig.workspace.putAutomationNote(rig.start);
     rig.clickButton("Arm automation note");
     rig.clickButton("FX 1 Delay Ping-pong");
@@ -579,11 +626,10 @@ TEST_CASE("Mixer keeps the instrument editor until a rack opens its shelf")
     rig.clickButton("Mixer");
     REQUIRE(editor != nullptr);
     CHECK(editor->isShowing());
-    CHECK(rig.workspace.isGridCovered());
+    CHECK_FALSE(rig.workspace.isGridCovered());
     rig.clickButton("Automation");
     REQUIRE(editor != nullptr);
     CHECK(editor->isShowing());
-    rig.clickButton("Mixer");
     rig.clickButton("Show Master rack");
     REQUIRE(find(rig.page, "FX Shelf").getToggleState());
     CHECK(rig.all<mixer::EffectShelf>().front()->rack() == Rack::master);
@@ -593,7 +639,7 @@ TEST_CASE("Mixer keeps the instrument editor until a rack opens its shelf")
     CHECK(rig.all<mixer::EffectShelf>().front()->rack() == Rack::master);
 }
 
-TEST_CASE("requesting a large display opens Mixer and returning to Mixer restores it")
+TEST_CASE("requesting a large display opens Mixer and the pedal can reopen it above the faders")
 {
     RowsPage rig;
     rig.clickButton("FX Shelf");
@@ -603,7 +649,11 @@ TEST_CASE("requesting a large display opens Mixer and returning to Mixer restore
     rig.clickButton("Mixer");
     REQUIRE_FALSE(rig.isPanelOpen());
     rig.clickButton("Mixer");
+    CHECK_FALSE(rig.workspace.isGridCovered());
+    rig.clickButton("FX Shelf");
+    rig.clickButton("Edit FX 1");
     CHECK(find(rig.page, "Back to all effects").isShowing());
+    rig.clickButton("FX Shelf");
     CHECK_FALSE(find(rig.page, "FX Shelf").getToggleState());
 }
 

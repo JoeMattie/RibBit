@@ -197,7 +197,7 @@ TEST_CASE("MIDI keys play and write while the Options drawer or a panel is open"
     CHECK(rig.pitchAt(3, 1) == Pitch(64));
 }
 
-TEST_CASE("the first MIDI key writes to Mixer track 11 with the grid hidden")
+TEST_CASE("the first MIDI key writes to Mixer track 11 with the grid above the faders")
 {
     MidiPage rig;
     rig.app.workspace.setWriting(true);
@@ -206,7 +206,7 @@ TEST_CASE("the first MIDI key writes to Mixer track 11 with the grid hidden")
     rig.button("Mixer").onClick();
     rig.settle();
     rig.click(rig.placeOf(find<juce::Button>(rig.page, "Write on track 11")));
-    REQUIRE(rig.app.workspace.isGridCovered());
+    REQUIRE_FALSE(rig.app.workspace.isGridCovered());
     rig.hit(64);
     rig.letGo(64);
     REQUIRE(rig.noteAt(10, 1));

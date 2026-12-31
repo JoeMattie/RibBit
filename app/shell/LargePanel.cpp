@@ -60,12 +60,12 @@ void LargePanel::place(juce::Rectangle<int> titlePart, juce::Rectangle<int> cont
                        juce::Rectangle<int> rowPart)
 {
     auto whole = hasTitle ? titlePart.getUnion(contentPart) : contentPart;
-    if (coversGrid())
+    if (showsBoard())
         whole = whole.getUnion(gridPart);
     if (overControls != nullptr)
         whole = whole.getUnion(rowPart);
     rowBounds = overControls != nullptr ? rowPart - whole.getPosition() : juce::Rectangle<int>{};
-    gridBounds = coversGrid() ? gridPart - whole.getPosition() : juce::Rectangle<int>{};
+    gridBounds = showsBoard() ? gridPart - whole.getPosition() : juce::Rectangle<int>{};
     titleBounds = hasTitle ? titlePart - whole.getPosition() : juce::Rectangle<int>{};
     contentBounds = contentPart.withTop(hasTitle ? titlePart.getBottom() : contentPart.getY()) - whole.getPosition();
     setBounds(whole);
@@ -80,19 +80,23 @@ void LargePanel::place(juce::Rectangle<int> titlePart, juce::Rectangle<int> cont
         inside.setTop(contentBounds.getY() + spaceUnderTitle);
     }
     content->setBounds(inside);
-    if (coversGrid())
+    if (showsBoard())
         overGrid->setBounds(gridBounds.reduced(gap, spaceAroundPartOverGrid));
     if (overControls != nullptr)
         overControls->setBounds(buttonsIn(rowBounds));
 }
 
-void LargePanel::showMixerParts(bool board, bool shelf)
+void LargePanel::showMixerParts(bool board, bool shelf, int gridHeight)
 {
     overGrid->setVisible(board);
     content->setVisible(shelf);
     overControls->setVisible(shelf);
     const auto areas = layout::areaBounds();
-    gridBounds = board ? areas.grid - getPosition() : juce::Rectangle<int>{};
+    gridBounds = board ? areas.grid.withTrimmedTop(gridHeight) - getPosition() : juce::Rectangle<int>{};
+    if (board) {
+        dynamic_cast<PanelOverGrid&>(*content).setCompact(gridHeight > 0);
+        overGrid->setBounds(gridBounds.reduced(look::size::gap, spaceAroundPartOverGrid));
+    }
     contentBounds = shelf ? areas.largePanel - getPosition() : juce::Rectangle<int>{};
     rowBounds = shelf ? areas.panelRow - getPosition() : juce::Rectangle<int>{};
     repaint();
@@ -122,7 +126,7 @@ void LargePanel::paint(juce::Graphics& g)
     const auto body = contentBounds.toFloat().reduced(half);
     g.strokePath(outlineOf(hasTitle ? title : juce::Rectangle<float>{}, body),
                  juce::PathStrokeType{look::size::outline});
-    if (coversGrid())
+    if (showsBoard())
         g.strokePath(outlineOf({}, gridBounds.toFloat().reduced(half)), juce::PathStrokeType{look::size::outline});
 
     if (!hasTitle || contentTitleRow != nullptr)

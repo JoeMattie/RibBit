@@ -23,7 +23,7 @@ constexpr std::array controls{
     Control{"Velocity", ""},
     Control{"Track 3 volume", "Mixer"},
     Control{"Master volume", "Mixer"},
-    Control{"Track 3 send to FX 1", "Mixer"},
+    Control{"Track 3 send to FX 1", "SENDS"},
     Control{"FX 1 Delay Repeats", "FX Shelf"},
     Control{"Sound Tune", "Edit"},
     Control{"Envelope Attack", "Edit"},
@@ -34,6 +34,8 @@ struct DragPage : PageWithButtons {
     explicit DragPage(const char* panel = "") : hasPanel(*panel != 0)
     {
         REQUIRE(app.editor.apply(setMasterVolume(Volume{50})).ok()); // So that there is room above.
+        if (juce::String{panel} == "SENDS")
+            clickButton("Mixer");
         for (auto* button : all<juce::Button>())
             if (hasPanel && (button->getTitle() == panel || button->getButtonText() == panel))
                 clickAt(*button, button->getLocalBounds().toFloat().getCentre());
@@ -506,55 +508,57 @@ TEST_CASE("a note that a key writes during a drag stays, and the value goes back
 TEST_CASE("while the mouse holds a slider, a fader or a synth control, a finger or a pen does nothing to it")
 {
     using Source = juce::MouseInputSource::InputSourceType;
-    constexpr int endDistance = 35;
     std::vector others{Source::pen};
 #if !JUCE_MAC
     others.push_back(Source::touch); // A Mac has no touch mouse source.
 #endif
-    for (const auto other : others)
-        for (const auto& [title, panel] : controls) {
-            CAPTURE(static_cast<int>(other));
-            CAPTURE(juce::String{title});
-            CAPTURE(juce::String{panel});
-            DragPage rig{panel};
-            rig.drag(title);
-            rig.moveTo(endDistance);
-            rig.release();
-            const auto alone = rig.now();
-            REQUIRE(alone != rig.song);
-            rig.workspace.undo();
-            rig.deliverChanges();
-            REQUIRE(rig.now() != alone);
+    for (const int endDistance : {25, 35}) {
+        CAPTURE(endDistance);
+        for (const auto other : others)
+            for (const auto& [title, panel] : controls) {
+                CAPTURE(static_cast<int>(other));
+                CAPTURE(juce::String{title});
+                CAPTURE(juce::String{panel});
+                DragPage rig{panel};
+                rig.drag(title);
+                rig.moveTo(endDistance);
+                rig.release();
+                const auto alone = rig.now();
+                REQUIRE(alone != rig.song);
+                rig.workspace.undo();
+                rig.deliverChanges();
+                REQUIRE(rig.now() != alone);
 
-            auto& control = find<juce::Component>(rig.page, title);
-            rig.window.release(control, rig.time += 1000, {}, other); // JUCE drops the first event of a pen.
-            rig.drag(title);
-            const auto before = rig.now();
-            const auto middle = control.getLocalBounds().toFloat().getCentre();
-            const auto beside = middle.translated(-std::min(15.0f, middle.x / 2), std::min(5.0f, middle.y / 2));
-            const auto* touched = rig.page.getComponentAt(rig.page.getLocalPoint(&control, beside));
-            REQUIRE((touched == &control || control.isParentOf(touched))); // And not what is next to it.
-            for (int tap = 0; tap < 2; ++tap) {
+                auto& control = find<juce::Component>(rig.page, title);
+                rig.window.release(control, rig.time += 1000, {}, other); // JUCE drops the first event of a pen.
+                rig.drag(title);
+                const auto before = rig.now();
+                const auto middle = control.getLocalBounds().toFloat().getCentre();
+                const auto beside = middle.translated(-std::min(15.0f, middle.x / 2), std::min(5.0f, middle.y / 2));
+                const auto* touched = rig.page.getComponentAt(rig.page.getLocalPoint(&control, beside));
+                REQUIRE((touched == &control || control.isParentOf(touched))); // And not what is next to it.
+                for (int tap = 0; tap < 2; ++tap) {
+                    rig.window.pressAt(control, beside, rig.time += 20, other);
+                    rig.window.releaseAt(control, beside, rig.time += 20, other);
+                }
                 rig.window.pressAt(control, beside, rig.time += 20, other);
-                rig.window.releaseAt(control, beside, rig.time += 20, other);
+                rig.window.dragTo(control, middle.translated(-40, 30), rig.time += 20, other);
+                deliverMessages();
+                CHECK(rig.now() == before);
+
+                rig.moveTo(endDistance);
+                rig.release();
+                CHECK(rig.now() == alone);
+                rig.window.dragTo(control, middle.translated(-60, 50), rig.time += 20, other); // It is still down.
+                rig.window.releaseAt(control, middle.translated(-60, 50), rig.time += 20, other);
+                rig.waitForTimers(300); // A tap on a synth control waits this long.
+                rig.deliverChanges();
+                CHECK(rig.now() == alone);
+
+                rig.workspace.undo();
+                CHECK(rig.now() == rig.song); // The drag is one step, as without the other one.
             }
-            rig.window.pressAt(control, beside, rig.time += 20, other);
-            rig.window.dragTo(control, middle.translated(-40, 30), rig.time += 20, other);
-            deliverMessages();
-            CHECK(rig.now() == before);
-
-            rig.moveTo(endDistance);
-            rig.release();
-            CHECK(rig.now() == alone);
-            rig.window.dragTo(control, middle.translated(-60, 50), rig.time += 20, other); // It is still down.
-            rig.window.releaseAt(control, middle.translated(-60, 50), rig.time += 20, other);
-            rig.waitForTimers(300); // A tap on a synth control waits this long.
-            rig.deliverChanges();
-            CHECK(rig.now() == alone);
-
-            rig.workspace.undo();
-            CHECK(rig.now() == rig.song); // The drag is one step, as without the other one.
-        }
+    }
 }
 
 TEST_CASE("Escape goes to whatever is there when the panel has closed during the drag")

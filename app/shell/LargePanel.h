@@ -13,8 +13,8 @@ public:
     void place(juce::Rectangle<int> titlePart, juce::Rectangle<int> contentPart, juce::Rectangle<int> gridPart = {},
                juce::Rectangle<int> rowPart = {});
 
-    bool coversGrid() const { return overGrid != nullptr && overGrid->isVisible(); }
-    void showMixerParts(bool board, bool shelf);
+    bool showsBoard() const { return overGrid != nullptr && overGrid->isVisible(); }
+    void showMixerParts(bool board, bool shelf, int gridHeight);
 
     // Whether one of its parts lies over this place on the page. What stays in reach between them is not covered.
     bool covers(juce::Rectangle<int> placeOnPage) const;
