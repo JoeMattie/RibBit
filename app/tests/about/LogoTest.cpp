@@ -448,7 +448,8 @@ TEST_CASE("the logo stands in the corner of the page above the song's name, and 
     Page page{1280, 800};
     page.view.setVisible(true); // Otherwise nothing is found anywhere.
     const auto middle = page.view.getLocalPoint(page.logo, page.logo->getLocalBounds().getCentre());
-    CHECK(dynamic_cast<FilesArea*>(page.view.getComponentAt(middle)) != nullptr); // Only the plain panel.
+    CHECK(page.view.getComponentAt(middle) == page.logo);
+    CHECK_FALSE(page.logo->getMouseClickGrabsKeyboardFocus());
 }
 
 TEST_CASE("a warning about the sound leaves the logo where it is")
