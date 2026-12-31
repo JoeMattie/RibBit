@@ -9,6 +9,8 @@ namespace iconsequence {
 
 namespace {
 
+constexpr int computerKeysWidth = 124;
+
 // Apart from real fingers and from each other, so that all can play together.
 constexpr int firstComputerFinger = 100;
 constexpr int firstMidiFinger = 1 << 24; // No key of the computer has such a high code.
@@ -379,7 +381,7 @@ juce::Component& KeyboardArea::entryButtons()
         x += width + look::size::gap;
     };
     place(write, 90);
-    place(computerKeys, 124);
+    place(computerKeys, computerKeysWidth);
     place(octaveDown, 72);
     place(octaveUp, 72);
     entryStrip.setSize(x - look::size::gap, look::size::touchTarget);
@@ -397,7 +399,7 @@ void KeyboardArea::resized()
 
     if (write.getParentComponent() == this) {
         write.setBounds(top.removeFromRight(buttonWidth + gap).withTrimmedLeft(gap));
-        computerKeys.setBounds(top.removeFromRight(buttonWidth + gap).withTrimmedLeft(gap));
+        computerKeys.setBounds(top.removeFromRight(computerKeysWidth + gap).withTrimmedLeft(gap));
         octaveDown.setBounds(top.removeFromLeft(buttonWidth));
         octaveUp.setBounds(top.removeFromRight(buttonWidth));
     }
