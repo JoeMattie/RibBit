@@ -70,8 +70,12 @@ NumberControl::~NumberControl() = default;
 
 void NumberControl::setNeededFirst(const juce::String& what)
 {
-    if (footer)
+    if (footer) {
         footer->setNeededFirst(what);
+        for (auto* part : footer->getChildren())
+            if (auto* step = dynamic_cast<ToolButton*>(part))
+                step->setNeededFirst(what);
+    }
     number.setTooltip(tooltip + ". " + (what.isEmpty() ? "Click to type" : what));
     slider.setTooltip(what.isEmpty() ? tooltip : tooltip + ". " + what);
 }

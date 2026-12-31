@@ -15,6 +15,7 @@ namespace {
 struct TwoOnPage : PageWithButtons {
     TwoOnPage()
     {
+        clickButton("Tempo");
         workspace.tapSlot({4, 9});
         workspace.copy();
         workspace.tapSlot(start); // Another note, so that Paste changes something.
@@ -54,6 +55,7 @@ struct TwoOnPage : PageWithButtons {
 struct TwoLongOnPage : PageWithButtons {
     TwoLongOnPage()
     {
+        clickButton("Tempo");
         for (int opened = 0; opened < 2; ++opened) {
             open();
             change();
@@ -115,7 +117,7 @@ struct TwoLongOnPage : PageWithButtons {
     SongAside other;
 };
 
-constexpr std::array thatRepeat{"Slower", "Faster"};
+constexpr std::array thatRepeat{"Tempo down", "Tempo up"};
 
 } // namespace
 
@@ -123,10 +125,12 @@ TEST_CASE("a button that is held when another song comes into view does nothing 
 {
     using Source = juce::MouseInputSource::InputSourceType;
     for (const Source source : {Source::mouse, PageWithButtons::pen}) {
-        for (const char* title : {"Paste", "Clear", "Play", "Faster", "Clone", "Next instrument"}) {
+        for (const char* title : {"Paste", "Clear", "Play", "Tempo up", "Clone", "Next instrument"}) {
             CAPTURE(juce::String{title});
             CAPTURE(source == Source::mouse);
             TwoOnPage rig;
+            if (juce::String{title} == "Clone")
+                rig.clickAt(find<juce::Component>(rig.page, "Song"), {42, 22});
             auto& button = find(rig.page, title);
             REQUIRE(button.isEnabled());
             const auto middle = button.getLocalBounds().toFloat().getCentre();
@@ -203,7 +207,7 @@ TEST_CASE("a button that repeats stops at a song that is opened until its next p
 TEST_CASE("a key that is held on a button when another song comes into view does nothing there until its next press")
 {
     TwoOnPage rig;
-    auto& button = find(rig.page, "Faster");
+    auto& button = find(rig.page, "Tempo up");
     button.grabKeyboardFocus();
     deliverMessages();
     REQUIRE(button.hasKeyboardFocus(false));

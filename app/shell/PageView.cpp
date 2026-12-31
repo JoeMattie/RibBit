@@ -146,43 +146,23 @@ private:
 
 class EditBar final : public juce::Component {
 public:
-    EditBar(SongsArea::EditButtons patterns, LeftShelf::EditButtons notes, ControlsArea::EditButtons clipboard)
-        : slots{{{patterns.addNew, clipboard.cut, 44}, {patterns.clone, notes.clone, 44},
-                 {patterns.repeat, notes.cloneToTheRight, 48}, {patterns.remove, notes.clear, 50},
-                 {patterns.copy, clipboard.copy, 44}, {patterns.pasteClones, clipboard.paste, 50},
-                 {patterns.pasteRepeats, clipboard.wrap, 47}}},
-          noteEdits(notes)
+    explicit EditBar(SongsArea::EditButtons patterns)
     {
         setTitle("Edit target");
-        int x = 0;
-        for (auto& slot : slots) {
-            look::setSmallWords(slot.pattern);
-            addChildComponent(slot.pattern);
-            slot.pattern.setBounds(x, 0, slot.width, 44);
-            slot.note.setMargins({});
-            addChildComponent(slot.note);
-            slot.note.setBounds(slot.pattern.getBounds());
-            x += slot.width + 3;
+        setInterceptsMouseClicks(false, true);
+        for (auto* button : {&patterns.addNew, &patterns.clone, &patterns.repeat, &patterns.remove,
+                             &patterns.copy, &patterns.pasteClones, &patterns.pasteRepeats}) {
+            look::setSmallWords(*button);
+            addChildComponent(button);
         }
     }
 
     void showTarget(bool patterns, PatternSide side)
     {
         setDescription(patterns ? "Patterns" : side == PatternSide::notes ? "Notes" : "Automation");
-        for (auto& slot : slots)
-            slot.pattern.setVisible(patterns);
-        for (auto* button : {&noteEdits.clone, &noteEdits.cloneToTheRight, &noteEdits.clear})
-            button->setVisible(!patterns);
+        for (auto* button : getChildren())
+            button->setVisible(patterns);
     }
-
-private:
-    struct Slot {
-        songs::SongButton& pattern;
-        ToolButton& note;
-        int width;
-    };
-    std::array<Slot, 7> slots;
-    LeftShelf::EditButtons noteEdits;
 };
 
 class ViewButtons final : public juce::Component {
@@ -249,12 +229,14 @@ public:
         gridView.setScrollOnDragMode(juce::Viewport::ScrollOnDragMode::never);
         const auto selection = shelf.selectionButtons();
         const auto playback = synth.playbackButtons();
-        place(controls, bounds.controls);
-        controls.placeFooter({selection.select, selection.rotate,
-                              playback.metronome, playback.halfSpeed, playback.reverse},
-                             bounds.views - bounds.controls.getPosition());
+        const auto notes = shelf.editButtons();
         place(shelf, bounds.shelf);
-        place(edits, bounds.edits);
+        place(controls, bounds.controls);
+        place(edits, bounds.controls);
+        const auto& patterns = edits.getChildren();
+        controls.placeFooter({notes.toStart, notes.clear, notes.clone, notes.cloneToTheRight, selection.select,
+                              selection.rotate, playback.metronome, playback.halfSpeed, playback.reverse},
+                             {patterns.begin(), patterns.end()});
         songs.addMouseListener(this, true);
         songs.groupButton().addMouseListener(this, false);
         grid.addMouseListener(this, true);
@@ -613,7 +595,9 @@ private:
         auto* panel = frontPanel();
         if (panel == nullptr || !panel->isShowing()) // Not while a picture is drawn or a test runs.
             return;
-        panel->grabKeyboardFocus();
+        // Closing a pedal display can already have given the keyboard back to Edit.
+        if (panel != mixer.get() || !panel->hasKeyboardFocus(true))
+            panel->grabKeyboardFocus();
         lastInput.followFocus();
     }
 
@@ -704,10 +688,10 @@ private:
     {
         lastSide = context.workspace.side();
         editingPatterns = patterns;
+        edits.showTarget(patterns, lastSide);
         controls.setPatternTarget(patterns);
         shelf.setPatternTarget(patterns);
         transport.setPatternTarget(patterns);
-        edits.showTarget(patterns, lastSide);
     }
 
     void mouseEnter(const juce::MouseEvent& event) override
@@ -779,7 +763,7 @@ private:
     LeftShelf shelf{context};
     Transport transport{context, shelf.transportButtons(), songs};
     ControlsArea controls{context};
-    EditBar edits{songs.editButtons(), shelf.editButtons(), controls.editButtons()};
+    EditBar edits{songs.editButtons()};
     bool editingPatterns = false;
     PatternSide lastSide = PatternSide::notes;
     SynthArea synth{context};

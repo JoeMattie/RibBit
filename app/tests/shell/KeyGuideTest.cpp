@@ -62,6 +62,8 @@ struct GuidePage : PageWithButtons {
     juce::String capOn(const juce::String& name)
     {
         const auto& target = button(name);
+        if (!target.isShowing())
+            return {};
         const auto* tool = dynamic_cast<const ToolButton*>(&target);
         const auto drawn = tool != nullptr ? tool->drawnBounds() : target.getLocalBounds();
         const auto corner = all<KeyGuide>().front()->getLocalArea(&target, drawn).getPosition();

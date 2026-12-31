@@ -52,9 +52,9 @@ public:
     WindowKeys& windowKeys() { return keys; }
 
     struct EditButtons {
-        ToolButton &clone, &cloneToTheRight, &clear;
+        ToolButton &toStart, &clone, &cloneToTheRight, &clear;
     };
-    EditButtons editButtons() { return {clone, cloneToTheRight, clear}; }
+    EditButtons editButtons() { return {toStart, clone, cloneToTheRight, clear}; }
 
     struct SelectionButtons {
         ToolButton &select, &rotate;
