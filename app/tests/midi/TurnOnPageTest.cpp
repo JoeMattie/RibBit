@@ -2,6 +2,7 @@
 // screen, on the computer's keyboard and on a MIDI keyboard.
 
 #include "PlayedPage.h"
+#include "../files/ExportRig.h"
 #include "synth/ControlTile.h"
 
 using namespace iconsequence;
@@ -257,4 +258,74 @@ TEST_CASE("while Clone or Select waits over a held chord, Undo and Redo do nothi
                 CAPTURE(isReleasedFirst);
                 forAllKeys([&](TurningPage& rig) { check(rig, title, before, isReleasedFirst); });
             }
+}
+
+namespace {
+struct KnobPage : QuickPage {
+    explicit KnobPage(const juce::PropertySet& settings = {}) : QuickPage({}, {}, settings)
+    {
+        midi.plugIn("Keyboard A");
+        midi.plugIn("Keyboard B");
+        model.openMidi(midi.inputs());
+    }
+
+    void choosePan()
+    {
+        click(placeOf(button("Edit")));
+        click(placeOf(button("Knobs")));
+        click(placeOf(find<ControlTile>(page, "Output Pan")));
+    }
+
+    void send(int value, int channel = 11, const juce::String& source = "Keyboard A")
+    {
+        midi.send(source, juce::MidiMessage::controllerEvent(channel, 0, value));
+    }
+
+    double pan() const
+    {
+        const auto& controls = app.editor.song().instruments.front().controls;
+        const auto found = controls.find("pan");
+        return found == controls.end() ? 0 : std::get<double>(found->second);
+    }
+
+    PretendKeyboards midi;
+};
+} // namespace
+
+TEST_CASE("MIDI knob waits for Pan, follows only its keyboard and channel and survives restart")
+{
+    SettingsFile settings;
+    {
+        KnobPage rig;
+        rig.choosePan();
+        for (int value : {0, 2, 25})
+            rig.send(value);
+        rig.click(rig.placeOf(rig.button("Done")));
+        rig.send(50);
+        CHECK(rig.pan() == 0);
+        rig.send(64);
+        rig.send(75);
+        CHECK(rig.pan() == doctest::Approx(valueAt(controlInfo(Control::pan), 75.0 / 127)));
+        rig.type(juce::KeyPress{'z', command, 0});
+        CHECK(rig.pan() == 0);
+        rig.send(76);
+        CHECK(rig.pan() == 0);
+        settings.open()->getAllProperties() = rig.app.settings.getAllProperties();
+    }
+    KnobPage again(*settings.open());
+    for (int value : {0, 64, 127}) {
+        again.send(value, 12);
+        again.send(value, 11, "Keyboard B");
+    }
+    again.send(127);
+    CHECK(again.pan() == 0);
+    again.send(64);
+    again.send(0);
+    CHECK(again.pan() == -100);
+    again.choosePan();
+    again.click(again.placeOf(again.button("Take off")));
+    again.click(again.placeOf(again.button("Done")));
+    again.send(0);
+    again.send(127);
+    CHECK(again.pan() == -100);
 }
