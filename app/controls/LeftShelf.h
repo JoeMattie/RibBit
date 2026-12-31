@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../keyboard/ComputerKeyboard.h"
+#include "../options/Toggles.h"
 #include "NoteChanges.h"
 #include "PlayButton.h"
 #include "ShelfHotkeys.h"
@@ -13,7 +14,8 @@ struct AppContext;
 /// The buttons to the left of the piano and their keyboard shortcuts. The page places the transport buttons
 /// in the header, but they keep their keys. On the back of a pattern, the automation note's changes take
 /// the place of the last two rows.
-class LeftShelf final : public juce::Component, private Workspace::Listener, private juce::ChangeListener {
+class LeftShelf final : public juce::Component, private Workspace::Listener, private juce::ChangeListener,
+                        private Toggles::Listener {
 public:
     /// `letterAt` says what stands on the computer's keyboard. Tests can bring a German or a French one.
     explicit LeftShelf(
@@ -45,6 +47,8 @@ private:
     void addPitchButtons();
     ShelfHotkeys::Buttons buttonsInOrder();
     void refresh();
+    void placeBank(bool showsNotes);
+    void togglesChanged() override;
     void refreshStopNote(bool showsNotes);
 
     void selectionChanged() override { refresh(); }
@@ -76,6 +80,8 @@ private:
     ToolButton patternBreak{Icon::patternBreak, "Break", "Pattern break",
                             "Ends the whole column before this step, on all tracks"};
     ToolButton stopNote{Icon::stopNote, "", ""}; // refresh() names it.
+    ToolButton autoStep{Icon::cursorMovesOn, "Auto Step", "Auto Step", "Advance after each note or stop"};
+    ToolButton pads{Icon::twoRowsOfKeys, "PADS", "PADS", "Switch between piano and two rows of keys"};
     ToolButton stepBack{Icon::stepBack, "Step", "Step back", "Moves the cursor one step left"};
     ToolButton stepForward{Icon::stepForward, "Step", "Step forward", "Moves the cursor one step right"};
     juce::OwnedArray<ToolButton> pitchButtons; // The row that goes up, then the row that goes down.

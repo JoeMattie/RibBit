@@ -74,6 +74,14 @@ LeftShelf::LeftShelf(AppContext& contextToUse, ShelfHotkeys::LetterAt letterAt)
     connectStepButton(stepForward, 1, stepForwardPress);
     addPitchButtons();
     addChildComponent(noteChanges);
+    addChildComponent(autoStep);
+    addChildComponent(pads);
+    autoStep.onClick = [this] {
+        context.toggles.set(Toggle::moveCursorAfterNote, !autoStep.getToggleState());
+    };
+    pads.onClick = [this] { context.toggles.set(Toggle::twoRowKeyboard, !pads.getToggleState()); };
+    context.toggles.addListener(this);
+    togglesChanged();
 
     hotkeys.emplace(buttonsInOrder(), contextToUse.toggles, std::move(letterAt));
     keys.onDown = [this](const juce::KeyPress& key) {
@@ -92,6 +100,7 @@ LeftShelf::LeftShelf(AppContext& contextToUse, ShelfHotkeys::LetterAt letterAt)
 
 LeftShelf::~LeftShelf()
 {
+    context.toggles.removeListener(this);
     context.songChanges.removeChangeListener(this);
     workspace.removeListener(this);
 }
@@ -177,9 +186,14 @@ void LeftShelf::refresh()
     for (auto* button : pitchButtons) {
         button->setNeededFirst(neededFirst);
         button->setEnabled(canTranspose);
-        button->setVisible(showsNotes);
     }
-    noteChanges.setVisible(!showsNotes);
+    const bool showsChanges = !showsNotes;
+    if (noteChanges.isVisible() != showsChanges) {
+        for (auto* button : pitchButtons)
+            button->setVisible(showsNotes);
+        noteChanges.setVisible(showsChanges);
+        resized();
+    }
     if (!showsNotes)
         noteChanges.refresh();
 }
@@ -209,12 +223,62 @@ ShelfHotkeys::Buttons LeftShelf::buttonsInOrder()
             pitchButtons[5], pitchButtons[6], pitchButtons[7],  pitchButtons[8], pitchButtons[9]};
 }
 
+void LeftShelf::togglesChanged()
+{
+    autoStep.setOn(context.toggles.isOn(Toggle::moveCursorAfterNote));
+    pads.setOn(context.toggles.isOn(Toggle::twoRowKeyboard));
+}
+
+void LeftShelf::placeBank(bool showsNotes)
+{
+    autoStep.setVisible(true);
+    pads.setVisible(true);
+    const auto place = [](ToolButton& button, int row, int x, int width) {
+        const auto edge = rowEdges.begin() + row;
+        const int y = aboveFirstRow + row * rowStep;
+        button.setMargins({y - edge[0], 3, edge[1] - y - buttonHeight, 3});
+        button.setBounds(x, edge[0], width, edge[1] - edge[0]);
+    };
+    if (!showsNotes) {
+        // Leave the automation changes list its full width.
+        place(autoStep, 1, 5, 90);
+        place(pads, 1, 95, 90);
+        return;
+    }
+
+    place(rotateLeft, 2, 212, 64);
+    place(rotateRight, 2, 276, 64);
+    place(select, 3, 212, 128);
+    const std::array actions{&stopNote, &patternBreak, &autoStep, &pads};
+    int row = 0;
+    for (int i = 0; i < buttonsInRow; ++i) {
+        auto& up = *pitchButtons[i];
+        auto& down = *pitchButtons[i + buttonsInRow];
+        if (intervals[static_cast<std::size_t>(i)] == 2) {
+            // S and X still transpose by two. Keep their reach test under the same panel as the bank.
+            up.setVisible(false);
+            down.setVisible(false);
+            place(up, 4, 212, 64);
+            place(down, 4, 276, 64);
+            continue;
+        }
+        place(down, row + 1, 5, 58);
+        place(up, row + 1, 63, 58);
+        place(*actions[static_cast<std::size_t>(row)], row + 1, 121, 89);
+        ++row;
+    }
+}
+
 void LeftShelf::resized()
 {
     constexpr int leftOfButton = (columnStep - buttonWidth) / 2;
+    const bool onPage = play.getParentComponent() != this;
+    const bool showsNotes = workspace.side() == PatternSide::notes;
     const auto all = buttonsInOrder();
     for (int index = 0; index < ShelfHotkeys::count; ++index) {
         const int column = index % buttonsInRow, row = index / buttonsInRow;
+        if (onPage && showsNotes && row > 0)
+            continue;
         const auto edge = rowEdges.begin() + row;
         const int x = look::size::gap + column * columnStep, y = aboveFirstRow + row * rowStep;
         auto& button = *all[static_cast<std::size_t>(index)];
@@ -224,6 +288,8 @@ void LeftShelf::resized()
                            columnStep - buttonWidth - leftOfButton});
         button.setBounds(x - leftOfButton, edge[0], columnStep, edge[1] - edge[0]);
     }
+    if (onPage)
+        placeBank(showsNotes);
     constexpr int rowsWithoutPitch = 3;
     noteChanges.setBounds(look::size::gap, rowEdges[rowsWithoutPitch] + aboveFirstRow,
                           buttonsInRow * columnStep - (columnStep - buttonWidth),
