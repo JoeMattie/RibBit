@@ -127,6 +127,8 @@ TEST_CASE("no two controls overlap, and all of them stay in their places when th
             for (const bool isOpen : {true, false}) {
                 rig.clickButton("Mixer");
                 REQUIRE(rig.isPanelOpen() == isOpen);
+                if (!isOpen && side == PatternSide::automation)
+                    rig.workspace.showSide(side); // Mixer toggles off to notes.
                 CHECK(rig.visibleParts() == parts);
                 CHECK(rig.places() == before);
             }
@@ -171,12 +173,12 @@ TEST_CASE("what is grey only because the mixer covers the notes says that it has
         CHECK((saysIt(*button) || !isGreyForMixer));
         CHECK_FALSE((saysIt(*button) && button->isEnabled()));
     }
-    for (const char* title : {"Automation", "Glide", "Select track", "Select all", "Cut", "Copy", "Paste", "Clear",
+    for (const char* title : {"Glide", "Select track", "Select all", "Cut", "Copy", "Paste", "Clear",
                               "Clone notes", "Clone notes to the right", "Step back", "Step forward"}) {
         CAPTURE(juce::String{title});
         CHECK(waiting.contains(title));
     }
-    CHECK(find(rig.page, "Automation").getTooltip().endsWith("the sound of the song. Close the Mixer first"));
+    CHECK_FALSE(find(rig.page, "Automation").getTooltip().contains("Close the Mixer first"));
     CHECK_FALSE(find(rig.page, "Redo").isEnabled());
     CHECK_FALSE(find(rig.page, "Redo").getTooltip().contains("Mixer")); // There is nothing to redo, also without it.
     CHECK(velocity.getTooltip() == ofVelocity + ". Close the Mixer first");
@@ -190,7 +192,7 @@ TEST_CASE("what is grey only because the mixer covers the notes says that it has
     CHECK(number.getTooltip() == ofNumber);
 }
 
-TEST_CASE("while the mixer covers the notes, an armed note stays armed, Arm works, and Automation waits")
+TEST_CASE("while the mixer covers the notes, an armed note stays armed, Arm works, and Automation returns to the armed note")
 {
     RowsPage rig;
     const auto button = [&rig](const char* title) -> juce::Button& { return find(rig.page, title); };
@@ -202,7 +204,7 @@ TEST_CASE("while the mixer covers the notes, an armed note stays armed, Arm work
     rig.clickButton("Mixer");
     REQUIRE(rig.isPanelOpen());
     CHECK(rig.workspace.isArmed());
-    CHECK_FALSE(button("Automation").isEnabled());
+    CHECK(button("Automation").isEnabled());
     rig.clickButton("Track 4 mute");
     CHECK(rig.workspace.shownAutomation().at({2, 3}).changes.contains("track.4.mute"));
     CHECK_FALSE(rig.app.editor.song().tracks[3].mute);
@@ -211,7 +213,7 @@ TEST_CASE("while the mixer covers the notes, an armed note stays armed, Arm work
     rig.clickButton("Arm automation note");
     CHECK(rig.workspace.isArmed());
 
-    rig.clickButton("Mixer");
+    rig.clickButton("Automation");
     REQUIRE_FALSE(rig.isPanelOpen());
     CHECK(rig.workspace.isArmed());
     CHECK(button("Automation").isEnabled());
@@ -481,4 +483,39 @@ TEST_CASE("Tab reaches pattern edits and Return adds a column without touching t
     const auto columns = rig.app.editor.song().order.size();
     rig.type(juce::KeyPress::returnKey);
     CHECK(rig.app.editor.song().order.size() == columns + 1);
+}
+
+TEST_CASE("the view buttons toggle back to notes and the last playing surface")
+{
+    RowsPage rig;
+    const auto lit = [&rig](const char* name) { return find(rig.page, name).getToggleState(); };
+    CHECK_FALSE(lit("Automation"));
+    CHECK_FALSE(lit("Mixer"));
+    rig.clickButton("PADS");
+    rig.pressWithReturn("FX Shelf");
+    REQUIRE(lit("FX Shelf"));
+    CHECK_FALSE(rig.workspace.isGridCovered());
+    rig.clickButton("Automation");
+    CHECK(lit("Automation"));
+    CHECK(lit("FX Shelf"));
+    rig.clickButton("FX Shelf");
+    CHECK_FALSE(rig.isPanelOpen());
+    CHECK(lit("PADS"));
+    rig.pressWithReturn("Instrument Edit");
+    CHECK(lit("Instrument Edit"));
+    rig.clickButton("Instrument Edit");
+    CHECK_FALSE(rig.isPanelOpen());
+    CHECK(lit("PADS"));
+    rig.clickButton("Mixer");
+    CHECK_FALSE(lit("Automation"));
+    CHECK(lit("Mixer"));
+    rig.clickButton("Automation");
+    CHECK_FALSE(lit("Mixer"));
+    CHECK(lit("Automation"));
+    rig.clickButton("Mixer");
+    rig.clickButton("Mixer");
+    CHECK(rig.workspace.side() == PatternSide::notes);
+    CHECK_FALSE(lit("Automation"));
+    CHECK_FALSE(lit("Mixer"));
+    CHECK(rig.workspace.cursor().track == rig.start.track);
 }

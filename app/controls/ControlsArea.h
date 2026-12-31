@@ -17,6 +17,9 @@ public:
     explicit ControlsArea(AppContext&);
     ~ControlsArea() override;
 
+    ToolButton& automationButton() { return automation; }
+    MixerButton& mixerButton() { return mixer; }
+
     void setPatternTarget(bool);
     struct EditButtons {
         ToolButton &cut, &copy, &paste, &selectAll;

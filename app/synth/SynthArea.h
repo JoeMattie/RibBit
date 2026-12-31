@@ -21,6 +21,7 @@ public:
     };
     PlaybackButtons playbackButtons() { return {metronome, halfSpeed, reverse}; }
 
+    ToolButton& editButton() { return edit; }
     void addEntryButtons(juce::Component& buttons);
     void paint(juce::Graphics&) override;
     void resized() override;
@@ -43,7 +44,8 @@ private:
                          "Everything plays at half the tempo, so that you can record a hard part slowly. The song keeps "
                          "its tempo, and exported files are at full speed"};
     ReverseButton reverse;
-    juce::TextButton edit{"Edit"};
+    SafePointer<SynthPage> editor;
+    ToolButton edit{"", "Edit", "Instrument Edit", "Opens every control of this instrument"};
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(SynthArea)
 };

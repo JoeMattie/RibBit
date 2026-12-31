@@ -86,6 +86,18 @@ void LargePanel::place(juce::Rectangle<int> titlePart, juce::Rectangle<int> cont
         overControls->setBounds(buttonsIn(rowBounds));
 }
 
+void LargePanel::showMixerParts(bool board, bool shelf)
+{
+    overGrid->setVisible(board);
+    content->setVisible(shelf);
+    overControls->setVisible(shelf);
+    const auto areas = layout::areaBounds();
+    gridBounds = board ? areas.grid - getPosition() : juce::Rectangle<int>{};
+    contentBounds = shelf ? areas.largePanel - getPosition() : juce::Rectangle<int>{};
+    rowBounds = shelf ? areas.panelRow - getPosition() : juce::Rectangle<int>{};
+    repaint();
+}
+
 bool LargePanel::covers(juce::Rectangle<int> placeOnPage) const
 {
     const auto place = placeOnPage - getPosition();
@@ -102,7 +114,7 @@ void LargePanel::paint(juce::Graphics& g)
     g.setColour(look::colour::panel);
     g.fillPath(outlineOf(titleBounds.toFloat(), contentBounds.toFloat()));
     g.fillPath(outlineOf({}, gridBounds.toFloat()));
-    if (overControls != nullptr)
+    if (!rowBounds.isEmpty())
         look::drawPanel(g, rowBounds); // As if its buttons stood on the panels below it.
     g.setColour(look::colour::outline);
     constexpr float half = look::size::outline / 2;

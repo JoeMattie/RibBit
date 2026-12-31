@@ -107,6 +107,11 @@ void ControlsArea::connectBack()
 {
     automation.setLitColours(&look::Skin::automation, &look::Skin::textOnAutomation);
     connectEdit(automation, [this] {
+        if (workspace.isGridCovered()) {
+            context.panels.closePanel();
+            workspace.showSide(PatternSide::automation);
+            return;
+        }
         const bool showsNotes = workspace.side() == PatternSide::notes;
         workspace.showSide(showsNotes ? PatternSide::automation : PatternSide::notes);
     });
@@ -164,8 +169,8 @@ void ControlsArea::refresh()
     const bool canSelect = canEdit && !workspace.cursorFollows();
     const bool showsNotes = workspace.side() == PatternSide::notes;
     const auto isGliding = canSelect ? workspace.glideAtCursor() : std::nullopt;
-    automation.setOn(!showsNotes);
-    automation.setEnabled(canEdit);
+    automation.setOn(!showsNotes && !workspace.isGridCovered());
+    automation.setEnabled(!workspace.isHalfDone());
     velocity.setVisible(showsNotes && !patternTarget);
     velocity.setEnabled(canEdit);
     arm.setVisible(!showsNotes);
@@ -175,7 +180,8 @@ void ControlsArea::refresh()
 
     const auto neededFirst = neededToReachNotes(workspace);
     velocity.setNeededFirst(neededFirst);
-    for (auto* button : {&automation, &glide, &cut, &copy, &paste, &selectTrack, &selectAll})
+    automation.setNeededFirst(workspace.isGridCovered() ? juce::String{} : neededFirst);
+    for (auto* button : {&glide, &cut, &copy, &paste, &selectTrack, &selectAll})
         button->setNeededFirst(neededFirst);
 
     paste.setEnabled(canEdit && workspace.canPaste());

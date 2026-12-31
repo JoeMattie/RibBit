@@ -192,6 +192,10 @@ public:
         synth.addEntryButtons(keyboard.entryButtons());
         place(synth, bounds.synth);
         place(keyboard, bounds.keyboard);
+        auto& edit = synth.editButton();
+        place(edit, bounds.views.withTrimmedTop(60).withHeight(44).withTrimmedLeft(5).withWidth(49));
+        place(fx, edit.getBounds().translated(53, 0));
+        fx.onClick = [this] { toggleShelf(); };
         place(logo, bounds.logo);
         soundWarning.setBounds(bounds.soundWarning);
         addChildComponent(soundWarning);
@@ -242,7 +246,10 @@ public:
         giveFocusBack(panel.get(), focusedBeforePanel);
         if (panel != nullptr && panel->isParentOf(focusedBeforeQuestion.get()))
             focusedBeforeQuestion = focusedBeforePanel; // The question that is in front stays.
+        mixerView = MixerView::none;
         panel.reset();
+        fx.setOn(false);
+        synth.editButton().setOn(false);
         files.refreshButtons();
         context.workspace.setGridCovered(false);
         const bool wasWindow = std::exchange(isWindowOpen, false);
@@ -381,6 +388,30 @@ private:
         guardKeys();
     }
 
+    enum class MixerView { none, board, shelf, both };
+    void showMixer(MixerView view)
+    {
+        mixerView = view;
+        panel->showMixerParts(view != MixerView::shelf, view != MixerView::board);
+        controls.mixerButton().setOn(panel->coversGrid());
+        fx.setOn(view != MixerView::board);
+        context.workspace.setGridCovered(panel->coversGrid());
+        focusPanel();
+    }
+
+    void toggleShelf()
+    {
+        switch (mixerView) {
+            case MixerView::none:
+                controls.mixerButton().onClick();
+                showMixer(MixerView::shelf);
+                break;
+            case MixerView::shelf: closePanel(); break;
+            case MixerView::both: showMixer(MixerView::board); break;
+            case MixerView::board: showMixer(MixerView::both); break;
+        }
+    }
+
     void open(const juce::String& title, std::unique_ptr<juce::Component> content, juce::Rectangle<int> titlePart,
               juce::Rectangle<int> contentPart)
     {
@@ -388,6 +419,9 @@ private:
         closeDrawer();
         if (panel == nullptr || !panel->hasKeyboardFocus(true))
             focusedBeforePanel = getCurrentlyFocusedComponent();
+        mixerView = dynamic_cast<PanelOverGrid*>(content.get()) ? MixerView::both : MixerView::none;
+        synth.editButton().setOn(dynamic_cast<SynthPage*>(content.get()) != nullptr);
+        fx.setOn(mixerView == MixerView::both);
         panel = std::make_unique<LargePanel>(title, std::move(content));
         files.refreshButtons();
         panel->onClose = [this] { closePanel(); };
@@ -565,6 +599,8 @@ private:
     PatternSide lastSide = PatternSide::notes;
     SynthArea synth{context};
     KeyboardArea keyboard{context};
+    ToolButton fx{"", "FX Shelf", "FX Shelf", "Show or hide the pedal shelf"};
+    MixerView mixerView = MixerView::none;
     Logo logo{juce::Justification::bottomLeft}; // Right above the name of the song.
     OverloadLine soundWarning{context.sound, OverloadLine::Room::fewWords};
     WindowKeys keys{*this}; // What lies over the page gets them first.

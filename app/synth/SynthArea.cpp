@@ -17,8 +17,12 @@ SynthArea::SynthArea(AppContext& appContext)
     sound.onClick = [this] { openPage(SynthPage::Shows::sounds); };
     metronome.onClick = [&workspace = context.workspace] { workspace.setMetronomeOn(!workspace.isMetronomeOn()); };
     halfSpeed.onClick = [&workspace = context.workspace] { workspace.setHalfSpeed(!workspace.isAtHalfSpeed()); };
-    edit.onClick = [this] { openPage(SynthPage::Shows::controls); };
-    edit.setTooltip("Opens every control of this instrument");
+    edit.onClick = [this] {
+        if (editor != nullptr)
+            context.panels.closePanel();
+        else
+            openPage(SynthPage::Shows::controls);
+    };
 
     addAndMakeVisible(picker);
     addAndMakeVisible(sound);
@@ -56,7 +60,7 @@ void SynthArea::resized()
     picker.setBounds(area.removeFromLeft(InstrumentPicker::width));
     area.removeFromLeft(2 * look::size::gap);
     if (entryStrip) {
-        edit.setBounds(area.removeFromRight(layout::viewWidth).reduced(3, 0));
+        area.removeFromRight(layout::viewWidth);
         area.removeFromRight(look::size::gap);
         entryStrip->setBounds(area.removeFromRight(entryStrip->getWidth()));
         area.removeFromRight(look::size::gap);
@@ -85,7 +89,9 @@ void SynthArea::refresh()
 
 void SynthArea::openPage(SynthPage::Shows shows)
 {
-    context.panels.openPanel("Synth", std::make_unique<SynthPage>(context, instrument, shows));
+    auto page = std::make_unique<SynthPage>(context, instrument, shows);
+    editor = page.get();
+    context.panels.openPanel("Synth", std::move(page));
 }
 
 } // namespace iconsequence
