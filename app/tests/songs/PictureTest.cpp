@@ -292,3 +292,37 @@ TEST_CASE("mouse clicks clone or repeat a pattern and copy a note at both window
             keepToLookAt(page, (clone ? "clone-" : "right-click-") + juce::String(width), 1.0f);
         }
 }
+
+TEST_CASE("a sideways second press previews a row of repeats and a row of notes at both window sizes")
+{
+    for (const auto width : {960, 1280}) {
+        SongRig rig(std::vector<test::ColumnNumbers>{{0}, {1}, {2}, {3}, {4}, {5}});
+        PageView page{rig.model};
+        page.setSize(width, width * 5 / 8);
+        test::HiddenWindow window{page};
+        auto& strip = test::find<songs::SongStrip>(page, "Song");
+        const auto source = test::pointInStrip({4, 0});
+        const auto end = test::pointInStrip({0, 0});
+        window.clickAt(strip, source, 1000);
+        window.clickAt(strip, source, 2000);
+        window.pressAt(strip, source, 2100);
+        window.dragTo(strip, end, 2200);
+        keepToLookAt(page, "paint-patterns-" + juce::String(width), 1.0f);
+        window.releaseAt(strip, end, 2300);
+        const auto& order = rig.app.editor.song().order;
+        for (int place = 0; place < 4; ++place)
+            CHECK(order[static_cast<size_t>(place)].at(0) == order[4].at(0));
+
+        auto& grid = test::find<GridArea>(page, "Grid");
+        const auto start = grid.slotPlaces().slot({0, 0}).getCentre();
+        const auto finish = grid.slotPlaces().slot({0, 6}).getCentre();
+        window.clickAt(grid, start, 3000);
+        window.clickAt(grid, start, 4000);
+        window.pressAt(grid, start, 4100);
+        window.dragTo(grid, finish, 4200);
+        keepToLookAt(page, "paint-notes-" + juce::String(width), 1.0f);
+        window.releaseAt(grid, finish, 4300);
+        for (int step = 1; step <= 6; ++step)
+            CHECK(rig.app.workspace.shownSlot({0, step}) == rig.app.workspace.shownSlot({0, 0}));
+    }
+}

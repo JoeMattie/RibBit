@@ -15,6 +15,20 @@ juce::String namesOf(const PlaceRange& range, const juce::String& between)
 {
     return juce::String(range.first + 1) + between + juce::String(range.last + 1);
 }
+
+Command paintRepeats(OrderSlot from, int lastPlace)
+{
+    return {"Repeat pattern", from.place, [=](Song& song) -> Status {
+                const int direction = lastPlace > from.place ? 1 : -1;
+                for (int place = from.place; place != lastPlace;) {
+                    place += direction;
+                    const auto copy = copyPatternTo(from, {place, from.row}, CopyOfPattern::withSameNumber);
+                    if (const auto result = copy.change(song); !result)
+                        return result;
+                }
+                return Done{};
+            }};
+}
 } // namespace
 
 SongsArea::SongsArea(AppContext& contextToUse) : context(contextToUse), workspace(contextToUse.workspace)
@@ -65,6 +79,9 @@ SongsArea::SongsArea(AppContext& contextToUse) : context(contextToUse), workspac
     strip.onSelectGroup = whenTappable([this](PlaceRange places) { selectGroup(places); });
     strip.onDropPattern = whenUsable([this](OrderSlot from, songs::DropTarget to, std::optional<CopyOfPattern> copies) {
         return arranger.dropPattern(from, to, copies);
+    });
+    strip.onPaintRepeats = whenUsable([this](OrderSlot from, int lastPlace) {
+        return workspace.change(paintRepeats(from, lastPlace));
     });
     strip.onChangeNumber = whenUsable([this](OrderSlot slot, PatternId pattern) {
         return arranger.changeNumber(slot, pattern);

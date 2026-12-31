@@ -441,13 +441,29 @@ void SongStrip::press(const juce::MouseEvent& event)
                  .kind = *kind,
                  .from = part,
                  .to = part,
-                 .selected = selectedSlot(),
+                 .selected = *kind == PressKind::secondPress ? earlierClick->selected : selectedSlot(),
+                 .selectedBlock = *kind == PressKind::secondPress ? earlierClick->selectedBlock : state.block,
                  .grabbedAt = event.position - topLeftOf(part).toFloat(),
                  .pressed = PressTime::of(event),
                  .skipsRightClick = *kind == PressKind::editClick && isMeantForWhatIsGone(event, part),
                  .keys = CopyKeys{event.mods}};
     beginDragAutoRepeat(dragRepeatMilliseconds); // What is held still at the edge goes on scrolling.
     listenForKeys(getCurrentlyFocusedComponent());
+}
+
+bool SongStrip::paintsRepeats(const juce::MouseEvent& event)
+{
+    if (held->kind == PressKind::paintRepeats)
+        return true;
+    if (held->kind != PressKind::secondPress || !held->source.isMouse() || held->isLifted || !held->from.row ||
+        held->selectedBlock || held->selected != slotOf(held->from) || !canBeDragged(held->from))
+        return false;
+    const auto way = firstDirectionOf(event.position - event.mouseDownPosition);
+    if (!way || *way == FirstDirection::upOrDown || partAt(event.position).row != held->from.row)
+        return false;
+    held->kind = PressKind::paintRepeats;
+    columns->updateMouseCursor();
+    return true;
 }
 
 void SongStrip::drag(const juce::MouseEvent& event)
@@ -458,6 +474,10 @@ void SongStrip::drag(const juce::MouseEvent& event)
     useKeys(event.mods);
     if (held->button == PressButton::right)
         return dragByRightButton(event);
+    if (paintsRepeats(event)) {
+        aimAtPointer(scrollAtEdge(event));
+        return update();
+    }
     if (drawsBlock(event))
         return drawBlock(event);
     const int distance = event.getDistanceFromDragStart();
@@ -632,6 +652,8 @@ DropSign SongStrip::signForDrop() const
 
 juce::MouseCursor SongStrip::cursorNow() const
 {
+    if (held && held->kind == PressKind::paintRepeats)
+        return juce::MouseCursor::CopyingCursor;
     if (!held || !held->isLifted)
         return juce::MouseCursor::NormalCursor;
     if (held->copies)
@@ -729,7 +751,9 @@ void SongStrip::aimAtPointer(juce::Point<float> pointer)
     const auto real = juce::Point<float>{pointer.x + left, pointer.y};
     const juce::Point landing{juce::jlimit(inView.getX(), inView.getRight() - 1, real.x),
                               juce::jlimit(inView.getY(), inView.getBottom() - 1, real.y)};
-    if (held->drawsBlock)
+    if (held->kind == PressKind::paintRepeats)
+        held->to.place = std::clamp(partAt(landing).place, 0, count());
+    else if (held->drawsBlock)
         held->to = partAt(landing);
     else
         aimAt(real, landing);
@@ -852,7 +876,7 @@ void SongStrip::release(const juce::MouseEvent& event)
     if (held->button == PressButton::right)
         chooseByFirstWay(event);
     useKeys(event.mods);
-    if (drawsBlock(event) || held->isLifted || held->drawsGroup())
+    if (paintsRepeats(event) || drawsBlock(event) || held->isLifted || held->drawsGroup())
         aimAtPointer(event.getEventRelativeTo(window.get()).position);
     if (held->number)
         held->number->moveTo(event.position.y, event.mods.isShiftDown());
@@ -863,13 +887,16 @@ void SongStrip::release(const juce::MouseEvent& event)
 
 void SongStrip::finish(const Press& done, const juce::MouseEvent& release)
 {
-    if (done.drawsBlock) {
+    if (done.kind == PressKind::paintRepeats) {
+        if (done.to.place != done.from.place)
+            onPaintRepeats(slotOf(done.from), done.to.place);
+    } else if (done.drawsBlock) {
         if (const auto block = blockDrawnBy(done))
             onSelectBlock(*block);
         else
             onEndBlock();
     } else if (done.drawsGroup()) {
-        onSelectGroup(done.drawnGroup());
+        onSelectGroup(done.sweptPlaces());
     } else if (done.number) {
         if (done.number->isOther())
             drop(done);
@@ -880,7 +907,7 @@ void SongStrip::finish(const Press& done, const juce::MouseEvent& release)
         if (!done.hasLeft)
             onDoubleClickEmpty({std::min(done.from.place, count()), *done.from.row});
     } else if (done.kind == PressKind::tap || done.kind == PressKind::secondPress) {
-        lastClick = Click{done.from, done.pressed};
+        lastClick = Click{done.from, done.pressed, state.group ? std::nullopt : done.selected, done.selectedBlock};
         tap(done.from);
     } else if (done.kind == PressKind::editClick && !done.from.row) {
         onEndBlock();
@@ -1074,7 +1101,11 @@ ColumnFace SongStrip::columnFace(int place) const
     for (int row = 0; row < rowCount; ++row) {
         const OrderSlot here{place, row};
         auto& slot = face.slots[static_cast<size_t>(row)];
-        if (!isPatternDragged) {
+        if (held && held->kind == PressKind::paintRepeats && held->from.row == row &&
+            iconsequence::contains(held->sweptPlaces(), place)) {
+            slot = slotFace(here, slotOf(held->from));
+            slot.isSelected = isSelected(here);
+        } else if (!isPatternDragged) {
             slot = slotFace(here, {position, row});
             slot.isGap = isColumnMoved && place == held->to.place;
         } else {
@@ -1105,7 +1136,7 @@ NumberFace SongStrip::numberFace(int place, int position) const
     };
     if (held && held->drawsGroup()) {
         // As it will be when the button is let go. Loop repeats the group then.
-        mark(held->drawnGroup(), state.looped ? NumberFace::Span::loop : NumberFace::Span::group);
+        mark(held->sweptPlaces(), state.looped ? NumberFace::Span::loop : NumberFace::Span::group);
         return face;
     }
     mark(state.group, NumberFace::Span::group);
