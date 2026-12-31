@@ -26,6 +26,8 @@ struct BarPage : PageWithButtons {
     {
         clickButton("Mixer");
         clickButton("FX Shelf");
+        if (isPanelOpen())
+            clickButton("SENDS");
         settle();
     }
     void putEffect(int place, const Effect& effect)

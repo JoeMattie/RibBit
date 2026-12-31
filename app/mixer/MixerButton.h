@@ -6,6 +6,7 @@
 namespace iconsequence {
 
 struct AppContext;
+class MixerPanel;
 
 /// The way to the mixer and back. It is lit for as long as the mixer is open, whatever closes it.
 class MixerButton final : public ViewButton, private juce::ComponentListener {
@@ -20,7 +21,7 @@ private:
     void paintFaders(juce::Graphics&) const;
 
     AppContext& context;
-    juce::Component* mixer = nullptr; // While it is open. It belongs to the page.
+    MixerPanel* mixer = nullptr; // While it is open. It belongs to the page.
     mixer::ShelfPositions shelfPositions;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(MixerButton)

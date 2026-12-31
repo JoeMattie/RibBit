@@ -23,7 +23,7 @@ constexpr std::array controls{
     Control{"Velocity", ""},
     Control{"Track 3 volume", "Mixer"},
     Control{"Master volume", "Mixer"},
-    Control{"Track 3 send to FX 1", "Mixer"},
+    Control{"Track 3 send to FX 1", "SENDS"},
     Control{"FX 1 Delay Repeats", "FX Shelf"},
     Control{"Sound Tune", "Edit"},
     Control{"Envelope Attack", "Edit"},
@@ -34,6 +34,8 @@ struct DragPage : PageWithButtons {
     explicit DragPage(const char* panel = "") : hasPanel(*panel != 0)
     {
         REQUIRE(app.editor.apply(setMasterVolume(Volume{50})).ok()); // So that there is room above.
+        if (juce::String{panel} == "SENDS")
+            clickButton("Mixer");
         for (auto* button : all<juce::Button>())
             if (hasPanel && (button->getTitle() == panel || button->getButtonText() == panel))
                 clickAt(*button, button->getLocalBounds().toFloat().getCentre());
@@ -497,7 +499,7 @@ TEST_CASE("a note that a key writes during a drag stays, and the value goes back
 TEST_CASE("while the mouse holds a slider, a fader or a synth control, a finger or a pen does nothing to it")
 {
     using Source = juce::MouseInputSource::InputSourceType;
-    constexpr int endDistance = 35; // At 40, Velocity returns to its starting value of 127.
+    constexpr int endDistance = 25; // Stay below the point where Velocity returns to 127.
     std::vector others{Source::pen};
 #if !JUCE_MAC
     others.push_back(Source::touch); // A Mac has no touch mouse source.

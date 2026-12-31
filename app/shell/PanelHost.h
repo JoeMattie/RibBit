@@ -27,6 +27,7 @@ public:
 
     // The board and the shelf can be shown independently on the main page.
     virtual void showMixerBoard(bool show) { if (!show) closePanel(); }
+    virtual void showMixerDisplay() { showMixerBoard(true); }
     virtual void showEffectShelf() {}
 
     // The Close button and the Escape key do the same.
@@ -79,15 +80,14 @@ public:
     virtual ~PanelWithoutTitle() = default;
 };
 
-// For panel content that needs more room and leaves the notes to do so. This part lies over the grid, and the content
-// itself under the controls as ever, so the controls stay in reach between the two. Meanwhile the buttons and keys that
-// change or select notes are off, because nobody would see what they do.
+// The board shares the grid area with the editable tracks or takes it all for sends and large displays.
 class PanelOverGrid {
 public:
     virtual ~PanelOverGrid() = default;
 
-    // Belongs to the content. It is given 1248 x 381 units.
+    // Belongs to the content. At full height it is given 1248 x 381 units.
     virtual juce::Component& partOverGrid() = 0;
+    virtual void setCompact(bool) = 0;
 };
 
 // For panel content without a title that has a row of buttons of its own. They take the place of those that have no use
