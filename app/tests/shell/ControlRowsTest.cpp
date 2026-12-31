@@ -763,3 +763,37 @@ TEST_CASE("Group beside Play still selects the columns that Loop repeats")
         rig.clickButton("Loop");
     CHECK(rig.workspace.loopedPlaces() == PlaceRange{0, 1});
 }
+
+TEST_CASE("Rotate borrows the horizontal pad until tapped again")
+{
+    for (const auto size : sizes) {
+        RowsPage rig;
+        rig.setPageSize(size);
+        rig.put(2, 4, noteWith(60));
+        rig.clickSlot({2, 4});
+        auto& rotate = find(rig.page, "Rotate");
+        CHECK_FALSE(rotate.isEnabled());
+        const SlotRect box{2, 4, 1, 4};
+        rig.workspace.select(box);
+        rig.workspace.setDragAction(DragAction::copy);
+        const auto before = rig.app.editor.song();
+        const auto& target = find<juce::Label>(rig.page, "Edit target");
+        const auto grid = target.getText();
+        rig.clickButton("Rotate");
+        REQUIRE(rotate.getToggleState());
+        CHECK(rig.app.editor.song() == before);
+        for (const auto& [arrow, step] : {std::pair{"Step back", 7}, {"Step forward", 4}}) {
+            rig.clickButton(arrow);
+            CHECK(rig.noteAt(2, step));
+            CHECK(rig.workspace.selection() == box);
+            CHECK(rig.workspace.dragAction() == DragAction::copy);
+            CHECK(target.getText() == grid);
+        }
+        rig.clickButton("Rotate");
+        CHECK_FALSE(rotate.getToggleState());
+        CHECK(rig.workspace.selection() == box);
+        rig.clickButton("Step forward");
+        CHECK(rig.workspace.cursor() == SlotPosition{2, 5});
+        CHECK(rig.app.editor.song() == before);
+    }
+}
