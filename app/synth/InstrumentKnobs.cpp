@@ -248,7 +248,8 @@ void InstrumentKnobs::advance(Tie& tie)
     const auto& info = *tie.target;
     const auto from = positionOf(info, instrument.value(info));
     const auto to = tie.previous / 127.0;
-    if (tie.turn->stepDistance() > 0 || std::abs(to - from) <= mostPerTick) {
+    if (info.scale == ControlScale::choice || tie.turn->stepDistance() > mostPerTick ||
+        std::abs(to - from) <= mostPerTick) {
         tie.movingFrom.reset();
         tie.turn->turnTo(to, turnMilliseconds);
         return;
