@@ -64,9 +64,24 @@ void SwitchedStrip::showSwitches(bool isMuted, bool isSolo)
         onNewLight();
 }
 
+void SwitchedStrip::setDimmed(bool shouldDim)
+{
+    if (std::exchange(dimmed, shouldDim) != shouldDim)
+        repaint();
+}
+
 void SwitchedStrip::paintLight(juce::Graphics& g)
 {
     const auto flank = flankInStrip();
+    if (dimmed) {
+        const juce::Graphics::ScopedSaveState restore{g};
+        // Keep the lit glass and its immediate glow clear of the shade.
+        for (const auto* button : {&mute, &solo})
+            if (button->getToggleState())
+                g.excludeClipRegion((look::drawnPart(*button) + button->getPosition()).expanded(3));
+        g.setColour(juce::Colours::black.withAlpha(0.52f));
+        g.fillRect(getLocalBounds().withTop(labelRow().getBottom()));
+    }
     if (mute.isVisible() && mute.getToggleState())
         RaisedDeck::paintSideButtonGlow(g, flank, RaisedDeck::SideButtonKind::mute, mute.getAlpha());
     if (solo.isVisible() && solo.getToggleState())
