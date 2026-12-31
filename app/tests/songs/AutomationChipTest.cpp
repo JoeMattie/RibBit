@@ -215,7 +215,7 @@ TEST_CASE("a finished chip is made once for all that look the same, and again wh
                                            .metal = {},
                                            .glass = glassWith(1, true),
                                            .behind = juce::Colours::black,
-                                           .label = "7A",
+                                           .number = 7,
                                            .numberToLeft = 0,
                                            .size = {74, 42}};
     const auto first = get(usual);
@@ -227,10 +227,10 @@ TEST_CASE("a finished chip is made once for all that look the same, and again wh
     others[1].metal.strength = 0.5f;
     others[2].glass = glassWith(2, true);
     others[3].behind = juce::Colours::grey;
-    others[4].label = "8A";
+    others[4].number = 8;
     others[5].size.x = 37;
     others[6].numberToLeft = 6.5f;
-    others[7].label = "7B";
+    others[7].number = std::nullopt;
     for (const auto& other : others)
         CHECK(get(other) != first);
     CHECK(made == 9);
@@ -240,7 +240,7 @@ TEST_CASE("a finished chip is made once for all that look the same, and again wh
     // Those that nobody has used for long go first.
     for (int number = 100; number < 300; ++number) {
         auto other = usual;
-        other.label = songs::patternInRow(number, 0);
+        other.number = number;
         get(other);
         get(usual);
     }

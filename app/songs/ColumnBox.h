@@ -58,9 +58,7 @@ struct ColumnFace {
 // At least two digits, such as 07.
 juce::String patternName(int number);
 
-// On the page, the row letter follows the pattern number.
 juce::String rowLetter(int row);
-juce::String patternInRow(int number, int row);
 
 // Such as "row B, tracks 5 to 8".
 juce::String tracksOfRow(int row);

@@ -127,11 +127,6 @@ juce::String rowLetter(int row)
     return juce::String::charToString(static_cast<juce::juce_wchar>('A' + row));
 }
 
-juce::String patternInRow(int number, int row)
-{
-    return juce::String(number) + rowLetter(row);
-}
-
 juce::String tracksOfRow(int row)
 {
     const int first = row * tracksInPattern + 1;
@@ -151,7 +146,7 @@ void SlotBox::show(const SlotFace& face)
         return;
     shown = face;
     setTitle("Column " + juce::String(face.slot.place + 1) + ", " + tracksOfRow(face.slot.row) + ", " +
-             (face.number ? "pattern " + patternInRow(*face.number, face.slot.row) : "empty"));
+             (face.number ? "pattern " + patternName(*face.number) : "empty"));
     setDescription(describe(face));
     setAccessible(face.isInSong);
     repaint();
@@ -163,10 +158,9 @@ void SlotBox::paint(juce::Graphics& g)
     const bool isEmpty = !shown.number.has_value();
     const bool isFull = !isEmpty && !shown.isGap;
     const auto roomForSign = shown.sign == DropSign::none ? 0.0f : signSize + 2.0f;
-    const auto label = isEmpty ? juce::String{} : patternInRow(*shown.number, shown.slot.row);
     if (isFull) {
         const auto behind = patterns::behindGlass(colourOfEmptySlot(shown.slot.place), look::colour::pattern);
-        paintChip(g, tile, {shown.fill, shown.metal, shown.glass, behind, label, roomForSign / 2},
+        paintChip(g, tile, {shown.fill, shown.metal, shown.glass, behind, shown.number, roomForSign / 2},
                   ToolsOnPage::getInstance()->tools);
     } else {
         const auto empty = colourOfEmptySlot(shown.slot.place);
@@ -196,7 +190,7 @@ void SlotBox::paint(juce::Graphics& g)
                   shown.copies ? colourOf(shown.copies) : look::colour::active);
     g.setColour(look::colour::textOnNote);
     g.setFont(look::font::label().boldened());
-    g.drawFittedText(label, numberArea.withTrimmedBottom(1.5f).toNearestInt(), juce::Justification::centred, 1);
+    g.drawText(patternName(*shown.number), numberArea.withTrimmedBottom(1.5f), juce::Justification::centred, false);
 }
 
 std::unique_ptr<juce::AccessibilityHandler> SlotBox::createAccessibilityHandler()

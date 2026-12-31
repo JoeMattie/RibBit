@@ -45,7 +45,7 @@ void paintGlass(juce::Graphics& g, juce::Rectangle<float> area, const ChipLook& 
     const auto pixels = [perUnit](float length) { return std::max(1.0f, std::round(length * perUnit * 64) / 64); };
     const juce::Point size{pixels(area.getWidth()), pixels(area.getHeight())};
     const FinishedChips::Kind kind{look.fill.image, look.fill.colour, look.metal,        look.glass,
-                                   look.behind,     look.label,       look.numberToLeft, size};
+                                   look.behind,     look.number,      look.numberToLeft, size};
     const auto picture = tools.finished.get(kind, [&](const juce::ImageType& type) {
         patterns::GlassChip chip{look.glass, size, {}, {}, look.behind, {}};
         const auto imageWith = [&](const auto& paint) {
@@ -67,9 +67,9 @@ void paintGlass(juce::Graphics& g, juce::Rectangle<float> area, const ChipLook& 
                     tools.metals.draw(own, area, look.metal.chordHeight, ChipBorder::none, look.metal.strength);
             });
         }
-        if (look.label.isNotEmpty())
+        if (look.number)
             chip.number = imageWith([&](juce::Graphics& own) {
-                fillNumber(own, area.translated(-look.numberToLeft, 0), look.label, tools.digits);
+                fillNumber(own, area.translated(-look.numberToLeft, 0), *look.number, tools.digits);
             });
         return patterns::pictureOf(chip, type);
     });

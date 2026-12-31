@@ -1241,7 +1241,7 @@ juce::String SongStrip::tooltipAt(juce::Point<int> point) const
     const auto dragging = state.dragAction == DragAction::copy
                               ? "clone " + dragged
                               : "move " + dragged + ", with Ctrl or the middle button to clone " + them;
-    auto text = slot + ", pattern " + patternInRow(shownNumber(*pattern), *part.row) + ". Tap to select it. Drag to " +
+    auto text = slot + ", pattern " + patternName(shownNumber(*pattern)) + ". Tap to select it. Drag to " +
                 dragging + ". Press Shift during the drag to repeat " + them + ". Shift-drag to draw a box." +
                 " Right-click to repeat the selection here. If the selection is empty, this pattern repeats there. "
                 "Right-drag to repeat this pattern in another slot.";

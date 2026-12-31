@@ -35,7 +35,7 @@ public:
     {
         for (int row = 0; row < layout.blocks * rowCount; ++row)
             for (int column = 0; column < layout.across; ++column)
-                paint(layout.slotAt(column, row), patternAt(column, row), row % rowCount);
+                paint(layout.slotAt(column, row), patternAt(column, row));
     }
 
 private:
@@ -60,20 +60,20 @@ private:
         return place < song.order.size() ? song.order[place].at(row % rowCount) : std::nullopt;
     }
 
-    void paint(juce::Rectangle<int> slot, std::optional<PatternId> pattern, int row)
+    void paint(juce::Rectangle<int> slot, std::optional<PatternId> pattern)
     {
         const auto chip = layout.hasDetails ? largeChipIn(slot) : smallChips.chipIn(slot);
-        const auto look = pattern ? lookOf(*pattern, chip, row) : ChipLook{palette.skin.emptyPlace};
+        const auto look = pattern ? lookOf(*pattern, chip) : ChipLook{palette.skin.emptyPlace};
         if (!layout.hasDetails)
             return smallChips.paint(g, chip, look, tools);
         paintChip(g, chip, look, tools, pattern ? chipline::usual : chipline::onEmptyPlace);
         if (!pattern)
             return;
         g.setColour(palette.skin.textOnNote);
-        fillNumber(g, chip, look.label, tools.digits);
+        fillNumber(g, chip, shownNumber(*pattern), tools.digits);
     }
 
-    ChipLook lookOf(PatternId id, juce::Rectangle<float> chip, int row)
+    ChipLook lookOf(PatternId id, juce::Rectangle<float> chip)
     {
         const auto [found, isNew] = drawn.try_emplace(id);
         auto& [gradient, metal, glass] = found->second;
@@ -85,8 +85,8 @@ private:
         }
         const auto fill =
             gradient.isValid() ? patterns::fillWith(gradient, chip) : juce::FillType{palette.skin.pattern};
-        const auto label = layout.hasDetails ? patternInRow(shownNumber(id), row) : juce::String{};
-        return {fill, metal, glass, patterns::behindGlass(palette.skin.emptyPlace, palette.skin.pattern), label};
+        const auto number = layout.hasDetails ? std::optional{shownNumber(id)} : std::nullopt;
+        return {fill, metal, glass, patterns::behindGlass(palette.skin.emptyPlace, palette.skin.pattern), number};
     }
 
     juce::Graphics& g;
