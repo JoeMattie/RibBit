@@ -1,6 +1,9 @@
 #include "PageWithButtons.h"
 #include "controls/LeftShelf.h"
 #include "core/edit/AutomationCommands.h"
+#include "files/SynthRules.h"
+#include "songfile/format/SongText.h"
+#include "synth/engine/SongAutomation.h"
 
 using namespace iconsequence;
 using namespace iconsequence::test;
@@ -480,4 +483,62 @@ TEST_CASE("the playing bank advances from the last step to the first after a sto
     CHECK(rig.workspace.cursor() == SlotPosition{1, 0});
     rig.app.toggles.set(Toggle::moveCursorAfterNote, false);
     CHECK_FALSE(find(rig.page, "Auto Step").getToggleState());
+}
+
+TEST_CASE("Mixer sweeps glide within a drag and hold between drags after reopening")
+{
+    PageWithButtons rig;
+    auto& w = rig.workspace;
+    rig.clickButton("Automation");
+    REQUIRE(w.change(setAutomationNote(0, {10, 5}, {.changes = {{"track.3.volume", 50.0}}, .glide = true})));
+    rig.clickButton("Mixer");
+    rig.clickButton("Write on track 11");
+    rig.clickButton("Arm automation note");
+    rig.clickButton("Follow");
+    w.togglePlay();
+    rig.run(1000);
+    deliverMessages();
+    auto& fader = find<juce::Slider>(rig.page, "Track 3 volume");
+    const auto move = [&](int step, float distance) {
+        REQUIRE(w.playhead().step == step);
+        rig.window.dragTo(fader, fader.getLocalBounds().getCentre().toFloat().translated(0, distance), rig.time += 20);
+        deliverMessages();
+        return fader.getValue();
+    };
+    rig.window.press(fader, rig.time += 1000);
+    const auto firstAmount = move(0, 10);
+    rig.runSteps(2);
+    deliverMessages();
+    const auto end = move(2, 30);
+    rig.window.release(fader, rig.time += 20, {0, 30});
+    deliverMessages();
+    REQUIRE(firstAmount > end);
+    rig.runSteps(3);
+    deliverMessages();
+    rig.window.press(fader, rig.time += 1000);
+    const auto next = move(5, -15);
+    rig.window.release(fader, rig.time += 20, {0, -15});
+    deliverMessages();
+    REQUIRE(next > end);
+    w.togglePlay();
+
+    const auto rules = soundRulesOf(controlTable());
+    const auto text = songToText(rig.app.editor.song(), rules);
+    REQUIRE(text.ok());
+    const auto opened = songFromText(text.value(), rules);
+    REQUIRE(opened.ok());
+    REQUIRE(w.openSong(opened.value().song).ok());
+    const auto volume = automated::numberOf(*ControlName::from("track.3.volume")).value();
+    w.togglePlay();
+    for (int quarter = 1; quarter <= 22; ++quarter) {
+        rig.run(Rig::framesPerStep / 4);
+        const auto heard = rig.app.engine.heardValues().at(volume).value();
+        CAPTURE(quarter);
+        if (quarter <= 8)
+            CHECK(heard == doctest::Approx(firstAmount + (end - firstAmount) * quarter / 8).epsilon(0.02));
+        else if (quarter <= 20)
+            CHECK(heard == end);
+        else
+            CHECK(heard == next);
+    }
 }

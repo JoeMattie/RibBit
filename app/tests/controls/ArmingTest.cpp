@@ -4,6 +4,7 @@
 
 #include "controls/ControlsArea.h"
 #include "controls/LeftShelf.h"
+#include "core/edit/AutomationCommands.h"
 #include "core/edit/InstrumentCommands.h"
 #include "core/edit/TrackLockCommands.h"
 #include "files/SynthRules.h"
@@ -470,6 +471,7 @@ TEST_CASE("Arm records only hand changes on the selected track and replays them 
     CHECK(notes.size() == (follow ? 4 : 3));
     const auto linked = automationOf(rig.app.editor.song(), rig.app.editor.song().order.back());
     CHECK(linked.at({10, follow ? 1 : 4}) == notes.at({10, follow ? 1 : 4}));
+    CHECK(notes.at({10, follow ? 1 : 4}).glide == follow);
     if (follow)
         CHECK(notes.at({10, 0}).changes == ControlChanges{{"track.3.volume", 18.0}});
     CHECK(notes.at({10, follow ? 1 : 4}).changes == ControlChanges{{"track.3.volume", 42.0}});
@@ -487,7 +489,7 @@ TEST_CASE("Arm records only hand changes on the selected track and replays them 
     rig.run(1000);
     const auto heard = [&] { return rig.app.engine.heardValues().at(automated::numberOf(volume).value()); };
     if (follow)
-        CHECK(heard() == 18.0f);
+        CHECK(heard().value() == doctest::Approx(22.0f).epsilon(0.02));
     rig.runSteps(follow ? 1 : 4);
     CHECK(heard() == 42.0f);
 }
@@ -520,4 +522,41 @@ TEST_CASE("Follow writes in the playing column even when the armed cursor stays 
     REQUIRE(notes.contains(target));
     CHECK(notes.at(target).changes == ControlChanges{{"track.2.mute", std::string{"on"}}, {"track.3.volume", 37.0}});
     CHECK(song.tracks == before.tracks);
+}
+
+TEST_CASE("Follow changes Glide only where the moving fader owns the note")
+{
+    ArmedRig rig;
+    auto& w = rig.workspace;
+    const auto volume = *ControlName::from("track.3.volume");
+    const AutomationNote other{.changes = {{"track.4.volume", 27.0}}};
+    REQUIRE(w.change(setAutomationNote(0, {10, 1}, other)));
+    REQUIRE(w.change(setAutomationNote(0, {10, 2}, {.changes = {{"track.3.volume", 10.0}}})));
+    REQUIRE(w.change(setAutomationNote(0, {10, 3}, {.changes = other.changes, .glide = true})));
+    w.selectWriteTrack(10);
+    w.setRecordOn(true);
+    w.togglePlay();
+    rig.run(1000);
+    juce::Component slider;
+    for (int step = 0; step < 4; ++step) {
+        REQUIRE(w.playhead().step == step);
+        REQUIRE(w.moveControl(volume, 20.0 + step, &slider));
+        if (step == 2)
+            w.letGoOfSlider(&slider);
+        rig.runSteps(1);
+    }
+    w.letGoOfSlider(&slider);
+    w.togglePlay();
+    const auto notes = w.shownAutomation();
+    CHECK_FALSE(notes.at({10, 0}).glide);
+    CHECK_FALSE(notes.at({10, 1}).glide);
+    CHECK(notes.at({10, 2}).glide);
+    CHECK(notes.at({10, 3}).glide);
+    for (int step : {1, 3}) {
+        auto expected = other.changes;
+        expected.emplace("track.3.volume", 20.0 + step);
+        CHECK(notes.at({10, step}).changes == expected);
+    }
+    REQUIRE(w.change(setGlideOfAutomation(0, SlotRect::single({10, 2}), false)));
+    CHECK_FALSE(w.shownAutomation().at({10, 2}).glide);
 }
