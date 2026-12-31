@@ -4,6 +4,7 @@
 #include "core/model/Racks.h"
 #include "files/OwnPresetsOnDisk.h"
 #include "files/Paths.h"
+#include "grid/GridArea.h"
 #include "grid/GridPicture.h"
 #include "keyboard/Piano.h"
 #include "mixer/OwnEffects.h"
@@ -678,4 +679,49 @@ TEST_CASE("the view buttons outline the selected view and its pair")
     click(page, "Automation");
     click(page, "Automation");
     rig.keepInEverySize("views-notes-shelf");
+}
+
+TEST_CASE("the direction pad moves between real columns at the left edge of the song")
+{
+    for (const int count : {16, 17}) {
+        PageWithNotes rig;
+        HiddenWindow window{*rig.page};
+        auto& workspace = rig.app.workspace;
+        rig.editOrder([count](auto& order) {
+            while (static_cast<int>(order.size()) < count)
+                order.push_back(Column::with(*order.front().at(0)));
+        });
+        auto& strip = find<juce::Component>(*rig.page, "Song");
+        auto time = juce::Time::currentTimeMillis();
+        for (const int width : {960, 1280}) {
+            window.setSize(width, width * 5 / 8);
+            rig.page->setSize(window.getWidth(), window.getHeight());
+            const auto suffix = juce::String(count) + "-" + juce::String(width);
+            window.clickAt(strip, {42, 22}, time += 1000);
+            deliverMessages();
+            auto& right = find(*rig.page, "Step forward");
+            window.clickAt(right, right.getLocalBounds().toFloat().getCentre(), time += 1000);
+            deliverMessages();
+            CHECK(workspace.selectedSlot() == OrderSlot{1, 0});
+            auto& last = find<juce::Component>(strip, "Column 16");
+            auto& next = find<juce::Component>(strip, "Column 17");
+            const auto edge = strip.getLocalBounds().getRight();
+            CHECK(strip.getLocalArea(&last, last.getLocalBounds()).getRight() <= edge);
+            CHECK(next.isShowing() == (count == 17));
+            if (count == 17) {
+                const auto bounds = strip.getLocalArea(&next, next.getLocalBounds());
+                CHECK(edge - bounds.getX() == doctest::Approx(bounds.getWidth() * 0.25).epsilon(0.15));
+            }
+            keepToLookAt(*rig.page, "patterns-" + suffix);
+
+            auto& grid = find<GridArea>(*rig.page, "Grid");
+            window.clickAt(grid, grid.slotPlaces().slot({1, 4}).getCentre(), time += 1000);
+            deliverMessages();
+            auto& down = find(*rig.page, "Step down");
+            window.clickAt(down, down.getLocalBounds().toFloat().getCentre(), time += 1000);
+            deliverMessages();
+            CHECK(workspace.cursor() == SlotPosition{2, 4});
+            keepToLookAt(*rig.page, "notes-" + suffix);
+        }
+    }
 }
