@@ -133,6 +133,7 @@ private:
         ShownPatterns patterns;
         std::shared_ptr<const Song> song; // As the last notch left it, so that any other change shows.
         grid::PitchWheel wheel{};
+        std::optional<Note> originalNote{};
     };
 
     bool isFollowing(const juce::MouseEvent&) const;
@@ -155,7 +156,8 @@ private:
     SlotRect slotsInBox(const GridPress&) const;
     void drawSelection(const GridPress&);
     void drop(const GridPress&);
-    void turnPitches(const std::vector<NotePitch>&);
+    void turnSlot(const Slot&, int steps);
+    void applyWheelChange(const Command&);
     Command clearing(const SlotRect&) const;
     bool isWheelRunOn(SlotPosition) const;
     void leaveNoteToOthers();

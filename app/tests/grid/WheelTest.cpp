@@ -123,7 +123,7 @@ TEST_CASE("a notch of the wheel over a note is a semitone, with Shift an octave,
     }
 }
 
-TEST_CASE("the wheel stops at the lowest and the highest note, octaves stay whole, and the way back starts at once")
+TEST_CASE("the wheel stops at the highest note, octaves stay whole, and the way back starts at once")
 {
     struct Case {
         int before;
@@ -132,7 +132,7 @@ TEST_CASE("the wheel stops at the lowest and the highest note, octaves stay whol
         int after;
     };
     for (const auto& [before, notches, modifiers, after] :
-         {Case{118, 6, 0, 120}, Case{38, -6, 0, 36}, Case{100, 3, Mods::shiftModifier, 112},
+         {Case{118, 6, 0, 120}, Case{100, 3, Mods::shiftModifier, 112},
           Case{50, -3, Mods::shiftModifier, 38}, Case{120, 1, 0, 120}, Case{36, -1, Mods::shiftModifier, 36}}) {
         CAPTURE(before);
         CAPTURE(notches);
@@ -143,6 +143,47 @@ TEST_CASE("the wheel stops at the lowest and the highest note, octaves stay whol
         t.turn(back);
         CHECK(t.pitch() == after + back);
     }
+}
+
+TEST_CASE("the wheel steps down through C-0, Stop and Pattern Break and back up without losing the note")
+{
+    WheelGrid t{37};
+    t.forgetHistory();
+    const auto before = t.slots();
+    t.turn(-1);
+    REQUIRE(t.pitch() == 36);
+    t.turn(-1);
+    CHECK(t.slots().at(turned) == Slot{Stop{}});
+    t.turn(-1);
+    CHECK(t.slots().at(turned) == Slot{PatternBreak{}});
+    t.turn(-1);
+    CHECK(t.slots().at(turned) == Slot{PatternBreak{}});
+    t.turn(1);
+    CHECK(t.slots().at(turned) == Slot{Stop{}});
+    t.turn(1);
+    REQUIRE(t.pitch() == 36);
+    t.turn(1);
+    CHECK(t.slots() == before);
+    CHECK_FALSE(t.context.editor.canUndo());
+}
+
+TEST_CASE("one wheel run from Pattern Break through Stop to a note takes one Undo")
+{
+    WheelGrid t;
+    t.put(turned, PatternBreak{});
+    t.forgetHistory();
+    const auto before = t.slots();
+    auto expected = before;
+    expected.at(turned) = t.context.workspace.nextNote(Pitch{37});
+    t.turn(1);
+    CHECK(t.slots().at(turned) == Slot{Stop{}});
+    t.turn(smooth(2));
+    CHECK(t.slots() == expected);
+    t.context.workspace.undo();
+    CHECK(t.slots() == before);
+    CHECK_FALSE(t.context.editor.canUndo());
+    t.context.workspace.redo();
+    CHECK(t.slots() == expected);
 }
 
 TEST_CASE("a fast turn that arrives as one event counts all of its notches, and stops at the highest note")
@@ -338,7 +379,7 @@ TEST_CASE("in the middle of a run, the open song is what the screen shows")
     CHECK_FALSE(editor.canUndo()); // It did nothing in the end.
 }
 
-TEST_CASE("over anything that is not a note, the wheel is not for the grid")
+TEST_CASE("the wheel passes empty slots and labels to the page")
 {
     struct Page final : juce::Component {
         void mouseWheelMove(const juce::MouseEvent&, const juce::MouseWheelDetails&) override { ++turns; }
@@ -346,12 +387,10 @@ TEST_CASE("over anything that is not a note, the wheel is not for the grid")
     } page;
     WheelGrid t;
     page.addAndMakeVisible(t.grid);
-    t.put({2, 3}, PatternBreak{});
     const auto song = t.context.editor.snapshot();
-    const auto stop = t.centreOf({turned.track, turned.step + 4});
     const auto label = t.centreOf({3, 0}).withX(4), numbers = t.centreOf({0, 9}).withY(4);
     int turns = 0;
-    for (const auto point : {t.centreOf({0, 0}), t.centreOf({2, 3}), stop, label, numbers}) {
+    for (const auto point : {t.centreOf({0, 0}), label, numbers}) {
         t.finger.turnWheel(point, ordinary(1));
         CHECK(page.turns == ++turns);
     }

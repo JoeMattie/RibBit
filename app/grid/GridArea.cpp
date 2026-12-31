@@ -239,7 +239,8 @@ void GridArea::mouseExit(const juce::MouseEvent&)
 void GridArea::mouseWheelMove(const juce::MouseEvent& event, const juce::MouseWheelDetails& details)
 {
     const auto slot = places.slotAt(event.position);
-    if (!slot || !std::holds_alternative<Note>(workspace.shownContents(*slot)))
+    if (!slot || workspace.side() == PatternSide::automation ||
+        std::holds_alternative<Empty>(workspace.shownSlot(*slot)))
         return Component::mouseWheelMove(event, details);
     if (workspace.isDragging() || event.mods.isAnyMouseButtonDown() || details.isInertial)
         return;
@@ -252,10 +253,19 @@ void GridArea::mouseWheelMove(const juce::MouseEvent& event, const juce::MouseWh
     if (isWheelIgnored)
         return;
     const auto byOctaves = event.mods.isShiftDown();
+    const auto steps = wheelRun->wheel.turn(details, byOctaves);
+    if (steps == 0)
+        return;
+    const auto& contents = workspace.shownSlot(*slot);
+    const auto* note = std::get_if<Note>(&contents);
+    const auto single = wheelRun->slots == SlotRect::single(*slot);
+    if (!note || (single && !byOctaves && note->pitch.value() + steps < Pitch::lowest))
+        return turnSlot(contents, steps);
+
     const auto notes = notesMovingWith(*slot);
-    const auto turned = grid::movedBy(notes, wheelRun->wheel.turn(details, byOctaves), byOctaves);
+    const auto turned = grid::movedBy(notes, steps, byOctaves);
     if (turned != notes)
-        turnPitches(turned);
+        applyWheelChange(setPitches(workspace.shownPlace(), turned));
 }
 
 // Also comes while the pointer stands still.
@@ -526,9 +536,34 @@ void GridArea::drop(const GridPress& done)
     workspace.dropSelection(distance, done.action());
 }
 
-void GridArea::turnPitches(const std::vector<NotePitch>& notes)
+void GridArea::turnSlot(const Slot& contents, int steps)
 {
-    workspace.change(setPitches(workspace.shownPlace(), notes), this);
+    constexpr int stop = Pitch::lowest - 1;
+    constexpr int patternBreak = stop - 1;
+    auto& run = *wheelRun;
+    int position = std::holds_alternative<Stop>(contents) ? stop : patternBreak;
+    if (const auto* note = std::get_if<Note>(&contents)) {
+        run.originalNote = *note;
+        position = note->pitch.value();
+    }
+    const auto next = std::clamp(position + steps, patternBreak, Pitch::highest);
+    if (next == position)
+        return;
+
+    Slot replacement = PatternBreak{};
+    if (next == stop)
+        replacement = Stop{};
+    else if (next >= Pitch::lowest) {
+        auto note = run.originalNote.value_or(workspace.nextNote(Pitch{next}));
+        note.pitch = Pitch{next};
+        replacement = note;
+    }
+    applyWheelChange(setSlot(workspace.shownPlace(), run.slot, replacement));
+}
+
+void GridArea::applyWheelChange(const Command& command)
+{
+    workspace.change(command, this);
     // The edit can move the screen to another pattern, which ends the run before this notch is heard.
     if (wheelRun) {
         wheelRun->song = editor.snapshot();
