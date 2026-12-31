@@ -103,6 +103,22 @@ TEST_CASE("raised chassis plates align flush to group/strip borders and Master a
     const auto faderCavityPx = pxAt(track1Frame.getX() + 1.5f, clearY);
     CHECK(ridgePx.getBrightness() > faderCavityPx.getBrightness() + 0.08f);
 
+    // The group rim stays light beside the fader top and turns under Solo before reaching the mount.
+    const auto left = static_cast<float>(board.strips()[0]->getX()) - 2.0f;
+    const auto edge = pxAt(left + 1.0f, 300.0f).getBrightness();
+    CHECK(std::abs(pxAt(left + 1.0f, 222.0f).getBrightness() - edge) < 0.06f);
+    rig.button(2, "mute").onClick();
+    rig.deliverChanges();
+    const auto muted = renderComponent(board, 2.0f);
+    for (int i = 0; i < tracksInPattern; ++i) {
+        CAPTURE(i);
+        const int x = board.strips()[i]->getX();
+        for (const auto& picture : {img, muted}) {
+            CHECK(picture.getPixelAt((x + 3) * 2, 377 * 2).getBrightness() > 0.34f);
+            CHECK(picture.getPixelAt((x + 12) * 2, 377 * 2).getBrightness() < 0.30f);
+        }
+    }
+
     // Light-gray encapsulating bottom rim runs continuously under all 4 tracks and the group strip (zero bottom gap).
     const auto group1Right = static_cast<float>(board.groupStrips()[0]->getRight());
     const auto rimUnderTrack = pxAt(static_cast<float>(board.strips()[1]->getBounds().getCentreX()), 379.5f);
