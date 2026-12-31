@@ -375,11 +375,11 @@ TEST_CASE("watching Ring mod reports its input until bypass and leaves the sound
     CHECK(loudness.take() == LoudnessIntoPlaces{});
 }
 
-TEST_CASE("the screen gets how loud the sound is that goes into Chorus, which changes no sound")
+TEST_CASE_TEMPLATE("watching the input peak of Chorus or Crusher leaves the sound alone", Pedal, Chorus, Crusher)
 {
     WatchedPlaces loudness;
     loudness.watch(true);
-    Chain unseen({strong, Chorus{}}), seen(unseen.effects);
+    Chain unseen({strong, Pedal{}}), seen(unseen.effects);
     seen.onScreen.loudnessIn = &loudness;
     const Sound loud = steady(longestBlock, zeroDecibels / 2);
     CHECK((seen.play(loud) == unseen.play(loud)));
@@ -388,7 +388,7 @@ TEST_CASE("the screen gets how loud the sound is that goes into Chorus, which ch
     expected[effectPlaceCount + 1] = *std::ranges::max_element(goingIn) / zeroDecibels;
     CHECK(loudness.take() == expected);
 
-    std::get<Chorus>(seen.effects[1]).isOn = false;
+    std::get<Pedal>(seen.effects[1]).isOn = false;
     seen.play(loud);
     CHECK(loudness.take() == LoudnessIntoPlaces{});
 }

@@ -411,7 +411,7 @@ inline bool showsLoudnessIn(const HeardEffect& effect)
 {
     return (std::holds_alternative<HeardTubeDrive>(effect) || std::holds_alternative<HeardChorus>(effect)
             || std::holds_alternative<HeardFlanger>(effect) || std::holds_alternative<HeardRingMod>(effect)
-            || std::holds_alternative<HeardVinyl>(effect))
+            || std::holds_alternative<HeardVinyl>(effect) || std::holds_alternative<HeardCrusher>(effect))
         && isSwitchedOn(effect);
 }
 

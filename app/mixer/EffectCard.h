@@ -59,6 +59,8 @@ public:
     void showFight(std::optional<float> level, Fight::Clock::time_point now);
     const Chorus* chorus() const { return std::get_if<Chorus>(&shown); }
     void rideWaves(std::optional<float> level, double step, LiveEngine::Clock::time_point now);
+    const Crusher* crusher() const { return std::get_if<Crusher>(&shown); }
+    void jump(float hit);
     const Vinyl* vinyl() const { return std::get_if<Vinyl>(&shown); }
     void spinRecord(float hit, LiveEngine::Clock::time_point now);
     bool hasFlaps() const { return std::holds_alternative<TubeDrive>(shown); }
@@ -172,6 +174,7 @@ private:
     LiveEngine::Clock::time_point lastSpeakerSound{};
     int speakerPeak = 0;
     Fight fight;
+    int heldFrames = 0;
     LiveEngine::Clock::time_point lastRide{}, lastChorusSound{};
     juce::OwnedArray<EffectControls> controls; // As in effectKinds().
     std::shared_ptr<const PedalDesign> pedal;  // Null while a box stands here, or nothing.

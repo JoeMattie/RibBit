@@ -3463,6 +3463,62 @@ TEST_CASE("the screen of the crusher follows an automation note, and goes back w
     CHECK(areAlike(rig.picture(screen), whole));
 }
 
+TEST_CASE("8-Bit Hero jumps above scrolling hills on a kick and rests when the sound ends")
+{
+    PlayingRig rig;
+    rig.putKicks(32);
+    rig.set(CrusherRig::crusherOf(16, 48000));
+    const juce::Rectangle<int> eyes{60, 12, 32, 6}, hills{24, 50, 100, 8};
+    const auto stillEyes = rig.picture(eyes);
+    const auto stillHills = rig.picture(hills);
+    rig.app.workspace.togglePlay();
+    rig.playOn(3);
+    CHECK_FALSE(areAlike(stillEyes, rig.picture(eyes)));
+    const auto first = rig.picture(hills);
+    CHECK_FALSE(areAlike(first, stillHills));
+    rig.playOn(2);
+    CHECK_FALSE(areAlike(first, rig.picture(hills)));
+    SUBCASE("silence") { rig.playOn(24); }
+    SUBCASE("less movement")
+    {
+        rig.panel->showsLessMovement = [] { return true; };
+        rig.playOn();
+    }
+    SUBCASE("another rack")
+    {
+        test::find(*rig.panel, "Master rack").onClick();
+        rig.playOn();
+        test::find(*rig.panel, "FX 1-8 rack").onClick();
+    }
+    CHECK(areAlike(stillEyes, rig.picture(eyes)));
+    CHECK(areAlike(stillHills, rig.picture(hills)));
+}
+
+TEST_CASE("8-Bit Hero holds frames longer at low Rate and stays dark in bypass")
+{
+    const auto changes = [](Crusher crusher) {
+        PlayingRig rig;
+        rig.putKicks(2);
+        rig.set(crusher);
+        const juce::Rectangle<int> glass{24, 12, 100, 46};
+        auto before = rig.picture(glass);
+        rig.app.workspace.togglePlay();
+        int count = 0;
+        for (int frame = 0; frame < 12; ++frame) {
+            rig.playOn();
+            const auto after = rig.picture(glass);
+            if (!areAlike(before, after))
+                ++count;
+            before = after;
+        }
+        return count;
+    };
+    const int slow = changes(CrusherRig::crusherOf(16, 1000));
+    CHECK(slow > 0);
+    CHECK(changes(CrusherRig::crusherOf(16, 48000)) > slow);
+    CHECK(changes(Crusher{.isOn = false}) == 0);
+}
+
 TEST_CASE("The Wizard pedal is 672 units wide, flashes bumpers on Shoot hits, and stays still with less movement")
 {
     PlayingRig rig;
