@@ -1,8 +1,8 @@
 // Width turns with the mouse in the open synth panel while a hand plays with Write and Auto step on: on the keys of the
 // screen, on the computer's keyboard and on a MIDI keyboard.
 
-#include "PlayedPage.h"
 #include "../files/ExportRig.h"
+#include "PlayedPage.h"
 #include "synth/ControlTile.h"
 
 using namespace iconsequence;
@@ -301,6 +301,9 @@ TEST_CASE("MIDI knob waits for Pan, follows only its keyboard and channel and su
         for (int value : {0, 2, 25})
             rig.send(value);
         rig.click(rig.placeOf(rig.button("Done")));
+        const auto tooltip = find<ControlTile>(rig.page, "Output Pan").getTooltip();
+        CHECK(tooltip.contains("Knob 0 on Keyboard A"));
+        CHECK(tooltip.contains("channel 11"));
         rig.send(50);
         CHECK(rig.pan() == 0);
         rig.send(64);
