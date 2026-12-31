@@ -220,7 +220,7 @@ TEST_CASE("stutter screen follows the captured right channel, repeat, Reverse, C
     effect.follow(asHeard(settings), amounts, 1024);
     Sound left(1024), right(1024);
     std::fill_n(right.begin(), 512, 0.5f);
-    SUBCASE("silent capture") { std::ranges::fill(right, 0); }
+    SUBCASE("silent capture") { std::ranges::fill(right, 0.0f); }
     TrackBlocks tracks{};
     tracks[0] = {left, right};
     const PlaceInPattern here{.step = 0, .nextStep = 1, .goesOn = true, .stretch = 1,
