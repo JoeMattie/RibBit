@@ -499,7 +499,7 @@ TEST_CASE("a note that a key writes during a drag stays, and the value goes back
 TEST_CASE("while the mouse holds a slider, a fader or a synth control, a finger or a pen does nothing to it")
 {
     using Source = juce::MouseInputSource::InputSourceType;
-    constexpr int endDistance = 35; // At 40, Velocity returns to its starting value of 127.
+    constexpr int endDistance = 25; // Stay below the point where Velocity returns to 127.
     std::vector others{Source::pen};
 #if !JUCE_MAC
     others.push_back(Source::touch); // A Mac has no touch mouse source.
