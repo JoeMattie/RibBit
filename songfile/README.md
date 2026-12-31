@@ -4,7 +4,9 @@ This library writes and reads our files, and keeps a person's work safe while th
 
 Test 74 keeps [MIDI knob assignments](../docs/manual/midi-knobs.md) in local settings. Song and sound files omit them.
 
-Tests 73 and 74 write version 33 for [six new effects](../docs/spec/saving-and-export.md#version-33-effects) or their automation. Test 72 and older skip unknown parts and ask for a new name on save. A song without these additions keeps the lowest version its contents need. Test 72 introduced version 32 for a song or effect preset with a **Dolphin Jumper** (Pumper) `custom_curve`. Own sounds stay at version 8. See [file versions](../docs/spec/saving-and-export.md#versions-of-the-files).
+The [pedal displays](../docs/manual/pedal-displays.md) in test 75 add no song or sound settings. Test 74 can open songs saved in test 75.
+
+Tests 73 to 75 write version 33 for [six new effects](../docs/spec/saving-and-export.md#version-33-effects) or their automation. Test 72 and older skip unknown parts and ask for a new name on save. A song without these additions keeps the lowest version its contents need. Test 72 introduced version 32 for a song or effect preset with a **Dolphin Jumper** (Pumper) `custom_curve`. Own sounds stay at version 8. See [file versions](../docs/spec/saving-and-export.md#versions-of-the-files).
 
 | Folder | Holds |
 |---|---|
