@@ -72,6 +72,7 @@ private:
     const std::unique_ptr<PedalParts> parts; // Null for a pedal with sliders, and for no pedal.
     Effect shown;
     juce::String note;
+    std::unique_ptr<SliderBox> outputVolume; // Shown by EffectBar.
     std::unique_ptr<SliderBox> choiceOfBand; // Null for an effect without bands.
     int band = 0;
     juce::OwnedArray<ListScreen> lists;

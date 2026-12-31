@@ -4,7 +4,7 @@
 
 namespace iconsequence::mixer {
 
-inline constexpr int couchCoOpWidth = 580;
+inline constexpr int couchCoOpWidth = 520;
 std::shared_ptr<const PedalDesign> couchCoOp();
 
 } // namespace iconsequence::mixer

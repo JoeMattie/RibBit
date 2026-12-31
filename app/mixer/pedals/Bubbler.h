@@ -4,7 +4,7 @@
 
 namespace iconsequence::mixer {
 
-inline constexpr int bubblerWidth = 588;
+inline constexpr int bubblerWidth = 528;
 std::shared_ptr<const PedalDesign> bubbler();
 
 } // namespace iconsequence::mixer

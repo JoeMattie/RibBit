@@ -42,8 +42,8 @@ std::shared_ptr<const PedalDesign> hotRodDrive()
         .litLetters = PedalLetters{.colour = juce::Colour{0xff1f0e02}, .edge = juce::Colours::transparentBlack},
         .hasBoldLitButtons = true,
         .place = {24, 110, 30, 14},
-        .kind = {54, 110, 66, 14}, // Up to the picture of the name. It moves on when the name of the place is longer.
-        .remove = {382, 22, 24, 24},
+        .kind = {54, 110, 49, 14}, // Up to the picture of the name. It moves on when the name of the place is longer.
+        .remove = {325, 22, 24, 24},
         .onField = {16, 70, 74, 40}, // Ends just above the title.
         .onWord = {60, 88, 24, 16},
         .onWordAt = juce::Justification::centred,
@@ -51,21 +51,21 @@ std::shared_ptr<const PedalDesign> hotRodDrive()
         .lamp = {72, 84},
         .buttons =
             {
-                {.field = {221, 102, 46, 21},
-                 .face = {223.5f, 104.0f, 41.0f, 16.5f},
+                {.field = {164, 102, 46, 21},
+                 .face = {166.5f, 104.0f, 41.0f, 16.5f},
                  .on = PedalPicture{{drivemodetubeon_png, drivemodetubeon_pngSize}, cornerOfKey},
                  .off = PedalPicture{{drivemodetubeoff_png, drivemodetubeoff_pngSize}, cornerOfKey}},
-                {.field = {271, 102, 46, 21},
-                 .face = {273.5f, 104.0f, 41.0f, 16.5f},
+                {.field = {214, 102, 46, 21},
+                 .face = {216.5f, 104.0f, 41.0f, 16.5f},
                  .on = PedalPicture{{drivemodetapeon_png, drivemodetapeon_pngSize}, cornerOfKey},
                  .off = PedalPicture{{drivemodetapeoff_png, drivemodetapeoff_pngSize}, cornerOfKey}},
-                {.field = {321, 102, 70, 21},
-                 .face = {323.5f, 104.0f, 65.0f, 16.5f},
+                {.field = {264, 102, 70, 21},
+                 .face = {266.5f, 104.0f, 65.0f, 16.5f},
                  .on = PedalPicture{{drivemodetranson_png, drivemodetranson_pngSize}, cornerOfKey},
                  .off = PedalPicture{{drivemodetransoff_png, drivemodetransoff_pngSize}, cornerOfKey}},
             },
     };
-    constexpr int sliderCount = 4, fieldWidth = 57;
+    constexpr int sliderCount = 3, fieldWidth = 57;
     for (int slider = 0; slider < sliderCount; ++slider) {
         const juce::Rectangle field{146 + slider * fieldWidth, 0, fieldWidth, 102};
         const float middle = 174.0f + static_cast<float>(slider * fieldWidth);
@@ -87,9 +87,12 @@ std::shared_ptr<const PedalDesign> hotRodDrive()
             flap.draw(g, {x, 20});
     };
     design.paintName = [name = PedalPicture{{drivename_png, drivename_pngSize}}](juce::Graphics& g) {
-        name.draw(g, {125.5f, 107.75f});
+        const juce::Graphics::ScopedSaveState state{g};
+        g.addTransform(juce::AffineTransform::scale(0.65f, 0.65f, 122, 114));
+        name.draw(g, {98.5f, 107.75f});
     };
 
+    design.body.omitColumn(317, 57, 101, 153);
     const auto kept = std::make_shared<const PedalDesign>(std::move(design));
     inUse = kept;
     return kept;

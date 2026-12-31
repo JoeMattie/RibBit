@@ -35,12 +35,6 @@ struct EffectSetting {
     std::optional<int> afterDoubleClick = {};
 };
 
-inline bool isOutputVolume(const Effect& effect, const EffectSetting& setting)
-{
-    return std::string_view{setting.id} == "volume" && !std::holds_alternative<Delay>(effect)
-        && !std::holds_alternative<Reverb>(effect);
-}
-
 inline bool showsRowMix(const Effect& effect, int place)
 {
     return hasRowMix(effect) && (rackOf(place) != Rack::tracks || stripMixOf(effect) == nullptr);
@@ -82,6 +76,8 @@ struct EffectKind {
     int width = boxWidth;            // On the shelf.
     const char* shortName = nullptr; // For the head of its box and beside the sends, if the name is too long for these.
     std::vector<EffectSetting> lists = {}; // Shown on screens with arrows or a dropdown list, instead of sliders.
+    std::optional<EffectSetting> outputVolume = {};
+    std::optional<EffectSetting> mix = {}; // An effect's own blend, edited in the preset row.
     // Null as long as it is only a box with rows.
     std::shared_ptr<const PedalDesign> (*pedal)() = [] { return std::shared_ptr<const PedalDesign>{}; };
 };

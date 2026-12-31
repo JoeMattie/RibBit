@@ -25,7 +25,7 @@ std::shared_ptr<const PedalDesign> wizardDistortion()
         .hasBoldLitButtons = true,
         .place = {12, 130, 34, 17},
         .kind = {46, 130, 92, 17},
-        .remove = {630, 33, 24, 24},
+        .remove = {573, 33, 24, 24},
         .onField = {26, 87, 72, 40},
         .onWord = {68, 108, 24, 16},
         .onWordAt = juce::Justification::centred,
@@ -48,7 +48,7 @@ std::shared_ptr<const PedalDesign> wizardDistortion()
                  .off = PedalPicture{{wizardsyncoff_png, wizardsyncoff_pngSize}, cornerOfFace}},
             },
     };
-    constexpr int sliderCount = 8, fieldWidth = 57;
+    constexpr int sliderCount = 7, fieldWidth = 57;
     for (int slider = 0; slider < sliderCount; ++slider) {
         const juce::Rectangle field{174 + slider * fieldWidth, 0, fieldWidth, 112};
         const float middle = 203.0f + static_cast<float>(slider * fieldWidth);
@@ -77,6 +77,7 @@ std::shared_ptr<const PedalDesign> wizardDistortion()
     const PedalPicture name{{wizardname_png, wizardname_pngSize}};
     design.paintName = [name](juce::Graphics& g) { name.draw(g, {330.75f, 126.05f}); };
 
+    design.body.omitColumn(516, 57);
     const auto kept = std::make_shared<const PedalDesign>(std::move(design));
     inUse = kept;
     return kept;

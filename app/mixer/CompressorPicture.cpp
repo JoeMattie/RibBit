@@ -22,7 +22,10 @@ juce::String inTenths(float decibels)
 
 const EffectSetting& ofCompressor(std::string_view id)
 {
-    const auto& rows = kindOf(Compressor{})->rows;
+    const auto& kind = *kindOf(Compressor{});
+    if (id == "mix")
+        return *kind.mix;
+    const auto& rows = kind.rows;
     const auto idOf = [](const EffectRow& row) { return std::string_view{row.settings.front().id}; };
     return std::ranges::find(rows, id, idOf)->settings.front();
 }

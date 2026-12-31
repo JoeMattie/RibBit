@@ -243,7 +243,7 @@ TEST_CASE("Escape brings back a setting of an effect exactly, also from between 
         {"FX 4 Compressor Attack", compressor},
         {"FX 4 Compressor Release", compressor},
         {"FX 4 Compressor Gain", compressor},
-        {"FX 4 Compressor Mix", compressor},
+        {"Mix number", compressor},
         {"FX 4 Compressor Sidechain", compressor},
         {"FX 4 Tube drive Drive", drive},
         {"FX 4 Tube drive Tone", drive},

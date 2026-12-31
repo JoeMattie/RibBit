@@ -196,11 +196,12 @@ void EffectBar::show(const Song& song, const State& state)
         volume = output;
         showsMix = wantsMix;
         showsGoal = wantsGoal;
+        const bool focusMix = !showsGoal && goal.hasKeyboardFocus(false);
         if (!showsMix && mix.hasKeyboardFocus(true))
             name.grabKeyboardFocus();
-        else if (!showsGoal && goal.hasKeyboardFocus(false))
-            mix.grabKeyboardFocus();
         showLine();
+        if (focusMix && mix.isShowing())
+            mix.grabKeyboardFocus();
     }
     before = nextInRack(place, -1);
     after = nextInRack(place, 1);
@@ -246,8 +247,8 @@ void EffectBar::resized()
                                .withX(leftOfPreset - KeysField::width - GoalButton::width)
                                .withWidth(GoalButton::width);
     goal.setBounds(boxBounds);
-    mix.setBounds(boxBounds);
-
+    if (!showsGoal)
+        mix.setBounds(boxBounds);
     hotkeys.setBounds(getLocalBounds().withX(leftOfPreset - KeysField::width).withWidth(KeysField::width));
     area = getLocalBounds().withTrimmedLeft(leftOfPreset);
     if (showsMix && showsGoal)

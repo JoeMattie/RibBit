@@ -49,12 +49,12 @@ void flangerTrim(juce::Graphics& g, const Effect& effect, const SoundNow& sound)
 {
     if (!isSwitchedOn(effect) || sound.flanger.level == 0)
         return;
-    const float x = 306 + 5.0f * static_cast<float>(sound.flanger.sweep);
+    const float x = 276 + 5.0f * static_cast<float>(sound.flanger.sweep);
     const auto clear = juce::Colours::white.withAlpha(0.0f);
     juce::ColourGradient glint{clear, x - 80, 131, clear, x + 80, 131, false};
     glint.addColour(0.5, juce::Colours::white);
     g.setGradientFill(glint);
-    g.fillRect(92.0f, 129.5f, 428.0f, 3.0f);
+    g.fillRect(92.0f, 129.5f, 368.0f, 3.0f);
 }
 } // namespace
 
@@ -82,7 +82,7 @@ std::shared_ptr<const PedalDesign> astroMatic()
         .hasBoldLitButtons = true,
         .place = {72, 103, 34, 17},
         .kind = {106, 103, 84, 17},
-        .remove = {550, 31, 24, 24},
+        .remove = {490, 31, 24, 24},
         .onField = {52, 56, 88, 48},
         .onWord = {117, 74, 22, 16},
         .switchTarget = juce::Rectangle<int>{54, 65, 70, 36},
@@ -102,12 +102,12 @@ std::shared_ptr<const PedalDesign> astroMatic()
         .screen = {70, 15, 80, 31},
         .paintScreen = robotFace,
         .paintName = [name = PedalPicture{{flangername_png, flangername_pngSize}}](juce::Graphics& g) {
-            name.draw(g, {378.75f, 101.25f});
+            name.draw(g, {351.75f, 101.25f});
         },
-        .readout = {92, 129, 428, 4},
+        .readout = {92, 129, 368, 4},
         .paintReadout = flangerTrim,
     };
-    for (int x = 218; x <= 518; x += 60) {
+    for (int x = 218; x <= 458; x += 60) {
         const float middle = static_cast<float>(x);
         design.sliders.push_back({.field = {x - 30, 0, 60, 100},
                                   .lowest = {middle, 70.9f},
@@ -115,6 +115,8 @@ std::shared_ptr<const PedalDesign> astroMatic()
                                   .name = {x - 28, 79, 56, 13},
                                   .value = {x - 28, 90, 56, 14}});
     }
+    design.body.omitColumn(428, 60);
+    design.shadow->omitColumn(428, 60);
     const auto kept = std::make_shared<const PedalDesign>(std::move(design));
     inUse = kept;
     return kept;

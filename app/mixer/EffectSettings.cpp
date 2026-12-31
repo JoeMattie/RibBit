@@ -480,10 +480,6 @@ EffectKind compressor()
                                              "How long it takes to come back after a loud sound")}},
             {{setting<&Compressor::gain>("gain", "Gain", "Makes everything that goes through louder again", gainText)},
              {autoGain}},
-            {{setting<&Compressor::mix>("mix", "Mix",
-                                        "How much of the squashed sound you hear. The rest is the sound as it came "
-                                        "in. The radar shows how much gets quieter as if Mix were at 100%",
-                                        percent)}},
             {{setting<&Compressor::sidechain>(
                 "sidechain", "Sidechain",
                 "The track that pushes the sound down, also while muted",
@@ -494,6 +490,10 @@ EffectKind compressor()
                 "Off, it listens to all")}},
         },
         "Tracks go through this effect together"};
+    kind.mix = setting<&Compressor::mix>("mix", "Mix",
+                                        "How much of the squashed sound you hear. The rest is the sound as it came "
+                                        "in. The radar shows how much gets quieter as if Mix were at 100%",
+                                        percent);
     kind.width = sharkCompressorWidth;
     kind.shortName = "Comp";
     kind.pedal = sharkCompressor;
@@ -522,14 +522,14 @@ EffectKind tubeDrive()
                 "clean_bass", "Clean bass",
                 "Everything below this stays clean, so a bass or a kick keeps its weight. Off, the whole sound goes "
                 "through the drive")}},
-            {{setting<&TubeDrive::volume>(
-                "volume", "Volume", "How loud it comes out. More Drive alone hardly makes it louder", gainText)}},
             {{},
              {tubeDriveMode(Mode::tube, "Tube", "Warm overdrive that stays soft as you push it."),
               tubeDriveMode(Mode::tape, "Tape", "Thick magnetic warmth that rounds off sharp peaks."),
               tubeDriveMode(Mode::transistor, "Transistor", "Tight, punchy crunch with more edge and bite.")}},
         },
         "Tracks go through this effect"};
+    kind.outputVolume = setting<&TubeDrive::volume>(
+        "volume", "Volume", "How loud it comes out. More Drive alone hardly makes it louder", gainText);
     kind.width = hotRodDriveWidth;
     kind.shortName = "Drive";
     kind.pedal = hotRodDrive;
@@ -635,10 +635,10 @@ EffectKind amp()
             {{setting<&Amp::treble>("treble", "Treble",
                                     "How much of the high tones there is. More of it takes a little from Bass and Mid",
                                     percent)}},
-            {{setting<&Amp::volume>(
-                "volume", "Volume", "How loud it comes out. More Gain alone hardly makes it louder", gainText)}},
         },
         "Tracks go through this effect"};
+    kind.outputVolume = setting<&Amp::volume>(
+        "volume", "Volume", "How loud it comes out. More Gain alone hardly makes it louder", gainText);
     kind.width = grandTouringAmpWidth;
     kind.lists = {
         EffectSetting{
@@ -700,10 +700,10 @@ EffectKind fuzz()
                 "starve", "Starve",
                 "Drops the power so fading notes sputter and cut out, while loud hits punch through. At 0%, steady",
                 percent)}},
-            {{setting<&Fuzz::volume>("volume", "Volume",
-                                     "How loud it comes out. More Drive alone hardly makes it louder", gainText)}},
         },
         "Tracks go through this effect"};
+    kind.outputVolume = setting<&Fuzz::volume>("volume", "Volume",
+                                              "How loud it comes out. More Drive alone hardly makes it louder", gainText);
     kind.width = consoleFuzzWidth;
     kind.pedal = consoleFuzz;
     return kind;
@@ -770,10 +770,10 @@ EffectKind crusher()
                             "clean_bass", "Clean bass",
                             "Everything below this stays as it was, so a bass or a kick keeps its weight. Off, the "
                             "whole sound gets crushed"))}},
-            {{setting<&Crusher::volume>(
-                "volume", "Volume", "How loud it comes out. Bits alone hardly makes it louder or quieter", gainText)}},
         },
         "Tracks go through this effect"};
+    result.outputVolume = setting<&Crusher::volume>(
+        "volume", "Volume", "How loud it comes out. Bits alone hardly makes it louder or quieter", gainText);
     result.width = eightBitHeroWidth;
     result.pedal = eightBitHero;
     return result;
@@ -798,9 +798,9 @@ EffectKind flanger()
             {{setting<&Flanger::feedback>("feedback", "Feedback",
                 "How much comes back into the delay. Below 0% the sound turns hollow", signedPercent)}},
             {{setting<&Flanger::stereo>("stereo", "Stereo", "At 100% the two sides sweep in opposite directions", percent)}},
-            {{setting<&Flanger::mix>("mix", "Mix", "How much of the delayed sound you hear", percent)}},
         },
         "Tracks go through this effect"};
+    result.mix = setting<&Flanger::mix>("mix", "Mix", "How much of the delayed sound you hear", percent);
     result.width = astroMaticWidth;
     result.shortName = "Flange";
     result.pedal = astroMatic;
@@ -819,10 +819,11 @@ EffectKind vinylPedal()
             {{setting<&Vinyl::crackle>("crackle", "Crackle", "Add clicks and pops from dust in the groove", percent)}},
             {{setting<&Vinyl::warp>("warp", "Warp", "How far the pitch wavers as the record turns", percent)}},
             {{setting<&Vinyl::noise>("noise", "Noise", "Add surface hiss and turntable rumble", percent)}},
-            {{setting<&Vinyl::mix>("mix", "Mix", "How much of the record sound you hear", percent)},
+            {{},
              {{"stop", "Stop", "Stop", "Slow the record to a stop. Press again to spin it back up."}}},
         },
         "Tracks go through this effect"};
+    result.mix = setting<&Vinyl::mix>("mix", "Mix", "How much of the record sound you hear", percent);
     result.width = bubblerWidth;
     result.pedal = bubbler;
     return result;
@@ -848,10 +849,10 @@ EffectKind speakerPedal()
             {{setting<&TinySpeaker::dirt>("dirt", "Dirt", "How much the speaker breaks up on loud sounds", percent)}},
             {{setting<&TinySpeaker::battery>("battery", "Battery", "Turn down to make fading notes sputter", percent)}},
             {{setting<&TinySpeaker::noise>("noise", "Noise", "How much hiss and hum the speaker adds", percent)}},
-            {{setting<&TinySpeaker::volume>("volume", "Volume", "How loud the speaker sounds",
-                                            [](int value) { return signedDecibels(value / 10.0); })}},
         },
         "Tracks go through this effect"};
+    result.outputVolume = setting<&TinySpeaker::volume>("volume", "Volume", "How loud the speaker sounds",
+                                                       [](int value) { return signedDecibels(value / 10.0); });
     result.width = tinySpeakerWidth;
     result.shortName = "Spkr";
     result.pedal = tinySpeaker;
@@ -930,11 +931,12 @@ EffectKind ringMod()
             {{direction}},
             {{setting<&RingMod::wobble>("wobble", "Wobble", "How far the carrier pitch swings", percent)}},
             {{freeSpeed, synced}, {{"sync", "Sync", "Speed sync", "Set Speed in steps of the song instead of hertz."}}},
-            {{setting<&RingMod::mix>("mix", "Mix", "How much of the shifted sound you hear", percent)},
+            {{},
              {{"follow_notes", "Follow notes", "Follow notes",
                "Set Frequency in semitones from the latest note. On a tie the loudest note sets the pitch."}}},
         },
         "Tracks go through this effect"};
+    result.mix = setting<&RingMod::mix>("mix", "Mix", "How much of the shifted sound you hear", percent);
     result.width = finalBellWidth;
     result.shortName = "Ring";
     result.pedal = finalBell;
@@ -963,10 +965,10 @@ EffectKind chorus()
             {{setting<&Chorus::stereo>("stereo", "Stereo", "How far apart the left and right sweeps are", percent)}},
             {{frequencyOrOff<&Chorus::cleanBass>(
                 "clean_bass", "Clean bass", "Keep notes below this frequency steady and in the centre")}},
-            {{setting<&Chorus::mix>(
-                "mix", "Mix", "How much chorus you hear. For pitch vibrato, set Voices to 1 and Mix to 100%", percent)}},
         },
         "Tracks go through this effect"};
+    kind.mix = setting<&Chorus::mix>(
+        "mix", "Mix", "How much chorus you hear. For pitch vibrato, set Voices to 1 and Mix to 100%", percent);
     kind.width = couchCoOpWidth;
     kind.pedal = couchCoOp;
     return kind;
@@ -1020,10 +1022,10 @@ EffectKind distortion()
                              "Each new note launches the pinball, bouncing faster and smaller until it rests at Sweet "
                              "spot.")}},
             distortionSpeed(),
-            {{setting<&Distortion::volume>(
-                "volume", "Volume", "How loud it comes out. More Gain alone hardly makes it louder", gainText)}},
         },
         "Tracks go through this effect"};
+    result.outputVolume = setting<&Distortion::volume>(
+        "volume", "Volume", "How loud it comes out. More Gain alone hardly makes it louder", gainText);
     result.width = wizardDistortionWidth;
     result.shortName = "Dist";
     result.pedal = wizardDistortion;
@@ -1267,6 +1269,10 @@ EffectKind eq()
 
 const EffectSetting* sliderIn(const EffectKind& kind, const EffectControl& control)
 {
+    if (kind.outputVolume && control.setting == "volume" && control.valueIn(kind.usual))
+        return &*kind.outputVolume;
+    if (kind.mix && control.setting == "mix" && control.valueIn(kind.usual))
+        return &*kind.mix;
     for (const auto& list : kind.lists)
         if (control.valueIn(kind.usual) && control.setting == list.id)
             return &list;

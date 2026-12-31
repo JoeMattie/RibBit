@@ -189,31 +189,34 @@ TEST_CASE("each slider of each effect goes into an armed note, and Undo takes it
                              Compressor{}, TubeDrive{}, Amp{}, Fuzz{}, Crusher{}, Distortion{},
                              Distortion{.sync = false}, Chorus{}, Chorus{.sync = true}, Gate{}, Tremolo{}, Tremolo{.sync = false}}) {
         const auto& kind = *mixer::kindOf(effect);
-        for (const auto& row : kind.rows)
-            for (const auto& setting : row.settings) {
-                if (!setting.isShown(effect))
-                    continue;
-                CAPTURE(kind.name);
-                CAPTURE(setting.id);
-                ArmedMixer rig{effect};
-                auto& box = shownOf(rig, 1, setting.name, kind.name);
-                FaderMouse{box}.turnWheel(setting.read(effect) < setting.highest ? 1 : -1); // Mix is at its top.
-                rig.deliverChanges();
-                Effect moved = effect;
-                setting.write(moved, box.amount());
-                CHECK(moved != effect);
-                const auto& control = *mixer::controlOf(effect, setting.id);
-                const auto name = "effect.1." + std::string{control.kind} + "." + setting.id;
-                CHECK(rig.changes() == ControlChanges{{name, control.stored(control.valueIn(moved).value())}});
-                CHECK(box.isInNote());
-                rig.checkSettingsStay();
+        const auto checkSlider = [&](const mixer::EffectSetting& setting) {
+            CAPTURE(kind.name);
+            CAPTURE(setting.id);
+            ArmedMixer rig{effect};
+            auto& box = shownOf(rig, 1, setting.name, kind.name);
+            FaderMouse{box}.turnWheel(setting.read(effect) < setting.highest ? 1 : -1);
+            rig.deliverChanges();
+            Effect moved = effect;
+            setting.write(moved, box.amount());
+            CHECK(moved != effect);
+            const auto& control = *mixer::controlOf(effect, setting.id);
+            const auto name = "effect.1." + std::string{control.kind} + "." + setting.id;
+            CHECK(rig.changes() == ControlChanges{{name, control.stored(control.valueIn(moved).value())}});
+            CHECK(box.isInNote());
+            rig.checkSettingsStay();
 
-                rig.app.workspace.undo();
-                rig.deliverChanges();
-                CHECK(rig.changes().empty());
-                CHECK(box.amount() == setting.read(effect));
-                CHECK_FALSE(box.isInNote());
-            }
+            rig.app.workspace.undo();
+            rig.deliverChanges();
+            CHECK(rig.changes().empty());
+            CHECK(box.amount() == setting.read(effect));
+            CHECK_FALSE(box.isInNote());
+        };
+        if (kind.outputVolume)
+            checkSlider(*kind.outputVolume);
+        for (const auto& row : kind.rows)
+            for (const auto& setting : row.settings)
+                if (setting.isShown(effect))
+                    checkSlider(setting);
     }
 }
 
@@ -894,7 +897,7 @@ TEST_CASE("Astro-Matic keys and sliders write the active units into an armed not
     rig.checkSettingsStay();
 }
 
-TEST_CASE("The Bubbler writes all six sliders and Stop to an armed note")
+TEST_CASE("The Bubbler writes its sliders, row Mix and Stop to an armed note")
 {
     REQUIRE(mixer::kindOf(Vinyl{}) != nullptr);
     ArmedMixer rig{Vinyl{}};
@@ -907,7 +910,9 @@ TEST_CASE("The Bubbler writes all six sliders and Stop to an armed note")
     turn("Crackle", 85);
     turn("Warp", 8);
     turn("Noise", 25);
-    turn("Mix", 47);
+    auto& row = dynamic_cast<mixer::EffectBar&>(rig.panel->rowOverControls());
+    row.mixBox().numberBox().setText("47", juce::sendNotificationSync);
+    rig.deliverChanges();
     find(*rig.panel, "FX 1 Vinyl Stop").onClick();
     rig.deliverChanges();
     CHECK(rig.changes() == ControlChanges{{"effect.1.vinyl.year", 1940.0}, {"effect.1.vinyl.wear", 72.0},

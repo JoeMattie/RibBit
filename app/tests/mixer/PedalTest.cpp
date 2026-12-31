@@ -252,7 +252,7 @@ TEST_CASE("each control of a pedal has a field of its own, and its words fit")
                 const auto& setting = settings[number];
                 const int band = kind.bandCount > 0 ? kind.bandOf(number) : 0;
                 card.chooseBand(band);
-                if (!setting.isShown(effect) || mixer::isOutputVolume(effect, setting))
+                if (!setting.isShown(effect))
                     continue;
                 CAPTURE(std::string{setting.name});
                 CAPTURE(band);
@@ -316,7 +316,7 @@ TEST_CASE("each control of a pedal has a field of its own, and its words fit")
         if (!design->light.isEmpty())
             fields.push_back(design->light);
         if (std::holds_alternative<Amp>(effect))
-            fields.push_back({113, 112, 142, 32}); // Grand Touring emblem on the lower bolster.
+            fields.push_back({56, 112, 142, 32}); // Grand Touring emblem on the lower bolster.
         for (const auto& listSetting : kind.lists)
             addFieldOf(test::find<mixer::ListScreen>(*rig.panel, rig.place + " " + kind.name + " " + listSetting.name));
         if (design->hatch) {
@@ -881,7 +881,7 @@ TEST_CASE("the ring of the keyboard does not cut off the lower edge of an amount
         for (const auto& [settings, buttons] : kind.rows) {
             const auto& place = design->sliders.at(settings.empty() ? 0 : row++);
             for (const auto& setting : settings) {
-                if (!setting.isShown(effect) || mixer::isOutputVolume(effect, setting))
+                if (!setting.isShown(effect))
                     continue;
                 CAPTURE(std::string{setting.name});
                 const auto drawn = [&](const std::function<void(juce::Graphics&)>& draw) {
@@ -1522,27 +1522,25 @@ TEST_CASE("the tooltip of Sidechain explains it in one line, so that it does not
     CHECK(heightOf(explanation) == heightOf("Sidechain"));
 }
 
-TEST_CASE("Bass cut stands in the eighth slot of the compressor, Auto Gain beside Edit, and the cross to the right")
+TEST_CASE("Bass cut stands in the seventh slot of the compressor, Auto Gain beside Edit, and the cross to the right")
 {
     SharkRig rig;
-    CHECK(rig.card().getWidth() == 700);
+    CHECK(rig.card().getWidth() == 643);
     constexpr float below = 65.43f, above = 17.94f;
     const auto stands = [&](const char* name, juce::Point<float> place) {
         CAPTURE(name);
         CHECK(rig.slider(name).capOnPedal().getDistanceFrom(place) < 0.01f);
     };
     stands("Gain", {469, below});
-    stands("Mix", {526, above});
-    stands("Sidechain", {583, below});
-    stands("Bass cut", {640, below});
+    stands("Sidechain", {526, below});
+    stands("Bass cut", {583, below});
     CHECK(rig.slider("Bass cut").getTextFromValue(rig.slider("Bass cut").getValue()) == "Off");
     rig.set(Compressor{
         .mix = CompressorMix{0}, .sidechain = CompressorSidechain{16}, .bassCut = CompressorBassCut{500}});
-    stands("Mix", {526, below});
-    stands("Sidechain", {583, above});
-    stands("Bass cut", {640, above});
+    stands("Sidechain", {526, above});
+    stands("Bass cut", {583, above});
     CHECK(rig.slider("Bass cut").getTextFromValue(rig.slider("Bass cut").getValue()) == "500 Hz");
-    for (const char* name : {"Mix", "Sidechain", "Bass cut"})
+    for (const char* name : {"Sidechain", "Bass cut"})
         CHECK(rig.slider(name).getRight() <= test::find(*rig.panel, "Remove FX 1").getX());
 
     auto& autoGain = test::find(*rig.panel, "FX 1 Compressor Auto Gain");
@@ -2066,7 +2064,7 @@ TEST_CASE("the Box and Mic pods on Grand Touring open their lists, support keybo
     PedalRig rig;
     rig.set(Amp{});
     CHECK(rig.card().getWidth() == mixer::grandTouringAmpWidth);
-    CHECK(mixer::grandTouringAmpWidth == 542);
+    CHECK(mixer::grandTouringAmpWidth == 485);
 
     test::ListsInside lists{*rig.panel};
     test::HiddenWindow window{*rig.panel};
@@ -2452,7 +2450,7 @@ TEST_CASE("Hot Rod has three tone sliders 57 apart, and lights only the active m
 {
     HotRodRig rig;
     rig.set(TubeDrive{});
-    CHECK(rig.card().getWidth() == 412);
+    CHECK(rig.card().getWidth() == 355);
     const auto stands = [&](const char* name, juce::Point<float> place) {
         CAPTURE(name);
         CHECK(rig.slider(name, "Tube drive").capOnPedal().getDistanceFrom(place) < 0.01f);
@@ -3519,7 +3517,7 @@ TEST_CASE("8-Bit Hero holds frames longer at low Rate and stays dark in bypass")
     CHECK(changes(Crusher{.isOn = false}) == 0);
 }
 
-TEST_CASE("The Wizard pedal is 672 units wide, flashes bumpers on Shoot hits, and stays still with less movement")
+TEST_CASE("The Wizard pedal is 615 units wide, flashes bumpers on Shoot hits, and stays still with less movement")
 {
     PlayingRig rig;
     rig.putKicks(4);
@@ -3641,7 +3639,7 @@ TEST_CASE("Final Bell II keeps its marquee still during playback with less movem
     rig.putKicks(4);
     rig.panel->showsLessMovement = [] { return true; };
     rig.set(RingMod{.sync = true, .followNotes = true});
-    CHECK(rig.card().getWidth() == 569);
+    CHECK(rig.card().getWidth() == 509);
     const juce::Rectangle<int> marquee{28, 16, 120, 60};
     const auto resting = rig.picture(marquee);
     rig.app.workspace.togglePlay();
@@ -3716,7 +3714,7 @@ TEST_CASE("4xAA keeps its grille still during playback with less movement")
     rig.putKicks(4);
     rig.panel->showsLessMovement = [] { return true; };
     rig.set(TinySpeaker{});
-    CHECK(rig.card().getWidth() == 560);
+    CHECK(rig.card().getWidth() == 500);
     const juce::Rectangle<int> grille{28, 16, 120, 60};
     const auto resting = rig.picture(grille);
     rig.app.workspace.togglePlay();
@@ -3879,13 +3877,13 @@ TEST_CASE("Louder hits lift both Couch Co-Op frogs and quick hits keep the displ
     }
 }
 
-TEST_CASE("Couch Co-Op keeps its six caps and keys still with less movement")
+TEST_CASE("Couch Co-Op keeps its five caps and keys still with less movement")
 {
     PlayingRig rig;
     REQUIRE(mixer::kindOf(Chorus{}) != nullptr);
     rig.putKicks(4);
     rig.set(Chorus{.sync = true, .warm = true});
-    REQUIRE(rig.card().getWidth() == 580);
+    REQUIRE(rig.card().getWidth() == 520);
     rig.panel->showsLessMovement = [] { return true; };
     const auto area = rig.card().getLocalBounds();
     const auto before = rig.picture(area);
@@ -3918,7 +3916,7 @@ TEST_CASE("Astro-Matic follows the sweep and input only while audible")
     PlayingRig rig;
     rig.putKicks(16);
     rig.set(Flanger{.speed = FlangerSpeed{100}, .depth = FlangerDepth{100}});
-    const juce::Rectangle<int> eyes{73, 18, 24, 26}, wave{100, 20, 20, 21}, trim{85, 128, 435, 6};
+    const juce::Rectangle<int> eyes{73, 18, 24, 26}, wave{100, 20, 20, 21}, trim{85, 128, 375, 6};
     const auto resting = rig.picture(eyes), quiet = rig.picture(wave), still = rig.picture(trim);
     rig.app.workspace.togglePlay();
     rig.playOn(3);
@@ -3965,8 +3963,8 @@ TEST_CASE("Astro-Matic keeps its nameplate still during playback with less movem
     rig.putKicks(4);
     rig.panel->showsLessMovement = [] { return true; };
     rig.set(Flanger{.sync = true, .throughZero = true});
-    CHECK(rig.card().getWidth() == 614);
-    const juce::Rectangle<int> nameplate{378, 101, 134, 21};
+    CHECK(rig.card().getWidth() == 554);
+    const juce::Rectangle<int> nameplate{351, 101, 134, 21};
     const auto resting = rig.picture(nameplate);
     rig.app.workspace.togglePlay();
     rig.playOn(8);
@@ -4067,7 +4065,7 @@ TEST_CASE("The Bubbler keeps its platter still during playback with less movemen
     rig.putKicks(4);
     rig.panel->showsLessMovement = [] { return true; };
     rig.set(Vinyl{});
-    CHECK(rig.card().getWidth() == 588);
+    CHECK(rig.card().getWidth() == 528);
     const juce::Rectangle<int> platter{28, 16, 120, 60};
     const auto resting = rig.picture(platter);
     rig.app.workspace.togglePlay();

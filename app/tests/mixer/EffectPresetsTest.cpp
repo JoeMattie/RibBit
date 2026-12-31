@@ -46,18 +46,21 @@ TEST_CASE("each kind of effect comes with some presets, all different, and the f
                        mixer::haveSameSettings(other.settings, preset.settings);
             });
             CHECK(twins == 1); // Itself.
-            for (const auto& list : kind.lists) {
+            const auto check = [&](const mixer::EffectSetting& setting) {
+                CAPTURE(std::string{setting.name});
                 auto byHand = preset.settings;
-                list.write(byHand, list.read(preset.settings));
+                setting.write(byHand, setting.read(preset.settings));
                 CHECK(byHand == preset.settings);
-            }
+            };
+            if (kind.mix)
+                check(*kind.mix);
+            if (kind.outputVolume)
+                check(*kind.outputVolume);
+            for (const auto& list : kind.lists)
+                check(list);
             for (const auto& row : kind.rows)
-                for (const auto& setting : row.settings) {
-                    CAPTURE(setting.name);
-                    auto byHand = preset.settings;
-                    setting.write(byHand, setting.read(preset.settings));
-                    CHECK(byHand == preset.settings); // Its slider can stand there.
-                }
+                for (const auto& setting : row.settings)
+                    check(setting);
         }
     }
     CHECK(mixer::defaultPresetsFor(NoEffect{}).empty());

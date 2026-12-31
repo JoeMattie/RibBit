@@ -84,15 +84,15 @@ std::shared_ptr<const PedalDesign> grandTouringAmp()
         .letters = {.colour = juce::Colour{0xff0a0b0d}, .edge = juce::Colour{0x90ffffff}}, // On the steel.
         .titleLetters = PedalLetters{},
         .switchLetters = PedalLetters{},
-        .remove = {488, 15, 24, 24},
-        .onField = {487, 42, 34, 74},
+        .remove = {431, 15, 24, 24},
+        .onField = {430, 42, 34, 74},
         .onWord = {99, 34, 29, 16},
         .onWordAt = juce::Justification::centred,
         .lamp = {99, 11},
         .light = {99, 11, 29, 39},
     };
     constexpr int fieldWidth = 57;
-    for (int i = 0; i < 6; ++i) {
+    for (int i = 0; i < 5; ++i) {
         const int x = 144 + i * fieldWidth;
         const auto slot = static_cast<float>(x + 29);
         // Sweet spot needs extra width so the automation edge stays clear of its letters.
@@ -108,7 +108,7 @@ std::shared_ptr<const PedalDesign> grandTouringAmp()
                                   .value = {labelLeft, 88, 2 * labelHalf, 17}});
     }
 
-    PedalDesign::Lever lever{.corner = {486, 33}, .plate = {487, 44, 25, 72}, .way = 27};
+    PedalDesign::Lever lever{.corner = {429, 33}, .plate = {430, 44, 25, 72}, .way = 27};
     for (const File& png : {File{amplever0_png, amplever0_pngSize}, File{amplever1_png, amplever1_pngSize},
                             File{amplever2_png, amplever2_pngSize}, File{amplever3_png, amplever3_pngSize},
                             File{amplever4_png, amplever4_pngSize}})
@@ -117,7 +117,7 @@ std::shared_ptr<const PedalDesign> grandTouringAmp()
 
     const juce::Rectangle glass{47, 66, 78, 26};
     const PedalPicture shine{{ampscreenshine_png, ampscreenshine_pngSize}};
-    const juce::Rectangle boxGlass{275, 119, 104, 21}, micGlass{391, 119, 116, 21};
+    const juce::Rectangle boxGlass{218, 119, 104, 21}, micGlass{334, 119, 116, 21};
     design.lists = {
         PedalDesign::ListScreen{
             .field = {27, 58, 117, 37},
@@ -139,7 +139,7 @@ std::shared_ptr<const PedalDesign> grandTouringAmp()
                 },
         },
         PedalDesign::ListScreen{
-            .field = {270, 116, 114, 28},
+            .field = {213, 116, 114, 28},
             .glass = boxGlass,
             .glassCorner = 4.0f,
             .paintName =
@@ -148,7 +148,7 @@ std::shared_ptr<const PedalDesign> grandTouringAmp()
                 },
         },
         PedalDesign::ListScreen{
-            .field = {386, 116, 126, 28},
+            .field = {329, 116, 126, 28},
             .glass = micGlass,
             .glassCorner = 4.0f,
             .paintName =
@@ -168,11 +168,12 @@ std::shared_ptr<const PedalDesign> grandTouringAmp()
     };
     // It has some of the leather around its letters, so it fits only here.
     design.paintName = [name = PedalPicture{{ampname_png, ampname_pngSize}}](juce::Graphics& g) {
-        name.draw(g, {113, 112});
+        name.draw(g, {56, 112});
         g.setFont(look::font::label());
         drawOnPedal(g, PedalLetters{}, "Amp", {24, 120, 74, 16}, juce::Justification::centredLeft);
     };
 
+    design.body.omitColumn(429, 57, 111, 150);
     const auto kept = std::make_shared<const PedalDesign>(std::move(design));
     inUse = kept;
     return kept;

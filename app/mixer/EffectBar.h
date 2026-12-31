@@ -9,6 +9,8 @@
 #include "GoalButton.h"
 #include "SliderBox.h"
 
+#include <map>
+
 namespace iconsequence::mixer {
 
 // The row right above the effects while the mixer is open: place and names of the effect that was touched last, with

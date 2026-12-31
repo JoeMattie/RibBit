@@ -4,8 +4,8 @@
 
 namespace iconsequence::mixer {
 
-inline constexpr int finalBellWidth = 569;
-inline const juce::Rectangle<int> bellRing{31, 35, 119, 60}, bellMarquee{22, 5, 524, 24};
+inline constexpr int finalBellWidth = 509;
+inline const juce::Rectangle<int> bellRing{31, 35, 119, 60}, bellMarquee{22, 5, 464, 24};
 
 class Fight {
 public:

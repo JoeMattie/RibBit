@@ -326,7 +326,7 @@ void MixerPanel::addCard(int place)
 {
     auto* card = cards.add(new mixer::EffectCard(place));
     for (const auto& box : card->boxes()) {
-        if (mixer::isOutputVolume(box.kind.usual, box.setting))
+        if (box.kind.outputVolume && std::string_view{box.setting.id} == "volume")
             effectBar.addVolume(place, box.kind, box.box);
         connectSetting(place, box);
     }
@@ -907,7 +907,7 @@ void MixerPanel::move(const juce::Component& slider, const ControlName& name, co
     if (!isDone)
         showSong(); // Or the slider would stay where the hand has it, and say so again with each movement.
     else if (name.setting == "mix")
-        showEffects(); // Keeps Shark Bite's pedal Mix and the row Mix box synced on the same frame.
+        showEffects(); // Keep the large compressor view and row in sync.
 }
 
 /// For which effects there are.

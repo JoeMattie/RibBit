@@ -30,7 +30,7 @@ struct EffectsRig : MixerRig {
 const juce::StringArray settingNames{"Left", "Right", "Repeats", "High cut", "Tape", "Duck", "Volume"};
 const juce::StringArray reverbSettingNames{"Length", "Gap", "Low cut", "High cut", "Shimmer", "Duck", "Volume"};
 const juce::StringArray compressorSettingNames{"Threshold", "Ratio", "Attack", "Release",
-                                               "Gain",      "Mix",   "Sidechain"};
+                                               "Gain", "Sidechain"};
 const juce::StringArray tubeDriveSettingNames{"Drive", "Tone", "Clean bass", "Volume"};
 const juce::StringArray ampSettingNames{"Gain", "Bass", "Mid", "Sweet spot", "Treble", "Volume"};
 const juce::StringArray fuzzSettingNames{"Drive", "Fuzz", "Octave", "Tone", "Starve", "Volume"};
@@ -626,7 +626,7 @@ TEST_CASE("a compressor from the list of the plus has its usual settings, and Un
         texts.add(textOf(rig.setting(6, name, "Compressor")));
     }
     const auto minus = juce::String::charToString(0x2212);
-    CHECK(texts.joinIntoString(", ") == minus + "9 dB, 4:1, 10 ms, 150 ms, 0.0 dB, 100%, Off");
+    CHECK(texts.joinIntoString(", ") == minus + "9 dB, 4:1, 10 ms, 150 ms, 0.0 dB, Off");
     CHECK(rig.setting(6, "Gain", "Compressor").getParentComponent()->getDescription() == note);
 
     rig.app.workspace.undo();
@@ -669,9 +669,6 @@ TEST_CASE("each setting of a compressor changes only what it is called, and one 
     expected = before;
     expected.gain = CompressorGain{48};
     check("Gain", "+24.0 dB", expected);
-    expected = before;
-    expected.mix = CompressorMix{100};
-    check("Mix", "100%", expected);
     expected = before;
     expected.sidechain = CompressorSidechain{16};
     check("Sidechain", "Track 16", expected);
@@ -1432,6 +1429,10 @@ TEST_CASE("every setting shows again what it has set")
                 CHECK(setting.read(changed) == amount);
             }
         };
+        if (kind->mix)
+            checkSetting(*kind->mix);
+        if (kind->outputVolume)
+            checkSetting(*kind->outputVolume);
         for (const auto& list : kind->lists)
             checkSetting(list);
         for (const auto& row : kind->rows)
@@ -1598,17 +1599,17 @@ TEST_CASE("every box lies in its part of the mixer, and none covers another")
     // and a glass, a filter with three types, 24 dB, Wobble, Follow and a glass, a tube drive with Clean bass and three
     // modes, a gate, and a compressor with Auto Gain, its glass and Edit. Each has On and Remove.
     auto& allOnShelf = *test::find<mixer::EffectCard>(*rig.panel, "FX 1").getParentComponent();
-    CHECK(check(allOnShelf) == 11 + 12 + 8 + 9 + 19 + 9 + 8 + 13);
+    CHECK(check(allOnShelf) == 11 + 12 + 7 + 9 + 19 + 8 + 8 + 12);
 
-    // Swap FX 3 (Fuzz, 8 controls) to Distortion (8 sliders + Roll + Shoot + Sync + On + Remove = 13 controls).
+    // Swap FX 3 (Fuzz, 7 controls) to Distortion (7 sliders + Roll + Shoot + Sync + On + Remove = 12 controls).
     REQUIRE(rig.app.workspace.change(setEffect(2, Distortion{})));
     rig.deliverChanges();
-    CHECK(check(allOnShelf) == 11 + 12 + 13 + 9 + 19 + 9 + 8 + 13);
+    CHECK(check(allOnShelf) == 11 + 12 + 12 + 9 + 19 + 8 + 8 + 12);
 
-    // Swap FX 3 to Amp (6 sliders + Model + Box + Mic + On + Remove = 11 controls).
+    // Swap FX 3 to Amp (5 sliders + Model + Box + Mic + On + Remove = 10 controls).
     REQUIRE(rig.app.workspace.change(setEffect(2, Amp{})));
     rig.deliverChanges();
-    CHECK(check(allOnShelf) == 11 + 12 + 11 + 9 + 19 + 9 + 8 + 13);
+    CHECK(check(allOnShelf) == 11 + 12 + 10 + 9 + 19 + 8 + 8 + 12);
 
     // On Master, a Maximizer has 3 sliders + Compare + On + Remove = 6 controls, beside 7 empty plus buttons.
     REQUIRE(rig.app.workspace.change(setMasterEffect(0, Maximizer{})));
@@ -1668,9 +1669,9 @@ TEST_CASE("Final Bell II switches Frequency and Speed units and remembers both s
     REQUIRE(rig.effect(7) == Effect{RingMod{}});
     const auto slider = [&](const char* name) -> mixer::SliderBox& { return shownOf(rig, 7, name, "Ring mod"); };
     juce::StringArray texts;
-    for (const auto* name : {"Frequency", "Wave", "Direction", "Wobble", "Speed", "Mix"})
+    for (const auto* name : {"Frequency", "Wave", "Direction", "Wobble", "Speed"})
         texts.add(textOf(slider(name)));
-    CHECK(texts.joinIntoString(", ") == "220 Hz, Sine, Both, 0%, 2 Hz, 50%");
+    CHECK(texts.joinIntoString(", ") == "220 Hz, Sine, Both, 0%, 2 Hz");
     slider("Direction").setValue(2, juce::sendNotificationSync);
     CHECK(std::get<RingMod>(rig.effect(7)).direction == RingMod::Direction::down);
     auto& follow = test::find(*rig.panel, "FX 7 Ring mod Follow notes");
@@ -1692,7 +1693,7 @@ TEST_CASE("Final Bell II switches Frequency and Speed units and remembers both s
     CHECK_FALSE(std::get<RingMod>(rig.effect(7)).isOn);
 }
 
-TEST_CASE("4xAA starts with six sliders and restores Speaker with Undo")
+TEST_CASE("4xAA starts with five face sliders and restores Speaker with Undo")
 {
     EffectsRig rig;
     const auto* kind = mixer::kindOf(TinySpeaker{});
@@ -1736,7 +1737,7 @@ TEST_CASE("Fry Switch sets the six repeat controls, keys and bypass through the 
     CHECK_FALSE(std::get<Stutter>(rig.effect(7)).isOn);
 }
 
-TEST_CASE("Couch Co-Op opens with six sliders and keeps both Speeds when Sync changes")
+TEST_CASE("Couch Co-Op opens with five sliders and keeps both Speeds when Sync changes")
 {
     EffectsRig rig;
     REQUIRE(mixer::kindOf(Chorus{}) != nullptr);
@@ -1744,9 +1745,9 @@ TEST_CASE("Couch Co-Op opens with six sliders and keeps both Speeds when Sync ch
     REQUIRE(rig.effect(7) == Effect{Chorus{}});
     const auto slider = [&](const char* name) -> mixer::SliderBox& { return shownOf(rig, 7, name, "Chorus"); };
     juce::StringArray texts;
-    for (const auto* name : {"Speed", "Depth", "Voices", "Stereo", "Clean bass", "Mix"})
+    for (const auto* name : {"Speed", "Depth", "Voices", "Stereo", "Clean bass"})
         texts.add(textOf(slider(name)));
-    CHECK(texts.joinIntoString(", ") == "0.6 Hz, 45%, 3, 75%, Off, 50%");
+    CHECK(texts.joinIntoString(", ") == "0.6 Hz, 45%, 3, 75%, Off");
     auto& sync = test::find(*rig.panel, "FX 7 Chorus Speed sync");
     auto& warm = test::find(*rig.panel, "FX 7 Chorus Warm");
     slider("Speed").setValue(5, juce::sendNotificationSync);
@@ -1764,7 +1765,7 @@ TEST_CASE("Couch Co-Op opens with six sliders and keeps both Speeds when Sync ch
     CHECK(std::get<Chorus>(rig.effect(7)).steps == ChorusSteps{32});
 }
 
-TEST_CASE("Astro-Matic shows six controls and remembers both Speed units through Undo")
+TEST_CASE("Astro-Matic shows five face sliders and remembers both Speed units through Undo")
 {
     REQUIRE(mixer::kindOf(Flanger{}) != nullptr);
     EffectsRig rig;
@@ -1772,9 +1773,9 @@ TEST_CASE("Astro-Matic shows six controls and remembers both Speed units through
     REQUIRE(rig.effect(7) == Effect{Flanger{}});
     const auto slider = [&](const char* name) -> mixer::SliderBox& { return shownOf(rig, 7, name, "Flanger"); };
     juce::StringArray texts;
-    for (const auto* name : {"Speed", "Depth", "Delay", "Feedback", "Stereo", "Mix"})
+    for (const auto* name : {"Speed", "Depth", "Delay", "Feedback", "Stereo"})
         texts.add(textOf(slider(name)));
-    CHECK(texts.joinIntoString(", ") == "0.35 Hz, 60%, 1.5 ms, +50%, 50%, 50%");
+    CHECK(texts.joinIntoString(", ") == "0.35 Hz, 60%, 1.5 ms, +50%, 50%");
     auto& sync = test::find(*rig.panel, "FX 7 Flanger Speed sync");
     rig.press(sync);
     slider("Speed").setValue(FlangerSteps{64}.place(), juce::sendNotificationSync);
@@ -1797,9 +1798,9 @@ TEST_CASE("The Bubbler starts at 1970 and Undo releases Stop")
     rig.add("The Bubbler (Vinyl)", 7);
     REQUIRE(rig.effect(7) == Effect{Vinyl{}});
     juce::StringArray texts;
-    for (const auto* name : {"Year", "Wear", "Crackle", "Warp", "Noise", "Mix"})
+    for (const auto* name : {"Year", "Wear", "Crackle", "Warp", "Noise"})
         texts.add(textOf(shownOf(rig, 7, name, "Vinyl")));
-    CHECK(texts.joinIntoString(", ") == "1970, 25%, 20%, 15%, 15%, 100%");
+    CHECK(texts.joinIntoString(", ") == "1970, 25%, 20%, 15%, 15%");
     auto& year = shownOf(rig, 7, "Year", "Vinyl");
     year.setValue(1919, juce::sendNotificationSync);
     CHECK(textOf(year) == "1920");
