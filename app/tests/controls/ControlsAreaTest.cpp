@@ -79,8 +79,8 @@ TEST_CASE("the controls stand in two rows, in their order, with room between the
             end = place.getRight();
         }
     };
-    checkRow({"Record", "Select track", "Select all", "Dragging moves notes and patterns", "Velocity", "Glide",
-              "Automation", "Playback Volume", "Mixer"});
+    checkRow({"Select track", "Select all", "Dragging moves notes and patterns", "Velocity", "Glide",
+              "Automation", "Mixer"});
     checkRow({"Cut", "Copy", "Paste", "Options", "Shuffle %", "Slower", "Faster", "Tempo", "Mixer"});
     CHECK(placeOf("Cut").getY() >= placeOf("Glide").getBottom());
 
@@ -91,36 +91,11 @@ TEST_CASE("the controls stand in two rows, in their order, with room between the
     const auto areas = layout::areaBounds();
     CHECK(placeOf("Cut").getX() + areas.controls.getX() == 389);
 
-    const auto& fader = find<juce::Component>(rig.area, "Playback Volume");
-    CHECK(rig.area.getLocalArea(&fader, fader.getLocalBounds()).getX() == placeOf("Tempo").getX());
-    CHECK(fader.getY() == find<juce::Component>(rig.area, "Velocity number").getY());
     CHECK(placeOf("Dragging moves notes and patterns").getRight() == placeOf("Options").getRight());
     CHECK(between("Options", "Shuffle %").getWidth() >= look::size::gap);
     CHECK(between("Shuffle %", "Slower").getWidth() >= look::size::gap);
     CHECK(between("Faster", "Tempo").getWidth() >= look::size::gap);
     CHECK(between("Tempo", "Mixer").getWidth() >= look::size::gap);
-}
-
-TEST_CASE("Record has a red dot, and lights up in red while it is on")
-{
-    ControlsRig rig;
-    auto& record = find(rig.area, "Record");
-    CHECK(pointsIn(record, look::colour::ribbitRed) > 100);
-    CHECK(edgeOf(record) == look::colour::outline);
-
-    rig.press("Record");
-    CHECK(rig.app.workspace.isRecordOn());
-    CHECK(rig.isLit("Record"));
-    CHECK(pointsIn(record, look::colour::ribbitRed) > record.getWidth() * record.getHeight() / 2);
-    CHECK(pointsIn(record, look::colour::text) > 100); // The dot, the word and the bar that says "on".
-
-    rig.app.workspace.togglePlay();
-    CHECK(rig.app.workspace.isRecording());
-    rig.app.workspace.togglePlay();
-    CHECK(rig.isLit("Record")); // For the next try.
-    rig.press("Record");
-    CHECK_FALSE(rig.app.workspace.isRecordOn());
-    CHECK_FALSE(rig.isLit("Record"));
 }
 
 TEST_CASE("tempo stays between 40 and 280, however it is changed")

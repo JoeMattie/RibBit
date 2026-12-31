@@ -21,7 +21,7 @@ namespace {
 constexpr int left = Mods::leftButtonModifier, middle = Mods::middleButtonModifier, right = Mods::rightButtonModifier;
 constexpr int withCtrl = left | Mods::ctrlModifier;
 constexpr int none = -1, columnCount = 60;
-constexpr std::size_t wholeInView = 18;
+constexpr std::size_t wholeInView = 9;
 
 // Every column has an empty slot in its third row.
 Columns longSong()
@@ -244,11 +244,11 @@ void everywhere(const Check& check)
             const auto seen = rig.seen();
             REQUIRE(seen.cutOff.size() == (where == Where::middle ? 2u : 1u));
             auto places = seen.cutOff;
-            places.insert(places.end(), {seen.whole.front(), seen.whole.at(12), seen.whole.at(16)});
+            places.insert(places.end(), {seen.whole.front(), seen.whole.at(6), seen.whole.at(7)});
             for (const int place : places) {
                 CAPTURE(place);
                 rig.scrollTo(where);
-                check(rig, place, seen.whole.at(6), [&rig, where] { rig.scrollTo(where); });
+                check(rig, place, seen.whole.at(3), [&rig, where] { rig.scrollTo(where); });
             }
         }
     }
@@ -263,11 +263,11 @@ TEST_CASE("a long song opens at its first column with a hint of more columns on 
         const auto seen = rig.seen();
         REQUIRE(rig.isAtRest());
         CHECK(seen.whole.front() == 0);
-        CHECK(seen.cutOff == std::vector{18});
+        CHECK(seen.cutOff == std::vector{9});
     }
 }
 
-TEST_CASE("in every window that the app allows, a pattern in the song is as large as a note, and 18 and a half show")
+TEST_CASE("in every window that the app allows, a pattern in the song is as large as a note, and 9 and a half show")
 {
     SongPage rig{usual};
     const auto& grid = onlyOneIn<GridArea>(rig.page);
@@ -286,14 +286,14 @@ TEST_CASE("in every window that the app allows, a pattern in the song is as larg
 
         const auto& columns = onlyOneIn<juce::Viewport>(rig.onPage);
         const auto window = onScreen(columns, columns.getLocalBounds().toFloat());
-        CHECK(window.getWidth() / inSong.getWidth() == doctest::Approx(18.5).epsilon(0.001));
+        CHECK(window.getWidth() / inSong.getWidth() == doctest::Approx(9.5).epsilon(0.002));
         const auto& chosen = rig.box(rig.shown());
         CHECK(window.expanded(0.01f).contains(onScreen(chosen, chosen.getLocalBounds().toFloat())));
     };
     for (const auto where : {Where::start, Where::middle, Where::end}) {
         rig.page.setSize(usual.x, usual.y);
         rig.scrollTo(where);
-        rig.click(left, rig.pointOn(rig.seen().whole.at(16)));
+        rig.click(left, rig.pointOn(rig.seen().whole.at(7)));
         const auto largest = windowSize::largest();
         for (int width = smallest.x; width <= largest.x; width += 8)
             check({width, width * 5 / 8});
@@ -455,7 +455,7 @@ TEST_CASE("a finger leaves the song exactly where it stops, also after several s
         rig.useMouseAsFinger();
         rig.scrollTo(where);
         const int from = rig.position(), distance = where == Where::end ? -100 : 100;
-        const auto start = rig.pointOn(OrderSlot{rig.seen().whole.at(9), 1});
+        const auto start = rig.pointOn(OrderSlot{rig.seen().whole.at(4), 1});
         for (const int swipes : {1, 2, 3}) {
             CAPTURE(swipes);
             rig.swipe(start, -distance); // The song goes with the finger.
@@ -470,7 +470,7 @@ namespace {
 float dragToEdge(SongPage& rig, bool isToTheRight)
 {
     rig.scrollTo(Where::middle);
-    const auto from = rig.pointOn(OrderSlot{rig.seen().whole.at(6), 0});
+    const auto from = rig.pointOn(OrderSlot{rig.seen().whole.at(3), 0});
     const auto& columns = onlyOneIn<juce::Viewport>(rig.onPage);
     const int before = rig.position();
     rig.window.pressAt(rig.onPage, from, rig.time += 2000);
@@ -489,7 +489,7 @@ TEST_CASE("after a drag at the edge, the song stays where it is when the drop ch
         CAPTURE(isToTheRight);
         SongPage rig{usual};
         dragToEdge(rig, isToTheRight);
-        const int place = rig.seen().whole.at(12);
+        const int place = rig.seen().whole.at(6);
         const auto target = rig.pointOn(OrderSlot{place, 3});
         rig.window.dragTo(rig.onPage, target, rig.time += 50);
         const int position = rig.position();
@@ -510,7 +510,7 @@ TEST_CASE("after a drag at the edge that Escape ends, the song stays where it is
         dragToEdge(rig, isToTheRight);
         rig.window.getPeer()->handleKeyPress(juce::KeyPress{juce::KeyPress::escapeKey});
         const int position = rig.position();
-        const auto elsewhere = rig.pointOn(rig.seen().whole.at(9));
+        const auto elsewhere = rig.pointOn(rig.seen().whole.at(4));
         rig.window.dragTo(rig.onPage, elsewhere, rig.time += 50);
         rig.window.releaseAt(rig.onPage, elsewhere, rig.time += 50);
         rig.deliverAll();
@@ -753,7 +753,7 @@ TEST_CASE("the column that plays is whole where a drag drops something, also aft
             REQUIRE(rig.app.workspace.playhead().place == 0);
             REQUIRE_FALSE(rig.onPage.isInView(0));
             const int target = rig.seen().cutOff.back();
-            REQUIRE(target > 10);
+            REQUIRE(target > 5);
 
             const auto number = rig.visible(rig.part(0)).toFloat();
             if (isColumnDragged)

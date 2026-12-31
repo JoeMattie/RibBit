@@ -9,7 +9,7 @@ inline constexpr int pageHeight = 800;
 
 struct AreaBounds {
     // The shelf stands at the left, beside the controls, the synth strip and the keyboard.
-    juce::Rectangle<int> files, songs, grid, shelf, controls, synth, keyboard;
+    juce::Rectangle<int> files, songs, transport, grid, shelf, controls, synth, keyboard;
 
     // In the corner of `files`, above the song's name.
     juce::Rectangle<int> logo;
