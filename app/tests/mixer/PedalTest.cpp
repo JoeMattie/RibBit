@@ -13,6 +13,7 @@
 #include "mixer/pedals/BoardEq.h"
 #include "mixer/pedals/ConsoleFuzz.h"
 #include "mixer/pedals/EightBitHero.h"
+#include "mixer/pedals/FinalBell.h"
 #include "mixer/pedals/GlassDelay.h"
 #include "mixer/pedals/GrandTouringAmp.h"
 #include "mixer/pedals/HotRodDrive.h"
@@ -3515,6 +3516,65 @@ TEST_CASE("The Wizard pedal is 672 units wide, flashes bumpers on Shoot hits, an
     off.isOn = false;
     rig.set(off);
     CHECK(areAlike(rig.picture(bumpers), resting));
+}
+
+TEST_CASE("Final Bell II holds the light through rapid hits and reserves jumps for stronger ones")
+{
+    using namespace std::chrono_literals;
+    mixer::Fight fight;
+    const auto start = mixer::Fight::Clock::time_point{1s};
+    const auto soft = fight.follow(0.03f, start);
+    CHECK(soft.punch != 0);
+    CHECK(soft.jump == 0);
+    CHECK(soft.glow > 0);
+    CHECK(fight.follow(0, start + 200ms).glow == soft.glow);
+    const auto strong = fight.follow(0.5f, start + 250ms);
+    CHECK(strong.punch == -soft.punch);
+    CHECK(strong.jump > 0);
+    CHECK(strong.glow == soft.glow);
+    CHECK(fight.follow(0.5f, start + 500ms).punch == 0);
+    CHECK(fight.follow(0, start + 1s) == mixer::FightFrame{});
+}
+
+TEST_CASE("Final Bell II trades punches on kicks and blacks out the CRT mid-punch")
+{
+    PlayingRig rig;
+    rig.putKicks(4);
+    rig.panel->showsLessMovement = [] { return false; };
+    rig.set(RingMod{});
+    const juce::Rectangle<int> gloves{66, 61, 49, 11}, referee{83, 45, 14, 12}, marquee{175, 6, 218, 22};
+    const auto rest = rig.picture(gloves), seated = rig.picture(referee), unlit = rig.picture(marquee);
+    rig.app.workspace.togglePlay();
+    juce::Image first;
+    for (int frame = 0; frame < 24; ++frame) {
+        rig.playOn();
+        const auto punch = rig.picture(gloves);
+        if (areAlike(punch, rest))
+            continue;
+        if (!first.isValid()) {
+            first = punch;
+            CHECK_FALSE(areAlike(rig.picture(referee), seated));
+            CHECK_FALSE(areAlike(rig.picture(marquee), unlit));
+        } else if (!areAlike(first, punch))
+            break;
+    }
+    REQUIRE(first.isValid());
+    CHECK_FALSE(areAlike(rig.picture(gloves), rest));
+    CHECK_FALSE(areAlike(rig.picture(gloves), first));
+
+    rig.set(RingMod{.isOn = false});
+    CHECK(areAlike(rig.picture(marquee), unlit));
+    const juce::Rectangle<int> glass{34, 49, 112, 33};
+    const auto dark = rig.picture(glass);
+    int lit = 0;
+    for (int y = 0; y < dark.getHeight(); ++y)
+        for (int x = 0; x < dark.getWidth(); ++x)
+            if (dark.getPixelAt(x, y) != juce::Colours::black)
+                ++lit;
+    CHECK(lit == 0);
+    CHECK(rig.picture({60, 39, 60, 53}).getPixelAt(60, 0) == juce::Colours::black);
+    rig.playOn(10);
+    CHECK(areAlike(rig.picture(glass), dark));
 }
 
 TEST_CASE("Final Bell II keeps its marquee still during playback with less movement")

@@ -25,6 +25,12 @@ struct EchoLights {
     bool operator==(const EchoLights&) const = default;
 };
 
+struct FightFrame {
+    int punch = 0, jump = 0, glow = 0;
+
+    bool operator==(const FightFrame&) const = default;
+};
+
 // What the picture on a screen goes by, besides the settings of its effect.
 struct SoundNow {
     float squashed = 0;        // By how many dB a compressor makes the sound quieter at this moment.
@@ -49,6 +55,7 @@ struct SoundNow {
     std::optional<EchoLights> echoes = {}; // Of a delay. Empty at rest, when all of them shine.
     BumperGlow bumpers = {};               // Of a distortion pedal in Shoot mode: red, blue, yellow.
     std::optional<int> tremoloStep = {};   // Active step (0..15) of a tremolo in Steps mode. Empty at rest.
+    FightFrame fight = {};
     grid::Pixels pixels = {};          // How the pedal lies on those of the monitor.
 };
 

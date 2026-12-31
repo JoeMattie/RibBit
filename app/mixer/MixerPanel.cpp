@@ -1303,16 +1303,25 @@ void MixerPanel::showOpenings()
 // show what it does to the sound, so they go on with less movement. At rest they show Drive.
 void MixerPanel::followHits(LiveEngine::Clock::time_point now)
 {
-    const auto isOneInView = [this](const auto* card) { return card->hasFlaps() && shelf.isInView(*card); };
+    const bool rests = showsLessMovement();
+    const auto isOneInView = [this, rests](const auto* card) {
+        return (card->hasFlaps() || (!rests && card->hasFight())) && shelf.isInView(*card);
+    };
     context.engine.watchLoudnessIn(std::any_of(cards.begin(), cards.end(), isOneInView));
     loudnessIn.update(context.engine.takeLoudnessIn(), now, context.heard.delaySeconds());
-    if (isMakingSound(context.engine, now))
+    const bool sounding = isMakingSound(context.engine, now);
+    if (sounding)
         hits.follow(loudnessIn.decibels(), now);
     else
         hits.forget();
     const bool isPlaying = isPlayingNow(now);
     for (int place = 0; place < cards.size(); ++place) {
         const auto index = static_cast<size_t>(place);
+        if (cards[place]->hasFight()) {
+            const bool visible = isOneInView(cards[place]);
+            const auto level = sounding ? loudnessIn.decibels()[index] : 0.0f;
+            cards[place]->showFight(visible ? std::optional{level} : std::nullopt, now);
+        }
         const bool isMoving = isPlaying || hits.isSounding(index);
         cards[place]->showHit(isMoving ? std::optional{hits.shares()[index]} : std::nullopt);
     }

@@ -207,6 +207,10 @@ std::vector<ButtonOfSetting> EffectCard::rackButtons()
 void EffectCard::show(const Effect& effect)
 {
     const auto before = std::exchange(shown, effect);
+    if (std::holds_alternative<RingMod>(before) && !hasFight()) {
+        fight = {};
+        sound.fight = {};
+    }
     if (isEmpty())
         plus.setVisible(true);
     on.setVisible(!isEmpty());
@@ -433,6 +437,17 @@ void EffectCard::showOpening(float share)
     const auto seen = std::round(share * placesOfDoor) / placesOfDoor;
     if (!juce::exactlyEqual(std::exchange(sound.opened, seen), seen) && hasDoors() && pedal != nullptr)
         repaint(pedal->screen);
+}
+
+void EffectCard::showFight(std::optional<float> level, Fight::Clock::time_point now)
+{
+    if (!level)
+        fight = {};
+    const auto before = std::exchange(sound.fight, level ? fight.follow(*level, now) : FightFrame{});
+    if (before.punch != sound.fight.punch || before.jump != sound.fight.jump)
+        repaint(bellRing);
+    if (before.glow != sound.fight.glow)
+        repaint(bellMarquee);
 }
 
 void EffectCard::showHit(std::optional<float> share)
