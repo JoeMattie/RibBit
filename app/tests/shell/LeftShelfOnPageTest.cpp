@@ -456,6 +456,11 @@ TEST_CASE("the playing bank keeps the same four rows on piano and pads")
             CHECK(third.getX() == box("PADS").getX());
             bottom = down.getBottom();
         }
+        rig.clickButton("Transpose up 3 semitones");
+        REQUIRE(rig.noteAt(start.track, start.step));
+        CHECK(rig.noteAt(start.track, start.step)->pitch == Pitch{63});
+        rig.clickButton("Transpose down 3 semitones");
+        CHECK(rig.app.editor.song() == rig.song);
         rig.pressWithReturn("PADS");
         rig.clickButton("Mixer");
         rig.clickButton("Mixer");
@@ -463,12 +468,15 @@ TEST_CASE("the playing bank keeps the same four rows on piano and pads")
     CHECK_FALSE(pads.getToggleState());
 }
 
-TEST_CASE("the playing bank advances from the last step to the first after a stop")
+TEST_CASE("the playing bank advances from the last step to the first after a stop or a note")
 {
     PageWithButtons rig;
     rig.clickButton("Auto Step");
     rig.workspace.tapSlot({1, stepCount - 1});
     rig.clickButton("Stop note");
+    CHECK(rig.workspace.cursor() == SlotPosition{1, 0});
+    rig.workspace.tapSlot({1, stepCount - 1});
+    rig.workspace.letGo(rig.workspace.pressKey(Pitch{65}));
     CHECK(rig.workspace.cursor() == SlotPosition{1, 0});
     rig.app.toggles.set(Toggle::moveCursorAfterNote, false);
     CHECK_FALSE(find(rig.page, "Auto Step").getToggleState());

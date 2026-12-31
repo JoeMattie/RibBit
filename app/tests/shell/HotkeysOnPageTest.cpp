@@ -168,3 +168,19 @@ TEST_CASE("while a note is dragged, no key of the shelf changes the song")
     rig.type(juce::KeyPress::escapeKey);
     CHECK(rig.app.editor.song() == rig.song);
 }
+
+TEST_CASE("the playing bank keeps the two-semitone shortcuts without showing two more buttons")
+{
+    HotkeyPage rig;
+    for (const char* title : {"Transpose up 2 semitones", "Transpose down 2 semitones"})
+        CHECK_FALSE(find(rig.page, title).isShowing());
+    rig.typeAt('S');
+    REQUIRE(rig.noteAt(rig.start.track, rig.start.step));
+    CHECK(rig.noteAt(rig.start.track, rig.start.step)->pitch == Pitch{62});
+    rig.typeAt('X');
+    CHECK(rig.app.editor.song() == rig.song);
+    rig.clickButton("Computer keys");
+    rig.clickButton("Write notes");
+    rig.typeAt('S');
+    CHECK(rig.app.editor.song() == rig.song);
+}
