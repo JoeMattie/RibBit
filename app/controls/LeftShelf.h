@@ -45,6 +45,8 @@ public:
 
     void setPatternTarget(bool patterns);
     std::function<void(int)> stepPattern;
+    std::function<void(int)> changePatternNumber;
+    std::function<bool(int)> canChangePatternNumber;
 
     /// For tests, which have no real keys.
     WindowKeys& windowKeys() { return keys; }

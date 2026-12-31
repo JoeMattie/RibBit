@@ -45,6 +45,7 @@ private:
     void connectOptions();
     void refresh();
     void refreshDragAction();
+    void refreshClipboardVisibility();
 
     void modeChanged() override { refresh(); }
     void selectionChanged() override { showOtherNote(); }

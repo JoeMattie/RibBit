@@ -154,6 +154,15 @@ void ControlsArea::setPatternTarget(bool patterns)
     velocity.setVisible(!patterns && workspace.side() == PatternSide::notes);
     for (auto* button : {&cut, &selectTrack, &selectAll})
         button->setVisible(!patterns);
+    refreshClipboardVisibility();
+}
+
+void ControlsArea::refreshClipboardVisibility()
+{
+    const bool showPaste = !patternTarget && workspace.canPaste();
+    copy.setVisible(!patternTarget && workspace.isAnythingSelected());
+    paste.setVisible(showPaste);
+    wrap.setVisible(showPaste && workspace.side() == PatternSide::notes);
 }
 
 void ControlsArea::refresh()
@@ -184,6 +193,7 @@ void ControlsArea::refresh()
     for (auto* button : {&glide, &cut, &copy, &paste, &wrap, &selectTrack, &selectAll})
         button->setNeededFirst(neededFirst);
 
+    refreshClipboardVisibility();
     paste.setEnabled(canEdit && workspace.canPaste());
     wrap.setOn(workspace.wrapsPaste());
     wrap.setEnabled(canEdit);

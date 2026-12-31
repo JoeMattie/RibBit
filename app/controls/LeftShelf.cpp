@@ -165,6 +165,13 @@ void LeftShelf::setPatternTarget(bool patterns)
 {
     if (targetsPatterns != patterns) {
         targetsPatterns = patterns;
+        if (patterns) {
+            pitchButtons[0]->setWords("Increase pattern number");
+            pitchButtons[buttonsInRow]->setWords("Decrease pattern number");
+        } else {
+            pitchButtons[0]->setWords("Transpose up a semitone", "Changes the selected notes");
+            pitchButtons[buttonsInRow]->setWords("Transpose down a semitone", "Changes the selected notes");
+        }
         refresh();
     }
 }
@@ -198,7 +205,12 @@ void LeftShelf::addPitchButtons()
             auto* button = pitchButtons.add(new ToolButton(sign + juce::String(interval), "",
                                                            "Transpose " + direction + " " + nameOfInterval(interval),
                                                            "Changes the selected notes"));
-            connectEdit(*button, [this, semitones = factor * interval] { workspace.transpose(semitones); });
+            connectEdit(*button, [this, semitones = factor * interval] {
+                if (targetsPatterns && std::abs(semitones) == 1)
+                    changePatternNumber(semitones);
+                else
+                    workspace.transpose(semitones);
+            });
         }
     };
     addRow("+", "up", 1);
@@ -236,9 +248,11 @@ void LeftShelf::refresh()
         button->setEnabled(targetsPatterns || (canSelect && !workspace.isCloning()));
         button->setNeededFirst(targetsPatterns ? juce::String{} : neededFirst);
     }
-    for (auto* button : pitchButtons) {
-        button->setNeededFirst(neededFirst);
-        button->setEnabled(canTranspose);
+    for (int i = 0; i < pitchButtons.size(); ++i) {
+        auto& button = *pitchButtons[i];
+        const bool changesNumber = targetsPatterns && (i == 0 || i == buttonsInRow);
+        button.setNeededFirst(changesNumber ? juce::String{} : neededFirst);
+        button.setEnabled(changesNumber ? canChangePatternNumber(i == 0 ? 1 : -1) : canTranspose);
     }
     const bool showsChanges = !showsNotes;
     if (noteChanges.isVisible() != showsChanges) {

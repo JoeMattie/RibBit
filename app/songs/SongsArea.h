@@ -26,6 +26,12 @@ public:
     songs::SongButton& groupButton() { return group; }
     void moveSelector(SlotDistance);
 
+    void changePatternNumber(int step) { perform(step > 0 ? Action::numberUp : Action::numberDown); }
+    bool canChangePatternNumber(int step) const
+    {
+        return !arranger.whyNot(step > 0 ? Action::numberUp : Action::numberDown);
+    }
+
     bool isTappingSlot() const { return tappingSlot; }
 
     void paint(juce::Graphics&) override;
