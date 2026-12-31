@@ -33,7 +33,7 @@ A new song has one empty pattern, 00, in the top row of its first column. It is 
 
 ## Save a song
 
-1. Click **Save** at the top left, click **Save** in the **SONG** window, or press Ctrl+S. On a Mac, press Cmd+S.
+1. Click **Save** in the **SONG** window, or press Ctrl+S. On a Mac, press Cmd+S.
 2. The first time you use the **Save** below the logo or Ctrl+S, choose a place and a name. RibBit suggests the song title. In the **SONG** window, **Save** puts a new song straight into the folder that you see, under its title. If another song in that folder already has that title, **Save** is grey there and only **Overwrite** works.
 3. For later saves, RibBit writes over the song's own file without asking.
 
@@ -41,7 +41,7 @@ A dot beside the song title means there are unsaved changes. Undoing back to the
 
 A **Save** that you press while RibBit is busy is remembered. It goes ahead when the other action is over, and it belongs to the song in which you pressed it. This also holds for **Save** and **Save as** right after the start, while RibBit looks for unsaved songs from a crash. If you press **Save** while another song is on its way or while RibBit closes, your song is saved first, also after **Lose changes** or **Don't save**. While something has to wait, RibBit says what it waits for, such as a drive that does not answer.
 
-Two songs can be open at once in **A** and **B**; see [Use two songs at once](two-songs.md). Closing RibBit asks about both songs.
+Two songs can be open at once in **X** and **Y**; see [Use two songs at once](two-songs.md). Closing RibBit asks about both songs.
 
 If another program changed the file since you opened or saved it, **Save** asks before replacing it. If the file is read-only, RibBit says it cannot be saved over it and offers **Save as**. If the file is gone, **Save** writes it again. If RibBit said when the song opened that Roll and the arpeggiator have changed and some sounds may be a little different, **Save** asks for a new name and place, and the old file stays as it was. A recovered song with such sounds does the same.
 

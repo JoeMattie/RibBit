@@ -4,7 +4,7 @@ A skin changes the colours of the whole app. RibBit has five ready-made skins, a
 
 ## Choose a skin
 
-1. Click **Options** in the lower control row.
+1. Click **Options** on the editing bar.
 2. Click **Settings**, then **Skins**.
 3. Click one of the five skins: **RibBit**, **Lavender**, **Candy**, **Gunmetal**, or **Daylight** for a bright room.
 

@@ -38,7 +38,7 @@ When you tap a pattern or a column number while the song plays, playback moves t
 
 ## Repeats, slots, and saved patterns
 
-**DELETE** takes a pattern out of its slot. The pattern itself stays in the song. **▲** and **▼** can bring it back into a slot. A pattern that stands nowhere still keeps its notes and is saved with the song.
+**DELETE** takes a pattern out of its slot. The pattern itself stays in the song. **+1** and **−1** can bring it back into a slot. A pattern that stands nowhere still keeps its notes and is saved with the song.
 
 When you take out the last pattern in a column, the column disappears and the columns after it move left. The last remaining pattern of the song cannot be deleted.
 
@@ -50,7 +50,7 @@ A song has one tempo and one shuffle setting. Tempo and shuffle belong to the so
 
 ## Two songs at once
 
-RibBit can keep two songs open, in **A** and **B**. Each has its own file, **Undo**, place in the song, and unsaved changes. The **Mixer**, effects, tempo, shuffle, and instruments belong to each song. **Options** (except **Instrument Track Lock Mode**), settings, skins, folders, **Playback Volume**, **Metro**, **½ Speed**, the playhead style, **Computer**, **Write**, **Keytar**, the octave, root, scale, the **Note Grid** selection box and cursor, and any open panel are shared. See [Use two songs at once](two-songs.md).
+RibBit can keep two songs open, in **X** and **Y**. Each has its own file, **Undo**, place in the song, and unsaved changes. The **Mixer**, effects, tempo, shuffle, and instruments belong to each song. **Options** (except **Instrument Track Lock Mode**), settings, skins, folders, **Playback Volume**, **Metro**, **½ Speed**, the playhead style, **Computer Keys**, **Write**, **Keytar**, the octave, root, scale, the **Note Grid** selection box and cursor, and any open panel are shared. See [Use two songs at once](two-songs.md).
 
 ## What is saved
 

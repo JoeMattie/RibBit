@@ -4,11 +4,11 @@ This page covers playback, looping, jumping to a pattern or step, tempo, shuffle
 
 ## Start and stop playback
 
-1. Click **To start** in the first row of the left shelf to go to the beginning, or to the end while the song plays backwards.
-2. Click **Play** in the same first row of the left shelf.
+1. Click **To start** below the grid to go to the beginning, or to the end while the song plays backwards.
+2. Click **Play** at the top right.
 3. Click **Stop**, which replaces **Play** while the song runs.
 
-The space bar toggles play and stop too, including while the **Mixer**, Synth panel, **Settings**, or **About** is open. While the **Mixer** covers the Note Grid, the buttons and keys that change or select notes are off, and piano keys sound but write nothing. Undo, Redo and a recording go on.
+The space bar toggles play and stop too, including while the **Mixer**, Synth panel, **Settings**, or **About** is open. The active grid stays editable above the Mixer faders.
 
 When **½ Speed** is on, the button says **Play ½** while stopped and **Stop ½** while playing. **Play** starts from step 1 of the column on screen when **From start** is on behind **Options**. **From start** is on at first. With **From start** off, **Play** carries on from where you stopped. It plays the step that was playing when you stopped from its beginning. Earlier notes do not restart. After you choose another pattern, **Play** starts at step 1 of that pattern. After **To start**, it starts at the beginning of the song, or at the end while the song plays backwards.
 
@@ -16,7 +16,7 @@ Stop lets sounding notes fade out with their own **Release**. A new **Play** cut
 
 ## Loop a column or a group
 
-Click **Loop** in the first row of the left shelf to turn looping on and off.
+Click **Loop** at the top right to turn looping on and off.
 
 - With **Loop** off, the song plays every column from left to right and returns to the first column after the last one.
 - With **Loop** on and no group selected, the column on screen repeats. **NEW**, **CLONE**, and **REPEAT** bring a new column to the screen, so the loop follows that column after the current column ends.
@@ -35,33 +35,29 @@ Clicking an empty slot while the song plays selects it and shows its column with
 
 ## Change tempo and shuffle
 
-**Tempo** is in the lower control row next to the **Mixer**, below **Playback Volume**. It runs from 40 to 280 beats per minute and starts at 120. Drag the slider, click to jump to a value, turn the mouse wheel over it to change it by 1 for each notch, or click the number to type one. A double click returns it to 120. **Slower** and **Faster** are under **Glide** and **Automation** in the lower control row and change the tempo by one beat per minute. Tempo belongs to the song.
-
-**Shuffle %** is in the lower control row. It runs from 0 to 100 and starts at 0. Drag the slider, click to jump, turn the mouse wheel over it to change it by 1 for each notch, or click the number to type a value. A double click returns it to 0. Shuffle moves every second step later in proportion to the value. At 100% an even step comes half a step late. Shuffle belongs to the song.
-
-While the **Mixer** is open, **Options** and **Shuffle %** are hidden. Press **Mixer** again or Escape to get them back. **Tempo** and **Shuffle %** are saved with the song and can be undone. A right click on **Tempo** moves it too, and **Undo** brings it back. A message after a save or another action stands at the top left for a few seconds, over the logo and the song's name. There it covers no control. Click the message to dismiss it.
+Click **Tempo** or **Shuffle** below the grid to open a slider. Use its buttons for single steps. Drag directly from the value for a temporary slider. Press Escape to cancel the drag. Both **Shuffle** and **Options** stay available with **Mixer** open.
 
 ## Keep time with Metro
 
-**Metro** is in the instrument row, left of **½ Speed**, and both are left of **Edit**. Click it to hear a click on every fourth step while the song plays: steps 1, 5, 9, and so on, counted from step 1 of each column. Step 1 of each column clicks a little higher. Click **Metro** again to turn it off. It is off each time you start RibBit and is not part of the song.
+**Metro** is on the editing bar beside **½ Speed**. Click it to hear a click on every fourth step while the song plays: steps 1, 5, 9, and so on, counted from step 1 of each column. Step 1 of each column clicks a little higher. Click **Metro** again to turn it off. It is off each time you start RibBit and is not part of the song.
 
 The click follows **Tempo** and **Shuffle %**. **Playback Volume** changes how loud it is; **MUTE**, **SOLO**, and the track faders do not. It sounds only while the song plays, and it never gets into a WAV, MP3 or MIDI file. How loud and how high the click is are first guesses. Tell us if it is too loud, too soft, or too high, or if a loud song gets quieter for a moment on each click.
 
 ## Play at half speed
 
-**½ Speed** is in the instrument row, between **Metro** and **Reverse**. Click it to play the song at half the tempo, to record a hard part slowly. Click it again at any moment for full speed, also while the song plays.
+**½ Speed** is on the editing bar between **Metro** and **Reverse**. Click it to play the song at half the tempo, to record a hard part slowly. Click it again at any moment for full speed, also while the song plays.
 
 The pitch stays the same, and what you record lands on the steps that you hear. **Metro** and **Shuffle %** slow down with the song. The song's **Tempo** does not change, and exported files are always at full speed. Half speed stays on when you open another song. It is off each time you start RibBit.
 
-While half speed is on, **Play** says **Play ½** and **Stop** says **Stop ½**, because the **Mixer** and the Synth panel cover **½ Speed**. Close them to switch half speed off.
+While half speed is on, **Play** says **Play ½** and **Stop** says **Stop ½**.
 
 ## Play backwards
 
-**Reverse** is in the instrument row, between **½ Speed** and **Edit**. Click it to play the song from right to left, with each note sounding as usual. Click it again at any moment to play forwards. The song turns around where the playhead is.
+**Reverse** is on the editing bar beside **½ Speed**. Click it to play the song from right to left, with each note sounding as usual. Click it again at any moment to play forwards. The song turns around where the playhead is.
 
 A note begins at the right edge of its step and sounds until the playhead comes to the next note or **Stop note**. The triangle of **Play** points to the left while **Reverse** is on. **Play** then begins at the end of the pattern where it normally begins at its start. With the playhead on the first step of the song, it begins at the end of the song. While the song plays backwards, **To start** goes to the end of the song, or of what **Loop** repeats, and plays on from there. Before, the first step sounded for a moment.
 
-**Reverse** works together with **½ Speed**, in loops and groups, and in both songs, **A** and **B**. It stays on when you open another song, and it is off each time you start RibBit. Playing backwards changes nothing in the song, and exported files always play forwards. **Dolphin Jumper** (Pumper) runs backwards too, with its lowest point where the note on the beat begins. **Milkshake** (Tremolo) is loud where the first note of each wave begins, in both directions. **Record** also works with **Reverse**; see [Record notes while the song plays](recording.md#record-backwards-with-reverse).
+**Reverse** works together with **½ Speed**, in loops and groups, and in both songs, **X** and **Y**. It stays on when you open another song, and it is off each time you start RibBit. Playing backwards changes nothing in the song, and exported files always play forwards. **Dolphin Jumper** (Pumper) runs backwards too, with its lowest point where the note on the beat begins. **Milkshake** (Tremolo) is loud where the first note of each wave begins, in both directions. **Follow** also works with **Reverse**; see [Record notes while the song plays](recording.md#record-backwards-with-reverse).
 
 ## Choose the playhead style
 
