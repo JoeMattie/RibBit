@@ -65,15 +65,15 @@ void ValueSliderRow::layout()
 
 ValueSlider::ValueSlider(ValueSliderRow& owner, NumberControl& value)
     : ToolButton("", value.getName().upToFirstOccurrenceOf(" %", false, false), value.getName(), value.tooltip),
-      row(owner), control(value)
+      row(owner),
+      control(value),
+      up("", juce::String::charToString(0x25b2), value.getName() + " up"),
+      down("", juce::String::charToString(0x25bc), value.getName() + " down")
 {
     onClick = [this] { row.open(expanded() ? nullptr : &control); };
     for (auto* step : {&up, &down}) {
         const int delta = step == &up ? 1 : -1;
-        step->setButtonText(juce::String::charToString(delta > 0 ? 0x25b2 : 0x25bc));
-        step->setTitle(control.getName() + (delta > 0 ? " up" : " down"));
-        step->setTooltip(step->getTitle());
-        step->setMouseClickGrabsKeyboardFocus(false);
+        step->setMargins({});
         step->setRepeatSpeed(400, 60);
         step->onClick = [this, delta] {
             control.endRunOfWheel();
@@ -185,6 +185,8 @@ void ValueSlider::mouseUp(const juce::MouseEvent& event)
 
 void ValueSlider::finish()
 {
+    up.endPress();
+    down.endPress();
     if (!finger)
         return;
     escape.released();

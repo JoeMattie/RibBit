@@ -461,6 +461,11 @@ TEST_CASE("footer values open one at a time and step by one")
     CHECK(tempo.value() == 129);
     window.clickAt(tempo, {170, 35}, 2000);
     CHECK(tempo.value() == 128);
+    window.pressAt(tempo, {170, 10}, 2200);
+    tempo.forgetInput();
+    tempo.show(120);
+    window.releaseAt(tempo, {170, 10}, 2300);
+    CHECK(tempo.value() == 120);
     window.click(shuffle, 2500);
     CHECK(shuffle.getWidth() == 190);
     CHECK(std::abs(tempo.getWidth() - others.front().getWidth()) <= 1);

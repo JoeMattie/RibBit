@@ -42,7 +42,7 @@ private:
 
     ValueSliderRow& row;
     NumberControl& control;
-    juce::TextButton up, down;
+    ToolButton up, down;
     enum class Gesture { idle, pressed, track, temporary };
     Gesture gesture = Gesture::idle;
     int pressX = 0, before = 0;
