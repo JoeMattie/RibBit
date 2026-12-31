@@ -292,8 +292,10 @@ TEST_CASE("a click on the heading of a column shows its rack as the button does,
                 rig.settle();
                 CHECK(rig.isChosen(name));
                 CHECK(racksWithFrame(rig) == juce::StringArray{name});
-                CHECK(rig.app.engine.watchedCompressor().place().has_value() == isViewOpen);
+                CHECK(rig.app.engine.watchedCompressor().place().has_value() == (isViewOpen && name != "FX 1-8"));
             }
+            if (isViewOpen && name == "FX 1-8")
+                rig.press("SENDS");
             CHECK(heading.getTooltip() == rig.buttonOf(name).getTooltip());
         }
         CHECK(rig.song() == before);

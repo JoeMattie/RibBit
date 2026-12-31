@@ -252,3 +252,57 @@ TEST_CASE("Undo of what the large view shows leaves the other rack on the shelf"
     CHECK(rig.isChosen("Master"));
     CHECK(rig.placesInView() == std::vector{ofTracks});
 }
+
+TEST_CASE("Mixer promotes the EQ analyzer once and returns through Shark Bite to sends")
+{
+    ViewRig rig{Eq{}};
+    const Song before = rig.song();
+    rig.press("Glass of FX 5");
+    REQUIRE(rig.placesInView() == std::vector{besideIt});
+    rig.press("Edit FX 4");
+    REQUIRE(rig.placesInView() == std::vector{ofTracks});
+    rig.closeAndOpenMixer();
+    rig.press("Edit FX 4");
+    CHECK(rig.placesInView() == std::vector{besideIt});
+    rig.press("Glass of FX 5");
+    CHECK(rig.placesInView() == none);
+    CHECK(rig.send(1, 1).isShowing());
+    CHECK(rig.song() == before);
+}
+
+TEST_CASE("SENDS pauses display history independently of the shelf")
+{
+    ViewRig rig{Eq{}};
+    rig.showRack("Master");
+    const Song before = rig.song();
+    const auto fader = rig.fader("Track 1").getBounds();
+    const auto track = rig.app.workspace.cursor().track;
+    rig.press("SENDS");
+    CHECK(rig.placesInView() == none);
+    CHECK(rig.isChosen("Master"));
+    rig.closeAndOpenMixer();
+    CHECK(rig.send(1, 1).isShowing());
+    rig.press("Edit Master 2");
+    CHECK(rig.placesInView() == std::vector{ofMaster});
+    rig.press("Edit Master 2");
+    CHECK(rig.placesInView() == none);
+    rig.press("SENDS");
+    CHECK(rig.placesInView() == std::vector{ofTracks});
+    CHECK(rig.isChosen("Master"));
+    CHECK(rig.fader("Track 1").getBounds() == fader);
+    CHECK(rig.app.workspace.cursor().track == track);
+    CHECK(rig.song() == before);
+}
+
+TEST_CASE("the FX SENDS heading and gray area show all sends and their rack")
+{
+    ViewRig rig;
+    rig.showRack("Master");
+    constexpr int y = mixer::TrackStrip::aboveOnlySend + 10;
+    SUBCASE("heading") { rig.window->clickAt(rig.board(), {35.0f, static_cast<float>(y)}, 1000); }
+    SUBCASE("gray area") { rig.window->clickAt(rig.board(), {35.0f, 320.0f}, 1000); }
+    rig.settle();
+    CHECK(rig.isChosen("FX 1-8"));
+    CHECK(rig.send(1, 1).isShowing());
+    CHECK(rig.placesInView() == none);
+}

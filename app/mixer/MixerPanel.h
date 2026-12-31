@@ -102,6 +102,9 @@ private:
     void startNewFolder();
     void startRenamingFolder(const std::string& folder);
     void openLargeView(int place, bool selectPedal = true);
+    void showSends();
+    void restoreDisplay();
+    bool popDisplay();
     bool closeLargeView();
     void openOrClose(int place);
     void connect(mixer::PointsOfEffect&, int place);

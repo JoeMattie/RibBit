@@ -30,7 +30,8 @@ public:
     void showAllSends(); // Takes the picture away.
     bool hasFocusAtPicture() const;
     std::function<void()> onWayBack = [] {}; // All FX was pressed.
-    void forgetInput();                      // For another song, which a drag or a half typed number was not meant for.
+    std::function<void()> onToggleSends = [] {};
+    void forgetInput(); // For another song, which a drag or a half typed number was not meant for.
 
     std::optional<int> placeAt(juce::Point<int>); // Of any rack. Empty where no place is in view.
     void showDrag(const DraggedEffect*);          // Null when it is over.
@@ -81,6 +82,7 @@ private:
     std::map<Rack, NameLink> headings;
     Rack shownRack = Rack::tracks;
     juce::TextButton wayBack;
+    juce::TextButton sends{"SENDS"};
     PlacesOfChain besideSends{Rack::tracks};
     MasterStrip master;
     EffectPlaces shownEffects;
