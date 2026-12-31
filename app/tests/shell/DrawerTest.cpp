@@ -655,7 +655,8 @@ TEST_CASE("the playing bank stays in reach with Mixer and gives way to footer pa
     std::set<int> rows; // Where they begin.
     for (const auto* button : buttons)
         rows.insert(button->getY());
-    REQUIRE(rows.size() == 5);
+    REQUIRE(rows.size() == 4);
+    REQUIRE(buttons.size() == 12);
 
     for (const juce::Point size : {juce::Point{960, 600}, {1280, 800}, {2560, 1080}}) {
         CAPTURE(size.x);
@@ -668,8 +669,7 @@ TEST_CASE("the playing bank stays in reach with Mixer and gives way to footer pa
             REQUIRE(partOf<LargePanel>(rig.page) != nullptr);
             for (auto* button : buttons) {
                 INFO(button->getTitle());
-                const auto row = std::distance(rows.begin(), rows.find(button->getY()));
-                CHECK(rig.pointsInReach(*button) == (row == 0 || juce::String{panel} == "Mixer" ? rig.allPoints : 0));
+                CHECK(rig.pointsInReach(*button) == (juce::String{panel} == "Mixer" ? rig.allPoints : 0));
             }
             rig.type(escape);
             REQUIRE(partOf<LargePanel>(rig.page) == nullptr);
