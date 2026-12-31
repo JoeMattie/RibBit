@@ -18,6 +18,7 @@ int fingerOf(const juce::MouseEvent& event)
 Piano::Piano(const KeyLayout& layoutOfKeys) : layout(&layoutOfKeys), first(layout->nearestStart(firstShownAtStart))
 {
     setTitle("Piano keys");
+    setMouseClickGrabsKeyboardFocus(false); // Otherwise JUCE can move focus to the Song button.
     setOpaque(true);
 }
 

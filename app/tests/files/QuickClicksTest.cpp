@@ -20,8 +20,8 @@ using test::partOf;
 
 TEST_CASE("a double or triple click on a button that opens a panel over itself presses nothing in the panel")
 {
-    for (const auto* text : {"Edit", "the name of the sound", "Settings", "About"}) {
-        CAPTURE(text);
+    for (const auto* text : {"the name of the sound", "Settings", "About"}) {
+        CAPTURE(std::string{text});
         for (const int clicks : {2, 3}) {
             CAPTURE(clicks);
             QuickPage rig;
@@ -80,17 +80,21 @@ TEST_CASE("a double click on Help opens the manual once and presses nothing unde
 }
 
 // The button stays where it is, so each click is meant for it.
-TEST_CASE("fast clicks on Mixer open and close it, and change nothing in the song")
+TEST_CASE("fast clicks on Mixer or Edit open and close the panel, and change nothing in the song")
 {
-    for (const int clicks : {2, 3, 4}) {
-        CAPTURE(clicks);
-        QuickPage rig;
-        const auto song = rig.app.editor.song();
-        const auto selection = rig.app.workspace.selection();
-        rig.clickTimes(clicks, rig.placeOf(rig.button("Mixer")));
-        CHECK(rig.panel() == (clicks % 2 == 1 ? "Mixer" : ""));
-        CHECK(rig.app.editor.song() == song);
-        CHECK(rig.app.workspace.selection() == selection);
+    for (const auto* name : {"Mixer", "Edit"}) {
+        CAPTURE(std::string{name});
+        const auto title = juce::String{name} == "Mixer" ? "Mixer" : "Synth";
+        for (const int clicks : {2, 3, 4}) {
+            CAPTURE(clicks);
+            QuickPage rig;
+            const auto song = rig.app.editor.song();
+            const auto selection = rig.app.workspace.selection();
+            rig.clickTimes(clicks, rig.placeOf(rig.button(name)));
+            CHECK(rig.panel() == (clicks % 2 == 1 ? title : ""));
+            CHECK(rig.app.editor.song() == song);
+            CHECK(rig.app.workspace.selection() == selection);
+        }
     }
 }
 
@@ -213,7 +217,7 @@ TEST_CASE("somebody who goes on clicking where a panel has come up gets through 
     constexpr juce::uint32 doubleClick = 500;
     QuickPage rig;
     juce::MouseEvent::setDoubleClickTimeout(doubleClick);
-    const auto place = rig.placeOf(rig.button("Edit"));
+    const auto place = rig.placeOf(*partOf<SoundNameButton>(*partOf<SynthArea>(rig.page)));
     const auto before = now();
     rig.click(place);
     const auto opened = now();
