@@ -2,11 +2,72 @@
 
 #include <PedalData.h>
 
+#include <algorithm>
 #include <array>
+#include <cmath>
 
 namespace iconsequence::mixer {
 
+// Centre the loudest crest on the frog. Keep the polarity of the surrounding samples relative to that crest.
+SurfWave waveOf(const WatchedSound& sound, double sampleRate)
+{
+    // One meter interval plus room for samples on both sides of a hit.
+    const auto count = std::min(WatchedSound::mostFrames, static_cast<size_t>(sampleRate * 0.065));
+    std::vector<float> left(count), right(count);
+    sound.copyNewest({left, right});
+    const auto lower = [](float a, float b) { return std::abs(a) < std::abs(b); };
+    const auto leftPeak = std::max_element(left.begin(), left.end(), lower);
+    const auto rightPeak = std::max_element(right.begin(), right.end(), lower);
+    const bool useRight = lower(*leftPeak, *rightPeak);
+    const auto& samples = useRight ? right : left;
+    const auto peak = useRight ? rightPeak : leftPeak;
+    SurfWave wave{};
+    if (std::abs(*peak) < 0.00025f)
+        return wave;
+
+    const int centre = static_cast<int>(peak - samples.begin());
+    const int stride = std::max(1, juce::roundToInt(sampleRate * 0.0004));
+    const float height = std::clamp(10.0f + 3.0f * std::log10(std::abs(*peak)), 1.0f, 10.0f);
+    for (size_t i = 0; i < wave.size(); ++i) {
+        const int at = centre + (static_cast<int>(i) - static_cast<int>(frogColumn)) * stride;
+        if (at >= 0 && at < static_cast<int>(count))
+            wave[i] = juce::roundToInt(height * samples[static_cast<size_t>(at)] / *peak);
+    }
+    return wave;
+}
+
 namespace {
+// The frog and the sea share one picture. Keep its bezel and move the frog in the original 4x pixel grid.
+void drawSurf(juce::Graphics& g, const PedalPicture& lit, juce::Point<float> corner, const SurfWave& wave)
+{
+    const juce::Graphics::ScopedSaveState saved{g};
+    g.addTransform(juce::AffineTransform::scale(0.25f).translated(corner));
+    g.reduceClipRegion(17, 26, 328, 154);
+    g.setColour(juce::Colour{0xff060a24});
+    g.fillAll();
+
+    const auto crest = [&](size_t i) { return 140 - 3 * wave[i]; };
+    constexpr std::array<unsigned, 6> colours{0xffffffff, 0xff70ffff, 0xff32baff, 0xff3384ff, 0xff1654cf, 0xff102b74};
+    for (size_t band = 0; band < colours.size(); ++band) {
+        juce::RectangleList<int> stripe;
+        for (size_t i = 0; i < wave.size(); ++i) {
+            const int x = 17 + 10 * static_cast<int>(i);
+            const int y = crest(i) + 9 * static_cast<int>(band);
+            stripe.addWithoutMerging({x, y, 10, band + 1 == colours.size() ? 64 : 9});
+        }
+        g.setColour(juce::Colour{colours[band]});
+        g.fillRectList(stripe);
+    }
+    g.addTransform(juce::AffineTransform::translation(0, static_cast<float>(crest(frogColumn) - 150)));
+    juce::RectangleList<int> frog;
+    frog.add({132, 72, 79, 58});
+    frog.add({141, 130, 60, 10});
+    frog.add({151, 140, 41, 10});
+    g.reduceClipRegion(frog);
+    g.addTransform(juce::AffineTransform::scale(4));
+    lit.draw(g, {});
+}
+
 // Six horizontal sliders sit in two columns of three rows inside the glossy oval: Drive, Fuzz, Octave on the left,
 // then Tone, Starve, Volume on the right. Each field spans its name, slot and value.
 std::vector<PedalDesign::Slider> rowsOfConsole()
@@ -78,8 +139,10 @@ std::shared_ptr<const PedalDesign> consoleFuzz()
     design.paintScreen = [lit = PedalPicture{{fuzzscreenon_png, fuzzscreenon_pngSize}},
                           dark = PedalPicture{{fuzzscreenoff_png, fuzzscreenoff_pngSize}},
                           corner = design.screen.getPosition().toFloat()](juce::Graphics& g, const Effect& effect,
-                                                                          const SoundNow&) {
+                                                                          const SoundNow& sound) {
         (isSwitchedOn(effect) ? lit : dark).draw(g, corner);
+        if (isSwitchedOn(effect) && sound.surf[frogColumn] != 0)
+            drawSurf(g, lit, corner, sound.surf);
     };
     design.paintName = [name = PedalPicture{{fuzzname_png, fuzzname_pngSize}}](juce::Graphics& g) {
         name.draw(g, {272.75f, 99.0f});

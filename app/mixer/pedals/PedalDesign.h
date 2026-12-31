@@ -25,6 +25,9 @@ struct EchoLights {
     bool operator==(const EchoLights&) const = default;
 };
 
+using SurfWave = std::array<int, 33>; // Signed heights of the wave on 16-Bit Master. All zero at rest.
+inline constexpr size_t frogColumn = 15;
+
 struct FlangerPicture {
     int sweep = 0; // -32 to 32, left to right.
     int level = 0; // 0 for the unlit artwork, 16 at the peak of a hit.
@@ -61,6 +64,7 @@ struct SoundNow {
         double phase = 0;
         float lift = 0;
     } chorus = {};
+    SurfWave surf = {};
     grid::Pixels pixels = {};          // How the pedal lies on those of the monitor.
 };
 

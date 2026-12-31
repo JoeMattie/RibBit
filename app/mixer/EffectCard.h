@@ -30,6 +30,8 @@ public:
     void showRound(const HeardRound::Picture&); // For the one of the pump.
     bool showsSpectrum() const { return hasStereo() && sound.view == ViewOfPumper::spectrum && isSwitchedOn(shown); }
     void showBars(const FallingBars::Picture&); // For that.
+    bool showsSurf() const { return std::holds_alternative<Fuzz>(shown) && isSwitchedOn(shown); }
+    void showSurf(const SurfWave&);
     void glow(float strength); // The rings of a pumper, which go with the beat of the song, from 0 to 1.
     void flash(float strength); // Its drum, which goes with the notes of its Sidechain, from 0 to 1.
     bool hasStutter() const { return std::holds_alternative<Stutter>(shown); }

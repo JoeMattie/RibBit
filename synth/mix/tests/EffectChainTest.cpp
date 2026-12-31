@@ -453,17 +453,19 @@ TEST_CASE("the screen gets what comes out of a filter, too, and only while that 
     CHECK(sound.framesHeard() == heard.size());
 }
 
-TEST_CASE("the screen gets what comes out of a pumper as well, and of it alone once it has taken the place of an EQ")
+TEST_CASE("the screen gets only the new effect as EQ, pumper, filter and Fuzz replace one another")
 {
     WatchedSounds sounds;
     WatchedSound& sound = sounds.inLargeView;
     sound.watch(effectPlaceCount);
-    Chain chain({Eq{}});
+    Chain chain({Eq{}}), unseen({Eq{}});
     chain.onScreen.sounds = &sounds;
     std::uint64_t played = 0;
-    for (const Effect& next : {Effect{Eq{}}, Effect{Pumper{}}, Effect{onlyHigh}, Effect{Pumper{}}, Effect{Eq{}}}) {
-        chain.effects[0] = next;
+    for (const Effect& next :
+        {Effect{Eq{}}, Effect{Pumper{}}, Effect{onlyHigh}, Effect{torn}, Effect{Pumper{}}, Effect{Eq{}}}) {
+        chain.effects[0] = unseen.effects[0] = next;
         const Sound heard = chain.play(tone(step));
+        CHECK((heard == unseen.play(tone(step))));
         played += heard.size();
         CHECK(sound.framesHeard() == played); // For a moment, both sound.
         Sound left(256);

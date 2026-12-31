@@ -361,6 +361,12 @@ void EffectCard::showRound(const HeardRound::Picture& round)
         repaint(pedal->screen);
 }
 
+void EffectCard::showSurf(const SurfWave& wave)
+{
+    if (std::exchange(sound.surf, wave) != wave && showsSurf() && pedal != nullptr)
+        repaint(pedal->screen);
+}
+
 void EffectCard::showBars(const FallingBars::Picture& bars)
 {
     if (std::exchange(sound.bars, bars) != bars && showsSpectrum() && pedal != nullptr)
