@@ -64,6 +64,9 @@ struct SoundNow {
         double phase = 0;
         float lift = 0;
     } chorus = {};
+    struct HeroFrame {
+        int scroll = 0, lift = 0;
+    } hero = {};
     SurfWave surf = {};
     grid::Pixels pixels = {};          // How the pedal lies on those of the monitor.
 };

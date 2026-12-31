@@ -10,9 +10,11 @@ namespace iconsequence::mixer {
 namespace {
 const juce::Rectangle consoleGlass{24, 12, 100, 46};
 
-juce::Image crushed(const juce::Image& scene, const CrushedScreen& how)
+juce::Image crushed(const juce::Image& scene, const CrushedScreen& how, SoundNow::HeroFrame frame)
 {
     const auto shade = [steps = how.shades - 1](juce::uint8 light) {
+        if (steps == 255)
+            return light;
         constexpr float brightest = 255;
         const auto step = std::round(static_cast<float>(light * steps) / brightest);
         return static_cast<juce::uint8>(juce::roundToInt(step * brightest / static_cast<float>(steps)));
@@ -22,10 +24,22 @@ juce::Image crushed(const juce::Image& scene, const CrushedScreen& how)
     };
     juce::Image result{juce::Image::ARGB, scene.getWidth(), scene.getHeight(), false, juce::SoftwareImageType{}};
     const juce::Image::BitmapData from{scene, juce::Image::BitmapData::readOnly};
+    // The large frog and the hills share one picture. Only sky lies behind the frog.
+    const juce::Rectangle frog{36, 6, 32, 32};
+    const auto sky = from.getPixelColour(0, 0);
+    const auto pixel = [&](int x, int y) {
+        if (frog.contains(x, y + frame.lift)) {
+            const auto colour = from.getPixelColour(x, y + frame.lift);
+            if (colour != sky)
+                return colour;
+        }
+        const int behind = (x + frame.scroll) % from.width;
+        return frog.contains(behind, y) ? sky : from.getPixelColour(behind, y);
+    };
     juce::Image::BitmapData to{result, juce::Image::BitmapData::writeOnly};
     for (int y = 0; y < to.height; ++y)
         for (int x = 0; x < to.width; ++x) {
-            const auto colour = from.getPixelColour(middleOfSquare(x, to.width), middleOfSquare(y, to.height));
+            const auto colour = pixel(middleOfSquare(x, to.width), middleOfSquare(y, to.height));
             to.setPixelColour(x, y,
                               juce::Colour{shade(colour.getRed()), shade(colour.getGreen()), shade(colour.getBlue())});
         }
@@ -104,9 +118,9 @@ std::shared_ptr<const PedalDesign> eightBitHero()
     const auto scene = juce::ImageFileFormat::loadFrom(crusherscene_png, static_cast<size_t>(crusherscene_pngSize));
     jassert(scene.getBounds() == consoleGlass.withZeroOrigin());
     const PedalPicture shine{{crusherscreenshine_png, crusherscreenshine_pngSize}};
-    design.paintScreen = [scene, shine](juce::Graphics& g, const Effect& effect, const SoundNow&) {
+    design.paintScreen = [scene, shine](juce::Graphics& g, const Effect& effect, const SoundNow& sound) {
         if (const auto how = crushedScreenOf(effect))
-            drawOnGlass(g, crushed(scene, *how));
+            drawOnGlass(g, crushed(scene, *how, sound.hero));
         shine.draw(g, consoleGlass.getPosition().toFloat());
     };
     design.paintName = [name = PedalPicture{{crushername_png, crushername_pngSize}}](juce::Graphics& g) {

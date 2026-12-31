@@ -277,6 +277,7 @@ void EffectCard::changeKind()
     sound.lufs = lufsSilent;
     sound.flanger = {};
     sound.chorus = {};
+    sound.hero = {};
     glass.standOn(pedal);
     showOrTakeAway(edit, hasLargeView() && (hasHatch || pedal == nullptr));
     showOrTakeAway(solo, hasSolo);
@@ -482,6 +483,30 @@ void EffectCard::rideWaves(std::optional<float> level, double step, LiveEngine::
     const double speed = settings->sync ? 1 / settings->steps.of(step) : settings->speed.value() / 100.0;
     // At twenty pictures per second a fast sweep would flicker or appear to run backwards.
     ride.phase += 2 * std::numbers::pi * std::min(speed, 2.5) * std::min(seconds, 0.1);
+    repaint(pedal->screen);
+}
+
+void EffectCard::jump(float hit)
+{
+    if (pedal == nullptr)
+        return;
+    auto& frame = sound.hero;
+    const bool resting = frame.scroll == 0 && frame.lift == 0;
+    if (hit <= 0) {
+        if (resting)
+            return;
+        frame = {};
+    } else {
+        const auto screen = crushedScreenOf(shown);
+        if (!screen)
+            return;
+        // The same Rate steps that double the pixel size halve the frame rate.
+        if (!resting && ++heldFrames < screen->square)
+            return;
+        heldFrames = 0;
+        frame.scroll = (frame.scroll + 2) % pedal->screen.getWidth();
+        frame.lift = juce::roundToInt(4 * hit);
+    }
     repaint(pedal->screen);
 }
 

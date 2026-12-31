@@ -51,6 +51,8 @@ public:
     void showOpening(float share); // How far a gate is open at this moment, from 0 for shut to 1.
     const Chorus* chorus() const { return std::get_if<Chorus>(&shown); }
     void rideWaves(std::optional<float> level, double step, LiveEngine::Clock::time_point now);
+    const Crusher* crusher() const { return std::get_if<Crusher>(&shown); }
+    void jump(float hit);
     bool hasFlaps() const { return std::holds_alternative<TubeDrive>(shown); }
     const Flanger* flanger() const { return std::get_if<Flanger>(&shown); }
     void showFlanger(FlangerPicture);
@@ -156,6 +158,7 @@ private:
     juce::String whatGoesThrough; // In words, where that is not what people expect.
     Effect shown;
     SoundNow sound;
+    int heldFrames = 0;
     LiveEngine::Clock::time_point lastRide{}, lastChorusSound{};
     juce::OwnedArray<EffectControls> controls; // As in effectKinds().
     std::shared_ptr<const PedalDesign> pedal;  // Null while a box stands here, or nothing.
