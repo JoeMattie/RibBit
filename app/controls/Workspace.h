@@ -30,7 +30,9 @@
 #include <cstdint>
 #include <deque>
 #include <functional>
+#include <map>
 #include <optional>
+#include <string>
 #include <vector>
 
 namespace iconsequence {
@@ -910,6 +912,7 @@ private:
     Press stepPress = Press::none;
     const Press beatPreviews = held.newPress(); // Shared by all notes that end by themselves.
     HeldSlider heldSlider = nullptr;
+    std::map<std::string, PlayPosition> sweepStarts; // One drag can move several controls.
     StepOf openStep = StepOf::nobody;
 
     std::optional<Take> take; // While there is one, all edits belong to its step.

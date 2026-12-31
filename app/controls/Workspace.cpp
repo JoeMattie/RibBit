@@ -34,6 +34,17 @@ bool isInControlTable(const ControlName& name, const ControlValue& value)
     return usable && toStore(info, *usable) == value;
 }
 
+// Glide belongs to the whole note. Never change another control's curve.
+bool canSetSweepGlide(const AutomationNote& note, const ControlName& control, int row)
+{
+    if (note.changes.empty())
+        return true;
+    if (note.changes.size() != 1)
+        return false;
+    const auto stored = ControlName::from(note.changes.begin()->first);
+    return stored && stored->inRow(row) == control.inRow(row);
+}
+
 constexpr double millisecondsPerSecond = 1000;
 constexpr std::chrono::milliseconds chosenSoundLength{500};
 constexpr auto chooseSoundFirst = "Choose a sound first.";
@@ -748,6 +759,7 @@ void Workspace::controlsChanged()
 
 void Workspace::armingChanged()
 {
+    sweepStarts.clear();
     ++timesArmed;
     if (!playing)
         sendSong(); // The keys sound as the armed note has it.
@@ -898,14 +910,24 @@ bool Workspace::moveControl(const ControlName& control, const ControlValue& valu
         }
         const SlotPosition slot{cursorPosition.track, target.step};
         auto write = setInAutomationNote(*target.place, slot, control, value);
-        if (!automationAt(target)) {
-            const auto create = setAutomationNote(*target.place, slot, {});
-            write.change = [create, set = std::move(write.change)](Song& song) {
-                const auto made = create.change(song);
-                return made ? set(song) : made;
+        const bool sweeping = slider && playing && recordOn && std::holds_alternative<double>(value);
+        const auto name = control.text();
+        const auto first = sweepStarts.find(name);
+        const bool glide = sweeping && isHeld(slider) && first != sweepStarts.end() && first->second != target;
+        const auto at = automationAt(target);
+        const auto* note = at ? find(*at) : nullptr;
+        if (!note || (sweeping && note->glide != glide && canSetSweepGlide(*note, control, rowOf(slot.track)))) {
+            const auto prepare = note ? setGlideOfAutomation(*target.place, SlotRect::single(slot), glide)
+                                      : setAutomationNote(*target.place, slot, {.changes = {}, .glide = glide});
+            write.change = [prepare, set = std::move(write.change)](Song& song) {
+                const auto ready = prepare.change(song);
+                return ready ? set(song) : ready;
             };
         }
-        return change(write, slider);
+        const bool written = change(write, slider);
+        if (written && sweeping && isHeld(slider))
+            sweepStarts.try_emplace(name, target);
+        return written;
     }
     if (valueInNote(control))
         return change(setInAutomationNote(shownPlace(), cursorPosition, control, value), slider);
@@ -1832,6 +1854,7 @@ void Workspace::setRecordOn(bool shouldRecord)
     followedInHistory.reset();
     if (std::exchange(recordOn, shouldRecord) == shouldRecord)
         return;
+    sweepStarts.clear();
     if (isArmed()) {
         followNote();
         controlsChanged();
@@ -2811,6 +2834,7 @@ void Workspace::hold(HeldSlider slider)
         return;
     if (openStep == StepOf::slider)
         collectStepOf(StepOf::nobody);
+    sweepStarts.clear();
     heldSlider = slider;
 }
 
@@ -3233,6 +3257,7 @@ void Workspace::startPlaying()
         playTriedChange();
         return sayEngineIsBehind();
     }
+    sweepStarts.clear();
     playing = true;
     wasPlayedLast = true;
     background.wasPlayedLast = false;
