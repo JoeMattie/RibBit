@@ -230,14 +230,15 @@ TEST_CASE("a chip in a song picture has the pixels of the chip in the Pattern Gr
         CAPTURE(scale);
         const auto layout = songPictureLayout(60, largePicture * scale, static_cast<float>(scale));
         const auto picture = songPicture(song, layout, digitShapes(), *look::palette());
-        for (const int row : {0, 1, 7, 19}) {
+        for (const int row : {0, 1, 2, 7, 19}) {
+            CAPTURE(row);
             const int column = row % layout.across;
             const auto place = static_cast<size_t>(row / rowCount * layout.across + column);
             REQUIRE(place < song.order.size());
             const auto id = *song.order[place].at(row % rowCount);
 
             songs::SlotBox box;
-            songs::SlotFace face{.slot = {0, 0}, .number = shownNumber(id)};
+            songs::SlotFace face{.slot = {static_cast<int>(place), row % rowCount}, .number = shownNumber(id)};
             const auto colours = patterns::colouredPattern(*song.findPattern(id), sounds, *look::palette());
             const auto gradient = patterns::gradientOf(colours, juce::SoftwareImageType{});
             face.fill = patterns::fillWith(gradient, songs::SlotBox::chip());

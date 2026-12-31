@@ -6,8 +6,6 @@
 #include "Digits.h"
 #include "FinishedChips.h"
 
-#include <optional>
-
 namespace iconsequence::songs {
 
 // The size of a chip in the Pattern Grid. Chips of other sizes have the same shape.
@@ -25,7 +23,7 @@ struct ChipLook {
     patterns::PatternMetal metal{};
     patterns::PatternGlass glass{};
     juce::Colour behind{};       // The empty place, which shows through the glass of a pattern without notes
-    std::optional<int> number{}; // Glass is darker under it. Whoever draws the chip writes it.
+    juce::String label{};        // Glass is darker under it. Whoever draws the chip writes it.
     float numberToLeft = 0;      // How far it moves aside for a sign
 
     friend bool operator==(const ChipLook&, const ChipLook&) = default;

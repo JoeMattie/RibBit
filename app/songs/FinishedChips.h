@@ -6,7 +6,6 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
-#include <optional>
 #include <vector>
 
 namespace iconsequence::songs {
@@ -22,7 +21,7 @@ public:
         patterns::PatternMetal metal;
         patterns::PatternGlass glass;
         juce::Colour behind;
-        std::optional<int> number;
+        juce::String label;
         float numberToLeft;
         juce::Point<float> size; // In pixels
 
