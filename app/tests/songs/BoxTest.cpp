@@ -14,9 +14,10 @@ const std::string asBefore = "00/01/02 03/04 05/--/06/07 08";
 constexpr PatternBlock middleBox{{0, 2}, 1, 2};
 } // namespace
 
-TEST_CASE("a right drag to the left from a pattern draws a box around all between, red at first and then green")
+TEST_CASE("a pen drag to the left from a pattern draws a box around all between, red at first and then green")
 {
     BoxRig rig;
+    rig.mouse.usePen();
     rig.press(right, rig.middleOf(OrderSlot{2, 2}));
     rig.mouse.dragTo(rig.middleOf(OrderSlot{2, 2}).translated(-6, 0));
     CHECK(rig.box() == SeenBox{{{2, 2}, 2, 2}, Look::drawn}); // It always holds the pattern where it began.
@@ -33,7 +34,7 @@ TEST_CASE("a right drag to the left from a pattern draws a box around all betwee
     CHECK_FALSE(rig.app.editor.canUndo());
 }
 
-TEST_CASE("from an empty slot, the left and the right button draw a box in any direction, also from behind the song")
+TEST_CASE("from an empty slot, the left button and the pen draw a box in any direction, also from behind the song")
 {
     for (const int button : {left, right}) {
         CAPTURE(button);
@@ -45,6 +46,8 @@ TEST_CASE("from an empty slot, the left and the right button draw a box in any d
             CAPTURE(from.place);
             CAPTURE(to.place);
             BoxRig rig;
+            if (button == right)
+                rig.mouse.usePen();
             rig.press(button, rig.middleOf(from));
             rig.mouse.dragTo(rig.middleOf(to));
             CHECK(rig.box() == SeenBox{wanted, Look::drawn});
@@ -88,6 +91,8 @@ TEST_CASE("a box is drawn too when the release is the first that tells of a way"
     for (const auto& [button, from] : {std::pair{left, OrderSlot{2, 1}}, {right, {2, 1}}, {right, {2, 0}}}) {
         CAPTURE(button);
         BoxRig rig;
+        if (button == right)
+            rig.mouse.usePen();
         rig.press(button, rig.middleOf(from));
         rig.mouse.releaseAt(rig.middleOf(OrderSlot{0, 0}));
         rig.deliverChanges();
@@ -215,6 +220,7 @@ TEST_CASE("Escape ends a box that is being drawn, and the one from before stays"
 {
     BoxRig rig;
     rig.draw({2, 2}, {0, 1});
+    rig.mouse.usePen();
     rig.press(right, rig.middleOf(OrderSlot{1, 0}));
     rig.mouse.dragTo(rig.middleOf(OrderSlot{0, 0}));
     CHECK(rig.box() == SeenBox{{{0, 1}, 0, 0}, Look::drawn});

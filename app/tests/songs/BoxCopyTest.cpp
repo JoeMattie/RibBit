@@ -19,7 +19,7 @@ juce::Point<float> borderBefore(BoxRig& rig, OrderSlot slot)
 }
 } // namespace
 
-TEST_CASE("Ctrl and the middle button clone the box, and Shift and a right drag to the right repeat it")
+TEST_CASE("Ctrl and the middle button clone the box, and Shift repeats it")
 {
     struct Case {
         int held;
@@ -30,8 +30,7 @@ TEST_CASE("Ctrl and the middle button clone the box, and Shift and a right drag 
     const auto* repeats = "00/01/02 03/04 00/01/06/07 03/04";
     for (const auto& [held, order, look] : {Case{leftButton | Mods::ctrlModifier, clones, Look::cloned},
                                             Case{Mods::middleButtonModifier, clones, Look::cloned},
-                                            Case{leftButton | Mods::shiftModifier, repeats, Look::repeated},
-                                            Case{Mods::rightButtonModifier, repeats, Look::repeated}}) {
+                                            Case{leftButton | Mods::shiftModifier, repeats, Look::repeated}}) {
         CAPTURE(held);
         BoxRig rig;
         rig.draw({1, 1}, {0, 0});
@@ -192,4 +191,16 @@ TEST_CASE("without enough free numbers a clone of the box changes nothing and sa
     rig.letGo();
     CHECK(rig.app.editor.canUndo());
     rig.app.workspace.removeListener(&ear);
+}
+
+TEST_CASE("right dragging a pattern in a box repeats only the pattern under the pointer")
+{
+    BoxRig rig;
+    rig.draw({1, 1}, {0, 0});
+    rig.press(Mods::rightButtonModifier, rig.middleOf(OrderSlot{0, 0}));
+    rig.mouse.dragTo(rig.middleOf(OrderSlot{2, 0}));
+    rig.letGo();
+    CHECK(rig.order() == "00/01/02 03/04 00/--/06/07 08");
+    rig.undo();
+    CHECK(rig.order() == asBefore);
 }

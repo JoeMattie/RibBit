@@ -14,6 +14,8 @@ class Mouse {
 public:
     explicit Mouse(songs::SongStrip& stripToTouch) : strip(stripToTouch) {}
 
+    void usePen();
+    juce::MouseInputSource source = juce::Desktop::getInstance().getMainMouseSource();
     void press(juce::Point<float> point, int millisecondsLater = 1000); // Later than the press before it.
     void dragTo(juce::Point<float> point, int milliseconds = 16);
     // Stays where it is. The app goes on hearing about it, as it does from JUCE.

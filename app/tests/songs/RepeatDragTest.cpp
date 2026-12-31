@@ -1,4 +1,4 @@
-// A drag of a pattern with the right button that begins to the right: it repeats the pattern where it is let go.
+// A drag of a pattern with the right button: it repeats the pattern where it is let go.
 
 #include "SongRig.h"
 
@@ -86,23 +86,12 @@ TEST_CASE("a right drag repeats a pattern in the one slot where it is let go, an
             }
 }
 
-TEST_CASE("a right drag that ends between two columns gives the pattern a column of its own there")
+TEST_CASE("a right drag at a column edge overwrites the slot without inserting a column")
 {
-    for (int place = 0; place <= std::ssize(three); ++place) {
-        CAPTURE(place);
-        RepeatRig rig;
-        rig.begin();
-        const auto middleOfSlot = static_cast<float>(songs::SlotBox::width / 2);
-        const auto border = rig.middleOf(OrderSlot{place, 2}).translated(-middleOfSlot, 0);
-        rig.mouse.dragTo(border);
-        REQUIRE(rig.onTop<songs::DropMark>());
-        CHECK(rig.onTop<songs::DropMark>()->target() == songs::DropTarget{{place, 2}, true}); // At once
-        rig.letGo();
-        auto expected = three;
-        expected.insert(expected.begin() + place, ColumnNumbers{none, none, 5});
-        CHECK(rig.order() == test::orderAsText(test::songWithColumns(expected)));
-        CHECK(rig.selected() == std::to_string(place + 1) + ":3");
-    }
+    RepeatRig rig;
+    const auto edge = rig.middleOf(OrderSlot{2, 2}).translated(1.0f - songs::SlotBox::width / 2.0f, 0);
+    rig.repeatTo(edge);
+    CHECK(rig.order() == "00/01 04/05 08/--/05");
 }
 
 TEST_CASE("a right drag that comes back, or that Escape ends, changes nothing and takes nothing out")
@@ -136,4 +125,24 @@ TEST_CASE("while Loop plays, a right drag into another column leaves the screen 
     CHECK(rig.selected() == "1:1");
     rig.runSteps(stepCount);
     CHECK(rig.app.workspace.playhead().place == 0);
+}
+
+TEST_CASE("right drag overwrites only the destination even from an empty pattern slot")
+{
+    for (const auto source : {from, OrderSlot{2, 1}}) {
+        for (const auto target : {OrderSlot{0, 1}, {1, 0}, {2, 2}}) {
+            RepeatRig rig;
+            rig.mouse.held = Mods{right};
+            rig.mouse.press(rig.middleOf(source));
+            rig.mouse.dragTo(rig.middleOf(target));
+            CHECK(rig.order() == "00/01 04/05 08/--/09");
+            rig.letGo();
+            auto expected = three;
+            expected.at(static_cast<size_t>(target.place)).at(static_cast<size_t>(target.row)) =
+                source == from ? 5 : none;
+            CHECK(rig.order() == test::orderAsText(test::songWithColumns(expected)));
+            rig.undo();
+            CHECK(rig.order() == "00/01 04/05 08/--/09");
+        }
+    }
 }

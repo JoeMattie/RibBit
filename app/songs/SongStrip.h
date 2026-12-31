@@ -183,7 +183,7 @@ private:
         juce::Point<float> pointer{};                  // In the window, once something is lifted
         std::optional<CopyOfPattern> copiesWithoutKeys; // Settled when it is lifted
         std::optional<CopyOfPattern> copies;            // What the drop would make now. Empty when it only moves
-        // With the right button, the first way decides, and it stays. To the right repeats. To the left selects a group
+        // On column numbers and with the pen, the first way decides. To the right repeats. To the left selects a group
         // when it begins on the number of a column, and draws a box when it begins on a pattern. Up or down changes the
         // number of a pattern.
         std::optional<FirstDirection> firstWay;
@@ -191,6 +191,7 @@ private:
         std::optional<NumberDrag> number; // Of the pattern, while this drag changes it
         bool drawsBlock = false;
 
+        bool copiesSlot() const { return from.row && button == PressButton::right && source.isMouse(); }
         bool changesNothing() const { return to == from && !isBetween; }
         bool drawsGroup() const { return firstWay == FirstDirection::left && !from.row; }
         PlaceRange drawnGroup() const { return {std::min(from.place, to.place), std::max(from.place, to.place)}; }

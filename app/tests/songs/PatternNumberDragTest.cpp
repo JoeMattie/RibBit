@@ -1,4 +1,4 @@
-// A drag of a pattern with the right button that begins up or down: the slot plays another pattern then.
+// A drag of a pattern with the pen button that begins up or down: the slot plays another pattern then.
 
 #include "SongRig.h"
 
@@ -20,6 +20,7 @@ struct DragRig : SongRig {
     void press(OrderSlot slot = from, int keys = 0)
     {
         mouse.held = Mods{right | keys};
+        mouse.usePen();
         start = middleOf(slot);
         mouse.press(start);
     }
@@ -41,7 +42,7 @@ struct DragRig : SongRig {
 };
 } // namespace
 
-TEST_CASE("a right drag up or down changes the number of a pattern, eight units for each")
+TEST_CASE("a pen drag up or down changes the number of a pattern, eight units for each")
 {
     for (const auto& [up, number] : {std::pair{7.0f, 5}, {8.0f, 6}, {15.0f, 6}, {16.0f, 7}, {40.0f, 10}, {-7.0f, 5},
                                      {-8.0f, 4}, {-16.0f, 3}, {-40.0f, 0}, {-200.0f, 0}}) {
@@ -89,7 +90,7 @@ TEST_CASE("with Shift the number goes in tens, from where the key was pressed, a
     CHECK(rig.order() == "00 04/999");
 }
 
-TEST_CASE("Shift can be held from the beginning of a right drag up")
+TEST_CASE("Shift can be held from the beginning of a pen drag up")
 {
     DragRig rig;
     rig.press(from, shift);
@@ -141,7 +142,7 @@ TEST_CASE("when the release is the first that tells of a way, it decides like a 
     CHECK(rig.order() == "00/01 04/05 08/--/09");
 }
 
-TEST_CASE("the first way of a right drag decides, and it stays")
+TEST_CASE("the first way of a pen drag decides, and it stays")
 {
     DragRig rig;
     rig.press();
@@ -171,7 +172,7 @@ TEST_CASE("the first way of a right drag decides, and it stays")
     }
 }
 
-TEST_CASE("on an empty slot and on the number of a column, a right drag up or down does nothing")
+TEST_CASE("on an empty slot and on the number of a column, a pen drag up or down does nothing")
 {
     for (const bool isOnNumber : {false, true}) {
         CAPTURE(isOnNumber);

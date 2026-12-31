@@ -472,9 +472,14 @@ void SongStrip::drag(const juce::MouseEvent& event)
     moveWhatIsLifted(event);
 }
 
-// The first way of the right button decides what it does, for a pattern and for a number. See Press::firstWay.
+// Mouse drags copy one slot. The pen and column numbers still use the first direction.
 void SongStrip::chooseByFirstWay(const juce::MouseEvent& event)
 {
+    if (held->copiesSlot()) {
+        if (held->hasMoved && !held->isLifted)
+            lift();
+        return;
+    }
     const bool canBeClick = held->from.row && !held->hasMoved; // On a number, no click could change the song.
     if (held->firstWay || canBeClick)
         return;
@@ -508,7 +513,7 @@ void SongStrip::dragByRightButton(const juce::MouseEvent& event)
 // as the pointer is in another one, so that a click may slip. A finger scrolls instead.
 bool SongStrip::drawsBlock(const juce::MouseEvent& event)
 {
-    if (held->drawsBlock || !held->from.row || isFinger(event))
+    if (held->drawsBlock || held->copiesSlot() || !held->from.row || isFinger(event))
         return held->drawsBlock;
     held->drawsBlock = canBeDragged(held->from)
                            ? held->button == PressButton::right && held->firstWay == FirstDirection::left
@@ -568,7 +573,7 @@ void SongStrip::lift()
 {
     held->isLifted = true;
     const bool isPattern = held->from.row.has_value();
-    const bool isInBox = isPattern && state.block && state.block->contains(slotOf(held->from));
+    const bool isInBox = isPattern && !held->copiesSlot() && state.block && state.block->contains(slotOf(held->from));
     if (isInBox && patternsIn(state.order, *state.block).size() > 1) // One alone changes places with another one.
         held->box = state.block;
     const bool clones = held->button == PressButton::middle ||
@@ -790,8 +795,8 @@ void SongStrip::aimAt(juce::Point<float> pointer, juce::Point<float> landing)
 {
     const auto way = pointer - (topLeftOf(held->from).toFloat() + held->grabbedAt);
     auto to = partAt(landing);
-    auto border = borderAt(landing.x);
-    if (std::abs(way.x) < reachOfStart) {
+    auto border = held->copiesSlot() ? std::nullopt : borderAt(landing.x);
+    if (!held->copiesSlot() && std::abs(way.x) < reachOfStart) {
         to.place = held->from.place;
         border.reset();
         if (std::abs(way.y) < reachOfStart)
@@ -1128,8 +1133,8 @@ juce::String SongStrip::tooltipAt(juce::Point<int> point) const
     const auto pattern = patternIn({part.place, *part.row});
     if (!pattern)
         return slot + ". No pattern plays here. Tap to select this place, or tap twice to put a new pattern here. "
-                      "Right-click to put a copy of the selected pattern here. Drag from here to draw a box around "
-                      "patterns.";
+                      "Right-click to put a copy of the selected pattern here. Left-drag to draw a box around "
+                      "patterns. Right-drag onto a pattern to remove it.";
 
     const bool isInBox = state.block && state.block->contains({part.place, *part.row});
     const juce::String dragged = isInBox ? "all patterns in the box" : "it", them = isInBox ? "them" : "it";
@@ -1139,8 +1144,7 @@ juce::String SongStrip::tooltipAt(juce::Point<int> point) const
                                     ", or with Shift to repeat " + them + ".";
     auto text = slot + ", pattern " + patternInRow(shownNumber(*pattern), *part.row) + ". Tap to select it. Drag to " +
                 dragging +
-                " Right-click to take it out. With the right button, drag it to the right to repeat " + them +
-                ", to the left to draw a box around several, or up or down to change its number.";
+                " Right-click to take it out. Right-drag to repeat this pattern in another slot.";
     std::ptrdiff_t uses = 0;
     for (const auto& other : state.order)
         uses += std::ranges::count(other.patterns, pattern);

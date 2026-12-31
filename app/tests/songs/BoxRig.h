@@ -29,13 +29,16 @@ struct BoxRig : SongRig {
         mouse.held = juce::ModifierKeys{juce::ModifierKeys::leftButtonModifier};
         deliverChanges();
     }
-    // To the left first, which counts on a pattern.
+    // The pen still draws a box to the left from a pattern.
     void draw(OrderSlot from, OrderSlot to, int button = juce::ModifierKeys::rightButtonModifier)
     {
+        if (button == juce::ModifierKeys::rightButtonModifier)
+            mouse.usePen();
         press(button, middleOf(from));
         mouse.dragTo(middleOf(from).translated(-6, 0));
         mouse.dragTo(middleOf(to));
         letGo();
+        mouse.source = juce::Desktop::getInstance().getMainMouseSource();
     }
     std::optional<SeenBox> box()
     {

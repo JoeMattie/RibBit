@@ -1,4 +1,5 @@
 #include "SongRig.h"
+#include "../HiddenWindow.h"
 
 #include "core/edit/SongCommands.h"
 
@@ -53,7 +54,7 @@ juce::MouseEvent mouseOn(juce::Component& button, int clicks = 1)
 juce::MouseEvent Mouse::event(bool isDrag) const
 {
     using Source = juce::MouseInputSource;
-    return {juce::Desktop::getInstance().getMainMouseSource(),
+    return {source,
             touched->getLocalPoint(&strip, now),
             held,
             Source::defaultPressure,
@@ -68,6 +69,11 @@ juce::MouseEvent Mouse::event(bool isDrag) const
             juce::Time{pressedTime},
             1,
             isDrag};
+}
+
+void Mouse::usePen()
+{
+    source = penSource().value();
 }
 
 void Mouse::press(juce::Point<float> point, int millisecondsLater)

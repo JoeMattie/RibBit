@@ -2912,26 +2912,16 @@ TEST_CASE("a still right click on an empty slot pastes, and so does one that sli
     }
 }
 
-TEST_CASE("a right drag that begins to the left carries no pattern, wherever it goes then")
+TEST_CASE("a right drag that begins to the left repeats even if it turns back")
 {
     MouseRig rig(Columns{{0, 1}, {4, 5}, {8}});
-    const auto cursor = [&] { return rig.strip.getComponentAt(rig.middleOf(framed))->getMouseCursor(); };
-    for (const auto first : {juce::Point{-6.0f, 0.0f}, {-6.0f, 5.0f}})
-        for (const OrderSlot to : {OrderSlot{0, 0}, {1, 2}, {2, 1}, {3, 0}}) {
-            CAPTURE(first.x);
-            CAPTURE(first.y);
-            CAPTURE(to.place);
-            rig.pressHolding(right, framed);
-            rig.mouse.dragTo(rig.middleOf(framed) + first);
-            rig.mouse.dragTo(rig.middleOf(to));
-            CHECK(rig.boxesInView() == "00/01 04/05 08");
-            CHECK(cursor() == juce::MouseCursor::NormalCursor);
-            rig.mouse.release();
-            rig.deliverChanges();
-            CHECK(rig.order() == "00/01 04/05 08");
-            CHECK(rig.selected() == "2:2");
-            CHECK_FALSE(rig.app.editor.canUndo());
-        }
+    rig.pressHolding(right, framed);
+    rig.mouse.dragTo(rig.middleOf(OrderSlot{0, 0}));
+    rig.mouse.releaseAt(rig.middleOf(OrderSlot{2, 0}));
+    rig.deliverChanges();
+    CHECK(rig.order() == "00/01 04/05 05");
+    rig.undo();
+    CHECK(rig.order() == "00/01 04/05 08");
 }
 
 TEST_CASE("the middle button does nothing without a drag, and nothing on an empty slot")
@@ -2973,10 +2963,10 @@ TEST_CASE("the button that began the press counts, and one that comes down after
         const char* after;
     };
     const char *moved = "00/01 04 08/--/--/05", *copied = "00/01 04/05 08/--/--/02";
-    const char* renumbered = "00/01 04/00 08"; // Down, so to a lower number.
+    const char* repeated = "00/01 04/05 08/--/--/05";
     for (const auto& [first, second, after] :
          {Case{left, middle, moved}, Case{left, right, moved}, Case{middle, left, copied}, Case{middle, right, copied},
-          Case{right, left, renumbered}, Case{right, middle, renumbered}})
+          Case{right, left, repeated}, Case{right, middle, repeated}})
         for (const bool firstGoesUpFirst : {true, false}) {
             CAPTURE(first);
             CAPTURE(second);
