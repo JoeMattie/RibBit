@@ -142,6 +142,14 @@ void ControlsArea::connectOptions()
     });
 }
 
+void ControlsArea::setPatternTarget(bool patterns)
+{
+    patternTarget = patterns;
+    velocity.setVisible(!patterns && workspace.side() == PatternSide::notes);
+    for (auto* button : {&cut, &selectTrack, &selectAll})
+        button->setVisible(!patterns);
+}
+
 void ControlsArea::refresh()
 {
     const Song& song = context.editor.song();
@@ -158,7 +166,7 @@ void ControlsArea::refresh()
     const auto isGliding = canSelect ? workspace.glideAtCursor() : std::nullopt;
     automation.setOn(!showsNotes);
     automation.setEnabled(canEdit);
-    velocity.setVisible(showsNotes);
+    velocity.setVisible(showsNotes && !patternTarget);
     velocity.setEnabled(canEdit);
     arm.setVisible(!showsNotes);
     arm.refresh();
@@ -218,10 +226,16 @@ void ControlsArea::resized()
 
     constexpr int numbers = 281, block = 468, lastNumbers = 624; // Where these begin in both rows.
     constexpr int selection = 72; // The drag switch ends above the right edge of Options.
-    placeRow(top, {{selection, {{&selectTrack, tool}, {&selectAll, tool}, {&dragAction, 77}}},
+    const bool shared = copy.getParentComponent() != this;
+    placeRow(shared ? bottom : top,
+             {{shared ? KeysField::width + tool + 4 : selection, {{&selectTrack, tool}, {&selectAll, tool}}}});
+    placeRow(top, {{selection + 2 * (tool + 4), {{&dragAction, 77}}},
                    {numbers, {{&velocity, number}}},
                    {block, {{&glide, inBlock}, {&automation, inBlock}}}});
-    placeRow(bottom, {{KeysField::width, {{&cut, tool}, {&copy, tool}, {&paste, tool}, {&options, button}}},
+    if (!shared)
+        placeRow(bottom, {{KeysField::width + tool + 4, {{&copy, tool}, {&paste, tool}}}});
+    placeRow(bottom, {{KeysField::width, {{&cut, tool}}},
+                      {KeysField::width + 3 * (tool + 4), {{&options, button}}},
                       {numbers, {{&shuffle, number}}},
                       {block, {{&slower, inBlock}, {&faster, inBlock}}},
                       {lastNumbers, {{&tempo, number}}}});

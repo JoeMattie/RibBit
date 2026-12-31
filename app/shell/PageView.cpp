@@ -114,6 +114,54 @@ private:
     ListeningVolumeControl volume;
     juce::Label readout;
 };
+
+class EditBar final : public juce::Component {
+public:
+    EditBar(SongsArea::EditButtons patterns, LeftShelf::EditButtons notes, ControlsArea::EditButtons clipboard)
+        : slots{{{patterns.addNew, nullptr, 44}, {patterns.clone, &notes.clone, 49},
+                 {patterns.repeat, &notes.cloneToTheRight, 54}, {patterns.remove, &notes.clear, 50},
+                 {patterns.copy, &clipboard.copy, 45}, {patterns.pasteClones, &clipboard.paste, 69},
+                 {patterns.pasteRepeats, nullptr, 69}}}
+    {
+        target.setTitle("Edit target");
+        target.setFont(look::font::label());
+        target.setJustificationType(juce::Justification::centred);
+        addAndMakeVisible(target);
+        target.setBounds(0, 0, 62, 44);
+        int x = 66;
+        for (auto& slot : slots) {
+            look::setSmallWords(slot.pattern);
+            addChildComponent(slot.pattern);
+            slot.pattern.setBounds(x, 0, slot.width, 44);
+            if (slot.note != nullptr) {
+                slot.note->setMargins({});
+                addChildComponent(slot.note);
+                slot.note->setBounds(slot.pattern.getBounds());
+            }
+            x += slot.width + 4;
+        }
+    }
+
+    void showTarget(bool patterns, PatternSide side)
+    {
+        target.setText(patterns ? "Patterns" : side == PatternSide::notes ? "Notes" : "Automation",
+                       juce::dontSendNotification);
+        for (auto& slot : slots) {
+            slot.pattern.setVisible(patterns);
+            if (slot.note != nullptr)
+                slot.note->setVisible(!patterns);
+        }
+    }
+
+private:
+    struct Slot {
+        songs::SongButton& pattern;
+        ToolButton* note;
+        int width;
+    };
+    std::array<Slot, 7> slots;
+    juce::Label target;
+};
 } // namespace
 
 class PageView::Page final : public juce::Component,
@@ -131,6 +179,10 @@ public:
         place(grid, bounds.grid);
         place(shelf, bounds.shelf);
         place(controls, bounds.controls);
+        place(edits, {bounds.shelf.getX() + 68, bounds.controls.getY() + 6, 470, 44});
+        songs.addMouseListener(this, true);
+        grid.addMouseListener(this, true);
+        targetPatterns(false);
         place(synth, bounds.synth);
         place(keyboard, bounds.keyboard);
         place(logo, bounds.logo);
@@ -147,8 +199,12 @@ public:
         keys.onDown = [this](const juce::KeyPress& key) {
             if (key == juce::KeyPress{juce::KeyPress::escapeKey})
                 return escapeHadNothingToEnd(key);
-            if (key.isKeyCode(juce::KeyPress::tabKey) && !isParentOf(getCurrentlyFocusedComponent()))
-                grid.grabKeyboardFocus();
+            if (key.isKeyCode(juce::KeyPress::tabKey)) {
+                if (!isParentOf(getCurrentlyFocusedComponent()))
+                    grid.grabKeyboardFocus();
+                else if (tabBetweenGrids(key.getModifiers().isShiftDown()))
+                    return true;
+            }
             return false; // So that JUCE goes on from the grid.
         };
         keys.onRelease = [this] { lastInput.keyWentUp(); };
@@ -411,7 +467,59 @@ private:
         return question != nullptr ? *question : *panel;
     }
 
-    void modeChanged() override { files.refreshButtons(); }
+    // Keep the pattern edits in the header's Tab order even though they share the note buttons' places.
+    bool tabBetweenGrids(bool backwards)
+    {
+        if (context.workspace.isHalfDone())
+            return false;
+        auto* focused = getCurrentlyFocusedComponent();
+        juce::KeyboardFocusTraverser order;
+        if (!backwards && songs.hasKeyboardFocus(true) && focused == order.getAllComponents(&songs).back()) {
+            targetPatterns(true);
+            return tabInto(edits, false);
+        }
+        if (editingPatterns && edits.hasKeyboardFocus(true)) {
+            const auto buttons = order.getAllComponents(&edits);
+            if (focused == (backwards ? buttons.front() : buttons.back())) {
+                auto* last = order.getAllComponents(&songs).back();
+                last->grabKeyboardFocus();
+                if (!backwards)
+                    last->moveKeyboardFocusToSibling(true);
+                targetPatterns(false);
+                return true;
+            }
+        }
+        return false;
+    }
+
+    void targetPatterns(bool patterns)
+    {
+        lastSide = context.workspace.side();
+        editingPatterns = patterns;
+        controls.setPatternTarget(patterns);
+        edits.showTarget(patterns, lastSide);
+    }
+
+    void mouseDown(const juce::MouseEvent& event) override
+    {
+        auto* part = event.originalComponent;
+        if (part == &songs || songs.isParentOf(part))
+            targetPatterns(true);
+        else if (part == &grid || grid.isParentOf(part))
+            targetPatterns(false);
+    }
+
+    void selectionChanged() override
+    {
+        if (editingPatterns && grid.hasKeyboardFocus(true))
+            targetPatterns(false);
+    }
+
+    void modeChanged() override
+    {
+        files.refreshButtons();
+        targetPatterns(editingPatterns && lastSide == context.workspace.side() && !context.workspace.isHalfDone());
+    }
     void letGoOfSong() override { lastInput.endPresses(); }
 
     using juce::Component::keyPressed;
@@ -445,6 +553,9 @@ private:
     LeftShelf shelf{context};
     Transport transport{context, shelf.transportButtons()};
     ControlsArea controls{context};
+    EditBar edits{songs.editButtons(), shelf.editButtons(), controls.editButtons()};
+    bool editingPatterns = false;
+    PatternSide lastSide = PatternSide::notes;
     SynthArea synth{context};
     KeyboardArea keyboard{context};
     Logo logo{juce::Justification::bottomLeft}; // Right above the name of the song.

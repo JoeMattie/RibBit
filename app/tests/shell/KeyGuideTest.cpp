@@ -205,10 +205,12 @@ TEST_CASE("only buttons that can be seen get a cap")
     rig.clickAt(find(rig.page, "Mixer"), {20.0f, 20.0f});
     REQUIRE(rig.isPanelOpen());
     rig.pointAtFieldInRow();
-    // The transport keys and Back to start, and Song, X or Y, and All.
-    CHECK(rig.caps().size() == 7 + 3);
+    // Transport and Back to start, Song and X or Y, and the five shared note edits.
+    CHECK(rig.caps().size() == 7 + 2 + 5);
+    CHECK(rig.capOn("Clear") == "1");
+    CHECK(rig.capOn("Paste") == withCommandKey("V"));
     CHECK(rig.capOn("Play") == "F1");
-    for (const char* covered : {"Clear", "Rotate left", "Cut", "Paste"})
+    for (const char* covered : {"Rotate left", "Cut", "Select all"})
         CHECK(rig.capOn(covered).isEmpty());
 }
 

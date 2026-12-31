@@ -29,6 +29,11 @@ public:
     /// For tests, which have no real keys.
     WindowKeys& windowKeys() { return keys; }
 
+    struct EditButtons {
+        ToolButton &clone, &cloneToTheRight, &clear;
+    };
+    EditButtons editButtons() { return {clone, cloneToTheRight, clear}; }
+
     void paint(juce::Graphics&) override;
     void resized() override;
 
