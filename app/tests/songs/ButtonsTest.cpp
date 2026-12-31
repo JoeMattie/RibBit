@@ -556,7 +556,7 @@ TEST_CASE("the arrows stop at the first and the last number, and say what they w
     CHECK(rig.isGreyedOut("Lower pattern number"));
     CHECK(rig.tooltip("Lower pattern number").contains("Pattern numbers go from 0 to 999."));
     rig.tap(OrderSlot{1, 0});
-    CHECK(rig.tooltip("Higher pattern number").contains("Plays pattern 999 here instead."));
+    CHECK(rig.tooltip("Higher pattern number").contains("Plays pattern 999A here instead."));
     rig.press("Higher pattern number");
     CHECK(rig.order() == "00 999");
     CHECK(rig.isGreyedOut("Higher pattern number"));
@@ -1451,7 +1451,7 @@ TEST_CASE("a group that was copied in A or B stays there, and the other song say
     rig.selectGroup(0, 1);
     rig.press("Copy group");
     show(WhichSong::b);
-    bothSay("This group was copied in A. It can only be pasted there.");
+    bothSay("This group was copied in X. It can only be pasted there.");
 
     SUBCASE("back in A, it can be pasted")
     {
@@ -1469,7 +1469,7 @@ TEST_CASE("a group that was copied in A or B stays there, and the other song say
         rig.press("Copy group");
         CHECK_FALSE(rig.isGreyedOut("Paste group as repeats"));
         show(WhichSong::a);
-        bothSay("This group was copied in B. It can only be pasted there.");
+        bothSay("This group was copied in Y. It can only be pasted there.");
     }
     SUBCASE("once A has another song, it is gone")
     {

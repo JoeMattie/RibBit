@@ -154,6 +154,7 @@ void SongWindow::connectBrowser()
     path.onReturnKey = [this] { browser.goToTyped(path.getText()); };
     path.onFocusLost = [this] { path.setText(browser.pathText(), false); };
     open.onClick = [this] { browser.openChosen(); };
+    cancel.setVisible(false);
     cancel.onClick = [this] { browser.goHome(); };
     remove.onClick = [this] { browser.deleteChosen(); };
     cancel.setTooltip("Goes back to the open song and its folder");
@@ -454,6 +455,10 @@ void SongWindow::refreshBrowser()
 {
     songs.refresh();
     gallery.refresh();
+    const bool canGoBack = browser.isAway();
+    if (!canGoBack && cancel.hasKeyboardFocus(false))
+        focusSongs();
+    cancel.setVisible(canGoBack);
     const auto* chosen = browser.chosen();
     open.setEnabled(chosen != nullptr && browser.canOpen(*chosen));
     const auto isOtherSong =

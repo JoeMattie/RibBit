@@ -638,7 +638,7 @@ TEST_CASE("browsing: what was pressed for one song is done for that one, also wh
             CHECK(rig.waitUntil([&] { return rig.rig.keeper->file() == tram; }));
         } else {
             REQUIRE(rig.waitUntil([&] { return desk.question() != nullptr; }));
-            CHECK(rig.rig.asked().contains(questions::quoted(button == "Delete" ? "Tram.rib" : "Bus (A)")));
+            CHECK(rig.rig.asked().contains(questions::quoted(button == "Delete" ? "Tram.rib" : "Bus (X)")));
             rig.rig.answer("Cancel");
         }
         rig.settle();
@@ -668,7 +668,7 @@ TEST_CASE("browsing: Delete that was pressed for one song never means the file o
     rig.disk.letAnswer(rig.stick);
     REQUIRE(rig.waitUntil([&] { return desk.question() != nullptr; }));
     CHECK(rig.rig.asked() == questions::quoted("Car.rib") + " was not deleted.");
-    CHECK(rig.rig.askedText() == "It is open in B.");
+    CHECK(rig.rig.askedText() == "It is open in Y.");
     rig.rig.answer("OK");
     CHECK(desk.file() == fileOf(car));
 }
@@ -906,7 +906,7 @@ TEST_CASE("browsing: a song on its way into the other place gets its mark once i
     rig.goTo(rig.songs);
     rig.rig.desk.open(fileOf(tram), WhichSong::a);
     rig.settle();
-    REQUIRE(rig.rig.asked() == "You are about to lose changes in " + questions::quoted("Bus (A)") + ".");
+    REQUIRE(rig.rig.asked() == "You are about to lose changes in " + questions::quoted("Bus (X)") + ".");
     CHECK(rig.shown() == "Demos/, Old/, Tram, Bus+");
     SUBCASE("it opens")
     {
@@ -936,7 +936,7 @@ TEST_CASE("browsing: a link to the other open song is marked too, and opens noth
     rig.addToKeeper(bus);
     rig.choose(bus);
     rig.openChosen();
-    CHECK(rig.rig.asked() == questions::quoted("Bus.rib") + " is already open in A.");
+    CHECK(rig.rig.asked() == questions::quoted("Bus.rib") + " is already open in X.");
     rig.rig.answer("OK");
     CHECK(rig.rig.desk.songInView() == WhichSong::b);
     CHECK(rig.rig.desk.file() == juce::File{});

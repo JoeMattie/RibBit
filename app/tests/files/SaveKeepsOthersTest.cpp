@@ -17,10 +17,6 @@ TEST_CASE("while another song is chosen, each way to save writes only the file o
     {
         rig.click(rig.button("Save (Current)"));
     }
-    SUBCASE("Save at the top left of the page")
-    {
-        test::PageRig::button(rig.filesArea(), "Save").onClick();
-    }
     SUBCASE("the shortcut")
     {
         rig.type(juce::KeyPress{'s', test::command, 0});

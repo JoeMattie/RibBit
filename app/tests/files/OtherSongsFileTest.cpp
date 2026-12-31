@@ -73,7 +73,7 @@ TEST_CASE("the other song: nothing is saved or exported over it")
     }
     rig.settle();
     CHECK(rig.asked() == "Nothing was saved.");
-    CHECK(rig.askedText().contains(isOpen("Bus", "A")));
+    CHECK(rig.askedText().contains(isOpen("Bus", "X")));
     rig.answer("Other place");
     rig.windows->choose(rig.song("Ferry"));
     rig.settle();
@@ -251,7 +251,7 @@ TEST_CASE("the other song: a file that may be it is not replaced either")
     rig.desk.saveNew(pathTo(rig.drafts), "Bus");
     rig.settle();
     CHECK(rig.asked() == "Nothing was saved.");
-    CHECK(rig.askedText().contains("may be the song that is open in A"));
+    CHECK(rig.askedText().contains("may be the song that is open in X"));
     CHECK(rig.askedText().contains("its drive does not answer"));
     CHECK(rig.keeperB->allSaves.empty());
 }
@@ -281,7 +281,7 @@ TEST_CASE("the other song: a song that waits cannot be saved over the one in vie
     rig.answer("Other place");
     rig.windows->choose(rig.song("Tram"));
     rig.settle();
-    CHECK(rig.askedText().contains(isOpen("Tram", "B")));
+    CHECK(rig.askedText().contains(isOpen("Tram", "Y")));
     rig.answer("Cancel");
     CHECK(rig.tempoIn("Tram") == 144);
     CHECK(rig.desk.hasUnsavedChanges(a));
@@ -304,7 +304,7 @@ TEST_CASE("the other song: the file that it is being saved into belongs to it al
 
     rig.desk.saveNew(pathTo(rig.folders.songs), "Ferry");
     rig.settle();
-    CHECK(rig.askedText().contains(isOpen("Ferry", "A")));
+    CHECK(rig.askedText().contains(isOpen("Ferry", "X")));
     CHECK(rig.keeperB->allSaves.empty());
     rig.answer("Cancel");
     rig.keeper->endSaveWell();
@@ -321,8 +321,8 @@ TEST_CASE("the other song: no song gets its name, and a new title for all versio
         BesideOther rig;
         rig.desk.rename("Bus");
         rig.settle();
-        CHECK(rig.asked() == questions::quoted("Tram (B)") + " was not renamed.");
-        CHECK(rig.askedText() == isOpen("Bus", "A"));
+        CHECK(rig.asked() == questions::quoted("Tram (Y)") + " was not renamed.");
+        CHECK(rig.askedText() == isOpen("Bus", "X"));
         rig.answer("OK");
         CHECK(rig.desk.title() == "Tram");
         CHECK(rig.desk.hasUnsavedChanges());
@@ -343,7 +343,7 @@ TEST_CASE("the other song: no song gets its name, and a new title for all versio
         rig.settle();
         CHECK(rig.asked() == "No version was renamed.");
         CHECK(rig.askedText() ==
-              "This is about " + questions::quoted("Night v1 (B)") + ".\n" + isOpen("Night v2", "A"));
+              "This is about " + questions::quoted("Night v1 (Y)") + ".\n" + isOpen("Night v2", "X"));
         rig.answer("OK");
         CHECK(rig.desk.file() == rig.version(1));
         CHECK(rig.keeperB->allSaves.empty());
@@ -371,14 +371,14 @@ TEST_CASE("the other song: it is not moved, and the others go without it")
         REQUIRE(ends.size() == 1);
         CHECK(ends.front().done.empty());
         REQUIRE(ends.front().stayed.size() == 1);
-        CHECK(ends.front().stayed.front().why.error.message == "It is open in A.");
+        CHECK(ends.front().stayed.front().why.error.message == "It is open in X.");
     }
     SUBCASE("with others")
     {
         move({1, 2, 3});
         CHECK(rig.asked() == "2 of 3 versions are in Drafts.");
         REQUIRE(rig.desk.question() != nullptr);
-        CHECK(rig.desk.question()->lines == juce::StringArray{"Night v2.rib: It is open in A."});
+        CHECK(rig.desk.question()->lines == juce::StringArray{"Night v2.rib: It is open in X."});
         CHECK(rig.desk.question()->answers.size() == 1); // To try again makes no sense.
         rig.answer("OK");
         REQUIRE(ends.size() == 1);
@@ -394,7 +394,7 @@ TEST_CASE("the other song: it is not moved, and the others go without it")
         CHECK(rig.asked() == "None of 3 versions are in Drafts.");
         REQUIRE(rig.desk.question() != nullptr);
         CHECK(rig.desk.question()->lines.size() == 3);
-        CHECK(rig.desk.question()->lines.contains("Night v2.rib: It is open in A."));
+        CHECK(rig.desk.question()->lines.contains("Night v2.rib: It is open in X."));
         rig.answer("OK");
         for (const auto version : {1, 3})
             CHECK(rig.keeper->files.contains(pathTo(rig.version(version))));
@@ -410,7 +410,7 @@ TEST_CASE("the other song: it is not moved, and the others go without it")
         CHECK(rig.asked() == "1 of 3 versions are in Drafts."); // And both that stay are still named.
         REQUIRE(rig.desk.question() != nullptr);
         CHECK(rig.desk.question()->lines.size() == 2);
-        CHECK(rig.desk.question()->lines.contains("Night v2.rib: It is open in A."));
+        CHECK(rig.desk.question()->lines.contains("Night v2.rib: It is open in X."));
         rig.keeper->files.erase(inTheWay);
         rig.answer("Try again");
         CHECK(rig.desk.question() == nullptr); // Everybody knows about the one that stays.
@@ -435,7 +435,7 @@ TEST_CASE("the other song: after Try again, those that went before still count")
     CHECK(rig.asked() == "1 of 2 versions are in Drafts.");
     REQUIRE(rig.desk.question() != nullptr);
     REQUIRE(rig.desk.question()->lines.size() == 1);
-    CHECK(rig.desk.question()->lines[0].startsWith("Night v3.rib: It may be the song that is open in A."));
+    CHECK(rig.desk.question()->lines[0].startsWith("Night v3.rib: It may be the song that is open in X."));
     rig.answer("OK");
     CHECK(rig.desk.question() == nullptr);
     rig.checkWaiting();
@@ -445,12 +445,12 @@ TEST_CASE("the other song: it is not deleted, and the question about the others 
 {
     BesideOther rig{"Night v2"};
     rig.addVersions({1, 3});
-    const auto stays = questions::quoted("Night v2.rib") + " stays. It is open in A.";
+    const auto stays = questions::quoted("Night v2.rib") + " stays. It is open in X.";
     SUBCASE("alone")
     {
         rig.askToDelete(rig.version(2));
         CHECK(rig.asked() == questions::quoted("Night v2.rib") + " was not deleted.");
-        CHECK(rig.askedText() == "It is open in A.");
+        CHECK(rig.askedText() == "It is open in X.");
         rig.answer("OK");
         CHECK(rig.recycled.empty());
     }

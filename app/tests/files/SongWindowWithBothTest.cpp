@@ -63,7 +63,7 @@ TEST_CASE("the SONG window stays open when the other song comes into view, and s
     rig.show(WhichSong::b);
     REQUIRE(rig.songWindow() != nullptr);
     CHECK(rig.names() == "Tram, Bus");
-    CHECK(rig.markOf(1) == "open in A");
+    CHECK(rig.markOf(1) == "open in X");
     CHECK(rig.field("Author").isEmpty());
     CHECK_FALSE(rig.field("Author").isReadOnly());
     CHECK(rig.button("Open").isEnabled() == false); // Nothing is chosen.
@@ -77,7 +77,7 @@ TEST_CASE("the SONG window stays open when the other song comes into view, and s
     rig.show(WhichSong::a);
     REQUIRE(rig.songWindow() != nullptr);
     CHECK(rig.names() == "Tram, [Bus]*");
-    CHECK(rig.markOf(0) == "open in B");
+    CHECK(rig.markOf(0) == "open in Y");
     CHECK(rig.field("Title").getText() == "Bus");
     CHECK(rig.field("Author").getText() == "Bo");
     CHECK(rig.tempo() == Tempo{133});
@@ -111,7 +111,7 @@ TEST_CASE("the song of the other place cannot be deleted or overwritten in the S
     rig.show(WhichSong::b);
     rig.choose(1);
     REQUIRE(rig.names() == "Tram, [Bus]");
-    CHECK(rig.markOf(1) == "open in A");
+    CHECK(rig.markOf(1) == "open in X");
     CHECK_FALSE(rig.button("Delete").isEnabled());
     CHECK_FALSE(rig.button("Overwrite").isEnabled());
     CHECK(rig.button("Open").isEnabled()); // It leads to A.
@@ -129,7 +129,7 @@ TEST_CASE("Open on the song of the other place leads there, with the SONG window
     REQUIRE(rig.names() == "Tram, [Bus]");
     CHECK(rig.button("Open").isEnabled());
     rig.click(rig.button("Open"));
-    rig.answer("Show A");
+    rig.answer("Show X");
     rig.settle();
     CHECK(rig.desk.songInView() == WhichSong::a);
     REQUIRE(rig.songWindow() != nullptr);
@@ -139,7 +139,7 @@ TEST_CASE("Open on the song of the other place leads there, with the SONG window
 
 TEST_CASE("the reason why Overwrite is grey can be read beside the note about unsaved changes")
 {
-    const juce::String reason = "This song is open in A.", unsaved = "Your open song has unsaved changes.";
+    const juce::String reason = "This song is open in X.", unsaved = "Your open song has unsaved changes.";
     const test::TwoSongs songs;
     BothRig rig{songs};
     rig.show(WhichSong::b);

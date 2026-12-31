@@ -257,3 +257,37 @@ TEST_CASE("Ctrl+O and Cmd+O do nothing any more")
     CHECK(rig.panel().isEmpty());
     CHECK_FALSE(rig.windows->isOpen());
 }
+
+TEST_CASE("the Song button closes its own window in place and leaves unsaved edits alone")
+{
+    EscapePage rig;
+    rig.edit(133);
+    auto& song = rig.button("Song");
+    const auto place = rig.placeOf(song);
+    rig.click(place);
+    REQUIRE(rig.isSongOpen());
+    CHECK(song.getButtonText() == "Close");
+    CHECK(song.getName() == "Close");
+    CHECK(rig.placeOf(song) == place);
+    CHECK_FALSE(test::PageRig::button(*partOf<SongWindow>(rig.page), "Cancel").isVisible());
+    rig.click(place);
+    CHECK_FALSE(rig.isSongOpen());
+    CHECK(song.getButtonText() == "Song");
+    CHECK(rig.desk.hasUnsavedChanges());
+    CHECK(rig.app.editor.song().tempo == Tempo{133});
+}
+
+TEST_CASE("the header offers Cancel only while a selection is waiting for its other corner")
+{
+    EscapePage rig;
+    auto& header = *partOf<FilesArea>(rig.page);
+    auto& cancel = test::PageRig::button(header, "Cancel");
+    CHECK_FALSE(cancel.isVisible());
+    const auto before = rig.app.workspace.selection();
+    rig.app.workspace.pressSelect();
+    REQUIRE(cancel.isVisible());
+    rig.click(rig.placeOf(cancel));
+    CHECK_FALSE(rig.app.workspace.isHalfDone());
+    CHECK_FALSE(cancel.isVisible());
+    CHECK(rig.app.workspace.selection() == before);
+}

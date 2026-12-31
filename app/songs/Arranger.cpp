@@ -299,8 +299,8 @@ std::optional<Error> Arranger::whyNotPaste() const
         return cannot("Nothing is copied yet. Select a group and press Copy first.");
     if (copiedFrom == editor.song().identity.value)
         return std::nullopt;
-    return cannot(copiedIn == WhichSong::a ? "This group was copied in A. It can only be pasted there."
-                                           : "This group was copied in B. It can only be pasted there.");
+    return cannot(copiedIn == WhichSong::a ? "This group was copied in X. It can only be pasted there."
+                                           : "This group was copied in Y. It can only be pasted there.");
 }
 
 void Arranger::selectBlock(std::optional<PatternBlock> block)

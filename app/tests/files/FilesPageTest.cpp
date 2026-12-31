@@ -1,6 +1,7 @@
 #include "../HiddenWindow.h"
 #include "../TimeGoesBy.h"
 #include "PageRig.h"
+#include "QuickPage.h"
 #include "files/Paths.h"
 
 using namespace iconsequence;
@@ -65,19 +66,20 @@ TEST_CASE("the page shows the title, and the dot while something is not saved")
     CHECK(rig.shownTitle() == "Untitled song, not saved");
 }
 
-TEST_CASE("the page has buttons to save and to open the SONG window")
+TEST_CASE("Save belongs inside the SONG window")
 {
-    PageRig rig;
-    rig.press(rig.area(), "Save");
-    CHECK(rig.windows->isOpen());
-    rig.windows->cancel();
+    test::QuickPage rig;
+    for (auto* child : test::partOf<FilesArea>(rig.page)->getChildren())
+        if (auto* button = dynamic_cast<juce::Button*>(child))
+            CHECK(button->getButtonText() != "Save");
 
-    const auto& window = rig.openSongWindow();
+    rig.click(rig.placeOf(rig.button("Song")));
+    auto& window = *test::partOf<SongWindow>(rig.page);
     CHECK(window.getWidth() == 1248);
     CHECK(window.getHeight() == 668);
     for (const auto* text : {"New", "Save", "Save new", "Export project file", "Export WAV, MP3 or MIDI",
                              "Save picture", "Open", "Cancel", "Delete", "Close"})
-        CHECK(PageRig::button(*rig.songWindow(), text).getHeight() >= look::size::touchTarget);
+        CHECK(PageRig::button(window, text).getHeight() >= look::size::touchTarget);
 }
 
 TEST_CASE("each button in the SONG window does what it says")

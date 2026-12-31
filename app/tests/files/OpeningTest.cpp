@@ -297,7 +297,7 @@ TEST_CASE("leaving song B ends its recording first too")
         rig.holdKeyInRecording();
         rig.leave();
         CHECK(rig.isAskingToSave());
-        CHECK(rig.asked().contains(questions::quoted("Bus (B)")));
+        CHECK(rig.asked().contains(questions::quoted("Bus (Y)")));
         CHECK_FALSE(rig.app.workspace.isRecording());
         rig.saveFirst();
         CHECK(rig.hasLeft());

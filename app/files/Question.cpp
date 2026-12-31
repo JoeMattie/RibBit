@@ -589,7 +589,7 @@ Question couldNotOpen(const juce::String& fileName, const Error& error, const ju
 
 juce::String letterOf(WhichSong song)
 {
-    return song == WhichSong::a ? "A" : "B";
+    return song == WhichSong::a ? "X" : "Y";
 }
 
 juce::String isOpenIn(const juce::String& it, WhichSong place, bool isCertain)
@@ -770,7 +770,7 @@ Question recoverSong(const LeftCopy& copy)
     else
         file = "It is not known when its file " + quoted(nameOf(copy.original)) + " was last saved. It may be gone.";
     if (copy.openAs == WhichSong::b)
-        file += "\nIt comes back in B.";
+        file += "\nIt comes back in Y.";
     return {.title = title.isEmpty() ? juce::String{"Recover an unsaved song?"} : "Recover " + quoted(title) + "?",
             .text = "The app stopped before this song was saved. " + made + "\n" + file,
             .lines = {},

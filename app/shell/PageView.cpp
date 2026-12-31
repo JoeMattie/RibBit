@@ -180,6 +180,7 @@ public:
         if (panel != nullptr && panel->isParentOf(focusedBeforeQuestion.get()))
             focusedBeforeQuestion = focusedBeforePanel; // The question that is in front stays.
         panel.reset();
+        files.refreshButtons();
         context.workspace.setGridCovered(false);
         const bool wasWindow = std::exchange(isWindowOpen, false);
         if (wasWindow)
@@ -325,6 +326,7 @@ private:
         if (panel == nullptr || !panel->hasKeyboardFocus(true))
             focusedBeforePanel = getCurrentlyFocusedComponent();
         panel = std::make_unique<LargePanel>(title, std::move(content));
+        files.refreshButtons();
         panel->onClose = [this] { closePanel(); };
         // Shift with an arrow key works beside a panel that leaves the grid free, and a screen reader can press Clone.
         panel->onEscape = [&workspace = context.workspace] {
@@ -409,6 +411,7 @@ private:
         return question != nullptr ? *question : *panel;
     }
 
+    void modeChanged() override { files.refreshButtons(); }
     void letGoOfSong() override { lastInput.endPresses(); }
 
     using juce::Component::keyPressed;

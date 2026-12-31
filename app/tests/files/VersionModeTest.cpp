@@ -184,23 +184,23 @@ TEST_CASE("Version mode: an entry says which of its versions is open in which pl
     {
         openInB("Tram v2");
         CHECK(rig.entries()[2] == "Tram, 2 versions, open now");
-        CHECK(rig.entries()[3] == "Night bus, 7 versions, v3 open in A, newest v7");
+        CHECK(rig.entries()[3] == "Night bus, 7 versions, v3 open in X, newest v7");
         rig.chooseEntry("Night bus"); // Overwrite writes into v7, and Delete leaves v3 out.
         CHECK(rig.buttons() == "(Save (Current)), Overwrite");
         CHECK(rig.button("Delete").isEnabled());
         showA();
-        CHECK(rig.entries()[2] == "Tram, 2 versions, open in B");
+        CHECK(rig.entries()[2] == "Tram, 2 versions, open in Y");
         CHECK(rig.entries()[3] == "Night bus, 7 versions, v3 open, newest v7");
-        rig.chooseEntry("Tram"); // Its newest version is the one in B.
+        rig.chooseEntry("Tram"); // Its newest version is the one in Y.
         CHECK(rig.buttons() == "(Save (Current)), (Overwrite)");
         CHECK(rig.button("Delete").isEnabled());
     }
     SUBCASE("two versions of one song")
     {
         openInB("Night bus v7");
-        CHECK(rig.entries()[3] == "Night bus, 7 versions, open now, v3 in A");
+        CHECK(rig.entries()[3] == "Night bus, 7 versions, open now, v3 in X");
         showA();
-        CHECK(rig.entries()[3] == "Night bus, 7 versions, v3 open, v7 in B");
+        CHECK(rig.entries()[3] == "Night bus, 7 versions, v3 open, v7 in Y");
     }
 }
 
@@ -215,7 +215,7 @@ TEST_CASE("Version mode: Rename is grey while it would also rename the version i
     rig.openSongWindow();
     rig.typeTitle("Late bus v3");
     CHECK(rig.buttons() == "(Rename), Save new");
-    CHECK(rig.message() == "Another version is open in B.");
+    CHECK(rig.message() == "Another version is open in Y.");
     rig.typeTitle("Night bus v12"); // Only for the one in view.
     CHECK(rig.buttons() == "Rename, Save new");
     CHECK(rig.message().isEmpty());

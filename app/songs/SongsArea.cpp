@@ -332,7 +332,7 @@ void SongsArea::explainButtons()
     if (!pattern)
         return;
     const auto playInstead = [&](SongButton& arrow, int number) {
-        arrow.explain("Plays pattern " + songs::patternName(number) + " here instead.");
+        arrow.explain("Plays pattern " + songs::patternInRow(number, slot->row) + " here instead.");
     };
     playInstead(numberDown, shownNumber(*pattern) - 1);
     playInstead(numberUp, shownNumber(*pattern) + 1);

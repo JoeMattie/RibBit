@@ -76,7 +76,7 @@ void recoverBoth(RealRig& rig, const juce::String& first, const juce::String& se
     answer(rig, recoverQuestion(first), "Recover");
     answer(rig, recoverQuestion(second), "Recover");
     if (isOfOneFile)
-        answer(rig, questions::quoted(second + " (B)") + " came back without its file.", "OK");
+        answer(rig, questions::quoted(second + " (Y)") + " came back without its file.", "OK");
     waitUntilFree(rig);
     REQUIRE(rig.desk.songInView() == b);
 }
@@ -85,8 +85,8 @@ void recoverBoth(RealRig& rig, const juce::String& first, const juce::String& se
 TEST_CASE("with real files, Cancel at the second song keeps the copies of both, and closing leaves none behind")
 {
     const Songs songs;
-    const auto saveTram = "Save changes to " + questions::quoted("Tram (B)") + "?";
-    const auto saveBus = "Save changes to " + questions::quoted("Bus (A)") + "?";
+    const auto saveTram = "Save changes to " + questions::quoted("Tram (Y)") + "?";
+    const auto saveBus = "Save changes to " + questions::quoted("Bus (X)") + "?";
     {
         RealRig rig{songs.folders};
         rig.edit(101);
@@ -222,7 +222,7 @@ TEST_CASE("with real files, a song that comes back without its file still cannot
     CHECK(rig.desk.file() == juce::File{});
     show(rig, a);
     rig.desk.newSong(); // Bus is not open in A any more after this.
-    answer(rig, "Save changes to " + questions::quoted("Bus (A)") + "?", "Don't save");
+    answer(rig, "Save changes to " + questions::quoted("Bus (X)") + "?", "Don't save");
     REQUIRE(rig.waitUntil([&rig] { return rig.desk.file() == juce::File{}; }));
 
     show(rig, b);

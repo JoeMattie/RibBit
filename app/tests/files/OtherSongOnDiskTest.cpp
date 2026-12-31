@@ -121,7 +121,7 @@ TEST_CASE("with real files, no way leads to a save or an export over the other s
     const auto before = songs.waiting.loadFileAsString();
     const auto isRefused = [&songs, &way] {
         CHECK(songs.desk.question()->title == "Nothing was saved.");
-        CHECK(songs.desk.question()->text.contains(questions::quoted(way.getFileName()) + " is open in A."));
+        CHECK(songs.desk.question()->text.contains(questions::quoted(way.getFileName()) + " is open in X."));
         songs.rig.answer("Cancel");
     };
     songs.choose([&songs] { songs.desk.saveAs(); }, way);
@@ -139,7 +139,7 @@ TEST_CASE("with real files, a song does not get the name of the other one, and i
 {
     OtherWaits songs{"Bus"};
     songs.askedAfter([&songs] { songs.desk.rename("Bus"); });
-    CHECK(songs.desk.question()->title == questions::quoted("Tram (B)") + " was not renamed.");
+    CHECK(songs.desk.question()->title == questions::quoted("Tram (Y)") + " was not renamed.");
     songs.rig.answer("OK");
     CHECK(tempoIn(songs.waiting) == 101);
     CHECK(songs.desk.hasUnsavedChanges());
@@ -160,7 +160,7 @@ TEST_CASE("with real files, Delete and Move leave the other song where it is")
         songs.rig.recycleBin = [](const juce::File& file) { return file.deleteFile(); };
         songs.askedAfter([&] { songs.desk.deleteVersions("Night", versions); });
         CHECK(songs.desk.question()->lines == juce::StringArray{"Night v1.rib", "Night v3.rib"});
-        CHECK(songs.desk.question()->text.startsWith(questions::quoted("Night v2.rib") + " stays. It is open in A."));
+        CHECK(songs.desk.question()->text.startsWith(questions::quoted("Night v2.rib") + " stays. It is open in X."));
         songs.rig.answer("Delete");
     }
     SUBCASE("Move")
@@ -168,7 +168,7 @@ TEST_CASE("with real files, Delete and Move leave the other song where it is")
         REQUIRE(songs.rig.waitUntil([&songs] { return songs.desk.canChangeSongs(); }));
         songs.desk.moveSongs(versions, drafts, [](const SeveralFilesEnd&) {});
         songs.rig.waitForQuestion();
-        CHECK(songs.desk.question()->lines == juce::StringArray{"Night v2.rib: It is open in A."});
+        CHECK(songs.desk.question()->lines == juce::StringArray{"Night v2.rib: It is open in X."});
         songs.rig.answer("OK");
         areInDrafts = true;
     }

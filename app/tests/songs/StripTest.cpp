@@ -132,9 +132,9 @@ TEST_CASE("each column has its number, and a slot for each row with its pattern 
     CHECK(rig.boxesInView() == "00/01 02/--/03 00/04");
     auto* box = rig.columnInView(1);
     CHECK(box->number.getTitle() == "Column 2");
-    CHECK(box->slots[0].getTitle() == "Column 2, tracks 1 to 4, pattern 02");
-    CHECK(box->slots[1].getTitle() == "Column 2, tracks 5 to 8, empty");
-    CHECK(box->slots[2].getTitle() == "Column 2, tracks 9 to 12, pattern 03");
+    CHECK(box->slots[0].getTitle() == "Column 2, row A, tracks 1 to 4, pattern 2A");
+    CHECK(box->slots[1].getTitle() == "Column 2, row B, tracks 5 to 8, empty");
+    CHECK(box->slots[2].getTitle() == "Column 2, row C, tracks 9 to 12, pattern 3C");
 }
 
 TEST_CASE("behind the last column there are only empty places, which screen readers leave out")
@@ -888,7 +888,7 @@ TEST_CASE("the tooltip says what a place is, and warns when an edit would change
     CHECK(tooltipAt(0, std::nullopt) ==
           "Column 1. Tap to select all its patterns. Drag to move the column, or with the middle button to clone it. "
           "Drag with the right button to the right to repeat it, or to the left to select a group.");
-    CHECK(tooltipAt(0, 1) == "Column 1, tracks 5 to 8, pattern 01. Tap to select it. Drag to move it, with "
+    CHECK(tooltipAt(0, 1) == "Column 1, row B, tracks 5 to 8, pattern 1B. Tap to select it. Drag to move it, with "
                              "Ctrl or the middle button to clone it, or with Shift to repeat it. Right-click to take "
                              "it out. With the right button, drag it to the right to repeat it, to the left to "
                              "draw a box around several, or up or down to change its number.");

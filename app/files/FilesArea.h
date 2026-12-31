@@ -12,7 +12,7 @@ namespace iconsequence {
 struct AppContext;
 
 // The corner of the page with the title of the song, the dot for unsaved changes, and the buttons for the SONG
-// window, for Save and for the other song. The page puts the logo above the title. It also has the shortcuts, and shows
+// window, cancelling an edit and switching songs. The page puts the logo above the title. It also has the shortcuts, and shows
 // the questions of the desk and how far an export is.
 class FilesArea final : public juce::Component, private juce::ChangeListener {
 public:
@@ -25,6 +25,7 @@ public:
 
     // With the keyboard in the list of songs.
     void openSongWindow();
+    void refreshButtons();
 
     // Where the logo and the title are when the area has these bounds.
     static juce::Rectangle<int> logoPlace(juce::Rectangle<int> area);
@@ -66,7 +67,7 @@ private:
     SongDesk& desk;
     std::unique_ptr<SongTitle> title;
     ButtonWithKey song{"Song"};
-    ButtonWithKey save{"Save"};
+    ButtonWithKey cancel{"Cancel"};
     SongSwitch songs;
     bool canChangeSongs = true; // As the switch shows it.
     // The desk does not tell of each short time in which it refuses the other song, such as a look at the disk.

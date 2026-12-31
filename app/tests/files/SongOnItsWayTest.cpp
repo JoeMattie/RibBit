@@ -22,7 +22,7 @@ juce::String isNotOpenYet(const juce::String& name)
 
 juce::String waitsForTram()
 {
-    return "Waiting for " + questions::quoted("Tram.rib") + " in A.";
+    return "Waiting for " + questions::quoted("Tram.rib") + " in X.";
 }
 
 // The drive that a link or a file is on. Until it answers, whoever asks where this path leads has to wait. It can still
@@ -134,7 +134,7 @@ TEST_CASE("a link does not bring one file into both songs")
     };
     const auto isRefusedInB = [&] {
         rig.open(tram);
-        CHECK(rig.asked() == questions::quoted("Tram.rib") + " is already open in A.");
+        CHECK(rig.asked() == questions::quoted("Tram.rib") + " is already open in X.");
         rig.answer("OK");
         CHECK(rig.desk.file() == juce::File{});
     };
@@ -150,7 +150,7 @@ TEST_CASE("a link does not bring one file into both songs")
         rig.settle();
         saveAIn(tram);
         CHECK(rig.asked() == "Nothing was saved.");
-        CHECK(rig.askedText().contains(questions::quoted("Tram.rib") + " is open in B."));
+        CHECK(rig.askedText().contains(questions::quoted("Tram.rib") + " is open in Y."));
         rig.answer("Cancel");
         rig.keeperB->letDropGo();
         rig.settle();
@@ -213,7 +213,7 @@ TEST_CASE("until the drive says where a link leads, the file behind it does not 
     rig.settle();
     rig.desk.open(tram);
     rig.settle();
-    CHECK(rig.asked() == questions::quoted("Tram.rib") + " is already open in A.");
+    CHECK(rig.asked() == questions::quoted("Tram.rib") + " is already open in X.");
 }
 
 TEST_CASE("a Save as from before song B was opened keeps only its own two files away from B")
@@ -241,7 +241,7 @@ TEST_CASE("a Save as from before song B was opened keeps only its own two files 
     for (const auto* name : {"Bus", "Quay"}) {
         rig.desk.open(rig.song(name), b);
         rig.settle();
-        CHECK(rig.asked() == questions::quoted(juce::String{name} + ".rib") + " is already open in A.");
+        CHECK(rig.asked() == questions::quoted(juce::String{name} + ".rib") + " is already open in X.");
         rig.answer("OK");
     }
     CHECK(rig.keeperB->file() == pathTo(tram));
@@ -419,7 +419,7 @@ TEST_CASE("closing says which song is still being saved")
     };
     close();
     close();
-    CHECK(rig.ear.message == "Waiting until " + questions::quoted("Bus (A)") + " is saved.");
+    CHECK(rig.ear.message == "Waiting until " + questions::quoted("Bus (X)") + " is saved.");
     CHECK_FALSE(isClosed);
     rig.keeper->endSaveWell();
     rig.settle();

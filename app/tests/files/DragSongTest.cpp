@@ -878,7 +878,7 @@ TEST_CASE("Version mode: a version that is open in the other place stays there, 
             REQUIRE(songs.bus.copyFileTo(version));
             TwoSongs::setDaysOld(version, 3);
         }
-        DragPage rig{songs}; // "Bus" is open in A.
+        DragPage rig{songs}; // "Bus" is open in X.
         const auto show = [&rig](WhichSong song) {
             REQUIRE(rig.waitUntil([&rig] { return rig.desk.canChangeSongs(); }));
             rig.desk.show(song);
@@ -900,7 +900,7 @@ TEST_CASE("Version mode: a version that is open in the other place stays there, 
         rig.window.releaseAt(rig.page, place.toFloat(), rig.time += 20, DragPage::mouse);
         rig.waitForQuestion();
         CHECK(rig.desk.question()->title == "2 of 3 versions are in Drafts.");
-        CHECK(rig.desk.question()->lines == juce::StringArray{"Bus.rib: It is open in A."});
+        CHECK(rig.desk.question()->lines == juce::StringArray{"Bus.rib: It is open in X."});
         rig.answer("OK");
         rig.settle();
         CHECK(rig.note().isEmpty()); // The question has said it all.
