@@ -368,21 +368,18 @@ TEST_CASE("a click finds the pattern or the number under it, and its column is w
     });
 }
 
-TEST_CASE("a right click takes out the pattern under it, or puts a copy into the empty slot under it")
+TEST_CASE("a right click repeats the chosen pattern in a filled or empty slot")
 {
     everywhere([](SongPage& rig, int place, int chosen, const auto& scrollBack) {
-        for (const auto& [row, after] : {std::pair{1, none}, {2, freeNumber}}) {
+        for (const auto row : {1, 2}) {
             CAPTURE(row);
             scrollBack();
             rig.click(left, rig.pointOn(OrderSlot{chosen, 0}));
             auto expected = longSong();
-            at(expected, {place, row}) = after;
+            at(expected, {place, row}) = at(expected, {chosen, 0});
             rig.click(right, rig.pointOn(OrderSlot{place, row}));
-            const bool copied = after != none;
-            const int selectedPlace = copied ? place : chosen;
-            const int selectedRow = copied ? row : 0;
-            CHECK(rig.selected() == std::to_string(selectedPlace + 1) + ':' + std::to_string(selectedRow + 1));
-            rig.checkChange(expected, selectedPlace);
+            CHECK(rig.selected() == std::to_string(place + 1) + ':' + std::to_string(row + 1));
+            rig.checkChange(expected, place);
         }
     });
 }
@@ -612,14 +609,18 @@ std::string firstPatternOf(int place)
 }
 } // namespace
 
-TEST_CASE("a right click that takes out a column before the chosen one leaves the song where it is, and so does Redo")
+TEST_CASE("a pen click that takes out a column before the chosen one leaves the song where it is, and so does Redo")
 {
     constexpr int gone = 3, chosen = 25;
     SongPage rig{usual};
     chooseAndLeave(rig, chosen, Where::start);
     const int position = rig.position();
-    for (const int row : {0, 1, 3})
-        rig.click(right, rig.pointOn(OrderSlot{gone, row}));
+    rig.window.button = Mods{right};
+    for (const int row : {0, 1, 3}) {
+        rig.window.clickAt(rig.onPage, rig.pointOn(OrderSlot{gone, row}), rig.time += 2000,
+                           juce::MouseInputSource::InputSourceType::pen);
+        rig.deliverAll();
+    }
     REQUIRE(rig.app.editor.song().order.size() == columnCount - 1);
     CHECK(rig.selected() == firstPatternOf(chosen - 1));
     rig.checkStaysAt(position);

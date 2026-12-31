@@ -2416,14 +2416,44 @@ void Workspace::copySelectionTo(SlotPosition topLeft)
     if (!holdsNoteOrStop(block))
         return; // Gaps alone would only erase what lies beside this slot.
     const WholeAction whole{*this};
-    const auto landing = landingOfCopyAt(topLeft);
-    const MovedSelection::Side before{editor.snapshot(), selectedNow()};
-    const bool isSingle = selectedSlots.tracks * selectedSlots.steps == 1;
-    const bool isPlaced = landing ? pasteAt({landing->to.track, landing->to.step}, copyFrom(landing->from))
-                                  : pasteAt(topLeft, block);
-    if (!isPlaced || !landing)
+    if (const auto landing = landingOfCopyAt(topLeft))
+        placeCopy(*landing);
+    else
+        pasteAt(topLeft, block);
+}
+
+void Workspace::copyNotesAt(SlotPosition slot)
+{
+    holdTogether();
+    const WholeAction whole{*this};
+    const auto grid = shownSlots();
+    const auto filled = [&](SlotRect rect) {
+        return std::ranges::any_of(copySlots(grid, rect).slots,
+                                   [](const Slot& value) { return !std::holds_alternative<Empty>(value); });
+    };
+    const auto& from = selectedSlots;
+    if (!filled(from)) {
+        if (!std::holds_alternative<Empty>(grid.at(slot)))
+            placeCopy({SlotRect::single(slot), SlotRect::single({from.track, from.step})});
         return;
-    select(landing->to);
+    }
+
+    if (std::abs(slot.track - from.track) < from.tracks && std::abs(slot.step - from.step) < from.steps)
+        return;
+    const auto to = SlotRect::spanning(slot, {slot.track + from.tracks - 1, slot.step + from.steps - 1});
+    const SlotRect fits{from.track, from.step, to.tracks, to.steps};
+    if (filled(fits))
+        placeCopy({fits, to});
+}
+
+void Workspace::placeCopy(const Landing& landing)
+{
+    const MovedSelection::Side before{editor.snapshot(), selectedNow()};
+    const SlotPosition topLeft{landing.to.track, landing.to.step};
+    const bool isSingle = selectedSlots.tracks * selectedSlots.steps == 1;
+    if (!pasteAt(topLeft, copyFrom(landing.from)))
+        return;
+    select(landing.to);
     rememberSelection(before);
     if (isSingle)
         soundSlotForABeat(topLeft);

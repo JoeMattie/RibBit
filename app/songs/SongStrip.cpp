@@ -901,13 +901,16 @@ void SongStrip::rightClick(const Press& done, const juce::MouseEvent& release)
     const OrderSlot slot{std::min(done.from.place, count()), *done.from.row};
     const auto pointer = placeOnStrip(release); // Before the columns move.
     const int positionBefore = position();
-    const auto what = onRightClick(slot, done.selected);
+    const auto kind = done.copiesSlot() ? CopyOfPattern::withSameNumber : CopyOfPattern::withNewNumber;
+    const auto what = onRightClick(slot, done.selected, kind);
+    if (what == RightClicked::copiedBack)
+        return;
     const bool isCopy = what == RightClicked::copied;
     if (isCopy) {
         columnForStop = identityAt(state.order, slot.place);
         showCopy(slot.place);
     }
-    // A copy that has not moved the song still lies there, so the next right click can take it out.
+    // Suppress a second click only if the copy moved another slot under the pointer.
     if (isCopy ? position() != positionBefore : what != RightClicked::nothing)
         lastRightClick = LastRightClick{what, slot.place, pointer, PressTime::of(release)};
 }
@@ -1133,7 +1136,7 @@ juce::String SongStrip::tooltipAt(juce::Point<int> point) const
     const auto pattern = patternIn({part.place, *part.row});
     if (!pattern)
         return slot + ". No pattern plays here. Tap to select this place, or tap twice to put a new pattern here. "
-                      "Right-click to put a copy of the selected pattern here. Left-drag to draw a box around "
+                      "Right-click to repeat the selection here. Left-drag to draw a box around "
                       "patterns. Right-drag onto a pattern to remove it.";
 
     const bool isInBox = state.block && state.block->contains({part.place, *part.row});
@@ -1144,7 +1147,8 @@ juce::String SongStrip::tooltipAt(juce::Point<int> point) const
                                     ", or with Shift to repeat " + them + ".";
     auto text = slot + ", pattern " + patternInRow(shownNumber(*pattern), *part.row) + ". Tap to select it. Drag to " +
                 dragging +
-                " Right-click to take it out. Right-drag to repeat this pattern in another slot.";
+                " Right-click to repeat the selection here. If the selection is empty, this pattern repeats there. "
+                "Right-drag to repeat this pattern in another slot.";
     std::ptrdiff_t uses = 0;
     for (const auto& other : state.order)
         uses += std::ranges::count(other.patterns, pattern);

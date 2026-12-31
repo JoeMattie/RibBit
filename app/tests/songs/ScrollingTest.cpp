@@ -395,7 +395,7 @@ TEST_CASE("a right click far from the chosen column leaves the song where it is"
     rig.tap(OrderSlot{25, 2});
     CHECK(rig.app.editor.song().order.at(25).at(2));
     rig.tap(OrderSlot{25, 0});
-    CHECK_FALSE(rig.app.editor.song().order.at(25).at(0));
+    CHECK(rig.app.editor.song().order.at(25).at(0) == rig.app.editor.song().order.at(3).at(0));
     CHECK(rig.position() == before);
 }
 
@@ -408,11 +408,13 @@ void choose(LongSong& rig)
     rig.scrollByHand(chosen * column - 300);
     rig.tap(OrderSlot{chosen, 0});
 }
-void rightClick(LongSong& rig, OrderSlot slot)
+void penClick(LongSong& rig, OrderSlot slot)
 {
+    rig.mouse.usePen();
     rig.mouse.held = right;
     rig.tap(slot);
     rig.mouse.held = left;
+    rig.mouse.source = juce::Desktop::getInstance().getMainMouseSource();
 }
 
 // Something that is done to other columns and gives the chosen one another number.
@@ -423,10 +425,10 @@ struct Renumbering {
     bool needsGroup = false; // For itself, so there can be no other one.
 };
 const std::vector<Renumbering> renumberings{
-    {"a right click", [](auto&) {}, [](auto& rig) { rightClick(rig, {3, 0}); }},
-    {"Redo of a right click",
+    {"a pen click", [](auto&) {}, [](auto& rig) { penClick(rig, {3, 0}); }},
+    {"Redo of a pen click",
      [](auto& rig) {
-         rightClick(rig, {3, 0});
+         penClick(rig, {3, 0});
          rig.undo();
      },
      [](auto& rig) { rig.redo(); }},

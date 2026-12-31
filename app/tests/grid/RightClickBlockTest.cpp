@@ -167,7 +167,7 @@ TEST_CASE("when only gaps of the block fit at the edge, the selection stays, so 
         t.put({6, stepCount - 1}, high); // Under a gap of the block.
         t.rightClick({5, stepCount - 1});
         CHECK(t.slots().at({5, stepCount - 1}) == empty);
-        CHECK(t.slots().at({6, stepCount - 1}) == (erase ? empty : Slot{high}));
+        CHECK(t.slots().at({6, stepCount - 1}) == Slot{high});
         t.checkSelected({.track = 2, .step = 1, .tracks = 2, .steps = 2});
 
         t.rightClick({5, 10});
@@ -195,23 +195,24 @@ TEST_CASE("gaps in a block that a right click places erase, unless that toggle i
     }
 }
 
-TEST_CASE("a block that lands partly on its original is read before anything is written")
+TEST_CASE("a right click leaves overlapping blocks alone in either direction")
 {
     GridWithNoteAndStop t;
-    t.put({2, 3}, high);
-    t.rightClick({2, 4});
-    CHECK(t.blockAt({.track = 2, .step = 2, .tracks = 1, .steps = 6}).slots ==
-          std::vector<Slot>{low, high, low, high, empty, stop});
-    t.checkSelected({.track = 2, .step = 4, .tracks = 1, .steps = 4});
+    const auto before = t.context.editor.snapshot();
+    for (int step : {0, 2, 4, 5}) {
+        t.rightClick({2, step});
+        CHECK(t.context.editor.snapshot() == before);
+        t.checkSelected(t.noteAndStop);
+    }
 }
 
-TEST_CASE("wherever it is clicked, a right click with several slots selected does what Copy and Paste do there")
+TEST_CASE("away from the source, a right click with several slots selected does what Copy and Paste do there")
 {
     for (const auto erase : {true, false})
         for (int track = 0; track < trackCount; ++track)
             for (int step = 0; step < stepCount; step += 5) {
                 GridWithThreeTracks clicked, pasted;
-                if (clicked.slots().at({track, step}) != empty)
+                if (track <= 3 && step == 5)
                     continue;
                 for (auto* t : {&clicked, &pasted}) {
                     t->context.toggles.set(Toggle::pastedGapsErase, erase);
@@ -229,22 +230,20 @@ TEST_CASE("wherever it is clicked, a right click with several slots selected doe
             }
 }
 
-TEST_CASE("a selection without a note or a stop copies nothing, whatever its size, and makes no undo step")
+TEST_CASE("a blank selection copies nothing, whatever its size, and makes no undo step")
 {
-    for (const auto& onlyContent : {empty, patternBreak})
-        for (const auto& size : {SlotRect{.tracks = 1, .steps = 1}, SlotRect{.tracks = 1, .steps = 4},
-                                 SlotRect{.tracks = 2, .steps = 4}}) {
-            const SlotRect selected{.track = 4, .step = 10, .tracks = size.tracks, .steps = size.steps};
-            GridWithBlock t{selected};
-            t.put({1, 4}, high); // Within reach of four empty slots that land on step 2.
-            t.put({4, 10}, onlyContent);
-            const auto before = t.slots();
-            const auto song = t.context.editor.snapshot();
-            t.rightClick({1, 1});
-            CHECK(t.slots() == before);
-            CHECK(t.context.editor.snapshot() == song);
-            CHECK(t.context.workspace.selection() == selected);
-        }
+    for (const auto& size : {SlotRect{.tracks = 1, .steps = 1}, SlotRect{.tracks = 1, .steps = 4},
+                             SlotRect{.tracks = 2, .steps = 4}}) {
+        const SlotRect selected{.track = 4, .step = 10, .tracks = size.tracks, .steps = size.steps};
+        GridWithBlock t{selected};
+        t.put({1, 4}, high); // Within reach of four empty slots that land on step 2.
+        const auto before = t.slots();
+        const auto song = t.context.editor.snapshot();
+        t.rightClick({1, 1});
+        CHECK(t.slots() == before);
+        CHECK(t.context.editor.snapshot() == song);
+        CHECK(t.context.workspace.selection() == selected);
+    }
 }
 
 TEST_CASE("one stop is enough for a block to be copied, with its gaps and END marks")
@@ -258,32 +257,16 @@ TEST_CASE("one stop is enough for a block to be copied, with its gaps and END ma
           std::vector<Slot>{empty, empty, stop, patternBreak});
 }
 
-TEST_CASE("a right click on a filled slot erases that one slot, however many are selected")
-{
-    for (const auto slot : {SlotPosition{2, 5}, SlotPosition{6, 9}}) { // Inside the selection, and outside.
-        GridWithNoteAndStop t;
-        t.put({6, 9}, high);
-        t.put({6, 10}, high);
-        auto expected = t.slots();
-        expected.at(slot) = Empty{};
-        t.rightClick(slot);
-        CHECK(t.slots() == expected);
-        CHECK(t.context.workspace.selection() == t.noteAndStop);
-    }
-}
-
-TEST_CASE("a second right click by mistake erases one note of the new block, or nothing where the block has a gap")
+TEST_CASE("right-clicking the copy again keeps the block and makes no Undo step")
 {
     GridWithNoteAndStop t;
     t.rightClick({5, 12});
-    const auto placed = t.slots();
+    const auto placed = t.context.editor.snapshot();
     t.rightClick({5, 12});
-    CHECK(t.blockAt({.track = 5, .step = 12, .tracks = 1, .steps = 4}).slots ==
-          std::vector<Slot>{empty, empty, empty, stop});
+    CHECK(t.context.editor.snapshot() == placed);
     t.checkSelected({.track = 5, .step = 12, .tracks = 1, .steps = 4});
     t.context.workspace.undo();
-    CHECK(t.slots() == placed);
-    t.checkSelected({.track = 5, .step = 12, .tracks = 1, .steps = 4});
+    t.checkSelected(t.noteAndStop);
 
     GridWithThreeTracks gapFirst;
     gapFirst.rightClick({4, 20});

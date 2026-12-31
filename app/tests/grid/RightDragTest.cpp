@@ -59,7 +59,7 @@ juce::Point<float> oneUnitInsideLeftEdge(const test::TestGrid& t, SlotPosition s
 
 } // namespace
 
-TEST_CASE("a right click with a hand that shakes erases what is in the slot, in every direction and over its edge")
+TEST_CASE("a right click with a hand that shakes copies back the pressed slot, in every direction and over its edge")
 {
     for (const auto& filling : fillings())
         for (const auto degrees : {0, 45, 90, 135, 180, 225, 270, 315})
@@ -75,11 +75,11 @@ TEST_CASE("a right click with a hand that shakes erases what is in the slot, in 
                 t.finger.dragTo(start + wayTo(degrees, 3.0f));
                 CHECK(t.grid.shownPicture().slots == before);
                 t.finger.release();
-                CHECK(t.slots() == with(before, origin, Empty{}));
+                CHECK(t.slots() == with(before, {0, 0}, filling));
             }
 }
 
-TEST_CASE("in the first step, a right click on a stop or a break erases it, also with a small shake into the labels")
+TEST_CASE("in the first step, a right click on a stop or a break copies it back, also with a small shake into the labels")
 {
     constexpr SlotPosition firstStep{3, 0};
     for (const auto& filling : {Slot{Stop{}}, Slot{PatternBreak{}}}) {
@@ -90,7 +90,7 @@ TEST_CASE("in the first step, a right click on a stop or a break erases it, also
             t.put(firstStep, filling);
             t.finger.held = Mods{right};
             auto expected = t.slots();
-            expected.at(firstStep) = Empty{};
+            expected.at({0, 0}) = filling;
             const auto start = oneUnitInsideLeftEdge(t, firstStep);
             t.finger.press(start);
             if (way != 0.0f)

@@ -889,11 +889,12 @@ TEST_CASE("the tooltip says what a place is, and warns when an edit would change
           "Column 1. Tap to select all its patterns. Drag to move the column, or with the middle button to clone it. "
           "Drag with the right button to the right to repeat it, or to the left to select a group.");
     CHECK(tooltipAt(0, 1) == "Column 1, row B, tracks 5 to 8, pattern 1B. Tap to select it. Drag to move it, with "
-                             "Ctrl or the middle button to clone it, or with Shift to repeat it. Right-click to take "
-                             "it out. Right-drag to repeat this pattern in another slot.");
+                             "Ctrl or the middle button to clone it, or with Shift to repeat it. Right-click to repeat "
+                             "the selection here. If the selection is empty, this pattern repeats there. "
+                             "Right-drag to repeat this pattern in another slot.");
     CHECK(tooltipAt(1, 0).contains("plays in 2 places. An edit changes them all."));
     CHECK(tooltipAt(1, 1).contains("No pattern plays here."));
-    CHECK(tooltipAt(1, 1).contains("Right-click to put a copy of the selected pattern here."));
+    CHECK(tooltipAt(1, 1).contains("Right-click to repeat the selection here."));
     CHECK(tooltipAt(2, 0).isEmpty());
     rig.app.workspace.setDragAction(DragAction::copy);
     CHECK(tooltipAt(0, 1).contains("Drag to clone it, or with Shift to repeat it. Right-click"));

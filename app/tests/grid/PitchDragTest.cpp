@@ -205,7 +205,7 @@ TEST_CASE("through a window of JUCE, a right drag keeps the pitch, and one that 
     }
 }
 
-TEST_CASE("a hand that only shakes during a right click erases the note, also over the edge of its slot")
+TEST_CASE("a small shake across the edge still copies the pressed note back without changing pitch")
 {
     for (const auto shaking : {juce::Point{0.0f, -3.0f}, juce::Point{3.0f, 3.0f}}) {
         GridWithNote t;
@@ -215,8 +215,10 @@ TEST_CASE("a hand that only shakes during a right click erases the note, also ov
         t.finger.dragTo(corner + shaking);
         CHECK(t.shownPitch() == 60);
         t.finger.release();
-        CHECK(t.slots().at(dragged) == Slot{Empty{}});
+        CHECK(t.pitch() == 60);
+        CHECK(t.slots().at({0, 0}) == Slot{noteWith(60)});
         t.context.workspace.undo();
+        CHECK(t.slots().at({0, 0}) == Slot{Empty{}});
         CHECK(t.pitch() == 60);
     }
 }

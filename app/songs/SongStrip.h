@@ -96,7 +96,7 @@ public:
     std::function<void(OrderSlot, PatternId)> onWheelPattern;
     std::function<void()> onEndPatternTurn;
     // Also says which slot had the frame when the button went down, if it was a single one. The music can move it on.
-    std::function<RightClicked(OrderSlot, std::optional<OrderSlot> selected)> onRightClick;
+    std::function<RightClicked(OrderSlot, std::optional<OrderSlot> selected, CopyOfPattern)> onRightClick;
 
     // To the left with -1 and to the right with 1.
     void turnPage(int direction);

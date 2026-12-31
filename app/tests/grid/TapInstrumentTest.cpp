@@ -120,8 +120,9 @@ TEST_CASE("only a tap switches the instrument")
              t.finger.release();
          }},
         {"copying a note", [](auto& t) { t.dragHolding(copying, bassNote, empty); }},
-        {"a right click that erases",
+        {"a right click that copies back",
          [](auto& t) {
+             t.workspace.select(SlotRect::single(empty));
              t.pressRight(bassNote);
              t.finger.release();
          }},

@@ -75,7 +75,10 @@ public:
     // Puts a new, empty pattern into an empty slot and selects it. The place after the last column is allowed, too.
     bool addPatternIn(OrderSlot);
 
-    // A right click: takes the pattern out of its slot, or puts a copy of the selected one into an empty slot, also
+    // A mouse right click repeats the selection here, or this pattern in a selected empty slot.
+    RightClicked repeatAt(OrderSlot, std::optional<OrderSlot> selected);
+
+    // A pen click takes the pattern out of its slot, or puts a copy of the selected one into an empty slot, also
     // after the last column. The copy is then selected.
     RightClicked takeOutOrCopyInto(OrderSlot, std::optional<OrderSlot> selected);
 
@@ -99,6 +102,7 @@ private:
     std::optional<Error> whyNotPaste() const;
     Plan planToRemove(const PlaceRange&) const;
     Plan planToEmpty(OrderSlot) const;
+    RightClicked placeCopy(OrderSlot source, OrderSlot slot, CopyOfPattern);
     std::optional<PatternId> patternIn(OrderSlot) const;
     void selectAfterDrop(OrderSlot landing, Identity shownBefore, bool isNew);
     std::optional<int> placeKeptByLoop(Identity shownBefore) const;

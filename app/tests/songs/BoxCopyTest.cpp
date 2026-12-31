@@ -204,3 +204,17 @@ TEST_CASE("right dragging a pattern in a box repeats only the pattern under the 
     rig.undo();
     CHECK(rig.order() == asBefore);
 }
+
+TEST_CASE("mouse right click repeats the selected block only on release and Undo restores it")
+{
+    BoxRig rig;
+    rig.draw({1, 1}, {0, 0});
+    rig.press(Mods::rightButtonModifier, rig.middleOf(OrderSlot{2, 0}));
+    CHECK(rig.order() == asBefore);
+    rig.letGo();
+    CHECK(rig.order() == "00/01/02 03/04 00/01/06/07 03/04");
+    CHECK(rig.box() == SeenBox{{{2, 3}, 0, 1}, Look::done});
+    rig.undo();
+    CHECK(rig.order() == asBefore);
+    CHECK(rig.box() == SeenBox{{{0, 1}, 0, 1}, Look::done});
+}

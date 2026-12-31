@@ -43,7 +43,7 @@ DroppedBlock dropBlock(std::vector<Column> order, const PatternBlock&, const std
                        const DropTarget&);
 
 // What a right click did to the song. A column goes with its last pattern, and the later ones move up.
-enum class RightClicked { nothing, copied, tookPattern, tookColumn };
+enum class RightClicked { nothing, copied, copiedBack, tookPattern, tookColumn };
 
 // Whether no other pattern stands in the column of this one.
 bool isAlone(const std::vector<Column>& order, OrderSlot);
