@@ -163,9 +163,10 @@ void SlotBox::paint(juce::Graphics& g)
     const bool isEmpty = !shown.number.has_value();
     const bool isFull = !isEmpty && !shown.isGap;
     const auto roomForSign = shown.sign == DropSign::none ? 0.0f : signSize + 2.0f;
+    const auto label = isEmpty ? juce::String{} : patternInRow(*shown.number, shown.slot.row);
     if (isFull) {
         const auto behind = patterns::behindGlass(colourOfEmptySlot(shown.slot.place), look::colour::pattern);
-        paintChip(g, tile, {shown.fill, shown.metal, shown.glass, behind, shown.number, roomForSign / 2},
+        paintChip(g, tile, {shown.fill, shown.metal, shown.glass, behind, label, roomForSign / 2},
                   ToolsOnPage::getInstance()->tools);
     } else {
         const auto empty = colourOfEmptySlot(shown.slot.place);
@@ -195,8 +196,7 @@ void SlotBox::paint(juce::Graphics& g)
                   shown.copies ? colourOf(shown.copies) : look::colour::active);
     g.setColour(look::colour::textOnNote);
     g.setFont(look::font::label().boldened());
-    g.drawFittedText(patternInRow(*shown.number, shown.slot.row), numberArea.withTrimmedBottom(1.5f).toNearestInt(),
-                     juce::Justification::centred, 1);
+    g.drawFittedText(label, numberArea.withTrimmedBottom(1.5f).toNearestInt(), juce::Justification::centred, 1);
 }
 
 std::unique_ptr<juce::AccessibilityHandler> SlotBox::createAccessibilityHandler()
