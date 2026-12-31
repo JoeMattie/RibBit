@@ -1,6 +1,12 @@
-# Version notes and test 73 changes
+# Version notes and test 74 changes
 
-This manual covers [RibBit 0.1.0-test.73](https://github.com/JoeMattie/RibBit/releases/tag/0.1.0-test.73).
+This manual covers [RibBit 0.1.0-test.74](https://github.com/JoeMattie/RibBit/releases/tag/0.1.0-test.74).
+
+## Changes in test 74
+
+You can [assign a MIDI knob to Pan or another sound slider](midi-knobs.md). The slider waits until the knob reaches or crosses its value. RibBit remembers assignments in local settings across restarts. Song format **33** and sound format **8** are unchanged.
+
+Tests used simulated MIDI input and reopened the settings. Physical knob behaviour and the sound of the changes remain unverified.
 
 ## Changes in test 73
 
@@ -13,13 +19,13 @@ The [six new Mixer pedals](test-73-pedals.md) each have seven presets. All six w
 - **Astro-Matic** (Flanger) sweeps a delayed copy through the original sound.
 - **The Bubbler** (Vinyl) adds wear, pops, and pitch bends. Its **Stop** slows the record to a halt.
 
-## Known issues in test 73
+## Known issues in test 74
 
 - Test 72 and older warn about songs with [any of the six new pedals](test-73-pedals.md) or their automation. They play without the parts they cannot read. **Save** asks for a new name to protect the original.
 - Test 71 and older warn about a **Dolphin Jumper** (Pumper) curve of your own. See [file versions](#file-versions) for earlier limits.
 - At low **Bits** or on quiet tracks at 4 bits, **8-Bit Hero** (Crusher) can delay a soft note after a loud one by 12 to 22 ms.
 - On many tracks, **Deep Ocean** (Reverb) and **Lily Echo** (Delay) use more CPU and memory on **Insert** than on **Send**.
-- Tests 64 and 65 can report damage for effects in **Master 5** to **Master 8**. Test 73 opens those files intact.
+- Tests 64 and 65 can report damage for effects in **Master 5** to **Master 8**. Test 74 opens those files intact.
 - Songs keep settings. If no preset matches exactly, the row shows **No preset**. Disarm automation to choose or save presets. You cannot drag presets between folders.
 - Cymbals can lose up to 18 dB in **Grand Touring** (Amp) at zero **Gain**, or 10 dB in **Hot Rod** (Tube drive). Raise **Volume**.
 - **Send** bypasses four-track effects unless you route the send back to those tracks.
@@ -65,7 +71,7 @@ The [Mixer](mixing.md) has hand-painted raised plates, wider glowing faders, num
 
 ## File versions
 
-Test 73 writes version **33** for a song with any of the six new pedals or their automation. Other songs keep the earliest version their contents need. Own sounds stay at version **8**. In test 72 and older, the new parts are missing during playback. **Save** asks for another name.
+Tests 73 and 74 write version **33** for a song with any of the six new pedals or their automation. Other songs keep the earliest version their contents need. Own sounds stay at version **8**. In test 72 and older, the new parts are missing during playback. **Save** asks for another name.
 
 Test 72 writes version **32** only when **Dolphin Jumper** (Pumper) uses a curve of your own. This applies to songs and `.pedal` presets. Other songs keep the lowest version their settings need. Your own sounds stay at version **8**.
 
@@ -133,6 +139,8 @@ These changes affect test 70 and earlier builds and are kept here for readers us
 - **Test 48 and earlier:** wait for the saved message after **Save as** on a slow drive; older release folders; each release collected its own changes and shipped limits.
 
 ## Picture sources
+
+The two [MIDI knob pictures](midi-knobs.md) come from the packaged Mac build of test 74. The ZIP has SHA-256 `8e5f2310a3cb1c2c732f8a51784279f963f97cf4ea9cc062e47cc5c2dbe09a5e`. The app reported commit `1f90005815aa6fa7af59fcaa1260864198fdcf89` and `changed=no`. A locally signed copy drew a hidden window with sound muted. Each picture used an isolated home, a new song, and an invented assignment in settings.
 
 The Mixer overview, the four-track effect menu, and the six new pedal close-ups come from the packaged Mac build of test 73. The zip has SHA-256 `dc3e2596d342f5a131638a57676ce4403e3c4db2b8ed85efcc81e6aca3b4cd6b`. The app reported commit `c0435cec7a18dccf5885986baa8b63e406c6c741` and `changed=no`. A locally signed copy drew the hidden window on the CPU with sound muted. Each capture used an isolated home and the invented song Pond at midnight. The pictures show prefilled settings.
 

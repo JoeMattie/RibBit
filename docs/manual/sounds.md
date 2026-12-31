@@ -53,6 +53,8 @@ Each instrument number has a colour, which shows on its number and on the border
 
 ## Edit the sound
 
+To control a slider from your keyboard, [assign a MIDI knob](midi-knobs.md).
+
 The Synth panel lies over the lower part of the page, under the tracks, so the notes stay in view. Its title row shows the instrument number with a tiny pencil, the arrows, **Save**, **Save as**, **Drum**, **Arp**, **Hold to hear**, and **Close**. A right click on the number opens the colour picker. **Hold to hear** plays the sound while you hold it, because the panel covers the keyboard. It plays the note under the cursor, or C-2 if there is none, on the cursor's track and takes over that track while held, so it can end a long note of the song there.
 
 At the far left, **ALL FOUR** holds the **Volume** and **Glide** of the whole sound. Next to it, **ARPEGGIATOR** holds **Pitch 1** to **Pitch 4** and **Speed**. Hold a chord with **Arp** on, and the four pitch boxes show its pitches, in semitones from its lowest key; that lowest key, the root, stands only in the heading, such as **ARPEGGIATOR: A-4**. **Speed** can still be turned. The note itself always plays first and has no box. Next to that, **OSCILLATOR** chooses one of the four oscillators, switches it on or off, offers **Solo**, and offers **Copy from...**. Then **OUTPUT** holds the open oscillator's **Volume** and **Pan**. To its right belong **Wave**, the display, **Envelope**, **Sound**, **Filter**, **Sweep**, and **LFO**. The **Volume** under **OUTPUT** is the volume of that oscillator, not of the whole sound.

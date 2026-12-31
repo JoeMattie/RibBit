@@ -9,7 +9,7 @@ RibBit is a free, open-source pattern sequencer and synthesizer for Windows and 
 
 **RibBit is early and may have bugs.** Test builds save songs and sounds.
 
-[Download RibBit 0.1.0-test.73 for 64-bit Windows](https://github.com/JoeMattie/RibBit/releases/tag/0.1.0-test.73), for Windows 10 version 1607 or later or Windows 11. The Mac zip is not for testers yet: it is signed and checked by Apple, but nobody has opened a downloaded copy yet.
+[Download RibBit 0.1.0-test.74 for 64-bit Windows](https://github.com/JoeMattie/RibBit/releases/tag/0.1.0-test.74), for Windows 10 version 1607 or later or Windows 11. The Mac zip is not for testers yet: it is signed and checked by Apple, but nobody has opened a downloaded copy yet.
 
 ![RibBit main window.](docs/images/main-window.png)
 
@@ -21,7 +21,7 @@ RibBit is a free, open-source pattern sequencer and synthesizer for Windows and 
 
 - **Patterns and songs:** Write 4-track, 32-step patterns and play four at once, 16 tracks. Copy, clone, and move patterns in the [Pattern Grid](docs/manual/patterns.md).
 - **Notes and keyboards:** Enter and edit notes with the piano, Keytar, computer, or MIDI keyboard. See [Write and edit notes](docs/manual/write-notes.md), [Move, copy, and change notes](docs/manual/copy-notes.md), and [Set up sound and MIDI keyboards](docs/manual/sound-and-midi.md).
-- [Shape 21 sounds](docs/manual/sounds.md) and [mix 16 tracks](docs/manual/mixing.md). Try the [six new pedals](docs/manual/test-73-pedals.md) for bell tones, chorus, tiny speakers, stutter, flanging, and vinyl. Each has seven presets. See [test 73 changes and known issues](docs/manual/version-notes.md).
+- [Shape 21 sounds](docs/manual/sounds.md) and [mix 16 tracks](docs/manual/mixing.md). [Assign a MIDI knob to Pan](docs/manual/midi-knobs.md) or try the [six Mixer pedals](docs/manual/test-73-pedals.md) for bell tones, chorus, tiny speakers, stutter, flanging, and vinyl. Each has seven presets. See [test 74 changes and known issues](docs/manual/version-notes.md).
 - **Playback, files, and recovery:** Play and loop in [Play and loop a song](docs/manual/playback.md). Save and export songs in [Save, open, and export songs](docs/manual/saving.md), with LUFS and peak after audio export, and recover work in [Recover unsaved or missing songs](docs/manual/recovery.md).
 
 ## Test it on Windows
@@ -29,7 +29,7 @@ RibBit is a free, open-source pattern sequencer and synthesizer for Windows and 
 Test builds are pre-releases on the [Releases](https://github.com/JoeMattie/RibBit/releases) page.
 
 1. Read the release notes on what is new, missing, and wrong.
-2. Under **Assets**, download **RibBit-0.1.0-test.73-Windows.zip**.
+2. Under **Assets**, download **RibBit-0.1.0-test.74-Windows.zip**.
 3. Close RibBit.
 4. Right-click the zip, choose **Extract All**, and keep it in a folder such as `Music`, not inside the zip.
 5. Open the RibBit folder and start RibBit.
