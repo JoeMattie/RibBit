@@ -1315,7 +1315,11 @@ std::optional<std::string> writeFinishedSong(const Song& song, const SoundRules&
     if (knowsKeptSounds(song))
         version = std::max(version, knowsStatesOfKeptSounds(song) ? soundStateVersion : soundOriginVersion);
     FileWriter writer(rules);
-    writer.beginFile(songFile, version);
+    // Earlier readers drop group places 5 to 8 when saving a copy.
+    FileKind kind = songFile;
+    if (version >= moreGroupPlacesVersion)
+        kind.oldestReader = moreGroupPlacesVersion;
+    writer.beginFile(kind, version);
     writer.writeSong(song);
     return writer.finish();
 }
