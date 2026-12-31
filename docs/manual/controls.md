@@ -131,6 +131,8 @@ While you draw a wave, the display takes the place of the wave list and the disp
 
 ### Synth controls
 
+**Knobs** appears when RibBit detects a MIDI keyboard or has a saved assignment. [Assigned sliders](midi-knobs.md) show the controller number in this view. Select one to see the keyboard and channel. The tooltip also identifies the source. **Take off** clears the assignment. **Done** returns to editing.
+
 A double click or double tap returns a control to its default. Drag, turn the wheel, use the arrow keys, or click the value to type a number. Values shown here are the defaults for **New Sound**.
 
 | Group | Control | Range or choices | Default |

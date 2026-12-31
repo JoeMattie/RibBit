@@ -790,9 +790,16 @@ These details are **Proposal**:
 - **With the two rows of keys,** the key that is played is green. While it is not in view, the same note in the other row is green, if that is in view. This follows the octave while the key is held (Proposal).
 - **A new hit on a key that is still down** starts the note again. A hit with velocity 0 lets go of the key, as MIDI says. The message "All notes off" lets go of all keys of that keyboard.
 - **When a key was hit** is what the message of the keyboard says. So [a melody without gaps](#a-melody-without-gaps) is written the same when the screen was busy for a moment.
-- **All else that a keyboard sends** does nothing yet, such as knobs, pedals, the pitch wheel, Start and Stop.
 - **Settings, in its MIDI section, shows what came last,** in one line, such as "Last from Keyboard A: knob 74, value 53 (channel 12)". So somebody can see what a key, a knob or a button sends, also when RibBit does nothing with it. The clock is left out, because it comes 24 times in a beat and would hide everything else. Without a keyboard, there is no such line.
 - **On Windows 10,** usually only one program at a time can use a keyboard. While RibBit is open, others may not get it.
+
+#### MIDI knobs in test 74
+
+The sound editor shows **Knobs** when a keyboard is available or an assignment exists. After the user selects a slider, three distinct positions from one absolute MIDI controller assign it. Repeated values and alternating pairs do not qualify. Values range from 0 to 127. RibBit ignores CC 32, 64, and 120 through 127. Relative encoders are unsupported.
+
+The [Pan example](../manual/midi-knobs.md) shows the assignment controls. **Knob** and the controller number identify an assigned slider. Selecting it shows the keyboard and channel. Another knob on that keyboard replaces the assignment. **Take off** removes it. **Done** ends assignment mode.
+
+A hollow ring shows the incoming position until it reaches or crosses the filled dot at the slider value. Large numerical changes ease toward the latest position, including reversals. Reconnecting requires pickup again. [Local settings](saving-and-export.md#versions-of-the-files) retain the assignment.
 
 ### Toggles and edit buttons
 

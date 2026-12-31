@@ -968,6 +968,8 @@ Every release before the one with 16 tracks made them. A pattern had all 8 track
 
 ### Versions of the files
 
+Test 74 stores [MIDI knob assignments](feature-spec.md#midi-knobs-in-test-74) in local settings only. The keyboard name, MIDI channel, and controller number identify the slider assignment. Songs and saved sounds keep the slider value. Their formats remain at versions 33 and 8 respectively.
+
 | Kind | `formatVersion` | What is new in it | `oldestReader` |
 |---|---|---|---|
 | Song | 1 | – | 1 |
