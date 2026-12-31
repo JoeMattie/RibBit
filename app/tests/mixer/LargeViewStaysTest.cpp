@@ -252,3 +252,20 @@ TEST_CASE("Undo of what the large view shows leaves the other rack on the shelf"
     CHECK(rig.isChosen("Master"));
     CHECK(rig.placesInView() == std::vector{ofTracks});
 }
+
+TEST_CASE("Mixer promotes the EQ analyzer once and returns through Shark Bite to sends")
+{
+    ViewRig rig{Eq{}};
+    const Song before = rig.song();
+    rig.press("Glass of FX 5");
+    REQUIRE(rig.placesInView() == std::vector{besideIt});
+    rig.press("Edit FX 4");
+    REQUIRE(rig.placesInView() == std::vector{ofTracks});
+    rig.closeAndOpenMixer();
+    rig.press("Edit FX 4");
+    CHECK(rig.placesInView() == std::vector{besideIt});
+    rig.press("Glass of FX 5");
+    CHECK(rig.placesInView() == none);
+    CHECK(rig.send(1, 1).isShowing());
+    CHECK(rig.song() == before);
+}

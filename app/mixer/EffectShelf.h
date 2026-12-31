@@ -29,7 +29,11 @@ struct RackOnShelf {
 // It outlives the mixer, which is made anew each time that it opens.
 struct SongOnShelf {
     Rack chosenRack = Rack::tracks;
-    std::optional<Identity> largeDisplay;
+    struct Display {
+        Identity effect;
+        size_t kind;
+    };
+    std::vector<Display> displays; // The last is on top. Channel sends are always underneath.
     std::map<Rack, RackOnShelf> racks;
     EffectIdentities effects; // Whose the next two are. They go along when an effect moves.
     std::array<std::optional<LastPreset>, allEffectPlaceCount> lastPresets{}; // See EffectPresets::inUse().

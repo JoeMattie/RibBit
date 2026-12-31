@@ -147,7 +147,7 @@ MixerPanel::MixerPanel(AppContext& contextToUse, mixer::ShelfPositions& position
         if (isThere) // Or nothing would tell that the click has arrived.
             card.lightUp();
     };
-    board.onWayBack = [this] { closeLargeView(); };
+    board.onWayBack = [this] { popDisplay(); };
     for (const auto rack : allRacks) {
         auto& places = board.placesOf(rack);
         places.beforePutIn = [this] { showSong(); }; // The news of a change may still be on its way.
@@ -197,21 +197,12 @@ MixerPanel::MixerPanel(AppContext& contextToUse, mixer::ShelfPositions& position
     context.sound.addChangeListener(this);
     useSampleRate();
     showSong();
-    auto& saved = positions[shownSong];
-    if (auto display = std::exchange(saved.largeDisplay, std::nullopt)) {
-        const auto place = std::ranges::find(saved.effects, *display);
-        if (place != saved.effects.end())
-            openLargeView(static_cast<int>(place - saved.effects.begin()), false);
-    }
+    restoreDisplay();
     meterPace.startTimerHz(mixer::meterPicturesPerSecond);
 }
 
 MixerPanel::~MixerPanel()
 {
-    if (open) {
-        auto& saved = positions[shownSong];
-        saved.largeDisplay = saved.effects.at(static_cast<size_t>(open->place));
-    }
     context.engine.watchCompressors(false);
     context.engine.watchReverbs(false);
     context.engine.watchGates(false);
@@ -566,10 +557,30 @@ void MixerPanel::openOrClose(int place)
         if (board.isVisible() && open && open->place == place)
             return;
     }
-    const bool wasOpen = open && open->place == place;
+    if (open && open->place == place) {
+        popDisplay();
+        return;
+    }
     closeLargeView();
-    if (!wasOpen)
-        openLargeView(place);
+    openLargeView(place);
+}
+
+void MixerPanel::restoreDisplay()
+{
+    auto& saved = positions[shownSong];
+    if (saved.displays.empty())
+        return;
+    const auto place = std::ranges::find(saved.effects, saved.displays.back().effect);
+    openLargeView(static_cast<int>(place - saved.effects.begin()), false);
+}
+
+bool MixerPanel::popDisplay()
+{
+    if (!closeLargeView())
+        return false;
+    positions[shownSong].displays.pop_back();
+    restoreDisplay();
+    return true;
 }
 
 void MixerPanel::openLargeView(int place, bool selectPedal)
@@ -585,14 +596,19 @@ void MixerPanel::openLargeView(int place, bool selectPedal)
             connectSetting(place, each);
         for (const auto& each : view->buttons())
             connectButton(place, each);
-        view->onClose = [this] { closeLargeView(); };
+        view->onClose = [this] { popDisplay(); };
         connect(*view, place);
     }
     if (board.hasFocusAtPlaces())
         cards[place]->focusEdit(); // They make room for the picture.
     open.emplace(OpenView{*view, *kind, place});
-    if (selectPedal)
+    if (selectPedal) {
+        auto& saved = positions[shownSong];
+        const auto id = saved.effects.at(static_cast<size_t>(place));
+        std::erase_if(saved.displays, [id](const auto& display) { return display.effect == id; });
+        saved.displays.push_back({id, effectIn(context.editor.song(), place).index()});
         touch(place);
+    }
     view->open(place);
     view->chooseBand(bandShownAt(place));
     view->showEqReaction(eqReactions.reactions()[static_cast<size_t>(place)]);
@@ -610,7 +626,7 @@ bool MixerPanel::goBack()
         return true;
     }
     if (!presets.isVisible())
-        return closeLargeView();
+        return popDisplay();
     showPresets(false);
     return true;
 }
@@ -757,8 +773,16 @@ void MixerPanel::takePointBack()
 /// Undo can put another effect there, or none.
 void MixerPanel::closeLargeViewUnlessItFits(const Song& song)
 {
-    if (open && mixer::kindOf(effectIn(song, open->place)) != &open->kind)
+    auto& saved = positions[shownSong];
+    std::erase_if(saved.displays, [&](const auto& display) {
+        const auto place = std::ranges::find(saved.effects, display.effect);
+        return place == saved.effects.end() ||
+               effectIn(song, static_cast<int>(place - saved.effects.begin())).index() != display.kind;
+    });
+    if (open && mixer::kindOf(effectIn(song, open->place)) != &open->kind) {
         closeLargeView();
+        restoreDisplay();
+    }
 }
 
 void MixerPanel::connect(mixer::VolumeControl& control, const ControlName& name)
@@ -985,7 +1009,7 @@ std::optional<int> MixerPanel::followMovedEffects()
         cards[place]->chooseBand(bandShownAt(place));
     if (open && placeOfView != open->place) {
         closeLargeView();
-        openLargeView(*placeOfView);
+        openLargeView(*placeOfView, false);
     }
     return keyboard;
 }
@@ -1190,9 +1214,10 @@ void MixerPanel::showSong()
     showEffects();
     followEqSolo();
     followMaximizerCompare();
-    if (isOtherSong)
+    if (isOtherSong) {
         showRack(positions[shownSong].chosenRack);
-    else
+        restoreDisplay();
+    } else
         showOnShelf(heldSliders > 0 ? mixer::EffectShelf::ChangedBy::hand : mixer::EffectShelf::ChangedBy::elsewhere);
     if (movedWithKeyboard && cards[*movedWithKeyboard]->isShowing())
         cards[*movedWithKeyboard]->focusNearby(); // Or the row would name what stands in its old place.
