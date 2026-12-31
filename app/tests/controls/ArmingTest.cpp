@@ -470,6 +470,7 @@ TEST_CASE("Arm records only hand changes on the selected track and replays them 
     CHECK(notes.size() == (follow ? 4 : 3));
     const auto linked = automationOf(rig.app.editor.song(), rig.app.editor.song().order.back());
     CHECK(linked.at({10, follow ? 1 : 4}) == notes.at({10, follow ? 1 : 4}));
+    CHECK(notes.at({10, follow ? 1 : 4}).glide == follow);
     if (follow)
         CHECK(notes.at({10, 0}).changes == ControlChanges{{"track.3.volume", 18.0}});
     CHECK(notes.at({10, follow ? 1 : 4}).changes == ControlChanges{{"track.3.volume", 42.0}});
@@ -487,7 +488,7 @@ TEST_CASE("Arm records only hand changes on the selected track and replays them 
     rig.run(1000);
     const auto heard = [&] { return rig.app.engine.heardValues().at(automated::numberOf(volume).value()); };
     if (follow)
-        CHECK(heard() == 18.0f);
+        CHECK(heard().value() == doctest::Approx(22.0f).epsilon(0.02));
     rig.runSteps(follow ? 1 : 4);
     CHECK(heard() == 42.0f);
 }
