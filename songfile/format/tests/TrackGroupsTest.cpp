@@ -247,3 +247,25 @@ TEST_CASE("all four groups keep eight distinct effects when a song reopens")
     CHECK_FALSE(again.report.keepOriginal());
     CHECK(again.song == song);
 }
+
+TEST_CASE("songs need reader 34 only when an effect or automation uses an extra group place")
+{
+    Song song = opened(test::sampleSong()).song;
+    song.trackGroups[3].effects[3] = Stutter{};
+    const auto before = textOfSong(song);
+    CHECK(has(before, numbered(33)));
+    CHECK(has(before, "\"oldestReader\": 2,"));
+    CHECK(textOfSong(opened(before).song) == before);
+
+    SUBCASE("an effect") { song.trackGroups[3].effects[4] = Gate{}; }
+    SUBCASE("an absolute change") {
+        song.patterns.front().automation[{0, 0}].changes["group.4.effect.8.gate.mix"] = 32.0;
+    }
+    SUBCASE("a change relative to the pattern") {
+        song.patterns.front().automation[{0, 0}].changes["own_group.effect.5.gate.mix"] = 32.0;
+    }
+    const auto text = textOfSong(song);
+    CHECK(has(text, numbered(34)));
+    CHECK(has(text, "\"oldestReader\": 34,"));
+    CHECK(opened(text).song == song);
+}
