@@ -283,6 +283,7 @@ void EffectCard::changeKind()
     speakerPeak = sound.speakerBars = sound.speakerSag = 0;
     sound.flanger = {};
     sound.chorus = {};
+    sound.record = {};
     glass.standOn(pedal);
     showOrTakeAway(edit, hasLargeView() && (hasHatch || pedal == nullptr));
     showOrTakeAway(solo, hasSolo);
@@ -569,6 +570,33 @@ void EffectCard::rideWaves(std::optional<float> level, double step, LiveEngine::
     const double speed = settings->sync ? 1 / settings->steps.of(step) : settings->speed.value() / 100.0;
     // At twenty pictures per second a fast sweep would flicker or appear to run backwards.
     ride.phase += 2 * std::numbers::pi * std::min(speed, 2.5) * std::min(seconds, 0.1);
+    repaint(pedal->screen);
+}
+
+void EffectCard::spinRecord(float hit, LiveEngine::Clock::time_point now)
+{
+    auto& record = sound.record;
+    const auto* settings = vinyl();
+    if (settings == nullptr || pedal == nullptr)
+        return;
+    const double elapsed = std::chrono::duration<double>(now - std::exchange(lastTurn, now)).count();
+    if (hit <= 0) {
+        if (record.glow > 0)
+            repaint(pedal->screen);
+        record.glow = 0;
+        record.speed = settings->stop ? 0 : 1;
+        return;
+    }
+
+    // Match VinylEffect's 0.8 second brake and 1.8 second revolution.
+    const double seconds = std::clamp(elapsed, 0.0, 0.1);
+    const double speed = std::clamp(record.speed + (settings->stop ? -seconds : seconds) / 0.8, 0.0, 1.0);
+    if (speed <= 0 && record.speed <= 0)
+        return;
+    const double turn = std::numbers::pi * (record.speed + speed) * seconds / 1.8;
+    record.angle = std::fmod(record.angle + turn, 2 * std::numbers::pi);
+    record.speed = speed;
+    record.glow = roundedLight(hit * static_cast<float>(speed));
     repaint(pedal->screen);
 }
 

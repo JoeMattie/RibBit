@@ -1332,8 +1332,13 @@ void MixerPanel::followHits(LiveEngine::Clock::time_point now)
         const auto* chorus = card->chorus();
         return chorus != nullptr && chorus->isOn && !rests && shelf.isInView(*card);
     };
+    const auto spins = [this, rests](const auto* card) {
+        const auto* vinyl = card->vinyl();
+        return vinyl != nullptr && vinyl->isOn && vinyl->mix.value() > 0 && !rests && shelf.isInView(*card);
+    };
     const auto isOneInView = [&](const auto* card) {
-        return rides(card) || ((card->hasFlaps() || (!rests && card->hasFight())) && shelf.isInView(*card));
+        return rides(card) || spins(card)
+            || ((card->hasFlaps() || (!rests && card->hasFight())) && shelf.isInView(*card));
     };
     const auto watchesFlanger = [this](const auto* card) {
         const auto* flanger = card->flanger();
@@ -1369,6 +1374,8 @@ void MixerPanel::followHits(LiveEngine::Clock::time_point now)
                                                                : std::nullopt;
             cards[place]->rideWaves(level, mixer::secondsOfStep(context), now);
         }
+        if (cards[place]->vinyl() != nullptr)
+            cards[place]->spinRecord(spins(cards[place]) ? hits.shares()[index] : 0, now);
         const bool isMoving = isPlaying || hits.isSounding(index);
         cards[place]->showHit(isMoving ? std::optional{hits.shares()[index]} : std::nullopt);
         if (const auto* flanger = cards[place]->flanger()) {

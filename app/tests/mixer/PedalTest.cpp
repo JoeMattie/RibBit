@@ -3917,6 +3917,93 @@ TEST_CASE("Astro-Matic keeps its nameplate still during playback with less movem
     CHECK(areAlike(rig.picture(nameplate), resting));
 }
 
+TEST_CASE("The Bubbler lights its tubes and turns its grooves only with sound")
+{
+    PlayingRig rig;
+    rig.putKicks(16);
+    rig.set(Vinyl{});
+    const juce::Rectangle<int> grooves{54, 32, 62, 54}, tubes{80, 6, 78, 17};
+    const auto still = rig.picture(grooves), quiet = rig.picture(tubes);
+    rig.app.workspace.togglePlay();
+    rig.playOn(3);
+    const auto turning = rig.picture(grooves);
+    CHECK_FALSE(areAlike(turning, still));
+    CHECK_FALSE(areAlike(rig.picture(tubes), quiet));
+    rig.playOn(2);
+    CHECK_FALSE(areAlike(rig.picture(grooves), turning));
+    rig.playOn(24);
+    CHECK(areAlike(rig.picture(grooves), still));
+    CHECK(areAlike(rig.picture(tubes), quiet));
+
+    rig.set(Vinyl{.isOn = false});
+    rig.playOn(14);
+    CHECK(areAlike(rig.picture(grooves), still));
+    CHECK(areAlike(rig.picture(tubes), quiet));
+}
+
+TEST_CASE("The Bubbler holds the neon on fast hits and brakes the record with Stop")
+{
+    PlayingRig rig;
+    rig.putKicks(1);
+    rig.set(Vinyl{.warp = VinylWarp{100}});
+    const juce::Rectangle<int> label{76, 49, 20, 19}, tubes{80, 6, 78, 17};
+    const auto quiet = rig.picture(tubes);
+    rig.app.workspace.togglePlay();
+    rig.playOn(6);
+    const auto lit = rig.picture(tubes);
+    CHECK_FALSE(areAlike(lit, quiet));
+    rig.playOn(5);
+    CHECK(areAlike(rig.picture(tubes), lit));
+    rig.set(Vinyl{.warp = VinylWarp{100}, .stop = true});
+    rig.playOn(4);
+    const auto braking = rig.picture(label);
+    rig.playOn(4);
+    CHECK_FALSE(areAlike(rig.picture(label), braking));
+    rig.playOn(10);
+    const auto stopped = rig.picture(label);
+    rig.playOn(5);
+    CHECK(areAlike(rig.picture(label), stopped));
+    rig.set(Vinyl{.warp = VinylWarp{100}});
+    rig.playOn(19);
+    CHECK_FALSE(areAlike(rig.picture(label), stopped));
+    CHECK(areAlike(rig.picture(tubes), lit));
+}
+
+TEST_CASE("The Bubbler wobbles more with Warp")
+{
+    const auto turning = [](int warp) {
+        PlayingRig rig;
+        rig.putKicks(1);
+        rig.set(Vinyl{.warp = VinylWarp{warp}});
+        rig.app.workspace.togglePlay();
+        rig.playOn(8);
+        return rig.picture({54, 32, 62, 54});
+    };
+    CHECK_FALSE(areAlike(turning(0), turning(100)));
+}
+
+TEST_CASE("The Bubbler stops listening when scrolled away")
+{
+    PlayingRig rig;
+    rig.putKicks(1);
+    rig.set(Vinyl{});
+    for (int place = 1; place < 4; ++place)
+        REQUIRE(rig.app.workspace.change(setEffect(place, Delay{})));
+    rig.deliverChanges();
+    auto& shelf = *rig.card().findParentComponentOfClass<mixer::EffectShelf>();
+    shelf.slideTo(0);
+    rig.app.workspace.togglePlay();
+    rig.playOn(4);
+    const juce::Rectangle<int> platter{50, 30, 68, 60};
+    const auto playing = rig.picture(platter);
+    shelf.slideTo(shelf.getViewedComponent()->getWidth());
+    rig.playOn(4);
+    const auto resting = rig.picture(platter);
+    CHECK_FALSE(areAlike(resting, playing));
+    rig.playOn(3);
+    CHECK(areAlike(rig.picture(platter), resting));
+}
+
 TEST_CASE("The Bubbler keeps its platter still during playback with less movement")
 {
     REQUIRE(mixer::kindOf(Vinyl{}) != nullptr);

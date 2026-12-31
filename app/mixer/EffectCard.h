@@ -59,6 +59,8 @@ public:
     void showFight(std::optional<float> level, Fight::Clock::time_point now);
     const Chorus* chorus() const { return std::get_if<Chorus>(&shown); }
     void rideWaves(std::optional<float> level, double step, LiveEngine::Clock::time_point now);
+    const Vinyl* vinyl() const { return std::get_if<Vinyl>(&shown); }
+    void spinRecord(float hit, LiveEngine::Clock::time_point now);
     bool hasFlaps() const { return std::holds_alternative<TubeDrive>(shown); }
     const Flanger* flanger() const { return std::get_if<Flanger>(&shown); }
     void showFlanger(FlangerPicture);
@@ -166,6 +168,7 @@ private:
     std::optional<UntilHeard<std::optional<StutterPicture>>> slices;
     LiveEngine::Clock::time_point litUntil{};
     SoundNow sound;
+    LiveEngine::Clock::time_point lastTurn{};
     LiveEngine::Clock::time_point lastSpeakerSound{};
     int speakerPeak = 0;
     Fight fight;
