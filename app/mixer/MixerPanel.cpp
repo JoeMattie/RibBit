@@ -1176,7 +1176,7 @@ void MixerPanel::moveWithSound()
     followCutoffs(now);
     followBumpers(now);
     followTremoloSteps(now);
-    tones.update(now, showsLessMovement());
+    tones.update(now, showsLessMovement(), isPlayingNow(now));
     if (open)
         open->view.moveWithSound();
 }
