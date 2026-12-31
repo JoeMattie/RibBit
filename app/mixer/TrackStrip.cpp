@@ -56,6 +56,7 @@ void TrackStrip::show(const TrackSettings& settings, const juce::String& whySile
     silentSign.setTitle(whySilent);
     silentSign.setTooltip(whySilent);
     silentSign.setVisible(whySilent.isNotEmpty());
+    setDimmed(whySilent.isNotEmpty());
 }
 
 void TrackStrip::showEffects(const Song& song)

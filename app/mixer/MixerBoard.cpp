@@ -3,6 +3,7 @@
 #include "EffectSettings.h"
 #include "RackChoice.h"
 #include "RaisedDeck.h"
+#include "core/playback/SilentTracks.h"
 
 namespace iconsequence::mixer {
 
@@ -108,8 +109,17 @@ void MixerBoard::show(const Song& song)
         tracks[track]->show(song.tracks[static_cast<size_t>(track)], look::whySilent(song, track));
         tracks[track]->showEffects(song);
     }
-    for (int row = 0; row < groups.size(); ++row)
+
+    // Individual mutes leave the group strip alone, but a solo on any member keeps its group in the mix.
+    auto members = song.tracks;
+    for (auto& member : members)
+        member.mute = false;
+    const auto silent = silentTracks(members, song.trackGroups);
+    for (int row = 0; row < groups.size(); ++row) {
         groups[row]->show(song.trackGroups[static_cast<size_t>(row)]);
+        const auto first = silent.begin() + row * tracksInPattern;
+        groups[row]->setDimmed(std::all_of(first, first + tracksInPattern, [](bool value) { return value; }));
+    }
     master.show(song.masterVolume);
     master.effects().show(song.masterEffects);
     besideSends.show(song.effects);
@@ -362,13 +372,13 @@ void MixerBoard::paintOverChildren(juce::Graphics& g)
         RaisedDeck::paintRimGlow(g, group->faderFrameInParent(), group->meterLevel());
     RaisedDeck::paintRimGlow(g, master.faderFrameInParent(), master.meterLevel());
 
+    for (const auto rack : allRacks)
+        paintLightOf(placesOf(rack), g);
     for (auto* track : tracks)
         paintSwitchLightOf(*track, g);
     for (auto* group : groups)
         paintSwitchLightOf(*group, g);
 
-    for (const auto rack : allRacks)
-        paintLightOf(placesOf(rack), g);
     const auto frame = columnOf(shownRack);
     if (!g.clipRegionIntersects(frame))
         return;

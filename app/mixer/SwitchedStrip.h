@@ -13,6 +13,8 @@ public:
     // The same as showInNote() for the two buttons.
     void showSwitchesInNote(bool isMuteInNote, bool isSoloInNote);
 
+    void setDimmed(bool);
+
     // Backlit indigo glow thrown onto the surrounding chassis by lit M or S buttons. Called from
     // MixerBoard::paintOverChildren.
     void paintLight(juce::Graphics&);
@@ -74,6 +76,7 @@ private:
     const juce::String whatMuteDoes, whatSoloDoes;
     MeantSwitch<GlassSwitch, SwitchPlace> mute{"MUTE", RaisedDeck::SideButtonKind::mute};
     MeantSwitch<GlassSwitch, SwitchPlace> solo{"SOLO", RaisedDeck::SideButtonKind::solo};
+    bool dimmed = false;
     bool isMuteInNote = false, isSoloInNote = false;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(SwitchedStrip)

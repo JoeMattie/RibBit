@@ -175,6 +175,70 @@ TEST_CASE("wide upright backlit-glass faders glow with saturated lime-to-red gra
     CHECK(rimLit.getGreen() > rimOff.getGreen() + 3);
 }
 
+TEST_CASE("Mixer dims sends and faders through nested mutes and multiple solos")
+{
+    AppLook look;
+    MixerRig rig;
+    const auto picture = [&] {
+        rig.deliverChanges();
+        return renderComponent(rig.board());
+    };
+    const auto normal = picture();
+    const auto check = [&](const juce::Image& image, juce::Component& control, bool dim) {
+        CAPTURE(control.getTitle());
+        const auto area = rig.board().getLocalArea(&control, control.getLocalBounds()).reduced(3);
+        const auto brightness = [&](const juce::Image& frame) {
+            double total = 0;
+            for (int y = area.getY(); y < area.getBottom(); ++y)
+                for (int x = area.getX(); x < area.getRight(); ++x)
+                    total += frame.getPixelAt(x, y).getBrightness();
+            return total;
+        };
+        const auto ratio = brightness(image) / brightness(normal);
+        if (dim)
+            CHECK(ratio < 0.75);
+        else
+            CHECK(ratio > 0.95);
+    };
+
+    rig.button(2, "mute").onClick();
+    const auto single = picture();
+    check(single, rig.send(2, 1), true);
+    check(single, rig.fader("Track 2"), true);
+    check(single, rig.fader("Tracks 1-4"), false);
+
+    auto& groupMute = rig.button("Tracks 1-4", "mute");
+    groupMute.onClick();
+    const auto group = picture();
+    for (int number = 1; number <= 4; ++number) {
+        check(group, rig.send(number, 8), true);
+        check(group, rig.fader("Track " + juce::String(number)), true);
+    }
+    check(group, rig.fader("Tracks 1-4"), true);
+    check(group, rig.fader("Track 5"), false);
+
+    auto& groupSolo = rig.button("Tracks 5-8", "solo");
+    groupSolo.onClick();
+    rig.button(10, "solo").onClick();
+    const auto solos = picture();
+    check(solos, rig.fader("Track 5"), false);
+    check(solos, rig.fader("Track 9"), true);
+    check(solos, rig.fader("Track 10"), false);
+    check(solos, rig.fader("Tracks 9-12"), false);
+    check(solos, rig.fader("Tracks 13-16"), true);
+    check(solos, rig.fader("Master"), false);
+
+    groupSolo.onClick();
+    rig.button(10, "solo").onClick();
+    const auto restored = picture();
+    check(restored, rig.fader("Tracks 13-16"), false);
+    check(restored, rig.fader("Tracks 1-4"), true);
+    groupMute.onClick();
+    const auto ungrouped = picture();
+    check(ungrouped, rig.fader("Track 1"), false);
+    check(ungrouped, rig.fader("Track 2"), true);
+}
+
 TEST_CASE("angled frosted-glass M and S buttons show cyan-on-black off and indigo-with-black on, also in Daylight")
 {
     AppLook look;
@@ -423,6 +487,7 @@ TEST_CASE("pictures of the raised hand-painted mixer for visual inspection")
     song.trackGroups[0].volume = Volume{100};
     song.trackGroups[1].volume = Volume{80};
     song.trackGroups[2].volume = Volume{100};
+    song.trackGroups[2].mute = true;
     song.trackGroups[3].volume = Volume{70};
     song.effects[0] = Tremolo{.isOn = false};
     song.effects[1] = Compressor{};
