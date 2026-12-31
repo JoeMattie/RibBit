@@ -8,6 +8,7 @@
 #include "../HeardTones.h"
 #include "../../grid/RaisedKey.h"
 #include "core/model/Effects.h"
+#include "synth/mix/StutterEffect.h"
 #include "synth/mix/WatchedPlaces.h"
 
 namespace iconsequence::mixer {
@@ -23,6 +24,12 @@ struct EchoLights {
     std::vector<float> left, right;
 
     bool operator==(const EchoLights&) const = default;
+};
+
+struct FightFrame {
+    int punch = 0, jump = 0, glow = 0;
+
+    bool operator==(const FightFrame&) const = default;
 };
 
 using SurfWave = std::array<int, 33>; // Signed heights of the wave on 16-Bit Master. All zero at rest.
@@ -60,6 +67,8 @@ struct SoundNow {
     std::optional<EchoLights> echoes = {}; // Of a delay. Empty at rest, when all of them shine.
     BumperGlow bumpers = {};               // Of a distortion pedal in Shoot mode: red, blue, yellow.
     std::optional<int> tremoloStep = {};   // Active step (0..15) of a tremolo in Steps mode. Empty at rest.
+    FightFrame fight = {};
+    std::optional<StutterPicture> stutter = {};
     struct ChorusRide {
         double phase = 0;
         float lift = 0;

@@ -360,6 +360,21 @@ TEST_CASE("the screen gets how far a gate is open, which changes no sound, and n
     CHECK(gates.take() == OpeningOfPlaces{});
 }
 
+TEST_CASE("watching Ring mod reports its input until bypass and leaves the sound alone")
+{
+    WatchedPlaces loudness;
+    loudness.watch(true);
+    Chain unseen({RingMod{}}), seen(unseen.effects);
+    seen.onScreen.loudnessIn = &loudness;
+    const Sound loud = steady(longestBlock, zeroDecibels / 2);
+    CHECK((seen.play(loud) == unseen.play(loud)));
+    CHECK(loudness.take()[effectPlaceCount] == doctest::Approx(0.5));
+
+    std::get<RingMod>(seen.effects[0]).isOn = false;
+    seen.play(loud);
+    CHECK(loudness.take() == LoudnessIntoPlaces{});
+}
+
 TEST_CASE_TEMPLATE("watching the input peak of Chorus or Crusher leaves the sound alone", Pedal, Chorus, Crusher)
 {
     WatchedPlaces loudness;

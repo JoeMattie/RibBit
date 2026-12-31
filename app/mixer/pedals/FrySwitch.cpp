@@ -4,6 +4,45 @@
 
 namespace iconsequence::mixer {
 
+namespace {
+const juce::Rectangle<int> sliceDisplay{25, 20, 112, 42};
+
+void drawSlice(juce::Graphics& g, const Effect& effect, const SoundNow& sound)
+{
+    if (!sound.stutter || !std::get<Stutter>(effect).isOn)
+        return;
+    const auto& slice = *sound.stutter;
+    g.setColour(juce::Colour{0xff251006});
+    g.fillRoundedRectangle(sliceDisplay.toFloat(), 2.0f);
+    const float scale = 18.0f / std::ranges::max(slice.peaks);
+    for (int i = 0; i < StutterPicture::columns; ++i) {
+        const int offset = slice.reverse ? StutterPicture::columns - 1 - i : i;
+        if (slice.chop && offset >= StutterPicture::columns * StutterPicture::chopAt)
+            continue;
+        const int x = sliceDisplay.getX() + 2 * i;
+        const int height = juce::roundToInt(slice.peaks[static_cast<std::size_t>(i)] * scale);
+        g.setColour(juce::Colour{0xffad500b});
+        g.fillRect(x, 41 - height, 2, 2 * height + 1);
+        g.setColour(juce::Colour{0xffffb552});
+        g.fillRect(x, 41 - height, 2, 1);
+    }
+    // Continue the fine grid printed on the glass at rest.
+    g.setColour(juce::Colour{0x6b200b02});
+    for (int x = sliceDisplay.getX(); x < sliceDisplay.getRight(); ++x)
+        g.fillRect(static_cast<float>(x), 20.0f, 0.35f, 42.0f);
+    for (int y = sliceDisplay.getY(); y < sliceDisplay.getBottom(); ++y)
+        g.fillRect(25.0f, static_cast<float>(y), 112.0f, 0.35f);
+
+    if (slice.head) {
+        const int x = sliceDisplay.getX() + 2 + juce::roundToInt(107 * *slice.head);
+        g.setColour(juce::Colour{0x66ffaf36});
+        g.fillRect(x - 2, 22, 5, 38);
+        g.setColour(juce::Colour{0xfffff5bc});
+        g.fillRect(x, 22, 1, 38);
+    }
+}
+} // namespace
+
 std::shared_ptr<const PedalDesign> frySwitch()
 {
     static std::weak_ptr<const PedalDesign> inUse;
@@ -46,7 +85,8 @@ std::shared_ptr<const PedalDesign> frySwitch()
              .on = PedalPicture{{stutterchopon_png, stutterchopon_pngSize}, keyPoint},
              .off = PedalPicture{{stutterchopoff_png, stutterchopoff_pngSize}, keyPoint}},
         },
-        .paintScreen = [](juce::Graphics&, const Effect&, const SoundNow&) {},
+        .screen = sliceDisplay,
+        .paintScreen = drawSlice,
         .paintName = [name](juce::Graphics& g) { name.draw(g, {373.5f, 108.6f}); },
     };
     for (int x = 199; x <= 499; x += 60) {

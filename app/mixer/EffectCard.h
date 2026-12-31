@@ -4,6 +4,7 @@
 #include "EffectDrag.h"
 #include "ListOfKinds.h"
 #include "pedals/EditButton.h"
+#include "pedals/FinalBell.h"
 #include "pedals/FootSwitch.h"
 #include "pedals/PointsOnBoard.h"
 
@@ -35,6 +36,9 @@ public:
     void glow(float strength); // The rings of a pumper, which go with the beat of the song, from 0 to 1.
     void flash(float strength); // Its drum, which goes with the notes of its Sidechain, from 0 to 1.
     bool hasStutter() const { return std::holds_alternative<Stutter>(shown); }
+    bool repeats() const { return hasStutter() && isSwitchedOn(shown); }
+    void showSlice(std::optional<StutterPicture>, LiveEngine::Clock::time_point now, double delaySeconds);
+    void clearSlice();
     bool hasOcean() const { return std::holds_alternative<Reverb>(shown); }
     bool hasNeedle() const { return pedal != nullptr && !pedal->gauge.isEmpty(); }
     void showNeedle(float decibels); // How loud a reverb or an amp is at this moment, on its gauge.
@@ -49,6 +53,8 @@ public:
     void showTremoloStep(std::optional<int> step); // Active step (0..15) in Steps mode. Empty at rest.
     bool hasDoors() const { return std::holds_alternative<Gate>(shown); }
     void showOpening(float share); // How far a gate is open at this moment, from 0 for shut to 1.
+    bool hasFight() const { return std::holds_alternative<RingMod>(shown) && isSwitchedOn(shown); }
+    void showFight(std::optional<float> level, Fight::Clock::time_point now);
     const Chorus* chorus() const { return std::get_if<Chorus>(&shown); }
     void rideWaves(std::optional<float> level, double step, LiveEngine::Clock::time_point now);
     const Crusher* crusher() const { return std::get_if<Crusher>(&shown); }
@@ -157,7 +163,10 @@ private:
     const juce::String shortName; // Of the place, for the pedal.
     juce::String whatGoesThrough; // In words, where that is not what people expect.
     Effect shown;
+    std::optional<UntilHeard<std::optional<StutterPicture>>> slices;
+    LiveEngine::Clock::time_point litUntil{};
     SoundNow sound;
+    Fight fight;
     int heldFrames = 0;
     LiveEngine::Clock::time_point lastRide{}, lastChorusSound{};
     juce::OwnedArray<EffectControls> controls; // As in effectKinds().

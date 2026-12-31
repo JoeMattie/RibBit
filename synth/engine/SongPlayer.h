@@ -202,6 +202,8 @@ public:
     /// And for what the tracks send to the delay or the reverb that is on screen.
     void showSendsTo(WatchedSends& watched) { watchedSends = &watched; }
 
+    void showStuttersTo(WatchedStutters& watched) { watchedStutters = &watched; }
+
     /// And for the round of each pumper.
     void showRoundsTo(WatchedRounds& watched) { watchedRounds = &watched; }
     /// And for how far each band of each EQ is reacting to its Threshold.
@@ -326,6 +328,7 @@ private:
     WatchedPlaces* watchedFlangerSweeps = nullptr;
     WatchedDelays* watchedDelays = nullptr;
     WatchedSends* watchedSends = nullptr;
+    WatchedStutters* watchedStutters = nullptr;
     WatchedRounds* watchedRounds = nullptr;
     WatchedEqs* watchedEqs = nullptr;
     WatchedLufs* watchedLufs = nullptr;
