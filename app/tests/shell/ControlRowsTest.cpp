@@ -96,13 +96,14 @@ TEST_CASE("the persistent footer keeps edits, selection, playback and stacked nu
         CHECK(isSameColumn(number("Tempo"), number("Shuffle %")));
         CHECK(number("Shuffle %").getBottom() <= button("Stop note").getY());
         CHECK(number("Tempo").getRight() <= static_cast<float>(size.x) * 0.9f);
-        for (const auto* name : {"Previous instrument", "Write notes", "Computer keys"}) {
+        for (const auto* name : {"Previous instrument", "Write notes", "Computer keys", "Octave down", "Octave up"}) {
             CHECK(button(name).getY() >= row.getBottom());
             CHECK(button(name).getBottom() <= button("Pattern break").getY());
             CHECK(button(name).getRight() <= static_cast<float>(size.x) * 0.9f);
         }
-        CHECK(button("Octave down").getY() >= button("Write notes").getBottom());
-        CHECK(button("Octave down").getY() < button("Auto Step").getY());
+        CHECK(isInOrder({button("Previous instrument"), button("Write notes"), button("Computer keys"),
+                         button("Octave down"), button("Octave up")}));
+        CHECK(rig.placeOfSlider("Velocity").getWidth() > button("Glide").getWidth());
     }
 }
 

@@ -39,12 +39,10 @@ SynthArea::~SynthArea()
     context.songChanges.removeChangeListener(this);
 }
 
-void SynthArea::addEntryButtons(ToolButton& write, ToolButton& computerKeys)
+void SynthArea::addEntryButtons(juce::Component& buttons)
 {
-    writeButton = &write;
-    computerButton = &computerKeys;
-    addAndMakeVisible(write);
-    addAndMakeVisible(computerKeys);
+    entryStrip = &buttons;
+    addAndMakeVisible(buttons);
 }
 
 void SynthArea::paint(juce::Graphics& g)
@@ -57,12 +55,10 @@ void SynthArea::resized()
     auto area = getLocalBounds().withSizeKeepingCentre(getWidth() - 2 * look::size::gap, look::size::touchTarget);
     picker.setBounds(area.removeFromLeft(InstrumentPicker::width));
     area.removeFromLeft(2 * look::size::gap);
-    if (writeButton) {
+    if (entryStrip) {
         edit.setBounds(area.removeFromRight(layout::viewWidth).reduced(3, 0));
         area.removeFromRight(look::size::gap);
-        computerButton->setBounds(area.removeFromRight(140));
-        area.removeFromRight(look::size::gap);
-        writeButton->setBounds(area.removeFromRight(100));
+        entryStrip->setBounds(area.removeFromRight(entryStrip->getWidth()));
         area.removeFromRight(look::size::gap);
     } else {
         edit.setBounds(area.removeFromRight(editWidth));
