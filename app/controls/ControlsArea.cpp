@@ -180,7 +180,6 @@ void ControlsArea::refresh()
 
     const auto neededFirst = neededToReachNotes(workspace);
     velocity.setNeededFirst(neededFirst);
-    automation.setNeededFirst(workspace.isGridCovered() ? juce::String{} : neededFirst);
     for (auto* button : {&glide, &cut, &copy, &paste, &selectTrack, &selectAll})
         button->setNeededFirst(neededFirst);
 
@@ -255,16 +254,12 @@ void ControlsArea::placeFooter(FooterButtons buttons, juce::Rectangle<int> views
     tempo.setBounds(numbers.removeFromTop(24));
     shuffle.setBounds(numbers);
 
-    auto switches = row.withX(views.getX()).withWidth(views.getWidth()).reduced(2, 0);
-    automation.setBounds(switches.removeFromLeft(54));
-    mixer.setBounds(switches.withTrimmedLeft(3));
-
     // With stacked controls, JUCE's top-to-bottom order jumps to Tempo before Select.
     int order = 1;
     for (auto* part : std::initializer_list<juce::Component*>{
              &selectTrack, &buttons.select, &buttons.rotateLeft, &buttons.rotateRight, &dragAction, &glide,
              &velocity, &arm, &buttons.metronome, &buttons.halfSpeed, &buttons.reverse, &options,
-             &slower, &faster, &tempo, &shuffle, &automation, &mixer})
+             &slower, &faster, &tempo, &shuffle})
         part->setExplicitFocusOrder(order++);
 }
 

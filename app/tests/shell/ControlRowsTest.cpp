@@ -509,6 +509,13 @@ TEST_CASE("the view buttons toggle back to notes and the last playing surface")
     rig.clickButton("Mixer");
     CHECK_FALSE(lit("Automation"));
     CHECK(lit("Mixer"));
+    rig.clickButton("FX Shelf");
+    CHECK_FALSE(lit("FX Shelf"));
+    CHECK(lit("PADS"));
+    CHECK(rig.workspace.isGridCovered());
+    rig.clickButton("FX Shelf");
+    CHECK(lit("FX Shelf"));
+    CHECK(rig.workspace.isGridCovered());
     rig.clickButton("Automation");
     CHECK_FALSE(lit("Mixer"));
     CHECK(lit("Automation"));

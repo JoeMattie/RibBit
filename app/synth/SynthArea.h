@@ -21,7 +21,7 @@ public:
     };
     PlaybackButtons playbackButtons() { return {metronome, halfSpeed, reverse}; }
 
-    ToolButton& editButton() { return edit; }
+    ViewButton& editButton() { return edit; }
     void addEntryButtons(juce::Component& buttons);
     void paint(juce::Graphics&) override;
     void resized() override;
@@ -45,7 +45,7 @@ private:
                          "its tempo, and exported files are at full speed"};
     ReverseButton reverse;
     SafePointer<SynthPage> editor;
-    ToolButton edit{"", "Edit", "Instrument Edit", "Opens every control of this instrument"};
+    ViewButton edit{"", "Edit", "Instrument Edit", "Opens every control of this instrument"};
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(SynthArea)
 };

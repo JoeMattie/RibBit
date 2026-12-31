@@ -8,7 +8,7 @@ namespace iconsequence {
 struct AppContext;
 
 /// The way to the mixer and back. It is lit for as long as the mixer is open, whatever closes it.
-class MixerButton final : public ToolButton, private juce::ComponentListener {
+class MixerButton final : public ViewButton, private juce::ComponentListener {
 public:
     explicit MixerButton(AppContext&);
     ~MixerButton() override;

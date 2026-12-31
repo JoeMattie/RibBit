@@ -582,7 +582,7 @@ TEST_CASE("Tab and a screen reader go through the bank, persistent controls and 
     const juce::StringArray controls{"Select track", "Select between two slots", "Rotate left", "Rotate right",
                                      "Dragging moves notes and patterns", "Glide", "Velocity number", "Metronome",
                                      "Half speed", "Reverse", "Options", "Slower", "Faster", "Tempo number",
-                                     "Shuffle % number", "Automation", "Mixer"};
+                                     "Shuffle % number", "Automation", "Mixer", "Instrument Edit", "FX Shelf"};
     const juce::StringArray edits{"Cut", "Clone notes", "Clone notes to the right", "Clear", "Copy", "Paste",
                                   "Select all"};
     juce::StringArray order{shelf};
@@ -600,7 +600,8 @@ TEST_CASE("Tab and a screen reader go through the bank, persistent controls and 
     juce::StringArray heard, expected;
     auto* editBar = test::find<juce::Button>(rig.page, "Clear").getParentComponent();
     for (juce::Component* area :
-         std::initializer_list<juce::Component*>{partOf<LeftShelf>(rig.page), partOf<ControlsArea>(rig.page), editBar})
+         std::initializer_list<juce::Component*>{partOf<LeftShelf>(rig.page), partOf<ControlsArea>(rig.page),
+                                                test::find(rig.page, "Mixer").getParentComponent(), editBar})
         for (const auto* part : area->createFocusTraverser()->getAllComponents(area))
             if (part->isAccessible() && part->getTitle().isNotEmpty())
                 heard.add(part->getTitle());

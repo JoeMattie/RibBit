@@ -61,6 +61,7 @@ public:
     juce::String getTooltip() override;
 
 protected:
+    void paintButton(juce::Graphics&, bool isHovered, bool isPressed) override;
     /// The button without a picture or words, but with what says "on".
     void paintBody(juce::Graphics&, bool isHovered, bool isPressed);
     void mouseUp(const juce::MouseEvent&) override;
@@ -71,7 +72,6 @@ private:
     bool isLit() const { return getToggleState() && !colourWhenOn; }
     std::optional<look::ColourName> pictureColour() const;
     look::ColourName ink() const; ///< For the label, and for a picture without a colour of its own.
-    void paintButton(juce::Graphics&, bool isHovered, bool isPressed) override;
     void internalClickCallback(const juce::ModifierKeys&) override;
 
     EndedPresses endedPresses;
@@ -82,6 +82,17 @@ private:
     juce::BorderSize<int> margins;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(ToolButton)
+};
+
+class ViewButton : public ToolButton {
+public:
+    enum class Picture { curve, faders, guitar, frog };
+    using ToolButton::ToolButton;
+    void showPicture(Picture picture) { view = picture; }
+
+protected:
+    void paintButton(juce::Graphics&, bool isHovered, bool isPressed) override;
+    std::optional<Picture> view;
 };
 
 /// For a button that edits or selects: an action that does nothing while a finger holds the grid. A second finger would
