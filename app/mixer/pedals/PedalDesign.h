@@ -49,6 +49,10 @@ struct SoundNow {
     std::optional<EchoLights> echoes = {}; // Of a delay. Empty at rest, when all of them shine.
     BumperGlow bumpers = {};               // Of a distortion pedal in Shoot mode: red, blue, yellow.
     std::optional<int> tremoloStep = {};   // Active step (0..15) of a tremolo in Steps mode. Empty at rest.
+    struct ChorusRide {
+        double phase = 0;
+        float lift = 0;
+    } chorus = {};
     grid::Pixels pixels = {};          // How the pedal lies on those of the monitor.
 };
 
