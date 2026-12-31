@@ -105,12 +105,11 @@ private:
     void modeChanged() override
     {
         follow.setOn(workspace.isRecordOn());
-        follow.setEnabled(workspace.side() == PatternSide::notes);
     }
 
     Workspace& workspace;
     ToolButton follow{Icon::record, "Follow", "Follow",
-                      "While the song plays and Write is on, keys write their notes on the steps where you hear them"};
+                      "During playback, Write records keys and Arm records control changes at the playhead"};
     ListeningVolumeControl volume;
     juce::Label readout;
 };

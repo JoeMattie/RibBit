@@ -42,11 +42,11 @@ public:
     std::function<std::optional<ControlValue>()> ownValue = [] { return std::nullopt; };
     std::function<void(const ControlValue&)> onBringBack;
     // Escape has taken back a drag that has put this into an automation note.
-    std::function<void()> onTakeOutOfNote = [] {};
+    std::function<void()> onCancelRecording = [] {};
 
     // Marks it as one that the automation note on the controls changes. When what a hand does here goes into another
     // note than before, or into none, this ends a drag that was meant for that one, and returns true.
-    bool showInNote(bool isInNote, const std::optional<AutomationNoteAt>& goesInto);
+    bool showInNote(bool isInNote, const std::optional<AutomationInput>& goesInto);
     bool isInNote() const { return isChangedByNote; }
 
     // The tooltip while no note changes this.
@@ -83,8 +83,9 @@ private:
     float behind = 1;                          // How much of that is not made up for yet.
     juce::String explanation;
 
-    bool isChangedByNote = false, wasInNoteBeforeDrag = false;
-    std::optional<AutomationNoteAt> noteToChange; // What a hand does here goes into it.
+    bool isChangedByNote = false;
+    juce::Point<float> lastDrag;
+    std::optional<AutomationInput> noteToChange; // What a hand does here goes into it.
     HeardControls::Token hand;
     std::optional<ControlValue> ownBeforeDrag; // From the first movement on.
 

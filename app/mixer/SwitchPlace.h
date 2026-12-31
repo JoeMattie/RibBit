@@ -8,7 +8,7 @@ namespace iconsequence::mixer {
 struct SwitchPlace {
     std::optional<Identity> song{};
     std::optional<ControlName> control{};
-    std::optional<AutomationNoteAt> note{};
+    std::optional<AutomationInput> note{};
     bool isOn = false;
 
     bool operator==(const SwitchPlace&) const = default;

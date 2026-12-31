@@ -688,6 +688,12 @@ void MixerPanel::movePoint(mixer::PointsOfEffect& points, int place, const mixer
         const auto value = storedIn(moved, control);
         const auto held = std::ranges::find(heldAtPoint, name, &Held::name);
         const bool isHeld = held != heldAtPoint.end(); // Not by the wheel.
+        const auto* armed = isHeld && held->goesInto ? std::get_if<ArmedInput>(&*held->goesInto) : nullptr;
+        if (armed && armed->follows) {
+            if (value && std::exchange(held->last, value) != value)
+                context.workspace.moveControl(name, *value, this);
+            continue;
+        }
         if (isHeld && value == held->atStart) {
             if (held->hasMoved)
                 putBack(*held);
@@ -719,9 +725,12 @@ void MixerPanel::putBack(Held& held)
 
 void MixerPanel::takePointBack()
 {
-    for (auto& held : heldAtPoint)
-        if (held.hasMoved)
-            putBack(held);
+    if (context.workspace.isArmed())
+        context.workspace.takeBackSlider(this);
+    else
+        for (auto& held : heldAtPoint)
+            if (held.hasMoved)
+                putBack(held);
     heldAtPoint.clear(); // So that the point shows what the song has.
     showOnShelf(mixer::EffectShelf::ChangedBy::hand);
     showEffects();
@@ -748,7 +757,7 @@ void MixerPanel::connect(mixer::VolumeControl& control, const ControlName& name)
         if (!context.workspace.moveControl(name, mixer::toStore(volume)))
             showSong();
     };
-    control.onTakeOutOfNote = [this, name] { context.workspace.takeOutOfNote(name, this); };
+    control.onCancelRecording = [this] { context.workspace.takeBackSlider(this); };
     control.onRightClick = [this, name] { return context.workspace.takeOutOfNote(name); };
     control.onGrab = [this] { grab(); };
     control.beforeMove = [this] { showSong(); }; // The news of a change from elsewhere may still be on its way.
@@ -778,7 +787,7 @@ void MixerPanel::connect(mixer::SliderBox& box, const ControlName& name,
         move(box, name, own);
         showSong();
     };
-    box.onTakeOutOfNote = [this, name] { context.workspace.takeOutOfNote(name, this); };
+    box.onCancelRecording = [this] { context.workspace.takeBackSlider(this); };
     box.rightClick.action = [this, name] { return context.workspace.takeOutOfNote(name); };
 }
 
@@ -810,10 +819,7 @@ void MixerPanel::connectMixBox()
                 showEffects();
         }
     };
-    box.onTakeOutOfNote = [this, controlNow] {
-        if (const auto name = controlNow())
-            context.workspace.takeOutOfNote(*name, this);
-    };
+    box.onCancelRecording = [this] { context.workspace.takeBackSlider(this); };
     box.onRightClick = [this, controlNow] {
         const auto name = controlNow();
         return name && context.workspace.takeOutOfNote(*name);

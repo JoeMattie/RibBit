@@ -14,16 +14,16 @@ MixerSlider::MixerSlider(SliderStyle style, int amountPerNotch)
     onTakeBack = [this, bringBack = onTakeBack](double valueBefore) {
         if (!isEnabled()) // A press on it begins no drag, so what is known here can be from an earlier one.
             return;
+        if (noteToChange && std::holds_alternative<ArmedInput>(*noteToChange))
+            return onCancelRecording();
         if (ownBeforeDrag)
             onBringBack(*ownBeforeDrag);
         else
             bringBack(valueBefore);
-        if (!wasInNoteBeforeDrag)
-            onTakeOutOfNote();
     };
 }
 
-bool MixerSlider::showInNote(bool isNowInNote, const std::optional<AutomationNoteAt>& goesInto)
+bool MixerSlider::showInNote(bool isNowInNote, const std::optional<AutomationInput>& goesInto)
 {
     const bool goesElsewhere = std::exchange(noteToChange, goesInto) != goesInto;
     if (goesElsewhere)
@@ -48,7 +48,6 @@ void MixerSlider::describe()
 
 void MixerSlider::startedDragging()
 {
-    wasInNoteBeforeDrag = isChangedByNote;
     hand = keepStill();
     ownBeforeDrag.reset();
 }
@@ -62,6 +61,9 @@ void MixerSlider::valueChanged()
 
 void MixerSlider::showAmount(int amountToShow)
 {
+    const auto* armed = noteToChange ? std::get_if<ArmedInput>(&*noteToChange) : nullptr;
+    if (armed && armed->follows && hand && !hasDragEnded())
+        return;
     if (amountToShow != amount())
         endDrag();
     setValue(amountToShow, juce::dontSendNotification);
@@ -71,6 +73,7 @@ void MixerSlider::mouseDown(const juce::MouseEvent& event)
 {
     if (isPressFromOther(event))
         return;
+    lastDrag = event.position;
     slipped.reset();
     behind = 1;
     if (rightClick.uses(event))
@@ -94,6 +97,8 @@ std::optional<juce::Point<float>> MixerSlider::wayOf(juce::Point<float> moved, A
 
 void MixerSlider::mouseDrag(const juce::MouseEvent& event)
 {
+    if (isFromOther(event) || std::exchange(lastDrag, event.position) == event.position)
+        return; // A release where the last move ended is not another movement.
     beforeMove();
     const int before = amount();
     EscapableSlider::mouseDrag(event);

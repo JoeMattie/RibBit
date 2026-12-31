@@ -9,6 +9,7 @@
 #include <deque>
 #include <memory>
 #include <optional>
+#include <variant>
 #include <vector>
 
 namespace iconsequence {
@@ -20,6 +21,15 @@ struct AutomationNoteAt {
 
     friend bool operator==(const AutomationNoteAt&, const AutomationNoteAt&) = default;
 };
+
+/// A gesture edits a particular note, or writes from an armed cursor even as playback advances.
+struct ArmedInput {
+    SlotPosition cursor;
+    bool follows;
+    int history;
+    bool operator==(const ArmedInput&) const = default;
+};
+using AutomationInput = std::variant<AutomationNoteAt, ArmedInput>;
 
 /// What the Workspace knows about a song and does not write into it. Each song that is open has its own.
 struct StateOfSong {

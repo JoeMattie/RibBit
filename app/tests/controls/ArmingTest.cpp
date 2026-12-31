@@ -8,6 +8,7 @@
 #include "core/edit/TrackLockCommands.h"
 #include "files/SynthRules.h"
 #include "songfile/format/SongText.h"
+#include "synth/engine/SongAutomation.h"
 
 using namespace iconsequence;
 using namespace iconsequence::test;
@@ -36,7 +37,7 @@ struct ArmedRig : Rig {
 
 } // namespace
 
-TEST_CASE("only one automation note that stands at the cursor can be armed")
+TEST_CASE("only one slot on the automation side can be armed")
 {
     Rig rig;
     Workspace& workspace = rig.app.workspace;
@@ -50,7 +51,7 @@ TEST_CASE("only one automation note that stands at the cursor can be armed")
     rig.put(0, 0, noteWith(60));
     CHECK_FALSE(canArm()); // The notes are in view.
     workspace.showSide(PatternSide::automation);
-    CHECK_FALSE(canArm()); // Nothing is there.
+    CHECK(canArm()); // Nothing is written until a control moves.
     workspace.putAutomationNote({0, 0});
     CHECK(canArm());
     workspace.select(SlotRect::spanning({0, 0}, {0, 1}));
@@ -255,7 +256,7 @@ TEST_CASE("the Automation button turns the pattern over, and Arm stands where th
     CHECK(arm.getButtonText() == "Arm this note");
     CHECK(arm.isEnabled());
     rig.workspace.tapSlot({0, 0});
-    CHECK_FALSE(arm.isEnabled()); // No note is there.
+    CHECK(arm.isEnabled());
 
     click(rig.controls, "Automation");
     CHECK(rig.workspace.side() == PatternSide::notes);
@@ -439,4 +440,84 @@ TEST_CASE("tempo and shuffle stay while a note is armed, and a message says why"
     find<juce::Label>(rig.controls, "Shuffle % number").setText("50", juce::sendNotificationSync);
     CHECK(find<juce::Label>(rig.controls, "Shuffle % number").getText() == "0");
     CHECK(rig.app.editor.song() == before);
+}
+
+TEST_CASE("Arm records only hand changes on the selected track and replays them after reopening")
+{
+    ArmedRig rig;
+    auto& w = rig.workspace;
+    const auto volume = *ControlName::from("track.3.volume");
+    rig.editOrder([](auto& order) { order.push_back(Column::with(*order.front().at(2), 2)); });
+    const Song before = rig.app.editor.song();
+    w.selectWriteTrack(10);
+    bool follow = false;
+    SUBCASE("Follow records successive steps") { follow = true; }
+    SUBCASE("without Follow the last value stays at the cursor") {}
+    w.setRecordOn(follow);
+    w.togglePlay();
+    rig.run(1000);
+    REQUIRE(w.playhead().step == 0);
+    CHECK(rig.app.editor.song() == before);
+    juce::Component slider;
+    REQUIRE(w.moveControl(volume, 18.0, &slider));
+    rig.runSteps(1);
+    REQUIRE(w.playhead().step == 1);
+    REQUIRE(w.moveControl(volume, 30.0, &slider));
+    REQUIRE(w.moveControl(volume, 42.0, &slider));
+    w.letGoOfSlider(&slider);
+    w.togglePlay();
+    const auto notes = w.shownAutomation();
+    CHECK(notes.size() == (follow ? 4 : 3));
+    const auto linked = automationOf(rig.app.editor.song(), rig.app.editor.song().order.back());
+    CHECK(linked.at({10, follow ? 1 : 4}) == notes.at({10, follow ? 1 : 4}));
+    if (follow)
+        CHECK(notes.at({10, 0}).changes == ControlChanges{{"track.3.volume", 18.0}});
+    CHECK(notes.at({10, follow ? 1 : 4}).changes == ControlChanges{{"track.3.volume", 42.0}});
+    CHECK(rig.app.editor.song().tracks == before.tracks);
+    const auto rules = soundRulesOf(controlTable());
+    const auto text = songToText(rig.app.editor.song(), rules);
+    REQUIRE(text.ok());
+    w.undo();
+    CHECK(rig.app.editor.song() == before);
+
+    const auto opened = songFromText(text.value(), rules);
+    REQUIRE(opened.ok());
+    REQUIRE(w.openSong(opened.value().song).ok());
+    w.togglePlay();
+    rig.run(1000);
+    const auto heard = [&] { return rig.app.engine.heardValues().at(automated::numberOf(volume).value()); };
+    if (follow)
+        CHECK(heard() == 18.0f);
+    rig.runSteps(follow ? 1 : 4);
+    CHECK(heard() == 42.0f);
+}
+
+TEST_CASE("Follow writes in the playing column even when the armed cursor stays in another")
+{
+    Rig rig;
+    rig.openTwoColumns();
+    auto& w = rig.app.workspace;
+    w.showSide(PatternSide::automation);
+    w.putAutomationNote({10, 4});
+    w.setArmed(true);
+    w.setRecordOn(true);
+    const auto before = rig.app.editor.song();
+    w.togglePlay();
+    rig.playStepByStep(stepCount + 2);
+    REQUIRE(w.playhead().place == 1);
+    REQUIRE(w.shownPlace() == 0);
+    CHECK(rig.app.editor.song() == before);
+    const SlotPosition target{10, w.playhead().step};
+    const auto volume = *ControlName::from("track.3.volume");
+    CHECK_FALSE(w.moveControl(volume, -1.0));
+    CHECK(rig.app.editor.song() == before);
+    REQUIRE(w.moveControl(volume, 24.0));
+    REQUIRE(w.moveControl(*ControlName::from("track.2.mute"), std::string{"on"}));
+    REQUIRE(w.moveControl(volume, 37.0));
+    const auto& song = rig.app.editor.song();
+    CHECK(w.shownAutomation() == automationOf(before, before.order.front()));
+    const auto notes = automationOf(song, song.order.back());
+    REQUIRE(notes.contains(target));
+    CHECK(notes.at(target).changes == ControlChanges{{"track.2.mute", std::string{"on"}}, {"track.3.volume", 37.0}});
+    CHECK(song.tracks == before.tracks);
 }
