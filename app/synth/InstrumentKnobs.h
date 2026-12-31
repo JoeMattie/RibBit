@@ -35,7 +35,7 @@ private:
         const ControlInfo* slider = nullptr;
         std::optional<Knob> candidate = std::nullopt;
         int last = -1;
-        int changes = 0;
+        int beforeLast = -1;
     };
     struct Tie {
         Knob knob;
@@ -46,6 +46,13 @@ private:
         const ControlInfo* target = nullptr;
         std::optional<double> movingFrom = std::nullopt;
         std::unique_ptr<ControlTurn> turn = nullptr;
+
+        void release()
+        {
+            movingFrom.reset();
+            turn.reset();
+            previous = -1;
+        }
     };
 
     void midiCame(int, const juce::MidiMessage&, std::chrono::microseconds) override;

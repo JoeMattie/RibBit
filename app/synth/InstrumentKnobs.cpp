@@ -58,11 +58,8 @@ bool InstrumentKnobs::available() const
 void InstrumentKnobs::begin()
 {
     choice = Choice{};
-    for (auto& tie : ties) {
-        tie.movingFrom.reset();
-        tie.turn.reset();
-        tie.previous = -1;
-    }
+    for (auto& tie : ties)
+        tie.release();
     onChange();
 }
 
@@ -91,13 +88,9 @@ bool InstrumentKnobs::canTakeOff() const
 
 void InstrumentKnobs::takeOff()
 {
-    const auto slider = sliderOf(choice->slider->control);
-    std::erase_if(ties, [&](const Tie& tie) {
-        if (tie.slider != slider)
-            return false;
-        context.settings.removeValue(tie.knob.key());
-        return true;
-    });
+    const auto knob = tieFor(*choice->slider)->knob;
+    context.settings.removeValue(knob.key());
+    std::erase_if(ties, [&](const Tie& tie) { return tie.knob == knob; });
     choice = Choice{};
     onChange();
 }
@@ -106,7 +99,7 @@ juce::String InstrumentKnobs::hint() const
 {
     if (!choice || !choice->slider)
         return "Tap a slider, then turn a knob of your keyboard.";
-    return "Turn a knob for " + toText(choice->slider->name) + ".";
+    return "Turn a knob through three positions for " + toText(choice->slider->name) + ".";
 }
 
 juce::String InstrumentKnobs::label(const ControlInfo& info) const
@@ -127,11 +120,8 @@ std::optional<float> InstrumentKnobs::waiting(const ControlInfo& info) const
 void InstrumentKnobs::midiKeyboardGone(int keyboard)
 {
     for (auto& tie : ties)
-        if (tie.keyboard == keyboard) {
-            tie.previous = -1;
-            tie.movingFrom.reset();
-            tie.turn.reset();
-        }
+        if (tie.keyboard == keyboard)
+            tie.release();
     if (choice)
         choice->candidate.reset();
 }
@@ -147,11 +137,15 @@ void InstrumentKnobs::learn(const Knob& knob, int value)
         return;
     if (choice->candidate != knob) {
         choice->candidate = knob;
-        choice->changes = 0;
+        choice->beforeLast = -1;
         choice->last = value;
         return;
     }
-    if (std::exchange(choice->last, value) == value || ++choice->changes < 2)
+    if (choice->last == value)
+        return;
+    const auto before = choice->beforeLast;
+    choice->beforeLast = std::exchange(choice->last, value);
+    if (before < 0 || before == value)
         return;
 
     const auto slider = sliderOf(choice->slider->control);
@@ -193,9 +187,7 @@ void InstrumentKnobs::midiCame(int keyboard, const juce::MidiMessage& message, s
     if (tie == ties.end())
         return;
     if (ignore) {
-        tie->previous = -1;
-        tie->movingFrom.reset();
-        tie->turn.reset();
+        tie->release();
         return;
     }
     move(*tie, keyboard, value, context.workspace.keyClock() - age);
@@ -208,9 +200,7 @@ void InstrumentKnobs::move(Tie& tie, int keyboard, int value, WaitingKeys::Time 
         return sliderOf(info.control) == tie.slider && instrument.isShown(info);
     });
     if (target == instrument.controls().end() || !instrument.canChange(*target)) {
-        tie.previous = -1;
-        tie.movingFrom.reset();
-        tie.turn.reset();
+        tie.release();
         return;
     }
     const auto previous = std::exchange(tie.previous, value);
@@ -221,8 +211,11 @@ void InstrumentKnobs::move(Tie& tie, int keyboard, int value, WaitingKeys::Time 
     if (changed || previous < 0 || pause > std::chrono::milliseconds{turnMilliseconds}) {
         tie.movingFrom.reset();
         tie.turn.reset();
-        if (changed || previous < 0 || std::abs(previous - value) > newPlaceAfterPause)
+        if (changed || previous < 0 || std::abs(previous - value) > newPlaceAfterPause) {
+            if (!atSlider(*target, value, instrument.value(*target)))
+                context.workspace.say(toText(target->name) + " waits for your knob at " + instrument.text(*target) + ".");
             return;
+        }
     }
     const auto current = instrument.value(*target);
     if (tie.movingFrom) {
@@ -251,7 +244,12 @@ void InstrumentKnobs::advance(Tie& tie)
         tie.turn->turnTo(to, turnMilliseconds);
         return;
     }
+    const auto before = instrument.value(info);
     tie.turn->turnTo(from + std::copysign(mostPerTick, to - from), turnMilliseconds);
+    if (instrument.value(info) == before) {
+        tie.release();
+        return;
+    }
     tie.movingFrom = instrument.value(info);
     if (!isTimerRunning())
         startTimer(tickMilliseconds);
@@ -266,9 +264,7 @@ void InstrumentKnobs::timerCallback()
         const auto& info = *tie.target;
         if (blocked() || !tie.turn->isTurning() || !instrument.isShown(info) || !instrument.canChange(info) ||
             instrument.value(info) != *tie.movingFrom) {
-            tie.movingFrom.reset();
-            tie.previous = -1;
-            tie.turn.reset();
+            tie.release();
             continue;
         }
         advance(tie);
