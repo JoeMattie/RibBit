@@ -109,7 +109,7 @@ TEST_CASE("only a tap switches the instrument")
 #endif
     const Action actions[] = {
         {"a selection box over several notes", [](auto& t) { t.selectBox(bassNote, leadNote); }},
-        {"a selection box that begins on an empty slot", [](auto& t) { t.drag({0, 2}, {5, 13}); }},
+        {"a selection box that begins on an empty slot", [](auto& t) { t.selectBox({0, 2}, {5, 13}); }},
         {"moving a note", [](auto& t) { t.drag(bassNote, empty); }},
         {"moving a stop", [](auto& t) { t.drag(bassStop, empty); }},
         {"a drag that comes back",

@@ -8,7 +8,7 @@ using test::TestGrid;
 TEST_CASE("a tap places the cursor and selects only that slot")
 {
     TestGrid t;
-    t.drag({1, 1}, {4, 9});
+    t.selectBox({1, 1}, {4, 9});
     t.tap({6, 30});
     CHECK(t.context.workspace.cursor() == SlotPosition{6, 30});
     CHECK(t.context.workspace.selection() == SlotRect::single({6, 30}));
@@ -33,7 +33,7 @@ TEST_CASE("dragging selects a rectangle in every direction")
 
     TestGrid t;
     for (const auto& [end, expected] : cases) {
-        t.drag(start, end);
+        t.selectBox(start, end);
         CHECK(t.context.workspace.selection() == expected);
         CHECK(t.context.workspace.cursor() == SlotPosition{expected.track, expected.step});
         CHECK(t.grid.shownPicture().selection == expected);
@@ -43,6 +43,7 @@ TEST_CASE("dragging selects a rectangle in every direction")
 TEST_CASE("a selection box can shrink and turn round, and selects nothing before it ends")
 {
     TestGrid t;
+    t.finger.held = juce::ModifierKeys::leftButtonModifier | juce::ModifierKeys::shiftModifier;
     t.finger.press(t.centreOf({4, 16}));
     t.finger.dragTo(t.centreOf(test::lastSlot));
     t.finger.dragTo(t.centreOf({4, 17}));
@@ -55,14 +56,15 @@ TEST_CASE("a selection box can shrink and turn round, and selects nothing before
     CHECK(t.context.workspace.selection() == SlotRect{.track = 3, .step = 15, .tracks = 2, .steps = 2});
 }
 
-TEST_CASE("an empty slot begins a selection box, also inside a selection")
+TEST_CASE("dragging a gap moves the whole selection")
 {
     TestGrid t;
     t.put({2, 2}, Stop{});
     t.selectBox({2, 2}, {5, 9});
     t.drag({3, 3}, {4, 4});
-    CHECK(t.context.workspace.selection() == SlotRect{.track = 3, .step = 3, .tracks = 2, .steps = 2});
-    CHECK(t.slots().at({2, 2}) == Slot{Stop{}});
+    CHECK(t.context.workspace.selection() == SlotRect::spanning({3, 3}, {6, 10}));
+    CHECK(t.slots().at({3, 3}) == Slot{Stop{}});
+    CHECK(t.slots().at({2, 2}) == Slot{Empty{}});
 }
 
 TEST_CASE("with Shift a drag draws a selection box even from a note, whatever else is held")
@@ -81,6 +83,7 @@ TEST_CASE("with Shift a drag draws a selection box even from a note, whatever el
 TEST_CASE("a drag selects up to where it is let go, also when only the release says where")
 {
     TestGrid t;
+    t.finger.held = juce::ModifierKeys::leftButtonModifier | juce::ModifierKeys::shiftModifier;
     t.finger.press(t.centreOf({2, 2}));
     t.finger.dragTo(t.centreOf({2, 3}));
     t.finger.releaseAt(t.centreOf({4, 5}));
@@ -94,6 +97,7 @@ TEST_CASE("a drag selects up to where it is let go, also when only the release s
 TEST_CASE("a drag that leaves the grid selects up to its edge")
 {
     TestGrid t;
+    t.finger.held = juce::ModifierKeys::leftButtonModifier | juce::ModifierKeys::shiftModifier;
     t.dragToPoint({3, 10}, {-400, -400});
     CHECK(t.context.workspace.selection() == SlotRect{.track = 0, .step = 0, .tracks = 4, .steps = 11});
     t.dragToPoint({3, 10}, {9000, 9000});
@@ -145,7 +149,7 @@ TEST_CASE("tapping moves the playhead only when its toggle is on, and dragging n
     t.context.toggles.set(Toggle::tapMovesPlayhead, true);
     t.put({0, 9}, Stop{});
     t.drag({0, 9}, {0, 12}); // A stop that moves, and then a selection box.
-    t.drag({3, 9}, {4, 12});
+    t.selectBox({3, 9}, {4, 12});
     CHECK(t.context.workspace.playhead().step == 0);
     t.tap({0, 9});
     CHECK(t.context.workspace.playhead().step == 9);

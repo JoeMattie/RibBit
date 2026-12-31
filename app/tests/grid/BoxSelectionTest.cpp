@@ -12,7 +12,7 @@ using Mods = juce::ModifierKeys;
 
 namespace {
 const Note note{.pitch = Pitch{60}};
-const Mods plain{Mods::leftButtonModifier}, withShift{Mods::leftButtonModifier | Mods::shiftModifier};
+const Mods withShift{Mods::leftButtonModifier | Mods::shiftModifier};
 
 // A place in a slot. Across and down go from 0 to 1, so the middle is at 0.5.
 struct Spot {
@@ -55,8 +55,7 @@ struct WayToDraw {
 const std::vector<WayToDraw>& waysToDraw()
 {
     constexpr int left = Mods::leftButtonModifier, middle = Mods::middleButtonModifier, shift = Mods::shiftModifier;
-    static const std::vector<WayToDraw> all{{"left, from an empty slot", left, Empty{}},
-                                            {"left with Shift, from an empty slot", left | shift, Empty{}},
+    static const std::vector<WayToDraw> all{{"left with Shift, from an empty slot", left | shift, Empty{}},
                                             {"left with Shift, from a note", left | shift, note},
                                             {"middle, from an empty slot", middle, Empty{}},
                                             {"middle with Shift, from a note", middle | shift, note}};
@@ -162,17 +161,17 @@ TEST_CASE("a box leaves out the slots at its ends unless it covers the middle of
     };
 
     BoxGrid t;
-    for (const auto held : {plain, withShift})
-        for (const auto& [name, from, to, expected] : cases) {
-            CAPTURE(name);
-            t.finger.held = held;
-            CHECK(t.drawBox(from, to) == expected);
-        }
+    t.finger.held = withShift;
+    for (const auto& [name, from, to, expected] : cases) {
+        CAPTURE(name);
+        CHECK(t.drawBox(from, to) == expected);
+    }
 }
 
 TEST_CASE("a box that covers the middle of no row or no step uses the one where the pointer is now")
 {
     BoxGrid t;
+    t.finger.held = withShift;
     for (const auto side : {0.2f, 0.8f}) {
         CAPTURE(side);
         CHECK(t.drawBox({{3, 10}, 0.1f, side}, {{3, 14}, 0.9f, side}) == rect(3, 10, 1, 5));
@@ -317,6 +316,7 @@ TEST_CASE("a wobble inside one slot is a tap, even across its middle and with Sh
 TEST_CASE("slots light up as the box covers their middle, also while the pointer stays inside one slot")
 {
     BoxGrid t;
+    t.finger.held = withShift;
     t.finger.press(t.at({{3, 10}, 0.1f, 0.2f}));
     struct Stage {
         float across;
@@ -336,6 +336,7 @@ TEST_CASE("slots light up as the box covers their middle, also while the pointer
 TEST_CASE("a box that leaves the grid ends at its edge")
 {
     BoxGrid t;
+    t.finger.held = withShift;
     t.finger.press(t.at({{3, 10}, 0.9f, 0.9f}));
     t.finger.dragTo({-400, -400});
     CHECK(t.grid.shownPicture().selection == rect(0, 0, 4, 11));
@@ -354,6 +355,7 @@ TEST_CASE("only a selection box draws a box, and it goes away when the press is 
     CHECK_FALSE(t.grid.shownPicture().isBoxBeingDrawn);
     t.finger.release();
 
+    t.finger.held = withShift;
     t.finger.press(t.centreOf({3, 3}));
     t.finger.dragTo(t.centreOf({4, 4}));
     CHECK(t.grid.shownPicture().isBoxBeingDrawn);
@@ -469,6 +471,7 @@ TEST_CASE("notes boxed from the near half of the empty slots beside them are pas
                 t.put({track, step}, bystander);
         auto expected = t.slots();
 
+        t.finger.held = withShift;
         CHECK(t.drawBox(from, to) == rect(2, 4, 2, 2));
         t.context.workspace.copy();
         t.tap({5, 20});

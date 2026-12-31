@@ -80,6 +80,7 @@ private:
         rightClickOnFilled,
         paintNotes,
         copySlot,
+        swapSlot,
         selectionBox,
         block,
         pitch,
@@ -148,6 +149,7 @@ private:
     void dragTo(juce::Point<float>, const juce::ModifierKeys& held);
     void beginDrag();
     Command paintNotes(const GridPress&) const;
+    Command swapSlots(const GridPress&) const;
     Command copySlot(const GridPress&) const;
     void beginRightDrag(juce::Point<float>, bool hasLeftSlot);
     void turnStopIntoNote(juce::Point<float>);

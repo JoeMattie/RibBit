@@ -674,7 +674,7 @@ TEST_CASE("a slot under a tail is an empty slot for a click, a right click, a dr
     CHECK(t.context.workspace.cursor() == under);
     CHECK(t.slots() == pattern);
 
-    t.drag(under, {track + 1, 10}); // There is nothing to move, so this draws a box.
+    t.selectBox(under, {track + 1, 10});
     CHECK(t.context.workspace.selection() == SlotRect{.track = track, .step = 8, .tracks = 2, .steps = 3});
     CHECK(t.slots() == pattern);
 
