@@ -285,7 +285,7 @@ TEST_CASE("a panel covers a button as a whole or not at all")
             CHECK(isCovered({area.getRight() - 1, area.getBottom() - 1}) == isTopCovered);
         }
         // A panel without a title leaves the first bank row in reach.
-        CHECK(coveredInShelf == (hasTitle ? 15 : 12));
+        CHECK(coveredInShelf == (hasTitle ? 12 : 9));
         CHECK(covered >= coveredInShelf);
     }
 }

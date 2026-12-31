@@ -155,12 +155,26 @@ void NumberControl::enablementChanged()
 
 void NumberControl::paint(juce::Graphics& g)
 {
+    if (getWidth() < 2 * numberWidth) {
+        g.setColour(look::colour::textQuiet.withMultipliedAlpha(isEnabled() ? 1.0f : 0.5f));
+        g.setFont(look::font::label());
+        g.drawFittedText(getName(), {2, 0, number.getX() - 3, number.getHeight()}, juce::Justification::centredLeft, 1);
+        return;
+    }
     paintName(g, getName(), number.getBounds(), isEnabled());
 }
 
 void NumberControl::resized()
 {
     auto area = getLocalBounds();
+    if (getWidth() < 2 * numberWidth) {
+        slider.setExplicitFocusOrder(1);
+        number.setFont(look::font::label().boldened());
+        auto caption = area.removeFromTop(getHeight() < look::size::touchTarget ? 14 : 20);
+        number.setBounds(caption.removeFromRight(36));
+        slider.setBounds(area);
+        return;
+    }
     number.setBounds(area.removeFromLeft(numberWidth).withTrimmedTop(captionHeight));
     slider.setBounds(area);
 }

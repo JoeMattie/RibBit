@@ -120,7 +120,7 @@ TEST_CASE("when the engine has no room for it, the speed stays as it was and the
     rig.press();
 }
 
-TEST_CASE("Play and Stop show half speed, also while the Mixer or the Synth page covers its button")
+TEST_CASE("Play and Stop show half speed and its button stays in reach above Mixer and Synth")
 {
     Page rig;
     const auto playSays = [&](const char* title, const char* label) {
@@ -139,7 +139,7 @@ TEST_CASE("Play and Stop show half speed, also while the Mixer or the Synth page
         auto& opens = rig.buttonThatSays(panel);
         rig.clickAt(opens, opens.getLocalBounds().toFloat().getCentre());
         REQUIRE(rig.isPanelOpen());
-        CHECK(rig.page.getComponentAt(centreIn(rig.button)) != &rig.button);
+        CHECK(rig.page.getComponentAt(centreIn(rig.button)) == &rig.button);
         CHECK(rig.page.getComponentAt(centreIn(find(rig.page, "Play"))) == &find(rig.page, "Play"));
         playSays("Play", "Play ½");
         rig.clickButton("Play");

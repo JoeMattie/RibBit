@@ -16,6 +16,11 @@ public:
     explicit SynthArea(AppContext&);
     ~SynthArea() override;
 
+    struct PlaybackButtons {
+        ToolButton &metronome, &halfSpeed, &reverse;
+    };
+    PlaybackButtons playbackButtons() { return {metronome, halfSpeed, reverse}; }
+
     void addEntryButtons(ToolButton& write, ToolButton& computerKeys);
     void paint(juce::Graphics&) override;
     void resized() override;

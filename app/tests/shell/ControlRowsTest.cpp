@@ -75,7 +75,7 @@ const std::vector<juce::Point<int>> sizes{{1280, 800}, {960, 600}};
 
 } // namespace
 
-TEST_CASE("the two rows of controls have their order, three sliders of one length and a block of four equal buttons")
+TEST_CASE("the persistent footer keeps edits, selection, playback and stacked numbers above the playing strip")
 {
     RowsPage rig;
     for (const auto size : sizes) {
@@ -83,25 +83,26 @@ TEST_CASE("the two rows of controls have their order, three sliders of one lengt
         rig.setPageSize(size);
         const auto button = [&rig](const char* title) { return rig.placeOfButton(title); };
         const auto number = [&rig](const char* name) { return rig.placeOfNumber(name); };
-        CHECK(isInOrder({button("Clone notes"), button("Clone notes to the right"), button("Clear"), button("Copy"),
-                         button("Paste"), button("Dragging moves notes and patterns"), number("Velocity"),
-                         button("Glide"), button("Automation"), button("Mixer")}));
-        CHECK(isInOrder({button("Cut"), button("Select track"), button("Select all"), button("Options"),
-                         number("Shuffle %"), button("Slower"), button("Faster"), number("Tempo"), button("Mixer")}));
-
-        CHECK(isSameColumn(number("Velocity"), number("Shuffle %")));
-        CHECK(isSameColumn(button("Glide"), button("Slower")));
-        CHECK(isSameColumn(button("Automation"), button("Faster")));
-        const auto exact = [](float value) { return doctest::Approx(value).epsilon(0.001); };
-        for (const char* name : {"Shuffle %", "Tempo"}) {
+        const auto row = button("Clear");
+        for (const char* name : {"Cut", "Clone notes", "Copy", "Paste", "Select track", "Select all", "Rotate left",
+                                 "Rotate right", "Glide", "Metronome", "Half speed", "Reverse", "Options"}) {
             CAPTURE(name);
-            CHECK(rig.placeOfSlider(name).getWidth() == exact(rig.placeOfSlider("Velocity").getWidth()));
+            CHECK(button(name).getCentreY() == doctest::Approx(row.getCentreY()));
         }
-        for (const char* title : {"Automation", "Slower", "Faster"}) {
-            CAPTURE(title);
-            CHECK(button(title).getWidth() == exact(button("Glide").getWidth()));
-            CHECK(button(title).getHeight() == exact(button("Glide").getHeight()));
+        CHECK(isInOrder({button("Cut"), button("Clone notes"), button("Clone notes to the right"), row,
+                         button("Copy"), button("Paste"), button("Select all"), button("Select track"),
+                         button("Rotate left"), button("Rotate right"), number("Velocity"), button("Metronome"),
+                         button("Half speed"), button("Reverse"), button("Options"), number("Tempo")}));
+        CHECK(isSameColumn(number("Tempo"), number("Shuffle %")));
+        CHECK(number("Shuffle %").getBottom() <= button("Stop note").getY());
+        CHECK(number("Tempo").getRight() <= static_cast<float>(size.x) * 0.9f);
+        for (const auto* name : {"Previous instrument", "Write notes", "Computer keys"}) {
+            CHECK(button(name).getY() >= row.getBottom());
+            CHECK(button(name).getBottom() <= button("Pattern break").getY());
+            CHECK(button(name).getRight() <= static_cast<float>(size.x) * 0.9f);
         }
+        CHECK(button("Octave down").getY() >= button("Write notes").getBottom());
+        CHECK(button("Octave down").getY() < button("Auto Step").getY());
     }
 }
 

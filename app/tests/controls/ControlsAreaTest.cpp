@@ -14,8 +14,7 @@ namespace {
 struct ControlsRig : Rig {
     ControlsRig()
     {
-        const auto place = layout::areaBounds().controls;
-        area.setSize(place.getWidth(), place.getHeight());
+        area.setSize(912, 104); // Standalone, before PageView shares the edit buttons.
     }
 
     void press(const juce::String& title)
@@ -88,8 +87,7 @@ TEST_CASE("the controls stand in two rows, in their order, with room between the
         return placeOf(left).withLeft(placeOf(left).getRight()).withRight(placeOf(right).getX());
     };
 
-    const auto areas = layout::areaBounds();
-    CHECK(placeOf("Cut").getX() + areas.controls.getX() == 389);
+    CHECK(placeOf("Cut").getX() == KeysField::width);
 
     CHECK(placeOf("Dragging moves notes and patterns").getRight() == placeOf("Options").getRight());
     CHECK(between("Options", "Shuffle %").getWidth() >= look::size::gap);

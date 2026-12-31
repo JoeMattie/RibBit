@@ -214,8 +214,58 @@ void ControlsArea::paint(juce::Graphics& g)
     look::drawPanel(g, getLocalBounds());
 }
 
+void ControlsArea::placeFooter(FooterButtons buttons, juce::Rectangle<int> views)
+{
+    for (auto* button : {&buttons.select, &buttons.rotateLeft, &buttons.rotateRight, &buttons.metronome,
+                         &buttons.halfSpeed, &buttons.reverse}) {
+        button->setMargins({});
+        addAndMakeVisible(button);
+    }
+    auto row = getLocalBounds().withY(4).withHeight(look::size::touchTarget);
+    auto tools = row.withRight(views.getX()).withTrimmedLeft(2);
+    const auto place = [&tools](juce::Component& part, int width) {
+        part.setBounds(tools.removeFromLeft(width));
+        tools.removeFromLeft(3);
+    };
+    place(selectTrack, 40);
+    place(buttons.select, 40);
+    place(buttons.rotateLeft, 40);
+    place(buttons.rotateRight, 40);
+    place(dragAction, 48);
+    place(glide, 40);
+    place(velocity, 98);
+    arm.setBounds(velocity.getBounds());
+    place(buttons.metronome, 42);
+    place(buttons.halfSpeed, 48);
+    place(buttons.reverse, 48);
+    place(options, 44);
+
+    auto numbers = tools.expanded(0, 2).withTrimmedRight(4);
+    auto steps = numbers.removeFromLeft(25);
+    slower.setButtonText({});
+    faster.setButtonText({});
+    faster.setBounds(steps.removeFromTop(23));
+    slower.setBounds(steps.removeFromBottom(23));
+    tempo.setBounds(numbers.removeFromTop(24));
+    shuffle.setBounds(numbers);
+
+    auto switches = row.withX(views.getX()).withWidth(views.getWidth()).reduced(2, 0);
+    automation.setBounds(switches.removeFromLeft(54));
+    mixer.setBounds(switches.withTrimmedLeft(3));
+
+    // With stacked controls, JUCE's top-to-bottom order jumps to Tempo before Select.
+    int order = 1;
+    for (auto* part : std::initializer_list<juce::Component*>{
+             &selectTrack, &buttons.select, &buttons.rotateLeft, &buttons.rotateRight, &dragAction, &glide,
+             &velocity, &arm, &buttons.metronome, &buttons.halfSpeed, &buttons.reverse, &options,
+             &slower, &faster, &tempo, &shuffle, &automation, &mixer})
+        part->setExplicitFocusOrder(order++);
+}
+
 void ControlsArea::resized()
 {
+    if (copy.getParentComponent() != this)
+        return; // PageView places the shared controls in a single row.
     constexpr int button = 60, tool = 56;
     constexpr int inBlock = 72; // For the word Automation. Slower and Faster are as wide as the two above them.
     constexpr int number = NumberControl::numberWidth + 115; // So all three sliders are equally long.
@@ -226,14 +276,11 @@ void ControlsArea::resized()
 
     constexpr int numbers = 281, block = 468, lastNumbers = 624; // Where these begin in both rows.
     constexpr int selection = 72; // The drag switch ends above the right edge of Options.
-    const bool shared = copy.getParentComponent() != this;
-    placeRow(shared ? bottom : top,
-             {{shared ? KeysField::width + tool + 4 : selection, {{&selectTrack, tool}, {&selectAll, tool}}}});
+    placeRow(top, {{selection, {{&selectTrack, tool}, {&selectAll, tool}}}});
     placeRow(top, {{selection + 2 * (tool + 4), {{&dragAction, 77}}},
                    {numbers, {{&velocity, number}}},
                    {block, {{&glide, inBlock}, {&automation, inBlock}}}});
-    if (!shared)
-        placeRow(bottom, {{KeysField::width + tool + 4, {{&copy, tool}, {&paste, tool}}}});
+    placeRow(bottom, {{KeysField::width + tool + 4, {{&copy, tool}, {&paste, tool}}}});
     placeRow(bottom, {{KeysField::width, {{&cut, tool}}},
                       {KeysField::width + 3 * (tool + 4), {{&options, button}}},
                       {numbers, {{&shuffle, number}}},

@@ -554,7 +554,7 @@ TEST_CASE("Shift+Tab goes back from the grid when nothing has the keyboard")
     CHECK(rig.focused() == juce::KeyboardFocusTraverser{}.getPreviousComponent(partOf<GridArea>(rig.page)));
 }
 
-TEST_CASE("Tab and a screen reader go through the left shelf row by row, and then through the two rows of controls")
+TEST_CASE("Tab and a screen reader go through the bank, persistent controls and shared edits")
 {
     FocusPage rig;
     for (const int step : {0, 1})
@@ -577,18 +577,16 @@ TEST_CASE("Tab and a screen reader go through the left shelf row by row, and the
     const juce::StringArray shelf{"Back to start",
                                   "Transpose down a semitone", "Transpose up a semitone", "Stop note",
                                   "Transpose down 3 semitones", "Transpose up 3 semitones", "Pattern break",
-                                  "Rotate left", "Rotate right",
                                   "Transpose down 5 semitones", "Transpose up 5 semitones", "Auto Step",
-                                  "Select between two slots",
                                   "Transpose down an octave", "Transpose up an octave", "PADS"};
-    const juce::StringArray upperRow{"Dragging moves notes and patterns", "Velocity number", "Glide", "Automation",
-                                     "Mixer"};
-    const juce::StringArray lowerRow{"Cut", "Select track", "Select all", "Options", "Shuffle % number", "Slower",
-                                     "Faster", "Tempo number"};
-    const juce::StringArray edits{"Clone notes", "Clone notes to the right", "Clear", "Copy", "Paste"};
+    const juce::StringArray controls{"Select track", "Select between two slots", "Rotate left", "Rotate right",
+                                     "Dragging moves notes and patterns", "Glide", "Velocity number", "Metronome",
+                                     "Half speed", "Reverse", "Options", "Slower", "Faster", "Tempo number",
+                                     "Shuffle % number", "Automation", "Mixer"};
+    const juce::StringArray edits{"Cut", "Clone notes", "Clone notes to the right", "Clear", "Copy", "Paste",
+                                  "Select all"};
     juce::StringArray order{shelf};
-    order.addArray(upperRow);
-    order.addArray(lowerRow);
+    order.addArray(controls);
     order.addArray(edits);
     partOf<GridArea>(rig.page)->grabKeyboardFocus();
     for (const auto& next : order) {

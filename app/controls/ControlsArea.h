@@ -19,9 +19,15 @@ public:
 
     void setPatternTarget(bool);
     struct EditButtons {
-        ToolButton &copy, &paste;
+        ToolButton &cut, &copy, &paste, &selectAll;
+        KeysField& keys;
     };
-    EditButtons editButtons() { return {copy, paste}; }
+    EditButtons editButtons() { return {cut, copy, paste, selectAll, keysField}; }
+
+    struct FooterButtons {
+        ToolButton &select, &rotateLeft, &rotateRight, &metronome, &halfSpeed, &reverse;
+    };
+    void placeFooter(FooterButtons, juce::Rectangle<int> views);
 
     void paint(juce::Graphics&) override;
     void resized() override;

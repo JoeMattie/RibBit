@@ -240,15 +240,13 @@ void LeftShelf::placeBank(bool showsNotes)
         button.setBounds(x, edge[0], width, edge[1] - edge[0]);
     };
     if (!showsNotes) {
-        // Leave the automation changes list its full width.
-        place(autoStep, 1, 5, 90);
-        place(pads, 1, 95, 90);
+        place(autoStep, 1, 5, 100);
+        place(pads, 1, 105, 100);
+        place(stopNote, 2, 5, 100);
+        place(patternBreak, 2, 105, 100);
         return;
     }
 
-    place(rotateLeft, 2, 212, 64);
-    place(rotateRight, 2, 276, 64);
-    place(select, 3, 212, 128);
     const std::array actions{&stopNote, &patternBreak, &autoStep, &pads};
     int row = 0;
     for (int i = 0; i < buttonsInRow; ++i) {
@@ -258,8 +256,8 @@ void LeftShelf::placeBank(bool showsNotes)
             // S and X still transpose by two. Keep their reach test under the same panel as the bank.
             up.setVisible(false);
             down.setVisible(false);
-            place(up, 4, 212, 64);
-            place(down, 4, 276, 64);
+            up.setBounds(pitchButtons[0]->getBounds());
+            down.setBounds(pitchButtons[buttonsInRow]->getBounds());
             continue;
         }
         place(down, row + 1, 5, 58);
@@ -277,7 +275,7 @@ void LeftShelf::resized()
     const auto all = buttonsInOrder();
     for (int index = 0; index < ShelfHotkeys::count; ++index) {
         const int column = index % buttonsInRow, row = index / buttonsInRow;
-        if (onPage && showsNotes && row > 0)
+        if (onPage && row > 0)
             continue;
         const auto edge = rowEdges.begin() + row;
         const int x = look::size::gap + column * columnStep, y = aboveFirstRow + row * rowStep;
@@ -288,11 +286,14 @@ void LeftShelf::resized()
                            columnStep - buttonWidth - leftOfButton});
         button.setBounds(x - leftOfButton, edge[0], columnStep, edge[1] - edge[0]);
     }
-    if (onPage)
+    if (onPage) {
+        toStart.setBounds(3, 0, 45, rowEdges[1]);
+        toStart.setMargins({4, 1, 3, 1});
         placeBank(showsNotes);
+    }
     constexpr int rowsWithoutPitch = 3;
     noteChanges.setBounds(look::size::gap, rowEdges[rowsWithoutPitch] + aboveFirstRow,
-                          buttonsInRow * columnStep - (columnStep - buttonWidth),
+                          getWidth() - 2 * look::size::gap,
                           rowEdges.back() - rowEdges[rowsWithoutPitch] - 2 * aboveFirstRow);
 }
 

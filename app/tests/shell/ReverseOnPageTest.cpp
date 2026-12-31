@@ -210,11 +210,11 @@ TEST_CASE("the triangle of Play points to the left while Reverse is on, and the 
     CHECK_FALSE(play.getTooltip().contains("Reverse"));
 }
 
-TEST_CASE("Reverse stands between half speed and Edit, and is as large as half speed")
+TEST_CASE("Reverse stands between half speed and Options, and is as large as half speed")
 {
     Page rig;
     auto& halfSpeed = find<ToolButton>(rig.page, "Half speed");
-    CHECK(rig.button.getBounds() == halfSpeed.getBounds().translated(halfSpeed.getWidth() + look::size::gap, 0));
+    CHECK(rig.button.getBounds() == halfSpeed.getBounds().translated(halfSpeed.getWidth() + 3, 0));
     const auto widthOfWord = juce::GlyphArrangement::getStringWidth(look::font::label(), rig.button.getButtonText());
     CHECK(widthOfWord <= static_cast<float>(rig.button.getWidth() - 6));
 }

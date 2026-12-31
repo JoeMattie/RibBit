@@ -57,17 +57,20 @@ void SynthArea::resized()
     auto area = getLocalBounds().withSizeKeepingCentre(getWidth() - 2 * look::size::gap, look::size::touchTarget);
     picker.setBounds(area.removeFromLeft(InstrumentPicker::width));
     area.removeFromLeft(2 * look::size::gap);
-    edit.setBounds(area.removeFromRight(writeButton ? 64 : editWidth));
-    area.removeFromRight(look::size::gap);
-    for (juce::Component* button : std::initializer_list<juce::Component*>{&reverse, &halfSpeed, &metronome}) {
-        button->setBounds(area.removeFromRight(switchWidth));
-        area.removeFromRight(look::size::gap);
-    }
     if (writeButton) {
-        computerButton->setBounds(area.removeFromRight(96));
+        edit.setBounds(area.removeFromRight(layout::viewWidth).reduced(3, 0));
         area.removeFromRight(look::size::gap);
-        writeButton->setBounds(area.removeFromRight(60));
+        computerButton->setBounds(area.removeFromRight(140));
         area.removeFromRight(look::size::gap);
+        writeButton->setBounds(area.removeFromRight(100));
+        area.removeFromRight(look::size::gap);
+    } else {
+        edit.setBounds(area.removeFromRight(editWidth));
+        area.removeFromRight(look::size::gap);
+        for (juce::Component* button : std::initializer_list<juce::Component*>{&reverse, &halfSpeed, &metronome}) {
+            button->setBounds(area.removeFromRight(switchWidth));
+            area.removeFromRight(look::size::gap);
+        }
     }
     sound.setBounds(area);
 }

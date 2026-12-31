@@ -15,8 +15,7 @@ namespace {
 struct ShelfRig : Rig {
     ShelfRig()
     {
-        const auto place = layout::areaBounds().shelf;
-        area.setSize(place.getWidth(), place.getHeight());
+        area.setSize(344, 286); // Standalone, with all five columns of shortcuts.
     }
 
     void press(const juce::String& title)

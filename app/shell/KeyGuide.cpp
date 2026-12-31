@@ -33,7 +33,7 @@ int widthOf(const juce::Font& font, const juce::String& text)
 juce::Rectangle<int> placeOfCap(juce::Rectangle<int> button, const juce::String& key)
 {
     constexpr int widestLow = 24, mostAbove = 10, lowButton = 2 * capHeight;
-    const int width = std::max(capHeight, widthOf(capFont(), key) + 2 * besideKey + 1);
+    const int width = std::clamp(widthOf(capFont(), key) + 2 * besideKey + 1, capHeight, std::max(capHeight, button.getWidth()));
     const bool isLow = button.getHeight() < lowButton;
     const int above = width <= widestLow && !isLow ? 3 : std::min(mostAbove, button.getHeight() / 3);
     return {button.getX() - (isLow ? 2 : 4), button.getY() - above, width, capHeight};
@@ -90,7 +90,7 @@ void KeyGuide::paintCap(juce::Graphics& g, const Cap& cap) const
     g.setColour(look::colour::textOnHotkey);
     // The sign of the tilde is small in every font.
     g.setFont(cap.key == "~" ? look::font::readout() : capFont());
-    g.drawText(cap.key, cap.place, juce::Justification::centred, false);
+    g.drawFittedText(cap.key, cap.place, juce::Justification::centred, 1);
 }
 
 /// Stands at the lower edge of the notes, right over the field that shows it.

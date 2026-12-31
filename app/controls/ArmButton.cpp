@@ -30,6 +30,11 @@ void ArmButton::paintButton(juce::Graphics& g, bool isHovered, bool isPressed)
     constexpr int signWidth = 30;
     auto area = getLocalBounds().reduced(look::size::gap, 4);
     g.setColour(look::colour::text.withMultipliedAlpha(isEnabled() ? 1.0f : disabledStrength));
+    if (getWidth() < 120) {
+        g.setFont(look::font::label());
+        g.drawFittedText(getButtonText(), area, juce::Justification::centred, 2);
+        return;
+    }
     drawIcon(g, Icon::automationNote, area.removeFromLeft(signWidth).toFloat().reduced(0, 6));
     g.setFont(look::font::body());
     constexpr int lines = 2;

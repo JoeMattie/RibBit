@@ -36,6 +36,11 @@ public:
     };
     EditButtons editButtons() { return {clone, cloneToTheRight, clear}; }
 
+    struct SelectionButtons {
+        ToolButton &select, &rotateLeft, &rotateRight;
+    };
+    SelectionButtons selectionButtons() { return {select, rotateLeft, rotateRight}; }
+
     void paint(juce::Graphics&) override;
     void resized() override;
 
