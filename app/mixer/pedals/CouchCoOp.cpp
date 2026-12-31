@@ -2,7 +2,69 @@
 
 #include <PedalData.h>
 
+#include <cmath>
+
 namespace iconsequence::mixer {
+
+namespace {
+const juce::Rectangle<int> display{37, 14, 92, 45};
+
+void drawRider(juce::Graphics& g, float x, float feet, float pixel)
+{
+    const auto block = [&](int left, int top, int width, int height) {
+        g.fillRect(x + static_cast<float>(left - 4) * pixel, feet + static_cast<float>(top - 7) * pixel,
+                   static_cast<float>(width) * pixel, static_cast<float>(height) * pixel);
+    };
+    g.setColour(juce::Colour{0xff46fa8f});
+    block(0, 0, 3, 2);
+    block(5, 0, 3, 2);
+    block(0, 2, 8, 5);
+    g.setColour(juce::Colour{0xff113d2d});
+    block(1, 1, 1, 1);
+    block(6, 1, 1, 1);
+    block(1, 3, 6, 2);
+    g.setColour(juce::Colour{0xffff5f9d});
+    block(2, 4, 4, 2);
+    g.setColour(juce::Colour{0xffdfffd2});
+    block(1, 6, 6, 1);
+}
+
+void drawWave(juce::Graphics& g, float height, float amplitude, double phase, float rider, float pixel)
+{
+    const auto crest = [&](float x) {
+        return std::round(height + amplitude * static_cast<float>(std::sin(phase + x * 0.085)));
+    };
+    for (int x = display.getX(); x < display.getRight(); x += 2) {
+        const float y = crest(static_cast<float>(x));
+        g.setColour(juce::Colour{0xffffffad});
+        g.fillRect(static_cast<float>(x), y, 2.0f, 2.0f);
+        g.setColour(juce::Colour{0xffdc96ff});
+        g.fillRect(static_cast<float>(x), y + 2, 2.0f, 2.0f);
+        g.setColour(juce::Colour{0xff885de5});
+        g.fillRect(static_cast<float>(x), y + 4, 2.0f, 2.0f);
+    }
+    drawRider(g, rider, crest(rider), pixel);
+}
+
+void paintWaves(juce::Graphics& g, const Effect& effect, const SoundNow& sound)
+{
+    const auto& chorus = std::get<Chorus>(effect);
+    if (!chorus.isOn || sound.chorus.lift <= 0)
+        return;
+
+    juce::Graphics::ScopedSaveState saved{g};
+    juce::Path chorusGlass;
+    chorusGlass.addRoundedRectangle(display.toFloat(), 4.5f);
+    g.reduceClipRegion(chorusGlass);
+    g.setGradientFill(juce::ColourGradient{juce::Colour{0xff362377}, 0, 29, juce::Colour{0xff543eb1}, 0, 58, false});
+    g.fillRect(display);
+    const float spread = 10 + 0.15f * static_cast<float>(chorus.stereo.value());
+    const float depth = 0.05f * static_cast<float>(chorus.depth.value());
+    const float lift = 6 * sound.chorus.lift;
+    drawWave(g, 35 - lift, depth, sound.chorus.phase, 83 - spread, 1.25f);
+    drawWave(g, 48 - lift, depth, -sound.chorus.phase, 83 + spread, 2.5f);
+}
+} // namespace
 
 std::shared_ptr<const PedalDesign> couchCoOp()
 {
@@ -46,7 +108,8 @@ std::shared_ptr<const PedalDesign> couchCoOp()
                  .on = PedalPicture{{choruswarmon_png, choruswarmon_pngSize}, cornerOfFace},
                  .off = PedalPicture{{choruswarmoff_png, choruswarmoff_pngSize}, cornerOfFace}},
             },
-        .paintScreen = [](juce::Graphics&, const Effect&, const SoundNow&) {},
+        .screen = display,
+        .paintScreen = paintWaves,
         .paintName = [name](juce::Graphics& g) { name.draw(g, {353.88f, 109.5f}); },
     };
     const auto addSlider = [&](int x, PedalPicture::File cap, float centre) {

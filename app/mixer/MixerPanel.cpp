@@ -1307,12 +1307,19 @@ void MixerPanel::showOpenings()
 // show what it does to the sound, so they go on with less movement. At rest they show Drive.
 void MixerPanel::followHits(LiveEngine::Clock::time_point now)
 {
-    const auto isOneInView = [this](const auto* card) { return card->hasFlaps() && shelf.isInView(*card); };
+    const bool rests = showsLessMovement();
+    const auto rides = [this, rests](const auto* card) {
+        const auto* chorus = card->chorus();
+        return chorus != nullptr && chorus->isOn && !rests && shelf.isInView(*card);
+    };
+    const auto isOneInView = [&](const auto* card) {
+        return rides(card) || (card->hasFlaps() && shelf.isInView(*card));
+    };
     const auto watchesFlanger = [this](const auto* card) {
         const auto* flanger = card->flanger();
         return flanger != nullptr && flanger->isOn && flanger->mix.value() > 0 && shelf.isInView(*card);
     };
-    const bool watching = !showsLessMovement() && std::any_of(cards.begin(), cards.end(), watchesFlanger);
+    const bool watching = !rests && std::any_of(cards.begin(), cards.end(), watchesFlanger);
     context.engine.watchFlangerSweeps(watching);
     if (watching) {
         waitingSweeps.add(context.engine.flangerSweepsNow(), now, context.heard.delaySeconds());
@@ -1324,13 +1331,19 @@ void MixerPanel::followHits(LiveEngine::Clock::time_point now)
     }
     context.engine.watchLoudnessIn(watching || std::any_of(cards.begin(), cards.end(), isOneInView));
     loudnessIn.update(context.engine.takeLoudnessIn(), now, context.heard.delaySeconds());
-    if (isMakingSound(context.engine, now))
+    const bool hasSound = isMakingSound(context.engine, now);
+    if (hasSound)
         hits.follow(loudnessIn.decibels(), now);
     else
         hits.forget();
     const bool isPlaying = isPlayingNow(now);
     for (int place = 0; place < cards.size(); ++place) {
         const auto index = static_cast<size_t>(place);
+        if (cards[place]->chorus() != nullptr) {
+            const auto level = hasSound && rides(cards[place]) ? std::optional{loudnessIn.decibels()[index]}
+                                                               : std::nullopt;
+            cards[place]->rideWaves(level, mixer::secondsOfStep(context), now);
+        }
         const bool isMoving = isPlaying || hits.isSounding(index);
         cards[place]->showHit(isMoving ? std::optional{hits.shares()[index]} : std::nullopt);
         if (const auto* flanger = cards[place]->flanger()) {

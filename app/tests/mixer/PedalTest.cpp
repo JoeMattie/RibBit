@@ -3574,6 +3574,81 @@ TEST_CASE("Fry Switch live Hold lights with less movement, leaves Undo alone and
     CHECK_FALSE(hold.getToggleState());
 }
 
+TEST_CASE("Couch Co-Op rides the sound and rests in silence, in bypass and off the shelf")
+{
+    PlayingRig rig;
+    rig.putKicks(32);
+    rig.set(Chorus{});
+    const juce::Rectangle<int> screen{37, 14, 92, 45};
+    const auto resting = rig.picture(screen);
+    rig.app.workspace.togglePlay();
+    rig.playOn(3);
+    const auto lifted = rig.picture(screen);
+    CHECK_FALSE(areAlike(lifted, resting));
+    rig.playOn(2);
+    CHECK_FALSE(areAlike(rig.picture(screen), lifted));
+    SUBCASE("silence") { rig.playOn(24); }
+    SUBCASE("bypass")
+    {
+        rig.set(Chorus{.isOn = false});
+        rig.playOn(2);
+    }
+    SUBCASE("another rack")
+    {
+        test::find(*rig.panel, "Master rack").onClick();
+        rig.playOn(2);
+        test::find(*rig.panel, "FX 1-8 rack").onClick();
+    }
+    CHECK(areAlike(rig.picture(screen), resting));
+}
+
+TEST_CASE("Speed, Depth and Stereo each change the waves on Couch Co-Op")
+{
+    const auto riding = [](Chorus chorus) {
+        PlayingRig rig;
+        rig.putKicks(4);
+        rig.set(chorus);
+        rig.app.workspace.togglePlay();
+        rig.playOn(4);
+        return rig.picture({37, 14, 92, 45});
+    };
+    const auto usual = riding({});
+    CHECK_FALSE(areAlike(usual, riding({.speed = ChorusSpeed{200}})));
+    CHECK_FALSE(areAlike(usual, riding({.depth = ChorusDepth{0}})));
+    CHECK_FALSE(areAlike(usual, riding({.stereo = ChorusStereo{0}})));
+}
+
+TEST_CASE("Louder hits lift both Couch Co-Op frogs and quick hits keep the display lit")
+{
+    PlayingRig rig;
+    rig.set(Chorus{.depth = ChorusDepth{0}});
+    const juce::Rectangle<int> screen{37, 14, 92, 45};
+    const auto resting = rig.picture(screen);
+    const auto hit = [&](float level) {
+        rig.now += std::chrono::milliseconds{50};
+        rig.card().rideWaves(level, 0.125, rig.now);
+        return rig.picture(screen);
+    };
+    const auto top = [](const juce::Image& image, int side) {
+        const int half = image.getWidth() / 2;
+        for (int y = 0; y < image.getHeight(); ++y)
+            for (int x = side * half; x < (side + 1) * half; ++x) {
+                const auto colour = image.getPixelAt(x, y);
+                if (colour.getGreen() > 220 && colour.getRed() < 100)
+                    return y;
+            }
+        return image.getHeight();
+    };
+    const auto quiet = hit(0.04f);
+    for (int frame = 0; frame < 5; ++frame)
+        CHECK_FALSE(areAlike(hit(0), resting));
+    const auto loud = hit(1);
+    for (int side : {0, 1}) {
+        REQUIRE(top(quiet, side) < quiet.getHeight());
+        CHECK(top(loud, side) < top(quiet, side));
+    }
+}
+
 TEST_CASE("Couch Co-Op keeps its six caps and keys still with less movement")
 {
     PlayingRig rig;
