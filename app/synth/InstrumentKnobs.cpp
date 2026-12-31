@@ -59,6 +59,7 @@ void InstrumentKnobs::begin()
 {
     choice = Choice{};
     for (auto& tie : ties) {
+        tie.movingFrom.reset();
         tie.turn.reset();
         tie.previous = -1;
     }
@@ -128,6 +129,7 @@ void InstrumentKnobs::midiKeyboardGone(int keyboard)
     for (auto& tie : ties)
         if (tie.keyboard == keyboard) {
             tie.previous = -1;
+            tie.movingFrom.reset();
             tie.turn.reset();
         }
     if (choice)
@@ -167,6 +169,12 @@ void InstrumentKnobs::learn(const Knob& knob, int value)
     onChange();
 }
 
+bool InstrumentKnobs::blocked() const
+{
+    return !LastInput::isAppInFront() || !context.panels.isPageInReach() ||
+           juce::Component::getNumCurrentlyModalComponents() != 0;
+}
+
 void InstrumentKnobs::midiCame(int keyboard, const juce::MidiMessage& message, std::chrono::microseconds age)
 {
     if (!message.isController())
@@ -175,18 +183,18 @@ void InstrumentKnobs::midiCame(int keyboard, const juce::MidiMessage& message, s
     if (knob.number >= 120 || knob.number == 64 || knob.number == 32)
         return;
     const auto value = message.getControllerValue();
-    const bool blocked = !LastInput::isAppInFront() || !context.panels.isPageInReach() ||
-                         juce::Component::getNumCurrentlyModalComponents() != 0 || age > std::chrono::seconds{1};
+    const bool ignore = blocked() || age > std::chrono::seconds{1};
     if (choice) {
-        if (!blocked)
+        if (!ignore)
             learn(knob, value);
         return;
     }
     auto tie = std::ranges::find(ties, knob, &Tie::knob);
     if (tie == ties.end())
         return;
-    if (blocked) {
+    if (ignore) {
         tie->previous = -1;
+        tie->movingFrom.reset();
         tie->turn.reset();
         return;
     }
@@ -201,6 +209,7 @@ void InstrumentKnobs::move(Tie& tie, int keyboard, int value, WaitingKeys::Time 
     });
     if (target == instrument.controls().end() || !instrument.canChange(*target)) {
         tie.previous = -1;
+        tie.movingFrom.reset();
         tie.turn.reset();
         return;
     }
@@ -210,18 +219,63 @@ void InstrumentKnobs::move(Tie& tie, int keyboard, int value, WaitingKeys::Time 
     tie.keyboard = keyboard;
     tie.target = &*target;
     if (changed || previous < 0 || pause > std::chrono::milliseconds{turnMilliseconds}) {
+        tie.movingFrom.reset();
         tie.turn.reset();
         if (changed || previous < 0 || std::abs(previous - value) > newPlaceAfterPause)
             return;
     }
     const auto current = instrument.value(*target);
+    if (tie.movingFrom) {
+        if (tie.turn->isTurning() && current == *tie.movingFrom)
+            return; // The next tick goes towards the newest position, even after a reversal.
+        tie.movingFrom.reset();
+    }
     const auto place = positionOf(*target, current) * 127;
     const auto crossed = (previous - place) * (value - place) <= 0;
     if (previous == value || (!crossed && !atSlider(*target, previous, current)))
         return;
     if (!tie.turn)
         tie.turn = std::make_unique<ControlTurn>(instrument, *target);
-    tie.turn->turnTo(value / 127.0, turnMilliseconds);
+    advance(tie);
+}
+
+void InstrumentKnobs::advance(Tie& tie)
+{
+    constexpr double mostPerTick = 8.0 / 127;
+    constexpr int tickMilliseconds = 10;
+    const auto& info = *tie.target;
+    const auto from = positionOf(info, instrument.value(info));
+    const auto to = tie.previous / 127.0;
+    if (tie.turn->stepDistance() > 0 || std::abs(to - from) <= mostPerTick) {
+        tie.movingFrom.reset();
+        tie.turn->turnTo(to, turnMilliseconds);
+        return;
+    }
+    tie.turn->turnTo(from + std::copysign(mostPerTick, to - from), turnMilliseconds);
+    tie.movingFrom = instrument.value(info);
+    if (!isTimerRunning())
+        startTimer(tickMilliseconds);
+}
+
+void InstrumentKnobs::timerCallback()
+{
+    bool moving = false;
+    for (auto& tie : ties) {
+        if (!tie.movingFrom)
+            continue;
+        const auto& info = *tie.target;
+        if (blocked() || !tie.turn->isTurning() || !instrument.isShown(info) || !instrument.canChange(info) ||
+            instrument.value(info) != *tie.movingFrom) {
+            tie.movingFrom.reset();
+            tie.previous = -1;
+            tie.turn.reset();
+            continue;
+        }
+        advance(tie);
+        moving |= tie.movingFrom.has_value();
+    }
+    if (!moving)
+        stopTimer();
 }
 
 } // namespace iconsequence

@@ -305,6 +305,7 @@ TEST_CASE("MIDI knob waits for Pan, follows only its keyboard and channel and su
         CHECK(rig.pan() == 0);
         rig.send(64);
         rig.send(75);
+        letTimeGoBy(100);
         CHECK(rig.pan() == doctest::Approx(valueAt(controlInfo(Control::pan), 75.0 / 127)));
         rig.type(juce::KeyPress{'z', command, 0});
         CHECK(rig.pan() == 0);
@@ -321,6 +322,7 @@ TEST_CASE("MIDI knob waits for Pan, follows only its keyboard and channel and su
     CHECK(again.pan() == 0);
     again.send(64);
     again.send(0);
+    letTimeGoBy(200);
     CHECK(again.pan() == -100);
     again.choosePan();
     again.click(again.placeOf(again.button("Take off")));

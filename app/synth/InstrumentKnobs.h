@@ -5,7 +5,7 @@
 
 namespace iconsequence {
 
-class InstrumentKnobs final : private MidiKeyboards::Listener {
+class InstrumentKnobs final : private MidiKeyboards::Listener, private juce::Timer {
 public:
     InstrumentKnobs(AppContext&, OpenInstrument&);
     ~InstrumentKnobs() override;
@@ -44,12 +44,16 @@ private:
         int previous = -1;
         WaitingKeys::Time when{};
         const ControlInfo* target = nullptr;
+        std::optional<double> movingFrom = std::nullopt;
         std::unique_ptr<ControlTurn> turn = nullptr;
     };
 
     void midiCame(int, const juce::MidiMessage&, std::chrono::microseconds) override;
     void midiKeyboardGone(int) override;
     void midiKeyboardsChanged() override;
+    bool blocked() const;
+    void timerCallback() override;
+    void advance(Tie&);
     void learn(const Knob&, int value);
     void move(Tie&, int keyboard, int value, WaitingKeys::Time);
     const Tie* tieFor(const ControlInfo&) const;
