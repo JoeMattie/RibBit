@@ -12,7 +12,7 @@ using namespace iconsequence::test;
 
 namespace {
 
-constexpr int onShelf = 25, inRowsOfPiano = 10;
+constexpr int onShelf = 23, inRowsOfPiano = 8;
 constexpr int elsewhere = 8; // Song, X or Y, Cut, Copy, Paste, All and the two Octaves.
 
 struct GuidePage : PageWithButtons {

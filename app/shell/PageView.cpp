@@ -182,6 +182,8 @@ public:
         songs.addMouseListener(this, true);
         grid.addMouseListener(this, true);
         targetPatterns(false);
+        const auto entry = keyboard.entryButtons();
+        synth.addEntryButtons(entry.write, entry.computerKeys);
         place(synth, bounds.synth);
         place(keyboard, bounds.keyboard);
         place(logo, bounds.logo);

@@ -575,21 +575,21 @@ TEST_CASE("Tab and a screen reader go through the left shelf row by row, and the
     CHECK(inHeader == transport);
 
     const juce::StringArray shelf{"Back to start",
-                                  "Clear", "Clone notes", "Clone notes to the right",
-                                  "Rotate left", "Rotate right", "Select between two slots", "Pattern break",
-                                  "Stop note",
-                                  "Transpose up a semitone", "Transpose up 2 semitones", "Transpose up 3 semitones",
-                                  "Transpose up 5 semitones", "Transpose up an octave",
-                                  "Transpose down a semitone", "Transpose down 2 semitones",
-                                  "Transpose down 3 semitones", "Transpose down 5 semitones",
-                                  "Transpose down an octave"};
-    const juce::StringArray upperRow{"Select track", "Select all", "Dragging moves notes and patterns",
-                                     "Velocity number", "Glide", "Automation", "Mixer"};
-    const juce::StringArray lowerRow{"Cut", "Copy", "Paste", "Options", "Shuffle % number", "Slower", "Faster",
-                                     "Tempo number"};
+                                  "Transpose down a semitone", "Transpose up a semitone", "Stop note",
+                                  "Transpose down 3 semitones", "Transpose up 3 semitones", "Pattern break",
+                                  "Rotate left", "Rotate right",
+                                  "Transpose down 5 semitones", "Transpose up 5 semitones", "Auto Step",
+                                  "Select between two slots",
+                                  "Transpose down an octave", "Transpose up an octave", "PADS"};
+    const juce::StringArray upperRow{"Dragging moves notes and patterns", "Velocity number", "Glide", "Automation",
+                                     "Mixer"};
+    const juce::StringArray lowerRow{"Cut", "Select track", "Select all", "Options", "Shuffle % number", "Slower",
+                                     "Faster", "Tempo number"};
+    const juce::StringArray edits{"Clone notes", "Clone notes to the right", "Clear", "Copy", "Paste"};
     juce::StringArray order{shelf};
     order.addArray(upperRow);
     order.addArray(lowerRow);
+    order.addArray(edits);
     partOf<GridArea>(rig.page)->grabKeyboardFocus();
     for (const auto& next : order) {
         CAPTURE(next);
@@ -600,12 +600,15 @@ TEST_CASE("Tab and a screen reader go through the left shelf row by row, and the
     }
 
     juce::StringArray heard, expected;
+    auto* editBar = test::find<juce::Button>(rig.page, "Clear").getParentComponent();
     for (juce::Component* area :
-         std::initializer_list<juce::Component*>{partOf<LeftShelf>(rig.page), partOf<ControlsArea>(rig.page)})
+         std::initializer_list<juce::Component*>{partOf<LeftShelf>(rig.page), partOf<ControlsArea>(rig.page), editBar})
         for (const auto* part : area->createFocusTraverser()->getAllComponents(area))
             if (part->isAccessible() && part->getTitle().isNotEmpty())
                 heard.add(part->getTitle());
     for (const auto& next : order) {
+        if (next == edits[0])
+            expected.add("Edit target"); // The label is read before the buttons but has no Tab stop.
         if (numbers.contains(next)) // Tab leaves out the slider beside it.
             expected.add(next.upToLastOccurrenceOf(" number", false, false));
         expected.add(next);

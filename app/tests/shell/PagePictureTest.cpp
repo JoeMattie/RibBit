@@ -622,3 +622,25 @@ TEST_CASE("pictures of the shared edit row for notes, automation and patterns")
     deliverMessages();
     rig.keepInEverySize("patterns");
 }
+
+TEST_CASE("the playing strip keeps Write and Computer Keys beside the preset in both modes")
+{
+    PageWithNotes rig;
+    auto& page = *rig.page;
+    page.setSize(layout::pageWidth, layout::pageHeight);
+    const auto bounds = [&](juce::Component& button) {
+        return page.getLocalArea(&button, button.getLocalBounds());
+    };
+    for (const auto* name : {"piano", "pads"}) {
+        const auto preset = bounds(buttonThatSays(page, "Instrument 1"));
+        const auto write = bounds(find(page, "Write notes"));
+        const auto computer = bounds(find(page, "Computer keys"));
+        CHECK(preset.getCentreY() == write.getCentreY());
+        CHECK(write.getCentreY() == computer.getCentreY());
+        CHECK(preset.getRight() <= write.getX());
+        CHECK(write.getRight() <= computer.getX());
+        CHECK(computer.getRight() <= 1152);
+        rig.keepInEverySize(name);
+        click(page, "PADS");
+    }
+}

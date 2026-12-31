@@ -268,6 +268,8 @@ TEST_CASE("a panel covers a button as a whole or not at all")
 
         int covered = 0, coveredInShelf = 0;
         for (auto* button : buttons) {
+            if (!button->isVisible())
+                continue;
             CAPTURE(button->getTitle());
             const auto isCovered = [&](juce::Point<int> corner) {
                 const auto place = panel.getLocalPoint(button, corner);
@@ -282,7 +284,8 @@ TEST_CASE("a panel covers a button as a whole or not at all")
             CHECK(isCovered({0, area.getBottom() - 1}) == isTopCovered);
             CHECK(isCovered({area.getRight() - 1, area.getBottom() - 1}) == isTopCovered);
         }
-        CHECK(coveredInShelf == 15);
+        // A panel without a title leaves the first bank row in reach.
+        CHECK(coveredInShelf == (hasTitle ? 15 : 12));
         CHECK(covered >= coveredInShelf);
     }
 }
@@ -423,6 +426,63 @@ TEST_CASE("one Mixer drag writes track 11 across Follow steps with the grid cove
         rig.workspace.undo();
     }
     CHECK(rig.app.editor.song() == before);
+}
+
+TEST_CASE("the playing bank keeps the same four rows on piano and pads")
+{
+    PageWithButtons rig;
+    auto& pads = find(rig.page, "PADS");
+    REQUIRE_FALSE(pads.getToggleState());
+    for (const bool on : {false, true}) {
+        CHECK(pads.getToggleState() == on);
+        CHECK(rig.app.toggles.isOn(Toggle::twoRowKeyboard) == on);
+        const auto buttons = rig.all<ToolButton>();
+        CHECK(std::ranges::count_if(buttons, [](auto* b) {
+            return b->isShowing() && b->getTitle().startsWith("Transpose ");
+        }) == 8);
+        const auto box = [&](juce::String title) {
+            auto& button = find(rig.page, title);
+            REQUIRE(button.isShowing());
+            return rig.page.getLocalArea(&button, button.getLocalBounds());
+        };
+        int bottom = 0;
+        for (const auto& [interval, action] : {std::pair{"a semitone", "Stop note"}, {"3 semitones", "Pattern break"},
+                                               {"5 semitones", "Auto Step"}, {"an octave", "PADS"}}) {
+            const auto down = box(juce::String("Transpose down ") + interval);
+            const auto up = box(juce::String("Transpose up ") + interval);
+            const auto third = box(action);
+            CHECK(down.getY() >= bottom);
+            CHECK(down.getY() == up.getY());
+            CHECK(up.getY() == third.getY());
+            CHECK(down.getRight() <= up.getX());
+            CHECK(up.getRight() <= third.getX());
+            CHECK(third.getX() == box("PADS").getX());
+            bottom = down.getBottom();
+        }
+        rig.clickButton("Transpose up 3 semitones");
+        REQUIRE(rig.noteAt(start.track, start.step));
+        CHECK(rig.noteAt(start.track, start.step)->pitch == Pitch{63});
+        rig.clickButton("Transpose down 3 semitones");
+        CHECK(rig.app.editor.song() == rig.song);
+        rig.pressWithReturn("PADS");
+        rig.clickButton("Mixer");
+        rig.clickButton("Mixer");
+    }
+    CHECK_FALSE(pads.getToggleState());
+}
+
+TEST_CASE("the playing bank advances from the last step to the first after a stop or a note")
+{
+    PageWithButtons rig;
+    rig.clickButton("Auto Step");
+    rig.workspace.tapSlot({1, stepCount - 1});
+    rig.clickButton("Stop note");
+    CHECK(rig.workspace.cursor() == SlotPosition{1, 0});
+    rig.workspace.tapSlot({1, stepCount - 1});
+    rig.workspace.letGo(rig.workspace.pressKey(Pitch{65}));
+    CHECK(rig.workspace.cursor() == SlotPosition{1, 0});
+    rig.app.toggles.set(Toggle::moveCursorAfterNote, false);
+    CHECK_FALSE(find(rig.page, "Auto Step").getToggleState());
 }
 
 TEST_CASE("Mixer sweeps glide within a drag and hold between drags after reopening")

@@ -16,6 +16,7 @@ public:
     explicit SynthArea(AppContext&);
     ~SynthArea() override;
 
+    void addEntryButtons(ToolButton& write, ToolButton& computerKeys);
     void paint(juce::Graphics&) override;
     void resized() override;
 
@@ -30,6 +31,8 @@ private:
     OpenInstrument instrument;
     InstrumentPicker picker;
     SoundNameButton sound;
+    ToolButton* writeButton = nullptr;
+    ToolButton* computerButton = nullptr;
     ToolButton metronome{Icon::metronome, "Metro", "Metronome",
                          "A click on every fourth step while the song plays. Exported files never have it"};
     ToolButton halfSpeed{juce::String::fromUTF8("½"), "Speed", "Half speed",
