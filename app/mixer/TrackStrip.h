@@ -33,6 +33,13 @@ public:
 
     static constexpr int widthOfTrack = width - 1; // Four of them leave room for the outline around them.
 
+    class TrackNumber final : public juce::Button {
+    public:
+        explicit TrackNumber(int number) : Button(juce::String(number)) {}
+        void paintButton(juce::Graphics&, bool hovered, bool pressed) override;
+    };
+    TrackNumber writeTrack;
+
     void resized() override;
 
 private:

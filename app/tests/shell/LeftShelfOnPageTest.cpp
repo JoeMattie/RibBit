@@ -255,3 +255,52 @@ TEST_CASE("a panel covers a button as a whole or not at all")
         CHECK(covered >= coveredInShelf);
     }
 }
+
+TEST_CASE("Mixer numbers choose the write track on the current step without leaving the Mixer")
+{
+    PageWithButtons rig;
+    rig.clickButton("Mixer");
+    for (int number = 1; number <= trackCount; ++number) {
+        const auto title = "Write on track " + juce::String(number);
+        rig.clickButton(title);
+        CHECK(rig.workspace.cursor() == SlotPosition{number - 1, start.step});
+        CHECK(find(rig.page, title).getToggleState());
+        CHECK(rig.workspace.isGridCovered());
+        CHECK(rig.app.editor.song() == rig.song);
+    }
+}
+
+TEST_CASE("both grid labels and the Mixer share write track 11")
+{
+    PageWithButtons rig;
+    SUBCASE("Note Grid") { rig.clickAt(rig.grid, rig.grid.slotPlaces().trackLabel(10).getCentre()); }
+    SUBCASE("Automation Grid")
+    {
+        rig.clickButton("Automation");
+        rig.clickAt(rig.grid, rig.grid.slotPlaces().trackLabel(10).getCentre());
+        CHECK(rig.workspace.side() == PatternSide::automation);
+    }
+    SUBCASE("Mixer")
+    {
+        rig.clickButton("Mixer");
+        rig.clickButton("Write on track 11");
+        REQUIRE(rig.workspace.isGridCovered());
+        rig.clickButton("Mixer");
+    }
+    REQUIRE(rig.workspace.cursor().track == 10);
+    rig.clickButton("Mixer");
+    for (int number = 1; number <= trackCount; ++number)
+        CHECK(find(rig.page, "Write on track " + juce::String(number)).getToggleState() == (number == 11));
+    rig.clickButton("Mixer");
+    for (int side = 0; side < 2; ++side) {
+        const auto label = rig.grid.slotPlaces().trackLabel(10).toNearestInt();
+        const auto image = rig.grid.createComponentSnapshot(label);
+        int activePixels = 0;
+        for (int y = 0; y < image.getHeight(); ++y)
+            for (int x = 0; x < image.getWidth(); ++x)
+                if (image.getPixelAt(x, y) == look::colour::active)
+                    ++activePixels;
+        CHECK(activePixels > label.getWidth());
+        rig.clickButton("Automation");
+    }
+}

@@ -191,6 +191,7 @@ MixerPanel::MixerPanel(AppContext& contextToUse, mixer::ShelfPositions& position
 
     context.songChanges.addChangeListener(this);
     context.workspace.addListener(this);
+    selectionChanged();
     context.sound.addChangeListener(this);
     useSampleRate();
     showSong();
@@ -222,8 +223,19 @@ MixerPanel::~MixerPanel()
     endUndoStep(); // The panel can close while a slider is held.
 }
 
+void MixerPanel::selectionChanged()
+{
+    for (int track = 0; track < trackCount; ++track)
+        board.strips()[track]->writeTrack.setToggleState(track == context.workspace.cursor().track,
+                                                        juce::dontSendNotification);
+}
+
 void MixerPanel::connectTrack(int track)
 {
+    board.strips()[track]->writeTrack.onClick = [this, track] {
+        auto& workspace = context.workspace;
+        workspace.select(SlotRect::single({track, workspace.cursor().step}));
+    };
     connectStrip(*board.strips()[track], ControlName::Owner::track, track + 1);
     for (int place = 0; place < effectPlaceCount; ++place)
         connectSend(track, place);

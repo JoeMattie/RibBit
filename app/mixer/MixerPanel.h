@@ -141,6 +141,7 @@ private:
 
     void changeListenerCallback(juce::ChangeBroadcaster*) override;
     void heardControlsMoved() override;
+    void selectionChanged() override;
     void modeChanged() override { followMaximizerCompare(); }
     void letGoOfKeys() override { followMaximizerCompare(); }
     void otherSongInView() override

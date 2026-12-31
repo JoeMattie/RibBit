@@ -14,12 +14,33 @@ std::unique_ptr<juce::AccessibilityHandler> SilentSign::createAccessibilityHandl
 }
 
 TrackStrip::TrackStrip(int number)
-    : SwitchedStrip(juce::String(number), "Track " + juce::String(number), TrackSettings{}.volume, "this track",
+    : SwitchedStrip({}, "Track " + juce::String(number), TrackSettings{}.volume, "this track",
                     "tracks on solo",
-                    static_cast<RaisedDeck::ChannelSlot>((number - 1) % tracksInPattern))
+                    static_cast<RaisedDeck::ChannelSlot>((number - 1) % tracksInPattern)),
+      writeTrack(number)
 {
+    writeTrack.setTitle("Write on track " + juce::String(number));
+    writeTrack.setTooltip(writeTrack.getTitle() + " at the current step");
+    writeTrack.setToggleable(true);
+    writeTrack.setMouseClickGrabsKeyboardFocus(false);
+    addAndMakeVisible(writeTrack);
     addSends();
     addChildComponent(silentSign);
+}
+
+void TrackStrip::TrackNumber::paintButton(juce::Graphics& g, bool hovered, bool pressed)
+{
+    const auto badge = getLocalBounds().withSizeKeepingCentre(24, getHeight() - 2).toFloat();
+    if (getToggleState() || pressed) {
+        g.setColour(look::colour::active);
+        g.fillRoundedRectangle(badge, 3.0f);
+    } else if (hovered || hasKeyboardFocus(false)) {
+        g.setColour(look::colour::outline);
+        g.drawRoundedRectangle(badge, 3.0f, 1.0f);
+    }
+    g.setColour(getToggleState() || pressed ? look::colour::textOnActive : look::colour::text);
+    g.setFont(look::font::heading());
+    g.drawText(getButtonText(), getLocalBounds(), juce::Justification::centred, false);
 }
 
 void TrackStrip::addSends()
@@ -97,6 +118,7 @@ void TrackStrip::resized()
                                 sendStep - spaceBetweenSends);
     }
     SwitchedStrip::resized();
+    writeTrack.setBounds(labelRow());
     silentSign.setBounds(labelRow().withX(besideStrip).withWidth(14)); // Two digits stand right after it.
 }
 
