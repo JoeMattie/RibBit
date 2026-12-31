@@ -4,6 +4,7 @@
 #include "KeyboardRig.h"
 
 #include "controls/ControlsArea.h"
+#include "controls/ValueSlider.h"
 #include "core/edit/TrackLockCommands.h"
 
 using namespace iconsequence;
@@ -436,4 +437,92 @@ TEST_CASE("a button for the tempo that is held stops at another song, and its ne
     rig.window.click(faster, 3000);
     rig.deliverChanges();
     CHECK(rig.song().tempo == Tempo{121});
+}
+
+TEST_CASE("footer values open one at a time and step by one")
+{
+    juce::Component bar;
+    bar.setSize(1140, 46);
+    ValueSliderRow row;
+    NumberControl tempo{"Tempo", "Beats per minute", {40, 240, 128}};
+    NumberControl shuffle{"Shuffle %", "Delay", {0, 100, 20}};
+    bar.addAndMakeVisible(tempo);
+    bar.addAndMakeVisible(shuffle);
+    std::array<juce::Component, 17> others;
+    std::vector<juce::Component*> parts;
+    for (auto& button : others)
+        parts.push_back(&button);
+    parts.insert(parts.begin() + 13, {&tempo, &shuffle});
+    row.place({0, 0, 1136, 46}, parts);
+    HiddenWindow window{bar};
+    window.click(tempo, 1000);
+    REQUIRE(tempo.getWidth() == 190);
+    window.clickAt(tempo, {170, 10}, 1500);
+    CHECK(tempo.value() == 129);
+    window.clickAt(tempo, {170, 35}, 2000);
+    CHECK(tempo.value() == 128);
+    window.pressAt(tempo, {170, 10}, 2200);
+    tempo.forgetInput();
+    tempo.show(120);
+    window.releaseAt(tempo, {170, 10}, 2300);
+    CHECK(tempo.value() == 120);
+    window.click(shuffle, 2500);
+    CHECK(shuffle.getWidth() == 190);
+    CHECK(std::abs(tempo.getWidth() - others.front().getWidth()) <= 1);
+    window.clickAt(shuffle, {40, 10}, 3000);
+    CHECK(shuffle.getWidth() == 56);
+}
+
+TEST_CASE("footer drag anchors at the press and restores both sides on release")
+{
+    for (const int width : {960, 1280}) {
+        for (const int count : {15, 19}) {
+            CAPTURE(width);
+            CAPTURE(count);
+            juce::Component page, bar;
+            page.setSize(width, 60);
+            page.addAndMakeVisible(bar);
+            bar.setSize(1280, 54);
+            bar.setTransform(juce::AffineTransform::scale(static_cast<float>(width) / 1280));
+            ValueSliderRow row;
+            NumberControl tempo{"Tempo", "Beats per minute", {40, 280, 160}};
+            bar.addAndMakeVisible(tempo);
+            std::array<juce::Component, 18> others;
+            std::vector<juce::Component*> parts;
+            for (int i = 0; i < count - 1; ++i)
+                parts.push_back(&others[i]);
+            parts.insert(parts.end() - 5, &tempo);
+            row.place({6, 4, 1140, 46}, parts);
+            HiddenWindow window{page};
+            const auto closed = tempo.getBounds();
+            const auto press = closed.getCentre().toFloat();
+            window.pressAt(bar, press, 1000);
+            CHECK(tempo.value() == 160);
+            window.dragTo(bar, press.translated(10, 0), 1100);
+            REQUIRE(tempo.getWidth() == 154);
+            CHECK(std::abs(tempo.getX() + 77 - closed.getCentreX()) <= 1);
+            CHECK(std::abs(tempo.value() - 178) <= 2);
+            CHECK(tempo.heldSlider() == &tempo);
+            CHECK(parts.front()->getX() == 6);
+            CHECK(parts.back()->getRight() == 1146);
+            for (int i = 1; i < count; ++i)
+                CHECK(parts[i]->getX() == parts[i - 1]->getRight() + 4);
+            window.dragTo(bar, press.translated(-67, 0), 1200);
+            CHECK(tempo.value() <= 42);
+            window.dragTo(bar, press.translated(67, 0), 1300);
+            CHECK(tempo.value() >= 278);
+            window.releaseAt(bar, press.translated(67, 0), 1400);
+            CHECK(tempo.getBounds() == closed);
+            CHECK(tempo.heldSlider() == nullptr);
+
+            window.click(tempo, 2000);
+            REQUIRE(tempo.getWidth() == 190);
+            window.pressAt(tempo, {10, 32}, 2500);
+            CHECK(tempo.value() <= 42);
+            window.dragTo(tempo, {144, 32}, 2600);
+            CHECK(tempo.value() >= 278);
+            window.releaseAt(tempo, {144, 32}, 2700);
+            CHECK(tempo.getWidth() == 190);
+        }
+    }
 }

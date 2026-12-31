@@ -32,6 +32,7 @@
 #include "SongAside.cpp"
 #include "ToolButton.cpp"
 #include "Tooltips.cpp"
+#include "ValueSlider.cpp"
 #include "WaitingKeys.cpp"
 #include "WheelNotches.cpp"
 #include "WindowKeys.cpp"

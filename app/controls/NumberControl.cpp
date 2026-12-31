@@ -1,4 +1,5 @@
 #include "NumberControl.h"
+#include "ValueSlider.h"
 
 namespace iconsequence {
 
@@ -65,8 +66,12 @@ NumberControl::NumberControl(const juce::String& name, const juce::String& expla
     show(current);
 }
 
+NumberControl::~NumberControl() = default;
+
 void NumberControl::setNeededFirst(const juce::String& what)
 {
+    if (footer)
+        footer->setNeededFirst(what);
     number.setTooltip(tooltip + ". " + (what.isEmpty() ? "Click to type" : what));
     slider.setTooltip(what.isEmpty() ? tooltip : tooltip + ". " + what);
 }
@@ -83,6 +88,8 @@ void NumberControl::display(int value)
 {
     current = juce::jlimit(range.lowest, range.highest, value);
     slider.setValue(current, juce::dontSendNotification);
+    if (footer)
+        footer->repaint();
     if (!number.isBeingEdited())
         number.setText(juce::String(current), juce::dontSendNotification);
 }
@@ -117,6 +124,8 @@ void NumberControl::forgetInput()
 {
     constexpr bool dropsWhatIsTyped = true;
     number.hideEditor(dropsWhatIsTyped);
+    if (footer)
+        footer->finish();
     slider.endDrag();
     isHeld = false;
     endRunOfWheel();
@@ -155,6 +164,8 @@ void NumberControl::enablementChanged()
 
 void NumberControl::paint(juce::Graphics& g)
 {
+    if (footer)
+        return;
     if (getWidth() < 2 * numberWidth) {
         g.setColour(look::colour::textQuiet.withMultipliedAlpha(isEnabled() ? 1.0f : 0.5f));
         g.setFont(look::font::label());
@@ -166,6 +177,8 @@ void NumberControl::paint(juce::Graphics& g)
 
 void NumberControl::resized()
 {
+    if (footer)
+        return;
     auto area = getLocalBounds();
     if (getWidth() < 2 * numberWidth) {
         slider.setExplicitFocusOrder(1);
