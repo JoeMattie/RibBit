@@ -1,22 +1,49 @@
 ---
 type: reference
-title: Version notes and test 78 changes
+title: Version notes and test 79 changes
 tags: [releases, compatibility]
 ---
 
-# Version notes and test 78 changes
+# Version notes and test 79 changes
 
-The desktop sections cover [RibBit 0.1.0-test.78](https://github.com/JoeMattie/RibBit/releases/tag/0.1.0-test.78). The Windows ZIP is for testers. The [Mac tester warning](../test-builds.md#why-the-mac-zip-is-not-for-testers-yet) still applies.
+The desktop sections cover [RibBit 0.1.0-test.79](https://github.com/JoeMattie/RibBit/releases/tag/0.1.0-test.79). The Windows ZIP is for testers. The [Mac tester warning](../test-builds.md#why-the-mac-zip-is-not-for-testers-yet) still applies.
 
 ## Browser window
 
-The [published window](https://joemattie.github.io/RibBit/) shares the desktop app's grids and context bar. **Mixer** and **RACK** each leave room for the grid when open alone. Together they cover it. [Edits last only in the tab](browser-window.md). The window has no desktop file service, export, or hardware MIDI.
+The [published browser window](https://joemattie.github.io/RibBit/) has its own release schedule. Its context bar sits below the grids. **Mixer** and **RACK** each leave room for the grid when open alone. Together they cover it. [Edits last only in the tab](browser-window.md). The window has no desktop file service, export, or hardware MIDI.
 
 [Verification](https://github.com/JoeMattie/RibBit/actions/runs/53102564303) and [deployment](https://github.com/JoeMattie/RibBit/actions/runs/53104479862) succeeded for [revision 7e8ea72](https://github.com/JoeMattie/RibBit/commit/7e8ea7254516507290df64e57c90ccbeaad64889). The hosted manifest matched all 21 entries. Chrome checks of the packaged site passed for the piano, **Play**, and **Stop** at 960 × 600 and 1280 × 800.
 
 ## First browser beta
 
 The first beta remains available as [Classic](https://joemattie.github.io/RibBit/classic/). Use **Load** for the project saved in your browser profile or **Open** for a [downloaded `.ribweb` file](browser-projects.md).
+
+## Changes in test 79
+
+### Both grids
+
+- The [context bar](controls.md#editing-bar) sits between the grids. The arrow points up in green for the Pattern Grid and down in red for the Note Grid.
+- **Automation**, **RACK**, and **Mixer** sit at the right end of the bar. **Piano**, **Instrument Edit**, and **FX Shelf** sit beside the instrument strip below the notes. Use **Piano** in place of **Instrument Close**. **Options** opens below the notes, aligned with its button.
+- [Left-drag](shortcuts.md#pattern-grid-keys-and-drags) from unselected empty space to select a box without Shift. Drag a note or pattern to move it. Drag inside a selection to move the group.
+- Right-drag from an empty slot to erase every cell along the path. Start inside a multi-cell selection to erase with the whole box, including its starting position. You can grab a gap inside the box. If the path crosses a cell corner exactly, it can erase an extra cell ([#1691](https://github.com/JoeMattie/RibBit/issues/1691)). Press **Undo** once to restore the whole stroke.
+
+### Note Grid
+
+- Double-click a note to delete it on the second release. With **Hear tap** on, you hear one preview. **Undo** restores the note.
+- Hold the second press of a double-click and [drag sideways to paint copies](copy-notes.md#paint-or-erase-a-span). Start on a note to copy it or on empty space to copy the previously selected single note.
+- With one empty cell selected, right-click a note to erase it. With one note selected, right-click another to overwrite it. Drag or press Escape to cancel the click.
+- If you hold the right button on a note and press Delete before dragging, the next note you drag over stays intact. One **Undo** restores the deleted note.
+- On step 32, the pitch label and glide mark stay visible even at **7/8**. Playback timing stays the same. Adjacent notes with a **7/8** delay can still overlap.
+
+### Sounds and automation
+
+- In **Instrument Edit**, press and hold either sound arrow to preview the sound immediately. Release on the arrow to select it. To cancel, drag off the arrow and release.
+- In [Keytar](controls.md#keytar-scales-and-chords), **Scale or chord** groups 62 scales by family. It also offers three chords (**7**, **Maj7**, and **Min7**) and **Off**. Keytar keeps your previous selection. The name stays clear of the menu arrow.
+- When you arm a new automation note, **Undo** removes it. **Redo** restores the note without restoring canceled wave strokes. If you change **Width** between strokes, a canceled stroke can still return ([#1671](https://github.com/JoeMattie/RibBit/issues/1671)).
+
+### Release checks
+
+The [Windows run](https://github.com/JoeMattie/RibBit/actions/runs/53125681123) passed at [9ec061d](https://github.com/JoeMattie/RibBit/commit/9ec061d8bcb7bfe8753faa6852216af1d8646518). On Mac, 175 tests passed and only `SystemMidiTest` was skipped. Current save checks passed. [Publication](https://github.com/JoeMattie/RibBit/actions/runs/53128629931) succeeded. Release checks verified both downloads and the signed, notarized Mac archive.
 
 ## Changes in test 78
 
@@ -31,6 +58,8 @@ The first beta remains available as [Classic](https://joemattie.github.io/RibBit
 The [Windows run](https://github.com/JoeMattie/RibBit/actions/runs/53119946866) passed 181 tests. On Mac, 175 tests passed and only `SystemMidiTest` was skipped. Current save safety checks passed. [Publication](https://github.com/JoeMattie/RibBit/actions/runs/53123114883) released the build at [d4af37b](https://github.com/JoeMattie/RibBit/commit/d4af37b60f2f7d685ff83d62a4244149958753ac). Release checks verified both downloads and the signed, notarized Mac archive.
 
 ## Known issues in test 78
+
+These reports describe test 78. Test 79 fixes the clipped label, the extra deletion after Delete, and the automation Undo problem except for the Width case above.
 
 ### Editing and playback
 
@@ -143,7 +172,7 @@ The [Mixer](mixing.md) has hand-painted raised plates, wider glowing faders, num
 
 ## File versions
 
-Test 78 uses the highest requirement that applies. Test 77 cannot open format 36. Test 76 and earlier cannot open any of these formats.
+Test 79 uses the highest requirement that applies. Test 77 cannot open format 36. Test 76 and earlier cannot open any of these formats.
 
 | Song contents | Format | Oldest reader |
 | --- | --- | --- |
@@ -222,9 +251,9 @@ These changes affect test 70 and earlier builds and are kept here for readers us
 
 ## Picture sources
 
-The [step 32 detail](write-notes.md#delay-a-note) comes from the Test 78 offset trial at a window width of 960 pixels. It shows the clipped pitch label at **7/8**.
+The desktop test 79 pictures show the main window, new song, pattern tools, Paste and Wrap, Options, Keytar, Mixer, Instrument Edit, and [step 32](write-notes.md#delay-a-note). The packaged Mac app drew the new song offscreen. The other captures used a locally re-signed copy of the same package with a hidden window, muted audio, a separate home, and the invented song Pond at midnight. Track 13 ends with a glide at **7/8** Offset. Keytar shows C Major with **Scale only** on.
 
-The main window, new song, pattern tools, Paste and Wrap, Options, shortcut guide, automation selection, Pads, Keytar, Mixer, rack, sends, pedal list, and Fuzz pictures use the packaged test 77 Mac app at `3608f6eb1296adfc2906551e4e43fbb9f3382405`. The hidden window used a separate home, muted sound, and invented data. Keytar shows C Major with **Scale only** on. The Amp controls picture remains from test 76.
+The shortcut guide, automation selection, Pads, rack, sends, pedal list, and Fuzz pictures use the packaged test 77 Mac app at `3608f6eb1296adfc2906551e4e43fbb9f3382405`. The hidden window used a separate home, muted sound, and invented data. The Amp controls picture remains from test 76.
 
 Older pictures illustrate individual controls. Their surrounding bars and song letters predate test 76. The other seven [pedal displays](pedal-displays.md) come from test 75.
 

@@ -10,7 +10,7 @@ In this tutorial, you write a short phrase, clone its pattern, change the clone,
 
 RibBit opens with one song. If another song is open, choose **Song** and **New**. If RibBit asks whether to save changes, choose **Save** to keep them, **Don't save** to discard them, or **Cancel** to stay in the current song.
 
-![Pond at midnight with pattern 03 selected. The Note Grid shows all 16 tracks in column 5.](../images/main-window.png)
+![Pond at midnight with the red arrow pointing down to the Note Grid. Track 13 is selected in column 5.](../images/main-window.png)
 
 ## 1. Find the Pattern Grid and the Note Grid
 
@@ -20,7 +20,7 @@ The **Pattern Grid** is the upper grid. It has four rows, one for each group of 
 
 The **Note Grid** is below it. It shows the 32 steps across all 16 tracks of the chosen column. Black lines separate tracks 1 to 4, 5 to 8, 9 to 12, and 13 to 16. The active frame marks the selection that the direction pad moves. When a new song opens, the cursor is on track 1, step 1.
 
-Find **Play** at the top right. The bar below the grids changes when you click a pattern or a note.
+Find **Play** at the top right. The red arrow between the grids points down to the Note Grid.
 
 **Checkpoint.** You see one column in the **Pattern Grid** with pattern 00 chosen and framed, an empty **Note Grid**, and the cursor on track 1, step 1.
 
@@ -34,13 +34,19 @@ If a key writes nothing, check that **Write** is solid red below **Auto Step**. 
 
 **Checkpoint.** Track 1 shows four notes on steps 1 to 4 with coloured fills, borders, and tails. Press **Play** at the top right. You hear the four notes loop. Press **Stop**, which replaces **Play** while the song runs.
 
-If a note is wrong, select its slot in the **Note Grid** and click another piano key to replace it. You can also press **Undo** directly to the right of **Loop**.
+If a note is wrong, select its slot in the **Note Grid** and click another piano key to replace it. You can also press **Undo** below **Loop**.
+
+### Move the phrase and put it back
+
+1. Click the first note. Left-drag from the left half of step 5 past the centre of step 1 on track 1. A box surrounds the phrase.
+2. In **Move**, drag inside the box two steps to the right. The four notes start on step 3.
+3. Press **Undo**. The first note returns to step 1.
 
 ## 3. Clone the pattern into a second column
 
 1. In the **Pattern Grid**, click pattern 00 in the top row so its selection frame is on that pattern. **CLONE** copies only the chosen pattern, not the whole column. To take the whole column first, click the number at the top of the column, such as 1; that selects all its patterns.
-2. Click **CLONE** below the grids.
-3. Click track 1, step 1 in the **Note Grid**.
+2. Check that the arrow between the grids points up in green. Click **CLONE** on that bar.
+3. Click track 1, step 1 in the **Note Grid**. The arrow turns red and points down.
 4. Click a different piano key to replace that note in the clone.
 
 Step 2 creates pattern 01 with its own number and puts it in the top row of the next column. The new pattern is chosen, and its notes appear in the **Note Grid**. Pattern 00 in the first column keeps its old note. Pattern 01 in the second column has the changed note. Editing pattern 01 changes every place that uses pattern 01, and never changes pattern 00.
@@ -64,7 +70,7 @@ Step 2 creates pattern 01 with its own number and puts it in the top row of the 
 2. Choose a place and a name, such as `First loop.rib`. The first save suggests the song title `New song`.
 3. Click **Save** in the save window.
 
-The dot beside the song title disappears when the save finishes. RibBit shows a message that starts with "Saved" and the file name.
+The dot on the active song button disappears when the save finishes. RibBit shows a message that starts with "Saved" and the file name.
 
 **Checkpoint.** The title bar and the message show that the song is saved. Choose **Song** and **Open** the file `First loop.rib` from its folder. RibBit opens the song with both columns and pattern 01 chosen. Press **Play** to hear the saved song.
 

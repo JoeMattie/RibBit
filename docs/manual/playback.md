@@ -4,7 +4,7 @@ This page covers playback, looping, jumping to a pattern or step, tempo, shuffle
 
 ## Start and stop playback
 
-1. Click **To start** below the grid to go to the beginning, or to the end while the song plays backwards.
+1. Click **To start** between the grids to go to the beginning, or to the end while the song plays backwards.
 2. Click **Play** at the top right.
 3. Click **Stop**, which replaces **Play** while the song runs.
 
@@ -35,7 +35,7 @@ Clicking an empty slot while the song plays selects it and shows its column with
 
 ## Change tempo and shuffle
 
-Click **Tempo** or **Shuffle** below the grid to open a slider. Use its buttons for single steps. Drag directly from the value for a temporary slider. Press Escape to cancel the drag. Both **Shuffle** and **Options** stay available with **Mixer** open.
+Click **Tempo** or **Shuffle** between the grids to open a slider. Use its buttons for single steps. Drag directly from the value for a temporary slider. Press Escape to cancel the drag. Both **Shuffle** and **Options** stay available with **Mixer** open.
 
 ## Keep time with Metro
 

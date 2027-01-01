@@ -22,7 +22,7 @@ To work backwards, select an empty slot. Right-click a filled slot to repeat tha
 
 For a single pattern, **Copy** prepares its notes for [Paste in the Note Grid](write-notes.md#cut-copy-paste-and-clear). For whole columns, [copy a group](#copy-a-group-of-columns).
 
-![Pattern 03 selected in row D of column 5. The bar below the notes shows NEW, CLONE, REPEAT, DELETE, and Copy.](../images/patterns.png)
+![Pattern 03 in row D of column 5. The green arrow points up beside NEW, CLONE, REPEAT, and DELETE.](../images/patterns.png)
 
 ## Choose patterns, columns, and rows
 
@@ -32,7 +32,7 @@ For a single pattern, **Copy** prepares its notes for [Paste in the Note Grid](w
 - Double-click an empty slot to put a new pattern there; see [Double-click an empty slot](#double-click-an-empty-slot).
 - A click in the **Note Grid** does not change what is chosen in the **Pattern Grid**.
 
-Both grids keep their selections. Press **Switch grid focus** at the start of the editing bar to move the four rounded arrows and editing controls between grids. The active frame uses the skin’s active colour. The other uses its outline colour.
+The arrow points up in green for the Pattern Grid and down in red for the Note Grid. Both grids keep their selections. Press **Switch grid focus** at the start of the editing bar to move the four rounded arrows and editing controls between grids. The active frame uses the skin’s active colour. The other uses its outline colour.
 
 ## Scroll the Pattern Grid
 
@@ -50,17 +50,19 @@ Over the column numbers, the mouse wheel chooses a column instead. Each notch mo
 
 ### Drag with the left mouse button
 
-With **Move** showing, drag one slot onto another to swap their contents. You can start on a gap. Inside a selected box, the same drag moves the entire box, even by a gap. The box can overwrite patterns. Press **Undo** to restore them.
+In **Move**, left-drag a pattern to move it. Drop it on another pattern to swap them. Drag inside a selected box, even by a gap, to move the group. The box can overwrite patterns. Press **Undo** to restore them.
 
 To paint linked repeats, start with a selected pattern. Click it, then press it again within the double-click interval and drag sideways. A rapid third press also paints the selected patterns. Starting on a previously unselected pattern erases a span in its row. A selected box erases the area it sweeps. Release to apply the change or press Escape to cancel.
 
 ### Drag with the right mouse button
 
-Right-drag one pattern in any direction to repeat it. A right drag from an empty slot clears the destination. Middle-drag a pattern to clone it. **Undo** restores the replaced slot.
+Outside a multi-cell selection, right-drag a pattern to repeat it. Middle-drag to clone it. **Undo** restores the replaced slot.
+
+Right-drag from an empty slot to erase every cell along the path. Start inside a multi-cell selection to erase with the whole box, including its starting position. You can grab a gap inside the box. If the path crosses a cell corner exactly, it can erase an extra cell ([#1691](https://github.com/JoeMattie/RibBit/issues/1691)). Press **Undo** once to restore the whole stroke.
 
 ### Draw a box around several patterns
 
-Hold Shift before you start a left drag on any slot. Release the mouse button before you release Shift. Releasing Shift inside the first cell can move a pattern.
+Left-drag from an unselected empty slot to draw a box without Shift. To start on a filled slot, hold Shift throughout the drag.
 
 **DELETE** says **DELETE BOX** and takes out all patterns in the box as one **Undo** step, which brings the box back too. A box ends any group. The column on screen, the music, and **Loop** stay as they are. Use **+1** and **−1** only on a single pattern. Select a single slot to leave the box. Escape while a new box is being drawn keeps the old one.
 
@@ -84,7 +86,7 @@ With a finger, you can move columns and patterns, and a double tap puts a new pa
 
 ## Use the Pattern Grid buttons
 
-Click a pattern to show its editing buttons below the grid. **GROUP** is beside **Play**.
+Click a pattern to show its editing buttons between the grids. **GROUP** is beside **Play**.
 
 ### NEW, CLONE, REPEAT, +1, and −1
 

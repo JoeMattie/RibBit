@@ -2,7 +2,7 @@
 
 This library writes and reads our files, and keeps a person's work safe while that happens. It knows nothing about the screen or the synth: the app passes in the list of controls. The rules are in [docs/spec/saving-and-export.md](../docs/spec/saving-and-export.md).
 
-Test 78 writes the lowest version the song needs. For formats 34 to 36, the highest requirement sets both the format and the oldest reader. Group FX 5 to FX 8 or their automation require 34. Custom pad assignments require 35, even with Track Lock on. Any nonzero note offset requires 36. Saved sounds still use up to version 8. The writer omits `offset24` for notes with no delay. See [song file versions](../docs/spec/saving-and-export.md#versions-of-the-files).
+Test 79 keeps the file formats from test 78. It writes the lowest version the song needs. For formats 34 to 36, the highest requirement sets both the format and the oldest reader. Group FX 5 to FX 8 or their automation require 34. Custom pad assignments require 35, even with Track Lock on. Any nonzero note offset requires 36. Saved sounds still use up to version 8. The writer omits `offset24` for notes with no delay. See [song file versions](../docs/spec/saving-and-export.md#versions-of-the-files).
 
 Test 74 keeps [MIDI knob assignments](../docs/manual/midi-knobs.md) in local settings. Song and sound files omit them.
 

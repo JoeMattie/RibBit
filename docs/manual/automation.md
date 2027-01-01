@@ -31,7 +31,9 @@ An automation note makes no sound and changes nothing until the song reaches its
 
 ## Record a control change
 
-Finish any wave drawing first. Arming a new note can discard the stroke.
+Finish drawing the wave first. Arming a new note cancels an unfinished stroke.
+
+When you arm a new automation note, **Undo** removes it. **Redo** restores the note without restoring canceled wave strokes. If you change **Width** between strokes, a canceled stroke can still return ([#1671](https://github.com/JoeMattie/RibBit/issues/1671)).
 
 1. Choose the write track by its number. Stop playback.
 2. Select an automation note at the cursor. Press **Arm this note**.

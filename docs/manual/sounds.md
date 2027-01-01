@@ -14,7 +14,11 @@ A song can use up to 99 instruments. Each instrument has a sound and a number fr
 2. Click the sound name to show the sound list.
 3. Hold a sound or an instrument under **In use** to preview it. Release over the entry to choose it. Release outside the entry to keep your previous choice. A fixed **Length** can end the sound before you release.
 
-To browse without opening **Instrument Edit**, press **Previous sound** or **Next sound** beside the preset name. The arrows also work with the editor open.
+To browse without opening **Instrument Edit**, press **Previous sound** or **Next sound** beside the preset name.
+
+In **Instrument Edit**, press and hold either sound arrow to preview the sound immediately. Release on the arrow to select it. To cancel, drag off the arrow and release.
+
+![Instrument Edit with the sound arrows beside Lead and Piano to the right of Hold to hear.](../images/instrument-edit.png)
 
 The sound list shows 21 built-in sounds, including drums and pads, and your own sounds in folders beside them. The arrows beside the sound name go to the previous or next sound. Choosing a sound changes only the current instrument. The notes already in the song stay where they are.
 
@@ -61,9 +65,9 @@ Each instrument number has a colour, which shows on its number and on the border
 
 ## Edit the sound
 
-To control a slider from your keyboard, [assign a MIDI knob](midi-knobs.md).
+Click **Instrument Edit** beside **Piano**. To control a slider from your keyboard, [assign a MIDI knob](midi-knobs.md).
 
-The Synth panel lies over the lower part of the page, under the tracks, so the notes stay in view. Its title row shows the instrument number with a tiny pencil, the arrows, **Save**, **Save as**, **Drum**, **Arp**, **Hold to hear**, and **Close**. A right click on the number opens the colour picker. **Hold to hear** plays the sound while you hold it, because the panel covers the keyboard. It plays the note under the cursor, or C-2 if there is none, on the cursor's track and takes over that track while held, so it can end a long note of the song there.
+The Synth panel lies over the lower part of the page, under the tracks, so the notes stay in view. Its title row shows the instrument number with a tiny pencil, the arrows, **Save**, **Save as**, **Drum**, **Arp**, and **Hold to hear**. Click **Piano** to return to the keyboard. A right click on the number opens the colour picker. **Hold to hear** plays the sound while you hold it, because the panel covers the keyboard. It plays the note under the cursor, or C-2 if there is none, on the cursor's track and takes over that track while held, so it can end a long note of the song there.
 
 At the far left, **ALL FOUR** holds the **Volume** and **Glide** of the whole sound. Next to it, **ARPEGGIATOR** holds **Pitch 1** to **Pitch 4** and **Speed**. Hold a chord with **Arp** on, and the four pitch boxes show its pitches, in semitones from its lowest key; that lowest key, the root, stands only in the heading, such as **ARPEGGIATOR: A-4**. **Speed** can still be turned. The note itself always plays first and has no box. Next to that, **OSCILLATOR** chooses one of the four oscillators, switches it on or off, offers **Solo**, and offers **Copy from...**. Then **OUTPUT** holds the open oscillator's **Volume** and **Pan**. To its right belong **Wave**, the display, **Envelope**, **Sound**, **Filter**, **Sweep**, and **LFO**. The **Volume** under **OUTPUT** is the volume of that oscillator, not of the whole sound.
 
