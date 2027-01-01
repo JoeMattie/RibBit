@@ -1190,3 +1190,83 @@ TEST_CASE("Piano plays the pitches painted on the page across scales and octaves
         playOctave({2, Scale::off}, {48, 50, 52, 53, 55, 57, 59, 60});
     }
 }
+
+TEST_CASE("Set in Instrument Edit confirms the choice for the original playing surface")
+{
+    struct Mode {
+        juce::String surface;
+        bool locked;
+    };
+    for (const int width : {960, 1280}) {
+        for (const auto& [surface, locked] : {Mode{"Piano", false}, Mode{"Keytar", false}, Mode{"Pads", false},
+                                              Mode{"Piano", true}, Mode{"Keytar", true}, Mode{"Pads", true}}) {
+            CAPTURE(width);
+            CAPTURE(surface.toStdString());
+            CAPTURE(locked);
+            PageWithNotes rig;
+            auto& page = *rig.page;
+            auto& workspace = rig.app.workspace;
+            const auto& editor = rig.app.editor;
+            const auto& sound = builtInPresets().at(1).sound;
+            const bool pads = surface == "Pads";
+            const bool lockedPad = pads && locked;
+            REQUIRE(workspace.change(addInstrument(sound)));
+            REQUIRE(workspace.change(assignPad(PadNumber{4}, InstrumentNumber{1})));
+            if (locked)
+                REQUIRE(workspace.change(switchTrackLockOn(sound)));
+            workspace.setWriting(false);
+            workspace.setInstrument(InstrumentNumber{1});
+            page.setSize(width, width * 5 / 8);
+            HiddenWindow window{page};
+            auto time = juce::Time::currentTimeMillis();
+            const auto press = [&](juce::Button& button) {
+                window.click(button, time += 500);
+                deliverMessages();
+            };
+            if (pads) {
+                press(find(page, "Pads"));
+                press(find(page, "Pad 4"));
+            } else if (surface == "Keytar") {
+                press(find(page, "Keytar"));
+            }
+            const auto before = editor.song();
+            const auto cursor = workspace.cursor();
+            const auto selection = workspace.selection();
+            press(find(page, "Instrument Edit"));
+            auto& set = buttonThatSays(page, "Set");
+            auto& row = *set.getParentComponent();
+            REQUIRE(workspace.instrumentForEditing() == InstrumentNumber{lockedPad ? 4 : 1});
+            press(find(row, lockedPad ? "Previous instrument" : "Next instrument"));
+            REQUIRE(workspace.instrumentForEditing() == InstrumentNumber{lockedPad ? 3 : 2});
+            CHECK(editor.song() == before);
+            const auto picture = "set-" + surface + (locked ? "-locked-" : "-") + juce::String(width);
+            keepToLookAt(page, picture);
+            press(set);
+            keepToLookAt(page, picture + "-return");
+            CHECK_FALSE(find(page, "Instrument Edit").getToggleState());
+            CHECK(find(page, "Pads").getToggleState() == pads);
+            CHECK(find(page, "Keytar").getToggleState() == (surface == "Keytar"));
+            CHECK(find<InstrumentPads>(page, "Instrument pads").isVisible() == pads);
+            if (locked) {
+                CHECK(workspace.instrument().value() == workspace.cursor().track + 1);
+            } else {
+                CHECK(workspace.cursor() == cursor);
+                CHECK(workspace.selection() == selection);
+            }
+            if (pads && !locked) {
+                auto expected = before;
+                expected.pads.set(PadNumber{4}, InstrumentNumber{2});
+                CHECK(editor.song() == expected);
+                CHECK(find(page, "Pad 4").getDescription() == juce::String(sound.name));
+                CHECK(workspace.instrument() == InstrumentNumber{1});
+                workspace.undo();
+                CHECK(editor.song() == before);
+                workspace.redo();
+                CHECK(editor.song() == expected);
+            } else {
+                CHECK(editor.song() == before);
+            }
+            CHECK(workspace.instrumentForEditing() == InstrumentNumber{lockedPad ? 4 : 2});
+        }
+    }
+}
