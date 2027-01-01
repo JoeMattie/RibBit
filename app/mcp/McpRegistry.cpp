@@ -20,6 +20,18 @@ void ToolRegistry::registerDomain(DomainRegistrar registrar)
         registrar(*this);
 }
 
+void ToolRegistry::registerShutdownHook(std::function<void()> hook)
+{
+    if (hook != nullptr)
+        shutdownHooks.push_back(std::move(hook));
+}
+
+void ToolRegistry::shutdown() const
+{
+    for (const auto& hook : shutdownHooks)
+        hook();
+}
+
 bool ToolRegistry::hasTool(const juce::String& name) const
 {
     return indexByName.contains(name);

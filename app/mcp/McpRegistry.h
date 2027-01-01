@@ -18,6 +18,8 @@ class ToolRegistry final {
 public:
     void registerTool(ToolDefinition);
     void registerDomain(DomainRegistrar);
+    void registerShutdownHook(std::function<void()>);
+    void shutdown() const;
 
     bool hasTool(const juce::String& name) const;
     const ToolDefinition* findTool(const juce::String& name) const;
@@ -29,6 +31,7 @@ public:
 private:
     std::vector<ToolDefinition> definitions;
     std::map<juce::String, std::size_t> indexByName;
+    std::vector<std::function<void()>> shutdownHooks;
 };
 
 } // namespace iconsequence::mcp

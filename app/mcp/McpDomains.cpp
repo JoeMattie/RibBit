@@ -1,5 +1,6 @@
 #include "McpDomains.h"
 
+#include "domains/AutomationExportViewTools.h"
 #include "domains/GridTools.h"
 #include "domains/InspectionTools.h"
 #include "domains/InstrumentsTools.h"
@@ -17,6 +18,7 @@ void registerAllDomains(ToolRegistry& registry)
     registry.registerDomain(&registerGridTools);
     registry.registerDomain(&registerInstrumentsTools);
     registry.registerDomain(&registerMixerFxTools);
+    registry.registerDomain(&registerAutomationExportViewTools);
 }
 
 } // namespace iconsequence::mcp

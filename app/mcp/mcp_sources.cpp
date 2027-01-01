@@ -7,6 +7,7 @@
 #include "McpSettings.cpp"
 #include "McpStdioBridge.cpp"
 #include "McpTypes.cpp"
+#include "domains/AutomationExportViewTools.cpp"
 #include "domains/GridTools.cpp"
 #include "domains/InspectionTools.cpp"
 #include "domains/InstrumentsTools.cpp"

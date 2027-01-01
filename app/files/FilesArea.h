@@ -27,6 +27,7 @@ public:
 
     // With the keyboard in the list of songs.
     void openSongWindow();
+    bool isSongWindowOpen() const { return songWindow != nullptr; }
     void refreshButtons();
 
     // Where the logo and the title are when the area has these bounds.

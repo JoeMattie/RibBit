@@ -51,6 +51,28 @@ struct ToolOutput {
 
 using ToolCallResult = std::variant<ToolOutput, JsonRpcError>;
 
+enum class ViewPanel { piano, instruments, fxShelf, automation, rack, mixer, song };
+
+struct ViewSnapshot {
+    ViewPanel activeView = ViewPanel::piano;
+    bool pianoVisible = true;
+    bool instrumentsOpen = false;
+    bool fxShelfOpen = false;
+    bool automationSide = false;
+    bool rackOpen = false;
+    bool mixerOpen = false;
+    bool songWindowOpen = false;
+    bool hasLiveUi = false;
+};
+
+// Bridge implemented by PageView so MCP view tools drive and inspect the live UI on the message thread.
+class ViewControl {
+public:
+    virtual ~ViewControl() = default;
+    virtual ViewSnapshot currentView() = 0;
+    virtual bool showView(ViewPanel) = 0;
+};
+
 // Everything an MCP tool handler may inspect or mutate. Always invoked on the JUCE message thread.
 struct ToolContext {
     Editor& editor;
@@ -64,6 +86,7 @@ struct ToolContext {
     juce::PropertySet& settings;
     juce::ChangeBroadcaster& songChanges;
     juce::ChangeBroadcaster& heardChanges;
+    ViewControl* viewControl = nullptr;
 };
 
 using ToolHandler = std::function<ToolCallResult(ToolContext&, const juce::var& arguments)>;

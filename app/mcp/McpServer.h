@@ -58,6 +58,7 @@ public:
 
     const mcp::ToolRegistry& registry() const { return toolRegistry; }
     mcp::ToolRegistry& registry() { return toolRegistry; }
+    void setViewControl(mcp::ViewControl* control) { toolContext.viewControl = control; }
 
     juce::ChangeBroadcaster changes;
 

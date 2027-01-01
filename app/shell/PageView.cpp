@@ -229,6 +229,9 @@ public:
 
 class PageView::Page final : public juce::Component,
                              public PanelHost,
+#if !defined(__EMSCRIPTEN__)
+                             private mcp::ViewControl,
+#endif
                              private Workspace::Listener,
                              private juce::ChangeListener,
                              private Toggles::Listener,
@@ -326,11 +329,17 @@ public:
         context.workspace.addListener(this);
         context.songChanges.addChangeListener(this);
         context.toggles.addListener(this);
+#if !defined(__EMSCRIPTEN__)
+        context.mcp.setViewControl(this);
+#endif
         setSize(layout::pageWidth, layout::pageHeight);
     }
 
     ~Page() override
     {
+#if !defined(__EMSCRIPTEN__)
+        context.mcp.setViewControl(nullptr);
+#endif
         cancelPendingUpdate();
         removeMouseListener(&wheel);
         context.toggles.removeListener(this);
@@ -479,6 +488,117 @@ public:
     }
 
     bool isPageInReach() const override { return drawer != nullptr || (question == nullptr && !isWindowOpen); }
+
+#if !defined(__EMSCRIPTEN__)
+    mcp::ViewSnapshot currentView() override
+    {
+        mcp::ViewSnapshot snapshot;
+        snapshot.hasLiveUi = true;
+        snapshot.songWindowOpen = isWindowOpen && files.isSongWindowOpen();
+        snapshot.instrumentsOpen = footer == Footer::instrument;
+        snapshot.fxShelfOpen = footer == Footer::effects;
+        snapshot.rackOpen = controls.mixerButton().showsRack();
+        snapshot.mixerOpen = mixer != nullptr && (mixerLayout == MixerLayout::faders || mixerLayout == MixerLayout::full);
+        snapshot.automationSide = context.workspace.side() == PatternSide::automation;
+        snapshot.pianoVisible = footer == Footer::play && keyboard.showsPiano() && !isWindowOpen;
+
+        if (snapshot.songWindowOpen)
+            snapshot.activeView = mcp::ViewPanel::song;
+        else if (snapshot.instrumentsOpen)
+            snapshot.activeView = mcp::ViewPanel::instruments;
+        else if (snapshot.fxShelfOpen)
+            snapshot.activeView = mcp::ViewPanel::fxShelf;
+        else if (snapshot.rackOpen)
+            snapshot.activeView = mcp::ViewPanel::rack;
+        else if (snapshot.mixerOpen)
+            snapshot.activeView = mcp::ViewPanel::mixer;
+        else if (snapshot.automationSide)
+            snapshot.activeView = mcp::ViewPanel::automation;
+        else
+            snapshot.activeView = mcp::ViewPanel::piano;
+        return snapshot;
+    }
+
+    bool showView(mcp::ViewPanel target) override
+    {
+        if (question != nullptr)
+            return false;
+        closeDrawer();
+
+        const auto closeAllOverlays = [this] {
+            if (isWindowOpen)
+                closePanel();
+            if (footer == Footer::instrument)
+                returnToPlaying(Exit::cancel);
+            if (other != nullptr)
+                closePanel();
+            if (mixer != nullptr)
+                closePanel();
+        };
+
+        switch (target) {
+        case mcp::ViewPanel::song:
+            if (!files.isSongWindowOpen())
+                files.openSongWindow();
+            return files.isSongWindowOpen();
+        case mcp::ViewPanel::piano:
+            closeAllOverlays();
+            keyboard.showPiano();
+            context.workspace.showSide(PatternSide::notes);
+            refreshFooter();
+            files.refreshButtons();
+            return true;
+        case mcp::ViewPanel::automation:
+            closeAllOverlays();
+            context.workspace.showSide(PatternSide::automation);
+            return context.workspace.side() == PatternSide::automation;
+        case mcp::ViewPanel::instruments:
+            if (isWindowOpen)
+                closePanel();
+            if (footer != Footer::instrument) {
+                if (!views.edit.isEnabled())
+                    return false;
+                views.edit.onClick();
+            }
+            return footer == Footer::instrument;
+        case mcp::ViewPanel::fxShelf:
+            if (isWindowOpen)
+                closePanel();
+            if (footer != Footer::effects) {
+                if (mixer == nullptr) {
+                    footer = Footer::effects;
+                    views.mixer.onClick();
+                } else {
+                    showMixer(mixerLayout, true);
+                }
+            }
+            return footer == Footer::effects;
+        case mcp::ViewPanel::mixer:
+            if (isWindowOpen)
+                closePanel();
+            if (footer == Footer::instrument)
+                returnToPlaying(Exit::cancel);
+            if (mixer == nullptr) {
+                footer = Footer::play;
+                views.mixer.onClick();
+            } else {
+                showMixer(MixerLayout::faders, false);
+            }
+            return mixer != nullptr && (mixerLayout == MixerLayout::faders || mixerLayout == MixerLayout::full);
+        case mcp::ViewPanel::rack:
+            if (isWindowOpen)
+                closePanel();
+            if (footer == Footer::instrument)
+                returnToPlaying(Exit::cancel);
+            if (footer == Footer::effects && mixer != nullptr)
+                showMixer(mixerLayout, false);
+            if (!controls.mixerButton().showsRack())
+                controls.mixerButton().rack.onClick();
+            return controls.mixerButton().showsRack();
+        }
+        return false;
+    }
+#endif
 
     bool hitTest(int x, int y) override
     {
