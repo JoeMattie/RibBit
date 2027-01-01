@@ -18,7 +18,8 @@ public:
         int usual; ///< Double-click the slider to return to it.
     };
 
-    NumberControl(const juce::String& name, const juce::String& explanation, Range);
+    NumberControl(const juce::String& name, const juce::String& explanation, Range,
+                  juce::String (*format)(int) = nullptr);
     ~NumberControl() override;
 
     int value() const { return current; }
