@@ -1,4 +1,5 @@
 #include "app.h"
+#include "browser/Browser.h"
 #include "files/Card.cpp"
 #include "files/ExportChoices.cpp"
 #include "files/FilesArea.cpp"
@@ -71,6 +72,39 @@ void SongDesk::answer(int index, int number)
 
 void SongDesk::showFileLimits()
 {
-    workspace.say("This preview keeps edits only while this tab is open. Use Classic for saved projects.");
+    workspace.say("Use Song to open or download a project. Changes are saved in this browser.");
+}
+
+void SongDesk::savedInBrowser()
+{
+    (inView == WhichSong::a ? originalA : originalB) = editor.snapshot();
+    changes.sendChangeMessage();
+}
+
+extern "C" {
+[[clang::export_name("songRevision")]] unsigned songRevision()
+{
+    return desktopContext().desk.songRevision();
+}
+
+[[clang::export_name("saveRequested")]] bool saveRequested()
+{
+    return desktopContext().desk.takeSaveRequest();
+}
+
+[[clang::export_name("savedInBrowser")]] void savedInBrowser()
+{
+    desktopContext().desk.savedInBrowser();
+}
+
+[[clang::export_name("visibleSong")]] int visibleSong()
+{
+    return desktopContext().desk.songInView() == WhichSong::a ? 0 : 1;
+}
+
+[[clang::export_name("showSong")]] void showSong(int index)
+{
+    desktopContext().desk.show(index == 0 ? WhichSong::a : WhichSong::b);
+}
 }
 } // namespace iconsequence

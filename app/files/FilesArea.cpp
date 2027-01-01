@@ -166,7 +166,7 @@ void FilesArea::refreshButtons()
 void FilesArea::saveSong()
 {
 #if defined(__EMSCRIPTEN__)
-    desk.showFileLimits();
+    desk.save();
 #else
     if (songWindow == nullptr || songWindow->canSave())
         desk.save();
