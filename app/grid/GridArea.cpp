@@ -397,7 +397,11 @@ void GridArea::dragTo(juce::Point<float> point, const juce::ModifierKeys& held)
             if (press->firstDirection) {
                 const auto& selection = press->selectionBefore;
                 const bool inBlock = selection.contains(press->from) && selection != SlotRect::single(press->from);
-                if (press->kind == PressKind::rightClick && !inBlock) {
+                if (press->kind == PressKind::rightClick || inBlock) {
+                    if (inBlock)
+                        press->stroke.setBox({selection.step - press->from.step, selection.track - press->from.track,
+                                              selection.steps, selection.tracks},
+                                             {stepCount, trackCount});
                     press->kind = PressKind::eraseStroke;
                     press->stroke.extend(strokePoint(press->start));
                 } else {

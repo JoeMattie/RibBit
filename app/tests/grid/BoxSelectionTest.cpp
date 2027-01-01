@@ -483,3 +483,40 @@ TEST_CASE("notes boxed from the near half of the empty slots beside them are pas
         CHECK(t.slots() == expected);
     }
 }
+
+TEST_CASE("a right drag sweeps the whole note box from a note or a gap")
+{
+    for (const bool gap : {false, true})
+        for (const bool cancel : {false, true}) {
+            CAPTURE(gap);
+            CAPTURE(cancel);
+            test::TestGrid t;
+            SlotGrid before;
+            for (int track = 1; track <= 5; ++track)
+                for (int step = 1; step <= 9; ++step)
+                    before.at({track, step}) = note;
+            if (gap)
+                before.at({3, 3}) = Empty{};
+            t.openPattern(before);
+            t.selectBox({2, 2}, {3, 3});
+            t.pressRight({3, 3});
+            t.finger.dragTo(t.centreOf({3, 8}));
+            t.finger.dragTo(t.centreOf({4, 8}));
+            auto expected = before;
+            for (int track : {2, 3})
+                for (int step = 2; step <= 8; ++step)
+                    expected.at({track, step}) = Empty{};
+            expected.at({4, 7}) = expected.at({4, 8}) = Empty{};
+            CHECK(t.grid.shownPicture().slots == expected);
+            CHECK(t.slots() == before);
+            if (cancel)
+                t.type(juce::KeyPress{juce::KeyPress::escapeKey});
+            t.finger.release();
+            if (!cancel) {
+                CHECK(t.slots() == expected);
+                t.context.workspace.undo();
+            }
+            CHECK(t.slots() == before);
+            CHECK_FALSE(t.context.editor.canUndo());
+        }
+}
