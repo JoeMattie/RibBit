@@ -186,3 +186,43 @@ TEST_CASE("sounds come back with every value the same, and keep what a newer app
         }
     }
 }
+
+TEST_CASE("note offsets reopen on the same track and step, including the last step")
+{
+    Song song = songWithFourPatterns();
+    auto& cell = song.patterns.back().at({tracksInPattern - 1, stepCount - 1});
+    cell = Note{};
+    const auto plain = textOf(song);
+    CHECK(plain.find("\"offset24\"") == std::string::npos);
+    CHECK(plain.find("\"formatVersion\": 36,") == std::string::npos);
+    CHECK(plain.find("\"oldestReader\": 2,") != std::string::npos);
+    for (const int parts : NoteOffset::choices) {
+        CAPTURE(parts);
+        std::get<Note>(cell).offset = NoteOffset{parts};
+        const auto text = textOf(song);
+        if (parts != 0) {
+            CHECK(text.find("\"formatVersion\": 36,") != std::string::npos);
+            CHECK(text.find("\"oldestReader\": 36,") != std::string::npos);
+        }
+        const auto back = opened(text);
+        CHECK_FALSE(back.report.keepOriginal());
+        CHECK(back.song.patterns == song.patterns);
+        CHECK(textOf(back.song) == text);
+    }
+    std::get<Note>(cell).offset = NoteOffset{};
+    CHECK(textOf(song) == plain);
+}
+
+TEST_CASE("a damaged note offset leaves the original note on the grid")
+{
+    Song song = songWithFourPatterns();
+    song.patterns.front().at({0, 2}) = Note{.offset = NoteOffset{8}};
+    const auto text = textOf(song);
+    REQUIRE(text.find("\"offset24\": 8") != std::string::npos);
+    for (const auto* bad : {"-1", "4", "8.1", "24", "null"}) {
+        CAPTURE(bad);
+        const auto back = opened(test::with(text, "\"offset24\": 8", std::string{"\"offset24\": "} + bad));
+        CHECK_FALSE(back.report.repairs.empty());
+        CHECK(back.song.patterns.front().at({0, 2}) == Slot{Note{}});
+    }
+}
