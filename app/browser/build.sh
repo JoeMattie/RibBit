@@ -31,7 +31,9 @@ python3 app/about/third_party_notices.py --app RibBit --juce external/JUCE \
     --library "yyjson 0.13.0" MIT https://github.com/ibireme/yyjson "$yyjson" \
     --output "$out/site/THIRD-PARTY-NOTICES.txt"
 python3 app/browser/assets.py "$out/assets" "$out/site"
-flags+=('-DICONSEQUENCE_VERSION="0.1.0"' -I"$out/assets" '-DICONSEQUENCE_PRODUCT_NAME="RibBit"')
+version=0.1.0
+cmake -Dgit=git -Dsource="$PWD" -Dversion="$version" -Doutput="$out/assets/BuildInfo.h" -P app/about/write_build_info.cmake
+flags+=("-DICONSEQUENCE_VERSION=\"$version\"" -I"$out/assets" '-DICONSEQUENCE_PRODUCT_NAME="RibBit"')
 "$llvm/bin/clang++" -std=c++20 "${flags[@]}" -Wno-c23-extensions -c "$out/assets/assets.cpp" -o "$out/objects/assets.o"
 flags+=(-I"$yyjson/src" -DYYJSON_DISABLE_FILE=1 -DYYJSON_DISABLE_UTILS=1
         -DYYJSON_DISABLE_INCR_READER=1 -DYYJSON_DISABLE_NON_STANDARD=1)
