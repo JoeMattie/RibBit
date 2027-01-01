@@ -119,6 +119,7 @@ private:
         SlotRect grabbed{};
         DragAction actionWithoutKeys = DragAction::move;
 
+        std::optional<Note> paintNote{};
         std::optional<Note> noteToClear{};          // A second mouse press, unless it becomes a drag.
         std::optional<grid::PitchDrag> pitchDrag{}; // Only for a pitch. Its first note is the one at from.
         std::optional<Note> insteadOfStop{};        // The new note there, if the pitch drag began on a stop.
@@ -157,6 +158,7 @@ private:
     void beginSecondCorner(const juce::MouseEvent&);
     void dragTo(juce::Point<float>, const juce::ModifierKeys& held);
     void beginDrag();
+    bool beginRowEdit();
     Command editRow(const GridPress&) const;
     Command swapSlots(const GridPress&) const;
     Command copySlot(const GridPress&) const;
