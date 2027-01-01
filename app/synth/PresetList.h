@@ -3,6 +3,7 @@
 #include "NamesInList.h"
 #include "OwnWaves.h"
 #include "SongSounds.h"
+#include "synth/instruments/Factory.h"
 
 namespace iconsequence {
 
@@ -11,7 +12,9 @@ namespace iconsequence {
 // Or the same for the waves. The own ones are all in one folder, and the song has no list of them.
 class PresetList final : public NamesInList {
 public:
-    PresetList(const std::vector<Preset>& builtIn, OwnPresets&, AppContext&);
+    PresetList(const std::vector<Preset>& builtIn, OwnPresets&, AppContext&,
+               std::span<const FactoryFolder> factory = {});
+    bool hasFactoryFolders() const { return !families.empty(); }
     static PresetList ofWaves(OwnPresets&);
 
     struct Entry {
@@ -65,6 +68,7 @@ private:
     std::optional<juce::String> whyNoFolderCalled(const std::string&) const override;
 
     const std::vector<Preset>& builtInPresets;
+    std::span<const FactoryFolder> families;
     OwnPresets& ownPresets;
     std::optional<SongSounds> songSounds; // Only in a list of sounds.
 };

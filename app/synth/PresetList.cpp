@@ -9,9 +9,11 @@ PresetList::PresetList(const std::vector<Preset>& builtIn, OwnPresets& own) : bu
 {
 }
 
-PresetList::PresetList(const std::vector<Preset>& builtIn, OwnPresets& own, AppContext& context)
+PresetList::PresetList(const std::vector<Preset>& builtIn, OwnPresets& own, AppContext& context,
+                       std::span<const FactoryFolder> factory)
     : PresetList(builtIn, own)
 {
+    families = factory;
     songSounds.emplace(context);
 }
 
@@ -28,6 +30,9 @@ std::vector<PresetList::Entry> PresetList::all() const
             entries.push_back({&saved, "Saved in this song", {SoundFolder::Kind::song}, saved.sound});
     for (const auto& preset : builtInPresets)
         entries.push_back({&preset.sound, preset.purpose, {}});
+    for (const auto& family : families)
+        for (const auto& preset : family.presets)
+            entries.push_back({&preset.sound, preset.purpose, {SoundFolder::Kind::defaults, family.name}});
     for (const auto& folder : ownPresets.folders())
         for (const auto& own : ownPresets.all())
             if (own.folder == folder && isOneOfThese(own))
@@ -45,6 +50,8 @@ std::vector<SoundFolder> PresetList::folders() const
     if (songSounds)
         all.push_back({SoundFolder::Kind::song});
     all.push_back({SoundFolder::Kind::defaults});
+    for (const auto& family : families)
+        all.push_back({SoundFolder::Kind::defaults, family.name});
     for (auto& name : ownPresets.folders())
         if (!isFolderOfWaves(name) || hasSound(name))
             all.push_back({SoundFolder::Kind::own, std::move(name)});
@@ -87,6 +94,8 @@ std::optional<SoundId> PresetList::soundNamed(const juce::String& name, const So
         const auto* found = songSounds->find(name);
         return found != nullptr ? std::optional{SoundId{found->sound}} : std::nullopt;
     }
+    if (folder.kind == SoundFolder::Kind::defaults)
+        return std::nullopt;
     const auto number = ownNumber({name.toStdString(), folder.name});
     return number != 0 ? std::optional{SoundId{number}} : std::nullopt;
 }

@@ -11,7 +11,7 @@ struct SoundFolder {
     enum class Kind { song, defaults, own };
 
     Kind kind = Kind::defaults;
-    std::string name = {}; // Of an own one, as in OwnPresetId.
+    std::string name = {}; // A factory family, or the folder from OwnPresetId.
 
     juce::String shownName(const OwnWords& = wordsForSounds) const;
     bool operator==(const SoundFolder&) const = default;
