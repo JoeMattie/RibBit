@@ -98,7 +98,7 @@ async function run(spec, evidence) {
     assert.equal(await evaluate('document.querySelector("footer a").getAttribute("href")'),'./classic/');
     const scale = width / 1280;
     const mouse = (type,x,y) => call('Input.dispatchMouseEvent',{
-      type,x:x*scale,y:y*scale,button:'left',buttons:type==='mousePressed'?1:0,clickCount:1
+      type,x:x*scale,y:y*scale,button:'left',buttons:type==='mouseReleased'?0:1,clickCount:1
     });
     async function picture(stage) {
       const {data} = await call('Page.captureScreenshot',{format:'png'});
@@ -129,6 +129,27 @@ async function run(spec, evidence) {
     assert.equal(await firstStep(),edited);
     await click(1053,84);
     await until(async () => await firstStep() === empty,'undo after Help');
+    await click(610,766);
+    const noteAt = x => evaluate(`document.querySelector('canvas').getContext('2d')
+      .getImageData(${Math.round((x-10)*scale)},${Math.round(136*scale)},${Math.round(20*scale)},${Math.round(12*scale)})
+      .data.some((value,i) => i%4 === 0 && value > 180)`);
+    await until(()=>noteAt(44),'note at step 1');
+    for (const interrupt of ['lostpointercapture','pointercancel','blur','release']) {
+      await mouse('mousePressed',44,142);
+      await mouse('mouseMoved',200,142);
+      await until(()=>noteAt(200),'drag preview at step 5');
+      if (interrupt === 'lostpointercapture')
+        await evaluate(`document.querySelector('canvas').releasePointerCapture(1)`);
+      if (interrupt === 'pointercancel')
+        await evaluate(`document.querySelector('canvas').dispatchEvent(
+          new PointerEvent('pointercancel',{pointerId:1,isPrimary:true}))`);
+      if (interrupt === 'blur') await evaluate(`document.querySelector('canvas').blur()`);
+      await mouse('mouseReleased',interrupt === 'release' ? 239 : 200,142);
+      if (interrupt !== 'release')
+        await until(()=>noteAt(44),interrupt + ' restores step 1');
+    }
+    await until(()=>noteAt(239),'drop at step 6');
+    await click(44,142); // Settings checks cursor movement at the start of the grid.
     const mixerRegion = () => evaluate(`document.querySelector('canvas').getContext('2d')
       .getImageData(${Math.round(250*scale)},${Math.round(420*scale)},${Math.round(900*scale)},1)
       .data.join(',')`);

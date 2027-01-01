@@ -1,5 +1,6 @@
 #include "app.h"
 #include "Browser.h"
+#include "grid/GridArea.h"
 
 namespace {
 class BrowserSettings final : public juce::PropertySet {
@@ -53,6 +54,13 @@ extern "C" [[clang::export_name("restoreSettings")]] void restoreSettings(const 
                 preferences->setValue(name.toString(), value);
         preferences->changed = false;
     }
+}
+
+extern "C" [[clang::export_name("cancelGridPress")]] void cancelGridPress()
+{
+    auto* target = juce::Desktop::getInstance().getMainMouseSource().getComponentUnderMouse();
+    if (auto* grid = dynamic_cast<iconsequence::GridArea*>(target))
+        grid->globalFocusChanged(nullptr);
 }
 
 extern "C" [[clang::export_name("changedSettings")]] const char* changedSettings()

@@ -39,11 +39,17 @@ export function listen(canvas, api, redraw, onGesture) {
         flush();
     }
 
+    function cancel(event) {
+        // JUCE still needs a release. Discard the grid preview before mouseUp can commit it.
+        api.cancelGridPress();
+        forward(2, event, active);
+    }
+
     function input(event) {
         const down = event.type === 'pointerdown';
         if (!event.isPrimary || (active && active.id !== event.pointerId)) return;
         if (event.type === 'pointercancel' || event.type === 'lostpointercapture') {
-            if (active) forward(2, event, active);
+            if (active) cancel(event);
             return;
         }
         const point = position(event);
@@ -98,7 +104,7 @@ export function listen(canvas, api, redraw, onGesture) {
     function blur(event) {
         if (active) {
             const id = active.id;
-            forward(2, event, active);
+            cancel(event);
             if (canvas.hasPointerCapture(id)) canvas.releasePointerCapture(id);
         }
         keys.clear();
