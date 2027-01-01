@@ -256,10 +256,10 @@ public:
         place(views.gridRow, bounds.gridViews);
         place(views, bounds.footerViews);
         views.piano.onClick = [this] {
-            keyboard.showPiano();
             if (footer == Footer::instrument)
-                closePanel();
-            else if (footer == Footer::effects)
+                return returnToPlaying(Exit::cancel);
+            keyboard.showPiano();
+            if (footer == Footer::effects)
                 showMixer(mixerLayout, false);
         };
         views.fx.onClick = [this] { toggleShelf(); };
@@ -311,6 +311,14 @@ public:
     {
         isWindowOpen = false;
         open(title, std::move(content), layout::areaBounds().panelTitle, layout::areaBounds().largePanel);
+    }
+
+    void returnToPlaying(Exit choice) override
+    {
+        if (choice == Exit::set && beforeEdit.surface != KeyboardArea::PlayingState::Surface::pads)
+            beforeEdit.instrument = context.workspace.instrument();
+        closePanel();
+        keyboard.restorePlayingState(beforeEdit);
     }
 
     void closePanel() override
@@ -536,7 +544,14 @@ private:
         const bool isMixer = dynamic_cast<PanelOverGrid*>(content.get()) != nullptr;
         const bool isInstrument = dynamic_cast<SynthPage*>(content.get()) != nullptr;
         auto frame = std::make_unique<LargePanel>(title, std::move(content), !isInstrument);
-        frame->onClose = [this] { closePanel(); };
+        if (isInstrument && footer != Footer::instrument)
+            beforeEdit = keyboard.playingState();
+        frame->onClose = [this, isInstrument] {
+            if (isInstrument)
+                returnToPlaying(Exit::cancel);
+            else
+                closePanel();
+        };
         // Shift with an arrow key works beside a panel that leaves the grid free, and a screen reader can press Clone.
         frame->onEscape = [&workspace = context.workspace] {
             const bool wasBusy = workspace.isHalfDone() || workspace.isCarrying();
@@ -821,6 +836,7 @@ private:
     SynthArea synth{context};
     KeyboardArea keyboard{context};
     ViewButtons views{controls, synth};
+    KeyboardArea::PlayingState beforeEdit = keyboard.playingState();
     Footer footer = Footer::play;
     Logo logo{juce::Justification::bottomLeft}; // Right above the name of the song.
     OverloadLine soundWarning{context.sound, OverloadLine::Room::fewWords};

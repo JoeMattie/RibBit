@@ -537,7 +537,7 @@ Status Workspace::openSong(Song song, std::optional<int> selectedRow)
     heardControls.forget();
     held.letGoOfAll();
     listeners.call([](Listener& listener) { listener.letGoOfKeys(); });
-    padSound.reset();
+    padTarget.reset();
     listeners.call([](Listener& listener) { listener.letGoOfSong(); });
     followedInHistory.reset();
     setGroup(std::nullopt);
@@ -581,7 +581,7 @@ void Workspace::swapSong(SongAside& other)
         if (clip)
             clip->wasOtherSongInView = true;
 
-    padSound.reset();
+    padTarget.reset();
     listeners.call([](Listener& listener) { listener.letGoOfSong(); });
     listeners.call([](Listener& listener) { listener.otherSongInView(); });
     playNextKeyWith(currentInstrument); // That of this song.
@@ -2360,12 +2360,12 @@ void Workspace::setGlideAtCursor(bool shouldGlide)
 
 InstrumentNumber Workspace::instrumentForEditing() const
 {
-    return padSound && editor.song().findInstrument(*padSound) ? *padSound : instrument();
+    return padTarget ? editor.song().padInstrument(*padTarget).value_or(instrument()) : instrument();
 }
 
-void Workspace::targetPadSound(std::optional<InstrumentNumber> sound)
+void Workspace::targetPadSound(std::optional<PadNumber> pad)
 {
-    if (std::exchange(padSound, sound) != sound)
+    if (std::exchange(padTarget, pad) != pad)
         tellModeChanged();
 }
 

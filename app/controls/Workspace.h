@@ -453,7 +453,8 @@ public:
 
     /// A pad can open its sound without selecting its track or changing what Piano plays.
     InstrumentNumber instrumentForEditing() const;
-    void targetPadSound(std::optional<InstrumentNumber>);
+    std::optional<PadNumber> targetedPad() const { return padTarget; }
+    void targetPadSound(std::optional<PadNumber>);
     /// Silent. In that mode, it moves the cursor to the track of this instrument, unless isDragging(). The cursor stays
     /// with an automation note that is armed or on the controls, because that can change any instrument.
     void setInstrument(InstrumentNumber);
@@ -877,7 +878,7 @@ private:
     HeardPlayhead& heard;
     juce::ChangeBroadcaster& heardChanges;
     juce::ChangeBroadcaster& songChanges;
-    std::optional<InstrumentNumber> padSound;
+    std::optional<PadNumber> padTarget;
     const Toggles& toggles;
 
     int latestChoice = 0;             // See choice. No two songs share a number.

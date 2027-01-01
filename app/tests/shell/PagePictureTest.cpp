@@ -747,6 +747,108 @@ TEST_CASE("Instrument pads fit two rows of eight in the piano area at both windo
     }
 }
 
+namespace {
+void checkPlayingReturn(int width, const juce::String& surface, bool computer, bool escape, bool locked)
+{
+    const juce::String name = surface + (computer ? "-keys" : "-off") +
+                              (escape ? "-escape-" : "-button-") + juce::String(width) + (locked ? "-locked" : "");
+    CAPTURE(name.toStdString());
+    PageWithNotes rig;
+    auto& page = *rig.page;
+    auto& workspace = rig.app.workspace;
+    const auto sound = rig.app.editor.song().instruments.front();
+    REQUIRE(workspace.change(locked ? switchTrackLockOn(sound) : addInstrument(sound)));
+    workspace.setWriting(false);
+    workspace.selectTrack();
+    page.setSize(width, width * 5 / 8);
+    HiddenWindow window{page};
+    auto time = juce::Time::currentTimeMillis();
+    const auto press = [&](const juce::String& title) {
+        window.click(find(page, title), time += 500);
+        deliverMessages();
+    };
+    if (computer)
+        press("Computer keys");
+    press(surface);
+    const bool pads = surface == "Pads";
+    if (pads)
+        press("Pad 2");
+    const auto cursor = workspace.cursor();
+    const auto selection = workspace.selection();
+    const auto instrument = workspace.instrument();
+    press("Instrument Edit");
+    REQUIRE(find(page, "Instrument Edit").getToggleState());
+    rig.app.toggles.setComputerKeysPlayNotes(!computer);
+    rig.app.toggles.set(Toggle::twoRowKeyboard, surface != "Keytar");
+    if (!locked)
+        workspace.setInstrument(InstrumentNumber{2});
+    if (escape) {
+        window.getPeer()->handleKeyPress(juce::KeyPress{juce::KeyPress::escapeKey});
+        deliverMessages();
+    } else {
+        press("Piano");
+    }
+    CHECK_FALSE(find(page, "Instrument Edit").getToggleState());
+    CHECK(find(page, surface).getToggleState());
+    CHECK(find(page, "Computer keys").getToggleState() == computer);
+    CHECK(workspace.instrumentForEditing() == (pads ? InstrumentNumber{2} : instrument));
+    CHECK(workspace.instrument() == instrument);
+    CHECK(workspace.cursor() == cursor);
+    CHECK(workspace.selection() == selection);
+    keepToLookAt(page, name);
+}
+} // namespace
+
+TEST_CASE("Piano and Escape restore the playing surface and target after Instrument Edit")
+{
+    for (const int width : {960, 1280})
+        for (const auto* surface : {"Piano", "Keytar", "Pads"})
+            for (const bool computer : {false, true})
+                for (const bool escape : {false, true})
+                    for (const bool locked : {false, true})
+                        checkPlayingReturn(width, surface, computer, escape, locked);
+}
+
+TEST_CASE("Set keeps the chosen instrument on keys and the grid instrument on Pads")
+{
+    for (const auto* surface : {"Piano", "Keytar", "Pads"}) {
+        CAPTURE(juce::String(surface).toStdString());
+        PageWithNotes rig;
+        auto& page = *rig.page;
+        auto& workspace = rig.app.workspace;
+        REQUIRE(workspace.change(addInstrument(rig.app.editor.song().instruments.front())));
+        workspace.setInstrument(InstrumentNumber{1});
+        workspace.setWriting(false);
+        click(page, surface);
+        const bool pads = juce::String(surface) == "Pads";
+        if (pads)
+            workspace.targetPadSound(PadNumber{1});
+        click(page, "Instrument Edit");
+        workspace.setInstrument(InstrumentNumber{2});
+        if (pads)
+            REQUIRE(workspace.change(assignPad(PadNumber{1}, InstrumentNumber{2})));
+        page.appContext().panels.returnToPlaying(PanelHost::Exit::set);
+        CHECK(workspace.instrument() == InstrumentNumber{pads ? 1 : 2});
+        CHECK(workspace.instrumentForEditing() == InstrumentNumber{2});
+        CHECK(find(page, surface).getToggleState());
+    }
+}
+
+TEST_CASE("Leaving Instrument Edit after switching songs keeps the new song's target")
+{
+    PageWithNotes rig;
+    auto& workspace = rig.app.workspace;
+    REQUIRE(workspace.change(addInstrument(rig.app.editor.song().instruments.front())));
+    SongAside other(rig.app.editor.song());
+    workspace.setInstrument(InstrumentNumber{2});
+    click(*rig.page, "Instrument Edit");
+    workspace.swapSong(other);
+    REQUIRE(find(*rig.page, "Instrument Edit").getToggleState());
+    REQUIRE(workspace.instrument() == InstrumentNumber{1});
+    click(*rig.page, "Piano");
+    CHECK(workspace.instrument() == InstrumentNumber{1});
+}
+
 TEST_CASE("Pads direct the preset list to the last hit and preserve the grid target")
 {
     for (const bool locked : {false, true}) {

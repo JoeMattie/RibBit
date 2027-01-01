@@ -31,6 +31,9 @@ public:
     virtual void showMixerLayout(MixerLayout layout) { if (layout == MixerLayout::hidden) closePanel(); }
     virtual void showEffectShelf() {}
 
+    enum class Exit { cancel, set };
+    virtual void returnToPlaying(Exit) { closePanel(); }
+
     // The Close button and the Escape key do the same.
     // When a click has closed a window or a question, nothing takes clicks for as long as a double click can last,
     // a second at most. That goes for a window behind it and for the next question too. Keys count at once,
