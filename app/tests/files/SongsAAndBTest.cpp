@@ -1,6 +1,7 @@
 #include "AAndBRig.h"
 #include "RealRig.h"
 #include "songfile/format/SongText.h"
+#include "files/NewProject.h"
 
 #include <atomic>
 #include <map>
@@ -52,7 +53,7 @@ TEST_CASE("B is a new song at first, and each song keeps its file, its title and
     CHECK(rig.desk.songsOpened() > songs);
     CHECK(rig.desk.isOpen(a));
     CHECK(rig.desk.file() == juce::File{});
-    CHECK(rig.app.editor.song() == makeNewSong());
+    CHECK(rig.app.editor.song() == makeNewProject());
     CHECK_FALSE(rig.desk.hasUnsavedChanges());
     rig.edit(133);
     CHECK(rig.desk.hasUnsavedChanges());
@@ -122,7 +123,7 @@ TEST_CASE("a Save of A that fails while B is left for a new song still asks")
     rig.answer("Try again");
     CHECK(rig.tempoIn("Bus") == 133);
     CHECK(rig.desk.songInView() == b);
-    CHECK(rig.app.editor.song() == makeNewSong());
+    CHECK(rig.app.editor.song() == makeNewProject());
 }
 
 TEST_CASE("what a hand had begun at the change ends in the song that it leaves, and is not saved there yet")
@@ -145,7 +146,7 @@ TEST_CASE("what a hand had begun at the change ends in the song that it leaves, 
     CHECK(rig.desk.hasUnsavedChanges(a));
     CHECK(rig.keeper->current->tempo == Tempo(151));
     CHECK_FALSE(rig.desk.hasUnsavedChanges(b));
-    CHECK(*rig.keeperB->current == makeNewSong());
+    CHECK(*rig.keeperB->current == makeNewProject());
 }
 
 TEST_CASE("the songs do not change places while a question is open or a Save as runs")

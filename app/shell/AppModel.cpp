@@ -1,3 +1,4 @@
+#include "../files/NewProject.h"
 #include "../files/OwnPresetsOnDisk.h"
 #include "../files/OwnSkins.h"
 #include "../files/Paths.h"
@@ -9,13 +10,14 @@ namespace iconsequence {
 
 #if defined(__EMSCRIPTEN__)
 AppModel::AppModel(std::unique_ptr<juce::PropertySet> settingsToUse)
-    : settings(std::move(settingsToUse)), desk(editor, workspace),
+    : settings(std::move(settingsToUse)), editor(makeNewProject()), desk(editor, workspace),
       ownPresets(std::make_unique<OwnPresetsInMemory>()), ownEffects(std::make_unique<OwnEffects>())
 {
 #else
 AppModel::AppModel(std::unique_ptr<juce::PropertySet> settingsToUse, SongFiles filesToUse)
     : settings(std::move(settingsToUse)),
       folders(filesToUse.folders),
+      editor(makeNewProject()),
       desk(editor, workspace, *settings, std::move(filesToUse)),
       ownSkins(std::make_unique<OwnSkins>(
           folders, *settings, [this](Question question, auto then) { desk.ask(std::move(question), std::move(then)); }))

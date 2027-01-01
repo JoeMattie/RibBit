@@ -1,6 +1,7 @@
 #include "DeskRig.h"
 #include "core/edit/AutomationCommands.h"
 #include "files/Paths.h"
+#include "files/NewProject.h"
 
 #include <filesystem>
 
@@ -1005,7 +1006,7 @@ TEST_CASE("an export stays with the song it began with, also when another one is
     rig.desk.newSong();
     rig.settle();
     rig.answer("Don't save");
-    REQUIRE(rig.app.editor.song() == makeNewSong());
+    REQUIRE(rig.app.editor.song() == makeNewProject());
     rig.keeper->holdsSavesBack = false;
 
     SUBCASE("Try again")
@@ -1036,7 +1037,7 @@ TEST_CASE("an export stays with the song it began with, also when another one is
         rig.settle();
         CHECK(savedSong(rig, other).tempo == Tempo{133});
     }
-    CHECK(rig.app.editor.song() == makeNewSong());
+    CHECK(rig.app.editor.song() == makeNewProject());
 }
 
 TEST_CASE("an export has the song as it was when the person asked for it")

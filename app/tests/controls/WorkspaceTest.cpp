@@ -1,4 +1,5 @@
 #include "SinglePatterns.h"
+#include "files/NewProject.h"
 
 using namespace iconsequence;
 using namespace iconsequence::test;
@@ -448,7 +449,7 @@ TEST_CASE("the app starts with a new song and its only pattern selected, and an 
 {
     Rig rig(std::make_unique<juce::PropertySet>(), SongFiles::none());
     Workspace& workspace = rig.app.workspace;
-    CHECK(rig.app.editor.song() == makeNewSong());
+    CHECK(rig.app.editor.song() == makeNewProject());
     CHECK(workspace.selectedSlot() == OrderSlot{0, 0});
     CHECK(workspace.cursor() == SlotPosition{});
     REQUIRE(workspace.openSong(songWithFourPatterns()).ok());

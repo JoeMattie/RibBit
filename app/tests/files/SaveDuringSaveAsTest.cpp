@@ -1,6 +1,7 @@
 #include "QuickPage.h"
 #include "RealRig.h"
 #include "files/SongWindow.h"
+#include "files/NewProject.h"
 
 #include <atomic>
 
@@ -378,7 +379,7 @@ TEST_CASE("Save in the question at New, Open and closing the app goes into the n
             CHECK(rig.tempoIn("Tram") == Tempo{144});
             CHECK(rig.tempoIn("Bus") == Tempo{97});
             CHECK(hasClosed == (way == Way::close));
-            CHECK((rig.app.editor.song() == makeNewSong()) == (way == Way::newSong));
+            CHECK((rig.app.editor.song() == makeNewProject()) == (way == Way::newSong));
             CHECK((rig.app.editor.song().name == "Ferry") == (way == Way::open));
         }
 }
