@@ -380,15 +380,23 @@ TEST_CASE("a sideways second press previews a row of repeats and a row of notes 
         for (int step = 1; step <= 6; ++step)
             CHECK(rig.app.workspace.shownSlot({0, step}) == rig.app.workspace.shownSlot({0, 0}));
 
+        const Note unselected{.pitch = Pitch{72}};
+        REQUIRE(rig.app.workspace.change(setSlot(rig.app.workspace.shownPlace(), {0, 1}, unselected)));
+        const auto before = rig.app.workspace.shownSlots();
+        auto painted = before;
+        for (int step = 1; step <= 5; ++step)
+            painted.at({0, step}) = unselected;
+
         const auto firstNote = grid.slotPlaces().slot({0, 1}).getCentre();
         const auto lastNote = grid.slotPlaces().slot({0, 5}).getCentre();
         window.clickAt(grid, firstNote, 5000);
         window.pressAt(grid, firstNote, 5100);
         window.dragTo(grid, lastNote, 5200);
-        keepToLookAt(page, "erase-notes-" + juce::String(width), 1.0f);
+        CHECK(grid.shownPicture().slots == painted);
+        CHECK(rig.app.workspace.shownSlots() == before);
+        keepToLookAt(page, "paint-unselected-note-" + juce::String(width), 1.0f);
         window.releaseAt(grid, lastNote, 5300);
-        for (int step = 1; step <= 5; ++step)
-            CHECK(rig.app.workspace.shownSlot({0, step}) == Slot{Empty{}});
+        CHECK(rig.app.workspace.shownSlots() == painted);
 
         const auto firstPattern = test::pointInStrip({1, 0});
         const auto lastPattern = test::pointInStrip({3, 0});
