@@ -168,13 +168,24 @@ public:
 
 enum class Footer { play, instrument, effects };
 
-class ViewButtons final : public juce::Component {
+class ViewButtonRow : public juce::Component {
+public:
+    ViewButtonRow() { setFocusContainerType(FocusContainerType::focusContainer); }
+
+    void paint(juce::Graphics& g) override
+    {
+        g.setColour(juce::Colour{0xff101822});
+        g.fillRoundedRectangle(1, 1, 163, 51, 8);
+        g.setColour(juce::Colour{0xff42eb96});
+        g.drawRoundedRectangle(1, 1, 163, 51, 8, 2);
+    }
+};
+
+class ViewButtons final : public ViewButtonRow {
 public:
     ViewButtons(ControlsArea& controls, SynthArea& synth)
         : automation(controls.automationButton()), mixer(controls.mixerButton()), edit(synth.editButton())
     {
-        setFocusContainerType(FocusContainerType::focusContainer);
-        gridRow.setFocusContainerType(FocusContainerType::focusContainer);
         using Picture = ViewButton::Picture;
         const auto place = [](juce::Component& row, ViewButton& button, Picture picture, int x) {
             button.showPicture(picture);
@@ -197,15 +208,7 @@ public:
         fx.setOn(footer == Footer::effects);
     }
 
-    void paint(juce::Graphics& g) override
-    {
-        g.setColour(juce::Colour{0xff101822});
-        g.fillRoundedRectangle(1, 1, 163, 51, 8);
-        g.setColour(juce::Colour{0xff42eb96});
-        g.drawRoundedRectangle(1, 1, 163, 51, 8, 2);
-    }
-
-    juce::Component gridRow;
+    ViewButtonRow gridRow;
     ViewButton &automation, &mixer, &edit;
     ViewButton piano{"", "Piano", "Piano", "Show the piano keys"};
     ViewButton fx{"", "FX Shelf", "FX Shelf", "Show or hide the pedal shelf"};
