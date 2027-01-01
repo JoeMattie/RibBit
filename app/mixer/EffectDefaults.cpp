@@ -224,6 +224,22 @@ Presets presetsOf(const Pumper& usual)
         {"Slow swell", "The sound grows slowly over 16 steps", swell},
         {"Off the beat", "It goes away between the beats", offBeat},
         {"Half time", "On every second beat", duck(8, 70)},
+        {"Quick dip", "Leaves a short gap for the kick and brings the bass straight back",
+         Pumper{.depth = PumperDepth{85}, .release = PumperRelease{20}, .shape = PumperShape{15}}},
+        {"Bass only", "Ducks only the bass below 120 Hz",
+         Pumper{.depth = PumperDepth{90}, .release = PumperRelease{45}, .bassOnly = PumperBass{120}}},
+        {"Late rise", "Holds a pad back until the end of each beat",
+         Pumper{.depth = PumperDepth{95}, .hold = PumperHold{25}, .release = PumperRelease{70},
+                .shape = PumperShape{85}}},
+        {"Sixteenth pulse", "Gives a sustained note four light dips per beat", duck(1, 45)},
+        {"Dotted eighth", "Shifts the accent across the beat with a dip every three steps", duck(3, 80)},
+        {"Dotted quarter", "Makes room for a kick every six steps", duck(6, 95)},
+        {"Backbeat", "Ducks on beats two and four of a four-beat bar",
+         Pumper{.steps = PumperSteps{8}, .depth = PumperDepth{80}, .release = PumperRelease{25},
+                .shift = PumperShift{50}}},
+        {"Long breath", "Fades down and back up once in 16 steps",
+         Pumper{.steps = PumperSteps{16}, .depth = PumperDepth{55}, .attack = PumperAttack{40},
+                .release = PumperRelease{55}}},
     };
 }
 
@@ -240,6 +256,22 @@ Presets presetsOf(const TubeDrive& usual)
         {"Dark dirt", "Dirt without sharp high tones, for a bass", dirt(60, 20, 0)},
         {"Sharp", "Bright dirt that cuts through the others", dirt(60, 85, 0)},
         {"All the way", "As dirty as it gets", dirt(100, 60, 0)},
+        {"Tape keys", "Softens the high notes of an electric piano",
+         TubeDrive{.drive = TubeDriveAmount{30}, .tone = TubeDriveTone{30}, .mode = TubeDrive::Mode::tape}},
+        {"Tape drums", "Rounds off hard snare hits and keeps the lows below 110 Hz clean",
+         TubeDrive{.drive = TubeDriveAmount{65}, .tone = TubeDriveTone{55}, .cleanBass = TubeDriveBass{110},
+                   .mode = TubeDrive::Mode::tape}},
+        {"Hot tape", "Thick tape distortion for sustained chords",
+         TubeDrive{.drive = TubeDriveAmount{90}, .tone = TubeDriveTone{40}, .mode = TubeDrive::Mode::tape}},
+        {"Bass rasp", "Adds grit above 190 Hz and keeps the low notes clear",
+         TubeDrive{.drive = TubeDriveAmount{80}, .tone = TubeDriveTone{75}, .cleanBass = TubeDriveBass{190}}},
+        {"Snare crack", "Adds a hard bright edge to the attack",
+         TubeDrive{.drive = TubeDriveAmount{45}, .tone = TubeDriveTone{85}, .mode = TubeDrive::Mode::transistor}},
+        {"Clipped lead", "Hard clipping with softer highs for a single melody",
+         TubeDrive{.drive = TubeDriveAmount{85}, .tone = TubeDriveTone{35}, .mode = TubeDrive::Mode::transistor}},
+        {"Light sparkle", "Adds a little brightness to a clean pluck", dirt(20, 80, 0)},
+        {"Muted chords", "Takes the edge off bright chords with a little drive", dirt(35, 10, 0)},
+        {"Lead boost", "Bright overdrive with two decibels of output gain", dirt(75, 70, 2)},
     };
 }
 
@@ -264,6 +296,13 @@ Presets presetsOf(const Amp& usual)
         {"Metal", "Tight low end with a lot of gain", amp(Model::metal, 75, 55, 45, 65, -1)},
         {"Deep bass", "Deep and round, growls when pushed", amp(Model::bass, 35, 70, 45, 30, -2)},
         {"Tiny radio", "Thin and broken, as from a pocket radio", amp(Model::tinyRadio, 60, 20, 80, 40, -2)},
+        {"Jazz chords", "Warm clean chords with less pick noise", amp(Model::americanClean, 20, 60, 65, 20, -1)},
+        {"Funk chops", "Thin bright chords leave room for the bass", amp(Model::americanClean, 30, 20, 35, 85, 0)},
+        {"Slide guitar", "Brings out the middle of a sustained note", amp(Model::americanTweed, 80, 35, 80, 45, -2)},
+        {"Rock rhythm", "Cuts the lows for tight overdriven chords", amp(Model::britishCrunch, 70, 30, 60, 65, -1)},
+        {"Singing lead", "High gain with strong mids and softer highs", amp(Model::metal, 85, 40, 75, 35, -2)},
+        {"Picked bass", "Brings out the attack of each bass note", amp(Model::bass, 60, 45, 65, 75, -1)},
+        {"Even strum", "Evens out hard strums and cuts the low mids", amp(Model::acoustic, 85, 45, 25, 65, 0)},
     };
 }
 
@@ -284,6 +323,19 @@ Presets presetsOf(const Fuzz& usual)
         {"Rough", "Thick, with torn edges", dirt(60, 40, 50)},
         {"Torn", "Two notes at once tear each other", dirt(75, 85, 65)},
         {"All the way", "As dirty and torn as it gets", dirt(100, 100, 75)},
+        {"Octave lead", "Adds a clear upper octave to single notes",
+         Fuzz{.drive = FuzzDrive{70}, .tone = FuzzTone{75}, .octave = FuzzOctave{90}}},
+        {"Bass harmonics", "Blends a little octave into a dark bass line",
+         Fuzz{.drive = FuzzDrive{50}, .tone = FuzzTone{25}, .octave = FuzzOctave{35}}},
+        {"Gated riff", "Cuts the tails short between loud notes",
+         Fuzz{.drive = FuzzDrive{65}, .fuzz = FuzzAmount{25}, .starve = FuzzStarve{65}}},
+        {"Fading battery", "Makes the end of each chord sputter",
+         Fuzz{.drive = FuzzDrive{45}, .fuzz = FuzzAmount{65}, .tone = FuzzTone{40}, .starve = FuzzStarve{35}}},
+        {"Octave stabs", "Short bright bursts with a ragged upper octave",
+         Fuzz{.drive = FuzzDrive{80}, .fuzz = FuzzAmount{45}, .tone = FuzzTone{85},
+              .octave = FuzzOctave{65}, .starve = FuzzStarve{50}}},
+        {"Velvet sustain", "Keeps long notes smooth and rolls off the highs", dirt(90, 0, 25)},
+        {"Snare buzz", "Adds a bright rasp with little sustain", dirt(30, 75, 90)},
     };
 }
 
@@ -307,6 +359,13 @@ Presets presetsOf(const Crusher& usual)
         {"Lo-fi radio", "Dark and narrow, like a worn broadcast", crush(6, 5600, 25, 20, std::nullopt, 4)},
         {"Jitter dust", "Heavy jitter that turns aliasing into soft dust", crush(7, 6400, 85, 55, 140, 2)},
         {"Broken chip", "Severe low-rate sputter with an unsteady clock", crush(2, 1800, 40, 45, std::nullopt, -2)},
+        {"Drum grain", "Adds grain to drum tails at full sample rate", crush(5, 48000, 0, 95)},
+        {"Soft keys", "Rounds off the highs of a sampled piano", crush(10, 20000, 5, 30)},
+        {"Metallic hats", "Folds high cymbal tones down into a steady clang", crush(14, 7500, 0, 100)},
+        {"Bass fizz", "Leaves the lows clean and adds jitter above 110 Hz", crush(6, 14000, 65, 90, 110)},
+        {"Pixel lead", "Coarse volume steps for a bright lead", crush(3, 32000, 0, 80, std::nullopt, -2)},
+        {"Dusty drums", "Keeps the kick clear under a noisy snare", crush(8, 4200, 70, 40, 190)},
+        {"Hollow bells", "Adds low ringing overtones with a slow steady clock", crush(12, 2700, 0, 65)},
     };
 }
 
