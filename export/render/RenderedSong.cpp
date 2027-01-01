@@ -21,6 +21,7 @@ constexpr int blockFrames = 4096;
 constexpr float fullScale = 1.0f;
 constexpr double decibelsAfterTurningDown = -1;
 
+#if !defined(__EMSCRIPTEN__)
 std::string newScratchName()
 {
     constexpr std::string_view digits = "0123456789abcdef";
@@ -31,8 +32,40 @@ std::string newScratchName()
     return name + ".tmp";
 }
 
+#endif
 } // namespace
 
+#if defined(__EMSCRIPTEN__)
+extern "C" {
+[[clang::import_module("audioExport"), clang::import_name("storeSamples")]] void storeSamples(const float*, int);
+[[clang::import_module("audioExport"), clang::import_name("readSamples")]] void readSamples(float*, int, int);
+}
+
+class RenderedSong::ScratchFile {
+public:
+    bool write(std::span<const float> samples)
+    {
+        storeSamples(samples.data(), samples.size());
+        return true;
+    }
+
+    bool goToStart()
+    {
+        offset = 0;
+        return true;
+    }
+
+    bool read(std::span<float> samples)
+    {
+        readSamples(samples.data(), samples.size(), offset);
+        offset += samples.size();
+        return true;
+    }
+
+private:
+    std::size_t offset = 0;
+};
+#else
 class RenderedSong::ScratchFile {
 public:
     explicit ScratchFile(std::filesystem::path newPath)
@@ -76,6 +109,8 @@ private:
     std::fstream stream;
 };
 
+#endif
+
 std::uint64_t scratchBytes(std::int64_t frames)
 {
     return static_cast<std::uint64_t>(frames) * 2 * sizeof(float);
@@ -99,9 +134,14 @@ RenderedSong::~RenderedSong() = default;
 
 Result<RenderedSong> RenderedSong::create(const std::filesystem::path& folder, double sampleRate)
 {
+#if defined(__EMSCRIPTEN__)
+    (void)folder;
+    auto file = std::make_unique<ScratchFile>();
+#else
     auto file = std::make_unique<ScratchFile>(folder / newScratchName());
     if (!file->isOpen())
         return Error{ErrorKind::cannotWrite, "The app cannot write to its own folder, so it cannot export."};
+#endif
     return RenderedSong(std::move(file), sampleRate);
 }
 
