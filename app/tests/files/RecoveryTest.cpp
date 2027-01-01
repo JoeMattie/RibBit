@@ -92,6 +92,7 @@ TEST_CASE("Recover opens the song with the dot, and the first Save asks before "
     CHECK(rig.asked().startsWith("Recover"));
     CHECK(rig.asked().contains("Bus"));
     rig.answer("Recover");
+    CHECK_FALSE(rig.app.workspace.isWriting());
     CHECK(rig.app.editor.song().name == "Bus");
     CHECK(rig.desk.hasUnsavedChanges());
     CHECK(rig.desk.question() == nullptr);

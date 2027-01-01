@@ -1,3 +1,4 @@
+#include "PageRig.h"
 #include "RealRig.h"
 #include "files/SongBrowser.h"
 #include "songfile/format/SongText.h"
@@ -554,3 +555,48 @@ TEST_CASE("the top of a network share shows its folders")
     }
 }
 #endif
+
+TEST_CASE("opening a song at launch and reopening it leave Write off until the player enables it")
+{
+    const test::TemporaryFolder disk;
+    const auto folders = disk.appFolders();
+    const auto file = folders.songs.getChildFile("Night bus.rib");
+    {
+        RealRig maker{folders};
+        maker.saveIn(file);
+    }
+    for (const juce::Point size : {juce::Point{960, 600}, {1280, 800}}) {
+        for (const bool writing : {true, false}) {
+            CAPTURE(size.x);
+            CAPTURE(writing);
+            RealRig rig{folders};
+            PageView page{rig.model};
+            page.setSize(size.x, size.y);
+            auto& workspace = rig.app.workspace;
+            workspace.setHalfSpeed(true);
+            for (int opened : {1, 2}) {
+                CAPTURE(opened);
+                workspace.setWriting(writing);
+                rig.desk.open(file);
+                REQUIRE(rig.waitUntil([&] { return rig.desk.filesOpened() == opened; }));
+                test::deliverMessages();
+                auto& write = test::PageRig::button(page, "WRITE");
+                CHECK_FALSE(workspace.isWriting());
+                CHECK_FALSE(write.getToggleState());
+                CHECK(workspace.isAtHalfSpeed());
+                const auto before = rig.app.editor.snapshot();
+                const auto key = workspace.pressKey(Pitch{67});
+                REQUIRE(key != Press::none);
+                workspace.letGo(key);
+                REQUIRE(rig.app.editor.song() == *before);
+                REQUIRE_FALSE(rig.desk.hasUnsavedChanges());
+                write.onClick();
+                REQUIRE(workspace.isWriting());
+                workspace.letGo(workspace.pressKey(Pitch{67}));
+                REQUIRE(std::get<Note>(workspace.shownSlot({0, 0})).pitch == Pitch{67});
+                workspace.undo();
+                REQUIRE(rig.waitUntil([&] { return !rig.desk.hasUnsavedChanges(); }));
+            }
+        }
+    }
+}

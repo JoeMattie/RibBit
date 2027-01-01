@@ -778,6 +778,8 @@ void SongDesk::putOnDesk(OpenSong& own, const Source& source, const ReadSong& re
         tellKeeper(own); // It stays, and may need its recovery copies again.
         return showNotOpened(own, source, opened.error());
     }
+    if (!read.origin.file.empty() || read.origin.recoveredIn != nullptr)
+        workspace.setWriting(false);
     own.keeper->songOpened(snapshotOf(own), read.origin);
     own.toldFile = own.file();
     own.openSaveAs.reset(); // It was one of the song before.
