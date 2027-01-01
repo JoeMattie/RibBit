@@ -403,6 +403,31 @@ TEST_CASE("the transport stays at the top right with a square direction pad")
     }
 }
 
+TEST_CASE("the direction pad shows the panel along both diagonals and accepts presses across the gaps")
+{
+    RowsPage rig;
+    auto& left = find(rig.page, "Step back");
+    auto& right = find(rig.page, "Step forward");
+    auto& up = find(rig.page, "Step up");
+    auto& down = find(rig.page, "Step down");
+    const auto pad = left.getBounds().getUnion(right.getBounds());
+    const auto image = left.getParentComponent()->createComponentSnapshot(pad);
+    for (int y = 0; y < pad.getHeight(); ++y) {
+        REQUIRE(image.getPixelAt(y, y) == look::colour::panel);
+        REQUIRE(image.getPixelAt(pad.getWidth() - 1 - y, y) == look::colour::panel);
+        for (int x = 0; x < pad.getWidth(); ++x) {
+            const auto point = pad.getPosition() + juce::Point{x, y};
+            int hits = 0;
+            for (auto* button : {&left, &right, &up, &down}) {
+                const auto local = point - button->getPosition();
+                if (button->getBounds().contains(point) && button->hitTest(local.x, local.y))
+                    ++hits;
+            }
+            REQUIRE(hits == 1);
+        }
+    }
+}
+
 TEST_CASE("Follow has a red dot, and lights up in red while it is on")
 {
     RowsPage rig;

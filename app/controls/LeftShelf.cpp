@@ -138,6 +138,10 @@ void StepButton::placeInPad(juce::Rectangle<int> pad, Direction direction)
     setBounds(bounds + pad.getPosition());
     const auto local = juce::AffineTransform::translation(-bounds.getPosition().toFloat());
     wedge.applyTransform(local);
+    face.clear();
+    face.addTriangle(5, 1, side - 5, 1, half, half - 4);
+    face = face.createPathWithRoundedCorners(5.0f);
+    face.applyTransform(rotate.followedBy(local));
     arrow.clear();
     arrow.addTriangle(half - 8, 22, half + 8, 22, half, 10);
     arrow.applyTransform(rotate.followedBy(local));
@@ -154,9 +158,9 @@ void StepButton::paintButton(juce::Graphics& g, bool hovered, bool pressed)
     if (wedge.isEmpty())
         return ToolButton::paintButton(g, hovered, pressed);
     g.setColour(pressed ? look::colour::active : look::colour::control);
-    g.fillPath(wedge);
+    g.fillPath(face);
     g.setColour(hovered || hasKeyboardFocus(false) ? look::colour::focus : look::colour::outline);
-    g.strokePath(wedge, juce::PathStrokeType{2.5f});
+    g.strokePath(face, juce::PathStrokeType{1.5f});
     const auto ink = pressed ? look::colour::textOnActive : look::colour::text;
     g.setColour(ink.withMultipliedAlpha(isEnabled() ? 1.0f : 0.4f));
     g.strokePath(arrow, juce::PathStrokeType{2.0f});

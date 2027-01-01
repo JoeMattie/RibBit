@@ -21,7 +21,7 @@ public:
     void paintButton(juce::Graphics&, bool hovered, bool pressed) override;
 
 private:
-    juce::Path wedge, arrow;
+    juce::Path wedge, face, arrow;
 };
 
 /// The buttons to the left of the piano and their keyboard shortcuts. The page places the transport buttons
