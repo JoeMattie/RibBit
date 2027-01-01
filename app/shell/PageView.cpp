@@ -320,8 +320,8 @@ public:
     {
         if (choice == Exit::set && beforeEdit.surface != KeyboardArea::PlayingState::Surface::pads)
             beforeEdit.instrument = context.workspace.instrument();
-        closePanel();
         keyboard.restorePlayingState(beforeEdit);
+        closePanel();
     }
 
     void closePanel() override
