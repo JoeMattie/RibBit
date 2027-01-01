@@ -392,27 +392,33 @@ void KeyboardArea::togglesChanged()
         pads.show(app.editor.song());
     else
         workspace.targetPadSound(std::nullopt);
+    const auto chosen = toggles.rootAndScale();
+    const auto anchor = piano.keysInView().lowest;
+    const bool changed = hasTwoRows ? twoRowLayout.setScale(chosen, scaleOnly.getToggleState())
+                                    : pianoLayout.setScale(chosen);
     const KeyLayout& wanted = hasTwoRows ? static_cast<const KeyLayout&>(twoRowLayout) : pianoLayout;
     if (!piano.hasLayout(wanted) && piano.hasHeldKeys())
         workspace.holdTogether(); // Another layout lets go of all keys.
     if (piano.setLayout(wanted))
         letGoOfLetters(); // Or a letter that is still held would keep its shortcuts from others.
     piano.setTitle(hasTwoRows ? "Two rows of keys" : "Piano keys");
-    const auto chosen = toggles.rootAndScale();
-    if (twoRowLayout.setScale(chosen, scaleOnly.getToggleState())) {
+    if (changed) {
+        if (!hasTwoRows)
+            piano.showFrom(firstC(anchor).value());
         piano.repaint();
-        range.refresh();
     }
     root.show(chosen.root);
     scale.show(static_cast<int>(chosen.scale));
-    root.setVisible(hasTwoRows);
-    scale.setVisible(hasTwoRows);
+    root.setVisible(!pads.isVisible());
+    scale.setVisible(!pads.isVisible());
     scaleOnly.setVisible(hasTwoRows);
     resized();
 
     const bool hasLetters = toggles.computerKeysPlayNotes();
     computerKeys.setOn(hasLetters);
     showView();
+    if (changed)
+        range.refresh();
     noticeKeyboard();
     if (!hasLetters)
         letGoOfLetters();
@@ -638,7 +644,8 @@ void KeyboardArea::resized()
         constexpr int rootWidth = 66;
         // In the smallest window, the overview needs 4 pixels for each of its 85 keys and a few for the first dot.
         constexpr int scaleWidth = 124;
-        scaleOnly.setBounds(top.removeFromRight(buttonWidth + gap).withTrimmedRight(gap));
+        if (scaleOnly.isVisible())
+            scaleOnly.setBounds(top.removeFromRight(buttonWidth + gap).withTrimmedRight(gap));
         scale.setBounds(top.removeFromRight(scaleWidth + gap).withTrimmedRight(gap));
         root.setBounds(top.removeFromRight(rootWidth + gap).withTrimmedRight(gap));
     }

@@ -91,12 +91,11 @@ std::optional<Pitch> keyAt(juce::Point<float> point, int firstWhiteKey, int whit
 
 namespace {
 
-constexpr int whiteKeysShown = 14;
 constexpr int keyNameHeight = 22;
 
-void drawPianoKey(juce::Graphics& g, Pitch pitch, juce::Rectangle<float> whole, const KeyState& state)
+void drawPianoKey(juce::Graphics& g, Pitch pitch, bool black, bool root, juce::Rectangle<float> whole,
+                  const KeyState& state)
 {
-    const bool black = piano::isBlack(pitch);
     // Keys hang from the top edge, so only their lower corners look round.
     auto key = whole.reduced(1.0f, 0).withTop(-look::size::corner);
     if (state.isDown)
@@ -113,7 +112,7 @@ void drawPianoKey(juce::Graphics& g, Pitch pitch, juce::Rectangle<float> whole, 
     const auto names = whole.withTop(whole.getBottom() - keyNameHeight);
     g.setColour(state.isDown ? textOnHeld : look::colour::textOnWhiteKey);
     g.setFont(look::font::heading());
-    if (piano::isC(pitch) || (state.isDown && !black))
+    if (root || (state.isDown && !black))
         g.drawText(piano::nameOf(pitch), names, juce::Justification::centredTop, false);
 
     if (state.letter.isNotEmpty()) {
@@ -126,34 +125,96 @@ void drawPianoKey(juce::Graphics& g, Pitch pitch, juce::Rectangle<float> whole, 
 
 } // namespace
 
+PianoLayout::PianoLayout()
+{
+    setScale({});
+}
+
+bool PianoLayout::setScale(RootAndScale wanted)
+{
+    if (wanted.scale == Scale::off)
+        wanted = {};
+    if (!white.empty() && scale == wanted)
+        return false;
+    scale = wanted;
+    white.clear();
+    for (int value = Pitch::lowest; value <= Pitch::highest; ++value)
+        if (scale.contains(Pitch(value)))
+            white.emplace_back(value);
+    shown = 2 * wideKeyOf(Pitch(white.front().value() + semitonesPerOctave));
+    return true;
+}
+
+int PianoLayout::wideKeyOf(Pitch pitch) const
+{
+    const auto next = std::upper_bound(white.begin(), white.end(), pitch);
+    return std::max(0, static_cast<int>(next - white.begin()) - 1);
+}
+
 Pitch PianoLayout::nearestStart(int pitch) const
 {
-    constexpr int last = piano::whiteKeyCount - whiteKeysShown;
-    return piano::pitchOfWhiteKey(std::min(piano::whiteKeyOf(Pitch::clamped(pitch)), last));
+    return pitchOfWideKey(std::min(wideKeyOf(Pitch::clamped(pitch)), count() - shown));
 }
 
 KeySpan PianoLayout::keysInView(Pitch start) const
 {
-    return {start, piano::pitchOfWhiteKey(piano::whiteKeyOf(start) + whiteKeysShown - 1)};
+    const int end = wideKeyOf(start) + shown;
+    if (scale == RootAndScale{})
+        return {start, pitchOfWideKey(end - 1)};
+    const int high = end == count() ? Pitch::highest : pitchOfWideKey(end).value() - 1;
+    return {start == white.front() ? Pitch(Pitch::lowest) : start, Pitch(high)};
+}
+
+template <typename Visit>
+void PianoLayout::visitKeys(int first, int number, juce::Rectangle<float> area, Visit visit) const
+{
+    const float width = area.getWidth() / static_cast<float>(number);
+    const auto left = [&](int index) { return area.getX() + static_cast<float>(index - first) * width; };
+    const int end = first + number;
+    for (int i = first; i < end; ++i)
+        visit(pitchOfWideKey(i), false, juce::Rectangle<float>{left(i), area.getY(), width, area.getHeight()});
+
+    // At the ends of the instrument there may be black keys beyond the first or last white key.
+    const bool standard = scale == RootAndScale{};
+    for (int i = first; i <= end; ++i) {
+        if (i == first && first != 0 && !standard)
+            continue;
+        const int low = i == 0 ? Pitch::lowest : pitchOfWideKey(i - 1).value() + 1;
+        const int high = i == count() ? Pitch::highest + 1 : pitchOfWideKey(i).value();
+        const int gap = high - low;
+        if (gap == 0)
+            continue;
+        const bool edge = !standard && (i == first || i == end);
+        const float fraction = gap == 1 ? piano::blackKeyWidth : 0.9f;
+        const float group = width * (edge ? 0.5f : fraction);
+        const float step = group / static_cast<float>(gap);
+        const float inset = i == first ? 0.0f : group;
+        const float x = left(i) - (edge ? inset : group / 2);
+        for (int value = low; value < high; ++value)
+            visit(Pitch(value), true, juce::Rectangle<float>{x + static_cast<float>(value - low) * step,
+                                                            area.getY(), step, area.getHeight() * piano::blackKeyHeight});
+    }
 }
 
 std::optional<Key> PianoLayout::keyAt(juce::Point<float> point, Pitch start, juce::Rectangle<float> area) const
 {
-    return piano::keyAt(point, piano::whiteKeyOf(start), whiteKeysShown, area);
+    if (!area.contains(point))
+        return std::nullopt;
+    std::optional<Key> hit;
+    visitKeys(wideKeyOf(start), shown, area, [&](Pitch pitch, bool, juce::Rectangle<float> bounds) {
+        if (bounds.contains(point))
+            hit = pitch;
+    });
+    return hit;
 }
 
 void PianoLayout::paint(juce::Graphics& g, Pitch start, juce::Rectangle<float> area,
                         const std::function<KeyState(Key)>& stateOf) const
 {
-    for (const bool blackKeys : {false, true})
-        for (int value = Pitch::lowest; value <= Pitch::highest; ++value) {
-            const Pitch pitch(value);
-            if (piano::isBlack(pitch) != blackKeys)
-                continue;
-            const auto key = piano::keyBounds(pitch, piano::whiteKeyOf(start), whiteKeysShown, area);
-            if (g.getClipBounds().toFloat().intersects(key))
-                drawPianoKey(g, pitch, key, stateOf(pitch));
-        }
+    visitKeys(wideKeyOf(start), shown, area, [&](Pitch pitch, bool black, juce::Rectangle<float> bounds) {
+        if (g.getClipBounds().toFloat().intersects(bounds))
+            drawPianoKey(g, pitch, black, scale.isRoot(pitch), bounds, stateOf(pitch));
+    });
 }
 
 void PianoLayout::paintOverview(juce::Graphics& g, Pitch start, juce::Rectangle<float> keys, const grid::Pixels&) const
@@ -161,17 +222,12 @@ void PianoLayout::paintOverview(juce::Graphics& g, Pitch start, juce::Rectangle<
     g.setColour(look::colour::behindSmallKeys);
     g.fillRect(keys);
     const KeySpan inView = keysInView(start);
-    for (const bool blackKeys : {false, true})
-        for (int value = Pitch::lowest; value <= Pitch::highest; ++value) {
-            const Pitch pitch(value);
-            if (piano::isBlack(pitch) != blackKeys)
-                continue;
-            const auto key = piano::keyBounds(pitch, 0, piano::whiteKeyCount, keys);
-            const bool isInFrame = pitch >= inView.lowest && pitch <= inView.highest;
-            const auto whiteColour = isInFrame ? look::colour::whiteKey : look::colour::outline;
-            g.setColour(blackKeys ? look::colour::blackKey : whiteColour);
-            g.fillRect(blackKeys ? key : key.reduced(0.5f, 0));
-        }
+    visitKeys(0, count(), keys, [&](Pitch pitch, bool black, juce::Rectangle<float> bounds) {
+        const bool isInFrame = pitch >= inView.lowest && pitch <= inView.highest;
+        const auto whiteColour = isInFrame ? look::colour::whiteKey : look::colour::outline;
+        g.setColour(black ? look::colour::blackKey : whiteColour);
+        g.fillRect(black ? bounds : bounds.reduced(0.5f, 0));
+    });
 }
 
 } // namespace iconsequence

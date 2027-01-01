@@ -1006,3 +1006,63 @@ TEST_CASE("sound arrows and list choose presets with Instrument Edit closed and 
         }
     }
 }
+
+TEST_CASE("Piano plays the pitches painted on the page across scales and octaves")
+{
+    for (const auto& [width, height] : {std::pair{960, 600}, {1280, 800}}) {
+        PageWithNotes rig;
+        rig.page->setSize(width, height);
+        HiddenWindow window{*rig.page};
+        auto& keys = find<Piano>(*rig.page, "Piano keys");
+        auto time = juce::Time::currentTimeMillis();
+        PageWithNotes reference;
+        auto& direct = find<Piano>(*reference.page, "Piano keys");
+        const auto hear = [](PageWithNotes& page) {
+            std::array<float, 2048> left{}, right{};
+            page.app.engine.process(left.data(), right.data(), static_cast<int>(left.size()));
+            return left;
+        };
+        const auto playOctave = [&](RootAndScale scale, const std::vector<int>& white, juce::String name = {}) {
+            rig.app.toggles.setRootAndScale(scale);
+            if (name.isNotEmpty())
+                keepToLookAt(*rig.page, name + "-" + juce::String(width) + "x" + juce::String(height));
+            const float columns = 2.0f * static_cast<float>(white.size() - 1);
+            const auto image = rig.page->createComponentSnapshot(rig.page->getLocalBounds());
+            const auto check = [&](float column, bool black, int pitch) {
+                CAPTURE(width);
+                CAPTURE(scale.root);
+                CAPTURE(scale.scale);
+                CAPTURE(pitch);
+                const juce::Point<float> point{column * static_cast<float>(keys.getWidth()) / columns,
+                                               black ? 12.0f : static_cast<float>(keys.getHeight()) - 29.0f};
+                const auto pixel = rig.page->getLocalPoint(&keys, point).roundToInt();
+                CHECK(image.getPixelAt(pixel.x, pixel.y) == (black ? look::colour::blackKey : look::colour::whiteKey));
+                window.pressAt(keys, point, time += 1000);
+                REQUIRE(keys.hasHeldKeys());
+                direct.touch(0, Pitch(pitch));
+                const auto samples = hear(rig);
+                CHECK(std::ranges::any_of(samples, [](float value) { return std::abs(value) > 0.0001f; }));
+                CHECK(std::ranges::equal(samples, hear(reference)));
+                window.releaseAt(keys, point, time += 100);
+                direct.lift(0);
+            };
+            check(0.5f, false, white.front());
+            for (std::size_t i = 1; i < white.size(); ++i) {
+                const float boundary = static_cast<float>(i);
+                const int gap = white[i] - white[i - 1];
+                for (int offset = 1; offset < gap; ++offset)
+                    check(boundary - 0.5f + static_cast<float>(offset) / static_cast<float>(gap), true,
+                          white[i - 1] + offset);
+                check(boundary + 0.5f, false, white[i]);
+            }
+        };
+        playOctave({}, {48, 50, 52, 53, 55, 57, 59, 60}, "c-major");
+        playOctave({0, Scale::hungarianMinor}, {48, 50, 51, 54, 55, 56, 59, 60}, "c-hungarian-minor");
+        playOctave({0, Scale::minor}, {48, 50, 51, 53, 55, 56, 58, 60});
+        playOctave({0, Scale::majorPentatonic}, {48, 50, 52, 55, 57, 60});
+        playOctave({0, Scale::bebopMajor}, {48, 50, 52, 53, 55, 56, 57, 59, 60});
+        playOctave({0, Scale::seventh}, {48, 52, 55, 58, 60});
+        playOctave({2, Scale::major}, {47, 49, 50, 52, 54, 55, 57, 59});
+        playOctave({2, Scale::off}, {48, 50, 52, 53, 55, 57, 59, 60});
+    }
+}

@@ -268,7 +268,7 @@ TEST_CASE("wherever the pointer goes in the overview of the two rows, the key un
         }
 }
 
-TEST_CASE("the overview of the piano looks as it did before there was one for the two rows")
+TEST_CASE("the Piano overview keeps the standard keys for C Major and Off")
 {
     KeyboardRig rig;
     OverviewBefore before;
@@ -294,6 +294,9 @@ TEST_CASE("the overview of the piano looks as it did before there was one for th
     rig.app.toggles.set(Toggle::twoRowKeyboard, true);
     rig.app.toggles.setRootAndScale({.root = 2, .scale = Scale::minor});
     rig.app.toggles.set(Toggle::twoRowKeyboard, false);
+    const auto minor = look(rig.range(), 1.0f);
+    rig.app.toggles.setRootAndScale({.root = 2, .scale = Scale::off});
+    CHECK_FALSE(isSame(minor, look(rig.range(), 1.0f), minor.getBounds().toFloat()));
     compare();
 }
 
