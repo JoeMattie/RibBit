@@ -131,3 +131,23 @@ TEST_CASE("a right drag copies one selected cell even when only the release give
     t.finger.releaseAt(t.centreOf({1, 5}));
     CHECK(t.slots() == expected);
 }
+
+TEST_CASE("Delete before a right drag leaves the destination note alone")
+{
+    constexpr SlotPosition target{3, 14};
+    RightDragGrid t{note};
+    t.put(target, Note{.pitch = Pitch{48}, .offset = NoteOffset{12}});
+    t.context.workspace.select(SlotRect::single(origin));
+    const auto before = t.slots();
+    const auto deleted = with(before, origin, Empty{});
+
+    t.finger.press(t.start());
+    t.type(juce::KeyPress{juce::KeyPress::deleteKey});
+    REQUIRE(t.slots() == deleted);
+    t.finger.dragTo(t.centreOf(target));
+    CHECK(t.grid.shownPicture().slots == deleted);
+    t.finger.release();
+    CHECK(t.slots() == deleted);
+    t.context.workspace.undo();
+    CHECK(t.slots() == before);
+}

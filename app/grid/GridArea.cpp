@@ -379,6 +379,9 @@ void GridArea::dragTo(juce::Point<float> point, const juce::ModifierKeys& held)
     if (!press->isDrag() && !press->onlyShakes(point)) {
         if (press->button == PressButton::right && workspace.side() == PatternSide::notes &&
             press->finger.isMouse()) {
+            if (press->kind == PressKind::rightClickOnFilled &&
+                std::holds_alternative<Empty>(workspace.shownSlot(press->from)))
+                return cancelPress();
             if (press->firstDirection)
                 press->kind = PressKind::copySlot;
         } else if (press->kind == PressKind::rightClickOnFilled)
