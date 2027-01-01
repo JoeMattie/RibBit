@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cctype>
 #include <cmath>
 #include <limits>
 #include <memory>
@@ -38,6 +39,27 @@ void checkValidControls(const ControlValues& controls, bool allowOscillatorSwitc
         const auto control = findControl(id);
         REQUIRE(control.has_value());
         CHECK(valueFrom(controlInfo(*control), value).has_value());
+    }
+}
+
+std::string lowercase(std::string_view text)
+{
+    std::string out(text);
+    for (char& ch : out)
+        ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+    return out;
+}
+
+void checkNoThirdPartyBrand(std::string_view text)
+{
+    static constexpr std::array<std::string_view, 14> brands{
+        "moog", "juno", "wurli", "wurlitzer", "rhodes", "hammond", "roland",
+        "korg", "yamaha", "fender", "oberheim", "prophet", "minimoog", "clavinet",
+    };
+    const std::string lower = lowercase(text);
+    for (const std::string_view brand : brands) {
+        CAPTURE(brand);
+        CHECK(lower.find(brand) == std::string::npos);
     }
 }
 
@@ -164,6 +186,8 @@ TEST_CASE("Every factory folder has exact counts, preserved Test 81 names, and v
             CHECK(sound.name.size() <= static_cast<std::size_t>(longestInstrumentName));
             CHECK(sound.name.find_first_of("0123456789") == std::string::npos);
             CHECK_FALSE(preset.purpose.empty());
+            checkNoThirdPartyBrand(sound.name);
+            checkNoThirdPartyBrand(preset.purpose);
             CHECK(names.insert(sound.name).second);
             CHECK(std::ranges::none_of(builtInPresets(), [&](const Preset& builtIn) {
                 return builtIn.sound.name == sound.name;
