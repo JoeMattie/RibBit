@@ -135,11 +135,15 @@ bool FilesArea::isShortcut(const juce::KeyPress& key) const
 
 void FilesArea::openSongWindow()
 {
+#if defined(__EMSCRIPTEN__)
+    desk.showFileLimits();
+#else
     auto window = std::make_unique<SongWindow>(context, desk);
     songWindow = window.get();
     context.panels.openWindow("Song", std::move(window));
     if (songWindow != nullptr) // Some pages in tests have no windows.
         songWindow->focusSongs();
+#endif
 }
 
 void FilesArea::refreshButtons()
@@ -158,8 +162,12 @@ void FilesArea::refreshButtons()
 // Beside another song in the SONG window, nobody should take it for a way to save over that one.
 void FilesArea::saveSong()
 {
+#if defined(__EMSCRIPTEN__)
+    desk.showFileLimits();
+#else
     if (songWindow == nullptr || songWindow->canSave())
         desk.save();
+#endif
 }
 
 bool FilesArea::useShortcut(const juce::KeyPress& key)
@@ -193,12 +201,18 @@ void FilesArea::showSongs()
 void FilesArea::showQuestion()
 {
     const auto* question = desk.question();
+#if defined(__EMSCRIPTEN__)
+    const std::pair now{desk.questionNumber(), false};
+    if (std::exchange(shown, now) == now)
+        return;
+#else
     auto* running = question == nullptr ? desk.runningExport() : nullptr;
     const std::pair now{desk.questionNumber(), running != nullptr};
     if (std::exchange(shown, now) == now)
         return;
     if (running != nullptr)
         return context.panels.showProgress(std::make_unique<ExportBox>(*running));
+#endif
     if (question == nullptr)
         return context.panels.closeQuestion();
     auto box = std::make_unique<QuestionBox>(*question);

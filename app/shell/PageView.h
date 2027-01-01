@@ -10,6 +10,7 @@ class PageView final : public juce::Component, public juce::FileDragAndDropTarge
 public:
     explicit PageView(AppModel&);
     ~PageView() override;
+    AppContext& appContext();
 
     void paint(juce::Graphics&) override;
     void paintOverChildren(juce::Graphics&) override;

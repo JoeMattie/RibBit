@@ -3,7 +3,9 @@
 set -euo pipefail
 mkdir -p "${1:?Usage: web/build-pages.sh BUILD_DIRECTORY}"
 out=$(cd "$1" && pwd)
-web/build.sh "$out"
+web/build.sh "$out/classic"
+mkdir -p "$out/dist/classic"
+cp "$out/classic/dist/"* "$out/dist/classic/"
 
 # Use the prebuilt Emscripten headers, runtime libraries and notices. Both
 # platforms compile with LLVM 22, using the same wasm exception ABI.
@@ -18,13 +20,12 @@ tar -xJf "$archive" -C "$out" install/emscripten/cache/sysroot \
 emscripten="$out/install/emscripten"
 export EM_SYSROOT="$emscripten/cache/sysroot"
 app/browser/build.sh "$out/browser"
-mkdir -p "$out/dist/grid"
-cp "$out/browser/site/"* "$out/dist/grid/"
+cp "$out/browser/site/"* "$out/dist/"
 
 {
     printf '\nEmscripten\n\n'
     cat "$emscripten/LICENSE"
     printf '\nmusl\n\n'
     cat "$emscripten/system/lib/libc/musl/COPYRIGHT"
-} >> "$out/dist/grid/THIRD-PARTY-NOTICES.txt"
+} >> "$out/dist/THIRD-PARTY-NOTICES.txt"
 python3 web/tests/runtime_notices.py "$out/dist" "$emscripten"

@@ -7,7 +7,11 @@ namespace iconsequence {
 class AppModel final : private juce::ChangeListener {
 public:
     // Without files to use, nothing is ever read from the disk or written to it. That is for checks and tests.
+#if defined(__EMSCRIPTEN__)
+    explicit AppModel(std::unique_ptr<juce::PropertySet> settingsToUse);
+#else
     explicit AppModel(std::unique_ptr<juce::PropertySet> settingsToUse, SongFiles filesToUse = SongFiles::none());
+#endif
     ~AppModel() override;
 
     // Gives the app the colours from last time. Call it before there is a page.
@@ -47,7 +51,9 @@ private:
     SongDesk desk;
     std::unique_ptr<OwnPresets> ownPresets;
     std::unique_ptr<OwnEffects> ownEffects;
+#if !defined(__EMSCRIPTEN__)
     const std::unique_ptr<OwnSkins> ownSkins;
+#endif
     std::unique_ptr<SoundAheadThread> soundAhead;
     SoundOutput sound{engineSource}; // Goes first. The files above can take a while, and nothing must sound then.
 

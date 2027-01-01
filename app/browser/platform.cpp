@@ -17,3 +17,9 @@ auto juce::Desktop::createNativeDarkModeChangeDetectorImpl() -> std::unique_ptr<
 {
     return {};
 }
+
+// A single browser pointer is forwarded as the primary mouse.
+bool juce::detail::MouseInputSourceList::canUseTouch() const
+{
+    return false;
+}

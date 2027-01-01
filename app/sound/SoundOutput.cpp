@@ -3,16 +3,19 @@
 namespace iconsequence {
 
 namespace {
+#if !defined(__EMSCRIPTEN__)
 constexpr int checkEveryMilliseconds = 1000 / OverloadWatch::checksPerSecond;
 constexpr int checksBetweenRetries = 4;
 constexpr int mostFramesAtOnce = 1024;
 constexpr double fadeSeconds = 0.005;
 constexpr int longestFadeOutMilliseconds = 200;
+#endif
 
 constexpr auto deviceKey = "sound.device";
 constexpr auto bufferKey = "sound.bufferFrames";
 constexpr auto lowLatencyKey = "sound.lowLatency";
 
+#if !defined(__EMSCRIPTEN__)
 // The device types the app offers. On Windows that is WASAPI, the system's own sound, shared with
 // other programs. Its exclusive mode is left out because it silences everything else.
 class SystemDevices final : public juce::AudioDeviceManager {
@@ -34,6 +37,7 @@ double seconds(int frames, double sampleRate)
 {
     return sampleRate > 0 ? frames / sampleRate : 0.0;
 }
+#endif
 } // namespace
 
 SoundChoice SoundChoice::load(const juce::PropertySet& settings)
@@ -60,6 +64,7 @@ int combinedDropouts(int bySystem, int byDevice, int lateBlocks)
     return bySystem >= 0 ? bySystem : juce::jmax(0, byDevice) + lateBlocks;
 }
 
+#if !defined(__EMSCRIPTEN__)
 SoundOutput::SoundOutput(SoundSource& soundSource) : SoundOutput(soundSource, std::make_unique<SystemDevices>()) {}
 
 SoundOutput::SoundOutput(SoundSource& soundSource, std::unique_ptr<juce::AudioDeviceManager> deviceManager)
@@ -364,5 +369,7 @@ void SoundOutput::changeListenerCallback(juce::ChangeBroadcaster*)
     measureDelay();
     sendChangeMessage();
 }
+
+#endif
 
 } // namespace iconsequence

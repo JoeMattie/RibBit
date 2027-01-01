@@ -1,5 +1,6 @@
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <cstring>
+#include <set>
 extern "C" void _tzset_js(int* offset, int* daylight, char* standard, char* summer)
 {
     *offset = *daylight = 0;
@@ -13,9 +14,11 @@ this_will_fail_to_link_if_some_of_your_compile_units_are_built_in_release_mode::
 }
 static Point<float> pointerPosition;
 static Rectangle<float> viewport;
+static void updateDisplays();
 extern "C" [[clang::export_name("screen")]] void screen(int w, int h)
 {
     viewport = {0, 0, float(w), float(h)};
+    updateDisplays();
 }
 extern "C" [[clang::export_name("mouse")]] void mouse(float x, float y)
 {
@@ -55,9 +58,127 @@ bool WindowUtils::areThereAnyAlwaysOnTopWindows()
 {
     return false;
 }
-ComponentPeer* Component::createNewPeer(const DesktopWindowOptions&)
+bool needsPaint = true;
+static ComponentPeer* canvasPeer;
+static std::set<int> held;
+
+class CanvasPeer final : public ComponentPeer {
+public:
+    CanvasPeer(Component& root, const DesktopWindowOptions& options)
+        : ComponentPeer(root, options.getStyleFlags(), options.getAssociatedComponent()) {}
+    ~CanvasPeer() override
+    {
+        if (canvasPeer == this)
+            canvasPeer = nullptr;
+    }
+
+    void* getNativeHandle() const override { return &component; }
+    void setVisible(bool value) override { visible = value; needsPaint = true; }
+    void setTitle(const String&) override {}
+    void setBounds(const Rectangle<int>& rect, bool full) override
+    {
+        bounds = rect;
+        fullscreen = full;
+        handleMovedOrResized();
+        needsPaint = true;
+    }
+    Rectangle<int> getBounds() const override { return bounds; }
+    Point<float> localToGlobal(Point<float> p) override { return p + bounds.getPosition().toFloat(); }
+    Point<float> globalToLocal(Point<float> p) override { return p - bounds.getPosition().toFloat(); }
+    void setMinimised(bool value) override { minimised = value; }
+    bool isMinimised() const override { return minimised; }
+    bool isShowing() const override { return visible && !minimised; }
+    void setFullScreen(bool value) override { fullscreen = value; }
+    bool isFullScreen() const override { return fullscreen; }
+    void setIcon(const Image&) override {}
+    bool contains(Point<int> p, bool) const override { return component.getLocalBounds().contains(p); }
+    OptionalBorderSize getFrameSizeIfPresent() const override { return OptionalBorderSize(getFrameSize()); }
+    BorderSize<int> getFrameSize() const override { return {}; }
+    bool setAlwaysOnTop(bool) override { return false; }
+    void toFront(bool focus) override { if (focus) grabFocus(); }
+    void toBehind(ComponentPeer*) override {}
+    bool isFocused() const override { return focused; }
+    void grabFocus() override
+    {
+        if (!std::exchange(focused, true))
+            handleFocusGain();
+    }
+    void blur()
+    {
+        if (std::exchange(focused, false))
+            handleFocusLoss();
+    }
+    void repaint(const Rectangle<int>&) override { needsPaint = true; }
+    void performAnyPendingRepaintsNow() override { needsPaint = true; }
+    void setAlpha(float) override {}
+    StringArray getAvailableRenderingEngines() override { return {"Software"}; }
+    void textInputRequired(Point<int>, TextInputTarget&) override {}
+    using ComponentPeer::forceDisplayUpdate;
+
+private:
+    Rectangle<int> bounds;
+    bool visible = false, minimised = false, fullscreen = false, focused = false;
+};
+
+static void updateDisplays()
 {
-    __builtin_trap();
+    if (canvasPeer)
+        CanvasPeer::forceDisplayUpdate();
+}
+
+ComponentPeer* Component::createNewPeer(const DesktopWindowOptions& options)
+{
+    return new CanvasPeer(*this, options);
+}
+
+static void modifiers(int flags)
+{
+    const auto previous = ModifierKeys::currentModifiers.withoutMouseButtons();
+    ModifierKeys::currentModifiers = ModifierKeys(flags);
+    if (previous != ModifierKeys::currentModifiers.withoutMouseButtons())
+        canvasPeer->handleModifierKeysChange();
+}
+
+extern "C" [[clang::export_name("pointer")]] void pointer(int phase, float x, float y, double ms, int flags)
+{
+    using Source = MouseInputSource;
+    modifiers(flags | (phase == 0 || phase == 1 ? ModifierKeys::leftButtonModifier : 0));
+    canvasPeer->handleMouseEvent(Source::InputSourceType::mouse, {x, y}, ModifierKeys::currentModifiers,
+                                 Source::defaultPressure, Source::defaultOrientation, static_cast<int64>(ms));
+}
+
+extern "C" [[clang::export_name("wheel")]] void wheel(float x, float y, float dx, float dy, double ms, int flags)
+{
+    modifiers(flags);
+    canvasPeer->handleMouseWheel(MouseInputSource::InputSourceType::mouse, {x, y}, static_cast<int64>(ms),
+                                 {dx, dy, false, true, false});
+}
+
+extern "C" [[clang::export_name("key")]] int key(int code, int text, int flags, int down)
+{
+    modifiers(flags | ModifierKeys::currentModifiers.withOnlyMouseButtons().getRawFlags());
+    if (!code)
+        return 0;
+    if (down)
+        held.insert(code);
+    else
+        held.erase(code);
+    const bool used = canvasPeer->handleKeyUpOrDown(down != 0);
+    return (down && canvasPeer->handleKeyPress(code, static_cast<juce_wchar>(text))) || used;
+}
+
+extern "C" [[clang::export_name("focus")]] void focus(int gain)
+{
+    if (gain) {
+        canvasPeer->grabFocus();
+        return;
+    }
+    modifiers(0);
+    if (!held.empty()) {
+        held.clear();
+        canvasPeer->handleKeyUpOrDown(false);
+    }
+    static_cast<CanvasPeer*>(canvasPeer)->blur();
 }
 bool Thread::createNativeThread(Priority)
 {
@@ -77,9 +198,9 @@ String SystemClipboard::getTextFromClipboard()
 {
     return localClipboard;
 }
-bool KeyPress::isKeyCurrentlyDown(int)
+bool KeyPress::isKeyCurrentlyDown(int code)
 {
-    return false;
+    return held.contains(code);
 }
 const int KeyPress::spaceKey = 32;
 const int KeyPress::escapeKey = 27;
@@ -166,3 +287,11 @@ void File::revealToUser() const
 } // namespace juce
 #include <juce_core/network/juce_IPAddress.cpp>
 void juce::IPAddress::findAllAddresses(Array<IPAddress>&, bool) {}
+
+
+void attachPeer(juce::Component& root)
+{
+    root.addToDesktop(0);
+    juce::canvasPeer = root.getPeer();
+    root.setVisible(true);
+}
