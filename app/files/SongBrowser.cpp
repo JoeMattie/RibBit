@@ -552,6 +552,14 @@ void SongBrowser::openChosen()
         check(row, [this](const auto& files, WhichSong place) { desk.open(files.back(), place); }, Reason::open);
 }
 
+void SongBrowser::setDefaultChosen()
+{
+    const auto* row = chosen();
+    if (row == nullptr || row->kind != Row::Kind::song)
+        return;
+    desk.setDefaultTemplate(fileOf(row->leadsTo.empty() ? row->path : row->leadsTo));
+}
+
 void SongBrowser::deleteChosen()
 {
     if (const auto* row = chosen())

@@ -2,6 +2,7 @@
 #include "HomeNews.h"
 #include "NewProject.h"
 #include "Paths.h"
+#include "SongTemplate.h"
 #include "export/midi/MidiFile.h"
 #include "export/render/HeardSong.h"
 #include "songfile/storage/FileNames.h"
@@ -467,7 +468,9 @@ void SongDesk::showWhenFree(WhichSong song)
 
 void SongDesk::makeSongB()
 {
-    aside = std::make_unique<SongAside>(makeNewProject(), 0);
+    const auto templateFile = activeDefaultTemplate();
+    aside = std::make_unique<SongAside>(
+        templateFile != juce::File{} ? loadStartingSong(disk, templateFile) : makeNewProject(), 0);
     if (songB == nullptr) {
         songB = std::make_unique<OpenSong>();
         songB->keeper = makeKeeperForB();
@@ -685,14 +688,40 @@ void SongDesk::answer(int index, int number)
 
 // Another song
 
+juce::File SongDesk::defaultTemplate() const
+{
+    return configuredDefaultTemplate(settings, folders);
+}
+
+juce::File SongDesk::activeDefaultTemplate() const
+{
+    return savedDefaultTemplate(settings);
+}
+
+void SongDesk::setDefaultTemplate(const juce::File& song)
+{
+    if (song == juce::File{})
+        return;
+    setDefaultTemplateSetting(settings, song);
+    changed();
+}
+
 void SongDesk::newSong()
 {
     if (!isFreeOrSaysWhy())
         return;
     startWith(*inView);
+    const auto templateFile = activeDefaultTemplate();
     replaceSong(*inView,
                 {.name = "New song",
-                 .read = [](const GiveSong& give) { give(ReadSong{makeNewProject(), {}, {}}); },
+                 .read =
+                     [this, templateFile](const GiveSong& give) {
+                         if (templateFile == juce::File{})
+                             return give(ReadSong{makeNewProject(), {}, {}});
+                         background.run(
+                             [&usedDisk = disk, templateFile] { return loadStartingSong(usedDisk, templateFile); },
+                             [give](Song song) { give(ReadSong{std::move(song), {}, {}}); });
+                     },
                  .couldNotRead =
                      [this, &own = *inView](const Error& error) {
                          return questions::couldNotOpen("New song", error,

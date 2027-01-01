@@ -6,6 +6,7 @@
 #include "files/SongWindow.h"
 #include "files/SynthRules.h"
 #include "songfile/format/SongText.h"
+#include "songfile/storage/SongFile.h"
 
 using namespace iconsequence;
 
@@ -13,8 +14,10 @@ namespace {
 
 // A real app instance backed by real disk files and a persisted SharedSettings file.
 struct TemplateSession {
-    TemplateSession(const AppFolders& usedFolders, const juce::File& settingsFile)
-        : folders(usedFolders), model(std::make_unique<SharedSettings>(settingsFile), makeFiles())
+    TemplateSession(const AppFolders& usedFolders, const juce::File& settingsFile, bool shipTemplate = false)
+        : folders(usedFolders),
+          shipDefaultTemplate(shipTemplate),
+          model(std::make_unique<SharedSettings>(settingsFile), makeFiles())
     {
         app.settings.setValue(SongWindow::asListSetting, true);
         desk.millisecondsForSongs = 60'000;
@@ -39,7 +42,8 @@ struct TemplateSession {
                 .sound = std::make_unique<SoundExport>(folders.saves, exportDisk),
                 .windows = std::move(fakeWindows),
                 .showInFolder = [](const juce::File&) {},
-                .moveToRecycleBin = [](const juce::File&) { return false; }};
+                .moveToRecycleBin = [](const juce::File&) { return false; },
+                .shipDefaultTemplate = shipDefaultTemplate};
     }
 
     template <typename Test>
@@ -114,6 +118,7 @@ struct TemplateSession {
 
     LastMessages lastMessages;
     const AppFolders folders;
+    const bool shipDefaultTemplate;
     test::FakeWindows* windows = nullptr;
     test::DiskWithOthers exportDisk;
     test::DiskWithOthers& spareDisk = test::DiskWithOthers::make();
@@ -250,4 +255,57 @@ TEST_CASE("missing or unreadable default template falls back cleanly to the buil
     CHECK(restarted.desk.question() == nullptr);
     CHECK(restarted.desk.file() == juce::File{});
     CHECK_FALSE(restarted.desk.hasUnsavedChanges());
+}
+
+TEST_CASE("first run ships _template.rib without overwriting user edits")
+{
+    CHECK(SongFiles::ofThisUser().shipDefaultTemplate);
+
+    const test::TemporaryFolder disk;
+    const auto folders = disk.appFolders();
+    const auto settingsFile = disk.folder.getChildFile("test.settings");
+    const auto templateFile = folders.songs.getChildFile("_template.rib");
+    REQUIRE_FALSE(templateFile.exists());
+
+    // First run writes the built-in 5-instrument starter song and initializes the persisted default setting.
+    {
+        TemplateSession firstRun{folders, settingsFile, true};
+        REQUIRE(templateFile.existsAsFile());
+        const auto parsed = openSongFile(realDisk(), pathTo(templateFile), soundRulesOf(controlTable()));
+        REQUIRE(parsed.ok());
+        CHECK(parsed.value().song == finishedSong(makeNewProject(), soundRulesOf(controlTable())));
+        CHECK(parsed.value().song.instruments.size() == 5);
+        CHECK(firstRun.app.settings.getValue("files.defaultTemplate") == templateFile.getFullPathName());
+        CHECK(firstRun.app.editor.song().instruments.size() == 5);
+        CHECK(firstRun.desk.file() == juce::File{});
+        CHECK_FALSE(firstRun.desk.hasUnsavedChanges());
+    }
+
+    // User replaces _template.rib in place with a custom song.
+    writeSongFile(templateFile, customTemplateSong("_template", "Edited", 137));
+    const auto editedBefore = test::contentOf(templateFile);
+
+    // Subsequent startup does not overwrite _template.rib, loads it on startup and New, and Save never overwrites it.
+    {
+        TemplateSession nextRun{folders, settingsFile, true};
+        CHECK(test::contentOf(templateFile) == editedBefore);
+        CHECK(nextRun.app.editor.song().tempo == Tempo{137});
+        CHECK(nextRun.app.editor.song().author == "Edited");
+        CHECK(nextRun.desk.file() == juce::File{});
+        CHECK(nextRun.desk.title() == "New song");
+        CHECK_FALSE(nextRun.desk.hasUnsavedChanges());
+
+        nextRun.triggerNewSong();
+        CHECK(nextRun.app.editor.song().tempo == Tempo{137});
+        CHECK(nextRun.app.editor.song().author == "Edited");
+        CHECK(nextRun.desk.file() == juce::File{});
+
+        // Saving asks for a new file name and leaves _template.rib untouched.
+        REQUIRE(nextRun.app.workspace.change(setTempo(Tempo{155})));
+        nextRun.desk.save();
+        REQUIRE(nextRun.waitUntil([&] { return nextRun.windows->isOpen(); }));
+        nextRun.windows->cancel();
+        nextRun.settle();
+        CHECK(test::contentOf(templateFile) == editedBefore);
+    }
 }

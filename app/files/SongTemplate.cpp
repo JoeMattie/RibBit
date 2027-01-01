@@ -1,0 +1,102 @@
+#include "SongTemplate.h"
+#include "NewProject.h"
+#include "Paths.h"
+#include "SynthRules.h"
+#include "songfile/format/SongText.h"
+#include "songfile/storage/SongFile.h"
+
+namespace iconsequence {
+
+juce::File shippedTemplateFile(const AppFolders& folders)
+{
+    if (folders.songs == juce::File{})
+        return {};
+    auto songs = folders.songs;
+    if (!folders.homeTakesFiles && folders.home != juce::File{} && folders.homeInDocuments != juce::File{} &&
+        liesIn(songs, folders.home))
+        songs = folders.homeInDocuments.getChildFile(songs.getRelativePathFrom(folders.home));
+    return songs.getChildFile(toText(defaultTemplateFileName));
+}
+
+void ensureShippedTemplate(Disk& disk, const AppFolders& folders)
+{
+    const auto file = shippedTemplateFile(folders);
+    if (file == juce::File{})
+        return;
+    const auto target = pathTo(file);
+    if (!isFileDeleted(disk, target))
+        return;
+    const auto folder = target.parent_path();
+    if (disk.makeFolder(folder) != DiskResult::done && disk.look(folder) != Found::folder)
+        return;
+    const auto text = songToText(makeNewProject(), soundRulesOf(controlTable()));
+    if (!text)
+        return;
+    const auto temp = folder / pathOf("_template-" + juce::Uuid{}.toString().toStdString() + ".tmp");
+    if (writeNewFile(disk, temp, text.value()) != DiskResult::done)
+        return;
+    const auto moved = disk.rename(temp, target);
+    if (moved == DiskResult::done)
+        return;
+    static_cast<void>(disk.remove(temp));
+    if (moved != DiskResult::taken && !disk.canRenameSafely(folder))
+        static_cast<void>(writeNewFile(disk, target, text.value()));
+}
+
+juce::File savedDefaultTemplate(const juce::PropertySet& settings)
+{
+    const auto raw = settings.getValue(defaultTemplateSetting).trim();
+    return raw.isNotEmpty() && juce::File::isAbsolutePath(raw) ? juce::File{raw} : juce::File{};
+}
+
+juce::File configuredDefaultTemplate(const juce::PropertySet& settings, const AppFolders& folders)
+{
+    if (const auto saved = savedDefaultTemplate(settings); saved != juce::File{})
+        return saved;
+    return shippedTemplateFile(folders);
+}
+
+void initDefaultTemplateSetting(juce::PropertySet& settings, const AppFolders& folders)
+{
+    if (settings.getValue(defaultTemplateSetting).trim().isNotEmpty())
+        return;
+    if (const auto file = shippedTemplateFile(folders); file != juce::File{})
+        settings.setValue(defaultTemplateSetting, file.getFullPathName());
+}
+
+void setDefaultTemplateSetting(juce::PropertySet& settings, const juce::File& song)
+{
+    if (song != juce::File{})
+        settings.setValue(defaultTemplateSetting, song.getFullPathName());
+}
+
+Song detachedFromTemplate(Song song)
+{
+    song.name = "New song";
+    song.identity = Identity{};
+    return song;
+}
+
+Song loadStartingSong(Disk& disk, const juce::File& templateFile)
+{
+    if (templateFile == juce::File{})
+        return makeNewProject();
+    auto opened = openSongFile(disk, pathTo(templateFile), soundRulesOf(controlTable()));
+    if (!opened)
+        return makeNewProject();
+    return detachedFromTemplate(std::move(opened.value().song));
+}
+
+Song prepareStartingSong(juce::PropertySet& settings, const SongFiles& files)
+{
+    if (files.shipDefaultTemplate) {
+        ensureShippedTemplate(files.disk, files.folders);
+        initDefaultTemplateSetting(settings, files.folders);
+    }
+    const auto saved = savedDefaultTemplate(settings);
+    if (!files.shipDefaultTemplate && saved == juce::File{})
+        return makeNewProject();
+    return loadStartingSong(files.disk, saved != juce::File{} ? saved : shippedTemplateFile(files.folders));
+}
+
+} // namespace iconsequence
