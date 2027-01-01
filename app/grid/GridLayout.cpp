@@ -1,24 +1,7 @@
 #include "GridLayout.h"
+#include "MidpointSpan.h"
 
 namespace iconsequence::grid {
-
-namespace {
-struct Span {
-    int first, count;
-};
-
-// The rows or steps that have their middle between two places, or `otherwise` if there are none.
-template <typename MiddleOf>
-Span middlesBetween(float oneEnd, float otherEnd, int howMany, MiddleOf middleOf, int otherwise)
-{
-    const auto [low, high] = std::minmax({oneEnd, otherEnd});
-    Span found{otherwise, 0};
-    for (int index = 0; index < howMany; ++index)
-        if (const auto middle = middleOf(index); middle >= low && middle <= high)
-            found = {found.count == 0 ? index : found.first, found.count + 1};
-    return {found.first, std::max(found.count, 1)};
-}
-} // namespace
 
 SlotRect wholeStep(int step)
 {

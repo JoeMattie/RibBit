@@ -462,3 +462,192 @@ TEST_CASE("an appended pattern box keeps a whole column of silence between linke
     CHECK(rig.app.editor.song() == before);
     CHECK_FALSE(rig.app.editor.canUndo());
 }
+
+namespace {
+struct PatternSpot {
+    OrderSlot slot;
+    float across = 0.5f, down = 0.5f;
+};
+
+juce::Point<float> pointAt(BoxRig& rig, PatternSpot spot)
+{
+    auto* box = rig.columnInView(spot.slot.place);
+    REQUIRE(box != nullptr);
+    const auto& tile = box->slots.at(static_cast<std::size_t>(spot.slot.row));
+    const auto local = tile.getLocalBounds().toFloat().getRelativePoint(spot.across, spot.down);
+    return rig.strip.getLocalPoint(&tile, local);
+}
+} // namespace
+
+TEST_CASE("Pattern Grid marquee selection uses the 50% midpoint rule in all directions for Shift-drag and Select-mode left-drag")
+{
+    struct Case {
+        const char* name;
+        PatternSpot from, to;
+        PatternBlock expected;
+    };
+    const std::vector<Case> cases{
+        {"right, past 50% excludes start", {{0, 1}, 0.8f, 0.5f}, {{3, 1}, 0.8f, 0.5f}, {{1, 3}, 1, 1}},
+        {"right, far to far", {{0, 1}, 0.2f, 0.5f}, {{3, 1}, 0.8f, 0.5f}, {{0, 3}, 1, 1}},
+        {"right, far to near excludes end", {{0, 1}, 0.2f, 0.5f}, {{3, 1}, 0.2f, 0.5f}, {{0, 2}, 1, 1}},
+        {"right, near to near excludes both ends", {{0, 1}, 0.8f, 0.5f}, {{3, 1}, 0.2f, 0.5f}, {{1, 2}, 1, 1}},
+        {"left, past 50% excludes start", {{3, 1}, 0.2f, 0.5f}, {{0, 1}, 0.2f, 0.5f}, {{0, 2}, 1, 1}},
+        {"left, near to near excludes both ends", {{3, 1}, 0.2f, 0.5f}, {{0, 1}, 0.8f, 0.5f}, {{1, 2}, 1, 1}},
+        {"down, past 50% excludes start", {{1, 0}, 0.5f, 0.8f}, {{1, 3}, 0.5f, 0.8f}, {{1, 1}, 1, 3}},
+        {"down, near to near excludes both ends", {{1, 0}, 0.5f, 0.8f}, {{1, 3}, 0.5f, 0.2f}, {{1, 1}, 1, 2}},
+        {"up, past 50% excludes start", {{1, 3}, 0.5f, 0.2f}, {{1, 0}, 0.5f, 0.2f}, {{1, 1}, 0, 2}},
+        {"up, near to near excludes both ends", {{1, 3}, 0.5f, 0.2f}, {{1, 0}, 0.5f, 0.8f}, {{1, 1}, 1, 2}},
+        {"down-right diagonal, past 50% on both axes", {{0, 0}, 0.8f, 0.8f}, {{2, 2}, 0.8f, 0.8f}, {{1, 2}, 1, 2}},
+        {"up-left diagonal, past 50% on both axes", {{3, 3}, 0.2f, 0.2f}, {{1, 1}, 0.2f, 0.2f}, {{1, 2}, 1, 2}},
+        {"down-left diagonal, past 50% vertically only", {{3, 0}, 0.8f, 0.8f}, {{1, 2}, 0.2f, 0.8f}, {{1, 3}, 1, 2}},
+        {"up-right diagonal, past 50% horizontally only", {{0, 3}, 0.8f, 0.8f}, {{2, 1}, 0.8f, 0.2f}, {{1, 2}, 1, 3}},
+        {"flat horizontal drag uses pointer row", {{0, 1}, 0.8f, 0.2f}, {{2, 1}, 0.8f, 0.3f}, {{1, 2}, 1, 1}},
+        {"flat vertical drag uses pointer column", {{1, 0}, 0.2f, 0.8f}, {{1, 2}, 0.3f, 0.8f}, {{1, 1}, 1, 2}},
+        {"short drag crossing no midpoint selects pointer cell", {{0, 1}, 0.8f, 0.5f}, {{1, 1}, 0.2f, 0.5f}, {{1, 1}, 1, 1}},
+    };
+
+    const std::vector<test::ColumnNumbers> fullGrid{
+        {0, 1, 2, 3}, {4, 5, 6, 7}, {8, 9, 10, 11}, {12, 13, 14, 15}};
+    for (const bool selectMode : {false, true}) {
+        CAPTURE(selectMode);
+        for (const auto& [name, from, to, expected] : cases) {
+            CAPTURE(name);
+            BoxRig rig(fullGrid);
+            const auto before = rig.order();
+            if (selectMode) {
+                rig.area.pressSelect();
+                rig.deliverChanges();
+                REQUIRE(rig.app.workspace.openPatternSelection());
+            }
+            rig.press(selectMode ? left : shiftLeft, pointAt(rig, from));
+            rig.mouse.dragTo(pointAt(rig, to));
+            CHECK(rig.box() == SeenBox{expected, Look::drawn});
+            rig.letGo();
+            CHECK(rig.box() == SeenBox{expected, Look::done});
+            CHECK_FALSE(rig.app.workspace.openPatternSelection());
+            CHECK(rig.order() == before);
+            CHECK_FALSE(rig.app.editor.canUndo());
+        }
+    }
+}
+
+TEST_CASE("Pattern Grid marquee preview updates as the pointer crosses the 50% midpoint inside a cell")
+{
+    BoxRig rig({{0, 1, 2, 3}, {4, 5, 6, 7}, {8, 9, 10, 11}, {12, 13, 14, 15}});
+    for (const bool selectMode : {false, true}) {
+        CAPTURE(selectMode);
+        if (selectMode) {
+            rig.area.pressSelect();
+            rig.deliverChanges();
+        }
+        rig.press(selectMode ? left : shiftLeft, pointAt(rig, {{0, 1}, 0.8f, 0.5f}));
+        rig.mouse.dragTo(pointAt(rig, {{2, 1}, 0.4f, 0.5f}));
+        CHECK(rig.box() == SeenBox{{{1, 1}, 1, 1}, Look::drawn});
+        rig.mouse.dragTo(pointAt(rig, {{2, 1}, 0.6f, 0.5f}));
+        CHECK(rig.box() == SeenBox{{{1, 2}, 1, 1}, Look::drawn});
+        rig.mouse.dragTo(pointAt(rig, {{2, 1}, 0.45f, 0.5f}));
+        CHECK(rig.box() == SeenBox{{{1, 1}, 1, 1}, Look::drawn});
+        rig.mouse.releaseAt(pointAt(rig, {{2, 1}, 0.55f, 0.5f}));
+        rig.mouse.held = juce::ModifierKeys{left};
+        rig.deliverChanges();
+        CHECK(rig.box() == SeenBox{{{1, 2}, 1, 1}, Look::done});
+    }
+}
+
+TEST_CASE("Pattern Grid empty-space left-drag applies the 50% midpoint rule in all directions")
+{
+    struct Case {
+        const char* name;
+        PatternSpot from, to;
+        PatternBlock expected;
+    };
+    const std::vector<Case> cases{
+        {"right from empty slot past 50%", {{1, 1}, 0.8f, 0.5f}, {{3, 1}, 0.8f, 0.5f}, {{2, 3}, 1, 1}},
+        {"left from empty slot past 50%", {{1, 1}, 0.2f, 0.5f}, {{0, 1}, 0.2f, 0.5f}, {{0, 0}, 1, 1}},
+        {"down from empty slot past 50%", {{1, 1}, 0.5f, 0.8f}, {{1, 3}, 0.5f, 0.8f}, {{1, 1}, 2, 3}},
+        {"up from empty slot past 50%", {{1, 1}, 0.5f, 0.2f}, {{1, 0}, 0.5f, 0.2f}, {{1, 1}, 0, 0}},
+    };
+    const std::vector<test::ColumnNumbers> withGap{
+        {0, 1, 2, 3}, {4, -1, 5, 6}, {7, 8, 9, 10}, {11, 12, 13, 14}};
+    for (const auto& [name, from, to, expected] : cases) {
+        CAPTURE(name);
+        BoxRig rig(withGap);
+        const auto before = rig.order();
+        rig.press(left, pointAt(rig, from));
+        rig.mouse.dragTo(pointAt(rig, to));
+        CHECK(rig.box() == SeenBox{expected, Look::drawn});
+        rig.letGo();
+        CHECK(rig.box() == SeenBox{expected, Look::done});
+        CHECK(rig.order() == before);
+        CHECK_FALSE(rig.app.editor.canUndo());
+    }
+
+    // Starting past 50% of the last column and dragging right into empty space beyond the song selects nothing.
+    BoxRig rig(withGap);
+    rig.press(shiftLeft, pointAt(rig, {{3, 1}, 0.8f, 0.5f}));
+    rig.mouse.dragTo(pointAt(rig, {{4, 1}, 0.8f, 0.5f}));
+    CHECK_FALSE(rig.box());
+    rig.letGo();
+    CHECK_FALSE(rig.box());
+}
+
+TEST_CASE("Pattern Grid single-click selection and non-marquee gestures stay unchanged near cell edges")
+{
+    SUBCASE("single-click near edges and wobble inside one cell")
+    {
+        for (const auto& spot :
+             {PatternSpot{{1, 1}, 0.15f, 0.15f}, PatternSpot{{1, 1}, 0.85f, 0.15f}, PatternSpot{{1, 1}, 0.15f, 0.85f},
+              PatternSpot{{1, 1}, 0.85f, 0.85f}}) {
+            BoxRig rig;
+            rig.press(left, pointAt(rig, spot));
+            rig.mouse.dragTo(pointAt(rig, spot).translated(2.0f, 1.0f));
+            CHECK_FALSE(rig.box());
+            rig.letGo();
+            CHECK_FALSE(rig.box());
+            CHECK(rig.selected() == "2:2");
+            CHECK(rig.order() == asBefore);
+        }
+        for (const bool selectMode : {false, true})
+            for (const auto& spot : {PatternSpot{{1, 1}, 0.15f, 0.15f}, PatternSpot{{1, 1}, 0.85f, 0.85f}}) {
+                BoxRig rig;
+                if (selectMode) {
+                    rig.area.pressSelect();
+                    rig.deliverChanges();
+                }
+                rig.press(selectMode ? left : shiftLeft, pointAt(rig, spot));
+                rig.mouse.dragTo(pointAt(rig, {{1, 1}, 1.0f - spot.across, 1.0f - spot.down}));
+                if (selectMode)
+                    CHECK(rig.box() == SeenBox{{{0, 0}, 0, 0}, Look::drawn});
+                else
+                    CHECK_FALSE(rig.box());
+                rig.letGo();
+                CHECK_FALSE(rig.box());
+                CHECK_FALSE(rig.app.workspace.openPatternSelection());
+                CHECK(rig.selected() == "2:2");
+                CHECK(rig.order() == asBefore);
+            }
+    }
+    SUBCASE("plain left-drag swap starting past 50% still swaps occupied patterns")
+    {
+        BoxRig rig;
+        rig.press(left, pointAt(rig, {{0, 0}, 0.85f, 0.5f}));
+        rig.mouse.dragTo(pointAt(rig, {{1, 0}, 0.5f, 0.5f}));
+        rig.letGo();
+        CHECK(rig.order() == "03/01/02 00/04 05/--/06/07 08");
+        CHECK_FALSE(rig.box());
+    }
+    SUBCASE("right-drag repeat and erase starting past 50% still edit the song")
+    {
+        BoxRig rig({{0, 1}, {2, 3}, {4, 5}, {6, 7}});
+        rig.draw({0, 0}, {1, 1}, shiftLeft);
+        rig.press(right, pointAt(rig, {{0, 0}, 0.85f, 0.5f}));
+        rig.mouse.dragTo(pointAt(rig, {{2, 0}, 0.5f, 0.5f}));
+        rig.letGo();
+        CHECK(rig.order() == "00/01 02/03 00/01 02/03");
+
+        rig.press(right, pointAt(rig, {{2, 0}, 0.85f, 0.5f}));
+        rig.mouse.dragTo(pointAt(rig, {{2, 0}, 0.85f, 0.5f}).translated(6, 0));
+        rig.letGo();
+        CHECK(rig.order() == "00/01 02/03");
+    }
+}

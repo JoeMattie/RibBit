@@ -475,6 +475,8 @@ void SongStrip::press(const juce::MouseEvent& event)
         kind = PressKind::tap; // The pointer has followed an empty slot, which is no double click.
     const bool inSelection = part.row && (state.block ? state.block->contains(slotOf(part))
                                                       : selectedSlot() == slotOf(part));
+    const bool inSelectMode = state.openSelection.has_value() && isPlainLeft && event.source.isMouse() &&
+                              !isFinger(event) && part.row.has_value();
     held = Press{.source = event.source,
                  .button = buttonOf(event),
                  .kind = *kind,
@@ -483,9 +485,12 @@ void SongStrip::press(const juce::MouseEvent& event)
                  .selected = selectedSlot(),
                  .rowAction = *kind == PressKind::secondPress ? earlierClick->rowAction : rowActionFor(part),
                  .grabbedAt = event.position - topLeftOf(part).toFloat(),
+                 .dragStart = event.position,
+                 .dragNow = event.position,
                  .pressed = PressTime::of(event),
-                 .dragsSelection = isPlainLeft && event.source.isMouse() && !isFinger(event) &&
+                 .dragsSelection = !inSelectMode && isPlainLeft && event.source.isMouse() && !isFinger(event) &&
                                    *kind == PressKind::tap && inSelection,
+                 .startedInSelectMode = inSelectMode,
                  .skipsRightClick = *kind == PressKind::editClick && isMeantForWhatIsGone(event, part),
                  .keys = CopyKeys{event.mods}};
     if (held->copiesSlot()) {
@@ -534,7 +539,7 @@ bool SongStrip::editsRow(const juce::MouseEvent& event)
     if (held->kind == PressKind::editRow)
         return true;
     if (held->kind != PressKind::secondPress || !held->source.isMouse() || isFinger(event) || held->isLifted ||
-        held->rowAction.kind == RowAction::none || held->startsShiftBox() || held->drawsBlock ||
+        held->rowAction.kind == RowAction::none || held->startsBoxDrag() || held->drawsBlock ||
         !canBeDragged(held->from))
         return false;
     const auto way = firstDirectionOf(event.position - event.mouseDownPosition);
@@ -644,7 +649,7 @@ bool SongStrip::drawsBlock(const juce::MouseEvent& event)
     if (held->drawsBlock || held->copiesSlot() || held->button == PressButton::middle || !held->from.row ||
         isFinger(event))
         return held->drawsBlock;
-    if (held->startsShiftBox() || (!held->dragsSelection && !canBeDragged(held->from)))
+    if (held->startsBoxDrag() || (!held->dragsSelection && !canBeDragged(held->from)))
         held->drawsBlock = partAt(event.position) != held->from;
     else
         held->drawsBlock = held->button == PressButton::right && held->firstWay == FirstDirection::left;
@@ -661,11 +666,21 @@ void SongStrip::drawBlock(const juce::MouseEvent& event)
 // Behind the last column there is nothing to hold.
 std::optional<PatternBlock> SongStrip::blockDrawnBy(const Press& press) const
 {
-    auto block = blockBetween(slotOf(press.from), slotOf(press.to));
-    if (block.places.first >= count())
+    const int columnSpan = std::max({count(), press.from.place + 1, press.to.place + 1});
+    const auto places = middlesBetween(
+        press.dragStart.x, press.dragNow.x, columnSpan,
+        [](int place) { return (static_cast<float>(place) + 0.5f) * static_cast<float>(ColumnBox::width); },
+        press.to.place);
+    constexpr auto firstRow = static_cast<float>(NumberBox::height);
+    const auto rows = middlesBetween(
+        press.dragStart.y - firstRow, press.dragNow.y - firstRow, rowCount,
+        [](int row) { return (static_cast<float>(row) + 0.5f) * static_cast<float>(SlotBox::height); },
+        *press.to.row);
+    if (places.first >= count())
         return std::nullopt;
-    block.places.last = std::min(block.places.last, count() - 1);
-    return block;
+    return PatternBlock{.places = {places.first, std::min(places.first + places.count - 1, count() - 1)},
+                        .firstRow = rows.first,
+                        .lastRow = rows.first + rows.count - 1};
 }
 
 bool SongStrip::isReadyToLift(const juce::MouseEvent& event)
@@ -676,8 +691,8 @@ bool SongStrip::isReadyToLift(const juce::MouseEvent& event)
         return false;
     }
     if (held->dragsSelection && !canBeDragged(held->from))
-        return !held->startsShiftBox() && partAt(event.position) != held->from;
-    if (!canBeDragged(held->from) || (!isFinger(event) && held->startsShiftBox()))
+        return !held->startsBoxDrag() && partAt(event.position) != held->from;
+    if (!canBeDragged(held->from) || (!isFinger(event) && held->startsBoxDrag()))
         return false;
     return isFinger(event) ? event.getLengthOfMousePress() >= holdToLiftMilliseconds : distance > mouseSlip;
 }
@@ -864,9 +879,10 @@ void SongStrip::aimAtPointer(juce::Point<float> pointer)
         const int last = held->rowAction.kind == RowAction::erase ? count() - 1 : count();
         held->to.place = std::clamp(partAt(landing).place, 0, last);
         held->hasRoom = held->rowAction.kind != RowAction::erase || leavesPattern(state.order, held->sweptBlock(count()));
-    } else if (held->drawsBlock)
+    } else if (held->drawsBlock) {
         held->to = partAt(landing);
-    else
+        held->dragNow = inView.getConstrainedPoint(real);
+    } else
         aimAt(real, landing);
 }
 
@@ -1178,6 +1194,8 @@ void SongStrip::showBox()
             columns->blockFrame.show(*block, look, selectorColour);
         columns->blockFrame.setVisible(block.has_value());
     };
+    if (held && held->drawsBlock)
+        return show(blockDrawnBy(*held), BlockFrame::Look::drawn);
     if (state.openSelection)
         return show(blockBetween(state.openSelection->from, state.openSelection->to), BlockFrame::Look::drawn);
     if (held && held->stroke && held->hasMoved) {
@@ -1196,8 +1214,6 @@ void SongStrip::showBox()
             --block.places.last;
         return show(block, BlockFrame::Look::repeated);
     }
-    if (held && held->drawsBlock)
-        return show(blockDrawnBy(*held), BlockFrame::Look::drawn);
     if (!held || !held->isLifted || !held->box)
         return show(state.block, BlockFrame::Look::done);
     const bool landsInSlots = held->hasRoom && !held->isBetween;

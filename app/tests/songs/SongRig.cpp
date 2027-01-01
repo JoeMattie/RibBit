@@ -110,9 +110,9 @@ void Mouse::releaseAt(juce::Point<float> point)
 juce::Point<float> pointInStrip(OrderSlot slot)
 {
     constexpr int besideNames = 23;
-    const juce::Point corner{besideNames + slot.place * songs::ColumnBox::width,
-                             songs::NumberBox::height + slot.row * songs::SlotBox::height};
-    return corner.translated(songs::SlotBox::width / 2, songs::SlotBox::height / 2).toFloat();
+    const juce::Point<float> corner{static_cast<float>(besideNames + slot.place * songs::ColumnBox::width),
+                                    static_cast<float>(songs::NumberBox::height + slot.row * songs::SlotBox::height)};
+    return corner.translated(songs::SlotBox::width * 0.5f, songs::SlotBox::height * 0.5f);
 }
 
 PatternId numbered(int number)
@@ -301,7 +301,7 @@ juce::Point<float> SongRig::middleOf(OrderSlot slot)
     auto* box = columnInView(slot.place);
     REQUIRE_MESSAGE(box, "Not in view: place ", slot.place);
     const auto& tile = box->slots.at(static_cast<std::size_t>(slot.row));
-    return strip.getLocalPoint(&tile, tile.getLocalBounds().getCentre()).toFloat();
+    return strip.getLocalPoint(&tile, tile.getLocalBounds().toFloat().getCentre());
 }
 
 void SongRig::selectGroup(int first, int last)

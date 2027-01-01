@@ -632,9 +632,9 @@ TEST_CASE("forward Delete removes only the active pattern selection")
             REQUIRE(rig.workspace.selectedSlot() == OrderSlot{0, 0});
         } else {
             rig.window.changeKeys(juce::ModifierKeys::shiftModifier);
-            rig.window.pressAt(strip, {42.0f, 22.0f}, rig.time += 1000);
-            rig.window.dragTo(strip, {42.0f, 45.0f}, rig.time += 100);
-            rig.window.releaseAt(strip, {42.0f, 45.0f}, rig.time += 100);
+            rig.window.pressAt(strip, {42.5f, 23.5f}, rig.time += 1000);
+            rig.window.dragTo(strip, {42.5f, 46.5f}, rig.time += 100);
+            rig.window.releaseAt(strip, {42.5f, 46.5f}, rig.time += 100);
             rig.window.changeKeys(0);
             deliverMessages();
             REQUIRE(find(rig.page, "Delete").getButtonText() == "DELETE BOX");
@@ -724,6 +724,42 @@ TEST_CASE("Pattern Select extends with the pad and arrow keys, confirms and canc
         CHECK(frame.block() == confirmed);
         CHECK(rig.app.editor.snapshot() == before);
     }
+}
+
+TEST_CASE("Pattern Select left-drag on the page excludes the starting cell past 50%")
+{
+    PageWithButtons rig;
+    rig.openTwoColumns();
+    auto& strip = find<juce::Component>(rig.page, "Song");
+    const auto spot = [](OrderSlot slot, float across, float down) {
+        constexpr float rowNamesWidth = 23.0f;
+        return juce::Point<float>{
+            rowNamesWidth + (static_cast<float>(slot.place) + across) * static_cast<float>(songs::SlotBox::width),
+            static_cast<float>(songs::NumberBox::height) +
+                (static_cast<float>(slot.row) + down) * static_cast<float>(songs::SlotBox::height)};
+    };
+    rig.clickAt(strip, spot({0, 0}, 0.5f, 0.5f));
+    REQUIRE(rig.workspace.selectedSlot() == OrderSlot{0, 0});
+    const auto before = rig.app.editor.snapshot();
+    const auto frames = rig.all<songs::BlockFrame>();
+    REQUIRE(frames.size() == 1);
+    auto& frame = *frames.front();
+
+    rig.clickButton(selectTitle);
+    REQUIRE(rig.workspace.openPatternSelection());
+    rig.window.pressAt(strip, spot({0, 0}, 0.8f, 0.5f), rig.time += 1000);
+    rig.window.dragTo(strip, spot({1, 0}, 0.8f, 0.5f), rig.time += 50);
+    deliverMessages();
+    CHECK(frame.isShowing());
+    CHECK(frame.look() == songs::BlockFrame::Look::drawn);
+    CHECK(frame.block() == songs::PatternBlock{{1, 1}, 0, 0});
+    rig.window.releaseAt(strip, spot({1, 0}, 0.8f, 0.5f), rig.time += 50);
+    deliverMessages();
+    CHECK(frame.isShowing());
+    CHECK(frame.look() == songs::BlockFrame::Look::done);
+    CHECK(frame.block() == songs::PatternBlock{{1, 1}, 0, 0});
+    CHECK_FALSE(rig.workspace.openPatternSelection());
+    CHECK(rig.app.editor.snapshot() == before);
 }
 
 TEST_CASE("Write follows the automation cursor after deselection and playback stop")
