@@ -982,7 +982,8 @@ void SongStrip::finish(const Press& done, const juce::MouseEvent& release)
         if (!done.hasLeft)
             onDoubleClickEmpty({std::min(done.from.place, count()), *done.from.row});
     } else if (done.kind == PressKind::tap || done.kind == PressKind::secondPress) {
-        lastClick = Click{done.from, done.pressed, done.rowAction};
+        const auto nextAction = done.kind == PressKind::secondPress ? rowActionFor(done.from) : done.rowAction;
+        lastClick = Click{done.from, done.pressed, nextAction};
         tap(done.from);
     } else if (done.kind == PressKind::editClick && !done.from.row) {
         onEndBlock();
