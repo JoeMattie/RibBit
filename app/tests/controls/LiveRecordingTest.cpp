@@ -3,7 +3,9 @@
 #include "controls/ControlsArea.h"
 #include "controls/LeftShelf.h"
 #include "core/edit/InstrumentCommands.h"
+#include "core/edit/TrackLockCommands.h"
 #include "grid/GridArea.h"
+#include "synth/instruments/Presets.h"
 #include "tests/support/Songs.h"
 
 #include <algorithm>
@@ -2307,4 +2309,44 @@ TEST_CASE("a song that has come back from the background records on the steps wh
     rig.wait(2 * stepMilliseconds);
     CHECK(rig.steps().find('n') == 7);
     CHECK(std::ranges::count(rig.steps(), 'n') == 1);
+}
+
+TEST_CASE("locked pads record equal pitches on kick and hat tracks with independent releases")
+{
+    RecordingRig rig(8);
+    auto& workspace = rig.app.workspace;
+    REQUIRE(workspace.change(switchTrackLockOn(makeNewSong().instruments.front())));
+    for (const auto& preset : builtInPresets()) {
+        if (preset.sound.name == "Kick")
+            REQUIRE(workspace.change(replaceInstrument(InstrumentNumber{1}, preset.sound)));
+        if (preset.sound.name == "Hat")
+            REQUIRE(workspace.change(replaceInstrument(InstrumentNumber{16}, preset.sound)));
+    }
+    REQUIRE(rig.app.editor.song().instruments.front().name == "Kick");
+    REQUIRE(rig.app.editor.song().instruments.back().name == "Hat");
+    rig.cursorOn(7, 1);
+    rig.play();
+    rig.goTo(10);
+    const auto kick = workspace.pressLockedPad(PadNumber{1}, Pitch{60});
+    const auto hat = workspace.pressLockedPad(PadNumber{16}, Pitch{60});
+    CHECK(rig.levelOf(1) > 0.0f);
+    CHECK(rig.levelOf(16) > 0.0f);
+    rig.goTo(125);
+    workspace.letGo(kick);
+    rig.goTo(375);
+    workspace.letGo(hat);
+    rig.goTo(600);
+    CHECK(rig.steps(1) == "n-......");
+    CHECK(rig.steps(16) == "n..-....");
+    CHECK(rig.steps(7) == "........");
+    REQUIRE(rig.noteAt(0, 0));
+    REQUIRE(rig.noteAt(15, 0));
+    CHECK(rig.noteAt(0, 0)->instrument == InstrumentNumber{1});
+    CHECK(rig.noteAt(15, 0)->instrument == InstrumentNumber{16});
+    CHECK(workspace.cursor().track == 6);
+    CHECK(workspace.isWriting());
+    CHECK_FALSE(workspace.hasHeldNoteOwners());
+    workspace.togglePlay();
+    workspace.undo();
+    CHECK(rig.app.editor.song() == rig.before);
 }

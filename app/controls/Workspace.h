@@ -37,6 +37,14 @@
 
 namespace iconsequence {
 
+using PadNumber = Bounded<struct PadNumberTag, 1, trackCount>;
+
+struct PadAssignments {
+    std::array<std::optional<InstrumentNumber>, trackCount> instruments{};
+
+    std::optional<InstrumentNumber> instrumentFor(PadNumber pad, const Song& song) const;
+};
+
 /// A slider that is being dragged, or the grid while the wheel turns over a note. Null for any other edit.
 using HeldSlider = const juce::Component*;
 
@@ -317,6 +325,7 @@ public:
     /// key lets go of those before it. With Arp on, a key that comes while others are held writes the arp note of all of
     /// them on its own step.
     Press pressKey(Pitch, Press slidFrom = Press::none, const KeyTouch& = {});
+    Press pressLockedPad(PadNumber, Pitch, const KeyTouch& = {});
     /// Sounds a note on the cursor's track until letGo(), and writes nothing. For trying out a sound.
     Press pressNote(const Note&);
     /// Ends the notes of one press, except on tracks where a later press sounds by now. `when` is now, unless the key

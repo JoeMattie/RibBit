@@ -1222,6 +1222,16 @@ Press Workspace::pressNote(const Note& note)
     return holdNote(cursorPosition.track, note);
 }
 
+std::optional<InstrumentNumber> PadAssignments::instrumentFor(PadNumber, const Song&) const
+{
+    return std::nullopt;
+}
+
+Press Workspace::pressLockedPad(PadNumber, Pitch pitch, const KeyTouch& touch)
+{
+    return pressKey(pitch, Press::none, touch);
+}
+
 Press Workspace::pressKey(Pitch pitch, Press slidFrom, const KeyTouch& touch)
 {
     followedInHistory.reset();
