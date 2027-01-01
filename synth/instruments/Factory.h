@@ -6,7 +6,7 @@
 
 namespace iconsequence {
 
-enum class Family { kick, snare, hat, bass, lead, pad };
+enum class Family { kick, snare, hat, crash, bass, lead, pad };
 
 struct FactoryFolder {
     const char* name;
@@ -22,6 +22,7 @@ namespace factory {
 std::vector<Preset> kick();
 std::vector<Preset> snare();
 std::vector<Preset> hat();
+std::vector<Preset> crash();
 std::vector<Preset> bass();
 std::vector<Preset> lead();
 std::vector<Preset> pad();

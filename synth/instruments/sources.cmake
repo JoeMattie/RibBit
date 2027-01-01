@@ -3,6 +3,7 @@ set(sources
     ControlTable.cpp
     Factory.cpp
     FactoryBass.cpp
+    FactoryCrash.cpp
     FactoryHat.cpp
     FactoryKick.cpp
     FactoryLead.cpp
@@ -17,6 +18,7 @@ set(tests
     tests/ControlTableTest.cpp
     tests/DrawnWaveTest.cpp
     tests/FactoryBassTest.cpp
+    tests/FactoryCrashTest.cpp
     tests/FactoryHatTest.cpp
     tests/FactoryKickTest.cpp
     tests/FactoryLeadTest.cpp

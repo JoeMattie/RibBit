@@ -7,8 +7,9 @@ namespace iconsequence {
 std::span<const FactoryFolder> factoryFolders()
 {
     static const std::array folders{FactoryFolder{"Kick", factory::kick()}, FactoryFolder{"Snare", factory::snare()},
-                                    FactoryFolder{"Hat", factory::hat()}, FactoryFolder{"Bass", factory::bass()},
-                                    FactoryFolder{"Lead", factory::lead()}, FactoryFolder{"Pad", factory::pad()}};
+                                    FactoryFolder{"Hat", factory::hat()}, FactoryFolder{"Crash", factory::crash()},
+                                    FactoryFolder{"Bass", factory::bass()}, FactoryFolder{"Lead", factory::lead()},
+                                    FactoryFolder{"Pad", factory::pad()}};
     return folders;
 }
 
