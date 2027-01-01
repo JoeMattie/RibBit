@@ -61,7 +61,12 @@ LeftShelf::LeftShelf(AppContext& contextToUse, ShelfHotkeys::LetterAt letterAt)
         button->setColourWhenOn(&look::Skin::ribbitRed);
     connect(clone, [this] { workspace.pressClone(); });
     connectEdit(cloneToTheRight, [this] { workspace.cloneToTheRight(); });
-    connect(select, [this] { workspace.pressSelect(); });
+    connect(select, [this] {
+        if (targetsPatterns)
+            selectPatterns();
+        else
+            workspace.pressSelect();
+    });
     connectEdit(rotate, [this] { rotate.setOn(!rotate.getToggleState()); });
     connectEdit(patternBreak, [this] { workspace.enterBreak(); });
     connectEdit(stopNote, [this] {
@@ -237,8 +242,8 @@ void LeftShelf::refresh()
     clone.setEnabled(!workspace.isGridCovered() && (workspace.canClone() || workspace.isSelecting()));
     clone.setOn(workspace.isCloning());
     cloneToTheRight.setEnabled(!workspace.isGridCovered() && workspace.canCloneToTheRight());
-    select.setEnabled(canSelect || workspace.isSelecting());
-    select.setOn(workspace.isSelecting());
+    select.setEnabled(targetsPatterns || canSelect || workspace.isSelecting());
+    select.setOn(workspace.isSelecting() || workspace.openPatternSelection());
     const bool showsNotes = workspace.side() == PatternSide::notes;
     write.setOn(workspace.isWriting());
     write.setEnabled(showsNotes);
@@ -251,8 +256,9 @@ void LeftShelf::refresh()
         rotate.setOn(false);
     const bool canTranspose = canEdit && workspace.isNoteSelected();
     const auto neededFirst = neededToReachNotes(workspace);
-    for (auto* button : {&clear, &clone, &cloneToTheRight, &select, &patternBreak, &stopNote, &rotate})
+    for (auto* button : {&clear, &clone, &cloneToTheRight, &patternBreak, &stopNote, &rotate})
         button->setNeededFirst(neededFirst);
+    select.setNeededFirst(targetsPatterns ? juce::String{} : neededFirst);
     for (auto* button : {&stepBack, &stepForward}) {
         button->setEnabled(targetsPatterns || (canSelect && !workspace.isCloning()));
         button->setNeededFirst(targetsPatterns ? juce::String{} : neededFirst);

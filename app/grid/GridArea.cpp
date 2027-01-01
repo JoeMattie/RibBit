@@ -1117,6 +1117,10 @@ bool GridArea::keyPressed(const juce::KeyPress& key, juce::Component*)
             carry(*wayToCarry);
         return true;
     }
+    if (arrow && workspace.openPatternSelection()) {
+        workspace.moveSecondCorner(*arrow);
+        return true;
+    }
     if (arrow && workspace.isCloning()) {
         arrowsAtRest.insert(key.getKeyCode()); // Its repeats would move the cursor away from the copy.
         workspace.placeCloneBeside(*arrow);

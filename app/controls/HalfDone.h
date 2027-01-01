@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/edit/Selection.h"
+#include "core/model/Column.h"
 
 #include <variant>
 
@@ -18,7 +19,13 @@ struct OpenSelection {
     SlotRect box() const { return SlotRect::spanning(from, to); }
 };
 
+struct OpenPatternSelection {
+    OrderSlot from, to;
+
+    friend bool operator==(const OpenPatternSelection&, const OpenPatternSelection&) = default;
+};
+
 /// What a button has begun and something else has to end. There is never more than one of them.
-using HalfDone = std::variant<CopyOnPointer, OpenSelection>;
+using HalfDone = std::variant<CopyOnPointer, OpenSelection, OpenPatternSelection>;
 
 } // namespace iconsequence

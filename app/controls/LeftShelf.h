@@ -45,6 +45,7 @@ public:
 
     void addPlayingColumn(ToolButton& setNotes, ToolButton& pads, ToolButton& computer, ToolButton& keytar);
     void setPatternTarget(bool patterns);
+    std::function<void()> selectPatterns;
     std::function<void(int)> stepPattern;
     std::function<void(int)> changePatternNumber;
     std::function<bool(int)> canChangePatternNumber;

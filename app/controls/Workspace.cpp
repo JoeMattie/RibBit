@@ -1773,8 +1773,25 @@ void Workspace::setSecondCorner(SlotPosition slot)
     tellModeChanged();
 }
 
+void Workspace::beginPatternSelection()
+{
+    holdTogether();
+    const OrderSlot anchor{shownPlace(), selectedRow().value_or(0)};
+    beginHalfDone(OpenPatternSelection{anchor, anchor});
+}
+
 void Workspace::moveSecondCorner(SlotDistance wanted)
 {
+    if (const auto* box = openPatternSelection()) {
+        const int last = static_cast<int>(editor.song().order.size()) - 1;
+        const OrderSlot next{std::clamp(box->to.place + wanted.steps, 0, last),
+                             std::clamp(box->to.row + wanted.tracks, 0, rowCount - 1)};
+        if (next != box->to) {
+            std::get<OpenPatternSelection>(halfDone->what).to = next;
+            tellModeChanged();
+        }
+        return;
+    }
     if (!isSelecting())
         return;
     const SlotPosition before = openSelection()->to;

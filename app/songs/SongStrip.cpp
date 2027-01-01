@@ -216,7 +216,10 @@ void SongStrip::show(const StripState& next)
         !state.keepsPlayingSectionInView && showsSomethingElse(state, before) && state.shownPlace != playingPlace;
     if (!state.staysAtSlot && !state.keepsPlayingSectionInView && state.copyStep == CopyStep::none)
         followedBeforeCopy.reset();
-    if (state.copyStep == CopyStep::takeBack) { // It goes on as before the copy, and Stop does not scroll either.
+    if (state.openSelection) {
+        if (state.openSelection != before.openSelection)
+            bringIntoView(state.openSelection->to.place, false);
+    } else if (state.copyStep == CopyStep::takeBack) { // It goes on as before the copy, and Stop does not scroll either.
         followsPlaying = followedBeforeCopy.value_or(followsPlaying);
         columnForStop.reset();
     } else if (personWentElsewhere) {
@@ -1175,6 +1178,8 @@ void SongStrip::showBox()
             columns->blockFrame.show(*block, look, selectorColour);
         columns->blockFrame.setVisible(block.has_value());
     };
+    if (state.openSelection)
+        return show(blockBetween(state.openSelection->from, state.openSelection->to), BlockFrame::Look::drawn);
     if (held && held->stroke && held->hasMoved) {
         const bool erasing = std::holds_alternative<EraseStroke>(*held->stroke);
         const auto frame = strokeFrame(*held->stroke, static_cast<int>(held->repeatPreview.size()));

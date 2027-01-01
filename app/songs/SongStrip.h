@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../controls/CopyStep.h"
+#include "../controls/HalfDone.h"
 #include "../controls/MousePress.h"
 #include "../controls/PlaceGroup.h"
 #include "../controls/WheelNotches.h"
@@ -27,6 +28,7 @@ struct StripState {
     std::optional<PlaceRange> group;
     std::optional<PlaceRange> looped; // What Loop repeats
     std::optional<PatternBlock> block; // The box around several patterns
+    std::optional<OpenPatternSelection> openSelection{};
     bool staysAtSlot = false;         // The strip does not scroll along with the music then
     bool keepsPlayingSectionInView = false; // The note grid shows a copy while the strip follows the loop
     CopyStep copyStep = CopyStep::none;     // Only while it is being done
@@ -38,7 +40,7 @@ struct StripState {
         return one.order == other.order && areSamePlaces(one.order, other.order) &&
                one.shownPlace == other.shownPlace && one.selectedRow == other.selectedRow &&
                one.playing == other.playing && one.group == other.group && one.looped == other.looped &&
-               one.block == other.block &&
+               one.block == other.block && one.openSelection == other.openSelection &&
                one.staysAtSlot == other.staysAtSlot &&
                one.keepsPlayingSectionInView == other.keepsPlayingSectionInView &&
                one.copyStep == other.copyStep && one.isArranged == other.isArranged &&
