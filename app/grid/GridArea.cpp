@@ -453,7 +453,8 @@ void GridArea::beginDrag()
     press->actionWithoutKeys = secondNote ? DragAction::copy : workspace.dragAction();
     const bool plainDrag = press->kind == PressKind::tap && press->isPlain && press->finger.isMouse() &&
                            press->button == PressButton::left && workspace.side() == PatternSide::notes;
-    const auto drawsBox = (!isFilled && !plainDrag) || press->held.isShiftDown() || press->drawsBoxToTheLeft();
+    const bool dragsSelection = plainDrag && press->selectionBefore.contains(press->from);
+    const bool drawsBox = (!isFilled && !dragsSelection) || press->held.isShiftDown() || press->drawsBoxToTheLeft();
     press->grabbed = slotsMovingWith(press->from);
     if (drawsBox)
         press->kind = PressKind::selectionBox;

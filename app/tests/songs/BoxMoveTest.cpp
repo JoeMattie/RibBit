@@ -237,9 +237,10 @@ TEST_CASE("while a box moves, the column on screen and the music stay, also when
     }
 }
 
-TEST_CASE("a plain mouse drag from an empty slot brings the destination pattern back")
+TEST_CASE("a plain mouse drag from a selected empty slot brings the destination pattern back")
 {
     BoxRig rig;
+    rig.tap(OrderSlot{2, 1});
     rig.drag(OrderSlot{2, 1}, OrderSlot{0, 1});
     CHECK(rig.order() == "00/--/02 03/04 05/01/06/07 08");
     rig.undo();

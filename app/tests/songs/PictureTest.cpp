@@ -103,7 +103,7 @@ TEST_CASE("Shift left drag draws a box in both grids at both window sizes")
     }
 }
 
-TEST_CASE("plain left drag swaps from an empty slot in both grids at both window sizes")
+TEST_CASE("plain left drag selects from an empty slot in both grids at both window sizes")
 {
     for (const auto width : {960, 1280}) {
         SongRig rig(shortSong);
@@ -116,16 +116,19 @@ TEST_CASE("plain left drag swaps from an empty slot in both grids at both window
         const auto end = grid.slotPlaces().slot({1, 6}).getCentre();
         window.pressAt(grid, start, 1000);
         window.dragTo(grid, end, 1050);
-        keepToLookAt(page, "swap-note-" + juce::String(width), 1.0f);
+        keepToLookAt(page, "select-note-" + juce::String(width), 1.0f);
         window.releaseAt(grid, end, 1100);
-        CHECK(rig.app.workspace.shownSlot({0, 2}) == Slot{Note{.pitch = Pitch{60}}});
+        CHECK(rig.app.workspace.selection() == SlotRect::spanning({0, 2}, {1, 6}));
+        CHECK(rig.app.workspace.shownSlot({0, 2}) == Slot{Empty{}});
+        CHECK(rig.app.workspace.shownSlot({1, 6}) == Slot{Note{.pitch = Pitch{60}}});
+        const auto before = rig.order();
 
         auto& strip = test::find<songs::SongStrip>(page, "Song");
         window.pressAt(strip, test::pointInStrip({0, 1}), 2000);
         window.dragTo(strip, test::pointInStrip({4, 2}), 2050);
-        keepToLookAt(page, "swap-pattern-" + juce::String(width), 1.0f);
+        keepToLookAt(page, "select-pattern-" + juce::String(width), 1.0f);
         window.releaseAt(strip, test::pointInStrip({4, 2}), 2100);
-        CHECK(rig.order().starts_with("00/06 "));
+        CHECK(rig.order() == before);
     }
 }
 

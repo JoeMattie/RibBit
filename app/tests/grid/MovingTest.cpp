@@ -348,12 +348,14 @@ TEST_CASE("a drag goes on when its column moves to another place in the song")
     checkOnlyBlockIsAt(t.slots(), 3, 14);
 }
 
-TEST_CASE("a plain mouse drag swaps both slots in preview and in one edit")
+TEST_CASE("a plain mouse drag swaps a note or a selected gap in preview and in one edit")
 {
-    for (const auto& source : {Slot{low}, empty}) {
+    for (const auto& [source, selected] : {std::pair{Slot{low}, false}, {Slot{low}, true}, {empty, true}}) {
         GridWithBlock t;
         t.put({6, 20}, source);
         t.put({1, 25}, high);
+        if (selected)
+            t.context.workspace.select(SlotRect::single({6, 20}));
         t.finger.press(t.centreOf({6, 20}));
         t.finger.dragTo(t.centreOf({1, 25}));
         CHECK(t.grid.shownPicture().slots.at({6, 20}) == Slot{high});
@@ -366,5 +368,23 @@ TEST_CASE("a plain mouse drag swaps both slots in preview and in one edit")
         t.context.workspace.undo();
         CHECK(t.slots().at({6, 20}) == source);
         CHECK(t.slots().at({1, 25}) == Slot{high});
+    }
+}
+
+TEST_CASE("plain drag outside the note selection draws a box without changing slots")
+{
+    const SlotPosition from{6, 20};
+    for (const SlotPosition to : {SlotPosition{1, 5}, SlotPosition{9, 25}}) {
+        GridWithBlock t;
+        t.put(to, high);
+        const auto before = t.slots();
+        const auto box = SlotRect::spanning(from, to);
+        t.finger.press(t.centreOf(from));
+        t.finger.dragTo(t.centreOf(to));
+        CHECK(t.grid.shownPicture().selection == box);
+        CHECK(t.grid.shownPicture().slots == before);
+        t.finger.release();
+        CHECK(t.context.workspace.selection() == box);
+        CHECK(t.slots() == before);
     }
 }

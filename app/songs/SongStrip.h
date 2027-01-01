@@ -189,7 +189,7 @@ private:
         RowAction rowAction;
         juce::Point<float> grabbedAt;      // Distance from the top left of the slot or the column
         PressTime pressed;
-        bool plainSlot = false;
+        bool dragsSelection = false;
         bool skipsRightClick = false;
         bool hasLeft = false; // It was somewhere else than where it began, so it is no right click any more.
         bool isLifted = false;

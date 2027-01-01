@@ -313,3 +313,22 @@ TEST_CASE("a sideways second press cannot sweep away the last pattern in the son
     CHECK(rig.order() == "00/01 02/03 04");
     CHECK_FALSE(rig.app.editor.canUndo());
 }
+
+TEST_CASE("plain drag outside the pattern selection draws a box without changing the order")
+{
+    const OrderSlot from{2, 1};
+    for (const OrderSlot to : {OrderSlot{0, 2}, OrderSlot{3, 0}}) {
+        BoxRig rig;
+        rig.draw({0, 0}, {1, 1});
+        const auto box = songs::blockBetween(from, to);
+        rig.press(left, rig.middleOf(from));
+        rig.mouse.dragTo(rig.middleOf(from).translated(6, 0));
+        rig.mouse.dragTo(rig.middleOf(to));
+        CHECK(rig.box() == SeenBox{box, Look::drawn});
+        CHECK(rig.boxesInView() == asBefore);
+        rig.letGo();
+        CHECK(rig.box() == SeenBox{box, Look::done});
+        CHECK(rig.order() == asBefore);
+        CHECK_FALSE(rig.app.editor.canUndo());
+    }
+}
