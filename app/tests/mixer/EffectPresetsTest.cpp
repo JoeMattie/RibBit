@@ -33,8 +33,7 @@ TEST_CASE("each kind of effect comes with some presets, all different, and the f
         CAPTURE(kind.name);
         const auto& presets = mixer::defaultPresetsFor(kind.usual);
         REQUIRE_FALSE(presets.empty());
-        CHECK((presets.size() == 1 || presets.size() >= 4)); // A kind that is new starts with one.
-        CHECK(presets.size() <= 8);
+        CHECK(presets.size() >= 15);
         CHECK(presets.front().settings == kind.usual);
         for (const auto& preset : presets) {
             CAPTURE(preset.name);
