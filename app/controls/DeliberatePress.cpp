@@ -60,7 +60,8 @@ void DeliberatePress::moveOldFocus()
     const auto isOld = partForOldFocus != nullptr && !hasBeenGoneTo && button.hasKeyboardFocus(false);
     if (!isOld || window == nullptr || !window->isFocused())
         return;
-    partForOldFocus->grabKeyboardFocus();
+    if (partForOldFocus->isShowing())
+        partForOldFocus->grabKeyboardFocus();
     if (button.hasKeyboardFocus(false))
         button.giveAwayKeyboardFocus(); // Nothing in a minimised window can take it.
 }
