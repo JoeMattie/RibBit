@@ -309,3 +309,68 @@ TEST_CASE("first run ships _template.rib without overwriting user edits")
         CHECK(test::contentOf(templateFile) == editedBefore);
     }
 }
+
+TEST_CASE("New from File starts a detached untitled song whose Save never overwrites the source file")
+{
+    const test::TemporaryFolder disk;
+    const auto folders = disk.appFolders();
+    const auto settingsFile = disk.folder.getChildFile("test.settings");
+    const auto sourceFile = folders.songs.getChildFile("Groove.rib");
+
+    Song groove = customTemplateSong("Groove", "Bo", 148);
+    groove.patterns.front().at({0, 0}) = Note{Pitch{64}, InstrumentNumber{1}, Velocity{100}};
+    writeSongFile(sourceFile, groove);
+    const auto sourceBefore = test::contentOf(sourceFile);
+
+    TemplateSession session{folders, settingsFile};
+    session.openSongWindow();
+
+    // New from File is disabled on non-song rows ("..") and enabled when a song is selected.
+    session.click(session.page.getLocalPoint(&session.list(), session.list().getRowPosition(0, true).getCentre()));
+    auto& newFromFile = session.button("New from File");
+    CHECK(newFromFile.getHeight() >= look::size::touchTarget);
+    CHECK_FALSE(newFromFile.isEnabled());
+
+    session.selectRowNamed("Groove");
+    CHECK(newFromFile.isEnabled());
+    session.click(newFromFile);
+    REQUIRE(session.waitUntil([&] { return session.songWindow() == nullptr && !session.desk.isLookingAtDisk(); }));
+
+    CHECK(session.app.editor.song().tempo == Tempo{148});
+    CHECK(session.app.editor.song().author == "Bo");
+    CHECK(std::holds_alternative<Note>(slotAt(session.app.editor.song(), session.app.editor.song().order.front(), {0, 0})));
+    CHECK(session.desk.file() == juce::File{});
+    CHECK(session.desk.title() == "New song");
+    CHECK_FALSE(session.desk.hasUnsavedChanges());
+    CHECK_FALSE(session.app.editor.canUndo());
+
+    // Editing and saving opens Save As instead of overwriting Groove.rib.
+    REQUIRE(session.app.workspace.change(setTempo(Tempo{160})));
+    CHECK(session.desk.hasUnsavedChanges());
+    session.desk.save();
+    REQUIRE(session.waitUntil([&] { return session.windows->isOpen(); }));
+    const auto freshFile = folders.songs.getChildFile("Fresh.rib");
+    session.windows->choose(freshFile);
+    REQUIRE(session.waitUntil([&] { return session.desk.file() == freshFile && !session.desk.hasUnsavedChanges(); }));
+    CHECK(test::contentOf(sourceFile) == sourceBefore);
+    CHECK(freshFile.loadFileAsString().contains("160"));
+
+    // Works even when the source file itself is currently open, and still guards unsaved changes.
+    session.desk.open(sourceFile);
+    REQUIRE(session.waitUntil([&] { return session.desk.file() == sourceFile; }));
+    REQUIRE(session.app.workspace.change(setTempo(Tempo{170})));
+    session.openSongWindow();
+    session.selectRowNamed("Groove");
+    CHECK(session.button("New from File").isEnabled());
+    session.click(session.button("New from File"));
+    REQUIRE(session.waitUntil([&] { return session.desk.question() != nullptr; }));
+    const auto& answers = session.desk.question()->answers;
+    const auto loseIt = std::ranges::find(answers, juce::String{"Lose changes"}, &Question::Answer::label);
+    REQUIRE(loseIt != answers.end());
+    session.desk.answer(static_cast<int>(loseIt - answers.begin()), session.desk.questionNumber());
+    REQUIRE(session.waitUntil([&] { return session.songWindow() == nullptr && !session.desk.isLookingAtDisk(); }));
+    CHECK(session.app.editor.song().tempo == Tempo{148});
+    CHECK(session.desk.file() == juce::File{});
+    CHECK(session.desk.title() == "New song");
+    CHECK(test::contentOf(sourceFile) == sourceBefore);
+}
