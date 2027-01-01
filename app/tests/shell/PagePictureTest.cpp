@@ -55,6 +55,7 @@ struct PageWithNotes : Rig {
     explicit PageWithNotes(SongFiles files = SongFiles::none())
         : Rig(std::make_unique<juce::PropertySet>(), std::move(files))
     {
+        REQUIRE(app.workspace.openSong(makeNewSong(), 0).ok());
         juce::LookAndFeel::setDefaultLookAndFeel(&look);
         page = std::make_unique<PageView>(model);
         for (int step = 0; step < stepCount; step += 4)

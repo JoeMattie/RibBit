@@ -14,6 +14,7 @@ constexpr float silent = 0.0001f;
 struct Sounding : DeskRig {
     Sounding()
     {
+        REQUIRE(app.workspace.openSong(makeNewSong()).ok());
         addSong("Tram");
         saveOpenSongAs("Bus");
         app.workspace.setWriting(false);
@@ -93,6 +94,7 @@ TEST_CASE("a song that could not be opened ends nothing that is held")
 TEST_CASE("the Song window that opens while keys are held leaves no note behind")
 {
     test::QuickPage rig;
+    REQUIRE(rig.app.workspace.openSong(makeNewSong()).ok());
     rig.app.toggles.setComputerKeysPlayNotes(true);
     rig.app.workspace.setWriting(false);
     const auto isHeard = [&rig] {
@@ -128,6 +130,7 @@ TEST_CASE("right after the start, a key that the mouse or a finger holds ends wh
     for (const auto source : sources) {
         CAPTURE(source);
         test::QuickPage rig;
+        REQUIRE(rig.app.workspace.openSong(makeNewSong()).ok());
         rig.app.workspace.setWriting(false);
         const auto isHeard = [&rig] {
             rig.hear(3);
