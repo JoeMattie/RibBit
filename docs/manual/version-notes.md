@@ -1,28 +1,51 @@
 ---
 type: reference
-title: Version notes and test 82 changes
+title: Version notes and 0.1.83 changes
 tags: [releases, compatibility]
 ---
 
-# Version notes and test 82 changes
+# Version notes and 0.1.83 changes
 
-The desktop sections cover [RibBit 0.1.0-test.82](https://github.com/JoeMattie/RibBit/releases/tag/0.1.0-test.82). The Windows ZIP is for testers. The [Mac tester warning](../test-builds.md#why-the-mac-zip-is-not-for-testers-yet) still applies.
+The desktop sections cover [RibBit 0.1.83](https://github.com/JoeMattie/RibBit/releases/tag/0.1.83). The Windows ZIP is for testers. The [Mac tester warning](../test-builds.md#why-the-mac-zip-is-not-for-testers-yet) still applies.
 
 ## Browser window
 
-The [published browser window](https://joemattie.github.io/RibBit/) runs [revision 4a9244d](https://github.com/JoeMattie/RibBit/commit/4a9244dfd73abe28ec06337ef006ad7b3147a093). The desktop Piano scale layout and temporary vertical sliders are outside this browser release.
+The [browser window](https://joemattie.github.io/RibBit/) and desktop app both show **0.1.83** inside the top-left logo. The [browser publication](https://github.com/JoeMattie/RibBit/actions/runs/53208879917) used [revision 1be20fd](https://github.com/JoeMattie/RibBit/commit/1be20fdba16c4c4d52fd21d7ef0df44b376ada82). The local MCP server is desktop only.
 
 - Local recovery restores songs X and Y. **Song** opens and downloads native `.rib` files and exports WAV audio or MIDI notes. See [Browser songs and MIDI input](browser-songs.md).
 - **Connect MIDI keyboard** below the sequencer enables input with Web MIDI support, HTTPS, and permission.
 - Under **Options**, **Settings** shows MIDI inputs and skins. Preferences persist when browser storage is available. The system selects the audio output. The browser controls the buffer and download folder.
 - **About** shows the published commit. **Help** opens the latest manual on `main` in a new tab or offers the address to copy if the page cannot open.
-- Small labels use heavier strokes. Text on the transport controls sits slightly lower.
-
-[Verification](https://github.com/JoeMattie/RibBit/actions/runs/53121386183) and [publication](https://github.com/JoeMattie/RibBit/actions/runs/53134556793) succeeded for this revision. Both live routes and all 28 published files matched the verified site. The Chrome and desktop song transfer checks passed.
 
 ## First browser beta
 
 The first beta remains available as [Classic](https://joemattie.github.io/RibBit/classic/). Use **Load** for the project saved in your browser profile or **Open** for a [downloaded `.ribweb` file](browser-projects.md).
+
+## Changes in 0.1.83
+
+- In Notes and Automation, [leave **Rotate** on](write-notes.md#transpose-and-rotate) and left-drag successive boxes. Each new selection is ready to rotate when you release the mouse.
+- The [Hotkey Hover Guide](shortcuts.md#editing-and-playback-hotkeys) follows the current layout, with shared **Write** right of **Options** and **Metro** below **Auto Step**. The stray **4** and **5** badges above the direction pad are gone. The keys still step left and right.
+- Desktop and web share a version number. Check the logo at the top left.
+- On desktop, [connect a local MCP client](mcp.md) through **Options** > **Settings** > **MCP**. The optional server listens only on `127.0.0.1`.
+
+### Desktop MCP tools
+
+The 93 tools cover these tasks.
+
+- Control playback, manage songs, undo and redo edits, and use starter templates.
+- Edit the Pattern Grid, Note Grid, and Automation.
+- Choose from 304 factory sounds, edit instruments, and draw waves for the four-oscillator synth.
+- Adjust the Mixer, FX racks, pedals, and routing.
+- Export WAV or MP3 audio where supported and inspect live views of the app.
+
+### Desktop release
+
+The [Windows build](https://github.com/JoeMattie/RibBit/actions/runs/53209100917) passed at [commit 7887f9d](https://github.com/JoeMattie/RibBit/commit/7887f9d1379cba1bc1ac02b4d934c93b42443b9b). On Mac, 177 tests passed with one expected skip. Both downloads from the [publication run](https://github.com/JoeMattie/RibBit/actions/runs/53212935271) were verified.
+
+| Download | SHA-256 |
+|---|---|
+| `RibBit-0.1.83-Windows.zip` | `99ada2c1302c7619cc06f169ff138d9800e03d66aeb3db835d3b756071d2a60c` |
+| `RibBit-0.1.83-Mac.zip` | `0ebbd17f808e42cc4a9ee7006097bd7128cf35ca177d388cbddd75b210496692` |
 
 ## Changes in test 82
 
@@ -344,11 +367,13 @@ These changes affect test 70 and earlier builds and are kept here for readers us
 
 ## Picture sources
 
-The test 82 Mac package (`0.1.0-test.82`, commit `a7c87bc3f5625bdc9bdff93f88bfe33a87bd26ce`, SHA-256 `e5523a7b888a0a4749061325e4cca59fa442268c94e4aeaf7c5c6e487a356b6f`) drew `new-song.png` offscreen with `--picture`. The `main-window.png`, `options.png`, `mixer.png`, `instrument-edit.png`, `factory-sounds.png`, `automation-selected.png`, `automation-new.png`, `paste-wrap.png`, `patterns.png`, and `song-window.png` pictures were captured from the same packaged Mac app in an isolated home with **Playback Volume** at 0% on the invented song Pond at midnight.
+The verified 0.1.83 Mac package drew `new-song.png` offscreen with `--picture`. A locally re-signed copy of the same app drew the main window, Options, Mixer, Rotate selection, Hotkey Hover Guide, and MCP settings. The hidden window used an isolated home, muted playback, and the invented song Pond at midnight.
+
+The test 82 Mac package (`a7c87bc`) supplied `instrument-edit.png`, `factory-sounds.png`, `automation-selected.png`, `automation-new.png`, `paste-wrap.png`, `patterns.png`, and `song-window.png`.
 
 The Tempo slider and delayed notes are from test 80. Keytar shows C Major with **Scale only** on in test 79.
 
-The shortcut guide, automation selection, Pads, rack, sends, pedal list, and Fuzz pictures use the packaged test 77 Mac app at `3608f6eb1296adfc2906551e4e43fbb9f3382405`. The hidden window used a separate home, muted sound, and invented data. The Amp controls picture remains from test 76.
+The automation selection, Pads, rack, sends, pedal list, and Fuzz pictures use the packaged test 77 Mac app at `3608f6eb1296adfc2906551e4e43fbb9f3382405`. The hidden window used a separate home, muted sound, and invented data. The Amp controls picture remains from test 76.
 
 Older pictures illustrate individual controls. Their surrounding bars and song letters predate test 76. The other seven [pedal displays](pedal-displays.md) come from test 75.
 

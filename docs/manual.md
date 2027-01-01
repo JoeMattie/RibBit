@@ -8,7 +8,9 @@
 | [Classic](https://joemattie.github.io/RibBit/classic/) | Make a four-track, 16-step loop. Load a local project or open a downloaded `.ribweb` file. | [Make a loop](manual/browser-beta.md) · [Save and reopen projects](manual/browser-projects.md) |
 | Desktop app | Save `.rib` songs, export files, and connect MIDI equipment. Desktop songs and Classic projects are incompatible. | [Build your first song](manual/first-song.md) |
 
-The rest of this manual covers [RibBit 0.1.0-test.82 for desktop](https://github.com/JoeMattie/RibBit/releases/tag/0.1.0-test.82). [Help](manual/controls.md#options) opens the newest manual on `main`, which may differ from your build. See [Version notes](manual/version-notes.md) for changes in each test build.
+Desktop and the browser window share a version number. Look inside the RibBit logo at the top left to check your build.
+
+The rest of this manual covers [RibBit 0.1.83 for desktop](https://github.com/JoeMattie/RibBit/releases/tag/0.1.83). [Help](manual/controls.md#options) opens the newest manual on `main`, which may differ from your build. See [Version notes](manual/version-notes.md) for changes in each test build.
 
 **Keep a separate copy before you save. Test 77 and earlier cannot open a song with any nonzero Offset.** Set every note’s **Offset** back to **0** to remove this requirement. See [Delay a note](manual/write-notes.md#delay-a-note).
 
@@ -35,6 +37,7 @@ Use the [context bar](manual/controls.md#editing-bar) between the grids to switc
 - Use [Recover unsaved or missing songs](manual/recovery.md) to recover work after a crash, with the newest copy first, and to find spare copies on Windows.
 - [Assign a MIDI knob to a sound slider](manual/midi-knobs.md) to control **Pan** from your keyboard.
 - Use [Set up sound and MIDI keyboards](manual/sound-and-midi.md) to open **Settings** and choose the sound device and buffer, check MIDI keyboards, choose the folders for songs, exports, sounds and presets, fix dropouts, and connect MIDI keyboards.
+- [Connect a local MCP client](manual/mcp.md) to inspect and edit songs on desktop.
 
 ## Reference
 
@@ -51,5 +54,5 @@ Use the [context bar](manual/controls.md#editing-bar) between the grids to switc
 
 ## About this manual
 
-- [Version notes](manual/version-notes.md) cover test 82 changes, known issues, compatibility, and picture sources.
+- [Version notes](manual/version-notes.md) cover 0.1.83 changes, known issues, compatibility, and picture sources.
 - [RibBit README](../README.md) has the short overview and download links.

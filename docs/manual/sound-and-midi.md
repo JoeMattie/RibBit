@@ -14,7 +14,7 @@ Use **Settings** to choose the audio device and buffer, check for dropouts, see 
 
 1. Click **Options** on the editing bar.
 2. Click **Settings**.
-3. Click **Sound**, **MIDI**, **Folders**, or **Skins** at the top of the panel for that section. **Sound** is open at first.
+3. Click **Sound**, **MIDI**, **Folders**, **Skins**, or [**MCP**](mcp.md) at the top of the panel for that section. **Sound** is open at first.
 
 **Settings** and **About** close the **Options** switches and open their panel. **Help** opens the manual instead. Escape or the close button closes the panel. Tab and Shift+Tab move around inside the open panel. The panel covers the whole lower control row, including **Options** and **Tempo**; close it to reach those.
 

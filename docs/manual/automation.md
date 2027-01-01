@@ -94,7 +94,7 @@ Press **Break** at the top left of the Automation panel (or in Piano) to place *
 
 ## Copy, move, rotate, and erase
 
-**Copy**, **Cut**, **Paste**, red **Delete**, **Rotate**, Backspace, **Clone**, dragging, Shift with an arrow, and right-clicking (filled clears, empty pastes) work on the side that is in view. With **Rotate** on, point inside a multi-step Automation selection to rotate with the direction pad, the mouse wheel (scroll up rotates right, down rotates left; [#1811](https://github.com/JoeMattie/RibBit/issues/1811)), or a horizontal right-drag (Escape cancels, one **Undo** reverses; starting near the edge of an empty Automation cell can redraw the selection instead, [#1812](https://github.com/JoeMattie/RibBit/issues/1812)). Each side keeps what was copied there. **CLONE**, **REPEAT**, and **Delete** in the Pattern Grid take both sides of a pattern along.
+**Copy**, **Cut**, **Paste**, red **Delete**, **Rotate**, Backspace, **Clone**, dragging, Shift with an arrow, and right-clicking (filled clears, empty pastes) work on the side that is in view. With **Rotate** on, point inside a multi-step Automation selection to rotate with the direction pad, the mouse wheel (scroll up rotates right, down rotates left; [#1811](https://github.com/JoeMattie/RibBit/issues/1811)), or a horizontal right-drag (Escape cancels, one **Undo** reverses; starting near the edge of an empty Automation cell can redraw the selection instead, [#1812](https://github.com/JoeMattie/RibBit/issues/1812)). Leave **Rotate** on and left-drag another box to [rotate the next selection](write-notes.md#transpose-and-rotate). Each side keeps what was copied there. **CLONE**, **REPEAT**, and **Delete** in the Pattern Grid take both sides of a pattern along.
 
 ## Exported files
 

@@ -94,11 +94,15 @@ The red **Delete** button empties every selected slot, and forward Delete does t
 
 Use the pitch buttons beside the piano for 1, 3, 5, or 12 semitones. Drum notes stay where they are. If any selected note would go above C-7 or below C-0, nothing changes and RibBit says why. One press is one undo step. The buttons are grey while no note is selected.
 
-Select two or more steps to make **Rotate** appear beside **Select**. Turn **Rotate** on to wrap contents within each selected track in three ways:
+Select two or more steps to show **Rotate** beside **Select**. Turn **Rotate** on to wrap contents within each selected track in three ways:
 
 - **Direction pad or arrows:** press left or right on the direction pad (or **4** and **5**).
 - **Mouse wheel:** point inside the selection and scroll up to rotate right or down to rotate left. **Undo** reverses the last wheel edit. Outside the selection or with **Rotate** off, the wheel scrolls normally. Switching selections quickly during smooth scrolling can carry over a partial wheel movement ([#1811](https://github.com/JoeMattie/RibBit/issues/1811)).
 - **Horizontal right-drag:** right-drag left or right inside the selection. Each cell width rotates one step left or right. Release to apply or press Escape to cancel. One **Undo** reverses the whole drag. Starting near the edge of an empty Automation cell can redraw the selection instead ([#1812](https://github.com/JoeMattie/RibBit/issues/1812)).
+
+Leave **Rotate** on. In Notes or Automation, left-drag a new box across two or more steps. You can start on a filled slot or inside the previous selection. Release the mouse, then rotate the new selection with the same controls.
+
+![Rotate is on beside Select. The green box spans steps 1 through 8 on tracks 6 through 13.](../images/rotate.png)
 
 Press **Rotate** again to return to moving the cursor.
 
