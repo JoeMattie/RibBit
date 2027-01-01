@@ -480,8 +480,16 @@ void SongStrip::press(const juce::MouseEvent& event)
                                    *kind == PressKind::tap && inSelection,
                  .skipsRightClick = *kind == PressKind::editClick && isMeantForWhatIsGone(event, part),
                  .keys = CopyKeys{event.mods}};
-    held->erases = held->copiesSlot() && part.place < count() && !canBeDragged(part) &&
-                   !(state.block && state.block->contains(slotOf(part)));
+    if (held->copiesSlot() && part.place < count()) {
+        held->erases = !canBeDragged(part);
+        if (state.block && inSelection && *state.block != blockBetween(slotOf(part), slotOf(part))) {
+            const auto& box = *state.block;
+            held->erases = true;
+            held->stroke.setBox({box.places.first - part.place, box.firstRow - *part.row,
+                                 box.places.last - box.places.first + 1, box.lastRow - box.firstRow + 1},
+                                {count(), rowCount});
+        }
+    }
     beginDragAutoRepeat(dragRepeatMilliseconds); // What is held still at the edge goes on scrolling.
     listenForKeys(getCurrentlyFocusedComponent());
 }

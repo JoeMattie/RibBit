@@ -332,3 +332,30 @@ TEST_CASE("plain drag outside the pattern selection draws a box without changing
         CHECK_FALSE(rig.app.editor.canUndo());
     }
 }
+
+TEST_CASE("a right drag sweeps the whole pattern box from a pattern or a gap")
+{
+    for (const bool gap : {false, true})
+        for (const bool cancel : {false, true}) {
+            CAPTURE(gap);
+            CAPTURE(cancel);
+            BoxRig rig({{0}, {1, 2, 3}, {4, gap ? -1 : 5, 6}, {7, 8, 9}, {1, 2, 3}, {4, 5, 6, 7}, {8, 9, 0, 1}, {2}});
+            rig.draw({1, 0}, {2, 1}, shiftLeft);
+            const auto before = rig.app.editor.song();
+            rig.press(right, rig.middleOf(OrderSlot{2, 1}));
+            rig.mouse.dragTo(rig.middleOf(OrderSlot{6, 1}));
+            rig.mouse.dragTo(rig.middleOf(OrderSlot{6, 2}));
+            const std::string expected = "00 --/--/03 --/--/06 --/--/09 --/--/03 --/--/--/07 --/--/--/01 02";
+            CHECK(rig.boxesInView() == expected);
+            CHECK(rig.app.editor.song() == before);
+            if (cancel)
+                rig.type(juce::KeyPress{juce::KeyPress::escapeKey});
+            rig.letGo();
+            if (!cancel) {
+                CHECK(rig.order() == expected);
+                rig.undo();
+            }
+            CHECK(rig.app.editor.song() == before);
+            CHECK_FALSE(rig.app.editor.canUndo());
+        }
+}
