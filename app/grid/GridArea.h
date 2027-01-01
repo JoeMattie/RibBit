@@ -24,6 +24,7 @@ class GridArea final : public juce::Component,
                        private juce::FocusChangeListener {
 public:
     explicit GridArea(AppContext&);
+    explicit GridArea(GridContext);
     ~GridArea() override;
 
     void paint(juce::Graphics&) override;

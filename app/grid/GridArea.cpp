@@ -30,6 +30,12 @@ SlotRect shifted(SlotRect rect, SlotDistance distance)
 } // namespace
 
 GridArea::GridArea(AppContext& context)
+    : GridArea(GridContext{context.editor, context.engine, context.heard, context.songChanges, context.workspace,
+                           context.toggles})
+{
+}
+
+GridArea::GridArea(GridContext context)
     : editor(context.editor),
       workspace(context.workspace),
       toggles(context.toggles),
