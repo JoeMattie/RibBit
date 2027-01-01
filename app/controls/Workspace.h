@@ -39,6 +39,7 @@ namespace iconsequence {
 
 using PadNumber = Bounded<struct PadNumberTag, 1, trackCount>;
 
+/// The caller keeps these with the song. Track Lock overrides them without replacing them.
 struct PadAssignments {
     std::array<std::optional<InstrumentNumber>, trackCount> instruments{};
 
@@ -325,6 +326,7 @@ public:
     /// key lets go of those before it. With Arp on, a key that comes while others are held writes the arp note of all of
     /// them on its own step.
     Press pressKey(Pitch, Press slidFrom = Press::none, const KeyTouch& = {});
+    /// Like a key, but always on the matching track. Returns Press::none with Track Lock off.
     Press pressLockedPad(PadNumber, Pitch, const KeyTouch& = {});
     /// Sounds a note on the cursor's track until letGo(), and writes nothing. For trying out a sound.
     Press pressNote(const Note&);
