@@ -152,19 +152,36 @@ void ToolButton::paintButton(juce::Graphics& g, bool isHovered, bool isPressed)
 namespace {
 const juce::Colour viewGreen{0xff42eb96}, viewRed{0xffff607d};
 
-void drawSpeaker(juce::Graphics& g)
+void drawInstrument(juce::Graphics& g)
 {
-    g.setColour(juce::Colour{0xffb0bed0});
-    g.fillRoundedRectangle(-13, -17, 26, 34, 4);
-    g.setColour(juce::Colour{0xff101822});
-    g.fillRoundedRectangle(-11, -15, 22, 30, 3);
-    g.setColour(viewRed);
-    g.fillEllipse(-4, -13, 8, 8);
     g.setColour(viewGreen);
-    g.fillEllipse(-9, -4, 18, 18);
-    g.setColour(juce::Colour{0xff101822});
-    g.fillEllipse(-2, -11, 4, 4);
-    g.fillEllipse(-5, 0, 10, 10);
+    g.fillRect(-6, -13, 4, 21);
+    for (int i = 0; i < 5; ++i)
+        g.fillRect(-4 + i, -13 + i, 3, 3);
+    g.fillRect(0, -9, 3, 6);
+
+    g.fillRect(-14, 3, 11, 8);
+    g.fillRect(-16, 5, 12, 6);
+    g.fillRect(-13, 2, 9, 2);
+    g.fillRect(-15, 10, 8, 2);
+
+    g.setColour(viewRed);
+    const auto ends = [&](int x, int y, int height) {
+        g.fillRect(x, y, 1, height);
+        g.fillRect(x, -1 - y - height, 1, height);
+    };
+    ends(5, -7, 2);
+    ends(6, -7, 4);
+    g.fillRect(7, -6, 1, 11);
+    g.fillRect(8, -4, 1, 7);
+
+    ends(9, -11, 2);
+    ends(10, -11, 3);
+    ends(11, -10, 3);
+    ends(12, -9, 4);
+    ends(13, -8, 5);
+    g.fillRect(14, -6, 1, 11);
+    g.fillRect(15, -4, 1, 7);
 }
 
 void drawShelfFrog(juce::Graphics& g, bool selected)
@@ -252,7 +269,7 @@ void ViewButton::paintButton(juce::Graphics& g, bool isHovered, bool isPressed)
         for (int x : {-13, -6, 8})
             g.fillRect(x, -12, 5, 15);
         break;
-    case Picture::speaker: drawSpeaker(g); break;
+    case Picture::instrument: drawInstrument(g); break;
     case Picture::frog: drawShelfFrog(g, getToggleState()); break;
     }
     if (!isEnabled())

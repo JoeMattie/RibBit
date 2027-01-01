@@ -915,6 +915,36 @@ TEST_CASE("Computer Keys stays to the left of the preset and one row above Write
     }
 }
 
+TEST_CASE("Instrument Edit shows a green note and two red waves with either view selected")
+{
+    for (int width : {960, 1280}) {
+        CAPTURE(width);
+        PageWithNotes rig;
+        auto& page = *rig.page;
+        page.setSize(width, width * 5 / 8);
+        HiddenWindow window{page};
+        auto& edit = find(page, "Instrument Edit");
+        for (bool selected : {false, true}) {
+            CAPTURE(selected);
+            if (selected) {
+                window.click(edit, juce::Time::currentTimeMillis());
+                deliverMessages();
+            }
+            CHECK(edit.getToggleState() == selected);
+            keepToLookAt(page, juce::String(selected ? "instrument-" : "piano-") + juce::String(width));
+            const auto image = edit.createComponentSnapshot(edit.getLocalBounds());
+            const juce::Colour green{0xff42eb96}, red{0xffff607d};
+            CHECK(image.getPixelAt(12, 28) == green);
+            CHECK(image.getPixelAt(20, 18) == green);
+            CHECK(image.getPixelAt(25, 15) == green);
+            CHECK(image.getPixelAt(32, 21) == red);
+            CHECK(image.getPixelAt(35, 21) != red);
+            CHECK(image.getPixelAt(39, 21) == red);
+            CHECK((image.getPixelAt(24, 0) == red) == selected);
+        }
+    }
+}
+
 TEST_CASE("the view buttons outline Automation, RACK and Mixer independently")
 {
     PageWithNotes rig;
