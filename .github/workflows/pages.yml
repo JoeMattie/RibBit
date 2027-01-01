@@ -12,6 +12,10 @@ on:
         description: SHA-256 of the sorted site manifest from verification, required to publish
         type: string
         required: false
+      artifact_id:
+        description: GitHub Pages artifact ID from verification, required to publish
+        type: string
+        required: false
       publish:
         description: Request PM approval to publish the verified site at /RibBit/
         type: boolean
@@ -26,6 +30,7 @@ jobs:
     timeout-minutes: 30
     permissions:
       contents: read
+      actions: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -40,6 +45,7 @@ jobs:
         run: |
           test "$GITHUB_REF" = refs/heads/main
           python3 -B .github/scripts/pages_test.py
+          python3 -B .github/scripts/pages_artifact_test.py
           python3 .github/scripts/pages.py source "$REVISION" "$EXPECTED_MANIFEST" "$PUBLISH"
           git show -s --format=SOURCE_DATE_EPOCH=%ct "$REVISION" >> "$GITHUB_ENV"
           mkdir "$RUNNER_TEMP/source"
@@ -61,7 +67,17 @@ jobs:
         with:
           node-version: '24.11.1'
 
+      - name: Restore the verified Pages package
+        if: inputs.publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT_ID: ${{ inputs.artifact_id }}
+          REVISION: ${{ inputs.revision }}
+        run: |
+          python3 .github/scripts/pages_artifact.py "$ARTIFACT_ID" "$REVISION" "$RUNNER_TEMP/out/dist" >> "$GITHUB_STEP_SUMMARY"
+
       - name: Install LLVM 22 and wasm-ld
+        if: ${{ !inputs.publish }}
         shell: bash
         run: |
           curl -fsSL https://apt.llvm.org/llvm-snapshot.gpg.key -o /tmp/llvm.asc
@@ -72,22 +88,31 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends clang-22 llvm-22 lld-22
 
-      - name: Build once and verify the Pages directory
+      - name: Build the verification package
+        if: ${{ !inputs.publish }}
         shell: bash
         working-directory: ${{ runner.temp }}/source
         env:
-          EXPECTED_MANIFEST: ${{ inputs.expected_manifest }}
           LLVM: /usr/lib/llvm-22
           WASM_LD: /usr/lib/llvm-22/bin/wasm-ld
         run: |
           if [[ -f web/build-pages.sh ]]; then
             web/build-pages.sh "$RUNNER_TEMP/out"
-            check=grid-site
           else
             web/build.sh "$RUNNER_TEMP/out"
-            check=site
           fi
+
+      - name: Verify the Pages directory
+        shell: bash
+        working-directory: ${{ runner.temp }}/source
+        env:
+          EXPECTED_MANIFEST: ${{ inputs.expected_manifest }}
+        run: |
           site="$RUNNER_TEMP/out/dist"
+          check=site
+          if [[ -f web/build-pages.sh ]]; then
+            check=grid-site
+          fi
           if [[ -f app/browser/desktop.cpp ]]; then
             check=desktop-site
             cmp LICENSE "$site/LICENSE.txt"
@@ -99,9 +124,14 @@ jobs:
           fi
           python3 "$GITHUB_WORKSPACE/.github/scripts/pages.py" "$check" "$site" "$EXPECTED_MANIFEST" | tee -a "$GITHUB_STEP_SUMMARY"
 
-      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+      - id: upload
+        uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
           path: ${{ runner.temp }}/out/dist
+
+      - name: Record the verification artifact
+        if: ${{ !inputs.publish }}
+        run: echo "Pages artifact ID is ${{ steps.upload.outputs.artifact_id }}" >> "$GITHUB_STEP_SUMMARY"
 
   deploy:
     needs: build
