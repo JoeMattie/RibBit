@@ -472,8 +472,11 @@ TEST_CASE("Piano gives every pitch one target in scale order at all roots and at
                 for (const int width : {785, 1046}) {
                     const juce::Rectangle<float> area{static_cast<float>(width), 100.0f};
                     juce::Image image(juce::Image::RGB, width, 100, true);
-                    juce::Graphics g(image);
-                    layout.paint(g, start, area, [](Key) { return KeyState{}; });
+                    {
+                        // Direct2D finishes drawing when the graphics context goes out of scope.
+                        juce::Graphics g(image);
+                        layout.paint(g, start, area, [](Key) { return KeyState{}; });
+                    }
                     const auto played = [&](bool dark) {
                         const int y = dark ? 10 : 70;
                         const auto colour = dark ? look::colour::blackKey : look::colour::whiteKey;
