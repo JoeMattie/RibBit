@@ -18,7 +18,7 @@ using test::AskingPage;
 using test::QuickPage;
 using test::partOf;
 
-TEST_CASE("a double or triple click on a button that opens a panel over itself presses nothing in the panel")
+TEST_CASE("a double or triple click on a panel button presses nothing underneath")
 {
     for (const auto* text : {"the name of the sound", "Settings", "About"}) {
         CAPTURE(std::string{text});
@@ -37,8 +37,12 @@ TEST_CASE("a double or triple click on a button that opens a panel over itself p
             CHECK(rig.app.editor.song() == song);
             const auto* open = partOf<LargePanel>(rig.page);
             REQUIRE(open != nullptr);
-            // Or this would show nothing.
-            REQUIRE(rig.page.getLocalArea(open, open->getLocalBounds()).contains(place));
+            if (isName)
+                REQUIRE(rig.page.getLocalArea(open, open->getLocalBounds()).contains(place));
+            else {
+                auto& grid = *partOf<GridArea>(rig.page);
+                REQUIRE(grid.slotPlaces().slotAt(grid.getLocalPoint(&rig.page, place.toFloat())).has_value());
+            }
 
             juce::MouseEvent::setDoubleClickTimeout(0); // As if that time had gone by.
             rig.click(place);
@@ -239,8 +243,8 @@ TEST_CASE("a double click at the edge of Options leaves the drawer open and its 
     auto& grid = *partOf<GridArea>(rig.page);
     grid.grabKeyboardFocus();
     const juce::Point edge{button.getCentreX(), button.getBottom() - 1};
-    const auto overGrid = edge.withY(rig.page.getLocalArea(&grid, grid.getLocalBounds()).getY() + 2);
-    REQUIRE(edge.getDistanceFrom(overGrid) < 25);
+    const auto besideDrawer = edge.withY(button.getBottom() + 2);
+    REQUIRE(edge.getDistanceFrom(besideDrawer) < 25);
 
     const auto switches = [&] {
         std::vector<int> all{static_cast<int>(rig.app.toggles.playheadStyle())};
@@ -251,7 +255,7 @@ TEST_CASE("a double click at the edge of Options leaves the drawer open and its 
     const auto before = switches();
     rig.click(edge);
     REQUIRE(partOf<Drawer>(rig.page) != nullptr);
-    rig.click(overGrid, 150);
+    rig.click(besideDrawer, 150);
     CHECK(rig.wasLost());
     REQUIRE(partOf<Drawer>(rig.page) != nullptr);
     CHECK(partOf<Drawer>(rig.page)->hasKeyboardFocus(true));
@@ -260,7 +264,7 @@ TEST_CASE("a double click at the edge of Options leaves the drawer open and its 
     juce::MouseEvent::setDoubleClickTimeout(0); // As if that time had gone by.
     SUBCASE("the same click dismisses the drawer")
     {
-        rig.click(overGrid);
+        rig.click(besideDrawer);
         CHECK(partOf<Drawer>(rig.page) == nullptr);
         CHECK(grid.hasKeyboardFocus(false));
     }

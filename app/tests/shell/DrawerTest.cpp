@@ -133,7 +133,7 @@ std::vector<juce::String> buttonTitlesOnScreen()
 }
 } // namespace
 
-TEST_CASE("the Options drawer stays below the notes and aligned with its button in every window")
+TEST_CASE("the Options drawer opens directly below its button in every window")
 {
     PageRig rig;
     CHECK_FALSE(rig.options().getToggleState());
@@ -149,11 +149,50 @@ TEST_CASE("the Options drawer stays below the notes and aligned with its button 
         CHECK_FALSE(drawer.intersects(button));
         for (const char* title : {"Automation", "RACK", "Mixer", "Piano", "Instrument Edit", "FX Shelf"})
             CHECK_FALSE(drawer.intersects(rig.onPage(find(rig.page, title))));
-        CHECK_FALSE(drawer.intersects(rig.onPage(rig.grid())));
         CHECK_FALSE(drawer.intersects(rig.onPage(*partOf<ControlsArea>(rig.page))));
-        CHECK(drawer.getY() >= rig.onPage(rig.grid()).getBottom());
+        CHECK(drawer.getY() - button.getBottom() <= look::size::gap * size.x / layout::pageWidth + 1);
+        CHECK(drawer.getY() >= button.getBottom());
         CHECK(drawer.getX() < button.getX());
         CHECK(drawer.getRight() > button.getRight());
+    }
+}
+
+TEST_CASE("the Options drawer takes clicks over notes without moving the context bar")
+{
+    for (const auto size : {juce::Point{960, 600}, juce::Point{1280, 800}}) {
+        CAPTURE(size.x);
+        PageRig rig;
+        rig.window.setSize(size.x, size.y);
+        rig.page.setSize(size.x, size.y);
+        auto& bar = *partOf<ControlsArea>(rig.page);
+        const auto before = rig.onPage(bar);
+        const auto button = rig.onPage(rig.options());
+        auto& grid = rig.grid();
+        grid.grabKeyboardFocus();
+        rig.openDrawer();
+        CHECK(rig.onPage(bar) == before);
+        CHECK(rig.onPage(rig.options()) == button);
+
+        auto& control = find(rig.page, "Hear step");
+        const bool wasOn = rig.app.toggles.isOn(Toggle::hearStep);
+        const auto point = grid.getLocalPoint(&control, control.getLocalBounds().toFloat().getCentre());
+        const auto slot = grid.slotPlaces().slotAt(point);
+        REQUIRE(slot.has_value());
+        rig.put(slot->track, slot->step, noteWith(60));
+        rig.app.workspace.tapSlot({0, 0});
+        const Song song = rig.app.editor.song();
+        rig.clickAt(grid, point);
+        CHECK(rig.app.toggles.isOn(Toggle::hearStep) != wasOn);
+        REQUIRE(rig.isDrawerOpen());
+        CHECK(rig.app.workspace.cursor() == SlotPosition{0, 0});
+        CHECK(rig.app.editor.song() == song);
+
+        rig.type(escape);
+        REQUIRE_FALSE(rig.isDrawerOpen());
+        CHECK(grid.hasKeyboardFocus(false));
+        CHECK(rig.onPage(bar) == before);
+        rig.clickAt(grid, point);
+        CHECK(rig.app.workspace.cursor() == *slot);
     }
 }
 
