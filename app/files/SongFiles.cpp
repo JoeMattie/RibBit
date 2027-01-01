@@ -128,6 +128,7 @@ SongFiles SongFiles::ofThisUser()
                     if (hasTriedToWrite)
                         removeLeftTries(realDisk(), PlaceOfApp::ofThisApp());
                 },
+            .shipDefaultTemplate = true,
             .browsed = {.nameOfDrive = [](const std::filesystem::path& drive) {
                 return driveNameOf(fileOf(drive)).toStdString();
             },

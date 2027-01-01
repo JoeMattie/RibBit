@@ -557,10 +557,10 @@ TEST_CASE("Tab goes through the open song first, and then through the folder bes
     title.insertTextAtCaret("Night tram"); // Then both buttons that save have something to do.
     rig.settle();
     CHECK(parts() == "Title, Author, New, Rename, Save new, Export project file, Export WAV, MP3 or MIDI, "
-                     "Save picture, Version mode, Gallery, List, Close, Path, Folders and songs");
+                     "Save picture, Version mode, Gallery, List, Close, Path, Folders and songs, Set Default");
     rig.click(rig.placeOfRow(2)); // Not a real song. Open and Delete have something to do, and the exports have not.
     CHECK(parts() == "Title, Author, New, Overwrite, Version mode, Gallery, List, Close, Path, Folders and songs, "
-                     "Open, Cancel, Delete");
+                     "Set Default, Open, Cancel, Delete");
 }
 
 TEST_CASE("in a window that has just opened, Tab goes on from the songs, and round to the title")
@@ -584,7 +584,7 @@ TEST_CASE("in a window that has just opened, Tab goes on from the songs, and rou
             REQUIRE(rig.songWindow() == nullptr);
             return names.joinIntoString(", ");
         };
-        CHECK(afterOpening(KeyPress{KeyPress::tabKey}) == "Title, Author");
+        CHECK(afterOpening(KeyPress{KeyPress::tabKey}) == "Set Default, Title");
         CHECK(afterOpening(KeyPress{KeyPress::tabKey, juce::ModifierKeys::shiftModifier, 0}) == "Path, Close");
     }
 }

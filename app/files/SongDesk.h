@@ -104,6 +104,9 @@ public:
     const BrowsedDisk& diskToBrowse() const { return browsed; }
 
     void newSong();
+    // The configured default template file for new songs and startup. Empty without a songs folder or setting.
+    juce::File defaultTemplate() const;
+    void setDefaultTemplate(const juce::File& song);
     // Waits until a question that is open has been answered. A song that is not in view gets its file there.
     void open(const juce::File&, PressedIn = {});
     void save() { saveSong(*inView); }
@@ -454,6 +457,7 @@ private:
     void deleteCopy(const LeftCopy&);
 
     void stopPlaying();
+    juce::File activeDefaultTemplate() const;
     juce::String nameForSound() const;
     void changed() { changes.sendChangeMessage(); }
     void filesMayHaveChanged();

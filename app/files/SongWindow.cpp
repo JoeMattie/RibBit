@@ -15,6 +15,7 @@ constexpr int fieldLabelWidth = 64;
 constexpr int drawnRowHeight = 40; // Of the left side. A finger hits a little above and below, too.
 constexpr int closeButtonWidth = 72; // As in every other window.
 constexpr int listButtonWidth = 116;
+constexpr int templateButtonWidth = 132;
 constexpr int viewButtonWidth = 84;
 constexpr int versionModeWidth = 128;
 constexpr int gapBeforeClose = 12;
@@ -109,7 +110,8 @@ SongWindow::SongWindow(AppContext& appContext, SongDesk& songDesk)
     int order = 1; // For the Tab key. By their places, it would jump between the two sides.
     for (auto* component : std::initializer_list<juce::Component*>{
              &title, &author, &newSong, &save, &saveNew, &exportFile, &exportSound, &savePicture, &picture,
-             &versionMode, &asGallery, &asList, &close, &path, &songs, &gallery, &open, &cancel, &remove}) {
+             &versionMode, &asGallery, &asList, &close, &path, &songs, &gallery, &setDefault, &open, &cancel,
+             &remove}) {
         component->setExplicitFocusOrder(order++);
         addAndMakeVisible(component);
     }
@@ -154,6 +156,8 @@ void SongWindow::connectBrowser()
     path.onReturnKey = [this] { browser.goToTyped(path.getText()); };
     path.onFocusLost = [this] { path.setText(browser.pathText(), false); };
     open.onClick = [this] { browser.openChosen(); };
+    setDefault.onClick = [this] { browser.setDefaultChosen(); };
+    setDefault.setTooltip("Uses the selected song as the template for new songs and startup");
     cancel.setVisible(false);
     cancel.onClick = [this] { browser.goHome(); };
     remove.onClick = [this] { browser.deleteChosen(); };
@@ -279,6 +283,11 @@ void SongWindow::refresh()
     showPicture();
     refreshMessage();
     refreshSaving();
+    const auto templateFile = desk.defaultTemplate();
+    const auto defaultText =
+        templateFile != juce::File{} ? "Default template: " + templateFile.getFileNameWithoutExtension() : juce::String{};
+    if (std::exchange(defaultNoteText, defaultText) != defaultText)
+        repaint(defaultNoteBounds);
 }
 
 void SongWindow::showPicture()
@@ -460,9 +469,12 @@ void SongWindow::refreshBrowser()
         focusSongs();
     cancel.setVisible(canGoBack);
     const auto* chosen = browser.chosen();
+    const auto isSong = chosen != nullptr && chosen->kind == SongBrowser::Row::Kind::song;
+    if (!isSong && setDefault.hasKeyboardFocus(true))
+        focusSongs();
+    setDefault.setEnabled(isSong);
     open.setEnabled(chosen != nullptr && browser.canOpen(*chosen));
-    const auto isOtherSong =
-        chosen != nullptr && chosen->kind == SongBrowser::Row::Kind::song && !browser.isOpenSong(*chosen);
+    const auto isOtherSong = isSong && !browser.isOpenSong(*chosen);
     remove.setEnabled(isOtherSong && browser.canDelete(*chosen));
     isOtherSong ? preview.show(*chosen) : preview.showNothing();
     refresh();
@@ -485,6 +497,8 @@ void SongWindow::paint(juce::Graphics& g)
     g.setFont(look::font::body());
     for (const auto& field : fields)
         g.drawText(field.label, field.labelBounds, juce::Justification::centredLeft);
+    if (defaultNoteText.isNotEmpty())
+        g.drawText(defaultNoteText, defaultNoteBounds, juce::Justification::centredLeft, true);
     g.setFont(look::font::heading());
     g.setColour(look::colour::text);
     g.drawText("Song", heading, juce::Justification::centredLeft);
@@ -535,7 +549,12 @@ void SongWindow::resized()
     notePlace = buttons.withTrimmedLeft(gap);
     movedNote.setBounds(notePlace.withTrimmedRight(gap));
     placeNotes();
-    area.removeFromBottom(gap);
+    area.removeFromBottom(gapBeforeClose);
+    auto templateRow = area.removeFromBottom(touchTarget);
+    setDefault.setBounds(templateRow.removeFromLeft(templateButtonWidth));
+    templateRow.removeFromLeft(gapBeforeClose);
+    defaultNoteBounds = templateRow;
+    area.removeFromBottom(gapBeforeClose);
     songs.setBounds(area);
     gallery.setBounds(area);
 }

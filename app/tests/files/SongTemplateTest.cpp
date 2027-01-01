@@ -1,0 +1,311 @@
+#include "../HiddenWindow.h"
+#include "OtherSongRig.h"
+#include "files/NewProject.h"
+#include "files/Paths.h"
+#include "files/SharedSettings.h"
+#include "files/SongWindow.h"
+#include "files/SynthRules.h"
+#include "songfile/format/SongText.h"
+#include "songfile/storage/SongFile.h"
+
+using namespace iconsequence;
+
+namespace {
+
+// A real app instance backed by real disk files and a persisted SharedSettings file.
+struct TemplateSession {
+    TemplateSession(const AppFolders& usedFolders, const juce::File& settingsFile, bool shipTemplate = false)
+        : folders(usedFolders),
+          shipDefaultTemplate(shipTemplate),
+          model(std::make_unique<SharedSettings>(settingsFile), makeFiles())
+    {
+        app.settings.setValue(SongWindow::asListSetting, true);
+        desk.millisecondsForSongs = 60'000;
+        desk.start();
+        REQUIRE(waitUntil([this] { return desk.canChangeSongs(); }));
+    }
+
+    SongFiles makeFiles()
+    {
+        auto fakeWindows = std::make_unique<test::FakeWindows>();
+        windows = fakeWindows.get();
+        const auto makeKeeper = [this](WhichSong openAs) {
+            return makeSongKeeper(
+                pathTo(folders.recovery), soundRulesOf(controlTable()),
+                [](auto work) { juce::MessageManager::callAsync(std::move(work)); }, pathTo(folders.home),
+                userFolders(folders), keeperDisk, openAs);
+        };
+        return {.folders = folders,
+                .disk = spareDisk,
+                .keeper = makeKeeper(WhichSong::a),
+                .makeKeeperForB = [makeKeeper] { return makeKeeper(WhichSong::b); },
+                .sound = std::make_unique<SoundExport>(folders.saves, exportDisk),
+                .windows = std::move(fakeWindows),
+                .showInFolder = [](const juce::File&) {},
+                .moveToRecycleBin = [](const juce::File&) { return false; },
+                .shipDefaultTemplate = shipDefaultTemplate};
+    }
+
+    template <typename Test>
+    bool waitUntil(Test test, int milliseconds = 10'000)
+    {
+        const auto end = juce::Time::getMillisecondCounter() + static_cast<juce::uint32>(milliseconds);
+        while (!test() && juce::Time::getMillisecondCounter() < end) {
+            test::deliverMessages();
+            juce::Thread::sleep(1);
+        }
+        return test();
+    }
+
+    void openSongWindow()
+    {
+        test::PageRig::button(*test::partOf<FilesArea>(page), "Song").onClick();
+        REQUIRE(songWindow() != nullptr);
+        settle();
+    }
+
+    void settle()
+    {
+        const auto isAtRest = [this] {
+            return !desk.isLookingAtDisk() && (songWindow() == nullptr || !songWindow()->isWorking());
+        };
+        test::deliverMessages();
+        REQUIRE(waitUntil(isAtRest));
+        test::deliverMessages();
+        REQUIRE(waitUntil(isAtRest));
+    }
+
+    SongWindow* songWindow() { return test::partOf<SongWindow>(page); }
+    juce::Button& button(const juce::String& text) { return test::PageRig::button(*songWindow(), text); }
+    juce::ListBox& list() { return *test::partOf<juce::ListBox>(*songWindow()); }
+
+    void selectRowNamed(const juce::String& name)
+    {
+        auto* listModel = list().getListBoxModel();
+        REQUIRE(listModel != nullptr);
+        int found = -1;
+        for (int row = 0; row < listModel->getNumRows(); ++row) {
+            const auto rowName = listModel->getNameForRow(row).upToFirstOccurrenceOf(",", false, false);
+            if (rowName == name) {
+                found = row;
+                break;
+            }
+        }
+        REQUIRE_MESSAGE(found >= 0, "Row not found: ", name);
+        click(page.getLocalPoint(&list(), list().getRowPosition(found, true).getCentre()));
+    }
+
+    void click(const juce::Component& part) { click(page.getLocalPoint(&part, part.getLocalBounds().getCentre())); }
+
+    void click(juce::Point<int> place)
+    {
+        time += 5000;
+        window.click(page, time, place - page.getLocalBounds().getCentre());
+        settle();
+    }
+
+    void triggerNewSong()
+    {
+        const auto before = desk.songsOpened();
+        desk.newSong();
+        REQUIRE(waitUntil([this, before] { return desk.songsOpened() != before && !desk.isLookingAtDisk(); }));
+        settle();
+    }
+
+    struct LastMessages {
+        ~LastMessages() { test::deliverMessages(); }
+    };
+
+    LastMessages lastMessages;
+    const AppFolders folders;
+    const bool shipDefaultTemplate;
+    test::FakeWindows* windows = nullptr;
+    test::DiskWithOthers exportDisk;
+    test::DiskWithOthers& spareDisk = test::DiskWithOthers::make();
+    test::DiskWithOthers keeperDisk;
+    AppModel model;
+    test::Rig::NoPanels panels;
+    AppContext app = model.contextWith(panels);
+    SongDesk& desk = model.songDesk();
+    juce::int64 time = 1'000'000;
+    PageView page{model};
+    test::HiddenWindow window{page};
+};
+
+void writeSongFile(const juce::File& file, const Song& song)
+{
+    REQUIRE(file.getParentDirectory().createDirectory().wasOk());
+    const auto text = songToText(song, soundRulesOf(controlTable()));
+    REQUIRE(text.ok());
+    REQUIRE(file.replaceWithText(toText(text.value()), false, false, "\n"));
+}
+
+Song customTemplateSong(const std::string& name, const std::string& author, int tempo)
+{
+    Song song = makeNewProject();
+    song.name = name;
+    song.author = author;
+    song.tempo = Tempo{tempo};
+    return song;
+}
+
+} // namespace
+
+TEST_CASE("Set Default in Songs persists the template for New and app startup, and selecting _template restores it")
+{
+    const test::TemporaryFolder disk;
+    const auto folders = disk.appFolders();
+    const auto settingsFile = disk.folder.getChildFile("test.settings");
+    const auto templateFile = folders.songs.getChildFile("_template.rib");
+    const auto customFile = folders.songs.getChildFile("Custom.rib");
+
+    writeSongFile(templateFile, makeNewProject());
+    writeSongFile(customFile, customTemplateSong("Custom", "Louie", 145));
+
+    {
+        TemplateSession session{folders, settingsFile};
+        session.openSongWindow();
+
+        // Set Default is disabled when a non-song row ("..") is selected.
+        session.click(session.page.getLocalPoint(&session.list(), session.list().getRowPosition(0, true).getCentre()));
+        auto& setDefault = session.button("Set Default");
+        CHECK(setDefault.getHeight() >= look::size::touchTarget);
+        CHECK_FALSE(setDefault.isEnabled());
+
+        // Selecting a song enables Set Default and persists its path.
+        session.selectRowNamed("Custom");
+        CHECK(setDefault.isEnabled());
+        session.click(setDefault);
+        CHECK(session.app.settings.getValue("files.defaultTemplate") == customFile.getFullPathName());
+
+        // New loads from the selected default template as a detached untitled song.
+        session.triggerNewSong();
+        CHECK(session.app.editor.song().tempo == Tempo{145});
+        CHECK(session.app.editor.song().author == "Louie");
+        CHECK(session.desk.file() == juce::File{});
+        CHECK(session.desk.title() == "New song");
+        CHECK_FALSE(session.desk.hasUnsavedChanges());
+        CHECK_FALSE(session.app.editor.canUndo());
+    }
+
+    // Restarting loads the persisted default template and selecting _template restores the starter song.
+    {
+        TemplateSession restarted{folders, settingsFile};
+        CHECK(restarted.app.editor.song().tempo == Tempo{145});
+        CHECK(restarted.app.editor.song().author == "Louie");
+        CHECK(restarted.desk.file() == juce::File{});
+        CHECK_FALSE(restarted.desk.hasUnsavedChanges());
+
+        restarted.openSongWindow();
+        restarted.selectRowNamed("_template");
+        restarted.click(restarted.button("Set Default"));
+        CHECK(restarted.app.settings.getValue("files.defaultTemplate") == templateFile.getFullPathName());
+
+        restarted.triggerNewSong();
+        CHECK(restarted.app.editor.song().tempo == Tempo{120});
+        CHECK(restarted.app.editor.song().instruments.size() == 5);
+        CHECK(restarted.desk.file() == juce::File{});
+    }
+
+    {
+        TemplateSession restored{folders, settingsFile};
+        CHECK(restored.app.editor.song().tempo == Tempo{120});
+        CHECK(restored.app.editor.song().instruments.size() == 5);
+    }
+}
+
+TEST_CASE("missing or unreadable default template falls back cleanly to the built-in 5-instrument starter song")
+{
+    const test::TemporaryFolder disk;
+    const auto folders = disk.appFolders();
+    const auto settingsFile = disk.folder.getChildFile("test.settings");
+    const auto customFile = folders.songs.getChildFile("Custom.rib");
+    writeSongFile(customFile, customTemplateSong("Custom", "Louie", 145));
+
+    {
+        TemplateSession session{folders, settingsFile};
+        session.openSongWindow();
+        session.selectRowNamed("Custom");
+        session.click(session.button("Set Default"));
+        session.triggerNewSong();
+        REQUIRE(session.app.editor.song().tempo == Tempo{145});
+
+        SUBCASE("missing file")
+        {
+            REQUIRE(customFile.deleteFile());
+        }
+        SUBCASE("unreadable damaged file")
+        {
+            REQUIRE(customFile.replaceWithText("not valid song json {{{", false, false, "\n"));
+        }
+
+        // New falls back cleanly without any error dialog.
+        session.triggerNewSong();
+        CHECK(session.app.editor.song() == makeNewProject());
+        CHECK(session.app.editor.song().instruments.size() == 5);
+        CHECK(session.desk.question() == nullptr);
+        CHECK(session.desk.file() == juce::File{});
+        CHECK_FALSE(session.desk.hasUnsavedChanges());
+    }
+
+    // Startup also falls back cleanly to the built-in 5-instrument starter song.
+    TemplateSession restarted{folders, settingsFile};
+    CHECK(restarted.app.editor.song() == makeNewProject());
+    CHECK(restarted.app.editor.song().instruments.size() == 5);
+    CHECK(restarted.desk.question() == nullptr);
+    CHECK(restarted.desk.file() == juce::File{});
+    CHECK_FALSE(restarted.desk.hasUnsavedChanges());
+}
+
+TEST_CASE("first run ships _template.rib without overwriting user edits")
+{
+    CHECK(SongFiles::ofThisUser().shipDefaultTemplate);
+
+    const test::TemporaryFolder disk;
+    const auto folders = disk.appFolders();
+    const auto settingsFile = disk.folder.getChildFile("test.settings");
+    const auto templateFile = folders.songs.getChildFile("_template.rib");
+    REQUIRE_FALSE(templateFile.exists());
+
+    // First run writes the built-in 5-instrument starter song and initializes the persisted default setting.
+    {
+        TemplateSession firstRun{folders, settingsFile, true};
+        REQUIRE(templateFile.existsAsFile());
+        const auto parsed = openSongFile(realDisk(), pathTo(templateFile), soundRulesOf(controlTable()));
+        REQUIRE(parsed.ok());
+        CHECK(parsed.value().song == finishedSong(makeNewProject(), soundRulesOf(controlTable())));
+        CHECK(parsed.value().song.instruments.size() == 5);
+        CHECK(firstRun.app.settings.getValue("files.defaultTemplate") == templateFile.getFullPathName());
+        CHECK(firstRun.app.editor.song().instruments.size() == 5);
+        CHECK(firstRun.desk.file() == juce::File{});
+        CHECK_FALSE(firstRun.desk.hasUnsavedChanges());
+    }
+
+    // User replaces _template.rib in place with a custom song.
+    writeSongFile(templateFile, customTemplateSong("_template", "Edited", 137));
+    const auto editedBefore = test::contentOf(templateFile);
+
+    // Subsequent startup does not overwrite _template.rib, loads it on startup and New, and Save never overwrites it.
+    {
+        TemplateSession nextRun{folders, settingsFile, true};
+        CHECK(test::contentOf(templateFile) == editedBefore);
+        CHECK(nextRun.app.editor.song().tempo == Tempo{137});
+        CHECK(nextRun.app.editor.song().author == "Edited");
+        CHECK(nextRun.desk.file() == juce::File{});
+        CHECK(nextRun.desk.title() == "New song");
+        CHECK_FALSE(nextRun.desk.hasUnsavedChanges());
+
+        nextRun.triggerNewSong();
+        CHECK(nextRun.app.editor.song().tempo == Tempo{137});
+        CHECK(nextRun.app.editor.song().author == "Edited");
+        CHECK(nextRun.desk.file() == juce::File{});
+
+        // Saving asks for a new file name and leaves _template.rib untouched.
+        REQUIRE(nextRun.app.workspace.change(setTempo(Tempo{155})));
+        nextRun.desk.save();
+        REQUIRE(nextRun.waitUntil([&] { return nextRun.windows->isOpen(); }));
+        nextRun.windows->cancel();
+        nextRun.settle();
+        CHECK(test::contentOf(templateFile) == editedBefore);
+    }
+}

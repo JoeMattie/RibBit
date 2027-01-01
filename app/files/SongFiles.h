@@ -36,6 +36,8 @@ struct SongFiles {
     std::function<void(const juce::File&)> waitUntilFree = [](const juce::File&) {};
     // Removes what a crash has left behind beside the app. Runs on another thread, because it can take seconds.
     std::function<void()> tidyUp = [] {};
+    // Ships _template.rib into the default songs folder on startup if absent and initializes its setting.
+    bool shipDefaultTemplate = false;
     BrowsedDisk browsed = {};
 
     static SongFiles ofThisUser();
