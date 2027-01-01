@@ -79,6 +79,7 @@ const std::vector<juce::Point<int>> sizes{{1280, 800}, {960, 600}};
 
 TEST_CASE("the context bar separates the Pattern Grid from the editable grid")
 {
+    const DoubleClickTime distinctClicks{0}; // Copy reveals Paste and moves the buttons under the pointer.
     RowsPage rig;
     rig.clickButton("Copy");
     for (const auto size : sizes) {
@@ -94,7 +95,7 @@ TEST_CASE("the context bar separates the Pattern Grid from the editable grid")
         CHECK(grid.getBottom() < button("Piano").getY());
         for (const char* name : {"Cut", "Clone notes", "Copy", "Paste", "Select all", "Rotate", "Glide",
                                  "Metronome", "Half speed", "Reverse", "Options", "Automation", "RACK", "Mixer"}) {
-            CAPTURE(name);
+            CAPTURE(juce::String{name});
             CHECK(button(name).getCentreY() == doctest::Approx(row.getCentreY()));
             CHECK(rig.page.getComponentAt(button(name).getCentre()) == &find(rig.page, name));
         }
@@ -106,7 +107,7 @@ TEST_CASE("the context bar separates the Pattern Grid from the editable grid")
                          button("Half speed"), button("Reverse"), button("Options"), button("Automation"),
                          button("RACK"), button("Mixer")}));
         for (const char* name : {"Automation", "RACK", "Mixer", "Piano", "Instrument Edit", "FX Shelf"}) {
-            CAPTURE(name);
+            CAPTURE(juce::String{name});
             auto& part = find(rig.page, name);
             CHECK(part.getWidth() >= look::size::touchTarget);
             CHECK(part.getHeight() >= look::size::touchTarget);
