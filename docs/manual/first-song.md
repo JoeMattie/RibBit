@@ -8,7 +8,7 @@ tags: [notes, patterns]
 
 In this tutorial, you write a short phrase, clone its pattern, change the clone, and save the result as a playable `.rib` file. Each part ends with a checkpoint so you can check your song before you continue.
 
-RibBit opens with one song. If another song is open, choose **Song** and **New**. If RibBit asks whether to save changes, choose **Save** to keep them, **Don't save** to discard them, or **Cancel** to stay in the current song.
+RibBit starts with **X** active and a second song in **Y**. If another song is open, choose **Song** and **New**. If RibBit asks whether to save changes, choose **Save** to keep them, **Don't save** to discard them, or **Cancel** to stay in the current song.
 
 ![Pond at midnight with the red arrow pointing down to the Note Grid. Track 13 is selected in column 5.](../images/main-window.png)
 
@@ -27,14 +27,21 @@ Find **Play** at the top right. The red arrow between the grids points down to t
 ## 2. Write a short phrase
 
 1. Turn off **Keytar** and **Pads** if either is on. The piano appears. Turn on **Auto Step**.
-2. Click a white key near the middle of the piano. A note appears on step 1.
-3. Click three more keys. Track 1 now has four notes.
+2. Use the right arrow beside instrument 1 to reach slot 5. The name changes to **Copper Saw**.
+3. Click a white key near the middle of the piano. A note appears on step 1.
+4. Click three more keys. Track 1 now has four notes.
 
-If a key writes nothing, check that **Write** is solid red below **Auto Step**. Check that the cursor is inside the **Note Grid** and that a sound is chosen. The new song starts with instrument 1 loaded with the starting sound.
+If a key writes nothing, check that **Write** is solid red below **Auto Step**. Check that the cursor is inside the **Note Grid** and that a sound is chosen. Instrument 1 starts with **Iron Heel**, a kick drum.
 
 **Checkpoint.** Track 1 shows four notes on steps 1 to 4 with coloured fills, borders, and tails. Press **Play** at the top right. You hear the four notes loop. Press **Stop**, which replaces **Play** while the song runs.
 
 If a note is wrong, select its slot in the **Note Grid** and click another piano key to replace it. You can also press **Undo** below **Loop**.
+
+### Repeat four steps
+
+1. Hold Shift and left-drag across steps 1 to 4 on track 1. A box surrounds the notes.
+2. Right-drag from inside the box to step 9. Release to see copies on steps 5 to 8 and 9 to 12.
+3. Press **Undo** once. Only the first four notes remain.
 
 ### Move the phrase and put it back
 
@@ -62,7 +69,7 @@ Step 2 creates pattern 01 with its own number and puts it in the top row of the 
 5. Turn off **Rotate**. The arrows move the cursor again.
 6. Open **Mixer**. Click track 1 above its fader. The grid stays open for edits.
 7. Press **RACK**. Send amounts replace the notes.
-8. Close **Mixer**. The notes return below the rack. Close **RACK** to see the full grid.
+8. Close **Mixer**. The notes return below the rack. Press the stacked units icon for **RACK** to see the full grid.
 
 ## 5. Save the song
 

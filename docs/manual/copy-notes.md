@@ -12,7 +12,7 @@ Use a spare song for these exercises. A copy can replace a filled slot. Press **
 
 - In **Move**, left-drag a note to another slot. If both slots hold notes, they swap places.
 - Left-drag from an unselected empty slot to draw a box without Shift. To start on a filled slot, hold Shift throughout the drag. Drag inside the box, even on a gap, to move the group. It can overwrite notes.
-- To copy one note in any direction, right-drag or middle-drag it outside a multi-cell selection.
+- With one cell selected, right-drag or middle-drag a note to copy it in any direction.
 - To cancel before you release the button, press Escape.
 
 ## Clone a selection with Clone
@@ -71,7 +71,11 @@ While Shift is held, keys only sound and write nothing, also when Shift goes up 
 
 Click a note, then hold the second press of the double-click. Drag left or right to paint copies of that note, even if it was unselected. To start elsewhere, select one note first. Double-click an empty slot and hold the second press. Drag sideways to paint copies of the selected note from that slot.
 
-Right-drag from an empty slot to erase every cell along the path. Start inside a multi-cell selection to erase with the whole box, including its starting position. You can grab a gap inside the box. If the path crosses a cell corner exactly, it can erase an extra cell ([#1691](https://github.com/JoeMattie/RibBit/issues/1691)). Press **Undo** once to restore the whole stroke.
+With a multi-cell selection, the starting cell determines the entire right drag. Start inside the selection, even on a gap, to repeat whole blocks to the right on the same rows. For a box spanning steps 1 to 4, entering steps 5, 9, and 13 adds three copies. Start outside to erase with a box the size of the selection. The pressed cell is the top left corner of the eraser. Right-click without dragging to copy once. Escape cancels the drag. One **Undo** restores the whole edit.
+
+In the Note Grid, **Gaps erase** controls whether gaps clear the notes underneath.
+
+With one cell selected, right-drag from empty space to erase along the path. If the path crosses a cell corner exactly, it can erase an extra cell ([#1691](https://github.com/JoeMattie/RibBit/issues/1691)). Press **Undo** once to restore the whole stroke.
 
 Release to commit or press Escape to cancel.
 
@@ -87,7 +91,7 @@ After a chord, the selection is as tall as the chord. With **Auto step** on, one
 
 ### Delete and Clear
 
-**Delete** and the button **Clear** empty what is selected. The selection stays where it is.
+With the Note Grid active, forward Delete and **Clear** empty the selected slots. With the Pattern Grid active, [forward Delete removes placements](patterns.md#delete-patterns-slots-and-groups). The selection stays where it is.
 
 On a MacBook the key called delete is Backspace. For Delete, hold Fn with it, or press **Clear**.
 

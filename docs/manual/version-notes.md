@@ -1,12 +1,12 @@
 ---
 type: reference
-title: Version notes and test 80 changes
+title: Version notes and test 81 changes
 tags: [releases, compatibility]
 ---
 
-# Version notes and test 80 changes
+# Version notes and test 81 changes
 
-The desktop sections cover [RibBit 0.1.0-test.80](https://github.com/JoeMattie/RibBit/releases/tag/0.1.0-test.80). The Windows ZIP is for testers. The [Mac tester warning](../test-builds.md#why-the-mac-zip-is-not-for-testers-yet) still applies.
+The desktop sections cover [RibBit 0.1.0-test.81](https://github.com/JoeMattie/RibBit/releases/tag/0.1.0-test.81). The Windows ZIP is for testers. The [Mac tester warning](../test-builds.md#why-the-mac-zip-is-not-for-testers-yet) still applies.
 
 ## Browser window
 
@@ -24,6 +24,38 @@ The [published browser window](https://joemattie.github.io/RibBit/) runs [revisi
 
 The first beta remains available as [Classic](https://joemattie.github.io/RibBit/classic/). Use **Load** for the project saved in your browser profile or **Open** for a [downloaded `.ribweb` file](browser-projects.md).
 
+## Changes in test 81
+
+### Grids and controls
+
+- The active miniature matches its arrow. Green points up for patterns and red points down for notes. The other miniature stays white. Both selections survive a switch.
+- [Options](controls.md#options) opens below its button over part of the Note Grid. Covered notes stay untouched. Escape closes the drawer.
+- In either grid, [right-drag inside a multi-cell selection](copy-notes.md#paint-or-erase-a-span) to repeat whole blocks to the right. Start outside to erase with a box of the same size. Right-click copies once. Escape cancels the drag. One **Undo** restores the edit.
+- [Pattern repeats](patterns.md#drag-with-the-right-mouse-button) keep their timing. If an appended column would be empty, RibBit adds a silent pattern outside the selected rows.
+- Forward Delete clears the active grid selection. Deleting placements preserves linked notes. Holding Delete leaves the next pattern intact.
+- Delete and Replace warnings avoid hidden controls when the window is minimized. Return still cannot confirm deletion.
+
+### Mixer and FX Shelf
+
+- **Automation**, **RACK**, and **Mixer** switch independently inside a green outline. Two stacked green and red units replace the **RACK** label. The lower row has the same outline. The selected **FX Shelf** frog has a red border and tongue.
+- Beside a preset, drag **Mix** or output **Volume** left or down to decrease it. Drag right or up to increase it.
+- Each of the 20 pedals has 15 [factory presets](mixing.md#choose-a-preset) in **Defaults**. The originals stay first. A matching name can appear when you reopen a song without changing the sound.
+
+### Instruments and keys
+
+- [Instruments](sounds.md#choose-a-sound) adds 120 factory sounds, 20 each in **Kick**, **Snare**, **Hat**, **Bass**, **Lead**, and **Pad**. Hold to preview. Release inside to select.
+- Tab and Shift+Tab scroll the focused folder into view. Return opens it. Factory folders are read-only.
+- New songs start with **Iron Heel**, **Copper Crack**, **Crisp Closed**, **Velvet Bass**, and **Copper Saw** in slots 1 to 5. Existing songs keep their assignments.
+- Long instrument names have more room. A keyboard marks **Computer Keys**. A speaker replaces the guitar between **Piano** and the frog for **Instrument Edit**. Both buttons keep their screen reader names.
+- [Set Instrument](write-notes.md#change-a-notes-instrument) replaces **Set notes**. Select notes, choose an instrument, then press **Set Instrument** between **Options** and **Automation**. One **Undo** restores all assignments.
+- In **Instrument Edit**, **Set** confirms the choice for the original pad and respects **Track Lock**. One **Undo** restores the previous pad assignment.
+- **Piano** or Escape returns to Piano, Keytar, or Pads with the previous playing target, **Computer Keys** setting, and keyboard focus.
+- The Piano overview shows standard black key positions for **C Major** and **Off**. Other scales keep their layouts.
+
+### Known folder issue
+
+User folders that match a factory name gain **(yours)** on screen only. If you have both **Kick** and **Kick (yours)**, **Save as** can show both as **Kick (yours)** ([#1747](https://github.com/JoeMattie/RibBit/issues/1747)).
+
 ## Changes in test 80
 
 - On Piano, **Root** and **Scale or chord** put the scale notes on white keys. Black keys fill the gaps in pitch order, so every chromatic pitch stays playable. See [Use the piano](keyboards.md#use-the-piano).
@@ -37,9 +69,9 @@ The first beta remains available as [Classic](https://joemattie.github.io/RibBit
 ### Both grids
 
 - The [context bar](controls.md#editing-bar) sits between the grids. The arrow points up in green for the Pattern Grid and down in red for the Note Grid.
-- **Automation**, **RACK**, and **Mixer** sit at the right end of the bar. **Piano**, **Instrument Edit**, and **FX Shelf** sit beside the instrument strip below the notes. Use **Piano** in place of **Instrument Close**. **Options** opens below the notes, aligned with its button.
+- **Automation**, **RACK**, and **Mixer** sit at the right end of the bar. **Piano**, **Instrument Edit**, and **FX Shelf** sit beside the instrument strip below the notes. Use **Piano** in place of **Instrument Close**. In test 79, **Options** opened below the notes.
 - [Left-drag](shortcuts.md#pattern-grid-keys-and-drags) from unselected empty space to select a box without Shift. Drag a note or pattern to move it. Drag inside a selection to move the group.
-- Right-drag from an empty slot to erase every cell along the path. Start inside a multi-cell selection to erase with the whole box, including its starting position. You can grab a gap inside the box. If the path crosses a cell corner exactly, it can erase an extra cell ([#1691](https://github.com/JoeMattie/RibBit/issues/1691)). Press **Undo** once to restore the whole stroke.
+- Test 79 introduced a box eraser. [Test 81](#changes-in-test-81) uses that gesture to repeat.
 
 ### Note Grid
 
@@ -186,7 +218,7 @@ The [Mixer](mixing.md) has hand-painted raised plates, wider glowing faders, num
 
 ## File versions
 
-Test 80 uses the highest requirement that applies. Test 77 cannot open format 36. Test 76 and earlier cannot open any of these formats.
+Test 81 uses the highest requirement that applies. Test 77 cannot open format 36. Test 76 and earlier cannot open any of these formats.
 
 | Song contents | Format | Oldest reader |
 | --- | --- | --- |
@@ -265,9 +297,9 @@ These changes affect test 70 and earlier builds and are kept here for readers us
 
 ## Picture sources
 
-The test 80 Mac package drew the new song offscreen. The main window, pattern tools, [Tempo slider](playback.md#change-tempo-and-shuffle), and [delayed notes](write-notes.md#delay-a-note) show the invented song Pond at midnight in C Hungarian Minor. These captures used a locally re-signed copy of the package with a hidden window, muted audio, and a separate home.
+The test 81 Mac package drew the new song offscreen. The main window, pattern tools, Options, Mixer, Instrument Edit, sound folders, and Paste pictures show the invented song Pond at midnight. These captures used a locally re-signed copy with a hidden window, muted audio, and a separate home.
 
-The Paste and Wrap, Options, Keytar, Mixer, and Instrument Edit pictures come from test 79. Keytar shows C Major with **Scale only** on.
+The Tempo slider and delayed notes are from test 80. Keytar shows C Major with **Scale only** on in test 79.
 
 The shortcut guide, automation selection, Pads, rack, sends, pedal list, and Fuzz pictures use the packaged test 77 Mac app at `3608f6eb1296adfc2906551e4e43fbb9f3382405`. The hidden window used a separate home, muted sound, and invented data. The Amp controls picture remains from test 76.
 

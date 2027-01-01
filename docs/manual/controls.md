@@ -10,7 +10,7 @@ This reference describes every area of the RibBit window and the controls that a
 
 ## Main window
 
-The arrow points up in green for the Pattern Grid and down in red for the Note Grid. Both grids keep their selections. **Switch grid focus**, the first button on the context bar, sends the four rounded arrows and editing commands to the other grid. Browsing pattern rows preserves the note cursor and instrument.
+The upper miniature and up arrow turn green for the Pattern Grid. The lower miniature and down arrow turn red for the Note Grid. The inactive miniature stays white. Both grids keep their selections. **Switch grid focus**, the first button on the context bar, sends the four rounded arrows and editing commands to the other grid. Browsing pattern rows preserves the note cursor and instrument.
 
 | Area | Controls |
 | --- | --- |
@@ -27,7 +27,9 @@ The smallest window is 960 by 600. It can be smaller on a screen without room fo
 
 ## Editing bar
 
-The context bar sits between the grids. **Automation**, **RACK**, and **Mixer** sit at its right end. **Piano**, **Instrument Edit**, and **FX Shelf** sit beside the instrument strip below the notes. Use **Piano** in place of **Instrument Close**. **Options** opens below the notes, aligned with its button. The playback controls stay at the top right.
+The context bar sits between the grids. **Set Instrument** between **Options** and **Automation** assigns the chosen instrument to selected notes. **Automation**, **RACK**, and **Mixer** switch independently inside a green outline at its right end. Two stacked green and red units mark **RACK**.
+
+**Piano**, **Instrument Edit**, and **FX Shelf** sit beside the instrument strip below the notes. The lower row has the same outline. The **FX Shelf** frog gains a red border and a red tongue when selected. The speaker between **Piano** and the frog opens **Instrument Edit**. It keeps its screen reader name and has no mute function. **Options** opens directly below its button over part of the Note Grid. The playback controls stay at the top right.
 
 - In the Note Grid, **Select** beside **All** marks two corners. The direction pad moves the cursor. With **Rotate** on, left and right cycle the selected steps.
 - **Copy** and **Paste** depend on the selection and clipboard. **Wrap** beside **Paste** continues past step 32 at step 1.
@@ -40,7 +42,7 @@ The context bar sits between the grids. **Automation**, **RACK**, and **Mixer** 
 
 ## Options
 
-Click **Options** between the grids. The switches open below the Note Grid.
+**Options** opens directly below its button over part of the Note Grid. The drawer protects the notes it covers. Escape closes it.
 
 | Switch | Default | When on |
 | --- | --- | --- |
@@ -57,9 +59,9 @@ Click **Options** between the grids. The switches open below the Note Grid.
 
 The **Playhead** button cycles through **Playhead: line**, **Playhead: box**, and **Playhead: dash above**. The line is the default. The app remembers the choice. See [Play and loop a song](playback.md#choose-the-playhead-style).
 
-![Options open over the keyboard below the notes with Settings, About, and Help along the bottom.](../images/options.png)
+![Options open over the upper right of the Note Grid with Settings, About, and Help along the bottom.](../images/options.png)
 
-The last row holds **Instrument Track Lock Mode**, **Settings**, **About**, and **Help**. **Instrument Track Lock Mode** is a switch that belongs to the song. When it is on, each track plays its own instrument: track 1 plays instrument 1, track 2 plays instrument 2, and so on up to track 16. A note or pattern moved to another track plays that track's instrument. Switching it on asks first and says how many notes will change their instruments; **Switch on** continues and **Cancel** leaves the song alone. A song without notes is not asked. **Undo** brings back the instruments the notes had. Switching it off changes nothing you hear. While it is on, the instrument row shows the instrument of the cursor's track, the arrows and the instrument list go to the track of the instrument on the same step, and **Set notes** and **Copy** beside the instrument row are off. The mode is saved with the song; see [Old songs](song-window.md#old-songs) and [Tracks, sounds, and mixing](tracks-and-sounds.md#instrument-track-lock-mode).
+The last row holds **Instrument Track Lock Mode**, **Settings**, **About**, and **Help**. **Instrument Track Lock Mode** is a switch that belongs to the song. When it is on, each track plays its own instrument: track 1 plays instrument 1, track 2 plays instrument 2, and so on up to track 16. A note or pattern moved to another track plays that track's instrument. Switching it on asks first and says how many notes will change their instruments; **Switch on** continues and **Cancel** leaves the song alone. A song without notes is not asked. **Undo** brings back the instruments the notes had. Switching it off changes nothing you hear. While it is on, the instrument row shows the instrument of the cursor's track, the arrows and the instrument list go to the track of the instrument on the same step, and **Set Instrument** and **Copy** are off. The mode is saved with the song; see [Old songs](song-window.md#old-songs) and [Tracks, sounds, and mixing](tracks-and-sounds.md#instrument-track-lock-mode).
 
 **Help** opens the manual in your browser. Without a network, it says that a connection to the internet is needed and shows the address. If a browser cannot be opened, it says so and shows the address. You can select the address and copy it. The manual at that address is on `main` and is always the newest one, so it can differ a little from your build. **Settings** and **About** open their panels described below.
 
@@ -71,15 +73,15 @@ The four tracks of a strip go through the effects in their eight places together
 
 Drag an effect to another place by its pedal, by its used place above a fader, or by its name **FX 1** to **FX 8** at the left of the sends. An empty place takes it, and an occupied place changes places with it. Its settings, its preset, what automation notes change, its route among **FX 1** to **FX 8** and, among **FX 1** to **FX 8**, the amounts of the tracks go along. While you drag an effect, the place among the pedals that takes it says both names, where there is room. Hold it over a rack button for a moment to bring that rack into view. With a mouse, dragging a pedal no longer slides the row of pedals; use the wheel, the bar below, or drag between two pedals. With a finger, hold a pedal for a moment to take it. **Escape** stops a drag, and one **Undo** takes it back. **Chick** (Maximizer) cannot stand in **FX 1** to **FX 8**.
 
-The preset row shows **Mix** and output **Volume** where available. See [Mix tracks](mixing.md) for routing, effect settings, and automation.
+Beside the preset, drag **Mix** or output **Volume** left or down to decrease it, right or up to increase it. See [Mix tracks](mixing.md) for routing, effect settings, and automation.
 
 See [Mixer pedal displays](pedal-displays.md) for the eight animations and [Mixer pedals added in test 73](test-73-pedals.md) for controls and presets.
 
 ## Synth panel
 
-The Synth panel opens over the lower part of the page, under the 16 tracks. The title row shows the instrument number and name, instrument arrows, sound arrows, **Save**, **Save as**, **Drum**, **Arp**, and **Hold to hear**. Click **Piano** to return to the keyboard. The number has the colour of the instrument and a tiny pencil while the panel is open. Right-click it, or choose **Change colour...** in its list, to change the colour; an empty slot has no pencil; see [Choose the colour of an instrument](sounds.md#choose-the-colour-of-an-instrument). In **Instrument Edit**, press and hold either sound arrow to preview the sound immediately. Release on the arrow to select it. To cancel, drag off the arrow and release. The sound list opens from the sound name. The panel keeps the notes visible above it.
+The Synth panel opens over the lower part of the page, under the 16 tracks. The title row shows the instrument number and name, instrument arrows, **Copy**, **Set**, sound arrows, **Save**, **Save as**, **Drum**, **Arp**, and **Hold to hear**. Press **Set** to confirm the choice. **Piano** or Escape returns to your previous playing mode. The number has the colour of the instrument and a tiny pencil while the panel is open. Right-click it, or choose **Change colour...** in its list, to change the colour; an empty slot has no pencil; see [Choose the colour of an instrument](sounds.md#choose-the-colour-of-an-instrument). In **Instrument Edit**, press and hold either sound arrow to preview the sound immediately. Release on the arrow to select it. To cancel, drag off the arrow and release. The sound list opens from the sound name. The panel keeps the notes visible above it.
 
-Each instrument holds a sound. The built-in presets are **New Sound**, **Square Lead**, **Thin Lead**, **Slide Lead**, **Round Bass**, **Buzz Bass**, **Wobble Bass**, **Pluck**, **Toy Bell**, **Small Organ**, **Slow Choir**, **Major Pad**, **Minor Pad**, **Arcade Major**, **Arcade Minor**, **Laser**, **Kick**, **Snare**, **Hat**, **Clap**, and **Cymbal**. The sound list shows folders on the left, the sounds beside them, and the buttons on the right with **Edit** at the top. See [Sound folders](sounds.md#sound-folders).
+Each instrument holds a sound. The six [factory folders](sounds.md#choose-a-sound) hold 120 sounds. **Defaults** still contains **New Sound**, **Square Lead**, **Thin Lead**, **Slide Lead**, **Round Bass**, **Buzz Bass**, **Wobble Bass**, **Pluck**, **Toy Bell**, **Small Organ**, **Slow Choir**, **Major Pad**, **Minor Pad**, **Arcade Major**, **Arcade Minor**, **Laser**, **Kick**, **Snare**, **Hat**, **Clap**, and **Cymbal**. The sound list shows folders on the left, the sounds beside them, and the buttons on the right with **Edit** at the top. See [Sound folders](sounds.md#sound-folders).
 
 At the far left, **ALL FOUR** holds the **Volume** and **Glide** of the whole sound. Next to it, **ARPEGGIATOR** has **Pitch 1** to **Pitch 4** and **Speed**. Hold a chord with **Arp** on, and the four pitch boxes show its pitches, in semitones from its lowest key; that lowest key, the root, stands only in the heading such as **ARPEGGIATOR: A-4**. **Speed** can still be turned. The note itself always plays first and has no box. Next to that, **OSCILLATOR** has four numbered buttons with a small picture of each wave or **Off**, a switch such as **2 is on** or **2 is off**, **Solo**, and **Copy from...**. Then **OUTPUT** holds the open oscillator's **Volume** and **Pan**. Everything to its right belongs to the oscillator that is open: **Wave**, the display, **Envelope**, **Sound**, **Filter**, **Sweep**, and **LFO**. Each oscillator owns its wave, sub, filter, sweep, envelope, LFO, **Pan** and **Volume**. **Glide**, the **Volume** under **ALL FOUR**, the **Drum** mark and the arpeggiator belong to the whole sound. **Solo** lets you hear only the open oscillator, for listening only, for as long as this sound is open and its controls are in view. Choosing another sound ends it too. See [Use up to four oscillators](sounds.md#use-up-to-four-oscillators) and [Use the arpeggiator and arp notes](sounds.md#use-the-arpeggiator-and-arp-notes).
 

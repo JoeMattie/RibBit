@@ -6,9 +6,9 @@ This page explains how tracks, instruments, and volumes relate. For the steps to
 
 A track is a row in the **Note Grid**. Each pattern has 4 tracks, and the four rows of a column give 16 tracks. A track plays one note at a time.
 
-An instrument is a sound with a number from 1 to 99. Any note on any track can use any instrument. You can put Kick on track 1, a bass on track 5, and the same lead on tracks 9 and 13. Two tracks can play the same instrument at once without cutting each other off. A new song starts with instrument 1 loaded with the starting sound.
+An instrument is a sound with a number from 1 to 99. Any note on any track can use any instrument. You can put Kick on track 1, a bass on track 5, and the same lead on tracks 9 and 13. Two tracks can play the same instrument at once without cutting each other off. A new song starts with [five instruments](sounds.md#choose-a-sound). Slot 1 holds **Iron Heel**.
 
-Changing an instrument's sound changes every note that uses that instrument. To change only some notes, use **Copy** beside the instrument row to make a new instrument, choose the new instrument for the notes with **Set notes**, and edit that instrument.
+Changing an instrument's sound changes every note that uses that instrument. To change only some notes, use **Copy** beside the instrument row to make a new instrument, choose the new instrument for the notes with **Set Instrument**, and edit that instrument.
 
 ## Instrument Track Lock Mode
 
@@ -16,7 +16,7 @@ With [Pads](keyboards.md#play-and-save-a-pad-setup), Track Lock temporarily over
 
 **Instrument Track Lock Mode** is behind **Options**. It belongs to the song and is off in a new song. When it is on, the track alone decides which instrument its notes play: track 1 plays instrument 1, track 2 plays instrument 2, and so on up to track 16. A note or pattern that you move, copy, or paste onto another track plays the instrument of the track where it lands. A pattern that stands in several rows stays one pattern, and each row plays it with its own instrument. While an automation note is armed on the back of a pattern, a change to one of the pattern's own four tracks goes along when the pattern moves to another row.
 
-Switching the mode on asks first and says how many notes will change their instruments. **Undo** brings back the instruments the notes had. Switching it off changes nothing you hear: each note gets the instrument of its track, and a pattern that stands in several rows stays in the topmost one while each other row gets a copy with a new number. While the mode is on, the instrument row shows the instrument of the cursor's track, the arrows and the instrument list go to the track of the instrument on the same step, and **Set notes** and **Copy** are off.
+Switching the mode on asks first and says how many notes will change their instruments. **Undo** brings back the instruments the notes had. Switching it off changes nothing you hear: each note gets the instrument of its track, and a pattern that stands in several rows stays in the topmost one while each other row gets a copy with a new number. While the mode is on, the instrument row shows the instrument of the cursor's track, the arrows and the instrument list go to the track of the instrument on the same step, and **Set Instrument** and **Copy** are off.
 
 While the song plays, a switch of the mode counts from the next column, and so do Undo and Redo of a switch. When a column in which playback noticed the switch ends, every held note ends on all tracks, also a key that is held by hand. **Play** starts anew: it ends the notes of the song, and a key held by hand goes on until it is let go.
 

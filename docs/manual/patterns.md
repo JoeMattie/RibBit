@@ -32,7 +32,7 @@ For a single pattern, **Copy** prepares its notes for [Paste in the Note Grid](w
 - Double-click an empty slot to put a new pattern there; see [Double-click an empty slot](#double-click-an-empty-slot).
 - A click in the **Note Grid** does not change what is chosen in the **Pattern Grid**.
 
-The arrow points up in green for the Pattern Grid and down in red for the Note Grid. Both grids keep their selections. Press **Switch grid focus** at the start of the editing bar to move the four rounded arrows and editing controls between grids. The active frame uses the skin’s active colour. The other uses its outline colour.
+The upper miniature and up arrow turn green for the Pattern Grid. The lower miniature and down arrow turn red for the Note Grid. The inactive miniature stays white. Both grids keep their selections. Press **Switch grid focus** at the start of the editing bar to move the four rounded arrows and editing controls between grids. The active frame uses the skin’s active colour. The other uses its outline colour.
 
 ## Scroll the Pattern Grid
 
@@ -56,9 +56,13 @@ To paint linked repeats, start with a selected pattern. Click it, then press it 
 
 ### Drag with the right mouse button
 
-Outside a multi-cell selection, right-drag a pattern to repeat it. Middle-drag to clone it. **Undo** restores the replaced slot.
+With one cell selected, right-drag a pattern to repeat it. Middle-drag to clone it. **Undo** restores the replaced slot.
 
-Right-drag from an empty slot to erase every cell along the path. Start inside a multi-cell selection to erase with the whole box, including its starting position. You can grab a gap inside the box. If the path crosses a cell corner exactly, it can erase an extra cell ([#1691](https://github.com/JoeMattie/RibBit/issues/1691)). Press **Undo** once to restore the whole stroke.
+With a multi-cell selection, the starting cell determines the entire right drag. Start inside the selection, even on a gap, to repeat whole blocks to the right on the same rows. For a box spanning columns 1 to 4, entering columns 5, 9, and 13 adds three copies. Start outside to erase with a box the size of the selection. The pressed cell is the top left corner of the eraser. Right-click without dragging to copy once. Escape cancels the drag. One **Undo** restores the whole edit.
+
+Repeats share pattern numbers. Gaps leave existing patterns in place. If an appended column would be empty, RibBit puts a silent pattern outside the selected rows to keep the next repeat on time.
+
+With one cell selected, right-drag from empty space to erase along the path. If the path crosses a cell corner exactly, it can erase an extra cell ([#1691](https://github.com/JoeMattie/RibBit/issues/1691)). Press **Undo** once to restore the whole stroke.
 
 ### Draw a box around several patterns
 
@@ -116,6 +120,8 @@ When a pattern is cloned or repeated in a column, empty slots stay empty. A patt
 A click on a pattern or a column number outside the group ends the group. A click on an empty slot outside does not. A click inside keeps it. While a group is selected, a bar marks its columns above their numbers. With **Loop** on, the group repeats instead of one column.
 
 ### Delete patterns, slots, and groups
+
+Forward Delete clears the selection in the active grid with **Computer Keys** on or off. In the Pattern Grid it runs **Delete** or **Delete Box**. Deleting placements leaves the Note Grid selection and notes in linked patterns intact. Holding Delete does not clear the next pattern. One **Undo** restores the edit.
 
 **DELETE** takes out what you chose last.
 

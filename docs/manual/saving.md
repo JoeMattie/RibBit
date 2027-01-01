@@ -37,7 +37,7 @@ The open song says "Open now" in the gallery or list, also under another name th
 1. Click **Song**, then click **New**. Press Ctrl+N, or Cmd+N on a Mac, from the main page.
 2. If the current song has unsaved changes, answer **Save changes?** with **Save**, **Don't save**, or **Cancel**.
 
-A new song has one empty pattern, 00, in the top row of its first column. It is selected; the other rows are empty. It has one instrument with the starting sound, 120 beats per minute, no shuffle, track faders at 60%, and a flat **Voodoo FX 3000** (EQ) on **Master 1** that changes nothing until you move a band. **New** stops playback.
+A new song has one empty pattern, 00, in the top row of its first column. It is selected; the other rows are empty. It has [five starting instruments](sounds.md#choose-a-sound), 120 beats per minute, no shuffle, track faders at 60%, and a flat **Voodoo FX 3000** (EQ) on **Master 1** that changes nothing until you move a band. **New** stops playback.
 
 ## Save a song
 

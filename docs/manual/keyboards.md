@@ -22,6 +22,10 @@ A key on the screen takes over the track of the cursor until the song's next not
 
 ## Use the piano
 
+The Piano overview shows standard black key positions for **C Major** and **Off**. Other scales keep their layouts.
+
+Long instrument names have more room. The keyboard icon between **Keytar** and **Pads** keeps the accessible name **Computer Keys**.
+
 The piano is shown by default. Click a white or black key to play it. **Octave** buttons move the visible keys by an octave.
 
 1. Turn off **Keytar** and **Pads**.
@@ -49,7 +53,7 @@ Keep a separate copy before you save custom assignments. Test 76 and earlier can
 
 1. Turn off **Write** to try sounds without changing notes.
 2. Choose **Pads** to the right of **Computer Keys**. Pads 1 to 8 fill the bottom row. Pads 9 to 16 fill the top row.
-3. With **Instrument Track Lock Mode** off, right-click a pad. Choose an instrument from the song. Several pads can use the same instrument. Use **Undo** or **Redo** to change an assignment back.
+3. With **Instrument Track Lock Mode** off, right-click a pad. Choose an instrument from the song. Several pads can use the same instrument. See [Set in Instrument Edit](sounds.md#choose-a-sound) to change just the original pad. Use **Undo** or **Redo** to change an assignment back.
 4. Play a pad. Each pad plays middle C (MIDI pitch 60), regardless of scale or octave. The preset arrows now change the sound of the last pad you heard.
 5. Save the song. Its assignments return when you reopen it. Choose **Pads** again to return to Piano and restore the piano instrument for the preset controls.
 

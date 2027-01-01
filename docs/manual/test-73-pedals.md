@@ -6,7 +6,7 @@ tags: [mixer, effects, automation]
 
 # Mixer pedals added in test 73
 
-Each pedal has seven built-in presets. The first preset in each list gives the starting settings. The pictures show [the displays in test 75](pedal-displays.md) with other settings in an example song.
+Each pedal now has 15 presets in **Defaults**. The original seven appear first. The first preset in each list gives the starting settings. The pictures show [the displays in test 75](pedal-displays.md) with other settings in an example song.
 
 All six work in [FX 1 to FX 8](mixing.md#use-the-effects) on **Insert** or **Send**, on a [four-track strip](mixing.md#use-effects-on-four-tracks), or on [Master](mixing.md#use-master-effects). On a strip or **Master**, the row **Mix** and the pedal's **Mix** slider control the same blend. **4xAA** and **Fry Switch** have only the row box.
 
@@ -20,7 +20,7 @@ See [Choose a preset](mixing.md#choose-a-preset) and [Automate the new pedals](a
 
 **Wave** blends sine, triangle, saw, and square. **Direction** selects **Both**, **Up**, or **Down**. **Wobble** varies the pitch. **Speed** ranges from 0.05 to 20 Hz, or ¼ to 32 steps with **Sync**. **Mix** starts at 50%.
 
-The presets are **Classic Bell**, **In-Tune Harmonics**, **Shift Up**, **Deep Shift Down**, **Robot Voice**, **Wobble Sci-Fi**, and **Subtle Shimmer**.
+The first seven presets are **Classic Bell**, **In-Tune Harmonics**, **Shift Up**, **Deep Shift Down**, **Robot Voice**, **Wobble Sci-Fi**, and **Subtle Shimmer**.
 
 ## Couch Co-Op (Chorus)
 
@@ -30,7 +30,7 @@ The presets are **Classic Bell**, **In-Tune Harmonics**, **Shift Up**, **Deep Sh
 
 **Warm** softens the high notes in the added voices. **Clean bass** keeps frequencies below the cutoff centred and steady. For vibrato, use one voice and set **Mix** to 100%.
 
-The presets are **Classic**, **Warm 80s**, **Wide Ensemble**, **Clean Sub**, **Vibrato**, **Slow Drift**, and **Lush Pad**.
+The first seven presets are **Classic**, **Warm 80s**, **Wide Ensemble**, **Clean Sub**, **Vibrato**, **Slow Drift**, and **Lush Pad**.
 
 ## 4xAA (Tiny speaker)
 
@@ -38,7 +38,7 @@ The presets are **Classic**, **Warm 80s**, **Wide Ensemble**, **Clean Sub**, **V
 
 **Speaker** selects **Phone**, **Pocket radio**, **Toy**, **Old TV**, or **Megaphone**. **Size** changes the box resonance. **Dirt** adds distortion. A low **Battery** makes notes sag and sputter as they fade. **Noise** adds hiss and hum. **Volume** ranges from −24 to +12 dB.
 
-The presets are **Pocket Radio**, **Telephone Call**, **Plastic Toy**, **Late Night TV**, **Street Megaphone**, **Dying Batteries**, and **Broken Handheld**.
+The first seven presets are **Pocket Radio**, **Telephone Call**, **Plastic Toy**, **Late Night TV**, **Street Megaphone**, **Dying Batteries**, and **Broken Handheld**.
 
 ## Fry Switch (Stutter)
 
@@ -50,7 +50,7 @@ The presets are **Pocket Radio**, **Telephone Call**, **Plastic Toy**, **Late Ni
 
 **Manual Hold** turns **Every** off. A press on **Hold** repeats the slice until the next press or until playback stops. Live **Hold** leaves the song and **Undo** unchanged.
 
-The presets are **Classic Fill**, **Fast Glitch**, **Reverse Chop**, **Rising Stutter**, **Tape Drag**, **Random Spark**, and **Manual Hold**.
+The first seven presets are **Classic Fill**, **Fast Glitch**, **Reverse Chop**, **Rising Stutter**, **Tape Drag**, **Random Spark**, and **Manual Hold**.
 
 ## Astro-Matic (Flanger)
 
@@ -60,7 +60,7 @@ The presets are **Classic Fill**, **Fast Glitch**, **Reverse Chop**, **Rising St
 
 Negative **Feedback** gives a hollow tone. **Stereo** offsets the left and right sweeps. With **Through-Zero Tape**, the original and delayed sounds cancel as they cross.
 
-The presets are **Classic Jet**, **Through-Zero Tape**, **Hollow Metallic**, **Slow Sweep**, **Stereo Wide**, **Subtle Shimmer**, and **Deep Comb**.
+The first seven presets are **Classic Jet**, **Through-Zero Tape**, **Hollow Metallic**, **Slow Sweep**, **Stereo Wide**, **Subtle Shimmer**, and **Deep Comb**.
 
 ## The Bubbler (Vinyl)
 
@@ -70,4 +70,4 @@ The presets are **Classic Jet**, **Through-Zero Tape**, **Hollow Metallic**, **S
 
 The pedal's **Stop** slows the record to a halt. A second press spins it back up. The song continues to play.
 
-The presets are **1970s Crate**, **1920s Shellac**, **1950s Lounge**, **Dusty Lo-Fi**, **Warped Thrift**, **Subtle Warmth**, and **Clean 1990**.
+The first seven presets are **1970s Crate**, **1920s Shellac**, **1950s Lounge**, **Dusty Lo-Fi**, **Warped Thrift**, **Subtle Warmth**, and **Clean 1990**.
