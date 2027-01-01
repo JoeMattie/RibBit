@@ -10,7 +10,7 @@ A song can use up to 99 instruments. Each instrument has a sound and a number fr
 
 ## Choose a sound
 
-1. Press the speaker between **Piano** and the frog to open **Instrument Edit**.
+1. Press the green musical note with two red waves between **Piano** and the frog to open **Instrument Edit**. It keeps its accessible name and selection border.
 2. Click the sound name to show the sound list.
 3. Hold a sound or an instrument under **In use** to preview it. Release over the entry to choose it. Release outside the entry to keep your previous choice. A fixed **Length** can end the sound before you release.
 4. Press **Set** beside the picker to confirm and return to your keys or pads.
@@ -23,13 +23,13 @@ To browse without opening **Instrument Edit**, press **Previous sound** or **Nex
 
 In **Instrument Edit**, press and hold either sound arrow to preview the sound immediately. Release on the arrow to select it. To cancel, drag off the arrow and release.
 
-![Instrument Edit with Copy and Set after instrument 7 and Lead between the sound arrows.](../images/instrument-edit.png)
+![Instrument Edit with Copy and Set after instrument 1, Iron Heel between the sound arrows, and the green note with two red waves icon selected.](../images/instrument-edit.png)
 
-**Instruments** includes 120 factory sounds, 20 each in **Kick**, **Snare**, **Hat**, **Bass**, **Lead**, and **Pad**.
+**Instruments** includes 304 factory sounds across seven folders: **Kick** (32), **Snare** (32), **Hat** (32), **Crash** (48 accent drums), **Bass** (64), **Lead** (64), and **Pad** (32).
 
-Both starting songs and **New** use the first sound from Kick, Snare, Hat, Bass, and Lead. Slots 1 to 5 hold **Iron Heel**, **Copper Crack**, **Crisp Closed**, **Velvet Bass**, and **Copper Saw**, in order. Existing songs keep their assignments.
+Both starting songs (`_template.rib`) and the built-in fallback use the first sound from Kick, Snare, Hat, Bass, and Lead. Slots 1 to 5 hold **Iron Heel**, **Copper Crack**, **Crisp Closed**, **Velvet Bass**, and **Copper Saw**, in order. Existing songs keep their assignments.
 
-![The Kick folder beside the other factory families in Instruments.](../images/factory-sounds.png)
+![The Crash folder with 48 presets beside the other six factory families in Instruments.](../images/factory-sounds.png)
 
 Tab and Shift+Tab scroll the focused folder into view without changing the selection. Return opens it. Factory folders are read-only. RibBit hides **Rename** and **Delete** for built-in entries.
 
@@ -230,6 +230,6 @@ A sound made with a newer version that this version can read says so when loaded
 
 ## Manage instruments
 
-Use the arrows in the instrument row to move between instrument slots. **Copy** beside the instrument row creates a new instrument by copying the current one, so you can change the copy without losing the original. The new number starts with its own default colour; see [Choose the colour of an instrument](#choose-the-colour-of-an-instrument). Select notes, choose an instrument, then press **Set Instrument** between **Options** and **Automation**. One **Undo** restores all previous assignments. In both instrument pickers, **Copy** follows the right arrow. With **Instrument Track Lock Mode** on, each track plays its own instrument, the instrument row shows the instrument of the cursor's track, and **Set Instrument** and **Copy** are off; see [Options](controls.md#options) and [Tracks, sounds, and mixing](tracks-and-sounds.md#instrument-track-lock-mode). See [Write and edit notes](write-notes.md#change-a-notes-instrument).
+Use the arrows in the instrument row to move between instrument slots. **Copy** beside the instrument row creates a new instrument by copying the current one, so you can change the copy without losing the original. The new number starts with its own default colour; see [Choose the colour of an instrument](#choose-the-colour-of-an-instrument). Select notes, choose an instrument, then press **Set Notes** in the rightmost column of the playing panel (above **Pads**, **Computer Keys**, and **Keytar**). **Instrument Edit** keeps its separate **Set** button. One **Undo** restores all previous assignments. In both instrument pickers, **Copy** follows the right arrow. With **Instrument Track Lock Mode** on, each track plays its own instrument, the instrument row shows the instrument of the cursor's track, and **Set Notes** and **Copy** are off; see [Options](controls.md#options) and [Tracks, sounds, and mixing](tracks-and-sounds.md#instrument-track-lock-mode). See [Write and edit notes](write-notes.md#change-a-notes-instrument).
 
 [Back to the RibBit manual](../manual.md)

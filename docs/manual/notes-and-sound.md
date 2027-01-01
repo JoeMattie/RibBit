@@ -19,7 +19,7 @@ A note stores five values. An arp note also stores a chord of its own.
 
 An arp note is still one note in one slot. It plays the note itself first and then its other pitches over and over for as long as it sounds, using the **Speed** of its instrument. With **Arp** on, keys held together write one arp note, and the lowest key is the note itself; see [Use the arpeggiator and arp notes](sounds.md#use-the-arpeggiator-and-arp-notes).
 
-A slot holds only one item. A note, a stop, or a pattern break replaces what was in the slot. Empty slots, stops, and breaks are not notes, so **Set Instrument** and transpose leave them alone.
+A slot holds only one item. A note, a stop, or a pattern break replaces what was in the slot. Empty slots, stops, and breaks are not notes, so **Set Notes** and transpose leave them alone.
 
 ## How a note is shown
 
@@ -27,7 +27,7 @@ The fill of a note shows its pitch. Low notes are darker than high notes. Neighb
 
 When **Arp** is on for an instrument, the key of its notes is polished metal in the colour of the instrument. This replaces the plain shading of the key, also the shines at the lower corners of the face and the shading of the lip. When **Arp** is on, the lights in the metal show the pitches that play, from left to right. The higher a pitch is, the closer together they are. A note with a chord of its own has a tiny line with the intervals under its name: a dash is a pitch, and a dot is a semitone between two pitches, so major is dot dot dot dash dot dot dash. The name is 10.6 there instead of 11.5.
 
-Empty cells are filled with the two shades of the theme and have no outline, as in the **Pattern Grid**. The selected slot uses the skin’s active colour when the Note Grid has focus and its outline colour otherwise. The cursor slot and the selection also have a frame, and a selection box is red while you draw it and uses the active colour when you release it. When **Backspace**, **Delete**, or **Clear** erases something, the frame turns red for a moment and then fades back to the selection colour; see [Erase](copy-notes.md#erase).
+Empty cells are filled with the two shades of the theme and have no outline, as in the **Pattern Grid**. The selected slot uses the skin’s active colour when the Note Grid has focus and its outline colour otherwise. The cursor slot and the selection also have a frame: a selection outline stays white while you drag or extend a **Select** box and turns green (the active colour) when you release or confirm it. A red outline follows the eraser across gaps and previews copy landings. When **Backspace** or **Delete** erases something, the frame turns red for a moment and then fades back to the selection colour; see [Erase](copy-notes.md#erase).
 
 On a silent track, the whole row fades to half its strength, including its empty cells, notes, tails and stops. The selection, cursor and playhead keep their full strength. While the song plays, these marks follow **MUTE** and **SOLO** as automation changes them, and after **Stop** they show the song again. See [Mute and solo tracks](mixing.md#mute-and-solo-tracks).
 

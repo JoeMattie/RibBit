@@ -10,7 +10,7 @@ In this tutorial, you write a short phrase, clone its pattern, change the clone,
 
 RibBit starts with **X** active and a second song in **Y**. If another song is open, choose **Song** and **New**. If RibBit asks whether to save changes, choose **Save** to keep them, **Don't save** to discard them, or **Cancel** to stay in the current song.
 
-![Pond at midnight with the red arrow pointing down to the Note Grid. Track 13 is selected in column 5.](../images/main-window.png)
+![Pond at midnight with the red arrow pointing down to the Note Grid, shared Write right of Options, and the four-column playing panel at lower left.](../images/main-window.png)
 
 ## 1. Find the Pattern Grid and the Note Grid
 
@@ -31,7 +31,7 @@ Find **Play** at the top right. The red arrow between the grids points down to t
 3. Click a white key near the middle of the piano. A note appears on step 1.
 4. Click three more keys. Track 1 now has four notes.
 
-If a key writes nothing, check that **Write** is solid red below **Auto Step**. Check that the cursor is inside the **Note Grid** and that a sound is chosen. Instrument 1 starts with **Iron Heel**, a kick drum.
+If a key writes nothing, check that shared **Write** right of **Options** is solid red. Opening a saved song turns **Write** off so you can play along safely. Check that the cursor is inside the **Note Grid** and that a sound is chosen. Instrument 1 starts with **Iron Heel**, a kick drum.
 
 **Checkpoint.** Track 1 shows four notes on steps 1 to 4 with coloured fills, borders, and tails. Press **Play** at the top right. You hear the four notes loop. Press **Stop**, which replaces **Play** while the song runs.
 

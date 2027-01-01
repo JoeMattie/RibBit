@@ -20,7 +20,7 @@ Edits in one song never change the sound of the other. **Metro** and **½ Speed*
 
 ## Open and save in the two songs
 
-Each song has its own file and its own unsaved changes. Open a song in **Y** from the **SONG** window, or drop a song file on the window while **Y** is in view. A file cannot be open in both **X** and **Y** at the same time, by any way: the **SONG** window, a double-click, a drop, recovery after a crash, another path, or another spelling of its name. RibBit says where the song is open and offers **Show A** or **Show B** beside **OK**.
+Each song has its own file and its own unsaved changes. Open a song in **Y** from the **SONG** window, or drop a song file on the window while **Y** is in view. Opening a file in either slot turns shared **Write** off so recording stops safely, while playback and **Follow** continue. Switching slots keeps **Write** as before. A file cannot be open in both **X** and **Y** at the same time, by any way: the **SONG** window, a double-click, a drop, recovery after a crash, another path, or another spelling of its name. RibBit says where the song is open and offers **Show A** or **Show B** beside **OK**.
 
 The file that is open in the other song is safe. **Save as**, **Save new**, **Overwrite**, **Save New Version**, **Rename**, **Export project file**, moving, and deleting cannot write over, move, or delete it. RibBit says where it is open. In **Version mode**, two versions of a song are different files, so both can be open. When several songs are renamed, moved, or deleted together, the one open in the other song is left out and the message names it.
 

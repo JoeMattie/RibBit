@@ -45,13 +45,13 @@ Drag sideways for a horizontal slider. Tap the value to keep the slider open and
 
 ## Keep time with Metro
 
-**Metro** is on the editing bar beside **½ Speed**. Click it to hear a click on every fourth step while the song plays: steps 1, 5, 9, and so on, counted from step 1 of each column. Step 1 of each column clicks a little higher. Click **Metro** again to turn it off. It is off each time you start RibBit and is not part of the song.
+**Metro** sits below **Auto Step** in the Piano button grid (and beside **Break** in Automation). Click it to hear a click on every fourth step while the song plays: steps 1, 5, 9, and so on, counted from step 1 of each column. Step 1 of each column clicks a little higher. Click **Metro** again to turn it off. It is off each time you start RibBit and is not part of the song.
 
 The click follows **Tempo** and **Shuffle %**. **Playback Volume** changes how loud it is; **MUTE**, **SOLO**, and the track faders do not. It sounds only while the song plays, and it never gets into a WAV, MP3 or MIDI file. How loud and how high the click is are first guesses. Tell us if it is too loud, too soft, or too high, or if a loud song gets quieter for a moment on each click.
 
 ## Play at half speed
 
-**½ Speed** is on the editing bar between **Metro** and **Reverse**. Click it to play the song at half the tempo, to record a hard part slowly. Click it again at any moment for full speed, also while the song plays.
+**½ Speed** is on the editing bar between **Shuffle** and **Reverse**. Click it to play the song at half the tempo, to record a hard part slowly. Click it again at any moment for full speed, also while the song plays.
 
 The pitch stays the same, and what you record lands on the steps that you hear. **Metro** and **Shuffle %** slow down with the song. The song's **Tempo** does not change, and exported files are always at full speed. Half speed stays on when you open another song. It is off each time you start RibBit.
 

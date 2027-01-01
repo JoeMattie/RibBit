@@ -19,12 +19,12 @@ Left-drag from an unselected empty slot to draw a box without Shift. To start on
 ## Enter notes
 
 1. Select the destination slot. If the Pattern Grid has focus and the note cursor is already in place, press **Switch grid focus** instead.
-2. Check that **Write** below **Auto Step** is solid red. It is on at first.
+2. Check that shared **Write** right of **Options** is solid red. A new song starts with **Write** on; opening, reopening at launch, or recovering a song turns **Write** off so you can play along safely.
 3. Click a key on the piano, or press a key on the computer or a MIDI keyboard. On the **Keytar** rows, click a key in either row.
 
 The note goes at the cursor with the current instrument, the current **Velocity**, and glide off. It replaces whatever was in the slot. With **Computer Keys** on, the computer keys play the on-screen keyboard. See [Play notes with the keyboard](keyboards.md) for the key layout and chords.
 
-With **Auto Step** on above **Write**, the cursor moves one step right after a note or a stop. It wraps from step 32 to step 1 on the same track. With **Auto step** off, the cursor stays where it is.
+With **Auto Step** on above **Metro**, the cursor moves one step right after a note or a stop. It wraps from step 32 to step 1 on the same track. With **Auto Step** off, the cursor stays where it is.
 
 Clicking a note selects it and moves the **Velocity** slider to that note's loudness. It also makes the note's instrument current, unless several notes are selected, **Tap instr.** is off behind **Options**, or the sound list or name field is open in the Synth panel. Clicking an arp note also shows its own chord in **ARPEGGIATOR**; a change there goes into the note, not into the sound. A plain click on a stop selects the instrument of the note that it ends. A selection, drag, copy, right click, wheel action, arrow key, **Step** button, or playback does not change the current instrument.
 
@@ -58,17 +58,17 @@ Select a note and drag **Velocity** up or down between the grids. Release to kee
 
 ## Change a note's instrument
 
-**Set Instrument** sits on the context bar between **Options** and **Automation**. In both pickers, **Copy** follows the right arrow.
+**Set Notes** sits in the rightmost column of the playing panel above **Pads**, **Computer Keys**, and **Keytar**. **Instrument Edit** keeps its separate **Set** button. In both pickers, **Copy** follows the right arrow.
 
 1. Select the notes that should change.
 2. Choose the instrument with the arrows beside the instrument number, the instrument list, or the sound list in the Synth panel.
-3. Click **Set Instrument**.
+3. Click **Set Notes**.
 
-All selected notes take the current instrument in one undo step. Pitch, velocity, and glide stay the same. Empty slots, stops, and pattern breaks do not change. Notes whose instrument the song does not have get the current instrument too. If no instrument has the current number, nothing changes and RibBit says "Choose a sound first." The button is grey when no note is selected. If every selected note already has that instrument, there is no undo step. It makes no sound. While the song plays, each changed note uses the new instrument from its next start. A glide note that takes over a held note keeps the held sound's instrument. With **Instrument Track Lock Mode** on, the instrument row shows the instrument of the cursor's track, and **Set Instrument** and **Copy** are off; see [Options](controls.md#options).
+All selected notes take the current instrument in one undo step. Pitch, velocity, and glide stay the same. Empty slots, stops, and pattern breaks do not change. Notes whose instrument the song does not have get the current instrument too. If no instrument has the current number, nothing changes and RibBit says "Choose a sound first." The button is grey when no note is selected. If every selected note already has that instrument, there is no undo step. It makes no sound. While the song plays, each changed note uses the new instrument from its next start. A glide note that takes over a held note keeps the held sound's instrument. With **Instrument Track Lock Mode** on, the instrument row shows the instrument of the cursor's track, and **Set Notes** and **Copy** are off; see [Options](controls.md#options).
 
-## Cut, copy, paste, and clear
+## Cut, copy, paste, and delete
 
-Use the editing bar between the grids. **Copy** appears for a selection with content. **Paste** appears when a copy is available.
+Use the editing bar between the grids. Unavailable commands disappear so the remaining editing buttons expand evenly. **Copy** appears for a selection with content, and **Paste** appears when a copy is available.
 
 1. Select the slots to edit.
 2. Click **Cut** or **Copy**. Cut also empties the selected slots.
@@ -88,13 +88,19 @@ Use a spare column. Paste can replace existing notes.
 5. Turn **Wrap** on and press **Paste**. The last eight steps now fill steps 1 to 8.
 6. Press **Undo** to restore the column.
 
-**Clear** empties every selected slot, and forward Delete does the same with the Note Grid active. **Backspace** erases to the left instead: it empties the step before the selection and selects that step. When Backspace, Delete, or **Clear** has erased something, the frame of the selection flashes red for a moment. See [Erase](copy-notes.md#erase).
+The red **Delete** button empties every selected slot, and forward Delete does the same with the Note Grid active. **Backspace** erases to the left instead: it empties the step before the selection and selects that step. When Backspace or **Delete** has erased something, the frame of the selection flashes red for a moment. See [Erase](copy-notes.md#erase).
 
 ## Transpose and rotate
 
 Use the pitch buttons beside the piano for 1, 3, 5, or 12 semitones. Drum notes stay where they are. If any selected note would go above C-7 or below C-0, nothing changes and RibBit says why. One press is one undo step. The buttons are grey while no note is selected.
 
-Select two or more steps. Turn on **Rotate** beside **Select**. Use left or right on the direction pad to wrap the contents within the selection. Press **Rotate** again to move the cursor.
+Select two or more steps to make **Rotate** appear beside **Select**. Turn **Rotate** on to wrap contents within each selected track in three ways:
+
+- **Direction pad or arrows:** press left or right on the direction pad (or **4** and **5**).
+- **Mouse wheel:** point inside the selection and scroll up to rotate right or down to rotate left. **Undo** reverses the last wheel edit. Outside the selection or with **Rotate** off, the wheel scrolls normally. Switching selections quickly during smooth scrolling can carry over a partial wheel movement ([#1811](https://github.com/JoeMattie/RibBit/issues/1811)).
+- **Horizontal right-drag:** right-drag left or right inside the selection. Each cell width rotates one step left or right. Release to apply or press Escape to cancel. One **Undo** reverses the whole drag. Starting near the edge of an empty Automation cell can redraw the selection instead ([#1812](https://github.com/JoeMattie/RibBit/issues/1812)).
+
+Press **Rotate** again to return to moving the cursor.
 
 ## Add stops and pattern breaks
 
@@ -106,7 +112,7 @@ To end every note of a chord, select the tracks of the chord at the step where i
 
 ### Pattern break
 
-**Break** is beside the piano. It puts a pattern break, shown as **END**, at the cursor on all 16 tracks. A pattern break ends the column before the step where it stands. The earliest pattern break in any row ends the whole column. The break replaces a note or stop in its slots. Slots after the break stay in the pattern and show dimmed. One undo brings back what the break replaced. A column with a pattern break on step 1 is skipped during playback.
+**Break** sits beside the piano (and at the left of the shelf in Automation). Press **Break** in Piano or Automation to place **END** at the selected step. It replaces any Piano note or stop there while keeping automation. The earliest **END** in any row of a column stops playback for all tracks just before that step. Slots after **END** stay in the pattern and show dimmed. **Undo** restores the previous contents. A column with **END** on step 1 is skipped during playback.
 
 ## Undo and Redo
 

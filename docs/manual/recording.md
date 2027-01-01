@@ -11,13 +11,13 @@ Use **Follow** to write the notes and chords you play on the steps where you hea
 ## Record a take
 
 1. Choose the row where the notes should go by clicking a slot on it in the **Note Grid**. The cursor follows the music along that row while you record. For a chord, the first key goes on that row and the others on the rows below it. With **Arp** on, the keys of a chord go into one arp note on that row.
-2. Turn on **Follow** beside **Loop** at the top right. Playback stays stopped until you press **Play**.
-3. Check that **Write** is solid red below **Auto Step**. It is on at first.
+2. Turn on **Follow** beside **Loop** at the top right. **Follow** moves the cursor with playback in either grid even with **Write** off, catches up mid-loop, and stays on when you switch grids. Playback stays stopped until you press **Play**.
+3. Check that shared **Write** right of **Options** is solid red. A new song starts with **Write** on; opening, reopening at launch, or recovering a song turns **Write** off so you can play along safely.
 4. Press **Play**, or the space bar. Play the keys: the piano on the screen, the **Keytar** rows, the computer keys with **Computer Keys** on, or a MIDI keyboard.
 5. Play a note or hold several keys together, and let them go where the stops should be. Each note goes on the step where you hear it, and each gets its own stop where you let it go. With **Arp** on, keys held together are one arp note and its stop, with the whole chord in it. The lowest key is the note itself and comes first.
 6. Press **Stop** to end both the song and the take. The last note is kept, with its stop, even when you press **Stop** right after it. Turning **Follow** or **Write** off ends the take first, and the song plays on.
 
-The song loops or plays through its columns as usual while you record. After a recording, the grid can show the next column; the new notes are in the one before. **Metro** can click time for you, and it is never written into the song or an export. To record a hard part slowly, click **½ Speed**. The song plays at half the tempo until you click it again. **Play ½** says that half speed is on. Exported files are always at full speed. You can also record with **Reverse** on; see [Record backwards with Reverse](#record-backwards-with-reverse).
+The song loops or plays through its columns as usual while you record. After a recording, the grid can show the next column; the new notes are in the one before. **Metro** below **Auto Step** can click time for you, and it is never written into the song or an export. To record a hard part slowly, click **½ Speed**. The song plays at half the tempo until you click it again. **Play ½** says that half speed is on. Exported files are always at full speed. You can also record with **Reverse** on; see [Record backwards with Reverse](#record-backwards-with-reverse).
 
 ## Record backwards with Reverse
 
@@ -36,8 +36,8 @@ Turn on **Arp** and play a chord. Release every key before you play one key to t
 - **Replaying a step replaces your note from the same take.** If the pattern comes round again and you play on one of your new notes, the new note takes its place. Old notes that were already in the song stay, unless **Rec. wipes** is on. A new note that lands exactly on an old one replaces it. With **Arp** on, a chord that you record is heard to its end, also if you switch **Follow** or **Write** off right after it; what is recorded is right.
 - **Notes on the rows below are replaced where you play a chord.** The chord takes those slots, and **Undo** brings back what it replaced.
 - **Velocity** sets the loudness of the next key. It does not change the notes that the cursor passes. A tap on a note still shows its loudness.
-- **Paste**, **Break**, and **Stop note** work at the cursor. Tools for selected notes and the cursor, such as **Cut**, **Copy**, **Clear**, **Clone**, **Repeat**, **Select**, **Step**, the pitch buttons, **Glide**, **All**, **Set Instrument**, and Delete, wait until the recording ends. Their buttons are grey while the cursor follows the music, and their keys do nothing. Backspace and Shift with an arrow also wait.
-- If you choose **New** or open another song while you record, the recording ends, and the last note is in the song that you save. **Follow** turns off, and it is off in the next song too. That is so even if you have not played a key, if you press **Cancel**, or if the other file does not open.
+- **Paste**, **Break**, and **Stop note** work at the cursor. Tools for selected notes and the cursor, such as **Cut**, **Copy**, **Delete**, **Clone**, **Repeat**, **Select**, **Step**, the pitch buttons, **Glide**, **All**, **Set Notes**, and forward Delete, wait until the recording ends. Unavailable context bar buttons hide while the cursor follows the music, and their keys do nothing. Backspace and Shift with an arrow also wait.
+- If you open another song (including in the other slot, **X** or **Y**), **Write** turns off because both slots share **Write**, while playback and **Follow** continue. Choosing **New** ends a recording and keeps the last note in the song you save.
 - For control movements on the automation side, see [Record a control change](automation.md#record-a-control-change).
 - After a short dropout of the sound, recorded notes can land one step beside where you heard them for about a second.
 

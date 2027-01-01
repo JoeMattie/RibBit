@@ -14,12 +14,12 @@ The upper miniature and up arrow turn green for the Pattern Grid. The lower mini
 
 | Area | Controls |
 | --- | --- |
-| Top left | Hover over the logo for shortcuts and the Help hint. **Song** opens and closes the song panel. **X** and **Y** each show a dot for unsaved changes. |
+| Top left | Song title above **Song**, **X**, and **Y** (with unsaved dots), and the RibBit logo below. Hover over the logo for shortcuts and the Help hint. Temporary notices cover only the logo so the buttons stay usable. |
 | Top centre | The Pattern Grid has four rows, A to D. |
 | Top right | **Group**, **Play**, **Loop**, **Follow**, **Playback Volume**, **Undo**, **Redo**, and the direction pad. |
 | Middle | The Note Grid has 32 steps and 16 tracks. A track number chooses where to write. |
-| Right end of the editing bar | Tab and screen readers reach **Automation**, **RACK**, then **Mixer**. **Mixer** toggles the faders. |
-| Bottom | **Write** sits below **Auto Step**. **Keytar** and **Pads** flank **Computer Keys**. Turn both off for Piano. |
+| Right end of the editing bar | Shared **Write** sits right of **Options** with its own red outline beside the green **Automation**, **RACK**, and **Mixer** cluster. Tab and screen readers reach **Automation**, **RACK**, then **Mixer**. **Mixer** toggles the faders. |
+| Bottom | Four equal playing columns on the left: transpose buttons in columns 1 and 2, **Stop note**, **Break**, **Auto Step**, and **Metro** in column 3, and **Set Notes**, **Pads**, **Computer Keys**, and **Keytar** in column 4. Turn **Pads** and **Keytar** off for Piano. |
 
 Three solid black lines fill the gaps after tracks 4, 8, and 12 in the **Note Grid**, between the four rows of patterns, from the track numbers to the last step. A click on one counts for the track above it.
 
@@ -27,18 +27,21 @@ The smallest window is 960 by 600. It can be smaller on a screen without room fo
 
 ## Editing bar
 
-The context bar sits between the grids. **Set Instrument** between **Options** and **Automation** assigns the chosen instrument to selected notes. **Automation**, **RACK**, and **Mixer** switch independently inside a green outline at its right end. Two stacked green and red units mark **RACK**.
+The context bar sits between the grids. Both grid toolbars show a red **Delete** button in place of **Clear**. When unavailable commands disappear, the remaining editing buttons expand evenly to fill the space with wider click targets while keeping their order. Navigation stays fixed. Selecting content or using **Undo** brings available commands back.
 
-**Piano**, **Instrument Edit**, and **FX Shelf** sit beside the instrument strip below the notes. The lower row has the same outline. The **FX Shelf** frog gains a red border and a red tongue when selected. The speaker between **Piano** and the frog opens **Instrument Edit**. It keeps its screen reader name and has no mute function. **Options** opens directly below its button over part of the Note Grid. The playback controls stay at the top right.
+Shared **Write** sits right of **Options** with its own red outline beside the green **Automation**, **RACK**, and **Mixer** cluster, so it stays reachable while editing Automation with the FX Shelf open. **Automation**, **RACK**, and **Mixer** switch independently inside that green outline. Two stacked green and red units mark **RACK**.
 
-- In the Note Grid, **Select** beside **All** marks two corners. The direction pad moves the cursor. With **Rotate** on, left and right cycle the selected steps.
-- **Copy** and **Paste** depend on the selection and clipboard. **Wrap** beside **Paste** continues past step 32 at step 1.
+**Piano**, **Instrument Edit**, and **FX Shelf** sit beside the instrument strip below the notes. The lower row has the same green outline. The **FX Shelf** frog gains a red border and a red tongue when selected. A green musical note with two red waves between **Piano** and the frog opens **Instrument Edit** and keeps its screen reader name and selection border. **Options** opens directly below its button over part of the Note Grid. The playback controls stay at the top right.
+
+- In both grids, **Select** beside **All** marks two corners with a white box that turns green on the second press. The direction pad moves the cursor or extends the box.
+- **Rotate** appears for editable selections spanning multiple steps. With **Rotate** on, use left or right on the direction pad, the mouse wheel, or a horizontal right-drag inside the selection to cycle steps.
+- **Copy** and **Paste** appear when available. **Wrap** beside **Paste** continues past step 32 at step 1.
 - In the Pattern Grid, **Clone** creates an independent pattern. **Repeat** shares the pattern number.
 - Tap **Tempo**, **Shuffle**, or a selected note’s **Velocity** or [**Offset**](write-notes.md#delay-a-note) to leave a slider open. Its buttons change the value one step at a time.
 - Drag up to increase the value or down to decrease it. A temporary vertical slider appears. Release to keep the change or press Escape to restore the previous value. A sideways drag shows a temporary horizontal slider. On touchscreens, [close Tempo before you adjust Shuffle](playback.md#change-tempo-and-shuffle).
-- **Automation** turns the pattern over. **Arm this note** replaces **Velocity**. See [Record a control change](automation.md#record-a-control-change).
+- **Automation** turns the pattern over. Select an empty Automation cell and click **New** between the grids to add an event, and use shared **Write** right of **Options** to record control changes. See [Record a control change](automation.md#record-a-control-change).
 
-![After Copy, Paste and Wrap appear immediately before All and Select. Rotate is grey with only one step selected.](../images/paste-wrap.png)
+![After Copy and moving to empty step 2, Paste and Wrap appear while unavailable commands hide and the remaining buttons expand evenly across the bar.](../images/paste-wrap.png)
 
 ## Options
 
@@ -61,7 +64,7 @@ The **Playhead** button cycles through **Playhead: line**, **Playhead: box**, an
 
 ![Options open over the upper right of the Note Grid with Settings, About, and Help along the bottom.](../images/options.png)
 
-The last row holds **Instrument Track Lock Mode**, **Settings**, **About**, and **Help**. **Instrument Track Lock Mode** is a switch that belongs to the song. When it is on, each track plays its own instrument: track 1 plays instrument 1, track 2 plays instrument 2, and so on up to track 16. A note or pattern moved to another track plays that track's instrument. Switching it on asks first and says how many notes will change their instruments; **Switch on** continues and **Cancel** leaves the song alone. A song without notes is not asked. **Undo** brings back the instruments the notes had. Switching it off changes nothing you hear. While it is on, the instrument row shows the instrument of the cursor's track, the arrows and the instrument list go to the track of the instrument on the same step, and **Set Instrument** and **Copy** are off. The mode is saved with the song; see [Old songs](song-window.md#old-songs) and [Tracks, sounds, and mixing](tracks-and-sounds.md#instrument-track-lock-mode).
+The last row holds **Instrument Track Lock Mode**, **Settings**, **About**, and **Help**. **Instrument Track Lock Mode** is a switch that belongs to the song. When it is on, each track plays its own instrument: track 1 plays instrument 1, track 2 plays instrument 2, and so on up to track 16. A note or pattern moved to another track plays that track's instrument. Switching it on asks first and says how many notes will change their instruments; **Switch on** continues and **Cancel** leaves the song alone. A song without notes is not asked. **Undo** brings back the instruments the notes had. Switching it off changes nothing you hear. While it is on, the instrument row shows the instrument of the cursor's track, the arrows and the instrument list go to the track of the instrument on the same step, and **Set Notes** and **Copy** are off. The mode is saved with the song; see [Old songs](song-window.md#old-songs) and [Tracks, sounds, and mixing](tracks-and-sounds.md#instrument-track-lock-mode).
 
 **Help** opens the manual in your browser. Without a network, it says that a connection to the internet is needed and shows the address. If a browser cannot be opened, it says so and shows the address. You can select the address and copy it. The manual at that address is on `main` and is always the newest one, so it can differ a little from your build. **Settings** and **About** open their panels described below.
 
@@ -81,7 +84,7 @@ See [Mixer pedal displays](pedal-displays.md) for the eight animations and [Mixe
 
 The Synth panel opens over the lower part of the page, under the 16 tracks. The title row shows the instrument number and name, instrument arrows, **Copy**, **Set**, sound arrows, **Save**, **Save as**, **Drum**, **Arp**, and **Hold to hear**. Press **Set** to confirm the choice. **Piano** or Escape returns to your previous playing mode. The number has the colour of the instrument and a tiny pencil while the panel is open. Right-click it, or choose **Change colour...** in its list, to change the colour; an empty slot has no pencil; see [Choose the colour of an instrument](sounds.md#choose-the-colour-of-an-instrument). In **Instrument Edit**, press and hold either sound arrow to preview the sound immediately. Release on the arrow to select it. To cancel, drag off the arrow and release. The sound list opens from the sound name. The panel keeps the notes visible above it.
 
-Each instrument holds a sound. The six [factory folders](sounds.md#choose-a-sound) hold 120 sounds. **Defaults** still contains **New Sound**, **Square Lead**, **Thin Lead**, **Slide Lead**, **Round Bass**, **Buzz Bass**, **Wobble Bass**, **Pluck**, **Toy Bell**, **Small Organ**, **Slow Choir**, **Major Pad**, **Minor Pad**, **Arcade Major**, **Arcade Minor**, **Laser**, **Kick**, **Snare**, **Hat**, **Clap**, and **Cymbal**. The sound list shows folders on the left, the sounds beside them, and the buttons on the right with **Edit** at the top. See [Sound folders](sounds.md#sound-folders).
+Each instrument holds a sound. The seven [factory folders](sounds.md#choose-a-sound) hold 304 sounds across **Kick** (32), **Snare** (32), **Hat** (32), **Crash** (48), **Bass** (64), **Lead** (64), and **Pad** (32). **Defaults** still contains **New Sound**, **Square Lead**, **Thin Lead**, **Slide Lead**, **Round Bass**, **Buzz Bass**, **Wobble Bass**, **Pluck**, **Toy Bell**, **Small Organ**, **Slow Choir**, **Major Pad**, **Minor Pad**, **Arcade Major**, **Arcade Minor**, **Laser**, **Kick**, **Snare**, **Hat**, **Clap**, and **Cymbal**. The sound list shows folders on the left, the sounds beside them, and the buttons on the right with **Edit** at the top. See [Sound folders](sounds.md#sound-folders).
 
 At the far left, **ALL FOUR** holds the **Volume** and **Glide** of the whole sound. Next to it, **ARPEGGIATOR** has **Pitch 1** to **Pitch 4** and **Speed**. Hold a chord with **Arp** on, and the four pitch boxes show its pitches, in semitones from its lowest key; that lowest key, the root, stands only in the heading such as **ARPEGGIATOR: A-4**. **Speed** can still be turned. The note itself always plays first and has no box. Next to that, **OSCILLATOR** has four numbered buttons with a small picture of each wave or **Off**, a switch such as **2 is on** or **2 is off**, **Solo**, and **Copy from...**. Then **OUTPUT** holds the open oscillator's **Volume** and **Pan**. Everything to its right belongs to the oscillator that is open: **Wave**, the display, **Envelope**, **Sound**, **Filter**, **Sweep**, and **LFO**. Each oscillator owns its wave, sub, filter, sweep, envelope, LFO, **Pan** and **Volume**. **Glide**, the **Volume** under **ALL FOUR**, the **Drum** mark and the arpeggiator belong to the whole sound. **Solo** lets you hear only the open oscillator, for listening only, for as long as this sound is open and its controls are in view. Choosing another sound ends it too. See [Use up to four oscillators](sounds.md#use-up-to-four-oscillators) and [Use the arpeggiator and arp notes](sounds.md#use-the-arpeggiator-and-arp-notes).
 
@@ -176,7 +179,7 @@ Piano and Keytar share **Root** and **Scale or chord**. [Piano](keyboards.md#use
 
 **About** is behind **Options**. It shows the RibBit logo, the version, the commit, and the licences. The title bar of the window shows the version too.
 
-When there is no sound, or the computer is close to its limit or cannot keep up, the top left shows a status in place of the song name.
+When there is no sound, or the computer is close to its limit or cannot keep up, a status notice appears over the RibBit logo at the top left, keeping the song title and **Song**, **X**, and **Y** buttons usable.
 
 | Status | Meaning |
 | --- | --- |
@@ -188,9 +191,9 @@ The **Sound** section of Settings shows the full status and warning too. See [Se
 
 ## Colours and look
 
-The active grid uses the skin’s active colour for its selection. The other grid uses the outline colour. In the default skin, many switches and sliders use RibBit green. The triangle and outline of **Play** are RibBit green. The X and outline of **Clear** are red. While the song plays, **Play** is lit and shows the square of **Stop** with a grey outline like every lit button. A button that cannot be pressed has a grey sign and grey outline.
+The active grid uses the skin’s active colour for its selection. The other grid uses the outline colour. In the default skin, many switches and sliders use RibBit green. The triangle and outline of **Play** are RibBit green. The X and outline of **Delete** are red in both grids, and shared **Write** has its own red outline. While the song plays, **Play** is lit and shows the square of **Stop** with a grey outline like every lit button. A button that cannot be pressed has a grey sign and grey outline, or hides on the context bar so remaining commands expand evenly.
 
-Exceptions are lit **MUTE** and **SOLO** (both indigo), the grey bar over columns chosen with **GROUP**, and the number of the chosen instrument, which uses that instrument's colour. A selection box is red while you draw it and takes the active colour when you release it.
+Exceptions are lit **MUTE** and **SOLO** (both indigo), the grey bar over columns chosen with **GROUP**, and the number of the chosen instrument, which uses that instrument's colour. In both grids, a selection outline stays white while you drag or extend a **Select** box and turns green (the active colour) when you release or confirm it. A red outline follows the eraser across gaps and shows where copies or linked repeats will land.
 
 A note's fill shows its pitch, its border shows its instrument, and its height shows its velocity. Each of the 99 instruments has a default colour of its own, and you can choose another for its number; see [Choose the colour of an instrument](sounds.md#choose-the-colour-of-an-instrument). At first the fill is the same with every instrument. With **Instrument colour in the notes** on in **Settings** > **Skins**, the fill moves a quarter of the way to the hue of its instrument without changing brightness; a grey instrument changes nothing. The switch counts for every skin and is off at first. Low notes are dark and high notes are light in steps of two octaves, and neighbouring notes have different hues. Each note name has two hues of its own: C is green or purple. Empty cells of both grids are filled with two shades and have no outline; in your own skin they follow **Buttons** and **Panels**, not **Words**. The whole row of a silent track fades to half its strength in the **Note Grid**. Notes and stops look like small raised keys, with shading on the border and a thick lower edge. The top of a plain note's face looks like glass: a white light lies over its upper half, below the name, and ends in a gentle curve, with a little of it back at the lower edge. It is the same on every plain note; a stop has none. A note of an instrument with **Arp** on has a polished metal key in the colour of the instrument, with lights for its pitches, and an arp note has a tiny line of intervals under its name. Stops are always grey. The selected slot has a plain outline around the slots it selects. See [Notes, stops, and tails](notes-and-sound.md) for tails, chips, and ringing behaviour.
 
