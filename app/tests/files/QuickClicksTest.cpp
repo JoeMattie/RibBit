@@ -98,7 +98,7 @@ TEST_CASE("fast clicks on Mixer or Edit open and close the panel, and change not
     }
 }
 
-TEST_CASE("a double or triple click on Close opens nothing again")
+TEST_CASE("a double or triple click on Piano leaves Instrument Edit closed")
 {
     for (const int clicks : {2, 3}) {
         CAPTURE(clicks);
@@ -106,7 +106,7 @@ TEST_CASE("a double or triple click on Close opens nothing again")
         rig.button("Edit").onClick();
         rig.settle();
         REQUIRE(rig.panel() == "Synth");
-        rig.clickTimes(clicks, rig.placeOf(rig.button("Close")));
+        rig.clickTimes(clicks, rig.placeOf(rig.button("Piano")));
         CHECK(rig.panel().isEmpty());
     }
 }

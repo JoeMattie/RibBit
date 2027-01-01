@@ -44,7 +44,7 @@ struct ListPage : test::QuickPage {
     }
     void openListAgain()
     {
-        click(placeOf(button("Close")));
+        click(placeOf(button("Piano")));
         openList();
     }
 
@@ -143,7 +143,7 @@ TEST_CASE("a second click on Edit counts only when the button stays in place")
             CAPTURE(isFromList);
             ListPage rig{size};
             if (!isFromList) {
-                rig.click(rig.placeOf(rig.button("Close")));
+                rig.click(rig.placeOf(rig.button("Piano")));
                 REQUIRE(rig.panel().isEmpty());
             }
             const auto place = rig.placeOf(isFromList ? rig.inList("Edit") : rig.button("Edit"));
