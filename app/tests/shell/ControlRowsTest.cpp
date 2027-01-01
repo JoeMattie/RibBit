@@ -1378,23 +1378,36 @@ TEST_CASE("Switch grid focus leaves both selections in place and redirects the p
         RowsPage rig;
         rig.setPageSize(size);
         rig.openTwoColumns();
-        const auto checkArrow = [&](bool patterns) {
+        const auto checkFocusIcon = [&](bool patterns) {
             auto& button = find(rig.page, "Switch grid focus");
             const auto green = look::colour::ribbitGreen, red = look::colour::ribbitRed;
             CHECK(pointsIn(button, patterns ? red : green) == 0);
             const auto image = pictureOf(button);
-            int top = 0, bottom = 0;
-            for (int y = 0; y < image.getHeight(); ++y)
-                for (int x = 0; x < image.getWidth(); ++x)
-                    if (image.getPixelAt(x, y) == (patterns ? green : red))
-                        ++(y < image.getHeight() / 2 ? top : bottom);
+            const auto active = patterns ? green : red;
+            auto lower = image.getBounds();
+            auto bottom = lower.removeFromRight(image.getWidth() / 2 - 3);
+            const auto count = [&](juce::Rectangle<int> area, juce::Colour colour) {
+                int pixels = 0;
+                for (int y = area.getY(); y < area.getBottom(); ++y)
+                    for (int x = area.getX(); x < area.getRight(); ++x)
+                        pixels += image.getPixelAt(x, y) == colour ? 1 : 0;
+                return pixels;
+            };
+            const auto upper = lower.removeFromTop(image.getHeight() / 2);
+            const auto focused = patterns ? upper : lower;
+            const auto inactive = patterns ? lower : upper;
+            CHECK(count(focused, active) > 0);
+            CHECK(count(focused, look::colour::text) == 0);
+            CHECK(count(inactive, look::colour::text) > 0);
+            CHECK(count(inactive, active) == 0);
             // The arrowhead adds more colour to the half it points to.
-            CHECK((patterns ? top : bottom) > (patterns ? bottom : top));
+            const auto top = bottom.removeFromTop(image.getHeight() / 2);
+            CHECK(count(patterns ? top : bottom, active) > count(patterns ? bottom : top, active));
         };
         rig.clickAt(find<juce::Component>(rig.page, "Song"), {42, 22});
-        checkArrow(true);
+        checkFocusIcon(true);
         rig.clickSlot({2, 4});
-        checkArrow(false);
+        checkFocusIcon(false);
         REQUIRE(rig.workspace.isWriting());
         const auto changeTarget = [&](bool keyboard, bool patterns) {
             const auto notes = rig.workspace.selection();
@@ -1404,7 +1417,7 @@ TEST_CASE("Switch grid focus leaves both selections in place and redirects the p
                 rig.pressWithReturn("Switch grid focus");
             else
                 rig.touchButton("Switch grid focus");
-            checkArrow(patterns);
+            checkFocusIcon(patterns);
             CHECK(rig.workspace.selection() == notes);
             CHECK(rig.workspace.cursor() == cursor);
             CHECK(rig.workspace.selectedSlot() == pattern);
