@@ -229,7 +229,7 @@ TEST_CASE("while a box is drawn, even a single slot that it selects lights up")
     const auto asCursorOnly = colour();
     picture.isBoxBeingDrawn = true;
     CHECK(colour().getBrightness() > asCursorOnly.getBrightness() + 0.1f);
-    CHECK(test::isTinted(asCursorOnly, colour(), look::colour::ribbitRed));
+    CHECK(test::isTinted(asCursorOnly, colour(), juce::Colours::white));
 }
 
 TEST_CASE("redrawing only what changed keeps up with a selection box from its press to its end")

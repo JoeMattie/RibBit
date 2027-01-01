@@ -13,6 +13,14 @@ constexpr int left = juce::ModifierKeys::leftButtonModifier, right = juce::Modif
 constexpr int shiftLeft = left | juce::ModifierKeys::shiftModifier;
 const std::string asBefore = "00/01/02 03/04 05/--/06/07 08";
 constexpr PatternBlock middleBox{{0, 2}, 1, 2};
+
+juce::Colour topEdge(BoxRig& rig, OrderSlot slot)
+{
+    const auto middle = rig.middleOf(slot).toInt();
+    const auto image = rig.strip.createComponentSnapshot(rig.strip.getLocalBounds());
+    return image.getPixelAt(middle.x, middle.y - songs::SlotBox::height / 2 + 1);
+}
+
 } // namespace
 
 TEST_CASE("Shift and a left drag select patterns from filled and empty slots without editing the song")
@@ -26,15 +34,17 @@ TEST_CASE("Shift and a left drag select patterns from filled and empty slots wit
         rig.mouse.dragTo(rig.middleOf(OrderSlot{0, 0}));
         const PatternBlock wanted{{0, 2}, 0, start.row};
         CHECK(rig.box() == SeenBox{wanted, Look::drawn});
+        CHECK(topEdge(rig, {0, 0}) == juce::Colours::white);
         rig.mouse.held = juce::ModifierKeys{left};
         rig.letGo();
         CHECK(rig.box() == SeenBox{wanted, Look::done});
+        CHECK(topEdge(rig, {0, 0}) == look::colour::active);
         CHECK(rig.order() == asBefore);
         CHECK_FALSE(rig.app.editor.canUndo());
     }
 }
 
-TEST_CASE("a pen drag to the left from a pattern draws a box around all between, red at first and then green")
+TEST_CASE("a pen drag to the left from a pattern draws a box around all between, white at first and then green")
 {
     BoxRig rig;
     rig.mouse.usePen();
@@ -335,6 +345,19 @@ TEST_CASE("plain drag outside the pattern selection draws a box without changing
     }
 }
 
+TEST_CASE("the pattern eraser follows one empty cell at a time")
+{
+    BoxRig rig;
+    rig.press(right, rig.middleOf(OrderSlot{0, 3}));
+    rig.mouse.dragTo(rig.middleOf(OrderSlot{1, 3}));
+    CHECK(topEdge(rig, {1, 3}) == look::colour::ribbitRed);
+    rig.mouse.dragTo(rig.middleOf(OrderSlot{3, 3}));
+    CHECK(topEdge(rig, {3, 3}) == look::colour::ribbitRed);
+    CHECK(topEdge(rig, {1, 3}) != look::colour::ribbitRed);
+    rig.letGo();
+    CHECK(topEdge(rig, {3, 3}) != look::colour::ribbitRed);
+}
+
 TEST_CASE("a right drag outside a pattern box erases from the press with the box size")
 {
     for (const bool gap : {false, true})
@@ -350,6 +373,9 @@ TEST_CASE("a right drag outside a pattern box erases from the press with the box
             rig.mouse.dragTo(rig.middleOf(OrderSlot{4, 0}).translated(6, 0));
             CHECK(rig.boxesInView() == "00 01/02/03 04/05/06 07/08/09 --/--/03 --/--/06/07 08/09/00/01 02");
             rig.mouse.dragTo(rig.middleOf(OrderSlot{5, 0}));
+            CHECK(topEdge(rig, {5, 0}) == look::colour::ribbitRed);
+            CHECK(topEdge(rig, {6, 0}) == look::colour::ribbitRed);
+            CHECK(topEdge(rig, {4, 0}) != look::colour::ribbitRed);
             CHECK(rig.boxesInView() == "00 01/02/03 04/05/06 07/08/09 --/--/03 --/--/06/07 --/--/00/01 02");
             rig.mouse.dragTo(rig.middleOf(OrderSlot{2, 0}));
             const std::string expected = "00 01/02/03 --/--/06 --/--/09 --/--/03 --/--/06/07 --/--/00/01 02";
@@ -383,6 +409,9 @@ TEST_CASE("a right drag inside a pattern box repeats linked rows at whole widths
             if (grab == 2 && start < 12)
                 continue;
             rig.mouse.dragTo(rig.middleOf(OrderSlot{start, 2}));
+            CHECK(topEdge(rig, {4, 0}) == look::colour::ribbitRed);
+            CHECK(topEdge(rig, {start + 3, 0}) == look::colour::ribbitRed);
+            CHECK(topEdge(rig, {start + 4, 0}) != look::colour::ribbitRed);
             CHECK(rig.boxesInView() == expected);
             rig.mouse.dragTo(rig.middleOf(OrderSlot{start + 3, 0}));
             CHECK(rig.boxesInView() == expected);

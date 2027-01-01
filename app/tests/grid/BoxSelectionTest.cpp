@@ -380,9 +380,9 @@ TEST_CASE("while a box is drawn, nothing shows where the pointer is between the 
     }
 }
 
-TEST_CASE("a selection box is red while it is drawn and green once the button is let go")
+TEST_CASE("a selection box is white while it is drawn and green once the button is let go")
 {
-    const auto red = look::colour::ribbitRed, green = look::colour::ribbitGreen;
+    const auto white = juce::Colours::white, green = look::colour::ribbitGreen;
     for (const auto& way : waysToDraw()) {
         CAPTURE(way.name);
         DrawnGrid t{way};
@@ -400,10 +400,10 @@ TEST_CASE("a selection box is red while it is drawn and green once the button is
         for (const auto& to : {Spot{{3, 9}, 0.2f}, Spot{{5, 6}}, Spot{{1, 13}}}) {
             t.finger.dragTo(t.at(to));
             const auto now = t.pixels();
-            CHECK(now.red > 0);
+            CHECK(now.red == 0);
             CHECK(now.green == 0);
-            CHECK(t.hasWholeEdge(red));
-            CHECK(isTintedAt(to.slot, red));
+            CHECK(t.hasWholeEdge(white));
+            CHECK(isTintedAt(to.slot, white));
         }
 
         t.finger.release();
@@ -424,7 +424,7 @@ TEST_CASE("Escape while a box is drawn brings the old selection back in green")
         const auto before = t.image();
         t.finger.press(t.at({boxStart}));
         t.finger.dragTo(t.at({{5, 6}}));
-        CHECK(t.pixels().red > 0);
+        CHECK(t.hasWholeEdge(juce::Colours::white));
         t.type(juce::KeyPress{juce::KeyPress::escapeKey});
         CHECK(test::largestDifference(t.image(), before) == 0);
         t.finger.release();
@@ -485,12 +485,42 @@ TEST_CASE("notes boxed from the near half of the empty slots beside them are pas
     }
 }
 
+namespace {
+bool redAbove(test::TestGrid& t, SlotPosition slot)
+{
+    const auto bounds = t.grid.slotPlaces().slot(slot);
+    const auto image = test::drawGrid(t.grid.shownPicture(), 2.0f);
+    return image.getPixelAt(juce::roundToInt(bounds.getCentreX() * 2),
+                            juce::roundToInt(bounds.getY() * 2) - 3) == look::colour::ribbitRed;
+}
+} // namespace
+
+TEST_CASE("the note eraser follows one empty cell at a time")
+{
+    test::TestGrid t;
+    t.pressRight({2, 5});
+    t.finger.dragTo(t.centreOf({2, 7}));
+    CHECK(redAbove(t, {2, 7}));
+    CHECK_FALSE(redAbove(t, {2, 6}));
+    const auto before = t.grid.shownPicture();
+    auto image = test::drawGrid(before);
+    t.finger.dragTo(t.centreOf({2, 8}));
+    const auto& after = t.grid.shownPicture();
+    test::redrawChanges(image, before, after);
+    CHECK(test::largestDifference(image, test::drawGrid(after)) == 0);
+    CHECK(redAbove(t, {2, 8}));
+    CHECK_FALSE(redAbove(t, {2, 7}));
+    t.finger.release();
+    CHECK_FALSE(redAbove(t, {2, 8}));
+}
+
 TEST_CASE("a right drag inside a note box repeats whole widths from any column, including gaps")
 {
     for (int grab = 0; grab < 4; ++grab) {
         CAPTURE(grab);
         test::TestGrid t;
         SlotGrid before;
+        before.at({1, 4}) = Stop{};
         before.at({1, 0}) = note;
         before.at({2, 2}) = Stop{};
         before.at({1, 3}) = PatternBreak{};
@@ -507,6 +537,9 @@ TEST_CASE("a right drag inside a note box repeats whole widths from any column, 
             if (grab == 2 && start < 12)
                 continue;
             t.finger.dragTo(t.centreOf({4, start}));
+            CHECK(redAbove(t, {1, 4}));
+            CHECK(redAbove(t, {1, start + 3}));
+            CHECK_FALSE(redAbove(t, {1, start + 4}));
             CHECK(t.grid.shownPicture().slots == expected);
             t.finger.dragTo(t.centreOf({1, start + 3}));
             CHECK(t.grid.shownPicture().slots == expected);
@@ -549,6 +582,9 @@ TEST_CASE("a right drag outside a note box erases from the press with the box si
                     expected.at({track, step}) = Empty{};
             CHECK(t.grid.shownPicture().slots == expected);
             t.finger.dragTo(t.centreOf({2, 7}));
+            CHECK(redAbove(t, {2, 7}));
+            CHECK(redAbove(t, {2, 8}));
+            CHECK_FALSE(redAbove(t, {2, 6}));
             for (int track : {2, 3})
                 for (int step : {7, 8})
                     expected.at({track, step}) = Empty{};

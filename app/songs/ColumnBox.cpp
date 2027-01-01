@@ -39,12 +39,9 @@ void paintFrame(juce::Graphics& g, juce::Rectangle<float> area, float thickness,
     drawEdge(colourOfFrame, thickness);
 }
 
-// A clone is red, a repeat green, and what only moves white: as it hangs on the pointer, and where it will land.
 juce::Colour colourOf(std::optional<CopyOfPattern> copies)
 {
-    if (!copies)
-        return look::colour::focus;
-    return *copies == CopyOfPattern::withNewNumber ? look::colour::ribbitRed : look::colour::active;
+    return copies ? look::colour::ribbitRed : look::colour::focus;
 }
 
 constexpr float signSize = 11.0f;
@@ -332,17 +329,17 @@ void BlockFrame::paint(juce::Graphics& g)
     const auto colour = [this] {
         switch (shownLook) {
         case Look::drawn:
-            return look::colour::ribbitRed;
+            return juce::Colours::white;
         case Look::done:
             return look::colourOf(selectorColour);
         case Look::moved:
             return colourOf(std::nullopt);
         case Look::cloned:
-            return colourOf(CopyOfPattern::withNewNumber);
         case Look::repeated:
-            break;
+        case Look::erased:
+            return look::colour::ribbitRed;
         }
-        return colourOf(CopyOfPattern::withSameNumber);
+        return look::colour::outline;
     };
     paintFrame(g, getLocalBounds().toFloat(), 3.0f, colour());
 }

@@ -214,7 +214,7 @@ TEST_CASE("while a column is copied by its number, a line shows where it comes i
     }
 }
 
-TEST_CASE("a clone hangs on the pointer in red and a repeat in green, a moved column in white, and so is the line")
+TEST_CASE("a clone or repeat hangs on the pointer in red, a moved column in white, and so is the line")
 {
     const auto edgeOf = [](juce::Component& box, int y) {
         const auto picture = box.createComponentSnapshot(box.getLocalBounds(), true, 1.0f);
@@ -228,7 +228,7 @@ TEST_CASE("a clone hangs on the pointer in red and a repeat in green, a moved co
         juce::Colour colour;
         bool hasLine;
     };
-    for (const auto& way : {Way{middle, look::colour::ribbitRed, true}, Way{right, look::colour::active, true},
+    for (const auto& way : {Way{middle, look::colour::ribbitRed, true}, Way{right, look::colour::ribbitRed, true},
                             Way{left, look::colour::focus, false}}) {
         CAPTURE(way.button);
         NumberRig rig;

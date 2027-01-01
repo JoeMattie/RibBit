@@ -42,28 +42,20 @@ struct SelectGrid : test::TestGrid {
             type(KeyPress{key});
     }
 
-    // Among the slots. The number of the track beside them is green too.
-    std::string colourOfBox() const
+    juce::Colour colourOfBox() const
     {
-        const auto drawn = test::drawGrid(grid.shownPicture());
-        const auto slots = grid.slotPlaces().allSlots().toNearestInt();
-        const juce::Image::BitmapData pixels{drawn, juce::Image::BitmapData::readOnly};
-        bool isRed = false, isGreen = false;
-        for (int y = slots.getY(); y < slots.getBottom(); ++y)
-            for (int x = slots.getX(); x < slots.getRight(); ++x) {
-                const auto colour = pixels.getPixelColour(x, y);
-                isRed = isRed || colour == look::colour::ribbitRed;
-                isGreen = isGreen || colour == look::colour::ribbitGreen;
-            }
-        return isRed && isGreen ? "both" : isRed ? "red" : isGreen ? "green" : "none";
+        const auto& picture = grid.shownPicture();
+        const auto cursor = grid.slotPlaces().slot(picture.cursor);
+        const auto x = picture.cursor.step == 0 ? cursor.getRight() + 1.5f : cursor.getX() - 1.5f;
+        return test::drawGrid(picture).getPixelAt(static_cast<int>(x), static_cast<int>(cursor.getCentreY()));
     }
 
-    void checkIsRed(const SlotRect& box) const
+    void checkIsWhite(const SlotRect& box) const
     {
         CHECK(grid.shownPicture().selection == box);
         CHECK(grid.shownPicture().cursor == SlotPosition{box.track, box.step});
         CHECK(grid.shownPicture().isBoxBeingDrawn);
-        CHECK(colourOfBox() == "red");
+        CHECK(colourOfBox() == juce::Colours::white);
         CHECK(workspace.isSelecting());
         CHECK(workspace.selection() == oldSelection); // Until the second press.
         checkSongStays();
@@ -76,7 +68,7 @@ struct SelectGrid : test::TestGrid {
         CHECK(workspace.selection() == box);
         CHECK(grid.shownPicture().selection == box);
         CHECK_FALSE(grid.shownPicture().isBoxBeingDrawn);
-        CHECK(colourOfBox() == "green");
+        CHECK(colourOfBox() == look::colour::ribbitGreen);
         checkSongStays();
     }
 
@@ -136,13 +128,13 @@ TEST_CASE("Select, a second corner and Select again select everything between th
                 CAPTURE(corner.name);
                 CAPTURE(isPlaying);
                 SelectGrid t{isPlaying};
-                CHECK(t.colourOfBox() == "green");
+                CHECK(t.colourOfBox() == look::colour::ribbitGreen);
                 t.workspace.pressSelect();
-                t.checkIsRed(SlotRect::single(firstCorner));
+                t.checkIsWhite(SlotRect::single(firstCorner));
                 t.hear(1000);
                 way.setCorner(t, corner.slot);
                 t.hear(1000);
-                t.checkIsRed(boxTo(corner.slot));
+                t.checkIsWhite(boxTo(corner.slot));
                 t.workspace.pressSelect();
                 t.checkIsSelected(boxTo(corner.slot));
                 CHECK(t.workspace.isPlaying() == isPlaying);
@@ -159,13 +151,13 @@ TEST_CASE("before a click, the box follows the pointer over the slots, and the s
         t.workspace.pressSelect();
         for (const auto slot : {SlotPosition{9, 20}, SlotPosition{5, 4}, SlotPosition{1, 30}}) {
             t.hover(slot);
-            t.checkIsRed(boxTo(slot));
+            t.checkIsWhite(boxTo(slot));
         }
         t.finger.moveWithNothingPressed(t.grid.slotPlaces().trackLabel(3).getCentre());
-        t.checkIsRed(SlotRect::single(firstCorner));
+        t.checkIsWhite(SlotRect::single(firstCorner));
         t.hover({9, 20});
         t.finger.leave(); // To the button.
-        t.checkIsRed(SlotRect::single(firstCorner));
+        t.checkIsWhite(SlotRect::single(firstCorner));
         t.hover({9, 20});
         t.workspace.pressSelect();
         t.checkIsSelected(SlotRect::single(firstCorner));
@@ -183,16 +175,16 @@ TEST_CASE("once a corner is set, the pointer moves nothing, and another click or
             t.workspace.pressSelect();
             t.hover({9, 20});
             way.setCorner(t, corner); // From the first corner, not from where the pointer is.
-            t.checkIsRed(boxTo(corner));
+            t.checkIsWhite(boxTo(corner));
             t.hover({10, 3});
-            t.checkIsRed(boxTo(corner));
+            t.checkIsWhite(boxTo(corner));
             t.finger.leave();
-            t.checkIsRed(boxTo(corner));
+            t.checkIsWhite(boxTo(corner));
 
             t.tap(next);
-            t.checkIsRed(boxTo(next));
+            t.checkIsWhite(boxTo(next));
             t.stepBy(-2);
-            t.checkIsRed(boxTo({next.track, next.step - 2}));
+            t.checkIsWhite(boxTo({next.track, next.step - 2}));
             t.workspace.pressSelect();
             t.checkIsSelected(boxTo({next.track, next.step - 2}));
         }
@@ -203,13 +195,13 @@ TEST_CASE("the second corner follows a press until it is let go, and stays on th
     SelectGrid t;
     t.workspace.pressSelect();
     t.finger.press(t.centreOf({9, 20}));
-    t.checkIsRed(boxTo({9, 20}));
+    t.checkIsWhite(boxTo({9, 20}));
     t.finger.dragTo(t.centreOf({2, 3}));
-    t.checkIsRed(boxTo({2, 3}));
+    t.checkIsWhite(boxTo({2, 3}));
     t.finger.dragTo({10'000, 10'000});
-    t.checkIsRed(boxTo(test::lastSlot));
+    t.checkIsWhite(boxTo(test::lastSlot));
     t.finger.releaseAt(t.centreOf({7, 7}));
-    t.checkIsRed(boxTo({7, 7}));
+    t.checkIsWhite(boxTo({7, 7}));
     t.workspace.pressSelect();
     t.checkIsSelected(boxTo({7, 7}));
 }
@@ -221,17 +213,17 @@ TEST_CASE("Step and the arrow keys stop at the edges while Select waits, and do 
         SelectGrid t{isPlaying};
         t.workspace.pressSelect();
         t.stepBy(stepCount);
-        t.checkIsRed(boxTo({5, stepCount - 1}));
+        t.checkIsWhite(boxTo({5, stepCount - 1}));
         t.stepBy(-1);
-        t.checkIsRed(boxTo({5, stepCount - 2}));
+        t.checkIsWhite(boxTo({5, stepCount - 2}));
         t.stepBy(-stepCount);
-        t.checkIsRed(boxTo({5, 0}));
+        t.checkIsWhite(boxTo({5, 0}));
         t.typeArrows(KeyPress::rightKey, stepCount + 3);
         t.typeArrows(KeyPress::downKey, trackCount);
-        t.checkIsRed(boxTo(test::lastSlot));
+        t.checkIsWhite(boxTo(test::lastSlot));
         t.typeArrows(KeyPress::leftKey, stepCount + 3);
         t.typeArrows(KeyPress::upKey, trackCount);
-        t.checkIsRed(boxTo({0, 0}));
+        t.checkIsWhite(boxTo({0, 0}));
         t.workspace.pressSelect();
         t.checkIsSelected(boxTo({0, 0}));
 
@@ -300,12 +292,12 @@ TEST_CASE("the middle button, and a press beside the slots, set no corner, also 
             t.finger.press(beside);
             t.finger.dragTo(t.centreOf({9, 20}));
             t.finger.releaseAt(beside);
-            t.checkIsRed(box);
+            t.checkIsWhite(box);
         }
         t.finger.held = Mods{Mods::middleButtonModifier};
         t.drag({9, 20}, {10, 22});
         t.finger.leave();
-        t.checkIsRed(box);
+        t.checkIsWhite(box);
     }
 }
 
@@ -324,7 +316,7 @@ TEST_CASE("a click for the second corner is silent, and Step lets its step be he
         const auto step = t.workspace.pressStep(1); // Beside other notes on step 17.
         CHECK((t.listen(4000) > 0.001f) == isHeard);
         t.workspace.letGo(step);
-        t.checkIsRed(boxTo({2, 16}));
+        t.checkIsWhite(boxTo({2, 16}));
     }
 }
 
@@ -362,7 +354,7 @@ TEST_CASE("the grid stays at its column until Select is done, although the song 
     CHECK(t.workspace.shownPlace() == first);
     t.tap({8, 20});
     CHECK(t.workspace.shownPatterns() == shown);
-    t.checkIsRed(boxTo({8, 20}));
+    t.checkIsWhite(boxTo({8, 20}));
     t.workspace.pressSelect();
     CHECK(t.workspace.selection() == boxTo({8, 20}));
     CHECK(t.workspace.shownPlace() == next); // As after a box that is drawn with the mouse.
