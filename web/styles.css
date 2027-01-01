@@ -1,0 +1,138 @@
+:root {
+  color-scheme: dark;
+  font: 16px/1.45 system-ui, sans-serif;
+  background: #101317;
+  color: #f4f5f8;
+  --mint: #adf580;
+  --edge: #394149;
+  --soft: #b2bcc8;
+}
+* { box-sizing: border-box; }
+body { margin: 0; }
+main { width: min(1160px, 94%); margin: 5vh auto; }
+header, .project, #files, .transport, .editor, label, h1 {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+header { margin-bottom: 24px; }
+h1 { font-size: 30px; letter-spacing: -1.4px; margin: 0; }
+svg { width: 39px; fill: var(--mint); }
+.badge {
+  color: var(--mint);
+  background: #253324;
+  border-radius: 6px;
+  padding: 4px 9px;
+  font-size: 13px;
+  font-weight: 600;
+}
+button, input, select {
+  font: inherit;
+  font-weight: 600;
+  color: inherit;
+  background: #262c34;
+  border: 1px solid var(--edge);
+  border-radius: 9px;
+  padding: 0 15px;
+  min-height: 44px;
+  min-width: 0;
+}
+button, select, input[type=range] { cursor: pointer; touch-action: manipulation; }
+button:enabled:hover { border-color: white; }
+:focus-visible { outline: 3px solid white; outline-offset: 2px; }
+:disabled { opacity: .55; cursor: default; }
+#name { flex: 1; background: transparent; }
+#files { gap: 7px; }
+#status { margin: 5px 0; min-height: 22px; color: var(--mint); overflow-wrap: anywhere; }
+.panel {
+  padding: 24px;
+  background: #1a1f25;
+  border: 1px solid var(--edge);
+  border-radius: 18px;
+  box-shadow: 0 16px 40px #0003;
+}
+#play {
+  background: var(--mint);
+  color: #10250b;
+  width: 120px;
+  font-weight: 750;
+}
+#play::before { content: ""; display: inline-block; width: 12px; height: 12px; background: currentColor; margin-right: 9px; }
+#play[data-stopped]::before { clip-path: polygon(0 0,100% 50%,0 100%); }
+label, #position, p, footer { font-size: 14px; color: var(--soft); }
+label { gap: 8px; }
+input, select { font-size: 16px; color: white; }
+#tempo { width: 85px; padding: 0 8px; text-align: center; }
+#tempo:invalid { border-color: #ff9478; }
+#position { margin-left: auto; font-variant-numeric: tabular-nums; }
+#grid {
+  display: grid;
+  grid-template-columns: repeat(16, 1fr);
+  gap: 6px;
+  margin: 24px 0;
+  text-align: center;
+  color: var(--soft);
+  font: 600 14px/24px ui-monospace, monospace;
+}
+#grid > div { display: grid; gap: 7px; min-width: 0; border-radius: 6px; }
+#grid > div:nth-child(4n+1) button[aria-pressed=false] { background: #39434e; }
+#grid > div.current { color: #101317; background: white; }
+#grid button {
+  padding: 0;
+  background: #2b323c;
+  height: clamp(44px, 5vw, 64px);
+  position: relative;
+  border-radius: 7px;
+  letter-spacing: -1px;
+  --tone: #aff58c;
+}
+#grid button:nth-child(2) { --tone: #80d7fa; }
+#grid button:nth-child(3) { --tone: #c8abff; }
+#grid button:nth-child(4) { --tone: #ffac86; }
+#grid button::after {
+  content: "";
+  position: absolute;
+  height: 4px;
+  border-radius: 4px;
+  width: 18%;
+  background: var(--tone);
+  left: 41%;
+  bottom: 45%;
+  opacity: .65;
+}
+#grid button[aria-pressed=true] { background: var(--tone); color: #101317; }
+#grid button[aria-pressed=true]::after {
+  background: currentColor;
+  width: calc(80% * var(--level));
+  left: 10%;
+  bottom: 12%;
+}
+#grid button[tabindex="0"] { border: 2px solid var(--tone); box-shadow: inset 0 0 0 2px #121519; }
+#grid button:focus-visible { z-index: 1; }
+.editor { border-top: 1px solid var(--edge); padding-top: 20px; gap: 20px; }
+#selection { margin-right: auto; }
+#velocity { width: 120px; padding: 0; accent-color: var(--mint); }
+#level { width: 3ch; font-variant-numeric: tabular-nums; }
+footer { font-size: 13px; }
+@media (max-width: 850px) {
+  main { margin: 16px auto; }
+  .panel { padding: 14px; }
+  #grid { grid-template-columns: repeat(8, 1fr); row-gap: 12px; margin: 14px 0; }
+  .editor { flex-wrap: wrap; gap: 8px; padding-top: 12px; }
+  #selection { width: 100%; }
+  #remove { margin-left: auto; }
+}
+@media (max-width: 660px) {
+  header { margin-bottom: 12px; }
+  .project { flex-direction: column; align-items: stretch; gap: 8px; }
+  #name { flex: auto; }
+  #files button { flex: auto; }
+  button, select { padding: 0 5px; font-size: 14px; }
+  #grid, #grid > div { gap: 5px; }
+  #grid { font-size: 12px; row-gap: 10px; }
+  #play { width: 82px; }
+  #tempo { width: 65px; }
+  .transport { gap: 7px; }
+  .editor label:last-of-type { order: 1; width: 100%; }
+  #velocity { flex: 1; }
+}
