@@ -899,3 +899,33 @@ TEST_CASE("list preview respects the length of a one-shot sound even when held l
         CHECK(rig.sound().name == "Held pad");
     }
 }
+
+TEST_CASE("editor sound arrows preview a pad on press and choose it only on release inside")
+{
+    for (const int direction : {-1, 1}) {
+        for (const bool cancel : {false, true}) {
+            CAPTURE(direction);
+            CAPTURE(cancel);
+            PadRig rig;
+            const auto pad = rig.presets.allNamed("Held pad").front();
+            rig.instrument.load(*pad.sound, pad.id);
+            rig.instrument.loadNext(-direction);
+            rig.settle();
+            const auto before = rig.sound();
+            REQUIRE(before.name != "Held pad");
+            auto& button = rig.inTitle(direction > 0 ? "Next sound" : "Previous sound");
+            test::HiddenWindow window{rig.page->titleRow()};
+            window.press(button, 1000);
+            auto heard = rig.record(144000);
+            CHECK(rig.sound() == before);
+            CHECK(loudest({heard.begin(), heard.begin() + 960}) > 0.001f);
+            CHECK(loudest({heard.end() - 960, heard.end()}) > 0.01f);
+            window.release(button, 4000, {cancel ? -2000 : 0, 0});
+            const auto tail = rig.record(33600);
+            CHECK(loudest({tail.begin(), tail.begin() + 960}) > 0.001f);
+            append(heard, tail);
+            CHECK(loudest(minus(heard, PadRig{}.oneRelease(144000))) == 0.0f);
+            CHECK(rig.sound().name == (cancel ? before.name : "Held pad"));
+        }
+    }
+}

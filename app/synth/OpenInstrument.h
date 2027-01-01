@@ -245,6 +245,7 @@ public:
     bool hasAlready(const Instrument& preset, const SoundId& from) const;
     // Does nothing when the instrument has this sound already. Tells the person when a newer version made it.
     void load(const Instrument& preset, const SoundId& from = {});
+    std::optional<PresetList::Entry> nextPreset(int direction) const;
     void loadNext(int direction);
     // The same with the sound of another instrument, as it is now. That one stays as it is.
     bool hasSoundOf(InstrumentNumber other) const;

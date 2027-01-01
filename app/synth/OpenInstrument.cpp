@@ -1194,19 +1194,24 @@ void OpenInstrument::tellAboutFile(const SoundId& loaded)
     workspace.say(message);
 }
 
-void OpenInstrument::loadNext(int direction)
+std::optional<PresetList::Entry> OpenInstrument::nextPreset(int direction) const
 {
     const auto entries = allPresets.all();
     if (entries.empty())
-        return;
+        return std::nullopt;
     const auto current = preset();
     const auto found = std::ranges::find_if(
         entries, [&](const PresetList::Entry& entry) { return current && entry.sound == current->sound; });
     const auto count = static_cast<int>(entries.size());
     // Without a preset to go on from, forwards starts at the first one and backwards at the last.
     const auto from = found != entries.end() ? static_cast<int>(found - entries.begin()) : (direction > 0 ? -1 : 0);
-    const auto& next = entries[static_cast<size_t>(juce::negativeAwareModulo(from + direction, count))];
-    load(*next.sound, next.id);
+    return entries[static_cast<size_t>(juce::negativeAwareModulo(from + direction, count))];
+}
+
+void OpenInstrument::loadNext(int direction)
+{
+    if (const auto next = nextPreset(direction))
+        load(*next->sound, next->id);
 }
 
 const OpenInstrument::Origin* OpenInstrument::originOf(const Instrument& instrument) const

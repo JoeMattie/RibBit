@@ -3,7 +3,7 @@
 namespace iconsequence {
 
 // A button with an arrow, for the one before and the one after.
-class ArrowButton final : public juce::Button {
+class ArrowButton : public juce::Button {
 public:
     enum class Points { left, right };
 
