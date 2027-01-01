@@ -1378,10 +1378,25 @@ TEST_CASE("Switch grid focus leaves both selections in place and redirects the p
         RowsPage rig;
         rig.setPageSize(size);
         rig.openTwoColumns();
+        const auto checkArrow = [&](bool patterns) {
+            auto& button = find(rig.page, "Switch grid focus");
+            const auto green = look::colour::ribbitGreen, red = look::colour::ribbitRed;
+            CHECK(pointsIn(button, patterns ? red : green) == 0);
+            const auto image = pictureOf(button);
+            int top = 0, bottom = 0;
+            for (int y = 0; y < image.getHeight(); ++y)
+                for (int x = 0; x < image.getWidth(); ++x)
+                    if (image.getPixelAt(x, y) == (patterns ? green : red))
+                        ++(y < image.getHeight() / 2 ? top : bottom);
+            // The arrowhead adds more colour to the half it points to.
+            CHECK((patterns ? top : bottom) > (patterns ? bottom : top));
+        };
         rig.clickAt(find<juce::Component>(rig.page, "Song"), {42, 22});
+        checkArrow(true);
         rig.clickSlot({2, 4});
+        checkArrow(false);
         REQUIRE(rig.workspace.isWriting());
-        const auto changeTarget = [&](bool keyboard) {
+        const auto changeTarget = [&](bool keyboard, bool patterns) {
             const auto notes = rig.workspace.selection();
             const auto cursor = rig.workspace.cursor();
             const auto pattern = rig.workspace.selectedSlot();
@@ -1389,12 +1404,13 @@ TEST_CASE("Switch grid focus leaves both selections in place and redirects the p
                 rig.pressWithReturn("Switch grid focus");
             else
                 rig.touchButton("Switch grid focus");
+            checkArrow(patterns);
             CHECK(rig.workspace.selection() == notes);
             CHECK(rig.workspace.cursor() == cursor);
             CHECK(rig.workspace.selectedSlot() == pattern);
             CHECK(rig.workspace.isWriting());
         };
-        changeTarget(true);
+        changeTarget(true, true);
         rig.clickButton("Step down");
         CHECK(rig.workspace.selectedRow() == 1);
         rig.clickButton("Step up");
@@ -1402,17 +1418,17 @@ TEST_CASE("Switch grid focus leaves both selections in place and redirects the p
         rig.clickButton("Step forward");
         REQUIRE(rig.workspace.selectedSlot());
         CHECK(rig.workspace.selectedSlot()->place == 1);
-        changeTarget(false);
+        changeTarget(false, false);
         rig.clickButton("Step down");
         CHECK(rig.workspace.cursor() == SlotPosition{3, 4});
         rig.clickButton("Step up");
         rig.clickButton("Step forward");
         CHECK(rig.workspace.cursor() == SlotPosition{2, 5});
-        changeTarget(false);
+        changeTarget(false, true);
         rig.clickButton("Step back");
         REQUIRE(rig.workspace.selectedSlot());
         CHECK(rig.workspace.selectedSlot()->place == 0);
-        changeTarget(true);
+        changeTarget(true, false);
         rig.clickButton("Step back");
         CHECK(rig.workspace.cursor() == SlotPosition{2, 4});
     }

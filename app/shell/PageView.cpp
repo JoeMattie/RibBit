@@ -715,6 +715,8 @@ private:
     void targetPatterns(bool patterns)
     {
         lastSide = context.workspace.side();
+        if (editingPatterns != patterns)
+            switchGrid.change(patterns ? Icon::patternGrid : Icon::noteGrid, "", "Switch grid focus", switchExplanation);
         editingPatterns = patterns;
         songs.setSelectorColour(patterns ? &look::Skin::active : &look::Skin::outline);
         grid.setSelectorColour(patterns ? &look::Skin::outline : &look::Skin::active);
@@ -809,8 +811,9 @@ private:
     juce::Viewport gridView;
     LeftShelf shelf{context};
     Transport transport{context, shelf.transportButtons(), songs};
-    ToolButton switchGrid{Icon::switchGrid, "", "Switch grid focus",
-                          "Switch the direction pad and edit buttons between the Pattern Grid and the Note Grid"};
+    static constexpr auto switchExplanation =
+        "Switch the direction pad and edit buttons between the Pattern Grid and the Note Grid";
+    ToolButton switchGrid{Icon::noteGrid, "", "Switch grid focus", switchExplanation};
     ControlsArea controls{context};
     EditBar edits{songs.editButtons()};
     bool editingPatterns = false;
