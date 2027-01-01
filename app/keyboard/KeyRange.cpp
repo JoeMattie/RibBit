@@ -58,7 +58,10 @@ void KeyRange::paint(juce::Graphics& g)
     g.setFont(look::font::label());
     g.setColour(look::colour::textQuiet);
     for (int value = Pitch::lowest; value <= Pitch::highest; value += semitonesPerOctave) {
-        const Pitch pitch = layout->pitchOfWideKey(layout->wideKeyOf(Pitch(value)));
+        int index = layout->wideKeyOf(Pitch(value));
+        if (layout->pitchOfWideKey(index).value() < value && index + 1 < wideKeyCount())
+            ++index;
+        const Pitch pitch = layout->pitchOfWideKey(index);
         if (pitch.value() < value)
             continue;
         const bool isLast = value == Pitch::highest;

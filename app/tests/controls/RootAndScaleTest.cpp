@@ -342,20 +342,23 @@ TEST_CASE("a root or a scale that this version does not know counts as C Major")
     CHECK(ColouredRows(std::move(settings)).chosen() == "Root, C; Scale or chord, Major");
 }
 
-TEST_CASE("the choices are there only with the two rows, and the piano does not change with them")
+TEST_CASE("Piano shares the root and scale choices with Keytar")
 {
     ColouredRows rig;
     CHECK(rig.choice("Root").isVisible());
     CHECK(rig.choice("Scale or chord").isVisible());
+    auto& only = find(rig.area, "Scale only");
+    CHECK(only.isVisible());
+    click(rig.area, "Scale only");
     rig.app.toggles.set(Toggle::twoRowKeyboard, false);
-    CHECK_FALSE(rig.choice("Root").isVisible());
-    CHECK_FALSE(rig.choice("Scale or chord").isVisible());
+    CHECK_FALSE(only.isVisible());
+    CHECK(rig.choice("Root").isVisible());
+    CHECK(rig.choice("Scale or chord").isVisible());
 
-    const auto pictureOfArea = [&] { return rig.area.createComponentSnapshot(rig.area.getLocalBounds()); };
-    const auto before = pictureOfArea();
+    const auto before = rig.pictureOfKeys();
     rig.app.toggles.setRootAndScale({.root = 3, .scale = Scale::seventh});
-    const auto after = pictureOfArea();
-    CHECK(isSame(before, after, before.getBounds().toFloat()));
+    const auto after = rig.pictureOfKeys();
+    CHECK_FALSE(isSame(before, after, before.getBounds().toFloat()));
 }
 
 TEST_CASE("the overview keeps a good size beside the choices")
@@ -441,4 +444,56 @@ TEST_CASE("Keytar rows, computer letters and MIDI agree for every scale and root
                     }
                 }
             }
+}
+
+TEST_CASE("Piano gives every pitch one target in scale order at all roots and at both ends")
+{
+    PianoLayout layout;
+    for (const auto& info : scaleTable())
+        for (int root = 0; root < 12; ++root) {
+            CAPTURE(juce::String(info.label));
+            CAPTURE(root);
+            const RootAndScale choice{.root = root, .scale = info.scale};
+            layout.setScale(choice);
+            const auto scale = info.scale == Scale::off ? RootAndScale{} : choice;
+            for (const int from : {36, 60, 120}) {
+                const auto start = layout.nearestStart(from);
+                const auto span = layout.keysInView(start);
+                if (from == 36)
+                    CHECK(span.lowest == Pitch(36));
+                if (from == 120)
+                    CHECK(span.highest == Pitch(120));
+                std::vector<int> white, black;
+                // The standard piano retains a half black key at the left edge of the highest view.
+                if (scale == RootAndScale{} && from == 120)
+                    black.push_back(97);
+                for (int note = span.lowest.value(); note <= span.highest.value(); ++note)
+                    (scale.contains(Pitch(note)) ? white : black).push_back(note);
+                for (const int width : {785, 1046}) {
+                    const juce::Rectangle<float> area{static_cast<float>(width), 100.0f};
+                    juce::Image image(juce::Image::RGB, width, 100, true);
+                    juce::Graphics g(image);
+                    layout.paint(g, start, area, [](Key) { return KeyState{}; });
+                    const auto played = [&](bool dark) {
+                        const int y = dark ? 10 : 70;
+                        const auto colour = dark ? look::colour::blackKey : look::colour::whiteKey;
+                        std::vector<int> notes;
+                        bool inside = false;
+                        for (int x = 0; x < width; ++x) {
+                            const bool onKey = image.getPixelAt(x, y) == colour;
+                            if (onKey && !inside) {
+                                const juce::Point<float> point{static_cast<float>(x) + 0.5f, static_cast<float>(y)};
+                                const auto hit = layout.keyAt(point, start, area);
+                                REQUIRE(hit);
+                                notes.push_back(hit->pitch.value());
+                            }
+                            inside = onKey;
+                        }
+                        return notes;
+                    };
+                    CHECK(played(false) == white);
+                    CHECK(played(true) == black);
+                }
+            }
+        }
 }

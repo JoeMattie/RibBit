@@ -1,6 +1,9 @@
 #pragma once
 
 #include "KeyLayout.h"
+#include "RootAndScale.h"
+
+#include <vector>
 
 namespace iconsequence {
 
@@ -30,19 +33,31 @@ std::optional<Pitch> keyAt(juce::Point<float>, int firstWhiteKey, int whiteKeysI
 
 } // namespace piano
 
-/// White keys with black ones in front of them, as on a piano. Shows 14 white keys and can start at any of them.
+/// White keys with black ones in front of them, as on a piano. Shows two octaves.
 class PianoLayout final : public KeyLayout {
 public:
+    PianoLayout();
+    bool setScale(RootAndScale);
+
     Pitch nearestStart(int pitch) const override;
     KeySpan keysInView(Pitch start) const override;
     std::optional<Key> keyAt(juce::Point<float>, Pitch start, juce::Rectangle<float> area) const override;
     void paint(juce::Graphics&, Pitch start, juce::Rectangle<float> area,
                const std::function<KeyState(Key)>& stateOf) const override;
 
-    int wideKeyOf(Pitch pitch) const override { return piano::whiteKeyOf(pitch); }
-    Pitch pitchOfWideKey(int wideKey) const override { return piano::pitchOfWhiteKey(wideKey); }
+    int wideKeyOf(Pitch pitch) const override;
+    Pitch pitchOfWideKey(int wideKey) const override { return white.at(static_cast<std::size_t>(wideKey)); }
     KeySpan wideKeysInView(Pitch start) const override { return keysInView(start); }
     void paintOverview(juce::Graphics&, Pitch start, juce::Rectangle<float> keys, const grid::Pixels&) const override;
+
+private:
+    int count() const { return static_cast<int>(white.size()); }
+    template <typename Visit>
+    void visitKeys(int first, int number, juce::Rectangle<float>, Visit) const;
+
+    RootAndScale scale;
+    std::vector<Pitch> white;
+    int shown = 0;
 };
 
 } // namespace iconsequence
