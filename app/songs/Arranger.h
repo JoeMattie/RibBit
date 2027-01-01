@@ -76,6 +76,7 @@ public:
     // Puts a new, empty pattern into an empty slot and selects it. The place after the last column is allowed, too.
     bool addPatternIn(OrderSlot);
 
+    bool repeatBox(const BoxRepeats&);
     bool eraseStroke(const EraseStroke&);
     bool eraseRow(const PatternBlock&);
 

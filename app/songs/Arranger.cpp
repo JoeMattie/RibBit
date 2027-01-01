@@ -403,6 +403,26 @@ DropTarget Arranger::rightOf(const PatternBlock& box) const
     return {.slot = {box.places.last + 1, box.firstRow}, .isNewColumn = isTaken};
 }
 
+bool Arranger::repeatBox(const BoxRepeats& repeats)
+{
+    const auto box = repeats.source;
+    const PatternBlock source{{box.getX(), box.getRight() - 1}, box.getY(), box.getBottom() - 1};
+    const DropTarget target{{box.getRight(), box.getY()}};
+    const Command repeat{"Repeat patterns", std::nullopt, [=](Song& song) -> Status {
+        const auto original = columnsOf(song.order, source);
+        std::vector<Column> copies;
+        for (int place = box.getRight(); place < repeats.end; place += box.getWidth())
+            for (const auto& column : original)
+                copies.emplace_back().patterns = column.patterns;
+        song.order = songs::dropBlock(std::move(song.order), source, copies, target).order;
+        return Done{};
+    }};
+    if (!workspace.change(repeat))
+        return false;
+    rememberBlock(source);
+    return true;
+}
+
 bool Arranger::eraseStroke(const EraseStroke& stroke)
 {
     std::vector<OrderSlot> patterns;

@@ -21,6 +21,11 @@ constexpr int scrollingEdge = 24;
 constexpr int fastestScroll = 40; // Units for each repeat
 constexpr int dragRepeatMilliseconds = 16;
 
+bool hasBox(const std::optional<PatternBlock>& block)
+{
+    return block && (block->places.first != block->places.last || block->firstRow != block->lastRow);
+}
+
 constexpr int rowNamesWidth = 23;
 
 // A copy that is dropped this close to where two columns meet gets one of its own between them. This is a fifth of a
@@ -480,14 +485,14 @@ void SongStrip::press(const juce::MouseEvent& event)
                                    *kind == PressKind::tap && inSelection,
                  .skipsRightClick = *kind == PressKind::editClick && isMeantForWhatIsGone(event, part),
                  .keys = CopyKeys{event.mods}};
-    if (held->copiesSlot() && part.place < count()) {
-        held->erases = !canBeDragged(part);
-        if (state.block && inSelection && *state.block != blockBetween(slotOf(part), slotOf(part))) {
+    if (held->copiesSlot()) {
+        if (hasBox(state.block)) {
             const auto& box = *state.block;
-            held->erases = true;
-            held->stroke.setBox({box.places.first - part.place, box.firstRow - *part.row,
-                                 box.places.last - box.places.first + 1, box.lastRow - box.firstRow + 1},
-                                {count(), rowCount});
+            held->stroke = boxStroke({box.places.first, box.firstRow, box.places.last - box.places.first + 1,
+                                      box.lastRow - box.firstRow + 1},
+                                     {part.place, *part.row}, {count(), rowCount});
+        } else if (part.place < count() && !canBeDragged(part)) {
+            held->stroke = EraseStroke{};
         }
     }
     beginDragAutoRepeat(dragRepeatMilliseconds); // What is held still at the edge goes on scrolling.
@@ -580,10 +585,16 @@ void SongStrip::chooseByFirstWay(const juce::MouseEvent& event)
     if (held->copiesSlot()) {
         if (!held->hasMoved)
             return;
-        if (held->erases) {
-            if (held->stroke.cells.empty())
-                held->stroke.extend(strokePoint(topLeftOf(held->from).toFloat() + held->grabbedAt, count()));
-            held->stroke.extend(strokePoint(event.position, count()));
+        if (held->stroke) {
+            if (auto* repeats = std::get_if<BoxRepeats>(&*held->stroke)) {
+                repeats->extend(std::min(partAt(event.position).place, mostOrderEntries - 1));
+                return;
+            }
+            auto& erase = std::get<EraseStroke>(*held->stroke);
+            const int limit = std::max(count(), held->from.place + 1);
+            if (erase.cells.empty())
+                erase.extend(strokePoint(topLeftOf(held->from).toFloat() + held->grabbedAt, limit));
+            erase.extend(strokePoint(event.position, limit));
         } else if (!held->isLifted) {
             lift();
         }
@@ -605,7 +616,7 @@ void SongStrip::dragByRightButton(const juce::MouseEvent& event)
 {
     held->hasMoved = held->hasMoved || event.getDistanceFromDragStart() > mouseSlip;
     chooseByFirstWay(event);
-    if (held->erases && held->hasMoved) {
+    if (held->stroke && held->hasMoved) {
         scrollAtEdge(event);
         update();
     } else if (drawsBlock(event)) {
@@ -988,8 +999,13 @@ void SongStrip::release(const juce::MouseEvent& event)
 
 void SongStrip::finish(const Press& done, const juce::MouseEvent& release)
 {
-    if (done.erases && done.hasMoved) {
-        onEraseStroke(done.stroke);
+    if (done.stroke && done.hasMoved) {
+        if (const auto* repeats = std::get_if<BoxRepeats>(&*done.stroke)) {
+            if (repeats->end > repeats->source.getRight())
+                onRepeatBox(*repeats);
+        } else {
+            onEraseStroke(std::get<EraseStroke>(*done.stroke));
+        }
     } else if (done.kind == PressKind::editRow) {
         if (!done.hasRoom || done.to.place == done.from.place)
             return;
@@ -1209,11 +1225,19 @@ ColumnFace SongStrip::columnFace(int place) const
     const int position =
         isColumnMoved && place < count() ? placeAfterMove(place, held->to.place, held->from.place) : place;
 
+    const auto* stroke = held && held->stroke ? &*held->stroke : nullptr;
+    const auto* erase = std::get_if<EraseStroke>(stroke);
+    const auto* repeats = std::get_if<BoxRepeats>(stroke);
     ColumnFace face{.number = numberFace(place, position), .slots = {}};
     for (int row = 0; row < rowCount; ++row) {
         const OrderSlot here{place, row};
         auto& slot = face.slots[static_cast<size_t>(row)];
-        if (held && held->erases && held->stroke.cells.contains({place, row})) {
+        if (repeats && place >= repeats->source.getRight() && place < repeats->end &&
+            row >= repeats->source.getY() && row < repeats->source.getBottom()) {
+            const OrderSlot source{repeats->sourceColumn(place), row};
+            slot = slotFace(here, patternIn(source) ? source : here);
+            slot.isSelected = isSelected(here);
+        } else if (erase && erase->cells.contains({place, row})) {
             slot = slotFace(here, {count(), row});
         } else if (held && held->kind == PressKind::editRow && held->hasRoom && held->from.place != held->to.place &&
             held->sweptBlock(count()).contains(here)) {
@@ -1288,20 +1312,23 @@ juce::String SongStrip::tooltipAt(juce::Point<int> point) const
 
     const auto slot = column + ", " + tracksOfRow(*part.row);
     const auto pattern = patternIn({part.place, *part.row});
+    const bool isInBox = state.block && state.block->contains({part.place, *part.row});
+    const juce::String rightDrag = hasBox(state.block)
+        ? (isInBox ? "Right-drag to the right to repeat the box." : "Right-drag to erase with the size of the box.")
+        : (pattern ? "Right-drag to repeat this pattern in another slot." : "Right-drag onto a pattern to remove it.");
     if (!pattern)
         return slot + ". No pattern plays here. Tap to select this place, or tap twice to put a new pattern here. "
                       "Right-click to repeat the selection here. Shift-drag to draw a box around "
-                      "patterns. Right-drag onto a pattern to remove it.";
+                      "patterns. " + rightDrag;
 
-    const bool isInBox = state.block && state.block->contains({part.place, *part.row});
     const juce::String dragged = isInBox ? "all patterns in the box" : "it", them = isInBox ? "them" : "it";
     const auto dragging = state.dragAction == DragAction::copy
                               ? "clone " + dragged
                               : "move " + dragged + ", with Ctrl or the middle button to clone " + them;
     auto text = slot + ", pattern " + patternName(shownNumber(*pattern)) + ". Tap to select it. Drag to " +
                 dragging + ". Press Shift during the drag to repeat " + them + ". Shift-drag to draw a box." +
-                " Right-click to repeat the selection here. If the selection is empty, this pattern repeats there. "
-                "Right-drag to repeat this pattern in another slot.";
+                " Right-click to repeat the selection here. If the selection is empty, this pattern repeats there. " +
+                rightDrag;
     std::ptrdiff_t uses = 0;
     for (const auto& other : state.order)
         uses += std::ranges::count(other.patterns, pattern);

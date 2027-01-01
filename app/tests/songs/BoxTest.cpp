@@ -333,19 +333,22 @@ TEST_CASE("plain drag outside the pattern selection draws a box without changing
     }
 }
 
-TEST_CASE("a right drag sweeps the whole pattern box from a pattern or a gap")
+TEST_CASE("a right drag outside a pattern box erases from the press with the box size")
 {
     for (const bool gap : {false, true})
         for (const bool cancel : {false, true}) {
             CAPTURE(gap);
             CAPTURE(cancel);
-            BoxRig rig({{0}, {1, 2, 3}, {4, gap ? -1 : 5, 6}, {7, 8, 9}, {1, 2, 3}, {4, 5, 6, 7}, {8, 9, 0, 1}, {2}});
+            BoxRig rig({{0}, {1, 2, 3}, {4, 5, 6}, {7, 8, 9}, {gap ? -1 : 1, 2, 3}, {4, 5, 6, 7}, {8, 9, 0, 1}, {2}});
             rig.draw({1, 0}, {2, 1}, shiftLeft);
             const auto before = rig.app.editor.song();
-            rig.press(right, rig.middleOf(OrderSlot{2, 1}));
-            rig.mouse.dragTo(rig.middleOf(OrderSlot{6, 1}));
-            rig.mouse.dragTo(rig.middleOf(OrderSlot{6, 2}));
-            const std::string expected = "00 --/--/03 --/--/06 --/--/09 --/--/03 --/--/--/07 --/--/--/01 02";
+            rig.press(right, rig.middleOf(OrderSlot{4, 0}));
+            rig.mouse.dragTo(rig.middleOf(OrderSlot{4, 0}).translated(3, 0));
+            CHECK(rig.boxesInView() == rig.order());
+            rig.mouse.dragTo(rig.middleOf(OrderSlot{5, 0}));
+            CHECK(rig.boxesInView() == "00 01/02/03 04/05/06 07/08/09 --/--/03 --/--/06/07 --/--/00/01 02");
+            rig.mouse.dragTo(rig.middleOf(OrderSlot{2, 0}));
+            const std::string expected = "00 01/02/03 --/--/06 --/--/09 --/--/03 --/--/06/07 --/--/00/01 02";
             CHECK(rig.boxesInView() == expected);
             CHECK(rig.app.editor.song() == before);
             if (cancel)
@@ -358,4 +361,43 @@ TEST_CASE("a right drag sweeps the whole pattern box from a pattern or a gap")
             CHECK(rig.app.editor.song() == before);
             CHECK_FALSE(rig.app.editor.canUndo());
         }
+}
+
+TEST_CASE("a right drag inside a pattern box repeats linked rows at whole widths, including gaps")
+{
+    for (int grab = 0; grab < 4; ++grab) {
+        CAPTURE(grab);
+        BoxRig rig({{0, 1}, {-1, 2}, {3}, {4, 5}});
+        rig.draw({0, 0}, {3, 1}, shiftLeft);
+        const auto before = rig.order();
+        rig.press(right, rig.middleOf(OrderSlot{grab, 0}));
+        rig.mouse.dragTo(rig.middleOf(OrderSlot{3, 1}));
+        CHECK(rig.boxesInView() == before);
+        auto expected = before;
+        for (int start : {4, 8, 12}) {
+            expected += " " + before;
+            if (grab == 2 && start < 12)
+                continue;
+            rig.mouse.dragTo(rig.middleOf(OrderSlot{start, 2}));
+            CHECK(rig.boxesInView() == expected);
+            rig.mouse.dragTo(rig.middleOf(OrderSlot{start + 3, 0}));
+            CHECK(rig.boxesInView() == expected);
+        }
+        CHECK(rig.order() == before);
+        if (grab == 0)
+            rig.type(juce::KeyPress{juce::KeyPress::escapeKey});
+        rig.letGo();
+        if (grab != 0) {
+            CHECK(rig.order() == expected);
+            const auto& order = rig.app.editor.song().order;
+            REQUIRE(order.size() == 16);
+            for (std::size_t place = 4; place < order.size(); ++place) {
+                CHECK(order[place].patterns == order[place % 4].patterns);
+                CHECK(order[place].identity != order[place - 4].identity);
+            }
+            rig.undo();
+        }
+        CHECK(rig.order() == before);
+        CHECK_FALSE(rig.app.editor.canUndo());
+    }
 }
