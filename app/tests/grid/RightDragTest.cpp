@@ -59,7 +59,7 @@ juce::Point<float> oneUnitInsideLeftEdge(const test::TestGrid& t, SlotPosition s
 
 } // namespace
 
-TEST_CASE("a right click with a hand that shakes copies back the pressed slot, in every direction and over its edge")
+TEST_CASE("a small shake in any direction still right-clicks the pressed slot, even across its edge")
 {
     for (const auto& filling : fillings())
         for (const auto degrees : {0, 45, 90, 135, 180, 225, 270, 315})
@@ -75,7 +75,10 @@ TEST_CASE("a right click with a hand that shakes copies back the pressed slot, i
                 t.finger.dragTo(start + wayTo(degrees, 3.0f));
                 CHECK(t.grid.shownPicture().slots == before);
                 t.finger.release();
-                CHECK(t.slots() == with(before, {0, 0}, filling));
+                if (std::holds_alternative<Note>(filling))
+                    CHECK(t.slots() == with(before, origin, Empty{}));
+                else
+                    CHECK(t.slots() == with(before, {0, 0}, filling));
             }
 }
 

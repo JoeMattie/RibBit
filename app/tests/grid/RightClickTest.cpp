@@ -858,20 +858,46 @@ TEST_CASE("while playing, a right click works in the column that was pressed, ev
     }
 }
 
-TEST_CASE("mouse right click copies a note in either direction without erasing the source")
+TEST_CASE("a right click uses the selected cell to erase or replace a note on release")
 {
-    for (const bool back : {false, true}) {
+    constexpr SlotPosition target{5, 8};
+    for (const bool erase : {false, true}) {
         RightClickGrid t;
-        constexpr SlotPosition target{5, 8};
-        t.put(original, low);
-        if (!back)
-            t.put(target, high);
-        t.context.workspace.select(SlotRect::single(back ? target : original));
+        if (!erase)
+            t.put(original, low);
+        t.put(target, high);
+        t.context.workspace.select(SlotRect::single(original));
         const auto before = t.slots();
-        t.rightClick(back ? original : target);
-        CHECK(t.slots().at(target) == Slot{low});
-        CHECK(t.slots().at(original) == Slot{low});
-        t.checkSelected(target);
+        t.finger.press(t.centreOf(target));
+        CHECK(t.slots() == before);
+        t.finger.release();
+        auto expected = before;
+        expected.at(target) = before.at(original);
+        CHECK(t.slots() == expected);
+        t.checkSelected(erase ? original : target);
+        t.context.workspace.undo();
+        CHECK(t.slots() == before);
+        t.checkSelected(original);
+    }
+}
+
+TEST_CASE("Escape or a right drag back to the note cancels the erase click")
+{
+    for (const bool escape : {false, true}) {
+        RightClickGrid t;
+        t.put(original, low);
+        const auto before = t.slots();
+        t.finger.press(t.centreOf(original));
+        if (escape)
+            t.type(juce::KeyPress{juce::KeyPress::escapeKey});
+        else
+            t.finger.dragTo(t.centreOf({5, 8}));
+        t.finger.releaseAt(t.centreOf(original));
+        CHECK(t.slots() == before);
+        t.checkSelected({0, 0});
+
+        t.rightClick(original);
+        CHECK(t.slots().at(original) == empty);
         t.context.workspace.undo();
         CHECK(t.slots() == before);
     }
