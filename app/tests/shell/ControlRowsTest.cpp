@@ -165,7 +165,7 @@ TEST_CASE("what is grey only because the mixer covers the notes says that it has
     const auto ofVelocity = velocity.getTooltip(), ofNumber = number.getTooltip();
 
     rig.clickButton("Mixer");
-    rig.clickButton("SENDS");
+    rig.clickButton("RACK");
     REQUIRE(rig.isPanelOpen());
     juce::StringArray waiting;
     for (auto* button : buttons) {
@@ -205,7 +205,7 @@ TEST_CASE("while the mixer covers the notes, an armed note stays armed, Arm work
     REQUIRE(rig.workspace.isArmed());
 
     rig.clickButton("Mixer");
-    rig.clickButton("SENDS");
+    rig.clickButton("RACK");
     REQUIRE(rig.isPanelOpen());
     CHECK(rig.workspace.isArmed());
     CHECK(button("Automation").isEnabled());
@@ -583,7 +583,7 @@ TEST_CASE("Automation and Mixer toggle independently of the last playing surface
     CHECK(rig.workspace.cursor().track == rig.start.track);
 }
 
-TEST_CASE("Mixer returns to the grid under SENDS and the delay before switching sides")
+TEST_CASE("Mixer returns to the grid under RACK and the delay before switching sides")
 {
     for (const auto size : sizes) {
         for (const auto side : {PatternSide::notes, PatternSide::automation}) {
@@ -597,6 +597,8 @@ TEST_CASE("Mixer returns to the grid under SENDS and the delay before switching 
             rig.workspace.showSide(side);
             rig.clickButton("Mixer");
             rig.clickButton("FX Shelf");
+            CHECK(find(rig.page, "RACK").getButtonText() == "RACK");
+            CHECK(find(rig.page, "FX 1-8 rack").getButtonText() == "SENDS");
             const auto writing = rig.workspace.isWriting();
             const auto checkGrid = [&] {
                 CHECK_FALSE(rig.workspace.isGridCovered());
@@ -607,21 +609,21 @@ TEST_CASE("Mixer returns to the grid under SENDS and the delay before switching 
                 CHECK(find(rig.page, "Mixer").getToggleState());
                 CHECK(find(rig.page, "FX Shelf").getToggleState());
             };
-            rig.clickButton("SENDS");
+            rig.clickButton("RACK");
             REQUIRE(rig.workspace.isGridCovered());
-            rig.clickButton("SENDS");
+            rig.clickButton("RACK");
             checkGrid();
             rig.clickButton("Edit FX 1");
             REQUIRE(rig.workspace.isGridCovered());
-            rig.clickButton("SENDS");
-            rig.clickButton("SENDS");
+            rig.clickButton("RACK");
+            rig.clickButton("RACK");
             REQUIRE(find(rig.page, "Back to all effects").isShowing());
             rig.clickButton("Edit FX 1");
             checkGrid();
-            rig.clickButton("SENDS");
+            rig.clickButton("RACK");
             rig.clickButton("Edit FX 1");
             rig.clickButton("Edit FX 1");
-            REQUIRE(find(rig.page, "SENDS").getToggleState());
+            REQUIRE(find(rig.page, "RACK").getToggleState());
             rig.clickButton("Automation");
             checkGrid();
             rig.clickButton("Edit FX 1");
@@ -633,21 +635,21 @@ TEST_CASE("Mixer returns to the grid under SENDS and the delay before switching 
     }
 }
 
-TEST_CASE("bringing an earlier pedal forward keeps SENDS under the pedal stack")
+TEST_CASE("bringing an earlier pedal forward keeps RACK under the pedal stack")
 {
     RowsPage rig;
     REQUIRE(rig.workspace.change(setEffect(1, Compressor{})));
     rig.clickButton("Mixer");
     rig.clickButton("FX Shelf");
-    rig.clickButton("SENDS");
+    rig.clickButton("RACK");
     rig.clickButton("Edit FX 1");
     rig.clickButton("Glass of FX 2");
     rig.clickButton("Edit FX 1");
     rig.clickButton("Edit FX 1");
     REQUIRE(find(rig.page, "Glass of FX 2").getToggleState());
     rig.clickButton("Glass of FX 2");
-    CHECK(find(rig.page, "SENDS").getToggleState());
-    rig.clickButton("SENDS");
+    CHECK(find(rig.page, "RACK").getToggleState());
+    rig.clickButton("RACK");
     CHECK_FALSE(rig.workspace.isGridCovered());
 }
 
@@ -685,8 +687,8 @@ TEST_CASE("the open delay stays at the same shelf position through an automation
     checkPedal();
     rig.clickButton("Automation");
     CHECK(rig.workspace.side() == PatternSide::notes);
-    rig.clickButton("SENDS");
-    rig.clickButton("SENDS");
+    rig.clickButton("RACK");
+    rig.clickButton("RACK");
     checkPedal();
     rig.clickButton("Automation");
     checkPedal();

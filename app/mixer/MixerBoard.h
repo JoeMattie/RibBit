@@ -85,7 +85,7 @@ private:
     std::map<Rack, NameLink> headings;
     Rack shownRack = Rack::tracks;
     juce::TextButton wayBack;
-    juce::TextButton sends{"SENDS"};
+    juce::TextButton sends{"RACK"};
     PlacesOfChain besideSends{Rack::tracks};
     MasterStrip master;
     EffectPlaces shownEffects;

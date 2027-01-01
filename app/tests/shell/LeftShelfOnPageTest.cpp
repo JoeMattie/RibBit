@@ -147,7 +147,7 @@ TEST_CASE("a second finger on Step moves the corner that the mouse holds, and th
     CHECK(rig.app.editor.song() == rig.song);
 }
 
-TEST_CASE("while SENDS covers the notes, grid edit buttons and shortcuts stay off")
+TEST_CASE("while RACK covers the notes, grid edit buttons and shortcuts stay off")
 {
     PageWithButtons rig;
     rig.workspace.copy();
@@ -164,7 +164,7 @@ TEST_CASE("while SENDS covers the notes, grid edit buttons and shortcuts stay of
     };
     checkThatTheyAreOn(true);
     rig.clickButton("Mixer");
-    rig.clickButton("SENDS");
+    rig.clickButton("RACK");
     REQUIRE(rig.workspace.isGridCovered());
     checkThatTheyAreOn(false);
 

@@ -23,7 +23,7 @@ constexpr std::array controls{
     Control{"Velocity", ""},
     Control{"Track 3 volume", "Mixer"},
     Control{"Master volume", "Mixer"},
-    Control{"Track 3 send to FX 1", "SENDS"},
+    Control{"Track 3 send to FX 1", "RACK"},
     Control{"FX 1 Delay Repeats", "FX Shelf"},
     Control{"Sound Tune", "Edit"},
     Control{"Envelope Attack", "Edit"},
@@ -34,7 +34,7 @@ struct DragPage : PageWithButtons {
     explicit DragPage(const char* panel = "") : hasPanel(*panel != 0)
     {
         REQUIRE(app.editor.apply(setMasterVolume(Volume{50})).ok()); // So that there is room above.
-        if (juce::String{panel} == "SENDS")
+        if (juce::String{panel} == "RACK")
             clickButton("Mixer");
         for (auto* button : all<juce::Button>())
             if (hasPanel && (button->getTitle() == panel || button->getButtonText() == panel))
