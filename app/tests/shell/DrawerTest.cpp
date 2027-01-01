@@ -636,6 +636,9 @@ TEST_CASE("the persistent control row stays in reach beside every panel")
             rig.pressText(panel);
             REQUIRE(partOf<LargePanel>(rig.page) != nullptr);
             CHECK(places() == before);
+            auto& options = rig.options();
+            auto* tips = partOf<juce::TooltipWindow>(rig.page);
+            tips->displayTip(options.getScreenBounds().getCentre(), options.getTooltip());
             for (auto* part : parts) {
                 INFO(part->getTitle(), part->getName());
                 CHECK(rig.pointsInReach(*part) == rig.allPoints);
