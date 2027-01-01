@@ -163,7 +163,7 @@ private:
     void pressWithCopy(const juce::MouseEvent&);
     void beginSecondCorner(const juce::MouseEvent&);
     void dragTo(juce::Point<float>, const juce::ModifierKeys& held);
-    void beginDrag();
+    void beginDrag(bool selectForRotate = false);
     juce::Point<float> strokePoint(juce::Point<float>) const;
     int rotationSteps(const GridPress&) const;
     Command strokeCommand(const GridPress&) const;

@@ -1700,6 +1700,68 @@ TEST_CASE("Rotate keeps stationary right clicks and right drags outside the box"
     }
 }
 
+TEST_CASE("Rotate stays on while left drags from filled slots draw successive boxes")
+{
+    for (const auto size : sizes)
+        for (const auto side : {PatternSide::notes, PatternSide::automation}) {
+            CAPTURE(size.x);
+            CAPTURE((side == PatternSide::automation));
+            RowsPage rig;
+            rig.setPageSize(size);
+            rig.workspace.showSide(side);
+            const SlotPosition second{4, 9};
+            if (side == PatternSide::automation) {
+                rig.workspace.putAutomationNote(rig.start);
+                rig.workspace.putAutomationNote(second);
+            }
+            const auto initial = SlotRect::spanning(rig.start, {2, 5});
+            rig.workspace.select(initial);
+            rig.clickButton("Rotate");
+            const auto before = rig.app.editor.song();
+            rig.pressSlot(rig.start);
+            rig.window.dragTo(rig.grid, rig.centreOf({2, 7}), rig.time += 100);
+            rig.type(juce::KeyPress::escapeKey);
+            rig.releaseSlot({2, 7});
+            CHECK(rig.workspace.selection() == initial);
+            CHECK(rig.app.editor.song() == before);
+
+            const auto drawAndRotate = [&](SlotPosition first) {
+                const SlotPosition last{first.track, first.step + 3};
+                const auto prior = rig.app.editor.song();
+                rig.pressSlot(first);
+                const auto end = rig.grid.slotPlaces().slot(last).getRelativePoint(0.8f, 0.5f);
+                rig.window.dragTo(rig.grid, end, rig.time += 100);
+                rig.window.releaseAt(rig.grid, end, rig.time += 100);
+                deliverMessages();
+                REQUIRE(rig.workspace.selection() == SlotRect::spanning(first, last));
+                REQUIRE(rig.app.editor.song() == prior);
+                REQUIRE(find(rig.page, "Rotate").getToggleState());
+
+                rig.window.button = juce::ModifierKeys::rightButtonModifier;
+                rig.pressSlot(first);
+                rig.releaseSlot({first.track, first.step - 1});
+                rig.window.button = juce::ModifierKeys::leftButtonModifier;
+                if (side == PatternSide::notes)
+                    CHECK(rig.noteAt(last.track, last.step));
+                else
+                    CHECK(rig.workspace.shownAutomation().contains(last));
+            };
+            drawAndRotate(rig.start);
+            const auto once = rig.app.editor.song();
+            drawAndRotate(second);
+            rig.workspace.undo();
+            CHECK(rig.app.editor.song() == once);
+            rig.workspace.undo();
+            CHECK(rig.app.editor.song() == before);
+
+            rig.clickButton("Rotate");
+            REQUIRE_FALSE(find(rig.page, "Rotate").getToggleState());
+            rig.pressSlot(rig.start);
+            rig.releaseSlot({1, 7});
+            CHECK(rig.app.editor.song() != before);
+        }
+}
+
 TEST_CASE("Rotate borrows the horizontal pad until tapped again")
 {
     for (const bool patterns : {false, true}) {

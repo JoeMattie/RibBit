@@ -427,12 +427,13 @@ void GridArea::dragTo(juce::Point<float> point, const juce::ModifierKeys& held)
             beginRightDrag(point, hasLeftSlot);
         else if (slot != press->from) {
             const bool sideways = press->firstDirection != FirstDirection::upOrDown && slot.track == press->from.track;
-            if (sideways && press->finger.isMouse() && !held.isShiftDown() && workspace.side() == PatternSide::notes &&
-                beginRowEdit()) {
+            const bool selectForRotate = press->button == PressButton::left && press->finger.isMouse() &&
+                                         isRotateOn && isRotateOn();
+            if (!selectForRotate && sideways && press->finger.isMouse() && !held.isShiftDown() &&
+                workspace.side() == PatternSide::notes && beginRowEdit())
                 workspace.letGoOfNotes();
-            } else {
-                beginDrag();
-            }
+            else
+                beginDrag(selectForRotate);
         }
     }
     if (!press)
@@ -545,7 +546,7 @@ Command GridArea::swapSlots(const GridPress& drag) const
     return setSlots(workspace.shownPlace(), {{drag.from, slots.at(drag.to)}, {drag.to, slots.at(drag.from)}});
 }
 
-void GridArea::beginDrag()
+void GridArea::beginDrag(bool selectForRotate)
 {
     const auto contents = workspace.shownContents(press->from);
     const auto isFilled = !std::holds_alternative<Empty>(contents);
@@ -558,7 +559,7 @@ void GridArea::beginDrag()
     const bool dragsSelection = plainDrag && press->selectionBefore.contains(press->from);
     const bool drawsBox = (!isFilled && !dragsSelection) || press->held.isShiftDown() || press->drawsBoxToTheLeft();
     press->grabbed = slotsMovingWith(press->from);
-    if (drawsBox)
+    if (selectForRotate || drawsBox)
         press->kind = PressKind::selectionBox;
     else if (plainDrag && press->grabbed == SlotRect::single(press->from))
         press->kind = PressKind::swapSlot;
