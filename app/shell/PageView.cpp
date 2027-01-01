@@ -230,6 +230,9 @@ public:
 class PageView::Page final : public juce::Component,
                              public PanelHost,
                              private Workspace::Listener,
+                             private juce::ChangeListener,
+                             private Toggles::Listener,
+                             private juce::AsyncUpdater,
                              private juce::KeyListener {
 public:
     AppContext& appContext() { return context; }
@@ -319,17 +322,19 @@ public:
             return false; // So that JUCE goes on from the grid.
         };
         keys.onRelease = [this] { lastInput.keyWentUp(); };
-        files.onSongsShown = [this] {
-            if (keyGuide != nullptr)
-                showHotkeys(true); // The sign of their key has gone to the other letter.
-        };
+        files.onSongsShown = [this] { refreshHotkeys(); };
         context.workspace.addListener(this);
+        context.songChanges.addChangeListener(this);
+        context.toggles.addListener(this);
         setSize(layout::pageWidth, layout::pageHeight);
     }
 
     ~Page() override
     {
+        cancelPendingUpdate();
         removeMouseListener(&wheel);
+        context.toggles.removeListener(this);
+        context.songChanges.removeChangeListener(this);
         context.workspace.removeListener(this);
         listenForKeys(nullptr);
     }
@@ -432,8 +437,9 @@ public:
 
     void showHotkeys(bool areShown) override
     {
+        cancelPendingUpdate();
         keyGuide.reset();
-        if (!areShown)
+        if (!areShown || !isPageInReach())
             return;
         keyGuide = std::make_unique<KeyGuide>(*this, [](char place) { return systemLetterAt(place); });
         addAndMakeVisible(*keyGuide);
@@ -768,6 +774,19 @@ private:
         controls.setPatternTarget(patterns);
         shelf.setPatternTarget(patterns);
         transport.setPatternTarget(patterns);
+        refreshHotkeys();
+    }
+
+    void refreshHotkeys()
+    {
+        if (keyGuide != nullptr)
+            triggerAsyncUpdate();
+    }
+
+    void handleAsyncUpdate() override
+    {
+        if (keyGuide != nullptr)
+            showHotkeys(true);
     }
 
     void mouseEnter(const juce::MouseEvent& event) override
@@ -799,7 +818,11 @@ private:
         // A pattern tap can move the write track while the note grid still has keyboard focus.
         if (editingPatterns && grid.hasKeyboardFocus(true) && !songs.isTappingSlot())
             targetPatterns(false);
+        else
+            refreshHotkeys();
     }
+
+    void shownPlaceChanged() override { refreshHotkeys(); }
 
     void modeChanged() override
     {
@@ -812,6 +835,8 @@ private:
         targetPatterns(context.workspace.openPatternSelection() ||
                        (editingPatterns && keepTarget && !context.workspace.isHalfDone()));
     }
+    void changeListenerCallback(juce::ChangeBroadcaster*) override { refreshHotkeys(); }
+    void togglesChanged() override { refreshHotkeys(); }
     void letGoOfSong() override { lastInput.endPresses(); }
 
     using juce::Component::keyPressed;

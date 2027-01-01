@@ -1,4 +1,5 @@
 #include "KeyGuide.h"
+#include "../controls/LeftShelf.h"
 #include "../controls/ToolButton.h"
 #include "../keyboard/ComputerKeys.h"
 
@@ -64,6 +65,9 @@ void KeyGuide::findButtons(const juce::Component& page, const juce::Component& p
             continue;
         findButtons(page, *child);
         const auto* button = dynamic_cast<const HasKey*>(child);
+        const auto* step = dynamic_cast<const StepButton*>(child);
+        if (step != nullptr && step->isInPad())
+            continue;
         const auto key = button != nullptr ? button->keyNow() : juce::String{};
         if (key.isEmpty() || !isInReach(*child))
             continue;
