@@ -37,9 +37,9 @@ void MixerButton::openOrClose()
 {
     if (mixer != nullptr) {
         if (mixer->showsUpperHalf())
-            context.panels.showMixerLayout(getToggleState() ? MixerLayout::display : MixerLayout::full);
+            context.panels.showMixerLayout(mixer->showsFaders() ? MixerLayout::display : MixerLayout::full);
         else
-            context.panels.showMixerLayout(getToggleState() ? MixerLayout::hidden : MixerLayout::faders);
+            context.panels.showMixerLayout(mixer->showsFaders() ? MixerLayout::hidden : MixerLayout::faders);
         return;
     }
     auto panel = std::make_unique<MixerPanel>(context, shelfPositions);
