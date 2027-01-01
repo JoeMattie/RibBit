@@ -1,16 +1,24 @@
+---
+type: how-to
+title: Choose and shape a sound
+tags: [sounds, presets]
+---
+
 # Choose and shape a sound
 
 A song can use up to 99 instruments. Each instrument has a sound and a number from 1 to 99. Any note on any track can use any instrument. Use the instrument row and the Synth panel to choose a sound from its folders, edit it, use the arpeggiator, and save your own presets. For the full list of Synth panel controls, see [Screen and controls](controls.md#synth-panel).
 
 ## Choose a sound
 
-1. Click the sound name in the instrument row, or click **Edit** to open the Synth panel.
-2. Click the sound name in the Synth panel to show the sound list.
-3. Click a sound.
+1. Open **Instrument Edit** with the guitar button.
+2. Click the sound name to show the sound list.
+3. Hold a sound or an instrument under **In use** to preview it. Release over the entry to choose it. Release outside the entry to keep your previous choice. A fixed **Length** can end the sound before you release.
+
+To browse without opening **Instrument Edit**, press **Previous sound** or **Next sound** beside the preset name. The arrows also work with the editor open.
 
 The sound list shows 21 built-in sounds, including drums and pads, and your own sounds in folders beside them. The arrows beside the sound name go to the previous or next sound. Choosing a sound changes only the current instrument. The notes already in the song stay where they are.
 
-A new choice plays the sound for half a second when the song is stopped. The preview uses the note under the cursor, or C-2 if there is no note there, on the cursor's track. While the song plays, the playing column decides:
+Keyboard and accessibility clicks still play a short preview of half a second when the song is stopped. The preview uses the note under the cursor, or C-2 if there is no note there, on the cursor's track. While the song plays, the playing column decides:
 
 - If the playing column has notes of the current instrument on tracks that can be heard, a new choice is silent so that you hear your song with the new sound.
 - If the playing column has no notes of that instrument on audible tracks, the new choice plays for half a second beside the song.

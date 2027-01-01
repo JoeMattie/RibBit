@@ -111,7 +111,7 @@ Use two plain clicks within the double-click interval. Release the second press 
 
 ### Mouse wheel
 
-Turn the wheel over a note for semitones. Hold Shift for octaves. If the note belongs to a selection, the other selected notes move with it. Scroll down through **C-0**, **Stop**, and **Pattern Break**. Check the result when you reverse direction near **Stop**.
+Select one note. Start the wheel over that cell for semitones. Hold Shift for octaves. Leaving the cell ends the edit. Scrolling across the selection keeps scrolling. Scroll down through **C-0**, **Stop**, and **Pattern Break**. Check the result when you reverse direction near **Stop**.
 
 Each new pitch sounds, also during playback and with **Hear tap** off, unless the track is silent. During playback it sounds beside the song. The preview lasts about a second after a turn and stops when the pointer leaves the note or the sound's **Length** ends. One wheel run is one undo step. The run ends when the pointer leaves the note, the wheel rests for a second, you press the **Note Grid**, another selection changes which notes move, or anything else changes the song. If the song moves to another pattern under the pointer, the run ends and the wheel does nothing until it rests for a second.
 

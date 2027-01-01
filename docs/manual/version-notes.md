@@ -1,12 +1,12 @@
 ---
 type: reference
-title: Version notes and test 76 changes
+title: Version notes and test 77 changes
 tags: [releases, compatibility]
 ---
 
-# Version notes and test 76 changes
+# Version notes and test 77 changes
 
-The desktop sections cover [RibBit 0.1.0-test.76](https://github.com/JoeMattie/RibBit/releases/tag/0.1.0-test.76). Keep a backup before you try the new gestures. The Windows ZIP is for testers. The trial of the published test 76 Mac ZIP is complete. The tester found no reproducible failure in the actions they completed. The [Mac tester warning](../test-builds.md#why-the-mac-zip-is-not-for-testers-yet) still applies.
+The desktop sections cover [RibBit 0.1.0-test.77](https://github.com/JoeMattie/RibBit/releases/tag/0.1.0-test.77). The Windows ZIP is for testers. The [Mac tester warning](../test-builds.md#why-the-mac-zip-is-not-for-testers-yet) still applies.
 
 ## Browser window
 
@@ -18,7 +18,21 @@ The [published window](https://joemattie.github.io/RibBit/) shares the desktop a
 
 The first beta remains available as [Classic](https://joemattie.github.io/RibBit/classic/). Use **Load** for the project saved in your browser profile or **Open** for a [downloaded `.ribweb` file](browser-projects.md).
 
+## Changes in test 77
+
+Keep a separate copy for older builds. Test 77 writes the lowest version the song needs. An effect or automation in group FX 5 to FX 8 requires song format and oldest reader 34. A custom pad assignment requires 35 for both, even with Track Lock on or with the extra group effects. Saved sounds still use up to version 8.
+
+- [Pads](keyboards.md#play-and-save-a-pad-setup) store instrument choices per song. Track Lock temporarily uses the matching tracks. **Scale only** filters both Keytar rows. **Write** sits below **Auto Step**.
+- [Preset arrows](sounds.md#choose-a-sound) work with the editor closed. Hold a sound or **In use** entry to preview. Release outside to cancel.
+- [Both grids](controls.md#editing-bar) keep their selections. The first context button switches the direction pad between them. Wheel edits must start over the only selected cell.
+- [RACK](mixing.md#edit-notes-below-the-rack) works without faders. Tab visits **Automation**, **RACK**, then **Mixer**. Each group holds eight effects. The pedal list has four headings. **Drive** sits above two slider pairs on **16-Bit Master**.
+- **The Wizard** can launch several balls in **Shoot**. [Dense input can suppress collisions](https://github.com/JoeMattie/RibBit/issues/1548). [Balls can launch early on a shared Send](https://github.com/JoeMattie/RibBit/issues/1549). See also [three pad recording issues](recording.md#record-pads).
+
+The [Windows build](https://github.com/JoeMattie/RibBit/actions/runs/53105344965) and [publication](https://github.com/JoeMattie/RibBit/actions/runs/53108253810) used [3608f6e](https://github.com/JoeMattie/RibBit/commit/3608f6eb1296adfc2906551e4e43fbb9f3382405). On Mac, 175 tests passed. Only SystemMidi was skipped. Release checks covered current saves, 13 archive checks, both ZIP downloads, and the tag.
+
 ## Changes in test 76
+
+The published test 76 Mac ZIP trial found no reproducible failure in the actions completed. The Mac tester warning still applies.
 
 - The first [context bar trial](controls.md#editing-bar) keeps playback at the top right and editing tools below the grids. The logo shows shortcuts and a Help hint. **X** and **Y** identify the songs.
 - [Mixer](mixing.md#open-the-mixer) leaves the active grid editable. **SENDS** switches views. Silent strips dim. Supported effects show **Mix** and output **Volume** beside the preset.
@@ -120,6 +134,15 @@ The [Mixer](mixing.md) has hand-painted raised plates, wider glowing faders, num
 
 ## File versions
 
+Test 77 adds two song versions. Test 76 and earlier refuse both. Keep a copy before you save.
+
+| Song contents | Format | Oldest reader |
+| --- | --- | --- |
+| An effect in group FX 5 to FX 8, or automation for one of those places alone | 34 | 34 |
+| Any custom pad assignment, including with Track Lock on or with extra group effects | 35 | 35 |
+
+Returning every pad to its own instrument removes the custom map. The [file format](../spec/saving-and-export.md#versions-of-the-files) then depends on the other contents.
+
 Tests 73 to 76 write version **33** for a song with any of the six new pedals or their automation. Other songs keep the earliest version their contents need. Own sounds stay at version **8**. In test 72 and older, the new parts are missing during playback. **Save** asks for another name.
 
 Test 72 writes version **32** only when **Dolphin Jumper** (Pumper) uses a curve of your own. This applies to songs and `.pedal` presets. Other songs keep the lowest version their settings need. Your own sounds stay at version **8**.
@@ -189,13 +212,11 @@ These changes affect test 70 and earlier builds and are kept here for readers us
 
 ## Picture sources
 
-The Test 76 main window, new song, pattern tools, Paste and Wrap, Options, shortcut guide, automation selection, Mixer, sends, and effect rows come from a private capture copy of the packaged Mac app. The original reported commit `2bc038f5f8256a1c56080373a0485f69fffadeac` with no changes. The ZIP has SHA-256 `d04e36d1b2d7feee43332a10aeeb301182778804fb6252d6aaad67bc88dffb14`. The Amp picture adds Grand Touring to tracks 1 to 4. The capture used a separate home, muted sound, and an invented song, Pond at midnight.
+The main window, new song, pattern tools, Paste and Wrap, Options, shortcut guide, automation selection, Pads, Keytar, Mixer, rack, sends, pedal list, and Fuzz pictures use the packaged test 77 Mac app at `3608f6eb1296adfc2906551e4e43fbb9f3382405`. The hidden window used a separate home, muted sound, and invented data. Keytar shows C Major with **Scale only** on. The Amp controls picture remains from test 76.
 
-Older pictures illustrate individual controls. Their surrounding bars and song letters predate test 76. The [eight pedal close-ups](pedal-displays.md) come from test 75.
+Older pictures illustrate individual controls. Their surrounding bars and song letters predate test 76. The other seven [pedal displays](pedal-displays.md) come from test 75.
 
 The two [MIDI knob pictures](midi-knobs.md) come from the packaged Mac build of test 74. The ZIP has SHA-256 `8e5f2310a3cb1c2c732f8a51784279f963f97cf4ea9cc062e47cc5c2dbe09a5e`. The app reported commit `1f90005815aa6fa7af59fcaa1260864198fdcf89` and `changed=no`. A locally signed copy drew a hidden window with sound muted. Each picture used an isolated home, a new song, and an invented assignment in settings.
-
-The four-track effect menu comes from the packaged Mac build of test 73. The zip has SHA-256 `dc3e2596d342f5a131638a57676ce4403e3c4db2b8ed85efcc81e6aca3b4cd6b`. The app reported commit `c0435cec7a18dccf5885986baa8b63e406c6c741` and `changed=no`. A locally signed copy drew the hidden window on the CPU with sound muted. Each capture used an isolated home and the invented song Pond at midnight. The menu shows the effects available for a four-track strip.
 
 The six updated pedals, both new editors, and the Crusher preset list come from the packaged Mac build of [test 72](https://github.com/JoeMattie/RibBit/releases/tag/0.1.0-test.72). The Mac ZIP has SHA-256 `79b9c9315dd4340e23cf919697a0525a9a5d3dd6c1a2c66a360a673cc1ad329b`. The app reported commit `e8d9d4d2cd13bd2890d63295f5244838155cb2bf` and `changed=no`. For capture, a locally signed copy drew the hidden window on the CPU with audio muted. The pictures use the invented song Pond at midnight in an isolated home. Earlier pictures retain their build labels and may show the old faders.
 
@@ -217,7 +238,7 @@ The test 71 effect drag picture shows the song playing with the FX 1-8 rack sele
 
 The large view picture of **Shark Bite** (Compressor) uses the same app with a dense loud pattern on track 1, the song playing, it alone in FX 1 with Threshold -30 dB, Ratio 10:1, Attack 1 ms, Release 500 ms, Gain +12.0 dB, Mix 70%, Sidechain Track 1, Bass cut 120 Hz and Auto Gain on, and its large view open. It shows the last four seconds of sound after Bass cut, the orange part taken away, the Threshold line at -30 dB, the Mix 70%, Sidechain Track 1, Bass cut 120 Hz and Gain +12.0 dB boxes with Auto lit green, the line Loudest in Track 1 -1.7 dB, out -6.9 dB, and the squashed bar at -25.4 dB at the right.
 
-The **Keytar** picture uses the same app, song and pattern, with **Keytar** on, **Root** D, and **Scale or chord** Minor. The **Clone** waiting picture uses the same app, song and pattern, with the note at track 13, step 1 selected and the copy on the pointer at track 6, step 9. The multi-pattern box picture uses the same app and song, with a box around the patterns in the top two rows of columns 1 to 5, **DELETE BOX** in the **Pattern Grid**, and pattern 00 shown in the **Note Grid**. The **SONG** window picture uses the same app in gallery view, with Pond at midnight open and chosen, the song picture in the left pane under the buttons, made-up folders Band and Loops and songs Night bus and First light beside it, and **..** as the first entry; Version mode is off and the buttons show **Save new** and **Export WAV, MP3 or MIDI**. The song picture shows every chip in the shape of the Pattern Grid on a plain black surround, the metal chip of pattern 03, and its clear glass. The hotkeys guide picture uses the same app, song and pattern, with the pointer over the small keys field left of **Cut**; every shelf button shows its key, the box over the notes names Space, the arrows, the erase keys, and Escape, and on this Mac Save, Cut, Copy, Paste, and All show Cmd with their letters, and the two Octave buttons show **[** and **]** at the top left. The Synth display picture uses the same app, song and pattern with the Synth panel open on **Lead**; the title row shows the number 7 with its pencil, Set notes, Copy, the sound name Lead, Save, Save as, Drum off, Arp off, Hold to hear and Close. **Arp** is off, **ARPEGGIATOR** shows Pitch 1 to Pitch 4 Off and Speed 1/16, **OSCILLATOR** has 1 **Saw** chosen, 1 is on, 2 to 4 Off, Solo off and Copy from... grey, **OUTPUT** shows **Volume** -6 dB and **Pan** Centre, and the rest of the panel stands in its new order with its defaults. Its display shows **Saw** with **Width** 50% above and the whole note's envelope below, with **Attack** 1 ms, **Decay** 300 ms, **Sustain** 100%, **Release** 120 ms, and 490 ms beside the envelope.
+The **Clone** waiting picture uses the same app, song and pattern, with the note at track 13, step 1 selected and the copy on the pointer at track 6, step 9. The multi-pattern box picture uses the same app and song, with a box around the patterns in the top two rows of columns 1 to 5, **DELETE BOX** in the **Pattern Grid**, and pattern 00 shown in the **Note Grid**. The **SONG** window picture uses the same app in gallery view, with Pond at midnight open and chosen, the song picture in the left pane under the buttons, made-up folders Band and Loops and songs Night bus and First light beside it, and **..** as the first entry; Version mode is off and the buttons show **Save new** and **Export WAV, MP3 or MIDI**. The song picture shows every chip in the shape of the Pattern Grid on a plain black surround, the metal chip of pattern 03, and its clear glass. The hotkeys guide picture uses the same app, song and pattern, with the pointer over the small keys field left of **Cut**; every shelf button shows its key, the box over the notes names Space, the arrows, the erase keys, and Escape, and on this Mac Save, Cut, Copy, Paste, and All show Cmd with their letters, and the two Octave buttons show **[** and **]** at the top left. The Synth display picture uses the same app, song and pattern with the Synth panel open on **Lead**; the title row shows the number 7 with its pencil, Set notes, Copy, the sound name Lead, Save, Save as, Drum off, Arp off, Hold to hear and Close. **Arp** is off, **ARPEGGIATOR** shows Pitch 1 to Pitch 4 Off and Speed 1/16, **OSCILLATOR** has 1 **Saw** chosen, 1 is on, 2 to 4 Off, Solo off and Copy from... grey, **OUTPUT** shows **Volume** -6 dB and **Pan** Centre, and the rest of the panel stands in its new order with its defaults. Its display shows **Saw** with **Width** 50% above and the whole note's envelope below, with **Attack** 1 ms, **Decay** 300 ms, **Sustain** 100%, **Release** 120 ms, and 490 ms beside the envelope.
 
 The **Settings** Folders picture uses the same app, song and pattern with **Settings** open on **Folders**. Its **Songs**, **Exports**, **Sounds** and **Presets** fields show the ends of the chosen paths `/Users/Shared/RibBitDocs/Documents/RibBit/My Songs`, `/Users/Shared/RibBitDocs/Documents/RibBit/Mixes`, `/Users/Shared/RibBitDocs/Documents/RibBit/My Sounds` and `/Users/Shared/RibBitDocs/Documents/RibBit/My Presets`, with the start of each clipped at the left, and **Choose…** and an enabled **Usual folder** beside each, and the line "Choosing another folder moves no file. The songs, sounds and presets in the usual folder can still be used." The panel covers the lower row, including **Options** and **Tempo**, the instrument row, the rest of the shelf, and the piano; **Record** is visible at the left of the upper control row and the first row of the shelf stays visible.
 

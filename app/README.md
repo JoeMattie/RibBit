@@ -8,7 +8,7 @@ One window, one page, no scrolling. The page is always **1280 by 800 units** and
 |---|---|---|
 | `grid` | The Note Grid with 16 tracks by 32 steps with solid black lines after every fourth track, cursor, selection, playhead, note colours, tails of the notes, sign for silent tracks, metal keys for notes whose instrument has Arp on, and interval lines under arp notes | 1264 x 389 |
 | `controls` | `ControlsArea` lays out the [context bar](../docs/manual/controls.md#editing-bar) for the active grid. `LeftShelf` supplies editing actions and the direction pad. Hover over the logo for shortcuts. | Variable |
-| `keyboard` | Piano keys, or the Keytar's two rows of keys, with a small overview above them. A `KeyLayout` says where the keys lie and how they are painted, and everything else is there once for both. `ComputerKeys` says which key of the computer plays which of them, with the piano on the lower two rows and `[` and `]` for the octave, and `ComputerKeyboard.h` asks the system what stands on it. `RootAndScale` has the table of scales that colour the two rows and the overview. With Keytar on, `TwoRowLayout::keyOfMidi` maps a MIDI key to the two rows, and a held key stays green in whichever row shows its note | 912 x 124 |
+| `keyboard` | Piano, Keytar with optional scale filtering on both rows, or 16 song pads, with a small overview above them. A `KeyLayout` says where the keys lie and how they are painted, and everything else is there once for both. `ComputerKeys` says which key of the computer plays which of them, with the piano on the lower two rows and `[` and `]` for the octave, and `ComputerKeyboard.h` asks the system what stands on it. `RootAndScale` has the table of scales that colour the two rows and the overview. With Keytar on, `TwoRowLayout::keyOfMidi` maps a MIDI key to the two rows, and a held key stays green in whichever row shows its note | 912 x 124 |
 | `midi` | The MIDI keyboards that are connected, and everything that they send. It has no place on the page: `keyboard` handles notes, `synth` maps [absolute MIDI knobs](../docs/manual/midi-knobs.md) to sound sliders, and `sound` shows the last message | |
 | `synth` | Instrument choice, **Set notes**, instrument copy, sound selection, and the editor. | Variable |
 | `mixer` | **Mixer** shows faders. **RACK** shows effect sends. The effect row includes preset controls and supported **Mix** and output **Volume** controls. See [pedal displays](../docs/manual/pedal-displays.md). | Variable |
@@ -69,7 +69,7 @@ context.panels.openPanel("Edit instrument", std::make_unique<SynthEditor>(contex
 
 The panel uses the space below the editing bar. Mixer also makes room for faders below the active grid.
 
-A `PanelWithoutTitle` needs a separate control to close it. With either **Mixer** or **RACK** open, the active grid stays editable. Opening both covers the grid. Close either panel to restore the grid.
+A `PanelWithoutTitle` needs a separate control to close it. With either **Mixer** or **RACK** open, the active grid stays editable. Opening both covers the grid. Close either panel to restore the grid selected by **Automation**. The focus order is **Automation**, **RACK**, **Mixer**. Large pedal displays preserve the underlying rack state.
 
 When even that is too small, `openWindow` works the same way and covers everything below the top row. Its content gets 1248 x 637 units. While a window is open, no key reaches the grid, the transport or the piano. Shortcuts with Cmd or Ctrl still work.
 

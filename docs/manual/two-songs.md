@@ -38,7 +38,7 @@ If the notes use an instrument number that has no sound in the other song, the n
 | --- | --- |
 | Options, except **Instrument Track Lock Mode** | **Instrument Track Lock Mode** |
 | Playhead style, **Metro**, **½ Speed**, and **Playback Volume** | Tempo and **Shuffle %** |
-| **Computer Keys**, **Write**, **Keytar**, the octave, root, and scale | Instruments and the current instrument |
+| **Computer Keys**, **Write**, **Keytar**, the octave, root, and scale | Instruments, the current instrument, and [pad assignments](keyboards.md#play-and-save-a-pad-setup) |
 | Drag choice, the selection box and cursor in the **Note Grid**, and the playhead | The **Mixer**, **Master**, **MUTE**, **SOLO**, and effects |
 | Settings, skins, and folders | The column on screen, the **Pattern Grid** selection, **GROUP**, and **Loop** |
 | MIDI keyboard settings | Front or back of the pattern, and **Undo** |

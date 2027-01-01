@@ -2,6 +2,8 @@
 
 This library writes and reads our files, and keeps a person's work safe while that happens. It knows nothing about the screen or the synth: the app passes in the list of controls. The rules are in [docs/spec/saving-and-export.md](../docs/spec/saving-and-export.md).
 
+Test 77 writes the lowest version the song needs. An effect or automation in group FX 5 to FX 8 requires song format and oldest reader 34. A custom pad assignment requires 35 for both, even with Track Lock on or with the extra group effects. Saved sounds still use up to version 8. See [song file versions](../docs/spec/saving-and-export.md#versions-of-the-files).
+
 Test 74 keeps [MIDI knob assignments](../docs/manual/midi-knobs.md) in local settings. Song and sound files omit them.
 
 The [pedal displays](../docs/manual/pedal-displays.md) in test 75 add no song or sound settings. Test 74 can open songs saved in test 75.

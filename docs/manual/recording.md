@@ -1,3 +1,9 @@
+---
+type: how-to
+title: Record notes while the song plays
+tags: [recording, pads]
+---
+
 # Record notes while the song plays
 
 Use **Follow** to write the notes and chords you play on the steps where you hear them while the song plays. Keys that you hold together go on rows below each other, up to four, beginning at the row of the cursor, with the lowest pitch on the cursor's row. With **Arp** on for the instrument, keys that you hold together become one arp note on the row of the cursor. The lowest key is the note itself and comes first; up to four keys above it become Pitch 1 to Pitch 4. A melody without gaps stays on one row. For the keys themselves, see [Play notes with the keyboard](keyboards.md). For playback and the click that keeps time, see [Play and loop a song](playback.md).
@@ -6,7 +12,7 @@ Use **Follow** to write the notes and chords you play on the steps where you hea
 
 1. Choose the row where the notes should go by clicking a slot on it in the **Note Grid**. The cursor follows the music along that row while you record. For a chord, the first key goes on that row and the others on the rows below it. With **Arp** on, the keys of a chord go into one arp note on that row.
 2. Turn on **Follow** beside **Loop** at the top right. Playback stays stopped until you press **Play**.
-3. Check that **Write** is on above the keys. It is on at first.
+3. Check that **Write** is solid red below **Auto Step**. It is on at first.
 4. Press **Play**, or the space bar. Play the keys: the piano on the screen, the **Keytar** rows, the computer keys with **Computer Keys** on, or a MIDI keyboard.
 5. Play a note or hold several keys together, and let them go where the stops should be. Each note goes on the step where you hear it, and each gets its own stop where you let it go. With **Arp** on, keys held together are one arp note and its stop, with the whole chord in it. The lowest key is the note itself and comes first.
 6. Press **Stop** to end both the song and the take. The last note is kept, with its stop, even when you press **Stop** right after it. Turning **Follow** or **Write** off ends the take first, and the song plays on.
@@ -48,3 +54,11 @@ The rows are those of the last note or chord that you play. After a chord, the r
 One **Undo** takes back the whole recording, and anything else that you changed by hand while it was running. If the song still plays, **Undo** also turns **Follow** off. **Write** stays on, so you can play or write notes again. If you had not recorded or changed anything yet, **Undo** only turns **Follow** off and leaves the song as it was.
 
 [Back to the RibBit manual](../manual.md)
+
+## Record pads
+
+After you [set up the pads](keyboards.md#play-and-save-a-pad-setup), check the take before you save it. Test 77 has three known recording issues.
+
+- [Fast changes with Track Lock off](https://github.com/JoeMattie/RibBit/issues/1574) can replace a hit even with tracks free.
+- [Replacing the second pad in a full chord](https://github.com/JoeMattie/RibBit/issues/1573) can put the stop at the cursor.
+- [Releasing a pad while you hold a keyboard Arp](https://github.com/JoeMattie/RibBit/issues/1575) can leave out the stop.

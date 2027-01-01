@@ -14,23 +14,23 @@ RibBit opens with one song. If another song is open, choose **Song** and **New**
 
 ## 1. Find the Pattern Grid and the Note Grid
 
-The **Pattern Grid** is the upper grid. It has four rows, one for each group of four tracks, and numbered columns for the song. A new song has one blank pattern, 00, in the top row. It is selected, so its slot has a green frame. The rows below are empty. When you put a note on tracks 5 to 16, the pattern for it appears by itself.
+The **Pattern Grid** is the upper grid. It has four rows, one for each group of four tracks, and numbered columns for the song. A new song has one blank pattern, 00, in the top row. It is selected, so its slot has a selection frame. The rows below are empty. When you put a note on tracks 5 to 16, the pattern for it appears by itself.
 
 ![A new song has pattern 00 in row A and the cursor at the first step on track 1.](../images/new-song.png)
 
-The **Note Grid** is below it. It shows the 32 steps across all 16 tracks of the chosen column. Black lines separate tracks 1 to 4, 5 to 8, 9 to 12, and 13 to 16. The green frame marks the cursor and the selected slot. When a new song opens, the cursor is on track 1, step 1.
+The **Note Grid** is below it. It shows the 32 steps across all 16 tracks of the chosen column. Black lines separate tracks 1 to 4, 5 to 8, 9 to 12, and 13 to 16. The active frame marks the selection that the direction pad moves. When a new song opens, the cursor is on track 1, step 1.
 
 Find **Play** at the top right. The bar below the grids changes when you click a pattern or a note.
 
-**Checkpoint.** You see one column in the **Pattern Grid** with pattern 00 chosen and framed in green, an empty **Note Grid**, and the cursor on track 1, step 1.
+**Checkpoint.** You see one column in the **Pattern Grid** with pattern 00 chosen and framed, an empty **Note Grid**, and the cursor on track 1, step 1.
 
 ## 2. Write a short phrase
 
-1. Turn on **Auto Step** beside the piano.
+1. Turn off **Keytar** and **Pads** if either is on. The piano appears. Turn on **Auto Step**.
 2. Click a white key near the middle of the piano. A note appears on step 1.
 3. Click three more keys. Track 1 now has four notes.
 
-If a key writes nothing, check that **Write** is lit beside the piano. Check that the cursor is inside the **Note Grid** and that a sound is chosen. The new song starts with instrument 1 loaded with the starting sound.
+If a key writes nothing, check that **Write** is solid red below **Auto Step**. Check that the cursor is inside the **Note Grid** and that a sound is chosen. The new song starts with instrument 1 loaded with the starting sound.
 
 **Checkpoint.** Track 1 shows four notes on steps 1 to 4 with coloured fills, borders, and tails. Press **Play** at the top right. You hear the four notes loop. Press **Stop**, which replaces **Play** while the song runs.
 
@@ -38,14 +38,14 @@ If a note is wrong, select its slot in the **Note Grid** and click another piano
 
 ## 3. Clone the pattern into a second column
 
-1. In the **Pattern Grid**, click pattern 00 in the top row so its green frame is on that pattern. **CLONE** copies only the chosen pattern, not the whole column. To take the whole column first, click the number at the top of the column, such as 1; that selects all its patterns.
+1. In the **Pattern Grid**, click pattern 00 in the top row so its selection frame is on that pattern. **CLONE** copies only the chosen pattern, not the whole column. To take the whole column first, click the number at the top of the column, such as 1; that selects all its patterns.
 2. Click **CLONE** below the grids.
 3. Click track 1, step 1 in the **Note Grid**.
 4. Click a different piano key to replace that note in the clone.
 
 Step 2 creates pattern 01 with its own number and puts it in the top row of the next column. The new pattern is chosen, and its notes appear in the **Note Grid**. Pattern 00 in the first column keeps its old note. Pattern 01 in the second column has the changed note. Editing pattern 01 changes every place that uses pattern 01, and never changes pattern 00.
 
-**Checkpoint.** The **Pattern Grid** has two columns. The first column shows only 00 in the top row; its other rows are empty. The second column shows 01 in the top row with the green frame. The pattern chips show the colours of their notes and instruments. Press **Play**. The song plays pattern 00, then pattern 01, and then returns to the start.
+**Checkpoint.** The **Pattern Grid** has two columns. The first column shows only 00 in the top row; its other rows are empty. The second column shows 01 in the top row with the selection frame. The pattern chips show the colours of their notes and instruments. Press **Play**. The song plays pattern 00, then pattern 01, and then returns to the start.
 
 ## 4. Move the first note to the end
 
@@ -55,8 +55,8 @@ Step 2 creates pattern 01 with its own number and puts it in the top row of the 
 4. Turn on **Rotate**. Press left on the direction pad. The first note moves to step 4.
 5. Turn off **Rotate**. The arrows move the cursor again.
 6. Open **Mixer**. Click track 1 above its fader. The grid stays open for edits.
-7. Press **SENDS**. The send amounts appear. Press **SENDS** again to return to the notes.
-8. Close **Mixer**.
+7. Press **RACK**. Send amounts replace the notes.
+8. Close **Mixer**. The notes return below the rack. Close **RACK** to see the full grid.
 
 ## 5. Save the song
 

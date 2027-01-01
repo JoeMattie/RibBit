@@ -1,10 +1,16 @@
+---
+type: how-to
+title: Play notes with the keyboard
+tags: [keyboard, pads]
+---
+
 # Play notes with the keyboard
 
-The keyboard at the bottom right plays the current instrument and, with **Write** on, writes notes into the **Note Grid**. This page covers the piano, the **Keytar** rows, computer keys, MIDI keys, **Write**, and chords. To record notes while the song plays, see [Record notes while the song plays](recording.md). For connecting a MIDI keyboard and choosing the audio device, see [Set up sound and MIDI keyboards](sound-and-midi.md).
+The keyboard at the bottom right plays the current instrument and, with **Write** on, writes notes into the **Note Grid**. This page covers the piano, **Pads**, the **Keytar** rows, computer keys, MIDI keys, **Write**, and chords. To record notes while the song plays, see [Record notes while the song plays](recording.md). For connecting a MIDI keyboard and choosing the audio device, see [Set up sound and MIDI keyboards](sound-and-midi.md).
 
 ## Play and write with Write
 
-**Write** is above the keys at the right. It is on at first.
+**Write** sits below **Auto Step** on the left. Solid red writes notes. A pencil outline means you can play without writing. A new song starts with **Write** on.
 
 - With **Write** on, pressing a key writes a note at the cursor in the **Note Grid** and plays it.
 - With **Write** off, pressing a key plays it and changes no note.
@@ -29,28 +35,44 @@ With **Computer Keys** on above the keys, the computer keyboard plays the on-scr
 
 **Computer Keys** is off at first. The app remembers it.
 
+## Play and save a pad setup
+
+Keep a separate copy before you save custom assignments. Test 76 and earlier cannot open the new file.
+
+1. Turn off **Write** to try sounds without changing notes.
+2. Choose **Pads** to the right of **Computer Keys**. Pads 1 to 8 fill the bottom row. Pads 9 to 16 fill the top row.
+3. With **Instrument Track Lock Mode** off, right-click a pad. Choose an instrument from the song. Several pads can use the same instrument. Use **Undo** or **Redo** to change an assignment back.
+4. Play a pad. Each pad plays middle C (MIDI pitch 60), regardless of scale or octave. The preset arrows now change the sound of the last pad you heard.
+5. Save the song. Its assignments return when you reopen it. Choose **Pads** again to return to Piano and restore the piano instrument for the preset controls.
+
+![Pads below the Note Grid. Pad 1 plays Kick and pad 2 plays Snare.](../images/pads.png)
+
+With **Computer Keys** on, use `ZXCVBNM,` for the bottom row and `ASDFGHJK` for the top row. A MIDI keyboard uses notes 36 to 43 and 44 to 51 respectively.
+
+With **Write** on and Track Lock off, pad chords start on the cursor row. [Check the recorded hits and stops](recording.md#record-pads). With [Track Lock](tracks-and-sounds.md#instrument-track-lock-mode) on, pad 1 uses track 1 and instrument 1, and so on through 16. Turn the lock off to restore the saved assignments.
+
 ## Use the Keytar rows
 
-Turn on **Keytar** behind **Options** to replace the piano with two rows of keys. The app remembers the switch.
+Choose **Keytar** to the left of **Computer Keys**. It replaces Piano or Pads. Turn both **Keytar** and **Pads** off to return to Piano.
 
-Each row has all 12 notes without a gap, so a chord keeps the same shape wherever you play it. A top key is 5 semitones above the bottom key to its left and 4 above the one to its right. Each key shows its note name. Every C has a gold circle. The dark keys in both rows are the same black with a thin grey edge.
+With **Scale only** off, each row has all 12 notes without a gap, so a chord keeps the same shape wherever you play it. A top key is 5 semitones above the bottom key to its left and 4 above the one to its right. Each key shows its note name. Every C has a gold circle. The dark keys in both rows are the same black with a thin grey edge.
 
 Above the keys is a small overview of the whole keyboard from C-0 to C-7. It shows the bottom keys for each semitone and the top keys on the lines between them, with no gaps, light and dark keys, and a gold dot on every C. A green frame shows the keys in view. Keys outside the frame are less bright, and their dots stay gold. Drag on the overview to bring keys into view.
 
-With **Computer Keys** on and the Keytar shown:
+With **Computer Keys** on and **Scale only** off, Keytar uses these keys.
 
 - Z, X, C, V, B, N, M, comma, period, and slash play the bottom row from the C on.
 - A, S, D, F, G, H, J, K, L, and semicolon play the top row from the E on.
 - The key at the place of `[` moves down an octave, and the key at the place of `]` moves up an octave, as on the piano.
 - Z, A, and F play C, E, and G on a US keyboard layout.
 
-With **Keytar** on, a MIDI keyboard plays the two rows, too. Its white keys play the bottom row, one semitone each. Its black keys play the top row, each 5 semitones above the white key to its left. Between B and C and between E and F there is no black key; those top notes are in the bottom row, 5 white keys to the right. The C with MIDI number 48 plays the first C in view, so the **Octave** buttons, `[` and `]`, move the MIDI keyboard with the screen. Keys that would lie below C-0 or above C-7 do nothing. Nobody has tried this with a real MIDI keyboard yet. If you have one, please tell us how it plays.
+With **Keytar** on and **Scale only** off, a MIDI keyboard plays the two rows, too. Its white keys play the bottom row, one semitone each. Its black keys play the top row, each 5 semitones above the white key to its left. Between B and C and between E and F there is no black key; those top notes are in the bottom row, 5 white keys to the right. The C with MIDI number 48 plays the first C in view, so the **Octave** buttons, `[` and `]`, move the MIDI keyboard with the screen. Keys that would lie below C-0 or above C-7 do nothing. Nobody has tried this with a real MIDI keyboard yet. If you have one, please tell us how it plays.
 
 With **Keytar** on, a key that you hold stays green when you change the octave, as long as one of the two rows shows its note.
 
-With **Keytar** on, **Root** and **Scale or chord** stand beside the right **Octave** button. **Root** chooses the note that the scale starts from. **Scale or chord** offers Off, Major, Minor, 7, Maj7, and Min7. The root is bold, the notes in the scale or chord are light keys, and all other keys are dark, or all keys are light with Off. It starts at C Major, and the app remembers both choices. The colouring changes only the colours. Every key still plays and writes its own note. The piano is unchanged.
+With **Keytar** on, **Root** and **Scale or chord** stand beside the right **Octave** button. **Root** chooses the note that the scale starts from. **Scale or chord** offers Off, Major, Minor, 7, Maj7, and Min7. The root is bold, the notes in the scale or chord are light keys, and all other keys are dark, or all keys are light with Off. It starts at C Major, and the app remembers both choices. Turn on **Scale only** to keep just the chosen notes on both rows. In D minor the lower octave starts C, D, E, F. Turn it off to restore both chromatic rows.
 
-![The RibBit main window from 0.1.0-test.71 with Keytar on, Root D, and Scale or chord Minor. Two rows of keys replace the piano. Each row has all 12 notes without a gap, each key shows its note name, the D Minor notes are light, and all others are dark. The dark keys in both rows are the same black, and the D keys have bold names. Every C has a gold circle. Above the keys is a small overview from C-0 to C-7 with no gaps, the same light and dark keys, a gold dot on every C, and a green frame around the keys in view. The Root button shows D and the Scale or chord button shows Minor beside the right Octave button. The five-row left shelf is at the bottom left; the controls are to its right, with Record, Track, All, Drag: Move, Velocity, Glide, Automation and Playback Volume above, Cut, Copy, Paste, Options, Shuffle %, Slower, Faster and Tempo below, and Mixer at the right. The instrument row shows Lead with Metro, ½ Speed and Reverse left of Edit. Pattern chips with the colours of notes and instruments, glass-topped notes, metal arp notes with interval marks on track 15, tails, stops, and the selected pattern 03 in the bottom row of column 5 are shown for the test song Pond at midnight, with the E-5 note at track 13, step 1 selected.](../images/two-rows.png)
+![Keytar with C Major and Scale only selected. Both rows omit notes outside the scale.](../images/two-rows.png)
 
 ## Hold several keys and write chords
 
@@ -108,7 +130,7 @@ While something is dragged in the **Note Grid**, keys still sound together and w
 
 ### When held keys are released
 
-Stop, swapping the piano and the two **Keytar** rows, opening another song, and another window coming to the front release every held key, whether a letter, a finger, a MIDI key, or the mouse holds it, and whether **Write** is on or off. A key that is still held then plays and writes nothing until you press it again or slide off and back on. A held computer letter also ends when the computer keyboard changes.
+Stop, switching between Piano, Keytar, and Pads, opening another song, and another window coming to the front release every held key, whether a letter, a finger, a MIDI key, or the mouse holds it, and whether **Write** is on or off. A key that is still held then plays and writes nothing until you press it again or slide off and back on. A held computer letter also ends when the computer keyboard changes.
 
 With **Write** off, playing keys changes no note and adds no undo step.
 
