@@ -27,10 +27,10 @@ const mixer::EffectPreset& defaultPreset(const Effect& effect, const juce::Strin
 }
 } // namespace
 
-TEST_CASE("each kind of effect comes with some presets, all different, and the first is how it comes into the rack")
+TEST_CASE("each kind of effect has at least 15 distinct presets, and the first is how it comes into the rack")
 {
     for (const auto& kind : mixer::effectKinds()) {
-        CAPTURE(kind.name);
+        CAPTURE(std::string{kind.name});
         const auto& presets = mixer::defaultPresetsFor(kind.usual);
         REQUIRE_FALSE(presets.empty());
         CHECK(presets.size() >= 15);
@@ -67,6 +67,27 @@ TEST_CASE("each kind of effect comes with some presets, all different, and the f
     for (const auto& preset : mixer::defaultPresetsFor(Amp{}))
         ampModels.insert(std::get<Amp>(preset.settings).model);
     CHECK(static_cast<int>(ampModels.size()) == Amp::modelCount);
+}
+
+TEST_CASE("each pedal can select its fifteenth preset and recall it from the settings alone")
+{
+    PresetPage rig;
+    for (const auto& kind : mixer::effectKinds()) {
+        CAPTURE(std::string{kind.name});
+        rig.putOnMaster(3, kind.usual);
+        rig.openList();
+        const auto names = rig.namesInList();
+        REQUIRE(names.size() >= 15);
+        rig.choose(names[14]);
+        const auto& chosen = mixer::defaultPresetsFor(kind.usual).at(14);
+        CHECK(rig.app.editor.song().masterEffects[2] == chosen.settings);
+        CHECK(rig.lit() == juce::String{chosen.name});
+        rig.pressName();
+        rig.undo();
+        CHECK(rig.app.editor.song().masterEffects[2] == kind.usual);
+        rig.putOnMaster(3, chosen.settings);
+        CHECK(rig.preset() == juce::String{chosen.name});
+    }
 }
 
 TEST_CASE("the arrows go through all presets in turn, each is one step for Undo, and On stays as it is")
@@ -121,7 +142,7 @@ TEST_CASE("the row names a preset by its settings, and says so when there is non
     SUBCASE("the arrow to the left starts with the last one")
     {
         rig.press(arrowBack);
-        CHECK(rig.preset() == "Half time");
+        CHECK(rig.preset() == juce::String{mixer::defaultPresetsFor(Pumper{}).back().name});
     }
     SUBCASE("the list has none lit")
     {
@@ -136,7 +157,9 @@ TEST_CASE("the presets of the filter make up for the loudness that they take awa
     const std::vector<std::pair<juce::String, int>> gains{
         // In halves of a decibel.
         {"Darker", 5},       {"Under water", 7}, {"Only bass", 4}, {"Thinner", 3},
-        {"Only treble", 15}, {"Telephone", 16},  {"Whistle", 14}};
+        {"Only treble", 15}, {"Telephone", 16},  {"Whistle", 14}, {"Sub cleanup", 0},
+        {"Soft cymbals", 1}, {"Hollow keys", 4}, {"Long sweep", 3}, {"Beat drop", 4},
+        {"Two tone", 8}, {"Bass wah", 4}, {"Soft attack", 2}};
     rig.putEffect(6, mixer::kindOf(TrackFilter{})->usual);
     REQUIRE(rig.shown() == "FX 6 Filter");
     for (const auto& [name, gain] : gains) {
@@ -712,10 +735,10 @@ TEST_CASE("the keyboard goes to the name of the preset when what it was on is hi
     CHECK(hasIt());
 }
 
-TEST_CASE("crusher comes with Usual unchanged plus seven distinct musical presets with finite balanced audio")
+TEST_CASE("Crusher keeps Usual first and renders distinct presets with finite balanced audio")
 {
     const auto& presets = mixer::defaultPresetsFor(Crusher{});
-    REQUIRE(presets.size() == 8);
+    REQUIRE_FALSE(presets.empty());
     CHECK(presets.front().name == "Usual");
     CHECK(presets.front().purpose == "As the effect comes into the rack");
     CHECK(presets.front().settings == Effect{Crusher{}});
@@ -835,19 +858,17 @@ TEST_CASE("crusher comes with Usual unchanged plus seven distinct musical preset
         }
 }
 
-TEST_CASE("Final Bell II comes with seven presets including both shift directions and note tracking")
+TEST_CASE("Final Bell II presets include both shift directions and note tracking")
 {
-    CHECK(namesFor(RingMod{}).size() == 7);
     REQUIRE(namesFor(RingMod{}).contains("In-Tune Harmonics"));
     CHECK(std::get<RingMod>(defaultPreset(RingMod{}, "In-Tune Harmonics").settings).followNotes);
     CHECK(std::get<RingMod>(defaultPreset(RingMod{}, "Shift Up").settings).direction == RingMod::Direction::up);
     CHECK(std::get<RingMod>(defaultPreset(RingMod{}, "Deep Shift Down").settings).direction == RingMod::Direction::down);
 }
 
-TEST_CASE("4xAA presets cover five speakers and two failing batteries")
+TEST_CASE("4xAA presets cover five speakers and failing batteries")
 {
     const TinySpeaker pedal;
-    REQUIRE(namesFor(pedal).size() == 7);
     const auto preset = [&](const char* name) { return std::get<TinySpeaker>(defaultPreset(pedal, name).settings); };
     CHECK(preset("Pocket Radio") == pedal);
     CHECK(preset("Telephone Call").speaker == TinySpeaker::Speaker::phone);
@@ -858,9 +879,8 @@ TEST_CASE("4xAA presets cover five speakers and two failing batteries")
     CHECK(preset("Broken Handheld").noise.value() > 0);
 }
 
-TEST_CASE("Fry Switch offers seven presets including a manual trigger and a backwards chop")
+TEST_CASE("Fry Switch presets include a manual trigger and a backwards chop")
 {
-    CHECK(namesFor(Stutter{}).size() == 7);
     REQUIRE(namesFor(Stutter{}).contains("Manual Hold"));
     CHECK(std::get<Stutter>(defaultPreset(Stutter{}, "Manual Hold").settings).every == StutterEvery{0});
     const auto chop = std::get<Stutter>(defaultPreset(Stutter{}, "Reverse Chop").settings);
@@ -871,7 +891,7 @@ TEST_CASE("Fry Switch offers seven presets including a manual trigger and a back
 TEST_CASE("Couch Co-Op presets include single-voice vibrato and a wide ensemble")
 {
     const auto names = namesFor(Chorus{});
-    REQUIRE(names.size() == 7);
+    REQUIRE_FALSE(names.isEmpty());
     CHECK(names[0] == "Classic");
     const auto vibrato = std::get<Chorus>(defaultPreset(Chorus{}, "Vibrato").settings);
     CHECK(vibrato.voices == ChorusVoices{1});
@@ -888,7 +908,6 @@ TEST_CASE("Couch Co-Op presets include single-voice vibrato and a wide ensemble"
 
 TEST_CASE("Astro-Matic presets include a tape null, hollow feedback and a synced sweep")
 {
-    REQUIRE(namesFor(Flanger{}).size() == 7);
     const auto pedal = [](const char* name) { return std::get<Flanger>(defaultPreset(Flanger{}, name).settings); };
     CHECK(pedal("Through-Zero Tape").throughZero);
     CHECK(pedal("Through-Zero Tape").feedback == FlangerFeedback{0});
@@ -899,7 +918,6 @@ TEST_CASE("Astro-Matic presets include a tape null, hollow feedback and a synced
 TEST_CASE("The Bubbler presets span shellac to clean vinyl")
 {
     REQUIRE(mixer::kindOf(Vinyl{}) != nullptr);
-    CHECK(namesFor(Vinyl{}).size() == 7);
     CHECK(std::get<Vinyl>(defaultPreset(Vinyl{}, "1920s Shellac").settings).year.value() == 1920);
     CHECK(std::get<Vinyl>(defaultPreset(Vinyl{}, "Clean 1990").settings).year.value() == 1990);
 }

@@ -173,7 +173,7 @@ TEST_CASE("when nobody may look into the folder with the presets, the app says s
 TEST_CASE("all built-in crusher presets round-trip cleanly through preset files on disk")
 {
     const auto& defaults = mixer::defaultPresetsFor(Crusher{});
-    REQUIRE(defaults.size() == 8);
+    REQUIRE(defaults.size() >= 15);
     const TwoCopies copies;
     {
         PresetsRig rig{copies};
