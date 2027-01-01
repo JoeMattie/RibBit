@@ -47,20 +47,40 @@ def check_release(tag, revision, get):
     return evidence[1]
 
 
-def check_site(root):
-    if root.is_symlink() or {path.name for path in root.iterdir()} != FILES:
-        raise ValueError('Expected only the eight production files at site root.')
+GRID_FILES = {'index.html', 'main.js', 'canvas.js', 'fonts.js', 'input.js', 'instantiate.mjs',
+              'meter.js', 'scheduling.js', 'grid.wasm', 'LICENSE.txt', 'NOTICE.txt', 'THIRD-PARTY-NOTICES.txt'}
+
+
+def check_site(root, grid=False, report=False):
+    expected = FILES | ({'grid'} if grid else set())
+    if root.is_symlink() or {path.name for path in root.iterdir()} != expected:
+        raise ValueError('Unexpected Pages root contents.')
+    assets = {name: FILES for name in FILES}
+    if grid:
+        folder = root / 'grid'
+        if folder.is_symlink() or not folder.is_dir() or {path.name for path in folder.iterdir()} != GRID_FILES:
+            raise ValueError('Unexpected Note Grid package contents.')
+        assets.update({'grid/' + name: GRID_FILES for name in GRID_FILES})
     manifest = hashlib.sha256()
-    for name in sorted(FILES):
+    for name, siblings in sorted(assets.items()):
         path = root / name
         if path.is_symlink() or not path.is_file() or not path.stat().st_size:
             raise ValueError(f'Expected a nonempty regular file for {name}')
         data = path.read_bytes()
-        if path.suffix in {'.html', '.js'}:
-            for asset in re.findall(r"""(?:src=|href=|from |new URL\()["']([^"']+)""", data.decode()):
-                if asset != 'data:,' and asset not in {f'./{file}' for file in FILES}:
+        if path.suffix in {'.html', '.js', '.mjs'}:
+            allowed = {'data:,'} | {f'./{file}' for file in siblings}
+            if grid and name == 'index.html':
+                allowed.add('./grid/')
+                if b'href="./grid/"' not in data:
+                    raise ValueError('Missing Note Grid preview link.')
+            references = r"""(?:src=|href=|from |new URL\(|fetch\(|addModule\()\s*["']([^"']+)"""
+            for asset in re.findall(references, data.decode()):
+                if asset not in allowed:
                     raise ValueError(f'{name} references {asset} outside the package')
-        manifest.update(f'{hashlib.sha256(data).hexdigest()}  {name}\n'.encode())
+        line = f'{hashlib.sha256(data).hexdigest()}  {name}'
+        if report:
+            print(line)
+        manifest.update((line + '\n').encode())
     return manifest.hexdigest()
 
 
@@ -74,7 +94,7 @@ if __name__ == '__main__':
         if tag:
             run_id = check_release(tag, revision, github)
             print(f'Confirmed {tag} from release run {run_id}.')
-    elif sys.argv[1] == 'site':
-        print('SHA-256 of the sorted site manifest:', check_site(Path(sys.argv[2])))
+    elif sys.argv[1] in ('site', 'grid-site'):
+        print('SHA-256 of the sorted site manifest:', check_site(Path(sys.argv[2]), sys.argv[1] == 'grid-site', report=True))
     else:
         sys.exit('Expected source or site.')

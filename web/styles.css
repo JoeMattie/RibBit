@@ -15,7 +15,8 @@ header, .project, #files, .transport, .editor, label, h1 {
   align-items: center;
   gap: 12px;
 }
-header { margin-bottom: 24px; }
+header { margin-bottom: 24px; flex-wrap: wrap; }
+.preview { color: var(--mint); margin-left: auto; font-weight: 600; text-underline-offset: 4px; }
 h1 { font-size: 30px; letter-spacing: -1.4px; margin: 0; }
 svg { width: 39px; fill: var(--mint); }
 .badge {
