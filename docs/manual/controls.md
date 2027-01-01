@@ -14,7 +14,7 @@ The upper miniature and up arrow turn green for the Pattern Grid. The lower mini
 
 | Area | Controls |
 | --- | --- |
-| Top left | Song title above **Song**, **X**, and **Y** (with unsaved dots), and the RibBit logo below. Hover over the logo for shortcuts and the Help hint. Temporary notices cover only the logo so the buttons stay usable. |
+| Top left | Song title above **Song**, **X**, and **Y** (with unsaved dots), and the RibBit logo below. The logo shows the version. Hover over it for the [Hotkey Hover Guide](shortcuts.md#editing-and-playback-hotkeys) and the Help hint. Temporary notices cover only the logo so the buttons stay usable. |
 | Top centre | The Pattern Grid has four rows, A to D. |
 | Top right | **Group**, **Play**, **Loop**, **Follow**, **Playback Volume**, **Undo**, **Redo**, and the direction pad. |
 | Middle | The Note Grid has 32 steps and 16 tracks. A track number chooses where to write. |
@@ -34,7 +34,7 @@ Shared **Write** sits right of **Options** with its own red outline beside the g
 **Piano**, **Instrument Edit**, and **FX Shelf** sit beside the instrument strip below the notes. The lower row has the same green outline. The **FX Shelf** frog gains a red border and a red tongue when selected. A green musical note with two red waves between **Piano** and the frog opens **Instrument Edit** and keeps its screen reader name and selection border. **Options** opens directly below its button over part of the Note Grid. The playback controls stay at the top right.
 
 - In both grids, **Select** beside **All** marks two corners with a white box that turns green on the second press. The direction pad moves the cursor or extends the box.
-- **Rotate** appears for editable selections spanning multiple steps. With **Rotate** on, use left or right on the direction pad, the mouse wheel, or a horizontal right-drag inside the selection to cycle steps.
+- **Rotate** appears for editable selections spanning multiple steps. With **Rotate** on, use left or right on the direction pad, the mouse wheel, or a horizontal right-drag inside the selection to cycle steps. Left-drag to select the next box without turning **Rotate** off.
 - **Copy** and **Paste** appear when available. **Wrap** beside **Paste** continues past step 32 at step 1.
 - In the Pattern Grid, **Clone** creates an independent pattern. **Repeat** shares the pattern number.
 - Tap **Tempo**, **Shuffle**, or a selected note’s **Velocity** or [**Offset**](write-notes.md#delay-a-note) to leave a slider open. Its buttons change the value one step at a time.
@@ -166,7 +166,7 @@ Piano and Keytar share **Root** and **Scale or chord**. [Piano](keyboards.md#use
 
 ## Settings, Help, and About
 
-**Settings** is behind **Options**. It has four sections in its top row: **Sound**, **MIDI**, **Folders**, and **Skins**. **Sound** is open at first. Escape or the **Close** button closes the panel, and Tab and Shift+Tab move around inside it.
+**Settings** is behind **Options**. The desktop tabs are **Sound**, **MIDI**, **Folders**, **Skins**, and [**MCP**](mcp.md). **Sound** is open at first. Escape or the **Close** button closes the panel, and Tab and Shift+Tab move around inside it.
 
 - **Sound** chooses the sound device and its buffer, and shows the device, the buffer, the delay, and how many times the sound dropped out. If the sound keeps dropping out under a heavy load, it suggests a larger buffer or fewer notes at once. RibBit stops nothing and changes no setting. **Reset dropouts** sets the dropout count back to zero.
 - **MIDI** names each MIDI keyboard that RibBit hears, including one it cannot use and one that was unplugged, and shows the last message a keyboard sent, such as "Last from Keyboard A: knob 74, value 53 (channel 12)". It leaves out the clock. See [Set up sound and MIDI keyboards](sound-and-midi.md).

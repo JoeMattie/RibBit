@@ -34,7 +34,7 @@ The piano is shown by default. Click a white or black key to play it. **Octave**
 
 For example, choose **C** and **Hungarian Minor**. Between E♭ and F♯, the two black keys play E and F. Choose **Off** for the standard piano layout. Only Keytar has a **Scale only** switch.
 
-![Test 82 main window with Piano in C Major, the four-column playing panel at lower left, and shared Write right of Options.](../images/main-window.png)
+![RibBit 0.1.83 main window with Piano in C Major, the four-column playing panel at lower left, and shared Write right of Options.](../images/main-window.png)
 
 With **Computer Keys** on in the rightmost column of the playing panel, the computer keyboard plays the on-screen piano on the lowest two rows of letters, as the **Keytar** rows do. Letters appear on the keys that the computer keys play. The letters follow the same sequence of pitches from the first C in view, even when the key colours change. With the standard layout, they play these keys.
 

@@ -103,6 +103,7 @@ Repeats share pattern numbers. Gaps leave existing patterns in place. If an appe
 | Double-click a note | Delete on the second release. **Hear tap** previews once. **Undo** restores it. |
 | **Undo** | Restore overwritten notes. |
 | Start the wheel over the single selected note (with **Rotate** off) | Change its pitch by a semitone per notch, or by an octave with Shift. Scroll down through C-0, Stop, and Pattern Break. |
+| Left-drag with **Rotate** on in Notes or Automation | Draw the next selection, even from a filled slot or inside the previous box. When you release the mouse, **Rotate** stays on for the new selection. |
 | Wheel over a Notes or Automation selection with **Rotate** on | Scroll up to rotate right or down to rotate left, wrapping within each selected track. Outside the selection, scrolls normally ([#1811](https://github.com/JoeMattie/RibBit/issues/1811)). |
 | Horizontal right-drag inside a Notes or Automation selection with **Rotate** on | Each cell width rotates one step left or right, wrapping within the selection. Release to apply or Escape to cancel; one **Undo** reverses the drag ([#1812](https://github.com/JoeMattie/RibBit/issues/1812)). |
 | Double-click an empty slot | Place a stop there when the second click is released. |
@@ -140,7 +141,7 @@ One notch of the wheel over a number or its bar changes an ordinary value by exa
 
 ## Editing and playback hotkeys
 
-Hover over the RibBit logo to see the keys for the current controls. The table groups shortcuts by keyboard position.
+Hover over the RibBit logo at the top left to open the **Hotkey Hover Guide**. Badges follow the current controls. The direction pad has no **4** or **5** badges. Both keys still work. The table groups shortcuts by keyboard position.
 
 | | 1 | 2 | 3 | 4 | 5 |
 | --- | --- | --- | --- | --- | --- |
@@ -157,7 +158,7 @@ Hover over the RibBit logo to see the keys for the current controls. The table g
 - After you type a number, such as a tempo, click into the notes before you use 1 to 5. The number pad plays nothing and presses no button.
 - With Ctrl, Alt, or Cmd held, no editing hotkey does anything. Shift only applies to **To start**.
 
-![Hovering over the logo shows hotkeys for playback, arrows, Delete, right-click, and Escape.](../images/hotkeys.png)
+![The guide shows playback and editing keys, with no badges above the direction pad.](../images/hotkeys.png)
 
 ## Computer keyboard notes
 
