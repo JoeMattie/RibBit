@@ -106,7 +106,7 @@ void ControlsArea::connectBack()
     automation.setLitColours(&look::Skin::automation, &look::Skin::textOnAutomation);
     connectEdit(automation, [this] {
         if (workspace.isGridCovered()) {
-            context.panels.showMixerBoard(true);
+            context.panels.showMixerLayout(MixerLayout::faders);
             return;
         }
         const bool showsNotes = workspace.side() == PatternSide::notes;

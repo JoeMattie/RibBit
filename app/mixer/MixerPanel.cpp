@@ -158,14 +158,14 @@ MixerPanel::MixerPanel(AppContext& contextToUse, mixer::ShelfPositions& position
         auto& saved = positions[shownSong];
         if (board.isCompact()) {
             showSends();
-            context.panels.showMixerDisplay();
+            context.panels.showMixerLayout(MixerLayout::full);
         } else if (open)
             showSends();
         else if (saved.view == MixerView::sendsOverPedal && !saved.displays.empty()) {
             saved.view = MixerView::pedal;
             restoreDisplay();
         } else {
-            context.panels.showMixerBoard(true);
+            context.panels.showMixerLayout(MixerLayout::faders);
         }
     };
     for (const auto rack : allRacks) {
@@ -578,7 +578,7 @@ void MixerPanel::openOrClose(int place)
     if (!board.isVisible() || board.isCompact()) {
         if (!open)
             positions[shownSong].view = MixerView::grid;
-        context.panels.showMixerDisplay();
+        context.panels.showMixerLayout(board.isVisible() ? MixerLayout::full : MixerLayout::display);
         if (board.isVisible() && open && open->place == place)
             return;
     }
@@ -590,11 +590,11 @@ void MixerPanel::openOrClose(int place)
     openLargeView(place);
 }
 
-void MixerPanel::setCompact(bool compact)
+void MixerPanel::setLayout(MixerLayout layoutToShow)
 {
-    board.setCompact(compact);
+    board.setLayout(layoutToShow);
     auto& saved = positions[shownSong];
-    if (compact && !open && !saved.displays.empty()) {
+    if (board.isCompact() && !open && !saved.displays.empty()) {
         saved.view = MixerView::pedal;
         restoreDisplay();
     }
@@ -613,8 +613,16 @@ void MixerPanel::showSends()
 void MixerPanel::restoreDisplay()
 {
     auto& saved = positions[shownSong];
-    if (saved.view != MixerView::pedal || saved.displays.empty())
+    if (saved.view != MixerView::pedal || saved.displays.empty()) {
+        if (board.isVisible() && board.displayOnly()) {
+            // Removing the last display can delete this panel while it is updating the song.
+            juce::MessageManager::callAsync([panel = SafePointer<MixerPanel>{this}] {
+                if (panel && panel->board.isVisible() && panel->board.displayOnly() && !panel->open)
+                    panel->context.panels.showMixerLayout(MixerLayout::hidden);
+            });
+        }
         return;
+    }
     const auto place = std::ranges::find(saved.effects, saved.displays.back().effect);
     openLargeView(static_cast<int>(place - saved.effects.begin()), false);
 }
@@ -628,8 +636,10 @@ bool MixerPanel::popDisplay()
     saved.displays.pop_back();
     if (saved.view == MixerView::pedal && saved.displays.empty())
         saved.view = MixerView::grid;
-    if (saved.view == MixerView::grid)
-        context.panels.showMixerBoard(true);
+    if (board.displayOnly() && saved.view != MixerView::pedal)
+        context.panels.showMixerLayout(MixerLayout::hidden);
+    else if (saved.view == MixerView::grid)
+        context.panels.showMixerLayout(MixerLayout::faders);
     else
         restoreDisplay();
     return true;
@@ -685,7 +695,7 @@ bool MixerPanel::goBack()
         return true;
     }
     if (!presets.isVisible())
-        return board.isVisible() && !board.isCompact() && popDisplay();
+        return showsDisplay() && popDisplay();
     showPresets(false);
     return true;
 }

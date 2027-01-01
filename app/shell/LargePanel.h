@@ -14,7 +14,7 @@ public:
                juce::Rectangle<int> rowPart = {});
 
     bool showsBoard() const { return overGrid != nullptr && overGrid->isVisible(); }
-    void showMixerParts(bool board, bool shelf, int gridHeight);
+    void showMixerParts(MixerLayout, bool shelf, juce::Rectangle<int> boardArea);
 
     // Whether one of its parts lies over this place on the page. What stays in reach between them is not covered.
     bool covers(juce::Rectangle<int> placeOnPage) const;

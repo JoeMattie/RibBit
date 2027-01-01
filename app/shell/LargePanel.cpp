@@ -86,15 +86,15 @@ void LargePanel::place(juce::Rectangle<int> titlePart, juce::Rectangle<int> cont
         overControls->setBounds(buttonsIn(rowBounds));
 }
 
-void LargePanel::showMixerParts(bool board, bool shelf, int gridHeight)
+void LargePanel::showMixerParts(MixerLayout layoutToShow, bool shelf, juce::Rectangle<int> boardArea)
 {
-    overGrid->setVisible(board);
+    overGrid->setVisible(!boardArea.isEmpty());
     content->setVisible(shelf);
     overControls->setVisible(shelf);
     const auto areas = layout::areaBounds();
-    gridBounds = board ? areas.grid.withTrimmedTop(gridHeight) - getPosition() : juce::Rectangle<int>{};
-    if (board) {
-        dynamic_cast<PanelOverGrid&>(*content).setCompact(gridHeight > 0);
+    gridBounds = boardArea - getPosition();
+    if (showsBoard()) {
+        dynamic_cast<PanelOverGrid&>(*content).setLayout(layoutToShow);
         overGrid->setBounds(gridBounds.reduced(look::size::gap, spaceAroundPartOverGrid));
     }
     contentBounds = shelf ? areas.largePanel - getPosition() : juce::Rectangle<int>{};

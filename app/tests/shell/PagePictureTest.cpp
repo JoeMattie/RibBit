@@ -737,3 +737,33 @@ TEST_CASE("the direction pad moves between real columns at the left edge of the 
         }
     }
 }
+
+TEST_CASE("pictures of the radar and Mixer sharing the grid")
+{
+    for (const auto side : {PatternSide::notes, PatternSide::automation}) {
+        PageWithNotes rig;
+        REQUIRE(rig.app.workspace.change(setEffect(0, Compressor{})));
+        rig.app.workspace.showSide(side);
+        if (side == PatternSide::automation)
+            rig.app.workspace.putAutomationNote({3, 8});
+        rig.deliverChanges();
+        click(*rig.page, "FX Shelf");
+        const auto keep = [&](juce::String name) {
+            deliverMessages();
+            name += side == PatternSide::notes ? "-notes" : "-automation";
+            for (const auto size : {juce::Point{960, 600}, juce::Point{1280, 800}}) {
+                rig.page->setSize(size.x, size.y);
+                keepToLookAt(*rig.page, name + "-" + juce::String(size.x));
+            }
+        };
+        keep("grid");
+        click(*rig.page, "Glass of FX 1");
+        REQUIRE_FALSE(rig.app.workspace.isGridCovered());
+        keep("radar");
+        click(*rig.page, "Mixer");
+        REQUIRE(rig.app.workspace.isGridCovered());
+        keep("both");
+        click(*rig.page, "Glass of FX 1");
+        keep("mixer");
+    }
+}
