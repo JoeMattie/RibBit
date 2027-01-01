@@ -71,6 +71,15 @@ std::size_t indexOf(PlayheadStyle style)
     return static_cast<std::size_t>(std::distance(styles.begin(), found));
 }
 
+#if defined(__EMSCRIPTEN__)
+extern "C" [[clang::import_name("openManual")]] void openBrowserManual(const char* address);
+
+void openManual(PanelHost& host, SongDesk&)
+{
+    host.closeDrawer();
+    openBrowserManual(manual);
+}
+#else
 /// Closes the drawer in any case, and the area with it.
 void openManual(PanelHost& host, SongDesk& desk)
 {
@@ -79,6 +88,7 @@ void openManual(PanelHost& host, SongDesk& desk)
         return host.closeDrawer();
     desk.ask(questions::manualNotOpened(manual, isInNetwork), {});
 }
+#endif
 
 } // namespace
 
@@ -99,15 +109,13 @@ OptionsArea::OptionsArea(AppContext& context)
     addAndMakeVisible(playhead);
 
     // Opening a panel closes the drawer, and this area with it.
-#if defined(__EMSCRIPTEN__)
-    settings.setEnabled(false);
-    about.setEnabled(false);
-    help.setEnabled(false);
-#else
     settings.onClick = [&context] { context.panels.openPanel("Settings", std::make_unique<SettingsPage>(context)); };
+#if defined(__EMSCRIPTEN__)
+    about.setEnabled(false);
+#else
     about.onClick = [&host = context.panels] { host.openPanel("About", std::make_unique<AboutPanel>()); };
-    help.onClick = [&host = context.panels, &desk = context.desk] { openManual(host, desk); };
 #endif
+    help.onClick = [&host = context.panels, &desk = context.desk] { openManual(host, desk); };
     addAndMakeVisible(trackLock);
     addAndMakeVisible(settings);
     addAndMakeVisible(about);
