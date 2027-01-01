@@ -127,7 +127,6 @@ TEST_CASE("on the back, keys sound but write nothing, and what belongs to notes 
     workspace.letGo(key);
     workspace.enterNote(Pitch(72));
     workspace.enterStop();
-    workspace.enterBreak();
     workspace.transpose(12);
     workspace.setInstrumentOfNotes();
     workspace.setVelocity(Velocity(10));

@@ -252,7 +252,7 @@ void LeftShelf::refresh()
     else
         write.setWords("Write automation",
                        "Record control changes at the cursor or, with Follow during playback, at the playhead");
-    patternBreak.setEnabled(canEdit && showsNotes);
+    patternBreak.setEnabled(canEdit);
     refreshStopNote(showsNotes);
     stopNote.setEnabled(canEdit);
     const bool canRotate = canEdit && workspace.selection().steps > 1;
