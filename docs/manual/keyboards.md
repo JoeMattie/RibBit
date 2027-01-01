@@ -18,16 +18,16 @@ A key on the screen takes over the track of the cursor until the song's next not
 
 The piano is shown by default. Click a white or black key to play it. **Octave** buttons move the visible keys by an octave.
 
-With **Computer** on above the keys, the computer keyboard plays the on-screen piano on the lowest two rows of letters, as the **Keytar** rows do. Letters appear on the keys that the computer keys play. The piano uses these places:
+With **Computer Keys** on above the keys, the computer keyboard plays the on-screen piano on the lowest two rows of letters, as the **Keytar** rows do. Letters appear on the keys that the computer keys play. The piano uses these places:
 
 - Z, X, C, V, B, N, M, comma, period, and slash play the white keys from the first C in view.
 - S, D, G, H, J, L, and semicolon play the black keys between them.
 - A, F, and K play nothing.
-- The key at the place of `[` moves down an octave, and the key at the place of `]` moves up an octave. They still do this while **Computer** is off.
+- The key at the place of `[` moves down an octave, and the key at the place of `]` moves up an octave. They still do this while **Computer Keys** is off.
 - Only the place of a key counts, so the layout works on a different keyboard language. The letters on the piano show what stands there. On a German keyboard, Ü and + change the octave. The number pad plays nothing.
 - With Shift, Ctrl, Alt, or Cmd held, the computer keys play nothing, so shortcuts keep working. After a shortcut such as Ctrl+Z, a letter that is still held does nothing until you let go and press it again.
 
-**Computer** is off at first. The app remembers it.
+**Computer Keys** is off at first. The app remembers it.
 
 ## Use the Keytar rows
 
@@ -37,7 +37,7 @@ Each row has all 12 notes without a gap, so a chord keeps the same shape whereve
 
 Above the keys is a small overview of the whole keyboard from C-0 to C-7. It shows the bottom keys for each semitone and the top keys on the lines between them, with no gaps, light and dark keys, and a gold dot on every C. A green frame shows the keys in view. Keys outside the frame are less bright, and their dots stay gold. Drag on the overview to bring keys into view.
 
-With **Computer** on and the Keytar shown:
+With **Computer Keys** on and the Keytar shown:
 
 - Z, X, C, V, B, N, M, comma, period, and slash play the bottom row from the C on.
 - A, S, D, F, G, H, J, K, L, and semicolon play the top row from the E on.
@@ -54,7 +54,7 @@ With **Keytar** on, **Root** and **Scale or chord** stand beside the right **Oct
 
 ## Hold several keys and write chords
 
-Keys held together sound together, with **Write** on or off. This works on the piano, the **Keytar** rows, the computer keys, and MIDI keys. On Windows, several fingers on a touch screen hold several keys at once. Nobody has tried this on a real touch screen yet, so please tell us how it goes. The mouse plays one key and counts as one held key. Live recording also writes chords: hold several keys while you record, and each one gets a row of its own, up to four; see [Record notes while the song plays](recording.md). Nobody has tried chords in **Record**, or the arpeggiator, by hand on Windows, with a touch screen or with a real MIDI keyboard.
+Keys held together sound together, with **Write** on or off. This works on the piano, the **Keytar** rows, the computer keys, and MIDI keys. On Windows, several fingers on a touch screen hold several keys at once. Nobody has tried this on a real touch screen yet, so please tell us how it goes. The mouse plays one key and counts as one held key. Live recording also writes chords: hold several keys while you record, and each one gets a row of its own, up to four; see [Record notes while the song plays](recording.md). Nobody has tried chords in **Follow**, or the arpeggiator, by hand on Windows, with a touch screen or with a real MIDI keyboard.
 
 If **Arp** is on for the current instrument, keys that you hold together are one arp note on the track of the cursor. The lowest key is the note itself and comes first; up to four keys above it become its other pitches. With **Write** on, the chord is stored in that one note, which keeps the five lowest keys. [Use the arpeggiator and arp notes](sounds.md#use-the-arpeggiator-and-arp-notes) explains it. With **Arp** off, the rules below apply.
 

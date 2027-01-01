@@ -1,26 +1,30 @@
 # RibBit manual
 
-RibBit is a pattern sequencer with a built-in synthesizer for Windows and Mac. This manual is organised by what you want to do. If RibBit is new to you, start with the tutorial. If you already have a song open, choose a task below.
+**[Play the browser beta](https://joemattie.github.io/RibBit/)** · [Make your first loop](manual/browser-beta.md) · [Save and reopen browser projects](manual/browser-projects.md)
 
-This manual describes the released build, [RibBit 0.1.0-test.75](https://github.com/JoeMattie/RibBit/releases/tag/0.1.0-test.75). Changes on `main` that are not in test 75 are not described here. [Help](manual/controls.md#options) opens the newest manual on `main`, so a link opened from the app can differ a little from your build. [Version notes](manual/version-notes.md) collect what changed in test 75 and in older test builds.
+The [first browser beta](manual/version-notes.md#first-browser-beta) plays one 16-step pattern on four tracks. It uses `.ribweb` projects. The desktop app uses `.rib` songs. The formats are incompatible.
+
+The rest of this manual covers [RibBit 0.1.0-test.76 for desktop](https://github.com/JoeMattie/RibBit/releases/tag/0.1.0-test.76). [Help](manual/controls.md#options) opens the newest manual on `main`, which may differ from your build. See [Version notes](manual/version-notes.md) for changes in each test build.
 
 ## Start here
 
 Start with [Build your first song](manual/first-song.md). It is a guided tutorial with checkpoints. You write a short phrase, clone a pattern, play the song, and save a `.rib` file that you can reopen and play.
 
+Test 76 introduces the [context bar](manual/controls.md#editing-bar). Older pictures show individual controls in their earlier positions. Use the [shortcut guide](manual/shortcuts.md) for current gestures.
+
 ## What works now
 
 - Use [Write and edit notes](manual/write-notes.md) to enter notes, set pitch, velocity, and glide, select and copy steps, transpose, rotate, and add stops or a pattern break.
-- Use [Move, copy, and change notes](manual/copy-notes.md) to drag notes, move selected notes with Shift and the arrow keys, clone selections, change pitch, erase slots or a drag to the right, carry a stop with the middle button, and turn a stop into a note.
-- Use [Copy and arrange patterns](manual/patterns.md) to copy, clone, repeat, move, box, group, and delete patterns and columns in the **Pattern Grid**, and to drag a pattern with the right button to repeat it, change its number, or draw a box around several.
+- [Move, copy, and change notes](manual/copy-notes.md) covers swaps, copies, painting, and erasing.
+- [Copy and arrange patterns](manual/patterns.md) explains linked repeats, independent clones, and boxes.
 - Use [Play and loop a song](manual/playback.md) to start, stop, loop, jump to a pattern, change tempo and shuffle, play at **½ Speed** or backwards with **Reverse**, keep time with **Metro**, and choose a playhead style.
-- Use [Record notes while the song plays](manual/recording.md) to turn on **Record** and **Write**, press **Play**, and play along from the screen, computer keys, or a MIDI keyboard, forwards or with **Reverse**. The cursor follows the music, held keys write chords on rows below each other, **Arp** writes them as one arp note, **Rec. wipes** deletes old notes on the rows you play, and the last note is kept at **Stop**.
+- Use [Record notes while the song plays](manual/recording.md) to turn on **Follow** and **Write**, press **Play**, and play along from the screen, computer keys, or a MIDI keyboard, forwards or with **Reverse**. The cursor follows the music, held keys write chords on rows below each other, **Arp** writes them as one arp note, **Rec. wipes** deletes old notes on the rows you play, and the last note is kept at **Stop**.
 - Use [Automation](manual/automation.md) to turn a pattern over, add automation notes, see and change their values, arm a note to move more controls into it, let the sound change while the song plays, and watch the controls move with it.
 - Use [Play notes with the keyboard](manual/keyboards.md) to play with the piano, **Keytar** rows, computer keys on the lower two rows, or MIDI keys, to play a MIDI keyboard on the **Keytar** rows, and to write chords.
 - Use [Choose and shape a sound](manual/sounds.md) to choose a sound from folders including **This song**, move your own sounds between your folders and rename or delete your own folders, play up to four oscillators and make a chord from one note, use the arpeggiator and arp notes, draw and keep your own waves, edit the synth controls, see the wave and envelope beside the wave choices, choose the colour of each instrument, and save, rename, or delete your own preset.
 - Use [Change the colours with skins](manual/skins.md) to choose one of five skins, make a skin of your own with eight colours, save it as a file, rename or delete it, share it with other people, and turn **Instrument colour in the notes** on or off.
 - [Mix tracks](manual/mixing.md) covers volume, mute, solo, routing, and presets. See the [six pedals added in test 73](manual/test-73-pedals.md) for controls and [automation](manual/automation.md#automate-the-new-pedals) for step changes and slides.
-- Use [Use two songs at once](manual/two-songs.md) to keep two songs in A and B, switch with the buttons or the key beside **]**, let one play while you work in the other, take over on the beat, copy notes between them, and keep each file and its changes separate.
+- Use [Use two songs at once](manual/two-songs.md) to keep two songs in X and Y, switch with the buttons or the key beside **]**, let one play while you work in the other, take over on the beat, copy notes between them, and keep each file and its changes separate.
 - Use [Save, open, and export songs](manual/saving.md) to work in the **SONG** window and its gallery, move songs into folders by dragging, choose the folder for new songs, save and rename `.rib` files, use **Save new**, **Save New Version** and **Overwrite**, group versions with **Version mode**, save a song picture, export WAV, MP3 or MIDI, read integrated LUFS and sample peak after a WAV or MP3 export, and answer open or replace prompts.
 - Use [Recover unsaved or missing songs](manual/recovery.md) to recover work after a crash, with the newest copy first, and to find spare copies on Windows.
 - [Assign a MIDI knob to a sound slider](manual/midi-knobs.md) to control **Pan** from your keyboard.
@@ -29,9 +33,9 @@ Start with [Build your first song](manual/first-song.md). It is a guided tutoria
 ## Reference
 
 - [Mixer pedal displays](manual/pedal-displays.md) describes how eight pedals respond to playback.
-- [Screen and controls](manual/controls.md) lists every area of the main window, the two rows of controls, the left shelf, the **Options** switches including **Instrument Track Lock Mode** and **Rec. wipes**, the **Mixer**, the Synth panel, **Settings** with its **Skins** section, **Help**, and **About**.
+- [Screen and controls](manual/controls.md) maps the first context bar trial, playback controls, and view switches.
 - [Song window and files](manual/song-window.md) covers folders, path entry, dragging songs between folders, save rules including **Save new**, **Save New Version** and **Overwrite**, **Version mode**, export details, file locations including skins, recovery copies, and spare copies.
-- [Keyboard and mouse shortcuts](manual/shortcuts.md) lists keys, the hotkeys for the left shelf and how to show them, drag modifiers, wheel actions, and keys in open windows or questions.
+- [Keyboard and mouse shortcuts](manual/shortcuts.md) lists keys, the editing shortcuts and how to show them, drag modifiers, wheel actions, and keys in open windows or questions.
 
 ## Understand how RibBit works
 
@@ -41,5 +45,5 @@ Start with [Build your first song](manual/first-song.md). It is a guided tutoria
 
 ## About this manual
 
-- [Version notes and test 75 changes](manual/version-notes.md) lists what changed in test 75, older test build differences, and picture sources.
+- [Version notes and test 76 changes](manual/version-notes.md) lists what changed in test 76, older test build differences, and picture sources.
 - [RibBit README](../README.md) has the short overview and download links.

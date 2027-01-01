@@ -27,7 +27,10 @@ void Drawer::paintOverChildren(juce::Graphics& g)
 void Drawer::resized()
 {
     const auto from = placeOfButton();
-    const auto page = getLocalBounds().reduced(look::size::gap);
+    auto page = getLocalBounds().reduced(look::size::gap);
+    const auto areas = layout::areaBounds();
+    if (areas.controls.contains(from))
+        page.setRight(areas.views.getX());
     const auto under = content->getLocalBounds().withCentre(from.getCentre()).withY(from.getBottom() + look::size::gap);
     const auto hasRoom = under.getBottom() <= page.getBottom();
     const auto place = (hasRoom ? under : under.withBottomY(from.getY() - look::size::gap)).constrainedWithin(page);

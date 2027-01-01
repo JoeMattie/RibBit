@@ -161,7 +161,7 @@ void VolumeControl::describe()
 
 void VolumeControl::paintOverChildren(juce::Graphics& g)
 {
-    if (slider->isInNote())
+    if (slider->isVisible() && slider->isInNote())
         RaisedDeck::paintSideInNoteOutline(g, flankInStrip(), RaisedDeck::pctV0Rel, RaisedDeck::pctV1Rel);
 }
 
@@ -295,6 +295,14 @@ void VolumeControl::paint(juce::Graphics& g)
         RaisedDeck::paintNumberReadout(g, flankInStrip(), number.getText(), number.isBeingEdited());
 }
 
+void VolumeControl::showParts(bool compact, bool faders)
+{
+    isCompact = compact;
+    slider->setVisible(faders);
+    number.setVisible(faders);
+    resized();
+}
+
 void VolumeControl::resized()
 {
     placeFader(0, false);
@@ -302,6 +310,10 @@ void VolumeControl::resized()
 
 void VolumeControl::placeFader(int spaceUnderLabel, bool hasSwitches)
 {
+    if (!slider->isVisible()) {
+        plateHeightInStrip = 0;
+        return;
+    }
     if (isCompact)
         spaceUnderLabel = labelHeight;
     if (spaceUnderLabel > 0) {

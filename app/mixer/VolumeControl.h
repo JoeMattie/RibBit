@@ -67,7 +67,7 @@ public:
     // note than before, or into none, this forgets a drag that was meant for that one.
     void showInNote(bool isInNote, const std::optional<AutomationInput>& goesInto);
 
-    void setCompact(bool compact) { isCompact = compact; }
+    void showParts(bool compact, bool faders);
     juce::Rectangle<int> labelRow() const; // As wide as the strip.
 
     void paint(juce::Graphics&) override;

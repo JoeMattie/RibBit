@@ -179,9 +179,10 @@ public:
             addAndMakeVisible(button);
         };
         place(automation, Picture::curve, 5, 4);
-        place(mixer, Picture::faders, 58, 4);
-        place(edit, Picture::guitar, 5, 59);
-        place(fx, Picture::frog, 58, 59);
+        place(controls.mixerButton().rack, Picture::rack, 58, 4);
+        place(mixer, Picture::faders, 111, 4);
+        place(edit, Picture::guitar, 58, 59);
+        place(fx, Picture::frog, 111, 59);
     }
 
     void showFooter(bool editing, bool shelf)
@@ -193,14 +194,11 @@ public:
 
     void paint(juce::Graphics& g) override
     {
-        const auto pair = [&g](float y, bool active) {
-            g.setColour(juce::Colour{0xff101822});
-            g.fillRoundedRectangle(1, y, 110, 51, 8);
-            g.setColour(juce::Colour{active ? 0xff42eb96 : 0xff627081});
-            g.drawRoundedRectangle(1, y, 110, 51, 8, active ? 2.0f : 1.0f);
-        };
-        pair(1, automation.getToggleState() || mixer.getToggleState());
-        pair(56, edit.getToggleState() || fx.getToggleState());
+        const bool active = edit.getToggleState() || fx.getToggleState();
+        g.setColour(juce::Colour{0xff101822});
+        g.fillRoundedRectangle(54, 56, 110, 51, 8);
+        g.setColour(juce::Colour{active ? 0xff42eb96 : 0xff627081});
+        g.drawRoundedRectangle(54, 56, 110, 51, 8, active ? 2.0f : 1.0f);
     }
 
     ViewButton &automation, &mixer, &edit;
@@ -234,9 +232,12 @@ public:
         place(controls, bounds.controls);
         place(edits, bounds.controls);
         const auto& patterns = edits.getChildren();
-        controls.placeFooter({notes.toStart, notes.clear, notes.clone, notes.cloneToTheRight, selection.select,
-                              selection.rotate, playback.metronome, playback.halfSpeed, playback.reverse},
+        switchGrid.onClick = [this] { targetPatterns(!editingPatterns); };
+        controls.placeFooter({switchGrid, notes.toStart, notes.clear, notes.clone, notes.cloneToTheRight,
+                              selection.select, selection.rotate, playback.metronome, playback.halfSpeed,
+                              playback.reverse},
                              {patterns.begin(), patterns.end()});
+        addMouseListener(&wheel, true);
         songs.addMouseListener(this, true);
         songs.groupButton().addMouseListener(this, false);
         grid.addMouseListener(this, true);
@@ -283,6 +284,7 @@ public:
 
     ~Page() override
     {
+        removeMouseListener(&wheel);
         context.workspace.removeListener(this);
         listenForKeys(nullptr);
     }
@@ -298,20 +300,22 @@ public:
         auto* panel = frontPanel();
         if (drawer != nullptr && panel != nullptr && panel->isParentOf(&drawer->openedBy()))
             closeDrawer(); // Its button goes with the panel.
+        const bool keepMixer = other != nullptr && mixer != nullptr;
+        // Removing the grid from the viewport takes away its focus.
+        if (!keepMixer)
+            layoutGrid(MixerLayout::hidden);
         giveFocusBack(panel, focusedBeforePanel);
         if (panel != nullptr && panel->isParentOf(focusedBeforeQuestion.get()))
             focusedBeforeQuestion = focusedBeforePanel; // The question that is in front stays.
-        if (other != nullptr && mixer != nullptr) {
-            other.reset();
-            showMixer(currentBoard(), false);
+        other.reset();
+        footer = Footer::play;
+        if (keepMixer) {
+            showMixer(mixerLayout, false);
             return;
         }
-        other.reset();
         mixer.reset();
-        footer = Footer::play;
         views.showFooter(false, false);
         files.refreshButtons();
-        layoutGrid(Board::hidden);
         const bool wasWindow = std::exchange(isWindowOpen, false);
         if (wasWindow)
             pauseClicks();
@@ -404,7 +408,7 @@ public:
     void paint(juce::Graphics& g) override
     {
         const auto place = g.getClipBounds();
-        if (gridView.isVisible())
+        if (gridView.getViewedComponent())
             return;
         const auto inside = grid.getBounds();
         if (place.intersects(inside) || !place.intersects(inside.expanded(static_cast<int>(grid::outlineReach))))
@@ -453,29 +457,17 @@ private:
 
     enum class Footer { play, instrument, effects };
 
-    enum class Board { hidden, faders, display };
+    MixerLayout mixerLayout = MixerLayout::hidden;
 
-    Board currentBoard() const
+    void showMixerLayout(MixerLayout next) override
     {
-        if (!mixer || !mixer->showsBoard())
-            return Board::hidden;
-        return context.workspace.isGridCovered() ? Board::display : Board::faders;
-    }
-
-    void showMixerBoard(bool show) override
-    {
-        showMixer(show ? Board::faders : Board::hidden, footer == Footer::effects);
-    }
-
-    void showMixerDisplay() override
-    {
-        showMixer(Board::display, footer == Footer::effects);
+        showMixer(next, footer == Footer::effects);
     }
 
     void showEffectShelf() override
     {
         if (footer != Footer::effects)
-            showMixer(currentBoard(), true);
+            showMixer(mixerLayout, true);
     }
 
     void toggleShelf()
@@ -485,10 +477,10 @@ private:
             views.mixer.onClick();
             return;
         }
-        showMixer(currentBoard(), footer != Footer::effects);
+        showMixer(mixerLayout, footer != Footer::effects);
     }
 
-    void showMixer(Board board, bool effects)
+    void showMixer(MixerLayout board, bool effects)
     {
         if (effects) {
             other.reset();
@@ -496,15 +488,16 @@ private:
         } else if (footer == Footer::effects) {
             footer = Footer::play;
         }
-        if (board == Board::hidden && !effects) {
+        if (board == MixerLayout::hidden && !effects) {
             if (other == nullptr)
                 return closePanel();
             mixer.reset();
         }
-        layoutGrid(board);
+        const auto boardArea = layoutGrid(board);
         if (mixer)
-            mixer->showMixerParts(board != Board::hidden, effects, board == Board::faders ? gridView.getHeight() : 0);
-        views.mixer.setOn(board != Board::hidden);
+            mixer->showMixerParts(board, effects, boardArea);
+        controls.mixerButton().refreshRack();
+        views.mixer.setOn(board == MixerLayout::faders || board == MixerLayout::full);
         present();
     }
 
@@ -534,37 +527,46 @@ private:
             const bool effects = footer == Footer::effects;
             if (footer != Footer::instrument)
                 other.reset();
-            return showMixer(effects ? Board::hidden : Board::faders, effects);
+            return showMixer(effects ? MixerLayout::hidden : MixerLayout::faders, effects);
         }
         other = std::move(frame);
         footer = isInstrument ? Footer::instrument : Footer::play;
         if (isInstrument && mixer != nullptr && mixer->showsBoard())
-            return showMixer(currentBoard(), false);
+            return showMixer(mixerLayout, false);
         mixer.reset();
-        layoutGrid(Board::hidden);
+        layoutGrid(MixerLayout::hidden);
         present();
     }
 
-    void layoutGrid(Board board)
+    juce::Rectangle<int> layoutGrid(MixerLayout board)
     {
+        mixerLayout = board;
         const auto area = layout::areaBounds().grid;
-        const bool split = board == Board::faders;
-        context.workspace.setGridCovered(board == Board::display);
-        if (split == gridView.isVisible())
-            return;
-        gridView.setVisible(split);
-        if (split) {
-            const auto height = grid.slotPlaces().slot({trackCount / 2 - 1, 0}).getBottom();
-            gridView.setBounds(area.withHeight(juce::roundToInt(height)));
+        context.workspace.setGridCovered(board == MixerLayout::full);
+        if (board == MixerLayout::hidden) {
+            if (gridView.getViewedComponent()) {
+                gridView.setVisible(false);
+                gridView.setViewedComponent(nullptr);
+                grid.setBounds(area);
+                addAndMakeVisible(grid, getIndexOfChildComponent(&gridView));
+            }
+            return {};
+        }
+
+        gridView.setVisible(board != MixerLayout::full);
+        if (board == MixerLayout::full)
+            return area;
+
+        const auto height = juce::roundToInt(grid.slotPlaces().slot({trackCount / 2 - 1, 0}).getBottom());
+        auto boardArea = area;
+        gridView.setBounds(board == MixerLayout::faders ? boardArea.removeFromTop(height)
+                                                       : boardArea.removeFromBottom(height));
+        if (!gridView.getViewedComponent()) {
             grid.setSize(area.getWidth() - gridView.getScrollBarThickness(), area.getHeight());
             gridView.setViewedComponent(&grid, false);
             revealTrack();
-        } else {
-            // The full grid paints selection frames outside its edges.
-            gridView.setViewedComponent(nullptr);
-            grid.setBounds(area);
-            addAndMakeVisible(grid, getIndexOfChildComponent(&gridView));
         }
+        return boardArea;
     }
 
     void revealTrack()
@@ -688,6 +690,10 @@ private:
     {
         lastSide = context.workspace.side();
         editingPatterns = patterns;
+        songs.setSelectorColour(patterns ? &look::Skin::active : &look::Skin::outline);
+        grid.setSelectorColour(patterns ? &look::Skin::outline : &look::Skin::active);
+        switchGrid.setEnabled(context.workspace.canEditNotes());
+        switchGrid.setNeededFirst(neededToReachNotes(context.workspace));
         edits.showTarget(patterns, lastSide);
         controls.setPatternTarget(patterns);
         shelf.setPatternTarget(patterns);
@@ -727,7 +733,9 @@ private:
     {
         files.refreshButtons();
         views.repaint();
-        targetPatterns(editingPatterns && lastSide == context.workspace.side() && !context.workspace.isHalfDone());
+        const bool hiddenSwitch = context.workspace.isGridCovered() && controls.mixerButton().showsRack();
+        const bool keepTarget = hiddenSwitch || lastSide == context.workspace.side();
+        targetPatterns(editingPatterns && keepTarget && !context.workspace.isHalfDone());
     }
     void letGoOfSong() override { lastInput.endPresses(); }
 
@@ -759,9 +767,23 @@ private:
     FilesArea files{context};
     SongsArea songs{context};
     GridArea grid{context};
+    struct WheelListener final : juce::MouseListener {
+        explicit WheelListener(Page& owner) : page(owner) {}
+
+        void mouseWheelMove(const juce::MouseEvent& event, const juce::MouseWheelDetails&) override
+        {
+            if (event.originalComponent != &page.grid && !page.grid.isParentOf(event.originalComponent))
+                page.grid.ignoreWheelUntilRest();
+            page.songs.wheelOutsideStrip(event);
+        }
+
+        Page& page;
+    } wheel{*this};
     juce::Viewport gridView;
     LeftShelf shelf{context};
     Transport transport{context, shelf.transportButtons(), songs};
+    ToolButton switchGrid{Icon::switchGrid, "", "Switch grid focus",
+                          "Switch the direction pad and edit buttons between the Pattern Grid and the Note Grid"};
     ControlsArea controls{context};
     EditBar edits{songs.editButtons()};
     bool editingPatterns = false;

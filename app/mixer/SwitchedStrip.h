@@ -44,9 +44,10 @@ public:
     // How much stays free above a single send and the name.
     static constexpr int aboveOnlySend = (effectPlaceCount - 1) * sendStep;
     // Where a strip of this width has its sends, or the places for its own effects.
-    static juce::Rectangle<int> areaOfSends(int width)
+    static juce::Rectangle<int> areaOfSends(int width, int height)
     {
-        return {besideStrip, aboveSends, width - 2 * besideStrip, effectPlaceCount * sendStep};
+        const int available = std::max(0, height - aboveSends);
+        return {besideStrip, aboveSends, width - 2 * besideStrip, std::min(available, effectPlaceCount * sendStep)};
     }
 
 protected:

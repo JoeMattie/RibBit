@@ -9,6 +9,12 @@ MixerButton::MixerButton(AppContext& contextToUse)
 {
     setOn(false);
     onClick = [this] { openOrClose(); };
+    rack.onClick = [this] {
+        const bool withFaders = getToggleState();
+        if (!mixer)
+            openOrClose();
+        mixer->toggleRack(withFaders);
+    };
 }
 
 MixerButton::~MixerButton()
@@ -17,15 +23,29 @@ MixerButton::~MixerButton()
         mixer->removeComponentListener(this);
 }
 
+bool MixerButton::showsRack() const
+{
+    return mixer && mixer->showsUpperHalf() && !mixer->showsDisplay();
+}
+
+void MixerButton::refreshRack()
+{
+    rack.setOn(mixer && mixer->rackActive());
+}
+
 void MixerButton::openOrClose()
 {
     if (mixer != nullptr) {
-        context.panels.showMixerBoard(!mixer->partOverGrid().isVisible());
+        if (mixer->showsUpperHalf())
+            context.panels.showMixerLayout(mixer->showsFaders() ? MixerLayout::display : MixerLayout::full);
+        else
+            context.panels.showMixerLayout(mixer->showsFaders() ? MixerLayout::hidden : MixerLayout::faders);
         return;
     }
     auto panel = std::make_unique<MixerPanel>(context, shelfPositions);
     panel->addComponentListener(this);
     mixer = panel.get();
+    mixer->onRackChanged = [this] { refreshRack(); };
     setOn(true);
     context.panels.openPanel("Mixer", std::move(panel));
 }
@@ -33,6 +53,7 @@ void MixerButton::openOrClose()
 void MixerButton::componentBeingDeleted(juce::Component&)
 {
     mixer = nullptr;
+    refreshRack();
     setOn(false);
 }
 

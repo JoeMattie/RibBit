@@ -15,6 +15,7 @@ public:
     ~InstrumentPicker() override;
 
     static constexpr int width = 312;
+    static constexpr int stripWidth = 267;
 
     void refresh();
     void resized() override;

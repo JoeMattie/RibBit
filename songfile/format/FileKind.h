@@ -38,6 +38,7 @@ struct FileKind {
     int oldestReader;
 };
 
+inline constexpr int padAssignmentsVersion = 35;
 /// Of a song that has Instrument Track Lock Mode on.
 inline constexpr int trackLockVersion = 5;
 /// Of a song that has automation notes.
@@ -66,6 +67,9 @@ inline constexpr int automatedMasterEffectsVersion = 22;
 inline constexpr int trackGroupsVersion = 23;
 /// Of a song with an effect for four tracks together, or with an automation note that changes one.
 inline constexpr int groupEffectsVersion = 24;
+/// A group effect or automation for one in places 5 to 8.
+inline constexpr int moreGroupPlacesVersion = 34;
+inline constexpr int oldGroupPlaceCount = 4;
 /// Of a song with an effect in one of the places of Master that came later, or with an automation note for one. Before,
 /// Master had `oldMasterPlaceCount` places.
 inline constexpr int moreMasterPlacesVersion = 26;
@@ -80,11 +84,11 @@ inline constexpr int soundStateVersion = 24;
 /// Version 2 of a song has patterns of a few tracks that play together, and says how many rows, tracks and steps there
 /// are.
 inline constexpr FileKind songFile{".rib", "pattern-song", "song",
-    std::max({groupEffectsVersion, tremoloVersion, soundStateVersion, ampVersion, fuzzVersion, filterGainVersion,
+    std::max({moreGroupPlacesVersion, tremoloVersion, soundStateVersion, ampVersion, fuzzVersion, filterGainVersion,
               louderTubeDriveVersion, eqTypesVersion, moreMasterPlacesVersion, sidechainVersion,
               effectGoalsVersion, automatedSidechainVersion, pumperSidechainVersion, pumperBassVersion, duckVersion,
               pingPongVersion, tapeVersion, partsOfStepVersion, sweetSpotVersion, automatedSweetSpotVersion,
-              effectWaysVersion,
+              effectWaysVersion, padAssignmentsVersion,
               gateRangeVersion, gateSidechainVersion, freezeVersion, shimmerVersion, filterSlopeVersion,
               filterWobbleVersion, filterFollowVersion, crusherVersion, ampModelVersion, moreAmpModelsVersion,
               automatedAmpModelVersion, eqPartVersion, eqThresholdVersion, bassCutVersion, autoGainVersion,

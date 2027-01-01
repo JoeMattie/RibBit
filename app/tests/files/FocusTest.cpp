@@ -580,12 +580,12 @@ TEST_CASE("Tab and a screen reader go through the bank, persistent controls and 
     const juce::StringArray shelf{"Transpose down a semitone", "Transpose up a semitone", "Stop note",
                                   "Transpose down 3 semitones", "Transpose up 3 semitones", "Pattern break",
                                   "Transpose down 5 semitones", "Transpose up 5 semitones", "Auto Step",
-                                  "Transpose down an octave", "Transpose up an octave", "PADS"};
-    juce::StringArray order{"Back to start", "Clear", "Clone notes", "Clone notes to the right", "Cut", "Copy",
-                            "Paste", "Wrap", "Select all", "Select between two slots", "Rotate",
+                                  "Transpose down an octave", "Transpose up an octave", "Write notes"};
+    juce::StringArray order{"Switch grid focus", "Back to start", "Clear", "Clone notes", "Clone notes to the right",
+                            "Cut", "Copy", "Paste", "Wrap", "Select all", "Select between two slots", "Rotate",
                             "Dragging moves notes and patterns", "Glide", "Velocity", "Tempo", "Shuffle %",
-                            "Metronome", "Half speed", "Reverse", "Options", "Automation", "Mixer", "Instrument Edit",
-                            "FX Shelf"};
+                            "Metronome", "Half speed", "Reverse", "Options", "Automation", "RACK", "Mixer",
+                            "Instrument Edit", "FX Shelf"};
     order.addArray(shelf);
     partOf<GridArea>(rig.page)->grabKeyboardFocus();
     for (const auto& next : order) {

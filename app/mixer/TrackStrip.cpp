@@ -112,10 +112,11 @@ void TrackStrip::forgetInput()
 void TrackStrip::resized()
 {
     constexpr int spaceBetweenSends = 3;
+    const int step = areaOfSends(getWidth(), getHeight()).getHeight() / effectPlaceCount;
     for (int place = 0; place < sends.size(); ++place) {
-        const int above = place == onlyPlace ? aboveOnlySend : place * sendStep;
+        const int above = place == onlyPlace ? aboveOnlySend : place * step;
         sends[place]->setBounds(besideStrip, aboveSends + above, getWidth() - 2 * besideStrip,
-                                sendStep - spaceBetweenSends);
+                                std::max(0, step - spaceBetweenSends));
     }
     SwitchedStrip::resized();
     writeTrack.setBounds(labelRow());

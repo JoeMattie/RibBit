@@ -154,20 +154,6 @@ MixerPanel::MixerPanel(AppContext& contextToUse, mixer::ShelfPositions& position
             card.lightUp();
     };
     board.onWayBack = [this] { showSends(); };
-    board.onToggleSends = [this] {
-        auto& saved = positions[shownSong];
-        if (board.isCompact()) {
-            showSends();
-            context.panels.showMixerDisplay();
-        } else if (open)
-            showSends();
-        else if (saved.view == MixerView::sendsOverPedal && !saved.displays.empty()) {
-            saved.view = MixerView::pedal;
-            restoreDisplay();
-        } else {
-            context.panels.showMixerBoard(true);
-        }
-    };
     for (const auto rack : allRacks) {
         auto& places = board.placesOf(rack);
         places.beforePutIn = [this] { showSong(); }; // The news of a change may still be on its way.
@@ -578,7 +564,7 @@ void MixerPanel::openOrClose(int place)
     if (!board.isVisible() || board.isCompact()) {
         if (!open)
             positions[shownSong].view = MixerView::grid;
-        context.panels.showMixerDisplay();
+        context.panels.showMixerLayout(board.isVisible() ? MixerLayout::full : MixerLayout::display);
         if (board.isVisible() && open && open->place == place)
             return;
     }
@@ -590,20 +576,57 @@ void MixerPanel::openOrClose(int place)
     openLargeView(place);
 }
 
-void MixerPanel::setCompact(bool compact)
+void MixerPanel::setLayout(MixerLayout layoutToShow)
 {
-    board.setCompact(compact);
+    board.setLayout(layoutToShow);
     auto& saved = positions[shownSong];
-    if (compact && !open && !saved.displays.empty()) {
+    if (board.isCompact() && !open && !saved.displays.empty()) {
         saved.view = MixerView::pedal;
         restoreDisplay();
+    }
+}
+
+bool MixerPanel::rackActive() const
+{
+    if (!showsUpperHalf())
+        return false;
+    if (!open)
+        return true;
+    const auto& displays = positions.at(shownSong).displays;
+    for (auto it = displays.rbegin(); it != displays.rend(); ++it)
+        if (it->previous != MixerView::pedal)
+            return it->previous != MixerView::grid;
+    return false;
+}
+
+void MixerPanel::toggleRack(bool withFaders)
+{
+    auto& saved = positions[shownSong];
+    if (!showsUpperHalf()) {
+        showSends();
+        context.panels.showMixerLayout(withFaders ? MixerLayout::full : MixerLayout::display);
+    } else if (open) {
+        saved.displays.pop_back();
+        saved.view = MixerView::sendsOverGrid;
+        closeLargeView();
+    } else if (saved.view == MixerView::sendsOverPedal && !saved.displays.empty()) {
+        for (auto& display : saved.displays) {
+            if (display.previous == MixerView::sendsOverGrid)
+                display.previous = MixerView::grid;
+            else if (display.previous == MixerView::sendsOverPedal)
+                display.previous = MixerView::pedal;
+        }
+        saved.view = MixerView::pedal;
+        restoreDisplay();
+    } else {
+        context.panels.showMixerLayout(withFaders ? MixerLayout::faders : MixerLayout::hidden);
     }
 }
 
 void MixerPanel::showSends()
 {
     auto& saved = positions[shownSong];
-    if (board.isCompact())
+    if (!showsUpperHalf())
         saved.view = MixerView::sendsOverGrid;
     else if (open)
         saved.view = MixerView::sendsOverPedal;
@@ -613,8 +636,16 @@ void MixerPanel::showSends()
 void MixerPanel::restoreDisplay()
 {
     auto& saved = positions[shownSong];
-    if (saved.view != MixerView::pedal || saved.displays.empty())
+    if (saved.view != MixerView::pedal || saved.displays.empty()) {
+        if (board.isVisible() && board.displayOnly()) {
+            // Removing the last display can delete this panel while it is updating the song.
+            juce::MessageManager::callAsync([panel = SafePointer<MixerPanel>{this}] {
+                if (panel && panel->board.isVisible() && panel->board.displayOnly() && !panel->open)
+                    panel->context.panels.showMixerLayout(MixerLayout::hidden);
+            });
+        }
         return;
+    }
     const auto place = std::ranges::find(saved.effects, saved.displays.back().effect);
     openLargeView(static_cast<int>(place - saved.effects.begin()), false);
 }
@@ -629,8 +660,8 @@ bool MixerPanel::popDisplay()
     if (saved.view == MixerView::pedal && saved.displays.empty())
         saved.view = MixerView::grid;
     if (saved.view == MixerView::grid)
-        context.panels.showMixerBoard(true);
-    else
+        context.panels.showMixerLayout(board.displayOnly() ? MixerLayout::hidden : MixerLayout::faders);
+    else if (saved.view == MixerView::pedal)
         restoreDisplay();
     return true;
 }
@@ -674,6 +705,7 @@ void MixerPanel::openLargeView(int place, bool selectPedal)
     view->showRound(rounds[static_cast<size_t>(place)].picture(false));
     cards[place]->showLargeViewOpen(true);
     board.showPicture(view->picture(), place);
+    onRackChanged();
     showSong();
 }
 
@@ -685,7 +717,7 @@ bool MixerPanel::goBack()
         return true;
     }
     if (!presets.isVisible())
-        return board.isVisible() && !board.isCompact() && popDisplay();
+        return showsDisplay() && popDisplay();
     showPresets(false);
     return true;
 }
@@ -707,6 +739,7 @@ bool MixerPanel::closeLargeView()
             racks.focusChosen();
     }
     board.showAllSends();
+    onRackChanged();
     return true;
 }
 

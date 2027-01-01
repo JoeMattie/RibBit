@@ -75,11 +75,13 @@ LeftShelf::LeftShelf(AppContext& contextToUse, ShelfHotkeys::LetterAt letterAt)
     addPitchButtons();
     addChildComponent(noteChanges);
     addChildComponent(autoStep);
-    addChildComponent(pads);
+    addChildComponent(write);
     autoStep.onClick = [this] {
         context.toggles.set(Toggle::moveCursorAfterNote, !autoStep.getToggleState());
     };
-    pads.onClick = [this] { context.toggles.set(Toggle::twoRowKeyboard, !pads.getToggleState()); };
+    write.setSignColour(&look::Skin::ribbitRed);
+    write.setLitColours(&look::Skin::ribbitRed, &look::Skin::textOnActive);
+    write.onClick = [this] { workspace.setWriting(!workspace.isWriting()); };
     context.toggles.addListener(this);
     togglesChanged();
 
@@ -138,6 +140,10 @@ void StepButton::placeInPad(juce::Rectangle<int> pad, Direction direction)
     setBounds(bounds + pad.getPosition());
     const auto local = juce::AffineTransform::translation(-bounds.getPosition().toFloat());
     wedge.applyTransform(local);
+    face.clear();
+    face.addTriangle(5, 1, side - 5, 1, half, half - 4);
+    face = face.createPathWithRoundedCorners(5.0f);
+    face.applyTransform(rotate.followedBy(local));
     arrow.clear();
     arrow.addTriangle(half - 8, 22, half + 8, 22, half, 10);
     arrow.applyTransform(rotate.followedBy(local));
@@ -154,9 +160,9 @@ void StepButton::paintButton(juce::Graphics& g, bool hovered, bool pressed)
     if (wedge.isEmpty())
         return ToolButton::paintButton(g, hovered, pressed);
     g.setColour(pressed ? look::colour::active : look::colour::control);
-    g.fillPath(wedge);
+    g.fillPath(face);
     g.setColour(hovered || hasKeyboardFocus(false) ? look::colour::focus : look::colour::outline);
-    g.strokePath(wedge, juce::PathStrokeType{2.5f});
+    g.strokePath(face, juce::PathStrokeType{1.5f});
     const auto ink = pressed ? look::colour::textOnActive : look::colour::text;
     g.setColour(ink.withMultipliedAlpha(isEnabled() ? 1.0f : 0.4f));
     g.strokePath(arrow, juce::PathStrokeType{2.0f});
@@ -234,6 +240,8 @@ void LeftShelf::refresh()
     select.setEnabled(canSelect || workspace.isSelecting());
     select.setOn(workspace.isSelecting());
     const bool showsNotes = workspace.side() == PatternSide::notes;
+    write.setOn(workspace.isWriting());
+    write.setEnabled(showsNotes);
     patternBreak.setEnabled(canEdit && showsNotes);
     refreshStopNote(showsNotes);
     stopNote.setEnabled(canEdit);
@@ -294,13 +302,12 @@ ShelfHotkeys::Buttons LeftShelf::buttonsInOrder()
 void LeftShelf::togglesChanged()
 {
     autoStep.setOn(context.toggles.isOn(Toggle::moveCursorAfterNote));
-    pads.setOn(context.toggles.isOn(Toggle::twoRowKeyboard));
 }
 
 void LeftShelf::placeBank(bool showsNotes)
 {
     autoStep.setVisible(true);
-    pads.setVisible(true);
+    write.setVisible(true);
     const auto place = [](ToolButton& button, int row, int x, int width) {
         const auto edge = rowEdges.begin() + row;
         const int y = aboveFirstRow + row * rowStep;
@@ -310,13 +317,13 @@ void LeftShelf::placeBank(bool showsNotes)
     };
     if (!showsNotes) {
         place(autoStep, 1, 5, 100);
-        place(pads, 1, 105, 100);
+        place(write, 1, 105, 100);
         place(stopNote, 2, 5, 100);
         place(patternBreak, 2, 105, 100);
         return;
     }
 
-    const std::array actions{&stopNote, &patternBreak, &autoStep, &pads};
+    const std::array actions{&stopNote, &patternBreak, &autoStep, &write};
     int row = 0;
     for (int i = 0; i < buttonsInRow; ++i) {
         auto& up = *pitchButtons[i];

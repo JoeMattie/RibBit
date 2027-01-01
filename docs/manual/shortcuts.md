@@ -1,3 +1,9 @@
+---
+type: reference
+title: Keyboard and mouse shortcuts
+tags: [keyboard, mouse]
+---
+
 # Keyboard and mouse shortcuts
 
 This reference lists keys, mouse drags, and wheel actions. For the steps that use them, follow the links to the task pages. On a Mac, Cmd takes the place of Ctrl in shortcuts unless a row says Ctrl.
@@ -9,7 +15,7 @@ This reference lists keys, mouse drags, and wheel actions. For the steps that us
 | Space | Start or stop playback. Works while the **Mixer**, Synth panel, **Settings**, or **About** is open. |
 | Escape | End or close what is open or under way, one thing for each press. When nothing else is open, open the **SONG** window with the keyboard in the songs; Escape again closes it. The song plays on, and selected notes stay. A held key counts once. |
 | Ctrl+N | Start a new song. |
-| Key beside `]` (usually `\`) | Switch between the songs **A** and **B**. Works wherever the A and B buttons can be pressed, including with a panel or the SONG window open, and while Computer is on. While typing in a field it types `\`. It does nothing with Ctrl, Alt, or Cmd held, during a drag, or on a second `\` key left of Z. A held key switches once. |
+| Key beside `]` (usually `\`) | Switch between the songs **X** and **Y**. Works wherever the X and Y buttons can be pressed, including with a panel or the SONG window open, and while Computer is on. While typing in a field it types `\`. It does nothing with Ctrl, Alt, or Cmd held, during a drag, or on a second `\` key left of Z. A held key switches once. |
 | Ctrl+S | Save the open song into its own file, whatever song is chosen in the list or gallery. If you have typed a new title, it still saves under the old name until you press **Rename**, **Save new**, or **Overwrite**. |
 | Ctrl+Shift+S | Open the window of the system to save the open song under another name. In the **SONG** window, **Save new** saves under the typed title in the folder shown without that window. |
 | Cmd+Q or Cmd+W on a Mac, Alt+F4 on Windows, or Ctrl+Q | Close RibBit. A message that only has to be read does not keep RibBit open, and the close button of the window works too. A question waits for your answer, and RibBit says so. |
@@ -36,20 +42,20 @@ While **Select** waits, the arrow keys and **Step** move the second corner and s
 
 | Action | Result |
 | --- | --- |
-| Drag a pattern with the left button | Move it to an empty slot, swap it with the pattern in the middle of another slot, or give it a new column behind the last or between two columns where a white line shows. |
-| Ctrl or Option with a left drag of a pattern, or **Drag: Copy** | Copy the pattern instead of moving it. You can press or let go of Ctrl, Shift, or Option at any time during the drag, and the keys held when you let go decide. If both Ctrl or Option and Shift are held, the one pressed last decides; if both were down before the drag began, it copies. |
-| Shift with a left drag of a pattern | Repeat the pattern instead of cloning or moving it. The keys held when you release decide; see the row above. |
-| Drag a pattern to the right with the right button | Repeat the pattern in the slot where you let go, or in a new column between two columns or behind the last one. Keys and the **Drag: Move** or **Drag: Copy** button make no difference. |
-| Drag a pattern up or down with the right button | Change its number. Hold Shift to go in tens. |
-| Drag from an empty slot, or drag left from a pattern with the right button | Draw a box around several patterns. Drag a pattern in the box to move them all; Ctrl or Option, or the middle button, clones them; Shift or a right drag to the right repeats them. **DELETE BOX** takes them out. A click in the Pattern Grid ends the box. |
-| Drag with the middle button | Copy the pattern to the drop place, whatever keys are held and whatever **Drag: Move** or **Drag: Copy** says. |
+| Left drag in **Move** | Swap two cells, even from a gap. Inside a box, move the whole box, even by a gap. |
+| Shift held throughout a left drag | Select a box from any slot. |
+| Right-click | Repeat the selection with linked notes, even over a filled slot. With an empty selection, repeat the clicked pattern back there. |
+| Middle-click or Ctrl + left-click | Clone with a new number, even over a filled slot. |
+| Right drag | Repeat one pattern in any direction. An empty source clears the destination. |
+| Middle drag | Clone one pattern. |
+| Click, then press again and drag sideways | Paint linked repeats of a previously selected pattern. An unselected pattern erases a row span. A selected box erases its path. |
+| **Undo** | Restore replaced cells. |
 | Drag a column number with the left button | Move the whole column. |
 | Drag a column number with the middle button | Clone the column with new pattern numbers. |
 | Drag a column number right with the right button | Repeat the column with the same pattern numbers. |
 | Drag a column number left with the right button | Select a group from that column to the column under the pointer. |
 | Double-click an empty slot | Put a new empty pattern there, with the next free number, and select it. Behind the last column it gets a new column. |
-| Right-click an empty slot | Place a copy of the chosen pattern there and select it. |
-| Right-click a filled pattern | Take that pattern out of its slot. |
+| Wheel over a single selected pattern | Change its number. Elsewhere over the slots, scroll. |
 | Wheel over the column numbers | Choose the previous or next column. The music follows when the wheel rests. |
 | Escape | End a drag without a change, or stop drawing a new box while keeping the old one. |
 
@@ -58,28 +64,24 @@ While **Select** waits, the arrow keys and **Step** move the second corner and s
 | Gesture | Result |
 | --- | --- |
 | Left click a slot | Move the cursor there and select that slot. A click does not create a note. |
-| Left drag on an empty slot | Draw a selection box. |
-| Left drag a filled slot | Move or copy it, depending on **Drag: Move** or **Drag: Copy**. Hold Ctrl (Option on a Mac) to copy. Hold Shift to draw a selection box instead. |
-| Press a note again right away and drag | Clone the note to the drop place. |
-| Drag with the middle button on a note or a stop | Carry a stop to the slot where you let go, on any track. It does not clone notes. |
-| Drag with the middle button on an **END** mark | Copy the mark, or the whole selection it is in, to the slot where you let go. |
-| Drag with the middle button on an empty slot, or on any slot with Shift | Draw a selection box. |
-| Right-click a filled slot | Erase the note, stop, or pattern break. |
-| Right-click an empty slot | Place a copy of the selection there and select it. |
-| Right-drag up or down on a note | Change its pitch. Hold Shift for octaves. |
-| Right-drag right on a note, stop, or **END** mark | Erase each slot the pointer passes, on that track only. It no longer copies a stop. |
-| Right-drag left on a note, stop, or **END** mark | Draw a selection box that includes the starting slot. |
-| Right-drag up or down on a stop | Turn the stop into a note. |
-| Right-drag up or down on an **END** mark | Copy the mark, or the whole selection it is in, to the slot where you let go. |
-| Wheel over a note | Change its pitch by a semitone per notch, or by an octave with Shift. |
+| Left drag in **Move** | Swap two slots, including gaps. Inside a selected box, move the whole box, even by a gap. |
+| Shift held throughout a left drag | Draw a box from any slot. |
+| Right-click | Copy selected notes, even over filled cells. With an empty selection, copy the clicked note back there. |
+| Middle-click or Ctrl + left-click | Clone notes, including over a filled destination. |
+| Right or middle drag | Copy one cell in any direction. A right drag from a gap clears the destination. |
+| Click, then press again and drag sideways | Paint a previously selected note. An unselected note erases a row span. A selected box erases its path. |
+| **Undo** | Restore overwritten notes. |
+| Wheel over a note | Change its pitch by a semitone per notch, or by an octave with Shift. Scroll down through C-0, Stop, and Pattern Break. |
 | Double-click an empty slot | Place a stop there when the second click is released. |
 | Escape | Cancel the drag, box, or **Clone** or **Select** that is waiting. |
-| Ctrl with a click on a Mac | Counts as a right click here and in the **Pattern Grid**. |
+
+With **Rotate** on, use 4 and 5 or the left and right pad buttons to cycle selected steps. Q switches back to cursor movement.
 
 ## Sliders and numbers
 
 | Gesture | Result |
 | --- | --- |
+| Click a footer value or drag from it | Open a slider or adjust temporarily. Escape cancels a drag. |
 | Drag a slider, fader, or knob | Change its value. On many controls, one drag is one undo step. |
 | Escape while dragging a slider, fader, or knob | Bring back the value from before the press for every note the drag changed. There is no Undo step, and whatever is open stays open. |
 | Click a slider | Jump to that value. On **Playback Volume**, a click alone moves nothing; a drag moves it from where it stands. |
@@ -97,42 +99,41 @@ While **Select** waits, the arrow keys and **Step** move the second corner and s
 
 One notch of the wheel over a number or its bar changes an ordinary value by exactly 1. That goes for **Velocity**, **Tempo**, **Shuffle %**, **Playback Volume**, **Master**, the faders and send boxes of the **Mixer**, including the faders of four tracks, and the percents, pitches and **Pan** of the **Edit** panel. Over **Speed** in the **Edit** panel, one notch moves to the next of its 21 speeds. Times, frequencies and volumes in dB go in steps of their own, such as 0.8 dB for **ALL FOUR** **Volume**. On a pedal, the wheel and arrow keys go by one for every value, except that the wheel over **Gap** goes by 5 ms. A pedal has no place to type a value. Shift changes nothing over a value. On a Mac, a trackpad needs a swipe of 48 points for each step of 1, and a mouse with a touch surface counts as a trackpad; for a long way, drag the control or type the number. One run of the wheel is one step for **Undo**, except for **Playback Volume**, which **Undo** does not know.
 
-## Hotkeys for the left shelf
+## Editing and playback hotkeys
 
-Each of the 25 buttons of the left shelf has a key of the computer. The keys lie like the buttons, in five rows of five, and go by the place of a key, so they are the same on every keyboard. They are always on, without a switch.
+Hover over the RibBit logo to see the keys for the current controls. The table groups shortcuts by keyboard position.
 
 | | 1 | 2 | 3 | 4 | 5 |
 | --- | --- | --- | --- | --- | --- |
 | **Row 1** | **To start**: the key left of 1, with or without Shift | **Play**: F1 or Space | **Loop**: F2 | **Undo**: F3 or Ctrl+Z | **Redo**: F4 or Ctrl+Y |
-| **Row 2** | **Clear**: 1 | **Clone**: 2 | **Clone →**: 3 | **Step** left: 4 | **Step** right: 5 |
-| **Row 3** | **Rotate** left: Q | **Rotate** right: W | **Select**: E | **Break**: R | **Stop note**: T |
+| **Row 2** | **Clear**: 1 | **Clone**: 2 | **Repeat**: 3 | **Step** left: 4 | **Step** right: 5 |
+| **Row 3** | Toggle **Rotate** with Q | Unassigned | **Select**: E | **Break**: R | **Stop note**: T |
 | **Row 4** | **+1**: A | **+2**: S | **+3**: D | **+5**: F | **+12**: G |
 | **Row 5** | **-1**: Z | **-2**: X | **-3**: C | **-5**: V | **-12**: B |
 
-- To show the keys, hold the pointer over the small keys field left of **Cut**. Every button that has a key then shows it at its upper left corner. A box over the **Note Grid** names the keys that have no button: Space, the arrow keys, the keys that erase, and Escape. It also says which letters belong to the piano while **Computer** is on. A click on the field does not keep the guide.
 - **To start** is the key at the place of the key left of 1, on every keyboard, and works with or without Shift. The guide shows the sign on it, such as ~ on a US keyboard, ^ on a German one, or ² on a French one.
 - A key does what a click on its button would do now. It does nothing while the button is grey or a panel covers it. A held key counts once. Only the two **Step** keys repeat while held.
-- While **Computer** is on, the letters A to G and Z to B belong to the piano instead. The pitch buttons do not turn grey; they still work with the mouse.
+- While **Computer Keys** is on, the letters A to G and Z to B belong to the piano instead. The pitch buttons do not turn grey; they still work with the mouse.
 - On some computers you have to hold Fn for F1 to F4. Ctrl+Z and Ctrl+Y (Cmd on a Mac) do the same as **Undo** and **Redo**.
 - After you type a number, such as a tempo, click into the notes before you use 1 to 5. The number pad plays nothing and presses no button.
-- With Ctrl, Alt, or Cmd held, no shelf key does anything. Shift only applies to **To start**.
+- With Ctrl, Alt, or Cmd held, no editing hotkey does anything. Shift only applies to **To start**.
 
-![The RibBit main window from 0.1.0-test.71 with the pointer over the small keys field left of Cut, so the hotkeys guide shows. Every button of the left shelf shows its key at its upper left corner: ~ on To start, F1 to F4, 1 to 5, Q to T, A to G, and Z to B. Song shows Esc, Save Cmd+S, Cut Cmd+X, Copy Cmd+C, Paste Cmd+V, All Cmd+A, and the two Octave buttons show the left and right bracket keys. A box over the Note Grid lists Space, Arrows, Delete, Fn+Delete, and Esc, and says that while the computer keys play the piano, A to G and Z to B belong to the piano. The test song Pond at midnight is open with pattern 03 in the bottom row of column 5 chosen and the E-5 note at track 13, step 1 selected. Its Pattern Grid chips show the colours of notes and instruments, and track 15 has metal arp notes with interval marks at steps 1, 9, 17 and 25. Record is at the left of the upper control row, with Track, All, Drag: Move, Velocity, Glide, Automation and Playback Volume beside it; Options stands beside Paste in the lower row, and Playback Volume and Tempo are next to the Mixer. The instrument row shows Lead with Metro, ½ Speed and Reverse left of Edit.](../images/hotkeys.png)
+![Shortcut labels on the playback controls, direction pad, and editing tools. The logo hint points to Help in Options.](../images/hotkeys.png)
 
 ## Computer keyboard notes
 
-Turn on **Computer** above the keys to make the computer keyboard play notes. Turn on **Write** as well to write them at the cursor.
+Turn on **Computer Keys** above the keys to make the computer keyboard play notes. Turn on **Write** as well to write them at the cursor.
 
 | Keyboard layout | Keys |
 | --- | --- |
 | Piano | Z, X, C, V, B, N, M, comma, period, and slash play the white keys from the C upward. S, D, G, H, J, L, and semicolon play the black keys between them. A, F, and K play nothing. |
 | Keytar rows | Z, X, C, V, B, N, M, comma, period, and slash play the bottom row from the C on. A, S, D, F, G, H, J, K, L, and semicolon play the top row from the E on. |
 
-Only the place of a key counts, so the layout works on other keyboard languages. The letters on the piano show what stands there. The key at the place of `[` moves down an octave, and the key at the place of `]` moves up an octave, with and without **Keytar**, and also while **Computer** is off. The number pad plays nothing. With Shift, Ctrl, Alt, or Cmd held, computer keys play nothing. MIDI keys keep working with those keys held. After a shortcut such as Ctrl+Z, a letter that is still held does nothing until it has gone up and is pressed again.
+Only the place of a key counts, so the layout works on other keyboard languages. The letters on the piano show what stands there. The key at the place of `[` moves down an octave, and the key at the place of `]` moves up an octave, with and without **Keytar**, and also while **Computer Keys** is off. The number pad plays nothing. With Shift, Ctrl, Alt, or Cmd held, computer keys play nothing. MIDI keys keep working with those keys held. After a shortcut such as Ctrl+Z, a letter that is still held does nothing until it has gone up and is pressed again.
 
 ## Keys in open windows
 
-While the **SONG** window, the **Mixer**, the **Options** switches, or another panel is open, Tab and Shift+Tab go around inside it. Return stays inside it unless you click a button beside it. Escape closes it, also the **SONG** window from its text fields. When nothing else is open or under way, Escape opens the **SONG** window with the keyboard in the songs. Selected notes stay, and the song plays on. A held Escape counts once, and it opens nothing while a mouse button or a finger is down. While the **Mixer** covers the notes, keys that change or select notes are off, and piano keys sound but write nothing. Undo, Redo and a recording go on.
+While the **SONG** window, the **Mixer**, the **Options** switches, or another panel is open, Tab and Shift+Tab go around inside it. Return stays inside it unless you click a button beside it. Escape closes it, also the **SONG** window from its text fields. When nothing else is open or under way, Escape opens the **SONG** window with the keyboard in the songs. Selected notes stay, and the song plays on. A held Escape counts once, and it opens nothing while a mouse button or a finger is down. The active grid stays editable above the Mixer faders.
 
 While you are dragging a slider, fader, or knob, Escape brings back the value from before the press instead and does nothing else, also when the key stays down after the mouse button is up: no panel closes, and **Clone** and **Select** go on. Whatever is open stays open.
 
@@ -142,7 +143,7 @@ In the gallery of the **SONG** window, the arrow keys walk through the pictures;
 
 When nothing has the keyboard, Tab and Shift+Tab go into what is open over the page, or on from the **Note Grid** when nothing is open. This happens right after the start and when the button that had the keyboard has gone grey, such as **Undo** after the last step back.
 
-When the **SONG** window, the **Mixer**, the **Options** switches, or another panel closes, the keyboard returns where it was. If that button or field is gone, hidden, off, or has turned into a question such as **Replace**, the keyboard goes to the panel that is open, or to the **Note Grid**, and not onto the question.
+Closing Mixer returns focus to the grid. When another panel closes, focus returns to the previous control if available.
 
 ## Questions and answers
 

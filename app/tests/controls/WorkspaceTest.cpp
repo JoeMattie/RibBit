@@ -463,7 +463,7 @@ TEST_CASE("the app starts with a new song and its only pattern selected, and an 
     CHECK(workspace.cursor() == SlotPosition{});
 }
 
-TEST_CASE("a tap on a pattern in the song selects it, and the cursor goes into its row")
+TEST_CASE("a tap on a pattern changes the column but keys still write at the note cursor")
 {
     Rig rig;
     Workspace& workspace = rig.app.workspace;
@@ -473,17 +473,13 @@ TEST_CASE("a tap on a pattern in the song selects it, and the cursor goes into i
     workspace.goToSlot({1, 2});
     CHECK(workspace.selectedSlot() == OrderSlot{1, 2});
     CHECK(workspace.shownPlace() == 1);
-    constexpr int sameTrackInRow = 2 * tracksInPattern + 1;
-    CHECK(workspace.cursor() == SlotPosition{sameTrackInRow, 7});
-    CHECK(workspace.selection() == SlotRect::single({sameTrackInRow, 7}));
+    CHECK(workspace.cursor() == SlotPosition{1, 7});
+    CHECK(workspace.selection() == SlotRect::single({1, 7}));
     CHECK(ear.modeChanges > 0);
 
-    workspace.enterNote(Pitch(60)); // The slot was empty, so it gets a pattern.
-    CHECK(rig.noteAt(sameTrackInRow, 7));
-    CHECK(workspace.shownColumn().at(2).has_value());
-
-    workspace.goToSlot({1, 0});
-    CHECK(workspace.cursor() == SlotPosition{1, 7});
+    workspace.enterNote(Pitch(60));
+    CHECK(rig.noteAt(1, 7));
+    CHECK_FALSE(workspace.shownColumn().at(2).has_value());
 }
 
 TEST_CASE("a tap on the number of a column selects all of it, and the cursor stays")

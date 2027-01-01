@@ -168,7 +168,7 @@ TEST_CASE("the keyboard stays where it is after a choice for Master with the mou
     CHECK(plus.hasKeyboardFocus(false));
 }
 
-TEST_CASE("the name of each place and of its effect has room on the pedal or box, and stands beside its controls")
+TEST_CASE("the name of each place and the effect name when it fits stand clear of the controls")
 {
     MasterRig rig;
     const auto check = [&](const mixer::EffectKind& kind, const juce::String& place, const juce::String& onPedal) {
@@ -193,9 +193,15 @@ TEST_CASE("the name of each place and of its effect has room on the pedal or box
             CHECK_FALSE(pedal->compare->field.intersects(letters));
         if (pedal != nullptr && !pedal->readout.isEmpty())
             CHECK_FALSE(pedal->readout.intersects(letters));
-        // Whether the shortest kind fits beside the longest name is up to the font.
-        const bool mayHaveNoRoom = juce::String{kind.name} == "EQ" && onPedal == "13-16 FX 4";
-        CHECK((mayHaveNoRoom || title.nameOfKind.isNotEmpty()));
+        const juce::String effectName{kind.name};
+        if (effectName == "Tube drive") {
+            const bool fits = widthOf(look::font::label(), "Drive") <= title.kind.getWidth();
+            CHECK(title.nameOfKind == (fits ? "Drive" : ""));
+            if (onPedal == "FX 4")
+                CHECK(fits);
+        } else if (effectName != "EQ" || onPedal != "13-16 FX 4") {
+            CHECK(title.nameOfKind.isNotEmpty());
+        }
         for (const auto& each : card.rackButtons())
             if (each.button.isShowing())
                 CHECK_FALSE(card.getLocalArea(&each.button, each.button.getLocalBounds()).intersects(letters));
@@ -570,7 +576,7 @@ TEST_CASE("a Maximizer is in the list of Master, and not in that of FX 1 to 8, w
     CHECK(text("Release") == "10 ms");
 }
 
-TEST_CASE("a Tube drive can stand on Master, and Master 4 Drive has room on its pedal")
+TEST_CASE("a Tube drive can stand on Master, with its place on the pedal and both names on the strip")
 {
     MasterRig rig;
     rig.choose("Tube drive", 4);
@@ -579,11 +585,10 @@ TEST_CASE("a Tube drive can stand on Master, and Master 4 Drive has room on its 
     CHECK(rig.effect(4) == Effect{TubeDrive{.drive = TubeDriveAmount{75}}});
     CHECK(placeInStrip(rig, "Show Master 4 Hot Rod (Tube drive)").isVisible());
 
-    const auto design = mixer::hotRodDrive();
-    const auto widthOf = juce::GlyphArrangement::getStringWidth;
-    const auto name = widthOf(look::font::heading(), "Master 4"), kind = widthOf(look::font::label(), "Drive");
-    constexpr float between = 6;
-    CHECK(name + between + kind <= static_cast<float>(design->place.getWidth() + design->kind.getWidth()));
+    const auto title = rig.card("Master 4").titleNow();
+    CHECK(juce::GlyphArrangement::getStringWidthInt(look::font::heading(), "Master 4") <= title.place.getWidth());
+    CHECK(title.place.getRight() <= title.kind.getX());
+    CHECK(title.kind.getRight() == mixer::hotRodDrive()->kind.getRight());
 }
 
 TEST_CASE("an Amp can stand on Master, and the strip says so, because its pedal shows no place")

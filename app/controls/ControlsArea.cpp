@@ -105,8 +105,8 @@ void ControlsArea::connectBack()
 {
     automation.setLitColours(&look::Skin::automation, &look::Skin::textOnAutomation);
     connectEdit(automation, [this] {
-        if (workspace.isGridCovered()) {
-            context.panels.showMixerBoard(true);
+        if (workspace.isGridCovered() && !mixer.showsRack()) {
+            context.panels.showMixerLayout(MixerLayout::faders);
             return;
         }
         const bool showsNotes = workspace.side() == PatternSide::notes;
@@ -175,7 +175,7 @@ void ControlsArea::refresh()
     const bool canSelect = canEdit && !workspace.cursorFollows();
     const bool showsNotes = workspace.side() == PatternSide::notes;
     const auto isGliding = canSelect ? workspace.glideAtCursor() : std::nullopt;
-    automation.setOn(!showsNotes && !workspace.isGridCovered());
+    automation.setOn(!showsNotes);
     automation.setEnabled(!workspace.isHalfDone());
     if (footer.empty())
         velocity.setVisible(showsNotes && !patternTarget);
@@ -232,14 +232,15 @@ void ControlsArea::paint(juce::Graphics& g)
 void ControlsArea::placeFooter(FooterButtons buttons, const std::vector<juce::Component*>& patternEdits)
 {
     noteEdits = {&buttons.clear, &buttons.clone, &buttons.repeat, &cut, &selectAll};
-    for (auto* button : {&buttons.toStart, &buttons.clear, &buttons.clone, &buttons.repeat, &wrap,
+    for (auto* button : {&buttons.switchGrid, &buttons.toStart, &buttons.clear, &buttons.clone, &buttons.repeat, &wrap,
                          &buttons.select, &buttons.rotate, &buttons.metronome, &buttons.halfSpeed, &buttons.reverse})
         addAndMakeVisible(button);
 
     buttons.repeat.setButtonText("Repeat");
     slower.setVisible(false);
     faster.setVisible(false);
-    footer = {&buttons.toStart, &buttons.clear, &buttons.clone, &buttons.repeat, &cut, &copy, &paste, &wrap};
+    footer = {&buttons.switchGrid, &buttons.toStart, &buttons.clear, &buttons.clone, &buttons.repeat,
+              &cut, &copy, &paste, &wrap};
     footer.insert(footer.end(), patternEdits.begin(), patternEdits.end());
     footer.insert(footer.end(), {&selectAll, &buttons.select, &buttons.rotate, &dragAction, &glide, &velocity, &arm,
                                  &tempo, &shuffle, &buttons.metronome, &buttons.halfSpeed, &buttons.reverse, &options});

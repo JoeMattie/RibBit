@@ -147,7 +147,7 @@ TEST_CASE("a second finger on Step moves the corner that the mouse holds, and th
     CHECK(rig.app.editor.song() == rig.song);
 }
 
-TEST_CASE("while SENDS covers the notes, grid edit buttons and shortcuts stay off")
+TEST_CASE("while RACK covers the notes, grid edit buttons and shortcuts stay off")
 {
     PageWithButtons rig;
     rig.workspace.copy();
@@ -164,7 +164,7 @@ TEST_CASE("while SENDS covers the notes, grid edit buttons and shortcuts stay of
     };
     checkThatTheyAreOn(true);
     rig.clickButton("Mixer");
-    rig.clickButton("SENDS");
+    rig.clickButton("RACK");
     REQUIRE(rig.workspace.isGridCovered());
     checkThatTheyAreOn(false);
 
@@ -445,14 +445,16 @@ TEST_CASE("one Mixer drag writes track 11 across Follow steps above the faders")
     CHECK(rig.app.editor.song() == before);
 }
 
-TEST_CASE("the playing bank keeps the same four rows on piano and pads")
+TEST_CASE("the playing bank keeps the same four rows on piano and Keytar")
 {
     PageWithButtons rig;
-    auto& pads = find(rig.page, "PADS");
-    REQUIRE_FALSE(pads.getToggleState());
-    for (const bool on : {false, true}) {
-        CHECK(pads.getToggleState() == on);
-        CHECK(rig.app.toggles.isOn(Toggle::twoRowKeyboard) == on);
+    auto& write = find(rig.page, "Write notes");
+    REQUIRE(write.getToggleState());
+    CHECK(std::ranges::count_if(rig.all<ToolButton>(), [](auto* button) {
+        return button->getTitle() == "Write notes";
+    }) == 1);
+    for (const bool keytar : {false, true}) {
+        CHECK(rig.app.toggles.isOn(Toggle::twoRowKeyboard) == keytar);
         const auto buttons = rig.all<ToolButton>();
         CHECK(std::ranges::count_if(buttons, [](auto* b) {
             return b->isShowing() && b->getTitle().startsWith("Transpose ");
@@ -464,7 +466,7 @@ TEST_CASE("the playing bank keeps the same four rows on piano and pads")
         };
         int bottom = 0;
         for (const auto& [interval, action] : {std::pair{"a semitone", "Stop note"}, {"3 semitones", "Pattern break"},
-                                               {"5 semitones", "Auto Step"}, {"an octave", "PADS"}}) {
+                                               {"5 semitones", "Auto Step"}, {"an octave", "Write notes"}}) {
             const auto down = box(juce::String("Transpose down ") + interval);
             const auto up = box(juce::String("Transpose up ") + interval);
             const auto third = box(action);
@@ -473,7 +475,7 @@ TEST_CASE("the playing bank keeps the same four rows on piano and pads")
             CHECK(up.getY() == third.getY());
             CHECK(down.getRight() <= up.getX());
             CHECK(up.getRight() <= third.getX());
-            CHECK(third.getX() == box("PADS").getX());
+            CHECK(third.getX() == box("Write notes").getX());
             bottom = down.getBottom();
         }
         rig.clickButton("Transpose up 3 semitones");
@@ -481,11 +483,20 @@ TEST_CASE("the playing bank keeps the same four rows on piano and pads")
         CHECK(rig.noteAt(start.track, start.step)->pitch == Pitch{63});
         rig.clickButton("Transpose down 3 semitones");
         CHECK(rig.app.editor.song() == rig.song);
-        rig.pressWithReturn("PADS");
+        const bool armed = !write.getToggleState();
+        rig.pressWithReturn("Write notes");
         rig.clickButton("Mixer");
+        CHECK(write.getToggleState() == armed);
         rig.clickButton("Mixer");
+        rig.clickButton("Options");
+        rig.clickButton("Keytar");
+        rig.clickButton("Options");
+        CHECK(rig.app.toggles.isOn(Toggle::twoRowKeyboard) != keytar);
+        CHECK(write.getToggleState() == armed);
+        CHECK(rig.workspace.isWriting() == armed);
+        CHECK(rig.workspace.cursor() == start);
     }
-    CHECK_FALSE(pads.getToggleState());
+    CHECK(write.getToggleState());
 }
 
 TEST_CASE("the playing bank advances from the last step to the first after a stop or a note")

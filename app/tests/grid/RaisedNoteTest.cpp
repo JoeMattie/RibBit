@@ -462,6 +462,7 @@ TEST_CASE("the lip of a note, and the free part above a soft one, belong to it f
         t.finger.release();
     });
     checkBoth([](auto& t, auto pointIn) {
+        t.context.workspace.select(SlotRect::single(place));
         t.finger.moveWithNothingPressed(pointIn(place));
         t.finger.turnWheel(
             pointIn(place),

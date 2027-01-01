@@ -22,7 +22,8 @@ public:
     /// Where a new key sounds. That is the track of another key with the same pitch, if there is one. Otherwise it is
     /// the cursor's track, or else the next one that no other key holds and that is not reserved. A finger that slides
     /// here from another key stays on its track. Empty when there is no such track.
-    std::optional<int> trackFor(Pitch, int cursorTrack, Press slidFrom,
+    /// With no pitch, a pad needs a track of its own.
+    std::optional<int> trackFor(std::optional<Pitch>, int cursorTrack, Press slidFrom,
                                 const std::function<bool(int track)>& isReserved = {}) const;
 
     /// Takes the track from a key that leaves.

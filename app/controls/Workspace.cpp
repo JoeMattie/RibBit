@@ -47,8 +47,8 @@ bool canSetSweepGlide(const AutomationNote& note, const ControlName& control, in
 
 constexpr double millisecondsPerSecond = 1000;
 constexpr std::chrono::milliseconds chosenSoundLength{500};
+constexpr Press shortPresetPress{-1};
 constexpr auto chooseSoundFirst = "Choose a sound first.";
-constexpr Press chosenPresetPress{-1}; // A press of its own, so that ending it leaves copies, steps and taps alone.
 
 /// Where the order has the same patterns, as close to a place as possible.
 std::optional<int> placeOf(const std::vector<Column>& order, const Column& column, int near)
@@ -277,20 +277,20 @@ std::optional<OrderSlot> Workspace::selectedSlot() const
 
 void Workspace::selectInOrder(int place, std::optional<int> row)
 {
-    select(place, row, groupWasChosenLast, loopBeforeCopy);
+    select(place, row, OrderSelection::browse, groupWasChosenLast, loopBeforeCopy);
     holdsCopy = holdsCopy && row && shownColumn().at(*row); // Without the copy, it is an empty slot like any other.
 }
 
 void Workspace::selectDropped(OrderSlot slot)
 {
     holdsCopy = false;
-    selectInOrder(slot.place, slot.row);
+    select(slot.place, slot.row, OrderSelection::placement, groupWasChosenLast, loopBeforeCopy);
 }
 
 void Workspace::selectNew(int place, std::optional<int> row)
 {
     holdsCopy = false;
-    select(place, row, groupWasChosenLast && isInGroup(place));
+    select(place, row, OrderSelection::placement, groupWasChosenLast && isInGroup(place));
 }
 
 void Workspace::selectRightClickCopy(OrderSlot slot, OrderSlot source)
@@ -335,7 +335,7 @@ void Workspace::selectCopy(OrderSlot slot)
 {
     const auto loop = playing ? loopedPlaces() : std::nullopt;
     const auto heldLoop = loop ? identityAt(editor.song().order, loop->first) : std::nullopt;
-    select(slot.place, slot.row, groupWasChosenLast, heldLoop);
+    select(slot.place, slot.row, OrderSelection::placement, groupWasChosenLast, heldLoop);
     holdScreen(playing, true);
 }
 
@@ -348,7 +348,7 @@ void Workspace::selectByTap(int place, std::optional<int> row)
 
 void Workspace::selectAndHold(int place, std::optional<int> row)
 {
-    select(place, row, isInGroup(place));
+    select(place, row, OrderSelection::browse, isInGroup(place));
     const bool isEmptySlot = chosenRow && !shownColumn().at(*chosenRow);
     holdScreen(playing && isEmptySlot, false);
 }
@@ -367,7 +367,8 @@ bool Workspace::staysAtSlot() const
 }
 
 /// Everything is set before the first listener hears of it.
-void Workspace::select(int place, std::optional<int> row, bool isGroupChosen, std::optional<Identity> heldLoop)
+void Workspace::select(int place, std::optional<int> row, OrderSelection cause, bool isGroupChosen,
+                       std::optional<Identity> heldLoop)
 {
     if (!identityAt(editor.song().order, place))
         return;
@@ -381,8 +382,18 @@ void Workspace::select(int place, std::optional<int> row, bool isGroupChosen, st
     chosenRow = row;
     const bool isOtherChoice = std::exchange(groupWasChosenLast, isGroupChosen) != isGroupChosen;
     showPlace(place, heldLoop);
-    if (row)
-        moveCursorTo(*row);
+    if (row) {
+        const auto inThatRow = [row = *row](SlotPosition before) {
+            return SlotPosition{row * tracksInPattern + inPattern(before).track, before.step};
+        };
+        for (auto& clip : clipboards)
+            if (clip && clip->from && !coversRow(clip->block, *clip->from, *row))
+                clip->from = inThatRow(*clip->from);
+        if (cause == OrderSelection::placement && rowOf(cursorPosition.track) != *row) {
+            const auto there = inThatRow(cursorPosition);
+            carryCursorTo(there, SlotRect::single(there));
+        }
+    }
     if (isOtherRow || isOtherChoice || endsHalfDone)
         tellModeChanged();
 }
@@ -391,22 +402,6 @@ bool Workspace::isInGroup(int place) const
 {
     const auto selected = group();
     return selected && contains(*selected, place);
-}
-
-/// So that the keys write into the pattern that was just selected. A copy that has nothing in this row goes along, so
-/// that paste() writes there too.
-void Workspace::moveCursorTo(int row)
-{
-    if (rowOf(cursorPosition.track) == row)
-        return;
-    const auto inThatRow = [row](SlotPosition before) {
-        return SlotPosition{row * tracksInPattern + inPattern(before).track, before.step};
-    };
-    for (auto& clip : clipboards)
-        if (clip && clip->from && !coversRow(clip->block, *clip->from, row))
-            clip->from = inThatRow(*clip->from);
-    const SlotPosition there = inThatRow(cursorPosition);
-    carryCursorTo(there, SlotRect::single(there));
 }
 
 void Workspace::goTo(int place, std::optional<int> row)
@@ -542,6 +537,7 @@ Status Workspace::openSong(Song song, std::optional<int> selectedRow)
     heardControls.forget();
     held.letGoOfAll();
     listeners.call([](Listener& listener) { listener.letGoOfKeys(); });
+    padSound.reset();
     listeners.call([](Listener& listener) { listener.letGoOfSong(); });
     followedInHistory.reset();
     setGroup(std::nullopt);
@@ -585,6 +581,7 @@ void Workspace::swapSong(SongAside& other)
         if (clip)
             clip->wasOtherSongInView = true;
 
+    padSound.reset();
     listeners.call([](Listener& listener) { listener.letGoOfSong(); });
     listeners.call([](Listener& listener) { listener.otherSongInView(); });
     playNextKeyWith(currentInstrument); // That of this song.
@@ -1222,8 +1219,70 @@ Press Workspace::pressNote(const Note& note)
     return holdNote(cursorPosition.track, note);
 }
 
+std::optional<int> Workspace::trackForPad(PadNumber pad)
+{
+    if (editor.song().trackLock)
+        return pad.value() - 1;
+    if (chord && chord->size() == ChordTracks::count && !chord->isWholeHeld())
+        beginNextChord({});
+    if (chord)
+        return chord->trackFor(std::nullopt, heldKeys);
+    return heldKeys.trackFor(std::nullopt, cursorPosition.track, Press::none);
+}
+
+Press Workspace::pressPad(PadNumber pad, Pitch pitch, const KeyTouch& touch)
+{
+    const auto instrument = editor.song().padInstrument(pad);
+    if (!instrument)
+        return Press::none;
+    followedInHistory.reset();
+    if (chord && !chord->isPads())
+        closeChord();
+    const auto track = trackForPad(pad);
+    if (!track)
+        return Press::none;
+    const Note note{.pitch = pitch, .instrument = *instrument, .velocity = touch.velocity.value_or(nextVelocity)};
+    const WaitingKeys::Key key{.press = held.newPress(), .note = note};
+    if (isRecordingKeys()) {
+        recordPad(key, *track, touch.when.value_or(keyClock()));
+        return key.press;
+    }
+    if (isWritingKeys()) {
+        const WholeAction typing{*this, WholeAction::Kind::typing};
+        if (!chord)
+            chord.emplace(shownPlace(), cursorPosition, shownSlots());
+        collectStepOf(StepOf::chord);
+        if (!edit(setSlot(shownPlace(), {*track, cursorPosition.step}, note))) {
+            if (chord->isEmpty())
+                endChord();
+            return Press::none;
+        }
+        chord->addPad(key.press, note, *track);
+    }
+    sound(key, *track);
+    return key.press;
+}
+
+void Workspace::recordPad(const WaitingKeys::Key& key, int track, WaitingKeys::Time when)
+{
+    // Pads record separate notes even when the previous keyboard chord used Arp.
+    if (recorded.isEmpty())
+        keysAreArp = false;
+    tellTakeOfSteps();
+    const bool together = recorded.isAnyHeld() && waitingKeys.isTogetherWithLast(when);
+    waitingKeys.pressTime(when);
+    recorded.add(key.press, key.note.pitch, together ? recorded.visitOfNewest() : visitAt(when), cursorPosition.track);
+    recorded.placeOnTrack(key.press, track);
+    sound(key, track);
+    take->wipeOn(recorded.tracksOfChord({}));
+    writeRecorded(key, track);
+    goOnWiping();
+}
+
 Press Workspace::pressKey(Pitch pitch, Press slidFrom, const KeyTouch& touch)
 {
+    if (chord && chord->isPads())
+        closeChord();
     followedInHistory.reset();
     Note note = nextNote(pitch);
     note.velocity = touch.velocity.value_or(note.velocity);
@@ -1600,7 +1659,8 @@ void Workspace::finishChord()
     if (!chord)
         return;
     holdTogether();
-    const SlotRect played = chord->box();
+    // Locked pads can be in unrelated pattern rows. Keep the cursor on its chosen track.
+    const auto played = chord->isPads() && editor.song().trackLock ? SlotRect::single(cursorPosition) : chord->box();
     endChord();
     selectWritten(played);
 }
@@ -2288,8 +2348,20 @@ void Workspace::setGlideAtCursor(bool shouldGlide)
     change(commands().setGlide(shownPlace(), SlotRect::single(cursorPosition), shouldGlide));
 }
 
+InstrumentNumber Workspace::instrumentForEditing() const
+{
+    return padSound && editor.song().findInstrument(*padSound) ? *padSound : instrument();
+}
+
+void Workspace::targetPadSound(std::optional<InstrumentNumber> sound)
+{
+    if (std::exchange(padSound, sound) != sound)
+        tellModeChanged();
+}
+
 void Workspace::setInstrument(InstrumentNumber instrument)
 {
+    targetPadSound(std::nullopt);
     followedInHistory.reset();
     instrumentOfFront.reset();
     if (instrument == currentInstrument)
@@ -2307,7 +2379,7 @@ void Workspace::playNextKeyWith(InstrumentNumber instrument)
     if (needsSound)
         needsSound = instrument;
     lookForNeededSound();
-    held.letGo(chosenPresetPress);
+    releasePreset(chosenPresetPress);
 }
 
 /// The cursor stays on its step.
@@ -2349,10 +2421,45 @@ void Workspace::hearChosenWaveform(const Note& note)
 
 void Workspace::hearChosenPreset(const Note& note, bool isChosenAgain)
 {
-    held.letGo(chosenPresetPress); // Even when the new choice is silent, the one before ends with its release.
+    releasePreset(chosenPresetPress);
+    chosenPresetPress = shortPresetPress;
     const bool isLeftToSong = !isChosenAgain && isHeardInSong(note.instrument);
     if (!isLeftToSong && !held.isHeld(cursorPosition.track))
         held.sound(chosenPresetPress, cursorPosition.track, note, layerBesideSong(), chosenSoundLength);
+}
+
+Press Workspace::holdPreset(Note note, PresetSource source, bool isChosenAgain)
+{
+    releasePreset(chosenPresetPress);
+    if ((!isChosenAgain && isHeardInSong(note.instrument)) || held.isHeld(cursorPosition.track))
+        return Press::none;
+
+    if (const auto* number = std::get_if<InstrumentNumber>(&source)) {
+        note.instrument = *number;
+    } else {
+        // The engine takes only the newest song. Use the same slot as the eventual click so a
+        // press and release between two audio blocks still play the right sound.
+        auto song = std::make_shared<Song>(editor.song());
+        const auto index = static_cast<std::size_t>(note.instrument.value() - 1);
+        if (index == song->instruments.size())
+            song->instruments.emplace_back();
+        auto& slot = song->instruments.at(index);
+        slot = std::get<std::reference_wrapper<const Instrument>>(source).get();
+        slot.sound = Identity{};
+        engine.setSong(std::move(song));
+    }
+    chosenPresetPress = held.newPress();
+    held.sound(chosenPresetPress, cursorPosition.track, note, layerBesideSong());
+    return chosenPresetPress;
+}
+
+void Workspace::releasePreset(Press press)
+{
+    if (press == Press::none || press != chosenPresetPress)
+        return;
+    held.letGo(std::exchange(chosenPresetPress, Press::none));
+    if (press != shortPresetPress)
+        sendSong();
 }
 
 bool Workspace::isAnythingSelected() const
@@ -2609,7 +2716,7 @@ void Workspace::selectSourceOrCopy(std::size_t step)
     if (copied == placedPatterns.end() || choice != (takesBack ? copied->choiceAfter : copied->choiceBefore))
         return;
     if (takesBack) {
-        select(copied->source.place, copied->source.row, groupWasChosenLast, loopBeforeCopy);
+        select(copied->source.place, copied->source.row, OrderSelection::placement, groupWasChosenLast, loopBeforeCopy);
         heldColumn.reset();
     } else {
         selectCopy(copied->copy);
@@ -2678,7 +2785,7 @@ void Workspace::undoOrRedo(bool isUndo)
 {
     ++timesInHistory;
     dropCarried();
-    held.letGo(chosenPresetPress);
+    releasePreset(chosenPresetPress);
     if (chord)
         holdTogether(); // What waits is written first, because it came last.
     const WholeAction whole{*this};
@@ -3325,8 +3432,8 @@ void Workspace::startPlaying()
                                                    : firstOfPlay(song, start, options, direction());
     if (!firstStep)
         return sayNothingToPlay();
-    if (armed || soundInNote)
-        engine.setSong(editor.snapshot()); // The song begins with its own settings, not with those of the note.
+    if (armed || soundInNote || (chosenPresetPress != Press::none && chosenPresetPress != shortPresetPress))
+        engine.setSong(editor.snapshot()); // Play begins with the settings in the song.
     if (!sendPlayOptions() || !endPreviewsAndPlay(*firstStep)) {
         playTriedChange();
         return sayEngineIsBehind();

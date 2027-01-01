@@ -8,15 +8,13 @@ namespace iconsequence::grid {
 namespace {
 constexpr float playheadThickness = 3.0f;
 
-// Green is only for the cursor and the selection. What is not done yet is red or white: red for a selection box and for
-// the place where a copy will land, white for the place that a block moves to.
 juce::Colour selectionColourIn(const GridPicture& picture)
 {
     if (picture.isBoxBeingDrawn || picture.landsAsCopy)
         return look::colour::ribbitRed;
     if (picture.liftedFrom)
         return look::colour::focus;
-    return look::colour::active.interpolatedWith(look::colour::ribbitRed, picture.redness);
+    return look::colourOf(picture.selectorColour).interpolatedWith(look::colour::ribbitRed, picture.redness);
 }
 
 bool isOddBeat(int step)

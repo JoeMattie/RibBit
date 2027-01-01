@@ -486,7 +486,6 @@ HeardTremolo asHeard(const Tremolo& tremolo);
 /// As the song has it, without any automation. Safe on the sound thread.
 HeardRack rackOf(const Song& song);
 HeardMaster chainOf(const MasterPlaces& effects);
-HeardGroup chainOf(const GroupPlaces& effects);
 HeardGroups groupEffectsOf(const Song& song);
 
 } // namespace iconsequence

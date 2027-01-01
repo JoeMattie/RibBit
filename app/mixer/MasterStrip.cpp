@@ -22,7 +22,7 @@ void MasterStrip::showPlaces(bool areShown)
 
 void MasterStrip::resized()
 {
-    places.setBounds(SwitchedStrip::areaOfSends(getWidth()));
+    places.setBounds(SwitchedStrip::areaOfSends(getWidth(), getHeight()));
     placeFader(TrackStrip::spaceAboveDeck);
 }
 

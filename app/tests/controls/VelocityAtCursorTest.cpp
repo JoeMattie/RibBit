@@ -92,16 +92,10 @@ const std::vector<Way> ways{
          rig.goToStart();
          rig.workspace.goToSlot({1, 0});
      }},
-    {"another pattern in the same column",
-     [](VelocityRig& rig, const Slot& end) {
-         rig.putIn(0, {tracksInPattern, start.step}, end);
-         rig.goToStart();
-         rig.workspace.goToSlot({0, 1});
-     }},
     {"a pattern in another row of another column",
      [](VelocityRig& rig, const Slot& end) {
-         rig.putIn(1, start, noteWith(60, onTheWay));
-         rig.putIn(1, {2 * tracksInPattern, start.step}, end);
+         rig.putIn(1, start, end);
+         rig.putIn(1, {2 * tracksInPattern, start.step}, noteWith(60, onTheWay));
          rig.goToStart();
          rig.workspace.goToSlot({1, 2});
      }},
@@ -185,6 +179,15 @@ const std::vector<Way> ways{
 };
 
 } // namespace
+
+TEST_CASE("selecting another pattern row leaves Velocity on the selected note")
+{
+    VelocityRig rig;
+    rig.putIn(0, {tracksInPattern, start.step}, noteWith(60, atTheEnd));
+    rig.goToStart();
+    rig.workspace.goToSlot({0, 1});
+    CHECK(rig.shown() == atStart);
+}
 
 TEST_CASE("Velocity shows the note at the cursor whenever that is another one, and stays as it is on any other slot")
 {

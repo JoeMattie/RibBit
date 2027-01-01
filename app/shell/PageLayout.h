@@ -6,7 +6,7 @@ namespace iconsequence::layout {
 
 inline constexpr int pageWidth = 1280;
 inline constexpr int pageHeight = 800;
-inline constexpr int viewWidth = 112;
+inline constexpr int viewWidth = 165;
 inline constexpr int viewHeight = 108;
 
 struct AreaBounds {

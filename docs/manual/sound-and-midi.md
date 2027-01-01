@@ -4,7 +4,7 @@ Use **Settings** to choose the audio device and buffer, check for dropouts, see 
 
 ## Open Settings
 
-1. Click **Options** in the lower control row, right of **Paste**.
+1. Click **Options** on the editing bar.
 2. Click **Settings**.
 3. Click **Sound**, **MIDI**, **Folders**, or **Skins** at the top of the panel for that section. **Sound** is open at first.
 
@@ -38,7 +38,7 @@ New songs go to the chosen Songs folder, and the **SONG** window begins there. I
 
 ## Connect a MIDI keyboard
 
-Connect a MIDI keyboard before or after you start RibBit, and turn it on. Its keys play the current instrument. With **Write** on, they write notes and chords in the **Note Grid** like the keys on the screen. Several MIDI keyboards play side by side. A keyboard plugged in while RibBit runs works at once, also while the song plays. An unplugged keyboard ends its notes and goes on working when it is plugged in again. MIDI keys work while **Computer** is off, while someone types text, and with Shift, Ctrl, or Cmd held.
+Connect a MIDI keyboard before or after you start RibBit, and turn it on. Its keys play the current instrument. With **Write** on, they write notes and chords in the **Note Grid** like the keys on the screen. Several MIDI keyboards play side by side. A keyboard plugged in while RibBit runs works at once, also while the song plays. An unplugged keyboard ends its notes and goes on working when it is plugged in again. MIDI keys work while **Computer Keys** is off, while someone types text, and with Shift, Ctrl, or Cmd held.
 
 - With **Keytar** off, MIDI note 36 is C-0, 60 is C-2 (middle C), and 120 is C-7. Keys below or above these do nothing. With **Keytar** on, a MIDI keyboard plays the two rows of keys instead; see [Use the Keytar rows](keyboards.md#use-the-keytar-rows). In both cases, keys that would lie below C-0 or above C-7 do nothing.
 - How hard you hit a key sets the velocity of its note, from 1 to 127. The **Velocity** slider does not change it.
@@ -54,7 +54,7 @@ Connect a MIDI keyboard before or after you start RibBit, and turn it on. Its ke
 
 The **MIDI** section of **Settings** has a field under **MIDI keyboard** that names every MIDI keyboard that RibBit hears. It also names a keyboard it cannot use, with a note that another program may be using it, and one that was unplugged or switched off, as no longer connected, until it returns. Long names are shortened in the middle on screen, but the tooltip and screen reader give the whole name. With no keyboards, the field says "None connected".
 
-Test 74 used simulated MIDI input for knob assignments. Nobody has tried a real MIDI keyboard with **Keytar** on. Nobody has used automation, the effect automation, the oscillators, wave drawing, chords in **Record**, the arpeggiator and its slow speeds, the pedals, the Pumper, the Tremolo, the EQ, compressor, Tube drive, Amp, **16-Bit Master** (Fuzz), Gate or Maximizer, the large views of the compressor, filter, EQ, delay and reverb, the four-track strips, the effects on **Master**, the two songs A and B, oscillator **Solo**, sound **Save**, effect **Save** and **Save as**, **Instrument colour in the notes**, skins, song versions, sound folders or their new folder actions, preset folders, the level meters or **Rec. wipes** with a real MIDI keyboard. Nobody has tried these features by hand on Windows or with a real touch screen or pen. Nobody has listened to the arpeggio changes, the pedals, the compressor, the Pumper, the Tremolo, the Tube drive, the Amp, **16-Bit Master** (Fuzz), the Gate, the Maximizer or an effect change sliding in an automation note by ear yet. If you have a real MIDI keyboard or a touch screen, please tell us how it goes.
+Test 74 used simulated MIDI input for knob assignments. Nobody has tried a real MIDI keyboard with **Keytar** on. Nobody has used automation, the effect automation, the oscillators, wave drawing, chords in **Follow**, the arpeggiator and its slow speeds, the pedals, the Pumper, the Tremolo, the EQ, compressor, Tube drive, Amp, **16-Bit Master** (Fuzz), Gate or Maximizer, the large views of the compressor, filter, EQ, delay and reverb, the four-track strips, the effects on **Master**, the two songs X and Y, oscillator **Solo**, sound **Save**, effect **Save** and **Save as**, **Instrument colour in the notes**, skins, song versions, sound folders or their new folder actions, preset folders, the level meters or **Rec. wipes** with a real MIDI keyboard. Nobody has tried these features by hand on Windows or with a real touch screen or pen. Nobody has listened to the arpeggio changes, the pedals, the compressor, the Pumper, the Tremolo, the Tube drive, the Amp, **16-Bit Master** (Fuzz), the Gate, the Maximizer or an effect change sliding in an automation note by ear yet. If you have a real MIDI keyboard or a touch screen, please tell us how it goes.
 
 ## If a MIDI keyboard does not play
 

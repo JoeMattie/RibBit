@@ -221,7 +221,7 @@ inline EffectPlaces usualEffects()
 }
 
 inline constexpr int masterPlaceCount = 8;
-inline constexpr int groupPlaceCount = 4; ///< Of four tracks together.
+inline constexpr int groupPlaceCount = 8; ///< Of four tracks together.
 
 /// Effects that a sound goes through as a whole, from the first place to the last. Nobody sends anything to them. A
 /// Delay and a Reverb leave the sound as it is and add what they make of it, and every other effect changes it.

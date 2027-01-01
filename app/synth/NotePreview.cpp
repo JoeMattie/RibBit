@@ -50,7 +50,7 @@ void NotePreview::timerCallback()
 Note NotePreview::note() const
 {
     auto note = workspace.noteAtCursor().value_or(Note{.pitch = middleC});
-    note.instrument = workspace.instrument();
+    note.instrument = workspace.instrumentForEditing();
     note.glide = false;
     return note;
 }

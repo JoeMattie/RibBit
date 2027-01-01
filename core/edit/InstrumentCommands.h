@@ -18,6 +18,8 @@ Command replaceInstrument(InstrumentNumber number, Instrument instrument);
 /// the notes that use them. Notes of the removed one stay, and are silent until its number exists again.
 Command removeInstrument(InstrumentNumber number);
 
+Command assignPad(PadNumber pad, InstrumentNumber number);
+
 Command renameInstrument(InstrumentNumber number, std::string name);
 
 /// Nothing brings back the default colour of the number.

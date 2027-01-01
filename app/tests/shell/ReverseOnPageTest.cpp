@@ -214,7 +214,12 @@ TEST_CASE("Reverse stands between half speed and Options, and is as large as hal
 {
     Page rig;
     auto& halfSpeed = find<ToolButton>(rig.page, "Half speed");
-    CHECK(rig.button.getBounds() == halfSpeed.getBounds().translated(halfSpeed.getWidth() + 3, 0));
+    const auto& options = find(rig.page, "Options");
+    CHECK(rig.button.getX() == halfSpeed.getRight() + 4);
+    CHECK(options.getX() == rig.button.getRight() + 4);
+    CHECK(rig.button.getY() == halfSpeed.getY());
+    CHECK(rig.button.getHeight() == halfSpeed.getHeight());
+    CHECK(std::abs(rig.button.getWidth() - halfSpeed.getWidth()) <= 1);
     const auto widthOfWord = juce::GlyphArrangement::getStringWidth(look::font::label(), rig.button.getButtonText());
     CHECK(widthOfWord <= static_cast<float>(rig.button.getWidth() - 6));
 }

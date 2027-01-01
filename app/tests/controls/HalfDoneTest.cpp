@@ -141,7 +141,7 @@ TEST_CASE("whatever takes the slots away from Clone and Select ends them and lea
         {"another column", [](auto& rig) { rig.workspace.goToPlace(1); }},
         {"another selection", [](auto& rig) { rig.workspace.selectTrack(); }, SlotRect::wholeTrack(2)},
         {"the cursor", [](auto& rig) { rig.workspace.select(SlotRect::single({2, 7})); }, SlotRect::single({2, 7})},
-        {"another row", [](auto& rig) { rig.workspace.goToSlot({0, 2}); }, SlotRect::single({10, 6})},
+        {"another row", [](auto& rig) { rig.workspace.goToSlot({0, 2}); }},
     };
     for (const auto& button : buttons)
         for (const bool isPlaying : {false, true})

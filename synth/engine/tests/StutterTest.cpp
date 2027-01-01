@@ -9,10 +9,10 @@ namespace {
 
 constexpr Stutter quick{.length = StutterLength{1}, .every = StutterEvery{1}, .chop = true};
 
-Sound through(Stutter fill, double rate, int from, int until)
+Sound through(Stutter fill, double rate, int from, int until, Rack rack = Rack::master)
 {
     const int frames = static_cast<int>(rate / 8);
-    EffectChain chain(rate, frames, 1);
+    EffectChain chain(rate, frames, 1, rack);
     const MasterPlaces effects{fill};
     chain.makeRoomFor(effects);
     Sound left(static_cast<std::size_t>((until - from) * frames));
@@ -49,6 +49,18 @@ TEST_CASE("stutter fills the last step, with a repeatable chance after a mid-son
     CHECK(hits < 16);
     fill.chance = StutterChance{0};
     CHECK(std::ranges::count(through(fill, sampleRate, 0, 8), 0.0f) == 0);
+}
+
+TEST_CASE("Stutter in the first place of tracks 13-16 repeats on the same steps as in a four-place song")
+{
+    Stutter fill = quick;
+    fill.chance = StutterChance{50};
+    const auto sound = through(fill, sampleRate, 0, 32, Rack::group4);
+    std::vector<int> hits;
+    for (int n = 0; n < 32; ++n)
+        if (std::ranges::count(std::span(sound).subspan(n * step, step), 0.0f) > 100)
+            hits.push_back(n);
+    CHECK(hits == std::vector{1, 3, 13, 15, 17, 21, 25, 27, 29});
 }
 
 TEST_CASE("stutter slice edges, reversal and chop stay smooth from 44.1 to 192 kHz")

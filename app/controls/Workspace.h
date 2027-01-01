@@ -33,6 +33,7 @@
 #include <map>
 #include <optional>
 #include <string>
+#include <variant>
 #include <vector>
 
 namespace iconsequence {
@@ -116,7 +117,7 @@ public:
     std::optional<int> selectedRow() const { return chosenRow; }
     /// The selected slot, or nothing while the whole column is selected.
     std::optional<OrderSlot> selectedSlot() const;
-    /// Shows this place and selects one slot of it, or the whole column. The cursor goes into the selected row.
+    /// Shows this place and selects one slot of it, or the whole column. The note cursor stays.
     void selectInOrder(int place, std::optional<int> row);
     /// The same for what was just put into the song. When it lies outside the group, DELETE no longer takes out the
     /// group.
@@ -317,6 +318,8 @@ public:
     /// key lets go of those before it. With Arp on, a key that comes while others are held writes the arp note of all of
     /// them on its own step.
     Press pressKey(Pitch, Press slidFrom = Press::none, const KeyTouch& = {});
+    /// Pads keep separate tracks even at the same pitch. Track Lock gives each pad its own track.
+    Press pressPad(PadNumber, Pitch, const KeyTouch& = {});
     /// Sounds a note on the cursor's track until letGo(), and writes nothing. For trying out a sound.
     Press pressNote(const Note&);
     /// Ends the notes of one press, except on tracks where a later press sounds by now. `when` is now, unless the key
@@ -446,6 +449,10 @@ public:
     /// selected automation note can open another one, which stays open for as long as the back is in view, unless a
     /// person chooses one.
     InstrumentNumber instrument() const { return currentInstrument; }
+
+    /// A pad can open its sound without selecting its track or changing what Piano plays.
+    InstrumentNumber instrumentForEditing() const;
+    void targetPadSound(std::optional<InstrumentNumber>);
     /// Silent. In that mode, it moves the cursor to the track of this instrument, unless isDragging(). The cursor stays
     /// with an automation note that is armed or on the controls, because that can change any instrument.
     void setInstrument(InstrumentNumber);
@@ -456,6 +463,11 @@ public:
     /// The same for a preset, but this one may sound beside the song while that plays. It is silent then when the
     /// column that is heard plays notes of its instrument, because those let it be heard. Not when it is chosen again.
     void hearChosenPreset(const Note&, bool isChosenAgain = false);
+
+    // A list press tries a sound before the click commits the choice.
+    using PresetSource = std::variant<InstrumentNumber, std::reference_wrapper<const Instrument>>;
+    Press holdPreset(Note, PresetSource, bool isChosenAgain);
+    void releasePreset(Press);
 
     // The selected slots
     /// Whether at least one of them holds a note that was chosen, see cursorFollows(). On the back, none does.
@@ -645,7 +657,9 @@ private:
     void followSongInBackground();
     void followTo(const Playhead&);
     void goTo(int place, std::optional<int> row);
-    void select(int place, std::optional<int> row, bool isGroupChosen, std::optional<Identity> heldLoop = std::nullopt);
+    enum class OrderSelection { browse, placement };
+    void select(int place, std::optional<int> row, OrderSelection, bool isGroupChosen,
+                std::optional<Identity> heldLoop = std::nullopt);
     void selectCopy(OrderSlot);
     void holdScreen(bool isHeld, bool atCopy);
     void selectAndHold(int place, std::optional<int> row);
@@ -708,6 +722,8 @@ private:
     void tellTakeOfSteps();
     void silenceWhatIsWiped();
     void goOnWiping();
+    std::optional<int> trackForPad(PadNumber);
+    void recordPad(const WaitingKeys::Key&, int track, WaitingKeys::Time);
     Press pressToRecord(const Note&, Press slidFrom, LiveEngine::Clock::time_point when);
     bool waitsInRecording(const WaitingKeys::Key&, LiveEngine::Clock::time_point when, bool areOthersHeld);
     void pressToRecordInArp(const WaitingKeys::Key&, Press slidFrom, bool waits, bool areOthersHeld);
@@ -795,7 +811,6 @@ private:
     SlotPosition besideSelection(SlotDistance direction) const;
     Gaps pasteGaps() const;
     bool pasteAt(SlotPosition topLeft, const SideBlock&);
-    void moveCursorTo(int row);
     SlotRect slotsOfNoteSliders() const;
     void undoWhatSliderDid(HeldSlider);
     /// A note at the cursor, and where that is.
@@ -861,6 +876,7 @@ private:
     HeardPlayhead& heard;
     juce::ChangeBroadcaster& heardChanges;
     juce::ChangeBroadcaster& songChanges;
+    std::optional<InstrumentNumber> padSound;
     const Toggles& toggles;
 
     int latestChoice = 0;             // See choice. No two songs share a number.
@@ -917,6 +933,7 @@ private:
     std::optional<InstrumentNumber> needsSound; // The last message to choose one was about this instrument.
     juce::TimedCallback settleSoon{[this] { settleWaitingKeys(); }};
     WaitingKeys::Time lastLook;
+    Press chosenPresetPress = Press::none;
     Press slotPress = Press::none;
     // What the drag on the grid will do to the song, or nothing without one. The engine then has a song of its own. It
     // returns false once the drag changes nothing any more.

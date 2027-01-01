@@ -92,7 +92,7 @@ int versionOfPlace(const ControlName& name)
 {
     using Owner = ControlName::Owner;
     if (name.owner == Owner::groupEffect || name.owner == Owner::ownGroupEffect)
-        return groupEffectsVersion;
+        return name.number > oldGroupPlaceCount ? moreGroupPlacesVersion : groupEffectsVersion;
     if (name.owner != Owner::masterEffect)
         return automationVersion;
     return name.number > oldMasterPlaceCount ? moreMasterPlacesVersion : automatedMasterEffectsVersion;

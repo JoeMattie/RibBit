@@ -746,7 +746,7 @@ TEST_CASE("a move of the cursor, another selection and any other edit end a chor
                    w.setDragging(false);
                }),
                "2:5"},
-              {"the row of another pattern", on([](Workspace& w) { w.selectByTap(1, 2); }), "10:5"},
+              {"the row of another pattern", on([](Workspace& w) { w.selectByTap(1, 2); }), "2:5"},
               {"Glide", on([](Workspace& w) { w.setGlideAtCursor(true); }), "2:5", 2, "- C-1~ E-1 -"},
               {"Set notes, and they have this instrument", on([](Workspace& w) { w.setInstrumentOfNotes(); }), "2:5"},
               {"Set notes with another instrument",
@@ -793,10 +793,10 @@ TEST_CASE("Write off and on again ends a chord, and Auto step comes at once")
 {
     checkAll({{"Write",
                [](auto& rig) {
-                   click(rig.area, "Write notes");
+                   rig.app.workspace.setWriting(false);
                    CHECK(rig.cursor() == "2:6");
                    CHECK(rig.tracksHeard() == "2 3");
-                   click(rig.area, "Write notes");
+                   rig.app.workspace.setWriting(true);
                },
                "2:6"}},
              false);

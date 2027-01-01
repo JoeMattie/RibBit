@@ -54,6 +54,18 @@ Command removeInstrument(InstrumentNumber number)
             }};
 }
 
+Command assignPad(PadNumber pad, InstrumentNumber number)
+{
+    return {"Assign pad", std::nullopt, [pad, number](Song& song) -> Status {
+                if (song.trackLock)
+                    return refused("Turn off Track Lock to assign a pad.");
+                if (!song.findInstrument(number))
+                    return refused("There is no such instrument.");
+                song.pads.set(pad, number);
+                return Done{};
+            }};
+}
+
 Command renameInstrument(InstrumentNumber number, std::string name)
 {
     return changeInstrument("Rename instrument", number,
