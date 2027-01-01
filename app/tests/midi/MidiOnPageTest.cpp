@@ -760,7 +760,7 @@ TEST_CASE("a velocity that was opened and not typed over changes nothing, and th
     rig.letGo(60);
     SUBCASE("Return") { rig.type(returnKey); }
     SUBCASE("Escape") { rig.type(escape); }
-    SUBCASE("a click beside it") { rig.click(rig.placeOf(rig.button("Cut")).translated(0, -400)); }
+    SUBCASE("a click beside it") { rig.click(rig.placeOf(rig.number()).withY(1)); } // The top margin.
     REQUIRE_FALSE(rig.number().isBeingEdited());
     REQUIRE(rig.isWritten());
     CHECK(rig.noteAt(3, 1)->velocity == Velocity(90));
