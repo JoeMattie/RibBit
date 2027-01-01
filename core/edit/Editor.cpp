@@ -1,5 +1,6 @@
 #include "core/edit/Editor.h"
 
+#include <algorithm>
 #include <stdexcept>
 #include <utility>
 
@@ -112,6 +113,23 @@ bool Editor::holdsStep(std::size_t number) const
         if (entry.step.number == number)
             return true;
     return false;
+}
+
+void Editor::foldCancellationInto(std::size_t keep, std::span<const std::size_t> temporarySteps)
+{
+    auto& steps = edited.undoSteps;
+    if (groupStart || steps.size() < 3 || steps[steps.size() - 2].step.number != keep)
+        return;
+
+    const auto kept = steps.end() - 2;
+    auto first = kept;
+    while (first != steps.begin() &&
+           std::ranges::find(temporarySteps, (first - 1)->step.number) != temporarySteps.end())
+        --first;
+    if (first == kept)
+        return;
+    first->step = std::move(kept->step);
+    steps.erase(first + 1, steps.end());
 }
 
 Status Editor::open(Song song)

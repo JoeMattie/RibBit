@@ -77,8 +77,12 @@ void WaveDrawing::cancel()
     const auto drawing = *std::exchange(begun, std::nullopt);
     takeBackStrokes(drawing);
     // Something else was changed between two strokes, and that stays.
-    if (const auto wave = instrument.waveOf(drawing.place); wave && isDrawing(*wave, drawing))
+    if (const auto wave = instrument.waveOf(drawing.place); wave && isDrawing(*wave, drawing)) {
+        const auto step = editor.undoStepNumber();
         instrument.restoreWave(drawing.place, drawing.before);
+        if (step && workspace.isArmed())
+            editor.foldCancellationInto(*step, drawing.strokes);
+    }
     onBeginOrEnd();
     if (isOutOfView)
         workspace.say("The wave that you were drawing is gone, because it had no name yet.");
