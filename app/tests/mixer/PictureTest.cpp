@@ -695,12 +695,12 @@ TEST_CASE("pictures of the mixer with a fuzz beside other effects")
     test::Rig rig;
     PageView page{rig.model};
     REQUIRE(rig.app.workspace.openSong(songToMix()).ok());
-    const Fuzz lit{.drive = FuzzDrive{62},
-                   .fuzz = FuzzAmount{75},
-                   .tone = FuzzTone{50},
+    const Fuzz lit{.drive = FuzzDrive{100},
+                   .fuzz = FuzzAmount{100},
+                   .tone = FuzzTone{100},
                    .volume = FuzzVolume{0},
-                   .octave = FuzzOctave{45},
-                   .starve = FuzzStarve{35}};
+                   .octave = FuzzOctave{100},
+                   .starve = FuzzStarve{100}};
     const Fuzz switchedOff{.drive = FuzzDrive{80},
                            .fuzz = FuzzAmount{60},
                            .tone = FuzzTone{70},
