@@ -13,7 +13,7 @@ namespace {
 struct MessageRig : Rig {
     MessageRig()
     {
-        message.setBounds(layout::areaBounds().message);
+        message.setBounds(layout::areaBounds().message.withZeroOrigin());
         message.setVisible(false); // As the page adds it.
     }
 
