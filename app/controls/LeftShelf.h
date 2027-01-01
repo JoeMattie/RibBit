@@ -17,6 +17,7 @@ public:
 
     enum class Direction { up, right, down, left };
     void placeInPad(juce::Rectangle<int>, Direction);
+    bool isInPad() const { return !wedge.isEmpty(); }
     bool hitTest(int x, int y) override;
     void paintButton(juce::Graphics&, bool hovered, bool pressed) override;
 
