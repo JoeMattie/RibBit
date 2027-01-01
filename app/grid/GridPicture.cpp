@@ -29,6 +29,8 @@ void addChangedSlots(juce::RectangleList<int>& areas, const GridLayout& layout, 
             if (previous != slot || hasOtherLook(slot, before, after)) {
                 const auto cell = layout.slot({track, step});
                 addArea(areas, cell.getUnion(markBounds(cell, previous)).getUnion(markBounds(cell, slot)));
+                if (step == stepCount - 1 && std::holds_alternative<Note>(previous) != std::holds_alternative<Note>(slot))
+                    addArea(areas, layout.slot({track, step - 1}));
             }
         }
 }
