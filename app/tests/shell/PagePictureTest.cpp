@@ -829,6 +829,17 @@ TEST_CASE("sound arrows and list choose presets with Instrument Edit closed and 
         const auto current = [&] { return juce::String{rig.app.editor.song().instruments.front().name}; };
         const auto name = [&]() -> juce::Button& { return find(page, "Sound: " + current()); };
         const auto size = "-" + juce::String(width) + "x" + juce::String(height);
+        auto& entry = *find(page, "Computer keys").getParentComponent();
+        entry.setSize(388, entry.getHeight());
+        entry.getParentComponent()->resized();
+        keepToLookAt(page, "default" + size);
+        auto& label = dynamic_cast<juce::TextButton&>(name());
+        CHECK(label.getButtonText() == "Instrument 1");
+        const auto font = label.getLookAndFeel().getTextButtonFont(label, label.getHeight());
+        const int arrow = label.getProperties()["freeAtRight"];
+        const int margin = label.getProperties()["smallWords"] ? 2 : 6;
+        CHECK(juce::GlyphArrangement::getStringWidthInt(font, "Instrument") <= label.getWidth() - arrow - margin);
+
         for (const bool open : {false, true}) {
             CAPTURE(open);
             if (open)
