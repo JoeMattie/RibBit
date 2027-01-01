@@ -9,5 +9,6 @@
 #include "McpTypes.cpp"
 #include "domains/GridTools.cpp"
 #include "domains/InspectionTools.cpp"
+#include "domains/InstrumentsTools.cpp"
 #include "domains/SongTools.cpp"
 #include "domains/TransportTools.cpp"
