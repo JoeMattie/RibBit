@@ -3,6 +3,8 @@
 #include "core/playback/Timing.h"
 
 #include <algorithm>
+#include <cmath>
+#include <tuple>
 #include <utility>
 
 namespace iconsequence {
@@ -142,6 +144,8 @@ void Sequencer::render(const Song& song, int frameCount, std::vector<NoteEvent>&
 
     while (playState == PlayState::playing) {
         const std::int64_t due = framesLeftInStep(song);
+        if (delayed.any())
+            playDelayed(song, static_cast<int>(std::min<std::int64_t>(due, frameCount)), events);
         if (due >= frameCount)
             break;
         moveOn(song, static_cast<int>(due), events);
@@ -499,6 +503,7 @@ std::optional<PlayPosition> Sequencer::afterColumnEnd(const Song& song) const
 void Sequencer::playStep(const Song& song, int frame, std::vector<NoteEvent>& events)
 {
     ++startedSteps;
+    delayed.reset();
     if (isNewStart)
         lastIsGlide.reset();
     const std::int64_t tick = columnStartTick + tickOfEntry(current.step, song.shuffle, heading);
@@ -521,7 +526,10 @@ void Sequencer::playStep(const Song& song, int frame, std::vector<NoteEvent>& ev
         const bool letsGo = byHand.letsGo == startedSteps;
         if (std::holds_alternative<Stop>(slot) || (endsHeldNotes && !isLeftOut) || letsGo)
             events.push_back({frame, track, NoteRelease{}});
-        if (note) {
+        if (note && note->offset.parts() != 0) {
+            delayed.set(index);
+            delayedGlides.set(index, isGlide);
+        } else if (note) {
             NoteStart start{*note, framesNow, current.step, stepsLate};
             start.note.glide = isGlide;
             start.note.instrument = instrumentInColumn(song, {track, stepOfSound(track)});
@@ -529,6 +537,39 @@ void Sequencer::playStep(const Song& song, int frame, std::vector<NoteEvent>& ev
         }
     }
     endsHeldNotes = false;
+}
+
+void Sequencer::playDelayed(const Song& song, int frames, std::vector<NoteEvent>& events)
+{
+    const auto entry = tickOfEntry(current.step, song.shuffle, heading);
+    const auto exit = stepStartTick(lineOfExit(current.step, heading), song.shuffle);
+    const auto count = clock.countFrom(columnStartTick + entry, 0, song.tempo);
+    const auto first = events.size();
+    for (int track = 0; track < trackCount; ++track) {
+        const auto index = static_cast<std::size_t>(track);
+        if (!delayed.test(index))
+            continue;
+        const Slot slot = playingSlots.at({track, current.step});
+        const auto* note = std::get_if<Note>(&slot);
+        if (!note) {
+            delayed.reset(index);
+            continue;
+        }
+        const double units = static_cast<double>((exit - entry) * count.unitsPerTick) * note->offset.fraction();
+        const double exact = (units - static_cast<double>(count.units)) / static_cast<double>(count.unitsPerFrame);
+        const auto frame = std::max(0LL, std::llround(exact));
+        if (frame >= frames)
+            continue;
+        delayed.reset(index);
+        const double late = exact < -0.5 ? 0 : (static_cast<double>(frame) - exact) * count.perFrame() / ticksPerStep;
+        NoteStart start{*note, stepLength(song), current.step, late};
+        start.note.glide = delayedGlides.test(index);
+        start.note.instrument = instrumentInColumn(song, {track, stepOfSound(track)});
+        events.push_back({static_cast<int>(frame), track, start});
+    }
+    std::ranges::sort(std::span(events).subspan(first), {}, [](const NoteEvent& event) {
+        return std::tuple(event.frame, event.track);
+    });
 }
 
 /// The step of the note that gives the one of this step its sound. A glide note goes on with the sound of the note that
