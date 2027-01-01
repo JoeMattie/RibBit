@@ -197,7 +197,7 @@ KeyboardArea::KeyboardArea(AppContext& context, std::function<char32_t(char plac
         else
             togglesChanged();
     };
-    keytar.onClick = [this] { toggles.set(Toggle::twoRowKeyboard, !keytar.getToggleState()); };
+    keytar.onClick = [this] { toggles.set(Toggle::twoRowKeyboard, !toggles.isOn(Toggle::twoRowKeyboard)); };
     computerKeys.onClick = [this] { toggles.setComputerKeysPlayNotes(!toggles.computerKeysPlayNotes()); };
     keys.onDown = [this](const juce::KeyPress& key) { return pressComputerKey(key); };
     keys.onUp = [this](int keyCode) {
