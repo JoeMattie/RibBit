@@ -8,7 +8,7 @@ constexpr int switchWidth = 58, editWidth = 120;
 
 SynthArea::SynthArea(AppContext& appContext)
     : context(appContext),
-      presets(builtInPresets(), appContext.ownPresets, appContext),
+      presets(builtInPresets(), appContext.ownPresets, appContext, factoryFolders()),
       instrument(appContext, controlTable(), presets),
       picker(instrument, appContext),
       reverse(appContext.workspace)

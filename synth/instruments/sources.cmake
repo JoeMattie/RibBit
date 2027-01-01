@@ -1,6 +1,13 @@
 set(sources
     Chords.cpp
     ControlTable.cpp
+    Factory.cpp
+    FactoryBass.cpp
+    FactoryHat.cpp
+    FactoryKick.cpp
+    FactoryLead.cpp
+    FactoryPad.cpp
+    FactorySnare.cpp
     LfoWave.cpp
     OldChords.cpp
     Presets.cpp
@@ -9,4 +16,11 @@ set(sources
 set(tests
     tests/ControlTableTest.cpp
     tests/DrawnWaveTest.cpp
+    tests/FactoryBassTest.cpp
+    tests/FactoryHatTest.cpp
+    tests/FactoryKickTest.cpp
+    tests/FactoryLeadTest.cpp
+    tests/FactoryPadTest.cpp
+    tests/FactorySnareTest.cpp
+    tests/FactoryTest.cpp
     tests/WaveTableTest.cpp)

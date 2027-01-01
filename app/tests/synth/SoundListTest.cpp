@@ -1,5 +1,7 @@
+#include "../HiddenWindow.h"
 #include "SynthRig.h"
 #include "synth/ToText.h"
+#include "synth/instruments/Factory.h"
 
 using namespace iconsequence;
 using test::SynthRig;
@@ -298,4 +300,70 @@ TEST_CASE("New folder is always in view, except while the question before Delete
     rig.pressSaveAs();
     rig.settle();
     checkRoom();
+}
+
+TEST_CASE("Factory folders preview every sound and select it on release without altering a matching user preset")
+{
+    test::Rig rig;
+    OwnPresetsInMemory own;
+    const auto& first = factoryDefault(Family::kick);
+    auto mine = ownSound(0);
+    mine.name = first.name;
+    REQUIRE(own.save({mine, "Kick"}).ok());
+    PresetList presets{builtInPresets(), own, rig.app, factoryFolders()};
+    OpenInstrument instrument{rig.app, controlTable(), presets};
+    SynthPage page{rig.app, instrument, SynthPage::Shows::sounds};
+    page.setSize(1248, 169);
+    test::HiddenWindow window{page};
+    test::deliverMessages();
+    REQUIRE_FALSE(presets.problemWithFolderName("Lead"));
+    const auto folders = ListRig::buttonsIn(*viewsIn(page).at(0));
+    REQUIRE(ListRig::namesOn(folders) == "This song, Defaults, Kick, Snare, Hat, Bass, Lead, Pad, Custom 1, Kick (yours)");
+    auto time = juce::Time::currentTimeMillis();
+    size_t index = 2;
+    for (const auto family : {Family::kick, Family::snare, Family::hat, Family::bass, Family::lead, Family::pad}) {
+        auto& folder = *folders.at(index++);
+        REQUIRE(ListRig::isInView(&folder));
+        folder.onClick();
+        test::deliverMessages();
+        const auto sounds = ListRig::buttonsIn(*viewsIn(page).at(1));
+        REQUIRE(sounds.size() == factoryPresets(family).size());
+        size_t sound = 0;
+        for (const auto& preset : factoryPresets(family)) {
+            CAPTURE(preset.sound.name);
+            auto& button = *sounds.at(sound++);
+            REQUIRE(button.getButtonText() == toText(preset.sound.name));
+            ListRig::viewOf(button).setViewPosition(0, button.getY());
+            const auto before = instrument.sound()->name;
+            window.press(button, time += 1000);
+            CHECK(rig.run(24000) > 0.0001f);
+            CHECK(instrument.sound()->name == before);
+            window.release(button, time + 500);
+            test::deliverMessages();
+            CHECK(instrument.sound()->name == preset.sound.name);
+            REQUIRE(instrument.preset());
+            CHECK(instrument.preset()->sound == &preset.sound);
+            CHECK(folder.getToggleState());
+        }
+    }
+    folders.back()->onClick();
+    test::deliverMessages();
+    ListRig::buttonsIn(*viewsIn(page).at(1)).at(0)->onClick();
+    test::deliverMessages();
+    REQUIRE(instrument.preset());
+    CHECK(instrument.preset()->isOwn());
+    REQUIRE(own.all().size() == 1);
+    CHECK(own.all().front().folder == "Kick");
+    CHECK(own.all().front().sound == mine);
+}
+
+TEST_CASE("Factory folders cannot receive writes destined for a matching user folder")
+{
+    ListRig rig{0};
+    REQUIRE(rig.own.save({ownSound(0), "Kick"}).ok());
+    const SoundFolder factory{SoundFolder::Kind::defaults, "Kick"};
+    CHECK_FALSE(rig.instrument.saveAs("Mine 1", factory));
+    CHECK_FALSE(rig.instrument.saveAs("Another", factory));
+    REQUIRE(rig.own.all().size() == 1);
+    CHECK(rig.own.all().front().sound.name == "Mine 1");
 }

@@ -8,7 +8,9 @@ namespace iconsequence {
 
 juce::String SoundFolder::shownName(const OwnWords& words) const
 {
-    return kind == Kind::song ? thisSong : (kind == Kind::defaults ? "Defaults" : shownFolderName(name, words));
+    if (kind == Kind::defaults)
+        return name.empty() ? "Defaults" : toText(name);
+    return kind == Kind::song ? thisSong : shownFolderName(name, words);
 }
 
 std::optional<juce::String> NamesInList::problemWithName(const juce::String& name)
@@ -52,6 +54,8 @@ std::optional<juce::String> NamesInList::problemWithFolderName(const juce::Strin
 bool NamesInList::hasFolder(const juce::String& name) const
 {
     return std::ranges::any_of(folders(), [&](const SoundFolder& folder) {
+        if (folder.kind == SoundFolder::Kind::defaults && !folder.name.empty())
+            return false;
         return isSameName(shownName(folder).toStdString(), name.toStdString());
     });
 }

@@ -1553,6 +1553,8 @@ Status OpenInstrument::saveOverInSong(const PresetList::Entry& old)
 Status OpenInstrument::saveAs(const juce::String& name, const SoundFolder& folder,
                               const std::optional<SoundId>& toReplace)
 {
+    if (folder.kind == SoundFolder::Kind::defaults)
+        return Error{ErrorKind::refused, "Choose This song or a folder of your own."};
     if (const auto problem = PresetList::problemWithName(name))
         return Error{ErrorKind::refused, problem->toStdString()};
     if (const auto allowed = checkCanBeSaved(); !allowed)

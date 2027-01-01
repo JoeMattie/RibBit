@@ -13,7 +13,9 @@ public:
     FolderButton(SoundList& list, SoundFolder folderToOpen)
         : TextButton(folderToOpen.shownName()), folder(std::move(folderToOpen))
     {
-        setTooltip("Shows the sounds in " + folder.shownName()); // A long name does not fit on the button.
+        if (folder.kind == SoundFolder::Kind::defaults && !folder.name.empty())
+            setTitle("Factory folder " + folder.shownName());
+        setTooltip("Shows the sounds in " + folder.shownName());
         onClick = [this, &list] {
             if (!list.folders->isScrolling())
                 list.choose(folder);
@@ -191,7 +193,8 @@ void SoundList::resized()
     auto area = getLocalBounds();
     side.setBounds(area.removeFromRight(Shelf::sideWidth));
     area.removeFromRight(2 * look::size::gap);
-    folders->setBounds(area.removeFromLeft(Shelf::foldersWidth));
+    // Three columns keep all six families in view alongside This song, Defaults and Custom 1.
+    folders->setBounds(area.removeFromLeft(instrument.presets().hasFactoryFolders() ? 340 : Shelf::foldersWidth));
     area.removeFromLeft(Shelf::gapBetweenShelves);
     if (instruments->isVisible()) {
         instruments->setBounds(area.removeFromLeft((area.getWidth() - Shelf::gapBetweenShelves) / 2));
@@ -230,8 +233,16 @@ void SoundList::showFolders()
     const auto folderOn = [](const auto& button) { return static_cast<const FolderButton&>(*button).folder; };
     if (!std::ranges::equal(folders->all(), all, {}, folderOn)) {
         Shelf::Buttons buttons;
-        for (const auto& folder : all)
-            buttons.push_back(std::make_unique<FolderButton>(*this, folder));
+        for (const auto& folder : all) {
+            auto button = std::make_unique<FolderButton>(*this, folder);
+            const auto sameFamily = [&](const SoundFolder& other) {
+                return other.kind == SoundFolder::Kind::defaults && !other.name.empty() &&
+                       isSameName(other.name, folder.name);
+            };
+            if (folder.kind == SoundFolder::Kind::own && std::ranges::any_of(all, sameFamily))
+                button->setButtonText(folder.shownName() + " (yours)");
+            buttons.push_back(std::move(button));
+        }
         folders->fill(std::move(buttons));
     }
     for (const auto& button : folders->all()) {
