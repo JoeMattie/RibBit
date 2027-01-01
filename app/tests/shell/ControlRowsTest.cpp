@@ -1696,3 +1696,83 @@ TEST_CASE("dragging Offset previews one edit and restores the footer on release 
         CHECK(offset() == NoteOffset(21));
     }
 }
+
+TEST_CASE("vertical footer drags keep the thumb at the press and leave the row in place")
+{
+    for (const auto size : sizes) {
+        RowsPage rig;
+        rig.setPageSize(size);
+        for (const int start : {40, 160, 280}) {
+            CAPTURE(size.x);
+            CAPTURE(start);
+            REQUIRE(rig.workspace.change(setTempo(Tempo{start})));
+            rig.deliverChanges();
+            const auto closed = rig.places();
+            const auto box = rig.placeOfButton("Tempo").reduced(3);
+            const auto press = start == 40 ? box.getTopLeft() : start == 280 ? box.getBottomRight() : box.getCentre();
+            const auto before = rig.page.createComponentSnapshot(rig.page.getLocalBounds());
+            const auto tempo = [&] { return rig.app.editor.song().tempo.value(); };
+            rig.window.pressAt(rig.page, press, rig.time += 1000);
+            CHECK(tempo() == start);
+            const float dy = start == 280 ? 12.0f : -12.0f;
+            const auto move = press.translated(1, dy);
+            rig.window.dragTo(rig.page, move, rig.time += 20);
+            const int edited = tempo();
+            REQUIRE((start == 280 ? edited < start : edited > start));
+            rig.window.dragTo(rig.page, move.translated(-100, 0), rig.time += 20);
+            CHECK(tempo() == edited);
+            CHECK(rig.places() == closed);
+            rig.window.dragTo(rig.page, press, rig.time += 20);
+            CHECK(tempo() == start);
+            const auto image = rig.page.createComponentSnapshot(rig.page.getLocalBounds());
+            const auto point = press.roundToInt();
+            for (const int dx : {-5, 0, 5})
+                CHECK(image.getPixelAt(point.x + dx, point.y) == look::colour::text);
+            rig.window.dragTo(rig.page, move, rig.time += 20);
+            rig.window.releaseAt(rig.page, move, rig.time += 20);
+            CHECK(tempo() == edited);
+            CHECK(rig.places() == closed);
+            const auto after = rig.page.createComponentSnapshot(rig.page.getLocalBounds());
+            const auto outside = point.translated(0, start == 280 ? 45 : -45);
+            CHECK(image.getPixelAt(outside.x, outside.y) != before.getPixelAt(outside.x, outside.y));
+            CHECK(after.getPixelAt(outside.x, outside.y) == before.getPixelAt(outside.x, outside.y));
+        }
+    }
+}
+
+TEST_CASE("footer drag direction and owner stay fixed until release or Escape")
+{
+    for (const auto size : sizes) {
+        RowsPage rig;
+        rig.setPageSize(size);
+        rig.workspace.setVelocity(Velocity{70});
+        rig.deliverChanges();
+        for (const auto* name : {"Tempo", "Shuffle %", "Velocity", "Offset"}) {
+            CAPTURE(juce::String(name).toStdString());
+            const auto closed = rig.places();
+            auto& slider = find<juce::Slider>(rig.page, name);
+            const auto start = slider.getValue();
+            const auto press = rig.placeOfButton(name).getCentre();
+            const auto move = press.translated(0, -18);
+            rig.window.pressAt(rig.page, press, rig.time += 1000);
+            rig.window.dragTo(rig.page, move, rig.time += 20);
+            CHECK(slider.getValue() > start);
+            rig.touchButton(juce::String(name) == "Tempo" ? "Shuffle %" : "Tempo");
+            CHECK(rig.places() == closed);
+            rig.type(juce::KeyPress::escapeKey);
+            rig.window.releaseAt(rig.page, move, rig.time += 20);
+            CHECK(slider.getValue() == start);
+            CHECK(rig.places() == closed);
+
+            rig.window.pressAt(rig.page, press, rig.time += 1000);
+            const auto right = press.translated(12, 1);
+            rig.window.dragTo(rig.page, right, rig.time += 20);
+            const auto edited = slider.getValue();
+            CHECK(edited > start);
+            rig.window.dragTo(rig.page, right.translated(0, 90), rig.time += 20);
+            CHECK(slider.getValue() == edited);
+            rig.window.releaseAt(rig.page, right, rig.time += 20);
+            CHECK(rig.places() == closed);
+        }
+    }
+}
