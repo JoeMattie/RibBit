@@ -50,6 +50,7 @@ SynthArea::~SynthArea()
 void SynthArea::addEntryButtons(juce::Component& buttons)
 {
     entryStrip = &buttons;
+    look::setSmallWords(sound, true);
     addAndMakeVisible(buttons);
 }
 
