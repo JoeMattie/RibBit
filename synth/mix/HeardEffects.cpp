@@ -647,13 +647,6 @@ HeardMaster chainOf(const MasterPlaces& effects)
     return chain;
 }
 
-HeardGroup chainOf(const GroupPlaces& effects)
-{
-    HeardGroup chain;
-    std::ranges::transform(effects, chain.begin(), heardKind);
-    return chain;
-}
-
 HeardGroups groupEffectsOf(const Song& song)
 {
     HeardGroups groups;

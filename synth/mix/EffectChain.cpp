@@ -13,6 +13,17 @@ namespace iconsequence {
 
 namespace {
 
+// Stutter uses this number to choose its steps. Keep the original four places of each group at 16 to 31.
+std::size_t stutterSlot(Rack rack, std::size_t index)
+{
+    const auto row = rowOfGroup(rack);
+    if (!row)
+        return firstPlaceOf(rack) + index;
+    constexpr std::size_t originalPlaces = 4;
+    const auto bank = index / originalPlaces;
+    return firstPlaceOf(Rack::group1) + (bank * rowCount + *row) * originalPlaces + index % originalPlaces;
+}
+
 StereoBlock twoSides(std::vector<float>& samples, int frames)
 {
     const std::span<float> all(samples);
@@ -45,7 +56,7 @@ void EffectChain::makeRoomFor(std::span<const Effect> effects)
         } else if (std::holds_alternative<Reverb>(effects[number])) {
             places[number].reverb.make(sampleRate);
         } else if (std::holds_alternative<Stutter>(effects[number])) {
-            places[number].passage.stutter.make(sampleRate, firstOnScreen + number, 1);
+            places[number].passage.stutter.make(sampleRate, stutterSlot(rack, number), 1);
         } else if (std::holds_alternative<Vinyl>(effects[number])) {
             places[number].passage.makeVinyl(sampleRate, 1);
             places[number].passageOfSongBefore.makeVinyl(sampleRate, 1);

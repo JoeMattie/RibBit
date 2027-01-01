@@ -67,10 +67,10 @@ TEST_CASE("a name of another form is not one that this app knows")
              "instrument.6.oscillator.02.cutoff", "instrument.6.oscillator.2", "instrument.6.oscillator.2.",
              "instrument.6.oscillator.2.a.b", "instrument.6.oscillator.2.roll",
              "track.3.oscillator.2.volume", "master.oscillator.2.volume",
-             "group.0.effect.1.eq.on", "group.5.effect.1.eq.on", "group.1.effect.0.eq.on", "group.1.effect.5.eq.on",
+             "group.0.effect.1.eq.on", "group.5.effect.1.eq.on", "group.1.effect.0.eq.on", "group.1.effect.9.eq.on",
              "group.1.effect.01.eq.on", "group.01.effect.1.eq.on", "group.1.effect.1.on", "group.1.effect.eq.on",
              "group.1.effect.", "group.effect.1.eq.on", "own_group.effect.0.eq.on",
-             "own_group.effect.5.eq.on", "own_group.effect.1.on", "own_group.effect.", "own_group.1.effect.1.eq.on",
+             "own_group.effect.9.eq.on", "own_group.effect.1.on", "own_group.effect.", "own_group.1.effect.1.eq.on",
              "group.0.volume", "group.5.volume", "group.volume", "own_group.1.volume", "own_group.", "own_group.send.1",
              "instrument.6.chord", "own_instrument.2.roll", "instrument.6.wave_start"}) {
         CAPTURE(text);
@@ -232,7 +232,7 @@ TEST_CASE("a setting of an effect has the name of its place, whichever rack that
     CHECK(cutoffIn(8).text() == "master.effect.1.filter.cutoff");
     CHECK(cutoffIn(15).text() == "master.effect.8.filter.cutoff");
     CHECK(cutoffIn(16).text() == "group.1.effect.1.filter.cutoff");
-    CHECK(cutoffIn(31).text() == "group.4.effect.4.filter.cutoff");
+    CHECK(cutoffIn(47).text() == "group.4.effect.8.filter.cutoff");
     for (int place = 0; place < allEffectPlaceCount; ++place) {
         CAPTURE(place);
         const auto name = ControlName::from(cutoffIn(place).text());
