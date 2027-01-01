@@ -226,6 +226,7 @@ public:
         : context(model.contextWith(*this)), everyRefresh(this, [&model] { model.refreshHeardPlayhead(); })
     {
         const auto bounds = layout::areaBounds();
+        grid.isRotateOn = [this] { return shelf.selectionButtons().rotate.getToggleState(); };
         grid.deleteIfEditingPatterns = [this] {
             if (!editingPatterns)
                 return false;

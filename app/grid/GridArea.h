@@ -44,6 +44,7 @@ public:
     void parentHierarchyChanged() override;
     void lookAndFeelChanged() override;
 
+    std::function<bool()> isRotateOn;
     std::function<bool()> deleteIfEditingPatterns;
     bool keyPressed(const juce::KeyPress&) override;
     bool keyPressed(const juce::KeyPress&, juce::Component*) override;
@@ -223,10 +224,12 @@ private:
     std::optional<juce::MouseInputSource> cornerFinger; // Its press has set the second corner for Select.
     std::optional<Click> click; // The last press, if it was let go on the slot where it began.
     std::optional<WheelRun> wheelRun;
+    grid::PitchWheel rotationWheel;
     bool isWheelIgnored = false;
     juce::TimedCallback wheelRests{[this] {
         endWheelRun();
         wheelRests.stopTimer();
+        rotationWheel = {};
         isWheelIgnored = false;
     }};
     // Runs from the first arrow with Shift until Shift is up, because nobody tells when that is.

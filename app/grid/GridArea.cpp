@@ -273,6 +273,14 @@ void GridArea::mouseExit(const juce::MouseEvent&)
 void GridArea::mouseWheelMove(const juce::MouseEvent& event, const juce::MouseWheelDetails& details)
 {
     const auto slot = places.slotAt(event.position);
+    if (!isWheelIgnored && slot && workspace.selection().contains(*slot) && isRotateOn && isRotateOn()) {
+        if (workspace.isDragging() || event.mods.isAnyMouseButtonDown() || details.isInertial)
+            return;
+        wheelRests.startTimer(millisecondsUntilTurnEnds);
+        if (const int steps = rotationWheel.turn(details, event.mods.isShiftDown()))
+            workspace.rotate(steps);
+        return;
+    }
     if (isWheelIgnored || !slot || workspace.side() == PatternSide::automation ||
         workspace.selection() != SlotRect::single(*slot) || (wheelRun && wheelRun->slot != slot) ||
         std::holds_alternative<Empty>(workspace.shownSlot(*slot))) {
@@ -769,6 +777,7 @@ void GridArea::leaveNoteToOthers()
 void GridArea::ignoreWheelUntilRest()
 {
     endWheelRun();
+    rotationWheel = {};
     isWheelIgnored = true;
     wheelRests.startTimer(millisecondsUntilTurnEnds);
 }
