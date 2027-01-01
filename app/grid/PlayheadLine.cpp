@@ -22,7 +22,7 @@ bool MovePace::isTimeToMove(double refreshTime)
     return true;
 }
 
-PlayheadLine::PlayheadLine(AppContext& context)
+PlayheadLine::PlayheadLine(GridContext context)
     : engine(context.engine),
       heard(context.heard),
       workspace(context.workspace),
