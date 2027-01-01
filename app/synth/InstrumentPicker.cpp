@@ -5,7 +5,6 @@ namespace iconsequence {
 
 namespace {
 constexpr int pickerGap = 4;
-constexpr int setNotesWidth = 88;
 constexpr int copyWidth = 68;
 constexpr int changeColour = InstrumentNumber::highest + 1; // In the list, after the numbers of all instruments.
 constexpr int pencilSize = 11, pencilMargin = 4;
@@ -160,12 +159,15 @@ void InstrumentPicker::resized()
         component.setBounds(area.removeFromLeft(componentWidth));
         area.removeFromLeft(pickerGap);
     };
+    const bool compact = getWidth() == stripWidth;
     place(previous, look::size::touchTarget);
-    place(*badge, look::size::touchTarget + pickerGap);
+    place(*badge, look::size::touchTarget + (compact ? 0 : pickerGap));
     place(next, look::size::touchTarget);
-    area.removeFromLeft(pickerGap);
-    place(setNotes, setNotesWidth);
-    place(copy, copyWidth);
+    if (!compact)
+        area.removeFromLeft(pickerGap);
+    const int lastWidth = compact ? look::size::touchTarget + pickerGap : copyWidth;
+    place(setNotes, area.getWidth() - pickerGap - lastWidth);
+    place(copy, lastWidth);
 }
 
 void InstrumentPicker::openColours()

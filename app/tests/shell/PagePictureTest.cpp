@@ -812,3 +812,45 @@ TEST_CASE("pictures of the radar and Mixer sharing the grid")
         keep("returned-full");
     }
 }
+
+TEST_CASE("sound arrows and list choose presets with Instrument Edit closed and open")
+{
+    for (const auto& [width, height] : {std::pair{960, 600}, {1280, 800}}) {
+        CAPTURE(width);
+        PageWithNotes rig;
+        auto& page = *rig.page;
+        page.setSize(width, height);
+        HiddenWindow window{page};
+        auto time = juce::Time::currentTimeMillis();
+        const auto press = [&](juce::Button& button) {
+            window.click(button, time += 1000);
+            deliverMessages();
+        };
+        const auto current = [&] { return juce::String{rig.app.editor.song().instruments.front().name}; };
+        const auto name = [&]() -> juce::Button& { return find(page, "Sound: " + current()); };
+        const auto size = "-" + juce::String(width) + "x" + juce::String(height);
+        for (const bool open : {false, true}) {
+            CAPTURE(open);
+            if (open)
+                press(find(page, "Instrument Edit"));
+            press(name());
+            keepToLookAt(page, (open ? "list-open" : "list-closed") + size);
+            const juce::String chosen = open ? "Thin Lead" : "Square Lead";
+            press(buttonThatSays(page, chosen));
+            REQUIRE(current() == chosen);
+            if (!open)
+                press(find(page, "Instrument Edit"));
+            else
+                press(name());
+            REQUIRE(find(page, "Instrument Edit").getToggleState() == open);
+            keepToLookAt(page, (open ? "editor" : "strip") + size);
+            press(find(page, "Next sound"));
+            CHECK(current() == (open ? "Slide Lead" : "Thin Lead"));
+            CHECK(name().getButtonText() == current());
+            press(find(page, "Previous sound"));
+            CHECK(current() == chosen);
+            CHECK(name().getButtonText() == chosen);
+            CHECK(find(page, "Instrument Edit").getToggleState() == open);
+        }
+    }
+}
