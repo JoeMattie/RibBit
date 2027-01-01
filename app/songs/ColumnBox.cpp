@@ -179,7 +179,7 @@ void SlotBox::paint(juce::Graphics& g)
         g.setColour(colourOf(shown.copies));
         g.drawRoundedRectangle(tile.reduced(1.0f), slotCorner, 2.0f);
     } else if (shown.isSelected) {
-        paintFrame(g, tile, 2.0f, look::colour::active);
+        paintFrame(g, tile, 2.0f, look::colourOf(shown.selectorColour));
     }
 
     if (isEmpty)
@@ -315,10 +315,12 @@ BlockFrame::BlockFrame()
     setInterceptsMouseClicks(false, false);
 }
 
-void BlockFrame::show(const PatternBlock& block, Look look)
+void BlockFrame::show(const PatternBlock& block, Look look, look::ColourName colour)
 {
-    if (std::exchange(shownLook, look) != look)
+    if (shownLook != look || selectorColour != colour)
         repaint();
+    shownLook = look;
+    selectorColour = colour;
     shown = block;
     setBounds(block.places.first * SlotBox::width, NumberBox::height + block.firstRow * SlotBox::height,
               (block.places.last - block.places.first + 1) * SlotBox::width,
@@ -332,7 +334,7 @@ void BlockFrame::paint(juce::Graphics& g)
         case Look::drawn:
             return look::colour::ribbitRed;
         case Look::done:
-            return look::colour::active;
+            return look::colourOf(selectorColour);
         case Look::moved:
             return colourOf(std::nullopt);
         case Look::cloned:

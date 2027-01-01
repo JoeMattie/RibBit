@@ -691,6 +691,8 @@ private:
     {
         lastSide = context.workspace.side();
         editingPatterns = patterns;
+        songs.setSelectorColour(patterns ? &look::Skin::active : &look::Skin::outline);
+        grid.setSelectorColour(patterns ? &look::Skin::outline : &look::Skin::active);
         switchGrid.setEnabled(context.workspace.canEditNotes());
         switchGrid.setNeededFirst(neededToReachNotes(context.workspace));
         edits.showTarget(patterns, lastSide);
