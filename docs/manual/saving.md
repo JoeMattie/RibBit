@@ -1,3 +1,9 @@
+---
+type: how-to
+title: Save, open, and export songs
+tags: [songs, export]
+---
+
 # Save, open, and export songs
 
 The [browser window](browser-window.md) loses edits when you reload or close the tab. For `.ribweb` files, see [Save and reopen Classic projects](browser-projects.md).
@@ -34,6 +40,8 @@ The open song says "Open now" in the gallery or list, also under another name th
 A new song has one empty pattern, 00, in the top row of its first column. It is selected; the other rows are empty. It has one instrument with the starting sound, 120 beats per minute, no shuffle, track faders at 60%, and a flat **Voodoo FX 3000** (EQ) on **Master 1** that changes nothing until you move a band. **New** stops playback.
 
 ## Save a song
+
+Keep a separate copy for test 76 or earlier. Older builds refuse songs that need reader 34 or 35. Test 77 writes the lowest version the song needs. An effect or automation in group FX 5 to FX 8 requires song format and oldest reader 34. A custom pad assignment requires 35 for both, even with Track Lock on or with the extra group effects. Saved sounds still use up to version 8.
 
 1. Click **Save** in the **SONG** window, or press Ctrl+S. On a Mac, press Cmd+S.
 2. The first time you use the **Save** below the logo or Ctrl+S, choose a place and a name. RibBit suggests the song title. In the **SONG** window, **Save** puts a new song straight into the folder that you see, under its title. If another song in that folder already has that title, **Save** is grey there and only **Overwrite** works.

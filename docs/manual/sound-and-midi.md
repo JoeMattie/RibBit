@@ -1,3 +1,9 @@
+---
+type: how-to
+title: Set up sound and MIDI keyboards
+tags: [sound, MIDI]
+---
+
 # Set up sound and MIDI keyboards
 
 Use **Settings** to choose the audio device and buffer, check for dropouts, see MIDI keyboard information, choose the folders for songs, exports, sounds and presets, and change the colours with skins. For playing and writing notes with the keyboard or MIDI keys, see [Play notes with the keyboard](keyboards.md).
@@ -38,9 +44,10 @@ New songs go to the chosen Songs folder, and the **SONG** window begins there. I
 
 ## Connect a MIDI keyboard
 
-Connect a MIDI keyboard before or after you start RibBit, and turn it on. Its keys play the current instrument. With **Write** on, they write notes and chords in the **Note Grid** like the keys on the screen. Several MIDI keyboards play side by side. A keyboard plugged in while RibBit runs works at once, also while the song plays. An unplugged keyboard ends its notes and goes on working when it is plugged in again. MIDI keys work while **Computer Keys** is off, while someone types text, and with Shift, Ctrl, or Cmd held.
+Connect a MIDI keyboard before or after you start RibBit, and turn it on. Its keys play the current instrument or the assigned pads. With **Write** on, they write notes and chords in the **Note Grid** like the keys on the screen. Several MIDI keyboards play side by side. A keyboard plugged in while RibBit runs works at once, also while the song plays. An unplugged keyboard ends its notes and goes on working when it is plugged in again. MIDI keys work while **Computer Keys** is off, while someone types text, and with Shift, Ctrl, or Cmd held.
 
-- With **Keytar** off, MIDI note 36 is C-0, 60 is C-2 (middle C), and 120 is C-7. Keys below or above these do nothing. With **Keytar** on, a MIDI keyboard plays the two rows of keys instead; see [Use the Keytar rows](keyboards.md#use-the-keytar-rows). In both cases, keys that would lie below C-0 or above C-7 do nothing.
+- In [Pads](keyboards.md#play-and-save-a-pad-setup), MIDI notes 36 to 51 trigger pads 1 to 16 at pitch 60.
+- With Piano selected, MIDI note 36 is C-0, 60 is C-2 (middle C), and 120 is C-7. Keys below or above these do nothing. With **Keytar** on, a MIDI keyboard plays the two rows of keys instead; see [Use the Keytar rows](keyboards.md#use-the-keytar-rows). In both cases, keys that would lie below C-0 or above C-7 do nothing.
 - How hard you hit a key sets the velocity of its note, from 1 to 127. The **Velocity** slider does not change it.
 - A new key press counts only while RibBit is in front, with no question, **SONG** window, menu, system file window, or export open. A key press that reaches RibBit more than one second late does nothing. A key pressed just before a menu or system file window closes can count once it closes, and a key pressed right after it closes counts at once.
 - While you type a number, such as **Tempo** or a volume in the **Mixer**, MIDI keys still play. With **Write** on, they also write notes.

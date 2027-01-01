@@ -1,3 +1,9 @@
+---
+type: how-to
+title: Write and edit notes
+tags: [notes, editing]
+---
+
 # Write and edit notes
 
 Use the **Note Grid** to enter notes and edit the chosen pattern. This page covers entering notes, selecting slots, changing note values, transposing, rotating, and adding stops or pattern breaks. For moving and copying with the mouse, see [Move, copy, and change notes](copy-notes.md).
@@ -12,13 +18,13 @@ For a rectangle, hold Shift throughout a left drag from any slot. Without Shift,
 
 ## Enter notes
 
-1. Select the slot where the note should go.
-2. Check that **Write** beside the keyboard is lit. It is on at first.
+1. Select the destination slot. If the Pattern Grid has focus and the note cursor is already in place, press **Switch grid focus** instead.
+2. Check that **Write** below **Auto Step** is solid red. It is on at first.
 3. Click a key on the piano, or press a key on the computer or a MIDI keyboard. On the **Keytar** rows, click a key in either row.
 
 The note goes at the cursor with the current instrument, the current **Velocity**, and glide off. It replaces whatever was in the slot. With **Computer Keys** on, the computer keys play the on-screen keyboard. See [Play notes with the keyboard](keyboards.md) for the key layout and chords.
 
-With **Auto step** on behind **Options**, the cursor moves one step right after a note or a stop. It wraps from step 32 to step 1 on the same track. With **Auto step** off, the cursor stays where it is.
+With **Auto Step** on above **Write**, the cursor moves one step right after a note or a stop. It wraps from step 32 to step 1 on the same track. With **Auto step** off, the cursor stays where it is.
 
 Clicking a note selects it and moves the **Velocity** slider to that note's loudness. It also makes the note's instrument current, unless several notes are selected, **Tap instr.** is off behind **Options**, or the sound list or name field is open in the Synth panel. Clicking an arp note also shows its own chord in **ARPEGGIATOR**; a change there goes into the note, not into the sound. A plain click on a stop selects the instrument of the note that it ends. A selection, drag, copy, right click, wheel action, arrow key, **Step** button, or playback does not change the current instrument.
 

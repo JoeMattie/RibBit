@@ -10,7 +10,7 @@ Each pedal has seven built-in presets. The first preset in each list gives the s
 
 All six work in [FX 1 to FX 8](mixing.md#use-the-effects) on **Insert** or **Send**, on a [four-track strip](mixing.md#use-effects-on-four-tracks), or on [Master](mixing.md#use-master-effects). On a strip or **Master**, the row **Mix** and the pedal's **Mix** slider control the same blend. **4xAA** and **Fry Switch** have only the row box.
 
-See [Choose a preset](mixing.md#choose-a-preset) and [Automate the new pedals](automation.md#automate-the-new-pedals). Songs with these pedals or their automation need [file version 33](version-notes.md#file-versions).
+See [Choose a preset](mixing.md#choose-a-preset) and [Automate the new pedals](automation.md#automate-the-new-pedals). Songs with these pedals or their automation need at least [file version 33](version-notes.md#file-versions).
 
 ## Final Bell II (Ring mod)
 

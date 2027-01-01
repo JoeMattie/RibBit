@@ -26,25 +26,25 @@ For a single pattern, **Copy** prepares its notes for [Paste in the Note Grid](w
 
 ## Choose patterns, columns, and rows
 
-- Click a pattern to choose it. Its column comes into view, and the cursor moves into its row so that keys write there.
+- Click a pattern to choose it. Its column comes into view, but the note cursor and instrument stay where you left them.
 - Click the number above a column to choose the whole column.
 - Click an empty slot to choose that slot. While the song plays, the screen stays at that empty slot and the music continues elsewhere. **NEW** fills it.
 - Double-click an empty slot to put a new pattern there; see [Double-click an empty slot](#double-click-an-empty-slot).
 - A click in the **Note Grid** does not change what is chosen in the **Pattern Grid**.
 
-The green frame marks the chosen pattern, column, or slot. Only what is selected has a green frame, also while the song plays.
+Both grids keep their selections. Press **Switch grid focus** at the start of the editing bar to move the four rounded arrows and editing controls between grids. The active frame uses the skin’s active colour. The other uses its outline colour.
 
 ## Scroll the Pattern Grid
 
-Turn the wheel over the selected pattern to change its number. Elsewhere over the slots, the wheel scrolls. The **−1** and **+1** buttons beside the piano step through pattern numbers.
+Select one pattern. Start the wheel over that cell to change its number. Elsewhere over the slots, the wheel scrolls. The **−1** and **+1** buttons beside the piano step through pattern numbers.
 
-While the song plays, the **Pattern Grid** follows the playing column and the next column, until you scroll away from the playing column. At the last column, the next column is the first and is not in view. The screen follows the music again after a click on a pattern or column number, **To start**, **Stop** and **Play**, **Paste clone** or **Paste repeat**, a click in the **Note Grid** with **Tap jumps** on, or Undo or Redo that shows another column. A click on an empty slot while the song plays holds the screen and the green frame at that slot until the slot fills, or until one of those actions or Undo or Redo shows another column. With **Loop** on and no group, a click on an empty slot in another column moves the music there when the playing column ends.
+While the song plays, the **Pattern Grid** follows the playing column and the next column, until you scroll away from the playing column. At the last column, the next column is the first and is not in view. The screen follows the music again after a click on a pattern or column number, **To start**, **Stop** and **Play**, **Paste clone** or **Paste repeat**, a click in the **Note Grid** with **Tap jumps** on, or Undo or Redo that shows another column. A click on an empty slot while the song plays holds the screen and the selection frame at that slot until the slot fills, or until one of those actions or Undo or Redo shows another column. With **Loop** on and no group, a click on an empty slot in another column moves the music there when the playing column ends.
 
 **NEW**, **CLONE**, **REPEAT**, a Paste, Undo, and Redo bring the column they lead to fully into view. After a right-click repeat while **Loop** is on and the song plays, the copy comes fully into view only when you press **Stop**, unless you have scrolled since. Undo of a right-click repeat leaves the **Pattern Grid** where it is, and a later Stop does not scroll it. The **Pattern Grid** also stays where you scrolled it when you remove or move another column, or write a note into an empty row. After you drag a column far past the edge of the **Pattern Grid**, **Undo** can put it back out of view. Scroll to see it.
 
-A column with the green frame that you drop somewhere else always comes into view as a whole after you let go, also when it is the playing column. Without the green frame, it can stay cut off at the right edge; scroll to see all of it.
+A column with the selection frame that you drop somewhere else always comes into view as a whole after you let go, also when it is the playing column. Without the selection frame, it can stay cut off at the right edge; scroll to see all of it.
 
-Over the column numbers, the mouse wheel chooses a column instead. Each notch moves the green frame one column and keeps the selected row, or keeps the whole-column selection. The wheel scrolls far enough to show the whole chosen column. Small trackpad movements add up to one notch, and a sideways swipe or Shift with the wheel does the same. During playback the frame moves at once and the music follows when the wheel rests, at the end of the step. The wheel has not rested as long as it moves at all, also when that does not reach the next column. The wheel stops at the first and last column.
+Over the column numbers, the mouse wheel chooses a column instead. Each notch moves the selection frame one column and keeps the selected row, or keeps the whole-column selection. The wheel scrolls far enough to show the whole chosen column. Small trackpad movements add up to one notch, and a sideways swipe or Shift with the wheel does the same. During playback the frame moves at once and the music follows when the wheel rests, at the end of the step. The wheel has not rested as long as it moves at all, also when that does not reach the next column. The wheel stops at the first and last column.
 
 ## The mouse in the Pattern Grid
 
@@ -88,7 +88,7 @@ Click a pattern to show its editing buttons below the grid. **GROUP** is beside 
 
 ### NEW, CLONE, REPEAT, +1, and −1
 
-These buttons work on what has the green frame, wherever you wrote notes last.
+These buttons work on what has the selection frame, wherever you wrote notes last.
 
 | Chosen item | **NEW** | **CLONE** | **REPEAT** | **+1** and **−1** |
 | --- | --- | --- | --- | --- |
@@ -118,10 +118,10 @@ A click on a pattern or a column number outside the group ends the group. A clic
 **DELETE** takes out what you chose last.
 
 - With a box around several patterns, **DELETE** says **DELETE BOX** and takes out all patterns in the box as one step; **Undo** brings the box back too. See [Draw a box around several patterns](#draw-a-box-around-several-patterns).
-- Right after **GROUP**, or after a click inside the group, **DELETE** takes out the whole group, wherever the green frame is. The button names the columns, such as **DELETE 2-4**. If the group is the whole song, **DELETE** is greyed out because a song must keep at least one pattern.
-- After a click on an empty slot outside the group, or after **NEW**, **CLONE**, **REPEAT**, or a Paste puts something outside the group, **DELETE** takes out what has the green frame. The button says **DELETE** only. A second **DELETE** does not take out the whole group unless you click inside the group again.
+- Right after **GROUP**, or after a click inside the group, **DELETE** takes out the whole group, wherever the selection frame is. The button names the columns, such as **DELETE 2-4**. If the group is the whole song, **DELETE** is greyed out because a song must keep at least one pattern.
+- After a click on an empty slot outside the group, or after **NEW**, **CLONE**, **REPEAT**, or a Paste puts something outside the group, **DELETE** takes out what has the selection frame. The button says **DELETE** only. A second **DELETE** does not take out the whole group unless you click inside the group again.
 - Dragging a pattern or column does not count as choosing. **DELETE**, **+1**, **−1**, Undo, Redo, playback, and **To start** do not change which of the two **DELETE** uses. A copy dropped outside the group is what **DELETE** takes out next.
-- While the song plays, the green frame moves to each new column, so **DELETE** can take out a different pattern from the one you clicked. The frame stays put with **Loop** on and no group, and while a clicked empty slot holds the screen. On that slot **DELETE** is greyed out unless it names a group that is not the whole song.
+- While the song plays, the selection frame moves to each new column, so **DELETE** can take out a different pattern from the one you clicked. The frame stays put with **Loop** on and no group, and while a clicked empty slot holds the screen. On that slot **DELETE** is greyed out unless it names a group that is not the whole song.
 
 Deleting a pattern removes it from its slot, not from the song. **+1** and **−1** can bring it back. If the last pattern in a column is removed, the column disappears. With a whole column chosen, **DELETE** removes the whole column. Undo brings back what **DELETE** took.
 

@@ -8,6 +8,18 @@ tags: [keyboard, mouse]
 
 This reference lists keys, mouse drags, and wheel actions. For the steps that use them, follow the links to the task pages. On a Mac, Cmd takes the place of Ctrl in shortcuts unless a row says Ctrl.
 
+## Desktop playing and editing controls
+
+| Input | Action |
+| --- | --- |
+| **Switch grid focus** | Move the direction pad and editing commands between the two selections. |
+| Wheel starting outside the single selected cell | Scroll even when the pointer crosses the selection. Leaving the cell ends a wheel edit. |
+| **Previous sound** or **Next sound** | Browse presets with Instrument Edit open or closed. |
+| Right-click a pad with Track Lock off | Assign a song instrument. |
+| Hold a sound or an **In use** entry | Preview until release or the fixed length ends. Release outside to cancel. |
+| Tab through the view buttons | **Automation**, **RACK**, **Mixer**. Activate **Mixer** again to close the faders. |
+| Up or Down in the pedal list | Skip headings. Return chooses the pedal. |
+
 ## Files and playback
 
 | Keys | Action |
@@ -55,7 +67,7 @@ While **Select** waits, the arrow keys and **Step** move the second corner and s
 | Drag a column number right with the right button | Repeat the column with the same pattern numbers. |
 | Drag a column number left with the right button | Select a group from that column to the column under the pointer. |
 | Double-click an empty slot | Put a new empty pattern there, with the next free number, and select it. Behind the last column it gets a new column. |
-| Wheel over a single selected pattern | Change its number. Elsewhere over the slots, scroll. |
+| Start the wheel over the single selected pattern | Change its number. Elsewhere over the slots, scroll. |
 | Wheel over the column numbers | Choose the previous or next column. The music follows when the wheel rests. |
 | Escape | End a drag without a change, or stop drawing a new box while keeping the old one. |
 
@@ -71,7 +83,7 @@ While **Select** waits, the arrow keys and **Step** move the second corner and s
 | Right or middle drag | Copy one cell in any direction. A right drag from a gap clears the destination. |
 | Click, then press again and drag sideways | Paint a previously selected note. An unselected note erases a row span. A selected box erases its path. |
 | **Undo** | Restore overwritten notes. |
-| Wheel over a note | Change its pitch by a semitone per notch, or by an octave with Shift. Scroll down through C-0, Stop, and Pattern Break. |
+| Start the wheel over the single selected note | Change its pitch by a semitone per notch, or by an octave with Shift. Scroll down through C-0, Stop, and Pattern Break. |
 | Double-click an empty slot | Place a stop there when the second click is released. |
 | Escape | Cancel the drag, box, or **Clone** or **Select** that is waiting. |
 
@@ -113,12 +125,12 @@ Hover over the RibBit logo to see the keys for the current controls. The table g
 
 - **To start** is the key at the place of the key left of 1, on every keyboard, and works with or without Shift. The guide shows the sign on it, such as ~ on a US keyboard, ^ on a German one, or ² on a French one.
 - A key does what a click on its button would do now. It does nothing while the button is grey or a panel covers it. A held key counts once. Only the two **Step** keys repeat while held.
-- While **Computer Keys** is on, the letters A to G and Z to B belong to the piano instead. The pitch buttons do not turn grey; they still work with the mouse.
+- While **Computer Keys** is on, the playing keys follow the selected keyboard layout. The pitch buttons do not turn grey; they still work with the mouse.
 - On some computers you have to hold Fn for F1 to F4. Ctrl+Z and Ctrl+Y (Cmd on a Mac) do the same as **Undo** and **Redo**.
 - After you type a number, such as a tempo, click into the notes before you use 1 to 5. The number pad plays nothing and presses no button.
 - With Ctrl, Alt, or Cmd held, no editing hotkey does anything. Shift only applies to **To start**.
 
-![Shortcut labels on the playback controls, direction pad, and editing tools. The logo hint points to Help in Options.](../images/hotkeys.png)
+![Hovering over the logo shows hotkeys for playback, arrows, Delete, right-click, and Escape.](../images/hotkeys.png)
 
 ## Computer keyboard notes
 
@@ -127,13 +139,14 @@ Turn on **Computer Keys** above the keys to make the computer keyboard play note
 | Keyboard layout | Keys |
 | --- | --- |
 | Piano | Z, X, C, V, B, N, M, comma, period, and slash play the white keys from the C upward. S, D, G, H, J, L, and semicolon play the black keys between them. A, F, and K play nothing. |
-| Keytar rows | Z, X, C, V, B, N, M, comma, period, and slash play the bottom row from the C on. A, S, D, F, G, H, J, K, L, and semicolon play the top row from the E on. |
+| Pads | Play pads 1 to 8 with `ZXCVBNM,` and 9 to 16 with `ASDFGHJK`. |
+| Keytar rows with **Scale only** off | Z, X, C, V, B, N, M, comma, period, and slash play the bottom row from the C on. A, S, D, F, G, H, J, K, L, and semicolon play the top row from the E on. |
 
 Only the place of a key counts, so the layout works on other keyboard languages. The letters on the piano show what stands there. The key at the place of `[` moves down an octave, and the key at the place of `]` moves up an octave, with and without **Keytar**, and also while **Computer Keys** is off. The number pad plays nothing. With Shift, Ctrl, Alt, or Cmd held, computer keys play nothing. MIDI keys keep working with those keys held. After a shortcut such as Ctrl+Z, a letter that is still held does nothing until it has gone up and is pressed again.
 
 ## Keys in open windows
 
-While the **SONG** window, the **Mixer**, the **Options** switches, or another panel is open, Tab and Shift+Tab go around inside it. Return stays inside it unless you click a button beside it. Escape closes it, also the **SONG** window from its text fields. When nothing else is open or under way, Escape opens the **SONG** window with the keyboard in the songs. Selected notes stay, and the song plays on. A held Escape counts once, and it opens nothing while a mouse button or a finger is down. The active grid stays editable above the Mixer faders.
+While the **SONG** window, the **Options** switches, or another panel is open, Tab and Shift+Tab go around inside it. Return stays inside it unless you click a button beside it. Escape closes it, also the **SONG** window from its text fields. When nothing else is open or under way, Escape opens the **SONG** window with the keyboard in the songs. Selected notes stay, and the song plays on. A held Escape counts once, and it opens nothing while a mouse button or a finger is down. The active grid stays editable above the Mixer faders.
 
 While you are dragging a slider, fader, or knob, Escape brings back the value from before the press instead and does nothing else, also when the key stays down after the mouse button is up: no panel closes, and **Clone** and **Select** go on. Whatever is open stays open.
 

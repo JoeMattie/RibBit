@@ -6,7 +6,7 @@ tags: [mixer, effects, playback]
 
 # Mixer pedal displays
 
-In test 75, eight [Mixer](mixing.md) pedals show what happens during playback. The pictures show track 1 playing through **FX 1** on **Insert**.
+In test 75, eight [Mixer](mixing.md) pedals show what happens during playback. The test 75 pictures show track 1 playing through **FX 1** on **Insert**. The test 77 Fuzz picture shows a group effect.
 
 See [display limits](version-notes.md#display-limits) for cases where the picture and the sound can differ.
 
@@ -24,9 +24,9 @@ The robot's eyes follow the sweep. The lights respond to the input level.
 
 ## 16-Bit Master (Fuzz)
 
-The frog rides the waveform that comes out of the fuzz pedal.
+The frog rides the output waveform. **Drive** sits above **Tone** and **Fuzz**, with **Starve** and **Octave** below.
 
-![A frog on a blue waveform with Drive at 65% and Fuzz at 55%.](../images/pedal-fuzz.png)
+![Tracks 1 to 4 with 16-Bit Master in FX 5. Drive reads 65% above the two slider pairs.](../images/pedal-fuzz.png)
 
 ## Final Bell II (Ring mod)
 

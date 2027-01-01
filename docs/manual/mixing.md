@@ -1,17 +1,23 @@
+---
+type: how-to
+title: Mix tracks
+tags: [mixer, effects]
+---
+
 # Mix tracks
 
-These steps use desktop test 76. In the [browser window](browser-window.md), **RACK** opens the effect sends independently of **Mixer**.
+These steps cover desktop test 77. See [Browser window](browser-window.md) for the web controls.
 
-Use the **Mixer** to set the volume of each track and of each four tracks together, to mute or solo tracks or four tracks, to send tracks to eight shared effects, to choose the effect in each of **FX 1** to **FX 8**, to put its effect on **Insert** or **Send**, to route a Send effect to **Master**, to four tracks or into another Send effect, to set the row **Mix** on four tracks together and **Master**, and to add up to four effects to each four tracks together and up to eight to **Master**. For how tracks, instruments, and volumes relate, see [Tracks, sounds, and mixing](tracks-and-sounds.md).
+Use **Mixer** for faders, mute, and solo. Open **RACK** for shared sends, group effects, and Master effects. See [Tracks, sounds, and mixing](tracks-and-sounds.md) for the order in which the controls affect the sound.
 
-![Test 76 Mixer with the Note Grid above the faders. Track 13 is selected and track 1 is muted.](../images/mixer.png)
+![Test 77 Mixer with track 13 selected and the Note Grid above the faders.](../images/mixer.png)
 
 See [the six pedals added in test 73](test-73-pedals.md) for controls, pictures, and presets.
 
 ## Watch a pedal during playback
 
-1. Open **Mixer** and press **SENDS**.
-2. Select **Master**.
+1. Open **RACK**. Leave **Mixer** off to keep the grid visible.
+2. Find the **Master** column on the right.
 3. Press **+** in an empty slot.
 4. Choose **Fry Switch** (Stutter).
 5. Select the **Manual Hold** preset.
@@ -25,12 +31,24 @@ See [all eight pedal displays](pedal-displays.md) and [known display limits](ver
 
 1. Click **Mixer** at the right of the editing bar. The active grid stays editable above the faders.
 2. Click a strip number to choose the write track. Try **M** for mute or **S** for solo. Silent strips dim. The letters remain visible.
-3. Press **SENDS** to replace the grid with send amounts. Click an effect name at the left to see its pedal.
-4. Press **SENDS** beside the faders again to return to the grid. Use the frog switch to hide the pedal shelf. Click **Mixer** to close the faders.
+3. Press **RACK** to replace the grid with send amounts. Click an effect name at the left to see its pedal.
+4. Close **Mixer** to edit the grid below the rack. Close **RACK** for the full grid. Press the frog button to hide the pedal shelf. The guitar highlight clears when you return to the keys.
 
-![SENDS shows the eight effect rows. Track 13 sends 35% to Delay and 60% to EQ.](../images/sends.png)
+![With Mixer and RACK open, track 13 sends 35% to Delay and 60% to EQ.](../images/sends.png)
 
-![The FX 1 Delay pedal routes to FX 2. SENDS beside the faders returns to the grid.](../images/send-pedals.png)
+![FX 1 Delay routes to FX 2 Reverb. Both pedals appear below the send amounts and faders.](../images/send-pedals.png)
+
+## Edit notes below the rack
+
+1. Leave **Mixer** off. Press **RACK** beside **Automation**.
+2. Choose a note below the effects or press **Automation** to edit control changes.
+3. Press **RACK** again for the full grid.
+
+![RACK above the notes without faders. Tracks 1 to 4 have Fuzz in FX 5 and Reverb in FX 8.](../images/rack.png)
+
+Tab and screen readers move through **Automation**, **RACK**, then **Mixer**. Activate **Mixer** again to close the faders. With both panels open, **Automation** still selects the grid you see when you close a panel.
+
+A large pedal display remembers whether **RACK** was open underneath. Open **Shark Bite** over the grid. Press **RACK** to see the rack, then press it again for the selected grid. In Automation, Escape can close Mixer while preserving a hidden delay display.
 
 ## Set track volume
 
@@ -51,7 +69,7 @@ The **Mixer** has a strip behind tracks 4, 8, 12 and 16. It sets the volume of t
 - The faders and buttons of the single tracks stay as they are. The fader of four tracks does not move them.
 - The four tracks go through the effects of their own strip together, then through this fader, then to **Master**. What a track sends to an effect on **Send** does not go through the effects of its four tracks, unless that Send effect is routed to those four tracks. An effect on **Insert** is part of the track before its four-track strip. An effect on the four tracks still does the same work as before, and the echoes and reverb of those four tracks get quieter with the fader.
 - The strip has its own **MUTE** and **SOLO** for those four tracks together, and its own meter. See [Read the meters](#read-the-meters) and [Mute and solo tracks](#mute-and-solo-tracks).
-- Automation notes can change its **Volume**, **MUTE**, **SOLO** and the settings of its four effects. With **Glide**, its volume slides; **MUTE**, **SOLO** and switches and choices change on the step. With **Instrument Track Lock Mode** on, a change to the four tracks of a pattern goes along when the pattern stands in another row. It then counts for the four tracks of that row.
+- Automation notes can change its **Volume**, **MUTE**, **SOLO** and the settings of its eight effects. With **Glide**, its volume slides; **MUTE**, **SOLO** and switches and choices change on the step. With **Instrument Track Lock Mode** on, a change to the four tracks of a pattern goes along when the pattern stands in another row. It then counts for the four tracks of that row.
 
 ## Read the meters
 
@@ -65,7 +83,7 @@ Each track fader, each fader of four tracks, and **Master** also shows a level m
 
 ## Use the effects
 
-Every track has eight send boxes, **FX 1** to **FX 8**, above its fader. They say how much of the track goes to each of eight effects, which all tracks share. A box that belongs to an empty effect place is grey and does nothing.
+With **RACK** open, every track has eight send boxes, **FX 1** to **FX 8**, above its fader. They say how much of the track goes to each of eight effects, which all tracks share. A box that belongs to an empty effect place is grey and does nothing.
 
 For an effect on **Insert**, the box says how much of the track goes through it. At 100% all of the track goes through, at 50% half of it does, and at 0% the track is unchanged. With **Hot Toad** (Filter), the filtered part is what you hear. With the others, only the part that goes through is changed. A delay or reverb on **Insert** gives each track its own echoes or reverb.
 
@@ -77,7 +95,7 @@ A new song starts with **Lily Echo** (Delay) in **FX 1**. You can remove it or c
 
 To set an exact value on a pedal, turn the mouse wheel over its slider, or click the slider and press the arrow keys. Both go by one. Only over **Gap** of the reverb does the wheel go by 5 ms; the arrow keys still go by 1 ms there. An effect slider has no place to type a value.
 
-The effects stand under the editing bar. The six buttons **SENDS**, **Master**, **1-4**, **5-8**, **9-12** and **13-16** at the left of the row choose which rack of effects you see. **SENDS** shows the shared effects. **Master** shows the eight effects of the whole song. **1-4**, **5-8**, **9-12** and **13-16** show the four effects of those four tracks together. A click on **1-4**, **5-8**, **9-12**, **13-16** or **Master** above the columns at the top of the **Mixer**, or on the heading of a column or a free part of it, chooses that rack as well. The chosen button is lit and the strip whose effects are shown has a green frame. If **Undo** changes an effect that is out of view, its rack and effect come into view.
+The effects stand under the editing bar. The six buttons **SENDS**, **Master**, **1-4**, **5-8**, **9-12** and **13-16** at the left of the row choose which rack of effects you see. **SENDS** shows the shared effects. **Master** shows the eight effects of the whole song. **1-4**, **5-8**, **9-12** and **13-16** show the eight effects of those four tracks together. A click on **1-4**, **5-8**, **9-12**, **13-16** or **Master** above the columns at the top of the **Mixer**, or on the heading of a column or a free part of it, chooses that rack as well. The chosen button is lit and the strip whose effects are shown has a green frame. If **Undo** changes an effect that is out of view, its rack and effect come into view.
 
 At the left of the sends, **FX 1** to **FX 8** are buttons: each shows its number and the short name of the effect there, such as **1 Delay**, or a plus when it is empty. A click on a plus opens the list of effects, and a click on an effect shows its pedal. A press on a used place above **Master** or above a four-track strip shows that rack too and slides to its effect. In every rack, the place of an effect is a sign of red glass. It glows while the effect is on, and the light behind its name goes out when the effect is off. When a click leads to a pedal that is in view already, the edge of the pedal lights up for a moment.
 
@@ -89,11 +107,13 @@ On **Insert**, each track goes through the effect in the order of its place. On 
 
 Press the plus in an empty place to see each pedal name and effect type. The [six pedals added in test 73](test-73-pedals.md) appear in every rack. Only four-track strips and **Master** also offer **Chick** (Maximizer). Press the cross to remove a pedal. The track amounts stay in place for its replacement. **Undo** restores the previous effect.
 
-![Test 73 effect list for Tracks 1-4 FX 1. The six new pedals appear between Milkshake and Chick.](../images/effect-list.png)
+Use Up and Down to skip the headings. Press Return to choose a pedal.
+
+![The group pedal list has four headings. Space & Movement and Drive & Tone are on the left. Sound Tools and Lo-Fi & Special FX are on the right.](../images/effect-list.png)
 
 Drag an effect to another place by its pedal, by its used place above a fader, or by its name **FX 1** to **FX 8** beside the sends. An empty place takes it. If another effect already stands there, the two change places. Its settings, its preset, what automation notes change, its route among **FX 1** to **FX 8**, and, among **FX 1** to **FX 8**, the amounts of the tracks go along. For an effect moved between four-track strips and **Master**, its row **Mix** goes along. Moving it into **FX 1** to **FX 8** sets its separate row **Mix** back to 100%. While you drag an effect, the place among the pedals that takes it says both names, where there is room. Hold it over a button of a rack for a moment to bring that rack into view. With a finger, hold a pedal for a moment first. **Escape** stops a drag, and one **Undo** takes it back. While an automation note is armed, dropping an effect in another place is refused with a message. **Chick** (Maximizer) cannot stand in **FX 1** to **FX 8**. With a mouse, dragging a pedal no longer moves the row of pedals; use the wheel, the bar below, or drag between two pedals. With a finger, a swipe still moves the row.
 
-![The Mixer from 0.1.0-test.71 with the song playing and the FX 1-8 rack chosen, while the FX 1 **Lily Echo** (Delay) pedal is dragged by its body to the empty **Master 8** place. The old FX 1 button is dim, the old pedal is still in view and dimmed, and the places that can take it have a green edge; empty Master 8 has a green fill with Delay in it, and a small picture of the pedal hangs at the pointer near the Master column. At the left of the sends are the FX 1-8 buttons, with 1 Delay to 8 Tremolo, and the routing box says Send to FX 2. Tracks 1-4 have **Grand Touring** (Amp), **Milkshake** (Tremolo), **16-Bit Master** (Fuzz) and **Chick** (Maximizer) in their four places, and Tracks 13-16 have **Deep Ocean** (Reverb) in their second place. Master has **Hot Rod** (Tube drive) in Master 1, **The Black** (Gate) in Master 2, **Chick** (Maximizer) in Master 3, **Hot Toad** (Filter) in Master 5 and **Deep Ocean** (Reverb) in Master 7; Master 4 and 6 are empty, and Master 8 takes the dragged Delay. Every used place glows red. Track 2 and track 7 are muted and Tracks 9-12 are muted together, so their MUTE buttons glow warm bone-white, while every SOLO button is dark. Each fader sits in its cutout with its percentage box and MUTE and SOLO buttons beside it. Pattern 03 in the bottom row of column 5 is chosen and playing.](../images/effect-drag.png)
+![The Mixer from 0.1.0-test.71 with the song playing and the FX 1-8 rack chosen, while the FX 1 **Lily Echo** (Delay) pedal is dragged by its body to the empty **Master 8** place. The old FX 1 button is dim, the old pedal is still in view and dimmed, and the places that can take it have a green edge; empty Master 8 has a green fill with Delay in it, and a small picture of the pedal hangs at the pointer near the Master column. At the left of the sends are the FX 1-8 buttons, with 1 Delay to 8 Tremolo, and the routing box says Send to FX 2. Tracks 1-4 have **Grand Touring** (Amp), **Milkshake** (Tremolo), **16-Bit Master** (Fuzz) and **Chick** (Maximizer) in their first eight places, and Tracks 13-16 have **Deep Ocean** (Reverb) in their second place. Master has **Hot Rod** (Tube drive) in Master 1, **The Black** (Gate) in Master 2, **Chick** (Maximizer) in Master 3, **Hot Toad** (Filter) in Master 5 and **Deep Ocean** (Reverb) in Master 7; Master 4 and 6 are empty, and Master 8 takes the dragged Delay. Every used place glows red. Track 2 and track 7 are muted and Tracks 9-12 are muted together, so their MUTE buttons glow warm bone-white, while every SOLO button is dark. Each fader sits in its cutout with its percentage box and MUTE and SOLO buttons beside it. Pattern 03 in the bottom row of column 5 is chosen and playing.](../images/effect-drag.png)
 
 A large view stays open while you use other effects, also those of another strip. You can turn **Hot Toad** (Filter) on **1-4**, for example, and see in the spectrum of **Voodoo FX 3000** (EQ) on **Master** what it does. While a large view is open, a click on the name of its effect at the left of the sends, such as **13-16 FX 4**, shows its pedal. Press **Edit**, or the screen or dial of another effect with a large view, to see that one instead; a click on the small screen of **Voodoo FX 3000** (EQ) does not open it. Press the same screen or **Edit** again, **All FX** above **Master**, or Escape to close it. The same holds for the large view of **Lily Echo** (Delay), **Deep Ocean** (Reverb) and **Shark Bite** (Compressor), and of **Hot Toad** (Filter) and **Voodoo FX 3000** (EQ) in any rack that holds it.
 
@@ -274,9 +294,9 @@ Its eight built-in presets, one for each model, are **Crunch**, **Acoustic**, **
 
 **16-Bit Master** (Fuzz) cuts a track off hard, so that it buzzes. **Hot Rod** (Tube drive) sounds warm, and **16-Bit Master** (Fuzz) sounds thick and torn, with its lows still there, and each note sings on. The frog rides the waveform of the fuzz output. On **Insert**, each track goes through it by itself. On **Send**, copies of all tracks go through one together. In a four-track strip, the four tracks go through it together. On **Master**, the whole song goes through one.
 
-To use it, press the plus of an empty effect place in the **Mixer**, choose **16-Bit Master** (Fuzz), and drag the **FX** box of each track that should go through it. The amount is how much of the track goes through the effect: at 100% all of it does, at 50% half does, and at 0% none does. On **Master**, there is no send box.
+To use it, press the plus of an empty effect place in **RACK**, choose **16-Bit Master** (Fuzz), and drag the **FX** box of each track that should go through it. The amount is how much of the track goes through the effect: at 100% all of it does, at 50% half does, and at 0% none does. On **Master**, there is no send box.
 
-The pedal has **On** and six sliders in two columns. **Octave** and **Starve** start at 0%. The other settings start at Drive 60%, Fuzz 0%, Tone 50%, and Volume 0.0 dB.
+**Drive** sits above **Tone** and **Fuzz**. **Starve** and **Octave** form the bottom pair. The values fit inside the pedal. Find **Volume** in the effect row. **Octave** and **Starve** start at 0%. The other settings start at Drive 60%, Fuzz 0%, Tone 50%, and Volume 0.0 dB.
 
 - **Drive** goes from 0 to 100%. It makes the sound thicker and holds each note longer. At 0% the sound stays as it was.
 - **Fuzz** goes from 0 to 100%, from smooth to torn. With more of it, a note tears and breaks up.
@@ -327,11 +347,11 @@ The eight sliders start at Gain 60%, Bass 50%, Treble 50%, Scoop 0%, Sweet spot 
 - **Scoop** goes from -100% to +100%. Above 0% it cuts the middle tones around **Sweet spot**, and below 0% it lifts them.
 - **Sweet spot** goes from 150 Hz to 4 kHz, starting at 525 Hz. It chooses the middle tones that **Scoop** shapes, and where the phaser rests.
 - **Magic** goes from 0 to 100%. It deepens the phaser notches and feedback around the distortion. At 0% it is distortion alone.
-- **Roll** and **Shoot** choose how the phaser moves. **Roll** glides the notches up and down evenly. **Shoot** launches a pinball bounce on each new note: the ball bounces faster and smaller until it rests at **Sweet spot**. In **Shoot**, each grid note triggers one bounce, across **FX 1** to **FX 8** on **Insert** or **Send**, on a four-track strip and on **Master**.
+- **Roll** sweeps the phaser evenly. Select **Shoot** and play several notes close together. Each note can launch a ball while earlier balls keep bouncing. Collisions move the phaser.
 - **Speed** with **Sync** on is from ¼ to 16 steps, and four steps are one beat. With **Sync** off it is from 0.1 to 20 Hz. Both values stay when you switch **Sync**. Its usual value is 4 steps, or 1.0 Hz without **Sync**.
 - **Volume** goes from -12 to +24 dB in steps of 0.5 dB. More **Gain** alone hardly makes it louder.
 
-In **Shoot** mode, the three bumper lights on the pinball table flash when the ball hits them. Flashing is turned off automatically when your system has reduced motion enabled. The bumper lights make no sound.
+In **Shoot**, bumper lights flash on impact. Reduced motion hides the balls and lights. [Dense input can suppress collisions](https://github.com/JoeMattie/RibBit/issues/1548). [Balls can launch early on a shared Send](https://github.com/JoeMattie/RibBit/issues/1549).
 
 **The Wizard** ships with seven built-in presets: **Crunch**, **Scooped wall**, **Mid bite**, **Clean phaser**, **Talking dirt**, **Pinball lead** and **Wild wizard**. The eight sliders, **Roll**/**Shoot**, **Sync** and **On** go into automation notes, and so does row **Mix** on a four-track strip or **Master**. **Gain**, **Bass**, **Treble**, **Scoop**, **Sweet spot**, **Magic**, **Speed** in hertz, **Volume** and row **Mix** slide with **Glide**. **Roll**/**Shoot**, **Sync** and **Speed** in steps change on the step.
 
@@ -474,15 +494,19 @@ Choose **Use sliders** to leave the curve. Moving **Attack**, **Hold**, **Releas
 2. **Make a slow pulse on a pad.** Set **Sync** on, **Speed** 8 steps, **Depth** 40%, **Attack** 15%, **Hold** 5%, **Release** 80%, **Shape** 35% and **Shift** 0%. Press **Play**. The sound eases down and comes back over two beats. To make the dip arrive early before each beat, set **Shift** to -20%. To make it arrive late, set **Shift** to 20%.
 3. **Let a kick start the dips.** Send your bass through **Dolphin Jumper** (Pumper) and choose the track of your kick with **Sidechain**. Each note of the kick starts one dip, also when the kick is muted. To keep the bass bright tones above the dip, choose **Bass only** and set it below 120 Hz.
 
-While an automation note is armed, each track's **Volume**, **MUTE** and **SOLO**, each four-track strip's **Volume**, **MUTE** and **SOLO**, each track's **FX** send boxes, **Master** volume, the eight places on **Master**, the four places of each four-track strip, and the sliders, **On** switches and choices of the effects go into the note. With **Instrument Track Lock Mode** on, a change to the volume, **MUTE**, **SOLO** or an effect of the pattern's own four tracks goes along when the pattern stands in another row. It then counts for the four tracks of that row. To put a send or an effect setting into a note, arm the note first and move the control in the **Mixer**, or on a pedal or box in the **Master** rack; a selected note changes only the controls and sends it already holds. To put a setting of an EQ band into a note, arm the note and move its **Type**, **Freq**, **Gain**, **Q**, **Slope** or **Shift** slider, or a point in its spectrum. **Band** only chooses which band the pedal shows, so it does not go into a note. To put the kind of any band into a note, arm the note and choose **Type**. If a selected note changes a band that the pedal does not show, **Edit** has a purple edge, and a right click on **Edit** takes those changes out of the note. To put a **Dolphin Jumper** (Pumper) setting into a note, arm the note and move one of its nine settings, its **Sync** switch or its **On** switch. To put a **Milkshake** (Tremolo) setting into a note, arm the note and move its **Speed**, **Depth**, **Shape** or **Stereo**, its **Sync** switch or its **On** switch. To put **Mix** or **Sidechain** of **Shark Bite** (Compressor) into a note, arm the note and move its **Mix** or **Sidechain** slider. To put row **Mix** of a four-track strip or **Master** effect into a note, arm the note and move the **Mix** box in the row above the shelf. To put a **Wizard** (Distortion) setting into a note, arm the note and move one of its eight sliders, **Roll**/**Shoot**, **Sync** or **On**. The settings of **8-Bit Hero** (Crusher), **Deep Ocean** (Reverb), **The Black** (Gate), **Grand Touring** (Amp) and **Hot Toad** (Filter) go into notes in the same way; see [Automation](automation.md). Adding, removing or moving an effect is refused while armed, and RibBit says why. Arm still works while the **Mixer** is open. **Playback Volume** at the top right is only for listening and never goes into a note.
+While an automation note is armed, each track's **Volume**, **MUTE** and **SOLO**, each four-track strip's **Volume**, **MUTE** and **SOLO**, each track's **FX** send boxes, **Master** volume, the eight places on **Master**, the eight places of each four-track strip, and the sliders, **On** switches and choices of the effects go into the note. With **Instrument Track Lock Mode** on, a change to the volume, **MUTE**, **SOLO** or an effect of the pattern's own four tracks goes along when the pattern stands in another row. It then counts for the four tracks of that row. To put a send or an effect setting into a note, arm the note first and move the control in the **Mixer**, or on a pedal or box in the **Master** rack; a selected note changes only the controls and sends it already holds. To put a setting of an EQ band into a note, arm the note and move its **Type**, **Freq**, **Gain**, **Q**, **Slope** or **Shift** slider, or a point in its spectrum. **Band** only chooses which band the pedal shows, so it does not go into a note. To put the kind of any band into a note, arm the note and choose **Type**. If a selected note changes a band that the pedal does not show, **Edit** has a purple edge, and a right click on **Edit** takes those changes out of the note. To put a **Dolphin Jumper** (Pumper) setting into a note, arm the note and move one of its nine settings, its **Sync** switch or its **On** switch. To put a **Milkshake** (Tremolo) setting into a note, arm the note and move its **Speed**, **Depth**, **Shape** or **Stereo**, its **Sync** switch or its **On** switch. To put **Mix** or **Sidechain** of **Shark Bite** (Compressor) into a note, arm the note and move its **Mix** or **Sidechain** slider. To put row **Mix** of a four-track strip or **Master** effect into a note, arm the note and move the **Mix** box in the row above the shelf. To put a **Wizard** (Distortion) setting into a note, arm the note and move one of its eight sliders, **Roll**/**Shoot**, **Sync** or **On**. The settings of **8-Bit Hero** (Crusher), **Deep Ocean** (Reverb), **The Black** (Gate), **Grand Touring** (Amp) and **Hot Toad** (Filter) go into notes in the same way; see [Automation](automation.md). Adding, removing or moving an effect is refused while armed, and RibBit says why. Arm still works while the **Mixer** is open. **Playback Volume** at the top right is only for listening and never goes into a note.
 
 Nobody has listened to **Deep Ocean** (Reverb), **Hot Toad** (Filter), **Voodoo FX 3000** (EQ), **Shark Bite** (Compressor), **Dolphin Jumper** (Pumper), **Hot Rod** (Tube drive), **Grand Touring** (Amp), **16-Bit Master** (Fuzz), **8-Bit Hero** (Crusher), **The Wizard** (Distortion), **The Black** (Gate), **Milkshake** (Tremolo) or **Chick** (Maximizer) by ear yet, or to effect changes sliding in an automation note; the tests and trials measured them. Nobody has tried the pedals, the effects on **Master**, two songs, or automation by hand on Windows, with a touch screen, a pen, a real USB stick or a real MIDI keyboard. Please tell us if something does not work as you expect.
 
 ## Use effects on four tracks
 
-Each four tracks have four places of their own for effects above their fader in the **Mixer**. A grey outline runs around each four tracks and their column. Press a plus in one of the four places and choose an effect. The same effects are there as in **FX 1** to **FX 8**, and **Chick** (Maximizer) can stand there too; it cannot stand in **FX 1** to **FX 8**. The four tracks go through these effects together, after the effects on **Insert** in **FX 1** to **FX 8**, and then through their common fader to **Master**. What a track sends to an effect on **Send** does not go through the effects of its four tracks, unless that Send effect is routed to those four tracks. Then it goes through their effects, fader and **MUTE** before **Master**.
+Keep a separate copy before you use FX 5 to FX 8 on a group. [Even automation alone changes the file format](saving.md#save-a-song).
 
-Press a used place in a four-track strip to show that rack and slide to its pedal or box, or press one of the buttons **1-4**, **5-8**, **9-12** or **13-16** at the left of the effects. A click on **1-4**, **5-8**, **9-12** or **13-16** above the columns at the top of the **Mixer** chooses that rack too. The strip whose effects are shown has a green frame. The effects work like those of **FX 1** to **FX 8**, including presets, large views and automation. The four tracks of each strip go through one place each; there is no amount for a single track, because all four go through together. Unlike **FX 1** to **FX 8**, there is no routing choice here. The box beside the effect name is **Mix** for effects that have one, and a grey, disabled **Insert** for **Chick** (Maximizer), **Lily Echo** (Delay) and **Deep Ocean** (Reverb).
+Open **Mixer**, then **RACK**. Each group of four tracks has eight places above its fader. Press **+** in an empty place. You can choose any shared effect or **Chick** (Maximizer). The eight places on **Master** and the eight shared **SENDS** keep their existing limits.
+
+The four tracks pass through their group effects in order after their individual inserts and before the group fader. A shared Send bypasses the group unless you route it there.
+
+Press a used place in a four-track strip to show that rack and slide to its pedal or box, or press one of the buttons **1-4**, **5-8**, **9-12** or **13-16** at the left of the effects. A click on **1-4**, **5-8**, **9-12** or **13-16** above the columns at the top of the **Mixer** chooses that rack too. The strip whose effects are shown has a green frame. The effects work like those of **FX 1** to **FX 8**, including presets, large views and automation. All four tracks pass through FX 1 to FX 8 in order; there is no amount for a single track, because all four go through together. Unlike **FX 1** to **FX 8**, there is no routing choice here. The box beside the effect name is **Mix** for effects that have one, and a grey, disabled **Insert** for **Chick** (Maximizer), **Lily Echo** (Delay) and **Deep Ocean** (Reverb).
 
 ## Use Master effects
 
@@ -496,7 +520,7 @@ Each **Chick** (Maximizer) in a place on **Master** or on four tracks makes the 
 
 ## Use the Maximizer
 
-**Chick** (Maximizer) makes the whole song as loud as other music, without crackling. In the list of effects it is **Maximizer**. It is only for the eight places on **Master** and the four places of a four-track strip, never in **FX 1** to **FX 8**. Its place shows **Max**, and the pedal is the front of a red racing car. Its yellow gauge has a line for every 2 dB, and its needle shows how much of the peaks it holds back at this moment. The pedal is titled **Master 1 Maximizer** or **Tracks 1-4 FX 1 Maximizer**. It turns the song up with **Loudness** and holds back only the peaks that would get above **Ceiling**.
+**Chick** (Maximizer) makes the whole song as loud as other music, without crackling. In the list of effects it is **Maximizer**. It is only for the eight places on **Master** and the eight places of a four-track strip, never in **FX 1** to **FX 8**. Its place shows **Max**, and the pedal is the front of a red racing car. Its yellow gauge has a line for every 2 dB, and its needle shows how much of the peaks it holds back at this moment. The pedal is titled **Master 1 Maximizer** or **Tracks 1-4 FX 1 Maximizer**. It turns the song up with **Loudness** and holds back only the peaks that would get above **Ceiling**.
 
 The pedal has **On** and three sliders. They start at Loudness +6.0 dB, Ceiling -1.0 dB and Release 150 ms.
 

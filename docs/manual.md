@@ -8,13 +8,13 @@
 | [Classic](https://joemattie.github.io/RibBit/classic/) | Make a four-track, 16-step loop. Load a local project or open a downloaded `.ribweb` file. | [Make a loop](manual/browser-beta.md) · [Save and reopen projects](manual/browser-projects.md) |
 | Desktop app | Save `.rib` songs, export files, and connect MIDI equipment. Desktop songs and Classic projects are incompatible. | [Build your first song](manual/first-song.md) |
 
-The rest of this manual covers [RibBit 0.1.0-test.76 for desktop](https://github.com/JoeMattie/RibBit/releases/tag/0.1.0-test.76). [Help](manual/controls.md#options) opens the newest manual on `main`, which may differ from your build. See [Version notes](manual/version-notes.md) for changes in each test build.
+The rest of this manual covers [RibBit 0.1.0-test.77 for desktop](https://github.com/JoeMattie/RibBit/releases/tag/0.1.0-test.77). [Help](manual/controls.md#options) opens the newest manual on `main`, which may differ from your build. See [Version notes](manual/version-notes.md) for changes in each test build.
 
 ## Start here
 
 Start with [Build your first song](manual/first-song.md). It is a guided tutorial with checkpoints. You write a short phrase, clone a pattern, play the song, and save a `.rib` file that you can reopen and play.
 
-Test 76 introduces the [context bar](manual/controls.md#editing-bar). Older pictures show individual controls in their earlier positions. Use the [shortcut guide](manual/shortcuts.md) for current gestures.
+Use the [context bar](manual/controls.md#editing-bar) to switch grids. See [shortcuts](manual/shortcuts.md) for current gestures. Older pictures show some controls in earlier positions.
 
 ## What works now
 
@@ -24,7 +24,7 @@ Test 76 introduces the [context bar](manual/controls.md#editing-bar). Older pict
 - Use [Play and loop a song](manual/playback.md) to start, stop, loop, jump to a pattern, change tempo and shuffle, play at **½ Speed** or backwards with **Reverse**, keep time with **Metro**, and choose a playhead style.
 - Use [Record notes while the song plays](manual/recording.md) to turn on **Follow** and **Write**, press **Play**, and play along from the screen, computer keys, or a MIDI keyboard, forwards or with **Reverse**. The cursor follows the music, held keys write chords on rows below each other, **Arp** writes them as one arp note, **Rec. wipes** deletes old notes on the rows you play, and the last note is kept at **Stop**.
 - Use [Automation](manual/automation.md) to turn a pattern over, add automation notes, see and change their values, arm a note to move more controls into it, let the sound change while the song plays, and watch the controls move with it.
-- Use [Play notes with the keyboard](manual/keyboards.md) to play with the piano, **Keytar** rows, computer keys on the lower two rows, or MIDI keys, to play a MIDI keyboard on the **Keytar** rows, and to write chords.
+- Use [Play notes with the keyboard](manual/keyboards.md) to play with the piano, **Pads**, **Keytar** rows, computer keys on the lower two rows, or MIDI keys, to play a MIDI keyboard on the **Keytar** rows, and to write chords.
 - Use [Choose and shape a sound](manual/sounds.md) to choose a sound from folders including **This song**, move your own sounds between your folders and rename or delete your own folders, play up to four oscillators and make a chord from one note, use the arpeggiator and arp notes, draw and keep your own waves, edit the synth controls, see the wave and envelope beside the wave choices, choose the colour of each instrument, and save, rename, or delete your own preset.
 - Use [Change the colours with skins](manual/skins.md) to choose one of five skins, make a skin of your own with eight colours, save it as a file, rename or delete it, share it with other people, and turn **Instrument colour in the notes** on or off.
 - [Mix tracks](manual/mixing.md) covers volume, mute, solo, routing, and presets. See the [six pedals added in test 73](manual/test-73-pedals.md) for controls and [automation](manual/automation.md#automate-the-new-pedals) for step changes and slides.
@@ -49,5 +49,5 @@ Test 76 introduces the [context bar](manual/controls.md#editing-bar). Older pict
 
 ## About this manual
 
-- [Version notes and test 76 changes](manual/version-notes.md) lists what changed in test 76, older test build differences, and picture sources.
+- [Version notes and test 77 changes](manual/version-notes.md) lists what changed in test 77, older test build differences, and picture sources.
 - [RibBit README](../README.md) has the short overview and download links.
