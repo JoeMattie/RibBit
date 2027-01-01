@@ -163,20 +163,22 @@ public:
 
     /// How many samples late everything comes out with these effects, also the click. The limiter looks ahead, and so
     /// does each Maximizer. Of the groups, the latest one counts, because the others wait for it.
-    int delayFrames(const HeardGroups& ofGroups, HeardChain ofMaster) const
+    int delayFrames(const HeardRack& rack, const HeardGroups& ofGroups, HeardChain ofMaster) const
     {
-        return delayOfEffects(ofGroups, ofMaster) + (limiter ? limiter->delayFrames() : 0);
+        return delayOfEffects(effects.framesLateOf(rack), ofGroups, ofMaster) + limiterDelayFrames();
     }
+    int limiterDelayFrames() const { return limiter ? limiter->delayFrames() : 0; }
     /// Without the limiter.
     static int mostDelayFrames(double sampleRate)
     {
-        return GroupEffects::mostDelayFrames(sampleRate) + EffectChain::mostDelayFrames(sampleRate, Rack::master);
+        return EffectRack::mostDelayFrames(sampleRate) + GroupEffects::mostDelayFrames(sampleRate)
+            + EffectChain::mostDelayFrames(sampleRate, Rack::master);
     }
 
 private:
-    int delayOfEffects(const HeardGroups& ofGroups, HeardChain ofMaster) const
+    int delayOfEffects(int rackDelay, const HeardGroups& ofGroups, HeardChain ofMaster) const
     {
-        return groups.delayFrames(ofGroups) + masterEffects.delayFrames(ofMaster);
+        return rackDelay + groups.delayFrames(ofGroups) + masterEffects.delayFrames(ofMaster);
     }
     /// How the effects end, for Master and for each group. All of it is empty now.
     struct Ends {

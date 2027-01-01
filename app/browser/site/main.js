@@ -6,6 +6,7 @@ import {present} from './canvas.js';
 import {listenMidi} from './midi.js';
 import {listen} from './input.js';
 import {startAudio, prepareForPaint} from './audio.js';
+import {serviceSongs} from './song.js';
 
 import {serviceExport} from './export.js';
 import {serviceMidi} from './exportMidi.js';
@@ -43,6 +44,7 @@ async function start() {
     // separate task before entering the synchronous JUCE snapshot.
     let pendingPaint;
     const redraw = () => {
+        serviceSongs(api, redraw);
         serviceExport(api);
         serviceMidi(api);
         prepareForPaint();

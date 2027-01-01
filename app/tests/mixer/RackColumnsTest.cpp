@@ -83,6 +83,41 @@ TEST_CASE("a click on a place with an effect opens its rack, and the shelf goes 
     CHECK(rig.song() == before);
 }
 
+TEST_CASE("a double-click switches just the chosen effect once, in every rack")
+{
+    ColumnRig rig;
+    for (const auto rack : allRacks) {
+        const int first = firstPlaceOf(rack);
+        const int place = first + placesIn(rack) - 1;
+        const auto name = mixer::nameOfPlace(place);
+        CAPTURE(name);
+        rig.change(setEffectAt(first, Reverb{}));
+        rig.change(setEffectAt(place, TrackFilter{.cutoff = Cutoff{2345}}));
+        auto& button = rig.inColumn(name);
+        for (const bool selected : {false, true}) {
+            CAPTURE(selected);
+            for (const bool wasOn : {true, false}) {
+                CAPTURE(wasOn);
+                rig.window->click(selected ? button : rig.inColumn(mixer::nameOfPlace(first)), rig.time += 1000);
+                rig.settle();
+                Song expected = rig.song();
+                auto& filter = std::get<TrackFilter>(effectAt(expected, place));
+                REQUIRE(filter.isOn == wasOn);
+                rig.window->click(button, rig.time += 1000);
+                rig.settle();
+                CHECK(rig.song() == expected);
+                rig.window->click(button, rig.time += 100);
+                rig.settle();
+                filter.isOn = !wasOn;
+                CHECK(rig.song() == expected);
+                rig.window->click(button, rig.time += 100);
+                rig.settle();
+                CHECK(rig.song() == expected);
+            }
+        }
+    }
+}
+
 TEST_CASE("the edge of a pedal lights up for a moment when a click leads to it and it is in view already, in each rack")
 {
     ColumnRig rig;
