@@ -793,5 +793,13 @@ TEST_CASE("pictures of the radar and Mixer sharing the grid")
         keep("both");
         click(*rig.page, "Glass of FX 1");
         keep("mixer");
+        click(*rig.page, "RACK");
+        click(*rig.page, "Glass of FX 1");
+        REQUIRE(find(*rig.page, "RACK").getToggleState());
+        click(*rig.page, "Options");
+        keep("covered-drawer");
+        click(*rig.page, "Options");
+        click(*rig.page, "RACK");
+        keep("revealed");
     }
 }
