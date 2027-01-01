@@ -71,10 +71,11 @@ Song withEchoes(Song song, int repeats)
     return song;
 }
 
-std::vector<float> renderedLeft(const Song& song, double sampleRate)
+std::vector<float> renderedLeft(const Song& song, double sampleRate, double tail = RenderOptions{}.longestTailSeconds)
 {
     std::vector<float> left;
-    const Status status = renderSong(song, {.sampleRate = sampleRate}, [&](StereoBlock block) -> Status {
+    const RenderOptions options{.sampleRate = sampleRate, .longestTailSeconds = tail};
+    const Status status = renderSong(song, options, [&](StereoBlock block) -> Status {
         left.insert(left.end(), block.left.begin(), block.left.end());
         return Done{};
     });
@@ -995,6 +996,17 @@ TEST_CASE("live playback and WAV export match bit-for-bit with Flanger across ra
         .mix = FlangerMix{0},
         .throughZero = false};
     CHECK(renderedLeft(bypass, 48000) == clean);
+}
+
+TEST_CASE("through-zero flangers on Send preserve every dry sample in a render without a tail")
+{
+    Song song = heldNoteSong(100);
+    const auto dry = renderedLeft(song, 48000, 0);
+    song.effects.fill(Flanger{.throughZero = true});
+    song.effectsTurnedAround.fill(true);
+    for (int i = 0; i + 1 < effectPlaceCount; ++i)
+        song.effectGoals[static_cast<std::size_t>(i)] = ToEffect{i + 1};
+    CHECK((renderedLeft(song, 48000, 0) == dry));
 }
 
 TEST_CASE("seven through-zero flangers on Master need more than one export block of preroll at 192 kHz")

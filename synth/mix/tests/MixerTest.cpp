@@ -793,6 +793,34 @@ TEST_CASE("the metronome's click goes past the effects of Master")
     CHECK(desk.left.back() == 0.4f);
 }
 
+TEST_CASE("through-zero flangers on Send keep the click in time with a dry track")
+{
+    constexpr int frames = 4000;
+    Desk desk(frames);
+    desk.song.effects.fill(Flanger{.throughZero = true});
+    desk.song.effectsTurnedAround.fill(true);
+    for (int i = 0; i + 1 < effectPlaceCount; ++i)
+        desk.song.effectGoals[static_cast<std::size_t>(i)] = ToEffect{i + 1};
+    SUBCASE("with the longest wait in the groups and on Master")
+    {
+        desk.song.trackGroups[0].effects.fill(Maximizer{.loudness = MaximizerLoudness{0}});
+        desk.song.masterEffects.fill(Maximizer{.loudness = MaximizerLoudness{0}});
+    }
+    SUBCASE("without other effects") {}
+    const auto tracks = desk.buffers.blocks(frames);
+    tracks[0].left[0] = 0.25f;
+    std::vector<float> click(frames);
+    click[0] = 0.25f;
+    desk.mixer.mix(desk.settingsNow(), tracks, desk.silence.blocks(frames), {desk.left, desk.right},
+        {click, Volume{100}});
+    const auto first = [](const auto& samples) {
+        return std::ranges::find_if(samples, [](float sample) { return sample != 0; }) - samples.begin();
+    };
+    const auto track = std::ranges::mismatch(desk.left, desk.right).in1 - desk.left.begin();
+    REQUIRE(track < frames);
+    CHECK(first(desk.right) == track);
+}
+
 TEST_CASE("behind a maximizer, the metronome's click is as late as the song")
 {
     constexpr int frames = 4000;
