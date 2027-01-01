@@ -170,21 +170,31 @@ enum class Footer { play, instrument, effects };
 
 class ViewButtonRow : public juce::Component {
 public:
-    ViewButtonRow() { setFocusContainerType(FocusContainerType::focusContainer); }
+    explicit ViewButtonRow(juce::Colour outlineColour = juce::Colour{0xff42eb96}) : outline(outlineColour)
+    {
+        setFocusContainerType(FocusContainerType::focusContainer);
+    }
 
     void paint(juce::Graphics& g) override
     {
+        const auto box = getLocalBounds().toFloat().reduced(1.0f);
         g.setColour(juce::Colour{0xff101822});
-        g.fillRoundedRectangle(1, 1, 163, 51, 8);
-        g.setColour(juce::Colour{0xff42eb96});
-        g.drawRoundedRectangle(1, 1, 163, 51, 8, 2);
+        g.fillRoundedRectangle(box, 8);
+        g.setColour(outline);
+        g.drawRoundedRectangle(box, 8, 2);
     }
+
+private:
+    juce::Colour outline;
 };
 
 class ViewButtons final : public ViewButtonRow {
 public:
     ViewButtons(ControlsArea& controls, SynthArea& synth)
-        : automation(controls.automationButton()), mixer(controls.mixerButton()), edit(synth.editButton())
+        : write(controls.writeButton()),
+          automation(controls.automationButton()),
+          mixer(controls.mixerButton()),
+          edit(synth.editButton())
     {
         using Picture = ViewButton::Picture;
         const auto place = [](juce::Component& row, ViewButton& button, Picture picture, int x) {
@@ -193,6 +203,7 @@ public:
             button.setToggleable(true);
             row.addAndMakeVisible(button);
         };
+        place(writeRow, write, Picture::write, 5);
         place(gridRow, automation, Picture::curve, 5);
         place(gridRow, controls.mixerButton().rack, Picture::rack, 58);
         place(gridRow, mixer, Picture::faders, 111);
@@ -208,8 +219,9 @@ public:
         fx.setOn(footer == Footer::effects);
     }
 
+    ViewButtonRow writeRow{juce::Colour{0xffff607d}};
     ViewButtonRow gridRow;
-    ViewButton &automation, &mixer, &edit;
+    ViewButton &write, &automation, &mixer, &edit;
     ViewButton piano{"", "Piano", "Piano", "Show the piano keys"};
     ViewButton fx{"", "FX Shelf", "FX Shelf", "Show or hide the pedal shelf"};
 };
@@ -249,15 +261,15 @@ public:
         const auto playback = synth.playbackButtons();
         const auto notes = shelf.editButtons();
         const auto surfaces = keyboard.surfaceButtons();
-        shelf.addPlayingColumn(controls.setNotesButton(), surfaces.pads, surfaces.computer, surfaces.keytar);
+        shelf.addPlayingColumn(controls.setNotesButton(), surfaces.pads, surfaces.computer, surfaces.keytar,
+                               playback.metronome);
         place(shelf, bounds.shelf);
         place(controls, bounds.controls);
         place(edits, bounds.controls);
         const auto& patterns = edits.getChildren();
         switchGrid.onClick = [this] { targetPatterns(!editingPatterns); };
         controls.placeFooter({switchGrid, notes.toStart, notes.clear, notes.clone, notes.cloneToTheRight,
-                              selection.select, selection.rotate, playback.metronome, playback.halfSpeed,
-                              playback.reverse},
+                              selection.select, selection.rotate, playback.halfSpeed, playback.reverse},
                              {patterns.begin(), patterns.end()});
         addMouseListener(&wheel, true);
         songs.addMouseListener(this, true);
@@ -267,6 +279,7 @@ public:
         synth.addEntryButtons(keyboard.entryButtons());
         place(synth, bounds.synth);
         place(keyboard, bounds.keyboard);
+        place(views.writeRow, bounds.writeView);
         place(views.gridRow, bounds.gridViews);
         place(views, bounds.footerViews);
         views.piano.onClick = [this] {
@@ -791,6 +804,7 @@ private:
     void modeChanged() override
     {
         files.refreshButtons();
+        views.writeRow.repaint();
         views.gridRow.repaint();
         views.repaint();
         const bool hiddenSwitch = context.workspace.isGridCovered() && controls.mixerButton().showsRack();

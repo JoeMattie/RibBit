@@ -80,13 +80,7 @@ LeftShelf::LeftShelf(AppContext& contextToUse, ShelfHotkeys::LetterAt letterAt)
     addPitchButtons();
     addChildComponent(noteChanges);
     addChildComponent(autoStep);
-    addChildComponent(write);
-    autoStep.onClick = [this] {
-        context.toggles.set(Toggle::moveCursorAfterNote, !autoStep.getToggleState());
-    };
-    write.setSignColour(&look::Skin::ribbitRed);
-    write.setLitColours(&look::Skin::ribbitRed, &look::Skin::textOnActive);
-    write.onClick = [this] { workspace.setWriting(!workspace.isWriting()); };
+    autoStep.onClick = [this] { context.toggles.set(Toggle::moveCursorAfterNote, !autoStep.getToggleState()); };
     context.toggles.addListener(this);
     togglesChanged();
 
@@ -245,13 +239,6 @@ void LeftShelf::refresh()
     select.setEnabled(targetsPatterns || canSelect || workspace.isSelecting());
     select.setOn(workspace.isSelecting() || workspace.openPatternSelection());
     const bool showsNotes = workspace.side() == PatternSide::notes;
-    write.setOn(workspace.isWriting());
-    write.setEnabled(showsNotes || !workspace.isHalfDone());
-    if (showsNotes)
-        write.setWords("Write notes", "The keys put notes at the cursor. Off: they only play");
-    else
-        write.setWords("Write automation",
-                       "Record control changes at the cursor or, with Follow during playback, at the playhead");
     patternBreak.setEnabled(canEdit);
     refreshStopNote(showsNotes);
     stopNote.setEnabled(canEdit);
@@ -315,18 +302,21 @@ void LeftShelf::togglesChanged()
     autoStep.setOn(context.toggles.isOn(Toggle::moveCursorAfterNote));
 }
 
-void LeftShelf::addPlayingColumn(ToolButton& setNotes, ToolButton& pads, ToolButton& computer, ToolButton& keytar)
+void LeftShelf::addPlayingColumn(ToolButton& setNotes, ToolButton& pads, ToolButton& computer, ToolButton& keytar,
+                                 ToolButton& metronomeButton)
 {
     playingColumn = {&setNotes, &pads, &computer, &keytar};
     for (auto* button : playingColumn)
         addAndMakeVisible(button);
+    metronome = &metronomeButton;
+    addAndMakeVisible(metronome);
 }
 
 void LeftShelf::placeBank(bool showsNotes)
 {
     autoStep.setVisible(showsNotes);
     stopNote.setVisible(showsNotes);
-    write.setVisible(true);
+    metronome->setVisible(true);
     const auto place = [](ToolButton& button, int row, int x, int width) {
         const auto edge = rowEdges.begin() + row;
         const int y = aboveFirstRow + row * rowStep;
@@ -341,11 +331,11 @@ void LeftShelf::placeBank(bool showsNotes)
     if (!showsNotes) {
         const int half = 3 * width / 2;
         place(patternBreak, 1, 0, half);
-        place(write, 1, half, half);
+        place(*metronome, 1, half, half);
         return;
     }
 
-    const std::array actions{&stopNote, &patternBreak, &autoStep, &write};
+    const std::array actions{&stopNote, &patternBreak, &autoStep, metronome};
     int row = 0;
     for (int i = 0; i < buttonsInRow; ++i) {
         auto& up = *pitchButtons[i];

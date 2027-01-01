@@ -43,7 +43,8 @@ public:
     };
     TransportButtons transportButtons() { return {play, loop, stepBack, stepForward, undo, redo}; }
 
-    void addPlayingColumn(ToolButton& setNotes, ToolButton& pads, ToolButton& computer, ToolButton& keytar);
+    void addPlayingColumn(ToolButton& setNotes, ToolButton& pads, ToolButton& computer, ToolButton& keytar,
+                          ToolButton& metronome);
     void setPatternTarget(bool patterns);
     std::function<void()> selectPatterns;
     std::function<void(int)> stepPattern;
@@ -106,12 +107,12 @@ private:
                             "Ends the whole column before this step, on all tracks"};
     ToolButton stopNote{Icon::stopNote, "", ""}; // refresh() names it.
     ToolButton autoStep{Icon::cursorMovesOn, "Auto Step", "Auto Step", "Advance after each note or stop"};
-    ToolButton write{Icon::write, "WRITE", "Write notes", "The keys put notes at the cursor. Off: they only play"};
     StepButton stepBack{Icon::stepBack, "Step", "Step back", "Moves the cursor one step left"};
     StepButton stepForward{Icon::stepForward, "Step", "Step forward", "Moves the cursor one step right"};
     juce::OwnedArray<ToolButton> pitchButtons; // The row that goes up, then the row that goes down.
     std::array<ToolButton*, 4> playingColumn{};
-    NoteChanges noteChanges;                   // In their place on the back, where nothing has a pitch.
+    ToolButton* metronome = nullptr;
+    NoteChanges noteChanges; // In their place on the back, where nothing has a pitch.
     bool targetsPatterns = false;
     Press stepBackPress = Press::none;
     Press stepForwardPress = Press::none;
