@@ -620,6 +620,56 @@ TEST_CASE("The Bubbler edits strip and Master Mix and keeps a copied song indepe
     }
 }
 
+TEST_CASE("FX Shelf Mix and output Volume follow horizontal drags on the selected pedal")
+{
+    for (const int width : {960, 1280}) {
+        CAPTURE(width);
+        MixPage rig;
+        const int height = width * 5 / 8;
+        rig.page.setSize(width, height);
+        rig.window.setSize(width, height);
+        const int first = firstPlaceOf(Rack::master);
+        const TubeDrive other{.volume = TubeDriveVolume{8}, .mix = EffectMix{65}};
+        const TubeDrive selected{.mix = EffectMix{50}};
+        rig.putAt(first, other);
+        rig.showPlace(first + 1, selected);
+        const auto pedal = [&](int place) { return std::get<TubeDrive>(effectAt(rig.app.editor.song(), place)); };
+        auto& volume = rig.slider("Master 2 Tube drive Volume");
+        auto& mix = rig.mixBox();
+        const auto drag = [&](juce::Component& box, int direction) {
+            const auto start = box.getLocalBounds().toFloat().getCentre().translated(-10.0f, 0.0f);
+            const auto end = start.translated(40.0f * static_cast<float>(direction), 0.0f);
+            rig.window.pressAt(box, start, rig.time += 1000);
+            rig.settle();
+            CHECK(pedal(first + 1) == selected);
+            rig.window.dragTo(box, end, rig.time += 100);
+            rig.settle();
+            const auto during = pedal(first + 1);
+            rig.savePicture("level-" + juce::String(width) + (&box == &volume ? "-volume" : "-mix")
+                                + (direction > 0 ? "-right" : "-left"), width, height);
+            rig.window.releaseAt(box, end, rig.time += 100);
+            rig.settle();
+            CHECK(pedal(first + 1) == during);
+            CHECK(pedal(first) == other);
+            if (during != selected)
+                rig.workspace.undo();
+            rig.settle();
+            CHECK(pedal(first + 1) == selected);
+            return during;
+        };
+        for (const int direction : {-1, 1}) {
+            CAPTURE(direction);
+            const auto level = drag(volume, direction);
+            CHECK(level.volume.value() * direction > 0);
+            CHECK(level.mix == selected.mix);
+            const auto blend = drag(mix.numberBox(), direction);
+            CHECK((blend.mix.value() - 50) * direction > 0);
+            CHECK(blend.volume == selected.volume);
+            CHECK_FALSE(mix.numberBox().isBeingEdited());
+        }
+    }
+}
+
 TEST_CASE("FX Shelf restores Mix and output Volume when stepping between two Hot Rods")
 {
     MixPage rig;
