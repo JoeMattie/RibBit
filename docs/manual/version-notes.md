@@ -6,7 +6,16 @@ tags: [releases, compatibility]
 
 # Version notes and test 76 changes
 
-This manual covers [RibBit 0.1.0-test.76](https://github.com/JoeMattie/RibBit/releases/tag/0.1.0-test.76). Keep a backup before you try the new gestures. The Windows ZIP is for testers. The signed and notarized Mac ZIP still awaits a trial from the published download.
+The desktop sections cover [RibBit 0.1.0-test.76](https://github.com/JoeMattie/RibBit/releases/tag/0.1.0-test.76). Keep a backup before you try the new gestures. The Windows ZIP is for testers. The signed and notarized Mac ZIP still awaits a trial from the published download.
+
+## First browser beta
+
+The [live browser beta](https://joemattie.github.io/RibBit/) uses [revision 6c55bd6](https://github.com/JoeMattie/RibBit/commit/6c55bd660826c877b7fac167b97ee9ff7e856f9c). The [verification run](https://github.com/JoeMattie/RibBit/actions/runs/53074663899) and [deployment run](https://github.com/JoeMattie/RibBit/actions/runs/53086912816) produced identical site manifests.
+
+- **Live site.** Headless Chrome 159 played a loop, accepted edits during playback, and stopped. After **Save** and a page reload, **Load** restored the project. **Open** restored a downloaded `.ribweb` file over later edits. A meter detected a signal with the output muted.
+- **Packaged site.** Chrome and WebKit checks passed. Safari 27.2 passed playback, edits, **Stop**, and **Save** followed by a reload and **Load** on the package.
+
+Listening, use on a physical mobile device, and reopening a downloaded file in Safari remain unconfirmed.
 
 ## Changes in test 76
 

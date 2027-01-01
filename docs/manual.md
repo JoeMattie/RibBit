@@ -1,8 +1,10 @@
 # RibBit manual
 
-RibBit is a pattern sequencer with a built-in synthesizer for Windows and Mac. This manual is organised by what you want to do. If RibBit is new to you, start with the tutorial. If you already have a song open, choose a task below.
+**[Play the browser beta](https://joemattie.github.io/RibBit/)** · [Make your first loop](manual/browser-beta.md) · [Save and reopen browser projects](manual/browser-projects.md)
 
-This manual describes the released build, [RibBit 0.1.0-test.76](https://github.com/JoeMattie/RibBit/releases/tag/0.1.0-test.76). Changes on `main` that are not in test 76 are not described here. [Help](manual/controls.md#options) opens the newest manual on `main`, so a link opened from the app can differ a little from your build. [Version notes](manual/version-notes.md) collect what changed in test 76 and in older test builds.
+The [first browser beta](manual/version-notes.md#first-browser-beta) plays one 16-step pattern on four tracks. It uses `.ribweb` projects. The desktop app uses `.rib` songs. The formats are incompatible.
+
+The rest of this manual covers [RibBit 0.1.0-test.76 for desktop](https://github.com/JoeMattie/RibBit/releases/tag/0.1.0-test.76). [Help](manual/controls.md#options) opens the newest manual on `main`, which may differ from your build. See [Version notes](manual/version-notes.md) for changes in each test build.
 
 ## Start here
 
