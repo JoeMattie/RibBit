@@ -405,3 +405,29 @@ TEST_CASE("a right drag inside a pattern box repeats linked rows at whole widths
         CHECK_FALSE(rig.app.editor.canUndo());
     }
 }
+
+TEST_CASE("an appended pattern box keeps a whole column of silence between linked patterns")
+{
+    BoxRig rig({{0}, {-1, 1}, {2}});
+    const auto before = rig.app.editor.song();
+    rig.draw({0, 0}, {2, 0}, shiftLeft);
+    rig.press(right, rig.middleOf(OrderSlot{1, 0}));
+    rig.mouse.dragTo(rig.middleOf(OrderSlot{3, 0}));
+    CHECK(rig.boxesInView() == "00 --/01 02 00 --/03 02");
+    CHECK(rig.app.editor.song() == before);
+    rig.letGo();
+    CHECK(rig.order() == "00 --/01 02 00 --/03 02");
+    const auto* silence = rig.app.editor.song().findPattern(test::numbered(3));
+    CHECK((silence && isEmpty(*silence)));
+
+    rig.app.workspace.setLooping(false);
+    rig.app.workspace.togglePlay();
+    rig.runSteps(4 * stepCount + 1);
+    CHECK(rig.app.workspace.playhead().place == 4);
+    rig.runSteps(stepCount);
+    CHECK(rig.app.workspace.playhead().place == 5);
+    rig.app.workspace.togglePlay();
+    rig.undo();
+    CHECK(rig.app.editor.song() == before);
+    CHECK_FALSE(rig.app.editor.canUndo());
+}
