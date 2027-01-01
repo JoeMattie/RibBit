@@ -298,6 +298,8 @@ TEST_CASE("a song whose notes change sends or effects gets the number of that, s
     for (const std::string rack : {"effect.8.", "master.effect.8.", "own_group.effect.4."})
         for (const std::string time : {"delay.left", "delay.right", "pumper.speed_steps", "tremolo.speed_steps"})
             CHECK(numberOf(rack + time, 1.0 / 3) == partsOfStepVersion);
+    CHECK(numberOf("group.4.effect.5.filter.cutoff", 1234.0) == 34);
+    CHECK(numberOf("own_group.effect.8.filter.cutoff", 1234.0) == 34);
     CHECK(numberOf("effect.8.pumper.speed_steps", 1.0) == pumperVersion);
     CHECK(numberOf("effect.8.tremolo.speed_steps", 1.0) == tremoloVersion);
     CHECK(groupEffectsVersion > trackGroupsVersion);

@@ -1458,11 +1458,6 @@ Result<OpenedSong> readParts(std::string_view text, const SoundRules& rules)
     SongReader reader(file, rules);
     if (const auto refused = reader.read())
         return *refused;
-    // A mixed file can require reader 35 and still use group places 5 to 8.
-    static_assert(groupPlaceCount == 4, "Remove the temporary reader guard when integrating #1550");
-    const auto required = file.any("oldestReader").number();
-    if (required == 34 || (required == padAssignmentsVersion && reader.notes.report.keepOriginal()))
-        return Error{ErrorKind::newerVersion, "This song needs a newer version of " ICONSEQUENCE_PRODUCT_NAME "."};
     return OpenedSong{std::move(reader.song), std::move(reader.notes.report)};
 }
 

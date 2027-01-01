@@ -85,6 +85,12 @@ struct PageRig : Rig {
         const auto points = {place.getTopLeft(), place.getTopRight(), place.getBottomLeft(), place.getBottomRight(),
                              place.getCentre()};
         return static_cast<int>(std::ranges::count_if(points, [&](juce::Point<int> point) {
+            // JUCE hides a tooltip when the pointer enters it. A lookup alone never moves the pointer.
+            if (dynamic_cast<juce::TooltipWindow*>(page.getComponentAt(point)) != nullptr)
+                window.getPeer()->handleMouseEvent(juce::MouseInputSource::InputSourceType::mouse,
+                                                   window.getLocalPoint(&page, point.toFloat()), {},
+                                                   juce::MouseInputSource::defaultPressure,
+                                                   juce::MouseInputSource::defaultOrientation, ++time);
             const auto* hit = page.getComponentAt(point);
             return hit == &part || part.isParentOf(hit);
         }));
@@ -636,6 +642,9 @@ TEST_CASE("the persistent control row stays in reach beside every panel")
             rig.pressText(panel);
             REQUIRE(partOf<LargePanel>(rig.page) != nullptr);
             CHECK(places() == before);
+            auto& options = rig.options();
+            auto* tips = partOf<juce::TooltipWindow>(rig.page);
+            tips->displayTip(options.getScreenBounds().getCentre(), options.getTooltip());
             for (auto* part : parts) {
                 INFO(part->getTitle(), part->getName());
                 CHECK(rig.pointsInReach(*part) == rig.allPoints);

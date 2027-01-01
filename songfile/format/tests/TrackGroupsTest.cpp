@@ -213,7 +213,7 @@ TEST_CASE("effects for four tracks that another program has written wrong are re
 {
     const std::string text = songWithGroupEffects();
     const GroupPlaces good = opened(text).song.trackGroups[1].effects;
-    const OpenedSong place = opened(with(text, "\"place\": 4", "\"place\": 5"));
+    const OpenedSong place = opened(with(text, "\"place\": 4", "\"place\": 9"));
     CHECK(place.song.trackGroups[1].effects == GroupPlaces{good[0]});
     CHECK(place.report.keepOriginal());
     const OpenedSong setting = opened(with(text, "\"cutoff\": 1234", "\"cutoff\": 0"));
@@ -229,4 +229,43 @@ TEST_CASE("a file with the number of the volumes of four tracks need not have an
     CHECK_FALSE(song.report.keepOriginal());
     CHECK(song.song.trackGroups == Groups{});
     CHECK(withoutAppVersion(textOfSong(song.song)) == withoutAppVersion(test::sampleSong()));
+}
+
+TEST_CASE("all four groups keep eight distinct effects when a song reopens")
+{
+    Song song = opened(test::sampleSong()).song;
+    int repeats = 0;
+    for (auto& group : song.trackGroups) {
+        REQUIRE(group.effects.size() == 8);
+        for (auto& effect : group.effects)
+            effect = Delay{.repeats = Repeats{++repeats}};
+    }
+    CHECK(has(textOfSong(song), numbered(34)));
+    song.patterns.front().automation[{0, 0}] = {
+        .changes = {{"group.4.effect.5.delay.repeats", 70.0}, {"own_group.effect.8.delay.repeats", 80.0}}};
+    const auto again = opened(textOfSong(song));
+    CHECK_FALSE(again.report.keepOriginal());
+    CHECK(again.song == song);
+}
+
+TEST_CASE("songs need reader 34 only when an effect or automation uses an extra group place")
+{
+    Song song = opened(test::sampleSong()).song;
+    song.trackGroups[3].effects[3] = Stutter{};
+    const auto before = textOfSong(song);
+    CHECK(has(before, numbered(33)));
+    CHECK(has(before, "\"oldestReader\": 2,"));
+    CHECK(textOfSong(opened(before).song) == before);
+
+    SUBCASE("an effect") { song.trackGroups[3].effects[4] = Gate{}; }
+    SUBCASE("an absolute change") {
+        song.patterns.front().automation[{0, 0}].changes["group.4.effect.8.gate.mix"] = 32.0;
+    }
+    SUBCASE("a change relative to the pattern") {
+        song.patterns.front().automation[{0, 0}].changes["own_group.effect.5.gate.mix"] = 32.0;
+    }
+    const auto text = textOfSong(song);
+    CHECK(has(text, numbered(34)));
+    CHECK(has(text, "\"oldestReader\": 34,"));
+    CHECK(opened(text).song == song);
 }

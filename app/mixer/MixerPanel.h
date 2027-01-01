@@ -63,6 +63,7 @@ public:
 
     void setLayout(MixerLayout) override;
     void toggleRack(bool withFaders = true);
+    bool showsFaders() const { return board.isVisible() && !board.displayOnly(); }
     bool showsUpperHalf() const { return board.isVisible() && !board.isCompact(); }
     bool rackActive() const;
     std::function<void()> onRackChanged = [] {};
