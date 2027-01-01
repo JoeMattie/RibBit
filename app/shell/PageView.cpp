@@ -305,14 +305,13 @@ public:
         giveFocusBack(panel, focusedBeforePanel);
         if (panel != nullptr && panel->isParentOf(focusedBeforeQuestion.get()))
             focusedBeforeQuestion = focusedBeforePanel; // The question that is in front stays.
+        other.reset();
+        footer = Footer::play;
         if (keepMixer) {
-            other.reset();
             showMixer(currentBoard(), false);
             return;
         }
-        other.reset();
         mixer.reset();
-        footer = Footer::play;
         views.showFooter(false, false);
         files.refreshButtons();
         const bool wasWindow = std::exchange(isWindowOpen, false);
