@@ -14,6 +14,8 @@ SynthArea::SynthArea(AppContext& appContext)
       reverse(appContext.workspace)
 {
     setTitle("Synth");
+    previous.onClick = [this] { instrument.loadNext(-1); };
+    next.onClick = [this] { instrument.loadNext(1); };
     sound.onClick = [this] { openPage(SynthPage::Shows::sounds); };
     metronome.onClick = [&workspace = context.workspace] { workspace.setMetronomeOn(!workspace.isMetronomeOn()); };
     halfSpeed.onClick = [&workspace = context.workspace] { workspace.setHalfSpeed(!workspace.isAtHalfSpeed()); };
@@ -25,7 +27,9 @@ SynthArea::SynthArea(AppContext& appContext)
     };
 
     addAndMakeVisible(picker);
+    addAndMakeVisible(previous);
     addAndMakeVisible(sound);
+    addAndMakeVisible(next);
     addAndMakeVisible(metronome);
     addAndMakeVisible(halfSpeed);
     addAndMakeVisible(reverse);
@@ -46,6 +50,7 @@ SynthArea::~SynthArea()
 void SynthArea::addEntryButtons(juce::Component& buttons)
 {
     entryStrip = &buttons;
+    look::setSmallWords(sound, true);
     addAndMakeVisible(buttons);
 }
 
@@ -57,8 +62,8 @@ void SynthArea::paint(juce::Graphics& g)
 void SynthArea::resized()
 {
     auto area = getLocalBounds().withSizeKeepingCentre(getWidth() - 2 * look::size::gap, look::size::touchTarget);
-    picker.setBounds(area.removeFromLeft(InstrumentPicker::width));
-    area.removeFromLeft(2 * look::size::gap);
+    picker.setBounds(area.removeFromLeft(entryStrip ? InstrumentPicker::stripWidth : InstrumentPicker::width));
+    area.removeFromLeft(look::size::gap);
     if (entryStrip) {
         area.removeFromRight(layout::viewWidth);
         area.removeFromRight(look::size::gap);
@@ -72,7 +77,9 @@ void SynthArea::resized()
             area.removeFromRight(look::size::gap);
         }
     }
-    sound.setBounds(area);
+    previous.setBounds(area.removeFromLeft(look::size::touchTarget));
+    next.setBounds(area.removeFromRight(look::size::touchTarget));
+    sound.setBounds(area.reduced(4, 0));
 }
 
 void SynthArea::refresh()
