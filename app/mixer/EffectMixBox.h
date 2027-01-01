@@ -8,7 +8,7 @@
 namespace iconsequence::mixer {
 
 // The selected effect's own blend or its strip Mix. In SENDS, routing stays beside it.
-// Shows "Mix" above the percentage (0% to 100%). Vertical drag changes the value smoothly, a plain click opens
+// Shows "Mix" above the percentage (0% to 100%). Drag horizontally or vertically to change it. A click opens
 // click-to-type digits, mouse wheel steps by 1%, Escape cancels a drag or edit, and right-click takes it out of an
 // automation note.
 class EffectMixBox final : public juce::Component, public juce::SettableTooltipClient {
