@@ -345,6 +345,8 @@ TEST_CASE("a right drag outside a pattern box erases from the press with the box
             rig.press(right, rig.middleOf(OrderSlot{4, 0}));
             rig.mouse.dragTo(rig.middleOf(OrderSlot{4, 0}).translated(3, 0));
             CHECK(rig.boxesInView() == rig.order());
+            rig.mouse.dragTo(rig.middleOf(OrderSlot{4, 0}).translated(6, 0));
+            CHECK(rig.boxesInView() == "00 01/02/03 04/05/06 07/08/09 --/--/03 --/--/06/07 08/09/00/01 02");
             rig.mouse.dragTo(rig.middleOf(OrderSlot{5, 0}));
             CHECK(rig.boxesInView() == "00 01/02/03 04/05/06 07/08/09 --/--/03 --/--/06/07 --/--/00/01 02");
             rig.mouse.dragTo(rig.middleOf(OrderSlot{2, 0}));
@@ -383,6 +385,8 @@ TEST_CASE("a right drag inside a pattern box repeats linked rows at whole widths
             rig.mouse.dragTo(rig.middleOf(OrderSlot{start + 3, 0}));
             CHECK(rig.boxesInView() == expected);
         }
+        rig.mouse.dragTo(rig.middleOf(OrderSlot{grab, 0}));
+        CHECK(rig.boxesInView() == expected);
         CHECK(rig.order() == before);
         if (grab == 0)
             rig.type(juce::KeyPress{juce::KeyPress::escapeKey});

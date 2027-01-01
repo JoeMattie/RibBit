@@ -511,6 +511,8 @@ TEST_CASE("a right drag inside a note box repeats whole widths from any column, 
             t.finger.dragTo(t.centreOf({1, start + 3}));
             CHECK(t.grid.shownPicture().slots == expected);
         }
+        t.finger.dragTo(t.centreOf({1, grab}));
+        CHECK(t.grid.shownPicture().slots == expected);
         CHECK(t.slots() == before);
         if (grab == 0)
             t.type(juce::KeyPress{juce::KeyPress::escapeKey});
@@ -540,10 +542,15 @@ TEST_CASE("a right drag outside a note box erases from the press with the box si
             t.pressRight({2, 5});
             t.finger.dragTo(t.centreOf({2, 5}).translated(3, 0));
             CHECK(t.grid.shownPicture().slots == before);
-            t.finger.dragTo(t.centreOf({2, 7}));
             auto expected = before;
+            t.finger.dragTo(t.centreOf({2, 5}).translated(6, 0));
             for (int track : {2, 3})
-                for (int step = 5; step <= 8; ++step)
+                for (int step : {5, 6})
+                    expected.at({track, step}) = Empty{};
+            CHECK(t.grid.shownPicture().slots == expected);
+            t.finger.dragTo(t.centreOf({2, 7}));
+            for (int track : {2, 3})
+                for (int step : {7, 8})
                     expected.at({track, step}) = Empty{};
             CHECK(t.grid.shownPicture().slots == expected);
             t.finger.dragTo(t.centreOf({2, 3}));
