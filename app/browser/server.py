@@ -5,6 +5,8 @@ import sys
 
 
 class Local(SimpleHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+
     def do_GET(self):
         if self.headers.get("Host") != "127.0.0.1:8137":
             self.send_error(403)
