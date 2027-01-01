@@ -445,13 +445,15 @@ TEST_CASE("one Mixer drag writes track 11 across Follow steps above the faders")
     CHECK(rig.app.editor.song() == before);
 }
 
-TEST_CASE("the playing bank keeps the same four rows on piano and pads")
+TEST_CASE("the playing bank keeps the same four rows on piano and Keytar")
 {
     PageWithButtons rig;
-    auto& pads = find(rig.page, "PADS");
-    REQUIRE_FALSE(pads.getToggleState());
+    auto& write = find(rig.page, "Write notes");
+    REQUIRE(write.getToggleState());
+    const auto target = rig.workspace.cursor();
     for (const bool on : {false, true}) {
-        CHECK(pads.getToggleState() == on);
+        rig.app.toggles.set(Toggle::twoRowKeyboard, on);
+        CHECK(write.getToggleState() == !on);
         CHECK(rig.app.toggles.isOn(Toggle::twoRowKeyboard) == on);
         const auto buttons = rig.all<ToolButton>();
         CHECK(std::ranges::count_if(buttons, [](auto* b) {
@@ -464,7 +466,7 @@ TEST_CASE("the playing bank keeps the same four rows on piano and pads")
         };
         int bottom = 0;
         for (const auto& [interval, action] : {std::pair{"a semitone", "Stop note"}, {"3 semitones", "Pattern break"},
-                                               {"5 semitones", "Auto Step"}, {"an octave", "PADS"}}) {
+                                               {"5 semitones", "Auto Step"}, {"an octave", "Write notes"}}) {
             const auto down = box(juce::String("Transpose down ") + interval);
             const auto up = box(juce::String("Transpose up ") + interval);
             const auto third = box(action);
@@ -473,7 +475,7 @@ TEST_CASE("the playing bank keeps the same four rows on piano and pads")
             CHECK(up.getY() == third.getY());
             CHECK(down.getRight() <= up.getX());
             CHECK(up.getRight() <= third.getX());
-            CHECK(third.getX() == box("PADS").getX());
+            CHECK(third.getX() == box("Write notes").getX());
             bottom = down.getBottom();
         }
         rig.clickButton("Transpose up 3 semitones");
@@ -481,11 +483,14 @@ TEST_CASE("the playing bank keeps the same four rows on piano and pads")
         CHECK(rig.noteAt(start.track, start.step)->pitch == Pitch{63});
         rig.clickButton("Transpose down 3 semitones");
         CHECK(rig.app.editor.song() == rig.song);
-        rig.pressWithReturn("PADS");
+        rig.pressWithReturn("Write notes");
         rig.clickButton("Mixer");
+        CHECK(write.getToggleState() == on);
+        CHECK(rig.workspace.isWriting() == on);
+        CHECK(rig.workspace.cursor() == target);
         rig.clickButton("Mixer");
     }
-    CHECK_FALSE(pads.getToggleState());
+    CHECK(write.getToggleState());
 }
 
 TEST_CASE("the playing bank advances from the last step to the first after a stop or a note")

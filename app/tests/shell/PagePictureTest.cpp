@@ -632,7 +632,7 @@ TEST_CASE("pictures of the shared edit row for notes, automation and patterns")
     rig.keepInEverySize("patterns");
 }
 
-TEST_CASE("the playing strip keeps Write and Computer Keys beside the preset in both modes")
+TEST_CASE("the playing strip keeps Computer Keys beside the preset with Write on the shelf")
 {
     PageWithNotes rig;
     auto& page = *rig.page;
@@ -640,17 +640,17 @@ TEST_CASE("the playing strip keeps Write and Computer Keys beside the preset in 
     const auto bounds = [&](juce::Component& button) {
         return page.getLocalArea(&button, button.getLocalBounds());
     };
-    for (const auto* name : {"piano", "pads"}) {
+    for (const auto* name : {"piano", "keytar"}) {
         const auto preset = bounds(buttonThatSays(page, "Instrument 1"));
         const auto write = bounds(find(page, "Write notes"));
         const auto computer = bounds(find(page, "Computer keys"));
-        CHECK(preset.getCentreY() == write.getCentreY());
-        CHECK(write.getCentreY() == computer.getCentreY());
-        CHECK(preset.getRight() <= write.getX());
-        CHECK(write.getRight() <= computer.getX());
+        CHECK(preset.getCentreY() == computer.getCentreY());
+        CHECK(preset.getRight() <= computer.getX());
+        CHECK(write.getY() >= computer.getBottom());
         CHECK(computer.getRight() <= 1152);
         rig.keepInEverySize(name);
-        click(page, "PADS");
+        click(page, "Write notes");
+        rig.app.toggles.set(Toggle::twoRowKeyboard, true);
     }
 }
 

@@ -96,7 +96,7 @@ TEST_CASE("a key writes at the cursor and sounds until it is let go")
 TEST_CASE("with writing off, a key only sounds")
 {
     KeyboardRig rig;
-    click(rig.area, "Write notes");
+    rig.app.workspace.setWriting(false);
     rig.piano().touch(0, Pitch(64));
     CHECK(rig.run(1000) > silent);
     CHECK_FALSE(rig.app.editor.canUndo());

@@ -793,10 +793,10 @@ TEST_CASE("Write off and on again ends a chord, and Auto step comes at once")
 {
     checkAll({{"Write",
                [](auto& rig) {
-                   click(rig.area, "Write notes");
+                   rig.app.workspace.setWriting(false);
                    CHECK(rig.cursor() == "2:6");
                    CHECK(rig.tracksHeard() == "2 3");
-                   click(rig.area, "Write notes");
+                   rig.app.workspace.setWriting(true);
                },
                "2:6"}},
              false);

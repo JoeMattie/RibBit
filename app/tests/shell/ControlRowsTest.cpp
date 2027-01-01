@@ -103,12 +103,12 @@ TEST_CASE("the persistent footer keeps edits, selection, playback and adjacent v
         CHECK(isSameColumn(button("Mixer"), button("FX Shelf")));
         CHECK(number("Shuffle %").getBottom() <= button("Stop note").getY());
         CHECK(number("Tempo").getRight() <= static_cast<float>(size.x) * 0.9f);
-        for (const auto* name : {"Previous instrument", "Write notes", "Computer keys", "Octave down", "Octave up"}) {
+        for (const auto* name : {"Previous instrument", "Computer keys", "Octave down", "Octave up"}) {
             CHECK(button(name).getY() >= row.getBottom());
             CHECK(button(name).getBottom() <= button("Pattern break").getY());
             CHECK(button(name).getRight() <= static_cast<float>(size.x) * 0.9f);
         }
-        CHECK(isInOrder({button("Previous instrument"), button("Write notes"), button("Computer keys"),
+        CHECK(isInOrder({button("Previous instrument"), button("Computer keys"),
                          button("Octave down"), button("Octave up")}));
         for (const auto* name : {"Velocity", "Tempo", "Shuffle %"})
             CHECK(std::abs(number(name).getWidth() - row.getWidth()) <= 1);
@@ -594,7 +594,7 @@ TEST_CASE("Automation and Mixer toggle independently of the last playing surface
     const auto lit = [&rig](const char* name) { return find(rig.page, name).getToggleState(); };
     CHECK_FALSE(lit("Automation"));
     CHECK_FALSE(lit("Mixer"));
-    rig.clickButton("PADS");
+    rig.app.toggles.set(Toggle::twoRowKeyboard, true);
     rig.pressWithReturn("FX Shelf");
     REQUIRE(lit("FX Shelf"));
     CHECK_FALSE(rig.workspace.isGridCovered());
@@ -603,17 +603,17 @@ TEST_CASE("Automation and Mixer toggle independently of the last playing surface
     CHECK(lit("FX Shelf"));
     rig.clickButton("FX Shelf");
     CHECK_FALSE(rig.isPanelOpen());
-    CHECK(lit("PADS"));
+    CHECK(rig.app.toggles.isOn(Toggle::twoRowKeyboard));
     rig.pressWithReturn("Instrument Edit");
     CHECK(lit("Instrument Edit"));
     rig.clickButton("Instrument Edit");
     CHECK_FALSE(rig.isPanelOpen());
-    CHECK(lit("PADS"));
+    CHECK(rig.app.toggles.isOn(Toggle::twoRowKeyboard));
     rig.clickButton("Mixer");
     CHECK(lit("Automation"));
     CHECK(lit("Mixer"));
     CHECK_FALSE(lit("FX Shelf"));
-    CHECK(lit("PADS"));
+    CHECK(rig.app.toggles.isOn(Toggle::twoRowKeyboard));
     CHECK_FALSE(rig.workspace.isGridCovered());
     rig.clickButton("FX Shelf");
     CHECK(lit("FX Shelf"));
@@ -668,7 +668,7 @@ TEST_CASE("RACK and Mixer leave the selected grid editable in either free half")
             rig.workspace.tapSlot(rig.start);
             if (rackFirst)
                 rig.clickButton("Automation");
-            rig.clickButton("PADS");
+            rig.app.toggles.set(Toggle::twoRowKeyboard, true);
             const auto selection = rig.workspace.selection();
             const auto full = rig.placeOf(rig.grid);
             const auto lit = [&](const char* name) { return find(rig.page, name).getToggleState(); };
@@ -691,7 +691,7 @@ TEST_CASE("RACK and Mixer leave the selected grid editable in either free half")
                 CHECK((rig.workspace.side() == PatternSide::automation) == toAutomation);
                 CHECK(lit("Mixer"));
                 CHECK(lit("RACK"));
-                CHECK(lit("PADS"));
+                CHECK(rig.app.toggles.isOn(Toggle::twoRowKeyboard));
                 CHECK(rig.workspace.isGridCovered());
             }
             rig.clickButton(second);
@@ -701,7 +701,7 @@ TEST_CASE("RACK and Mixer leave the selected grid editable in either free half")
             CHECK(rig.workspace.cursor() == rig.start);
             CHECK(lit(first));
             CHECK_FALSE(lit(second));
-            CHECK(lit("PADS"));
+            CHECK(rig.app.toggles.isOn(Toggle::twoRowKeyboard));
             rig.clickSlot(last);
             REQUIRE(rig.workspace.cursor() == last);
             rig.clickButton("Clear");
@@ -710,7 +710,7 @@ TEST_CASE("RACK and Mixer leave the selected grid editable in either free half")
             rig.clickButton(first);
             CHECK(rig.placeOf(rig.grid) == full);
             CHECK(rig.workspace.cursor() == last);
-            CHECK(lit("PADS"));
+            CHECK(rig.app.toggles.isOn(Toggle::twoRowKeyboard));
         }
     }
 }
