@@ -43,15 +43,18 @@ void ChoiceButton::paintButton(juce::Graphics& g, bool isHovered, bool isPressed
     g.drawText(getButtonText(), area.removeFromTop(labelHeight), juce::Justification::centredLeft, false);
 
     g.setColour(look::colour::text);
-    constexpr float arrowWidth = 11.0f;
+    constexpr int arrowWidth = 11;
     constexpr float arrowHeight = 7.0f;
     const auto arrow =
-        area.toFloat().removeFromRight(arrowWidth).withSizeKeepingCentre(arrowWidth, arrowHeight).translated(0, -1.0f);
+        area.removeFromRight(arrowWidth).toFloat().withSizeKeepingCentre(arrowWidth, arrowHeight)
+            .translated(0, -1.0f);
+    area.removeFromRight(4);
     juce::Path triangle;
     triangle.addTriangle(arrow.getTopLeft(), arrow.getTopRight(), {arrow.getCentreX(), arrow.getBottom()});
     g.fillPath(triangle);
 
     g.setFont(look::font::heading());
+    g.reduceClipRegion(area);
     g.drawFittedText(choices[shown], area, juce::Justification::centredLeft, 1);
 }
 

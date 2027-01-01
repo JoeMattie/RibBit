@@ -359,3 +359,22 @@ TEST_CASE("the overview keeps a good size beside the choices")
     CHECK(rig.range().getRight() <= rig.choice("Root").getX());
     CHECK(rig.choice("Scale or chord").getRight() <= find(rig.area, "Octave up").getX());
 }
+
+TEST_CASE("the selected scale leaves a gap before the arrow")
+{
+    ColouredRows rig;
+    auto& button = rig.choice("Scale or chord");
+    for (const float zoom : {0.75f, 1.0f}) {
+        const auto picture = [&] { return button.createComponentSnapshot(button.getLocalBounds(), true, zoom); };
+        rig.choose(0, 0);
+        const auto off = picture();
+        for (const auto& info : scaleTable()) {
+            CAPTURE(juce::String(info.label));
+            CAPTURE(zoom);
+            rig.choose(0, static_cast<int>(info.scale));
+            const auto selected = picture();
+            const auto right = static_cast<float>(button.getWidth());
+            CHECK(isSame(off, selected, juce::Rectangle<float>(right - 22, 19, 22, 20) * zoom));
+        }
+    }
+}
