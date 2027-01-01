@@ -6,16 +6,17 @@ tags: [releases, compatibility]
 
 # Version notes and test 76 changes
 
-The desktop sections cover [RibBit 0.1.0-test.76](https://github.com/JoeMattie/RibBit/releases/tag/0.1.0-test.76). Keep a backup before you try the new gestures. The Windows ZIP is for testers. The signed and notarized Mac ZIP still awaits a trial from the published download.
+The desktop sections cover [RibBit 0.1.0-test.76](https://github.com/JoeMattie/RibBit/releases/tag/0.1.0-test.76). Keep a backup before you try the new gestures. The Windows ZIP is for testers. The trial of the published test 76 Mac ZIP is complete. The tester found no reproducible failure in the actions they completed. The [Mac tester warning](../test-builds.md#why-the-mac-zip-is-not-for-testers-yet) still applies.
+
+## Browser window
+
+The [published window](https://joemattie.github.io/RibBit/) shares the desktop app's grids and context bar. **Mixer** and **RACK** each leave room for the grid when open alone. Together they cover it. [Edits last only in the tab](browser-window.md). The window has no desktop file service, export, or hardware MIDI.
+
+[Verification](https://github.com/JoeMattie/RibBit/actions/runs/53102564303) and [deployment](https://github.com/JoeMattie/RibBit/actions/runs/53104479862) succeeded for [revision 7e8ea72](https://github.com/JoeMattie/RibBit/commit/7e8ea7254516507290df64e57c90ccbeaad64889). The hosted manifest matched all 21 entries. Chrome checks of the packaged site passed for the piano, **Play**, and **Stop** at 960 × 600 and 1280 × 800.
 
 ## First browser beta
 
-The [live browser beta](https://joemattie.github.io/RibBit/) uses [revision 6c55bd6](https://github.com/JoeMattie/RibBit/commit/6c55bd660826c877b7fac167b97ee9ff7e856f9c). The [verification run](https://github.com/JoeMattie/RibBit/actions/runs/53074663899) and [deployment run](https://github.com/JoeMattie/RibBit/actions/runs/53086912816) produced identical site manifests.
-
-- **Live site.** Headless Chrome 159 played a loop, accepted edits during playback, and stopped. After **Save** and a page reload, **Load** restored the project. **Open** restored a downloaded `.ribweb` file over later edits. A meter detected a signal with the output muted.
-- **Packaged site.** Chrome and WebKit checks passed. Safari 27.2 passed playback, edits, **Stop**, and **Save** followed by a reload and **Load** on the package.
-
-Listening, use on a physical mobile device, and reopening a downloaded file in Safari remain unconfirmed.
+The first beta remains available as [Classic](https://joemattie.github.io/RibBit/classic/). Use **Load** for the project saved in your browser profile or **Open** for a [downloaded `.ribweb` file](browser-projects.md).
 
 ## Changes in test 76
 
@@ -86,8 +87,6 @@ The [six new Mixer pedals](test-73-pedals.md) each have seven presets. All six w
 - On a Mac, you cannot rename or move songs on ExFAT or FAT32 USB drives.
 - On Windows, keep songs outside the app folder so updates can find them.
 - Use a mouse for box selection in the **Note Grid**, folder drags for songs or sounds, and drag gestures to clone, repeat, or erase in the **Pattern Grid** or **Note Grid**.
-
-The Mac zip is signed, and Apple has checked it. Nobody has opened a downloaded copy yet, so please use the Windows zip for testing until we have.
 
 ## Changes in test 72
 

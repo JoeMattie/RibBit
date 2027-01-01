@@ -1,6 +1,6 @@
 # Save, open, and export songs
 
-For the browser beta, see [Save and reopen browser projects](browser-projects.md).
+The [browser window](browser-window.md) loses edits when you reload or close the tab. For `.ribweb` files, see [Save and reopen Classic projects](browser-projects.md).
 
 Desktop songs are `.rib` files. Use the **SONG** window to open or save them, and to export audio, MIDI or a copy of the project. For every rule about the **SONG** window and file locations, see [Song window and files](song-window.md).
 

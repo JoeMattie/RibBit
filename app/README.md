@@ -1,5 +1,7 @@
 # The app
 
+The [browser window](../docs/manual/browser-window.md) shares the desktop app's `PageView` and `AppModel`. [The browser host](browser/desktop.cpp) keeps edits in the tab without the desktop file service, export, or hardware MIDI. [Classic](https://joemattie.github.io/RibBit/classic/) uses the separate [web editor](../web/) for `.ribweb` projects.
+
 One window, one page, no scrolling. The page is always **1280 by 800 units** and is scaled as a whole to fit the window, so your area always has the same size and nothing reflows. The smallest window is 960 by 600, or smaller on a screen without room for that, or if it opened on one. Look at your area in the 960 by 600 size too.
 
 | Folder | What goes there | Size in units |
@@ -9,7 +11,7 @@ One window, one page, no scrolling. The page is always **1280 by 800 units** and
 | `keyboard` | Piano keys, or the Keytar's two rows of keys, with a small overview above them. A `KeyLayout` says where the keys lie and how they are painted, and everything else is there once for both. `ComputerKeys` says which key of the computer plays which of them, with the piano on the lower two rows and `[` and `]` for the octave, and `ComputerKeyboard.h` asks the system what stands on it. `RootAndScale` has the table of scales that colour the two rows and the overview. With Keytar on, `TwoRowLayout::keyOfMidi` maps a MIDI key to the two rows, and a held key stays green in whichever row shows its note | 912 x 124 |
 | `midi` | The MIDI keyboards that are connected, and everything that they send. It has no place on the page: `keyboard` handles notes, `synth` maps [absolute MIDI knobs](../docs/manual/midi-knobs.md) to sound sliders, and `sound` shows the last message | |
 | `synth` | Instrument choice, **Set notes**, instrument copy, sound selection, and the editor. | Variable |
-| `mixer` | The active grid stays above the faders until **SENDS** shows the routing controls. The effect row includes preset controls and supported **Mix** and output **Volume** controls. See [pedal displays](../docs/manual/pedal-displays.md). | Variable |
+| `mixer` | **Mixer** shows faders. **RACK** shows effect sends. The effect row includes preset controls and supported **Mix** and output **Volume** controls. See [pedal displays](../docs/manual/pedal-displays.md). | Variable |
 | `options` | Ten toggles, the playhead style, and in the last row Instrument Track Lock Mode, Settings, About and Help. They are in a [drawer](#large-panels) behind the Options button. Settings opens a panel whose title row chooses Sound, MIDI, Folders or Skins; Help opens the manual on the web | 427 x 174 |
 | `songs` | The Pattern Grid with four rows, where patterns and whole columns can be selected and dragged, with the right button and in boxes too, and buttons that add, clone, repeat, delete and group them. Its chips show the note and instrument colours, a pattern with arp notes has a chip of metal, and a pattern with automation notes has a chip of clear glass. `SongPicture` draws a whole song as one square picture of its chips for the SONG window, each chip the shape of the Pattern Grid, with plain black around | 659 x 106 |
 | `patterns` | The gradient, metal and glass of a pattern's chip, calculated for the chips in `songs` from its notes, automation notes, how long they ring and the colours of its instruments, and kept until they change | |
@@ -67,7 +69,7 @@ context.panels.openPanel("Edit instrument", std::make_unique<SynthEditor>(contex
 
 The panel uses the space below the editing bar. Mixer also makes room for faders below the active grid.
 
-A `PanelWithoutTitle` needs a separate control to close it. Mixer uses **SENDS** to switch the space above the faders between the active grid and the send amounts.
+A `PanelWithoutTitle` needs a separate control to close it. With either **Mixer** or **RACK** open, the active grid stays editable. Opening both covers the grid. Close either panel to restore the grid.
 
 When even that is too small, `openWindow` works the same way and covers everything below the top row. Its content gets 1248 x 637 units. While a window is open, no key reaches the grid, the transport or the piano. Shortcuts with Cmd or Ctrl still work.
 
