@@ -236,6 +236,14 @@ void ViewButton::paintButton(juce::Graphics& g, bool isHovered, bool isPressed)
             g.fillRoundedRectangle(x - 5, x < 0 ? 0.0f : x > 0 ? 5.0f : -12.0f, 10, 8, 2);
         }
         break;
+    case Picture::piano:
+        g.setColour(juce::Colour{0xffeef5ff});
+        for (int x = -17; x < 17; x += 7)
+            g.fillRoundedRectangle(static_cast<float>(x), -12, 6, 24, 1);
+        g.setColour(juce::Colour{0xff101822});
+        for (int x : {-13, -6, 8})
+            g.fillRect(x, -12, 5, 15);
+        break;
     case Picture::guitar: drawGuitar(g); break;
     case Picture::frog: drawShelfFrog(g); break;
     }

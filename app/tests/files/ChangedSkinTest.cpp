@@ -152,7 +152,7 @@ private:
         look("name of a sound");
         find<SynthPage>(page(), "Edit instrument").show(SynthPage::Shows::sounds);
         look("list of sounds");
-        press(page(), "Close");
+        press(page(), "Piano");
     }
 
     void walkThroughOptions(const Look& look)

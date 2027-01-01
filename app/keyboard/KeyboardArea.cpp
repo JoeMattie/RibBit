@@ -369,8 +369,17 @@ bool KeyboardArea::noticeKeyboard()
     return true;
 }
 
+void KeyboardArea::showPiano()
+{
+    if (showPads.getToggleState())
+        showPads.onClick();
+    else
+        toggles.set(Toggle::twoRowKeyboard, false);
+}
+
 void KeyboardArea::togglesChanged()
 {
+    const bool wasPiano = showsPiano();
     const bool hasTwoRows = toggles.isOn(Toggle::twoRowKeyboard);
     if (hasTwoRows && showPads.getToggleState()) {
         letGoOfAll();
@@ -407,6 +416,8 @@ void KeyboardArea::togglesChanged()
     noticeKeyboard();
     if (!hasLetters)
         letGoOfLetters();
+    if (wasPiano != showsPiano() && onSurfaceChange)
+        onSurfaceChange();
 }
 
 /// A MIDI keyboard plays the keys on the screen, as one more finger for each of its keys. What it adds is how hard each

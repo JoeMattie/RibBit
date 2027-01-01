@@ -233,7 +233,7 @@ TEST_CASE("the keys for the octave work beside an open panel, but not while a nu
 
 TEST_CASE("a panel or the drawer that opens or closes while keys are held leaves no note behind")
 {
-    for (const char* button : {"Mixer", "Options", "About", "Close"}) {
+    for (const char* button : {"Mixer", "Options", "About", "Edit"}) {
         CAPTURE(juce::String(button));
         SoundPage rig;
         rig.app.workspace.setWriting(false);

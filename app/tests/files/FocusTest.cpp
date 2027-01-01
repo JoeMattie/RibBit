@@ -446,7 +446,8 @@ TEST_CASE("when Options takes the button away that had the keyboard, the grid ge
 TEST_CASE("when the button that had the keyboard is gone by the time a panel closes, the grid gets it")
 {
     for (const auto* name : {"Root", "Scale or chord"})
-        for (const auto* panel : {"Mixer", "Edit", "Settings", "About"})
+        for (const auto& [panel, dismiss] :
+             {std::pair{"Mixer", "Mixer"}, {"Edit", "Piano"}, {"Settings", "Close"}, {"About", "Close"}})
             for (const bool isByMouse : {false, true}) {
                 CAPTURE(std::string{name});
                 CAPTURE(std::string{panel});
@@ -460,7 +461,7 @@ TEST_CASE("when the button that had the keyboard is gone by the time a panel clo
                 rig.settle();
                 CHECK(rig.isInPanel());
                 if (isByMouse)
-                    rig.click(rig.placeOf(rig.button(juce::String{panel} == "Mixer" ? "Mixer" : "Close")));
+                    rig.click(rig.placeOf(rig.button(dismiss)));
                 else
                     rig.type(escape);
                 REQUIRE(rig.panel() == nullptr);
@@ -585,7 +586,7 @@ TEST_CASE("Tab and a screen reader go through the bank, persistent controls and 
                             "Cut", "Copy", "Paste", "Wrap", "Select all", "Select between two slots", "Rotate",
                             "Dragging moves notes and patterns", "Glide", "Velocity", "Offset", "Tempo", "Shuffle %",
                             "Metronome", "Half speed", "Reverse", "Options", "Automation", "RACK", "Mixer",
-                            "Instrument Edit", "FX Shelf"};
+                            "Piano", "Instrument Edit", "FX Shelf"};
     order.addArray(shelf);
     partOf<GridArea>(rig.page)->grabKeyboardFocus();
     for (const auto& next : order) {

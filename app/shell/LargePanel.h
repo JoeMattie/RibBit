@@ -6,7 +6,7 @@ namespace iconsequence {
 // Some content has none of the first three. Some has a second part over the grid, or a row over the controls.
 class LargePanel final : public juce::Component, private juce::AsyncUpdater {
 public:
-    LargePanel(const juce::String& title, std::unique_ptr<juce::Component> panelContent);
+    LargePanel(const juce::String& title, std::unique_ptr<juce::Component> panelContent, bool showClose = true);
 
     // Places it on the page. The part for the title can be narrower than the rest. What is beside it stays in reach.
     // What is between the content and its part over the grid stays in reach, too.

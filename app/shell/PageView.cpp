@@ -166,6 +166,8 @@ public:
     }
 };
 
+enum class Footer { play, instrument, effects };
+
 class ViewButtons final : public juce::Component {
 public:
     ViewButtons(ControlsArea& controls, SynthArea& synth)
@@ -182,27 +184,28 @@ public:
         place(automation, Picture::curve, 5, 4);
         place(controls.mixerButton().rack, Picture::rack, 58, 4);
         place(mixer, Picture::faders, 111, 4);
+        place(piano, Picture::piano, 5, 59);
         place(edit, Picture::guitar, 58, 59);
         place(fx, Picture::frog, 111, 59);
     }
 
-    void showFooter(bool editing, bool shelf)
+    void showFooter(Footer footer, bool showsPiano)
     {
-        edit.setOn(editing);
-        fx.setOn(shelf);
-        repaint();
+        piano.setOn(footer == Footer::play && showsPiano);
+        edit.setOn(footer == Footer::instrument);
+        fx.setOn(footer == Footer::effects);
     }
 
     void paint(juce::Graphics& g) override
     {
-        const bool active = edit.getToggleState() || fx.getToggleState();
         g.setColour(juce::Colour{0xff101822});
-        g.fillRoundedRectangle(54, 56, 110, 51, 8);
-        g.setColour(juce::Colour{active ? 0xff42eb96 : 0xff627081});
-        g.drawRoundedRectangle(54, 56, 110, 51, 8, active ? 2.0f : 1.0f);
+        g.fillRoundedRectangle(1, 56, 163, 51, 8);
+        g.setColour(juce::Colour{0xff42eb96});
+        g.drawRoundedRectangle(1, 56, 163, 51, 8, 2);
     }
 
     ViewButton &automation, &mixer, &edit;
+    ViewButton piano{"", "Piano", "Piano", "Show the piano keys"};
     ViewButton fx{"", "FX Shelf", "FX Shelf", "Show or hide the pedal shelf"};
 };
 } // namespace
@@ -249,7 +252,16 @@ public:
         place(synth, bounds.synth);
         place(keyboard, bounds.keyboard);
         place(views, bounds.views);
+        views.piano.onClick = [this] {
+            keyboard.showPiano();
+            if (footer == Footer::instrument)
+                closePanel();
+            else if (footer == Footer::effects)
+                showMixer(mixerLayout, false);
+        };
         views.fx.onClick = [this] { toggleShelf(); };
+        keyboard.onSurfaceChange = [this] { refreshFooter(); };
+        refreshFooter();
         place(logo, bounds.logo);
         logo.setInterceptsMouseClicks(true, false);
         logo.setMouseClickGrabsKeyboardFocus(false);
@@ -317,7 +329,7 @@ public:
             return;
         }
         mixer.reset();
-        views.showFooter(false, false);
+        refreshFooter();
         files.refreshButtons();
         const bool wasWindow = std::exchange(isWindowOpen, false);
         if (wasWindow)
@@ -462,8 +474,6 @@ private:
         guardKeys();
     }
 
-    enum class Footer { play, instrument, effects };
-
     MixerLayout mixerLayout = MixerLayout::hidden;
 
     void showMixerLayout(MixerLayout next) override
@@ -522,7 +532,7 @@ private:
 #endif
         const bool isMixer = dynamic_cast<PanelOverGrid*>(content.get()) != nullptr;
         const bool isInstrument = dynamic_cast<SynthPage*>(content.get()) != nullptr;
-        auto frame = std::make_unique<LargePanel>(title, std::move(content));
+        auto frame = std::make_unique<LargePanel>(title, std::move(content), !isInstrument);
         frame->onClose = [this] { closePanel(); };
         // Shift with an arrow key works beside a panel that leaves the grid free, and a screen reader can press Clone.
         frame->onEscape = [&workspace = context.workspace] {
@@ -592,9 +602,11 @@ private:
             gridView.setViewPosition(0, row.getBottom() - visible.getHeight());
     }
 
+    void refreshFooter() { views.showFooter(footer, keyboard.showsPiano()); }
+
     void present()
     {
-        views.showFooter(footer == Footer::instrument, footer == Footer::effects);
+        refreshFooter();
         files.refreshButtons();
         guardKeys();
         if (question == nullptr)

@@ -201,7 +201,7 @@ TEST_CASE("the page and the strip call an instrument what the list calls its sou
 
     test::buttonNamed(page.titleRow(), "Sound: Beta");
     test::buttonNamed(page.titleRow(), "Instrument 1, Beta");
-    press(view, "Close");
+    press(view, "Piano");
     test::buttonNamed(view, "Sound: Beta");
     test::buttonNamed(view, "Instrument 1, Beta");
 
@@ -215,7 +215,7 @@ TEST_CASE("the page and the strip call an instrument what the list calls its sou
     test::letTimeGoBy(600);
     press(list, test::reallyDelete("Gamma"));
     test::buttonNamed(list.titleRow(), "Sound: Alfa"); // What the song calls it, once the list has none for it.
-    press(view, "Close");
+    press(view, "Piano");
     test::buttonNamed(view, "Sound: Alfa");
 }
 
