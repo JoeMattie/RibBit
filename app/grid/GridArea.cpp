@@ -407,15 +407,9 @@ void GridArea::dragTo(juce::Point<float> point, const juce::ModifierKeys& held)
         } else if (press->kind == PressKind::rightClickOnFilled)
             beginRightDrag(point, hasLeftSlot);
         else if (slot != press->from) {
-            const auto& before = press->selectionBeforeFirstClick;
-            const auto contents = workspace.shownContents(press->from);
-            const bool paints = before == SlotRect::single(press->from) && std::holds_alternative<Note>(contents);
-            const bool erases = before && *before != SlotRect::single(press->from) &&
-                                !std::holds_alternative<Empty>(contents);
-            if (press->kind == PressKind::secondPress && press->finger.isMouse() && !held.isShiftDown() &&
-                workspace.side() == PatternSide::notes && press->firstDirection != FirstDirection::upOrDown &&
-                slot.track == press->from.track && (paints || erases)) {
-                press->kind = paints ? PressKind::paintNotes : PressKind::eraseRow;
+            const bool sideways = press->firstDirection != FirstDirection::upOrDown && slot.track == press->from.track;
+            if (sideways && press->finger.isMouse() && !held.isShiftDown() && workspace.side() == PatternSide::notes &&
+                beginRowEdit()) {
                 workspace.letGoOfNotes();
             } else {
                 beginDrag();
@@ -456,6 +450,32 @@ Command GridArea::eraseStrokeCommand(const GridPress& drag) const
     return setSlots(workspace.shownPlace(), std::move(cleared));
 }
 
+bool GridArea::beginRowEdit()
+{
+    auto source = press->from;
+    if (press->kind == PressKind::secondPressOnEmpty) {
+        const auto& before = *press->selectionBeforeFirstClick;
+        if (before.tracks != 1 || before.steps != 1)
+            return false;
+        source = topLeft(before);
+    } else if (press->kind != PressKind::secondPress) {
+        return false;
+    }
+
+    const auto& slot = workspace.shownSlot(source);
+    if (const auto* note = std::get_if<Note>(&slot)) {
+        press->paintNote = *note;
+        press->startsOnFilledSlot = source == press->from;
+        press->kind = PressKind::paintNotes;
+    } else if (press->kind == PressKind::secondPress && !std::holds_alternative<Empty>(slot) &&
+               press->selectionBeforeFirstClick != SlotRect::single(source)) {
+        press->kind = PressKind::eraseRow;
+    } else {
+        return false;
+    }
+    return true;
+}
+
 Command GridArea::editRow(const GridPress& drag) const
 {
     if (drag.kind == PressKind::eraseRow) {
@@ -466,11 +486,11 @@ Command GridArea::editRow(const GridPress& drag) const
         const int last = box.step + box.steps - 1 + std::max(0, offset);
         return clearing(SlotRect::spanning({box.track, first}, {box.track + box.tracks - 1, last}));
     }
-    const auto note = workspace.shownSlots().at(drag.from);
     const int direction = drag.to.step > drag.from.step ? 1 : -1;
     std::vector<NewSlot> copies;
-    for (int step = drag.to.step; step != drag.from.step; step -= direction)
-        copies.push_back({{drag.from.track, step}, note});
+    const int start = drag.from.step + (drag.startsOnFilledSlot ? direction : 0);
+    for (int step = start; step != drag.to.step + direction; step += direction)
+        copies.push_back({{drag.from.track, step}, *drag.paintNote});
     return setSlots(workspace.shownPlace(), std::move(copies));
 }
 
@@ -632,8 +652,14 @@ std::optional<SlotPosition> GridArea::landingOfSlot(const GridPress& drag) const
 void GridArea::rightClick(const GridPress& done)
 {
     const auto slot = done.from;
-    if (done.button == PressButton::right && done.finger.isMouse() && workspace.side() == PatternSide::notes)
-        return workspace.copyNotesAt(slot);
+    if (done.button == PressButton::right && done.finger.isMouse() && workspace.side() == PatternSide::notes) {
+        const auto source = topLeft(done.selectionBefore);
+        const bool eraseNote = done.selectionBefore == SlotRect::single(source) &&
+                               std::holds_alternative<Empty>(workspace.shownSlot(source)) &&
+                               std::holds_alternative<Note>(workspace.shownSlot(slot));
+        if (!eraseNote)
+            return workspace.copyNotesAt(slot);
+    }
 
     if (std::holds_alternative<Empty>(workspace.shownContents(slot)))
         workspace.copySelectionTo(slot);
