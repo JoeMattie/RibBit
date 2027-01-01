@@ -1,10 +1,12 @@
 #include "../HiddenWindow.h"
+#include "../TimeGoesBy.h"
 #include "OtherSongRig.h"
 #include "files/NewProject.h"
 #include "files/Paths.h"
 #include "files/SharedSettings.h"
 #include "files/SongWindow.h"
 #include "files/SynthRules.h"
+#include "shell/Picture.h"
 #include "songfile/format/SongText.h"
 #include "songfile/storage/SongFile.h"
 
@@ -356,9 +358,11 @@ TEST_CASE("New from File starts a detached untitled song whose Save never overwr
     CHECK(freshFile.loadFileAsString().contains("160"));
 
     // Works even when the source file itself is currently open, and still guards unsaved changes.
+    test::letTimeGoBy(1000);
     session.desk.open(sourceFile);
-    REQUIRE(session.waitUntil([&] { return session.desk.file() == sourceFile; }));
+    REQUIRE(session.waitUntil([&] { return session.desk.file() == sourceFile && !session.desk.isLookingAtDisk(); }));
     REQUIRE(session.app.workspace.change(setTempo(Tempo{170})));
+    REQUIRE(session.desk.hasUnsavedChanges());
     session.openSongWindow();
     session.selectRowNamed("Groove");
     CHECK(session.button("New from File").isEnabled());
@@ -373,4 +377,41 @@ TEST_CASE("New from File starts a detached untitled song whose Save never overwr
     CHECK(session.desk.file() == juce::File{});
     CHECK(session.desk.title() == "New song");
     CHECK(test::contentOf(sourceFile) == sourceBefore);
+}
+
+// Draws the Songs window with Set Default and New from File when ICONSEQUENCE_PICTURES names a folder:
+//   ICONSEQUENCE_PICTURES=/tmp/pictures app_files_tests -tc="pictures of template actions in SongWindow"
+TEST_CASE("pictures of template actions in SongWindow")
+{
+    const auto folder = juce::SystemStats::getEnvironmentVariable("ICONSEQUENCE_PICTURES", {});
+    if (folder.isEmpty())
+        return;
+    look::AppLookAndFeel style;
+    juce::LookAndFeel::setDefaultLookAndFeel(&style);
+    {
+        const test::TemporaryFolder disk;
+        const auto folders = disk.appFolders();
+        const auto settingsFile = disk.folder.getChildFile("test.settings");
+        writeSongFile(folders.songs.getChildFile("_template.rib"), makeNewProject());
+        Song groove = customTemplateSong("Groove", "Bo", 148);
+        groove.patterns.front().at({0, 0}) = Note{Pitch{64}, InstrumentNumber{1}, Velocity{100}};
+        groove.patterns.front().at({1, 4}) = Note{Pitch{67}, InstrumentNumber{2}, Velocity{95}};
+        writeSongFile(folders.songs.getChildFile("Groove.rib"), groove);
+        writeSongFile(folders.songs.getChildFile("Synth Sketch.rib"), customTemplateSong("Synth Sketch", "Louie", 128));
+
+        TemplateSession session{folders, settingsFile, true};
+        session.openSongWindow();
+        session.selectRowNamed("Groove");
+        for (const juce::Point size : {juce::Point{1280, 800}, juce::Point{960, 600}}) {
+            session.window.setSize(size.x, size.y);
+            session.page.setSize(size.x, size.y);
+            for (int pass = 0; pass < 2; ++pass) {
+                session.settle();
+                const auto file = juce::File{folder}.getChildFile("songs-template-actions-" + juce::String{size.x} +
+                                                                  "x" + juce::String{size.y} + ".png");
+                CHECK(savePicture(session.page, file).wasOk());
+            }
+        }
+    }
+    juce::LookAndFeel::setDefaultLookAndFeel(nullptr);
 }

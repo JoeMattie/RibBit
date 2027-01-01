@@ -552,6 +552,13 @@ void SongBrowser::openChosen()
         check(row, [this](const auto& files, WhichSong place) { desk.open(files.back(), place); }, Reason::open);
 }
 
+void SongBrowser::newFromChosen()
+{
+    check(
+        chosen(), [this](const auto& files, WhichSong place) { desk.newFromFile(files.back(), place); },
+        Reason::newFromFile);
+}
+
 void SongBrowser::setDefaultChosen()
 {
     const auto* row = chosen();
@@ -580,7 +587,11 @@ void SongBrowser::overwrite(const Row& song, const juce::String& remark)
 // program can have renamed or deleted the song.
 void SongBrowser::check(const Row* row, ThenDo then, Reason reason)
 {
-    if (row == nullptr || row->kind != Row::Kind::song || (reason == Reason::open ? !canOpen(*row) : isOpenSong(*row)))
+    const auto isAllowed = row != nullptr && row->kind == Row::Kind::song &&
+                           (reason == Reason::open          ? canOpen(*row)
+                            : reason == Reason::newFromFile ? true
+                                                            : !isOpenSong(*row));
+    if (!isAllowed)
         return;
     const auto files = reason == Reason::remove ? row->files() : std::vector{row->path};
     forSong.begin(disk);
@@ -594,7 +605,8 @@ void SongBrowser::check(const Row* row, ThenDo then, Reason reason)
                          refresh();
                          return desk.ask(questions::songIsGone(name), {});
                      }
-                     if (reason != Reason::open && now.isOpen == LeadsToOpenSong::yes)
+                     if (reason != Reason::open && reason != Reason::newFromFile &&
+                         now.isOpen == LeadsToOpenSong::yes)
                          return refresh(); // Then it is marked.
                      if (reason == Reason::remove && now.isOpen == LeadsToOpenSong::nobodyKnows)
                          return desk.ask(questions::couldNotDelete(name), {});

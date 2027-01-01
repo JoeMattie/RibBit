@@ -15,6 +15,7 @@ constexpr int fieldLabelWidth = 64;
 constexpr int drawnRowHeight = 40; // Of the left side. A finger hits a little above and below, too.
 constexpr int closeButtonWidth = 72; // As in every other window.
 constexpr int listButtonWidth = 116;
+constexpr int newFromFileButtonWidth = 140;
 constexpr int templateButtonWidth = 132;
 constexpr int viewButtonWidth = 84;
 constexpr int versionModeWidth = 128;
@@ -110,8 +111,8 @@ SongWindow::SongWindow(AppContext& appContext, SongDesk& songDesk)
     int order = 1; // For the Tab key. By their places, it would jump between the two sides.
     for (auto* component : std::initializer_list<juce::Component*>{
              &title, &author, &newSong, &save, &saveNew, &exportFile, &exportSound, &savePicture, &picture,
-             &versionMode, &asGallery, &asList, &close, &path, &songs, &gallery, &setDefault, &open, &cancel,
-             &remove}) {
+             &versionMode, &asGallery, &asList, &close, &path, &songs, &gallery, &newFromFile, &setDefault, &open,
+             &cancel, &remove}) {
         component->setExplicitFocusOrder(order++);
         addAndMakeVisible(component);
     }
@@ -156,6 +157,8 @@ void SongWindow::connectBrowser()
     path.onReturnKey = [this] { browser.goToTyped(path.getText()); };
     path.onFocusLost = [this] { path.setText(browser.pathText(), false); };
     open.onClick = [this] { browser.openChosen(); };
+    newFromFile.onClick = [this] { browser.newFromChosen(); };
+    newFromFile.setTooltip("Starts a new unsaved song from the selected file without changing that file");
     setDefault.onClick = [this] { browser.setDefaultChosen(); };
     setDefault.setTooltip("Uses the selected song as the template for new songs and startup");
     cancel.setVisible(false);
@@ -470,8 +473,9 @@ void SongWindow::refreshBrowser()
     cancel.setVisible(canGoBack);
     const auto* chosen = browser.chosen();
     const auto isSong = chosen != nullptr && chosen->kind == SongBrowser::Row::Kind::song;
-    if (!isSong && setDefault.hasKeyboardFocus(true))
+    if (!isSong && (newFromFile.hasKeyboardFocus(true) || setDefault.hasKeyboardFocus(true)))
         focusSongs();
+    newFromFile.setEnabled(isSong);
     setDefault.setEnabled(isSong);
     open.setEnabled(chosen != nullptr && browser.canOpen(*chosen));
     const auto isOtherSong = isSong && !browser.isOpenSong(*chosen);
@@ -551,6 +555,8 @@ void SongWindow::resized()
     placeNotes();
     area.removeFromBottom(gapBeforeClose);
     auto templateRow = area.removeFromBottom(touchTarget);
+    newFromFile.setBounds(templateRow.removeFromLeft(newFromFileButtonWidth));
+    templateRow.removeFromLeft(gap);
     setDefault.setBounds(templateRow.removeFromLeft(templateButtonWidth));
     templateRow.removeFromLeft(gapBeforeClose);
     defaultNoteBounds = templateRow;

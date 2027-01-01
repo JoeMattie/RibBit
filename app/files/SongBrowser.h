@@ -92,6 +92,7 @@ public:
     const Row* chosen() const;
     // Goes into a folder or a drive. A song opens as soon as its drive has answered, if nobody has gone on by then.
     void openChosen();
+    void newFromChosen();
     void setDefaultChosen();
     void deleteChosen(); // Only a song, and never the open one.
     // The desk asks before it puts the open song into this file. The remark is about what is in there now.
@@ -136,7 +137,7 @@ private:
     void show(const FolderContents&);
     void makeRows();
     void showDrives(const Path& toChoose);
-    enum class Reason { open, remove, overwrite };
+    enum class Reason { open, newFromFile, remove, overwrite };
     // It goes ahead for the song that is in view now, also when the other one is by then.
     using ThenDo = std::function<void(const std::vector<juce::File>&, WhichSong pressedIn)>;
     void check(const Row* song, ThenDo then, Reason);

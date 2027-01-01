@@ -127,6 +127,7 @@ private:
     int visit = 0; // Whose path the field shows.
     SongList songs;
     SongGallery gallery; // In the same place. One of the two shows.
+    juce::TextButton newFromFile{"New from File"};
     juce::TextButton setDefault{"Set Default"};
     juce::Rectangle<int> defaultNoteBounds;
     juce::String defaultNoteText;
