@@ -234,8 +234,10 @@ public:
         place(controls, bounds.controls);
         place(edits, bounds.controls);
         const auto& patterns = edits.getChildren();
-        controls.placeFooter({notes.toStart, notes.clear, notes.clone, notes.cloneToTheRight, selection.select,
-                              selection.rotate, playback.metronome, playback.halfSpeed, playback.reverse},
+        switchGrid.onClick = [this] { targetPatterns(!editingPatterns); };
+        controls.placeFooter({switchGrid, notes.toStart, notes.clear, notes.clone, notes.cloneToTheRight,
+                              selection.select, selection.rotate, playback.metronome, playback.halfSpeed,
+                              playback.reverse},
                              {patterns.begin(), patterns.end()});
         addMouseListener(&wheel, true);
         songs.addMouseListener(this, true);
@@ -689,6 +691,8 @@ private:
     {
         lastSide = context.workspace.side();
         editingPatterns = patterns;
+        switchGrid.setEnabled(context.workspace.canEditNotes());
+        switchGrid.setNeededFirst(neededToReachNotes(context.workspace));
         edits.showTarget(patterns, lastSide);
         controls.setPatternTarget(patterns);
         shelf.setPatternTarget(patterns);
@@ -775,6 +779,8 @@ private:
     juce::Viewport gridView;
     LeftShelf shelf{context};
     Transport transport{context, shelf.transportButtons(), songs};
+    ToolButton switchGrid{Icon::switchGrid, "", "Switch grid focus",
+                          "Switch the direction pad and edit buttons between the Pattern Grid and the Note Grid"};
     ControlsArea controls{context};
     EditBar edits{songs.editButtons()};
     bool editingPatterns = false;

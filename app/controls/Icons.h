@@ -13,6 +13,7 @@ enum class Icon {
     record,
     metronome,
     // Editing
+    switchGrid,
     undo,
     redo,
     stepBack,

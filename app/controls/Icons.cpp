@@ -33,6 +33,10 @@ Drawing drawingOf(Icon icon)
         return {.lines = "M8.5 3 H14.5 L19 21 H4 Z M5.5 16 H17.5 M11.5 16 L20 5"};
     case Icon::glide:
         return {.lines = "M2 18 H6 C12 18 12 6 18 6 H22"};
+    case Icon::switchGrid:
+        return {.lines = "M2 2 H13 V10 H2 Z M2 6 H13 M7.5 2 V10 "
+                         "M2 14 H13 V22 H2 Z M2 18 H13 M7.5 14 V22 "
+                         "M19 3 V21 M16 6 L19 3 L22 6 M16 18 L19 21 L22 18"};
     case Icon::undo:
         return {.lines = "M9 4 L4 9 L9 14 M4 9 H15 A5 5 0 0 1 15 19 H9"};
     case Icon::redo:

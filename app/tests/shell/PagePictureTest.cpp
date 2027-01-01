@@ -621,6 +621,7 @@ TEST_CASE("pictures of the shared edit row for notes, automation and patterns")
 {
     PageWithNotes rig;
     HiddenWindow window{*rig.page};
+    rig.app.workspace.copy();
     rig.keepInEverySize("notes");
     click(*rig.page, "Automation");
     rig.keepInEverySize("automation");
