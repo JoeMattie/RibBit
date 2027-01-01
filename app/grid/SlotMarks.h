@@ -8,6 +8,13 @@ namespace iconsequence::grid {
 // A note leaves this much of its slot free on each side.
 inline constexpr float noteMargin = 1.0f;
 
+inline juce::Rectangle<float> markBounds(juce::Rectangle<float> cell, const Slot& slot)
+{
+    if (const auto* note = std::get_if<Note>(&slot))
+        return cell.translated(cell.getWidth() * static_cast<float>(note->offset.fraction()), 0);
+    return cell;
+}
+
 // "C-2" for middle C, "C#2" for the key above it.
 juce::String noteName(Pitch);
 

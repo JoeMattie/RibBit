@@ -121,7 +121,7 @@ void ValueSlider::paintButton(juce::Graphics& g, bool hovered, bool pressed)
     paintBody(g, hovered, pressed);
     g.setColour(look::colour::text.withMultipliedAlpha(isEnabled() ? 1.0f : 0.4f));
     auto label = getLocalBounds().reduced(2, 4);
-    auto value = juce::String(control.value());
+    auto value = control.slider.getTextFromValue(control.value());
     if (control.getName().endsWithChar('%'))
         value += "%";
     if (!expanded()) {

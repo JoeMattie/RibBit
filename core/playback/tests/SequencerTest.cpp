@@ -1,5 +1,6 @@
 #include "core/playback/Sequencer.h"
 #include "core/playback/Timing.h"
+#include "tests/support/AllocationCount.h"
 #include "tests/support/Songs.h"
 
 #include <doctest/doctest.h>
@@ -704,4 +705,66 @@ TEST_CASE("a track is let go on the sample where the step begins")
         sequencer.render(song, 60000, events);
         CHECK(events.empty());
     }
+}
+
+TEST_CASE("note offsets follow each shuffled step through the last step and loop")
+{
+    Song song = songWithFourPatterns();
+    song.tempo = Tempo{150};
+    song.shuffle = Shuffle{60};
+    song.patterns[0].at({0, 0}) = Note{.offset = NoteOffset{12}};
+    song.patterns[0].at({1, 0}) = Note{.offset = NoteOffset{8}};
+    song.patterns[0].at({2, 0}) = Note{};
+    song.patterns[0].at({0, 1}) = Note{.offset = NoteOffset{12}};
+    song.patterns[0].at({1, 1}) = Note{.offset = NoteOffset{21}};
+    song.patterns[0].at({0, 2}) = PatternBreak{};
+
+    // Half of 130 ms and 70 ms puts the hits at 65 ms and 165 ms.
+    const std::vector<std::int64_t> expected{0, 1911, 2867, 7277, 8434, 8820};
+    for (const int block : {1, 257, 8821})
+        CHECK(noteStarts(song, block, 8821) == expected);
+}
+
+TEST_CASE("each note offset stays inside the last step of a full pattern")
+{
+    Song song = songWithFourPatterns();
+    song.shuffle = Shuffle{100};
+    song.tempo = Tempo{150};
+    constexpr int end = stepCount * 4410;
+    constexpr int last = end - 2205;
+    for (const int parts : NoteOffset::choices) {
+        CAPTURE(parts);
+        song.patterns[0].at({0, stepCount - 1}) = Note{.offset = NoteOffset{parts}};
+        const auto starts = noteStarts(song, 511, end);
+        REQUIRE(starts.size() == 1);
+        CHECK(starts.front() == last + std::llround(2205.0 * parts / 24));
+        CHECK(starts.front() < end);
+    }
+}
+
+TEST_CASE("a pending note offset follows a speed change and disappears on stop")
+{
+    Song song = songWithFourPatterns();
+    song.tempo = Tempo{150};
+    song.patterns[0].at({0, 0}) = Note{.offset = NoteOffset{12}};
+    Sequencer sequencer(48000);
+    std::vector<NoteEvent> events;
+    sequencer.play(startOfSong(song));
+    sequencer.render(song, 1200, events);
+    CHECK(events.empty());
+    sequencer.setHalfSpeed(true);
+    events.reserve(Sequencer::mostEvents(2401, 48000));
+    const auto before = allocationsOnThisThread();
+    sequencer.render(song, 2401, events);
+    CHECK(allocationsOnThisThread() == before);
+    REQUIRE(events.size() == 1);
+    CHECK(events.front().frame == 2400);
+    sequencer.play(startOfSong(song));
+    sequencer.render(song, 1, events);
+    sequencer.stop();
+    events.clear();
+    sequencer.render(song, 9600, events);
+    CHECK(std::ranges::none_of(events, [](const NoteEvent& event) {
+        return std::holds_alternative<NoteStart>(event.action);
+    }));
 }

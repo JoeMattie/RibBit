@@ -332,7 +332,7 @@ std::vector<ComputerKey> KeyboardArea::keysOfComputer() const
         return result;
     }
     const Pitch from = firstC(piano.firstKey());
-    return toggles.isOn(Toggle::twoRowKeyboard) ? computerKeysForTwoRows(from, letterOnComputer)
+    return toggles.isOn(Toggle::twoRowKeyboard) ? computerKeysForTwoRows(from, letterOnComputer, twoRowLayout)
                                                 : computerKeysLikeAPiano(from, letterOnComputer);
 }
 
@@ -455,7 +455,7 @@ void KeyboardArea::letGoOfMidi(int keyboard)
 std::optional<Key> KeyboardArea::keyOfMidi(int number) const
 {
     if (toggles.isOn(Toggle::twoRowKeyboard))
-        return TwoRowLayout::keyOfMidi(number, piano.firstKey());
+        return twoRowLayout.keyOfMidi(number, piano.firstKey());
     return Pitch::from(number); // 60 is middle C in both.
 }
 

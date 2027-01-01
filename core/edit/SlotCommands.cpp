@@ -287,6 +287,14 @@ Command setVelocity(int place, const SlotRect& rect, Velocity velocity)
     return command;
 }
 
+Command setOffset(int place, const SlotRect& rect, NoteOffset offset)
+{
+    return changeRect("Offset", place, rect, [=](const Song&, SlotGrid& grid) -> Status {
+        forEachNote(grid, rect, [=](Note& note) { note.offset = offset; });
+        return Done{};
+    });
+}
+
 Command setGlide(int place, const SlotRect& rect, bool glide)
 {
     return changeRect("Glide", place, rect, [=](const Song&, SlotGrid& grid) -> Status {

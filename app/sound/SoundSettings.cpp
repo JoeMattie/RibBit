@@ -34,8 +34,15 @@ SoundSettings::SoundSettings(SoundOutput& output) : sound(output), overload(outp
         look::setColour(label, juce::Label::textColourId, &look::Skin::textQuiet);
         addAndMakeVisible(label);
     };
+#if defined(__EMSCRIPTEN__)
+    prepareLabel(deviceLabel, "Choose the output in your system settings");
+    prepareLabel(bufferLabel, "The browser controls the buffer");
+    device.setEnabled(false);
+    buffer.setEnabled(false);
+#else
     prepareLabel(deviceLabel, "Play through");
     prepareLabel(bufferLabel, "Buffer: smaller answers faster, larger is safer");
+#endif
     device.setTitle("Play through");
     buffer.setTitle("Buffer");
     status.setFont(look::font::body());

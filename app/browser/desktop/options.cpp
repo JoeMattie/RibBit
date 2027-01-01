@@ -3,3 +3,8 @@
 #include "options/OptionsArea.cpp"
 #include "options/Toggles.cpp"
 #include "options/TrackLockButton.cpp"
+#include "options/SettingsPage.cpp"
+#include "options/SkinSettings.cpp"
+#include "sound/MidiKeyboardField.cpp"
+#include "sound/MidiSettings.cpp"
+#include "sound/SoundSettings.cpp"

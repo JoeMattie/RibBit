@@ -2315,7 +2315,12 @@ void Workspace::setVelocity(Velocity velocity, HeldSlider slider)
     tellModeChanged();
 }
 
-/// Which notes the velocity slider and the boxes of an arp note change.
+void Workspace::setOffset(NoteOffset offset, HeldSlider slider)
+{
+    if (!showsBack() && !cursorFollows() && noteAtCursor())
+        change(iconsequence::setOffset(shownPlace(), slotsOfNoteSliders(), offset), slider);
+}
+
 SlotRect Workspace::slotsOfNoteSliders() const
 {
     return toggles.isOn(Toggle::velocityChangesSelection) ? selectedSlots : SlotRect::single(cursorPosition);

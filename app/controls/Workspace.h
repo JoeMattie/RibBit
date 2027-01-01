@@ -431,6 +431,7 @@ public:
     /// its new velocities, and a key that waits keeps its own. While cursorFollows(), it is only for the next note. See
     /// change() about the slider.
     void setVelocity(Velocity, HeldSlider = nullptr);
+    void setOffset(NoteOffset, HeldSlider);
     /// Ends the hold of the slider. Every note that it has changed gets back the velocity it had, without an undo step.
     /// The next note gets the one from before the drag, unless there is a note at the cursor. When a key has written a
     /// note meanwhile, this takes back only what the slider has changed since.

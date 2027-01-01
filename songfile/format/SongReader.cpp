@@ -1368,7 +1368,7 @@ ReadTracks SongReader::readPattern(int number, FieldReader& fields)
     int leftOut = 0;
     for (const JsonMember& member : fields.list("cells").members()) {
         FieldReader cell(
-            member.value, {"track", "step", "type", "pitch", "instrument", "velocity", "glide", "arpeggio"});
+            member.value, {"track", "step", "type", "pitch", "instrument", "velocity", "glide", "arpeggio", "offset24"});
         const auto track = cell.exact("track", 1, isOld ? oldTrackCount : tracksInPattern);
         const auto step = cell.exact("step", 1, stepCount);
         const auto read = readSlot(cell);
@@ -1408,6 +1408,13 @@ std::optional<Slot> SongReader::readSlot(FieldReader& fields)
     note.instrument = fields.bounded("instrument", note.instrument);
     note.velocity = fields.bounded("velocity", note.velocity);
     note.glide = fields.flag("glide", false);
+    if (fields.has("offset24")) {
+        const auto parts = fields.any("offset24").number();
+        if (parts && std::ranges::find(NoteOffset::choices, *parts) != NoteOffset::choices.end())
+            note.offset = NoteOffset{static_cast<int>(*parts)};
+        else
+            fields.markRepaired("offset24");
+    }
     if (fields.has("arpeggio"))
         note.arp = readArp(fields);
     return note;

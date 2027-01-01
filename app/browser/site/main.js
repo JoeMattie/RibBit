@@ -1,9 +1,13 @@
 import {schedule} from './scheduling.js';
+import {restoreSettings, saveSettings} from './settings.js';
 import {instantiate} from './instantiate.mjs';
 import {loadFonts} from './fonts.js';
 import {present} from './canvas.js';
+import {listenMidi} from './midi.js';
 import {listen} from './input.js';
 import {startAudio, prepareForPaint} from './audio.js';
+
+import {serviceMidi} from './exportMidi.js';
 
 const status = document.querySelector('[role=status]');
 function fail(error) {
@@ -17,6 +21,7 @@ async function start() {
     const response = await fetch('./grid.wasm');
     if (!response.ok) throw Error(response.statusText);
     const api = await instantiate(await response.arrayBuffer());
+    restoreSettings(api);
     await loadFonts(api);
 
     let paint;
@@ -37,7 +42,9 @@ async function start() {
     // separate task before entering the synchronous JUCE snapshot.
     let pendingPaint;
     const redraw = () => {
+        serviceMidi(api);
         prepareForPaint();
+        saveSettings(api);
         if (pendingPaint !== undefined) return;
         pendingPaint = setTimeout(() => {
             pendingPaint = undefined;
@@ -45,15 +52,18 @@ async function start() {
         }, 5);
     };
     const stop = schedule(api, redraw);
+    const detachMidi = listenMidi(api, redraw);
     const detach = listen(canvas, api, redraw, () => startAudio(api).catch(fail));
     window.addEventListener('resize', () => {
         resize();
         redraw();
     });
     window.addEventListener('pagehide', event => {
+        saveSettings(api);
         if (event.persisted) return;
         clearTimeout(pendingPaint);
         stop();
+        detachMidi();
         detach();
     });
 }

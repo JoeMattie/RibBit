@@ -54,6 +54,27 @@ private:
     std::array<std::int8_t, count> stored{0, off, off, off, off};
 };
 
+/// Delay in twenty-fourths of the time between this step and the next, including shuffle.
+class NoteOffset {
+public:
+    static constexpr std::array<int, 10> choices{0, 3, 6, 8, 9, 12, 15, 16, 18, 21};
+
+    constexpr NoteOffset() = default;
+    explicit constexpr NoteOffset(int parts)
+    {
+        if (std::find(choices.begin(), choices.end(), parts) != choices.end())
+            value = static_cast<std::uint8_t>(parts);
+    }
+
+    constexpr int parts() const { return value; }
+    constexpr double fraction() const { return value / 24.0; }
+
+    friend bool operator==(const NoteOffset&, const NoteOffset&) = default;
+
+private:
+    std::uint8_t value = 0;
+};
+
 struct Note {
     Pitch pitch{60};
     InstrumentNumber instrument{1};
@@ -62,6 +83,7 @@ struct Note {
     /// Only an arp note has these. It plays them whatever the arpeggiator of its instrument is set to, and takes only the
     /// speed from there.
     std::optional<ArpPitches> arp{};
+    NoteOffset offset{};
 
     friend bool operator==(const Note&, const Note&) = default;
 };

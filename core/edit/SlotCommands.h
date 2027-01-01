@@ -85,6 +85,7 @@ Command rotateSlots(int place, const SlotRect& rect, int steps);
 
 /// These change every note in the rectangle. Use SlotRect::single() for one note.
 Command setVelocity(int place, const SlotRect& rect, Velocity velocity);
+Command setOffset(int place, const SlotRect& rect, NoteOffset offset);
 Command setGlide(int place, const SlotRect& rect, bool glide);
 /// Changes one of the ArpPitches in every arp note of the rectangle. Nothing means Off. The first one is refused, because
 /// that is the note itself. Plain notes stay plain, and an arp note stays one, also with all others off.

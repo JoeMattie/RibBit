@@ -1090,3 +1090,20 @@ TEST_CASE("distortion on Master hears both simultaneous Shoot launches in playba
     CHECK_FALSE(std::ranges::equal(std::span(both).subspan(1944, 480), std::span(single).subspan(1944, 480)));
     checkEndMatchesPlayback(two, 48000);
 }
+
+TEST_CASE("a note offset in the last shuffled step gives playback and export the same onset")
+{
+    Song song = songWithFourPatterns();
+    song.tempo = Tempo{150};
+    song.shuffle = Shuffle{60};
+    song.patterns[0].at({0, 1}) = Note{.offset = NoteOffset{12}};
+    song.patterns[0].at({0, 2}) = PatternBreak{};
+    const auto rendered = renderedLeft(song, 48000);
+    const auto played = playedLeft(song, 48000, 9600);
+    REQUIRE(rendered.size() >= played.size());
+    CHECK(std::ranges::equal(played, std::span(rendered).first(played.size())));
+    constexpr int onset = 165 * 48;
+    REQUIRE(played.size() > onset + 48);
+    CHECK(loudestSample(std::span(played).first(onset)) == 0);
+    CHECK(loudestSample(std::span(played).subspan(onset, 48)) > 0);
+}
