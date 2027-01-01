@@ -199,7 +199,7 @@ public:
             g.setColour(juce::Colour{active ? 0xff42eb96 : 0xff627081});
             g.drawRoundedRectangle(1, y, 110, 51, 8, active ? 2.0f : 1.0f);
         };
-        pair(1, automation.getToggleState() || mixer.getToggleState());
+        pair(1, false);
         pair(56, edit.getToggleState() || fx.getToggleState());
     }
 
