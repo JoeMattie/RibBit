@@ -36,7 +36,7 @@ async function connect(context, api, output) {
     output.beforePaint = () => {
         // The input handler has already applied the key or transport command.
         // Let the extra reserve drain after that paint.
-        fill(output.gesture ? gestureFrames : Math.ceil(0.052 * rate));
+        fill(output.gesture ? gestureFrames : Math.ceil(0.074 * rate));
         output.gesture = false;
     };
     consumedAt = now();

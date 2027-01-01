@@ -47,7 +47,8 @@ while read -r file; do
     esac
     case "$file" in
         core/*|synth/*|app/browser/surface.cpp) compiler+=(-O1);;
-        app/browser/graphics.cpp|*/juce_graphics_libpng.c) compiler+=(-mllvm -wasm-enable-sjlj);;
+        app/browser/graphics.cpp|*/juce_graphics_libpng.c) compiler+=(-O2 -mllvm -wasm-enable-sjlj);;
+        app/browser/platform.cpp|app/app_mixer.cpp|app/app_synth.cpp) compiler+=(-O2);;
     esac
     "${compiler[@]}" "${flags[@]}" -c "$file" -o "$object"
 done < "$out/sources"

@@ -33,9 +33,16 @@ async function start() {
     canvas.hidden = false;
     canvas.dataset.ready = 'true';
 
+    // Collapse pointer and timer invalidations. Give the audio messages a
+    // separate task before entering the synchronous JUCE snapshot.
+    let pendingPaint;
     const redraw = () => {
         prepareForPaint();
-        paint();
+        if (pendingPaint !== undefined) return;
+        pendingPaint = setTimeout(() => {
+            pendingPaint = undefined;
+            paint();
+        }, 5);
     };
     const stop = schedule(api, redraw);
     const detach = listen(canvas, api, redraw, () => startAudio(api).catch(fail));
@@ -45,6 +52,7 @@ async function start() {
     });
     window.addEventListener('pagehide', event => {
         if (event.persisted) return;
+        clearTimeout(pendingPaint);
         stop();
         detach();
     });
