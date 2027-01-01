@@ -548,14 +548,14 @@ TEST_CASE("On, the types of a filter and Sync go into an armed note, also what i
     CHECK(speed.getTextFromValue(speed.getValue()) == "2 Hz");
     pumper.checkSettingsStay();
 
-    ArmedMixer tremolo{Tremolo{}};
-    click(*tremolo.panel, "FX 1 on");
-    click(*tremolo.panel, "FX 1 Tremolo Speed sync");
-    tremolo.deliverChanges();
-    CHECK(tremolo.changes() == ControlChanges{{"effect.1.tremolo.on", off}, {"effect.1.tremolo.sync", off}});
-    auto& waves = shownOf(tremolo, 1, "Speed", "Tremolo");
+    const auto tremolo = std::make_unique<ArmedMixer>(Tremolo{});
+    click(*tremolo->panel, "FX 1 on");
+    click(*tremolo->panel, "FX 1 Tremolo Speed sync");
+    tremolo->deliverChanges();
+    CHECK(tremolo->changes() == ControlChanges{{"effect.1.tremolo.on", off}, {"effect.1.tremolo.sync", off}});
+    auto& waves = shownOf(*tremolo, 1, "Speed", "Tremolo");
     CHECK(waves.getTextFromValue(waves.getValue()) == "5 Hz");
-    tremolo.checkSettingsStay();
+    tremolo->checkSettingsStay();
 }
 
 TEST_CASE("24 dB, the waves of Wobble and Sync of a filter go into an armed note")
