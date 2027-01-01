@@ -104,7 +104,10 @@ With **Rotate** on, use 4 and 5 or the left and right pad buttons to cycle selec
 
 | Gesture | Result |
 | --- | --- |
-| Click a context bar value or drag from it | Open a slider or adjust temporarily. Escape cancels a drag. |
+| Tap **Tempo**, **Shuffle**, or a selected note’s **Velocity** or **Offset** | Leave the slider open. |
+| Drag one of those values up or down | Raise or lower the value on a temporary vertical slider. [Close Tempo first on touchscreens](playback.md#change-tempo-and-shuffle). |
+| Drag sideways | Show a temporary horizontal slider. |
+| Release or press Escape during a slider drag | Release keeps the change. Escape restores the previous value. |
 | Drag a slider, fader, or knob | Change its value. On many controls, one drag is one undo step. |
 | Escape while dragging a slider, fader, or knob | Bring back the value from before the press for every note the drag changed. There is no Undo step, and whatever is open stays open. |
 | Click a slider | Jump to that value. On **Playback Volume**, a click alone moves nothing; a drag moves it from where it stands. |
@@ -149,7 +152,7 @@ Turn on **Computer Keys** above the keys to make the computer keyboard play note
 
 | Keyboard layout | Keys |
 | --- | --- |
-| Piano | Z, X, C, V, B, N, M, comma, period, and slash play the white keys from the C upward. S, D, G, H, J, L, and semicolon play the black keys between them. A, F, and K play nothing. |
+| [Piano](keyboards.md#use-the-piano) | With the standard layout, Z, X, C, V, B, N, M, comma, period, and slash play the white keys from the C upward. S, D, G, H, J, L, and semicolon play the black keys between them. Other scales keep the same pitch sequence from C. A, F, and K play nothing. |
 | Pads | Play pads 1 to 8 with `ZXCVBNM,` and 9 to 16 with `ASDFGHJK`. |
 | Keytar with **Scale only** on | Computer and MIDI keys follow the visible rows of the [selected scale](keyboards.md). |
 | Keytar rows with **Scale only** off | Z, X, C, V, B, N, M, comma, period, and slash play the bottom row from the C on. A, S, D, F, G, H, J, K, L, and semicolon play the top row from the E on. |

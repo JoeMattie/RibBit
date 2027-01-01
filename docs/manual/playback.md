@@ -35,7 +35,13 @@ Clicking an empty slot while the song plays selects it and shows its column with
 
 ## Change tempo and shuffle
 
-Click **Tempo** or **Shuffle** between the grids to open a slider. Use its buttons for single steps. Drag directly from the value for a temporary slider. Press Escape to cancel the drag. Both **Shuffle** and **Options** stay available with **Mixer** open.
+Close **Tempo** before you drag **Shuffle** vertically on a touchscreen. A second touch can change **Tempo** while its slider is open ([#1706](https://github.com/JoeMattie/RibBit/issues/1706)).
+
+Start on **Tempo** or **Shuffle** between the grids. Drag up to increase the value or down to decrease it. A temporary vertical slider appears. Release to keep the change or press Escape to restore the previous value.
+
+![Temporary vertical slider beside the Tempo value of 195 during an upward drag.](../images/tempo-vertical.png)
+
+Drag sideways for a horizontal slider. Tap the value to keep the slider open and use its buttons for single steps. **Shuffle** and **Options** stay available with **Mixer** open.
 
 ## Keep time with Metro
 

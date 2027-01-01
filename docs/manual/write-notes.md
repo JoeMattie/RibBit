@@ -35,19 +35,19 @@ Clicking a note selects it and moves the **Velocity** slider to that note's loud
 1. Select a note near the start of the **Note Grid**.
 2. Open **Offset** beside **Velocity** and choose **1/2**. The original cell looks recessed. The pitch label shifts right.
 3. Play the pattern. The note starts halfway through the step. With **Shuffle** on, RibBit uses the length of that step after shuffle.
-4. To adjust the delay, select the original cell. Drag **Offset** to another value. One **Undo** reverses the entire drag.
+4. To adjust the delay, select the original cell. Drag **Offset** up or down. Release to keep the delay or press Escape to restore it. One **Undo** reverses the entire drag.
 
 Choose **0** to start on the grid. The other choices are **1/8**, **1/4**, **1/3**, **3/8**, **1/2**, **5/8**, **2/3**, **3/4**, and **7/8** of a step.
 
 To change several notes together, select them and turn on **Vel. to all** before you adjust **Offset**. [MIDI export](saving.md#export-wav-mp3-or-midi) keeps the delayed starts.
 
-On step 32, the pitch label and glide mark stay visible even at **7/8**. Playback timing stays the same. Adjacent notes with a **7/8** delay can still overlap.
+With **Offset** at **7/8** on steps 31 and 32, both pitch labels stay readable with or without **Glide**. If step 30 also has that delay, the labels on steps 30 and 31 can overlap ([#1712](https://github.com/JoeMattie/RibBit/issues/1712)).
 
-![The last note on track 13 has a 7/8 Offset. Its pitch and glide mark fit inside step 32.](../images/offset-step-32.png)
+![Track 13 ends with G-1 and C-1 on steps 31 and 32. Step 32 shows Glide and a 7/8 Offset.](../images/offset-step-32.png)
 
 ## Set velocity and glide
 
-Click **Velocity** between the grids to open its slider. The range is 1 to 127.
+Select a note and drag **Velocity** up or down between the grids. Release to keep the value or press Escape to restore it. You can also tap the value or drag sideways. The range is 1 to 127.
 
 - With **Vel. to all** off, changing **Velocity** changes the note at the cursor and the value for new notes.
 - With **Vel. to all** on, changing **Velocity** changes every selected note and the value for new notes. For an arp note, changing one of its pitches in **ARPEGGIATOR** also changes that pitch on every selected arp note.

@@ -6,7 +6,7 @@ tags: [mixer, effects]
 
 # Mix tracks
 
-These steps cover desktop test 79. See [Browser window](browser-window.md) for the web controls.
+These steps cover desktop test 80. See [Browser window](browser-window.md) for the web controls.
 
 Use **Mixer** for faders, mute, and solo. Open **RACK** for shared sends, group effects, and Master effects. See [Tracks, sounds, and mixing](tracks-and-sounds.md) for the order in which the controls affect the sound.
 

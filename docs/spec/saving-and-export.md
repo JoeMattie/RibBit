@@ -972,7 +972,7 @@ Every release before the one with 16 tracks made them. A pattern had all 8 track
 
 ### Versions of the files
 
-Test 79 keeps the file formats from test 78. It writes the lowest version the song needs. For formats 34 to 36, the highest requirement sets both the format and the oldest reader. Group FX 5 to FX 8 or their automation require 34. Custom pad assignments require 35, even with Track Lock on. Any nonzero note offset requires 36. Saved sounds still use up to version 8. The writer omits `offset24` for notes with no delay.
+Test 80 keeps the file formats from test 78. It writes the lowest version the song needs. For formats 34 to 36, the highest requirement sets both the format and the oldest reader. Group FX 5 to FX 8 or their automation require 34. Custom pad assignments require 35, even with Track Lock on. Any nonzero note offset requires 36. Saved sounds still use up to version 8. The writer omits `offset24` for notes with no delay.
 
 Version 34 applies even to a bypassed group effect or an automation target with no pedal. Both absolute targets such as `group.4.effect.5.delay.repeats` and row-relative targets such as `own_group.effect.8.delay.repeats` count. Master and shared effects retain their existing version rules.
 
