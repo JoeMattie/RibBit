@@ -191,6 +191,7 @@ TEST_CASE("clicks on another button count again when the pause after closing the
     constexpr juce::uint32 pause = 500;
     QuickPage rig;
     juce::MouseEvent::setDoubleClickTimeout(pause);
+    REQUIRE(rig.app.editor.apply(setInstrumentDrum(InstrumentNumber{1}, false)).ok());
     rig.put(0, 0, test::noteWith(40));
     rig.app.workspace.tapSlot({0, 0});
     rig.button("Song").onClick();
