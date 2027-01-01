@@ -265,6 +265,49 @@ TEST_CASE("whoever arms an automation note during a drawing gets the earlier wav
     }
 }
 
+TEST_CASE("Undo and Redo of a new automation note leave the cancelled wave drawing gone")
+{
+    DrawingRig rig;
+    auto& workspace = rig.app.workspace;
+    const auto original = rig.app.editor.song();
+    rig.put("width", 20.0);
+    const auto before = rig.app.editor.song();
+    const auto previousStep = rig.app.editor.undoStepNumber();
+    rig.drawNew();
+    rig.draw();
+    rig.draw(false);
+    REQUIRE(rig.drawnWave() != nullptr);
+    workspace.showSide(PatternSide::automation);
+    workspace.putAutomationNote({0, 4});
+    const auto note = workspace.noteOnControls();
+    const auto noteStep = rig.app.editor.undoStepNumber();
+    REQUIRE(note.has_value());
+    workspace.setArmed(true);
+    rig.settle();
+    REQUIRE(workspace.isArmed());
+    REQUIRE_FALSE(rig.isDrawing());
+    REQUIRE(rig.drawnWave() == nullptr);
+    const auto withNote = rig.app.editor.song();
+    REQUIRE(withNote != before);
+    CHECK(rig.app.editor.undoStepNumber() == noteStep);
+
+    workspace.undo();
+    rig.settle();
+    CHECK(rig.drawnWave() == nullptr);
+    CHECK(workspace.shownAutomation().empty());
+    CHECK(rig.app.editor.song() == before);
+    CHECK(rig.app.editor.undoStepNumber() == previousStep);
+
+    workspace.undo();
+    CHECK(rig.app.editor.song() == original);
+    workspace.redo();
+    CHECK(rig.app.editor.song() == before);
+    workspace.redo();
+    rig.settle();
+    CHECK(rig.app.editor.song() == withNote);
+    CHECK(workspace.noteOnControls() == note);
+}
+
 namespace {
 /// A drawing that waits, because the selected automation note shows its own wave.
 struct WaitingRig : DrawingRig {
