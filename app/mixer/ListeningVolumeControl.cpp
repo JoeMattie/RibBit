@@ -18,6 +18,7 @@ public:
     explicit FaderThatMutes(ListeningVolume& volumeToMute)
         : VolumeFader(Volume{Volume::highest}, LinearHorizontal), listeningVolume(volumeToMute)
     {
+        setRange(Volume::lowest, Volume::highest, 1);
         onTakeBack = [this, moveBack = onTakeBack](double valueBefore) {
             moveBack(valueBefore);
             listeningVolume.put(beforePress);

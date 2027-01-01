@@ -512,15 +512,21 @@ TEST_CASE("RibBit starts with the Volume from last time, and the fader shows it,
     CHECK(ListeningVolume{rig.app.settings}.now() == Volume{40});
 }
 
-TEST_CASE("the fader has the scale of Master, with 25% in the middle")
+TEST_CASE("Playback Volume follows the percentage of travel while Master keeps 25% in the middle")
 {
     VolumePage rig{true};
+    CHECK(rig.master().valueToProportionOfLength(25) == doctest::Approx(0.5));
     for (int amount = 0; amount <= 100; ++amount) {
         CAPTURE(amount);
-        CHECK(rig.fader().valueToProportionOfLength(amount) ==
-              doctest::Approx(rig.master().valueToProportionOfLength(amount)));
+        CHECK(rig.fader().valueToProportionOfLength(amount) == doctest::Approx(amount / 100.0));
+        CHECK(rig.fader().proportionOfLengthToValue(amount / 100.0) == doctest::Approx(amount));
+        rig.fader().setValue(amount, juce::sendNotificationSync);
+        rig.app.listeningVolume.prepare(Rig::sampleRate);
+        float left = 1, right = 1;
+        rig.app.listeningVolume.process(&left, &right, 1);
+        CHECK(left == static_cast<float>(amount) / 100);
+        CHECK(right == left);
     }
-    CHECK(rig.fader().valueToProportionOfLength(25) == doctest::Approx(0.5));
 }
 
 TEST_CASE("Escape during a drag brings Volume back, and the rest of the drag does nothing")
