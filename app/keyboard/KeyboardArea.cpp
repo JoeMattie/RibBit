@@ -372,7 +372,8 @@ KeyboardArea::PlayingState KeyboardArea::playingState() const
 {
     using Surface = PlayingState::Surface;
     const auto surface = pads.isVisible() ? Surface::pads : showsPiano() ? Surface::piano : Surface::keytar;
-    return {surface, toggles.computerKeysPlayNotes(), workspace.instrument(), workspace.targetedPad()};
+    return {surface, toggles.computerKeysPlayNotes(), workspace.instrument(), workspace.targetedPad(),
+            workspace.songsShown()};
 }
 
 void KeyboardArea::restorePlayingState(const PlayingState& state)
@@ -385,6 +386,8 @@ void KeyboardArea::restorePlayingState(const PlayingState& state)
     else if (!pads.isVisible())
         showPads.onClick();
     toggles.setComputerKeysPlayNotes(state.computerKeys);
+    if (workspace.songsShown() != state.song)
+        return;
     if (!app.editor.song().trackLock && workspace.instrument() != state.instrument)
         workspace.setInstrument(state.instrument);
     workspace.targetPadSound(state.pad);

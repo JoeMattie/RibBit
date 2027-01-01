@@ -59,6 +59,7 @@ public:
         bool computerKeys;
         InstrumentNumber instrument;
         std::optional<PadNumber> pad;
+        int song;
     };
     PlayingState playingState() const;
     void restorePlayingState(const PlayingState&);

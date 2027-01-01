@@ -30,7 +30,9 @@ public:
     // The board and the shelf can be shown independently on the main page.
     virtual void showMixerLayout(MixerLayout layout) { if (layout == MixerLayout::hidden) closePanel(); }
     virtual void showEffectShelf() {}
-    virtual void returnToPlaying() { closePanel(); }
+
+    enum class Exit { cancel, set };
+    virtual void returnToPlaying(Exit) { closePanel(); }
 
     // The Close button and the Escape key do the same.
     // When a click has closed a window or a question, nothing takes clicks for as long as a double click can last,

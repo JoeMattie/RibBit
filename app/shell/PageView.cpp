@@ -257,7 +257,7 @@ public:
         place(views, bounds.footerViews);
         views.piano.onClick = [this] {
             if (footer == Footer::instrument)
-                return returnToPlaying();
+                return returnToPlaying(Exit::cancel);
             keyboard.showPiano();
             if (footer == Footer::effects)
                 showMixer(mixerLayout, false);
@@ -313,8 +313,10 @@ public:
         open(title, std::move(content), layout::areaBounds().panelTitle, layout::areaBounds().largePanel);
     }
 
-    void returnToPlaying() override
+    void returnToPlaying(Exit choice) override
     {
+        if (choice == Exit::set && beforeEdit.surface != KeyboardArea::PlayingState::Surface::pads)
+            beforeEdit.instrument = context.workspace.instrument();
         closePanel();
         keyboard.restorePlayingState(beforeEdit);
     }
@@ -546,7 +548,7 @@ private:
             beforeEdit = keyboard.playingState();
         frame->onClose = [this, isInstrument] {
             if (isInstrument)
-                returnToPlaying();
+                returnToPlaying(Exit::cancel);
             else
                 closePanel();
         };
