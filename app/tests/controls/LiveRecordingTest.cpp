@@ -2405,8 +2405,11 @@ TEST_CASE("pad chords wrap from track 16 to 13 and refuse a fifth hit")
     PadRig rig;
     rig.cursorOn(16, 1);
     std::array<Press, 4> hits{};
-    for (int i = 0; i < 4; ++i)
-        REQUIRE((hits.at(static_cast<std::size_t>(i)) = rig.hitPad(i + 1)) != Press::none);
+    for (int i = 0; i < 4; ++i) {
+        auto& hit = hits.at(static_cast<std::size_t>(i));
+        hit = rig.hitPad(i + 1);
+        REQUIRE(hit != Press::none);
+    }
     CHECK(rig.hitPad(16) == Press::none);
     for (auto press : hits)
         rig.workspace.letGo(press);
@@ -2469,4 +2472,23 @@ TEST_CASE("pad chords record on one step across the midpoint and keep each assig
     CHECK(rig.noteAt(6, 0)->instrument == *rig.pads.instruments.front());
     CHECK(rig.noteAt(7, 0)->instrument == *rig.pads.instruments.back());
     CHECK(rig.workspace.cursor().track == 6);
+}
+
+TEST_CASE("after one of four equal-pitch pads goes up the next hit begins another chord")
+{
+    PadRig rig;
+    const auto first = rig.hitPad(1);
+    const auto second = rig.hitPad(2);
+    const auto third = rig.hitPad(3);
+    const auto fourth = rig.hitPad(4);
+    rig.workspace.letGo(first);
+    const auto hat = rig.hitPad(16);
+    REQUIRE(hat != Press::none);
+    REQUIRE(rig.noteAt(6, 1));
+    CHECK(rig.noteAt(6, 1)->instrument == *rig.pads.instruments.back());
+    for (const auto hit : {second, third, fourth})
+        rig.workspace.letGo(hit);
+    CHECK(rig.cursor() == "7:2");
+    rig.workspace.letGo(hat);
+    CHECK(rig.cursor() == "7:3");
 }
