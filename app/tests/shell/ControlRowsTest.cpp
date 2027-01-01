@@ -77,7 +77,7 @@ const std::vector<juce::Point<int>> sizes{{1280, 800}, {960, 600}};
 
 } // namespace
 
-TEST_CASE("the persistent footer keeps edits, selection, playback and adjacent values above the playing strip")
+TEST_CASE("the context bar separates the Pattern Grid from the editable grid")
 {
     RowsPage rig;
     rig.clickButton("Copy");
@@ -87,10 +87,16 @@ TEST_CASE("the persistent footer keeps edits, selection, playback and adjacent v
         const auto button = [&rig](const char* title) { return rig.placeOfButton(title); };
         const auto number = [&rig](const char* name) { return rig.placeOfNumber(name); };
         const auto row = button("Clear");
-        for (const char* name : {"Cut", "Clone notes", "Copy", "Paste", "Select all", "Rotate",
-                                 "Glide", "Metronome", "Half speed", "Reverse", "Options"}) {
+        const auto patterns = rig.placeOf(find<juce::Component>(rig.page, "Song"));
+        const auto grid = rig.placeOf(rig.grid);
+        CHECK(patterns.getBottom() < row.getY());
+        CHECK(row.getBottom() < grid.getY());
+        CHECK(grid.getBottom() < button("Piano").getY());
+        for (const char* name : {"Cut", "Clone notes", "Copy", "Paste", "Select all", "Rotate", "Glide",
+                                 "Metronome", "Half speed", "Reverse", "Options", "Automation", "RACK", "Mixer"}) {
             CAPTURE(name);
             CHECK(button(name).getCentreY() == doctest::Approx(row.getCentreY()));
+            CHECK(rig.page.getComponentAt(button(name).getCentre()) == &find(rig.page, name));
         }
         CHECK(isInOrder({button("Switch grid focus"), button("Back to start"), row, button("Clone notes"),
                          button("Clone notes to the right"), button("Cut"), button("Copy"), button("Paste"),
@@ -99,6 +105,16 @@ TEST_CASE("the persistent footer keeps edits, selection, playback and adjacent v
                          button("Glide"), number("Velocity"), number("Tempo"), number("Shuffle %"), button("Metronome"),
                          button("Half speed"), button("Reverse"), button("Options"), button("Automation"),
                          button("RACK"), button("Mixer")}));
+        for (const char* name : {"Automation", "RACK", "Mixer", "Piano", "Instrument Edit", "FX Shelf"}) {
+            CAPTURE(name);
+            auto& part = find(rig.page, name);
+            CHECK(part.getWidth() >= look::size::touchTarget);
+            CHECK(part.getHeight() >= look::size::touchTarget);
+            const auto inside = button(name).reduced(2);
+            for (const auto point : {inside.getTopLeft(), inside.getTopRight(), inside.getCentre(),
+                                     inside.getBottomLeft(), inside.getBottomRight()})
+                CHECK(rig.page.getComponentAt(point) == &part);
+        }
         CHECK(isSameColumn(button("Automation"), button("Piano")));
         CHECK(isSameColumn(button("RACK"), button("Instrument Edit")));
         CHECK(isSameColumn(button("Mixer"), button("FX Shelf")));

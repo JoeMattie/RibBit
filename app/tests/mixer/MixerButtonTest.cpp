@@ -172,14 +172,15 @@ TEST_CASE("the Mixer button can go away before the mixer does")
     keeper.closePanel();
 }
 
-TEST_CASE("the four view buttons stay in reach in the right corner of both footer rows")
+TEST_CASE("the six view buttons stay in reach beside the context bar and instrument strip")
 {
     PageRig rig;
     auto& button = rig.mixer();
-    const auto bounds = layout::areaBounds().views;
-    for (const auto* name : {"Automation", "Mixer", "Instrument Edit", "FX Shelf"}) {
+    const auto areas = layout::areaBounds();
+    for (const auto* name : {"Automation", "RACK", "Mixer", "Piano", "Instrument Edit", "FX Shelf"}) {
         auto& part = find(rig.page, name);
-        CHECK(bounds.contains(rig.onPage(part)));
+        const auto bounds = rig.onPage(part);
+        CHECK((areas.gridViews.contains(bounds) || areas.footerViews.contains(bounds)));
         CHECK(part.getWidth() >= look::size::touchTarget);
         CHECK(part.getHeight() >= look::size::touchTarget);
     }
@@ -192,7 +193,6 @@ TEST_CASE("the four view buttons stay in reach in the right corner of both foote
         CAPTURE(size.x);
         rig.page.setSize(size.x, size.y);
         CHECK(rig.page.getLocalBounds().contains(rig.onPage(button)));
-        // The mixer lies above it and below it.
         const auto inside = rig.onPage(button).reduced(2);
         for (const auto point : {inside.getTopLeft(), inside.getTopRight(), inside.getCentre(), inside.getBottomLeft(),
                                  inside.getBottomRight()})

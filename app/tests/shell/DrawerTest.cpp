@@ -133,7 +133,7 @@ std::vector<juce::String> buttonTitlesOnScreen()
 }
 } // namespace
 
-TEST_CASE("the drawer opens next to its button and hides neither the button nor a note, in every window")
+TEST_CASE("the Options drawer stays below the notes and aligned with its button in every window")
 {
     PageRig rig;
     CHECK_FALSE(rig.options().getToggleState());
@@ -151,7 +151,7 @@ TEST_CASE("the drawer opens next to its button and hides neither the button nor 
             CHECK_FALSE(drawer.intersects(rig.onPage(find(rig.page, title))));
         CHECK_FALSE(drawer.intersects(rig.onPage(rig.grid())));
         CHECK_FALSE(drawer.intersects(rig.onPage(*partOf<ControlsArea>(rig.page))));
-        CHECK(drawer.getY() - button.getBottom() < button.getHeight());
+        CHECK(drawer.getY() >= rig.onPage(rig.grid()).getBottom());
         CHECK(drawer.getX() < button.getX());
         CHECK(drawer.getRight() > button.getRight());
     }

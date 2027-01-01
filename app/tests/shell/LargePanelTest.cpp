@@ -250,7 +250,7 @@ TEST_CASE("content without a title can have a row over the controls, and what is
     CHECK(onPage(inside.row) == juce::Rectangle{16, 567, 1075, look::size::touchTarget});
     CHECK(onPage(inside).getY() == areas.largePanel.getY() + 6); // As without a row.
     CHECK(panel.covers(areas.panelRow));
-    const auto beside = areas.views.withTop(areas.panelRow.getY());
+    const auto beside = areas.footerViews;
     CHECK_FALSE(panel.covers(beside));
     const auto middle = beside.getCentre() - panel.getPosition();
     CHECK_FALSE(panel.hitTest(middle.x, middle.y));

@@ -49,8 +49,12 @@ TEST_CASE("the bank stands left of the instrument strip and keys with the view a
     CHECK(a.shelf.getX() == a.grid.getX());
     CHECK(a.shelf.getY() == a.synth.getY());
     CHECK(a.shelf.getBottom() == a.keyboard.getBottom());
-    CHECK(a.views == juce::Rectangle{1099, 510, 165, 108});
-    CHECK(a.controls.getRight() < a.views.getX());
+    CHECK(a.gridViews.getX() == a.footerViews.getX());
+    CHECK(a.gridViews.getY() == a.controls.getY());
+    CHECK(a.controls.getRight() < a.gridViews.getX());
+    CHECK(a.gridViews.getBottom() <= a.grid.getY());
+    CHECK(a.footerViews.getY() >= a.grid.getBottom());
+    CHECK(a.footerViews.getBottom() <= a.keyboard.getY());
     CHECK(a.controls.getBottom() < a.synth.getY());
     for (const auto& area : {a.synth, a.keyboard}) {
         CHECK(area.getX() == a.shelf.getRight() + look::size::gap);
@@ -104,13 +108,12 @@ TEST_CASE("areas have the sizes their builders were promised")
     CHECK(a.files.getHeight() == 106);
 }
 
-// The song grew into the room of the notes, and took nothing from what lies below them.
-TEST_CASE("the notes and the song together end where the controls begin")
+TEST_CASE("the shared controls have the same gap to both grids")
 {
     const auto a = layout::areaBounds();
-    CHECK(a.controls.getY() == 510);
-    CHECK(a.grid.getBottom() == 505);
-    CHECK(a.grid.getY() - a.songs.getBottom() == 5);
+    CHECK(a.controls.getY() - a.songs.getBottom() == 5);
+    CHECK(a.grid.getY() - a.controls.getBottom() == 5);
+    CHECK(a.synth.getY() - a.grid.getBottom() == 5);
 }
 
 TEST_CASE("a window covers everything below the top row")
@@ -151,7 +154,7 @@ TEST_CASE("a large panel leaves the grid and controls in view")
     CHECK_FALSE(a.largePanel.intersects(a.grid));
     CHECK_FALSE(a.largePanel.intersects(a.controls));
     CHECK(a.largePanel.contains(a.keyboard));
-    CHECK(a.panelTitle.contains(a.synth.withRight(a.views.getX())));
+    CHECK(a.panelTitle.contains(a.synth.withRight(a.footerViews.getX())));
     CHECK(a.largePanel.contains(a.shelf.withTop(a.largePanel.getY())));
 }
 
