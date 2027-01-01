@@ -17,6 +17,7 @@ struct GridPicture {
     std::optional<SlotPosition> armed; // The automation note on the back that takes what the person moves.
     SlotPosition cursor;
     SlotRect selection;
+    look::ColourName selectorColour = &look::Skin::active;
     std::optional<int> playheadStep; // Empty when the playhead is in another pattern, or is the line on top.
     PlayheadStyle playheadStyle = PlayheadStyle::box;
 

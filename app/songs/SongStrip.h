@@ -55,6 +55,11 @@ public:
     ~SongStrip() override;
 
     void show(const StripState&);
+    void setSelectorColour(look::ColourName colour)
+    {
+        if (std::exchange(selectorColour, colour) != colour)
+            update();
+    }
     void wheelOutside(const juce::MouseEvent&);
     // While the strip stays with the loop, this column waits until Stop brings it in. A scroll by hand calls that off.
     void showAtStop(Identity column) { columnForStop = column; }
@@ -306,6 +311,7 @@ private:
     int count() const { return static_cast<int>(state.order.size()); }
 
     StripState state;
+    look::ColourName selectorColour = &look::Skin::active;
     std::optional<Press> held;
     std::optional<WheelRun> wheelRun;
     juce::TimedCallback wheelRest{[this] { endWheelTurn(); }};

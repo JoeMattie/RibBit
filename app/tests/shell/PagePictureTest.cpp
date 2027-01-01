@@ -711,6 +711,7 @@ TEST_CASE("the direction pad moves between real columns at the left edge of the 
             const auto suffix = juce::String(count) + "-" + juce::String(width);
             window.clickAt(strip, {42, 22}, time += 1000);
             deliverMessages();
+            const auto noteBefore = workspace.cursor();
             auto& right = find(*rig.page, "Step forward");
             window.clickAt(right, right.getLocalBounds().toFloat().getCentre(), time += 1000);
             deliverMessages();
@@ -724,16 +725,34 @@ TEST_CASE("the direction pad moves between real columns at the left edge of the 
                 const auto bounds = strip.getLocalArea(&next, next.getLocalBounds());
                 CHECK(edge - bounds.getX() == doctest::Approx(bounds.getWidth() * 0.25).epsilon(0.15));
             }
+            CHECK(workspace.cursor() == noteBefore);
+            auto& grid = find<GridArea>(*rig.page, "Grid");
+            const auto checkFrames = [&](juce::Colour pattern, juce::Colour note) {
+                const auto song = strip.createComponentSnapshot(strip.getLocalBounds());
+                auto& second = find<juce::Component>(strip, "Column 2");
+                const auto column = strip.getLocalArea(&second, second.getLocalBounds());
+                CHECK(song.getPixelAt(column.getCentreX(), column.getBottom() + 1) == pattern);
+                const auto notes = grid.createComponentSnapshot(grid.getLocalBounds());
+                const auto slot = grid.slotPlaces().slot(workspace.cursor()).toNearestInt();
+                CHECK(notes.getPixelAt(slot.getCentreX(), slot.getY() - 2) == note);
+            };
+            checkFrames(look::colour::active, look::colour::outline);
             keepToLookAt(*rig.page, "patterns-" + suffix);
 
-            auto& grid = find<GridArea>(*rig.page, "Grid");
             window.clickAt(grid, grid.slotPlaces().slot({1, 4}).getCentre(), time += 1000);
             deliverMessages();
+            checkFrames(look::colour::outline, look::colour::active);
             auto& down = find(*rig.page, "Step down");
             window.clickAt(down, down.getLocalBounds().toFloat().getCentre(), time += 1000);
             deliverMessages();
             CHECK(workspace.cursor() == SlotPosition{2, 4});
+            CHECK(workspace.selectedSlot() == OrderSlot{1, 0});
+            checkFrames(look::colour::outline, look::colour::active);
             keepToLookAt(*rig.page, "notes-" + suffix);
+
+            window.clickAt(strip, {81, 22}, time += 1000);
+            deliverMessages();
+            checkFrames(look::colour::active, look::colour::outline);
         }
     }
 }
