@@ -22,6 +22,7 @@ private:
     std::vector<juce::Component*> parts;
     NumberControl* active = nullptr;
     std::optional<int> anchor;
+    NumberControl* pressedValue = nullptr;
 };
 
 class ValueSlider final : public ToolButton {
@@ -38,13 +39,23 @@ private:
     void mouseUp(const juce::MouseEvent&) override;
     void cancel();
     int position(int value) const;
+    juce::String readout() const;
 
     ValueSliderRow& row;
     NumberControl& control;
     ToolButton up, down;
-    enum class Gesture { idle, pressed, temporary };
+    struct VerticalTrack final : juce::Component {
+        void showAt(juce::Component& page, juce::Point<float> point, float fraction);
+        void paint(juce::Graphics&) override;
+        juce::String value;
+        float length = 0;
+        juce::Point<float> bottom;
+        float amount = 0;
+    } track;
+    enum class Gesture { idle, pressed, horizontal, vertical };
     Gesture gesture = Gesture::idle;
-    int pressX = 0, before = 0;
+    juce::Point<float> press;
+    int before = 0;
     std::optional<juce::MouseInputSource> finger;
     EscapeWhileHeld escape{*this, [this] { cancel(); }};
 };

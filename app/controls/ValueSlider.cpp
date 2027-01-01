@@ -41,7 +41,7 @@ void ValueSliderRow::place(juce::Rectangle<int> bounds, std::vector<juce::Compon
 
 void ValueSliderRow::open(NumberControl* next, std::optional<int> dragLeft)
 {
-    if (active && active != next && active->heldSlider())
+    if ((pressedValue && pressedValue != next) || (active && active != next && active->heldSlider()))
         return;
     active = next;
     anchor = dragLeft;
@@ -116,14 +116,20 @@ int ValueSlider::position(int value) const
     return inset + juce::roundToInt(travel * control.slider.valueToProportionOfLength(value));
 }
 
+juce::String ValueSlider::readout() const
+{
+    auto value = control.slider.getTextFromValue(control.value());
+    if (control.getName().endsWithChar('%'))
+        value += "%";
+    return value;
+}
+
 void ValueSlider::paintButton(juce::Graphics& g, bool hovered, bool pressed)
 {
     paintBody(g, hovered, pressed);
     g.setColour(look::colour::text.withMultipliedAlpha(isEnabled() ? 1.0f : 0.4f));
     auto label = getLocalBounds().reduced(2, 4);
-    auto value = control.slider.getTextFromValue(control.value());
-    if (control.getName().endsWithChar('%'))
-        value += "%";
+    const auto value = readout();
     if (!expanded()) {
         g.setFont(look::font::label());
         g.drawFittedText(getButtonText(), label.removeFromBottom(14), juce::Justification::centred, 1);
@@ -148,30 +154,88 @@ void ValueSlider::paintButton(juce::Graphics& g, bool hovered, bool pressed)
 
 void ValueSlider::mouseDown(const juce::MouseEvent& event)
 {
-    if (!isEnabled() || finger || row.anchor || (row.active && row.active->heldSlider()) ||
+    if (!isEnabled() || row.pressedValue || (row.active && row.active->heldSlider()) ||
         !event.mods.isLeftButtonDown())
         return;
     finger = event.source;
-    pressX = event.getEventRelativeTo(control.getParentComponent()).x;
+    row.pressedValue = &control;
+    press = event.getEventRelativeTo(control.getParentComponent()).position;
     before = control.value();
     gesture = Gesture::pressed;
     escape.pressed();
+}
+
+void ValueSlider::VerticalTrack::showAt(juce::Component& page, juce::Point<float> point, float fraction)
+{
+    // Shorten the track near an edge. Sliding it away from the edge would move the thumb off the press.
+    constexpr float margin = 12;
+    length = travel;
+    if (fraction < 1)
+        length = std::min(length, (point.y - margin) / (1 - fraction));
+    if (fraction > 0)
+        length = std::min(length, (static_cast<float>(page.getHeight()) - margin - point.y) / fraction);
+    length = std::max(1.0f, length);
+    bottom = point.translated(0, fraction * length);
+    const juce::Rectangle<float> bounds{bottom.x - 16, bottom.y - length - margin, 84, length + 2 * margin};
+    setBounds(bounds.getSmallestIntegerContainer());
+    bottom -= getPosition().toFloat();
+    setInterceptsMouseClicks(false, false);
+    page.addAndMakeVisible(*this);
+}
+
+void ValueSlider::VerticalTrack::paint(juce::Graphics& g)
+{
+    const auto x = bottom.x;
+    const auto top = bottom.y - length;
+    const auto y = bottom.y - amount;
+    const juce::Rectangle<float> panel{x - 16, top - inset, 32, length + 2 * inset};
+    g.setColour(look::colour::panel);
+    g.fillRoundedRectangle(panel, 6);
+    g.setColour(look::colour::outline);
+    g.drawRoundedRectangle(panel.reduced(0.5f), 6, 1);
+    g.setColour(look::colour::page);
+    g.fillRoundedRectangle(x - 6, top, 12, length, 3);
+    g.setColour(look::colour::active);
+    g.fillRoundedRectangle(x - 6, y, 12, amount, 3);
+    g.setColour(look::colour::text);
+    g.fillRoundedRectangle(x - 10, y - 5, 20, 10, 2);
+    const juce::Rectangle<float> label{x + 18, y - 11, 50, 22};
+    g.setColour(look::colour::page);
+    g.fillRoundedRectangle(label, 4);
+    g.setColour(look::colour::text);
+    g.setFont(look::font::readout());
+    g.drawText(value, label, juce::Justification::centred);
 }
 
 void ValueSlider::mouseDrag(const juce::MouseEvent& event)
 {
     if (finger != event.source)
         return;
-    // Opening moves this button under the pointer. Measure both events in the unmoving row.
-    const int dx = event.getEventRelativeTo(control.getParentComponent()).x - pressX;
-    if (gesture == Gesture::pressed && std::abs(dx) >= 3) {
-        gesture = Gesture::temporary;
+    auto* bar = control.getParentComponent();
+    const auto delta = event.getEventRelativeTo(bar).position - press;
+    const auto fraction = [this](int value) {
+        return static_cast<float>(control.slider.valueToProportionOfLength(value));
+    };
+    if (gesture == Gesture::pressed) {
+        if (std::max(std::abs(delta.x), std::abs(delta.y)) < 3)
+            return;
+        gesture = std::abs(delta.y) > std::abs(delta.x) ? Gesture::vertical : Gesture::horizontal;
         control.slider.onDragStart();
-        row.open(&control, pressX - position(before));
+        if (gesture == Gesture::horizontal) {
+            row.open(&control, juce::roundToInt(press.x) - position(before));
+        } else {
+            auto* page = bar->getParentComponent() ? bar->getParentComponent() : bar;
+            track.showAt(*page, page->getLocalPoint(bar, press), fraction(before));
+        }
     }
-    if (gesture == Gesture::temporary) {
-        const int range = control.range.highest - control.range.lowest;
-        control.change(before + juce::roundToInt(static_cast<double>(dx) * range / travel));
+    const auto distance = gesture == Gesture::vertical ? -delta.y : delta.x;
+    const auto length = gesture == Gesture::vertical ? track.length : travel;
+    const int range = control.range.highest - control.range.lowest;
+    control.change(before + juce::roundToInt(static_cast<double>(distance) * range / length));
+    if (gesture == Gesture::vertical) {
+        track.amount = fraction(control.value()) * track.length;
+        track.value = readout();
+        track.repaint();
     }
 }
 
@@ -193,8 +257,12 @@ void ValueSlider::finish()
         return;
     escape.released();
     finger.reset();
+    row.pressedValue = nullptr;
     const auto last = std::exchange(gesture, Gesture::idle);
-    if (last == Gesture::temporary) {
+    if (last == Gesture::vertical) {
+        track.getParentComponent()->removeChildComponent(&track);
+        control.slider.onDragEnd();
+    } else if (last == Gesture::horizontal) {
         control.slider.onDragEnd();
         row.open(nullptr);
     }
@@ -202,7 +270,7 @@ void ValueSlider::finish()
 
 void ValueSlider::cancel()
 {
-    if (gesture == Gesture::temporary)
+    if (gesture == Gesture::horizontal || gesture == Gesture::vertical)
         control.slider.onTakeBack(before);
     finish();
 }
