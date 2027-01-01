@@ -51,7 +51,10 @@ TEST_CASE("the bank stands left of the instrument strip and keys with the view a
     CHECK(a.shelf.getBottom() == a.keyboard.getBottom());
     CHECK(a.gridViews.getX() == a.footerViews.getX());
     CHECK(a.gridViews.getY() == a.controls.getY());
-    CHECK(a.controls.getRight() < a.gridViews.getX());
+    CHECK(a.writeView.getY() == a.controls.getY());
+    CHECK(a.writeView.getHeight() == a.gridViews.getHeight());
+    CHECK(a.controls.getRight() < a.writeView.getX());
+    CHECK(a.writeView.getRight() < a.gridViews.getX());
     CHECK(a.gridViews.getBottom() <= a.grid.getY());
     CHECK(a.footerViews.getY() >= a.grid.getBottom());
     CHECK(a.footerViews.getBottom() <= a.keyboard.getY());
@@ -93,8 +96,9 @@ TEST_CASE("areas have the sizes their builders were promised")
     const auto a = layout::areaBounds();
     CHECK(a.grid.getWidth() == 1264);
     CHECK(a.grid.getHeight() == 389);
-    CHECK(a.controls.getWidth() == 1085);
+    CHECK(a.controls.getWidth() == 1020);
     CHECK(a.controls.getHeight() == 51);
+    CHECK(a.writeView.getWidth() == layout::writeWidth);
     CHECK(a.keyboard.getWidth() == 984);
     CHECK(a.keyboard.getHeight() == 177);
     CHECK(a.synth.getWidth() == 984);
@@ -124,7 +128,7 @@ TEST_CASE("a window covers everything below the top row")
     CHECK_FALSE(a.window.intersects(a.files));
     CHECK_FALSE(a.window.intersects(a.songs));
     for (const auto& area :
-         {a.grid, a.shelf, a.controls, a.synth, a.keyboard, a.largePanel, a.panelTitle, a.windowTitle})
+         {a.grid, a.shelf, a.controls, a.writeView, a.synth, a.keyboard, a.largePanel, a.panelTitle, a.windowTitle})
         CHECK(a.window.contains(area));
 }
 
@@ -153,6 +157,7 @@ TEST_CASE("a large panel leaves the grid and controls in view")
     const auto a = layout::areaBounds();
     CHECK_FALSE(a.largePanel.intersects(a.grid));
     CHECK_FALSE(a.largePanel.intersects(a.controls));
+    CHECK_FALSE(a.largePanel.intersects(a.writeView));
     CHECK(a.largePanel.contains(a.keyboard));
     CHECK(a.panelTitle.contains(a.synth.withRight(a.footerViews.getX())));
     CHECK(a.largePanel.contains(a.shelf.withTop(a.largePanel.getY())));

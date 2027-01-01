@@ -1,6 +1,8 @@
 // The button Metro, on the page of the app.
 
 #include "PageWithButtons.h"
+#include "controls/ControlsArea.h"
+#include "controls/LeftShelf.h"
 #include "controls/ToolButton.h"
 
 using namespace iconsequence;
@@ -84,4 +86,42 @@ TEST_CASE("when the engine has no room for it, Metro stays as it was and the pag
     CHECK(find<juce::Component>(rig.page, "Message").isVisible());
     rig.run(1);
     rig.press();
+}
+
+TEST_CASE("Metro sits below Auto Step in Piano controls and toggles by click and keyboard at 960 and 1280")
+{
+    for (const juce::Point<int> size : {juce::Point{960, 600}, {1280, 800}}) {
+        CAPTURE(size.x);
+        Page rig;
+        rig.page.setSize(size.x, size.y);
+        rig.window.setSize(size.x, size.y);
+        CHECK(dynamic_cast<LeftShelf*>(rig.button.getParentComponent()) != nullptr);
+        CHECK(dynamic_cast<ControlsArea*>(rig.button.getParentComponent()) == nullptr);
+        const auto place = [&](const char* title) {
+            auto& part = find(rig.page, title);
+            return rig.page.getLocalArea(&part, part.getLocalBounds().toFloat());
+        };
+        const auto autoStep = place("Auto Step");
+        const auto metro = place("Metronome");
+        const auto upOctave = place("Transpose up an octave");
+        const auto keytar = place("Keytar");
+        CHECK(metro.getX() == doctest::Approx(autoStep.getX()));
+        CHECK(metro.getWidth() == doctest::Approx(autoStep.getWidth()));
+        CHECK(metro.getY() >= autoStep.getBottom() - 0.01f);
+        CHECK(upOctave.getRight() <= metro.getX() + 0.01f);
+        CHECK(metro.getRight() <= keytar.getX() + 0.01f);
+        CHECK(rig.page.getComponentAt(metro.getCentre()) == &rig.button);
+
+        rig.press();
+        rig.workspace.togglePlay();
+        CHECK(rig.run(Rig::framesPerStep) > clearlyHeard);
+        CHECK(rig.run(3 * Rig::framesPerStep) == 0.0f);
+        CHECK(rig.run(Rig::framesPerStep) > clearlyHeard);
+
+        rig.pressWithReturn("Metronome");
+        CHECK_FALSE(rig.workspace.isMetronomeOn());
+        CHECK_FALSE(rig.button.getToggleState());
+        rig.runSteps(1);
+        CHECK(rig.run(4 * Rig::framesPerStep) == 0.0f);
+    }
 }

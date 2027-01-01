@@ -894,7 +894,7 @@ TEST_CASE("Pads direct the preset list to the last hit and preserve the grid tar
     }
 }
 
-TEST_CASE("Computer Keys stays to the left of the preset and one row above Write")
+TEST_CASE("Computer Keys stays to the left of the preset and one row above Metronome")
 {
     PageWithNotes rig;
     auto& page = *rig.page;
@@ -904,14 +904,41 @@ TEST_CASE("Computer Keys stays to the left of the preset and one row above Write
     };
     for (const auto* name : {"piano", "keytar"}) {
         const auto preset = bounds(buttonThatSays(page, "Instrument 1"));
-        const auto write = bounds(find(page, "Write notes"));
+        const auto metro = bounds(find(page, "Metronome"));
         const auto computer = bounds(find(page, "Computer keys"));
         CHECK(computer.getRight() <= preset.getX());
-        CHECK(computer.getBottom() <= write.getY());
-        CHECK(write.getRight() <= computer.getX());
+        CHECK(computer.getBottom() <= metro.getY());
+        CHECK(metro.getRight() <= computer.getX());
         rig.keepInEverySize(name);
         click(page, "Write notes");
         rig.app.toggles.set(Toggle::twoRowKeyboard, true);
+    }
+}
+
+TEST_CASE("pictures of shared Write off in Piano and Write on in Automation with FX Shelf")
+{
+    PageWithNotes rig;
+    auto& page = *rig.page;
+    rig.app.workspace.setWriting(false);
+    deliverMessages();
+    REQUIRE_FALSE(find(page, "Write notes").getToggleState());
+    for (const auto& [width, height] : {std::pair{1280, 800}, {960, 600}}) {
+        page.setSize(width, height);
+        keepToLookAt(page, "pm1628-piano-write-off-" + juce::String(width) + "x" + juce::String(height));
+    }
+    page.setSize(layout::pageWidth, layout::pageHeight);
+    click(page, "Automation");
+    click(page, "FX Shelf");
+    click(page, "Write automation controls");
+    deliverMessages();
+    REQUIRE(rig.app.workspace.isWriting());
+    REQUIRE(rig.app.workspace.isArmed());
+    REQUIRE(find(page, "Write automation controls").getToggleState());
+    REQUIRE(find(page, "FX Shelf").getToggleState());
+    REQUIRE(find(page, "FX 1 Delay Ping-pong").isVisible());
+    for (const auto& [width, height] : {std::pair{1280, 800}, {960, 600}}) {
+        page.setSize(width, height);
+        keepToLookAt(page, "pm1628-automation-fx-write-on-" + juce::String(width) + "x" + juce::String(height));
     }
 }
 
