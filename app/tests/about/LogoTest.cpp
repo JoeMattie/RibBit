@@ -67,6 +67,14 @@ struct Page {
         return picture;
     }
 
+    juce::Image artwork(float pixelsPerPoint)
+    {
+        const auto picture = pictureOf(*logo, pixelsPerPoint);
+        if (logo->getDescription().isEmpty())
+            return picture;
+        return picture.getClippedImage(picture.getBounds().withTrimmedRight(picture.getWidth() / 7));
+    }
+
     void nameSong(const std::string& name)
     {
         REQUIRE(rig.app.editor.apply(renameSong(name)).ok());
@@ -216,13 +224,13 @@ TEST_CASE("both logos have the thin gaps of the drawing in a window of any size,
         where = Where::inAbout;
     }
     // Its room, on a page of full size. About is wide enough at any height.
-    const auto height = where == Where::inAbout ? 44.0 : 38.0, width = where == Where::inAbout ? 1000.0 : 198.0;
+    const auto height = where == Where::inAbout ? 44.0 : 38.0, width = where == Where::inAbout ? 1000.0 : 170.0;
     for (const auto pixelsPerPoint : {1.0f, 1.25f, 1.5f, 2.0f, 3.0f})
         for (const juce::Point size : {juce::Point{960, 600}, {1000, 625}, {1111, 700}, {1280, 800}, {1920, 1200}}) {
             CAPTURE(pixelsPerPoint);
             CAPTURE(size.x);
             Page page{size.x, size.y, where};
-            const Drawn logo{page.pictureOf(*page.logo, pixelsPerPoint)};
+            const Drawn logo{page.artwork(pixelsPerPoint)};
 
             // All squares have the same number of pixels, and they are as large as the room for the logo allows.
             REQUIRE(logo.step >= 3);
@@ -276,7 +284,7 @@ TEST_CASE("both logos fit what is behind them in every skin and lie on no plate,
         for (const auto& [skin, colourOfBit] : cases) {
             CAPTURE(skin.panel.toString());
             look::changeSkin(skin, page.view);
-            const Drawn logo{page.pictureOf(*page.logo, 1.0f), skin.panel};
+            const Drawn logo{page.artwork(1.0f), skin.panel};
             CHECK(logo.bounds.getWidth() == Logo::columns * logo.step);
             CHECK(logo.bounds.getHeight() == Logo::rows * logo.step);
             CHECK(logo.coloursInTheMiddle() == drawnOn(skin.panel, colourOfBit));
@@ -284,8 +292,8 @@ TEST_CASE("both logos fit what is behind them in every skin and lie on no plate,
     }
 }
 
-TEST_CASE("the logo on the page is 168 x 32 in a window of 1280 x 800, 126 x 24 in the smallest one, and fills the "
-          "corner on a sharp screen")
+TEST_CASE("the logo on the page is 168 x 32 in a window of 1280 x 800, 126 x 24 in the smallest one, and leaves "
+          "room for the version on a sharp screen")
 {
     struct Case {
         juce::Point<int> size;
@@ -293,12 +301,12 @@ TEST_CASE("the logo on the page is 168 x 32 in a window of 1280 x 800, 126 x 24 
         juce::Point<int> wanted; // In pixels
     };
     for (const auto& [size, pixelsPerPoint, wanted] :
-         {Case{{1280, 800}, 1, {168, 32}}, Case{{960, 600}, 1, {126, 24}}, Case{{1280, 800}, 2, {378, 72}},
-          Case{{960, 600}, 2, {294, 56}}}) {
+         {Case{{1280, 800}, 1, {168, 32}}, Case{{960, 600}, 1, {126, 24}}, Case{{1280, 800}, 2, {336, 64}},
+          Case{{960, 600}, 2, {252, 48}}}) {
         CAPTURE(pixelsPerPoint);
         CAPTURE(size.x);
         Page page{size.x, size.y};
-        const Drawn logo{page.pictureOf(*page.logo, pixelsPerPoint)};
+        const Drawn logo{page.artwork(pixelsPerPoint)};
         CHECK(logo.bounds.getWidth() == wanted.x);
         CHECK(logo.bounds.getHeight() == wanted.y);
     }
@@ -490,4 +498,20 @@ TEST_CASE("a screen reader names the logo")
     const auto handler = logo.createAccessibilityHandler();
     CHECK(handler->getRole() == juce::AccessibilityRole::image);
     CHECK(handler->getTitle() == "RibBit");
+}
+
+TEST_CASE("the corner logo shows the configured build beside the artwork")
+{
+    for (const juce::Point size : {juce::Point{960, 600}, {1280, 800}}) {
+        Page page{size.x, size.y};
+        CHECK(page.logo->getDescription() == CONFIGURED_VERSION);
+        const auto picture = page.pictureOf(*page.logo, 1.0f);
+        const auto right = Drawn{page.artwork(1.0f)}.bounds.getRight();
+        const auto version = boundsWhere(picture, [&](int x, int y) {
+            return x >= right && !same(picture.getPixelAt(x, y), around);
+        });
+        CHECK_FALSE(version.isEmpty());
+        CHECK(version.getX() > right);
+        CHECK(picture.getBounds().reduced(1).contains(version));
+    }
 }
