@@ -4,6 +4,7 @@ import {loadFonts} from './fonts.js';
 import {present} from './canvas.js';
 import {listen} from './input.js';
 import {startAudio, prepareForPaint} from './audio.js';
+import {serviceSongs} from './song.js';
 
 const status = document.querySelector('[role=status]');
 function fail(error) {
@@ -37,6 +38,7 @@ async function start() {
     // separate task before entering the synchronous JUCE snapshot.
     let pendingPaint;
     const redraw = () => {
+        serviceSongs(api, redraw);
         prepareForPaint();
         if (pendingPaint !== undefined) return;
         pendingPaint = setTimeout(() => {

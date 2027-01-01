@@ -1,6 +1,9 @@
 #include "FilesArea.h"
 #include "ExportBox.h"
 #include "UnsavedDot.h"
+#if defined(__EMSCRIPTEN__)
+#include "browser/desktop/song.h"
+#endif
 
 namespace iconsequence {
 
@@ -136,7 +139,7 @@ bool FilesArea::isShortcut(const juce::KeyPress& key) const
 void FilesArea::openSongWindow()
 {
 #if defined(__EMSCRIPTEN__)
-    desk.showFileLimits();
+    offerSongFiles();
 #else
     auto window = std::make_unique<SongWindow>(context, desk);
     songWindow = window.get();
