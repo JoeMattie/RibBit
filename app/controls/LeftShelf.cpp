@@ -287,7 +287,7 @@ void LeftShelf::refreshStopNote(bool showsNotes)
         stopNote.change(Icon::stopNote, "Stop note", "Stop note",
                         "Ends the notes on the selected tracks, at the step of the cursor");
     else
-        stopNote.change(Icon::automationNote, "Add note", "Add automation note",
+        stopNote.change(Icon::automationNote, "New", "New automation event",
                         "Puts one at the cursor. When the song gets there, it changes the controls that you give it");
 }
 
@@ -319,7 +319,8 @@ void LeftShelf::addPlayingColumn(ToolButton& setNotes, ToolButton& pads, ToolBut
 
 void LeftShelf::placeBank(bool showsNotes)
 {
-    autoStep.setVisible(true);
+    autoStep.setVisible(showsNotes);
+    stopNote.setVisible(showsNotes);
     write.setVisible(true);
     const auto place = [](ToolButton& button, int row, int x, int width) {
         const auto edge = rowEdges.begin() + row;
@@ -334,10 +335,8 @@ void LeftShelf::placeBank(bool showsNotes)
         place(*button, nextRow++, 3 * width, width);
     if (!showsNotes) {
         const int half = 3 * width / 2;
-        place(autoStep, 1, 0, half);
+        place(patternBreak, 1, 0, half);
         place(write, 1, half, half);
-        place(stopNote, 2, 0, half);
-        place(patternBreak, 2, half, half);
         return;
     }
 
@@ -385,7 +384,7 @@ void LeftShelf::resized()
     }
     if (onPage)
         placeBank(showsNotes);
-    constexpr int rowsWithoutPitch = 3;
+    const int rowsWithoutPitch = onPage ? 2 : 3;
     noteChanges.setBounds(look::size::gap, rowEdges[rowsWithoutPitch] + aboveFirstRow - (onPage ? bankTop : 0),
                           (onPage ? 3 * getWidth() / 4 : getWidth()) - 2 * look::size::gap,
                           rowEdges.back() - rowEdges[rowsWithoutPitch] - 2 * aboveFirstRow);

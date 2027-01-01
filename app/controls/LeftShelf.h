@@ -25,8 +25,8 @@ private:
 };
 
 /// The buttons to the left of the piano and their keyboard shortcuts. The page places the transport buttons
-/// in the header, but they keep their keys. On the back of a pattern, the automation note's changes take
-/// the place of the last two rows.
+/// in the header, but they keep their keys. On the back of a pattern, the automation note's changes replace
+/// the pitch buttons.
 class LeftShelf final : public juce::Component, private Workspace::Listener, private juce::ChangeListener,
                         private Toggles::Listener {
 public:

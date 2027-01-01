@@ -230,6 +230,8 @@ void ControlsArea::refresh()
     paste.setEnabled(canEdit && workspace.canPaste());
     wrap.setOn(workspace.wrapsPaste());
     wrap.setEnabled(canEdit);
+    newAutomation.setEnabled(canEdit && !showsNotes &&
+                             std::holds_alternative<Empty>(workspace.shownContents(workspace.cursor())));
     for (auto* button : {&cut, &copy, &selectAll})
         button->setEnabled(canSelect);
     if (footer.empty()) {
@@ -278,7 +280,8 @@ void ControlsArea::paint(juce::Graphics& g)
 
 void ControlsArea::placeFooter(FooterButtons buttons, const std::vector<juce::Component*>& patterns)
 {
-    noteEdits = {&buttons.clear, &buttons.clone, &buttons.repeat, &cut, &copy, &paste, &wrap, &selectAll};
+    noteEdits = {&buttons.clear, &buttons.clone, &buttons.repeat, &cut, &copy, &paste, &wrap, &newAutomation, &selectAll};
+    connectEdit(newAutomation, [this] { workspace.putAutomationNote(workspace.cursor()); });
     patternEdits = patterns;
     sharedEdits = {&buttons.switchGrid, &buttons.select, &buttons.rotate, &glide};
     for (const auto* group : {&noteEdits, &patternEdits, &sharedEdits})
@@ -323,6 +326,8 @@ void ControlsArea::layoutFooter()
     std::vector<juce::Component*> slots;
     for (auto* part : footer) {
         if (std::ranges::find(inactive, part) != inactive.end() || (part == &arm && notes))
+            continue;
+        if ((part == &newAutomation && notes) || (part == &wrap && !notes))
             continue;
         if (part == &velocity || part == &offset) {
             if (patternTarget || !notes)
