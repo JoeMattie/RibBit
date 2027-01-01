@@ -153,6 +153,17 @@ struct VolumePage : Rig {
     EngineSource source{app.engine, app.listeningVolume}; // As the sound device has it.
 };
 
+float lineCentre(mixer::VolumeFader& fader)
+{
+    const auto image = fader.createComponentSnapshot(fader.getLocalBounds());
+    juce::Range<int> line;
+    for (int x = 0; x < image.getWidth(); ++x)
+        if (image.getPixelAt(x, image.getHeight() / 2) == look::fixed::faderLine)
+            line = line.isEmpty() ? juce::Range<int>{x, x + 1} : line.withEnd(x + 1);
+    REQUIRE_FALSE(line.isEmpty());
+    return 0.5f * static_cast<float>(line.getStart() + line.getEnd());
+}
+
 float loudestOf(const std::vector<float>& sound)
 {
     float most = 0;
@@ -526,6 +537,37 @@ TEST_CASE("Playback Volume follows the percentage of travel while Master keeps 2
         rig.app.listeningVolume.process(&left, &right, 1);
         CHECK(left == static_cast<float>(amount) / 100);
         CHECK(right == left);
+    }
+}
+
+TEST_CASE("Playback Volume shows the dragged percentage and paints its line there")
+{
+    for (const auto size : {juce::Point{960, 600}, juce::Point{1280, 800}}) {
+        VolumePage rig{false, 0};
+        rig.page.setSize(size.x, size.y);
+        rig.window.setSize(size.x, size.y);
+        rig.settle();
+        auto& fader = rig.fader();
+        auto& readout = find<juce::Label>(rig.page, "Playback volume value");
+        fader.setValue(100, juce::sendNotificationSync);
+        const float end = lineCentre(fader);
+        fader.setValue(0, juce::sendNotificationSync);
+        const float start = lineCentre(fader);
+        REQUIRE(end > start);
+        const juce::Point<float> press{start, fader.getLocalBounds().toFloat().getCentreY()};
+        rig.window.pressAt(fader, press, rig.time);
+        for (const int percent : {0, 25, 50, 75, 98, 99, 100, 75, 50, 25, 0}) {
+            CAPTURE(size.x);
+            CAPTURE(percent);
+            const float fraction = static_cast<float>(percent) / 100;
+            const float distance = fader.travel() * fraction;
+            rig.window.dragTo(fader, press.translated(distance, 0), rig.time += 10);
+            rig.checkThatItIs(percent);
+            const float centre = lineCentre(fader);
+            CHECK(readout.getText() == juce::String(percent) + "%");
+            CHECK(std::abs(centre - std::lerp(start, end, fraction)) <= 1.0f);
+        }
+        rig.window.releaseAt(fader, press, rig.time += 10);
     }
 }
 
