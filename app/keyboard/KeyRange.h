@@ -16,6 +16,8 @@ public:
 
     void show(const KeyLayout&, Pitch start);
 
+    void refresh();
+
     void paint(juce::Graphics&) override;
 
 private:

@@ -123,6 +123,7 @@ private:
     ToolButton octaveUp{Icon::stepForward, "Octave", "Octave up", "Shows higher keys"};
     ChoiceButton root;
     ChoiceButton scale;
+    ToolButton scaleOnly{"Scale", "Only", "Scale only", "Hide notes outside the chosen scale or chord"};
     ToolButton keytar{Icon::twoRowsOfKeys, "", "Keytar", "Switch between two rows of keys and the piano"};
     ToolButton computerKeys{Icon::computerKeys, "Computer Keys", "Computer keys"};
 

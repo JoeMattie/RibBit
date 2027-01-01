@@ -9,32 +9,15 @@ namespace iconsequence {
 
 namespace {
 
-constexpr int bottomKeys = 25; // Two octaves and one key.
-constexpr int topKeys = bottomKeys - 1;
-constexpr int keysBeforeStart = 1;
 constexpr int semitonesToNextRow = 5; // From a bottom key to the top key on its right edge.
 constexpr Pitch lastStart{96};        // C-5. The top row reaches C-7 from here.
 
 constexpr float topKeyWidth = 0.6f; // Of a bottom key.
 constexpr float topKeyHeight = 0.56f;
 
-/// The note of a key, counted from the left end of its row. Empty below C-0 and above C-7.
-std::optional<Pitch> noteAt(KeyRow row, int place, Pitch start)
+juce::Rectangle<float> boundsOf(KeyRow row, int place, juce::Rectangle<float> area, int bottomKeys)
 {
-    const int inBottomRow = start.value() - keysBeforeStart + place;
-    return Pitch::from(row == KeyRow::bottom ? inBottomRow : inBottomRow + semitonesToNextRow);
-}
-
-bool isInView(Key key, Pitch start)
-{
-    const bool isTop = key.row == KeyRow::top;
-    const int place = key.pitch.value() - (isTop ? semitonesToNextRow : 0) - (start.value() - keysBeforeStart);
-    return place >= 0 && place < (isTop ? topKeys : bottomKeys);
-}
-
-juce::Rectangle<float> boundsOf(KeyRow row, int place, juce::Rectangle<float> area)
-{
-    const float width = area.getWidth() / bottomKeys;
+    const float width = area.getWidth() / static_cast<float>(bottomKeys);
     const float left = area.getX() + static_cast<float>(place) * width;
     if (row == KeyRow::bottom)
         return {left, area.getY(), width, area.getHeight()};
@@ -111,12 +94,10 @@ void drawKeyInRow(juce::Graphics& g, Key key, juce::Rectangle<float> whole, cons
     g.drawText(piano::noteNameOf(key.pitch), name, juce::Justification::centred, false);
 }
 
-constexpr int smallKeys = Pitch::highest - Pitch::lowest + 1;
-
 /// The keys of the overview, in pixels from its upper left corner. They are only a few pixels wide. So they all have
 /// the same number of whole ones, or some would look thicker than others.
 struct SmallKeys {
-    SmallKeys(juce::Rectangle<float> keys, const grid::Pixels& pixels)
+    SmallKeys(juce::Rectangle<float> keys, const grid::Pixels& pixels, int smallKeys)
         : perUnit(pixels.perUnit),
           corner(keys.getPosition()),
           keyWidth(juce::roundToInt(keys.getWidth() * perUnit) / smallKeys),
@@ -151,6 +132,47 @@ struct SmallKeys {
 
 } // namespace
 
+TwoRowLayout::TwoRowLayout()
+{
+    setScale({}, false);
+}
+
+bool TwoRowLayout::setScale(RootAndScale wanted, bool only)
+{
+    if (!notes.empty() && scale == wanted && scaleOnly == only)
+        return false;
+    scale = wanted;
+    scaleOnly = only;
+    notes.clear();
+    for (int value = Pitch::lowest; value <= Pitch::highest; ++value)
+        if (!only || scale.contains(Pitch(value)))
+            notes.emplace_back(value);
+
+    perOctave = wideKeyOf(Pitch(Pitch::lowest + semitonesPerOctave));
+    // The first narrow key starts at E or the next scale note. It sits over the lead-in key.
+    rowOffset = 1 + wideKeyOf(Pitch(Pitch::lowest + semitonesToNextRow - 1));
+    return true;
+}
+
+int TwoRowLayout::wideKeyOf(Pitch pitch) const
+{
+    const auto next = std::lower_bound(notes.begin(), notes.end(), pitch);
+    return std::min(static_cast<int>(next - notes.begin()), keyCount() - 1);
+}
+
+Pitch TwoRowLayout::pitchOfWideKey(int index) const
+{
+    return notes[static_cast<std::size_t>(index)];
+}
+
+std::optional<Pitch> TwoRowLayout::noteAt(KeyRow row, int offset, Pitch start) const
+{
+    const int index = wideKeyOf(start) + offset + (row == KeyRow::top ? rowOffset : 0);
+    if (index < 0 || index >= keyCount())
+        return std::nullopt;
+    return pitchOfWideKey(index);
+}
+
 Pitch TwoRowLayout::nearestStart(int pitch) const
 {
     const int semitones = std::clamp(pitch, Pitch::lowest, lastStart.value()) - Pitch::lowest;
@@ -158,16 +180,25 @@ Pitch TwoRowLayout::nearestStart(int pitch) const
     return Pitch(Pitch::lowest + octave * semitonesPerOctave);
 }
 
+int TwoRowLayout::firstOffset(Pitch start) const
+{
+    return start.value() == Pitch::lowest && perOctave < semitonesPerOctave ? 0 : -1;
+}
+
+KeySpan TwoRowLayout::span(Pitch start, int count) const
+{
+    const int first = wideKeyOf(start) + firstOffset(start);
+    return {pitchOfWideKey(std::max(0, first)), pitchOfWideKey(std::min(first + count - 1, keyCount() - 1))};
+}
+
 KeySpan TwoRowLayout::keysInView(Pitch start) const
 {
-    const int first = start.value() - keysBeforeStart;
-    return {Pitch::clamped(first), Pitch::clamped(first + topKeys - 1 + semitonesToNextRow)};
+    return span(start, bottomKeys() - 1 + rowOffset);
 }
 
 KeySpan TwoRowLayout::wideKeysInView(Pitch start) const
 {
-    const int first = start.value() - keysBeforeStart;
-    return {Pitch::clamped(first), Pitch::clamped(first + bottomKeys - 1)};
+    return span(start, bottomKeys());
 }
 
 std::optional<Key> TwoRowLayout::keyOfMidi(int number, Pitch start)
@@ -186,22 +217,30 @@ std::optional<Key> TwoRowLayout::keyOfMidi(int number, Pitch start)
 
 Key TwoRowLayout::keyThatShows(Key held, Pitch start) const
 {
+    const auto isInView = [&](Key key) {
+        const bool top = key.row == KeyRow::top;
+        const int place = wideKeyOf(key.pitch) - wideKeyOf(start) - firstOffset(start) - (top ? rowOffset : 0);
+        return place >= 0 && place < bottomKeys() - (top ? 1 : 0);
+    };
     const Key sameNote(held.pitch, held.row == KeyRow::top ? KeyRow::bottom : KeyRow::top);
     // A key that sounds should be seen, if only in the other row.
-    return !isInView(held, start) && isInView(sameNote, start) ? sameNote : held;
+    return !isInView(held) && isInView(sameNote) ? sameNote : held;
 }
 
 std::optional<Key> TwoRowLayout::keyAt(juce::Point<float> point, Pitch start, juce::Rectangle<float> area) const
 {
     if (!area.contains(point))
         return std::nullopt;
-    const float width = area.getWidth() / bottomKeys;
-    const int place = std::min(static_cast<int>((point.x - area.getX()) / width), bottomKeys - 1);
-    for (const int topPlace : {place - 1, place})
-        if (topPlace >= 0 && topPlace < topKeys && boundsOf(KeyRow::top, topPlace, area).contains(point))
-            if (const auto pitch = noteAt(KeyRow::top, topPlace, start))
+    const float width = area.getWidth() / static_cast<float>(bottomKeys());
+    const int place = std::min(static_cast<int>((point.x - area.getX()) / width), bottomKeys() - 1);
+    for (const int topPlace : {place - 1, place}) {
+        if (topPlace < 0 || topPlace >= bottomKeys() - 1)
+            continue;
+        if (boundsOf(KeyRow::top, topPlace, area, bottomKeys()).contains(point))
+            if (const auto pitch = noteAt(KeyRow::top, topPlace + firstOffset(start), start))
                 return Key(*pitch, KeyRow::top);
-    if (const auto pitch = noteAt(KeyRow::bottom, place, start))
+    }
+    if (const auto pitch = noteAt(KeyRow::bottom, place + firstOffset(start), start))
         return Key(*pitch);
     return std::nullopt;
 }
@@ -210,9 +249,9 @@ void TwoRowLayout::paint(juce::Graphics& g, Pitch start, juce::Rectangle<float> 
                          const std::function<KeyState(Key)>& stateOf) const
 {
     for (const KeyRow row : {KeyRow::bottom, KeyRow::top})
-        for (int place = 0; place < (row == KeyRow::bottom ? bottomKeys : topKeys); ++place) {
-            const auto pitch = noteAt(row, place, start);
-            const auto bounds = boundsOf(row, place, area);
+        for (int place = 0; place < (row == KeyRow::bottom ? bottomKeys() : bottomKeys() - 1); ++place) {
+            const auto pitch = noteAt(row, place + firstOffset(start), start);
+            const auto bounds = boundsOf(row, place, area, bottomKeys());
             if (pitch && g.getClipBounds().toFloat().intersects(bounds))
                 drawKeyInRow(g, Key(*pitch, row), bounds, scale, stateOf(Key(*pitch, row)));
         }
@@ -220,10 +259,12 @@ void TwoRowLayout::paint(juce::Graphics& g, Pitch start, juce::Rectangle<float> 
 
 juce::Rectangle<float> TwoRowLayout::overviewIn(juce::Rectangle<float> area, const grid::Pixels& pixels) const
 {
+    const int smallKeys = keyCount();
     constexpr float roundingError = 0.01f;
     const auto onScreen = area * pixels.perUnit + pixels.origin;
     const float radius = dotDiameter(pixels.perUnit) / 2;
-    int keyWidth = std::max(1, static_cast<int>(std::floor((onScreen.getWidth() + roundingError) / smallKeys)));
+    const float available = onScreen.getWidth() + roundingError;
+    int keyWidth = std::max(1, static_cast<int>(std::floor(available / static_cast<float>(smallKeys))));
     float left = 0;
     for (;;) {
         const int line = edgeLineOf(keyWidth);
@@ -250,7 +291,8 @@ juce::Rectangle<float> TwoRowLayout::overviewIn(juce::Rectangle<float> area, con
 void TwoRowLayout::paintOverview(juce::Graphics& g, Pitch start, juce::Rectangle<float> keys,
                                  const grid::Pixels& pixels) const
 {
-    const SmallKeys small{keys, pixels};
+    const int smallKeys = keyCount();
+    const SmallKeys small{keys, pixels, smallKeys};
     const juce::Graphics::ScopedSaveState state{g};
     g.addTransform(small.toUnits());
     g.setColour(look::colour::behindKeys);
@@ -270,8 +312,8 @@ void TwoRowLayout::paintOverview(juce::Graphics& g, Pitch start, juce::Rectangle
         g.fillRect(inside);
     };
     const juce::Rectangle<int> row{0, 0, small.keyWidth * smallKeys, small.height};
-    const int frameFirst = inView.lowest.value() - Pitch::lowest;
-    const int frameLast = inView.highest.value() - Pitch::lowest + 1;
+    const int frameFirst = wideKeyOf(inView.lowest);
+    const int frameLast = wideKeyOf(inView.highest) + 1;
     const auto frame = row.withX(frameFirst * small.keyWidth).withWidth((frameLast - frameFirst) * small.keyWidth);
     for (int place = 0; place < smallKeys; ++place) {
         const Pitch pitch = pitchOfWideKey(place);
@@ -282,10 +324,10 @@ void TwoRowLayout::paintOverview(juce::Graphics& g, Pitch start, juce::Rectangle
             whole = whole.getIntersection(frame);
         draw(pitch, whole, key, isInFrame);
     }
-    for (int place = 0; place < smallKeys - semitonesToNextRow; ++place) {
+    for (int place = 0; place < smallKeys - rowOffset; ++place) {
         const Pitch below = pitchOfWideKey(place);
         const auto key = small.topKey(place);
-        draw(Key(pitchOfWideKey(place + semitonesToNextRow), KeyRow::top), key,
+        draw(Key(pitchOfWideKey(place + rowOffset), KeyRow::top), key,
              key.reduced(small.line, 0).withTrimmedBottom(small.line),
              below >= inView.lowest && below < inView.highest);
     }
@@ -293,7 +335,8 @@ void TwoRowLayout::paintOverview(juce::Graphics& g, Pitch start, juce::Rectangle
 
 void TwoRowLayout::paintOverFrame(juce::Graphics& g, juce::Rectangle<float> keys, const grid::Pixels& pixels) const
 {
-    const SmallKeys small{keys, pixels};
+    const int smallKeys = keyCount();
+    const SmallKeys small{keys, pixels, smallKeys};
     const juce::Graphics::ScopedSaveState state{g};
     g.addTransform(small.toUnits());
     // In a small window, they need this many pixels to look round and to have an edge.
@@ -301,10 +344,12 @@ void TwoRowLayout::paintOverFrame(juce::Graphics& g, juce::Rectangle<float> keys
     const float size = dotDiameter(small.perUnit);
     const auto middleOfRest =
         (static_cast<float>(small.topHeight + small.height) - look::size::focusRing * small.perUnit) / 2;
-    for (int place = 0; place < smallKeys; place += semitonesPerOctave) {
+    for (int place = 0; place < smallKeys; ++place) {
+        if (!piano::isC(pitchOfWideKey(place)))
+            continue;
         drawCircleOfC(g, small.bottomKey(place).toFloat().getCentre().withY(middleOfRest), size, edge);
-        if (place >= semitonesToNextRow) {
-            const auto top = small.topKey(place - semitonesToNextRow).toFloat();
+        if (place >= rowOffset) {
+            const auto top = small.topKey(place - rowOffset).toFloat();
             drawCircleOfC(g, {top.getCentreX(), top.getBottom() - static_cast<float>(small.line) - size / 2}, size,
                           edge);
         }

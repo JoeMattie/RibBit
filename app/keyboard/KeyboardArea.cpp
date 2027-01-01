@@ -150,7 +150,7 @@ KeyboardArea::KeyboardArea(AppContext& context, std::function<char32_t(char plac
       panels(context.panels),
       letterOnComputer(std::move(letterAt)),
       root("Root", "The note that the scale or chord starts from. Its name is bold", rootNames()),
-      scale("Scale or chord", "Its notes are the light keys. All keys go on playing", scaleNames())
+      scale("Scale or chord", "Its notes are the light keys", scaleNames())
 {
     setTitle("Keyboard");
     setFocusContainerType(FocusContainerType::focusContainer);
@@ -162,6 +162,10 @@ KeyboardArea::KeyboardArea(AppContext& context, std::function<char32_t(char plac
     octaveDown.keyNow = [this] { return keyAtPlace('[', letterOnComputer).label; };
     octaveUp.keyNow = [this] { return keyAtPlace(']', letterOnComputer).label; };
 
+    scaleOnly.onClick = [this] {
+        scaleOnly.setOn(!scaleOnly.getToggleState());
+        togglesChanged();
+    };
     root.onChoose = [this](int note) {
         toggles.setRootAndScale({.root = note, .scale = toggles.rootAndScale().scale});
     };
@@ -207,8 +211,8 @@ KeyboardArea::KeyboardArea(AppContext& context, std::function<char32_t(char plac
         isWaitingForRelease = false;
     };
 
-    for (auto* child : std::initializer_list<juce::Component*>{&octaveDown, &range, &root, &scale, &octaveUp,
-                                                               &keytar, &computerKeys, &showPads, &piano})
+    for (auto* child : std::initializer_list<juce::Component*>{&octaveDown, &range, &root, &scale, &scaleOnly,
+                                                               &octaveUp, &keytar, &computerKeys, &showPads, &piano})
         addAndMakeVisible(child);
 
     app.songChanges.addChangeListener(this);
@@ -386,14 +390,15 @@ void KeyboardArea::togglesChanged()
         letGoOfLetters(); // Or a letter that is still held would keep its shortcuts from others.
     piano.setTitle(hasTwoRows ? "Two rows of keys" : "Piano keys");
     const auto chosen = toggles.rootAndScale();
-    if (twoRowLayout.setScale(chosen)) {
+    if (twoRowLayout.setScale(chosen, scaleOnly.getToggleState())) {
         piano.repaint();
-        range.repaint();
+        range.refresh();
     }
     root.show(chosen.root);
     scale.show(static_cast<int>(chosen.scale));
     root.setVisible(hasTwoRows);
     scale.setVisible(hasTwoRows);
+    scaleOnly.setVisible(hasTwoRows);
     resized();
 
     const bool hasLetters = toggles.computerKeysPlayNotes();
@@ -622,6 +627,7 @@ void KeyboardArea::resized()
         constexpr int rootWidth = 66;
         // In the smallest window, the overview needs 4 pixels for each of its 85 keys and a few for the first dot.
         constexpr int scaleWidth = 124;
+        scaleOnly.setBounds(top.removeFromRight(buttonWidth + gap).withTrimmedRight(gap));
         scale.setBounds(top.removeFromRight(scaleWidth + gap).withTrimmedRight(gap));
         root.setBounds(top.removeFromRight(rootWidth + gap).withTrimmedRight(gap));
     }
