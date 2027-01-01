@@ -34,6 +34,16 @@ constexpr bool areScalesInOrder()
 }
 static_assert(areScalesInOrder());
 
+constexpr bool haveDistinctIntervals()
+{
+    for (std::size_t i = 0; i < scales.size(); ++i)
+        for (std::size_t j = 0; j < i; ++j)
+            if (scales[i].notes == scales[j].notes)
+                return false;
+    return true;
+}
+static_assert(haveDistinctIntervals());
+
 int semitonesAbove(int root, Pitch pitch)
 {
     return (pitch.value() - Pitch::lowest - root + semitonesPerOctave) % semitonesPerOctave;
