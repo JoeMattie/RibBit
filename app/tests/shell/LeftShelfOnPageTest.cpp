@@ -757,11 +757,15 @@ TEST_CASE("Write follows the automation cursor after deselection and playback st
         CHECK(w.shownAutomation().at(start) == old);
         CHECK(w.shownAutomation().at(next).changes.contains("effect.1.delay.ping_pong"));
         CHECK(w.shownSlots() == notes);
+        rig.clickButton("FX Shelf");
+        REQUIRE(shelf.isShowing());
         rig.clickButton("Write automation");
         CHECK_FALSE(top.getToggleState());
         CHECK_FALSE(shelf.getToggleState());
         rig.clickSlot({1, 7});
         const auto before = w.shownAutomation();
+        rig.clickButton("FX Shelf");
+        REQUIRE(find(rig.page, "FX 1 Delay Ping-pong").isShowing());
         rig.clickButton("FX 1 Delay Ping-pong");
         CHECK(w.shownAutomation() == before);
         w.togglePlay();
