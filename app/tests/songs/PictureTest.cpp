@@ -334,7 +334,15 @@ TEST_CASE("mouse clicks clone or repeat a pattern and copy a note at both window
             auto& strip = test::find<songs::SongStrip>(page, "Song");
             window.clickAt(strip, test::pointInStrip({0, 0}), 1000);
             window.button = clone ? Mods::middleButtonModifier : Mods::rightButtonModifier;
-            window.clickAt(strip, test::pointInStrip({1, 1}), 2000);
+            const auto target = test::pointInStrip({1, 1});
+            if (!clone) {
+                window.pressAt(strip, target, 1800);
+                REQUIRE(rig.app.editor.song().order[1].at(1));
+                window.releaseAt(strip, target, 1900);
+                CHECK_FALSE(rig.app.editor.song().order[1].at(1));
+                keepToLookAt(page, "cleared-pattern-" + juce::String(width), 1.0f);
+            }
+            window.clickAt(strip, target, 2000);
             const auto& order = rig.app.editor.song().order;
             REQUIRE(order[1].at(1));
             CHECK((order[1].at(1) != order[0].at(0)) == clone);
@@ -342,7 +350,17 @@ TEST_CASE("mouse clicks clone or repeat a pattern and copy a note at both window
             window.button = Mods::leftButtonModifier;
             window.clickAt(grid, grid.slotPlaces().slot({0, 0}).getCentre(), 3000);
             window.button = clone ? (Mods::leftButtonModifier | Mods::ctrlModifier) : Mods::rightButtonModifier;
-            window.clickAt(grid, grid.slotPlaces().slot({3, 6}).getCentre(), 4000);
+            const auto note = grid.slotPlaces().slot({3, 6}).getCentre();
+            if (!clone) {
+                auto& workspace = rig.app.workspace;
+                REQUIRE(workspace.change(setSlot(workspace.shownPlace(), {3, 6}, Note{.pitch = Pitch{72}})));
+                window.pressAt(grid, note, 3800);
+                REQUIRE(std::holds_alternative<Note>(workspace.shownSlot({3, 6})));
+                window.releaseAt(grid, note, 3900);
+                CHECK(std::holds_alternative<Empty>(workspace.shownSlot({3, 6})));
+                keepToLookAt(page, "cleared-note-" + juce::String(width), 1.0f);
+            }
+            window.clickAt(grid, note, 4000);
             CHECK(rig.app.workspace.shownSlot({3, 6}) == rig.app.workspace.shownSlot({0, 0}));
             keepToLookAt(page, (clone ? "clone-" : "right-click-") + juce::String(width), 1.0f);
         }

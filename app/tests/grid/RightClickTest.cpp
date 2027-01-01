@@ -849,7 +849,7 @@ TEST_CASE("while playing, a right click works in the column that was pressed, ev
         t.playUntilHeard(second);
         t.finger.release();
         t.settle();
-        CHECK(t.slotsAt(first).at({3, 8}) == Slot{low});
+        CHECK(t.slotsAt(first).at({3, 8}) == (click == 0 ? Slot{low} : empty));
         CHECK(t.slotsAt(second) == secondBefore);
         CHECK(t.context.workspace.shownPlace() == second);
         CHECK(t.context.workspace.isPlaying());
@@ -858,7 +858,7 @@ TEST_CASE("while playing, a right click works in the column that was pressed, ev
     }
 }
 
-TEST_CASE("a right click uses the selected cell to erase or replace a note on release")
+TEST_CASE("a right click clears the target on release before a second click copies the source")
 {
     constexpr SlotPosition target{5, 8};
     for (const bool erase : {false, true}) {
@@ -872,9 +872,17 @@ TEST_CASE("a right click uses the selected cell to erase or replace a note on re
         CHECK(t.slots() == before);
         t.finger.release();
         auto expected = before;
-        expected.at(target) = before.at(original);
+        expected.at(target) = empty;
         CHECK(t.slots() == expected);
-        t.checkSelected(erase ? original : target);
+        t.checkSelected(original);
+        if (!erase) {
+            t.rightClick(target);
+            CHECK(t.slots().at(target) == Slot{low});
+            t.checkSelected(target);
+            t.context.workspace.undo();
+        }
+        CHECK(t.slots() == expected);
+        t.checkSelected(original);
         t.context.workspace.undo();
         CHECK(t.slots() == before);
         t.checkSelected(original);

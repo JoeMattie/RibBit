@@ -1116,7 +1116,7 @@ TEST_CASE("a double right click takes nothing out of the column that a copy has 
         }
 }
 
-TEST_CASE("a double right click at the end of the song makes one repeat even when the song moves")
+TEST_CASE("a second right click clears the new repeat unless the song moved under the pointer")
 {
     constexpr int atOnce = 90;
     for (const bool plays : {false, true})
@@ -1142,6 +1142,10 @@ TEST_CASE("a double right click at the end of the song makes one repeat even whe
                 CHECK(hasMoved == isCutOff); // A new column has its room at the end already.
                 const auto copied = rig.order();
                 rig.click(right, pointer, atOnce);
+                if (!hasMoved) {
+                    CHECK(rig.app.editor.song().order == before->order);
+                    rig.undo();
+                }
                 CHECK(rig.order() == copied);
                 rig.undo();
                 CHECK(rig.app.editor.song() == *before);
@@ -2854,7 +2858,7 @@ TEST_CASE("a drag is never a right click")
     rig.mouse.dragTo(rig.middleOf(OrderSlot{0, 1}).translated(3.0f, 0.0f));
     rig.mouse.release();
     rig.deliverChanges();
-    CHECK(rig.order() == "00/05 04/05 08");
+    CHECK(rig.order() == "00 04/05 08");
 }
 
 TEST_CASE("a right drag inside one empty slot is not a right click")
@@ -3403,19 +3407,41 @@ TEST_CASE("the mouse changes nothing in the song while a finger holds the grid o
     CHECK(rig.order() == "00/01 04/05 08");
 }
 
-TEST_CASE("mouse right click repeats a pattern in either direction without removing a column")
+TEST_CASE("mouse right click removes one use before repeating the selected pattern into the gap")
 {
-    for (const bool back : {false, true}) {
-        MouseRig rig({{0}, {1, 2}, {3}});
-        const OrderSlot target{2, back ? 1 : 0};
-        const OrderSlot source{1, 1};
-        rig.tap(back ? target : source);
+    for (const bool empty : {false, true}) {
+        MouseRig rig({{0, 3}, {1, 2}, {4, 3}});
+        const OrderSlot target{2, 1};
+        const OrderSlot source{1, empty ? 2 : 1};
+        rig.tap(source);
         const auto before = rig.order();
-        rig.click(right, rig.middleOf(back ? source : target));
-        CHECK(rig.order() == (back ? "00 01/02 03/02" : "00 01/02 02"));
-        rig.app.workspace.undo();
+        rig.rightClick(target);
+        CHECK(rig.order() == "00/03 01/02 04");
+        CHECK(rig.app.workspace.selectedSlot() == source);
+        rig.rightClick(target, 100);
+        if (!empty) {
+            CHECK(rig.order() == "00/03 01/02 04/02");
+            rig.undo();
+        }
+        CHECK(rig.order() == "00/03 01/02 04");
+        rig.undo();
         CHECK(rig.order() == before);
     }
+}
+
+TEST_CASE("mouse right click keeps the source when a preceding column disappears")
+{
+    MouseRig rig({{-1, 3}, {1}, {2, 4}, {3}});
+    rig.tap(OrderSlot{2, 1});
+    rig.rightClick({0, 1});
+    CHECK(rig.order() == "01 02/04 03");
+    CHECK(rig.selected() == "2:2");
+    rig.rightClick({0, 1}, 100);
+    CHECK(rig.order() == "01/04 02/04 03");
+    rig.undo();
+    CHECK(rig.order() == "01 02/04 03");
+    rig.undo();
+    CHECK(rig.order() == "--/03 01 02/04 03");
 }
 
 TEST_CASE("a sideways second press paints linked repeats of the previously selected pattern")

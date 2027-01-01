@@ -81,11 +81,10 @@ public:
     bool eraseStroke(const EraseStroke&);
     bool eraseRow(const PatternBlock&);
 
-    // A mouse click copies the selection here, or this pattern in a selected empty slot.
+    // A right click clears a filled slot or repeats the selection. A middle click clones.
     RightClicked copyAt(OrderSlot, std::optional<OrderSlot> selected, CopyOfPattern);
 
-    // A pen click takes the pattern out of its slot, or puts a copy of the selected one into an empty slot, also
-    // after the last column. The copy is then selected.
+    // Remove one pattern. On an empty slot a pen click places an independent copy instead.
     RightClicked takeOutOrCopyInto(OrderSlot, std::optional<OrderSlot> selected);
 
     // Call this after every change to the song. A group from before Instrument Track Lock Mode was switched cannot be

@@ -111,6 +111,8 @@ TEST_CASE("a right drag that comes back, or that Escape ends, changes nothing an
     rig.tap(OrderSlot{0, 0});
     rig.mouse.held = Mods{right};
     rig.tap(from);
+    CHECK(rig.order() == "00/01 04 08/--/09");
+    rig.tap(from);
     CHECK(rig.order() == "00/01 04/00 08/--/09");
 }
 

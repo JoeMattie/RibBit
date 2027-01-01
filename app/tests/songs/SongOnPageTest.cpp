@@ -368,7 +368,7 @@ TEST_CASE("a click finds the pattern or the number under it, and its column is w
     });
 }
 
-TEST_CASE("a right click repeats the chosen pattern in a filled or empty slot")
+TEST_CASE("a right click deletes a filled pattern or repeats into an empty slot")
 {
     everywhere([](SongPage& rig, int place, int chosen, const auto& scrollBack) {
         for (const auto row : {1, 2}) {
@@ -376,10 +376,12 @@ TEST_CASE("a right click repeats the chosen pattern in a filled or empty slot")
             scrollBack();
             rig.click(left, rig.pointOn(OrderSlot{chosen, 0}));
             auto expected = longSong();
-            at(expected, {place, row}) = at(expected, {chosen, 0});
+            const bool filled = at(expected, {place, row}) != none;
+            at(expected, {place, row}) = filled ? none : at(expected, {chosen, 0});
             rig.click(right, rig.pointOn(OrderSlot{place, row}));
-            CHECK(rig.selected() == std::to_string(place + 1) + ':' + std::to_string(row + 1));
-            rig.checkChange(expected, place);
+            const int selected = filled ? chosen : place;
+            CHECK(rig.selected() == std::to_string(selected + 1) + ':' + std::to_string(filled ? 1 : row + 1));
+            rig.checkChange(expected, selected);
         }
     });
 }

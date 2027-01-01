@@ -671,19 +671,12 @@ std::optional<SlotPosition> GridArea::landingOfSlot(const GridPress& drag) const
 void GridArea::rightClick(const GridPress& done)
 {
     const auto slot = done.from;
-    if (done.button == PressButton::right && done.finger.isMouse() && workspace.side() == PatternSide::notes) {
-        const auto source = topLeft(done.selectionBefore);
-        const bool eraseNote = done.selectionBefore == SlotRect::single(source) &&
-                               std::holds_alternative<Empty>(workspace.shownSlot(source)) &&
-                               std::holds_alternative<Note>(workspace.shownSlot(slot));
-        if (!eraseNote)
-            return workspace.copyNotesAt(slot);
-    }
-
-    if (std::holds_alternative<Empty>(workspace.shownContents(slot)))
-        workspace.copySelectionTo(slot);
-    else
+    if (!std::holds_alternative<Empty>(workspace.shownContents(slot)))
         workspace.change(clearing(SlotRect::single(slot)));
+    else if (done.button == PressButton::right && done.finger.isMouse() && workspace.side() == PatternSide::notes)
+        workspace.copyNotesAt(slot);
+    else
+        workspace.copySelectionTo(slot);
 }
 
 Command GridArea::clearing(const SlotRect& slots) const

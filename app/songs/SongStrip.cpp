@@ -1038,8 +1038,11 @@ void SongStrip::finish(const Press& done, const juce::MouseEvent& release)
         tap(done.from);
     } else if (done.kind == PressKind::editClick && !done.from.row) {
         onEndBlock();
-    } else if (done.kind == PressKind::editClick && !done.hasLeft && !done.skipsRightClick) {
-        editClick(done, release);
+    } else if (done.kind == PressKind::editClick && !done.hasLeft) {
+        const bool pasteAfterRemoval = done.copiesSlot() && lastRightClick &&
+                                       lastRightClick->what != RightClicked::copied && !patternIn(slotOf(done.from));
+        if (!done.skipsRightClick || pasteAfterRemoval)
+            editClick(done, release);
     }
 }
 
@@ -1329,7 +1332,7 @@ juce::String SongStrip::tooltipAt(juce::Point<int> point) const
                               : "move " + dragged + ", with Ctrl or the middle button to clone " + them;
     auto text = slot + ", pattern " + patternName(shownNumber(*pattern)) + ". Tap to select it. Drag to " +
                 dragging + ". Press Shift during the drag to repeat " + them + ". Shift-drag to draw a box." +
-                " Right-click to repeat the selection here. If the selection is empty, this pattern repeats there. " +
+                " Right-click to remove this pattern from this slot. " +
                 rightDrag;
     std::ptrdiff_t uses = 0;
     for (const auto& other : state.order)
