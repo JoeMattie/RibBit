@@ -1054,7 +1054,7 @@ TEST_CASE("group effects five to eight play and export in order with their own a
         note.changes = {{"own_group.effect.8.filter.cutoff", 100.0}};
         const auto automated = renderedLeft(song, 48000);
         CHECK(automated != original);
-        song.patterns[row].automation.erase({0, 0});
+        song.patterns[row].automation.erase(SlotPosition{0, 0});
         auto& filter = std::get<TrackFilter>(song.trackGroups[row].effects[7]);
         filter.cutoff = Cutoff{100};
         CHECK(renderedLeft(song, 48000) == automated);
