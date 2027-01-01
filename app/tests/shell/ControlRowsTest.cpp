@@ -1955,3 +1955,66 @@ TEST_CASE("context commands leave their places empty until the selection support
         }
     }
 }
+
+TEST_CASE("Rotate with the wheel wraps like the pad at both corners of the selection")
+{
+    for (const auto size : sizes)
+        for (const auto side : {PatternSide::notes, PatternSide::automation}) {
+            CAPTURE(size.x);
+            CAPTURE((side == PatternSide::automation));
+            RowsPage rig;
+            rig.setPageSize(size);
+            rig.workspace.showSide(side);
+            if (side == PatternSide::automation)
+                rig.workspace.putAutomationNote(rig.start);
+            const SlotPosition last{2, 7};
+            const auto box = SlotRect::spanning(rig.start, last);
+            rig.workspace.select(box);
+            rig.clickButton("Rotate");
+            REQUIRE(find(rig.page, "Rotate").getToggleState());
+            const auto before = rig.app.editor.song();
+            rig.clickButton("Step back");
+            const auto wrapped = rig.app.editor.song();
+            REQUIRE(wrapped != before);
+            rig.workspace.undo();
+            REQUIRE(rig.app.editor.song() == before);
+
+            const auto turn = [&](SlotPosition slot, float delta) {
+                rig.window.turnWheelAt(rig.grid, rig.centreOf(slot), {.deltaY = delta}, rig.time += 1000);
+                deliverMessages();
+                CHECK(rig.workspace.selection() == box);
+            };
+            turn(rig.start, -60.0f / 256.0f);
+            CHECK(rig.app.editor.song() == wrapped);
+            turn(last, 60.0f / 256.0f);
+            CHECK(rig.app.editor.song() == before);
+            rig.workspace.undo();
+            CHECK(rig.app.editor.song() == wrapped);
+            rig.workspace.undo();
+            CHECK(rig.app.editor.song() == before);
+        }
+}
+
+TEST_CASE("The wheel scrolls outside Rotate and over a selection with Rotate off")
+{
+    for (const auto size : sizes)
+        for (const SlotPosition slot : {SlotPosition{1, 3}, {1, 8}, {0, 4}, {3, 7}, RowsPage::start}) {
+            CAPTURE(size.x);
+            CAPTURE(slot.track);
+            CAPTURE(slot.step);
+            RowsPage rig;
+            rig.setPageSize(size);
+            rig.clickButton("Mixer");
+            rig.workspace.select(SlotRect::spanning(rig.start, {2, 7}));
+            rig.clickButton("Rotate");
+            if (slot == rig.start)
+                rig.clickButton("Rotate");
+            REQUIRE(find(rig.page, "Rotate").getToggleState() == (slot != rig.start));
+            const auto before = rig.app.editor.song();
+            const auto top = rig.placeOf(rig.grid).getY();
+            rig.window.turnWheelAt(rig.grid, rig.centreOf(slot), {.deltaY = -60.0f / 256.0f}, rig.time += 1000);
+            deliverMessages();
+            CHECK(rig.placeOf(rig.grid).getY() < top);
+            CHECK(rig.app.editor.song() == before);
+        }
+}
