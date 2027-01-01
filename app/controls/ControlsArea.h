@@ -22,7 +22,7 @@ public:
 
     void setPatternTarget(bool);
     struct FooterButtons {
-        ToolButton &toStart, &clear, &clone, &repeat, &select, &rotate, &metronome, &halfSpeed, &reverse;
+        ToolButton &switchGrid, &toStart, &clear, &clone, &repeat, &select, &rotate, &metronome, &halfSpeed, &reverse;
     };
     void placeFooter(FooterButtons, const std::vector<juce::Component*>& patternEdits);
 
