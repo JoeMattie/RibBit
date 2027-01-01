@@ -11,13 +11,15 @@ class CheckConsumers(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             sources = {
+                "app/app.h": '#include "shell/AppContext.h"',
+                "app/shell/AppContext.h": "struct AppContext {};",
                 "app/page.cpp": "AppContext page;",
                 "app/tests/grid/TestGrid.h": "AppContext context;",
                 "app/tests/grid/Grid.cpp": '#include "TestGrid.h"',
                 "app/tests/grid/LineInSong.cpp": "AppContext context;",
                 "app/tests/files/Fixture.h": "AppContext app;",
                 "app/tests/files/Open.cpp": '#include "Fixture.h"',
-                "app/tests/logo/Logo.cpp": "Logo logo;",
+                "app/tests/logo/Logo.cpp": '#include "app.h"\nLogo logo;',
             }
             commands = []
             for name, text in sources.items():
