@@ -232,6 +232,7 @@ class PageView::Page final : public juce::Component,
                              private Workspace::Listener,
                              private juce::ChangeListener,
                              private Toggles::Listener,
+                             private juce::AsyncUpdater,
                              private juce::KeyListener {
 public:
     AppContext& appContext() { return context; }
@@ -330,6 +331,7 @@ public:
 
     ~Page() override
     {
+        cancelPendingUpdate();
         removeMouseListener(&wheel);
         context.toggles.removeListener(this);
         context.songChanges.removeChangeListener(this);
@@ -435,6 +437,7 @@ public:
 
     void showHotkeys(bool areShown) override
     {
+        cancelPendingUpdate();
         keyGuide.reset();
         if (!areShown || !isPageInReach())
             return;
@@ -777,6 +780,12 @@ private:
     void refreshHotkeys()
     {
         if (keyGuide != nullptr)
+            triggerAsyncUpdate();
+    }
+
+    void handleAsyncUpdate() override
+    {
+        if (keyGuide != nullptr)
             showHotkeys(true);
     }
 
@@ -812,6 +821,8 @@ private:
         else
             refreshHotkeys();
     }
+
+    void shownPlaceChanged() override { refreshHotkeys(); }
 
     void modeChanged() override
     {
