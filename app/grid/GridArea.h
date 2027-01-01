@@ -44,6 +44,7 @@ public:
     void parentHierarchyChanged() override;
     void lookAndFeelChanged() override;
 
+    std::function<bool()> isRotateOn;
     std::function<bool()> deleteIfEditingPatterns;
     bool keyPressed(const juce::KeyPress&) override;
     bool keyPressed(const juce::KeyPress&, juce::Component*) override;
@@ -91,6 +92,7 @@ private:
         paintNotes,
         eraseRow,
         rightStroke,
+        rotate,
         copySlot,
         swapSlot,
         selectionBox,
@@ -163,6 +165,7 @@ private:
     void dragTo(juce::Point<float>, const juce::ModifierKeys& held);
     void beginDrag();
     juce::Point<float> strokePoint(juce::Point<float>) const;
+    int rotationSteps(const GridPress&) const;
     Command strokeCommand(const GridPress&) const;
     bool beginRowEdit();
     Command editRow(const GridPress&) const;

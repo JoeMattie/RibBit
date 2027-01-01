@@ -218,6 +218,10 @@ void GridArea::mouseUp(const juce::MouseEvent& event)
         if (places.slotAt(event.position) == done.from) // And not outside the grid.
             rightClick(done);
         break;
+    case PressKind::rotate:
+        if (const int steps = rotationSteps(done))
+            workspace.rotate(steps);
+        break;
     case PressKind::rightStroke:
         workspace.change(strokeCommand(done));
         break;
@@ -389,8 +393,11 @@ void GridArea::dragTo(juce::Point<float> point, const juce::ModifierKeys& held)
     if (!press->firstDirection)
         press->firstDirection = firstDirectionOf(point - press->start);
     if (!press->isDrag() && !press->onlyShakes(point)) {
-        if (press->button == PressButton::right && workspace.side() == PatternSide::notes &&
-            press->finger.isMouse()) {
+        const bool rightMouse = press->button == PressButton::right && press->finger.isMouse();
+        if (rightMouse && press->firstDirection && press->firstDirection != FirstDirection::upOrDown &&
+            press->selectionBefore.contains(press->from) && isRotateOn && isRotateOn()) {
+            press->kind = PressKind::rotate;
+        } else if (rightMouse && workspace.side() == PatternSide::notes) {
             if (press->kind == PressKind::rightClickOnFilled &&
                 std::holds_alternative<Empty>(workspace.shownSlot(press->from)))
                 return cancelPress();
@@ -448,6 +455,12 @@ juce::Point<float> GridArea::strokePoint(juce::Point<float> point) const
         return std::clamp(start + fraction, start, std::nextafter(start + 1, start));
     };
     return {within(slot.step, offset.x / bounds.getWidth()), within(slot.track, offset.y / bounds.getHeight())};
+}
+
+int GridArea::rotationSteps(const GridPress& drag) const
+{
+    const float width = places.slot(drag.from).getWidth();
+    return juce::roundToInt((drag.now.x - drag.start.x) / width) % drag.selectionBefore.steps;
 }
 
 Command GridArea::strokeCommand(const GridPress& drag) const
@@ -892,6 +905,11 @@ void GridArea::showAfter(grid::GridPicture& picture, const Command& command)
 
 void GridArea::showWhatTheReleaseWillDo(grid::GridPicture& picture)
 {
+    if (press->kind == PressKind::rotate) {
+        if (const int steps = rotationSteps(*press))
+            showAfter(picture, commandsOn(workspace.side()).rotate(workspace.shownPlace(), press->selectionBefore, steps));
+        return;
+    }
     if (press->kind == PressKind::rightStroke) {
         const auto frame = strokeFrame(press->stroke, stepCount);
         if (!frame.isEmpty())
