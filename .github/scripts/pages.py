@@ -7,13 +7,16 @@ import subprocess
 import sys
 from pathlib import Path
 
+FIRST_BETA = '6c55bd660826c877b7fac167b97ee9ff7e856f9c'
 FILES = {'index.html', 'styles.css', 'ui.js', 'projects.js', 'engine.js',
          'engine.wasm', 'worklet.js', 'renderer.js'}
 
 
-def check_revision(revision):
+def check_revision(revision, tag, publish):
     if not re.fullmatch('[0-9a-f]{40}', revision):
         raise ValueError('Supply all 40 lowercase hex digits of the commit.')
+    if publish != 'false' and not tag and revision != FIRST_BETA:
+        raise ValueError('After the first browser beta, publication requires a verified test tag.')
 
 
 def github(path):
@@ -41,7 +44,7 @@ def check_release(tag, revision, get):
             or run['display_title'] != f'Test release {tag}'
             or run['status'] != 'completed' or run['conclusion'] != 'success'):
         raise ValueError('Expected a successful release run on main for this version.')
-    print(f'Confirmed {tag} from release run {evidence[1]}.')
+    return evidence[1]
 
 
 def check_site(root):
@@ -63,13 +66,14 @@ def check_site(root):
 
 if __name__ == '__main__':
     if sys.argv[1] == 'source':
-        revision, tag = sys.argv[2:]
-        check_revision(revision)
+        revision, tag, publish = sys.argv[2:]
+        check_revision(revision, tag, publish)
         if subprocess.check_output(['git', 'cat-file', '-t', revision]).strip() != b'commit':
             sys.exit('Expected a commit.')
         subprocess.run(['git', 'merge-base', '--is-ancestor', revision, 'HEAD'], check=True)
         if tag:
-            check_release(tag, revision, github)
+            run_id = check_release(tag, revision, github)
+            print(f'Confirmed {tag} from release run {run_id}.')
     elif sys.argv[1] == 'site':
         print('SHA-256 of the sorted site manifest:', check_site(Path(sys.argv[2])))
     else:

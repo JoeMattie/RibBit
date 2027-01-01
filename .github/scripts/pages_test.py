@@ -10,10 +10,14 @@ class PagesTest(unittest.TestCase):
     tag = '0.1.0-test.76'
 
     def test_full_commit_only(self):
-        check_revision(self.revision)
+        check_revision(self.revision, '', 'false')
+        check_revision('6c55bd660826c877b7fac167b97ee9ff7e856f9c', '', 'true')
+        check_revision(self.revision, self.tag, 'true')
+        with self.assertRaises(ValueError):
+            check_revision(self.revision, '', 'true')
         for value in ['main', 'HEAD~1', self.tag, 'a' * 39, 'a' * 40 + '\n']:
             with self.subTest(value=value), self.assertRaises(ValueError):
-                check_revision(value)
+                check_revision(value, self.tag, 'false')
 
     def test_published_release(self):
         data = {
