@@ -36,6 +36,41 @@ struct GridWithNote : test::TestGrid {
 };
 } // namespace
 
+TEST_CASE("a mouse double-click previews a note once and clears it on the second release")
+{
+    for (const auto selected : {clicked, target}) {
+        CAPTURE(selected == clicked);
+        GridWithNote t;
+        t.context.workspace.select(SlotRect::single(selected));
+        test::HiddenWindow window{t.grid};
+        const auto point = t.centreOf(clicked);
+        const auto before = t.slots();
+        constexpr juce::int64 start = 1'000'000;
+
+        window.pressAt(t.grid, point, start);
+        REQUIRE(t.listen(2000) > 0.001f);
+        window.releaseAt(t.grid, point, start + 50);
+        REQUIRE_FALSE(t.isSounding());
+        window.pressAt(t.grid, point, start + 150);
+        CHECK(t.listen(2000) < 0.001f);
+        CHECK(t.slots() == before);
+        window.releaseAt(t.grid, point, start + 200);
+        CHECK(t.slots().at(clicked) == Slot{Empty{}});
+        t.context.workspace.undo();
+        CHECK(t.slots() == before);
+    }
+}
+
+TEST_CASE("a third click after deleting a note leaves the slot empty")
+{
+    GridWithNote t;
+    t.pressTwice(clicked);
+    t.finger.release();
+    t.finger.press(t.centreOf(clicked), 200);
+    t.finger.release();
+    CHECK(t.slots().at(clicked) == Slot{Empty{}});
+}
+
 TEST_CASE("only a plain press on the same note, right after a click on it, is a second press")
 {
     struct Case {
@@ -52,13 +87,6 @@ TEST_CASE("only a plain press on the same note, right after a click on it, is a 
     };
     const std::vector<Case> cases{
         {"right away", [](auto& t) { t.pressTwice(clicked); }, true},
-        {"for the third time",
-         [](auto& t) {
-             t.pressTwice(clicked);
-             t.finger.release();
-             t.finger.press(t.centreOf(clicked), 200);
-         },
-         true},
         {"without a click", [](auto& t) { t.finger.press(t.centreOf(clicked)); }, false},
         {"after a click on another slot",
          [](auto& t) {

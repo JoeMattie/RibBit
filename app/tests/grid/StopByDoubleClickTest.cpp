@@ -112,9 +112,9 @@ TEST_CASE("a second press on an empty slot that drags draws a box, and one that 
     CHECK(t.slots() == withStop(before));
 }
 
-TEST_CASE("a double-click on a filled slot leaves it as it is, and so does a third click on a new stop")
+TEST_CASE("a double-click leaves stops and breaks alone, as does a third click on a new stop")
 {
-    for (const auto& filling : {Slot{Note{}}, stop, Slot{PatternBreak{}}}) {
+    for (const auto& filling : {stop, Slot{PatternBreak{}}}) {
         CAPTURE(filling.index());
         test::TestGrid t;
         t.put(clicked, filling);
