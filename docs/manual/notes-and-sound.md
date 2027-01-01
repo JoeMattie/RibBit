@@ -19,7 +19,7 @@ A note stores five values. An arp note also stores a chord of its own.
 
 An arp note is still one note in one slot. It plays the note itself first and then its other pitches over and over for as long as it sounds, using the **Speed** of its instrument. With **Arp** on, keys held together write one arp note, and the lowest key is the note itself; see [Use the arpeggiator and arp notes](sounds.md#use-the-arpeggiator-and-arp-notes).
 
-A slot holds only one item. A note, a stop, or a pattern break replaces what was in the slot. Empty slots, stops, and breaks are not notes, so **Set notes** and transpose leave them alone.
+A slot holds only one item. A note, a stop, or a pattern break replaces what was in the slot. Empty slots, stops, and breaks are not notes, so **Set Instrument** and transpose leave them alone.
 
 ## How a note is shown
 

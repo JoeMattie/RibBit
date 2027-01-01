@@ -58,13 +58,13 @@ Select a note and drag **Velocity** up or down between the grids. Release to kee
 
 ## Change a note's instrument
 
-**Set notes** is in the instrument row, between the right arrow and **Copy**. Each instrument slot has a number and a sound.
+**Set Instrument** sits on the context bar between **Options** and **Automation**. In both pickers, **Copy** follows the right arrow.
 
 1. Select the notes that should change.
 2. Choose the instrument with the arrows beside the instrument number, the instrument list, or the sound list in the Synth panel.
-3. Click **Set notes**.
+3. Click **Set Instrument**.
 
-All selected notes take the current instrument in one undo step. Pitch, velocity, and glide stay the same. Empty slots, stops, and pattern breaks do not change. Notes whose instrument the song does not have get the current instrument too. If no instrument has the current number, nothing changes and RibBit says "Choose a sound first." The button is grey when no note is selected. If every selected note already has that instrument, there is no undo step. It makes no sound. While the song plays, each changed note uses the new instrument from its next start. A glide note that takes over a held note keeps the held sound's instrument. With **Instrument Track Lock Mode** on, the instrument row shows the instrument of the cursor's track, and **Set notes** and **Copy** are off; see [Options](controls.md#options).
+All selected notes take the current instrument in one undo step. Pitch, velocity, and glide stay the same. Empty slots, stops, and pattern breaks do not change. Notes whose instrument the song does not have get the current instrument too. If no instrument has the current number, nothing changes and RibBit says "Choose a sound first." The button is grey when no note is selected. If every selected note already has that instrument, there is no undo step. It makes no sound. While the song plays, each changed note uses the new instrument from its next start. A glide note that takes over a held note keeps the held sound's instrument. With **Instrument Track Lock Mode** on, the instrument row shows the instrument of the cursor's track, and **Set Instrument** and **Copy** are off; see [Options](controls.md#options).
 
 ## Cut, copy, paste, and clear
 
@@ -88,7 +88,7 @@ Use a spare column. Paste can replace existing notes.
 5. Turn **Wrap** on and press **Paste**. The last eight steps now fill steps 1 to 8.
 6. Press **Undo** to restore the column.
 
-**Clear** empties every selected slot, and the Delete key clears the selection too. **Backspace** erases to the left instead: it empties the step before the selection and selects that step. When Backspace, Delete, or **Clear** has erased something, the frame of the selection flashes red for a moment. See [Erase](copy-notes.md#erase).
+**Clear** empties every selected slot, and forward Delete does the same with the Note Grid active. **Backspace** erases to the left instead: it empties the step before the selection and selects that step. When Backspace, Delete, or **Clear** has erased something, the frame of the selection flashes red for a moment. See [Erase](copy-notes.md#erase).
 
 ## Transpose and rotate
 

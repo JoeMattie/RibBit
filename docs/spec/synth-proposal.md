@@ -99,9 +99,9 @@ Everything else is our own design. The project owner has approved it. The rules 
 
 ## The controls
 
-The panel lies [over the lower part of the page](feature-spec.md#the-page), under the 16 tracks. Its controls get 1248 by 169 units. At its far left, **ALL FOUR** holds **Volume** (`sound_volume`) and **Glide** (`glide_time`) for the whole sound. Then **ARPEGGIATOR** holds **Pitch 1** to **Pitch 4** and **Speed** for the whole sound. The note itself always comes first and has no box. Then **OSCILLATOR** has four numbered buttons, each with a picture of its wave or **Off**, a switch such as **2 is on** or **2 is off**, **Solo**, and **Copy from...**. Then **OUTPUT** holds the open oscillator's **Volume** and **Pan**. To its right belong **Wave**, the display, **Envelope**, **Sound**, **Filter**, **Sweep** and **LFO**. The row above it holds the sound's number and name, **Set notes**, **Save**, **Save as**, **Drum**, **Arp**, and **Hold to hear**. Choose **Piano** beside **Instrument Edit** to return to the keyboard. **Solo** lets only the open oscillator be heard, for listening only. It lasts as long as this sound is open and its controls are in view. Choosing another sound ends it too.
+The panel lies [over the lower part of the page](feature-spec.md#the-page), under the 16 tracks. Its controls get 1248 by 169 units. At its far left, **ALL FOUR** holds **Volume** (`sound_volume`) and **Glide** (`glide_time`) for the whole sound. Then **ARPEGGIATOR** holds **Pitch 1** to **Pitch 4** and **Speed** for the whole sound. The note itself always comes first and has no box. Then **OSCILLATOR** has four numbered buttons, each with a picture of its wave or **Off**, a switch such as **2 is on** or **2 is off**, **Solo**, and **Copy from...**. Then **OUTPUT** holds the open oscillator's **Volume** and **Pan**. To its right belong **Wave**, the display, **Envelope**, **Sound**, **Filter**, **Sweep** and **LFO**. The row above it holds the sound's number and name, **Copy**, **Set**, **Save**, **Save as**, **Drum**, **Arp**, and **Hold to hear**. The editor’s **Set** confirms the choice. [Set Instrument](../manual/write-notes.md#change-a-notes-instrument) on the context bar changes selected notes. **Solo** lets only the open oscillator be heard, for listening only. It lasts as long as this sound is open and its controls are in view. Choosing another sound ends it too.
 
-The waves are a list of two columns that scrolls up and down: six are in view at once, and the rest, then any own drawn waves and **Draw new**, are below. To the right of it is the display. Its upper half shows one cycle of the chosen wave with its Width. Its lower half shows a whole note: the envelope, filled with the wave. A thin upright line marks where the key is let go, which is where Length ends. Without a Length the note is held just long enough to see every part. The number above it is the time until the key is let go, plus Release. Both halves follow every change, also during a drag, and the half that changes lights up for a moment. While somebody draws, the display takes the place of **WAVE** and **DISPLAY** together, under the heading **DRAW A WAVE**. Every control and every button has at least the 44 by 44 that a finger needs, less the gap of 4 between two of them. The row above it holds the sound's number and name, **Set notes** and the other buttons for whole sounds.
+The waves are a list of two columns that scrolls up and down: six are in view at once, and the rest, then any own drawn waves and **Draw new**, are below. To the right of it is the display. Its upper half shows one cycle of the chosen wave with its Width. Its lower half shows a whole note: the envelope, filled with the wave. A thin upright line marks where the key is let go, which is where Length ends. Without a Length the note is held just long enough to see every part. The number above it is the time until the key is let go, plus Release. Both halves follow every change, also during a drag, and the half that changes lights up for a moment. While somebody draws, the display takes the place of **WAVE** and **DISPLAY** together, under the heading **DRAW A WAVE**. Every control and every button has at least the 44 by 44 that a finger needs, less the gap of 4 between two of them. The row above it holds the sound's number and name, **Copy**, **Set**, and the other buttons for whole sounds.
 
 **How controls respond.** `k` is the control's position, from 0 to 1.
 
@@ -273,7 +273,7 @@ Width started on Pulse and now applies to every wave. Every wave has it, "includ
 
 ## The presets
 
-Our own values. The two that changed since are marked. Anything not listed is at its default. Play them at C-2.
+The table lists **Defaults**. Desktop test 81 also has [six factory folders](../manual/sounds.md#choose-a-sound) with 20 sounds each. Anything not listed is at its default. Play them at C-2.
 
 | Name | Purpose | Settings | Keep / change / skip |
 |---|---|---|---|
@@ -306,7 +306,7 @@ Our own values. The two that changed since are marked. Anything not listed is at
 | Topic | What ours does | Keep / change / skip |
 |---|---|---|
 | **Where it lives** | One on-off value saved with the sound, in presets and in songs. It changes nothing you hear. | |
-| **Presets** | On for Kick, Snare, Hat, Clap and Cymbal. Off for all others and for New Sound. | |
+| **Presets** | In **Defaults**, on for Kick, Snare, Hat, Clap, and Cymbal. Off for the other entries in that folder. | |
 | **Save** and **Save as** | Keeps the mark. | |
 | **Transpose** | With "Transpose also affects drums" off, notes whose instrument is marked are left alone. They also don't count when checking whether a note would leave C-0 to C-7. | |
 | **Changing the mark** | Affects the next transpose. Notes already in the grid do not move. | |

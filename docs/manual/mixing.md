@@ -6,11 +6,11 @@ tags: [mixer, effects]
 
 # Mix tracks
 
-These steps cover desktop test 80. See [Browser window](browser-window.md) for the web controls.
+These steps cover desktop test 81. **Automation**, **RACK**, and **Mixer** switch independently inside a green outline. Two stacked green and red units mark **RACK**. The lower row has the same outline. The **FX Shelf** frog gains a red border and a red tongue when selected. See [Browser window](browser-window.md) for the web controls.
 
 Use **Mixer** for faders, mute, and solo. Open **RACK** for shared sends, group effects, and Master effects. See [Tracks, sounds, and mixing](tracks-and-sounds.md) for the order in which the controls affect the sound.
 
-![Test 79 Mixer with track 13 selected and the Note Grid above the faders.](../images/mixer.png)
+![Test 81 Mixer with track 13 selected and the Note Grid above the faders.](../images/mixer.png)
 
 See [the six pedals added in test 73](test-73-pedals.md) for controls, pictures, and presets.
 
@@ -125,7 +125,7 @@ A pedal is wider than a box. When the effects of a rack need more room than ther
 
 ### Set the row Mix on four-track strips and Master
 
-Look beside the preset for **Mix** and output **Volume** where the effect supports them. **Mix** blends the processed and original sound. **Volume** adjusts the effect output. The track fader sets the level of the track.
+Beside a preset on the FX Shelf, drag **Mix** or output **Volume** left or down to decrease it. Drag right or up to increase it. Click **Mix** to type a percentage. **Mix** blends the processed and original sound. **Volume** adjusts the effect output. The track fader sets the level of the track.
 
 ![Grand Touring on tracks 1 to 4. Mix reads 100% and output Volume reads 0.0 dB beside the preset.](../images/mix-volume.png)
 
@@ -148,9 +148,11 @@ The **SENDS** rack has no row **Mix** box. There, the box beside the effect name
 
 ### Choose a preset
 
+Each of the 20 pedals has 15 factory presets in **Defaults**. The original 141 presets keep their order and settings. The 159 additions bring the total to 300. When you reopen a song, a new preset name can match the saved settings. The sound stays the same.
+
 Above the pedals is a row that shows the place over both names of the effect you touched last, such as **FX 2** over **Hot Toad** (Filter) or **Tracks 1-4 FX 1** over **Voodoo FX 3000** (EQ). Its arrows go to the effect before or after it in the same rack, and a press on the name brings that pedal into view. The tooltips of places also give the place and both names. Between the effect name and the preset row stands the routing box. The same row shows the preset of that effect. Its arrows try one preset after another, and a press on the preset name opens the list of all presets for this effect; the list heading and side name both kinds, such as **Deep Ocean** (Reverb).
 
-In the list, press a preset to choose it. The list stays open, so you can try another one. **Back to the pedals** or Escape closes it. Each effect has presets, such as **Small room** and **Cathedral** for **Deep Ocean** (Reverb), or **Telephone** and **Under water** for **Hot Toad** (Filter). **Grand Touring** (Amp) has eight built-in presets, one for each model: **Crunch**, **Acoustic**, **American clean**, **Tweed**, **Chime**, **Metal**, **Deep bass** and **Tiny radio**. **The Wizard** (Distortion) has seven: **Crunch**, **Scooped wall**, **Mid bite**, **Clean phaser**, **Talking dirt**, **Pinball lead** and **Wild wizard**. The seven presets of **Hot Toad** (Filter) each have their own **Gain**. A preset changes only the settings of the effect: it does not change whether the effect is on, where its sound goes, and it does not change how much of each track goes there, or the separate row **Mix** on a four-track strip or **Master**. For **Shark Bite** (Compressor), a preset keeps **Mix**, and it never changes **Sidechain**. A preset of **Hot Toad** (Filter), **The Black** (Gate) or **Dolphin Jumper** (Pumper) leaves **Sidechain** as it is too. A preset of **Dolphin Jumper** (Pumper) includes **Bass only** and any curve of your own. One **Undo** takes it back. After you change a setting by hand, the name says "(changed)". A song does not store which preset an effect had; when you open it, the row shows the preset with exactly the same settings, or **No preset**. You cannot choose or save a preset while an automation note is armed.
+In the list, press a preset to choose it. The list stays open, so you can try another one. **Back to the pedals** or Escape closes it. Each effect has presets, such as **Small room** and **Cathedral** for **Deep Ocean** (Reverb), or **Telephone** and **Under water** for **Hot Toad** (Filter). The presets of **Hot Toad** (Filter) each have their own **Gain**. A preset changes only the settings of the effect: it does not change whether the effect is on, where its sound goes, and it does not change how much of each track goes there, or the separate row **Mix** on a four-track strip or **Master**. For **Shark Bite** (Compressor), a preset keeps **Mix**, and it never changes **Sidechain**. A preset of **Hot Toad** (Filter), **The Black** (Gate) or **Dolphin Jumper** (Pumper) leaves **Sidechain** as it is too. A preset of **Dolphin Jumper** (Pumper) includes **Bass only** and any curve of your own. One **Undo** takes it back. After you change a setting by hand, the name says "(changed)". A song does not store which preset an effect had; when you open it, the row shows the preset with exactly the same settings, or **No preset**. You cannot choose or save a preset while an automation note is armed.
 
 **Save** and **Save as** stand beside the preset name. **Save** writes at once only into a preset of yours that you have chosen or saved for this effect since you opened the song. Otherwise it asks for a name first. **Save as** always asks for a name and puts the preset into the folder that is open in the list, or into **My presets**.
 
@@ -284,7 +286,7 @@ The pedal has a flick lever for **On**, a model picker on its screen, and six sl
 
 Both selectors work with presets, **Undo**, **Redo**, and copies between X and Y. Automation notes change them on the step.
 
-Its eight built-in presets, one for each model, are **Crunch**, **Acoustic**, **American clean**, **Tweed**, **Chime**, **Metal**, **Deep bass** and **Tiny radio**. The pedal has a gauge for the loudness. While the song plays, its needle moves with it. Its **Model** picker, six sliders and **On** go into automation notes. **Sweet spot** and the other sliders slide with **Glide**; **Model** changes on the step.
+Its first eight presets, one for each model, are **Crunch**, **Acoustic**, **American clean**, **Tweed**, **Chime**, **Metal**, **Deep bass** and **Tiny radio**. The pedal has a gauge for the loudness. While the song plays, its needle moves with it. Its **Model** picker, six sliders and **On** go into automation notes. **Sweet spot** and the other sliders slide with **Glide**; **Model** changes on the step.
 
 **Grand Touring** (Amp) makes a hi-hat or a cymbal quieter, by up to 18 dB with **Gain** at 0. Turn up **Volume** to bring it back.
 
@@ -309,7 +311,7 @@ To use it, press the plus of an empty effect place in **RACK**, choose **16-Bit 
 - **Tone** goes from 0 to 100%, from dark to bright. Halfway, the tones in the middle are quieter.
 - **Volume** sets how loud the track comes out, from -12 to +24 dB in steps of 0.5 dB. More **Drive** alone hardly makes it louder.
 
-Its eight presets are **Thick**, **A little**, **Endless**, **Heavy**, **Bright**, **Rough**, **Torn** and **All the way**. The six sliders and **On** go into automation notes.
+Its first eight presets are **Thick**, **A little**, **Endless**, **Heavy**, **Bright**, **Rough**, **Torn** and **All the way**. The six sliders and **On** go into automation notes.
 
 Songs made with the earlier Fuzz sound different now. A quiet track comes out louder than before, and one with its fader all the way up a little quieter.
 
@@ -332,7 +334,7 @@ The pedal has **On** and six sliders. They start at Bits 4, Rate 8 kHz, Jitter 0
 
 Open **Defaults** to try **12-bit sampler**, **8-bit console**, **Clean sub crush**, **4-bit grit**, **Lo-fi radio**, **Jitter dust**, and **Broken chip**. Choose **Usual** to restore the starting settings.
 
-![8-Bit Hero (Crusher) with Usual and seven presets under Defaults.](../images/crusher-large.png)
+![Earlier Crusher view with Usual and seven other presets under Defaults.](../images/crusher-large.png)
 
 The six sliders and **On** go into automation notes. **Bits**, **Rate**, **Jitter**, **Tone** and **Volume** slide with **Glide**, and **Clean bass** changes on the step.
 
@@ -357,7 +359,7 @@ The eight sliders start at Gain 60%, Bass 50%, Treble 50%, Scoop 0%, Sweet spot 
 
 In **Shoot**, bumper lights flash on impact. Reduced motion hides the balls and lights. [Dense input can suppress collisions](https://github.com/JoeMattie/RibBit/issues/1548). [Balls can launch early on a shared Send](https://github.com/JoeMattie/RibBit/issues/1549).
 
-**The Wizard** ships with seven built-in presets: **Crunch**, **Scooped wall**, **Mid bite**, **Clean phaser**, **Talking dirt**, **Pinball lead** and **Wild wizard**. The eight sliders, **Roll**/**Shoot**, **Sync** and **On** go into automation notes, and so does row **Mix** on a four-track strip or **Master**. **Gain**, **Bass**, **Treble**, **Scoop**, **Sweet spot**, **Magic**, **Speed** in hertz, **Volume** and row **Mix** slide with **Glide**. **Roll**/**Shoot**, **Sync** and **Speed** in steps change on the step.
+The first seven presets for **The Wizard** are **Crunch**, **Scooped wall**, **Mid bite**, **Clean phaser**, **Talking dirt**, **Pinball lead** and **Wild wizard**. The eight sliders, **Roll**/**Shoot**, **Sync** and **On** go into automation notes, and so does row **Mix** on a four-track strip or **Master**. **Gain**, **Bass**, **Treble**, **Scoop**, **Sweet spot**, **Magic**, **Speed** in hertz, **Volume** and row **Mix** slide with **Glide**. **Roll**/**Shoot**, **Sync** and **Speed** in steps change on the step.
 
 ![The **Wizard** (Distortion) pedal from 0.1.0-test.71, cropped to just the pedal, while the song plays. It is a wider pinball machine, 672 units across, with a pinball table screen and three red, blue and yellow bumpers, and a star at the bottom. Its eight sliders show Gain 75%, Bass 45%, Treble 60%, Scoop -20%, Sweet spot 920 Hz, Magic 75%, Speed 4 steps and Volume 0.0 dB. The keys show **Roll** dark, **Shoot** lit yellow and **Sync** lit cyan, with **On** lit green, **FX 1 Distortion** at the left and a cross at the right to take it out.](../images/pedal-distortion.png)
 

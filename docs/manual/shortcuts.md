@@ -12,9 +12,12 @@ This reference lists keys, mouse drags, and wheel actions. For the steps that us
 
 | Input | Action |
 | --- | --- |
-| **Switch grid focus** | The arrow points up in green for the Pattern Grid and down in red for the Note Grid. Click to switch grids. |
+| **Switch grid focus** | The upper miniature and up arrow turn green for the Pattern Grid. The lower miniature and down arrow turn red for the Note Grid. The inactive miniature stays white. Click to switch grids without losing either selection. |
 | Wheel starting outside the single selected cell | Scroll even when the pointer crosses the selection. Leaving the cell ends a wheel edit. |
 | **Previous sound** or **Next sound** | In **Instrument Edit**, hold to preview immediately. Release on the arrow to select or off it to cancel. |
+| Tab or Shift+Tab in **Instruments** | Scroll the focused folder into view. Return opens it. |
+| Escape in **Instrument Edit** | Close a nested panel first, then return to the previous playing mode. |
+| Escape in **Options** | Close the drawer. |
 | Right-click a pad with Track Lock off | Assign a song instrument. |
 | Hold a sound or an **In use** entry | Preview until release or the fixed length ends. Release outside to cancel. |
 | Tab through the view buttons | **Automation**, **RACK**, **Mixer**. Activate **Mixer** again to close the faders. |
@@ -40,7 +43,7 @@ This reference lists keys, mouse drags, and wheel actions. For the steps that us
 | Up arrow, Down arrow | Move the cursor one track up or down. It stops at track 1 and track 16. |
 | Shift and an arrow key | Move the selected notes one step or one track. Hold the arrow to go on. Only the place where Shift goes up is replaced; see [Move notes with Shift and the arrow keys](copy-notes.md#move-notes-with-shift-and-the-arrow-keys). |
 | Backspace | Erase to the left: empty the step before the selection on its tracks, and select that step. Hold it down to go on to step 1. |
-| Delete | Clear the selected slots. |
+| Forward Delete | Clear the selected Note Grid slots when this grid is active. |
 | Ctrl+X, Ctrl+C, Ctrl+V | Cut, copy, and paste the selection. |
 | Ctrl+A | Select all 16 tracks of the pattern. |
 | Ctrl+Z | Undo. |
@@ -52,16 +55,21 @@ While **Select** waits, the arrow keys and **Step** move the second corner and s
 
 ## Pattern Grid keys and drags
 
+Forward Delete clears the selection in the active grid with **Computer Keys** on or off. In the Pattern Grid it runs **Delete** or **Delete Box**. Deleting placements leaves the Note Grid selection and notes in linked patterns intact. Holding Delete does not clear the next pattern. One **Undo** restores the edit. Backspace, text fields, dialogs, and file shortcuts keep their usual behavior.
+
+Repeats share pattern numbers. Gaps leave existing patterns in place. If an appended column would be empty, RibBit puts a silent pattern outside the selected rows to keep the next repeat on time.
+
 | Action | Result |
 | --- | --- |
 | Left drag in **Move** | Move a pattern or swap it with another. Drag inside a box to move the group, even by a gap. |
 | Left drag from unselected empty space | Draw a box without Shift. |
-| Right drag from empty space | Erase the path. |
-| Right drag inside a multi-cell selection | Erase with the whole box, including its starting position. |
+| Right drag from empty space with one cell selected | Erase the path. |
+| Right drag inside a multi-cell selection, including a gap | Repeat whole blocks to the right on the same rows. |
+| Right drag outside a multi-cell selection | Erase with a box the size of the selection. The pressed cell is the top left corner of the eraser. |
 | Shift held throughout a left drag | Select a box from any slot. |
 | Right-click | Repeat the selection with linked notes, even over a filled slot. With an empty selection, repeat the clicked pattern back there. |
 | Middle-click or Ctrl + left-click | Clone with a new number, even over a filled slot. |
-| Right drag from a single pattern | Repeat the pattern at the destination. |
+| Right drag from a pattern with one cell selected | Repeat the pattern at the destination. |
 | Middle drag | Clone one pattern. |
 | Click, then press again and drag sideways | Paint linked repeats of a previously selected pattern. An unselected pattern erases a row span. A selected box erases its path. |
 | **Undo** | Restore replaced cells. |
@@ -81,14 +89,15 @@ While **Select** waits, the arrow keys and **Step** move the second corner and s
 | Left click a slot | Move the cursor there and select that slot. A click does not create a note. |
 | Left drag in **Move** | Move a note or swap it with another. Drag inside a box to move the group, even by a gap. |
 | Left drag from unselected empty space | Draw a box without Shift. |
-| Right drag from empty space | Erase the path. |
-| Right drag inside a multi-cell selection | Erase with the whole box, including its starting position. |
+| Right drag from empty space with one cell selected | Erase the path. |
+| Right drag inside a multi-cell selection, including a gap | Repeat whole blocks to the right on the same rows. |
+| Right drag outside a multi-cell selection | Erase with a box the size of the selection. The pressed cell is the top left corner of the eraser. |
 | Shift held throughout a left drag | Draw a box from any slot. |
 | Right-click a note | With one empty slot selected, erase the note. With one note selected, overwrite the target with a copy. Drag or press Escape to cancel the click. |
 | Right-click an empty slot with a note selected | Place a copy there. |
 | Right-click a destination outside a selected block | Copy the block there. |
 | Middle-click or Ctrl + left-click | Clone notes, including over a filled destination. |
-| Right or middle drag from a single note | Copy the note to the destination. |
+| Right or middle drag from a note with one cell selected | Copy the note to the destination. |
 | Hold the second press of a double-click and drag sideways | Paint the pressed note. From an empty slot, paint the single note selected beforehand. |
 | Double-click a note | Delete on the second release. **Hear tap** previews once. **Undo** restores it. |
 | **Undo** | Restore overwritten notes. |
@@ -96,7 +105,7 @@ While **Select** waits, the arrow keys and **Step** move the second corner and s
 | Double-click an empty slot | Place a stop there when the second click is released. |
 | Escape | Cancel the drag, box, or **Clone** or **Select** that is waiting. |
 
-In either grid, a right drag exactly through a corner can erase an extra cell ([#1691](https://github.com/JoeMattie/RibBit/issues/1691)). **Undo** restores the stroke.
+In either grid, the starting cell fixes the gesture. Right-click to copy once. Escape cancels a drag. One **Undo** restores the whole edit. An erase drag exactly through a corner can erase an extra cell ([#1691](https://github.com/JoeMattie/RibBit/issues/1691)). **Undo** restores the stroke.
 
 With **Rotate** on, use 4 and 5 or the left and right pad buttons to cycle selected steps. Q switches back to cursor movement.
 
@@ -111,6 +120,7 @@ With **Rotate** on, use 4 and 5 or the left and right pad buttons to cycle selec
 | Drag a slider, fader, or knob | Change its value. On many controls, one drag is one undo step. |
 | Escape while dragging a slider, fader, or knob | Bring back the value from before the press for every note the drag changed. There is no Undo step, and whatever is open stays open. |
 | Click a slider | Jump to that value. On **Playback Volume**, a click alone moves nothing; a drag moves it from where it stands. |
+| Drag **Mix** or output **Volume** beside an FX Shelf preset | Left or down decreases the value. Right or up increases it. Click **Mix** to type a percentage. |
 | Double-click a slider or knob | Return to its default. On the dial of **Dolphin Jumper** (Pumper), double-click its key or number at the top right instead. On a track fader in the **Mixer**, the default is 60%. On the fader of four tracks, it is 100%. On a send box in the **Mixer**, it is 0%. On **Master**, it is 100%. On **Playback Volume**, a double click mutes and another brings back the volume from before; a drag, a wheel or a key to another volume forgets it, and at 0% turning further down changes nothing. The tooltip shows its number. On **Velocity**, it is 127%. On **Tempo**, it is 120. On **Shuffle %**, it is 0. |
 | Right-drag a point in the **Voodoo FX 3000** (EQ) spectrum or on its small screen | Change **Q** of its band. With the right button, drag to the right or up for more **Q**, and to the left or down for less. The wheel over a point changes **Q** too. |
 | Right-click a purple control | Take that control out of the selected automation note. This includes the oscillator buttons **1** to **4** when they have a purple edge, the points on the small screen and in the spectrum of **Voodoo FX 3000** (EQ), its **Type** slider on any band when purple, its **Slope** and **Shift** sliders when purple, its sliders when purple, and its purple **Edit**. A right click on a purple point takes its band out; a right click on a purple **Type**, **Freq**, **Gain**, **Q**, **Slope** or **Shift** slider takes only that setting out. **Band** only chooses the band the pedal shows, so it is never purple. If a selected note changes a band that the pedal does not show, **Edit** has a purple edge, and a right click on **Edit** takes those changes out of the note. One **Undo** brings them back. In the Synth panel a purple **Sync** also takes the **Length** or **Speed** that no longer counts with it; for an effect in the **Mixer**, both stay and the list says which **Sync** they need. |
@@ -182,7 +192,7 @@ In **Save changes?** and every other question, the answer that Escape gives, suc
 - After any such press, the wait is the system's double-click time if that is longer, up to one second. With a slow setting, a press after 0.6 seconds does nothing.
 - When RibBit comes back to the front after another program or window, or from being minimised, the wait starts again for a question that was already there or came while RibBit was behind. The click that brings RibBit back does not answer **Save** or **Don't save**. From then on, Return and Escape reach the question.
 - In the sound panel, the click that brings RibBit back from another program or from being minimised does not count on **Replace** or **Really delete?** either.
-- If **Save** or **Delete** turns into **Replace** or **Really delete?** while it has the keyboard, the keyboard moves to the name field or to **Edit**, not onto the question, also while RibBit is minimised. Under **Options**, the keyboard is in the open panel once **Options** closes, or in the **Note Grid** without one.
+- If **Save** or **Delete** turns into **Replace** or **Really delete?**, focus moves to the name field or **Edit** when visible. A minimized window skips hidden controls. Return cannot confirm deletion. Under **Options**, the keyboard is in the open panel once **Options** closes, or in the **Note Grid** without one.
 - **OK** of a plain message has no wait, so a Return still held from another window can close it at once. A plain message such as "Exported..." also goes when the window is closed with its close button; a question with a choice stays and says that RibBit can only close after the answer.
 - If a double click or triple click brings up a question with **Cancel** or **OK** under the pointer, the extra clicks do nothing, and a quick second Return is refused too.
 - In **Save changes?**, Return means **Save** once it has waited, and that saves the song over its old file. To avoid that, press Escape or click **Cancel**.

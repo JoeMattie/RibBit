@@ -42,6 +42,8 @@ When you tap a pattern or a column number while the song plays, playback moves t
 
 **DELETE** takes a pattern out of its slot. The pattern itself stays in the song. **+1** and **−1** can bring it back into a slot. A pattern that stands nowhere still keeps its notes and is saved with the song.
 
+When a [right-drag repeat](patterns.md#drag-with-the-right-mouse-button) adds a column with no patterns, RibBit fills a row outside the selection with a silent pattern. The column keeps its place in time.
+
 When you take out the last pattern in a column, the column disappears and the columns after it move left. The last remaining pattern of the song cannot be deleted.
 
 ## Limits

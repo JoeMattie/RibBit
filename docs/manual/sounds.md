@@ -10,17 +10,32 @@ A song can use up to 99 instruments. Each instrument has a sound and a number fr
 
 ## Choose a sound
 
-1. Open **Instrument Edit** with the guitar button.
+1. Press the speaker between **Piano** and the frog to open **Instrument Edit**.
 2. Click the sound name to show the sound list.
 3. Hold a sound or an instrument under **In use** to preview it. Release over the entry to choose it. Release outside the entry to keep your previous choice. A fixed **Length** can end the sound before you release.
+4. Press **Set** beside the picker to confirm and return to your keys or pads.
+
+**Set** remembers the original pad even when several pads share a sound. One **Undo** restores the previous assignment. **Track Lock** keeps pads on their tracks and preserves saved assignments.
+
+Close any nested panel first. Press **Piano** or Escape to return to Piano, Keytar, or Pads. RibBit restores the playing target, **Computer Keys**, and keyboard focus, including **Scale only** on Keytar. Press **Piano** again to switch to piano keys. If you switch songs during editing, the new song keeps its instrument.
 
 To browse without opening **Instrument Edit**, press **Previous sound** or **Next sound** beside the preset name.
 
 In **Instrument Edit**, press and hold either sound arrow to preview the sound immediately. Release on the arrow to select it. To cancel, drag off the arrow and release.
 
-![Instrument Edit with the sound arrows beside Lead and Piano to the right of Hold to hear.](../images/instrument-edit.png)
+![Instrument Edit with Copy and Set after instrument 7 and Lead between the sound arrows.](../images/instrument-edit.png)
 
-The sound list shows 21 built-in sounds, including drums and pads, and your own sounds in folders beside them. The arrows beside the sound name go to the previous or next sound. Choosing a sound changes only the current instrument. The notes already in the song stay where they are.
+**Instruments** includes 120 factory sounds, 20 each in **Kick**, **Snare**, **Hat**, **Bass**, **Lead**, and **Pad**.
+
+Both starting songs and **New** use the first sound from Kick, Snare, Hat, Bass, and Lead. Slots 1 to 5 hold **Iron Heel**, **Copper Crack**, **Crisp Closed**, **Velvet Bass**, and **Copper Saw**, in order. Existing songs keep their assignments.
+
+![The Kick folder beside the other factory families in Instruments.](../images/factory-sounds.png)
+
+Tab and Shift+Tab scroll the focused folder into view without changing the selection. Return opens it. Factory folders are read-only. RibBit hides **Rename** and **Delete** for built-in entries.
+
+User folders that match a factory name gain **(yours)** on screen only. If you have both **Kick** and **Kick (yours)**, **Save as** can show both as **Kick (yours)** ([#1747](https://github.com/JoeMattie/RibBit/issues/1747)).
+
+The arrows beside the sound name go to the previous or next sound. Choosing a sound changes only the current instrument. The notes already in the song stay where they are.
 
 Keyboard and accessibility clicks still play a short preview of half a second when the song is stopped. The preview uses the note under the cursor, or C-2 if there is no note there, on the cursor's track. While the song plays, the playing column decides:
 
@@ -37,7 +52,7 @@ Every new choice ends the previous preview, also when the new choice is silent. 
 The sound list has folders on the left, the sounds of the chosen folder beside them, and the buttons on the right. **Edit** stands at the top of the buttons, where **Edit** is in the instrument row, and closes the list to show the controls again. A new folder is made with **New folder**. **Rename** and **Delete** appear for one of your own sounds.
 
 - **This song** is the first folder. **IN USE** shows the sound of each instrument with its number, such as "3 Kick 1"; a click gives the open instrument a copy of that sound. **SAVED** shows the sounds that you have saved in this song. Both go along with the song file. A saved sound takes its drawn waves along in each oscillator.
-- **Defaults** holds the built-in sounds.
+- **Defaults** holds the original built-in sounds.
 - **Custom 1** holds your own sounds that are in no other folder.
 - Your other folders are folders inside `Sounds`. A folder that you make there by hand also shows up in the list, but folders inside those do not.
 
@@ -67,7 +82,7 @@ Each instrument number has a colour, which shows on its number and on the border
 
 Click **Instrument Edit** beside **Piano**. To control a slider from your keyboard, [assign a MIDI knob](midi-knobs.md).
 
-The Synth panel lies over the lower part of the page, under the tracks, so the notes stay in view. Its title row shows the instrument number with a tiny pencil, the arrows, **Save**, **Save as**, **Drum**, **Arp**, and **Hold to hear**. Click **Piano** to return to the keyboard. A right click on the number opens the colour picker. **Hold to hear** plays the sound while you hold it, because the panel covers the keyboard. It plays the note under the cursor, or C-2 if there is none, on the cursor's track and takes over that track while held, so it can end a long note of the song there.
+The Synth panel lies over the lower part of the page, under the tracks, so the notes stay in view. Its title row shows the instrument number with a tiny pencil, the arrows, **Save**, **Save as**, **Drum**, **Arp**, and **Hold to hear**. Press **Set** to confirm the choice. **Piano** or Escape returns to your previous playing mode. A right click on the number opens the colour picker. **Hold to hear** plays the sound while you hold it, because the panel covers the keyboard. It plays the note under the cursor, or C-2 if there is none, on the cursor's track and takes over that track while held, so it can end a long note of the song there.
 
 At the far left, **ALL FOUR** holds the **Volume** and **Glide** of the whole sound. Next to it, **ARPEGGIATOR** holds **Pitch 1** to **Pitch 4** and **Speed**. Hold a chord with **Arp** on, and the four pitch boxes show its pitches, in semitones from its lowest key; that lowest key, the root, stands only in the heading, such as **ARPEGGIATOR: A-4**. **Speed** can still be turned. The note itself always plays first and has no box. Next to that, **OSCILLATOR** chooses one of the four oscillators, switches it on or off, offers **Solo**, and offers **Copy from...**. Then **OUTPUT** holds the open oscillator's **Volume** and **Pan**. To its right belong **Wave**, the display, **Envelope**, **Sound**, **Filter**, **Sweep**, and **LFO**. The **Volume** under **OUTPUT** is the volume of that oscillator, not of the whole sound.
 
@@ -215,6 +230,6 @@ A sound made with a newer version that this version can read says so when loaded
 
 ## Manage instruments
 
-Use the arrows in the instrument row to move between instrument slots. **Copy** beside the instrument row creates a new instrument by copying the current one, so you can change the copy without losing the original. The new number starts with its own default colour; see [Choose the colour of an instrument](#choose-the-colour-of-an-instrument). **Set notes** gives selected notes the current instrument. With **Instrument Track Lock Mode** on, each track plays its own instrument, the instrument row shows the instrument of the cursor's track, and **Set notes** and **Copy** are off; see [Options](controls.md#options) and [Tracks, sounds, and mixing](tracks-and-sounds.md#instrument-track-lock-mode). See [Write and edit notes](write-notes.md#change-a-notes-instrument).
+Use the arrows in the instrument row to move between instrument slots. **Copy** beside the instrument row creates a new instrument by copying the current one, so you can change the copy without losing the original. The new number starts with its own default colour; see [Choose the colour of an instrument](#choose-the-colour-of-an-instrument). Select notes, choose an instrument, then press **Set Instrument** between **Options** and **Automation**. One **Undo** restores all previous assignments. In both instrument pickers, **Copy** follows the right arrow. With **Instrument Track Lock Mode** on, each track plays its own instrument, the instrument row shows the instrument of the cursor's track, and **Set Instrument** and **Copy** are off; see [Options](controls.md#options) and [Tracks, sounds, and mixing](tracks-and-sounds.md#instrument-track-lock-mode). See [Write and edit notes](write-notes.md#change-a-notes-instrument).
 
 [Back to the RibBit manual](../manual.md)
