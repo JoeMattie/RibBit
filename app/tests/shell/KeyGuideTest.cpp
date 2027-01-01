@@ -500,6 +500,94 @@ TEST_CASE("the hotkey guide refreshes its badges when edits or clicks move contr
     CHECK_FALSE(rig.isGuideShown());
 }
 
+TEST_CASE("the hotkey guide refreshes after non-songChanges actions while it stays open")
+{
+    const auto typeAt = [](GuidePage& rig, char place) {
+        const auto letter = systemLetterAt(place);
+        const auto key = keyAtPlace(place, [](char at) { return systemLetterAt(at); });
+        rig.type(juce::KeyPress{key.keyCode, {}, static_cast<juce::juce_wchar>(letter)});
+    };
+
+    GuidePage rig;
+    rig.clickSlot(GuidePage::start);
+    rig.pointAtLogo();
+    REQUIRE(rig.capOn("Delete notes") == "1");
+    REQUIRE(rig.capOn("Paste").isEmpty());
+    checkEveryCapMatchesLiveVisibleControl(rig);
+
+    rig.type(juce::KeyPress::rightKey);
+    CHECK(rig.isGuideShown());
+    CHECK(rig.capOn("Delete notes").isEmpty());
+    checkEveryCapMatchesLiveVisibleControl(rig);
+
+    rig.type(juce::KeyPress::leftKey);
+    CHECK(rig.isGuideShown());
+    CHECK(rig.capOn("Delete notes") == "1");
+    checkEveryCapMatchesLiveVisibleControl(rig);
+
+    rig.type(juce::KeyPress{'c', juce::ModifierKeys::commandModifier, 0});
+    CHECK(rig.isGuideShown());
+    CHECK(rig.capOn("Paste") == withCommandKey("V"));
+    checkEveryCapMatchesLiveVisibleControl(rig);
+
+    typeAt(rig, 'E');
+    CHECK(rig.isGuideShown());
+    CHECK(rig.workspace.isSelecting());
+    CHECK(rig.capOn("Cancel") == "Esc");
+    CHECK(rig.capOn("Song").isEmpty());
+    checkEveryCapMatchesLiveVisibleControl(rig);
+    typeAt(rig, 'E');
+    CHECK(rig.isGuideShown());
+    CHECK(rig.capOn("Song") == "Esc");
+    checkEveryCapMatchesLiveVisibleControl(rig);
+
+    typeAt(rig, '2');
+    CHECK(rig.isGuideShown());
+    CHECK(rig.workspace.isCloning());
+    CHECK(rig.capOn("Cancel") == "Esc");
+    CHECK(rig.capOn("Song").isEmpty());
+    checkEveryCapMatchesLiveVisibleControl(rig);
+    typeAt(rig, '2');
+    CHECK(rig.isGuideShown());
+    CHECK(rig.capOn("Song") == "Esc");
+    checkEveryCapMatchesLiveVisibleControl(rig);
+
+    rig.pointAtNotes();
+    rig.workspace.setWriting(false);
+    deliverMessages();
+    REQUIRE_FALSE(rig.workspace.isWriting());
+    const auto centre = rig.logo().getLocalBounds().toFloat().getCentre();
+    rig.window.pressAt(rig.logo(), centre, rig.time += 1000, PageWithButtons::pen);
+    deliverMessages();
+    checkEveryCapMatchesLiveVisibleControl(rig);
+    rig.clickButton("Automation");
+    CHECK(rig.isGuideShown());
+    CHECK(rig.workspace.side() == PatternSide::automation);
+    CHECK(rig.capOn("New automation event").isEmpty());
+    CHECK(rig.capOn("Pattern break") == "R");
+    checkEveryCapMatchesLiveVisibleControl(rig);
+    rig.window.releaseAt(rig.logo(), centre, rig.time += 1000, PageWithButtons::pen);
+    rig.window.releaseAt(rig.page, {-1000.0f, -1000.0f}, rig.time += 10, PageWithButtons::pen);
+    deliverMessages();
+    CHECK_FALSE(rig.isGuideShown());
+
+    // Jumping back to column 1 via ~ (shownPlaceChanged) reveals Delete/Clone/Repeat/Copy.
+    rig.clickButton("Automation");
+    rig.openTwoColumns();
+    rig.put(GuidePage::start.track, GuidePage::start.step, noteWith(60));
+    rig.workspace.goToPlace(1);
+    rig.workspace.tapSlot(GuidePage::start);
+    deliverMessages();
+    rig.pointAtLogo();
+    REQUIRE(rig.capOn("Delete notes").isEmpty());
+    checkEveryCapMatchesLiveVisibleControl(rig);
+    typeAt(rig, '`');
+    CHECK(rig.isGuideShown());
+    CHECK(rig.workspace.shownPlace() == 0);
+    CHECK(rig.capOn("Delete notes") == "1");
+    checkEveryCapMatchesLiveVisibleControl(rig);
+}
+
 TEST_CASE("hovering the logo while the Song window is open does not show blocked page hotkeys")
 {
     GuidePage rig;
