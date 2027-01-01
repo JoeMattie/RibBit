@@ -112,6 +112,46 @@ TEST_CASE("Tab goes through the folders, then the sounds, then the buttons besid
     }
 }
 
+TEST_CASE("Tab and Shift+Tab bring sound folders into view without opening them until Return")
+{
+    const juce::KeyPress tab{juce::KeyPress::tabKey}, back{juce::KeyPress::tabKey, juce::ModifierKeys::shiftModifier, 0};
+    for (const auto size : sizes) {
+        CAPTURE(size.x);
+        ListPage rig{size};
+        rig.clickInList("Bass");
+        rig.clickInList("Velvet Bass");
+        REQUIRE(rig.inList("Bass").getToggleState());
+        CHECK_FALSE(rig.inList("Rename").isShowing());
+        CHECK_FALSE(rig.inList("Delete").isShowing());
+
+        auto& low = rig.inList("Low");
+        auto* folders = low.findParentComponentOfClass<juce::Viewport>();
+        REQUIRE(folders != nullptr);
+        rig.inList("Custom 1").grabKeyboardFocus();
+        rig.type(tab);
+        REQUIRE(low.hasKeyboardFocus(false));
+        CHECK(folders->getViewArea().contains(low.getBounds()));
+        CHECK(rig.inList("Bass").getToggleState());
+
+        rig.type(tab);
+        folders->setViewPosition(0, 0);
+        rig.type(back);
+        REQUIRE(low.hasKeyboardFocus(false));
+        CHECK(folders->getViewArea().contains(low.getBounds()));
+        rig.type(juce::KeyPress{juce::KeyPress::returnKey});
+        CHECK(low.getToggleState());
+        CHECK(rig.inList("My Bass").isShowing());
+        CHECK(rig.inList("Rename folder").isShowing());
+        CHECK(rig.inList("Delete folder").isShowing());
+
+        auto& first = rig.inList("This song");
+        for (int i = 0; i < 10 && !first.hasKeyboardFocus(false); ++i)
+            rig.type(back);
+        REQUIRE(first.hasKeyboardFocus(false));
+        CHECK(folders->getViewArea().contains(first.getBounds()));
+    }
+}
+
 TEST_CASE("a click on Edit or the line above it leads from the list to the controls")
 {
     for (const auto size : sizes) {
