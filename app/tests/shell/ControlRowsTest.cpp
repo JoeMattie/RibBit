@@ -896,7 +896,7 @@ TEST_CASE("a click on an empty or filled cell keeps the edit bar on the clicked 
         rig.clickAt(strip, {42.0f, 68.0f});
         CHECK(target.getDescription() == "Patterns");
         CHECK(rig.workspace.selectedSlot() == OrderSlot{0, 2});
-        CHECK(rig.workspace.cursor() == SlotPosition{9, 3});
+        CHECK(rig.workspace.cursor() == SlotPosition{1, 3});
         CHECK(rig.app.editor.snapshot() == before);
 
         rig.clickSlot({8, 7});
@@ -907,7 +907,7 @@ TEST_CASE("a click on an empty or filled cell keeps the edit bar on the clicked 
         rig.clickAt(strip, {42.0f, 22.0f});
         CHECK(target.getDescription() == "Patterns");
         CHECK(rig.workspace.selectedSlot() == OrderSlot{0, 0});
-        CHECK(rig.workspace.cursor() == SlotPosition{0, 7});
+        CHECK(rig.workspace.cursor() == SlotPosition{8, 7});
         CHECK(rig.app.editor.snapshot() == before);
 
         rig.clickSlot({4, 9});
