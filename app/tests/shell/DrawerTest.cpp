@@ -85,6 +85,12 @@ struct PageRig : Rig {
         const auto points = {place.getTopLeft(), place.getTopRight(), place.getBottomLeft(), place.getBottomRight(),
                              place.getCentre()};
         return static_cast<int>(std::ranges::count_if(points, [&](juce::Point<int> point) {
+            // JUCE hides a tooltip when the pointer enters it. A lookup alone never moves the pointer.
+            if (dynamic_cast<juce::TooltipWindow*>(page.getComponentAt(point)) != nullptr)
+                window.getPeer()->handleMouseEvent(juce::MouseInputSource::InputSourceType::mouse,
+                                                   window.getLocalPoint(&page, point.toFloat()), {},
+                                                   juce::MouseInputSource::defaultPressure,
+                                                   juce::MouseInputSource::defaultOrientation, ++time);
             const auto* hit = page.getComponentAt(point);
             return hit == &part || part.isParentOf(hit);
         }));
