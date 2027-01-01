@@ -156,6 +156,7 @@ MixerPanel::MixerPanel(AppContext& contextToUse, mixer::ShelfPositions& position
     board.onWayBack = [this] { showSends(); };
     for (const auto rack : allRacks) {
         auto& places = board.placesOf(rack);
+        places.onTogglePower = [this](int place) { press(place, mixer::onButton()); };
         places.beforePutIn = [this] { showSong(); }; // The news of a change may still be on its way.
         places.onPutIn = [this](int place, const Effect& effect) { putIntoColumn(place, effect); };
     }
