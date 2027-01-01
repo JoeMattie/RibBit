@@ -480,6 +480,8 @@ void SongStrip::press(const juce::MouseEvent& event)
                                    *kind == PressKind::tap && inSelection,
                  .skipsRightClick = *kind == PressKind::editClick && isMeantForWhatIsGone(event, part),
                  .keys = CopyKeys{event.mods}};
+    held->erases = held->copiesSlot() && part.place < count() && !canBeDragged(part) &&
+                   !(state.block && state.block->contains(slotOf(part)));
     beginDragAutoRepeat(dragRepeatMilliseconds); // What is held still at the edge goes on scrolling.
     listenForKeys(getCurrentlyFocusedComponent());
 }
@@ -556,12 +558,27 @@ void SongStrip::drag(const juce::MouseEvent& event)
     moveWhatIsLifted(event);
 }
 
-// Mouse drags copy one slot. The pen and column numbers still use the first direction.
+static juce::Point<float> strokePoint(juce::Point<float> point, int count)
+{
+    const float x = point.x / ColumnBox::width;
+    const float y = (point.y - NumberBox::height) / SlotBox::height;
+    return {std::clamp(x, 0.0f, std::nextafter(static_cast<float>(count), 0.0f)),
+            std::clamp(y, 0.0f, std::nextafter(static_cast<float>(rowCount), 0.0f))};
+}
+
+// The pen and column numbers use the first direction.
 void SongStrip::chooseByFirstWay(const juce::MouseEvent& event)
 {
     if (held->copiesSlot()) {
-        if (held->hasMoved && !held->isLifted)
+        if (!held->hasMoved)
+            return;
+        if (held->erases) {
+            if (held->stroke.cells.empty())
+                held->stroke.extend(strokePoint(topLeftOf(held->from).toFloat() + held->grabbedAt, count()));
+            held->stroke.extend(strokePoint(event.position, count()));
+        } else if (!held->isLifted) {
             lift();
+        }
         return;
     }
     const bool canBeClick = held->from.row && !held->hasMoved; // On a number, no click could change the song.
@@ -580,7 +597,10 @@ void SongStrip::dragByRightButton(const juce::MouseEvent& event)
 {
     held->hasMoved = held->hasMoved || event.getDistanceFromDragStart() > mouseSlip;
     chooseByFirstWay(event);
-    if (drawsBlock(event)) {
+    if (held->erases && held->hasMoved) {
+        scrollAtEdge(event);
+        update();
+    } else if (drawsBlock(event)) {
         drawBlock(event);
     } else if (held->drawsGroup()) {
         aimAtPointer(scrollAtEdge(event));
@@ -960,7 +980,9 @@ void SongStrip::release(const juce::MouseEvent& event)
 
 void SongStrip::finish(const Press& done, const juce::MouseEvent& release)
 {
-    if (done.kind == PressKind::editRow) {
+    if (done.erases && done.hasMoved) {
+        onEraseStroke(done.stroke);
+    } else if (done.kind == PressKind::editRow) {
         if (!done.hasRoom || done.to.place == done.from.place)
             return;
         if (done.rowAction.kind == RowAction::erase)
@@ -1183,7 +1205,9 @@ ColumnFace SongStrip::columnFace(int place) const
     for (int row = 0; row < rowCount; ++row) {
         const OrderSlot here{place, row};
         auto& slot = face.slots[static_cast<size_t>(row)];
-        if (held && held->kind == PressKind::editRow && held->hasRoom && held->from.place != held->to.place &&
+        if (held && held->erases && held->stroke.cells.contains({place, row})) {
+            slot = slotFace(here, {count(), row});
+        } else if (held && held->kind == PressKind::editRow && held->hasRoom && held->from.place != held->to.place &&
             held->sweptBlock(count()).contains(here)) {
             const OrderSlot empty{count(), row};
             slot = slotFace(here, held->rowAction.kind == RowAction::erase ? empty : slotOf(held->from));
