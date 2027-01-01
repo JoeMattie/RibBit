@@ -231,21 +231,16 @@ TEST_CASE("somebody who goes on clicking where a panel has come up gets through 
     CHECK_FALSE(rig.wasLost());
 }
 
-TEST_CASE("a double click at the edge of Options presses no switch of the drawer that comes up beside it")
+TEST_CASE("a double click at the edge of Options leaves the drawer open and its switches alone")
 {
     QuickPage rig;
     auto& options = test::find<juce::Button>(rig.page, "Options");
     const auto button = rig.page.getLocalArea(&options, options.getLocalBounds());
-    rig.click(button.getCentre());
-    REQUIRE(partOf<Drawer>(rig.page) != nullptr);
-    juce::Rectangle<int> under; // A switch.
-    for (auto* child : partOf<OptionsArea>(rig.page)->getChildren())
-        if (const auto area = rig.page.getLocalArea(child, child->getLocalBounds());
-            under.isEmpty() && area.getX() < button.getRight() - 1 && area.getRight() > button.getX() + 1)
-            under = area;
-    REQUIRE_FALSE(under.isEmpty());
-    rig.click(button.getCentre());
-    REQUIRE(partOf<Drawer>(rig.page) == nullptr);
+    auto& grid = *partOf<GridArea>(rig.page);
+    grid.grabKeyboardFocus();
+    const juce::Point edge{button.getCentreX(), button.getBottom() - 1};
+    const auto overGrid = edge.withY(rig.page.getLocalArea(&grid, grid.getLocalBounds()).getY() + 2);
+    REQUIRE(edge.getDistanceFrom(overGrid) < 25);
 
     const auto switches = [&] {
         std::vector<int> all{static_cast<int>(rig.app.toggles.playheadStyle())};
@@ -254,18 +249,26 @@ TEST_CASE("a double click at the edge of Options presses no switch of the drawer
         return all;
     };
     const auto before = switches();
-    const auto x = std::max(button.getX(), under.getX()) + 1;
-    const juce::Point edge{x, button.getBottom() - 1}, onSwitch{x, under.getY() + 2};
-    REQUIRE(onSwitch.y - edge.y < 25);
     rig.click(edge);
     REQUIRE(partOf<Drawer>(rig.page) != nullptr);
-    rig.click(onSwitch, 150);
-    CHECK(partOf<Drawer>(rig.page) != nullptr);
+    rig.click(overGrid, 150);
+    CHECK(rig.wasLost());
+    REQUIRE(partOf<Drawer>(rig.page) != nullptr);
+    CHECK(partOf<Drawer>(rig.page)->hasKeyboardFocus(true));
     CHECK(switches() == before);
 
     juce::MouseEvent::setDoubleClickTimeout(0); // As if that time had gone by.
-    rig.click(onSwitch);
-    CHECK(switches() != before);
+    SUBCASE("the same click dismisses the drawer")
+    {
+        rig.click(overGrid);
+        CHECK(partOf<Drawer>(rig.page) == nullptr);
+        CHECK(grid.hasKeyboardFocus(false));
+    }
+    SUBCASE("a switch in the drawer works")
+    {
+        rig.click(rig.placeOf(test::find<juce::Button>(*partOf<OptionsArea>(rig.page), "Hear step")));
+        CHECK(switches() != before);
+    }
 }
 
 TEST_CASE("after a double click on a number or a name, typing works as after one click")
