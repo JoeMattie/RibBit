@@ -1,16 +1,16 @@
 ---
 type: reference
-title: Version notes and test 79 changes
+title: Version notes and test 80 changes
 tags: [releases, compatibility]
 ---
 
-# Version notes and test 79 changes
+# Version notes and test 80 changes
 
-The desktop sections cover [RibBit 0.1.0-test.79](https://github.com/JoeMattie/RibBit/releases/tag/0.1.0-test.79). The Windows ZIP is for testers. The [Mac tester warning](../test-builds.md#why-the-mac-zip-is-not-for-testers-yet) still applies.
+The desktop sections cover [RibBit 0.1.0-test.80](https://github.com/JoeMattie/RibBit/releases/tag/0.1.0-test.80). The Windows ZIP is for testers. The [Mac tester warning](../test-builds.md#why-the-mac-zip-is-not-for-testers-yet) still applies.
 
 ## Browser window
 
-The [published browser window](https://joemattie.github.io/RibBit/) runs [revision 4a9244d](https://github.com/JoeMattie/RibBit/commit/4a9244dfd73abe28ec06337ef006ad7b3147a093). Later desktop changes, including the floating vertical slider, are outside this release.
+The [published browser window](https://joemattie.github.io/RibBit/) runs [revision 4a9244d](https://github.com/JoeMattie/RibBit/commit/4a9244dfd73abe28ec06337ef006ad7b3147a093). The desktop Piano scale layout and temporary vertical sliders are outside this browser release.
 
 - Local recovery restores songs X and Y. **Song** opens and downloads native `.rib` files and exports WAV audio or MIDI notes. See [Browser songs and MIDI input](browser-songs.md).
 - **Connect MIDI keyboard** below the sequencer enables input with Web MIDI support, HTTPS, and permission.
@@ -23,6 +23,14 @@ The [published browser window](https://joemattie.github.io/RibBit/) runs [revisi
 ## First browser beta
 
 The first beta remains available as [Classic](https://joemattie.github.io/RibBit/classic/). Use **Load** for the project saved in your browser profile or **Open** for a [downloaded `.ribweb` file](browser-projects.md).
+
+## Changes in test 80
+
+- On Piano, **Root** and **Scale or chord** put the scale notes on white keys. Black keys fill the gaps in pitch order, so every chromatic pitch stays playable. See [Use the piano](keyboards.md#use-the-piano).
+- Start on **Tempo**, **Shuffle**, or a selected note’s **Velocity** or **Offset**. Drag up to increase the value or down to decrease it. A temporary vertical slider appears. Release to keep the change or press Escape to restore the previous value. Taps and sideways drags still work. See [Change tempo and shuffle](playback.md#change-tempo-and-shuffle).
+- Close **Tempo** before you drag **Shuffle** vertically on a touchscreen. A second touch can change **Tempo** while its slider is open ([#1706](https://github.com/JoeMattie/RibBit/issues/1706)).
+- With **Offset** at **7/8** on steps 31 and 32, both pitch labels stay readable with or without **Glide**. If step 30 also has that delay, the labels on steps 30 and 31 can overlap ([#1712](https://github.com/JoeMattie/RibBit/issues/1712)). See [Delay a note](write-notes.md#delay-a-note).
+- When you switch **Keytar** through macOS Accessibility, the instrument strip and **Options** show the same state. The keyboard layout and the notes you play change together.
 
 ## Changes in test 79
 
@@ -39,7 +47,7 @@ The first beta remains available as [Classic](https://joemattie.github.io/RibBit
 - Hold the second press of a double-click and [drag sideways to paint copies](copy-notes.md#paint-or-erase-a-span). Start on a note to copy it or on empty space to copy the previously selected single note.
 - With one empty cell selected, right-click a note to erase it. With one note selected, right-click another to overwrite it. Drag or press Escape to cancel the click.
 - If you hold the right button on a note and press Delete before dragging, the next note you drag over stays intact. One **Undo** restores the deleted note.
-- On step 32, the pitch label and glide mark stay visible even at **7/8**. Playback timing stays the same. Adjacent notes with a **7/8** delay can still overlap.
+- On step 32, the pitch label and glide mark stay visible even at **7/8**. Playback timing stays the same. The [test 80 fix](#changes-in-test-80) separates the last two labels.
 
 ### Sounds and automation
 
@@ -178,7 +186,7 @@ The [Mixer](mixing.md) has hand-painted raised plates, wider glowing faders, num
 
 ## File versions
 
-Test 79 uses the highest requirement that applies. Test 77 cannot open format 36. Test 76 and earlier cannot open any of these formats.
+Test 80 uses the highest requirement that applies. Test 77 cannot open format 36. Test 76 and earlier cannot open any of these formats.
 
 | Song contents | Format | Oldest reader |
 | --- | --- | --- |
@@ -257,7 +265,9 @@ These changes affect test 70 and earlier builds and are kept here for readers us
 
 ## Picture sources
 
-The desktop test 79 pictures show the main window, new song, pattern tools, Paste and Wrap, Options, Keytar, Mixer, Instrument Edit, and [step 32](write-notes.md#delay-a-note). The packaged Mac app drew the new song offscreen. The other captures used a locally re-signed copy of the same package with a hidden window, muted audio, a separate home, and the invented song Pond at midnight. Track 13 ends with a glide at **7/8** Offset. Keytar shows C Major with **Scale only** on.
+The test 80 Mac package drew the new song offscreen. The main window, pattern tools, [Tempo slider](playback.md#change-tempo-and-shuffle), and [delayed notes](write-notes.md#delay-a-note) show the invented song Pond at midnight in C Hungarian Minor. These captures used a locally re-signed copy of the package with a hidden window, muted audio, and a separate home.
+
+The Paste and Wrap, Options, Keytar, Mixer, and Instrument Edit pictures come from test 79. Keytar shows C Major with **Scale only** on.
 
 The shortcut guide, automation selection, Pads, rack, sends, pedal list, and Fuzz pictures use the packaged test 77 Mac app at `3608f6eb1296adfc2906551e4e43fbb9f3382405`. The hidden window used a separate home, muted sound, and invented data. The Amp controls picture remains from test 76.
 

@@ -32,7 +32,8 @@ The context bar sits between the grids. **Automation**, **RACK**, and **Mixer** 
 - In the Note Grid, **Select** beside **All** marks two corners. The direction pad moves the cursor. With **Rotate** on, left and right cycle the selected steps.
 - **Copy** and **Paste** depend on the selection and clipboard. **Wrap** beside **Paste** continues past step 32 at step 1.
 - In the Pattern Grid, **Clone** creates an independent pattern. **Repeat** shares the pattern number.
-- Click **Velocity**, [**Offset**](write-notes.md#delay-a-note), **Tempo**, or **Shuffle** to open one slider at a time. Use the buttons to move to the next or previous value. Drag from the value for a temporary slider. Escape cancels the drag.
+- Tap **Tempo**, **Shuffle**, or a selected note’s **Velocity** or [**Offset**](write-notes.md#delay-a-note) to leave a slider open. Its buttons change the value one step at a time.
+- Drag up to increase the value or down to decrease it. A temporary vertical slider appears. Release to keep the change or press Escape to restore the previous value. A sideways drag shows a temporary horizontal slider. On touchscreens, [close Tempo before you adjust Shuffle](playback.md#change-tempo-and-shuffle).
 - **Automation** turns the pattern over. **Arm this note** replaces **Velocity**. See [Record a control change](automation.md#record-a-control-change).
 
 ![After Copy, Paste and Wrap appear immediately before All and Select. Rotate is grey with only one step selected.](../images/paste-wrap.png)
@@ -51,7 +52,7 @@ Click **Options** between the grids. The switches open below the Note Grid.
 | **Tap instr.** | On | Clicking a note switches to that note's instrument. |
 | **Vel. to all** | Off | **Velocity** and **Offset** each change every selected note, and the pitches of an arp note change every selected arp note. Off changes only the note at the cursor. |
 | **Tap jumps** | Off | Clicking a slot in the **Note Grid** during playback makes playback jump to that step of the pattern on screen. |
-| **Keytar** | Off | Two rows of keys replace the piano. |
+| **Keytar** | Off | Two rows of keys replace the piano. When you switch **Keytar** through macOS Accessibility, the instrument strip and **Options** show the same state. The keyboard layout and the notes you play change together. |
 | **Rec. wipes** | Off | Recording live deletes the old notes on the rows that you play as the song reaches them. One **Undo** brings them back. See [Record over old notes with Rec. wipes](recording.md#record-over-old-notes-with-rec-wipes). |
 
 The **Playhead** button cycles through **Playhead: line**, **Playhead: box**, and **Playhead: dash above**. The line is the default. The app remembers the choice. See [Play and loop a song](playback.md#choose-the-playhead-style).
@@ -140,6 +141,8 @@ The **Drum** mark changes no sound. It makes the transpose buttons leave notes o
 **Hold to hear** plays the sound while you press it. **Save** writes your changes to the saved sound that the instrument uses, immediately when the song remembers it, and asks when RibBit is not sure. **Save as** keeps the sound as a `.bit` preset of your own, in **This song** or in a folder of your own. See [Choose and shape a sound](sounds.md).
 
 ## Keytar scales and chords
+
+Piano and Keytar share **Root** and **Scale or chord**. [Piano](keyboards.md#use-the-piano) keeps all pitches available. Only Keytar offers **Scale only**.
 
 **Scale or chord** groups 62 scales by family. It also offers three chords (**7**, **Maj7**, and **Min7**) and **Off**. Keytar keeps your previous selection. The name stays clear of the menu arrow. **Hungarian Minor** belongs to **Double harmonic**. Its notes are 0, 2, 3, 6, 7, 8, and 11 semitones above the root.
 

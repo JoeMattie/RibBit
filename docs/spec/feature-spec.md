@@ -501,7 +501,8 @@ Playback stays at the top right. **Follow** controls recording. **Undo** and **R
 
 - The active grid determines the edit buttons. **Select** sits beside **All** for notes. The direction pad moves the active selector. **Rotate** assigns left and right to rotation until switched off.
 - The Note Grid shows **Paste** when a copy is available. With **Wrap** on, steps beyond 32 continue at step 1. With it off, they are clipped. A single pattern copied from the Pattern Grid supplies four tracks. Group paste offers clones or linked repeats.
-- Clicking a context bar value opens one slider. The buttons step by one. Dragging from the value shows a temporary slider. Escape restores the starting value.
+- Clicking a context bar value opens one slider. The buttons step by one. For **Tempo**, **Shuffle**, and a selected note’s **Velocity** and **Offset**, a vertical drag opens a temporary vertical slider. Up increases the value. Down decreases it. A sideways drag keeps the horizontal slider. Release commits the change. Escape restores the starting value.
+- Close **Tempo** before you drag **Shuffle** vertically on a touchscreen. A second touch can change **Tempo** while its slider is open ([#1706](https://github.com/JoeMattie/RibBit/issues/1706)).
 - **Playback Volume is only for listening** (**Decided**). It comes after the limiter and belongs to no song: no export, no automation note and no Undo knows it. RibBit remembers it for the next start, and it starts at 100%. **Master** in the [Mixer](#mixer-1) is the volume of the song. **Playback Volume** is a fader with a meter and no value box, as wide as **Velocity** and with the scale of **Master**, with 25% in the middle. It shows what is heard at last. A click alone moves nothing, and a drag moves it from where it stands. The tooltip shows the number. A double click mutes it to 0%, and another double click brings back the volume from before. A drag, the wheel or a key to another volume forgets it. At 0%, turning further down changes nothing. RibBit never starts muted. A drag has no Undo step; Escape during it brings back the value from before the press. One turn of the wheel is 1% and is not an Undo step either. Option-click, or Alt-click on Windows, is an ordinary click here.
 - **A message stands at the top left for a few seconds, over the logo and the song's name.** There it covers no control, also with a panel open. A click on the message takes it away.
 
@@ -585,6 +586,12 @@ These details are **Proposal**, unless a row says **Decided**:
 
 The sixteen pads use MIDI 36 to 51 or `ZXCVBNM,` and `ASDFGHJK` in pad order. Each plays pitch 60. With Track Lock off, right-click assigns a song instrument. Undo and Redo apply. Chords start at the cursor row. Track Lock uses matching tracks without changing the saved assignments. Preset controls follow the last sounding pad and return to the piano target on exit.
 
+### Piano scales in desktop test 80
+
+On Piano, **Root** and **Scale or chord** put the scale notes on white keys. Black keys fill the gaps in pitch order, so every chromatic pitch stays playable. **Off** restores the standard layout. Only Keytar offers **Scale only**.
+
+When you switch **Keytar** through macOS Accessibility, the instrument strip and **Options** show the same state. The keyboard layout and the notes you play change together.
+
 ### Two rows of keys
 
 **Decided.** The toggle **Keytar**, called **Two rows** up to test 34, puts another keyboard in the place of the piano. On a piano, a chord has another shape for each root, because there is no black key between B and C or between E and F. With **Scale only** off, each row has all 12 notes without a gap, so **a chord keeps its shape wherever it is played**. The layout below describes the full rows. [Scale only](#root-and-scale) filters both rows.
@@ -625,7 +632,7 @@ These details are **Proposal**:
 - **The number pad plays nothing,** also where it types the same as one of the keys, such as `/` or `.`.
 - **A held letter ends when you let go of it.** It also ends when somebody presses Stop, opens another song, swaps the keys, switches **Computer Keys** off, brings another window to the front or chooses another keyboard. A key that is still held then plays nothing until it is pressed again.
 - **A key whose press was a shortcut does nothing more until it has gone up and is pressed again,** on the whole page.
-- **The piano goes by the place of the key, too.** The ten places from Z to `/` play the white keys from the first C in view, and S, D, G, H, J, L and `;` the black ones. A, F and K play nothing. The keys at the places of `[` and `]` change the octave, also while **Computer Keys** is off. What is said here about shortcuts, the number pad and held letters is the same for it.
+- **The piano goes by the place of the key, too.** On the standard layout, the ten places from Z to `/` play the white keys from the first C in view, and S, D, G, H, J, L and `;` the black ones. Other scales keep the same pitch sequence from the first C in view. A, F and K play nothing. The keys at the places of `[` and `]` change the octave, also while **Computer Keys** is off. What is said here about shortcuts, the number pad and held letters is the same for it.
 
 ### Root and scale
 
@@ -983,7 +990,7 @@ These details are **Proposal**, for the first version:
 | One run of the wheel | One undo step ([except during live recording](#undo)). It ends when the pointer leaves the note, also for the same pattern in another row, when another selection changes which slots move along with the note, when the wheel rests for a second, at a press on the grid, or when anything else changes the song. Unlike a drag, each notch is in the song at once, so Undo, Save and the recovery copy see what the screen shows. |
 | The song goes on to another pattern while the wheel turns | The run ends, and the wheel does nothing until it has rested for a second. So it cannot change a note of the next pattern by accident. |
 
-**Offset beside Velocity** delays the note by a fraction of the shuffled step. On step 32, the pitch label and glide mark stay visible even at **7/8**. Playback timing stays the same. Adjacent notes with a **7/8** delay can still overlap.
+**Offset beside Velocity** delays the note by a fraction of the shuffled step. With **Offset** at **7/8** on steps 31 and 32, both pitch labels stay readable with or without **Glide**. If step 30 also has that delay, the labels on steps 30 and 31 can overlap ([#1712](https://github.com/JoeMattie/RibBit/issues/1712)).
 
 ### Dragging notes: move or copy
 

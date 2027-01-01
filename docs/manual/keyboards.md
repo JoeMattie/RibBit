@@ -24,7 +24,15 @@ A key on the screen takes over the track of the cursor until the song's next not
 
 The piano is shown by default. Click a white or black key to play it. **Octave** buttons move the visible keys by an octave.
 
-With **Computer Keys** on above the keys, the computer keyboard plays the on-screen piano on the lowest two rows of letters, as the **Keytar** rows do. Letters appear on the keys that the computer keys play. The piano uses these places:
+1. Turn off **Keytar** and **Pads**.
+2. Choose **Root** beside the keyboard overview.
+3. Open **Scale or chord** and choose a scale. Play the white keys to stay in the scale. Use the black keys for the missing pitches.
+
+For example, choose **C** and **Hungarian Minor**. Between E♭ and F♯, the two black keys play E and F. Choose **Off** for the standard piano layout. Only Keytar has a **Scale only** switch.
+
+![Piano in C Hungarian Minor with two black keys together between the third and fourth white keys.](../images/main-window.png)
+
+With **Computer Keys** on above the keys, the computer keyboard plays the on-screen piano on the lowest two rows of letters, as the **Keytar** rows do. Letters appear on the keys that the computer keys play. The letters follow the same sequence of pitches from the first C in view, even when the key colours change. With the standard layout, they play these keys.
 
 - Z, X, C, V, B, N, M, comma, period, and slash play the white keys from the first C in view.
 - S, D, G, H, J, L, and semicolon play the black keys between them.
@@ -54,6 +62,8 @@ With **Write** on and Track Lock off, pad chords start on the cursor row. [Check
 ## Use the Keytar rows
 
 Choose **Keytar** to the left of **Computer Keys**. It replaces Piano or Pads. Turn both **Keytar** and **Pads** off to return to Piano.
+
+When you switch **Keytar** through macOS Accessibility, the instrument strip and **Options** show the same state. The keyboard layout and the notes you play change together.
 
 With **Scale only** off, each row has all 12 notes without a gap, so a chord keeps the same shape wherever you play it. A top key is 5 semitones above the bottom key to its left and 4 above the one to its right. Each key shows its note name. Every C has a gold circle. The dark keys in both rows are the same black with a thin grey edge.
 
