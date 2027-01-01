@@ -167,7 +167,7 @@ void drawSpeaker(juce::Graphics& g)
     g.fillEllipse(-5, 0, 10, 10);
 }
 
-void drawShelfFrog(juce::Graphics& g)
+void drawShelfFrog(juce::Graphics& g, bool selected)
 {
     g.setColour(juce::Colour{0xff0c1921});
     g.fillRoundedRectangle(-17, -10, 34, 28, 6);
@@ -189,6 +189,10 @@ void drawShelfFrog(juce::Graphics& g)
             x += 4;
         }
         y += 3;
+    }
+    if (selected) {
+        g.setColour(juce::Colour{0xffff4b7d});
+        g.fillRect(-8, -5, 16, 6);
     }
 }
 } // namespace
@@ -240,7 +244,7 @@ void ViewButton::paintButton(juce::Graphics& g, bool isHovered, bool isPressed)
             g.fillRect(x, -12, 5, 15);
         break;
     case Picture::speaker: drawSpeaker(g); break;
-    case Picture::frog: drawShelfFrog(g); break;
+    case Picture::frog: drawShelfFrog(g, getToggleState()); break;
     }
     if (!isEnabled())
         g.endTransparencyLayer();
