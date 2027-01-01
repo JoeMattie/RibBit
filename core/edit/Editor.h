@@ -7,6 +7,7 @@
 #include <functional>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 
 namespace iconsequence {
@@ -85,6 +86,9 @@ public:
     std::optional<std::size_t> undoStepNumber() const;
     /// Whether the history still holds the step with this number, to undo or to redo.
     bool holdsStep(std::size_t number) const;
+
+    /// When the latest edit cancels temporary steps immediately before keep, undo them all as one step named by keep.
+    void foldCancellationInto(std::size_t keep, std::span<const std::size_t> temporarySteps);
 
     /// Starts or opens another song and forgets the undo history.
     /// Fails, and keeps the open song, when findProblem() finds something wrong.

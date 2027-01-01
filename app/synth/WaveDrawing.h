@@ -49,7 +49,7 @@ private:
     static bool isDrawing(const OpenInstrument::Setting&, const Begun&);
     void takeBackStrokes(const Begun&);
 
-    const Editor& editor;
+    Editor& editor;
     Workspace& workspace;
     OpenInstrument& instrument;
     std::optional<Begun> begun;
