@@ -219,9 +219,18 @@ void ViewButton::paintButton(juce::Graphics& g, bool isHovered, bool isPressed)
         g.fillEllipse(10, -15, 10, 10);
         break;
     case Picture::rack:
-        g.setColour(juce::Colour{0xffeef5ff});
-        g.setFont(look::font::readout().withHeight(15));
-        g.drawText(getButtonText(), -23, -20, 46, 40, juce::Justification::centred, false);
+        for (int y : {-8, 8}) {
+            g.setColour(juce::Colour{0xffb0bed0});
+            g.fillRoundedRectangle(-19, static_cast<float>(y - 7), 38, 14, 3);
+            g.setColour(juce::Colour{0xff101822});
+            g.fillRoundedRectangle(-17, static_cast<float>(y - 5), 34, 10, 2);
+            g.setColour(y < 0 ? viewGreen : viewRed);
+            for (int x : {-14, -9, -4})
+                g.fillRect(x, y - 2, 3, 4);
+            g.fillEllipse(5, static_cast<float>(y - 4), 8, 8);
+            g.setColour(juce::Colour{0xff101822});
+            g.fillRect(8, y - 4, 2, 4);
+        }
         break;
     case Picture::faders:
         for (float x : {-12.0f, 0.0f, 12.0f}) {

@@ -151,6 +151,33 @@ TEST_CASE("Set Instrument stays in the context bar when Instrument Edit opens")
     CHECK(action.isEnabled());
 }
 
+TEST_CASE("RACK keeps its green and red icon and announces its toggle state")
+{
+    RowsPage rig;
+    auto& rack = find(rig.page, "RACK");
+    const auto reader = static_cast<juce::Component&>(rack).createAccessibilityHandler();
+    const juce::Colour green{0xff42eb96}, red{0xffff607d};
+    for (const bool active : {false, true}) {
+        CHECK(reader->getTitle() == "RACK");
+        CHECK(reader->getCurrentState().isCheckable());
+        CHECK(reader->getCurrentState().isChecked() == active);
+        CHECK((edgeOf(rack) == red) == active);
+        const auto icon = pictureOf(rack);
+        const auto inside = icon.getBounds().reduced(4);
+        int upper = 0, lower = 0;
+        for (int x = inside.getX(); x < inside.getRight(); ++x) {
+            for (int y = inside.getY(); y < inside.getCentreY(); ++y)
+                upper += icon.getPixelAt(x, y) == green ? 1 : 0;
+            for (int y = inside.getCentreY(); y < inside.getBottom(); ++y)
+                lower += icon.getPixelAt(x, y) == red ? 1 : 0;
+        }
+        CHECK(upper > 30);
+        CHECK(lower > 30);
+        rig.clickButton("RACK");
+    }
+    CHECK_FALSE(reader->getCurrentState().isChecked());
+}
+
 TEST_CASE("the three view buttons work from the keyboard and show the selected grid even under RACK")
 {
     RowsPage rig;
