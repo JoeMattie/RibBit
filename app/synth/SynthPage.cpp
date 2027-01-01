@@ -69,6 +69,25 @@ private:
     IsOn isOn;
     Switch setOn;
 };
+
+class SoundArrow final : public PreviewButton<ArrowButton> {
+public:
+    SoundArrow(OpenInstrument& instrument, NotePreview& player, Points points)
+        : PreviewButton(player, points == Points::left ? "Previous sound" : "Next sound", points)
+    {
+        const int step = points == Points::left ? -1 : 1;
+        begin = [&instrument, &player, step] {
+            const auto next = instrument.nextPreset(step);
+            return next ? player.holdPreset(std::cref(*next->sound), false) : Press::none;
+        };
+        onClick = [this, &instrument, &player, step] {
+            const bool wasPointerPress = end();
+            instrument.loadNext(step);
+            if (!wasPointerPress)
+                player.hearChosenPreset();
+        };
+    }
+};
 } // namespace
 
 class SynthPage::TitleRow final : public juce::Component {
@@ -81,15 +100,11 @@ public:
           instrument(openInstrument),
           drawing(waveDrawing),
           picker(openInstrument, context, InstrumentPicker::Place::editPanel),
+          previous(openInstrument, notePreview, ArrowButton::Points::left),
+          next(openInstrument, notePreview, ArrowButton::Points::right),
           hold(notePreview)
     {
         setTitle("Sound");
-        const auto step = [this, &notePreview](int direction) {
-            instrument.loadNext(direction);
-            notePreview.hearChosenPreset();
-        };
-        previous.onClick = [step] { step(-1); };
-        next.onClick = [step] { step(1); };
         save.setTitle("Save sound"); // The song has a Save too.
         drum.setTooltip("Marks this sound as a drum. It changes nothing you hear: transposing leaves drums alone.");
         arp.setTooltip(toText(controlInfo(Control::arpeggio).explanation));
@@ -264,8 +279,7 @@ private:
     std::optional<NamedSound> soundToName;
     bool showsFolderNaming = false;
     InstrumentPicker picker;
-    ArrowButton previous{"Previous sound", ArrowButton::Points::left};
-    ArrowButton next{"Next sound", ArrowButton::Points::right};
+    SoundArrow previous, next;
     SoundSwitch drum{"Drum", instrument, &OpenInstrument::isDrum, &OpenInstrument::setDrum};
     SoundSwitch arp{"Arp", instrument, &OpenInstrument::isArpeggiatorOn, &OpenInstrument::setArpeggiator,
                     &controlInfo(Control::arpeggio)};
