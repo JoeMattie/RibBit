@@ -54,7 +54,7 @@ public:
 
     juce::Component& entryButtons();
     void showPiano();
-    bool showsPiano() const { return piano.isVisible() && !keytar.getToggleState(); }
+    bool showsPiano() const { return piano.isVisible() && piano.hasLayout(pianoLayout); }
     std::function<void()> onSurfaceChange;
 
     /// For tests, which have no real keys.
