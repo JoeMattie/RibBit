@@ -448,8 +448,10 @@ TEST_CASE("footer values open one at a time and step by one")
     bar.addAndMakeVisible(shuffle);
     std::array<juce::Component, 17> others;
     std::vector<juce::Component*> parts;
-    for (auto& button : others)
+    for (auto& button : others) {
+        bar.addAndMakeVisible(button);
         parts.push_back(&button);
+    }
     parts.insert(parts.begin() + 13, {&tempo, &shuffle});
     row.place({0, 0, 1136, 46}, parts);
     HiddenWindow window{bar};
@@ -487,8 +489,10 @@ TEST_CASE("footer drag anchors at the press and restores both sides on release")
             bar.addAndMakeVisible(tempo);
             std::array<juce::Component, 18> others;
             std::vector<juce::Component*> parts;
-            for (int i = 0; i < count - 1; ++i)
+            for (int i = 0; i < count - 1; ++i) {
+                bar.addAndMakeVisible(others[i]);
                 parts.push_back(&others[i]);
+            }
             parts.insert(parts.end() - 5, &tempo);
             row.place({6, 4, 1140, 46}, parts);
             HiddenWindow window{page};
