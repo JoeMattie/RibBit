@@ -2,6 +2,8 @@
 
 #include "PageWithButtons.h"
 #include "controls/NoteChanges.h"
+#include "core/edit/AutomationCommands.h"
+#include "core/playback/PlayOrder.h"
 #include "synth/ControlTile.h"
 
 #include <set>
@@ -125,7 +127,7 @@ TEST_CASE("New adds automation at the cursor and Piano keeps Auto Step and Break
         auto& end = find(rig.page, "Pattern break");
         CHECK_FALSE(step.isShowing());
         CHECK(end.isShowing());
-        CHECK_FALSE(end.isEnabled());
+        CHECK(end.isEnabled());
         CHECK(std::ranges::none_of(rig.all<juce::Button>(), [](auto* button) {
             return button->isShowing() && button->getButtonText() == "Add note";
         }));
@@ -160,5 +162,44 @@ TEST_CASE("New adds automation at the cursor and Piano keeps Auto Step and Break
         CHECK(std::holds_alternative<PatternBreak>(rig.workspace.shownContents(cursor)));
         CHECK(rig.workspace.cursor() == cursor);
         CHECK(rig.workspace.shownAutomation().contains(cursor));
+    }
+}
+
+TEST_CASE("Break on either side ends playback at the selected slot and Undo restores both sides")
+{
+    for (const auto& [width, height] : {std::pair{960, 600}, {1280, 800}}) {
+        for (const auto side : {PatternSide::automation, PatternSide::notes}) {
+            CAPTURE(width);
+            CAPTURE(side);
+            PageWithButtons rig;
+            rig.page.setSize(width, height);
+            rig.window.setSize(width, height);
+            const SlotPosition target{4, 9};
+            const AutomationNote change{.changes = {{"track.3.volume", 50.0}}, .glide = true};
+            REQUIRE(rig.workspace.change(setAutomationNote(0, target, change)));
+            REQUIRE(rig.workspace.change(setAutomationNote(0, rig.start, change)));
+            if (side == PatternSide::automation)
+                rig.clickButton("Automation");
+            REQUIRE(rig.workspace.cursor() == rig.start);
+            rig.clickSlot(target);
+            REQUIRE(rig.workspace.cursor() == target);
+            const auto before = rig.app.editor.song();
+            auto expected = rig.workspace.shownSlots();
+            REQUIRE(std::holds_alternative<Note>(expected.at(target)));
+            expected.at(target) = PatternBreak{};
+            const auto events = rig.workspace.shownAutomation();
+            CHECK(find(rig.page, "Pattern break").isEnabled());
+            rig.clickButton("Pattern break");
+            CHECK(rig.workspace.side() == side);
+            CHECK(rig.workspace.cursor() == target);
+            CHECK(rig.workspace.shownSlots() == expected);
+            CHECK(rig.workspace.shownAutomation() == events);
+            const auto& song = rig.app.editor.song();
+            CHECK(canPlay(song, {0, 8}));
+            CHECK_FALSE(canPlay(song, {0, 9}));
+            CHECK(nextStep(song, {0, 8}, {.loopPattern = true}) == PlayPosition{0, 0});
+            rig.clickButton("Undo");
+            CHECK(rig.app.editor.song() == before);
+        }
     }
 }
