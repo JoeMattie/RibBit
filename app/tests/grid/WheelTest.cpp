@@ -647,3 +647,33 @@ TEST_CASE("a notch while the screen catches up to a place taken out of the order
     waitUntilItRests();
     CHECK_FALSE(t.isSounding());
 }
+
+TEST_CASE("a scroll crossing the sole selected note never edits it")
+{
+    WheelGrid t;
+    t.forgetHistory();
+    t.context.workspace.select(SlotRect::single(turned));
+    SUBCASE("empty slot") { t.turn(1, 0, {0, 0}); }
+    SUBCASE("another note") { t.turn(1, 0, selected); }
+    t.turn(1);
+    CHECK(t.pitchAt(selected) == 48);
+    CHECK(t.pitch() == 60);
+    CHECK_FALSE(t.context.editor.canUndo());
+}
+
+TEST_CASE("leaving the selected note ends editing even on immediate return")
+{
+    WheelGrid t;
+    t.forgetHistory();
+    t.context.workspace.select(SlotRect::single(turned));
+    t.turn(smooth(1));
+    REQUIRE(t.pitch() == 61);
+    SUBCASE("leave the grid") { t.finger.leave(); }
+    SUBCASE("move between notches") { t.moveTo(selected); }
+    SUBCASE("wheel elsewhere") { t.turn(smooth(1), 0, {0, 0}); }
+    t.moveTo(turned);
+    t.turn(smooth(1));
+    CHECK(t.pitch() == 61);
+    CHECK(t.undoSteps() == 1);
+    CHECK(t.pitch() == 60);
+}
