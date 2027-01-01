@@ -116,7 +116,7 @@ MixerBoard::MixerBoard()
     look::setSmallWords(wayBack);
     wayBack.onClick = [this] { onWayBack(); };
     addChildComponent(wayBack);
-    sends.setTitle("SENDS");
+    sends.setTitle(sends.getButtonText());
     sends.setTooltip("Show channel sends or return to the previous view.");
     sends.setMouseClickGrabsKeyboardFocus(false);
     sends.setToggleState(true, juce::dontSendNotification);

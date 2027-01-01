@@ -270,14 +270,14 @@ TEST_CASE("Mixer promotes the EQ analyzer once and returns through Shark Bite to
     CHECK(rig.song() == before);
 }
 
-TEST_CASE("SENDS pauses display history independently of the shelf")
+TEST_CASE("RACK pauses display history independently of the shelf")
 {
     ViewRig rig{Eq{}};
     rig.showRack("Master");
     const Song before = rig.song();
     const auto fader = rig.fader("Track 1").getBounds();
     const auto track = rig.app.workspace.cursor().track;
-    rig.press("SENDS");
+    rig.press("RACK");
     CHECK(rig.placesInView() == none);
     CHECK(rig.isChosen("Master"));
     rig.closeAndOpenMixer();
@@ -286,7 +286,7 @@ TEST_CASE("SENDS pauses display history independently of the shelf")
     CHECK(rig.placesInView() == std::vector{ofMaster});
     rig.press("Edit Master 2");
     CHECK(rig.placesInView() == none);
-    rig.press("SENDS");
+    rig.press("RACK");
     CHECK(rig.placesInView() == std::vector{ofTracks});
     CHECK(rig.isChosen("Master"));
     CHECK(rig.fader("Track 1").getBounds() == fader);

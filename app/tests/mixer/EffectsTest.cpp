@@ -1591,7 +1591,7 @@ TEST_CASE("every box lies in its part of the mixer, and none covers another")
         }
         return static_cast<int>(places.size());
     };
-    // Tracks add a Write button to the fader, number, MUTE and SOLO. SENDS has its own button below FX 8.
+    // Tracks add a Write button to the fader, number, MUTE and SOLO. RACK has its own button below FX 8.
     constexpr int inTracks = trackCount * (effectPlaceCount + 5), inGroups = rowCount * (groupPlaceCount + 4);
     constexpr int headings = rowCount + 2;
     CHECK(check(rig.board()) == inTracks + inGroups + 2 + masterPlaceCount + effectPlaceCount + headings + 1);
