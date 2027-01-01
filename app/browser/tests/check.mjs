@@ -104,9 +104,29 @@ async function run(spec, evidence) {
     }
     await picture('desktop');
     assert.equal(await evaluate('window.peak'),0);
+    const firstStep = () => evaluate(`document.querySelector('canvas').getContext('2d')
+      .getImageData(${Math.round(28*scale)},${Math.round(135*scale)},${Math.round(30*scale)},${Math.round(16*scale)})
+      .data.join(',')`);
+    const empty = await firstStep();
     await mouse('mousePressed',610,766);
     row.peak = await until(()=>evaluate('window.peak'),'piano output');
     await mouse('mouseReleased',610,766);
+    const click = async (x,y) => {
+      await mouse('mousePressed',x,y);
+      await mouse('mouseReleased',x,y);
+    };
+    const edited = await until(async () => {
+      const step = await firstStep();
+      return step !== empty && step;
+    },'written note');
+    await evaluate(`window.open = () => null;
+      window.prompt = (message, address) => { window.manualAddress = address; }`);
+    await click(1062,536);
+    await click(1057,706);
+    assert.equal(await evaluate('window.manualAddress'),'https://github.com/JoeMattie/RibBit/blob/main/docs/manual.md');
+    assert.equal(await firstStep(),edited);
+    await click(1053,84);
+    await until(async () => await firstStep() === empty,'undo after Help');
     const mixerRegion = () => evaluate(`document.querySelector('canvas').getContext('2d')
       .getImageData(${Math.round(250*scale)},${Math.round(420*scale)},${Math.round(900*scale)},1)
       .data.join(',')`);
