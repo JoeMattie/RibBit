@@ -33,7 +33,7 @@ struct InstrumentLooks {
 //   stop   a small square, as on a stop button, on a low grey key, whatever note it ends
 //   break  a thick bar on the left, where the pattern ends, and the word END
 void drawSlotMark(juce::Graphics&, juce::Rectangle<float> slotBounds, const Slot&, const InstrumentLooks&,
-                  const Pixels&);
+                  const Pixels&, float nameShift = 0);
 
 // A key like a note, in the colour of the back. It says what it changes, or how many controls. One that changes nothing
 // yet is hollow, one that is armed is red, and one that glides has the same curve as a note.

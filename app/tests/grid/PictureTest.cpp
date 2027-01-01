@@ -1,6 +1,7 @@
 #include "Drawing.h"
 #include "ExamplePatterns.h"
 #include "TestGrid.h"
+#include "grid/SlotMarks.h"
 
 #include <doctest/doctest.h>
 
@@ -246,5 +247,52 @@ TEST_CASE("Offset leaves a recessed source and moves the key to its audible posi
         CHECK(test::largestDifference(image, delayed) <= 2);
         test::redrawChanges(image, late, onBeat, scale);
         CHECK(test::largestDifference(image, drawGrid(onBeat, scale)) <= 2);
+    }
+}
+
+TEST_CASE("Offset keeps the whole pitch readable at the last step")
+{
+    constexpr SlotPosition last{3, stepCount - 1};
+    test::TestGrid t;
+    t.put({3, stepCount - 2}, Note{.pitch = Pitch{65}});
+    t.put(last, Note{});
+    t.tap(last);
+    const auto before = t.grid.shownPicture();
+    t.context.workspace.setOffset(NoteOffset{21}, nullptr);
+    t.settle();
+    REQUIRE(t.context.workspace.cursor() == last);
+    const auto after = t.grid.shownPicture();
+    REQUIRE(std::get<Note>(after.slots.at(last)).offset == NoteOffset{21});
+    const auto cell = t.grid.slotPlaces().slot(last);
+    const auto key = grid::markBounds(cell, after.slots.at(last));
+    CHECK(key.getX() == doctest::Approx(cell.getX() + cell.getWidth() * 0.875f));
+    for (const int width : {1280, 960}) {
+        CAPTURE(width);
+        const auto scale = static_cast<float>(width) / 1280.0f;
+        const auto pitchWidth = [&](const juce::Image& image) {
+            const auto area = (cell.reduced(8.0f, 5.0f) * scale).toNearestInt();
+            juce::Rectangle<int> letters;
+            for (int y = area.getY(); y < area.getBottom(); ++y)
+                for (int x = area.getX(); x < area.getRight(); ++x) {
+                    const auto ink = image.getPixelAt(x, y);
+                    if (std::min({ink.getRed(), ink.getGreen(), ink.getBlue()}) > 180)
+                        letters = letters.getUnion({x, y, 1, 1});
+                }
+            return letters.getWidth();
+        };
+        const auto onGrid = drawGrid(before, scale);
+        const auto delayed = drawGrid(after, scale);
+        REQUIRE(pitchWidth(onGrid) > 0);
+        CHECK(pitchWidth(delayed) >= pitchWidth(onGrid) - 1);
+        const auto neighbour = (t.grid.slotPlaces().slot({3, stepCount - 2}).reduced(2) * scale).toNearestInt();
+        CHECK(test::largestDifference(onGrid.getClippedImage(neighbour), delayed.getClippedImage(neighbour)) == 0);
+        auto partial = delayed.createCopy();
+        const auto label = (cell.reduced(5) * scale).toNearestInt();
+        partial.clear(label);
+        test::redraw(partial, after, juce::RectangleList<int>{label}, scale);
+        CHECK(test::largestDifference(partial, delayed) <= 2);
+        PageView page{t.model};
+        page.setSize(width, width * 5 / 8);
+        keepToLookAt(page.createComponentSnapshot(page.getLocalBounds()), "edge" + juce::String(width));
     }
 }
