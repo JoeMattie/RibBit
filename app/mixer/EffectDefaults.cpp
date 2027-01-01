@@ -27,6 +27,23 @@ Presets presetsOf(const Delay& usual)
         {"Wide", "Echoes that go from side to side", echoes(3, 4, 45, 5000, 65)},
         {"Long and dark", "Slow echoes that lie behind the song", echoes(6, 8, 60, 1300, 65)},
         {"Endless", "Echoes that hardly die away", echoes(4, 6, 85, 2500, 55)},
+        {"Slapback", "A single close bounce behind a lead",
+         Delay{.left{1, 2}, .right{1, 2}, .repeats{0},
+               .highCut{5000}, .volume{45}}},
+        {"Triplet trail", "Triplet echoes that fade into the next beat",
+         Delay{.left{4, 3}, .right{4, 3}, .repeats{45}, .highCut{6300}, .volume{40}}},
+        {"Dotted bounce", "An echo crosses to the other side every three steps",
+         Delay{.left{3}, .right{3}, .repeats{55}, .volume{55}, .pingPong = true}},
+        {"Skipping stones", "A quick left tap and a longer wait for the right",
+         Delay{.left{1}, .right{3}, .repeats{60}, .highCut{8000}, .volume{45}, .pingPong = true}},
+        {"Tape flutter", "Short repeats wobble and soften as they fade",
+         Delay{.left{2}, .right{2}, .repeats{48}, .highCut{3200}, .volume{55}, .tape{75}}},
+        {"Dub throw", "A worn echo drifts across the beat and back",
+         Delay{.left{6}, .right{6}, .repeats{72}, .highCut{2200}, .volume{50}, .pingPong = true, .tape{45}}},
+        {"Ducked lead", "The echoes step forward when the lead pauses",
+         Delay{.left{3}, .right{5}, .repeats{55}, .highCut{5600}, .volume{65}, .duck{85}}},
+        {"One bar later", "A quiet answer a full sixteen steps later", echoes(16, 16, 0, 6300, 40)},
+        {"Cross rhythm", "Five steps on the left against seven on the right", echoes(5, 7, 48, 8000, 42)},
     };
 }
 
@@ -50,6 +67,19 @@ Presets presetsOf(const Reverb& usual)
         {"Dark", "Without the high tones, so it stays behind the song", room(2500, 200, 1800)},
         {"Thin and bright", "Without the low tones, so bass and kick stay clear", room(1800, 790, 13000)},
         {"Late", "It begins a whole step after the sound", late},
+        {"Drum booth", "A tight room that thickens a snare", room(300, 320, 5000)},
+        {"Bright tiles", "A quick splash of treble behind each hit", room(800, 450, 16000)},
+        {"Wooden stage", "Warm reflections with plenty of low end", room(1200, 80, 4000)},
+        {"Vocal plate", "A bright tail leaves the start of each word clear",
+         Reverb{.length{2100}, .gap{65}, .lowCut{250}, .highCut{10000}, .volume{50}}},
+        {"After the chord", "A long wash fills the spaces between chords",
+         Reverb{.length{3800}, .gap{45}, .lowCut{160}, .volume{60}, .duck{80}}},
+        {"Half beat gap", "A short room answers each hit two steps later",
+         Reverb{.length{900}, .gapSync = true, .gapSteps{20}, .lowCut{360}, .volume{55}}},
+        {"Octave mist", "A faint upper octave hangs above the notes",
+         Reverb{.length{2700}, .lowCut{400}, .highCut{8900}, .volume{45}, .shimmer{28}}},
+        {"Rising choir", "Octaves build into a high sustained chord",
+         Reverb{.length{4500}, .gap{80}, .lowCut{280}, .highCut{11000}, .volume{40}, .shimmer{68}}},
     };
 }
 
@@ -72,6 +102,21 @@ Presets presetsOf(const TrackFilter& usual)
         {"Only treble", "Only the highest tones are left", filter(Type::high, 3200, 15, 15)},
         {"Telephone", "Only the tones in the middle", filter(Type::band, 1600, 40, 16)},
         {"Whistle", "One tone stands out", filter(Type::band, 2000, 90, 14)},
+        {"Sub cleanup", "Cut deep rumble steeply and keep the body of the bass",
+         TrackFilter{.type = Type::high, .cutoff{40}, .resonance{5}, .slope = TrackFilter::Slope::of24}},
+        {"Soft cymbals", "Round off the sharp top of a drum loop", filter(Type::low, 7200, 5, 1)},
+        {"Hollow keys", "Take out the lows and add a small peak above them", filter(Type::high, 500, 48, 4)},
+        {"Long sweep", "Open and close the top end over 32 steps",
+         TrackFilter{.cutoff{1800}, .resonance{32}, .gain{3}, .wobble{60}, .steps{32}}},
+        {"Beat drop", "The cutoff falls and snaps open on each beat",
+         TrackFilter{.cutoff{900}, .resonance{46}, .gain{4}, .wobble{45}, .shape = TrackFilter::Shape::ramp}},
+        {"Two tone", "Jump between two bands of sound every step",
+         TrackFilter{.type = Type::band, .cutoff{1100}, .resonance{40}, .gain{8}, .wobble{30},
+                     .shape = TrackFilter::Shape::square, .steps{2}}},
+        {"Bass wah", "Loud plucks open a resonant low pass",
+         TrackFilter{.cutoff{250}, .resonance{55}, .gain{4}, .follow{70}}},
+        {"Soft attack", "The filter closes on loud hits and brightens as they fade",
+         TrackFilter{.cutoff{6400}, .resonance{12}, .gain{2}, .follow{-55}}},
     };
 }
 
@@ -85,6 +130,13 @@ Presets presetsOf(const Compressor& usual)
                           .release = CompressorRelease{release},
                           .gain = CompressorGain{gain}};
     };
+    auto drums = squash(-26, 8, 5, 80, 20);
+    drums.mix = CompressorMix{40};
+    auto glue = squash(-14, 2, 35, 350, 3);
+    glue.bassCut = CompressorBassCut{110};
+    auto room = squash(-30, 12, 2, 220, 24);
+    room.bassCut = CompressorBassCut{200};
+    room.mix = CompressorMix{55};
     return {
         {"Even out", "Holds back only what is much too loud", usual},
         {"A little", "Hardly heard, and the tracks are more alike", squash(-12, 2, 20, 200, 3)},
@@ -92,6 +144,15 @@ Presets presetsOf(const Compressor& usual)
         {"Punch", "The start of each note stands out, for drums", squash(-18, 4, 40, 120, 10)},
         {"Squashed", "Everything is about as loud, also what was quiet", squash(-24, 10, 3, 100, 20)},
         {"Pumping", "All goes down with each kick and comes back slowly", squash(-30, 20, 1, 400, 24)},
+        {"Fast peaks", "Tame sudden spikes and let go quickly", squash(-6, 12, 1, 50, 0)},
+        {"Bass anchor", "Keep long bass notes steady without flattening the pluck", squash(-20, 4, 25, 250, 8)},
+        {"Vocal ride", "Bring quieter syllables closer to the loud ones", squash(-21, 3, 6, 110, 9)},
+        {"Snare attack", "Let the stick hit through and pull down the ring", squash(-16, 6, 18, 70, 6)},
+        {"Long sustain", "Smooth out a held chord with a slow recovery", squash(-22, 3, 12, 900, 10)},
+        {"Parallel drums", "Blend a dense drum sound under the original hits", drums},
+        {"Light glue", "Keep the mix together without reacting to deep kicks", glue},
+        {"Room crush", "Bring out the space around a kit behind the dry sound", room},
+        {"Slow swell", "Keep the first part of each chord and soften the rest", squash(-18, 5, 100, 500, 5)},
     };
 }
 
@@ -128,6 +189,18 @@ Presets presetsOf(const Eq& usual)
         {"No rumble", "Takes only the lowest tones away", with({{lowest, Type::highPass, 100, 0}})},
         {"Old radio", "Only the middle is left",
          with({{lowest, Type::highPass, 400, 0}, {middle, Type::bell, 1500, 12}, {highest, Type::lowPass, 3550, 0}})},
+        {"Kick focus", "Lift the thump and trim the boxy sound above it",
+         with({{lowest, Type::bell, 63, 8}, {low, Type::bell, 400, -7}})},
+        {"Bass definition", "Cut subsonic rumble and bring out the pluck",
+         with({{lowest, Type::highPass, 32, 0}, {middle, Type::bell, 850, 7}})},
+        {"Soft consonants", "Ease the hiss in a sharp voice", with({{high, Type::bell, 6700, -8}})},
+        {"Snare body", "Add weight below the snap and lift the stick hit",
+         with({{low, Type::bell, 200, 6}, {high, Type::bell, 4500, 5}})},
+        {"Under the vocal", "Leave space in the middle for a singer", with({{middle, Type::bell, 2000, -9}})},
+        {"Air and space", "Clear the lows and lift the very top",
+         with({{lowest, Type::highPass, 180, 0}, {highest, Type::highShelf, 11800, 7}})},
+        {"Muffled room", "Roll off the highs and bring out the low mids",
+         with({{low, Type::bell, 250, 5}, {highest, Type::lowPass, 2500, 0}})},
     };
 }
 
@@ -151,6 +224,22 @@ Presets presetsOf(const Pumper& usual)
         {"Slow swell", "The sound grows slowly over 16 steps", swell},
         {"Off the beat", "It goes away between the beats", offBeat},
         {"Half time", "On every second beat", duck(8, 70)},
+        {"Quick dip", "Leaves a short gap for the kick and brings the bass straight back",
+         Pumper{.depth = PumperDepth{85}, .release = PumperRelease{20}, .shape = PumperShape{15}}},
+        {"Bass only", "Ducks only the bass below 120 Hz",
+         Pumper{.depth = PumperDepth{90}, .release = PumperRelease{45}, .bassOnly = PumperBass{120}}},
+        {"Late rise", "Holds a pad back until the end of each beat",
+         Pumper{.depth = PumperDepth{95}, .hold = PumperHold{25}, .release = PumperRelease{70},
+                .shape = PumperShape{85}}},
+        {"Sixteenth pulse", "Gives a sustained note four light dips per beat", duck(1, 45)},
+        {"Dotted eighth", "Shifts the accent across the beat with a dip every three steps", duck(3, 80)},
+        {"Dotted quarter", "Makes room for a kick every six steps", duck(6, 95)},
+        {"Backbeat", "Ducks on beats two and four of a four-beat bar",
+         Pumper{.steps = PumperSteps{8}, .depth = PumperDepth{80}, .release = PumperRelease{25},
+                .shift = PumperShift{50}}},
+        {"Long breath", "Fades down and back up once in 16 steps",
+         Pumper{.steps = PumperSteps{16}, .depth = PumperDepth{55}, .attack = PumperAttack{40},
+                .release = PumperRelease{55}}},
     };
 }
 
@@ -167,6 +256,22 @@ Presets presetsOf(const TubeDrive& usual)
         {"Dark dirt", "Dirt without sharp high tones, for a bass", dirt(60, 20, 0)},
         {"Sharp", "Bright dirt that cuts through the others", dirt(60, 85, 0)},
         {"All the way", "As dirty as it gets", dirt(100, 60, 0)},
+        {"Tape keys", "Softens the high notes of an electric piano",
+         TubeDrive{.drive = TubeDriveAmount{30}, .tone = TubeDriveTone{30}, .mode = TubeDrive::Mode::tape}},
+        {"Tape drums", "Rounds off hard snare hits and keeps the lows below 110 Hz clean",
+         TubeDrive{.drive = TubeDriveAmount{65}, .tone = TubeDriveTone{55}, .cleanBass = TubeDriveBass{110},
+                   .mode = TubeDrive::Mode::tape}},
+        {"Hot tape", "Thick tape distortion for sustained chords",
+         TubeDrive{.drive = TubeDriveAmount{90}, .tone = TubeDriveTone{40}, .mode = TubeDrive::Mode::tape}},
+        {"Bass rasp", "Adds grit above 190 Hz and keeps the low notes clear",
+         TubeDrive{.drive = TubeDriveAmount{80}, .tone = TubeDriveTone{75}, .cleanBass = TubeDriveBass{190}}},
+        {"Snare crack", "Adds a hard bright edge to the attack",
+         TubeDrive{.drive = TubeDriveAmount{45}, .tone = TubeDriveTone{85}, .mode = TubeDrive::Mode::transistor}},
+        {"Clipped lead", "Hard clipping with softer highs for a single melody",
+         TubeDrive{.drive = TubeDriveAmount{85}, .tone = TubeDriveTone{35}, .mode = TubeDrive::Mode::transistor}},
+        {"Light sparkle", "Adds a little brightness to a clean pluck", dirt(20, 80, 0)},
+        {"Muted chords", "Takes the edge off bright chords with a little drive", dirt(35, 10, 0)},
+        {"Lead boost", "Bright overdrive with two decibels of output gain", dirt(75, 70, 2)},
     };
 }
 
@@ -191,6 +296,13 @@ Presets presetsOf(const Amp& usual)
         {"Metal", "Tight low end with a lot of gain", amp(Model::metal, 75, 55, 45, 65, -1)},
         {"Deep bass", "Deep and round, growls when pushed", amp(Model::bass, 35, 70, 45, 30, -2)},
         {"Tiny radio", "Thin and broken, as from a pocket radio", amp(Model::tinyRadio, 60, 20, 80, 40, -2)},
+        {"Jazz chords", "Warm clean chords with less pick noise", amp(Model::americanClean, 20, 60, 65, 20, -1)},
+        {"Funk chops", "Thin bright chords leave room for the bass", amp(Model::americanClean, 30, 20, 35, 85, 0)},
+        {"Slide guitar", "Brings out the middle of a sustained note", amp(Model::americanTweed, 80, 35, 80, 45, -2)},
+        {"Rock rhythm", "Cuts the lows for tight overdriven chords", amp(Model::britishCrunch, 70, 30, 60, 65, -1)},
+        {"Singing lead", "High gain with strong mids and softer highs", amp(Model::metal, 85, 40, 75, 35, -2)},
+        {"Picked bass", "Brings out the attack of each bass note", amp(Model::bass, 60, 45, 65, 75, -1)},
+        {"Even strum", "Evens out hard strums and cuts the low mids", amp(Model::acoustic, 85, 45, 25, 65, 0)},
     };
 }
 
@@ -211,6 +323,19 @@ Presets presetsOf(const Fuzz& usual)
         {"Rough", "Thick, with torn edges", dirt(60, 40, 50)},
         {"Torn", "Two notes at once tear each other", dirt(75, 85, 65)},
         {"All the way", "As dirty and torn as it gets", dirt(100, 100, 75)},
+        {"Octave lead", "Adds a clear upper octave to single notes",
+         Fuzz{.drive = FuzzDrive{70}, .tone = FuzzTone{75}, .octave = FuzzOctave{90}}},
+        {"Bass harmonics", "Blends a little octave into a dark bass line",
+         Fuzz{.drive = FuzzDrive{50}, .tone = FuzzTone{25}, .octave = FuzzOctave{35}}},
+        {"Gated riff", "Cuts the tails short between loud notes",
+         Fuzz{.drive = FuzzDrive{65}, .fuzz = FuzzAmount{25}, .starve = FuzzStarve{65}}},
+        {"Fading battery", "Makes the end of each chord sputter",
+         Fuzz{.drive = FuzzDrive{45}, .fuzz = FuzzAmount{65}, .tone = FuzzTone{40}, .starve = FuzzStarve{35}}},
+        {"Octave stabs", "Short bright bursts with a ragged upper octave",
+         Fuzz{.drive = FuzzDrive{80}, .fuzz = FuzzAmount{45}, .tone = FuzzTone{85},
+              .octave = FuzzOctave{65}, .starve = FuzzStarve{50}}},
+        {"Velvet sustain", "Keeps long notes smooth and rolls off the highs", dirt(90, 0, 25)},
+        {"Snare buzz", "Adds a bright rasp with little sustain", dirt(30, 75, 90)},
     };
 }
 
@@ -234,6 +359,13 @@ Presets presetsOf(const Crusher& usual)
         {"Lo-fi radio", "Dark and narrow, like a worn broadcast", crush(6, 5600, 25, 20, std::nullopt, 4)},
         {"Jitter dust", "Heavy jitter that turns aliasing into soft dust", crush(7, 6400, 85, 55, 140, 2)},
         {"Broken chip", "Severe low-rate sputter with an unsteady clock", crush(2, 1800, 40, 45, std::nullopt, -2)},
+        {"Drum grain", "Adds grain to drum tails at full sample rate", crush(5, 48000, 0, 95)},
+        {"Soft keys", "Rounds off the highs of a sampled piano", crush(10, 20000, 5, 30)},
+        {"Metallic hats", "Folds high cymbal tones down into a steady clang", crush(14, 7500, 0, 100)},
+        {"Bass fizz", "Leaves the lows clean and adds jitter above 110 Hz", crush(6, 14000, 65, 90, 110)},
+        {"Pixel lead", "Coarse volume steps for a bright lead", crush(3, 32000, 0, 80, std::nullopt, -2)},
+        {"Dusty drums", "Keeps the kick clear under a noisy snare", crush(8, 4200, 70, 40, 190)},
+        {"Hollow bells", "Adds low ringing overtones with a slow steady clock", crush(12, 2700, 0, 65)},
     };
 }
 
@@ -265,6 +397,22 @@ Presets presetsOf(const Distortion& usual)
         {"Pinball lead", "Each new note launches the pinball between bumpers",
          dirt(75, 45, 60, -20, 920, 75, Ball::shoot, 4)},
         {"Wild wizard", "Fast pinball bounces through heavy dirt", wild},
+        {"Bass grit", "Add a low growl and soften the top of a bass line",
+         dirt(38, 65, 28, -15, 525, 0, Ball::roll, 4, -2)},
+        {"Bright strum", "Light drive and less bass for open chords",
+         dirt(22, 32, 68, 15, 650, 0, Ball::roll, 4)},
+        {"Nasal lead", "Push the upper mids and trim both ends for a solo",
+         dirt(55, 25, 32, -70, 1600, 0, Ball::roll, 4, -4)},
+        {"Muted chug", "Heavy drive with a low mid cut and less treble",
+         dirt(82, 58, 35, 48, 525, 0, Ball::roll, 4, -2)},
+        {"Slow phase", "A low sweep over 16 steps behind lightly driven chords",
+         dirt(25, 50, 48, 0, 525, 48, Ball::roll, 16)},
+        {"Clean bounce", "Each note sets off a bright phaser without drive",
+         dirt(0, 50, 50, 0, 1600, 80, Ball::shoot, 2)},
+        {"Three-step growl", "A deep sweep that shifts against a four-step beat",
+         dirt(58, 60, 42, -20, 650, 72, Ball::roll, 3, -3)},
+        {"Long ricochet", "Let the phaser bounce through a sustained lead note",
+         dirt(48, 38, 58, -30, 1200, 65, Ball::shoot, 12, -2)},
     };
 }
 
@@ -284,6 +432,17 @@ Presets presetsOf(const Gate& usual)
         {"Shut at once", "It stays open for a moment and is silent right after that, for large drums",
          door(-20, 1, 250, 10)},
         {"Soft start", "Takes the click from the start of each sound", door(-30, 100, 100, 200)},
+        {"Between phrases", "Lower noise in the gaps without cutting the track to silence",
+         Gate{.threshold{-42}, .attack{3}, .hold{150}, .release{200}, .range{18}}},
+        {"Keep the room", "Lower the room sound by 6 dB between drum hits",
+         Gate{.threshold{-26}, .attack{1}, .hold{60}, .release{120}, .range{6}}},
+        {"Snare snap", "Keep the crack of a snare and cut the ring short", door(-22, 1, 45, 30)},
+        {"Kick body", "Let the low thump through before closing the gate", door(-28, 2, 120, 60)},
+        {"Soft pluck", "Round off the pick attack and keep a short tail", door(-32, 14, 40, 90)},
+        {"Bass sustain", "Stay open across small gaps between bass notes", door(-36, 5, 300, 180)},
+        {"Long fade", "Give a held chord a full second to fade away", door(-27, 20, 200, 1000)},
+        {"Gated wash", "Hold a reverb tail for half a second then cut it off", door(-34, 1, 500, 20)},
+        {"Slow chords", "Swell into each chord and let it linger", door(-38, 80, 350, 700)},
     };
 }
 
@@ -312,6 +471,13 @@ Presets presetsOf(const Tremolo& usual)
         {"Flutter", "Fast and light, whatever the tempo is", flutter},
         {"Trance gate", "Sixteen-step rhythmic chop synced to the pattern", tranceGate},
         {"Ping-pong chop", "Eight-step stereo bounce across both ears", pingPongChop},
+        {"Quiet pulse", "A small dip every two beats under a melody", wave(8, 25, 0, 0)},
+        {"Three-step swing", "Shift the accent across the beat every three steps", wave(3, 78, 35, 0)},
+        {"Sixteenth chop", "Cut a held note into four short bursts per beat", wave(1, 100, 95, 0)},
+        {"Wide ripple", "A shallow left and right sway on each beat", wave(4, 38, 0, 100)},
+        {"Stereo switch", "Alternate sides sharply twice per beat", wave(4, 100, 95, 100)},
+        {"Dotted swell", "Fade out and back over six steps", wave(6, 100, 0, 0)},
+        {"Long blocks", "Hold the sound high then low over a 16-step cycle", wave(16, 65, 90, 0)},
     };
 }
 
@@ -331,6 +497,22 @@ Presets presetsOf(const Vinyl& usual)
          Vinyl{.year{1978}, .wear{30}, .crackle{0}, .warp{4}, .noise{0}, .mix{35}}},
         {"Clean 1990", "A wide stereo pressing with a quiet surface",
          Vinyl{.year{1990}, .wear{0}, .crackle{0}, .warp{0}, .noise{0}}},
+        {"Quiet Shellac", "Narrow a piano to an early record sound without surface noise",
+         Vinyl{.year{1930}, .wear{18}, .crackle{0}, .warp{0}, .noise{0}}},
+        {"Dance Hall", "Soften the brass and add a faint hiss to a horn section",
+         Vinyl{.year{1942}, .wear{45}, .crackle{4}, .warp{5}, .noise{16}}},
+        {"Worn Single", "Dull sharp cymbals without bending the pitch",
+         Vinyl{.year{1963}, .wear{88}, .crackle{10}, .warp{0}, .noise{6}}},
+        {"Dust Clicks", "Scatter pops over a bright loop at steady pitch",
+         Vinyl{.year{1988}, .wear{5}, .crackle{62}, .warp{0}, .noise{0}}},
+        {"Unsteady Piano", "Let the pitch drift without any hiss or clicks",
+         Vinyl{.year{1985}, .wear{8}, .crackle{0}, .warp{38}, .noise{0}}},
+        {"Needle Hiss", "Add steady surface noise without pops",
+         Vinyl{.year{1980}, .wear{12}, .crackle{0}, .warp{0}, .noise{48}}},
+        {"Bent Single", "Blend a warped record with the original chords",
+         Vinyl{.year{1965}, .wear{35}, .crackle{0}, .warp{70}, .noise{0}, .mix{45}}},
+        {"Faded Drums", "Keep the dry attack over a layer of worn grooves and dust",
+         Vinyl{.year{1948}, .wear{72}, .crackle{45}, .warp{6}, .noise{22}, .mix{32}}},
     };
 }
 
@@ -353,6 +535,28 @@ Presets presetsOf(const Flanger& usual)
         {"Deep Comb", "A long delay with strong resonant peaks",
          Flanger{.speed = FlangerSpeed{12}, .depth = FlangerDepth{45}, .delay = FlangerDelay{60},
                  .feedback = FlangerFeedback{82}}},
+        {"Beat Sweep", "Sweep both sides together once per beat",
+         Flanger{.sync = true, .steps = FlangerSteps{4}, .depth = FlangerDepth{72}, .stereo = FlangerStereo{0}}},
+        {"Dotted Comb", "A hollow sweep that repeats every six steps",
+         Flanger{.sync = true, .steps = FlangerSteps{6}, .delay = FlangerDelay{32}, .feedback = FlangerFeedback{-48}}},
+        {"Tape Dip", "Sweep both sides through zero together over a 16-step cycle",
+         Flanger{.sync = true, .depth = FlangerDepth{85}, .feedback = FlangerFeedback{0},
+                 .stereo = FlangerStereo{0}, .throughZero = true}},
+        {"Slow Hollow", "A low hollow sweep under a sustained chord",
+         Flanger{.speed = FlangerSpeed{8}, .depth = FlangerDepth{65}, .delay = FlangerDelay{72},
+                 .feedback = FlangerFeedback{-58}, .mix = FlangerMix{38}}},
+        {"High Whistle", "A short delay with bright peaks for hi-hats",
+         Flanger{.speed = FlangerSpeed{48}, .depth = FlangerDepth{35}, .delay = FlangerDelay{5},
+                 .feedback = FlangerFeedback{75}, .mix = FlangerMix{30}}},
+        {"Fast Wobble", "Let the pitch of a held note waver five times a second",
+         Flanger{.speed = FlangerSpeed{500}, .depth = FlangerDepth{24}, .delay = FlangerDelay{35},
+                 .feedback = FlangerFeedback{0}, .stereo = FlangerStereo{0}, .mix = FlangerMix{100}}},
+        {"Wide Double", "Blend a long moving delay with the dry sound on opposite sides",
+         Flanger{.speed = FlangerSpeed{55}, .depth = FlangerDepth{28}, .delay = FlangerDelay{88},
+                 .feedback = FlangerFeedback{5}, .stereo = FlangerStereo{100}, .mix = FlangerMix{35}}},
+        {"Two-Beat Jet", "A strong rising and falling whistle every eight steps",
+         Flanger{.sync = true, .steps = FlangerSteps{8}, .depth = FlangerDepth{95}, .delay = FlangerDelay{22},
+                 .feedback = FlangerFeedback{68}, .stereo = FlangerStereo{70}}},
     };
 }
 
@@ -373,6 +577,22 @@ Presets presetsOf(const TinySpeaker& usual)
          TinySpeaker{.size{65}, .dirt{38}, .battery{6}, .noise{10}, .volume{60}}},
         {"Broken Handheld", "A tiny speaker with heavy breakup and crackling static",
          TinySpeaker{.speaker = Speaker::toy, .size{20}, .dirt{92}, .battery{22}, .noise{70}, .volume{40}}},
+        {"Desk Intercom", "Keep speech clear through a small horn",
+         TinySpeaker{.speaker = Speaker::megaphone, .size{35}, .dirt{8}}},
+        {"Clock Radio", "Give keys a thin sound with a little hiss",
+         TinySpeaker{.size{16}, .dirt{14}, .noise{9}}},
+        {"Arcade Cabinet", "Put a crunchy midrange on bass riffs",
+         TinySpeaker{.speaker = Speaker::toy, .size{85}, .dirt{52}, .volume{-25}}},
+        {"Bad Connection", "Make the ends of words break up over a noisy line",
+         TinySpeaker{.speaker = Speaker::phone, .size{26}, .dirt{44}, .battery{14}, .noise{28}, .volume{30}}},
+        {"Clean TV", "Play a mix through a large clean TV speaker",
+         TinySpeaker{.speaker = Speaker::oldTv, .size{98}, .dirt{0}}},
+        {"Fuzz Radio", "Colour loud snare hits with heavy radio distortion",
+         TinySpeaker{.size{74}, .dirt{88}, .volume{-45}}},
+        {"Toy Piano", "Give short melodies a small box resonance with little grit",
+         TinySpeaker{.speaker = Speaker::toy, .size{45}, .dirt{6}}},
+        {"Rally Horn", "Make sustained shouts sputter as the battery runs low",
+         TinySpeaker{.speaker = Speaker::megaphone, .size{88}, .dirt{54}, .battery{12}, .noise{6}, .volume{25}}},
     };
 }
 
@@ -391,6 +611,22 @@ Presets presetsOf(const Stutter& usual)
         {"Random Spark", "Give every four steps a one-in-four chance of a short burst",
          Stutter{.length = StutterLength{2}, .every = StutterEvery{2}, .chance = StutterChance{25}, .chop = true}},
         {"Manual Hold", "Repeat only when you or an automation note switch Hold on", Stutter{.every = StutterEvery{0}}},
+        {"Triplet Roll", "Fit three quick repeats into the last step of every eight",
+         Stutter{.length = StutterLength{3}, .every = StutterEvery{3}}},
+        {"Low Fill", "Pitch the repeats down three semitones at the end of every 16 steps",
+         Stutter{.length = StutterLength{2}, .pitch = StutterPitch{-3}, .fade = StutterFade{-28}}},
+        {"Skip a Step", "Replay the previous step backwards every other step",
+         Stutter{.length = StutterLength{7}, .every = StutterEvery{1}, .reverse = true}},
+        {"Snare Rattle", "Fade out a very fast roll every 32 steps",
+         Stutter{.length = StutterLength{0}, .every = StutterEvery{5}, .fade = StutterFade{-78}}},
+        {"Broken Beat", "Give each eight-step phrase an even chance of a gated repeat",
+         Stutter{.length = StutterLength{7}, .every = StutterEvery{3}, .chance = StutterChance{50}, .chop = true}},
+        {"Backspin", "Slow a backwards beat at the end of every 64 steps",
+         Stutter{.length = StutterLength{10}, .every = StutterEvery{6}, .slowDown = StutterSlow{55}, .reverse = true}},
+        {"Gated Swell", "Build up four short pulses with gaps every four steps",
+         Stutter{.length = StutterLength{2}, .every = StutterEvery{2}, .fade = StutterFade{75}, .chop = true}},
+        {"Dotted Loop", "Repeat a step and a half twice every 16 steps",
+         Stutter{.length = StutterLength{8}}},
     };
 }
 
@@ -412,6 +648,25 @@ Presets presetsOf(const RingMod& usual)
         {"Subtle Shimmer", "Blend in a quiet second tone that drifts above the first",
          RingMod{.frequency = RingModFrequency{10}, .direction = Direction::up, .wobble = RingModWobble{12},
                  .speed = RingModSpeed{25}, .mix = RingModMix{18}}},
+        {"Low Flutter", "Pulse under a held chord with a 13 Hz sine wave",
+         RingMod{.frequency = RingModFrequency{13}, .mix = RingModMix{38}}},
+        {"Triangle Chime", "Give plucked notes a bright metallic tail",
+         RingMod{.frequency = RingModFrequency{630}, .wave = RingModWave{33}, .mix = RingModMix{42}}},
+        {"Fifth Above", "Tune the carrier seven semitones above each note",
+         RingMod{.transpose = RingModTranspose{7}, .followNotes = true, .mix = RingModMix{60}}},
+        {"Bass Double", "Blend in a tone an octave below a single bass note",
+         RingMod{.transpose = RingModTranspose{-12}, .direction = Direction::down, .followNotes = true,
+                 .mix = RingModMix{36}}},
+        {"Falling Cymbals", "Shift cymbals down by 360 Hz under the dry hits",
+         RingMod{.frequency = RingModFrequency{360}, .direction = Direction::down, .mix = RingModMix{48}}},
+        {"Slow Siren", "Sweep a high tone up and down over 16 steps",
+         RingMod{.frequency = RingModFrequency{890}, .wobble = RingModWobble{62}, .sync = true,
+                 .steps = RingModSteps{16}, .mix = RingModMix{30}}},
+        {"Buzzing Reed", "Add a low saw buzz to a lead line",
+         RingMod{.frequency = RingModFrequency{80}, .wave = RingModWave{67}, .mix = RingModMix{55}}},
+        {"Quick Warble", "Shake the upward shift six times a second",
+         RingMod{.frequency = RingModFrequency{71}, .direction = Direction::up, .wobble = RingModWobble{36},
+                 .speed = RingModSpeed{600}, .mix = RingModMix{54}}},
     };
 }
 
@@ -433,6 +688,30 @@ Presets presetsOf(const Chorus& usual)
         {"Lush Pad", "Six warm voices spread out behind sustained chords",
          Chorus{.speed = ChorusSpeed{28}, .depth = ChorusDepth{60}, .voices = ChorusVoices{6},
                 .stereo = ChorusStereo{90}, .warm = true, .mix = ChorusMix{55}}},
+        {"Vocal Double", "Tuck one moving copy behind a centred vocal",
+         Chorus{.speed = ChorusSpeed{35}, .depth = ChorusDepth{24}, .voices = ChorusVoices{1},
+                .stereo = ChorusStereo{0}, .mix = ChorusMix{32}}},
+        {"Spinning Organ", "Add a fast shallow swirl to held organ chords",
+         Chorus{.speed = ChorusSpeed{580}, .depth = ChorusDepth{9}, .voices = ChorusVoices{2},
+                .stereo = ChorusStereo{95}, .mix = ChorusMix{46}}},
+        {"Bass Strings", "Keep the lows steady and soften the moving upper strings",
+         Chorus{.speed = ChorusSpeed{48}, .depth = ChorusDepth{62}, .voices = ChorusVoices{5},
+                .cleanBass = ChorusBass{250}, .warm = true, .mix = ChorusMix{58}}},
+        {"Quarter Pulse", "Sweep a pair of voices every four steps",
+         Chorus{.sync = true, .steps = ChorusSteps{4}, .depth = ChorusDepth{28}, .voices = ChorusVoices{2},
+                .mix = ChorusMix{44}}},
+        {"Tape Wow", "Bend the whole sound slowly in mono",
+         Chorus{.speed = ChorusSpeed{22}, .depth = ChorusDepth{80}, .voices = ChorusVoices{1},
+                .stereo = ChorusStereo{0}, .warm = true, .mix = ChorusMix{100}}},
+        {"Narrow Choir", "Group seven voices close to the centre",
+         Chorus{.speed = ChorusSpeed{72}, .depth = ChorusDepth{32}, .voices = ChorusVoices{7},
+                .stereo = ChorusStereo{18}, .mix = ChorusMix{60}}},
+        {"Wide Hats", "Spread the high end of a drum loop above 440 Hz",
+         Chorus{.speed = ChorusSpeed{120}, .depth = ChorusDepth{30}, .voices = ChorusVoices{4},
+                .stereo = ChorusStereo{100}, .cleanBass = ChorusBass{440}, .mix = ChorusMix{35}}},
+        {"Eight Step Wash", "Sweep four soft voices together over eight steps",
+         Chorus{.sync = true, .steps = ChorusSteps{8}, .depth = ChorusDepth{74}, .voices = ChorusVoices{4},
+                .stereo = ChorusStereo{42}, .warm = true, .mix = ChorusMix{72}}},
     };
 }
 
@@ -451,6 +730,14 @@ Presets presetsOf(const Maximizer& usual)
         {"Calm", "Louder, and it lets go slowly, for quiet music", push(6, -1, 500)},
         {"Rough", "Very loud, and one hears it work", push(15, -1, 12)},
         {"For MP3", "Louder, with room for the peaks that an MP3 adds", push(6, -2, 150)},
+        {"Group Headroom", "Catch peaks at -6 dB before the group reaches Master", push(0, -6, 180)},
+        {"Drum Snap", "Bring up drum tails and recover quickly between hits", push(5, -3, 45)},
+        {"Steady Bass", "Hold the gain down between low bass notes", push(4, -3, 400)},
+        {"Quiet Piano", "Lift soft phrases a little and ease back over most of a second", push(2, -1, 800)},
+        {"Crushed Drums", "Press drum hits hard and bring the room sound forward", push(12, -4, 35)},
+        {"Vocal Lift", "Bring up quieter words with a moderate release", push(7, -3, 220)},
+        {"Long Chords", "Keep a dense pad level with a slow release", push(8, -2, 700)},
+        {"Peak Catcher", "Trim brief spikes at -2 dB and let go quickly", push(0, -2, 25)},
     };
 }
 
