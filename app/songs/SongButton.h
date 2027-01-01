@@ -14,6 +14,8 @@ public:
     // With an arrow in place of the label.
     SongButton(Arrow, const juce::String& name, const juce::String& explanation);
 
+    bool showDeleteSign = false;
+
     void explain(const juce::String& newExplanation);
 
     // Greys it out when there is a reason why it cannot be used now.

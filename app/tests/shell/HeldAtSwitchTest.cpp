@@ -125,7 +125,7 @@ TEST_CASE("a button that is held when another song comes into view does nothing 
 {
     using Source = juce::MouseInputSource::InputSourceType;
     for (const Source source : {Source::mouse, PageWithButtons::pen}) {
-        for (const char* title : {"Paste", "Clear", "Play", "Tempo up", "Clone", "Next instrument"}) {
+        for (const char* title : {"Paste", "Delete notes", "Play", "Tempo up", "Clone", "Next instrument"}) {
             CAPTURE(juce::String{title});
             CAPTURE(source == Source::mouse);
             TwoOnPage rig;

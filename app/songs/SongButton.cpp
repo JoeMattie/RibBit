@@ -1,4 +1,5 @@
 #include "SongButton.h"
+#include "../controls/Icons.h"
 
 namespace iconsequence::songs {
 
@@ -105,6 +106,19 @@ void SongButton::handleCommandMessage(int command)
 
 void SongButton::paintButton(juce::Graphics& g, bool isHovered, bool isPressed)
 {
+    if (showDeleteSign && isEnabled()) {
+        look::drawButtonBody(g, *this, getLocalBounds(), look::colour::control, look::colour::ribbitRed,
+                             isHovered, isPressed);
+        if (getButtonText() != "DELETE")
+            return getLookAndFeel().drawButtonText(g, *this, isHovered, isPressed);
+        auto area = getLocalBounds().reduced(3, 4);
+        g.setColour(look::colour::text);
+        g.setFont(look::font::label());
+        g.drawFittedText("Delete", area.removeFromBottom(14), juce::Justification::centred, 1);
+        g.setColour(look::colour::ribbitRed);
+        drawIcon(g, Icon::clear, area.toFloat());
+        return;
+    }
     if (!arrow)
         return TextButton::paintButton(g, isHovered, isPressed);
 

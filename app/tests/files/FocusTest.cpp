@@ -594,7 +594,7 @@ TEST_CASE("Tab and a screen reader go through the bank, persistent controls and 
                                   "Transpose down 3 semitones", "Transpose up 3 semitones", "Pattern break", "Pads",
                                   "Transpose down 5 semitones", "Transpose up 5 semitones", "Auto Step", "Computer keys",
                                   "Transpose down an octave", "Transpose up an octave", "Write notes", "Keytar"};
-    juce::StringArray order{"Switch grid focus", "Back to start", "Clear", "Clone notes", "Clone notes to the right",
+    juce::StringArray order{"Switch grid focus", "Back to start", "Delete notes", "Clone notes", "Clone notes to the right",
                             "Cut", "Copy", "Paste", "Wrap", "Select all", "Select between two slots", "Rotate",
                             "Dragging moves notes and patterns", "Glide", "Velocity", "Offset", "Tempo", "Shuffle %",
                             "Metronome", "Half speed", "Reverse", "Options", "Automation", "RACK",
@@ -633,7 +633,7 @@ TEST_CASE("Tab and a screen reader go through the bank, persistent controls and 
 
 TEST_CASE("when a button goes grey while it has the keyboard, Tab goes on from the grid")
 {
-    for (const auto* name : {"Undo", "Redo", "Clear", "Tempo down", "Tempo up", "Octave down", "Octave up"}) {
+    for (const auto* name : {"Undo", "Redo", "Delete notes", "Tempo down", "Tempo up", "Octave down", "Octave up"}) {
         CAPTURE(std::string{name});
         FocusPage rig;
         const auto isSlower = juce::String{name} == "Tempo down";

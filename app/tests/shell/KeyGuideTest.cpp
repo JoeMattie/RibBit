@@ -157,7 +157,7 @@ TEST_CASE("every button that has a key gets one cap, on the page and beside all 
 
     CHECK(rig.capOn("Play") == "F1");
     CHECK(rig.capOn("Redo") == "F4");
-    CHECK(rig.capOn("Clear") == "1");
+    CHECK(rig.capOn("Delete notes") == "1");
     CHECK(rig.capOn("Step forward") == "5");
     CHECK(rig.capOn("Song") == "Esc");
     CHECK(rig.capOn("Cut") == withCommandKey("X"));
@@ -225,7 +225,7 @@ TEST_CASE("only buttons that can be seen get a cap")
     rig.pointAtFieldInRow();
     // Transport and Back to start, Song and X or Y, five edits, Cut, All, Rotate and Select.
     CHECK(rig.caps().size() == 7 + 2 + 5 + 4);
-    CHECK(rig.capOn("Clear") == "1");
+    CHECK(rig.capOn("Delete notes") == "1");
     CHECK(rig.capOn("Paste") == withCommandKey("V"));
     CHECK(rig.capOn("Play") == "F1");
     for (const char* visible : {"Rotate", "Cut", "Select all"})
@@ -294,7 +294,7 @@ TEST_CASE("the tooltip of a button ends with its key, also for screen readers")
         return button.getTooltip();
     };
     CHECK(textOf("Play").endsWith(" (F1)"));
-    CHECK(textOf("Clear").endsWith(" (1)"));
+    CHECK(textOf("Delete notes").endsWith(" (1)"));
     CHECK(textOf("Cut") == "Cut (" + withCommandKey("X") + ")");
     CHECK_FALSE(textOf("Glide").endsWith(")"));
 

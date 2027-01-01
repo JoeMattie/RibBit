@@ -61,7 +61,7 @@ TEST_CASE("the left shelf has five shortcut rows with the W position unused")
     ShelfRig rig;
     const std::array<std::array<const char*, 5>, 5> rows{{
         {"Back to start", "Play", "Loop", "Undo", "Redo"},
-        {"Clear", "Clone notes", "Clone notes to the right", "Step back", "Step forward"},
+        {"Delete notes", "Clone notes", "Clone notes to the right", "Step back", "Step forward"},
         {"Rotate", nullptr, "Select between two slots", "Pattern break", "Stop note"},
         {"Transpose up a semitone", "Transpose up 2 semitones", "Transpose up 3 semitones", "Transpose up 5 semitones",
          "Transpose up an octave"},
@@ -101,7 +101,7 @@ TEST_CASE("all 24 buttons are drawn equally large, in straight columns and rows 
         columns.insert(drawn.getX());
         rows.insert(drawn.getY());
 
-        const auto isPlay = button.getTitle() == "Play", isRed = button.getTitle() == "Clear" && button.isEnabled();
+        const auto isPlay = button.getTitle() == "Play", isRed = button.getTitle() == "Delete notes" && button.isEnabled();
         CHECK(edgeOf(button) == (isPlay  ? look::colour::ribbitGreen
                                  : isRed ? look::colour::ribbitRed
                                          : look::colour::outline));
@@ -196,14 +196,14 @@ TEST_CASE("the space bar plays and stops, once for each press")
 TEST_CASE("step, stop and clear do their jobs at the cursor")
 {
     ShelfRig rig;
-    CHECK_FALSE(rig.canPress("Clear"));
+    CHECK_FALSE(rig.canPress("Delete notes"));
     rig.press("Step forward");
     CHECK(rig.app.workspace.cursor() == SlotPosition{0, 1});
     rig.press("Stop note");
     CHECK(std::holds_alternative<Stop>(rig.at(0, 1)));
-    rig.press("Clear");
+    rig.press("Delete notes");
     CHECK(std::holds_alternative<Empty>(rig.at(0, 1)));
-    CHECK_FALSE(rig.canPress("Clear"));
+    CHECK_FALSE(rig.canPress("Delete notes"));
     rig.press("Step back");
     CHECK(rig.app.workspace.cursor() == SlotPosition{0, 0});
 }
@@ -332,7 +332,7 @@ TEST_CASE("the pitch buttons show only their number and can be pressed only whil
     }
     rig.app.workspace.enterStop();
     rig.deliverChanges();
-    CHECK(rig.canPress("Clear"));
+    CHECK(rig.canPress("Delete notes"));
     CHECK_FALSE(rig.canPress(pitchButtons[0].title)); // A stop has no pitch.
 
     rig.put(2, 6, noteWith(60));
@@ -355,7 +355,7 @@ TEST_CASE("while a finger holds the grid, only To start, Play and Loop do anythi
     const Song before = rig.app.editor.song();
 
     workspace.setDragging(true);
-    std::vector<const char*> edits{"Undo",        "Redo",         "Clear",         "Clone notes to the right",
+    std::vector<const char*> edits{"Undo",        "Redo",         "Delete notes",         "Clone notes to the right",
                                    "Rotate",      "Pattern break", "Stop note", "Step back", "Step forward"};
     for (const auto& button : pitchButtons)
         edits.push_back(button.title);
@@ -379,7 +379,7 @@ TEST_CASE("while a finger holds the grid, only To start, Play and Loop do anythi
     CHECK(workspace.playhead().step == 0);
 
     workspace.setDragging(false);
-    rig.press("Clear");
+    rig.press("Delete notes");
     CHECK_FALSE(rig.noteAt(0, 0));
 }
 
@@ -388,7 +388,7 @@ TEST_CASE("the X and the edge of Clear are red, and nothing else on the button h
     ShelfRig rig;
     rig.put(0, 0, noteWith(60));
     rig.app.workspace.tapSlot({0, 0});
-    checkSignAndEdge(find(rig.area, "Clear"), look::colour::ribbitRed, find(rig.area, "Step back"));
+    checkSignAndEdge(find(rig.area, "Delete notes"), look::colour::ribbitRed, find(rig.area, "Step back"));
 }
 
 TEST_CASE("the ring that shows where the keyboard is takes the place of the red edge of Clear")
@@ -397,7 +397,7 @@ TEST_CASE("the ring that shows where the keyboard is takes the place of the red 
     HiddenWindow window{rig.area};
     rig.put(0, 0, noteWith(60));
     rig.app.workspace.tapSlot({0, 0});
-    auto& clear = find(rig.area, "Clear");
+    auto& clear = find(rig.area, "Delete notes");
     clear.grabKeyboardFocus();
     REQUIRE(clear.hasKeyboardFocus(false));
     CHECK(edgeOf(clear) == look::colour::focus);
@@ -406,11 +406,11 @@ TEST_CASE("the ring that shows where the keyboard is takes the place of the red 
 TEST_CASE("the X and the edge have no colour of their own when Clear cannot be pressed")
 {
     ShelfRig rig;
-    REQUIRE_FALSE(rig.canPress("Clear"));
+    REQUIRE_FALSE(rig.canPress("Delete notes"));
     REQUIRE_FALSE(rig.canPress("Transpose up a semitone"));
-    CHECK(strongestColour(find(rig.area, "Clear")) ==
+    CHECK(strongestColour(find(rig.area, "Delete notes")) ==
           doctest::Approx(strongestColour(find(rig.area, "Transpose up a semitone"))).epsilon(0.05));
-    CHECK(edgeOf(find(rig.area, "Clear")) == look::colour::outline);
+    CHECK(edgeOf(find(rig.area, "Delete notes")) == look::colour::outline);
     CHECK(edgeOf(find(rig.area, "Transpose up a semitone")) == look::colour::outline);
 }
 
@@ -445,7 +445,7 @@ struct HalfDoneRig : ShelfRig {
     std::shared_ptr<const Song> song;
 };
 const std::vector<const char*> buttonsThatWait{
-    "Undo", "Redo", "Clear", "Clone notes to the right", "Rotate", "Pattern break", "Stop note"};
+    "Undo", "Redo", "Delete notes", "Clone notes to the right", "Rotate", "Pattern break", "Stop note"};
 } // namespace
 
 TEST_CASE("the Clone button takes the copy onto the pointer and puts it away again, and needs a note or a stop")
@@ -537,7 +537,7 @@ TEST_CASE("while Clone or Select waits, the buttons that would change something 
         CHECK(rig.workspace.isHalfDone());
         rig.workspace.cancelHalfDone();
         for (const char* title : {"Undo", "Redo",
-                                  "Clear", "Clone notes to the right", "Pattern break", "Stop note", "Step back",
+                                  "Delete notes", "Clone notes to the right", "Pattern break", "Stop note", "Step back",
                                   "Step forward", "Transpose up a semitone"})
             CHECK(rig.canPress(title));
     }
@@ -558,7 +558,7 @@ TEST_CASE("a waiting Clone or Select is red like Clear, and a bar at its top say
         auto& button = find(rig.area, title);
         CHECK(edgeOf(button) == look::colour::outline);
         CHECK(pointsIn(button, look::colour::ribbitRed) == 0);
-        CHECK(pointsOfBar(find(rig.area, "Clear")) < 10); // It has no bar, only the two sides of its edge.
+        CHECK(pointsOfBar(find(rig.area, "Delete notes")) < 10); // It has no bar, only the two sides of its edge.
         rig.press(title);
         checkSignAndEdge(button, look::colour::ribbitRed, find(rig.area, "Stop note"));
         CHECK(pointsOfBar(button) > button.getWidth() / 2);

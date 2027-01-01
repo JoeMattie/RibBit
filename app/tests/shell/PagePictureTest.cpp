@@ -463,7 +463,7 @@ TEST_CASE("pictures of Play and Clear: greyed out, and with the ring that shows 
 {
     PageWithNotes rig;
     HiddenWindow window{*rig.page};
-    for (const auto& [title, name] : {std::pair{"Play", "ring-on-play"}, {"Clear", "ring-on-clear"}}) {
+    for (const auto& [title, name] : {std::pair{"Play", "ring-on-play"}, {"Delete notes", "ring-on-clear"}}) {
         auto& button = find(*rig.page, title);
         button.grabKeyboardFocus();
         REQUIRE(button.hasKeyboardFocus(false));
@@ -472,7 +472,7 @@ TEST_CASE("pictures of Play and Clear: greyed out, and with the ring that shows 
     window.grabKeyboardFocus();
     rig.app.workspace.tapSlot({3, 9});
     deliverMessages();
-    REQUIRE_FALSE(find(*rig.page, "Clear").isEnabled());
+    REQUIRE_FALSE(find(*rig.page, "Delete notes").isEnabled());
     rig.keepInEverySize("clear-greyed-out");
 }
 

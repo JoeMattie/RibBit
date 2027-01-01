@@ -88,7 +88,7 @@ TEST_CASE("the context bar separates the Pattern Grid from the editable grid")
         rig.setPageSize(size);
         const auto button = [&rig](const char* title) { return rig.placeOfButton(title); };
         const auto number = [&rig](const char* name) { return rig.placeOfNumber(name); };
-        const auto row = button("Clear");
+        const auto row = button("Delete notes");
         const auto patterns = rig.placeOf(find<juce::Component>(rig.page, "Song"));
         const auto grid = rig.placeOf(rig.grid);
         CHECK(patterns.getBottom() < row.getY());
@@ -302,7 +302,7 @@ TEST_CASE("what is grey only because the mixer covers the notes says that it has
         CHECK((saysIt(*button) || !isGreyForMixer));
         CHECK_FALSE((saysIt(*button) && button->isEnabled()));
     }
-    for (const char* title : {"Glide", "Select all", "Cut", "Copy", "Paste", "Clear",
+    for (const char* title : {"Glide", "Select all", "Cut", "Copy", "Paste", "Delete notes",
                               "Clone notes", "Clone notes to the right", "Step back", "Step forward"}) {
         CAPTURE(juce::String{title});
         CHECK(waiting.contains(title));
@@ -607,7 +607,7 @@ TEST_CASE("shared edits keep their order when the target changes between grids")
             CAPTURE(juce::String{name});
             CHECK(rig.page.getComponentAt(place.getCentre()) == &button);
         };
-        for (const auto* name : {"Clone notes", "Clone notes to the right", "Clear", "Copy", "Paste"})
+        for (const auto* name : {"Clone notes", "Clone notes to the right", "Delete notes", "Copy", "Paste"})
             checkRow(name);
         const auto before = rig.workspace.selection();
         rig.clickAt(strip, {42.0f, 22.0f});
@@ -677,7 +677,7 @@ TEST_CASE("both grids scroll and edit above Mixer faders")
             rig.window.turnWheelAt(rig.grid, rig.centreOf({2, 2}), {.deltaY = -10.0f}, rig.time += 1000);
             rig.clickSlot(last);
             REQUIRE(rig.workspace.cursor() == last);
-            rig.clickButton("Clear");
+            rig.clickButton("Delete notes");
             CHECK(std::holds_alternative<Empty>(rig.workspace.shownSlot(last)));
             CHECK_FALSE(rig.workspace.shownAutomation().contains(last));
             rig.clickButton("Mixer");
@@ -749,7 +749,7 @@ TEST_CASE("the rack alone leaves the footer and track sends available")
         CHECK(rig.placeOf(send).getBottom() <= rig.placeOf(rig.grid).getY());
         CHECK_FALSE(find(rig.page, "Track 4 mute").isShowing());
         rig.clickSlot({4, 9});
-        rig.clickButton("Clear");
+        rig.clickButton("Delete notes");
         CHECK(std::holds_alternative<Empty>(rig.workspace.shownSlot({4, 9})));
         rig.clickButton("RACK");
         CHECK_FALSE(rig.isPanelOpen());
@@ -807,7 +807,7 @@ TEST_CASE("RACK and Mixer leave the selected grid editable in either free half")
             CHECK(rig.app.toggles.isOn(Toggle::twoRowKeyboard));
             rig.clickSlot(last);
             REQUIRE(rig.workspace.cursor() == last);
-            rig.clickButton("Clear");
+            rig.clickButton("Delete notes");
             CHECK(std::holds_alternative<Empty>(rig.workspace.shownSlot(last)) == !rackFirst);
             CHECK(rig.workspace.shownAutomation().contains(last) == !rackFirst);
             rig.clickButton(first);
@@ -1204,7 +1204,7 @@ TEST_CASE("the radar and Mixer leave either grid editable in the free half")
             CHECK(rig.workspace.cursor() == rig.start);
             rig.clickSlot(last);
             REQUIRE(rig.workspace.cursor() == last);
-            rig.clickButton("Clear");
+            rig.clickButton("Delete notes");
             CHECK(std::holds_alternative<Empty>(rig.workspace.shownSlot(last)));
             CHECK_FALSE(rig.workspace.shownAutomation().contains(last));
             rig.clickButton("FX Shelf");
@@ -1893,4 +1893,18 @@ TEST_CASE("footer drag direction and owner stay fixed until release or Escape")
             CHECK(rig.places() == closed);
         }
     }
+}
+
+TEST_CASE("both grid targets show a red Delete action")
+{
+    RowsPage rig;
+    const auto checkDelete = [&](const char* name) {
+        auto& button = find(rig.page, name);
+        REQUIRE(button.isShowing());
+        CHECK(button.getButtonText().equalsIgnoreCase("Delete"));
+        CHECK(edgeOf(button) == look::colour::ribbitRed);
+    };
+    checkDelete("Delete notes");
+    rig.clickAt(find<juce::Component>(rig.page, "Song"), {42, 22});
+    checkDelete("Delete");
 }
