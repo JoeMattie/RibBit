@@ -42,6 +42,7 @@ struct HeldKeysPage : QuickPage {
     HeldKeysPage(Letters letters, bool reportsLikeMac) : isMac(reportsLikeMac)
     {
         app.workspace.setWriting(true);
+        REQUIRE(app.editor.apply(setInstrumentDrum(InstrumentNumber{1}, false)).ok());
         use(letters);
         selectNotesOn(1);
         app.workspace.copy();
