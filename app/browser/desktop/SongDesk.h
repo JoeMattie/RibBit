@@ -16,7 +16,10 @@ public:
 
     juce::ChangeBroadcaster changes;
     std::function<SongState(const SongState&)> asWritten;
-    void songChanged() { changes.sendChangeMessage(); }
+    void songChanged() { ++revision; changes.sendChangeMessage(); }
+    unsigned songRevision() const { return revision; }
+    bool takeSaveRequest() { return std::exchange(saveRequested, false); }
+    void savedInBrowser();
     juce::String title() const;
     bool hasUnsavedChanges(WhichSong) const;
     bool hasUnsavedChanges() const { return hasUnsavedChanges(inView); }
@@ -33,7 +36,7 @@ public:
     std::optional<WhichSong> songPlaying() const;
 
     void showFileLimits();
-    void save() { showFileLimits(); }
+    void save() { saveRequested = true; changes.sendChangeMessage(); }
     void saveAs() { showFileLimits(); }
     void newSong() { showFileLimits(); }
 
@@ -53,6 +56,8 @@ private:
     Editor& editor;
     Workspace& workspace;
     SongState originalA, originalB;
+    unsigned revision = 0;
+    bool saveRequested = false;
     bool switching = false;
     WhichSong inView = WhichSong::a;
     std::unique_ptr<SongAside> aside;

@@ -6,6 +6,7 @@ import {present} from './canvas.js';
 import {listenMidi} from './midi.js';
 import {listen} from './input.js';
 import {startAudio, prepareForPaint} from './audio.js';
+import {recover} from './recovery.js';
 import {serviceSongs} from './song.js';
 
 import {serviceMidi} from './exportMidi.js';
@@ -33,6 +34,7 @@ async function start() {
     }
     resize();
     api.attach();
+    const save = recover(api, document.querySelector('#recovery'));
     api.dispatch();
     paint();
     status.hidden = true;
@@ -46,6 +48,7 @@ async function start() {
         serviceSongs(api, redraw);
         serviceMidi(api);
         prepareForPaint();
+        save();
         saveSettings(api);
         if (pendingPaint !== undefined) return;
         pendingPaint = setTimeout(() => {
@@ -61,6 +64,7 @@ async function start() {
         redraw();
     });
     window.addEventListener('pagehide', event => {
+        save();
         saveSettings(api);
         if (event.persisted) return;
         clearTimeout(pendingPaint);
