@@ -27,6 +27,23 @@ Presets presetsOf(const Delay& usual)
         {"Wide", "Echoes that go from side to side", echoes(3, 4, 45, 5000, 65)},
         {"Long and dark", "Slow echoes that lie behind the song", echoes(6, 8, 60, 1300, 65)},
         {"Endless", "Echoes that hardly die away", echoes(4, 6, 85, 2500, 55)},
+        {"Slapback", "A single close bounce behind a lead",
+         Delay{.left{1, 2}, .right{1, 2}, .repeats{0},
+               .highCut{5000}, .volume{45}}},
+        {"Triplet trail", "Triplet echoes that fade into the next beat",
+         Delay{.left{4, 3}, .right{4, 3}, .repeats{45}, .highCut{6300}, .volume{40}}},
+        {"Dotted bounce", "An echo crosses to the other side every three steps",
+         Delay{.left{3}, .right{3}, .repeats{55}, .volume{55}, .pingPong = true}},
+        {"Skipping stones", "A quick left tap and a longer wait for the right",
+         Delay{.left{1}, .right{3}, .repeats{60}, .highCut{8000}, .volume{45}, .pingPong = true}},
+        {"Tape flutter", "Short repeats wobble and soften as they fade",
+         Delay{.left{2}, .right{2}, .repeats{48}, .highCut{3200}, .volume{55}, .tape{75}}},
+        {"Dub throw", "A worn echo drifts across the beat and back",
+         Delay{.left{6}, .right{6}, .repeats{72}, .highCut{2200}, .volume{50}, .pingPong = true, .tape{45}}},
+        {"Ducked lead", "The echoes step forward when the lead pauses",
+         Delay{.left{3}, .right{5}, .repeats{55}, .highCut{5600}, .volume{65}, .duck{85}}},
+        {"One bar later", "A quiet answer a full sixteen steps later", echoes(16, 16, 0, 6300, 40)},
+        {"Cross rhythm", "Five steps on the left against seven on the right", echoes(5, 7, 48, 8000, 42)},
     };
 }
 
@@ -50,6 +67,19 @@ Presets presetsOf(const Reverb& usual)
         {"Dark", "Without the high tones, so it stays behind the song", room(2500, 200, 1800)},
         {"Thin and bright", "Without the low tones, so bass and kick stay clear", room(1800, 790, 13000)},
         {"Late", "It begins a whole step after the sound", late},
+        {"Drum booth", "A tight room that thickens a snare", room(300, 320, 5000)},
+        {"Bright tiles", "A quick splash of treble behind each hit", room(800, 450, 16000)},
+        {"Wooden stage", "Warm reflections with plenty of low end", room(1200, 80, 4000)},
+        {"Vocal plate", "A bright tail leaves the start of each word clear",
+         Reverb{.length{2100}, .gap{65}, .lowCut{250}, .highCut{10000}, .volume{50}}},
+        {"After the chord", "A long wash fills the spaces between chords",
+         Reverb{.length{3800}, .gap{45}, .lowCut{160}, .volume{60}, .duck{80}}},
+        {"Half beat gap", "A short room answers each hit two steps later",
+         Reverb{.length{900}, .gapSync = true, .gapSteps{20}, .lowCut{360}, .volume{55}}},
+        {"Octave mist", "A faint upper octave hangs above the notes",
+         Reverb{.length{2700}, .lowCut{400}, .highCut{8900}, .volume{45}, .shimmer{28}}},
+        {"Rising choir", "Octaves build into a high sustained chord",
+         Reverb{.length{4500}, .gap{80}, .lowCut{280}, .highCut{11000}, .volume{40}, .shimmer{68}}},
     };
 }
 
@@ -72,6 +102,21 @@ Presets presetsOf(const TrackFilter& usual)
         {"Only treble", "Only the highest tones are left", filter(Type::high, 3200, 15, 15)},
         {"Telephone", "Only the tones in the middle", filter(Type::band, 1600, 40, 16)},
         {"Whistle", "One tone stands out", filter(Type::band, 2000, 90, 14)},
+        {"Sub cleanup", "Cut deep rumble steeply and keep the body of the bass",
+         TrackFilter{.type = Type::high, .cutoff{40}, .resonance{5}, .slope = TrackFilter::Slope::of24}},
+        {"Soft cymbals", "Round off the sharp top of a drum loop", filter(Type::low, 7200, 5, 1)},
+        {"Hollow keys", "Take out the lows and add a small peak above them", filter(Type::high, 500, 48, 4)},
+        {"Long sweep", "Open and close the top end over 32 steps",
+         TrackFilter{.cutoff{1800}, .resonance{32}, .gain{3}, .wobble{60}, .steps{32}}},
+        {"Beat drop", "The cutoff falls and snaps open on each beat",
+         TrackFilter{.cutoff{900}, .resonance{46}, .gain{4}, .wobble{45}, .shape = TrackFilter::Shape::ramp}},
+        {"Two tone", "Jump between two bands of sound every step",
+         TrackFilter{.type = Type::band, .cutoff{1100}, .resonance{40}, .gain{8}, .wobble{30},
+                     .shape = TrackFilter::Shape::square, .steps{2}}},
+        {"Bass wah", "Loud plucks open a resonant low pass",
+         TrackFilter{.cutoff{250}, .resonance{55}, .gain{4}, .follow{70}}},
+        {"Soft attack", "The filter closes on loud hits and brightens as they fade",
+         TrackFilter{.cutoff{6400}, .resonance{12}, .gain{2}, .follow{-55}}},
     };
 }
 
@@ -85,6 +130,13 @@ Presets presetsOf(const Compressor& usual)
                           .release = CompressorRelease{release},
                           .gain = CompressorGain{gain}};
     };
+    auto drums = squash(-26, 8, 5, 80, 20);
+    drums.mix = CompressorMix{40};
+    auto glue = squash(-14, 2, 35, 350, 3);
+    glue.bassCut = CompressorBassCut{110};
+    auto room = squash(-30, 12, 2, 220, 24);
+    room.bassCut = CompressorBassCut{200};
+    room.mix = CompressorMix{55};
     return {
         {"Even out", "Holds back only what is much too loud", usual},
         {"A little", "Hardly heard, and the tracks are more alike", squash(-12, 2, 20, 200, 3)},
@@ -92,6 +144,15 @@ Presets presetsOf(const Compressor& usual)
         {"Punch", "The start of each note stands out, for drums", squash(-18, 4, 40, 120, 10)},
         {"Squashed", "Everything is about as loud, also what was quiet", squash(-24, 10, 3, 100, 20)},
         {"Pumping", "All goes down with each kick and comes back slowly", squash(-30, 20, 1, 400, 24)},
+        {"Fast peaks", "Tame sudden spikes and let go quickly", squash(-6, 12, 1, 50, 0)},
+        {"Bass anchor", "Keep long bass notes steady without flattening the pluck", squash(-20, 4, 25, 250, 8)},
+        {"Vocal ride", "Bring quieter syllables closer to the loud ones", squash(-21, 3, 6, 110, 9)},
+        {"Snare attack", "Let the stick hit through and pull down the ring", squash(-16, 6, 18, 70, 6)},
+        {"Long sustain", "Smooth out a held chord with a slow recovery", squash(-22, 3, 12, 900, 10)},
+        {"Parallel drums", "Blend a dense drum sound under the original hits", drums},
+        {"Light glue", "Keep the mix together without reacting to deep kicks", glue},
+        {"Room crush", "Bring out the space around a kit behind the dry sound", room},
+        {"Slow swell", "Keep the first part of each chord and soften the rest", squash(-18, 5, 100, 500, 5)},
     };
 }
 
@@ -128,6 +189,18 @@ Presets presetsOf(const Eq& usual)
         {"No rumble", "Takes only the lowest tones away", with({{lowest, Type::highPass, 100, 0}})},
         {"Old radio", "Only the middle is left",
          with({{lowest, Type::highPass, 400, 0}, {middle, Type::bell, 1500, 12}, {highest, Type::lowPass, 3550, 0}})},
+        {"Kick focus", "Lift the thump and trim the boxy sound above it",
+         with({{lowest, Type::bell, 63, 8}, {low, Type::bell, 400, -7}})},
+        {"Bass definition", "Cut subsonic rumble and bring out the pluck",
+         with({{lowest, Type::highPass, 32, 0}, {middle, Type::bell, 850, 7}})},
+        {"Soft consonants", "Ease the hiss in a sharp voice", with({{high, Type::bell, 6700, -8}})},
+        {"Snare body", "Add weight below the snap and lift the stick hit",
+         with({{low, Type::bell, 200, 6}, {high, Type::bell, 4500, 5}})},
+        {"Under the vocal", "Leave space in the middle for a singer", with({{middle, Type::bell, 2000, -9}})},
+        {"Air and space", "Clear the lows and lift the very top",
+         with({{lowest, Type::highPass, 180, 0}, {highest, Type::highShelf, 11800, 7}})},
+        {"Muffled room", "Roll off the highs and bring out the low mids",
+         with({{low, Type::bell, 250, 5}, {highest, Type::lowPass, 2500, 0}})},
     };
 }
 
