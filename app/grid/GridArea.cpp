@@ -132,7 +132,10 @@ void GridArea::mouseDown(const juce::MouseEvent& event)
                       .kind = kindOfPress(lastClick, *slot, event),
                       .isPlain = !event.mods.isAnyModifierKeyDown()};
     workspace.setDragging(true); // Playback now waits before it brings up another pattern.
-    if (press->isTap())
+    if (press->kind == PressKind::secondPress && event.source.isMouse())
+        if (const auto* note = std::get_if<Note>(&lastClick->contents))
+            press->noteToClear = *note;
+    if (press->isTap() && !press->noteToClear)
         workspace.hearSlot(*slot);
 }
 
@@ -182,8 +185,14 @@ void GridArea::mouseUp(const juce::MouseEvent& event)
 
     const auto done = *std::exchange(press, std::nullopt);
     switch (done.kind) {
-    case PressKind::tap:
     case PressKind::secondPress:
+        if (done.noteToClear && !done.firstDirection && places.slotAt(event.position) == done.from) {
+            if (workspace.shownSlot(done.from) == Slot{*done.noteToClear})
+                workspace.change(clearing(SlotRect::single(done.from)));
+            break;
+        }
+        [[fallthrough]];
+    case PressKind::tap:
         workspace.tapSlot(done.from, done.isPlain);
         click = Click{.patterns = done.patterns,
                       .slot = done.from,
