@@ -152,6 +152,7 @@ TEST_CASE("only a tap switches the instrument")
          }},
         {"the wheel",
          [](auto& t) {
+             t.workspace.select(SlotRect::single(bassNote));
              t.finger.turnWheel(t.centreOf(bassNote), {.deltaX = 0, .deltaY = 1, .isReversed = false, .isSmooth = true,
                                                        .isInertial = false});
          }},

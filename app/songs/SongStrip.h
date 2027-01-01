@@ -233,6 +233,7 @@ private:
         WheelNotches notches;
     };
 
+    void leaveWheelPattern(std::optional<juce::Point<float>>);
     void endWheelTurn();
     bool turnWheelOnNumbers(const juce::MouseEvent& inWindow, const juce::MouseWheelDetails&);
     Part partAt(juce::Point<float>) const;

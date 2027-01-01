@@ -88,6 +88,7 @@ void GridArea::mouseDown(const juce::MouseEvent& event)
     cancelPress(); // In case the last release never arrived.
     endCarrying();
     endWheelRun();
+    isWheelIgnored = false;
     const auto lastClick = std::exchange(click, std::nullopt);
     const auto button = buttonOf(event);
     cornerFinger.reset();
@@ -240,40 +241,43 @@ void GridArea::mouseMove(const juce::MouseEvent& event)
         cancelPress(); // It moves with nothing pressed, so the release was lost.
     pointAt(places.slotAt(event.position));
     if (wheelRun && places.slotAt(event.position) != wheelRun->slot)
-        endWheelRun();
+        ignoreWheelUntilRest();
 }
 
 void GridArea::mouseExit(const juce::MouseEvent&)
 {
     pointAt(std::nullopt);
-    endWheelRun();
+    if (wheelRun)
+        ignoreWheelUntilRest();
 }
 
 // Each notch changes the song at once, so that whatever saves it or undoes it sees what is on the screen.
 void GridArea::mouseWheelMove(const juce::MouseEvent& event, const juce::MouseWheelDetails& details)
 {
     const auto slot = places.slotAt(event.position);
-    if (!slot || workspace.side() == PatternSide::automation ||
-        std::holds_alternative<Empty>(workspace.shownSlot(*slot)))
+    if (workspace.isDragging() || event.mods.isAnyMouseButtonDown())
+        return;
+    if (isWheelIgnored || !slot || workspace.side() == PatternSide::automation ||
+        workspace.selection() != SlotRect::single(*slot) || (wheelRun && wheelRun->slot != slot) ||
+        std::holds_alternative<Empty>(workspace.shownSlot(*slot))) {
+        ignoreWheelUntilRest();
         return Component::mouseWheelMove(event, details);
-    if (workspace.isDragging() || event.mods.isAnyMouseButtonDown() || details.isInertial)
+    }
+    if (details.isInertial)
         return;
 
-    if (!isWheelIgnored && !isWheelRunOn(*slot)) {
+    if (!isWheelRunOn(*slot)) {
         endWheelRun();
-        wheelRun = WheelRun{*slot, slotsMovingWith(*slot), workspace.shownPatterns(), editor.snapshot()};
+        wheelRun = WheelRun{*slot, workspace.shownPatterns(), editor.snapshot()};
     }
     wheelRests.startTimer(millisecondsUntilTheWheelRests);
-    if (isWheelIgnored)
-        return;
     const auto byOctaves = event.mods.isShiftDown();
     const auto steps = wheelRun->wheel.turn(details, byOctaves);
     if (steps == 0)
         return;
     const auto& contents = workspace.shownSlot(*slot);
     const auto* note = std::get_if<Note>(&contents);
-    const auto single = wheelRun->slots == SlotRect::single(*slot);
-    if (!note || (single && !byOctaves && note->pitch.value() + steps < Pitch::lowest))
+    if (!note || (!byOctaves && note->pitch.value() + steps < Pitch::lowest))
         return turnSlot(contents, steps);
 
     const auto notes = notesMovingWith(*slot);
@@ -660,7 +664,7 @@ void GridArea::applyWheelChange(const Command& command)
 
 bool GridArea::isWheelRunOn(SlotPosition slot) const
 {
-    return wheelRun && wheelRun->slot == slot && wheelRun->slots == slotsMovingWith(slot) &&
+    return wheelRun && wheelRun->slot == slot && workspace.selection() == SlotRect::single(slot) &&
            wheelRun->patterns == workspace.shownPatterns() && wheelRun->song == editor.snapshot();
 }
 
@@ -668,10 +672,15 @@ bool GridArea::isWheelRunOn(SlotPosition slot) const
 // pattern, the rest of the turn must not change a note there.
 void GridArea::leaveNoteToOthers()
 {
-    const auto isOtherPattern = !wheelRun->patterns.areStillIn(workspace.shownPatterns());
+    if (!wheelRun->patterns.areStillIn(workspace.shownPatterns()) ||
+        workspace.selection() != SlotRect::single(wheelRun->slot))
+        return ignoreWheelUntilRest();
     endWheelRun();
-    if (!isOtherPattern)
-        return;
+}
+
+void GridArea::ignoreWheelUntilRest()
+{
+    endWheelRun();
     isWheelIgnored = true;
     wheelRests.startTimer(millisecondsUntilTheWheelRests);
 }

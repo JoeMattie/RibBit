@@ -60,6 +60,7 @@ struct Player : TestGrid {
     }
     void turnWheel(SlotPosition slot)
     {
+        context.workspace.select(SlotRect::single(slot));
         constexpr float notch = 60.0f / 256.0f;
         finger.turnWheel(centreOf(slot),
                          {.deltaX = 0, .deltaY = notch, .isReversed = false, .isSmooth = true, .isInertial = false});

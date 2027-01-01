@@ -85,16 +85,13 @@ TEST_CASE("a right click on an empty slot copies the selected note with its stop
     t.checkSelected(t.noteAndStop);
 }
 
-TEST_CASE("a note with its stop: the wheel changes only the newest copy, and the next right click copies that")
+TEST_CASE("a copied note and its stop stay selected together and the wheel changes neither")
 {
     GridWithNoteAndStop t;
     auto expected = t.slots();
-    int pitch = low.pitch.value();
     for (const auto slot : {SlotPosition{2, 6}, SlotPosition{2, 10}, SlotPosition{7, 0}}) {
         t.rightClick(slot);
-        Note copy = low;
-        copy.pitch = Pitch{pitch};
-        expected.at(slot) = copy;
+        expected.at(slot) = low;
         expected.at({slot.track, slot.step + 3}) = stop;
         CHECK(t.slots() == expected);
 
@@ -104,9 +101,7 @@ TEST_CASE("a note with its stop: the wheel changes only the newest copy, and the
                             .isReversed = false,
                             .isSmooth = true,
                             .isInertial = false});
-        pitch += 2;
-        copy.pitch = Pitch{pitch};
-        expected.at(slot) = copy;
+        t.checkSelected({.track = slot.track, .step = slot.step, .tracks = 1, .steps = 4});
         CHECK(t.slots() == expected);
     }
 }

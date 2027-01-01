@@ -109,6 +109,8 @@ public:
 
     juce::String getTooltip() override { return strip.tooltipAt(getMouseXYRelative()); }
     juce::MouseCursor getMouseCursor() override { return strip.cursorNow(); }
+    void mouseMove(const juce::MouseEvent& event) override { strip.leaveWheelPattern(event.position); }
+    void mouseExit(const juce::MouseEvent&) override { strip.leaveWheelPattern(std::nullopt); }
     void mouseDown(const juce::MouseEvent& event) override { strip.press(event); }
     void mouseDrag(const juce::MouseEvent& event) override { strip.drag(event); }
     void mouseUp(const juce::MouseEvent& event) override { strip.release(event); }
@@ -313,6 +315,15 @@ void SongStrip::endWheelTurn()
     wheelRun.reset();
 }
 
+void SongStrip::leaveWheelPattern(std::optional<juce::Point<float>> point)
+{
+    if (!wheelRun || !wheelRun->target || !wheelRun->target->row || (point && isOn(*wheelRun->target, *point)))
+        return;
+    wheelRest.stopTimer();
+    wheelRun->target.reset();
+    onEndPatternTurn();
+}
+
 bool SongStrip::turnWheelOnNumbers(const juce::MouseEvent& inWindow, const juce::MouseWheelDetails& wheel)
 {
     if (inWindow.mods.isAnyMouseButtonDown())
@@ -328,8 +339,7 @@ bool SongStrip::turnWheelOnNumbers(const juce::MouseEvent& inWindow, const juce:
         if (!part.row || pattern)
             wheelRun->target = part;
     } else if (wheelRun->target && wheelRun->target->row && (!pattern || part != *wheelRun->target)) {
-        endWheelTurn();
-        wheelRun.emplace(); // Scroll for the rest of this turn, even if the selection comes back under the pointer.
+        leaveWheelPattern(std::nullopt);
     }
     wheelRun->last = inWindow.eventTime;
     if (!wheelRun->target)

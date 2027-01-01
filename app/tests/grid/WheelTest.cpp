@@ -18,7 +18,7 @@ using Mods = juce::ModifierKeys;
 
 namespace {
 constexpr SlotPosition turned{3, 6};
-constexpr SlotPosition selected{5, 20};
+constexpr SlotPosition otherNote{5, 20};
 constexpr float notch = 60.0f / 256.0f; // What JUCE reports for a notch, except for an ordinary wheel on a Mac.
 
 juce::MouseWheelDetails wheel(float x, float y, bool isSmooth)
@@ -54,8 +54,8 @@ struct WheelGrid : test::TestGrid {
     {
         put(turned, Note{.pitch = Pitch{pitch}, .velocity = Velocity{90}, .glide = true});
         put({turned.track, turned.step + 4}, Stop{});
-        put(selected, Note{.pitch = Pitch{48}, .velocity = Velocity{70}});
-        tap(selected);
+        put(otherNote, Note{.pitch = Pitch{48}, .velocity = Velocity{70}});
+        tap(turned);
         moveTo(turned);
     }
 
@@ -116,9 +116,9 @@ TEST_CASE("a notch of the wheel over a note is a semitone, with Shift an octave,
         CHECK(t.shownPitch() == pitch);
 
         const auto& workspace = t.context.workspace;
-        CHECK(workspace.selection() == SlotRect::single(selected));
-        CHECK(workspace.cursor() == selected);
-        CHECK(workspace.velocity() == Velocity{70});
+        CHECK(workspace.selection() == SlotRect::single(turned));
+        CHECK(workspace.cursor() == turned);
+        CHECK(workspace.velocity() == Velocity{90});
         CHECK(workspace.playhead() == playhead);
     }
 }
@@ -294,53 +294,37 @@ TEST_CASE("one run of the wheel over one note is one step to undo")
     CHECK(t.pitch() == 74);
 }
 
-TEST_CASE("a run ends when the pointer leaves the note, when the wheel rests, or when something else changes the song")
+TEST_CASE("a run ends when the wheel rests, or when something else changes the song")
 {
     struct Case {
         std::string what;
         std::function<void(WheelGrid&)> happen;
         int undoSteps;
+        int pitch = 64;
     };
-    for (const auto& [what, happen, undoSteps] :
+    for (const auto& [what, happen, undoSteps, pitch] :
          {Case{"nothing", [](auto&) {}, 1},
           Case{"the pointer moves on the note",
                [](auto& t) { t.finger.moveWithNothingPressed(t.centreOf(turned).translated(9, -9)); }, 1},
-          Case{"the pointer leaves the note and comes back",
-               [](auto& t) {
-                   t.moveTo({turned.track, turned.step + 1});
-                   t.moveTo(turned);
-               },
-               2},
-          Case{"the wheel turns another note", [](auto& t) { t.turn(1, 0, selected); }, 3},
           Case{"the wheel rests", [](auto&) { waitUntilItRests(); }, 2},
-          Case{"a key writes a note", [](auto& t) { t.context.workspace.enterNote(Pitch{50}); }, 3},
+          Case{"a key writes a note", [](auto& t) { t.context.workspace.enterNote(Pitch{50}); }, 3, 52},
           Case{"another edit of the same note",
                [](auto& t) {
                    t.context.workspace.change(
                        setVelocity(t.context.workspace.shownPlace(), SlotRect::single(turned), Velocity{20}));
                },
                3},
-          Case{"a press on the grid", [](auto& t) { t.tap(selected); }, 2}}) {
+          Case{"a press on the grid", [](auto& t) { t.tap(turned); }, 2}}) {
         CAPTURE(what);
         WheelGrid t;
         t.forgetHistory();
         t.turn(2);
         happen(t);
         t.turn(2);
-        CHECK(t.pitch() == 64);
+        CHECK(t.pitch() == pitch);
         CHECK(t.undoSteps() == undoSteps);
         CHECK(t.pitch() == 60);
     }
-}
-
-TEST_CASE("the pointer also leaves a note when it leaves the grid")
-{
-    WheelGrid t;
-    t.forgetHistory();
-    t.turn(1);
-    t.finger.leave();
-    t.turn(1);
-    CHECK(t.undoSteps() == 2);
 }
 
 TEST_CASE("Undo in the middle of a run takes back what the wheel did so far, and what follows is a step of its own")
@@ -395,7 +379,11 @@ TEST_CASE("the wheel passes empty slots and labels to the page")
         CHECK(page.turns == ++turns);
     }
     t.turn(1);
-    CHECK(page.turns == turns); // The note keeps its notch for itself.
+    CHECK(page.turns == ++turns);
+    CHECK(t.context.editor.snapshot() == song);
+    waitUntilItRests();
+    t.turn(1);
+    CHECK(page.turns == turns);
     page.removeChildComponent(&t.grid);
     t.context.workspace.undo();
     CHECK(*t.context.editor.snapshot() == *song);
@@ -420,11 +408,11 @@ TEST_CASE("during a press or a drag, the wheel does nothing")
                                            }},
                                       Case{"a drag of another note",
                                            [](auto& t) {
-                                               t.finger.press(t.centreOf(selected));
+                                               t.finger.press(t.centreOf(otherNote));
                                                t.finger.dragTo(t.centreOf({6, 25}));
                                            }},
                                       Case{"a drag that Escape ended, with the button still down", [](auto& t) {
-                                               t.finger.press(t.centreOf(selected));
+                                               t.finger.press(t.centreOf(otherNote));
                                                t.finger.dragTo(t.centreOf({6, 25}));
                                                t.type(KeyPress{KeyPress::escapeKey});
                                            }}}) {
@@ -493,6 +481,7 @@ TEST_CASE("through a window of JUCE, the wheel reaches a note that lies under th
 {
     test::TestGrid t;
     t.put({3, 0}, Note{.pitch = Pitch{60}});
+    t.context.workspace.select(SlotRect::single({3, 0}));
     REQUIRE(t.context.toggles.playheadStyle() == PlayheadStyle::line);
     test::HiddenWindow window{t.grid};
     window.turnWheelAt(t.grid, t.centreOf({3, 0}).withX(t.grid.slotPlaces().slot({3, 0}).getX() + 1), ordinary(1),
@@ -516,6 +505,7 @@ struct PlayingGrid : test::TestGrid {
         song.tracks.at(silentTrack).volume = Volume{0};
         REQUIRE(context.workspace.openSong(song).ok());
         settle();
+        context.workspace.select(SlotRect::single({3, 0}));
         context.workspace.togglePlay();
     }
 
@@ -630,6 +620,7 @@ TEST_CASE("a notch while the screen catches up to a place taken out of the order
     workspace.togglePlay();
     REQUIRE_FALSE(workspace.isPlaying());
 
+    workspace.select(SlotRect::single(turned));
     t.finger.turnWheel(t.centreOf(turned), ordinary(1), Mods{});
     t.settle();
     const auto pitchIn = [&](PatternId id) {
@@ -652,11 +643,10 @@ TEST_CASE("a scroll crossing the sole selected note never edits it")
 {
     WheelGrid t;
     t.forgetHistory();
-    t.context.workspace.select(SlotRect::single(turned));
     SUBCASE("empty slot") { t.turn(1, 0, {0, 0}); }
-    SUBCASE("another note") { t.turn(1, 0, selected); }
+    SUBCASE("another note") { t.turn(1, 0, otherNote); }
     t.turn(1);
-    CHECK(t.pitchAt(selected) == 48);
+    CHECK(t.pitchAt(otherNote) == 48);
     CHECK(t.pitch() == 60);
     CHECK_FALSE(t.context.editor.canUndo());
 }
@@ -665,11 +655,10 @@ TEST_CASE("leaving the selected note ends editing even on immediate return")
 {
     WheelGrid t;
     t.forgetHistory();
-    t.context.workspace.select(SlotRect::single(turned));
     t.turn(smooth(1));
     REQUIRE(t.pitch() == 61);
     SUBCASE("leave the grid") { t.finger.leave(); }
-    SUBCASE("move between notches") { t.moveTo(selected); }
+    SUBCASE("move between notches") { t.moveTo(otherNote); }
     SUBCASE("wheel elsewhere") { t.turn(smooth(1), 0, {0, 0}); }
     t.moveTo(turned);
     t.turn(smooth(1));
