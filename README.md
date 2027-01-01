@@ -7,9 +7,7 @@
 
 **[Open RibBit in your browser](https://joemattie.github.io/RibBit/)** · [Write your first notes](docs/manual/browser-window.md)
 
-Try the desktop window in a tab. Arrange patterns in the Pattern Grid and write notes in the Note Grid. The context bar follows your selection. **Mixer** shows faders and **RACK** shows effect sends.
-
-**Reloading or closing the tab clears your edits.** The browser window has no desktop file service, export, or hardware MIDI.
+Arrange patterns and write notes. RibBit saves songs X and Y in this browser. [Download a `.rib` backup, open a desktop song, or export WAV or MIDI](docs/manual/browser-songs.md). MIDI keyboard input needs Web MIDI and your permission.
 
 For earlier `.ribweb` projects, [open Classic](https://joemattie.github.io/RibBit/classic/). [Load or open a project](docs/manual/browser-projects.md) or [make a 16-step loop](docs/manual/browser-beta.md).
 

@@ -1,6 +1,6 @@
 # The app
 
-The [browser window](../docs/manual/browser-window.md) shares the desktop app's `PageView` and `AppModel`. [The browser host](browser/desktop.cpp) keeps edits in the tab without the desktop file service, export, or hardware MIDI. [Classic](https://joemattie.github.io/RibBit/classic/) uses the separate [web editor](../web/) for `.ribweb` projects.
+The [browser window](../docs/manual/browser-window.md) shares the desktop app's `PageView` and `AppModel`. [The browser host](browser/desktop.cpp) uses [local recovery](browser/site/recovery.js) for songs X and Y. Its [Song menu](browser/desktop/song.cpp) opens and downloads native `.rib` files and offers WAV and MIDI export. [Web MIDI input](browser/site/midi.js) requires browser support, HTTPS, and permission. [Classic](https://joemattie.github.io/RibBit/classic/) uses the separate [web editor](../web/) for `.ribweb` projects.
 
 One window, one page, no scrolling. The page is always **1280 by 800 units** and is scaled as a whole to fit the window, so your area always has the same size and nothing reflows. The smallest window is 960 by 600, or smaller on a screen without room for that, or if it opened on one. Look at your area in the 960 by 600 size too.
 

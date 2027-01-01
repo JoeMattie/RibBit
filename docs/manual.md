@@ -4,7 +4,7 @@
 
 | Where to work | What you can do | Start here |
 |---|---|---|
-| [Browser window](https://joemattie.github.io/RibBit/) | Try the desktop grids, context bar, **Mixer**, and **RACK**. Edits last only until you reload or close the tab. No desktop file service, export, or hardware MIDI. | [Write two notes](manual/browser-window.md) |
+| [Browser window](https://joemattie.github.io/RibBit/) | Recover songs X and Y locally, exchange `.rib` files with the desktop app, and export WAV or MIDI. | [Write two notes](manual/browser-window.md) · [Manage songs and connect a MIDI keyboard](manual/browser-songs.md) |
 | [Classic](https://joemattie.github.io/RibBit/classic/) | Make a four-track, 16-step loop. Load a local project or open a downloaded `.ribweb` file. | [Make a loop](manual/browser-beta.md) · [Save and reopen projects](manual/browser-projects.md) |
 | Desktop app | Save `.rib` songs, export files, and connect MIDI equipment. Desktop songs and Classic projects are incompatible. | [Build your first song](manual/first-song.md) |
 

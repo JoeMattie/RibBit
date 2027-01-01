@@ -6,6 +6,8 @@ tags: [sound, MIDI]
 
 # Set up sound and MIDI keyboards
 
+These steps cover the desktop app. In the browser, [follow these steps to connect a MIDI keyboard](browser-songs.md#connect-a-midi-keyboard).
+
 Use **Settings** to choose the audio device and buffer, check for dropouts, see MIDI keyboard information, choose the folders for songs, exports, sounds and presets, and change the colours with skins. For playing and writing notes with the keyboard or MIDI keys, see [Play notes with the keyboard](keyboards.md).
 
 ## Open Settings

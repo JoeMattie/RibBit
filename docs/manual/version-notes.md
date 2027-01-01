@@ -10,9 +10,15 @@ The desktop sections cover [RibBit 0.1.0-test.79](https://github.com/JoeMattie/R
 
 ## Browser window
 
-The [published browser window](https://joemattie.github.io/RibBit/) has its own release schedule. Its context bar sits below the grids. **Mixer** and **RACK** each leave room for the grid when open alone. Together they cover it. [Edits last only in the tab](browser-window.md). The window has no desktop file service, export, or hardware MIDI.
+The [published browser window](https://joemattie.github.io/RibBit/) runs [revision 4a9244d](https://github.com/JoeMattie/RibBit/commit/4a9244dfd73abe28ec06337ef006ad7b3147a093). Later desktop changes, including the floating vertical slider, are outside this release.
 
-[Verification](https://github.com/JoeMattie/RibBit/actions/runs/53102564303) and [deployment](https://github.com/JoeMattie/RibBit/actions/runs/53104479862) succeeded for [revision 7e8ea72](https://github.com/JoeMattie/RibBit/commit/7e8ea7254516507290df64e57c90ccbeaad64889). The hosted manifest matched all 21 entries. Chrome checks of the packaged site passed for the piano, **Play**, and **Stop** at 960 × 600 and 1280 × 800.
+- Local recovery restores songs X and Y. **Song** opens and downloads native `.rib` files and exports WAV audio or MIDI notes. See [Browser songs and MIDI input](browser-songs.md).
+- **Connect MIDI keyboard** below the sequencer enables input with Web MIDI support, HTTPS, and permission.
+- Under **Options**, **Settings** shows MIDI inputs and skins. Preferences persist when browser storage is available. The system selects the audio output. The browser controls the buffer and download folder.
+- **About** shows the published commit. **Help** opens the latest manual on `main` in a new tab or offers the address to copy if the page cannot open.
+- Small labels use heavier strokes. Text on the transport controls sits slightly lower.
+
+[Verification](https://github.com/JoeMattie/RibBit/actions/runs/53121386183) and [publication](https://github.com/JoeMattie/RibBit/actions/runs/53134556793) succeeded for this revision. Both live routes and all 28 published files matched the verified site. The Chrome and desktop song transfer checks passed.
 
 ## First browser beta
 
