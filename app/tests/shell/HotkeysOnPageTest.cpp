@@ -40,7 +40,7 @@ struct HotkeyPage : PageWithButtons {
         FAIL("No button says ", text);
     }
 
-    /// Whether the key of Clear empties the slot of the cursor. Puts the note back.
+    /// Whether the 1 shortcut empties the slot of the cursor. Puts the note back.
     bool canClear()
     {
         const Song before = app.editor.song();
@@ -201,7 +201,7 @@ TEST_CASE("the playing bank keeps the two-semitone shortcuts without showing two
     CHECK(rig.app.editor.song() == rig.song);
 }
 
-TEST_CASE("the Clear shortcut leaves notes alone while typing a Synth value")
+TEST_CASE("the 1 shortcut leaves notes alone while typing a Synth value")
 {
     HotkeyPage rig;
     rig.clickText("Edit");
@@ -214,7 +214,7 @@ TEST_CASE("the Clear shortcut leaves notes alone while typing a Synth value")
     CHECK(rig.app.editor.song() == before);
 }
 
-TEST_CASE("the Clear shortcut leaves the song alone when Patterns owns the edit bar")
+TEST_CASE("the 1 shortcut leaves the song alone when Patterns owns the edit bar")
 {
     for (const char key : {'1', '2', '3'}) {
         CAPTURE(key);

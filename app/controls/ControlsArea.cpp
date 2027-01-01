@@ -64,6 +64,9 @@ ControlsArea::ControlsArea(AppContext& contextToUse)
 
 ControlsArea::~ControlsArea()
 {
+    for (const auto* group : {&noteEdits, &patternEdits, &sharedEdits})
+        for (auto* button : *group)
+            button->removeComponentListener(this);
     context.songChanges.removeChangeListener(this);
     workspace.removeListener(this);
     for (auto* number : {&tempo, &shuffle, &velocity, &offset})
@@ -170,18 +173,20 @@ void ControlsArea::connectOptions()
 void ControlsArea::setPatternTarget(bool patterns)
 {
     patternTarget = patterns;
-    for (auto* button : noteEdits)
-        button->setVisible(!patterns);
-    refreshClipboardVisibility();
+    layoutFooter();
 }
 
-void ControlsArea::refreshClipboardVisibility()
+void ControlsArea::componentEnablementChanged(juce::Component& button)
 {
-    const bool showPaste = !patternTarget && workspace.canPaste();
-    copy.setVisible(!patternTarget && workspace.isAnythingSelected());
-    paste.setVisible(showPaste);
-    wrap.setVisible(showPaste && workspace.side() == PatternSide::notes);
-    layoutFooter();
+    const auto& inactive = patternTarget ? noteEdits : patternEdits;
+    bool show = button.isEnabled() && std::ranges::find(inactive, &button) == inactive.end();
+    if (&button == &copy)
+        show = show && workspace.isAnythingSelected();
+    if (&button == &wrap)
+        show = show && paste.isEnabled() && workspace.side() == PatternSide::notes;
+    if (!show && button.hasKeyboardFocus(false))
+        button.giveAwayKeyboardFocus();
+    button.setVisible(show);
 }
 
 void ControlsArea::refresh()
@@ -200,15 +205,12 @@ void ControlsArea::refresh()
     const auto isGliding = canSelect ? workspace.glideAtCursor() : std::nullopt;
     automation.setOn(!showsNotes);
     automation.setEnabled(!workspace.isHalfDone());
-    if (footer.empty())
-        velocity.setVisible(showsNotes && !patternTarget);
     velocity.setEnabled(canEdit);
     const auto note = workspace.noteAtCursor();
     const auto& choices = NoteOffset::choices;
     const auto parts = note ? note->offset.parts() : 0;
     offset.show(static_cast<int>(std::ranges::find(choices, parts) - choices.begin()));
     offset.setEnabled(canSelect && note.has_value());
-    arm.setVisible(!showsNotes);
     arm.refresh();
     const bool selected = workspace.isNoteSelected();
     setInstrument.setEnabled(selected && !workspace.isHalfDone() && !song.trackLock);
@@ -225,12 +227,21 @@ void ControlsArea::refresh()
     for (auto* button : {&glide, &cut, &copy, &paste, &wrap, &selectAll})
         button->setNeededFirst(neededFirst);
 
-    refreshClipboardVisibility();
     paste.setEnabled(canEdit && workspace.canPaste());
     wrap.setOn(workspace.wrapsPaste());
     wrap.setEnabled(canEdit);
     for (auto* button : {&cut, &copy, &selectAll})
         button->setEnabled(canSelect);
+    if (footer.empty()) {
+        velocity.setVisible(showsNotes);
+        arm.setVisible(!showsNotes);
+        copy.setVisible(workspace.isAnythingSelected());
+        paste.setVisible(workspace.canPaste());
+        wrap.setVisible(workspace.canPaste() && showsNotes);
+    } else {
+        automation.setVisible(automation.isEnabled());
+        layoutFooter();
+    }
 }
 
 /// What a hand has begun here was meant for the song that was in view before.
@@ -265,9 +276,14 @@ void ControlsArea::paint(juce::Graphics& g)
     look::drawPanel(g, getLocalBounds());
 }
 
-void ControlsArea::placeFooter(FooterButtons buttons, const std::vector<juce::Component*>& patternEdits)
+void ControlsArea::placeFooter(FooterButtons buttons, const std::vector<juce::Component*>& patterns)
 {
-    noteEdits = {&buttons.clear, &buttons.clone, &buttons.repeat, &cut, &selectAll};
+    noteEdits = {&buttons.clear, &buttons.clone, &buttons.repeat, &cut, &copy, &paste, &wrap, &selectAll};
+    patternEdits = patterns;
+    sharedEdits = {&buttons.switchGrid, &buttons.select, &buttons.rotate, &glide};
+    for (const auto* group : {&noteEdits, &patternEdits, &sharedEdits})
+        for (auto* button : *group)
+            button->addComponentListener(this);
     for (auto* button : {&buttons.switchGrid, &buttons.toStart, &buttons.clear, &buttons.clone, &buttons.repeat, &wrap,
                          &buttons.select, &buttons.rotate, &buttons.metronome, &buttons.halfSpeed, &buttons.reverse})
         addAndMakeVisible(button);
@@ -275,10 +291,10 @@ void ControlsArea::placeFooter(FooterButtons buttons, const std::vector<juce::Co
     buttons.repeat.setButtonText("Repeat");
     slower.setVisible(false);
     faster.setVisible(false);
-    footer = {&buttons.switchGrid, &buttons.toStart, &buttons.clear, &buttons.clone, &buttons.repeat,
-              &cut, &copy, &paste, &wrap};
+    footer = {&buttons.switchGrid, &buttons.toStart};
+    footer.insert(footer.end(), noteEdits.begin(), noteEdits.end());
     footer.insert(footer.end(), patternEdits.begin(), patternEdits.end());
-    footer.insert(footer.end(), {&selectAll, &buttons.select, &buttons.rotate, &dragAction, &glide, &velocity, &offset,
+    footer.insert(footer.end(), {&buttons.select, &buttons.rotate, &dragAction, &glide, &velocity, &offset,
                                  &arm, &tempo, &shuffle, &buttons.metronome, &buttons.halfSpeed, &buttons.reverse, &options});
     int order = 1;
     for (auto* part : footer) {
@@ -294,12 +310,30 @@ void ControlsArea::layoutFooter()
 {
     if (footer.empty())
         return;
-    velocity.setVisible(!patternTarget && workspace.side() == PatternSide::notes && workspace.isNoteSelected());
-    offset.setVisible(velocity.isVisible());
-    auto visible = footer;
-    std::erase_if(visible, [](auto* part) { return !part->isVisible(); });
+    const bool notes = workspace.side() == PatternSide::notes;
+    for (const auto* group : {&noteEdits, &patternEdits, &sharedEdits})
+        for (auto* button : *group)
+            componentEnablementChanged(*button);
+    const bool showValues = !patternTarget && notes && workspace.isNoteSelected();
+    velocity.setVisible(showValues && velocity.isEnabled());
+    offset.setVisible(showValues && offset.isEnabled());
+    arm.setVisible(!notes && arm.isEnabled());
+
+    const auto& inactive = patternTarget ? noteEdits : patternEdits;
+    std::vector<juce::Component*> slots;
+    for (auto* part : footer) {
+        if (std::ranges::find(inactive, part) != inactive.end() || (part == &arm && notes))
+            continue;
+        if (part == &velocity || part == &offset) {
+            if (patternTarget || !notes)
+                continue;
+            if (!showValues)
+                part = nullptr;
+        }
+        slots.push_back(part);
+    }
     auto area = getLocalBounds().withY(4).withHeight(look::size::touchTarget);
-    row.place(area, std::move(visible));
+    row.place(area, std::move(slots));
 }
 
 void ControlsArea::resized()

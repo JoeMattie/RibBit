@@ -162,8 +162,6 @@ public:
     void showTarget(bool patterns, PatternSide side)
     {
         setDescription(patterns ? "Patterns" : side == PatternSide::notes ? "Notes" : "Automation");
-        for (auto* button : getChildren())
-            button->setVisible(patterns);
     }
 };
 

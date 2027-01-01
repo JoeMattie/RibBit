@@ -12,7 +12,7 @@ using namespace iconsequence::test;
 
 namespace {
 
-constexpr int onShelf = 22, inRowsOfPiano = 8;
+constexpr int onShelf = 21, inRowsOfPiano = 8;
 constexpr int elsewhere = 7; // Song, X or Y, Cut, Copy, All and the two Octaves.
 
 struct GuidePage : PageWithButtons {
@@ -178,7 +178,7 @@ TEST_CASE("of X and Y, the one that is not in view shows the key beside ], also 
         CHECK(rig.capOn("Song X") == (isAInView ? juce::String{} : key.label));
         CHECK(rig.capOn("Song Y") == (isAInView ? key.label : juce::String{}));
         CHECK(rig.capOn("Copy").isNotEmpty() == isAInView);
-        CHECK(rig.caps().size() == onShelf + elsewhere - (isAInView ? 0 : 1));
+        CHECK(rig.caps().size() == onShelf + elsewhere - (isAInView ? 0 : 4));
         rig.type({key.keyCode, 0, static_cast<juce::juce_wchar>(letterAt('\\'))});
     }
 }
@@ -212,12 +212,13 @@ TEST_CASE("while Computer is on, the keys of the piano are no hotkeys and have n
     CHECK(rig.caps().size() == onShelf - inRowsOfPiano + elsewhere);
     CHECK(rig.capOn("Transpose up a semitone").isEmpty());
     CHECK(rig.capOn("Transpose down an octave").isEmpty());
-    CHECK(rig.capOn("Rotate").isNotEmpty());
+    CHECK(rig.capOn("Rotate").isEmpty());
 }
 
 TEST_CASE("only buttons that can be seen get a cap")
 {
     GuidePage rig;
+    rig.workspace.select(SlotRect::spanning(GuidePage::start, {1, 5}));
     rig.workspace.copy();
     rig.clickAt(find(rig.page, "Mixer"), {20.0f, 20.0f});
     REQUIRE(rig.isPanelOpen());

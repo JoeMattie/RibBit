@@ -12,7 +12,8 @@ namespace iconsequence {
 struct AppContext;
 
 /// The two rows of editing tools, tempo controls and the way to the mixer.
-class ControlsArea final : public juce::Component, private Workspace::Listener, private juce::ChangeListener {
+class ControlsArea final : public juce::Component, private Workspace::Listener, private juce::ChangeListener,
+                           private juce::ComponentListener {
 public:
     explicit ControlsArea(AppContext&);
     ~ControlsArea() override;
@@ -25,7 +26,7 @@ public:
     struct FooterButtons {
         ToolButton &switchGrid, &toStart, &clear, &clone, &repeat, &select, &rotate, &metronome, &halfSpeed, &reverse;
     };
-    void placeFooter(FooterButtons, const std::vector<juce::Component*>& patternEdits);
+    void placeFooter(FooterButtons, const std::vector<juce::Component*>& patterns);
 
     void paint(juce::Graphics&) override;
     void resized() override;
@@ -40,7 +41,7 @@ private:
     void connectOptions();
     void refresh();
     void refreshDragAction();
-    void refreshClipboardVisibility();
+    void componentEnablementChanged(juce::Component&) override;
     void layoutFooter();
 
     void modeChanged() override { refresh(); }
@@ -56,7 +57,7 @@ private:
 
     ValueSliderRow row;
     std::vector<juce::Component*> footer;
-    std::vector<ToolButton*> noteEdits;
+    std::vector<juce::Component*> noteEdits, patternEdits, sharedEdits;
     NumberControl tempo{"Tempo", "Tempo in beats per minute", {Tempo::lowest, Tempo::highest, 120}};
     ToolButton slower{minusSign(), "Slower", "Slower", "One beat per minute less"};
     ToolButton faster{"+", "Faster", "Faster", "One beat per minute more"};

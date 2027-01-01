@@ -80,8 +80,9 @@ const std::vector<juce::Point<int>> sizes{{1280, 800}, {960, 600}};
 
 TEST_CASE("the context bar separates the Pattern Grid from the editable grid")
 {
-    const DoubleClickTime distinctClicks{0}; // Copy reveals Paste and moves the buttons under the pointer.
+    const DoubleClickTime distinctClicks{0};
     RowsPage rig;
+    rig.workspace.select(SlotRect::spanning(RowsPage::start, {1, 5}));
     rig.clickButton("Copy");
     for (const auto size : sizes) {
         CAPTURE(size.x);
@@ -611,9 +612,10 @@ TEST_CASE("shared edits keep their order when the target changes between grids")
             checkRow(name);
         const auto before = rig.workspace.selection();
         rig.clickAt(strip, {42.0f, 22.0f});
-        for (const auto* name : {"New", "Clone", "Repeat", "Delete", "Copy group", "Paste group as clones",
-                                 "Paste group as repeats"})
+        for (const auto* name : {"New", "Clone", "Repeat", "Delete", "Copy group"})
             checkRow(name);
+        for (const auto* name : {"Paste group as clones", "Paste group as repeats"})
+            CHECK_FALSE(find(rig.page, name).isShowing());
         CHECK(target.getDescription() == "Patterns");
         CHECK_FALSE(find(rig.page, "Velocity").isShowing());
         CHECK_FALSE(find(rig.page, "Clone notes").isShowing());
@@ -632,7 +634,7 @@ TEST_CASE("shared edits keep their order when the target changes between grids")
         CHECK_FALSE(find(rig.page, "Copy").isShowing());
         checkRow("Paste");
         rig.clickButton("Automation");
-        checkRow("Clone notes");
+        CHECK_FALSE(find(rig.page, "Clone notes").isShowing());
         CHECK(target.getDescription() == "Automation");
         CHECK(find(rig.page, "Arm automation note").isShowing());
     }
@@ -1907,4 +1909,51 @@ TEST_CASE("both grid targets show a red Delete action")
     checkDelete("Delete notes");
     rig.clickAt(find<juce::Component>(rig.page, "Song"), {42, 22});
     checkDelete("Delete");
+}
+
+TEST_CASE("context commands leave their places empty until the selection supports them")
+{
+    const DoubleClickTime distinctClicks{0};
+    for (const auto size : sizes) {
+        RowsPage rig;
+        rig.setPageSize(size);
+        const auto checkHidden = [&](const char* name) {
+            CAPTURE(juce::String{name});
+            auto& button = find(rig.page, name);
+            CHECK_FALSE(button.isShowing());
+            CHECK_FALSE(button.hasKeyboardFocus(false));
+            const auto* hit = rig.page.getComponentAt(rig.placeOf(button).getCentre());
+            CHECK(dynamic_cast<const juce::Button*>(hit) == nullptr);
+        };
+        auto& notes = find(rig.page, "Delete notes");
+        const auto select = rig.placeOfButton("Select all");
+        checkHidden("Rotate");
+        rig.workspace.select(SlotRect::spanning(RowsPage::start, {1, 5}));
+        auto& rotate = find(rig.page, "Rotate");
+        REQUIRE(rotate.isShowing());
+        rotate.grabKeyboardFocus();
+        REQUIRE(rotate.hasKeyboardFocus(false));
+        rig.workspace.tapSlot({1, 5});
+        for (auto* name : {"Delete notes", "Clone notes", "Clone notes to the right", "Rotate"})
+            checkHidden(name);
+        CHECK(rig.placeOfButton("Select all") == select);
+        rig.clickSlot(RowsPage::start);
+        CHECK(notes.isShowing());
+        CHECK(find(rig.page, "Clone notes").isShowing());
+        CHECK(find(rig.page, "Clone notes to the right").isShowing());
+
+        auto& strip = find<juce::Component>(rig.page, "Song");
+        rig.clickAt(strip, {42, 22});
+        const auto move = rig.placeOfButton("Dragging moves notes and patterns");
+        rig.pressWithReturn("Delete");
+        for (auto* name : {"Delete", "Clone", "Repeat"})
+            checkHidden(name);
+        CHECK(rig.placeOfButton("Dragging moves notes and patterns") == move);
+        rig.clickButton("Undo");
+        for (auto* name : {"Delete", "Clone", "Repeat"}) {
+            auto& restored = find(rig.page, name);
+            CHECK(restored.isShowing());
+            CHECK(rig.page.getComponentAt(rig.placeOf(restored).getCentre()) == &restored);
+        }
+    }
 }
