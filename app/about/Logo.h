@@ -9,7 +9,7 @@ namespace iconsequence {
 class Logo final : public juce::Component, public juce::SettableTooltipClient {
 public:
     // Says where the logo is within its bounds, because it only fills them when they are a multiple of its squares.
-    explicit Logo(juce::Justification = juce::Justification::topLeft);
+    explicit Logo(juce::Justification = juce::Justification::topLeft, juce::String version = {});
 
     void paint(juce::Graphics&) override;
     std::unique_ptr<juce::AccessibilityHandler> createAccessibilityHandler() override;
@@ -30,6 +30,7 @@ private:
     std::vector<Square> squaresOf(const char* drawing);
 
     juce::Justification justification;
+    const juce::String version;
     float gap = 0;    // Between two squares, as a share of one with its gap.
     float corner = 0; // The radius of a round corner, also as a share.
     const std::vector<Square> onDark, onLight;

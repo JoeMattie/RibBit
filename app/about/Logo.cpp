@@ -5,11 +5,13 @@
 
 namespace iconsequence {
 
-Logo::Logo(juce::Justification whereInBounds)
+Logo::Logo(juce::Justification whereInBounds, juce::String buildVersion)
     : justification(whereInBounds),
+      version(std::move(buildVersion)),
       onDark(squaresOf(LogoData::ribbitlogoslotsondark_svg)),
       onLight(squaresOf(LogoData::ribbitlogoslotsonlight_svg))
 {
+    setDescription(version);
     setTitle("RibBit");
     setInterceptsMouseClicks(false, false);
 }
@@ -38,7 +40,13 @@ void Logo::paint(juce::Graphics& g)
     // From here on, everything is drawn in pixels of the screen, counted from the corner of the window. Half a pixel
     // would be cut off, so only the whole ones inside count. Rounding may have moved an edge by a hair.
     g.addTransform(juce::AffineTransform::translation(-inPixels.getPosition()).scaled(1.0f / pixels));
-    const auto area = inPixels.expanded(0.01f).getLargestIntegerWithin();
+    auto area = inPixels.expanded(0.01f).getLargestIntegerWithin();
+    if (version.isNotEmpty()) {
+        const auto label = area.removeFromRight(area.getWidth() / 7).reduced(1, 0);
+        g.setColour(look::colour::text);
+        g.setFont(look::font::label().withHeight(0.4f * static_cast<float>(area.getHeight())));
+        g.drawFittedText(version, label, juce::Justification::centred, 1, 0.3f);
+    }
     const auto step = juce::jmin(area.getWidth() / columns, area.getHeight() / rows);
 
     // The gaps are much thinner than a pixel. They stay that thin, and only make the edges of the squares darker.

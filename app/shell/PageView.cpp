@@ -1,3 +1,4 @@
+#include "../about/Build.h"
 #include "../about/Logo.h"
 #include "../controls/ControlsArea.h"
 #include "../controls/LeftShelf.h"
@@ -1014,7 +1015,7 @@ private:
     ViewButtons views{controls, synth};
     KeyboardArea::PlayingState beforeEdit = keyboard.playingState();
     Footer footer = Footer::play;
-    Logo logo{juce::Justification::bottomLeft}; // Right above the name of the song.
+    Logo logo{juce::Justification::bottomLeft, thisBuild().version};
     OverloadLine soundWarning{context.sound, OverloadLine::Room::fewWords};
     WindowKeys keys{*this}; // What lies over the page gets them first.
     std::unique_ptr<LargePanel> mixer, other;
