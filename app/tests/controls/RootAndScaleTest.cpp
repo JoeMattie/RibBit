@@ -3,6 +3,8 @@
 #include "TwoRowRig.h"
 
 #include "keyboard/ChoiceButton.h"
+#include "keyboard/ComputerKeys.h"
+#include "keyboard/TwoRowLayout.h"
 
 #include <array>
 #include <vector>
@@ -99,8 +101,7 @@ public:
         forEachLine(place, [&](juce::AccessibilityHandler& line) { names.add(line.getTitle()); });
         return names;
     }
-    /// The list is gone afterwards.
-    void choose(int wanted)
+    void pressLine(int wanted)
     {
         int number = 0;
         std::function<void()> press;
@@ -111,6 +112,10 @@ public:
         REQUIRE(press);
         press();
         deliverMessages();
+    }
+    void choose(int wanted)
+    {
+        pressLine(wanted);
         REQUIRE(lines().isEmpty());
     }
 
@@ -130,7 +135,7 @@ private:
 
 } // namespace
 
-TEST_CASE("the notes of the scale are the light keys, for all 12 roots and all scales, in both rows")
+TEST_CASE("the original Keytar choices keep their intervals at all 12 roots in both rows")
 {
     const std::array<std::vector<int>, 7> semitones{{{0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11},
                                                      {0, 2, 4, 5, 7, 9, 11},
@@ -246,11 +251,14 @@ TEST_CASE("the two lists offer every root and every scale, and each line chooses
         list.choose(root);
         CHECK(rig.chosen() == "Root, " + noteNames[root] + "; Scale or chord, Major");
     }
-    for (int scale = 0; scale < scaleNames.size(); ++scale) {
+    for (const auto& info : scaleTable()) {
+        CAPTURE(juce::String(info.label));
         rig.choice("Scale or chord").onClick();
-        REQUIRE(list.lines() == scaleNames);
-        list.choose(scale);
-        CHECK(rig.chosen() == "Root, C; Scale or chord, " + scaleNames[scale]);
+        if (juce::String(info.group).isNotEmpty())
+            list.pressLine(list.lines().indexOf(info.group));
+        list.choose(list.lines().indexOf(info.label));
+        CHECK(rig.chosen() == juce::String("Root, C; Scale or chord, ") + info.label);
+        CHECK(rig.app.toggles.rootAndScale().scale == info.scale);
     }
 }
 
@@ -377,4 +385,60 @@ TEST_CASE("the selected scale leaves a gap before the arrow")
             CHECK(isSame(off, selected, juce::Rectangle<float>(right - 22, 19, 22, 20) * zoom));
         }
     }
+}
+
+TEST_CASE("Keytar offers modes, pentatonics, blues, symmetric and bebop scales")
+{
+    juce::StringArray labels;
+    for (const auto& info : scaleTable())
+        labels.add(info.label);
+    for (const auto* name : {"Dorian", "Harmonic Minor", "Melodic Minor", "Major Pentatonic", "Minor Blues",
+                             "Whole Tone", "Bebop Dominant", "Hirajoshi"})
+        CHECK(labels.contains(name));
+}
+
+TEST_CASE("Keytar rows, computer letters and MIDI agree for every scale and root")
+{
+    const Pitch start(60);
+    TwoRowLayout layout;
+    for (const auto& info : scaleTable())
+        for (int root = 0; root < 12; ++root)
+            for (const bool only : {false, true}) {
+                CAPTURE(juce::String(info.label));
+                CAPTURE(root);
+                CAPTURE(only);
+                const RootAndScale chosen{.root = root, .scale = info.scale};
+                layout.setScale(chosen, only);
+                const auto letters = computerKeysForTwoRows(start, letterOnUsKeyboard, layout);
+                std::vector<Pitch> octave;
+                for (int note = 60; note < 72; ++note)
+                    if (!only || chosen.contains(Pitch(note)))
+                        octave.emplace_back(note);
+                const auto firstTop = std::ranges::lower_bound(octave, Pitch(64)) - octave.begin();
+                for (const float zoom : {0.75f, 1.0f}) {
+                    CAPTURE(zoom);
+                    const auto area = iconsequence::layout::areaBounds().keyboard.toFloat().withZeroOrigin() * zoom;
+                    const float width = area.getWidth() / static_cast<float>(2 * octave.size() + 1);
+                    for (std::size_t i = 0; i < octave.size(); ++i) {
+                        const auto x = static_cast<float>(i + 1) * width;
+                        const auto bottom = layout.keyAt({x + width / 2, area.getHeight() - 5}, start, area);
+                        const auto top = layout.keyAt({x, 5}, start, area);
+                        CHECK(bottom == Key(octave[i]));
+                        const auto j = i + static_cast<std::size_t>(firstTop);
+                        const auto upper = octave[j % octave.size()].value() + (j >= octave.size() ? 12 : 0);
+                        CHECK(top == Key(Pitch(upper), KeyRow::top));
+                        if (i < 10) {
+                            CHECK(letters[i].plays == bottom);
+                            CHECK(letters[10 + i].plays == top);
+                        }
+                        constexpr std::array white{48, 50, 52, 53, 55, 57, 59};
+                        if (i < white.size()) {
+                            CHECK(layout.keyOfMidi(white[i], start) == bottom);
+                            if (i != 2 && i != 6)
+                                CHECK(layout.keyOfMidi(white[i] + 1, start) ==
+                                      layout.keyAt({x + width, 5}, start, area));
+                        }
+                    }
+                }
+            }
 }
