@@ -469,7 +469,7 @@ TEST_CASE("MCP automation tools support CRUD, target attach/edit/remove, glide, 
     server.stop();
 }
 
-TEST_CASE("MCP WAV and MP3 export enforce safe path/overwrite validation, produce valid WAV, and report MP3 honesty")
+TEST_CASE("MCP WAV and MP3 export run off the message thread, enforce guards, reject concurrency, and cancel cleanly")
 {
     test::Rig rig;
     auto& server = rig.model.mcp();
@@ -480,18 +480,58 @@ TEST_CASE("MCP WAV and MP3 export enforce safe path/overwrite validation, produc
                              .getChildFile("ribbit-mcp-export-" + juce::Uuid().toString());
     REQUIRE(tempDir.createDirectory().wasOk());
 
-    // Export status reports capabilities accurately.
+    const auto pollUntilDone = [](int serverPort, int& nextId, int timeoutMs = 10'000) -> juce::var {
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(timeoutMs);
+        juce::var last;
+        while (std::chrono::steady_clock::now() < deadline) {
+            last = callTool(serverPort, nextId++, "get_export_status");
+            REQUIRE(last["error"].isVoid());
+            if (last["result"]["structuredContent"]["state"].toString() != "running")
+                return last;
+            juce::Thread::sleep(5);
+        }
+        FAIL("Timed out polling get_export_status for background export completion");
+        return last;
+    };
+
+    const auto makeHeavySong = [] {
+        Song heavy = songWithFourPatterns();
+        heavy.tempo = Tempo{40};
+        for (int row = 0; row < rowCount; ++row) {
+            auto& pattern = heavy.patterns[static_cast<std::size_t>(row)];
+            for (int t = 0; t < tracksInPattern; ++t)
+                for (int s = 0; s < stepCount; s += 2)
+                    pattern.slots[static_cast<std::size_t>(t)][static_cast<std::size_t>(s)] =
+                        test::noteWith(48 + row * 4 + t, 120);
+        }
+        const Column firstCol = heavy.order.front();
+        for (int i = 0; i < 120; ++i) {
+            Column col = firstCol;
+            col.identity = Identity{};
+            heavy.order.push_back(col);
+        }
+        return heavy;
+    };
+
+    int reqId = 1;
+
+    // Initial export status reports idle state and host MP3 capability accurately.
     {
-        const auto statusRes = callTool(port, 1, "get_export_status");
+        const auto statusRes = callTool(port, reqId++, "get_export_status");
         REQUIRE(statusRes["error"].isVoid());
-        CHECK_FALSE(static_cast<bool>(statusRes["result"]["structuredContent"]["running"]));
-        CHECK(static_cast<bool>(statusRes["result"]["structuredContent"]["mp3Supported"]) == canExportMp3().ok());
+        const auto sc = statusRes["result"]["structuredContent"];
+        CHECK(sc["state"] == "idle");
+        CHECK_FALSE(static_cast<bool>(sc["running"]));
+        CHECK(static_cast<int>(sc["jobId"]) == 0);
+        CHECK(static_cast<juce::int64>(sc["bytesWritten"]) == 0);
+        CHECK(sc["error"].toString().isEmpty());
+        CHECK(static_cast<bool>(sc["mp3Supported"]) == canExportMp3().ok());
     }
 
     // Empty song refuses export honestly without creating target file.
     const auto emptyTarget = tempDir.getChildFile("empty.wav");
     {
-        const auto res = callTool(port, 2, "export_wav", pathArgs(emptyTarget));
+        const auto res = callTool(port, reqId++, "export_wav", pathArgs(emptyTarget));
         CHECK(static_cast<bool>(res["result"]["isError"]));
         CHECK_FALSE(emptyTarget.existsAsFile());
     }
@@ -502,38 +542,48 @@ TEST_CASE("MCP WAV and MP3 export enforce safe path/overwrite validation, produc
     // Safe path validation: wrong extension and directory targets fail with -32602.
     {
         const auto wrongExt = tempDir.getChildFile("wrong.txt");
-        CHECK(static_cast<int>(callTool(port, 3, "export_wav", pathArgs(wrongExt))["error"]["code"]) ==
+        CHECK(static_cast<int>(callTool(port, reqId++, "export_wav", pathArgs(wrongExt))["error"]["code"]) ==
               invalidParamsCode);
         CHECK_FALSE(wrongExt.existsAsFile());
 
-        CHECK(static_cast<int>(callTool(port, 4, "export_wav", pathArgs(tempDir))["error"]["code"]) ==
+        CHECK(static_cast<int>(callTool(port, reqId++, "export_wav", pathArgs(tempDir))["error"]["code"]) ==
               invalidParamsCode);
 
         const auto wavForMp3 = tempDir.getChildFile("mismatch.wav");
-        CHECK(static_cast<int>(callTool(port, 5, "export_mp3", pathArgs(wavForMp3))["error"]["code"]) ==
+        CHECK(static_cast<int>(callTool(port, reqId++, "export_mp3", pathArgs(wavForMp3))["error"]["code"]) ==
               invalidParamsCode);
 
         CHECK(static_cast<int>(
-                  callTool(port, 6, "export_wav",
+                  callTool(port, reqId++, "export_wav",
                            pathArgs(tempDir.getChildFile("bad-q.wav"), R"("quality":"32bit")"))["error"]["code"]) ==
               invalidParamsCode);
     }
 
-    // Valid WAV export produces a real RIFF/WAVE file.
+    // Valid async WAV export starts off-thread and polls via get_export_status to a real RIFF/WAVE file.
     const auto wavFile = tempDir.getChildFile("render.wav");
     {
-        const auto res =
-            callTool(port, 7, "export_wav", pathArgs(wavFile, R"("quality":"16bit","songEnd":"stop_at_last_step")"));
-        REQUIRE(res["error"].isVoid());
-        CHECK_FALSE(static_cast<bool>(res["result"]["isError"]));
-        const auto sc = res["result"]["structuredContent"];
-        CHECK(static_cast<bool>(sc["exported"]));
+        const auto started =
+            callTool(port, reqId++, "export_wav", pathArgs(wavFile, R"("quality":"16bit","songEnd":"stop_at_last_step")"));
+        REQUIRE(started["error"].isVoid());
+        CHECK_FALSE(static_cast<bool>(started["result"]["isError"]));
+        const auto startSc = started["result"]["structuredContent"];
+        CHECK(static_cast<bool>(startSc["started"]));
+        const int jobId = static_cast<int>(startSc["jobId"]);
+        CHECK(jobId > 0);
+        CHECK(startSc["format"] == "wav");
+
+        const auto done = pollUntilDone(port, reqId);
+        const auto sc = done["result"]["structuredContent"];
+        CHECK(sc["state"] == "completed");
+        CHECK_FALSE(static_cast<bool>(sc["running"]));
+        CHECK(static_cast<int>(sc["jobId"]) == jobId);
         CHECK(sc["format"] == "wav");
-        CHECK(static_cast<juce::int64>(sc["bytes"]) > 44);
+        CHECK(sc["error"].toString().isEmpty());
+        CHECK(static_cast<juce::int64>(sc["bytesWritten"]) > 44);
         CHECK(static_cast<juce::int64>(sc["frames"]) > 0);
         CHECK(static_cast<int>(sc["sampleRate"]) == 44100);
         REQUIRE(wavFile.existsAsFile());
-        CHECK(wavFile.getSize() == static_cast<juce::int64>(sc["bytes"]));
+        CHECK(wavFile.getSize() == static_cast<juce::int64>(sc["bytesWritten"]));
 
         juce::MemoryBlock bytes;
         REQUIRE(wavFile.loadFileAsData(bytes));
@@ -547,16 +597,21 @@ TEST_CASE("MCP WAV and MP3 export enforce safe path/overwrite validation, produc
     const auto sentinelWav = tempDir.getChildFile("existing.wav");
     REQUIRE(sentinelWav.replaceWithText("sentinel-wav-do-not-clobber"));
     {
-        const auto refused = callTool(port, 8, "export_wav", pathArgs(sentinelWav));
+        const auto refused = callTool(port, reqId++, "export_wav", pathArgs(sentinelWav));
         CHECK(static_cast<bool>(refused["result"]["isError"]));
         CHECK(sentinelWav.loadFileAsString() == "sentinel-wav-do-not-clobber");
 
         const auto allowed = callTool(
-            port, 9, "export_wav",
+            port, reqId++, "export_wav",
             pathArgs(sentinelWav, R"("overwrite":true,"quality":"24bit","songEnd":"stop_at_last_step")"));
         REQUIRE(allowed["error"].isVoid());
         CHECK_FALSE(static_cast<bool>(allowed["result"]["isError"]));
-        CHECK(allowed["result"]["structuredContent"]["quality"] == "24bit");
+        CHECK(static_cast<bool>(allowed["result"]["structuredContent"]["started"]));
+
+        const auto done = pollUntilDone(port, reqId);
+        const auto sc = done["result"]["structuredContent"];
+        CHECK(sc["state"] == "completed");
+        CHECK(sc["quality"] == "24bit");
         juce::MemoryBlock bytes;
         REQUIRE(sentinelWav.loadFileAsData(bytes));
         REQUIRE(bytes.getSize() >= 12);
@@ -566,7 +621,7 @@ TEST_CASE("MCP WAV and MP3 export enforce safe path/overwrite validation, produc
     // MP3 export reports honest encoder error on hosts without an MP3 encoder (macOS) and never creates a broken file.
     const auto mp3File = tempDir.getChildFile("render.mp3");
     {
-        const auto mp3Res = callTool(port, 10, "export_mp3", pathArgs(mp3File, R"("songEnd":"stop_at_last_step")"));
+        const auto mp3Res = callTool(port, reqId++, "export_mp3", pathArgs(mp3File, R"("songEnd":"stop_at_last_step")"));
         REQUIRE(mp3Res["error"].isVoid());
         if (!canExportMp3()) {
             CHECK(static_cast<bool>(mp3Res["result"]["isError"]));
@@ -574,12 +629,70 @@ TEST_CASE("MCP WAV and MP3 export enforce safe path/overwrite validation, produc
             CHECK_FALSE(mp3File.existsAsFile());
         } else {
             CHECK_FALSE(static_cast<bool>(mp3Res["result"]["isError"]));
+            const auto done = pollUntilDone(port, reqId);
+            CHECK(done["result"]["structuredContent"]["state"] == "completed");
             CHECK(mp3File.existsAsFile());
             CHECK(mp3File.getSize() > 0);
         }
     }
 
-    server.stop();
+    // Long export returns immediately without blocking the message thread, rejects concurrent exports,
+    // and cancels cleanly on server.stop() without overwriting the target file.
+    {
+        REQUIRE(rig.app.workspace.openSong(makeHeavySong()).ok());
+        rig.deliverChanges();
+
+        const auto cancelTarget = tempDir.getChildFile("cancel-sentinel.wav");
+        REQUIRE(cancelTarget.replaceWithText("sentinel-cancelled-must-not-overwrite"));
+        const auto concurrentTarget = tempDir.getChildFile("concurrent.wav");
+
+        const auto t0 = std::chrono::steady_clock::now();
+        const auto started = callTool(port, reqId++, "export_wav", pathArgs(cancelTarget, R"("overwrite":true)"));
+        const auto startMs =
+            std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - t0).count();
+        REQUIRE(started["error"].isVoid());
+        CHECK_FALSE(static_cast<bool>(started["result"]["isError"]));
+        CHECK(static_cast<bool>(started["result"]["structuredContent"]["started"]));
+        CHECK(started["result"]["structuredContent"]["state"] == "running");
+        CHECK(startMs < 1500);
+
+        // Concurrent export must be refused while the first job is still running.
+        const auto concurrent = callTool(port, reqId++, "export_wav", pathArgs(concurrentTarget));
+        CHECK(static_cast<bool>(concurrent["result"]["isError"]));
+        CHECK_FALSE(concurrentTarget.existsAsFile());
+
+        // Stopping the server cancels via JobControl and joins the worker thread cleanly.
+        server.stop();
+        CHECK(cancelTarget.loadFileAsString() == "sentinel-cancelled-must-not-overwrite");
+
+        // Restarting server reports the prior job as cancelled with zero bytes written.
+        REQUIRE(server.startOnPort(0));
+        const int restartedPort = server.boundPort();
+        const auto statusAfterCancel = callTool(restartedPort, reqId++, "get_export_status");
+        REQUIRE(statusAfterCancel["error"].isVoid());
+        const auto cancelSc = statusAfterCancel["result"]["structuredContent"];
+        CHECK(cancelSc["state"] == "cancelled");
+        CHECK_FALSE(static_cast<bool>(cancelSc["running"]));
+        CHECK(static_cast<juce::int64>(cancelSc["bytesWritten"]) == 0);
+        CHECK(cancelSc["error"].toString().isNotEmpty());
+        server.stop();
+    }
+
+    // Destroying AppModel/McpServer while an export is running cancels and joins cleanly without writing the file.
+    const auto teardownTarget = tempDir.getChildFile("teardown-cancelled.wav");
+    {
+        test::Rig teardownRig;
+        REQUIRE(teardownRig.app.workspace.openSong(makeHeavySong()).ok());
+        teardownRig.deliverChanges();
+        auto& teardownServer = teardownRig.model.mcp();
+        REQUIRE(teardownServer.startOnPort(0));
+        const auto started = callTool(teardownServer.boundPort(), 1, "export_wav", pathArgs(teardownTarget));
+        REQUIRE(started["error"].isVoid());
+        CHECK(started["result"]["structuredContent"]["state"] == "running");
+        // Scope exits without calling stop(): ~McpServer() cancels JobControl and joins the worker thread.
+    }
+    CHECK_FALSE(teardownTarget.existsAsFile());
+
     tempDir.deleteRecursively();
 }
 

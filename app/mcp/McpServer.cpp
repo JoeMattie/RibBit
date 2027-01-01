@@ -377,6 +377,8 @@ void McpServer::stopInternal(bool notify)
         listenerThread.reset();
     }
 
+    toolRegistry.shutdown();
+
     const int port = configuredPort();
     {
         std::scoped_lock lock(stateMutex);

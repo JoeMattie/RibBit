@@ -10,6 +10,7 @@
 #include "core/model/Automation.h"
 #include "core/model/EffectControls.h"
 #include "export/mp3/Mp3Export.h"
+#include "export/render/BackgroundJob.h"
 #include "export/render/HeardSong.h"
 #include "export/render/RenderForExport.h"
 #include "export/render/SongTags.h"
@@ -22,7 +23,11 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cmath>
+#include <memory>
+#include <mutex>
+#include <thread>
 #include <vector>
 
 namespace iconsequence::mcp {
@@ -358,11 +363,277 @@ juce::DynamicObject::Ptr leftOutPayload(const LeftOutTracks& leftOut)
     return obj;
 }
 
-ToolCallResult runAudioExport(ToolContext& ctx, const juce::File& target, bool overwrite, SongEnd songEnd,
-                              std::optional<WavQuality> wavQuality, std::optional<Mp3Quality> mp3Quality)
+enum class ExportJobState { idle, running, completed, failed, cancelled };
+
+const char* exportJobStateName(ExportJobState state)
+{
+    switch (state) {
+    case ExportJobState::idle:
+        return "idle";
+    case ExportJobState::running:
+        return "running";
+    case ExportJobState::completed:
+        return "completed";
+    case ExportJobState::failed:
+        return "failed";
+    case ExportJobState::cancelled:
+        return "cancelled";
+    }
+    return "idle";
+}
+
+struct ExportJobSnapshot {
+    ExportJobState state = ExportJobState::idle;
+    int jobId = 0;
+    juce::String format;
+    juce::String path;
+    juce::String quality;
+    juce::String songEnd;
+    double progress = 0.0;
+    juce::int64 bytesWritten = 0;
+    juce::int64 frames = 0;
+    int sampleRate = 0;
+    int bitrateKbps = 0;
+    LeftOutTracks leftOut;
+    std::optional<ExportLoudness> loudness;
+    juce::String error;
+};
+
+juce::DynamicObject::Ptr buildExportJobPayload(const ExportJobSnapshot& snap)
+{
+    auto payload = makeObject();
+    payload->setProperty("state", exportJobStateName(snap.state));
+    payload->setProperty("running", snap.state == ExportJobState::running);
+    payload->setProperty("jobId", snap.jobId);
+    payload->setProperty("format", snap.format);
+    payload->setProperty("path", snap.path);
+    payload->setProperty("quality", snap.quality);
+    payload->setProperty("songEnd", snap.songEnd);
+    payload->setProperty("progress", snap.progress);
+    payload->setProperty("bytesWritten", snap.bytesWritten);
+    payload->setProperty("error", snap.error);
+    if (snap.format == "mp3" && snap.bitrateKbps > 0)
+        payload->setProperty("bitrateKbps", snap.bitrateKbps);
+    if (snap.state == ExportJobState::completed) {
+        payload->setProperty("frames", snap.frames);
+        payload->setProperty("sampleRate", snap.sampleRate);
+        payload->setProperty("leftOutTracks", toVar(leftOutPayload(snap.leftOut)));
+        if (snap.loudness)
+            payload->setProperty("loudness", toVar(loudnessPayload(*snap.loudness)));
+    }
+    return payload;
+}
+
+class ExportJobManager final {
+public:
+    ~ExportJobManager() { cancelAndJoin(); }
+
+    ExportJobSnapshot current() const
+    {
+        std::scoped_lock lock(mutex);
+        return snapshot;
+    }
+
+    bool isRunning() const
+    {
+        std::scoped_lock lock(mutex);
+        return snapshot.state == ExportJobState::running;
+    }
+
+    void cancelAndJoin()
+    {
+        std::thread toJoin;
+        {
+            std::scoped_lock lock(mutex);
+            cancelFlag.store(true, std::memory_order_release);
+            if (worker.joinable())
+                toJoin = std::move(worker);
+        }
+        if (toJoin.joinable())
+            toJoin.join();
+    }
+
+    Result<ExportJobSnapshot> startJob(Song songSnapshot, LeftOutTracks leftOut, juce::File target, bool overwrite,
+                                       SongEnd songEnd, std::optional<WavQuality> wavQuality,
+                                       std::optional<Mp3Quality> mp3Quality)
+    {
+        std::thread previous;
+        {
+            std::scoped_lock lock(mutex);
+            if (snapshot.state == ExportJobState::running)
+                return Error{ErrorKind::refused, "An audio export job is already running."};
+            if (worker.joinable())
+                previous = std::move(worker);
+        }
+        if (previous.joinable())
+            previous.join();
+
+        const bool isMp3 = mp3Quality.has_value();
+        ExportJobSnapshot started;
+        {
+            std::scoped_lock lock(mutex);
+            if (snapshot.state == ExportJobState::running)
+                return Error{ErrorKind::refused, "An audio export job is already running."};
+
+            cancelFlag.store(false, std::memory_order_release);
+            const int id = ++nextJobId;
+
+            snapshot = ExportJobSnapshot{};
+            snapshot.state = ExportJobState::running;
+            snapshot.jobId = id;
+            snapshot.format = isMp3 ? "mp3" : "wav";
+            snapshot.path = target.getFullPathName();
+            snapshot.quality = isMp3 ? (*mp3Quality == Mp3Quality::high     ? "high"
+                                        : *mp3Quality == Mp3Quality::medium ? "medium"
+                                                                            : "small")
+                                     : (*wavQuality == WavQuality::bits24 ? "24bit" : "16bit");
+            snapshot.songEnd = songEnd == SongEnd::stopAtLastStep ? "stop_at_last_step" : "fade_out";
+            snapshot.progress = 0.0;
+            snapshot.bytesWritten = 0;
+            snapshot.sampleRate = 44100;
+            snapshot.bitrateKbps = isMp3 ? kilobitsPerSecond(*mp3Quality) : 0;
+            snapshot.leftOut = std::move(leftOut);
+            started = snapshot;
+
+            worker = std::thread([this, id, song = std::move(songSnapshot), target = std::move(target), overwrite,
+                                  songEnd, wavQuality, mp3Quality]() mutable {
+                runWorker(id, std::move(song), std::move(target), overwrite, songEnd, wavQuality, mp3Quality);
+            });
+        }
+        return started;
+    }
+
+private:
+    void markCancelled(int jobId)
+    {
+        std::scoped_lock lock(mutex);
+        if (snapshot.jobId == jobId) {
+            snapshot.state = ExportJobState::cancelled;
+            snapshot.bytesWritten = 0;
+            snapshot.error = "Audio export was cancelled.";
+        }
+    }
+
+    void markFailed(int jobId, const juce::String& message)
+    {
+        std::scoped_lock lock(mutex);
+        if (snapshot.jobId == jobId) {
+            snapshot.state = ExportJobState::failed;
+            snapshot.bytesWritten = 0;
+            snapshot.error = message;
+        }
+    }
+
+    void runWorker(int jobId, Song song, juce::File target, bool overwrite, SongEnd songEnd,
+                   std::optional<WavQuality> wavQuality, std::optional<Mp3Quality> mp3Quality)
+    {
+        const auto isCancelled = [this] { return cancelFlag.load(std::memory_order_acquire); };
+        if (isCancelled())
+            return markCancelled(jobId);
+
+        TempScratchFolder scratch;
+        if (!scratch.create())
+            return markFailed(jobId, "Could not create temporary scratch directory for audio export.");
+
+        const JobControl job{
+            .onProgress =
+                [this, jobId](double done) {
+                    std::scoped_lock lock(mutex);
+                    if (snapshot.jobId == jobId && snapshot.state == ExportJobState::running)
+                        snapshot.progress = std::clamp(done, 0.0, 1.0);
+                },
+            .shouldCancel = isCancelled,
+        };
+
+        const ExportSoundOptions options{.end = songEnd, .scratchFolder = pathTo(scratch.dir), .sampleRate = 44100};
+        auto rendered = renderForExport(song, options, partOf(job, 0.0, 0.9));
+        if (!rendered) {
+            if (isCancelled() || rendered.error().kind == ErrorKind::cancelled)
+                return markCancelled(jobId);
+            return markFailed(jobId, "Could not render song for export: " +
+                                         juce::String::fromUTF8(rendered.error().message.c_str()));
+        }
+        if (isCancelled())
+            return markCancelled(jobId);
+
+        auto sound = std::move(rendered).value();
+        const ExportLoudness measured = sound.loudness();
+        const SongTags tags = tagsOf(song);
+
+        const juce::File parent = target.getParentDirectory();
+        if (parent != juce::File{} && !parent.exists() && !parent.createDirectory().wasOk())
+            return markFailed(jobId, "Could not create output folder: " + parent.getFullPathName());
+        if (isCancelled())
+            return markCancelled(jobId);
+
+        const bool isMp3 = mp3Quality.has_value();
+        juce::TemporaryFile temp{target};
+        {
+            auto stream = temp.getFile().createOutputStream();
+            if (stream == nullptr)
+                return markFailed(jobId, "Could not open temporary file for writing: " + target.getFullPathName());
+
+            const ByteReceiver receive = [&stream, &isCancelled](std::span<const std::byte> chunk) -> Status {
+                if (isCancelled())
+                    return Error{ErrorKind::cancelled, "Audio export was cancelled."};
+                if (chunk.empty())
+                    return Done{};
+                if (!stream->write(chunk.data(), chunk.size()))
+                    return Error{ErrorKind::cannotWrite, "Failed while writing exported audio bytes."};
+                return Done{};
+            };
+
+            const JobControl encodeJob = partOf(job, 0.9, 1.0);
+            const Status writeStatus = isMp3 ? writeMp3(sound, *mp3Quality, tags, receive, encodeJob)
+                                             : writeWav(sound, *wavQuality, tags, receive, encodeJob);
+            if (!writeStatus) {
+                if (isCancelled() || writeStatus.error().kind == ErrorKind::cancelled)
+                    return markCancelled(jobId);
+                return markFailed(jobId, "Could not encode audio file: " +
+                                             juce::String::fromUTF8(writeStatus.error().message.c_str()));
+            }
+            stream->flush();
+        }
+
+        if (isCancelled())
+            return markCancelled(jobId);
+        if (!overwrite && target.existsAsFile())
+            return markFailed(jobId, "Target file already exists: " + target.getFullPathName() +
+                                         ". Pass overwrite: true to replace it.");
+        if (!temp.overwriteTargetFileWithTemporary())
+            return markFailed(jobId, "Could not write target export file: " + target.getFullPathName());
+
+        std::scoped_lock lock(mutex);
+        if (snapshot.jobId == jobId) {
+            snapshot.state = ExportJobState::completed;
+            snapshot.progress = 1.0;
+            snapshot.bytesWritten = target.getSize();
+            snapshot.frames = static_cast<juce::int64>(sound.frames());
+            snapshot.sampleRate = static_cast<int>(std::lround(sound.sampleRate()));
+            snapshot.loudness = measured;
+            snapshot.error = {};
+        }
+    }
+
+    mutable std::mutex mutex;
+    std::atomic<bool> cancelFlag{false};
+    int nextJobId = 0;
+    ExportJobSnapshot snapshot;
+    std::thread worker;
+};
+
+ToolCallResult startAudioExport(ToolContext& ctx, ExportJobManager& exportManager, const juce::File& target,
+                                bool overwrite, SongEnd songEnd, std::optional<WavQuality> wavQuality,
+                                std::optional<Mp3Quality> mp3Quality)
 {
     if (ctx.desk.runningExport() != nullptr)
         return toolError("Another audio export is currently running.");
+
+    if (exportManager.isRunning()) {
+        const auto current = exportManager.current();
+        return toolError("An MCP audio export job is already running (jobId " + juce::String(current.jobId) + ").",
+                         buildExportJobPayload(current));
+    }
 
     const bool isMp3 = mp3Quality.has_value();
     if (isMp3) {
@@ -381,67 +652,16 @@ ToolCallResult runAudioExport(ToolContext& ctx, const juce::File& target, bool o
     if (const auto why = whyNothingToExport(song))
         return toolError(juce::String::fromUTF8(why->message.c_str()));
 
-    TempScratchFolder scratch;
-    if (!scratch.create())
-        return toolError("Could not create temporary scratch directory for audio export.");
+    Song songCopy = song;
+    LeftOutTracks leftOut = leftOutTracks(songCopy);
+    auto started = exportManager.startJob(std::move(songCopy), std::move(leftOut), target, overwrite, songEnd,
+                                          wavQuality, mp3Quality);
+    if (!started)
+        return toolError(juce::String::fromUTF8(started.error().message.c_str()),
+                         buildExportJobPayload(exportManager.current()));
 
-    const ExportSoundOptions options{.end = songEnd, .scratchFolder = pathTo(scratch.dir), .sampleRate = 44100};
-    auto rendered = renderForExport(song, options);
-    if (!rendered)
-        return toolError("Could not render song for export: " +
-                         juce::String::fromUTF8(rendered.error().message.c_str()));
-
-    auto sound = std::move(rendered).value();
-    const ExportLoudness measured = sound.loudness();
-    const SongTags tags = tagsOf(song);
-
-    const juce::File parent = target.getParentDirectory();
-    if (parent != juce::File{} && !parent.exists() && !parent.createDirectory().wasOk())
-        return toolError("Could not create output folder: " + parent.getFullPathName());
-
-    juce::TemporaryFile temp{target};
-    {
-        auto stream = temp.getFile().createOutputStream();
-        if (stream == nullptr)
-            return toolError("Could not open temporary file for writing: " + target.getFullPathName());
-
-        const ByteReceiver receive = [&stream](std::span<const std::byte> chunk) -> Status {
-            if (chunk.empty())
-                return Done{};
-            if (!stream->write(chunk.data(), chunk.size()))
-                return Error{ErrorKind::cannotWrite, "Failed while writing exported audio bytes."};
-            return Done{};
-        };
-
-        const Status writeStatus = isMp3 ? writeMp3(sound, *mp3Quality, tags, receive)
-                                         : writeWav(sound, *wavQuality, tags, receive);
-        if (!writeStatus)
-            return toolError("Could not encode audio file: " +
-                             juce::String::fromUTF8(writeStatus.error().message.c_str()));
-        stream->flush();
-    }
-
-    if (!temp.overwriteTargetFileWithTemporary())
-        return toolError("Could not write target export file: " + target.getFullPathName());
-
-    auto payload = makeObject();
-    payload->setProperty("exported", true);
-    payload->setProperty("format", isMp3 ? "mp3" : "wav");
-    payload->setProperty("path", target.getFullPathName());
-    payload->setProperty("bytes", target.getSize());
-    payload->setProperty("frames", static_cast<juce::int64>(sound.frames()));
-    payload->setProperty("sampleRate", static_cast<int>(std::lround(sound.sampleRate())));
-    payload->setProperty("songEnd", songEnd == SongEnd::stopAtLastStep ? "stop_at_last_step" : "fade_out");
-    if (isMp3) {
-        payload->setProperty("quality", *mp3Quality == Mp3Quality::high     ? "high"
-                                        : *mp3Quality == Mp3Quality::medium ? "medium"
-                                                                            : "small");
-        payload->setProperty("bitrateKbps", kilobitsPerSecond(*mp3Quality));
-    } else {
-        payload->setProperty("quality", *wavQuality == WavQuality::bits24 ? "24bit" : "16bit");
-    }
-    payload->setProperty("leftOutTracks", toVar(leftOutPayload(leftOutTracks(song))));
-    payload->setProperty("loudness", toVar(loudnessPayload(measured)));
+    auto payload = buildExportJobPayload(started.value());
+    payload->setProperty("started", true);
     return toolOk(payload);
 }
 
@@ -534,6 +754,9 @@ bool sameDiskFile(const juce::File& a, const juce::File& b)
 
 void registerAutomationExportViewTools(ToolRegistry& registry)
 {
+    auto exportManager = std::make_shared<phase5_detail::ExportJobManager>();
+    registry.registerShutdownHook([exportManager] { exportManager->cancelAndJoin(); });
+
     {
         auto props = makeObject();
         props->setProperty("place", makeIntegerProperty("0-based column index (defaults to shownPlace).", 0));
@@ -907,20 +1130,28 @@ void registerAutomationExportViewTools(ToolRegistry& registry)
     registry.registerTool({
         .name = "get_export_status",
         .domain = "export",
-        .description = "Reports whether an audio export is active and whether MP3 encoding is supported on this host.",
+        .description =
+            "Reports current MCP/UI audio export job state (idle, running, completed, failed, cancelled) and host MP3 encoder support.",
         .inputSchema = makeObjectSchema(),
-        .handler = [](ToolContext& ctx, const juce::var&) -> ToolCallResult {
+        .handler = [exportManager](ToolContext& ctx, const juce::var&) -> ToolCallResult {
             const Status mp3Cap = canExportMp3();
-            auto payload = makeObject();
-            auto* running = ctx.desk.runningExport();
-            payload->setProperty("running", running != nullptr);
-            payload->setProperty("fractionDone", running != nullptr ? running->fractionDone() : 0.0);
-            payload->setProperty("fileName", running != nullptr ? running->fileName() : juce::String{});
+            const auto job = exportManager->current();
+            auto* uiRunning = ctx.desk.runningExport();
+
+            auto payload = phase5_detail::buildExportJobPayload(job);
+            const bool mcpRunning = job.state == phase5_detail::ExportJobState::running;
+            payload->setProperty("running", mcpRunning || uiRunning != nullptr);
+            payload->setProperty("uiExportRunning", uiRunning != nullptr);
+            payload->setProperty("fractionDone", mcpRunning           ? job.progress
+                                                 : uiRunning != nullptr ? uiRunning->fractionDone()
+                                                                        : job.progress);
+            payload->setProperty("fileName", job.path.isNotEmpty() ? juce::File(job.path).getFileName()
+                                             : uiRunning != nullptr ? uiRunning->fileName()
+                                                                    : juce::String{});
             payload->setProperty("mp3Supported", mp3Cap.ok());
-            if (!mp3Cap)
-                payload->setProperty("mp3UnavailableReason", juce::String::fromUTF8(mp3Cap.error().message.c_str()));
-            else
-                payload->setProperty("mp3UnavailableReason", juce::String{});
+            payload->setProperty(
+                "mp3UnavailableReason",
+                mp3Cap ? juce::String{} : juce::String::fromUTF8(mp3Cap.error().message.c_str()));
             return toolOk(payload);
         },
     });
@@ -938,9 +1169,10 @@ void registerAutomationExportViewTools(ToolRegistry& registry)
         registry.registerTool({
             .name = "export_wav",
             .domain = "export",
-            .description = "Renders and exports the open song to a .wav file with safe path and overwrite validation.",
+            .description =
+                "Starts a background WAV export of the open song with safe path and overwrite validation; poll get_export_status for completion.",
             .inputSchema = makeObjectSchema(props, {"path"}),
-            .handler = [](ToolContext& ctx, const juce::var& arguments) -> ToolCallResult {
+            .handler = [exportManager](ToolContext& ctx, const juce::var& arguments) -> ToolCallResult {
                 const auto& args = phase5_detail::argSet(arguments);
                 juce::String error;
                 const auto rawPath = getStrictString(args, "path", true, error);
@@ -972,8 +1204,8 @@ void registerAutomationExportViewTools(ToolRegistry& registry)
                 if (!songEnd)
                     return invalidParams(error);
 
-                return phase5_detail::runAudioExport(ctx, *target, overwrite.value_or(false), *songEnd, quality,
-                                                     std::nullopt);
+                return phase5_detail::startAudioExport(ctx, *exportManager, *target, overwrite.value_or(false),
+                                                       *songEnd, quality, std::nullopt);
             },
         });
     }
@@ -993,9 +1225,9 @@ void registerAutomationExportViewTools(ToolRegistry& registry)
             .name = "export_mp3",
             .domain = "export",
             .description =
-                "Renders and exports the open song to a .mp3 file if the host provides an MP3 encoder; otherwise reports an honest error.",
+                "Starts a background MP3 export if the host provides an MP3 encoder; otherwise reports an honest error.",
             .inputSchema = makeObjectSchema(props, {"path"}),
-            .handler = [](ToolContext& ctx, const juce::var& arguments) -> ToolCallResult {
+            .handler = [exportManager](ToolContext& ctx, const juce::var& arguments) -> ToolCallResult {
                 const auto& args = phase5_detail::argSet(arguments);
                 juce::String error;
                 const auto rawPath = getStrictString(args, "path", true, error);
@@ -1029,8 +1261,8 @@ void registerAutomationExportViewTools(ToolRegistry& registry)
                 if (!songEnd)
                     return invalidParams(error);
 
-                return phase5_detail::runAudioExport(ctx, *target, overwrite.value_or(false), *songEnd, std::nullopt,
-                                                     quality);
+                return phase5_detail::startAudioExport(ctx, *exportManager, *target, overwrite.value_or(false),
+                                                       *songEnd, std::nullopt, quality);
             },
         });
     }
