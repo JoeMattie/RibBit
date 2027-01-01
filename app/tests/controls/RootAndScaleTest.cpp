@@ -13,7 +13,7 @@ using namespace iconsequence::test;
 namespace {
 
 const juce::StringArray noteNames{"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
-const juce::StringArray scaleNames{"Off", "Major", "Minor", "7", "Maj7", "Min7"};
+const juce::StringArray scaleNames{"Off", "Major", "Minor", "7", "Maj7", "Min7", "Hungarian Minor"};
 constexpr int majorScale = 1;
 
 /// The two rows in the view that starts at B-0, with the two choices beside the overview.
@@ -132,12 +132,13 @@ private:
 
 TEST_CASE("the notes of the scale are the light keys, for all 12 roots and all scales, in both rows")
 {
-    const std::array<std::vector<int>, 6> semitones{{{0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11},
+    const std::array<std::vector<int>, 7> semitones{{{0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11},
                                                      {0, 2, 4, 5, 7, 9, 11},
                                                      {0, 2, 3, 5, 7, 8, 10},
                                                      {0, 4, 7, 10},
                                                      {0, 4, 7, 11},
-                                                     {0, 3, 7, 10}}};
+                                                     {0, 3, 7, 10},
+                                                     {0, 2, 3, 6, 7, 8, 11}}};
     ColouredRows rig;
     for (int scale = 0; scale < scaleNames.size(); ++scale)
         for (int root = 0; root < noteNames.size(); ++root) {
@@ -151,6 +152,37 @@ TEST_CASE("the notes of the scale are the light keys, for all 12 roots and all s
             CHECK(rig.lightKeys(KeyRow::bottom) == expected.joinIntoString(" "));
             CHECK(rig.lightKeys(KeyRow::top) == expected.joinIntoString(" "));
         }
+}
+
+TEST_CASE("Hungarian Minor keeps both Keytar rows chromatic until Scale only is on")
+{
+    ColouredRows rig;
+    const int scale = scaleNames.indexOf("Hungarian Minor");
+    REQUIRE(scale < std::ssize(scaleTable()));
+    for (const int width : {960, 1280}) {
+        CAPTURE(width);
+        rig.area.setTransform(juce::AffineTransform::scale(static_cast<float>(width) / 1280));
+        for (const int root : {0, 2}) {
+            rig.choose(root, scale);
+            CAPTURE(rig.chosen());
+            CHECK(rig.clickWrites(rig.onBottomKey(1)) == "C-1");
+            CHECK(rig.clickWrites(rig.onTopKey(0)) == "E-1");
+
+            click(rig.area, "Scale only");
+            const float keyWidth = static_cast<float>(rig.keys().getWidth()) / 15;
+            juce::StringArray bottom, top;
+            for (int i = 0; i < 7; ++i) {
+                const auto x = static_cast<float>(i + 1) * keyWidth;
+                bottom.add(rig.clickWrites({x + keyWidth / 2, rig.onBottomKey(0).y}));
+                top.add(rig.clickWrites({x, 10.0f}));
+            }
+            CHECK(bottom.joinIntoString(" ") ==
+                  (root == 0 ? "C-1 D-1 D#1 F#1 G-1 G#1 B-1" : "C#1 D-1 E-1 F-1 G#1 A-1 A#1"));
+            CHECK(top.joinIntoString(" ") ==
+                  (root == 0 ? "F#1 G-1 G#1 B-1 C-2 D-2 D#2" : "E-1 F-1 G#1 A-1 A#1 C#2 D-2"));
+            click(rig.area, "Scale only");
+        }
+    }
 }
 
 TEST_CASE("the dark keys of both rows are the same black, with any root and with a scale or a chord")

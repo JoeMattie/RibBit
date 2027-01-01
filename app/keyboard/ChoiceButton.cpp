@@ -52,7 +52,7 @@ void ChoiceButton::paintButton(juce::Graphics& g, bool isHovered, bool isPressed
     g.fillPath(triangle);
 
     g.setFont(look::font::heading());
-    g.drawText(choices[shown], area, juce::Justification::centredLeft, false);
+    g.drawFittedText(choices[shown], area, juce::Justification::centredLeft, 1);
 }
 
 } // namespace iconsequence

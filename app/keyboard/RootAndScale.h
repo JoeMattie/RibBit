@@ -9,7 +9,7 @@ namespace iconsequence {
 /// Which notes the two rows show as light keys. Off shows all of them.
 ///
 /// To add one, add a name here and a row to the table in RootAndScale.cpp.
-enum class Scale { off, major, minor, seventh, majorSeventh, minorSeventh };
+enum class Scale { off, major, minor, seventh, majorSeventh, minorSeventh, hungarianMinor };
 
 struct ScaleInfo {
     Scale scale;

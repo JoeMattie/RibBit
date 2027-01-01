@@ -11,7 +11,6 @@ using namespace iconsequence::test;
 namespace {
 
 constexpr int notes = 85; // From C-0 to C-7.
-constexpr int scales = 6;
 
 /// The two rows and their overview, drawn so large that each of its keys has many pixels. The keys are found by their
 /// place alone: 85 wide ones of the same whole width in the middle, and a narrow one on each line between them.
@@ -158,7 +157,7 @@ TEST_CASE("each key of the overview has the colour of the same key below, for al
     SmallCopy rig;
     rig.clickUntilItStops("Octave down");
     for (int octave = 0; octave < 6; ++octave) {
-        for (int scale = 0; scale < scales; ++scale)
+        for (int scale = 0; scale < std::ssize(scaleTable()); ++scale)
             for (int root = 0; root < 12; ++root) {
                 rig.choose(root, scale);
                 CAPTURE(rig.range().getDescription());
