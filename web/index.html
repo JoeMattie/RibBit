@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>RibBit | Browser beta</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="./styles.css">
+  <script type="module" src="./ui.js"></script>
+</head>
+<body>
+<main>
+  <header>
+    <h1><svg viewBox="0 0 40 32" aria-hidden="true">
+      <path d="M3 12V4h12v4h10V4h12v8h3v12h-5v5H5v-5H0V12Z"/>
+      <path fill="#11151a" d="M8 10h4v5H8zm20 0h4v5h-4zM10 20h20v3H10z"/>
+    </svg>RibBit</h1>
+    <span class="badge">Browser beta</span>
+  </header>
+  <section aria-label="Project" class="project">
+    <input id="name" aria-label="Project name" placeholder="Project name">
+    <div id="files">
+      <button id="save">Save</button>
+      <button id="load">Load</button>
+      <button id="open">Open</button>
+      <input id="file" type="file" accept=".ribweb" hidden>
+      <button id="download">Download</button>
+    </div>
+  </section>
+  <p id="status" role="status"></p>
+  <section class="panel" aria-label="Sequencer">
+    <div class="transport">
+      <button id="play" data-stopped>Play</button>
+      <label><input type="number" id="tempo" min="60" max="200" required> BPM</label>
+      <span id="position">Stopped</span>
+    </div>
+    <div id="grid" role="group" aria-label="Pattern" aria-describedby="help"></div>
+    <div class="editor">
+      <strong id="selection"></strong>
+      <label>Pitch <select id="pitch"></select></label>
+      <label>Velocity <input type="range" min="1" max="127" id="velocity"><span id="level"></span></label>
+      <button id="remove">Remove</button>
+    </div>
+  </section>
+  <p id="help">Tap a step to add or select a note. Use the arrow keys to move, Enter to add and Delete to remove.</p>
+  <footer>Save replaces the one copy in this browser for this site. Load restores it. Download keeps a separate .ribweb file. Desktop .rib files are incompatible.</footer>
+</main>
+</body>
+</html>
