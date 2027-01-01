@@ -6,7 +6,14 @@
 
 namespace iconsequence {
 
-struct AppContext;
+struct GridContext {
+    Editor& editor;
+    LiveEngine& engine;
+    const HeardPlayhead& heard;
+    juce::ChangeBroadcaster& songChanges;
+    Workspace& workspace;
+    Toggles& toggles;
+};
 
 // Lets the line move at most about 100 times a second. A faster screen skips refreshes at an even rhythm: 144 a second
 // make 72 moves. On a Mac each move takes 1.7 ms of processor time, however narrow the line is.
@@ -28,7 +35,7 @@ private:
 // It lies on top of the grid and draws nothing else. So when it moves, only two narrow strips are drawn again.
 class PlayheadLine final : public juce::Component, private Workspace::Listener, private Toggles::Listener {
 public:
-    explicit PlayheadLine(AppContext&);
+    explicit PlayheadLine(GridContext);
     ~PlayheadLine() override;
 
     void paint(juce::Graphics&) override;

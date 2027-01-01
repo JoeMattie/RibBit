@@ -53,6 +53,12 @@ void RecordedKeys::placeTogether(Press press, int track)
         found->track = track;
 }
 
+void RecordedKeys::placeOnTrack(Press press, int track)
+{
+    std::erase_if(keys, [&](const Key& other) { return other.press != press && other.track == track; });
+    std::ranges::find(keys, press, &Key::press)->track = track;
+}
+
 std::vector<RecordedKeys::Placed> RecordedKeys::place(WaitingKeys::Keys group)
 {
     std::ranges::stable_sort(group, [this](const auto& one, const auto& other) {
@@ -63,10 +69,8 @@ std::vector<RecordedKeys::Placed> RecordedKeys::place(WaitingKeys::Keys group)
     for (const auto& key : group) {
         const auto track = trackFor(*find(key.press));
         placed.push_back({key, track});
-        if (!track)
-            continue;
-        std::erase_if(keys, [&](const Key& other) { return other.press != key.press && other.track == track; });
-        std::ranges::find(keys, key.press, &Key::press)->track = track;
+        if (track)
+            placeOnTrack(key.press, *track);
     }
     return placed;
 }

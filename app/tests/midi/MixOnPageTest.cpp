@@ -17,8 +17,24 @@ constexpr std::array melody{c, e, d, g, a};
 struct MixingPage : PlayedPage {
     using PlayedPage::PlayedPage;
 
-    void clickOn(const juce::String& title) { click(placeOf(find<juce::Component>(page, title))); }
-    void doubleClick(const juce::String& title) { clickTimes(2, placeOf(find<juce::Component>(page, title))); }
+    void reveal(const juce::String& name)
+    {
+        auto& slider = find<juce::Slider>(page, name);
+        if (!slider.isShowing())
+            test::click(page, name);
+        REQUIRE(slider.isShowing());
+    }
+
+    void clickOn(const juce::String& title)
+    {
+        reveal(title.endsWith(" number") ? title.dropLastCharacters(7) : juce::String{"Tempo"});
+        click(placeOf(find<juce::Component>(page, title)));
+    }
+    void doubleClick(const juce::String& title)
+    {
+        reveal(title);
+        clickTimes(2, placeOf(find<juce::Slider>(page, title)));
+    }
     void drag(const juce::String& title, juce::Point<int> distance)
     {
         grab(title);
@@ -27,6 +43,7 @@ struct MixingPage : PlayedPage {
     }
     void grab(const juce::String& title)
     {
+        reveal(title);
         window.press(find<juce::Slider>(page, title), time += 5000);
         settle();
     }
@@ -42,6 +59,7 @@ struct MixingPage : PlayedPage {
     }
     void turnWheel(const juce::String& title)
     {
+        reveal(title);
         const auto& slider = find<juce::Slider>(page, title);
         time += 5000;
         window.getPeer()->handleMouseWheel(juce::MouseInputSource::InputSourceType::mouse,
@@ -58,6 +76,7 @@ struct MixingPage : PlayedPage {
     }
     void pressKeyOn(const juce::String& title, int key)
     {
+        reveal(title == "Tempo up" ? "Tempo" : title);
         auto& part = find<juce::Component>(page, title);
         part.setWantsKeyboardFocus(true); // Tab does not stop at every part, but a screen reader can.
         part.grabKeyboardFocus();
@@ -75,9 +94,9 @@ struct Change {
 std::vector<Change> allChanges()
 {
     std::vector<Change> changes{
-        {"a click on Faster", [](auto& rig) { rig.clickOn("Faster"); }},
-        {"a click on Slower", [](auto& rig) { rig.clickOn("Slower"); }},
-        {"Return on Faster", [](auto& rig) { rig.pressKeyOn("Faster", juce::KeyPress::returnKey); }},
+        {"a click on Faster", [](auto& rig) { rig.clickOn("Tempo up"); }},
+        {"a click on Slower", [](auto& rig) { rig.clickOn("Tempo down"); }},
+        {"Return on Faster", [](auto& rig) { rig.pressKeyOn("Tempo up", juce::KeyPress::returnKey); }},
         {"a tempo and a click beside the field",
          [](auto& rig) {
              rig.clickOn("Tempo number");
@@ -328,10 +347,14 @@ TEST_CASE("without Auto step or without Write, a melody leaves the same notes wh
         CAPTURE(isWriting);
         forAllMoments([isWriting](Keys keys, const Hand& hand) {
             MixingPage rig{keys};
+            if (!isWriting) {
+                rig.put(0, 0, noteWith(60, 90));
+                rig.app.workspace.select(SlotRect::single({0, 0}));
+            }
             rig.app.workspace.setWriting(isWriting);
             rig.app.toggles.set(Toggle::moveCursorAfterNote, !isWriting);
             playMelody(rig, keys, hand);
-            CHECK(rig.notesOn(0) == (isWriting ? std::vector{melody.back()} : std::vector<int>{}));
+            CHECK(rig.notesOn(0) == (isWriting ? std::vector{melody.back()} : std::vector{60}));
             for (int step = 1; step < stepCount; ++step)
                 CHECK(rig.notesOn(step).empty());
             CHECK(rig.app.workspace.cursor() == SlotPosition{0, 0});
@@ -389,7 +412,7 @@ TEST_CASE("Velocity stays when Undo or Redo takes the note at the cursor away, a
                 const auto slider = [&] { return workspace.velocity().value(); };
                 rig.app.toggles.set(Toggle::moveCursorAfterNote, hand != Hand::holdsKeyWithoutAutoStep);
                 REQUIRE(workspace.change(setSlot(0, slot, before)));
-                rig.typeNumber("Velocity", "96");
+                workspace.setVelocity(Velocity{96});
                 rig.down(c, 40);
                 rig.after(300);
                 if (hand == Hand::cameBackToNote) {
@@ -405,7 +428,7 @@ TEST_CASE("Velocity stays when Undo or Redo takes the note at the cursor away, a
                 rig.undo();
                 CHECK(workspace.shownSlot(slot) == before);
                 CHECK(slider() == shown);
-                rig.typeNumber("Velocity", "70"); // There is no note, so it changes only the slider.
+                workspace.setVelocity(Velocity{70}); // No note selected, so the footer hides Velocity.
                 rig.redo();
                 CHECK(rig.velocitiesOn(0) == std::vector{ofNote});
                 CHECK(slider() == ofNote);
@@ -415,7 +438,7 @@ TEST_CASE("Velocity stays when Undo or Redo takes the note at the cursor away, a
                 rig.redo();
 
                 workspace.clear();
-                rig.typeNumber("Velocity", "70");
+                workspace.setVelocity(Velocity{70});
                 rig.undo();
                 CHECK(rig.velocitiesOn(0) == std::vector{ofNote});
                 CHECK(slider() == ofNote);

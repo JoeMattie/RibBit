@@ -105,8 +105,8 @@ void ControlsArea::connectBack()
 {
     automation.setLitColours(&look::Skin::automation, &look::Skin::textOnAutomation);
     connectEdit(automation, [this] {
-        if (workspace.isGridCovered()) {
-            context.panels.showMixerBoard(true);
+        if (workspace.isGridCovered() && !mixer.showsRack()) {
+            context.panels.showMixerLayout(MixerLayout::faders);
             return;
         }
         const bool showsNotes = workspace.side() == PatternSide::notes;
@@ -147,8 +147,7 @@ void ControlsArea::connectOptions()
 void ControlsArea::setPatternTarget(bool patterns)
 {
     patternTarget = patterns;
-    velocity.setVisible(!patterns && workspace.side() == PatternSide::notes);
-    for (auto* button : {&cut, &selectAll})
+    for (auto* button : noteEdits)
         button->setVisible(!patterns);
     refreshClipboardVisibility();
 }
@@ -159,6 +158,7 @@ void ControlsArea::refreshClipboardVisibility()
     copy.setVisible(!patternTarget && workspace.isAnythingSelected());
     paste.setVisible(showPaste);
     wrap.setVisible(showPaste && workspace.side() == PatternSide::notes);
+    layoutFooter();
 }
 
 void ControlsArea::refresh()
@@ -175,9 +175,10 @@ void ControlsArea::refresh()
     const bool canSelect = canEdit && !workspace.cursorFollows();
     const bool showsNotes = workspace.side() == PatternSide::notes;
     const auto isGliding = canSelect ? workspace.glideAtCursor() : std::nullopt;
-    automation.setOn(!showsNotes && !workspace.isGridCovered());
+    automation.setOn(!showsNotes);
     automation.setEnabled(!workspace.isHalfDone());
-    velocity.setVisible(showsNotes && !patternTarget);
+    if (footer.empty())
+        velocity.setVisible(showsNotes && !patternTarget);
     velocity.setEnabled(canEdit);
     arm.setVisible(!showsNotes);
     arm.refresh();
@@ -216,10 +217,10 @@ void ControlsArea::showOtherNote()
 void ControlsArea::refreshDragAction()
 {
     if (workspace.dragAction() == DragAction::move)
-        dragAction.change(Icon::dragMoves, "Drag: Move", "Dragging moves notes and patterns",
+        dragAction.change(Icon::dragMoves, footer.empty() ? "Drag: Move" : "Move", "Dragging moves notes and patterns",
                           "Press to make dragging copy them");
     else
-        dragAction.change(Icon::dragCopies, "Drag: Copy", "Dragging copies notes and patterns",
+        dragAction.change(Icon::dragCopies, footer.empty() ? "Drag: Copy" : "Copy", "Dragging copies notes and patterns",
                           "Press to make dragging move them");
 }
 
@@ -228,54 +229,45 @@ void ControlsArea::paint(juce::Graphics& g)
     look::drawPanel(g, getLocalBounds());
 }
 
-void ControlsArea::placeFooter(FooterButtons buttons, juce::Rectangle<int> views)
+void ControlsArea::placeFooter(FooterButtons buttons, const std::vector<juce::Component*>& patternEdits)
 {
-    for (auto* button : {&buttons.select, &buttons.rotate, &buttons.metronome,
-                         &buttons.halfSpeed, &buttons.reverse}) {
-        button->setMargins({});
+    noteEdits = {&buttons.clear, &buttons.clone, &buttons.repeat, &cut, &selectAll};
+    for (auto* button : {&buttons.switchGrid, &buttons.toStart, &buttons.clear, &buttons.clone, &buttons.repeat, &wrap,
+                         &buttons.select, &buttons.rotate, &buttons.metronome, &buttons.halfSpeed, &buttons.reverse})
         addAndMakeVisible(button);
-    }
-    auto row = getLocalBounds().withY(4).withHeight(look::size::touchTarget);
-    auto tools = row.withRight(views.getX()).withTrimmedLeft(2);
-    const auto place = [&tools](juce::Component& part, int width) {
-        part.setBounds(tools.removeFromLeft(width));
-        tools.removeFromLeft(2);
-    };
-    selectAll.setMargins({});
-    place(selectAll, 38);
-    place(buttons.select, 40);
-    place(buttons.rotate, 82);
-    place(dragAction, 48);
-    place(glide, 40);
-    place(velocity, 90);
-    arm.setBounds(velocity.getBounds());
-    place(buttons.metronome, 42);
-    place(buttons.halfSpeed, 42);
-    place(buttons.reverse, 48);
-    place(options, 40);
 
-    auto numbers = tools.expanded(0, 2).withTrimmedRight(4);
-    auto steps = numbers.removeFromLeft(25);
-    slower.setButtonText({});
-    faster.setButtonText({});
-    faster.setBounds(steps.removeFromTop(23));
-    slower.setBounds(steps.removeFromBottom(23));
-    tempo.setBounds(numbers.removeFromTop(24));
-    shuffle.setBounds(numbers);
-
-    // With stacked controls, JUCE's top-to-bottom order jumps to Tempo before Select.
+    buttons.repeat.setButtonText("Repeat");
+    slower.setVisible(false);
+    faster.setVisible(false);
+    footer = {&buttons.switchGrid, &buttons.toStart, &buttons.clear, &buttons.clone, &buttons.repeat,
+              &cut, &copy, &paste, &wrap};
+    footer.insert(footer.end(), patternEdits.begin(), patternEdits.end());
+    footer.insert(footer.end(), {&selectAll, &buttons.select, &buttons.rotate, &dragAction, &glide, &velocity, &arm,
+                                 &tempo, &shuffle, &buttons.metronome, &buttons.halfSpeed, &buttons.reverse, &options});
     int order = 1;
-    for (auto* part : std::initializer_list<juce::Component*>{
-             &selectAll, &buttons.select, &buttons.rotate, &dragAction, &glide,
-             &velocity, &arm, &buttons.metronome, &buttons.halfSpeed, &buttons.reverse, &options,
-             &slower, &faster, &tempo, &shuffle})
+    for (auto* part : footer) {
         part->setExplicitFocusOrder(order++);
+        if (auto* button = dynamic_cast<ToolButton*>(part))
+            button->setMargins({});
+    }
+    refreshDragAction();
+    setPatternTarget(patternTarget);
+}
+
+void ControlsArea::layoutFooter()
+{
+    if (footer.empty())
+        return;
+    velocity.setVisible(!patternTarget && workspace.side() == PatternSide::notes && workspace.isNoteSelected());
+    auto visible = footer;
+    std::erase_if(visible, [](auto* part) { return !part->isVisible(); });
+    row.place(getLocalBounds().withY(4).withHeight(look::size::touchTarget), std::move(visible));
 }
 
 void ControlsArea::resized()
 {
-    if (copy.getParentComponent() != this)
-        return; // PageView places the shared controls in a single row.
+    if (automation.getParentComponent() != this)
+        return layoutFooter();
     constexpr int button = 60, tool = 56;
     constexpr int inBlock = 72; // For the word Automation. Slower and Faster are as wide as the two above them.
     constexpr int number = NumberControl::numberWidth + 115; // So all three sliders are equally long.

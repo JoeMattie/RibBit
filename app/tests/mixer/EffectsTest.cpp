@@ -1591,10 +1591,10 @@ TEST_CASE("every box lies in its part of the mixer, and none covers another")
         }
         return static_cast<int>(places.size());
     };
-    // Tracks add a Write button to the fader, number, MUTE and SOLO. SENDS has its own button below FX 8.
+    // Tracks add a Write button to the fader, number, MUTE and SOLO.
     constexpr int inTracks = trackCount * (effectPlaceCount + 5), inGroups = rowCount * (groupPlaceCount + 4);
     constexpr int headings = rowCount + 2;
-    CHECK(check(rig.board()) == inTracks + inGroups + 2 + masterPlaceCount + effectPlaceCount + headings + 1);
+    CHECK(check(rig.board()) == inTracks + inGroups + 2 + masterPlaceCount + effectPlaceCount + headings);
     // A delay with Ping-pong and a glass, a reverb with Sync, Freeze and a glass, a fuzz, a tremolo with Sync, Steps
     // and a glass, a filter with three types, 24 dB, Wobble, Follow and a glass, a tube drive with Clean bass and three
     // modes, a gate, and a compressor with Auto Gain, its glass and Edit. Each has On and Remove.

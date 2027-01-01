@@ -488,6 +488,8 @@ TEST_CASE("the wheel changes only the sole selected pattern under the pointer an
     rig.pointer = rig.middleOf(slot);
     const auto before = rig.order();
     rig.turn(-1);
+    rig.report({0, 2}, 16, true);
+    CHECK(rig.slotInView(slot).number == 4);
     rig.turn(-1);
     CHECK(rig.slotInView(slot).number == 5);
     CHECK(rig.position() == 0);
@@ -523,6 +525,7 @@ TEST_CASE("the wheel scrolls without editing when the pointer or selection leave
     SUBCASE("a whole column") { rig.tap(3); }
     SUBCASE("a box that includes the selected pattern")
     {
+        rig.mouse.held = Mods{Mods::leftButtonModifier | Mods::shiftModifier};
         rig.drag(OrderSlot{2, 1}, slot);
         REQUIRE(test::find(rig.area, "Delete").getButtonText() == "DELETE BOX");
     }
@@ -536,4 +539,26 @@ TEST_CASE("the wheel scrolls without editing when the pointer or selection leave
     CHECK(rig.order() == before);
     CHECK(rig.selected() == selected);
     CHECK_FALSE(rig.app.editor.canUndo());
+}
+
+TEST_CASE("leaving the selected pattern between notches keeps the rest of the turn scrolling")
+{
+    WheelRig rig;
+    const OrderSlot slot{3, 0};
+    rig.tap(slot);
+    rig.pointer = rig.middleOf(slot);
+    rig.turn(-1);
+    REQUIRE(rig.slotInView(slot).number == 4);
+    auto& columns = *rig.strip.getComponentAt(rig.pointer);
+    const auto source = juce::Desktop::getInstance().getMainMouseSource();
+    const auto point = columns.getLocalPoint(&rig.strip, rig.onPatterns);
+    const juce::MouseEvent away{source, point, {}, 0, 0, 0, 0, 0, &columns, &columns,
+                                juce::Time{rig.clock}, point, juce::Time{rig.clock}, 0, false};
+    SUBCASE("leave the grid") { columns.mouseExit(away); }
+    SUBCASE("move to another row") { columns.mouseMove(away); }
+    rig.turn(1);
+    CHECK(rig.slotInView(slot).number == 4);
+    CHECK(rig.position() > 0);
+    rig.undo();
+    CHECK(rig.slotInView(slot).number == 3);
 }

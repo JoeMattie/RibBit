@@ -223,12 +223,17 @@ void ViewButton::paintButton(juce::Graphics& g, bool isHovered, bool isPressed)
         g.setColour(viewGreen);
         g.fillEllipse(10, -15, 10, 10);
         break;
+    case Picture::rack:
+        g.setColour(juce::Colour{0xffeef5ff});
+        g.setFont(look::font::readout().withHeight(15));
+        g.drawText(getButtonText(), -23, -20, 46, 40, juce::Justification::centred, false);
+        break;
     case Picture::faders:
         for (float x : {-12.0f, 0.0f, 12.0f}) {
             g.setColour(juce::Colour{0xffb0bed0});
             g.fillRoundedRectangle(x - 1.5f, -16, 3, 32, 1.5f);
             g.setColour(x == 0 ? viewRed : viewGreen);
-            g.fillRoundedRectangle(x - 5, x < 0 ? 0 : x > 0 ? 5 : -12, 10, 8, 2);
+            g.fillRoundedRectangle(x - 5, x < 0 ? 0.0f : x > 0 ? 5.0f : -12.0f, 10, 8, 2);
         }
         break;
     case Picture::guitar: drawGuitar(g); break;

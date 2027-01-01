@@ -47,10 +47,10 @@ TEST_CASE("the bank stands left of the instrument strip and keys with the view a
 {
     const auto a = layout::areaBounds();
     CHECK(a.shelf.getX() == a.grid.getX());
-    CHECK(a.shelf.getY() == a.controls.getY());
+    CHECK(a.shelf.getY() == a.synth.getY());
     CHECK(a.shelf.getBottom() == a.keyboard.getBottom());
-    CHECK(a.views == juce::Rectangle{1152, 510, 112, 108});
-    CHECK(a.edits.getRight() < a.controls.getX());
+    CHECK(a.views == juce::Rectangle{1099, 510, 165, 108});
+    CHECK(a.controls.getRight() < a.views.getX());
     CHECK(a.controls.getBottom() < a.synth.getY());
     for (const auto& area : {a.synth, a.keyboard}) {
         CHECK(area.getX() == a.shelf.getRight() + look::size::gap);
@@ -89,14 +89,14 @@ TEST_CASE("areas have the sizes their builders were promised")
     const auto a = layout::areaBounds();
     CHECK(a.grid.getWidth() == 1264);
     CHECK(a.grid.getHeight() == 389);
-    CHECK(a.controls.getWidth() == 808);
+    CHECK(a.controls.getWidth() == 1085);
     CHECK(a.controls.getHeight() == 51);
     CHECK(a.keyboard.getWidth() == 1046);
     CHECK(a.keyboard.getHeight() == 177);
     CHECK(a.synth.getWidth() == 1046);
     CHECK(a.synth.getHeight() == 48);
     CHECK(a.shelf.getWidth() == 210);
-    CHECK(a.shelf.getHeight() == 286);
+    CHECK(a.shelf.getHeight() == 230);
     CHECK(a.songs.getWidth() == 659);
     CHECK(a.transport.getWidth() == 393);
     CHECK(a.songs.getHeight() == 106);

@@ -191,14 +191,14 @@ TEST_CASE("the row belongs to the rack on the shelf, which keeps the effect that
     CHECK(rig.shown() == "Master 1 EQ");
 }
 
-TEST_CASE("the arrows stay within the four places of four tracks, and each four tracks keep their own")
+TEST_CASE("the arrows stay within the eight places of four tracks, and each four tracks keep their own")
 {
     BarPage rig;
     rig.putAt(firstPlaceOf(Rack::group2) + 1, TrackFilter{});
     CHECK(rig.shown() == "Tracks 5-8 FX 2 Filter");
-    for (const auto* place : {"Tracks 5-8 FX 3 empty", "Tracks 5-8 FX 4 empty"}) {
+    for (int number = 3; number <= 8; ++number) {
         rig.clickButton(next);
-        CHECK(rig.shown() == place);
+        CHECK(rig.shown() == "Tracks 5-8 FX " + juce::String(number) + " empty");
     }
     CHECK_FALSE(find(rig.page, next).isEnabled());
 
@@ -209,7 +209,11 @@ TEST_CASE("the arrows stay within the four places of four tracks, and each four 
     CHECK(rig.shown() == "Tracks 9-12 FX 2 empty");
 
     rig.clickButton("Tracks 5-8 rack");
-    CHECK(rig.shown() == "Tracks 5-8 FX 4 empty");
+    CHECK(rig.shown() == "Tracks 5-8 FX 8 empty");
+    for (int number = 7; number >= 4; --number) {
+        rig.clickButton(previous);
+        CHECK(rig.shown() == "Tracks 5-8 FX " + juce::String(number) + " empty");
+    }
     for (const auto* place : {"Tracks 5-8 FX 3 empty", "Tracks 5-8 FX 2 Filter", "Tracks 5-8 FX 1 empty"}) {
         rig.clickButton(previous);
         CHECK(rig.shown() == place);

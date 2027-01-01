@@ -9,6 +9,10 @@ namespace iconsequence {
 
 namespace {
 
+constexpr int computerKeysWidth = 124;
+constexpr std::string_view padPlaces = "ZXCVBNM,ASDFGHJK";
+constexpr int firstPadNote = 36;
+
 // Apart from real fingers and from each other, so that all can play together.
 constexpr int firstComputerFinger = 100;
 constexpr int firstMidiFinger = 1 << 24; // No key of the computer has such a high code.
@@ -55,8 +59,92 @@ bool isMenuOpen()
 
 } // namespace
 
+InstrumentPads::InstrumentPads()
+{
+    setTitle("Instrument pads");
+    int number = 0;
+    for (auto& pad : buttons) {
+        pad.setButtonText(juce::String(++number));
+        pad.setTitle("Pad " + pad.getButtonText());
+        pad.setMouseClickGrabsKeyboardFocus(false);
+        pad.setTriggeredOnMouseDown(true); // Keep the gate open when a drag leaves the pad.
+        addAndMakeVisible(pad);
+    }
+}
+
+WithRightClick<juce::TextButton>& InstrumentPads::button(PadNumber number)
+{
+    return buttons.at(static_cast<std::size_t>(number.value() - 1));
+}
+
+void InstrumentPads::setHeld(PadNumber number, bool down)
+{
+    auto& pad = buttons.at(static_cast<std::size_t>(number.value() - 1));
+    pad.state.isDown = down;
+    pad.repaint();
+}
+
+void InstrumentPads::setLetter(PadNumber number, const juce::String& letter)
+{
+    auto& pad = buttons.at(static_cast<std::size_t>(number.value() - 1));
+    pad.state.letter = letter;
+    pad.repaint();
+}
+
+void InstrumentPads::show(const Song& song)
+{
+    int number = 0;
+    for (auto& pad : buttons) {
+        const auto instrument = song.padInstrument(PadNumber{++number});
+        const auto* sound = instrument ? song.findInstrument(*instrument) : nullptr;
+        pad.colour = sound ? std::optional(look::instrumentColour(song, *instrument)) : std::nullopt;
+        pad.setDescription(sound ? juce::String::fromUTF8(sound->name.c_str()) : juce::String("Empty"));
+        pad.setTooltip(pad.getTitle() + ". " + pad.getDescription()
+                       + (song.trackLock ? "" : ". Right-click to assign an instrument."));
+    }
+    repaint();
+}
+
+void InstrumentPads::Pad::paintButton(juce::Graphics& g, bool hovered, bool down)
+{
+    down = down || state.isDown;
+    const auto face = down ? look::colour::active : look::colour::control;
+    getLookAndFeel().drawButtonBackground(g, *this, face, hovered, down);
+    auto area = getLocalBounds().reduced(7, 4);
+    auto top = area.removeFromTop(20);
+    g.setColour(down ? look::colour::textOnActive : colour.value_or(look::colour::outline));
+    g.fillRoundedRectangle(top.removeFromLeft(4).toFloat().reduced(0.0f, 2.0f), 2.0f);
+    g.setFont(look::font::readout());
+    g.setColour(down ? look::colour::textOnActive : look::colour::text);
+    g.drawText(getButtonText(), top.withTrimmedLeft(5), juce::Justification::centredLeft);
+    if (state.letter.isNotEmpty()) {
+        g.setFont(look::font::label());
+        drawComputerKey(g, state.letter, top.removeFromRight(20).toFloat());
+    }
+    g.setFont(look::font::body());
+    if (!colour && !down)
+        g.setColour(look::colour::textQuiet);
+    g.drawText(getDescription(), area, juce::Justification::centredLeft);
+}
+
+void InstrumentPads::resized()
+{
+    constexpr int columns = trackCount / 2;
+    for (int i = 0; i < trackCount; ++i) {
+        const int column = i % columns;
+        const int row = 1 - i / columns;
+        const int x = column * getWidth() / columns;
+        const int y = row * getHeight() / 2;
+        const int right = (column + 1) * getWidth() / columns;
+        const int bottom = (row + 1) * getHeight() / 2;
+        const juce::Rectangle<int> cell{x, y, right - x, bottom - y};
+        buttons.at(static_cast<std::size_t>(i)).setBounds(cell.reduced(3));
+    }
+}
+
 KeyboardArea::KeyboardArea(AppContext& context, std::function<char32_t(char place)> letterAt)
-    : workspace(context.workspace),
+    : app(context),
+      workspace(context.workspace),
       toggles(context.toggles),
       midi(context.midi),
       panels(context.panels),
@@ -73,7 +161,6 @@ KeyboardArea::KeyboardArea(AppContext& context, std::function<char32_t(char plac
     octaveUp.onClick = [this] { showFrom(piano.firstKey().value() + semitonesPerOctave); };
     octaveDown.keyNow = [this] { return keyAtPlace('[', letterOnComputer).label; };
     octaveUp.keyNow = [this] { return keyAtPlace(']', letterOnComputer).label; };
-    write.onClick = [this] { workspace.setWriting(!workspace.isWriting()); };
 
     root.onChoose = [this](int note) {
         toggles.setRootAndScale({.root = note, .scale = toggles.rootAndScale().scale});
@@ -82,9 +169,35 @@ KeyboardArea::KeyboardArea(AppContext& context, std::function<char32_t(char plac
         toggles.setRootAndScale({.root = toggles.rootAndScale().root, .scale = static_cast<Scale>(choice)});
     };
 
+    addChildComponent(pads);
+    for (int i = 0; i < trackCount; ++i) {
+        const PadNumber number{i + 1};
+        auto& button = pads.button(number);
+        button.rightClick.action = [this, number] {
+            if (!app.editor.song().trackLock)
+                choosePadInstrument(number);
+            return true;
+        };
+        button.onStateChange = [this, number, &button] {
+            if (button.isDown())
+                hitPad(number.value(), number);
+            else
+                releasePad(number.value());
+        };
+    }
+    showPads.onClick = [this] {
+        letGoOfAll();
+        showPads.setOn(!showPads.getToggleState());
+        if (toggles.isOn(Toggle::twoRowKeyboard))
+            toggles.set(Toggle::twoRowKeyboard, false);
+        else
+            togglesChanged();
+    };
+    keytar.onClick = [this] { toggles.set(Toggle::twoRowKeyboard, !keytar.getToggleState()); };
     computerKeys.onClick = [this] { toggles.setComputerKeysPlayNotes(!toggles.computerKeysPlayNotes()); };
     keys.onDown = [this](const juce::KeyPress& key) { return pressComputerKey(key); };
     keys.onUp = [this](int keyCode) {
+        releasePad(firstComputerFinger + keyCode);
         piano.lift(firstComputerFinger + keyCode);
         if (noticeKeyboard())
             isWaitingForRelease = true; // It counts as up only because the new keyboard does not have its letter.
@@ -95,15 +208,15 @@ KeyboardArea::KeyboardArea(AppContext& context, std::function<char32_t(char plac
     };
 
     for (auto* child : std::initializer_list<juce::Component*>{&octaveDown, &range, &root, &scale, &octaveUp,
-                                                               &computerKeys, &write, &piano})
+                                                               &keytar, &computerKeys, &showPads, &piano})
         addAndMakeVisible(child);
 
+    app.songChanges.addChangeListener(this);
     workspace.addListener(this);
     toggles.addListener(this);
     midi.addListener(this);
     juce::Desktop::getInstance().addFocusChangeListener(this);
     midiKeyboardsChanged();
-    modeChanged();
     togglesChanged();
     constexpr int everySecond = 1000;
     startTimer(everySecond);
@@ -114,9 +227,64 @@ KeyboardArea::~KeyboardArea()
     juce::Desktop::getInstance().removeFocusChangeListener(this);
     midi.removeListener(this);
     toggles.removeListener(this);
+    app.songChanges.removeChangeListener(this);
     workspace.removeListener(this);
+    for (const auto press : padPresses)
+        if (press != Press::none)
+            workspace.letGo(press);
     for (const auto& [finger, held] : fingers)
         workspace.letGo(held.press);
+}
+
+void KeyboardArea::changeListenerCallback(juce::ChangeBroadcaster*)
+{
+    if (pads.isVisible())
+        pads.show(app.editor.song());
+}
+
+void KeyboardArea::choosePadInstrument(PadNumber pad)
+{
+    const auto& song = app.editor.song();
+    const auto current = song.padInstrument(pad);
+    juce::PopupMenu menu;
+    int n = 0;
+    for (const auto& instrument : song.instruments) {
+        const auto label = juce::String(++n) + ". " + juce::String::fromUTF8(instrument.name.c_str());
+        menu.addItem(n, label, true, current == InstrumentNumber{n});
+    }
+    const auto options = juce::PopupMenu::Options{}.withTargetComponent(&pads.button(pad));
+    menu.showMenuAsync(options, [area = SafePointer<KeyboardArea>{this}, pad, id = song.identity.value](int item) {
+        if (area && item > 0 && area->app.editor.song().identity.value == id && !area->app.editor.song().trackLock)
+            area->workspace.change(assignPad(pad, InstrumentNumber{item}));
+    });
+}
+
+void KeyboardArea::hitPad(int finger, PadNumber number, const KeyTouch& touch)
+{
+    if (padFingers.contains(finger))
+        return;
+    auto& press = padPresses.at(static_cast<std::size_t>(number.value() - 1));
+    if (press == Press::none)
+        press = workspace.pressPad(number, Pitch{60}, touch);
+    if (press == Press::none)
+        return;
+    padFingers.emplace(finger, number);
+    pads.setHeld(number, true);
+    workspace.targetPadSound(app.editor.song().padInstrument(number));
+}
+
+void KeyboardArea::releasePad(int finger, const KeyTouch& touch)
+{
+    const auto held = padFingers.extract(finger);
+    if (!held)
+        return;
+    const auto number = held.mapped();
+    // A second device may still be holding the same pad.
+    if (std::ranges::any_of(padFingers, [number](const auto& pair) { return pair.second == number; }))
+        return;
+    pads.setHeld(number, false);
+    auto& press = padPresses.at(static_cast<std::size_t>(number.value() - 1));
+    workspace.letGo(std::exchange(press, Press::none), touch.when);
 }
 
 /// Returns the key that the finger holds now.
@@ -149,6 +317,16 @@ void KeyboardArea::showView()
 
 std::vector<ComputerKey> KeyboardArea::keysOfComputer() const
 {
+    if (pads.isVisible()) {
+        std::vector<ComputerKey> result;
+        for (const char place : padPlaces)
+            result.push_back(keyAtPlace(place, letterOnComputer));
+        for (const char place : {'[', ']'}) {
+            result.push_back(keyAtPlace(place, letterOnComputer));
+            result.back().octaves = place == '[' ? -1 : 1;
+        }
+        return result;
+    }
     const Pitch from = firstC(piano.firstKey());
     return toggles.isOn(Toggle::twoRowKeyboard) ? computerKeysForTwoRows(from, letterOnComputer)
                                                 : computerKeysLikeAPiano(from, letterOnComputer);
@@ -163,6 +341,13 @@ void KeyboardArea::showLetters()
     computerKeys.change(Icon::computerKeys, "Computer Keys", "Computer keys",
                         "Letters on the computer's keyboard play the notes marked on the keys. " + letterFor(-1) +
                             " and " + letterFor(1) + " change the octave, also while this is off");
+    if (pads.isVisible()) {
+        for (int i = 0; i < trackCount; ++i) {
+            const auto& label = all.at(static_cast<std::size_t>(i)).label;
+            pads.setLetter(PadNumber{i + 1}, toggles.computerKeysPlayNotes() ? label : juce::String{});
+        }
+        return;
+    }
     piano.showLetters(toggles.computerKeysPlayNotes() ? all : std::vector<ComputerKey>{});
 }
 
@@ -180,15 +365,20 @@ bool KeyboardArea::noticeKeyboard()
     return true;
 }
 
-void KeyboardArea::modeChanged()
-{
-    write.setOn(workspace.isWriting());
-    write.setEnabled(workspace.side() == PatternSide::notes); // Keys write nothing on the back.
-}
-
 void KeyboardArea::togglesChanged()
 {
     const bool hasTwoRows = toggles.isOn(Toggle::twoRowKeyboard);
+    if (hasTwoRows && showPads.getToggleState()) {
+        letGoOfAll();
+        showPads.setOn(false);
+    }
+    keytar.setOn(hasTwoRows);
+    pads.setVisible(showPads.getToggleState());
+    piano.setVisible(!pads.isVisible());
+    if (pads.isVisible())
+        pads.show(app.editor.song());
+    else
+        workspace.targetPadSound(std::nullopt);
     const KeyLayout& wanted = hasTwoRows ? static_cast<const KeyLayout&>(twoRowLayout) : pianoLayout;
     if (!piano.hasLayout(wanted) && piano.hasHeldKeys())
         workspace.holdTogether(); // Another layout lets go of all keys.
@@ -227,9 +417,15 @@ void KeyboardArea::midiCame(int keyboard, const juce::MidiMessage& message, std:
     const int number = message.getNoteNumber();
     const int finger = fingerOfMidi(keyboard, message.getChannel(), number);
     const auto when = now - age;
+    releasePad(finger, {.when = when});
     piano.lift(finger, {.when = when}); // Also before a new hit, in case nobody said that it went up.
     if (!message.isNoteOn() || !midiHitCounts(age, when))
         return;
+    if (pads.isVisible()) {
+        if (const auto pad = PadNumber::from(number - firstPadNote + 1))
+            hitPad(finger, *pad, {.velocity = Velocity(message.getVelocity()), .when = when});
+        return;
+    }
     if (const auto key = keyOfMidi(number))
         piano.touch(finger, key, {.velocity = Velocity(message.getVelocity()), .when = when});
 }
@@ -241,8 +437,11 @@ void KeyboardArea::letGoOfMidi(int keyboard)
     const auto isHeldHere = [&](const auto& one) {
         return one.first >= first && one.first <= last && one.second.press != Press::none;
     };
-    if (std::ranges::any_of(fingers, isHeldHere))
+    auto firstPad = padFingers.lower_bound(first);
+    if (std::ranges::any_of(fingers, isHeldHere) || (firstPad != padFingers.end() && firstPad->first <= last))
         workspace.holdTogether();
+    while (firstPad != padFingers.end() && firstPad->first <= last)
+        releasePad((firstPad++)->first);
     for (int finger = first; finger <= last; ++finger)
         piano.lift(finger);
 }
@@ -312,11 +511,13 @@ void KeyboardArea::letGoOfNonMidi()
     const bool hasNonMidi = keys.hasHeld() || std::ranges::any_of(fingers, [](const auto& one) {
                                 return one.first < firstMidiFinger && one.second.press != Press::none;
                             });
-    if (!hasNonMidi)
+    if (!hasNonMidi && (padFingers.empty() || padFingers.begin()->first >= firstMidiFinger))
         return;
     workspace.holdTogether();
     letGoOfLetters();
     piano.letGoOfAllBefore(firstMidiFinger);
+    while (!padFingers.empty() && padFingers.begin()->first < firstMidiFinger)
+        releasePad(padFingers.begin()->first);
 }
 
 /// Returns whether one was held.
@@ -330,14 +531,25 @@ bool KeyboardArea::letGoOfLetters()
 
 void KeyboardArea::letGoOfAll()
 {
-    if (keys.hasHeld() || piano.hasHeldKeys())
+    if (keys.hasHeld() || piano.hasHeldKeys() || !padFingers.empty())
         workspace.holdTogether();
     letGoOfLetters();
     piano.letGoOfAll();
+    while (!padFingers.empty())
+        releasePad(padFingers.begin()->first);
 }
 
 void KeyboardArea::keyStaysSilent(Press press)
 {
+    for (int i = 0; i < trackCount; ++i) {
+        auto& active = padPresses.at(static_cast<std::size_t>(i));
+        if (active == press) {
+            active = Press::none;
+            const PadNumber number{i + 1};
+            pads.setHeld(number, false);
+            std::erase_if(padFingers, [number](const auto& pair) { return pair.second == number; });
+        }
+    }
     for (auto& [finger, held] : fingers)
         if (held.press == press) {
             held = {};
@@ -360,6 +572,8 @@ bool KeyboardArea::pressComputerKey(const juce::KeyPress& press)
         return true;
     if (key->octaves != 0)
         showFrom(piano.firstKey().value() + key->octaves * semitonesPerOctave);
+    else if (pads.isVisible())
+        hitPad(firstComputerFinger + press.getKeyCode(), PadNumber{static_cast<int>(key - all.begin()) + 1});
     else
         piano.touch(firstComputerFinger + press.getKeyCode(), key->plays);
     return true;
@@ -378,8 +592,9 @@ juce::Component& KeyboardArea::entryButtons()
         button.setBounds(x, 0, width, look::size::touchTarget);
         x += width + look::size::gap;
     };
-    place(write, 90);
-    place(computerKeys, 124);
+    place(keytar, look::size::touchTarget);
+    place(computerKeys, computerKeysWidth);
+    place(showPads, look::size::touchTarget);
     place(octaveDown, 72);
     place(octaveUp, 72);
     entryStrip.setSize(x - look::size::gap, look::size::touchTarget);
@@ -394,10 +609,12 @@ void KeyboardArea::resized()
     auto top = area.removeFromTop(look::size::touchTarget);
     area.removeFromTop(gap);
     piano.setBounds(area);
+    pads.setBounds(area);
 
-    if (write.getParentComponent() == this) {
-        write.setBounds(top.removeFromRight(buttonWidth + gap).withTrimmedLeft(gap));
-        computerKeys.setBounds(top.removeFromRight(buttonWidth + gap).withTrimmedLeft(gap));
+    if (computerKeys.getParentComponent() == this) {
+        showPads.setBounds(top.removeFromRight(look::size::touchTarget + gap).withTrimmedLeft(gap));
+        computerKeys.setBounds(top.removeFromRight(computerKeysWidth + gap).withTrimmedLeft(gap));
+        keytar.setBounds(top.removeFromRight(look::size::touchTarget + gap).withTrimmedLeft(gap));
         octaveDown.setBounds(top.removeFromLeft(buttonWidth));
         octaveUp.setBounds(top.removeFromRight(buttonWidth));
     }

@@ -132,7 +132,7 @@ juce::RectangleList<int> changedAreas(const GridLayout& layout, const GridPictur
 
     if (before.selection != after.selection || before.liftedFrom != after.liftedFrom ||
         before.landsAsCopy != after.landsAsCopy || before.isBoxBeingDrawn != after.isBoxBeingDrawn ||
-        before.redness != after.redness)
+        before.selectorColour != after.selectorColour || before.redness != after.redness)
         for (const auto* picture : {&before, &after}) {
             addArea(areas, layout.slots(picture->selection));
             if (picture->liftedFrom)

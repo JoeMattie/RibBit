@@ -236,3 +236,35 @@ TEST_CASE("the Mixer button has a green edge, a white word and faders in green, 
     for (const auto colour : {mixerPink, mixerWhite})
         CHECK_FALSE(has(lit, faderPart, colour));
 }
+
+TEST_CASE("every full group opens its last four pedals on the shelf at both page sizes")
+{
+    PageRig rig;
+    Song song = rig.app.editor.song();
+    for (auto& group : song.trackGroups) {
+        REQUIRE(group.effects.size() == 8);
+        group.effects.fill(Delay{});
+    }
+    REQUIRE(rig.app.workspace.openSong(song).ok());
+    rig.deliverChanges();
+    rig.press(rig.mixer());
+    rig.press(find(rig.page, "SENDS"));
+    for (const auto size : {juce::Point{960, 600}, juce::Point{1280, 800}}) {
+        CAPTURE(size.x);
+        rig.page.setSize(size.x, size.y);
+        for (const auto rack : {Rack::group1, Rack::group2, Rack::group3, Rack::group4})
+            for (int index = 4; index < 8; ++index) {
+                const auto name = mixer::nameOfPlace(firstPlaceOf(rack) + index);
+                CAPTURE(name);
+                auto& button = find(rig.page, "Show " + name + " Lily Echo (Delay)");
+                REQUIRE(rig.page.getComponentAt(rig.onPage(button).getCentre()) == &button);
+                rig.press(button);
+                letTimeGoBy(1000);
+                auto& card = find<mixer::EffectCard>(rig.page, name);
+                auto* shelf = card.findParentComponentOfClass<mixer::EffectShelf>();
+                REQUIRE(shelf != nullptr);
+                CHECK(card.isShowing());
+                CHECK(shelf->isWhole(card));
+            }
+    }
+}

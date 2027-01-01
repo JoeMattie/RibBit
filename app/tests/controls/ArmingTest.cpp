@@ -217,9 +217,8 @@ namespace {
 struct ArmedPage : ArmedRig {
     ArmedPage()
     {
-        const auto areas = layout::areaBounds();
-        controls.setSize(areas.controls.getWidth(), areas.controls.getHeight());
-        shelf.setSize(areas.shelf.getWidth(), areas.shelf.getHeight());
+        controls.setSize(912, 104);
+        shelf.setSize(344, 286);
     }
 
     juce::StringArray listed()
@@ -250,6 +249,7 @@ TEST_CASE("the Automation button turns the pattern over, and Arm stands where th
     CHECK(arm.getToggleState());
     CHECK(arm.getButtonText() == "Armed: move any control");
     CHECK_FALSE(velocity.isVisible());
+    CHECK(arm.getBounds() == velocity.getBounds());
     checkButtons(rig.controls);
 
     click(rig.controls, "Arm automation note");

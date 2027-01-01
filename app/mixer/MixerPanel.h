@@ -61,7 +61,13 @@ public:
     MixerPanel(AppContext&, mixer::ShelfPositions&);
     ~MixerPanel() override;
 
-    void setCompact(bool compact) override;
+    void setLayout(MixerLayout) override;
+    void toggleRack(bool withFaders = true);
+    bool showsFaders() const { return board.isVisible() && !board.displayOnly(); }
+    bool showsUpperHalf() const { return board.isVisible() && !board.isCompact(); }
+    bool rackActive() const;
+    std::function<void()> onRackChanged = [] {};
+    bool showsDisplay() const { return showsUpperHalf() && open.has_value(); }
     juce::Component& partOverGrid() override { return board; }
     juce::Component& rowOverControls() override { return effectBar; }
     bool goBack() override; // From the list of presets, or else from a large view.

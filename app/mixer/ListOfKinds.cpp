@@ -37,12 +37,22 @@ void ListOfKinds::open(juce::Component& button, int place, std::function<bool()>
                        std::function<void(const EffectKind&)> onChoose)
 {
     juce::PopupMenu menu;
-    int item = 0;
-    for (const auto& kind : effectKinds()) {
-        ++item; // Also for one that is left out, because it counts them all.
-        if (canStandIn(kind.usual, rackOf(place)))
-            menu.addCustomItem(item, std::make_unique<NamesInMenu>(bothNamesOf(kind)), nullptr, bothNamesOf(kind));
-    }
+    const auto section = [&](const char* heading, std::initializer_list<Effect> effects) {
+        menu.addSectionHeader(heading);
+        for (const auto& effect : effects) {
+            if (!canStandIn(effect, rackOf(place)))
+                continue;
+            const auto* kind = kindOf(effect);
+            const int item = static_cast<int>(kind - effectKinds().data()) + 1;
+            const auto names = bothNamesOf(*kind);
+            menu.addCustomItem(item, std::make_unique<NamesInMenu>(names), nullptr, names);
+        }
+    };
+    section("Space & Movement", {Delay{}, Reverb{}, Chorus{}, Flanger{}, Tremolo{}});
+    section("Drive & Tone", {TubeDrive{}, Distortion{}, Fuzz{}, Amp{}});
+    menu.addColumnBreak();
+    section("Sound Tools", {Eq{}, TrackFilter{}, Compressor{}, Pumper{}, Gate{}, Maximizer{}});
+    section("Lo-Fi & Special FX", {Crusher{}, TinySpeaker{}, Vinyl{}, RingMod{}, Stutter{}});
     const auto options =
         juce::PopupMenu::Options{}.withTargetComponent(button).withStandardItemHeight(look::size::touchTarget);
     opened = std::make_shared<Opened>();

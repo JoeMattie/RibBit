@@ -1,4 +1,4 @@
-// The four places for effects of each four tracks: in their strip on the mixer, and on the shelf.
+// The eight places for effects of each four tracks: in their strip on the mixer, and on the shelf.
 
 #include "FaderMouse.h"
 #include "RackRig.h"
@@ -56,7 +56,7 @@ juce::StringArray racksWithFrame(RackRig& rig)
 }
 } // namespace
 
-TEST_CASE("each four tracks have a button that shows their own four places, and no other rack changes with them")
+TEST_CASE("each four tracks have a button that shows their own eight places, and no other rack changes with them")
 {
     RackRig rig;
     const Song before = rig.song();
@@ -295,7 +295,7 @@ TEST_CASE("a click on the heading of a column shows its rack as the button does,
                 CHECK(rig.app.engine.watchedCompressor().place().has_value() == (isViewOpen && name != "FX 1-8"));
             }
             if (isViewOpen && name == "FX 1-8")
-                rig.press("SENDS");
+                rig.panel->toggleRack();
             CHECK(heading.getTooltip() == rig.buttonOf(name).getTooltip());
         }
         CHECK(rig.song() == before);

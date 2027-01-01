@@ -27,8 +27,8 @@ namespace iconsequence {
 ///   effect.5.filter.cutoff    a setting of the filter in FX 5, by its names in EffectControls.h. While something else
 ///                             stands there, it does nothing.
 ///   effect.4.eq.band.2.gain   the same for a band of the EQ in FX 4, 1 to 5
-///   master.effect.2.eq.on     the same for an effect of Master, in its places 1 to 4
-///   group.2.effect.1.eq.on    the same for the second four tracks together, in their places 1 to 4
+///   master.effect.2.eq.on     the same for an effect of Master, in its places 1 to 8
+///   group.2.effect.1.eq.on    the same for the second four tracks together, in their places 1 to 8
 ///   own_instrument.2.cutoff   the same for the second of the four tracks that the pattern stands on, and for the
 ///   own_track.2.volume        instrument with the number of that track. These go along to another row.
 ///   own_group.volume          and for these four tracks together, also own_group.effect.1.eq.on

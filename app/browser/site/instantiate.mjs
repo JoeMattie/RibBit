@@ -1,0 +1,38 @@
+// Emscripten's standalone runtime imports the WASI clock and a few process calls.
+export async function instantiate(bytes) {
+    let api;
+    const view = () => new DataView(api.memory.buffer);
+    const badDescriptor = 8;
+    const wasi = {
+        clock_time_get(id, resolution, out) {
+            const ms = id === 0 ? Date.now() : performance.now();
+            view().setBigUint64(out, BigInt(Math.round(ms * 1e6)), true);
+            return 0;
+        },
+        environ_sizes_get(count, size) {
+            view().setUint32(count, 0, true);
+            view().setUint32(size, 0, true);
+            return 0;
+        },
+        environ_get() { return 0; },
+        fd_close() { return badDescriptor; },
+        fd_read() { return badDescriptor; },
+        fd_seek() { return badDescriptor; },
+        fd_write(fd, vectors, count, written) {
+            if (fd !== 1 && fd !== 2) return badDescriptor;
+            let size = 0;
+            for (let i = 0; i < count; i++) {
+                const start = view().getUint32(vectors + i * 8, true);
+                const length = view().getUint32(vectors + i * 8 + 4, true);
+                console.warn(new TextDecoder().decode(new Uint8Array(api.memory.buffer, start, length)));
+                size += length;
+            }
+            view().setUint32(written, size, true);
+            return 0;
+        }
+    };
+    const {instance} = await WebAssembly.instantiate(bytes, {wasi_snapshot_preview1: wasi});
+    api = instance.exports;
+    api.__wasm_call_ctors();
+    return api;
+}

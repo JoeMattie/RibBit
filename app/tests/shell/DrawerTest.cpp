@@ -85,6 +85,12 @@ struct PageRig : Rig {
         const auto points = {place.getTopLeft(), place.getTopRight(), place.getBottomLeft(), place.getBottomRight(),
                              place.getCentre()};
         return static_cast<int>(std::ranges::count_if(points, [&](juce::Point<int> point) {
+            // JUCE hides a tooltip when the pointer enters it. A lookup alone never moves the pointer.
+            if (dynamic_cast<juce::TooltipWindow*>(page.getComponentAt(point)) != nullptr)
+                window.getPeer()->handleMouseEvent(juce::MouseInputSource::InputSourceType::mouse,
+                                                   window.getLocalPoint(&page, point.toFloat()), {},
+                                                   juce::MouseInputSource::defaultPressure,
+                                                   juce::MouseInputSource::defaultOrientation, ++time);
             const auto* hit = page.getComponentAt(point);
             return hit == &part || part.isParentOf(hit);
         }));
@@ -141,6 +147,8 @@ TEST_CASE("the drawer opens next to its button and hides neither the button nor 
         const auto drawer = rig.onPage(content), button = rig.onPage(rig.options());
         CHECK(rig.page.getLocalBounds().contains(drawer));
         CHECK_FALSE(drawer.intersects(button));
+        for (const char* title : {"Automation", "RACK", "Mixer", "Instrument Edit", "FX Shelf"})
+            CHECK_FALSE(drawer.intersects(rig.onPage(find(rig.page, title))));
         CHECK_FALSE(drawer.intersects(rig.onPage(rig.grid())));
         CHECK_FALSE(drawer.intersects(rig.onPage(*partOf<ControlsArea>(rig.page))));
         CHECK(drawer.getY() - button.getBottom() < button.getHeight());
@@ -634,6 +642,9 @@ TEST_CASE("the persistent control row stays in reach beside every panel")
             rig.pressText(panel);
             REQUIRE(partOf<LargePanel>(rig.page) != nullptr);
             CHECK(places() == before);
+            auto& options = rig.options();
+            auto* tips = partOf<juce::TooltipWindow>(rig.page);
+            tips->displayTip(options.getScreenBounds().getCentre(), options.getTooltip());
             for (auto* part : parts) {
                 INFO(part->getTitle(), part->getName());
                 CHECK(rig.pointsInReach(*part) == rig.allPoints);
@@ -655,7 +666,8 @@ TEST_CASE("the playing bank stays in reach with Mixer and gives way to footer pa
     std::set<int> rows; // Where they begin.
     for (const auto* button : buttons)
         rows.insert(button->getY());
-    REQUIRE(rows.size() == 5);
+    REQUIRE(rows.size() == 4);
+    REQUIRE(buttons.size() == 12);
 
     for (const juce::Point size : {juce::Point{960, 600}, {1280, 800}, {2560, 1080}}) {
         CAPTURE(size.x);
@@ -668,8 +680,7 @@ TEST_CASE("the playing bank stays in reach with Mixer and gives way to footer pa
             REQUIRE(partOf<LargePanel>(rig.page) != nullptr);
             for (auto* button : buttons) {
                 INFO(button->getTitle());
-                const auto row = std::distance(rows.begin(), rows.find(button->getY()));
-                CHECK(rig.pointsInReach(*button) == (row == 0 || juce::String{panel} == "Mixer" ? rig.allPoints : 0));
+                CHECK(rig.pointsInReach(*button) == (juce::String{panel} == "Mixer" ? rig.allPoints : 0));
             }
             rig.type(escape);
             REQUIRE(partOf<LargePanel>(rig.page) == nullptr);

@@ -58,6 +58,8 @@ struct FocusPage : test::QuickPage {
     }
     void tabToNumber()
     {
+        if (!panel())
+            test::click(page, "Tempo");
         for (int press = 0; press < 70 && !isTypingNumber(); ++press)
             type(tab);
         REQUIRE(isTypingNumber());
@@ -566,7 +568,6 @@ TEST_CASE("Tab and a screen reader go through the bank, persistent controls and 
     rig.app.workspace.copy(); // Now none of the buttons is grey.
     rig.settle();
 
-    const juce::StringArray numbers{"Velocity number", "Shuffle % number", "Tempo number"};
     const juce::StringArray transport{"Group", "Play", "Loop", "Follow", "Step up", "Step back", "Step forward",
                                       "Step down", "Playback Volume", "Undo", "Redo"};
     auto& header = test::find<juce::Component>(rig.page, "Transport");
@@ -576,55 +577,48 @@ TEST_CASE("Tab and a screen reader go through the bank, persistent controls and 
             inHeader.add(part->getTitle());
     CHECK(inHeader == transport);
 
-    const juce::StringArray shelf{"Back to start",
-                                  "Transpose down a semitone", "Transpose up a semitone", "Stop note",
+    const juce::StringArray shelf{"Transpose down a semitone", "Transpose up a semitone", "Stop note",
                                   "Transpose down 3 semitones", "Transpose up 3 semitones", "Pattern break",
                                   "Transpose down 5 semitones", "Transpose up 5 semitones", "Auto Step",
-                                  "Transpose down an octave", "Transpose up an octave", "PADS"};
-    const juce::StringArray controls{"Select all", "Select between two slots", "Rotate",
-                                     "Dragging moves notes and patterns", "Glide", "Velocity number",
-                                     "Metronome", "Half speed", "Reverse", "Options", "Slower", "Faster", "Tempo number",
-                                     "Shuffle % number", "Automation", "Mixer", "Instrument Edit", "FX Shelf"};
-    const juce::StringArray edits{"Cut", "Clone notes", "Clone notes to the right", "Clear", "Copy", "Paste",
-                                  "Wrap"};
-    juce::StringArray order{shelf};
-    order.addArray(controls);
-    order.addArray(edits);
+                                  "Transpose down an octave", "Transpose up an octave", "Write notes"};
+    juce::StringArray order{"Switch grid focus", "Back to start", "Clear", "Clone notes", "Clone notes to the right",
+                            "Cut", "Copy", "Paste", "Wrap", "Select all", "Select between two slots", "Rotate",
+                            "Dragging moves notes and patterns", "Glide", "Velocity", "Tempo", "Shuffle %",
+                            "Metronome", "Half speed", "Reverse", "Options", "Automation", "RACK", "Mixer",
+                            "Instrument Edit", "FX Shelf"};
+    order.addArray(shelf);
     partOf<GridArea>(rig.page)->grabKeyboardFocus();
     for (const auto& next : order) {
         CAPTURE(next);
         rig.type(tab);
         REQUIRE(rig.focused() != nullptr);
-        CHECK(rig.isTypingNumber() == numbers.contains(next));
-        CHECK((rig.isTypingNumber() ? rig.focused()->getParentComponent() : rig.focused())->getTitle() == next);
+        CHECK_FALSE(rig.isTypingNumber());
+        CHECK(rig.focused()->getTitle() == next);
     }
 
-    juce::StringArray heard, expected;
-    auto* editBar = test::find<juce::Button>(rig.page, "Clear").getParentComponent();
+    juce::StringArray heard;
+    auto* editBar = &test::find<juce::Component>(rig.page, "Edit target");
     const auto handler = editBar->createAccessibilityHandler();
     REQUIRE(handler != nullptr);
     CHECK(handler->getTitle() == "Edit target");
     CHECK(handler->getDescription() == "Notes");
     for (juce::Component* area :
-         std::initializer_list<juce::Component*>{partOf<LeftShelf>(rig.page), partOf<ControlsArea>(rig.page),
-                                                test::find(rig.page, "Mixer").getParentComponent(), editBar})
+         std::initializer_list<juce::Component*>{partOf<ControlsArea>(rig.page), test::find(rig.page, "Mixer").getParentComponent(),
+                                                partOf<LeftShelf>(rig.page), editBar})
         for (const auto* part : area->createFocusTraverser()->getAllComponents(area))
             if (part->isAccessible() && part->getTitle().isNotEmpty())
                 heard.add(part->getTitle());
-    for (const auto& next : order) {
-        if (numbers.contains(next)) // Tab leaves out the slider beside it.
-            expected.add(next.upToLastOccurrenceOf(" number", false, false));
-        expected.add(next);
-    }
-    CHECK(heard.joinIntoString(", ") == expected.joinIntoString(", "));
+    CHECK(heard.joinIntoString(", ") == order.joinIntoString(", "));
 }
 
 TEST_CASE("when a button goes grey while it has the keyboard, Tab goes on from the grid")
 {
-    for (const auto* name : {"Undo", "Redo", "Clear", "Slower", "Faster", "Octave down", "Octave up"}) {
+    for (const auto* name : {"Undo", "Redo", "Clear", "Tempo down", "Tempo up", "Octave down", "Octave up"}) {
         CAPTURE(std::string{name});
         FocusPage rig;
-        const auto isSlower = juce::String{name} == "Slower";
+        const auto isSlower = juce::String{name} == "Tempo down";
+        if (juce::String{name}.startsWith("Tempo"))
+            test::click(rig.page, "Tempo");
         rig.edit(isSlower ? Tempo::lowest + 1 : Tempo::highest - 1);
         rig.put(0, 0, Note{Pitch{60}, InstrumentNumber{1}, Velocity{100}});
         if (juce::String{name} == "Redo")

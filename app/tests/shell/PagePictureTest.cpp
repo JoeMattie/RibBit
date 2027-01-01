@@ -1,13 +1,16 @@
 #include "../Messages.h"
 #include "../controls/Rig.h"
 #include "../HiddenWindow.h"
+#include "core/edit/TrackLockCommands.h"
 #include "core/model/Racks.h"
 #include "files/OwnPresetsOnDisk.h"
 #include "files/Paths.h"
 #include "grid/GridArea.h"
 #include "grid/GridPicture.h"
+#include "keyboard/KeyboardArea.h"
 #include "keyboard/Piano.h"
 #include "mixer/OwnEffects.h"
+#include "synth/instruments/Presets.h"
 
 using namespace iconsequence;
 using namespace iconsequence::test;
@@ -208,7 +211,8 @@ TEST_CASE("pictures of the two rows of controls: the mixer closed and open, the 
     workspace.setArmed(true);
     deliverMessages();
     rig.keepInEverySize("rows-automation-armed");
-    click(*rig.page, "Faster");
+    click(*rig.page, "Tempo");
+    click(*rig.page, "Tempo up");
     rig.keepInEverySize("rows-automation-message");
 
     REQUIRE(rig.app.editor.apply(setEffect(1, Reverb{})).ok());
@@ -620,6 +624,7 @@ TEST_CASE("pictures of the shared edit row for notes, automation and patterns")
 {
     PageWithNotes rig;
     HiddenWindow window{*rig.page};
+    rig.app.workspace.copy();
     rig.keepInEverySize("notes");
     click(*rig.page, "Automation");
     rig.keepInEverySize("automation");
@@ -630,7 +635,133 @@ TEST_CASE("pictures of the shared edit row for notes, automation and patterns")
     rig.keepInEverySize("patterns");
 }
 
-TEST_CASE("the playing strip keeps Write and Computer Keys beside the preset in both modes")
+TEST_CASE("Compact Keytar switches the existing rows and preserves Write and the target")
+{
+    PageWithNotes rig;
+    auto& page = *rig.page;
+    auto& workspace = rig.app.workspace;
+    const auto target = workspace.cursor();
+    auto& keytar = find(page, "Keytar");
+    auto& computer = find(page, "Computer keys");
+    auto& piano = find<Piano>(page, "Piano keys");
+    for (const int width : {960, 1280}) {
+        page.setSize(width, width * 5 / 8);
+        HiddenWindow window{page};
+        const auto box = [&page](juce::Component& child) {
+            return page.getLocalArea(&child, child.getLocalBounds());
+        };
+        CHECK(box(keytar).getRight() < box(computer).getX());
+        CHECK(box(keytar).getWidth() >= width * 44 / 1280);
+        workspace.setWriting(width == 1280);
+        const auto suffix = "-" + juce::String(width) + "x" + juce::String(page.getHeight());
+        keepToLookAt(page, "piano" + suffix);
+        const auto now = juce::Time::currentTimeMillis();
+        window.click(keytar, now);
+        REQUIRE(keytar.getToggleState());
+        CHECK(rig.app.toggles.isOn(Toggle::twoRowKeyboard));
+        CHECK(piano.getTitle() == "Two rows of keys");
+        keepToLookAt(page, "keytar" + suffix);
+        window.click(keytar, now + 500);
+        CHECK_FALSE(keytar.getToggleState());
+        CHECK(piano.getTitle() == "Piano keys");
+        rig.app.toggles.set(Toggle::twoRowKeyboard, true);
+        CHECK(keytar.getToggleState());
+        rig.app.toggles.set(Toggle::twoRowKeyboard, false);
+        CHECK_FALSE(keytar.getToggleState());
+        CHECK(workspace.isWriting() == (width == 1280));
+        CHECK(workspace.cursor() == target);
+    }
+}
+
+TEST_CASE("Instrument pads fit two rows of eight in the piano area at both window sizes")
+{
+    PageWithNotes rig;
+    auto& page = *rig.page;
+    auto& piano = find<Piano>(page, "Piano keys");
+    for (const auto& preset : builtInPresets())
+        if (preset.sound.isDrum)
+            REQUIRE(rig.app.workspace.change(addInstrument(preset.sound)));
+    deliverMessages();
+    rig.app.toggles.setComputerKeysPlayNotes(true);
+    click(page, "Keytar");
+    click(page, "Pads");
+    auto& pads = find<InstrumentPads>(page, "Instrument pads");
+    REQUIRE(pads.isVisible());
+    CHECK_FALSE(piano.isVisible());
+    CHECK_FALSE(find(page, "Keytar").getToggleState());
+    auto& computer = find(page, "Computer keys");
+    CHECK(computer.getParentComponent()->getWidth() == 388);
+    CHECK(computer.getRight() < find(page, "Pads").getX());
+    for (const int width : {960, 1280}) {
+        page.setSize(width, width * 5 / 8);
+        CHECK(pads.getBounds() == piano.getBounds());
+        const auto area = page.getLocalArea(&pads, pads.getLocalBounds());
+        std::vector<juce::Rectangle<int>> boxes;
+        REQUIRE(pads.getNumChildComponents() == 16);
+        for (int n = 1; n <= 16; ++n) {
+            auto& pad = pads.button(PadNumber{n});
+            REQUIRE(pad.isVisible());
+            CHECK(pad.getTitle() == "Pad " + juce::String(n));
+            const auto box = page.getLocalArea(&pad, pad.getLocalBounds());
+            CHECK(area.contains(box));
+            CHECK(box.getHeight() >= width * 44 / 1280);
+            CHECK(box.getWidth() >= width * 44 / 1280);
+            for (const auto& previous : boxes)
+                CHECK_FALSE(box.intersects(previous));
+            boxes.push_back(box);
+        }
+        CHECK(boxes.front().getCentreY() == boxes.at(7).getCentreY());
+        CHECK(boxes.at(8).getCentreY() == boxes.back().getCentreY());
+        CHECK(boxes.front().getX() == boxes.at(8).getX());
+        CHECK(pads.button(PadNumber{16}).getDescription() == "Empty");
+        CHECK(pads.button(PadNumber{1}).getDescription() == "Instrument 1");
+        keepToLookAt(page, "pads-" + juce::String(width) + "x" + juce::String(page.getHeight()));
+    }
+}
+
+TEST_CASE("Pads direct the preset list to the last hit and preserve the grid target")
+{
+    for (const bool locked : {false, true}) {
+        CAPTURE(locked);
+        PageWithNotes rig;
+        auto& page = *rig.page;
+        auto& workspace = rig.app.workspace;
+        const auto sound = rig.app.editor.song().instruments.front();
+        if (locked)
+            REQUIRE(workspace.change(switchTrackLockOn(sound)));
+        else
+            REQUIRE(workspace.change(addInstrument(sound)));
+        workspace.setWriting(false);
+        const auto target = workspace.cursor();
+        const auto original = workspace.instrument();
+        page.setSize(960, 600);
+        HiddenWindow window{page};
+        auto time = juce::Time::currentTimeMillis();
+        const auto press = [&](juce::Button& button) {
+            window.click(button, time += 500);
+            deliverMessages();
+        };
+        press(find(page, "Pads"));
+        press(find(page, "Pad 1"));
+        press(find(page, "Pad 2"));
+        CHECK(workspace.instrumentForEditing() == InstrumentNumber{2});
+        press(find(page, "Sound: " + juce::String(rig.app.editor.song().instruments.at(1).name)));
+        press(buttonThatSays(page, "Square Lead"));
+        CHECK(rig.app.editor.song().instruments.at(1).name == "Square Lead");
+        CHECK(rig.app.editor.song().instruments.front().name == sound.name);
+        CHECK(find(page, "Pad 2").getDescription() == "Square Lead");
+        CHECK(workspace.cursor() == target);
+        CHECK(workspace.instrument() == original);
+        CHECK_FALSE(workspace.isWriting());
+        press(find(page, "Instrument Edit"));
+        press(find(page, "Pads"));
+        CHECK(find<Piano>(page, "Piano keys").isVisible());
+        CHECK(workspace.instrumentForEditing() == original);
+        CHECK(workspace.instrument() == original);
+    }
+}
+
+TEST_CASE("the playing strip keeps Computer Keys beside the preset with Write on the shelf")
 {
     PageWithNotes rig;
     auto& page = *rig.page;
@@ -638,45 +769,58 @@ TEST_CASE("the playing strip keeps Write and Computer Keys beside the preset in 
     const auto bounds = [&](juce::Component& button) {
         return page.getLocalArea(&button, button.getLocalBounds());
     };
-    for (const auto* name : {"piano", "pads"}) {
+    for (const auto* name : {"piano", "keytar"}) {
         const auto preset = bounds(buttonThatSays(page, "Instrument 1"));
         const auto write = bounds(find(page, "Write notes"));
         const auto computer = bounds(find(page, "Computer keys"));
-        CHECK(preset.getCentreY() == write.getCentreY());
-        CHECK(write.getCentreY() == computer.getCentreY());
-        CHECK(preset.getRight() <= write.getX());
-        CHECK(write.getRight() <= computer.getX());
+        CHECK(preset.getCentreY() == computer.getCentreY());
+        CHECK(preset.getRight() <= computer.getX());
+        CHECK(write.getY() >= computer.getBottom());
         CHECK(computer.getRight() <= 1152);
         rig.keepInEverySize(name);
-        click(page, "PADS");
+        click(page, "Write notes");
+        rig.app.toggles.set(Toggle::twoRowKeyboard, true);
     }
 }
 
-TEST_CASE("the view buttons outline the selected view and its pair")
+TEST_CASE("the view buttons outline Automation, RACK and Mixer independently")
 {
     PageWithNotes rig;
     auto& page = *rig.page;
     const auto views = layout::areaBounds().views;
-    const auto check = [&](const char* name, bool upper, bool lower) {
+    const auto check = [&](const char* name, bool automation, bool rack, bool mixer) {
+        CAPTURE(std::string{name});
         rig.keepInEverySize(name);
-        auto image = page.createComponentSnapshot(views, true, 2.0f);
-        for (int row : {0, 1}) {
-            const auto strip = image.getClippedImage({0, row * 110, 224, 106});
-            const bool active = row == 0 ? upper : lower;
-            CHECK((strip.getPixelAt(112, 2) == juce::Colour{0xff42eb96}) == active);
-            CHECK((strip.getPixelAt(58, 11) == juce::Colour{0xffff607d}) == active);
-        }
+        const auto image = page.createComponentSnapshot(views, true, 2.0f);
+        CHECK(image.getPixelAt(112, 2) != juce::Colour{0xff42eb96});
+        CHECK((image.getPixelAt(58, 11) == juce::Colour{0xffff607d}) == automation);
+        CHECK((image.getPixelAt(164, 11) == juce::Colour{0xffff607d}) == rack);
+        CHECK((image.getPixelAt(270, 11) == juce::Colour{0xffff607d}) == mixer);
     };
-    check("views", false, false);
+    const auto checkEdit = [&](bool editing) {
+        const auto image = page.createComponentSnapshot(views, true, 2.0f);
+        CHECK((image.getPixelAt(218, 112) == juce::Colour{0xff42eb96}) == editing);
+        CHECK((image.getPixelAt(164, 121) == juce::Colour{0xffff607d}) == editing);
+    };
+    check("views", false, false, false);
+    click(page, "Copy");
+    click(page, "Options");
+    rig.keepInEverySize("views-busy-drawer");
+    click(page, "Options");
+    checkEdit(false);
     click(page, "Automation");
     click(page, "Instrument Edit");
-    check("views-edit", true, true);
+    check("views-edit", true, false, false);
+    checkEdit(true);
     click(page, "FX Shelf");
     rig.keepInEverySize("views-shelf");
     click(page, "Mixer");
-    rig.keepInEverySize("views-mixer");
+    check("views-mixer", true, false, true);
+    click(page, "RACK");
+    check("views-rack", true, true, true);
+    click(page, "RACK");
     click(page, "Automation");
-    rig.keepInEverySize("views-notes-mixer");
+    check("views-notes-mixer", false, false, true);
     click(page, "Automation");
     click(page, "Instrument Edit");
     REQUIRE(find(page, "Mixer").getToggleState());
@@ -705,6 +849,7 @@ TEST_CASE("the direction pad moves between real columns at the left edge of the 
             const auto suffix = juce::String(count) + "-" + juce::String(width);
             window.clickAt(strip, {42, 22}, time += 1000);
             deliverMessages();
+            const auto noteBefore = workspace.cursor();
             auto& right = find(*rig.page, "Step forward");
             window.clickAt(right, right.getLocalBounds().toFloat().getCentre(), time += 1000);
             deliverMessages();
@@ -718,16 +863,134 @@ TEST_CASE("the direction pad moves between real columns at the left edge of the 
                 const auto bounds = strip.getLocalArea(&next, next.getLocalBounds());
                 CHECK(edge - bounds.getX() == doctest::Approx(bounds.getWidth() * 0.25).epsilon(0.15));
             }
+            CHECK(workspace.cursor() == noteBefore);
+            auto& grid = find<GridArea>(*rig.page, "Grid");
+            const auto checkFrames = [&](juce::Colour pattern, juce::Colour note) {
+                const auto song = strip.createComponentSnapshot(strip.getLocalBounds());
+                auto& second = find<juce::Component>(strip, "Column 2");
+                const auto column = strip.getLocalArea(&second, second.getLocalBounds());
+                CHECK(song.getPixelAt(column.getCentreX(), column.getBottom() + 1) == pattern);
+                const auto notes = grid.createComponentSnapshot(grid.getLocalBounds());
+                const auto slot = grid.slotPlaces().slot(workspace.cursor()).toNearestInt();
+                CHECK(notes.getPixelAt(slot.getCentreX(), slot.getY() - 2) == note);
+            };
+            checkFrames(look::colour::active, look::colour::outline);
             keepToLookAt(*rig.page, "patterns-" + suffix);
 
-            auto& grid = find<GridArea>(*rig.page, "Grid");
             window.clickAt(grid, grid.slotPlaces().slot({1, 4}).getCentre(), time += 1000);
             deliverMessages();
+            checkFrames(look::colour::outline, look::colour::active);
             auto& down = find(*rig.page, "Step down");
             window.clickAt(down, down.getLocalBounds().toFloat().getCentre(), time += 1000);
             deliverMessages();
             CHECK(workspace.cursor() == SlotPosition{2, 4});
+            CHECK(workspace.selectedSlot() == OrderSlot{1, 0});
+            checkFrames(look::colour::outline, look::colour::active);
             keepToLookAt(*rig.page, "notes-" + suffix);
+
+            window.clickAt(strip, {81, 22}, time += 1000);
+            deliverMessages();
+            checkFrames(look::colour::active, look::colour::outline);
+        }
+    }
+}
+
+TEST_CASE("pictures of the radar and Mixer sharing the grid")
+{
+    for (const auto side : {PatternSide::notes, PatternSide::automation}) {
+        PageWithNotes rig;
+        REQUIRE(rig.app.workspace.change(setEffect(0, Compressor{})));
+        rig.app.workspace.showSide(side);
+        if (side == PatternSide::automation)
+            rig.app.workspace.putAutomationNote({3, 8});
+        rig.deliverChanges();
+        click(*rig.page, "FX Shelf");
+        const auto keep = [&](juce::String name) {
+            deliverMessages();
+            name += side == PatternSide::notes ? "-notes" : "-automation";
+            for (const auto size : {juce::Point{960, 600}, juce::Point{1280, 800}}) {
+                rig.page->setSize(size.x, size.y);
+                keepToLookAt(*rig.page, name + "-" + juce::String(size.x));
+            }
+        };
+        keep("grid");
+        click(*rig.page, "Glass of FX 1");
+        REQUIRE_FALSE(rig.app.workspace.isGridCovered());
+        keep("radar");
+        click(*rig.page, "Mixer");
+        REQUIRE(rig.app.workspace.isGridCovered());
+        keep("both");
+        click(*rig.page, "Glass of FX 1");
+        keep("mixer");
+        click(*rig.page, "RACK");
+        click(*rig.page, "Glass of FX 1");
+        REQUIRE(find(*rig.page, "RACK").getToggleState());
+        click(*rig.page, "Options");
+        keep("covered-drawer");
+        click(*rig.page, "Options");
+        click(*rig.page, "RACK");
+        keep("revealed");
+        click(*rig.page, "RACK");
+        REQUIRE_FALSE(rig.app.workspace.isGridCovered());
+        keep("returned-above-mixer");
+        click(*rig.page, "Mixer");
+        click(*rig.page, "Glass of FX 1");
+        click(*rig.page, "RACK");
+        click(*rig.page, "RACK");
+        REQUIRE_FALSE(find(*rig.page, "Glass of FX 1").getToggleState());
+        keep("returned-full");
+    }
+}
+
+TEST_CASE("sound arrows and list choose presets with Instrument Edit closed and open")
+{
+    for (const auto& [width, height] : {std::pair{960, 600}, {1280, 800}}) {
+        CAPTURE(width);
+        PageWithNotes rig;
+        auto& page = *rig.page;
+        page.setSize(width, height);
+        HiddenWindow window{page};
+        auto time = juce::Time::currentTimeMillis();
+        const auto press = [&](juce::Button& button) {
+            window.click(button, time += 1000);
+            deliverMessages();
+        };
+        const auto current = [&] { return juce::String{rig.app.editor.song().instruments.front().name}; };
+        const auto name = [&]() -> juce::Button& { return find(page, "Sound: " + current()); };
+        const auto size = "-" + juce::String(width) + "x" + juce::String(height);
+        auto& entry = *find(page, "Computer keys").getParentComponent();
+        entry.setSize(388, entry.getHeight());
+        entry.getParentComponent()->resized();
+        keepToLookAt(page, "default" + size);
+        auto& label = dynamic_cast<juce::TextButton&>(name());
+        CHECK(label.getButtonText() == "Instrument 1");
+        const auto font = label.getLookAndFeel().getTextButtonFont(label, label.getHeight());
+        const int arrow = label.getProperties()["freeAtRight"];
+        const int margin = label.getProperties()["smallWords"] ? 2 : 6;
+        CHECK(juce::GlyphArrangement::getStringWidthInt(font, "Instrument") <= label.getWidth() - arrow - margin);
+
+        for (const bool open : {false, true}) {
+            CAPTURE(open);
+            if (open)
+                press(find(page, "Instrument Edit"));
+            press(name());
+            keepToLookAt(page, (open ? "list-open" : "list-closed") + size);
+            const juce::String chosen = open ? "Thin Lead" : "Square Lead";
+            press(buttonThatSays(page, chosen));
+            REQUIRE(current() == chosen);
+            if (!open)
+                press(find(page, "Instrument Edit"));
+            else
+                press(name());
+            REQUIRE(find(page, "Instrument Edit").getToggleState() == open);
+            keepToLookAt(page, (open ? "editor" : "strip") + size);
+            press(find(page, "Next sound"));
+            CHECK(current() == (open ? "Slide Lead" : "Thin Lead"));
+            CHECK(name().getButtonText() == current());
+            press(find(page, "Previous sound"));
+            CHECK(current() == chosen);
+            CHECK(name().getButtonText() == chosen);
+            CHECK(find(page, "Instrument Edit").getToggleState() == open);
         }
     }
 }

@@ -47,6 +47,8 @@ public:
     /// Gives each of these keys a track for its note. Those that count for the same step lie by pitch. A key whose
     /// track one of them gets is not here any more, because the new note ends its own.
     std::vector<Placed> place(WaitingKeys::Keys);
+    /// A new note takes over this track from its previous press.
+    void placeOnTrack(Press, int track);
     /// For keys that are written as one note, so that each of them has the same track.
     void placeTogether(Press, int track);
     /// Where the notes of a chord are written: of these keys, and of the older ones that are still held.

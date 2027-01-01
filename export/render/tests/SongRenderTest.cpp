@@ -1030,6 +1030,40 @@ TEST_CASE("seven through-zero flangers on Master need more than one export block
     CHECK(received == frames);
 }
 
+TEST_CASE("group effects five to eight play and export in order with their own automation")
+{
+    Song song = heldNoteSong(100.0);
+    auto& effects = song.trackGroups[0].effects;
+    REQUIRE(effects.size() == 8);
+    effects[4] = TrackFilter{.cutoff = Cutoff{300}};
+    effects[5] = TubeDrive{.drive = TubeDriveAmount{70}};
+    effects[6] = Crusher{.bits = CrusherBits{6}};
+    effects[7] = TrackFilter{.type = TrackFilter::Type::high, .cutoff = Cutoff{1200}};
+    std::fill_n(effects.begin(), 4, Eq{});
+    for (int row = 1; row < rowCount; ++row) {
+        song.trackGroups[row].effects = effects;
+        song.patterns[row].at({0, 0}) = Note{.pitch = Pitch{60 + row}};
+    }
+    const auto original = renderedLeft(song, 48000);
+    std::swap(effects[4], effects[6]);
+    CHECK(renderedLeft(song, 48000) != original);
+    std::swap(effects[4], effects[6]);
+    for (int row = 0; row < rowCount; ++row) {
+        CAPTURE(row);
+        auto& note = song.patterns[row].automation[{0, 0}];
+        note.changes = {{"own_group.effect.8.filter.cutoff", 100.0}};
+        const auto automated = renderedLeft(song, 48000);
+        CHECK(automated != original);
+        song.patterns[row].automation.erase({0, 0});
+        auto& filter = std::get<TrackFilter>(song.trackGroups[row].effects[7]);
+        filter.cutoff = Cutoff{100};
+        CHECK(renderedLeft(song, 48000) == automated);
+        filter.cutoff = Cutoff{1200};
+    }
+    song.patterns[0].automation[{0, 0}] = {.changes = {{"group.4.effect.8.filter.cutoff", 100.0}}};
+    checkEndMatchesPlayback(song, 48000);
+}
+
 TEST_CASE("distortion on Master hears both simultaneous Shoot launches in playback and offline")
 {
     Song one = heldNoteSong(30);

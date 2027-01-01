@@ -36,7 +36,9 @@ private:
     PresetList presets;
     OpenInstrument instrument;
     InstrumentPicker picker;
+    ArrowButton previous{"Previous sound", ArrowButton::Points::left};
     SoundNameButton sound;
+    ArrowButton next{"Next sound", ArrowButton::Points::right};
     juce::Component* entryStrip = nullptr;
     ToolButton metronome{Icon::metronome, "Metro", "Metronome",
                          "A click on every fourth step while the song plays. Exported files never have it"};

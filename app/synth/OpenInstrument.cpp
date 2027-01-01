@@ -206,7 +206,7 @@ OpenInstrument::~OpenInstrument()
 
 InstrumentNumber OpenInstrument::number() const
 {
-    return workspace.instrument();
+    return workspace.instrumentForEditing();
 }
 
 const Instrument* OpenInstrument::sound() const
@@ -402,6 +402,12 @@ std::optional<OpenInstrument::Setting> OpenInstrument::waveOf(const OscillatorAt
 
 void OpenInstrument::putWave(const OscillatorAt& place, const Setting& wave)
 {
+    if (!workspace.refusesWhileArmed())
+        restoreWave(place, wave);
+}
+
+void OpenInstrument::restoreWave(const OscillatorAt& place, const Setting& wave)
+{
     const auto* found = find(place.sound);
     if (found == nullptr)
         return;
@@ -440,13 +446,13 @@ const Instrument* OpenInstrument::find(const SoundAt& wanted) const
 
 void OpenInstrument::changeOscillator(int index, ControlValues settings, const Turn* turn)
 {
+    if (workspace.refusesWhileArmed())
+        return;
     changeOscillator(OscillatorAt{*soundHere(), index}, std::move(settings), turn);
 }
 
 void OpenInstrument::changeOscillator(const OscillatorAt& place, ControlValues settings, const Turn* turn)
 {
-    if (workspace.refusesWhileArmed())
-        return;
     const auto& changed = *find(place.sound);
     const auto index = static_cast<size_t>(place.oscillator);
     if (settings == settingsOf(changed, index))

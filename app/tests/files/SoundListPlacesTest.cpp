@@ -36,24 +36,16 @@ struct ListPage : test::QuickPage {
         return page.getLocalArea(&button, button.getLocalBounds());
     }
 
-    juce::Button& editInRow() { return test::PageRig::button(*partOf<SynthArea>(page), "Edit"); }
+    juce::Point<int> lineAboveEdit()
+    {
+        auto* line = partOf<juce::Label>(*inList("Edit").getParentComponent());
+        REQUIRE(line != nullptr);
+        return placeOf(*line);
+    }
     void openListAgain()
     {
         click(placeOf(button("Close")));
         openList();
-    }
-    // Every place where the mouse is on Edit in the row while no panel covers it, from the top edge to the bottom edge.
-    std::vector<juce::Point<int>> placesOnEdit()
-    {
-        click(placeOf(button("Close")));
-        const auto& edit = editInRow();
-        const auto area = page.getLocalArea(&edit, edit.getLocalBounds()).expanded(3);
-        std::vector<juce::Point<int>> places;
-        for (auto place = area.getCentre().withY(area.getY()); place.y < area.getBottom(); ++place.y)
-            if (page.getComponentAt(place) == &edit)
-                places.push_back(place);
-        openList();
-        return places;
     }
 
 private:
@@ -112,14 +104,16 @@ TEST_CASE("Tab goes through the folders, then the sounds, then the buttons besid
     }
 }
 
-TEST_CASE("a click anywhere where Edit is in the row of the instrument leads from the list to the controls")
+TEST_CASE("a click on Edit or the line above it leads from the list to the controls")
 {
     for (const auto size : sizes) {
         CAPTURE(size.x);
         ListPage rig{size};
-        const auto places = rig.placesOnEdit();
-        REQUIRE(places.size() > 30);
-        for (const auto place : {places.front(), places[places.size() / 5], places[places.size() / 2], places.back()}) {
+        const auto edit = rig.areaOf("Edit");
+        REQUIRE(edit.getHeight() > 30);
+        const auto middle = edit.getCentre();
+        for (const auto place : {rig.lineAboveEdit(), middle.withY(edit.getY() + 1), middle,
+                                 middle.withY(edit.getBottom() - 2)}) {
             CAPTURE(place.y);
             REQUIRE(rig.isListOpen());
             rig.click(place);
@@ -133,8 +127,7 @@ TEST_CASE("a click anywhere where Edit is in the row of the instrument leads fro
 TEST_CASE("the line above Edit does nothing while Edit is not there")
 {
     ListPage rig{sizes.front()};
-    const auto& edit = rig.editInRow();
-    const auto top = rig.page.getLocalPoint(&edit, juce::Point{edit.getWidth() / 2, 0});
+    const auto top = rig.lineAboveEdit();
     rig.click(rig.placeOf(rig.button("Save as")));
     REQUIRE_FALSE(rig.inList("Edit").isVisible());
     rig.click(top);
@@ -142,23 +135,26 @@ TEST_CASE("the line above Edit does nothing while Edit is not there")
     CHECK(rig.button("Cancel").isShowing());
 }
 
-TEST_CASE("two fast clicks on Edit open the controls and change nothing in them")
+TEST_CASE("a second click on Edit counts only when the button stays in place")
 {
     for (const auto size : sizes)
         for (const bool isFromList : {false, true}) {
             CAPTURE(size.x);
             CAPTURE(isFromList);
             ListPage rig{size};
-            const auto place = rig.placeOf(rig.editInRow());
             if (!isFromList) {
                 rig.click(rig.placeOf(rig.button("Close")));
                 REQUIRE(rig.panel().isEmpty());
             }
+            const auto place = rig.placeOf(isFromList ? rig.inList("Edit") : rig.button("Edit"));
             const auto song = rig.app.editor.song();
             juce::MouseEvent::setDoubleClickTimeout(1000);
             rig.clickTimes(2, place);
-            CHECK(rig.areControlsOpen());
-            CHECK(rig.wasLost());
+            if (isFromList)
+                CHECK(rig.areControlsOpen());
+            else
+                CHECK(rig.panel().isEmpty());
+            CHECK(rig.wasLost() == isFromList);
             CHECK(rig.app.editor.song() == song);
         }
 }

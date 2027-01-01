@@ -70,6 +70,8 @@ struct WheelPage : PageWithButtons {
     {
         if (value.isInMixer)
             clickButton("Mixer");
+        if (value.hasNumber && !value.isInMixer)
+            clickButton(value.name);
         set(atFirst);
         checkThatItIs(atFirst);
     }

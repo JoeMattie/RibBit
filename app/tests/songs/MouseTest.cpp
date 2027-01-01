@@ -1449,7 +1449,8 @@ void takeOutSource(LoopOffRig& rig)
 TEST_CASE("with Loop off, taking out a copy whose source is gone leaves the screen at its slot, as at any empty one")
 {
     const std::vector<Ending> waysToFill{{"NEW", [](auto& rig, OrderSlot) { rig.press("New"); }},
-                                         {"a note", [](auto& rig, OrderSlot) {
+                                         {"a note", [](auto& rig, OrderSlot slot) {
+                                              rig.app.workspace.tapSlot({slot.row * tracksInPattern, 0});
                                               rig.app.workspace.enterNote(Pitch{100});
                                               rig.deliverChanges();
                                           }}};

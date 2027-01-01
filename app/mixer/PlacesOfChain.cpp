@@ -102,8 +102,7 @@ void PlacesOfChain::PlaceButton::paintButton(juce::Graphics& g, bool isHovered, 
         g.setFont(look::font::label());
         g.drawFittedText(nameOfDragged, area, juce::Justification::centred, 1);
     } else {
-        const bool hasOneLine = !rowOfGroup(rackOf(place)); // It is only as high as a send.
-        g.setFont(hasOneLine ? look::font::label() : look::font::readout());
+        g.setFont(look::font::label());
         g.drawText("+", area, juce::Justification::centred, false);
     }
 }

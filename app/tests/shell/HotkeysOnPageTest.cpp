@@ -130,6 +130,7 @@ TEST_CASE("no key of the shelf counts in the Song window or while Options is ope
 TEST_CASE("while a number is typed, no key of the shelf counts, and then the digits rest until a click into the notes")
 {
     HotkeyPage rig;
+    rig.clickButton("Tempo");
     auto& number = find<TypedNumber>(rig.page, "Tempo number");
     rig.clickAt(number, number.getLocalBounds().toFloat().getCentre());
     REQUIRE(number.isBeingEdited());

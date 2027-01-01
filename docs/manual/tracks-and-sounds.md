@@ -32,7 +32,7 @@ A track can use any of the eight [shared effects](mixing.md#use-the-effects), in
 
 When you select an automation note, the **Mixer** and the **Edit** panel show the values that the note sets. Those controls have a purple edge and stand at the value of the note. Turning one changes the note, and right-clicking it takes the control out of the note. The song's own settings stay as they are until playback reaches the note.
 
-After the limiter, **Playback Volume** in the upper control row changes only how loud you hear RibBit. It belongs to no song and is not in automation, exports or **Undo**. RibBit remembers it.
+After the limiter, **Playback Volume** at the top right changes only how loud you hear RibBit. It belongs to no song and is not in automation, exports or **Undo**. RibBit remembers it.
 
 An export follows stages 1 to 3, the sends and effects, the effects of four tracks together, and the effects on **Master**, including the volume and pan of each oscillator and of the whole sound, the faders, **MUTE** and **SOLO** of tracks and of four tracks together, sends, all Mixer effects, and master volume. It does not know **Playback Volume**. It waits up to 10 seconds for the last echo and reverb. An exported file has no delay from **Chick** (Maximizer). To listen more quietly while you work without changing the exported file, use **Playback Volume**.
 

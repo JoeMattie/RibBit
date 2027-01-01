@@ -13,6 +13,7 @@ enum class Icon {
     record,
     metronome,
     // Editing
+    switchGrid,
     undo,
     redo,
     stepBack,
@@ -36,6 +37,7 @@ enum class Icon {
     // Keyboard
     write,
     computerKeys,
+    pads,
     // Toggles
     cursorMovesOn,
     gapsErase,

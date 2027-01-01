@@ -27,12 +27,12 @@ public:
     void findUsedPlaces(const Song&);
     void showMeters(const MeterPlaces&);
     void showPicture(juce::Component&, int place); // Of the effect in this place, which counts as in PlaceOfEffect.h.
-    void setCompact(bool);
-    bool isCompact() const { return compact; }
+    void setLayout(MixerLayout);
+    bool isCompact() const { return shown == MixerLayout::faders; }
+    bool displayOnly() const { return shown == MixerLayout::display; }
     void showAllSends(); // Takes the picture away.
     bool hasFocusAtPicture() const;
     std::function<void()> onWayBack = [] {}; // All FX was pressed.
-    std::function<void()> onToggleSends = [] {};
     void forgetInput(); // For another song, which a drag or a half typed number was not meant for.
 
     std::optional<int> placeAt(juce::Point<int>); // Of any rack. Empty where no place is in view.
@@ -64,6 +64,7 @@ private:
         const juce::BorderSize<int> margins;
     };
 
+    bool pictureAlone() const { return displayOnly() && picture != nullptr; }
     void showParts();
     void addColumn(Rack);
     void showWhereToDrag();
@@ -75,6 +76,7 @@ private:
     juce::Rectangle<int> nameBesidePicture() const;
     std::optional<Rack> rackAt(juce::Point<int>);
     void drawOutline(juce::Graphics&, int row) const;
+    void paintFaderLights(juce::Graphics&);
     void drawDecks(juce::Graphics&) const;
     void paintLightOf(PlacesOfChain&, juce::Graphics&);
     void paintSwitchLightOf(SwitchedStrip&, juce::Graphics&);
@@ -85,13 +87,12 @@ private:
     std::map<Rack, NameLink> headings;
     Rack shownRack = Rack::tracks;
     juce::TextButton wayBack;
-    juce::TextButton sends{"SENDS"};
     PlacesOfChain besideSends{Rack::tracks};
     MasterStrip master;
     EffectPlaces shownEffects;
     std::array<bool, effectPlaceCount> isPlaceUsed{};
     juce::Component* picture = nullptr;
-    bool compact = false;
+    MixerLayout shown = MixerLayout::full;
     int placeOfPicture = 0;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(MixerBoard)

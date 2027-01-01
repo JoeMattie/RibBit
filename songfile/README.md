@@ -6,7 +6,9 @@ Test 74 keeps [MIDI knob assignments](../docs/manual/midi-knobs.md) in local set
 
 The [pedal displays](../docs/manual/pedal-displays.md) in test 75 add no song or sound settings. Test 74 can open songs saved in test 75.
 
-Tests 73 to 75 write version 33 for [six new effects](../docs/spec/saving-and-export.md#version-33-effects) or their automation. Test 72 and older skip unknown parts and ask for a new name on save. A song without these additions keeps the lowest version its contents need. Test 72 introduced version 32 for a song or effect preset with a **Dolphin Jumper** (Pumper) `custom_curve`. Own sounds stay at version 8. See [file versions](../docs/spec/saving-and-export.md#versions-of-the-files).
+Test 76 keeps the test 75 formats. The context bar, grid gestures, and automation recording add no fields.
+
+Tests 73 to 76 write version 33 for [six new effects](../docs/spec/saving-and-export.md#version-33-effects) or their automation. Test 72 and older skip unknown parts and ask for a new name on save. A song without these additions keeps the lowest version its contents need. Test 72 introduced version 32 for a song or effect preset with a **Dolphin Jumper** (Pumper) `custom_curve`. Own sounds stay at version 8. See [file versions](../docs/spec/saving-and-export.md#versions-of-the-files).
 
 | Folder | Holds |
 |---|---|

@@ -20,6 +20,7 @@ struct SlotFace {
     bool isInSong = true;                        // False after the last column
 
     bool isSelected = false;
+    look::ColourName selectorColour = &look::Skin::active;
     bool isGap = false;             // Kept free for the pattern that is being dragged
     bool isLifted = false;          // The pattern that is being dragged
     std::optional<CopyOfPattern> copies; // What it will be, on both, if it is a copy
@@ -136,15 +137,13 @@ private:
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(DropMark)
 };
 
-// The box around several patterns: red while it is drawn, and green when it is done. Where it lands, it has the colour of
-// a single pattern.
 class BlockFrame final : public juce::Component {
 public:
     enum class Look { drawn, done, moved, cloned, repeated };
 
     BlockFrame();
 
-    void show(const PatternBlock&, Look);
+    void show(const PatternBlock&, Look, look::ColourName);
     const PatternBlock& block() const { return shown; }
     Look look() const { return shownLook; }
 
@@ -153,6 +152,7 @@ public:
 private:
     PatternBlock shown;
     Look shownLook = Look::done;
+    look::ColourName selectorColour = &look::Skin::active;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(BlockFrame)
 };

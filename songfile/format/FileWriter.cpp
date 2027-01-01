@@ -400,6 +400,13 @@ void FileWriter::writeSongFields(const Song& song)
     whole("shuffle", song.shuffle.value());
     if (song.trackLock)
         flag("instrumentTrackLock", true);
+    if (song.pads != PadAssignments{}) {
+        json.name("padAssignments");
+        json.beginList();
+        for (int n = 1; n <= trackCount; ++n)
+            json.whole(song.pads.assigned(PadNumber{n}).value());
+        json.endList();
+    }
     json.endObject();
 }
 
@@ -1293,10 +1300,13 @@ std::optional<std::string> writeFinishedSong(const Song& song, const SoundRules&
         version = std::max(version, versionFor(sound, songFile, rules, false));
     if (usesTrackGroups(song))
         version = std::max(version, trackGroupsVersion);
-    for (const TrackGroupSettings& group : song.trackGroups)
+    for (const TrackGroupSettings& group : song.trackGroups) {
+        if (std::ranges::any_of(std::span(group.effects).subspan(oldGroupPlaceCount), isAnyEffect))
+            version = std::max(version, moreGroupPlacesVersion);
         for (const Effect& effect : group.effects)
             if (isAnyEffect(effect))
                 version = std::max({version, groupEffectsVersion, versionFor(effect)});
+    }
     if (usesEffects(song))
         for (const Effect& effect : song.effects)
             version = std::max(version, versionFor(effect));
@@ -1312,7 +1322,15 @@ std::optional<std::string> writeFinishedSong(const Song& song, const SoundRules&
     if (knowsKeptSounds(song))
         version = std::max(version, knowsStatesOfKeptSounds(song) ? soundStateVersion : soundOriginVersion);
     FileWriter writer(rules);
-    writer.beginFile(songFile, version);
+    // Earlier readers drop group places 5 to 8 when saving a copy.
+    FileKind kind = songFile;
+    if (version >= moreGroupPlacesVersion)
+        kind.oldestReader = moreGroupPlacesVersion;
+    if (song.pads != PadAssignments{}) {
+        version = std::max(version, padAssignmentsVersion);
+        kind.oldestReader = padAssignmentsVersion;
+    }
+    writer.beginFile(kind, version);
     writer.writeSong(song);
     return writer.finish();
 }

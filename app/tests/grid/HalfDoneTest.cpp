@@ -99,7 +99,7 @@ TEST_CASE("the wheel and the keys that edit wait for Clone and Select, and work 
         HalfDoneGrid t{button};
         const juce::MouseWheelDetails notch{.deltaX = 0, .deltaY = 1, .isReversed = false, .isSmooth = false,
                                             .isInertial = false};
-        t.finger.turnWheel(t.centreOf(elsewhere), notch);
+        t.finger.turnWheel(t.centreOf(source), notch);
         for (const auto& key : {KeyPress{KeyPress::deleteKey}, KeyPress{'x', command, 0}, KeyPress{'v', command, 0},
                                 KeyPress{'a', command, 0}, KeyPress{'z', command, 0}, KeyPress{'y', command, 0}}) {
             CAPTURE(key.getTextDescription());
@@ -113,8 +113,8 @@ TEST_CASE("the wheel and the keys that edit wait for Clone and Select, and work 
         }
 
         t.workspace.cancelHalfDone();
-        t.finger.turnWheel(t.centreOf(elsewhere), notch);
-        CHECK(t.slots().at(elsewhere) != Slot{note});
+        t.finger.turnWheel(t.centreOf(source), notch);
+        CHECK(t.slots().at(source) != Slot{note});
         t.type(KeyPress{KeyPress::deleteKey});
         CHECK(t.slots().at(source) == Slot{Empty{}});
     }

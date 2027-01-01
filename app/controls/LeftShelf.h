@@ -21,7 +21,7 @@ public:
     void paintButton(juce::Graphics&, bool hovered, bool pressed) override;
 
 private:
-    juce::Path wedge, arrow;
+    juce::Path wedge, face, arrow;
 };
 
 /// The buttons to the left of the piano and their keyboard shortcuts. The page places the transport buttons
@@ -52,9 +52,9 @@ public:
     WindowKeys& windowKeys() { return keys; }
 
     struct EditButtons {
-        ToolButton &clone, &cloneToTheRight, &clear;
+        ToolButton &toStart, &clone, &cloneToTheRight, &clear;
     };
-    EditButtons editButtons() { return {clone, cloneToTheRight, clear}; }
+    EditButtons editButtons() { return {toStart, clone, cloneToTheRight, clear}; }
 
     struct SelectionButtons {
         ToolButton &select, &rotate;
@@ -104,7 +104,7 @@ private:
                             "Ends the whole column before this step, on all tracks"};
     ToolButton stopNote{Icon::stopNote, "", ""}; // refresh() names it.
     ToolButton autoStep{Icon::cursorMovesOn, "Auto Step", "Auto Step", "Advance after each note or stop"};
-    ToolButton pads{Icon::twoRowsOfKeys, "PADS", "PADS", "Switch between piano and two rows of keys"};
+    ToolButton write{Icon::write, "WRITE", "Write notes", "The keys put notes at the cursor. Off: they only play"};
     StepButton stepBack{Icon::stepBack, "Step", "Step back", "Moves the cursor one step left"};
     StepButton stepForward{Icon::stepForward, "Step", "Step forward", "Moves the cursor one step right"};
     juce::OwnedArray<ToolButton> pitchButtons; // The row that goes up, then the row that goes down.
