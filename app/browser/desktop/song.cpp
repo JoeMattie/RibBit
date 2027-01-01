@@ -121,6 +121,7 @@ extern "C" {
     auto [song, report] = std::move(opened).value();
     if (!context.workspace.openSong(std::move(song)))
         return 0;
+    context.workspace.setWriting(false);
     if (questions::hasSomethingToSay(report))
         context.desk.ask(questions::openedWithReport(context.desk.title(), report), {});
     return 1;
