@@ -189,6 +189,16 @@ void Thread::killThread()
     __builtin_trap();
 }
 void LookAndFeel::playAlertSound() {}
+bool DragAndDropContainer::performExternalDragDropOfFiles(const StringArray&, bool, Component*, std::function<void()>)
+{
+    return false;
+}
+
+bool DragAndDropContainer::performExternalDragDropOfText(const String&, Component*, std::function<void()>)
+{
+    return false;
+}
+
 static String localClipboard;
 void SystemClipboard::copyTextToClipboard(const String& s)
 {
