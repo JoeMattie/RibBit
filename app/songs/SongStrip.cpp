@@ -465,6 +465,8 @@ void SongStrip::press(const juce::MouseEvent& event)
         return;
     if (kind == PressKind::secondPress && hasScrolled && !canBeDragged(part))
         kind = PressKind::tap; // The pointer has followed an empty slot, which is no double click.
+    const bool inSelection = part.row && (state.block ? state.block->contains(slotOf(part))
+                                                      : selectedSlot() == slotOf(part));
     held = Press{.source = event.source,
                  .button = buttonOf(event),
                  .kind = *kind,
@@ -474,8 +476,8 @@ void SongStrip::press(const juce::MouseEvent& event)
                  .rowAction = *kind == PressKind::secondPress ? earlierClick->rowAction : rowActionFor(part),
                  .grabbedAt = event.position - topLeftOf(part).toFloat(),
                  .pressed = PressTime::of(event),
-                 .plainSlot = isPlainLeft && event.source.isMouse() && !isFinger(event) && *kind == PressKind::tap &&
-                              part.row && part.place < count(),
+                 .dragsSelection = isPlainLeft && event.source.isMouse() && !isFinger(event) &&
+                                   *kind == PressKind::tap && inSelection,
                  .skipsRightClick = *kind == PressKind::editClick && isMeantForWhatIsGone(event, part),
                  .keys = CopyKeys{event.mods}};
     beginDragAutoRepeat(dragRepeatMilliseconds); // What is held still at the edge goes on scrolling.
@@ -597,7 +599,7 @@ bool SongStrip::drawsBlock(const juce::MouseEvent& event)
     if (held->drawsBlock || held->copiesSlot() || held->button == PressButton::middle || !held->from.row ||
         isFinger(event))
         return held->drawsBlock;
-    if (held->startsShiftBox() || (!held->plainSlot && !canBeDragged(held->from)))
+    if (held->startsShiftBox() || (!held->dragsSelection && !canBeDragged(held->from)))
         held->drawsBlock = partAt(event.position) != held->from;
     else
         held->drawsBlock = held->button == PressButton::right && held->firstWay == FirstDirection::left;
@@ -628,7 +630,7 @@ bool SongStrip::isReadyToLift(const juce::MouseEvent& event)
         letGo();
         return false;
     }
-    if (held->plainSlot && !canBeDragged(held->from))
+    if (held->dragsSelection && !canBeDragged(held->from))
         return !held->startsShiftBox() && partAt(event.position) != held->from;
     if (!canBeDragged(held->from) || (!isFinger(event) && held->startsShiftBox()))
         return false;
@@ -659,7 +661,7 @@ void SongStrip::lift()
     held->isLifted = true;
     const bool isPattern = held->from.row.has_value();
     const bool isInBox = isPattern && !held->copiesSlot() && state.block && state.block->contains(slotOf(held->from));
-    if (isInBox && (held->plainSlot || patternsIn(state.order, *state.block).size() > 1))
+    if (isInBox && (held->dragsSelection || patternsIn(state.order, *state.block).size() > 1))
         held->box = state.block;
     const bool clones = held->button == PressButton::middle ||
                         (isPattern && (held->kind == PressKind::secondPress || state.dragAction == DragAction::copy));
@@ -872,7 +874,7 @@ DropTarget SongStrip::boxTarget(const Press& press)
 
 bool SongStrip::movesEmptySlot(const Press& drag) const
 {
-    return drag.plainSlot && !drag.box && !canBeDragged(drag.from);
+    return drag.dragsSelection && !drag.box && !canBeDragged(drag.from);
 }
 
 bool SongStrip::hasRoomNow() const
