@@ -92,8 +92,9 @@ TEST_CASE("the persistent footer keeps edits, selection, playback and adjacent v
             CAPTURE(name);
             CHECK(button(name).getCentreY() == doctest::Approx(row.getCentreY()));
         }
-        CHECK(isInOrder({button("Back to start"), row, button("Clone notes"), button("Clone notes to the right"),
-                         button("Cut"), button("Copy"), button("Paste"), button("Wrap"), button("Select all"),
+        CHECK(isInOrder({button("Switch grid focus"), button("Back to start"), row, button("Clone notes"),
+                         button("Clone notes to the right"), button("Cut"), button("Copy"), button("Paste"),
+                         button("Wrap"), button("Select all"),
                          button("Select between two slots"), button("Rotate"), button("Dragging moves notes and patterns"),
                          button("Glide"), number("Velocity"), number("Tempo"), number("Shuffle %"), button("Metronome"),
                          button("Half speed"), button("Reverse"), button("Options"), button("Automation")}));
@@ -895,7 +896,7 @@ TEST_CASE("a click on an empty or filled cell keeps the edit bar on the clicked 
         rig.clickAt(strip, {42.0f, 68.0f});
         CHECK(target.getDescription() == "Patterns");
         CHECK(rig.workspace.selectedSlot() == OrderSlot{0, 2});
-        CHECK(rig.workspace.cursor() == SlotPosition{1, 3});
+        CHECK(rig.workspace.cursor() == SlotPosition{9, 3});
         CHECK(rig.app.editor.snapshot() == before);
 
         rig.clickSlot({8, 7});
@@ -906,7 +907,7 @@ TEST_CASE("a click on an empty or filled cell keeps the edit bar on the clicked 
         rig.clickAt(strip, {42.0f, 22.0f});
         CHECK(target.getDescription() == "Patterns");
         CHECK(rig.workspace.selectedSlot() == OrderSlot{0, 0});
-        CHECK(rig.workspace.cursor() == SlotPosition{8, 7});
+        CHECK(rig.workspace.cursor() == SlotPosition{0, 7});
         CHECK(rig.app.editor.snapshot() == before);
 
         rig.clickSlot({4, 9});
@@ -1096,6 +1097,71 @@ TEST_CASE("browsing pattern rows keeps the note and instrument on track 11")
     }
 }
 
+TEST_CASE("Switch grid focus leaves both selections in place and redirects the pad")
+{
+    for (const auto size : sizes) {
+        RowsPage rig;
+        rig.setPageSize(size);
+        rig.openTwoColumns();
+        rig.clickAt(find<juce::Component>(rig.page, "Song"), {42, 22});
+        rig.clickSlot({2, 4});
+        REQUIRE(rig.workspace.isWriting());
+        const auto changeTarget = [&](bool keyboard) {
+            const auto notes = rig.workspace.selection();
+            const auto cursor = rig.workspace.cursor();
+            const auto pattern = rig.workspace.selectedSlot();
+            if (keyboard)
+                rig.pressWithReturn("Switch grid focus");
+            else
+                rig.touchButton("Switch grid focus");
+            CHECK(rig.workspace.selection() == notes);
+            CHECK(rig.workspace.cursor() == cursor);
+            CHECK(rig.workspace.selectedSlot() == pattern);
+            CHECK(rig.workspace.isWriting());
+        };
+        changeTarget(true);
+        rig.clickButton("Step down");
+        CHECK(rig.workspace.selectedRow() == 1);
+        rig.clickButton("Step up");
+        CHECK(rig.workspace.selectedRow() == 0);
+        rig.clickButton("Step forward");
+        REQUIRE(rig.workspace.selectedSlot());
+        CHECK(rig.workspace.selectedSlot()->place == 1);
+        changeTarget(false);
+        rig.clickButton("Step down");
+        CHECK(rig.workspace.cursor() == SlotPosition{3, 4});
+        rig.clickButton("Step up");
+        rig.clickButton("Step forward");
+        CHECK(rig.workspace.cursor() == SlotPosition{2, 5});
+        changeTarget(false);
+        rig.clickButton("Step back");
+        REQUIRE(rig.workspace.selectedSlot());
+        CHECK(rig.workspace.selectedSlot()->place == 0);
+        changeTarget(true);
+        rig.clickButton("Step back");
+        CHECK(rig.workspace.cursor() == SlotPosition{2, 4});
+    }
+}
+
+TEST_CASE("Switch grid focus respects Track Lock and the covered Note Grid")
+{
+    RowsPage rig;
+    REQUIRE(rig.workspace.change(switchTrackLockOn(makeNewSong().instruments.front())));
+    rig.clickButton("Mixer");
+    rig.clickSlot({3, 4});
+    const auto instrument = rig.workspace.instrument();
+    rig.touchButton("Switch grid focus");
+    CHECK(rig.workspace.cursor().track == 3);
+    CHECK(rig.workspace.instrument() == instrument);
+    rig.window.turnWheelAt(rig.grid, rig.centreOf({2, 2}), {.deltaY = -10.0f}, rig.time += 1000);
+    CHECK(find<juce::Component>(rig.page, "Edit target").getDescription() == "Patterns");
+    rig.clickButton("RACK");
+    REQUIRE(rig.workspace.isGridCovered());
+    CHECK_FALSE(find(rig.page, "Switch grid focus").isEnabled());
+    rig.clickButton("RACK");
+    CHECK(find(rig.page, "Switch grid focus").isEnabled());
+}
+
 TEST_CASE("the direction pad moves only the targeted grid selector")
 {
     for (const auto size : sizes) {
@@ -1162,6 +1228,8 @@ TEST_CASE("Rotate borrows the horizontal pad until tapped again")
         const juce::String grid = patterns ? "Patterns" : "Notes";
         REQUIRE(target.getDescription() == grid);
         rig.clickButton("Rotate");
+        rig.touchButton("Switch grid focus");
+        rig.touchButton("Switch grid focus");
         REQUIRE(rotate.getToggleState());
         CHECK(rig.app.editor.song() == before);
         for (const auto& [arrow, step] : {std::pair{"Step back", 7}, {"Step forward", 4}}) {
