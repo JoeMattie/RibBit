@@ -824,3 +824,78 @@ TEST_CASE("Write routes only the visible grid during playback")
         w.togglePlay();
     }
 }
+
+TEST_CASE("Follow records a continuous pedal drag")
+{
+    bool follow = true;
+    SUBCASE("Follow on before Automation") {}
+    SUBCASE("Follow off") { follow = false; }
+    for (int width : {960, 1280}) {
+        CAPTURE(width);
+        PageWithButtons rig;
+        rig.page.setSize(width, width * 5 / 8);
+        rig.window.setSize(width, width * 5 / 8);
+        auto& w = rig.workspace;
+        if (follow)
+            rig.clickButton("Follow");
+        rig.clickButton("Automation");
+        CHECK(find(rig.page, "Follow").getToggleState() == follow);
+        CHECK(w.isRecordOn() == follow);
+        const std::string repeats = "effect.1.delay.repeats";
+        const SlotPosition later = start;
+        const AutomationNote existing{.changes = {{repeats, 12.0}, {"track.2.volume", 80.0}}};
+        REQUIRE(w.change(setAutomationNote(0, later, existing)));
+        const Song before = rig.app.editor.song();
+        rig.clickButton("FX Shelf");
+        w.setArmed(true);
+        rig.clickButton("Play");
+        rig.run(1000);
+        deliverMessages();
+        REQUIRE(w.isArmed());
+        REQUIRE(w.isRecordOn() == follow);
+        auto& box = find<juce::Slider>(rig.page, "FX 1 Delay Repeats");
+        const auto centre = box.getLocalBounds().toFloat().getCentre();
+        REQUIRE(box.isShowing());
+        rig.window.pressAt(box, centre, rig.time += 1000);
+        const auto drag = [&](int step, float distance) {
+            REQUIRE(w.playhead().step == step);
+            rig.window.dragTo(box, centre.translated(0, -distance), rig.time += 20);
+            deliverMessages();
+            const double value = box.getValue();
+            rig.runSteps(1);
+            deliverMessages();
+            return value;
+        };
+        const double first = drag(0, 8);
+        const double second = drag(1, 16);
+        const double limit = drag(2, 60);
+        REQUIRE(first < second);
+        REQUIRE(second < limit);
+        CHECK(drag(3, 70) == limit);
+        CHECK(drag(4, 80) == limit);
+        rig.window.releaseAt(box, centre.translated(0, -80), rig.time += 20);
+        deliverMessages();
+        w.togglePlay();
+        const auto notes = w.shownAutomation();
+        REQUIRE(notes.size() == (follow ? 4 : 1));
+        CHECK(notes.at(later).changes == ControlChanges{{repeats, limit}, {"track.2.volume", 80.0}});
+        if (follow) {
+            CHECK(notes.at({start.track, 0}).changes == ControlChanges{{repeats, first}});
+            CHECK(notes.at({start.track, 1}).changes == ControlChanges{{repeats, second}});
+            CHECK(notes.at({start.track, 2}).changes == ControlChanges{{repeats, limit}});
+            const auto index = automated::numberOf(*ControlName::from(repeats)).value();
+            w.togglePlay();
+            rig.run(1);
+            for (double expected : {first, second, limit, limit, limit}) {
+                CHECK(rig.app.engine.heardValues().at(index).value() == doctest::Approx(expected).epsilon(0.01));
+                rig.runSteps(1);
+            }
+            w.togglePlay();
+        }
+        w.undo();
+        CHECK(rig.app.editor.song() == before);
+        rig.clickButton("Automation");
+        CHECK(w.side() == PatternSide::notes);
+        CHECK(find(rig.page, "Follow").getToggleState() == follow);
+    }
+}

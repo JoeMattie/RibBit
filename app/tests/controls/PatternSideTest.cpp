@@ -269,7 +269,7 @@ TEST_CASE("Undo and Redo of a whole pattern keep the side that is in view")
     check("a copy of the column", copyColumn(0));
 }
 
-TEST_CASE("a recording ends when the pattern is turned over, and none begins when it is turned back")
+TEST_CASE("Follow stays on across both sides and note recording resumes on return")
 {
     TwoSides rig;
     Workspace& workspace = rig.app.workspace;
@@ -280,9 +280,10 @@ TEST_CASE("a recording ends when the pattern is turned over, and none begins whe
 
     workspace.showSide(PatternSide::automation);
     CHECK_FALSE(workspace.isRecording());
-    CHECK_FALSE(workspace.isRecordOn());
+    CHECK(workspace.isRecordOn());
     workspace.showSide(PatternSide::notes);
-    CHECK_FALSE(workspace.isRecording());
+    CHECK(workspace.isRecordOn());
+    CHECK(workspace.isRecording());
 }
 
 TEST_CASE("a key that is pressed on the back is not written when Undo turns the pattern over")
