@@ -141,6 +141,8 @@ TEST_CASE("the drawer opens next to its button and hides neither the button nor 
         const auto drawer = rig.onPage(content), button = rig.onPage(rig.options());
         CHECK(rig.page.getLocalBounds().contains(drawer));
         CHECK_FALSE(drawer.intersects(button));
+        for (const char* title : {"Automation", "RACK", "Mixer", "Instrument Edit", "FX Shelf"})
+            CHECK_FALSE(drawer.intersects(rig.onPage(find(rig.page, title))));
         CHECK_FALSE(drawer.intersects(rig.onPage(rig.grid())));
         CHECK_FALSE(drawer.intersects(rig.onPage(*partOf<ControlsArea>(rig.page))));
         CHECK(drawer.getY() - button.getBottom() < button.getHeight());
