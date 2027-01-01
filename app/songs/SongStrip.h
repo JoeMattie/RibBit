@@ -55,6 +55,7 @@ public:
     ~SongStrip() override;
 
     void show(const StripState&);
+    void wheelOutside(const juce::MouseEvent&);
     // While the strip stays with the loop, this column waits until Stop brings it in. A scroll by hand calls that off.
     void showAtStop(Identity column) { columnForStop = column; }
     // Unlike other columns, the one that plays is not shown again when it is chosen. For a copy in it, call this.
@@ -233,6 +234,7 @@ private:
         WheelNotches notches;
     };
 
+    void leaveWheelPattern(std::optional<juce::Point<float>>);
     void endWheelTurn();
     bool turnWheelOnNumbers(const juce::MouseEvent& inWindow, const juce::MouseWheelDetails&);
     Part partAt(juce::Point<float>) const;

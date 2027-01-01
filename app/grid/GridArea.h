@@ -35,6 +35,7 @@ public:
     void mouseMove(const juce::MouseEvent&) override;
     void mouseExit(const juce::MouseEvent&) override;
     void mouseWheelMove(const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
+    void ignoreWheelUntilRest();
     void modifierKeysChanged(const juce::ModifierKeys& held) override;
     juce::MouseCursor getMouseCursor() override;
     juce::String getTooltip() override { return tooltipAt(getMouseXYRelative().toFloat()); }
@@ -135,7 +136,6 @@ private:
     // What the wheel does over one note until it rests. It is one step to undo.
     struct WheelRun {
         SlotPosition slot;
-        SlotRect slots; // The notes in them turn with it.
         ShownPatterns patterns;
         std::shared_ptr<const Song> song; // As the last notch left it, so that any other change shows.
         grid::PitchWheel wheel{};
@@ -207,9 +207,10 @@ private:
     std::optional<juce::MouseInputSource> cornerFinger; // Its press has set the second corner for Select.
     std::optional<Click> click; // The last press, if it was let go on the slot where it began.
     std::optional<WheelRun> wheelRun;
-    bool isWheelIgnored = false; // Until it rests, because another pattern came under the pointer.
+    bool isWheelIgnored = false;
     juce::TimedCallback wheelRests{[this] {
         endWheelRun();
+        wheelRests.stopTimer();
         isWheelIgnored = false;
     }};
     // Runs from the first arrow with Shift until Shift is up, because nobody tells when that is.

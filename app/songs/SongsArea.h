@@ -25,6 +25,7 @@ public:
 
     songs::SongButton& groupButton() { return group; }
     void moveSelector(SlotDistance);
+    void wheelOutsideStrip(const juce::MouseEvent& event) { strip.wheelOutside(event); }
 
     void changePatternNumber(int step) { perform(step > 0 ? Action::numberUp : Action::numberDown); }
     bool canChangePatternNumber(int step) const

@@ -237,6 +237,7 @@ public:
         controls.placeFooter({notes.toStart, notes.clear, notes.clone, notes.cloneToTheRight, selection.select,
                               selection.rotate, playback.metronome, playback.halfSpeed, playback.reverse},
                              {patterns.begin(), patterns.end()});
+        addMouseListener(&wheel, true);
         songs.addMouseListener(this, true);
         songs.groupButton().addMouseListener(this, false);
         grid.addMouseListener(this, true);
@@ -283,6 +284,7 @@ public:
 
     ~Page() override
     {
+        removeMouseListener(&wheel);
         context.workspace.removeListener(this);
         listenForKeys(nullptr);
     }
@@ -761,6 +763,18 @@ private:
     FilesArea files{context};
     SongsArea songs{context};
     GridArea grid{context};
+    struct WheelListener final : juce::MouseListener {
+        explicit WheelListener(Page& owner) : page(owner) {}
+
+        void mouseWheelMove(const juce::MouseEvent& event, const juce::MouseWheelDetails&) override
+        {
+            if (event.originalComponent != &page.grid && !page.grid.isParentOf(event.originalComponent))
+                page.grid.ignoreWheelUntilRest();
+            page.songs.wheelOutsideStrip(event);
+        }
+
+        Page& page;
+    } wheel{*this};
     juce::Viewport gridView;
     LeftShelf shelf{context};
     Transport transport{context, shelf.transportButtons(), songs};

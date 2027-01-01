@@ -84,7 +84,7 @@ TEST_CASE("the song plays all selected notes at the pitches of the drag, whether
         }
 }
 
-TEST_CASE("the wheel moves all selected notes while the song plays")
+TEST_CASE("the wheel leaves a multi-selection alone while the song plays")
 {
     for (const auto& [what, song, selection] : selections) {
         CAPTURE(what);
@@ -98,9 +98,7 @@ TEST_CASE("the wheel moves all selected notes while the song plays")
             t.finger.turnWheel(t.centreOf(dragged), notch);
             t.hear(twoSteps);
         }
-        CHECK(t.context.editor.song() == song(3));
-        CHECK(playsLike(t, song(3)));
-        t.context.workspace.undo();
+        CHECK(playsLike(t, song(0)));
         CHECK_FALSE(t.context.editor.canUndo());
         CHECK(t.context.editor.song() == song(0));
     }
