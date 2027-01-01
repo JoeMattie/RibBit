@@ -586,6 +586,19 @@ void MixerPanel::setLayout(MixerLayout layoutToShow)
     }
 }
 
+bool MixerPanel::rackActive() const
+{
+    if (!showsUpperHalf())
+        return false;
+    if (!open)
+        return true;
+    const auto& displays = positions.at(shownSong).displays;
+    for (auto it = displays.rbegin(); it != displays.rend(); ++it)
+        if (it->previous != MixerView::pedal)
+            return it->previous != MixerView::grid;
+    return false;
+}
+
 void MixerPanel::toggleRack(bool withFaders)
 {
     auto& saved = positions[shownSong];
@@ -595,6 +608,12 @@ void MixerPanel::toggleRack(bool withFaders)
     } else if (open)
         showSends();
     else if (saved.view == MixerView::sendsOverPedal && !saved.displays.empty()) {
+        for (auto& display : saved.displays) {
+            if (display.previous == MixerView::sendsOverGrid)
+                display.previous = MixerView::grid;
+            else if (display.previous == MixerView::sendsOverPedal)
+                display.previous = MixerView::pedal;
+        }
         saved.view = MixerView::pedal;
         restoreDisplay();
     } else {
@@ -638,11 +657,9 @@ bool MixerPanel::popDisplay()
     saved.displays.pop_back();
     if (saved.view == MixerView::pedal && saved.displays.empty())
         saved.view = MixerView::grid;
-    if (board.displayOnly() && saved.view != MixerView::pedal)
-        context.panels.showMixerLayout(MixerLayout::hidden);
-    else if (saved.view == MixerView::grid)
-        context.panels.showMixerLayout(MixerLayout::faders);
-    else
+    if (saved.view == MixerView::grid)
+        context.panels.showMixerLayout(board.displayOnly() ? MixerLayout::hidden : MixerLayout::faders);
+    else if (saved.view == MixerView::pedal)
         restoreDisplay();
     return true;
 }

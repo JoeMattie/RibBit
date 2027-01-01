@@ -742,6 +742,64 @@ TEST_CASE("Mixer returns to the grid under RACK and the delay before switching s
     }
 }
 
+TEST_CASE("Shark Bite covers RACK and a RACK press reveals it before hiding it")
+{
+    for (const bool mixerOn : {true, false}) {
+        for (const bool rackOn : {true, false}) {
+            CAPTURE(mixerOn);
+            CAPTURE(rackOn);
+            RowsPage rig;
+            REQUIRE(rig.workspace.change(setEffect(0, Compressor{})));
+            if (mixerOn)
+                rig.clickButton("Mixer");
+            rig.clickButton("FX Shelf");
+            if (rackOn)
+                rig.clickButton("RACK");
+            const auto writing = rig.workspace.isWriting();
+            const auto check = [&](bool active, bool radar) {
+                CHECK(find(rig.page, "RACK").getToggleState() == active);
+                CHECK(find<juce::Component>(rig.page, "Track 1 send to FX 2").isShowing() == (active && !radar));
+                CHECK(find(rig.page, "Glass of FX 1").getToggleState() == radar);
+                CHECK(find(rig.page, "Mixer").getToggleState() == mixerOn);
+                CHECK(find(rig.page, "FX Shelf").getToggleState());
+                CHECK(rig.workspace.isGridCovered() == (mixerOn && (active || radar)));
+                CHECK(rig.workspace.isWriting() == writing);
+                CHECK(rig.workspace.cursor() == rig.start);
+            };
+            rig.clickButton("Glass of FX 1");
+            check(rackOn, true);
+            rig.clickButton("Glass of FX 1");
+            check(rackOn, false);
+            rig.clickButton("Glass of FX 1");
+            rig.clickButton("RACK");
+            check(true, false);
+            rig.clickButton("RACK");
+            check(false, true);
+            rig.clickButton("Glass of FX 1");
+            check(false, false);
+        }
+    }
+}
+
+TEST_CASE("Automation switches hidden grids beneath visible RACK but reveals the grid beneath radar")
+{
+    RowsPage rig;
+    REQUIRE(rig.workspace.change(setEffect(0, Compressor{})));
+    rig.clickButton("Mixer");
+    rig.clickButton("FX Shelf");
+    rig.clickButton("RACK");
+    rig.clickButton("Automation");
+    REQUIRE(rig.workspace.side() == PatternSide::automation);
+    REQUIRE(rig.workspace.isGridCovered());
+    rig.clickButton("Glass of FX 1");
+    REQUIRE(find(rig.page, "RACK").getToggleState());
+    rig.clickButton("Automation");
+    CHECK_FALSE(rig.workspace.isGridCovered());
+    CHECK(rig.workspace.side() == PatternSide::automation);
+    CHECK(find(rig.page, "Mixer").getToggleState());
+    CHECK(find(rig.page, "FX Shelf").getToggleState());
+}
+
 TEST_CASE("bringing an earlier pedal forward keeps RACK under the pedal stack")
 {
     RowsPage rig;
@@ -754,6 +812,7 @@ TEST_CASE("bringing an earlier pedal forward keeps RACK under the pedal stack")
     rig.clickButton("Edit FX 1");
     rig.clickButton("Edit FX 1");
     REQUIRE(find(rig.page, "Glass of FX 2").getToggleState());
+    CHECK(find(rig.page, "RACK").getToggleState());
     rig.clickButton("Glass of FX 2");
     CHECK(find(rig.page, "RACK").getToggleState());
     rig.clickButton("RACK");

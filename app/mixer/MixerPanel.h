@@ -64,7 +64,7 @@ public:
     void setLayout(MixerLayout) override;
     void toggleRack(bool withFaders = true);
     bool showsUpperHalf() const { return board.isVisible() && !board.isCompact(); }
-    bool rackActive() const { return showsUpperHalf() && !open; }
+    bool rackActive() const;
     std::function<void()> onRackChanged = [] {};
     bool showsDisplay() const { return showsUpperHalf() && open.has_value(); }
     juce::Component& partOverGrid() override { return board; }
