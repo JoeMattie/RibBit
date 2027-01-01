@@ -706,6 +706,36 @@ TEST_CASE("the open delay stays at the same shelf position through an automation
     checkPedal();
 }
 
+TEST_CASE("Instrument Edit and FX Shelf light only for the visible panel with or without Mixer")
+{
+    for (const auto size : sizes) {
+        RowsPage rig;
+        rig.setPageSize(size);
+        const auto& target = find<juce::Component>(rig.page, "Edit target");
+        const auto writing = rig.workspace.isWriting();
+        const auto lit = [&](const char* name) { return find(rig.page, name).getToggleState(); };
+        for (const bool mixerOpen : {true, false}) {
+            rig.clickButton("Mixer");
+            for (const juce::String panel : {"Instrument Edit", "FX Shelf", "Instrument Edit", "FX Shelf"}) {
+                CAPTURE(size.x);
+                CAPTURE(mixerOpen);
+                CAPTURE(panel.toStdString());
+                rig.clickButton(panel);
+                CHECK(lit("Instrument Edit") == (panel == "Instrument Edit"));
+                CHECK(lit("FX Shelf") == (panel == "FX Shelf"));
+                rig.clickButton(panel);
+                auto& keys = find<juce::Component>(rig.page, "Piano keys");
+                CHECK(rig.page.getComponentAt(rig.placeOf(keys).getCentre()) == &keys);
+                CHECK_FALSE(lit("Instrument Edit"));
+                CHECK_FALSE(lit("FX Shelf"));
+                CHECK(lit("Mixer") == mixerOpen);
+                CHECK(rig.workspace.isWriting() == writing);
+                CHECK(target.getDescription() == "Notes");
+            }
+        }
+    }
+}
+
 TEST_CASE("Mixer keeps the instrument editor until a rack opens its shelf")
 {
     RowsPage rig;
