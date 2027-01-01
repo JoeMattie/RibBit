@@ -472,7 +472,7 @@ TEST_CASE("Write records only hand changes on the selected track and replays the
     CHECK(heard() == 42.0f);
 }
 
-TEST_CASE("Follow writes in the playing column even when the armed cursor stays in another")
+TEST_CASE("Follow carries the automation cursor into the playing column")
 {
     Rig rig;
     rig.openTwoColumns();
@@ -485,9 +485,10 @@ TEST_CASE("Follow writes in the playing column even when the armed cursor stays 
     w.togglePlay();
     rig.playStepByStep(stepCount + 2);
     REQUIRE(w.playhead().place == 1);
-    REQUIRE(w.shownPlace() == 0);
+    REQUIRE(w.shownPlace() == 1);
     CHECK(rig.app.editor.song() == before);
     const SlotPosition target{10, w.playhead().step};
+    CHECK(w.cursor() == target);
     const auto volume = *ControlName::from("track.3.volume");
     CHECK_FALSE(w.moveControl(volume, -1.0));
     CHECK(rig.app.editor.song() == before);
@@ -495,8 +496,8 @@ TEST_CASE("Follow writes in the playing column even when the armed cursor stays 
     REQUIRE(w.moveControl(*ControlName::from("track.2.mute"), std::string{"on"}));
     REQUIRE(w.moveControl(volume, 37.0));
     const auto& song = rig.app.editor.song();
-    CHECK(w.shownAutomation() == automationOf(before, before.order.front()));
-    const auto notes = automationOf(song, song.order.back());
+    CHECK(automationOf(song, song.order.front()) == automationOf(before, before.order.front()));
+    const auto notes = w.shownAutomation();
     REQUIRE(notes.contains(target));
     CHECK(notes.at(target).changes == ControlChanges{{"track.2.mute", std::string{"on"}}, {"track.3.volume", 37.0}});
     CHECK(song.tracks == before.tracks);

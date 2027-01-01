@@ -1345,9 +1345,12 @@ TEST_CASE("while recording, the cursor goes along its row with the playhead")
     {
         workspace.setRecordOn(false);
     }
-    SUBCASE("until Write is off")
+    SUBCASE("turning Write off leaves Follow on")
     {
         workspace.setWriting(false);
+        rig.goTo(1300);
+        CHECK(rig.cursor() == "3:3");
+        return;
     }
     rig.goTo(1300);
     CHECK(rig.cursor() == "3:1");
@@ -1571,7 +1574,7 @@ TEST_CASE("a note stays armed while the song goes on after a recording, and its 
     CHECK(rig.steps() == "........");
 }
 
-TEST_CASE("turning the pattern over ends a recording and its key, and on the back the cursor stays where it is")
+TEST_CASE("turning the pattern over ends a recording and its key while the cursor keeps following")
 {
     RecordingRig rig(8);
     auto& workspace = rig.app.workspace;
@@ -1584,13 +1587,13 @@ TEST_CASE("turning the pattern over ends a recording and its key, and on the bac
 
     workspace.showSide(PatternSide::automation);
     CHECK_FALSE(workspace.isRecording());
-    CHECK_FALSE(workspace.cursorFollows());
+    CHECK(workspace.cursorFollows());
     CHECK(rig.cursor() == "1:4");
     workspace.putAutomationNote({1, 6});
     deliverMessages();
-    CHECK(find(shelf, "Delete notes").isEnabled());
+    CHECK_FALSE(find(shelf, "Delete notes").isEnabled());
     rig.goTo(5 * stepMilliseconds + 20);
-    CHECK(rig.cursor() == "2:7");
+    CHECK(rig.cursor() == "2:6");
     rig.letGo(Keys::screen);
     rig.press(Keys::screen, true); // It is only heard.
     rig.wait(50);

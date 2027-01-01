@@ -27,7 +27,11 @@ struct ArmedInput {
     SlotPosition cursor;
     bool follows;
     int history;
-    bool operator==(const ArmedInput&) const = default;
+    bool operator==(const ArmedInput& other) const
+    {
+        return history == other.history && follows == other.follows && cursor.track == other.cursor.track &&
+               (follows || cursor.step == other.cursor.step);
+    }
 };
 using AutomationInput = std::variant<AutomationNoteAt, ArmedInput>;
 
