@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {setTimeout as delay} from 'node:timers/promises';
 
 const profile = process.argv[2];
-const origin = 'http://127.0.0.1:8137';
+const origin = 'http://127.0.0.1:8137' + (process.env.GRID_PATH || '/');
 const cases = [
   {width:960, height:600, from:148.75, to:30.75, y:33.0938},
   {width:1280, height:800, from:193.75, to:35.75, y:39.3438}
@@ -66,7 +66,7 @@ async function run(spec, control, evidence) {
     await call('Network.setCacheDisabled',{cacheDisabled:true});
     await call('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:false});
     await call('Emulation.setDefaultBackgroundColorOverride',{color:{r:0,g:0,b:0,a:0}});
-    await call('Page.navigate',{url:origin+'/?width='+width});
+    await call('Page.navigate',{url:origin});
     row.start = await until(async ()=>{
         const t = await evaluate('window.trial');
         assert.deepEqual(row.errors,[]);
@@ -74,6 +74,15 @@ async function run(spec, control, evidence) {
         return t?.ready && t;
     },'GridArea ready');
     assert.equal(row.start.before,4);
+    row.assets = await evaluate("performance.getEntriesByType('resource').map(r=>r.name)");
+    assert(row.assets.includes(origin + 'grid.wasm'));
+    assert(row.assets.every(url=>url.startsWith(origin) && !url.endsWith('.ttc')));
+    row.labelPixels = await evaluate(`(() => {
+      const context = document.querySelector('canvas').getContext('2d');
+      const {data} = context.getImageData(17, 1, 14, 13);
+      return data.filter((value, i) => i % 4 === 1 && value > 90).length;
+    })()`);
+    assert(row.labelPixels > 0, 'Missing first beat number');
     row.viewport = await evaluate('[innerWidth,innerHeight,devicePixelRatio]');
     assert.deepEqual(row.viewport,[width,height,1]);
     await evaluate(`window.eventsSeen=[];

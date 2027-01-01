@@ -56,7 +56,7 @@ async function play(api, event) {
 
 async function start() {
     const canvas = document.querySelector('canvas');
-    canvas.width = new URLSearchParams(location.search).get('width') === '1280' ? 1280 : 960;
+    canvas.width = window.innerWidth >= 1280 ? 1280 : 960;
     canvas.height = canvas.width * 5 / 8;
     const api = await instantiate(await (await fetch('./grid.wasm')).arrayBuffer());
     await loadFonts(api);
