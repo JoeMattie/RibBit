@@ -84,7 +84,7 @@ TEST_CASE("a Length that was set in the Edit panel before Length sync is not in 
     rig.turn("Envelope Length sync", 1);
     rig.turn("Envelope Length", -1);
     CHECK(rig.names() == std::set<std::string>{"instrument.1.length_steps", "instrument.1.length_sync"});
-    rig.clickText("Close");
+    rig.clickText("Piano");
     CHECK(rig.takeOutButtons().size() == 2);
 }
 

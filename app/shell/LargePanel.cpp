@@ -30,13 +30,13 @@ juce::Path outlineOf(juce::Rectangle<float> title, juce::Rectangle<float> conten
 }
 } // namespace
 
-LargePanel::LargePanel(const juce::String& title, std::unique_ptr<juce::Component> panelContent)
+LargePanel::LargePanel(const juce::String& title, std::unique_ptr<juce::Component> panelContent, bool showClose)
     : content(std::move(panelContent)), hasTitle(dynamic_cast<PanelWithoutTitle*>(content.get()) == nullptr)
 {
     setTitle(title);
     setWantsKeyboardFocus(true);
     setFocusContainerType(FocusContainerType::keyboardFocusContainer);
-    if (hasTitle)
+    if (hasTitle && showClose)
         addAndMakeVisible(closeButton);
     addAndMakeVisible(*content);
     if (auto* withTitleRow = dynamic_cast<PanelTitleRow*>(content.get())) {
@@ -74,9 +74,12 @@ void LargePanel::place(juce::Rectangle<int> titlePart, juce::Rectangle<int> cont
     auto inside = contentBounds.reduced(gap, spaceAroundContent);
     if (hasTitle) {
         auto row = buttonsIn(titleBounds);
-        closeButton.setBounds(row.removeFromRight(closeButtonWidth));
+        if (closeButton.isVisible()) {
+            closeButton.setBounds(row.removeFromRight(closeButtonWidth));
+            row.removeFromRight(gap);
+        }
         if (contentTitleRow != nullptr)
-            contentTitleRow->setBounds(row.withTrimmedRight(gap));
+            contentTitleRow->setBounds(row);
         inside.setTop(contentBounds.getY() + spaceUnderTitle);
     }
     content->setBounds(inside);

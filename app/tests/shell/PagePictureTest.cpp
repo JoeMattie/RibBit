@@ -197,7 +197,7 @@ TEST_CASE("pictures of the two rows of controls: the mixer closed and open, the 
     rig.deliverChanges();
     pressText(*rig.page, "Edit");
     rig.keepInEverySize("rows-synth-open");
-    pressText(*rig.page, "Close");
+    pressText(*rig.page, "Piano");
     deliverMessages();
     for (const auto& [name, text] : {std::pair{"short", shortText}, {"long", longText}}) {
         workspace.say(text);
@@ -515,7 +515,7 @@ TEST_CASE("pictures of the page while several steps are selected, so that Rotate
     rig.keepInEverySize("steps-selected-mixer-open");
     pressText(*rig.page, "Edit");
     rig.keepInEverySize("steps-selected-synth-open");
-    pressText(*rig.page, "Close");
+    pressText(*rig.page, "Piano");
 
     rig.app.workspace.pressSelect();
     rig.app.workspace.moveSecondCorner({.tracks = 1, .steps = 7});
@@ -797,22 +797,26 @@ TEST_CASE("the view buttons outline Automation, RACK and Mixer independently")
         CHECK((image.getPixelAt(164, 11) == juce::Colour{0xffff607d}) == rack);
         CHECK((image.getPixelAt(270, 11) == juce::Colour{0xffff607d}) == mixer);
     };
-    const auto checkEdit = [&](bool editing) {
+    const auto checkFooter = [&](int column) {
         const auto image = page.createComponentSnapshot(views, true, 2.0f);
-        CHECK((image.getPixelAt(218, 112) == juce::Colour{0xff42eb96}) == editing);
-        CHECK((image.getPixelAt(164, 121) == juce::Colour{0xffff607d}) == editing);
+        for (int i = 0; i < 3; ++i) {
+            const int x = 58 + i * 106;
+            CHECK(image.getPixelAt(x, 112) == juce::Colour{0xff42eb96});
+            CHECK((image.getPixelAt(x, 121) == juce::Colour{0xffff607d}) == (i == column));
+        }
     };
     check("views", false, false, false);
     click(page, "Copy");
     click(page, "Options");
     rig.keepInEverySize("views-busy-drawer");
     click(page, "Options");
-    checkEdit(false);
+    checkFooter(0);
     click(page, "Automation");
     click(page, "Instrument Edit");
     check("views-edit", true, false, false);
-    checkEdit(true);
+    checkFooter(1);
     click(page, "FX Shelf");
+    checkFooter(2);
     rig.keepInEverySize("views-shelf");
     click(page, "Mixer");
     check("views-mixer", true, false, true);
@@ -825,6 +829,9 @@ TEST_CASE("the view buttons outline Automation, RACK and Mixer independently")
     click(page, "Instrument Edit");
     REQUIRE(find(page, "Mixer").getToggleState());
     rig.keepInEverySize("views-mixer-edit");
+    click(page, "Piano");
+    checkFooter(0);
+    rig.keepInEverySize("views-mixer-piano");
     click(page, "FX Shelf");
     click(page, "Automation");
     click(page, "Mixer");
@@ -974,6 +981,8 @@ TEST_CASE("sound arrows and list choose presets with Instrument Edit closed and 
             if (open)
                 press(find(page, "Instrument Edit"));
             press(name());
+            CHECK(find(page, "Instrument Edit").getToggleState());
+            CHECK_FALSE(find(page, "Piano").getToggleState());
             keepToLookAt(page, (open ? "list-open" : "list-closed") + size);
             const juce::String chosen = open ? "Thin Lead" : "Square Lead";
             press(buttonThatSays(page, chosen));

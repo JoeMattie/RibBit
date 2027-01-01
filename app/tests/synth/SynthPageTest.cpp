@@ -1376,9 +1376,9 @@ TEST_CASE("the strip opens the page, and closing it in the middle of anything is
     {
         press("Save as");
     }
-    press("Close");
+    press("Piano");
     press("Instrument Edit");
-    press("Close");
+    press("Piano");
 }
 
 // Draws the page with a drum, a bass, a sound of three oscillators and an arpeggiator when this names a folder:

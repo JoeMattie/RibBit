@@ -53,6 +53,9 @@ public:
     ~KeyboardArea() override;
 
     juce::Component& entryButtons();
+    void showPiano();
+    bool showsPiano() const { return piano.isVisible() && !keytar.getToggleState(); }
+    std::function<void()> onSurfaceChange;
 
     /// For tests, which have no real keys.
     WindowKeys& windowKeys() { return keys; }

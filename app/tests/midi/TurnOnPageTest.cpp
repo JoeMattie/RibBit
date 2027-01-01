@@ -159,7 +159,7 @@ TEST_CASE("Clone and Select end a held chord, also after a turn of Width, and th
                 rig.after(300);
                 if (isTurned)
                     rig.turnWidth();
-                rig.click(rig.placeOf(rig.button("Close"))); // The panel covers the buttons.
+                rig.click(rig.placeOf(rig.button("Piano"))); // The panel covers the buttons.
                 REQUIRE(workspace.hasOpenChord());
                 rig.click(rig.placeOf(find(rig.page, title)));
                 REQUIRE(workspace.isHalfDone());
@@ -196,7 +196,7 @@ TEST_CASE("while Clone or Select waits over a held chord, Undo and Redo do nothi
             rig.turnWidth();
         if (before == Before::undoneTurn)
             rig.undo();
-        rig.click(rig.placeOf(rig.button("Close"))); // The panel covers the buttons.
+        rig.click(rig.placeOf(rig.button("Piano"))); // The panel covers the buttons.
         if (before != Before::undoneTurn) { // A new note would leave nothing to redo.
             keys.push_back(g);
             rig.down(g);

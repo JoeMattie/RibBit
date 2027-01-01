@@ -147,7 +147,7 @@ TEST_CASE("the drawer opens next to its button and hides neither the button nor 
         const auto drawer = rig.onPage(content), button = rig.onPage(rig.options());
         CHECK(rig.page.getLocalBounds().contains(drawer));
         CHECK_FALSE(drawer.intersects(button));
-        for (const char* title : {"Automation", "RACK", "Mixer", "Instrument Edit", "FX Shelf"})
+        for (const char* title : {"Automation", "RACK", "Mixer", "Piano", "Instrument Edit", "FX Shelf"})
             CHECK_FALSE(drawer.intersects(rig.onPage(find(rig.page, title))));
         CHECK_FALSE(drawer.intersects(rig.onPage(rig.grid())));
         CHECK_FALSE(drawer.intersects(rig.onPage(*partOf<ControlsArea>(rig.page))));
@@ -695,7 +695,7 @@ TEST_CASE("closing Instrument Edit leaves the Mixer in place")
     REQUIRE(partOf<MixerPanel>(rig.page) != nullptr);
     rig.pressText("Edit");
     REQUIRE(partOf<MixerPanel>(rig.page) != nullptr);
-    rig.pressText("Close");
+    rig.pressText("Piano");
     CHECK(partOf<MixerPanel>(rig.page) != nullptr);
     rig.pressText("Mixer");
     CHECK(partOf<LargePanel>(rig.page) == nullptr);
