@@ -1,5 +1,7 @@
 # Recover unsaved or missing songs
 
+These steps cover the desktop app. In the browser, [follow these steps to recover songs X and Y](browser-songs.md#recover-songs-x-and-y).
+
 RibBit keeps recovery copies of unsaved work and, on Windows, spare copies of saved songs, your own sounds and your own presets for effects. This page shows how to use them. For file locations and the complete rules, see [Song window and files](song-window.md#recovery-copies) and [Spare copies on Windows](song-window.md#spare-copies-on-windows).
 
 ## Recover a song after a crash or force quit
