@@ -150,7 +150,8 @@ public:
     explicit EditBar(SongsArea::EditButtons patterns)
     {
         setTitle("Edit target");
-        patterns.remove.showDeleteSign = true;
+        patterns.repeat.footerLabel = songs::SongButton::FooterLabel::repeat;
+        patterns.remove.footerLabel = songs::SongButton::FooterLabel::remove;
         setInterceptsMouseClicks(false, true);
         for (auto* button : {&patterns.addNew, &patterns.clone, &patterns.repeat, &patterns.remove,
                              &patterns.copy, &patterns.pasteClones, &patterns.pasteRepeats}) {

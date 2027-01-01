@@ -14,7 +14,8 @@ public:
     // With an arrow in place of the label.
     SongButton(Arrow, const juce::String& name, const juce::String& explanation);
 
-    bool showDeleteSign = false;
+    enum class FooterLabel { normal, repeat, remove };
+    FooterLabel footerLabel = FooterLabel::normal;
 
     void explain(const juce::String& newExplanation);
 
