@@ -989,7 +989,7 @@ TEST_CASE("the open delay stays at the same shelf position through an automation
     checkPedal();
 }
 
-TEST_CASE("Piano returns directly from either panel and clears Keytar or Pads")
+TEST_CASE("Piano restores Keytar or Pads after Instrument Edit and selects piano keys during play")
 {
     for (const auto size : sizes) {
         RowsPage rig;
@@ -1002,7 +1002,7 @@ TEST_CASE("Piano returns directly from either panel and clears Keytar or Pads")
             for (const auto* surface : {"Keytar", "Pads"}) {
                 CAPTURE(size.x);
                 CAPTURE(mixerOpen);
-                CAPTURE(surface);
+                CAPTURE(juce::String(surface).toStdString());
                 REQUIRE(lit("Piano"));
                 rig.clickButton(surface);
                 CHECK_FALSE(lit("Piano"));
@@ -1012,8 +1012,11 @@ TEST_CASE("Piano returns directly from either panel and clears Keytar or Pads")
                     return button->getButtonText() == "Close";
                 }));
                 rig.pressWithReturn("Piano");
+                REQUIRE_FALSE(lit("Instrument Edit"));
+                CHECK(lit(surface));
+                CHECK_FALSE(lit("Piano"));
+                rig.clickButton("Piano");
                 CHECK_FALSE(lit(surface));
-                CHECK_FALSE(lit("Instrument Edit"));
                 REQUIRE(lit("Piano"));
                 rig.clickButton("FX Shelf");
                 REQUIRE(lit("FX Shelf"));
