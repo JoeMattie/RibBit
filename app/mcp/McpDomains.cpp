@@ -3,6 +3,7 @@
 #include "domains/GridTools.h"
 #include "domains/InspectionTools.h"
 #include "domains/InstrumentsTools.h"
+#include "domains/MixerFxTools.h"
 #include "domains/SongTools.h"
 #include "domains/TransportTools.h"
 
@@ -15,6 +16,7 @@ void registerAllDomains(ToolRegistry& registry)
     registry.registerDomain(&registerSongTools);
     registry.registerDomain(&registerGridTools);
     registry.registerDomain(&registerInstrumentsTools);
+    registry.registerDomain(&registerMixerFxTools);
 }
 
 } // namespace iconsequence::mcp
