@@ -210,14 +210,14 @@ TEST_CASE("what is grey only because the mixer covers the notes says that it has
     CHECK(number.getTooltip().endsWith(". Close the Mixer first"));
 
     rig.clickButton("Mixer");
-    REQUIRE_FALSE(rig.isPanelOpen());
+    REQUIRE_FALSE(rig.workspace.isGridCovered());
     for (auto* button : buttons)
         CHECK_FALSE(saysIt(*button));
     CHECK(velocity.getTooltip() == ofVelocity);
     CHECK(number.getTooltip() == ofNumber);
 }
 
-TEST_CASE("while the mixer covers the notes, an armed note stays armed, Arm works, and Automation returns to the armed note")
+TEST_CASE("while the mixer covers the notes, an armed note stays armed, Arm works, and closing RACK returns to the armed note")
 {
     RowsPage rig;
     const auto button = [&rig](const char* title) -> juce::Button& { return find(rig.page, title); };
@@ -239,7 +239,7 @@ TEST_CASE("while the mixer covers the notes, an armed note stays armed, Arm work
     rig.clickButton("Arm automation note");
     CHECK(rig.workspace.isArmed());
 
-    rig.clickButton("Automation");
+    rig.clickButton("RACK");
     REQUIRE(button("Mixer").getToggleState());
     CHECK_FALSE(rig.workspace.isGridCovered());
     CHECK(rig.workspace.isArmed());
@@ -605,6 +605,91 @@ TEST_CASE("Automation and Mixer toggle independently of the last playing surface
     CHECK(rig.workspace.cursor().track == rig.start.track);
 }
 
+TEST_CASE("the rack alone leaves the footer and track sends available")
+{
+    for (const auto size : sizes) {
+        RowsPage rig;
+        rig.setPageSize(size);
+        rig.clickButton("Copy");
+        rig.clickButton("Mixer");
+        rig.clickButton("RACK");
+        rig.clickButton("Mixer");
+        REQUIRE_FALSE(rig.workspace.isGridCovered());
+        REQUIRE(rig.isPanelOpen());
+        auto& send = find<juce::Slider>(rig.page, "Track 3 send to FX 8");
+        CHECK(send.isShowing());
+        CHECK(rig.placeOf(send).getBottom() <= rig.placeOf(rig.grid).getY());
+        CHECK_FALSE(find(rig.page, "Track 4 mute").isShowing());
+        rig.clickSlot({4, 9});
+        rig.clickButton("Clear");
+        CHECK(std::holds_alternative<Empty>(rig.workspace.shownSlot({4, 9})));
+        rig.clickButton("RACK");
+        CHECK_FALSE(rig.isPanelOpen());
+    }
+}
+
+TEST_CASE("RACK and Mixer leave the selected grid editable in either free half")
+{
+    for (const auto size : sizes) {
+        for (const bool rackFirst : {false, true}) {
+            CAPTURE(size.x);
+            CAPTURE(rackFirst);
+            RowsPage rig;
+            rig.setPageSize(size);
+            const SlotPosition last{15, 7};
+            rig.put(last.track, last.step, noteWith(64));
+            rig.workspace.showSide(PatternSide::automation);
+            rig.workspace.putAutomationNote(last);
+            rig.workspace.tapSlot(rig.start);
+            if (rackFirst)
+                rig.clickButton("Automation");
+            rig.clickButton("PADS");
+            const auto selection = rig.workspace.selection();
+            const auto full = rig.placeOf(rig.grid);
+            const auto lit = [&](const char* name) { return find(rig.page, name).getToggleState(); };
+            const auto* first = rackFirst ? "RACK" : "Mixer";
+            const auto* second = rackFirst ? "Mixer" : "RACK";
+            rig.clickButton(first);
+            REQUIRE_FALSE(rig.workspace.isGridCovered());
+            REQUIRE_FALSE(lit(second));
+            const auto half = rig.placeOf(rig.grid);
+            rig.window.turnWheelAt(rig.grid, rig.centreOf({2, 2}), {.deltaY = -10.0f}, rig.time += 1000);
+            deliverMessages();
+            const auto offset = half.getY() - rig.placeOf(rig.grid).getY();
+            REQUIRE(offset > 0);
+            rig.clickButton(second);
+            REQUIRE(rig.workspace.isGridCovered());
+            for (int tap = 0; tap < 3; ++tap) {
+                const bool toAutomation = rig.workspace.side() == PatternSide::notes;
+                rig.clickButton("Automation");
+                CHECK(lit("Automation") == toAutomation);
+                CHECK((rig.workspace.side() == PatternSide::automation) == toAutomation);
+                CHECK(lit("Mixer"));
+                CHECK(lit("RACK"));
+                CHECK(lit("PADS"));
+                CHECK(rig.workspace.isGridCovered());
+            }
+            rig.clickButton(second);
+            REQUIRE_FALSE(rig.workspace.isGridCovered());
+            CHECK(rig.placeOf(rig.grid).getY() == doctest::Approx(half.getY() - offset));
+            CHECK(rig.workspace.selection() == selection);
+            CHECK(rig.workspace.cursor() == rig.start);
+            CHECK(lit(first));
+            CHECK_FALSE(lit(second));
+            CHECK(lit("PADS"));
+            rig.clickSlot(last);
+            REQUIRE(rig.workspace.cursor() == last);
+            rig.clickButton("Clear");
+            CHECK(std::holds_alternative<Empty>(rig.workspace.shownSlot(last)) == !rackFirst);
+            CHECK(rig.workspace.shownAutomation().contains(last) == !rackFirst);
+            rig.clickButton(first);
+            CHECK(rig.placeOf(rig.grid) == full);
+            CHECK(rig.workspace.cursor() == last);
+            CHECK(lit("PADS"));
+        }
+    }
+}
+
 TEST_CASE("Mixer returns to the grid under RACK and the delay before switching sides")
 {
     for (const auto size : sizes) {
@@ -646,7 +731,7 @@ TEST_CASE("Mixer returns to the grid under RACK and the delay before switching s
             rig.clickButton("Edit FX 1");
             rig.clickButton("Edit FX 1");
             REQUIRE(find(rig.page, "RACK").getToggleState());
-            rig.clickButton("Automation");
+            rig.clickButton("RACK");
             checkGrid();
             rig.clickButton("Edit FX 1");
             rig.clickButton("Automation");

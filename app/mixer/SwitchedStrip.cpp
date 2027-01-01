@@ -115,6 +115,8 @@ void SwitchedStrip::describeSwitches()
 
 void SwitchedStrip::paintOverChildren(juce::Graphics& g)
 {
+    if (!slider->isVisible())
+        return;
     VolumeControl::paintOverChildren(g);
     const auto flank = flankInStrip();
     if (isMuteInNote)
@@ -128,6 +130,10 @@ void SwitchedStrip::paintOverChildren(juce::Graphics& g)
 void SwitchedStrip::resized()
 {
     placeFader(spaceAboveDeck, true);
+    mute.setVisible(slider->isVisible());
+    solo.setVisible(slider->isVisible());
+    if (!slider->isVisible())
+        return;
     const auto flank = flankInStrip();
     const float hScale = flank.hScale();
     const int splitX = sideColumnWidth();

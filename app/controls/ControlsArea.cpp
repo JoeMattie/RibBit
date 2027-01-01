@@ -105,7 +105,7 @@ void ControlsArea::connectBack()
 {
     automation.setLitColours(&look::Skin::automation, &look::Skin::textOnAutomation);
     connectEdit(automation, [this] {
-        if (workspace.isGridCovered()) {
+        if (workspace.isGridCovered() && !mixer.showsRack()) {
             context.panels.showMixerLayout(MixerLayout::faders);
             return;
         }

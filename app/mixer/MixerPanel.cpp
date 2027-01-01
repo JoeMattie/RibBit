@@ -586,26 +586,26 @@ void MixerPanel::setLayout(MixerLayout layoutToShow)
     }
 }
 
-void MixerPanel::toggleRack()
+void MixerPanel::toggleRack(bool withFaders)
 {
     auto& saved = positions[shownSong];
-    if (!board.isVisible() || board.isCompact() || board.displayOnly()) {
+    if (!showsUpperHalf()) {
         showSends();
-        context.panels.showMixerLayout(MixerLayout::full);
+        context.panels.showMixerLayout(withFaders ? MixerLayout::full : MixerLayout::display);
     } else if (open)
         showSends();
     else if (saved.view == MixerView::sendsOverPedal && !saved.displays.empty()) {
         saved.view = MixerView::pedal;
         restoreDisplay();
     } else {
-        context.panels.showMixerLayout(MixerLayout::faders);
+        context.panels.showMixerLayout(withFaders ? MixerLayout::faders : MixerLayout::hidden);
     }
 }
 
 void MixerPanel::showSends()
 {
     auto& saved = positions[shownSong];
-    if (board.isCompact())
+    if (!showsUpperHalf())
         saved.view = MixerView::sendsOverGrid;
     else if (open)
         saved.view = MixerView::sendsOverPedal;
