@@ -31,7 +31,19 @@ export async function instantiate(bytes) {
             return 0;
         }
     };
-    const {instance} = await WebAssembly.instantiate(bytes, {wasi_snapshot_preview1: wasi});
+    function openManual(address) {
+        const memory = new Uint8Array(api.memory.buffer);
+        const url = new TextDecoder().decode(memory.subarray(address, memory.indexOf(0, address)));
+        // Opening with noopener would also return null when the tab opens successfully.
+        const tab = navigator.onLine && window.open('about:blank', '_blank');
+        if (tab) {
+            tab.opener = null;
+            tab.location.replace(url);
+        } else {
+            window.prompt('The manual could not open. Copy its address to try again later.', url);
+        }
+    }
+    const {instance} = await WebAssembly.instantiate(bytes, {wasi_snapshot_preview1: wasi, env: {openManual}});
     api = instance.exports;
     api.__wasm_call_ctors();
     return api;
