@@ -1120,6 +1120,8 @@ bool GridArea::keyPressed(const juce::KeyPress& key, juce::Component*)
     }
     if (workspace.isHalfDone() && !(workspace.isSelecting() && arrow))
         return grid::isShortcut(key);
+    if (key == juce::KeyPress{juce::KeyPress::deleteKey} && deleteIfEditingPatterns && deleteIfEditingPatterns())
+        return true;
     return grid::handleKey(key, workspace);
 }
 

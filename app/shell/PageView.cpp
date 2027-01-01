@@ -226,6 +226,13 @@ public:
         : context(model.contextWith(*this)), everyRefresh(this, [&model] { model.refreshHeardPlayhead(); })
     {
         const auto bounds = layout::areaBounds();
+        grid.deleteIfEditingPatterns = [this] {
+            if (!editingPatterns)
+                return false;
+            if (!keys.isRepeat())
+                songs.deleteSelection();
+            return true;
+        };
         shelf.stepPattern = [this](int steps) { songs.moveSelector({.steps = steps}); };
         shelf.changePatternNumber = [this](int step) { songs.changePatternNumber(step); };
         shelf.canChangePatternNumber = [this](int step) { return songs.canChangePatternNumber(step); };

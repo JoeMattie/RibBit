@@ -28,6 +28,12 @@ public:
     void setSelectorColour(look::ColourName colour) { strip.setSelectorColour(colour); }
     void wheelOutsideStrip(const juce::MouseEvent& event) { strip.wheelOutside(event); }
 
+    void deleteSelection()
+    {
+        if (remove.isEnabled())
+            perform(Action::remove);
+    }
+
     void changePatternNumber(int step) { perform(step > 0 ? Action::numberUp : Action::numberDown); }
     bool canChangePatternNumber(int step) const
     {

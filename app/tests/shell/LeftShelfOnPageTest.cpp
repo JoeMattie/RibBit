@@ -616,3 +616,43 @@ TEST_CASE("the piano bank steps the selected pattern number or the note pitch wi
     CHECK_FALSE(up.isEnabled());
     CHECK_FALSE(down.isEnabled());
 }
+
+TEST_CASE("forward Delete removes only the active pattern selection")
+{
+    for (const auto& [box, computer] : {std::pair{false, false}, {false, true}, {true, false}, {true, true}}) {
+        CAPTURE(box);
+        CAPTURE(computer);
+        PageWithButtons rig;
+        rig.app.toggles.setComputerKeysPlayNotes(computer);
+        rig.addPlace(1, patternWithNumber(0));
+        rig.clickSlot(start);
+        auto& strip = find<juce::Component>(rig.page, "Song");
+        const auto before = rig.app.editor.song();
+        auto expected = before;
+        if (!box) {
+            rig.clickAt(strip, {42.0f, 22.0f});
+            REQUIRE(rig.workspace.selectedSlot() == OrderSlot{0, 0});
+        } else {
+            rig.window.changeKeys(juce::ModifierKeys::shiftModifier);
+            rig.window.pressAt(strip, {42.0f, 22.0f}, rig.time += 1000);
+            rig.window.dragTo(strip, {42.0f, 45.0f}, rig.time += 100);
+            rig.window.releaseAt(strip, {42.0f, 45.0f}, rig.time += 100);
+            rig.window.changeKeys(0);
+            deliverMessages();
+            REQUIRE(find(rig.page, "Delete").getButtonText() == "DELETE BOX");
+            expected.order.front().at(1).reset();
+        }
+        expected.order.front().at(0).reset();
+        rig.clickButton("Switch grid focus");
+        rig.clickButton("Switch grid focus");
+        REQUIRE(find<juce::Component>(rig.page, "Edit target").getDescription() == "Patterns");
+        rig.window.releaseAt(rig.grid, rig.centreOf({4, 9}), rig.time += 1000);
+        rig.type(juce::KeyPress::deleteKey);
+        CHECK_FALSE(rig.workspace.shownColumn().at(0));
+        CHECK(rig.app.editor.song().patterns.front().at(start) == Slot{noteWith(60)});
+        CHECK(rig.app.editor.song() == expected);
+        CHECK(rig.workspace.selection() == SlotRect::single(start));
+        rig.type(juce::KeyPress{'z', juce::ModifierKeys::commandModifier, 0});
+        CHECK(rig.app.editor.song() == before);
+    }
+}
