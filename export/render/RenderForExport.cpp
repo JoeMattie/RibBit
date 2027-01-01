@@ -69,9 +69,13 @@ std::optional<Error> findReasonNotToExport(const Song& song, const ExportSoundOp
     if (auto nothing = whyNothingToExport(song, options.positions))
         return nothing;
 
+#if defined(__EMSCRIPTEN__)
+    return std::nullopt;
+#else
     std::error_code problem;
     const auto space = std::filesystem::space(options.scratchFolder, problem);
     return problem ? std::nullopt : spaceProblem(scratchBytes(mostFramesOf(song, options)), space.available);
+#endif
 }
 
 } // namespace

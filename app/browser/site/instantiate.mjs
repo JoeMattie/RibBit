@@ -1,5 +1,12 @@
 // Emscripten's standalone runtime imports the WASI clock and a few process calls.
-export async function instantiate(bytes) {
+function workerOnly() {
+    throw Error('Audio export needs its own worker.');
+}
+
+export async function instantiate(bytes, audioExport = {
+    storeSamples: workerOnly, readSamples: workerOnly, writeBytes: workerOnly,
+    encodeFrames: workerOnly, readings: workerOnly
+}) {
     let api;
     const view = () => new DataView(api.memory.buffer);
     const badDescriptor = 8;
@@ -43,7 +50,7 @@ export async function instantiate(bytes) {
             window.prompt('The manual could not open. Copy its address to try again later.', url);
         }
     }
-    const {instance} = await WebAssembly.instantiate(bytes, {wasi_snapshot_preview1: wasi, env: {openManual}});
+    const {instance} = await WebAssembly.instantiate(bytes, {wasi_snapshot_preview1: wasi, env: {openManual}, audioExport});
     api = instance.exports;
     api.__wasm_call_ctors();
     return api;

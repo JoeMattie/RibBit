@@ -39,13 +39,10 @@ QuestionBox::QuestionBox(const Question& toAsk) : question(toAsk)
     look::setColour(closing, juce::Label::textColourId, &look::Skin::warning);
     addChildComponent(closing);
 
-#if !defined(__EMSCRIPTEN__)
     if (question.exportOffer != nullptr) {
         choices = std::make_unique<ExportChoicesView>(*question.exportOffer);
         addAndMakeVisible(*choices);
     }
-
-#endif
     for (int index = 0; index < static_cast<int>(question.answers.size()); ++index) {
         const auto& answer = question.answers[static_cast<size_t>(index)];
         auto* button = answers.add(std::make_unique<juce::TextButton>(answer.label));

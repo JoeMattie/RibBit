@@ -9,6 +9,7 @@ import {startAudio, prepareForPaint} from './audio.js';
 import {recover} from './recovery.js';
 import {serviceSongs} from './song.js';
 
+import {serviceExport} from './export.js';
 import {serviceMidi} from './exportMidi.js';
 
 const status = document.querySelector('[role=status]');
@@ -46,6 +47,7 @@ async function start() {
     let pendingPaint;
     const redraw = () => {
         serviceSongs(api, redraw);
+        serviceExport(api);
         serviceMidi(api);
         prepareForPaint();
         save();
