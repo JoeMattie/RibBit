@@ -52,6 +52,10 @@ public:
         AppContext&, std::function<char32_t(char place)> letterAt = [](char place) { return systemLetterAt(place); });
     ~KeyboardArea() override;
 
+    struct SurfaceButtons {
+        ToolButton &pads, &computer, &keytar;
+    };
+    SurfaceButtons surfaceButtons() { return {showPads, computerKeys, keytar}; }
     juce::Component& entryButtons();
     struct PlayingState {
         enum class Surface { piano, keytar, pads };

@@ -653,10 +653,10 @@ TEST_CASE("Compact Keytar switches the existing rows and preserves Write and the
         page.setSize(width, width * 5 / 8);
         HiddenWindow window{page};
         const auto box = [&page](juce::Component& child) {
-            return page.getLocalArea(&child, child.getLocalBounds());
+            return page.getLocalArea(&child, child.getLocalBounds().toFloat());
         };
-        CHECK(box(keytar).getRight() < box(computer).getX());
-        CHECK(box(keytar).getWidth() >= width * 44 / 1280);
+        CHECK(box(computer).getBottom() <= box(keytar).getY());
+        CHECK(box(keytar).getWidth() >= static_cast<float>(width) * 44 / 1280);
         workspace.setWriting(width == 1280);
         const auto suffix = "-" + juce::String(width) + "x" + juce::String(page.getHeight());
         keepToLookAt(page, "piano" + suffix);
@@ -682,9 +682,10 @@ TEST_CASE("Computer keys leaves room for a long instrument name at both window s
 {
     PageWithNotes rig;
     auto& page = *rig.page;
-    REQUIRE(rig.app.workspace.change(renameInstrument(InstrumentNumber{1}, "Midnight Strings")));
+    const std::string name = "WARM WOODWINDS AND WIDE MIDNIGHT STRINGS";
+    REQUIRE(rig.app.workspace.change(renameInstrument(InstrumentNumber{1}, name)));
     deliverMessages();
-    auto& sound = find<juce::TextButton>(page, "Sound: Midnight Strings");
+    auto& sound = find<juce::TextButton>(page, "Sound: " + name);
     auto& computer = find(page, "Computer keys");
     for (const int width : {960, 1280}) {
         page.setSize(width, width * 5 / 8);
@@ -693,7 +694,8 @@ TEST_CASE("Computer keys leaves room for a long instrument name at both window s
         CHECK(computer.getButtonText().isEmpty());
         const auto font = sound.getLookAndFeel().getTextButtonFont(sound, sound.getHeight());
         const int arrow = sound.getProperties()["freeAtRight"];
-        CHECK(juce::GlyphArrangement::getStringWidthInt(font, "Midnight Strings") <= sound.getWidth() - arrow - 2);
+        CHECK(sound.getButtonText() == juce::String{name});
+        CHECK(juce::GlyphArrangement::getStringWidthInt(font, name) <= sound.getWidth() - arrow - 2);
         keepToLookAt(page, "computer-keys-" + juce::String(width) + "x" + juce::String(page.getHeight()));
         const bool wasOn = computer.getToggleState();
         click(page, "Computer keys");
@@ -720,7 +722,7 @@ TEST_CASE("Instrument pads fit two rows of eight in the piano area at both windo
     CHECK_FALSE(find(page, "Keytar").getToggleState());
     auto& computer = find(page, "Computer keys");
     CHECK(computer.getButtonText().isEmpty());
-    CHECK(computer.getRight() < find(page, "Pads").getX());
+    CHECK(find(page, "Pads").getBottom() <= computer.getY());
     for (const int width : {960, 1280}) {
         page.setSize(width, width * 5 / 8);
         CHECK(pads.getBounds() == piano.getBounds());
@@ -892,7 +894,7 @@ TEST_CASE("Pads direct the preset list to the last hit and preserve the grid tar
     }
 }
 
-TEST_CASE("the playing strip keeps Computer Keys beside the preset with Write on the shelf")
+TEST_CASE("Computer Keys stays to the left of the preset and one row above Write")
 {
     PageWithNotes rig;
     auto& page = *rig.page;
@@ -904,10 +906,9 @@ TEST_CASE("the playing strip keeps Computer Keys beside the preset with Write on
         const auto preset = bounds(buttonThatSays(page, "Instrument 1"));
         const auto write = bounds(find(page, "Write notes"));
         const auto computer = bounds(find(page, "Computer keys"));
-        CHECK(preset.getCentreY() == computer.getCentreY());
-        CHECK(preset.getRight() <= computer.getX());
-        CHECK(write.getY() >= computer.getBottom());
-        CHECK(computer.getRight() <= 1152);
+        CHECK(computer.getRight() <= preset.getX());
+        CHECK(computer.getBottom() <= write.getY());
+        CHECK(write.getRight() <= computer.getX());
         rig.keepInEverySize(name);
         click(page, "Write notes");
         rig.app.toggles.set(Toggle::twoRowKeyboard, true);

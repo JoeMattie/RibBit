@@ -2,6 +2,7 @@
 #include "../ButtonLook.h"
 #include "../DoubleClickTime.h"
 #include "controls/ControlsArea.h"
+#include "core/edit/InstrumentCommands.h"
 #include "core/edit/TrackLockCommands.h"
 #include "mixer/EffectShelf.h"
 
@@ -93,7 +94,7 @@ TEST_CASE("the context bar separates the Pattern Grid from the editable grid")
         CHECK(patterns.getBottom() < row.getY());
         CHECK(row.getBottom() < grid.getY());
         CHECK(grid.getBottom() < button("Piano").getY());
-        for (const char* name : {"Cut", "Clone notes", "Copy", "Paste", "Select all", "Rotate", "Set Instrument", "Glide",
+        for (const char* name : {"Cut", "Clone notes", "Copy", "Paste", "Select all", "Rotate", "Glide",
                                  "Metronome", "Half speed", "Reverse", "Options", "Automation", "RACK", "Mixer"}) {
             CAPTURE(juce::String{name});
             CHECK(button(name).getCentreY() == doctest::Approx(row.getCentreY()));
@@ -104,7 +105,7 @@ TEST_CASE("the context bar separates the Pattern Grid from the editable grid")
                          button("Wrap"), button("Select all"),
                          button("Select between two slots"), button("Rotate"), button("Dragging moves notes and patterns"),
                          button("Glide"), number("Velocity"), number("Tempo"), number("Shuffle %"), button("Metronome"),
-                         button("Half speed"), button("Reverse"), button("Options"), button("Set Instrument"),
+                         button("Half speed"), button("Reverse"), button("Options"),
                          button("Automation"), button("RACK"), button("Mixer")}));
         for (const char* name : {"Automation", "RACK", "Mixer", "Piano", "Instrument Edit", "FX Shelf"}) {
             CAPTURE(juce::String{name});
@@ -116,39 +117,79 @@ TEST_CASE("the context bar separates the Pattern Grid from the editable grid")
                                      inside.getBottomLeft(), inside.getBottomRight()})
                 CHECK(rig.page.getComponentAt(point) == &part);
         }
-        auto& action = find(rig.page, "Set Instrument");
-        CHECK(action.getButtonText() == "Instrument");
-        CHECK(juce::GlyphArrangement::getStringWidthInt(look::font::label(), action.getButtonText()) + 6 <=
-              action.getWidth());
         CHECK(isSameColumn(button("Automation"), button("Piano")));
         CHECK(isSameColumn(button("RACK"), button("Instrument Edit")));
         CHECK(isSameColumn(button("Mixer"), button("FX Shelf")));
         CHECK(number("Shuffle %").getBottom() <= button("Stop note").getY());
         CHECK(number("Tempo").getRight() <= static_cast<float>(size.x) * 0.9f);
-        for (const auto* name : {"Previous instrument", "Computer keys", "Octave down", "Octave up"}) {
+        for (const auto* name : {"Previous instrument", "Octave down", "Octave up"}) {
             CHECK(button(name).getY() >= row.getBottom());
             CHECK(button(name).getBottom() <= button("Pattern break").getY());
             CHECK(button(name).getRight() <= static_cast<float>(size.x) * 0.9f);
         }
-        CHECK(isInOrder({button("Previous instrument"), button("Computer keys"),
-                         button("Octave down"), button("Octave up")}));
+        CHECK(isInOrder({button("Previous instrument"), button("Octave down"), button("Octave up")}));
         for (const auto* name : {"Velocity", "Tempo", "Shuffle %"})
             CHECK(std::abs(number(name).getWidth() - row.getWidth()) <= 1);
     }
 }
 
-TEST_CASE("Set Instrument stays in the context bar when Instrument Edit opens")
+TEST_CASE("the playing bank has four equal columns of four reachable buttons")
 {
     RowsPage rig;
-    auto& action = find(rig.controls, "Set Instrument");
+    const char* rows[][4] = {
+        {"Transpose down a semitone", "Transpose up a semitone", "Stop note", "Set Notes"},
+        {"Transpose down 3 semitones", "Transpose up 3 semitones", "Pattern break", "Pads"},
+        {"Transpose down 5 semitones", "Transpose up 5 semitones", "Auto Step", "Computer keys"},
+        {"Transpose down an octave", "Transpose up an octave", "Write notes", "Keytar"},
+    };
+    for (const auto size : sizes) {
+        rig.setPageSize(size);
+        const auto buttons = rig.all<juce::Button>();
+        const auto first = rig.placeOfButton(rows[0][0]);
+        float bottom = first.getY();
+        for (const auto& row : rows) {
+            const auto left = rig.placeOfButton(row[0]);
+            CHECK(left.getY() >= bottom);
+            bottom = left.getBottom();
+            float x = first.getX();
+            for (const auto* title : row) {
+                CAPTURE(juce::String{title});
+                CHECK(std::ranges::count(buttons, juce::String{title}, &juce::Button::getTitle) == 1);
+                const auto box = rig.placeOfButton(title);
+                CHECK(box.getX() == doctest::Approx(x));
+                CHECK(box.getWidth() == doctest::Approx(first.getWidth()));
+                CHECK(box.getY() == left.getY());
+                CHECK(box.getBottom() == bottom);
+                CHECK(rig.page.getComponentAt(box.getCentre()) == &find(rig.page, title));
+                x += first.getWidth();
+            }
+        }
+    }
+}
+
+TEST_CASE("Set Notes belongs to the playing bank and Instrument Edit keeps its own Set")
+{
+    RowsPage rig;
+    auto& action = find(rig.page, "Set Notes");
+    CHECK(action.getButtonText() == "Notes");
+    CHECK(action.isEnabled());
+    REQUIRE(rig.workspace.change(addInstrument(rig.app.editor.song().instruments.front())));
+    rig.workspace.setInstrument(InstrumentNumber{2});
+    rig.deliverChanges();
+    const auto before = rig.app.editor.song();
+    rig.clickButton("Set Notes");
+    CHECK(rig.noteAt(rig.start.track, rig.start.step)->instrument == InstrumentNumber{2});
+    CHECK(rig.noteAt(4, 9)->instrument == InstrumentNumber{1});
+    rig.clickButton("Undo");
+    CHECK(rig.app.editor.song() == before);
     rig.clickButton("Instrument Edit");
     REQUIRE(rig.isPanelOpen());
     const auto buttons = rig.all<juce::Button>();
-    CHECK(std::ranges::count(buttons, juce::String{"Set Instrument"}, &juce::Button::getTitle) == 1);
-    for (auto* button : buttons)
-        CHECK(button->getButtonText() != "Set notes");
-    CHECK(action.isShowing());
-    CHECK(action.isEnabled());
+    CHECK(std::ranges::count(buttons, juce::String{"Set Notes"}, &juce::Button::getTitle) == 1);
+    CHECK(std::ranges::count(buttons, juce::String{"Set Instrument"}, &juce::Button::getTitle) == 0);
+    CHECK(std::ranges::count_if(buttons, [](auto* button) {
+        return button->isShowing() && button->getButtonText() == "Set";
+    }) == 1);
 }
 
 TEST_CASE("RACK keeps its green and red icon and announces its toggle state")

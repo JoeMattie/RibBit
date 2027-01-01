@@ -784,7 +784,7 @@ TEST_CASE("a choice makes no sound on a muted track, or while only another one i
         }
 }
 
-TEST_CASE("Set Instrument while the song plays changes only the notes that start later")
+TEST_CASE("Set Notes while the song plays changes only the notes that start later")
 {
     const auto one = InstrumentNumber{1}, two = InstrumentNumber{2};
     const auto unchanged = songWith([](ChoosingRig&) {}, one);
@@ -793,7 +793,7 @@ TEST_CASE("Set Instrument while the song plays changes only the notes that start
             rig.app.workspace.selectAll();
             rig.app.workspace.setInstrument(two);
             ControlsArea controls{rig.app};
-            test::press(controls, "Set Instrument");
+            test::press(controls, "Set Notes");
         },
         one);
 

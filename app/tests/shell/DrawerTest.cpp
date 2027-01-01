@@ -157,7 +157,7 @@ TEST_CASE("the Options drawer opens directly below its button in every window")
     }
 }
 
-TEST_CASE("the Options drawer follows its button when a selected note reveals Velocity and Offset")
+TEST_CASE("the Options drawer stays inside the right edge when Velocity and Offset move its button")
 {
     PageRig rig;
     rig.put(0, 1, noteWith(60));
@@ -169,7 +169,11 @@ TEST_CASE("the Options drawer follows its button when a selected note reveals Ve
     const auto button = rig.onPage(rig.options());
     REQUIRE(button.getCentreX() != before.getCentreX());
     const auto drawer = rig.onPage(*partOf<OptionsArea>(rig.page));
-    CHECK(drawer.getCentreX() == button.getCentreX());
+    CHECK(drawer.getRight() == rig.page.getWidth() - look::size::gap);
+    CHECK(drawer.getX() < button.getX());
+    CHECK(drawer.getRight() > button.getRight());
+    rig.clickOn(rig.options());
+    CHECK_FALSE(rig.isDrawerOpen());
 }
 
 TEST_CASE("the Options drawer takes clicks over notes without moving the context bar")
@@ -721,7 +725,7 @@ TEST_CASE("the playing bank stays in reach with Mixer and gives way to footer pa
     for (const auto* button : buttons)
         rows.insert(button->getY());
     REQUIRE(rows.size() == 4);
-    REQUIRE(buttons.size() == 12);
+    REQUIRE(buttons.size() == 16);
 
     for (const juce::Point size : {juce::Point{960, 600}, {1280, 800}, {2560, 1080}}) {
         CAPTURE(size.x);

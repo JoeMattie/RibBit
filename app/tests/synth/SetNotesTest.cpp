@@ -13,7 +13,7 @@ using test::ListsInside;
 using test::SynthRig;
 
 namespace {
-const juce::String setNotes = "Set Instrument";
+const juce::String setNotes = "Set Notes";
 constexpr SlotRect block{.track = 0, .step = 0, .tracks = 3, .steps = 4};
 constexpr SlotPosition aNote{0, 0}, anotherNote{0, 1}, aStop{1, 0}, noteWithoutInstrument{1, 2}, aBreak{2, 3};
 constexpr SlotPosition anEmptySlot{2, 0}, noteBesideTheBlock{0, 5};
@@ -98,7 +98,7 @@ juce::String readOut(juce::Component& component)
 }
 } // namespace
 
-TEST_CASE("Set Instrument gives every selected note the current instrument in one step and changes nothing else")
+TEST_CASE("Set Notes gives every selected note the current instrument in one step and changes nothing else")
 {
     inBothPlaces([](SetNotesRig& rig, juce::Component&) {
         rig.choose(3);
@@ -222,7 +222,7 @@ TEST_CASE("while a name is typed for a sound, a tap on a note leaves the instrum
     CHECK(rig.workspace.instrument() == InstrumentNumber{2});
 }
 
-TEST_CASE("Set Instrument gives a tapped note the instrument that is chosen after the tap")
+TEST_CASE("Set Notes gives a tapped note the instrument that is chosen after the tap")
 {
     inBothPlaces([](SetNotesRig& rig, juce::Component&) {
         rig.workspace.tapSlot(anotherNote);
@@ -239,7 +239,7 @@ TEST_CASE("Set Instrument gives a tapped note the instrument that is chosen afte
     });
 }
 
-TEST_CASE("Set Instrument in the empty slot changes nothing and says why")
+TEST_CASE("Set Notes in the empty slot changes nothing and says why")
 {
     inBothPlaces([](SetNotesRig& rig, juce::Component&) {
         rig.choose(4);
@@ -253,7 +253,7 @@ TEST_CASE("Set Instrument in the empty slot changes nothing and says why")
     });
 }
 
-TEST_CASE("Set Instrument is no step for Undo when the notes have the instrument already")
+TEST_CASE("Set Notes is no step for Undo when the notes have the instrument already")
 {
     inBothPlaces([](SetNotesRig& rig, juce::Component&) {
         rig.choose(2);
@@ -267,7 +267,7 @@ TEST_CASE("Set Instrument is no step for Undo when the notes have the instrument
     });
 }
 
-TEST_CASE("Set Instrument is grey while Clone or Select waits, and changes nothing")
+TEST_CASE("Set Notes is grey while Clone or Select waits, and changes nothing")
 {
     for (const auto press : {&Workspace::pressClone, &Workspace::pressSelect}) {
         inBothPlaces([&](SetNotesRig& rig, juce::Component&) {
@@ -288,7 +288,7 @@ TEST_CASE("Set Instrument is grey while Clone or Select waits, and changes nothi
     }
 }
 
-TEST_CASE("Set Instrument is grey while no note is selected")
+TEST_CASE("Set Notes is grey while no note is selected")
 {
     inBothPlaces([](SetNotesRig& rig, juce::Component&) {
         const auto& button = test::buttonNamed(rig.controls, setNotes);
@@ -312,17 +312,17 @@ TEST_CASE("Set Instrument is grey while no note is selected")
     });
 }
 
-TEST_CASE("a screen reader says what Set Instrument does and why it is grey")
+TEST_CASE("a screen reader says what Set Notes does and why it is grey")
 {
     inBothPlaces([](SetNotesRig& rig, juce::Component&) {
         auto& button = test::buttonNamed(rig.controls, setNotes);
-        CHECK(readOut(button) == "Set Instrument. Gives the selected notes this instrument");
+        CHECK(readOut(button) == "Set Notes. Gives the selected notes this instrument");
         rig.workspace.tapSlot(anEmptySlot);
-        CHECK(readOut(button) == "Set Instrument. Select a note first, to give it this instrument");
+        CHECK(readOut(button) == "Set Notes. Select a note first, to give it this instrument");
     });
 }
 
-TEST_CASE("Set Instrument makes no sound of its own")
+TEST_CASE("Set Notes makes no sound of its own")
 {
     inBothPlaces([](SetNotesRig& rig, juce::Component&) {
         rig.choose(2);
@@ -332,7 +332,7 @@ TEST_CASE("Set Instrument makes no sound of its own")
     });
 }
 
-TEST_CASE("Set Instrument does nothing while a finger holds the grid, and leaves the arrow keys to the grid")
+TEST_CASE("Set Notes does nothing while a finger holds the grid, and leaves the arrow keys to the grid")
 {
     inBothPlaces([](SetNotesRig& rig, juce::Component&) {
         rig.choose(2);

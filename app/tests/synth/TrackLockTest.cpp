@@ -44,11 +44,11 @@ TEST_CASE("with Track Lock, the arrows go through the 16 instruments of the trac
     CHECK(rig.instrument.slotCount() == trackCount);
 }
 
-TEST_CASE("with Track Lock, Set Instrument and Copy are grey and say why")
+TEST_CASE("with Track Lock, Set Notes and Copy are grey and say why")
 {
     LockedPage rig;
     ControlsArea controls{rig.app};
-    const auto buttons = {&test::buttonNamed(controls, "Set Instrument"), &rig.inTitle("Copy")};
+    const auto buttons = {&test::buttonNamed(controls, "Set Notes"), &rig.inTitle("Copy")};
     for (auto* button : buttons) {
         CHECK_FALSE(button->isEnabled());
         CHECK(button->getTooltip().startsWith("Instrument Track Lock Mode is on"));

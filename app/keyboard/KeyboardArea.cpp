@@ -638,9 +638,6 @@ juce::Component& KeyboardArea::entryButtons()
         button.setBounds(x, 0, width, look::size::touchTarget);
         x += width + look::size::gap;
     };
-    place(keytar, look::size::touchTarget);
-    place(computerKeys, look::size::touchTarget);
-    place(showPads, look::size::touchTarget);
     place(octaveDown, 72);
     place(octaveUp, 72);
     entryStrip.setSize(x - look::size::gap, look::size::touchTarget);

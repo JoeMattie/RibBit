@@ -19,7 +19,7 @@ static_assert(topMargin + topHeight + controlsHeight + gridHeight + synthHeight 
 static_assert(grid::GridLayout::wholeWidth + 2 * look::size::gap == pageWidth);
 
 constexpr int filesWidth = 202;
-constexpr int shelfWidth = 210;
+constexpr int shelfWidth = 272;
 constexpr int titleHeight = 58;
 } // namespace
 

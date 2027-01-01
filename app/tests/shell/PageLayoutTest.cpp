@@ -95,11 +95,11 @@ TEST_CASE("areas have the sizes their builders were promised")
     CHECK(a.grid.getHeight() == 389);
     CHECK(a.controls.getWidth() == 1085);
     CHECK(a.controls.getHeight() == 51);
-    CHECK(a.keyboard.getWidth() == 1046);
+    CHECK(a.keyboard.getWidth() == 984);
     CHECK(a.keyboard.getHeight() == 177);
-    CHECK(a.synth.getWidth() == 1046);
+    CHECK(a.synth.getWidth() == 984);
     CHECK(a.synth.getHeight() == 48);
-    CHECK(a.shelf.getWidth() == 210);
+    CHECK(a.shelf.getWidth() == 272);
     CHECK(a.shelf.getHeight() == 230);
     CHECK(a.songs.getWidth() == 659);
     CHECK(a.transport.getWidth() == 393);
