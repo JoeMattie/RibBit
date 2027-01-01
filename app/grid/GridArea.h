@@ -44,6 +44,7 @@ public:
     void parentHierarchyChanged() override;
     void lookAndFeelChanged() override;
 
+    std::function<bool()> deleteIfEditingPatterns;
     bool keyPressed(const juce::KeyPress&) override;
     bool keyPressed(const juce::KeyPress&, juce::Component*) override;
     using juce::Component::keyStateChanged;
