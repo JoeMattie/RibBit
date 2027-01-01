@@ -11,23 +11,93 @@ juce::String tooltipOf(juce::Component& part, const juce::String& title)
 }
 } // namespace
 
-TEST_CASE("the list of effects says the name of each pedal and what it is")
+TEST_CASE("the pedal selector shows four groups and loads each named effect")
+{
+    struct Choice {
+        const char* name;
+        Effect effect;
+    };
+    const Choice choices[]{
+        {"Space & Movement", NoEffect{}},
+        {"Lily Echo (Delay)", Delay{}},
+        {"Deep Ocean (Reverb)", Reverb{}},
+        {"Couch Co-Op (Chorus)", Chorus{}},
+        {"Astro-Matic (Flanger)", Flanger{}},
+        {"Milkshake (Tremolo)", Tremolo{}},
+        {"Drive & Tone", NoEffect{}},
+        {"Hot Rod (Tube drive)", TubeDrive{}},
+        {"The Wizard (Distortion)", Distortion{}},
+        {"16-Bit Master (Fuzz)", Fuzz{}},
+        {"Grand Touring (Amp)", Amp{}},
+        {"Sound Tools", NoEffect{}},
+        {"Voodoo FX 3000 (EQ)", Eq{}},
+        {"Hot Toad (Filter)", TrackFilter{}},
+        {"Shark Bite (Compressor)", Compressor{}},
+        {"Dolphin Jumper (Pumper)", Pumper{}},
+        {"The Black (Gate)", Gate{}},
+        {"Chick (Maximizer)", Maximizer{}},
+        {"Lo-Fi & Special FX", NoEffect{}},
+        {"8-Bit Hero (Crusher)", Crusher{}},
+        {"4xAA (Tiny speaker)", TinySpeaker{}},
+        {"The Bubbler (Vinyl)", Vinyl{}},
+        {"Final Bell II (Ring mod)", RingMod{}},
+        {"Fry Switch (Stutter)", Stutter{}},
+    };
+
+    test::RackRig rig;
+    rig.window.reset(); // JUCE clips popup menus to the display. HiddenWindow is far outside it.
+    const auto* display = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay();
+    rig.content.setTopLeftPosition(display->userBounds.getPosition().roundToInt());
+    test::ListsInside lists{rig.content};
+    const auto open = [&] {
+        test::find(rig.board(), "Add an effect to Tracks 1-4 FX 1").onClick();
+        auto* menu = juce::Component::getCurrentlyModalComponent();
+        REQUIRE(menu != nullptr);
+        return menu;
+    };
+    for (const int width : {960, 1280}) {
+        CAPTURE(width);
+        rig.content.setSize(width, width * 5 / 8);
+        auto* menu = open();
+        REQUIRE(rig.content.getLocalBounds().contains(menu->getBounds()));
+        REQUIRE(menu->getNumChildComponents() == std::ssize(choices));
+        for (int i = 0; i < menu->getNumChildComponents(); ++i) {
+            auto* row = menu->getChildComponent(i);
+            CAPTURE(i);
+            CHECK(row->createAccessibilityHandler()->getTitle() == choices[i].name);
+            CHECK(menu->getLocalBounds().contains(row->getBounds()));
+            const bool leftColumn = row->getBounds().getCentreX() < menu->getWidth() / 2;
+            CHECK(leftColumn == (i < 11));
+        }
+        REQUIRE(menu->keyPressed(juce::KeyPress{juce::KeyPress::escapeKey}));
+        rig.settle();
+    }
+
+    for (const auto& choice : choices) {
+        if (std::holds_alternative<NoEffect>(choice.effect))
+            continue;
+        CAPTURE(juce::String(choice.name));
+        open();
+        lists.choose(choice.name);
+        rig.settle();
+        CHECK(rig.group(0).effects[0].index() == choice.effect.index());
+        rig.change(setEffectAt(firstPlaceOf(Rack::group1), NoEffect{}));
+    }
+}
+
+TEST_CASE("the pedal selector skips headings with the arrow keys")
 {
     test::RackRig rig;
     test::ListsInside lists{rig.content};
     test::find(rig.board(), "Add an effect to Tracks 1-4 FX 1").onClick();
-    for (const juce::String both :
-         {"Lily Echo (Delay)", "Deep Ocean (Reverb)", "Hot Toad (Filter)", "Voodoo FX 3000 (EQ)",
-          "Shark Bite (Compressor)", "Hot Rod (Tube drive)", "Grand Touring (Amp)", "16-Bit Master (Fuzz)",
-          "8-Bit Hero (Crusher)", "The Wizard (Distortion)", "Dolphin Jumper (Pumper)", "The Black (Gate)",
-          "Milkshake (Tremolo)", "Couch Co-Op (Chorus)", "Chick (Maximizer)", "Final Bell II (Ring mod)", "4xAA (Tiny speaker)",
-          "Fry Switch (Stutter)", "Astro-Matic (Flanger)", "The Bubbler (Vinyl)"}) {
-        CAPTURE(both);
-        CHECK(lists.has(both));
-    }
-    lists.choose("Shark Bite (Compressor)");
+    auto* menu = juce::Component::getCurrentlyModalComponent();
+    REQUIRE(menu != nullptr);
+    for (int step = 0; step < 11; ++step)
+        REQUIRE(menu->keyPressed(juce::KeyPress{juce::KeyPress::downKey}));
+    REQUIRE(menu->keyPressed(juce::KeyPress{juce::KeyPress::upKey}));
+    REQUIRE(menu->keyPressed(juce::KeyPress{juce::KeyPress::returnKey}));
     rig.settle();
-    CHECK(rig.group(0).effects[0] == Effect{Compressor{}});
+    CHECK(rig.group(0).effects[0] == Effect{Eq{}});
 }
 
 TEST_CASE("the tooltips of an effect begin with its place and both names")
