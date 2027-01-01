@@ -57,8 +57,7 @@ One **Undo** takes back the whole recording, and anything else that you changed 
 
 ## Record pads
 
-After you [set up the pads](keyboards.md#play-and-save-a-pad-setup), check the take before you save it. Test 77 has three known recording issues.
+After you [set up the pads](keyboards.md#play-and-save-a-pad-setup), check the take before you save it. With **Track Lock** off, another hit on the same step uses a free track when one is available. Check for two problems with stops.
 
-- [Fast changes with Track Lock off](https://github.com/JoeMattie/RibBit/issues/1574) can replace a hit even with tracks free.
 - [Replacing the second pad in a full chord](https://github.com/JoeMattie/RibBit/issues/1573) can put the stop at the cursor.
 - [Releasing a pad while you hold a keyboard Arp](https://github.com/JoeMattie/RibBit/issues/1575) can leave out the stop.

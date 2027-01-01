@@ -6,13 +6,17 @@ tags: [mixer, effects]
 
 # Mix tracks
 
-These steps cover desktop test 77. See [Browser window](browser-window.md) for the web controls.
+These steps cover desktop test 78. See [Browser window](browser-window.md) for the web controls.
 
 Use **Mixer** for faders, mute, and solo. Open **RACK** for shared sends, group effects, and Master effects. See [Tracks, sounds, and mixing](tracks-and-sounds.md) for the order in which the controls affect the sound.
 
 ![Test 77 Mixer with track 13 selected and the Note Grid above the faders.](../images/mixer.png)
 
 See [the six pedals added in test 73](test-73-pedals.md) for controls, pictures, and presets.
+
+Double-click an occupied slot in **RACK** to turn the effect off or on.
+
+When you use a through-zero flanger on **Send**, RibBit accounts for the delay when it times the metronome and trims the WAV export.
 
 ## Watch a pedal during playback
 

@@ -8,7 +8,9 @@
 | [Classic](https://joemattie.github.io/RibBit/classic/) | Make a four-track, 16-step loop. Load a local project or open a downloaded `.ribweb` file. | [Make a loop](manual/browser-beta.md) · [Save and reopen projects](manual/browser-projects.md) |
 | Desktop app | Save `.rib` songs, export files, and connect MIDI equipment. Desktop songs and Classic projects are incompatible. | [Build your first song](manual/first-song.md) |
 
-The rest of this manual covers [RibBit 0.1.0-test.77 for desktop](https://github.com/JoeMattie/RibBit/releases/tag/0.1.0-test.77). [Help](manual/controls.md#options) opens the newest manual on `main`, which may differ from your build. See [Version notes](manual/version-notes.md) for changes in each test build.
+The rest of this manual covers [RibBit 0.1.0-test.78 for desktop](https://github.com/JoeMattie/RibBit/releases/tag/0.1.0-test.78). [Help](manual/controls.md#options) opens the newest manual on `main`, which may differ from your build. See [Version notes](manual/version-notes.md) for changes in each test build.
+
+**Keep a separate copy before you save. Test 77 and earlier cannot open a song with any nonzero Offset.** Set every note’s **Offset** back to **0** to remove this requirement. See [Delay a note](manual/write-notes.md#delay-a-note).
 
 ## Start here
 
@@ -49,5 +51,5 @@ Use the [context bar](manual/controls.md#editing-bar) to switch grids. See [shor
 
 ## About this manual
 
-- [Version notes and test 77 changes](manual/version-notes.md) lists what changed in test 77, older test build differences, and picture sources.
+- [Version notes and test 78 changes](manual/version-notes.md) lists what changed in test 78, older test build differences, and picture sources.
 - [RibBit README](../README.md) has the short overview and download links.

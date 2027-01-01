@@ -70,9 +70,11 @@ With **Keytar** on and **Scale only** off, a MIDI keyboard plays the two rows, t
 
 With **Keytar** on, a key that you hold stays green when you change the octave, as long as one of the two rows shows its note.
 
-With **Keytar** on, **Root** and **Scale or chord** stand beside the right **Octave** button. **Root** chooses the note that the scale starts from. **Scale or chord** offers Off, Major, Minor, 7, Maj7, and Min7. The root is bold, the notes in the scale or chord are light keys, and all other keys are dark, or all keys are light with Off. It starts at C Major, and the app remembers both choices. Turn on **Scale only** to keep just the chosen notes on both rows. In D minor the lower octave starts C, D, E, F. Turn it off to restore both chromatic rows.
+With **Keytar** on, **Root** and **Scale or chord** stand beside the right **Octave** button. **Root** chooses the note that the scale starts from. **Scale or chord** offers Off, Major, Minor, 7, Maj7, Min7, and **Hungarian Minor**. The root is bold, the notes in the scale or chord are light keys, and all other keys are dark, or all keys are light with Off. It starts at C Major, and the app remembers both choices. Turn on **Scale only** to keep just the chosen notes on both rows. In D minor the lower octave starts C, D, E, F. Turn it off to restore both chromatic rows.
 
-![Keytar with C Major and Scale only selected. Both rows omit notes outside the scale.](../images/two-rows.png)
+With **Scale only** on, computer keys and MIDI keys follow the visible rows. If you change the scale or octave while holding a key, its note sounds until you release it.
+
+![Test 77 Keytar with C Major and Scale only selected. Both rows omit notes outside the scale.](../images/two-rows.png)
 
 ## Hold several keys and write chords
 

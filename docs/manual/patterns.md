@@ -52,7 +52,7 @@ Over the column numbers, the mouse wheel chooses a column instead. Each notch mo
 
 With **Move** showing, drag one slot onto another to swap their contents. You can start on a gap. Inside a selected box, the same drag moves the entire box, even by a gap. The box can overwrite patterns. Press **Undo** to restore them.
 
-To paint linked repeats, start with a selected pattern. Click it, then press it again within the double-click interval and drag sideways. Starting on a previously unselected pattern erases a span in its row. A selected box erases the area it sweeps. Release to apply the change or press Escape to cancel.
+To paint linked repeats, start with a selected pattern. Click it, then press it again within the double-click interval and drag sideways. A rapid third press also paints the selected patterns. Starting on a previously unselected pattern erases a span in its row. A selected box erases the area it sweeps. Release to apply the change or press Escape to cancel.
 
 ### Drag with the right mouse button
 

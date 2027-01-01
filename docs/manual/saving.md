@@ -41,7 +41,9 @@ A new song has one empty pattern, 00, in the top row of its first column. It is 
 
 ## Save a song
 
-Keep a separate copy for test 76 or earlier. Older builds refuse songs that need reader 34 or 35. Test 77 writes the lowest version the song needs. An effect or automation in group FX 5 to FX 8 requires song format and oldest reader 34. A custom pad assignment requires 35 for both, even with Track Lock on or with the extra group effects. Saved sounds still use up to version 8.
+**Keep a separate copy before you save. Test 77 and earlier cannot open a song with any nonzero Offset.** Set every note’s **Offset** back to **0** to remove this requirement.
+
+Other settings can still require reader 34 or 35. Test 76 and earlier refuse both. See [file versions](version-notes.md#file-versions).
 
 1. Click **Save** in the **SONG** window, or press Ctrl+S. On a Mac, press Cmd+S.
 2. The first time you use the **Save** below the logo or Ctrl+S, choose a place and a name. RibBit suggests the song title. In the **SONG** window, **Save** puts a new song straight into the folder that you see, under its title. If another song in that folder already has that title, **Save** is grey there and only **Overwrite** works.
@@ -102,6 +104,8 @@ Click **Export project file** in the **SONG** window. RibBit writes a copy of th
 RibBit remembers your export choices, also after a restart. WAV, MP3 and MIDI each keep their own choice. An MP3 also has the picture of the song as its cover, the same one as **Save picture** makes. Music players show it beside the title and the author. A WAV has no cover.
 
 After a WAV or MP3 export, the completion dialog shows the exported file's whole-song integrated loudness in **LUFS**, measured by BS.1770-4 with gating, and its sample peak in **dBFS**, right below the folder line. Both are rounded to one decimal place. If the file has no integrated reading, such as a file shorter than 0.4 seconds or quieter than -70 LUFS, the line says `-- LUFS`. A `Left out` line, when present, follows below. MIDI exports do not show loudness or peak.
+
+**MIDI** preserves [note offsets](write-notes.md#delay-a-note) within shuffled steps. WAV export trims the processing delay of a through-zero flanger on **Send**.
 
 **MIDI** writes the notes of the song for another music program, not the sounds. Each instrument on each track gets a track of its own, with a name such as "T1 02 Lead". Notes, breaks, glides and **Shuffle %** are as the song plays them, and muted or silent tracks are left out. The tempo is in the file and in its name, such as `Night bus 120 BPM.mid`. Its track names begin with the track number from 1 to 16, then the instrument number and name. MIDI carries only the notes that you typed: **Tune**, **Fine**, the oscillators, **Chord** and **Roll** of an old sound, drawn waves and automation do not change the file. An arp note is the exception: the file holds its whole chord for the length of the note. A plain note stays one note there, also when its instrument has **Arp** on. The four pitches of an instrument with **Arp** on stay out. A glide to the same pitch only makes the note longer, and its change in loudness is lost. A note before a glide to another pitch is 25 ticks longer, an eighth of a step, so that the two overlap and a synth in mono mode can slide. A sound that dies away by itself keeps its note until the next note or stop. **Length** does not shorten a note in the file; when it is over before a glide note comes, that note starts anew, as in playback.
 

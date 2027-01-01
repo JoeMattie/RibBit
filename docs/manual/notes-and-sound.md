@@ -6,13 +6,14 @@ This page explains what a note holds, how a note ends, and what the **Note Grid*
 
 ## What a note stores
 
-A note stores four values. An arp note also stores a chord of its own:
+A note stores five values. An arp note also stores a chord of its own.
 
 | Value | Range and default | Meaning |
 | --- | --- | --- |
 | Pitch | C-0 to C-7. A new note gets the pitch of the key you press. | The note's height and fill colour. |
 | Instrument | 1 to 99. A new note gets the current instrument. | The sound that plays the note. |
 | Velocity | 1 to 127. A new note gets the **Velocity** slider value. | How loud the note starts. |
+| [Offset](write-notes.md#delay-a-note) | 0 by default, up to 7/8 of a step. | How far into the step the note starts after **Shuffle**. |
 | Glide | Off by default. | Whether the note slides from the note before it on the same track. |
 | Arp chord | The note itself and up to four pitches from -84 to +84 semitones from it, or Off. Empty for a plain note. | The pitches that the arp note runs through, whatever the arpeggiator of its instrument says. The note itself always comes first. |
 
@@ -34,7 +35,7 @@ Because some instrument colours look alike or are hard to tell apart with colour
 
 ## How long a note rings
 
-A note starts on its step. It keeps ringing until the first of these events on the same track:
+At **0** offset, a note starts on the grid. A delayed note starts later in the same step. It keeps ringing until the first of these events on the same track:
 
 - The next note.
 - A stop.

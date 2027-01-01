@@ -28,6 +28,23 @@ With **Auto Step** on above **Write**, the cursor moves one step right after a n
 
 Clicking a note selects it and moves the **Velocity** slider to that note's loudness. It also makes the note's instrument current, unless several notes are selected, **Tap instr.** is off behind **Options**, or the sound list or name field is open in the Synth panel. Clicking an arp note also shows its own chord in **ARPEGGIATOR**; a change there goes into the note, not into the sound. A plain click on a stop selects the instrument of the note that it ends. A selection, drag, copy, right click, wheel action, arrow key, **Step** button, or playback does not change the current instrument.
 
+## Delay a note
+
+**Keep a separate copy before you save. Test 77 and earlier cannot open a song with any nonzero Offset.** Set every note’s **Offset** back to **0** to remove this requirement.
+
+1. Select a note near the start of the **Note Grid**.
+2. Open **Offset** beside **Velocity** and choose **1/2**. The original cell looks recessed. The pitch label shifts right.
+3. Play the pattern. The note starts halfway through the step. With **Shuffle** on, RibBit uses the length of that step after shuffle.
+4. To adjust the delay, select the original cell. Drag **Offset** to another value. One **Undo** reverses the entire drag.
+
+Choose **0** to start on the grid. The other choices are **1/8**, **1/4**, **1/3**, **3/8**, **1/2**, **5/8**, **2/3**, **3/4**, and **7/8** of a step.
+
+To change several notes together, select them and turn on **Vel. to all** before you adjust **Offset**. [MIDI export](saving.md#export-wav-mp3-or-midi) keeps the delayed starts.
+
+On step 32, a large offset can [clip the pitch label at the right edge](https://github.com/JoeMattie/RibBit/issues/1667). The saved timing and playback are unaffected.
+
+![Right edge of the Note Grid at 960 pixels wide. Only part of the pitch label is visible beside the selected cell on step 32 at 7/8 Offset.](../images/offset-step-32.png)
+
 ## Set velocity and glide
 
 Click **Velocity** below the grid to open its slider. The range is 1 to 127.
