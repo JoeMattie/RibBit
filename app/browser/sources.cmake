@@ -2,6 +2,7 @@
 set(sources
     app/browser/backends.cpp app/browser/core.cpp app/browser/data.cpp app/browser/events.cpp
     app/browser/graphics.cpp app/browser/host.cpp app/browser/platform.cpp app/browser/surface.cpp
+    app/browser/desktop/song.cpp
     app/browser/desktop.cpp app/browser/audio.cpp app/browser/names.cpp app/files/SynthRules.cpp
     songfile/storage/Disk.cpp songfile/storage/FileNames.cpp songfile/storage/SoundState.cpp
     app/browser/desktop/files.cpp app/browser/desktop/options.cpp app/browser/desktop/midi.cpp
