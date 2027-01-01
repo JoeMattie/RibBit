@@ -189,7 +189,9 @@ void PianoLayout::visitKeys(int first, int number, juce::Rectangle<float> area, 
         const float group = width * (edge ? 0.5f : fraction);
         const float step = group / static_cast<float>(gap);
         const float inset = i == first ? 0.0f : group;
-        const float x = left(i) - (edge ? inset : group / 2);
+        // Match the rounding in piano::keyBounds at the edges of standard black keys.
+        const float boundary = standard ? left(i - 1) + width : left(i);
+        const float x = boundary - (edge ? inset : group / 2);
         for (int value = low; value < high; ++value)
             visit(Pitch(value), true, juce::Rectangle<float>{x + static_cast<float>(value - low) * step,
                                                             area.getY(), step, area.getHeight() * piano::blackKeyHeight});
