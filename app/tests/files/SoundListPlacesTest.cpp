@@ -7,19 +7,26 @@ using namespace iconsequence;
 using test::partOf;
 
 namespace {
-// The song uses the own sound Bass, so that the list has all of its buttons.
+// The song uses the own sound My Bass, so that the list has all of its buttons.
 struct ListPage : test::QuickPage {
     explicit ListPage(juce::Point<int> size)
     {
         page.setSize(size.x, size.y);
         window.setSize(size.x, size.y);
         juce::MouseEvent::setDoubleClickTimeout(0); // So that every click counts, unless a test wants fast ones.
-        REQUIRE(app.ownPresets.save({{.name = "Bass", .isDrum = false, .controls = {}}, "Low"}).ok());
+        REQUIRE(app.ownPresets.save({{.name = "My Bass", .isDrum = false, .controls = {}}, "Low"}).ok());
         app.ownPresets.changes.sendChangeMessage();
         settle();
         openList();
+        auto& low = inList("Low");
+        auto* folders = low.findParentComponentOfClass<juce::Viewport>();
+        REQUIRE(folders != nullptr);
+        folders->setViewPosition(0, low.getY());
         clickInList("Low");
-        clickInList("Bass");
+        REQUIRE(low.getToggleState());
+        clickInList("My Bass");
+        REQUIRE(inList("My Bass").getToggleState());
+        folders->setViewPosition(0, 0);
     }
 
     void openList() { click(placeOf(*partOf<SoundNameButton>(*partOf<SynthArea>(page)))); }
@@ -65,7 +72,7 @@ TEST_CASE("the list of sounds has the folders on the left, the sounds beside the
     for (const auto size : sizes) {
         CAPTURE(size.x);
         ListPage rig{size};
-        const auto folder = rig.areaOf("Defaults"), sound = rig.areaOf("Bass");
+        const auto folder = rig.areaOf("Defaults"), sound = rig.areaOf("My Bass");
         const auto edit = rig.areaOf("Edit"), newFolder = rig.areaOf("New folder");
         const auto rename = rig.areaOf("Rename"), remove = rig.areaOf("Delete");
         CHECK(rig.areaOf("This song").getX() < size.x / 20);
@@ -100,7 +107,8 @@ TEST_CASE("Tab goes through the folders, then the sounds, then the buttons besid
                 way.add(button->getButtonText());
             rig.type(juce::KeyPress{juce::KeyPress::tabKey});
         }
-        CHECK(way.joinIntoString(", ") == "This song, Defaults, Custom 1, Low, Bass, Edit, New folder, Rename, Delete");
+        CHECK(way.joinIntoString(", ") == "This song, Defaults, Kick, Snare, Hat, Bass, Lead, Pad, Custom 1, Low, "
+                                          "My Bass, Edit, New folder, Rename, Delete");
     }
 }
 
