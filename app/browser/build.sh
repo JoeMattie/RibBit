@@ -46,7 +46,7 @@ while read -r file; do
         *.c) compiler=("$llvm/bin/clang");;
     esac
     case "$file" in
-        core/*|synth/*|app/browser/surface.cpp) compiler+=(-O1);;
+        core/*|synth/*|export/*|app/browser/surface.cpp) compiler+=(-O1);;
         app/browser/graphics.cpp|*/juce_graphics_libpng.c) compiler+=(-O2 -mllvm -wasm-enable-sjlj);;
         app/browser/core.cpp|*/juce_gui_basics_[34].cpp) compiler+=(-O2);;
         app/browser/platform.cpp|app/app_mixer.cpp|app/app_synth.cpp) compiler+=(-O2);;

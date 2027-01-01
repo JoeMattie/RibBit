@@ -256,11 +256,13 @@ ExportChoicesView::ExportChoicesView(ExportOffer& toFill)
         format->disable(1, offer.whyNoMp3);
     reason.setWordWrap(juce::AttributedString::byWord);
     reason.append(offer.whyNoMp3, look::font::body(), look::colour::text);
+#if !defined(__EMSCRIPTEN__)
     addChildComponent(help);
     help.setVisible(!offer.mp3Help.isEmpty());
     help.setMouseClickGrabsKeyboardFocus(false); // Or Return would open the page once more.
     help.setTooltip(offer.mp3Help.toString(true));
     help.onClick = [this] { OtherPrograms::openPage(offer.mp3Help); };
+#endif
 }
 
 ExportChoicesView::~ExportChoicesView() = default;

@@ -7,6 +7,7 @@ import {listenMidi} from './midi.js';
 import {listen} from './input.js';
 import {startAudio, prepareForPaint} from './audio.js';
 
+import {serviceExport} from './export.js';
 import {serviceMidi} from './exportMidi.js';
 
 const status = document.querySelector('[role=status]');
@@ -42,6 +43,7 @@ async function start() {
     // separate task before entering the synchronous JUCE snapshot.
     let pendingPaint;
     const redraw = () => {
+        serviceExport(api);
         serviceMidi(api);
         prepareForPaint();
         saveSettings(api);

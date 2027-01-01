@@ -4,6 +4,9 @@ set(sources
     app/browser/graphics.cpp app/browser/host.cpp app/browser/platform.cpp app/browser/surface.cpp
     app/browser/desktop.cpp app/browser/audio.cpp app/browser/names.cpp app/files/SynthRules.cpp
     songfile/storage/Disk.cpp songfile/storage/FileNames.cpp songfile/storage/SoundState.cpp
+    app/browser/desktop/export.cpp export/render/SongRender.cpp
+    export/render/NoTinyNumbers.cpp export/render/Dither.cpp export/render/RenderForExport.cpp
+    export/render/RenderedSong.cpp export/wav/WavExport.cpp export/mp3/Id3Tag.cpp
     app/browser/desktop/files.cpp app/browser/desktop/options.cpp app/browser/desktop/midi.cpp
     app/browser/desktop/shell.cpp app/app_controls.cpp app/app_grid.cpp app/app_keyboard.cpp
     app/browser/desktop/exportMidi.cpp export/midi/MidiFile.cpp export/midi/MidiNotes.cpp
