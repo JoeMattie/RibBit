@@ -3210,6 +3210,44 @@ struct ConsoleRig : PedalRig {
 };
 } // namespace
 
+TEST_CASE("the fuzz keeps Drive centred above two pairs of sliders inside the matte panel")
+{
+    ConsoleRig rig;
+    auto& card = rig.card();
+    const auto field = [&](const char* name) { return rig.slider(name, "Fuzz").getBounds(); };
+    const auto drive = field("Drive"), tone = field("Tone"), fuzz = field("Fuzz");
+    const auto starve = field("Starve"), octave = field("Octave");
+    CHECK(std::abs(drive.getCentreX() - 322) <= 2);
+    CHECK(drive.getBottom() <= tone.getY());
+    CHECK(tone.getY() == fuzz.getY());
+    CHECK(tone.getRight() <= fuzz.getX());
+    CHECK(tone.getBottom() <= starve.getY());
+    CHECK(starve.getY() == octave.getY());
+    CHECK(starve.getRight() <= octave.getX());
+
+    // The inner edge of the oval narrows above the second row.
+    const juce::Rectangle<int> top{225, 24, 194, 21}, lower{150, 45, 344, 45};
+    REQUIRE(rig.design->sliders.size() == 5);
+    for (const auto& place : rig.design->sliders) {
+        auto* slider = dynamic_cast<PedalSlider*>(card.getComponentAt(place.field.getCentre()));
+        REQUIRE(slider != nullptr);
+        CAPTURE(slider->getTitle().toStdString());
+        const auto matte = place.field == drive ? top : lower;
+        CHECK(matte.contains(place.name));
+        const auto width = [&](const juce::String& text) {
+            return juce::GlyphArrangement::getStringWidth(look::font::heading(), text);
+        };
+        const auto widest = slider->getTextFromValue(100);
+        CHECK(widest == "100%");
+        for (int value = 0; value < 100; ++value)
+            CHECK(width(slider->getTextFromValue(value)) <= width(widest));
+        const auto readout = place.value.withWidth(static_cast<int>(std::ceil(width(widest))));
+        CHECK(matte.contains(readout));
+        for (const auto point : {place.name.getCentre(), slider->capOnPedal().roundToInt(), readout.getCentre()})
+            CHECK(card.getComponentAt(point) == slider);
+    }
+}
+
 TEST_CASE("the slide switch, the lamp and the screen of the fuzz change with it, however it is switched")
 {
     ConsoleRig rig;

@@ -68,41 +68,24 @@ void drawSurf(juce::Graphics& g, const PedalPicture& lit, juce::Point<float> cor
     lit.draw(g, {});
 }
 
-// Drive, Fuzz and Octave on the left, Tone and Starve on the right.
+constexpr int driveOffset = 86;
+
 std::vector<PedalDesign::Slider> rowsOfConsole()
 {
-    struct Column {
-        int fieldX, fieldWidth, nameX, valueX, valueWidth;
-        float lowestX, highestX;
-        size_t count;
+    const auto slider = [](juce::Rectangle<int> field) {
+        const auto centre = field.toFloat().getCentreY();
+        const auto x = static_cast<float>(field.getX());
+        return PedalDesign::Slider{.field = field,
+                                   .lowest = {x + 56.5f, centre},
+                                   .highest = {x + 115.5f, centre},
+                                   .name = field.withWidth(43).reduced(0, 4),
+                                   .value = field.withTrimmedLeft(129).reduced(0, 2),
+                                   .nameAt = juce::Justification::centredRight,
+                                   .valueAt = juce::Justification::centredLeft};
     };
-    struct Row {
-        int fieldY, fieldHeight, nameY, nameHeight, valueY, valueHeight;
-        float slotY;
-    };
-    constexpr std::array<Column, 2> columns{{
-        {.fieldX = 150, .fieldWidth = 174, .nameX = 150, .valueX = 279, .valueWidth = 45, .lowestX = 206.5f, .highestX = 265.5f, .count = 3},
-        {.fieldX = 326, .fieldWidth = 184, .nameX = 326, .valueX = 455, .valueWidth = 54, .lowestX = 382.5f, .highestX = 441.5f, .count = 2},
-    }};
-    constexpr std::array<Row, 3> rows{{
-        {.fieldY = 23, .fieldHeight = 22, .nameY = 27, .nameHeight = 14, .valueY = 25, .valueHeight = 18, .slotY = 34.0f},
-        {.fieldY = 45, .fieldHeight = 23, .nameY = 50, .nameHeight = 13, .valueY = 48, .valueHeight = 17, .slotY = 56.5f},
-        {.fieldY = 68, .fieldHeight = 22, .nameY = 72, .nameHeight = 14, .valueY = 70, .valueHeight = 18, .slotY = 79.0f},
-    }};
-    constexpr int nameWidth = 43;
-
-    std::vector<PedalDesign::Slider> sliders;
-    sliders.reserve(columns.size() * rows.size());
-    for (const auto& column : columns)
-        for (const auto& row : std::span{rows}.first(column.count))
-            sliders.push_back({.field = {column.fieldX, row.fieldY, column.fieldWidth, row.fieldHeight},
-                               .lowest = {column.lowestX, row.slotY},
-                               .highest = {column.highestX, row.slotY},
-                               .name = {column.nameX, row.nameY, nameWidth, row.nameHeight},
-                               .value = {column.valueX, row.valueY, column.valueWidth, row.valueHeight},
-                               .nameAt = juce::Justification::centredRight,
-                               .valueAt = juce::Justification::centredLeft});
-    return sliders;
+    // In setting order, with Drive above Tone and Fuzz, then Starve and Octave.
+    return {slider({150 + driveOffset, 23, 174, 22}), slider({326, 45, 184, 23}), slider({326, 68, 184, 22}),
+            slider({150, 45, 174, 23}), slider({150, 68, 174, 22})};
 }
 } // namespace
 
@@ -146,10 +129,15 @@ std::shared_ptr<const PedalDesign> consoleFuzz()
     };
     design.paintName = [name = PedalPicture{{fuzzname_png, fuzzname_pngSize}}](juce::Graphics& g) {
         name.draw(g, {272.75f, 99.0f});
-        // Cover the old Volume groove with the texture between the two columns.
-        const juce::Graphics::ScopedSaveState save{g};
-        if (g.reduceClipRegion(369, 71, 86, 16))
-            consoleFuzz()->body.draw(g, {90, 0});
+        // The body has six grooves. Copy the texture between them over the top pair and move one groove to Drive.
+        const auto patch = [&](int x, int offset) {
+            const juce::Graphics::ScopedSaveState save{g};
+            if (g.reduceClipRegion(x, 29, 84, 14))
+                consoleFuzz()->body.draw(g, {static_cast<float>(offset), 0});
+        };
+        patch(194, -88);
+        patch(370, 88);
+        patch(194 + driveOffset, driveOffset);
     };
 
     const auto kept = std::make_shared<const PedalDesign>(std::move(design));
