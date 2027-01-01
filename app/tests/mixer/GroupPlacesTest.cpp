@@ -295,7 +295,7 @@ TEST_CASE("a click on the heading of a column shows its rack as the button does,
                 CHECK(rig.app.engine.watchedCompressor().place().has_value() == (isViewOpen && name != "FX 1-8"));
             }
             if (isViewOpen && name == "FX 1-8")
-                rig.press("RACK");
+                rig.panel->toggleRack();
             CHECK(heading.getTooltip() == rig.buttonOf(name).getTooltip());
         }
         CHECK(rig.song() == before);

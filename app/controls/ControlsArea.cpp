@@ -175,7 +175,7 @@ void ControlsArea::refresh()
     const bool canSelect = canEdit && !workspace.cursorFollows();
     const bool showsNotes = workspace.side() == PatternSide::notes;
     const auto isGliding = canSelect ? workspace.glideAtCursor() : std::nullopt;
-    automation.setOn(!showsNotes && !workspace.isGridCovered());
+    automation.setOn(!showsNotes);
     automation.setEnabled(!workspace.isHalfDone());
     if (footer.empty())
         velocity.setVisible(showsNotes && !patternTarget);
