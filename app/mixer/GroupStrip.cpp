@@ -34,7 +34,7 @@ void GroupStrip::forgetInput()
 void GroupStrip::resized()
 {
     SwitchedStrip::resized();
-    places.setBounds(areaOfSends(getWidth()));
+    places.setBounds(areaOfSends(getWidth(), getHeight()));
 }
 
 } // namespace iconsequence::mixer

@@ -64,6 +64,7 @@ private:
         const juce::BorderSize<int> margins;
     };
 
+    bool pictureAlone() const { return displayOnly() && picture != nullptr; }
     void showParts();
     void addColumn(Rack);
     void showWhereToDrag();
@@ -75,6 +76,7 @@ private:
     juce::Rectangle<int> nameBesidePicture() const;
     std::optional<Rack> rackAt(juce::Point<int>);
     void drawOutline(juce::Graphics&, int row) const;
+    void paintFaderLights(juce::Graphics&);
     void drawDecks(juce::Graphics&) const;
     void paintLightOf(PlacesOfChain&, juce::Graphics&);
     void paintSwitchLightOf(SwitchedStrip&, juce::Graphics&);

@@ -205,21 +205,21 @@ void MixerBoard::showParts()
         picture->setVisible(!isCompact());
     const bool faders = !displayOnly();
     for (auto& [rack, heading] : headings)
-        heading.setVisible(faders);
+        heading.setVisible(!pictureAlone());
     wayBack.setVisible(shown == MixerLayout::full && picture != nullptr);
-    besideSends.setVisible(shown == MixerLayout::full);
+    besideSends.setVisible(!isCompact() && !pictureAlone());
     for (auto* track : tracks) {
-        track->setVisible(faders);
-        track->setCompact(isCompact());
+        track->setVisible(!pictureAlone());
+        track->showParts(isCompact(), faders);
         track->showOnlySendTo(place);
     }
     for (auto* group : groups) {
-        group->setVisible(faders);
-        group->setCompact(isCompact());
+        group->setVisible(!pictureAlone());
+        group->showParts(isCompact(), faders);
         group->showPlaces(!isCompact() && picture == nullptr);
     }
-    master.setVisible(faders);
-    master.setCompact(isCompact());
+    master.setVisible(!pictureAlone());
+    master.showParts(isCompact(), faders);
     master.showPlaces(!isCompact() && picture == nullptr);
     resized();
     repaint();
@@ -307,7 +307,7 @@ std::optional<Rack> MixerBoard::rackAt(juce::Point<int> point)
 /// The places, the faders and the buttons keep their own presses, so this is only for what lies between them.
 void MixerBoard::mouseUp(const juce::MouseEvent& event)
 {
-    if (displayOnly())
+    if (pictureAlone())
         return;
     const auto here = event.getEventRelativeTo(this);
     const auto pressed = here.getMouseDownPosition(), released = here.getPosition();
@@ -359,7 +359,7 @@ void MixerBoard::forgetInput()
 
 void MixerBoard::paint(juce::Graphics& g)
 {
-    if (displayOnly())
+    if (pictureAlone())
         return;
     if (const auto heading = headingOf(Rack::tracks); g.clipRegionIntersects(heading)) {
         g.setColour(look::colour::text);
@@ -417,16 +417,29 @@ void MixerBoard::drawOutline(juce::Graphics& g, int row) const
 
 void MixerBoard::paintOverChildren(juce::Graphics& g)
 {
-    if (displayOnly())
+    if (pictureAlone())
         return;
+    for (const auto rack : allRacks)
+        paintLightOf(placesOf(rack), g);
+    if (!displayOnly())
+        paintFaderLights(g);
+
+    const auto frame = columnOf(shownRack);
+    if (!g.clipRegionIntersects(frame))
+        return;
+    constexpr float half = VolumeControl::besideStrip / 2.0f;
+    g.setColour(look::colour::active);
+    g.drawRoundedRectangle(frame.toFloat().reduced(half), cornerOfOutline - half, 2 * half);
+}
+
+void MixerBoard::paintFaderLights(juce::Graphics& g)
+{
     for (const auto* track : tracks)
         RaisedDeck::paintRimGlow(g, track->faderFrameInParent(), track->meterLevel());
     for (const auto* group : groups)
         RaisedDeck::paintRimGlow(g, group->faderFrameInParent(), group->meterLevel());
     RaisedDeck::paintRimGlow(g, master.faderFrameInParent(), master.meterLevel());
 
-    for (const auto rack : allRacks)
-        paintLightOf(placesOf(rack), g);
     for (auto* track : tracks)
         paintSwitchLightOf(*track, g);
     for (auto* group : groups)
@@ -436,13 +449,6 @@ void MixerBoard::paintOverChildren(juce::Graphics& g)
     g.setColour(juce::Colour{0xff5f6a79});
     for (int i = 0; i < tracks.size(); ++i)
         paintTrackRim(g, *tracks[i], i % tracksInPattern == 0);
-
-    const auto frame = columnOf(shownRack);
-    if (!g.clipRegionIntersects(frame))
-        return;
-    constexpr float half = VolumeControl::besideStrip / 2.0f;
-    g.setColour(look::colour::active);
-    g.drawRoundedRectangle(frame.toFloat().reduced(half), cornerOfOutline - half, 2 * half);
 }
 
 void MixerBoard::paintSwitchLightOf(SwitchedStrip& strip, juce::Graphics& g)
@@ -470,7 +476,8 @@ void MixerBoard::resized()
     if (picture != nullptr)
         picture->setBounds(displayOnly() ? getLocalBounds()
                                          : getLocalBounds().withHeight(TrackStrip::aboveOnlySend - spaceUnderPicture));
-    besideSends.setBounds(TrackStrip::areaOfSends(columnBesideSends).translated(0, lineOfOutline));
+    besideSends.setBounds(TrackStrip::areaOfSends(columnBesideSends, getHeight() - 2 * lineOfOutline)
+                              .translated(0, lineOfOutline));
     auto area = getLocalBounds().withTrimmedLeft(columnBesideSends + betweenOutlines).withTrimmedTop(lineOfOutline);
     area.removeFromBottom(lineOfOutline);
     for (int track = 0; track < tracks.size(); ++track) {

@@ -10,9 +10,10 @@ MixerButton::MixerButton(AppContext& contextToUse)
     setOn(false);
     onClick = [this] { openOrClose(); };
     rack.onClick = [this] {
+        const bool withFaders = getToggleState();
         if (!mixer)
             openOrClose();
-        mixer->toggleRack();
+        mixer->toggleRack(withFaders);
     };
 }
 
@@ -20,6 +21,11 @@ MixerButton::~MixerButton()
 {
     if (mixer != nullptr)
         mixer->removeComponentListener(this);
+}
+
+bool MixerButton::showsRack() const
+{
+    return mixer && mixer->showsUpperHalf() && !mixer->showsDisplay();
 }
 
 void MixerButton::refreshRack()
@@ -30,7 +36,7 @@ void MixerButton::refreshRack()
 void MixerButton::openOrClose()
 {
     if (mixer != nullptr) {
-        if (mixer->showsDisplay())
+        if (mixer->showsUpperHalf())
             context.panels.showMixerLayout(getToggleState() ? MixerLayout::display : MixerLayout::full);
         else
             context.panels.showMixerLayout(getToggleState() ? MixerLayout::hidden : MixerLayout::faders);
