@@ -86,6 +86,7 @@ struct FocusPage : test::QuickPage {
 };
 
 const auto windows = {"Song", "Mixer", "Edit", "Settings", "About"};
+const auto keyboardChoices = {std::pair{"Root, C", true}, {"Scale or chord, Major", true}, {"Scale only", false}};
 } // namespace
 
 TEST_CASE("Tab goes round inside a window or a panel, and never to the page behind")
@@ -403,17 +404,18 @@ TEST_CASE("when nothing had the keyboard before a window, nothing has it afterwa
     rig.checkThatTabStartsAtGrid();
 }
 
-TEST_CASE("when Options takes the button away that had the keyboard, the grid gets it")
+TEST_CASE("after Options switches Keytar to Piano, focus returns to the shared choice or the grid")
 {
-    for (const auto* name : {"Root", "Scale or chord"})
+    for (const auto& [name, onPiano] : keyboardChoices)
         for (const bool isByMouse : {false, true}) {
             CAPTURE(std::string{name});
             CAPTURE(isByMouse);
             FocusPage rig;
             rig.app.toggles.set(Toggle::twoRowKeyboard, true);
             rig.put(0, 1, Note{Pitch{60}, InstrumentNumber{1}, Velocity{100}});
-            auto& choice = rig.button(name);
+            auto& choice = test::find<juce::Button>(rig.page, name);
             choice.grabKeyboardFocus();
+            REQUIRE(rig.focused() == &choice);
             rig.click(rig.placeOf(test::find<juce::Button>(rig.page, "Options"))); // Which does not take the keyboard.
             REQUIRE(partOf<Drawer>(rig.page) != nullptr);
 
@@ -426,8 +428,13 @@ TEST_CASE("when Options takes the button away that had the keyboard, the grid ge
                 rig.type(returnKey);
                 rig.type(escape);
             }
-            REQUIRE_FALSE(choice.isShowing());
             REQUIRE(partOf<Drawer>(rig.page) == nullptr);
+            REQUIRE_FALSE(rig.app.toggles.isOn(Toggle::twoRowKeyboard));
+            REQUIRE(choice.isShowing() == onPiano);
+            if (onPiano) {
+                CHECK(rig.focused() == &choice);
+                continue;
+            }
             CHECK(rig.focused() == partOf<GridArea>(rig.page));
 
             REQUIRE(rig.app.workspace.cursor() == SlotPosition{});
@@ -443,9 +450,9 @@ TEST_CASE("when Options takes the button away that had the keyboard, the grid ge
         }
 }
 
-TEST_CASE("when the button that had the keyboard is gone by the time a panel closes, the grid gets it")
+TEST_CASE("after switching Keytar to Piano under a panel, focus returns to the shared choice or the grid")
 {
-    for (const auto* name : {"Root", "Scale or chord"})
+    for (const auto& [name, onPiano] : keyboardChoices)
         for (const auto& [panel, dismiss] :
              {std::pair{"Mixer", "Mixer"}, {"Edit", "Piano"}, {"Settings", "Close"}, {"About", "Close"}})
             for (const bool isByMouse : {false, true}) {
@@ -454,8 +461,9 @@ TEST_CASE("when the button that had the keyboard is gone by the time a panel clo
                 CAPTURE(isByMouse);
                 FocusPage rig;
                 rig.app.toggles.set(Toggle::twoRowKeyboard, true);
-                auto& choice = rig.button(name);
+                auto& choice = test::find<juce::Button>(rig.page, name);
                 choice.grabKeyboardFocus();
+                REQUIRE(rig.focused() == &choice);
                 rig.openByScreenReader(panel);
                 rig.app.toggles.set(Toggle::twoRowKeyboard, false); // The panel covers Options.
                 rig.settle();
@@ -465,8 +473,11 @@ TEST_CASE("when the button that had the keyboard is gone by the time a panel clo
                 else
                     rig.type(escape);
                 REQUIRE(rig.panel() == nullptr);
-                REQUIRE_FALSE(choice.isShowing());
-                rig.checkThatTabGoesOnFromGrid();
+                REQUIRE(choice.isShowing() == onPiano);
+                if (onPiano)
+                    CHECK(rig.focused() == &choice);
+                else
+                    rig.checkThatTabGoesOnFromGrid();
             }
 }
 
