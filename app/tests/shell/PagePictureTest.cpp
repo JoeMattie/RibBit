@@ -628,6 +628,9 @@ TEST_CASE("pictures of the shared edit row for notes, automation and patterns")
     rig.keepInEverySize("notes");
     click(*rig.page, "Automation");
     rig.keepInEverySize("automation");
+    click(*rig.page, "RACK");
+    rig.keepInEverySize("automation-rack");
+    click(*rig.page, "RACK");
     click(*rig.page, "Automation");
     auto& strip = find<juce::Component>(*rig.page, "Song");
     window.clickAt(strip, {42.0f, 22.0f}, juce::Time::currentTimeMillis());
@@ -787,22 +790,22 @@ TEST_CASE("the view buttons outline Automation, RACK and Mixer independently")
 {
     PageWithNotes rig;
     auto& page = *rig.page;
-    const auto views = layout::areaBounds().views;
+    const auto areas = layout::areaBounds();
     const auto check = [&](const char* name, bool automation, bool rack, bool mixer) {
         CAPTURE(std::string{name});
         rig.keepInEverySize(name);
-        const auto image = page.createComponentSnapshot(views, true, 2.0f);
+        const auto image = page.createComponentSnapshot(areas.gridViews, true, 2.0f);
         CHECK(image.getPixelAt(112, 2) != juce::Colour{0xff42eb96});
         CHECK((image.getPixelAt(58, 11) == juce::Colour{0xffff607d}) == automation);
         CHECK((image.getPixelAt(164, 11) == juce::Colour{0xffff607d}) == rack);
         CHECK((image.getPixelAt(270, 11) == juce::Colour{0xffff607d}) == mixer);
     };
     const auto checkFooter = [&](int column) {
-        const auto image = page.createComponentSnapshot(views, true, 2.0f);
+        const auto image = page.createComponentSnapshot(areas.footerViews, true, 2.0f);
         for (int i = 0; i < 3; ++i) {
             const int x = 58 + i * 106;
-            CHECK(image.getPixelAt(x, 112) == juce::Colour{0xff42eb96});
-            CHECK((image.getPixelAt(x, 121) == juce::Colour{0xffff607d}) == (i == column));
+            CHECK(image.getPixelAt(x, 2) == juce::Colour{0xff42eb96});
+            CHECK((image.getPixelAt(x, 11) == juce::Colour{0xffff607d}) == (i == column));
         }
     };
     check("views", false, false, false);

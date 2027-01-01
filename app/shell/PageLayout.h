@@ -7,11 +7,11 @@ namespace iconsequence::layout {
 inline constexpr int pageWidth = 1280;
 inline constexpr int pageHeight = 800;
 inline constexpr int viewWidth = 165;
-inline constexpr int viewHeight = 108;
 
 struct AreaBounds {
-    // The shelf stands at the left, beside the controls, the synth strip and the keyboard.
-    juce::Rectangle<int> files, songs, transport, grid, shelf, controls, synth, keyboard, views;
+    // The shelf stands at the left, beside the synth strip and the keyboard.
+    juce::Rectangle<int> files, songs, transport, grid, shelf, controls, synth, keyboard;
+    juce::Rectangle<int> gridViews, footerViews;
 
     // In the corner of `files`, above the song's name.
     juce::Rectangle<int> logo;
@@ -22,10 +22,10 @@ struct AreaBounds {
     // Where the page says something for a few seconds: over the logo and the song's name, where no control is.
     juce::Rectangle<int> message;
 
-    // Where a large panel opens: over everything below the controls.
+    // Where a large panel opens: over the keyboard and playing bank.
     juce::Rectangle<int> largePanel;
 
-    // Where a large panel has its title: over the lower row of the controls, up to the Mixer button.
+    // Where a large panel has its title: over the instrument strip, up to the footer buttons.
     juce::Rectangle<int> panelTitle;
 
     // Where a panel without a title has a row of its own instead. The view controls stand right of it.

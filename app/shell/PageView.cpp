@@ -174,19 +174,20 @@ public:
         : automation(controls.automationButton()), mixer(controls.mixerButton()), edit(synth.editButton())
     {
         setFocusContainerType(FocusContainerType::focusContainer);
+        gridRow.setFocusContainerType(FocusContainerType::focusContainer);
         using Picture = ViewButton::Picture;
-        const auto place = [this](ViewButton& button, Picture picture, int x, int y) {
+        const auto place = [](juce::Component& row, ViewButton& button, Picture picture, int x) {
             button.showPicture(picture);
-            button.setBounds(x, y, 49, look::size::touchTarget);
+            button.setBounds(x, 4, 49, look::size::touchTarget);
             button.setToggleable(true);
-            addAndMakeVisible(button);
+            row.addAndMakeVisible(button);
         };
-        place(automation, Picture::curve, 5, 4);
-        place(controls.mixerButton().rack, Picture::rack, 58, 4);
-        place(mixer, Picture::faders, 111, 4);
-        place(piano, Picture::piano, 5, 59);
-        place(edit, Picture::guitar, 58, 59);
-        place(fx, Picture::frog, 111, 59);
+        place(gridRow, automation, Picture::curve, 5);
+        place(gridRow, controls.mixerButton().rack, Picture::rack, 58);
+        place(gridRow, mixer, Picture::faders, 111);
+        place(*this, piano, Picture::piano, 5);
+        place(*this, edit, Picture::guitar, 58);
+        place(*this, fx, Picture::frog, 111);
     }
 
     void showFooter(Footer footer, bool showsPiano)
@@ -199,11 +200,12 @@ public:
     void paint(juce::Graphics& g) override
     {
         g.setColour(juce::Colour{0xff101822});
-        g.fillRoundedRectangle(1, 56, 163, 51, 8);
+        g.fillRoundedRectangle(1, 1, 163, 51, 8);
         g.setColour(juce::Colour{0xff42eb96});
-        g.drawRoundedRectangle(1, 56, 163, 51, 8, 2);
+        g.drawRoundedRectangle(1, 1, 163, 51, 8, 2);
     }
 
+    juce::Component gridRow;
     ViewButton &automation, &mixer, &edit;
     ViewButton piano{"", "Piano", "Piano", "Show the piano keys"};
     ViewButton fx{"", "FX Shelf", "FX Shelf", "Show or hide the pedal shelf"};
@@ -251,7 +253,8 @@ public:
         synth.addEntryButtons(keyboard.entryButtons());
         place(synth, bounds.synth);
         place(keyboard, bounds.keyboard);
-        place(views, bounds.views);
+        place(views.gridRow, bounds.gridViews);
+        place(views, bounds.footerViews);
         views.piano.onClick = [this] {
             keyboard.showPiano();
             if (footer == Footer::instrument)
@@ -755,6 +758,7 @@ private:
     void modeChanged() override
     {
         files.refreshButtons();
+        views.gridRow.repaint();
         views.repaint();
         const bool hiddenSwitch = context.workspace.isGridCovered() && controls.mixerButton().showsRack();
         const bool keepTarget = hiddenSwitch || lastSide == context.workspace.side();
