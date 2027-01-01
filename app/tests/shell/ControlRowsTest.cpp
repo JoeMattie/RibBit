@@ -1004,6 +1004,23 @@ TEST_CASE("Piano returns directly from either panel and clears Keytar or Pads")
     }
 }
 
+TEST_CASE("the FX Shelf frog shows the logo tongue and red edge only while selected")
+{
+    const juce::Colour tongue{0xffff4b7d}, edge{0xffff607d};
+    for (const auto size : sizes) {
+        CAPTURE(size.x);
+        RowsPage rig;
+        rig.setPageSize(size);
+        auto& frog = find(rig.page, "FX Shelf");
+        CHECK(pointsIn(frog, tongue) == 0);
+        rig.clickButton("FX Shelf");
+        CHECK(pointsIn(frog, tongue) == 16 * 6);
+        CHECK(edgeOf(frog) == edge);
+        rig.clickButton("FX Shelf");
+        CHECK(pointsIn(frog, tongue) == 0);
+    }
+}
+
 TEST_CASE("Instrument Edit and FX Shelf light only for the visible panel with or without Mixer")
 {
     for (const auto size : sizes) {
