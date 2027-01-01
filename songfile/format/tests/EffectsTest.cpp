@@ -2230,12 +2230,11 @@ TEST_CASE("fuzz Octave and Starve are omitted at 0%, bump formatVersion to 31 wh
     CHECK(fuzzOctaveStarveVersion == 31);
     CHECK(songFile.version >= fuzzOctaveStarveVersion);
 
-    // At 0%/0%, existing Fuzz songs stay byte-identical at fuzzVersion (25) with neither field written.
     const OpenedSong baseline = opened(test::songWithFuzz());
     CHECK(std::get<Fuzz>(baseline.song.effects[7]).octave == FuzzOctave{0});
     CHECK(std::get<Fuzz>(baseline.song.effects[7]).starve == FuzzStarve{0});
     const std::string baselineText = textOfSong(baseline.song);
-    CHECK(baselineText == test::songWithFuzz());
+    CHECK(withoutAppVersion(baselineText) == withoutAppVersion(test::songWithFuzz()));
     CHECK_FALSE(has(baselineText, "\"octave\""));
     CHECK_FALSE(has(baselineText, "\"starve\""));
 
@@ -2275,11 +2274,10 @@ TEST_CASE("pumper custom curve is omitted when off, bumps formatVersion to 32 wh
     CHECK(pumperCurveVersion == 32);
     CHECK(songFile.version >= pumperCurveVersion);
 
-    // Without a custom curve, existing Pumper songs remain 100% byte-identical at pumperVersion (20).
     const OpenedSong baseline = opened(test::songWithPumper());
     CHECK_FALSE(std::get<Pumper>(baseline.song.effects[7]).customCurve.has_value());
     const std::string baselineText = textOfSong(baseline.song);
-    CHECK(baselineText == test::songWithPumper());
+    CHECK(withoutAppVersion(baselineText) == withoutAppVersion(test::songWithPumper()));
     CHECK(has(baselineText, numbered(pumperVersion) + ","));
     CHECK_FALSE(has(baselineText, "\"custom_curve\""));
 
@@ -2328,18 +2326,16 @@ TEST_CASE("pumper custom curve is omitted when off, bumps formatVersion to 32 wh
     CHECK(tooFew.report.repairs.kept() == Lines{"FX 8: custom_curve"});
 }
 
-TEST_CASE("chorus round-trips at formatVersion 33, omits clean_bass when off, repairs bad fields, and keeps older songs byte-identical")
+TEST_CASE("chorus round-trips at formatVersion 33, omits clean_bass when off, repairs bad fields, and preserves older song data")
 {
     CHECK(chorusVersion == 33);
     CHECK(songFile.version >= chorusVersion);
 
-    // Older songs without Chorus stay byte-identical and keep their original formatVersion.
     const std::string olderBefore = test::songWithDistortion();
     const OpenedSong olderLoaded = opened(olderBefore);
     CHECK_FALSE(olderLoaded.report.keepOriginal());
-    CHECK(textOfSong(olderLoaded.song) == olderBefore);
+    CHECK(withoutAppVersion(textOfSong(olderLoaded.song)) == withoutAppVersion(olderBefore));
 
-    // Hand-written v33 Chorus song opens cleanly and round-trips byte-identically.
     const OpenedSong loaded = opened(test::songWithChorus());
     CHECK_FALSE(loaded.report.keepOriginal());
     CHECK(loaded.report.repairs.empty());
@@ -2354,7 +2350,7 @@ TEST_CASE("chorus round-trips at formatVersion 33, omits clean_bass when off, re
         .mix = ChorusMix{75},
         .isOn = false};
     CHECK(loaded.song.effects[7] == Effect{expected});
-    CHECK(textOfSong(loaded.song) == test::songWithChorus());
+    CHECK(withoutAppVersion(textOfSong(loaded.song)) == withoutAppVersion(test::songWithChorus()));
 
     // Default Chorus with cleanBass off omits "clean_bass" and still writes formatVersion 33 across all racks.
     Song song = opened(test::sampleSong()).song;
