@@ -51,7 +51,6 @@ private:
     void timerCallback() override { noticeKeyboard(); }
     std::optional<Key> play(int finger, std::optional<Key>, const KeyTouch&);
     bool pressComputerKey(const juce::KeyPress&);
-    void modeChanged() override;
     void letGoOfKeys() override { letGoOfAll(); }
     void keyStaysSilent(Press) override;
     void togglesChanged() override;
@@ -96,7 +95,6 @@ private:
     ChoiceButton root;
     ChoiceButton scale;
     ToolButton computerKeys{Icon::computerKeys, "Computer Keys", "Computer keys"};
-    ToolButton write{Icon::write, "WRITE", "Write notes", "The keys put notes at the cursor. Off: they only play"};
 
     WindowKeys keys{*this};
     /// Looks while a MIDI keyboard is connected, also one that RibBit cannot use, at least every 1/30 s. Menus and

@@ -601,11 +601,11 @@ TEST_CASE(
                   swapKeys(rig);
               },
               ""},
-        Event{"Write on", [](auto& rig) { click(rig.area, "Write notes"); }},
+        Event{"Write on", [](auto& rig) { rig.app.workspace.setWriting(true); }},
         Event{"Write on and off",
               [](auto& rig) {
-                  click(rig.area, "Write notes");
-                  click(rig.area, "Write notes");
+                  rig.app.workspace.setWriting(true);
+                  rig.app.workspace.setWriting(false);
               }},
         Event{"Computer off", [](auto& rig) { click(rig.area, "Computer keys"); }, "1 2 4"},
         Event{"the cursor on another row", [](auto& rig) { rig.cursorOnTrack(10); }},

@@ -104,7 +104,7 @@ private:
                             "Ends the whole column before this step, on all tracks"};
     ToolButton stopNote{Icon::stopNote, "", ""}; // refresh() names it.
     ToolButton autoStep{Icon::cursorMovesOn, "Auto Step", "Auto Step", "Advance after each note or stop"};
-    ToolButton pads{Icon::twoRowsOfKeys, "PADS", "PADS", "Switch between piano and two rows of keys"};
+    ToolButton write{Icon::write, "WRITE", "Write notes", "The keys put notes at the cursor. Off: they only play"};
     StepButton stepBack{Icon::stepBack, "Step", "Step back", "Moves the cursor one step left"};
     StepButton stepForward{Icon::stepForward, "Step", "Step forward", "Moves the cursor one step right"};
     juce::OwnedArray<ToolButton> pitchButtons; // The row that goes up, then the row that goes down.

@@ -75,7 +75,6 @@ KeyboardArea::KeyboardArea(AppContext& context, std::function<char32_t(char plac
     octaveUp.onClick = [this] { showFrom(piano.firstKey().value() + semitonesPerOctave); };
     octaveDown.keyNow = [this] { return keyAtPlace('[', letterOnComputer).label; };
     octaveUp.keyNow = [this] { return keyAtPlace(']', letterOnComputer).label; };
-    write.onClick = [this] { workspace.setWriting(!workspace.isWriting()); };
 
     root.onChoose = [this](int note) {
         toggles.setRootAndScale({.root = note, .scale = toggles.rootAndScale().scale});
@@ -97,7 +96,7 @@ KeyboardArea::KeyboardArea(AppContext& context, std::function<char32_t(char plac
     };
 
     for (auto* child : std::initializer_list<juce::Component*>{&octaveDown, &range, &root, &scale, &octaveUp,
-                                                               &computerKeys, &write, &piano})
+                                                               &computerKeys, &piano})
         addAndMakeVisible(child);
 
     workspace.addListener(this);
@@ -105,7 +104,6 @@ KeyboardArea::KeyboardArea(AppContext& context, std::function<char32_t(char plac
     midi.addListener(this);
     juce::Desktop::getInstance().addFocusChangeListener(this);
     midiKeyboardsChanged();
-    modeChanged();
     togglesChanged();
     constexpr int everySecond = 1000;
     startTimer(everySecond);
@@ -180,12 +178,6 @@ bool KeyboardArea::noticeKeyboard()
         isWaitingForRelease = true;
     showLetters();
     return true;
-}
-
-void KeyboardArea::modeChanged()
-{
-    write.setOn(workspace.isWriting());
-    write.setEnabled(workspace.side() == PatternSide::notes); // Keys write nothing on the back.
 }
 
 void KeyboardArea::togglesChanged()
@@ -380,7 +372,6 @@ juce::Component& KeyboardArea::entryButtons()
         button.setBounds(x, 0, width, look::size::touchTarget);
         x += width + look::size::gap;
     };
-    place(write, 90);
     place(computerKeys, computerKeysWidth);
     place(octaveDown, 72);
     place(octaveUp, 72);
@@ -397,8 +388,7 @@ void KeyboardArea::resized()
     area.removeFromTop(gap);
     piano.setBounds(area);
 
-    if (write.getParentComponent() == this) {
-        write.setBounds(top.removeFromRight(buttonWidth + gap).withTrimmedLeft(gap));
+    if (computerKeys.getParentComponent() == this) {
         computerKeys.setBounds(top.removeFromRight(computerKeysWidth + gap).withTrimmedLeft(gap));
         octaveDown.setBounds(top.removeFromLeft(buttonWidth));
         octaveUp.setBounds(top.removeFromRight(buttonWidth));
