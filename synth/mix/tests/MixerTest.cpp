@@ -766,7 +766,8 @@ TEST_CASE("behind a Maximizer, a bass makes room when the kick comes, and not be
             all.insert(all.end(), duck.left.begin(), duck.left.end());
         }
         const MixSettings settings = duck.settingsNow();
-        const auto late = all.begin() + duck.mixer.delayFrames(settings.groupEffects, settings.masterEffects);
+        const auto late = all.begin()
+            + duck.mixer.delayFrames(settings.rack, settings.groupEffects, settings.masterEffects);
         return std::vector(late, late + 2000);
     };
     const std::vector<float> alone = play(Rack::group2, {});
@@ -834,7 +835,7 @@ TEST_CASE("behind a maximizer, the metronome's click is as late as the song")
             desk.silence.blocks(frames),
             {desk.left, desk.right},
             {click, Volume{100}});
-        CHECK(desk.mixer.delayFrames({}, chainOf(desk.song.masterEffects)) == 88 + maximizers * 132); // 2 and 3 ms.
+        CHECK(desk.mixer.delayFrames({}, {}, chainOf(desk.song.masterEffects)) == 88 + maximizers * 132); // 2 and 3 ms.
         const auto first = std::ranges::find_if(desk.left, [](float sample) { return sample != 0; });
         REQUIRE(first != desk.left.end());
         CHECK(*first == 0.25f);
