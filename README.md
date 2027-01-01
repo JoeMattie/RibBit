@@ -5,15 +5,19 @@
 
 # RibBit
 
-**[Play the RibBit browser beta](https://joemattie.github.io/RibBit/)** · [Make your first loop](docs/manual/browser-beta.md)
+**[Open RibBit in your browser](https://joemattie.github.io/RibBit/)** · [Write your first notes](docs/manual/browser-window.md)
 
-Tap steps on four tracks and press **Play**. Edit the 16-step loop while the synth plays. **Save** replaces one local copy in this browser profile for this site. **[Load](docs/manual/browser-projects.md)** restores it. **Download** keeps a separate `.ribweb` project. Desktop `.rib` songs are incompatible.
+Try the desktop window in a tab. Arrange patterns in the Pattern Grid and write notes in the Note Grid. The context bar follows your selection. **Mixer** shows faders and **RACK** shows effect sends.
+
+**Reloading or closing the tab clears your edits.** The browser window has no desktop file service, export, or hardware MIDI.
+
+For earlier `.ribweb` projects, [open Classic](https://joemattie.github.io/RibBit/classic/). [Load or open a project](docs/manual/browser-projects.md) or [make a 16-step loop](docs/manual/browser-beta.md).
 
 ## Desktop test builds
 
 RibBit is a free, open-source pattern sequencer and synthesizer for Windows and Mac. Versions for iPad and Android are planned. Test builds may have bugs. Keep backups.
 
-[Download RibBit 0.1.0-test.76 for 64-bit Windows](https://github.com/JoeMattie/RibBit/releases/tag/0.1.0-test.76), for Windows 10 version 1607 or later or Windows 11. The Mac zip is not for testers yet: it is signed and checked by Apple, but nobody has opened a downloaded copy yet.
+[Download RibBit 0.1.0-test.76 for 64-bit Windows](https://github.com/JoeMattie/RibBit/releases/tag/0.1.0-test.76), for Windows 10 version 1607 or later or Windows 11. Apple has checked the signed Mac app. The Mac zip is still [not for testers](docs/test-builds.md#why-the-mac-zip-is-not-for-testers-yet).
 
 ![RibBit main window.](docs/images/main-window.png)
 
@@ -28,7 +32,7 @@ RibBit is a free, open-source pattern sequencer and synthesizer for Windows and 
 - [Shape 21 sounds](docs/manual/sounds.md), [mix 16 tracks](docs/manual/mixing.md), [assign MIDI knobs](docs/manual/midi-knobs.md), and [watch eight pedals](docs/manual/pedal-displays.md).
 - [Play and loop songs](docs/manual/playback.md). [Save songs and export WAV, MIDI, or MP3](docs/manual/saving.md) on Windows.
 
-Use the [context bar](docs/manual/controls.md#editing-bar) to edit notes above the Mixer faders. Press **SENDS** for effect levels and again to return. See [test 76 changes and known issues](docs/manual/version-notes.md).
+Use the [context bar](docs/manual/controls.md#editing-bar) to edit notes above the Mixer faders. In desktop test 76, press **SENDS** for effect levels and again to return. See [test 76 changes and known issues](docs/manual/version-notes.md).
 
 ## Test it on Windows
 

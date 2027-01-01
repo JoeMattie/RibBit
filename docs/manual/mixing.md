@@ -1,5 +1,7 @@
 # Mix tracks
 
+These steps use desktop test 76. In the [browser window](browser-window.md), **RACK** opens the effect sends independently of **Mixer**.
+
 Use the **Mixer** to set the volume of each track and of each four tracks together, to mute or solo tracks or four tracks, to send tracks to eight shared effects, to choose the effect in each of **FX 1** to **FX 8**, to put its effect on **Insert** or **Send**, to route a Send effect to **Master**, to four tracks or into another Send effect, to set the row **Mix** on four tracks together and **Master**, and to add up to four effects to each four tracks together and up to eight to **Master**. For how tracks, instruments, and volumes relate, see [Tracks, sounds, and mixing](tracks-and-sounds.md).
 
 ![Test 76 Mixer with the Note Grid above the faders. Track 13 is selected and track 1 is muted.](../images/mixer.png)

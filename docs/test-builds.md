@@ -68,7 +68,7 @@ Never move a release's tag, and never delete it to use the version again. Tester
 
 ### Why the Mac zip is not for testers yet
 
-The Mac zip is signed with a Developer ID and checked by Apple. Nobody has opened a copy downloaded from the release page yet, so its first launch from a download is still unconfirmed. Until that is confirmed, the Mac zip is not for testers and only keeps both halves of a build together. Please don't ask testers to work around any warning they see.
+The Mac zip is signed with a Developer ID and checked by Apple. The [test 76 trial](manual/version-notes.md) did not change who should test the release. The Mac zip remains part of each release, but only the Windows zip is for testers. Do not ask testers to bypass warnings.
 
 ## Without a release
 

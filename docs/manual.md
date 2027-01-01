@@ -1,8 +1,12 @@
 # RibBit manual
 
-**[Play the browser beta](https://joemattie.github.io/RibBit/)** · [Make your first loop](manual/browser-beta.md) · [Save and reopen browser projects](manual/browser-projects.md)
+## Choose a version
 
-The [first browser beta](manual/version-notes.md#first-browser-beta) plays one 16-step pattern on four tracks. It uses `.ribweb` projects. The desktop app uses `.rib` songs. The formats are incompatible.
+| Where to work | What you can do | Start here |
+|---|---|---|
+| [Browser window](https://joemattie.github.io/RibBit/) | Try the desktop grids, context bar, **Mixer**, and **RACK**. Edits last only until you reload or close the tab. No desktop file service, export, or hardware MIDI. | [Write two notes](manual/browser-window.md) |
+| [Classic](https://joemattie.github.io/RibBit/classic/) | Make a four-track, 16-step loop. Load a local project or open a downloaded `.ribweb` file. | [Make a loop](manual/browser-beta.md) · [Save and reopen projects](manual/browser-projects.md) |
+| Desktop app | Save `.rib` songs, export files, and connect MIDI equipment. Desktop songs and Classic projects are incompatible. | [Build your first song](manual/first-song.md) |
 
 The rest of this manual covers [RibBit 0.1.0-test.76 for desktop](https://github.com/JoeMattie/RibBit/releases/tag/0.1.0-test.76). [Help](manual/controls.md#options) opens the newest manual on `main`, which may differ from your build. See [Version notes](manual/version-notes.md) for changes in each test build.
 
