@@ -184,7 +184,7 @@ void VolumeFader::drawMarks(juce::Graphics& g) const
 void VolumeFader::drawLine(juce::Graphics& g) const
 {
     constexpr float darkEdge = 1.0f;
-    const auto across = blocks->lineAt(positionOf(getValue()), lineThickness);
+    const auto across = blocks->lineAt(getNormalisableRange().convertTo0to1(getValue()), lineThickness);
     const auto line = across.withX(bar().getX()).withWidth(bar().getWidth());
     const bool isFocused = hasKeyboardFocus(false);
     const bool hasRing = isFocused || isInNote();
