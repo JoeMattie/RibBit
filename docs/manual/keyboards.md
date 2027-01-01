@@ -10,7 +10,7 @@ The keyboard at the bottom right plays the current instrument and, with **Write*
 
 ## Play and write with Write
 
-**Write** sits below **Auto Step** on the left. Solid red writes notes. A pencil outline means you can play without writing. A new song starts with **Write** on.
+Shared **Write** sits right of **Options** with its own red outline beside the green **Automation**, **RACK**, and **Mixer** cluster. Solid red writes notes in Piano or control changes in Automation. An unlit pencil outline means you can play without changing the song. A new song starts with **Write** on; opening a song, reopening it at launch, or recovering it turns **Write** off so you can play along safely (after opening a saved song, choosing **New** also leaves **Write** off). Changing the selection, switching grids, or stopping playback keeps **Write** as you set it.
 
 - With **Write** on, pressing a key writes a note at the cursor in the **Note Grid** and plays it.
 - With **Write** off, pressing a key plays it and changes no note.
@@ -24,7 +24,7 @@ A key on the screen takes over the track of the cursor until the song's next not
 
 The Piano overview shows standard black key positions for **C Major** and **Off**. Other scales keep their layouts.
 
-Long instrument names have more room. The keyboard icon between **Keytar** and **Pads** keeps the accessible name **Computer Keys**.
+The playing panel has four equal columns, giving wider room for preset names. **Set Notes**, **Pads**, **Computer Keys**, and **Keytar** stack in its rightmost column. The keyboard icon keeps the accessible name **Computer Keys**.
 
 The piano is shown by default. Click a white or black key to play it. **Octave** buttons move the visible keys by an octave.
 
@@ -34,9 +34,9 @@ The piano is shown by default. Click a white or black key to play it. **Octave**
 
 For example, choose **C** and **Hungarian Minor**. Between E♭ and F♯, the two black keys play E and F. Choose **Off** for the standard piano layout. Only Keytar has a **Scale only** switch.
 
-![Piano in C Hungarian Minor with two black keys together between the third and fourth white keys.](../images/main-window.png)
+![Test 82 main window with Piano in C Major, the four-column playing panel at lower left, and shared Write right of Options.](../images/main-window.png)
 
-With **Computer Keys** on above the keys, the computer keyboard plays the on-screen piano on the lowest two rows of letters, as the **Keytar** rows do. Letters appear on the keys that the computer keys play. The letters follow the same sequence of pitches from the first C in view, even when the key colours change. With the standard layout, they play these keys.
+With **Computer Keys** on in the rightmost column of the playing panel, the computer keyboard plays the on-screen piano on the lowest two rows of letters, as the **Keytar** rows do. Letters appear on the keys that the computer keys play. The letters follow the same sequence of pitches from the first C in view, even when the key colours change. With the standard layout, they play these keys.
 
 - Z, X, C, V, B, N, M, comma, period, and slash play the white keys from the first C in view.
 - S, D, G, H, J, L, and semicolon play the black keys between them.
@@ -52,7 +52,7 @@ With **Computer Keys** on above the keys, the computer keyboard plays the on-scr
 Keep a separate copy before you save custom assignments. Test 76 and earlier cannot open the new file.
 
 1. Turn off **Write** to try sounds without changing notes.
-2. Choose **Pads** to the right of **Computer Keys**. Pads 1 to 8 fill the bottom row. Pads 9 to 16 fill the top row.
+2. Choose **Pads** in the rightmost column of the playing panel, below **Set Notes**. Pads 1 to 8 fill the bottom row. Pads 9 to 16 fill the top row.
 3. With **Instrument Track Lock Mode** off, right-click a pad. Choose an instrument from the song. Several pads can use the same instrument. See [Set in Instrument Edit](sounds.md#choose-a-sound) to change just the original pad. Use **Undo** or **Redo** to change an assignment back.
 4. Play a pad. Each pad plays middle C (MIDI pitch 60), regardless of scale or octave. The preset arrows now change the sound of the last pad you heard.
 5. Save the song. Its assignments return when you reopen it. Choose **Pads** again to return to Piano and restore the piano instrument for the preset controls.
@@ -65,7 +65,7 @@ With **Write** on and Track Lock off, pad chords start on the cursor row. [Check
 
 ## Use the Keytar rows
 
-Choose **Keytar** to the left of **Computer Keys**. It replaces Piano or Pads. Turn both **Keytar** and **Pads** off to return to Piano.
+Choose **Keytar** at the bottom of the rightmost playing column, below **Computer Keys**. It replaces Piano or Pads. Turn both **Keytar** and **Pads** off to return to Piano.
 
 When you switch **Keytar** through macOS Accessibility, the instrument strip and **Options** show the same state. The keyboard layout and the notes you play change together.
 

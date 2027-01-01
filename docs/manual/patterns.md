@@ -8,21 +8,20 @@ tags: [patterns, selection]
 
 Use the **Pattern Grid** to choose patterns and columns, copy or clone patterns, and arrange the song. For the concepts behind patterns and columns, see [Patterns and songs](patterns-and-songs.md).
 
-## Copy a pattern
+## Copy or clear a pattern
 
-A repeat shares its notes with every use of the same pattern number. A clone has a new number. Both can replace a filled slot.
+A repeat shares its notes with every use of the same pattern number. A clone has a new number.
 
 1. Select one pattern.
-2. Right-click another pattern. Both slots now show the same number.
-3. Press **Undo** to restore the replaced pattern.
-4. Middle-click or Ctrl + left-click the destination to make an independent clone.
-5. Press **Undo** again.
+2. Right-click a filled slot without dragging to clear it on release. Other uses of a linked pattern stay intact. Clearing the last pattern in a column closes the gap, so check which slot is under the pointer before pasting.
+3. Right-click an empty slot without dragging to paste the selection as a linked repeat.
+4. Press **Undo** to undo each right-click separately.
+5. Middle-click or Ctrl + left-click a destination (even a filled slot) to make an independent clone.
+6. Press **Undo** again.
 
-To work backwards, select an empty slot. Right-click a filled slot to repeat that pattern in the empty selection.
+For a single pattern, **Copy** prepares its notes for [Paste in the Note Grid](write-notes.md#cut-copy-paste-and-delete). For whole columns, [copy a group](#copy-a-group-of-columns).
 
-For a single pattern, **Copy** prepares its notes for [Paste in the Note Grid](write-notes.md#cut-copy-paste-and-clear). For whole columns, [copy a group](#copy-a-group-of-columns).
-
-![Pattern 03 in row D of column 5. The green arrow points up beside NEW, CLONE, REPEAT, and DELETE.](../images/patterns.png)
+![Pattern 03 in row D of column 5. The green arrow points up beside NEW, CLONE, Repeat, and the red Delete button.](../images/patterns.png)
 
 ## Choose patterns, columns, and rows
 
@@ -58,7 +57,7 @@ To paint linked repeats, start with a selected pattern. Click it, then press it 
 
 With one cell selected, right-drag a pattern to repeat it. Middle-drag to clone it. **Undo** restores the replaced slot.
 
-With a multi-cell selection, the starting cell determines the entire right drag. Start inside the selection, even on a gap, to repeat whole blocks to the right on the same rows. For a box spanning columns 1 to 4, entering columns 5, 9, and 13 adds three copies. Start outside to erase with a box the size of the selection. The pressed cell is the top left corner of the eraser. Right-click without dragging to copy once. Escape cancels the drag. One **Undo** restores the whole edit.
+With a multi-cell selection, the starting cell determines the entire right drag. Start inside the selection, even on a gap, to repeat whole blocks to the right on the same rows. For a box spanning columns 1 to 4, entering columns 5, 9, and 13 adds three copies. Start outside to erase with a box the size of the selection. The pressed cell is the top left corner of the eraser. A red outline follows the eraser across gaps and shows where linked repeats will land. Press Escape to cancel the drag. One **Undo** restores the whole edit.
 
 Repeats share pattern numbers. Gaps leave existing patterns in place. If an appended column would be empty, RibBit puts a silent pattern outside the selected rows to keep the next repeat on time.
 
@@ -66,9 +65,15 @@ With one cell selected, right-drag from empty space to erase along the path. If 
 
 ### Draw a box around several patterns
 
-Left-drag from an unselected empty slot to draw a box without Shift. To start on a filled slot, hold Shift throughout the drag.
+Left-drag from an unselected empty slot to draw a box without Shift. To start on a filled slot, hold Shift throughout the drag. Dragging a selection box in the Pattern Grid (Shift-drag or Select-mode left-drag) uses the same 50% midpoint rule as the Note Grid on both axes, so starting past halfway toward the next cell does not grab the starting cell. The selection outline stays white while you drag and turns green when you release.
 
-**DELETE** says **DELETE BOX** and takes out all patterns in the box as one **Undo** step, which brings the box back too. A box ends any group. The column on screen, the music, and **Loop** stay as they are. Use **+1** and **−1** only on a single pattern. Select a single slot to leave the box. Escape while a new box is being drawn keeps the old one.
+You can also select a box without dragging:
+
+1. Press **Select** on the editing bar.
+2. Use the on-screen direction pad or keyboard arrows to extend the white box.
+3. Press **Select** again to confirm it in green, or press Escape to restore the previous selection. The first click in the Note Grid cancels the box.
+
+The red **Delete** button says **Delete Box** and takes out all patterns in the box as one **Undo** step, which brings the box back too. A box ends any group. The column on screen, the music, and **Loop** stay as they are. Use **+1** and **−1** only on a single pattern. Select a single slot to leave the box. Escape while a new box is being drawn keeps the old one.
 
 **CLONE** and **REPEAT** put the patterns of the box once more to its right. They use the slots there only when the whole box fits on empty ones, its own empty slots included, and otherwise they put the box into new columns between. They never replace a pattern, and the new box holds no pattern that was not in the old one. Afterwards the box is around the new patterns, and the **Pattern Grid** shows them. The column on screen stays. Without room, the buttons are grey and say why.
 
@@ -86,7 +91,7 @@ A clone or repeat goes where a line shows between two columns. The line is red f
 
 When you clone or repeat a column by dragging its number, you can let go straight below where you began.
 
-With a finger, you can move columns and patterns, and a double tap puts a new pattern in an empty slot. Use a mouse to draw a box or drag to clone or repeat. On Windows, a long press with a finger or a pen is no right click any more. To remove a pattern, select it and use **DELETE**.
+With a finger, you can move columns and patterns, and a double tap puts a new pattern in an empty slot. Use a mouse to draw a box or drag to clone or repeat. On Windows, a long press with a finger or a pen is no right click any more. To remove a pattern, select it and use **Delete**.
 
 ## Use the Pattern Grid buttons
 
@@ -123,14 +128,14 @@ A click on a pattern or a column number outside the group ends the group. A clic
 
 Forward Delete clears the selection in the active grid with **Computer Keys** on or off. In the Pattern Grid it runs **Delete** or **Delete Box**. Deleting placements leaves the Note Grid selection and notes in linked patterns intact. Holding Delete does not clear the next pattern. One **Undo** restores the edit.
 
-**DELETE** takes out what you chose last.
+The red **Delete** button takes out what you chose last. When a command is unavailable on the current selection, its button hides and the remaining editing buttons expand evenly across the bar.
 
-- With a box around several patterns, **DELETE** says **DELETE BOX** and takes out all patterns in the box as one step; **Undo** brings the box back too. See [Draw a box around several patterns](#draw-a-box-around-several-patterns).
-- Right after **GROUP**, or after a click inside the group, **DELETE** takes out the whole group, wherever the selection frame is. The button names the columns, such as **DELETE 2-4**. If the group is the whole song, **DELETE** is greyed out because a song must keep at least one pattern.
-- After a click on an empty slot outside the group, or after **NEW**, **CLONE**, **REPEAT**, or a Paste puts something outside the group, **DELETE** takes out what has the selection frame. The button says **DELETE** only. A second **DELETE** does not take out the whole group unless you click inside the group again.
-- Dragging a pattern or column does not count as choosing. **DELETE**, **+1**, **−1**, Undo, Redo, playback, and **To start** do not change which of the two **DELETE** uses. A copy dropped outside the group is what **DELETE** takes out next.
-- While the song plays, the selection frame moves to each new column, so **DELETE** can take out a different pattern from the one you clicked. The frame stays put with **Loop** on and no group, and while a clicked empty slot holds the screen. On that slot **DELETE** is greyed out unless it names a group that is not the whole song.
+- With a box around several patterns, **Delete** says **Delete Box** and takes out all patterns in the box as one step; **Undo** brings the box back too. See [Draw a box around several patterns](#draw-a-box-around-several-patterns).
+- Right after **GROUP**, or after a click inside the group, **Delete** takes out the whole group, wherever the selection frame is. The button names the columns, such as **Delete 2-4**. If the group is the whole song, **Delete** is unavailable because a song must keep at least one pattern.
+- After a click on an empty slot outside the group, or after **NEW**, **CLONE**, **REPEAT**, or a Paste puts something outside the group, **Delete** takes out what has the selection frame. The button says **Delete** only. A second **Delete** does not take out the whole group unless you click inside the group again.
+- Dragging a pattern or column does not count as choosing. **Delete**, **+1**, **−1**, Undo, Redo, playback, and **To start** do not change which of the two **Delete** uses. A copy dropped outside the group is what **Delete** takes out next.
+- While the song plays, the selection frame moves to each new column, so **Delete** can take out a different pattern from the one you clicked. The frame stays put with **Loop** on and no group, and while a clicked empty slot holds the screen. On that slot **Delete** is hidden unless it names a group that is not the whole song.
 
-Deleting a pattern removes it from its slot, not from the song. **+1** and **−1** can bring it back. If the last pattern in a column is removed, the column disappears. With a whole column chosen, **DELETE** removes the whole column. Undo brings back what **DELETE** took.
+Deleting a pattern removes it from its slot, not from the song. **+1** and **−1** can bring it back. If the last pattern in a column is removed, the column disappears. With a whole column chosen, **Delete** removes the whole column. Undo brings back what **Delete** took.
 
 [Back to the RibBit manual](../manual.md)

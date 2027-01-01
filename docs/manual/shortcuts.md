@@ -66,8 +66,10 @@ Repeats share pattern numbers. Gaps leave existing patterns in place. If an appe
 | Right drag from empty space with one cell selected | Erase the path. |
 | Right drag inside a multi-cell selection, including a gap | Repeat whole blocks to the right on the same rows. |
 | Right drag outside a multi-cell selection | Erase with a box the size of the selection. The pressed cell is the top left corner of the eraser. |
-| Shift held throughout a left drag | Select a box from any slot. |
-| Right-click | Repeat the selection with linked notes, even over a filled slot. With an empty selection, repeat the clicked pattern back there. |
+| Shift held throughout a left drag | Select a box from any slot using the 50% midpoint rule on both axes. Outline stays white while dragging and turns green on release. |
+| **Select** + direction pad or arrow keys | Extend a white selection box in the Pattern Grid. Press **Select** again to confirm green, or Escape to restore the previous selection. First click in the Note Grid cancels the box. |
+| Right-click a filled slot without dragging | Clear that slot on release. Linked uses stay intact; clearing the last pattern in a column closes the gap. Undo each click separately. |
+| Right-click an empty slot without dragging | Paste the selection as a linked repeat. Undo each click separately. |
 | Middle-click or Ctrl + left-click | Clone with a new number, even over a filled slot. |
 | Right drag from a pattern with one cell selected | Repeat the pattern at the destination. |
 | Middle drag | Clone one pattern. |
@@ -90,24 +92,25 @@ Repeats share pattern numbers. Gaps leave existing patterns in place. If an appe
 | Left drag in **Move** | Move a note or swap it with another. Drag inside a box to move the group, even by a gap. |
 | Left drag from unselected empty space | Draw a box without Shift. |
 | Right drag from empty space with one cell selected | Erase the path. |
-| Right drag inside a multi-cell selection, including a gap | Repeat whole blocks to the right on the same rows. |
-| Right drag outside a multi-cell selection | Erase with a box the size of the selection. The pressed cell is the top left corner of the eraser. |
-| Shift held throughout a left drag | Draw a box from any slot. |
-| Right-click a note | With one empty slot selected, erase the note. With one note selected, overwrite the target with a copy. Drag or press Escape to cancel the click. |
-| Right-click an empty slot with a note selected | Place a copy there. |
-| Right-click a destination outside a selected block | Copy the block there. |
+| Right drag inside a multi-cell selection, including a gap | Repeat whole blocks to the right on the same rows (red outline shows where copies land). |
+| Right drag outside a multi-cell selection | Erase with a box the size of the selection (red outline follows the eraser across gaps). The pressed cell is the top left corner of the eraser. |
+| Shift held throughout a left drag | Draw a box from any slot (white outline while dragging, green on release). |
+| Right-click a filled slot without dragging | Clear that slot on release. Drag or press Escape to cancel. Undo each click separately. |
+| Right-click an empty slot without dragging | Paste the selection there. Drag or press Escape to cancel. Undo each click separately. |
 | Middle-click or Ctrl + left-click | Clone notes, including over a filled destination. |
 | Right or middle drag from a note with one cell selected | Copy the note to the destination. |
 | Hold the second press of a double-click and drag sideways | Paint the pressed note. From an empty slot, paint the single note selected beforehand. |
 | Double-click a note | Delete on the second release. **Hear tap** previews once. **Undo** restores it. |
 | **Undo** | Restore overwritten notes. |
-| Start the wheel over the single selected note | Change its pitch by a semitone per notch, or by an octave with Shift. Scroll down through C-0, Stop, and Pattern Break. |
+| Start the wheel over the single selected note (with **Rotate** off) | Change its pitch by a semitone per notch, or by an octave with Shift. Scroll down through C-0, Stop, and Pattern Break. |
+| Wheel over a Notes or Automation selection with **Rotate** on | Scroll up to rotate right or down to rotate left, wrapping within each selected track. Outside the selection, scrolls normally ([#1811](https://github.com/JoeMattie/RibBit/issues/1811)). |
+| Horizontal right-drag inside a Notes or Automation selection with **Rotate** on | Each cell width rotates one step left or right, wrapping within the selection. Release to apply or Escape to cancel; one **Undo** reverses the drag ([#1812](https://github.com/JoeMattie/RibBit/issues/1812)). |
 | Double-click an empty slot | Place a stop there when the second click is released. |
 | Escape | Cancel the drag, box, or **Clone** or **Select** that is waiting. |
 
-In either grid, the starting cell fixes the gesture. Right-click to copy once. Escape cancels a drag. One **Undo** restores the whole edit. An erase drag exactly through a corner can erase an extra cell ([#1691](https://github.com/JoeMattie/RibBit/issues/1691)). **Undo** restores the stroke.
+In either grid, the starting cell fixes a drag gesture. A red outline follows the eraser across gaps and previews copy or repeat landings. Escape cancels a drag. One **Undo** restores the whole edit. An erase drag exactly through a corner can erase an extra cell ([#1691](https://github.com/JoeMattie/RibBit/issues/1691)). **Undo** restores the stroke.
 
-With **Rotate** on, use 4 and 5 or the left and right pad buttons to cycle selected steps. Q switches back to cursor movement.
+With **Rotate** on, use 4 and 5, the left and right pad buttons, the mouse wheel, or a horizontal right-drag inside a Notes or Automation selection to cycle selected steps. Q switches back to cursor movement.
 
 ## Sliders and numbers
 
@@ -142,8 +145,8 @@ Hover over the RibBit logo to see the keys for the current controls. The table g
 | | 1 | 2 | 3 | 4 | 5 |
 | --- | --- | --- | --- | --- | --- |
 | **Row 1** | **To start**: the key left of 1, with or without Shift | **Play**: F1 or Space | **Loop**: F2 | **Undo**: F3 or Ctrl+Z | **Redo**: F4 or Ctrl+Y |
-| **Row 2** | **Clear**: 1 | **Clone**: 2 | **Repeat**: 3 | **Step** left: 4 | **Step** right: 5 |
-| **Row 3** | Toggle **Rotate** with Q | Unassigned | **Select**: E | **Break**: R | **Stop note**: T |
+| **Row 2** | **Delete**: 1 | **Clone**: 2 | **Repeat**: 3 | **Step** left: 4 | **Step** right: 5 |
+| **Row 3** | Toggle **Rotate** with Q | Unassigned | **Select**: E | **Break**: R | **Stop note**: T (in Automation, click **New** if T does nothing after leaving Piano, [#1799](https://github.com/JoeMattie/RibBit/issues/1799)) |
 | **Row 4** | **+1**: A | **+2**: S | **+3**: D | **+5**: F | **+12**: G |
 | **Row 5** | **-1**: Z | **-2**: X | **-3**: C | **-5**: V | **-12**: B |
 
@@ -158,7 +161,7 @@ Hover over the RibBit logo to see the keys for the current controls. The table g
 
 ## Computer keyboard notes
 
-Turn on **Computer Keys** above the keys to make the computer keyboard play notes. Turn on **Write** as well to write them at the cursor.
+Turn on **Computer Keys** in the rightmost column of the playing panel to make the computer keyboard play notes. Turn on shared **Write** right of **Options** as well to write them at the cursor.
 
 | Keyboard layout | Keys |
 | --- | --- |

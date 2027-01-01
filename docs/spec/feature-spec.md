@@ -451,7 +451,7 @@ This section says what **our app** will do. Everything above it describes iSeque
 | Rotate | In the MORE menu | Turn on **Rotate** and use the direction pad to cycle selected steps left or right. | Test 76 |
 | Bounce a selection to a sample | In the MORE menu, according to the manual | **Dropped.** Ours uses no samples. | – |
 | Drum kits and drum pads | An instrument can be a drum kit, played from 12 pads | No drum kits. Each drum sound is a synth instrument. The [sixteen playable pads](#desktop-playing-controls-in-test-77) can play drums or other song instruments. | First version for drums, test 77 for **Pads** |
-| Right click | Not possible | [Copy the selection](#copy-and-clone-in-both-grids) over a note or erase it with one empty slot selected. | Test 79 |
+| Right click | Not possible | [Clear a filled slot or paste into an empty slot](#copy-and-clone-in-both-grids) in either grid. | Test 82 |
 | Tapping a note | The velocity slider stays where it was, and so does the instrument unless an option is on | **The slider moves to that note's loudness, and its instrument becomes the current one.** A toggle leaves the instrument alone. See [A tap shows the instrument](#a-tap-shows-the-instrument). | First version |
 | Dragging notes towards the right edge | Notes pushed off the edge are lost | **The block stops at the edge**, so nothing is lost. | First version |
 | Numbers | None shown for shuffle or velocity | **Both show a number.** | First version |
@@ -495,7 +495,7 @@ Everything is on one page. That all 16 tracks are visible at any time is **Decid
 
 ### Context bar
 
-The context bar sits between the grids. **Automation**, **RACK**, and **Mixer** switch independently inside a green outline at its right end. **Piano**, **Instrument Edit**, and **FX Shelf** sit beside the instrument strip below the notes. Two stacked green and red units mark **RACK**. The lower row has the same outline. The **FX Shelf** frog gains a red border and a red tongue when selected. The speaker between **Piano** and the frog opens **Instrument Edit**. It keeps its screen reader name and has no mute function. **Options** opens directly below its button over part of the Note Grid. The drawer protects the notes it covers. Escape closes it. The upper miniature and up arrow turn green for the Pattern Grid. The lower miniature and down arrow turn red for the Note Grid. The inactive miniature stays white. **Switch grid focus** routes the four separate rounded arrows and editing commands to the other grid. Each grid retains its selection. Browsing pattern rows leaves the note cursor and instrument unchanged. Long instrument names have more room. The keyboard icon between **Keytar** and **Pads** keeps the accessible name **Computer Keys**.
+The context bar sits between the grids. Both toolbars show a red **Delete** button in place of **Clear**, and visible editing commands expand evenly when unavailable ones hide (navigation stays fixed). Shared **Write** sits right of **Options** with its own red outline beside the green **Automation**, **RACK**, and **Mixer** cluster, which switch independently. **Piano**, **Instrument Edit**, and **FX Shelf** sit beside the instrument strip below the notes. Two stacked green and red units mark **RACK**. The lower row has the same green outline. The **FX Shelf** frog gains a red border and a red tongue when selected. A green musical note with two red waves between **Piano** and the frog opens **Instrument Edit** and keeps its screen reader name and selection border. **Options** opens directly below its button over part of the Note Grid. The drawer protects the notes it covers. Escape closes it. The upper miniature and up arrow turn green for the Pattern Grid. The lower miniature and down arrow turn red for the Note Grid. The inactive miniature stays white. **Switch grid focus** routes the four separate rounded arrows and editing commands to the other grid. Each grid retains its selection. Browsing pattern rows leaves the note cursor and instrument unchanged. The playing panel has four equal columns with wider room for preset names; **Metro** sits below **Auto Step** (and beside **Break** in Automation), while **Set Notes**, **Pads**, **Computer Keys**, and **Keytar** stack in the rightmost column. In the top-left header, the song title sits above **Song** and **X**/**Y**, with the RibBit logo below so temporary notices cover only the logo.
 
 Playback stays at the top right. **Follow** controls recording. **Undo** and **Redo** sit below **Loop** and **Follow**.
 
@@ -818,12 +818,12 @@ The toggles, their defaults, their square shape and the buttons are **Decided**,
 
 | Button | What it does | In the first grid build? |
 |---|---|---|
-| Set instrument | All selected notes take the current instrument. Pitch, velocity and glide stay the same. Empty slots, stops and breaks do not change. If no instrument has the current number, as in the empty "new" slot, nothing changes at all, and a message says: "Choose a sound first." | Yes, as **Set Instrument** on the context bar |
-| Rotate | Q toggles rotation. The left and right pad buttons cycle selected steps. | Test 76 layout |
+| Set notes | All selected notes take the current instrument. Pitch, velocity and glide stay the same. Empty slots, stops and breaks do not change. If no instrument has the current number, as in the empty "new" slot, nothing changes at all, and a message says: "Choose a sound first." | Yes, as **Set Notes** in the rightmost column of the playing panel |
+| Rotate | Q toggles rotation. Left and right pad buttons, mouse wheel, or horizontal right-drag inside a Notes or Automation selection cycle selected steps. | Test 76 layout; wheel and right-drag in Test 82 |
 
-**Set Instrument in desktop test 81**
+**Set Notes in desktop test 82**
 
-- Select notes, choose an instrument, then press **Set Instrument** between **Options** and **Automation**. One **Undo** restores all previous assignments. In both instrument pickers, **Copy** follows the right arrow.
+- Select notes, choose an instrument, then press **Set Notes** above **Pads**, **Computer Keys**, and **Keytar** in the rightmost column of the playing panel. **Instrument Edit** keeps its separate **Set** button. One **Undo** restores all previous assignments. In both instrument pickers, **Copy** follows the right arrow.
 - Choosing an instrument changes no note, and the notes stay selected. The order matters: a tap on a note after choosing [switches to the instrument of that note](#a-tap-shows-the-instrument).
 - **It is one Undo step.** When all selected notes have the current instrument already, nothing changes and there is no step.
 - **It makes no sound.** While the song plays, each note uses the new instrument from its next start, except a glide note that takes over a held note, which keeps the held sound's instrument.
@@ -1011,7 +1011,7 @@ These desktop test 79 gestures apply to grid cells. Column numbers have separate
 
 In the Pattern Grid, a sideways second press on a previously unselected pattern erases a row span. A selected pattern box erases the area it sweeps. Escape cancels before release. **Undo** restores overwritten cells.
 
-With a multi-cell selection, the starting cell determines the entire right drag. Start inside the selection, even on a gap, to repeat whole blocks to the right on the same rows. For a box spanning columns 1 to 4, entering columns 5, 9, and 13 adds three copies. Start outside to erase with a box the size of the selection. The pressed cell is the top left corner of the eraser. Right-click without dragging to copy once. Escape cancels the drag. One **Undo** restores the whole edit.
+With a multi-cell selection, the starting cell determines the entire right drag. Start inside the selection, even on a gap, to repeat whole blocks to the right on the same rows. For a box spanning columns 1 to 4, entering columns 5, 9, and 13 adds three copies. Start outside to erase with a box the size of the selection. The pressed cell is the top left corner of the eraser. A red outline follows the eraser across gaps and previews where copies or linked repeats will land. Escape cancels the drag. One **Undo** restores the whole edit.
 
 In the Note Grid, **Gaps erase** controls whether gaps clear the notes underneath. Repeats share pattern numbers. Gaps leave existing patterns in place. If an appended column would be empty, RibBit puts a silent pattern outside the selected rows to keep the next repeat on time.
 
@@ -1164,10 +1164,10 @@ The button is in the [context bar](#context-bar). All of these are **Proposal**,
 
 ### Copy and Clone in both grids
 
-- Right-click a destination to copy selected notes or repeat selected patterns. A repeat shares its pattern number and edits with the original.
-- With one empty slot selected, a right-click on a note erases it on release. With one note selected, a right-click overwrites another note. Dragging cancels the click. Escape cancels before release. In the Pattern Grid, an empty selection receives a linked repeat of the clicked pattern.
-- Middle-click or Ctrl + left-click clones notes or makes an independent pattern. With an empty slot selected, Ctrl + left-click a note to clone it there. The destination stays selected. A plain tap on the original selects its instrument with **Tap instr.** enabled.
-- These gestures can overwrite filled cells. **Undo** restores replaced contents. Use **Clear** for notes or **DELETE** for patterns.
+- In either grid, right-click a filled slot without dragging to clear it on release. Right-click an empty slot without dragging to paste the selection (copy selected notes in the Note Grid or place linked repeats in the Pattern Grid). Undo each click separately. Dragging cancels the click, and Escape cancels before release.
+- In the Pattern Grid, other uses of a linked pattern stay intact when one slot is cleared. Clearing the last pattern in a column closes the gap, so check which slot is under the pointer before pasting.
+- Middle-click or Ctrl + left-click clones notes or makes an independent pattern, including over a filled destination. With an empty slot selected, Ctrl + left-click a note to clone it there. The destination stays selected. A plain tap on the original selects its instrument with **Tap instr.** enabled.
+- **Undo** restores cleared or overwritten cells. Both grid toolbars use a red **Delete** button (and forward Delete) to clear the active selection.
 
 ### Details that follow from those decisions
 
@@ -1845,7 +1845,7 @@ Everything here is **Proposal**, unless it says Decided. Volume per track is par
 | How they relate to tracks | As in iSequence. Two tracks can play the same instrument at the same time without cutting each other off. | First version |
 | Number of instruments | 1 to 99 in a song. | First version |
 | New song | Both starting songs and **New** use the first sound from Kick, Snare, Hat, Bass, and Lead. Slots 1 to 5 hold **Iron Heel**, **Copper Crack**, **Crisp Closed**, **Velvet Bass**, and **Copper Saw**, in order. Existing songs keep their assignments. | Test 81 |
-| Factory folders | **Instruments** includes 120 factory sounds, 20 each in **Kick**, **Snare**, **Hat**, **Bass**, **Lead**, and **Pad**. Tab and Shift+Tab scroll the focused folder into view without changing the selection. Return opens it. Factory folders are read-only. RibBit hides **Rename** and **Delete** for built-in entries. User folders that match a factory name gain **(yours)** on screen only. If you have both **Kick** and **Kick (yours)**, **Save as** can show both as **Kick (yours)** ([#1747](https://github.com/JoeMattie/RibBit/issues/1747)). | Test 81 |
+| Factory folders | **Instruments** includes 304 factory sounds across seven folders: **Kick** (32), **Snare** (32), **Hat** (32), **Crash** (48), **Bass** (64), **Lead** (64), and **Pad** (32). Tab and Shift+Tab scroll the focused folder into view without changing the selection. Return opens it. Factory folders are read-only. RibBit hides **Rename** and **Delete** for built-in entries. User folders that match a factory name gain **(yours)** on screen only. If you have both **Kick** and **Kick (yours)**, **Save as** can show both as **Kick (yours)** ([#1747](https://github.com/JoeMattie/RibBit/issues/1747)). | Test 82 |
 | Instrument Edit | **Set** beside the picker confirms the choice and returns to the previous playing mode. It remembers the original pad even when several pads share a sound. One **Undo** restores the previous assignment. **Track Lock** keeps pads on their tracks and preserves saved assignments. Close any nested panel first. Press **Piano** or Escape to return to Piano, Keytar, or Pads. RibBit restores the playing target, **Computer Keys**, and keyboard focus, including **Scale only** on Keytar. Press **Piano** again to switch to piano keys. If you switch songs during editing, the new song keeps its instrument. | Test 81 |
 | ▼ and ▲ | As in iSequence. ▲ goes one step past the last instrument, to an empty slot marked "new". At 99 it stops. | First version |
 | Choosing a sound | Click the sound name to open the list. Hold an entry to preview it. Release over it to select it. In **Instrument Edit**, press and hold either sound arrow to preview the sound immediately. Release on the arrow to select it. To cancel, drag off the arrow and release. [Preview rules](#when-a-chosen-sound-is-heard) also cover playback. | Test 79 |

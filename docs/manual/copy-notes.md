@@ -43,9 +43,9 @@ The copy replaces whatever is in those slots, including stops and **END** marks 
 
 Find **Select** beside **All** above the Note Grid.
 
-1. Move the cursor to the first corner and click **Select**. The box turns red.
+1. Move the cursor to the first corner and click **Select**. The outline stays white while you select.
 2. Click another slot, or move with **Step** or the arrow keys.
-3. Click **Select** again. Everything between the two slots is selected on every track from one to the other.
+3. Click **Select** again. Everything between the two slots is selected in green on every track from one to the other.
 
 The order of the corners does not matter. The cursor goes to the top-left corner of the selection. A click or drag marks a corner at the edge of the grid, so a pointer beyond the grid marks the nearest edge. **Step** and the arrow keys stop at the edges and do not wrap. Escape restores the previous selection. Pressing **Clone** ends **Select** and starts **Clone** if there is something to clone. Pressing **Select** while **Clone** waits starts **Select** instead. Selecting changes no notes and is not an undo step.
 
@@ -71,7 +71,7 @@ While Shift is held, keys only sound and write nothing, also when Shift goes up 
 
 Click a note, then hold the second press of the double-click. Drag left or right to paint copies of that note, even if it was unselected. To start elsewhere, select one note first. Double-click an empty slot and hold the second press. Drag sideways to paint copies of the selected note from that slot.
 
-With a multi-cell selection, the starting cell determines the entire right drag. Start inside the selection, even on a gap, to repeat whole blocks to the right on the same rows. For a box spanning steps 1 to 4, entering steps 5, 9, and 13 adds three copies. Start outside to erase with a box the size of the selection. The pressed cell is the top left corner of the eraser. Right-click without dragging to copy once. Escape cancels the drag. One **Undo** restores the whole edit.
+With a multi-cell selection, the starting cell determines the entire right drag. Start inside the selection, even on a gap, to repeat whole blocks to the right on the same rows. For a box spanning steps 1 to 4, entering steps 5, 9, and 13 adds three copies. Start outside to erase with a box the size of the selection. The pressed cell is the top left corner of the eraser. A red outline follows the eraser across gaps and shows where copies will land. Press Escape to cancel the drag. One **Undo** restores the whole edit.
 
 In the Note Grid, **Gaps erase** controls whether gaps clear the notes underneath.
 
@@ -89,25 +89,26 @@ If you hold the right button on a note and press Delete before dragging, the nex
 
 After a chord, the selection is as tall as the chord. With **Auto step** on, one Backspace takes the whole chord. With it off, **Delete** takes the chord, and Backspace takes what is before it. The keys' chord is over first, as if their keys had gone up.
 
-### Delete and Clear
+### Delete
 
-With the Note Grid active, forward Delete and **Clear** empty the selected slots. With the Pattern Grid active, [forward Delete removes placements](patterns.md#delete-patterns-slots-and-groups). The selection stays where it is.
+With the Note Grid active, forward Delete and the red **Delete** button empty the selected slots. With the Pattern Grid active, [forward Delete and **Delete** remove placements](patterns.md#delete-patterns-slots-and-groups). The selection stays where it is.
 
-On a MacBook the key called delete is Backspace. For Delete, hold Fn with it, or press **Clear**.
+On a MacBook the key called delete is Backspace. For Delete, hold Fn with it, or press **Delete** on the toolbar.
 
-When Backspace, Delete, or **Clear** has erased something, the frame of the selection turns red at once, with the tint of the slots inside it. It stays red for 0.2 seconds and then fades until it is green 1 second after the erasing. Each time something is erased, this begins anew. Where nothing was to erase, the frame stays green or goes on fading. Another selection, **Undo**, or a new note makes it green at once. **Cut** does not do this.
+When Backspace or **Delete** has erased something, the frame of the selection turns red at once, with the tint of the slots inside it. It stays red for 0.2 seconds and then fades until it is green 1 second after the erasing. Each time something is erased, this begins anew. Where nothing was to erase, the frame stays green or goes on fading. Another selection, **Undo**, or a new note makes it green at once. **Cut** does not do this.
 
 Each step that Backspace erases is one step for **Undo**, also while Backspace is held. **Undo** also selects what was selected before that press, and **Redo** selects what it erased. Neither does so when something else has been selected since. A press that has only moved the selection is no step for **Undo**, and does not count as selecting something else. Undo covers the last 200 song changes; see [Undo and Redo](write-notes.md#undo-and-redo).
 
-## Copy into a filled slot
+## Clear or paste with right-click
 
 1. Select a note or a block of notes.
-2. Right-click a destination, even one that already holds a note. The selection replaces the destination.
-3. Press **Undo** to restore the previous notes.
+2. Right-click a filled slot without dragging to clear that slot on release.
+3. Right-click an empty slot without dragging to paste the selection there.
+4. Press **Undo** to undo each right-click separately.
 
-To erase instead, select one empty slot and right-click a note. With one note selected, a right-click replaces the other note. Dragging cancels the click and starts a drag. Press Escape before release to cancel either action.
+Dragging cancels the click and starts a drag. Press Escape before release to cancel.
 
-Middle-click or Ctrl + left-click also clones notes. On a Mac, use Control for this gesture. With an empty slot selected, Ctrl + left-click a note to clone it there. The destination stays selected. With **Tap instr.** on, tap the original without modifiers to choose its instrument.
+Middle-click or Ctrl + left-click also clones notes, including over a filled slot. On a Mac, use Control for this gesture. With an empty slot selected, Ctrl + left-click a note to clone it there. The destination stays selected. With **Tap instr.** on, tap the original without modifiers to choose its instrument.
 
 ## Place a stop with a double click
 

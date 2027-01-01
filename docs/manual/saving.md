@@ -20,7 +20,7 @@ If you share a song with someone on test 71 or earlier, check the [file versions
 2. Go to the folder that holds the song. Double-click a folder to enter it, double-click ".." to go up, or type a path and press Return.
 3. Click the song, then click **Open**, press Return, or double-click the song.
 
-A click only chooses. **Open** or a double-click opens the song and closes the **SONG** window. The **Pattern Grid** and **Note Grid** then show the song. If the song does not open, or you press **Cancel**, the window stays and the current song stays open.
+A click only chooses. **Open** or a double-click opens the song and closes the **SONG** window. The **Pattern Grid** and **Note Grid** then show the song. Opening a song, reopening it at launch, or recovering it turns **Write** off so you can play along without changing the song; turn **Write** on to record. Opening a file in the other slot also stops recording because **X** and **Y** share **Write**, while playback and **Follow** continue. If the song does not open, or you press **Cancel**, the window stays and the current song stays open.
 
 If your open song has unsaved changes, **Open** warns you first and names both songs. **Save and open** saves them and opens the other song, **Lose changes** opens it without saving, and **Cancel** changes nothing. Escape is Cancel. If saving fails, nothing is opened.
 
@@ -28,16 +28,19 @@ Click a song once to see its title, author, and picture before you open it. Your
 
 A song file dropped on the window or on the app also opens. While a song is opening, the last one chosen wins. To move a song into a folder, drag it there.
 
-![The SONG window from 0.1.0-test.71 over the RibBit main window, in gallery view. On the left are the title Pond at midnight, an empty author field, the buttons New, Save, Save new, Export project file, Export WAV, MP3 or MIDI, and Save picture, and the square picture of the song made of pattern chips with the colours of notes and instruments, each chip keeping its Pattern Grid shape on a plain black surround. Save and Save new are grey for the saved song. On the right, with Version mode beside Gallery and List, Version mode is off and Gallery is chosen. The path shows /Users/Shared/RibBitDocs/Documents/RibBit/Songs. The first entry is "..", the folder above, followed by folders Band and Loops and the song Pond at midnight in the first row; Night bus and First light are at the left of the second row. Pond at midnight is chosen in green and says Open now. Open and Delete are grey for it, and Cancel is beside Open. Behind the window, pattern 03 is chosen in the bottom row of column 5 and its chips show the colours of notes and instruments.](../images/song-window.png)
+![The SONG window from 0.1.0-test.82 in gallery view, showing Pond at midnight (Open now), First light, Night bus, and _template alongside Band and Loops, with New from File, Set Default, and Default template: _template along the bottom.](../images/song-window.png)
 
 The open song says "Open now" in the gallery or list, also under another name that links to it. **Open** and **Delete** are grey for it. Opening the open song again no longer returns to its last saved state.
 
-## Start a new song
+## Start a new song or use a template
 
 1. Click **Song**, then click **New**. Press Ctrl+N, or Cmd+N on a Mac, from the main page.
 2. If the current song has unsaved changes, answer **Save changes?** with **Save**, **Don't save**, or **Cancel**.
 
-A new song has one empty pattern, 00, in the top row of its first column. It is selected; the other rows are empty. It has [five starting instruments](sounds.md#choose-a-sound), 120 beats per minute, no shuffle, track faders at 60%, and a flat **Voodoo FX 3000** (EQ) on **Master 1** that changes nothing until you move a band. **New** stops playback.
+On first startup, RibBit creates `_template.rib` (the 5-instrument starter song) in your default `Songs` folder without overwriting your edits. Startup and **New** load your default template as a detached untitled song. By default, `_template.rib` has one empty pattern, 00, in the top row of its first column, [five starting instruments](sounds.md#choose-a-sound), 120 beats per minute, no shuffle, track faders at 60%, and a flat **Voodoo FX 3000** (EQ) on **Master 1** that changes nothing until you move a band. **New** stops playback. After opening a saved song, choosing **New** leaves **Write** off.
+
+- **Set a custom default template:** Select any song in the **SONG** window and click **Set Default** to use it for startup and **New**. Select `_template` and click **Set Default** to restore the shipped starter template. If a custom default is missing or damaged, RibBit falls back cleanly to the built-in starter song.
+- **Start from any song without overwriting it:** Select any song or template in the **SONG** window and click **New from File**. RibBit opens a fresh untitled song with that file's contents so saving never overwrites the source file.
 
 ## Save a song
 

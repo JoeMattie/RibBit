@@ -1,12 +1,12 @@
 ---
 type: reference
-title: Version notes and test 81 changes
+title: Version notes and test 82 changes
 tags: [releases, compatibility]
 ---
 
-# Version notes and test 81 changes
+# Version notes and test 82 changes
 
-The desktop sections cover [RibBit 0.1.0-test.81](https://github.com/JoeMattie/RibBit/releases/tag/0.1.0-test.81). The Windows ZIP is for testers. The [Mac tester warning](../test-builds.md#why-the-mac-zip-is-not-for-testers-yet) still applies.
+The desktop sections cover [RibBit 0.1.0-test.82](https://github.com/JoeMattie/RibBit/releases/tag/0.1.0-test.82). The Windows ZIP is for testers. The [Mac tester warning](../test-builds.md#why-the-mac-zip-is-not-for-testers-yet) still applies.
 
 ## Browser window
 
@@ -23,6 +23,53 @@ The [published browser window](https://joemattie.github.io/RibBit/) runs [revisi
 ## First browser beta
 
 The first beta remains available as [Classic](https://joemattie.github.io/RibBit/classic/). Use **Load** for the project saved in your browser profile or **Open** for a [downloaded `.ribweb` file](browser-projects.md).
+
+## Changes in test 82
+
+### Controls and layout
+
+- **Playback Volume** now shows 50% halfway across the slider. The same percentage gives the same listening level. Meter scaling is unchanged, and **Master**, track, and four-track group faders still show 25% at halfway.
+- The song title now sits above **Song** and **X**/**Y**, with the RibBit logo below them. Temporary notices cover only the logo so the buttons stay usable.
+- The playing panel now has four equal columns and wider room for preset names. **Set Notes** replaces **Set Instrument** on the context bar and sits above **Pads**, **Computer Keys**, and **Keytar** in the rightmost column. **Instrument Edit** keeps its separate **Set** button.
+- A green musical note with two red waves replaces the speaker icon for **Instrument Edit**. It keeps its accessible name, action, and selection border.
+- Shared **Write** sits right of **Options** with its own red outline beside the green **Automation**, **RACK**, and **Mixer** cluster, so it stays reachable while editing Automation with the FX Shelf open. **Metro** moved below **Auto Step** in the Piano button grid (and sits beside **Break** in Automation), freeing space in the context bar.
+
+### Grids and editing
+
+- In either grid, right-click a filled slot without dragging to clear it on release. Right-click an empty slot to paste the selection. Undo each click separately. Other uses of a linked pattern stay intact. Clearing the last pattern in a column closes the gap, so check the slot under the pointer before pasting.
+- In both grids, the selection outline stays white while you drag and turns green when you release. A red outline follows the eraser across gaps and shows where copies or linked repeats will land. Press Escape to cancel.
+- Both grid toolbars now show a red **Delete** button in place of **Clear**. When unavailable commands disappear, the remaining editing buttons expand evenly to fill the space with wider click targets while keeping their order. Navigation stays fixed. **Rotate** appears for editable selections spanning multiple steps. Selecting content or using **Undo** brings commands back.
+- In the Pattern Grid, press **Select** and use the on-screen or keyboard arrows to extend a white box. Press **Select** again to confirm it in green, or Escape to restore the previous selection. The first click in the Note Grid cancels the box.
+- Dragging a selection box in the Pattern Grid (Shift-drag or Select-mode left-drag) now uses the same 50% midpoint rule as the Note Grid on both axes, so starting past halfway toward the next cell does not grab the starting cell.
+- Turn on **Rotate** and point at a Notes or Automation selection: scroll up to rotate right or down to rotate left, wrapping within each selected track. **Undo** reverses the last wheel edit. Outside the selection or with **Rotate** off, the wheel scrolls normally.
+- With **Rotate** on, right-drag horizontally inside a Notes or Automation selection: each cell width rotates the contents one step left or right, wrapping within the selection. Release to apply or press Escape to cancel. One **Undo** reverses the whole drag.
+
+### Write, Follow, Automation, and Break
+
+- Opening a song, reopening it at launch, or recovering it turns **Write** off so you can play along without changing the song. Opening a file in the other slot also stops recording because **X** and **Y** share **Write**. Playback and **Follow** continue. **New** and switching slots work as before.
+- Piano and Automation share one **Write** switch. With **Write** on, Piano records notes; in Automation, you can audition sounds with the keys and record control changes by moving controls. Changing the selection, switching grids, or stopping playback keeps **Write** as you set it. After opening a saved song, choosing **New** leaves **Write** off.
+- **Follow** moves the cursor with playback in either grid even with **Write** off, catches up mid-loop, and stays on across grid switches. With **Follow** and **Write** on, drag a pedal during playback to record changes on each passing step; unchanged values leave empty steps alone. With **Follow** off or playback stopped, the drag edits the selected step.
+- Select an empty Automation cell and click **New** between the grids to add an event. The Automation detail panel has more room for values and conditions, which you can remove individually. Piano keeps **Auto Step**.
+- Press **Break** in Automation or Piano to place **END** at the selected step. It replaces any Piano note or stop there while keeping automation. The earliest **END** in a column stops playback for all tracks just before that step. **Undo** restores the previous contents.
+
+### Factory sounds and templates
+
+- [Factory sounds](sounds.md#choose-a-sound) expand to 304 presets across seven folders: new **Crash** (48 accent drums) plus expanded **Kick** (32), **Snare** (32), **Hat** (32), **Bass** (64), **Lead** (64), and **Pad** (32).
+- On first startup, RibBit creates `_template.rib` (the 5-instrument starter song) in your default `Songs` folder without overwriting your edits. Use **Set Default** in the **SONG** window to make any song your template for startup and **New**, or pick `_template` to restore it. If a custom default is missing or damaged, RibBit falls back cleanly to the built-in starter song.
+- Select any song or template in the **SONG** window and click **New from File** to start a fresh untitled song from its contents without overwriting the source file.
+
+### Known issues in test 82
+
+- Switching from Piano to Automation, selecting an empty slot, and pressing **T** can do nothing; click **New** instead ([#1799](https://github.com/JoeMattie/RibBit/issues/1799)).
+- With **Rotate** on, switching selections quickly during smooth wheel scrolling can carry a partial wheel movement into the new selection ([#1811](https://github.com/JoeMattie/RibBit/issues/1811)).
+- With **Rotate** on, starting a horizontal right-drag near the edge of an empty Automation cell can redraw the selection instead of rotating it ([#1812](https://github.com/JoeMattie/RibBit/issues/1812)).
+
+### Release checks
+
+Published at tag `0.1.0-test.82` ([`a7c87bc`](https://github.com/JoeMattie/RibBit/commit/a7c87bc3f5625bdc9bdff93f88bfe33a87bd26ce)). The [Windows build](https://github.com/JoeMattie/RibBit/actions/runs/53191132812) passed (Build, Tests 1 to 5 of 5, and Windows), and [publication](https://github.com/JoeMattie/RibBit/actions/runs/53195638851) succeeded. The full Mac test suite passed 176 of 177 tests with 0 failures and 1 skipped (`app_midi_tests_SystemMidiTest`), covering 8,986 doctest cases and 51,427,991 assertions. An independent pre-ship Songs and template storage trial passed 5 of 5 checks with no ship-stoppers. Both public ZIP downloads matched their SHA-256 digests and passed zip integrity checks:
+
+- Windows ZIP SHA-256: `3b89c8d4b9cd23cde12871f29bfaa183fd82c86c5c28ee0c26e70c8c281bd793`
+- Signed and notarized Mac ZIP SHA-256: `e5523a7b888a0a4749061325e4cca59fa442268c94e4aeaf7c5c6e487a356b6f` (Apple notary submission `3509991f-ab6f-4c27-8a46-45eb9b81a0d4` accepted)
 
 ## Changes in test 81
 
@@ -218,7 +265,7 @@ The [Mixer](mixing.md) has hand-painted raised plates, wider glowing faders, num
 
 ## File versions
 
-Test 81 uses the highest requirement that applies. Test 77 cannot open format 36. Test 76 and earlier cannot open any of these formats.
+Test 82 uses the highest requirement that applies. Test 77 cannot open format 36. Test 76 and earlier cannot open any of these formats.
 
 | Song contents | Format | Oldest reader |
 | --- | --- | --- |
@@ -297,7 +344,7 @@ These changes affect test 70 and earlier builds and are kept here for readers us
 
 ## Picture sources
 
-The test 81 Mac package drew the new song offscreen. The main window, pattern tools, Options, Mixer, Instrument Edit, sound folders, and Paste pictures show the invented song Pond at midnight. These captures used a locally re-signed copy with a hidden window, muted audio, and a separate home.
+The test 82 Mac package (`0.1.0-test.82`, commit `a7c87bc3f5625bdc9bdff93f88bfe33a87bd26ce`, SHA-256 `e5523a7b888a0a4749061325e4cca59fa442268c94e4aeaf7c5c6e487a356b6f`) drew `new-song.png` offscreen with `--picture`. The `main-window.png`, `options.png`, `mixer.png`, `instrument-edit.png`, `factory-sounds.png`, `automation-selected.png`, `automation-new.png`, `paste-wrap.png`, `patterns.png`, and `song-window.png` pictures were captured from the same packaged Mac app in an isolated home with **Playback Volume** at 0% on the invented song Pond at midnight.
 
 The Tempo slider and delayed notes are from test 80. Keytar shows C Major with **Scale only** on in test 79.
 
