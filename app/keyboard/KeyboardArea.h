@@ -128,7 +128,7 @@ private:
     ChoiceButton scale;
     ToolButton scaleOnly{"Scale", "Only", "Scale only", "Hide notes outside the chosen scale or chord"};
     ToolButton keytar{Icon::twoRowsOfKeys, "", "Keytar", "Switch between two rows of keys and the piano"};
-    ToolButton computerKeys{Icon::computerKeys, "Computer Keys", "Computer keys"};
+    ToolButton computerKeys{Icon::computerKeys, "", "Computer keys"};
 
     ToolButton showPads{Icon::pads, "", "Pads", "Switch between sixteen pads and the piano"};
     WindowKeys keys{*this};

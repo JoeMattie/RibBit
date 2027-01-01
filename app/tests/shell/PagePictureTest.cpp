@@ -1,6 +1,7 @@
 #include "../Messages.h"
 #include "../controls/Rig.h"
 #include "../HiddenWindow.h"
+#include "core/edit/InstrumentCommands.h"
 #include "core/edit/TrackLockCommands.h"
 #include "core/model/Racks.h"
 #include "files/OwnPresetsOnDisk.h"
@@ -676,6 +677,30 @@ TEST_CASE("Compact Keytar switches the existing rows and preserves Write and the
     }
 }
 
+TEST_CASE("Computer keys leaves room for a long instrument name at both window sizes")
+{
+    PageWithNotes rig;
+    auto& page = *rig.page;
+    REQUIRE(rig.app.workspace.change(renameInstrument(InstrumentNumber{1}, "Midnight Strings")));
+    deliverMessages();
+    auto& sound = find<juce::TextButton>(page, "Sound: Midnight Strings");
+    auto& computer = find(page, "Computer keys");
+    for (const int width : {960, 1280}) {
+        page.setSize(width, width * 5 / 8);
+        CHECK(computer.getWidth() == find(page, "Keytar").getWidth());
+        CHECK(computer.getWidth() == find(page, "Pads").getWidth());
+        CHECK(computer.getButtonText().isEmpty());
+        const auto font = sound.getLookAndFeel().getTextButtonFont(sound, sound.getHeight());
+        const int arrow = sound.getProperties()["freeAtRight"];
+        CHECK(juce::GlyphArrangement::getStringWidthInt(font, "Midnight Strings") <= sound.getWidth() - arrow - 2);
+        keepToLookAt(page, "computer-keys-" + juce::String(width) + "x" + juce::String(page.getHeight()));
+        const bool wasOn = computer.getToggleState();
+        click(page, "Computer keys");
+        CHECK(computer.getToggleState() != wasOn);
+        CHECK(rig.app.toggles.computerKeysPlayNotes() != wasOn);
+    }
+}
+
 TEST_CASE("Instrument pads fit two rows of eight in the piano area at both window sizes")
 {
     PageWithNotes rig;
@@ -693,7 +718,7 @@ TEST_CASE("Instrument pads fit two rows of eight in the piano area at both windo
     CHECK_FALSE(piano.isVisible());
     CHECK_FALSE(find(page, "Keytar").getToggleState());
     auto& computer = find(page, "Computer keys");
-    CHECK(computer.getParentComponent()->getWidth() == 388);
+    CHECK(computer.getButtonText().isEmpty());
     CHECK(computer.getRight() < find(page, "Pads").getX());
     for (const int width : {960, 1280}) {
         page.setSize(width, width * 5 / 8);
@@ -968,9 +993,6 @@ TEST_CASE("sound arrows and list choose presets with Instrument Edit closed and 
         const auto current = [&] { return juce::String{rig.app.editor.song().instruments.front().name}; };
         const auto name = [&]() -> juce::Button& { return find(page, "Sound: " + current()); };
         const auto size = "-" + juce::String(width) + "x" + juce::String(height);
-        auto& entry = *find(page, "Computer keys").getParentComponent();
-        entry.setSize(388, entry.getHeight());
-        entry.getParentComponent()->resized();
         keepToLookAt(page, "default" + size);
         auto& label = dynamic_cast<juce::TextButton&>(name());
         CHECK(label.getButtonText() == "Instrument 1");
