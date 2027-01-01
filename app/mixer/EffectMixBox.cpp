@@ -30,7 +30,7 @@ private:
 };
 } // namespace
 
-EffectMixBox::MixSlider::MixSlider() : MixerSlider(RotaryVerticalDrag, 1)
+EffectMixBox::MixSlider::MixSlider() : MixerSlider(RotaryHorizontalVerticalDrag, 1)
 {
     setRange(EffectMix::lowest, EffectMix::highest, 1);
     setDoubleClickReturnValue(true, EffectMix::highest);
@@ -43,14 +43,14 @@ void EffectMixBox::MixSlider::mouseDrag(const juce::MouseEvent& event)
 {
     if (isFromOther(event))
         return;
-    if (const auto way = wayOf({0.0f, event.position.y - event.mouseDownPosition.y}, AfterTap::staysBehind))
+    if (const auto way = wayOf(event.position - event.mouseDownPosition, AfterTap::staysBehind))
         MixerSlider::mouseDrag(event.withNewPosition(event.mouseDownPosition + *way));
 }
 
 EffectMixBox::EffectMixBox()
 {
     setWantsKeyboardFocus(true);
-    setMouseCursor(juce::MouseCursor::UpDownResizeCursor);
+    setMouseCursor(juce::MouseCursor::UpDownLeftRightResizeCursor);
     setTitle("Mix: 100%");
 
     slider.rightClick.action = number.rightClick.action = rightClick.action = [this] { return onRightClick(); };
@@ -79,7 +79,7 @@ EffectMixBox::EffectMixBox()
     look::setColour(number, juce::Label::backgroundWhenEditingColourId, &look::Skin::page);
     look::setColour(number, juce::Label::outlineWhenEditingColourId, &look::Skin::outline);
     look::setColour(number, juce::Label::textWhenEditingColourId, &look::Skin::text);
-    number.setMouseCursor(juce::MouseCursor::UpDownResizeCursor);
+    number.setMouseCursor(juce::MouseCursor::UpDownLeftRightResizeCursor);
     number.addMouseListener(&numberDrag, false);
     number.onEditorShow = [this] { editNumber(); };
     number.onEditorHide = [this] {
@@ -117,7 +117,7 @@ void EffectMixBox::show(const Song& song, int place)
         slider.setDoubleClickReturnValue(true, rowMixOf(kind->usual).value_or(EffectMix::highest));
     const juce::String detail = kind != nullptr && kind->mix ? kind->mix->explanation : "Dry/wet blend";
     tooltipText = tooltipAt(place, kind,
-                            detail + ". Drag up or down to change, or click to type a number from 0 to 100.");
+                            detail + ". Drag left or right, up or down, or click to type a number from 0 to 100.");
     describe();
     repaint();
 }
