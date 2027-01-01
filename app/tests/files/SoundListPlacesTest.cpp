@@ -101,14 +101,14 @@ TEST_CASE("Tab goes through the folders, then the sounds, then the buttons besid
         ListPage rig{size};
         rig.inList("This song").grabKeyboardFocus();
         juce::StringArray way;
-        for (int times = 0; times < 20 && way[way.size() - 1] != "Delete"; ++times) {
+        for (int times = 0; times < 22 && way[way.size() - 1] != "Delete"; ++times) {
             // Each list takes the keyboard before its first button does.
             if (const auto* button = dynamic_cast<juce::Button*>(juce::Component::getCurrentlyFocusedComponent()))
                 way.add(button->getButtonText());
             rig.type(juce::KeyPress{juce::KeyPress::tabKey});
         }
-        CHECK(way.joinIntoString(", ") == "This song, Defaults, Kick, Snare, Hat, Bass, Lead, Pad, Custom 1, Low, "
-                                          "My Bass, Edit, New folder, Rename, Delete");
+        CHECK(way.joinIntoString(", ") == "This song, Defaults, Kick, Snare, Hat, Crash, Bass, Lead, Pad, Custom 1, "
+                                          "Low, My Bass, Edit, New folder, Rename, Delete");
     }
 }
 
@@ -145,7 +145,7 @@ TEST_CASE("Tab and Shift+Tab bring sound folders into view without opening them 
         CHECK(rig.inList("Delete folder").isShowing());
 
         auto& first = rig.inList("This song");
-        for (int i = 0; i < 10 && !first.hasKeyboardFocus(false); ++i)
+        for (int i = 0; i < 12 && !first.hasKeyboardFocus(false); ++i)
             rig.type(back);
         REQUIRE(first.hasKeyboardFocus(false));
         CHECK(folders->getViewArea().contains(first.getBounds()));
