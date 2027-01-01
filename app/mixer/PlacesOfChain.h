@@ -1,5 +1,6 @@
 #pragma once
 
+#include "../controls/MousePress.h"
 #include "EffectDrag.h"
 #include "EffectSettings.h"
 #include "GlassSign.h"
@@ -29,6 +30,7 @@ public:
     static inline double (*millisecondsNow)() = juce::Time::getMillisecondCounterHiRes;
 
     std::function<void(int place)> onShowEffect = [](int) {};
+    std::function<void(int place)> onTogglePower = [](int) {};
     std::function<void(int place, const Effect&)> onPutIn;
     std::function<void()> beforePutIn; // For a last call of show().
 
@@ -44,10 +46,13 @@ private:
         bool isLit() const { return isSign() && lit; }
         void paintButton(juce::Graphics&, bool isHovered, bool isPressed) override;
         std::function<void()> lightChanged = [] {};
+        std::function<void()> togglePower;
 
         const int place;
 
     private:
+        void mouseUp(const juce::MouseEvent&) override;
+        std::optional<PressTime> firstClick;
         void describe(const Effect&);
         void timerCallback() override;
         // Not while it says what a drag would put here.
