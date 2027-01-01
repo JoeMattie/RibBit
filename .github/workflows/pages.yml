@@ -92,7 +92,7 @@ jobs:
             check=desktop-site
             cmp LICENSE "$site/LICENSE.txt"
             cmp NOTICE "$site/NOTICE.txt"
-            node "$GITHUB_WORKSPACE/.github/scripts/pages_desktop.mjs" "$site/grid.wasm"
+            node --experimental-wasm-exnref "$GITHUB_WORKSPACE/.github/scripts/pages_desktop.mjs" "$site/grid.wasm"
             node web/tests/engine.mjs "$site/classic/engine.wasm"
           else
             node web/tests/engine.mjs "$site/engine.wasm"
