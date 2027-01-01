@@ -13,6 +13,8 @@ class MixerButton final : public ViewButton, private juce::ComponentListener {
 public:
     explicit MixerButton(AppContext&);
     ~MixerButton() override;
+    ViewButton rack{"", "RACK", "RACK", "Show channel sends or return to the previous view"};
+    void refreshRack();
 
 private:
     void openOrClose();

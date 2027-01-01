@@ -9,12 +9,22 @@ MixerButton::MixerButton(AppContext& contextToUse)
 {
     setOn(false);
     onClick = [this] { openOrClose(); };
+    rack.onClick = [this] {
+        if (!mixer)
+            openOrClose();
+        mixer->toggleRack();
+    };
 }
 
 MixerButton::~MixerButton()
 {
     if (mixer != nullptr)
         mixer->removeComponentListener(this);
+}
+
+void MixerButton::refreshRack()
+{
+    rack.setOn(mixer && mixer->rackActive());
 }
 
 void MixerButton::openOrClose()
@@ -29,6 +39,7 @@ void MixerButton::openOrClose()
     auto panel = std::make_unique<MixerPanel>(context, shelfPositions);
     panel->addComponentListener(this);
     mixer = panel.get();
+    mixer->onRackChanged = [this] { refreshRack(); };
     setOn(true);
     context.panels.openPanel("Mixer", std::move(panel));
 }
@@ -36,6 +47,7 @@ void MixerButton::openOrClose()
 void MixerButton::componentBeingDeleted(juce::Component&)
 {
     mixer = nullptr;
+    refreshRack();
     setOn(false);
 }
 

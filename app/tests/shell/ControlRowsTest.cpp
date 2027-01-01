@@ -97,7 +97,10 @@ TEST_CASE("the persistent footer keeps edits, selection, playback and adjacent v
                          button("Wrap"), button("Select all"),
                          button("Select between two slots"), button("Rotate"), button("Dragging moves notes and patterns"),
                          button("Glide"), number("Velocity"), number("Tempo"), number("Shuffle %"), button("Metronome"),
-                         button("Half speed"), button("Reverse"), button("Options"), button("Automation")}));
+                         button("Half speed"), button("Reverse"), button("Options"), button("Automation"),
+                         button("RACK"), button("Mixer")}));
+        CHECK(isSameColumn(button("RACK"), button("Instrument Edit")));
+        CHECK(isSameColumn(button("Mixer"), button("FX Shelf")));
         CHECK(number("Shuffle %").getBottom() <= button("Stop note").getY());
         CHECK(number("Tempo").getRight() <= static_cast<float>(size.x) * 0.9f);
         for (const auto* name : {"Previous instrument", "Write notes", "Computer keys", "Octave down", "Octave up"}) {
@@ -110,6 +113,23 @@ TEST_CASE("the persistent footer keeps edits, selection, playback and adjacent v
         for (const auto* name : {"Velocity", "Tempo", "Shuffle %"})
             CHECK(std::abs(number(name).getWidth() - row.getWidth()) <= 1);
     }
+}
+
+TEST_CASE("the three view buttons work from the keyboard and show the selected grid even under RACK")
+{
+    RowsPage rig;
+    const auto lit = [&](const char* name) { return find(rig.page, name).getToggleState(); };
+    REQUIRE_FALSE(lit("RACK"));
+    rig.pressWithReturn("Automation");
+    rig.pressWithReturn("Mixer");
+    rig.pressWithReturn("RACK");
+    CHECK(lit("Automation"));
+    CHECK(lit("RACK"));
+    CHECK(lit("Mixer"));
+    rig.pressWithReturn("RACK");
+    CHECK_FALSE(lit("RACK"));
+    CHECK(lit("Automation"));
+    CHECK(lit("Mixer"));
 }
 
 TEST_CASE("no two controls overlap, and all of them stay in their places when the mixer opens and closes")

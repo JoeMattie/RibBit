@@ -223,6 +223,11 @@ void ViewButton::paintButton(juce::Graphics& g, bool isHovered, bool isPressed)
         g.setColour(viewGreen);
         g.fillEllipse(10, -15, 10, 10);
         break;
+    case Picture::rack:
+        g.setColour(juce::Colour{0xffeef5ff});
+        g.setFont(look::font::readout().withHeight(15));
+        g.drawText(getButtonText(), -23, -20, 46, 40, juce::Justification::centred, false);
+        break;
     case Picture::faders:
         for (float x : {-12.0f, 0.0f, 12.0f}) {
             g.setColour(juce::Colour{0xffb0bed0});

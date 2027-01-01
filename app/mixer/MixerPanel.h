@@ -62,6 +62,9 @@ public:
     ~MixerPanel() override;
 
     void setLayout(MixerLayout) override;
+    void toggleRack();
+    bool rackActive() const { return board.isVisible() && !board.isCompact() && !board.displayOnly() && !open; }
+    std::function<void()> onRackChanged = [] {};
     bool showsDisplay() const { return board.isVisible() && !board.isCompact() && open.has_value(); }
     juce::Component& partOverGrid() override { return board; }
     juce::Component& rowOverControls() override { return effectBar; }

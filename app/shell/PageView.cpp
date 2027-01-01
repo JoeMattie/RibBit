@@ -179,9 +179,10 @@ public:
             addAndMakeVisible(button);
         };
         place(automation, Picture::curve, 5, 4);
-        place(mixer, Picture::faders, 58, 4);
-        place(edit, Picture::guitar, 5, 59);
-        place(fx, Picture::frog, 58, 59);
+        place(controls.mixerButton().rack, Picture::rack, 58, 4);
+        place(mixer, Picture::faders, 111, 4);
+        place(edit, Picture::guitar, 58, 59);
+        place(fx, Picture::frog, 111, 59);
     }
 
     void showFooter(bool editing, bool shelf)
@@ -193,14 +194,11 @@ public:
 
     void paint(juce::Graphics& g) override
     {
-        const auto pair = [&g](float y, bool active) {
-            g.setColour(juce::Colour{0xff101822});
-            g.fillRoundedRectangle(1, y, 110, 51, 8);
-            g.setColour(juce::Colour{active ? 0xff42eb96 : 0xff627081});
-            g.drawRoundedRectangle(1, y, 110, 51, 8, active ? 2.0f : 1.0f);
-        };
-        pair(1, false);
-        pair(56, edit.getToggleState() || fx.getToggleState());
+        const bool active = edit.getToggleState() || fx.getToggleState();
+        g.setColour(juce::Colour{0xff101822});
+        g.fillRoundedRectangle(54, 56, 110, 51, 8);
+        g.setColour(juce::Colour{active ? 0xff42eb96 : 0xff627081});
+        g.drawRoundedRectangle(54, 56, 110, 51, 8, active ? 2.0f : 1.0f);
     }
 
     ViewButton &automation, &mixer, &edit;
@@ -498,6 +496,7 @@ private:
         const auto boardArea = layoutGrid(board);
         if (mixer)
             mixer->showMixerParts(board, effects, boardArea);
+        controls.mixerButton().refreshRack();
         views.mixer.setOn(board == MixerLayout::faders || board == MixerLayout::full);
         present();
     }

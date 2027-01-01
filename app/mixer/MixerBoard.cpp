@@ -116,13 +116,6 @@ MixerBoard::MixerBoard()
     look::setSmallWords(wayBack);
     wayBack.onClick = [this] { onWayBack(); };
     addChildComponent(wayBack);
-    sends.setTitle(sends.getButtonText());
-    sends.setTooltip("Show channel sends or return to the previous view.");
-    sends.setMouseClickGrabsKeyboardFocus(false);
-    sends.setToggleState(true, juce::dontSendNotification);
-    look::setSmallWords(sends);
-    sends.onClick = [this] { onToggleSends(); };
-    addAndMakeVisible(sends);
 }
 
 void MixerBoard::addColumn(Rack rack)
@@ -213,9 +206,7 @@ void MixerBoard::showParts()
     const bool faders = !displayOnly();
     for (auto& [rack, heading] : headings)
         heading.setVisible(faders);
-    sends.setVisible(faders);
     wayBack.setVisible(shown == MixerLayout::full && picture != nullptr);
-    sends.setToggleState(!isCompact() && picture == nullptr, juce::dontSendNotification);
     besideSends.setVisible(shown == MixerLayout::full);
     for (auto* track : tracks) {
         track->setVisible(faders);
@@ -480,8 +471,6 @@ void MixerBoard::resized()
         picture->setBounds(displayOnly() ? getLocalBounds()
                                          : getLocalBounds().withHeight(TrackStrip::aboveOnlySend - spaceUnderPicture));
     besideSends.setBounds(TrackStrip::areaOfSends(columnBesideSends).translated(0, lineOfOutline));
-    sends.setBounds(VolumeControl::besideStrip, isCompact() ? TrackStrip::aboveSends + 8 : besideSends.getBottom() + 8,
-                    columnBesideSends - 2 * VolumeControl::besideStrip, look::size::touchTarget);
     auto area = getLocalBounds().withTrimmedLeft(columnBesideSends + betweenOutlines).withTrimmedTop(lineOfOutline);
     area.removeFromBottom(lineOfOutline);
     for (int track = 0; track < tracks.size(); ++track) {
