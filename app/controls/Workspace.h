@@ -591,7 +591,7 @@ public:
     bool isPlayheadShown() const;
     /// Whether the cursor goes along its row with the playhead, as it does while recording. It only passes the notes
     /// there, and nobody has chosen them. So the tools for selected slots have to wait.
-    bool cursorFollows() const { return isRecording() && isPlayheadShown(); }
+    bool cursorFollows() const { return playing && recordOn && isPlayheadShown(); }
 
     /// Shows the person a short message, such as why something did not happen.
     void say(const juce::String&);
@@ -658,7 +658,8 @@ private:
     void forgetTriedChange();
     void followSong() { followSong(group()); }
     void followSong(std::optional<PlaceRange> groupNow);
-    void showPlace(int place, std::optional<Identity> heldLoop);
+    enum class MoveBy { hand, playback };
+    void showPlace(int place, std::optional<Identity> heldLoop, MoveBy = MoveBy::hand);
     void showPlaceKeepingFollow(int place);
     void rememberGroup();
     std::optional<PlaceRange> groupInHistory() const;
@@ -750,7 +751,7 @@ private:
     void placeCursor(SlotPosition, const SlotRect& newSelection);
     void forgetPlaceOfCopy();
     /// The same when it was not the person who moved it. See paste().
-    void carryCursorTo(SlotPosition, const SlotRect& newSelection);
+    void carryCursorTo(SlotPosition, const SlotRect& newSelection, MoveBy = MoveBy::hand);
     void selectWritten(const SlotRect&);
     void moveCursorOn(const SlotRect& written);
     void moveCursorBy(int steps);

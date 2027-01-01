@@ -237,7 +237,7 @@ void Workspace::showPlace(int place)
     showPlace(place, std::nullopt);
 }
 
-void Workspace::showPlace(int place, std::optional<Identity> heldLoop)
+void Workspace::showPlace(int place, std::optional<Identity> heldLoop, MoveBy by)
 {
     followedInHistory.reset(); // The person looked at a column or slot.
     const auto column = identityAt(editor.song().order, place);
@@ -249,7 +249,7 @@ void Workspace::showPlace(int place, std::optional<Identity> heldLoop)
     if (shownPlace() != place) {
         const bool endsHalfDone = forgetHalfDone();
         shown = place;
-        if (isArmed())
+        if (isArmed() && by == MoveBy::hand)
             armingChanged();
         heldColumn.reset();
         followSongInBackground();
@@ -661,7 +661,6 @@ void Workspace::turnOver(PatternSide side)
     sideInView = side;
     if (writing)
         armingChanged();
-    recordOn = false; // Follow on one side must not start recording on the other.
     beginOrEndTake();
     lastErasure.reset();
     takeInstrumentOfFront();
@@ -1931,6 +1930,8 @@ void Workspace::setRecordOn(bool shouldRecord)
         controlsChanged();
     }
     beginOrEndTake();
+    if (playing && recordOn)
+        followPlayback();
     tellModeChanged();
 }
 
@@ -3181,16 +3182,16 @@ void Workspace::followTo(const Playhead& now)
     if (!place)
         return;
     const bool jumpsFirst = now.command < jumpCommand || now.isJumpWaiting;
-    if (jumpsFirst || isDragging() || isCarrying() || turnedTo || isArmed())
+    if (jumpsFirst || isDragging() || isCarrying() || turnedTo || (isArmed() && !recordOn))
         return;
     // When the place on screen loops, playback follows the screen. If the screen also followed playback, which is
     // heard a moment late, the two could chase each other round.
     const bool screenLeads = looping && !group();
     if (std::exchange(hasEnteredColumn, false) && !screenLeads && !staysAtSlot() && !loopBeforeCopy)
-        showPlace(*place);
+        showPlace(*place, std::nullopt, MoveBy::playback);
     if (cursorFollows()) {
         const SlotPosition there{cursorPosition.track, now.position.step};
-        carryCursorTo(there, SlotRect::single(there));
+        carryCursorTo(there, SlotRect::single(there), MoveBy::playback);
     }
 }
 
@@ -3208,7 +3209,7 @@ void Workspace::forgetPlaceOfCopy()
             clip->from.reset();
 }
 
-void Workspace::carryCursorTo(SlotPosition position, const SlotRect& newSelection)
+void Workspace::carryCursorTo(SlotPosition position, const SlotRect& newSelection, MoveBy by)
 {
     if (cursorPosition == position && selectedSlots == newSelection)
         return;
@@ -3216,7 +3217,7 @@ void Workspace::carryCursorTo(SlotPosition position, const SlotRect& newSelectio
     const bool endsHalfDone = forgetHalfDone();
     cursorPosition = position;
     selectedSlots = newSelection;
-    if (isArmed())
+    if (isArmed() && by == MoveBy::hand)
         armingChanged();
     const bool isOtherNote = followNote();
     listeners.call([](Listener& listener) { listener.selectionChanged(); });
