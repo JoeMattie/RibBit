@@ -689,6 +689,8 @@ private:
     {
         lastSide = context.workspace.side();
         editingPatterns = patterns;
+        songs.setSelectorColour(patterns ? &look::Skin::active : &look::Skin::outline);
+        grid.setSelectorColour(patterns ? &look::Skin::outline : &look::Skin::active);
         edits.showTarget(patterns, lastSide);
         controls.setPatternTarget(patterns);
         shelf.setPatternTarget(patterns);

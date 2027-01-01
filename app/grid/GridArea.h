@@ -49,6 +49,12 @@ public:
     void globalFocusChanged(juce::Component* focused) override;
 
     const grid::GridLayout& slotPlaces() const { return places; }
+    void setSelectorColour(look::ColourName colour)
+    {
+        if (std::exchange(selectorColour, colour) != colour)
+            refresh();
+    }
+
     const grid::GridPicture& shownPicture() const { return shown; }
     const grid::TailsOnScreen& tailsOnScreen() const { return tails; }
     PlayheadLine& playheadLine() { return line; }
@@ -223,6 +229,7 @@ private:
         if (workspace.redness() == 0)
             fading.stopTimer();
     }};
+    look::ColourName selectorColour = &look::Skin::active;
     grid::GridPicture shown; // After everything that it is made from.
     PlayheadLine line;
 

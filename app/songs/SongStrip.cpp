@@ -1117,7 +1117,7 @@ void SongStrip::showBox()
 {
     const auto show = [&](const std::optional<PatternBlock>& block, BlockFrame::Look look) {
         if (block)
-            columns->blockFrame.show(*block, look);
+            columns->blockFrame.show(*block, look, selectorColour);
         columns->blockFrame.setVisible(block.has_value());
     };
     if (held && held->drawsBlock)
@@ -1196,6 +1196,8 @@ ColumnFace SongStrip::columnFace(int place) const
             slot.isGap = here == slotOf(held->to) && landsInSlot;
             slot.copies = slot.isGap ? held->copies : std::nullopt;
         }
+        if (slot.isSelected)
+            slot.selectorColour = selectorColour;
     }
     return face;
 }

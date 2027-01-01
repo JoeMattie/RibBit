@@ -753,6 +753,7 @@ grid::GridPicture GridArea::pictureNow()
     grid::GridPicture picture{.slots = workspace.shownSlots(),
                               .cursor = workspace.cursor(),
                               .selection = workspace.selection(),
+                              .selectorColour = selectorColour,
                               .playheadStep = std::nullopt,
                               .playheadStyle = toggles.playheadStyle(),
                               .liftedFrom = std::nullopt,
