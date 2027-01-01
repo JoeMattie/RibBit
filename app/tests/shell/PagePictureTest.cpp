@@ -682,9 +682,10 @@ TEST_CASE("Computer keys leaves room for a long instrument name at both window s
 {
     PageWithNotes rig;
     auto& page = *rig.page;
-    REQUIRE(rig.app.workspace.change(renameInstrument(InstrumentNumber{1}, "Midnight Strings and Warm Brass")));
+    const std::string name = "WARM WOODWINDS AND WIDE MIDNIGHT STRINGS";
+    REQUIRE(rig.app.workspace.change(renameInstrument(InstrumentNumber{1}, name)));
     deliverMessages();
-    auto& sound = find<juce::TextButton>(page, "Sound: Midnight Strings and Warm Brass");
+    auto& sound = find<juce::TextButton>(page, "Sound: " + name);
     auto& computer = find(page, "Computer keys");
     for (const int width : {960, 1280}) {
         page.setSize(width, width * 5 / 8);
@@ -693,7 +694,8 @@ TEST_CASE("Computer keys leaves room for a long instrument name at both window s
         CHECK(computer.getButtonText().isEmpty());
         const auto font = sound.getLookAndFeel().getTextButtonFont(sound, sound.getHeight());
         const int arrow = sound.getProperties()["freeAtRight"];
-        CHECK(juce::GlyphArrangement::getStringWidthInt(font, "Midnight Strings and Warm Brass") <= sound.getWidth() - arrow - 2);
+        CHECK(sound.getButtonText() == juce::String{name});
+        CHECK(juce::GlyphArrangement::getStringWidthInt(font, name) <= sound.getWidth() - arrow - 2);
         keepToLookAt(page, "computer-keys-" + juce::String(width) + "x" + juce::String(page.getHeight()));
         const bool wasOn = computer.getToggleState();
         click(page, "Computer keys");
@@ -892,7 +894,7 @@ TEST_CASE("Pads direct the preset list to the last hit and preserve the grid tar
     }
 }
 
-TEST_CASE("Computer Keys stays above Keytar and left of the preset")
+TEST_CASE("Computer Keys stays to the left of the preset and one row above Write")
 {
     PageWithNotes rig;
     auto& page = *rig.page;
