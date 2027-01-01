@@ -2,6 +2,8 @@
 
 namespace iconsequence {
 
+enum class MixerLayout { hidden, faders, display, full };
+
 // Shows things over the page: a large panel, a window, or a question.
 //
 // Only a host with a real page needs all of it. Stand-ins in tests can leave out windows and questions.
@@ -26,8 +28,7 @@ public:
     virtual void openPanel(const juce::String& title, std::unique_ptr<juce::Component> content) = 0;
 
     // The board and the shelf can be shown independently on the main page.
-    virtual void showMixerBoard(bool show) { if (!show) closePanel(); }
-    virtual void showMixerDisplay() { showMixerBoard(true); }
+    virtual void showMixerLayout(MixerLayout layout) { if (layout == MixerLayout::hidden) closePanel(); }
     virtual void showEffectShelf() {}
 
     // The Close button and the Escape key do the same.
@@ -87,7 +88,7 @@ public:
 
     // Belongs to the content. At full height it is given 1248 x 381 units.
     virtual juce::Component& partOverGrid() = 0;
-    virtual void setCompact(bool) = 0;
+    virtual void setLayout(MixerLayout) = 0;
 };
 
 // For panel content without a title that has a row of buttons of its own. They take the place of those that have no use

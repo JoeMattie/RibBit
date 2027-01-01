@@ -657,6 +657,7 @@ TEST_CASE("Escape closes Mixer without popping the delay behind Automation")
 {
     RowsPage rig;
     rig.clickButton("Automation");
+    rig.clickButton("Mixer");
     rig.clickButton("FX Shelf");
     rig.clickButton("Edit FX 1");
     rig.clickButton("Automation");
@@ -759,22 +760,94 @@ TEST_CASE("Mixer keeps the instrument editor until a rack opens its shelf")
     CHECK(rig.all<mixer::EffectShelf>().front()->rack() == Rack::master);
 }
 
-TEST_CASE("requesting a large display opens Mixer and the pedal can reopen it above the faders")
+TEST_CASE("closing the last display without Mixer gives the grid its full height")
 {
     RowsPage rig;
+    const auto full = rig.placeOf(rig.grid);
     rig.clickButton("FX Shelf");
     rig.clickButton("Edit FX 1");
-    REQUIRE(rig.workspace.isGridCovered());
-    rig.clickButton("FX Shelf");
-    rig.clickButton("Mixer");
-    REQUIRE_FALSE(rig.isPanelOpen());
-    rig.clickButton("Mixer");
-    CHECK_FALSE(rig.workspace.isGridCovered());
-    rig.clickButton("FX Shelf");
-    rig.clickButton("Edit FX 1");
-    CHECK(find(rig.page, "Back to all effects").isShowing());
-    rig.clickButton("FX Shelf");
-    CHECK_FALSE(find(rig.page, "FX Shelf").getToggleState());
+    REQUIRE_FALSE(rig.workspace.isGridCovered());
+    SUBCASE("Edit") { rig.clickButton("Edit FX 1"); }
+    SUBCASE("removing the pedal") { rig.clickButton("Remove FX 1"); }
+    SUBCASE("Escape with the playing footer") {
+        rig.clickButton("FX Shelf");
+        rig.type(juce::KeyPress::escapeKey);
+        CHECK_FALSE(rig.isPanelOpen());
+    }
+    CHECK_FALSE(find(rig.page, "Mixer").getToggleState());
+    CHECK(rig.placeOf(rig.grid) == full);
+}
+
+TEST_CASE("the radar and Mixer leave either grid editable in the free half")
+{
+    for (const auto size : sizes) {
+        for (const auto side : {PatternSide::notes, PatternSide::automation}) {
+            CAPTURE(size.x);
+            CAPTURE(side);
+            RowsPage rig;
+            rig.setPageSize(size);
+            REQUIRE(rig.workspace.change(setEffect(0, Compressor{})));
+            rig.workspace.showSide(side);
+            const SlotPosition last{15, 7};
+            if (side == PatternSide::notes)
+                rig.put(last.track, last.step, noteWith(64));
+            else
+                rig.workspace.putAutomationNote(last);
+            rig.workspace.tapSlot(rig.start);
+            const auto full = rig.placeOf(rig.grid);
+            rig.clickButton("FX Shelf");
+            rig.clickButton("Glass of FX 1");
+            REQUIRE_FALSE(rig.workspace.isGridCovered());
+            REQUIRE_FALSE(find(rig.page, "Mixer").getToggleState());
+            const auto half = rig.placeOf(rig.grid);
+            CHECK(half.getHeight() == full.getHeight());
+            const auto eighth = rig.page.getLocalArea(&rig.grid, rig.grid.slotPlaces().slot({7, 0}));
+            CHECK(eighth.getBottom() == doctest::Approx(full.getBottom()));
+            rig.clickButton("Automation");
+            CHECK(rig.workspace.side() != side);
+            rig.clickButton("Automation");
+            CHECK(rig.workspace.side() == side);
+            const auto selection = rig.workspace.selection();
+            rig.window.turnWheelAt(rig.grid, rig.centreOf({2, 2}), {.deltaY = -10.0f}, rig.time += 1000);
+            deliverMessages();
+            const auto scrolled = rig.placeOf(rig.grid);
+            REQUIRE(scrolled.getY() < half.getY());
+            rig.clickButton("Mixer");
+            REQUIRE(rig.workspace.isGridCovered());
+            rig.clickButton("FX Shelf");
+            rig.clickButton("Mixer");
+            REQUIRE_FALSE(rig.workspace.isGridCovered());
+            CHECK(rig.placeOf(rig.grid) == scrolled);
+            CHECK(rig.workspace.selection() == selection);
+            CHECK(rig.workspace.cursor() == rig.start);
+            rig.clickSlot(last);
+            REQUIRE(rig.workspace.cursor() == last);
+            rig.clickButton("Clear");
+            CHECK(std::holds_alternative<Empty>(rig.workspace.shownSlot(last)));
+            CHECK_FALSE(rig.workspace.shownAutomation().contains(last));
+            rig.clickButton("FX Shelf");
+            rig.clickButton("Mixer");
+            REQUIRE(rig.workspace.isGridCovered());
+            rig.clickButton("Glass of FX 1");
+            REQUIRE_FALSE(rig.workspace.isGridCovered());
+            CHECK(rig.workspace.side() == side);
+            CHECK(rig.workspace.cursor() == last);
+            CHECK(rig.placeOf(rig.grid).getY() - full.getY() == doctest::Approx(scrolled.getY() - half.getY()));
+            rig.clickSlot({14, 5});
+            CHECK(rig.workspace.cursor() == SlotPosition{14, 5});
+            const auto above = rig.placeOf(rig.grid);
+            rig.clickButton("Glass of FX 1");
+            REQUIRE(rig.workspace.isGridCovered());
+            rig.clickButton("Automation");
+            CHECK_FALSE(rig.workspace.isGridCovered());
+            CHECK(rig.workspace.side() == side);
+            CHECK(rig.placeOf(rig.grid) == above);
+            rig.clickButton("Automation");
+            CHECK(rig.workspace.side() != side);
+            rig.clickButton("Mixer");
+            CHECK(rig.placeOf(rig.grid) == full);
+        }
+    }
 }
 
 TEST_CASE("a row label takes the target from Patterns and selects the track without a Track button")

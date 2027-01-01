@@ -27,8 +27,9 @@ public:
     void findUsedPlaces(const Song&);
     void showMeters(const MeterPlaces&);
     void showPicture(juce::Component&, int place); // Of the effect in this place, which counts as in PlaceOfEffect.h.
-    void setCompact(bool);
-    bool isCompact() const { return compact; }
+    void setLayout(MixerLayout);
+    bool isCompact() const { return shown == MixerLayout::faders; }
+    bool displayOnly() const { return shown == MixerLayout::display; }
     void showAllSends(); // Takes the picture away.
     bool hasFocusAtPicture() const;
     std::function<void()> onWayBack = [] {}; // All FX was pressed.
@@ -91,7 +92,7 @@ private:
     EffectPlaces shownEffects;
     std::array<bool, effectPlaceCount> isPlaceUsed{};
     juce::Component* picture = nullptr;
-    bool compact = false;
+    MixerLayout shown = MixerLayout::full;
     int placeOfPicture = 0;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(MixerBoard)

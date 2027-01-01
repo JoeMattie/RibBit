@@ -198,9 +198,9 @@ void MixerBoard::showMeters(const MeterPlaces& places)
     master.showLevel(places.master);
 }
 
-void MixerBoard::setCompact(bool fadersOnly)
+void MixerBoard::setLayout(MixerLayout next)
 {
-    if (std::exchange(compact, fadersOnly) != fadersOnly)
+    if (std::exchange(shown, next) != next)
         showParts();
 }
 
@@ -209,20 +209,27 @@ void MixerBoard::showParts()
     const auto place = picture != nullptr ? std::optional{placeOfPicture} : std::nullopt;
     besideSends.showOnly(place);
     if (picture != nullptr)
-        picture->setVisible(!compact);
-    wayBack.setVisible(!compact && picture != nullptr);
-    sends.setToggleState(!compact && picture == nullptr, juce::dontSendNotification);
-    besideSends.setVisible(!compact);
+        picture->setVisible(!isCompact());
+    const bool faders = !displayOnly();
+    for (auto& [rack, heading] : headings)
+        heading.setVisible(faders);
+    sends.setVisible(faders);
+    wayBack.setVisible(shown == MixerLayout::full && picture != nullptr);
+    sends.setToggleState(!isCompact() && picture == nullptr, juce::dontSendNotification);
+    besideSends.setVisible(shown == MixerLayout::full);
     for (auto* track : tracks) {
-        track->setCompact(compact);
+        track->setVisible(faders);
+        track->setCompact(isCompact());
         track->showOnlySendTo(place);
     }
     for (auto* group : groups) {
-        group->setCompact(compact);
-        group->showPlaces(!compact && picture == nullptr);
+        group->setVisible(faders);
+        group->setCompact(isCompact());
+        group->showPlaces(!isCompact() && picture == nullptr);
     }
-    master.setCompact(compact);
-    master.showPlaces(!compact && picture == nullptr);
+    master.setVisible(faders);
+    master.setCompact(isCompact());
+    master.showPlaces(!isCompact() && picture == nullptr);
     resized();
     repaint();
 }
@@ -262,7 +269,7 @@ void MixerBoard::showRack(Rack rack)
 
 int MixerBoard::topOfOutlines() const
 {
-    return !compact && picture != nullptr ? TrackStrip::aboveOnlySend : 0;
+    return !isCompact() && picture != nullptr ? TrackStrip::aboveOnlySend : 0;
 }
 
 VolumeControl* MixerBoard::stripOf(Rack rack)
@@ -295,7 +302,7 @@ juce::Rectangle<int> MixerBoard::headingOf(Rack rack)
 
 juce::Rectangle<int> MixerBoard::nameBesidePicture() const
 {
-    if (compact || picture == nullptr || rackOf(placeOfPicture) == Rack::tracks)
+    if (isCompact() || picture == nullptr || rackOf(placeOfPicture) == Rack::tracks)
         return {};
     return besideSends.getBounds().removeFromBottom(TrackStrip::sendStep);
 }
@@ -309,6 +316,8 @@ std::optional<Rack> MixerBoard::rackAt(juce::Point<int> point)
 /// The places, the faders and the buttons keep their own presses, so this is only for what lies between them.
 void MixerBoard::mouseUp(const juce::MouseEvent& event)
 {
+    if (displayOnly())
+        return;
     const auto here = event.getEventRelativeTo(this);
     const auto pressed = here.getMouseDownPosition(), released = here.getPosition();
     if (const auto name = nameBesidePicture(); name.contains(pressed)) {
@@ -341,7 +350,7 @@ void MixerBoard::placeHeadings()
 {
     for (auto& [rack, heading] : headings) {
         auto area = headingOf(rack).withTrimmedTop(-lineOfOutline);
-        if (!compact && picture == nullptr) // Down to the places. Below a picture, the fader can begin right there.
+        if (!isCompact() && picture == nullptr) // Down to the places. Below a picture, the fader can begin right there.
             area.setBottom(besideSends.getY());
         heading.setBounds(area);
     }
@@ -359,6 +368,8 @@ void MixerBoard::forgetInput()
 
 void MixerBoard::paint(juce::Graphics& g)
 {
+    if (displayOnly())
+        return;
     if (const auto heading = headingOf(Rack::tracks); g.clipRegionIntersects(heading)) {
         g.setColour(look::colour::text);
         g.setFont(look::font::heading());
@@ -415,6 +426,8 @@ void MixerBoard::drawOutline(juce::Graphics& g, int row) const
 
 void MixerBoard::paintOverChildren(juce::Graphics& g)
 {
+    if (displayOnly())
+        return;
     for (const auto* track : tracks)
         RaisedDeck::paintRimGlow(g, track->faderFrameInParent(), track->meterLevel());
     for (const auto* group : groups)
@@ -464,9 +477,10 @@ void MixerBoard::paintLightOf(PlacesOfChain& places, juce::Graphics& g)
 void MixerBoard::resized()
 {
     if (picture != nullptr)
-        picture->setBounds(getLocalBounds().withHeight(TrackStrip::aboveOnlySend - spaceUnderPicture));
+        picture->setBounds(displayOnly() ? getLocalBounds()
+                                         : getLocalBounds().withHeight(TrackStrip::aboveOnlySend - spaceUnderPicture));
     besideSends.setBounds(TrackStrip::areaOfSends(columnBesideSends).translated(0, lineOfOutline));
-    sends.setBounds(VolumeControl::besideStrip, compact ? TrackStrip::aboveSends + 8 : besideSends.getBottom() + 8,
+    sends.setBounds(VolumeControl::besideStrip, isCompact() ? TrackStrip::aboveSends + 8 : besideSends.getBottom() + 8,
                     columnBesideSends - 2 * VolumeControl::besideStrip, look::size::touchTarget);
     auto area = getLocalBounds().withTrimmedLeft(columnBesideSends + betweenOutlines).withTrimmedTop(lineOfOutline);
     area.removeFromBottom(lineOfOutline);
