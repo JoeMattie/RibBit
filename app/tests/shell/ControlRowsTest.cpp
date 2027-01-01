@@ -99,6 +99,7 @@ TEST_CASE("the persistent footer keeps edits, selection, playback and adjacent v
                          button("Glide"), number("Velocity"), number("Tempo"), number("Shuffle %"), button("Metronome"),
                          button("Half speed"), button("Reverse"), button("Options"), button("Automation"),
                          button("RACK"), button("Mixer")}));
+        CHECK(isSameColumn(button("Automation"), button("Piano")));
         CHECK(isSameColumn(button("RACK"), button("Instrument Edit")));
         CHECK(isSameColumn(button("Mixer"), button("FX Shelf")));
         CHECK(number("Shuffle %").getBottom() <= button("Stop note").getY());
@@ -924,6 +925,48 @@ TEST_CASE("the open delay stays at the same shelf position through an automation
     CHECK(rig.workspace.side() == PatternSide::notes);
     CHECK(rig.workspace.cursor() == rig.start);
     checkPedal();
+}
+
+TEST_CASE("Piano returns directly from either panel and clears Keytar or Pads")
+{
+    for (const auto size : sizes) {
+        RowsPage rig;
+        rig.setPageSize(size);
+        const auto lit = [&](const char* name) { return find(rig.page, name).getToggleState(); };
+        const auto writing = rig.workspace.isWriting();
+        for (const bool mixerOpen : {false, true}) {
+            if (mixerOpen)
+                rig.clickButton("Mixer");
+            for (const auto* surface : {"Keytar", "Pads"}) {
+                CAPTURE(size.x);
+                CAPTURE(mixerOpen);
+                CAPTURE(surface);
+                REQUIRE(lit("Piano"));
+                rig.clickButton(surface);
+                CHECK_FALSE(lit("Piano"));
+                rig.clickButton("Instrument Edit");
+                REQUIRE(lit("Instrument Edit"));
+                CHECK(std::ranges::none_of(rig.all<juce::Button>(), [](const auto* button) {
+                    return button->getButtonText() == "Close";
+                }));
+                rig.pressWithReturn("Piano");
+                CHECK_FALSE(lit(surface));
+                CHECK_FALSE(lit("Instrument Edit"));
+                REQUIRE(lit("Piano"));
+                rig.clickButton("FX Shelf");
+                REQUIRE(lit("FX Shelf"));
+                CHECK_FALSE(lit("Piano"));
+                rig.clickButton("Piano");
+                CHECK_FALSE(lit("FX Shelf"));
+                CHECK(lit("Piano"));
+                auto& keys = find<juce::Component>(rig.page, "Piano keys");
+                CHECK(rig.page.getComponentAt(rig.placeOf(keys).getCentre()) == &keys);
+                CHECK(lit("Mixer") == mixerOpen);
+                CHECK(rig.workspace.cursor() == rig.start);
+                CHECK(rig.workspace.isWriting() == writing);
+            }
+        }
+    }
 }
 
 TEST_CASE("Instrument Edit and FX Shelf light only for the visible panel with or without Mixer")
