@@ -527,6 +527,7 @@ TEST_CASE("a tap on another column or an empty slot holds the screen while Undo 
         CHECK(rig.shown() == 1);
         CHECK(rig.app.workspace.shownColumn().identity == second);
         CHECK(rig.app.workspace.selectedSlot() == OrderSlot{1, 1});
+        rig.app.workspace.tapSlot({tracksInPattern, 0});
         rig.app.workspace.enterNote(Pitch{100});
         rig.deliverChanges();
         CHECK(rig.app.workspace.shownColumn().identity == second);

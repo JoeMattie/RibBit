@@ -746,7 +746,7 @@ TEST_CASE("a move of the cursor, another selection and any other edit end a chor
                    w.setDragging(false);
                }),
                "2:5"},
-              {"the row of another pattern", on([](Workspace& w) { w.selectByTap(1, 2); }), "10:5"},
+              {"the row of another pattern", on([](Workspace& w) { w.selectByTap(1, 2); }), "2:5"},
               {"Glide", on([](Workspace& w) { w.setGlideAtCursor(true); }), "2:5", 2, "- C-1~ E-1 -"},
               {"Set notes, and they have this instrument", on([](Workspace& w) { w.setInstrumentOfNotes(); }), "2:5"},
               {"Set notes with another instrument",

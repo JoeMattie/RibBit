@@ -277,20 +277,20 @@ std::optional<OrderSlot> Workspace::selectedSlot() const
 
 void Workspace::selectInOrder(int place, std::optional<int> row)
 {
-    select(place, row, groupWasChosenLast, loopBeforeCopy);
+    select(place, row, OrderSelection::browse, groupWasChosenLast, loopBeforeCopy);
     holdsCopy = holdsCopy && row && shownColumn().at(*row); // Without the copy, it is an empty slot like any other.
 }
 
 void Workspace::selectDropped(OrderSlot slot)
 {
     holdsCopy = false;
-    selectInOrder(slot.place, slot.row);
+    select(slot.place, slot.row, OrderSelection::placement, groupWasChosenLast, loopBeforeCopy);
 }
 
 void Workspace::selectNew(int place, std::optional<int> row)
 {
     holdsCopy = false;
-    select(place, row, groupWasChosenLast && isInGroup(place));
+    select(place, row, OrderSelection::placement, groupWasChosenLast && isInGroup(place));
 }
 
 void Workspace::selectRightClickCopy(OrderSlot slot, OrderSlot source)
@@ -335,7 +335,7 @@ void Workspace::selectCopy(OrderSlot slot)
 {
     const auto loop = playing ? loopedPlaces() : std::nullopt;
     const auto heldLoop = loop ? identityAt(editor.song().order, loop->first) : std::nullopt;
-    select(slot.place, slot.row, groupWasChosenLast, heldLoop);
+    select(slot.place, slot.row, OrderSelection::placement, groupWasChosenLast, heldLoop);
     holdScreen(playing, true);
 }
 
@@ -348,7 +348,7 @@ void Workspace::selectByTap(int place, std::optional<int> row)
 
 void Workspace::selectAndHold(int place, std::optional<int> row)
 {
-    select(place, row, isInGroup(place));
+    select(place, row, OrderSelection::browse, isInGroup(place));
     const bool isEmptySlot = chosenRow && !shownColumn().at(*chosenRow);
     holdScreen(playing && isEmptySlot, false);
 }
@@ -367,7 +367,8 @@ bool Workspace::staysAtSlot() const
 }
 
 /// Everything is set before the first listener hears of it.
-void Workspace::select(int place, std::optional<int> row, bool isGroupChosen, std::optional<Identity> heldLoop)
+void Workspace::select(int place, std::optional<int> row, OrderSelection cause, bool isGroupChosen,
+                       std::optional<Identity> heldLoop)
 {
     if (!identityAt(editor.song().order, place))
         return;
@@ -381,8 +382,18 @@ void Workspace::select(int place, std::optional<int> row, bool isGroupChosen, st
     chosenRow = row;
     const bool isOtherChoice = std::exchange(groupWasChosenLast, isGroupChosen) != isGroupChosen;
     showPlace(place, heldLoop);
-    if (row)
-        moveCursorTo(*row);
+    if (row) {
+        const auto inThatRow = [row = *row](SlotPosition before) {
+            return SlotPosition{row * tracksInPattern + inPattern(before).track, before.step};
+        };
+        for (auto& clip : clipboards)
+            if (clip && clip->from && !coversRow(clip->block, *clip->from, *row))
+                clip->from = inThatRow(*clip->from);
+        if (cause == OrderSelection::placement && rowOf(cursorPosition.track) != *row) {
+            const auto there = inThatRow(cursorPosition);
+            carryCursorTo(there, SlotRect::single(there));
+        }
+    }
     if (isOtherRow || isOtherChoice || endsHalfDone)
         tellModeChanged();
 }
@@ -391,22 +402,6 @@ bool Workspace::isInGroup(int place) const
 {
     const auto selected = group();
     return selected && contains(*selected, place);
-}
-
-/// So that the keys write into the pattern that was just selected. A copy that has nothing in this row goes along, so
-/// that paste() writes there too.
-void Workspace::moveCursorTo(int row)
-{
-    if (rowOf(cursorPosition.track) == row)
-        return;
-    const auto inThatRow = [row](SlotPosition before) {
-        return SlotPosition{row * tracksInPattern + inPattern(before).track, before.step};
-    };
-    for (auto& clip : clipboards)
-        if (clip && clip->from && !coversRow(clip->block, *clip->from, row))
-            clip->from = inThatRow(*clip->from);
-    const SlotPosition there = inThatRow(cursorPosition);
-    carryCursorTo(there, SlotRect::single(there));
 }
 
 void Workspace::goTo(int place, std::optional<int> row)
@@ -2681,7 +2676,7 @@ void Workspace::selectSourceOrCopy(std::size_t step)
     if (copied == placedPatterns.end() || choice != (takesBack ? copied->choiceAfter : copied->choiceBefore))
         return;
     if (takesBack) {
-        select(copied->source.place, copied->source.row, groupWasChosenLast, loopBeforeCopy);
+        select(copied->source.place, copied->source.row, OrderSelection::placement, groupWasChosenLast, loopBeforeCopy);
         heldColumn.reset();
     } else {
         selectCopy(copied->copy);

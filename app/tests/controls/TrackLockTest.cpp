@@ -61,7 +61,7 @@ TEST_CASE("with Track Lock, the instrument is that of the track where the cursor
     SUBCASE("with a slot of the song")
     {
         rig.workspace.selectInOrder(0, 2);
-        expected = 2 * tracksInPattern + 1;
+        expected = 1;
     }
     CHECK(rig.instrument() == expected);
     CHECK(rig.workspace.cursor().track == expected - 1);
