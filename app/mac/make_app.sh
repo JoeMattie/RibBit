@@ -188,7 +188,9 @@ if [[ $# -eq 0 ]]; then
     make_app
 elif [[ $1 == --keep && $# -le 2 ]]; then
     keep_copy "${2:-HEAD}"
-elif [[ $1 == --release && ${2:-} == [0-9]* && ( $# -eq 2 || ( $# -eq 3 && $3 == --replace ) ) ]]; then
+elif [[ $1 == --release && ( $# -eq 2 || ( $# -eq 3 && $3 == --replace ) ) ]]; then
+    number='(0|[1-9][0-9]*)'
+    [[ $2 =~ ^$number\.$number\.$number(-test\.[1-9][0-9]*)?$ ]] || fail "invalid release version: $2"
     release_app "$2" "${3:-}"
 else
     fail "use it without options, with --keep [commit], or with --release <version> [--replace]"

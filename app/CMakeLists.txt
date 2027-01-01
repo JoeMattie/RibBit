@@ -35,7 +35,7 @@ file(GLOB pedal_files CONFIGURE_DEPENDS mixer/pedals/*.jpg mixer/pedals/*.png mi
 juce_add_binary_data(iconsequence_pedals NAMESPACE PedalData HEADER_NAME PedalData.h SOURCES ${pedal_files})
 
 # The version and commit that About shows, and that scripts read with --build-info.
-set(ICONSEQUENCE_BUILD_VERSION "" CACHE STRING "What a build for testers calls itself, such as 0.1.0-test.2")
+set(ICONSEQUENCE_BUILD_VERSION "" CACHE STRING "What a build for testers calls itself, such as 0.1.83")
 set(build_version "${PROJECT_VERSION}")
 if(ICONSEQUENCE_BUILD_VERSION)
     set(build_version "${ICONSEQUENCE_BUILD_VERSION}")

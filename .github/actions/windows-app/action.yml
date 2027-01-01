@@ -6,7 +6,7 @@ description: >
 
 inputs:
   version:
-    description: What the app calls itself, such as 0.1.0-test.2. Empty means the project's own version.
+    description: What the app calls itself, such as 0.1.83. Empty means the project's own version.
     default: ""
 
 runs:

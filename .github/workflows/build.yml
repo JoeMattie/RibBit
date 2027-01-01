@@ -13,7 +13,7 @@ on:
         description: The commit to build. Empty means the one that the run started with.
         type: string
       version:
-        description: What the app calls itself, such as 0.1.0-test.2. Empty means the project's own version.
+        description: What the app calls itself, such as 0.1.83. Empty means the project's own version.
         type: string
       zip:
         description: The name of the zip that people download
