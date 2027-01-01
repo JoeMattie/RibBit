@@ -1,0 +1,12 @@
+// Every .cpp in this folder is listed here and nowhere else.
+#include "McpDomains.cpp"
+#include "McpHttp.cpp"
+#include "McpJsonRpc.cpp"
+#include "McpRegistry.cpp"
+#include "McpServer.cpp"
+#include "McpSettings.cpp"
+#include "McpStdioBridge.cpp"
+#include "McpTypes.cpp"
+#include "domains/InspectionTools.cpp"
+#include "domains/SongTools.cpp"
+#include "domains/TransportTools.cpp"

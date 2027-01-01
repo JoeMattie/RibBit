@@ -3,6 +3,7 @@
 #include "../about/Build.h"
 #include "../files/EmptyDrives.h"
 #include "../files/SharedSettings.h"
+#include "../mcp/McpStdioBridge.h"
 #include "../synth/ToText.h"
 #include "songfile/format/FileKind.h"
 
@@ -33,6 +34,15 @@ public:
         if (options.buildInfoFile)
             return finish(save(thisBuild(), *options.buildInfoFile));
 
+        if (options.mcpStdio) {
+            const auto stored = userSettings();
+            const int storedPort = stored->getIntValue(McpServer::portSettingKey, mcp::defaultPort);
+            const int port = options.mcpPort.value_or(
+                (storedPort >= mcp::lowestUserPort && storedPort <= mcp::highestPort) ? storedPort : mcp::defaultPort);
+            setApplicationReturnValue(mcp::runStdioBridge(port, std::cin, std::cout));
+            return quit();
+        }
+
         keepEmptyDrivesQuiet();
         juce::LookAndFeel::setDefaultLookAndFeel(&lookAndFeel);
         // Checks never read or write anything that belongs to the person.
@@ -50,6 +60,8 @@ public:
         window = std::make_unique<MainWindow>(std::move(page));
         window->setVisible(true);
         model->songDesk().start();
+        if (!options.isCheck())
+            model->mcp().startIfEnabled();
         if (options.songFile)
             model->songDesk().open(*options.songFile);
 

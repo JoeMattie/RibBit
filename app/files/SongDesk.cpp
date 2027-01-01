@@ -2488,4 +2488,53 @@ void SongDesk::deleteCopy(const LeftCopy& copy)
     });
 }
 
+Status SongDesk::openSongDirect(Song song, const juce::File& file, std::optional<Checksum> content)
+{
+    if (!canChangeSongs())
+        return Error{ErrorKind::refused, "Another song operation or dialog is currently active."};
+
+    if (file != juce::File{} && song.name.empty())
+        song.name = titleIn(file).substring(0, longestSongName).toStdString();
+
+    isPuttingSong = true;
+    const Status opened = workspace.openSong(std::move(song), 0);
+    isPuttingSong = false;
+    modeChanged();
+    if (!opened)
+        return opened;
+
+    editor.markSaved();
+    SongOrigin origin{};
+    if (file != juce::File{}) {
+        origin.file = pathTo(file);
+        origin.content = content;
+    }
+    inView->keeper->songOpened(editor.snapshot(), origin);
+    inView->toldFile = inView->file();
+    inView->openSaveAs.reset();
+    inView->saveWaits = false;
+    inView->newFileWaits.reset();
+    inView->savingLosesParts = false;
+    ++openedSongs;
+    if (file != juce::File{})
+        ++openedFiles;
+    changed();
+    return Done{};
+}
+
+void SongDesk::markSavedTo(const juce::File& file, Checksum content)
+{
+    editor.markSaved();
+    SongOrigin origin{};
+    if (file != juce::File{}) {
+        origin.file = pathTo(file);
+        origin.content = content;
+    }
+    inView->keeper->songOpened(editor.snapshot(), origin);
+    inView->toldFile = inView->file();
+    inView->openSaveAs.reset();
+    inView->saveWaits = false;
+    changed();
+}
+
 } // namespace iconsequence

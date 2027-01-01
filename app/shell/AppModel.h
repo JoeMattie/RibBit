@@ -30,6 +30,9 @@ public:
 
     AppContext contextWith(PanelHost&);
     SongDesk& songDesk() { return desk; }
+#if !defined(__EMSCRIPTEN__)
+    McpServer& mcp() { return *mcpServer; }
+#endif
 
 private:
     void changeListenerCallback(juce::ChangeBroadcaster*) override;
@@ -56,6 +59,9 @@ private:
 #endif
     std::unique_ptr<SoundAheadThread> soundAhead;
     SoundOutput sound{engineSource}; // Goes first. The files above can take a while, and nothing must sound then.
+#if !defined(__EMSCRIPTEN__)
+    std::unique_ptr<McpServer> mcpServer; // Destroyed first so worker stops before any referenced model member goes.
+#endif
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(AppModel)
 };

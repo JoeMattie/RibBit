@@ -7,6 +7,7 @@ class OwnPresetsOf;
 using OwnPresets = OwnPresetsOf<Instrument>;
 class OwnEffects;
 class OwnSkins;
+class McpServer;
 class PanelHost;
 class SongDesk;
 
@@ -64,6 +65,9 @@ struct AppContext {
 #if !defined(__EMSCRIPTEN__)
     // The skins that the person has made.
     OwnSkins& ownSkins;
+
+    // Embedded local-only (127.0.0.1) MCP server.
+    McpServer& mcp;
 #endif
 };
 

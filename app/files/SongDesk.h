@@ -109,6 +109,10 @@ public:
     // The configured default template file for new songs and startup. Empty without a songs folder or setting.
     juce::File defaultTemplate() const;
     void setDefaultTemplate(const juce::File& song);
+    // Replaces the open song directly without modal prompts (used by local automation/MCP tools).
+    Status openSongDirect(Song, const juce::File& file = {}, std::optional<Checksum> content = std::nullopt);
+    // Records that the open song was written directly to `file` (used by local automation/MCP tools).
+    void markSavedTo(const juce::File& file, Checksum content);
     // Waits until a question that is open has been answered. A song that is not in view gets its file there.
     void open(const juce::File&, PressedIn = {});
     void save() { saveSong(*inView); }
