@@ -2476,6 +2476,31 @@ TEST_CASE("pad chords record on one step across the midpoint and keep each assig
     CHECK(rig.workspace.cursor().track == 6);
 }
 
+TEST_CASE("a third recorded pad keeps the released kick on the same step")
+{
+    PadRig rig;
+    rig.play();
+    rig.goTo(40);
+    const auto kick = rig.hitPad(1);
+    rig.goTo(50);
+    const auto second = rig.hitPad(2);
+    rig.goTo(60);
+    rig.workspace.letGo(kick);
+    rig.goTo(70);
+    const auto hat = rig.hitPad(16);
+    rig.goTo(125);
+    rig.workspace.letGo(hat);
+    rig.workspace.letGo(second);
+    rig.goTo(500);
+
+    REQUIRE(rig.noteAt(6, 0));
+    CHECK(rig.noteAt(6, 0)->instrument == *rig.kickNumber);
+    REQUIRE(rig.noteAt(7, 0));
+    CHECK(rig.noteAt(7, 0)->instrument == InstrumentNumber{1});
+    REQUIRE(rig.noteAt(4, 0));
+    CHECK(rig.noteAt(4, 0)->instrument == *rig.hatNumber);
+}
+
 TEST_CASE("after one of four equal-pitch pads goes up the next hit begins another chord")
 {
     PadRig rig;

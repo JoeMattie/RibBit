@@ -36,6 +36,7 @@ public:
     bool isAnyPlacedHeld() const;
     /// The track of the cursor when the first of those keys came.
     int firstTrack() const { return cursorTrack; }
+    bool hasNoteOn(int track, std::uint32_t visit) const;
     /// Null for every press that is not here.
     const Key* find(Press) const;
     std::vector<Press> allDown() const;

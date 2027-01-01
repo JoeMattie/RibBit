@@ -16,6 +16,11 @@ bool RecordedKeys::isAnyPlacedHeld() const
     return std::ranges::any_of(keys, [](const Key& key) { return key.track && !key.up && !key.isLeaving; });
 }
 
+bool RecordedKeys::hasNoteOn(int track, std::uint32_t visit) const
+{
+    return std::ranges::any_of(keys, [=](const Key& key) { return key.track == track && key.visit == visit; });
+}
+
 const RecordedKeys::Key* RecordedKeys::find(Press press) const
 {
     const auto found = std::ranges::find(keys, press, &Key::press);
