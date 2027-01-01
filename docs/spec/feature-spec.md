@@ -441,17 +441,17 @@ This section says what **our app** will do. Everything above it describes iSeque
 | How long a note rings | Until the next note or stop on its track | **The same,** decided for good after trying hold marks. There are none, but a tail shows how long each note rings, and how loud it is on the way. See [How long notes ring](#how-long-notes-ring). | First version |
 | STOP NOTE button | Writes a stop at the cursor, also when more is selected | **One stop on each selected track,** so that it [ends a whole chord](#how-long-notes-ring). It is beside the piano. | First version |
 | Cutting, clearing or undoing a note while it sounds | Not known | **It rings on** until the next note or stop. | First version |
-| Right drag | Not possible | Copies one cell in any direction. A gap clears the destination. | Test 76 |
-| Second press and sideways drag | Not possible | Paints a previously selected note. An unselected note erases a span. A selected box erases its path. | Test 76 |
+| Right drag | Not possible | Copy a single note. Erase a path from empty space or sweep a selected box, including its starting position. | Test 79 |
+| Second press and sideways drag | Not possible | Paint copies of the pressed note. From a gap, paint the previously selected single note. | Test 79 |
 | Mouse wheel starting on the only selected note | Not possible | **Changes its pitch** a semitone for each notch, or an octave with Shift. A multiple selection prevents wheel edits. See [How long notes ring](#how-long-notes-ring). | First version |
 | Cursor after typing a note | Stays put. An option makes it move on. | The same: it **stays put by default**, and a toggle makes it move on. | First version |
 | Gaps when pasting | Empty slots in the copied block erase what is under them | The same **by default**. A toggle makes the gaps leave existing notes alone. | First version |
 | Editing toggles | A list under OPTS | **A small grid of square buttons** that show their current state, not a list with checkmarks. They are in a drawer behind one **Options** button. The eleven toggles and their defaults are listed [below](#toggles-and-edit-buttons). | First version |
-| Left drag | Selects | In **Move**, swap two cells, including gaps. Inside a box, move the selection. Hold Shift throughout to draw a box. | Test 76 |
+| Left drag | Selects | In **Move**, drag a note or move a selected box. Start on unselected empty space to draw a box without Shift. | Test 79 |
 | Rotate | In the MORE menu | Turn on **Rotate** and use the direction pad to cycle selected steps left or right. | Test 76 |
 | Bounce a selection to a sample | In the MORE menu, according to the manual | **Dropped.** Ours uses no samples. | – |
 | Drum kits and drum pads | An instrument can be a drum kit, played from 12 pads | **None.** Drums are ordinary synth presets, such as kick, snare, hat, clap and cymbal, played from the piano keys like any other sound. | First version |
-| Right click | Not possible | [Copy the selection](#copy-and-clone-in-both-grids), including over occupied cells. | Test 76 |
+| Right click | Not possible | [Copy the selection](#copy-and-clone-in-both-grids) over a note or erase it with one empty slot selected. | Test 79 |
 | Tapping a note | The velocity slider stays where it was, and so does the instrument unless an option is on | **The slider moves to that note's loudness, and its instrument becomes the current one.** A toggle leaves the instrument alone. See [A tap shows the instrument](#a-tap-shows-the-instrument). | First version |
 | Dragging notes towards the right edge | Notes pushed off the edge are lost | **The block stops at the edge**, so nothing is lost. | First version |
 | Numbers | None shown for shuffle or velocity | **Both show a number.** | First version |
@@ -479,7 +479,7 @@ Everything is on one page. That all 16 tracks are visible at any time is **Decid
 | **Top left** | Logo with shortcut guide and Help hint, title, **Song**, and **X** and **Y** with unsaved dots. **Song** closes its panel in place. |
 | **Top** | Pattern Grid and playback controls with the four-way pad. |
 | **Middle** | Note Grid with 16 tracks by 32 steps for the column on screen. Both grids use slots of 39 by 23 at the usual size |
-| **Under the grid** | [Context bar](#context-bar) and four view switches at the right. |
+| **Between the grids** | [Context bar](#context-bar) with **Automation**, **RACK**, and **Mixer** at the right. |
 | **Bottom left** | [Playing controls](#playing-controls) |
 | **Bottom right** | The instrument row, and under it the piano or [two rows of keys](#two-rows-of-keys) |
 
@@ -495,13 +495,13 @@ Everything is on one page. That all 16 tracks are visible at any time is **Decid
 
 ### Context bar
 
-In test 77, **Switch grid focus** routes the four separate rounded arrows and editing commands to the other grid. Each grid retains its selection. Browsing pattern rows leaves the note cursor and instrument unchanged. The active selector uses the skin’s active colour and the other uses its outline colour.
+The context bar sits between the grids. **Automation**, **RACK**, and **Mixer** sit at its right end. **Piano**, **Instrument Edit**, and **FX Shelf** sit beside the instrument strip below the notes. Use **Piano** in place of **Instrument Close**. **Options** opens below the notes, aligned with its button. The arrow points up in green for the Pattern Grid and down in red for the Note Grid. **Switch grid focus** routes the four separate rounded arrows and editing commands to the other grid. Each grid retains its selection. Browsing pattern rows leaves the note cursor and instrument unchanged. The active selector uses the skin’s active colour and the other uses its outline colour.
 
-The first trial in test 76 kept playback at the top right and the editing bar below the grids. **Follow** controls recording. **Undo** and **Redo** sit below **Loop** and **Follow**.
+Playback stays at the top right. **Follow** controls recording. **Undo** and **Redo** sit below **Loop** and **Follow**.
 
 - The active grid determines the edit buttons. **Select** sits beside **All** for notes. The direction pad moves the active selector. **Rotate** assigns left and right to rotation until switched off.
 - The Note Grid shows **Paste** when a copy is available. With **Wrap** on, steps beyond 32 continue at step 1. With it off, they are clipped. A single pattern copied from the Pattern Grid supplies four tracks. Group paste offers clones or linked repeats.
-- Clicking a footer value opens one slider. The buttons step by one. Dragging from the value shows a temporary slider. Escape restores the starting value.
+- Clicking a context bar value opens one slider. The buttons step by one. Dragging from the value shows a temporary slider. Escape restores the starting value.
 - **Playback Volume is only for listening** (**Decided**). It comes after the limiter and belongs to no song: no export, no automation note and no Undo knows it. RibBit remembers it for the next start, and it starts at 100%. **Master** in the [Mixer](#mixer-1) is the volume of the song. **Playback Volume** is a fader with a meter and no value box, as wide as **Velocity** and with the scale of **Master**, with 25% in the middle. It shows what is heard at last. A click alone moves nothing, and a drag moves it from where it stands. The tooltip shows the number. A double click mutes it to 0%, and another double click brings back the volume from before. A drag, the wheel or a key to another volume forgets it. At 0%, turning further down changes nothing. RibBit never starts muted. A drag has no Undo step; Escape during it brings back the value from before the press. One turn of the wheel is 1% and is not an Undo step either. Option-click, or Alt-click on Windows, is an ordinary click here.
 - **A message stands at the top left for a few seconds, over the logo and the song's name.** There it covers no control, also with a panel open. A click on the message takes it away.
 
@@ -629,16 +629,17 @@ These details are **Proposal**:
 
 ### Root and scale
 
-**Decided.** Two choices colour [the two rows of keys](#two-rows-of-keys), so that somebody sees at once which notes fit. They stand below the instrument row, and are there only while the two rows are.
+**Decided.** Two choices colour [the two rows of keys](#two-rows-of-keys), so that somebody sees at once which notes fit. They appear beside the overview in Keytar. **Scale or chord** groups 62 scales by family. It also offers three chords (**7**, **Maj7**, and **Min7**) and **Off**. Keytar keeps your previous selection. The name stays clear of the menu arrow. See the [full list of families](../manual/controls.md#keytar-scales-and-chords).
 
 - **Root** is one of the 12 notes. Its name is bold in both rows.
-- **Scale or chord** says which notes are light, counted in semitones from the root:
+- The table gives examples of light keys in semitones from the root.
 
 | Choice | Light keys |
 |---|---|
 | Off | All 12. This is not the same as C Major. |
 | Major | 0 2 4 5 7 9 11 |
 | Minor | 0 2 3 5 7 8 10 |
+| Hungarian Minor (Double harmonic) | 0 2 3 6 7 8 11 |
 | 7 | 0 4 7 10 |
 | Maj7 | 0 4 7 11 |
 | Min7 | 0 3 7 10 |
@@ -982,20 +983,28 @@ These details are **Proposal**, for the first version:
 | One run of the wheel | One undo step ([except during live recording](#undo)). It ends when the pointer leaves the note, also for the same pattern in another row, when another selection changes which slots move along with the note, when the wheel rests for a second, at a press on the grid, or when anything else changes the song. Unlike a drag, each notch is in the song at once, so Undo, Save and the recovery copy see what the screen shows. |
 | The song goes on to another pattern while the wheel turns | The run ends, and the wheel does nothing until it has rested for a second. So it cannot change a note of the next pattern by accident. |
 
+**Offset beside Velocity** delays the note by a fraction of the shuffled step. On step 32, the pitch label and glide mark stay visible even at **7/8**. Playback timing stays the same. Adjacent notes with a **7/8** delay can still overlap.
+
 ### Dragging notes: move or copy
 
-In test 76 the following rules apply to cells in both grids.
+These desktop test 79 gestures apply to grid cells. Column numbers have separate controls.
 
 | Gesture | Note Grid | Pattern Grid |
 | --- | --- | --- |
-| Plain left drag in **Move** | Swap two cells, even starting from a gap. | Swap two cells, including gaps. |
+| Plain left drag in **Move** | Move one note. Two occupied slots swap. | Move one pattern. Two occupied slots swap. |
 | Left drag within a selected box | Move the box, even by a gap. The destination can be overwritten. | Move the box with the same overwrite rule. |
+| Left drag from unselected empty space | Select a box without Shift. | Select a box without Shift. |
+| Right drag from empty space or inside a multi-cell selection | Erase the path or sweep the whole box. | Erase the path or sweep the whole box. |
 | Shift held throughout a left drag | Select a rectangle from any cell. | Select a rectangle from any cell. |
-| Right drag | Copy the pressed cell in any direction. A gap clears the destination. | Repeat the pressed pattern. A gap clears the destination. |
+| Right drag from a single occupied cell outside a box | Copy the note. | Repeat the pattern. |
 | Middle drag | Copy one note. | Clone an independent pattern. |
-| Click, press again within the double-click interval, then drag sideways | Paint copies of a previously selected note. | Paint linked repeats of a previously selected pattern. |
+| Click, press again within the double-click interval, then drag sideways | Paint the pressed note. From an empty slot, paint the previously selected single note. | Paint linked repeats of a previously selected pattern. |
 
-The second press erases a row span if the item was outside the original selection. A selected box erases the area it sweeps. Release commits the gesture. Escape cancels before release. **Undo** restores overwritten cells.
+In the Pattern Grid, a sideways second press on a previously unselected pattern erases a row span. A selected pattern box erases the area it sweeps. Escape cancels before release. **Undo** restores overwritten cells.
+
+Right-drag from an empty slot to erase every cell along the path. Start inside a multi-cell selection to erase with the whole box, including its starting position. You can grab a gap inside the box. If the path crosses a cell corner exactly, it can erase an extra cell ([#1691](https://github.com/JoeMattie/RibBit/issues/1691)). Press **Undo** once to restore the whole stroke.
+
+In the Note Grid, double-click a note to delete it on the second release. With **Hear tap** on, you hear one preview. **Undo** restores the note. If you hold the right button on a note and press Delete before dragging, the next note you drag over stays intact. One **Undo** restores the deleted note.
 
 **What a selection box selects**
 
@@ -1141,9 +1150,9 @@ The button is in the [context bar](#context-bar). All of these are **Proposal**,
 ### Copy and Clone in both grids
 
 - Right-click a destination to copy selected notes or repeat selected patterns. A repeat shares its pattern number and edits with the original.
-- With an empty selection, right-click a filled cell to copy its contents back into the selection. A pattern remains linked.
+- With one empty slot selected, a right-click on a note erases it on release. With one note selected, a right-click overwrites another note. Dragging cancels the click. Escape cancels before release. In the Pattern Grid, an empty selection receives a linked repeat of the clicked pattern.
 - Middle-click or Ctrl + left-click clones notes or makes an independent pattern. With an empty slot selected, Ctrl + left-click a note to clone it there. The destination stays selected. A plain tap on the original selects its instrument with **Tap instr.** enabled.
-- These gestures can overwrite filled cells. **Undo** restores replaced contents. Use **Clear** for notes or **DELETE** for patterns. A right drag from a gap clears one destination.
+- These gestures can overwrite filled cells. **Undo** restores replaced contents. Use **Clear** for notes or **DELETE** for patterns.
 
 ### Details that follow from those decisions
 
@@ -1151,10 +1160,10 @@ All of these are **Proposal**, for the first version, unless a row says **Decide
 
 | Topic | Rule |
 |---|---|
-| Toggle panel | **Decided:** a drawer behind the Options button. The button is on the [context bar](#context-bar). The drawer opens next to the button and stays open while you press several toggles. Each square has an icon and a short word, and works at once, also during playback. Options again, Escape or a click beside the drawer closes it. That click does nothing else, so it cannot enter or erase a note, and neither can the second click of a double click: no click counts for the double-click time of the system, one second at most. After Escape, clicks count at once. Opening and closing it never stops the song. |
+| Toggle panel | **Decided:** a drawer behind the Options button. The button is on the [context bar](#context-bar). The drawer opens below the notes, aligned with the button. It stays open while you press several toggles. Each square has an icon and a short word, and works at once, also during playback. Options again, Escape or a click beside the drawer closes it. That click does nothing else, so it cannot enter or erase a note, and neither can the second click of a double click: no click counts for the double-click time of the system, one second at most. After Escape, clicks count at once. Opening and closing it never stops the song. |
 | Toggle panel: the last row | **Instrument Track Lock Mode**, **Settings**, **About**, and **Help**, under the toggles. **Settings** and **About** each close the drawer and open their panel; **Help** closes the drawer and opens the manual (PR 520); Instrument Track Lock Mode is a switch that stays in the drawer. |
 | Toggle panel: Help | **Help** opens `https://github.com/JoeMattie/RibBit/blob/main/docs/manual.md` in the browser. Without a browser or a network, RibBit shows the address in a question, so that you can copy it. The manual is always the newest one on `main`, so it can differ from the build. |
-| Toggle panel: details | It opens under its button, over the instrument row and the piano, and never covers the notes. The Options button is lit while it is open. Every key except Escape works as it does without the drawer. Tab and Shift+Tab go round its switches and stay inside it. When it closes, the keyboard is back where it was. If that button or field is gone, hidden or off by then, or asks a question, such as Replace, the keyboard is in the panel that is open, or in the grid without one. |
+| Toggle panel: details | It opens below the Note Grid, over the instrument row and the piano, and never covers the notes. The Options button is lit while it is open. Every key except Escape works as it does without the drawer. Tab and Shift+Tab go round its switches and stay inside it. When it closes, the keyboard is back where it was. If that button or field is gone, hidden or off by then, or asks a question, such as Replace, the keyboard is in the panel that is open, or in the grid without one. |
 | Remembering the toggles | The app remembers them. They are not part of a song. |
 | Cursor toggle on: when it moves | After a note and after a stop, so that a rhythm can be typed in one go. Not after a pattern break. It moves 1 step right and wraps from 32 to 1 on the same track. iSequence does not move after a stop. |
 | Cursor after pasting | Moves right by the width of the block, as in iSequence, whatever the toggle says. |
@@ -1427,6 +1436,8 @@ All of this is **Proposal**, for the first version. It follows what we heard in 
 
 ### Undo
 
+When you arm a new automation note, **Undo** removes it. **Redo** restores the note without restoring canceled wave strokes. If you change **Width** between strokes, a canceled stroke can still return ([#1671](https://github.com/JoeMattie/RibBit/issues/1671)).
+
 All of this is **Proposal**, for the first version, with one exception that is **Decided**: a [live recording](#live-recording) and everything changed by hand during it are one step for Undo and Redo. For example, if you drag a note or move a fader during a take, one Undo takes back that change and the recording.
 
 | Topic | Proposal |
@@ -1582,7 +1593,7 @@ It opens over the grid. This lists what is in it. Saving, loading and export are
 | REPEAT | **Decided:** the same with the same number. | **Decided:** adds a column right after it with the same numbers. |
 | DELETE | Empties the slot. | Removes the column. |
 | −1 and +1 | Change the selected pattern number. | Select one pattern first. |
-| Left drag | Swap cells, even from a gap. Inside a selected box, move the box. | Drag the column number to move a column. |
+| Left drag | Move a pattern or selected box. From unselected empty space, draw a box. | Drag the column number to move a column. |
 | Right click | Repeat a linked pattern, even over a filled slot. | See [column numbers](#the-numbers-of-the-columns) for column drags. |
 
 After NEW, CLONE and REPEAT, what is new is selected, and it is on the screen.
@@ -1606,7 +1617,7 @@ After NEW, CLONE and REPEAT, what is new is selected, and it is on the screen.
 
 ### The mouse in the song
 
-[Cell drags and painting](#dragging-notes-move-or-copy) and [clicks](#copy-and-clone-in-both-grids) follow the shared grid rules. Hold Shift throughout a left drag to select a box. **DELETE BOX** removes the boxed patterns in one undo step. Turning the wheel over one selected pattern changes its number. Elsewhere over the slots it scrolls.
+[Cell drags and painting](#dragging-notes-move-or-copy) and [clicks](#copy-and-clone-in-both-grids) follow the shared grid rules. Left-drag from an unselected empty slot to draw a box without Shift. To start on a filled slot, hold Shift throughout the drag. **DELETE BOX** removes the boxed patterns in one undo step. Turning the wheel over one selected pattern changes its number. Elsewhere over the slots it scrolls.
 
 #### The numbers of the columns
 
@@ -1820,12 +1831,12 @@ Everything here is **Proposal**, unless it says Decided. Volume per track is par
 | Number of instruments | 1 to 99 in a song. | First version |
 | New song | One instrument, with a ready-made starting sound. | First version |
 | ▼ and ▲ | As in iSequence. ▲ goes one step past the last instrument, to an empty slot marked "new". At 99 it stops. | First version |
-| Choosing a sound | SET opens the list of ready-made synth sounds. Tapping one puts it in the slot at once. The arrows beside the name of the sound go to the next one and the one before. [When a chosen sound is heard](#when-a-chosen-sound-is-heard) says whether it plays then. The list stays open so that you can try others. Undo brings the old sound back. | First version |
+| Choosing a sound | Click the sound name to open the list. Hold an entry to preview it. Release over it to select it. In **Instrument Edit**, press and hold either sound arrow to preview the sound immediately. Release on the arrow to select it. To cancel, drag off the arrow and release. [Preview rules](#when-a-chosen-sound-is-heard) also cover playback. | Test 79 |
 | Choosing an instrument | It is silent, with the arrows and with the list of instruments (**Decided:** "i dont want instrument selection like choosing instrument 1, 2, 3, or using the arrows to make sounds"). | First version |
 | Replacing a sound that is in use | Every note with that number uses the new sound from its next start. A note already sounding finishes with the old one. | First version |
 | Giving a note an instrument | **Typing, live recording and Set instrument only ever give a note an instrument that exists in the song.** If no instrument has the current number, as in the empty "new" slot, they change nothing, and a message says: "Choose a sound first." Selected notes keep their instrument. EDIT and Copy are greyed out. | First version |
 | A note in an opened song whose instrument does not exist | It is kept as it is, with its number, and is silent, as [saving-and-export.md](saving-and-export.md) says. Moving or copying it keeps the number too. Tapping it selects the slot as usual, but makes no sound and never changes the current instrument. A message says, for example: "This song has no instrument 04." To make it sound, choose an instrument that exists and press Set notes. If an instrument with its number is added later, the note plays with that one. | First version |
-| Editing a sound | EDIT opens the synth panel, described in [synth-proposal.md](synth-proposal.md). Changes are heard at once, also during playback, and belong to this song only. | First version |
+| Editing a sound | **Instrument Edit** opens the synth panel, described in [synth-proposal.md](synth-proposal.md). Changes are heard at once, also during playback, and belong to this song only. | First version |
 | Copying | A Copy button puts a copy in the next empty slot and goes there, so you can change it without losing the first. | First version |
 | Drums | **Decided:** ordinary synth sounds, with no kits and no pads. Each drum is its own instrument, so a kick and a snare can share a track. | First version |
 | Colours | **Decided:** the border of a note has the colour of its instrument, and so has the button with the instrument's number in the synth strip. **The number is black (`#0a0d12`) when that colour is bright enough, and white (`#ffffff`) otherwise.** Bright enough means a CIE L\* of 68 or more. This limit is our default and still open. The fill shows the pitch, as [the grid section](#decided) says; with **Instrument colour in the notes** on, it moves a quarter of the way to the instrument's hue. **Each of the 99 instruments has a default colour of its own,** worked out by [a rule](#the-colours-of-the-instruments) that applies to each instrument number. 99 default colours are too many to tell all of them apart, and more so for colour-blind players. So nobody has to rely on colour: a tap on a note shows the number of its instrument. A song saves the colour chosen for each instrument number. | First version |

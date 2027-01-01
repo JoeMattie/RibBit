@@ -6,11 +6,11 @@ tags: [mixer, effects]
 
 # Mix tracks
 
-These steps cover desktop test 78. See [Browser window](browser-window.md) for the web controls.
+These steps cover desktop test 79. See [Browser window](browser-window.md) for the web controls.
 
 Use **Mixer** for faders, mute, and solo. Open **RACK** for shared sends, group effects, and Master effects. See [Tracks, sounds, and mixing](tracks-and-sounds.md) for the order in which the controls affect the sound.
 
-![Test 77 Mixer with track 13 selected and the Note Grid above the faders.](../images/mixer.png)
+![Test 79 Mixer with track 13 selected and the Note Grid above the faders.](../images/mixer.png)
 
 See [the six pedals added in test 73](test-73-pedals.md) for controls, pictures, and presets.
 
@@ -33,7 +33,7 @@ See [all eight pedal displays](pedal-displays.md) and [known display limits](ver
 
 ## Open the Mixer
 
-1. Click **Mixer** at the right of the editing bar. The active grid stays editable above the faders.
+1. Click **Mixer** at the right end of the bar between the grids. The active grid stays editable above the faders.
 2. Click a strip number to choose the write track. Try **M** for mute or **S** for solo. Silent strips dim. The letters remain visible.
 3. Press **RACK** to replace the grid with send amounts. Click an effect name at the left to see its pedal.
 4. Close **Mixer** to edit the grid below the rack. Close **RACK** for the full grid. Press the frog button to hide the pedal shelf. The guitar highlight clears when you return to the keys.

@@ -14,7 +14,7 @@ Use the **Note Grid** to enter notes and edit the chosen pattern. This page cove
 2. Click a track number to choose the track where you write.
 3. Click **All** to select all 16 tracks.
 
-For a rectangle, hold Shift throughout a left drag from any slot. Without Shift, a plain drag in **Move** swaps cells or moves a selected box. You can also [select between two slots](copy-notes.md#select-between-two-slots).
+Left-drag from an unselected empty slot to draw a box without Shift. To start on a filled slot, hold Shift throughout the drag. In **Move**, drag a note to move it or drag inside a selection to move the group. You can also [select between two slots](copy-notes.md#select-between-two-slots).
 
 ## Enter notes
 
@@ -41,13 +41,13 @@ Choose **0** to start on the grid. The other choices are **1/8**, **1/4**, **1/3
 
 To change several notes together, select them and turn on **Vel. to all** before you adjust **Offset**. [MIDI export](saving.md#export-wav-mp3-or-midi) keeps the delayed starts.
 
-On step 32, a large offset can [clip the pitch label at the right edge](https://github.com/JoeMattie/RibBit/issues/1667). The saved timing and playback are unaffected.
+On step 32, the pitch label and glide mark stay visible even at **7/8**. Playback timing stays the same. Adjacent notes with a **7/8** delay can still overlap.
 
-![Right edge of the Note Grid at 960 pixels wide. Only part of the pitch label is visible beside the selected cell on step 32 at 7/8 Offset.](../images/offset-step-32.png)
+![The last note on track 13 has a 7/8 Offset. Its pitch and glide mark fit inside step 32.](../images/offset-step-32.png)
 
 ## Set velocity and glide
 
-Click **Velocity** below the grid to open its slider. The range is 1 to 127.
+Click **Velocity** between the grids to open its slider. The range is 1 to 127.
 
 - With **Vel. to all** off, changing **Velocity** changes the note at the cursor and the value for new notes.
 - With **Vel. to all** on, changing **Velocity** changes every selected note and the value for new notes. For an arp note, changing one of its pitches in **ARPEGGIATOR** also changes that pitch on every selected arp note.
@@ -68,7 +68,7 @@ All selected notes take the current instrument in one undo step. Pitch, velocity
 
 ## Cut, copy, paste, and clear
 
-Use the editing bar below the grid. **Copy** appears for a selection with content. **Paste** appears when a copy is available.
+Use the editing bar between the grids. **Copy** appears for a selection with content. **Paste** appears when a copy is available.
 
 1. Select the slots to edit.
 2. Click **Cut** or **Copy**. Cut also empties the selected slots.
@@ -110,7 +110,7 @@ To end every note of a chord, select the tracks of the chord at the step where i
 
 ## Undo and Redo
 
-**Undo** and **Redo** are directly to the right of **Loop**. The keyboard shortcuts are Ctrl+Z, Ctrl+Y, and Ctrl+Shift+Z. On a Mac, use Cmd instead of Ctrl.
+**Undo** and **Redo** are below **Loop** and **Follow**. The keyboard shortcuts are Ctrl+Z, Ctrl+Y, and Ctrl+Shift+Z. On a Mac, use Cmd instead of Ctrl.
 
 Undo covers the last 200 song changes. A whole drag, paste, chord, or control change counts as one step. Undo and Redo of Backspace also change which step is selected; see [Backspace erases to the left](copy-notes.md#backspace-erases-to-the-left). Preset files are separate. Undo cannot bring back a preset file that was replaced or deleted. Undo leaves out the cursor, selection, playback, and app settings. Saving does not clear the undo history.
 

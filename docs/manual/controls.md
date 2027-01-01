@@ -10,7 +10,7 @@ This reference describes every area of the RibBit window and the controls that a
 
 ## Main window
 
-Both grids keep their selections. **Switch grid focus**, the first button on the context bar, sends the four rounded arrows and editing commands to the other grid. Browsing pattern rows preserves the note cursor and instrument.
+The arrow points up in green for the Pattern Grid and down in red for the Note Grid. Both grids keep their selections. **Switch grid focus**, the first button on the context bar, sends the four rounded arrows and editing commands to the other grid. Browsing pattern rows preserves the note cursor and instrument.
 
 | Area | Controls |
 | --- | --- |
@@ -27,7 +27,7 @@ The smallest window is 960 by 600. It can be smaller on a screen without room fo
 
 ## Editing bar
 
-The bar stays below the grid when you open **Mixer**. The playback controls stay at the top right.
+The context bar sits between the grids. **Automation**, **RACK**, and **Mixer** sit at its right end. **Piano**, **Instrument Edit**, and **FX Shelf** sit beside the instrument strip below the notes. Use **Piano** in place of **Instrument Close**. **Options** opens below the notes, aligned with its button. The playback controls stay at the top right.
 
 - In the Note Grid, **Select** beside **All** marks two corners. The direction pad moves the cursor. With **Rotate** on, left and right cycle the selected steps.
 - **Copy** and **Paste** depend on the selection and clipboard. **Wrap** beside **Paste** continues past step 32 at step 1.
@@ -39,7 +39,7 @@ The bar stays below the grid when you open **Mixer**. The playback controls stay
 
 ## Options
 
-Click **Options** below the grid to open the switches.
+Click **Options** between the grids. The switches open below the Note Grid.
 
 | Switch | Default | When on |
 | --- | --- | --- |
@@ -56,7 +56,7 @@ Click **Options** below the grid to open the switches.
 
 The **Playhead** button cycles through **Playhead: line**, **Playhead: box**, and **Playhead: dash above**. The line is the default. The app remembers the choice. See [Play and loop a song](playback.md#choose-the-playhead-style).
 
-![Options open above the keyboard with Settings, About, and Help along the bottom.](../images/options.png)
+![Options open over the keyboard below the notes with Settings, About, and Help along the bottom.](../images/options.png)
 
 The last row holds **Instrument Track Lock Mode**, **Settings**, **About**, and **Help**. **Instrument Track Lock Mode** is a switch that belongs to the song. When it is on, each track plays its own instrument: track 1 plays instrument 1, track 2 plays instrument 2, and so on up to track 16. A note or pattern moved to another track plays that track's instrument. Switching it on asks first and says how many notes will change their instruments; **Switch on** continues and **Cancel** leaves the song alone. A song without notes is not asked. **Undo** brings back the instruments the notes had. Switching it off changes nothing you hear. While it is on, the instrument row shows the instrument of the cursor's track, the arrows and the instrument list go to the track of the instrument on the same step, and **Set notes** and **Copy** beside the instrument row are off. The mode is saved with the song; see [Old songs](song-window.md#old-songs) and [Tracks, sounds, and mixing](tracks-and-sounds.md#instrument-track-lock-mode).
 
@@ -76,7 +76,7 @@ See [Mixer pedal displays](pedal-displays.md) for the eight animations and [Mixe
 
 ## Synth panel
 
-The Synth panel opens over the lower part of the page, under the 16 tracks. The title row shows the instrument number and name, the arrows to move between instruments, **Save**, **Save as**, **Drum**, **Arp**, **Hold to hear**, and **Close**. The number has the colour of the instrument and a tiny pencil while the panel is open. Right-click it, or choose **Change colour...** in its list, to change the colour; an empty slot has no pencil; see [Choose the colour of an instrument](sounds.md#choose-the-colour-of-an-instrument). The sound list opens from the sound name. The panel keeps the notes visible above it.
+The Synth panel opens over the lower part of the page, under the 16 tracks. The title row shows the instrument number and name, instrument arrows, sound arrows, **Save**, **Save as**, **Drum**, **Arp**, and **Hold to hear**. Click **Piano** to return to the keyboard. The number has the colour of the instrument and a tiny pencil while the panel is open. Right-click it, or choose **Change colour...** in its list, to change the colour; an empty slot has no pencil; see [Choose the colour of an instrument](sounds.md#choose-the-colour-of-an-instrument). In **Instrument Edit**, press and hold either sound arrow to preview the sound immediately. Release on the arrow to select it. To cancel, drag off the arrow and release. The sound list opens from the sound name. The panel keeps the notes visible above it.
 
 Each instrument holds a sound. The built-in presets are **New Sound**, **Square Lead**, **Thin Lead**, **Slide Lead**, **Round Bass**, **Buzz Bass**, **Wobble Bass**, **Pluck**, **Toy Bell**, **Small Organ**, **Slow Choir**, **Major Pad**, **Minor Pad**, **Arcade Major**, **Arcade Minor**, **Laser**, **Kick**, **Snare**, **Hat**, **Clap**, and **Cymbal**. The sound list shows folders on the left, the sounds beside them, and the buttons on the right with **Edit** at the top. See [Sound folders](sounds.md#sound-folders).
 
@@ -138,6 +138,23 @@ A double click or double tap returns a control to its default. Drag, turn the wh
 The **Drum** mark changes no sound. It makes the transpose buttons leave notes of this instrument alone. **Arp** is described in [Use the arpeggiator and arp notes](sounds.md#use-the-arpeggiator-and-arp-notes). While **Arp** is off, the four pitches are grey and keep their values. If **Arp** is on and **Pitch 1** to **Pitch 4** are all **Off**, you hear no arpeggio, and the **ARPEGGIATOR** block says "Set Pitch 1 to hear Arp". When an arp note is selected, the four boxes show its own chord above the note and changing one changes only that note, or every selected arp note with **Vel. to all** on. Turn the mouse wheel over a control to change it. One notch changes a percent, a pitch or **Pan** by 1; over **Speed** it moves to the next speed. Times, frequencies and volumes in dB go in steps of their own, such as 0.8 dB for **ALL FOUR** **Volume**.
 
 **Hold to hear** plays the sound while you press it. **Save** writes your changes to the saved sound that the instrument uses, immediately when the song remembers it, and asks when RibBit is not sure. **Save as** keeps the sound as a `.bit` preset of your own, in **This song** or in a folder of your own. See [Choose and shape a sound](sounds.md).
+
+## Keytar scales and chords
+
+**Scale or chord** groups 62 scales by family. It also offers three chords (**7**, **Maj7**, and **Min7**) and **Off**. Keytar keeps your previous selection. The name stays clear of the menu arrow. **Hungarian Minor** belongs to **Double harmonic**. Its notes are 0, 2, 3, 6, 7, 8, and 11 semitones above the root.
+
+| Family | Scales |
+| --- | --- |
+| Diatonic | Major, Minor, Dorian, Phrygian, Lydian, Mixolydian, Locrian |
+| Harmonic minor | Harmonic Minor, Locrian Natural 6, Ionian Augmented, Dorian #4, Phrygian Dominant, Lydian #2, Ultra Locrian |
+| Melodic minor | Melodic Minor, Dorian b2, Lydian Augmented, Lydian Dominant, Mixolydian b6, Locrian Natural 2, Altered |
+| Harmonic major | Harmonic Major, Dorian b5, Phrygian b4, Lydian b3, Mixolydian b2, Lydian Augmented #2, Locrian bb7 |
+| Double harmonic | Hungarian Minor, Double Harmonic Major, Lydian #2 #6, Ultraphrygian, Oriental, Ionian Augmented #2, Locrian bb3 bb7 |
+| Pentatonic and blues | Major Pentatonic, Egyptian, Man Gong, Ritusen, Minor Pentatonic, Major Blues, Minor Blues |
+| Other pentatonics | Hirajoshi, In Sen, Iwato, Kumoi, Pelog |
+| Symmetric | Whole Tone, Whole Half Diminished, Half Whole Diminished, Augmented, Tritone |
+| Bebop | Bebop Major, Bebop Minor, Bebop Dominant, Bebop Melodic Minor |
+| Other scales | Persian, Hungarian Major, Neapolitan Major, Neapolitan Minor, Enigmatic, Prometheus |
 
 ## Settings, Help, and About
 

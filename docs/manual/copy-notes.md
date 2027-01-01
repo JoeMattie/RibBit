@@ -10,14 +10,14 @@ Use a spare song for these exercises. A copy can replace a filled slot. Press **
 
 ## Move or copy notes by dragging
 
-- With **Move** showing, drag with the left button to swap two slots. Start on a gap to move a note into it.
-- To select a box, hold Shift before you press the left button. Keep Shift down until you release the button. Drag inside the box, even on a gap, to move the whole selection. It can overwrite notes.
-- To copy one slot in any direction, drag it with the right or middle button. A right drag from an empty slot clears the destination. Avoid Delete as you start the drag. It can clear another note.
+- In **Move**, left-drag a note to another slot. If both slots hold notes, they swap places.
+- Left-drag from an unselected empty slot to draw a box without Shift. To start on a filled slot, hold Shift throughout the drag. Drag inside the box, even on a gap, to move the group. It can overwrite notes.
+- To copy one note in any direction, right-drag or middle-drag it outside a multi-cell selection.
 - To cancel before you release the button, press Escape.
 
 ## Clone a selection with Clone
 
-Use **Clone** below the grid to place a copy with the pointer.
+Use **Clone** between the grids to place a copy with the pointer.
 
 1. Select the notes or stops to copy.
 2. Click **Clone**. A red box with a copy of the selection appears on the pointer.
@@ -41,7 +41,7 @@ The copy replaces whatever is in those slots, including stops and **END** marks 
 
 ## Select between two slots
 
-Find **Select** beside **All** below the Note Grid.
+Find **Select** beside **All** above the Note Grid.
 
 1. Move the cursor to the first corner and click **Select**. The box turns red.
 2. Click another slot, or move with **Step** or the arrow keys.
@@ -69,13 +69,15 @@ While Shift is held, keys only sound and write nothing, also when Shift goes up 
 
 ### Paint or erase a span
 
-Click a filled slot. Press the same slot again within the double-click interval and drag sideways.
+Click a note, then hold the second press of the double-click. Drag left or right to paint copies of that note, even if it was unselected. To start elsewhere, select one note first. Double-click an empty slot and hold the second press. Drag sideways to paint copies of the selected note from that slot.
 
-- If the note was selected before the first click, you paint copies.
-- If the note was outside the selection, you erase the span in that row.
-- If you start on a selected box, you erase the area the box sweeps.
+Right-drag from an empty slot to erase every cell along the path. Start inside a multi-cell selection to erase with the whole box, including its starting position. You can grab a gap inside the box. If the path crosses a cell corner exactly, it can erase an extra cell ([#1691](https://github.com/JoeMattie/RibBit/issues/1691)). Press **Undo** once to restore the whole stroke.
 
 Release to commit or press Escape to cancel.
+
+Double-click a note to delete it on the second release. With **Hear tap** on, you hear one preview. **Undo** restores the note.
+
+If you hold the right button on a note and press Delete before dragging, the next note you drag over stays intact. One **Undo** restores the deleted note.
 
 ### Backspace erases to the left
 
@@ -99,7 +101,9 @@ Each step that Backspace erases is one step for **Undo**, also while Backspace i
 2. Right-click a destination, even one that already holds a note. The selection replaces the destination.
 3. Press **Undo** to restore the previous notes.
 
-To copy in the other direction, select an empty slot first. Right-click a filled slot to copy it back into the selection. Middle-click or Ctrl + left-click also clones notes. On a Mac, use Control for this gesture. With an empty slot selected, Ctrl + left-click a note to clone it there. The destination stays selected. With **Tap instr.** on, tap the original without modifiers to choose its instrument.
+To erase instead, select one empty slot and right-click a note. With one note selected, a right-click replaces the other note. Dragging cancels the click and starts a drag. Press Escape before release to cancel either action.
+
+Middle-click or Ctrl + left-click also clones notes. On a Mac, use Control for this gesture. With an empty slot selected, Ctrl + left-click a note to clone it there. The destination stays selected. With **Tap instr.** on, tap the original without modifiers to choose its instrument.
 
 ## Place a stop with a double click
 
