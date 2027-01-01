@@ -123,13 +123,16 @@ TEST_CASE("right drag overwrites only the destination in every direction")
         }
 }
 
-TEST_CASE("a right drag copies one selected cell even when only the release gives the destination")
+TEST_CASE("a right drag sweeps a selected pair even when only the release gives the destination")
 {
     RightDragGrid t{note};
     t.put({3, 11}, Stop{});
+    t.put({1, 6}, Stop{});
     t.context.workspace.select(SlotRect::spanning(origin, {3, 11}));
     auto expected = t.slots();
-    expected.at({1, 5}) = note;
+    expected.at(origin) = Empty{};
+    expected.at({3, 11}) = Empty{};
+    expected.at({1, 6}) = Empty{};
     t.finger.press(t.start());
     t.finger.releaseAt(t.centreOf({1, 5}));
     CHECK(t.slots() == expected);
