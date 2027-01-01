@@ -2318,8 +2318,6 @@ void Workspace::enterStop()
 
 void Workspace::enterBreak()
 {
-    if (showsBack())
-        return;
     finishChord();
     change(setSlot(shownPlace(), cursorPosition, PatternBreak{}));
 }

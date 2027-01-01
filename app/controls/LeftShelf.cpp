@@ -247,7 +247,7 @@ void LeftShelf::refresh()
     const bool showsNotes = workspace.side() == PatternSide::notes;
     write.setOn(workspace.isWriting());
     write.setEnabled(showsNotes);
-    patternBreak.setEnabled(canEdit && showsNotes);
+    patternBreak.setEnabled(canEdit);
     refreshStopNote(showsNotes);
     stopNote.setEnabled(canEdit);
     const bool canRotate = canEdit && workspace.selection().steps > 1;
