@@ -7,11 +7,9 @@ iconsequence_app_test(shell SOURCES
     AccentKeysTest.cpp
     ColourPickerTest.cpp
     ComputerKeysOnPageTest.cpp
-    ControlRowsTest.cpp
     DoubleClickTimeTest.cpp
     DrawerTest.cpp
     EmptyCellsTest.cpp
-    EscapeDuringDragTest.cpp
     HalfDoneOnPageTest.cpp
     HalfSpeedOnPageTest.cpp
     HeldAtSwitchTest.cpp
@@ -23,7 +21,6 @@ iconsequence_app_test(shell SOURCES
     MainWindowTest.cpp
     MetronomeOnPageTest.cpp
     NoteChangesOnPageTest.cpp
-    OverviewOnPageTest.cpp
     PageLayoutTest.cpp
     PagePictureTest.cpp
     ReverseOnPageTest.cpp
@@ -31,4 +28,5 @@ iconsequence_app_test(shell SOURCES
     SongSwitchOnPageTest.cpp
     WheelByOneTest.cpp
     WindowSizeTest.cpp
-    ${tests_for_this_system})
+    ${tests_for_this_system}
+    SLOW ControlRowsTest.cpp EscapeDuringDragTest.cpp OverviewOnPageTest.cpp)

@@ -1,16 +1,12 @@
 iconsequence_app_test(mixer SOURCES
-    ArmedNoteTest.cpp
     BeatGlowTest.cpp
     BumperLightsTest.cpp
     CompressorViewTest.cpp
     CutoutFaderTest.cpp
-    DelayViewTest.cpp
     DinerTremoloTest.cpp
     EchoesForTheEyeTest.cpp
     EffectMixBoxTest.cpp
     EffectNamesTest.cpp
-    EffectsTest.cpp
-    EqInNoteTest.cpp
     EqOnPedalTest.cpp
     EqPointsOnPedalTest.cpp
     EqViewTest.cpp
@@ -44,7 +40,6 @@ iconsequence_app_test(mixer SOURCES
     RackColumnsTest.cpp
     ReverbNeedlesTest.cpp
     ReverbViewTest.cpp
-    SelectedNoteTest.cpp
     SentHistoryTest.cpp
     SpectrumOnPedalTest.cpp
     SquashHistoryTest.cpp
@@ -52,9 +47,13 @@ iconsequence_app_test(mixer SOURCES
     TrackGroupsTest.cpp
     TremoloViewTest.cpp
     VolumeFaderTest.cpp
-    SLOW DragEffectsTest.cpp EffectBarTest.cpp EffectPresetsTest.cpp EffectShelfTest.cpp MasterPlacesTest.cpp
-         PedalTest.cpp SavingPresetsTest.cpp StereoPumperTest.cpp
+    SLOW ArmedNoteTest.cpp DelayViewTest.cpp DragEffectsTest.cpp EffectBarTest.cpp EffectPresetsTest.cpp
+         EffectShelfTest.cpp EffectsTest.cpp EqInNoteTest.cpp MasterPlacesTest.cpp PedalTest.cpp
+         SavingPresetsTest.cpp SelectedNoteTest.cpp StereoPumperTest.cpp
     ALONE MixerPanelTest.cpp)
 
-# More than the others have: a slow machine at GitHub needed 109 seconds.
 set_tests_properties(app_mixer_tests PROPERTIES TIMEOUT 300)
+if(WIN32)
+    # PedalTest already runs on its own. It took 112 seconds on Windows before Test 77.
+    set_tests_properties(app_mixer_tests_PedalTest PROPERTIES TIMEOUT 180)
+endif()
