@@ -24,6 +24,7 @@ public:
     EditButtons editButtons() { return {addNew, clone, repeat, remove, copy, pasteClones, pasteRepeats}; }
 
     songs::SongButton& groupButton() { return group; }
+    void pressSelect();
     void moveSelector(SlotDistance);
     void setSelectorColour(look::ColourName colour) { strip.setSelectorColour(colour); }
     void wheelOutsideStrip(const juce::MouseEvent& event) { strip.wheelOutside(event); }

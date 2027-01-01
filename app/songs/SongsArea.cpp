@@ -215,8 +215,20 @@ void SongsArea::pressGroup()
     refresh();
 }
 
+void SongsArea::pressSelect()
+{
+    if (const auto* box = workspace.openPatternSelection()) {
+        selectBlock(songs::blockBetween(box->from, box->to));
+        refresh();
+    } else if (canUseStrip()) {
+        workspace.beginPatternSelection();
+    }
+}
+
 void SongsArea::moveSelector(SlotDistance distance)
 {
+    if (workspace.openPatternSelection())
+        return workspace.moveSecondCorner(distance);
     if (!canUseStrip())
         return;
     const int place = workspace.shownPlace() + distance.steps;
@@ -356,7 +368,8 @@ void SongsArea::refreshButtons()
 {
     explainButtons();
     refreshGroupButtons();
-    const juce::String finishFirst = "Finish Clone or Select in the Note Grid first.";
+    const juce::String finishFirst = workspace.openPatternSelection() ? "Finish Select in the Pattern Grid first."
+                                                                    : "Finish Clone or Select in the Note Grid first.";
     for (const auto& [action, button] : actionButtons)
         button->allowUnless(workspace.isHalfDone() ? finishFirst : arranger.whyNot(action));
 }
@@ -521,6 +534,8 @@ songs::StripState SongsArea::stripState() const
                             .copyStep = workspace.copyStep(),
                             .isArranged = hasHistoryArranged || (columnBefore && hasOtherPatterns(*columnBefore)),
                             .dragAction = workspace.dragAction()};
+    if (const auto* box = workspace.openPatternSelection())
+        state.openSelection = *box;
     if (const auto first = firstOfNewGroup())
         state.group = PlaceRange{*first, *first};
     if (const auto place = playingPlace()) {

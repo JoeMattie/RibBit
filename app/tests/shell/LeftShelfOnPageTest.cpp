@@ -3,6 +3,7 @@
 #include "core/edit/AutomationCommands.h"
 #include "files/SynthRules.h"
 #include "songfile/format/SongText.h"
+#include "songs/ColumnBox.h"
 #include "synth/engine/SongAutomation.h"
 
 using namespace iconsequence;
@@ -654,5 +655,76 @@ TEST_CASE("forward Delete removes only the active pattern selection")
         CHECK(rig.workspace.selection() == SlotRect::single(start));
         rig.type(juce::KeyPress{'z', juce::ModifierKeys::commandModifier, 0});
         CHECK(rig.app.editor.song() == before);
+    }
+}
+
+TEST_CASE("Pattern Select extends with the pad and arrow keys, confirms and cancels without moving the notes")
+{
+    for (const int width : {960, 1280}) {
+        CAPTURE(width);
+        PageWithButtons rig;
+        rig.page.setSize(width, width * 5 / 8);
+        rig.window.setSize(width, width * 5 / 8);
+        rig.openTwoColumns();
+        rig.workspace.select({1, 4, 2, 3});
+        rig.clickAt(find<juce::Component>(rig.page, "Song"), {42, 22});
+        REQUIRE(rig.workspace.selectedSlot() == OrderSlot{0, 0});
+        const auto notes = rig.workspace.selection();
+        const auto before = rig.app.editor.snapshot();
+        const auto& target = find<juce::Component>(rig.page, "Edit target");
+        const auto frames = rig.all<songs::BlockFrame>();
+        REQUIRE(frames.size() == 1);
+        auto& frame = *frames.front();
+        const auto edge = [&] {
+            REQUIRE(frame.isShowing());
+            const auto image = frame.createComponentSnapshot(frame.getLocalBounds());
+            return image.getPixelAt(image.getWidth() / 2, 1);
+        };
+        const auto check = [&](songs::PatternBlock box, juce::Colour colour) {
+            CHECK(target.getDescription() == "Patterns");
+            CHECK(rig.workspace.selection() == notes);
+            CHECK(rig.workspace.selectedSlot() == OrderSlot{0, 0});
+            CHECK(rig.app.editor.snapshot() == before);
+            CHECK(edge() == colour);
+            CHECK(frame.block() == box);
+        };
+        rig.clickButton(selectTitle);
+        check({{0, 0}, 0, 0}, juce::Colours::white);
+        rig.clickButton("Step forward");
+        rig.type(juce::KeyPress::downKey);
+        rig.type(juce::KeyPress::rightKey);
+        const songs::PatternBlock confirmed{{0, 1}, 0, 1};
+        check(confirmed, juce::Colours::white);
+        rig.type(juce::KeyPress::deleteKey);
+        check(confirmed, juce::Colours::white);
+        rig.clickButton(selectTitle);
+        check(confirmed, look::colour::active);
+        CHECK_FALSE(rig.workspace.isHalfDone());
+
+        rig.pressWithReturn(selectTitle);
+        rig.clickButton("Step down");
+        rig.clickButton("Step down");
+        rig.type(juce::KeyPress::upKey);
+        check({{0, 0}, 0, 1}, juce::Colours::white);
+        rig.type(juce::KeyPress::escapeKey);
+        check(confirmed, look::colour::active);
+        CHECK_FALSE(rig.workspace.isHalfDone());
+        rig.touchButton("Switch grid focus");
+        CHECK(edge() == look::colour::outline);
+        CHECK(rig.workspace.selection() == notes);
+
+        rig.touchButton("Switch grid focus");
+        rig.clickButton("Step forward");
+        rig.clickButton("Step down");
+        REQUIRE(rig.workspace.selectedSlot() == OrderSlot{1, 1});
+        rig.pressWithReturn(selectTitle);
+        rig.type(juce::KeyPress::leftKey);
+        rig.type(juce::KeyPress::upKey);
+        CHECK(edge() == juce::Colours::white);
+        CHECK(frame.block() == confirmed);
+        rig.type(juce::KeyPress::returnKey);
+        CHECK(edge() == look::colour::active);
+        CHECK(frame.block() == confirmed);
+        CHECK(rig.app.editor.snapshot() == before);
     }
 }

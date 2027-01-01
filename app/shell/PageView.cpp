@@ -233,6 +233,7 @@ public:
                 songs.deleteSelection();
             return true;
         };
+        shelf.selectPatterns = [this] { songs.pressSelect(); };
         shelf.stepPattern = [this](int steps) { songs.moveSelector({.steps = steps}); };
         shelf.changePatternNumber = [this](int step) { songs.changePatternNumber(step); };
         shelf.canChangePatternNumber = [this](int step) { return songs.canChangePatternNumber(step); };
@@ -770,10 +771,12 @@ private:
     void mouseDown(const juce::MouseEvent& event) override
     {
         auto* part = event.originalComponent;
-        if (part == &songs || part == &songs.groupButton() || songs.isParentOf(part))
-            targetPatterns(true);
-        else if (part == &grid || grid.isParentOf(part))
-            targetPatterns(false);
+        const bool patterns = part == &songs || part == &songs.groupButton() || songs.isParentOf(part);
+        if (patterns || part == &grid || grid.isParentOf(part)) {
+            if (context.workspace.openPatternSelection())
+                context.workspace.cancelHalfDone();
+            targetPatterns(patterns);
+        }
     }
 
     void selectionChanged() override
@@ -791,7 +794,8 @@ private:
         views.repaint();
         const bool hiddenSwitch = context.workspace.isGridCovered() && controls.mixerButton().showsRack();
         const bool keepTarget = hiddenSwitch || lastSide == context.workspace.side();
-        targetPatterns(editingPatterns && keepTarget && !context.workspace.isHalfDone());
+        targetPatterns(context.workspace.openPatternSelection() ||
+                       (editingPatterns && keepTarget && !context.workspace.isHalfDone()));
     }
     void letGoOfSong() override { lastInput.endPresses(); }
 

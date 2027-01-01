@@ -382,6 +382,12 @@ public:
         return halfDone ? std::get_if<OpenSelection>(&halfDone->what) : nullptr;
     }
 
+    void beginPatternSelection();
+    const OpenPatternSelection* openPatternSelection() const
+    {
+        return halfDone ? std::get_if<OpenPatternSelection>(&halfDone->what) : nullptr;
+    }
+
     /// What the Move/Copy button is set to. Move at first.
     DragAction dragAction() const { return chosenDragAction; }
     void setDragAction(DragAction);
