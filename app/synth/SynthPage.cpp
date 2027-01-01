@@ -2,6 +2,7 @@
 #include "../controls/MeantSwitch.h"
 #include "InstrumentKnobs.h"
 #include "ToText.h"
+#include "core/edit/InstrumentCommands.h"
 
 namespace iconsequence {
 
@@ -105,6 +106,16 @@ public:
           hold(notePreview)
     {
         setTitle("Sound");
+        set.setTooltip("Confirm this instrument and return to playing");
+        set.onClick = [this, &context, pad = context.workspace.targetedPad(), song = context.workspace.songsShown()] {
+            if (pad && song == context.workspace.songsShown() && !instrument.belongsToTrack()) {
+                const auto chosen = instrument.number();
+                if (context.editor.song().padInstrument(*pad) != chosen &&
+                    !context.workspace.change(assignPad(*pad, chosen)))
+                    return;
+            }
+            context.panels.returnToPlaying(PanelHost::Exit::set);
+        };
         save.setTitle("Save sound"); // The song has a Save too.
         drum.setTooltip("Marks this sound as a drum. It changes nothing you hear: transposing leaves drums alone.");
         arp.setTooltip(toText(controlInfo(Control::arpeggio).explanation));
@@ -118,8 +129,8 @@ public:
             naming.takeKeyboard();
         };
 
-        for (auto* component : std::initializer_list<juce::Component*>{&picker, &previous, &name, &next, &save, &saveAs,
-                                                                       &drum, &arp, &hold})
+        for (auto* component : std::initializer_list<juce::Component*>{&picker, &set, &previous, &name, &next, &save,
+                                                                       &saveAs, &drum, &arp, &hold})
             addAndMakeVisible(component);
         addChildComponent(knobs);
         addChildComponent(hint);
@@ -142,6 +153,7 @@ public:
                       listIsOpen ? "Shows the controls again" : "Shows all sounds to choose from");
         name.setToggleState(listIsOpen, juce::dontSendNotification);
         const auto isDrawingUnfinished = drawing.isWaiting(); // The sound has it already, although nothing shows it.
+        set.setEnabled(sound != nullptr);
         save.setEnabled(instrument.canSave() && !isDrawingUnfinished);
         saveAs.setEnabled(sound != nullptr && !isDrawingUnfinished);
         save.setTooltip(isDrawingUnfinished ? whySaveIsOff : howToSave);
@@ -221,6 +233,7 @@ public:
         placeLast(drum, drumWidth, look::size::gap);
         placeLast(saveAs, saveAsWidth, titleGap);
         placeLast(save, saveWidth, look::size::gap);
+        place(set, look::size::touchTarget, look::size::gap);
         place(previous, look::size::touchTarget, titleGap);
         next.setBounds(area.removeFromRight(look::size::touchTarget));
         area.removeFromRight(titleGap);
@@ -268,7 +281,7 @@ private:
         naming.setVisible(soundToName && !isNamingFolder());
         namingWave.setVisible(!isNaming() && drawing.isOn());
         for (auto* component :
-             std::initializer_list<juce::Component*>{&previous, &name, &next, &save, &saveAs, &drum, &arp})
+             std::initializer_list<juce::Component*>{&set, &previous, &name, &next, &save, &saveAs, &drum, &arp})
             component->setVisible(!choosing && !isNaming() && !drawing.isOn());
         hold.setVisible(!choosing && !isNaming()); // One wants to hear what one draws.
         resized();
@@ -279,6 +292,7 @@ private:
     std::optional<NamedSound> soundToName;
     bool showsFolderNaming = false;
     InstrumentPicker picker;
+    juce::TextButton set{"Set"};
     SoundArrow previous, next;
     SoundSwitch drum{"Drum", instrument, &OpenInstrument::isDrum, &OpenInstrument::setDrum};
     SoundSwitch arp{"Arp", instrument, &OpenInstrument::isArpeggiatorOn, &OpenInstrument::setArpeggiator,
