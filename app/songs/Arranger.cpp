@@ -279,6 +279,8 @@ bool Arranger::addPatternIn(OrderSlot slot)
 
 RightClicked Arranger::copyAt(OrderSlot slot, std::optional<OrderSlot> selected, CopyOfPattern kind)
 {
+    if (kind == CopyOfPattern::withSameNumber && patternIn(slot))
+        return takeOutOrCopyInto(slot, selected);
     if (const auto box = block()) {
         const auto to = box->movedTo(slot);
         const bool overlaps = to.places.first <= box->places.last && box->places.first <= to.places.last &&
@@ -289,11 +291,8 @@ RightClicked Arranger::copyAt(OrderSlot slot, std::optional<OrderSlot> selected,
     }
     if (!selected || *selected == slot)
         return RightClicked::nothing;
-    const auto source = patternIn(*selected);
-    if (source == patternIn(slot) && (!source || kind == CopyOfPattern::withSameNumber))
-        return RightClicked::nothing;
-    if (!source) {
-        if (!workspace.change(copyPatternTo(slot, *selected, kind)))
+    if (!patternIn(*selected)) {
+        if (!patternIn(slot) || !workspace.change(copyPatternTo(slot, *selected, kind)))
             return RightClicked::nothing;
         workspace.selectNew(selected->place, selected->row);
         return RightClicked::copiedBack;
@@ -304,10 +303,20 @@ RightClicked Arranger::copyAt(OrderSlot slot, std::optional<OrderSlot> selected,
 RightClicked Arranger::takeOutOrCopyInto(OrderSlot slot, std::optional<OrderSlot> selected)
 {
     if (patternIn(slot)) {
+        auto source = block();
         const auto columnsBefore = editor.song().order.size();
         if (!carryOut(planToEmpty(slot)))
             return RightClicked::nothing;
-        return editor.song().order.size() < columnsBefore ? RightClicked::tookColumn : RightClicked::tookPattern;
+        const bool removedColumn = editor.song().order.size() < columnsBefore;
+        if (source && removedColumn) {
+            if (slot.place < source->places.first)
+                --source->places.first;
+            if (slot.place <= source->places.last)
+                --source->places.last;
+        }
+        if (source && source->places.first <= source->places.last && !patternsIn(editor.song().order, *source).empty())
+            rememberBlock(*source);
+        return removedColumn ? RightClicked::tookColumn : RightClicked::tookPattern;
     }
     if (!selected || !patternIn(*selected)) {
         workspace.say(needsOnePattern);

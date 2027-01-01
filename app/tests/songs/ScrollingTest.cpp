@@ -395,7 +395,7 @@ TEST_CASE("a right click far from the chosen column leaves the song where it is"
     rig.tap(OrderSlot{25, 2});
     CHECK(rig.app.editor.song().order.at(25).at(2));
     rig.tap(OrderSlot{25, 0});
-    CHECK(rig.app.editor.song().order.at(25).at(0) == rig.app.editor.song().order.at(3).at(0));
+    CHECK_FALSE(rig.app.editor.song().order.at(25).at(0));
     CHECK(rig.position() == before);
 }
 

@@ -890,8 +890,7 @@ TEST_CASE("the tooltip says what a place is, and warns when an edit would change
           "Drag with the right button to the right to repeat it, or to the left to select a group.");
     CHECK(tooltipAt(0, 1) == "Column 1, row B, tracks 5 to 8, pattern 01. Tap to select it. Drag to move it, with "
                              "Ctrl or the middle button to clone it. Press Shift during the drag to repeat it. "
-                             "Shift-drag to draw a box. Right-click to repeat the selection here. "
-                             "If the selection is empty, this pattern repeats there. "
+                             "Shift-drag to draw a box. Right-click to remove this pattern from this slot. "
                              "Right-drag to repeat this pattern in another slot.");
     CHECK(tooltipAt(1, 0).contains("plays in 2 places. An edit changes them all."));
     CHECK(tooltipAt(1, 1).contains("No pattern plays here."));

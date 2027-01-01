@@ -184,7 +184,7 @@ TEST_CASE("while there is a box, the buttons for one pattern are greyed out and 
         CHECK_FALSE(rig.isGreyedOut(title));
 }
 
-TEST_CASE("a right click that would overlap the box leaves its patterns and selection alone")
+TEST_CASE("a right click inside the box clears only the clicked pattern")
 {
     BoxRig rig;
     rig.draw({2, 2}, {0, 1});
@@ -192,9 +192,11 @@ TEST_CASE("a right click that would overlap the box leaves its patterns and sele
     REQUIRE(before);
     rig.press(right, rig.middleOf(OrderSlot{1, 1}));
     rig.letGo();
+    CHECK(rig.order() == "00/01/02 03 05/--/06/07 08");
+    CHECK(rig.box() == before);
+    rig.undo();
     CHECK(rig.order() == asBefore);
     CHECK(rig.box() == before);
-    CHECK_FALSE(rig.app.editor.canUndo());
 }
 
 TEST_CASE("a tap, a group and any change of the song end the box")

@@ -218,16 +218,38 @@ TEST_CASE("a right drag from outside a box erases before empty columns close up"
     CHECK(rig.order() == asBefore);
 }
 
-TEST_CASE("mouse right click repeats the selected block only on release and Undo restores it")
+TEST_CASE("mouse right click clears one pattern before repeating the selected block")
 {
     BoxRig rig;
     rig.draw({1, 1}, {0, 0});
     rig.press(Mods::rightButtonModifier, rig.middleOf(OrderSlot{2, 0}));
     CHECK(rig.order() == asBefore);
     rig.letGo();
+    const auto cleared = "00/01/02 03/04 --/--/06/07 08";
+    CHECK(rig.order() == cleared);
+    CHECK(rig.box() == SeenBox{{{0, 1}, 0, 1}, Look::done});
+    rig.press(Mods::rightButtonModifier, rig.middleOf(OrderSlot{2, 0}));
+    rig.letGo();
     CHECK(rig.order() == "00/01/02 03/04 00/01/06/07 03/04");
     CHECK(rig.box() == SeenBox{{{2, 3}, 0, 1}, Look::done});
     rig.undo();
+    CHECK(rig.order() == cleared);
+    rig.undo();
     CHECK(rig.order() == asBefore);
     CHECK(rig.box() == SeenBox{{{0, 1}, 0, 1}, Look::done});
+}
+
+TEST_CASE("mouse right click follows the box when deleting an earlier column")
+{
+    BoxRig rig{{{-1, 5}, {0}, {1, 2}, {3, 4}, {5}}};
+    rig.draw({3, 1}, {2, 1});
+    const auto before = rig.order();
+    const auto target = rig.middleOf(OrderSlot{0, 1});
+    rig.press(Mods::rightButtonModifier, target);
+    rig.letGo();
+    CHECK(rig.box() == SeenBox{{{1, 2}, 1, 1}, Look::done});
+    CHECK(rig.order() == "00 01/02 03/04 05");
+    rig.undo();
+    CHECK(rig.order() == before);
+    CHECK(rig.box() == SeenBox{{{2, 3}, 1, 1}, Look::done});
 }
