@@ -206,8 +206,8 @@ void SoundList::resized()
     auto area = getLocalBounds();
     side.setBounds(area.removeFromRight(Shelf::sideWidth));
     area.removeFromRight(2 * look::size::gap);
-    // Three columns keep all six families in view alongside This song, Defaults and Custom 1.
-    folders->setBounds(area.removeFromLeft(instrument.presets().hasFactoryFolders() ? 340 : Shelf::foldersWidth));
+    // Four columns keep all seven families in view alongside This song, Defaults and Custom 1.
+    folders->setBounds(area.removeFromLeft(instrument.presets().hasFactoryFolders() ? 445 : Shelf::foldersWidth));
     area.removeFromLeft(Shelf::gapBetweenShelves);
     if (instruments->isVisible()) {
         instruments->setBounds(area.removeFromLeft((area.getWidth() - Shelf::gapBetweenShelves) / 2));
