@@ -2,7 +2,9 @@ cmake_minimum_required(VERSION 3.25)
 
 set(CMAKE_OSX_DEPLOYMENT_TARGET 11.0 CACHE STRING "Oldest macOS the build runs on")
 
-project(iConsequence VERSION 0.1.0 LANGUAGES CXX)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS cmake/VERSION)
+file(STRINGS cmake/VERSION project_version LIMIT_COUNT 1)
+project(iConsequence VERSION "${project_version}" LANGUAGES CXX)
 
 # Links the Windows runtime into the program, so nobody has to install it. Every library must match.
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")

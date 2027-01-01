@@ -31,7 +31,8 @@ python3 app/about/third_party_notices.py --app RibBit --juce external/JUCE \
     --library "yyjson 0.13.0" MIT https://github.com/ibireme/yyjson "$yyjson" \
     --output "$out/site/THIRD-PARTY-NOTICES.txt"
 python3 app/browser/assets.py "$out/assets" "$out/site"
-version=0.1.0
+version=${ICONSEQUENCE_BUILD_VERSION:-$(<cmake/VERSION)}
+[[ $version =~ ^[0-9A-Za-z.-]+$ ]] || { echo "Invalid ICONSEQUENCE_BUILD_VERSION" >&2; exit 1; }
 cmake -Dgit=git -Dsource="$PWD" -Dversion="$version" -Doutput="$out/assets/BuildInfo.h" -P app/about/write_build_info.cmake
 flags+=("-DICONSEQUENCE_VERSION=\"$version\"" -I"$out/assets" '-DICONSEQUENCE_PRODUCT_NAME="RibBit"')
 "$llvm/bin/clang++" -std=c++20 "${flags[@]}" -Wno-c23-extensions -c "$out/assets/assets.cpp" -o "$out/objects/assets.o"
