@@ -139,7 +139,7 @@ private:
 
 class BlockFrame final : public juce::Component {
 public:
-    enum class Look { drawn, done, moved, cloned, repeated };
+    enum class Look { drawn, done, moved, cloned, repeated, erased };
 
     BlockFrame();
 

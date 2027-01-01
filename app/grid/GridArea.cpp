@@ -900,12 +900,23 @@ void GridArea::showAfter(grid::GridPicture& picture, const Command& command)
 void GridArea::showWhatTheReleaseWillDo(grid::GridPicture& picture)
 {
     if (press->kind == PressKind::rightStroke) {
+        const auto frame = strokeFrame(press->stroke, stepCount);
+        if (!frame.isEmpty())
+            picture.strokeFrame = SlotRect{.track = frame.getY(), .step = frame.getX(),
+                                           .tracks = frame.getHeight(), .steps = frame.getWidth()};
         showAfter(picture, strokeCommand(*press));
         return;
     }
     if (press->kind == PressKind::paintNotes || press->kind == PressKind::eraseRow) {
-        if (press->to.step != press->from.step)
+        if (press->to.step != press->from.step) {
+            if (press->kind == PressKind::paintNotes) {
+                auto first = press->from;
+                if (press->startsOnFilledSlot)
+                    first.step += press->to.step > first.step ? 1 : -1;
+                picture.strokeFrame = SlotRect::spanning(first, {first.track, press->to.step});
+            }
             showAfter(picture, editRow(*press));
+        }
         return;
     }
     const bool swaps = press->kind == PressKind::swapSlot && press->action() == DragAction::move;

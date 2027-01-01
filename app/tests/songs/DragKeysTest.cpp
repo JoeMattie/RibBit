@@ -214,7 +214,7 @@ TEST_CASE("between two columns, the line has the colour of what the key does")
     CHECK(rig.selected() == "3:3");
 }
 
-TEST_CASE("the box around the place, and the one around what hangs on the pointer, are white, red or green")
+TEST_CASE("the box around the place, and the one around what hangs on the pointer, are white for moves and red for either copy")
 {
     const auto edgeOf = [](juce::Component& box) {
         const auto picture = box.createComponentSnapshot(box.getLocalBounds(), true, 1.0f);
@@ -227,7 +227,7 @@ TEST_CASE("the box around the place, and the one around what hangs on the pointe
     rig.press(none);
     rig.dragTo(rig.middleOf(to));
     for (const auto& [keys, wanted] : {std::pair{none, look::colour::focus}, {ctrl, look::colour::ribbitRed},
-                                       {shift, look::colour::active}, {none, look::colour::focus}}) {
+                                       {shift, look::colour::ribbitRed}, {none, look::colour::focus}}) {
         CAPTURE(keys);
         rig.hold(keys);
         for (auto* box : std::initializer_list<juce::Component*>{rig.onTop<songs::DropMark>(),

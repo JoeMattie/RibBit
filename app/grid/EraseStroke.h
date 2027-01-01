@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <cmath>
 #include <optional>
 #include <set>
@@ -45,14 +46,22 @@ struct EraseStroke {
         }
     }
 
+    juce::Rectangle<int> currentBox() const
+    {
+        return previous ? boxAt(previous->toInt()) : juce::Rectangle<int>{};
+    }
+
 private:
+    juce::Rectangle<int> boxAt(juce::Point<int> point) const
+    {
+        if (footprint.isEmpty())
+            return {point.x, point.y, 1, 1};
+        return footprint.translated(point.x, point.y).getIntersection(bounds);
+    }
+
     void cover(int x, int y)
     {
-        if (footprint.isEmpty()) {
-            cells.emplace(x, y);
-            return;
-        }
-        const auto box = footprint.translated(x, y).getIntersection(bounds);
+        const auto box = boxAt({x, y});
         for (int column = box.getX(); column < box.getRight(); ++column)
             for (int row = box.getY(); row < box.getBottom(); ++row)
                 cells.emplace(column, row);
@@ -79,6 +88,16 @@ struct BoxRepeats {
 };
 
 using RightStroke = std::variant<EraseStroke, BoxRepeats>;
+
+inline juce::Rectangle<int> strokeFrame(const RightStroke& stroke, int columns)
+{
+    if (const auto* erase = std::get_if<EraseStroke>(&stroke))
+        return erase->currentBox();
+    const auto& repeats = std::get<BoxRepeats>(stroke);
+    const auto first = repeats.source.getRight();
+    return {first, repeats.source.getY(), std::max(0, std::min(columns, repeats.end) - first),
+            repeats.source.getHeight()};
+}
 
 inline RightStroke boxStroke(juce::Rectangle<int> box, juce::Point<int> press, juce::Rectangle<int> grid)
 {

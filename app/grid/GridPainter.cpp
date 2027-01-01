@@ -285,6 +285,8 @@ std::vector<Frame> framesIn(const GridPicture& picture)
     if (picture.selection != SlotRect::single(picture.cursor))
         frames.push_back({picture.selection, colour});
     frames.push_back({SlotRect::single(picture.cursor), colour});
+    if (picture.strokeFrame)
+        frames.push_back({*picture.strokeFrame, look::colour::ribbitRed});
     return frames;
 }
 

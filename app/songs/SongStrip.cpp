@@ -1172,6 +1172,22 @@ void SongStrip::showBox()
             columns->blockFrame.show(*block, look, selectorColour);
         columns->blockFrame.setVisible(block.has_value());
     };
+    if (held && held->stroke && held->hasMoved) {
+        const bool erasing = std::holds_alternative<EraseStroke>(*held->stroke);
+        const auto frame = strokeFrame(*held->stroke, static_cast<int>(held->repeatPreview.size()));
+        if (!frame.isEmpty())
+            return show(PatternBlock{{frame.getX(), frame.getRight() - 1}, frame.getY(), frame.getBottom() - 1},
+                        erasing ? BlockFrame::Look::erased : BlockFrame::Look::repeated);
+    }
+    if (held && held->kind == PressKind::editRow && held->rowAction.kind == RowAction::repeat &&
+        held->from.place != held->to.place) {
+        auto block = held->sweptBlock(count());
+        if (held->from.place < held->to.place)
+            ++block.places.first;
+        else
+            --block.places.last;
+        return show(block, BlockFrame::Look::repeated);
+    }
     if (held && held->drawsBlock)
         return show(blockDrawnBy(*held), BlockFrame::Look::drawn);
     if (!held || !held->isLifted || !held->box)

@@ -26,6 +26,7 @@ struct GridPicture {
     std::optional<SlotRect> liftedFrom;
     bool landsAsCopy = false; // Whether the block also stays where it was. Its new place is red then, not white.
 
+    std::optional<SlotRect> strokeFrame{};
     bool isBoxBeingDrawn = false;
 
     // The tracks that MUTE or SOLO silences.
