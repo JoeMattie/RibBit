@@ -8,6 +8,9 @@ constexpr float boxSize = 24.0f; // The pictures below are drawn in a square of 
 constexpr float lineWidth = 2.0f;
 constexpr float largestSize = 34.0f;
 
+constexpr auto upperGrid = "M2 2 H13 V10 H2 Z M2 6 H13 M7.5 2 V10";
+constexpr auto lowerGrid = "M2 14 H13 V22 H2 Z M2 18 H13 M7.5 14 V22";
+
 struct Drawing {
     const char* lines = "";
     const char* solid = "";
@@ -34,9 +37,9 @@ Drawing drawingOf(Icon icon)
     case Icon::glide:
         return {.lines = "M2 18 H6 C12 18 12 6 18 6 H22"};
     case Icon::patternGrid:
+        return {.lines = lowerGrid};
     case Icon::noteGrid:
-        return {.lines = "M2 2 H13 V10 H2 Z M2 6 H13 M7.5 2 V10 "
-                         "M2 14 H13 V22 H2 Z M2 18 H13 M7.5 14 V22"};
+        return {.lines = upperGrid};
     case Icon::undo:
         return {.lines = "M9 4 L4 9 L9 14 M4 9 H15 A5 5 0 0 1 15 19 H9"};
     case Icon::redo:
@@ -163,6 +166,7 @@ void drawIcon(juce::Graphics& g, Icon icon, juce::Rectangle<float> area, bool en
         const bool up = icon == Icon::patternGrid;
         if (enabled)
             g.setColour(up ? look::colour::ribbitGreen : look::colour::ribbitRed);
+        g.strokePath(juce::Drawable::parseSVGPath(up ? upperGrid : lowerGrid), stroke, fit);
         const auto arrow = up ? "M19 21 V3 M15.5 7 L19 3 L22.5 7" : "M19 3 V21 M15.5 17 L19 21 L22.5 17";
         g.strokePath(juce::Drawable::parseSVGPath(arrow), stroke, fit);
     }
