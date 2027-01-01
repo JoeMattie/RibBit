@@ -9,7 +9,6 @@ namespace iconsequence {
 
 namespace {
 
-constexpr int computerKeysWidth = 124;
 constexpr std::string_view padPlaces = "ZXCVBNM,ASDFGHJK";
 constexpr int firstPadNote = 36;
 
@@ -342,7 +341,7 @@ void KeyboardArea::showLetters()
     const auto letterFor = [&all](int octaves) {
         return std::ranges::find(all, octaves, &ComputerKey::octaves)->label;
     };
-    computerKeys.change(Icon::computerKeys, "Computer Keys", "Computer keys",
+    computerKeys.change(Icon::computerKeys, "", "Computer keys",
                         "Letters on the computer's keyboard play the notes marked on the keys. " + letterFor(-1) +
                             " and " + letterFor(1) + " change the octave, also while this is off");
     if (pads.isVisible()) {
@@ -615,7 +614,7 @@ juce::Component& KeyboardArea::entryButtons()
         x += width + look::size::gap;
     };
     place(keytar, look::size::touchTarget);
-    place(computerKeys, computerKeysWidth);
+    place(computerKeys, look::size::touchTarget);
     place(showPads, look::size::touchTarget);
     place(octaveDown, 72);
     place(octaveUp, 72);
@@ -635,7 +634,7 @@ void KeyboardArea::resized()
 
     if (computerKeys.getParentComponent() == this) {
         showPads.setBounds(top.removeFromRight(look::size::touchTarget + gap).withTrimmedLeft(gap));
-        computerKeys.setBounds(top.removeFromRight(computerKeysWidth + gap).withTrimmedLeft(gap));
+        computerKeys.setBounds(top.removeFromRight(look::size::touchTarget + gap).withTrimmedLeft(gap));
         keytar.setBounds(top.removeFromRight(look::size::touchTarget + gap).withTrimmedLeft(gap));
         octaveDown.setBounds(top.removeFromLeft(buttonWidth));
         octaveUp.setBounds(top.removeFromRight(buttonWidth));
