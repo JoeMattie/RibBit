@@ -6,6 +6,7 @@
 #include "../controls/PlaceGroup.h"
 #include "../controls/WheelNotches.h"
 #include "../grid/EraseStroke.h"
+#include "../grid/MidpointSpan.h"
 #include "ColumnBox.h"
 #include "NumberDrag.h"
 #include "Places.h"
@@ -194,8 +195,11 @@ private:
         std::optional<OrderSlot> selected;
         RowAction rowAction;
         juce::Point<float> grabbedAt;      // Distance from the top left of the slot or the column
+        juce::Point<float> dragStart{};    // In columns coordinates, for midpoint box selection
+        juce::Point<float> dragNow{};
         PressTime pressed;
         bool dragsSelection = false;
+        bool startedInSelectMode = false;
         bool skipsRightClick = false;
         bool hasLeft = false; // It was somewhere else than where it began, so it is no right click any more.
         bool isLifted = false;
@@ -214,10 +218,10 @@ private:
         std::optional<RightStroke> stroke;
         std::vector<Column> repeatPreview;
 
-        bool startsShiftBox() const
+        bool startsBoxDrag() const
         {
             return from.row && button == PressButton::left && source.isMouse() && !isLifted &&
-                   keys.asked() == CopyOfPattern::withSameNumber;
+                   (startedInSelectMode || keys.asked() == CopyOfPattern::withSameNumber);
         }
         bool copiesSlot() const { return from.row && button == PressButton::right && source.isMouse(); }
         bool changesNothing() const { return to == from && !isBetween; }

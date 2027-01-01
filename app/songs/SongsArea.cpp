@@ -91,7 +91,11 @@ SongsArea::SongsArea(AppContext& contextToUse) : context(contextToUse), workspac
         return arranger.changeNumber(slot, pattern);
     });
     strip.onSelectBlock = whenTappable([this](const songs::PatternBlock& block) { selectBlock(block); });
-    strip.onEndBlock = whenTappable([this] { arranger.selectBlock(std::nullopt); });
+    strip.onEndBlock = whenTappable([this] {
+        if (workspace.openPatternSelection())
+            workspace.cancelHalfDone();
+        arranger.selectBlock(std::nullopt);
+    });
     strip.onDropBlock = whenUsable(
         [this](const songs::PatternBlock& from, const songs::DropTarget& to, std::optional<CopyOfPattern> copies) {
             return arranger.dropBlock(from, to, copies);
@@ -250,6 +254,8 @@ void SongsArea::tap(int place, std::optional<int> row)
     if (place >= static_cast<int>(context.editor.song().order.size()))
         return; // Behind the last column. Or a screen reader names a column that has just gone.
     if (!isChoosingGroup) {
+        if (workspace.openPatternSelection())
+            workspace.cancelHalfDone();
         const juce::ScopedValueSetter<bool> duringTap{tappingSlot, row.has_value()};
         const auto& column = context.editor.song().order[static_cast<size_t>(place)];
         if (!row)
