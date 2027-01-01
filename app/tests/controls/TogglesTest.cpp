@@ -78,6 +78,58 @@ TEST_CASE("whoever had Two rows on in test 34 has it on under its new name, Keyt
     CHECK(keytar.getTooltip().startsWith("Keytar. Two rows of keys in place of the piano."));
 }
 
+TEST_CASE("Keytar accessibility switches the visible keys and the note written by S")
+{
+    test::KeyboardRig rig;
+    OptionsArea options{rig.app};
+    auto& strip = test::find(rig.area, "Keytar");
+    auto& option = test::find(options, "Keytar");
+    auto& keys = rig.piano();
+    const auto toggle = [](juce::Component& button) {
+        REQUIRE(button.createAccessibilityHandler()->getActions().invoke(juce::AccessibilityActionType::toggle));
+    };
+
+    rig.app.toggles.setComputerKeysPlayNotes(true);
+    rig.app.toggles.setRootAndScale({.root = 0, .scale = Scale::major});
+    test::click(rig.area, "Octave up");
+    toggle(option);
+    test::click(rig.area, "Scale only");
+    toggle(option);
+
+    bool pianoSelected = rig.area.showsPiano();
+    rig.area.onSurfaceChange = [&] { pianoSelected = rig.area.showsPiano(); };
+    int step = 0;
+    const auto check = [&](bool keytar, const juce::String& pitch) {
+        CAPTURE(step);
+        CHECK(strip.getToggleState() == keytar);
+        CHECK(option.getToggleState() == keytar);
+        CHECK(keys.isVisible());
+        CHECK(pianoSelected == !keytar);
+        CHECK(keys.getTitle() == (keytar ? "Two rows of keys" : "Piano keys"));
+        rig.app.workspace.tapSlot({0, step});
+        REQUIRE(rig.type('S'));
+        rig.letGo();
+        REQUIRE(rig.noteAt(0, step));
+        CHECK(piano::nameOf(rig.noteAt(0, step)->pitch) == pitch);
+        ++step;
+    };
+    check(false, "C#2");
+    SUBCASE("turn Keytar on in the strip and off in Options")
+    {
+        toggle(strip);
+        check(true, "F-2");
+        toggle(option);
+        check(false, "C#2");
+    }
+    SUBCASE("turn Keytar on in Options and off in the strip")
+    {
+        toggle(option);
+        check(true, "F-2");
+        toggle(strip);
+        check(false, "C#2");
+    }
+}
+
 TEST_CASE("a playhead style that this version does not know becomes the line")
 {
     juce::PropertySet settings;
