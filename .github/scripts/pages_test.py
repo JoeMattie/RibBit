@@ -2,90 +2,138 @@ import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from pages import check_release, check_site, check_revision
+from pages import check_site, check_revision
 
 
 class PagesTest(unittest.TestCase):
-    revision = 'a' * 40
-    tag = '0.1.0-test.76'
-
     def test_full_commit_only(self):
-        check_revision(self.revision, '', 'false')
-        check_revision('6c55bd660826c877b7fac167b97ee9ff7e856f9c', '', 'true')
-        check_revision(self.revision, self.tag, 'true')
-        with self.assertRaises(ValueError):
-            check_revision(self.revision, '', 'true')
-        for value in ['main', 'HEAD~1', self.tag, 'a' * 39, 'a' * 40 + '\n']:
+        revision = 'a' * 40
+        check_revision(revision, '', 'false')
+        check_revision(revision, 'b' * 64, 'true')
+        for value in ['main', 'HEAD~1', 'a' * 39, revision + '\n', revision.upper()]:
             with self.subTest(value=value), self.assertRaises(ValueError):
-                check_revision(value, self.tag, 'false')
+                check_revision(value, '', 'false')
+        for digest in ['', 'a' * 63, 'A' * 64, 'b' * 64 + '\n', '0.1.0-test.76']:
+            with self.subTest(digest=digest), self.assertRaises(ValueError):
+                check_revision(revision, digest, 'true')
+        with self.assertRaises(ValueError):
+            check_revision(revision, 'invalid', 'false')
 
-    def test_published_release(self):
-        data = {
-            f'git/ref/tags/{self.tag}': {'object': {'type': 'commit', 'sha': self.revision}},
-            f'releases/tags/{self.tag}': {
-                'tag_name': self.tag, 'draft': False, 'prerelease': True, 'published_at': '2026-12-31',
-                'target_commitish': self.revision,
-                'body': f'Version {self.tag}, commit {self.revision}\n<!-- run 123 -->\n',
-            },
-            'actions/runs/123': {
-                'path': '.github/workflows/release.yml', 'event': 'workflow_dispatch',
-                'head_branch': 'main', 'head_sha': self.revision, 'display_title': f'Test release {self.tag}',
-                'status': 'completed', 'conclusion': 'success',
-            },
-        }
-        check_release(self.tag, self.revision, data.__getitem__)
-        for tag in ['main', '0.1.0-test.0', '0.1.0-test.01', self.tag + '/..']:
-            with self.assertRaises(ValueError):
-                check_release(tag, self.revision, data.__getitem__)
-        for record in data.values():
-            for key, value in record.items():
-                record[key] = {'type': 'commit', 'sha': 'b' * 40} if key == 'object' else None
-                with self.subTest(key=key), self.assertRaises(ValueError):
-                    check_release(self.tag, self.revision, data.__getitem__)
-                record[key] = value
+    def test_desktop(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory) / 'site'
+            root.mkdir()
+            classic = root / 'classic'
+            classic.mkdir()
+            for name in ('LICENSE.txt NOTICE.txt THIRD-PARTY-NOTICES.txt canvas.js fonts.js input.js '
+                         'instantiate.mjs scheduling.js audio-worklet.js').split():
+                (root / name).write_text(name)
+            for name in 'styles.css projects.js worklet.js renderer.js'.split():
+                (classic / name).write_text(name)
+            for wasm in (root / 'grid.wasm', classic / 'engine.wasm'):
+                wasm.write_bytes(b'\0asm\1\0\0\0')
+            (root / 'index.html').write_text(
+                '<a href="./classic/">Earlier</a><script src="./main.js"></script>'
+                '<a href="./NOTICE.txt"><a href="./LICENSE.txt"><a href="./THIRD-PARTY-NOTICES.txt">')
+            (root / 'main.js').write_text(
+                "import {x} from './audio.js'; fetch('./grid.wasm'); import './canvas.js'; "
+                "import './fonts.js'; import './input.js'; import './instantiate.mjs'; import './scheduling.js'")
+            (root / 'audio.js').write_text("new URL('./audio-worklet.js', import.meta.url)")
+            (classic / 'index.html').write_text(
+                '<a href="../">Return</a><input type="file" accept=".ribweb">'
+                '<script src="./ui.js"></script><link href="./styles.css">')
+            (classic / 'ui.js').write_text("import './engine.js'; import './projects.js'")
+            (classic / 'engine.js').write_text(
+                "fetch('./engine.wasm'); addModule('./worklet.js'); new Worker('./renderer.js')")
+            digest = check_site(root, 'desktop-site')
+            check_site(root, 'desktop-site', expected=digest)
+            for name in ('audio-worklet.js', 'classic/projects.js'):
+                file = root / name
+                file.write_text('changed')
+                with self.assertRaises(ValueError):
+                    check_site(root, 'desktop-site', expected=digest)
+                file.write_text(file.name)
+            for name, old, new in [
+                ('index.html', './classic/', './main.js'),
+                ('classic/index.html', '.ribweb', '.rib'),
+                ('classic/index.html', '../', './ui.js'),
+                ('audio.js', './audio-worklet.js', '../audio-worklet.js'),
+                ('audio.js', './audio-worklet.js', './main.js'),
+                ('classic/projects.js', 'projects.js', "import('https://example.org/script.js')"),
+                ('classic/styles.css', 'styles.css', "body {background:url(/font)}"),
+                ('grid.wasm', 'asm', 'bad'), ('classic/engine.wasm', 'asm', 'bad'),
+                ('NOTICE.txt', 'NOTICE.txt', ''), ('classic/worklet.js', 'worklet.js', ''),
+            ]:
+                file = root / name
+                original = file.read_bytes()
+                file.write_bytes(original.replace(old.encode(), new.encode()))
+                with self.subTest(name=name), self.assertRaises(ValueError):
+                    check_site(root, 'desktop-site')
+                file.write_bytes(original)
+            for name in ('fixture.js', 'classic/font.ttf', 'main.js.map', '.env'):
+                extra = root / name
+                extra.touch()
+                with self.assertRaises(ValueError):
+                    check_site(root, 'desktop-site')
+                extra.unlink()
+            for name in ('audio-worklet.js', 'classic/engine.wasm', 'THIRD-PARTY-NOTICES.txt', 'classic'):
+                file = root / name
+                moved = file.rename(root.parent / 'moved')
+                try:
+                    with self.assertRaises(ValueError):
+                        check_site(root, 'desktop-site')
+                    file.symlink_to(moved)
+                    with self.assertRaises(ValueError):
+                        check_site(root, 'desktop-site')
+                    file.unlink()
+                finally:
+                    moved.rename(file)
 
     def test_static_grid_package(self):
         with TemporaryDirectory() as directory:
             root = Path(directory)
             for name in ('index.html styles.css ui.js projects.js engine.js engine.wasm worklet.js renderer.js').split():
                 (root / name).write_text(name)
+            (root / 'engine.wasm').write_bytes(b'\0asm\1\0\0\0')
             grid = root / 'grid'
             grid.mkdir()
             for name in ('index.html main.js canvas.js fonts.js input.js instantiate.mjs meter.js scheduling.js '
                          'grid.wasm LICENSE.txt NOTICE.txt THIRD-PARTY-NOTICES.txt').split():
                 (grid / name).write_text(name)
+            (grid / 'grid.wasm').write_bytes(b'\0asm\1\0\0\0')
             with self.assertRaises(ValueError):
                 check_site(root)
             with self.assertRaises(ValueError):
-                check_site(root, grid=True)
+                check_site(root, 'grid-site')
             (root / 'index.html').write_text('<a href="./grid/">Note Grid preview</a>')
             script = grid / 'main.js'
             script.write_text("fetch('./grid.wasm')")
-            digest = check_site(root, grid=True)
+            digest = check_site(root, 'grid-site')
             script.write_text("fetch('/font.ttc')")
             with self.assertRaises(ValueError):
-                check_site(root, grid=True)
+                check_site(root, 'grid-site')
             script.write_text("fetch('./grid.wasm')")
             wasm = grid / 'grid.wasm'
-            wasm.write_text('changed')
-            self.assertNotEqual(check_site(root, grid=True), digest)
+            wasm.write_bytes(b'\0asm\1\0\0\0changed')
+            self.assertNotEqual(check_site(root, 'grid-site'), digest)
             extra = grid / 'server.py'
             extra.touch()
             with self.assertRaises(ValueError):
-                check_site(root, grid=True)
+                check_site(root, 'grid-site')
             extra.unlink()
             wasm.unlink()
             with self.assertRaises(ValueError):
-                check_site(root, grid=True)
+                check_site(root, 'grid-site')
             wasm.symlink_to('canvas.js')
             with self.assertRaises(ValueError):
-                check_site(root, grid=True)
+                check_site(root, 'grid-site')
 
     def test_production_files_only(self):
         with TemporaryDirectory() as directory:
             root = Path(directory)
             for name in ['engine.js', 'engine.wasm', 'projects.js', 'renderer.js', 'styles.css', 'ui.js', 'worklet.js']:
                 (root / name).write_text(name)
+            (root / 'engine.wasm').write_bytes(b'\0asm\1\0\0\0')
             index = root / 'index.html'
             index.write_text('<script src="./ui.js"></script>')
             digest = check_site(root)
