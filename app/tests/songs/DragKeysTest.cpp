@@ -193,7 +193,7 @@ TEST_CASE("between two columns, the line has the colour of what the key does")
 {
     KeysRig rig;
     rig.press(none);
-    const auto border = rig.middleOf(OrderSlot{2, 2}).translated(-static_cast<float>(songs::SlotBox::width / 2), 0);
+    const auto border = rig.middleOf(OrderSlot{2, 2}).translated(-0.5f * songs::SlotBox::width, 0);
     rig.dragTo(border);
     const auto shows = [&] {
         const auto* mark = rig.onTop<songs::DropMark>();

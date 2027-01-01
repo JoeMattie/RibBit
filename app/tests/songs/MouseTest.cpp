@@ -142,7 +142,7 @@ struct MouseRig : SongRig {
     // So many units from the left edge of a slot, at half its height. A slot is 39 wide.
     juce::Point<float> inSlot(OrderSlot slot, float units)
     {
-        const auto middleOfWidth = static_cast<float>(songs::SlotBox::width / 2);
+        const auto middleOfWidth = static_cast<float>(songs::SlotBox::width) * 0.5f;
         return middleOf(slot).translated(units - middleOfWidth, 0);
     }
     // Where the column at this place begins.
@@ -2591,7 +2591,7 @@ TEST_CASE("the drop does what the screen has shown before, for any song and any 
         }
         const auto from = filled.at(static_cast<std::size_t>(dice.nextInt(static_cast<int>(filled.size()))));
         MouseRig rig(columns);
-        const auto corner = rig.inSlot(from, 0).translated(0, -static_cast<float>(songs::SlotBox::height / 2));
+        const auto corner = rig.inSlot(from, 0).translated(0, -0.5f * songs::SlotBox::height);
         const auto firstCorner = rig.inSlot({0, 0}, 0);
         const bool copies = dice.nextInt(3) > 0;
         rig.mouse.held = Mods{copies ? middle : left};
