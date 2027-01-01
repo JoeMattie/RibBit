@@ -2,6 +2,7 @@ import {schedule} from './scheduling.js';
 import {instantiate} from './instantiate.mjs';
 import {loadFonts} from './fonts.js';
 import {present} from './canvas.js';
+import {listenMidi} from './midi.js';
 import {listen} from './input.js';
 import {startAudio, prepareForPaint} from './audio.js';
 
@@ -48,6 +49,7 @@ async function start() {
         }, 5);
     };
     const stop = schedule(api, redraw);
+    const detachMidi = listenMidi(api, redraw);
     const detach = listen(canvas, api, redraw, () => startAudio(api).catch(fail));
     window.addEventListener('resize', () => {
         resize();
@@ -57,6 +59,7 @@ async function start() {
         if (event.persisted) return;
         clearTimeout(pendingPaint);
         stop();
+        detachMidi();
         detach();
     });
 }
