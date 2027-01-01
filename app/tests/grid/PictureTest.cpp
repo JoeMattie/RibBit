@@ -250,6 +250,21 @@ TEST_CASE("Offset leaves a recessed source and moves the key to its audible posi
     }
 }
 
+namespace {
+int pitchWidth(const juce::Image& image, juce::Rectangle<float> cell, float scale)
+{
+    const auto area = (cell.reduced(8.0f, 5.0f) * scale).toNearestInt();
+    juce::Rectangle<int> letters;
+    for (int y = area.getY(); y < area.getBottom(); ++y)
+        for (int x = area.getX(); x < area.getRight(); ++x) {
+            const auto ink = image.getPixelAt(x, y);
+            if (std::min({ink.getRed(), ink.getGreen(), ink.getBlue()}) > 180)
+                letters = letters.getUnion({x, y, 1, 1});
+        }
+    return letters.getWidth();
+}
+} // namespace
+
 TEST_CASE("Offset keeps the whole pitch readable at the last step")
 {
     constexpr SlotPosition last{3, stepCount - 1};
@@ -269,21 +284,10 @@ TEST_CASE("Offset keeps the whole pitch readable at the last step")
     for (const int width : {1280, 960}) {
         CAPTURE(width);
         const auto scale = static_cast<float>(width) / 1280.0f;
-        const auto pitchWidth = [&](const juce::Image& image) {
-            const auto area = (cell.reduced(8.0f, 5.0f) * scale).toNearestInt();
-            juce::Rectangle<int> letters;
-            for (int y = area.getY(); y < area.getBottom(); ++y)
-                for (int x = area.getX(); x < area.getRight(); ++x) {
-                    const auto ink = image.getPixelAt(x, y);
-                    if (std::min({ink.getRed(), ink.getGreen(), ink.getBlue()}) > 180)
-                        letters = letters.getUnion({x, y, 1, 1});
-                }
-            return letters.getWidth();
-        };
         const auto onGrid = drawGrid(before, scale);
         const auto delayed = drawGrid(after, scale);
-        REQUIRE(pitchWidth(onGrid) > 0);
-        CHECK(pitchWidth(delayed) >= pitchWidth(onGrid) - 1);
+        REQUIRE(pitchWidth(onGrid, cell, scale) > 0);
+        CHECK(pitchWidth(delayed, cell, scale) >= pitchWidth(onGrid, cell, scale) - 1);
         const auto neighbour = (t.grid.slotPlaces().slot({3, stepCount - 2}).reduced(2) * scale).toNearestInt();
         CHECK(test::largestDifference(onGrid.getClippedImage(neighbour), delayed.getClippedImage(neighbour)) == 0);
         auto partial = delayed.createCopy();
@@ -294,5 +298,41 @@ TEST_CASE("Offset keeps the whole pitch readable at the last step")
         PageView page{t.model};
         page.setSize(width, width * 5 / 8);
         keepToLookAt(page.createComponentSnapshot(page.getLocalBounds()), "edge" + juce::String(width));
+    }
+}
+
+TEST_CASE("Offset keeps adjacent pitches readable at steps 31 and 32")
+{
+    constexpr SlotPosition first{0, 30}, last{0, 31};
+    for (const bool glide : {false, true}) {
+        test::TestGrid t;
+        t.put(first, Note{.pitch = Pitch{60}, .offset = NoteOffset{21}});
+        t.tap({0, 29});
+        const auto alone = t.grid.shownPicture();
+        t.put(last, Note{.pitch = Pitch{63}, .glide = glide, .offset = NoteOffset{21}});
+        const auto pair = t.grid.shownPicture();
+        for (const int width : {960, 1280}) {
+            CAPTURE(width);
+            CAPTURE(glide);
+            const auto scale = static_cast<float>(width) / 1280.0f;
+            const auto image = drawGrid(pair, scale);
+            for (const auto position : {first, last}) {
+                CAPTURE(position.step);
+                const auto cell = t.grid.slotPlaces().slot(position);
+                const auto key = grid::markBounds(cell, pair.slots.at(position));
+                CHECK(key.getX() == doctest::Approx(cell.getX() + cell.getWidth() * 0.875f));
+                CHECK(pitchWidth(image, cell, scale) > cell.getWidth() * scale / 3);
+            }
+            auto partial = drawGrid(alone, scale);
+            test::redrawChanges(partial, alone, pair, scale);
+            CHECK(test::largestDifference(partial, image) <= 2);
+            test::redrawChanges(partial, pair, alone, scale);
+            CHECK(test::largestDifference(partial, drawGrid(alone, scale)) <= 2);
+
+            PageView page{t.model};
+            page.setSize(width, width * 5 / 8);
+            keepToLookAt(page.createComponentSnapshot(page.getLocalBounds()),
+                         juce::String(glide ? "glide" : "plain") + juce::String(width));
+        }
     }
 }
