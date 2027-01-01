@@ -425,7 +425,9 @@ public:
 
     bool hitTest(int x, int y) override
     {
-        return !isWithinDoubleClick(clicksPausedAt) && !lastInput.wouldMissItsTarget(juce::Point{x, y}.toFloat());
+        // Zero means no pause. In a browser the clock starts at navigation.
+        return (clicksPausedAt == 0 || !isWithinDoubleClick(clicksPausedAt)) &&
+               !lastInput.wouldMissItsTarget(juce::Point{x, y}.toFloat());
     }
 
 private:
