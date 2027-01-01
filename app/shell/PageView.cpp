@@ -186,7 +186,7 @@ public:
         place(gridRow, controls.mixerButton().rack, Picture::rack, 58);
         place(gridRow, mixer, Picture::faders, 111);
         place(*this, piano, Picture::piano, 5);
-        place(*this, edit, Picture::guitar, 58);
+        place(*this, edit, Picture::speaker, 58);
         place(*this, fx, Picture::frog, 111);
     }
 

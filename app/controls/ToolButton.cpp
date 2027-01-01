@@ -152,24 +152,19 @@ void ToolButton::paintButton(juce::Graphics& g, bool isHovered, bool isPressed)
 namespace {
 const juce::Colour viewGreen{0xff42eb96}, viewRed{0xffff607d};
 
-void drawGuitar(juce::Graphics& g)
+void drawSpeaker(juce::Graphics& g)
 {
-    g.addTransform(juce::AffineTransform::rotation(juce::MathConstants<float>::pi / 4));
-    g.setColour(juce::Colour{0xffff5277});
-    g.fillPath(juce::Drawable::parseSVGPath("M-10 -7 Q-5 2 1 -2 Q6 2 9 -4 Q11 1 8 5 Q6 8 10 12 "
-                                           "Q14 22 0 23 Q-14 22 -10 12 Q-6 9 -10 5 Q-14 0 -10 -7Z"));
-    g.setColour(juce::Colour{0xfffff2da});
-    g.fillPath(juce::Drawable::parseSVGPath("M-6 2 Q0 6 6 2 L4 11 Q0 17 -5 12Z"));
-    g.setColour(juce::Colour{0xfff2cf90});
-    g.fillRoundedRectangle(-2.5f, -19, 5, 25, 1);
+    g.setColour(juce::Colour{0xffb0bed0});
+    g.fillRoundedRectangle(-13, -17, 26, 34, 4);
+    g.setColour(juce::Colour{0xff101822});
+    g.fillRoundedRectangle(-11, -15, 22, 30, 3);
+    g.setColour(viewRed);
+    g.fillEllipse(-4, -13, 8, 8);
     g.setColour(viewGreen);
-    g.fillPath(juce::Drawable::parseSVGPath("M-2 -17 L-4 -23 L3 -25 L3 -17Z"));
-    g.setColour(juce::Colour{0xff142431});
-    for (int y : {-12, -7, -2})
-        g.fillRect(-2, y, 4, 1);
-    g.fillRect(-4, 14, 8, 3);
-    g.fillRect(-3, 8, 6, 3);
-    g.fillEllipse(5, 15, 3, 3);
+    g.fillEllipse(-9, -4, 18, 18);
+    g.setColour(juce::Colour{0xff101822});
+    g.fillEllipse(-2, -11, 4, 4);
+    g.fillEllipse(-5, 0, 10, 10);
 }
 
 void drawShelfFrog(juce::Graphics& g)
@@ -244,7 +239,7 @@ void ViewButton::paintButton(juce::Graphics& g, bool isHovered, bool isPressed)
         for (int x : {-13, -6, 8})
             g.fillRect(x, -12, 5, 15);
         break;
-    case Picture::guitar: drawGuitar(g); break;
+    case Picture::speaker: drawSpeaker(g); break;
     case Picture::frog: drawShelfFrog(g); break;
     }
     if (!isEnabled())
