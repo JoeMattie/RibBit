@@ -246,16 +246,16 @@ TEST_CASE("watchBumperHits reports Shoot hits across rack Insert/Send, group str
         };
         // Unwatched: always 0.
         render(12);
-        CHECK(engine.bumperHitsNow()[place] == 0);
+        CHECK(engine.bumperHitsNow()[place].hits == BumperCounts{});
 
         engine.watchBumperHits(true);
         const std::size_t before = allocationsOnThisThread();
         render(20);
         CHECK(allocationsOnThisThread() == before);
-        const std::uint32_t hits = engine.bumperHitsNow()[place];
+        const auto hits = engine.bumperHitsNow()[place].hits;
         engine.watchBumperHits(false);
-        CHECK(engine.bumperHitsNow()[place] == 0);
-        return hits;
+        CHECK(engine.bumperHitsNow()[place].hits == BumperCounts{});
+        return hits[0] + hits[1] + hits[2];
     };
 
     Song insertSong = notesThrough(pinballShoot);

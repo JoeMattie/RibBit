@@ -25,29 +25,29 @@ struct ToneCoeffs {
     friend bool operator==(const ToneCoeffs&, const ToneCoeffs&) = default;
 };
 
-/// Deterministic pinball trajectory for Shoot mode (zero randomness).
-/// On a note start, shoots upward from the current position proportionally to note loudness, bounces between top and
-/// bottom bumpers faster and faster with shrinking arcs, and comes to rest at Sweet spot (0 octaves).
 struct PinballTrajectory {
     static constexpr float ampDecay = 0.77f;
     static constexpr float timeDecay = 0.80f;
     static constexpr float restOctaves = 0.015f;
     static constexpr int maxBounces = 22;
 
-    bool active = false;
+    std::size_t track = 0;
+    int framesUntil = 0;
+    float strength = 0;
     int bounceIndex = 0;
     float yStart = 0;
     float yTarget = 0;
-    float peakAmp = 0;
     double phase = 0;
-    double arcSeconds = 0.12;
-    float yNow = 0;
-    std::uint32_t bumperHits = 0;
+    double arcSeconds = 0;
+    float accent = 0;
 
-    void reset();
-    void shoot(float strength, float maxOctaves, double roundSeconds);
+    std::uint8_t bumper() const
+    {
+        const int first = strength < 0.4f ? 0 : strength < 0.75f ? 1 : 2;
+        return static_cast<std::uint8_t>((first + bounceIndex) % 3);
+    }
+    void shoot(float maxOctaves, double roundSeconds);
     float step(double dt, double roundSeconds);
-    bool isAtRest() const { return !active && yNow == 0; }
 };
 
 /// What the distortion and phaser sliders produce at one frame.

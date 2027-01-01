@@ -147,24 +147,34 @@ void WatchedLufs::clear()
         place.store(lufsSilent, std::memory_order_relaxed);
 }
 
+static_assert(std::atomic<BallPosition>::is_always_lock_free);
+
 BumperHitsOfPlaces WatchedBumperHits::look() const
 {
     BumperHitsOfPlaces result{};
-    if (areWatched())
-        std::ranges::transform(places, result.begin(),
-            [](const std::atomic<std::uint32_t>& place) { return place.load(std::memory_order_relaxed); });
+    if (!areWatched())
+        return result;
+    for (std::size_t i = 0; i < places.size(); ++i) {
+        const auto read = [](const auto& value) { return value.load(std::memory_order_relaxed); };
+        std::ranges::transform(places[i].balls, result[i].balls.begin(), read);
+        std::ranges::transform(places[i].hits, result[i].hits.begin(), read);
+    }
     return result;
 }
 
-void WatchedBumperHits::show(std::size_t place, std::uint32_t totalHits)
+void WatchedBumperHits::show(std::size_t place, const PinballFrame& frame)
 {
-    places[place].store(totalHits, std::memory_order_relaxed);
+    auto& seen = places[place];
+    for (std::size_t i = 0; i < frame.balls.size(); ++i)
+        seen.balls[i].store(frame.balls[i], std::memory_order_relaxed);
+    for (std::size_t i = 0; i < frame.hits.size(); ++i)
+        seen.hits[i].store(frame.hits[i], std::memory_order_relaxed);
 }
 
 void WatchedBumperHits::clear()
 {
-    for (std::atomic<std::uint32_t>& place : places)
-        place.store(0, std::memory_order_relaxed);
+    for (std::size_t i = 0; i < places.size(); ++i)
+        show(i, {});
 }
 
 WatchedTremoloSteps::WatchedTremoloSteps()

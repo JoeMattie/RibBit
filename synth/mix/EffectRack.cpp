@@ -103,7 +103,7 @@ void letThroughOnScreen(EffectRack::Passage& passage,
         const auto* dist = std::holds_alternative<HeardDistortion>(effect) && isSwitchedOn(effect)
             ? passage.distortion.get()
             : nullptr;
-        onScreen.bumperHits->show(number, dist != nullptr ? dist->totalBumperHits() : 0);
+        onScreen.bumperHits->show(number, dist != nullptr ? dist->pinballFrame() : PinballFrame{});
     }
     if (onScreen.tremoloSteps != nullptr) {
         const auto* tremolo = std::get_if<HeardTremolo>(&effect);
@@ -698,7 +698,7 @@ void EffectRack::letCopiesThrough(StereoBlock sound,
     busSidechains.notes.pitch.fill(0);
     busSidechains.notes.pitchVelocity.fill(0);
     if (!place.isClosed()) {
-        std::uint8_t loudest = 0;
+        busSidechains.notes.onBus = true;
         std::uint8_t bestPitch = 0;
         std::uint8_t bestPitchVel = 0;
         for (std::size_t track = 0; track < trackCount; ++track) {
@@ -707,7 +707,7 @@ void EffectRack::letCopiesThrough(StereoBlock sound,
                 continue;
             if (const std::uint8_t vel = sidechains.notes.velocity[track]; vel > 0) {
                 const int scaled = static_cast<int>(std::lround(static_cast<float>(vel) * send));
-                loudest = std::max(loudest, static_cast<std::uint8_t>(std::clamp(scaled, 1, 127)));
+                busSidechains.notes.velocity[track] = static_cast<std::uint8_t>(std::clamp(scaled, 1, 127));
             }
             if (const std::uint8_t pVel = sidechains.notes.pitchVelocity[track];
                 pVel > 0 && sidechains.notes.pitch[track] > 0) {
@@ -719,7 +719,6 @@ void EffectRack::letCopiesThrough(StereoBlock sound,
                 }
             }
         }
-        busSidechains.notes.velocity[0] = loudest;
         busSidechains.notes.pitch[0] = bestPitch;
         busSidechains.notes.pitchVelocity[0] = bestPitchVel;
     }

@@ -22,12 +22,13 @@ public:
     void update(const BumperHitsOfPlaces& workedOut, Clock::time_point now, double delaySeconds, bool rests);
     void forget();
 
+    const BallPositions& ballsAt(size_t place) const { return places[place].balls; }
     const BumperGlow& glowAt(size_t place) const { return places[place].glow; }
 
 private:
     struct Place {
-        std::uint32_t lastHits = 0;
-        int nextBumper = 0;
+        BumperCounts lastHits{};
+        BallPositions balls{};
         std::optional<Clock::time_point> lastFlash;
         BumperGlow glow{};
     };

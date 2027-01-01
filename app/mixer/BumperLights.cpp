@@ -25,8 +25,9 @@ void BumperLights::update(const BumperHitsOfPlaces& workedOut, Clock::time_point
     if (rests) {
         for (size_t place = 0; place < places.size(); ++place) {
             places[place].glow = {};
+            places[place].balls = {};
             if (latest)
-                places[place].lastHits = (*latest)[place];
+                places[place].lastHits = (*latest)[place].hits;
         }
         return;
     }
@@ -39,22 +40,20 @@ void BumperLights::update(const BumperHitsOfPlaces& workedOut, Clock::time_point
 
         if (!latest)
             continue;
-        const std::uint32_t hits = (*latest)[place];
-        if (hits < state.lastHits) {
-            state.lastHits = hits;
-            if (hits == 0)
-                state.glow = {};
-            continue;
+        const auto& frame = (*latest)[place];
+        state.balls = frame.balls;
+        const bool canFlash = !state.lastFlash || now - *state.lastFlash >= minFlashGap;
+        for (size_t i = 0; i < frame.hits.size(); ++i) {
+            if (frame.hits[i] < state.lastHits[i])
+                state.glow[i] = 0;
+            if (frame.hits[i] > state.lastHits[i]) {
+                // Keep rapid rebounds visible as a low glow between full flashes.
+                state.glow[i] = canFlash ? 1.0f : std::max(0.4f, state.glow[i]);
+                if (canFlash)
+                    state.lastFlash = now;
+            }
         }
-        if (hits == state.lastHits)
-            continue;
-
-        state.lastHits = hits;
-        if (!state.lastFlash || now - *state.lastFlash >= minFlashGap) {
-            state.glow[static_cast<size_t>(state.nextBumper)] = 1.0f;
-            state.nextBumper = (state.nextBumper + 1) % static_cast<int>(state.glow.size());
-            state.lastFlash = now;
-        }
+        state.lastHits = frame.hits;
     }
 }
 

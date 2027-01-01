@@ -1753,7 +1753,8 @@ void MixerPanel::followBumpers(LiveEngine::Clock::time_point now)
 void MixerPanel::showBumpers()
 {
     for (int place = 0; place < cards.size(); ++place)
-        cards[place]->showBumpers(bumperLights.glowAt(static_cast<size_t>(place)));
+        cards[place]->showBumpers(bumperLights.glowAt(static_cast<size_t>(place)),
+            bumperLights.ballsAt(static_cast<size_t>(place)));
 }
 
 void MixerPanel::followTremoloSteps(LiveEngine::Clock::time_point now)

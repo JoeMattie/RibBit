@@ -67,6 +67,7 @@ struct SoundNow {
     bool hasOpenMouth = false;         // The frog of an EQ.
     EqBandReactions eqReactions = {};  // How far each band of an EQ reacts to its Threshold, 0 to 1.
     std::optional<EchoLights> echoes = {}; // Of a delay. Empty at rest, when all of them shine.
+    BallPositions balls{};
     BumperGlow bumpers = {};               // Of a distortion pedal in Shoot mode: red, blue, yellow.
     std::optional<int> tremoloStep = {};   // Active step (0..15) of a tremolo in Steps mode. Empty at rest.
     FightFrame fight = {};

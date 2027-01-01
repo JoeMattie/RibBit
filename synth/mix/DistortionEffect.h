@@ -8,6 +8,7 @@
 #include "synth/mix/SmoothGain.h"
 #include "synth/mix/TrackBuffers.h"
 #include "synth/mix/TracksInLanes.h"
+#include "synth/mix/WatchedPlaces.h"
 
 #include <array>
 #include <cstddef>
@@ -40,26 +41,19 @@ public:
     bool isSilent() const;
     bool isAtRest() const;
     std::uint32_t bumperHits(std::size_t track = 0) const;
-    std::uint32_t totalBumperHits() const;
+    PinballFrame pinballFrame() const;
 
 private:
-    struct PendingShot {
-        int framesUntil = 0;
-        float strength = 0;
+    struct Lane {
+        float envelope = 0;
+        int hold = 0;
+        std::uint32_t hits = 0;
+        bool routed = false;
     };
 
-    struct PinballLane {
-        static constexpr std::size_t maxPending = 32;
-
-        PinballTrajectory trajectory;
-        std::array<PendingShot, maxPending> pending{};
-        std::size_t pendingCount = 0;
-
-        void reset();
-        void enqueue(int framesLate, float strength);
-        float step(double dt, float maxOctaves, double roundSeconds);
-        bool isAtRest() const { return pendingCount == 0 && trajectory.isAtRest(); }
-    };
+    void clearShots();
+    void launch(std::size_t track, int delay, float strength);
+    std::array<float, trackCount> advanceShots(double dt, float maxOctaves, double seconds);
 
     bool isStill() const;
     double roundSeconds() const;
@@ -90,7 +84,11 @@ private:
     float rollOct = 0;
     bool rollJumps = true;
     int quietFrames = 0;
-    std::array<PinballLane, trackCount> balls{};
+    std::array<Lane, trackCount> lanes{};
+    std::array<PinballTrajectory, BallPositions{}.size()> balls{};
+    BumperCounts hits{};
+    std::size_t count = 0;
+    float peakDecay;
 
     double sweetSpotHz = 525.0;
     float settledApCoeff = 0;

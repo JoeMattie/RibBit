@@ -126,18 +126,17 @@ void EffectChain::letThrough(StereoBlock sound,
         const std::optional<int> group = rowOfGroup(rack);
         const std::size_t first = group ? static_cast<std::size_t>(*group * tracksInPattern) : 0;
         const std::size_t end = group ? first + tracksInPattern : trackCount;
-        std::uint8_t loudest = 0;
+        busSidechains.notes.onBus = true;
         std::uint8_t bestPitch = 0;
         std::uint8_t bestPitchVel = 0;
         for (std::size_t track = first; track < end; ++track) {
-            loudest = std::max(loudest, sidechains.notes.velocity[track]);
+            busSidechains.notes.velocity[track] = sidechains.notes.velocity[track];
             const std::uint8_t pVel = sidechains.notes.pitchVelocity[track];
             if (pVel > 0 && sidechains.notes.pitch[track] > 0 && pVel >= bestPitchVel) {
                 bestPitchVel = pVel;
                 bestPitch = sidechains.notes.pitch[track];
             }
         }
-        busSidechains.notes.velocity[0] = loudest;
         busSidechains.notes.pitch[0] = bestPitch;
         busSidechains.notes.pitchVelocity[0] = bestPitchVel;
     }
@@ -208,7 +207,7 @@ void EffectChain::letThrough(StereoBlock sound,
             const auto* dist = std::holds_alternative<HeardDistortion>(wanted[number]) && isSwitchedOn(wanted[number])
                 ? place.passage.distortion.get()
                 : nullptr;
-            onScreen.bumperHits->show(onScreenNumber, dist != nullptr ? dist->totalBumperHits() : 0);
+            onScreen.bumperHits->show(onScreenNumber, dist != nullptr ? dist->pinballFrame() : PinballFrame{});
         }
         if (onScreen.tremoloSteps != nullptr) {
             const auto* tremolo = std::get_if<HeardTremolo>(&wanted[number]);

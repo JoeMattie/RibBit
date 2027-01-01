@@ -680,13 +680,18 @@ void EffectCard::showEchoes(std::optional<EchoLights> lights)
         repaint(pedal->screen);
 }
 
-void EffectCard::showBumpers(const BumperGlow& glow)
+void EffectCard::showBumpers(const BumperGlow& glow, const BallPositions& balls)
 {
     BumperGlow seen{};
     for (size_t i = 0; i < seen.size(); ++i)
         seen[i] = roundedLight(glow[i]);
-    if (std::exchange(sound.bumpers, seen) != seen && hasBumpers() && pedal != nullptr)
+    if (!hasBumpers() || pedal == nullptr)
+        return;
+    if (sound.bumpers != seen || sound.balls != balls) {
+        sound.bumpers = seen;
+        sound.balls = balls;
         repaint(pedal->screen);
+    }
 }
 
 void EffectCard::setSampleRate(double rate)
