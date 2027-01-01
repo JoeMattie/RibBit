@@ -10,7 +10,10 @@ FILES = {'index.html', 'styles.css', 'ui.js', 'projects.js', 'engine.js',
          'engine.wasm', 'worklet.js', 'renderer.js'}
 GRID_FILES = {'index.html', 'main.js', 'canvas.js', 'fonts.js', 'input.js', 'instantiate.mjs',
               'meter.js', 'scheduling.js', 'grid.wasm', 'LICENSE.txt', 'NOTICE.txt', 'THIRD-PARTY-NOTICES.txt'}
-DESKTOP_FILES = GRID_FILES - {'meter.js'} | {'audio.js', 'audio-worklet.js'}
+DESKTOP_FILES = GRID_FILES - {'meter.js'} | {
+    'audio.js', 'audio-worklet.js', 'export-worker.js', 'export.js', 'exportMidi.js',
+    'midi.js', 'recovery.js', 'settings.js', 'song.js',
+}
 LAYOUTS = {
     'site': {'': FILES},
     'grid-site': {'': FILES, 'grid': GRID_FILES},
