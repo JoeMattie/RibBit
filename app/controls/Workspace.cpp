@@ -248,14 +248,15 @@ void Workspace::showPlace(int place, std::optional<Identity> heldLoop)
     const bool changedLoop = std::exchange(loopBeforeCopy, heldLoop) != heldLoop;
     if (shownPlace() != place) {
         const bool endsHalfDone = forgetHalfDone();
-        const bool endsArmed = forgetArmed();
         shown = place;
+        if (isArmed())
+            armingChanged();
         heldColumn.reset();
         followSongInBackground();
         sendPlayOptions();
         const bool isOtherNote = followNote();
         listeners.call([](Listener& listener) { listener.shownPlaceChanged(); });
-        if (endsArmed || endsHalfDone || isOtherNote)
+        if (isArmed() || endsHalfDone || isOtherNote)
             tellModeChanged();
     } else if (changedLoop) {
         sendPlayOptions();
@@ -629,7 +630,8 @@ void Workspace::endWhatHandsDo()
     held.letGoOfAll();
     hold(nullptr);
     forgetHalfDone();
-    forgetArmed();
+    if (isArmed())
+        armingChanged();
     soundInNote.reset();
     forgetTriedChange(); // Or it would still be heard while the song plays in the background.
 }
@@ -657,7 +659,8 @@ void Workspace::turnOver(PatternSide side)
     holdTogether(); // Keys that wait belong to the side on which they came.
     closeChord();
     sideInView = side;
-    forgetArmed();
+    if (writing)
+        armingChanged();
     recordOn = false; // Follow on one side must not start recording on the other.
     beginOrEndTake();
     lastErasure.reset();
@@ -674,29 +677,6 @@ void Workspace::putAutomationNote(SlotPosition position)
         !change(setAutomationNote(shownPlace(), position, {})))
         return;
     select(SlotRect::single(position));
-}
-
-bool Workspace::canArm() const
-{
-    return showsBack() && !isDragging() && !isHalfDone() && !isCarrying() &&
-           selectedSlots == SlotRect::single(cursorPosition);
-}
-
-void Workspace::setArmed(bool shouldBeArmed)
-{
-    followedInHistory.reset();
-    if (shouldBeArmed == isArmed() || (shouldBeArmed && !canArm()))
-        return;
-    holdTogether();
-    if (shouldBeArmed) {
-        armed = selectedAutomationNote();
-        armPending = !armed;
-        armingChanged();
-    } else {
-        forgetArmed();
-    }
-    followNote();
-    tellModeChanged();
 }
 
 /// Null when it is not on screen any more.
@@ -761,18 +741,6 @@ void Workspace::armingChanged()
     if (!playing)
         sendSong(); // The keys sound as the armed note has it.
     controlsChanged();
-}
-
-/// Returns whether one was armed. Then the listeners still have to hear of it.
-bool Workspace::forgetArmed()
-{
-    if (!isArmed())
-        return false;
-    armed.reset();
-    armPending = false;
-    hasEnteredColumn = false; // The screen stayed here while the song went on. It goes along again from the next column.
-    armingChanged();
-    return true;
 }
 
 /// After anything that can put another note on the controls or take it away. Returns whether that has happened, or
@@ -886,7 +854,7 @@ void Workspace::refreshHeardControls(HeardPlayhead::Clock::time_point now)
                                                  .playCommand = playCommand,
                                                  .now = now,
                                                  .delaySeconds = heard.delaySeconds(),
-                                                 .isCovered = armed.has_value()});
+                                                 .isCovered = armedSlot().has_value()});
     if (haveMoved)
         listeners.call([](Listener& listener) { listener.heardControlsMoved(); });
 }
@@ -980,7 +948,7 @@ bool Workspace::refusesWhileArmed()
 {
     if (!isArmed())
         return false;
-    say("An automation note cannot change this. Switch Armed off first.");
+    say("An automation note cannot change this. Switch Write off first.");
     return true;
 }
 
@@ -1054,7 +1022,7 @@ void Workspace::selectWriteTrack(int track)
     followedInHistory.reset();
     closeChord();
     forgetPlaceOfCopy();
-    carryCursorTo(target, SlotRect::single(target), true);
+    carryCursorTo(target, SlotRect::single(target));
     showVelocityOfNoteAtCursor();
 }
 
@@ -1802,7 +1770,6 @@ void Workspace::moveSecondCorner(SlotDistance wanted)
 void Workspace::beginHalfDone(HalfDone what)
 {
     closeChord(); // Or the cursor could move on in the middle of it.
-    setArmed(false);
     halfDone = HalfDoneHere{.what = what, .patterns = shownPatterns()};
     tellModeChanged();
 }
@@ -1932,6 +1899,12 @@ void Workspace::setWriting(bool shouldWrite)
     holdTogether();
     finishChord();
     writing = shouldWrite;
+    if (showsBack()) {
+        if (!writing)
+            hasEnteredColumn = false;
+        armingChanged();
+        followNote();
+    }
     beginOrEndTake();
     tellModeChanged();
 }
@@ -2433,7 +2406,7 @@ void Workspace::hearChosenWaveform(const Note& note)
 {
     if (playing)
         return;
-    const Instrument* shown = noteOnControls() && !armed ? songOnControls().findInstrument(note.instrument) : nullptr;
+    const Instrument* shown = noteOnControls() && !isArmed() ? songOnControls().findInstrument(note.instrument) : nullptr;
     const auto count = static_cast<int>(editor.song().instruments.size());
     if (!shown || count >= InstrumentNumber::highest)
         return hearChosenPreset(note);
@@ -3112,11 +3085,8 @@ void Workspace::followSong(std::optional<PlaceRange> groupNow)
     shown = shownPlace();
     followSongInBackground();
     const bool showsAnother = shown != before;
-    const bool endsArmed = armed && armed != selectedAutomationNote() && forgetArmed();
-    if (armPending && selectedAutomationNote()) {
-        armed = selectedAutomationNote();
-        armPending = false;
-    }
+    if (isArmed() && toldNote && !find(*toldNote))
+        armingChanged();
     playTriedChange(); // Because the engine has just got the song without it.
     if (!areSamePlaces(knownOrder, order))
         rememberGroup();
@@ -3135,7 +3105,7 @@ void Workspace::followSong(std::optional<PlaceRange> groupNow)
     const bool isOtherNote = followNote(); // Or Instrument Track Lock Mode was switched on just now.
     if (showsAnother)
         listeners.call([](Listener& listener) { listener.shownPlaceChanged(); });
-    if (endsArmed || isGroupElsewhere || endsHalfDone || isOtherNote)
+    if (isGroupElsewhere || endsHalfDone || isOtherNote)
         tellModeChanged();
     lookForNeededSound();
 }
@@ -3238,25 +3208,19 @@ void Workspace::forgetPlaceOfCopy()
             clip->from.reset();
 }
 
-void Workspace::carryCursorTo(SlotPosition position, const SlotRect& newSelection, bool keepArm)
+void Workspace::carryCursorTo(SlotPosition position, const SlotRect& newSelection)
 {
     if (cursorPosition == position && selectedSlots == newSelection)
         return;
     closeChord();
     const bool endsHalfDone = forgetHalfDone();
-    const bool wasArmed = isArmed();
-    if (!keepArm)
-        forgetArmed();
     cursorPosition = position;
     selectedSlots = newSelection;
-    if (keepArm && wasArmed) {
-        armed = selectedAutomationNote();
-        armPending = !armed;
+    if (isArmed())
         armingChanged();
-    }
     const bool isOtherNote = followNote();
     listeners.call([](Listener& listener) { listener.selectionChanged(); });
-    if (wasArmed || endsHalfDone || isOtherNote)
+    if (isArmed() || endsHalfDone || isOtherNote)
         tellModeChanged();
 }
 
@@ -3457,7 +3421,7 @@ void Workspace::startPlaying()
                                                    : firstOfPlay(song, start, options, direction());
     if (!firstStep)
         return sayNothingToPlay();
-    if (armed || soundInNote || (chosenPresetPress != Press::none && chosenPresetPress != shortPresetPress))
+    if (armedSlot() || soundInNote || (chosenPresetPress != Press::none && chosenPresetPress != shortPresetPress))
         engine.setSong(editor.snapshot()); // Play begins with the settings in the song.
     if (!sendPlayOptions() || !endPreviewsAndPlay(*firstStep)) {
         playTriedChange();

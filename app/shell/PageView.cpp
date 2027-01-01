@@ -140,7 +140,7 @@ private:
     StepButton up{"", "", "Step up", "Moves the selector one row up"};
     StepButton down{"", "", "Step down", "Moves the selector one row down"};
     ToolButton follow{Icon::record, "Follow", "Follow",
-                      "During playback, Write records keys and Arm records control changes at the playhead"};
+                      "During playback, Write records keys or control changes at the playhead"};
     ListeningVolumeControl volume;
     juce::Label readout;
 };

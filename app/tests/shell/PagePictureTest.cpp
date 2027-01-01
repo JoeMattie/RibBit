@@ -306,7 +306,7 @@ TEST_CASE("pictures of the row above the effects: a Pumper, an EQ, an empty plac
         rig.keepInEverySize(name);
     }
     rig.app.workspace.showSide(PatternSide::automation);
-    rig.app.workspace.say("An automation note cannot change this. Switch Armed off first.");
+    rig.app.workspace.say("An automation note cannot change this. Switch Write off first.");
     rig.keepInEverySize("effect-row-message");
 }
 

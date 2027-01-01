@@ -246,7 +246,12 @@ void LeftShelf::refresh()
     select.setOn(workspace.isSelecting() || workspace.openPatternSelection());
     const bool showsNotes = workspace.side() == PatternSide::notes;
     write.setOn(workspace.isWriting());
-    write.setEnabled(showsNotes);
+    write.setEnabled(showsNotes || !workspace.isHalfDone());
+    if (showsNotes)
+        write.setWords("Write notes", "The keys put notes at the cursor. Off: they only play");
+    else
+        write.setWords("Write automation",
+                       "Record control changes at the cursor or, with Follow during playback, at the playhead");
     patternBreak.setEnabled(canEdit);
     refreshStopNote(showsNotes);
     stopNote.setEnabled(canEdit);

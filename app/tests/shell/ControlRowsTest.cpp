@@ -264,13 +264,13 @@ TEST_CASE("no two controls overlap, and all of them stay in their places when th
         }
 }
 
-TEST_CASE("Arm takes the place of Velocity between Glide and Tempo")
+TEST_CASE("Write takes the place of Velocity between Glide and Tempo")
 {
     RowsPage rig;
     CHECK(isInOrder({rig.placeOfButton("Glide"), rig.placeOfNumber("Velocity"), rig.placeOfNumber("Tempo")}));
     rig.workspace.showSide(PatternSide::automation);
-    CHECK(find(rig.page, "Arm automation note").isShowing());
-    CHECK(isInOrder({rig.placeOfButton("Glide"), rig.placeOfButton("Arm automation note"), rig.placeOfNumber("Tempo")}));
+    CHECK(find(rig.page, "Write automation controls").isShowing());
+    CHECK(isInOrder({rig.placeOfButton("Glide"), rig.placeOfButton("Write automation controls"), rig.placeOfNumber("Tempo")}));
 }
 
 TEST_CASE("what is grey only because the mixer covers the notes says that it has to be closed first")
@@ -322,13 +322,12 @@ TEST_CASE("what is grey only because the mixer covers the notes says that it has
     CHECK(number.getTooltip() == ofNumber);
 }
 
-TEST_CASE("while the mixer covers the notes, an armed note stays armed, Arm works, and closing RACK returns to the armed note")
+TEST_CASE("while the mixer covers the notes, an armed note stays armed, Write works, and closing RACK returns to the armed note")
 {
     RowsPage rig;
     const auto button = [&rig](const char* title) -> juce::Button& { return find(rig.page, title); };
     rig.clickButton("Automation");
     rig.workspace.putAutomationNote({2, 3});
-    rig.clickButton("Arm automation note");
     REQUIRE(rig.workspace.isArmed());
 
     rig.clickButton("Mixer");
@@ -339,9 +338,9 @@ TEST_CASE("while the mixer covers the notes, an armed note stays armed, Arm work
     rig.clickButton("Track 4 mute");
     CHECK(rig.workspace.shownAutomation().at({2, 3}).changes.contains("track.4.mute"));
     CHECK_FALSE(rig.app.editor.song().tracks[3].mute);
-    rig.clickButton("Arm automation note");
+    rig.clickButton("Write automation controls");
     CHECK_FALSE(rig.workspace.isArmed());
-    rig.clickButton("Arm automation note");
+    rig.clickButton("Write automation controls");
     CHECK(rig.workspace.isArmed());
 
     rig.clickButton("RACK");
@@ -360,7 +359,7 @@ TEST_CASE("a message can be seen beside every panel, on both sides of a pattern"
             RowsPage rig;
             rig.workspace.showSide(side);
             rig.openPanel(panel);
-            rig.workspace.say("An automation note cannot change this. Switch Armed off first.");
+            rig.workspace.say("An automation note cannot change this. Switch Write off first.");
             REQUIRE(rig.message.isVisible());
             const auto place = rig.placeOf(rig.message);
             const auto inside = place.reduced(2);
@@ -371,7 +370,7 @@ TEST_CASE("a message can be seen beside every panel, on both sides of a pattern"
         }
 }
 
-TEST_CASE("over the open mixer, a message leaves Arm free, and the first click there already works")
+TEST_CASE("over the open mixer, a message leaves Write free, and the first click there already works")
 {
     for (const auto size : sizes) {
         CAPTURE(size.x);
@@ -379,14 +378,13 @@ TEST_CASE("over the open mixer, a message leaves Arm free, and the first click t
         rig.setPageSize(size);
         rig.clickButton("Automation");
         rig.workspace.putAutomationNote({2, 3});
-        rig.clickButton("Arm automation note");
         rig.clickButton("Mixer");
         REQUIRE(rig.isPanelOpen());
         REQUIRE(rig.workspace.isArmed());
-        rig.workspace.say("An automation note cannot change this. Switch Armed off first.");
+        rig.workspace.say("An automation note cannot change this. Switch Write off first.");
         REQUIRE(rig.message.isVisible());
-        CHECK_FALSE(rig.placeOf(rig.message).intersects(rig.placeOfButton("Arm automation note")));
-        rig.clickButton("Arm automation note");
+        CHECK_FALSE(rig.placeOf(rig.message).intersects(rig.placeOfButton("Write automation controls")));
+        rig.clickButton("Write automation controls");
         CHECK_FALSE(rig.workspace.isArmed());
     }
 }
@@ -411,7 +409,7 @@ TEST_CASE("a message covers no control, and nothing moves because of it, whateve
                 if (open.isNotEmpty())
                     rig.openPanel(open);
                 const auto before = rig.places();
-                rig.workspace.say("An automation note cannot change this. Switch Armed off first.");
+                rig.workspace.say("An automation note cannot change this. Switch Write off first.");
                 REQUIRE(rig.message.isVisible());
                 CHECK(rig.places() == before);
                 const auto place = rig.placeOf(rig.message).reduced(0.01f);
@@ -450,7 +448,7 @@ TEST_CASE("the wheel changes Velocity at once after a song or a sound is saved, 
 TEST_CASE("on the back, a message leaves the row of the mixer free and stays while the mixer closes and opens")
 {
     for (const auto size : sizes)
-        for (const char* text : {"The tempo stays.", "An automation note cannot change this. Switch Armed off first.",
+        for (const char* text : {"The tempo stays.", "An automation note cannot change this. Switch Write off first.",
                                  "This sound was made with a newer version. Some of it will be missing or sound "
                                  "different."}) {
             CAPTURE(size.x);
@@ -466,7 +464,7 @@ TEST_CASE("on the back, a message leaves the row of the mixer free and stays whi
                        rig.page.getComponentAt(rig.placeOf(rig.message).getCentre()) == &rig.message;
             };
             CHECK(isInFront());
-            for (const char* free : {"Arm automation note", "Next effect", "Slower", "Faster"}) {
+            for (const char* free : {"Write automation controls", "Next effect", "Slower", "Faster"}) {
                 CAPTURE(free);
                 CHECK_FALSE(rig.placeOf(rig.message).intersects(rig.placeOfButton(free)));
             }
@@ -636,7 +634,7 @@ TEST_CASE("shared edits keep their order when the target changes between grids")
         rig.clickButton("Automation");
         CHECK_FALSE(find(rig.page, "Clone notes").isShowing());
         CHECK(target.getDescription() == "Automation");
-        CHECK(find(rig.page, "Arm automation note").isShowing());
+        CHECK(find(rig.page, "Write automation controls").isShowing());
     }
 }
 
@@ -658,6 +656,7 @@ TEST_CASE("both grids scroll and edit above Mixer faders")
 {
     for (const auto size : sizes) {
         RowsPage rig;
+        rig.workspace.setWriting(false);
         rig.setPageSize(size);
         rig.clickButton("Mixer");
         REQUIRE_FALSE(rig.workspace.isGridCovered());
@@ -1021,7 +1020,6 @@ TEST_CASE("the open delay stays at the same shelf position through an automation
     rig.clickButton("Mixer");
     checkPedal();
     rig.workspace.putAutomationNote(rig.start);
-    rig.clickButton("Arm automation note");
     rig.clickButton("FX 1 Delay Ping-pong");
     REQUIRE(rig.workspace.shownAutomation().at(rig.start).changes.contains("effect.1.delay.ping_pong"));
     checkPedal();

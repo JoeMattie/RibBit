@@ -28,6 +28,7 @@ struct SelectedRig : Rig {
     {
         for (int more = 0; more < 2; ++more)
             REQUIRE(workspace.change(addInstrument(app.editor.song().instruments.front())));
+        workspace.setWriting(false);
         workspace.showSide(PatternSide::automation);
         workspace.tapSlot(empty);
         putNote(place, {{"instrument.1.cutoff", 400.0}, {"track.7.volume", 30.0}});
@@ -107,6 +108,7 @@ TEST_CASE("the controls show the song again when another slot, several, the note
         rig.openTwoColumns();
         rig.put(0, 0, noteWith(60));
         Workspace& workspace = rig.app.workspace;
+        workspace.setWriting(false);
         workspace.showSide(PatternSide::automation);
         workspace.tapSlot(place);
         REQUIRE(workspace.change(setAutomationNote(0, place, {.changes = {{"track.7.volume", 30.0}}})));

@@ -174,7 +174,7 @@ TEST_CASE("what a note cannot change stays as it is while one is armed, and a me
         ear.message.clear();
         action();
         rig.settle();
-        CHECK(ear.message.contains("Armed"));
+        CHECK(ear.message.contains("Write"));
         CHECK(rig.changes().empty());
         rig.checkOnlyTheNoteChanged();
     };
@@ -200,7 +200,7 @@ TEST_CASE("while a note is armed, an instrument cannot get the sound of another 
     Ear ear{rig.app.workspace};
     rig.instrument.loadFrom(another);
     rig.settle();
-    CHECK(ear.message.contains("Armed"));
+    CHECK(ear.message.contains("Write"));
     CHECK(rig.app.editor.song() == rig.before);
 }
 
@@ -246,8 +246,9 @@ TEST_CASE("the rest of a drag goes nowhere when its note is not armed any more")
         finger.press();
         finger.moveBy(0, 40);
         REQUIRE(rig.changes().contains("instrument.1.cutoff"));
+        const int before = rig.app.workspace.armings();
         endArming(rig.app.workspace);
-        REQUIRE_FALSE(rig.app.workspace.isArmed());
+        REQUIRE(rig.app.workspace.armings() != before);
         const Song now = rig.app.editor.song();
         const int steps = undoStepsIn(rig.app.editor);
 

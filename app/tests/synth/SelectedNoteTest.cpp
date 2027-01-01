@@ -21,6 +21,7 @@ struct SelectedSynth : SynthRig {
     explicit SelectedSynth(const ControlChanges& changes = {{"instrument.1.cutoff", 400.0}}) : SynthRig(controlTable())
     {
         openPage();
+        workspace.setWriting(false);
         workspace.showSide(PatternSide::automation);
         putNote(place, changes);
         workspace.tapSlot(place);

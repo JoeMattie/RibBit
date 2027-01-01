@@ -571,7 +571,7 @@ TEST_CASE("what is half done, armed or dragged ends with the other song")
         CHECK(workspace.armings() != armings);
         CHECK(&workspace.songOnControls() == &rig.app.editor.song());
         rig.change();
-        CHECK_FALSE(workspace.isArmed());
+        CHECK(workspace.isArmed());
         CHECK(workspace.shownAutomation().at({0, 2}).changes.size() == 1);
     }
     SUBCASE("a note that a drag would erase")

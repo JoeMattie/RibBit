@@ -485,6 +485,7 @@ TEST_CASE("a slider and On of an effect in the other song change that song, and 
     };
     const int usual = Delay{}.volume.value();
     turnDownTo(usual - 1);
+    workspace.setWriting(false);
     workspace.showSide(PatternSide::automation);
     workspace.tapSlot(place);
     turnDownTo(usual - 2);
@@ -611,7 +612,7 @@ TEST_CASE("which effects there are stays as it is while a note is armed, and Rib
         ear.message.clear();
         change();
         rig.deliverChanges();
-        CHECK(ear.message.contains("Armed"));
+        CHECK(ear.message.contains("Write"));
         CHECK(rig.app.editor.song() == rig.before);
         CHECK(rig.changes().empty());
         CHECK(rig.app.workspace.isArmed());
@@ -717,8 +718,9 @@ TEST_CASE("the rest of a drag of a fader goes nowhere when its note is not armed
         mouse.press(80);
         mouse.moveTo(100);
         REQUIRE(rig.changes().contains("track.3.volume"));
+        const int before = rig.app.workspace.armings();
         endArming(rig.app.workspace);
-        REQUIRE_FALSE(rig.app.workspace.isArmed());
+        REQUIRE(rig.app.workspace.armings() != before);
         const Song now = rig.app.editor.song();
         mouse.moveTo(110); // Before the mixer has heard of it.
         rig.deliverChanges();
@@ -740,8 +742,9 @@ TEST_CASE("the rest of a drag goes nowhere, also when the fader stands where the
         mouse.moveTo(100);
         mouse.moveTo(80); // Where it began.
         REQUIRE(rig.changes().at("track.3.volume") == ControlValue{static_cast<double>(startVolume)});
+        const int before = rig.app.workspace.armings();
         endArming(rig.app.workspace);
-        REQUIRE_FALSE(rig.app.workspace.isArmed());
+        REQUIRE(rig.app.workspace.armings() != before);
         const Song now = rig.app.editor.song();
         mouse.moveTo(110);
         mouse.releaseAt(120);

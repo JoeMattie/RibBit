@@ -702,7 +702,7 @@ TEST_CASE("an armed note cannot hold a preset, so choosing one says why and chan
     }
     CHECK(rig.app.editor.song() == before);
     CHECK(rig.preset() == "On every beat");
-    CHECK(ear.message == "An automation note cannot change this. Switch Armed off first.");
+    CHECK(ear.message == "An automation note cannot change this. Switch Write off first.");
 }
 
 TEST_CASE("while a finger holds the grid, another one cannot choose a preset")

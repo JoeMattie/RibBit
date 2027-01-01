@@ -351,19 +351,18 @@ TEST_CASE("both grid labels and the Mixer share write track 11")
     }
 }
 
-TEST_CASE("Mixer numbers retarget Armed at the same step without writing on selection")
+TEST_CASE("Mixer numbers retarget Write at the same step without writing on selection")
 {
     PageWithButtons rig;
     rig.clickButton("Automation");
     constexpr SlotPosition old{1, 4}, target{10, 4};
     rig.workspace.putAutomationNote(target);
     rig.workspace.putAutomationNote(old);
-    rig.clickButton("Arm automation note");
     REQUIRE(rig.workspace.isArmed());
     rig.clickButton("Mixer");
     const Song before = rig.app.editor.song();
     SUBCASE("directly from another armed note") { REQUIRE(rig.workspace.armedSlot() == old); }
-    SUBCASE("an empty track keeps Arm without editing the song or the previous note")
+    SUBCASE("an empty track keeps Write without editing the song or the previous note")
     {
         rig.clickButton("Write on track 16");
         CHECK(rig.workspace.cursor() == SlotPosition{15, 4});
@@ -405,7 +404,6 @@ TEST_CASE("one Mixer drag writes track 11 across Follow steps above the faders")
     rig.clickButton("Mixer");
     rig.clickButton("Write on track 11");
     const Song before = rig.app.editor.song();
-    rig.clickButton("Arm automation note");
     REQUIRE(rig.workspace.isArmed());
     rig.clickButton("Follow");
     REQUIRE(rig.workspace.isRecordOn());
@@ -522,7 +520,6 @@ TEST_CASE("Mixer sweeps glide within a drag and hold between drags after reopeni
     REQUIRE(w.change(setAutomationNote(0, {10, 5}, {.changes = {{"track.3.volume", 50.0}}, .glide = true})));
     rig.clickButton("Mixer");
     rig.clickButton("Write on track 11");
-    rig.clickButton("Arm automation note");
     rig.clickButton("Follow");
     w.togglePlay();
     rig.run(1000);
@@ -726,5 +723,104 @@ TEST_CASE("Pattern Select extends with the pad and arrow keys, confirms and canc
         CHECK(edge() == look::colour::active);
         CHECK(frame.block() == confirmed);
         CHECK(rig.app.editor.snapshot() == before);
+    }
+}
+
+TEST_CASE("Write follows the automation cursor after deselection and playback stop")
+{
+    for (const int width : {960, 1280}) {
+        CAPTURE(width);
+        PageWithButtons rig;
+        rig.page.setSize(width, width * 5 / 8);
+        rig.window.setSize(width, width * 5 / 8);
+        auto& w = rig.workspace;
+        const auto notes = w.shownSlots();
+        rig.clickButton("Automation");
+        rig.clickButton("FX Shelf");
+        auto& shelf = find(rig.page, "Write automation");
+        auto& top = find(rig.page, "Write automation controls");
+        REQUIRE(shelf.getToggleState());
+        REQUIRE(top.getToggleState());
+        rig.clickButton("FX 1 Delay Ping-pong");
+        const auto old = w.shownAutomation().at(start);
+        REQUIRE(old.changes.contains("effect.1.delay.ping_pong"));
+        constexpr SlotPosition next{1, 6};
+        rig.clickSlot(next);
+        REQUIRE(w.cursor() == next);
+        REQUIRE(w.isArmed());
+        w.togglePlay();
+        rig.run(1000);
+        w.togglePlay();
+        deliverMessages();
+        REQUIRE(w.isArmed());
+        rig.clickButton("FX 1 Delay Ping-pong");
+        CHECK(w.shownAutomation().at(start) == old);
+        CHECK(w.shownAutomation().at(next).changes.contains("effect.1.delay.ping_pong"));
+        CHECK(w.shownSlots() == notes);
+        rig.clickButton("FX Shelf");
+        REQUIRE(shelf.isShowing());
+        rig.clickButton("Write automation");
+        CHECK_FALSE(top.getToggleState());
+        CHECK_FALSE(shelf.getToggleState());
+        rig.clickSlot({1, 7});
+        const auto before = w.shownAutomation();
+        rig.clickButton("FX Shelf");
+        REQUIRE(find(rig.page, "FX 1 Delay Ping-pong").isShowing());
+        rig.clickButton("FX 1 Delay Ping-pong");
+        CHECK(w.shownAutomation() == before);
+        w.togglePlay();
+        rig.run(1000);
+        w.togglePlay();
+        rig.clickButton("Automation");
+        CHECK_FALSE(find(rig.page, "Write notes").getToggleState());
+        rig.clickButton("Automation");
+        CHECK_FALSE(top.getToggleState());
+        rig.clickButton("Write automation controls");
+        CHECK(shelf.getToggleState());
+    }
+}
+
+TEST_CASE("Write routes only the visible grid during playback")
+{
+    for (const bool follow : {false, true}) {
+        CAPTURE(follow);
+        PageWithButtons rig;
+        auto& w = rig.workspace;
+        const auto level = *ControlName::from("track.3.volume");
+        w.togglePlay();
+        rig.run(1000);
+        rig.clickButton("Automation");
+        w.setRecordOn(follow);
+        REQUIRE_FALSE(w.isRecording());
+        const auto notes = w.shownSlots();
+        const auto key = w.pressKey(Pitch{72});
+        REQUIRE(key != Press::none);
+        CHECK(rig.run(1000) > 0.0f);
+        w.letGo(key);
+        REQUIRE(w.moveControl(level, 40.0));
+        rig.runSteps(1);
+        REQUIRE(w.moveControl(level, 60.0));
+        const auto events = w.shownAutomation();
+        CHECK(events.size() == (follow ? 2 : 1));
+        CHECK(events.at({start.track, follow ? 1 : start.step}).changes.at(level.text()) == ControlValue{60.0});
+        CHECK(w.shownSlots() == notes);
+        rig.clickButton("Write automation controls");
+        CHECK_FALSE(w.isWriting());
+        CHECK(w.isRecordOn() == follow);
+        REQUIRE(w.moveControl(level, 70.0));
+        rig.clickButton("Automation");
+        CHECK_FALSE(find(rig.page, "Write notes").getToggleState());
+        w.letGo(w.pressKey(Pitch{67}));
+        CHECK(w.shownSlots() == notes);
+        rig.clickButton("Write notes");
+        REQUIRE(w.moveControl(level, 80.0));
+        w.letGo(w.pressKey(Pitch{65}));
+        rig.runSteps(2);
+        CHECK(w.shownSlots() != notes);
+        CHECK(w.shownAutomation() == events);
+        rig.clickButton("Automation");
+        CHECK(find(rig.page, "Write automation").getToggleState());
+        CHECK(find(rig.page, "Write automation controls").getToggleState());
+        w.togglePlay();
     }
 }

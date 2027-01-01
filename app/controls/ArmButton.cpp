@@ -3,22 +3,21 @@
 
 namespace iconsequence {
 
-ArmButton::ArmButton(Workspace& workspaceToUse) : Button("Arm"), workspace(workspaceToUse)
+ArmButton::ArmButton(Workspace& workspaceToUse) : Button("Write"), workspace(workspaceToUse)
 {
-    setTitle("Arm automation note");
+    setTitle("Write automation controls");
     setTooltip("Record control changes on the selected track at the cursor. With Follow on during playback, "
                "record at the playhead instead");
     setMouseClickGrabsKeyboardFocus(false);
     setToggleable(true);
-    onClick = [this] { workspace.setArmed(!workspace.isArmed()); };
+    onClick = [this] { workspace.setWriting(!workspace.isWriting()); };
     refresh();
 }
 
 void ArmButton::refresh()
 {
-    setButtonText(workspace.isArmed() ? "Armed: move any control" : "Arm this note");
-    setToggleState(workspace.isArmed(), juce::dontSendNotification);
-    setEnabled(workspace.isArmed() || workspace.canArm());
+    setToggleState(workspace.isWriting(), juce::dontSendNotification);
+    setEnabled(!workspace.isHalfDone());
 }
 
 void ArmButton::paintButton(juce::Graphics& g, bool isHovered, bool isPressed)

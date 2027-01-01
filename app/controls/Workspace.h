@@ -199,14 +199,13 @@ public:
 
     // Automation notes and the controls. While one automation note is selected and the song is stopped, the controls show
     // what it changes. Those belong to the note, so moving one of them changes the note. All others belong to the song.
-    // Arming is for more of them: what a person moves then goes into the note, and the settings of the song stay as they
-    // are. Each control asks here what it shows and tells here where it goes, so that it need not know which it is.
-    /// Whether a single slot on the automation side is selected.
-    bool canArm() const;
-    /// It also ends when anything else is selected or shown, and when the note is gone. The column stays on screen
-    /// meanwhile, also while the song plays on. In Instrument Track Lock Mode, setInstrument() leaves the cursor.
-    void setArmed(bool);
-    bool isArmed() const { return armed.has_value() || armPending; }
+    // With Write on, the automation side records control changes and the notes side records keys.
+    bool isArmed() const { return showsBack() && writing; }
+    void setArmed(bool on)
+    {
+        if (showsBack())
+            setWriting(on);
+    }
     /// Another number whenever a note is armed or not armed any more. What a hand began before that was meant for
     /// something else, so the rest of it must go nowhere.
     int armings() const { return timesArmed; }
@@ -215,7 +214,10 @@ public:
     int songsShown() const { return timesSongChanged; }
     /// Another number after each Undo and Redo.
     int historySteps() const { return timesInHistory; }
-    std::optional<SlotPosition> armedSlot() const { return armed ? std::optional(armed->slot) : std::nullopt; }
+    std::optional<SlotPosition> armedSlot() const
+    {
+        return isArmed() && selectedAutomationNote() ? std::optional(cursorPosition) : std::nullopt;
+    }
     /// The note whose changes the controls show: the armed one, or the selected one while the song is stopped.
     std::optional<AutomationNoteAt> noteOnControls() const;
     /// The settings of the song, and over them what that note changes. This is what a hand on a control changes. The
@@ -289,7 +291,7 @@ public:
     void tapSlot(SlotPosition, bool isPlain = true);
     /// Selects a rectangle, such as SlotRect::spanning() while dragging. The cursor goes to its top left.
     void select(const SlotRect&);
-    void selectWriteTrack(int track); ///< The Mixer keeps the step and Arm when the track changes.
+    void selectWriteTrack(int track); ///< The Mixer keeps the step and Write when the track changes.
     void selectTrack(); ///< The cursor's whole track. The cursor stays.
     void selectAll();   ///< All tracks. The cursor stays.
     /// If that toggle is on, the notes in the new step sound for a beat, but only while stopped. While isSelecting(),
@@ -398,7 +400,7 @@ public:
     void dropSelection(SlotDistance, DragAction);
 
     // Notes at the cursor
-    /// Whether playing the piano keys also writes notes. On at first.
+    /// Whether keys write notes on the front or controls write automation on the back. On at first.
     bool isWriting() const { return writing; }
     void setWriting(bool);
     /// Whether the round record button is on. Off at first.
@@ -748,7 +750,7 @@ private:
     void placeCursor(SlotPosition, const SlotRect& newSelection);
     void forgetPlaceOfCopy();
     /// The same when it was not the person who moved it. See paste().
-    void carryCursorTo(SlotPosition, const SlotRect& newSelection, bool keepArm = false);
+    void carryCursorTo(SlotPosition, const SlotRect& newSelection);
     void selectWritten(const SlotRect&);
     void moveCursorOn(const SlotRect& written);
     void moveCursorBy(int steps);
@@ -782,13 +784,12 @@ private:
     const SettingsWithNote& settingsWithNote() const;
     void controlsChanged();
     void armingChanged();
-    bool forgetArmed();
     bool followNote();
     bool openInstrumentInNote();
     void takeInstrumentOfFront();
     void goToInstrumentOfNote();
     void sendSong();
-    bool hearsArmedNote() const { return armed && !playing; }
+    bool hearsArmedNote() const { return !playing && armedSlot().has_value(); }
 
     void turnOver(PatternSide);
     const SideCommands& commands() const { return commandsOn(sideInView); }
@@ -891,8 +892,6 @@ private:
     std::optional<Identity> turnedTo; // By the wheel, while playback has not followed there. See turnTo().
     juce::uint32 lastTurn = 0;
     juce::TimedCallback wheelRests{[this] { goWhereWheelRests(); }};
-    std::optional<AutomationNoteAt> armed;
-    bool armPending = false; // Armed at an empty cursor.
     int timesArmed = 0; // Counts the ends, too.
     int timesSongChanged = 0;
     int timesInHistory = 0;
