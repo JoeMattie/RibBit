@@ -13,7 +13,12 @@ MidiSettings::MidiSettings(MidiKeyboards& midiKeyboards) : midi(midiKeyboards)
         look::setColour(*label, juce::Label::textColourId, &look::Skin::textQuiet);
         addAndMakeVisible(label);
     }
+#if defined(__EMSCRIPTEN__)
+    heading.setText("MIDI keyboards need a browser that supports Web MIDI and your permission.",
+                    juce::dontSendNotification);
+#else
     heading.setText("MIDI keyboard", juce::dontSendNotification);
+#endif
     status.setTitle("MIDI keyboard");
     addAndMakeVisible(keyboards);
     midi.addListener(this);

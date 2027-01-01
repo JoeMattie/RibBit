@@ -71,7 +71,17 @@ SettingsPage::SettingsPage(AppContext& context, const juce::String& firstSection
                 [&context] { return std::make_unique<SoundSettings>(context.sound); }},
                {"MIDI", "The MIDI keyboards, and what they send",
                 [&context] { return std::make_unique<MidiSettings>(context.midi); }},
+#if defined(__EMSCRIPTEN__)
+               {"Folders", "Where downloads go", [] {
+                    auto label = std::make_unique<juce::Label>(
+                        "Folders", "Choose the download folder in your browser settings. RibBit cannot select a folder here.");
+                    label->setFont(look::font::body());
+                    look::setColour(*label, juce::Label::textColourId, &look::Skin::text);
+                    return label;
+                }},
+#else
                {"Folders", "Where new files go", [&context] { return std::make_unique<FolderSettings>(context.desk); }},
+#endif
                {"Skins", "The colours of the whole app",
                 [&context] { return std::make_unique<SkinSettings>(context); }}},
       title(std::make_unique<TitleRow>(sections, [this](const Section& section) { show(section); }))

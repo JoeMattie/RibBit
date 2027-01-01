@@ -216,9 +216,11 @@ SkinSettings::SkinSettings(AppContext& appContext)
     for (const auto& skin : look::readyMadeSkins())
         addCard(std::make_unique<Card>(skin, look::isInstrumentInNotes(context.settings), "",
                                        [this, &skin] { choose(skin); }));
+#if !defined(__EMSCRIPTEN__)
     make->onClick = [this] { leaveSkin([this] { makeOwn(); }); };
     make->onKeyboardFocus = [this] { scrollTo(*make); };
     row.addAndMakeVisible(*make);
+#endif
     rowInView.setViewedComponent(&row, false);
     rowInView.setWantsKeyboardFocus(false); // The cards have it, and the row follows them.
     rowInView.setScrollBarsShown(false, true);
@@ -231,6 +233,9 @@ SkinSettings::SkinSettings(AppContext& appContext)
     instrumentInNotes.setMouseClickGrabsKeyboardFocus(false);
     instrumentInNotes.onClick = [this] { switchInstrumentInNotes(); };
     addAndMakeVisible(instrumentInNotes);
+#if defined(__EMSCRIPTEN__)
+    showChosen();
+#else
     change.onClick = [this] { openPage(); };
     addChildComponent(change);
     showFile.onClick = [this] { OtherPrograms::showInFolder(fileOfChosen); };
@@ -240,11 +245,14 @@ SkinSettings::SkinSettings(AppContext& appContext)
     context.ownSkins.changes.addChangeListener(this);
     showOwnSkins();
     context.ownSkins.lookAgain();
+#endif
 }
 
 SkinSettings::~SkinSettings()
 {
+#if !defined(__EMSCRIPTEN__)
     context.ownSkins.changes.removeChangeListener(this);
+#endif
 }
 
 void SkinSettings::addCard(std::unique_ptr<Card> newCard)
@@ -263,6 +271,22 @@ void SkinSettings::switchInstrumentInNotes()
         card->setInstrumentInNotes(isOn);
 }
 
+#if defined(__EMSCRIPTEN__)
+void SkinSettings::showOwnSkins() { showChosen(); }
+
+void SkinSettings::showChosen()
+{
+    const auto chosen = look::chosenSkin(context.settings).name;
+    for (auto* card : cards)
+        card->setToggleState(card->getName() == chosen, juce::dontSendNotification);
+}
+
+template <typename Skin>
+void SkinSettings::choose(const Skin& skin)
+{
+    look::choose(skin, context.settings, *getTopLevelComponent());
+}
+#else
 std::vector<SkinSettings::Own> SkinSettings::ownSkinsNow() const
 {
     const auto chosen = look::chosenOwnSkin(context.settings);
@@ -367,9 +391,12 @@ void SkinSettings::openPage()
     });
 }
 
+#endif
+
 void SkinSettings::placeCards()
 {
-    row.setSize(cards.size() * (cardWidth + gapBetweenCards) + cardWidth, cardHeight);
+    row.setSize(cards.size() * (cardWidth + gapBetweenCards) + (make->isVisible() ? cardWidth : -gapBetweenCards),
+                cardHeight);
     auto area = row.getLocalBounds();
     for (auto* card : cards) {
         card->setBounds(area.removeFromLeft(cardWidth));

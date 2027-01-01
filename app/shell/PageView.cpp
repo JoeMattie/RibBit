@@ -12,6 +12,7 @@
 #include "../look/Skins.h"
 #include "../mixer/ListeningVolumeControl.h"
 #include "../options/LeavingSkin.h"
+#include "../options/SettingsPage.h"
 #include "../songs/SongsArea.h"
 #include "../sound/OverloadLine.h"
 #include "../synth/SynthArea.h"
@@ -515,6 +516,10 @@ private:
         auto* panel = frontPanel();
         if (panel == nullptr || !panel->hasKeyboardFocus(true))
             focusedBeforePanel = getCurrentlyFocusedComponent();
+#if defined(__EMSCRIPTEN__)
+        if (dynamic_cast<SettingsPage*>(content.get()) != nullptr)
+            focusedBeforePanel = &grid;
+#endif
         const bool isMixer = dynamic_cast<PanelOverGrid*>(content.get()) != nullptr;
         const bool isInstrument = dynamic_cast<SynthPage*>(content.get()) != nullptr;
         auto frame = std::make_unique<LargePanel>(title, std::move(content));

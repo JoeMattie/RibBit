@@ -2,6 +2,8 @@ import {readFileSync, writeFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
 import {setTimeout as delay} from 'node:timers/promises';
 
+import {checkSettings} from './settings.mjs';
+
 const profile = process.argv[2];
 const origin = 'http://127.0.0.1:8137' + (process.env.DESKTOP_PATH || '/');
 const cases = [{width:960,height:600}, {width:1280,height:800}];
@@ -135,6 +137,8 @@ async function run(spec, evidence) {
     await mouse('mouseReleased',1235,536);
     await until(async () => await mixerRegion() !== grid,'mixer panel');
     await picture('mixer');
+    if (spec === cases.at(-1))
+      await checkSettings({call, evaluate, mouse, picture, scale, until});
     assert.deepEqual(row.errors,[]);
   } finally {
     ws.close();
