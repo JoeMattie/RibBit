@@ -6,7 +6,7 @@ namespace iconsequence {
 
 static_assert(trackCount % ChordTracks::count == 0);
 
-std::optional<int> ChordTracks::trackFor(Pitch pitch, int cursorTrack, Press slidFrom,
+std::optional<int> ChordTracks::trackFor(std::optional<Pitch> pitch, int cursorTrack, Press slidFrom,
                                          const std::function<bool(int track)>& isReserved) const
 {
     const auto isSame = [&](const auto& key) { return key.first != slidFrom && key.second.pitch == pitch; };

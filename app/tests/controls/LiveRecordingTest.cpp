@@ -2327,8 +2327,8 @@ TEST_CASE("locked pads record equal pitches on kick and hat tracks with independ
     rig.cursorOn(7, 1);
     rig.play();
     rig.goTo(10);
-    const auto kick = workspace.pressLockedPad(PadNumber{1}, Pitch{60});
-    const auto hat = workspace.pressLockedPad(PadNumber{16}, Pitch{60});
+    const auto kick = workspace.pressPad({}, PadNumber{1}, Pitch{60});
+    const auto hat = workspace.pressPad({}, PadNumber{16}, Pitch{60});
     CHECK(rig.levelOf(1) > 0.0f);
     CHECK(rig.levelOf(16) > 0.0f);
     rig.goTo(125);
@@ -2369,7 +2369,7 @@ struct PadRig : RecordingRig {
         cursorOn(7, 1);
     }
 
-    Press hitPad(int number) { return workspace.pressLockedPad(PadNumber{number}, Pitch{60}); }
+    Press hitPad(int number) { return workspace.pressPad(pads, PadNumber{number}, Pitch{60}); }
 
     Workspace& workspace = app.workspace;
     PadAssignments pads;

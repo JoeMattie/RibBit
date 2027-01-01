@@ -26,10 +26,13 @@ public:
     /// A note does not sound on a track that a key of another pitch in `heldKeys` has. A key that has a track there
     /// stays on it.
     std::optional<int> press(Press, const Note&, Press slidFrom, const ChordTracks& heldKeys);
+    /// A pad writes straight to its final track, so only its place and release need keeping.
+    void addPad(Press, const Note&, int track);
+    bool isPads() const { return pads; }
     /// Adds the note of a key that is up again, so it needs no track. Returns false when the chord is full.
     bool add(const Note&);
-    /// Where a key would sound that may join later. Empty when all tracks are taken.
-    std::optional<int> trackFor(Pitch, const ChordTracks& heldKeys) const;
+    /// Where a key would sound that may join later. Pads omit the pitch to get a separate track.
+    std::optional<int> trackFor(std::optional<Pitch>, const ChordTracks& heldKeys) const;
     bool hasNote(Pitch) const;
     /// The note stays. Returns whether no key of the chord is held any more.
     bool letGo(Press);
@@ -54,10 +57,11 @@ private:
         std::optional<int> soundsOn; // Empty when its key was up before the note was written.
     };
 
-    std::optional<int> newTrack(Pitch, Press slidFrom, const ChordTracks& heldKeys) const;
+    std::optional<int> newTrack(std::optional<Pitch>, Press slidFrom, const ChordTracks& heldKeys) const;
     bool isFull() const { return !isArp && size() == ChordTracks::count; }
     std::vector<NewSlot> slotsToWrite() const;
 
+    bool pads = false;
     bool isArp;
     int place;
     SlotPosition cursor;

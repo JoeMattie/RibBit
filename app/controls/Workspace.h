@@ -326,8 +326,8 @@ public:
     /// key lets go of those before it. With Arp on, a key that comes while others are held writes the arp note of all of
     /// them on its own step.
     Press pressKey(Pitch, Press slidFrom = Press::none, const KeyTouch& = {});
-    /// Like a key, but always on the matching track. Returns Press::none with Track Lock off.
-    Press pressLockedPad(PadNumber, Pitch, const KeyTouch& = {});
+    /// Pads keep separate tracks even at the same pitch. Track Lock gives each pad its own track.
+    Press pressPad(const PadAssignments&, PadNumber, Pitch, const KeyTouch& = {});
     /// Sounds a note on the cursor's track until letGo(), and writes nothing. For trying out a sound.
     Press pressNote(const Note&);
     /// Ends the notes of one press, except on tracks where a later press sounds by now. `when` is now, unless the key
@@ -719,6 +719,8 @@ private:
     void tellTakeOfSteps();
     void silenceWhatIsWiped();
     void goOnWiping();
+    std::optional<int> trackForPad(PadNumber);
+    void recordPad(const WaitingKeys::Key&, int track, WaitingKeys::Time);
     Press pressToRecord(const Note&, Press slidFrom, LiveEngine::Clock::time_point when);
     bool waitsInRecording(const WaitingKeys::Key&, LiveEngine::Clock::time_point when, bool areOthersHeld);
     void pressToRecordInArp(const WaitingKeys::Key&, Press slidFrom, bool waits, bool areOthersHeld);
