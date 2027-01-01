@@ -8,12 +8,18 @@ constexpr int mostDigits = 3;
 constexpr int pauseAfterWheel = 500; // In milliseconds, as for the volumes.
 } // namespace
 
-NumberControl::NumberControl(const juce::String& name, const juce::String& explanation, Range rangeToUse)
+NumberControl::NumberControl(const juce::String& name, const juce::String& explanation, Range rangeToUse,
+                             juce::String (*format)(int))
     : range(rangeToUse),
       current(rangeToUse.usual),
-      tooltip(explanation + ", from " + juce::String(range.lowest) + " to " + juce::String(range.highest))
+      tooltip(format ? explanation
+                     : explanation + ", from " + juce::String(range.lowest) + " to " + juce::String(range.highest))
 {
     setName(name);
+    if (format) {
+        slider.textFromValueFunction = [format](double value) { return format(juce::roundToInt(value)); };
+        number.setEditable(false);
+    }
     setNeededFirst({});
 
     number.setTitle(name + " number");
@@ -34,7 +40,7 @@ NumberControl::NumberControl(const juce::String& name, const juce::String& expla
     // A MIDI key can change the velocity meanwhile. If another number was typed, onTextChange comes next.
     number.onEditorHide = [this] {
         if (number.getText() == textBeforeTyping)
-            number.setText(juce::String(current), juce::dontSendNotification);
+            number.setText(slider.getTextFromValue(current), juce::dontSendNotification);
     };
     number.onTextChange = [this] { enterText(number.getText()); };
     addAndMakeVisible(number);
@@ -76,8 +82,9 @@ void NumberControl::setNeededFirst(const juce::String& what)
             if (auto* step = dynamic_cast<ToolButton*>(part))
                 step->setNeededFirst(what);
     }
-    number.setTooltip(tooltip + ". " + (what.isEmpty() ? "Click to type" : what));
-    slider.setTooltip(what.isEmpty() ? tooltip : tooltip + ". " + what);
+    const auto hint = what.isEmpty() ? tooltip : tooltip + ". " + what;
+    number.setTooltip(what.isEmpty() && !slider.textFromValueFunction ? hint + ". Click to type" : hint);
+    slider.setTooltip(hint);
 }
 
 void NumberControl::show(int value)
@@ -95,7 +102,7 @@ void NumberControl::display(int value)
     if (footer)
         footer->repaint();
     if (!number.isBeingEdited())
-        number.setText(juce::String(current), juce::dontSendNotification);
+        number.setText(slider.getTextFromValue(current), juce::dontSendNotification);
 }
 
 void NumberControl::mouseWheelMove(const juce::MouseEvent& event, const juce::MouseWheelDetails& wheel)
@@ -156,7 +163,8 @@ void NumberControl::enablementChanged()
     constexpr bool dropsWhatIsTyped = true;
     if (!isEnabled())
         number.hideEditor(dropsWhatIsTyped);
-    number.setEditable(isEnabled()); // A screen reader could open the field of a grey number.
+    // A screen reader could open the field of a grey number.
+    number.setEditable(isEnabled() && !slider.textFromValueFunction);
     // JUCE paints the number grey by itself, but not the slider.
     for (const int part : {juce::Slider::trackColourId, juce::Slider::thumbColourId})
         if (isEnabled())

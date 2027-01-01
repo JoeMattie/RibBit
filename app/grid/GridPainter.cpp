@@ -33,13 +33,15 @@ void drawRoundedEdge(juce::Graphics& g, juce::Rectangle<float> middleOfEdge, flo
 
 // Runs for every slot that has to be drawn now, which is only a few of them during playback.
 template <typename Draw>
-void forTouchedSlots(juce::Graphics& g, const GridLayout& layout, Draw draw)
+void forTouchedSlots(juce::Graphics& g, const GridLayout& layout, const SlotGrid* marks, Draw draw)
 {
     for (int track = 0; track < trackCount; ++track)
         for (int step = 0; step < stepCount; ++step) {
-            const auto bounds = layout.slot({track, step});
+            const SlotPosition position{track, step};
+            const auto cell = layout.slot(position);
+            const auto bounds = marks ? markBounds(cell, marks->at(position)) : cell;
             if (g.clipRegionIntersects(bounds.getSmallestIntegerContainer()))
-                draw(SlotPosition{track, step}, bounds);
+                draw(position, bounds);
         }
 }
 
@@ -98,9 +100,17 @@ void paintSlots(juce::Graphics& g, const GridLayout& layout, const GridPicture& 
 {
     const auto bright = picture.back ? look::colour::backBright : look::colour::slotBright;
     const auto dark = picture.back ? look::colour::backDark : look::colour::slotDark;
-    forTouchedSlots(g, layout, [&](SlotPosition position, juce::Rectangle<float> bounds) {
+    forTouchedSlots(g, layout, nullptr, [&](SlotPosition position, juce::Rectangle<float> bounds) {
         g.setColour(isOddBeat(position.step) ? dark : bright);
         g.fillRoundedRectangle(bounds.reduced(1.0f), 4.0f);
+        const auto* note = std::get_if<Note>(&picture.slots.at(position));
+        if (note && note->offset != NoteOffset{}) {
+            const auto recess = bounds.reduced(noteMargin + 1.0f);
+            g.setColour(juce::Colours::black.withAlpha(0.28f));
+            g.fillRoundedRectangle(recess, 3.0f);
+            g.setColour(juce::Colours::black.withAlpha(0.32f));
+            g.fillRoundedRectangle(recess.withHeight(3.0f), 1.5f);
+        }
     });
 }
 
@@ -114,7 +124,7 @@ void paintTails(juce::Graphics& g, const GridLayout& layout, const GridPicture& 
 
 void paintNotesAndStops(juce::Graphics& g, const GridLayout& layout, const GridPicture& picture, const Pixels& pixels)
 {
-    forTouchedSlots(g, layout, [&](SlotPosition position, juce::Rectangle<float> bounds) {
+    forTouchedSlots(g, layout, &picture.slots, [&](SlotPosition position, juce::Rectangle<float> bounds) {
         drawSlotMark(g, bounds, picture.slots.at(position), {picture.instrumentColours, picture.arps}, pixels);
     });
 }

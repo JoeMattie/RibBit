@@ -220,3 +220,31 @@ TEST_CASE("a picture of the whole page with notes")
     page.setSize(1920, 1200);
     keepToLookAt(page.createComponentSnapshot(page.getLocalBounds()), "page");
 }
+
+TEST_CASE("Offset leaves a recessed source and moves the key to its audible position")
+{
+    const grid::GridLayout layout{iconsequence::layout::areaBounds().grid.withZeroOrigin()};
+    constexpr SlotPosition source{2, 8};
+    const auto slot = layout.slot(source);
+    GridPicture empty{.slots = {}, .cursor = {}, .selection = {}};
+    auto onBeat = empty;
+    onBeat.slots.at(source) = Note{};
+    auto late = onBeat;
+    std::get<Note>(late.slots.at(source)).offset = NoteOffset(12);
+    for (const float scale : {0.75f, 1.0f}) {
+        auto image = drawGrid(onBeat, scale);
+        const auto delayed = drawGrid(late, scale);
+        const auto sample = [&](float x) { return (slot.getRelativePoint(x, 0.6f) * scale).roundToInt(); };
+        const auto pixel = [&](const juce::Image& grid, float x) {
+            const auto p = sample(x);
+            return grid.getPixelAt(p.x, p.y);
+        };
+        CHECK(pixel(delayed, 0.25f) != pixel(image, 0.25f));
+        CHECK(pixel(delayed, 0.25f) != pixel(drawGrid(empty, scale), 0.25f));
+        CHECK(pixel(delayed, 1.25f) != pixel(image, 1.25f));
+        test::redrawChanges(image, onBeat, late, scale);
+        CHECK(test::largestDifference(image, delayed) <= 2);
+        test::redrawChanges(image, late, onBeat, scale);
+        CHECK(test::largestDifference(image, drawGrid(onBeat, scale)) <= 2);
+    }
+}
