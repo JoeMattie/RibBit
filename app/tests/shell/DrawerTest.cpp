@@ -157,6 +157,21 @@ TEST_CASE("the Options drawer opens directly below its button in every window")
     }
 }
 
+TEST_CASE("the Options drawer follows its button when a selected note reveals Velocity and Offset")
+{
+    PageRig rig;
+    rig.put(0, 1, noteWith(60));
+    rig.app.workspace.tapSlot({0, 0});
+    rig.openDrawer();
+    const auto before = rig.onPage(rig.options());
+    rig.type(juce::KeyPress{juce::KeyPress::rightKey});
+    REQUIRE(rig.isDrawerOpen());
+    const auto button = rig.onPage(rig.options());
+    REQUIRE(button.getCentreX() != before.getCentreX());
+    const auto drawer = rig.onPage(*partOf<OptionsArea>(rig.page));
+    CHECK(drawer.getCentreX() == button.getCentreX());
+}
+
 TEST_CASE("the Options drawer takes clicks over notes without moving the context bar")
 {
     for (const auto size : {juce::Point{960, 600}, juce::Point{1280, 800}}) {

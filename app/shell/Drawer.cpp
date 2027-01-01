@@ -9,11 +9,13 @@ Drawer::Drawer(juce::Button& buttonThatOpensIt, std::unique_ptr<juce::Component>
     setWantsKeyboardFocus(true);
     setFocusContainerType(FocusContainerType::keyboardFocusContainer);
     addAndMakeVisible(*content);
+    button.addComponentListener(this);
     button.setToggleState(true, juce::dontSendNotification);
 }
 
 Drawer::~Drawer()
 {
+    button.removeComponentListener(this);
     button.setToggleState(false, juce::dontSendNotification);
 }
 

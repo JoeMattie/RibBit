@@ -7,7 +7,7 @@ namespace iconsequence {
 //
 // It is as large as the page, so that a click beside its content lands here and not on what is behind. Only the button
 // itself stays in reach.
-class Drawer final : public juce::Component {
+class Drawer final : public juce::Component, private juce::ComponentListener {
 public:
     // The content brings its own size.
     Drawer(juce::Button&, std::unique_ptr<juce::Component> drawerContent);
@@ -27,6 +27,7 @@ public:
     bool keyPressed(const juce::KeyPress&) override;
 
 private:
+    void componentMovedOrResized(juce::Component&, bool, bool) override { resized(); }
     void mouseDown(const juce::MouseEvent&) override;
 
     juce::Rectangle<int> placeOfButton() const { return getLocalArea(&button, button.getLocalBounds()); }
