@@ -2,10 +2,18 @@
 
 #include "synth/instruments/Presets.h"
 
+#include <span>
+
 namespace iconsequence {
 
 enum class Family { kick, snare, hat, bass, lead, pad };
 
+struct FactoryFolder {
+    const char* name;
+    std::vector<Preset> presets;
+};
+
+std::span<const FactoryFolder> factoryFolders();
 const std::vector<Preset>& factoryPresets(Family);
 const Instrument& factoryDefault(Family);
 

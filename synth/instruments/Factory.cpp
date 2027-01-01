@@ -16,31 +16,37 @@ namespace {
 } // namespace
 
 namespace factory {
-#ifndef RIBBIT_HAS_Kick
+#if !__has_include("FactoryKick.cpp")
 std::vector<Preset> kick() { return original("Kick"); }
 #endif
-#ifndef RIBBIT_HAS_Snare
+#if !__has_include("FactorySnare.cpp")
 std::vector<Preset> snare() { return original("Snare"); }
 #endif
-#ifndef RIBBIT_HAS_Hat
+#if !__has_include("FactoryHat.cpp")
 std::vector<Preset> hat() { return original("Hat"); }
 #endif
-#ifndef RIBBIT_HAS_Bass
+#if !__has_include("FactoryBass.cpp")
 std::vector<Preset> bass() { return original("Round Bass"); }
 #endif
-#ifndef RIBBIT_HAS_Lead
+#if !__has_include("FactoryLead.cpp")
 std::vector<Preset> lead() { return original("Square Lead"); }
 #endif
-#ifndef RIBBIT_HAS_Pad
+#if !__has_include("FactoryPad.cpp")
 std::vector<Preset> pad() { return original("Major Pad"); }
 #endif
 } // namespace factory
 
+std::span<const FactoryFolder> factoryFolders()
+{
+    static const std::array folders{FactoryFolder{"Kick", factory::kick()}, FactoryFolder{"Snare", factory::snare()},
+                                    FactoryFolder{"Hat", factory::hat()}, FactoryFolder{"Bass", factory::bass()},
+                                    FactoryFolder{"Lead", factory::lead()}, FactoryFolder{"Pad", factory::pad()}};
+    return folders;
+}
+
 const std::vector<Preset>& factoryPresets(Family family)
 {
-    static const std::array presets{factory::kick(), factory::snare(), factory::hat(),
-                                    factory::bass(), factory::lead(), factory::pad()};
-    return presets.at(static_cast<std::size_t>(family));
+    return factoryFolders()[static_cast<std::size_t>(family)].presets;
 }
 
 const Instrument& factoryDefault(Family family)

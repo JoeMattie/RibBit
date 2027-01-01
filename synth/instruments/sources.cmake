@@ -15,8 +15,10 @@ set(tests
 
 foreach(family IN ITEMS Kick Snare Hat Bass Lead Pad)
     if(EXISTS "${CMAKE_CURRENT_LIST_DIR}/Factory${family}.cpp")
-        set_property(SOURCE "${CMAKE_CURRENT_LIST_DIR}/Factory.cpp" APPEND PROPERTY
-            COMPILE_DEFINITIONS "RIBBIT_HAS_${family}")
+        if(NOT CMAKE_SCRIPT_MODE_FILE)
+            set_property(SOURCE "${CMAKE_CURRENT_LIST_DIR}/Factory.cpp" APPEND PROPERTY
+                OBJECT_DEPENDS "${CMAKE_CURRENT_LIST_DIR}/Factory${family}.cpp")
+        endif()
         list(APPEND sources Factory${family}.cpp)
     endif()
     if(EXISTS "${CMAKE_CURRENT_LIST_DIR}/tests/Factory${family}Test.cpp")
