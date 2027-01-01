@@ -218,6 +218,9 @@ void GridArea::mouseUp(const juce::MouseEvent& event)
         if (places.slotAt(event.position) == done.from) // And not outside the grid.
             rightClick(done);
         break;
+    case PressKind::eraseStroke:
+        workspace.change(eraseStrokeCommand(done));
+        break;
     case PressKind::eraseRow:
     case PressKind::paintNotes:
         if (done.to.step != done.from.step)
@@ -391,8 +394,16 @@ void GridArea::dragTo(juce::Point<float> point, const juce::ModifierKeys& held)
             if (press->kind == PressKind::rightClickOnFilled &&
                 std::holds_alternative<Empty>(workspace.shownSlot(press->from)))
                 return cancelPress();
-            if (press->firstDirection)
-                press->kind = PressKind::copySlot;
+            if (press->firstDirection) {
+                const auto& selection = press->selectionBefore;
+                const bool inBlock = selection.contains(press->from) && selection != SlotRect::single(press->from);
+                if (press->kind == PressKind::rightClick && !inBlock) {
+                    press->kind = PressKind::eraseStroke;
+                    press->stroke.extend(strokePoint(press->start));
+                } else {
+                    press->kind = PressKind::copySlot;
+                }
+            }
         } else if (press->kind == PressKind::rightClickOnFilled)
             beginRightDrag(point, hasLeftSlot);
         else if (slot != press->from) {
@@ -418,9 +429,31 @@ void GridArea::dragTo(juce::Point<float> point, const juce::ModifierKeys& held)
     press->now = point;
     if (press->kind == PressKind::pitch)
         dragPitchTo(point, held.isShiftDown());
+    if (press->kind == PressKind::eraseStroke)
+        press->stroke.extend(strokePoint(point));
     if (press->kind == PressKind::eraser)
         eraseUpTo(point.x);
     refresh();
+}
+
+juce::Point<float> GridArea::strokePoint(juce::Point<float> point) const
+{
+    const auto slot = places.nearestSlot(point);
+    const auto bounds = places.slot(slot);
+    const auto offset = point - bounds.getPosition();
+    const auto within = [](int index, float fraction) {
+        const auto start = static_cast<float>(index);
+        return std::clamp(start + fraction, start, std::nextafter(start + 1, start));
+    };
+    return {within(slot.step, offset.x / bounds.getWidth()), within(slot.track, offset.y / bounds.getHeight())};
+}
+
+Command GridArea::eraseStrokeCommand(const GridPress& drag) const
+{
+    std::vector<NewSlot> cleared;
+    for (const auto& [step, track] : drag.stroke.cells)
+        cleared.push_back({{track, step}, Empty{}});
+    return setSlots(workspace.shownPlace(), std::move(cleared));
 }
 
 Command GridArea::editRow(const GridPress& drag) const
@@ -821,6 +854,10 @@ void GridArea::showAfter(grid::GridPicture& picture, const Command& command)
 
 void GridArea::showWhatTheReleaseWillDo(grid::GridPicture& picture)
 {
+    if (press->kind == PressKind::eraseStroke) {
+        showAfter(picture, eraseStrokeCommand(*press));
+        return;
+    }
     if (press->kind == PressKind::paintNotes || press->kind == PressKind::eraseRow) {
         if (press->to.step != press->from.step)
             showAfter(picture, editRow(*press));

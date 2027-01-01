@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../controls/Workspace.h"
+#include "EraseStroke.h"
 #include "GridPicture.h"
 #include "PitchDrag.h"
 #include "PitchWheel.h"
@@ -74,7 +75,7 @@ private:
     //   secondPressOnEmpty: on an empty slot that was just clicked. It places a stop unless it becomes a drag, and an
     //   automation note on the back.
     //   cloneClick: middle or Ctrl-left copies notes on release. Ctrl can still change during a drag.
-    //   A right mouse drag on the note grid copies one slot, including when it is empty.
+    //   A right mouse drag on the note grid copies a filled slot or erases along the path from a gap.
     //   For the pen and automation, the first movement decides. To the left it becomes a selectionBox, and to the right an
     //   eraser. Up or down it becomes a pitch, also on a stop, which is a note from then on. A break is copied, and
     //   so is an automation note.
@@ -88,6 +89,7 @@ private:
         rightClickOnFilled,
         paintNotes,
         eraseRow,
+        eraseStroke,
         copySlot,
         swapSlot,
         selectionBox,
@@ -122,6 +124,7 @@ private:
         std::optional<Note> noteToClear{};          // A second mouse press, unless it becomes a drag.
         std::optional<grid::PitchDrag> pitchDrag{}; // Only for a pitch. Its first note is the one at from.
         std::optional<Note> insteadOfStop{};        // The new note there, if the pitch drag began on a stop.
+        EraseStroke stroke{};
         std::optional<int> erasedTo{};              // The last step that the eraser has emptied, once it has.
 
         DragAction action() const { return dragActionWith(button, held, actionWithoutKeys); }
@@ -157,6 +160,8 @@ private:
     void beginSecondCorner(const juce::MouseEvent&);
     void dragTo(juce::Point<float>, const juce::ModifierKeys& held);
     void beginDrag();
+    juce::Point<float> strokePoint(juce::Point<float>) const;
+    Command eraseStrokeCommand(const GridPress&) const;
     Command editRow(const GridPress&) const;
     Command swapSlots(const GridPress&) const;
     Command copySlot(const GridPress&) const;

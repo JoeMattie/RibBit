@@ -40,7 +40,7 @@ struct GridWithRows : test::TestGrid {
 
 } // namespace
 
-TEST_CASE("a right drag from an empty step clears only the last step and Escape cancels it")
+TEST_CASE("a right drag from an empty step clears every crossed step and Escape cancels it")
 {
     for (const bool cancel : {false, true}) {
         GridWithRows t;
@@ -50,13 +50,18 @@ TEST_CASE("a right drag from an empty step clears only the last step and Escape 
         t.finger.dragTo(t.pointAt(7));
         t.finger.dragTo(t.pointAt(4));
         auto expected = before;
-        expected.at({from.track, from.step + 4}) = Empty{};
+        for (int step = 1; step <= 7; ++step)
+            expected.at({from.track, from.step + step}) = Empty{};
         CHECK(t.grid.shownPicture().slots == expected);
         CHECK(t.slots() == before);
         if (cancel)
             t.type(KeyPress{KeyPress::escapeKey});
         t.finger.release();
         CHECK(t.slots() == (cancel ? before : expected));
+        if (!cancel) {
+            t.context.workspace.undo();
+            CHECK(t.slots() == before);
+        }
     }
 }
 
@@ -81,4 +86,35 @@ TEST_CASE("a finger or a pen that counts as the right button never erases by dra
         window.releaseAt(t.grid, t.pointAt(3), 5060, source);
         CHECK(t.isUntouched(song));
     }
+}
+
+TEST_CASE("an empty right drag follows bends and includes the release segment")
+{
+    GridWithRows t;
+    t.put(from, Empty{});
+    auto expected = t.slots();
+    t.pressRight(from);
+    t.finger.dragTo(t.pointAt(-2));
+    t.finger.dragTo(t.pointAt(-2, 1));
+    t.finger.releaseAt(t.pointAt(3, 1));
+    for (int step = -2; step <= 3; ++step) {
+        if (step < 0)
+            expected.at({from.track, from.step + step}) = Empty{};
+        expected.at({from.track + 1, from.step + step}) = Empty{};
+    }
+    CHECK(t.slots() == expected);
+}
+
+TEST_CASE("a diagonal right drag crosses both tracks between sparse mouse events")
+{
+    GridWithRows t;
+    t.put(from, Empty{});
+    auto expected = t.slots();
+    t.pressRight(from);
+    t.finger.releaseAt(t.pointAt(4, 1));
+    for (int step = 0; step <= 2; ++step) {
+        expected.at({from.track, from.step + step}) = Empty{};
+        expected.at({from.track + 1, from.step + 2 + step}) = Empty{};
+    }
+    CHECK(t.slots() == expected);
 }

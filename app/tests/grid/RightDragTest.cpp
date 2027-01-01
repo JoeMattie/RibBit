@@ -103,7 +103,7 @@ TEST_CASE("in the first step, a right click on a stop or a break copies it back,
 
 TEST_CASE("right drag overwrites only the destination in every direction")
 {
-    for (const auto& source : {Slot{note}, Slot{Stop{}}, Slot{PatternBreak{}}, Slot{Empty{}}})
+    for (const auto& source : {Slot{note}, Slot{Stop{}}, Slot{PatternBreak{}}})
         for (const auto target : {SlotPosition{3, 4}, {3, 14}, {0, 10}, {6, 10}, {6, 15}}) {
             RightDragGrid t{source};
             t.put(target, Note{.pitch = Pitch{48}});
