@@ -459,11 +459,11 @@ TEST_CASE("pictures of a chord that keys are writing, and of the page when they 
     }
 }
 
-TEST_CASE("pictures of Play and Clear: greyed out, and with the ring that shows where the keyboard is")
+TEST_CASE("pictures of keyboard focus on Play and Delete and an empty slot")
 {
     PageWithNotes rig;
     HiddenWindow window{*rig.page};
-    for (const auto& [title, name] : {std::pair{"Play", "ring-on-play"}, {"Clear", "ring-on-clear"}}) {
+    for (const auto& [title, name] : {std::pair{"Play", "ring-on-play"}, {"Delete notes", "ring-on-delete"}}) {
         auto& button = find(*rig.page, title);
         button.grabKeyboardFocus();
         REQUIRE(button.hasKeyboardFocus(false));
@@ -472,8 +472,8 @@ TEST_CASE("pictures of Play and Clear: greyed out, and with the ring that shows 
     window.grabKeyboardFocus();
     rig.app.workspace.tapSlot({3, 9});
     deliverMessages();
-    REQUIRE_FALSE(find(*rig.page, "Clear").isEnabled());
-    rig.keepInEverySize("clear-greyed-out");
+    REQUIRE_FALSE(find(*rig.page, "Delete notes").isShowing());
+    rig.keepInEverySize("delete-hidden");
 }
 
 TEST_CASE("pictures of all hotkeys, with the pointer on the logo or the field in the open mixer")

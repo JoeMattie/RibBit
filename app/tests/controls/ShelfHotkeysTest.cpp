@@ -30,7 +30,7 @@ struct Hotkey {
 constexpr std::array firstRow{Hotkey{'`', "Back to start"}, Hotkey{1, "Play"}, Hotkey{2, "Loop"}, Hotkey{3, "Undo"},
                               Hotkey{4, "Redo"}};
 constexpr std::array otherRows{
-    Hotkey{'1', "Clear"},
+    Hotkey{'1', "Delete notes"},
     Hotkey{'2', "Clone notes"},
     Hotkey{'3', "Clone notes to the right"},
     Hotkey{'4', "Step back"},
@@ -283,11 +283,11 @@ TEST_CASE("the key of a grey button does nothing, and does not begin to count wh
 {
     HotkeyRig rig;
     rig.app.workspace.select(SlotRect::single({5, 5}));
-    REQUIRE_FALSE(find(rig.area, "Clear").isEnabled());
+    REQUIRE_FALSE(find(rig.area, "Delete notes").isEnabled());
     const Song before = rig.app.editor.song();
     CHECK(rig.press('1')); // Used all the same, or a Mac would beep.
     rig.app.workspace.select(SlotRect::single({0, 2}));
-    REQUIRE(find(rig.area, "Clear").isEnabled());
+    REQUIRE(find(rig.area, "Delete notes").isEnabled());
     rig.press('1');
     CHECK(rig.app.editor.song() == before);
     rig.letGo();

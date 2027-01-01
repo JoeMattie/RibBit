@@ -11,7 +11,8 @@ void distribute(const std::vector<juce::Component*>& parts, int first, int count
 {
     const auto edge = [&](int i) { return area.getX() + (area.getWidth() + sliderGap) * i / count; };
     for (int i = 0; i < count; ++i)
-        parts[first + i]->setBounds(edge(i), area.getY(), edge(i + 1) - edge(i) - sliderGap, area.getHeight());
+        if (auto* part = parts[first + i])
+            part->setBounds(edge(i), area.getY(), edge(i + 1) - edge(i) - sliderGap, area.getHeight());
 }
 } // namespace
 

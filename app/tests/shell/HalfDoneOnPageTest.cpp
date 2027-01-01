@@ -128,9 +128,9 @@ const std::vector<VelocityChange> velocityChanges{
     {"an arrow key",
      [](auto& rig) {
          rig.slider().setWantsKeyboardFocus(true); // Tab does not stop there, but a screen reader can.
-         rig.slider().grabKeyboardFocus();
+         if (rig.slider().isShowing())
+             rig.slider().grabKeyboardFocus();
          rig.type(juce::KeyPress::leftKey);
-         // A disabled slider can pass the focus request to Select. Return in the next case would press it.
          juce::Component::unfocusAllComponents();
          rig.slider().setWantsKeyboardFocus(false);
      },
@@ -156,7 +156,7 @@ struct Button {
 const std::vector buttons{Button{"Clone", cloneTitle}, Button{"Select", selectTitle}};
 } // namespace
 
-TEST_CASE("Velocity is grey while Clone or Select waits, and nothing changes it until they end")
+TEST_CASE("Velocity is hidden while Clone or Select waits, and nothing changes it until they end")
 {
     for (const auto& button : buttons)
         for (const bool isPlaying : {false, true}) {
@@ -169,6 +169,8 @@ TEST_CASE("Velocity is grey while Clone or Select waits, and nothing changes it 
             rig.clickButton(button.title);
             const Waiting waiting{rig};
             rig.checkCanUse(false);
+            CHECK_FALSE(rig.slider().isShowing());
+            CHECK_FALSE(find(rig.page, "Automation").isShowing());
             rig.openNumberByScreenReader();
             CHECK_FALSE(rig.number().isBeingEdited());
             juce::Component::unfocusAllComponents(); // Return would press the button that has just been clicked.
@@ -240,12 +242,11 @@ TEST_CASE("an arrow places the copy of Clone, but not while a number is typed")
         rig.type(juce::KeyPress::rightKey);
         check(rig, true);
     }
-    SUBCASE("on Velocity, which is grey and does not take the key")
+    SUBCASE("with Velocity hidden while Clone waits")
     {
         VelocityPage rig;
         rig.clickButton(cloneTitle);
-        rig.slider().setWantsKeyboardFocus(true);
-        rig.slider().grabKeyboardFocus();
+        CHECK_FALSE(rig.slider().isShowing());
         rig.type(juce::KeyPress::rightKey);
         check(rig, true);
         rig.checkThatItSays(rig.usual);

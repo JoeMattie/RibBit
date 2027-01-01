@@ -40,7 +40,7 @@ struct HotkeyPage : PageWithButtons {
         FAIL("No button says ", text);
     }
 
-    /// Whether the key of Clear empties the slot of the cursor. Puts the note back.
+    /// Whether the 1 shortcut empties the slot of the cursor. Puts the note back.
     bool canClear()
     {
         const Song before = app.editor.song();
@@ -86,7 +86,7 @@ TEST_CASE("a key does nothing while a panel covers its button")
     rig.clickText("Edit");
     REQUIRE(rig.isPanelOpen());
     CHECK(rig.canPlay());
-    auto& clear = find(rig.page, "Clear");
+    auto& clear = find(rig.page, "Delete notes");
     REQUIRE(clear.isEnabled());
     REQUIRE(rig.page.getComponentAt(rig.page.getLocalArea(&clear, clear.getLocalBounds()).getCentre()) == &clear);
     REQUIRE(find<juce::Component>(rig.page, "Edit target").getDescription() == "Notes");
@@ -201,7 +201,7 @@ TEST_CASE("the playing bank keeps the two-semitone shortcuts without showing two
     CHECK(rig.app.editor.song() == rig.song);
 }
 
-TEST_CASE("the Clear shortcut leaves notes alone while typing a Synth value")
+TEST_CASE("the 1 shortcut leaves notes alone while typing a Synth value")
 {
     HotkeyPage rig;
     rig.clickText("Edit");
@@ -214,14 +214,14 @@ TEST_CASE("the Clear shortcut leaves notes alone while typing a Synth value")
     CHECK(rig.app.editor.song() == before);
 }
 
-TEST_CASE("the Clear shortcut leaves the song alone when Patterns owns the edit bar")
+TEST_CASE("the 1 shortcut leaves the song alone when Patterns owns the edit bar")
 {
     for (const char key : {'1', '2', '3'}) {
         CAPTURE(key);
         HotkeyPage rig;
         rig.clickAt(find<juce::Component>(rig.page, "Song"), {42.0f, 22.0f});
         REQUIRE(find<juce::Component>(rig.page, "Edit target").getDescription() == "Patterns");
-        REQUIRE_FALSE(find(rig.page, "Clear").isShowing());
+        REQUIRE_FALSE(find(rig.page, "Delete notes").isShowing());
         REQUIRE(rig.workspace.isNoteSelected());
         REQUIRE(rig.noteAt(rig.start.track, rig.start.step));
         const auto before = rig.app.editor.song();

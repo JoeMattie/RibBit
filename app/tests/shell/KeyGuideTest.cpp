@@ -12,7 +12,7 @@ using namespace iconsequence::test;
 
 namespace {
 
-constexpr int onShelf = 22, inRowsOfPiano = 8;
+constexpr int onShelf = 21, inRowsOfPiano = 8;
 constexpr int elsewhere = 7; // Song, X or Y, Cut, Copy, All and the two Octaves.
 
 struct GuidePage : PageWithButtons {
@@ -157,7 +157,7 @@ TEST_CASE("every button that has a key gets one cap, on the page and beside all 
 
     CHECK(rig.capOn("Play") == "F1");
     CHECK(rig.capOn("Redo") == "F4");
-    CHECK(rig.capOn("Clear") == "1");
+    CHECK(rig.capOn("Delete notes") == "1");
     CHECK(rig.capOn("Step forward") == "5");
     CHECK(rig.capOn("Song") == "Esc");
     CHECK(rig.capOn("Cut") == withCommandKey("X"));
@@ -178,7 +178,7 @@ TEST_CASE("of X and Y, the one that is not in view shows the key beside ], also 
         CHECK(rig.capOn("Song X") == (isAInView ? juce::String{} : key.label));
         CHECK(rig.capOn("Song Y") == (isAInView ? key.label : juce::String{}));
         CHECK(rig.capOn("Copy").isNotEmpty() == isAInView);
-        CHECK(rig.caps().size() == onShelf + elsewhere - (isAInView ? 0 : 1));
+        CHECK(rig.caps().size() == onShelf + elsewhere - (isAInView ? 0 : 4));
         rig.type({key.keyCode, 0, static_cast<juce::juce_wchar>(letterAt('\\'))});
     }
 }
@@ -212,12 +212,13 @@ TEST_CASE("while Computer is on, the keys of the piano are no hotkeys and have n
     CHECK(rig.caps().size() == onShelf - inRowsOfPiano + elsewhere);
     CHECK(rig.capOn("Transpose up a semitone").isEmpty());
     CHECK(rig.capOn("Transpose down an octave").isEmpty());
-    CHECK(rig.capOn("Rotate").isNotEmpty());
+    CHECK(rig.capOn("Rotate").isEmpty());
 }
 
 TEST_CASE("only buttons that can be seen get a cap")
 {
     GuidePage rig;
+    rig.workspace.select(SlotRect::spanning(GuidePage::start, {1, 5}));
     rig.workspace.copy();
     rig.clickAt(find(rig.page, "Mixer"), {20.0f, 20.0f});
     REQUIRE(rig.isPanelOpen());
@@ -225,7 +226,7 @@ TEST_CASE("only buttons that can be seen get a cap")
     rig.pointAtFieldInRow();
     // Transport and Back to start, Song and X or Y, five edits, Cut, All, Rotate and Select.
     CHECK(rig.caps().size() == 7 + 2 + 5 + 4);
-    CHECK(rig.capOn("Clear") == "1");
+    CHECK(rig.capOn("Delete notes") == "1");
     CHECK(rig.capOn("Paste") == withCommandKey("V"));
     CHECK(rig.capOn("Play") == "F1");
     for (const char* visible : {"Rotate", "Cut", "Select all"})
@@ -294,7 +295,7 @@ TEST_CASE("the tooltip of a button ends with its key, also for screen readers")
         return button.getTooltip();
     };
     CHECK(textOf("Play").endsWith(" (F1)"));
-    CHECK(textOf("Clear").endsWith(" (1)"));
+    CHECK(textOf("Delete notes").endsWith(" (1)"));
     CHECK(textOf("Cut") == "Cut (" + withCommandKey("X") + ")");
     CHECK_FALSE(textOf("Glide").endsWith(")"));
 

@@ -1427,7 +1427,7 @@ TEST_CASE("tools for selected slots are grey while recording, so that they do no
     ControlsArea controls{rig.app};
     const auto enabled = [&] {
         juce::StringArray titles;
-        for (const char* title : {"Clear", "Clone notes", "Clone notes to the right", "Select between two slots",
+        for (const char* title : {"Delete notes", "Clone notes", "Clone notes to the right", "Select between two slots",
                                   "Transpose up a semitone", "Step forward", "Pattern break", "Stop note"})
             if (find(shelf, title).isEnabled())
                 titles.add(title);
@@ -1587,7 +1587,7 @@ TEST_CASE("turning the pattern over ends a recording and its key, and on the bac
     CHECK(rig.cursor() == "1:4");
     workspace.putAutomationNote({1, 6});
     deliverMessages();
-    CHECK(find(shelf, "Clear").isEnabled());
+    CHECK(find(shelf, "Delete notes").isEnabled());
     rig.goTo(5 * stepMilliseconds + 20);
     CHECK(rig.cursor() == "2:7");
     rig.letGo(Keys::screen);

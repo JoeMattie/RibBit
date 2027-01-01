@@ -14,6 +14,9 @@ public:
     // With an arrow in place of the label.
     SongButton(Arrow, const juce::String& name, const juce::String& explanation);
 
+    enum class FooterLabel { normal, repeat, remove };
+    FooterLabel footerLabel = FooterLabel::normal;
+
     void explain(const juce::String& newExplanation);
 
     // Greys it out when there is a reason why it cannot be used now.

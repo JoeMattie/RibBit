@@ -152,7 +152,7 @@ TEST_CASE("while RACK covers the notes, grid edit buttons and shortcuts stay off
     PageWithButtons rig;
     rig.workspace.copy();
     rig.deliverChanges();
-    const auto noteButtons = {"Clear", "Clone notes", "Clone notes to the right", "Step back", "Step forward",
+    const auto noteButtons = {"Delete notes", "Clone notes", "Clone notes to the right", "Step back", "Step forward",
                               "Cut",   "Copy",        "Paste",                    "Select all",
                               "Glide"};
     const auto checkThatTheyAreOn = [&](bool areOn) {
@@ -241,7 +241,7 @@ TEST_CASE("a recording goes on with the faders open")
 TEST_CASE("Undo and Redo work with the faders open, by button and by key")
 {
     PageWithButtons rig;
-    rig.clickButton("Clear");
+    rig.clickButton("Delete notes");
     const Song cleared = rig.app.editor.song();
     REQUIRE(cleared != rig.song);
     rig.clickButton("Mixer");

@@ -7,7 +7,7 @@ namespace iconsequence {
 
 class NumberControl;
 
-/// The caller supplies the visible buttons in order, in the space before navigation.
+/// A null entry reserves the space of a value control that has gone away.
 /// Keep the row alive as long as its number controls.
 class ValueSliderRow {
 public:

@@ -150,6 +150,8 @@ public:
     explicit EditBar(SongsArea::EditButtons patterns)
     {
         setTitle("Edit target");
+        patterns.repeat.footerLabel = songs::SongButton::FooterLabel::repeat;
+        patterns.remove.footerLabel = songs::SongButton::FooterLabel::remove;
         setInterceptsMouseClicks(false, true);
         for (auto* button : {&patterns.addNew, &patterns.clone, &patterns.repeat, &patterns.remove,
                              &patterns.copy, &patterns.pasteClones, &patterns.pasteRepeats}) {
@@ -161,8 +163,6 @@ public:
     void showTarget(bool patterns, PatternSide side)
     {
         setDescription(patterns ? "Patterns" : side == PatternSide::notes ? "Notes" : "Automation");
-        for (auto* button : getChildren())
-            button->setVisible(patterns);
     }
 };
 

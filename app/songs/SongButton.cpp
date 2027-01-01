@@ -1,4 +1,5 @@
 #include "SongButton.h"
+#include "../controls/Icons.h"
 
 namespace iconsequence::songs {
 
@@ -105,6 +106,25 @@ void SongButton::handleCommandMessage(int command)
 
 void SongButton::paintButton(juce::Graphics& g, bool isHovered, bool isPressed)
 {
+    if (footerLabel != FooterLabel::normal && isEnabled()) {
+        const bool deleting = footerLabel == FooterLabel::remove;
+        look::drawButtonBody(g, *this, getLocalBounds(), look::colour::control,
+                             deleting ? look::colour::ribbitRed : look::colour::outline, isHovered, isPressed);
+        auto area = getLocalBounds().reduced(3, 4);
+        g.setColour(look::colour::text);
+        g.setFont(look::font::label());
+        if (!deleting)
+            return g.drawFittedText("Repeat", area, juce::Justification::centred, 1);
+        const auto target = getButtonText().fromFirstOccurrenceOf(" ", false, false);
+        if (target.isNotEmpty()) {
+            g.drawFittedText("Delete", area.removeFromTop(area.getHeight() / 2), juce::Justification::centred, 1);
+            return g.drawFittedText(target, area, juce::Justification::centred, 1);
+        }
+        g.drawFittedText("Delete", area.removeFromBottom(14), juce::Justification::centred, 1);
+        g.setColour(look::colour::ribbitRed);
+        drawIcon(g, Icon::clear, area.toFloat());
+        return;
+    }
     if (!arrow)
         return TextButton::paintButton(g, isHovered, isPressed);
 

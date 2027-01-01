@@ -91,7 +91,7 @@ private:
     ToolButton undo{Icon::undo, "Undo", "Undo"};
     ToolButton redo{Icon::redo, "Redo", "Redo"};
 
-    ToolButton clear{Icon::clear, "Clear", "Clear", "Empties the selected slots"};
+    ToolButton clear{Icon::clear, "Delete", "Delete notes", "Empties the selected slots"};
     ToolButton clone{
         Icon::clone, "Clone", "Clone notes",
         "Puts a copy of the selected notes on the pointer. Click where it should go. Its empty slots erase "
