@@ -119,6 +119,7 @@ private:
         SlotRect grabbed{};
         DragAction actionWithoutKeys = DragAction::move;
 
+        std::optional<Note> noteToClear{};          // A second mouse press, unless it becomes a drag.
         std::optional<grid::PitchDrag> pitchDrag{}; // Only for a pitch. Its first note is the one at from.
         std::optional<Note> insteadOfStop{};        // The new note there, if the pitch drag began on a stop.
         std::optional<int> erasedTo{};              // The last step that the eraser has emptied, once it has.
