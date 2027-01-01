@@ -5,7 +5,6 @@ namespace iconsequence {
 
 namespace {
 constexpr int pickerGap = 4;
-constexpr int copyWidth = 68;
 constexpr int changeColour = InstrumentNumber::highest + 1; // In the list, after the numbers of all instruments.
 constexpr int pencilSize = 11, pencilMargin = 4;
 
@@ -83,7 +82,6 @@ private:
 InstrumentPicker::InstrumentPicker(OpenInstrument& openInstrument, AppContext& appContext, Place place)
     : context(appContext),
       instrument(openInstrument),
-      workspace(appContext.workspace),
       badge(std::make_unique<NumberBadge>(openInstrument, place))
 {
     setTitle("Instrument");
@@ -101,26 +99,16 @@ InstrumentPicker::InstrumentPicker(OpenInstrument& openInstrument, AppContext& a
         else
             openColours();
     };
-    setNotes.onClick = [this] {
-        if (!workspace.isDragging()) // While a finger holds the grid, a second one must not change what it holds.
-            workspace.setInstrumentOfNotes();
-    };
-    setNotes.setMouseClickGrabsKeyboardFocus(false); // The grid keeps the arrow keys.
     copy.onClick = [this] { instrument.addCopy(); };
 
     addAndMakeVisible(previous);
     addAndMakeVisible(*badge);
     addAndMakeVisible(next);
-    addAndMakeVisible(setNotes);
     addAndMakeVisible(copy);
-    workspace.addListener(this);
     refresh();
 }
 
-InstrumentPicker::~InstrumentPicker()
-{
-    workspace.removeListener(this);
-}
+InstrumentPicker::~InstrumentPicker() = default;
 
 void InstrumentPicker::refresh()
 {
@@ -139,17 +127,6 @@ void InstrumentPicker::refresh()
                                                ? ". Tap to see all instruments."
                                                : ". Right-click to change the colour, tap to see all instruments."));
     badge->repaint();
-    refreshSetNotes();
-}
-
-void InstrumentPicker::refreshSetNotes()
-{
-    const auto isNoteSelected = workspace.isNoteSelected();
-    setNotes.setEnabled(isNoteSelected && !workspace.isHalfDone() && !instrument.belongsToTrack());
-    setNotes.setTooltip(instrument.belongsToTrack()
-                            ? "Instrument Track Lock Mode is on, so a note has the instrument of its track"
-                        : isNoteSelected ? "Gives the selected notes this instrument"
-                                         : "Select a note first, to give it this instrument");
 }
 
 void InstrumentPicker::resized()
@@ -165,9 +142,7 @@ void InstrumentPicker::resized()
     place(next, look::size::touchTarget);
     if (!compact)
         area.removeFromLeft(pickerGap);
-    const int lastWidth = compact ? look::size::touchTarget + pickerGap : copyWidth;
-    place(setNotes, area.getWidth() - pickerGap - lastWidth);
-    place(copy, lastWidth);
+    copy.setBounds(area);
 }
 
 void InstrumentPicker::openColours()

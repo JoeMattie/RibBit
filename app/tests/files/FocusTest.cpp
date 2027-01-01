@@ -596,8 +596,8 @@ TEST_CASE("Tab and a screen reader go through the bank, persistent controls and 
     juce::StringArray order{"Switch grid focus", "Back to start", "Clear", "Clone notes", "Clone notes to the right",
                             "Cut", "Copy", "Paste", "Wrap", "Select all", "Select between two slots", "Rotate",
                             "Dragging moves notes and patterns", "Glide", "Velocity", "Offset", "Tempo", "Shuffle %",
-                            "Metronome", "Half speed", "Reverse", "Options", "Automation", "RACK", "Mixer",
-                            "Grid", "Piano", "Instrument Edit", "FX Shelf"};
+                            "Metronome", "Half speed", "Reverse", "Options", "Set Instrument", "Automation", "RACK",
+                            "Mixer", "Grid", "Piano", "Instrument Edit", "FX Shelf"};
     order.addArray(shelf);
     rig.button("Redo").grabKeyboardFocus();
     for (const auto& next : order) {

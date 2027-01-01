@@ -2,6 +2,7 @@
 #include "../ListsInside.h"
 #include "../ReadInFull.h"
 #include "SynthRig.h"
+#include "controls/ControlsArea.h"
 #include "synth/SynthArea.h"
 #include "synth/ToText.h"
 #include "tests/support/Songs.h"
@@ -12,7 +13,7 @@ using test::ListsInside;
 using test::SynthRig;
 
 namespace {
-const juce::String setNotes = "Set notes";
+const juce::String setNotes = "Set Instrument";
 constexpr SlotRect block{.track = 0, .step = 0, .tracks = 3, .steps = 4};
 constexpr SlotPosition aNote{0, 0}, anotherNote{0, 1}, aStop{1, 0}, noteWithoutInstrument{1, 2}, aBreak{2, 3};
 constexpr SlotPosition anEmptySlot{2, 0}, noteBesideTheBlock{0, 5};
@@ -74,6 +75,7 @@ struct SetNotesRig : SynthRig {
         return slots;
     }
 
+    ControlsArea controls{app};
     Workspace& workspace = app.workspace;
     Editor& editor = app.editor;
     std::unique_ptr<SynthArea> strip;
@@ -96,13 +98,13 @@ juce::String readOut(juce::Component& component)
 }
 } // namespace
 
-TEST_CASE("Set notes gives every selected note the current instrument in one step and changes nothing else")
+TEST_CASE("Set Instrument gives every selected note the current instrument in one step and changes nothing else")
 {
-    inBothPlaces([](SetNotesRig& rig, juce::Component& row) {
+    inBothPlaces([](SetNotesRig& rig, juce::Component&) {
         rig.choose(3);
         const auto before = rig.workspace.shownSlots();
         const auto wanted = rig.slotsWith(3, {aNote, anotherNote, noteWithoutInstrument});
-        test::press(row, setNotes);
+        test::press(rig.controls, setNotes);
         CHECK(rig.workspace.shownSlots() == wanted);
         CHECK(rig.workspace.selection() == block);
         CHECK(test::undoStepsIn(rig.editor) == 1);
@@ -133,7 +135,7 @@ TEST_CASE("the notes stay selected and unchanged while another instrument is cho
         CHECK(rig.editor.snapshot() == before);
 
         const auto wanted = rig.slotsWith(3, {aNote, anotherNote, noteWithoutInstrument});
-        test::press(row, setNotes);
+        test::press(rig.controls, setNotes);
         CHECK(rig.workspace.shownSlots() == wanted);
     });
 }
@@ -220,14 +222,14 @@ TEST_CASE("while a name is typed for a sound, a tap on a note leaves the instrum
     CHECK(rig.workspace.instrument() == InstrumentNumber{2});
 }
 
-TEST_CASE("Set notes gives a tapped note the instrument that is chosen after the tap")
+TEST_CASE("Set Instrument gives a tapped note the instrument that is chosen after the tap")
 {
-    inBothPlaces([](SetNotesRig& rig, juce::Component& row) {
+    inBothPlaces([](SetNotesRig& rig, juce::Component&) {
         rig.workspace.tapSlot(anotherNote);
         rig.settle();
         const auto before = rig.workspace.shownSlots();
         rig.choose(3);
-        test::press(row, setNotes);
+        test::press(rig.controls, setNotes);
         CHECK(rig.workspace.shownSlots() == rig.slotsWith(3, {anotherNote}));
         CHECK(test::undoStepsIn(rig.editor) == 1);
         rig.workspace.undo();
@@ -237,39 +239,39 @@ TEST_CASE("Set notes gives a tapped note the instrument that is chosen after the
     });
 }
 
-TEST_CASE("Set notes in the empty slot changes nothing and says why")
+TEST_CASE("Set Instrument in the empty slot changes nothing and says why")
 {
-    inBothPlaces([](SetNotesRig& rig, juce::Component& row) {
+    inBothPlaces([](SetNotesRig& rig, juce::Component&) {
         rig.choose(4);
         REQUIRE(rig.editor.song().findInstrument(rig.workspace.instrument()) == nullptr);
         const auto before = rig.editor.snapshot();
         const test::Ear ear{rig.workspace};
-        test::press(row, setNotes);
+        test::press(rig.controls, setNotes);
         CHECK(rig.editor.snapshot() == before);
         CHECK_FALSE(rig.editor.canUndo());
         CHECK(ear.message == "Choose a sound first.");
     });
 }
 
-TEST_CASE("Set notes is no step for Undo when the notes have the instrument already")
+TEST_CASE("Set Instrument is no step for Undo when the notes have the instrument already")
 {
-    inBothPlaces([](SetNotesRig& rig, juce::Component& row) {
+    inBothPlaces([](SetNotesRig& rig, juce::Component&) {
         rig.choose(2);
         rig.workspace.tapSlot(anotherNote);
         const auto before = rig.editor.snapshot();
         const test::Ear ear{rig.workspace};
-        test::press(row, setNotes);
+        test::press(rig.controls, setNotes);
         CHECK(rig.editor.snapshot() == before);
         CHECK_FALSE(rig.editor.canUndo());
         CHECK(ear.message.isEmpty());
     });
 }
 
-TEST_CASE("Set notes is grey while Clone or Select waits, and changes nothing")
+TEST_CASE("Set Instrument is grey while Clone or Select waits, and changes nothing")
 {
     for (const auto press : {&Workspace::pressClone, &Workspace::pressSelect}) {
-        inBothPlaces([&](SetNotesRig& rig, juce::Component& row) {
-            auto& button = test::buttonNamed(row, setNotes);
+        inBothPlaces([&](SetNotesRig& rig, juce::Component&) {
+            auto& button = test::buttonNamed(rig.controls, setNotes);
             const auto before = rig.editor.snapshot();
             CHECK(button.isEnabled());
             (rig.workspace.*press)();
@@ -286,10 +288,10 @@ TEST_CASE("Set notes is grey while Clone or Select waits, and changes nothing")
     }
 }
 
-TEST_CASE("Set notes is grey while no note is selected")
+TEST_CASE("Set Instrument is grey while no note is selected")
 {
-    inBothPlaces([](SetNotesRig& rig, juce::Component& row) {
-        const auto& button = test::buttonNamed(row, setNotes);
+    inBothPlaces([](SetNotesRig& rig, juce::Component&) {
+        const auto& button = test::buttonNamed(rig.controls, setNotes);
         CHECK(button.isEnabled());
         for (const auto place : {aStop, aBreak, anEmptySlot}) {
             rig.workspace.tapSlot(place);
@@ -310,42 +312,42 @@ TEST_CASE("Set notes is grey while no note is selected")
     });
 }
 
-TEST_CASE("a screen reader says what Set notes does and why it is grey")
+TEST_CASE("a screen reader says what Set Instrument does and why it is grey")
 {
-    inBothPlaces([](SetNotesRig& rig, juce::Component& row) {
-        auto& button = test::buttonNamed(row, setNotes);
-        CHECK(readOut(button) == "Set notes. Gives the selected notes this instrument");
+    inBothPlaces([](SetNotesRig& rig, juce::Component&) {
+        auto& button = test::buttonNamed(rig.controls, setNotes);
+        CHECK(readOut(button) == "Set Instrument. Gives the selected notes this instrument");
         rig.workspace.tapSlot(anEmptySlot);
-        CHECK(readOut(button) == "Set notes. Select a note first, to give it this instrument");
+        CHECK(readOut(button) == "Set Instrument. Select a note first, to give it this instrument");
     });
 }
 
-TEST_CASE("Set notes makes no sound of its own")
+TEST_CASE("Set Instrument makes no sound of its own")
 {
-    inBothPlaces([](SetNotesRig& rig, juce::Component& row) {
+    inBothPlaces([](SetNotesRig& rig, juce::Component&) {
         rig.choose(2);
-        test::press(row, setNotes);
+        test::press(rig.controls, setNotes);
         rig.settle();
         CHECK(rig.run(48000) == 0.0f);
     });
 }
 
-TEST_CASE("Set notes does nothing while a finger holds the grid, and leaves the arrow keys to the grid")
+TEST_CASE("Set Instrument does nothing while a finger holds the grid, and leaves the arrow keys to the grid")
 {
-    inBothPlaces([](SetNotesRig& rig, juce::Component& row) {
+    inBothPlaces([](SetNotesRig& rig, juce::Component&) {
         rig.choose(2);
         const auto before = rig.editor.snapshot();
         rig.workspace.setDragging(true);
-        test::press(row, setNotes);
+        test::press(rig.controls, setNotes);
         CHECK(rig.editor.snapshot() == before);
         rig.workspace.setDragging(false);
-        test::press(row, setNotes);
+        test::press(rig.controls, setNotes);
         CHECK_FALSE(rig.editor.snapshot() == before);
-        CHECK_FALSE(test::buttonNamed(row, setNotes).getMouseClickGrabsKeyboardFocus());
+        CHECK_FALSE(test::buttonNamed(rig.controls, setNotes).getMouseClickGrabsKeyboardFocus());
     });
 }
 
-TEST_CASE("Set notes stands between the right arrow and Copy, and everything in the row has room")
+TEST_CASE("Copy follows the right arrow and everything in the instrument row has room")
 {
     inBothPlaces([](SetNotesRig& rig, juce::Component& row) {
         auto sound = test::smallPresets()[0].sound;
@@ -353,19 +355,12 @@ TEST_CASE("Set notes stands between the right arrow and Copy, and everything in 
         REQUIRE(rig.workspace.change(replaceInstrument(InstrumentNumber{1}, sound)));
         rig.settle();
 
-        auto& button = test::buttonNamed(row, setNotes);
-        const auto& picker = *button.getParentComponent();
-        const auto next = test::buttonNamed(row, "Next instrument").getBounds();
+        auto& next = test::buttonNamed(row, "Next instrument");
         const auto copy = test::buttonNamed(row, "Copy").getBounds();
-        CHECK(next.getRight() < button.getX());
-        CHECK(button.getRight() < copy.getX());
-        for (const auto& part : {button.getBounds(), copy}) {
-            CHECK(picker.getLocalBounds().contains(part));
-            CHECK(part.getWidth() >= look::size::touchTarget);
-            CHECK(part.getHeight() >= look::size::touchTarget);
-        }
-        constexpr int margins = 12;
-        CHECK(juce::GlyphArrangement::getStringWidthInt(look::font::body(), setNotes) + margins <= button.getWidth());
+        CHECK(next.getRight() < copy.getX());
+        CHECK(next.getParentComponent()->getLocalBounds().contains(copy));
+        CHECK(copy.getWidth() >= look::size::touchTarget);
+        CHECK(copy.getHeight() >= look::size::touchTarget);
 
         constexpr int roomForAName = 220;
         const auto name = "Sound: " + toText(sound.name);
@@ -411,7 +406,7 @@ TEST_CASE("the longest name of a sound ends before the arrow at the end of its b
     });
 }
 
-TEST_CASE("everything that the line for a name says can be read beside Set notes")
+TEST_CASE("everything that the line for a name says can be read beside the instrument picker")
 {
     SetNotesRig rig{Place::page};
     auto& title = rig.row();

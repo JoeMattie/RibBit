@@ -1,6 +1,7 @@
 // The instrument row and the synth page in Instrument Track Lock Mode.
 
 #include "SynthRig.h"
+#include "controls/ControlsArea.h"
 #include "core/edit/TrackLockCommands.h"
 
 using namespace iconsequence;
@@ -43,23 +44,23 @@ TEST_CASE("with Track Lock, the arrows go through the 16 instruments of the trac
     CHECK(rig.instrument.slotCount() == trackCount);
 }
 
-TEST_CASE("with Track Lock, Set notes and Copy are grey and say why")
+TEST_CASE("with Track Lock, Set Instrument and Copy are grey and say why")
 {
     LockedPage rig;
-    for (const juce::String name : {"Set notes", "Copy"}) {
-        INFO(name);
-        CHECK_FALSE(rig.inTitle(name).isEnabled());
-        CHECK(rig.inTitle(name).getTooltip().startsWith("Instrument Track Lock Mode is on"));
+    ControlsArea controls{rig.app};
+    const auto buttons = {&test::buttonNamed(controls, "Set Instrument"), &rig.inTitle("Copy")};
+    for (auto* button : buttons) {
+        CHECK_FALSE(button->isEnabled());
+        CHECK(button->getTooltip().startsWith("Instrument Track Lock Mode is on"));
     }
     const auto before = rig.app.editor.snapshot();
     rig.instrument.addCopy();
     CHECK(rig.app.editor.snapshot() == before);
 
     rig.switchTo(switchTrackLockOff());
-    for (const juce::String name : {"Set notes", "Copy"}) {
-        INFO(name);
-        CHECK(rig.inTitle(name).isEnabled());
-        CHECK_FALSE(rig.inTitle(name).getTooltip().contains("Track Lock"));
+    for (auto* button : buttons) {
+        CHECK(button->isEnabled());
+        CHECK_FALSE(button->getTooltip().contains("Track Lock"));
     }
 }
 
