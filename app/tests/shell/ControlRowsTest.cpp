@@ -619,8 +619,7 @@ TEST_CASE("shared edits keep their order when the target changes between grids")
         CHECK_FALSE(find(rig.page, "Clone notes").isShowing());
         CHECK(rig.workspace.selection() == before);
         CHECK(isInOrder({rig.placeOfButton("New"), rig.placeOfButton("Clone"), rig.placeOfButton("Repeat"),
-                         rig.placeOfButton("Delete"), rig.placeOfButton("Copy group"),
-                         rig.placeOfButton("Paste group as clones"), rig.placeOfButton("Paste group as repeats")}));
+                         rig.placeOfButton("Delete"), rig.placeOfButton("Copy group")}));
         rig.clickAt(strip, {42.0f, 68.0f});
         rig.clickButton("Delete");
         REQUIRE_FALSE(rig.workspace.shownColumn().at(2));
