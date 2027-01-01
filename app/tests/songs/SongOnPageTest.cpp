@@ -983,6 +983,7 @@ TEST_CASE("two Undos or two Redos in one go scroll only when one of them chooses
 TEST_CASE("scrolling from one grid into the selection in the other never edits the song")
 {
     for (const auto size : {smallest, usual}) {
+        CAPTURE(size.x);
         SongPage rig{size};
         const OrderSlot pattern{3, 0};
         rig.click(left, rig.pointOn(pattern));
@@ -992,16 +993,22 @@ TEST_CASE("scrolling from one grid into the selection in the other never edits t
         rig.deliverAll();
         const auto before = rig.app.editor.snapshot();
         const juce::MouseWheelDetails up{0, 60.0f / 256.0f, false, true, false};
+        auto inertia = up;
+        inertia.isInertial = true;
         SUBCASE("into the Note Grid")
         {
             rig.window.turnWheelAt(rig.onPage, rig.pointOn(OrderSlot{3, 1}), up, rig.time += 16);
-            rig.window.turnWheelAt(grid, grid.slotPlaces().slot(note).getCentre(), up, rig.time += 16);
+            const auto point = grid.slotPlaces().slot(note).getCentre();
+            rig.window.turnWheelAt(grid, point, up, rig.time += 16);
+            rig.window.turnWheelAt(grid, point, inertia, rig.time += 16);
         }
         SUBCASE("into the Pattern Grid")
         {
             rig.window.turnWheelAt(grid, grid.slotPlaces().slot({0, 1}).getCentre(), up, rig.time += 16);
             rig.window.turnWheelAt(rig.onPage, rig.pointOn(pattern), up, rig.time += 16);
+            rig.window.turnWheelAt(rig.onPage, rig.pointOn(pattern), inertia, rig.time += 16);
         }
         CHECK(rig.app.editor.snapshot() == before);
+        CHECK_FALSE(rig.app.editor.canUndo());
     }
 }

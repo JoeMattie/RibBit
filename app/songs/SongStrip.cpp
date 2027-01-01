@@ -315,6 +315,14 @@ void SongStrip::endWheelTurn()
     wheelRun.reset();
 }
 
+void SongStrip::wheelOutside(const juce::MouseEvent& event)
+{
+    if (event.originalComponent == window.get() || window->isParentOf(event.originalComponent))
+        return;
+    endWheelTurn();
+    wheelRun.emplace().last = event.eventTime;
+}
+
 void SongStrip::leaveWheelPattern(std::optional<juce::Point<float>> point)
 {
     if (!wheelRun || !wheelRun->target || !wheelRun->target->row || (point && isOn(*wheelRun->target, *point)))

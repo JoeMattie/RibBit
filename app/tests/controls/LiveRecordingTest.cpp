@@ -2042,6 +2042,7 @@ TEST_CASE("what is recorded in a row without a pattern leaves alone what the poi
         rig.play();
         rig.goTo(10);
         rig.touch(1, 48);
+        workspace.select(SlotRect::single({0, 6}));
         const int first = turnUp();
         CHECK(first > oldNote.pitch.value());
         rig.goTo(140); // The recorded note is written.
@@ -2049,6 +2050,10 @@ TEST_CASE("what is recorded in a row without a pattern leaves alone what the poi
         rig.goTo(260);
         rig.deliverChanges();
         CHECK(rig.steps(5) == "n-......");
+        CHECK(rig.cursor() == "1:3"); // The selection followed the recording.
+        CHECK(turnUp() == first);
+        rig.waitForTimers(200);
+        workspace.select(SlotRect::single({0, 6}));
         CHECK(turnUp() > first);
     }
 }

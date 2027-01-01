@@ -64,9 +64,9 @@ struct SelectionGrid : test::TestGrid {
         const auto way = static_cast<float>(semitones) + (semitones < 0 ? -0.2f : 0.2f);
         finger.dragTo(centreOf(from).translated(0, -way * oneSemitone));
     }
-    void turnWheel(int notches, int keys = 0, SlotPosition over = dragged)
+    void turnWheel(int notches, int keys = 0)
     {
-        finger.turnWheel(centreOf(over),
+        finger.turnWheel(centreOf(dragged),
                          {.deltaX = 0,
                           .deltaY = static_cast<float>(notches) * 60.0f / 256.0f,
                           .isReversed = false,

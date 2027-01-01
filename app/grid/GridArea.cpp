@@ -255,15 +255,13 @@ void GridArea::mouseExit(const juce::MouseEvent&)
 void GridArea::mouseWheelMove(const juce::MouseEvent& event, const juce::MouseWheelDetails& details)
 {
     const auto slot = places.slotAt(event.position);
-    if (workspace.isDragging() || event.mods.isAnyMouseButtonDown())
-        return;
     if (isWheelIgnored || !slot || workspace.side() == PatternSide::automation ||
         workspace.selection() != SlotRect::single(*slot) || (wheelRun && wheelRun->slot != slot) ||
         std::holds_alternative<Empty>(workspace.shownSlot(*slot))) {
         ignoreWheelUntilRest();
         return Component::mouseWheelMove(event, details);
     }
-    if (details.isInertial)
+    if (workspace.isDragging() || event.mods.isAnyMouseButtonDown() || details.isInertial)
         return;
 
     if (!isWheelRunOn(*slot)) {
@@ -682,7 +680,7 @@ void GridArea::ignoreWheelUntilRest()
 {
     endWheelRun();
     isWheelIgnored = true;
-    wheelRests.startTimer(millisecondsUntilTheWheelRests);
+    wheelRests.startTimer(millisecondsUntilTurnEnds);
 }
 
 void GridArea::endWheelRun()
@@ -928,6 +926,8 @@ void GridArea::shownPlaceChanged()
 // The press changes nothing before its release, so this comes from something else, such as a button.
 void GridArea::selectionChanged()
 {
+    if (wheelRun && workspace.selection() != SlotRect::single(wheelRun->slot))
+        ignoreWheelUntilRest();
     if (press && press->selectionBefore != workspace.selection())
         cancelPress();
     refresh();

@@ -35,6 +35,7 @@ public:
     void mouseMove(const juce::MouseEvent&) override;
     void mouseExit(const juce::MouseEvent&) override;
     void mouseWheelMove(const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
+    void ignoreWheelUntilRest();
     void modifierKeysChanged(const juce::ModifierKeys& held) override;
     juce::MouseCursor getMouseCursor() override;
     juce::String getTooltip() override { return tooltipAt(getMouseXYRelative().toFloat()); }
@@ -169,7 +170,6 @@ private:
     Command clearing(const SlotRect&) const;
     bool isWheelRunOn(SlotPosition) const;
     void leaveNoteToOthers();
-    void ignoreWheelUntilRest();
     void endWheelRun();
     void putStop(SlotPosition);
     void cancelPress();

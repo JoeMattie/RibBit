@@ -488,6 +488,8 @@ TEST_CASE("the wheel changes only the sole selected pattern under the pointer an
     rig.pointer = rig.middleOf(slot);
     const auto before = rig.order();
     rig.turn(-1);
+    rig.report({0, 2}, 16, true);
+    CHECK(rig.slotInView(slot).number == 4);
     rig.turn(-1);
     CHECK(rig.slotInView(slot).number == 5);
     CHECK(rig.position() == 0);
@@ -548,9 +550,9 @@ TEST_CASE("leaving the selected pattern between notches keeps the rest of the tu
     rig.turn(-1);
     REQUIRE(rig.slotInView(slot).number == 4);
     auto& columns = *rig.strip.getComponentAt(rig.pointer);
-    const auto event = juce::Desktop::getInstance().getMainMouseSource();
+    const auto source = juce::Desktop::getInstance().getMainMouseSource();
     const auto point = columns.getLocalPoint(&rig.strip, rig.onPatterns);
-    const juce::MouseEvent away{event, point, {}, 0, 0, 0, 0, 0, &columns, &columns,
+    const juce::MouseEvent away{source, point, {}, 0, 0, 0, 0, 0, &columns, &columns,
                                 juce::Time{rig.clock}, point, juce::Time{rig.clock}, 0, false};
     SUBCASE("leave the grid") { columns.mouseExit(away); }
     SUBCASE("move to another row") { columns.mouseMove(away); }
