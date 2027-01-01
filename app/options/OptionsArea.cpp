@@ -99,13 +99,12 @@ OptionsArea::OptionsArea(AppContext& context)
     addAndMakeVisible(playhead);
 
     // Opening a panel closes the drawer, and this area with it.
+    about.onClick = [&host = context.panels] { host.openPanel("About", std::make_unique<AboutPanel>()); };
 #if defined(__EMSCRIPTEN__)
     settings.setEnabled(false);
-    about.setEnabled(false);
     help.setEnabled(false);
 #else
     settings.onClick = [&context] { context.panels.openPanel("Settings", std::make_unique<SettingsPage>(context)); };
-    about.onClick = [&host = context.panels] { host.openPanel("About", std::make_unique<AboutPanel>()); };
     help.onClick = [&host = context.panels, &desk = context.desk] { openManual(host, desk); };
 #endif
     addAndMakeVisible(trackLock);

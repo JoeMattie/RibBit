@@ -11,4 +11,4 @@
 #include "shell/PageView.cpp"
 #include "sound/OverloadLine.cpp"
 #include "sound/SoundStatusText.cpp"
-#include "about/Logo.cpp"
+#include "about/about_sources.cpp"
