@@ -1,12 +1,12 @@
 ---
 type: reference
-title: Version notes and test 77 changes
+title: Version notes and test 78 changes
 tags: [releases, compatibility]
 ---
 
-# Version notes and test 77 changes
+# Version notes and test 78 changes
 
-The desktop sections cover [RibBit 0.1.0-test.77](https://github.com/JoeMattie/RibBit/releases/tag/0.1.0-test.77). The Windows ZIP is for testers. The [Mac tester warning](../test-builds.md#why-the-mac-zip-is-not-for-testers-yet) still applies.
+The desktop sections cover [RibBit 0.1.0-test.78](https://github.com/JoeMattie/RibBit/releases/tag/0.1.0-test.78). The Windows ZIP is for testers. The [Mac tester warning](../test-builds.md#why-the-mac-zip-is-not-for-testers-yet) still applies.
 
 ## Browser window
 
@@ -18,6 +18,51 @@ The [published window](https://joemattie.github.io/RibBit/) shares the desktop a
 
 The first beta remains available as [Classic](https://joemattie.github.io/RibBit/classic/). Use **Load** for the project saved in your browser profile or **Open** for a [downloaded `.ribweb` file](browser-projects.md).
 
+## Changes in test 78
+
+**Keep a separate copy before you save. Test 77 and earlier cannot open songs with a nonzero Offset.** Reset every offset to **0** to remove the [reader 36 requirement](#file-versions).
+
+- [Offset beside Velocity](write-notes.md#delay-a-note) delays a note by a fraction of its step after **Shuffle**. Edit the original cell. **Vel. to all** applies the delay to selected notes. One **Undo** reverses a drag. MIDI export keeps the timing.
+- [Keytar](keyboards.md) adds **Hungarian Minor**. With **Scale only** on, computer and MIDI keys follow the visible rows.
+- When you [record pads](recording.md#record-pads) with **Track Lock** off, another hit on the same step takes a free track if available.
+- A rapid third press in the [Pattern Grid](patterns.md#drag-with-the-left-mouse-button) paints the selected patterns.
+- Double-click an occupied [RACK](mixing.md) slot to switch the effect off or on. With a through-zero flanger on **Send**, RibBit accounts for the delay in metronome timing and WAV trimming.
+
+The [Windows run](https://github.com/JoeMattie/RibBit/actions/runs/53119946866) passed 181 tests. On Mac, 175 tests passed and only `SystemMidiTest` was skipped. Current save safety checks passed. [Publication](https://github.com/JoeMattie/RibBit/actions/runs/53123114883) released the build at [d4af37b](https://github.com/JoeMattie/RibBit/commit/d4af37b60f2f7d685ff83d62a4244149958753ac). Release checks verified both downloads and the signed, notarized Mac archive.
+
+## Known issues in test 78
+
+### Editing and playback
+
+- On step 32, a large **Offset** can clip the pitch label. The note still plays at the saved time. [#1667](https://github.com/JoeMattie/RibBit/issues/1667)
+- Replacing the second pad in a full chord can put the stop at the cursor. Releasing a pad before a held keyboard arp can omit the stop. [#1573](https://github.com/JoeMattie/RibBit/issues/1573), [#1575](https://github.com/JoeMattie/RibBit/issues/1575)
+- If the pointer briefly leaves a selected note, the next wheel turn can scroll. Pause and try again. [#1571](https://github.com/JoeMattie/RibBit/issues/1571)
+- Arming a new automation note cancels an unfinished wave stroke. **Undo** can restore the stroke with the editor closed and the note still present. [#1555](https://github.com/JoeMattie/RibBit/issues/1555)
+- Hold Shift until you finish the box. Releasing Shift in the first cell can move a pattern. [#1497](https://github.com/JoeMattie/RibBit/issues/1497)
+- Avoid Delete as you start a right drag. It can clear a second note. [#1485](https://github.com/JoeMattie/RibBit/issues/1485)
+- Move one slider at a time. Two touches can change a hidden value. [#1536](https://github.com/JoeMattie/RibBit/issues/1536)
+- Automation on shared notes can glide through pauses or jump. [#1452](https://github.com/JoeMattie/RibBit/issues/1452)
+
+### Display limits
+
+- **16-Bit Master** (Fuzz) can miss a short first hit when output latency is high. At 200 ms, you can hear the hit while the frog stays still. [#1421](https://github.com/JoeMattie/RibBit/issues/1421)
+- **Fry Switch** (Stutter) can show a moving playhead after **Fade** silences a held slice. This can happen after four steps with **Mix** at 100%, **Fade** at −100%, and **Slow down** at 0%. [#1424](https://github.com/JoeMattie/RibBit/issues/1424)
+- **4xAA** (Tiny speaker) can show the previous song's peak for up to 750 ms. This affects the bars and mouths when both songs use the same slot. [#1428](https://github.com/JoeMattie/RibBit/issues/1428)
+
+### Other known issues
+
+- At low **Bits** or on quiet tracks at 4 bits, **8-Bit Hero** (Crusher) can delay a soft note after a loud one by 12 to 22 ms.
+- On many tracks, **Deep Ocean** (Reverb) and **Lily Echo** (Delay) use more CPU and memory on **Insert** than on **Send**.
+- Songs keep settings. If no preset matches exactly, the row shows **No preset**. Disarm automation to choose or save presets. You cannot drag presets between folders.
+- Hi-hats and cymbals can lose up to 18 dB in **Grand Touring** (Amp) at zero **Gain**, or 10 dB in **Hot Rod** (Tube drive). Raise **Volume**.
+- **Send** bypasses four-track effects unless you route the send back to those tracks.
+- If **The Black** (Gate) stops opening after you lower track volume, lower **Threshold**.
+- Many simultaneous notes with **All at once** and several oscillators can break up on slower computers.
+- Mac exports support WAV and MIDI. **MP3** is grey.
+- On a Mac, you cannot rename or move songs on ExFAT or FAT32 USB drives.
+- On Windows, keep songs outside the app folder so updates can find them.
+- Use a mouse for box selection in the **Note Grid**, folder drags for songs or sounds, and drag gestures to clone, repeat, or erase in the **Pattern Grid** or **Note Grid**.
+
 ## Changes in test 77
 
 Keep a separate copy for older builds. Test 77 writes the lowest version the song needs. An effect or automation in group FX 5 to FX 8 requires song format and oldest reader 34. A custom pad assignment requires 35 for both, even with Track Lock on or with the extra group effects. Saved sounds still use up to version 8.
@@ -26,7 +71,7 @@ Keep a separate copy for older builds. Test 77 writes the lowest version the son
 - [Preset arrows](sounds.md#choose-a-sound) work with the editor closed. Hold a sound or **In use** entry to preview. Release outside to cancel.
 - [Both grids](controls.md#editing-bar) keep their selections. The first context button switches the direction pad between them. Wheel edits must start over the only selected cell.
 - [RACK](mixing.md#edit-notes-below-the-rack) works without faders. Tab visits **Automation**, **RACK**, then **Mixer**. Each group holds eight effects. The pedal list has four headings. **Drive** sits above two slider pairs on **16-Bit Master**.
-- **The Wizard** can launch several balls in **Shoot**. [Dense input can suppress collisions](https://github.com/JoeMattie/RibBit/issues/1548). [Balls can launch early on a shared Send](https://github.com/JoeMattie/RibBit/issues/1549). See also [three pad recording issues](recording.md#record-pads).
+- **The Wizard** can launch several balls in **Shoot**. [Dense input can suppress collisions](https://github.com/JoeMattie/RibBit/issues/1548). [Balls can launch early on a shared Send](https://github.com/JoeMattie/RibBit/issues/1549). See also [pad recording limits](recording.md#record-pads).
 
 The [Windows build](https://github.com/JoeMattie/RibBit/actions/runs/53105344965) and [publication](https://github.com/JoeMattie/RibBit/actions/runs/53108253810) used [3608f6e](https://github.com/JoeMattie/RibBit/commit/3608f6eb1296adfc2906551e4e43fbb9f3382405). On Mac, 175 tests passed. Only SystemMidi was skipped. Release checks covered current saves, 13 archive checks, both ZIP downloads, and the tag.
 
@@ -66,42 +111,6 @@ The [six new Mixer pedals](test-73-pedals.md) each have seven presets. All six w
 - **Astro-Matic** (Flanger) sweeps a delayed copy through the original sound.
 - **The Bubbler** (Vinyl) adds wear, pops, and pitch bends. Its **Stop** slows the record to a halt.
 
-## Known issues in test 76
-
-### Editing and playback
-
-- Arming a new automation note cancels an unfinished wave stroke. **Undo** can restore the stroke with the editor closed and the note still present. [#1555](https://github.com/JoeMattie/RibBit/issues/1555)
-- Keep Shift down through mouse release. An early release can move a pattern. A rapid third press can erase. Avoid Delete as you start a right drag. It can clear a second note. [#1497](https://github.com/JoeMattie/RibBit/issues/1497), [#1501](https://github.com/JoeMattie/RibBit/issues/1501), [#1485](https://github.com/JoeMattie/RibBit/issues/1485)
-- Swapping identical notes can lose the preview selection. Reversing the wheel at C-0 can leave a stop. A screen reader can announce one pattern as Copy group. The pattern number buttons may remain enabled for a box.
-- Move one slider at a time. Two touches can change a hidden value. Double-click reset can miss. A temporary slider can overlap navigation. [#1536](https://github.com/JoeMattie/RibBit/issues/1536)
-- Automation on shared notes can glide through pauses or jump. Overlapping arp keys can recall an older chord. [#1452](https://github.com/JoeMattie/RibBit/issues/1452), [#1521](https://github.com/JoeMattie/RibBit/issues/1521)
-- In Automation, Escape can visit hidden pedal views before closing Mixer. Removing a pedal can bring back a previous display. A silence indicator can intercept clicks. [#1533](https://github.com/JoeMattie/RibBit/issues/1533)
-- Check keyboard focus and the instrument editor light after switching panels. **Loop** and **Follow** have small touch targets. The Wizard can miss collisions or run ahead of shared Send audio.
-
-### Display limits
-
-- **16-Bit Master** (Fuzz) can miss a short first hit when output latency is high. At 200 ms, you can hear the hit while the frog stays still. [#1421](https://github.com/JoeMattie/RibBit/issues/1421)
-- **Fry Switch** (Stutter) can show a moving playhead after **Fade** silences a held slice. This can happen after four steps with **Mix** at 100%, **Fade** at −100%, and **Slow down** at 0%. [#1424](https://github.com/JoeMattie/RibBit/issues/1424)
-- **4xAA** (Tiny speaker) can show the previous song's peak for up to 750 ms. This affects the bars and mouths when both songs use the same slot. [#1428](https://github.com/JoeMattie/RibBit/issues/1428)
-
-### Other known issues
-
-- Test 72 and older warn about songs with [any of the six new pedals](test-73-pedals.md) or their automation. They play without the parts they cannot read. **Save** asks for a new name to protect the original.
-- Test 71 and older warn about a **Dolphin Jumper** (Pumper) curve of your own. See [file versions](#file-versions) for earlier limits.
-- At low **Bits** or on quiet tracks at 4 bits, **8-Bit Hero** (Crusher) can delay a soft note after a loud one by 12 to 22 ms.
-- On many tracks, **Deep Ocean** (Reverb) and **Lily Echo** (Delay) use more CPU and memory on **Insert** than on **Send**.
-- Tests 64 and 65 can report damage for effects in **Master 5** to **Master 8**. Test 76 opens those files intact.
-- Songs keep settings. If no preset matches exactly, the row shows **No preset**. Disarm automation to choose or save presets. You cannot drag presets between folders.
-- Cymbals can lose up to 18 dB in **Grand Touring** (Amp) at zero **Gain**, or 10 dB in **Hot Rod** (Tube drive). Raise **Volume**.
-- **Send** bypasses four-track effects unless you route the send back to those tracks.
-- Press **Mixer** again or Escape to see **Options** and **Shuffle**.
-- If **The Black** (Gate) stops opening after you lower track volume, lower **Threshold**.
-- Many simultaneous notes with **All at once** and several oscillators can break up on slower computers.
-- Mac exports support WAV and MIDI. **MP3** is grey.
-- On a Mac, you cannot rename or move songs on ExFAT or FAT32 USB drives.
-- On Windows, keep songs outside the app folder so updates can find them.
-- Use a mouse for box selection in the **Note Grid**, folder drags for songs or sounds, and drag gestures to clone, repeat, or erase in the **Pattern Grid** or **Note Grid**.
-
 ## Changes in test 72
 
 The [Mixer](mixing.md) has hand-painted raised plates, wider glowing faders, number-only volume displays, and angled **M** and **S** switches.
@@ -134,12 +143,13 @@ The [Mixer](mixing.md) has hand-painted raised plates, wider glowing faders, num
 
 ## File versions
 
-Test 77 adds two song versions. Test 76 and earlier refuse both. Keep a copy before you save.
+Test 78 uses the highest requirement that applies. Test 77 cannot open format 36. Test 76 and earlier cannot open any of these formats.
 
 | Song contents | Format | Oldest reader |
 | --- | --- | --- |
 | An effect in group FX 5 to FX 8, or automation for one of those places alone | 34 | 34 |
 | Any custom pad assignment, including with Track Lock on or with extra group effects | 35 | 35 |
+| Any nonzero note offset, even with custom pads | 36 | 36 |
 
 Returning every pad to its own instrument removes the custom map. The [file format](../spec/saving-and-export.md#versions-of-the-files) then depends on the other contents.
 
@@ -211,6 +221,8 @@ These changes affect test 70 and earlier builds and are kept here for readers us
 - **Test 48 and earlier:** wait for the saved message after **Save as** on a slow drive; older release folders; each release collected its own changes and shipped limits.
 
 ## Picture sources
+
+The [step 32 detail](write-notes.md#delay-a-note) comes from the Test 78 offset trial at a window width of 960 pixels. It shows the clipped pitch label at **7/8**.
 
 The main window, new song, pattern tools, Paste and Wrap, Options, shortcut guide, automation selection, Pads, Keytar, Mixer, rack, sends, pedal list, and Fuzz pictures use the packaged test 77 Mac app at `3608f6eb1296adfc2906551e4e43fbb9f3382405`. The hidden window used a separate home, muted sound, and invented data. Keytar shows C Major with **Scale only** on. The Amp controls picture remains from test 76.
 

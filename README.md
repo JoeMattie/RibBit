@@ -17,9 +17,9 @@ For earlier `.ribweb` projects, [open Classic](https://joemattie.github.io/RibBi
 
 RibBit is a free, open-source pattern sequencer and synthesizer for Windows and Mac. Versions for iPad and Android are planned. Test builds may have bugs. Keep backups.
 
-[Download RibBit 0.1.0-test.77 for 64-bit Windows](https://github.com/JoeMattie/RibBit/releases/tag/0.1.0-test.77), for Windows 10 version 1607 or later or Windows 11. Apple has checked the signed Mac app. The Mac zip is still [not for testers](docs/test-builds.md#why-the-mac-zip-is-not-for-testers-yet).
+[Download RibBit 0.1.0-test.78 for 64-bit Windows](https://github.com/JoeMattie/RibBit/releases/tag/0.1.0-test.78), for Windows 10 version 1607 or later or Windows 11. Apple has checked the signed Mac app. The Mac zip is still [not for testers](docs/test-builds.md#why-the-mac-zip-is-not-for-testers-yet).
 
-![RibBit main window.](docs/images/main-window.png)
+![Test 77 main window before Offset was added.](docs/images/main-window.png)
 
 ![Test 77 Mixer with track 13 selected and the Note Grid above the faders.](docs/images/mixer.png)
 
@@ -32,14 +32,16 @@ RibBit is a free, open-source pattern sequencer and synthesizer for Windows and 
 - [Shape 21 sounds](docs/manual/sounds.md), [mix 16 tracks](docs/manual/mixing.md), [assign MIDI knobs](docs/manual/midi-knobs.md), and [watch eight pedals](docs/manual/pedal-displays.md).
 - [Play and loop songs](docs/manual/playback.md). [Save songs and export WAV, MIDI, or MP3](docs/manual/saving.md) on Windows.
 
-In test 77, [assign pads](docs/manual/keyboards.md#play-and-save-a-pad-setup) or open **RACK** to edit effects above the grid. Each four-track group holds eight effects. Keep a backup before using [new file formats](docs/manual/version-notes.md#changes-in-test-77).
+In [test 78](docs/manual/version-notes.md#changes-in-test-78), use [Offset beside Velocity](docs/manual/write-notes.md#delay-a-note) to start a note partway through a step.
+
+**Keep a separate copy before you save. Test 77 and earlier cannot open a song with any nonzero Offset.** Set every note’s **Offset** back to **0** to remove this requirement.
 
 ## Test it on Windows
 
 Test builds are pre-releases on the [Releases](https://github.com/JoeMattie/RibBit/releases) page.
 
 1. Read the release notes on what is new, missing, and wrong.
-2. Under **Assets**, download **RibBit-0.1.0-test.77-Windows.zip**.
+2. Under **Assets**, download **RibBit-0.1.0-test.78-Windows.zip**.
 3. Close RibBit.
 4. Right-click the zip, choose **Extract All**, and keep it in a folder such as `Music`, not inside the zip.
 5. Open the RibBit folder and start RibBit.

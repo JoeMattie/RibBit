@@ -75,7 +75,7 @@ Click a filled slot. Press the same slot again within the double-click interval 
 - If the note was outside the selection, you erase the span in that row.
 - If you start on a selected box, you erase the area the box sweeps.
 
-Release to commit or press Escape to cancel. A rapid third press can erase instead of painting.
+Release to commit or press Escape to cancel.
 
 ### Backspace erases to the left
 

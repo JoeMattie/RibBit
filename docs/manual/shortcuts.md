@@ -140,6 +140,7 @@ Turn on **Computer Keys** above the keys to make the computer keyboard play note
 | --- | --- |
 | Piano | Z, X, C, V, B, N, M, comma, period, and slash play the white keys from the C upward. S, D, G, H, J, L, and semicolon play the black keys between them. A, F, and K play nothing. |
 | Pads | Play pads 1 to 8 with `ZXCVBNM,` and 9 to 16 with `ASDFGHJK`. |
+| Keytar with **Scale only** on | Computer and MIDI keys follow the visible rows of the [selected scale](keyboards.md). |
 | Keytar rows with **Scale only** off | Z, X, C, V, B, N, M, comma, period, and slash play the bottom row from the C on. A, S, D, F, G, H, J, K, L, and semicolon play the top row from the E on. |
 
 Only the place of a key counts, so the layout works on other keyboard languages. The letters on the piano show what stands there. The key at the place of `[` moves down an octave, and the key at the place of `]` moves up an octave, with and without **Keytar**, and also while **Computer Keys** is off. The number pad plays nothing. With Shift, Ctrl, Alt, or Cmd held, computer keys play nothing. MIDI keys keep working with those keys held. After a shortcut such as Ctrl+Z, a letter that is still held does nothing until it has gone up and is pressed again.

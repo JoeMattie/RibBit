@@ -32,7 +32,7 @@ The bar stays below the grid when you open **Mixer**. The playback controls stay
 - In the Note Grid, **Select** beside **All** marks two corners. The direction pad moves the cursor. With **Rotate** on, left and right cycle the selected steps.
 - **Copy** and **Paste** depend on the selection and clipboard. **Wrap** beside **Paste** continues past step 32 at step 1.
 - In the Pattern Grid, **Clone** creates an independent pattern. **Repeat** shares the pattern number.
-- Click **Velocity**, **Tempo**, or **Shuffle** to open one slider at a time. Its buttons change the value by one. Drag from the value for a temporary slider. Escape cancels the drag.
+- Click **Velocity**, [**Offset**](write-notes.md#delay-a-note), **Tempo**, or **Shuffle** to open one slider at a time. Use the buttons to move to the next or previous value. Drag from the value for a temporary slider. Escape cancels the drag.
 - **Automation** turns the pattern over. **Arm this note** replaces **Velocity**. See [Record a control change](automation.md#record-a-control-change).
 
 ![After Copy, Paste and Wrap appear immediately before All and Select. Rotate is grey with only one step selected.](../images/paste-wrap.png)
@@ -49,7 +49,7 @@ Click **Options** below the grid to open the switches.
 | **Hear tap** | On | Clicking a note in the **Note Grid** hears it for as long as you hold the slot. Off is silent. |
 | **Hear step** | On | **Step** hears every note on the step that it moves to. |
 | **Tap instr.** | On | Clicking a note switches to that note's instrument. |
-| **Vel. to all** | Off | The **Velocity** slider changes every selected note, and the pitches of an arp note change every selected arp note. Off changes only the note at the cursor. |
+| **Vel. to all** | Off | **Velocity** and **Offset** each change every selected note, and the pitches of an arp note change every selected arp note. Off changes only the note at the cursor. |
 | **Tap jumps** | Off | Clicking a slot in the **Note Grid** during playback makes playback jump to that step of the pattern on screen. |
 | **Keytar** | Off | Two rows of keys replace the piano. |
 | **Rec. wipes** | Off | Recording live deletes the old notes on the rows that you play as the song reaches them. One **Undo** brings them back. See [Record over old notes with Rec. wipes](recording.md#record-over-old-notes-with-rec-wipes). |
