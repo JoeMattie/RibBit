@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../controls/Workspace.h"
+#include "../grid/EraseStroke.h"
 #include "Places.h"
 #include "core/edit/SongCommands.h"
 #include "songfile/storage/WhichSong.h"
@@ -75,6 +76,7 @@ public:
     // Puts a new, empty pattern into an empty slot and selects it. The place after the last column is allowed, too.
     bool addPatternIn(OrderSlot);
 
+    bool eraseStroke(const EraseStroke&);
     bool eraseRow(const PatternBlock&);
 
     // A mouse click copies the selection here, or this pattern in a selected empty slot.
@@ -103,6 +105,7 @@ private:
     // A group can only be pasted into its own song. It waits there while the other of two songs is in view.
     std::optional<Error> whyNotPaste() const;
     Plan planToRemove(const PlaceRange&) const;
+    Plan planToErase(std::vector<OrderSlot>) const;
     Plan planToEmpty(OrderSlot) const;
     RightClicked placeCopy(OrderSlot source, OrderSlot slot, CopyOfPattern);
     std::optional<PatternId> patternIn(OrderSlot) const;

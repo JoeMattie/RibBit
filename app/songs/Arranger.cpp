@@ -1,5 +1,7 @@
 #include "Arranger.h"
 
+#include <ranges>
+
 namespace iconsequence::songs {
 
 namespace {
@@ -401,6 +403,15 @@ DropTarget Arranger::rightOf(const PatternBlock& box) const
     return {.slot = {box.places.last + 1, box.firstRow}, .isNewColumn = isTaken};
 }
 
+bool Arranger::eraseStroke(const EraseStroke& stroke)
+{
+    std::vector<OrderSlot> patterns;
+    for (const auto& [place, row] : std::views::reverse(stroke.cells))
+        if (patternIn({place, row}))
+            patterns.push_back({place, row});
+    return !patterns.empty() && carryOut(planToErase(std::move(patterns)));
+}
+
 bool Arranger::eraseRow(const PatternBlock& row)
 {
     const auto planned = planForBlock(Action::remove, row);
@@ -414,18 +425,31 @@ Result<Arranger::Plan> Arranger::planForBlock(Action action, const PatternBlock&
         return Plan{dropAt(box, rightOf(box), copies), shown};
     if (action != Action::remove)
         return cannot(endBoxFirst);
+    return planToErase(patternsIn(editor.song().order, box));
+}
+
+// Both the box and the stroke supply occupied slots in descending column order.
+Arranger::Plan Arranger::planToErase(std::vector<OrderSlot> patterns) const
+{
     const auto& order = editor.song().order;
+    const int shown = workspace.shownPlace();
     int gone = 0, goneBefore = 0;
-    for (int place = box.places.first; place <= box.places.last; ++place) {
-        const auto& column = order.at(static_cast<std::size_t>(place));
-        bool goes = true;
-        for (int row = 0; row < rowCount; ++row)
-            goes = goes && (!column.at(row) || box.contains({place, row}));
-        gone += goes ? 1 : 0;
-        goneBefore += goes && place < shown ? 1 : 0;
+    auto slot = patterns.begin();
+    while (slot != patterns.end()) {
+        const int place = slot->place;
+        auto column = order.at(static_cast<std::size_t>(place));
+        while (slot != patterns.end() && slot->place == place) {
+            column.at(slot->row).reset();
+            ++slot;
+        }
+        if (column.isEmpty()) {
+            ++gone;
+            if (place < shown)
+                ++goneBefore;
+        }
     }
     const int lastPlace = static_cast<int>(order.size()) - gone - 1;
-    return Plan{.command = takeOut(patternsIn(order, box)), .shownPlace = std::min(shown - goneBefore, lastPlace)};
+    return {.command = takeOut(std::move(patterns)), .shownPlace = std::min(shown - goneBefore, lastPlace)};
 }
 
 Result<Arranger::Plan> Arranger::plan(Action action) const
