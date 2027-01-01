@@ -139,12 +139,6 @@ int framesLateInto(const HeardRack& rack, std::optional<int> place, double sampl
     return latest;
 }
 
-int mostFramesLateFor(double sampleRate)
-{
-    return effectPlaceCount * std::max({HigherRate::framesLate, static_cast<int>(Crushers::framesLate),
-                                  FlangerEffect::throughZeroDelayFrames(sampleRate)});
-}
-
 /// Of each track with its group and everything after that.
 std::array<float, trackCount> gainsOfTracks(float gain, const std::array<float, rowCount>& groupGains)
 {
@@ -155,6 +149,12 @@ std::array<float, trackCount> gainsOfTracks(float gain, const std::array<float, 
 }
 
 } // namespace
+
+int EffectRack::mostDelayFrames(double sampleRate)
+{
+    return effectPlaceCount * std::max({HigherRate::framesLate, static_cast<int>(Crushers::framesLate),
+                                  FlangerEffect::throughZeroDelayFrames(sampleRate)});
+}
 
 TrackBlocks onFirstTrack(StereoBlock sound)
 {
@@ -177,8 +177,8 @@ std::array<HeardValue, trackCount> firstTrackAmount(HeardValue amount)
 
 EffectRack::CopiesOfTracks::CopiesOfTracks(double rate)
     : passage(rate)
-    , waitingToGoIn(rate, mostFramesLateFor(rate))
-    , waitingToGoOn(rate, mostFramesLateFor(rate))
+    , waitingToGoIn(rate, mostDelayFrames(rate))
+    , waitingToGoOn(rate, mostDelayFrames(rate))
     , recent(rate)
 {
 }

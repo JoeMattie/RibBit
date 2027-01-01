@@ -253,10 +253,8 @@ Levels Mixer::mix(const MixSettings& settings,
         settings.stepFrames,
         settings.onScreen,
         trackSidechains);
-    groups.begin(tracks,
-        settings.groupEffects,
-        effects.goesToGroups(settings.rack.goals),
-        effects.framesLateOf(settings.rack));
+    const int rackDelay = effects.framesLateOf(settings.rack);
+    groups.begin(tracks, settings.groupEffects, effects.goesToGroups(settings.rack.goals), rackDelay);
     GroupsInMix groupsInMix;
     if (groups.isInUse()) { // Also a little longer than anything goes there, for the sends that still turn down.
         groupsInMix.tracks = copyOf(tracks);
@@ -315,7 +313,8 @@ Levels Mixer::mix(const MixSettings& settings,
     levels.song = out.loudest();
     follow(clickGain, placeOf(click.volume), isFirstMix);
     const ClicksApart place = click.apart.value_or(ClicksApart{out});
-    clickDelay.waitFor(delayOfEffects(settings.groupEffects, settings.masterEffects) + place.framesLater);
+    const int delay = delayOfEffects(rackDelay, settings.groupEffects, settings.masterEffects);
+    clickDelay.waitFor(delay + place.framesLater);
     addClick(place.block, click.samples);
     isFirstMix = false;
 
