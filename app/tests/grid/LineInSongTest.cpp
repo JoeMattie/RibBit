@@ -2,6 +2,7 @@
 
 #include "core/edit/SongCommands.h"
 #include "files/OwnSkins.h"
+#include "mcp/McpServer.h"
 #include "mixer/OwnEffects.h"
 #include "synth/OwnPresets.h"
 
@@ -147,6 +148,9 @@ private:
     OwnPresetsInMemory ownPresets;
     OwnEffects ownEffects;
     OwnSkins ownSkins{AppFolders{}, settings, {}};
+    McpServer mcp{{editor, engine, heard, workspace, toggles, desk, ownPresets, ownEffects, settings, songChanges,
+                   heardChanges},
+                  settings};
     AppContext context{.editor = editor,
                        .engine = engine,
                        .heard = heard,
@@ -162,7 +166,8 @@ private:
                        .desk = desk,
                        .ownPresets = ownPresets,
                        .ownEffects = ownEffects,
-                       .ownSkins = ownSkins};
+                       .ownSkins = ownSkins,
+                       .mcp = mcp};
     GridArea grid{context};
 };
 
