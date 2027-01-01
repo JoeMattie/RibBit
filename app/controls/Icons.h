@@ -13,7 +13,8 @@ enum class Icon {
     record,
     metronome,
     // Editing
-    switchGrid,
+    patternGrid,
+    noteGrid,
     undo,
     redo,
     stepBack,
@@ -63,7 +64,7 @@ enum class Icon {
     song
 };
 
-/// Draws a picture in the middle of an area, in the colour that is set.
-void drawIcon(juce::Graphics&, Icon, juce::Rectangle<float> area);
+/// Draws a picture in the middle of an area, in the current colour. Enabled grid icons have a coloured arrow.
+void drawIcon(juce::Graphics&, Icon, juce::Rectangle<float> area, bool enabled = true);
 
 } // namespace iconsequence

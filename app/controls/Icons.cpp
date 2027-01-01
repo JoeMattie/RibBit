@@ -33,10 +33,10 @@ Drawing drawingOf(Icon icon)
         return {.lines = "M8.5 3 H14.5 L19 21 H4 Z M5.5 16 H17.5 M11.5 16 L20 5"};
     case Icon::glide:
         return {.lines = "M2 18 H6 C12 18 12 6 18 6 H22"};
-    case Icon::switchGrid:
+    case Icon::patternGrid:
+    case Icon::noteGrid:
         return {.lines = "M2 2 H13 V10 H2 Z M2 6 H13 M7.5 2 V10 "
-                         "M2 14 H13 V22 H2 Z M2 18 H13 M7.5 14 V22 "
-                         "M19 3 V21 M16 6 L19 3 L22 6 M16 18 L19 21 L22 18"};
+                         "M2 14 H13 V22 H2 Z M2 18 H13 M7.5 14 V22"};
     case Icon::undo:
         return {.lines = "M9 4 L4 9 L9 14 M4 9 H15 A5 5 0 0 1 15 19 H9"};
     case Icon::redo:
@@ -149,15 +149,23 @@ Drawing drawingOf(Icon icon)
 
 } // namespace
 
-void drawIcon(juce::Graphics& g, Icon icon, juce::Rectangle<float> area)
+void drawIcon(juce::Graphics& g, Icon icon, juce::Rectangle<float> area, bool enabled)
 {
     const Drawing drawing = drawingOf(icon);
     const float size = juce::jmin(largestSize, area.getWidth(), area.getHeight());
     const auto fit = juce::AffineTransform::scale(size / boxSize)
                          .translated(area.getCentreX() - size / 2, area.getCentreY() - size / 2);
     g.fillPath(juce::Drawable::parseSVGPath(drawing.solid), fit);
-    g.strokePath(juce::Drawable::parseSVGPath(drawing.lines),
-                 juce::PathStrokeType{lineWidth, juce::PathStrokeType::curved, juce::PathStrokeType::rounded}, fit);
+    const juce::PathStrokeType stroke{lineWidth, juce::PathStrokeType::curved, juce::PathStrokeType::rounded};
+    g.strokePath(juce::Drawable::parseSVGPath(drawing.lines), stroke, fit);
+    if (icon == Icon::patternGrid || icon == Icon::noteGrid) {
+        const juce::Graphics::ScopedSaveState state{g};
+        const bool up = icon == Icon::patternGrid;
+        if (enabled)
+            g.setColour(up ? look::colour::ribbitGreen : look::colour::ribbitRed);
+        const auto arrow = up ? "M19 21 V3 M15.5 7 L19 3 L22.5 7" : "M19 3 V21 M15.5 17 L19 21 L22.5 17";
+        g.strokePath(juce::Drawable::parseSVGPath(arrow), stroke, fit);
+    }
 }
 
 } // namespace iconsequence

@@ -142,7 +142,7 @@ void ToolButton::paintButton(juce::Graphics& g, bool isHovered, bool isPressed)
     if (const auto colour = pictureColour())
         g.setColour(look::colourOf(*colour));
     if (icon)
-        drawIcon(g, *icon, area.toFloat());
+        drawIcon(g, *icon, area.toFloat(), isEnabled());
     else {
         g.setFont(look::font::readout());
         g.drawText(letters, area, juce::Justification::centred, false);
