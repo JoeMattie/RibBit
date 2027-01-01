@@ -47,5 +47,18 @@ TEST_CASE("options that make no sense are refused")
     CHECK(LaunchOptions::parse({"--picture="}).error.isNotEmpty());
     CHECK(LaunchOptions::parse({"--size=big"}).error.isNotEmpty());
     CHECK(LaunchOptions::parse({"--size=0x0"}).error.isNotEmpty());
+    CHECK(LaunchOptions::parse({"--mcp-port="}).error.isNotEmpty());
+    CHECK(LaunchOptions::parse({"--mcp-port=0"}).error.isNotEmpty());
+    CHECK(LaunchOptions::parse({"--mcp-port=70000"}).error.isNotEmpty());
     CHECK(LaunchOptions::parse({"--pictrue=a.png"}).error.isNotEmpty());
+}
+
+TEST_CASE("mcp stdio bridge option parses cleanly as a headless mode")
+{
+    const auto options = LaunchOptions::parse({"--mcp-stdio", "--mcp-port=47192"});
+    CHECK(options.error.isEmpty());
+    CHECK(options.mcpStdio);
+    CHECK(options.isCheck());
+    REQUIRE(options.mcpPort.has_value());
+    CHECK(*options.mcpPort == 47192);
 }

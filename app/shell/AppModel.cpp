@@ -31,6 +31,21 @@ AppModel::AppModel(std::unique_ptr<juce::PropertySet> settingsToUse, SongFiles f
         songChanges.sendChangeMessage();
     };
     engine.setSong(editor.snapshot());
+#if !defined(__EMSCRIPTEN__)
+    mcpServer = std::make_unique<McpServer>(
+        mcp::ToolContext{.editor = editor,
+                         .engine = engine,
+                         .heard = heard,
+                         .workspace = workspace,
+                         .toggles = toggles,
+                         .desk = desk,
+                         .ownPresets = *ownPresets,
+                         .ownEffects = *ownEffects,
+                         .settings = *settings,
+                         .songChanges = songChanges,
+                         .heardChanges = heardChanges},
+        *settings);
+#endif
 }
 
 AppModel::~AppModel()
@@ -124,6 +139,7 @@ AppContext AppModel::contextWith(PanelHost& panels)
             .ownEffects = *ownEffects,
 #if !defined(__EMSCRIPTEN__)
             .ownSkins = *ownSkins,
+            .mcp = *mcpServer,
 #endif
     };
 }

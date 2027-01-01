@@ -1,5 +1,8 @@
 #include "SettingsPage.h"
 #include "../files/FolderSettings.h"
+#if !defined(__EMSCRIPTEN__)
+#include "../mcp/McpSettings.h"
+#endif
 #include "../sound/MidiSettings.h"
 #include "../sound/SoundSettings.h"
 #include "SkinSettings.h"
@@ -83,7 +86,12 @@ SettingsPage::SettingsPage(AppContext& context, const juce::String& firstSection
                {"Folders", "Where new files go", [&context] { return std::make_unique<FolderSettings>(context.desk); }},
 #endif
                {"Skins", "The colours of the whole app",
-                [&context] { return std::make_unique<SkinSettings>(context); }}},
+                [&context] { return std::make_unique<SkinSettings>(context); }},
+#if !defined(__EMSCRIPTEN__)
+               {"MCP", "Local Model Context Protocol server (127.0.0.1 only)",
+                [&context] { return std::make_unique<McpSettings>(context.mcp); }},
+#endif
+      },
       title(std::make_unique<TitleRow>(sections, [this](const Section& section) { show(section); }))
 {
     title->open(firstSection);

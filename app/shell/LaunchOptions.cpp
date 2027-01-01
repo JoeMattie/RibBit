@@ -43,6 +43,14 @@ LaunchOptions LaunchOptions::parse(const juce::StringArray& arguments)
                 options.pictureSize = *size;
             else
                 options.error = "--size needs a width and height, for example --size=1280x800";
+        } else if (name == "--mcp-stdio") {
+            options.mcpStdio = true;
+        } else if (name == "--mcp-port") {
+            const int port = value.getIntValue();
+            if (value.isEmpty() || !value.containsOnly("0123456789") || port < 1 || port > 65535)
+                options.error = "--mcp-port needs a port number between 1 and 65535";
+            else
+                options.mcpPort = port;
         } else if (name.startsWith("--")) {
             options.error = "Unknown option " + name;
         } else if (!name.startsWith("-") && !options.songFile) { // macOS adds options of its own with one dash.

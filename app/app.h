@@ -50,6 +50,9 @@ END_JUCE_MODULE_DECLARATION
 #include "sound/SoundOutput.h"
 #include "sound/SoundAheadThread.h"
 #include "midi/MidiKeyboards.h"
+#if !defined(__EMSCRIPTEN__)
+#include "mcp/McpServer.h"
+#endif
 #include "shell/PanelHost.h"
 #include "shell/AppContext.h"
 #include "shell/AppModel.h"
