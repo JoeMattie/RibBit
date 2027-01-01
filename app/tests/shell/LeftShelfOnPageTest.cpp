@@ -450,11 +450,11 @@ TEST_CASE("the playing bank keeps the same four rows on piano and Keytar")
     PageWithButtons rig;
     auto& write = find(rig.page, "Write notes");
     REQUIRE(write.getToggleState());
-    const auto target = rig.workspace.cursor();
-    for (const bool on : {false, true}) {
-        rig.app.toggles.set(Toggle::twoRowKeyboard, on);
-        CHECK(write.getToggleState() == !on);
-        CHECK(rig.app.toggles.isOn(Toggle::twoRowKeyboard) == on);
+    CHECK(std::ranges::count_if(rig.all<ToolButton>(), [](auto* button) {
+        return button->getTitle() == "Write notes";
+    }) == 1);
+    for (const bool keytar : {false, true}) {
+        CHECK(rig.app.toggles.isOn(Toggle::twoRowKeyboard) == keytar);
         const auto buttons = rig.all<ToolButton>();
         CHECK(std::ranges::count_if(buttons, [](auto* b) {
             return b->isShowing() && b->getTitle().startsWith("Transpose ");
@@ -483,12 +483,18 @@ TEST_CASE("the playing bank keeps the same four rows on piano and Keytar")
         CHECK(rig.noteAt(start.track, start.step)->pitch == Pitch{63});
         rig.clickButton("Transpose down 3 semitones");
         CHECK(rig.app.editor.song() == rig.song);
+        const bool armed = !write.getToggleState();
         rig.pressWithReturn("Write notes");
         rig.clickButton("Mixer");
-        CHECK(write.getToggleState() == on);
-        CHECK(rig.workspace.isWriting() == on);
-        CHECK(rig.workspace.cursor() == target);
+        CHECK(write.getToggleState() == armed);
         rig.clickButton("Mixer");
+        rig.clickButton("Options");
+        rig.clickButton("Keytar");
+        rig.clickButton("Options");
+        CHECK(rig.app.toggles.isOn(Toggle::twoRowKeyboard) != keytar);
+        CHECK(write.getToggleState() == armed);
+        CHECK(rig.workspace.isWriting() == armed);
+        CHECK(rig.workspace.cursor() == start);
     }
     CHECK(write.getToggleState());
 }
