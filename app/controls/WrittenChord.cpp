@@ -58,6 +58,13 @@ std::optional<int> WrittenChord::press(Press key, const Note& note, Press slidFr
     return track;
 }
 
+void WrittenChord::addPad(Press press, const Note& note, int track)
+{
+    pads = true;
+    notes.push_back({.note = note, .soundsOn = track});
+    keys.emplace(press, note.pitch);
+}
+
 bool WrittenChord::add(const Note& note)
 {
     const auto same = std::ranges::find(notes, note.pitch, [](const auto& one) { return one.note.pitch; });
@@ -70,9 +77,11 @@ bool WrittenChord::add(const Note& note)
     return true;
 }
 
-std::optional<int> WrittenChord::trackFor(Pitch pitch, const ChordTracks& heldKeys) const
+std::optional<int> WrittenChord::trackFor(std::optional<Pitch> pitch, const ChordTracks& heldKeys) const
 {
-    const auto same = std::ranges::find(notes, pitch, [](const auto& one) { return one.note.pitch; });
+    if (!pitch)
+        return newTrack(pitch, Press::none, heldKeys);
+    const auto same = std::ranges::find(notes, *pitch, [](const auto& one) { return one.note.pitch; });
     return same != notes.end() && same->soundsOn ? same->soundsOn : newTrack(pitch, Press::none, heldKeys);
 }
 
@@ -83,6 +92,8 @@ bool WrittenChord::hasNote(Pitch pitch) const
 
 bool WrittenChord::isWholeHeld() const
 {
+    if (pads)
+        return keys.size() == notes.size();
     return std::ranges::all_of(notes, [this](const auto& one) {
         return std::ranges::any_of(keys, [&](const auto& key) { return key.second == one.note.pitch; });
     });
@@ -104,7 +115,7 @@ bool WrittenChord::letGo(Press key)
 }
 
 /// For a pitch that has no track in this chord yet.
-std::optional<int> WrittenChord::newTrack(Pitch pitch, Press slidFrom, const ChordTracks& heldKeys) const
+std::optional<int> WrittenChord::newTrack(std::optional<Pitch> pitch, Press slidFrom, const ChordTracks& heldKeys) const
 {
     if (isArp)
         return cursor.track;

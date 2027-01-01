@@ -1222,8 +1222,79 @@ Press Workspace::pressNote(const Note& note)
     return holdNote(cursorPosition.track, note);
 }
 
+std::optional<InstrumentNumber> PadAssignments::instrumentFor(PadNumber pad, const Song& song) const
+{
+    const int track = pad.value() - 1;
+    if (song.trackLock)
+        return instrumentOfTrack(track);
+    const auto assigned = instruments.at(static_cast<std::size_t>(track));
+    return assigned && song.findInstrument(*assigned) ? assigned : std::nullopt;
+}
+
+std::optional<int> Workspace::trackForPad(PadNumber pad)
+{
+    if (editor.song().trackLock)
+        return pad.value() - 1;
+    if (chord && chord->size() == ChordTracks::count && !chord->isWholeHeld())
+        beginNextChord({});
+    if (chord)
+        return chord->trackFor(std::nullopt, heldKeys);
+    return heldKeys.trackFor(std::nullopt, cursorPosition.track, Press::none);
+}
+
+Press Workspace::pressPad(const PadAssignments& pads, PadNumber pad, Pitch pitch, const KeyTouch& touch)
+{
+    const auto instrument = pads.instrumentFor(pad, editor.song());
+    if (!instrument)
+        return Press::none;
+    followedInHistory.reset();
+    if (chord && !chord->isPads())
+        closeChord();
+    const auto track = trackForPad(pad);
+    if (!track)
+        return Press::none;
+    const Note note{.pitch = pitch, .instrument = *instrument, .velocity = touch.velocity.value_or(nextVelocity)};
+    const WaitingKeys::Key key{.press = held.newPress(), .note = note};
+    if (isRecordingKeys()) {
+        recordPad(key, *track, touch.when.value_or(keyClock()));
+        return key.press;
+    }
+    if (isWritingKeys()) {
+        const WholeAction typing{*this, WholeAction::Kind::typing};
+        if (!chord)
+            chord.emplace(shownPlace(), cursorPosition, shownSlots());
+        collectStepOf(StepOf::chord);
+        if (!edit(setSlot(shownPlace(), {*track, cursorPosition.step}, note))) {
+            if (chord->isEmpty())
+                endChord();
+            return Press::none;
+        }
+        chord->addPad(key.press, note, *track);
+    }
+    sound(key, *track);
+    return key.press;
+}
+
+void Workspace::recordPad(const WaitingKeys::Key& key, int track, WaitingKeys::Time when)
+{
+    // Pads record separate notes even when the previous keyboard chord used Arp.
+    if (recorded.isEmpty())
+        keysAreArp = false;
+    tellTakeOfSteps();
+    const bool together = recorded.isAnyHeld() && waitingKeys.isTogetherWithLast(when);
+    waitingKeys.pressTime(when);
+    recorded.add(key.press, key.note.pitch, together ? recorded.visitOfNewest() : visitAt(when), cursorPosition.track);
+    recorded.placeOnTrack(key.press, track);
+    sound(key, track);
+    take->wipeOn(recorded.tracksOfChord({}));
+    writeRecorded(key, track);
+    goOnWiping();
+}
+
 Press Workspace::pressKey(Pitch pitch, Press slidFrom, const KeyTouch& touch)
 {
+    if (chord && chord->isPads())
+        closeChord();
     followedInHistory.reset();
     Note note = nextNote(pitch);
     note.velocity = touch.velocity.value_or(note.velocity);
@@ -1600,7 +1671,8 @@ void Workspace::finishChord()
     if (!chord)
         return;
     holdTogether();
-    const SlotRect played = chord->box();
+    // Locked pads can be in unrelated pattern rows. Keep the cursor on its chosen track.
+    const auto played = chord->isPads() && editor.song().trackLock ? SlotRect::single(cursorPosition) : chord->box();
     endChord();
     selectWritten(played);
 }
