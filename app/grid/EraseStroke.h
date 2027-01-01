@@ -4,6 +4,7 @@
 #include <optional>
 #include <set>
 #include <utility>
+#include <variant>
 
 namespace iconsequence {
 
@@ -60,5 +61,32 @@ private:
     juce::Rectangle<int> footprint, bounds;
     std::optional<juce::Point<float>> previous;
 };
+
+struct BoxRepeats {
+    juce::Rectangle<int> source;
+    int end;
+
+    void extend(int column)
+    {
+        if (column >= end)
+            end = column + source.getWidth() - (column - source.getX()) % source.getWidth();
+    }
+
+    int sourceColumn(int column) const
+    {
+        return source.getX() + (column - source.getX()) % source.getWidth();
+    }
+};
+
+using RightStroke = std::variant<EraseStroke, BoxRepeats>;
+
+inline RightStroke boxStroke(juce::Rectangle<int> box, juce::Point<int> press, juce::Rectangle<int> grid)
+{
+    if (box.contains(press))
+        return BoxRepeats{box, box.getRight()};
+    EraseStroke erase;
+    erase.setBox(box.withPosition(0, 0), grid);
+    return erase;
+}
 
 } // namespace iconsequence

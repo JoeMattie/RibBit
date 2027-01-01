@@ -446,6 +446,7 @@ TEST_CASE("a copy is red while moving notes is not")
                                          Drag{"vertical copy", Mods::rightButtonModifier, {1, 10}}}) {
         CAPTURE(name);
         DrawnGrid t{{name, held, note}};
+        t.context.workspace.select(SlotRect::single(boxStart));
         t.finger.press(t.at({boxStart}));
         t.finger.dragTo(t.at({to}));
         CHECK((t.pixels().red > 0) == (held != Mods::leftButtonModifier));
@@ -484,29 +485,78 @@ TEST_CASE("notes boxed from the near half of the empty slots beside them are pas
     }
 }
 
-TEST_CASE("a right drag sweeps the whole note box from a note or a gap")
+TEST_CASE("a right drag inside a note box repeats whole widths from any column, including gaps")
+{
+    for (int grab = 0; grab < 4; ++grab) {
+        CAPTURE(grab);
+        test::TestGrid t;
+        SlotGrid before;
+        before.at({1, 0}) = note;
+        before.at({2, 2}) = Stop{};
+        before.at({1, 3}) = PatternBreak{};
+        t.openPattern(before);
+        t.selectBox({1, 0}, {2, 3});
+        t.pressRight({1, grab});
+        t.finger.dragTo(t.centreOf({2, 3}));
+        CHECK(t.grid.shownPicture().slots == before);
+        auto expected = before;
+        for (int start : {4, 8, 12}) {
+            for (int track : {1, 2})
+                for (int step = 0; step < 4; ++step)
+                    expected.at({track, start + step}) = before.at({track, step});
+            if (grab == 2 && start < 12)
+                continue;
+            t.finger.dragTo(t.centreOf({4, start}));
+            CHECK(t.grid.shownPicture().slots == expected);
+            t.finger.dragTo(t.centreOf({1, start + 3}));
+            CHECK(t.grid.shownPicture().slots == expected);
+        }
+        t.finger.dragTo(t.centreOf({1, grab}));
+        CHECK(t.grid.shownPicture().slots == expected);
+        CHECK(t.slots() == before);
+        if (grab == 0)
+            t.type(juce::KeyPress{juce::KeyPress::escapeKey});
+        t.finger.release();
+        if (grab != 0) {
+            CHECK(t.slots() == expected);
+            t.context.workspace.undo();
+        }
+        CHECK(t.slots() == before);
+        CHECK_FALSE(t.context.editor.canUndo());
+    }
+}
+
+TEST_CASE("a right drag outside a note box erases from the press with the box size")
 {
     for (const bool gap : {false, true})
         for (const bool cancel : {false, true}) {
-            CAPTURE(gap);
-            CAPTURE(cancel);
             test::TestGrid t;
             SlotGrid before;
             for (int track = 1; track <= 5; ++track)
                 for (int step = 1; step <= 9; ++step)
                     before.at({track, step}) = note;
             if (gap)
-                before.at({3, 3}) = Empty{};
+                before.at({2, 5}) = Empty{};
             t.openPattern(before);
             t.selectBox({2, 2}, {3, 3});
-            t.pressRight({3, 3});
-            t.finger.dragTo(t.centreOf({3, 8}));
-            t.finger.dragTo(t.centreOf({4, 8}));
+            t.pressRight({2, 5});
+            t.finger.dragTo(t.centreOf({2, 5}).translated(3, 0));
+            CHECK(t.grid.shownPicture().slots == before);
             auto expected = before;
+            t.finger.dragTo(t.centreOf({2, 5}).translated(6, 0));
             for (int track : {2, 3})
-                for (int step = 2; step <= 8; ++step)
+                for (int step : {5, 6})
                     expected.at({track, step}) = Empty{};
-            expected.at({4, 7}) = expected.at({4, 8}) = Empty{};
+            CHECK(t.grid.shownPicture().slots == expected);
+            t.finger.dragTo(t.centreOf({2, 7}));
+            for (int track : {2, 3})
+                for (int step : {7, 8})
+                    expected.at({track, step}) = Empty{};
+            CHECK(t.grid.shownPicture().slots == expected);
+            t.finger.dragTo(t.centreOf({2, 3}));
+            for (int track : {2, 3})
+                for (int step : {3, 4})
+                    expected.at({track, step}) = Empty{};
             CHECK(t.grid.shownPicture().slots == expected);
             CHECK(t.slots() == before);
             if (cancel)

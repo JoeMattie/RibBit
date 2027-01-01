@@ -76,6 +76,8 @@ public:
     // Puts a new, empty pattern into an empty slot and selects it. The place after the last column is allowed, too.
     bool addPatternIn(OrderSlot);
 
+    std::vector<Column> previewRepeats(const BoxRepeats&) const;
+    bool repeatBox(const BoxRepeats&);
     bool eraseStroke(const EraseStroke&);
     bool eraseRow(const PatternBlock&);
 

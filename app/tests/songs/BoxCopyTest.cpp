@@ -206,12 +206,12 @@ TEST_CASE("without enough free numbers a clone of the box changes nothing and sa
     rig.app.workspace.removeListener(&ear);
 }
 
-TEST_CASE("a right drag sweeps the box before empty columns close up")
+TEST_CASE("a right drag from outside a box erases before empty columns close up")
 {
     BoxRig rig;
     rig.draw({1, 1}, {0, 0});
-    rig.press(Mods::rightButtonModifier, rig.middleOf(OrderSlot{0, 0}));
-    rig.mouse.dragTo(rig.middleOf(OrderSlot{2, 0}));
+    rig.press(Mods::rightButtonModifier, rig.middleOf(OrderSlot{2, 0}));
+    rig.mouse.dragTo(rig.middleOf(OrderSlot{0, 0}));
     rig.letGo();
     CHECK(rig.order() == "--/--/02 --/--/06/07");
     rig.undo();

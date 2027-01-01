@@ -89,7 +89,7 @@ private:
         rightClickOnFilled,
         paintNotes,
         eraseRow,
-        eraseStroke,
+        rightStroke,
         copySlot,
         swapSlot,
         selectionBox,
@@ -125,7 +125,7 @@ private:
         std::optional<Note> noteToClear{};          // A second mouse press, unless it becomes a drag.
         std::optional<grid::PitchDrag> pitchDrag{}; // Only for a pitch. Its first note is the one at from.
         std::optional<Note> insteadOfStop{};        // The new note there, if the pitch drag began on a stop.
-        EraseStroke stroke{};
+        RightStroke stroke{};
         std::optional<int> erasedTo{};              // The last step that the eraser has emptied, once it has.
 
         DragAction action() const { return dragActionWith(button, held, actionWithoutKeys); }
@@ -162,7 +162,7 @@ private:
     void dragTo(juce::Point<float>, const juce::ModifierKeys& held);
     void beginDrag();
     juce::Point<float> strokePoint(juce::Point<float>) const;
-    Command eraseStrokeCommand(const GridPress&) const;
+    Command strokeCommand(const GridPress&) const;
     bool beginRowEdit();
     Command editRow(const GridPress&) const;
     Command swapSlots(const GridPress&) const;
