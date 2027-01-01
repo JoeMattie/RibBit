@@ -26,7 +26,6 @@ struct GridPicture {
     std::optional<SlotRect> liftedFrom;
     bool landsAsCopy = false; // Whether the block also stays where it was. Its new place is red then, not white.
 
-    // Whether the selection is a box that is not done yet. It is red then, and every slot in it lights up.
     bool isBoxBeingDrawn = false;
 
     // The tracks that MUTE or SOLO silences.

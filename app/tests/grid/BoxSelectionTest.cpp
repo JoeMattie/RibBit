@@ -380,9 +380,9 @@ TEST_CASE("while a box is drawn, nothing shows where the pointer is between the 
     }
 }
 
-TEST_CASE("a selection box is red while it is drawn and green once the button is let go")
+TEST_CASE("a selection box is white while it is drawn and green once the button is let go")
 {
-    const auto red = look::colour::ribbitRed, green = look::colour::ribbitGreen;
+    const auto white = juce::Colours::white, green = look::colour::ribbitGreen;
     for (const auto& way : waysToDraw()) {
         CAPTURE(way.name);
         DrawnGrid t{way};
@@ -400,10 +400,10 @@ TEST_CASE("a selection box is red while it is drawn and green once the button is
         for (const auto& to : {Spot{{3, 9}, 0.2f}, Spot{{5, 6}}, Spot{{1, 13}}}) {
             t.finger.dragTo(t.at(to));
             const auto now = t.pixels();
-            CHECK(now.red > 0);
+            CHECK(now.red == 0);
             CHECK(now.green == 0);
-            CHECK(t.hasWholeEdge(red));
-            CHECK(isTintedAt(to.slot, red));
+            CHECK(t.hasWholeEdge(white));
+            CHECK(isTintedAt(to.slot, white));
         }
 
         t.finger.release();
@@ -424,7 +424,7 @@ TEST_CASE("Escape while a box is drawn brings the old selection back in green")
         const auto before = t.image();
         t.finger.press(t.at({boxStart}));
         t.finger.dragTo(t.at({{5, 6}}));
-        CHECK(t.pixels().red > 0);
+        CHECK(t.hasWholeEdge(juce::Colours::white));
         t.type(juce::KeyPress{juce::KeyPress::escapeKey});
         CHECK(test::largestDifference(t.image(), before) == 0);
         t.finger.release();

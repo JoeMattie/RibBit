@@ -350,7 +350,7 @@ TEST_CASE("Shift decides only at the start whether it is a selection box, and Ct
     for (const auto keys : {noKey, ctrl, noKey}) {
         t.finger.changeKeys(keys);
         CHECK(t.grid.shownPicture().isBoxBeingDrawn);
-        CHECK(t.boxAround(box) == "red");
+        CHECK(t.boxAround(box) == "white");
         CHECK(t.grid.getMouseCursor() == juce::MouseCursor::NormalCursor);
     }
     t.finger.release();

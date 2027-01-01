@@ -332,7 +332,7 @@ void BlockFrame::paint(juce::Graphics& g)
     const auto colour = [this] {
         switch (shownLook) {
         case Look::drawn:
-            return look::colour::ribbitRed;
+            return juce::Colours::white;
         case Look::done:
             return look::colourOf(selectorColour);
         case Look::moved:

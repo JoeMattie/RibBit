@@ -13,6 +13,14 @@ constexpr int left = juce::ModifierKeys::leftButtonModifier, right = juce::Modif
 constexpr int shiftLeft = left | juce::ModifierKeys::shiftModifier;
 const std::string asBefore = "00/01/02 03/04 05/--/06/07 08";
 constexpr PatternBlock middleBox{{0, 2}, 1, 2};
+
+juce::Colour topEdge(BoxRig& rig, OrderSlot slot)
+{
+    const auto middle = rig.middleOf(slot).toInt();
+    const auto image = rig.strip.createComponentSnapshot(rig.strip.getLocalBounds());
+    return image.getPixelAt(middle.x, middle.y - songs::SlotBox::height / 2 + 1);
+}
+
 } // namespace
 
 TEST_CASE("Shift and a left drag select patterns from filled and empty slots without editing the song")
@@ -26,15 +34,17 @@ TEST_CASE("Shift and a left drag select patterns from filled and empty slots wit
         rig.mouse.dragTo(rig.middleOf(OrderSlot{0, 0}));
         const PatternBlock wanted{{0, 2}, 0, start.row};
         CHECK(rig.box() == SeenBox{wanted, Look::drawn});
+        CHECK(topEdge(rig, {0, 0}) == juce::Colours::white);
         rig.mouse.held = juce::ModifierKeys{left};
         rig.letGo();
         CHECK(rig.box() == SeenBox{wanted, Look::done});
+        CHECK(topEdge(rig, {0, 0}) == look::colour::active);
         CHECK(rig.order() == asBefore);
         CHECK_FALSE(rig.app.editor.canUndo());
     }
 }
 
-TEST_CASE("a pen drag to the left from a pattern draws a box around all between, red at first and then green")
+TEST_CASE("a pen drag to the left from a pattern draws a box around all between, white at first and then green")
 {
     BoxRig rig;
     rig.mouse.usePen();

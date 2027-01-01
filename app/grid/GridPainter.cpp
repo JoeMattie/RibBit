@@ -10,7 +10,9 @@ constexpr float playheadThickness = 3.0f;
 
 juce::Colour selectionColourIn(const GridPicture& picture)
 {
-    if (picture.isBoxBeingDrawn || picture.landsAsCopy)
+    if (picture.isBoxBeingDrawn)
+        return juce::Colours::white;
+    if (picture.landsAsCopy)
         return look::colour::ribbitRed;
     if (picture.liftedFrom)
         return look::colour::focus;
