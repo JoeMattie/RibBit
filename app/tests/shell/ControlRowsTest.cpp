@@ -93,7 +93,7 @@ TEST_CASE("the context bar separates the Pattern Grid from the editable grid")
         CHECK(patterns.getBottom() < row.getY());
         CHECK(row.getBottom() < grid.getY());
         CHECK(grid.getBottom() < button("Piano").getY());
-        for (const char* name : {"Cut", "Clone notes", "Copy", "Paste", "Select all", "Rotate", "Glide",
+        for (const char* name : {"Cut", "Clone notes", "Copy", "Paste", "Select all", "Rotate", "Set Instrument", "Glide",
                                  "Metronome", "Half speed", "Reverse", "Options", "Automation", "RACK", "Mixer"}) {
             CAPTURE(juce::String{name});
             CHECK(button(name).getCentreY() == doctest::Approx(row.getCentreY()));
@@ -104,8 +104,8 @@ TEST_CASE("the context bar separates the Pattern Grid from the editable grid")
                          button("Wrap"), button("Select all"),
                          button("Select between two slots"), button("Rotate"), button("Dragging moves notes and patterns"),
                          button("Glide"), number("Velocity"), number("Tempo"), number("Shuffle %"), button("Metronome"),
-                         button("Half speed"), button("Reverse"), button("Options"), button("Automation"),
-                         button("RACK"), button("Mixer")}));
+                         button("Half speed"), button("Reverse"), button("Options"), button("Set Instrument"),
+                         button("Automation"), button("RACK"), button("Mixer")}));
         for (const char* name : {"Automation", "RACK", "Mixer", "Piano", "Instrument Edit", "FX Shelf"}) {
             CAPTURE(juce::String{name});
             auto& part = find(rig.page, name);
@@ -116,6 +116,10 @@ TEST_CASE("the context bar separates the Pattern Grid from the editable grid")
                                      inside.getBottomLeft(), inside.getBottomRight()})
                 CHECK(rig.page.getComponentAt(point) == &part);
         }
+        auto& action = find(rig.page, "Set Instrument");
+        CHECK(action.getButtonText() == "Instrument");
+        CHECK(juce::GlyphArrangement::getStringWidthInt(look::font::label(), action.getButtonText()) + 6 <=
+              action.getWidth());
         CHECK(isSameColumn(button("Automation"), button("Piano")));
         CHECK(isSameColumn(button("RACK"), button("Instrument Edit")));
         CHECK(isSameColumn(button("Mixer"), button("FX Shelf")));
@@ -131,6 +135,20 @@ TEST_CASE("the context bar separates the Pattern Grid from the editable grid")
         for (const auto* name : {"Velocity", "Tempo", "Shuffle %"})
             CHECK(std::abs(number(name).getWidth() - row.getWidth()) <= 1);
     }
+}
+
+TEST_CASE("Set Instrument stays in the context bar when Instrument Edit opens")
+{
+    RowsPage rig;
+    auto& action = find(rig.controls, "Set Instrument");
+    rig.clickButton("Instrument Edit");
+    REQUIRE(rig.isPanelOpen());
+    const auto buttons = rig.all<juce::Button>();
+    CHECK(std::ranges::count(buttons, juce::String{"Set Instrument"}, &juce::Button::getTitle) == 1);
+    for (auto* button : buttons)
+        CHECK(button->getButtonText() != "Set notes");
+    CHECK(action.isShowing());
+    CHECK(action.isEnabled());
 }
 
 TEST_CASE("the three view buttons work from the keyboard and show the selected grid even under RACK")

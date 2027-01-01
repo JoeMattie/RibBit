@@ -431,7 +431,6 @@ TEST_CASE("Return never answers a button only because it had the keyboard when t
             CAPTURE(warning);
             CAPTURE(isFileWindow);
             SoundPageBehind rig{true};
-            rig.put(0, 0, Note{Pitch{60}, InstrumentNumber{1}, Velocity{100}});
             const auto goAndComeBack = [&rig, isFileWindow] {
                 if (isFileWindow)
                     return rig.openAndCancelFileWindow();
@@ -455,10 +454,7 @@ TEST_CASE("Return never answers a button only because it had the keyboard when t
                 rig.press("Delete");
             }
             REQUIRE(&rig.button(warning) == &button);
-            auto& setNotes = rig.button("Set notes");
-            rig.tabTo(setNotes, juce::ModifierKeys::shiftModifier);
-            rig.type(juce::KeyPress{juce::KeyPress::rightKey}); // Away from the note, so the button goes grey.
-            REQUIRE_FALSE(setNotes.isEnabled());
+            juce::Component::unfocusAllComponents();
             REQUIRE(rig.focused() == nullptr);
             rig.isSomethingFocused = false;
             goAndComeBack();

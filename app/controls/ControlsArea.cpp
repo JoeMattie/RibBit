@@ -139,6 +139,7 @@ void ControlsArea::connectBack()
 
 void ControlsArea::connectNoteTools()
 {
+    connectEdit(setInstrument, [this] { workspace.setInstrumentOfNotes(); });
     connectEdit(glide, [this] {
         if (const auto isGliding = workspace.glideAtCursor())
             workspace.setGlideAtCursor(!*isGliding);
@@ -209,6 +210,12 @@ void ControlsArea::refresh()
     offset.setEnabled(canSelect && note.has_value());
     arm.setVisible(!showsNotes);
     arm.refresh();
+    const bool selected = workspace.isNoteSelected();
+    setInstrument.setEnabled(selected && !workspace.isHalfDone() && !song.trackLock);
+    setInstrument.setTooltip(song.trackLock
+                                 ? "Instrument Track Lock Mode is on, so a note has the instrument of its track"
+                             : selected ? "Gives the selected notes this instrument"
+                                        : "Select a note first, to give it this instrument");
     glide.setEnabled(isGliding.has_value());
     glide.setOn(isGliding.value_or(false));
 
@@ -279,6 +286,7 @@ void ControlsArea::placeFooter(FooterButtons buttons, const std::vector<juce::Co
         if (auto* button = dynamic_cast<ToolButton*>(part))
             button->setMargins({});
     }
+    setInstrument.setExplicitFocusOrder(order);
     refreshDragAction();
     setPatternTarget(patternTarget);
 }
@@ -291,7 +299,10 @@ void ControlsArea::layoutFooter()
     offset.setVisible(velocity.isVisible());
     auto visible = footer;
     std::erase_if(visible, [](auto* part) { return !part->isVisible(); });
-    row.place(getLocalBounds().withY(4).withHeight(look::size::touchTarget), std::move(visible));
+    auto area = getLocalBounds().withY(4).withHeight(look::size::touchTarget);
+    setInstrument.setBounds(area.removeFromRight(64));
+    area.removeFromRight(4);
+    row.place(area, std::move(visible));
 }
 
 void ControlsArea::resized()
@@ -308,7 +319,7 @@ void ControlsArea::resized()
 
     constexpr int numbers = 281, block = 468, lastNumbers = 624; // Where these begin in both rows.
     constexpr int selection = 72; // The drag switch ends above the right edge of Options.
-    placeRow(top, {{selection, {{&selectAll, tool}}}});
+    placeRow(top, {{look::size::gap, {{&setInstrument, button}}}, {selection, {{&selectAll, tool}}}});
     placeRow(top, {{selection + 2 * (tool + 4), {{&dragAction, 77}}},
                    {numbers, {{&velocity, number}}},
                    {block, {{&glide, inBlock}, {&automation, inBlock}}}});

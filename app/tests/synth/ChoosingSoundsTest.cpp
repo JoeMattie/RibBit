@@ -1,5 +1,6 @@
 #include "../HiddenWindow.h"
 #include "SynthRig.h"
+#include "controls/ControlsArea.h"
 #include "tests/support/Songs.h"
 
 using namespace iconsequence;
@@ -783,7 +784,7 @@ TEST_CASE("a choice makes no sound on a muted track, or while only another one i
         }
 }
 
-TEST_CASE("Set notes while the song plays changes only the notes that start later")
+TEST_CASE("Set Instrument while the song plays changes only the notes that start later")
 {
     const auto one = InstrumentNumber{1}, two = InstrumentNumber{2};
     const auto unchanged = songWith([](ChoosingRig&) {}, one);
@@ -791,7 +792,8 @@ TEST_CASE("Set notes while the song plays changes only the notes that start late
         [&](ChoosingRig& rig) {
             rig.app.workspace.selectAll();
             rig.app.workspace.setInstrument(two);
-            test::press(rig.page->titleRow(), "Set notes");
+            ControlsArea controls{rig.app};
+            test::press(controls, "Set Instrument");
         },
         one);
 
