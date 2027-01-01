@@ -53,6 +53,34 @@ private:
 // no count. The system's stands alone, because it has the late blocks in it.
 int combinedDropouts(int bySystem, int byDevice, int lateBlocks);
 
+#if defined(__EMSCRIPTEN__)
+class SoundOutput final : public juce::ChangeBroadcaster {
+public:
+    explicit SoundOutput(SoundSource& input) : source(input) {}
+
+    void prepare(double sampleRate, int frames);
+    void render(float* channels, double latency, int underruns);
+    double delaySeconds() const;
+    SoundStatus status() const;
+    void resetDropouts() { resetAt = total; }
+
+    // The browser owns device selection and the hardware buffer.
+    void open(const SoundChoice&) { sendChangeMessage(); }
+    const SoundChoice& choice() const { return automatic; }
+    juce::StringArray deviceNames() const { return {}; }
+    juce::Array<int> bufferSizes() const { return {}; }
+    bool hasLowLatencyMode() const { return false; }
+
+private:
+    SoundSource& source;
+    const SoundChoice automatic{};
+    double rate = 0;
+    double deviceDelay = 0;
+    int block = 0;
+    int total = 0;
+    int resetAt = 0;
+};
+#else
 // Plays a SoundSource on the computer's sound device and keeps it playing: when the device in use
 // disappears it moves to the system's own choice, and it moves back when the chosen one returns.
 //
@@ -140,5 +168,7 @@ private:
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(SoundOutput)
 };
+
+#endif
 
 } // namespace iconsequence

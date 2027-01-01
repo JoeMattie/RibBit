@@ -1,53 +1,123 @@
-export function listen(canvas, api, redraw, onRelease) {
+// These match the browser KeyPress constants and JUCE's non-Apple Command mapping.
+const codes = new Map(Object.entries({
+    Backspace: 8, Tab: 9, Enter: 13, Escape: 27, Delete: 127, Insert: 65542,
+    ArrowUp: 65543, ArrowDown: 65544, ArrowLeft: 65545, ArrowRight: 65546,
+    PageUp: 65547, PageDown: 65548, Home: 65549, End: 65550
+}));
+for (let i = 1; i <= 35; ++i) codes.set('F' + i, 65550 + i);
+
+function modifiers(e) {
+    return (e.shiftKey ? 1 : 0) | (e.ctrlKey || e.metaKey ? 2 : 0) | (e.altKey ? 4 : 0);
+}
+
+export function listen(canvas, api, redraw, onGesture) {
     const previousTouchAction = canvas.style.touchAction;
+    const previousTabIndex = canvas.getAttribute('tabindex');
     canvas.style.touchAction = 'none';
+    canvas.tabIndex = 0;
+    const keys = new Map();
     let active;
 
-    function forward(phase, event) {
-        const {x, y} = active;
+    function position(e) {
+        const rect = canvas.getBoundingClientRect();
+        if (!rect.width || !rect.height) return;
+        return {
+            id: e.pointerId,
+            x: (e.clientX - rect.left) * canvas.width / rect.width,
+            y: (e.clientY - rect.top) * canvas.height / rect.height
+        };
+    }
+
+    function flush() {
+        if (api.dispatch()) redraw();
+    }
+
+    function forward(phase, event, {x, y}) {
         if (phase === 2) active = undefined;
         api.mouse(x, y);
-        api.pointer(phase, x, y, performance.timeOrigin + event.timeStamp);
-        api.dispatch();
-        redraw();
-        if (event.type === 'pointerup' && event.isTrusted) onRelease(event);
+        api.pointer(phase, x, y, performance.timeOrigin + event.timeStamp, modifiers(event));
+        flush();
     }
 
     function input(event) {
         const down = event.type === 'pointerdown';
-        if (down) {
-            if (active || !event.isPrimary || event.button !== 0) return;
-        } else if (active?.id !== event.pointerId) {
-            return;
-        }
-
-        // Cancellation and capture loss may report (0,0). End at the last known position.
+        if (!event.isPrimary || (active && active.id !== event.pointerId)) return;
         if (event.type === 'pointercancel' || event.type === 'lostpointercapture') {
-            forward(2, event);
+            if (active) forward(2, event, active);
             return;
         }
-        const rect = canvas.getBoundingClientRect();
-        if (!rect.width || !rect.height) {
-            if (event.type === 'pointerup') forward(2, event);
-            return;
+        const point = position(event);
+        if (down) {
+            if (active || event.button !== 0 || !point) return;
+            canvas.focus({preventScroll: true});
+            canvas.setPointerCapture(event.pointerId);
+            if (event.isTrusted) onGesture(event);
+            active = point;
+            forward(0, event, active);
+        } else if (event.type === 'pointerup') {
+            if (active) forward(2, event, point ?? active);
+        } else if (active) {
+            if (point && event.type === 'pointermove') forward(1, event, active = point);
+        } else if (point && event.pointerType === 'mouse') {
+            forward(3, event, point);
         }
-        if (down) canvas.setPointerCapture(event.pointerId);
-        active = {
-            id: event.pointerId,
-            x: (event.clientX - rect.left) * canvas.width / rect.width,
-            y: (event.clientY - rect.top) * canvas.height / rect.height
-        };
-        forward(down ? 0 : event.type === 'pointermove' ? 1 : 2, event);
     }
 
-    const events = ['pointerdown', 'pointermove', 'pointerup', 'pointercancel', 'lostpointercapture'];
-    for (const type of events) canvas.addEventListener(type, input);
-    return function cleanup() {
-        for (const type of events) canvas.removeEventListener(type, input);
-        canvas.style.touchAction = previousTouchAction;
-        if (active) {
-            if (canvas.hasPointerCapture(active.id)) canvas.releasePointerCapture(active.id);
-            forward(2, new Event('pointercancel'));
+    function wheel(event) {
+        const point = position(event);
+        if (!point || active) return;
+        event.preventDefault();
+        const scale = [1, 16, canvas.height][event.deltaMode] / -100;
+        api.mouse(point.x, point.y);
+        api.wheel(point.x, point.y, event.deltaX * scale, event.deltaY * scale,
+                  performance.timeOrigin + event.timeStamp, modifiers(event));
+        flush();
+    }
+
+    function key(event) {
+        if (event.isComposing) return;
+        const down = event.type === 'keydown';
+        const text = [...event.key].length === 1 ? event.key.codePointAt(0) : 0;
+        const code = keys.get(event.code) ?? codes.get(event.key)
+            ?? (text ? event.key.toUpperCase().codePointAt(0) : 0);
+        if (down) {
+            keys.set(event.code, code);
+            if (event.isTrusted && !event.repeat) onGesture(event);
+        } else {
+            keys.delete(event.code);
         }
+        if (api.key(code, text, modifiers(event), +down)) event.preventDefault();
+        flush();
+    }
+
+    function focus() {
+        api.focus(1);
+        flush();
+    }
+
+    function blur(event) {
+        if (active) {
+            const id = active.id;
+            forward(2, event, active);
+            if (canvas.hasPointerCapture(id)) canvas.releasePointerCapture(id);
+        }
+        keys.clear();
+        api.focus(0);
+        flush();
+    }
+
+    const handlers = {
+        pointerdown: input, pointermove: input, pointerleave: input, pointerup: input,
+        pointercancel: input, lostpointercapture: input, wheel, keydown: key, keyup: key, focus, blur
+    };
+    for (const [type, fn] of Object.entries(handlers)) canvas.addEventListener(type, fn);
+    window.addEventListener('blur', blur);
+    return function cleanup() {
+        window.removeEventListener('blur', blur);
+        for (const [type, fn] of Object.entries(handlers)) canvas.removeEventListener(type, fn);
+        blur(new Event('blur'));
+        canvas.style.touchAction = previousTouchAction;
+        if (previousTabIndex === null) canvas.removeAttribute('tabindex');
+        else canvas.setAttribute('tabindex', previousTabIndex);
     };
 }

@@ -208,6 +208,16 @@ class AppLookAndFeel final : public juce::LookAndFeel_V4 {
 public:
     AppLookAndFeel();
 
+#if defined(__EMSCRIPTEN__)
+    // The browser paints and routes input through a single canvas, including submenus.
+    juce::Component* getParentComponentForMenuOptions(const juce::PopupMenu::Options& options) override
+    {
+        if (auto* target = options.getTopLevelTargetComponent())
+            return target->getTopLevelComponent();
+        return options.getParentComponent();
+    }
+#endif
+
     // Again after a change of the skin.
     void takeColours();
 

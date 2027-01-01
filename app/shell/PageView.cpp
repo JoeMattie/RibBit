@@ -211,6 +211,8 @@ class PageView::Page final : public juce::Component,
                              private Workspace::Listener,
                              private juce::KeyListener {
 public:
+    AppContext& appContext() { return context; }
+
     explicit Page(AppModel& model)
         : context(model.contextWith(*this)), everyRefresh(this, [&model] { model.refreshHeardPlayhead(); })
     {
@@ -386,6 +388,7 @@ public:
         addAndMakeVisible(*keyGuide);
     }
 
+#if !defined(__EMSCRIPTEN__)
     void takeSkin(const juce::File& file)
     {
         context.ownSkins.bring(file, [here = SafePointer<Page>{this}](const std::filesystem::path& brought) {
@@ -403,6 +406,7 @@ public:
         });
     }
 
+#endif
     // A frame around slots at the edge of the grid reaches a little outside it. When only that part has to be drawn,
     // JUCE leaves the grid out. A Mac draws each changed place alone, so this happens often there.
     void paint(juce::Graphics& g) override
@@ -421,7 +425,9 @@ public:
 
     bool hitTest(int x, int y) override
     {
-        return !isWithinDoubleClick(clicksPausedAt) && !lastInput.wouldMissItsTarget(juce::Point{x, y}.toFloat());
+        // Zero means no pause. In a browser the clock starts at navigation.
+        return (clicksPausedAt == 0 || !isWithinDoubleClick(clicksPausedAt)) &&
+               !lastInput.wouldMissItsTarget(juce::Point{x, y}.toFloat());
     }
 
 private:
@@ -821,6 +827,11 @@ PageView::PageView(AppModel& model) : desk(model.songDesk()), page(std::make_uni
 
 PageView::~PageView() = default;
 
+AppContext& PageView::appContext()
+{
+    return page->appContext();
+}
+
 void PageView::paint(juce::Graphics& g)
 {
     g.fillAll(look::colour::page);
@@ -838,22 +849,35 @@ void PageView::paintOverChildren(juce::Graphics& g)
 
 bool PageView::isInterestedInFileDrag(const juce::StringArray& files)
 {
+#if defined(__EMSCRIPTEN__)
+    juce::ignoreUnused(files);
+    return false;
+#else
     return std::ranges::any_of(files, isSongFile) || std::ranges::any_of(files, isSkinFile);
+#endif
 }
 
 void PageView::fileDragEnter(const juce::StringArray& files, int, int)
 {
+#if defined(__EMSCRIPTEN__)
+    juce::ignoreUnused(files);
+#else
     showDropHint(std::ranges::any_of(files, isSongFile) ? "Drop the song here to open it"
                                                         : "Drop the skin here to give the app its colours");
+#endif
 }
 
 void PageView::filesDropped(const juce::StringArray& files, int, int)
 {
     showDropHint({});
+#if defined(__EMSCRIPTEN__)
+    juce::ignoreUnused(files);
+#else
     if (const auto song = std::ranges::find_if(files, isSongFile); song != files.end())
         desk.open(juce::File{*song});
     else if (const auto skin = std::ranges::find_if(files, isSkinFile); skin != files.end())
         page->takeSkin(juce::File{*skin});
+#endif
 }
 
 void PageView::showDropHint(const juce::String& text)

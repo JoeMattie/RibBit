@@ -61,8 +61,10 @@ struct AppContext {
     // The presets that the person has saved for the effects.
     OwnEffects& ownEffects;
 
+#if !defined(__EMSCRIPTEN__)
     // The skins that the person has made.
     OwnSkins& ownSkins;
+#endif
 };
 
 } // namespace iconsequence

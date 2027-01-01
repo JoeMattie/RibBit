@@ -1,0 +1,5 @@
+#include "app.h"
+#include "options/AskingButton.cpp"
+#include "options/OptionsArea.cpp"
+#include "options/Toggles.cpp"
+#include "options/TrackLockButton.cpp"

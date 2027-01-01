@@ -7,6 +7,12 @@
 
 namespace iconsequence {
 
+#if defined(__EMSCRIPTEN__)
+AppModel::AppModel(std::unique_ptr<juce::PropertySet> settingsToUse)
+    : settings(std::move(settingsToUse)), desk(editor, workspace),
+      ownPresets(std::make_unique<OwnPresetsInMemory>()), ownEffects(std::make_unique<OwnEffects>())
+{
+#else
 AppModel::AppModel(std::unique_ptr<juce::PropertySet> settingsToUse, SongFiles filesToUse)
     : settings(std::move(settingsToUse)),
       folders(filesToUse.folders),
@@ -15,6 +21,7 @@ AppModel::AppModel(std::unique_ptr<juce::PropertySet> settingsToUse, SongFiles f
           folders, *settings, [this](Question question, auto then) { desk.ask(std::move(question), std::move(then)); }))
 {
     openOwnFiles();
+#endif
     editor.onChange = [this] {
         engine.setSong(editor.snapshot());
         desk.songChanged();
@@ -28,6 +35,7 @@ AppModel::~AppModel()
     sound.removeChangeListener(this);
 }
 
+#if !defined(__EMSCRIPTEN__)
 void AppModel::openOwnFiles()
 {
     if (folders.sounds == juce::File{}) {
@@ -60,6 +68,7 @@ std::unique_ptr<OwnEffects> AppModel::openEffects()
     });
 }
 
+#endif
 void AppModel::useChosenSkin() const
 {
     look::changeSkin(look::chosenSkin(*settings).skin);
@@ -110,7 +119,10 @@ AppContext AppModel::contextWith(PanelHost& panels)
             .desk = desk,
             .ownPresets = *ownPresets,
             .ownEffects = *ownEffects,
-            .ownSkins = *ownSkins};
+#if !defined(__EMSCRIPTEN__)
+            .ownSkins = *ownSkins,
+#endif
+    };
 }
 
 void AppModel::changeListenerCallback(juce::ChangeBroadcaster*)

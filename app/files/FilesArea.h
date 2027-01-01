@@ -5,7 +5,9 @@
 #include "QuestionBox.h"
 #include "SongDesk.h"
 #include "SongSwitch.h"
+#if !defined(__EMSCRIPTEN__)
 #include "SongWindow.h"
+#endif
 
 namespace iconsequence {
 
@@ -76,7 +78,11 @@ private:
             showSongs();
     }};
     WindowKeys keys{*this};
+#if defined(__EMSCRIPTEN__)
+    SafePointer<juce::Component> songWindow;
+#else
     SafePointer<SongWindow> songWindow; // While it is open.
+#endif
     SafePointer<QuestionBox> questionBox; // While it is in front.
     std::pair<int, bool> shown; // The number of the question, and whether it is the export instead.
 

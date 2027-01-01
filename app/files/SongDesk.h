@@ -1,5 +1,9 @@
 #pragma once
 
+#if defined(__EMSCRIPTEN__)
+#include "../browser/desktop/SongDesk.h"
+#else
+
 #include "../controls/SongAside.h"
 #include "BackgroundWork.h"
 #include "ChosenFolder.h"
@@ -529,3 +533,4 @@ private:
 };
 
 } // namespace iconsequence
+#endif

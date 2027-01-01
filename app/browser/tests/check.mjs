@@ -3,11 +3,8 @@ import assert from 'node:assert/strict';
 import {setTimeout as delay} from 'node:timers/promises';
 
 const profile = process.argv[2];
-const origin = 'http://127.0.0.1:8137' + (process.env.GRID_PATH || '/');
-const cases = [
-  {width:960, height:600, from:148.75, to:30.75, y:33.0938},
-  {width:1280, height:800, from:193.75, to:35.75, y:39.3438}
-];
+const origin = 'http://127.0.0.1:8137' + (process.env.DESKTOP_PATH || '/');
+const cases = [{width:960,height:600}, {width:1280,height:800}];
 
 async function until(read, description) {
   const end = Date.now() + 15000;
@@ -24,8 +21,8 @@ const port = await until(() => {
   catch (e) { if (e.code !== 'ENOENT') throw e; }
 }, 'isolated Chrome');
 const cdp = 'http://127.0.0.1:'+port;
-async function run(spec, control, evidence) {
-  const {width,height,from,to,y} = spec;
+async function run(spec, evidence) {
+  const {width,height} = spec;
   const page = await (await fetch(cdp+'/json/new?about:blank',{method:'PUT'})).json();
   const ws = new WebSocket(page.webSocketDebuggerUrl);
   const pending = new Map();
@@ -44,7 +41,7 @@ async function run(spec, control, evidence) {
     if (r.exceptionDetails) throw Error(r.exceptionDetails.text);
     return r.result.value;
   };
-  const row = {width,height,control,errors:[],audio:[]};
+  const row = {width,height,errors:[],audio:[]};
   evidence.push(row);
   ws.onmessage = ({data}) => {
     const msg = JSON.parse(data);
@@ -66,64 +63,58 @@ async function run(spec, control, evidence) {
     await call('Network.setCacheDisabled',{cacheDisabled:true});
     await call('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:false});
     await call('Emulation.setDefaultBackgroundColorOverride',{color:{r:0,g:0,b:0,a:0}});
+    await call('Page.addScriptToEvaluateOnNewDocument',{source:`
+      window.peak = 0;
+      const connect = AudioNode.prototype.connect;
+      AudioNode.prototype.connect = function(destination, ...args) {
+        const context = this.context;
+        if (destination !== context.destination) return connect.call(this, destination, ...args);
+        const meter = context.createAnalyser();
+        const mute = context.createGain();
+        mute.gain.value = 0;
+        connect.call(this, meter);
+        connect.call(meter, mute);
+        connect.call(mute, destination);
+        const samples = new Float32Array(meter.fftSize);
+        setInterval(() => {
+          meter.getFloatTimeDomainData(samples);
+          for (const sample of samples) window.peak = Math.max(window.peak, Math.abs(sample));
+        }, 35);
+        return destination;
+      };`});
     await call('Page.navigate',{url:origin});
-    row.start = await until(async ()=>{
-        const t = await evaluate('window.trial');
-        assert.deepEqual(row.errors,[]);
-        if (t) assert.deepEqual(t.errors,[]);
-        return t?.ready && t;
-    },'GridArea ready');
-    assert.equal(row.start.before,4);
+    await until(async () => {
+      assert.deepEqual(row.errors,[]);
+      return evaluate('!!document.querySelector("canvas[data-ready=true]")');
+    },'desktop ready');
+    row.viewport = await evaluate(`[document.documentElement.clientWidth,
+      document.documentElement.clientHeight,document.elementFromPoint(innerWidth-1,innerHeight-1)?.tagName]`);
+    assert.deepEqual(row.viewport,[width,height,'CANVAS']);
     row.assets = await evaluate("performance.getEntriesByType('resource').map(r=>r.name)");
     assert(row.assets.includes(origin + 'grid.wasm'));
     assert(row.assets.every(url=>url.startsWith(origin) && !url.endsWith('.ttc')));
-    row.labelPixels = await evaluate(`(() => {
-      const context = document.querySelector('canvas').getContext('2d');
-      const {data} = context.getImageData(17, 1, 14, 13);
-      return data.filter((value, i) => i % 4 === 1 && value > 90).length;
-    })()`);
-    assert(row.labelPixels > 0, 'Missing first beat number');
-    row.viewport = await evaluate('[innerWidth,innerHeight,devicePixelRatio]');
-    assert.deepEqual(row.viewport,[width,height,1]);
-    await evaluate(`window.eventsSeen=[];
-      for (const type of ['pointerdown','pointermove','pointerup'])
-        addEventListener(type,e=>eventsSeen.push([type,e.clientX,e.clientY,e.isTrusted,e.target.tagName]),true)`);
+    assert.equal(await evaluate('document.querySelector("footer a").getAttribute("href")'),'./classic/');
+    const scale = width / 1280;
+    const mouse = (type,x,y) => call('Input.dispatchMouseEvent',{
+      type,x:x*scale,y:y*scale,button:'left',buttons:type==='mousePressed'?1:0,clickCount:1
+    });
     async function picture(stage) {
       const {data} = await call('Page.captureScreenshot',{format:'png'});
-      const png = Buffer.from(data,'base64');
-      assert.equal(png.readUInt32BE(16),width);
-      assert.equal(png.readUInt32BE(20),height);
-      if (!control) writeFileSync('captures/chrome-'+width+'-'+stage+'.png',png);
-      return data;
+      writeFileSync('captures/chrome-'+width+'-'+stage+'.png',Buffer.from(data,'base64'));
     }
-    const before = await picture('before');
-    const mouse = (type,x,buttons) => call('Input.dispatchMouseEvent',{
-      type,x,y:control?2:y,button:'left',buttons,clickCount:type==='mouseMoved'?0:1
-    });
-    await mouse('mousePressed',control?2:from,1);
-    if (!control) await mouse('mouseMoved',to,1);
-    await mouse('mouseReleased',control?2:to,0);
-    row.pointer = await evaluate('eventsSeen');
-    for (const type of control?['pointerdown','pointerup']:['pointerdown','pointermove','pointerup'])
-      assert(row.pointer.some(e=>e[0]===type && e[3] && e[4]==='CANVAS'),type);
-    const after = await picture('after');
-    if (!control) assert.notEqual(before===after,true,'Grid unchanged');
-    await until(async ()=>{
-      row.result = await evaluate('window.trial');
-      const t = row.result;
-      assert.deepEqual(t.errors,[]);
-      assert.deepEqual(row.errors,[]);
-      return t.frames>=4096 && Number.isFinite(t.peak);
-    },'meter');
-    const t = row.result;
-    assert.equal(t.trusted,true);
-    assert.equal(t.after,control?4:0);
-    assert(t.rate>0);
-    assert(control?t.peak===0:t.peak>0,'unexpected peak');
-    const closed = () => row.audio.some(e=>e.context?.contextState==='closed' ||
-      e.method==='WebAudio.contextWillBeDestroyed');
-    await until(closed,'audio context to close');
-    row.closedBeforeTeardown = true;
+    await picture('desktop');
+    assert.equal(await evaluate('window.peak'),0);
+    await mouse('mousePressed',610,766);
+    row.peak = await until(()=>evaluate('window.peak'),'piano output');
+    await mouse('mouseReleased',610,766);
+    const mixerRegion = () => evaluate(`document.querySelector('canvas').getContext('2d')
+      .getImageData(${Math.round(250*scale)},${Math.round(420*scale)},${Math.round(900*scale)},1)
+      .data.join(',')`);
+    const grid = await mixerRegion();
+    await mouse('mousePressed',1235,536);
+    await mouse('mouseReleased',1235,536);
+    await until(async () => await mixerRegion() !== grid,'mixer panel');
+    await picture('mixer');
     assert.deepEqual(row.errors,[]);
   } finally {
     ws.close();
@@ -131,8 +122,8 @@ async function run(spec, control, evidence) {
   }
 }
 const evidence=[];
-for (const control of [false,true]) for (const spec of cases) {
-  try { await run(spec,control,evidence); }
+for (const spec of cases) {
+  try { await run(spec,evidence); }
   catch (e) { evidence.at(-1).failure=String(e); process.exitCode=1; }
   console.log(JSON.stringify(evidence.at(-1)));
   writeFileSync('captures/chrome.json',JSON.stringify(evidence,null,2));
