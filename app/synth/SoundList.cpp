@@ -22,6 +22,19 @@ public:
         };
     }
 
+    void focusGained(FocusChangeType cause) override
+    {
+        Button::focusGained(cause);
+        if (cause != focusChangedByTabKey)
+            return;
+        auto* viewport = findParentComponentOfClass<juce::Viewport>();
+        const auto view = viewport->getViewArea();
+        if (getY() < view.getY())
+            viewport->setViewPosition(0, getY());
+        else if (getBottom() > view.getBottom())
+            viewport->setViewPosition(0, getBottom() - view.getHeight());
+    }
+
     void setTarget(bool isUnderSound)
     {
         if (std::exchange(isTarget, isUnderSound) != isUnderSound)
