@@ -88,6 +88,7 @@ TEST_CASE("the Octave buttons, [ and ] move the Keytar and the MIDI keyboard tog
 
 TEST_CASE("on the Keytar, MIDI keys below C-0 and above C-7 are silent and write nothing, and all others play")
 {
+    const TwoRowLayout layout;
     for (int start = Pitch::lowest; start <= 96; start += semitonesPerOctave)
         for (int number = 0; number < 128; ++number) {
             CAPTURE(start);
@@ -95,7 +96,7 @@ TEST_CASE("on the Keytar, MIDI keys below C-0 and above C-7 are silent and write
             const Pitch inOctave(Pitch::lowest + number % 12);
             const int whiteKeys = (number / 12 - 4) * 7 + piano::whiteKeyOf(inOctave);
             const int wanted = start + whiteKeys + (piano::isBlack(inOctave) ? 5 : 0);
-            const auto key = TwoRowLayout::keyOfMidi(number, Pitch(start));
+            const auto key = layout.keyOfMidi(number, Pitch(start));
             CHECK(key.has_value() == (wanted >= Pitch::lowest && wanted <= Pitch::highest));
             if (key)
                 CHECK(key->pitch.value() == wanted);
@@ -292,4 +293,23 @@ TEST_CASE("on the Keytar, each note has the velocity of its own hit, and Stop no
     CHECK(rig.cursor() == "1:2");
     rig.app.workspace.enterStop();
     CHECK(rig.slotsOn(2) == "stop stop stop -");
+}
+
+TEST_CASE("Scale only keeps held letters and MIDI notes until each is released")
+{
+    KeytarRig rig;
+    rig.app.toggles.setRootAndScale({.root = 2, .scale = Scale::minor});
+    find(rig.area, "Scale only").onClick();
+    rig.press('X');
+    rig.hit(51);
+    CHECK(rig.slotsOn(1) == "D-1 G-1 - -");
+    rig.app.toggles.setRootAndScale({.root = 1, .scale = Scale::major});
+    find(rig.area, "Octave up").onClick();
+    find(rig.area, "Scale only").onClick();
+    CHECK(rig.tracksHeard() == "1 2");
+    rig.letGoOf('X');
+    CHECK(rig.tracksHeard() == "2");
+    rig.letGoOfKey(51);
+    CHECK(rig.tracksHeard() == "");
+    CHECK(rig.cursor() == "1:2");
 }

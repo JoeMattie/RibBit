@@ -3,6 +3,7 @@
 // up before the left shelf or the piano is asked.
 
 #include "../files/QuickPage.h"
+#include "PretendKeyboards.h"
 #include "controls/LeftShelf.h"
 #include "keyboard/ComputerKeyboard.h"
 #include "keyboard/ComputerKeys.h"
@@ -11,6 +12,7 @@
 
 #include <algorithm>
 #include <array>
+#include <optional>
 #include <set>
 #include <string_view>
 
@@ -147,6 +149,52 @@ private:
 constexpr std::array everyUse{Letters{}, Letters{.playNotes = true}, Letters{.playNotes = true, .asKeytar = true}};
 
 } // namespace
+
+TEST_CASE("Scale only maps computer and MIDI keys to the same Keytar rows at both page sizes")
+{
+    for (const auto& [width, height] : {std::pair{960, 600}, {1280, 800}}) {
+        CAPTURE(width);
+        HeldKeysPage rig({.playNotes = true, .asKeytar = true}, true);
+        rig.page.setSize(width, height);
+        PretendKeyboards midi;
+        midi.plugIn("Keyboard A");
+        rig.model.openMidi(midi.inputs());
+        rig.app.toggles.setRootAndScale({.root = 2, .scale = Scale::minor});
+        click(rig.page, "Scale only");
+        rig.app.toggles.set(Toggle::moveCursorAfterNote, true);
+        rig.app.workspace.tapSlot({0, 0});
+        int step = 0;
+        const auto check = [&](char place, std::optional<int> number, int pitch) {
+            CAPTURE(place);
+            rig.press(keyAt(place));
+            rig.letGo();
+            CHECK(rig.pitchAt(0, step) == Pitch(pitch));
+            ++step;
+            if (number) {
+                midi.send("Keyboard A", keyDown(*number));
+                midi.send("Keyboard A", keyUp(*number));
+                CHECK(rig.pitchAt(0, step) == Pitch(pitch));
+                ++step;
+            }
+        };
+        check('Z', 48, 48);
+        check('X', 50, 50);
+        check('C', 52, 52);
+        check('V', 53, 53);
+        check('A', std::nullopt, 52);
+        check('S', 49, 53);
+        check('D', 51, 55);
+        check('G', 54, 58);
+
+        rig.app.toggles.setRootAndScale({.root = 2, .scale = Scale::major});
+        click(rig.page, "Octave up");
+        check('Z', 48, 61);
+        check('S', 49, 66);
+        click(rig.page, "Scale only");
+        check('X', 50, 61);
+        check('D', 51, 66);
+    }
+}
 
 TEST_CASE("a key that went down for a shortcut does nothing more once Ctrl, Cmd or Shift is up, until a new press")
 {

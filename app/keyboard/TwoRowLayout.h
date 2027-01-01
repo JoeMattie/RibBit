@@ -29,9 +29,9 @@ public:
     KeySpan wideKeysInView(Pitch start) const override;
 
     /// What a key of a MIDI keyboard plays, by its number. Its white keys play the bottom row, and its black ones the
-    /// top row, each the key on the right edge of the one that the white key to its left plays. The C with number 48
-    /// plays the C that the view starts at. Empty when it plays nothing.
-    static std::optional<Key> keyOfMidi(int number, Pitch start);
+    /// top row, each the key on the right edge of the one that the white key to its left plays. Number 48 plays the
+    /// first bottom key of the octave. Empty when it plays nothing.
+    std::optional<Key> keyOfMidi(int number, Pitch start) const;
 
     juce::Rectangle<float> overviewIn(juce::Rectangle<float> area, const grid::Pixels&) const override;
     void paintOverview(juce::Graphics&, Pitch start, juce::Rectangle<float> keys, const grid::Pixels&) const override;

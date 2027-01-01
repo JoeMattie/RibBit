@@ -201,18 +201,17 @@ KeySpan TwoRowLayout::wideKeysInView(Pitch start) const
     return span(start, bottomKeys());
 }
 
-std::optional<Key> TwoRowLayout::keyOfMidi(int number, Pitch start)
+std::optional<Key> TwoRowLayout::keyOfMidi(int number, Pitch start) const
 {
     constexpr int numberOfStart = 48; // A C, as in every octave of MIDI.
     const int octaves = number / semitonesPerOctave - numberOfStart / semitonesPerOctave;
     const Pitch inFirstOctave(Pitch::lowest + number % semitonesPerOctave);
     const int whiteKeys = octaves * piano::whiteKeysPerOctave + piano::whiteKeyOf(inFirstOctave);
 
-    const bool isTop = piano::isBlack(inFirstOctave);
-    const auto pitch = Pitch::from(start.value() + whiteKeys + (isTop ? semitonesToNextRow : 0));
-    if (!pitch)
-        return std::nullopt;
-    return Key(*pitch, isTop ? KeyRow::top : KeyRow::bottom);
+    const auto row = piano::isBlack(inFirstOctave) ? KeyRow::top : KeyRow::bottom;
+    if (const auto pitch = noteAt(row, whiteKeys, start))
+        return Key(*pitch, row);
+    return std::nullopt;
 }
 
 Key TwoRowLayout::keyThatShows(Key held, Pitch start) const
