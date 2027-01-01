@@ -190,11 +190,11 @@ TEST_CASE("gaps in a block that a right click places erase, unless that toggle i
     }
 }
 
-TEST_CASE("a right click leaves overlapping blocks alone in either direction")
+TEST_CASE("a right click on a gap leaves overlapping blocks alone in either direction")
 {
     GridWithNoteAndStop t;
     const auto before = t.context.editor.snapshot();
-    for (int step : {0, 2, 4, 5}) {
+    for (int step : {0, 4}) {
         t.rightClick({2, step});
         CHECK(t.context.editor.snapshot() == before);
         t.checkSelected(t.noteAndStop);
@@ -252,13 +252,15 @@ TEST_CASE("one stop is enough for a block to be copied, with its gaps and END ma
           std::vector<Slot>{empty, empty, stop, patternBreak});
 }
 
-TEST_CASE("right-clicking the copy again keeps the block and makes no Undo step")
+TEST_CASE("right-clicking a block clears only a filled anchor and leaves a gap alone")
 {
     GridWithNoteAndStop t;
     t.rightClick({5, 12});
-    const auto placed = t.context.editor.snapshot();
     t.rightClick({5, 12});
-    CHECK(t.context.editor.snapshot() == placed);
+    CHECK(t.slots().at({5, 12}) == empty);
+    CHECK(t.slots().at({5, 15}) == stop);
+    t.context.workspace.undo();
+    CHECK(t.slots().at({5, 12}) == Slot{low});
     t.checkSelected({.track = 5, .step = 12, .tracks = 1, .steps = 4});
     t.context.workspace.undo();
     t.checkSelected(t.noteAndStop);
@@ -345,4 +347,24 @@ TEST_CASE("a placed block that begins with a stop or a gap leaves the velocity s
         t.checkSelected({.track = 2, .step = 8, .tracks = 1, .steps = 2});
         CHECK(t.context.workspace.velocity() == Velocity{33});
     }
+}
+
+TEST_CASE("a right click clears only the target before pasting a distinct note block")
+{
+    GridWithNoteAndStop t;
+    constexpr SlotPosition target{5, 12};
+    t.put(target, high);
+    t.put({5, 13}, high);
+    auto cleared = t.slots();
+    cleared.at(target) = empty;
+    t.rightClick(target);
+    CHECK(t.slots() == cleared);
+    t.checkSelected(t.noteAndStop);
+    t.rightClick(target);
+    CHECK(t.slots().at(target) == Slot{low});
+    CHECK(t.slots().at({5, 15}) == stop);
+    t.context.workspace.undo();
+    CHECK(t.slots() == cleared);
+    t.context.workspace.undo();
+    CHECK(t.slots().at(target) == Slot{high});
 }

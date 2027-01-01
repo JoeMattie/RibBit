@@ -75,14 +75,11 @@ TEST_CASE("a small shake in any direction still right-clicks the pressed slot, e
                 t.finger.dragTo(start + wayTo(degrees, 3.0f));
                 CHECK(t.grid.shownPicture().slots == before);
                 t.finger.release();
-                if (std::holds_alternative<Note>(filling))
-                    CHECK(t.slots() == with(before, origin, Empty{}));
-                else
-                    CHECK(t.slots() == with(before, {0, 0}, filling));
+                CHECK(t.slots() == with(before, origin, Empty{}));
             }
 }
 
-TEST_CASE("in the first step, a right click on a stop or a break copies it back, also with a small shake into the labels")
+TEST_CASE("in the first step, a right click clears a stop or a break, also with a small shake into the labels")
 {
     constexpr SlotPosition firstStep{3, 0};
     for (const auto& filling : {Slot{Stop{}}, Slot{PatternBreak{}}}) {
@@ -93,7 +90,7 @@ TEST_CASE("in the first step, a right click on a stop or a break copies it back,
             t.put(firstStep, filling);
             t.finger.held = Mods{right};
             auto expected = t.slots();
-            expected.at({0, 0}) = filling;
+            expected.at(firstStep) = Empty{};
             const auto start = oneUnitInsideLeftEdge(t, firstStep);
             t.finger.press(start);
             if (way != 0.0f)
