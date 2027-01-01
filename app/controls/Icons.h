@@ -37,6 +37,7 @@ enum class Icon {
     // Keyboard
     write,
     computerKeys,
+    pads,
     // Toggles
     cursorMovesOn,
     gapsErase,

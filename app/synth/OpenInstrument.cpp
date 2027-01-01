@@ -206,7 +206,7 @@ OpenInstrument::~OpenInstrument()
 
 InstrumentNumber OpenInstrument::number() const
 {
-    return workspace.instrument();
+    return workspace.instrumentForEditing();
 }
 
 const Instrument* OpenInstrument::sound() const

@@ -1,6 +1,8 @@
+#include "../midi/MidiRig.h"
 #include "../HiddenWindow.h"
 #include "Checks.h"
 #include "KeyboardRig.h"
+#include "core/edit/TrackLockCommands.h"
 
 using namespace iconsequence;
 using namespace iconsequence::test;
@@ -187,4 +189,102 @@ TEST_CASE("[ and ] change the octave, also with Computer off, and shortcuts are 
     CHECK_FALSE(rig.area.windowKeys().keyPressed(copy, nullptr));
     CHECK_FALSE(rig.area.windowKeys().keyPressed(octaveWithShift, nullptr));
     CHECK_FALSE(rig.type('q'));
+}
+
+TEST_CASE("Pads play locked tracks on press and release before returning to the piano")
+{
+    KeyboardRig rig;
+    auto& workspace = rig.app.workspace;
+    REQUIRE(workspace.change(switchTrackLockOn(makeNewSong().instruments.front())));
+    workspace.tapSlot({5, 4});
+    workspace.setWriting(true);
+    HiddenWindow window{rig.area};
+    window.click(find(rig.area, "Pads"), 1000);
+    auto& last = find(rig.area, "Pad 16");
+    window.press(last, 1200);
+    REQUIRE(rig.noteAt(15, 4));
+    CHECK(rig.noteAt(15, 4)->instrument == InstrumentNumber{16});
+    CHECK(workspace.hasHeldNoteOwners());
+    window.dragTo(last, {-12.0f, 10.0f}, 1250);
+    CHECK(workspace.hasHeldNoteOwners());
+    window.release(last, 1300);
+    CHECK_FALSE(workspace.hasHeldNoteOwners());
+    workspace.setWriting(false);
+    const auto before = rig.app.editor.snapshot();
+    window.press(find(rig.area, "Pad 1"), 1500);
+    CHECK(workspace.hasHeldNoteOwners());
+    click(rig.area, "Keytar");
+    CHECK_FALSE(workspace.hasHeldNoteOwners());
+    CHECK(rig.app.editor.snapshot() == before);
+    CHECK_FALSE(workspace.isWriting());
+    CHECK(workspace.cursor() == SlotPosition{5, 4});
+    window.release(find(rig.area, "Pad 1"), 1600);
+}
+
+TEST_CASE("Pads release a held piano key and follow the Keytar switch in Options")
+{
+    KeyboardRig rig;
+    rig.app.workspace.setWriting(false);
+    auto& piano = rig.piano();
+    piano.touch(1, Pitch{60});
+    REQUIRE(rig.app.workspace.hasHeldNoteOwners());
+    click(rig.area, "Pads");
+    CHECK_FALSE(rig.app.workspace.hasHeldNoteOwners());
+    rig.app.toggles.set(Toggle::twoRowKeyboard, true);
+    CHECK(piano.isVisible());
+    CHECK_FALSE(find(rig.area, "Pads").getToggleState());
+    CHECK(find(rig.area, "Keytar").getToggleState());
+    piano.lift(1);
+}
+
+TEST_CASE("Pads match computer and MIDI positions at middle C regardless of octave and scale")
+{
+    MidiRig rig(false);
+    REQUIRE(rig.app.workspace.change(switchTrackLockOn(makeNewSong().instruments.front())));
+    click(rig.area, "Pads");
+    click(rig.area, "Octave up");
+    rig.app.toggles.setRootAndScale({.root = 7, .scale = static_cast<Scale>(1)});
+    constexpr std::string_view letters = "ZXCVBNM,ASDFGHJK";
+    for (int i = 0; i < trackCount; ++i) {
+        CAPTURE(i);
+        rig.cursorOn(7, i + 1);
+        const auto letter = letters.at(static_cast<std::size_t>(i));
+        rig.press(letter);
+        REQUIRE(rig.noteAt(i, i));
+        CHECK(rig.noteAt(i, i)->pitch == Pitch{60});
+        CHECK(rig.noteAt(i, i)->instrument == InstrumentNumber{i + 1});
+        rig.letGoOf(letter);
+        rig.cursorOn(7, i + 17);
+        rig.hit(36 + i, 87);
+        REQUIRE(rig.noteAt(i, i + 16));
+        CHECK(rig.noteAt(i, i + 16)->pitch == Pitch{60});
+        CHECK(rig.noteAt(i, i + 16)->velocity == Velocity{87});
+        rig.letGoOfKey(36 + i);
+        CHECK_FALSE(rig.app.workspace.hasHeldNoteOwners());
+    }
+    rig.hit(35);
+    rig.hit(52);
+    rig.press('Q');
+    CHECK_FALSE(rig.app.workspace.hasHeldNoteOwners());
+}
+
+TEST_CASE("Pads hold independent sources across an equal pitch chord")
+{
+    MidiRig rig(false);
+    REQUIRE(rig.app.workspace.change(switchTrackLockOn(makeNewSong().instruments.front())));
+    rig.cursorOn(5, 1);
+    click(rig.area, "Pads");
+    rig.press('Z');
+    rig.hit(44);
+    REQUIRE(rig.noteAt(0, 0));
+    REQUIRE(rig.noteAt(8, 0));
+    CHECK(rig.noteAt(0, 0)->instrument == InstrumentNumber{1});
+    CHECK(rig.noteAt(8, 0)->instrument == InstrumentNumber{9});
+    CHECK(rig.cursor() == "5:1");
+    rig.hitOnB(44);
+    rig.letGoOfKey(44);
+    rig.letGoOf('Z');
+    CHECK(rig.app.workspace.hasHeldNoteOwners());
+    rig.letGoOnB(44);
+    CHECK_FALSE(rig.app.workspace.hasHeldNoteOwners());
 }
