@@ -654,36 +654,44 @@ TEST_CASE("the playing strip keeps Write and Computer Keys beside the preset in 
     }
 }
 
-TEST_CASE("the view buttons outline Automation and Mixer independently")
+TEST_CASE("the view buttons outline Automation, RACK and Mixer independently")
 {
     PageWithNotes rig;
     auto& page = *rig.page;
     const auto views = layout::areaBounds().views;
-    const auto check = [&](const char* name, bool automation, bool mixer) {
+    const auto check = [&](const char* name, bool automation, bool rack, bool mixer) {
         CAPTURE(std::string{name});
         rig.keepInEverySize(name);
         const auto image = page.createComponentSnapshot(views, true, 2.0f);
         CHECK(image.getPixelAt(112, 2) != juce::Colour{0xff42eb96});
         CHECK((image.getPixelAt(58, 11) == juce::Colour{0xffff607d}) == automation);
-        CHECK((image.getPixelAt(164, 11) == juce::Colour{0xffff607d}) == mixer);
+        CHECK((image.getPixelAt(164, 11) == juce::Colour{0xffff607d}) == rack);
+        CHECK((image.getPixelAt(270, 11) == juce::Colour{0xffff607d}) == mixer);
     };
     const auto checkEdit = [&](bool editing) {
         const auto image = page.createComponentSnapshot(views, true, 2.0f);
-        CHECK((image.getPixelAt(112, 112) == juce::Colour{0xff42eb96}) == editing);
-        CHECK((image.getPixelAt(58, 121) == juce::Colour{0xffff607d}) == editing);
+        CHECK((image.getPixelAt(218, 112) == juce::Colour{0xff42eb96}) == editing);
+        CHECK((image.getPixelAt(164, 121) == juce::Colour{0xffff607d}) == editing);
     };
-    check("views", false, false);
+    check("views", false, false, false);
+    click(page, "Copy");
+    click(page, "Options");
+    rig.keepInEverySize("views-busy-drawer");
+    click(page, "Options");
     checkEdit(false);
     click(page, "Automation");
     click(page, "Instrument Edit");
-    check("views-edit", true, false);
+    check("views-edit", true, false, false);
     checkEdit(true);
     click(page, "FX Shelf");
     rig.keepInEverySize("views-shelf");
     click(page, "Mixer");
-    check("views-mixer", true, true);
+    check("views-mixer", true, false, true);
+    click(page, "RACK");
+    check("views-rack", true, true, true);
+    click(page, "RACK");
     click(page, "Automation");
-    check("views-notes-mixer", false, true);
+    check("views-notes-mixer", false, false, true);
     click(page, "Automation");
     click(page, "Instrument Edit");
     REQUIRE(find(page, "Mixer").getToggleState());
