@@ -84,6 +84,7 @@ public:
     std::function<bool(OrderSlot from, int lastPlace)> onPaintRepeats;
     std::function<bool(const PatternBlock&)> onEraseRow;
     std::function<bool(const EraseStroke&)> onEraseStroke;
+    std::function<std::vector<Column>(const BoxRepeats&)> previewRepeats;
     std::function<bool(const BoxRepeats&)> onRepeatBox;
     std::function<bool(OrderSlot, PatternId)> onChangeNumber; // The slot plays this pattern then.
     // A box that was drawn around these slots. All its columns are in the song.
@@ -209,6 +210,7 @@ private:
         std::optional<NumberDrag> number; // Of the pattern, while this drag changes it
         bool drawsBlock = false;
         std::optional<RightStroke> stroke;
+        std::vector<Column> repeatPreview;
 
         bool startsShiftBox() const
         {

@@ -587,7 +587,10 @@ void SongStrip::chooseByFirstWay(const juce::MouseEvent& event)
             return;
         if (held->stroke) {
             if (auto* repeats = std::get_if<BoxRepeats>(&*held->stroke)) {
+                const auto end = repeats->end;
                 repeats->extend(std::min(partAt(event.position).place, mostOrderEntries - 1));
+                if (repeats->end != end)
+                    held->repeatPreview = previewRepeats(*repeats);
                 return;
             }
             auto& erase = std::get<EraseStroke>(*held->stroke);
@@ -1227,17 +1230,11 @@ ColumnFace SongStrip::columnFace(int place) const
 
     const auto* stroke = held && held->stroke ? &*held->stroke : nullptr;
     const auto* erase = std::get_if<EraseStroke>(stroke);
-    const auto* repeats = std::get_if<BoxRepeats>(stroke);
     ColumnFace face{.number = numberFace(place, position), .slots = {}};
     for (int row = 0; row < rowCount; ++row) {
         const OrderSlot here{place, row};
         auto& slot = face.slots[static_cast<size_t>(row)];
-        if (repeats && place >= repeats->source.getRight() && place < repeats->end &&
-            row >= repeats->source.getY() && row < repeats->source.getBottom()) {
-            const OrderSlot source{repeats->sourceColumn(place), row};
-            slot = slotFace(here, patternIn(source) ? source : here);
-            slot.isSelected = isSelected(here);
-        } else if (erase && erase->cells.contains({place, row})) {
+        if (erase && erase->cells.contains({place, row})) {
             slot = slotFace(here, {count(), row});
         } else if (held && held->kind == PressKind::editRow && held->hasRoom && held->from.place != held->to.place &&
             held->sweptBlock(count()).contains(here)) {
@@ -1290,7 +1287,12 @@ SlotFace SongStrip::slotFace(OrderSlot shownAt, OrderSlot slot) const
     SlotFace face{.slot = shownAt, .isInSong = shownAt.place < count()};
     face.isSelected = isSelected(slot);
     const bool changesNumber = held && held->number && slot == slotOf(held->from);
-    if (const auto pattern = changesNumber ? patternWithNumber(held->number->number()) : patternIn(slot)) {
+    auto pattern = patternIn(slot);
+    if (changesNumber)
+        pattern = patternWithNumber(held->number->number());
+    else if (held && slot.place < std::ssize(held->repeatPreview))
+        pattern = held->repeatPreview.at(static_cast<std::size_t>(slot.place)).at(slot.row);
+    if (pattern) {
         face.number = shownNumber(*pattern);
         if (const auto gradient = gradientOf(*pattern); gradient.isValid())
             face.fill = patterns::fillWith(gradient, SlotBox::chip());

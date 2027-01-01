@@ -403,23 +403,46 @@ DropTarget Arranger::rightOf(const PatternBlock& box) const
     return {.slot = {box.places.last + 1, box.firstRow}, .isNewColumn = isTaken};
 }
 
+static Command repeatPatterns(BoxRepeats repeats)
+{
+    return {"Repeat patterns", std::nullopt, [repeats](Song& song) -> Status {
+                const auto box = repeats.source;
+                for (int place = box.getRight(); place < repeats.end; ++place) {
+                    if (place == std::ssize(song.order))
+                        song.order.emplace_back();
+                    const auto& from = song.order.at(static_cast<std::size_t>(repeats.sourceColumn(place)));
+                    auto& to = song.order.at(static_cast<std::size_t>(place));
+                    for (int row = box.getY(); row < box.getBottom(); ++row)
+                        if (from.at(row))
+                            to.at(row) = from.at(row);
+                    if (!to.isEmpty())
+                        continue;
+
+                    // A song cannot hold a blank column. Keep the gap silent in a row outside the box.
+                    int row = 0;
+                    while (!from.at(row))
+                        ++row;
+                    if (auto added = iconsequence::addPatternIn({place, row}).change(song); !added)
+                        return added;
+                }
+                return Done{};
+            }};
+}
+
+std::vector<Column> Arranger::previewRepeats(const BoxRepeats& repeats) const
+{
+    Song preview = editor.song();
+    if (!repeatPatterns(repeats).change(preview))
+        return {};
+    return std::move(preview.order);
+}
+
 bool Arranger::repeatBox(const BoxRepeats& repeats)
 {
-    const auto box = repeats.source;
-    const PatternBlock source{{box.getX(), box.getRight() - 1}, box.getY(), box.getBottom() - 1};
-    const DropTarget target{{box.getRight(), box.getY()}};
-    const Command repeat{"Repeat patterns", std::nullopt, [=](Song& song) -> Status {
-        const auto original = columnsOf(song.order, source);
-        std::vector<Column> copies;
-        for (int place = box.getRight(); place < repeats.end; place += box.getWidth())
-            for (const auto& column : original)
-                copies.emplace_back().patterns = column.patterns;
-        song.order = songs::dropBlock(std::move(song.order), source, copies, target).order;
-        return Done{};
-    }};
-    if (!workspace.change(repeat))
+    if (!workspace.change(repeatPatterns(repeats)))
         return false;
-    rememberBlock(source);
+    const auto box = repeats.source;
+    rememberBlock({{box.getX(), box.getRight() - 1}, box.getY(), box.getBottom() - 1});
     return true;
 }
 
