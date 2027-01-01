@@ -730,6 +730,43 @@ void SongDesk::newSong()
                  .selectedRow = 0}); // So NEW puts a pattern to the right of the first one, and no whole column.
 }
 
+void SongDesk::newFromFile(const juce::File& song, PressedIn pressedIn)
+{
+    if (!isFreeOrSaysWhy())
+        return;
+    auto& own = songAt(pressedIn);
+    startWith(own);
+    const auto name = song.getFileName();
+    const auto couldNotRead = [this, &own, name](const Error& error) {
+        return questions::couldNotOpen(name, error, isBOpen ? titleWithPlace(own) : juce::String{});
+    };
+    const Source source{.name = name,
+                        .read =
+                            [this, &own, song, name](const GiveSong& give) {
+                                waitForDrive(name);
+                                own.keeper->read(pathTo(song), [this, give, number = ++songsRead](Result<ReadSong> read) {
+                                    if (number != songsRead)
+                                        return;
+                                    driveHasAnswered();
+                                    if (!read)
+                                        return give(std::move(read));
+                                    auto detached = std::move(read).value();
+                                    detached.song = detachedFromTemplate(std::move(detached.song));
+                                    detached.origin = {};
+                                    detached.canBeSavedThere = true;
+                                    give(std::move(detached));
+                                });
+                            },
+                        .couldNotRead = couldNotRead,
+                        .selectedRow = 0,
+                        .askToSave =
+                            [other = song.getFileNameWithoutExtension()](const juce::String& openSong) {
+                                return questions::losesChangesByOpening(openSong, other);
+                            },
+                        .closesSongWindow = true};
+    replaceSong(own, source);
+}
+
 void SongDesk::open(const juce::File& song, PressedIn pressedIn)
 {
     const auto place = pressedIn.value_or(songInView());
@@ -819,11 +856,11 @@ void SongDesk::putOnDesk(OpenSong& own, const Source& source, const ReadSong& re
     openedSongs += isInView ? 1 : 0;
     // One song in each place is enough to go on with. The others are offered again next time.
     std::erase_if(leftCopies, [place = placeOf(own)](const LeftCopy& copy) { return copy.openAs == place; });
-    if (!read.origin.file.empty() && read.origin.recoveredIn == nullptr) {
-        if (read.canBeSavedThere) // Or the last one that takes files would be forgotten.
-            lastFolders.remember(songFolderSetting, fileOf(read.origin.file));
-        openedFiles += isInView ? 1 : 0;
-    }
+    const auto isFileOpened = !read.origin.file.empty() && read.origin.recoveredIn == nullptr;
+    if (isFileOpened && read.canBeSavedThere) // Or the last one that takes files would be forgotten.
+        lastFolders.remember(songFolderSetting, fileOf(read.origin.file));
+    if (isInView && (isFileOpened || source.closesSongWindow))
+        ++openedFiles;
     if (!isInView)
         workspace.say("Opened " + source.name + " in " + questions::letterOf(placeOf(own)) + ".");
     if (questions::hasSomethingToSay(read.report))

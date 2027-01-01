@@ -104,6 +104,8 @@ public:
     const BrowsedDisk& diskToBrowse() const { return browsed; }
 
     void newSong();
+    // Starts a fresh detached song populated from this file without binding to its path.
+    void newFromFile(const juce::File&, PressedIn = {});
     // The configured default template file for new songs and startup. Empty without a songs folder or setting.
     juce::File defaultTemplate() const;
     void setDefaultTemplate(const juce::File& song);
@@ -202,7 +204,8 @@ private:
         std::optional<int> selectedRow = std::nullopt; // Without one, the whole first column is selected.
         AskToSave askToSave = questions::saveChanges;
         bool comesIntoView = false; // Else it stays aside when it is for the song that is not in view.
-        Then tellMore = {};         // Once the song is there.
+        bool closesSongWindow = false;
+        Then tellMore = {}; // Once the song is there.
     };
     // Where a file goes, and what the person agreed to replace there.
     struct Place {
