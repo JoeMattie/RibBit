@@ -49,10 +49,11 @@ AreaBounds areaBounds()
     areas.windowTitle = page.withHeight(titleHeight);
     areas.controls = takeRow(controlsHeight);
     const int viewsLeft = page.getRight() - gap - viewWidth;
-    areas.gridViews = {viewsLeft, areas.controls.getY(), viewWidth, controlsHeight + 1};
+    constexpr int viewHeight = synthHeight + gapBetweenRows;
+    areas.gridViews = {viewsLeft, areas.controls.getY(), viewWidth, viewHeight};
     areas.controls.setRight(viewsLeft - 6);
     areas.grid = takeRow(gridHeight);
-    areas.footerViews = {viewsLeft, page.getY() - 1, viewWidth, synthHeight + gapBetweenRows};
+    areas.footerViews = {viewsLeft, page.getY() - 1, viewWidth, viewHeight};
     areas.shelf = page.removeFromLeft(shelfWidth);
     page.removeFromLeft(gap);
     areas.synth = takeRow(synthHeight);

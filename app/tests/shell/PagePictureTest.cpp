@@ -923,7 +923,10 @@ TEST_CASE("the view buttons outline Automation, RACK and Mixer independently")
         CAPTURE(std::string{name});
         rig.keepInEverySize(name);
         const auto image = page.createComponentSnapshot(areas.gridViews, true, 2.0f);
-        CHECK(image.getPixelAt(112, 2) != juce::Colour{0xff42eb96});
+        for (int x : {112, 218}) {
+            CHECK(image.getPixelAt(x, 2) == juce::Colour{0xff42eb96});
+            CHECK(image.getPixelAt(x, image.getHeight() - 1) == juce::Colour{0xff42eb96});
+        }
         CHECK((image.getPixelAt(58, 11) == juce::Colour{0xffff607d}) == automation);
         CHECK((image.getPixelAt(164, 11) == juce::Colour{0xffff607d}) == rack);
         CHECK((image.getPixelAt(270, 11) == juce::Colour{0xffff607d}) == mixer);
