@@ -20,8 +20,7 @@ namespace iconsequence {
 
 namespace {
 
-/// How long two notes sound together when one glides into the other. A synth in mono mode slides then. It is less than
-/// the shortest step.
+/// How long two notes sound together when one glides into the other. A synth in mono mode slides then.
 constexpr int glideOverlap = 25;
 
 /// The chord of an arp note, or the one pitch of any other note. Without those that MIDI does not have.
@@ -49,7 +48,7 @@ public:
             sounds.emplace_back(instrument);
     }
 
-    void start(int track, const Note& note, std::int64_t tick)
+    void start(int track, const Note& note, std::int64_t tick, std::int64_t stepEnd)
     {
         auto& held = heldOn.at(static_cast<std::size_t>(track));
         const auto indexOf = [](InstrumentNumber instrument) {
@@ -57,7 +56,7 @@ public:
         };
         if (note.glide && held
             && held->sound.glideTo(note, sounds[indexOf(held->instrument)], msFrom(held->soundStart, tick))) {
-            glideTo(note, track, *held, tick);
+            glideTo(note, track, *held, tick, stepEnd);
             return;
         }
         release(track, tick);
@@ -103,7 +102,7 @@ private:
     }
 
     /// What both have stays as it is, because a second start of the same pitch would get the end of the first.
-    void glideTo(const Note& next, int track, Held& held, std::int64_t tick)
+    void glideTo(const Note& next, int track, Held& held, std::int64_t tick, std::int64_t stepEnd)
     {
         std::set<int> added = pitchesOf(next);
         std::vector<MidiNote> now;
@@ -111,7 +110,7 @@ private:
             if (added.erase(note.pitch) > 0)
                 now.push_back(note);
             else
-                write(track, held, note, tick + glideOverlap);
+                write(track, held, note, std::min(tick + glideOverlap, stepEnd));
         }
         for (const int pitch : added)
             now.push_back({pitch, next.velocity, tick});
@@ -134,8 +133,8 @@ private:
 
 MidiNotes midiNotesOf(const Song& song)
 {
-    // At this sample rate a tick is exactly three frames, so the sequencer has nothing to round.
-    constexpr int framesPerTick = 3;
+    // Keep twenty-fourths of a tick until the file needs a whole tick.
+    constexpr int framesPerTick = 24;
     constexpr int ticksPerBeat = stepsPerBeat * ticksPerStep;
     Sequencer sequencer(song.tempo.value() * ticksPerBeat * framesPerTick / 60.0);
     sequencer.setOptions({.repeatSong = false});
@@ -145,27 +144,30 @@ MidiNotes midiNotesOf(const Song& song)
     NoteCollector notes(song);
     MidiNotes result;
     std::vector<NoteEvent> events;
-    std::int64_t frame = 0;
     while (true) {
         events.clear();
-        sequencer.render(song, 1, events); // A step begins with this frame, or the song has ended.
-        result.end = frame / framesPerTick;
-        for (const NoteEvent& event : events) {
+        sequencer.render(song, 1, events);
+        const bool playing = sequencer.state() == PlayState::playing;
+        const auto rest = playing ? static_cast<int>(sequencer.framesLeftInStep(song)) : 0;
+        const auto onBoundary = events.size();
+        sequencer.render(song, rest, events);
+        const auto stepEnd = result.end + (1 + rest) / framesPerTick;
+        for (std::size_t i = 0; i < events.size(); ++i) {
+            const NoteEvent& event = events[i];
             if (silent.at(static_cast<std::size_t>(event.track)))
                 continue;
+            const int frame = i < onBoundary ? 0 : 1 + event.frame;
+            const auto tick = result.end + (frame + framesPerTick / 2) / framesPerTick;
             if (const auto* start = std::get_if<NoteStart>(&event.action))
-                notes.start(event.track, start->note, result.end);
+                notes.start(event.track, start->note, tick, stepEnd);
             else
-                notes.release(event.track, result.end);
+                notes.release(event.track, tick);
         }
-        if (sequencer.state() != PlayState::playing)
+        if (!playing)
             break;
         if (const PlayPosition& now = sequencer.position(); now.step == 0)
             result.columns.push_back({now.place.value(), result.end});
-
-        const auto rest = static_cast<int>(sequencer.framesLeftInStep(song));
-        sequencer.render(song, rest, events);
-        frame += 1 + rest;
+        result.end = stepEnd;
     }
     result.tracks = notes.tracks();
     return result;

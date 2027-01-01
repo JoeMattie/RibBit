@@ -382,3 +382,33 @@ TEST_CASE("the file of any song is complete, and Chord, Roll, the filter and pit
         CHECK(makeMidiFile(song).bytes == file.bytes);
     }
 }
+
+TEST_CASE("MIDI note offsets match playback on long and short shuffled steps")
+{
+    Song song = songWithFourPatterns();
+    song.tempo = Tempo{150};
+    song.shuffle = Shuffle{60};
+    song.patterns[0].at({0, 0}) = Note{.offset = NoteOffset{12}};
+    song.patterns[0].at({0, 1}) = Note{.offset = NoteOffset{12}};
+    song.patterns[0].at({0, 2}) = PatternBreak{};
+    const ReadMidi midi = readMidi(makeMidiFile(song).bytes);
+    REQUIRE(midi.tracks.size() == 2);
+    const auto& notes = midi.tracks.back().notes;
+    REQUIRE(notes.size() == 2);
+    CHECK(notes[0].start == 130);
+    CHECK(notes[1].start == 330);
+    CHECK(inWords(heardFrom(midi, song.tempo)) == inWords(listenTo(song)));
+}
+
+TEST_CASE("a late glide in the last short step ends within the MIDI file")
+{
+    Song song = songWithFourPatterns();
+    song.shuffle = Shuffle{100};
+    song.patterns[0].at({0, 0}) = Note{};
+    song.patterns[0].at({0, 1}) = Note{.pitch = Pitch{64}, .glide = true, .offset = NoteOffset{21}};
+    song.patterns[0].at({0, 2}) = PatternBreak{};
+    const ReadMidi midi = readMidi(makeMidiFile(song).bytes);
+    REQUIRE(midi.tracks.size() == 2);
+    CHECK(inShort(midi.tracks.back().notes) == "60 0-400, 64 388-400");
+    CHECK(midi.tracks.back().end == 400);
+}
