@@ -395,7 +395,7 @@ TEST_CASE("an armed note cannot switch an oscillator or copy one, and a message 
     SUBCASE("off") { rig.instrument.switchOscillator(1, false); }
     SUBCASE("on") { rig.instrument.switchOscillator(2, true); }
     SUBCASE("copy") { rig.instrument.copyFromOscillator(0); }
-    CHECK(ear.message.contains("Armed"));
+    CHECK(ear.message.contains("Write"));
     CHECK(rig.app.editor.song() == before);
 }
 

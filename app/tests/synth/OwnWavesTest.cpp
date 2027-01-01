@@ -251,7 +251,7 @@ TEST_CASE("an armed automation note takes every wave but another drawn one, and 
     SUBCASE("by click")
     {
         rig.choose("Steps");
-        CHECK(ear.message.contains("Armed"));
+        CHECK(ear.message.contains("Write"));
         CHECK(rig.inArmedNote().empty());
         CHECK(rig.button("Tent").getToggleState());
         rig.choose("Saw");
@@ -264,7 +264,7 @@ TEST_CASE("an armed automation note takes every wave but another drawn one, and 
     {
         auto& waves = *rig.choices("waveform");
         waves.keyPressed(juce::KeyPress{juce::KeyPress::leftKey});
-        CHECK(ear.message.contains("Armed"));
+        CHECK(ear.message.contains("Write"));
         CHECK(rig.inArmedNote().empty());
         waves.keyPressed(juce::KeyPress{juce::KeyPress::leftKey});
         CHECK(rig.inArmedNote() == inNote("clap"));

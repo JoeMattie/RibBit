@@ -234,7 +234,7 @@ TEST_CASE("Draw new does nothing while an automation note is armed, and a messag
     const test::Ear ear{rig.app.workspace};
     const auto before = rig.app.editor.song();
     rig.drawNew();
-    CHECK(ear.message.contains("Armed"));
+    CHECK(ear.message.contains("Write"));
     CHECK_FALSE(rig.isDrawing());
     rig.draw();
     CHECK(rig.app.editor.song() == before);

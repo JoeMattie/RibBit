@@ -525,6 +525,7 @@ TEST_CASE("what automation moves opens no other oscillator, scrolls no list and 
 TEST_CASE("an armed note keeps the controls for itself while the song plays, and a selected one does not")
 {
     PlayingSynth rig;
+    rig.workspace.setWriting(false);
     rig.workspace.showSide(PatternSide::automation);
     rig.workspace.tapSlot({0, 6});
     rig.settle();

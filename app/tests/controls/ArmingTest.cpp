@@ -38,28 +38,7 @@ struct ArmedRig : Rig {
 
 } // namespace
 
-TEST_CASE("only one slot on the automation side can be armed")
-{
-    Rig rig;
-    Workspace& workspace = rig.app.workspace;
-    const auto canArm = [&] {
-        workspace.setArmed(true);
-        const bool isArmed = workspace.isArmed();
-        workspace.setArmed(false);
-        CHECK(isArmed == workspace.canArm());
-        return isArmed;
-    };
-    rig.put(0, 0, noteWith(60));
-    CHECK_FALSE(canArm()); // The notes are in view.
-    workspace.showSide(PatternSide::automation);
-    CHECK(canArm()); // Nothing is written until a control moves.
-    workspace.putAutomationNote({0, 0});
-    CHECK(canArm());
-    workspace.select(SlotRect::spanning({0, 0}, {0, 1}));
-    CHECK_FALSE(canArm());
-}
-
-TEST_CASE("arming ends when the cursor, the selection, the side or the column changes, or when the note goes")
+TEST_CASE("Write stays on across cursor, selection, grid, column and note changes")
 {
     struct Case {
         const char* what;
@@ -75,7 +54,6 @@ TEST_CASE("arming ends when the cursor, the selection, the side or the column ch
         {"Undo of the note", [](Workspace& w) { w.undo(); }},
         {"Clone", [](Workspace& w) { w.pressClone(); }},
         {"Select", [](Workspace& w) { w.pressSelect(); }},
-        {"the button", [](Workspace& w) { w.setArmed(false); }},
     };
     for (const auto& each : cases) {
         CAPTURE(each.what);
@@ -87,14 +65,14 @@ TEST_CASE("arming ends when the cursor, the selection, the side or the column ch
         workspace.putAutomationNote(place);
         workspace.setArmed(true);
         REQUIRE(workspace.isArmed());
-        Ear ear{workspace};
         each.act(workspace);
-        CHECK_FALSE(workspace.isArmed());
-        CHECK_FALSE(workspace.armedSlot());
-        CHECK(ear.modeChanges > 0); // So that the button shows it.
+        CHECK(workspace.isWriting());
+        CHECK(workspace.isArmed() == (workspace.side() == PatternSide::automation));
         workspace.cancelHalfDone();
+        workspace.setWriting(false);
+        CHECK_FALSE(workspace.armedSlot());
         REQUIRE(workspace.moveControl(*ControlName::from("track.2.volume"), 30.0));
-        CHECK(rig.app.editor.song().tracks[1].volume == Volume{30}); // From now on it is the song's again.
+        CHECK(rig.app.editor.song().tracks[1].volume == Volume{30});
     }
 }
 
@@ -240,21 +218,21 @@ struct ArmedPage : ArmedRig {
 };
 } // namespace
 
-TEST_CASE("the Automation button turns the pattern over, and Arm stands where the velocity was")
+TEST_CASE("the Automation button turns the pattern over, and Write stands where the velocity was")
 {
     ArmedPage rig;
-    auto& arm = find(rig.controls, "Arm automation note");
+    auto& arm = find(rig.controls, "Write automation controls");
     auto& velocity = *find<juce::Slider>(rig.controls, "Velocity").getParentComponent();
     CHECK(arm.isVisible());
     CHECK(arm.getToggleState());
-    CHECK(arm.getButtonText() == "Armed: move any control");
+    CHECK(arm.getButtonText() == "Write");
     CHECK_FALSE(velocity.isVisible());
     CHECK(arm.getBounds() == velocity.getBounds());
     checkButtons(rig.controls);
 
-    click(rig.controls, "Arm automation note");
+    click(rig.controls, "Write automation controls");
     CHECK_FALSE(rig.workspace.isArmed());
-    CHECK(arm.getButtonText() == "Arm this note");
+    CHECK(arm.getButtonText() == "Write");
     CHECK(arm.isEnabled());
     rig.workspace.tapSlot({0, 0});
     CHECK(arm.isEnabled());
@@ -269,20 +247,20 @@ TEST_CASE("the Automation button turns the pattern over, and Arm stands where th
     CHECK(find(rig.controls, "Automation").getToggleState());
 }
 
-TEST_CASE("Automation and Arm are grey while Clone or Select waits on the back")
+TEST_CASE("Automation and Write are grey while Clone or Select waits on the back")
 {
     for (const auto press : {&Workspace::pressClone, &Workspace::pressSelect}) {
         ArmedPage rig;
         (rig.workspace.*press)();
         REQUIRE(rig.workspace.isHalfDone());
         rig.deliverChanges();
-        for (const char* title : {"Automation", "Arm automation note"}) {
+        for (const char* title : {"Automation", "Write automation controls"}) {
             CAPTURE(title);
             CHECK_FALSE(find(rig.controls, title).isEnabled());
         }
         rig.workspace.cancelHalfDone();
         rig.deliverChanges();
-        for (const char* title : {"Automation", "Arm automation note"}) {
+        for (const char* title : {"Automation", "Write automation controls"}) {
             CAPTURE(title);
             CHECK(find(rig.controls, title).isEnabled());
         }
@@ -435,7 +413,7 @@ TEST_CASE("tempo and shuffle stay while a note is armed, and a message says why"
     Ear ear{rig.workspace};
     const Song before = rig.app.editor.song();
     find<juce::Label>(rig.controls, "Tempo number").setText("90", juce::sendNotificationSync);
-    CHECK(ear.message.contains("Armed"));
+    CHECK(ear.message.contains("Write"));
     CHECK(find<juce::Label>(rig.controls, "Tempo number").getText() == "120");
     click(rig.controls, "Faster");
     find<juce::Label>(rig.controls, "Shuffle % number").setText("50", juce::sendNotificationSync);
@@ -443,7 +421,7 @@ TEST_CASE("tempo and shuffle stay while a note is armed, and a message says why"
     CHECK(rig.app.editor.song() == before);
 }
 
-TEST_CASE("Arm records only hand changes on the selected track and replays them after reopening")
+TEST_CASE("Write records only hand changes on the selected track and replays them after reopening")
 {
     ArmedRig rig;
     auto& w = rig.workspace;

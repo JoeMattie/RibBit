@@ -789,7 +789,7 @@ TEST_CASE("an armed note cannot take out an effect of Master or put another ther
         ear.message.clear();
         change();
         rig.settle();
-        CHECK(ear.message.contains("Armed"));
+        CHECK(ear.message.contains("Write"));
         CHECK(rig.song() == before);
     };
     checkRefusal("Remove", [&] { rig.press("Remove Master 1"); });

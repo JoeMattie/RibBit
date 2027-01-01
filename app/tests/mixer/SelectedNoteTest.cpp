@@ -18,6 +18,7 @@ constexpr SlotPosition place{5, 0}, another{5, 4}, empty{5, 8};
 struct SelectedMixer : MixerRig {
     SelectedMixer()
     {
+        workspace.setWriting(false);
         workspace.showSide(PatternSide::automation);
         putNote(place, {{"track.3.volume", 40.0}, {"track.1.mute", std::string{"on"}}, {"master.volume", 60.0}});
         putNote(another, {{"track.3.volume", 20.0}, {"master.volume", 30.0}});
