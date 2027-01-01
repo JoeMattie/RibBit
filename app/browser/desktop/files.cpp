@@ -3,6 +3,7 @@
 #include "files/Card.cpp"
 #include "files/ExportChoices.cpp"
 #include "files/FilesArea.cpp"
+#include "files/NewProject.h"
 #include "files/Question.cpp"
 #include "files/QuestionBox.cpp"
 #include "files/SongSwitch.cpp"
@@ -36,7 +37,7 @@ void SongDesk::show(WhichSong song)
     if (song == inView || !canChangeSongs())
         return;
     if (!aside) {
-        aside = std::make_unique<SongAside>();
+        aside = std::make_unique<SongAside>(makeNewProject(), 0);
         originalB = aside->snapshot();
     }
     const juce::ScopedValueSetter<bool> duringSwap(switching, true);

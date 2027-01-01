@@ -1,5 +1,6 @@
 #include "SongDesk.h"
 #include "HomeNews.h"
+#include "NewProject.h"
 #include "Paths.h"
 #include "export/midi/MidiFile.h"
 #include "export/render/HeardSong.h"
@@ -466,7 +467,7 @@ void SongDesk::showWhenFree(WhichSong song)
 
 void SongDesk::makeSongB()
 {
-    aside = std::make_unique<SongAside>();
+    aside = std::make_unique<SongAside>(makeNewProject(), 0);
     if (songB == nullptr) {
         songB = std::make_unique<OpenSong>();
         songB->keeper = makeKeeperForB();
@@ -691,7 +692,7 @@ void SongDesk::newSong()
     startWith(*inView);
     replaceSong(*inView,
                 {.name = "New song",
-                 .read = [](const GiveSong& give) { give(ReadSong{makeNewSong(), {}, {}}); },
+                 .read = [](const GiveSong& give) { give(ReadSong{makeNewProject(), {}, {}}); },
                  .couldNotRead =
                      [this, &own = *inView](const Error& error) {
                          return questions::couldNotOpen("New song", error,

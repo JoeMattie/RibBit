@@ -2,6 +2,7 @@
 #include "../TimeGoesBy.h"
 #include "PageRig.h"
 #include "files/Paths.h"
+#include "files/NewProject.h"
 
 using namespace iconsequence;
 using test::DeskRig;
@@ -184,7 +185,7 @@ TEST_CASE("Delete removes the copy, and Later keeps it for the next start")
         CHECK(rig.keeper->events.empty());
     }
     CHECK(rig.desk.question() == nullptr);
-    CHECK(rig.app.editor.song() == makeNewSong());
+    CHECK(rig.app.editor.song() == makeNewProject());
     rig.desk.save(); // The desk is free again.
     rig.settle();
     CHECK(rig.windows->isOpen());

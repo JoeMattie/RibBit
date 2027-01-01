@@ -1,6 +1,7 @@
 #include "DeskRig.h"
 #include "QuickPage.h"
 #include "files/Paths.h"
+#include "files/NewProject.h"
 
 #include <chrono>
 
@@ -34,7 +35,7 @@ struct LeavingRig : DeskRig {
     {
         switch (way) {
         case Way::newSong:
-            return app.editor.song() == makeNewSong();
+            return app.editor.song() == makeNewProject();
         case Way::open:
             return app.editor.song().name == "Tram";
         case Way::close:
@@ -116,7 +117,7 @@ TEST_CASE("New starts an empty song")
     CHECK(song.order.size() == 1);
     CHECK(song.patterns.size() == 1);
     CHECK(rig.app.workspace.selectedSlot() == OrderSlot{0, 0}); // So NEW puts the next pattern to its right.
-    CHECK(song.instruments.size() == 1);
+    CHECK(song.instruments == makeNewProject().instruments);
     CHECK(song.tempo == Tempo{120});
     CHECK(song.shuffle == Shuffle{0});
     CHECK(rig.desk.file() == juce::File{});
@@ -878,4 +879,41 @@ TEST_CASE("Delete asks first and then moves the file to the Recycle Bin")
         CHECK(rig.keeper->files.contains(pathTo(other)));
         rig.answer("OK");
     }
+}
+
+TEST_CASE("each of the five instruments in a new project plays on the keys")
+{
+    int number = 0;
+    for (const auto family : {Family::kick, Family::snare, Family::hat, Family::bass, Family::lead}) {
+        ++number;
+        CAPTURE(number);
+        DeskRig rig;
+        REQUIRE(rig.app.editor.song().instruments.size() == 5);
+        const auto& sound = rig.app.editor.song().instruments.at(static_cast<size_t>(number - 1));
+        CHECK(sound == factoryDefault(family));
+        CHECK(sound.sound != factoryDefault(family).sound);
+        rig.hear(0.01);
+        rig.app.workspace.setInstrument(InstrumentNumber{number});
+        rig.app.workspace.pressKey(Pitch{60});
+        CHECK(rig.hear(0.5) > 0.0001f);
+    }
+}
+
+TEST_CASE("New leaves a saved song and its note assignments alone")
+{
+    DeskRig rig;
+    const auto file = rig.addSong("Bus");
+    auto saved = test::songCalled("Bus");
+    saved.instruments.push_back({.name = "Flute", .controls = {}});
+    saved.patterns.front().slots[0][0] = Note{Pitch{64}, InstrumentNumber{2}, Velocity{100}};
+    rig.keeper->files.at(pathTo(file)).song = saved;
+    rig.desk.open(file);
+    rig.settle();
+    REQUIRE(rig.app.editor.song() == saved);
+    rig.desk.newSong();
+    rig.settle();
+    CHECK(rig.app.editor.song().instruments.size() == 5);
+    rig.desk.open(file);
+    rig.settle();
+    CHECK(rig.app.editor.song() == saved);
 }
