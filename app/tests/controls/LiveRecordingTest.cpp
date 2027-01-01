@@ -2327,8 +2327,8 @@ TEST_CASE("locked pads record equal pitches on kick and hat tracks with independ
     rig.cursorOn(7, 1);
     rig.play();
     rig.goTo(10);
-    const auto kick = workspace.pressPad({}, PadNumber{1}, Pitch{60});
-    const auto hat = workspace.pressPad({}, PadNumber{16}, Pitch{60});
+    const auto kick = workspace.pressPad(PadNumber{1}, Pitch{60});
+    const auto hat = workspace.pressPad(PadNumber{16}, Pitch{60});
     CHECK(rig.levelOf(1) > 0.0f);
     CHECK(rig.levelOf(16) > 0.0f);
     rig.goTo(125);
@@ -2360,19 +2360,21 @@ struct PadRig : RecordingRig {
             if (preset.sound.name == "Kick" || preset.sound.name == "Hat") {
                 REQUIRE(workspace.change(addInstrument(preset.sound)));
                 const auto number = InstrumentNumber{static_cast<int>(app.editor.song().instruments.size())};
-                pads.instruments.at(preset.sound.name == "Kick" ? 0 : 15) = number;
+                const bool kick = preset.sound.name == "Kick";
+                (kick ? kickNumber : hatNumber) = number;
+                REQUIRE(workspace.change(assignPad(PadNumber{kick ? 1 : 16}, number)));
             }
-        REQUIRE(pads.instruments.front());
-        REQUIRE(pads.instruments.back());
-        for (std::size_t i = 1; i < 15; ++i)
-            pads.instruments.at(i) = InstrumentNumber{1};
+        REQUIRE(kickNumber);
+        REQUIRE(hatNumber);
+        for (int i = 2; i < 16; ++i)
+            REQUIRE(workspace.change(assignPad(PadNumber{i}, InstrumentNumber{1})));
         cursorOn(7, 1);
     }
 
-    Press hitPad(int number) { return workspace.pressPad(pads, PadNumber{number}, Pitch{60}); }
+    Press hitPad(int number) { return workspace.pressPad(PadNumber{number}, Pitch{60}); }
 
     Workspace& workspace = app.workspace;
-    PadAssignments pads;
+    std::optional<InstrumentNumber> kickNumber, hatNumber;
 };
 
 } // namespace
@@ -2393,8 +2395,8 @@ TEST_CASE("pad chords replace only their cells, advance once and undo together")
     CHECK(rig.cursor() == "7:2");
     REQUIRE(rig.noteAt(6, 0));
     REQUIRE(rig.noteAt(7, 0));
-    CHECK(rig.noteAt(6, 0)->instrument == *rig.pads.instruments.front());
-    CHECK(rig.noteAt(7, 0)->instrument == *rig.pads.instruments.back());
+    CHECK(rig.noteAt(6, 0)->instrument == *rig.kickNumber);
+    CHECK(rig.noteAt(7, 0)->instrument == *rig.hatNumber);
     CHECK(rig.at(5, 0) == Slot{oldNote});
     workspace.undo();
     CHECK(rig.app.editor.song() == before);
@@ -2415,7 +2417,7 @@ TEST_CASE("pad chords wrap from track 16 to 13 and refuse a fifth hit")
         rig.workspace.letGo(press);
     for (int track = 12; track < 16; ++track)
         REQUIRE(rig.noteAt(track, 0));
-    CHECK(rig.noteAt(15, 0)->instrument == *rig.pads.instruments.front());
+    CHECK(rig.noteAt(15, 0)->instrument == *rig.kickNumber);
     CHECK_FALSE(rig.noteAt(0, 0));
     CHECK(rig.cursor() == "16:2");
 }
@@ -2469,8 +2471,8 @@ TEST_CASE("pad chords record on one step across the midpoint and keep each assig
     CHECK(rig.steps(8) == "n-......");
     REQUIRE(rig.noteAt(6, 0));
     REQUIRE(rig.noteAt(7, 0));
-    CHECK(rig.noteAt(6, 0)->instrument == *rig.pads.instruments.front());
-    CHECK(rig.noteAt(7, 0)->instrument == *rig.pads.instruments.back());
+    CHECK(rig.noteAt(6, 0)->instrument == *rig.kickNumber);
+    CHECK(rig.noteAt(7, 0)->instrument == *rig.hatNumber);
     CHECK(rig.workspace.cursor().track == 6);
 }
 
@@ -2485,7 +2487,7 @@ TEST_CASE("after one of four equal-pitch pads goes up the next hit begins anothe
     const auto hat = rig.hitPad(16);
     REQUIRE(hat != Press::none);
     REQUIRE(rig.noteAt(6, 1));
-    CHECK(rig.noteAt(6, 1)->instrument == *rig.pads.instruments.back());
+    CHECK(rig.noteAt(6, 1)->instrument == *rig.hatNumber);
     for (const auto hit : {second, third, fourth})
         rig.workspace.letGo(hit);
     CHECK(rig.cursor() == "7:2");

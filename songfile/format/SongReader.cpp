@@ -317,7 +317,8 @@ void SongReader::readColumn(JsonValue source)
 
 void SongReader::readSongFields(JsonValue source)
 {
-    FieldReader fields(source, {"title", "author", "comment", "tempo", "shuffle", "instrumentTrackLock"});
+    FieldReader fields(source,
+        {"title", "author", "comment", "tempo", "shuffle", "instrumentTrackLock", "padAssignments"});
     song.name = fields.text("title", longestSongName, "New song");
     song.author = fields.text("author", longestAuthor, "");
     song.comment = fields.text("comment", longestComment, "");
@@ -325,6 +326,21 @@ void SongReader::readSongFields(JsonValue source)
     song.shuffle = fields.bounded("shuffle", song.shuffle);
     if (fields.has("instrumentTrackLock"))
         song.trackLock = fields.flag("instrumentTrackLock", false);
+    if (fields.has("padAssignments")) {
+        const auto list = fields.list("padAssignments");
+        if (list.members().size() != trackCount)
+            fields.markRepaired("padAssignments");
+        int n = 0;
+        for (const auto& member : list.members()) {
+            if (++n > trackCount)
+                break;
+            const double value = member.value.number().value_or(0);
+            if (value >= InstrumentNumber::lowest && value <= InstrumentNumber::highest && value == std::round(value))
+                song.pads.set(PadNumber{n}, InstrumentNumber{static_cast<int>(value)});
+            else
+                fields.markRepaired("padAssignments");
+        }
+    }
     notes.add("The song", fields);
 }
 
@@ -1442,6 +1458,11 @@ Result<OpenedSong> readParts(std::string_view text, const SoundRules& rules)
     SongReader reader(file, rules);
     if (const auto refused = reader.read())
         return *refused;
+    // A mixed file can require reader 35 and still use group places 5 to 8.
+    static_assert(groupPlaceCount == 4, "Remove the temporary reader guard when integrating #1550");
+    const auto required = file.any("oldestReader").number();
+    if (required == 34 || (required == padAssignmentsVersion && reader.notes.report.keepOriginal()))
+        return Error{ErrorKind::newerVersion, "This song needs a newer version of " ICONSEQUENCE_PRODUCT_NAME "."};
     return OpenedSong{std::move(reader.song), std::move(reader.notes.report)};
 }
 

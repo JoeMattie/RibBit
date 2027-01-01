@@ -1,5 +1,6 @@
 #pragma once
 
+#include "../controls/RightClick.h"
 #include "../controls/ToolButton.h"
 #include "../controls/WindowKeys.h"
 #include "../controls/Workspace.h"
@@ -20,18 +21,17 @@ namespace iconsequence {
 
 struct AppContext;
 
-/// The caller supplies the song assignments and handles the buttons.
 class InstrumentPads final : public juce::Component {
 public:
     InstrumentPads();
-    void show(const Song&, const PadAssignments&);
-    juce::Button& button(PadNumber);
+    void show(const Song&);
+    WithRightClick<juce::TextButton>& button(PadNumber);
     void setHeld(PadNumber, bool);
     void setLetter(PadNumber, const juce::String&);
     void resized() override;
 
 private:
-    struct Pad final : juce::TextButton {
+    struct Pad final : WithRightClick<juce::TextButton> {
         void paintButton(juce::Graphics&, bool hovered, bool down) override;
         std::optional<juce::Colour> colour;
         KeyState state;
@@ -65,6 +65,7 @@ public:
 
 private:
     void changeListenerCallback(juce::ChangeBroadcaster*) override;
+    void choosePadInstrument(PadNumber);
     void hitPad(int finger, PadNumber, const KeyTouch& = {});
     void releasePad(int finger, const KeyTouch& = {});
     void showFrom(int pitch);
@@ -109,7 +110,6 @@ private:
     std::map<int, HeldKey> fingers;
     std::map<int, PadNumber> padFingers;
     std::array<Press, trackCount> padPresses{};
-    PadAssignments assignments;
     InstrumentPads pads;
     /// When RibBit last saw that it was away or covered. MIDI keys from before that do not count.
     std::optional<WaitingKeys::Time> lastBlockedAt;

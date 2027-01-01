@@ -72,7 +72,7 @@ InstrumentPads::InstrumentPads()
     }
 }
 
-juce::Button& InstrumentPads::button(PadNumber number)
+WithRightClick<juce::TextButton>& InstrumentPads::button(PadNumber number)
 {
     return buttons.at(static_cast<std::size_t>(number.value() - 1));
 }
@@ -91,15 +91,16 @@ void InstrumentPads::setLetter(PadNumber number, const juce::String& letter)
     pad.repaint();
 }
 
-void InstrumentPads::show(const Song& song, const PadAssignments& assignments)
+void InstrumentPads::show(const Song& song)
 {
     int number = 0;
     for (auto& pad : buttons) {
-        const auto instrument = assignments.instrumentFor(PadNumber{++number}, song);
+        const auto instrument = song.padInstrument(PadNumber{++number});
         const auto* sound = instrument ? song.findInstrument(*instrument) : nullptr;
         pad.colour = sound ? std::optional(look::instrumentColour(song, *instrument)) : std::nullopt;
         pad.setDescription(sound ? juce::String::fromUTF8(sound->name.c_str()) : juce::String("Empty"));
-        pad.setTooltip(pad.getTitle() + ". " + pad.getDescription());
+        pad.setTooltip(pad.getTitle() + ". " + pad.getDescription()
+                       + (song.trackLock ? "" : ". Right-click to assign an instrument."));
     }
     repaint();
 }
@@ -170,9 +171,13 @@ KeyboardArea::KeyboardArea(AppContext& context, std::function<char32_t(char plac
 
     addChildComponent(pads);
     for (int i = 0; i < trackCount; ++i) {
-        assignments.instruments.at(static_cast<std::size_t>(i)) = instrumentOfTrack(i);
         const PadNumber number{i + 1};
         auto& button = pads.button(number);
+        button.rightClick.action = [this, number] {
+            if (!app.editor.song().trackLock)
+                choosePadInstrument(number);
+            return true;
+        };
         button.onStateChange = [this, number, &button] {
             if (button.isDown())
                 hitPad(number.value(), number);
@@ -234,7 +239,24 @@ KeyboardArea::~KeyboardArea()
 void KeyboardArea::changeListenerCallback(juce::ChangeBroadcaster*)
 {
     if (pads.isVisible())
-        pads.show(app.editor.song(), assignments);
+        pads.show(app.editor.song());
+}
+
+void KeyboardArea::choosePadInstrument(PadNumber pad)
+{
+    const auto& song = app.editor.song();
+    const auto current = song.padInstrument(pad);
+    juce::PopupMenu menu;
+    int n = 0;
+    for (const auto& instrument : song.instruments) {
+        const auto label = juce::String(++n) + ". " + juce::String::fromUTF8(instrument.name.c_str());
+        menu.addItem(n, label, true, current == InstrumentNumber{n});
+    }
+    const auto options = juce::PopupMenu::Options{}.withTargetComponent(&pads.button(pad));
+    menu.showMenuAsync(options, [area = SafePointer<KeyboardArea>{this}, pad, id = song.identity.value](int item) {
+        if (area && item > 0 && area->app.editor.song().identity.value == id && !area->app.editor.song().trackLock)
+            area->workspace.change(assignPad(pad, InstrumentNumber{item}));
+    });
 }
 
 void KeyboardArea::hitPad(int finger, PadNumber number, const KeyTouch& touch)
@@ -243,12 +265,12 @@ void KeyboardArea::hitPad(int finger, PadNumber number, const KeyTouch& touch)
         return;
     auto& press = padPresses.at(static_cast<std::size_t>(number.value() - 1));
     if (press == Press::none)
-        press = workspace.pressPad(assignments, number, Pitch{60}, touch);
+        press = workspace.pressPad(number, Pitch{60}, touch);
     if (press == Press::none)
         return;
     padFingers.emplace(finger, number);
     pads.setHeld(number, true);
-    workspace.targetPadSound(assignments.instrumentFor(number, app.editor.song()));
+    workspace.targetPadSound(app.editor.song().padInstrument(number));
 }
 
 void KeyboardArea::releasePad(int finger, const KeyTouch& touch)
@@ -354,7 +376,7 @@ void KeyboardArea::togglesChanged()
     pads.setVisible(showPads.getToggleState());
     piano.setVisible(!pads.isVisible());
     if (pads.isVisible())
-        pads.show(app.editor.song(), assignments);
+        pads.show(app.editor.song());
     else
         workspace.targetPadSound(std::nullopt);
     const KeyLayout& wanted = hasTwoRows ? static_cast<const KeyLayout&>(twoRowLayout) : pianoLayout;

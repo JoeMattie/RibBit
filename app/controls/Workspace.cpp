@@ -1219,15 +1219,6 @@ Press Workspace::pressNote(const Note& note)
     return holdNote(cursorPosition.track, note);
 }
 
-std::optional<InstrumentNumber> PadAssignments::instrumentFor(PadNumber pad, const Song& song) const
-{
-    const int track = pad.value() - 1;
-    if (song.trackLock)
-        return instrumentOfTrack(track);
-    const auto assigned = instruments.at(static_cast<std::size_t>(track));
-    return assigned && song.findInstrument(*assigned) ? assigned : std::nullopt;
-}
-
 std::optional<int> Workspace::trackForPad(PadNumber pad)
 {
     if (editor.song().trackLock)
@@ -1239,9 +1230,9 @@ std::optional<int> Workspace::trackForPad(PadNumber pad)
     return heldKeys.trackFor(std::nullopt, cursorPosition.track, Press::none);
 }
 
-Press Workspace::pressPad(const PadAssignments& pads, PadNumber pad, Pitch pitch, const KeyTouch& touch)
+Press Workspace::pressPad(PadNumber pad, Pitch pitch, const KeyTouch& touch)
 {
-    const auto instrument = pads.instrumentFor(pad, editor.song());
+    const auto instrument = editor.song().padInstrument(pad);
     if (!instrument)
         return Press::none;
     followedInHistory.reset();

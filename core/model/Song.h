@@ -74,6 +74,17 @@ struct SoundOrigin {
 /// In all racks together. Racks.h says which place is where.
 inline constexpr int allEffectPlaceCount = effectPlaceCount + masterPlaceCount + rowCount * groupPlaceCount;
 
+using PadNumber = Bounded<struct PadNumberTag, 1, trackCount>;
+
+struct PadAssignments {
+    InstrumentNumber assigned(PadNumber pad) const;
+    void set(PadNumber pad, InstrumentNumber instrument);
+    friend bool operator==(const PadAssignments&, const PadAssignments&) = default;
+
+private:
+    std::array<std::optional<InstrumentNumber>, trackCount> overrides{};
+};
+
 /// Everything that is saved in a project file and covered by undo.
 ///
 /// Change a song through Editor in core/edit, never directly, or undo will miss the change.
@@ -110,6 +121,8 @@ struct Song {
     /// Instrument Track Lock Mode: while it is on, a note plays the instrument with the number of its track, whatever
     /// number the note holds. So ask instrumentOn(), and not the note.
     bool trackLock = false;
+    PadAssignments pads{};
+    std::optional<InstrumentNumber> padInstrument(PadNumber pad) const;
 
     /// Tells one switch of Instrument Track Lock Mode from another. It is empty until the mode is first switched.
     /// Not saved, and left out of ==.

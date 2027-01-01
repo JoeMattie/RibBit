@@ -395,3 +395,33 @@ TEST_CASE("an app that is killed at any moment of that save leaves the song as i
         }
     }
 }
+
+TEST_CASE("Save As keeps custom pad assignments with Track Lock on and off")
+{
+    for (bool locked : {false, true}) {
+        Rig rig;
+        if (locked)
+            rig.switchOn();
+        const auto original = songToText(rig.editor.song(), rules).value();
+        CHECK(original.find("padAssignments") == std::string::npos);
+        const auto plain = songFromText(original, rules).value().song;
+        CHECK(songToText(plain, rules).value() == original);
+        const auto mapped = test::with(original, R"("title":)",
+            R"("padAssignments": [9,2,3,4,5,6,7,8,9,10,11,12,13,14,15,1], "title":)");
+        auto opened = songFromText(mapped, rules);
+        REQUIRE(opened.ok());
+        REQUIRE_FALSE(opened.value().report.keepOriginal());
+        CHECK(opened.value().song.pads.assigned(PadNumber{1}) == InstrumentNumber{9});
+        CHECK(opened.value().song.pads.assigned(PadNumber{16}) == InstrumentNumber{1});
+        Rig copy(opened.value().song);
+        const auto destination = songs / "Pads.rib";
+        REQUIRE(copy.app->save(destination).saved);
+        const auto saved = copy.disk.at(destination).value();
+        CHECK(saved.find("\"formatVersion\": 35,") != std::string::npos);
+        CHECK(saved.find("\"oldestReader\": 35,") != std::string::npos);
+        auto again = songFromText(saved, rules);
+        REQUIRE(again.ok());
+        CHECK(again.value().song == opened.value().song);
+        CHECK(again.value().song.padInstrument(PadNumber{1}) == InstrumentNumber{locked ? 1 : 9});
+    }
+}
