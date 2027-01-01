@@ -87,7 +87,7 @@ private:
 
 class ViewButton : public ToolButton {
 public:
-    enum class Picture { curve, rack, faders, piano, instrument, frog };
+    enum class Picture { write, curve, rack, faders, piano, instrument, frog };
     using ToolButton::ToolButton;
     void showPicture(Picture picture) { view = picture; }
 

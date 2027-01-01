@@ -580,7 +580,7 @@ TEST_CASE("opening a song at launch and reopening it leave Write off until the p
                 rig.desk.open(file);
                 REQUIRE(rig.waitUntil([&] { return rig.desk.filesOpened() == opened; }));
                 test::deliverMessages();
-                auto& write = test::PageRig::button(page, "WRITE");
+                auto& write = test::PageRig::button(page, "Write");
                 CHECK_FALSE(workspace.isWriting());
                 CHECK_FALSE(write.getToggleState());
                 CHECK(workspace.isAtHalfSpeed());

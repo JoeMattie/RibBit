@@ -465,7 +465,7 @@ TEST_CASE("the playing bank keeps the same four rows on piano and Keytar")
         };
         int bottom = 0;
         for (const auto& [interval, action] : {std::pair{"a semitone", "Stop note"}, {"3 semitones", "Pattern break"},
-                                               {"5 semitones", "Auto Step"}, {"an octave", "Write notes"}}) {
+                                               {"5 semitones", "Auto Step"}, {"an octave", "Metronome"}}) {
             const auto down = box(juce::String("Transpose down ") + interval);
             const auto up = box(juce::String("Transpose up ") + interval);
             const auto third = box(action);
@@ -474,7 +474,7 @@ TEST_CASE("the playing bank keeps the same four rows on piano and Keytar")
             CHECK(up.getY() == third.getY());
             CHECK(down.getRight() <= up.getX());
             CHECK(up.getRight() <= third.getX());
-            CHECK(third.getX() == box("Write notes").getX());
+            CHECK(third.getX() == box("Metronome").getX());
             bottom = down.getBottom();
         }
         rig.clickButton("Transpose up 3 semitones");
@@ -773,10 +773,9 @@ TEST_CASE("Write follows the automation cursor after deselection and playback st
         const auto notes = w.shownSlots();
         rig.clickButton("Automation");
         rig.clickButton("FX Shelf");
-        auto& shelf = find(rig.page, "Write automation");
-        auto& top = find(rig.page, "Write automation controls");
-        REQUIRE(shelf.getToggleState());
-        REQUIRE(top.getToggleState());
+        auto& write = find(rig.page, "Write automation controls");
+        REQUIRE(write.isShowing());
+        REQUIRE(write.getToggleState());
         rig.clickButton("FX 1 Delay Ping-pong");
         const auto old = w.shownAutomation().at(start);
         REQUIRE(old.changes.contains("effect.1.delay.ping_pong"));
@@ -793,26 +792,23 @@ TEST_CASE("Write follows the automation cursor after deselection and playback st
         CHECK(w.shownAutomation().at(start) == old);
         CHECK(w.shownAutomation().at(next).changes.contains("effect.1.delay.ping_pong"));
         CHECK(w.shownSlots() == notes);
-        rig.clickButton("FX Shelf");
-        REQUIRE(shelf.isShowing());
-        rig.clickButton("Write automation");
-        CHECK_FALSE(top.getToggleState());
-        CHECK_FALSE(shelf.getToggleState());
+        rig.clickButton("Write automation controls");
+        CHECK_FALSE(write.getToggleState());
+        CHECK(find(rig.page, "FX 1 Delay Ping-pong").isShowing());
         rig.clickSlot({1, 7});
         const auto before = w.shownAutomation();
-        rig.clickButton("FX Shelf");
-        REQUIRE(find(rig.page, "FX 1 Delay Ping-pong").isShowing());
         rig.clickButton("FX 1 Delay Ping-pong");
         CHECK(w.shownAutomation() == before);
         w.togglePlay();
         rig.run(1000);
         w.togglePlay();
         rig.clickButton("Automation");
-        CHECK_FALSE(find(rig.page, "Write notes").getToggleState());
+        CHECK(&find(rig.page, "Write notes") == &write);
+        CHECK_FALSE(write.getToggleState());
         rig.clickButton("Automation");
-        CHECK_FALSE(top.getToggleState());
+        CHECK_FALSE(write.getToggleState());
         rig.clickButton("Write automation controls");
-        CHECK(shelf.getToggleState());
+        CHECK(write.getToggleState());
     }
 }
 
@@ -855,7 +851,6 @@ TEST_CASE("Write routes only the visible grid during playback")
         CHECK(w.shownSlots() != notes);
         CHECK(w.shownAutomation() == events);
         rig.clickButton("Automation");
-        CHECK(find(rig.page, "Write automation").getToggleState());
         CHECK(find(rig.page, "Write automation controls").getToggleState());
         w.togglePlay();
     }

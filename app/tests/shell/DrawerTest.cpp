@@ -147,7 +147,7 @@ TEST_CASE("the Options drawer opens directly below its button in every window")
         const auto drawer = rig.onPage(content), button = rig.onPage(rig.options());
         CHECK(rig.page.getLocalBounds().contains(drawer));
         CHECK_FALSE(drawer.intersects(button));
-        for (const char* title : {"Automation", "RACK", "Mixer", "Piano", "Instrument Edit", "FX Shelf"})
+        for (const char* title : {"Write notes", "Automation", "RACK", "Mixer", "Piano", "Instrument Edit", "FX Shelf"})
             CHECK_FALSE(drawer.intersects(rig.onPage(find(rig.page, title))));
         CHECK_FALSE(drawer.intersects(rig.onPage(*partOf<ControlsArea>(rig.page))));
         CHECK(drawer.getY() - button.getBottom() <= look::size::gap * size.x / layout::pageWidth + 1);
@@ -169,7 +169,10 @@ TEST_CASE("the Options drawer stays inside the right edge when Velocity and Offs
     const auto button = rig.onPage(rig.options());
     REQUIRE(button.getCentreX() != before.getCentreX());
     const auto drawer = rig.onPage(*partOf<OptionsArea>(rig.page));
-    CHECK(drawer.getRight() == rig.page.getWidth() - look::size::gap);
+    CHECK(drawer.getRight() <= rig.page.getWidth() - look::size::gap);
+    CHECK(drawer.getX() >= look::size::gap);
+    CHECK(std::abs(drawer.getCentreX() - button.getCentreX()) <= 1);
+    CHECK_FALSE(drawer.intersects(rig.onPage(find(rig.page, "Write notes"))));
     CHECK(drawer.getX() < button.getX());
     CHECK(drawer.getRight() > button.getRight());
     rig.clickOn(rig.options());

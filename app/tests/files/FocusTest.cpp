@@ -593,11 +593,11 @@ TEST_CASE("Tab and a screen reader go through the bank, persistent controls and 
     const juce::StringArray shelf{"Transpose down a semitone", "Transpose up a semitone", "Stop note", "Set Notes",
                                   "Transpose down 3 semitones", "Transpose up 3 semitones", "Pattern break", "Pads",
                                   "Transpose down 5 semitones", "Transpose up 5 semitones", "Auto Step", "Computer keys",
-                                  "Transpose down an octave", "Transpose up an octave", "Write notes", "Keytar"};
+                                  "Transpose down an octave", "Transpose up an octave", "Metronome", "Keytar"};
     juce::StringArray order{"Switch grid focus", "Back to start", "Delete notes", "Clone notes", "Clone notes to the right",
                             "Cut", "Copy", "Paste", "Wrap", "Select all", "Select between two slots", "Rotate",
                             "Dragging moves notes and patterns", "Glide", "Velocity", "Offset", "Tempo", "Shuffle %",
-                            "Metronome", "Half speed", "Reverse", "Options", "Automation", "RACK",
+                            "Half speed", "Reverse", "Options", "Write notes", "Automation", "RACK",
                             "Mixer", "Grid", "Piano", "Instrument Edit", "FX Shelf"};
     order.addArray(shelf);
     rig.button("Redo").grabKeyboardFocus();
@@ -621,6 +621,7 @@ TEST_CASE("Tab and a screen reader go through the bank, persistent controls and 
                 heard.add(part->getTitle());
     };
     hearRow(partOf<ControlsArea>(rig.page));
+    hearRow(test::find(rig.page, "Write notes").getParentComponent());
     hearRow(test::find(rig.page, "Mixer").getParentComponent());
     auto* grid = partOf<GridArea>(rig.page);
     REQUIRE(grid->isAccessible());

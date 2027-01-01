@@ -7,11 +7,12 @@ namespace iconsequence::layout {
 inline constexpr int pageWidth = 1280;
 inline constexpr int pageHeight = 800;
 inline constexpr int viewWidth = 165;
+inline constexpr int writeWidth = 59;
 
 struct AreaBounds {
     // The shelf stands at the left, beside the synth strip and the keyboard.
     juce::Rectangle<int> files, songs, transport, grid, shelf, controls, synth, keyboard;
-    juce::Rectangle<int> gridViews, footerViews;
+    juce::Rectangle<int> writeView, gridViews, footerViews;
 
     // In the corner of `files`, below the song buttons.
     juce::Rectangle<int> logo;

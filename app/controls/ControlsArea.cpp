@@ -45,7 +45,6 @@ ControlsArea::ControlsArea(AppContext& contextToUse)
       workspace(contextToUse.workspace),
       offset("Offset", "Delay the note by a fraction of its step",
              {0, static_cast<int>(NoteOffset::choices.size()) - 1, 0}, offsetText),
-      arm(contextToUse.workspace),
       mixer(contextToUse)
 {
     setTitle("Controls");
@@ -137,7 +136,9 @@ void ControlsArea::connectBack()
         const bool showsNotes = workspace.side() == PatternSide::notes;
         workspace.showSide(showsNotes ? PatternSide::automation : PatternSide::notes);
     });
-    addChildComponent(arm);
+    write.setLitColours(&look::Skin::armed, &look::Skin::text);
+    write.onClick = [this] { workspace.setWriting(!workspace.isWriting()); };
+    addChildComponent(write);
 }
 
 void ControlsArea::connectNoteTools()
@@ -211,7 +212,14 @@ void ControlsArea::refresh()
     const auto parts = note ? note->offset.parts() : 0;
     offset.show(static_cast<int>(std::ranges::find(choices, parts) - choices.begin()));
     offset.setEnabled(canSelect && note.has_value());
-    arm.refresh();
+    write.setOn(workspace.isWriting());
+    write.setEnabled(showsNotes || !workspace.isHalfDone());
+    if (showsNotes)
+        write.setWords("Write notes", "The keys put notes at the cursor. Off: they only play");
+    else
+        write.setWords("Write automation controls",
+                       "Record control changes on the selected track at the cursor. With Follow on during playback, "
+                       "record at the playhead instead");
     const bool selected = workspace.isNoteSelected();
     setInstrument.setEnabled(selected && !workspace.isHalfDone() && !song.trackLock);
     setInstrument.setTooltip(song.trackLock
@@ -236,12 +244,13 @@ void ControlsArea::refresh()
         button->setEnabled(canSelect);
     if (footer.empty()) {
         velocity.setVisible(showsNotes);
-        arm.setVisible(!showsNotes);
+        write.setVisible(!showsNotes);
         copy.setVisible(workspace.isAnythingSelected());
         paste.setVisible(workspace.canPaste());
         wrap.setVisible(workspace.canPaste() && showsNotes);
     } else {
         automation.setVisible(automation.isEnabled());
+        write.setVisible(true);
         layoutFooter();
     }
 }
@@ -288,7 +297,7 @@ void ControlsArea::placeFooter(FooterButtons buttons, const std::vector<juce::Co
         for (auto* button : *group)
             button->addComponentListener(this);
     for (auto* button : {&buttons.switchGrid, &buttons.toStart, &buttons.clear, &buttons.clone, &buttons.repeat, &wrap,
-                         &buttons.select, &buttons.rotate, &buttons.metronome, &buttons.halfSpeed, &buttons.reverse})
+                         &buttons.select, &buttons.rotate, &buttons.halfSpeed, &buttons.reverse})
         addAndMakeVisible(button);
 
     buttons.repeat.setButtonText("Repeat");
@@ -297,8 +306,8 @@ void ControlsArea::placeFooter(FooterButtons buttons, const std::vector<juce::Co
     footer = {&buttons.switchGrid, &buttons.toStart};
     footer.insert(footer.end(), noteEdits.begin(), noteEdits.end());
     footer.insert(footer.end(), patternEdits.begin(), patternEdits.end());
-    footer.insert(footer.end(), {&buttons.select, &buttons.rotate, &dragAction, &glide, &velocity, &offset,
-                                 &arm, &tempo, &shuffle, &buttons.metronome, &buttons.halfSpeed, &buttons.reverse, &options});
+    footer.insert(footer.end(), {&buttons.select, &buttons.rotate, &dragAction, &glide, &velocity, &offset, &tempo,
+                                 &shuffle, &buttons.halfSpeed, &buttons.reverse, &options});
     int order = 1;
     for (auto* part : footer) {
         part->setExplicitFocusOrder(order++);
@@ -320,7 +329,6 @@ void ControlsArea::layoutFooter()
     const bool showValues = !patternTarget && notes && workspace.isNoteSelected();
     velocity.setVisible(showValues && velocity.isEnabled());
     offset.setVisible(showValues && offset.isEnabled());
-    arm.setVisible(!notes && arm.isEnabled());
 
     auto commands = footer;
     if (!showValues) {
@@ -353,7 +361,7 @@ void ControlsArea::resized()
                       {numbers, {{&shuffle, number}}},
                       {block, {{&slower, inBlock}, {&faster, inBlock}}},
                       {lastNumbers, {{&tempo, number}}}});
-    arm.setBounds(velocity.getBounds());
+    write.setBounds(velocity.getBounds());
 }
 
 } // namespace iconsequence

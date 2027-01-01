@@ -1,7 +1,6 @@
 #pragma once
 
 #include "../mixer/MixerButton.h"
-#include "ArmButton.h"
 #include "NumberControl.h"
 #include "ToolButton.h"
 #include "ValueSlider.h"
@@ -19,12 +18,13 @@ public:
     ~ControlsArea() override;
 
     ToolButton& setNotesButton() { return setInstrument; }
+    ViewButton& writeButton() { return write; }
     ViewButton& automationButton() { return automation; }
     MixerButton& mixerButton() { return mixer; }
 
     void setPatternTarget(bool);
     struct FooterButtons {
-        ToolButton &switchGrid, &toStart, &clear, &clone, &repeat, &select, &rotate, &metronome, &halfSpeed, &reverse;
+        ToolButton &switchGrid, &toStart, &clear, &clone, &repeat, &select, &rotate, &halfSpeed, &reverse;
     };
     void placeFooter(FooterButtons, const std::vector<juce::Component*>& patterns);
 
@@ -72,7 +72,7 @@ private:
     ToolButton glide{Icon::glide, "Glide", "Glide", "The note at the cursor slides from the note before it"};
     ViewButton automation{Icon::automationNote, "Automation", "Automation",
                           "Turns the pattern over. On its back are the notes that change the sound of the song"};
-    ArmButton arm; // Where the velocity is on the front, because automation notes have none.
+    ViewButton write{Icon::write, "Write", "Write notes", "The keys put notes at the cursor. Off: they only play"};
     ToolButton cut{Icon::cut, "Cut", "Cut"};
     ToolButton copy{Icon::copy, "Copy", "Copy"};
     ToolButton paste{Icon::paste, "Paste", "Paste", "Puts the copied notes at the cursor"};

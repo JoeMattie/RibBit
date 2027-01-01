@@ -219,18 +219,44 @@ void ViewButton::paintButton(juce::Graphics& g, bool isHovered, bool isPressed)
     if (!view)
         return ToolButton::paintButton(g, isHovered, isPressed);
     const auto face = getLocalBounds().toFloat().reduced(1);
-    g.setColour(juce::Colour{isPressed ? 0xff1e2936 : isHovered ? 0xff435263 : 0xff303b49});
+    const bool isWrite = *view == Picture::write;
+    const bool litWrite = isWrite && getToggleState();
+    const juce::Colour writeInk{0xff101822};
+    g.setColour(litWrite ? (isPressed   ? juce::Colour{0xffd94865}
+                            : isHovered ? juce::Colour{0xffff7891}
+                                        : viewRed)
+                         : juce::Colour{isPressed   ? 0xff1e2936
+                                        : isHovered ? 0xff435263
+                                                    : 0xff303b49});
     g.fillRoundedRectangle(face, 5);
     g.setColour(getToggleState() ? viewRed : juce::Colour{0xff465363});
     g.drawRoundedRectangle(face, 5, 2);
     if (hasKeyboardFocus(false)) {
-        g.setColour(juce::Colours::white);
+        g.setColour(litWrite ? writeInk : juce::Colours::white);
         g.drawRoundedRectangle(face.reduced(2), 4, 1);
+    }
+    if (isWrite) {
+        if (!isEnabled())
+            g.beginTransparencyLayer(0.4f);
+        if (litWrite) {
+            g.setColour(writeInk);
+            g.fillRoundedRectangle(face.getX() + 10.0f, face.getY() + 2.0f, face.getWidth() - 20.0f, 2.0f, 1.0f);
+        }
+        auto area = getLocalBounds().reduced(3, 4).withTrimmedTop(2);
+        g.setColour(litWrite ? writeInk : juce::Colour{0xffeef5ff});
+        g.setFont(look::font::label());
+        g.drawFittedText("WRITE", area.removeFromBottom(13), juce::Justification::centred, 1);
+        drawIcon(g, Icon::write, area.toFloat(), isEnabled());
+        if (!isEnabled())
+            g.endTransparencyLayer();
+        return;
     }
     g.setOrigin(getLocalBounds().getCentre());
     if (!isEnabled())
         g.beginTransparencyLayer(0.4f);
     switch (*view) {
+    case Picture::write:
+        break;
     case Picture::curve:
         g.setColour(juce::Colour{0xffeef5ff});
         g.strokePath(juce::Drawable::parseSVGPath("M-16 10 C5 10 -5 -10 16 -10"), juce::PathStrokeType{3});
