@@ -32,19 +32,19 @@ Pitch firstC(Pitch firstKey)
     return Pitch(Pitch::lowest + octave * semitonesPerOctave);
 }
 
-juce::StringArray rootNames()
+std::vector<ChoiceButton::Choice> rootNames()
 {
-    juce::StringArray names;
+    std::vector<ChoiceButton::Choice> names;
     for (int semitone = 0; semitone < semitonesPerOctave; ++semitone)
-        names.add(piano::noteNameOf(Pitch(Pitch::lowest + semitone)));
+        names.push_back({piano::noteNameOf(Pitch(Pitch::lowest + semitone)), {}});
     return names;
 }
 
-juce::StringArray scaleNames()
+std::vector<ChoiceButton::Choice> scaleNames()
 {
-    juce::StringArray names;
+    std::vector<ChoiceButton::Choice> names;
     for (const ScaleInfo& info : scaleTable())
-        names.add(info.label);
+        names.push_back({info.label, info.group});
     return names;
 }
 
