@@ -801,5 +801,14 @@ TEST_CASE("pictures of the radar and Mixer sharing the grid")
         click(*rig.page, "Options");
         click(*rig.page, "RACK");
         keep("revealed");
+        click(*rig.page, "RACK");
+        REQUIRE_FALSE(rig.app.workspace.isGridCovered());
+        keep("returned-above-mixer");
+        click(*rig.page, "Mixer");
+        click(*rig.page, "Glass of FX 1");
+        click(*rig.page, "RACK");
+        click(*rig.page, "RACK");
+        REQUIRE_FALSE(find(*rig.page, "Glass of FX 1").getToggleState());
+        keep("returned-full");
     }
 }

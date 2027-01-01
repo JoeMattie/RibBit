@@ -724,8 +724,7 @@ TEST_CASE("Mixer returns to the grid under RACK and the delay before switching s
             REQUIRE(rig.workspace.isGridCovered());
             rig.clickButton("RACK");
             rig.clickButton("RACK");
-            REQUIRE(find(rig.page, "Back to all effects").isShowing());
-            rig.clickButton("Edit FX 1");
+            CHECK_FALSE(find(rig.page, "Back to all effects").isShowing());
             checkGrid();
             rig.clickButton("RACK");
             rig.clickButton("Edit FX 1");
@@ -742,43 +741,70 @@ TEST_CASE("Mixer returns to the grid under RACK and the delay before switching s
     }
 }
 
-TEST_CASE("Shark Bite covers RACK and a RACK press reveals it before hiding it")
+namespace {
+void checkRadarReturn(juce::Point<int> size, PatternSide side, bool mixerOn, bool rackOn)
 {
-    for (const bool mixerOn : {true, false}) {
-        for (const bool rackOn : {true, false}) {
-            CAPTURE(mixerOn);
-            CAPTURE(rackOn);
-            RowsPage rig;
-            REQUIRE(rig.workspace.change(setEffect(0, Compressor{})));
-            if (mixerOn)
-                rig.clickButton("Mixer");
-            rig.clickButton("FX Shelf");
-            if (rackOn)
-                rig.clickButton("RACK");
-            const auto writing = rig.workspace.isWriting();
-            const auto check = [&](bool active, bool radar) {
-                CHECK(find(rig.page, "RACK").getToggleState() == active);
-                CHECK(find<juce::Component>(rig.page, "Track 1 send to FX 2").isShowing() == (active && !radar));
-                CHECK(find(rig.page, "Glass of FX 1").getToggleState() == radar);
-                CHECK(find(rig.page, "Mixer").getToggleState() == mixerOn);
-                CHECK(find(rig.page, "FX Shelf").getToggleState());
-                CHECK(rig.workspace.isGridCovered() == (mixerOn && (active || radar)));
-                CHECK(rig.workspace.isWriting() == writing);
-                CHECK(rig.workspace.cursor() == rig.start);
-            };
-            rig.clickButton("Glass of FX 1");
-            check(rackOn, true);
-            rig.clickButton("Glass of FX 1");
-            check(rackOn, false);
-            rig.clickButton("Glass of FX 1");
-            rig.clickButton("RACK");
-            check(true, false);
-            rig.clickButton("RACK");
-            check(false, true);
-            rig.clickButton("Glass of FX 1");
-            check(false, false);
-        }
-    }
+    CAPTURE(size.x);
+    CAPTURE(side);
+    CAPTURE(mixerOn);
+    CAPTURE(rackOn);
+    RowsPage rig;
+    rig.setPageSize(size);
+    REQUIRE(rig.workspace.change(setEffect(0, Compressor{})));
+    rig.workspace.showSide(side);
+    rig.workspace.select({1, 4, 2, 4});
+    const auto selection = rig.workspace.selection();
+    const auto cursor = rig.workspace.cursor();
+    const auto writing = rig.workspace.isWriting();
+    const auto full = rig.placeOf(rig.grid);
+    rig.clickButton("FX Shelf");
+    if (mixerOn)
+        rig.clickButton("Mixer");
+    const auto scroll = [&] {
+        const auto before = rig.placeOf(rig.grid);
+        rig.window.turnWheelAt(rig.grid, rig.centreOf({2, 2}), {.deltaY = -10.0f}, rig.time += 1000);
+        deliverMessages();
+        const auto after = rig.placeOf(rig.grid);
+        REQUIRE(after.getY() < before.getY());
+        return after;
+    };
+    const auto expected = mixerOn ? scroll() : full;
+    if (rackOn)
+        rig.clickButton("RACK");
+    const auto check = [&](bool active, bool radar) {
+        CHECK(find(rig.page, "RACK").getToggleState() == active);
+        CHECK(find<juce::Component>(rig.page, "Track 1 send to FX 2").isShowing() == (active && !radar));
+        CHECK(find(rig.page, "Glass of FX 1").getToggleState() == radar);
+        CHECK(find(rig.page, "Mixer").getToggleState() == mixerOn);
+        CHECK(find(rig.page, "FX Shelf").getToggleState());
+        CHECK(rig.workspace.isGridCovered() == (mixerOn && (active || radar)));
+    };
+    rig.clickButton("Glass of FX 1");
+    check(rackOn, true);
+    rig.clickButton("Glass of FX 1");
+    check(rackOn, false);
+    rig.clickButton("Glass of FX 1");
+    const auto scrolled = mixerOn ? expected : scroll();
+    rig.clickButton("RACK");
+    check(true, false);
+    CHECK(rig.placeOf(rig.grid) == scrolled);
+    rig.clickButton("RACK");
+    check(false, false);
+    CHECK(rig.placeOf(rig.grid) == expected);
+    CHECK(rig.workspace.side() == side);
+    CHECK(rig.workspace.selection() == selection);
+    CHECK(rig.workspace.cursor() == cursor);
+    CHECK(rig.workspace.isWriting() == writing);
+}
+} // namespace
+
+TEST_CASE("Shark Bite covers RACK and a second RACK press restores the selected grid")
+{
+    for (const auto size : sizes)
+        for (const auto side : {PatternSide::notes, PatternSide::automation})
+            for (const bool mixerOn : {true, false})
+                for (const bool rackOn : {true, false})
+                    checkRadarReturn(size, side, mixerOn, rackOn);
 }
 
 TEST_CASE("Automation switches hidden grids beneath visible RACK but reveals the grid beneath radar")
