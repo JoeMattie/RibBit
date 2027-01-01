@@ -12,10 +12,10 @@
 
 using namespace iconsequence;
 
-TEST_CASE("Factory Snare offers twenty distinct drum hits with Copper Crack first")
+TEST_CASE("Factory Snare offers thirty-two distinct drum hits with Copper Crack first")
 {
     const auto& presets = factoryPresets(Family::snare);
-    REQUIRE(presets.size() == 20);
+    REQUIRE(presets.size() == 32);
     CHECK(presets.front().sound.name == "Copper Crack");
     CHECK(factoryDefault(Family::snare) == presets.front().sound);
 
