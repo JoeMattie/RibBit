@@ -248,7 +248,7 @@ TEST_CASE("every full group opens its last four pedals on the shelf at both page
     REQUIRE(rig.app.workspace.openSong(song).ok());
     rig.deliverChanges();
     rig.press(rig.mixer());
-    rig.press(find(rig.page, "SENDS"));
+    rig.press(find(rig.page, "RACK"));
     for (const auto size : {juce::Point{960, 600}, juce::Point{1280, 800}}) {
         CAPTURE(size.x);
         rig.page.setSize(size.x, size.y);
