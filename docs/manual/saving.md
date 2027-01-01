@@ -1,6 +1,8 @@
 # Save, open, and export songs
 
-Songs are `.rib` files. Use the **SONG** window to open or save them, and to export audio, MIDI or a copy of the project. For every rule about the **SONG** window and file locations, see [Song window and files](song-window.md).
+For the browser beta, see [Save and reopen browser projects](browser-projects.md).
+
+Desktop songs are `.rib` files. Use the **SONG** window to open or save them, and to export audio, MIDI or a copy of the project. For every rule about the **SONG** window and file locations, see [Song window and files](song-window.md).
 
 Test 72 and older warn about songs with [any of the six new pedals](test-73-pedals.md) or their automation. They play without the parts they cannot read. **Save** asks for a new name to protect the original.
 

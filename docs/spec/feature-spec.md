@@ -1627,7 +1627,7 @@ After NEW, CLONE and REPEAT, what is new is selected, and it is on the screen.
 | The same pattern elsewhere | Looks like any other. Only what is selected has a green frame, also while the song plays (**Decided**). |
 | The column that plays | A line under its number grows with the steps that have played. |
 | A selected group, and what LOOP repeats | A bar over the numbers of these columns. The one of LOOP has the signs of a repeat at its ends. |
-| A song longer than the strip | The earlier **Decided** layout specified 18 whole columns and half of column 19. Test 76 shows 16 whole columns at 1280 by 800. |
+| A song longer than the strip | **Decided.** At 1280 × 800, the Pattern Grid shows 16 whole columns when scrolled fully left. About a quarter of column 17 appears only if the song has that column. The grid adds no hint for an empty drop target. Scrolling can expose partial columns as usual. |
 | Scrolling | The wheel scrolls over pattern slots except on a single selected pattern, where it changes the number. Drag to an edge to scroll. |
 | A column that is cut off | It takes clicks and drags like any other. |
 | The second press of a left double click | It does nothing when the Pattern Grid has scrolled since the first press, because another slot may lie under the pointer. |

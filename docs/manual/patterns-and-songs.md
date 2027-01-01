@@ -10,6 +10,8 @@ The **Note Grid** edits the chosen pattern. The **Pattern Grid** shows where pat
 
 ## Columns and rows
 
+At 1280 × 800, scroll all the way left to see 16 whole columns in the **Pattern Grid**. If the song has a column 17, about a quarter of it shows at the right edge. An empty drop target alone adds no such hint. As you scroll, you can see parts of columns at either edge.
+
 A song is a row of numbered columns. Each column has four rows. The four rows play together, and each row plays one pattern on its four tracks:
 
 | Row in the **Pattern Grid** | Tracks in the **Note Grid** |
