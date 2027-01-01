@@ -1,7 +1,14 @@
+#include "synth/engine/LiveEngine.h"
+#include "synth/instruments/ControlTable.h"
 #include "synth/instruments/Factory.h"
 
 #include <doctest/doctest.h>
 
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <limits>
+#include <memory>
 #include <set>
 #include <string>
 #include <string_view>
@@ -9,31 +16,191 @@
 
 using namespace iconsequence;
 
-TEST_CASE("Every factory folder has a playable default and unambiguous names")
+namespace {
+
+struct ExpectedFolder {
+    std::string_view name;
+    Family family;
+    std::size_t count;
+    bool isDrum;
+    std::vector<std::string_view> preserved;
+};
+
+void checkValidControls(const ControlValues& controls, bool allowOscillatorSwitch)
 {
+    for (const auto& [id, value] : controls) {
+        CAPTURE(id);
+        if (allowOscillatorSwitch && id == oscillatorSwitch) {
+            CHECK((value == ControlValue(std::string(oscillatorIsOn))
+                || value == ControlValue(std::string(oscillatorIsOff))));
+            continue;
+        }
+        const auto control = findControl(id);
+        REQUIRE(control.has_value());
+        CHECK(valueFrom(controlInfo(*control), value).has_value());
+    }
+}
+
+struct AudioMetrics {
+    float peak = 0;
+    float rms = 0;
+    std::vector<float> signature;
+};
+
+AudioMetrics auditHoldPreview(const Instrument& sound)
+{
+    auto engine = std::make_unique<LiveEngine>();
+    auto song = std::make_shared<Song>(makeNewSong());
+    song->instruments = {sound};
+    engine->prepare(48000, 480);
+    engine->setSong(song);
+    REQUIRE(engine->previewDown(0, Note{.pitch = Pitch{60}, .instrument = InstrumentNumber{1}, .velocity = Velocity{127}}));
+
+    AudioMetrics metrics;
+    constexpr int holdBlocks = 60; // 0.6 s held preview.
+    metrics.signature.reserve(holdBlocks * 48);
+    double sumSquares = 0;
+    std::size_t totalSamples = 0;
+    for (int block = 0; block < holdBlocks; ++block) {
+        float left[480], right[480];
+        engine->process(left, right, 480);
+        for (int frame = 0; frame < 480; ++frame) {
+            REQUIRE(std::isfinite(left[frame]));
+            REQUIRE(std::isfinite(right[frame]));
+            metrics.peak = std::max({metrics.peak, std::abs(left[frame]), std::abs(right[frame])});
+            sumSquares += double{left[frame]} * left[frame] + double{right[frame]} * right[frame];
+            ++totalSamples;
+            if (frame % 10 == 0)
+                metrics.signature.push_back(0.5f * (left[frame] + right[frame]));
+        }
+    }
+    REQUIRE(engine->previewUp(0));
+    for (int block = 0; block < 4; ++block) {
+        float left[480], right[480];
+        engine->process(left, right, 480);
+        for (int frame = 0; frame < 480; ++frame) {
+            REQUIRE(std::isfinite(left[frame]));
+            REQUIRE(std::isfinite(right[frame]));
+            metrics.peak = std::max({metrics.peak, std::abs(left[frame]), std::abs(right[frame])});
+        }
+    }
+    metrics.rms = static_cast<float>(std::sqrt(sumSquares / static_cast<double>(totalSamples * 2)));
+    float sigPeak = 0;
+    for (float s : metrics.signature)
+        sigPeak = std::max(sigPeak, std::abs(s));
+    if (sigPeak > 0)
+        for (float& s : metrics.signature)
+            s /= sigPeak;
+    return metrics;
+}
+
+} // namespace
+
+TEST_CASE("Every factory folder has exact counts, preserved Test 81 names, and valid non-clipping audio")
+{
+    const std::array expected{
+        ExpectedFolder{"Kick", Family::kick, 32, true,
+            {"Iron Heel", "Brick Punch", "Snap Hammer", "Oak Beater", "Steel Toe", "Short Knock", "Dry Tap",
+                "Hollow Box", "Felt Thud", "Soft Pillow", "Round Boom", "Deep Drop", "Long Sub", "Rubber Bounce",
+                "Laser Stomp", "Dusty Boot", "Fuzz Floor", "Bit Crunch", "Tin Thump", "Thunder Roll"}},
+        ExpectedFolder{"Snare", Family::snare, 32, true,
+            {"Copper Crack", "Maple Thump", "Steel Pop", "Brick Wall", "Velvet Tap", "Paper Flick", "Brush Sweep",
+                "Wire Hiss", "Tight Collar", "Deep Pocket", "Tin Roof", "Neon Snap", "Glass Rim", "Hollow Shell",
+                "Loose Lugs", "Dust Cloud", "Short Fuse", "Thunder Drum", "Arcade Zip", "Frozen Lake"}},
+        ExpectedFolder{"Hat", Family::hat, 32, true,
+            {"Crisp Closed", "Pin Tick", "Dust Puff", "Paper Cut", "Velvet Pedal", "Dry Sand", "Steel Snap",
+                "Brass Knock", "Chrome Bite", "Tin Clack", "Glass Chip", "Wire Rattle", "Hollow Tick", "Bright Sizzle",
+                "Loose Chain", "Half Open", "Air Brush", "Dark Wash", "Open Brass", "Long Shimmer"}},
+        ExpectedFolder{"Crash", Family::crash, 48, true, {"Bronze Crash"}},
+        ExpectedFolder{"Bass", Family::bass, 64, false,
+            {"Velvet Bass", "Pure Sub", "Hollow Square", "Muted Thumb", "Rubber Pluck", "Glass String", "Picked Saw",
+                "Pinched Pulse", "Brass Steps", "Reed Growl", "Organ Pedal", "Choir Bloom", "Ripped Cone", "Acid Snap",
+                "Rising Wah", "Slow Swell", "Tremolo Throb", "Rolling Filter", "Detuned Drift", "Falling Sub"}},
+        ExpectedFolder{"Lead", Family::lead, 64, false,
+            {"Copper Saw", "Hollow Reed", "Glass Pin", "Arcade Pulse", "Velvet Fifth", "Neon Brass", "Rain Drop",
+                "Thin Wire", "Twin Peaks", "Paper Flute", "Chrome Bell", "Nasal Buzz", "Soft Beacon", "Electric Bow",
+                "Stair Crunch", "Amber Pluck", "Ghost Whistle", "Split Octave", "Radar Sweep", "Burning Saw"}},
+        ExpectedFolder{"Pad", Family::pad, 32, false,
+            {"Velvet Strings", "Glass Choir", "Low Lantern", "Reed Swell", "Silver Fifth", "Soft Organ",
+                "Breathing Brass", "Distant Bells", "Hollow Flutes", "Trembling Silk", "Frosted Pulse", "Wind Pipes",
+                "Tape Choir", "Deep Current", "Spinning Glass", "Bit Veil", "Muted Horns", "Cathedral Air",
+                "Copper Halo", "Fading Stars"}},
+    };
+
     const auto folders = factoryFolders();
-    const std::vector<std::string_view> expectedNames{"Kick", "Snare", "Hat", "Crash", "Bass", "Lead", "Pad"};
-    REQUIRE(folders.size() == expectedNames.size());
+    REQUIRE(folders.size() == expected.size());
 
     std::set<std::string> names;
     std::size_t total = 0;
+    float overallMinPeak = std::numeric_limits<float>::max();
+    float overallMaxPeak = 0;
+    float overallMinRms = std::numeric_limits<float>::max();
+    float overallMaxRms = 0;
+
     for (std::size_t index = 0; index < folders.size(); ++index) {
         const auto& folder = folders[index];
-        CHECK(std::string_view(folder.name) == expectedNames[index]);
-        const std::size_t expectedCount = std::string_view(folder.name) == "Crash" ? 48 : 20;
-        REQUIRE(folder.presets.size() == expectedCount);
-        const auto family = static_cast<Family>(index);
-        CHECK(&factoryDefault(family) == &folder.presets.front().sound);
-        CHECK(&factoryPresets(family) == &folder.presets);
+        const auto& want = expected[index];
+        const std::string folderName(folder.name);
+        CAPTURE(folderName);
+        CHECK(std::string_view(folder.name) == want.name);
+        CHECK(folder.presets.size() == want.count);
+        CHECK(&factoryDefault(want.family) == &folder.presets.front().sound);
+        CHECK(&factoryPresets(want.family) == &folder.presets);
         total += folder.presets.size();
-        const bool isDrumFolder = index < 4;
-        for (const auto& preset : folder.presets) {
-            CAPTURE(folder.name);
-            CAPTURE(preset.sound.name);
-            CHECK_FALSE(preset.sound.name.empty());
-            CHECK(names.insert(preset.sound.name).second);
-            CHECK(preset.sound.isDrum == isDrumFolder);
+
+        for (std::size_t p = 0; p < want.preserved.size() && p < folder.presets.size(); ++p)
+            CHECK(folder.presets[p].sound.name == want.preserved[p]);
+
+        float folderMinPeak = std::numeric_limits<float>::max();
+        float folderMaxPeak = 0;
+        float folderMinRms = std::numeric_limits<float>::max();
+        float folderMaxRms = 0;
+        std::vector<std::vector<float>> signatures;
+        for (std::size_t i = 0; i < folder.presets.size(); ++i) {
+            const auto& preset = folder.presets[i];
+            const auto& sound = preset.sound;
+            CAPTURE(sound.name);
+            CHECK_FALSE(sound.name.empty());
+            CHECK(sound.name.size() <= static_cast<std::size_t>(longestInstrumentName));
+            CHECK(sound.name.find_first_of("0123456789") == std::string::npos);
+            CHECK_FALSE(preset.purpose.empty());
+            CHECK(names.insert(sound.name).second);
+            CHECK(std::ranges::none_of(builtInPresets(), [&](const Preset& builtIn) {
+                return builtIn.sound.name == sound.name;
+            }));
+            CHECK(sound.isDrum == want.isDrum);
+
+            checkValidControls(sound.controls, false);
+            for (const auto& other : sound.otherOscillators)
+                if (!other.empty())
+                    checkValidControls(other, true);
+
+            const auto metrics = auditHoldPreview(sound);
+            folderMinPeak = std::min(folderMinPeak, metrics.peak);
+            folderMaxPeak = std::max(folderMaxPeak, metrics.peak);
+            folderMinRms = std::min(folderMinRms, metrics.rms);
+            folderMaxRms = std::max(folderMaxRms, metrics.rms);
+
+            CHECK(metrics.peak > 0.04f);
+            CHECK(metrics.peak <= 0.90f);
+            CHECK(metrics.rms > 0.0015f);
+
+            for (const auto& prior : signatures) {
+                double maxDiff = 0;
+                for (std::size_t k = 0; k < metrics.signature.size(); ++k)
+                    maxDiff = std::max(maxDiff, static_cast<double>(std::abs(metrics.signature[k] - prior[k])));
+                CHECK(maxDiff > 0.02);
+            }
+            signatures.push_back(metrics.signature);
         }
+        overallMinPeak = std::min(overallMinPeak, folderMinPeak);
+        overallMaxPeak = std::max(overallMaxPeak, folderMaxPeak);
+        overallMinRms = std::min(overallMinRms, folderMinRms);
+        overallMaxRms = std::max(overallMaxRms, folderMaxRms);
+        MESSAGE(folderName << ": count=" << folder.presets.size() << " peak=[" << folderMinPeak << ", " << folderMaxPeak
+                           << "] rms=[" << folderMinRms << ", " << folderMaxRms << "]");
     }
-    CHECK(total == 168);
+    MESSAGE("Total presets=" << total << " peak=[" << overallMinPeak << ", " << overallMaxPeak << "] rms=["
+                             << overallMinRms << ", " << overallMaxRms << "]");
+    CHECK(total == 304);
 }
