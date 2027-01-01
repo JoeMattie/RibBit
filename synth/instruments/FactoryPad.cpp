@@ -15,10 +15,14 @@ ControlValues layer(std::string wave, double volume, double attack, double relea
     return settings;
 }
 
-Preset pairOf(std::string name, std::string_view purpose, ControlValues first, ControlValues second)
+Preset pairOf(std::string name, std::string_view purpose, ControlValues first, ControlValues second,
+    ControlValues third = {})
 {
     second.emplace(oscillatorSwitch, std::string(oscillatorIsOn));
-    return {purpose, {.name = std::move(name), .controls = std::move(first), .otherOscillators = {std::move(second)}}};
+    if (!third.empty())
+        third.emplace(oscillatorSwitch, std::string(oscillatorIsOn));
+    return {purpose, {.name = std::move(name), .controls = std::move(first),
+        .otherOscillators = {std::move(second), std::move(third)}}};
 }
 
 } // namespace
@@ -96,6 +100,62 @@ std::vector<Preset> pad()
             layer("chime", 0.42, 135, 1460, {{"tune", 24.0}, {"decay", 1350.0}, {"sustain", 12.0}}),
             layer("sine", 0.58, 455, 2280, {{"tune", 12.0}, {"lfo_target", "volume"},
                 {"lfo_amount", 39.0}, {"lfo_hz", 1.4}})),
+
+        pairOf("Analog Horizon", "Wide three-oscillator saw bed with warm bloom",
+            layer("saw", 0.46, 260, 1450, {{"fine_tune", -8.0}, {"pan", -48.0}, {"cutoff", 1650.0}}),
+            layer("saw", 0.46, 320, 1550, {{"fine_tune", 8.0}, {"pan", 48.0}, {"cutoff", 1950.0}}),
+            layer("triangle", 0.4, 190, 1200, {{"tune", -12.0}, {"cutoff", 900.0}})),
+        pairOf("Lush Major", "A full major triad swelling gently in stereo",
+            layer("saw", 0.44, 240, 1350, {{"cutoff", 1750.0}, {"sweep_to_cutoff", -1.6},
+                {"sweep_time", 1200.0}}),
+            layer("saw", 0.38, 310, 1450, {{"tune", 4.0}, {"pan", -38.0}, {"cutoff", 1600.0}}),
+            layer("saw", 0.38, 360, 1550, {{"tune", 7.0}, {"pan", 38.0}, {"cutoff", 1800.0}})),
+        pairOf("Velvet Minor", "A moody minor triad with a creamy filter",
+            layer("triangle", 0.52, 220, 1300, {{"cutoff", 1450.0}}),
+            layer("saw", 0.38, 320, 1500, {{"tune", 3.0}, {"pan", -42.0}, {"cutoff", 1250.0}}),
+            layer("saw", 0.38, 380, 1600, {{"tune", 7.0}, {"pan", 42.0}, {"cutoff", 1350.0}})),
+        pairOf("Suspended Mist", "Floating suspended chord with gentle stereo drift",
+            layer("sine", 0.54, 280, 1650, {{"sub_level", 18.0}}),
+            layer("triangle", 0.38, 410, 1800, {{"tune", 2.0}, {"pan", -34.0}, {"lfo_target", "pan"},
+                {"lfo_hz", 0.42}, {"lfo_amount", 48.0}}),
+            layer("chime", 0.24, 520, 2100, {{"tune", 7.0}, {"pan", 34.0}, {"cutoff", 3600.0}})),
+        pairOf("Celestial Choir", "Wide vocal halo crowned by an octave sheen",
+            layer("voice", 0.5, 340, 1750, {{"fine_tune", -5.0}, {"pan", -38.0}, {"cutoff", 3400.0}}),
+            layer("voice", 0.5, 420, 1850, {{"fine_tune", 5.0}, {"pan", 38.0}, {"cutoff", 3600.0}}),
+            layer("sine", 0.28, 560, 2200, {{"tune", 12.0}})),
+        pairOf("Midnight Tape", "Warm drifting lo-fi pad with soft air",
+            layer("triangle", 0.62, 190, 1150, {{"cutoff", 1250.0}, {"lfo_hz", 0.78}, {"lfo_amount", 14.0}}),
+            layer("saw", 0.36, 310, 1300, {{"fine_tune", 7.0}, {"cutoff", 880.0}, {"lfo_hz", 0.62},
+                {"lfo_amount", -12.0}}),
+            layer("hiss", 0.14, 240, 1100, {{"filter_type", "band"}, {"cutoff", 2200.0},
+                {"resonance", 14.0}})),
+        pairOf("Ocean Swell", "Deep rolling pad with slow airy wash",
+            layer("saw", 0.56, 460, 2000, {{"tune", -12.0}, {"cutoff", 720.0}, {"resonance", 24.0},
+                {"lfo_target", "cutoff"}, {"lfo_hz", 0.28}, {"lfo_amount", 30.0}}),
+            layer("hiss", 0.22, 520, 1850, {{"filter_type", "band"}, {"cutoff", 1600.0},
+                {"resonance", 28.0}, {"lfo_target", "cutoff"}, {"lfo_hz", 0.22}, {"lfo_amount", 36.0}})),
+        pairOf("Crystal Shimmer", "Sparkling upper chime over a smooth fifth bed",
+            layer("sine", 0.56, 210, 1500, {{"fine_tune", -4.0}}),
+            layer("chime", 0.34, 340, 2100, {{"tune", 12.0}, {"pan", -36.0}, {"cutoff", 5600.0}}),
+            layer("triangle", 0.3, 440, 1850, {{"tune", 7.0}, {"pan", 36.0}})),
+        pairOf("Dark Nebula", "Brooding sci-fi pad with slow resonant motion",
+            layer("tear", 0.48, 380, 1800, {{"tune", -12.0}, {"cutoff", 620.0}, {"resonance", 38.0},
+                {"lfo_target", "cutoff"}, {"lfo_hz", 0.38}, {"lfo_amount", 32.0}}),
+            layer("sine", 0.52, 260, 1550, {{"tune", -12.0}, {"fine_tune", 6.0}})),
+        pairOf("Pulse Cloud", "Stereo drifting pulse waves with opposite sweeps",
+            layer("pulse", 0.44, 290, 1400, {{"width", 18.0}, {"pan", -44.0}, {"cutoff", 1500.0},
+                {"resonance", 22.0}, {"lfo_target", "cutoff"}, {"lfo_hz", 0.52}, {"lfo_amount", 28.0}}),
+            layer("pulse", 0.44, 350, 1500, {{"width", 36.0}, {"pan", 44.0}, {"cutoff", 1300.0},
+                {"resonance", 22.0}, {"lfo_target", "cutoff"}, {"lfo_hz", 0.52}, {"lfo_amount", -28.0}})),
+        pairOf("Golden Fifth", "Warm orchestral fifth backed by soft voices",
+            layer("saw", 0.52, 250, 1400, {{"cutoff", 1850.0}, {"pan", -24.0}}),
+            layer("voice", 0.42, 420, 1750, {{"tune", 7.0}, {"pan", 28.0}, {"cutoff", 2600.0}}),
+            layer("sine", 0.28, 320, 1600, {{"tune", 12.0}})),
+        pairOf("Dawn Horizon", "Slow sunrise swell opening from dark to bright",
+            layer("saw", 0.5, 620, 2100, {{"cutoff", 2800.0}, {"sweep_to_cutoff", -3.2},
+                {"sweep_time", 1600.0}, {"pan", -26.0}}),
+            layer("organ", 0.42, 540, 1900, {{"cutoff", 2100.0}, {"sweep_to_cutoff", -2.4},
+                {"sweep_time", 1400.0}, {"pan", 26.0}})),
     };
 }
 
