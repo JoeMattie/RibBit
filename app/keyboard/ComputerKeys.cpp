@@ -1,5 +1,6 @@
 #include "ComputerKeys.h"
 #include "ComputerKeyboard.h"
+#include "TwoRowLayout.h"
 
 #include <string_view>
 
@@ -10,7 +11,6 @@ namespace {
 constexpr std::string_view pianoPlaces = "ZSXDCVGBHNJM,L.;/"; // From a C on, white and black keys as they come.
 constexpr std::string_view bottomPlaces = "ZXCVBNM,./";
 constexpr std::string_view topPlaces = "ASDFGHJKL;";
-constexpr int semitonesToTopRow = 4; // From the C to the top key on its left edge.
 
 /// The system leaves letters such as ö as they are, but keyboards have capitals.
 char32_t capital(char32_t letter)
@@ -21,13 +21,13 @@ char32_t capital(char32_t letter)
     return static_cast<char32_t>(juce::CharacterFunctions::toUpperCase(static_cast<juce::juce_wchar>(letter)));
 }
 
-/// The keys at these places play one semitone after the other.
-void addNotes(std::vector<ComputerKey>& keys, std::string_view places, KeyRow row, int firstNote,
-              const std::function<char32_t(char)>& letterAt)
+void addNotes(std::vector<ComputerKey>& keys, std::string_view places, KeyRow row,
+              const std::function<char32_t(char)>& letterAt, const auto& pitchAt)
 {
+    int offset = 0;
     for (const char place : places) {
         auto key = keyAtPlace(place, letterAt);
-        if (const auto pitch = Pitch::from(firstNote++))
+        if (const auto pitch = pitchAt(offset++))
             key.plays = Key(*pitch, row);
         keys.push_back(key);
     }
@@ -65,16 +65,26 @@ bool ComputerKey::isPressedBy(const juce::KeyPress& press) const
 std::vector<ComputerKey> computerKeysLikeAPiano(Pitch firstC, const std::function<char32_t(char)>& letterAt)
 {
     std::vector<ComputerKey> keys;
-    addNotes(keys, pianoPlaces, KeyRow::bottom, firstC.value(), letterAt);
+    addNotes(keys, pianoPlaces, KeyRow::bottom, letterAt,
+             [firstC](int offset) { return Pitch::from(firstC.value() + offset); });
     addOctaves(keys, letterAt);
     return keys;
 }
 
 std::vector<ComputerKey> computerKeysForTwoRows(Pitch firstC, const std::function<char32_t(char)>& letterAt)
 {
+    static const TwoRowLayout fullRows;
+    return computerKeysForTwoRows(firstC, letterAt, fullRows);
+}
+
+std::vector<ComputerKey> computerKeysForTwoRows(Pitch firstC, const std::function<char32_t(char)>& letterAt,
+                                                const TwoRowLayout& layout)
+{
     std::vector<ComputerKey> keys;
-    addNotes(keys, bottomPlaces, KeyRow::bottom, firstC.value(), letterAt);
-    addNotes(keys, topPlaces, KeyRow::top, firstC.value() + semitonesToTopRow, letterAt);
+    addNotes(keys, bottomPlaces, KeyRow::bottom, letterAt,
+             [&](int offset) { return layout.noteAt(KeyRow::bottom, offset, firstC); });
+    addNotes(keys, topPlaces, KeyRow::top, letterAt,
+             [&](int offset) { return layout.noteAt(KeyRow::top, offset - 1, firstC); });
     addOctaves(keys, letterAt);
     return keys;
 }
