@@ -273,7 +273,7 @@ void KeyboardArea::hitPad(int finger, PadNumber number, const KeyTouch& touch)
         return;
     padFingers.emplace(finger, number);
     pads.setHeld(number, true);
-    workspace.targetPadSound(app.editor.song().padInstrument(number));
+    workspace.targetPadSound(number);
 }
 
 void KeyboardArea::releasePad(int finger, const KeyTouch& touch)
@@ -366,6 +366,28 @@ bool KeyboardArea::noticeKeyboard()
         isWaitingForRelease = true;
     showLetters();
     return true;
+}
+
+KeyboardArea::PlayingState KeyboardArea::playingState() const
+{
+    using Surface = PlayingState::Surface;
+    const auto surface = pads.isVisible() ? Surface::pads : showsPiano() ? Surface::piano : Surface::keytar;
+    return {surface, toggles.computerKeysPlayNotes(), workspace.instrument(), workspace.targetedPad()};
+}
+
+void KeyboardArea::restorePlayingState(const PlayingState& state)
+{
+    using Surface = PlayingState::Surface;
+    if (state.surface == Surface::piano)
+        showPiano();
+    else if (state.surface == Surface::keytar)
+        toggles.set(Toggle::twoRowKeyboard, true);
+    else if (!pads.isVisible())
+        showPads.onClick();
+    toggles.setComputerKeysPlayNotes(state.computerKeys);
+    if (!app.editor.song().trackLock && workspace.instrument() != state.instrument)
+        workspace.setInstrument(state.instrument);
+    workspace.targetPadSound(state.pad);
 }
 
 void KeyboardArea::showPiano()

@@ -53,6 +53,15 @@ public:
     ~KeyboardArea() override;
 
     juce::Component& entryButtons();
+    struct PlayingState {
+        enum class Surface { piano, keytar, pads };
+        Surface surface;
+        bool computerKeys;
+        InstrumentNumber instrument;
+        std::optional<PadNumber> pad;
+    };
+    PlayingState playingState() const;
+    void restorePlayingState(const PlayingState&);
     void showPiano();
     bool showsPiano() const { return piano.isVisible() && piano.hasLayout(pianoLayout); }
     std::function<void()> onSurfaceChange;
