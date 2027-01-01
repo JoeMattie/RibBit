@@ -1549,6 +1549,7 @@ TEST_CASE("a note stays armed while the song goes on after a recording, and its 
     rig.press(Keys::screen);
     REQUIRE(workspace.cursorFollows());
     workspace.showSide(PatternSide::automation);
+    workspace.setRecordOn(false);
     workspace.putAutomationNote({1, 6});
     workspace.setArmed(true);
     REQUIRE(workspace.isArmed());

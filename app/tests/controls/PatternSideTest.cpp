@@ -284,6 +284,14 @@ TEST_CASE("Follow stays on across both sides and note recording resumes on retur
     workspace.showSide(PatternSide::notes);
     CHECK(workspace.isRecordOn());
     CHECK(workspace.isRecording());
+
+    workspace.setWriting(false);
+    workspace.showSide(PatternSide::automation);
+    CHECK(workspace.isRecordOn());
+    CHECK_FALSE(workspace.isArmed());
+    workspace.showSide(PatternSide::notes);
+    CHECK(workspace.isRecordOn());
+    CHECK_FALSE(workspace.isRecording());
 }
 
 TEST_CASE("a key that is pressed on the back is not written when Undo turns the pattern over")

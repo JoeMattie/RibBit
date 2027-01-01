@@ -661,7 +661,6 @@ void Workspace::turnOver(PatternSide side)
     sideInView = side;
     if (writing)
         armingChanged();
-    recordOn = false; // Follow on one side must not start recording on the other.
     beginOrEndTake();
     lastErasure.reset();
     takeInstrumentOfFront();

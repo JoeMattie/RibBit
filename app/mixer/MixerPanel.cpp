@@ -908,8 +908,13 @@ void MixerPanel::connect(mixer::SliderBox& box, const ControlName& name,
     box.beforeMove = [this] { showSong(); };
     box.onDragEnd = [this] { letGo(); };
     box.onValueChange = [this, &box, name, stored] { move(box, name, stored(box.amount())); };
-    box.onStay = [this, &box, name] {
-        if (context.workspace.isArmed() && !context.workspace.valueInNote(name))
+    box.onStay = [this, &box, name, stored] {
+        auto& workspace = context.workspace;
+        if (!workspace.isArmed())
+            return;
+        const auto existing = workspace.valueInNote(name);
+        const bool following = workspace.isPlaying() && workspace.isRecordOn();
+        if (following ? existing && *existing != stored(box.amount()) : !existing)
             box.onValueChange();
     };
     box.onSetAgain = [this, &box, name, stored] {
