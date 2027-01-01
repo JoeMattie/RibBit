@@ -1238,6 +1238,12 @@ TEST_CASE("Set in Instrument Edit confirms the choice for the original playing s
             REQUIRE(workspace.instrumentForEditing() == InstrumentNumber{lockedPad ? 4 : 1});
             press(find(row, lockedPad ? "Previous instrument" : "Next instrument"));
             REQUIRE(workspace.instrumentForEditing() == InstrumentNumber{lockedPad ? 3 : 2});
+            if (!locked) {
+                press(find(row, "Next instrument"));
+                CHECK_FALSE(set.isEnabled());
+                press(find(row, "Previous instrument"));
+                REQUIRE(set.isEnabled());
+            }
             CHECK(editor.song() == before);
             const auto picture = "set-" + surface + (locked ? "-locked-" : "-") + juce::String(width);
             keepToLookAt(page, picture);

@@ -153,6 +153,7 @@ public:
                       listIsOpen ? "Shows the controls again" : "Shows all sounds to choose from");
         name.setToggleState(listIsOpen, juce::dontSendNotification);
         const auto isDrawingUnfinished = drawing.isWaiting(); // The sound has it already, although nothing shows it.
+        set.setEnabled(sound != nullptr);
         save.setEnabled(instrument.canSave() && !isDrawingUnfinished);
         saveAs.setEnabled(sound != nullptr && !isDrawingUnfinished);
         save.setTooltip(isDrawingUnfinished ? whySaveIsOff : howToSave);
