@@ -412,7 +412,7 @@ TEST_CASE("whatever is dragged, the grid shows before the release what the relea
     }
 }
 
-TEST_CASE("a sideways second press paints only a note selected before the first click")
+TEST_CASE("a sideways second press paints the selected note and Escape cancels")
 {
     for (const int end : {2, 10}) {
         GridWithNote t;
@@ -438,19 +438,46 @@ TEST_CASE("a sideways second press paints only a note selected before the first 
         t.context.workspace.undo();
         CHECK(t.slots() == before);
     }
-
-    GridWithNote unselected;
-    unselected.context.workspace.select(SlotRect::single(target));
-    unselected.pressTwice(clicked);
-    unselected.finger.dragTo(unselected.centreOf({2, 10}));
-    unselected.finger.release();
-    CHECK(unselected.slots().at({2, 8}) == Slot{Empty{}});
 }
 
-TEST_CASE("a sideways second press erases only the unselected note row on release")
+TEST_CASE("a sideways second press paints the pressed note or the prior note from a gap")
+{
+    const Note prior{.pitch = Pitch{73}, .velocity = Velocity{83}, .glide = true};
+    for (const bool startsEmpty : {false, true})
+        for (const int end : {2, 10}) {
+            CAPTURE(startsEmpty);
+            CAPTURE(end);
+            test::TestGrid t;
+            t.put(target, prior);
+            if (!startsEmpty)
+                t.put(clicked, note);
+            t.put({2, end}, Stop{});
+            t.put({3, end}, note);
+            t.context.workspace.select(SlotRect::single(target));
+            const auto before = t.slots();
+            auto painted = before;
+            for (int step = std::min(end, clicked.step); step <= std::max(end, clicked.step); ++step)
+                painted.at({2, step}) = startsEmpty ? prior : note;
+
+            test::HiddenWindow window{t.grid};
+            constexpr juce::int64 start = 1'000'000;
+            window.clickAt(t.grid, t.centreOf(clicked), start);
+            window.pressAt(t.grid, t.centreOf(clicked), start + 150);
+            window.dragTo(t.grid, t.centreOf({2, end}), start + 200);
+            CHECK(t.grid.shownPicture().slots == painted);
+            CHECK(t.slots() == before);
+            window.releaseAt(t.grid, t.centreOf({2, end}), start + 250);
+            CHECK(t.slots() == painted);
+            t.context.workspace.undo();
+            CHECK(t.slots() == before);
+        }
+}
+
+TEST_CASE("a sideways second press erases only the unselected stop row on release")
 {
     for (const int end : {2, 10}) {
-        GridWithNote t;
+        test::TestGrid t;
+        t.put(clicked, Stop{});
         t.put({2, end}, Stop{});
         t.put({2, 12}, note);
         t.put({3, end}, note);
@@ -473,9 +500,9 @@ TEST_CASE("a sideways second press erases only the unselected note row on releas
     }
 }
 
-TEST_CASE("Escape cancels a sideways erase from any filled note slot")
+TEST_CASE("Escape cancels a sideways erase from a stop or break")
 {
-    for (const auto& slot : {Slot{note}, Slot{Stop{}}, Slot{PatternBreak{}}}) {
+    for (const auto& slot : {Slot{Stop{}}, Slot{PatternBreak{}}}) {
         test::TestGrid t;
         t.put(clicked, slot);
         t.put({2, 7}, note);
@@ -491,10 +518,11 @@ TEST_CASE("Escape cancels a sideways erase from any filled note slot")
     }
 }
 
-TEST_CASE("a sideways second press sweeps the original note box from the grabbed cell")
+TEST_CASE("a sideways second press sweeps the original note box from the grabbed stop")
 {
     for (const bool cancel : {false, true}) {
-        GridWithNote t;
+        test::TestGrid t;
+        t.put(clicked, Stop{});
         t.put({1, 5}, Stop{});
         t.put({1, 11}, note);
         t.put({2, 12}, note);
