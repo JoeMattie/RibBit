@@ -111,3 +111,54 @@ TEST_CASE("each line of the list goes with a click, also the one of two that are
             CHECK_FALSE(rig.names().contains(inOrder.at(line)));
         }
 }
+
+TEST_CASE("New adds automation at the cursor and Piano keeps Auto Step and Break")
+{
+    for (const int width : {960, 1280}) {
+        CAPTURE(width);
+        PageWithButtons rig;
+        rig.page.setSize(width, width * 5 / 8);
+        rig.window.setSize(width, width * 5 / 8);
+        rig.clickButton("Auto Step");
+        rig.clickButton("Automation");
+        auto& step = find(rig.page, "Auto Step");
+        auto& end = find(rig.page, "Pattern break");
+        CHECK_FALSE(step.isShowing());
+        CHECK(end.isShowing());
+        CHECK_FALSE(end.isEnabled());
+        CHECK(std::ranges::none_of(rig.all<juce::Button>(), [](auto* button) {
+            return button->isShowing() && button->getButtonText() == "Add note";
+        }));
+        auto& add = find(rig.page, "New automation note");
+        REQUIRE(add.getButtonText() == "New");
+        const auto position = rig.page.getLocalArea(&add, add.getLocalBounds());
+        auto& song = find<juce::Component>(rig.page, "Song");
+        CHECK(position.getY() >= rig.page.getLocalArea(&song, song.getLocalBounds()).getBottom());
+        CHECK(position.getBottom() <= rig.page.getLocalArea(&rig.grid, rig.grid.getLocalBounds()).getY());
+        REQUIRE(add.isShowing());
+        rig.clickButton("Mixer");
+        add.grabKeyboardFocus();
+        REQUIRE(add.hasKeyboardFocus(false));
+        rig.clickButton("RACK");
+        REQUIRE(rig.workspace.isGridCovered());
+        CHECK_FALSE(add.hasKeyboardFocus(false));
+        CHECK_FALSE(add.isShowing());
+        rig.clickButton("RACK");
+        rig.clickButton("Mixer");
+        REQUIRE(add.isShowing());
+        CHECK(rig.page.getLocalArea(&add, add.getLocalBounds()) == position);
+        rig.clickButton("New automation note");
+        CHECK_FALSE(add.isShowing());
+        const auto cursor = rig.start;
+        REQUIRE(rig.workspace.shownAutomation().contains(cursor));
+        CHECK(rig.workspace.cursor() == cursor);
+        REQUIRE(rig.noteAt(cursor.track, cursor.step));
+        rig.clickButton("Automation");
+        REQUIRE(step.isShowing());
+        CHECK(step.getToggleState());
+        rig.clickButton("Pattern break");
+        CHECK(std::holds_alternative<PatternBreak>(rig.workspace.shownContents(cursor)));
+        CHECK(rig.workspace.cursor() == cursor);
+        CHECK(rig.workspace.shownAutomation().contains(cursor));
+    }
+}

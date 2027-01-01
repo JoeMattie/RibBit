@@ -92,12 +92,12 @@ void NoteChanges::refresh()
 juce::String NoteChanges::hint() const
 {
     if (!note)
-        return "Tap a slot and press Add note. An automation note changes the sound when the song gets there.";
+        return "Select a slot and press New above the grid. The controls you add here change when playback reaches this step.";
     if (!note->changes.empty())
         return {};
     if (workspace.isArmed())
         return "Nothing yet. Move any control, such as Cutoff or a track's volume. Only that goes into the note.";
-    return "Nothing yet. Press Arm this note, and then move any control.";
+    return "No changes yet. This list shows the controls and values saved at this step.";
 }
 
 void NoteChanges::paint(juce::Graphics& g)
