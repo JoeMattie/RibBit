@@ -586,9 +586,9 @@ TEST_CASE("Tab and a screen reader go through the bank, persistent controls and 
                             "Cut", "Copy", "Paste", "Wrap", "Select all", "Select between two slots", "Rotate",
                             "Dragging moves notes and patterns", "Glide", "Velocity", "Offset", "Tempo", "Shuffle %",
                             "Metronome", "Half speed", "Reverse", "Options", "Automation", "RACK", "Mixer",
-                            "Piano", "Instrument Edit", "FX Shelf"};
+                            "Grid", "Piano", "Instrument Edit", "FX Shelf"};
     order.addArray(shelf);
-    partOf<GridArea>(rig.page)->grabKeyboardFocus();
+    rig.button("Redo").grabKeyboardFocus();
     for (const auto& next : order) {
         CAPTURE(next);
         rig.type(tab);
@@ -603,12 +603,19 @@ TEST_CASE("Tab and a screen reader go through the bank, persistent controls and 
     REQUIRE(handler != nullptr);
     CHECK(handler->getTitle() == "Edit target");
     CHECK(handler->getDescription() == "Notes");
-    for (juce::Component* area :
-         std::initializer_list<juce::Component*>{partOf<ControlsArea>(rig.page), test::find(rig.page, "Mixer").getParentComponent(),
-                                                partOf<LeftShelf>(rig.page), editBar})
+    const auto hearRow = [&heard](juce::Component* area) {
         for (const auto* part : area->createFocusTraverser()->getAllComponents(area))
             if (part->isAccessible() && part->getTitle().isNotEmpty())
                 heard.add(part->getTitle());
+    };
+    hearRow(partOf<ControlsArea>(rig.page));
+    hearRow(test::find(rig.page, "Mixer").getParentComponent());
+    auto* grid = partOf<GridArea>(rig.page);
+    REQUIRE(grid->isAccessible());
+    heard.add(grid->getTitle());
+    hearRow(test::find(rig.page, "Piano").getParentComponent());
+    hearRow(partOf<LeftShelf>(rig.page));
+    hearRow(editBar);
     CHECK(heard.joinIntoString(", ") == order.joinIntoString(", "));
 }
 
