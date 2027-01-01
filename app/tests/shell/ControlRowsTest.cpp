@@ -2,6 +2,7 @@
 #include "../ButtonLook.h"
 #include "../DoubleClickTime.h"
 #include "controls/ControlsArea.h"
+#include "core/edit/TrackLockCommands.h"
 #include "mixer/EffectShelf.h"
 
 #include <map>
@@ -894,7 +895,7 @@ TEST_CASE("a click on an empty or filled cell keeps the edit bar on the clicked 
         rig.clickAt(strip, {42.0f, 68.0f});
         CHECK(target.getDescription() == "Patterns");
         CHECK(rig.workspace.selectedSlot() == OrderSlot{0, 2});
-        CHECK(rig.workspace.cursor() == SlotPosition{9, 3});
+        CHECK(rig.workspace.cursor() == SlotPosition{1, 3});
         CHECK(rig.app.editor.snapshot() == before);
 
         rig.clickSlot({8, 7});
@@ -905,7 +906,7 @@ TEST_CASE("a click on an empty or filled cell keeps the edit bar on the clicked 
         rig.clickAt(strip, {42.0f, 22.0f});
         CHECK(target.getDescription() == "Patterns");
         CHECK(rig.workspace.selectedSlot() == OrderSlot{0, 0});
-        CHECK(rig.workspace.cursor() == SlotPosition{0, 7});
+        CHECK(rig.workspace.cursor() == SlotPosition{8, 7});
         CHECK(rig.app.editor.snapshot() == before);
 
         rig.clickSlot({4, 9});
@@ -1035,6 +1036,64 @@ TEST_CASE("Wrap beside Paste works in an empty row and Auto step always wraps")
     rig.workspace.tapSlot({8, 31});
     rig.workspace.enterNote(Pitch(60));
     CHECK(rig.workspace.cursor() == SlotPosition{8, 0});
+}
+
+TEST_CASE("browsing pattern rows keeps the note and instrument on track 11")
+{
+    for (const auto size : sizes) {
+        RowsPage rig;
+        rig.setPageSize(size);
+        auto song = songWithFourPatterns();
+        const auto patterns = song.order.front().patterns;
+        song.order.clear();
+        for (int column = 0; column < 18; ++column)
+            song.order.push_back(Column::with(patternWithNumber(0)));
+        song.order[16].patterns = patterns;
+        REQUIRE(rig.workspace.openSong(song).ok());
+        rig.workspace.goToSlot({16, 2});
+        rig.deliverChanges();
+        constexpr SlotPosition note{10, 7};
+        rig.put(note.track, note.step, noteWith(60));
+        REQUIRE(rig.workspace.change(switchTrackLockOn(makeNewSong().instruments.front())));
+        rig.clickSlot(note);
+        REQUIRE(rig.workspace.instrument() == InstrumentNumber{11});
+        const auto before = rig.app.editor.song();
+        const auto check = [&](int column, int row) {
+            CHECK(rig.workspace.selectedSlot() == OrderSlot{column, row});
+            CHECK(rig.workspace.cursor() == note);
+            CHECK(rig.workspace.selection() == SlotRect::single(note));
+            CHECK(rig.workspace.instrument() == InstrumentNumber{11});
+            CHECK(rig.app.editor.song() == before);
+        };
+
+        auto& strip = find<juce::Component>(rig.page, "Song");
+        const auto clickRow = [&](int row) {
+            auto& number = find<juce::Component>(strip, "Column 17");
+            const auto bounds = strip.getLocalArea(&number, number.getLocalBounds().toFloat());
+            const auto y = bounds.getBottom() + (static_cast<float>(row) + 0.5f) * look::size::slotHeight;
+            rig.clickAt(strip, {bounds.getCentreX(), y});
+            check(16, row);
+        };
+        clickRow(2);
+        clickRow(0);
+        clickRow(1);
+        clickRow(3);
+        for (int row = 2; row >= 0; --row) {
+            rig.clickButton("Step up");
+            check(16, row);
+        }
+        rig.clickButton("Step forward");
+        check(17, 0);
+        CHECK(std::holds_alternative<Empty>(rig.workspace.shownSlot(note)));
+        rig.clickButton("Step back");
+        check(16, 0);
+        CHECK(rig.noteAt(note.track, note.step));
+        rig.clickSlot(note);
+        rig.clickButton("Step down");
+        CHECK(rig.workspace.cursor() == SlotPosition{11, 7});
+        CHECK(rig.workspace.selectedSlot() == OrderSlot{16, 0});
+        CHECK(rig.app.editor.song() == before);
+    }
 }
 
 TEST_CASE("the direction pad moves only the targeted grid selector")

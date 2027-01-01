@@ -291,8 +291,10 @@ RightClicked Arranger::copyAt(OrderSlot slot, std::optional<OrderSlot> selected,
     if (source == patternIn(slot) && (!source || kind == CopyOfPattern::withSameNumber))
         return RightClicked::nothing;
     if (!source) {
-        return workspace.change(copyPatternTo(slot, *selected, kind)) ? RightClicked::copiedBack
-                                                                     : RightClicked::nothing;
+        if (!workspace.change(copyPatternTo(slot, *selected, kind)))
+            return RightClicked::nothing;
+        workspace.selectNew(selected->place, selected->row);
+        return RightClicked::copiedBack;
     }
     return placeCopy(*selected, slot, kind);
 }

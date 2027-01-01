@@ -125,7 +125,7 @@ public:
     std::optional<int> selectedRow() const { return chosenRow; }
     /// The selected slot, or nothing while the whole column is selected.
     std::optional<OrderSlot> selectedSlot() const;
-    /// Shows this place and selects one slot of it, or the whole column. The cursor goes into the selected row.
+    /// Shows this place and selects one slot of it, or the whole column. The note cursor stays.
     void selectInOrder(int place, std::optional<int> row);
     /// The same for what was just put into the song. When it lies outside the group, DELETE no longer takes out the
     /// group.
@@ -656,7 +656,9 @@ private:
     void followSongInBackground();
     void followTo(const Playhead&);
     void goTo(int place, std::optional<int> row);
-    void select(int place, std::optional<int> row, bool isGroupChosen, std::optional<Identity> heldLoop = std::nullopt);
+    enum class OrderSelection { browse, placement };
+    void select(int place, std::optional<int> row, OrderSelection, bool isGroupChosen,
+                std::optional<Identity> heldLoop = std::nullopt);
     void selectCopy(OrderSlot);
     void holdScreen(bool isHeld, bool atCopy);
     void selectAndHold(int place, std::optional<int> row);
@@ -808,7 +810,6 @@ private:
     SlotPosition besideSelection(SlotDistance direction) const;
     Gaps pasteGaps() const;
     bool pasteAt(SlotPosition topLeft, const SideBlock&);
-    void moveCursorTo(int row);
     SlotRect slotsOfNoteSliders() const;
     void undoWhatSliderDid(HeldSlider);
     /// A note at the cursor, and where that is.
