@@ -425,3 +425,17 @@ TEST_CASE("Save As keeps custom pad assignments with Track Lock on and off")
         CHECK(again.value().song.padInstrument(PadNumber{1}) == InstrumentNumber{locked ? 1 : 9});
     }
 }
+
+TEST_CASE("a recovered note offset survives Save As without changing the original")
+{
+    Rig rig;
+    REQUIRE(rig.editor.apply(setOffset(0, SlotRect::single({0, 0}), NoteOffset{21})).ok());
+    rig.app->finishAll();
+    rig.killAndRecover();
+    const auto destination = songs / "Offset.rib";
+    REQUIRE(rig.app->save(destination).saved);
+    CHECK(rig.disk.at(song) == rig.old);
+    const auto reopened = songFromText(rig.disk.at(destination).value(), rules);
+    REQUIRE(reopened.ok());
+    CHECK(reopened.value().song == rig.editor.song());
+}

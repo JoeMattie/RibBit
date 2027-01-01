@@ -114,6 +114,7 @@ public:
         const std::optional<PlaceInPattern>& place = std::nullopt,
         const Sidechains& sidechains = {});
 
+    static int mostDelayFrames(double sampleRate);
     /// How many samples late everything comes back from addTo(). A tube drive, a fuzz, a crusher and a through-zero
     /// flanger bring their sound later. Together with the tracks as they are, it would lose some of its highs, so those
     /// have to wait as long.

@@ -243,14 +243,13 @@ public:
     /// and render() changes nothing any more until there is a command or another song.
     bool isAtRest() const;
 
-    /// How many samples late this song comes out, because the limiter and each Maximizer in a group or on Master look
-    /// ahead. An export leaves out this many at the beginning.
+    /// An export skips the delay of the sends, groups, Master and limiter at the beginning.
     int delayFrames(const Song& song) const
     {
-        return mixer.delayFrames(groupEffectsOf(song), chainOf(song.masterEffects));
+        return mixer.delayFrames(rackOf(song), groupEffectsOf(song), chainOf(song.masterEffects));
     }
     /// Those of the limiter alone. They are still to come when isSilent() turns true.
-    int delayFrames() const { return mixer.delayFrames({}, {}); }
+    int delayFrames() const { return mixer.limiterDelayFrames(); }
 
 private:
     /// What sound() started on a track, for as long as the song has not taken the track over.

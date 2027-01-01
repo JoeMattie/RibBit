@@ -1560,3 +1560,63 @@ TEST_CASE("footer switches value buttons and anchors drags without moving naviga
             CHECK(rig.places() == closed);
         }
 }
+
+TEST_CASE("Offset opens beside Velocity and steps through fractions of the selected note")
+{
+    for (const auto size : sizes) {
+        RowsPage rig;
+        rig.setPageSize(size);
+        CHECK(isInOrder({rig.placeOfButton("Velocity"), rig.placeOfButton("Offset"), rig.placeOfButton("Tempo")}));
+        rig.clickButton("Offset");
+        auto& track = find<juce::Slider>(rig.page, "Offset");
+        REQUIRE(track.isShowing());
+        CHECK(track.getPositionOfValue(9) - track.getPositionOfValue(0) == doctest::Approx(134));
+        auto& value = find<juce::Label>(rig.page, "Offset number");
+        CHECK(value.getText() == "0");
+        for (const auto* text : {"1/8", "1/4", "1/3", "3/8", "1/2", "5/8", "2/3", "3/4", "7/8"}) {
+            rig.clickButton("Offset up");
+            CHECK(value.getText() == text);
+        }
+        rig.clickButton("Offset down");
+        CHECK(value.getText() == "3/4");
+        rig.clickSlot({2, 7});
+        CHECK_FALSE(track.isShowing());
+        rig.clickSlot(rig.start);
+        rig.clickButton("Offset");
+        CHECK(value.getText() == "3/4");
+    }
+}
+
+TEST_CASE("dragging Offset previews one edit and restores the footer on release or Escape")
+{
+    for (const auto size : sizes) {
+        RowsPage rig;
+        rig.setPageSize(size);
+        rig.clickButton("Copy");
+        const auto closed = rig.places();
+        const auto press = rig.placeOfButton("Offset").getCentre();
+        const auto end = press.translated(134.0f * static_cast<float>(size.x) / 1280.0f, 0);
+        const auto offset = [&] { return rig.noteAt(rig.start.track, rig.start.step)->offset; };
+        rig.window.pressAt(rig.page, press, rig.time += 1000);
+        rig.window.dragTo(rig.page, (press + end) * 0.5f, rig.time += 20);
+        CHECK(offset().parts() > 0);
+        rig.window.dragTo(rig.page, end, rig.time += 20);
+        CHECK(offset() == NoteOffset(21));
+        CHECK(find(rig.page, "Offset").getWidth() == 154);
+        rig.window.releaseAt(rig.page, end, rig.time += 20);
+        CHECK(rig.places() == closed);
+        CHECK(rig.workspace.cursor() == rig.start);
+        rig.workspace.undo();
+        CHECK(offset() == NoteOffset{});
+        deliverMessages();
+        rig.window.pressAt(rig.page, press, rig.time += 1000);
+        rig.window.dragTo(rig.page, end, rig.time += 20);
+        CHECK(offset() == NoteOffset(21));
+        rig.type(juce::KeyPress::escapeKey);
+        rig.window.releaseAt(rig.page, end, rig.time += 20);
+        CHECK(offset() == NoteOffset{});
+        CHECK(rig.places() == closed);
+        rig.workspace.redo();
+        CHECK(offset() == NoteOffset(21));
+    }
+}

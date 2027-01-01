@@ -477,7 +477,7 @@ TEST_CASE("through zero adds its reference delay once per active strip and Maste
         song.masterEffects[0] = Flanger{.throughZero = true};
         song.masterEffects[1] = Flanger{.throughZero = true, .isOn = false};
         song.masterEffects[2] = Flanger{};
-        CHECK(mixer.delayFrames(groupEffectsOf(song), chainOf(song.masterEffects))
+        CHECK(mixer.delayFrames(rackOf(song), groupEffectsOf(song), chainOf(song.masterEffects))
             == 2 * FlangerEffect::throughZeroDelayFrames(rate));
     }
 }

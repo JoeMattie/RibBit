@@ -1,11 +1,21 @@
 #include "ControlsArea.h"
 #include "../options/OptionsArea.h"
 
+#include <numeric>
 #include <vector>
 
 namespace iconsequence {
 
 namespace {
+
+juce::String offsetText(int index)
+{
+    const int parts = NoteOffset::choices[static_cast<size_t>(index)];
+    if (parts == 0)
+        return "0";
+    const int divisor = std::gcd(parts, 24);
+    return juce::String(parts / divisor) + "/" + juce::String(24 / divisor);
+}
 
 struct Cell {
     juce::Component* component;
@@ -33,6 +43,8 @@ void placeRow(juce::Rectangle<int> row, const std::vector<Group>& groups)
 ControlsArea::ControlsArea(AppContext& contextToUse)
     : context(contextToUse),
       workspace(contextToUse.workspace),
+      offset("Offset", "Delay the note by a fraction of its step",
+             {0, static_cast<int>(NoteOffset::choices.size()) - 1, 0}, offsetText),
       arm(contextToUse.workspace),
       mixer(contextToUse)
 {
@@ -54,7 +66,7 @@ ControlsArea::~ControlsArea()
 {
     context.songChanges.removeChangeListener(this);
     workspace.removeListener(this);
-    for (auto* number : {&tempo, &shuffle, &velocity})
+    for (auto* number : {&tempo, &shuffle, &velocity, &offset})
         number->endRunOfWheel();
 }
 
@@ -87,9 +99,19 @@ void ControlsArea::connectNumbers()
         if (!workspace.isDragging())
             workspace.takeBackVelocity(Velocity::clamped(valueBefore), velocity.heldSlider());
     };
-    for (auto* number : {&tempo, &shuffle, &velocity}) {
+    offset.onChange = [this](int index) {
+        if (!workspace.isDragging())
+            workspace.setOffset(NoteOffset{NoteOffset::choices[static_cast<size_t>(index)]}, offset.heldSlider());
+        refresh();
+    };
+    offset.onTakeBack = [this](int) {
+        workspace.takeBackSlider(offset.heldSlider());
+        refresh();
+    };
+    for (auto* number : {&tempo, &shuffle, &velocity, &offset}) {
         number->onLetGo = [this, number] { workspace.letGoOfSlider(number); };
-        addAndMakeVisible(number);
+        addChildComponent(number);
+        number->setVisible(number != &offset);
     }
 }
 
@@ -180,6 +202,11 @@ void ControlsArea::refresh()
     if (footer.empty())
         velocity.setVisible(showsNotes && !patternTarget);
     velocity.setEnabled(canEdit);
+    const auto note = workspace.noteAtCursor();
+    const auto& choices = NoteOffset::choices;
+    const auto parts = note ? note->offset.parts() : 0;
+    offset.show(static_cast<int>(std::ranges::find(choices, parts) - choices.begin()));
+    offset.setEnabled(canSelect && note.has_value());
     arm.setVisible(!showsNotes);
     arm.refresh();
     glide.setEnabled(isGliding.has_value());
@@ -187,6 +214,7 @@ void ControlsArea::refresh()
 
     const auto neededFirst = neededToReachNotes(workspace);
     velocity.setNeededFirst(neededFirst);
+    offset.setNeededFirst(neededFirst);
     for (auto* button : {&glide, &cut, &copy, &paste, &wrap, &selectAll})
         button->setNeededFirst(neededFirst);
 
@@ -201,7 +229,7 @@ void ControlsArea::refresh()
 /// What a hand has begun here was meant for the song that was in view before.
 void ControlsArea::letGoOfSong()
 {
-    for (auto* number : {&tempo, &shuffle, &velocity})
+    for (auto* number : {&tempo, &shuffle, &velocity, &offset})
         number->forgetInput();
     for (auto* button : {&slower, &faster})
         button->endPress();
@@ -211,6 +239,7 @@ void ControlsArea::letGoOfSong()
 void ControlsArea::showOtherNote()
 {
     velocity.endRunOfWheel();
+    offset.endRunOfWheel();
     refresh();
 }
 
@@ -242,8 +271,8 @@ void ControlsArea::placeFooter(FooterButtons buttons, const std::vector<juce::Co
     footer = {&buttons.switchGrid, &buttons.toStart, &buttons.clear, &buttons.clone, &buttons.repeat,
               &cut, &copy, &paste, &wrap};
     footer.insert(footer.end(), patternEdits.begin(), patternEdits.end());
-    footer.insert(footer.end(), {&selectAll, &buttons.select, &buttons.rotate, &dragAction, &glide, &velocity, &arm,
-                                 &tempo, &shuffle, &buttons.metronome, &buttons.halfSpeed, &buttons.reverse, &options});
+    footer.insert(footer.end(), {&selectAll, &buttons.select, &buttons.rotate, &dragAction, &glide, &velocity, &offset,
+                                 &arm, &tempo, &shuffle, &buttons.metronome, &buttons.halfSpeed, &buttons.reverse, &options});
     int order = 1;
     for (auto* part : footer) {
         part->setExplicitFocusOrder(order++);
@@ -259,6 +288,7 @@ void ControlsArea::layoutFooter()
     if (footer.empty())
         return;
     velocity.setVisible(!patternTarget && workspace.side() == PatternSide::notes && workspace.isNoteSelected());
+    offset.setVisible(velocity.isVisible());
     auto visible = footer;
     std::erase_if(visible, [](auto* part) { return !part->isVisible(); });
     row.place(getLocalBounds().withY(4).withHeight(look::size::touchTarget), std::move(visible));

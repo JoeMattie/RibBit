@@ -572,7 +572,16 @@ TEST_CASE("rotate works on all tracks")
     CHECK(lastSteps(editor, trackCount - 1, 2) == ".-");
 }
 
-TEST_CASE("velocity, glide and instrument change selected notes and nothing else")
+TEST_CASE("note offsets are proper fractions in halves, thirds, quarters or eighths")
+{
+    CHECK(Note{}.offset.parts() == 0);
+    for (int parts = -1; parts <= 25; ++parts) {
+        const bool allowed = parts > 0 && parts < 24 && (parts % 3 == 0 || parts % 8 == 0);
+        CHECK(NoteOffset{parts}.fraction() == (allowed ? parts / 24.0 : 0.0));
+    }
+}
+
+TEST_CASE("velocity, offset, glide and instrument change selected notes and nothing else")
 {
     const Rows start{"ab-|.c", "dddddd"};
     const SlotRect block{.track = 0, .step = 1, .tracks = 1, .steps = 5};
@@ -587,6 +596,11 @@ TEST_CASE("velocity, glide and instrument change selected notes and nothing else
     {
         REQUIRE(editor.apply(setVelocity(shown, block, Velocity{64})).ok());
         first.velocity = second.velocity = Velocity{64};
+    }
+    SUBCASE("offset")
+    {
+        REQUIRE(editor.apply(setOffset(shown, block, NoteOffset{8})).ok());
+        first.offset = second.offset = NoteOffset{8};
     }
     SUBCASE("glide on")
     {

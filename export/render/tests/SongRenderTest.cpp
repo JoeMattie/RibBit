@@ -71,10 +71,11 @@ Song withEchoes(Song song, int repeats)
     return song;
 }
 
-std::vector<float> renderedLeft(const Song& song, double sampleRate)
+std::vector<float> renderedLeft(const Song& song, double sampleRate, double tail = RenderOptions{}.longestTailSeconds)
 {
     std::vector<float> left;
-    const Status status = renderSong(song, {.sampleRate = sampleRate}, [&](StereoBlock block) -> Status {
+    const RenderOptions options{.sampleRate = sampleRate, .longestTailSeconds = tail};
+    const Status status = renderSong(song, options, [&](StereoBlock block) -> Status {
         left.insert(left.end(), block.left.begin(), block.left.end());
         return Done{};
     });
@@ -997,6 +998,17 @@ TEST_CASE("live playback and WAV export match bit-for-bit with Flanger across ra
     CHECK(renderedLeft(bypass, 48000) == clean);
 }
 
+TEST_CASE("through-zero flangers on Send preserve every dry sample in a render without a tail")
+{
+    Song song = heldNoteSong(100);
+    const auto dry = renderedLeft(song, 48000, 0);
+    song.effects.fill(Flanger{.throughZero = true});
+    song.effectsTurnedAround.fill(true);
+    for (int i = 0; i + 1 < effectPlaceCount; ++i)
+        song.effectGoals[static_cast<std::size_t>(i)] = ToEffect{i + 1};
+    CHECK((renderedLeft(song, 48000, 0) == dry));
+}
+
 TEST_CASE("seven through-zero flangers on Master need more than one export block of preroll at 192 kHz")
 {
     constexpr double rate = 192000;
@@ -1089,4 +1101,21 @@ TEST_CASE("distortion on Master hears both simultaneous Shoot launches in playba
     REQUIRE(single.size() > 6000);
     CHECK_FALSE(std::ranges::equal(std::span(both).subspan(1944, 480), std::span(single).subspan(1944, 480)));
     checkEndMatchesPlayback(two, 48000);
+}
+
+TEST_CASE("a note offset in the last shuffled step gives playback and export the same onset")
+{
+    Song song = songWithFourPatterns();
+    song.tempo = Tempo{150};
+    song.shuffle = Shuffle{60};
+    song.patterns[0].at({0, 1}) = Note{.offset = NoteOffset{12}};
+    song.patterns[0].at({0, 2}) = PatternBreak{};
+    const auto rendered = renderedLeft(song, 48000);
+    const auto played = playedLeft(song, 48000, 9600);
+    REQUIRE(rendered.size() >= played.size());
+    CHECK(std::ranges::equal(played, std::span(rendered).first(played.size())));
+    constexpr int onset = 165 * 48;
+    REQUIRE(played.size() > onset + 48);
+    CHECK(loudestSample(std::span(played).first(onset)) == 0);
+    CHECK(loudestSample(std::span(played).subspan(onset, 48)) > 0);
 }

@@ -12,12 +12,28 @@ PlacesOfChain::PlaceButton::PlaceButton(int placeToShow, GlassSign& glassToUse)
     describe(NoEffect{});
 }
 
+void PlacesOfChain::PlaceButton::mouseUp(const juce::MouseEvent& event)
+{
+    const auto previous = std::exchange(firstClick, std::nullopt);
+    if (!isEmpty() && isDown() && event.mouseWasClicked() && event.mods.isLeftButtonDown() &&
+        !event.mods.isPopupMenu()) {
+        const auto click = PressTime::of(event);
+        if (previous && click.isSecondAfter(*previous) && event.getNumberOfClicks() > 1)
+            togglePower();
+        else
+            firstClick = click;
+    }
+    Button::mouseUp(event);
+}
+
 bool PlacesOfChain::PlaceButton::show(const Effect& effect)
 {
     const auto* kindNow = kindOf(effect);
     const bool isOnNow = isSwitchedOn(effect);
     const auto now = PlacesOfChain::millisecondsNow();
     const bool kindChanged = std::exchange(kind, kindNow) != kindNow;
+    if (kindChanged)
+        firstClick.reset();
     const bool onChanged = isOn != isOnNow;
     const bool wasLit = lit;
     isOn = isOnNow;
@@ -142,6 +158,7 @@ PlacesOfChain::PlacesOfChain(Rack rack)
     for (int place = firstPlaceOf(rack); place < firstPlaceOf(rack) + placesIn(rack); ++place) {
         auto* button = buttons.add(new PlaceButton(place, glass));
         button->onClick = [this, button, place] { press(*button, place); };
+        button->togglePower = [this, place] { onTogglePower(place); };
         button->lightChanged = [this] { onNewLight(); };
         addAndMakeVisible(button);
     }

@@ -23,6 +23,7 @@ constexpr std::array scales{
     ScaleInfo{Scale::seventh, "7", "7", notes({0, 4, 7, 10})},
     ScaleInfo{Scale::majorSeventh, "maj7", "Maj7", notes({0, 4, 7, 11})},
     ScaleInfo{Scale::minorSeventh, "min7", "Min7", notes({0, 3, 7, 10})},
+    ScaleInfo{Scale::hungarianMinor, "hungarianMinor", "Hungarian Minor", notes({0, 2, 3, 6, 7, 8, 11})},
 };
 
 constexpr bool areScalesInOrder()
@@ -33,6 +34,16 @@ constexpr bool areScalesInOrder()
     return true;
 }
 static_assert(areScalesInOrder());
+
+constexpr bool haveDistinctIntervals()
+{
+    for (std::size_t i = 0; i < scales.size(); ++i)
+        for (std::size_t j = 0; j < i; ++j)
+            if (scales[i].notes == scales[j].notes)
+                return false;
+    return true;
+}
+static_assert(haveDistinctIntervals());
 
 int semitonesAbove(int root, Pitch pitch)
 {

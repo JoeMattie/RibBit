@@ -1131,6 +1131,8 @@ void FileWriter::writeCell(SlotPosition position, const Slot& slot)
         whole("instrument", note->instrument.value());
         whole("velocity", note->velocity.value());
         flag("glide", note->glide);
+        if (note->offset != NoteOffset{})
+            whole("offset24", note->offset.parts());
         if (note->arp)
             writeArp(*note->arp);
     } else {
@@ -1245,14 +1247,20 @@ int versionFor(const Instrument& sound, const FileKind& kind, const SoundRules& 
     return kind.plainVersion;
 }
 
-bool hasArpNote(const Pattern& pattern)
+int versionForNotes(const Pattern& pattern)
 {
-    const auto isArpNote = [](const Slot& slot) {
-        const Note* note = std::get_if<Note>(&slot);
-        return note && note->arp;
-    };
-    return std::ranges::any_of(
-        pattern.slots, [&](const TrackSlots& slots) { return std::ranges::any_of(slots, isArpNote); });
+    int version = songFile.plainVersion;
+    for (const TrackSlots& track : pattern.slots)
+        for (const Slot& slot : track) {
+            const auto* note = std::get_if<Note>(&slot);
+            if (!note)
+                continue;
+            if (note->offset != NoteOffset{})
+                return noteOffsetVersion;
+            if (note->arp)
+                version = songFile.arpeggiatorVersion;
+        }
+    return version;
 }
 
 bool fitsIntoSong(const Instrument& sound, const SoundRules& rules)
@@ -1290,8 +1298,8 @@ std::optional<std::string> writeFinishedSong(const Song& song, const SoundRules&
                     version = std::max(version, versionOfChoice(*rule, value, songFile));
             }
         }
-    if (std::ranges::any_of(song.patterns, hasArpNote))
-        version = std::max(version, songFile.arpeggiatorVersion);
+    for (const Pattern& pattern : song.patterns)
+        version = std::max(version, versionForNotes(pattern));
     const ArpeggiatorUse use(song);
     int number = 0;
     for (const Instrument& sound : song.instruments)
@@ -1330,6 +1338,9 @@ std::optional<std::string> writeFinishedSong(const Song& song, const SoundRules&
         version = std::max(version, padAssignmentsVersion);
         kind.oldestReader = padAssignmentsVersion;
     }
+    // Older readers would discard the delay and play every note on the grid.
+    if (version >= noteOffsetVersion)
+        kind.oldestReader = noteOffsetVersion;
     writer.beginFile(kind, version);
     writer.writeSong(song);
     return writer.finish();

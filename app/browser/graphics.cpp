@@ -20,7 +20,10 @@ struct Alphabet {
 };
 
 // Design-unit metrics from Helvetica Neue Regular, Bold and Menlo Regular.
-Alphabet letters[] = {Alphabet{{0.952f, 0.213f, 0.028f}},
+// Move the regular baseline down without changing line height. JUCE rounds
+// software glyph positions differently from Core Graphics at small sizes.
+constexpr float baselineShift = 0.05f;
+Alphabet letters[] = {Alphabet{{0.952f + baselineShift, 0.213f - baselineShift, 0.028f}},
                       Alphabet{{0.975f, 0.217f, 0.029f}},
                       Alphabet{{1901.f / 2048, 483.f / 2048, 0}}};
 

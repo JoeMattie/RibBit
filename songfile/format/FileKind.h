@@ -39,6 +39,7 @@ struct FileKind {
 };
 
 inline constexpr int padAssignmentsVersion = 35;
+inline constexpr int noteOffsetVersion = 36;
 /// Of a song that has Instrument Track Lock Mode on.
 inline constexpr int trackLockVersion = 5;
 /// Of a song that has automation notes.
@@ -88,7 +89,7 @@ inline constexpr FileKind songFile{".rib", "pattern-song", "song",
               louderTubeDriveVersion, eqTypesVersion, moreMasterPlacesVersion, sidechainVersion,
               effectGoalsVersion, automatedSidechainVersion, pumperSidechainVersion, pumperBassVersion, duckVersion,
               pingPongVersion, tapeVersion, partsOfStepVersion, sweetSpotVersion, automatedSweetSpotVersion,
-              effectWaysVersion, padAssignmentsVersion,
+              effectWaysVersion, padAssignmentsVersion, noteOffsetVersion,
               gateRangeVersion, gateSidechainVersion, freezeVersion, shimmerVersion, filterSlopeVersion,
               filterWobbleVersion, filterFollowVersion, crusherVersion, ampModelVersion, moreAmpModelsVersion,
               automatedAmpModelVersion, eqPartVersion, eqThresholdVersion, bassCutVersion, autoGainVersion,

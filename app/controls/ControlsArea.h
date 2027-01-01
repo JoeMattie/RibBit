@@ -64,6 +64,7 @@ private:
     NumberControl velocity{"Velocity",
                            "Loudness of the next note, and of the note at the cursor",
                            {Velocity::lowest, Velocity::highest, Velocity::highest}};
+    NumberControl offset;
     ToolButton glide{Icon::glide, "Glide", "Glide", "The note at the cursor slides from the note before it"};
     ViewButton automation{Icon::automationNote, "Automation", "Automation",
                           "Turns the pattern over. On its back are the notes that change the sound of the song"};

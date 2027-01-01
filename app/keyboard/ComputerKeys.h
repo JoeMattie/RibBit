@@ -6,6 +6,8 @@
 
 namespace iconsequence {
 
+class TwoRowLayout;
+
 /// A key of the computer and what it does. Notes only while Computer is on, octaves always.
 struct ComputerKey {
     int keyCode = 0;    ///< What juce::KeyPress calls it.
@@ -28,8 +30,9 @@ ComputerKey keyAtPlace(char place, const std::function<char32_t(char place)>& le
 /// The lowest row of letters plays the white keys of a piano, and the row above it the black ones between them.
 std::vector<ComputerKey> computerKeysLikeAPiano(Pitch firstC, const std::function<char32_t(char place)>& letterAt);
 
-/// The lowest row of letters plays the bottom row, and the one above it the top row from the key on the left edge of
-/// that C.
+/// The top row starts on the left edge of the first bottom key of the octave.
+std::vector<ComputerKey> computerKeysForTwoRows(Pitch firstC, const std::function<char32_t(char place)>& letterAt,
+                                                const TwoRowLayout& layout);
 std::vector<ComputerKey> computerKeysForTwoRows(Pitch firstC, const std::function<char32_t(char place)>& letterAt);
 
 } // namespace iconsequence

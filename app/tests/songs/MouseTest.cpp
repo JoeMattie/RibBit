@@ -3469,3 +3469,19 @@ TEST_CASE("a sideways second press erases only the unselected pattern row on rel
         CHECK(rig.app.editor.song() == before);
     }
 }
+
+TEST_CASE("a sideways third press paints the pattern selected by the first click")
+{
+    MouseRig rig({{0}, {1, 2}, {3}, {4, 5}, {6}});
+    const auto before = rig.app.editor.song();
+    const auto source = rig.middleOf(OrderSlot{2, 0});
+    rig.click(left, source);
+    rig.click(left, source, 100);
+    rig.mouse.press(source, 100);
+    rig.mouse.dragTo(rig.middleOf(OrderSlot{4, 0}));
+    rig.mouse.release();
+    rig.deliverChanges();
+    CHECK(rig.order() == "00 01/02 03 03/05 03");
+    rig.app.workspace.undo();
+    CHECK(rig.app.editor.song() == before);
+}

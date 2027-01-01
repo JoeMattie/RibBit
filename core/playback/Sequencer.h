@@ -239,6 +239,7 @@ private:
     std::optional<PlayPosition> afterColumnEnd(const Song& song) const;
     bool startsOver(const PlayPosition& next) const;
     void playStep(const Song& song, int frame, std::vector<NoteEvent>& events);
+    void playDelayed(const Song& song, int frames, std::vector<NoteEvent>& events);
     int stepOfSound(int track) const;
     InstrumentNumber instrumentInColumn(const Song& song, SlotPosition at) const;
     void end(PlayState reason, int frame, std::vector<NoteEvent>& events);
@@ -273,6 +274,8 @@ private:
     std::array<PlayedByHand, trackCount> playedByHand;
     /// Where the last note is a glide note. Backwards it comes before the note that it glides from, so that one glides.
     std::bitset<trackCount> lastIsGlide;
+    std::bitset<trackCount> delayed;
+    std::bitset<trackCount> delayedGlides;
     bool restartRequested = false;
     bool releaseRequested = false;
     bool jumpWasRefused = false;
