@@ -12,6 +12,26 @@
 
 namespace iconsequence {
 
+InstrumentNumber PadAssignments::assigned(PadNumber pad) const
+{
+    return overrides.at(pad.value() - 1).value_or(InstrumentNumber{pad.value()});
+}
+
+void PadAssignments::set(PadNumber pad, InstrumentNumber instrument)
+{
+    auto& target = overrides.at(pad.value() - 1);
+    if (instrument.value() == pad.value())
+        target.reset();
+    else
+        target = instrument;
+}
+
+std::optional<InstrumentNumber> Song::padInstrument(PadNumber pad) const
+{
+    const auto number = trackLock ? instrumentOfTrack(pad.value() - 1) : pads.assigned(pad);
+    return findInstrument(number) ? std::optional{number} : std::nullopt;
+}
+
 const Pattern* Song::findPattern(PatternId id) const
 {
     const auto found = std::ranges::lower_bound(patterns, id, {}, &Pattern::id);

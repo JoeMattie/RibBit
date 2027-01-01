@@ -400,6 +400,13 @@ void FileWriter::writeSongFields(const Song& song)
     whole("shuffle", song.shuffle.value());
     if (song.trackLock)
         flag("instrumentTrackLock", true);
+    if (song.pads != PadAssignments{}) {
+        json.name("padAssignments");
+        json.beginList();
+        for (int n = 1; n <= trackCount; ++n)
+            json.whole(song.pads.assigned(PadNumber{n}).value());
+        json.endList();
+    }
     json.endObject();
 }
 
@@ -1319,6 +1326,10 @@ std::optional<std::string> writeFinishedSong(const Song& song, const SoundRules&
     FileKind kind = songFile;
     if (version >= moreGroupPlacesVersion)
         kind.oldestReader = moreGroupPlacesVersion;
+    if (song.pads != PadAssignments{}) {
+        version = std::max(version, padAssignmentsVersion);
+        kind.oldestReader = padAssignmentsVersion;
+    }
     writer.beginFile(kind, version);
     writer.writeSong(song);
     return writer.finish();

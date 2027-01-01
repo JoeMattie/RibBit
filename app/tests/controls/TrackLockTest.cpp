@@ -172,16 +172,18 @@ TEST_CASE("with Track Lock, a key that is written sounds as the song will play i
 
 TEST_CASE("pad assignments survive Track Lock without changing the notes")
 {
-    PadAssignments pads;
     LockedRig rig;
-    for (int n = 1; n <= trackCount; ++n) {
-        pads.instruments.at(static_cast<std::size_t>(n - 1)) = InstrumentNumber{17 - n};
-        CHECK(pads.instrumentFor(PadNumber{n}, rig.app.editor.song()) == InstrumentNumber{n});
-    }
+    rig.switchTo(switchTrackLockOff());
+    for (int n = 1; n <= trackCount; ++n)
+        rig.switchTo(assignPad(PadNumber{n}, InstrumentNumber{17 - n}));
+    rig.switchTo(switchTrackLockOn({}));
+    CHECK_FALSE(rig.app.editor.apply(assignPad(PadNumber{1}, InstrumentNumber{2})).ok());
+    for (int n = 1; n <= trackCount; ++n)
+        CHECK(rig.app.editor.song().padInstrument(PadNumber{n}) == InstrumentNumber{n});
     rig.put(2, 4, noteWith(60));
     rig.switchTo(switchTrackLockOff());
     for (int n = 1; n <= trackCount; ++n)
-        CHECK(pads.instrumentFor(PadNumber{n}, rig.app.editor.song()) == InstrumentNumber{17 - n});
+        CHECK(rig.app.editor.song().padInstrument(PadNumber{n}) == InstrumentNumber{17 - n});
     REQUIRE(rig.noteAt(2, 4));
     CHECK(rig.noteAt(2, 4)->instrument == InstrumentNumber{3});
 }
@@ -193,7 +195,7 @@ TEST_CASE("locked pads write on all sixteen tracks without selecting them")
     workspace.tapSlot({6, 3});
     workspace.setWriting(true);
     for (int n = 1; n <= trackCount; ++n) {
-        const auto hit = workspace.pressPad({}, PadNumber{n}, Pitch{60});
+        const auto hit = workspace.pressPad(PadNumber{n}, Pitch{60});
         workspace.letGo(hit);
         REQUIRE(rig.noteAt(n - 1, 3));
         CHECK(rig.noteAt(n - 1, 3)->instrument == InstrumentNumber{n});
@@ -214,7 +216,7 @@ TEST_CASE("a locked snare pad note moved onto the kick track plays the kick")
             rig.switchTo(replaceInstrument(InstrumentNumber{2}, preset.sound));
     }
     workspace.setWriting(true);
-    workspace.letGo(workspace.pressPad({}, PadNumber{2}, Pitch{60}));
+    workspace.letGo(workspace.pressPad(PadNumber{2}, Pitch{60}));
     REQUIRE(rig.noteAt(1, 0));
     const auto& song = rig.app.editor.song();
     CHECK(song.findInstrument(rig.noteAt(1, 0)->instrument)->name == "Snare");
@@ -233,8 +235,8 @@ TEST_CASE("locked pads with Write off sound together without changing the song o
     workspace.tapSlot({7, 2});
     workspace.setWriting(false);
     const auto before = rig.app.editor.snapshot();
-    const auto first = workspace.pressPad({}, PadNumber{2}, Pitch{60});
-    const auto last = workspace.pressPad({}, PadNumber{16}, Pitch{60});
+    const auto first = workspace.pressPad(PadNumber{2}, Pitch{60});
+    const auto last = workspace.pressPad(PadNumber{16}, Pitch{60});
     rig.runSteps(1);
     const auto levels = rig.app.engine.takeLevels();
     CHECK(levels.tracks.at(1) > 0.001f);
@@ -253,12 +255,14 @@ TEST_CASE("an unlocked pad can use instrument 99 and stays silent if the song la
 {
     Song song = songWithFourPatterns();
     song.instruments.resize(InstrumentNumber::highest);
-    PadAssignments pads;
-    pads.instruments.front() = InstrumentNumber{99};
-    CHECK(pads.instrumentFor(PadNumber{1}, song) == InstrumentNumber{99});
+    REQUIRE(assignPad(PadNumber{1}, InstrumentNumber{99}).change(song).ok());
+    CHECK(song.padInstrument(PadNumber{1}) == InstrumentNumber{99});
+    REQUIRE(removeInstrument(InstrumentNumber{99}).change(song).ok());
+    CHECK_FALSE(song.padInstrument(PadNumber{1}));
     Rig rig;
     auto& workspace = rig.app.workspace;
     const auto before = rig.app.editor.snapshot();
-    CHECK(workspace.pressPad(pads, PadNumber{1}, Pitch{60}) == Press::none);
+    CHECK_FALSE(rig.app.editor.apply(assignPad(PadNumber{1}, InstrumentNumber{99})).ok());
+    CHECK(workspace.pressPad(PadNumber{16}, Pitch{60}) == Press::none);
     CHECK(rig.app.editor.snapshot() == before);
 }

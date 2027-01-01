@@ -288,3 +288,28 @@ TEST_CASE("Pads hold independent sources across an equal pitch chord")
     rig.letGoOnB(44);
     CHECK_FALSE(rig.app.workspace.hasHeldNoteOwners());
 }
+
+TEST_CASE("assign a pad without moving the cursor and undo the assignment")
+{
+    KeyboardRig rig;
+    auto& workspace = rig.app.workspace;
+    workspace.tapSlot({5, 4});
+    click(rig.area, "Pads");
+    auto& last = find(rig.area, "Pad 16");
+    REQUIRE(last.getDescription() == "Empty");
+    REQUIRE(workspace.change(assignPad(PadNumber{16}, InstrumentNumber{1})));
+    rig.deliverChanges();
+    CHECK(last.getDescription() == "Instrument 1");
+    CHECK(workspace.cursor() == SlotPosition{5, 4});
+    workspace.undo();
+    rig.deliverChanges();
+    CHECK(last.getDescription() == "Empty");
+    CHECK(workspace.cursor() == SlotPosition{5, 4});
+    workspace.redo();
+    workspace.setWriting(true);
+    HiddenWindow window{rig.area};
+    window.press(last, 1200);
+    REQUIRE(rig.noteAt(5, 4));
+    CHECK(rig.noteAt(5, 4)->instrument == InstrumentNumber{1});
+    window.release(last, 1300);
+}
