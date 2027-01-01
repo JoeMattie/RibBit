@@ -44,6 +44,43 @@ class PagesTest(unittest.TestCase):
                     check_release(self.tag, self.revision, data.__getitem__)
                 record[key] = value
 
+    def test_static_grid_package(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            for name in ('index.html styles.css ui.js projects.js engine.js engine.wasm worklet.js renderer.js').split():
+                (root / name).write_text(name)
+            grid = root / 'grid'
+            grid.mkdir()
+            for name in ('index.html main.js canvas.js fonts.js input.js instantiate.mjs meter.js scheduling.js '
+                         'grid.wasm LICENSE.txt NOTICE.txt THIRD-PARTY-NOTICES.txt').split():
+                (grid / name).write_text(name)
+            with self.assertRaises(ValueError):
+                check_site(root)
+            with self.assertRaises(ValueError):
+                check_site(root, grid=True)
+            (root / 'index.html').write_text('<a href="./grid/">Note Grid preview</a>')
+            script = grid / 'main.js'
+            script.write_text("fetch('./grid.wasm')")
+            digest = check_site(root, grid=True)
+            script.write_text("fetch('/font.ttc')")
+            with self.assertRaises(ValueError):
+                check_site(root, grid=True)
+            script.write_text("fetch('./grid.wasm')")
+            wasm = grid / 'grid.wasm'
+            wasm.write_text('changed')
+            self.assertNotEqual(check_site(root, grid=True), digest)
+            extra = grid / 'server.py'
+            extra.touch()
+            with self.assertRaises(ValueError):
+                check_site(root, grid=True)
+            extra.unlink()
+            wasm.unlink()
+            with self.assertRaises(ValueError):
+                check_site(root, grid=True)
+            wasm.symlink_to('canvas.js')
+            with self.assertRaises(ValueError):
+                check_site(root, grid=True)
+
     def test_production_files_only(self):
         with TemporaryDirectory() as directory:
             root = Path(directory)

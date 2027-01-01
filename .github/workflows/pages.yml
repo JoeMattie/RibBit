@@ -44,7 +44,18 @@ jobs:
           python3 -B .github/scripts/pages_test.py
           python3 .github/scripts/pages.py source "$REVISION" "$TEST_TAG" "$PUBLISH"
           mkdir "$RUNNER_TEMP/source"
-          git archive "$REVISION" web cmake core synth | tar -x -C "$RUNNER_TEMP/source"
+          source="$RUNNER_TEMP/source"
+          git archive "$REVISION" web cmake core synth | tar -x -C "$source"
+          if git cat-file -e "$REVISION:web/build-pages.sh" 2>/dev/null; then
+            git archive "$REVISION" app tests/support songfile export LICENSE NOTICE | tar -x -C "$source"
+            juce=$(git rev-parse "$REVISION:external/JUCE")
+            git init -q "$RUNNER_TEMP/juce"
+            git -C "$RUNNER_TEMP/juce" fetch --depth=1 https://github.com/juce-framework/JUCE.git "$juce"
+            test "$(git -C "$RUNNER_TEMP/juce" rev-parse FETCH_HEAD)" = "$juce"
+            mkdir -p "$source/external/JUCE"
+            git -C "$RUNNER_TEMP/juce" archive "$juce" | tar -x -C "$source/external/JUCE"
+            echo "JUCE source: $juce" >> "$GITHUB_STEP_SUMMARY"
+          fi
           echo "Browser source: $REVISION ${TEST_TAG}" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Install LLVM 22 and wasm-ld
@@ -65,10 +76,16 @@ jobs:
           LLVM: /usr/lib/llvm-22
           WASM_LD: /usr/lib/llvm-22/bin/wasm-ld
         run: |
-          web/build.sh "$RUNNER_TEMP/out"
+          if [[ -f web/build-pages.sh ]]; then
+            web/build-pages.sh "$RUNNER_TEMP/out"
+            check=grid-site
+          else
+            web/build.sh "$RUNNER_TEMP/out"
+            check=site
+          fi
           site="$RUNNER_TEMP/out/dist"
           node web/tests/engine.mjs "$site/engine.wasm"
-          python3 "$GITHUB_WORKSPACE/.github/scripts/pages.py" site "$site" | tee -a "$GITHUB_STEP_SUMMARY"
+          python3 "$GITHUB_WORKSPACE/.github/scripts/pages.py" "$check" "$site" | tee -a "$GITHUB_STEP_SUMMARY"
 
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:

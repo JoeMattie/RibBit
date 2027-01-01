@@ -35,3 +35,8 @@ done < "$out/sources"
     -L"$sys/lib/wasm32-emscripten" -lc++-wasmexcept -lc++abi-wasmexcept -lunwind-wasmexcept \
     -lc -ldlmalloc -lcompiler_rt-wasmsjlj -lstandalonewasm -o "$out/site/grid.wasm"
 cp app/browser/site/* "$out/site/"
+cp LICENSE "$out/site/LICENSE.txt"
+cp NOTICE "$out/site/NOTICE.txt"
+python3 app/about/third_party_notices.py --app RibBit --juce external/JUCE \
+    --modules juce_core juce_data_structures juce_events juce_graphics juce_gui_basics \
+    --output "$out/site/THIRD-PARTY-NOTICES.txt"
