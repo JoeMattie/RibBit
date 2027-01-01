@@ -733,7 +733,9 @@ private:
     {
         files.refreshButtons();
         views.repaint();
-        targetPatterns(editingPatterns && lastSide == context.workspace.side() && !context.workspace.isHalfDone());
+        const bool hiddenSwitch = context.workspace.isGridCovered() && controls.mixerButton().showsRack();
+        const bool keepTarget = hiddenSwitch || lastSide == context.workspace.side();
+        targetPatterns(editingPatterns && keepTarget && !context.workspace.isHalfDone());
     }
     void letGoOfSong() override { lastInput.endPresses(); }
 

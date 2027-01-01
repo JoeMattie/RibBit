@@ -1263,6 +1263,8 @@ TEST_CASE("Switch grid focus respects Track Lock and the covered Note Grid")
     rig.clickButton("RACK");
     REQUIRE(rig.workspace.isGridCovered());
     CHECK_FALSE(find(rig.page, "Switch grid focus").isEnabled());
+    rig.clickButton("Automation");
+    CHECK(find<juce::Component>(rig.page, "Edit target").getDescription() == "Patterns");
     rig.clickButton("RACK");
     CHECK(find(rig.page, "Switch grid focus").isEnabled());
 }
