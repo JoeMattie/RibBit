@@ -879,3 +879,16 @@ TEST_CASE("Delete asks first and then moves the file to the Recycle Bin")
         rig.answer("OK");
     }
 }
+
+TEST_CASE("each of the five instruments in a new project plays on the keys")
+{
+    for (int number = 1; number <= 5; ++number) {
+        CAPTURE(number);
+        DeskRig rig;
+        REQUIRE(rig.app.editor.song().instruments.size() == 5);
+        rig.hear(0.01);
+        rig.app.workspace.setInstrument(InstrumentNumber{number});
+        rig.app.workspace.pressKey(Pitch{60});
+        CHECK(rig.hear(0.5) > 0.0001f);
+    }
+}
