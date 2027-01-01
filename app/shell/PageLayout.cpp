@@ -43,7 +43,7 @@ AreaBounds areaBounds()
     areas.songs.removeFromRight(gapBetweenRows);
     areas.logo = FilesArea::logoPlace(areas.files.withZeroOrigin()) + areas.files.getPosition();
     areas.soundWarning = FilesArea::titlePlace(areas.files.withZeroOrigin()) + areas.files.getPosition();
-    areas.message = FilesArea::placeAboveButtons(areas.files.withZeroOrigin()) + areas.files.getPosition();
+    areas.message = FilesArea::messagePlace(areas.files.withZeroOrigin()) + areas.files.getPosition();
 
     areas.window = page;
     areas.windowTitle = page.withHeight(titleHeight);

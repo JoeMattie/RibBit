@@ -326,16 +326,16 @@ TEST_CASE("the logo touches neither the song's name nor the line about the sound
 
             name.setVisible(true);
             page.nameSong("Night and day, a very long name that does not fit into the corner of the page");
-            CHECK(difference(empty, picture()).getY() > logo.getBottom());
+            CHECK(difference(empty, picture()).getBottom() < logo.getY());
             page.nameSong(
                 juce::String::fromUTF8("\xc3\x85\xc3\x84\xc3\x96").toStdString()); // Their dots reach up highest.
-            CHECK(difference(empty, picture()).getY() >= logo.getBottom());
+            CHECK(difference(empty, picture()).getBottom() < logo.getY());
             line->show({.overload = Overload::droppingOut, .averageLoad = 1.2});
-            CHECK(difference(empty, picture()).getY() > logo.getBottom());
+            CHECK(difference(empty, picture()).getBottom() < logo.getY());
         }
 }
 
-TEST_CASE("the song's name under the logo is drawn whole, and the line about the sound covers all of it")
+TEST_CASE("the song's name above the logo is drawn whole, and the line about the sound covers all of it")
 {
     for (const auto pixelsPerPoint : {1.0f, 1.25f, 1.5f, 2.0f, 3.0f})
         for (const juce::Point size : {juce::Point{960, 600}, {1000, 625}, {1111, 700}, {1280, 800}, {1920, 1200}}) {
@@ -367,16 +367,22 @@ TEST_CASE("the song's name under the logo is drawn whole, and the line about the
         }
 }
 
-TEST_CASE("the song's name and the line about the sound leave the buttons below them alone")
+TEST_CASE("Song and the song switch sit between the title and the logo")
 {
-    Page page{1280, 800};
-    const auto* corner = find<FilesArea>(page.view);
-    REQUIRE(corner != nullptr);
-    const auto& name = nameOn(*corner);
-    CHECK(name.getBounds() + corner->getPosition() == layout::areaBounds().soundWarning);
-    for (const auto* part : corner->getChildren())
-        if (part != &name)
-            CHECK_FALSE(part->getBounds().intersects(name.getBounds()));
+    for (const juce::Point size : {juce::Point{960, 600}, {1280, 800}}) {
+        CAPTURE(size.x);
+        Page page{size.x, size.y};
+        const auto* corner = find<FilesArea>(page.view);
+        REQUIRE(corner != nullptr);
+        const auto& name = nameOn(*corner);
+        CHECK(name.getBounds() + corner->getPosition() == layout::areaBounds().soundWarning);
+        for (const auto* part : corner->getChildren()) {
+            if (part == &name || !part->isVisible())
+                continue;
+            CHECK(name.getBottom() < part->getY());
+            CHECK(part->getBottom() + corner->getY() < page.logo->getY());
+        }
+    }
 }
 
 TEST_CASE("the line about the sound does not paint over the edges of Song and Save")
@@ -438,12 +444,12 @@ TEST_CASE("the music does not draw the logo again")
     }
 }
 
-TEST_CASE("the logo stands in the corner of the page above the song's name, and nobody can press it")
+TEST_CASE("the logo stands in the corner of the page below the song buttons, and nobody can press it")
 {
     const auto areas = layout::areaBounds();
     CHECK(areas.files.contains(areas.logo));
     CHECK(areas.logo.getX() == areas.soundWarning.getX());
-    CHECK(areas.logo.getBottom() <= areas.soundWarning.getY());
+    CHECK(areas.soundWarning.getBottom() <= areas.logo.getY());
 
     Page page{1280, 800};
     page.view.setVisible(true); // Otherwise nothing is found anywhere.

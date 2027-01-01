@@ -9,12 +9,12 @@ namespace iconsequence {
 
 namespace {
 constexpr int spaceBeside = 2; // The logo needs the width.
-constexpr int logoTop = 4;
-constexpr int logoHeight = 38;
-constexpr int titleTop = 49;
+constexpr int titleTop = 4;
 constexpr int titleHeight = 18;
+constexpr int buttonTop = 29;
 constexpr int buttonHeight = 26;
-constexpr int spaceBelow = 5;
+constexpr int logoTop = 63;
+constexpr int logoHeight = 38;
 constexpr int gapBetweenButtons = 4;
 constexpr int gapBeforeSwitch = 8;
 constexpr int switchWidth = 74;
@@ -125,10 +125,9 @@ juce::Rectangle<int> FilesArea::titlePlace(juce::Rectangle<int> area)
     return area.reduced(spaceBeside, 0).withTrimmedTop(titleTop).withHeight(titleHeight);
 }
 
-juce::Rectangle<int> FilesArea::placeAboveButtons(juce::Rectangle<int> area)
+juce::Rectangle<int> FilesArea::messagePlace(juce::Rectangle<int> area)
 {
-    constexpr int edge = 1;
-    return area.withTrimmedBottom(spaceBelow + buttonHeight + gapBetweenButtons).reduced(spaceBeside, edge);
+    return area.withTrimmedTop(buttonTop + buttonHeight).reduced(spaceBeside, 0);
 }
 
 bool FilesArea::isShortcut(const juce::KeyPress& key) const
@@ -232,7 +231,7 @@ void FilesArea::paint(juce::Graphics& g)
 void FilesArea::resized()
 {
     title->setBounds(titlePlace(getLocalBounds()));
-    auto buttons = getLocalBounds().reduced(spaceBeside, spaceBelow).removeFromBottom(buttonHeight);
+    auto buttons = getLocalBounds().reduced(spaceBeside, 0).withTrimmedTop(buttonTop).withHeight(buttonHeight);
     songs.setBounds(buttons.removeFromRight(switchWidth));
     buttons.removeFromRight(gapBeforeSwitch);
     if (cancel.isVisible()) {
