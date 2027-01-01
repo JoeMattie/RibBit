@@ -41,8 +41,7 @@ void registerSongTools(ToolRegistry& registry)
                     return invalidParams("Argument 'name' must be at most " + juce::String(longestSongName) +
                                          " characters.");
 
-                const bool unsaved = ctx.editor.hasUnsavedChanges() || ctx.desk.hasUnsavedChanges();
-                if (unsaved && !force.value_or(false))
+                if (ctx.desk.hasUnsavedChanges() && !force.value_or(false))
                     return toolError(
                         "Current song has unsaved changes. Call save_song first or pass force: true to discard them.");
 
@@ -89,8 +88,7 @@ void registerSongTools(ToolRegistry& registry)
                 if (error.isNotEmpty())
                     return invalidParams(error);
 
-                const bool unsaved = ctx.editor.hasUnsavedChanges() || ctx.desk.hasUnsavedChanges();
-                if (unsaved && !force.value_or(false))
+                if (ctx.desk.hasUnsavedChanges() && !force.value_or(false))
                     return toolError(
                         "Current song has unsaved changes. Call save_song first or pass force: true to discard them.");
 
@@ -106,7 +104,8 @@ void registerSongTools(ToolRegistry& registry)
                     return toolError("Could not parse song file: " +
                                      juce::String::fromUTF8(opened.error().message.c_str()));
 
-                const Status status = ctx.desk.openSongDirect(std::move(opened.value().song), file, checksumOf(text));
+                const Status status = ctx.desk.openSongDirect(std::move(opened.value().song), file, checksumOf(text),
+                                                              opened.value().report);
                 if (!status)
                     return toolError(juce::String::fromUTF8(status.error().message.c_str()));
 
@@ -143,14 +142,9 @@ void registerSongTools(ToolRegistry& registry)
                 if (path && path->trim().isEmpty())
                     return invalidParams("Argument 'path' must not be empty.");
 
-                const juce::File target =
-                    path ? juce::File::getCurrentWorkingDirectory().getChildFile(*path) : ctx.desk.file();
-                if (target == juce::File{})
-                    return toolError("Current song has no file path yet. Provide a 'path' argument.");
-
-                const juce::File parent = target.getParentDirectory();
-                if (parent != juce::File{} && !parent.exists() && !parent.createDirectory().wasOk())
-                    return toolError("Could not create parent folder: " + parent.getFullPathName());
+                std::optional<juce::File> explicitTarget;
+                if (path)
+                    explicitTarget = juce::File::getCurrentWorkingDirectory().getChildFile(*path);
 
                 const auto serialized = songToText(ctx.editor.song(), soundRulesOf(controlTable()));
                 if (!serialized)
@@ -158,23 +152,15 @@ void registerSongTools(ToolRegistry& registry)
                                      juce::String::fromUTF8(serialized.error().message.c_str()));
 
                 const std::string& text = serialized.value();
-                juce::TemporaryFile temp{target};
-                {
-                    auto stream = temp.getFile().createOutputStream();
-                    if (stream == nullptr || !stream->write(text.data(), text.size()))
-                        return toolError("Could not write temporary file for: " + target.getFullPathName());
-                    stream->flush();
-                }
-                if (!temp.overwriteTargetFileWithTemporary())
-                    return toolError("Could not replace target file: " + target.getFullPathName());
-
-                ctx.desk.markSavedTo(target, checksumOf(text));
+                const auto saved = ctx.desk.saveSongDirect(explicitTarget, text);
+                if (!saved)
+                    return toolError(juce::String::fromUTF8(saved.error().message.c_str()));
 
                 auto payload = makeObject();
                 payload->setProperty("saved", true);
-                payload->setProperty("path", target.getFullPathName());
+                payload->setProperty("path", saved.value().getFullPathName());
                 payload->setProperty("bytes", static_cast<juce::int64>(text.size()));
-                payload->setProperty("hasUnsavedChanges", false);
+                payload->setProperty("hasUnsavedChanges", ctx.desk.hasUnsavedChanges());
                 return toolOk(payload);
             },
         });

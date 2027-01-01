@@ -2,9 +2,15 @@
 
 #include "../Messages.h"
 #include "../controls/Rig.h"
+#include "../files/DiskWithOthers.h"
 #include "app.h"
+#include "files/LastFolders.h"
+#include "files/Paths.h"
+#include "files/SynthRules.h"
 #include "mcp/McpServer.h"
 #include "mcp/McpStdioBridge.h"
+#include "songfile/format/SongText.h"
+#include "synth/instruments/ControlTable.h"
 
 #include <doctest/doctest.h>
 
@@ -113,6 +119,112 @@ juce::var callToolJson(int port, int id, const juce::String& toolName, const juc
     REQUIRE(juce::JSON::parse(reply.body, parsed).wasOk());
     return parsed;
 }
+
+juce::String jsonPathArg(const juce::File& file, const juce::String& extraFields = {})
+{
+    const auto escaped = file.getFullPathName().replace("\\", "\\\\");
+    return R"({"path":")" + escaped + R"(")" + (extraFields.isNotEmpty() ? "," + extraFields : juce::String{}) + "}";
+}
+
+// Real FileSongKeeper + SongDesk harness in a dedicated temporary folder for testing real save/open/Song B invariants.
+struct RealMcpRig {
+    RealMcpRig() : root(makeTempRoot()), folders(makeFolders(root)), model(makeSettings(), makeSongFiles())
+    {
+        desk.start();
+        REQUIRE(waitUntil([this] { return desk.canChangeSongs() && !desk.isLookingAtDisk(); }));
+    }
+
+    ~RealMcpRig()
+    {
+        model.mcp().stop();
+        test::deliverMessages();
+        root.deleteRecursively();
+    }
+
+    template <typename Pred>
+    bool waitUntil(Pred pred, int timeoutMs = 10'000)
+    {
+        const auto end = juce::Time::getMillisecondCounter() + static_cast<juce::uint32>(timeoutMs);
+        while (!pred() && juce::Time::getMillisecondCounter() < end) {
+            test::deliverMessages();
+            juce::Thread::sleep(2);
+        }
+        test::deliverMessages();
+        return pred();
+    }
+
+    static juce::File makeTempRoot()
+    {
+        const auto dir = juce::File::getSpecialLocation(juce::File::tempDirectory)
+                             .getChildFile("ribbit-mcp-real-" + juce::Uuid().toString());
+        REQUIRE(dir.createDirectory().wasOk());
+        return dir;
+    }
+
+    static AppFolders makeFolders(const juce::File& base)
+    {
+        AppFolders f;
+        f.home = base.getChildFile("Home");
+        f.songs = f.home.getChildFile("Songs");
+        f.exports = f.home.getChildFile("Exports");
+        f.sounds = f.home.getChildFile("Sounds");
+        f.effects = f.home.getChildFile("Effects");
+        f.skins = f.home.getChildFile("Skins");
+        f.saves = base.getChildFile("Saves");
+        f.recovery = base.getChildFile("Recovery");
+        for (const auto& dir : {f.home, f.songs, f.exports, f.sounds, f.effects, f.skins, f.saves, f.recovery})
+            REQUIRE(dir.createDirectory().wasOk());
+        return f;
+    }
+
+    static std::unique_ptr<juce::PropertySet> makeSettings() { return std::make_unique<juce::PropertySet>(); }
+
+    struct NoFileWindows final : FileWindows {
+        void chooseWhereToSave(const juce::String&, const juce::File&,
+                               std::function<void(std::optional<FileToWrite>)> then) override
+        {
+            then(std::nullopt);
+        }
+        void chooseFolder(const juce::String&, const juce::File&,
+                          std::function<void(std::optional<juce::File>)> then) override
+        {
+            then(std::nullopt);
+        }
+    };
+
+    SongFiles makeSongFiles()
+    {
+        const auto makeKeeper = [this](WhichSong openAs) {
+            return makeSongKeeper(
+                pathTo(folders.recovery), soundRulesOf(controlTable()),
+                [](auto work) { juce::MessageManager::callAsync(std::move(work)); }, pathTo(folders.home),
+                userFolders(folders), keeperDisk, openAs);
+        };
+        return {.folders = folders,
+                .disk = spareDisk,
+                .keeper = makeKeeper(WhichSong::a),
+                .makeKeeperForB = [makeKeeper] { return makeKeeper(WhichSong::b); },
+                .sound = std::make_unique<SoundExport>(folders.saves, exportDisk),
+                .windows = std::make_unique<NoFileWindows>(),
+                .showInFolder = [](const juce::File&) {},
+                .moveToRecycleBin = [](const juce::File&) { return false; }};
+    }
+
+    struct LastMessages {
+        ~LastMessages() { test::deliverMessages(); }
+    };
+
+    LastMessages lastMessages;
+    const juce::File root;
+    const AppFolders folders;
+    test::DiskWithOthers exportDisk;
+    test::DiskWithOthers& spareDisk = test::DiskWithOthers::make();
+    test::DiskWithOthers keeperDisk;
+    test::Rig::NoPanels panels;
+    AppModel model;
+    AppContext app = model.contextWith(panels);
+    SongDesk& desk = model.songDesk();
+};
 
 } // namespace
 
@@ -298,27 +410,17 @@ TEST_CASE(
         CHECK(static_cast<int>(unknownTool["error"]["code"]) == invalidParamsCode);
     }
 
-    // 6. Song lifecycle: save_song -> new_song (guard + force) -> open_song
+    // 6. Basic save_song / new_song / open_song round-trip on headless Rig
     {
         const auto tempDir = juce::File::getSpecialLocation(juce::File::tempDirectory)
                                  .getChildFile("ribbit-mcp-test-" + juce::Uuid().toString());
         REQUIRE(tempDir.createDirectory().wasOk());
         const auto roundtripFile = tempDir.getChildFile("mcp-roundtrip.rib");
 
-        const auto saveRes = callToolJson(
-            port, 30, "save_song", R"({"path":")" + roundtripFile.getFullPathName().replace("\\", "\\\\") + R"("})");
+        const auto saveRes = callToolJson(port, 30, "save_song", jsonPathArg(roundtripFile));
         CHECK_FALSE(static_cast<bool>(saveRes["result"]["isError"]));
         CHECK(roundtripFile.existsAsFile());
 
-        // Make an unsaved edit, confirm new_song without force refuses to discard changes.
-        REQUIRE(callToolJson(port, 31, "set_tempo", R"({"tempo":95})")["error"].isVoid());
-        CHECK(rig.app.editor.song().tempo.value() == 95);
-
-        const auto refusedNew = callToolJson(port, 32, "new_song");
-        CHECK(static_cast<bool>(refusedNew["result"]["isError"]));
-        CHECK(rig.app.editor.song().tempo.value() == 95);
-
-        // With force: true, new_song creates a fresh project at default tempo 120.
         const auto forcedNew = callToolJson(port, 33, "new_song", R"({"force":true,"name":"Fresh"})");
         CHECK_FALSE(static_cast<bool>(forcedNew["result"]["isError"]));
         CHECK(rig.app.editor.song().tempo.value() == 120);
@@ -329,9 +431,7 @@ TEST_CASE(
         CHECK(static_cast<bool>(noPathSave["result"]["isError"]));
 
         // Reopen the saved song and verify tempo 142 and shuffle 35 return.
-        const auto openRes =
-            callToolJson(port, 35, "open_song",
-                         R"({"path":")" + roundtripFile.getFullPathName().replace("\\", "\\\\") + R"(","force":true})");
+        const auto openRes = callToolJson(port, 35, "open_song", jsonPathArg(roundtripFile, R"("force":true)"));
         CHECK_FALSE(static_cast<bool>(openRes["result"]["isError"]));
         CHECK(rig.app.editor.song().tempo.value() == 142);
         CHECK(rig.app.editor.song().shuffle.value() == 35);
@@ -369,6 +469,171 @@ TEST_CASE(
         CHECK(first["result"]["serverInfo"]["name"] == "RibBit");
         CHECK(static_cast<int>(second["result"]["structuredContent"]["tempo"]) == 142);
     }
+
+    server.stop();
+}
+
+TEST_CASE("MCP save_song and open_song enforce .rib extension, no-clobber overwrite guard, and Song B protection")
+{
+    RealMcpRig rig;
+    auto& server = rig.model.mcp();
+    REQUIRE(server.startOnPort(0));
+    const int port = server.boundPort();
+
+    const auto alphaFile = rig.folders.songs.getChildFile("alpha.rib");
+    const auto betaFile = rig.folders.songs.getChildFile("beta.rib");
+    const auto existingOther = rig.folders.songs.getChildFile("existing-other.rib");
+    const auto nonRibFile = rig.folders.songs.getChildFile("notes.txt");
+
+    // Save initial Song A to alpha.rib.
+    REQUIRE(callToolJson(port, 1, "set_tempo", R"({"tempo":128})")["error"].isVoid());
+    const auto saveAlpha = callToolJson(port, 2, "save_song", jsonPathArg(alphaFile));
+    CHECK_FALSE(static_cast<bool>(saveAlpha["result"]["isError"]));
+    CHECK(alphaFile.existsAsFile());
+    CHECK(rig.desk.file().getFileName() == "alpha.rib");
+    CHECK_FALSE(rig.desk.hasUnsavedChanges());
+
+    // Non-.rib extension is refused and never written.
+    const auto badExt = callToolJson(port, 3, "save_song", jsonPathArg(nonRibFile));
+    CHECK(static_cast<bool>(badExt["result"]["isError"]));
+    CHECK_FALSE(nonRibFile.existsAsFile());
+
+    // Existing unrelated .rib file is never silently overwritten when it is not the currently open song.
+    REQUIRE(existingOther.replaceWithText("sentinel-do-not-clobber"));
+    const auto clobberAttempt = callToolJson(port, 4, "save_song", jsonPathArg(existingOther));
+    CHECK(static_cast<bool>(clobberAttempt["result"]["isError"]));
+    CHECK(existingOther.loadFileAsString() == "sentinel-do-not-clobber");
+
+    // Open beta.rib in Song B, then switch back to Song A.
+    rig.desk.show(WhichSong::b);
+    REQUIRE(callToolJson(port, 5, "set_tempo", R"({"tempo":104})")["error"].isVoid());
+    const auto saveBeta = callToolJson(port, 6, "save_song", jsonPathArg(betaFile));
+    CHECK_FALSE(static_cast<bool>(saveBeta["result"]["isError"]));
+    const auto betaOriginalContent = betaFile.loadFileAsString();
+
+    rig.desk.show(WhichSong::a);
+    REQUIRE(rig.desk.file().getFileName() == "alpha.rib");
+
+    // Song A cannot save over Song B's open file, nor open Song B's open file.
+    const auto saveOverB = callToolJson(port, 7, "save_song", jsonPathArg(betaFile));
+    CHECK(static_cast<bool>(saveOverB["result"]["isError"]));
+    CHECK(betaFile.loadFileAsString() == betaOriginalContent);
+
+    const auto openBInA = callToolJson(port, 8, "open_song", jsonPathArg(betaFile, R"("force":true)"));
+    CHECK(static_cast<bool>(openBInA["result"]["isError"]));
+    CHECK(rig.desk.file().getFileName() == "alpha.rib");
+
+    // Editing Song A and calling save_song with no path saves in place to alpha.rib cleanly.
+    REQUIRE(callToolJson(port, 9, "set_tempo", R"({"tempo":136})")["error"].isVoid());
+    CHECK(rig.desk.hasUnsavedChanges());
+    const auto saveInPlace = callToolJson(port, 10, "save_song");
+    CHECK_FALSE(static_cast<bool>(saveInPlace["result"]["isError"]));
+    CHECK_FALSE(rig.desk.hasUnsavedChanges());
+    CHECK(alphaFile.loadFileAsString().contains("136"));
+
+    server.stop();
+}
+
+TEST_CASE("MCP open_song and save_song preserve keepOriginal and ReadReport protections")
+{
+    RealMcpRig rig;
+    auto& server = rig.model.mcp();
+    REQUIRE(server.startOnPort(0));
+    const int port = server.boundPort();
+
+    // Build a valid .rib song with an unknown top-level field so songFromText sets report.keepOriginalSong() +
+    // losesParts.
+    const auto baseText = songToText(rig.app.editor.song(), soundRulesOf(controlTable()));
+    REQUIRE(baseText);
+    const auto orderPos = baseText.value().find("\"order\":");
+    REQUIRE(orderPos != std::string::npos);
+    std::string protectedText = baseText.value();
+    protectedText.insert(orderPos, R"("later":{"a":1},)");
+
+    const auto protectedFile = rig.folders.songs.getChildFile("protected.rib");
+    const auto distinctCopy = rig.folders.songs.getChildFile("protected-copy.rib");
+    REQUIRE(protectedFile.replaceWithData(protectedText.data(), protectedText.size()));
+    const auto originalProtectedBytes = protectedFile.loadFileAsString();
+
+    const auto opened = callToolJson(port, 1, "open_song", jsonPathArg(protectedFile, R"("force":true)"));
+    CHECK_FALSE(static_cast<bool>(opened["result"]["isError"]));
+    CHECK(rig.desk.needsOtherFile());
+
+    // Saving without a path must refuse and leave keepOriginal + original file intact.
+    REQUIRE(callToolJson(port, 2, "set_tempo", R"({"tempo":155})")["error"].isVoid());
+    const auto saveInPlace = callToolJson(port, 3, "save_song");
+    CHECK(static_cast<bool>(saveInPlace["result"]["isError"]));
+    CHECK(rig.desk.needsOtherFile());
+    CHECK(protectedFile.loadFileAsString() == originalProtectedBytes);
+
+    // Explicitly passing the protected original path must also refuse.
+    const auto saveSamePath = callToolJson(port, 4, "save_song", jsonPathArg(protectedFile));
+    CHECK(static_cast<bool>(saveSamePath["result"]["isError"]));
+    CHECK(rig.desk.needsOtherFile());
+    CHECK(protectedFile.loadFileAsString() == originalProtectedBytes);
+
+    // Saving to a distinct new .rib path succeeds while leaving the protected original untouched.
+    const auto saveDistinct = callToolJson(port, 5, "save_song", jsonPathArg(distinctCopy));
+    CHECK_FALSE(static_cast<bool>(saveDistinct["result"]["isError"]));
+    CHECK(distinctCopy.existsAsFile());
+    CHECK(distinctCopy.loadFileAsString().contains("155"));
+    CHECK(protectedFile.loadFileAsString() == originalProtectedBytes);
+
+    server.stop();
+}
+
+TEST_CASE(
+    "MCP refuses song operations during active UI save and clears hasUnsavedChanges after normal SongDesk::save()")
+{
+    RealMcpRig rig;
+    auto& server = rig.model.mcp();
+    REQUIRE(server.startOnPort(0));
+    const int port = server.boundPort();
+
+    const auto songAFile = rig.folders.songs.getChildFile("live-save.rib");
+    const auto otherFile = rig.folders.songs.getChildFile("other-song.rib");
+    const auto initialText = songToText(rig.app.editor.song(), soundRulesOf(controlTable()));
+    REQUIRE(initialText);
+    REQUIRE(otherFile.replaceWithText(juce::String::fromUTF8(initialText.value().c_str())));
+
+    // Bind Song A to songAFile first.
+    REQUIRE_FALSE(static_cast<bool>(callToolJson(port, 1, "save_song", jsonPathArg(songAFile))["result"]["isError"]));
+
+    // Edit tempo: unsaved changes are reported and new_song/open_song without force refuse.
+    REQUIRE(callToolJson(port, 2, "set_tempo", R"({"tempo":148})")["error"].isVoid());
+    const auto dirtyState = callToolJson(port, 3, "get_song_state");
+    CHECK(static_cast<bool>(dirtyState["result"]["structuredContent"]["hasUnsavedChanges"]));
+    CHECK(static_cast<bool>(callToolJson(port, 4, "new_song")["result"]["isError"]));
+    CHECK(static_cast<bool>(callToolJson(port, 5, "open_song", jsonPathArg(otherFile))["result"]["isError"]));
+
+    // Start a real normal UI SongDesk::save() and pause its FileSongKeeper worker mid-save.
+    {
+        test::Hold hold(rig.keeperDisk, rig.keeperDisk.resolved(pathTo(rig.folders.songs)));
+        rig.desk.save();
+        REQUIRE(rig.waitUntil([&] { return rig.desk.isSaving() && hold.isHeld(); }));
+
+        // All direct MCP song mutations must refuse while a background save is in flight.
+        CHECK(static_cast<bool>(callToolJson(port, 6, "save_song")["result"]["isError"]));
+        CHECK(static_cast<bool>(callToolJson(port, 7, "new_song", R"({"force":true})")["result"]["isError"]));
+        CHECK(static_cast<bool>(
+            callToolJson(port, 8, "open_song", jsonPathArg(otherFile, R"("force":true)"))["result"]["isError"]));
+
+        hold.letGo();
+    }
+
+    // Wait for the normal UI save to finish.
+    REQUIRE(rig.waitUntil([&] { return !rig.desk.isSaving() && !rig.desk.hasUnsavedChanges(); }));
+
+    // Confirm SongDesk::save() does not call editor.markSaved(), yet MCP uses the authoritative SongDesk dirty state.
+    CHECK(rig.app.editor.hasUnsavedChanges());
+    const auto cleanState = callToolJson(port, 9, "get_song_state");
+    CHECK_FALSE(static_cast<bool>(cleanState["result"]["structuredContent"]["hasUnsavedChanges"]));
+
+    // Both open_song and new_song now succeed without force: true.
+    const auto openedClean = callToolJson(port, 10, "open_song", jsonPathArg(otherFile));
+    CHECK_FALSE(static_cast<bool>(openedClean["result"]["isError"]));
+    const auto newClean = callToolJson(port, 11, "new_song");
+    CHECK_FALSE(static_cast<bool>(newClean["result"]["isError"]));
 
     server.stop();
 }

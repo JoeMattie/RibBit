@@ -110,9 +110,10 @@ public:
     juce::File defaultTemplate() const;
     void setDefaultTemplate(const juce::File& song);
     // Replaces the open song directly without modal prompts (used by local automation/MCP tools).
-    Status openSongDirect(Song, const juce::File& file = {}, std::optional<Checksum> content = std::nullopt);
-    // Records that the open song was written directly to `file` (used by local automation/MCP tools).
-    void markSavedTo(const juce::File& file, Checksum content);
+    Status openSongDirect(Song, const juce::File& file = {}, std::optional<Checksum> content = std::nullopt,
+                          const ReadReport& report = {});
+    // Saves serialized song text directly while enforcing .rib, Song B, keepOriginal, and overwrite protections.
+    Result<juce::File> saveSongDirect(const std::optional<juce::File>& explicitPath, std::string_view serializedText);
     // Waits until a question that is open has been answered. A song that is not in view gets its file there.
     void open(const juce::File&, PressedIn = {});
     void save() { saveSong(*inView); }

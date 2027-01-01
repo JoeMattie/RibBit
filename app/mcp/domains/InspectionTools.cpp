@@ -169,7 +169,7 @@ void registerInspectionTools(ToolRegistry& registry)
             payload->setProperty("comment", juce::String::fromUTF8(song.comment.c_str()));
             payload->setProperty("title", ctx.desk.title());
             payload->setProperty("file", ctx.desk.file().getFullPathName());
-            payload->setProperty("hasUnsavedChanges", ctx.editor.hasUnsavedChanges() || ctx.desk.hasUnsavedChanges());
+            payload->setProperty("hasUnsavedChanges", ctx.desk.hasUnsavedChanges());
             payload->setProperty("tempo", song.tempo.value());
             payload->setProperty("shuffle", song.shuffle.value());
             payload->setProperty("masterVolume", song.masterVolume.value());

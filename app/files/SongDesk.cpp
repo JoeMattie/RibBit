@@ -2488,13 +2488,20 @@ void SongDesk::deleteCopy(const LeftCopy& copy)
     });
 }
 
-Status SongDesk::openSongDirect(Song song, const juce::File& file, std::optional<Checksum> content)
+Status SongDesk::openSongDirect(Song song, const juce::File& file, std::optional<Checksum> content,
+                                const ReadReport& report)
 {
-    if (!canChangeSongs())
-        return Error{ErrorKind::refused, "Another song operation or dialog is currently active."};
+    if (!canChangeSongs() || isSaving() || inView->isSavingAs())
+        return Error{ErrorKind::refused, "Another song operation, save, or dialog is currently active."};
 
-    if (file != juce::File{} && song.name.empty())
-        song.name = titleIn(file).substring(0, longestSongName).toStdString();
+    std::filesystem::path resolved;
+    if (file != juce::File{}) {
+        resolved = disk.resolved(pathTo(file));
+        if (elsewhere(*inView).hasOnceAnswered(disk, resolved) != LeadsToOpenSong::no)
+            return Error{ErrorKind::refused, "This song file is already open in the other song slot."};
+        if (song.name.empty())
+            song.name = titleIn(file).substring(0, longestSongName).toStdString();
+    }
 
     isPuttingSong = true;
     const Status opened = workspace.openSong(std::move(song), 0);
@@ -2506,15 +2513,18 @@ Status SongDesk::openSongDirect(Song song, const juce::File& file, std::optional
     editor.markSaved();
     SongOrigin origin{};
     if (file != juce::File{}) {
-        origin.file = pathTo(file);
+        origin.file = resolved;
         origin.content = content;
+        origin.keepOriginal = report.keepOriginalSong();
+        if (origin.keepOriginal)
+            origin.protectedFile = origin.file;
     }
     inView->keeper->songOpened(editor.snapshot(), origin);
     inView->toldFile = inView->file();
     inView->openSaveAs.reset();
     inView->saveWaits = false;
     inView->newFileWaits.reset();
-    inView->savingLosesParts = false;
+    inView->savingLosesParts = report.losesParts;
     ++openedSongs;
     if (file != juce::File{})
         ++openedFiles;
@@ -2522,19 +2532,76 @@ Status SongDesk::openSongDirect(Song song, const juce::File& file, std::optional
     return Done{};
 }
 
-void SongDesk::markSavedTo(const juce::File& file, Checksum content)
+Result<juce::File> SongDesk::saveSongDirect(const std::optional<juce::File>& explicitPath,
+                                            std::string_view serializedText)
 {
+    if (!canChangeSongs() || isSaving() || inView->isSavingAs())
+        return Error{ErrorKind::refused, "Cannot save while another song operation, save, or dialog is active."};
+
+    const juce::File currentFile = file();
+    const juce::File target = explicitPath ? *explicitPath : currentFile;
+    if (target == juce::File{})
+        return Error{ErrorKind::refused,
+                     "Current song has no file path yet. Provide a 'path' argument ending in .rib."};
+
+    if (!isNamedLike(songFile, target.getFileName().toStdString()))
+        return Error{ErrorKind::refused, "Target path must name a .rib song file."};
+
+    const auto targetPath = pathTo(target);
+    if (elsewhere(*inView).hasOnceAnswered(disk, targetPath) != LeadsToOpenSong::no)
+        return Error{ErrorKind::refused, "Cannot overwrite a file that is open in the other song slot."};
+
+    const auto currentPath =
+        currentFile != juce::File{} ? disk.resolved(pathTo(currentFile)) : std::filesystem::path{};
+    const bool sameAsCurrent =
+        !currentPath.empty() && leadsToOpenSong(disk, targetPath, currentPath) == LeadsToOpenSong::yes;
+
+    const auto protectedOriginal = inView->keeper->songToExport().original;
+    const bool targetsProtectedOriginal =
+        !protectedOriginal.empty() && leadsToOpenSong(disk, targetPath, protectedOriginal) != LeadsToOpenSong::no;
+    const bool currentNeedsOther = needsOtherFile() || inView->keeper->nextSave() != NextSave::goesAhead;
+
+    if (targetsProtectedOriginal || ((!explicitPath || sameAsCurrent) && currentNeedsOther))
+        return Error{ErrorKind::refused,
+                     "This song's original file is protected and must not be overwritten. Provide a distinct new .rib "
+                     "path."};
+
+    if (!sameAsCurrent && target.exists())
+        return Error{ErrorKind::refused,
+                     "Target file already exists and is not the currently open song. Choose a new .rib path."};
+
+    if (target.isDirectory())
+        return Error{ErrorKind::refused, "Target path is a directory."};
+
+    const juce::File parent = target.getParentDirectory();
+    if (parent != juce::File{} && !parent.exists() && !parent.createDirectory().wasOk())
+        return Error{ErrorKind::cannotWrite,
+                     ("Could not create parent folder: " + parent.getFullPathName()).toStdString()};
+
+    juce::TemporaryFile temp{target};
+    {
+        auto stream = temp.getFile().createOutputStream();
+        if (stream == nullptr || !stream->write(serializedText.data(), serializedText.size()))
+            return Error{ErrorKind::cannotWrite,
+                         ("Could not write temporary file for: " + target.getFullPathName()).toStdString()};
+        stream->flush();
+    }
+    if (!temp.overwriteTargetFileWithTemporary())
+        return Error{ErrorKind::cannotWrite,
+                     ("Could not replace target file: " + target.getFullPathName()).toStdString()};
+
+    const auto savedPath = disk.resolved(targetPath);
     editor.markSaved();
     SongOrigin origin{};
-    if (file != juce::File{}) {
-        origin.file = pathTo(file);
-        origin.content = content;
-    }
+    origin.file = savedPath;
+    origin.content = checksumOf(serializedText);
     inView->keeper->songOpened(editor.snapshot(), origin);
     inView->toldFile = inView->file();
     inView->openSaveAs.reset();
     inView->saveWaits = false;
+    inView->savingLosesParts = false;
     changed();
+    return fileOf(savedPath);
 }
 
 } // namespace iconsequence
