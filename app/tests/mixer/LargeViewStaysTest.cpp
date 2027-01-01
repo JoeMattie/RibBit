@@ -270,7 +270,7 @@ TEST_CASE("Mixer promotes the EQ analyzer once and returns through Shark Bite to
     CHECK(rig.song() == before);
 }
 
-TEST_CASE("RACK pauses display history independently of the shelf")
+TEST_CASE("RACK leaves the earlier pedal closed after another rack and pedal")
 {
     ViewRig rig{Eq{}};
     rig.showRack("Master");
@@ -287,7 +287,7 @@ TEST_CASE("RACK pauses display history independently of the shelf")
     rig.press("Edit Master 2");
     CHECK(rig.placesInView() == none);
     rig.panel->toggleRack();
-    CHECK(rig.placesInView() == std::vector{ofTracks});
+    CHECK(rig.placesInView() == none);
     CHECK(rig.isChosen("Master"));
     CHECK(rig.fader("Track 1").getBounds() == fader);
     CHECK(rig.app.workspace.cursor().track == track);

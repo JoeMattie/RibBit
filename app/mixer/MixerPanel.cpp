@@ -605,9 +605,11 @@ void MixerPanel::toggleRack(bool withFaders)
     if (!showsUpperHalf()) {
         showSends();
         context.panels.showMixerLayout(withFaders ? MixerLayout::full : MixerLayout::display);
-    } else if (open)
-        showSends();
-    else if (saved.view == MixerView::sendsOverPedal && !saved.displays.empty()) {
+    } else if (open) {
+        saved.displays.pop_back();
+        saved.view = MixerView::sendsOverGrid;
+        closeLargeView();
+    } else if (saved.view == MixerView::sendsOverPedal && !saved.displays.empty()) {
         for (auto& display : saved.displays) {
             if (display.previous == MixerView::sendsOverGrid)
                 display.previous = MixerView::grid;
