@@ -1,6 +1,7 @@
 // What works on the whole page while Clone or Select waits, and what waits with them.
 
 #include "PageWithButtons.h"
+#include "../DoubleClickTime.h"
 
 #include <string>
 
@@ -105,7 +106,7 @@ struct VelocityPage : PageWithButtons {
 struct VelocityChange {
     std::string name;
     std::function<void(VelocityPage&)> happens;
-    bool isArrow = false; // It places the copy of Clone when Velocity does not take it.
+    enum Input { pointer, arrow, accessibility } input = pointer;
 };
 const std::vector<VelocityChange> velocityChanges{
     {"a turn of the wheel",
@@ -134,7 +135,7 @@ const std::vector<VelocityChange> velocityChanges{
          juce::Component::unfocusAllComponents();
          rig.slider().setWantsKeyboardFocus(false);
      },
-     true},
+     VelocityChange::arrow},
     {"a typed number",
      [](auto& rig) {
          rig.clickAt(rig.number(), rig.number().getLocalBounds().toFloat().getCentre());
@@ -142,12 +143,12 @@ const std::vector<VelocityChange> velocityChanges{
          rig.type(juce::KeyPress::returnKey);
      }},
     {"a screen reader on the slider",
-     [](auto& rig) { screenReaderViewOf(rig.slider())->getValueInterface()->setValue(42); }},
+     [](auto& rig) { screenReaderViewOf(rig.slider())->getValueInterface()->setValue(42); }, VelocityChange::accessibility},
     {"a number typed after a screen reader opened the field", [](auto& rig) {
          rig.openNumberByScreenReader();
          rig.typeDigits("41");
          rig.type(juce::KeyPress::returnKey);
-     }}};
+     }, VelocityChange::accessibility}};
 
 struct Button {
     std::string name;
@@ -176,7 +177,9 @@ TEST_CASE("Velocity is hidden while Clone or Select waits, and nothing changes i
             juce::Component::unfocusAllComponents(); // Return would press the button that has just been clicked.
             for (const auto& change : velocityChanges) {
                 CAPTURE(change.name);
-                if (change.isArrow && rig.workspace.isCloning())
+                // The old slider coordinates now belong to other commands.
+                if (change.input == VelocityChange::pointer ||
+                    (change.input == VelocityChange::arrow && rig.workspace.isCloning()))
                     continue;
                 change.happens(rig);
                 CHECK_FALSE(rig.number().isBeingEdited());
@@ -191,6 +194,7 @@ TEST_CASE("Velocity is hidden while Clone or Select waits, and nothing changes i
             CHECK_FALSE(rig.workspace.isHalfDone());
             rig.checkThatItSays(rig.usual);
             rig.checkCanUse(true);
+            REQUIRE(rig.slider().isShowing());
             for (const auto& change : velocityChanges) {
                 CAPTURE(change.name);
                 change.happens(rig);
@@ -387,6 +391,7 @@ struct TempoPage : PageWithButtons {
     void hold()
     {
         clickButton("Tempo");
+        REQUIRE(slider().isShowing());
         window.press(slider(), time += 5000);
     }
     void pull(int fromStart)
@@ -415,6 +420,7 @@ struct TempoPage : PageWithButtons {
 
 TEST_CASE("while Clone or Select waits, Tempo can be dragged and typed, and neither of them ends it")
 {
+    const DoubleClickTime distinctClicks{0};
     for (const auto& button : buttons)
         for (const bool isPlaying : {false, true}) {
             CAPTURE(button.name);

@@ -619,8 +619,7 @@ TEST_CASE("shared edits keep their order when the target changes between grids")
         CHECK_FALSE(find(rig.page, "Clone notes").isShowing());
         CHECK(rig.workspace.selection() == before);
         CHECK(isInOrder({rig.placeOfButton("New"), rig.placeOfButton("Clone"), rig.placeOfButton("Repeat"),
-                         rig.placeOfButton("Delete"), rig.placeOfButton("Copy group"),
-                         rig.placeOfButton("Paste group as clones"), rig.placeOfButton("Paste group as repeats")}));
+                         rig.placeOfButton("Delete"), rig.placeOfButton("Copy group")}));
         rig.clickAt(strip, {42.0f, 68.0f});
         rig.clickButton("Delete");
         REQUIRE_FALSE(rig.workspace.shownColumn().at(2));
@@ -1909,32 +1908,55 @@ TEST_CASE("both grid targets show a red Delete action")
     checkDelete("Delete");
 }
 
-TEST_CASE("context commands leave their places empty until the selection supports them")
+TEST_CASE("visible context commands share the row as the selection changes")
 {
     const DoubleClickTime distinctClicks{0};
     for (const auto size : sizes) {
         RowsPage rig;
         rig.setPageSize(size);
+        const auto navigation = rig.placeOfButton("Automation");
+        const auto checkRow = [&] {
+            auto parts = rig.visibleParts();
+            for (auto* part : find<juce::Component>(rig.page, "Edit target").getChildren())
+                if (part->isShowing())
+                    parts.push_back(part);
+            std::ranges::sort(parts, {}, &juce::Component::getExplicitFocusOrder);
+            REQUIRE_FALSE(parts.empty());
+            int next = 0;
+            for (auto* part : parts) {
+                CAPTURE(part->getTitle());
+                CHECK(part->getX() == next);
+                CHECK(std::abs(part->getWidth() - parts.front()->getWidth()) <= 1);
+                auto* hit = rig.page.getComponentAt(rig.placeOf(*part).getCentre());
+                CHECK((hit == part || part->isParentOf(hit)));
+                next = part->getRight() + 4;
+            }
+            CHECK(parts.back()->getRight() == rig.controls.getWidth());
+            CHECK(rig.placeOfButton("Automation") == navigation);
+        };
         const auto checkHidden = [&](const char* name) {
             CAPTURE(juce::String{name});
             auto& button = find(rig.page, name);
             CHECK_FALSE(button.isShowing());
             CHECK_FALSE(button.hasKeyboardFocus(false));
             const auto* hit = rig.page.getComponentAt(rig.placeOf(button).getCentre());
-            CHECK(dynamic_cast<const juce::Button*>(hit) == nullptr);
+            CHECK(hit != &button);
         };
         auto& notes = find(rig.page, "Delete notes");
         const auto select = rig.placeOfButton("Select all");
         checkHidden("Rotate");
+        checkRow();
         rig.workspace.select(SlotRect::spanning(RowsPage::start, {1, 5}));
         auto& rotate = find(rig.page, "Rotate");
         REQUIRE(rotate.isShowing());
+        checkRow();
         rotate.grabKeyboardFocus();
         REQUIRE(rotate.hasKeyboardFocus(false));
         rig.workspace.tapSlot({1, 5});
         for (auto* name : {"Delete notes", "Clone notes", "Clone notes to the right", "Rotate"})
             checkHidden(name);
-        CHECK(rig.placeOfButton("Select all") == select);
+        checkRow();
+        CHECK(rig.placeOfButton("Select all").getWidth() > select.getWidth());
         rig.clickSlot(RowsPage::start);
         CHECK(notes.isShowing());
         CHECK(find(rig.page, "Clone notes").isShowing());
@@ -1943,15 +1965,38 @@ TEST_CASE("context commands leave their places empty until the selection support
         auto& strip = find<juce::Component>(rig.page, "Song");
         rig.clickAt(strip, {42, 22});
         const auto move = rig.placeOfButton("Dragging moves notes and patterns");
+        checkRow();
         rig.pressWithReturn("Delete");
         for (auto* name : {"Delete", "Clone", "Repeat"})
             checkHidden(name);
-        CHECK(rig.placeOfButton("Dragging moves notes and patterns") == move);
+        checkRow();
+        CHECK(rig.placeOfButton("Dragging moves notes and patterns").getWidth() > move.getWidth());
         rig.clickButton("Undo");
         for (auto* name : {"Delete", "Clone", "Repeat"}) {
             auto& restored = find(rig.page, name);
             CHECK(restored.isShowing());
             CHECK(rig.page.getComponentAt(rig.placeOf(restored).getCentre()) == &restored);
         }
+        checkRow();
+        rig.clickSlot(RowsPage::start);
+        CHECK(find(rig.page, "Copy").isShowing());
+        CHECK_FALSE(find(rig.page, "Paste").isShowing());
+        rig.clickButton("Copy");
+        checkRow();
+        rig.clickSlot({1, 5});
+        CHECK_FALSE(find(rig.page, "Copy").isShowing());
+        CHECK(find(rig.page, "Paste").isShowing());
+        checkRow();
+        rig.clickButton("Automation");
+        checkRow();
+        rig.clickButton("New automation note");
+        checkRow();
+        rig.clickButton("Mixer");
+        rig.clickButton("RACK");
+        CHECK_FALSE(find(rig.page, "Delete notes").isShowing());
+        checkRow();
+        rig.clickButton("Mixer");
+        CHECK(find(rig.page, "Delete notes").isShowing());
+        checkRow();
     }
 }

@@ -41,7 +41,8 @@ private:
     void connectOptions();
     void refresh();
     void refreshDragAction();
-    void componentEnablementChanged(juce::Component&) override;
+    void componentEnablementChanged(juce::Component&) override { layoutFooter(); }
+    void showCommand(juce::Component&);
     void layoutFooter();
 
     void modeChanged() override { refresh(); }

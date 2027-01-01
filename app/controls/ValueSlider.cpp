@@ -11,8 +11,7 @@ void distribute(const std::vector<juce::Component*>& parts, int first, int count
 {
     const auto edge = [&](int i) { return area.getX() + (area.getWidth() + sliderGap) * i / count; };
     for (int i = 0; i < count; ++i)
-        if (auto* part = parts[first + i])
-            part->setBounds(edge(i), area.getY(), edge(i + 1) - edge(i) - sliderGap, area.getHeight());
+        parts[first + i]->setBounds(edge(i), area.getY(), edge(i + 1) - edge(i) - sliderGap, area.getHeight());
 }
 } // namespace
 
@@ -26,6 +25,8 @@ void ValueSliderRow::place(juce::Rectangle<int> bounds, std::vector<juce::Compon
         active = nullptr;
         anchor.reset();
     }
+    // Clone and Select hide an open value temporarily. Only losing the selection closes it.
+    std::erase_if(buttons, [](auto* part) { return !part->isVisible(); });
     area = bounds;
     parts = std::move(buttons);
     for (auto* part : parts) {
@@ -52,7 +53,7 @@ void ValueSliderRow::open(NumberControl* next, std::optional<int> dragLeft)
 void ValueSliderRow::layout()
 {
     const int count = static_cast<int>(parts.size());
-    if (!active || count < 2) {
+    if (!active || !active->isVisible() || count < 2) {
         distribute(parts, 0, count, area);
     } else {
         const int left = static_cast<int>(std::ranges::find(parts, active) - parts.begin());

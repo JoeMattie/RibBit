@@ -176,7 +176,7 @@ void ControlsArea::setPatternTarget(bool patterns)
     layoutFooter();
 }
 
-void ControlsArea::componentEnablementChanged(juce::Component& button)
+void ControlsArea::showCommand(juce::Component& button)
 {
     const auto& inactive = patternTarget ? noteEdits : patternEdits;
     bool show = button.isEnabled() && std::ranges::find(inactive, &button) == inactive.end();
@@ -316,29 +316,18 @@ void ControlsArea::layoutFooter()
     const bool notes = workspace.side() == PatternSide::notes;
     for (const auto* group : {&noteEdits, &patternEdits, &sharedEdits})
         for (auto* button : *group)
-            componentEnablementChanged(*button);
+            showCommand(*button);
     const bool showValues = !patternTarget && notes && workspace.isNoteSelected();
     velocity.setVisible(showValues && velocity.isEnabled());
     offset.setVisible(showValues && offset.isEnabled());
     arm.setVisible(!notes && arm.isEnabled());
 
-    const auto& inactive = patternTarget ? noteEdits : patternEdits;
-    std::vector<juce::Component*> slots;
-    for (auto* part : footer) {
-        if (std::ranges::find(inactive, part) != inactive.end() || (part == &arm && notes))
-            continue;
-        if ((part == &newAutomation && notes) || (part == &wrap && !notes))
-            continue;
-        if (part == &velocity || part == &offset) {
-            if (patternTarget || !notes)
-                continue;
-            if (!showValues)
-                part = nullptr;
-        }
-        slots.push_back(part);
+    auto commands = footer;
+    if (!showValues) {
+        std::erase(commands, &velocity);
+        std::erase(commands, &offset);
     }
-    auto area = getLocalBounds().withY(4).withHeight(look::size::touchTarget);
-    row.place(area, std::move(slots));
+    row.place(getLocalBounds().withY(4).withHeight(look::size::touchTarget), std::move(commands));
 }
 
 void ControlsArea::resized()
