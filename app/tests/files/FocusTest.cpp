@@ -450,7 +450,7 @@ TEST_CASE("after Options switches Keytar to Piano, focus returns to the shared c
         }
 }
 
-TEST_CASE("after switching Keytar to Piano under a panel, focus returns to the shared choice or the grid")
+TEST_CASE("after switching Keytar to Piano under a panel, focus follows the restored keyboard")
 {
     for (const auto& [name, onPiano] : keyboardChoices)
         for (const auto& [panel, dismiss] :
@@ -473,8 +473,9 @@ TEST_CASE("after switching Keytar to Piano under a panel, focus returns to the s
                 else
                     rig.type(escape);
                 REQUIRE(rig.panel() == nullptr);
-                REQUIRE(choice.isShowing() == onPiano);
-                if (onPiano)
+                const bool visible = onPiano || juce::String(panel) == "Edit";
+                REQUIRE(choice.isShowing() == visible);
+                if (visible)
                     CHECK(rig.focused() == &choice);
                 else
                     rig.checkThatTabGoesOnFromGrid();
