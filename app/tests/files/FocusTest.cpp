@@ -583,7 +583,7 @@ TEST_CASE("Tab and a screen reader go through the bank, persistent controls and 
                                   "Transpose down an octave", "Transpose up an octave", "Write notes"};
     juce::StringArray order{"Switch grid focus", "Back to start", "Clear", "Clone notes", "Clone notes to the right",
                             "Cut", "Copy", "Paste", "Wrap", "Select all", "Select between two slots", "Rotate",
-                            "Dragging moves notes and patterns", "Glide", "Velocity", "Tempo", "Shuffle %",
+                            "Dragging moves notes and patterns", "Glide", "Velocity", "Offset", "Tempo", "Shuffle %",
                             "Metronome", "Half speed", "Reverse", "Options", "Automation", "RACK", "Mixer",
                             "Instrument Edit", "FX Shelf"};
     order.addArray(shelf);
