@@ -17,6 +17,8 @@ public:
 
     void hold(); // Until letGo().
     void letGo();
+    Press holdPreset(Workspace::PresetSource source, bool again) { return workspace.holdPreset(note(), source, again); }
+    void releasePreset(Press press) { workspace.releasePreset(press); }
     void playShortNote(); // About a beat.
     void hearChosenWaveform();
     void hearChosenPreset(bool isChosenAgain = false);

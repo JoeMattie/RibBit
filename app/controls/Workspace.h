@@ -33,6 +33,7 @@
 #include <map>
 #include <optional>
 #include <string>
+#include <variant>
 #include <vector>
 
 namespace iconsequence {
@@ -462,6 +463,11 @@ public:
     /// The same for a preset, but this one may sound beside the song while that plays. It is silent then when the
     /// column that is heard plays notes of its instrument, because those let it be heard. Not when it is chosen again.
     void hearChosenPreset(const Note&, bool isChosenAgain = false);
+
+    // A list press tries a sound before the click commits the choice.
+    using PresetSource = std::variant<InstrumentNumber, std::reference_wrapper<const Instrument>>;
+    Press holdPreset(Note, PresetSource, bool isChosenAgain);
+    void releasePreset(Press);
 
     // The selected slots
     /// Whether at least one of them holds a note that was chosen, see cursorFollows(). On the back, none does.
@@ -927,6 +933,7 @@ private:
     std::optional<InstrumentNumber> needsSound; // The last message to choose one was about this instrument.
     juce::TimedCallback settleSoon{[this] { settleWaitingKeys(); }};
     WaitingKeys::Time lastLook;
+    Press chosenPresetPress = Press::none;
     Press slotPress = Press::none;
     // What the drag on the grid will do to the song, or nothing without one. The engine then has a song of its own. It
     // returns false once the drag changes nothing any more.
