@@ -507,7 +507,7 @@ TEST_CASE("the Synth panel can close while the picker of its number is open")
 {
     PickerPage rig{Place::panel};
     rig.openPicker();
-    rig.buttonThatSays("Close").onClick(); // As a screen reader presses it. The mouse cannot get there.
+    find(rig.page, "Instrument Edit").onClick(); // As a screen reader presses it. The mouse cannot get there.
     rig.deliver();
     CHECK_FALSE(rig.isPickerOpen());
     CHECK_FALSE(rig.isPanelOpen());
