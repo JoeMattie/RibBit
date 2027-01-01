@@ -26,7 +26,8 @@ class PagesTest(unittest.TestCase):
             classic = root / 'classic'
             classic.mkdir()
             for name in ('LICENSE.txt NOTICE.txt THIRD-PARTY-NOTICES.txt canvas.js fonts.js input.js '
-                         'instantiate.mjs scheduling.js audio-worklet.js').split():
+                         'instantiate.mjs scheduling.js audio-worklet.js export-worker.js exportMidi.js midi.js '
+                         'recovery.js settings.js song.js').split():
                 (root / name).write_text(name)
             for name in 'styles.css projects.js worklet.js renderer.js'.split():
                 (classic / name).write_text(name)
@@ -37,7 +38,10 @@ class PagesTest(unittest.TestCase):
                 '<a href="./NOTICE.txt"><a href="./LICENSE.txt"><a href="./THIRD-PARTY-NOTICES.txt">')
             (root / 'main.js').write_text(
                 "import {x} from './audio.js'; fetch('./grid.wasm'); import './canvas.js'; "
-                "import './fonts.js'; import './input.js'; import './instantiate.mjs'; import './scheduling.js'")
+                "import './fonts.js'; import './input.js'; import './instantiate.mjs'; import './scheduling.js'; "
+                "import './export.js'; import './exportMidi.js'; import './midi.js'; import './recovery.js'; "
+                "import './settings.js'; import './song.js'")
+            (root / 'export.js').write_text("new Worker(new URL('./export-worker.js', import.meta.url))")
             (root / 'audio.js').write_text("new URL('./audio-worklet.js', import.meta.url)")
             (classic / 'index.html').write_text(
                 '<a href="../">Return</a><input type="file" accept=".ribweb">'
@@ -47,7 +51,7 @@ class PagesTest(unittest.TestCase):
                 "fetch('./engine.wasm'); addModule('./worklet.js'); new Worker('./renderer.js')")
             digest = check_site(root, 'desktop-site')
             check_site(root, 'desktop-site', expected=digest)
-            for name in ('audio-worklet.js', 'classic/projects.js'):
+            for name in ('audio-worklet.js', 'export-worker.js', 'classic/projects.js'):
                 file = root / name
                 file.write_text('changed')
                 with self.assertRaises(ValueError):
@@ -76,7 +80,8 @@ class PagesTest(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     check_site(root, 'desktop-site')
                 extra.unlink()
-            for name in ('audio-worklet.js', 'classic/engine.wasm', 'THIRD-PARTY-NOTICES.txt', 'classic'):
+            for name in ('audio-worklet.js', 'export.js', 'song.js', 'classic/engine.wasm',
+                         'THIRD-PARTY-NOTICES.txt', 'classic'):
                 file = root / name
                 moved = file.rename(root.parent / 'moved')
                 try:
