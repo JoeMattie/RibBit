@@ -286,7 +286,6 @@ void ControlsArea::placeFooter(FooterButtons buttons, const std::vector<juce::Co
         if (auto* button = dynamic_cast<ToolButton*>(part))
             button->setMargins({});
     }
-    setInstrument.setExplicitFocusOrder(order);
     refreshDragAction();
     setPatternTarget(patternTarget);
 }
@@ -300,8 +299,6 @@ void ControlsArea::layoutFooter()
     auto visible = footer;
     std::erase_if(visible, [](auto* part) { return !part->isVisible(); });
     auto area = getLocalBounds().withY(4).withHeight(look::size::touchTarget);
-    setInstrument.setBounds(area.removeFromRight(64));
-    area.removeFromRight(4);
     row.place(area, std::move(visible));
 }
 

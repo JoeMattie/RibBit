@@ -239,6 +239,8 @@ public:
         const auto selection = shelf.selectionButtons();
         const auto playback = synth.playbackButtons();
         const auto notes = shelf.editButtons();
+        const auto surfaces = keyboard.surfaceButtons();
+        shelf.addPlayingColumn(controls.setNotesButton(), surfaces.pads, surfaces.computer, surfaces.keytar);
         place(shelf, bounds.shelf);
         place(controls, bounds.controls);
         place(edits, bounds.controls);

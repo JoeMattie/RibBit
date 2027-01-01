@@ -17,6 +17,7 @@ public:
     explicit ControlsArea(AppContext&);
     ~ControlsArea() override;
 
+    ToolButton& setNotesButton() { return setInstrument; }
     ViewButton& automationButton() { return automation; }
     MixerButton& mixerButton() { return mixer; }
 
@@ -65,7 +66,7 @@ private:
                            "Loudness of the next note, and of the note at the cursor",
                            {Velocity::lowest, Velocity::highest, Velocity::highest}};
     NumberControl offset;
-    ToolButton setInstrument{"Set", "Instrument", "Set Instrument"};
+    ToolButton setInstrument{"Set", "Notes", "Set Notes"};
     ToolButton glide{Icon::glide, "Glide", "Glide", "The note at the cursor slides from the note before it"};
     ViewButton automation{Icon::automationNote, "Automation", "Automation",
                           "Turns the pattern over. On its back are the notes that change the sound of the song"};
