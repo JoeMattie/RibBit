@@ -13,13 +13,13 @@ struct AreaBounds {
     juce::Rectangle<int> files, songs, transport, grid, shelf, controls, synth, keyboard;
     juce::Rectangle<int> gridViews, footerViews;
 
-    // In the corner of `files`, above the song's name.
+    // In the corner of `files`, below the song buttons.
     juce::Rectangle<int> logo;
 
     // Where the page says that something is wrong with the sound: in place of the song's name.
     juce::Rectangle<int> soundWarning;
 
-    // Where the page says something for a few seconds: over the logo and the song's name, where no control is.
+    // Where the page says something for a few seconds: over the logo.
     juce::Rectangle<int> message;
 
     // Where a large panel opens: over the keyboard and playing bank.

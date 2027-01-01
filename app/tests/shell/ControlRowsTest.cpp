@@ -351,10 +351,9 @@ TEST_CASE("over the open mixer, a message leaves Arm free, and the first click t
 
 TEST_CASE("a message covers no control, and nothing moves because of it, whatever is open")
 {
-    // The name of the song and the logo above it, which are only there to look at.
     const auto mayBeBehind = [](const juce::Component& part) {
         const auto& title = part.getTitle();
-        return title == "Files" || title == "RibBit" || title.startsWith("Song title");
+        return title == "Files" || title == "RibBit";
     };
     for (const auto size : sizes)
         for (const auto side : {PatternSide::notes, PatternSide::automation})
