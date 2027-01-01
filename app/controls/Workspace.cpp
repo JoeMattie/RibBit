@@ -1271,7 +1271,12 @@ void Workspace::recordPad(const WaitingKeys::Key& key, int track, WaitingKeys::T
     tellTakeOfSteps();
     const bool together = recorded.isAnyHeld() && waitingKeys.isTogetherWithLast(when);
     waitingKeys.pressTime(when);
-    recorded.add(key.press, key.note.pitch, together ? recorded.visitOfNewest() : visitAt(when), cursorPosition.track);
+    const auto visit = together ? recorded.visitOfNewest() : visitAt(when);
+    if (!editor.song().trackLock && recorded.hasNoteOn(track, visit)) {
+        const auto taken = [&](int candidate) { return recorded.hasNoteOn(candidate, visit); };
+        track = heldKeys.trackFor(std::nullopt, cursorPosition.track, Press::none, taken).value_or(track);
+    }
+    recorded.add(key.press, key.note.pitch, visit, cursorPosition.track);
     recorded.placeOnTrack(key.press, track);
     sound(key, track);
     take->wipeOn(recorded.tracksOfChord({}));
