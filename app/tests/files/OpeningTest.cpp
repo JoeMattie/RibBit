@@ -258,6 +258,7 @@ TEST_CASE("with unsaved changes, New, Open and closing the app ask first")
             CHECK(rig.desk.hasUnsavedChanges());
             CHECK(rig.desk.question() == nullptr);
             CHECK(rig.keeper->events.empty());
+            CHECK(rig.app.workspace.isWriting());
         }
     });
 }
@@ -307,7 +308,7 @@ TEST_CASE("leaving song B ends its recording first too")
     });
 }
 
-TEST_CASE("a recording goes on while the other song gets a file")
+TEST_CASE("opening a file in the other song turns shared Write off but keeps playback and Follow")
 {
     LeavingRig rig{Way::open};
     rig.desk.show(WhichSong::b);
@@ -316,7 +317,10 @@ TEST_CASE("a recording goes on while the other song gets a file")
     rig.desk.open(rig.song("Tram"), WhichSong::a);
     rig.settle();
     CHECK(rig.desk.question() == nullptr);
-    CHECK(rig.app.workspace.isRecording());
+    CHECK_FALSE(rig.app.workspace.isWriting());
+    CHECK_FALSE(rig.app.workspace.isRecording());
+    CHECK(rig.app.workspace.isPlaying());
+    CHECK(rig.app.workspace.isRecordOn());
     CHECK(rig.desk.songInView() == WhichSong::b);
     rig.desk.show(WhichSong::a);
     rig.settle();
@@ -722,6 +726,7 @@ TEST_CASE("a song that the editor refuses leaves the open one alone, with its "
     CHECK(rig.asked().contains("was not opened"));
     rig.answer("OK");
     CHECK(rig.app.editor.song().tempo == Tempo{133});
+    CHECK(rig.app.workspace.isWriting());
     CHECK(rig.desk.hasUnsavedChanges());
     REQUIRE(rig.keeper->current != nullptr);
     CHECK(rig.keeper->current->tempo == Tempo{133});
@@ -916,4 +921,30 @@ TEST_CASE("New leaves a saved song and its note assignments alone")
     rig.desk.open(file);
     rig.settle();
     CHECK(rig.app.editor.song() == saved);
+}
+
+TEST_CASE("after Open, Follow records played keys only once Write is enabled")
+{
+    LeavingRig rig{Way::open};
+    auto& workspace = rig.app.workspace;
+    workspace.setWriting(true);
+    rig.leave();
+    REQUIRE(rig.hasLeft());
+    const auto before = rig.app.editor.snapshot();
+    workspace.setRecordOn(true);
+    rig.hear(0.01);
+    workspace.togglePlay();
+    rig.hear(0.01);
+    workspace.hearSteps();
+    workspace.letGo(workspace.pressKey(Pitch{67}));
+    rig.hear(0.02);
+    workspace.hearSteps();
+    REQUIRE(rig.app.editor.song() == *before);
+    workspace.setWriting(true);
+    REQUIRE(workspace.isRecording());
+    workspace.letGo(workspace.pressKey(Pitch{67}));
+    rig.hear(0.02);
+    workspace.hearSteps();
+    workspace.togglePlay();
+    CHECK(rig.app.editor.song() != *before);
 }
