@@ -104,6 +104,8 @@ Drawing drawingOf(Icon icon)
         return {.lines = "M2 5 H22", .solid = "M3 9 H7 V21 H3 Z M10 9 H14 V21 H10 Z M17 9 H21 V21 H17 Z"};
     case Icon::tapJumps:
         return {.lines = "M4 21 V14 M20 21 V14 M4 9 A8.5 7 0 0 1 19 8 M20 3 V9 H14"};
+    case Icon::pads:
+        return {.solid = "M2 2 H11 V11 H2 Z M13 2 H22 V11 H13 Z M2 13 H11 V22 H2 Z M13 13 H22 V22 H13 Z"};
     case Icon::twoRowsOfKeys:
         return {.solid = "M6.5 4 H10.5 V11 H6.5 Z M13.5 4 H17.5 V11 H13.5 Z "
                          "M2 13 H8 V20 H2 Z M9 13 H15 V20 H9 Z M16 13 H22 V20 H16 Z"};

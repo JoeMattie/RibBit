@@ -457,6 +457,10 @@ public:
     /// selected automation note can open another one, which stays open for as long as the back is in view, unless a
     /// person chooses one.
     InstrumentNumber instrument() const { return currentInstrument; }
+
+    /// A pad can open its sound without selecting its track or changing what Piano plays.
+    InstrumentNumber instrumentForEditing() const;
+    void targetPadSound(std::optional<InstrumentNumber>);
     /// Silent. In that mode, it moves the cursor to the track of this instrument, unless isDragging(). The cursor stays
     /// with an automation note that is armed or on the controls, because that can change any instrument.
     void setInstrument(InstrumentNumber);
@@ -875,6 +879,7 @@ private:
     HeardPlayhead& heard;
     juce::ChangeBroadcaster& heardChanges;
     juce::ChangeBroadcaster& songChanges;
+    std::optional<InstrumentNumber> padSound;
     const Toggles& toggles;
 
     int latestChoice = 0;             // See choice. No two songs share a number.

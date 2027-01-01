@@ -1,13 +1,16 @@
 #include "../Messages.h"
 #include "../controls/Rig.h"
 #include "../HiddenWindow.h"
+#include "core/edit/TrackLockCommands.h"
 #include "core/model/Racks.h"
 #include "files/OwnPresetsOnDisk.h"
 #include "files/Paths.h"
 #include "grid/GridArea.h"
 #include "grid/GridPicture.h"
+#include "keyboard/KeyboardArea.h"
 #include "keyboard/Piano.h"
 #include "mixer/OwnEffects.h"
+#include "synth/instruments/Presets.h"
 
 using namespace iconsequence;
 using namespace iconsequence::test;
@@ -630,6 +633,132 @@ TEST_CASE("pictures of the shared edit row for notes, automation and patterns")
     window.clickAt(strip, {42.0f, 22.0f}, juce::Time::currentTimeMillis());
     deliverMessages();
     rig.keepInEverySize("patterns");
+}
+
+TEST_CASE("Compact Keytar switches the existing rows and preserves Write and the target")
+{
+    PageWithNotes rig;
+    auto& page = *rig.page;
+    auto& workspace = rig.app.workspace;
+    const auto target = workspace.cursor();
+    auto& keytar = find(page, "Keytar");
+    auto& computer = find(page, "Computer keys");
+    auto& piano = find<Piano>(page, "Piano keys");
+    for (const int width : {960, 1280}) {
+        page.setSize(width, width * 5 / 8);
+        HiddenWindow window{page};
+        const auto box = [&page](juce::Component& child) {
+            return page.getLocalArea(&child, child.getLocalBounds());
+        };
+        CHECK(box(keytar).getRight() < box(computer).getX());
+        CHECK(box(keytar).getWidth() >= width * 44 / 1280);
+        workspace.setWriting(width == 1280);
+        const auto suffix = "-" + juce::String(width) + "x" + juce::String(page.getHeight());
+        keepToLookAt(page, "piano" + suffix);
+        const auto now = juce::Time::currentTimeMillis();
+        window.click(keytar, now);
+        REQUIRE(keytar.getToggleState());
+        CHECK(rig.app.toggles.isOn(Toggle::twoRowKeyboard));
+        CHECK(piano.getTitle() == "Two rows of keys");
+        keepToLookAt(page, "keytar" + suffix);
+        window.click(keytar, now + 500);
+        CHECK_FALSE(keytar.getToggleState());
+        CHECK(piano.getTitle() == "Piano keys");
+        rig.app.toggles.set(Toggle::twoRowKeyboard, true);
+        CHECK(keytar.getToggleState());
+        rig.app.toggles.set(Toggle::twoRowKeyboard, false);
+        CHECK_FALSE(keytar.getToggleState());
+        CHECK(workspace.isWriting() == (width == 1280));
+        CHECK(workspace.cursor() == target);
+    }
+}
+
+TEST_CASE("Instrument pads fit two rows of eight in the piano area at both window sizes")
+{
+    PageWithNotes rig;
+    auto& page = *rig.page;
+    auto& piano = find<Piano>(page, "Piano keys");
+    for (const auto& preset : builtInPresets())
+        if (preset.sound.isDrum)
+            REQUIRE(rig.app.workspace.change(addInstrument(preset.sound)));
+    deliverMessages();
+    rig.app.toggles.setComputerKeysPlayNotes(true);
+    click(page, "Keytar");
+    click(page, "Pads");
+    auto& pads = find<InstrumentPads>(page, "Instrument pads");
+    REQUIRE(pads.isVisible());
+    CHECK_FALSE(piano.isVisible());
+    CHECK_FALSE(find(page, "Keytar").getToggleState());
+    auto& computer = find(page, "Computer keys");
+    CHECK(computer.getParentComponent()->getWidth() == 388);
+    CHECK(computer.getRight() < find(page, "Pads").getX());
+    for (const int width : {960, 1280}) {
+        page.setSize(width, width * 5 / 8);
+        CHECK(pads.getBounds() == piano.getBounds());
+        const auto area = page.getLocalArea(&pads, pads.getLocalBounds());
+        std::vector<juce::Rectangle<int>> boxes;
+        REQUIRE(pads.getNumChildComponents() == 16);
+        for (int n = 1; n <= 16; ++n) {
+            auto& pad = pads.button(PadNumber{n});
+            REQUIRE(pad.isVisible());
+            CHECK(pad.getTitle() == "Pad " + juce::String(n));
+            const auto box = page.getLocalArea(&pad, pad.getLocalBounds());
+            CHECK(area.contains(box));
+            CHECK(box.getHeight() >= width * 44 / 1280);
+            CHECK(box.getWidth() >= width * 44 / 1280);
+            for (const auto& previous : boxes)
+                CHECK_FALSE(box.intersects(previous));
+            boxes.push_back(box);
+        }
+        CHECK(boxes.front().getCentreY() == boxes.at(7).getCentreY());
+        CHECK(boxes.at(8).getCentreY() == boxes.back().getCentreY());
+        CHECK(boxes.front().getX() == boxes.at(8).getX());
+        CHECK(pads.button(PadNumber{16}).getDescription() == "Empty");
+        CHECK(pads.button(PadNumber{1}).getDescription() == "Instrument 1");
+        keepToLookAt(page, "pads-" + juce::String(width) + "x" + juce::String(page.getHeight()));
+    }
+}
+
+TEST_CASE("Pads direct the preset list to the last hit and preserve the grid target")
+{
+    for (const bool locked : {false, true}) {
+        CAPTURE(locked);
+        PageWithNotes rig;
+        auto& page = *rig.page;
+        auto& workspace = rig.app.workspace;
+        const auto sound = rig.app.editor.song().instruments.front();
+        if (locked)
+            REQUIRE(workspace.change(switchTrackLockOn(sound)));
+        else
+            REQUIRE(workspace.change(addInstrument(sound)));
+        workspace.setWriting(false);
+        const auto target = workspace.cursor();
+        const auto original = workspace.instrument();
+        page.setSize(960, 600);
+        HiddenWindow window{page};
+        auto time = juce::Time::currentTimeMillis();
+        const auto press = [&](juce::Button& button) {
+            window.click(button, time += 500);
+            deliverMessages();
+        };
+        press(find(page, "Pads"));
+        press(find(page, "Pad 1"));
+        press(find(page, "Pad 2"));
+        CHECK(workspace.instrumentForEditing() == InstrumentNumber{2});
+        press(find(page, "Sound: " + juce::String(rig.app.editor.song().instruments.at(1).name)));
+        press(buttonThatSays(page, "Square Lead"));
+        CHECK(rig.app.editor.song().instruments.at(1).name == "Square Lead");
+        CHECK(rig.app.editor.song().instruments.front().name == sound.name);
+        CHECK(find(page, "Pad 2").getDescription() == "Square Lead");
+        CHECK(workspace.cursor() == target);
+        CHECK(workspace.instrument() == original);
+        CHECK_FALSE(workspace.isWriting());
+        press(find(page, "Instrument Edit"));
+        press(find(page, "Pads"));
+        CHECK(find<Piano>(page, "Piano keys").isVisible());
+        CHECK(workspace.instrumentForEditing() == original);
+        CHECK(workspace.instrument() == original);
+    }
 }
 
 TEST_CASE("the playing strip keeps Computer Keys beside the preset with Write on the shelf")
