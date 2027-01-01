@@ -247,6 +247,7 @@ TEST_CASE("whoever arms an automation note during a drawing gets the earlier wav
         CAPTURE(isNoteThere);
         DrawingRig rig;
         if (isNoteThere) {
+            rig.app.workspace.setWriting(false);
             rig.app.workspace.showSide(PatternSide::automation);
             rig.app.workspace.putAutomationNote({0, 4});
         }
@@ -277,6 +278,7 @@ TEST_CASE("Undo and Redo of a new automation note leave the cancelled wave drawi
     rig.draw();
     rig.draw(false);
     REQUIRE(rig.drawnWave() != nullptr);
+    workspace.setWriting(false);
     workspace.showSide(PatternSide::automation);
     workspace.putAutomationNote({0, 4});
     const auto note = workspace.noteOnControls();
@@ -314,6 +316,7 @@ struct WaitingRig : DrawingRig {
     explicit WaitingRig(bool hasStroke = true)
     {
         REQUIRE(instrument.saveAs("Mine", {SoundFolder::Kind::own}).ok());
+        workspace.setWriting(false);
         workspace.showSide(PatternSide::automation);
         const AutomationNote note{.changes = {{"instrument.1.waveform", std::string{"pulse"}}}, .glide = false};
         REQUIRE(workspace.change(setAutomationNote(workspace.shownPlace(), withNote, note)));
@@ -395,6 +398,7 @@ TEST_CASE("a right click on a purple button 1 to 4 leaves an unfinished drawing 
         auto& workspace = rig.app.workspace;
         const SlotPosition place{0, 4};
         const ControlChanges changes{{"instrument.1.cutoff", 700.0}, {"instrument.1.oscillator.2.tune", 7.0}};
+        workspace.setWriting(false);
         workspace.showSide(PatternSide::automation);
         REQUIRE(workspace.change(setAutomationNote(workspace.shownPlace(), place, {.changes = changes})));
         workspace.tapSlot(place);
