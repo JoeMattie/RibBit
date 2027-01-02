@@ -25,6 +25,7 @@ struct HomeOfSongs {
     /// The mark in its note, when somebody knows it who has not read that note. While its drive is out, only this tells
     /// that it is the same folder as one with another path, such as a mapped drive has.
     std::string mark = {};
+    IgnoreFile isShippedTemplate = nullptr; ///< Only for deciding whether Songs contains a person's work.
 
     std::filesystem::path at(std::string_view name) const;
 };

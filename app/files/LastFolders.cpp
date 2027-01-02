@@ -1,5 +1,6 @@
 #include "LastFolders.h"
 #include "Paths.h"
+#include "SongTemplate.h"
 #include "songfile/storage/FolderNote.h"
 
 namespace iconsequence {
@@ -109,7 +110,7 @@ HomeOfSongs homeOf(Disk& disk, const AppFolders& folders)
     // The same folder can have two names, such as a short one or one that leads through a link.
     const auto isInDocuments =
         folders.home == folders.homeInDocuments || disk.isSameFile(home, pathTo(folders.homeInDocuments)) == true;
-    return {home, isInDocuments};
+    return {home, isInDocuments, {}, isInDocuments ? nullptr : isShippedTemplate};
 }
 
 UserFolders userFolders(const AppFolders& folders)

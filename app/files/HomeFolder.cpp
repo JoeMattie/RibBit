@@ -1,6 +1,7 @@
 #include "HomeFolder.h"
 #include "AppFolders.h"
 #include "Paths.h"
+#include "SongTemplate.h"
 #include "songfile/storage/FileNames.h"
 
 #include <algorithm>
@@ -42,18 +43,21 @@ bool isNoFolder(Disk& disk, const fs::path& folder)
 }
 
 // Also when the folder does not let anybody look, or when one of them is behind a link to a drive that is out.
-bool mayHold(Disk& disk, const fs::path& folder, const FileKind& kind)
+bool mayHold(Disk& disk, const fs::path& folder, const FileKind& kind, IgnoreFile ignore = nullptr)
 {
     std::vector<FileInFolder> files;
     std::vector<std::string> away;
     const auto isOne = [&](const std::string& name) { return isNamedLike(kind, name); };
+    const auto counts = [&](const FileInFolder& file) {
+        return isOne(file.name) && (ignore == nullptr || !ignore(disk, folder, file));
+    };
     return !isNoFolder(disk, folder) &&
-           (disk.list(folder, files) != DiskResult::done || std::ranges::any_of(files, isOne, &FileInFolder::name) ||
+           (disk.list(folder, files) != DiskResult::done || std::ranges::any_of(files, counts) ||
             disk.listLinksToMissingDrives(folder, away) != DiskResult::done || std::ranges::any_of(away, isOne));
 }
 
 // Also in the folders inside it, as many steps down as `deep` says.
-bool mayHoldInside(Disk& disk, const fs::path& folder, const FileKind& kind, int deep)
+bool mayHoldInside(Disk& disk, const fs::path& folder, const FileKind& kind, int deep, IgnoreFile ignore = nullptr)
 {
     if (deep == 0)
         return mayHold(disk, folder, kind);
@@ -63,7 +67,7 @@ bool mayHoldInside(Disk& disk, const fs::path& folder, const FileKind& kind, int
         return mayHoldInside(disk, folder / pathOf(name), kind, deep - 1);
     };
     return !isNoFolder(disk, folder) &&
-           (mayHold(disk, folder, kind) || disk.listFolders(folder, inside) != DiskResult::done ||
+           (mayHold(disk, folder, kind, ignore) || disk.listFolders(folder, inside) != DiskResult::done ||
             std::ranges::any_of(inside, holdsOne) || disk.listLinksToMissingDrives(folder, away) != DiskResult::done ||
             !away.empty());
 }
@@ -72,7 +76,7 @@ bool mayHoldWorkOfPerson(Disk& disk, const fs::path& home)
 {
     const auto folders = AppFolders::in(home);
     constexpr int inFolders = 1, inFoldersOfKinds = 2; // Each kind of effect has its own folder around those.
-    return mayHoldInside(disk, pathTo(folders.songs), songFile, inFolders) ||
+    return mayHoldInside(disk, pathTo(folders.songs), songFile, inFolders, isShippedTemplate) ||
            mayHoldInside(disk, pathTo(folders.sounds), soundFile, inFolders) ||
            mayHoldInside(disk, pathTo(folders.effects), effectFile, inFoldersOfKinds);
 }

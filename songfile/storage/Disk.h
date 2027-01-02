@@ -185,8 +185,9 @@ std::string numberOfDriveAround(Disk& disk, std::filesystem::path folder);
 
 /// Such as the file that appears when somebody only opens a folder in Finder.
 bool isMadeBySystem(const FileInFolder& file);
-/// Nothing is in it but what the system itself puts there. A folder that cannot be read is not empty.
-bool isMissingOrEmpty(Disk& disk, const std::filesystem::path& folder);
+using IgnoreFile = bool (*)(Disk&, const std::filesystem::path& folder, const FileInFolder&);
+/// Only system files and explicitly ignored files. An unreadable folder is not empty.
+bool isMissingOrEmpty(Disk& disk, const std::filesystem::path& folder, IgnoreFile ignore = nullptr);
 
 /// Makes a file, reads it again and compares it. If anything fails, the file is gone.
 DiskResult writeNewFile(Disk& disk, const std::filesystem::path& path, std::string_view contents);

@@ -18,6 +18,19 @@ juce::File shippedTemplateFile(const AppFolders& folders)
     return songs.getChildFile(toText(defaultTemplateFileName));
 }
 
+bool isShippedTemplate(Disk& disk, const std::filesystem::path& folder, const FileInFolder& file)
+{
+    if (file.name != defaultTemplateFileName || file.isLink)
+        return false;
+    const auto path = folder / pathOf(file.name);
+    if (disk.isLink(path) || disk.isOnlyInCloud(path))
+        return false;
+    const auto starter = songToText(makeNewProject(), soundRulesOf(controlTable()));
+    std::string contents;
+    return starter && disk.read(path, starter.value().size(), contents) == DiskResult::done &&
+           contents == starter.value();
+}
+
 void ensureShippedTemplate(Disk& disk, const AppFolders& folders)
 {
     const auto file = shippedTemplateFile(folders);
