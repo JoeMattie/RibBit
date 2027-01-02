@@ -210,13 +210,27 @@ void SongBrowser::goUp()
         showDrives(from);
 }
 
-void SongBrowser::showWaysOut()
+void SongBrowser::showWaysOut(bool isChosenFolder)
 {
     parent = folderAbove(folder, disk.disk.drives()).value_or(Path{});
     waysOut = {{Row::Kind::above, folder / "..", ".."}};
     const auto usual = pathTo(desk.usualSongsFolder()), chosen = pathTo(desk.chosenSongsFolder());
-    if (chosen.empty() || (folder != usual && folder != chosen))
+    if (chosen.empty())
         return;
+    if (folder != usual && folder != chosen && !isChosenFolder) {
+        // Opening a song resolves links in its folder. The setting keeps the original path.
+        if (showsFolderOfOpenSong())
+            comparingFolder.ask(
+                [&drive = disk.disk, here = folder, chosen] { return isOneFolder(drive, here, chosen); },
+                [this, chosen](bool same) {
+                    if (same && chosen == pathTo(desk.chosenSongsFolder())) {
+                        showWaysOut(true);
+                        makeRows();
+                        changes.sendChangeMessage();
+                    }
+                });
+        return;
+    }
     const auto isUsual = folder == usual;
     const auto& other = isUsual ? chosen : usual;
     if (other.parent_path() != folder) // Else it has a row of its own already.
@@ -244,6 +258,7 @@ void SongBrowser::showDrives(const Path& toChoose)
 void SongBrowser::leave()
 {
     reader.stop();
+    comparingFolder.forget();
     comparing.forget();
     forFolder.end();
     stopChecking();

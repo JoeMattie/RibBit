@@ -188,6 +188,46 @@ TEST_CASE("chosen folder for songs: the SONG window begins there, and a row lead
     CHECK(rig.shown() == "Tram");
 }
 
+TEST_CASE("Opening a song through a linked chosen folder keeps the way back to the usual folder")
+{
+    const test::TwoSongs songs;
+    const auto band = songs.disk.folder.getChildFile("Band");
+    const auto link = songs.disk.folder.getChildFile("Link");
+    REQUIRE(band.createDirectory().wasOk());
+    std::error_code error;
+    std::filesystem::create_directory_symlink(pathTo(band), pathTo(link), error);
+    if (error) // Windows may not allow links.
+        return;
+    const auto bus = band.getChildFile("Bus.rib");
+    REQUIRE(songs.bus.copyFileTo(bus));
+    test::SongWindowRig rig{songs.folders};
+    auto& chosen = *rig.desk.chosenFolders().front();
+    rig.desk.chooseFolder(chosen);
+    REQUIRE(rig.waitUntil([&] { return rig.windows->isOpen(); }));
+    rig.windows->choose(link);
+    REQUIRE(rig.waitUntil([&] { return chosen.places().chosen == link; }));
+    rig.settle();
+
+    auto& browser = rig.songWindow()->songBrowser();
+    browser.goHome();
+    rig.settle();
+    REQUIRE(rig.names().contains("Usual folder"));
+    browser.choose(pathTo(link.getChildFile("Bus.rib")));
+    browser.openChosen();
+    REQUIRE(rig.waitUntil([&] { return rig.desk.file() == bus; }));
+    rig.settle();
+    if (rig.songWindow() == nullptr)
+        rig.openSongWindow();
+    auto& reopened = rig.songWindow()->songBrowser();
+    REQUIRE(rig.names().contains("Usual folder"));
+    reopened.choose(pathTo(songs.folders.songs));
+    reopened.openChosen();
+    rig.settle();
+    CHECK(reopened.folderToSaveIn() == pathTo(songs.folders.songs));
+    CHECK(rig.names().contains("Tram"));
+    CHECK(rig.desk.file() == bus);
+}
+
 TEST_CASE("chosen folder for songs: a folder that has a row of its own gets no second one")
 {
     SongsRig rig;
