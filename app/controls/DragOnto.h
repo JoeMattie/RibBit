@@ -15,6 +15,7 @@ public:
     // From the first move to the release, also after Escape. The release does nothing else then.
     bool takesRelease() const { return hasCarried; }
     void stop();
+    bool alsoDropOnSource = false; // targetAt still receives points relative to the target view.
 
     // JUCE sends a release, too, when Windows takes the mouse away. Tests have no real mouse to ask.
     static bool (*isMouseLost)();

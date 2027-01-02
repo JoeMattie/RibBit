@@ -86,6 +86,16 @@ public:
         };
     }
 
+    void paintButton(juce::Graphics& g, bool hovered, bool down) override
+    {
+        TextButton::paintButton(g, hovered, down);
+        if (isTarget) {
+            g.setColour(look::colour::active);
+            g.drawRoundedRectangle(getLocalBounds().toFloat().reduced(1), look::size::corner, 2);
+        }
+    }
+
+    bool isTarget = false;
     bool isBuiltIn() const { return which.first == SoundId{}; }
     bool shows(const PresetList::Entry& entry) const { return sound == *entry.sound && which == whichIs(entry); }
 
@@ -126,7 +136,7 @@ public:
     const InstrumentNumber number;
 };
 
-SoundList::SoundList(OpenInstrument& openInstrument, NotePreview& notePreview)
+SoundList::SoundList(OpenInstrument& openInstrument, NotePreview& notePreview, juce::PropertySet& settings)
     : instrument(openInstrument),
       preview(notePreview),
       side({.noun = openInstrument.presets().noun(),
@@ -137,21 +147,32 @@ SoundList::SoundList(OpenInstrument& openInstrument, NotePreview& notePreview)
       folders(std::make_unique<Shelf>()),
       sounds(std::make_unique<Shelf>()),
       instruments(std::make_unique<Shelf>()),
+      order(settings),
       drag(sounds->view(), folders->view(),
            {.entryOn = [this](const juce::MouseEvent& press) -> std::optional<SoundDrag::Entry> {
                 const auto* button = dynamic_cast<const SoundButton*>(press.eventComponent);
-                if (button == nullptr || button->isBuiltIn() || isSaving)
+                if (!button || isSaving || (button->isBuiltIn() && order.mode() != SoundOrder::Mode::custom))
                     return std::nullopt;
-                return SoundDrag::Entry{button->which.first, button->getButtonText()};
+                const auto name = button->getButtonText();
+                return SoundDrag::Entry{{button->which.first, name.toStdString()}, name};
             },
-            .targetAt = [this](juce::Point<int> place) { return targetAt(place); },
+            .targetAt = [this](juce::Point<int> place) -> std::optional<Drop> {
+                if (folders->view().getLocalBounds().contains(place))
+                    return chosen.kind == SoundFolder::Kind::defaults ? std::nullopt : targetAt(place);
+                if (order.mode() != SoundOrder::Mode::custom || chosen.kind == SoundFolder::Kind::song)
+                    return std::nullopt;
+                const auto* target = sounds->buttonAt(sounds->view().getLocalPoint(&folders->view(), place));
+                if (!target || target->getButtonText() == toText(drag.carried()->second))
+                    return std::nullopt;
+                return target->getButtonText();
+            },
             .areaAt = [this](juce::Point<int> place) { return folders->areaAt(place); }}),
       dragInUse(instruments->view(), folders->view(),
-                {.entryOn = [this](const juce::MouseEvent& press) -> std::optional<SoundDrag::Entry> {
+                {.entryOn = [this](const juce::MouseEvent& press) -> std::optional<InstrumentDrag::Entry> {
                      const auto* button = dynamic_cast<const InstrumentButton*>(press.eventComponent);
                      if (button == nullptr || isSaving)
                          return std::nullopt;
-                     return SoundDrag::Entry{button->number, button->getButtonText()};
+                     return InstrumentDrag::Entry{button->number, button->getButtonText()};
                  },
                  .targetAt = [this](juce::Point<int> place) { return targetAt(place); },
                  .areaAt = [this](juce::Point<int> place) { return folders->areaAt(place); }})
@@ -163,10 +184,35 @@ SoundList::SoundList(OpenInstrument& openInstrument, NotePreview& notePreview)
     side.onRename = [this] { onRename(); };
     side.onRenameFolder = [this](const std::string& folder) { onRenameFolder(folder); };
     side.onDelete = [this](const ListSide::Owned& owned) { return deleteOwned(owned); };
-    for (auto* sound : {&drag, &dragInUse}) {
-        sound->changed = [this] { showTarget(); };
-        sound->dropped = [this](const auto& what, const SoundFolder& folder) { onDrop(what, folder); };
-    }
+    drag.alsoDropOnSource = true;
+    drag.changed = dragInUse.changed = [this] { showTarget(); };
+    dragInUse.dropped = [this](const auto& what, const SoundFolder& folder) { onDrop(what, folder); };
+    drag.dropped = [this](const WhichSound& from, const Drop& to) {
+        if (const auto* folder = std::get_if<SoundFolder>(&to))
+            return onDrop(from.first, *folder);
+        order.swap(chosen, toText(from.second), std::get<juce::String>(to));
+        refresh();
+    };
+    const auto addMode = [this](juce::TextButton& button, SoundOrder::Mode mode, const char* tip) {
+        button.setTooltip(tip);
+        button.onClick = [this, mode] {
+            order.select(mode);
+            refresh();
+            sounds->scrollToTop();
+        };
+        addAndMakeVisible(button);
+    };
+    addMode(custom, SoundOrder::Mode::custom, "Drag a sound onto another to swap their places");
+    addMode(soundOrder, SoundOrder::Mode::sound, "Order sounds from clean to rough");
+    addMode(alphabetic, SoundOrder::Mode::alphabetic, "Order sounds by name");
+    order.scoresReady = [list = SafePointer<SoundList>{this}] {
+        if (!list || list->isSaving || list->order.mode() == SoundOrder::Mode::alphabetic)
+            return;
+        if (list->sounds->isMouseButtonDown(true))
+            juce::Timer::callAfterDelay(50, list->order.scoresReady);
+        else
+            list->refresh();
+    };
 
     addAndMakeVisible(*folders);
     addAndMakeVisible(*sounds);
@@ -205,9 +251,15 @@ void SoundList::resized()
 {
     auto area = getLocalBounds();
     side.setBounds(area.removeFromRight(Shelf::sideWidth));
-    area.removeFromRight(2 * look::size::gap);
-    // Four columns keep all seven families in view alongside This song, Defaults and Custom 1.
-    folders->setBounds(area.removeFromLeft(instrument.presets().hasFactoryFolders() ? 445 : Shelf::foldersWidth));
+    area.removeFromRight(look::size::gap);
+    if (!instruments->isVisible()) {
+        auto modes = area.removeFromRight(74).withTrimmedTop(Shelf::headingHeight);
+        const int row = modes.getHeight() / Shelf::rowsInView;
+        for (auto* button : {&custom, &soundOrder, &alphabetic})
+            button->setBounds(modes.removeFromTop(row).withTrimmedBottom(Shelf::gapBetweenButtons));
+        area.removeFromRight(Shelf::gapBetweenButtons);
+    }
+    folders->setBounds(area.removeFromLeft(instrument.presets().hasFactoryFolders() ? 432 : 222));
     area.removeFromLeft(Shelf::gapBetweenShelves);
     if (instruments->isVisible()) {
         instruments->setBounds(area.removeFromLeft((area.getWidth() - Shelf::gapBetweenShelves) / 2));
@@ -285,9 +337,15 @@ std::optional<SoundFolder> SoundList::targetAt(juce::Point<int> place) const
 // Where the sound goes that the mouse is dragging.
 void SoundList::showTarget()
 {
+    for (const auto& button : sounds->all()) {
+        auto& target = static_cast<SoundButton&>(*button);
+        const bool under = drag.target() == Drop{button->getButtonText()};
+        if (std::exchange(target.isTarget, under) != under)
+            target.repaint();
+    }
     for (const auto& button : folders->all()) {
         auto& target = static_cast<FolderButton&>(*button);
-        target.setTarget(drag.target() == target.folder || dragInUse.target() == target.folder);
+        target.setTarget(drag.target() == Drop{target.folder} || dragInUse.target() == target.folder);
     }
 }
 
@@ -323,7 +381,15 @@ void SoundList::showInstruments()
 
 void SoundList::showSounds(const std::optional<WhichSound>& inUse)
 {
-    const auto entries = instrument.presets().soundsIn(chosen);
+    auto entries = instrument.presets().soundsIn(chosen);
+    for (auto* button : {&custom, &soundOrder, &alphabetic}) {
+        button->setVisible(chosen.kind != SoundFolder::Kind::song);
+        button->setEnabled(!isSaving);
+    }
+    custom.setToggleState(order.mode() == SoundOrder::Mode::custom, juce::dontSendNotification);
+    soundOrder.setToggleState(order.mode() == SoundOrder::Mode::sound, juce::dontSendNotification);
+    alphabetic.setToggleState(order.mode() == SoundOrder::Mode::alphabetic, juce::dontSendNotification);
+    order.arrange(chosen, entries);
     const auto isShown = [](const auto& button, const PresetList::Entry& entry) {
         return static_cast<const SoundButton&>(*button).shows(entry);
     };
@@ -331,6 +397,7 @@ void SoundList::showSounds(const std::optional<WhichSound>& inUse)
         Shelf::Buttons buttons;
         for (const auto& entry : entries)
             buttons.push_back(std::make_unique<SoundButton>(*this, entry));
+        drag.stop();
         sounds->fill(std::move(buttons));
     }
     sounds->setWords(headingOf(chosen, entries.size()),

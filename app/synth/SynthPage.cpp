@@ -310,7 +310,7 @@ SynthPage::SynthPage(AppContext& context, OpenInstrument& openInstrument, Shows 
       preview(context),
       drawing(context, openInstrument),
       controls(openInstrument, preview, drawing),
-      sounds(openInstrument, preview),
+      sounds(openInstrument, preview, context.settings),
       title(std::make_unique<TitleRow>(openInstrument, context, preview, drawing)),
       wanted(showsFirst)
 {

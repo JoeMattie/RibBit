@@ -4,6 +4,7 @@
 #include "ListSide.h"
 #include "NotePreview.h"
 #include "OpenInstrument.h"
+#include "SoundOrder.h"
 
 namespace iconsequence {
 
@@ -22,7 +23,7 @@ namespace iconsequence {
 // or the sound that is in use.
 class SoundList final : public juce::Component {
 public:
-    SoundList(OpenInstrument&, NotePreview&);
+    SoundList(OpenInstrument&, NotePreview&, juce::PropertySet&);
 
     std::function<void()> onDone;
     std::function<void()> onRename;
@@ -56,7 +57,9 @@ private:
     using WhichSound = std::pair<SoundId, std::string>;
     static WhichSound whichIs(const PresetList::Entry&);
 
-    using SoundDrag = DragOnto<OpenInstrument::AnySound, SoundFolder>;
+    using Drop = std::variant<SoundFolder, juce::String>;
+    using SoundDrag = DragOnto<WhichSound, Drop>;
+    using InstrumentDrag = DragOnto<OpenInstrument::AnySound, SoundFolder>;
 
     void showFolders();
     void showInstruments();
@@ -75,8 +78,10 @@ private:
     std::optional<SoundFolder> shown; // The one whose sounds are on the buttons.
     std::optional<WhichSound> lastInUse;
     std::unique_ptr<Shelf> folders, sounds, instruments;
+    SoundOrder order;
+    juce::TextButton custom{"Custom"}, soundOrder{"Sound"}, alphabetic{"A-Z"};
     SoundDrag drag;
-    SoundDrag dragInUse; // Of the lines under In use.
+    InstrumentDrag dragInUse; // Of the lines under In use.
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(SoundList)
 };

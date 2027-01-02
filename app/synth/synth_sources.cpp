@@ -23,6 +23,7 @@
 #include "SmallButtons.cpp"
 #include "SongSounds.cpp"
 #include "SoundList.cpp"
+#include "SoundOrder.cpp"
 #include "SynthArea.cpp"
 #include "SynthDisplay.cpp"
 #include "SynthPage.cpp"

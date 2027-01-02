@@ -294,7 +294,7 @@ TEST_CASE("pictures of sounds in folders")
     rig.settle();
     save("11-this-song-in-use");
     rig.press(page.titleRow(), "Save as");
-    rig.press(page, "Bass");
+    rig.press(page, "Bass (yours)");
     const auto taken = test::find<juce::TextEditor>(page.titleRow(), "Name of the sound").getText();
     rig.press(page.titleRow(), "Save");
     page.show(SynthPage::Shows::sounds);
@@ -302,7 +302,7 @@ TEST_CASE("pictures of sounds in folders")
     rig.press(page, "Delete");
     save("8-really-delete");
     rig.press(page.titleRow(), "Save as");
-    rig.press(page, "Bass");
+    rig.press(page, "Bass (yours)");
     type("Name of the sound", taken.toRawUTF8());
     save("9-save-as-replaces");
     rig.press(page.titleRow(), "Cancel");

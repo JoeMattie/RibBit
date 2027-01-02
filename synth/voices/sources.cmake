@@ -13,6 +13,7 @@ set(sources
     Oscillator.cpp
     OscillatorVoice.cpp
     PlayedControls.cpp
+    SoundScore.cpp
     Tails.cpp
     Tone.cpp
     TrackVoices.cpp
