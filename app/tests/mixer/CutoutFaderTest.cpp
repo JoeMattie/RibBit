@@ -66,6 +66,17 @@ juce::Button& buttonNamed(juce::Component& parent, const juce::String& text)
 
 } // namespace
 
+TEST_CASE("the Master heading stays above its plate under a large effect")
+{
+    MixerRig rig;
+    auto& board = static_cast<mixer::MixerBoard&>(rig.board());
+    juce::Component picture;
+    board.showPicture(picture, 3);
+    auto& master = board.masterStrip();
+    CHECK(master.labelRow().getBottom() + master.getY() <= master.plateVerticalInParent().getStart());
+    board.showAllSends();
+}
+
 TEST_CASE("raised chassis plates align flush to group/strip borders and Master active outline")
 {
     AppLook look;
