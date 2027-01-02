@@ -502,3 +502,18 @@ TEST_CASE("a deleted wave remains available in the other sound after choosing Sa
     REQUIRE(rig.drawnWave() != nullptr);
     CHECK(*rig.drawnWave() == tent);
 }
+
+TEST_CASE("separate arrow presses can pass a refused wave while Write is on")
+{
+    OwnWavesRig rig;
+    rig.keepElsewhere(steps);
+    rig.keepElsewhere(tent);
+    rig.choose("Tent");
+    rig.armNote();
+    auto& waves = *rig.choices("waveform");
+    REQUIRE(waves.keyPressed(juce::KeyPress{juce::KeyPress::leftKey}));
+    REQUIRE(rig.inArmedNote().empty());
+    test::letTimeGoBy(400);
+    REQUIRE(waves.keyPressed(juce::KeyPress{juce::KeyPress::leftKey}));
+    CHECK(rig.inArmedNote() == ControlChanges{{"instrument.1.waveform", "clap"}});
+}
