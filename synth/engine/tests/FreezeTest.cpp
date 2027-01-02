@@ -249,3 +249,39 @@ TEST_CASE("a reverb that is taken out while it is held is not held when it comes
     rig.run(1);
     CHECK_FALSE(rig.isFrozen());
 }
+
+TEST_CASE("a mid-column jump keeps a hand Freeze until a played off note in both mixes")
+{
+    Song song = songWithReverb(0);
+    song.order.push_back(song.order.front());
+    song.order.back().identity = Identity();
+    song.patterns[0].automation[{3, 3}].changes = {{freezeOfFirst, "off"}};
+    bool staysFrozen = true;
+    SUBCASE("the off note was skipped") {}
+    SUBCASE("another off note plays on landing")
+    {
+        song.patterns[0].automation[{3, 4}].changes = {{freezeOfFirst, "off"}};
+        staysFrozen = false;
+    }
+
+    const auto prepared = playable(song);
+    Sequencer sequencer(sampleRate);
+    std::vector<NoteEvent> events;
+    HeardSettings heard;
+    sequencer.play({0, 0});
+    sequencer.render(prepared->song(), 1, events);
+    heard.follow(*prepared);
+    heard.beginStep(*prepared, sequencer);
+    heard.freezeByHand(0, prepared->song(), false);
+    heard.follow(*prepared);
+    const auto frozen = [](const HeardSettings::Mix& mix) {
+        return std::get<HeardReverb>(mix.rack.effects[0]).isFrozen;
+    };
+    REQUIRE(frozen(heard.mix()));
+    sequencer.jumpTo({1, 4});
+    CHECK(frozen(heard.mixOfNextStep(*prepared, sequencer)) == staysFrozen);
+    sequencer.render(prepared->song(), framesInStep, events);
+    REQUIRE(sequencer.position() == PlayPosition{1, 4});
+    heard.beginStep(*prepared, sequencer);
+    CHECK(frozen(heard.mix()) == staysFrozen);
+}

@@ -433,6 +433,8 @@ void HeardSettings::changeOnStep(const PlayableSong& song, const Sequencer& sequ
             const auto& place = sequencer.position().place;
             for (const PreparedChange& next : song.automation().changesOn(indexOf(*pattern, song), step)) {
                 const std::size_t control = next.controlIn(row);
+                if (step < sequencer.position().step && changes[control].isFreezeByHand())
+                    continue;
                 const bool isEndOfSlide = place && hasSlidTo(control, next.value, tickOf(song, {place, step}));
                 change(control, {next.value, isEndOfSlide}, song);
             }
@@ -465,6 +467,8 @@ const HeardSettings::Mix& HeardSettings::mixOfNextStep(const PlayableSong& song,
             if (const Pattern* pattern = patterns[static_cast<std::size_t>(row)])
                 for (const PreparedChange& coming : song.automation().changesOn(indexOf(*pattern, song), step)) {
                     const std::size_t control = coming.controlIn(row);
+                    if (step < after->position.step && changes[control].isFreezeByHand())
+                        continue;
                     const bool isOnItsWay = !after->startsAnew && place
                         && hasSlidTo(control, coming.value, tickOf(song, {place, step}));
                     next.write(control, isOnItsWay ? changes[control].value : HeardValue{coming.value});
