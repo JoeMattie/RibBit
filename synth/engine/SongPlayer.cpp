@@ -313,6 +313,7 @@ SidechainNotes SongPlayer::notesFor(const MixSettings& settings, const Song& son
             continue;
         const auto track = static_cast<std::size_t>(event.track);
         notes.begin.set(track);
+        notes.frame[track] = event.frame;
         const auto vel = static_cast<std::uint8_t>(std::clamp(start->note.velocity.value(), 1, 127));
         notes.pitch[track] = static_cast<std::uint8_t>(start->note.pitch.value());
         notes.pitchVelocity[track] = vel;
