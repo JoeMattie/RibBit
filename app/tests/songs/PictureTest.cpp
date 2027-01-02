@@ -327,6 +327,8 @@ TEST_CASE("mouse clicks clone or repeat a pattern and copy a note at both window
     using Mods = juce::ModifierKeys;
     for (const auto width : {960, 1280})
         for (const bool clone : {false, true}) {
+            CAPTURE(width);
+            CAPTURE(clone);
             SongRig rig(shortSong);
             PageView page{rig.model};
             page.setSize(width, width * 5 / 8);
@@ -343,9 +345,16 @@ TEST_CASE("mouse clicks clone or repeat a pattern and copy a note at both window
                 keepToLookAt(page, "cleared-pattern-" + juce::String(width), 1.0f);
             }
             window.clickAt(strip, target, 2000);
-            const auto& order = rig.app.editor.song().order;
+            const auto& song = rig.app.editor.song();
+            const auto& order = song.order;
+            REQUIRE(order[0].at(0));
             REQUIRE(order[1].at(1));
             CHECK((order[1].at(1) != order[0].at(0)) == clone);
+            const auto* original = song.findPattern(*order[0].at(0));
+            const auto* placed = song.findPattern(*order[1].at(1));
+            REQUIRE(original);
+            REQUIRE(placed);
+            CHECK(placed->slots == original->slots);
             auto& grid = test::find<GridArea>(page, "Grid");
             window.button = Mods::leftButtonModifier;
             window.clickAt(grid, grid.slotPlaces().slot({0, 0}).getCentre(), 3000);
@@ -360,7 +369,10 @@ TEST_CASE("mouse clicks clone or repeat a pattern and copy a note at both window
                 CHECK(std::holds_alternative<Empty>(workspace.shownSlot({3, 6})));
                 keepToLookAt(page, "cleared-note-" + juce::String(width), 1.0f);
             }
+            const auto source = rig.app.workspace.shownSlot({0, 0});
+            REQUIRE(std::holds_alternative<Note>(source));
             window.clickAt(grid, note, 4000);
+            CHECK(rig.app.workspace.shownSlot({0, 0}) == source);
             CHECK(rig.app.workspace.shownSlot({3, 6}) == rig.app.workspace.shownSlot({0, 0}));
             keepToLookAt(page, (clone ? "clone-" : "right-click-") + juce::String(width), 1.0f);
         }
