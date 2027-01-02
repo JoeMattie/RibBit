@@ -474,12 +474,16 @@ TEST_CASE("refresh removes only folders missing from a connected sound library")
         rig.settle();
         CHECK(rig.shownFolders() == "Custom 1, Drums");
     }
-    SUBCASE("the library goes offline")
+    SUBCASE("the library goes offline after a folder is created and renamed")
     {
+        REQUIRE(rig.own->makeFolder("New"));
+        rig.settle();
+        REQUIRE(rig.own->renameFolder("New", "Keys"));
+        rig.settle();
         REQUIRE(library.moveFileTo(library.getSiblingFile("Offline")));
         REQUIRE(rig.folders.sounds.createDirectory().wasOk());
         rig.own->refreshFromDisk();
         rig.settle();
-        CHECK(rig.shownFolders() == "Custom 1, Drums");
+        CHECK(rig.shownFolders() == "Custom 1, Drums, Keys");
     }
 }

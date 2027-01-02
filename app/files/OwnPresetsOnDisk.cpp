@@ -242,10 +242,7 @@ public:
                 found.retired.insert(number);
         }
         for (const auto& name : folders)
-            if (!name.empty() && std::ranges::all_of(places, [&](const auto& place) {
-                    return disk.look(place) == iconsequence::Found::folder &&
-                           disk.look(pathOf(place, name)) == iconsequence::Found::nothing;
-                }))
+            if (!name.empty() && missingFromLibraries(name))
                 found.missingFolders.push_back(name);
 
         std::set<std::filesystem::path> seen;
@@ -309,13 +306,19 @@ public:
         }
     }
 
-    Status makeFolder(const std::string& name) { return makeSoundFolder<Content>(disk, pathOf(placeForNew(), name)); }
+    Status makeFolder(const std::filesystem::path& place, const std::string& name)
+    {
+        auto made = makeSoundFolder<Content>(disk, pathOf(place, name));
+        if (made)
+            knownFolders[place].insert(name);
+        return made;
+    }
 
     std::pair<Status, NewOnDisk> makeOrReadFolder(const std::string& name)
     {
         const auto place = placeForNew();
         const auto folder = pathOf(place, name);
-        const auto made = makeSoundFolder<Content>(disk, folder);
+        const auto made = makeFolder(place, name);
         NewOnDisk found;
         if (!made)
             return {made, {}};
@@ -510,11 +513,13 @@ public:
                         result.isRenamed = renameFolder(old, pathOf(place, newName), newName, result.files);
                     if (!result.isRenamed)
                         return result;
+                    knownFolders[place].erase(folder);
+                    knownFolders[place].insert(newName);
                     isOnDisk = true;
                 }
             }
             if (!isOnDisk)
-                result.isRenamed = makeFolder(newName);
+                result.isRenamed = makeFolder(placeForNew(), newName);
             return result;
         };
         auto result = renameInEachPlace();
@@ -539,10 +544,12 @@ public:
     {
         if (auto may = mayRemoveFolder(folder); !may)
             return may;
-        for (const auto& place : placesThatAreThere())
+        for (const auto& place : placesThatAreThere()) {
             for (const auto& path : foldersOfList(place, folder))
                 if (auto removed = removeSoundFolder(disk, path); !removed)
                     return removed;
+            knownFolders[place].erase(folder);
+        }
         return Done{};
     }
 
@@ -920,11 +927,28 @@ private:
         return folder.empty() ? place : place / iconsequence::pathOf(folder);
     }
 
+    // A disconnected library keeps its last known folders, without hiding removals in other libraries.
+    bool missingFromLibraries(const std::string& name)
+    {
+        bool checked = false;
+        for (const auto& place : places) {
+            if (disk.look(place) == iconsequence::Found::folder) {
+                if (disk.look(pathOf(place, name)) != iconsequence::Found::nothing)
+                    return false;
+                checked = true;
+            } else if (std::ranges::any_of(knownFolders[place], [&](const auto& old) { return isSameName(old, name); }))
+                return false;
+        }
+        return checked;
+    }
+
     std::vector<std::string> foldersInside(const std::filesystem::path& place)
     {
         std::vector<std::string> names;
-        static_cast<void>(disk.listFolders(place, names)); // When there is no folder yet, there are none in it.
+        const auto listed = disk.listFolders(place, names);
         std::erase_if(names, [](const std::string& name) { return name.starts_with('.'); });
+        if (listed == DiskResult::done && std::ranges::find(places, place) != places.end())
+            knownFolders[place] = {names.begin(), names.end()};
         std::ranges::sort(names);
         return names;
     }
@@ -965,7 +989,7 @@ private:
         if (const auto found = foldersOnDisk(place, folder); !found.empty())
             return found.front();
         const auto made = pathOf(place, folder);
-        if (const auto isMade = makeSoundFolder<Content>(disk, made); !isMade)
+        if (const auto isMade = makeFolder(place, folder); !isMade)
             return isMade.error();
         return made;
     }
@@ -1111,6 +1135,7 @@ private:
     const Rules rules;
     FileSaver saver;
     std::map<OwnPresetNumber, KnownSound> known;
+    std::map<std::filesystem::path, std::set<std::string>> knownFolders;
     std::set<std::filesystem::path> withoutNumber;        // From findNew(), until add().
     std::map<std::filesystem::path, WaitingSave> waiting; // By the note of the SaveEnd.
     std::uint64_t newestSave = 0;
