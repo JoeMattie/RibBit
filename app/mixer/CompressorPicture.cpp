@@ -59,10 +59,12 @@ std::unique_ptr<RackButton> buttonFor(const EffectButton& button, const juce::St
 }
 } // namespace
 
-juce::String loudestInWords(const std::optional<SquashHistory::Loudest>& loudest, int track)
+juce::String loudestInWords(const std::optional<SquashHistory::Loudest>& loudest, int track, bool cutsBass)
 {
     if (!loudest)
         return {};
+    if (cutsBass && track == 0)
+        return "Loudest detector " + inTenths(loudest->before) + ", out " + inTenths(loudest->after);
     const bool isOneSound = track == 0; // Or else the track only decides, and something else comes out.
     return "Loudest " + (isOneSound ? juce::String{"before"} : "in Track " + juce::String(track)) + " " +
            inTenths(loudest->before) + (isOneSound ? ", after " : ", out ") + inTenths(loudest->after);
@@ -244,7 +246,8 @@ void CompressorPicture::paintUnderPlot(juce::Graphics& g) const
     g.drawText("now", row.withRight(area.getRight()), juce::Justification::centredRight, false);
     g.drawText("Squashed", row.withLeft(bar().getX() - besideBar), juce::Justification::centredRight, false);
     g.setColour(look::colour::text);
-    g.drawText(loudestInWords(history.loudest(), sidechain->amount()), row.withLeft(area.getX()),
+    g.drawText(loudestInWords(history.loudest(), sidechain->amount(), bassCut->amount() > 0),
+               row.withLeft(area.getX()),
                juce::Justification::centredLeft, false);
 }
 
