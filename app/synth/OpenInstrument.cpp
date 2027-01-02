@@ -526,6 +526,8 @@ std::optional<OpenInstrument::Seen> OpenInstrument::seenNow() const
 void OpenInstrument::openWhatChanged()
 {
     const auto before = std::exchange(lastSeen, seenNow());
+    if (chosenOscillator && (!lastSeen || !lastSeen->sound.isSameSound(chosenOscillator->sound)))
+        chosenOscillator.reset();
     if (lastSeen && (before ? before->note : std::nullopt) != lastSeen->note)
         return openWhatIsInNote();
     if (!before || !lastSeen || before->sound != lastSeen->sound)
