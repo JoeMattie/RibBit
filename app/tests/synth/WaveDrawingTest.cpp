@@ -683,3 +683,22 @@ TEST_CASE("the wave and display headings return to their places after resizing d
     rig.settle();
     CHECK(isSame(before, headings()));
 }
+
+TEST_CASE("scrolling the wave list from Draw new does not start a drawing")
+{
+    DrawingRig rig;
+    test::HiddenWindow window{*rig.page};
+    auto& draw = test::buttonNamed(*rig.page, "Draw new");
+    auto& list = *draw.findParentComponentOfClass<juce::Viewport>();
+    list.setScrollOnDragMode(juce::Viewport::ScrollOnDragMode::all);
+    list.setViewPosition(0, list.getViewedComponent()->getHeight());
+    const auto before = list.getViewPositionY();
+    const auto start = draw.getLocalBounds().toFloat().getCentre();
+    window.pressAt(draw, start, 1000);
+    window.dragTo(draw, start.translated(0, 12), 1016);
+    const auto moved = list.getViewPositionY() < before;
+    window.releaseAt(draw, start, 1032);
+    rig.settle();
+    REQUIRE(moved);
+    CHECK_FALSE(rig.isDrawing());
+}

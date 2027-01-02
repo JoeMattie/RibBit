@@ -38,7 +38,10 @@ ControlsView::ControlsView(OpenInstrument& openInstrument, NotePreview& notePrev
     oscillators.onLeave = [this] { letGo(); };
     oscillators.onOpen = [this] { refresh(); };
     oscillators.beforeTakeOut = [this] { letGoOfControls(); };
-    newWave.onClick = [this] { drawing.begin(); };
+    newWave.onClick = [this] {
+        if (!waveList.isCurrentlyScrollingOnDrag())
+            drawing.begin();
+    };
     display.onDraw = [this] {
         onDraw();
         preview.hearChosenWaveform();
