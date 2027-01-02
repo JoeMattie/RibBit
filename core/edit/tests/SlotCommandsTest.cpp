@@ -826,3 +826,41 @@ TEST_CASE("Paste clears a shared pattern offset without restoring the old pitch"
     REQUIRE(editor.undo().has_value());
     CHECK(editor.snapshot() == before);
 }
+
+TEST_CASE("Rotate clears only delays blocked by the new neighbours")
+{
+    const Note late{.offset = NoteOffset{12}};
+    Song song = songWithFourPatterns();
+    slotIn(song, shown, {0, 0}) = Note{};
+    slotIn(song, shown, {0, 2}) = late;
+    slotIn(song, shown, {1, 0}) = Note{};
+    slotIn(song, shown, {1, 1}) = late;
+    slotIn(song, shown, {2, 0}) = late;
+    slotIn(song, shown, {2, 1}) = Note{};
+    Editor editor{song};
+    const auto before = editor.snapshot();
+    REQUIRE(editor.apply(rotateSlots(shown, {0, 0, 3, 3}, 1)).ok());
+    const auto after = gridIn(editor);
+    CHECK(std::get<Note>(after.at({0, 0})).offset == NoteOffset{});
+    CHECK(after.at({1, 2}) == Slot{late});
+    CHECK(after.at({2, 1}) == Slot{late});
+    REQUIRE(editor.undo().has_value());
+    CHECK(editor.snapshot() == before);
+}
+
+TEST_CASE("Rotate checks both edges of the selection without wrapping the track")
+{
+    const Note late{.offset = NoteOffset{12}};
+    Song song = songWithFourPatterns();
+    slotIn(song, shown, {0, 0}) = late;
+    slotIn(song, shown, {0, 2}) = late;
+    slotIn(song, shown, {0, 4}) = Note{};
+    slotIn(song, shown, {1, 0}) = late;
+    slotIn(song, shown, {1, 3}) = Note{};
+    Editor editor{song};
+    REQUIRE(editor.apply(rotateSlots(shown, {0, 1, 2, 3}, -2)).ok());
+    const auto after = gridIn(editor);
+    CHECK(after.at({0, 0}) == Slot{late});
+    CHECK(std::get<Note>(after.at({0, 3})).offset == NoteOffset{});
+    CHECK(std::get<Note>(after.at({1, 0})).offset == NoteOffset{});
+}
