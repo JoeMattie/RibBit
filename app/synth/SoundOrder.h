@@ -30,7 +30,9 @@ private:
     Mode selected;
     juce::StringArray names;
     std::map<juce::String, std::map<std::string, Scored>> scores;
+#if !defined(__EMSCRIPTEN__)
     std::optional<BackgroundWork> worker;
+#endif
 };
 
 } // namespace iconsequence

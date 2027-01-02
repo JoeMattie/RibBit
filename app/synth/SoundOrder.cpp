@@ -84,17 +84,29 @@ void SoundOrder::bySound(const SoundFolder& folder, std::vector<PresetList::Entr
         const auto& sound = *entry.sound;
         const auto found = cache.find(sound.name);
         if (found == cache.end() || found->second.sound != sound) {
+#if defined(__EMSCRIPTEN__)
+            // The browser has no worker threads. Yield between notes.
+            cache.insert_or_assign(sound.name, Scored{sound, std::round(100 * soundScore(sound))});
+            juce::Timer::callAfterDelay(1, scoresReady);
+            return;
+#else
             if (worker && worker->isRunning())
                 return;
             missing.push_back(sound);
             if (missing.size() == 16)
                 break;
+#endif
         }
     }
     if (missing.empty()) {
-        std::ranges::stable_sort(entries, {}, [&](const auto& entry) { return cache.at(entry.sound->name).score; });
+        std::ranges::stable_sort(entries, [&](const auto& a, const auto& b) {
+            const auto left = cache.at(a.sound->name).score;
+            const auto right = cache.at(b.sound->name).score;
+            return left == right && a.isOwn() ? a.sound->name < b.sound->name : left < right;
+        });
         return;
     }
+#if !defined(__EMSCRIPTEN__)
     if (!worker)
         worker.emplace();
     worker->run([batch = std::move(missing)] {
@@ -109,6 +121,7 @@ void SoundOrder::bySound(const SoundFolder& folder, std::vector<PresetList::Entr
         }
         scoresReady();
     });
+#endif
 }
 
 } // namespace iconsequence

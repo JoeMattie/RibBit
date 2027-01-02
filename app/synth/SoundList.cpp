@@ -205,15 +205,13 @@ SoundList::SoundList(OpenInstrument& openInstrument, NotePreview& notePreview, j
     addMode(custom, SoundOrder::Mode::custom, "Drag a sound onto another to swap their places");
     addMode(soundOrder, SoundOrder::Mode::sound, "Order sounds from clean to rough");
     addMode(alphabetic, SoundOrder::Mode::alphabetic, "Order sounds by name");
-    order.scoresReady = [this] {
-        if (isSaving || order.mode() == SoundOrder::Mode::alphabetic)
+    order.scoresReady = [list = SafePointer<SoundList>{this}] {
+        if (!list || list->isSaving || list->order.mode() == SoundOrder::Mode::alphabetic)
             return;
-        if (!sounds->isMouseButtonDown(true))
-            return refresh();
-        juce::Timer::callAfterDelay(50, [list = SafePointer<SoundList>{this}] {
-            if (list)
-                list->order.scoresReady();
-        });
+        if (list->sounds->isMouseButtonDown(true))
+            juce::Timer::callAfterDelay(50, list->order.scoresReady);
+        else
+            list->refresh();
     };
 
     addAndMakeVisible(*folders);
@@ -253,15 +251,15 @@ void SoundList::resized()
 {
     auto area = getLocalBounds();
     side.setBounds(area.removeFromRight(Shelf::sideWidth));
-    area.removeFromRight(2 * look::size::gap);
+    area.removeFromRight(look::size::gap);
     if (!instruments->isVisible()) {
         auto modes = area.removeFromRight(74).withTrimmedTop(Shelf::headingHeight);
         const int row = modes.getHeight() / Shelf::rowsInView;
         for (auto* button : {&custom, &soundOrder, &alphabetic})
             button->setBounds(modes.removeFromTop(row).withTrimmedBottom(Shelf::gapBetweenButtons));
-        area.removeFromRight(look::size::gap);
+        area.removeFromRight(Shelf::gapBetweenButtons);
     }
-    folders->setBounds(area.removeFromLeft(instrument.presets().hasFactoryFolders() ? 445 : 232));
+    folders->setBounds(area.removeFromLeft(instrument.presets().hasFactoryFolders() ? 432 : 222));
     area.removeFromLeft(Shelf::gapBetweenShelves);
     if (instruments->isVisible()) {
         instruments->setBounds(area.removeFromLeft((area.getWidth() - Shelf::gapBetweenShelves) / 2));

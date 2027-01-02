@@ -1394,8 +1394,9 @@ TEST_CASE("pictures of the page")
     const juce::ScopeGuard usualStyle{[] { juce::LookAndFeel::setDefaultLookAndFeel(nullptr); }};
     const auto sounds = juce::StringArray{"Kick", "Buzz Bass", "Major Pad", "Arcade Major"};
     for (const auto size : {juce::Point{960, 600}, juce::Point{1280, 800}}) {
-        AppModel model{std::make_unique<juce::PropertySet>()};
-        PageView view{model};
+        test::Rig rig;
+        REQUIRE(rig.app.workspace.openSong(makeNewSong()));
+        PageView view{rig.model};
         view.setSize(size.x, size.y);
         bool isListShown = false;
         const auto save = [&](const juce::String& name) {
