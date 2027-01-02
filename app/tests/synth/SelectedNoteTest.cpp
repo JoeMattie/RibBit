@@ -2,6 +2,8 @@
 
 #include "../DoubleClickTime.h"
 #include "../HiddenWindow.h"
+#include "../OtherSkin.h"
+#include "look/Skins.h"
 #include "SynthRig.h"
 #include "core/edit/AutomationCommands.h"
 #include "core/edit/InstrumentCommands.h"
@@ -799,4 +801,30 @@ TEST_CASE("a drawing without a name waits while a selected note shows its own wa
     CHECK_FALSE(drawing.hasBegun());
     CHECK(waveInSong() == before);
     CHECK(rig.changesAt(place) == ControlChanges{{"instrument.1.waveform", std::string{"pulse"}}});
+}
+
+TEST_CASE("a focused instrument control shows the automation edge and keyboard ring together")
+{
+    SelectedSynth rig{{{"instrument.1.cutoff", 400.0}, {"instrument.1.waveform", std::string{"saw"}}}};
+    rig.workspace.setArmed(true);
+    rig.settle();
+    HiddenWindow window{*rig.page};
+    const auto check = [](juce::Component& control, juce::Rectangle<int> bounds) {
+        control.grabKeyboardFocus();
+        REQUIRE(control.hasKeyboardFocus(false));
+        for (const auto& [name, skin] : look::readyMadeSkins()) {
+            CAPTURE(name.toStdString());
+            const SkinForATest use{skin};
+            const auto image = control.createComponentSnapshot(bounds);
+            const auto x = image.getWidth() / 2;
+            CHECK(image.getPixelAt(x, 0) == look::colour::automation);
+            CHECK(image.getPixelAt(x, 3) == look::colour::focus);
+        }
+    };
+    auto& tile = *rig.tile("cutoff");
+    check(tile, tile.getLocalBounds());
+    auto& waves = *rig.choices("waveform");
+    check(waves, buttonNamed(waves, "Wave Saw").getBounds());
+    auto& oscillator = *find<OscillatorChoice>(*rig.page, "Oscillator").getChildComponent(0);
+    check(oscillator, oscillator.getLocalBounds());
 }
