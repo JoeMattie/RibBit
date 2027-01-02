@@ -8,6 +8,7 @@
 #include "core/edit/AutomationCommands.h"
 #include "mixer/EqSettings.h"
 #include "mixer/pedals/BoardEq.h"
+#include "synth/engine/SongAutomation.h"
 
 #include <cmath>
 
@@ -1051,4 +1052,100 @@ TEST_CASE("Stereo, Middle and Sides go into an armed note, and Solo never does")
     rig.undo();
     CHECK(rig.changes().empty());
     CHECK_FALSE(isPurple(middle));
+}
+
+TEST_CASE("Follow records a continuous EQ drag across steps")
+{
+    EqRig rig;
+    auto& w = rig.app.workspace;
+    rig.open();
+    const auto& settings = mixer::eqBandSettings()[2];
+    const auto* setting = &settings.frequency;
+    const char* title = "Freq";
+    bool point = false, pedal = false;
+    SUBCASE("Frequency slider") {}
+    SUBCASE("Gain slider") {
+        setting = &settings.gain;
+        title = "Gain";
+    }
+    SUBCASE("Q slider") {
+        setting = &settings.q;
+        title = "Q";
+    }
+    SUBCASE("large point") { point = true; }
+    SUBCASE("pedal point") { point = pedal = true; }
+
+    auto& box = rig.inHand(3, title);
+    const auto name = "effect.4.eq." + std::string{setting->id};
+    const auto index = automated::numberOf(*ControlName::from(name)).value();
+    const Song before = rig.app.editor.song();
+    w.showSide(PatternSide::automation);
+    w.setRecordOn(true);
+    w.setArmed(true);
+    w.togglePlay();
+    rig.run(1000);
+    deliverMessages();
+
+    const auto centre = box.getLocalBounds().toFloat().getCentre();
+    FaderMouse slider{box};
+    Hand mouse{pedal ? rig.pointsOnPedal() : *rig.curve()};
+    const auto band = rig.eq().bands[2];
+    if (point)
+        mouse.press(pedal ? rig.placeOnPedal(3) : rig.curve()->placeOf(band.frequency.value(), 0));
+    else
+        slider.pressAt(centre);
+    const int track = w.cursor().track;
+    int last = box.amount();
+    float distance = 0;
+    for (int step : {0, 1, 3}) {
+        CAPTURE(step);
+        REQUIRE(w.playhead().step == step);
+        distance += 7;
+        if (point)
+            mouse.moveBy(pedal ? 10.f : 40.f, 0);
+        else
+            slider.moveTo(centre.translated(0, -distance));
+        deliverMessages();
+        const SlotPosition at{track, step};
+        REQUIRE(w.shownAutomation().contains(at));
+        const auto changes = w.shownAutomation().at(at).changes;
+        REQUIRE(changes.size() == 1);
+        const double value = numberIn(changes, name.c_str());
+        Effect expected = rig.eq();
+        const auto& control = *mixer::controlOf(expected, setting->id);
+        control.write(expected, control.from(value).value());
+        const int amount = setting->read(expected);
+        CHECK(amount > last);
+        last = amount;
+        const auto text = setting->exactText ? setting->exactText(expected) : setting->text(amount);
+        rig.runSteps(step == 1 ? 2 : 1);
+        deliverMessages();
+        CHECK(box.amount() == amount);
+        CHECK(rig.wordsOf(3, title) == text);
+        if (setting != &settings.q)
+            CHECK(rig.curve()->getDescription().contains(text));
+    }
+    if (point)
+        mouse.release();
+    else
+        slider.release();
+    rig.runSteps(1);
+    deliverMessages();
+    CHECK(w.shownAutomation().size() == 3);
+    CHECK(box.amount() == setting->read(w.songOnControls().effects[3]));
+    w.togglePlay();
+
+    w.togglePlay();
+    rig.run(1);
+    for (int step = 0; step <= 3; ++step) {
+        if (step != 2) {
+            const auto heard = rig.app.engine.heardValues().at(index);
+            REQUIRE(heard.has_value());
+            CHECK(automated::toStore(index, *heard) == w.shownAutomation().at({track, step}).changes.at(name));
+        }
+        rig.runSteps(1);
+    }
+    w.togglePlay();
+    w.undo();
+    CHECK(rig.app.editor.song() == before);
 }

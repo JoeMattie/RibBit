@@ -62,6 +62,12 @@ const EffectControl& holdControl()
     return control;
 }
 
+bool followsPlayhead(const std::optional<AutomationInput>& input)
+{
+    const auto* armed = input ? std::get_if<ArmedInput>(&*input) : nullptr;
+    return armed && armed->follows;
+}
+
 ControlValue switched(bool isOn)
 {
     return std::string{isOn ? "on" : "off"};
@@ -230,6 +236,7 @@ MixerPanel::~MixerPanel()
     context.songChanges.removeChangeListener(this);
     for (const auto& list : context.ownEffects.all())
         list->changes.removeChangeListener(this);
+    writtenByHand.clear(); // A slider can still call onDragEnd as the cards go away.
     endUndoStep(); // The panel can close while a slider is held.
 }
 
@@ -759,7 +766,9 @@ void MixerPanel::connect(mixer::PointsOfEffect& points, int place)
     };
     points.onTakeBack = [this] { takePointBack(); };
     points.onLetGo = [this] {
-        const bool hidesTheSong = std::ranges::any_of(heldAtPoint, &Held::isBack);
+        const bool hidesTheSong = std::ranges::any_of(heldAtPoint, [](const Held& held) {
+            return held.isBack || followsPlayhead(held.goesInto);
+        });
         heldAtPoint.clear();
         letGo();
         if (hidesTheSong)
@@ -815,10 +824,9 @@ void MixerPanel::movePoint(mixer::PointsOfEffect& points, int place, const mixer
         const auto value = storedIn(moved, control);
         const auto held = std::ranges::find(heldAtPoint, name, &Held::name);
         const bool isHeld = held != heldAtPoint.end(); // Not by the wheel.
-        const auto* armed = isHeld && held->goesInto ? std::get_if<ArmedInput>(&*held->goesInto) : nullptr;
-        if (armed && armed->follows) {
-            if (value && std::exchange(held->last, value) != value)
-                context.workspace.moveControl(name, *value, this);
+        if (isHeld && followsPlayhead(held->goesInto)) {
+            if (value && held->last != value && context.workspace.moveControl(name, *value, this))
+                held->last = value;
             continue;
         }
         if (isHeld && value == held->atStart) {
@@ -906,8 +914,17 @@ void MixerPanel::connect(mixer::SliderBox& box, const ControlName& name,
     boxes.emplace_back(&box, name);
     box.onDragStart = [this] { grab(); };
     box.beforeMove = [this] { showSong(); };
-    box.onDragEnd = [this] { letGo(); };
-    box.onValueChange = [this, &box, name, stored] { move(box, name, stored(box.amount())); };
+    box.onDragEnd = [this, &box] {
+        letGo();
+        if (writtenByHand.erase(&box))
+            showEffects();
+    };
+    box.onValueChange = [this, &box, name, stored] {
+        const auto value = stored(box.amount());
+        if (move(box, name, value) && name.isOfEffect() && box.getThumbBeingDragged() >= 0 &&
+            followsPlayhead(context.workspace.noteFor(name)))
+            writtenByHand[&box] = {name, value};
+    };
     box.onStay = [this, &box, name, stored] {
         auto& workspace = context.workspace;
         if (!workspace.isArmed())
@@ -969,7 +986,7 @@ void MixerPanel::connectMixBox()
     box.onLetGo = [this] { letGo(); };
 }
 
-void MixerPanel::move(const juce::Component& slider, const ControlName& name, const ControlValue& value)
+bool MixerPanel::move(const juce::Component& slider, const ControlName& name, const ControlValue& value)
 {
     beginOrGoOn(slider);
     if (turned == &slider) // Until the wheel or the keys have rested. A drag holds it by itself.
@@ -980,6 +997,7 @@ void MixerPanel::move(const juce::Component& slider, const ControlName& name, co
         showSong(); // Or the slider would stay where the hand has it, and say so again with each movement.
     else if (name.setting == "mix")
         showEffects(); // Keep the large compressor view and row in sync.
+    return isDone;
 }
 
 /// For which effects there are.
@@ -1167,6 +1185,18 @@ bool MixerPanel::holdsSound(int place, const EffectControl& control) const
 Effect MixerPanel::shownAt(int place) const
 {
     Effect effect = effectIn(context.workspace.songOnControls(), place);
+    // The next step may have no note. Keep both the pedal and its large view under the hand.
+    for (const auto& [box, written] : writtenByHand) {
+        const auto& [name, value] = written;
+        if (box->hasDragEnded() || name.placeOfEffect() != place)
+            continue;
+        if (const auto* control = mixer::controlOf(effect, name.setting); control && control->kind == name.kind)
+            control->write(effect, control->from(value).value());
+    }
+    for (const auto& held : heldAtPoint) {
+        if (held.name.placeOfEffect() == place && followsPlayhead(held.goesInto) && held.last)
+            held.control.write(effect, held.control.from(*held.last).value());
+    }
     if (auto* reverb = std::get_if<Reverb>(&effect))
         reverb->isFrozen = holdsSound(place, freezeControl());
     if (auto* stutter = std::get_if<Stutter>(&effect))

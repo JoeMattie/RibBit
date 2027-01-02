@@ -791,3 +791,28 @@ TEST_CASE("while a song plays, the curve and the point of a filter move with it,
     rig.undo();
     CHECK(rig.app.editor.song() == song);
 }
+
+TEST_CASE("Follow records a continuous filter point drag across steps")
+{
+    FilterRig rig{with(500, 50)};
+    auto& w = rig.app.workspace;
+    w.showSide(PatternSide::automation);
+    w.setRecordOn(true);
+    w.setArmed(true);
+    w.togglePlay();
+    rig.run(1000);
+    deliverMessages();
+    Hand hand{rig.curve()};
+    hand.press(rig.point());
+    for (int step : {0, 1, 2}) {
+        hand.moveBy(40, 0);
+        deliverMessages();
+        const SlotPosition at{w.cursor().track, step};
+        REQUIRE(w.shownAutomation().contains(at));
+        CHECK(w.shownAutomation().at(at).changes.contains(cutoffName));
+        rig.runSteps(1);
+        deliverMessages();
+    }
+    hand.release();
+    w.togglePlay();
+}
