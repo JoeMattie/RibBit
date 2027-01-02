@@ -16,8 +16,9 @@ public:
 
     juce::String filterNewText(juce::TextEditor& editor, const juce::String& text) override
     {
-        hasTyped = true;
-        return LengthAndCharacterRestriction::filterNewText(editor, text);
+        const auto accepted = LengthAndCharacterRestriction::filterNewText(editor, text);
+        hasTyped = hasTyped || accepted.isNotEmpty();
+        return accepted;
     }
 
 private:
@@ -206,8 +207,9 @@ void VolumeControl::finishEditingNumber()
     auto* editor = activeEditor.getComponent();
     if (editor != nullptr)
         editor->removeKeyListener(&escapeWatcher);
-    const bool commitSameDigits =
-        !editorDiscarded && hasTyped && editor != nullptr && editor->getText() == number.getText();
+    const bool commitSameDigits = !editorDiscarded && hasTyped && editor != nullptr &&
+                                  editor->getText() == number.getText() &&
+                                  number.getText() == juce::String(slider->volume().value());
     activeEditor = nullptr;
     handOnNumber.reset();
     if (commitSameDigits)
