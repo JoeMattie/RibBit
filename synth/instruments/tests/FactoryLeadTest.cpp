@@ -11,10 +11,10 @@
 
 using namespace iconsequence;
 
-TEST_CASE("Factory Lead offers 107 different playable sounds")
+TEST_CASE("Factory Lead offers 128 different playable sounds")
 {
     const auto& leads = factoryPresets(Family::lead);
-    REQUIRE(leads.size() == 107);
+    REQUIRE(leads.size() == 128);
     CHECK(factoryDefault(Family::lead).name == "Copper Saw");
 
     std::vector<std::vector<float>> notes;

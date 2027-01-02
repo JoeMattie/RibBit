@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cmath>
 #include <set>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -25,10 +26,10 @@ std::vector<float> hit(const InstrumentSound& sound, Pitch pitch)
 
 } // namespace
 
-TEST_CASE("Factory Hat offers 33 distinct playable drums")
+TEST_CASE("Factory Hat offers 64 distinct playable drums")
 {
     const auto& hats = factoryPresets(Family::hat);
-    REQUIRE(hats.size() == 33);
+    REQUIRE(hats.size() == 64);
     CHECK(factoryDefault(Family::hat).name == "Crisp Closed");
 
     std::set<std::string> names;
@@ -52,4 +53,16 @@ TEST_CASE("Factory Hat offers 33 distinct playable drums")
         CHECK(hits.insert(left).second);
     }
     CHECK(layered >= 3);
+}
+
+TEST_CASE("Factory Hat expansion keeps ringing beyond the initial strike")
+{
+    const auto hats = factory::hat();
+    constexpr std::size_t originalHats = 32;
+    REQUIRE(hats.size() == originalHats + 31);
+    for (const auto& preset : std::span(hats).subspan(originalHats)) {
+        CAPTURE(preset.sound.name);
+        const auto left = hit(InstrumentSound{preset.sound}, Pitch{60});
+        CHECK(loudestSample(std::span(left).last(2400)) > 0.01f);
+    }
 }

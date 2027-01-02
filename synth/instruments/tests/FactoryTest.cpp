@@ -130,24 +130,24 @@ AudioMetrics auditHoldPreview(const Instrument& sound)
 TEST_CASE("Every factory folder has exact counts, preserved Test 81 names, and valid non-clipping audio")
 {
     const std::array expected{
-        ExpectedFolder{"Kick", Family::kick, 33, true,
+        ExpectedFolder{"Kick", Family::kick, 64, true,
             {"Iron Heel", "Brick Punch", "Snap Hammer", "Oak Beater", "Steel Toe", "Short Knock", "Dry Tap",
                 "Hollow Box", "Felt Thud", "Soft Pillow", "Round Boom", "Deep Drop", "Long Sub", "Rubber Bounce",
                 "Laser Stomp", "Dusty Boot", "Fuzz Floor", "Bit Crunch", "Tin Thump", "Thunder Roll"}},
-        ExpectedFolder{"Snare", Family::snare, 34, true,
+        ExpectedFolder{"Snare", Family::snare, 64, true,
             {"Copper Crack", "Maple Thump", "Steel Pop", "Brick Wall", "Velvet Tap", "Paper Flick", "Brush Sweep",
                 "Wire Hiss", "Tight Collar", "Deep Pocket", "Tin Roof", "Neon Snap", "Glass Rim", "Hollow Shell",
                 "Loose Lugs", "Dust Cloud", "Short Fuse", "Thunder Drum", "Arcade Zip", "Frozen Lake"}},
-        ExpectedFolder{"Hat", Family::hat, 33, true,
+        ExpectedFolder{"Hat", Family::hat, 64, true,
             {"Crisp Closed", "Pin Tick", "Dust Puff", "Paper Cut", "Velvet Pedal", "Dry Sand", "Steel Snap",
                 "Brass Knock", "Chrome Bite", "Tin Clack", "Glass Chip", "Wire Rattle", "Hollow Tick", "Bright Sizzle",
                 "Loose Chain", "Half Open", "Air Brush", "Dark Wash", "Open Brass", "Long Shimmer"}},
-        ExpectedFolder{"Crash", Family::crash, 49, true, {"Bronze Crash"}},
-        ExpectedFolder{"Bass", Family::bass, 105, false,
+        ExpectedFolder{"Crash", Family::crash, 64, true, {"Bronze Crash"}},
+        ExpectedFolder{"Bass", Family::bass, 128, false,
             {"Velvet Bass", "Pure Sub", "Hollow Square", "Muted Thumb", "Rubber Pluck", "Glass String", "Picked Saw",
                 "Pinched Pulse", "Brass Steps", "Reed Growl", "Organ Pedal", "Choir Bloom", "Ripped Cone", "Acid Snap",
                 "Rising Wah", "Slow Swell", "Tremolo Throb", "Rolling Filter", "Detuned Drift", "Falling Sub", "Synth Glide"}},
-        ExpectedFolder{"Lead", Family::lead, 107, false,
+        ExpectedFolder{"Lead", Family::lead, 128, false,
             {"Copper Saw", "Hollow Reed", "Glass Pin", "Arcade Pulse", "Velvet Fifth", "Neon Brass", "Rain Drop",
                 "Thin Wire", "Twin Peaks", "Paper Flute", "Chrome Bell", "Nasal Buzz", "Soft Beacon", "Electric Bow",
                 "Stair Crunch", "Amber Pluck", "Ghost Whistle", "Split Octave", "Radar Sweep", "Burning Saw", "Chiptune Pulse"}},
@@ -238,7 +238,7 @@ TEST_CASE("Every factory folder has exact counts, preserved Test 81 names, and v
     }
     MESSAGE("Total presets=" << total << " peak=[" << overallMinPeak << ", " << overallMaxPeak << "] rms=["
                              << overallMinRms << ", " << overallMaxRms << "]");
-    CHECK(total == 461);
+    CHECK(total == 612);
     for (const auto& preset : builtInPresets()) {
         CAPTURE(preset.sound.name);
         CHECK(std::ranges::count_if(previous, [&](const Instrument* sound) { return *sound == preset.sound; }) == 1);
