@@ -17,6 +17,9 @@ public:
     juce::String filterNewText(juce::TextEditor& editor, const juce::String& text) override
     {
         const auto accepted = LengthAndCharacterRestriction::filterNewText(editor, text);
+        // JUCE replaces the selection even when the filter rejects the entire input.
+        if (text.isNotEmpty() && accepted.isEmpty())
+            return editor.getHighlightedText();
         hasTyped = hasTyped || accepted.isNotEmpty();
         return accepted;
     }
