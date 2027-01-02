@@ -360,6 +360,8 @@ private:
     struct Origin {
         SoundId sound; // SoundId{} is one of Defaults, or none.
         bool isSure;
+        // The song can name a single matching file without proving it is the one somebody chose.
+        bool chosenHere = false;
         // What the file of the song says, while no sound is there that it can mean, or nobody can tell which one it
         // means. In the first case the instrument belongs to none. The file keeps it until somebody chooses something
         // for the instrument.

@@ -1,5 +1,4 @@
-// Which sound an instrument belongs to after its song was saved and opened again. The file says it, so nobody has to
-// guess it from names and settings, and Save writes over that sound without a question.
+// A song names the kept sound. Only a choice in this session identifies an own file for overwrite.
 
 #include "SynthRig.h"
 #include "core/edit/InstrumentCommands.h"
@@ -109,14 +108,14 @@ struct OriginRig : SynthRig {
 };
 } // namespace
 
-TEST_CASE("after a song was opened again, Save writes over the own sound that the file names, and not over a twin")
+TEST_CASE("after a song was opened again, Save asks about the named own sound and leaves its twin alone")
 {
     OriginRig rig{{tuned("Snare", 1)}}; // Names and settings tell nothing about which one it is.
     rig.choose("Snare", drums);
     rig.saveAndOpen();
     CHECK(rig.instrument.preset()->folder == drums);
-    CHECK_FALSE(rig.changeAndSave(5));
-    CHECK(rig.kept() == "Snare in Drums 5");
+    CHECK(rig.changeAndSave(5));
+    CHECK(rig.kept() == "Snare in Drums 1");
     CHECK(rig.keptInSong() == "Snare 1");
 }
 
@@ -134,8 +133,8 @@ TEST_CASE("after a song was opened again, an instrument with a sound of the song
     CHECK(rig.kept() == "Snare in Drums 1");
     CHECK(rig.keptInSong() == "Snare 5");
     rig.openSlot(first);
-    CHECK_FALSE(rig.changeAndSave(6));
-    CHECK(rig.kept() == "Snare in Drums 6");
+    CHECK(rig.changeAndSave(6));
+    CHECK(rig.kept() == "Snare in Drums 1");
     CHECK(rig.keptInSong() == "Snare 5");
 }
 
@@ -160,10 +159,10 @@ TEST_CASE("the file has the name that a sound got after somebody chose it, and n
     CHECK(file.find("Drums") == std::string::npos);
     rig.open(file);
     CHECK(rig.instrument.preset()->sound->name == "Crack");
-    CHECK_FALSE(rig.changeAndSave(5));
+    CHECK(rig.changeAndSave(5));
     CHECK(rig.kept().find("Crack") != std::string::npos);
     CHECK(rig.kept().ends_with("Snare in Drums 1"));
-    CHECK(rig.presets.allNamed("Crack").front().sound->controls.at("tune") == ControlValue{5.0});
+    CHECK(rig.presets.allNamed("Crack").front().sound->controls.at("tune") == ControlValue{1.0});
 }
 
 TEST_CASE("an instrument whose sound is gone belongs to none, and never to another one with the name")
@@ -212,8 +211,8 @@ TEST_CASE("a sound that the app reads later than the song is still the one that 
     rig.own.changes.sendChangeMessage(); // As when the files have been read.
     rig.settle();
     CHECK(rig.instrument.preset());
-    CHECK_FALSE(rig.changeAndSave(5));
-    CHECK(rig.kept() == "Snare in Drums 5");
+    CHECK(rig.changeAndSave(5));
+    CHECK(rig.kept() == "Snare in Drums 1");
 }
 
 TEST_CASE("of two own sounds with the name in the file, the one with the settings is shown, and Save asks")
@@ -267,7 +266,7 @@ TEST_CASE("Save asks when the sound of the song has changed, and another one wit
     CHECK(rig.kept() == "Snare in Drums 4, Snare in Pads 1");
 }
 
-TEST_CASE("a sound that went into another folder while its song was closed is found without a question")
+TEST_CASE("a sound that went into another folder while its song was closed is found but needs confirmation")
 {
     OriginRig rig;
     rig.choose("Snare", drums);
@@ -275,8 +274,8 @@ TEST_CASE("a sound that went into another folder while its song was closed is fo
     REQUIRE(rig.own.makeFolder("Pads").ok());
     REQUIRE(rig.own.move(rig.presets.ownNumber({"Snare", "Drums"}), {"Snare", "Pads"}).ok());
     rig.open(file);
-    CHECK_FALSE(rig.changeAndSave(5));
-    CHECK(rig.kept() == "Snare in Pads 5");
+    CHECK(rig.changeAndSave(5));
+    CHECK(rig.kept() == "Snare in Pads 1");
 }
 
 TEST_CASE("when the own sound has changed since the song was saved, Save asks")
@@ -290,7 +289,7 @@ TEST_CASE("when the own sound has changed since the song was saved, Save asks")
     CHECK(rig.kept() == "Snare in Drums 4");
 }
 
-TEST_CASE("a changed instrument, saved only in its song, writes over its sound without a question on another day")
+TEST_CASE("the saved state identifies the settings but cannot identify an own file after reopening")
 {
     OriginRig rig{{tuned("Snare", 1)}};
     SUBCASE("an own sound")
@@ -300,8 +299,8 @@ TEST_CASE("a changed instrument, saved only in its song, writes over its sound w
         rig.saveAndOpen();
         rig.saveAndOpen(); // On the next day too, when nothing was saved into the sound.
         CHECK(rig.notesState());
-        CHECK_FALSE(rig.changeAndSave(5));
-        CHECK(rig.kept() == "Snare in Drums 5");
+        CHECK(rig.changeAndSave(5));
+        CHECK(rig.kept() == "Snare in Drums 1");
         CHECK(rig.keptInSong() == "Snare 1");
     }
     SUBCASE("a sound of the song")
@@ -319,8 +318,8 @@ TEST_CASE("a changed instrument, saved only in its song, writes over its sound w
         CHECK_FALSE(rig.changeAndSave(2));
         rig.change(3);
         rig.saveAndOpen();
-        CHECK_FALSE(rig.changeAndSave(5));
-        CHECK(rig.kept() == "Snare in Drums 5");
+        CHECK(rig.changeAndSave(5));
+        CHECK(rig.kept() == "Snare in Drums 2");
     }
     SUBCASE("with a setting that only a newer version knows")
     {
@@ -331,8 +330,8 @@ TEST_CASE("a changed instrument, saved only in its song, writes over its sound w
         rig.choose("Later", drums);
         rig.saveAndOpen();
         CHECK_FALSE(rig.notesState());
-        CHECK_FALSE(rig.changeAndSave(5));
-        CHECK(rig.kept() == "Later in Drums 5, Snare in Drums 1");
+        CHECK(rig.changeAndSave(5));
+        CHECK(rig.kept() == "Later in Drums 1, Snare in Drums 1");
     }
 }
 
@@ -416,8 +415,8 @@ TEST_CASE("the state goes with the song over a computer that does not have the s
     REQUIRE(rig.own.save({tuned("Snare", 1), "Drums"}).ok());
     rig.settle();
     rig.open(fromThere);
-    CHECK_FALSE(rig.changeAndSave(5));
-    CHECK(rig.kept() == "Snare in Drums 5");
+    CHECK(rig.changeAndSave(5));
+    CHECK(rig.kept() == "Snare in Drums 1");
 }
 
 TEST_CASE("while several own sounds have the noted name, a song keeps its note until somebody chooses")
@@ -540,7 +539,7 @@ TEST_CASE("Save asks about the own sound that the title names, also when nobody 
     CHECK(rig.keptInSong().empty());
 }
 
-TEST_CASE("in a song from before, Save asks once for each instrument, and the file then knows it")
+TEST_CASE("Replace allows Save on that instrument until the song is opened again")
 {
     OriginRig rig;
     REQUIRE(rig.own.save({tuned("Zap", 2), "Drums"}).ok());
@@ -560,11 +559,11 @@ TEST_CASE("in a song from before, Save asks once for each instrument, and the fi
 
     rig.saveAndOpen();
     rig.openSlot(first);
-    CHECK_FALSE(rig.changeAndSave(7));
-    CHECK(rig.kept() == "Snare in Drums 7, Zap in Drums 2");
+    CHECK(rig.changeAndSave(7));
+    CHECK(rig.kept() == "Snare in Drums 6, Zap in Drums 2");
     rig.openSlot(second);
     CHECK(rig.changeAndSave(8)); // It fits, but nobody has said anything about this one.
-    CHECK(rig.kept() == "Snare in Drums 7, Zap in Drums 2");
+    CHECK(rig.kept() == "Snare in Drums 6, Zap in Drums 2");
 }
 
 TEST_CASE("an instrument that belongs to none or to Defaults stays that way beside one with an own sound")
