@@ -66,24 +66,41 @@ TEST_CASE("no two buttons on the page lie on each other")
 {
     AppModel model{std::make_unique<juce::PropertySet>()};
     PageView page{model};
+    SUBCASE("full size") { page.setSize(1280, 800); }
+    SUBCASE("smallest window") { page.setSize(960, 600); }
     std::vector<juce::Component*> parts;
     addInnermost(parts, page);
-    std::erase_if(parts, [](auto* part) { return dynamic_cast<juce::Button*>(part) == nullptr || !part->isVisible(); });
-    CHECK(parts.size() > 40);
+    std::erase_if(parts, [&page](auto* part) {
+        if (dynamic_cast<juce::Button*>(part) == nullptr)
+            return true;
+        // The page itself has no window. Only visibility below it matters.
+        for (; part != &page; part = part->getParentComponent())
+            if (!part->isVisible())
+                return true;
+        return false;
+    });
     const auto placeOf = [&](juce::Component& part) { return page.getLocalArea(&part, part.getLocalBounds()); };
+    const auto hits = [&](juce::Component& part, juce::Point<int> pixel) {
+        // Scaled rectangles can share a rounded edge pixel outside one button.
+        const auto point = part.getLocalPoint(&page, pixel);
+        return part.getLocalBounds().contains(point) && part.hitTest(point.x, point.y);
+    };
+    REQUIRE(parts.size() > 40);
+    for (const juce::String title : {"Root, C", "Rec Snap"}) {
+        CAPTURE(title);
+        const auto found = std::ranges::find(parts, title, &juce::Component::getTitle);
+        REQUIRE(found != parts.end());
+        CHECK(hits(**found, placeOf(**found).getCentre()));
+    }
+    CHECK_FALSE(std::ranges::any_of(parts, [](auto* part) { return part->getTitle().startsWith("Snap "); }));
     for (std::size_t i = 0; i < parts.size(); ++i)
         for (std::size_t j = i + 1; j < parts.size(); ++j) {
             CAPTURE(parts[i]->getTitle());
             CAPTURE(parts[j]->getTitle());
             const auto overlap = placeOf(*parts[i]).getIntersection(placeOf(*parts[j]));
             for (int y = overlap.getY(); y < overlap.getBottom(); ++y)
-                for (int x = overlap.getX(); x < overlap.getRight(); ++x) {
-                    const auto hits = [&](juce::Component* part) {
-                        const auto point = part->getLocalPoint(&page, juce::Point{x, y});
-                        return part->hitTest(point.x, point.y);
-                    };
-                    REQUIRE_FALSE((hits(parts[i]) && hits(parts[j])));
-                }
+                for (int x = overlap.getX(); x < overlap.getRight(); ++x)
+                    REQUIRE_FALSE((hits(*parts[i], {x, y}) && hits(*parts[j], {x, y})));
         }
 }
 
