@@ -29,17 +29,17 @@ async function start() {
 
     let paint;
     function resize() {
-        canvas.width = innerWidth;
-        canvas.height = innerHeight;
+        canvas.width = canvas.clientWidth;
+        canvas.height = canvas.clientHeight;
         paint = present(canvas, api);
     }
+    canvas.hidden = false;
     resize();
     api.attach();
     const save = recover(api, document.querySelector('#recovery'));
     api.dispatch();
     paint();
     status.hidden = true;
-    canvas.hidden = false;
     canvas.dataset.ready = 'true';
 
     // Collapse pointer and timer invalidations. Give the audio messages a
@@ -61,14 +61,17 @@ async function start() {
     const stop = schedule(api, redraw);
     const detachMidi = listenMidi(api, redraw);
     const detach = listen(canvas, api, redraw, () => startAudio(api).catch(fail));
-    window.addEventListener('resize', () => {
+    const observer = new ResizeObserver(() => {
+        if (canvas.width === canvas.clientWidth && canvas.height === canvas.clientHeight) return;
         resize();
         redraw();
     });
+    observer.observe(canvas);
     window.addEventListener('pagehide', event => {
         save();
         saveSettings(api);
         if (event.persisted) return;
+        observer.disconnect();
         clearTimeout(pendingPaint);
         stop();
         detachMidi();

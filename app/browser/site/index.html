@@ -1,17 +1,35 @@
 <!doctype html>
 <html lang="en">
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>RibBit</title>
-<link rel="icon" href="data:,">
+<meta name="theme-color" content="#101317">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="apple-touch-icon" href="./ribbit-192.png">
+<link rel="icon" href="./ribbit-192.png">
 <style>
 html { scrollbar-width:none }
 html::-webkit-scrollbar { display:none }
-body { margin:0; background:#101317; color:#f4f5f8; font:16px/1.5 system-ui,sans-serif }
-canvas { display:block; touch-action:none; outline:none }
+body {
+  padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  margin:0; background:#101317; color:#f4f5f8; font:16px/1.5 system-ui,sans-serif;
+}
+canvas {
+  display:block; touch-action:none; outline:none;
+  width:100%;
+  height:calc(100vh - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  height:calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+}
 canvas[hidden] { display:none }
 footer, p { padding:12px 16px }
-#recovery { position:fixed; bottom:0; margin:0; background:#49251e; color:white; pointer-events:none }
+#recovery {
+  position:fixed; bottom:env(safe-area-inset-bottom); margin:0;
+  max-width:calc(100% - env(safe-area-inset-left) - env(safe-area-inset-right));
+  box-sizing:border-box; background:#49251e; color:white; pointer-events:none;
+}
 a { color:#adf580 }
 </style>
 <p role="status">Opening RibBit…</p>
