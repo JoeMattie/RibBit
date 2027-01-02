@@ -129,6 +129,8 @@ void makePath(Curve& curve, const Song& song, int place, std::span<const Slide> 
         if (slide != slides.end()) {
             const auto start = slide->ends - stepStartTick(step, song.shuffle);
             const int begin = slide->fromNote && slide->fromNote->place == place ? slide->fromNote->slot.step : 0;
+            if (!path.empty() && path.back().x < static_cast<float>(begin))
+                path.emplace_back(static_cast<float>(begin), path.back().y);
             for (int i = begin; i < step; ++i) {
                 const auto tick = static_cast<double>(start + stepStartTick(i, song.shuffle));
                 path.emplace_back(static_cast<float>(i), fractionOf(curve.target, slide->valueAt(tick)));

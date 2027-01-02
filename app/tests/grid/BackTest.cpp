@@ -384,6 +384,28 @@ TEST_CASE("Automation graph keeps the same control on two tracks separately edit
     CHECK_FALSE(t.back().contains(filled));
 }
 
+TEST_CASE("All Tracks holds master volume until another track starts a Glide")
+{
+    test::TestGrid t;
+    auto& workspace = t.context.workspace;
+    REQUIRE(workspace.change(setAutomationNote(0, {0, 0}, {.changes = {{"master.volume", 20.0}}})));
+    REQUIRE(workspace.change(setAutomationNote(0, {1, 8}, {.changes = {{"master.volume", 80.0}}})));
+    REQUIRE(workspace.change(setAutomationNote(0, {0, 16}, {.changes = {{"master.volume", 40.0}}, .glide = true})));
+    workspace.showSide(PatternSide::automation);
+    workspace.select(SlotRect::single({0, 0}));
+    t.settle();
+    AutomationGraph graph(t.context, t.grid);
+    test::find(graph, "All Tracks").setToggleState(true, juce::sendNotificationSync);
+    REQUIRE(graph.curves().size() == 2);
+    const auto& path = graph.curves().front().path;
+    const auto jump = std::ranges::find(path, 8.0f, &juce::Point<float>::x);
+    REQUIRE(jump != path.end());
+    CHECK(jump->y == path.front().y);
+    REQUIRE(jump + 1 != path.end());
+    CHECK(jump[1].x == 8);
+    CHECK(jump[1].y == doctest::Approx(graph.curves().back().points.front().fraction));
+}
+
 TEST_CASE("the automation graph follows Glide into the next column")
 {
     test::TestGrid t;
