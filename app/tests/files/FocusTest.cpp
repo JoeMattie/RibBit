@@ -581,8 +581,8 @@ TEST_CASE("Tab and a screen reader go through the bank, persistent controls and 
     rig.app.workspace.copy(); // Now none of the buttons is grey.
     rig.settle();
 
-    const juce::StringArray transport{"Group", "Play", "Loop", "Follow", "Step up", "Step back", "Step forward",
-                                      "Step down", "Playback Volume", "Undo", "Redo"};
+    const juce::StringArray transport{"Group", "Play", "Loop", "Follow", "Write notes", "Step up", "Step back",
+                                      "Step forward", "Step down", "Playback Volume", "Undo", "Redo"};
     auto& header = test::find<juce::Component>(rig.page, "Transport");
     juce::StringArray inHeader;
     for (const auto* part : header.createFocusTraverser()->getAllComponents(&header))
@@ -597,8 +597,8 @@ TEST_CASE("Tab and a screen reader go through the bank, persistent controls and 
     juce::StringArray order{"Switch grid focus", "Back to start", "Delete notes", "Clone notes", "Clone notes to the right",
                             "Cut", "Copy", "Paste", "Wrap", "Select all", "Select between two slots", "Rotate",
                             "Dragging moves notes and patterns", "Glide", "Velocity", "Offset", "Tempo", "Shuffle %",
-                            "Half speed", "Reverse", "Options", "Write notes", "Automation", "RACK",
-                            "Mixer", "Grid", "Piano", "Instrument Edit", "FX Shelf"};
+                            "Half speed", "Reverse", "Options", "Automation", "RACK", "Mixer", "Grid",
+                            "Piano", "Instrument Edit", "FX Shelf"};
     order.addArray(shelf);
     rig.button("Redo").grabKeyboardFocus();
     for (const auto& next : order) {
@@ -621,7 +621,6 @@ TEST_CASE("Tab and a screen reader go through the bank, persistent controls and 
                 heard.add(part->getTitle());
     };
     hearRow(partOf<ControlsArea>(rig.page));
-    hearRow(test::find(rig.page, "Write notes").getParentComponent());
     hearRow(test::find(rig.page, "Mixer").getParentComponent());
     auto* grid = partOf<GridArea>(rig.page);
     REQUIRE(grid->isAccessible());

@@ -229,7 +229,7 @@ void ViewButton::paintButton(juce::Graphics& g, bool isHovered, bool isPressed)
                                         : isHovered ? 0xff435263
                                                     : 0xff303b49});
     g.fillRoundedRectangle(face, 5);
-    g.setColour(getToggleState() ? viewRed : juce::Colour{0xff465363});
+    g.setColour(isWrite || getToggleState() ? viewRed : juce::Colour{0xff465363});
     g.drawRoundedRectangle(face, 5, 2);
     if (hasKeyboardFocus(false)) {
         g.setColour(litWrite ? writeInk : juce::Colours::white);

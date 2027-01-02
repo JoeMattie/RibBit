@@ -57,22 +57,28 @@ bool tabInto(juce::Component& inFront, bool isBackwards)
 
 class Transport final : public juce::Component, private Workspace::Listener, private juce::Slider::Listener {
 public:
-    Transport(AppContext& context, LeftShelf::TransportButtons buttons, SongsArea& songs)
+    Transport(AppContext& context, LeftShelf::TransportButtons buttons, SongsArea& songs, ViewButton& write)
         : workspace(context.workspace), volume(context.listeningVolume, context.heard)
     {
         setTitle("Transport");
         setFocusContainerType(FocusContainerType::focusContainer);
-        const auto place = [this](ToolButton& button, int x, int y, int width = 60) {
+        const auto cell = [](int column, int row) {
+            return juce::Rectangle{8 + column * 56, 6 + row * 50, 52, 44};
+        };
+        const auto place = [this](ToolButton& button, juce::Rectangle<int> bounds) {
             button.setMargins({});
-            button.setBounds(x, y, width, 44);
+            button.setBounds(bounds);
             addAndMakeVisible(button);
         };
         auto& group = songs.groupButton();
-        group.setBounds(8, 6, 55, 44);
+        group.setBounds(cell(0, 0));
         addAndMakeVisible(group);
-        place(buttons.play, 69, 6, 63);
-        place(buttons.loop, 145, 6);
-        place(follow, 213, 6);
+        place(buttons.play, cell(1, 0));
+        place(buttons.loop, cell(2, 0));
+        place(follow, cell(3, 0));
+        write.showPicture(ViewButton::Picture::write);
+        write.setToggleable(true);
+        place(write, cell(4, 0));
         const juce::Rectangle pad{291, 6, 94, 94};
         using Direction = StepButton::Direction;
         buttons.stepBack.placeInPad(pad, Direction::left);
@@ -89,7 +95,7 @@ public:
         };
         up.onClick = [vertical] { vertical(-1); };
         down.onClick = [vertical] { vertical(1); };
-        volume.setBounds(8, 56, 124, 44);
+        volume.setBounds(cell(0, 1).getUnion(cell(2, 1)));
         addAndMakeVisible(volume);
         for (auto* child : volume.getChildren())
             if (auto* fader = dynamic_cast<juce::Slider*>(child)) {
@@ -102,12 +108,11 @@ public:
         readout.setJustificationType(juce::Justification::centredRight);
         readout.setFont(look::font::label());
         readout.setBorderSize({});
-        readout.setBounds(88, 0, 36, NumberControl::captionHeight);
+        readout.setBounds(volume.getLocalBounds().removeFromRight(36).withHeight(NumberControl::captionHeight));
         volume.addAndMakeVisible(readout);
-        place(buttons.undo, 145, 56);
-        place(buttons.redo, 213, 56);
+        place(buttons.undo, cell(3, 1));
+        place(buttons.redo, cell(4, 1));
 
-        follow.setLampColour(&look::Skin::ribbitRed);
         follow.onClick = [this] { workspace.setRecordOn(!workspace.isRecordOn()); };
         workspace.addListener(this);
         modeChanged();
@@ -140,7 +145,7 @@ private:
     bool targetsPatterns = false;
     StepButton up{"", "", "Step up", "Moves the selector one row up"};
     StepButton down{"", "", "Step down", "Moves the selector one row down"};
-    ToolButton follow{Icon::record, "Follow", "Follow",
+    ToolButton follow{Icon::playheadLine, "Follow", "Follow",
                       "During playback, Write records keys or control changes at the playhead"};
     ListeningVolumeControl volume;
     juce::Label readout;
@@ -192,8 +197,7 @@ private:
 class ViewButtons final : public ViewButtonRow {
 public:
     ViewButtons(ControlsArea& controls, SynthArea& synth)
-        : write(controls.writeButton()),
-          automation(controls.automationButton()),
+        : automation(controls.automationButton()),
           mixer(controls.mixerButton()),
           edit(synth.editButton())
     {
@@ -204,7 +208,6 @@ public:
             button.setToggleable(true);
             row.addAndMakeVisible(button);
         };
-        place(writeRow, write, Picture::write, 5);
         place(gridRow, automation, Picture::curve, 5);
         place(gridRow, controls.mixerButton().rack, Picture::rack, 58);
         place(gridRow, mixer, Picture::faders, 111);
@@ -220,9 +223,8 @@ public:
         fx.setOn(footer == Footer::effects);
     }
 
-    ViewButtonRow writeRow{juce::Colour{0xffff607d}};
     ViewButtonRow gridRow;
-    ViewButton &write, &automation, &mixer, &edit;
+    ViewButton &automation, &mixer, &edit;
     ViewButton piano{"", "Piano", "Piano", "Show the piano keys"};
     ViewButton fx{"", "FX Shelf", "FX Shelf", "Show or hide the pedal shelf"};
 };
@@ -286,7 +288,6 @@ public:
         synth.addEntryButtons(keyboard.entryButtons());
         place(synth, bounds.synth);
         place(keyboard, bounds.keyboard);
-        place(views.writeRow, bounds.writeView);
         place(views.gridRow, bounds.gridViews);
         place(views, bounds.footerViews);
         views.piano.onClick = [this] {
@@ -948,7 +949,6 @@ private:
     void modeChanged() override
     {
         files.refreshButtons();
-        views.writeRow.repaint();
         views.gridRow.repaint();
         views.repaint();
         const bool hiddenSwitch = context.workspace.isGridCovered() && controls.mixerButton().showsRack();
@@ -1002,11 +1002,11 @@ private:
     } wheel{*this};
     juce::Viewport gridView;
     LeftShelf shelf{context};
-    Transport transport{context, shelf.transportButtons(), songs};
+    ControlsArea controls{context};
+    Transport transport{context, shelf.transportButtons(), songs, controls.writeButton()};
     static constexpr auto switchExplanation =
         "Switch the direction pad and edit buttons between the Pattern Grid and the Note Grid";
     ToolButton switchGrid{Icon::noteGrid, "", "Switch grid focus", switchExplanation};
-    ControlsArea controls{context};
     EditBar edits{songs.editButtons()};
     bool editingPatterns = false;
     PatternSide lastSide = PatternSide::notes;
