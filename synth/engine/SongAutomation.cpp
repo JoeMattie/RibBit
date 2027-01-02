@@ -106,25 +106,7 @@ std::optional<PreparedChange> prepared(const std::string& control, const Control
     const auto name = ControlName::from(control);
     if (!name)
         return std::nullopt;
-    switch (name->owner) {
-    case Owner::instrument:
-    case Owner::ownInstrument:
-        return changeOfInstrument(*name, stored);
-    case Owner::track:
-    case Owner::ownTrack:
-    case Owner::trackGroup:
-    case Owner::ownTrackGroup:
-        return changeOfTrack(*name, stored);
-    case Owner::effect:
-    case Owner::masterEffect:
-    case Owner::groupEffect:
-    case Owner::ownGroupEffect:
-        return changeOfEffect(*name, stored);
-    case Owner::master:
-        break;
-    }
-    const auto value = name->setting == "volume" ? volumeFrom(stored) : std::nullopt;
-    return value ? std::optional(PreparedChange{automated::masterVolume, 0, *value}) : std::nullopt;
+    return PreparedChange::fromStored(*name, stored);
 }
 
 /// For Hiss and Clap, all widths are the same.
@@ -179,6 +161,29 @@ std::pair<Waveform, float> waveAndWidth(const OscillatorSound& sound)
 }
 
 } // namespace
+
+std::optional<PreparedChange> PreparedChange::fromStored(const ControlName& name, const ControlValue& stored)
+{
+    switch (name.owner) {
+    case Owner::instrument:
+    case Owner::ownInstrument:
+        return changeOfInstrument(name, stored);
+    case Owner::track:
+    case Owner::ownTrack:
+    case Owner::trackGroup:
+    case Owner::ownTrackGroup:
+        return changeOfTrack(name, stored);
+    case Owner::effect:
+    case Owner::masterEffect:
+    case Owner::groupEffect:
+    case Owner::ownGroupEffect:
+        return changeOfEffect(name, stored);
+    case Owner::master:
+        break;
+    }
+    const auto value = name.setting == "volume" ? volumeFrom(stored) : std::nullopt;
+    return value ? std::optional(PreparedChange{automated::masterVolume, 0, *value}) : std::nullopt;
+}
 
 std::optional<std::size_t> automated::numberOf(const ControlName& name)
 {

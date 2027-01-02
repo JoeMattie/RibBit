@@ -15,6 +15,11 @@
 
 namespace iconsequence {
 
+struct WriteControl {
+    PreparedChange movement;
+    std::uint64_t gesture; ///< Zero for a single change without a drag.
+};
+
 /// The sounds, faders and effects that are heard: those of the song, and over them what automation notes have changed.
 /// The song itself never changes through this.
 ///
@@ -47,6 +52,11 @@ public:
     /// Moves the controls that are on their way to an automation note with Glide. `tick` counts from the start of the
     /// column that plays. Call it after beginStep(), and then every now and then.
     void slide(const PlayableSong& song, const Sequencer& sequencer, double tick);
+
+    void setGesture(std::uint64_t gesture);
+    void record(const WriteControl&);
+    void hearWrites(const PlayableSong& song);
+    void endWrites() { writes.clear(); }
 
     /// A person has set this control to what the song has already. So that is heard again, until the next automation note.
     void keepByHand(std::size_t control);
@@ -129,6 +139,8 @@ private:
     bool hasOtherWave(std::size_t instrument, std::size_t oscillator) const;
     void writeWave(std::size_t instrument, std::size_t oscillator, const PlayableSong& song);
 
+    std::vector<WriteControl> writes;
+    std::uint64_t currentGesture = 1;
     HeardValues* screen = nullptr;
     std::vector<Change> changes; ///< By the numbers in SongAutomation.h.
     std::size_t changesThatHold = 0;

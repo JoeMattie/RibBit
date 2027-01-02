@@ -172,6 +172,7 @@ void LiveEngine::OpenSong::followScreen(const std::optional<OscillatorSolo>& sol
     const std::optional<EqBandSolo>& eqSolo,
     std::uint64_t packedCompare) noexcept
 {
+    player->setGesture(gesture.load(std::memory_order_acquire));
     player->setSolo(solo);
     player->setEqSolo(eqSolo);
     if (std::exchange(seenCompare, packedCompare) != packedCompare) {
@@ -743,6 +744,12 @@ void LiveEngine::setMaximizerCompare(const std::optional<MaximizerCompare>& comp
 std::optional<MaximizerCompare> LiveEngine::maximizerCompare() const
 {
     return unpackMaximizerCompare(packedMaximizerCompare.load(std::memory_order_acquire));
+}
+
+bool LiveEngine::hearWrite(const ControlName& control, const ControlValue& value, bool held)
+{
+    const auto movement = PreparedChange::fromStored(control, value);
+    return !movement || inView->inbox.send(WriteControl{*movement, held ? inView->gesture.load() : 0});
 }
 
 bool LiveEngine::keepByHand(const ControlName& control)
