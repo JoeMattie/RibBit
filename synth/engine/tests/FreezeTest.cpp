@@ -122,6 +122,26 @@ TEST_CASE("a held reverb rings out at Stop and at the end of the song, and its b
     CHECK(rig.recorder.player->isSilent());
 }
 
+TEST_CASE("a jump past an earlier Freeze off keeps the more recent hand press")
+{
+    Song song = songWithReverb(0);
+    song.patterns[0].automation[{3, 2}].changes = {{freezeOfFirst, "off"}};
+    song.order.push_back(song.order.front());
+    song.order.back().identity = Identity();
+    Rig rig(song);
+    rig.play();
+    rig.run(4);
+    rig.freeze(true);
+    rig.run(1);
+    REQUIRE(rig.isFrozen());
+    rig.recorder.player->jumpTo({1, 0});
+    rig.run(1.5);
+    REQUIRE(rig.recorder.player->position().place == 1);
+    CHECK(rig.isFrozen());
+    rig.run(2);
+    CHECK_FALSE(rig.isFrozen());
+}
+
 TEST_CASE("Freeze by hand lasts over a jump, but not over a new Play")
 {
     Song song = songWithReverb(0);
