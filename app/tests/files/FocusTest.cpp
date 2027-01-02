@@ -594,11 +594,17 @@ TEST_CASE("Tab and a screen reader go through the bank, persistent controls and 
                                   "Transpose down 3 semitones", "Transpose up 3 semitones", "Pattern break", "Pads",
                                   "Transpose down 5 semitones", "Transpose up 5 semitones", "Auto Step", "Computer keys",
                                   "Transpose down an octave", "Transpose up an octave", "Metronome", "Keytar"};
-    juce::StringArray order{"Switch grid focus", "Back to start", "Delete notes", "Clone notes", "Clone notes to the right",
-                            "Cut", "Copy", "Paste", "Wrap", "Select all", "Select between two slots", "Rotate",
-                            "Dragging moves notes and patterns", "Glide", "Velocity", "Offset", "Tempo", "Shuffle %",
-                            "Half speed", "Reverse", "Options", "Automation", "RACK", "Mixer", "Grid",
-                            "Piano", "Instrument Edit", "FX Shelf"};
+    juce::StringArray order{"Switch grid focus", "Back to start", "Delete notes", "Edit"};
+    SUBCASE("Edit off") { order.addArray({"Clone notes", "Clone notes to the right"}); }
+    SUBCASE("Edit on")
+    {
+        test::find(rig.page, "Edit").grabKeyboardFocus();
+        rig.type(returnKey);
+        order.addArray({"Cut", "Copy", "Paste", "Wrap"});
+    }
+    order.addArray({"Select all", "Select between two slots", "Rotate", "Dragging moves notes and patterns",
+                    "Glide", "Velocity", "Offset", "Tempo", "Shuffle %", "Half speed", "Reverse", "Options",
+                    "Automation", "RACK", "Mixer", "Grid", "Piano", "Instrument Edit", "FX Shelf"});
     order.addArray(shelf);
     rig.button("Redo").grabKeyboardFocus();
     for (const auto& next : order) {
