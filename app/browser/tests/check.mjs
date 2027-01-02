@@ -164,6 +164,10 @@ async function run(spec, evidence, mode) {
     await mouse('mousePressed',610,766);
     row.peak = await until(()=>evaluate('window.peak'),'piano output');
     await mouse('mouseReleased',610,766);
+    const written = await until(async () => {
+      const step = await firstStep();
+      return step !== empty && step;
+    },'written note');
     const fullscreen = () => evaluate('!!document.fullscreenElement');
     // Compare the outer and inner ends of the top left corner, independent of the hover fill.
     const expanding = () => evaluate(`(() => {
@@ -189,6 +193,7 @@ async function run(spec, evidence, mode) {
       const step = await firstStep();
       return step !== empty && step;
     },'written note');
+    assert.equal(edited,written,'closing Options reveals the written note');
     await evaluate(`window.open = () => null;
       window.prompt = (message, address) => { window.manualAddress = address; }`);
     await toggleOptions();
