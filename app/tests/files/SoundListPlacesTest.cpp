@@ -74,23 +74,26 @@ TEST_CASE("the list of sounds has the folders on the left, the sounds beside the
         ListPage rig{size};
         const auto folder = rig.areaOf("Defaults"), sound = rig.areaOf("My Bass");
         const auto edit = rig.areaOf("Edit"), newFolder = rig.areaOf("New folder");
+        const auto set = rig.areaOf("Set Instrument");
         const auto rename = rig.areaOf("Rename"), remove = rig.areaOf("Delete");
         CHECK(rig.areaOf("This song").getX() < size.x / 20);
         CHECK(folder.getRight() < sound.getX());
-        for (const auto& button : {edit, newFolder, rename, remove}) {
+        for (const auto& button : {edit, newFolder, set, rename, remove}) {
             CHECK(button.getX() > size.x * 3 / 4);
             CHECK(rig.page.getLocalBounds().contains(button));
         }
 
         CHECK(std::abs(edit.getY() - folder.getY()) <= 1); // In line with the first row of the lists.
-        CHECK(newFolder.getY() > edit.getBottom());
-        CHECK(rename.getY() > newFolder.getBottom());
+        CHECK(newFolder.getY() == edit.getY());
+        CHECK(newFolder.getX() > edit.getRight());
+        CHECK(set.getY() > newFolder.getBottom());
+        CHECK(set.getX() == edit.getX());
+        CHECK(set.getRight() == newFolder.getRight());
+        CHECK(rename.getY() > set.getBottom());
         CHECK(remove.getY() == rename.getY());
         CHECK(remove.getX() > rename.getRight());
-        CHECK(newFolder.getX() == edit.getX());
         CHECK(rename.getX() == edit.getX());
-        CHECK(newFolder.getRight() == edit.getRight());
-        CHECK(std::abs(remove.getRight() - edit.getRight()) <= 1);
+        CHECK(remove.getRight() == newFolder.getRight());
     }
 }
 
@@ -131,7 +134,7 @@ TEST_CASE("Tab goes through the folders, then the sounds, then the buttons besid
             rig.type(juce::KeyPress{juce::KeyPress::tabKey});
         }
         CHECK(way.joinIntoString(", ") == "This song, Defaults, Kick, Snare, Hat, Crash, Bass, Lead, Pad, Custom 1, "
-                                          "Low, My Bass, Edit, New folder, Rename, Delete");
+                                          "Low, My Bass, Edit, New folder, Set Instrument, Rename, Delete");
     }
 }
 

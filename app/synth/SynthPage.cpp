@@ -92,12 +92,13 @@ public:
 class SynthPage::TitleRow final : public juce::Component {
 public:
     TitleRow(OpenInstrument& openInstrument, AppContext& context, NotePreview& notePreview,
-             const WaveDrawing& waveDrawing)
+             const WaveDrawing& waveDrawing, juce::TextButton& listButton)
         : naming(openInstrument.presets(), NameEntry::Names::sounds),
           folderNaming(openInstrument.presets(), NameEntry::Names::folders),
           namingWave(openInstrument.waves(), NameEntry::Names::sounds),
           instrument(openInstrument),
           drawing(waveDrawing),
+          listSet(listButton),
           picker(openInstrument, context, InstrumentPicker::Place::editPanel),
           previous(openInstrument, notePreview, ArrowButton::Points::left),
           next(openInstrument, notePreview, ArrowButton::Points::right),
@@ -114,6 +115,8 @@ public:
             }
             context.panels.returnToPlaying(PanelHost::Exit::set);
         };
+        listSet.onClick = set.onClick;
+        listSet.setTooltip(set.getTooltip());
         close.setSignColour(&look::Skin::ribbitRed);
         close.onClick = [&context] { context.panels.returnToPlaying(PanelHost::Exit::set); };
         save.setTitle("Save sound"); // The song has a Save too.
@@ -250,7 +253,6 @@ public:
     std::function<void()> onNamingEnd;
     // Tapped by the page's user, handled by the page.
     SoundNameButton name{"Sound", SoundNameButton::Room::header};
-    juce::TextButton set{"Set"};
     juce::TextButton knobs{"Knobs"};
     juce::TextButton save{"Save"};
     juce::TextButton saveAs{"Save as"};
@@ -285,12 +287,15 @@ private:
         for (auto* component :
              std::initializer_list<juce::Component*>{&set, &previous, &name, &next, &save, &saveAs, &drum, &arp, &close})
             component->setVisible(!choosing && !isNaming() && !drawing.isOn());
+        listSet.setEnabled(set.isVisible() && set.isEnabled());
         hold.setVisible(!choosing && !isNaming()); // One wants to hear what one draws.
         resized();
     }
 
     OpenInstrument& instrument;
     const WaveDrawing& drawing;
+    juce::TextButton& listSet;
+    juce::TextButton set{"Set"};
     std::optional<NamedSound> soundToName;
     bool showsFolderNaming = false;
     InstrumentPicker picker;
@@ -314,7 +319,7 @@ SynthPage::SynthPage(AppContext& context, OpenInstrument& openInstrument, Shows 
       drawing(context, openInstrument),
       controls(openInstrument, preview, drawing),
       sounds(openInstrument, preview, context.settings),
-      title(std::make_unique<TitleRow>(openInstrument, context, preview, drawing)),
+      title(std::make_unique<TitleRow>(openInstrument, context, preview, drawing, sounds.setInstrument)),
       wanted(showsFirst)
 {
     setTitle("Edit instrument");
@@ -337,8 +342,6 @@ SynthPage::SynthPage(AppContext& context, OpenInstrument& openInstrument, Shows 
         const auto folder = open.value_or(whereToSave);
         startSavingAs(folder, instrument.suggestName(folder));
     };
-    sounds.setInstrument.onClick = title->set.onClick;
-    sounds.setInstrument.setTooltip(title->set.getTooltip());
     sounds.onDone = [this] { show(Shows::controls); };
     sounds.onRename = [this] { startRenaming(); };
     sounds.onNewFolder = [this] { startNewFolder(); };

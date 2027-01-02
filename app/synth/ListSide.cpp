@@ -83,8 +83,6 @@ void ListSide::refresh(const juce::String& whatListIsFor, bool isSaving, bool ca
         showWhatIsInHand(owned);
     done.setVisible(!isSaving);
     done.setEnabled(canBeDone);
-    if (confirm)
-        confirm->setEnabled(canBeDone);
     showHeading();
 }
 
