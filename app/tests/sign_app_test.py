@@ -177,6 +177,17 @@ class SignApp(unittest.TestCase):
             with self.subTest(reason):
                 self.assertNotIn("--sign", self.keeps_local_signature(reason, **different))
 
+    def test_login_failure_keeps_the_profile_and_home_private(self):
+        profile = "Synthetic  Login"
+        home = Path("/Users/Synthetic Person")
+        error = Fails(f"No credentials for '{profile}' in {home}/Library/Keychains")
+        with mock.patch.object(Path, "home", return_value=home):
+            _, printed, _ = self.sign(profile=profile, history=error)
+        self.assertIn("Logging in for Apple's check failed", printed)
+        self.assertNotIn("Synthetic Login", printed)
+        self.assertNotIn(profile, printed)
+        self.assertNotIn(str(home), printed)
+
     def test_what_can_go_wrong_later(self):
         too_long = subprocess.TimeoutExpired(["codesign", "--sign", KEY], 1)
         for reason, different in {
