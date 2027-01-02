@@ -285,6 +285,22 @@ struct ManySongs : Rig {
 
 } // namespace
 
+TEST_CASE("bringing over: unreadable templates are not identical empty files")
+{
+    Rig rig;
+    rig.put(older, "Songs/_template.rib", "");
+    rig.put(newer, "Songs/_template.rib", "");
+    rig.disk.failEvery("read", "_template.rib", DiskResult::inUse);
+    const SongsElsewhere found = rig.look(older, newer);
+    REQUIRE(found.notReadable.size() == 1);
+    CHECK(found.notReadable.front().why == DiskResult::inUse);
+    rig.disk.repair();
+    rig.put(older, "Songs/_template.rib", "old");
+    CHECK(rig.bring(older, newer).isComplete);
+    CHECK(rig.at(newer, "Songs/_template.rib").empty());
+    CHECK(rig.at(newer, "Songs/_template2.rib") == "old");
+}
+
 TEST_CASE("bringing over: a new copy gets every song, sound and preset, with subfolders and dates")
 {
     Rig rig;
