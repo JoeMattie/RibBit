@@ -73,6 +73,14 @@ void HeardSettings::follow(const PlayableSong& song)
     if (followed == song.identity())
         return;
     followed = song.identity();
+    for (int place = 0; hasChanges() && place < allEffectPlaceCount; ++place) {
+        const auto control = automated::freezeOf(place);
+        if (!changes[control].holds || changes[control].value.now == 0)
+            continue;
+        const auto* room = std::get_if<Reverb>(&effectAt(song.song(), place));
+        if (!room || !room->isOn)
+            end(control);
+    }
     followEffects(effects, song.song().effectIdentities, [this](int one, int other) { exchangeEffects(one, other); });
     const auto own = song.instruments();
     const auto hasAnotherSound = [&](std::size_t control) {
@@ -103,6 +111,12 @@ void HeardSettings::follow(const PlayableSong& song)
 /// Among FX 1 to 8, the amounts of the tracks go along.
 void HeardSettings::exchangeEffects(int one, int other)
 {
+    // The rack moves the settings but leaves the held sound behind.
+    for (const int place : {one, other}) {
+        const auto control = automated::freezeOf(place);
+        if (changes[control].holds)
+            end(control);
+    }
     const auto exchange = [this](std::size_t first, std::size_t second) {
         std::swap(changes[first], changes[second]);
         std::swap(slideStarts[first], slideStarts[second]);
