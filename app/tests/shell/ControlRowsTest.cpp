@@ -644,7 +644,7 @@ TEST_CASE("shared edits keep their order when the target changes between grids")
             checkRow(name);
         const auto before = rig.workspace.selection();
         rig.clickAt(strip, {42.0f, 22.0f});
-        for (const auto* name : {"New", "Clone", "Repeat", "Delete", "Copy group"})
+        for (const auto* name : {"New", "Clone", "Repeat", "Delete", "Copy pattern notes"})
             checkRow(name);
         for (const auto* name : {"Paste group as clones", "Paste group as repeats"})
             CHECK_FALSE(find(rig.page, name).isShowing());
@@ -653,7 +653,7 @@ TEST_CASE("shared edits keep their order when the target changes between grids")
         CHECK_FALSE(find(rig.page, "Clone notes").isShowing());
         CHECK(rig.workspace.selection() == before);
         CHECK(isInOrder({rig.placeOfButton("New"), rig.placeOfButton("Clone"), rig.placeOfButton("Repeat"),
-                         rig.placeOfButton("Delete"), rig.placeOfButton("Copy group")}));
+                         rig.placeOfButton("Delete"), rig.placeOfButton("Copy pattern notes")}));
         rig.clickAt(strip, {42.0f, 68.0f});
         rig.clickButton("Delete");
         REQUIRE_FALSE(rig.workspace.shownColumn().at(2));
@@ -1399,7 +1399,7 @@ TEST_CASE("Pattern Copy pastes into one row of the Note Grid")
     rig.app.toggles.set(Toggle::pastedGapsErase, false);
     rig.clickAt(find<juce::Component>(rig.page, "Song"), {42.0f, 22.0f});
     REQUIRE(rig.workspace.selectedRow() == 0);
-    rig.clickButton("Copy group");
+    rig.clickButton("Copy pattern notes");
     const auto before = rig.app.editor.snapshot();
     int start = 0;
     bool wrap = false;
@@ -1447,7 +1447,7 @@ TEST_CASE("Wrap beside Paste works in an empty row and Auto step always wraps")
     SUBCASE("a pattern")
     {
         rig.clickAt(find<juce::Component>(rig.page, "Song"), {42.0f, 22.0f});
-        rig.clickButton("Copy group");
+        rig.clickButton("Copy pattern notes");
     }
     rig.clickSlot({8, 31});
     auto& wrap = find(rig.page, "Wrap");
