@@ -448,3 +448,40 @@ TEST_CASE("moving pumper Attack, Hold, Release or Shape returns to sliders while
         CHECK(std::get<Pumper>(editor.song().effects[3]).customCurve == curve);
     }
 }
+
+TEST_CASE("an automation point moves only its control and Undo restores both notes")
+{
+    Editor editor(songWithNotes(true));
+    const auto volume = ControlName::from("track.5.volume").value();
+    AutomationNote source = changing("track.5.volume", 20, true);
+    source.changes["master.volume"] = 60.0;
+    REQUIRE(editor.apply(setAutomationNote(0, {4, 1}, source)).ok());
+    const auto destination = changing("master.volume", 80);
+    REQUIRE(editor.apply(setAutomationNote(0, {4, 3}, destination)).ok());
+    const auto before = editor.snapshot();
+    REQUIRE(editor.apply(setAutomationPoint(0, {4, 3}, volume, 45.7, 1)).ok());
+    CHECK(backOf(editor).at({4, 1}) == changing("master.volume", 60, true));
+    auto expected = destination;
+    expected.changes["track.5.volume"] = 46.0;
+    CHECK(backOf(editor).at({4, 3}) == expected);
+    REQUIRE(editor.undo());
+    CHECK(editor.song() == *before);
+}
+
+TEST_CASE("an automation point can create a note and refuses invalid or full destinations atomically")
+{
+    Editor editor(songWithNotes());
+    const auto volume = ControlName::from("master.volume").value();
+    REQUIRE(editor.apply(setAutomationPoint(0, {0, 1}, volume, 25.0)).ok());
+    CHECK(backOf(editor).at({0, 1}) == changing("master.volume", 25));
+    AutomationNote full;
+    for (int i = 0; i < mostChangesInNote; ++i)
+        full.changes["later." + std::to_string(i)] = 1.0;
+    REQUIRE(editor.apply(setAutomationNote(0, {0, 2}, full)).ok());
+    checkRefused(editor, setAutomationPoint(0, {0, 2}, volume, 40.0, 1));
+    checkRefused(editor, setAutomationPoint(0, {0, 3}, volume, 101.0, 1));
+    checkRefused(editor, setAutomationPoint(0, {0, 3}, volume, 40.0, 4));
+    REQUIRE(editor.apply(setAutomationPoint(0, {0, 3}, volume, 40.0, 1)).ok());
+    CHECK_FALSE(backOf(editor).contains({0, 1}));
+    CHECK(backOf(editor).at({0, 3}) == changing("master.volume", 40));
+}

@@ -1020,6 +1020,20 @@ TEST_CASE("Automation graph follows MCP writes, Glide, deletion, undo and the ac
     CHECK(std::ranges::find(curves[0].path, juce::Point<float>(13, 0.5f)) != curves[0].path.end());
     rig.clickButton(curves[1].name);
     CHECK(graph.selectedTarget() == curves[1].target);
+    rig.workspace.tapSlot({1, 3});
+    call("place_automation_note", R"({"track":1,"step":5,"targets":{"master.volume":35}})");
+    const auto at = graph.position(5, 0.65f);
+    using Source = juce::MouseInputSource;
+    const auto now = juce::Time::getCurrentTime();
+    static_cast<juce::Component&>(graph).mouseDoubleClick({juce::Desktop::getInstance().getMainMouseSource(), at,
+        juce::ModifierKeys::leftButtonModifier, Source::defaultPressure, Source::defaultOrientation,
+        Source::defaultRotation, Source::defaultTiltX, Source::defaultTiltY, &graph, &graph, now, at, now, 2, false});
+    rig.deliverChanges();
+    CHECK(rig.workspace.shownAutomation().at({1, 5}).changes ==
+        ControlChanges{{"master.volume", 35.0}, {"track.2.volume", 65.0}});
+    call("undo", "{}");
+    CHECK(rig.workspace.shownAutomation().at({1, 5}).changes == ControlChanges{{"master.volume", 35.0}});
+    call("undo", "{}");
     for (int width : {1280, 960}) {
         rig.page.setSize(width, width * 5 / 8);
         rig.window.setSize(rig.page.getWidth(), rig.page.getHeight());
