@@ -12,6 +12,9 @@ inline const juce::String defaultTemplateSetting = "files.defaultTemplate";
 // Where the shipped built-in template lives in the default songs folder. Empty without a songs folder.
 juce::File shippedTemplateFile(const AppFolders&);
 
+// True only for the unchanged starter in the root Songs folder.
+bool isShippedTemplate(Disk&, const std::filesystem::path& folder, const FileInFolder&);
+
 // Writes the built-in starter song as _template.rib when absent. Never overwrites an existing file.
 void ensureShippedTemplate(Disk&, const AppFolders&);
 

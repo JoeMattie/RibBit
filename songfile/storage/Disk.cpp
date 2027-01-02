@@ -98,13 +98,16 @@ bool isMadeBySystem(const FileInFolder& file)
     return name == ".ds_store" || name == "desktop.ini" || name == "thumbs.db";
 }
 
-bool isMissingOrEmpty(Disk& disk, const std::filesystem::path& folder)
+bool isMissingOrEmpty(Disk& disk, const std::filesystem::path& folder, IgnoreFile ignore)
 {
     std::vector<FileInFolder> files;
     std::vector<std::string> folders;
     std::vector<std::string> links;
+    const auto ignored = [&](const FileInFolder& file) {
+        return isMadeBySystem(file) || (ignore != nullptr && ignore(disk, folder, file));
+    };
     return isFileDeleted(disk, folder) || // Also when the folder around it is not there yet.
-           (disk.list(folder, files) == DiskResult::done && std::ranges::all_of(files, isMadeBySystem) &&
+           (disk.list(folder, files) == DiskResult::done && std::ranges::all_of(files, ignored) &&
             disk.listFolders(folder, folders) == DiskResult::done && folders.empty() &&
             disk.listLinksToMissingDrives(folder, links) == DiskResult::done && links.empty());
 }

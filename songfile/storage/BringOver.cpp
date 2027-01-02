@@ -1209,7 +1209,8 @@ SongsElsewhere BringOver::lookAt(const HomeOfSongs& from, bool mustAsk, Known kn
         std::ranges::copy(homes.goneUnread(there), std::back_inserter(found.notReadable));
     if (!found.files.empty())
         found.givenUpUnread = homes.givenUpUnread();
-    found.isForNewCopy = homes.isNew() && (!homes.here.isThere || isMissingOrEmpty(disk, to.at(songsInHome)));
+    found.isForNewCopy = homes.isNew() &&
+                         (!homes.here.isThere || isMissingOrEmpty(disk, to.at(songsInHome), to.isShippedTemplate));
     if (homes.wasAgreed() || (!found.files.empty() && found.isForNewCopy && !mustAsk))
         found.next = Next::bring;
     else if (!found.files.empty())
