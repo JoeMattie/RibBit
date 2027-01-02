@@ -1449,3 +1449,24 @@ TEST_CASE("pictures of the page")
         save("long-name");
     }
 }
+
+TEST_CASE("Sound opens and closes the picker at the empty instrument slot")
+{
+    test::Rig rig;
+    REQUIRE(rig.app.workspace.openSong(makeNewSong()));
+    PageView view{rig.model};
+    const auto count = rig.app.editor.song().instruments.size();
+    for (size_t i = 0; i < count; ++i) {
+        test::press(view, "Next instrument");
+        test::deliverMessages();
+    }
+    auto& sound = test::find(view, "Instrument Edit");
+    REQUIRE(sound.isEnabled());
+    test::press(view, "Instrument Edit");
+    test::deliverMessages();
+    REQUIRE(test::find<SoundList>(view, "Sounds").isVisible());
+    test::press(view, "Instrument Edit");
+    test::deliverMessages();
+    CHECK_FALSE(sound.getToggleState());
+    CHECK(rig.app.editor.song().instruments.size() == count);
+}
