@@ -286,3 +286,26 @@ TEST_CASE("Factory Bass chip plucks strike within 10 ms and fade within 250 ms w
         CHECK(metrics.after250ms < metrics.peak * 0.01f);
     }
 }
+
+TEST_CASE("Factory Bass gated plucks keep their attack and sustain when Length is off")
+{
+    const auto& bass = factoryPresets(Family::bass);
+    for (const std::string_view name : {"Block Hop", "Box Step", "Dew Drop", "Saw Spring", "Pogo Bit", "Gum Drop"}) {
+        CAPTURE(name);
+        const auto found = std::ranges::find_if(bass, [name](const Preset& p) { return p.sound.name == name; });
+        REQUIRE(found != bass.end());
+        const auto& sound = found->sound;
+        const OscillatorSound settings{sound.controls, sound.sound};
+        CHECK_FALSE(settings.choice<bool>(Control::lengthSync));
+        CHECK(settings[Control::lengthMs] >= 60);
+        CHECK(settings[Control::lengthMs] <= 120);
+
+        auto ungated = sound;
+        ungated.controls.erase("length_ms");
+        const auto gated = auditHoldPreview(sound);
+        const auto held = auditHoldPreview(ungated);
+        CHECK(gated.first10ms == held.first10ms);
+        CHECK(gated.after250ms < gated.peak * 0.01f);
+        CHECK(held.after250ms > held.peak * 0.1f);
+    }
+}
