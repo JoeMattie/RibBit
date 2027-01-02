@@ -18,6 +18,15 @@ Preset low(std::string name, ControlValues controls, ControlValues layer = {})
     return {"Bass", std::move(sound)};
 }
 
+ControlValues pluck(double decayMs, ControlValues controls)
+{
+    controls.emplace("attack", 1.0);
+    controls.emplace("decay", decayMs);
+    controls.emplace("sustain", 0.0);
+    controls.emplace("release", 24.0);
+    return controls;
+}
+
 } // namespace
 
 std::vector<Preset> bass()
@@ -473,6 +482,72 @@ std::vector<Preset> bass()
             {{"waveform", "pulse"}, {"width", 9.0}, {"cutoff", 930.0}, {"decay", 345.0}, {"sustain", 10.0},
                 {"release", 115.0}, {"sweep_to_cutoff", 2.6}, {"sweep_time", 210.0}},
             {{"waveform", "triangle"}, {"tune", -12.0}, {"volume", 0.38}, {"decay", 275.0}, {"sustain", 18.0}}),
+
+        low("Needle Pop", pluck(105, {{"waveform", "pulse"}, {"width", 6.25}, {"cutoff", 3100.0},
+            {"sub_level", 52.0}, {"sweep_to_pitch", 7.0}, {"sweep_time", 18.0}})),
+        low("Bit Skip", pluck(145, {{"waveform", "pulse"}, {"width", 12.5}, {"cutoff", 850.0},
+            {"sweep_to_cutoff", 3.0}, {"sweep_time", 48.0}, {"volume", 0.78}})),
+        low("Pin Drop", pluck(185, {{"waveform", "pulse"}, {"width", 19.0}, {"cutoff", 580.0},
+            {"sweep_to_pitch", 12.0}, {"sweep_time", 34.0}, {"sub_level", 35.0}})),
+        low("Pulse Pebble", pluck(125, {{"waveform", "pulse"}, {"width", 25.0}, {"cutoff", 1200.0},
+            {"resonance", 32.0}, {"volume", 0.76}})),
+
+        low("Square Tap", pluck(90, {{"waveform", "pulse"}, {"width", 50.0}, {"volume", 0.62}})),
+        low("Block Hop", pluck(160, {{"waveform", "pulse"}, {"width", 50.0}, {"cutoff", 1600.0},
+            {"sweep_to_pitch", -5.0}, {"sweep_time", 46.0}, {"volume", 0.7}})),
+        low("Box Step", pluck(195, {{"waveform", "pulse"}, {"width", 50.0}, {"cutoff", 340.0},
+            {"sweep_to_cutoff", 4.0}, {"sweep_time", 76.0}, {"resonance", 44.0}, {"volume", 0.74}})),
+        low("Brick Flick", pluck(135, {{"waveform", "pulse"}, {"width", 50.0}, {"cutoff", 850.0}, {"volume", 0.68}}),
+            pluck(32, {{"waveform", "pulse"}, {"tune", 12.0}, {"width", 12.5}, {"volume", 0.26}})),
+
+        low("Dew Drop", pluck(215, {{"waveform", "triangle"}, {"sweep_to_pitch", 5.0}, {"sweep_time", 32.0}})),
+        low("Wood Chip", pluck(110, {{"waveform", "stair_triangle"}, {"cutoff", 2400.0}, {"sub_level", 28.0}})),
+        low("Soft Mallet", pluck(180, {{"waveform", "triangle"}, {"cutoff", 650.0}}),
+            pluck(38, {{"waveform", "sine"}, {"tune", 19.0}, {"volume", 0.38}})),
+        low("Stair Hop", pluck(155, {{"waveform", "stair_triangle"}, {"sweep_to_pitch", -9.0},
+            {"sweep_time", 55.0}, {"sub_level", 42.0}})),
+
+        low("Saw Dart", pluck(115, {{"waveform", "saw"}, {"cutoff", 920.0}, {"sweep_to_cutoff", 3.5},
+            {"sweep_time", 35.0}, {"volume", 0.8}})),
+        low("Saw Spring", pluck(205, {{"waveform", "saw"}, {"cutoff", 380.0}, {"resonance", 56.0},
+            {"sweep_to_pitch", -4.0}, {"sweep_to_cutoff", 3.0}, {"sweep_time", 92.0}})),
+        low("Zip Tooth", pluck(140, {{"waveform", "stair_saw"}, {"cutoff", 2200.0}, {"sweep_to_pitch", 19.0},
+            {"sweep_time", 28.0}, {"volume", 0.76}})),
+        low("Rasp Pick", pluck(165, {{"waveform", "stair_saw"}, {"cutoff", 1100.0}, {"volume", 0.68}}),
+            pluck(58, {{"waveform", "saw"}, {"tune", -5.0}, {"volume", 0.32}})),
+
+        low("FM Pearl", pluck(200, {{"waveform", "sine"}}),
+            pluck(78, {{"waveform", "chime"}, {"tune", 0.0}, {"lfo_hz", 18.0}, {"lfo_amount", 29.0}, {"volume", 0.44}})),
+        low("FM Clink", pluck(150, {{"waveform", "triangle"}, {"cutoff", 1200.0}}),
+            pluck(52, {{"waveform", "chime"}, {"tune", 12.0}, {"lfo_hz", 20.0}, {"lfo_amount", 46.0}, {"volume", 0.55}})),
+        low("FM Knock", pluck(125, {{"waveform", "bump"}, {"cutoff", 780.0}}),
+            pluck(65, {{"waveform", "chime"}, {"tune", -5.0}, {"lfo_hz", 16.0}, {"lfo_amount", 58.0}, {"volume", 0.48}})),
+        low("FM Spark", pluck(185, {{"waveform", "chime"}, {"cutoff", 480.0}, {"sweep_to_cutoff", 4.0},
+            {"sweep_time", 80.0}, {"lfo_hz", 20.0}, {"lfo_amount", 34.0}, {"sub_level", 40.0}})),
+
+        low("Thumb Slap", pluck(165, {{"waveform", "bump"}, {"cutoff", 460.0}, {"sweep_to_pitch", 14.0},
+            {"sweep_to_cutoff", 3.0}, {"sweep_time", 22.0}})),
+        low("Wire Slap", pluck(195, {{"waveform", "triangle"}, {"sweep_to_pitch", 7.0}, {"sweep_time", 26.0}}),
+            pluck(28, {{"waveform", "metal"}, {"tune", 7.0}, {"volume", 0.34}})),
+        low("Fret Snap", pluck(140, {{"waveform", "pulse"}, {"width", 33.0}, {"cutoff", 540.0},
+            {"sweep_to_pitch", 24.0}, {"sweep_to_cutoff", 4.0}, {"sweep_time", 17.0}, {"volume", 0.75}})),
+        low("Palm Pop", pluck(105, {{"waveform", "stair_triangle"}, {"cutoff", 900.0}}),
+            pluck(26, {{"waveform", "pulse"}, {"width", 9.0}, {"tune", 19.0}, {"volume", 0.33}})),
+
+        low("Pogo Bit", pluck(175, {{"waveform", "pulse"}, {"width", 22.0}, {"sweep_to_pitch", -12.0},
+            {"sweep_time", 68.0}, {"volume", 0.72}})),
+        low("Gum Drop", pluck(220, {{"waveform", "bump"}, {"cutoff", 325.0}, {"resonance", 48.0},
+            {"sweep_to_cutoff", 3.5}, {"sweep_to_pitch", 6.0}, {"sweep_time", 105.0}})),
+        low("Coil Jump", pluck(155, {{"waveform", "stair_saw"}, {"cutoff", 720.0}, {"resonance", 42.0},
+            {"sweep_to_pitch", -7.0}, {"sweep_to_cutoff", 2.0}, {"sweep_time", 54.0}})),
+        low("Skip Stone", pluck(190, {{"waveform", "triangle"}, {"lfo_target", "volume"},
+            {"lfo_hz", 14.0}, {"lfo_amount", 74.0}, {"sub_level", 33.0}})),
+
+        low("Tick Tack", pluck(68, {{"waveform", "pulse"}, {"width", 37.0}, {"cutoff", 1800.0}, {"volume", 0.71}})),
+        low("Short Circuit", pluck(88, {{"waveform", "tear"}, {"cutoff", 1750.0}, {"sub_level", 48.0}})),
+        low("Tiny Tread", pluck(95, {{"waveform", "stair_triangle"}, {"sweep_to_pitch", 12.0}, {"sweep_time", 15.0}})),
+        low("Chop Stick", pluck(82, {{"waveform", "pulse"}, {"width", 12.5}, {"cutoff", 620.0},
+            {"sweep_to_cutoff", 4.0}, {"sweep_time", 29.0}, {"sub_level", 45.0}})),
     };
 }
 
