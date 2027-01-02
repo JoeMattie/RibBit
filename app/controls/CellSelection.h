@@ -1,5 +1,7 @@
 #pragma once
 
+#include <optional>
+
 namespace iconsequence {
 
 // Columns are steps or song places. Rows are tracks or pattern rows.
@@ -16,6 +18,20 @@ public:
         result.anchor += Cell{columns, rows};
         result.active.translate(columns, rows);
         result.boxes.offsetAll(columns, rows);
+        return result;
+    }
+
+    std::optional<CellSelection> clippedTo(Box limit) const
+    {
+        auto result = *this;
+        if (!result.boxes.clipTo(limit))
+            return std::nullopt;
+        result.active = active.getIntersection(limit);
+        if (result.active.isEmpty())
+            result.active = result.boxes.getRectangle(0);
+        if (!limit.contains(anchor))
+            result.anchor = result.active.getPosition();
+        result.consolidate();
         return result;
     }
 

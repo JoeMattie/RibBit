@@ -917,6 +917,8 @@ grid::GridPicture GridArea::pictureNow()
     } else {
         picture.redness = workspace.redness();
         picture.liftedFrom = workspace.carriedFrom();
+        if (picture.liftedFrom && workspace.selectedCells().hasGaps())
+            picture.cells = workspace.selectedCells();
     }
     const auto& cells = workspace.selectedCells();
     if (press && press->kind == PressKind::selectionBox && press->selectionKeys.extend && press->selectionKeys.add)

@@ -646,7 +646,8 @@ private:
 
     /// The part of the selection that a copy of it brings onto the grid, and the slots that it takes there.
     struct Landing {
-        SlotRect from, to;
+        SlotRect from;
+        CellSelection to;
     };
 
     struct HalfDoneHere {
@@ -756,6 +757,7 @@ private:
     void step(int steps);
     SlotPosition moveBySteps(int steps);
     void placeCursor(SlotPosition, const SlotRect& newSelection);
+    void placeSelection(SlotPosition, const CellSelection&);
     void forgetPlaceOfCopy();
     /// The same when it was not the person who moved it. See paste().
     void carryCursorTo(SlotPosition, const SlotRect& newSelection, MoveBy = MoveBy::hand, const CellSelection* = nullptr);
@@ -773,6 +775,7 @@ private:
     struct Carried {
         std::shared_ptr<const Song> start;
         Selected before;
+        SlotRect source;
         int place;
         SlotDistance distance{};
         std::shared_ptr<const Song> now; // As the last arrow left it, so that any other change shows.
@@ -813,7 +816,7 @@ private:
         bool wasOtherSongInView = false; ///< Since then.
     };
     const std::optional<Copied>& copied() const { return clipboards.at(static_cast<std::size_t>(sideInView)); }
-    Selected selectedNow() const { return {cursorPosition, selectedSlots}; }
+    Selected selectedNow() const { return {cursorPosition, cells}; }
     bool pickUpSelection();
     bool isCarriedHere() const;
     bool carryTo(SlotDistance);

@@ -1017,12 +1017,19 @@ void Workspace::select(const SlotRect& rect)
     showVelocityOfNoteAtCursor();
 }
 
-SlotRect Workspace::editSlots() const
+namespace {
+
+CellSelection rectangle(const SlotRect& slots)
 {
-    if (!cells.hasGaps())
-        return selectedSlots;
+    return CellSelection{{slots.step, slots.track, slots.steps, slots.tracks}};
+}
+
+SlotRect slotsIn(const CellSelection& cells)
+{
     const auto box = cells.bounds();
     SlotRect area{box.getY(), box.getX(), box.getHeight(), box.getWidth()};
+    if (!cells.hasGaps())
+        return area;
     for (int track = 0; track < area.tracks; ++track)
         for (int step = 0; step < area.steps; ++step)
             if (!cells.contains(area.step + step, area.track + track))
@@ -1030,14 +1037,26 @@ SlotRect Workspace::editSlots() const
     return area;
 }
 
+} // namespace
+
+SlotRect Workspace::editSlots() const
+{
+    return slotsIn(cells);
+}
+
+void Workspace::placeSelection(SlotPosition cursor, const CellSelection& selection)
+{
+    const auto box = selection.activeBox();
+    forgetPlaceOfCopy();
+    carryCursorTo(cursor, {box.getY(), box.getX(), box.getHeight(), box.getWidth()}, MoveBy::hand, &selection);
+}
+
 void Workspace::selectCells(const CellSelection& selection)
 {
     const auto box = selection.activeBox();
-    const SlotRect rect{box.getY(), box.getX(), box.getHeight(), box.getWidth()};
     followedInHistory.reset();
     closeChord();
-    forgetPlaceOfCopy();
-    carryCursorTo({rect.track, rect.step}, rect, MoveBy::hand, &selection);
+    placeSelection({box.getY(), box.getX()}, selection);
     showVelocityOfNoteAtCursor();
 }
 
@@ -1833,23 +1852,12 @@ void Workspace::dropSelection(SlotDistance wanted, DragAction action)
         selectCells(landed);
 }
 
-namespace {
-
-SlotRect shifted(SlotRect rect, SlotDistance distance)
-{
-    rect.track += distance.tracks;
-    rect.step += distance.steps;
-    return rect;
-}
-
-} // namespace
-
 void Workspace::carrySelection(SlotDistance further)
 {
     if (isDragging() || gridIsCovered || (!isCarriedHere() && !pickUpSelection()))
         return;
     const auto& [tracks, steps] = carried->distance;
-    const auto next = limitToGrid(carried->before.slots, {tracks + further.tracks, steps + further.steps});
+    const auto next = limitToGrid(carried->source, {tracks + further.tracks, steps + further.steps});
     if (next != carried->distance)
         carryTo(next);
 }
@@ -1863,7 +1871,8 @@ bool Workspace::pickUpSelection()
         return false;
     hold(nullptr);
     collectStepOf(StepOf::carry);
-    carried = Carried{.start = editor.snapshot(), .before = selectedNow(), .place = shownPlace(), .now = editor.snapshot()};
+    carried = Carried{.start = editor.snapshot(), .before = selectedNow(), .source = editSlots(),
+                      .place = shownPlace(), .now = editor.snapshot()};
     return true;
 }
 
@@ -1871,13 +1880,13 @@ bool Workspace::isCarriedHere() const
 {
     const bool isOpen = openStep == StepOf::carry || take; // A take collects it in its own step.
     return carried && isOpen && carried->now == editor.snapshot() && carried->place == shownPlace() &&
-           selectedSlots == shifted(carried->before.slots, carried->distance);
+           cells == carried->before.cells.translated(carried->distance.steps, carried->distance.tracks);
 }
 
 /// Always from where it began, or it would erase what it passes over.
 bool Workspace::carryTo(SlotDistance distance)
 {
-    auto command = commands().move(carried->place, carried->before.slots, distance);
+    auto command = commands().move(carried->place, carried->source, distance);
     command.change = [start = carried->start, move = std::move(command.change)](Song& song) {
         song = *start;
         return move(song);
@@ -1887,8 +1896,9 @@ bool Workspace::carryTo(SlotDistance distance)
         return false;
     carried->distance = distance;
     carried->now = editor.snapshot();
-    const auto& [cursor, slots] = carried->before;
-    placeCursor({cursor.track + distance.tracks, cursor.step + distance.steps}, shifted(slots, distance));
+    const auto& [cursor, selection] = carried->before;
+    placeSelection({cursor.track + distance.tracks, cursor.step + distance.steps},
+                   selection.translated(distance.steps, distance.tracks));
     return true;
 }
 
@@ -1918,7 +1928,7 @@ std::optional<SlotRect> Workspace::carriedFrom() const
 {
     if (!isCarriedHere() || carried->distance == SlotDistance{})
         return std::nullopt;
-    return carried->before.slots;
+    return carried->source;
 }
 
 void Workspace::setWriting(bool shouldWrite)
@@ -2630,7 +2640,7 @@ void Workspace::paste()
 void Workspace::copySelectionTo(SlotPosition topLeft)
 {
     holdTogether();
-    const SideBlock block = copyFrom(selectedSlots);
+    const SideBlock block = copyFrom(editSlots());
     if (!holdsNoteOrStop(block))
         return; // Gaps alone would only erase what lies beside this slot.
     const WholeAction whole{*this};
@@ -2652,7 +2662,7 @@ void Workspace::copyNotesAt(SlotPosition slot)
     const auto& from = selectedSlots;
     if (!filled(from)) {
         if (!std::holds_alternative<Empty>(grid.at(slot)))
-            placeCopy({SlotRect::single(slot), SlotRect::single({from.track, from.step})});
+            placeCopy({SlotRect::single(slot), CellSelection{{from.step, from.track, 1, 1}}});
         return;
     }
 
@@ -2661,17 +2671,18 @@ void Workspace::copyNotesAt(SlotPosition slot)
     const auto to = SlotRect::spanning(slot, {slot.track + from.tracks - 1, slot.step + from.steps - 1});
     const SlotRect fits{from.track, from.step, to.tracks, to.steps};
     if (filled(fits))
-        placeCopy({fits, to});
+        placeCopy({fits, rectangle(to)});
 }
 
 void Workspace::placeCopy(const Landing& landing)
 {
     const MovedSelection::Side before{editor.snapshot(), selectedNow()};
-    const SlotPosition topLeft{landing.to.track, landing.to.step};
-    const bool isSingle = selectedSlots.tracks * selectedSlots.steps == 1;
+    const auto box = landing.to.bounds();
+    const SlotPosition topLeft{box.getY(), box.getX()};
+    const bool isSingle = !cells.hasGaps() && selectedSlots.tracks * selectedSlots.steps == 1;
     if (!pasteAt(topLeft, copyFrom(landing.from)))
         return;
-    select(landing.to);
+    selectCells(landing.to);
     rememberSelection(before);
     if (isSingle)
         soundSlotForABeat(topLeft);
@@ -2681,21 +2692,23 @@ void Workspace::placeCopy(const Landing& landing)
 /// Empty when no note or stop of it fits.
 std::optional<Workspace::Landing> Workspace::landingOfCopyAt(SlotPosition topLeft) const
 {
-    const SlotPosition first{std::max(topLeft.track, 0), std::max(topLeft.step, 0)};
-    const SlotPosition last{topLeft.track + selectedSlots.tracks - 1, topLeft.step + selectedSlots.steps - 1};
-    if (!isInGrid(first) || last.track < 0 || last.step < 0)
+    const auto bounds = cells.bounds();
+    const int steps = topLeft.step - bounds.getX();
+    const int tracks = topLeft.track - bounds.getY();
+    const auto source = cells.clippedTo({-steps, -tracks, stepCount, trackCount});
+    if (!source)
         return std::nullopt;
-    const SlotRect to = SlotRect::spanning(first, last);
-    const SlotRect from{selectedSlots.track + first.track - topLeft.track,
-                        selectedSlots.step + first.step - topLeft.step, to.tracks, to.steps};
-    return holdsNoteOrStop(copyFrom(from)) ? std::optional(Landing{from, to}) : std::nullopt;
+    const auto from = slotsIn(*source);
+    if (!holdsNoteOrStop(copyFrom(from)))
+        return std::nullopt;
+    return Landing{from, source->translated(steps, tracks)};
 }
 
 /// The top left of a copy that touches the selection on this side.
 SlotPosition Workspace::besideSelection(SlotDistance direction) const
 {
-    return {selectedSlots.track + direction.tracks * selectedSlots.tracks,
-            selectedSlots.step + direction.steps * selectedSlots.steps};
+    const auto box = cells.bounds();
+    return {box.getY() + direction.tracks * box.getHeight(), box.getX() + direction.steps * box.getWidth()};
 }
 
 bool Workspace::canCloneToTheRight() const
@@ -2730,11 +2743,11 @@ void Workspace::eraseToTheLeft()
     const bool wasRed = redness() > 0;
     if (!change(commands().clear(shownPlace(), column)))
         return;
-    const Selected next{{cursorPosition.track, column.step}, column};
+    const Selected next{{cursorPosition.track, column.step}, rectangle(column)};
     const bool hasErased = editor.snapshot() != before.song;
     if (wasRed && !hasErased)
         lastErasure->selected = next; // The rest of its time goes on there.
-    placeCursor(next.cursor, next.slots);
+    placeSelection(next.cursor, next.cells);
     // Undo and Redo of what was erased before can have led here, or still lead here.
     for (auto& moved : movedSelections) {
         if (!moved.after.has(before.selected))
@@ -2773,7 +2786,7 @@ void Workspace::crossMovedSelection(const Song& left, std::size_t step, bool isU
         const auto& from = isUndo ? moved.after : moved.before;
         const auto& to = isUndo ? moved.before : moved.after;
         if (from.has(selectedNow()) && left == *from.song && editor.song() == *to.song) {
-            placeCursor(to.selected.cursor, to.selected.slots);
+            placeSelection(to.selected.cursor, to.selected.cells);
             return;
         }
     }
@@ -3303,8 +3316,7 @@ void Workspace::forgetPlaceOfCopy()
 void Workspace::carryCursorTo(SlotPosition position, const SlotRect& newSelection, MoveBy by,
                               const CellSelection* selection)
 {
-    const auto next = selection ? *selection : CellSelection{{newSelection.step, newSelection.track,
-                                                             newSelection.steps, newSelection.tracks}};
+    const auto next = selection ? *selection : rectangle(newSelection);
     if (cursorPosition == position && selectedSlots == newSelection && cells == next)
         return;
     closeChord();
