@@ -30,6 +30,20 @@ public:
     void resized() override;
 
 private:
+    struct Drag {
+        SlotPosition source;
+        std::size_t target;
+        int step;
+        juce::Point<float> offset;
+        std::optional<std::size_t> previousTarget;
+    };
+    std::optional<Drag> drag;
+    void mouseDown(const juce::MouseEvent&) override;
+    void mouseDrag(const juce::MouseEvent&) override;
+    void mouseUp(const juce::MouseEvent&) override;
+    void mouseDoubleClick(const juce::MouseEvent&) override;
+    bool keyPressed(const juce::KeyPress&) override;
+    void finishDrag(bool cancel);
     void refresh();
     void playheadMoved() override { repaint(); }
     void selectionChanged() override;

@@ -1,4 +1,5 @@
 #include "AutomationGraph.h"
+#include "core/edit/AutomationCommands.h"
 #include "../synth/AutomationText.h"
 #include "synth/engine/SongAutomation.h"
 
@@ -18,6 +19,26 @@ float fractionOf(std::size_t target, float value)
     if (target != automated::masterVolume && automated::StripSetting::from(target).isSwitch())
         return value;
     return value / 100.0f;
+}
+
+int graphStep(juce::Rectangle<float> area, float x)
+{
+    return std::clamp(juce::roundToInt((x - area.getX()) * stepCount / area.getWidth()), 0, stepCount - 1);
+}
+
+ControlValue graphValue(std::size_t target, juce::Rectangle<float> area, float y)
+{
+    const float fraction = std::clamp((area.getBottom() - y) / area.getHeight(), 0.0f, 1.0f);
+    if (target < automated::firstOfTracks) {
+        const auto& info = controlInfo(automated::Setting::from(target).control);
+        return toStore(info, valueAt(info, fraction));
+    }
+    if (target >= automated::firstOfEffects) {
+        const auto& info = effectControls()[automated::EffectSetting::from(target).control];
+        return info.stored(juce::roundToInt(juce::jmap(double{fraction}, double(info.lowest), double(info.highest))));
+    }
+    const bool toggle = target != automated::masterVolume && automated::StripSetting::from(target).isSwitch();
+    return automated::toStore(target, toggle ? std::round(fraction) : fraction * 100);
 }
 
 using Curve = AutomationGraph::Curve;
@@ -99,6 +120,7 @@ AutomationGraph::AutomationGraph(AppContext& app, GridArea& area)
               repaint();
       })
 {
+    setWantsKeyboardFocus(true);
     setTitle("Automation curves");
     close.setTitle("Close automation graph");
     previous.setTitle("Previous automation controls");
@@ -125,6 +147,7 @@ AutomationGraph::~AutomationGraph()
 {
     context.songChanges.removeChangeListener(this);
     context.workspace.removeListener(this);
+    finishDrag(true);
 }
 
 void AutomationGraph::selectionChanged()
@@ -194,6 +217,108 @@ juce::Point<float> AutomationGraph::position(float step, float fraction) const
 {
     const auto area = plot();
     return {area.getX() + step * area.getWidth() / stepCount, area.getBottom() - fraction * area.getHeight()};
+}
+
+void AutomationGraph::mouseDown(const juce::MouseEvent& event)
+{
+    if (!event.mods.isLeftButtonDown() || event.getNumberOfClicks() > 1 || context.workspace.isDragging())
+        return;
+    refresh();
+    float closest = 8.0f;
+    for (const auto& curve : lines)
+        for (const auto& point : curve.points) {
+            const auto at = position(static_cast<float>(point.slot.step), point.fraction);
+            const float distance = event.position.getDistanceFrom(at);
+            if (distance < closest || (distance == closest && selected == curve.target)) {
+                closest = distance;
+                drag = Drag{point.slot, curve.target, point.slot.step, at - event.position, selected};
+            }
+        }
+    if (!drag)
+        return;
+    context.workspace.setDragging(true);
+    context.workspace.hold(this);
+}
+
+void AutomationGraph::mouseDrag(const juce::MouseEvent& event)
+{
+    if (!drag || !event.mouseWasDraggedSinceMouseDown() || plot().isEmpty())
+        return;
+    auto& workspace = context.workspace;
+    if (!workspace.isHeld(this)) {
+        finishDrag(false);
+        return;
+    }
+    if (selected != drag->target) {
+        selected = drag->target;
+        showLegend();
+    }
+    const auto at = event.position + drag->offset;
+    const int step = graphStep(plot(), at.x);
+    // Restore any point we crossed, including an earlier value of this same control.
+    if (step != drag->step)
+        workspace.takeBackSlider(this);
+    const auto target = drag->target;
+    const SlotPosition destination{drag->source.track, step};
+    const auto value = graphValue(target, plot(), at.y);
+    if (workspace.change(setAutomationPoint(place, destination, automated::nameOf(target), value,
+            step == drag->step ? step : drag->source.step), this))
+        drag->step = step;
+    else
+        drag->step = drag->source.step;
+    refresh();
+}
+
+void AutomationGraph::mouseUp(const juce::MouseEvent& event)
+{
+    mouseDrag(event);
+    finishDrag(false);
+}
+
+void AutomationGraph::finishDrag(bool cancel)
+{
+    if (!drag)
+        return;
+    if (cancel)
+        selected = drag->previousTarget;
+    drag.reset();
+    if (cancel)
+        context.workspace.takeBackSlider(this);
+    else
+        context.workspace.letGoOfSlider(this);
+    context.workspace.setDragging(false);
+}
+
+bool AutomationGraph::keyPressed(const juce::KeyPress& key)
+{
+    if (!drag || !key.isKeyCode(juce::KeyPress::escapeKey))
+        return false;
+    finishDrag(true);
+    refresh();
+    showLegend();
+    return true;
+}
+
+void AutomationGraph::mouseDoubleClick(const juce::MouseEvent& event)
+{
+    refresh();
+    const auto area = plot();
+    if (!event.mods.isLeftButtonDown() || !selected || area.isEmpty() || !area.expanded(0, 1).contains(event.position))
+        return;
+    const int step = graphStep(area, event.position.x);
+    SlotPosition destination{context.workspace.cursor().track, step};
+    const auto back = context.workspace.shownAutomation();
+    if (!back.contains(destination))
+        for (const auto& [slot, note] : back)
+            if (slot.step == step && rowOf(slot.track) == row)
+                destination = slot;
+    const auto& curve = *std::ranges::find(lines, *selected, &Curve::target);
+    for (const auto& point : curve.points)
+        if (point.slot.step == step)
+            destination = point.slot;
+    context.workspace.change(setAutomationPoint(place, destination, automated::nameOf(*selected),
+        graphValue(*selected, area, event.position.y)));
+    refresh();
 }
 
 void AutomationGraph::paint(juce::Graphics& g)
