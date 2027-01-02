@@ -921,3 +921,12 @@ TEST_CASE("The Bubbler presets span shellac to clean vinyl")
     CHECK(std::get<Vinyl>(defaultPreset(Vinyl{}, "1920s Shellac").settings).year.value() == 1920);
     CHECK(std::get<Vinyl>(defaultPreset(Vinyl{}, "Clean 1990").settings).year.value() == 1990);
 }
+
+TEST_CASE("Rising Stutter describes the fixed pitch of its swelling repeats")
+{
+    const auto& preset = defaultPreset(Stutter{}, "Rising Stutter");
+    const auto& settings = std::get<Stutter>(preset.settings);
+    CHECK(settings.pitch == StutterPitch{2});
+    CHECK(settings.fade == StutterFade{50});
+    CHECK(preset.purpose == "Repeat two semitones above the original and swell");
+}
