@@ -251,12 +251,6 @@ void HeardSettings::takeOver(const PlayableSong& song)
         }
 }
 
-void HeardSettings::forgetChanges()
-{
-    endFreezes();
-    forgetChangesOfNotes();
-}
-
 void HeardSettings::forgetChangesOfNotes()
 {
     if (!hasChanges() && !isAnyByHand)
