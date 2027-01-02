@@ -27,11 +27,11 @@ Find **Play** at the top right. The red arrow between the grids points down to t
 ## 2. Write a short phrase
 
 1. Turn off **Keytar** and **Pads** if either is on. The piano appears. Turn on **Auto Step**.
-2. Use the right arrow beside instrument 1 to reach slot 5. The name changes to **Copper Saw**.
+2. Use the right arrow beside instrument 1 to reach the green slot 5, **Chiptune Pulse**. If your [template](saving.md#start-a-new-song-or-use-a-template) differs, choose a lead sound instead.
 3. Click a white key near the middle of the piano. A note appears on step 1.
 4. Click three more keys. Track 1 now has four notes.
 
-If a key writes nothing, check that **WRITE** beside **Follow** is solid red. Opening a saved song turns **WRITE** off so you can play along safely. Check that the cursor is inside the **Note Grid** and that a sound is chosen. Instrument 1 starts with **Iron Heel**, a kick drum.
+If a key writes nothing, check that **WRITE** beside **Follow** is solid red. Opening a saved song turns **WRITE** off so you can play along safely. Check that the cursor is inside the **Note Grid** and that a sound is chosen. In the built-in template, instrument 1 starts with **Iron Heel**, a kick drum.
 
 **Checkpoint.** Track 1 shows four notes on steps 1 to 4 with coloured fills, borders, and tails. Press **Play** at the top right. You hear the four notes loop. Press **Stop**, which replaces **Play** while the song runs.
 
