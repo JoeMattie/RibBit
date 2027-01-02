@@ -880,7 +880,11 @@ juce::String OpenInstrument::nameOfChoice(const ControlInfo& info, int place) co
 {
     if (info.control != Control::waveform || place < firstDrawn)
         return valueText(info, place);
-    return nameOfDrawn(drawnChoices().at(static_cast<size_t>(place - firstDrawn)).name);
+    const auto choices = drawnChoices();
+    const auto& wave = choices.at(static_cast<size_t>(place - firstDrawn));
+    const auto name = nameOfDrawn(wave.name);
+    const auto sameName = [&](const DrawnChoice& other) { return other.number > 0 && isSameName(wave.name, other.name); };
+    return wave.number == 0 && std::ranges::any_of(choices, sameName) ? name + " (in sound)" : name;
 }
 
 WaveLook OpenInstrument::lookOfWave(int place) const

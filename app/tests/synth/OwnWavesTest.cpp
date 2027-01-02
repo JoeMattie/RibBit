@@ -135,7 +135,7 @@ TEST_CASE("saving under the name of an own wave asks first, and sounds with the 
     rig.instrument.open(1);
     rig.settle();
     CHECK(rig.middleOfDrawing() == 10'000);
-    CHECK(rig.drawnInList() == "mine, Mine"); // The new one of the list, and last the old one of this sound.
+    CHECK(rig.drawnInList() == "mine, Mine (in sound)"); // The new one of the list, and last the old one of this sound.
 }
 
 TEST_CASE("an own wave can be deleted after a question, and the sounds that use it keep it")
