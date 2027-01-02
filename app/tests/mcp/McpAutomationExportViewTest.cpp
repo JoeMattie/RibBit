@@ -1197,6 +1197,33 @@ TEST_CASE("Automation graph and FX Shelf select the same control without writing
             CHECK(graph.selectedTarget() == curve.target);
         }
     }
+    SUBCASE("a Flanger speed curve focuses the visible speed without changing Sync")
+    {
+        call("add_effect", R"({"rack":"tracks","slot":2,"kind":"flanger"})");
+        call("place_automation_note", R"({"track":1,"step":1,"targets":{"effect.2.flanger.speed_hz":1.5}})");
+        std::string_view expected = "speed_hz";
+        SUBCASE("free speed") {}
+        SUBCASE("synced speed")
+        {
+            call("set_effect_parameters", R"({"rack":"tracks","slot":2,"parameters":{"sync":true}})");
+            expected = "speed_steps";
+        }
+        rig.clickButton("Automation graph");
+        auto& graph = test::find<AutomationGraph>(rig.page, "Automation curves");
+        REQUIRE(graph.curves().size() == 1);
+        const auto before = rig.app.editor.snapshot();
+        rig.clickButton(graph.curves().front().name);
+        test::letTimeGoBy(1000);
+        auto& card = test::find<mixer::EffectCard>(rig.page, "FX 2");
+        const auto boxes = card.boxes();
+        const auto speed = std::ranges::find_if(boxes, [&](const auto& item) {
+            return item.box.isShowing() && item.setting.id == expected;
+        });
+        REQUIRE(speed != boxes.end());
+        CHECK(speed->box.hasKeyboardFocus(false));
+        CHECK(graph.selectedTarget() == graph.curves().front().target);
+        CHECK(rig.app.editor.snapshot() == before);
+    }
     SUBCASE("All Tracks keeps a preview separate from another track's points")
     {
         call("place_automation_note", R"({"track":2,"step":1,"targets":{"effect.1.delay.repeats":45}})");
