@@ -50,7 +50,11 @@ public:
     {
         const auto isOpen = getToggleState();
         const auto fill = isOpen ? look::colour::active : (shown->isOn ? look::colour::control : look::colour::panel);
-        getLookAndFeel().drawButtonBackground(g, *this, fill, isHovered, isPressed);
+        if (shown->isInNote && hasKeyboardFocus(false))
+            look::drawButtonBody(g, *this, getLocalBounds().reduced(synthpage::focusInsetInNote), fill,
+                                 look::colour::outline, isHovered, isPressed);
+        else
+            getLookAndFeel().drawButtonBackground(g, *this, fill, isHovered, isPressed);
         if (shown->isInNote)
             look::drawInNote(g, getLocalBounds());
         const auto ink = isOpen ? look::colour::textOnActive : (shown->isOn ? look::colour::text : look::colour::textQuiet);
