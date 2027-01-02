@@ -367,16 +367,29 @@ void Arranger::rememberBlock(const PatternBlock& block)
 {
     const auto& order = editor.song().order;
     std::erase_if(blocks, [&](const BlockInOrder& then) { return isSameOrder(then.order, order); });
-    blocks.push_back({order, block});
+    blocks.push_back({order, CellSelection{cellBox(block)}});
     if (blocks.size() > EditorOptions{}.mostUndoSteps + 1) // One before each step that can be undone, and the last one.
         blocks.pop_front();
 }
 
+void Arranger::selectCells(const CellSelection& selection)
+{
+    blocks.clear();
+    blocks.push_back({editor.song().order, selection});
+}
+
 std::optional<PatternBlock> Arranger::block() const
+{
+    if (const auto selection = selectedCells())
+        return patternBlock(selection->activeBox());
+    return std::nullopt;
+}
+
+std::optional<CellSelection> Arranger::selectedCells() const
 {
     const auto now = std::ranges::find_if(
         blocks, [&](const BlockInOrder& then) { return isSameOrder(then.order, editor.song().order); });
-    return now != blocks.end() ? std::optional(now->block) : std::nullopt;
+    return now != blocks.end() ? std::optional(now->cells) : std::nullopt;
 }
 
 bool Arranger::canDropBlock(const PatternBlock& from, const DropTarget& to, std::optional<CopyOfPattern> copies) const

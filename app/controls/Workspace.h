@@ -3,6 +3,7 @@
 #include "../grid/HeardPlayhead.h"
 #include "../options/Toggles.h"
 #include "ArpKeys.h"
+#include "CellSelection.h"
 #include "ChordTracks.h"
 #include "CopyStep.h"
 #include "HalfDone.h"
@@ -265,6 +266,8 @@ public:
 
     // Cursor and selection. The cursor always lies inside the selection.
     SlotPosition cursor() const { return cursorPosition; }
+    const CellSelection& selectedCells() const { return cells; }
+    void selectCells(const CellSelection&);
     const SlotRect& selection() const { return selectedSlots; }
 
     /// A press on a slot. If that toggle is on, sounds its note until letGoOfNotes(), and changes nothing else.
@@ -751,7 +754,7 @@ private:
     void placeCursor(SlotPosition, const SlotRect& newSelection);
     void forgetPlaceOfCopy();
     /// The same when it was not the person who moved it. See paste().
-    void carryCursorTo(SlotPosition, const SlotRect& newSelection, MoveBy = MoveBy::hand);
+    void carryCursorTo(SlotPosition, const SlotRect& newSelection, MoveBy = MoveBy::hand, const CellSelection* = nullptr);
     void selectWritten(const SlotRect&);
     void moveCursorOn(const SlotRect& written);
     void moveCursorBy(int steps);
@@ -902,6 +905,7 @@ private:
     mutable SettingsWithNote shownSettings;
     HeardControls heardControls;
     SlotPosition cursorPosition;
+    CellSelection cells;
     SlotRect selectedSlots;
     std::optional<Erasure> lastErasure;
     std::optional<Carried> carried;
