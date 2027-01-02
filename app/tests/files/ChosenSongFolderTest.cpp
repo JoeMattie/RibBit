@@ -6,6 +6,8 @@
 #include "TwoCopies.h"
 #include "shell/Picture.h"
 
+#include <future>
+
 using namespace iconsequence;
 using test::soundCalled;
 
@@ -342,6 +344,34 @@ TEST_CASE("chosen folder for songs: while Save waits for a slow folder the app s
     rig.settle();
     CHECK_FALSE(rig.windows->isOpen()); // One window was for both.
     CHECK(rig.keeper->allSaves.empty());
+}
+
+TEST_CASE("Save as releases the song when its own drive stops answering before the name window")
+{
+    SongsRig rig;
+    rig.saveOpenSongAs("Tram");
+    rig.edit();
+    std::promise<void> resume;
+    const auto ready = resume.get_future().share();
+    const auto entered = std::make_shared<std::atomic<bool>>(false);
+    rig.spareDisk.insteadOfResolved = [file = pathTo(rig.song("Tram")), entered, ready](const auto& path) {
+        if (path == file) {
+            *entered = true;
+            ready.wait();
+        }
+        return std::optional{path};
+    };
+    rig.desk.saveAs();
+    rig.waitFor([&] { return entered->load(); });
+    test::letTimeGoBy(5100);
+    CHECK(rig.desk.canChangeSongs());
+    CHECK(rig.desk.hasUnsavedChanges());
+    CHECK(rig.ear.message.contains("drive did not answer"));
+    CHECK_FALSE(rig.windows->isOpen());
+    resume.set_value();
+    rig.settle();
+    test::waitInRealTime(50);
+    CHECK_FALSE(rig.windows->isOpen());
 }
 
 TEST_CASE("chosen folder for songs: Save after Save as goes into the song's own file when somebody cancels Save as")
