@@ -293,3 +293,23 @@ TEST_CASE("playback hears a dragged automation point before release")
     CHECK(t.context.engine.heardValues().at(target) == 70.0f);
     pointer.release();
 }
+
+TEST_CASE("the automation graph follows Glide into the next column")
+{
+    test::TestGrid t;
+    auto& workspace = t.context.workspace;
+    const auto next = t.addColumn();
+    // The boundary is three quarters of the way from 20 to 80. Compare heights in the graph's own scale.
+    REQUIRE(workspace.change(setAutomationNote(0, {5, 0}, {.changes = {{"track.6.volume", 65.0}}})));
+    REQUIRE(workspace.change(setAutomationNote(0, filled, {.changes = {{"track.6.volume", 20.0}}})));
+    REQUIRE(workspace.change(setAutomationNote(next, filled, {.changes = {{"track.6.volume", 80.0}}, .glide = true})));
+    workspace.showSide(PatternSide::automation);
+    workspace.select(SlotRect::single(filled));
+    t.settle();
+    AutomationGraph graph(t.context, t.grid);
+    REQUIRE(graph.curves().size() == 1);
+    const auto& path = graph.curves().front().path;
+    REQUIRE_FALSE(path.empty());
+    CHECK(path.back().x == stepCount);
+    CHECK(path.back().y == doctest::Approx(path.front().y));
+}
