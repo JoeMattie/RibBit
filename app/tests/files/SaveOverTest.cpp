@@ -418,3 +418,22 @@ TEST_CASE("when the file of a sound is gone, the button Save offers to save it a
     CHECK(rig.valueOnDisk() == valueOf(soundCalled("", 0.75)));
     CHECK(ear.message == juce::String::fromUTF8("Saved “Bass” in Custom 1."));
 }
+
+TEST_CASE("a failed Save keeps a replacement that could not be written")
+{
+    BassRig rig;
+    const auto before = rig.bass.loadFileAsString();
+    rig.theDisk.insteadOfMakeFile = [](const auto&) { return std::optional{DiskResult::full}; };
+    const auto replacement = soundCalled("Bass", 0.5);
+    REQUIRE(rig.replace({replacement}));
+    rig.settle();
+    REQUIRE(rig.inList().sound == replacement);
+    REQUIRE_FALSE(rig.own->areFinished());
+
+    const auto answer = rig.saveOver(0.75);
+    REQUIRE(answer);
+    CHECK(answer->end == SavedOver::End::failed);
+    CHECK(rig.bass.loadFileAsString() == before);
+    CHECK(rig.inList().sound == replacement);
+    CHECK_FALSE(rig.own->areFinished());
+}
