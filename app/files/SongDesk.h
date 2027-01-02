@@ -108,6 +108,7 @@ public:
     void newFromFile(const juce::File&, PressedIn = {});
     // The configured default template file for new songs and startup. Empty without a songs folder or setting.
     juce::File defaultTemplate() const;
+    juce::File activeDefaultTemplate() const;
     void setDefaultTemplate(const juce::File& song);
     // Replaces the open song directly without modal prompts (used by local automation/MCP tools).
     Status openSongDirect(Song, const juce::File& file = {}, std::optional<Checksum> content = std::nullopt,
@@ -467,7 +468,6 @@ private:
     void deleteCopy(const LeftCopy&);
 
     void stopPlaying();
-    juce::File activeDefaultTemplate() const;
     juce::String nameForSound() const;
     void changed() { changes.sendChangeMessage(); }
     void filesMayHaveChanged();

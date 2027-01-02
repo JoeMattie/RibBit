@@ -48,7 +48,7 @@ void SoundNameButton::showName(const juce::String& name, const juce::String& wha
 bool SoundNameButton::haveRoom(const juce::String& words, const juce::Font& font) const
 {
     constexpr int atTheLeft = 6;
-    const int room = getWidth() - atTheLeft - ArrowOfList::room;
+    const int room = getWidth() - atTheLeft - arrowRoom();
     for (const auto& word : juce::StringArray::fromTokens(words, " ", {})) // One that is too wide is a line as well.
         if (juce::GlyphArrangement::getStringWidthInt(font, word) > room)
             return false;
@@ -77,12 +77,16 @@ void SoundNameButton::fitWords()
     }
 }
 
-void SoundNameButton::resized()
+int SoundNameButton::arrowRoom() const
 {
     constexpr int halfAnArrow = 6;
     constexpr int besideTheArrow = 4;
-    look::setFreeAtRight(*this, size == Room::narrow ? ArrowOfList::room
-                                                     : getHeight() / 2 + halfAnArrow + besideTheArrow);
+    return size == Room::narrow ? ArrowOfList::room : getHeight() / 2 + halfAnArrow + besideTheArrow;
+}
+
+void SoundNameButton::resized()
+{
+    look::setFreeAtRight(*this, arrowRoom());
     fitWords();
 }
 

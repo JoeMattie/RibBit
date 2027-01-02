@@ -1417,7 +1417,7 @@ void registerAutomationExportViewTools(ToolRegistry& registry)
         .inputSchema = makeObjectSchema(),
         .handler = [](ToolContext& ctx, const juce::var&) -> ToolCallResult {
             const juce::File active = ctx.desk.defaultTemplate();
-            const juce::File saved = savedDefaultTemplate(ctx.settings);
+            const juce::File saved = ctx.desk.activeDefaultTemplate();
             auto payload = makeObject();
             payload->setProperty("path", active.getFullPathName());
             payload->setProperty("savedPath", saved.getFullPathName());

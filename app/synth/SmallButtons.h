@@ -27,8 +27,8 @@ struct ArrowOfList {
 // Shows the name of a sound, or of something else. The small arrow at its end says that there is a list behind it.
 class SoundNameButton final : public juce::TextButton {
 public:
-    // In a narrow one, a long name gets smaller letters, and then dots before a remark in brackets such as "(changed)".
-    enum class Room { usual, narrow };
+    // The header and narrow buttons shorten long names before the "(changed)" marker.
+    enum class Room { usual, header, narrow };
 
     explicit SoundNameButton(const juce::String& whatHasTheName = "Sound", Room itsRoom = Room::usual)
         : kind(whatHasTheName), size(itsRoom)
@@ -41,6 +41,7 @@ public:
 private:
     void resized() override;
     void paintButton(juce::Graphics&, bool isHovered, bool isPressed) override;
+    int arrowRoom() const;
     void fitWords();
     bool haveRoom(const juce::String& words, const juce::Font&) const; // In two lines, as many as a button draws.
 
