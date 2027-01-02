@@ -915,6 +915,7 @@ void MixerPanel::takePointBack()
 void MixerPanel::closeLargeViewUnlessItFits(const Song& song)
 {
     auto& saved = positions[shownSong];
+    const auto previous = saved.displays.empty() ? MixerView::grid : saved.displays.back().previous;
     std::erase_if(saved.displays, [&](const auto& display) {
         const auto place = std::ranges::find(saved.effects, display.effect);
         return place == saved.effects.end() ||
@@ -922,7 +923,10 @@ void MixerPanel::closeLargeViewUnlessItFits(const Song& song)
     });
     if (open && mixer::kindOf(effectIn(song, open->place)) != &open->kind) {
         closeLargeView();
-        restoreDisplay();
+        if (previous == MixerView::sendsOverPedal || previous == MixerView::sendsOverGrid)
+            saved.view = previous;
+        else
+            restoreDisplay();
     }
 }
 
