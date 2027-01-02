@@ -1055,15 +1055,15 @@ TEST_CASE("Automation graph follows MCP writes, Glide, deletion, undo and the ac
     const auto& curves = graph.curves();
     CHECK(curves[0].colour != curves[1].colour);
     CHECK(curves[0].name != curves[1].name);
-    CHECK(curves[0].points.front().fraction == doctest::Approx(0.2));
-    CHECK(curves[2].path.back() == juce::Point<float>(stepCount, 0.4f));
+    CHECK(curves[0].points.front().fraction == doctest::Approx(std::sqrt(0.2)));
+    CHECK(curves[2].path.back() == juce::Point<float>(stepCount, std::sqrt(0.4f)));
     call("place_automation_note", R"({"track":1,"step":9,"targets":{"track.1.volume":85,"track.2.volume":55}})");
     REQUIRE(curves[0].path.size() == 4);
-    CHECK(curves[0].path[1] == juce::Point<float>(9, 0.2f));
-    CHECK(curves[0].path[2] == juce::Point<float>(9, 0.85f));
+    CHECK(curves[0].path[1] == juce::Point<float>(9, std::sqrt(0.2f)));
+    CHECK(curves[0].path[2] == juce::Point<float>(9, std::sqrt(0.85f)));
     call("place_automation_note", R"({"track":1,"step":17,"glide":true,"targets":{"track.1.volume":15,"track.2.volume":95}})");
     call("place_automation_note", R"({"track":1,"step":25,"glide":true,"targets":{"track.1.volume":65,"track.2.volume":10}})");
-    CHECK(std::ranges::find(curves[0].path, juce::Point<float>(13, 0.5f)) != curves[0].path.end());
+    CHECK(std::ranges::find(curves[0].path, juce::Point<float>(13, std::sqrt(0.5f))) != curves[0].path.end());
     rig.clickButton(curves[1].name);
     CHECK(graph.selectedTarget() == curves[1].target);
     rig.workspace.tapSlot({1, 3});
@@ -1076,7 +1076,7 @@ TEST_CASE("Automation graph follows MCP writes, Glide, deletion, undo and the ac
         Source::defaultRotation, Source::defaultTiltX, Source::defaultTiltY, &graph, &graph, now, at, now, 2, false});
     rig.deliverChanges();
     CHECK(rig.workspace.shownAutomation().at({1, 5}).changes ==
-        ControlChanges{{"master.volume", 35.0}, {"track.2.volume", 65.0}});
+        ControlChanges{{"master.volume", 35.0}, {"track.2.volume", 42.0}});
     call("undo", "{}");
     CHECK(rig.workspace.shownAutomation().at({1, 5}).changes == ControlChanges{{"master.volume", 35.0}});
     call("undo", "{}");
@@ -1086,7 +1086,7 @@ TEST_CASE("Automation graph follows MCP writes, Glide, deletion, undo and the ac
     for (int width : {1280, 960}) {
         rig.page.setSize(width, width * 5 / 8);
         rig.window.setSize(rig.page.getWidth(), rig.page.getHeight());
-        const auto dot = graph.position(17, 0.95f);
+        const auto dot = graph.position(17, std::sqrt(0.95f));
         const auto slot = rig.grid.slotPlaces().header(17).getTopLeft();
         CHECK(rig.page.getLocalPoint(&graph, dot).x == doctest::Approx(rig.page.getLocalPoint(&rig.grid, slot).x));
         const auto folder = juce::SystemStats::getEnvironmentVariable("ICONSEQUENCE_PICTURES", {});
@@ -1099,7 +1099,7 @@ TEST_CASE("Automation graph follows MCP writes, Glide, deletion, undo and the ac
         }
     }
     call("set_automation_target", R"({"track":1,"step":25,"control":"track.2.volume","value":30})");
-    CHECK(curves[1].points.back().fraction == doctest::Approx(0.3));
+    CHECK(curves[1].points.back().fraction == doctest::Approx(std::sqrt(0.3)));
     CHECK(graph.selectedTarget() == curves[1].target);
     call("delete_automation_note", R"({"track":1,"step":25})");
     CHECK(curves[1].points.size() == 3);
