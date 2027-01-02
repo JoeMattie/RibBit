@@ -76,6 +76,24 @@ TEST_CASE("a hand holds a reverb just as an automation note does, wherever it st
     CHECK_FALSE(isSame(byNote, played(song, rig.recorder.frames())));
 }
 
+TEST_CASE("a live key after Stop keeps a hand Freeze even when the song had automation")
+{
+    Song song = songWithReverb(0);
+    song.patterns[0].automation[{3, 2}].changes = {{"track.1.volume", 50.0}};
+    Rig rig(song);
+    rig.play();
+    rig.run(4);
+    rig.recorder.player->stop();
+    rig.run(0.25);
+    rig.freeze(true);
+    rig.run(1);
+    REQUIRE(rig.isFrozen());
+    rig.recorder.player->sound(0, Note{.pitch = Pitch{65}}, 2);
+    rig.run(30);
+    CHECK(rig.isFrozen());
+    CHECK_FALSE(rig.recorder.player->isSilent());
+}
+
 TEST_CASE("a held reverb rings out at Stop and at the end of the song, and its button goes out")
 {
     Song song = songWithReverb(0);
