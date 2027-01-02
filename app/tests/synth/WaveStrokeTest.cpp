@@ -97,3 +97,12 @@ TEST_CASE("a click and a flat stroke make no wave")
     CHECK(strokeThrough({{0, 0.3f}, {1, 0.3f}}).wave().empty());
     CHECK(strokeThrough({{0.3f, 0.3f}, {0.9f, 0.3f}}).wave().empty());
 }
+
+TEST_CASE("moving up or down outside the display leaves the wave at the edge alone")
+{
+    for (const auto outside : {-0.1f, 1.1f}) {
+        const auto wave = strokeThrough({{0.5f, 0}, {outside, 1}}).wave();
+        REQUIRE_FALSE(wave.empty());
+        CHECK(strokeThrough({{0.5f, 0}, {outside, 1}, {outside, 0}}).wave() == wave);
+    }
+}
