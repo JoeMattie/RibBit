@@ -417,6 +417,7 @@ MixSettings SongPlayer::mixToHear(const PlayableSong& song, int frameCount, bool
 void SongPlayer::noticeOtherSong(const Song& song)
 {
     if (playedSong && *playedSong != song.identity.value) {
+        heard.endFreezes();
         beginWithSavedSettings();
         maximizerCompare.reset();
         for (WatchedPlaces* watched :
@@ -437,13 +438,15 @@ void SongPlayer::noticeOtherSong(const Song& song)
     playedSong = song.identity.value;
 }
 
-/// What sounds now rings on as it is heard now, but its echoes end. What comes next is heard as the song has it, from
-/// its first sample on.
+/// The first key after Stop uses saved settings, but a hand may have frozen the ringing sound since Stop.
 void SongPlayer::beginWithSavedSettings()
 {
     synth.leaveSong(mixer.faders());
-    mixer.leaveSong();
-    heard.forgetChanges();
+    heard.forgetChangesOfNotes();
+    if (heard.hasChanges())
+        mixer.startAfresh();
+    else
+        mixer.leaveSong();
 }
 
 void SongPlayer::carryOutWaiting(const Song& song)
