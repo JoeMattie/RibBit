@@ -16,6 +16,8 @@ bool closesOnlyByWindow([[maybe_unused]] const juce::KeyPress& key)
 {
 #if JUCE_MAC
     return key == juce::KeyPress{'w', juce::ModifierKeys::commandModifier, 0};
+#elif JUCE_WINDOWS
+    return key == juce::KeyPress{'q', juce::ModifierKeys::commandModifier, 0};
 #else
     return false;
 #endif

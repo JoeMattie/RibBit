@@ -1140,6 +1140,8 @@ TEST_CASE("the keys that close the app get past the SONG window, a message and a
 {
 #if JUCE_MAC
     constexpr int keyOfWindow = 'w'; // macOS does nothing with Cmd+W here.
+#elif JUCE_WINDOWS
+    constexpr int keyOfWindow = 'q';
 #else
     constexpr int keyOfWindow = 0;
 #endif
