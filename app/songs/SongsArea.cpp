@@ -427,6 +427,8 @@ void SongsArea::refreshGroupButtons()
         remove.explain("Takes columns " + namesOf(*toDelete, " to ") +
                        " out of the song. The patterns keep their notes.");
     if (arranger.block()) {
+        if (const auto selection = arranger.selectedCells(); selection && selection->hasGaps())
+            copy.explain("Remembers the selected patterns and the spaces between them.");
         remove.setButtonText("DELETE BOX");
         look::setSmallWords(remove);
         remove.explain("Takes the patterns in the box out of the song. They keep their notes.");

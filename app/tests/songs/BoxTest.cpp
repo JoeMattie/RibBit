@@ -12,7 +12,7 @@ namespace {
 constexpr int left = juce::ModifierKeys::leftButtonModifier, right = juce::ModifierKeys::rightButtonModifier;
 constexpr int shiftLeft = left | juce::ModifierKeys::shiftModifier;
 const std::string asBefore = "00/01/02 03/04 05/--/06/07 08";
-constexpr PatternBlock middleBox{{0, 2}, 1, 2};
+const PatternBlock middleBox{{0, 2}, 1, 2};
 
 juce::Colour topEdge(BoxRig& rig, OrderSlot slot)
 {

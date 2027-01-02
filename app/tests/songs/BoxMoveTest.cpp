@@ -10,7 +10,7 @@ using Look = songs::BlockFrame::Look;
 
 namespace {
 const std::string asBefore = "00/01/02 03/04 05/--/06/07 08";
-constexpr PatternBlock middleBox{{0, 2}, 1, 2}; // 1, 2, 4 and 6, with two empty slots
+const PatternBlock middleBox{{0, 2}, 1, 2}; // 1, 2, 4 and 6, with two empty slots
 
 // Where this column meets the one before it.
 juce::Point<float> borderBefore(BoxRig& rig, OrderSlot slot)
