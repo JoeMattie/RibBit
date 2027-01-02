@@ -365,6 +365,40 @@ TEST_CASE("A stalled startup template can be skipped and never replaces edits")
         session.desk.answer(1, session.desk.questionNumber());
         CHECK(session.desk.canChangeSongs());
     }
+    SUBCASE("the first recorded key is still waiting for a chord")
+    {
+        auto& workspace = session.app.workspace;
+        auto& editor = session.app.editor;
+        const auto initial = editor.snapshot();
+        workspace.keyClock = [now = LiveEngine::Clock::now()] { return now; };
+        workspace.setWriting(true);
+        workspace.setRecordOn(true);
+        session.app.engine.prepare(48000, 480);
+        float left[480]{}, right[480]{};
+        session.app.engine.process(left, right, 480);
+        workspace.togglePlay();
+        session.app.engine.process(left, right, 480);
+        workspace.hearSteps();
+        const auto key = workspace.pressKey(Pitch{60});
+        REQUIRE(workspace.isRecording());
+        REQUIRE(workspace.hasWaitingKeys());
+        REQUIRE_FALSE(editor.canUndo());
+        REQUIRE_FALSE(session.desk.hasUnsavedChanges());
+
+        resume.set_value();
+        session.settle();
+        CHECK(editor.snapshot() == initial);
+        CHECK(workspace.hasWaitingKeys());
+        workspace.letGo(key);
+        workspace.finishRecording();
+        const auto* note = std::get_if<Note>(&editor.song().patterns.front().slots[0][0]);
+        REQUIRE(note != nullptr);
+        CHECK(note->pitch == Pitch{60});
+        REQUIRE(editor.canUndo());
+        workspace.undo();
+        CHECK(editor.song() == *initial);
+        return;
+    }
     SUBCASE("edit while the read is pending") {}
     REQUIRE(session.app.workspace.change(setTempo(Tempo{157})));
     resume.set_value();
