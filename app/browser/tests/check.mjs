@@ -102,10 +102,14 @@ async function run(spec, evidence) {
     await evaluate(`document.querySelector('a[href="#links"]').click()`);
     for (const target of ['./classic/', './NOTICE.txt', './LICENSE.txt', './THIRD-PARTY-NOTICES.txt'])
       assert(await canTap(`footer a[href="${target}"]`), target);
+    assert(await canTap('a[href="#screen"]'));
     await evaluate(`document.querySelector('a[href="#screen"]').click()`);
     await until(() => evaluate('scrollY === 0'), 'return to sequencer');
-    row.viewport = await evaluate(`[document.documentElement.clientWidth,
-      document.documentElement.clientHeight,document.elementFromPoint(innerWidth/2,0)?.tagName]`);
+    row.viewport = await evaluate(`(() => {
+      const box = document.querySelector('canvas').getBoundingClientRect();
+      return [document.documentElement.clientWidth, document.documentElement.clientHeight,
+        document.elementFromPoint(box.right-1, box.bottom-1)?.tagName];
+    })()`);
     assert.deepEqual(row.viewport,[width,height,'CANVAS']);
     row.assets = await evaluate("performance.getEntriesByType('resource').map(r=>r.name)");
     assert(row.assets.includes(origin + 'grid.wasm'));
