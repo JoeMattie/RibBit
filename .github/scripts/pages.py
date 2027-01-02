@@ -5,6 +5,7 @@ import json
 import re
 import subprocess
 import sys
+from html.parser import HTMLParser
 from pathlib import Path
 
 FILES = {'index.html', 'styles.css', 'ui.js', 'projects.js', 'engine.js',
@@ -36,6 +37,15 @@ def check_revision(revision, expected, publish):
         raise ValueError('Supply the SHA-256 of the verified site manifest.')
 
 
+class PageTargets(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.ids = set()
+
+    def handle_starttag(self, tag, attrs):
+        self.ids.update(value for key, value in attrs if key == 'id' and value)
+
+
 def references(path, name, data, link):
     if path.suffix == '.webmanifest':
         manifest = json.loads(data)
@@ -50,6 +60,11 @@ def references(path, name, data, link):
     if path.suffix not in {'.html', '.js', '.mjs', '.css'}:
         return set()
     source = data.decode()
+    if path.suffix == '.html':
+        targets = PageTargets()
+        targets.feed(source)
+        anchor = r"""(<a(?=\s)[^<>]*?\s)href\s*=\s*(["'])#([^"'\s]+)\2"""
+        source = re.sub(anchor, lambda m: m[1] if m[3] in targets.ids else m[0], source)
     if link:
         source, count = re.subn(rf'<a\b[^>]*\shref="{re.escape(link)}"', '', source)
         if not count:
