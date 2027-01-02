@@ -254,14 +254,14 @@ TEST_CASE("Set Default in Songs persists the template for New and app startup, a
 
         restarted.triggerNewSong();
         CHECK(restarted.app.editor.song().tempo == Tempo{120});
-        CHECK(restarted.app.editor.song().instruments.size() == 6);
+        CHECK(restarted.app.editor.song().instruments.size() == 7);
         CHECK(restarted.desk.file() == juce::File{});
     }
 
     {
         TemplateSession restored{folders, settingsFile};
         CHECK(restored.app.editor.song().tempo == Tempo{120});
-        CHECK(restored.app.editor.song().instruments.size() == 6);
+        CHECK(restored.app.editor.song().instruments.size() == 7);
     }
 }
 
@@ -315,7 +315,7 @@ TEST_CASE("missing or unreadable default template falls back cleanly to the buil
         // New falls back cleanly without any error dialog.
         session.triggerNewSong();
         CHECK(session.app.editor.song() == makeNewProject());
-        CHECK(session.app.editor.song().instruments.size() == 6);
+        CHECK(session.app.editor.song().instruments.size() == 7);
         CHECK(session.desk.question() == nullptr);
         CHECK(session.desk.file() == juce::File{});
         CHECK_FALSE(session.desk.hasUnsavedChanges());
@@ -324,7 +324,7 @@ TEST_CASE("missing or unreadable default template falls back cleanly to the buil
     // Startup also falls back cleanly to the built-in starter song.
     TemplateSession restarted{folders, settingsFile};
     CHECK(restarted.app.editor.song() == makeNewProject());
-    CHECK(restarted.app.editor.song().instruments.size() == 6);
+    CHECK(restarted.app.editor.song().instruments.size() == 7);
     CHECK(restarted.desk.question() == nullptr);
     CHECK(restarted.desk.file() == juce::File{});
     CHECK_FALSE(restarted.desk.hasUnsavedChanges());
@@ -474,9 +474,9 @@ TEST_CASE("first run ships _template.rib without overwriting user edits")
         const auto parsed = openSongFile(realDisk(), pathTo(templateFile), soundRulesOf(controlTable()));
         REQUIRE(parsed.ok());
         CHECK(parsed.value().song == finishedSong(makeNewProject(), soundRulesOf(controlTable())));
-        CHECK(parsed.value().song.instruments.size() == 6);
+        CHECK(parsed.value().song.instruments.size() == 7);
         CHECK(firstRun.app.settings.getValue("files.defaultTemplate") == templateFile.getFullPathName());
-        CHECK(firstRun.app.editor.song().instruments.size() == 6);
+        CHECK(firstRun.app.editor.song().instruments.size() == 7);
         CHECK(firstRun.desk.file() == juce::File{});
         CHECK_FALSE(firstRun.desk.hasUnsavedChanges());
     }

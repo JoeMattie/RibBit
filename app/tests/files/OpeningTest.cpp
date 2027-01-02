@@ -894,12 +894,13 @@ TEST_CASE("each starter slot plays its named patch with its own colour")
         OwnColour colour;
     };
     constexpr Expected slots[]{
-        {Family::kick, "Iron Heel", {0xc4, 0x78, 0x00}},
-        {Family::snare, "Copper Crack", {0xff, 0x55, 0x00}},
+        {Family::kick, "Steel Toe", {0xc4, 0x78, 0x00}},
+        {Family::snare, "Woody Backbeat", {0xff, 0x55, 0x00}},
         {Family::hat, "Crisp Closed", {0xff, 0xe6, 0x00}},
-        {Family::bass, "Synth Glide", {0x80, 0x00, 0xff}},
-        {Family::lead, "Chiptune Pulse", {0x00, 0xd6, 0x40}},
-        {Family::lead, "Copper Saw", {0xff, 0x00, 0xff}},
+        {Family::bass, "Picked Saw", {0x80, 0x00, 0xff}},
+        {Family::lead, "Game Square", {0x00, 0xd6, 0x40}},
+        {Family::lead, "Square Song", {0xff, 0x00, 0xff}},
+        {Family::arp, "Pixel Arp", {0x00, 0xbf, 0xff}},
     };
     int number = 0;
     for (const auto& slot : slots) {
@@ -937,7 +938,7 @@ TEST_CASE("New leaves a saved song and its note assignments alone")
     REQUIRE(rig.app.editor.song() == saved);
     rig.desk.newSong();
     rig.settle();
-    CHECK(rig.app.editor.song().instruments.size() == 6);
+    CHECK(rig.app.editor.song().instruments.size() == 7);
     rig.desk.open(file);
     rig.settle();
     CHECK(rig.app.editor.song() == saved);
