@@ -2,6 +2,7 @@
 #include "DiskWithOthers.h"
 #include "files/HomeFolder.h"
 #include "files/Paths.h"
+#include "files/SongTemplate.h"
 
 #include <map>
 
@@ -129,6 +130,42 @@ struct Computer {
     std::function<void()> duringWait = [] {};
 };
 } // namespace
+
+TEST_CASE("A portable home with only the original starter still counts as a new copy")
+{
+    Computer computer;
+    computer.checkThatItIsBesideTheApp();
+    const auto folders = AppFolders::in(pathTo(computer.app));
+    ensureShippedTemplate(computer.disk, folders);
+    const auto file = shippedTemplateFile(folders);
+    REQUIRE(file.existsAsFile());
+    computer.removeLicences();
+
+    SUBCASE("unchanged")
+    {
+        computer.checkThatItIsInDocuments(WhyDocuments::withoutItsFiles);
+        return;
+    }
+    SUBCASE("changed")
+    {
+        REQUIRE(file.replaceWithText("custom"));
+    }
+    SUBCASE("unreadable")
+    {
+        computer.disk.beforeRead = [](const auto&) { return std::optional{DiskResult::notAllowed}; };
+    }
+    SUBCASE("only in the cloud")
+    {
+        computer.disk.isInCloud = [](const auto&) { return true; };
+    }
+    SUBCASE("a second copy inside a subfolder")
+    {
+        const auto sub = file.getSiblingFile("Band");
+        REQUIRE(sub.createDirectory());
+        REQUIRE(file.copyFileTo(sub.getChildFile("_template.rib")));
+    }
+    computer.checkThatItIsBesideTheApp();
+}
 
 TEST_CASE("the home folder is the one of the unpacked app, and looking for it leaves nothing there")
 {

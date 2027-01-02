@@ -1,5 +1,6 @@
 #include "TwoCopies.h"
 #include "files/HomeNews.h"
+#include "files/SongTemplate.h"
 
 namespace iconsequence::test {
 
@@ -14,6 +15,45 @@ AppFolders with(AppFolders folders, const HomeFolder& found)
     return folders;
 }
 } // namespace
+
+TEST_CASE("A portable home with just the shipped template stays unused across launches")
+{
+    TwoCopies copies;
+    const auto folders = copies.in(copies.newer);
+    ensureShippedTemplate(realDisk(), folders);
+    const auto starter = copies.songInNewer("_template");
+    REQUIRE(starter.isNotEmpty());
+    {
+        Started first{copies};
+        CHECK(first.asked().isEmpty());
+        CHECK(copies.row().isEmpty());
+    }
+    copies.saveInOlder("Bus", "bus");
+    Started next{copies};
+    CHECK(next.asked() == "Brought over 1 song.");
+    CHECK(copies.songInNewer("Bus") == "bus");
+    CHECK(copies.songInNewer("_template") == starter);
+}
+
+TEST_CASE("A portable home with the shipped template imports songs on first launch")
+{
+    TwoCopies copies;
+    copies.saveInOlder("Bus", "bus");
+    ensureShippedTemplate(realDisk(), copies.in(copies.newer));
+    SUBCASE("only the shipped template")
+    {
+        Started first{copies};
+        CHECK(first.asked() == "Brought over 1 song.");
+        CHECK(copies.songInNewer("Bus") == "bus");
+    }
+    SUBCASE("another song")
+    {
+        DeskRig::putOnDisk(copies.newer.getChildFile("Songs/Beat.rib"), "beat");
+        Started first{copies};
+        CHECK(first.asked() == askedForBus);
+        CHECK(copies.songInNewer("Beat") == "beat");
+    }
+}
 
 TEST_CASE("bringing over: a new copy of the app has the songs of the last one, and says where they are")
 {
