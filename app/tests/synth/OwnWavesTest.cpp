@@ -209,6 +209,19 @@ TEST_CASE("each button in the list has a place of its own, also when Delete come
     CHECK(check() == before);
 }
 
+TEST_CASE("the keys reach a foreign drawing from the last built-in wave")
+{
+    OwnWavesRig rig;
+    rig.keepElsewhere(tent);
+    rig.put("drawn_wave", foreign);
+    rig.put("waveform", "clap");
+    auto& waves = *rig.choices("waveform");
+    REQUIRE(waves.keyPressed(juce::KeyPress{juce::KeyPress::rightKey}));
+    REQUIRE(*rig.drawnWave() == tent);
+    REQUIRE(waves.keyPressed(juce::KeyPress{juce::KeyPress::rightKey}));
+    CHECK(*rig.drawnWave() == foreign);
+}
+
 TEST_CASE("the keys go through the own waves too, in one undo step, and back to where they began")
 {
     OwnWavesRig rig;
