@@ -751,6 +751,18 @@ TEST_CASE("a held reverb takes no notice of Length, Gap and the cuts, and rings 
     CHECK(level(between(tail.left, 0.5, 0.6)) < level(held.left) - 50);
 }
 
+TEST_CASE("a zero crossing while an empty reverb opens does not cut short the fade")
+{
+    const auto released = [](int block) {
+        ReverbEffect effect(sampleRate);
+        reverbOf(effect, frozen(plain), noise(0.1));
+        Sound input = noise(0.2);
+        input.left.front() = input.right.front() = 0;
+        return reverbOf(effect, plain, input, block).left;
+    };
+    CHECK(released(1) == released(512));
+}
+
 TEST_CASE("a reverb that is held while it is empty stays silent, and has its reverb again when it is let go")
 {
     ReverbEffect effect(sampleRate);
