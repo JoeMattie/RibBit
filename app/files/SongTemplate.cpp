@@ -93,16 +93,4 @@ Song loadStartingSong(Disk& disk, const juce::File& templateFile)
     return detachedFromTemplate(std::move(opened.value().song));
 }
 
-Song prepareStartingSong(juce::PropertySet& settings, const SongFiles& files)
-{
-    if (files.shipDefaultTemplate) {
-        ensureShippedTemplate(files.disk, files.folders);
-        initDefaultTemplateSetting(settings, files.folders);
-    }
-    const auto saved = savedDefaultTemplate(settings, files.folders);
-    if (!files.shipDefaultTemplate && saved == juce::File{})
-        return makeNewProject();
-    return loadStartingSong(files.disk, saved != juce::File{} ? saved : shippedTemplateFile(files.folders));
-}
-
 } // namespace iconsequence

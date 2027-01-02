@@ -135,6 +135,7 @@ SongDesk::SongDesk(Editor& songEditor, Workspace& songWorkspace, juce::PropertyS
       makeKeeperForB(std::move(files.makeKeeperForB)),
       browsed(std::move(files.browsed)),
       disk(files.disk),
+      shipDefaultTemplate(files.shipDefaultTemplate),
       savedPlaces(realDisk(), folders),
       forSongs("songs", appSettings, "files.chosenSongFolder", folders.home, lastFolders.forNewFiles(folders.songs),
                browsed),
@@ -151,6 +152,8 @@ SongDesk::SongDesk(Editor& songEditor, Workspace& songWorkspace, juce::PropertyS
       sound(std::move(files.sound)),
       songA{.keeper = std::move(files.keeper)}
 {
+    if (shipDefaultTemplate)
+        initDefaultTemplateSetting(settings, folders);
     listenTo(songA);
     waitForSong.changed = [this] { driveTakesLong(); };
     // Or the next new file would go where the last one went.
@@ -294,13 +297,27 @@ void SongDesk::start()
     startWith(songA);
     isStarting = true;
     lookingForLeftCopies = true;
-    songA.keeper->findLeftCopies([this](std::vector<LeftCopy> copies) {
+    songA.keeper->findLeftCopies([this, initial = editor.snapshot()](std::vector<LeftCopy> copies) {
         lookingForLeftCopies = false;
         leftCopies = std::move(copies);
         // For each place the newest one first, because only one song can come back there at this start.
         std::ranges::stable_sort(leftCopies, {},
                                  [](const LeftCopy& copy) { return std::pair{copy.openAs, -copy.secondsSince1970}; });
-        finish();
+        const auto file = shipDefaultTemplate ? defaultTemplate() : activeDefaultTemplate();
+        if (file == juce::File{})
+            return finish();
+        readTemplate(file, [this, initial](Song song) {
+            // The window is already usable. An edit or an explicit Open takes precedence.
+            if (editor.snapshot() == initial && !waitingToOpen && !songA.keeper->hasUnsavedChanges()) {
+                isPuttingSong = true;
+                const auto opened = workspace.openSong(std::move(song), 0);
+                isPuttingSong = false;
+                if (opened)
+                    songA.keeper->songOpened(editor.snapshot(), {});
+                modeChanged();
+            }
+            finish();
+        });
     });
 }
 
@@ -726,14 +743,7 @@ void SongDesk::startNewSong(OpenSong& own, const juce::File& templateFile)
                      [this, templateFile](const GiveSong& give) {
                          if (templateFile == juce::File{})
                              return give(ReadSong{makeNewProject(), {}, {}});
-                         readingTemplate = true;
-                         waitForDrive(templateFile.getFileName());
-                         lookToOpen.ask(
-                             [&usedDisk = disk, templateFile] { return loadStartingSong(usedDisk, templateFile); },
-                             [this, give](Song song) {
-                                 driveHasAnswered();
-                                 give(ReadSong{std::move(song), {}, {}});
-                             });
+                         readTemplate(templateFile, [give](Song song) { give(ReadSong{std::move(song), {}, {}}); });
                      },
                  .couldNotRead =
                      [this, &own](const Error& error) {
@@ -742,6 +752,22 @@ void SongDesk::startNewSong(OpenSong& own, const juce::File& templateFile)
                      },
                  .selectedRow = 0, // So NEW puts a pattern to the right of the first one.
                  .comesIntoView = true});
+}
+
+void SongDesk::readTemplate(const juce::File& file, std::function<void(Song)> then)
+{
+    readingTemplate = true;
+    waitForDrive(file.getFileName());
+    lookToOpen.ask(
+        [&usedDisk = disk, file, ship = isStarting && shipDefaultTemplate, places = folders] {
+            if (ship)
+                ensureShippedTemplate(usedDisk, places);
+            return loadStartingSong(usedDisk, file);
+        },
+        [this, then = std::move(then)](Song song) {
+            driveHasAnswered();
+            then(std::move(song));
+        });
 }
 
 void SongDesk::newFromFile(const juce::File& song, PressedIn pressedIn)
