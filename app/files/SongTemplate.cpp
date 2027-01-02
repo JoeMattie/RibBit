@@ -83,10 +83,11 @@ void initDefaultTemplateSetting(juce::PropertySet& settings, const AppFolders& f
 
 void setDefaultTemplateSetting(juce::PropertySet& settings, const AppFolders& folders, const juce::File& song)
 {
-    if (song != juce::File{})
-        settings.setValue(defaultTemplateSetting, liesIn(song, folders.home)
-                                                      ? song.getRelativePathFrom(folders.home).replaceCharacter('\\', '/')
-                                                      : song.getFullPathName());
+    if (song == juce::File{})
+        return;
+    const auto portable = folders.home != folders.homeInDocuments && liesIn(song, folders.home);
+    settings.setValue(defaultTemplateSetting, portable ? song.getRelativePathFrom(folders.home).replaceCharacter('\\', '/')
+                                                       : song.getFullPathName());
 }
 
 Song detachedFromTemplate(Song song)
