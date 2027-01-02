@@ -43,7 +43,7 @@ void forTouchedSlots(juce::Graphics& g, const GridLayout& layout, const SlotGrid
             const SlotPosition position{track, step};
             const auto cell = layout.slot(position);
             const auto bounds = marks ? markBounds(cell, marks->at(position)) : cell;
-            const auto painted = step >= stepCount - 2 ? bounds.getUnion(cell) : bounds;
+            const auto painted = bounds.getUnion(cell);
             if (g.clipRegionIntersects(painted.getSmallestIntegerContainer()))
                 draw(position, bounds);
         }
@@ -129,10 +129,9 @@ void paintTails(juce::Graphics& g, const GridLayout& layout, const GridPicture& 
 void paintNotesAndStops(juce::Graphics& g, const GridLayout& layout, const GridPicture& picture, const Pixels& pixels)
 {
     forTouchedSlots(g, layout, &picture.slots, [&](SlotPosition position, juce::Rectangle<float> bounds) {
-        const bool besideLastNote = position.step == stepCount - 2 &&
-                                    std::holds_alternative<Note>(picture.slots.at({position.track, stepCount - 1}));
-        const auto nameShift = position.step == stepCount - 1 || besideLastNote
-                                   ? layout.slot(position).getX() - bounds.getX()
+        const auto x = layout.slot(position).getX();
+        const auto nameShift = x != bounds.getX() && position.step >= firstPitchKeptInCell(picture.slots, position.track)
+                                   ? x - bounds.getX()
                                    : 0.0f;
         drawSlotMark(g, bounds, picture.slots.at(position), {picture.instrumentColours, picture.arps}, pixels,
                      nameShift);

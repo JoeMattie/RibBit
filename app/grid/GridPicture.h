@@ -46,6 +46,9 @@ struct GridPicture {
 // Outlines may reach this far outside the slots they surround. At the edges of the grid, that is outside the grid.
 inline constexpr float outlineReach = 3.0f;
 
+// Adjacent notes ending at the right edge keep their pitch labels inside their own cells.
+int firstPitchKeptInCell(const SlotGrid&, int track);
+
 // The areas that look different in the two pictures, so that nothing else has to be drawn again.
 juce::RectangleList<int> changedAreas(const GridLayout&, const GridPicture& before, const GridPicture& after);
 
