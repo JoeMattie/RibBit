@@ -1030,6 +1030,24 @@ TEST_CASE("switching between Stereo, Middle and Sides does not click and settles
         }
 }
 
+TEST_CASE("a resting Threshold band adds no boost when switched off or to a pass")
+{
+    HeardEqBand shelf = band(Type::highShelf, 5000, 18, 0.7f);
+    shelf.threshold = {-20.0f};
+    for (const Type type : {Type::off, Type::lowPass}) {
+        EqEffect effect(sampleRate);
+        Tracks tracks(0.1);
+        fillWithTone(tracks.blocks()[0], 10000, sampleRate, 0.001);
+        run(effect, tracks, [&](int frame) {
+            HeardEqBand current = shelf;
+            if (frame >= 2400)
+                current.type = type;
+            effect.follow(withBand(4, current), allTracks(full));
+        });
+        CHECK(loudest(tracks.left(0).subspan(2400)) < 0.0011f);
+    }
+}
+
 TEST_CASE("Threshold rests at 0 dB while quiet and reaches full Gain 12 dB above Threshold")
 {
     HeardEqBand shelf = band(Type::highShelf, 5000, -6, 0.7f);
