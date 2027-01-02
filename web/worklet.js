@@ -17,8 +17,8 @@ class RibBit extends AudioWorkletProcessor {
         let frame = 0;
         while (frame < left.length) {
             if (!this.queue.length) throw Error('RibBit ran out of audio');
-            const { samples, step } = this.queue[0];
-            if (this.step !== step) {
+            const { samples, step, offset } = this.queue[0];
+            if (this.step !== step && offset < this.offset + left.length - frame) {
                 this.step = step;
                 this.port.postMessage(step);
             }
