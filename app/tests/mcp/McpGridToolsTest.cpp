@@ -787,3 +787,28 @@ TEST_CASE("MCP batch clears a shared pattern offset without restoring the old pi
     requireToolOk(port, 4, "undo");
     CHECK(rig.app.editor.snapshot() == before);
 }
+
+TEST_CASE("MCP rotation clears a newly blocked Offset and keeps a delay with room")
+{
+    test::Rig rig;
+    auto& server = rig.model.mcp();
+    REQUIRE(server.startOnPort(0));
+    const int port = server.boundPort();
+    requireToolOk(port, 1, "batch_edit_notes", R"({"place":0,"edits":[
+        {"track":0,"step":0,"kind":"note","pitch":60},
+        {"track":0,"step":2,"kind":"note","pitch":62,"offset":12},
+        {"track":1,"step":0,"kind":"note","pitch":60},
+        {"track":1,"step":1,"kind":"note","pitch":62,"offset":12}]})");
+    const auto before = rig.app.editor.snapshot();
+    SUBCASE("pattern") { requireToolOk(port, 2, "rotate_notes", R"({"patternId":0,"lastStep":2,"steps":1})"); }
+    SUBCASE("column") { requireToolOk(port, 2, "rotate_notes", R"({"place":0,"lastStep":2,"steps":1})"); }
+    const auto read = requireToolOk(port, 3, "get_pattern_notes", R"({"place":0,"track":0})");
+    REQUIRE(read["slots"].size() == 2);
+    CHECK(static_cast<int>(read["slots"][0]["pitch"]) == 62);
+    CHECK(static_cast<int>(read["slots"][0]["offset"]) == 0);
+    requireToolOk(port, 4, "undo");
+    CHECK(rig.app.editor.snapshot() == before);
+    requireToolOk(port, 5, "rotate_notes", R"({"place":0,"firstTrack":1,"lastTrack":1,"lastStep":2,"steps":2})");
+    const auto free = requireToolOk(port, 6, "get_pattern_notes", R"({"place":0,"track":1})");
+    CHECK(static_cast<int>(free["slots"][0]["offset"]) == 12);
+}

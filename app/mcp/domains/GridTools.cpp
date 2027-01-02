@@ -1354,12 +1354,8 @@ void registerGridTools(ToolRegistry& registry)
                                Pattern* pat = s.findPattern(id);
                                if (pat == nullptr)
                                    return refused("That pattern is no longer in the song.");
-                               const int toTheRight = shift % region.steps;
-                               const int newFirst = toTheRight > 0 ? region.steps - toTheRight : -toTheRight;
-                               for (int t = region.track; t < region.track + region.tracks; ++t) {
-                                   auto first = pat->slots.at(static_cast<std::size_t>(t)).begin() + region.step;
-                                   std::rotate(first, first + newFirst, first + region.steps);
-                               }
+                               for (int t = region.track; t < region.track + region.tracks; ++t)
+                                   rotateTrack(pat->slots.at(static_cast<std::size_t>(t)), region.step, region.steps, shift);
                                return Done{};
                            }};
                 } else {

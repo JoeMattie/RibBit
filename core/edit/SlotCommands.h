@@ -87,6 +87,9 @@ Command transposeSlots(int place, const SlotRect& rect, int semitones, Transpose
 /// they are.
 Command setPitches(int place, std::vector<NotePitch> pitches);
 
+/// Rotate a valid section of one track and resolve delays at the new joins.
+void rotateTrack(TrackSlots& track, int firstStep, int count, int steps);
+
 /// Moves everything in the rectangle along its track, right when positive. What falls off one end comes back at the other.
 Command rotateSlots(int place, const SlotRect& rect, int steps);
 

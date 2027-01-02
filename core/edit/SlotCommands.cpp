@@ -306,15 +306,24 @@ Command setPitches(int place, std::vector<NotePitch> pitches)
     });
 }
 
+void rotateTrack(TrackSlots& track, int firstStep, int count, int steps)
+{
+    const int right = (steps % count + count) % count;
+    if (right == 0)
+        return;
+    const auto first = track.begin() + firstStep;
+    std::rotate(first, first + count - right, first + count);
+    if (firstStep > 0)
+        clearBlockedOffset(track, firstStep - 1);
+    clearBlockedOffset(track, firstStep + right - 1);
+    clearBlockedOffset(track, firstStep + count - 1);
+}
+
 Command rotateSlots(int place, const SlotRect& rect, int steps)
 {
     return changeRect("Rotate", place, rect, [=](const Song&, SlotGrid& grid) -> Status {
-        const int toTheRight = steps % rect.steps;
-        const int newFirst = toTheRight > 0 ? rect.steps - toTheRight : -toTheRight;
-        for (int track = rect.track; track < rect.track + rect.tracks; ++track) {
-            const auto first = grid.slots.at(track).begin() + rect.step;
-            std::rotate(first, first + newFirst, first + rect.steps);
-        }
+        for (int track = rect.track; track < rect.track + rect.tracks; ++track)
+            rotateTrack(grid.slots.at(track), rect.step, rect.steps, steps);
         return Done{};
     });
 }
