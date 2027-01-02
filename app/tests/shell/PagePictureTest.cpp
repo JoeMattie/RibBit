@@ -3,6 +3,7 @@
 #include "../controls/Rig.h"
 #include "../HiddenWindow.h"
 #include "controls/ButtonKey.h"
+#include "controls/ToolButton.h"
 #include "core/edit/InstrumentCommands.h"
 #include "core/edit/TrackLockCommands.h"
 #include "core/model/Racks.h"
@@ -1419,5 +1420,53 @@ TEST_CASE("Set in Instrument Edit confirms the choice for the original playing s
             }
             CHECK(workspace.instrumentForEditing() == InstrumentNumber{lockedPad ? 4 : 2});
         }
+    }
+}
+
+TEST_CASE("Pattern Grid actions show the shared icons above their labels")
+{
+    for (const int width : {960, 1280}) {
+        CAPTURE(width);
+        PageWithNotes rig;
+        REQUIRE(rig.app.workspace.openSong(songWithFourPatterns(), 0).ok());
+        deliverMessages();
+        auto& page = *rig.page;
+        page.setSize(width, width * 5 / 8);
+        click(page, "Switch grid focus");
+        const auto suffix = juce::String(width) + "x" + juce::String(page.getHeight());
+        keepToLookAt(page, "pattern-actions-" + suffix);
+        rig.app.workspace.setGroup(PlaceRange{0, 0});
+        deliverMessages();
+        click(page, "Copy group");
+        rig.app.workspace.setGroup(std::nullopt);
+        deliverMessages();
+        keepToLookAt(page, "pattern-paste-" + suffix);
+
+        const auto check = [&](const char* name, Icon icon, const char* label) {
+            CAPTURE(juce::String{name});
+            auto& button = find(page, name);
+            REQUIRE(button.isVisible());
+            ToolButton reference{icon, label, name};
+            reference.setMargins({});
+            reference.setSize(button.getWidth(), button.getHeight());
+            if (icon == Icon::clear)
+                reference.setSignColour(&look::Skin::ribbitRed);
+            const auto bounds = button.getLocalBounds();
+            const auto expected = reference.createComponentSnapshot(bounds);
+            const auto actual = button.createComponentSnapshot(bounds);
+            int differences = 0;
+            for (int y = 0; y < bounds.getHeight(); ++y)
+                for (int x = 0; x < bounds.getWidth(); ++x)
+                    if (actual.getPixelAt(x, y) != expected.getPixelAt(x, y))
+                        ++differences;
+            CHECK(differences == 0);
+        };
+        check("New", Icon::automationNote, "New");
+        check("Clone", Icon::clone, "Clone");
+        check("Repeat", Icon::cloneToTheRight, "Repeat");
+        check("Delete", Icon::clear, "Delete");
+        check("Copy group", Icon::copy, "Copy");
+        check("Paste group as clones", Icon::paste, "Paste clone");
+        check("Paste group as repeats", Icon::paste, "Paste repeat");
     }
 }
