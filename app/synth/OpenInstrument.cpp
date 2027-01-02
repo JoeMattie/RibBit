@@ -689,7 +689,8 @@ void OpenInstrument::put(const ControlInfo& info, const Setting& wanted, const T
 {
     if (!canPlay(info))
         return;
-    if (wanted == setting(info)) {
+    // A typed pitch can match the cursor and still change other selected arp notes.
+    if (wanted == setting(info) && !(turn == nullptr && showsArpNote(info))) {
         const auto isOfSong = !showsArpNote(info) && !goesIntoNote(info);
         if (isOfSong && workspace.isChangedInPlay(nameOf(info))) // The song has it already, but nobody hears it.
             workspace.keepByHand(nameOf(info));
