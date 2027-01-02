@@ -487,6 +487,38 @@ TEST_CASE("rejected or erased volume digits leave the song at its resting value"
     CHECK(rig.track(2) == 80);
 }
 
+TEST_CASE("rejected text preserves the selected volume digit when Return closes the editor")
+{
+    PlayingMixer rig;
+    rig.playTo(5.5);
+    auto& number = rig.number("Track 3");
+    number.showEditor();
+    auto* editor = number.getCurrentTextEditor();
+    REQUIRE(editor != nullptr);
+    REQUIRE(editor->getText() == "40");
+    editor->setHighlightedRegion({1, 2});
+    int expected = 80;
+    SUBCASE("rejected replacement")
+    {
+        editor->insertTextAtCaret("x");
+        CHECK(editor->getText() == "40");
+    }
+    SUBCASE("valid replacement")
+    {
+        editor->insertTextAtCaret("7");
+        expected = 47;
+    }
+    SUBCASE("intentional deletion")
+    {
+        editor->deleteBackwards(false);
+        expected = 4;
+    }
+    editor->keyPressed(juce::KeyPress{juce::KeyPress::returnKey});
+    deliverMessages();
+    CHECK_FALSE(number.isBeingEdited());
+    CHECK(rig.track(2) == expected);
+}
+
 TEST_CASE("a volume number commits once on Return and yields to a new value while open")
 {
     MixerRig rig;
