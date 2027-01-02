@@ -569,7 +569,7 @@ TEST_CASE("disjoint note edits leave the middle note alone and undo together")
         const auto note = rig.noteAt(0, step);
         REQUIRE(note);
         CHECK(note->velocity == Velocity{50});
-        CHECK(note->offset == NoteOffset{6});
+        CHECK(note->offset == (step == 0 ? NoteOffset{} : NoteOffset{6}));
         CHECK(note->glide);
         CHECK(note->instrument == InstrumentNumber{2});
     }

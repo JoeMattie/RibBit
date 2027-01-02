@@ -752,18 +752,18 @@ TEST_CASE("disjoint selection with an empty cursor edits only selected offsets o
     const int port = server.boundPort();
     requireToolOk(port, 1, "batch_edit_notes", R"({"place":0,"edits":[
         {"track":0,"step":1,"kind":"note","pitch":60},
-        {"track":0,"step":2,"kind":"note","pitch":62},
-        {"track":0,"step":3,"kind":"note","pitch":64}]})");
+        {"track":0,"step":3,"kind":"note","pitch":62},
+        {"track":0,"step":5,"kind":"note","pitch":64}]})");
     auto& w = rig.app.workspace;
     rig.app.toggles.set(Toggle::velocityChangesSelection, true);
-    CellSelection cells{{3, 0, 1, 1}};
+    CellSelection cells{{5, 0, 1, 1}};
     cells.select({0, 0, 2, 1}, {0, 0}, true);
     w.selectCells(cells);
     w.setOffset(NoteOffset{6}, nullptr);
     const auto read = requireToolOk(port, 2, "get_pattern_notes", R"({"place":0,"track":0})");
     REQUIRE(read["slots"].size() == 3);
     for (const auto& slot : *read["slots"].getArray())
-        CHECK(static_cast<int>(slot["offset"]) == (static_cast<int>(slot["step"]) == 2 ? 0 : 6));
+        CHECK(static_cast<int>(slot["offset"]) == (static_cast<int>(slot["step"]) == 3 ? 0 : 6));
 }
 
 TEST_CASE("MCP batch clears a shared pattern offset without restoring the old pitch")
