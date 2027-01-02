@@ -23,7 +23,7 @@ const port = await until(() => {
   catch (e) { if (e.code !== 'ENOENT') throw e; }
 }, 'isolated Chrome');
 const cdp = 'http://127.0.0.1:'+port;
-async function run(spec, evidence, mode = 'browser') {
+async function run(spec, evidence, mode) {
   const {width,height} = spec;
   const page = await (await fetch(cdp+'/json/new?about:blank',{method:'PUT'})).json();
   const ws = new WebSocket(page.webSocketDebuggerUrl);
@@ -92,7 +92,9 @@ async function run(spec, evidence, mode = 'browser') {
         for (const name of ['fullscreenEnabled','webkitFullscreenEnabled'])
           Object.defineProperty(document, name, {value:false});`});
     if (mode === 'standalone')
-      await call('Emulation.setEmulatedMedia',{features:[{name:'display-mode',value:'standalone'}]});
+      await call('Page.addScriptToEvaluateOnNewDocument',{source:`
+        const media = window.matchMedia.bind(window);
+        window.matchMedia = query => query === '(display-mode: standalone)' ? media('all') : media(query);`});
     await call('Page.navigate',{url:origin});
     await until(async () => {
       assert.deepEqual(row.errors,[]);
@@ -137,9 +139,9 @@ async function run(spec, evidence, mode = 'browser') {
       await mouse('mousePressed',x,y);
       await mouse('mouseReleased',x,y);
     };
-    const openOptions = () => click(95,47);
+    const toggleOptions = () => click(95,47);
     if (mode !== 'browser') {
-      await openOptions();
+      await toggleOptions();
       await picture(mode);
       const hasInk = x => evaluate(`document.querySelector('canvas').getContext('2d')
         .getImageData(Math.round(${x*scale}),Math.round(135*${scale}),Math.round(70*${scale}),Math.round(38*${scale}))
@@ -169,7 +171,7 @@ async function run(spec, evidence, mode = 'browser') {
       const ink = (x,y) => ctx.getImageData(Math.floor(x*${scale}),Math.floor(y*${scale}),1,1).data[0];
       return ink(463,138) > ink(467,142);
     })()`);
-    await openOptions();
+    await toggleOptions();
     await until(expanding,'fullscreen in Options');
     const enter = async () => {
       await click(470,154);
@@ -182,14 +184,14 @@ async function run(spec, evidence, mode = 'browser') {
     await enter();
     await evaluate('void document.exitFullscreen()');
     await until(async () => !await fullscreen() && await expanding(),'external fullscreen exit');
-    await openOptions(); // Close the drawer.
+    await toggleOptions(); // Close the drawer.
     const edited = await until(async () => {
       const step = await firstStep();
       return step !== empty && step;
     },'written note');
     await evaluate(`window.open = () => null;
       window.prompt = (message, address) => { window.manualAddress = address; }`);
-    await openOptions();
+    await toggleOptions();
     await click(470,209);
     assert.equal(await evaluate('window.manualAddress'),'https://github.com/JoeMattie/RibBit/blob/main/docs/manual.md');
     assert.equal(await firstStep(),edited);
@@ -224,7 +226,7 @@ async function run(spec, evidence, mode = 'browser') {
     await until(async () => await mixerRegion() !== grid,'mixer panel');
     await picture('mixer');
     if (spec === cases.at(-1))
-      await checkSettings({call, evaluate, click, picture, scale, until, openOptions, firstTrackY});
+      await checkSettings({call, evaluate, click, picture, scale, until, openOptions:toggleOptions, firstTrackY});
     assert.deepEqual(row.errors,[]);
   } finally {
     ws.close();
