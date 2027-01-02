@@ -228,6 +228,86 @@ TEST_CASE("Opening a song through a linked chosen folder keeps the way back to t
     CHECK(rig.desk.file() == bus);
 }
 
+TEST_CASE("A first drop on Usual folder makes Songs only for a valid move")
+{
+    const test::TwoSongs source;
+    const test::TemporaryFolder home;
+    const auto folders = home.appFolders();
+    const auto band = home.folder.getChildFile("Band");
+    const auto bus = band.getChildFile("Bus.rib");
+    const auto destination = folders.songs.getChildFile("Bus.rib");
+    REQUIRE(band.createDirectory().wasOk());
+    REQUIRE(source.bus.copyFileTo(bus));
+    const auto before = test::contentOf(bus);
+    test::SongWindowRig rig{folders};
+    auto& chosen = *rig.desk.chosenFolders().front();
+    rig.desk.chooseFolder(chosen);
+    REQUIRE(rig.waitUntil([&] { return rig.windows->isOpen(); }));
+    rig.windows->choose(band);
+    REQUIRE(rig.waitUntil([&] { return chosen.places().chosen == band; }));
+    auto& browser = rig.songWindow()->songBrowser();
+    browser.goHome();
+    rig.settle();
+    REQUIRE_FALSE(folders.songs.exists());
+    const auto row = [&](const juce::String& name) {
+        const auto& rows = browser.rows();
+        const auto found = std::ranges::find(rows, name, &SongBrowser::Row::name);
+        REQUIRE(found != rows.end());
+        return *found;
+    };
+    const auto drop = [&] {
+        browser.moveSong(row("Bus"), row("Usual folder"));
+        rig.settle();
+        REQUIRE(browser.moved());
+    };
+    SUBCASE("a local folder that has never been used")
+    {
+        drop();
+        CHECK_FALSE(browser.moved()->whyNot);
+        CHECK_FALSE(bus.exists());
+        REQUIRE(destination.existsAsFile());
+        CHECK(test::contentOf(destination) == before);
+    }
+    SUBCASE("another song has taken the name")
+    {
+        REQUIRE(folders.songs.createDirectory().wasOk());
+        REQUIRE(source.tram.copyFileTo(destination));
+        drop();
+        CHECK(browser.moved()->whyNot.has_value());
+        CHECK(test::contentOf(bus) == before);
+        CHECK(test::contentOf(destination) == test::contentOf(source.tram));
+    }
+    SUBCASE("the original has gone away")
+    {
+        REQUIRE(bus.deleteFile());
+        drop();
+        CHECK(browser.moved()->whyNot.has_value());
+        CHECK_FALSE(folders.songs.exists());
+    }
+}
+
+TEST_CASE("A first drop on Usual folder refuses an unavailable drive")
+{
+    SongsRig rig;
+    const auto band = rig.make("Band");
+    const auto bus = band.getChildFile("Bus.rib");
+    test::DeskRig::putOnDisk(bus, "original");
+    rig.choose(band);
+    rig.chosenDisk.isOut = [usual = pathTo(rig.folders.songs)](const auto& path) { return path == usual; };
+    rig.browse();
+    auto& browser = *rig.songBrowser();
+    const auto& rows = browser.rows();
+    REQUIRE(rows.size() == 3);
+    REQUIRE(rows[1].name == "Usual folder");
+    REQUIRE(rows[2].name == "Bus");
+    browser.moveSong(rows[2], rows[1]);
+    rig.settle();
+    REQUIRE(browser.moved());
+    CHECK(browser.moved()->whyNot.has_value());
+    CHECK_FALSE(rig.folders.songs.exists());
+    CHECK(bus.loadFileAsString() == "original");
+}
+
 TEST_CASE("chosen folder for songs: a folder that has a row of its own gets no second one")
 {
     SongsRig rig;
