@@ -40,7 +40,8 @@ SlotRect SlotRect::wholeGrid()
 bool SlotRect::contains(SlotPosition position) const
 {
     return position.track >= track && position.track < track + tracks && position.step >= step
-        && position.step < step + steps;
+        && position.step < step + steps
+        && !holes[indexInBlock(position.track - track, position.step - step)];
 }
 
 bool isInGrid(const SlotRect& rect)

@@ -17,6 +17,7 @@ struct AutomationBlock {
     int tracks = 0;
     int steps = 0;
     Automation notes; ///< Their positions count from the top left of the block. The controls are as in automationOf().
+    SlotHoles holes{};
 };
 
 /// Fills the clipboard. It changes nothing in the song.

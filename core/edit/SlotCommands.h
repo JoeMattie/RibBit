@@ -14,6 +14,7 @@ struct SlotBlock {
     int tracks = 0;
     int steps = 0;
     std::vector<Slot> slots; ///< Row by row: tracks x steps of them.
+    SlotHoles holes{};
 };
 
 /// What the empty slots of a pasted block do to the notes they land on.

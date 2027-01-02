@@ -94,7 +94,7 @@ void empty(Automation& back, const SlotRect& rect)
 void lay(Automation& back, SlotPosition topLeft, const AutomationBlock& block, Gaps gaps)
 {
     if (gaps == Gaps::erase)
-        empty(back, {topLeft.track, topLeft.step, block.tracks, block.steps});
+        empty(back, {topLeft.track, topLeft.step, block.tracks, block.steps, block.holes});
     for (const auto& [position, note] : block.notes)
         if (const SlotPosition target = moved(position, {topLeft.track, topLeft.step}); isInGrid(target))
             back.insert_or_assign(target, note);
@@ -253,7 +253,7 @@ Automation automationOf(const Song& song, const Column& column)
 
 AutomationBlock copyAutomation(const Automation& grid, const SlotRect& rect)
 {
-    AutomationBlock block{.tracks = rect.tracks, .steps = rect.steps, .notes = {}};
+    AutomationBlock block{.tracks = rect.tracks, .steps = rect.steps, .notes = {}, .holes = rect.holes};
     for (const auto& [position, note] : grid)
         if (rect.contains(position))
             block.notes.emplace(moved(position, {-rect.track, -rect.step}), note);
