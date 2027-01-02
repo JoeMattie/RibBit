@@ -154,6 +154,19 @@ TEST_CASE("raised chassis plates align flush to group/strip borders and Master a
     CHECK(gutterPx.getBrightness() < 0.22f);
 }
 
+TEST_CASE("the Master heading stays above its plate under a large effect")
+{
+    MixerRig rig;
+    auto& board = static_cast<mixer::MixerBoard&>(rig.board());
+    juce::Component picture;
+    board.showPicture(picture, 3);
+    auto& master = board.masterStrip();
+    CHECK(master.labelRow().getBottom() + master.getY() <= master.plateVerticalInParent().getStart());
+    const auto& back = test::find<juce::Button>(board, "Back to all effects");
+    CHECK(back.getBottom() <= master.labelRow().getY() + master.getY());
+    board.showAllSends();
+}
+
 TEST_CASE("wide upright backlit-glass faders glow with saturated lime-to-red gradient and outer rim spill")
 {
     AppLook look;
