@@ -14,13 +14,13 @@ void distribute(const std::vector<juce::Component*>& parts, int first, int count
         parts[first + i]->setBounds(edge(i), area.getY(), edge(i + 1) - edge(i) - sliderGap, area.getHeight());
 }
 
-void paintTrack(juce::Graphics& g, float x, float top, float bottom, float y)
+void paintTrack(juce::Graphics& g, float x, float top, float bottom, float y, juce::Colour fill, juce::Colour thumb)
 {
     g.setColour(juce::Colour{0xff08090b});
     g.fillRoundedRectangle(x - 6, top, 12, bottom - top, 3);
-    g.setColour(look::colour::active);
+    g.setColour(fill);
     g.fillRoundedRectangle(x - 6, y, 12, bottom - y, 3);
-    g.setColour(look::colour::text);
+    g.setColour(thumb);
     g.fillRoundedRectangle(x - 10, y - 5, 20, 10, 2);
 }
 } // namespace
@@ -187,7 +187,8 @@ void NumberControl::NumberSlider::paint(juce::Graphics& g)
     if (!isVertical())
         return EscapableSlider::paint(g);
     paintTrack(g, static_cast<float>(getWidth()) / 2, getPositionOfValue(getMaximum()),
-               getPositionOfValue(getMinimum()), getPositionOfValue(getValue()));
+               getPositionOfValue(getMinimum()), getPositionOfValue(getValue()), findColour(trackColourId),
+               findColour(thumbColourId));
 }
 
 juce::String ValueSlider::readout() const
@@ -251,7 +252,7 @@ void ValueSlider::VerticalTrack::paint(juce::Graphics& g)
     g.fillRoundedRectangle(panel, 6);
     g.setColour(look::colour::outline);
     g.drawRoundedRectangle(panel.reduced(0.5f), 6, 1);
-    paintTrack(g, x, top, bottom.y, y);
+    paintTrack(g, x, top, bottom.y, y, look::colour::active, look::colour::text);
     const juce::Rectangle<float> label{x + 18, y - 11, 50, 22};
     g.setColour(look::colour::page);
     g.fillRoundedRectangle(label, 4);
