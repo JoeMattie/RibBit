@@ -292,8 +292,12 @@ void RingModEffect::letThrough(
     // Enqueue deterministic incoming note pitches (shifted by sidechains.framesLate if behind a late effect).
     for (std::size_t track = 0; track < trackCount; ++track) {
         const std::uint8_t midiPitch = sidechains.notes.pitch[track];
-        if (midiPitch > 0)
+        if (midiPitch > 0) {
             pitchLanes[track].enqueue(sidechains.framesLate, octavesOfMidiPitch(midiPitch));
+            // The note starts before its audio reaches us through lookahead.
+            if (settings.followNotes)
+                quietFrames = 0;
+        }
     }
 
     std::array<bool, rowCountLocal> rowActive{};
