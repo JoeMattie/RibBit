@@ -813,7 +813,13 @@ private:
             gridView.setViewPosition(0, row.getBottom() - visible.getHeight());
     }
 
-    void refreshFooter() { views.showFooter(footer, keyboard.showsPiano()); }
+    void refreshFooter()
+    {
+        views.showFooter(footer, keyboard.showsPiano());
+        auto* panel = frontPanel();
+        for (auto* control : shelf.getChildren())
+            control->setAccessible(panel == nullptr || !panel->covers(getLocalArea(control, control->getLocalBounds())));
+    }
 
     void present()
     {
