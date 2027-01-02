@@ -21,17 +21,18 @@ A repeat shares its notes with every use of the same pattern number. A clone has
 
 For a single pattern, **Copy** prepares its notes for [Paste in the Note Grid](write-notes.md#cut-copy-paste-and-delete). For whole columns, [copy a group](#copy-a-group-of-columns).
 
-![Pattern 03 in row D of column 5. The green arrow points up beside NEW, CLONE, Repeat, and the red Delete button.](../images/patterns.png)
+![Pattern 03 in row D of column 5. The green outline and up arrow on Switch grid focus mark the Pattern Grid as active. Part of the next column appears after column 16.](../images/patterns.png)
 
 ## Choose patterns, columns, and rows
 
+- If you see part of a column of empty cells at the right edge, scroll right to see the rest.
 - Click a pattern to choose it. Its column comes into view, but the note cursor and instrument stay where you left them.
 - Click the number above a column to choose the whole column.
 - Click an empty slot to choose that slot. While the song plays, the screen stays at that empty slot and the music continues elsewhere. **NEW** fills it.
 - Double-click an empty slot to put a new pattern there; see [Double-click an empty slot](#double-click-an-empty-slot).
 - A click in the **Note Grid** does not change what is chosen in the **Pattern Grid**.
 
-The upper miniature and up arrow turn green for the Pattern Grid. The lower miniature and down arrow turn red for the Note Grid. The inactive miniature stays white. Both grids keep their selections. Press **Switch grid focus** at the start of the editing bar to move the four rounded arrows and editing controls between grids. The active frame uses the skin’s active colour. The other uses its outline colour.
+At the left edge of the editing bar, **Switch grid focus** stays the same size. Its outline and arrow are green for the Pattern Grid and red for the Note Grid. Both grids keep their selections. Press **Switch grid focus** at the start of the editing bar to move the four rounded arrows and editing controls between grids. The active frame uses the skin’s active colour. The other uses its outline colour.
 
 ## Scroll the Pattern Grid
 

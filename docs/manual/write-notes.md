@@ -19,7 +19,7 @@ Left-drag from an unselected empty slot to draw a box without Shift. To start on
 ## Enter notes
 
 1. Select the destination slot. If the Pattern Grid has focus and the note cursor is already in place, press **Switch grid focus** instead.
-2. Check that shared **Write** right of **Options** is solid red. A new song starts with **Write** on; opening, reopening at launch, or recovering a song turns **Write** off so you can play along safely.
+2. Check that **WRITE** beside **Follow** is solid red. A new song starts with **WRITE** on; opening, reopening at launch, or recovering a song turns **WRITE** off so you can play along safely.
 3. Click a key on the piano, or press a key on the computer or a MIDI keyboard. On the **Keytar** rows, click a key in either row.
 
 The note goes at the cursor with the current instrument, the current **Velocity**, and glide off. It replaces whatever was in the slot. With **Computer Keys** on, the computer keys play the on-screen keyboard. See [Play notes with the keyboard](keyboards.md) for the key layout and chords.
@@ -102,7 +102,7 @@ Select two or more steps to show **Rotate** beside **Select**. Turn **Rotate** o
 
 Leave **Rotate** on. In Notes or Automation, left-drag a new box across two or more steps. You can start on a filled slot or inside the previous selection. Release the mouse, then rotate the new selection with the same controls.
 
-![Rotate is on beside Select. The green box spans steps 1 through 8 on tracks 6 through 13.](../images/rotate.png)
+![Selecting all 32 steps on all 16 tracks reveals Rotate beside Select.](../images/rotate.png)
 
 Press **Rotate** again to return to moving the cursor.
 
@@ -120,7 +120,7 @@ To end every note of a chord, select the tracks of the chord at the step where i
 
 ## Undo and Redo
 
-**Undo** and **Redo** are below **Loop** and **Follow**. The keyboard shortcuts are Ctrl+Z, Ctrl+Y, and Ctrl+Shift+Z. On a Mac, use Cmd instead of Ctrl.
+**Undo** sits below **Follow**. **Redo** sits below **WRITE**. The keyboard shortcuts are Ctrl+Z, Ctrl+Y, and Ctrl+Shift+Z. On a Mac, use Cmd instead of Ctrl.
 
 Undo covers the last 200 song changes. A whole drag, paste, chord, or control change counts as one step. Undo and Redo of Backspace also change which step is selected; see [Backspace erases to the left](copy-notes.md#backspace-erases-to-the-left). Preset files are separate. Undo cannot bring back a preset file that was replaced or deleted. Undo leaves out the cursor, selection, playback, and app settings. Saving does not clear the undo history.
 

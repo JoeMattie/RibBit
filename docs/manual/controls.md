@@ -10,15 +10,15 @@ This reference describes every area of the RibBit window and the controls that a
 
 ## Main window
 
-The upper miniature and up arrow turn green for the Pattern Grid. The lower miniature and down arrow turn red for the Note Grid. The inactive miniature stays white. Both grids keep their selections. **Switch grid focus**, the first button on the context bar, sends the four rounded arrows and editing commands to the other grid. Browsing pattern rows preserves the note cursor and instrument.
+The **Switch grid focus** button stays the same size at the left edge. Its outline and arrow are green for the Pattern Grid and red for the Note Grid. Both grids keep their selections. The button sends the four rounded arrows and editing commands to the other grid. Browsing pattern rows preserves the note cursor and instrument.
 
 | Area | Controls |
 | --- | --- |
 | Top left | Song title above **Song**, **X**, and **Y** (with unsaved dots), and the RibBit logo below. The logo shows the version. Hover over it for the [Hotkey Hover Guide](shortcuts.md#editing-and-playback-hotkeys) and the Help hint. Temporary notices cover only the logo so the buttons stay usable. |
-| Top centre | The Pattern Grid has four rows, A to D. |
-| Top right | **Group**, **Play**, **Loop**, **Follow**, **Playback Volume**, **Undo**, **Redo**, and the direction pad. |
+| Top centre | The Pattern Grid has four rows, A to D. Empty cells in a partial column at the right edge indicate more room to scroll. |
+| Top right | **Group**, **Play**, **Loop**, **Follow**, and **WRITE** sit beside the direction pad. **Follow** looks like **Loop**. The wider **Playback Volume** sits below the first three buttons. **Undo** sits below **Follow** and **Redo** below **WRITE**. |
 | Middle | The Note Grid has 32 steps and 16 tracks. A track number chooses where to write. |
-| Right end of the editing bar | Shared **Write** sits right of **Options** with its own red outline beside the green **Automation**, **RACK**, and **Mixer** cluster. Tab and screen readers reach **Automation**, **RACK**, then **Mixer**. **Mixer** toggles the faders. |
+| Right end of the editing bar | **Options** sits beside the green outline around **Automation**, **RACK**, and **Mixer**. Tab and screen readers reach **Automation**, **RACK**, then **Mixer**. **Mixer** toggles the faders. |
 | Bottom | Four equal playing columns on the left: transpose buttons in columns 1 and 2, **Stop note**, **Break**, **Auto Step**, and **Metro** in column 3, and **Set Notes**, **Pads**, **Computer Keys**, and **Keytar** in column 4. Turn **Pads** and **Keytar** off for Piano. |
 
 Three solid black lines fill the gaps after tracks 4, 8, and 12 in the **Note Grid**, between the four rows of patterns, from the track numbers to the last step. A click on one counts for the track above it.
@@ -27,9 +27,9 @@ The smallest window is 960 by 600. It can be smaller on a screen without room fo
 
 ## Editing bar
 
-The context bar sits between the grids. Both grid toolbars show a red **Delete** button in place of **Clear**. When unavailable commands disappear, the remaining editing buttons expand evenly to fill the space with wider click targets while keeping their order. Navigation stays fixed. Selecting content or using **Undo** brings available commands back.
+The context bar between the grids has more room for editing commands now that **WRITE** sits in the top row. Both grid toolbars show a red **Delete** button in place of **Clear**. When unavailable commands disappear, the remaining editing buttons expand evenly to fill the space with wider click targets while keeping their order. Navigation stays fixed. Selecting content or using **Undo** brings available commands back.
 
-Shared **Write** sits right of **Options** with its own red outline beside the green **Automation**, **RACK**, and **Mixer** cluster, so it stays reachable while editing Automation with the FX Shelf open. **Automation**, **RACK**, and **Mixer** switch independently inside that green outline. Two stacked green and red units mark **RACK**.
+**WRITE** stays visible with the **FX Shelf** open. **Automation**, **RACK**, and **Mixer** switch independently inside the green outline. Two stacked green and red units mark **RACK**.
 
 **Piano**, **Instrument Edit**, and **FX Shelf** sit beside the instrument strip below the notes. The lower row has the same green outline. The **FX Shelf** frog gains a red border and a red tongue when selected. A green musical note with two red waves between **Piano** and the frog opens **Instrument Edit** and keeps its screen reader name and selection border. **Options** opens directly below its button over part of the Note Grid. The playback controls stay at the top right.
 
@@ -39,9 +39,9 @@ Shared **Write** sits right of **Options** with its own red outline beside the g
 - In the Pattern Grid, **Clone** creates an independent pattern. **Repeat** shares the pattern number.
 - Tap **Tempo**, **Shuffle**, or a selected note’s **Velocity** or [**Offset**](write-notes.md#delay-a-note) to leave a slider open. Its buttons change the value one step at a time.
 - Drag up to increase the value or down to decrease it. A temporary vertical slider appears. Release to keep the change or press Escape to restore the previous value. A sideways drag shows a temporary horizontal slider. On touchscreens, [close Tempo before you adjust Shuffle](playback.md#change-tempo-and-shuffle).
-- **Automation** turns the pattern over. Select an empty Automation cell and click **New** between the grids to add an event, and use shared **Write** right of **Options** to record control changes. See [Record a control change](automation.md#record-a-control-change).
+- **Automation** turns the pattern over. Select an empty Automation cell and click **New** between the grids to add an event, and use **WRITE** beside **Follow** to record control changes. See [Record a control change](automation.md#record-a-control-change).
 
-![After Copy and moving to empty step 2, Paste and Wrap appear while unavailable commands hide and the remaining buttons expand evenly across the bar.](../images/paste-wrap.png)
+![After Cut, the cursor is on step 2. Paste and Wrap appear between Cut and All.](../images/paste-wrap.png)
 
 ## Options
 

@@ -10,7 +10,7 @@
 
 Desktop and the browser window share a version number. Look inside the RibBit logo at the top left to check your build.
 
-The rest of this manual covers [RibBit 0.1.84 for desktop](https://github.com/JoeMattie/RibBit/releases/tag/0.1.84). [Help](manual/controls.md#options) opens the newest manual on `main`, which may differ from your build. See [Version notes](manual/version-notes.md) for changes in each test build.
+The rest of this manual covers [RibBit 0.1.85 for desktop](https://github.com/JoeMattie/RibBit/releases/tag/0.1.85). [Help](manual/controls.md#options) opens the newest manual on `main`, which may differ from your build. See [Version notes](manual/version-notes.md) for changes in each test build.
 
 **Keep a separate copy before you save. Test 77 and earlier cannot open a song with any nonzero Offset.** Set every note’s **Offset** back to **0** to remove this requirement. See [Delay a note](manual/write-notes.md#delay-a-note).
 
@@ -18,7 +18,7 @@ The rest of this manual covers [RibBit 0.1.84 for desktop](https://github.com/Jo
 
 Start with [Build your first song](manual/first-song.md). It is a guided tutorial with checkpoints. You write a short phrase, clone a pattern, play the song, and save a `.rib` file that you can reopen and play.
 
-Use the [context bar](manual/controls.md#editing-bar) between the grids to switch focus. The upper miniature and up arrow turn green for the Pattern Grid. The lower miniature and down arrow turn red for the Note Grid. The inactive miniature stays white. See [shortcuts](manual/shortcuts.md) for current gestures. Older pictures show some controls in earlier positions.
+Use the [context bar](manual/controls.md#editing-bar) between the grids to switch focus. The **Switch grid focus** button stays the same size at the left edge. Its outline and arrow are green for the Pattern Grid and red for the Note Grid. See [shortcuts](manual/shortcuts.md) for current gestures. Older pictures show some controls in earlier positions.
 
 ## What works now
 
@@ -54,5 +54,5 @@ Use the [context bar](manual/controls.md#editing-bar) between the grids to switc
 
 ## About this manual
 
-- [Version notes](manual/version-notes.md) cover 0.1.84 changes, known issues, compatibility, and picture sources.
+- [Version notes](manual/version-notes.md) cover 0.1.85 changes, known issues, compatibility, and picture sources.
 - [RibBit README](../README.md) has the short overview and download links.
