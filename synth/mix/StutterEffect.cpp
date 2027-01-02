@@ -188,7 +188,8 @@ std::optional<StutterPicture> StutterEffect::picture()
     float loudest = 0.00001f;
     for (std::size_t i = 0; i < tracksHere; ++i) {
         auto& lane = lanes[i];
-        if (!lane.length || lane.mix.now() == 0 || lane.moving.now() == 0)
+        const bool fadedOut = lane.elapsed >= burstFrames && lane.fade.now() == -1.0f;
+        if (!lane.length || lane.mix.now() == 0 || lane.moving.now() == 0 || fadedOut)
             continue;
         if (!lane.slice) {
             auto& slice = lane.slice.emplace();
