@@ -84,6 +84,7 @@ TEST_CASE("the context bar separates the Pattern Grid from the editable grid")
     const DoubleClickTime distinctClicks{0};
     RowsPage rig;
     rig.workspace.select(SlotRect::spanning(RowsPage::start, {1, 5}));
+    rig.clickButton("Edit");
     rig.clickButton("Copy");
     for (const auto size : sizes) {
         CAPTURE(size.x);
@@ -96,15 +97,14 @@ TEST_CASE("the context bar separates the Pattern Grid from the editable grid")
         CHECK(patterns.getBottom() < row.getY());
         CHECK(row.getBottom() < grid.getY());
         CHECK(grid.getBottom() < button("Piano").getY());
-        for (const char* name : {"Cut", "Clone notes", "Copy", "Paste", "Select all", "Rotate", "Glide",
+        for (const char* name : {"Cut", "Edit", "Copy", "Paste", "Select all", "Rotate", "Glide",
                                  "Half speed", "Reverse", "Options", "Automation", "RACK", "Mixer"}) {
             CAPTURE(juce::String{name});
             CHECK(button(name).getCentreY() == doctest::Approx(row.getCentreY()));
             CHECK(rig.page.getComponentAt(button(name).getCentre()) == &find(rig.page, name));
         }
-        CHECK(isInOrder({button("Switch grid focus"), button("Back to start"), row, button("Clone notes"),
-                         button("Clone notes to the right"), button("Cut"), button("Copy"), button("Paste"),
-                         button("Wrap"), button("Select all"),
+        CHECK(isInOrder({button("Switch grid focus"), button("Back to start"), row, button("Edit"),
+                         button("Cut"), button("Copy"), button("Paste"), button("Wrap"), button("Select all"),
                          button("Select between two slots"), button("Rotate"), button("Dragging moves notes and patterns"),
                          button("Glide"), number("Velocity"), number("Tempo"), number("Shuffle %"),
                          button("Half speed"), button("Reverse"), button("Options"),
@@ -630,6 +630,7 @@ TEST_CASE("shared edits keep their order when the target changes between grids")
         CHECK(viewport->getWidth() <= 16 * look::size::slotWidth + 12);
         const auto& target = find<juce::Component>(rig.page, "Edit target");
         CHECK(target.getDescription() == "Notes");
+        rig.clickButton("Edit");
         rig.clickButton("Copy");
         const auto row = rig.placeOfButton("Automation");
         const auto checkRow = [&](const char* name) {
@@ -640,20 +641,21 @@ TEST_CASE("shared edits keep their order when the target changes between grids")
             CAPTURE(juce::String{name});
             CHECK(rig.page.getComponentAt(place.getCentre()) == &button);
         };
-        for (const auto* name : {"Clone notes", "Clone notes to the right", "Delete notes", "Copy", "Paste"})
+        for (const auto* name : {"Edit", "Cut", "Delete notes", "Copy", "Paste"})
             checkRow(name);
+        rig.clickButton("Edit");
         const auto before = rig.workspace.selection();
         rig.clickAt(strip, {42.0f, 22.0f});
-        for (const auto* name : {"New", "Clone", "Repeat", "Delete", "Copy group"})
+        for (const auto* name : {"New", "Clone", "Repeat", "Edit", "Delete"})
             checkRow(name);
-        for (const auto* name : {"Paste group as clones", "Paste group as repeats"})
+        for (const auto* name : {"Copy pattern notes", "Paste group as clones", "Paste group as repeats"})
             CHECK_FALSE(find(rig.page, name).isShowing());
         CHECK(target.getDescription() == "Patterns");
         CHECK_FALSE(find(rig.page, "Velocity").isShowing());
         CHECK_FALSE(find(rig.page, "Clone notes").isShowing());
         CHECK(rig.workspace.selection() == before);
         CHECK(isInOrder({rig.placeOfButton("New"), rig.placeOfButton("Clone"), rig.placeOfButton("Repeat"),
-                         rig.placeOfButton("Delete"), rig.placeOfButton("Copy group")}));
+                         rig.placeOfButton("Edit"), rig.placeOfButton("Delete")}));
         rig.clickAt(strip, {42.0f, 68.0f});
         rig.clickButton("Delete");
         REQUIRE_FALSE(rig.workspace.shownColumn().at(2));
@@ -663,6 +665,7 @@ TEST_CASE("shared edits keep their order when the target changes between grids")
         CHECK(target.getDescription() == "Notes");
         CHECK_FALSE(find(rig.page, "New").isShowing());
         CHECK_FALSE(find(rig.page, "Copy").isShowing());
+        rig.clickButton("Edit");
         checkRow("Paste");
         rig.clickButton("Automation");
         CHECK_FALSE(find(rig.page, "Clone notes").isShowing());
@@ -772,6 +775,7 @@ TEST_CASE("the rack alone leaves the footer and track sends available")
     for (const auto size : sizes) {
         RowsPage rig;
         rig.setPageSize(size);
+        rig.clickButton("Edit");
         rig.clickButton("Copy");
         rig.clickButton("Mixer");
         rig.clickButton("RACK");
@@ -1287,7 +1291,8 @@ TEST_CASE("a row label takes the target from Patterns and selects the track with
         RowsPage rig;
         rig.setPageSize(size);
         auto& cut = find(rig.page, "Cut");
-        CHECK(cut.getX() > find(rig.page, "Clone notes to the right").getRight());
+        rig.clickButton("Edit");
+        CHECK(cut.getX() > find(rig.page, "Edit").getRight());
         for (const auto* button : rig.all<juce::Button>())
             CHECK(button->getTitle() != "Select track");
         for (const auto* label : rig.all<juce::Label>())
@@ -1352,10 +1357,11 @@ TEST_CASE("Copy follows the selection and Paste follows the clipboard independen
         CAPTURE(size.x);
         RowsPage rig;
         rig.setPageSize(size);
+        rig.clickButton("Edit");
         const auto check = [&](bool copy, bool paste) {
-            CHECK(find(rig.page, "Copy").isShowing() == copy);
-            CHECK(find(rig.page, "Paste").isShowing() == paste);
-            CHECK(find(rig.page, "Wrap").isShowing() == paste);
+            CHECK(find(rig.page, "Copy").isEnabled() == copy);
+            CHECK(find(rig.page, "Paste").isEnabled() == paste);
+            CHECK(find(rig.page, "Wrap").isEnabled() == paste);
             auto* bar = find(rig.page, "Cut").getParentComponent();
             const auto order = juce::KeyboardFocusTraverser{}.getAllComponents(bar);
             const auto copyAt = std::ranges::find(order, &find(rig.page, "Copy"));
@@ -1399,7 +1405,13 @@ TEST_CASE("Pattern Copy pastes into one row of the Note Grid")
     rig.app.toggles.set(Toggle::pastedGapsErase, false);
     rig.clickAt(find<juce::Component>(rig.page, "Song"), {42.0f, 22.0f});
     REQUIRE(rig.workspace.selectedRow() == 0);
-    rig.clickButton("Copy group");
+    rig.clickButton("Edit");
+    auto& copy = find(rig.page, "Copy pattern notes");
+    REQUIRE(copy.isShowing());
+    REQUIRE(copy.isEnabled());
+    REQUIRE(rig.page.getComponentAt(rig.placeOf(copy).getCentre()) == &copy);
+    rig.clickButton("Copy pattern notes");
+    REQUIRE(rig.workspace.canPaste());
     const auto before = rig.app.editor.snapshot();
     int start = 0;
     bool wrap = false;
@@ -1442,12 +1454,14 @@ TEST_CASE("Wrap beside Paste works in an empty row and Auto step always wraps")
     SUBCASE("notes")
     {
         rig.workspace.select({0, 0, 1, 2});
+        rig.clickButton("Edit");
         rig.clickButton("Copy");
     }
     SUBCASE("a pattern")
     {
+        rig.clickButton("Edit");
         rig.clickAt(find<juce::Component>(rig.page, "Song"), {42.0f, 22.0f});
-        rig.clickButton("Copy group");
+        rig.clickButton("Copy pattern notes");
     }
     rig.clickSlot({8, 31});
     auto& wrap = find(rig.page, "Wrap");
@@ -1543,8 +1557,8 @@ TEST_CASE("Switch grid focus keeps the left edge as the middle commands expand")
         };
         const auto sparse = check();
         rig.workspace.select(SlotRect::spanning(RowsPage::start, {1, 5}));
-        rig.clickButton("Copy");
-        CHECK(check() < sparse);
+        rig.workspace.copy();
+        CHECK(check() == sparse);
         rig.clickButton("Automation");
         check();
         rig.clickButton("Switch grid focus");
@@ -1901,9 +1915,10 @@ TEST_CASE("footer switches value buttons and anchors drags without moving naviga
             rig.setPageSize(size);
             rig.clickSlot({2, 7});
             auto& velocity = find<juce::Slider>(rig.page, "Velocity");
-            CHECK_FALSE(find(rig.page, "Velocity").isShowing());
+            CHECK_FALSE(find(rig.page, "Velocity").isEnabled());
             if (full) {
                 rig.clickSlot(rig.start);
+                rig.clickButton("Edit");
                 rig.clickButton("Copy");
                 rig.workspace.select({1, 4, 1, 4});
                 CHECK(find(rig.page, "Velocity").isShowing());
@@ -1998,9 +2013,10 @@ TEST_CASE("Offset opens beside Velocity and steps through fractions of the selec
         rig.clickButton("Offset down");
         CHECK(value.getText() == "3/4");
         rig.clickSlot({2, 7});
-        CHECK_FALSE(track.isShowing());
+        CHECK(track.isShowing());
+        CHECK_FALSE(track.isEnabled());
         rig.clickSlot(rig.start);
-        rig.clickButton("Offset");
+        CHECK(track.isEnabled());
         CHECK(value.getText() == "3/4");
     }
 }
@@ -2010,6 +2026,7 @@ TEST_CASE("dragging Offset previews one edit and restores the footer on release 
     for (const auto size : sizes) {
         RowsPage rig;
         rig.setPageSize(size);
+        rig.clickButton("Edit");
         rig.clickButton("Copy");
         const auto closed = rig.places();
         const auto press = rig.placeOfButton("Offset").getCentre();
@@ -2159,17 +2176,16 @@ TEST_CASE("visible context commands share the row as the selection changes")
             CHECK(parts.back()->getRight() == rig.controls.getWidth());
             CHECK(rig.placeOfButton("Automation") == navigation);
         };
-        const auto checkHidden = [&](const char* name) {
+        const auto checkDisabled = [&](const char* name) {
             CAPTURE(juce::String{name});
             auto& button = find(rig.page, name);
-            CHECK_FALSE(button.isShowing());
+            CHECK(button.isShowing());
+            CHECK_FALSE(button.isEnabled());
             CHECK_FALSE(button.hasKeyboardFocus(false));
-            const auto* hit = rig.page.getComponentAt(rig.placeOf(button).getCentre());
-            CHECK(hit != &button);
         };
         auto& notes = find(rig.page, "Delete notes");
         const auto select = rig.placeOfButton("Select all");
-        checkHidden("Rotate");
+        checkDisabled("Rotate");
         checkRow();
         rig.workspace.select(SlotRect::spanning(RowsPage::start, {1, 5}));
         auto& rotate = find(rig.page, "Rotate");
@@ -2179,9 +2195,9 @@ TEST_CASE("visible context commands share the row as the selection changes")
         REQUIRE(rotate.hasKeyboardFocus(false));
         rig.workspace.tapSlot({1, 5});
         for (auto* name : {"Delete notes", "Clone notes", "Clone notes to the right", "Rotate"})
-            checkHidden(name);
+            checkDisabled(name);
         checkRow();
-        CHECK(rig.placeOfButton("Select all").getWidth() > select.getWidth());
+        CHECK(rig.placeOfButton("Select all") == select);
         rig.clickSlot(RowsPage::start);
         CHECK(notes.isShowing());
         CHECK(find(rig.page, "Clone notes").isShowing());
@@ -2193,9 +2209,9 @@ TEST_CASE("visible context commands share the row as the selection changes")
         checkRow();
         rig.pressWithReturn("Delete");
         for (auto* name : {"Delete", "Clone", "Repeat"})
-            checkHidden(name);
+            checkDisabled(name);
         checkRow();
-        CHECK(rig.placeOfButton("Dragging moves notes and patterns").getWidth() > move.getWidth());
+        CHECK(rig.placeOfButton("Dragging moves notes and patterns") == move);
         rig.clickButton("Undo");
         for (auto* name : {"Delete", "Clone", "Repeat"}) {
             auto& restored = find(rig.page, name);
@@ -2204,12 +2220,13 @@ TEST_CASE("visible context commands share the row as the selection changes")
         }
         checkRow();
         rig.clickSlot(RowsPage::start);
+        rig.clickButton("Edit");
         CHECK(find(rig.page, "Copy").isShowing());
-        CHECK_FALSE(find(rig.page, "Paste").isShowing());
+        checkDisabled("Paste");
         rig.clickButton("Copy");
         checkRow();
         rig.clickSlot({1, 5});
-        CHECK_FALSE(find(rig.page, "Copy").isShowing());
+        checkDisabled("Copy");
         CHECK(find(rig.page, "Paste").isShowing());
         checkRow();
         rig.clickButton("Automation");
@@ -2218,7 +2235,7 @@ TEST_CASE("visible context commands share the row as the selection changes")
         checkRow();
         rig.clickButton("Mixer");
         rig.clickButton("RACK");
-        CHECK_FALSE(find(rig.page, "Delete notes").isShowing());
+        checkDisabled("Delete notes");
         checkRow();
         rig.clickButton("Mixer");
         CHECK(find(rig.page, "Delete notes").isShowing());
@@ -2391,4 +2408,107 @@ TEST_CASE("Shift+Tab returns to the last Pattern Grid edit after Tab leaves the 
     REQUIRE_FALSE(add.isShowing());
     rig.type(juce::KeyPress{juce::KeyPress::tabKey, juce::ModifierKeys::shiftModifier, 0});
     CHECK(last->hasKeyboardFocus(false));
+}
+
+TEST_CASE("Edit keeps the same commands in place through selection, Follow and automation recording")
+{
+    for (const auto size : sizes) {
+        RowsPage rig;
+        rig.setPageSize(size);
+        auto& edit = find(rig.page, "Edit");
+        CHECK_FALSE(edit.getToggleState());
+        for (const bool clipboard : {false, true}) {
+            if (clipboard)
+                rig.clickButton("Edit");
+            for (const bool automation : {false, true}) {
+                if (automation)
+                    rig.clickButton("Automation");
+                CHECK(edit.getToggleState() == clipboard);
+                for (auto* name : {"Cut", "Copy", "Paste"})
+                    CHECK(find(rig.page, name).isShowing() == clipboard);
+                for (auto* name : {"Clone notes", "Clone notes to the right"})
+                    CHECK(find(rig.page, name).isShowing() != clipboard);
+                const auto positions = rig.places();
+                rig.clickSlot({2, 7});
+                auto& remove = find(rig.page, "Delete notes");
+                CHECK(remove.isShowing());
+                CHECK_FALSE(remove.isEnabled());
+                const auto before = rig.app.editor.snapshot();
+                rig.clickButton("Delete notes");
+                CHECK(rig.app.editor.snapshot() == before);
+                CHECK(rig.places() == positions);
+                rig.workspace.setWriting(true);
+                rig.workspace.setRecordOn(true);
+                rig.clickButton("Play");
+                rig.runSteps(3);
+                if (automation)
+                    REQUIRE(rig.workspace.moveControl(ControlName::from("track.1.volume").value(),
+                                                      clipboard ? 42.0 : 35.0));
+                rig.deliverChanges();
+                CHECK(rig.places() == positions);
+                rig.clickButton("Stop");
+                rig.workspace.setRecordOn(false);
+                if (automation)
+                    rig.clickButton("Automation");
+            }
+        }
+    }
+}
+
+TEST_CASE("Repeat keeps Delete away from the pointer and Edit follows the grid")
+{
+    for (const auto size : sizes) {
+        RowsPage rig;
+        rig.setPageSize(size);
+        rig.clickButton("Switch grid focus");
+        const auto repeat = rig.placeOfButton("Repeat");
+        const auto remove = rig.placeOfButton("Delete");
+        const auto count = rig.app.editor.song().order.size();
+        rig.clickButton("Repeat");
+        REQUIRE(rig.app.editor.song().order.size() == count + 1);
+        CHECK(rig.placeOfButton("Delete") == remove);
+        CHECK(rig.page.getComponentAt(repeat.getCentre()) == &find(rig.page, "Repeat"));
+        rig.clickButton("Edit");
+        for (auto* name : {"Paste group as clones", "Paste group as repeats", "Delete"})
+            CHECK(find(rig.page, name).isShowing());
+        for (auto* name : {"Clone", "Repeat", "Cut"})
+            CHECK_FALSE(find(rig.page, name).isShowing());
+        const auto paste = rig.placeOfButton("Paste group as repeats");
+        REQUIRE_FALSE(find(rig.page, "Paste group as repeats").isEnabled());
+        rig.clickButton("Paste group as repeats");
+        CHECK(rig.app.editor.song().order.size() == count + 1);
+        rig.workspace.setGroup(PlaceRange{0, 0});
+        REQUIRE(find(rig.page, "Copy group").isShowing());
+        rig.clickButton("Copy group");
+        rig.workspace.setGroup(std::nullopt);
+        rig.deliverChanges();
+        CHECK(rig.placeOfButton("Paste group as repeats") == paste);
+        CHECK(find(rig.page, "Paste group as repeats").isEnabled());
+        rig.clickButton("Switch grid focus");
+        CHECK(find(rig.page, "Cut").isShowing());
+        rig.clickButton("Edit");
+        CHECK(find(rig.page, "Clone notes").isShowing());
+    }
+}
+
+TEST_CASE("command shortcuts copy cut and paste with Edit off and on")
+{
+    for (const bool clipboard : {false, true}) {
+        RowsPage rig;
+        if (clipboard)
+            rig.clickButton("Edit");
+        const auto key = [&](char letter) { rig.type(juce::KeyPress{letter, juce::ModifierKeys::commandModifier, 0}); };
+        const auto note = rig.at(rig.start.track, rig.start.step);
+        key('c');
+        rig.clickSlot({2, 7});
+        key('v');
+        CHECK(rig.at(2, 7) == note);
+        rig.clickSlot({2, 7});
+        key('x');
+        CHECK(std::holds_alternative<Empty>(rig.at(2, 7)));
+        rig.clickSlot({2, 8});
+        key('v');
+        CHECK(rig.at(2, 8) == note);
+        CHECK(find(rig.page, "Edit").getToggleState() == clipboard);
+    }
 }

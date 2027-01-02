@@ -242,15 +242,22 @@ Question message(const juce::String& title, const juce::String& text, const juce
     return {.title = title, .text = text, .lines = lines, .answers = {{"OK"}}, .escape = 0};
 }
 
-// `arrived` is "back" or "here".
 Question haveNewNames(const std::vector<std::string>& arrivedNames, const BroughtOver& end, const AppFolders& folders,
-                      const juce::String& arrived)
+                      bool fromPreviousVersion)
 {
+    const juce::String arrived = fromPreviousVersion ? "here" : "back";
     std::vector<std::string> names;
     juce::StringArray lines;
+    const auto isTemplate = [&](const NewName& name) {
+        return fromPreviousVersion && name.wanted == "Songs/_template.rib" && name.got.starts_with("Songs/_template");
+    };
     for (const auto& name : end.newNames) {
         names.push_back(name.wanted);
-        lines.add(lineFor(name.wanted) + " is now " + shortNameOf(name.got));
+        if (isTemplate(name))
+            lines.add("Your old template file has been renamed to " +
+                      toText(name.got).fromLastOccurrenceOf("/", false, false));
+        else
+            lines.add(lineFor(name.wanted) + " is now " + shortNameOf(name.got));
     }
     const auto folderOf = [](const std::string& name) { return toText(name).upToLastOccurrenceOf("/", true, false); };
     const auto isAboutFolder = [&](const NewName& name) { return folderOf(name.wanted) != folderOf(name.got); };
@@ -261,6 +268,8 @@ Question haveNewNames(const std::vector<std::string>& arrivedNames, const Brough
     auto all = arrivedNames;
     std::ranges::transform(end.newNames, std::back_inserter(all), &NewName::got);
     const auto place = " in the folder " + Kinds{all}.pathIn(folders) + ".";
+    if (names.size() == 1 && isTemplate(end.newNames.front()))
+        return message(lines[0], reason + "Both are" + place);
     if (end.files == 1 && names.size() == 1)
         return message(quoted(shortNameOf(names.front())) + " is " + arrived + " as " +
                            quoted(shortNameOf(end.newNames.front().got)) + ".",
@@ -854,7 +863,7 @@ Question copiesNotDeleted(const SongsToBringBack& found, DiskResult why)
 
 Question songsAreBack(const SongsToBringBack& found, const BroughtOver& end, const AppFolders& folders)
 {
-    return haveNewNames(found.names(), end, folders, "back");
+    return haveNewNames(found.names(), end, folders, false);
 }
 
 Question songsNotBack(const BroughtOver& end)
@@ -912,7 +921,7 @@ juce::String areOver(size_t files, const SongsElsewhere& found)
 Question songsAreOver(const SongsElsewhere& found, const BroughtOver& end, const AppFolders& folders)
 {
     if (!end.newNames.empty())
-        return haveNewNames(found.files, end, folders, "here");
+        return haveNewNames(found.files, end, folders, true);
     return message(areOver(end.files, found), "They come from " + placeOf(found.from.folder) +
                                                   ", where the last copy of the app kept them. Now they are in " +
                                                   Kinds{found.files}.target(folders) +

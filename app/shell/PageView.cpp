@@ -16,6 +16,7 @@
 #include "../options/SettingsPage.h"
 #include "../songs/SongsArea.h"
 #include "../sound/OverloadLine.h"
+#include "../synth/OwnPresets.h"
 #include "../synth/SynthArea.h"
 #include "Drawer.h"
 #include "KeyGuide.h"
@@ -288,6 +289,7 @@ public:
                 songs.deleteSelection();
             return true;
         };
+        songs.onNumberButtonsChanged = [this] { shelf.refresh(); };
         shelf.selectPatterns = [this] { songs.pressSelect(); };
         shelf.stepPattern = [this](int steps) { songs.moveSelector({.steps = steps}); };
         shelf.changePatternNumber = [this](int step) { songs.changePatternNumber(step); };
@@ -315,11 +317,13 @@ public:
         commands.removeFromLeft(6);
         place(controls, commands);
         place(edits, commands);
-        const auto& patterns = edits.getChildren();
+        const auto patterns = songs.editButtons();
         switchGrid.onClick = [this] { targetPatterns(!editingPatterns); };
         controls.placeFooter({notes.toStart, notes.clear, notes.clone, notes.cloneToTheRight,
                               selection.select, selection.rotate, playback.halfSpeed, playback.reverse},
-                             {patterns.begin(), patterns.end()});
+                             {patterns.addNew, patterns.clone, patterns.repeat, patterns.remove, patterns.copy,
+                              patterns.pasteClones, patterns.pasteRepeats},
+                             [this] { refreshHotkeys(); });
         addMouseListener(&wheel, true);
         songs.addMouseListener(this, true);
         songs.groupButton().addMouseListener(this, false);
@@ -367,6 +371,7 @@ public:
             return false; // So that JUCE goes on from the grid.
         };
         keys.onRelease = [this] { lastInput.keyWentUp(); };
+        lastInput.onReturn = [this] { context.ownPresets.refreshFromDisk(); };
         files.onSongsShown = [this] { refreshHotkeys(); };
         context.workspace.addListener(this);
         context.songChanges.addChangeListener(this);
@@ -819,7 +824,13 @@ private:
             gridView.setViewPosition(0, row.getBottom() - visible.getHeight());
     }
 
-    void refreshFooter() { views.showFooter(footer, keyboard.showsPiano()); }
+    void refreshFooter()
+    {
+        views.showFooter(footer, keyboard.showsPiano());
+        auto* panel = frontPanel();
+        for (auto* control : shelf.getChildren())
+            control->setAccessible(panel == nullptr || !panel->covers(getLocalArea(control, control->getLocalBounds())));
+    }
 
     void present()
     {

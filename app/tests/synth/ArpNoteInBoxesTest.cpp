@@ -267,6 +267,56 @@ TEST_CASE("a number that somebody is typing for a note goes nowhere after anothe
     CHECK(rig.app.editor.song() == before);
 }
 
+TEST_CASE("Escape cancels the held arp pitch and keeps the released cutoff")
+{
+    BoxesRig rig;
+    rig.app.toggles.set(Toggle::velocityChangesSelection, true);
+    rig.app.workspace.select(SlotRect::spanning(arpSlot, otherArpSlot));
+    rig.settle();
+    REQUIRE_FALSE(rig.app.workspace.isArmed());
+    REQUIRE_FALSE(rig.app.workspace.isRecording());
+    const auto before = rig.app.editor.song();
+    ControlTurn cutoff{rig.instrument, controlInfo(Control::cutoff)};
+    ControlTurn pitch{rig.instrument, controlInfo(Control::arpeggio2)};
+    cutoff.dragBy(-0.1);
+    REQUIRE(rig.sound() != rig.soundBefore);
+    const auto cutoffOnly = rig.app.editor.song();
+    pitch.dragBy(2 * pitch.stepDistance());
+    REQUIRE(rig.chordAt(arpSlot).at(1) == 6);
+    REQUIRE(rig.chordAt(otherArpSlot).at(1) == 6);
+    cutoff.end();
+    pitch.takeBack();
+    CHECK(rig.app.editor.song() == cutoffOnly);
+    rig.app.workspace.undo();
+    CHECK(rig.app.editor.song() == before);
+    rig.app.workspace.redo();
+    CHECK(rig.app.editor.song() == cutoffOnly);
+}
+
+TEST_CASE("two fingers on an arp pitch and a sound control share one Undo step")
+{
+    BoxesRig rig;
+    rig.click(arpSlot);
+    const auto before = rig.app.editor.song();
+    const auto steps = undoStepsIn(rig.app.editor);
+    Pointer pitch{*rig.tile("arpeggio_2")};
+    Pointer sound{*rig.tile("cutoff")};
+    pitch.press();
+    sound.press();
+    for (int i = 0; i < 3; ++i) {
+        pitch.moveBy(0, -10);
+        sound.moveBy(0, 10);
+    }
+    pitch.release();
+    sound.release();
+    rig.settle();
+    REQUIRE(rig.chordAt(arpSlot) != arpOf(majorChord));
+    REQUIRE(rig.sound() != rig.soundBefore);
+    CHECK(undoStepsIn(rig.app.editor) == steps + 1);
+    rig.app.workspace.undo();
+    CHECK(rig.app.editor.song() == before);
+}
+
 TEST_CASE("a drag of another control goes on while an arp note is selected, and stays one undo step")
 {
     BoxesRig rig;

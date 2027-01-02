@@ -378,12 +378,16 @@ void SongsArea::refresh()
 
 void SongsArea::refreshButtons()
 {
+    const bool couldRaise = numberUp.isEnabled();
+    const bool couldLower = numberDown.isEnabled();
     explainButtons();
     refreshGroupButtons();
     const juce::String finishFirst = workspace.openPatternSelection() ? "Finish Select in the Pattern Grid first."
                                                                     : "Finish Clone or Select in the Note Grid first.";
     for (const auto& [action, button] : actionButtons)
         button->allowUnless(workspace.isHalfDone() ? finishFirst : arranger.whyNot(action));
+    if (onNumberButtonsChanged && (couldRaise != numberUp.isEnabled() || couldLower != numberDown.isEnabled()))
+        onNumberButtonsChanged();
 }
 
 void SongsArea::explainButtons()
@@ -413,6 +417,7 @@ void SongsArea::explainButtons()
 void SongsArea::refreshGroupButtons()
 {
     const auto selected = workspace.group();
+    copy.setTitle(!selected && !arranger.whyNot(Action::copyGroup) ? "Copy pattern notes" : "Copy group");
     copy.explain(selected ? "Remembers the columns of the group."
                           : "Copies the pattern for Paste in the Note Grid. At the top left, gaps erase too.");
     const auto toDelete = workspace.groupToDelete();

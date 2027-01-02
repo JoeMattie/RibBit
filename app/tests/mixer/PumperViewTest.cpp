@@ -491,3 +491,17 @@ TEST_CASE("visual snapshot of Dolphin Jumper pedal and own-curve large view at 1
         keepToLookAt(page, "pumper-own-curve-" + juce::String(size.x) + "x" + juce::String(size.y));
     }
 }
+
+TEST_CASE("Dolphin Jumper shows the editable endpoint with Attack")
+{
+    PumperRig rig;
+    rig.set(4, Pumper{.attack = PumperAttack{15}});
+    rig.open();
+    auto& pic = *rig.picture();
+    keepToLookAt(pic, "attack");
+    const auto plot = pic.plotArea();
+    rig.doubleClickAt(pic, {plot.getX() + 0.95f * plot.getWidth(), plot.getY() + 1});
+    REQUIRE(rig.pumper().customCurve);
+    const auto curve = *rig.pumper().customCurve;
+    CHECK((curve.active()[curve.active().size() - 2] == PumperCurvePoint{PumperCurveX{95}, PumperCurveY{100}}));
+}

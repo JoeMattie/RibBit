@@ -12,6 +12,14 @@ using namespace iconsequence::test;
 namespace {
 constexpr SlotPosition start = PageWithButtons::start;
 
+songs::BlockFrame& showingPatternFrame(PageWithButtons& rig)
+{
+    auto frames = rig.all<songs::BlockFrame>();
+    std::erase_if(frames, [](auto* frame) { return !frame->isShowing(); });
+    REQUIRE(frames.size() == 1);
+    return *frames.front();
+}
+
 void checkHighlight(juce::Component& part, juce::Rectangle<int> label)
 {
     const auto image = part.createComponentSnapshot(label);
@@ -615,6 +623,27 @@ TEST_CASE("the piano bank steps the selected pattern number or the note pitch wi
     CHECK_FALSE(down.isEnabled());
 }
 
+TEST_CASE("a Pattern Grid box disables both pattern number buttons on the piano bank")
+{
+    PageWithButtons rig;
+    auto& strip = find<juce::Component>(rig.page, "Song");
+    rig.clickAt(strip, {42, 22});
+    auto& up = find(rig.page, "Increase pattern number");
+    auto& down = find(rig.page, "Decrease pattern number");
+    rig.clickAt(up, up.getLocalBounds().toFloat().getCentre());
+    REQUIRE(up.isEnabled());
+    REQUIRE(down.isEnabled());
+    rig.window.changeKeys(juce::ModifierKeys::shiftModifier);
+    rig.window.pressAt(strip, {42.5f, 23.5f}, rig.time += 1000);
+    rig.window.dragTo(strip, {42.5f, 46.5f}, rig.time += 100);
+    rig.window.releaseAt(strip, {42.5f, 46.5f}, rig.time += 100);
+    rig.window.changeKeys(0);
+    deliverMessages();
+    REQUIRE(find(rig.page, "Delete").getButtonText() == "DELETE BOX");
+    CHECK_FALSE(up.isEnabled());
+    CHECK_FALSE(down.isEnabled());
+}
+
 TEST_CASE("forward Delete removes only the active pattern selection")
 {
     for (const auto& [box, computer] : {std::pair{false, false}, {false, true}, {true, false}, {true, true}}) {
@@ -669,9 +698,8 @@ TEST_CASE("Pattern Select extends with the pad and arrow keys, confirms and canc
         const auto notes = rig.workspace.selection();
         const auto before = rig.app.editor.snapshot();
         const auto& target = find<juce::Component>(rig.page, "Edit target");
-        const auto frames = rig.all<songs::BlockFrame>();
-        REQUIRE(frames.size() == 1);
-        auto& frame = *frames.front();
+        rig.clickButton(selectTitle);
+        auto& frame = showingPatternFrame(rig);
         const auto edge = [&] {
             REQUIRE(frame.isShowing());
             const auto image = frame.createComponentSnapshot(frame.getLocalBounds());
@@ -685,7 +713,6 @@ TEST_CASE("Pattern Select extends with the pad and arrow keys, confirms and canc
             CHECK(edge() == colour);
             CHECK(frame.block() == box);
         };
-        rig.clickButton(selectTitle);
         check({{0, 0}, 0, 0}, juce::Colours::white);
         rig.clickButton("Step forward");
         rig.type(juce::KeyPress::downKey);
@@ -741,12 +768,9 @@ TEST_CASE("Pattern Select left-drag on the page excludes the starting cell past 
     rig.clickAt(strip, spot({0, 0}, 0.5f, 0.5f));
     REQUIRE(rig.workspace.selectedSlot() == OrderSlot{0, 0});
     const auto before = rig.app.editor.snapshot();
-    const auto frames = rig.all<songs::BlockFrame>();
-    REQUIRE(frames.size() == 1);
-    auto& frame = *frames.front();
-
     rig.clickButton(selectTitle);
     REQUIRE(rig.workspace.openPatternSelection());
+    auto& frame = showingPatternFrame(rig);
     rig.window.pressAt(strip, spot({0, 0}, 0.8f, 0.5f), rig.time += 1000);
     rig.window.dragTo(strip, spot({1, 0}, 0.8f, 0.5f), rig.time += 50);
     deliverMessages();
@@ -984,4 +1008,28 @@ TEST_CASE("the first Note Grid click ends Pattern Select and selects the clicked
     rig.clickSlot({4, 9});
     CHECK_FALSE(rig.workspace.isHalfDone());
     CHECK(rig.workspace.selection() == SlotRect::single({4, 9}));
+}
+
+TEST_CASE("a screen reader can press Transpose only while the button is in reach")
+{
+    PageWithButtons rig;
+    auto& up = find(rig.page, "Transpose up a semitone");
+    REQUIRE(up.isAccessible());
+    REQUIRE(up.isEnabled());
+    SUBCASE("Mixer") { rig.clickButton("Mixer"); }
+    SUBCASE("Instrument Edit") { rig.clickButton("Instrument Edit"); }
+    SUBCASE("Song") { rig.type(juce::KeyPress::escapeKey); }
+    REQUIRE(rig.isPanelOpen());
+    const auto centre = rig.page.getLocalPoint(&up, up.getLocalBounds().getCentre());
+    const bool covered = rig.page.getComponentAt(centre) != &up;
+    CAPTURE(covered);
+    if (up.isAccessible() && up.isEnabled()) {
+        juce::Component& button = up;
+        REQUIRE(button.createAccessibilityHandler()->getActions().invoke(juce::AccessibilityActionType::press));
+        deliverMessages();
+    }
+    CHECK((rig.app.editor.song() == rig.song) == covered);
+    rig.type(juce::KeyPress::escapeKey);
+    CHECK(up.isAccessible());
+    CHECK(up.isEnabled());
 }

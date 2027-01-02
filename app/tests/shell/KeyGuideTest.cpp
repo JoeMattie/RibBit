@@ -13,7 +13,7 @@ using namespace iconsequence::test;
 namespace {
 
 constexpr int onShelf = 19, inRowsOfPiano = 8;
-constexpr int elsewhere = 7; // Song, X or Y, Cut, Copy, All and the two Octaves.
+constexpr int elsewhere = 5; // Song, X or Y, All and the two Octaves.
 
 struct GuidePage : PageWithButtons {
     juce::Component& logo() { return find<juce::Component>(page, "RibBit"); }
@@ -66,6 +66,7 @@ struct GuidePage : PageWithButtons {
             return {};
         const auto* tool = dynamic_cast<const ToolButton*>(&target);
         const auto drawn = tool != nullptr ? tool->drawnBounds() : target.getLocalBounds();
+        REQUIRE(isGuideShown());
         const auto corner = all<KeyGuide>().front()->getLocalArea(&target, drawn).getPosition();
         for (const auto& cap : caps())
             if (cap.place.contains(corner))
@@ -165,8 +166,8 @@ TEST_CASE("every button that has a key gets one cap, on the page and beside all 
         CHECK(cap.key != "5");
     }
     CHECK(rig.capOn("Song") == "Esc");
-    CHECK(rig.capOn("Cut") == withCommandKey("X"));
-    CHECK(rig.capOn("Copy") == withCommandKey("C"));
+    CHECK(rig.capOn("Cut").isEmpty());
+    CHECK(rig.capOn("Copy").isEmpty());
     CHECK(rig.capOn("Paste").isEmpty());
     CHECK(rig.capOn("Select all") == withCommandKey("A"));
     CHECK(rig.capOn("Glide").isEmpty());
@@ -175,6 +176,7 @@ TEST_CASE("every button that has a key gets one cap, on the page and beside all 
 TEST_CASE("of X and Y, the one that is not in view shows the key beside ], also right after a switch with that key")
 {
     GuidePage rig;
+    rig.clickButton("Edit");
     const auto letterAt = [](char place) { return systemLetterAt(place); };
     const auto key = keyAtPlace('\\', letterAt);
     rig.pointAtLogo();
@@ -183,7 +185,7 @@ TEST_CASE("of X and Y, the one that is not in view shows the key beside ], also 
         CHECK(rig.capOn("Song X") == (isAInView ? juce::String{} : key.label));
         CHECK(rig.capOn("Song Y") == (isAInView ? key.label : juce::String{}));
         CHECK(rig.capOn("Copy").isNotEmpty() == isAInView);
-        CHECK(rig.caps().size() == onShelf + elsewhere - (isAInView ? 0 : 4));
+        CHECK(rig.caps().size() == onShelf + elsewhere - (isAInView ? 0 : 3));
         rig.type({key.keyCode, 0, static_cast<juce::juce_wchar>(letterAt('\\'))});
     }
 }
@@ -223,14 +225,15 @@ TEST_CASE("while Computer is on, the keys of the piano are no hotkeys and have n
 TEST_CASE("only buttons that can be seen get a cap")
 {
     GuidePage rig;
+    rig.clickButton("Edit");
     rig.workspace.select(SlotRect::spanning(GuidePage::start, {1, 5}));
     rig.workspace.copy();
     rig.clickAt(find(rig.page, "Mixer"), {20.0f, 20.0f});
     REQUIRE(rig.isPanelOpen());
     rig.clickButton("FX Shelf");
     rig.pointAtFieldInRow();
-    // Transport and Back to start, Song and X or Y, five edits, Cut, All, Rotate and Select.
-    CHECK(rig.caps().size() == 5 + 2 + 5 + 4);
+    // Transport and Back to start, Song and X or Y, Delete, Cut, Copy, Paste, All, Rotate and Select.
+    CHECK(rig.caps().size() == 5 + 2 + 4 + 3);
     CHECK(rig.capOn("Delete notes") == "1");
     CHECK(rig.capOn("Paste") == withCommandKey("V"));
     CHECK(rig.capOn("Play") == "F1");
@@ -392,11 +395,14 @@ TEST_CASE("every hotkey badge matches a live visible control with no stray 4 or 
         CHECK(rig.capOn("Octave up") == "]");
         rig.pointAtNotes();
 
+        rig.clickButton("Edit");
         rig.workspace.select(SlotRect::spanning(GuidePage::start, {1, 6}));
         rig.workspace.copy();
         deliverMessages();
         rig.pointAtLogo();
         checkEveryCapMatchesLiveVisibleControl(rig);
+        CHECK(rig.capOn("Cut") == withCommandKey("X"));
+        CHECK(rig.capOn("Copy") == withCommandKey("C"));
         CHECK(rig.capOn("Paste") == withCommandKey("V"));
         CHECK(rig.capOn("Rotate") == "Q");
         rig.pointAtNotes();
@@ -526,6 +532,9 @@ TEST_CASE("the hotkey guide refreshes after non-songChanges actions while it sta
     CHECK(rig.capOn("Delete notes") == "1");
     checkEveryCapMatchesLiveVisibleControl(rig);
 
+    rig.button("Edit").onClick();
+    deliverMessages();
+    REQUIRE(rig.isGuideShown());
     rig.type(juce::KeyPress{'c', juce::ModifierKeys::commandModifier, 0});
     CHECK(rig.isGuideShown());
     CHECK(rig.capOn("Paste") == withCommandKey("V"));
@@ -542,6 +551,9 @@ TEST_CASE("the hotkey guide refreshes after non-songChanges actions while it sta
     CHECK(rig.capOn("Song") == "Esc");
     checkEveryCapMatchesLiveVisibleControl(rig);
 
+    rig.button("Edit").onClick();
+    deliverMessages();
+    REQUIRE(rig.isGuideShown());
     typeAt(rig, '2');
     CHECK(rig.isGuideShown());
     CHECK(rig.workspace.isCloning());
@@ -572,7 +584,7 @@ TEST_CASE("the hotkey guide refreshes after non-songChanges actions while it sta
     deliverMessages();
     CHECK_FALSE(rig.isGuideShown());
 
-    // Jumping back to column 1 via ~ (shownPlaceChanged) reveals Delete/Clone/Repeat/Copy.
+    // Jumping back to column 1 via ~ (shownPlaceChanged) enables Delete, Clone and Repeat.
     rig.clickButton("Automation");
     rig.openTwoColumns();
     rig.put(GuidePage::start.track, GuidePage::start.step, noteWith(60));

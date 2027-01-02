@@ -13,7 +13,7 @@ namespace iconsequence::mixer {
 
 // The large view of Milkshake (Tremolo): 16 vertical neon bars to paint custom step levels, with Steps toggle,
 // Length selector (4/8/12/16), Quick fills (All 100%, Alternating, Clear), and live moving playhead.
-class TremoloPicture final : public juce::Component, public juce::SettableTooltipClient {
+class TremoloPicture final : public juce::Component, public juce::SettableTooltipClient, private juce::Timer {
 public:
     TremoloPicture();
 
@@ -71,6 +71,9 @@ private:
         {TremoloPatternLength::of16, "16"},
     }};
 
+    void endGesture();
+    void timerCallback() override { endGesture(); }
+    void nudge(int step, int level);
     void updateHeaderStates();
     void updateHover(juce::Point<int> point);
     int clampedStepAtX(int x) const;
@@ -83,6 +86,8 @@ private:
     std::optional<int> playhead;
     std::optional<int> hovered;
     int focused = 0;
+    int clickedStep = -1;
+    int nudgedStep = -1;
     bool isPainting = false;
     int lastPaintedStep = -1;
     int lastPaintedLevel = -1;

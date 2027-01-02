@@ -376,6 +376,19 @@ TEST_CASE("New from File in Y survives a round trip to X before the first edit")
     CHECK_FALSE(session.desk.hasUnsavedChanges());
 }
 
+TEST_CASE("New skips a cloud-only default template")
+{
+    const test::TemporaryFolder disk;
+    const auto folders = disk.appFolders();
+    const auto song = folders.songs.getChildFile("Cloud.rib");
+    writeSongFile(song, customTemplateSong("Cloud", "Bo", 148));
+    TemplateSession session{folders, disk.folder.getChildFile("test.settings")};
+    session.spareDisk.isInCloud = [path = pathTo(song)](const auto& file) { return file == path; };
+    session.desk.setDefaultTemplate(song);
+    session.triggerNewSong();
+    CHECK(session.app.editor.song().tempo == Tempo{120});
+}
+
 TEST_CASE("New from File starts a detached untitled song whose Save never overwrites the source file")
 {
     const test::TemporaryFolder disk;
@@ -441,6 +454,40 @@ TEST_CASE("New from File starts a detached untitled song whose Save never overwr
     CHECK(session.desk.file() == juce::File{});
     CHECK(session.desk.title() == "New song");
     CHECK(test::contentOf(sourceFile) == sourceBefore);
+}
+
+TEST_CASE("The Songs window exposes the active default template to screen readers")
+{
+    const test::TemporaryFolder disk;
+    const auto folders = disk.appFolders();
+    for (const auto& name : {"Groove", "Beat"})
+        writeSongFile(folders.songs.getChildFile(juce::String{name} + ".rib"), customTemplateSong(name, "Bo", 148));
+    // JUCE only creates accessibility handlers for components with a native window handle.
+    juce::Component nativeWindow;
+    nativeWindow.addToDesktop(juce::ComponentPeer::windowIgnoresKeyPresses);
+    TemplateSession session{folders, disk.folder.getChildFile("test.settings")};
+    session.window.nativeHandle = nativeWindow.getWindowHandle();
+    session.openSongWindow();
+    auto& setDefault = session.button("Set Default");
+    auto* button = setDefault.getAccessibilityHandler();
+    REQUIRE(button != nullptr);
+    auto* container = button->getParent();
+    REQUIRE(container != nullptr);
+    const auto announces = [container](const juce::String& name) {
+        return std::ranges::any_of(container->getChildren(), [&](const auto* child) {
+            return child->getTitle() == "Default template: " + name;
+        });
+    };
+
+    session.selectRowNamed("Groove");
+    session.click(setDefault);
+    session.settle();
+    CHECK(announces("Groove"));
+    session.selectRowNamed("Beat");
+    session.click(setDefault);
+    session.settle();
+    CHECK(announces("Beat"));
+    CHECK_FALSE(announces("Groove"));
 }
 
 // Draws the Songs window with Set Default and New from File when ICONSEQUENCE_PICTURES names a folder:

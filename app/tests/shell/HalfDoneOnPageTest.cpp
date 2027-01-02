@@ -129,7 +129,7 @@ const std::vector<VelocityChange> velocityChanges{
     {"an arrow key",
      [](auto& rig) {
          rig.slider().setWantsKeyboardFocus(true); // Tab does not stop there, but a screen reader can.
-         if (rig.slider().isShowing())
+         if (rig.slider().isEnabled())
              rig.slider().grabKeyboardFocus();
          rig.type(juce::KeyPress::leftKey);
          juce::Component::unfocusAllComponents();
@@ -157,7 +157,7 @@ struct Button {
 const std::vector buttons{Button{"Clone", cloneTitle}, Button{"Select", selectTitle}};
 } // namespace
 
-TEST_CASE("Velocity is hidden while Clone or Select waits, and nothing changes it until they end")
+TEST_CASE("Velocity is disabled while Clone or Select waits, and nothing changes it until they end")
 {
     for (const auto& button : buttons)
         for (const bool isPlaying : {false, true}) {
@@ -170,16 +170,15 @@ TEST_CASE("Velocity is hidden while Clone or Select waits, and nothing changes i
             rig.clickButton(button.title);
             const Waiting waiting{rig};
             rig.checkCanUse(false);
-            CHECK_FALSE(rig.slider().isShowing());
-            CHECK_FALSE(find(rig.page, "Automation").isShowing());
+            CHECK(rig.slider().isShowing());
+            CHECK(find(rig.page, "Automation").isShowing());
+            CHECK_FALSE(find(rig.page, "Automation").isEnabled());
             rig.openNumberByScreenReader();
             CHECK_FALSE(rig.number().isBeingEdited());
             juce::Component::unfocusAllComponents(); // Return would press the button that has just been clicked.
             for (const auto& change : velocityChanges) {
                 CAPTURE(change.name);
-                // The old slider coordinates now belong to other commands.
-                if (change.input == VelocityChange::pointer ||
-                    (change.input == VelocityChange::arrow && rig.workspace.isCloning()))
+                if (change.input == VelocityChange::arrow && rig.workspace.isCloning())
                     continue;
                 change.happens(rig);
                 CHECK_FALSE(rig.number().isBeingEdited());
@@ -246,11 +245,11 @@ TEST_CASE("an arrow places the copy of Clone, but not while a number is typed")
         rig.type(juce::KeyPress::rightKey);
         check(rig, true);
     }
-    SUBCASE("with Velocity hidden while Clone waits")
+    SUBCASE("with Velocity disabled while Clone waits")
     {
         VelocityPage rig;
         rig.clickButton(cloneTitle);
-        CHECK_FALSE(rig.slider().isShowing());
+        CHECK(rig.slider().isShowing());
         rig.type(juce::KeyPress::rightKey);
         check(rig, true);
         rig.checkThatItSays(rig.usual);

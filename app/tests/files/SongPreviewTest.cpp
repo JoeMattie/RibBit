@@ -55,7 +55,8 @@ struct PreviewRig : SongWindowRig {
     juce::String message()
     {
         for (auto* child : songWindow()->getChildren())
-            if (auto* label = dynamic_cast<juce::Label*>(child); label != nullptr && label->isVisible())
+            if (auto* label = dynamic_cast<juce::Label*>(child);
+                label != nullptr && label->isVisible() && label->getName() != "Default template")
                 return label->getText();
         return {};
     }

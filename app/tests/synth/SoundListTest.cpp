@@ -399,3 +399,102 @@ TEST_CASE("a factory folder and both user folders have distinct names even when 
     CHECK(folders[folders.size() - 2]->getButtonText() == "Kick (yours 2)");
     CHECK(folders.back()->getButtonText() == "Kick (yours)");
 }
+
+TEST_CASE("Custom swaps only the two sounds, remembers the folder and puts new saves first")
+{
+    ListRig rig{0};
+    for (auto name : {"alpha", "Bravo", "Charlie"})
+        REQUIRE(rig.own.save({Instrument{.name = name, .controls = {}}}).ok());
+    rig.openList();
+    rig.openFolder("Custom 1");
+    test::HiddenWindow window{*rig.page};
+    const juce::ScopedValueSetter<bool (*)()> notLost{MouseCarry::isMouseLost, +[] { return false; }};
+    auto time = juce::Time::currentTimeMillis();
+    const auto swapEnds = [&] {
+        auto& target = rig.buttonFor("Charlie");
+        window.press(rig.buttonFor("alpha"), time += 1000);
+        window.dragTo(target, target.getLocalBounds().toFloat().getCentre(), time += 30);
+        window.release(target, time += 30);
+        rig.settle();
+    };
+    const auto before = rig.sound();
+    swapEnds();
+    CHECK(rig.sound() == before);
+    CHECK(ListRig::namesOn(rig.sounds()) == "Charlie, Bravo, alpha");
+    rig.openFolder("A-Z");
+    swapEnds();
+    CHECK(ListRig::namesOn(rig.sounds()) == "alpha, Bravo, Charlie");
+    REQUIRE(rig.own.save({Instrument{.name = "Zulu", .controls = {}}}).ok());
+    rig.openFolder("Defaults");
+    rig.openFolder("Custom 1");
+    CHECK(ListRig::namesOn(rig.sounds()) == "alpha, Bravo, Charlie, Zulu");
+    rig.openFolder("Custom");
+    CHECK(ListRig::namesOn(rig.sounds()) == "Zulu, Charlie, Bravo, alpha");
+    rig.buttonFor("Charlie").onClick();
+    rig.settle();
+    CHECK(rig.sound().name == "Charlie");
+}
+
+TEST_CASE("Custom swaps in a factory folder leave Sound ranked and the user folder independent")
+{
+    test::Rig rig;
+    OwnPresetsInMemory own;
+    const auto& kick = factoryPresets(Family::kick);
+    REQUIRE(own.save({kick[0].sound, "Kick"}));
+    REQUIRE(own.save({kick[1].sound, "Kick"}));
+    PresetList presets{factoryFolders(), own, rig.app};
+    OpenInstrument instrument{rig.app, controlTable(), presets};
+    SynthPage page{rig.app, instrument, SynthPage::Shows::sounds};
+    page.setSize(1248, 169);
+    test::HiddenWindow window{page};
+    const juce::ScopedValueSetter<bool (*)()> notLost{MouseCarry::isMouseLost, +[] { return false; }};
+    const auto show = [&](const juce::String& name) {
+        test::press(page, name);
+        test::deliverMessages();
+        return ListRig::buttonsIn(*viewsIn(page).at(1));
+    };
+    auto buttons = show("Factory folder Kick");
+    REQUIRE(buttons.size() == kick.size());
+    const auto first = toText(kick.front().sound.name);
+    const auto third = toText(kick[2].sound.name);
+    CHECK(buttons.front()->getButtonText() == first);
+    const auto time = juce::Time::currentTimeMillis();
+    window.press(*buttons.front(), time);
+    window.dragTo(*buttons[2], buttons[2]->getLocalBounds().getCentre().toFloat(), time + 30);
+    window.release(*buttons[2], time + 60);
+    test::deliverMessages();
+    CHECK(show("Custom").front()->getButtonText() == third);
+    CHECK(show("Sound").front()->getButtonText() == first);
+    CHECK(show("Custom").front()->getButtonText() == third);
+    CHECK(show("Kick (yours)").size() == 2);
+    CHECK(show("Factory folder Kick").front()->getButtonText() == third);
+}
+
+TEST_CASE("Custom swaps stay separate from Sound when a user changes a preset in place")
+{
+    ListRig rig{0};
+    Instrument rough{.name = "Ash", .controls = {{"waveform", "tear"}, {"lfo_amount", 95.0}}};
+    Instrument clean{.name = "Zinc", .controls = {{"waveform", "sine"}}};
+    REQUIRE(rig.own.save({rough}));
+    REQUIRE(rig.own.save({clean}));
+    rig.openList();
+    rig.openFolder("Custom 1");
+    rig.openFolder("Sound");
+    const auto waitFor = [&](const juce::String& names) {
+        const auto until = juce::Time::getMillisecondCounterHiRes() + 5000;
+        while (ListRig::namesOn(rig.sounds()) != names && juce::Time::getMillisecondCounterHiRes() < until) {
+            juce::Thread::sleep(2);
+            rig.settle();
+        }
+        CHECK(ListRig::namesOn(rig.sounds()) == names);
+    };
+    waitFor("Zinc, Ash");
+    std::swap(clean.controls, rough.controls);
+    REQUIRE(rig.own.replace(rig.presets.ownNumber({"Ash"}), {rough}));
+    REQUIRE(rig.own.replace(rig.presets.ownNumber({"Zinc"}), {clean}));
+    rig.own.changes.sendChangeMessage();
+    waitFor("Ash, Zinc");
+    rig.buttonFor("Ash").onClick();
+    rig.settle();
+    CHECK(rig.sound().controls == rough.controls);
+}

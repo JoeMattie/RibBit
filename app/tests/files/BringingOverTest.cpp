@@ -42,6 +42,55 @@ TEST_CASE("bringing over: a new copy of the app has the songs of the last one, a
     CHECK(copies.older.getChildFile("Songs/Bus.rib").loadFileAsString() == "bus");
 }
 
+TEST_CASE("bringing over: the old template only needs a new name when its bytes differ")
+{
+    TwoCopies copies;
+    copies.saveInOlder("_template", "old");
+    const auto songs = copies.newer.getChildFile("Songs");
+    const auto current = songs.getChildFile("_template.rib");
+    SUBCASE("identical")
+    {
+        DeskRig::putOnDisk(current, "old");
+        Started rig{copies};
+        CHECK(rig.asked().isEmpty());
+        CHECK(TwoCopies::songsIn(songs) == juce::StringArray{"old"});
+    }
+    SUBCASE("same length, different bytes")
+    {
+        DeskRig::putOnDisk(current, "new");
+        Started rig{copies};
+        rig.answer("Bring over");
+        CHECK(rig.asked() == "Your old template file has been renamed to _template2.rib");
+        CHECK(copies.songInNewer("_template2") == "old");
+        CHECK(copies.songInNewer("_template") == "new");
+    }
+    SUBCASE("the first backup name is taken")
+    {
+        DeskRig::putOnDisk(current, "new");
+        DeskRig::putOnDisk(songs.getChildFile("_template2.rib"), "taken");
+        Started rig{copies};
+        rig.answer("Bring over");
+        CHECK(rig.asked() == "Your old template file has been renamed to _template3.rib");
+        CHECK(copies.songInNewer("_template3") == "old");
+        CHECK(copies.songInNewer("_template2") == "taken");
+        CHECK(copies.songInNewer("_template") == "new");
+    }
+    SUBCASE("a song also needs a new name")
+    {
+        copies.saveInOlder("Bus", "bus");
+        DeskRig::putOnDisk(songs.getChildFile("Bus.rib"), "another bus");
+        DeskRig::putOnDisk(current, "new");
+        Started rig{copies};
+        rig.answer("Bring over");
+        REQUIRE(rig.desk.question());
+        const auto& lines = rig.desk.question()->lines;
+        CHECK(lines.contains("Your old template file has been renamed to _template2.rib"));
+        CHECK(lines.contains("Bus is now Bus 2"));
+        CHECK(copies.songInNewer("Bus 2") == "bus");
+    }
+    CHECK(copies.older.getChildFile("Songs/_template.rib").loadFileAsString() == "old");
+}
+
 TEST_CASE("bringing over: the app asks when there are songs already")
 {
     TwoCopies copies;

@@ -10,6 +10,17 @@ function modifiers(e) {
     return (e.shiftKey ? 1 : 0) | (e.ctrlKey || e.metaKey ? 2 : 0) | (e.altKey ? 4 : 0);
 }
 
+// WheelEvent has no device type. Recognise whole Chrome ticks on one axis
+// and keep other pixel motion at JUCE's precise scrolling speed.
+function unitsPerNotch({deltaMode, deltaX, deltaY}) {
+    if (deltaMode === 1) return 3;
+    if (deltaMode === 2) return 1;
+    if (deltaX && deltaY) return;
+    const pixels = deltaX || deltaY;
+    if (pixels % 120 === 0) return 120;
+    if (pixels % 100 === 0) return 100;
+}
+
 export function listen(canvas, api, redraw, onGesture) {
     const previousTouchAction = canvas.style.touchAction;
     const previousTabIndex = canvas.getAttribute('tabindex');
@@ -73,10 +84,11 @@ export function listen(canvas, api, redraw, onGesture) {
         const point = position(event);
         if (!point || active) return;
         event.preventDefault();
-        const scale = [1, 16, canvas.height][event.deltaMode] / -100;
+        const units = unitsPerNotch(event);
+        const scale = units ? -(60 / 256) / units : -1 / 512;
         api.mouse(point.x, point.y);
         api.wheel(point.x, point.y, event.deltaX * scale, event.deltaY * scale,
-                  performance.timeOrigin + event.timeStamp, modifiers(event));
+                  performance.timeOrigin + event.timeStamp, modifiers(event), !units);
         flush();
     }
 

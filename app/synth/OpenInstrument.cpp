@@ -802,8 +802,7 @@ std::shared_ptr<const OpenInstrument::Turn> OpenInstrument::beginTurn(bool byFin
     if (!oscillatorNow)
         return nullptr;
     const auto here = info != nullptr ? controlHere(*info) : std::optional{ControlAt{*oscillatorNow}};
-    if (auto other = turnByFinger.lock();
-        byFinger && other && isOpen(*other) && other->control.arpNote == here->arpNote)
+    if (auto other = turnByFinger.lock(); byFinger && other && isOpen(*other))
         return other;
     auto turn = std::make_shared<const Turn>(workspace, *here);
     if (byFinger)

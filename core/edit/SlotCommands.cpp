@@ -11,7 +11,20 @@ namespace iconsequence {
 
 namespace {
 
-using GridChange = std::function<Status(const Song&, SlotGrid&)>;
+struct GridEdits {
+    SlotGrid slots;
+    std::vector<SlotPosition> placed;
+
+    void put(SlotPosition position, const Slot& slot)
+    {
+        slots.at(position) = slot;
+        if (std::holds_alternative<Note>(slot))
+            placed.push_back(position);
+    }
+};
+
+using GridChange = std::function<Status(const Song&, GridEdits&)>;
+using RectChange = std::function<Status(const Song&, SlotGrid&)>;
 
 Error outsideGrid()
 {
@@ -49,10 +62,15 @@ Status changeGrid(Song& song, int place, const GridChange& change)
     if (place < 0 || place >= static_cast<int>(song.order.size()))
         return refused("That position is no longer in the song.");
     const SlotGrid before = slotsOf(song, song.order.at(place));
-    SlotGrid after = before;
+    GridEdits after{before, {}};
     if (const Status status = change(song, after); !status)
         return status;
-    return writeChanges(song, place, before, after);
+    if (const Status status = writeChanges(song, place, before, after.slots); !status)
+        return status;
+    // Rows can share a pattern. Resolve neighbours after all rows have written their slots.
+    for (const auto position : after.placed)
+        resolveNoteOffsets(song, place, position, NoteEdit::placement);
+    return Done{};
 }
 
 Command changeColumn(std::string label, int place, GridChange change)
@@ -61,13 +79,13 @@ Command changeColumn(std::string label, int place, GridChange change)
         [place, change = std::move(change)](Song& song) { return changeGrid(song, place, change); }};
 }
 
-Command changeRect(std::string label, int place, const SlotRect& rect, GridChange change)
+Command changeRect(std::string label, int place, const SlotRect& rect, RectChange change)
 {
     return changeColumn(std::move(label), place,
-        [rect, change = std::move(change)](const Song& song, SlotGrid& grid) -> Status {
+        [rect, change = std::move(change)](const Song& song, GridEdits& edits) -> Status {
             if (!isInGrid(rect))
                 return outsideGrid();
-            return change(song, grid);
+            return change(song, edits.slots);
         });
 }
 
@@ -107,8 +125,15 @@ bool isWhole(const SlotBlock& block)
         && block.slots.size() == static_cast<std::size_t>(block.tracks) * static_cast<std::size_t>(block.steps);
 }
 
+void clearBlockedOffset(TrackSlots& track, int step)
+{
+    if (step + 1 < stepCount && std::holds_alternative<Note>(track.at(step + 1)))
+        if (auto* note = std::get_if<Note>(&track.at(step)))
+            note->offset = {};
+}
+
 /// Slots that would land outside the grid are left out.
-void lay(SlotGrid& grid, SlotPosition topLeft, const SlotBlock& block, PasteOptions options)
+void lay(GridEdits& edits, SlotPosition topLeft, const SlotBlock& block, PasteOptions options)
 {
     auto next = block.slots.begin();
     for (int track = 0; track < block.tracks; ++track) {
@@ -117,7 +142,7 @@ void lay(SlotGrid& grid, SlotPosition topLeft, const SlotBlock& block, PasteOpti
             const SlotPosition target{topLeft.track + track, options.targetStep(topLeft.step + step)};
             const bool leaveAlone = options.gaps == Gaps::keep && std::holds_alternative<Empty>(slot);
             if (isInGrid(target) && !leaveAlone)
-                grid.at(target) = slot;
+                edits.put(target, slot);
         }
     }
 }
@@ -128,20 +153,20 @@ Command dragSlots(std::string label, int place, const SlotRect& rect, SlotDistan
 {
     return {std::move(label), place, [=](Song& song) -> Status {
                 SlotBlock block;
-                const Status lifted = changeGrid(song, place, [&](const Song&, SlotGrid& grid) -> Status {
+                const Status lifted = changeGrid(song, place, [&](const Song&, GridEdits& edits) -> Status {
                     if (!isInGrid(rect))
                         return outsideGrid();
-                    block = copySlots(grid, rect);
+                    block = copySlots(edits.slots, rect);
                     if (originals == Originals::remove)
-                        empty(grid, rect);
+                        empty(edits.slots, rect);
                     return Done{};
                 });
                 if (!lifted)
                     return lifted;
                 // A step of its own: when a pattern stands in two rows, a note can land on the slot it came from.
-                return changeGrid(song, place, [&](const Song&, SlotGrid& grid) -> Status {
+                return changeGrid(song, place, [&](const Song&, GridEdits& edits) -> Status {
                     const SlotDistance allowed = limitToGrid(rect, distance);
-                    lay(grid, {rect.track + allowed.tracks, rect.step + allowed.steps}, block, {.gaps = Gaps::keep});
+                    lay(edits, {rect.track + allowed.tracks, rect.step + allowed.steps}, block, {.gaps = Gaps::keep});
                     return Done{};
                 });
             }};
@@ -166,6 +191,22 @@ const char* labelForWriting(const Slot& slot)
 
 } // namespace
 
+void resolveNoteOffsets(TrackSlots& track, int step, NoteEdit edit)
+{
+    clearBlockedOffset(track, step);
+    if (edit == NoteEdit::placement && step > 0)
+        clearBlockedOffset(track, step - 1);
+}
+
+void resolveNoteOffsets(Song& song, int place, SlotPosition position, NoteEdit edit)
+{
+    const auto id = song.order.at(place).at(rowOf(position.track));
+    if (id) {
+        auto& track = song.findPattern(*id)->slots.at(inPattern(position).track);
+        resolveNoteOffsets(track, position.step, edit);
+    }
+}
+
 SlotBlock copySlots(const SlotGrid& grid, const SlotRect& rect)
 {
     SlotBlock block{.tracks = rect.tracks, .steps = rect.steps, .slots = {}};
@@ -183,11 +224,11 @@ Command setSlot(int place, SlotPosition position, Slot newSlot)
 Command setSlots(int place, std::vector<NewSlot> newSlots)
 {
     const char* label = newSlots.empty() ? "Clear" : labelForWriting(newSlots.front().slot);
-    return changeColumn(label, place, [newSlots = std::move(newSlots)](const Song& song, SlotGrid& grid) -> Status {
+    return changeColumn(label, place, [newSlots = std::move(newSlots)](const Song& song, GridEdits& edits) -> Status {
         for (const auto& [position, slot] : newSlots) {
             if (!isInGrid(position))
                 return outsideGrid();
-            grid.at(position) = slot;
+            edits.put(position, slot);
             if (const auto* note = std::get_if<Note>(&slot))
                 if (const Status status = checkCanPlay(song, note->instrument); !status)
                     return status;
@@ -209,12 +250,12 @@ Command cutSlots(int place, const SlotRect& rect)
 Command pasteSlots(int place, SlotPosition topLeft, SlotBlock block, PasteOptions options)
 {
     return changeColumn("Paste", place,
-        [topLeft, block = std::move(block), options](const Song&, SlotGrid& grid) -> Status {
+        [topLeft, block = std::move(block), options](const Song&, GridEdits& edits) -> Status {
             if (!isInGrid(topLeft))
                 return outsideGrid();
             if (!isWhole(block))
                 return refused("There is nothing to paste. Copy some slots first.");
-            lay(grid, topLeft, block, options);
+            lay(edits, topLeft, block, options);
             return Done{};
         });
 }
@@ -253,11 +294,11 @@ Command transposeSlots(int place, const SlotRect& rect, int semitones, Transpose
 
 Command setPitches(int place, std::vector<NotePitch> pitches)
 {
-    return changeColumn("Transpose", place, [pitches = std::move(pitches)](const Song&, SlotGrid& grid) -> Status {
+    return changeColumn("Transpose", place, [pitches = std::move(pitches)](const Song&, GridEdits& edits) -> Status {
         for (const auto& [position, pitch] : pitches) {
             if (!isInGrid(position))
                 return outsideGrid();
-            if (auto* note = std::get_if<Note>(&grid.at(position)))
+            if (auto* note = std::get_if<Note>(&edits.slots.at(position)))
                 note->pitch = pitch;
         }
         return Done{};
@@ -290,7 +331,16 @@ Command setVelocity(int place, const SlotRect& rect, Velocity velocity)
 Command setOffset(int place, const SlotRect& rect, NoteOffset offset)
 {
     return changeRect("Offset", place, rect, [=](const Song&, SlotGrid& grid) -> Status {
-        forEachNote(grid, rect, [=](Note& note) { note.offset = offset; });
+        for (int track = rect.track; track < rect.track + rect.tracks; ++track) {
+            for (int step = rect.step; step < rect.step + rect.steps; ++step) {
+                if (!rect.contains({track, step}))
+                    continue;
+                if (auto* note = std::get_if<Note>(&grid.at({track, step}))) {
+                    note->offset = offset;
+                    resolveNoteOffsets(grid.slots.at(track), step, NoteEdit::offset);
+                }
+            }
+        }
         return Done{};
     });
 }

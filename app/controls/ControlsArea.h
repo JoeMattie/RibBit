@@ -11,8 +11,7 @@ namespace iconsequence {
 struct AppContext;
 
 /// The two rows of editing tools, tempo controls and the way to the mixer.
-class ControlsArea final : public juce::Component, private Workspace::Listener, private juce::ChangeListener,
-                           private juce::ComponentListener {
+class ControlsArea final : public juce::Component, private Workspace::Listener, private juce::ChangeListener {
 public:
     explicit ControlsArea(AppContext&);
     ~ControlsArea() override;
@@ -27,7 +26,10 @@ public:
     struct FooterButtons {
         ToolButton &toStart, &clear, &clone, &repeat, &select, &rotate, &halfSpeed, &reverse;
     };
-    void placeFooter(FooterButtons, const std::vector<juce::Component*>& patterns);
+    struct PatternButtons {
+        juce::Component &addNew, &clone, &repeat, &remove, &copy, &pasteClones, &pasteRepeats;
+    };
+    void placeFooter(FooterButtons, PatternButtons, std::function<void()> refreshHotkeys);
 
     void paint(juce::Graphics&) override;
     void resized() override;
@@ -42,8 +44,6 @@ private:
     void connectOptions();
     void refresh();
     void refreshDragAction();
-    void componentEnablementChanged(juce::Component&) override { layoutFooter(); }
-    void showCommand(juce::Component&);
     void layoutFooter();
 
     void modeChanged() override { refresh(); }
@@ -58,8 +58,13 @@ private:
     bool patternTarget = false;
 
     ValueSliderRow row;
-    std::vector<juce::Component*> footer;
-    std::vector<juce::Component*> noteEdits, patternEdits, sharedEdits;
+    enum class Show { always, clone, clipboard, never };
+    struct CommandButton {
+        juce::Component* part;
+        Show notes, automation, patterns;
+    };
+    std::vector<CommandButton> footer;
+    ToolButton edit{Icon::write, "EDIT", "Edit", "Show clipboard tools in place of Clone and Repeat"};
     NumberControl tempo{"Tempo", "Tempo in beats per minute", {Tempo::lowest, Tempo::highest, 120}};
     ToolButton slower{minusSign(), "Slower", "Slower", "One beat per minute less"};
     ToolButton faster{"+", "Faster", "Faster", "One beat per minute more"};

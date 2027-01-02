@@ -21,10 +21,12 @@ struct EraseStroke {
 
     void extend(juce::Point<float> point)
     {
+        if (previous == point)
+            return;
         const auto start = previous.value_or(point);
         previous = point;
-        auto [x, y] = start.toInt();
-        const auto end = point.toInt();
+        auto [x, y] = insideSegment(start, point);
+        const auto end = insideSegment(point, start);
         const int across = end.x > x ? 1 : -1;
         const int down = end.y > y ? 1 : -1;
         const auto width = std::abs(point.x - start.x);
@@ -52,6 +54,19 @@ struct EraseStroke {
     }
 
 private:
+    // At a corner the cell containing the sample may lie entirely outside the stroke.
+    static juce::Point<int> insideSegment(juce::Point<float> point, juce::Point<float> toward)
+    {
+        auto cell = point.toInt();
+        if (cell.toFloat() == point && point.x != toward.x && point.y != toward.y) {
+            if (toward.x < point.x)
+                --cell.x;
+            if (toward.y < point.y)
+                --cell.y;
+        }
+        return cell;
+    }
+
     juce::Rectangle<int> boxAt(juce::Point<int> point) const
     {
         if (footprint.isEmpty())

@@ -95,6 +95,7 @@ public:
     using OwnPreset = OwnPresetOf<Content>;
 
     virtual ~OwnPresetsOf() = default;
+    virtual void refreshFromDisk() {}
 
     // In the order to show them. Do not keep the reference: the list can change with each message.
     virtual const std::vector<OwnPreset>& all() const = 0;

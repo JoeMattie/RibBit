@@ -2197,7 +2197,7 @@ void SongDesk::askToDelete(OpenSong& own, const std::vector<juce::File>& songs, 
         return;
     struct Looked {
         std::map<std::filesystem::path, FileThen> songs;
-        bool hasCopy = false;
+        bool allHaveCopies = true;
         std::vector<FileStep> canGo = {};
         std::vector<FileThatStays> mustStay = {};
     };
@@ -2218,8 +2218,8 @@ void SongDesk::askToDelete(OpenSong& own, const std::vector<juce::File>& songs, 
                 }
                 looked.canGo.push_back(step);
                 const auto now = fileNow(disk, homes(), step.file);
-                if (keepsCopies && now.content && !now.homeFolder.empty() && !looked.hasCopy)
-                    looked.hasCopy = SpareCopies::hasCopyOf(disk, copies, now.homeFolder, step.file, *now.content);
+                looked.allHaveCopies = looked.allHaveCopies && keepsCopies && now.content && !now.homeFolder.empty() &&
+                                       SpareCopies::hasCopyOf(disk, copies, now.homeFolder, step.file, *now.content);
                 looked.songs[step.file] = now;
             }
             return looked;
@@ -2239,7 +2239,7 @@ void SongDesk::askToDelete(OpenSong& own, const std::vector<juce::File>& songs, 
                                 .doStep = doStep,
                                 .where = questions::inRecycleBin(),
                                 .then = then};
-            ask(alsoSaying(whyTheyStay(found.mustStay), question(found.canGo, found.hasCopy)),
+            ask(alsoSaying(whyTheyStay(found.mustStay), question(found.canGo, found.allHaveCopies)),
                 {[this, work] { changeFiles(work); }, {}});
             finishLook();
         });
