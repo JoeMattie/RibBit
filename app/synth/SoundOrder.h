@@ -16,6 +16,8 @@ public:
     void select(Mode);
     static juce::String folderKey(const SoundFolder&);
     void arrange(const SoundFolder&, std::vector<PresetList::Entry>&);
+    bool isFavorite(const juce::String& name) const { return favorites.contains(name); }
+    void toggleFavorite(const SoundFolder&, const juce::String& name);
     void swap(const SoundFolder&, const juce::String& first, const juce::String& second);
     std::function<void()> scoresReady;
 
@@ -28,7 +30,7 @@ private:
 
     juce::PropertySet& settings;
     Mode selected;
-    juce::StringArray names;
+    juce::StringArray names, favorites;
     std::map<juce::String, std::map<std::string, Scored>> scores;
 #if !defined(__EMSCRIPTEN__)
     std::optional<BackgroundWork> worker;
