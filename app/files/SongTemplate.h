@@ -16,13 +16,13 @@ juce::File shippedTemplateFile(const AppFolders&);
 void ensureShippedTemplate(Disk&, const AppFolders&);
 
 // The persisted default template path if set, or empty when unset.
-juce::File savedDefaultTemplate(const juce::PropertySet&);
+juce::File savedDefaultTemplate(const juce::PropertySet&, const AppFolders&);
 
 // The persisted default template path, falling back to _template.rib in the default songs folder.
 juce::File configuredDefaultTemplate(const juce::PropertySet&, const AppFolders&);
 
 void initDefaultTemplateSetting(juce::PropertySet&, const AppFolders&);
-void setDefaultTemplateSetting(juce::PropertySet&, const juce::File& song);
+void setDefaultTemplateSetting(juce::PropertySet&, const AppFolders&, const juce::File& song);
 
 // Clears title and identity so a song loaded from a template starts as a fresh detached new song.
 Song detachedFromTemplate(Song);

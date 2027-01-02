@@ -1085,9 +1085,7 @@ TEST_CASE("Piano restores Keytar or Pads after Instrument Edit and selects piano
                 CHECK_FALSE(lit("Piano"));
                 rig.clickButton("Instrument Edit");
                 REQUIRE(lit("Instrument Edit"));
-                CHECK(std::ranges::none_of(rig.all<juce::Button>(), [](const auto* button) {
-                    return button->getButtonText() == "Close";
-                }));
+                CHECK(isInReach(find(rig.page, "Close")));
                 rig.pressWithReturn("Piano");
                 REQUIRE_FALSE(lit("Instrument Edit"));
                 CHECK(lit(surface));
