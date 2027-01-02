@@ -255,7 +255,7 @@ void ControlsView::makeControls()
         for (const auto& place : block.places) {
             if (place.control->control == Control::waveform) {
                 placeWavesAndDisplay(place, order++);
-                displayHeading = block.headingBounds.withLeft(display.getX());
+                displayHeading = block.headingBounds.withLeft(displayPlace.getX());
                 continue;
             }
             auto& component = componentFor(place);
