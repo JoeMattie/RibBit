@@ -729,7 +729,9 @@ std::optional<AutomationNoteAt> Workspace::noteOnControls() const
 
 void Workspace::controlsChanged()
 {
-    hold(nullptr);                   // What a slider does from now on is meant for something else.
+    // A graph drag keeps its target as the cursor follows the point to another note.
+    if (heldSlider != draggedGraph)
+        hold(nullptr);
     songChanges.sendChangeMessage(); // Every control that shows the song listens to this.
 }
 
@@ -1681,8 +1683,9 @@ void Workspace::setDragAction(DragAction action)
         tellModeChanged();
 }
 
-void Workspace::setDragging(bool isDragging)
+void Workspace::setDragging(bool isDragging, HeldSlider graph)
 {
+    draggedGraph = graph;
     holdTogether();
     const bool hasEnded = std::exchange(gridIsHeld, isDragging) && !isDragging;
     if (gridIsHeld) {

@@ -343,7 +343,7 @@ public:
     /// Call with true when a finger or the mouse comes down on the grid, and with false when it lets go, after
     /// tapSlot() or dropSelection(). In between, playback does not switch the column on screen. It catches up
     /// afterwards. Letting go also ends the sound of hearSlot(), and what tryPitches() and tryErasing() do.
-    void setDragging(bool);
+    void setDragging(bool, HeldSlider graph = nullptr);
     /// Whether something is held on the grid, or half done. Buttons outside the grid that edit, or change the selection,
     /// do nothing while this is true.
     bool isDragging() const { return gridIsHeld || isHalfDone(); }
@@ -920,6 +920,7 @@ private:
     PlaybackOfSong background; // Of the song that is not in view. The engine has one there, also when we do not.
     std::optional<Identity> followedInHistory; // Plays on while Undo and Redo keep showing it.
     bool gridIsHeld = false;
+    HeldSlider draggedGraph = nullptr;
     bool gridIsCovered = false;
     std::optional<HalfDoneHere> halfDone;
 
