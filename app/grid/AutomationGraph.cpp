@@ -1,5 +1,7 @@
 #include "AutomationGraph.h"
 #include "core/edit/AutomationCommands.h"
+#include "../mixer/EffectSettings.h"
+#include "../mixer/VolumeSlider.h"
 #include "../synth/AutomationText.h"
 #include "synth/engine/SongAutomation.h"
 
@@ -8,17 +10,82 @@ namespace {
 
 constexpr int perPage = 4;
 
+// Use the pedal's own notches, including its order for lists such as Amp Model.
+// A Glide can pass between notches, even when the slider edits whole steps.
+struct EffectTravel {
+    explicit EffectTravel(const EffectControl& control)
+    {
+        const auto* slider = mixer::sliderFor(control);
+        if (!slider) {
+            range = {double(control.lowest), double(control.highest)};
+            return;
+        }
+        range = {0, double(slider->highest - slider->lowest), 1, slider->skew};
+        const auto& kinds = mixer::effectKinds();
+        auto effect = std::ranges::find_if(kinds, [&](const auto& kind) {
+            return control.valueIn(kind.usual).has_value();
+        })->usual;
+        for (int i = slider->lowest; i <= slider->highest; ++i) {
+            slider->write(effect, i);
+            values.push_back(*control.valueIn(effect));
+        }
+        ordered = std::ranges::is_sorted(values);
+    }
+
+    double position(double value) const
+    {
+        if (values.empty())
+            return range.convertTo0to1(value);
+        if (!ordered) {
+            const auto index = std::ranges::find(values, value) - values.begin();
+            return range.convertTo0to1(static_cast<double>(index));
+        }
+        const auto next = std::ranges::lower_bound(values, value);
+        if (next == values.begin())
+            return 0;
+        if (next == values.end())
+            return 1;
+        const double part = (value - next[-1]) / (*next - next[-1]);
+        return range.convertTo0to1(static_cast<double>(next - values.begin() - 1) + part);
+    }
+
+    int valueAt(double fraction) const
+    {
+        const auto notch = static_cast<int>(std::lround(range.convertFrom0to1(fraction)));
+        return values.empty() ? notch : values[static_cast<size_t>(notch)];
+    }
+
+    juce::NormalisableRange<double> range;
+    std::vector<int> values;
+    bool ordered = true;
+};
+
+const EffectTravel& effectTravel(std::size_t index)
+{
+    static const auto scales = [] {
+        std::vector<EffectTravel> result;
+        for (const auto& control : effectControls())
+            result.emplace_back(control);
+        return result;
+    }();
+    return scales[index];
+}
+
+juce::NormalisableRange<double> stripRange(std::size_t target)
+{
+    if (target == automated::masterVolume ||
+        automated::StripSetting::from(target).control == automated::TrackControl::volume)
+        return mixer::VolumeSlider::squareLaw();
+    return {0, automated::StripSetting::from(target).isSwitch() ? 1.0 : 100.0};
+}
+
 float fractionOf(std::size_t target, float value)
 {
     if (target < automated::firstOfTracks)
         return static_cast<float>(positionOf(controlInfo(automated::Setting::from(target).control), value));
-    if (target >= automated::firstOfEffects) {
-        const auto& info = effectControls()[automated::EffectSetting::from(target).control];
-        return static_cast<float>((double{value} - info.lowest) / (info.highest - info.lowest));
-    }
-    if (target != automated::masterVolume && automated::StripSetting::from(target).isSwitch())
-        return value;
-    return value / 100.0f;
+    if (target >= automated::firstOfEffects)
+        return static_cast<float>(effectTravel(automated::EffectSetting::from(target).control).position(value));
+    return static_cast<float>(stripRange(target).convertTo0to1(value));
 }
 
 int graphStep(juce::Rectangle<float> area, float x)
@@ -34,11 +101,10 @@ ControlValue graphValue(std::size_t target, juce::Rectangle<float> area, float y
         return toStore(info, valueAt(info, fraction));
     }
     if (target >= automated::firstOfEffects) {
-        const auto& info = effectControls()[automated::EffectSetting::from(target).control];
-        return info.stored(juce::roundToInt(juce::jmap(double{fraction}, double(info.lowest), double(info.highest))));
+        const auto index = automated::EffectSetting::from(target).control;
+        return effectControls()[index].stored(effectTravel(index).valueAt(fraction));
     }
-    const bool toggle = target != automated::masterVolume && automated::StripSetting::from(target).isSwitch();
-    return automated::toStore(target, toggle ? std::round(fraction) : fraction * 100);
+    return automated::toStore(target, static_cast<float>(std::round(stripRange(target).convertFrom0to1(fraction))));
 }
 
 using Curve = AutomationGraph::Curve;

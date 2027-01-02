@@ -200,7 +200,7 @@ TEST_CASE("dragging an automation point updates both views before release and Un
     BackGrid t;
     auto& workspace = t.context.workspace;
     REQUIRE(workspace.change(setAutomationNote(workspace.shownPlace(), filled,
-        {.changes = {{"track.6.volume", 20.0}, {"master.volume", 90.0}}})));
+        {.changes = {{"track.6.volume", 4.0}, {"master.volume", 90.0}}})));
     REQUIRE(workspace.change(setAutomationNote(workspace.shownPlace(), {5, 10},
         {.changes = {{"track.6.volume", 34.0}}})));
     REQUIRE(workspace.change(setAutomationNote(workspace.shownPlace(), empty,
@@ -214,7 +214,7 @@ TEST_CASE("dragging an automation point updates both views before release and Un
     pointer.press(graph.position(8, 0.2f));
     pointer.dragTo(graph.position(8, 0.7f));
     t.settle();
-    CHECK(t.back().at(filled).changes.at("track.6.volume") == ControlValue{70.0});
+    CHECK(t.back().at(filled).changes.at("track.6.volume") == ControlValue{49.0});
     CHECK(t.grid.shownPicture().back == t.back());
     pointer.dragTo(graph.position(10, 0.5f));
     pointer.dragTo(graph.position(12.2f, 0.4f));
@@ -227,7 +227,7 @@ TEST_CASE("dragging an automation point updates both views before release and Un
     CHECK(curve.points.back().slot == empty);
     CHECK(curve.points.back().fraction == doctest::Approx(0.4));
     CHECK(moved.at(filled).changes == ControlChanges{{"master.volume", 90.0}});
-    CHECK(moved.at(empty).changes == ControlChanges{{"master.volume", 60.0}, {"track.6.volume", 40.0}});
+    CHECK(moved.at(empty).changes == ControlChanges{{"master.volume", 60.0}, {"track.6.volume", 16.0}});
     CHECK(moved.at(empty).glide);
     CHECK(t.grid.shownPicture().back == moved);
     SUBCASE("Escape cancels even if the pointer is released later")
@@ -252,7 +252,7 @@ TEST_CASE("double-clicking the automation graph writes the sole control at the c
     BackGrid t;
     auto& workspace = t.context.workspace;
     REQUIRE(workspace.change(setAutomationNote(workspace.shownPlace(), filled,
-        {.changes = {{"master.volume", 20.0}}})));
+        {.changes = {{"master.volume", 4.0}}})));
     workspace.select(SlotRect::single(filled));
     t.settle();
     AutomationGraph graph(t.context, t.grid);
@@ -261,14 +261,14 @@ TEST_CASE("double-clicking the automation graph writes the sole control at the c
     SUBCASE("create a new note") {}
     SUBCASE("update an existing point") { destination = filled; }
     const auto before = t.back();
-    const auto at = graph.position(static_cast<float>(destination.step), 0.75f);
+    const auto at = graph.position(static_cast<float>(destination.step), 0.5f);
     using Source = juce::MouseInputSource;
     juce::Component& component = graph;
     const auto now = juce::Time::getCurrentTime();
     component.mouseDoubleClick({juce::Desktop::getInstance().getMainMouseSource(), at, Mods::leftButtonModifier,
         Source::defaultPressure, Source::defaultOrientation, Source::defaultRotation, Source::defaultTiltX,
         Source::defaultTiltY, &graph, &graph, now, at, now, 2, false});
-    CHECK(t.back().at(destination).changes.at("master.volume") == ControlValue{75.0});
+    CHECK(t.back().at(destination).changes.at("master.volume") == ControlValue{25.0});
     workspace.undo();
     CHECK(t.back() == before);
 }
@@ -278,7 +278,7 @@ TEST_CASE("playback hears a dragged automation point before release")
     BackGrid t;
     auto& workspace = t.context.workspace;
     REQUIRE(workspace.change(setAutomationNote(workspace.shownPlace(), filled,
-        {.changes = {{"master.volume", 20.0}}})));
+        {.changes = {{"master.volume", 4.0}}})));
     workspace.select(SlotRect::single(filled));
     t.settle();
     AutomationGraph graph(t.context, t.grid);
@@ -290,7 +290,7 @@ TEST_CASE("playback hears a dragged automation point before release")
     pointer.press(graph.position(8, 0.2f));
     pointer.dragTo(graph.position(8, 0.7f));
     t.listen(48000);
-    CHECK(t.context.engine.heardValues().at(target) == 70.0f);
+    CHECK(t.context.engine.heardValues().at(target) == 49.0f);
     pointer.release();
 }
 
@@ -319,6 +319,7 @@ TEST_CASE("automation graph heights and vertical edits follow the travel of each
     struct Range {
         const char* key;
         double bottom, middle, top;
+        double nearestHeight = 0.5;
     };
     const Range ranges[]{
         {"track.6.volume", 0, 25, 100},
@@ -327,12 +328,12 @@ TEST_CASE("automation graph heights and vertical edits follow the travel of each
         {"track.6.send_1", 0, 50, 100},
         {"effect.1.eq.band.2.frequency", 20, 630, 20000},
         {"effect.1.eq.band.2.gain", -18, 0, 18},
-        {"effect.1.filter.cutoff", 20, 640, 18000},
-        {"effect.1.reverb.gap_ms", 0, 79, 250},
-        {"effect.1.compressor.attack_ms", 1, 20, 100},
+        {"effect.1.filter.cutoff", 20, 640, 18000, 30.0 / 59},
+        {"effect.1.reverb.gap_ms", 0, 79, 250, std::pow(79.0 / 250, 0.6)},
+        {"effect.1.compressor.attack_ms", 1, 20, 100, 14.0 / 27},
     };
     for (const auto& range : ranges) {
-        CAPTURE(range.key);
+        CAPTURE(std::string(range.key));
         BackGrid t;
         auto& workspace = t.context.workspace;
         REQUIRE(workspace.change(setAutomationNote(workspace.shownPlace(), filled,
@@ -348,7 +349,7 @@ TEST_CASE("automation graph heights and vertical edits follow the travel of each
         pointer.press(graph.position(8, 0));
         pointer.dragTo(graph.position(8, 0.5f));
         CHECK(t.back().at(filled).changes.at(range.key) == ControlValue{range.middle});
-        CHECK(height() == doctest::Approx(0.5).epsilon(0.02)); // Nearest slider notch.
+        CHECK(height() == doctest::Approx(range.nearestHeight));
         pointer.dragTo(graph.position(8, 1));
         CHECK(t.back().at(filled).changes.at(range.key) == ControlValue{range.top});
         CHECK(height() == 1);
