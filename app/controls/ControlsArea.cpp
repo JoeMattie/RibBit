@@ -181,6 +181,8 @@ void ControlsArea::showCommand(juce::Component& button)
 {
     const auto& inactive = patternTarget ? noteEdits : patternEdits;
     bool show = button.isEnabled() && std::ranges::find(inactive, &button) == inactive.end();
+    if (&button == &mixer.graph)
+        show = show && workspace.side() == PatternSide::automation;
     if (&button == &copy)
         show = show && workspace.isAnythingSelected();
     if (&button == &wrap)
@@ -289,7 +291,9 @@ void ControlsArea::paint(juce::Graphics& g)
 
 void ControlsArea::placeFooter(FooterButtons buttons, const std::vector<juce::Component*>& patterns)
 {
-    noteEdits = {&buttons.clear, &buttons.clone, &buttons.repeat, &cut, &copy, &paste, &wrap, &newAutomation, &selectAll};
+    noteEdits = {&buttons.clear, &buttons.clone, &buttons.repeat, &cut, &copy, &paste, &wrap, &newAutomation,
+                 &mixer.graph, &selectAll};
+    addChildComponent(mixer.graph);
     connectEdit(newAutomation, [this] { workspace.putAutomationNote(workspace.cursor()); });
     patternEdits = patterns;
     sharedEdits = {&buttons.select, &buttons.rotate, &glide};

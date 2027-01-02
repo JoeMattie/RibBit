@@ -26,7 +26,7 @@ public:
     // come and go while the song plays. Call it before show().
     void findUsedPlaces(const Song&);
     void showMeters(const MeterPlaces&);
-    void showPicture(juce::Component&, int place); // Of the effect in this place, which counts as in PlaceOfEffect.h.
+    void showPicture(juce::Component&, std::optional<int> place); // No effect place for the automation graph.
     void setLayout(MixerLayout);
     bool isCompact() const { return shown == MixerLayout::faders; }
     bool displayOnly() const { return shown == MixerLayout::display; }
@@ -64,6 +64,7 @@ private:
         const juce::BorderSize<int> margins;
     };
 
+    bool showsGraph() const { return picture && !placeOfPicture; }
     bool pictureAlone() const { return displayOnly() && picture != nullptr; }
     void showParts();
     void addColumn(Rack);
@@ -93,7 +94,7 @@ private:
     std::array<bool, effectPlaceCount> isPlaceUsed{};
     juce::Component* picture = nullptr;
     MixerLayout shown = MixerLayout::full;
-    int placeOfPicture = 0;
+    std::optional<int> placeOfPicture;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(MixerBoard)
 };

@@ -23,6 +23,14 @@ MixerButton::~MixerButton()
         mixer->removeComponentListener(this);
 }
 
+void MixerButton::toggleGraph(GridArea& grid)
+{
+    const bool withFaders = getToggleState();
+    if (!mixer)
+        openOrClose();
+    mixer->toggleGraph(grid, withFaders);
+}
+
 bool MixerButton::showsRack() const
 {
     return mixer && mixer->showsUpperHalf() && !mixer->showsDisplay();
@@ -30,6 +38,7 @@ bool MixerButton::showsRack() const
 
 void MixerButton::refreshRack()
 {
+    graph.setOn(mixer && mixer->showsGraph());
     rack.setOn(mixer && mixer->rackActive());
 }
 

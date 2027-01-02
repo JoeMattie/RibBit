@@ -1,5 +1,5 @@
-#include "AutomationGraph.h"
 // Every .cpp in this folder is listed here and nowhere else.
+#include "AutomationGraph.cpp"
 #include "AveragedSoundClock.cpp"
 #include "ChordLine.cpp"
 #include "Glass.cpp"

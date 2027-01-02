@@ -4,6 +4,7 @@
 #include "controls/ControlsArea.h"
 #include "core/edit/InstrumentCommands.h"
 #include "core/edit/TrackLockCommands.h"
+#include "grid/AutomationGraph.h"
 #include "mixer/EffectShelf.h"
 
 #include <map>
@@ -2271,4 +2272,83 @@ TEST_CASE("The wheel scrolls outside Rotate and over a selection with Rotate off
             CHECK(rig.placeOf(rig.grid).getY() < top);
             CHECK(rig.app.editor.song() == before);
         }
+}
+
+TEST_CASE_FIXTURE(RowsPage, "Automation graph opens only on request and closes from either grid")
+{
+    CHECK_FALSE(find(page, "Automation graph").isShowing());
+    clickButton("Automation");
+    CHECK_FALSE(isPanelOpen());
+    clickButton("Automation graph");
+    REQUIRE(isPanelOpen());
+    clickButton("Automation graph");
+    CHECK_FALSE(isPanelOpen());
+    clickButton("Automation graph");
+    clickButton("Automation");
+    CHECK_FALSE(find(page, "Automation graph").isShowing());
+    clickButton("Close automation graph");
+    CHECK_FALSE(isPanelOpen());
+    CHECK(workspace.cursor() == start);
+}
+
+TEST_CASE_FIXTURE(RowsPage, "Automation graph swaps with a pedal and keeps the split grid and Mixer")
+{
+    clickButton("Automation");
+    clickButton("FX Shelf");
+    clickButton("Edit FX 1");
+    const auto selected = workspace.selection();
+    const auto top = placeOf(grid).getY();
+    window.turnWheelAt(grid, centreOf({2, 2}), {.deltaY = -10.0f}, time += 1000);
+    deliverMessages();
+    const auto scrolled = placeOf(grid);
+    REQUIRE(scrolled.getY() < top);
+    clickButton("Automation graph");
+    REQUIRE(all<AutomationGraph>().size() == 1);
+    CHECK_FALSE(find(page, "Edit FX 1").getToggleState());
+    CHECK(placeOf(grid) == scrolled);
+    clickButton("Close automation graph");
+    clickButton("Automation graph");
+    CHECK(placeOf(grid) == scrolled);
+    clickButton("Edit FX 1");
+    CHECK(all<AutomationGraph>().empty());
+    CHECK(find(page, "Edit FX 1").getToggleState());
+    CHECK(placeOf(grid) == scrolled);
+    clickButton("Automation graph");
+    clickButton("Mixer");
+    REQUIRE(workspace.isGridCovered());
+    clickButton("Mixer");
+    CHECK(placeOf(grid) == scrolled);
+    clickButton("Mixer");
+    clickButton("Close automation graph");
+    CHECK_FALSE(workspace.isGridCovered());
+    CHECK(find(page, "Mixer").getToggleState());
+    CHECK(workspace.selection() == selected);
+    CHECK(placeOf(grid).getY() < top);
+}
+
+TEST_CASE_FIXTURE(RowsPage, "Automation graph follows recording at the heard step")
+{
+    clickButton("Automation");
+    clickButton("Automation graph");
+    auto& graph = find<AutomationGraph>(page, "Automation curves");
+    workspace.setRecordOn(true);
+    workspace.setWriting(true);
+    clickButton("Play");
+    runSteps(3);
+    deliverMessages();
+    const auto control = ControlName::from("track.1.volume").value();
+    REQUIRE(workspace.moveControl(control, 35.0));
+    deliverChanges();
+    REQUIRE(graph.curves().size() == 1);
+    const auto& points = graph.curves().front().points;
+    REQUIRE(points.size() == 1);
+    const auto step = workspace.playhead().step;
+    CHECK(points.front().slot.step == step);
+    runSteps(2);
+    deliverMessages();
+    REQUIRE(workspace.playhead().step != step);
+    REQUIRE(workspace.moveControl(control, 65.0));
+    deliverChanges();
+    REQUIRE(graph.curves().front().points.size() == 2);
+    CHECK(graph.curves().front().points.back().slot.step == workspace.playhead().step);
 }

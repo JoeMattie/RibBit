@@ -31,6 +31,7 @@ public:
 
 private:
     void refresh();
+    void playheadMoved() override { repaint(); }
     void selectionChanged() override;
     void shownPlaceChanged() override { refresh(); }
     void changeListenerCallback(juce::ChangeBroadcaster*) override { refresh(); }
@@ -38,13 +39,13 @@ private:
 
     AppContext& context;
     GridArea& grid;
-    int row = -1;
+    std::shared_ptr<const Song> snapshot;
+    int place = -1, row = -1;
     std::vector<Curve> lines;
     std::optional<std::size_t> selected;
     juce::TextButton close{"X"}, previous{"<"}, next{">"};
     juce::OwnedArray<juce::TextButton> legend;
     int first = 0;
-    void playheadMoved() override { repaint(); }
     juce::VBlankAttachment follow;
 };
 
