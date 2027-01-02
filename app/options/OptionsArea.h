@@ -26,6 +26,7 @@ private:
     Toggles& toggles;
     juce::OwnedArray<ToolButton> switches; // In the order of toggleTable().
     ToolButton playhead;
+    std::unique_ptr<juce::Button> fullscreen;
     TrackLockButton trackLock;
     ToolButton settings{Icon::settings, "Settings", "Settings", "The sound device, the MIDI keyboards and the folders"};
     ToolButton about{Icon::about, "About", "About", "The version and the licences"};

@@ -150,7 +150,7 @@ TEST_CASE("the context bar separates the Pattern Grid from the editable grid")
         CHECK(row.getBottom() < grid.getY());
         CHECK(grid.getBottom() < button("Piano").getY());
         for (const char* name : {"Cut", "Edit", "Copy", "Paste", "Select all", "Rotate", "Glide",
-                                 "Half speed", "Reverse", "Options", "Automation", "RACK", "Mixer"}) {
+                                 "Automation", "RACK", "Mixer"}) {
             CAPTURE(juce::String{name});
             CHECK(button(name).getCentreY() == doctest::Approx(row.getCentreY()));
             CHECK(rig.page.getComponentAt(button(name).getCentre()) == &find(rig.page, name));
@@ -159,9 +159,23 @@ TEST_CASE("the context bar separates the Pattern Grid from the editable grid")
                          button("Cut"), button("Copy"), button("Paste"), button("Wrap"), button("Select all"),
                          button("Select between two slots"), button("Rotate"), button("Dragging moves notes and patterns"),
                          button("Glide"), number("Velocity"), number("Tempo"), number("Shuffle %"),
-                         button("Half speed"), button("Reverse"), button("Options"),
+                         button("Half speed"), button("Reverse"),
                          button("Automation"), button("RACK"), button("Mixer")}));
-        CHECK(button("Automation").getX() - button("Options").getRight() < 25);
+        const float scale = size.toFloat().x / 1280;
+        CHECK(row.getHeight() == doctest::Approx(44 * scale));
+        CHECK(button("Options").getBottom() < row.getY());
+        CHECK(row.getY() == doctest::Approx(120 * scale));
+        for (const auto* name : {"Tempo", "Shuffle %", "Half speed", "Reverse"}) {
+            CAPTURE(juce::String{name});
+            const auto box = button(name);
+            CHECK(box.getY() == doctest::Approx(116 * scale));
+            CHECK(box.getBottom() == row.getBottom());
+            CHECK(box.getWidth() == doctest::Approx(48 * scale));
+            CHECK(rig.page.getComponentAt(box.getCentre()) == &find(rig.page, name));
+        }
+        CHECK(number("Tempo").getX() == doctest::Approx(884 * scale));
+        CHECK(button("Automation").getX() - button("Reverse").getRight() < 25 * scale);
+        CHECK(std::abs(number("Shuffle %").getWidth() - button("Reverse").getWidth()) <= 1);
         for (const char* name : {"Automation", "RACK", "Mixer", "Piano", "Instrument Edit", "FX Shelf"}) {
             CAPTURE(juce::String{name});
             auto& part = find(rig.page, name);
@@ -183,8 +197,7 @@ TEST_CASE("the context bar separates the Pattern Grid from the editable grid")
             CHECK(button(name).getRight() <= static_cast<float>(size.x) * 0.9f);
         }
         CHECK(isInOrder({button("Previous instrument"), button("Octave down"), button("Octave up")}));
-        for (const auto* name : {"Velocity", "Tempo", "Shuffle %"})
-            CHECK(std::abs(number(name).getWidth() - row.getWidth()) <= 1);
+        CHECK(std::abs(number("Velocity").getWidth() - row.getWidth()) <= 1);
     }
 }
 
@@ -582,6 +595,8 @@ TEST_CASE("the transport stays at the top right with a square direction pad")
             CHECK(button.withX(group.getX()) == group);
         CHECK(pad.getX() - write.getRight() <= 8);
         CHECK(pad.getWidth() == doctest::Approx(pad.getHeight()));
+        CHECK(pad.getWidth() == doctest::Approx(94 * size.toFloat().x / 1280));
+        CHECK(group.getHeight() == doctest::Approx(44 * size.toFloat().x / 1280));
         CHECK(pad == rig.placeOfButton("Step up").getUnion(rig.placeOfButton("Step down")));
         CHECK(isSameColumn(follow, rig.placeOfButton("Undo")));
         CHECK(isSameColumn(write, rig.placeOfButton("Redo")));
@@ -1602,7 +1617,7 @@ TEST_CASE("Switch grid focus keeps the left edge as the middle commands expand")
             CHECK(focus.withX(automation.getX()) == automation);
             CHECK(focus.getRight() < rig.placeOfButton("Back to start").getX());
             const auto first = rig.placeOfButton("Back to start").getWidth();
-            CHECK(std::abs(first - rig.placeOfButton("Options").getWidth()) <= 1);
+            CHECK(std::abs(first - rig.placeOfButton("Glide").getWidth()) <= 1);
             return first;
         };
         const auto sparse = check();
@@ -2035,6 +2050,9 @@ TEST_CASE("footer switches value buttons and anchors drags without moving naviga
             rig.window.pressAt(rig.page, right, rig.time += 1000);
             rig.window.dragTo(rig.page, right.translated(8, 0), rig.time += 20);
             CHECK(shuffle.getWidth() == 154);
+            CHECK(rig.controls.getLocalBounds().contains(shuffle.getParentComponent()->getBounds()));
+            CHECK(rig.placeOfButton("Half speed").getWidth() > 0);
+            CHECK(rig.placeOfButton("Reverse").getWidth() > 0);
             CHECK(rig.placeOfButton("Options").getRight() < navigation.getX());
             CHECK(rig.placeOfButton("Automation") == navigation);
             rig.type(juce::KeyPress::escapeKey);
@@ -2213,12 +2231,18 @@ TEST_CASE("visible context commands share the row as the selection changes")
                 if (part->isShowing())
                     parts.push_back(part);
             std::ranges::sort(parts, {}, &juce::Component::getExplicitFocusOrder);
-            REQUIRE_FALSE(parts.empty());
+            REQUIRE(parts.size() > 4);
             int next = 0;
+            auto* tempo = parts[parts.size() - 4];
             for (auto* part : parts) {
                 CAPTURE(part->getTitle());
+                if (part == tempo) {
+                    CHECK(next - 4 == 800);
+                    next += 7; // The gap across the panel edge is 11 instead of 4.
+                }
                 CHECK(part->getX() == next);
-                CHECK(std::abs(part->getWidth() - parts.front()->getWidth()) <= 1);
+                const auto width = part->getY() == tempo->getY() ? 48 : parts.front()->getWidth();
+                CHECK(std::abs(part->getWidth() - width) <= 1);
                 auto* hit = rig.page.getComponentAt(rig.placeOf(*part).getCentre());
                 CHECK((hit == part || part->isParentOf(hit)));
                 next = part->getRight() + 4;

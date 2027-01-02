@@ -72,6 +72,38 @@ std::size_t indexOf(PlayheadStyle style)
 }
 
 #if defined(__EMSCRIPTEN__)
+extern "C" [[clang::import_name("canFullscreen")]] bool canFullscreen();
+extern "C" [[clang::import_name("inFullscreen")]] bool inFullscreen();
+extern "C" [[clang::import_name("toggleFullscreen")]] void toggleFullscreen();
+
+class FullscreenButton final : public juce::TextButton {
+public:
+    FullscreenButton()
+    {
+        setName("Toggle fullscreen");
+        setTitle(getName());
+        setTooltip(getName());
+        onClick = [] { toggleFullscreen(); };
+    }
+
+    void paintButton(juce::Graphics& g, bool hovered, bool pressed) override
+    {
+        juce::TextButton::paintButton(g, hovered, pressed);
+        g.setColour(look::colour::text);
+        g.setFont(look::font::label());
+        g.drawText("Fullscreen", getLocalBounds().removeFromBottom(20), juce::Justification::centred);
+        g.setOrigin((getWidth() - 26) / 2, 2);
+        const bool collapse = inFullscreen();
+        for (int x : {5, 15})
+            for (int y : {5, 15}) {
+                const bool left = (x == 5) != collapse;
+                const bool top = (y == 5) != collapse;
+                g.fillRect(x, top ? y : y + 4, 6, 2);
+                g.fillRect(left ? x : x + 4, y, 2, 6);
+            }
+    }
+};
+
 extern "C" [[clang::import_name("openManual")]] void openBrowserManual(const char* address);
 
 void openManual(PanelHost& host, SongDesk&)
@@ -116,11 +148,17 @@ OptionsArea::OptionsArea(AppContext& context)
     addAndMakeVisible(settings);
     addAndMakeVisible(about);
     addAndMakeVisible(help);
+#if defined(__EMSCRIPTEN__)
+    if (canFullscreen()) {
+        fullscreen = std::make_unique<FullscreenButton>();
+        addAndMakeVisible(*fullscreen);
+    }
+#endif
 
     toggles.addListener(this);
     togglesChanged();
 
-    const int rows = rowsOfSwitches(switches.size() + 1) + 1;
+    const int rows = rowsOfSwitches(switches.size() + 1 + (fullscreen ? 1 : 0)) + 1;
     setSize(columns * (buttonWidth + gap) - gap + 2 * look::size::gap,
             rows * (buttonHeight + gap) - gap + 2 * look::size::gap);
 }
@@ -149,6 +187,8 @@ void OptionsArea::resized()
     for (auto* button : switches)
         all.add(button);
     all.add(&playhead);
+    if (fullscreen)
+        all.add(fullscreen.get());
     for (int index = 0; index < all.size(); ++index)
         all[index]->setBounds(look::size::gap + index % columns * (buttonWidth + gap),
                               look::size::gap + index / columns * (buttonHeight + gap), buttonWidth, buttonHeight);
