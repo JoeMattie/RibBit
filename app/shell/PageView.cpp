@@ -902,17 +902,17 @@ private:
             return false;
         auto* focused = getCurrentlyFocusedComponent();
         juce::KeyboardFocusTraverser order;
-        if (!backwards && focused == &songs.groupButton()) {
+        auto* group = &songs.groupButton();
+        if (backwards ? order.getPreviousComponent(focused) == group : focused == group) {
             targetPatterns(true);
-            return tabInto(edits, false);
+            return tabInto(edits, backwards);
         }
         if (editingPatterns && edits.hasKeyboardFocus(true)) {
             const auto buttons = order.getAllComponents(&edits);
             if (focused == (backwards ? buttons.front() : buttons.back())) {
-                auto* last = &songs.groupButton();
-                last->grabKeyboardFocus();
+                group->grabKeyboardFocus();
                 if (!backwards)
-                    last->moveKeyboardFocusToSibling(true);
+                    group->moveKeyboardFocusToSibling(true);
                 targetPatterns(false);
                 return true;
             }
