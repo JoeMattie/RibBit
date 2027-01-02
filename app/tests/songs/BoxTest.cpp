@@ -677,3 +677,38 @@ TEST_CASE("Shift at press keeps drawing a pattern box after a slip and key relea
     CHECK(rig.box() == SeenBox{{{0, 2}, 0, 1}, Look::done});
     CHECK(rig.order() == asBefore);
 }
+
+TEST_CASE("adding pattern boxes outlines only the outside edges and preserves gaps")
+{
+    BoxRig rig;
+    constexpr int add = left | juce::ModifierKeys::commandModifier;
+    const auto click = [&](int keys, OrderSlot slot) {
+        rig.press(keys, rig.middleOf(slot));
+        rig.letGo();
+    };
+    click(left, {0, 0});
+    click(add, {2, 2});
+    click(add | juce::ModifierKeys::shiftModifier, {3, 3});
+    CHECK(topEdge(rig, {0, 0}) == look::colour::active);
+    CHECK(topEdge(rig, {2, 2}) == look::colour::active);
+    CHECK(topEdge(rig, {3, 2}) == look::colour::active);
+    CHECK(topEdge(rig, {3, 3}) != look::colour::active);
+    CHECK(topEdge(rig, {1, 1}) != look::colour::active);
+    click(add, {3, 2});
+    CHECK(topEdge(rig, {3, 2}) != look::colour::active);
+    CHECK(topEdge(rig, {3, 3}) == look::colour::active);
+    click(shiftLeft, {2, 1});
+    CHECK(rig.box() == SeenBox{{{2, 3}, 1, 2}, Look::done});
+    rig.press(add | juce::ModifierKeys::shiftModifier, rig.middleOf(OrderSlot{0, 0}));
+    rig.mouse.dragTo(rig.middleOf(OrderSlot{0, 2}));
+    CHECK(topEdge(rig, {0, 0}) == juce::Colours::white);
+    CHECK(topEdge(rig, {2, 1}) == look::colour::active);
+    rig.letGo();
+    CHECK(topEdge(rig, {0, 0}) == look::colour::active);
+    CHECK(topEdge(rig, {2, 1}) == look::colour::active);
+    CHECK(topEdge(rig, {1, 1}) != look::colour::active);
+    rig.draw({1, 0}, {2, 2}, shiftLeft);
+    CHECK(rig.box() == SeenBox{{{1, 2}, 0, 2}, Look::done});
+    CHECK(rig.order() == asBefore);
+    CHECK_FALSE(rig.app.editor.canUndo());
+}

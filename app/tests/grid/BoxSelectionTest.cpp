@@ -665,3 +665,48 @@ TEST_CASE("adding and toggling slots leaves gaps and anchors the next rectangle"
         CHECK_FALSE(rig.context.editor.canUndo());
     }
 }
+
+TEST_CASE("separate outlines follow the exposed slot edges on both sides")
+{
+    constexpr int add = Mods::leftButtonModifier | Mods::commandModifier;
+    for (const auto side : {PatternSide::notes, PatternSide::automation}) {
+        BoxGrid rig;
+        rig.context.workspace.showSide(side);
+        const auto edge = [&](SlotPosition slot) {
+            const auto point = rig.centreOf(slot).withY(rig.grid.slotPlaces().slot(slot).getY() + 1);
+            return DrawnGrid::colourAt(point, test::drawGrid(rig.grid.shownPicture(), DrawnGrid::scale));
+        };
+        rig.tap({1, 2});
+        rig.finger.held = Mods{add};
+        rig.tap({4, 7});
+        rig.finger.held = Mods{add | Mods::shiftModifier};
+        rig.tap({6, 10});
+        CHECK(edge({1, 2}) == look::colour::active);
+        CHECK(edge({4, 8}) == look::colour::active);
+        CHECK(edge({5, 8}) != look::colour::active);
+        CHECK(edge({3, 5}) != look::colour::active);
+        rig.finger.held = Mods{add};
+        rig.tap({5, 8});
+        CHECK(edge({5, 8}) != look::colour::active);
+        CHECK(edge({6, 8}) == look::colour::active);
+        rig.finger.held = Mods{add | Mods::shiftModifier};
+        rig.finger.press(rig.centreOf({9, 14}));
+        rig.finger.dragTo(rig.centreOf({10, 17}));
+        CHECK(edge({4, 8}) == look::colour::active);
+        const auto preview = rig.grid.shownPicture();
+        CHECK(preview.isBoxBeingDrawn);
+        const auto top = rig.grid.slotPlaces().slot({9, 16}).getY() - grid::outlineReach / 2;
+        const auto whiteEdge = rig.centreOf({9, 16}).withY(top);
+        CHECK(DrawnGrid::colourAt(whiteEdge, test::drawGrid(preview, DrawnGrid::scale)) == juce::Colours::white);
+        rig.finger.release();
+        CHECK(edge({9, 16}) == look::colour::active);
+        CHECK(edge({4, 8}) == look::colour::active);
+        const auto confirmed = rig.grid.shownPicture();
+        auto image = test::drawGrid(confirmed);
+        rig.finger.held = Mods{Mods::leftButtonModifier};
+        rig.tap({9, 14});
+        const auto plain = rig.grid.shownPicture();
+        test::redrawChanges(image, confirmed, plain, 1.0f);
+        CHECK(test::largestDifference(image, test::drawGrid(plain)) == 0);
+    }
+}

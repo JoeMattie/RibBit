@@ -83,7 +83,8 @@ class SongStrip::Columns final : public juce::Component, public juce::TooltipCli
 public:
     explicit Columns(SongStrip& owner) : strip(owner)
     {
-        for (auto* box : std::initializer_list<juce::Component*>{&blockFrame, &liftedColumn, &liftedSlot, &dropMark}) {
+        for (auto* box : std::initializer_list<juce::Component*>{&confirmed, &blockFrame, &liftedColumn,
+                                                                &liftedSlot, &dropMark}) {
             box->setAlwaysOnTop(true);
             addChildComponent(box);
         }
@@ -120,7 +121,7 @@ public:
     void mouseDrag(const juce::MouseEvent& event) override { strip.drag(event); }
     void mouseUp(const juce::MouseEvent& event) override { strip.release(event); }
 
-    BlockFrame blockFrame;
+    BlockFrame confirmed, blockFrame;
     ColumnBox liftedColumn;
     SlotBox liftedSlot;
     DropMark dropMark; // Above what is dragged, which would cover it.
@@ -1212,6 +1213,12 @@ void SongStrip::showBox()
             columns->blockFrame.show(*block, look, selectorColour);
         columns->blockFrame.setVisible(block.has_value());
     };
+    const bool adding = held && held->drawsBlock && held->selectionKeys.extend && held->selectionKeys.add;
+    columns->confirmed.setVisible(adding);
+    if (adding) {
+        const auto cells = currentCells();
+        columns->confirmed.show(patternBlock(cells.bounds()), BlockFrame::Look::done, selectorColour, cells);
+    }
     if (held && held->drawsBlock)
         return show(blockDrawnBy(*held), BlockFrame::Look::drawn);
     if (state.openSelection)
@@ -1232,8 +1239,13 @@ void SongStrip::showBox()
             --block.places.last;
         return show(block, BlockFrame::Look::repeated);
     }
-    if (!held || !held->isLifted || !held->box)
-        return show(state.block, BlockFrame::Look::done);
+    if (!held || !held->isLifted || !held->box) {
+        if (!state.cells || !state.cells->hasGaps())
+            return show(state.block, BlockFrame::Look::done);
+        columns->blockFrame.show(patternBlock(state.cells->bounds()), BlockFrame::Look::done, selectorColour, state.cells);
+        columns->blockFrame.setVisible(true);
+        return;
+    }
     const bool landsInSlots = held->hasRoom && !held->isBetween;
     const auto look = !held->copies                                      ? BlockFrame::Look::moved
                       : *held->copies == CopyOfPattern::withNewNumber ? BlockFrame::Look::cloned
@@ -1310,6 +1322,8 @@ ColumnFace SongStrip::columnFace(int place) const
             slot.isGap = here == slotOf(held->to) && landsInSlot;
             slot.copies = slot.isGap ? held->copies : std::nullopt;
         }
+        if (state.cells)
+            slot.isSelected = false;
         if (slot.isSelected)
             slot.selectorColour = selectorColour;
     }

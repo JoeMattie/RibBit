@@ -91,12 +91,7 @@ SongsArea::SongsArea(AppContext& contextToUse) : context(contextToUse), workspac
         return arranger.changeNumber(slot, pattern);
     });
     strip.onSelectCells = whenTappable([this](const CellSelection& cells, bool requirePattern) {
-        if (requirePattern && songs::patternsIn(context.editor.song().order, songs::patternBlock(cells.bounds())).empty())
-            return arranger.selectBlock(std::nullopt);
-        isChoosingGroup = false;
-        chosenFirst.reset();
-        workspace.setGroup(std::nullopt);
-        arranger.selectCells(cells);
+        selectCells(cells, requirePattern);
     });
     strip.onEndBlock = whenTappable([this] {
         if (workspace.openPatternSelection())
@@ -229,7 +224,8 @@ void SongsArea::pressGroup()
 void SongsArea::pressSelect()
 {
     if (const auto* box = workspace.openPatternSelection()) {
-        selectBlock(songs::blockBetween(box->from, box->to));
+        const auto block = songs::blockBetween(box->from, box->to);
+        selectCells(CellSelection{songs::cellBox(block)}, true);
         refresh();
     } else if (canUseStrip()) {
         workspace.beginPatternSelection();
@@ -289,12 +285,15 @@ void SongsArea::doubleClickEmpty(OrderSlot slot)
 }
 
 // It takes the place of a group. What is on screen stays, and so does what plays.
-void SongsArea::selectBlock(const songs::PatternBlock& block)
+void SongsArea::selectCells(const CellSelection& cells, bool requirePattern)
 {
     isChoosingGroup = false;
     chosenFirst.reset();
     workspace.setGroup(std::nullopt);
-    arranger.selectBlock(block);
+    if (requirePattern && songs::patternsIn(context.editor.song().order, songs::patternBlock(cells.bounds())).empty())
+        arranger.selectBlock(std::nullopt);
+    else
+        arranger.selectCells(cells);
 }
 
 void SongsArea::selectGroup(PlaceRange places)
