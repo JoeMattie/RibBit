@@ -241,7 +241,9 @@ TEST_CASE("Offset leaves a recessed source and moves the key to its audible posi
             return grid.getPixelAt(p.x, p.y);
         };
         CHECK(pixel(delayed, 0.25f) != pixel(image, 0.25f));
-        CHECK(pixel(delayed, 0.25f) != pixel(drawGrid(empty, scale), 0.25f));
+        const auto surface = pixel(drawGrid(empty, scale), 0.25f);
+        const auto socket = pixel(delayed, 0.25f);
+        CHECK(socket.getBrightness() == doctest::Approx(surface.getBrightness() * 0.58f).epsilon(0.008));
         CHECK(pixel(delayed, 1.25f) != pixel(image, 1.25f));
         test::redrawChanges(image, onBeat, late, scale);
         CHECK(test::largestDifference(image, delayed) <= 2);

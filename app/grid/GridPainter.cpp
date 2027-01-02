@@ -110,9 +110,9 @@ void paintSlots(juce::Graphics& g, const GridLayout& layout, const GridPicture& 
         const auto* note = std::get_if<Note>(&picture.slots.at(position));
         if (note && note->offset != NoteOffset{}) {
             const auto recess = bounds.reduced(noteMargin + 1.0f);
-            g.setColour(juce::Colours::black.withAlpha(0.28f));
+            g.setColour(juce::Colours::black.withAlpha(0.42f));
             g.fillRoundedRectangle(recess, 3.0f);
-            g.setColour(juce::Colours::black.withAlpha(0.32f));
+            g.setColour(juce::Colours::black.withAlpha(0.48f));
             g.fillRoundedRectangle(recess.withHeight(3.0f), 1.5f);
         }
     });
