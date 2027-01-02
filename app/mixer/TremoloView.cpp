@@ -39,7 +39,7 @@ TremoloView::TremoloView(AppContext& contextToUse) : context(contextToUse)
                 return;
             auto updated = *current;
             updated.stepLevels[index] = wanted;
-            applyChange(updated);
+            applyChange(updated, context.workspace.isHeld(&editor) ? &editor : nullptr);
         }
     };
     editor.onBeginPaint = [this] {

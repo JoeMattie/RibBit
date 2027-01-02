@@ -187,6 +187,7 @@ void LastInput::windowCameBack()
     if (!std::exchange(isOtherWindowInFront, false))
         return;
     DeliberatePress::windowCameBack();
+    onReturn();
     if (auto* question = dynamic_cast<QuestionBox*>(findQuestion()))
         question->windowCameBack();
 }

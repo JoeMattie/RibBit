@@ -109,6 +109,12 @@ ControlValue graphValue(std::size_t target, juce::Rectangle<float> area, float y
 
 using Curve = AutomationGraph::Curve;
 
+juce::Colour curveColour(size_t index)
+{
+    const float hue = std::fmod(0.49f + static_cast<float>(index) * 0.618034f, 1.0f);
+    return juce::Colour::fromHSV(hue, 0.61f, 1.0f, 1.0f);
+}
+
 void makePath(Curve& curve, const Song& song, int place, std::span<const Slide> slides)
 {
     auto& path = curve.path;
@@ -152,7 +158,7 @@ std::vector<Curve> curvesIn(const Song& song, int place, int row)
     const auto* pattern = id ? song.findPattern(*id) : nullptr;
     if (!pattern || pattern->automation.empty())
         return {};
-    std::map<std::size_t, Curve> targets;
+    std::map<AutomationGraph::CurveId, Curve> targets;
     bool glide = false;
     for (const auto& [slot, note] : pattern->automation) {
         glide |= note.glide;
@@ -162,14 +168,16 @@ std::vector<Curve> curvesIn(const Song& song, int place, int row)
             if (!change)
                 continue;
             const auto target = change->controlIn(row);
-            auto& curve = targets[target];
-            if (curve.points.empty()) {
-                curve.target = target;
-                curve.name = nameWithoutValue(textOf({{name->inRow(row).text(), value}}, song).front());
-            }
             const SlotPosition at{slot.track + row * tracksInPattern, slot.step};
+            auto& curve = targets[{at.track, target}];
+            if (curve.points.empty()) {
+                curve.track = at.track;
+                curve.target = target;
+                const auto control = nameWithoutValue(textOf({{name->inRow(row).text(), value}}, song).front());
+                curve.name = "T" + juce::String(at.track + 1) + " · " + control;
+            }
             if (!curve.points.empty() && curve.points.back().slot.step == slot.step) {
-                if (curve.points.back().slot == at && change->perRow == 0)
+                if (change->perRow == 0)
                     continue; // Playback takes the own name last.
                 curve.points.pop_back();
             }
@@ -186,8 +194,7 @@ std::vector<Curve> curvesIn(const Song& song, int place, int row)
     }
     std::vector<Curve> result;
     for (auto& [target, curve] : targets) {
-        const float hue = std::fmod(0.49f + static_cast<float>(result.size()) * 0.618034f, 1.0f);
-        curve.colour = juce::Colour::fromHSV(hue, 0.61f, 1.0f, 1.0f);
+        curve.colour = curveColour(result.size());
         makePath(curve, song, place, slides);
         result.push_back(std::move(curve));
     }
@@ -204,6 +211,9 @@ AutomationGraph::AutomationGraph(AppContext& app, GridArea& area)
 {
     setWantsKeyboardFocus(true);
     setTitle("Automation curves");
+    allTracks.setTitle("All Tracks");
+    allTracks.onClick = [this] { refresh(); };
+    addAndMakeVisible(allTracks);
     close.setTitle("Close automation graph");
     previous.setTitle("Previous automation controls");
     next.setTitle("Next automation controls");
@@ -215,8 +225,10 @@ AutomationGraph::AutomationGraph(AppContext& app, GridArea& area)
     for (int i = 0; i < perPage; ++i) {
         auto* button = legend.add(new juce::TextButton());
         button->onClick = [this, i] {
-            selected = lines.at(static_cast<size_t>(first + i)).target;
+            selected = lines.at(static_cast<size_t>(first + i)).id();
             showLegend();
+            if (onReveal)
+                onReveal(selected->target);
         };
         addChildComponent(button);
     }
@@ -234,7 +246,8 @@ AutomationGraph::~AutomationGraph()
 
 void AutomationGraph::selectionChanged()
 {
-    if (row != rowOf(context.workspace.cursor().track))
+    const auto track = context.workspace.cursor().track;
+    if (row != rowOf(track) || (onlyTrack && *onlyTrack != track))
         refresh();
     else
         repaint();
@@ -243,16 +256,49 @@ void AutomationGraph::selectionChanged()
 void AutomationGraph::refresh()
 {
     const int now = context.workspace.shownPlace();
-    const int trackRow = rowOf(context.workspace.cursor().track);
-    if (now == place && row == trackRow && snapshot == context.editor.snapshot())
+    const int track = context.workspace.cursor().track;
+    const int trackRow = rowOf(track);
+    const auto filter = allTracks.getToggleState() ? std::nullopt : std::optional{track};
+    if (now == place && row == trackRow && onlyTrack == filter && snapshot == context.editor.snapshot())
         return;
     place = now;
     row = trackRow;
+    onlyTrack = filter;
     snapshot = context.editor.snapshot();
     lines = curvesIn(*snapshot, place, row);
-    if (!selected || std::ranges::find(lines, *selected, &Curve::target) == lines.end())
-        selected = lines.empty() ? std::nullopt : std::optional{lines.front().target};
-    first = std::min(first, std::max(0, static_cast<int>(lines.size()) - 1) / perPage * perPage);
+    if (onlyTrack)
+        std::erase_if(lines, [track](const Curve& curve) { return curve.id().track != track; });
+    if (selected && onlyTrack)
+        selected->track = track;
+    auto active = selected ? std::ranges::find(lines, *selected, &Curve::id) : lines.end();
+    if (active == lines.end()) {
+        active = lines.begin();
+        selected = lines.empty() ? std::nullopt : std::optional{active->id()};
+    }
+    first = static_cast<int>(active - lines.begin()) / perPage * perPage;
+    showLegend();
+}
+
+void AutomationGraph::preview(const ControlName& name, const std::optional<ControlValue>& value)
+{
+    if (!value || context.workspace.side() != PatternSide::automation)
+        return;
+    const auto change = PreparedChange::fromStored(name, *value);
+    if (!change)
+        return;
+    refresh();
+    const int track = context.workspace.cursor().track;
+    selected = CurveId{track, change->controlIn(row)};
+    if (!lines.empty() && lines.back().points.empty())
+        lines.pop_back();
+    const auto existing = std::ranges::find(lines, *selected, &Curve::id);
+    first = static_cast<int>(existing - lines.begin()) / perPage * perPage;
+    if (existing == lines.end()) {
+        const auto fraction = fractionOf(selected->target, change->value);
+        const auto label = nameWithoutValue(textOf({{name.text(), *value}}, *snapshot).front());
+        lines.push_back({track, selected->target, "T" + juce::String(track + 1) + " · " + label,
+                         curveColour(lines.size()), {}, {{0, fraction}, {stepCount, fraction}}});
+    }
     showLegend();
 }
 
@@ -272,7 +318,7 @@ void AutomationGraph::showLegend()
         button.setTitle(curve.name);
         button.setButtonText(curve.name);
         button.setTooltip(curve.name);
-        const bool active = selected == curve.target;
+        const bool active = selected == curve.id();
         button.setColour(juce::TextButton::buttonColourId, active ? curve.colour : juce::Colour{0xff243042});
         button.setColour(juce::TextButton::textColourOffId, active ? juce::Colours::black : curve.colour);
     }
@@ -282,6 +328,7 @@ void AutomationGraph::showLegend()
 void AutomationGraph::resized()
 {
     auto strip = getLocalBounds().reduced(4).removeFromTop(31);
+    allTracks.setBounds(strip.removeFromLeft(118));
     close.setBounds(strip.removeFromRight(36));
     strip.removeFromRight(6);
     next.setBounds(strip.removeFromRight(32));
@@ -313,7 +360,7 @@ void AutomationGraph::mouseDown(const juce::MouseEvent& event)
         for (const auto& point : curve.points) {
             const auto at = position(static_cast<float>(point.slot.step), point.fraction);
             const float distance = event.position.getDistanceFrom(at);
-            if (distance < closest || (distance == closest && selected == curve.target)) {
+            if (distance < closest || (distance == closest && selected == curve.id())) {
                 closest = distance;
                 drag = Drag{point.slot, curve.target, point.slot.step, at - event.position, selected};
             }
@@ -334,8 +381,9 @@ void AutomationGraph::mouseDrag(const juce::MouseEvent& event)
         finishDrag(false);
         return;
     }
-    if (selected != drag->target) {
-        selected = drag->target;
+    const CurveId id{drag->source.track, drag->target};
+    if (selected != id) {
+        selected = id;
         showLegend();
     }
     const auto at = event.position + drag->offset;
@@ -394,18 +442,9 @@ void AutomationGraph::mouseDoubleClick(const juce::MouseEvent& event)
     if (!event.mods.isLeftButtonDown() || !selected || area.isEmpty() || !area.expanded(0, 1).contains(event.position))
         return;
     const int step = graphStep(area, event.position.x);
-    SlotPosition destination{context.workspace.cursor().track, step};
-    const auto back = context.workspace.shownAutomation();
-    if (!back.contains(destination))
-        for (const auto& [slot, note] : back)
-            if (slot.step == step && rowOf(slot.track) == row)
-                destination = slot;
-    const auto& curve = *std::ranges::find(lines, *selected, &Curve::target);
-    for (const auto& point : curve.points)
-        if (point.slot.step == step)
-            destination = point.slot;
-    context.workspace.change(setAutomationPoint(place, destination, automated::nameOf(*selected),
-        graphValue(*selected, area, event.position.y)));
+    const SlotPosition destination{selected->track, step};
+    context.workspace.change(setAutomationPoint(place, destination, automated::nameOf(selected->target),
+        graphValue(selected->target, area, event.position.y)));
     refresh();
 }
 
@@ -430,7 +469,7 @@ void AutomationGraph::paint(juce::Graphics& g)
     }
     for (bool highlight : {false, true}) {
         for (const auto& curve : lines) {
-            if (highlight != (curve.target == selected))
+            if (highlight != (curve.id() == selected))
                 continue;
             g.setColour(curve.colour.withAlpha(highlight ? 1.0f : 0.75f));
             juce::Path path;

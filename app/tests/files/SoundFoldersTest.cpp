@@ -1,4 +1,5 @@
 #include "FoldersRig.h"
+#include "PageBehind.h"
 #include "PageRig.h"
 #include "core/edit/SavedSoundCommands.h"
 #include "shell/Picture.h"
@@ -311,4 +312,135 @@ TEST_CASE("pictures of sounds in folders")
     rig.press(page.titleRow(), "Cancel");
     rig.press(page, "Delete folder");
     save("13-delete-folder");
+}
+
+TEST_CASE("returning to the window picks up a folder and sound saved in another instance")
+{
+    test::PageBehind page{test::HiddenWindow::AskingBehind::doesNothing, true};
+    page.goBehind();
+    test::DeskRig other{std::make_unique<juce::PropertySet>(), page.folders};
+    REQUIRE(other.app.ownPresets.makeFolder("Drums"));
+    REQUIRE(other.app.ownPresets.save({soundCalled("Kick"), "Drums"}));
+    other.settle();
+    page.comeInFront();
+    page.hearOfFocus();
+    REQUIRE(page.app.ownPresets.all().size() == 1);
+    CHECK(page.app.ownPresets.all().front().id().name == "Kick");
+    CHECK(page.app.ownPresets.all().front().folder == "Drums");
+}
+
+TEST_CASE("returning to the window retires a sound changed outside the app")
+{
+    test::PageBehind page{test::HiddenWindow::AskingBehind::doesNothing, true};
+    auto& own = page.app.ownPresets;
+    REQUIRE(own.makeFolder("Drums"));
+    REQUIRE(own.save({soundCalled("Kick"), "Drums"}));
+    page.settle();
+    REQUIRE(own.all().size() == 1);
+    const auto original = own.all().front().number;
+    const auto drums = page.folders.sounds.getChildFile("Drums");
+    const auto file = drums.getChildFile("Kick" + toText(soundFile.ending));
+    REQUIRE(file.existsAsFile());
+    const auto bytes = file.loadFileAsString();
+    page.goBehind();
+    auto expected = file;
+    auto setting = 0.25;
+    auto folder = drums;
+    SUBCASE("Finder renames the folder")
+    {
+        folder = drums.getSiblingFile("Beats");
+        REQUIRE(drums.moveFileTo(folder));
+        expected = folder.getChildFile(file.getFileName());
+    }
+    SUBCASE("Finder removes the folder")
+    {
+        REQUIRE(drums.deleteRecursively());
+    }
+    SUBCASE("Finder removes the file")
+    {
+        REQUIRE(file.deleteFile());
+    }
+    SUBCASE("a second instance renames the sound")
+    {
+        test::DeskRig other{std::make_unique<juce::PropertySet>(), page.folders};
+        REQUIRE(other.app.ownPresets.rename({"Kick", "Drums"}, "Thud"));
+        other.settle();
+        expected = drums.getChildFile("Thud" + toText(soundFile.ending));
+        REQUIRE(expected.existsAsFile());
+    }
+    SUBCASE("a second instance changes the settings in place")
+    {
+        test::DeskRig other{std::make_unique<juce::PropertySet>(), page.folders};
+        setting = 0.75;
+        REQUIRE(test::replaceOwn(other.app.ownPresets, {soundCalled("Kick", setting), "Drums"}));
+        other.settle();
+        REQUIRE(file.loadFileAsString() != bytes);
+    }
+    const auto before = expected.loadFileAsString();
+    const auto folderStayed = drums.isDirectory();
+    page.comeInFront();
+    page.hearOfFocus();
+    const auto folders = own.folders();
+    CHECK((std::ranges::find(folders, "Drums") != folders.end()) == drums.isDirectory());
+    CHECK_FALSE(own.replace(original, {soundCalled("Kick", 0.9), "Drums"}));
+    page.settle();
+    CHECK(expected.loadFileAsString() == before);
+    CHECK(drums.isDirectory() == folderStayed);
+    if (before.isEmpty()) {
+        CHECK(own.all().empty());
+        return;
+    }
+    REQUIRE(own.all().size() == 1);
+    const auto& current = own.all().front();
+    CHECK(current.number != original);
+    CHECK(toText(current.folder) == folder.getFileName());
+    CHECK(toText(current.sound.name) == expected.getFileNameWithoutExtension());
+    CHECK(valueOf(current.sound) == valueOf(soundCalled("", setting)));
+}
+
+TEST_CASE("returning to the window keeps a pending sound and reads another folder")
+{
+    test::PageBehind page{test::HiddenWindow::AskingBehind::doesNothing, true};
+    auto& own = dynamic_cast<OwnPresetsOnDisk&>(page.app.ownPresets);
+    std::function<void()> resume;
+    own.lookBeforeNewFile = [&](auto then) { resume = std::move(then); };
+    REQUIRE(own.save({soundCalled("Air")}));
+    REQUIRE(resume);
+    page.goBehind();
+    REQUIRE(page.folders.sounds.getChildFile("Drums").createDirectory().wasOk());
+    page.comeInFront();
+    page.hearOfFocus();
+    resume();
+    page.settle();
+    REQUIRE(own.all().size() == 1);
+    CHECK(own.all().front().sound.name == "Air");
+    CHECK(page.folders.sounds.getChildFile("Air" + toText(soundFile.ending)).existsAsFile());
+    const auto folders = own.folders();
+    CHECK(std::ranges::find(folders, "Drums") != folders.end());
+}
+
+TEST_CASE("returning to the window keeps a sound that could not be written")
+{
+    test::PageBehind page{test::HiddenWindow::AskingBehind::doesNothing, true};
+    auto& own = page.app.ownPresets;
+    REQUIRE(own.makeFolder("Drums"));
+    page.settle();
+    const auto folder = page.folders.sounds.getChildFile("Drums");
+    REQUIRE(folder.deleteFile());
+    REQUIRE(folder.replaceWithText("Not a folder"));
+    REQUIRE(own.save({soundCalled("Kick"), "Drums"}));
+    page.settle();
+    REQUIRE_FALSE(dynamic_cast<OwnPresetsOnDisk&>(own).areFinished());
+    page.goBehind();
+    REQUIRE(folder.deleteFile());
+    REQUIRE(page.folders.sounds.getChildFile("Beats").createDirectory().wasOk());
+    page.comeInFront();
+    page.hearOfFocus();
+    REQUIRE(own.all().size() == 1);
+    CHECK(own.all().front().sound.name == "Kick");
+    CHECK(own.all().front().folder == "Drums");
+    CHECK_FALSE(dynamic_cast<OwnPresetsOnDisk&>(own).areFinished());
+    const auto folders = own.folders();
+    CHECK(std::ranges::find(folders, "Beats") != folders.end());
+    CHECK_FALSE(folder.exists());
 }

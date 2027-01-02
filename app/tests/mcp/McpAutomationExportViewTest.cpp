@@ -5,6 +5,7 @@
 
 #include "../shell/PageWithButtons.h"
 #include "grid/AutomationGraph.h"
+#include "mixer/EffectShelf.h"
 #include "keyboard/Piano.h"
 #include "../DoubleClickTime.h"
 #include "../HiddenWindow.h"
@@ -1068,13 +1069,15 @@ TEST_CASE("Automation graph follows MCP writes, Glide, deletion, undo and the ac
     CHECK(graph.selectedTarget() == curves[1].target);
     rig.workspace.tapSlot({1, 3});
     call("place_automation_note", R"({"track":1,"step":5,"targets":{"master.volume":35}})");
-    const auto at = graph.position(5, 0.65f);
-    using Source = juce::MouseInputSource;
-    const auto now = juce::Time::getCurrentTime();
-    static_cast<juce::Component&>(graph).mouseDoubleClick({juce::Desktop::getInstance().getMainMouseSource(), at,
-        juce::ModifierKeys::leftButtonModifier, Source::defaultPressure, Source::defaultOrientation,
-        Source::defaultRotation, Source::defaultTiltX, Source::defaultTiltY, &graph, &graph, now, at, now, 2, false});
-    rig.deliverChanges();
+    const auto addPoint = [&](juce::Point<float> at) {
+        using Source = juce::MouseInputSource;
+        const auto now = juce::Time::getCurrentTime();
+        static_cast<juce::Component&>(graph).mouseDoubleClick({juce::Desktop::getInstance().getMainMouseSource(), at,
+            juce::ModifierKeys::leftButtonModifier, Source::defaultPressure, Source::defaultOrientation,
+            Source::defaultRotation, Source::defaultTiltX, Source::defaultTiltY, &graph, &graph, now, at, now, 2, false});
+        rig.deliverChanges();
+    };
+    addPoint(graph.position(5, 0.65f));
     CHECK(rig.workspace.shownAutomation().at({1, 5}).changes ==
         ControlChanges{{"master.volume", 35.0}, {"track.2.volume", 42.0}});
     call("undo", "{}");
@@ -1083,6 +1086,30 @@ TEST_CASE("Automation graph follows MCP writes, Glide, deletion, undo and the ac
     rig.clickAt(graph, graph.position(1, 0.2f));
     CHECK(rig.workspace.cursor() == SlotPosition{1, 1});
     CHECK(graph.selectedTarget() == curves[1].target);
+    call("place_automation_note", R"({"track":2,"step":1,"targets":{"master.volume":90}})");
+    call("place_automation_note", R"({"track":2,"step":21,"targets":{"master.volume":70}})");
+    REQUIRE(curves.size() == 3);
+    rig.clickButton("All Tracks");
+    REQUIRE(curves.size() == 4);
+    CHECK(curves[2].name != curves[3].name);
+    const auto colour = curves[3].colour;
+    rig.workspace.tapSlot({2, 3});
+    rig.clickButton("All Tracks");
+    REQUIRE(curves.size() == 1);
+    CHECK(curves.front().colour == colour);
+    CHECK(curves.front().points.front().slot == SlotPosition{2, 1});
+    rig.workspace.tapSlot({1, 3});
+    REQUIRE(curves.size() == 3);
+    rig.workspace.tapSlot({3, 3});
+    CHECK(curves.empty());
+    rig.clickButton("All Tracks");
+    REQUIRE(curves.size() == 4);
+    rig.clickButton(curves[3].name);
+    addPoint(graph.position(9, 0.5f));
+    CHECK(rig.workspace.shownAutomation().at({2, 9}).changes.contains("master.volume"));
+    CHECK_FALSE(rig.workspace.shownAutomation().at({1, 9}).changes.contains("master.volume"));
+    call("undo", "{}");
+    rig.clickButton(curves[1].name);
     for (int width : {1280, 960}) {
         rig.page.setSize(width, width * 5 / 8);
         rig.window.setSize(rig.page.getWidth(), rig.page.getHeight());
@@ -1098,6 +1125,8 @@ TEST_CASE("Automation graph follows MCP writes, Glide, deletion, undo and the ac
             REQUIRE(juce::PNGImageFormat{}.writeImageToStream(image, out));
         }
     }
+    call("undo", "{}");
+    call("undo", "{}");
     call("set_automation_target", R"({"track":1,"step":25,"control":"track.2.volume","value":30})");
     CHECK(curves[1].points.back().fraction == doctest::Approx(std::sqrt(0.3)));
     CHECK(graph.selectedTarget() == curves[1].target);
@@ -1118,6 +1147,134 @@ TEST_CASE("Automation graph follows MCP writes, Glide, deletion, undo and the ac
     CHECK(curves.empty());
     rig.workspace.tapSlot({1, 3});
     CHECK(curves.size() == 5);
+    server.stop();
+}
+
+TEST_CASE("Automation graph and FX Shelf select the same control without writing a point")
+{
+    test::PageWithButtons rig;
+    auto& server = rig.model.mcp();
+    REQUIRE(server.startOnPort(0));
+    int request = 0;
+    const auto call = [&](const char* tool, const char* args) {
+        CAPTURE(tool);
+        CAPTURE(args);
+        const auto result = callTool(server.boundPort(), ++request, tool, args);
+        REQUIRE(result["error"].isVoid());
+        REQUIRE_FALSE(static_cast<bool>(result["result"]["isError"]));
+        rig.deliverChanges();
+        return result["result"]["structuredContent"];
+    };
+    call("set_view", R"({"view":"automation"})");
+    call("set_write", R"({"enabled":false})");
+    SUBCASE("a tab opens the shelf at its rack and slot and highlights the setting")
+    {
+        call("add_effect", R"({"rack":"group2","slot":7,"kind":"delay"})");
+        call("add_effect", R"({"rack":"master","slot":3,"kind":"delay"})");
+        call("place_automation_note", R"({"track":1,"step":1,"targets":{"effect.1.delay.repeats":45,
+            "group.2.effect.7.delay.repeats":40,"master.effect.3.delay.repeats":30}})");
+        rig.clickButton("Automation graph");
+        auto& graph = test::find<AutomationGraph>(rig.page, "Automation curves");
+        REQUIRE(graph.curves().size() == 3);
+        for (const auto& curve : graph.curves()) {
+            const auto& key = curve.points.front().key;
+            const auto place = key.starts_with("group") ? "Tracks 5-8 FX 7"
+                             : key.starts_with("master") ? "Master 3" : "FX 1";
+            rig.clickButton(curve.name);
+            test::letTimeGoBy(1000);
+            auto& box = test::find<mixer::SliderBox>(rig.page, juce::String(place) + " Delay Repeats");
+            CHECK(box.isShowing());
+            CHECK(box.hasKeyboardFocus(false));
+            CHECK(rig.all<mixer::EffectShelf>().front()->isWhole(test::find<mixer::EffectCard>(rig.page, place)));
+            CHECK(graph.selectedTarget() == curve.target);
+        }
+    }
+    SUBCASE("All Tracks keeps a preview separate from another track's points")
+    {
+        call("place_automation_note", R"({"track":2,"step":1,"targets":{"effect.1.delay.repeats":45}})");
+        call("set_view", R"({"view":"fx_shelf"})");
+        rig.clickButton("Automation graph");
+        auto& graph = test::find<AutomationGraph>(rig.page, "Automation curves");
+        REQUIRE(graph.curves().empty());
+        rig.clickButton("All Tracks");
+        REQUIRE(graph.curves().size() == 1);
+        auto& box = test::find<mixer::SliderBox>(rig.page, "FX 1 Delay Repeats");
+        rig.clickAt(box, box.getLocalBounds().toFloat().getCentre());
+        REQUIRE(graph.curves().size() == 2);
+        CHECK(graph.curves().front().points.front().slot == SlotPosition{2, 1});
+        CHECK(graph.curves().back().points.empty());
+        CHECK(graph.selectedCurve() == graph.curves().back().id());
+        CHECK(graph.selectedCurve()->track == 1);
+        rig.clickButton("All Tracks");
+        CHECK(graph.curves().empty());
+    }
+    SUBCASE("a switch previews on press before its click")
+    {
+        call("set_view", R"({"view":"fx_shelf"})");
+        rig.clickButton("Automation graph");
+        auto& graph = test::find<AutomationGraph>(rig.page, "Automation curves");
+        auto& button = test::find(rig.page, "FX 1 Delay Ping-pong");
+        const auto before = rig.app.editor.snapshot();
+        const auto centre = button.getLocalBounds().toFloat().getCentre();
+        rig.window.pressAt(button, centre, rig.time += 1000);
+        rig.deliverChanges();
+        REQUIRE(graph.curves().size() == 1);
+        CHECK(graph.curves().front().points.empty());
+        CHECK(graph.curves().front().path.front().y == (button.getToggleState() ? 1.0f : 0.0f));
+        CHECK(rig.app.editor.snapshot() == before);
+        rig.window.releaseAt(button, {-20, -20}, rig.time += 100);
+    }
+    SUBCASE("a press previews the current value until an edit creates a point")
+    {
+        call("set_view", R"({"view":"fx_shelf"})");
+        rig.clickButton("Automation graph");
+        auto& graph = test::find<AutomationGraph>(rig.page, "Automation curves");
+        auto& box = test::find<mixer::SliderBox>(rig.page, "FX 1 Delay Repeats");
+        const auto before = rig.app.editor.snapshot();
+        const auto undo = rig.app.editor.undoStepNumber();
+        const auto centre = box.getLocalBounds().toFloat().getCentre();
+        rig.clickAt(box, centre);
+        const auto& lines = graph.curves();
+        REQUIRE(lines.size() == 1);
+        CHECK(lines.front().points.empty());
+        const auto fraction = static_cast<float>(box.getValue() / box.getMaximum());
+        CHECK(lines.front().path == std::vector<juce::Point<float>>{{0, fraction}, {stepCount, fraction}});
+        CHECK(graph.selectedTarget() == lines.front().target);
+        auto& tab = test::find(graph, lines.front().name);
+        CHECK(tab.isShowing());
+        CHECK(tab.findColour(juce::TextButton::buttonColourId) == lines.front().colour);
+        const auto image = graph.createComponentSnapshot(graph.getLocalBounds());
+        const auto atLine = graph.position(12.5f, fraction).roundToInt();
+        CHECK(image.getPixelAt(atLine.x, atLine.y) == lines.front().colour);
+        CHECK(rig.app.editor.snapshot() == before);
+        CHECK(rig.app.editor.undoStepNumber() == undo);
+        CHECK(rig.workspace.shownAutomation().empty());
+        SUBCASE("double click")
+        {
+            const auto at = graph.position(8, 0.5f);
+            rig.window.clickAt(graph, at, rig.time += 1000);
+            rig.window.clickAt(graph, at, rig.time += 100);
+            rig.deliverChanges();
+            const auto note = call("get_automation_note", R"({"track":1,"step":8})");
+            CHECK(static_cast<int>(note["targets"]["effect.1.delay.repeats"]) == 45);
+        }
+        SUBCASE("Write drag")
+        {
+            call("set_write", R"({"enabled":true})");
+            rig.window.pressAt(box, centre, rig.time += 1000);
+            const auto moved = centre.translated(35, -35);
+            rig.window.dragTo(box, moved, rig.time += 100);
+            rig.window.releaseAt(box, moved, rig.time += 100);
+            rig.deliverChanges();
+            const auto note = call("get_automation_note", R"({"track":1,"step":4})");
+            CHECK(static_cast<int>(note["targets"]["effect.1.delay.repeats"]) == box.amount());
+        }
+        REQUIRE(lines.size() == 1);
+        REQUIRE(lines.front().points.size() == 1);
+        CHECK(lines.front().points.front().key == "effect.1.delay.repeats");
+        call("undo", "{}");
+        CHECK(rig.workspace.shownAutomation().empty());
+    }
     server.stop();
 }
 

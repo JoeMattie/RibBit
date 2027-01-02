@@ -21,6 +21,7 @@ namespace {
 
 namespace fs = std::filesystem;
 
+constexpr std::string_view songTemplate = "Songs/_template.rib";
 constexpr std::string_view unfinishedEnding = ".bringing";
 
 /// After copying, the app looks whether all of them have come, because a song can change meanwhile. If that goes on,
@@ -57,6 +58,7 @@ struct NotReadable {
 struct FoundFiles {
     bool isThere = false;    ///< The home folder itself.
     bool wasStopped = false; ///< Then this says nothing about what is there.
+    std::optional<std::string> templateBytes;
     std::vector<FoundFile> files;
     std::vector<std::string> unfinished; ///< Files that were being written when the app stopped.
     std::vector<NotReadable> notReadable;
@@ -218,8 +220,11 @@ private:
             return;
         if (result == DiskResult::missing && disk.isLink(path))
             result = DiskResult::unreachable;
-        if (result == DiskResult::done)
+        if (result == DiskResult::done) {
             found.files.push_back({name, changed, checksumOf(contents)});
+            if (name == songTemplate)
+                found.templateBytes = std::move(contents);
+        }
         // One that is too big belongs to another program with the same ending.
         else if (result != DiskResult::missing && result != DiskResult::tooBig)
             found.notReadable.push_back({name, result, disk.sizeOf(path)});
@@ -359,6 +364,23 @@ struct Homes {
         return there;
     }
 
+    bool isOldTemplate(const FoundFile& file) const
+    {
+        return whatWasHere == Known::staysAway && file.name == songTemplate;
+    }
+
+    bool alreadyHere(const FoundFile& file, const FoundFiles& there) const
+    {
+        if (!isOldTemplate(file) || !here.templateBytes || !there.templateBytes)
+            return known.contains(file.content);
+        if (*here.templateBytes == *there.templateBytes || note.known.contains(file.content))
+            return true;
+        // An earlier import may have kept it under another name.
+        return std::ranges::any_of(here.files, [&](const FoundFile& other) {
+            return other.name != songTemplate && other.content == file.content;
+        });
+    }
+
     Missing missingOf(const FoundFiles& there) const
     {
         Missing missing;
@@ -374,7 +396,7 @@ struct Homes {
                 missing.notReadable[name] = {placeThere(name), why, {}};
         for (const FoundFile& file : there.files) {
             const bool wasListed = isListed(file); // Two equal files both come if they were found together.
-            if (!wasListed && (known.contains(file.content) || knownThrough.contains(file.content) ||
+            if (!wasListed && (alreadyHere(file, there) || knownThrough.contains(file.content) ||
                                refused.contains(file.content)))
                 continue;
             // A song that was lost can come twice rather than not at all.
@@ -771,7 +793,7 @@ std::string cutFor(const std::string& end, std::string start)
 
 /// The name itself comes first, and then "Bus 2", "Bus 3" and so on. "Bus 2" goes on with "Bus 3", but "Tour 2024" with
 /// "Tour 2024 2".
-std::string nameInRow(const std::string& name, int place)
+std::string nameInRow(const std::string& name, int place, bool isTemplate = false)
 {
     if (place == 1)
         return name;
@@ -784,7 +806,7 @@ std::string nameInRow(const std::string& name, int place)
         number = std::stoi(last) + place - 1;
         start.resize(space);
     }
-    const std::string end = " " + std::to_string(number) + name.substr(ending);
+    const std::string end = (isTemplate ? "" : " ") + std::to_string(number) + name.substr(ending);
     return cutFor(end, start) + end;
 }
 
@@ -979,7 +1001,7 @@ private:
         wanted.name = joined(folderHere, file.name.substr(folder.empty() ? 0 : folder.size() + 1));
         removeUnfinished(wanted.name, contents);
         for (int place = 1; place <= lastPlace; ++place) {
-            const std::string name = nameInRow(wanted.name, place);
+            const std::string name = nameInRow(wanted.name, place, homes.isOldTemplate(wanted));
             if (name != file.name && isStillToCome(name))
                 continue;
             const DiskResult result = putAt(wanted, contents, name);
@@ -1042,15 +1064,21 @@ private:
             return DiskResult::taken;
         // When it cannot be read, nobody knows whether it is the same. Then a later start brings it.
         Checksum there;
-        DiskResult read = disk.checksum(target, there);
-        const auto readAgain = [&] { return read = disk.checksum(target, there); };
+        std::string bytes;
+        const bool compareBytes = homes.isOldTemplate(file);
+        const auto readTarget = [&] {
+            return compareBytes ? disk.read(target, largestFile, bytes) : disk.checksum(target, there);
+        };
+        DiskResult read = readTarget();
+        const auto readAgain = [&] { return read = readTarget(); };
         if (isNothing(read) && leadsToSomethingDeleted(disk, target, readAgain))
             return DiskResult::taken;
         if (read != DiskResult::done) {
             couldBeTheSame = target;
             return read == DiskResult::missing ? DiskResult::unreachable : read; // The song itself is not missing.
         }
-        return there == checksumOf(contents) ? DiskResult::done : DiskResult::taken;
+        const bool same = compareBytes ? bytes == contents : there == checksumOf(contents);
+        return same ? DiskResult::done : DiskResult::taken;
     }
 
     /// Another file from there, perhaps with the same content, so that two do not become one.

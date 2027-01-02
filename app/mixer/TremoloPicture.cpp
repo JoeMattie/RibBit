@@ -217,6 +217,7 @@ void TremoloPicture::showPlayheadStep(std::optional<int> step)
 
 void TremoloPicture::forgetInput()
 {
+    endGesture();
     isPainting = false;
     lastPaintedStep = -1;
     lastPaintedLevel = -1;
@@ -457,12 +458,31 @@ void TremoloPicture::updateHover(juce::Point<int> point)
     }
 }
 
+void TremoloPicture::endGesture()
+{
+    stopTimer();
+    clickedStep = nudgedStep = -1;
+    onEndPaint();
+}
+
+void TremoloPicture::nudge(int step, int level)
+{
+    if (nudgedStep != step)
+        endGesture();
+    nudgedStep = step;
+    onBeginPaint();
+    onSetStep(step, level);
+    startTimer(500);
+}
+
 void TremoloPicture::mouseDown(const juce::MouseEvent& event)
 {
     const auto step = stepAt(event.getPosition());
     if (!step)
         return;
     beforeEdit();
+    if (event.getNumberOfClicks() < 2 || clickedStep != *step || event.mods.isPopupMenu())
+        endGesture();
     focused = *step;
     repaint(barRegionBounds);
     if (event.mods.isPopupMenu()) {
@@ -511,14 +531,19 @@ void TremoloPicture::mouseDrag(const juce::MouseEvent& event)
     updateHover(event.getPosition());
 }
 
-void TremoloPicture::mouseUp(const juce::MouseEvent&)
+void TremoloPicture::mouseUp(const juce::MouseEvent& event)
 {
     if (!isPainting)
         return;
     isPainting = false;
+    if (event.mouseWasDraggedSinceMouseDown()) {
+        endGesture();
+    } else {
+        clickedStep = lastPaintedStep;
+        startTimer(juce::MouseEvent::getDoubleClickTimeout());
+    }
     lastPaintedStep = -1;
     lastPaintedLevel = -1;
-    onEndPaint();
 }
 
 void TremoloPicture::mouseDoubleClick(const juce::MouseEvent& event)
@@ -535,6 +560,7 @@ void TremoloPicture::mouseDoubleClick(const juce::MouseEvent& event)
     beforeEdit();
     focused = *step;
     onSetStep(*step, 100);
+    endGesture();
     updateHover(event.getPosition());
 }
 
@@ -560,7 +586,7 @@ void TremoloPicture::mouseWheelMove(const juce::MouseEvent& event, const juce::M
     const int delta = wheel.deltaY > 0.0f ? 5 : -5;
     const int current = shown.stepLevels[static_cast<size_t>(*step)].value();
     const int next = std::clamp(current + delta, 0, 100);
-    onSetStep(*step, next);
+    nudge(*step, next);
     updateHover(event.getPosition());
 }
 
@@ -576,6 +602,8 @@ bool TremoloPicture::keyPressed(const juce::KeyPress& key)
         return true;
     }
     const int code = key.getKeyCode();
+    if (code != juce::KeyPress::upKey && code != juce::KeyPress::downKey && isTimerRunning())
+        endGesture();
     if (code == juce::KeyPress::leftKey) {
         focused = std::max(0, focused - 1);
         repaint(barRegionBounds);
@@ -590,13 +618,13 @@ bool TremoloPicture::keyPressed(const juce::KeyPress& key)
     if (code == juce::KeyPress::upKey) {
         beforeEdit();
         const int current = shown.stepLevels[static_cast<size_t>(focused)].value();
-        onSetStep(focused, std::min(100, current + stepDelta));
+        nudge(focused, std::min(100, current + stepDelta));
         return true;
     }
     if (code == juce::KeyPress::downKey) {
         beforeEdit();
         const int current = shown.stepLevels[static_cast<size_t>(focused)].value();
-        onSetStep(focused, std::max(0, current - stepDelta));
+        nudge(focused, std::max(0, current - stepDelta));
         return true;
     }
     if (code == juce::KeyPress::homeKey || code == juce::KeyPress::pageUpKey) {

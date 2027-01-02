@@ -11,7 +11,14 @@ public:
         std::string key;   // As stored, including own names.
         float fraction;
     };
+    struct CurveId {
+        int track;
+        std::size_t target;
+        auto operator<=>(const CurveId&) const = default;
+    };
     struct Curve {
+        CurveId id() const { return {track, target}; }
+        int track;
         std::size_t target; // Playback control number, resolved in the current row.
         juce::String name;
         juce::Colour colour;
@@ -22,8 +29,11 @@ public:
     AutomationGraph(AppContext&, GridArea&);
     ~AutomationGraph() override;
     std::function<void()> onClose;
+    std::function<void(std::size_t)> onReveal;
+    void preview(const ControlName&, const std::optional<ControlValue>&);
     const std::vector<Curve>& curves() const { return lines; }
-    std::optional<std::size_t> selectedTarget() const { return selected; }
+    std::optional<CurveId> selectedCurve() const { return selected; }
+    std::optional<std::size_t> selectedTarget() const { return selected ? std::optional{selected->target} : std::nullopt; }
     juce::Rectangle<float> plot() const;
     juce::Point<float> position(float step, float fraction) const;
     void paint(juce::Graphics&) override;
@@ -35,7 +45,7 @@ private:
         std::size_t target;
         int step;
         juce::Point<float> offset;
-        std::optional<std::size_t> previousTarget;
+        std::optional<CurveId> previousTarget;
     };
     std::optional<Drag> drag;
     void mouseDown(const juce::MouseEvent&) override;
@@ -55,8 +65,10 @@ private:
     GridArea& grid;
     std::shared_ptr<const Song> snapshot;
     int place = -1, row = -1;
+    std::optional<int> onlyTrack;
     std::vector<Curve> lines;
-    std::optional<std::size_t> selected;
+    std::optional<CurveId> selected;
+    juce::ToggleButton allTracks{"All Tracks"};
     juce::TextButton close{"X"}, previous{"<"}, next{">"};
     juce::OwnedArray<juce::TextButton> legend;
     int first = 0;

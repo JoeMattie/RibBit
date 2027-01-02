@@ -118,7 +118,7 @@ SongWindow::SongWindow(AppContext& appContext, SongDesk& songDesk)
     }
     for (auto* button : {&newSong, &save, &saveNew, &exportFile, &exportSound, &savePicture})
         look::setMarginsAboveAndBelow(*button, marginOfRow);
-    for (auto* label : {&message, &reason}) {
+    for (auto* label : {&message, &reason, &defaultNote}) {
         look::setColour(*label, juce::Label::textColourId, &look::Skin::textQuiet);
         label->setFont(look::font::body());
         label->setMinimumHorizontalScale(1.0f);
@@ -289,8 +289,8 @@ void SongWindow::refresh()
     const auto templateFile = desk.defaultTemplate();
     const auto defaultText =
         templateFile != juce::File{} ? "Default template: " + templateFile.getFileNameWithoutExtension() : juce::String{};
-    if (std::exchange(defaultNoteText, defaultText) != defaultText)
-        repaint(defaultNoteBounds);
+    defaultNote.setText(defaultText, juce::dontSendNotification);
+    defaultNote.setVisible(defaultText.isNotEmpty());
 }
 
 void SongWindow::showPicture()
@@ -501,8 +501,6 @@ void SongWindow::paint(juce::Graphics& g)
     g.setFont(look::font::body());
     for (const auto& field : fields)
         g.drawText(field.label, field.labelBounds, juce::Justification::centredLeft);
-    if (defaultNoteText.isNotEmpty())
-        g.drawText(defaultNoteText, defaultNoteBounds, juce::Justification::centredLeft, true);
     g.setFont(look::font::heading());
     g.setColour(look::colour::text);
     g.drawText("Song", heading, juce::Justification::centredLeft);
@@ -559,7 +557,7 @@ void SongWindow::resized()
     templateRow.removeFromLeft(gap);
     setDefault.setBounds(templateRow.removeFromLeft(templateButtonWidth));
     templateRow.removeFromLeft(gapBeforeClose);
-    defaultNoteBounds = templateRow;
+    defaultNote.setBounds(templateRow);
     area.removeFromBottom(gapBeforeClose);
     songs.setBounds(area);
     gallery.setBounds(area);

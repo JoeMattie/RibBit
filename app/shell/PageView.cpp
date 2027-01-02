@@ -16,6 +16,7 @@
 #include "../options/SettingsPage.h"
 #include "../songs/SongsArea.h"
 #include "../sound/OverloadLine.h"
+#include "../synth/OwnPresets.h"
 #include "../synth/SynthArea.h"
 #include "Drawer.h"
 #include "KeyGuide.h"
@@ -368,6 +369,7 @@ public:
             return false; // So that JUCE goes on from the grid.
         };
         keys.onRelease = [this] { lastInput.keyWentUp(); };
+        lastInput.onReturn = [this] { context.ownPresets.refreshFromDisk(); };
         files.onSongsShown = [this] { refreshHotkeys(); };
         context.workspace.addListener(this);
         context.songChanges.addChangeListener(this);
@@ -820,7 +822,13 @@ private:
             gridView.setViewPosition(0, row.getBottom() - visible.getHeight());
     }
 
-    void refreshFooter() { views.showFooter(footer, keyboard.showsPiano()); }
+    void refreshFooter()
+    {
+        views.showFooter(footer, keyboard.showsPiano());
+        auto* panel = frontPanel();
+        for (auto* control : shelf.getChildren())
+            control->setAccessible(panel == nullptr || !panel->covers(getLocalArea(control, control->getLocalBounds())));
+    }
 
     void present()
     {

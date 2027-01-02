@@ -31,6 +31,8 @@ public:
     LastInput(juce::Component& page, FindQuestion);
     ~LastInput() override;
 
+    std::function<void()> onReturn = [] {};
+
     bool wasClick() const { return clicksBeforeKey != clicks(); }
     // For keys that no part has used. Returns whether this one is an Escape that is still held.
     bool isHeldEscape(const juce::KeyPress&);

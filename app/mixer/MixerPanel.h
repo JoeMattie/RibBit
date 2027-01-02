@@ -143,6 +143,7 @@ private:
     void chooseBandChangedBy(const AllEffects& now);
     void showRack(Rack);
     void showEffect(int place);
+    void revealControl(std::size_t target);
     void press(const ControlName&, const ControlValue&);
     void press(int place, const mixer::EffectButton&);
     void followHeldSounds();

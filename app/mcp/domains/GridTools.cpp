@@ -550,6 +550,29 @@ Status applySingleNoteEdit(const Song& song, TrackSlots& trackSlots, const NoteE
     return Done{};
 }
 
+template <typename Tracks>
+Status applyNoteEdits(const Song& song, Tracks& tracks, const std::vector<NoteEditOp>& ops,
+                      InstrumentNumber defaultInstrument)
+{
+    for (const auto& op : ops) {
+        auto& track = tracks.at(static_cast<std::size_t>(op.track));
+        if (const auto status = applySingleNoteEdit(song, track, op, defaultInstrument); !status)
+            return status;
+    }
+    return Done{};
+}
+
+template <typename Resolve>
+void resolveEditedOffsets(const std::vector<NoteEditOp>& ops, Resolve resolve)
+{
+    for (const auto& op : ops) {
+        if (op.kind == NoteEditOp::Kind::setNote)
+            resolve(op, NoteEdit::placement);
+        else if (op.offset)
+            resolve(op, NoteEdit::offset);
+    }
+}
+
 Command makeNoteEditsCommand(std::string label, const NoteTarget& target, std::vector<NoteEditOp> ops,
                              InstrumentNumber defaultInstrument, const Song& currentSong)
 {
@@ -560,12 +583,11 @@ Command makeNoteEditsCommand(std::string label, const NoteTarget& target, std::v
                     Pattern* pattern = song.findPattern(id);
                     if (pattern == nullptr)
                         return refused("That pattern is no longer in the song.");
-                    for (const auto& op : ops) {
-                        if (const Status status = applySingleNoteEdit(
-                                song, pattern->slots.at(static_cast<std::size_t>(op.track)), op, defaultInstrument);
-                            !status)
-                            return status;
-                    }
+                    if (const auto status = applyNoteEdits(song, pattern->slots, ops, defaultInstrument); !status)
+                        return status;
+                    resolveEditedOffsets(ops, [&](const NoteEditOp& op, NoteEdit edit) {
+                        resolveNoteOffsets(pattern->slots.at(static_cast<std::size_t>(op.track)), op.step, edit);
+                    });
                     return Done{};
                 }};
     }
@@ -576,13 +598,14 @@ Command makeNoteEditsCommand(std::string label, const NoteTarget& target, std::v
                     return refused("That position is no longer in the song.");
                 const SlotGrid before = slotsOf(song, song.order.at(static_cast<std::size_t>(place)));
                 SlotGrid after = before;
-                for (const auto& op : ops) {
-                    if (const Status status = applySingleNoteEdit(
-                            song, after.slots.at(static_cast<std::size_t>(op.track)), op, defaultInstrument);
-                        !status)
-                        return status;
-                }
-                return writeColumnChanges(song, place, before, after);
+                if (const auto status = applyNoteEdits(song, after.slots, ops, defaultInstrument); !status)
+                    return status;
+                if (const auto status = writeColumnChanges(song, place, before, after); !status)
+                    return status;
+                resolveEditedOffsets(ops, [&](const NoteEditOp& op, NoteEdit edit) {
+                    resolveNoteOffsets(song, place, {op.track, op.step}, edit);
+                });
+                return Done{};
             }};
 }
 

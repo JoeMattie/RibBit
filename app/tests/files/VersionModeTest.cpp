@@ -126,7 +126,8 @@ struct VersionPage : test::SongWindowRig {
     {
         juce::StringArray shown;
         for (auto* child : songWindow()->getChildren())
-            if (auto* label = dynamic_cast<juce::Label*>(child); label != nullptr && label->isVisible())
+            if (auto* label = dynamic_cast<juce::Label*>(child);
+                label != nullptr && label->isVisible() && label->getName() != "Default template")
                 shown.add(label->getText());
         return shown.joinIntoString("\n");
     }

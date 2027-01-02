@@ -436,3 +436,38 @@ TEST_CASE("on a Mac, an Escape that is held ends or opens one thing, and none if
         }
     }
 }
+
+TEST_CASE("holding Tab keeps moving after the step between Group and the Pattern Grid edits")
+{
+    @autoreleasepool {
+        for (const bool backwards : {false, true}) {
+            CAPTURE(backwards);
+            Rig rig;
+            PageView page{rig.model};
+            HiddenWindow window{page};
+            CurrentEvent now;
+            auto& group = find(page, "Group");
+            auto& first = find(page, "New");
+            group.grabKeyboardFocus();
+            if (backwards) {
+                window.getPeer()->handleKeyPress(juce::KeyPress{juce::KeyPress::tabKey});
+                window.getPeer()->handleKeyUpOrDown(false);
+                REQUIRE(first.hasKeyboardFocus(false));
+            }
+            const juce::KeyPress tab{juce::KeyPress::tabKey, backwards ? juce::ModifierKeys::shiftModifier : 0, 0};
+            const NSEventModifierFlags flags = backwards ? NSEventModifierFlagShift : 0;
+            const auto press = [&](bool repeat) {
+                now.event = keyEvent(NSEventTypeKeyDown, keyOfTab, @"\t", flags, repeat);
+                window.getPeer()->handleKeyPress(tab);
+                deliverMessages();
+            };
+            press(false);
+            auto& reached = backwards ? group : first;
+            REQUIRE(reached.hasKeyboardFocus(false));
+            press(true);
+            CHECK_FALSE(reached.hasKeyboardFocus(false));
+            CHECK(page.hasKeyboardFocus(true));
+            window.getPeer()->handleKeyUpOrDown(false);
+        }
+    }
+}

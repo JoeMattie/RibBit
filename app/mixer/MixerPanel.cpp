@@ -306,7 +306,12 @@ void MixerPanel::connectButton(int place, const mixer::ButtonOfSetting& each)
     };
     button.keepStill = [this, place, &setting]() -> HeardControls::Token {
         const auto* control = controlOf(place, setting);
-        return control != nullptr ? context.workspace.keepStill(ofEffect(place, *control)) : nullptr;
+        if (!control)
+            return nullptr;
+        const auto name = ofEffect(place, *control);
+        if (graph)
+            graph->preview(name, storedIn(shownAt(place), *control));
+        return context.workspace.keepStill(name);
     };
     button.onClick = [this, place, &button, &setting] {
         if (button.isStillMeant())
@@ -606,6 +611,7 @@ void MixerPanel::toggleGraph(GridArea& grid, bool withFaders)
     saved.view = MixerView::grid;
     graph = std::make_unique<AutomationGraph>(context, grid);
     graph->onClose = [this] { popDisplay(); };
+    graph->onReveal = [this](std::size_t target) { revealControl(target); };
     board.showPicture(*graph, std::nullopt);
     context.panels.showMixerLayout(withFaders ? MixerLayout::full : MixerLayout::display);
 }
@@ -957,6 +963,11 @@ void MixerPanel::connect(mixer::SliderBox& box, const ControlName& name,
 {
     boxes.emplace_back(&box, name);
     box.onDragStart = [this] { grab(); };
+    if (name.isOfEffect())
+        box.onPress = [this, name, valueIn] {
+            if (graph)
+                graph->preview(name, valueIn(context.workspace.songOnControls()));
+        };
     box.beforeMove = [this] { showSong(); };
     box.onDragEnd = [this, &box] {
         letGo();
@@ -1940,6 +1951,39 @@ void MixerPanel::showEffect(int place)
         showRack(rackOf(place));
     touch(place);
     shelf.glideTo(static_cast<size_t>(place));
+}
+
+void MixerPanel::revealControl(std::size_t target)
+{
+    if (target < automated::firstOfEffects)
+        return;
+    const auto setting = automated::EffectSetting::from(target);
+    const auto place = static_cast<int>(setting.place);
+    const auto& control = effectControls()[setting.control];
+    const auto& effect = effectIn(context.editor.song(), place);
+    if (!control.valueIn(effect))
+        return;
+    context.panels.showEffectShelf();
+    showPresets(false);
+    showEffect(place);
+    if (const auto* kind = mixer::kindOf(effect); kind && kind->bandCount > 0) {
+        for (const auto& row : kind->rows) {
+            const auto selectBand = [&](const auto& items) {
+                for (size_t i = 0; i < items.size(); ++i)
+                    if (items[i].id == control.setting)
+                        chooseBand(place, kind->bandOf(i));
+            };
+            selectBand(row.settings);
+            selectBand(row.buttons);
+        }
+    }
+    const auto name = ofEffect(place, control);
+    for (const auto& [box, connected] : boxes)
+        if (connected == name && box->isShowing())
+            return box->grabKeyboardFocus();
+    for (const auto& [button, option] : cards[place]->rackButtons())
+        if (button.isShowing() && option.id == control.setting && (!option.choice || button.getToggleState()))
+            return button.grabKeyboardFocus();
 }
 
 void MixerPanel::showWhatIsInNote()

@@ -30,6 +30,13 @@ public:
 
     void paint(juce::Graphics&) override;
     void paintOverChildren(juce::Graphics&) override;
+    std::function<void()> onPress = [] {};
+    void mouseDown(const juce::MouseEvent& event) override
+    {
+        MixerSlider::mouseDown(event);
+        if (event.mods.isLeftButtonDown() && !rightClick.hasUsedPress())
+            onPress();
+    }
     void mouseDrag(const juce::MouseEvent&) override;
     void enablementChanged() override;
 
