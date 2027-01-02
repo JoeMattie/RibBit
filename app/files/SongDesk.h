@@ -184,6 +184,7 @@ public:
         return background.isRunning() || noting.isRunning() || forSongs.isWorking() || forExports.isWorking() ||
                forSounds.isWorking() || forPresets.isWorking() || sound->isWorking() || smallFiles.isWorking() ||
                spare.isWorking() || looksForFile > 0 || lookingForLeftCopies || lookToOpen.isWaiting() ||
+               findName.isWaiting() ||
                songA.lookAtNewFile.isWaiting() || (songB != nullptr && songB->lookAtNewFile.isWaiting());
     }
     bool isChangingFiles() const { return isChangingFile; } // From the first of several to the last.
@@ -499,6 +500,8 @@ private:
     bool isClosing = false;      // Only for the second of these, and always together with it.
     bool isChangingFile = false; // Until the keeper knows that a file is gone, or that it has another place.
     bool isMovingSong = false;   // Only for the second of these, and always together with it.
+    LatestAnswer findName;
+    DriveWait waitForName;
     bool isChoosingFile = false; // In one of the system's windows, or the app looks at the folder for it.
     bool waitsForFolder = false; // For the second of these. Only a message shows it.
     juce::String waitMessage;    // Taken back when there is nothing left to wait for.
