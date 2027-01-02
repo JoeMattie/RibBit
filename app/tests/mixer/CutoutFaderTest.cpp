@@ -66,17 +66,6 @@ juce::Button& buttonNamed(juce::Component& parent, const juce::String& text)
 
 } // namespace
 
-TEST_CASE("the Master heading stays above its plate under a large effect")
-{
-    MixerRig rig;
-    auto& board = static_cast<mixer::MixerBoard&>(rig.board());
-    juce::Component picture;
-    board.showPicture(picture, 3);
-    auto& master = board.masterStrip();
-    CHECK(master.labelRow().getBottom() + master.getY() <= master.plateVerticalInParent().getStart());
-    board.showAllSends();
-}
-
 TEST_CASE("raised chassis plates align flush to group/strip borders and Master active outline")
 {
     AppLook look;
@@ -149,6 +138,19 @@ TEST_CASE("raised chassis plates align flush to group/strip borders and Master a
     // Clean 2u dark gutter separates Group 1-4 (right=350) from Group 5-8 (left=352) with zero doubled right bevel.
     const auto gutterPx = pxAt(group1Right + 1.0f, 300.0f);
     CHECK(gutterPx.getBrightness() < 0.22f);
+}
+
+TEST_CASE("the Master heading stays above its plate under a large effect")
+{
+    MixerRig rig;
+    auto& board = static_cast<mixer::MixerBoard&>(rig.board());
+    juce::Component picture;
+    board.showPicture(picture, 3);
+    auto& master = board.masterStrip();
+    CHECK(master.labelRow().getBottom() + master.getY() <= master.plateVerticalInParent().getStart());
+    const auto& back = test::find<juce::Button>(board, "Back to all effects");
+    CHECK(back.getBottom() <= master.labelRow().getY() + master.getY());
+    board.showAllSends();
 }
 
 TEST_CASE("wide upright backlit-glass faders glow with saturated lime-to-red gradient and outer rim spill")

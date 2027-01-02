@@ -287,7 +287,8 @@ void VolumeControl::paint(juce::Graphics& g)
 {
     if (const auto row = labelRow(); g.clipRegionIntersects(row)) {
         g.setColour(look::colour::text);
-        g.setFont(look::font::heading());
+        const auto font = look::font::heading();
+        g.setFont(font.withHeight(std::min(font.getHeight(), static_cast<float>(row.getHeight()))));
         g.drawText(getName(), row, juce::Justification::centred, false);
     }
 
@@ -367,7 +368,9 @@ void VolumeControl::placeFader(int spaceUnderLabel, bool hasSwitches)
 
 juce::Rectangle<int> VolumeControl::labelRow() const
 {
-    return getLocalBounds().withY(isCompact ? 0 : labelTop).withHeight(labelHeight);
+    const int top = isCompact ? 0 : labelTop;
+    const int room = static_cast<int>(plateTopInStrip) - top;
+    return getLocalBounds().withY(top).withHeight(room > 0 ? std::min(room, labelHeight) : labelHeight);
 }
 
 void VolumeControl::placeLabel(int top)
