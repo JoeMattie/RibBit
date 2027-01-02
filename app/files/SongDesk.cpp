@@ -1335,6 +1335,8 @@ void SongDesk::renameTo(OpenSong& own, const std::filesystem::path& newFile, con
                  .cancel = [this] { finish(); },
                  .answersSave = true});
         }
+        if (end.renamed && activeDefaultTemplate() == fileOf(end.before))
+            setDefaultTemplate(fileOf(end.file));
         end.renamed ? spare.renamed(end, save) : spare.saved(save);
         noteSaved(own.file());
         filesMayHaveChanged();
@@ -2273,6 +2275,8 @@ void SongDesk::deleteAsAsked(OpenSong& own, const FileStep& step, const FileThen
         },
         [this, &own, path = step.file, then, tried](const Deleted& end) {
             if (end.isGone) {
+                if (activeDefaultTemplate() == fileOf(path))
+                    setDefaultTemplate(shippedTemplateFile(folders));
                 spare.deleted({path, then.content, then.home});
                 return own.keeper->fileWasDeleted(path, [tried] { tried({}); });
             }
@@ -2317,6 +2321,8 @@ void SongDesk::moveFile(OpenSong& own, const FileStep& step, const SeveralFilesP
 {
     own.keeper->moveFile(step.file, step.newFile, [this, &own, tried](const RenameEnd& end) {
         if (end.renamed) {
+            if (activeDefaultTemplate() == fileOf(end.before))
+                setDefaultTemplate(fileOf(end.file));
             spare.renamed(end);
             if (own.keeper->file() == end.file)
                 noteSaved(own.file());
