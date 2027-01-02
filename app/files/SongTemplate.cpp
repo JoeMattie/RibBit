@@ -43,15 +43,20 @@ void ensureShippedTemplate(Disk& disk, const AppFolders& folders)
         static_cast<void>(writeNewFile(disk, target, text.value()));
 }
 
-juce::File savedDefaultTemplate(const juce::PropertySet& settings)
+juce::File savedDefaultTemplate(const juce::PropertySet& settings, const AppFolders& folders)
 {
     const auto raw = settings.getValue(defaultTemplateSetting).trim();
-    return raw.isNotEmpty() && juce::File::isAbsolutePath(raw) ? juce::File{raw} : juce::File{};
+    if (juce::File::isAbsolutePath(raw))
+        return juce::File{raw};
+    if (raw.isEmpty() || folders.home == juce::File{})
+        return {};
+    const auto file = folders.home.getChildFile(raw);
+    return liesIn(file, folders.home) ? file : juce::File{};
 }
 
 juce::File configuredDefaultTemplate(const juce::PropertySet& settings, const AppFolders& folders)
 {
-    if (const auto saved = savedDefaultTemplate(settings); saved != juce::File{})
+    if (const auto saved = savedDefaultTemplate(settings, folders); saved != juce::File{})
         return saved;
     return shippedTemplateFile(folders);
 }
@@ -60,14 +65,15 @@ void initDefaultTemplateSetting(juce::PropertySet& settings, const AppFolders& f
 {
     if (settings.getValue(defaultTemplateSetting).trim().isNotEmpty())
         return;
-    if (const auto file = shippedTemplateFile(folders); file != juce::File{})
-        settings.setValue(defaultTemplateSetting, file.getFullPathName());
+    setDefaultTemplateSetting(settings, folders, shippedTemplateFile(folders));
 }
 
-void setDefaultTemplateSetting(juce::PropertySet& settings, const juce::File& song)
+void setDefaultTemplateSetting(juce::PropertySet& settings, const AppFolders& folders, const juce::File& song)
 {
     if (song != juce::File{})
-        settings.setValue(defaultTemplateSetting, song.getFullPathName());
+        settings.setValue(defaultTemplateSetting, liesIn(song, folders.home)
+                                                      ? song.getRelativePathFrom(folders.home).replaceCharacter('\\', '/')
+                                                      : song.getFullPathName());
 }
 
 Song detachedFromTemplate(Song song)
@@ -93,7 +99,7 @@ Song prepareStartingSong(juce::PropertySet& settings, const SongFiles& files)
         ensureShippedTemplate(files.disk, files.folders);
         initDefaultTemplateSetting(settings, files.folders);
     }
-    const auto saved = savedDefaultTemplate(settings);
+    const auto saved = savedDefaultTemplate(settings, files.folders);
     if (!files.shipDefaultTemplate && saved == juce::File{})
         return makeNewProject();
     return loadStartingSong(files.disk, saved != juce::File{} ? saved : shippedTemplateFile(files.folders));

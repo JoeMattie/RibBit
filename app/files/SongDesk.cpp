@@ -696,14 +696,14 @@ juce::File SongDesk::defaultTemplate() const
 
 juce::File SongDesk::activeDefaultTemplate() const
 {
-    return savedDefaultTemplate(settings);
+    return savedDefaultTemplate(settings, folders);
 }
 
 void SongDesk::setDefaultTemplate(const juce::File& song)
 {
     if (song == juce::File{})
         return;
-    setDefaultTemplateSetting(settings, song);
+    setDefaultTemplateSetting(settings, folders, song);
     changed();
 }
 
