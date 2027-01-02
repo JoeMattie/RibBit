@@ -91,7 +91,6 @@ void SynthArea::refresh()
     metronome.setOn(context.workspace.isMetronomeOn());
     halfSpeed.setOn(context.workspace.isAtHalfSpeed());
     reverse.refresh();
-    edit.setEnabled(instrument.sound() != nullptr);
 }
 
 } // namespace iconsequence
