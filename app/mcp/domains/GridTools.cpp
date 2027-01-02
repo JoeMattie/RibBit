@@ -476,6 +476,18 @@ std::optional<juce::String> applyCommand(ToolContext& ctx, const Command& comman
     return juce::String("Edit could not be applied.");
 }
 
+void reverseNotes(TrackSlots& track, const SlotRect& region)
+{
+    const auto before = track;
+    const auto first = track.begin() + region.step;
+    std::reverse(first, first + region.steps);
+    // The note just before the range can also gain a new neighbour.
+    const int end = std::min(region.step + region.steps, stepCount - 1);
+    for (int step = std::max(0, region.step - 1); step < end; ++step)
+        if (track.at(step) != before.at(step) || track.at(step + 1) != before.at(step + 1))
+            resolveNoteOffsets(track, step, NoteEdit::offset);
+}
+
 Status writeColumnChanges(Song& song, int place, const SlotGrid& before, const SlotGrid& after)
 {
     for (int track = 0; track < trackCount; ++track) {
@@ -1405,10 +1417,8 @@ void registerGridTools(ToolRegistry& registry)
                                Pattern* pat = s.findPattern(id);
                                if (pat == nullptr)
                                    return refused("That pattern is no longer in the song.");
-                               for (int t = region.track; t < region.track + region.tracks; ++t) {
-                                   auto first = pat->slots.at(static_cast<std::size_t>(t)).begin() + region.step;
-                                   std::reverse(first, first + region.steps);
-                               }
+                               for (int t = region.track; t < region.track + region.tracks; ++t)
+                                   grid_detail::reverseNotes(pat->slots.at(static_cast<std::size_t>(t)), region);
                                return Done{};
                            }};
                 } else {
@@ -1419,10 +1429,8 @@ void registerGridTools(ToolRegistry& registry)
                                    return refused("That position is no longer in the song.");
                                const SlotGrid before = slotsOf(s, s.order.at(static_cast<std::size_t>(place)));
                                SlotGrid after = before;
-                               for (int t = region.track; t < region.track + region.tracks; ++t) {
-                                   auto first = after.slots.at(static_cast<std::size_t>(t)).begin() + region.step;
-                                   std::reverse(first, first + region.steps);
-                               }
+                               for (int t = region.track; t < region.track + region.tracks; ++t)
+                                   grid_detail::reverseNotes(after.slots.at(static_cast<std::size_t>(t)), region);
                                return grid_detail::writeColumnChanges(s, place, before, after);
                            }};
                 }

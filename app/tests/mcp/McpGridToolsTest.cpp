@@ -766,6 +766,33 @@ TEST_CASE("disjoint selection with an empty cursor edits only selected offsets o
         CHECK(static_cast<int>(slot["offset"]) == (static_cast<int>(slot["step"]) == 3 ? 0 : 6));
 }
 
+TEST_CASE("MCP reverse clears blocked Offset inside the slice and at its edges")
+{
+    test::Rig rig;
+    auto& server = rig.model.mcp();
+    REQUIRE(server.startOnPort(0));
+    const int port = server.boundPort();
+    requireToolOk(port, 1, "batch_edit_notes", R"({"place":0,"edits":[
+        {"track":0,"step":1,"kind":"note","pitch":60},
+        {"track":0,"step":2,"kind":"note","pitch":62,"offset":12},
+        {"track":1,"step":0,"kind":"note","pitch":64,"offset":12},
+        {"track":1,"step":3,"kind":"note","pitch":65,"offset":12},
+        {"track":2,"step":1,"kind":"note","pitch":66,"offset":12},
+        {"track":2,"step":4,"kind":"note","pitch":67}]})");
+    const auto before = rig.app.editor.snapshot();
+    SUBCASE("pattern") { requireToolOk(port, 2, "reverse_notes", R"({"patternId":0,"firstStep":1,"lastStep":3})"); }
+    SUBCASE("column") { requireToolOk(port, 2, "reverse_notes", R"({"place":0,"firstStep":1,"lastStep":3})"); }
+    const auto read = requireToolOk(port, 3, "get_pattern_notes", R"({"place":0,"track":0})");
+    REQUIRE(read["slots"].size() == 2);
+    CHECK(static_cast<int>(read["slots"][0]["pitch"]) == 62);
+    CHECK(static_cast<int>(read["slots"][0]["offset"]) == 0);
+    CHECK(rig.noteAt(1, 0)->offset == NoteOffset{});
+    CHECK(rig.noteAt(1, 1)->offset == NoteOffset{12});
+    CHECK(rig.noteAt(2, 3)->offset == NoteOffset{});
+    requireToolOk(port, 4, "undo");
+    CHECK(rig.app.editor.snapshot() == before);
+}
+
 TEST_CASE("MCP batch clears a shared pattern offset without restoring the old pitch")
 {
     test::Rig rig;
