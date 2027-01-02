@@ -191,7 +191,7 @@ void LeftShelf::connectStepButton(ToolButton& button, int steps, Press& press)
             workspace.letGo(std::exchange(press, Press::none));
     };
     button.onClick = [this, steps, &press] {
-        if (rotate.getToggleState()) {
+        if (rotate.getToggleState() && workspace.selection().steps > 1) {
             if (!workspace.isDragging())
                 workspace.rotate(steps);
             return;
