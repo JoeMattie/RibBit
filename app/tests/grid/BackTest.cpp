@@ -313,3 +313,71 @@ TEST_CASE("the automation graph follows Glide into the next column")
     CHECK(path.back().x == stepCount);
     CHECK(path.back().y == doctest::Approx(path.front().y));
 }
+
+TEST_CASE("automation graph heights and vertical edits follow the travel of each control")
+{
+    struct Range {
+        const char* key;
+        double bottom, middle, top;
+    };
+    const Range ranges[]{
+        {"track.6.volume", 0, 25, 100},
+        {"group.2.volume", 0, 25, 100},
+        {"master.volume", 0, 25, 100},
+        {"track.6.send_1", 0, 50, 100},
+        {"effect.1.eq.band.2.frequency", 20, 630, 20000},
+        {"effect.1.eq.band.2.gain", -18, 0, 18},
+        {"effect.1.filter.cutoff", 20, 640, 18000},
+        {"effect.1.reverb.gap_ms", 0, 79, 250},
+        {"effect.1.compressor.attack_ms", 1, 20, 100},
+    };
+    for (const auto& range : ranges) {
+        CAPTURE(range.key);
+        BackGrid t;
+        auto& workspace = t.context.workspace;
+        REQUIRE(workspace.change(setAutomationNote(workspace.shownPlace(), filled,
+            {.changes = {{range.key, range.bottom}}})));
+        workspace.select(SlotRect::single(filled));
+        t.settle();
+        AutomationGraph graph(t.context, t.grid);
+        graph.setSize(1000, 300);
+        REQUIRE(graph.curves().size() == 1);
+        const auto height = [&] { return graph.curves().front().points.front().fraction; };
+        CHECK(height() == 0);
+        test::Finger pointer(graph);
+        pointer.press(graph.position(8, 0));
+        pointer.dragTo(graph.position(8, 0.5f));
+        CHECK(t.back().at(filled).changes.at(range.key) == ControlValue{range.middle});
+        CHECK(height() == doctest::Approx(0.5).epsilon(0.02)); // Nearest slider notch.
+        pointer.dragTo(graph.position(8, 1));
+        CHECK(t.back().at(filled).changes.at(range.key) == ControlValue{range.top});
+        CHECK(height() == 1);
+        pointer.dragTo(graph.position(8, 0));
+        pointer.release();
+        CHECK(t.back().at(filled).changes.at(range.key) == ControlValue{range.bottom});
+    }
+}
+
+TEST_CASE("automation graph heights move smoothly between neighbouring EQ notches during Glide")
+{
+    BackGrid t;
+    auto& workspace = t.context.workspace;
+    REQUIRE(workspace.change(setEffect(0, Eq{})));
+    const std::string key = "effect.1.eq.band.2.frequency";
+    REQUIRE(workspace.change(setAutomationNote(workspace.shownPlace(), filled, {.changes = {{key, 630.0}}})));
+    REQUIRE(workspace.change(setAutomationNote(workspace.shownPlace(), empty,
+        {.changes = {{key, 670.0}}, .glide = true})));
+    workspace.select(SlotRect::single(filled));
+    t.settle();
+    AutomationGraph graph(t.context, t.grid);
+    REQUIRE(graph.curves().size() == 1);
+    const auto& path = graph.curves().front().path;
+    float previous = 0.5f;
+    for (int step = 9; step < 12; ++step) {
+        const auto point = std::ranges::find(path, static_cast<float>(step), &juce::Point<float>::x);
+        REQUIRE(point != path.end());
+        CHECK(point->y > previous);
+        CHECK(point->y < 61.0f / 120);
+        previous = point->y;
+    }
+}
