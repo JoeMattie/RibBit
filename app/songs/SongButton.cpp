@@ -81,7 +81,7 @@ void SongButton::mouseDown(const juce::MouseEvent& event)
 
 void SongButton::mouseUp(const juce::MouseEvent& event)
 {
-    if (reasonNot && onRefusedTap && getLocalBounds().toFloat().contains(event.position))
+    if (!footerIcon && reasonNot && onRefusedTap && getLocalBounds().toFloat().contains(event.position))
         onRefusedTap(*reasonNot);
     endedPresses.letGo(*this, event.source);
     TextButton::mouseUp(event);
@@ -105,12 +105,13 @@ void SongButton::handleCommandMessage(int command)
 
 void SongButton::paintButton(juce::Graphics& g, bool isHovered, bool isPressed)
 {
-    if (footerIcon && isEnabled()) {
+    if (footerIcon) {
         const bool deleting = *footerIcon == Icon::clear;
+        const bool red = deleting && isEnabled();
         look::drawButtonBody(g, *this, getLocalBounds(), look::colour::control,
-                             deleting ? look::colour::ribbitRed : look::colour::outline, isHovered, isPressed);
+                             red ? look::colour::ribbitRed : look::colour::outline, isHovered, isPressed);
         auto area = getLocalBounds().reduced(3, 4);
-        g.setColour(look::colour::text);
+        g.setColour(look::colour::text.withMultipliedAlpha(isEnabled() ? 1.0f : 0.4f));
         g.setFont(look::font::label());
         const auto target = deleting ? getButtonText().fromFirstOccurrenceOf(" ", false, false) : juce::String{};
         if (target.isNotEmpty()) {
@@ -121,9 +122,9 @@ void SongButton::paintButton(juce::Graphics& g, bool isHovered, bool isPressed)
             const auto label = *footerIcon == Icon::paste || *footerIcon == Icon::copy ? getButtonText() : getTitle();
             g.drawFittedText(label, area.removeFromBottom(14), juce::Justification::centred, 1);
         }
-        if (deleting)
+        if (red)
             g.setColour(look::colour::ribbitRed);
-        drawIcon(g, *footerIcon, area.toFloat());
+        drawIcon(g, *footerIcon, area.toFloat(), isEnabled());
         return;
     }
     if (!arrow)

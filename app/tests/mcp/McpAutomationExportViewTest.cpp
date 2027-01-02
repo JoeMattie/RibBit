@@ -1048,6 +1048,11 @@ TEST_CASE("Automation graph follows MCP writes, Glide, deletion, undo and the ac
         rig.deliverChanges();
     };
     call("set_view", R"({"view":"automation"})");
+    rig.clickButton("Edit");
+    auto& copy = test::find(rig.page, "Copy");
+    REQUIRE(copy.isShowing());
+    CHECK_FALSE(copy.isEnabled());
+    const auto copyBounds = copy.getBounds();
     rig.clickButton("Automation graph");
     auto& graph = test::find<AutomationGraph>(rig.page, "Automation curves");
     REQUIRE(graph.curves().empty());
@@ -1083,7 +1088,10 @@ TEST_CASE("Automation graph follows MCP writes, Glide, deletion, undo and the ac
     call("undo", "{}");
     CHECK(rig.workspace.shownAutomation().at({1, 5}).changes == ControlChanges{{"master.volume", 35.0}});
     call("undo", "{}");
-    rig.clickAt(graph, graph.position(1, 0.2f));
+    rig.clickAt(graph, graph.position(1, std::sqrt(0.2f)));
+    CHECK(copy.isShowing());
+    CHECK(copy.isEnabled());
+    CHECK(copy.getBounds() == copyBounds);
     CHECK(rig.workspace.cursor() == SlotPosition{1, 1});
     CHECK(graph.selectedTarget() == curves[1].target);
     call("place_automation_note", R"({"track":2,"step":1,"targets":{"master.volume":90}})");

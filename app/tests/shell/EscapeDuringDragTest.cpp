@@ -25,9 +25,9 @@ constexpr std::array controls{
     Control{"Master volume", "Mixer"},
     Control{"Track 3 send to FX 1", "RACK"},
     Control{"FX 1 Delay Repeats", "FX Shelf"},
-    Control{"Sound Tune", "Edit"},
-    Control{"Envelope Attack", "Edit"},
-    Control{"Filter Type", "Edit"},
+    Control{"Sound Tune", "Instrument Edit"},
+    Control{"Envelope Attack", "Instrument Edit"},
+    Control{"Filter Type", "Instrument Edit"},
 };
 
 struct DragPage : PageWithButtons {
@@ -365,10 +365,10 @@ TEST_CASE("Escape ends no Clone and closes no panel during a drag, however long 
     const juce::ScopedValueSetter key{EscapeWhileHeld::isEscapeDown, +[] { return isDown; }};
     // Clone is off while the mixer covers the notes, and the Synth panel covers Tempo.
     for (const auto& [title, panel] :
-         {std::pair{"Playback Volume", "Edit"}, {"Tempo", "Mixer"}, {"Master volume", "Mixer"}}) {
+         {std::pair{"Playback Volume", "Instrument Edit"}, {"Tempo", "Mixer"}, {"Master volume", "Mixer"}}) {
         CAPTURE(juce::String{title});
         DragPage rig{panel};
-        const bool isCloning = juce::String{panel} == "Edit";
+        const bool isCloning = juce::String{panel} == "Instrument Edit";
         if (isCloning)
             rig.workspace.pressClone();
         const auto before = rig.now();
@@ -428,7 +428,7 @@ TEST_CASE("Escape restores the next velocity with a selected note and an empty c
     DragPage rig;
     rig.workspace.tapSlot({3, 3});
     const auto before = rig.workspace.velocity();
-    CHECK_FALSE(find(rig.page, "Velocity").isShowing());
+    CHECK_FALSE(find(rig.page, "Velocity").isEnabled());
     rig.workspace.select(SlotRect::spanning({3, 3}, {4, 9})); // A selected note, but an empty cursor slot.
     rig.drag("Velocity");
     REQUIRE(rig.workspace.velocity() != before);
