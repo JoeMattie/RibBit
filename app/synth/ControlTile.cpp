@@ -387,10 +387,10 @@ void ControlTile::stopTyping(bool keepValue)
     if (closing == nullptr)
         return;
     const auto hadFocus = closing->hasKeyboardFocus(true);
-    // What is shown is rounded, so text that nobody changed must not change the value. The same text typed again counts
-    // only when the song has another number than the one that is heard.
+    // Rounded text left untouched must not change the value. Retyping can set other selected arp notes.
     const auto text = closing->getText();
-    const auto isAnother = text != instrument.text(info) || (hasTyped && instrument.isOnlyHeard(info));
+    const auto retyped = hasTyped && (instrument.isOnlyHeard(info) || instrument.showsArpNote(info));
+    const auto isAnother = text != instrument.text(info) || retyped;
     if (keepValue && instrument.isStillOn(sound) && !isGone() && isAnother)
         instrument.setText(info, text);
     closing->removeListener(this);
