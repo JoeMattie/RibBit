@@ -118,3 +118,19 @@ TEST_CASE("a diagonal right drag crosses both tracks between sparse mouse events
     }
     CHECK(t.slots() == expected);
 }
+
+TEST_CASE("a diagonal eraser skips cells touched only at a sampled corner")
+{
+    for (bool sampleCorner : {false, true}) {
+        CAPTURE(sampleCorner);
+        GridWithRows t;
+        t.put(from, Empty{});
+        auto expected = t.slots();
+        expected.at({from.track - 1, from.step + 1}) = Empty{};
+        t.pressRight(from);
+        if (sampleCorner)
+            t.finger.dragTo(t.pointAt(0.5f, -0.5f));
+        t.finger.releaseAt(t.pointAt(1, -1));
+        CHECK(t.slots() == expected);
+    }
+}
