@@ -345,6 +345,7 @@ private:
     OpenElsewhere elsewhere(const OpenSong& own) const; // No files while no other song is open.
     std::vector<OpenSong*> allSongs(); // Also B when it has closed, because its keeper goes on.
     void makeSongB();
+    void startNewSong(OpenSong&, const juce::File& templateFile);
     void changeSongs(); // Whatever runs.
     void closeUntouchedB();
     bool isBeingLeft(const OpenSong& own) const { return isBusy && (isClosing || &own == busyWith); }
@@ -506,6 +507,7 @@ private:
     bool isHeldUp = false;       // Somebody wanted to do something else meanwhile.
     int askedToWait = 0;         // The number of the question about it.
     int songsRead = 0;
+    bool readingTemplate = false;
     LatestAnswer lookToOpen; // Nobody has to wait for its thread, so another look can begin before it ends.
     int filesToLookInto = 0;
     int exportsRunning = 0;
