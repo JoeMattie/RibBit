@@ -13,11 +13,12 @@ function edit({ bpm, notes }) {
 
 function fill(samples) {
     const step = engine.render(block, frames / rate);
+    const offset = Math.round(engine.stepFrame()) - frames;
     frames += block;
     const memory = engine.memory.buffer;
     samples.set(new Float32Array(memory, engine.left(), block));
     samples.set(new Float32Array(memory, engine.right(), block), block);
-    output.postMessage({ samples, step }, [samples.buffer]);
+    output.postMessage({ samples, step, offset }, [samples.buffer]);
 }
 
 onmessage = ({ data }) => {
