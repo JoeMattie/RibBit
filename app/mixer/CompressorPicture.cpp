@@ -148,7 +148,8 @@ void CompressorPicture::resized()
 
 void CompressorPicture::mouseWheelMove(const juce::MouseEvent& event, const juce::MouseWheelDetails& wheel)
 {
-    line.mouseWheelMove(event.getEventRelativeTo(&line), wheel);
+    if (!autoGain->getBounds().contains(event.getPosition()))
+        line.mouseWheelMove(event.getEventRelativeTo(&line), wheel);
 }
 
 float CompressorPicture::yOf(float decibels) const

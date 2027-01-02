@@ -351,6 +351,9 @@ TEST_CASE("one notch of the wheel is 1 dB wherever the pointer stands, and only 
         static juce::int64 now = 1000;
         window.turnWheelAt(picture, place, {0.0f, up, false, false, false}, now += 1000);
     };
+    auto& autoGain = test::find<mixer::RackButton>(picture, "Auto Gain");
+    turnAt(autoGain.getBounds().getCentre().toFloat(), FaderMouse::oneNotch);
+    CHECK(rig.threshold() == -9);
     int expected = -9;
     for (const auto& place : {juce::Point{600.0f, 60.0f}, {600.0f, 150.0f}, {1220.0f, 100.0f}, {10.0f, 100.0f}}) {
         turnAt(place, FaderMouse::oneNotch);
