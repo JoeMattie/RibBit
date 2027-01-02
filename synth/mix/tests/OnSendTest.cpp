@@ -357,3 +357,32 @@ TEST_CASE("dry tracks wait for all eight through-zero flangers chained on Send")
     CHECK(EffectRack::framesLate(rackOf(song), sampleRate) == latency);
     CHECK(heard(song, frames) == later(heard(Song{}, frames), latency));
 }
+
+TEST_CASE("Wizard Shoot waits for the direct input on a shared Send")
+{
+    for (bool delayed : {false, true}) {
+        CAPTURE(delayed);
+        Song song = songWith(Flanger{.throughZero = delayed},
+            Distortion{.magic = DistortionMagic{80}, .ball = Distortion::Ball::shoot}, {0, 100});
+        song.tracks[1].sends[0] = Volume{100};
+        song.effectGoals[0] = ToEffect{1};
+        EffectRack rack(sampleRate, mostFrames);
+        rack.makeRoomFor(song);
+        WatchedBumperHits hits;
+        hits.watch(true);
+        Sidechains notes;
+        notes.notes.velocity[0] = 100;
+        const int frames = FlangerEffect::throughZeroDelayFrames(sampleRate);
+        TrackBuffers tracks(frames), earlier(frames);
+        TwoSides out(frames);
+        const auto wanted = rackOf(song);
+        const auto play = [&](int count) {
+            rack.filter(tracks.blocks(count), earlier.blocks(count), wanted, {}, step);
+            rack.addTo(out.all().part(0, count), tracks.blocks(count), wanted, step, {.bumperHits = &hits}, {}, {}, notes);
+            notes = {};
+            return hits.look()[1].balls[0].leg;
+        };
+        CHECK(play(frames) == (delayed ? BallPosition::Leg::absent : BallPosition::Leg::rail));
+        CHECK(play(1) == BallPosition::Leg::rail);
+    }
+}

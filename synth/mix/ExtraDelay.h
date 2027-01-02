@@ -32,6 +32,8 @@ public:
     /// Nothing is in here any more, and it waits as long as it has to at once.
     void clear();
 
+    int targetFrames() const { return wanted; }
+
     /// Whether anything waits in here now, or comes out of it together with sound that does not.
     bool isInUse() const { return std::max(leaving, coming) > 0; }
 

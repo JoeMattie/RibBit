@@ -1,5 +1,7 @@
 #include "AutomationGraph.h"
 #include "core/edit/AutomationCommands.h"
+#include "../mixer/EffectSettings.h"
+#include "../mixer/VolumeSlider.h"
 #include "../synth/AutomationText.h"
 #include "synth/engine/SongAutomation.h"
 
@@ -8,17 +10,82 @@ namespace {
 
 constexpr int perPage = 4;
 
+// Use the pedal's own notches, including its order for lists such as Amp Model.
+// A Glide can pass between notches, even when the slider edits whole steps.
+struct EffectTravel {
+    explicit EffectTravel(const EffectControl& control)
+    {
+        const auto* slider = mixer::sliderFor(control);
+        if (!slider) {
+            range = {double(control.lowest), double(control.highest)};
+            return;
+        }
+        range = {0, double(slider->highest - slider->lowest), 1, slider->skew};
+        const auto& kinds = mixer::effectKinds();
+        auto effect = std::ranges::find_if(kinds, [&](const auto& kind) {
+            return control.valueIn(kind.usual).has_value();
+        })->usual;
+        for (int i = slider->lowest; i <= slider->highest; ++i) {
+            slider->write(effect, i);
+            values.push_back(*control.valueIn(effect));
+        }
+        ordered = std::ranges::is_sorted(values);
+    }
+
+    double position(double value) const
+    {
+        if (values.empty())
+            return range.convertTo0to1(value);
+        if (!ordered) {
+            const auto index = std::ranges::find(values, value) - values.begin();
+            return range.convertTo0to1(static_cast<double>(index));
+        }
+        const auto next = std::ranges::lower_bound(values, value);
+        if (next == values.begin())
+            return 0;
+        if (next == values.end())
+            return 1;
+        const double part = (value - next[-1]) / (*next - next[-1]);
+        return range.convertTo0to1(static_cast<double>(next - values.begin() - 1) + part);
+    }
+
+    int valueAt(double fraction) const
+    {
+        const auto notch = static_cast<int>(std::lround(range.convertFrom0to1(fraction)));
+        return values.empty() ? notch : values[static_cast<size_t>(notch)];
+    }
+
+    juce::NormalisableRange<double> range;
+    std::vector<int> values;
+    bool ordered = true;
+};
+
+const EffectTravel& effectTravel(std::size_t index)
+{
+    static const auto scales = [] {
+        std::vector<EffectTravel> result;
+        for (const auto& control : effectControls())
+            result.emplace_back(control);
+        return result;
+    }();
+    return scales[index];
+}
+
+juce::NormalisableRange<double> stripRange(std::size_t target)
+{
+    if (target == automated::masterVolume ||
+        automated::StripSetting::from(target).control == automated::TrackControl::volume)
+        return mixer::VolumeSlider::squareLaw();
+    return {0, automated::StripSetting::from(target).isSwitch() ? 1.0 : 100.0};
+}
+
 float fractionOf(std::size_t target, float value)
 {
     if (target < automated::firstOfTracks)
         return static_cast<float>(positionOf(controlInfo(automated::Setting::from(target).control), value));
-    if (target >= automated::firstOfEffects) {
-        const auto& info = effectControls()[automated::EffectSetting::from(target).control];
-        return static_cast<float>((double{value} - info.lowest) / (info.highest - info.lowest));
-    }
-    if (target != automated::masterVolume && automated::StripSetting::from(target).isSwitch())
-        return value;
-    return value / 100.0f;
+    if (target >= automated::firstOfEffects)
+        return static_cast<float>(effectTravel(automated::EffectSetting::from(target).control).position(value));
+    return static_cast<float>(stripRange(target).convertTo0to1(value));
 }
 
 int graphStep(juce::Rectangle<float> area, float x)
@@ -34,11 +101,10 @@ ControlValue graphValue(std::size_t target, juce::Rectangle<float> area, float y
         return toStore(info, valueAt(info, fraction));
     }
     if (target >= automated::firstOfEffects) {
-        const auto& info = effectControls()[automated::EffectSetting::from(target).control];
-        return info.stored(juce::roundToInt(juce::jmap(double{fraction}, double(info.lowest), double(info.highest))));
+        const auto index = automated::EffectSetting::from(target).control;
+        return effectControls()[index].stored(effectTravel(index).valueAt(fraction));
     }
-    const bool toggle = target != automated::masterVolume && automated::StripSetting::from(target).isSwitch();
-    return automated::toStore(target, toggle ? std::round(fraction) : fraction * 100);
+    return automated::toStore(target, static_cast<float>(std::round(stripRange(target).convertFrom0to1(fraction))));
 }
 
 using Curve = AutomationGraph::Curve;
@@ -46,10 +112,13 @@ using Curve = AutomationGraph::Curve;
 void makePath(Curve& curve, const Song& song, int place, std::span<const Slide> slides)
 {
     auto& path = curve.path;
+    const auto outgoing = std::ranges::find_if(slides, [&](const Slide& s) {
+        return s.control == curve.target && s.toNote.place > place && s.fromNote && s.fromNote->place == place;
+    });
     for (const auto& point : curve.points) {
         const auto step = point.slot.step;
         const auto slide = std::ranges::find_if(slides, [&](const Slide& s) {
-            return s.control == curve.target && s.toNote.slot == point.slot;
+            return s.control == curve.target && s.toNote.place == place && s.toNote.slot == point.slot;
         });
         if (slide != slides.end()) {
             const auto start = slide->ends - stepStartTick(step, song.shuffle);
@@ -62,8 +131,19 @@ void makePath(Curve& curve, const Song& song, int place, std::span<const Slide> 
             path.emplace_back(static_cast<float>(step), path.back().y);
         }
         path.emplace_back(static_cast<float>(step), point.fraction);
+
+        // A break can leave editable points after the last one playback reaches.
+        if (outgoing == slides.end() || outgoing->fromNote->slot != point.slot)
+            continue;
+        const auto start = outgoing->begins - stepStartTick(step, song.shuffle);
+        const int end = playedStepCount(song, song.order.at(static_cast<size_t>(place)));
+        for (int i = step + 1; i <= end; ++i) {
+            const auto tick = static_cast<double>(start + stepStartTick(i, song.shuffle));
+            path.emplace_back(static_cast<float>(i), fractionOf(curve.target, outgoing->valueAt(tick)));
+        }
     }
-    path.emplace_back(static_cast<float>(stepCount), path.back().y);
+    if (path.back().x < stepCount)
+        path.emplace_back(static_cast<float>(stepCount), path.back().y);
 }
 
 std::vector<Curve> curvesIn(const Song& song, int place, int row)
@@ -97,10 +177,12 @@ std::vector<Curve> curvesIn(const Song& song, int place, int row)
         }
     }
     std::vector<Slide> slides;
-    if (glide) {
+    if (glide || place + 1 < std::ssize(song.order)) {
         const std::vector<InstrumentSound> sounds(song.instruments.begin(), song.instruments.end());
         slides = SongAutomation::slidesOf(song, sounds);
-        std::erase_if(slides, [place](const Slide& slide) { return slide.toNote.place != place; });
+        std::erase_if(slides, [place](const Slide& slide) {
+            return slide.toNote.place != place && (!slide.fromNote || slide.fromNote->place != place);
+        });
     }
     std::vector<Curve> result;
     for (auto& [target, curve] : targets) {
@@ -154,6 +236,8 @@ void AutomationGraph::selectionChanged()
 {
     if (row != rowOf(context.workspace.cursor().track))
         refresh();
+    else
+        repaint();
 }
 
 void AutomationGraph::refresh()
@@ -236,7 +320,8 @@ void AutomationGraph::mouseDown(const juce::MouseEvent& event)
         }
     if (!drag)
         return;
-    context.workspace.setDragging(true);
+    context.workspace.select(SlotRect::single(drag->source));
+    context.workspace.setDragging(true, this);
     context.workspace.hold(this);
 }
 
@@ -266,6 +351,7 @@ void AutomationGraph::mouseDrag(const juce::MouseEvent& event)
         drag->step = step;
     else
         drag->step = drag->source.step;
+    workspace.select(SlotRect::single({drag->source.track, drag->step}));
     refresh();
 }
 
@@ -281,10 +367,12 @@ void AutomationGraph::finishDrag(bool cancel)
         return;
     if (cancel)
         selected = drag->previousTarget;
+    const auto source = drag->source;
     drag.reset();
-    if (cancel)
+    if (cancel) {
         context.workspace.takeBackSlider(this);
-    else
+        context.workspace.select(SlotRect::single(source));
+    } else
         context.workspace.letGoOfSlider(this);
     context.workspace.setDragging(false);
 }
@@ -358,6 +446,18 @@ void AutomationGraph::paint(juce::Graphics& g)
             for (const auto& point : curve.points)
                 g.fillEllipse(juce::Rectangle<float>(diameter, diameter).withCentre(
                     position(static_cast<float>(point.slot.step), point.fraction)));
+        }
+    }
+    for (const auto& curve : lines) {
+        for (const auto& point : curve.points) {
+            if (!context.workspace.selection().contains(point.slot))
+                continue;
+            const auto at = position(static_cast<float>(point.slot.step), point.fraction);
+            const auto ring = juce::Rectangle<float>(16, 16).withCentre(at);
+            g.setColour(juce::Colours::black);
+            g.drawEllipse(ring, 4.0f);
+            g.setColour(juce::Colours::white);
+            g.drawEllipse(ring, 2.0f);
         }
     }
     if (context.workspace.isPlayheadShown()) {

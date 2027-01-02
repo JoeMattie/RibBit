@@ -966,6 +966,21 @@ TEST_CASE("Shift makes the duck of each note later, or earlier than the note")
     CHECK(beginnings(-50) == std::vector{0, 4 * step, 7 * step, 12 * step}); // The first one as early as it can be.
 }
 
+TEST_CASE("a silent song restart gives the first Sidechain note its dip after an early Shift")
+{
+    Pumper pumper = listening;
+    pumper.shift = PumperShift{-10};
+    Song song = withNotes({0});
+    slotIn(song, 0, {0, 8}) = PatternBreak{};
+    Playing playing(pumper, song);
+    playing.sequencer.setOptions({.loopPattern = false, .repeatSong = true});
+    const Sound first = playing.play(8 * step);
+    REQUIRE(first.back() < 1);
+    playing.effect.startAfresh();
+    const Sound again = playing.play(step);
+    CHECK(again[step / 5] < 0.01f);
+}
+
 TEST_CASE("a key starts a duck when it is played, never earlier, also while the song stands still")
 {
     Pumper pumper = listening;

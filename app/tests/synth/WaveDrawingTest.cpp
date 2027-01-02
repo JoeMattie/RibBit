@@ -266,6 +266,35 @@ TEST_CASE("whoever arms an automation note during a drawing gets the earlier wav
     }
 }
 
+TEST_CASE("Undo of a new automation note keeps Width but no cancelled strokes")
+{
+    DrawingRig rig;
+    auto& workspace = rig.app.workspace;
+    const auto original = rig.app.editor.song();
+    rig.drawNew();
+    rig.draw();
+    rig.put("width", 20.0);
+    rig.draw(false);
+    workspace.setWriting(false);
+    workspace.showSide(PatternSide::automation);
+    workspace.putAutomationNote({0, 4});
+    workspace.setArmed(true);
+    rig.settle();
+    REQUIRE_FALSE(rig.isDrawing());
+    const auto withNote = rig.app.editor.song();
+    workspace.undo();
+    rig.settle();
+    CHECK(rig.drawnWave() == nullptr);
+    CHECK(rig.sound().controls.at("width") == ControlValue(20.0));
+    const auto withWidth = rig.app.editor.song();
+    workspace.undo();
+    CHECK(rig.app.editor.song() == original);
+    workspace.redo();
+    CHECK(rig.app.editor.song() == withWidth);
+    workspace.redo();
+    CHECK(rig.app.editor.song() == withNote);
+}
+
 TEST_CASE("Undo and Redo of a new automation note leave the cancelled wave drawing gone")
 {
     DrawingRig rig;
@@ -452,6 +481,7 @@ TEST_CASE("what else is changed between two strokes stays, whether the drawing i
     for (const bool isSaved : {true, false}) {
         CAPTURE(isSaved);
         DrawingRig rig;
+        const auto original = rig.app.editor.song();
         rig.drawNew();
         rig.draw();
         rig.instrument.set(controlInfo(Control::width), 20);
@@ -463,8 +493,14 @@ TEST_CASE("what else is changed between two strokes stays, whether the drawing i
         CHECK(rig.valueOf("width") == 20);
         CHECK(rig.sound().controls.at("waveform") == (isSaved ? drawn : saw));
         CHECK((rig.drawnWave() != nullptr) == isSaved);
-        if (isSaved)
+        if (isSaved) {
             CHECK(rig.middleOfDrawing() == -10'000);
+            rig.app.workspace.undo();
+            CHECK(rig.drawnWave() == nullptr);
+            CHECK(rig.valueOf("width") == 20);
+        }
+        rig.app.workspace.undo();
+        CHECK(rig.app.editor.song() == original);
     }
 }
 
@@ -665,4 +701,40 @@ TEST_CASE("a finger draws like the mouse, also when it leaves the display")
         CHECK(rig.middleOfDrawing() > 9'000);
         CHECK(rig.isDrawing());
     }
+}
+
+TEST_CASE("the wave and display headings return to their places after resizing during a drawing")
+{
+    DrawingRig rig;
+    auto& view = *rig.display().getParentComponent();
+    const auto headings = [&] {
+        return view.createComponentSnapshot(view.getLocalBounds().withBottom(rig.display().getY()));
+    };
+    const auto before = headings();
+    const auto bounds = rig.page->getBounds();
+    rig.drawNew();
+    rig.page->setSize(bounds.getWidth() + 200, bounds.getHeight());
+    rig.page->setBounds(bounds);
+    test::press(rig.nameLine(), "Cancel");
+    rig.settle();
+    CHECK(isSame(before, headings()));
+}
+
+TEST_CASE("scrolling the wave list from Draw new does not start a drawing")
+{
+    DrawingRig rig;
+    test::HiddenWindow window{*rig.page};
+    auto& draw = test::buttonNamed(*rig.page, "Draw new");
+    auto& list = *draw.findParentComponentOfClass<juce::Viewport>();
+    list.setScrollOnDragMode(juce::Viewport::ScrollOnDragMode::all);
+    list.setViewPosition(0, list.getViewedComponent()->getHeight());
+    const auto before = list.getViewPositionY();
+    const auto start = draw.getLocalBounds().toFloat().getCentre();
+    window.pressAt(draw, start, 1000);
+    window.dragTo(draw, start.translated(0, 12), 1016);
+    const auto moved = list.getViewPositionY() < before;
+    window.releaseAt(draw, start, 1032);
+    rig.settle();
+    REQUIRE(moved);
+    CHECK_FALSE(rig.isDrawing());
 }

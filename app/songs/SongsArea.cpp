@@ -90,7 +90,9 @@ SongsArea::SongsArea(AppContext& contextToUse) : context(contextToUse), workspac
     strip.onChangeNumber = whenUsable([this](OrderSlot slot, PatternId pattern) {
         return arranger.changeNumber(slot, pattern);
     });
-    strip.onSelectBlock = whenTappable([this](const songs::PatternBlock& block) { selectBlock(block); });
+    strip.onSelectCells = whenTappable([this](const CellSelection& cells, bool requirePattern) {
+        selectCells(cells, requirePattern);
+    });
     strip.onEndBlock = whenTappable([this] {
         if (workspace.openPatternSelection())
             workspace.cancelHalfDone();
@@ -222,7 +224,8 @@ void SongsArea::pressGroup()
 void SongsArea::pressSelect()
 {
     if (const auto* box = workspace.openPatternSelection()) {
-        selectBlock(songs::blockBetween(box->from, box->to));
+        const auto block = songs::blockBetween(box->from, box->to);
+        selectCells(CellSelection{songs::cellBox(block)}, true);
         refresh();
     } else if (canUseStrip()) {
         workspace.beginPatternSelection();
@@ -282,12 +285,15 @@ void SongsArea::doubleClickEmpty(OrderSlot slot)
 }
 
 // It takes the place of a group. What is on screen stays, and so does what plays.
-void SongsArea::selectBlock(const songs::PatternBlock& block)
+void SongsArea::selectCells(const CellSelection& cells, bool requirePattern)
 {
     isChoosingGroup = false;
     chosenFirst.reset();
     workspace.setGroup(std::nullopt);
-    arranger.selectBlock(block);
+    if (requirePattern && songs::patternsIn(context.editor.song().order, songs::patternBlock(cells.bounds())).empty())
+        arranger.selectBlock(std::nullopt);
+    else
+        arranger.selectCells(cells);
 }
 
 void SongsArea::selectGroup(PlaceRange places)
@@ -411,6 +417,7 @@ void SongsArea::explainButtons()
 void SongsArea::refreshGroupButtons()
 {
     const auto selected = workspace.group();
+    copy.setTitle(!selected && !arranger.whyNot(Action::copyGroup) ? "Copy pattern notes" : "Copy group");
     copy.explain(selected ? "Remembers the columns of the group."
                           : "Copies the pattern for Paste in the Note Grid. At the top left, gaps erase too.");
     const auto toDelete = workspace.groupToDelete();
@@ -539,6 +546,7 @@ songs::StripState SongsArea::stripState() const
                             .group = workspace.group(),
                             .looped = workspace.loopedPlaces(),
                             .block = arranger.block(),
+                            .cells = arranger.selectedCells(),
                             .staysAtSlot = workspace.staysAtSlot(),
                             .keepsPlayingSectionInView = workspace.keepsPlayingSectionInView(),
                             .copyStep = workspace.copyStep(),

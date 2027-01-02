@@ -113,6 +113,19 @@ struct ListRig : SynthRig {
 const auto everyFolder = {"This song", "Defaults", "Custom 1"};
 } // namespace
 
+TEST_CASE("the titles for a screen reader follow the headings of the sound lists")
+{
+    ListRig rig{1};
+    rig.openList();
+    rig.openFolder("Custom 1");
+    const auto lists = viewsIn(*rig.page);
+    REQUIRE(lists.size() == 2);
+    CHECK(lists[0]->getParentComponent()->getTitle() == "FOLDERS");
+    CHECK(lists[1]->getParentComponent()->getTitle() == "Custom 1, 1 SOUND");
+    rig.openFolder("Defaults");
+    CHECK(lists[1]->getParentComponent()->getTitle().startsWith("DEFAULTS, "));
+}
+
 TEST_CASE("the list has This song first, then Defaults, Custom 1 and the other folders by their names")
 {
     ListRig rig{0};
@@ -368,4 +381,21 @@ TEST_CASE("Factory folders cannot receive writes destined for a matching user fo
     CHECK_FALSE(rig.instrument.saveAs("Another", factory));
     REQUIRE(rig.own.all().size() == 1);
     CHECK(rig.own.all().front().sound.name == "Mine 1");
+}
+
+TEST_CASE("a factory folder and both user folders have distinct names even when one ends in (yours)")
+{
+    test::Rig rig;
+    OwnPresetsInMemory own;
+    REQUIRE(own.save({ownSound(0), "Kick"}).ok());
+    REQUIRE(own.save({ownSound(1), "Kick (yours)"}).ok());
+    PresetList presets{builtInPresets(), own, rig.app, factoryFolders()};
+    OpenInstrument instrument{rig.app, controlTable(), presets};
+    SynthPage page{rig.app, instrument, SynthPage::Shows::sounds};
+    page.setSize(1248, 169);
+    test::deliverMessages();
+    const auto folders = ListRig::buttonsIn(*viewsIn(page).at(0));
+    REQUIRE(folders.size() >= 2);
+    CHECK(folders[folders.size() - 2]->getButtonText() == "Kick (yours 2)");
+    CHECK(folders.back()->getButtonText() == "Kick (yours)");
 }

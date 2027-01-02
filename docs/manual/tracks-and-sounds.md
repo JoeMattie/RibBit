@@ -6,7 +6,7 @@ This page explains how tracks, instruments, and volumes relate. For the steps to
 
 A track is a row in the **Note Grid**. Each pattern has 4 tracks, and the four rows of a column give 16 tracks. A track plays one note at a time.
 
-An instrument is a sound with a number from 1 to 99. Any note on any track can use any instrument. You can put Kick on track 1, a bass on track 5, and the same lead on tracks 9 and 13. Two tracks can play the same instrument at once without cutting each other off. A new song starts with [five instruments](sounds.md#choose-a-sound). Slot 1 holds **Iron Heel**.
+An instrument is a sound with a number from 1 to 99. Any note on any track can use any instrument. You can put Kick on track 1, a bass on track 5, and the same lead on tracks 9 and 13. Two tracks can play the same instrument at once without cutting each other off. The built-in template has [six color-coded instruments](sounds.md#starter-instruments). Slot 1 holds **Iron Heel**.
 
 Changing an instrument's sound changes every note that uses that instrument. To change only some notes, use **Copy** beside the instrument row to make a new instrument, choose the new instrument for the notes with **Set Notes**, and edit that instrument.
 

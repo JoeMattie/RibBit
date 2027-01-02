@@ -336,3 +336,27 @@ TEST_CASE("Offset keeps adjacent pitches readable at steps 31 and 32")
         }
     }
 }
+
+TEST_CASE("Offset keeps three adjacent pitches readable at the right edge")
+{
+    test::TestGrid t;
+    t.tap({0, 0});
+    for (int step = 29; step < 31; ++step)
+        t.put({0, step}, Note{.pitch = Pitch{30 + step}, .offset = NoteOffset{21}});
+    const auto before = t.grid.shownPicture();
+    t.put({0, 31}, Note{.pitch = Pitch{61}, .offset = NoteOffset{21}});
+    const auto after = t.grid.shownPicture();
+    for (const float scale : {0.75f, 1.0f}) {
+        const auto image = drawGrid(after, scale);
+        for (int step = 29; step < 32; ++step) {
+            CAPTURE(step);
+            const auto cell = t.grid.slotPlaces().slot({0, step});
+            CHECK(pitchWidth(image, cell, scale) > cell.getWidth() * scale / 3);
+        }
+        auto partial = drawGrid(before, scale);
+        test::redrawChanges(partial, before, after, scale);
+        CHECK(test::largestDifference(partial, image) <= 2);
+        test::redrawChanges(partial, after, before, scale);
+        CHECK(test::largestDifference(partial, drawGrid(before, scale)) <= 2);
+    }
+}

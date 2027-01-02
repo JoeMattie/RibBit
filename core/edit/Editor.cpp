@@ -115,21 +115,34 @@ bool Editor::holdsStep(std::size_t number) const
     return false;
 }
 
-void Editor::foldCancellationInto(std::size_t keep, std::span<const std::size_t> temporarySteps)
+void Editor::foldCancellationInto(std::size_t keep, std::span<const std::size_t> temporarySteps,
+                                  const std::function<void(Song&)>& restore)
 {
     auto& steps = edited.undoSteps;
     if (groupStart || steps.size() < 3 || steps[steps.size() - 2].step.number != keep)
         return;
 
-    const auto kept = steps.end() - 2;
-    auto first = kept;
-    while (first != steps.begin() &&
-           std::ranges::find(temporarySteps, (first - 1)->step.number) != temporarySteps.end())
-        --first;
-    if (first == kept)
+    const auto temporary = [&](const Entry& entry) {
+        return std::ranges::find(temporarySteps, entry.step.number) != temporarySteps.end();
+    };
+    const auto first = std::ranges::find_if(steps, temporary);
+    if (first == steps.end())
         return;
-    first->step = std::move(kept->step);
-    steps.erase(first + 1, steps.end());
+
+    // The first independent edit can reuse the snapshot from before the drawing.
+    auto out = first;
+    for (auto it = first + 1; it != steps.end() - 1; ++it) {
+        if (temporary(*it))
+            continue;
+        if (out != first) {
+            auto before = std::make_shared<Song>(*it->song);
+            restore(*before);
+            out->song = std::move(before);
+        }
+        out->step = std::move(it->step);
+        ++out;
+    }
+    steps.erase(out, steps.end());
 }
 
 Status Editor::open(Song song)

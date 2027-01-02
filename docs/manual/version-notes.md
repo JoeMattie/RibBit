@@ -1,16 +1,16 @@
 ---
 type: reference
-title: Version notes and 0.1.86 changes
+title: Version notes and 0.1.87 changes
 tags: [releases, compatibility]
 ---
 
-# Version notes and 0.1.86 changes
+# Version notes and 0.1.87 changes
 
-The desktop sections cover [RibBit 0.1.86](https://github.com/JoeMattie/RibBit/releases/tag/0.1.86). The Windows ZIP is for testers. The [Mac tester warning](../test-builds.md#why-the-mac-zip-is-not-for-testers-yet) still applies.
+The desktop sections cover [RibBit 0.1.87](https://github.com/JoeMattie/RibBit/releases/tag/0.1.87). The Windows ZIP is for testers. The [Mac tester warning](../test-builds.md#why-the-mac-zip-is-not-for-testers-yet) still applies.
 
 ## Browser window
 
-The [browser window](https://joemattie.github.io/RibBit/) and desktop app both show **0.1.86**. The [Pages run](https://github.com/JoeMattie/RibBit/actions/runs/53249817463) published [3d80916](https://github.com/JoeMattie/RibBit/commit/3d80916e47b0e1a3817f2ba23a5ff295c2c7ec30). The [desktop revision](https://github.com/JoeMattie/RibBit/commit/8c8cd6f90424580e9fb1b533c3ab94325ad39394) adds a compiler fix for the graph. Both the browser window and Classic passed checks in Chrome. The local MCP server is desktop only.
+These [browser window](https://joemattie.github.io/RibBit/) checks cover the 0.1.86 release cycle. Check **About** for the browser build you have. The [Pages run](https://github.com/JoeMattie/RibBit/actions/runs/53249817463) published [3d80916](https://github.com/JoeMattie/RibBit/commit/3d80916e47b0e1a3817f2ba23a5ff295c2c7ec30). The [0.1.86 desktop revision](https://github.com/JoeMattie/RibBit/commit/8c8cd6f90424580e9fb1b533c3ab94325ad39394) adds a compiler fix for the graph. Both the browser window and Classic passed checks in Chrome. The local MCP server is desktop only.
 
 - Local recovery restores songs X and Y. **Song** opens and downloads native `.rib` files and exports WAV audio or MIDI notes. See [Browser songs and MIDI input](browser-songs.md).
 - **Connect MIDI keyboard** below the sequencer enables input with Web MIDI support, HTTPS, and permission.
@@ -20,6 +20,22 @@ The [browser window](https://joemattie.github.io/RibBit/) and desktop app both s
 ## First browser beta
 
 The first beta remains available as [Classic](https://joemattie.github.io/RibBit/classic/). Use **Load** for the project saved in your browser profile or **Open** for a [downloaded `.ribweb` file](browser-projects.md).
+
+## Changes in 0.1.87
+
+- The desktop starter song has [six color-coded instruments](sounds.md#starter-instruments). An existing `_template.rib` or a custom default keeps its own sounds.
+- The [424 factory sounds](sounds.md#choose-a-sound) run from clean to dirty in each folder. **Bass**, **Lead**, and **Pad** each add 40 chiptune sounds.
+- **Instrument Edit** and [Piano](keyboards.md) share the **Octave** arrows. Returning to **Piano** keeps the instrument you selected.
+- The [Pattern Grid](patterns.md#copy-a-group-of-columns) uses matching icons for **New**, **Clone**, **Repeat**, **Copy**, **Paste clone**, and **Paste repeat**.
+
+### Desktop downloads for 0.1.87
+
+The [Windows build](https://github.com/JoeMattie/RibBit/actions/runs/53255708026) passed for [349966b](https://github.com/JoeMattie/RibBit/commit/349966b25c8fb694ca3ea2b0a601fb5074d66696). On Mac, 177 tests passed. One test runs only in CI. Apple notarized the signed Mac app. Both ZIPs from the [release run](https://github.com/JoeMattie/RibBit/actions/runs/53259211337) matched these SHA-256 hashes.
+
+| Download | SHA-256 |
+|---|---|
+| `RibBit-0.1.87-Windows.zip` | `b217e995189a14fc6917450c2983d2a0b520605fcac65de43f9e16cfe51050a5` |
+| `RibBit-0.1.87-Mac.zip` | `a0155db5600a86676391ec8c4863d2b25093922ca81d986c4efe9a30ff3a5efb` |
 
 ## Changes in 0.1.86
 
@@ -81,7 +97,7 @@ The 93 tools cover these tasks.
 
 - Control playback, manage songs, undo and redo edits, and use starter templates.
 - Edit the Pattern Grid, Note Grid, and Automation.
-- Choose from 304 factory sounds, edit instruments, and draw waves for the four-oscillator synth.
+- Choose factory sounds, edit instruments, and draw waves for the four-oscillator synth. Version 0.1.83 had 304 factory sounds. [Version 0.1.87](#changes-in-0187) has 424.
 - Adjust the Mixer, FX racks, pedals, and routing.
 - Export WAV or MP3 audio where supported and inspect live views of the app.
 
@@ -414,7 +430,9 @@ These changes affect test 70 and earlier builds and are kept here for readers us
 
 ## Picture sources
 
-The verified 0.1.86 Mac app drew `new-song.png` offscreen with `--picture`. A locally re-signed copy drew the main window, Pattern Grid, Automation Grid, automation graph, Mixer, Options, Rotate, Paste, Instrument Edit, factory sounds, and MCP settings. The hidden window used an isolated home, muted playback, and either a new song or the invented song Pond at midnight. The desktop MCP server and accessibility actions set up the views.
+A locally re-signed copy of the verified 0.1.87 Mac app drew the new song, Instrument Edit, and Lead folder. The main window, Mixer, and both Pattern Grid views show the invented song Pond at midnight. The hidden app used an isolated home, muted playback, local MCP, and accessibility actions.
+
+The Automation Grid, automation graph, Options, Rotate, Note Grid Paste, and MCP settings pictures come from a locally re-signed copy of the 0.1.86 Mac app. The hidden window used an isolated home, muted playback, and either a new song or the invented song Pond at midnight. The desktop MCP server and accessibility actions set up the views.
 
 The Hotkey Hover Guide shows the 0.1.83 layout, which 0.1.84 also used. The song window picture comes from test 82 (`a7c87bc`). These pictures predate the move of **WRITE** to the top row.
 

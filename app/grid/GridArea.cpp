@@ -98,7 +98,8 @@ void GridArea::mouseDown(const juce::MouseEvent& event)
     const auto lastClick = std::exchange(click, std::nullopt);
     const auto button = buttonOf(event);
     cornerFinger.reset();
-    if (workspace.isHalfDone()) {
+    const bool endsPatternSelect = workspace.openPatternSelection() && button == PressButton::left;
+    if (workspace.isHalfDone() && !endsPatternSelect) {
         if (event.mods.isPopupMenu()) // The right button, and on a Mac also Ctrl with the left one.
             workspace.cancelHalfDone();
         else if (workspace.isCloning() && button == PressButton::left)
@@ -130,12 +131,15 @@ void GridArea::mouseDown(const juce::MouseEvent& event)
                       .pressed = PressTime::of(event),
                       .button = button,
                       .kind = kindOfPress(lastClick, *slot, event),
+                      .selectionKeys = SelectionKeys::atPress(event),
                       .isPlain = !event.mods.isAnyModifierKeyDown()};
     workspace.setDragging(true); // Playback now waits before it brings up another pattern.
+    if (endsPatternSelect)
+        workspace.cancelHalfDone();
     if (press->kind == PressKind::secondPress && event.source.isMouse())
         if (const auto* note = std::get_if<Note>(&lastClick->contents))
             press->noteToClear = *note;
-    if (press->isTap() && !press->noteToClear)
+    if (press->isTap() && !press->selectionKeys.add && !press->noteToClear)
         workspace.hearSlot(*slot);
 }
 
@@ -186,6 +190,13 @@ void GridArea::mouseUp(const juce::MouseEvent& event)
     const auto done = *std::exchange(press, std::nullopt);
     switch (done.kind) {
     case PressKind::secondPress:
+        if (!done.firstDirection && places.slotAt(event.position) == done.from &&
+            std::holds_alternative<AutomationNote>(workspace.shownContents(done.from))) {
+            workspace.tapSlot(done.from);
+            if (openAutomationGraph)
+                openAutomationGraph();
+            break;
+        }
         if (done.noteToClear && !done.firstDirection && places.slotAt(event.position) == done.from) {
             if (workspace.shownSlot(done.from) == Slot{*done.noteToClear})
                 workspace.change(clearing(SlotRect::single(done.from)));
@@ -193,6 +204,12 @@ void GridArea::mouseUp(const juce::MouseEvent& event)
         }
         [[fallthrough]];
     case PressKind::tap:
+        if (done.selectionKeys.extend || done.selectionKeys.add) {
+            auto cells = workspace.selectedCells();
+            cells.click({done.from.step, done.from.track}, done.selectionKeys.extend, done.selectionKeys.add);
+            workspace.selectCells(cells);
+            break;
+        }
         workspace.tapSlot(done.from, done.isPlain);
         click = Click{.patterns = done.patterns,
                       .slot = done.from,
@@ -370,6 +387,8 @@ GridArea::PressKind GridArea::kindOfPress(const std::optional<Click>& lastClick,
     const auto& held = event.mods;
     const auto contents = workspace.shownContents(slot);
     const auto button = buttonOf(event);
+    if (SelectionKeys::atPress(event).add)
+        return PressKind::tap;
     if (button == PressButton::middle || (button == PressButton::left && held.isCtrlDown() &&
                                           event.source.isMouse() && workspace.side() == PatternSide::notes))
         return PressKind::cloneClick;
@@ -718,8 +737,13 @@ SlotRect GridArea::slotsInBox(const GridPress& drag) const
 
 void GridArea::drawSelection(const GridPress& done)
 {
-    if (done.to != done.from)
-        workspace.select(slotsInBox(done));
+    if (done.to == done.from)
+        return;
+    auto cells = workspace.selectedCells();
+    const auto box = slotsInBox(done);
+    cells.select({box.step, box.track, box.steps, box.tracks}, {done.from.step, done.from.track},
+                 done.selectionKeys.extend && done.selectionKeys.add);
+    workspace.selectCells(cells);
 }
 
 void GridArea::drop(const GridPress& done)
@@ -894,6 +918,12 @@ grid::GridPicture GridArea::pictureNow()
         picture.redness = workspace.redness();
         picture.liftedFrom = workspace.carriedFrom();
     }
+    const auto& cells = workspace.selectedCells();
+    if (press && press->kind == PressKind::selectionBox && press->selectionKeys.extend && press->selectionKeys.add)
+        picture.cells = cells;
+    else if (cells.hasGaps() && !picture.isBoxBeingDrawn && !picture.liftedFrom &&
+             picture.selection == workspace.selection())
+        picture.cells = cells;
     picture.tails = tails.of(picture.slots, editor.snapshot());
     return picture;
 }

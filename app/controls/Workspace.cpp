@@ -729,7 +729,9 @@ std::optional<AutomationNoteAt> Workspace::noteOnControls() const
 
 void Workspace::controlsChanged()
 {
-    hold(nullptr);                   // What a slider does from now on is meant for something else.
+    // A graph drag keeps its target as the cursor follows the point to another note.
+    if (heldSlider != draggedGraph)
+        hold(nullptr);
     songChanges.sendChangeMessage(); // Every control that shows the song listens to this.
 }
 
@@ -1012,6 +1014,17 @@ void Workspace::select(const SlotRect& rect)
         return;
     closeChord();
     placeCursor({rect.track, rect.step}, rect);
+    showVelocityOfNoteAtCursor();
+}
+
+void Workspace::selectCells(const CellSelection& selection)
+{
+    const auto box = selection.activeBox();
+    const SlotRect rect{box.getY(), box.getX(), box.getHeight(), box.getWidth()};
+    followedInHistory.reset();
+    closeChord();
+    forgetPlaceOfCopy();
+    carryCursorTo({rect.track, rect.step}, rect, MoveBy::hand, &selection);
     showVelocityOfNoteAtCursor();
 }
 
@@ -1448,12 +1461,12 @@ void Workspace::settleArp(const WaitingKeys::Answer& answer)
         joinArp(answer.next);
     }
     arpKeys.goOnFrom(heardNow);
+    tellHeldArp(); // A new melody note needs the chord that just ended.
     const ArpKeys& now = waitingArpKeys.isEmpty() ? arpKeys : waitingArpKeys;
     if (now.isHeld())
         held.soundTogether(now.presses(), arpTrack, soundingArp(now), false, visit);
     if (visit)
         goOnWiping();
-    tellHeldArp();
 }
 
 void Workspace::joinArp(const WaitingKeys::Keys& keys)
@@ -1681,8 +1694,9 @@ void Workspace::setDragAction(DragAction action)
         tellModeChanged();
 }
 
-void Workspace::setDragging(bool isDragging)
+void Workspace::setDragging(bool isDragging, HeldSlider graph)
 {
+    draggedGraph = graph;
     holdTogether();
     const bool hasEnded = std::exchange(gridIsHeld, isDragging) && !isDragging;
     if (gridIsHeld) {
@@ -2330,8 +2344,20 @@ std::optional<Note> Workspace::chosenArpNote() const
 
 void Workspace::setArpPitch(std::size_t which, std::optional<int> semitones, HeldSlider slider)
 {
-    if (chosenArpNote())
-        change(iconsequence::setArpPitch(shownPlace(), slotsOfNoteSliders(), which, semitones), slider);
+    if (!chosenArpNote())
+        return;
+    const auto rect = slotsOfNoteSliders();
+    // The undo group can also contain a recording or a sound control released before Escape.
+    if (slider && isHeld(slider) && arpBeforeDrag.empty()) {
+        for (int track = rect.track; track < rect.track + rect.tracks; ++track)
+            for (int step = rect.step; step < rect.step + rect.steps; ++step) {
+                const SlotPosition at{track, step};
+                const auto* note = std::get_if<Note>(&shownSlot(at));
+                if (rect.contains(at) && note && note->arp)
+                    arpBeforeDrag.push_back({at, *note});
+            }
+    }
+    change(iconsequence::setArpPitch(shownPlace(), rect, which, semitones), slider);
 }
 
 std::optional<bool> Workspace::glideAtCursor() const
@@ -3019,6 +3045,7 @@ void Workspace::hold(HeldSlider slider)
     sweepStarts.clear();
     if (heldSlider)
         engine.endWrite();
+    arpBeforeDrag.clear();
     heldSlider = slider;
 }
 
@@ -3037,6 +3064,22 @@ void Workspace::undoWhatSliderDid(HeldSlider slider)
 
 void Workspace::takeBackSlider(HeldSlider slider)
 {
+    if (isHeld(slider) && !arpBeforeDrag.empty()) {
+        // Do not overwrite a note recorded in the meantime.
+        std::erase_if(arpBeforeDrag, [&](const NewSlot& before) {
+            const auto* now = std::get_if<Note>(&shownSlot(before.position));
+            if (!now || !now->arp)
+                return true;
+            auto expected = std::get<Note>(before.slot);
+            expected.arp = now->arp;
+            return expected != *now;
+        });
+        // Restore the pitches before closing the group so only the other edits reach Undo.
+        if (!arpBeforeDrag.empty())
+            edit(setSlots(shownPlace(), std::move(arpBeforeDrag)));
+        letGoOfSlider(slider);
+        return;
+    }
     undoWhatSliderDid(slider);
     followSong();
 }
@@ -3213,13 +3256,17 @@ void Workspace::forgetPlaceOfCopy()
             clip->from.reset();
 }
 
-void Workspace::carryCursorTo(SlotPosition position, const SlotRect& newSelection, MoveBy by)
+void Workspace::carryCursorTo(SlotPosition position, const SlotRect& newSelection, MoveBy by,
+                              const CellSelection* selection)
 {
-    if (cursorPosition == position && selectedSlots == newSelection)
+    const auto next = selection ? *selection : CellSelection{{newSelection.step, newSelection.track,
+                                                             newSelection.steps, newSelection.tracks}};
+    if (cursorPosition == position && selectedSlots == newSelection && cells == next)
         return;
     closeChord();
     const bool endsHalfDone = forgetHalfDone();
     cursorPosition = position;
+    cells = next;
     selectedSlots = newSelection;
     if (isArmed() && by == MoveBy::hand)
         armingChanged();
@@ -3277,9 +3324,9 @@ bool Workspace::followVelocity()
     if (actionsUnderWay > 0)
         return false;
     const auto now = noteForVelocity();
-    if (std::exchange(velocityFrom, now) == now || !now || cursorFollows())
+    if (std::exchange(velocityFrom, now) == now || !now || cursorFollows() || isRecording())
         return false;
-    return std::exchange(nextVelocity, now->note.velocity) != now->note.velocity;
+    return std::exchange(nextVelocity, now->velocity) != now->velocity;
 }
 
 /// Nothing on the back.
@@ -3289,7 +3336,7 @@ std::optional<Workspace::NoteInSong> Workspace::noteForVelocity() const
     const auto pattern = shownPatterns().patterns.at(static_cast<std::size_t>(rowOf(cursorPosition.track)));
     if (!note || !pattern)
         return std::nullopt;
-    return NoteInSong{timesSongChanged, *pattern, cursorPosition, *note};
+    return NoteInSong{timesSongChanged, *pattern, cursorPosition, note->velocity};
 }
 
 /// For what goes to the note on purpose, also when it is the same one as before.

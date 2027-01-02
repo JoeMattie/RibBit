@@ -138,6 +138,7 @@ public:
 
     /// Whether nothing would come any more without a new sound.
     bool isSilent(const AmpRates& rates) const;
+    void skipSilence(std::size_t frames, const AmpRates& rates);
 
 private:
     struct Tube {
@@ -170,7 +171,8 @@ private:
 
         /// It is another one from now on if the pair says so.
         void follow(const AmpPair& knobs);
-        void startAnew(std::size_t lane, const AmpPair& knobs);
+        void startAnew(std::size_t lane, const AmpPair& knobs, bool keepPeak = false);
+        void skipSilence(std::size_t frames, const AmpRates& rates);
 
     private:
         void even(std::span<const Lanes> sounds, std::span<Lanes> evened, std::span<const AmpPair> knobs,

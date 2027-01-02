@@ -10,26 +10,24 @@ A song can use up to 99 instruments. Each instrument has a sound and a number fr
 
 ## Choose a sound
 
-1. Press the green musical note with two red waves between **Piano** and the frog to open **Instrument Edit**. It keeps its accessible name and selection border.
+1. Press the green musical note with two red waves between **Piano** and the frog to open **Instrument Edit**. Use the **Octave** arrows beside **Hold to hear** to change the keyboard range. Piano and Instrument Edit share this setting.
 2. Click the sound name to show the sound list.
 3. Hold a sound or an instrument under **In use** to preview it. Release over the entry to choose it. Release outside the entry to keep your previous choice. A fixed **Length** can end the sound before you release.
 4. Press **Set** beside the picker to confirm and return to your keys or pads.
 
 **Set** remembers the original pad even when several pads share a sound. One **Undo** restores the previous assignment. **Track Lock** keeps pads on their tracks and preserves saved assignments.
 
-Close any nested panel first. Press **Piano** or Escape to return to Piano, Keytar, or Pads. RibBit restores the playing target, **Computer Keys**, and keyboard focus, including **Scale only** on Keytar. Press **Piano** again to switch to piano keys. If you switch songs during editing, the new song keeps its instrument.
+Close any nested panel first. Press **Piano** to return to your keys or pads. On the keys, you keep the instrument you selected. If you chose an empty slot, the previous instrument returns. RibBit restores **Computer Keys**, and keyboard focus, including **Scale only** on Keytar. Press **Piano** again to switch to piano keys. If you switch songs during editing, the new song keeps its instrument.
 
 To browse without opening **Instrument Edit**, press **Previous sound** or **Next sound** beside the preset name.
 
 In **Instrument Edit**, press and hold either sound arrow to preview the sound immediately. Release on the arrow to select it. To cancel, drag off the arrow and release.
 
-![Instrument Edit with Copy and Set after instrument 1, Iron Heel between the sound arrows, and the green note with two red waves icon selected.](../images/instrument-edit.png)
+![Instrument Edit with Iron Heel in slot 1 and the Octave arrows between Hold to hear and Piano.](../images/instrument-edit.png)
 
-**Instruments** includes 304 factory sounds across seven folders: **Kick** (32), **Snare** (32), **Hat** (32), **Crash** (48 accent drums), **Bass** (64), **Lead** (64), and **Pad** (32).
+Browse 424 factory sounds from clean to dirty within each folder. **Kick**, **Snare**, and **Hat** have 32 sounds each. **Crash** has 48 accent drums. **Bass** and **Lead** have 104 sounds each. **Pad** has 72. **Bass**, **Lead**, and **Pad** each include 40 new chiptune sounds.
 
-Both starting songs (`_template.rib`) and the built-in fallback use the first sound from Kick, Snare, Hat, Bass, and Lead. Slots 1 to 5 hold **Iron Heel**, **Copper Crack**, **Crisp Closed**, **Velvet Bass**, and **Copper Saw**, in order. Existing songs keep their assignments.
-
-![The Crash folder with 48 presets beside the other six factory families in Instruments.](../images/factory-sounds.png)
+![The Lead folder lists 104 sounds, starting with Chip Whistle, Glass Twin, and Silky Sine.](../images/factory-sounds.png)
 
 Tab and Shift+Tab scroll the focused folder into view without changing the selection. Return opens it. Factory folders are read-only. RibBit hides **Rename** and **Delete** for built-in entries.
 
@@ -46,6 +44,21 @@ Keyboard and accessibility clicks still play a short preview of half a second wh
 Notes on tracks silenced by **MUTE** or **SOLO** do not count. The playing column counts as the song stands now. A pattern just taken out no longer counts, and one just put in counts at once. The song keeps all of its notes.
 
 Every new choice ends the previous preview, also when the new choice is silent. **Stop**, Undo, Redo, and another instrument number end it too, with its usual short release. **Play** cuts it off in 5 ms. Choosing an instrument number with the arrows is silent.
+
+## Starter instruments
+
+Check the number and color beside the sound name. The built-in template uses these six instruments.
+
+| Slot | Color | Folder | Sound |
+|---|---|---|---|
+| 1 | Amber | Kick | Iron Heel |
+| 2 | Orange | Snare | Copper Crack |
+| 3 | Yellow | Hat | Crisp Closed |
+| 4 | Purple | Bass | Synth Glide |
+| 5 | Green | Lead | Chiptune Pulse |
+| 6 | Magenta | Lead | Copper Saw |
+
+Existing songs keep their instruments. If **New** shows a different set, check your [default template](saving.md#start-a-new-song-or-use-a-template). RibBit keeps an existing `_template.rib` and honors a custom default.
 
 ## Sound folders
 

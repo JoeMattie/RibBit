@@ -93,7 +93,10 @@ TEST_CASE("after lift Ctrl clones and Shift repeats, and the last key counts")
     for (const auto& way : std::initializer_list<Way>{
              {"no key", {none}, moves},
              {"Ctrl from the start", {ctrl}, clones},
+#if JUCE_MAC
              {"both from the start", {both}, clones},
+             {"both, and Ctrl let go", {both, shift}, repeats},
+#endif
              {"Ctrl later", {none, ctrl}, clones},
              {"Shift later", {none, shift}, repeats},
              {"Ctrl let go", {ctrl, none}, moves},
@@ -102,7 +105,6 @@ TEST_CASE("after lift Ctrl clones and Shift repeats, and the last key counts")
              {"Ctrl after Shift", {none, shift, both}, clones},
              {"Shift after Ctrl, and Shift let go", {ctrl, both, ctrl}, clones},
              {"Shift after Ctrl, and Ctrl let go", {ctrl, both, shift}, repeats},
-             {"both, and Ctrl let go", {both, shift}, repeats},
              {"one after the other", {none, ctrl, none, shift, none}, moves},
 #if JUCE_MAC
              {"Option after Ctrl and Shift", {ctrl, both, both | option}, clones},

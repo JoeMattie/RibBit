@@ -644,7 +644,7 @@ TEST_CASE("shared edits keep their order when the target changes between grids")
             checkRow(name);
         const auto before = rig.workspace.selection();
         rig.clickAt(strip, {42.0f, 22.0f});
-        for (const auto* name : {"New", "Clone", "Repeat", "Delete", "Copy group"})
+        for (const auto* name : {"New", "Clone", "Repeat", "Delete", "Copy pattern notes"})
             checkRow(name);
         for (const auto* name : {"Paste group as clones", "Paste group as repeats"})
             CHECK_FALSE(find(rig.page, name).isShowing());
@@ -653,7 +653,7 @@ TEST_CASE("shared edits keep their order when the target changes between grids")
         CHECK_FALSE(find(rig.page, "Clone notes").isShowing());
         CHECK(rig.workspace.selection() == before);
         CHECK(isInOrder({rig.placeOfButton("New"), rig.placeOfButton("Clone"), rig.placeOfButton("Repeat"),
-                         rig.placeOfButton("Delete"), rig.placeOfButton("Copy group")}));
+                         rig.placeOfButton("Delete"), rig.placeOfButton("Copy pattern notes")}));
         rig.clickAt(strip, {42.0f, 68.0f});
         rig.clickButton("Delete");
         REQUIRE_FALSE(rig.workspace.shownColumn().at(2));
@@ -1154,6 +1154,21 @@ TEST_CASE("Instrument Edit and FX Shelf light only for the visible panel with or
     }
 }
 
+TEST_CASE("Tab stays on the Mixer board beside Instrument Edit")
+{
+    RowsPage rig;
+    rig.clickButton("Mixer");
+    auto* mixer = rig.all<LargePanel>().front();
+    rig.clickButton("Instrument Edit");
+    REQUIRE(rig.all<LargePanel>().size() == 2);
+    auto& fader = find<juce::Slider>(rig.page, "Track 1 volume");
+    fader.grabKeyboardFocus();
+    REQUIRE(fader.hasKeyboardFocus(false));
+    rig.type(juce::KeyPress::tabKey);
+    CHECK_FALSE(fader.hasKeyboardFocus(false));
+    CHECK(mixer->hasKeyboardFocus(true));
+}
+
 TEST_CASE("Mixer keeps the instrument editor until a rack opens its shelf")
 {
     RowsPage rig;
@@ -1384,7 +1399,7 @@ TEST_CASE("Pattern Copy pastes into one row of the Note Grid")
     rig.app.toggles.set(Toggle::pastedGapsErase, false);
     rig.clickAt(find<juce::Component>(rig.page, "Song"), {42.0f, 22.0f});
     REQUIRE(rig.workspace.selectedRow() == 0);
-    rig.clickButton("Copy group");
+    rig.clickButton("Copy pattern notes");
     const auto before = rig.app.editor.snapshot();
     int start = 0;
     bool wrap = false;
@@ -1432,7 +1447,7 @@ TEST_CASE("Wrap beside Paste works in an empty row and Auto step always wraps")
     SUBCASE("a pattern")
     {
         rig.clickAt(find<juce::Component>(rig.page, "Song"), {42.0f, 22.0f});
-        rig.clickButton("Copy group");
+        rig.clickButton("Copy pattern notes");
     }
     rig.clickSlot({8, 31});
     auto& wrap = find(rig.page, "Wrap");
@@ -2359,4 +2374,21 @@ TEST_CASE_FIXTURE(RowsPage, "Automation graph follows recording at the heard ste
     deliverChanges();
     REQUIRE(graph.curves().front().points.size() == 2);
     CHECK(graph.curves().front().points.back().slot.step == workspace.playhead().step);
+}
+
+TEST_CASE("Shift+Tab returns to the last Pattern Grid edit after Tab leaves the row")
+{
+    RowsPage rig;
+    find(rig.page, "Group").grabKeyboardFocus();
+    rig.type(juce::KeyPress::tabKey);
+    auto& add = find(rig.page, "New");
+    REQUIRE(add.hasKeyboardFocus(false));
+    auto* last = juce::Component::getCurrentlyFocusedComponent();
+    for (int i = 0; i < 20 && add.isShowing(); ++i) {
+        last = juce::Component::getCurrentlyFocusedComponent();
+        rig.type(juce::KeyPress::tabKey);
+    }
+    REQUIRE_FALSE(add.isShowing());
+    rig.type(juce::KeyPress{juce::KeyPress::tabKey, juce::ModifierKeys::shiftModifier, 0});
+    CHECK(last->hasKeyboardFocus(false));
 }

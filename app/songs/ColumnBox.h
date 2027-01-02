@@ -143,7 +143,7 @@ public:
 
     BlockFrame();
 
-    void show(const PatternBlock&, Look, look::ColourName);
+    void show(const PatternBlock&, Look, look::ColourName, std::optional<CellSelection> = {});
     const PatternBlock& block() const { return shown; }
     Look look() const { return shownLook; }
 
@@ -151,6 +151,7 @@ public:
 
 private:
     PatternBlock shown;
+    std::optional<CellSelection> cells;
     Look shownLook = Look::done;
     look::ColourName selectorColour = &look::Skin::active;
 

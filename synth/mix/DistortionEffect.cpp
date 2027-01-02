@@ -49,6 +49,8 @@ void DistortionEffect::launch(std::size_t track, int delay, float strength)
         const auto weakest = std::ranges::min_element(balls, {}, [](const PinballTrajectory& ball) {
             return ball.yStart == 0 ? 4.0f + ball.strength : std::abs(ball.yStart);
         });
+        if (weakest->bounceIndex == 0 && weakest->strength >= strength)
+            return;
         std::move(weakest + 1, balls.end(), weakest);
         slot = count - 1;
     }

@@ -99,13 +99,19 @@ juce::String InstrumentKnobs::hint() const
 {
     if (!choice || !choice->slider)
         return "Tap a slider, then turn a knob of your keyboard.";
-    if (canTakeOff())
-        return source(*choice->slider) + ". Turn another knob to replace it.";
+    if (const auto* tie = tieFor(*choice->slider)) {
+        if (std::ranges::count(ties, tie->slider, &Tie::slider) > 1)
+            return "Take off removes the first assignment. " + source(*choice->slider);
+        return source(*choice->slider) + ". Turn another knob on this keyboard to replace it.";
+    }
     return "Turn a knob through three positions for " + toText(choice->slider->name) + ".";
 }
 
 juce::String InstrumentKnobs::label(const ControlInfo& info) const
 {
+    const auto count = std::ranges::count(ties, sliderOf(info.control), &Tie::slider);
+    if (count > 1)
+        return juce::String(static_cast<int>(count)) + " knobs";
     if (const auto* tie = tieFor(info))
         return "Knob " + juce::String(tie->knob.number);
     return {};
@@ -113,9 +119,12 @@ juce::String InstrumentKnobs::label(const ControlInfo& info) const
 
 juce::String InstrumentKnobs::source(const ControlInfo& info) const
 {
-    if (const auto* tie = tieFor(info))
-        return label(info) + " on " + tie->knob.name + " (channel " + juce::String(tie->knob.channel) + ")";
-    return {};
+    juce::StringArray sources;
+    for (const auto& tie : ties)
+        if (tie.slider == sliderOf(info.control))
+            sources.add("Knob " + juce::String(tie.knob.number) + " on " + tie.knob.name + " (channel " +
+                        juce::String(tie.knob.channel) + ")");
+    return sources.joinIntoString(", ");
 }
 
 std::optional<float> InstrumentKnobs::waiting(const ControlInfo& info) const

@@ -51,8 +51,10 @@ Status renderWhole(const Song& song,
         return player.render(playable, block);
     };
 
+    // The limiter holds the first sample while the player applies opening automation.
+    render(StereoBlock{left, right}.part(0, 1));
     // The combined latency of the effects and limiter can exceed one block at high sample rates.
-    for (int remaining = player.delayFrames(song); remaining > 0;) {
+    for (int remaining = player.heardDelayFrames(song) - 1; remaining > 0;) {
         const int frames = std::min(remaining, blockFrames);
         render(StereoBlock{left, right}.part(0, frames));
         remaining -= frames;

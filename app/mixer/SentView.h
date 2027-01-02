@@ -35,6 +35,8 @@ public:
         context.engine.watchedSends().watch(std::nullopt);
         forgetInput();
         history.clear();
+        if constexpr (requires { points.clearWaves(); })
+            points.clearWaves();
     }
 
     void show(const Effect& effect) override { points.show(std::get<typename Picture::Kind>(effect)); }

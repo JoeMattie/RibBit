@@ -227,11 +227,26 @@ Sidechains sidechainsIn(const Song& song)
     Sidechains all;
     for (int place = 0; place < allEffectPlaceCount; ++place) {
         const Effect& effect = effectAt(song, place);
+        auto& found = all[static_cast<std::size_t>(place)];
+        if (const auto* eq = std::get_if<Eq>(&effect)) {
+            for (std::size_t band = 0; band < eq->bands.size(); ++band) {
+                const std::string prefix = "band." + std::to_string(band + 1) + ".";
+                const EqBand& current = eq->bands[band];
+                if (!current.threshold
+                    && valuesAtSomeTime(song, place, prefix + "threshold", eqThresholdOff) == std::set{eqThresholdOff})
+                    continue;
+                const auto types = valuesAtSomeTime(song, place, prefix + "type", static_cast<int>(current.type));
+                if (std::ranges::any_of(types, [](int type) { return hasThreshold(static_cast<EqBand::Type>(type)); })) {
+                    found.insert(0);
+                    break;
+                }
+            }
+            continue;
+        }
         const Sidechain* inSong = sidechainOf(effect);
         const bool hearsAll = hearsWhatGoesThrough(song, place);
         if (inSong == nullptr || (std::holds_alternative<TrackFilter>(effect) && !hearsAll)) // One without Follow.
             continue;
-        auto& found = all[static_cast<std::size_t>(place)];
         found = valuesAtSomeTime(song, place, "sidechain", inSong->value());
         if (!hearsAll)
             found.erase(0);

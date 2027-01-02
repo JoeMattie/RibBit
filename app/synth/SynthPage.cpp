@@ -520,6 +520,7 @@ void SynthPage::startRenaming()
     const auto preset = instrument.preset();
     if (sound == nullptr || !preset || preset->isBuiltIn())
         return;
+    title->showNamingFolder(false);
     title->showNaming(true);
     // The instrument can be called something else.
     title->naming.openForRenaming(toText(preset->sound->name), preset->folder,

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "../controls/CellSelection.h"
 #include "../options/Toggles.h"
 #include "GlideLines.h"
 #include "GridLayout.h"
@@ -17,6 +18,7 @@ struct GridPicture {
     std::optional<SlotPosition> armed; // The automation note on the back that takes what the person moves.
     SlotPosition cursor;
     SlotRect selection;
+    std::optional<CellSelection> cells{}; // Confirmed cells behind an added box, or a selection with gaps.
     look::ColourName selectorColour = &look::Skin::active;
     std::optional<int> playheadStep; // Empty when the playhead is in another pattern, or is the line on top.
     PlayheadStyle playheadStyle = PlayheadStyle::box;
@@ -43,6 +45,9 @@ struct GridPicture {
 
 // Outlines may reach this far outside the slots they surround. At the edges of the grid, that is outside the grid.
 inline constexpr float outlineReach = 3.0f;
+
+// Adjacent notes ending at the right edge keep their pitch labels inside their own cells.
+int firstPitchKeptInCell(const SlotGrid&, int track);
 
 // The areas that look different in the two pictures, so that nothing else has to be drawn again.
 juce::RectangleList<int> changedAreas(const GridLayout&, const GridPicture& before, const GridPicture& after);

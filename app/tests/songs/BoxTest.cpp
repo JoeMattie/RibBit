@@ -621,9 +621,14 @@ TEST_CASE("Pattern Grid single-click selection and non-marquee gestures stay unc
                 else
                     CHECK_FALSE(rig.box());
                 rig.letGo();
-                CHECK_FALSE(rig.box());
                 CHECK_FALSE(rig.app.workspace.openPatternSelection());
-                CHECK(rig.selected() == "2:2");
+                if (selectMode) {
+                    CHECK_FALSE(rig.box());
+                    CHECK(rig.selected() == "2:2");
+                } else {
+                    CHECK(rig.box() == SeenBox{{{0, 1}, 0, 1}, Look::done});
+                    CHECK(rig.selected() == "1");
+                }
                 CHECK(rig.order() == asBefore);
             }
     }
@@ -650,4 +655,65 @@ TEST_CASE("Pattern Grid single-click selection and non-marquee gestures stay unc
         rig.letGo();
         CHECK(rig.order() == "00/01 02/03");
     }
+}
+
+TEST_CASE("Shift clicks keep the original anchor across pattern boxes")
+{
+    BoxRig rig;
+    rig.press(left, rig.middleOf(OrderSlot{1, 1}));
+    rig.letGo();
+    for (const OrderSlot end : {OrderSlot{0, 0}, OrderSlot{3, 2}}) {
+        rig.press(shiftLeft, rig.middleOf(end));
+        rig.letGo();
+        CHECK(rig.box() == SeenBox{songs::blockBetween({1, 1}, end), Look::done});
+    }
+    CHECK(rig.order() == asBefore);
+}
+
+TEST_CASE("Shift at press keeps drawing a pattern box after a slip and key release")
+{
+    BoxRig rig;
+    const auto start = rig.middleOf(OrderSlot{0, 0});
+    rig.press(shiftLeft, start);
+    rig.mouse.dragTo(start.translated(6, 0));
+    rig.mouse.held = juce::ModifierKeys{left};
+    rig.mouse.dragTo(rig.middleOf(OrderSlot{2, 1}));
+    rig.letGo();
+    CHECK(rig.box() == SeenBox{{{0, 2}, 0, 1}, Look::done});
+    CHECK(rig.order() == asBefore);
+}
+
+TEST_CASE("adding pattern boxes outlines only the outside edges and preserves gaps")
+{
+    BoxRig rig;
+    constexpr int add = left | juce::ModifierKeys::commandModifier;
+    const auto click = [&](int keys, OrderSlot slot) {
+        rig.press(keys, rig.middleOf(slot));
+        rig.letGo();
+    };
+    click(left, {0, 0});
+    click(add, {2, 2});
+    click(add | juce::ModifierKeys::shiftModifier, {3, 3});
+    CHECK(topEdge(rig, {0, 0}) == look::colour::active);
+    CHECK(topEdge(rig, {2, 2}) == look::colour::active);
+    CHECK(topEdge(rig, {3, 2}) == look::colour::active);
+    CHECK(topEdge(rig, {3, 3}) != look::colour::active);
+    CHECK(topEdge(rig, {1, 1}) != look::colour::active);
+    click(add, {3, 2});
+    CHECK(topEdge(rig, {3, 2}) != look::colour::active);
+    CHECK(topEdge(rig, {3, 3}) == look::colour::active);
+    click(shiftLeft, {2, 1});
+    CHECK(rig.box() == SeenBox{{{2, 3}, 1, 2}, Look::done});
+    rig.press(add | juce::ModifierKeys::shiftModifier, rig.middleOf(OrderSlot{0, 0}));
+    rig.mouse.dragTo(rig.middleOf(OrderSlot{0, 2}));
+    CHECK(topEdge(rig, {0, 0}) == juce::Colours::white);
+    CHECK(topEdge(rig, {2, 1}) == look::colour::active);
+    rig.letGo();
+    CHECK(topEdge(rig, {0, 0}) == look::colour::active);
+    CHECK(topEdge(rig, {2, 1}) == look::colour::active);
+    CHECK(topEdge(rig, {1, 1}) != look::colour::active);
+    rig.draw({1, 0}, {2, 2}, shiftLeft);
+    CHECK(rig.box() == SeenBox{{{1, 2}, 0, 2}, Look::done});
+    CHECK(rig.order() == asBefore);
+    CHECK_FALSE(rig.app.editor.canUndo());
 }

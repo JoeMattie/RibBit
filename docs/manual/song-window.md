@@ -33,7 +33,7 @@ In the **SONG** window, tick **Version mode** beside **Gallery** and **List**. A
 | **Open**, Return, or double click on a folder | Goes into the folder. |
 | **Open**, Return, or double click on a song | Opens the song and closes the **SONG** window. |
 | **New from File** | Starts a fresh untitled song from the selected song or template without overwriting the source file, and closes the **SONG** window. |
-| **Set Default** | Makes the selected song the default template for startup and **New**. Pick `_template` to restore the shipped starter song. |
+| **Set Default** | Makes the selected song the default template for startup and **New**. Pick `_template` to use your local copy again. |
 | **"..", the first entry in the gallery and in the list** | The folder above. Double-click it, or press Return on it, to go there. The folder you came from is chosen then. From the top of a drive it leads to the list of drives, which has no ".." |
 | **Usual folder** or **Chosen folder** | When a Songs folder of your own is chosen, leads between RibBit's usual `Songs` folder and the chosen one. You can drop a song on either row to move it. |
 | **Drag a song onto a folder** | Moves its file there. A drag begins after 10 pixels, and Escape ends it. Drop a song on ".." to move it into the folder above. The view scrolls when the pointer is near its upper or lower edge. |
@@ -57,7 +57,7 @@ If a USB stick or a network drive goes away during **Save as**, **Save new**, or
 
 ## Save, New, and Open rules
 
-- **Templates (`_template.rib` and `Set Default`)**: on first startup, RibBit creates `_template.rib` (the 5-instrument starter song) in the default `Songs` folder without overwriting your edits. **Set Default** sets any selected song as the template for startup and **New**; selecting `_template` restores the shipped template. If a custom default template is missing or damaged, RibBit falls back cleanly to the built-in starter song.
+- **Templates**. Startup and **New** use your [default template](saving.md#start-a-new-song-or-use-a-template). RibBit creates `_template.rib` with [six instruments](sounds.md#starter-instruments) only if the file is absent. An older file or a custom default can have different instruments. If the selected file is missing or damaged, RibBit uses the built-in starter song.
 - **New from File**: starts a detached untitled song from any selected song or template without overwriting the source file. If the open song has unsaved changes, RibBit asks before discarding them.
 - **Write off on open, reopen, or recover**: opening a song, reopening it at launch, or recovering it turns **Write** off so you can play along without changing the song. Opening a file in the other slot also turns **Write** off because **X** and **Y** share it; playback and **Follow** continue. **New** and switching slots keep **Write** as before (after opening a saved song, **New** leaves **Write** off).
 - **Title and file name** are one thing. The title is the name of the song's file, also in older songs that had another title. A song without a file has the title that was typed. A typed title is used by **Rename**, **Save new**, **Overwrite**, or **Save** of a new song in the **SONG** window. Undo does not change it. See [Rename a song](saving.md#rename-a-song) and [Save new and Overwrite](saving.md#save-new-and-overwrite).

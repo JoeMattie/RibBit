@@ -92,16 +92,36 @@ async function run(spec, evidence) {
       assert.deepEqual(row.errors,[]);
       return evaluate('!!document.querySelector("canvas[data-ready=true]")');
     },'desktop ready');
-    row.viewport = await evaluate(`[document.documentElement.clientWidth,
-      document.documentElement.clientHeight,document.elementFromPoint(innerWidth-1,innerHeight-1)?.tagName]`);
+    const canTap = selector => evaluate(`(() => {
+      const link = document.querySelector('${selector}');
+      if (!link) return false;
+      const box = link.getClientRects()[0];
+      return document.elementFromPoint(box.left + box.width/2, box.top + box.height/2) === link;
+    })()`);
+    assert(await canTap('a[href="#links"]'), 'visible route to Classic and notices');
+    await evaluate(`document.querySelector('a[href="#links"]').click()`);
+    for (const target of ['./classic/', './NOTICE.txt', './LICENSE.txt', './THIRD-PARTY-NOTICES.txt'])
+      assert(await canTap(`footer a[href="${target}"]`), target);
+    assert(await canTap('a[href="#screen"]'));
+    await evaluate(`document.querySelector('a[href="#screen"]').click()`);
+    await until(() => evaluate('scrollY === 0'), 'return to sequencer');
+    row.viewport = await evaluate(`(() => {
+      const box = document.querySelector('canvas').getBoundingClientRect();
+      return [document.documentElement.clientWidth, document.documentElement.clientHeight,
+        document.elementFromPoint(box.right-1, box.bottom-1)?.tagName];
+    })()`);
     assert.deepEqual(row.viewport,[width,height,'CANVAS']);
     row.assets = await evaluate("performance.getEntriesByType('resource').map(r=>r.name)");
     assert(row.assets.includes(origin + 'grid.wasm'));
     assert(row.assets.every(url=>url.startsWith(origin) && !url.endsWith('.ttc')));
     assert.equal(await evaluate('document.querySelector("footer a").getAttribute("href")'),'./classic/');
-    const scale = width / 1280;
+    const [left, canvasWidth] = await evaluate(`(() => {
+      const canvas = document.querySelector('canvas');
+      return [canvas.getBoundingClientRect().left, canvas.width];
+    })()`);
+    const scale = canvasWidth / 1280;
     const mouse = (type,x,y) => call('Input.dispatchMouseEvent',{
-      type,x:x*scale,y:y*scale,button:'left',buttons:type==='mouseReleased'?0:1,clickCount:1
+      type,x:left+x*scale,y:y*scale,button:'left',buttons:type==='mouseReleased'?0:1,clickCount:1
     });
     async function picture(stage) {
       const {data} = await call('Page.captureScreenshot',{format:'png'});

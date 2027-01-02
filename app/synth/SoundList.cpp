@@ -252,8 +252,15 @@ void SoundList::showFolders()
                 return other.kind == SoundFolder::Kind::defaults && !other.name.empty() &&
                        isSameName(other.name, folder.name);
             };
-            if (folder.kind == SoundFolder::Kind::own && std::ranges::any_of(all, sameFamily))
-                button->setButtonText(folder.shownName() + " (yours)");
+            if (folder.kind == SoundFolder::Kind::own && std::ranges::any_of(all, sameFamily)) {
+                auto label = folder.shownName() + " (yours)";
+                const auto taken = [&](const SoundFolder& other) {
+                    return isSameName(other.name, label.toStdString());
+                };
+                for (int number = 2; std::ranges::any_of(all, taken); ++number)
+                    label = folder.shownName() + " (yours " + juce::String(number) + ")";
+                button->setButtonText(label);
+            }
             buttons.push_back(std::move(button));
         }
         folders->fill(std::move(buttons));

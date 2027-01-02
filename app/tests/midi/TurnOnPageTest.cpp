@@ -415,3 +415,30 @@ TEST_CASE("MIDI knob moves Width through its stops when the keyboard skips posit
     letTimeGoBy(250);
     CHECK(width() == wanted);
 }
+
+TEST_CASE("Pan identifies both learned keyboards and Take off removes one at a time")
+{
+    KnobPage rig;
+    rig.choosePan();
+    auto& pan = find<ControlTile>(rig.page, "Output Pan");
+    for (int value : {0, 2, 25})
+        rig.send(value);
+    rig.click(rig.placeOf(pan));
+    for (int value : {0, 2, 25})
+        rig.send(value, 12, "Keyboard B");
+    CHECK(pan.getTooltip().contains("Keyboard A"));
+    CHECK(pan.getTooltip().contains("Keyboard B"));
+    rig.click(rig.placeOf(pan));
+    rig.click(rig.placeOf(rig.button("Take off")));
+    CHECK_FALSE(pan.getTooltip().contains("Keyboard A"));
+    CHECK(pan.getTooltip().contains("Keyboard B"));
+    rig.click(rig.placeOf(pan));
+    rig.click(rig.placeOf(rig.button("Take off")));
+    rig.click(rig.placeOf(rig.button("Done")));
+    for (int value : {64, 127}) {
+        rig.send(value);
+        rig.send(value, 12, "Keyboard B");
+    }
+    letTimeGoBy(100);
+    CHECK(rig.pan() == 0);
+}

@@ -21,6 +21,11 @@ public:
 
     explicit WavePicture(const SentHistory&); // It has to outlive the picture.
 
+    void clearWaves()
+    {
+        held.reset();
+        calm = 1;
+    }
     void followSound(bool hasMoved, double secondsOfStep); // For each picture, when the history is up to date.
     std::function<SentHistory::Clock::time_point()> clock = [] { return SentHistory::Clock::now(); };
 

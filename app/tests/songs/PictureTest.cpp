@@ -458,3 +458,34 @@ TEST_CASE("a sideways second press sweeps the original box in both grids at both
         CHECK(rig.order() == "00/01");
     }
 }
+
+TEST_CASE("separate green selections remain visible together at 1280 by 800")
+{
+    SongRig rig(shortSong);
+    PageView page{rig.model};
+    page.setSize(1280, 800);
+    test::HiddenWindow window{page};
+    using Mods = juce::ModifierKeys;
+    auto& strip = test::find<songs::SongStrip>(page, "Song");
+    auto& grid = test::find<GridArea>(page, "Grid");
+    int time = 1000;
+    const auto box = [&](juce::Component& component, auto from, auto to, bool add) {
+        window.button = Mods{Mods::leftButtonModifier | Mods::shiftModifier | (add ? Mods::commandModifier : 0)};
+        window.pressAt(component, from, time);
+        window.dragTo(component, to, time + 50);
+        window.releaseAt(component, to, time + 100);
+        rig.deliverChanges();
+        time += 1000;
+    };
+    box(strip, test::pointInStrip({1, 0}), test::pointInStrip({3, 1}), false);
+    box(strip, test::pointInStrip({6, 1}), test::pointInStrip({8, 2}), true);
+    const auto centre = [&](SlotPosition slot) { return grid.slotPlaces().slot(slot).getCentre(); };
+    box(grid, centre({2, 3}), centre({4, 7}), false);
+    box(grid, centre({6, 12}), centre({9, 16}), true);
+    box(grid, centre({9, 17}), centre({9, 20}), true);
+    box(grid, centre({11, 24}), centre({13, 27}), true);
+    CHECK(rig.app.workspace.selectedCells().contains(3, 2));
+    CHECK_FALSE(rig.app.workspace.selectedCells().contains(10, 5));
+    CHECK(rig.app.workspace.selectedCells().contains(27, 13));
+    keepToLookAt(page, "separate-selections-1280", 1.0f);
+}

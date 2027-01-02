@@ -732,9 +732,14 @@ TEST_CASE("Escape takes a right click back")
     CHECK(t.slots() == before);
 }
 
-TEST_CASE("middle and Ctrl-left clone notes on release in either direction")
+TEST_CASE("clone clicks copy notes on release in either direction")
 {
-    for (const int button : {int{Mods::middleButtonModifier}, Mods::leftButtonModifier | Mods::ctrlModifier})
+#if JUCE_MAC
+    constexpr int cloneClicks[]{Mods::middleButtonModifier, Mods::leftButtonModifier | Mods::ctrlModifier};
+#else
+    constexpr int cloneClicks[]{Mods::middleButtonModifier};
+#endif
+    for (const int button : cloneClicks)
         for (const bool reverse : {false, true}) {
             GridWithSelectedNote t;
             constexpr SlotPosition target{5, 5};

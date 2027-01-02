@@ -164,3 +164,15 @@ TEST_CASE("a sound that is being saved goes to This song when its new folder cou
     CHECK(rig.own.all().empty());
     CHECK(rig.app.editor.song().savedSounds.size() == 1);
 }
+
+TEST_CASE("Rename cannot open behind the name of a new folder")
+{
+    NewFolderRig rig;
+    rig.pressInTitle("Save as");
+    rig.pressInTitle("Save");
+    rig.press("New folder");
+    REQUIRE(rig.isOpen(rig.folderName()));
+    rig.press("Rename");
+    CHECK_FALSE(rig.isOpen(rig.folderName()));
+    CHECK(rig.isOpen(rig.soundName()));
+}

@@ -1465,7 +1465,7 @@ TEST_CASE("Pattern Grid actions show the shared icons above their labels")
         check("Clone", Icon::clone, "Clone");
         check("Repeat", Icon::cloneToTheRight, "Repeat");
         check("Delete", Icon::clear, "Delete");
-        check("Copy group", Icon::copy, "Copy");
+        check("Copy pattern notes", Icon::copy, "Copy");
         check("Paste group as clones", Icon::paste, "Paste clone");
         check("Paste group as repeats", Icon::paste, "Paste repeat");
     }

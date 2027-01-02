@@ -17,6 +17,7 @@ public:
     explicit ControlsArea(AppContext&);
     ~ControlsArea() override;
 
+    ToolButton& newAutomationButton() { return newAutomation; }
     ToolButton& setNotesButton() { return setInstrument; }
     ViewButton& writeButton() { return write; }
     ViewButton& automationButton() { return automation; }

@@ -17,7 +17,8 @@ void MasterStrip::forgetInput()
 void MasterStrip::showPlaces(bool areShown)
 {
     places.setVisible(areShown);
-    placeLabel(areShown ? 0 : TrackStrip::spaceAboveDeck - 2);
+    constexpr int roomForHeading = 13;
+    placeLabel(areShown ? 0 : TrackStrip::spaceAboveDeck + 4 - roomForHeading);
 }
 
 void MasterStrip::resized()

@@ -42,6 +42,12 @@ private:
         double raw = 0;
     };
 
+    struct RefusedWave {
+        OpenInstrument::ControlAt control;
+        double selected;
+        double position;
+    };
+
     struct Running {
         std::shared_ptr<const OpenInstrument::Turn> turn;
         HeardControls::Token hand;
@@ -49,6 +55,7 @@ private:
         bool isOnlyHeard;                // The value is another one than the stored one.
         double value;                    // The same as a number, or as a place in the list.
         double start;
+        double last;
         double position; // Not rounded to a step, so that slow movements add up.
         // From a value between two steps, such as a typed one, how far it is to them.
         double toStepBelow = 0;
@@ -67,13 +74,13 @@ private:
     bool start(bool isDrag);
     double valueNow() const;
     bool isList() const;
-    double lastPlace() const;
     void timerCallback() override;
 
     OpenInstrument& instrument;
     const ControlInfo& info;
     std::optional<Running> running;
     std::optional<int> heldKey;
+    std::optional<RefusedWave> refusedWave;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(ControlTurn)
 };
