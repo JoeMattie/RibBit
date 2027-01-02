@@ -10,7 +10,7 @@
 
 using namespace iconsequence;
 
-TEST_CASE("Lead offers 104 different playable sounds starting with Copper Saw")
+TEST_CASE("Lead offers 104 different playable sounds")
 {
     const auto& leads = factoryPresets(Family::lead);
     REQUIRE(leads.size() == 104);

@@ -25,12 +25,11 @@ std::vector<float> hit(const InstrumentSound& sound, Pitch pitch)
 
 } // namespace
 
-TEST_CASE("Factory Hat offers thirty-two distinct playable drums with Crisp Closed first")
+TEST_CASE("Factory Hat offers thirty-two distinct playable drums")
 {
     const auto& hats = factoryPresets(Family::hat);
     REQUIRE(hats.size() == 32);
-    CHECK(hats.front().sound.name == "Crisp Closed");
-    CHECK(factoryDefault(Family::hat) == hats.front().sound);
+    CHECK(factoryDefault(Family::hat).name == "Crisp Closed");
 
     std::set<std::string> names;
     std::set<std::vector<float>> hits;

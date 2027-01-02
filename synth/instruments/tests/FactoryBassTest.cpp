@@ -8,7 +8,7 @@
 
 using namespace iconsequence;
 
-TEST_CASE("Bass offers 104 distinct patches starting with Velvet Bass")
+TEST_CASE("Bass offers 104 distinct patches")
 {
     const auto& presets = factoryPresets(Family::bass);
     REQUIRE(presets.size() == 104);

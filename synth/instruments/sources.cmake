@@ -22,6 +22,7 @@ set(tests
     tests/FactoryHatTest.cpp
     tests/FactoryKickTest.cpp
     tests/FactoryLeadTest.cpp
+    tests/FactoryOrderTest.cpp
     tests/FactoryPadTest.cpp
     tests/FactorySnareTest.cpp
     tests/FactoryTest.cpp
