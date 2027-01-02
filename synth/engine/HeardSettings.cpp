@@ -304,7 +304,7 @@ void HeardSettings::beginStep(const PlayableSong& song, const Sequencer& sequenc
             const auto controls = song.automation().controls();
             const auto values = song.automation().valuesBefore(*position.place);
             for (std::size_t index = 0; index < controls.size(); ++index)
-                if (!std::isnan(values[index]))
+                if (!std::isnan(values[index]) && !changes[controls[index]].isFreezeByHand())
                     change(controls[index], {values[index]}, song);
         }
         for (int step = 0; step < position.step; ++step)
@@ -477,7 +477,7 @@ void HeardSettings::startComingMixAnew(const PlayableSong& song, const PlayPosit
     const auto controls = song.automation().controls();
     const auto values = song.automation().valuesBefore(*position.place);
     for (std::size_t index = 0; index < controls.size(); ++index)
-        if (!std::isnan(values[index]))
+        if (!std::isnan(values[index]) && !changes[controls[index]].isFreezeByHand())
             comingMix.front().write(controls[index], {values[index]});
 }
 
