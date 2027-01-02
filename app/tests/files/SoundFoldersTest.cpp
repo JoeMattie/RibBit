@@ -96,6 +96,16 @@ TEST_CASE("folders with one name in two places are one in the list, and new thin
     CHECK(rig.asked.empty());
 }
 
+TEST_CASE("New folder shows the sounds already in a folder made outside the app")
+{
+    FoldersRig rig;
+    rig.putSoundInto(rig.folderOnDisk("Drums"), "Kick", 0.5);
+    REQUIRE(rig.own->makeFolder("Drums"));
+    rig.settle();
+    CHECK(rig.shownSounds() == "Drums/Kick");
+    CHECK(rig.asked.empty());
+}
+
 TEST_CASE("folders that somebody makes outside the app come into the list, except hidden ones")
 {
     FoldersRig rig;
