@@ -98,6 +98,8 @@ void GridArea::mouseDown(const juce::MouseEvent& event)
     const auto lastClick = std::exchange(click, std::nullopt);
     const auto button = buttonOf(event);
     cornerFinger.reset();
+    if (workspace.openPatternSelection() && button == PressButton::left)
+        workspace.cancelHalfDone();
     if (workspace.isHalfDone()) {
         if (event.mods.isPopupMenu()) // The right button, and on a Mac also Ctrl with the left one.
             workspace.cancelHalfDone();
