@@ -292,6 +292,35 @@ TEST_CASE("a button that changes the selection ends the drag, and nothing moves"
     }
 }
 
+TEST_CASE("a Note Grid drag during Pattern Select edits the visible column until release")
+{
+    TestGrid t;
+    auto& workspace = t.context.workspace;
+    const SlotPosition from{3, 12}, to{3, 13};
+    const int first = workspace.shownPlace(), second = t.addColumn();
+    workspace.showPlace(second);
+    t.put(from, high);
+    workspace.showPlace(first);
+    t.put(from, low);
+    workspace.setLooping(false);
+    workspace.setDragAction(DragAction::move);
+    workspace.beginPatternSelection();
+    t.playUntilHeard(second);
+    REQUIRE(workspace.openPatternSelection());
+    REQUIRE(workspace.shownPlace() == first);
+
+    t.finger.press(t.centreOf(from));
+    CHECK_FALSE(workspace.isHalfDone());
+    CHECK(workspace.shownPlace() == first);
+    t.finger.dragTo(t.centreOf(to));
+    t.finger.release();
+    CHECK(t.slotsAt(first).at(from) == empty);
+    CHECK(t.slotsAt(first).at(to) == Slot{low});
+    CHECK(t.slotsAt(second).at(from) == Slot{high});
+    CHECK(t.slotsAt(second).at(to) == empty);
+    CHECK(workspace.shownPlace() == second);
+}
+
 TEST_CASE("a note lands in the column on screen when the song moves on, and then the grid catches up")
 {
     GridWithBlock t;
