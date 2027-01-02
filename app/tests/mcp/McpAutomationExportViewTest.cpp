@@ -1068,13 +1068,15 @@ TEST_CASE("Automation graph follows MCP writes, Glide, deletion, undo and the ac
     CHECK(graph.selectedTarget() == curves[1].target);
     rig.workspace.tapSlot({1, 3});
     call("place_automation_note", R"({"track":1,"step":5,"targets":{"master.volume":35}})");
-    const auto at = graph.position(5, 0.65f);
-    using Source = juce::MouseInputSource;
-    const auto now = juce::Time::getCurrentTime();
-    static_cast<juce::Component&>(graph).mouseDoubleClick({juce::Desktop::getInstance().getMainMouseSource(), at,
-        juce::ModifierKeys::leftButtonModifier, Source::defaultPressure, Source::defaultOrientation,
-        Source::defaultRotation, Source::defaultTiltX, Source::defaultTiltY, &graph, &graph, now, at, now, 2, false});
-    rig.deliverChanges();
+    const auto addPoint = [&](juce::Point<float> at) {
+        using Source = juce::MouseInputSource;
+        const auto now = juce::Time::getCurrentTime();
+        static_cast<juce::Component&>(graph).mouseDoubleClick({juce::Desktop::getInstance().getMainMouseSource(), at,
+            juce::ModifierKeys::leftButtonModifier, Source::defaultPressure, Source::defaultOrientation,
+            Source::defaultRotation, Source::defaultTiltX, Source::defaultTiltY, &graph, &graph, now, at, now, 2, false});
+        rig.deliverChanges();
+    };
+    addPoint(graph.position(5, 0.65f));
     CHECK(rig.workspace.shownAutomation().at({1, 5}).changes ==
         ControlChanges{{"master.volume", 35.0}, {"track.2.volume", 42.0}});
     call("undo", "{}");
@@ -1083,6 +1085,30 @@ TEST_CASE("Automation graph follows MCP writes, Glide, deletion, undo and the ac
     rig.clickAt(graph, graph.position(1, 0.2f));
     CHECK(rig.workspace.cursor() == SlotPosition{1, 1});
     CHECK(graph.selectedTarget() == curves[1].target);
+    call("place_automation_note", R"({"track":2,"step":1,"targets":{"master.volume":90}})");
+    call("place_automation_note", R"({"track":2,"step":21,"targets":{"master.volume":70}})");
+    REQUIRE(curves.size() == 3);
+    rig.clickButton("All Tracks");
+    REQUIRE(curves.size() == 4);
+    CHECK(curves[2].name != curves[3].name);
+    const auto colour = curves[3].colour;
+    rig.workspace.tapSlot({2, 3});
+    rig.clickButton("All Tracks");
+    REQUIRE(curves.size() == 1);
+    CHECK(curves.front().colour == colour);
+    CHECK(curves.front().points.front().slot == SlotPosition{2, 1});
+    rig.workspace.tapSlot({1, 3});
+    REQUIRE(curves.size() == 3);
+    rig.workspace.tapSlot({3, 3});
+    CHECK(curves.empty());
+    rig.clickButton("All Tracks");
+    REQUIRE(curves.size() == 4);
+    rig.clickButton(curves[3].name);
+    addPoint(graph.position(9, 0.5f));
+    CHECK(rig.workspace.shownAutomation().at({2, 9}).changes.contains("master.volume"));
+    CHECK_FALSE(rig.workspace.shownAutomation().at({1, 9}).changes.contains("master.volume"));
+    call("undo", "{}");
+    rig.clickButton(curves[1].name);
     for (int width : {1280, 960}) {
         rig.page.setSize(width, width * 5 / 8);
         rig.window.setSize(rig.page.getWidth(), rig.page.getHeight());
@@ -1098,6 +1124,8 @@ TEST_CASE("Automation graph follows MCP writes, Glide, deletion, undo and the ac
             REQUIRE(juce::PNGImageFormat{}.writeImageToStream(image, out));
         }
     }
+    call("undo", "{}");
+    call("undo", "{}");
     call("set_automation_target", R"({"track":1,"step":25,"control":"track.2.volume","value":30})");
     CHECK(curves[1].points.back().fraction == doctest::Approx(std::sqrt(0.3)));
     CHECK(graph.selectedTarget() == curves[1].target);
