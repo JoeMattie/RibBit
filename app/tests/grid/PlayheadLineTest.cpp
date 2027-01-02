@@ -147,7 +147,7 @@ TEST_CASE("the line is a thin white one over all tracks, at the left edge of the
 {
     Playing t;
     t.play();
-    t.hear(8 * stepSeconds);
+    t.hear(8 * stepSeconds + blockFrames / sampleRate);
     REQUIRE(t.lineX());
     CHECK(*t.lineX() == doctest::Approx(t.leftEdgeOf(8)).epsilon(0.001));
 
@@ -167,21 +167,21 @@ TEST_CASE("while Reverse is on, the line waits at the right edge of its step and
     t.context.workspace.setReverse(Reverse::notes);
     CHECK(*t.lineX() == doctest::Approx(t.leftEdgeOf(6)));
     t.play();
-    t.hear(2 * stepSeconds);
+    t.hear(2.5 * stepSeconds);
     CHECK(*t.lineX() == doctest::Approx(t.leftEdgeOf(4)).epsilon(0.001));
 }
 
-TEST_CASE("the line glides from step to step")
+TEST_CASE("the line stays in the gap until the heard step changes")
 {
     Playing t;
     t.play();
-    t.hear(0.01);
-    auto before = *t.lineX();
-    for (int part = 1; part < 100; ++part) {
-        t.hear(0.01);
-        const auto moved = *t.lineX() - before;
-        CHECK(moved == doctest::Approx(39 * 0.01 / stepSeconds).epsilon(0.02));
-        before = *t.lineX();
+    for (int step = 0; step < 8; ++step) {
+        CAPTURE(step);
+        for (int part = 0; part < 5; ++part) {
+            t.hear(stepSeconds / 5);
+            CHECK(t.context.workspace.playhead().step == step);
+            CHECK(t.lineX() == t.leftEdgeOf(step));
+        }
     }
 }
 
@@ -215,7 +215,7 @@ TEST_CASE("while nothing plays, the line waits at the start of the step where th
     CHECK(t.lineX() == t.leftEdgeOf(0));
     t.play();
     t.hear(5.6 * stepSeconds);
-    CHECK(*t.lineX() > t.leftEdgeOf(5) + 10);
+    CHECK(t.lineX() == t.leftEdgeOf(5));
     t.play();
     CHECK(t.lineX() == t.leftEdgeOf(5));
     t.hear(1);
@@ -229,7 +229,7 @@ TEST_CASE("after Stop and Play on the same step, the line waits at its start unt
     Playing t;
     t.play();
     t.hear(0.5 * stepSeconds);
-    REQUIRE(*t.lineX() > t.leftEdgeOf(0) + 10);
+    REQUIRE(t.lineX() == t.leftEdgeOf(0));
     t.play();
     t.play();
     for (int refresh = 0; refresh < 3; ++refresh) { // The sound from before is still on its way to the ears.
@@ -238,7 +238,7 @@ TEST_CASE("after Stop and Play on the same step, the line waits at its start unt
         CHECK(t.lineX() == t.leftEdgeOf(0));
     }
     t.hear(0.5 * stepSeconds);
-    CHECK(*t.lineX() > t.leftEdgeOf(0) + 10);
+    CHECK(t.lineX() == t.leftEdgeOf(0));
 }
 
 TEST_CASE("the line is hidden while another column is on screen")
@@ -253,7 +253,7 @@ TEST_CASE("the line is hidden while another column is on screen")
     t.hear(stepSeconds);
     CHECK_FALSE(t.lineX());
     t.context.workspace.showPlace(0);
-    CHECK(*t.lineX() == doctest::Approx((t.leftEdgeOf(3) + t.leftEdgeOf(4)) / 2).epsilon(0.01));
+    CHECK(t.lineX() == t.leftEdgeOf(3));
 }
 
 TEST_CASE("the line, the box and the dash take turns, also during playback")
@@ -274,7 +274,7 @@ TEST_CASE("the line, the box and the dash take turns, also during playback")
     CHECK(t.grid.shownPicture().playheadStep == 5);
     t.context.toggles.setPlayheadStyle(PlayheadStyle::line);
     CHECK_FALSE(t.grid.shownPicture().playheadStep);
-    CHECK(*t.lineX() == doctest::Approx((t.leftEdgeOf(5) + t.leftEdgeOf(6)) / 2).epsilon(0.01));
+    CHECK(t.lineX() == t.leftEdgeOf(5));
 }
 
 TEST_CASE("the frame of the selected slot is whole while a playhead stands beside it, and the playhead is in sight")
@@ -327,7 +327,7 @@ TEST_CASE("the frame of the selected slot stays whole while a playhead moves ove
             t.play();
             if (selected.step > 0)
                 t.hear((selected.step - 0.1) * stepSeconds);
-            for (int part = 0; part < 60; ++part) { // Past both sides of the slot, less than a pixel at a time.
+            for (int part = 0; part < 60; ++part) {
                 CAPTURE(part);
                 CHECK(gapsInFrame(t, selected, frame) == 0);
                 t.hear(blockFrames / sampleRate);
@@ -385,12 +385,15 @@ TEST_CASE("moving the line draws two narrow strips again and nothing else")
     auto& redrawn = watchRedrawing(t.grid);
     const auto slots = t.grid.slotPlaces().allSlots();
     const auto wholeGrid = t.grid.getWidth() * t.grid.getHeight();
-    for (int movement = 0; movement < 250; ++movement) { // Over two steps, and past the edge of several.
+    for (int movement = 0; movement < 250; ++movement) {
         const auto before = *t.lineX();
         redrawn.areas.clear();
         t.hear(0.0175); // About one refresh of the screen.
         const auto after = *t.lineX();
-        REQUIRE(after != before);
+        if (after == before) {
+            CHECK(redrawn.areas.isEmpty());
+            continue;
+        }
 
         constexpr int widestStrip = 6;
         CHECK(sizeOf(redrawn.areas) <= 2 * widestStrip * juce::roundToInt(slots.getHeight()));
@@ -406,7 +409,7 @@ TEST_CASE("moving the line draws two narrow strips again and nothing else")
             redrawn.areas.containsRectangle(juce::Rectangle{after, 100.0f, 0.0f, 0.0f}.toNearestInt().withSize(1, 1)));
     }
 
-    t.play(); // Stop. The line goes back to the start of its step, once.
+    t.play(); // Stop.
     t.hear(0.1);
     redrawn.areas.clear();
     t.hear(0.5);
@@ -448,7 +451,7 @@ TEST_CASE("drawing only the two strips looks the same as drawing everything")
             t.grid.paintEntireComponent(g, true);
         };
         const auto nextStep = static_cast<int>(t.time / stepSeconds) + 1;
-        t.context.workspace.select(SlotRect::single({2, nextStep})); // The line crosses its frame.
+        t.context.workspace.select(SlotRect::single({2, nextStep}));
         draw(image, t.grid.getLocalBounds());
         auto& redrawn = watchRedrawing(t.grid);
         for (int movement = 0; movement < 20; ++movement) {
@@ -500,7 +503,7 @@ TEST_CASE("how long one picture of the fullest pattern takes while the song play
                 redrawn.areas.clear();
                 t.hear(0.01);
                 if (redrawn.areas.isEmpty())
-                    continue; // The box and the dash only move with a new step.
+                    continue;
                 const auto start = milliseconds();
                 {
                     juce::Graphics g{image}; // On Windows the drawing is only done when this ends.
