@@ -463,7 +463,7 @@ void ControlTile::paint(juce::Graphics& g)
         look::drawInNote(g, getLocalBounds());
     if (hasFocus) {
         g.setColour(look::colour::focus);
-        const float inset = inNote ? synthpage::focusInsetInNote : 0;
+        const auto inset = static_cast<float>(inNote ? synthpage::focusInsetInNote : 0);
         g.drawRoundedRectangle(shape.reduced(inset), look::size::corner - inset, thickness);
     }
 
