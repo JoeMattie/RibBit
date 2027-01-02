@@ -376,6 +376,19 @@ TEST_CASE("New from File in Y survives a round trip to X before the first edit")
     CHECK_FALSE(session.desk.hasUnsavedChanges());
 }
 
+TEST_CASE("New skips a cloud-only default template")
+{
+    const test::TemporaryFolder disk;
+    const auto folders = disk.appFolders();
+    const auto song = folders.songs.getChildFile("Cloud.rib");
+    writeSongFile(song, customTemplateSong("Cloud", "Bo", 148));
+    TemplateSession session{folders, disk.folder.getChildFile("test.settings")};
+    session.spareDisk.isInCloud = [path = pathTo(song)](const auto& file) { return file == path; };
+    session.desk.setDefaultTemplate(song);
+    session.triggerNewSong();
+    CHECK(session.app.editor.song().tempo == Tempo{120});
+}
+
 TEST_CASE("New from File starts a detached untitled song whose Save never overwrites the source file")
 {
     const test::TemporaryFolder disk;
