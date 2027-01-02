@@ -196,7 +196,8 @@ VinylEffect::Stereo VinylEffect::play(Groove& g, Stereo input, const Frame& fram
 
 void VinylEffect::letThrough(const TrackBlocks& tracks)
 {
-    if (!isAnyUsed()) {
+    const bool turning = isIn && (stop ? speed > 0 : speed < 1);
+    if (!turning && !isAnyUsed()) {
         position = isIn ? position + static_cast<std::uint32_t>(tracks.front().frames()) : 0;
         return;
     }
