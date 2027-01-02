@@ -1244,6 +1244,107 @@ TEST_CASE("sound arrows and list choose presets with Instrument Edit closed and 
     }
 }
 
+TEST_CASE("the picker header keeps its controls in reach and shows the changed sound")
+{
+    for (const int width : {960, 1280}) {
+        CAPTURE(width);
+        PageWithNotes rig;
+        auto& page = *rig.page;
+        page.setSize(width, width * 5 / 8);
+        HiddenWindow window{page};
+        auto time = juce::Time::currentTimeMillis();
+        const auto press = [&](juce::Button& button) {
+            window.click(button, time += 500);
+            deliverMessages();
+        };
+        const auto size = "-" + juce::String(width) + "x" + juce::String(page.getHeight());
+        keepToLookAt(page, "piano-header" + size);
+        for (const char* title : {"Octave down", "Octave up"}) {
+            auto& arrow = find(page, title);
+            CHECK(arrow.getWidth() == arrow.getHeight());
+            CHECK(isInReach(arrow));
+        }
+        press(find(page, "Sound: " + juce::String(rig.app.editor.song().instruments.front().name)));
+        press(buttonThatSays(page, "Square Lead"));
+        auto& row = *find(page, "Hold to hear").getParentComponent();
+        const auto button = [&](const char* text) -> juce::Button& { return buttonThatSays(row, text); };
+        CHECK(button("Copy").getLocalBounds() == button("Set").getLocalBounds());
+        CHECK(button("Save").getLocalBounds() == button("Save as").getLocalBounds());
+        for (const auto* text : {"Drum", "Arp"}) {
+            auto& toggle = button(text);
+            const auto wasOn = toggle.getToggleState();
+            press(toggle);
+            CHECK(toggle.getToggleState() != wasOn);
+        }
+        CHECK(find(row, "Sound: Square Lead (changed)").getButtonText() == "Square Lead (changed)");
+        keepToLookAt(page, "sound-picker" + size);
+        auto& close = find(row, "Close");
+        CHECK(close.getX() > find(row, "Hold to hear").getRight());
+        const auto face = close.createComponentSnapshot(close.getLocalBounds());
+        CHECK(face.getPixelAt(close.getWidth() / 2, 0) == look::colour::ribbitRed);
+        auto& confirm = buttonThatSays(page, "Set Instrument");
+        CHECK(confirm.getY() > buttonThatSays(page, "New folder").getBottom());
+        for (auto* group : {&row, confirm.getParentComponent()}) {
+            for (auto* child : group->getChildren()) {
+                if (!child->isVisible())
+                    continue;
+                CAPTURE(child->getName());
+                CHECK(group->getLocalBounds().contains(child->getBounds()));
+                for (auto* other : group->getChildren())
+                    if (other != child && other->isVisible())
+                        CHECK_FALSE(child->getBounds().intersects(other->getBounds()));
+                if (auto* target = dynamic_cast<juce::Button*>(child))
+                    CHECK(isInReach(*target));
+            }
+        }
+        press(button("Save as"));
+        CHECK_FALSE(confirm.isShowing());
+        press(button("Cancel"));
+        REQUIRE(confirm.isShowing());
+        press(button("Copy"));
+        REQUIRE(rig.app.workspace.instrumentForEditing() == InstrumentNumber{2});
+        press(button("Save"));
+        REQUIRE(rig.app.editor.song().savedSounds.size() == 1);
+        press(confirm);
+        CHECK(find(page, "Piano").getToggleState());
+        CHECK(rig.app.workspace.instrument() == InstrumentNumber{2});
+        CHECK(rig.app.editor.song().instruments.front().name == "Square Lead");
+    }
+}
+
+TEST_CASE("the picker returns to Pads and only Set Instrument reassigns the pad")
+{
+    for (const int width : {960, 1280}) {
+        for (const bool confirm : {false, true}) {
+            CAPTURE(width);
+            CAPTURE(confirm);
+            PageWithNotes rig;
+            auto& page = *rig.page;
+            auto& workspace = rig.app.workspace;
+            REQUIRE(workspace.change(addInstrument(builtInPresets().at(1).sound)));
+            REQUIRE(workspace.change(assignPad(PadNumber{4}, InstrumentNumber{1})));
+            workspace.setWriting(false);
+            page.setSize(width, width * 5 / 8);
+            HiddenWindow window{page};
+            auto time = juce::Time::currentTimeMillis();
+            const auto press = [&](juce::Button& button) {
+                window.click(button, time += 500);
+                deliverMessages();
+            };
+            press(find(page, "Pads"));
+            press(find(page, "Pad 4"));
+            press(find(page, "Sound: " + juce::String(rig.app.editor.song().instruments.front().name)));
+            auto& row = *find(page, "Hold to hear").getParentComponent();
+            press(find(row, "Next instrument"));
+            REQUIRE(workspace.instrumentForEditing() == InstrumentNumber{2});
+            press(confirm ? buttonThatSays(page, "Set Instrument") : find(row, "Close"));
+            CHECK(find(page, "Pads").getToggleState());
+            CHECK_FALSE(find(page, "Instrument Edit").getToggleState());
+            CHECK(rig.app.editor.song().padInstrument(PadNumber{4}) == InstrumentNumber{confirm ? 2 : 1});
+        }
+    }
+}
+
 TEST_CASE("Instrument Edit and Piano share the octave buttons and the pitch of computer keys")
 {
     for (const int width : {960, 1280}) {

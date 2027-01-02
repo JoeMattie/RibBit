@@ -13,6 +13,7 @@ constexpr float neverSquashed = 1.0f;
 
 constexpr juce::juce_wchar endOfHeader = 0x2029; // The end of a paragraph, which a screen reader does not say.
 
+const juce::Identifier labelAboveProperty{"labelAbove"};
 const juce::Identifier warningProperty{"warning"};
 const juce::Identifier smallWordsProperty{"smallWords"};
 const juce::Identifier freeAtRightProperty{"freeAtRight"};
@@ -377,12 +378,19 @@ void AppLookAndFeel::drawButtonText(juce::Graphics& g, juce::TextButton& button,
     g.drawFittedText(button.getButtonText(), area, juce::Justification::centred, mostLabelLines, neverSquashed);
 }
 
+void putLabelAbove(juce::ToggleButton& button)
+{
+    button.getProperties().set(labelAboveProperty, true);
+}
+
 void AppLookAndFeel::drawToggleButton(juce::Graphics& g, juce::ToggleButton& button, bool isHovered, bool)
 {
     constexpr float boxSize = 22.0f;
     const auto isOn = button.getToggleState();
     auto area = button.getLocalBounds().toFloat();
-    const auto box = area.removeFromLeft(boxSize + 4.0f).withSizeKeepingCentre(boxSize, boxSize).reduced(1.5f);
+    const bool above = button.getProperties()[labelAboveProperty];
+    const auto space = above ? area.removeFromBottom(boxSize + 2.0f) : area.removeFromLeft(boxSize + 4.0f);
+    const auto box = space.withSizeKeepingCentre(boxSize, boxSize).reduced(1.5f);
 
     g.setColour(isOn ? colour::active : (isHovered ? colour::divider : colour::control));
     g.fillRoundedRectangle(box, 4.0f);
@@ -398,6 +406,8 @@ void AppLookAndFeel::drawToggleButton(juce::Graphics& g, juce::ToggleButton& but
     g.setColour(
         button.findColour(juce::ToggleButton::textColourId).withMultipliedAlpha(button.isEnabled() ? 1.0f : 0.6f));
     g.setFont(font::body());
+    if (above)
+        return g.drawText(button.getButtonText(), area, juce::Justification::centred);
     g.drawFittedText(button.getButtonText(), area.toNearestInt().withTrimmedLeft(size::gap),
                      juce::Justification::centredLeft, mostLabelLines, neverSquashed);
 }
