@@ -27,6 +27,9 @@
 
 namespace iconsequence {
 
+class AutomationGraph;
+class GridArea;
+
 // The volume of every track, with MUTE, SOLO and what it sends to each effect, of each four tracks together and of the
 // whole song, with the effects that it goes through. They lie over the grid, and the settings of the effects under the
 // controls. MixerButton opens it. All of that can go into an automation note, see Workspace::noteFor(). It cannot hold
@@ -62,12 +65,14 @@ public:
     ~MixerPanel() override;
 
     void setLayout(MixerLayout) override;
+    void toggleGraph(GridArea&, bool withFaders);
+    bool showsGraph() const { return graph != nullptr; }
     void toggleRack(bool withFaders = true);
     bool showsFaders() const { return board.isVisible() && !board.displayOnly(); }
     bool showsUpperHalf() const { return board.isVisible() && !board.isCompact(); }
     bool rackActive() const;
     std::function<void()> onRackChanged = [] {};
-    bool showsDisplay() const { return showsUpperHalf() && open.has_value(); }
+    bool showsDisplay() const { return showsUpperHalf() && (open.has_value() || showsGraph()); }
     juce::Component& partOverGrid() override { return board; }
     juce::Component& rowOverControls() override { return effectBar; }
     bool goBack() override; // From the list of presets, or else from a large view.
@@ -110,6 +115,8 @@ private:
     void startRenamingFolder(const std::string& folder);
     void openLargeView(int place, bool selectPedal = true);
     void showSends();
+    std::unique_ptr<AutomationGraph> graph;
+    void removeGraph();
     void restoreDisplay();
     bool popDisplay();
     bool closeLargeView();

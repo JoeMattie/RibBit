@@ -3,6 +3,8 @@
 // starter templates (list, get/set default, detached new_song_from_file with SongDesk safety),
 // and live UI view/panel switching, track/pattern/bank selection, and Follow/Write toggles.
 
+#include "../shell/PageWithButtons.h"
+#include "grid/AutomationGraph.h"
 #include "../HiddenWindow.h"
 #include "../Messages.h"
 #include "../controls/Rig.h"
@@ -980,5 +982,78 @@ TEST_CASE("MCP view/panel controls switch live UI views, select track/pattern/ba
               invalidParamsCode);
     }
 
+    server.stop();
+}
+
+TEST_CASE("Automation graph follows MCP writes, Glide, deletion, undo and the active pattern")
+{
+    test::PageWithButtons rig;
+    auto& server = rig.model.mcp();
+    REQUIRE(server.startOnPort(0));
+    const auto port = server.boundPort();
+    int request = 0;
+    const auto call = [&](const char* tool, const char* args) {
+        CAPTURE(tool);
+        CAPTURE(args);
+        const auto result = callTool(port, ++request, tool, args);
+        REQUIRE(result["error"].isVoid());
+        REQUIRE_FALSE(static_cast<bool>(result["result"]["isError"]));
+        rig.deliverChanges();
+    };
+    call("set_view", R"({"view":"automation"})");
+    rig.clickButton("Automation graph");
+    auto& graph = test::find<AutomationGraph>(rig.page, "Automation curves");
+    REQUIRE(graph.curves().empty());
+    call("place_automation_note", R"({"track":1,"step":1,"targets":{"track.1.volume":20,"track.2.volume":75,"master.volume":40}})");
+    REQUIRE(graph.curves().size() == 3);
+    const auto& curves = graph.curves();
+    CHECK(curves[0].colour != curves[1].colour);
+    CHECK(curves[0].name != curves[1].name);
+    CHECK(curves[0].points.front().fraction == doctest::Approx(0.2));
+    CHECK(curves[2].path.back() == juce::Point<float>(stepCount, 0.4f));
+    call("place_automation_note", R"({"track":1,"step":9,"targets":{"track.1.volume":85,"track.2.volume":55}})");
+    REQUIRE(curves[0].path.size() == 4);
+    CHECK(curves[0].path[1] == juce::Point<float>(9, 0.2f));
+    CHECK(curves[0].path[2] == juce::Point<float>(9, 0.85f));
+    call("place_automation_note", R"({"track":1,"step":17,"glide":true,"targets":{"track.1.volume":15,"track.2.volume":95}})");
+    call("place_automation_note", R"({"track":1,"step":25,"glide":true,"targets":{"track.1.volume":65,"track.2.volume":10}})");
+    CHECK(std::ranges::find(curves[0].path, juce::Point<float>(13, 0.5f)) != curves[0].path.end());
+    rig.clickButton(curves[1].name);
+    CHECK(graph.selectedTarget() == curves[1].target);
+    for (int width : {1280, 960}) {
+        rig.page.setSize(width, width * 5 / 8);
+        rig.window.setSize(rig.page.getWidth(), rig.page.getHeight());
+        const auto dot = graph.position(17, 0.95f);
+        const auto slot = rig.grid.slotPlaces().header(17).getTopLeft();
+        CHECK(rig.page.getLocalPoint(&graph, dot).x == doctest::Approx(rig.page.getLocalPoint(&rig.grid, slot).x));
+        const auto folder = juce::SystemStats::getEnvironmentVariable("ICONSEQUENCE_PICTURES", {});
+        if (folder.isNotEmpty()) {
+            const auto image = rig.page.createComponentSnapshot(rig.page.getLocalBounds());
+            juce::FileOutputStream out(juce::File(folder).getChildFile("graph-" + juce::String(width) + ".png"));
+            REQUIRE(out.setPosition(0));
+            REQUIRE(out.truncate().wasOk());
+            REQUIRE(juce::PNGImageFormat{}.writeImageToStream(image, out));
+        }
+    }
+    call("set_automation_target", R"({"track":1,"step":25,"control":"track.2.volume","value":30})");
+    CHECK(curves[1].points.back().fraction == doctest::Approx(0.3));
+    CHECK(graph.selectedTarget() == curves[1].target);
+    call("delete_automation_note", R"({"track":1,"step":25})");
+    CHECK(curves[1].points.size() == 3);
+    call("undo", "{}");
+    CHECK(curves[1].points.size() == 4);
+    call("set_automation_target", R"({"track":1,"step":1,"control":"instrument.1.pan","value":-50})");
+    call("set_automation_target", R"({"track":1,"step":1,"control":"track.1.mute","value":"on"})");
+    REQUIRE(curves.size() == 5);
+    CHECK(curves.front().points.front().fraction == doctest::Approx(0.25));
+    CHECK(curves[2].points.front().fraction == 1.0f);
+    rig.clickButton("Next automation controls");
+    rig.clickButton(curves.back().name);
+    CHECK(graph.selectedTarget() == curves.back().target);
+    rig.clickButton("Previous automation controls");
+    rig.workspace.tapSlot({6, 3});
+    CHECK(curves.empty());
+    rig.workspace.tapSlot({1, 3});
+    CHECK(curves.size() == 5);
     server.stop();
 }

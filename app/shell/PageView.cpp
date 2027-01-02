@@ -264,6 +264,12 @@ public:
         : context(model.contextWith(*this)), everyRefresh(this, [&model] { model.refreshHeardPlayhead(); })
     {
         const auto bounds = layout::areaBounds();
+        controls.mixerButton().graph.onClick = [this] {
+            const bool restore = !gridView.getViewedComponent() && graphScroll.has_value();
+            controls.mixerButton().toggleGraph(grid);
+            if (restore)
+                gridView.setViewPosition(0, *graphScroll);
+        };
         grid.isRotateOn = [this] { return shelf.selectionButtons().rotate.getToggleState(); };
         grid.deleteIfEditingPatterns = [this] {
             if (!editingPatterns)
@@ -762,6 +768,7 @@ private:
         context.workspace.setGridCovered(board == MixerLayout::full);
         if (board == MixerLayout::hidden) {
             if (gridView.getViewedComponent()) {
+                graphScroll = gridView.getViewPositionY();
                 gridView.setVisible(false);
                 gridView.setViewedComponent(nullptr);
                 grid.setBounds(area);
@@ -960,6 +967,7 @@ private:
 
     void selectionChanged() override
     {
+        graphScroll.reset();
         revealTrack();
         // A pattern tap can move the write track while the note grid still has keyboard focus.
         if (editingPatterns && grid.hasKeyboardFocus(true) && !songs.isTappingSlot())
@@ -1025,6 +1033,7 @@ private:
         Page& page;
     } wheel{*this};
     juce::Viewport gridView;
+    std::optional<int> graphScroll;
     LeftShelf shelf{context};
     ControlsArea controls{context};
     Transport transport{context, shelf.transportButtons(), songs, controls.writeButton()};

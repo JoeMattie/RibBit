@@ -1,4 +1,5 @@
 #include "MixerPanel.h"
+#include "../grid/AutomationGraph.h"
 #include "../synth/ToText.h"
 #include "core/edit/EffectGoalCommands.h"
 #include "core/edit/MoveEffect.h"
@@ -584,8 +585,35 @@ void MixerPanel::openOrClose(int place)
     openLargeView(place);
 }
 
+void MixerPanel::removeGraph()
+{
+    if (!graph)
+        return;
+    board.showAllSends();
+    graph.reset();
+    onRackChanged();
+}
+
+void MixerPanel::toggleGraph(GridArea& grid, bool withFaders)
+{
+    if (graph) {
+        popDisplay();
+        return;
+    }
+    closeLargeView();
+    auto& saved = positions[shownSong];
+    saved.displays.clear();
+    saved.view = MixerView::grid;
+    graph = std::make_unique<AutomationGraph>(context, grid);
+    graph->onClose = [this] { popDisplay(); };
+    board.showPicture(*graph, std::nullopt);
+    context.panels.showMixerLayout(withFaders ? MixerLayout::full : MixerLayout::display);
+}
+
 void MixerPanel::setLayout(MixerLayout layoutToShow)
 {
+    if (layoutToShow == MixerLayout::faders)
+        removeGraph();
     board.setLayout(layoutToShow);
     auto& saved = positions[shownSong];
     if (board.isCompact() && !open && !saved.displays.empty()) {
@@ -596,7 +624,7 @@ void MixerPanel::setLayout(MixerLayout layoutToShow)
 
 bool MixerPanel::rackActive() const
 {
-    if (!showsUpperHalf())
+    if (!showsUpperHalf() || graph)
         return false;
     if (!open)
         return true;
@@ -610,7 +638,11 @@ bool MixerPanel::rackActive() const
 void MixerPanel::toggleRack(bool withFaders)
 {
     auto& saved = positions[shownSong];
-    if (!showsUpperHalf()) {
+    if (graph) {
+        removeGraph();
+        saved.view = MixerView::sendsOverGrid;
+        onRackChanged();
+    } else if (!showsUpperHalf()) {
         showSends();
         context.panels.showMixerLayout(withFaders ? MixerLayout::full : MixerLayout::display);
     } else if (open) {
@@ -643,12 +675,14 @@ void MixerPanel::showSends()
 
 void MixerPanel::restoreDisplay()
 {
+    if (graph)
+        return;
     auto& saved = positions[shownSong];
     if (saved.view != MixerView::pedal || saved.displays.empty()) {
         if (board.isVisible() && board.displayOnly()) {
             // Removing the last display can delete this panel while it is updating the song.
             juce::MessageManager::callAsync([panel = SafePointer<MixerPanel>{this}] {
-                if (panel && panel->board.isVisible() && panel->board.displayOnly() && !panel->open)
+                if (panel && panel->board.isVisible() && panel->board.displayOnly() && !panel->open && !panel->graph)
                     panel->context.panels.showMixerLayout(MixerLayout::hidden);
             });
         }
@@ -660,6 +694,11 @@ void MixerPanel::restoreDisplay()
 
 bool MixerPanel::popDisplay()
 {
+    if (graph) {
+        removeGraph();
+        context.panels.showMixerLayout(board.displayOnly() ? MixerLayout::hidden : MixerLayout::faders);
+        return true;
+    }
     if (!closeLargeView())
         return false;
     auto& saved = positions[shownSong];
@@ -692,6 +731,7 @@ void MixerPanel::openLargeView(int place, bool selectPedal)
     }
     if (board.hasFocusAtPlaces())
         cards[place]->focusEdit(); // They make room for the picture.
+    removeGraph();
     open.emplace(OpenView{*view, *kind, place});
     if (selectPedal) {
         auto& saved = positions[shownSong];
