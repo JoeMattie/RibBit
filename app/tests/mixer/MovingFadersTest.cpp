@@ -487,6 +487,35 @@ TEST_CASE("rejected or erased volume digits leave the song at its resting value"
     CHECK(rig.track(2) == 80);
 }
 
+TEST_CASE("a volume number commits once on Return and yields to a new value while open")
+{
+    MixerRig rig;
+    auto& number = rig.number("Track 3");
+    auto& strip = *number.findParentComponentOfClass<mixer::VolumeControl>();
+    int commits = 0;
+    strip.onType = [&](Volume) { ++commits; };
+    strip.beforeMove = [] {};
+    strip.ownVolume = [] { return Volume{80}; };
+    strip.show(Volume{40});
+    number.showEditor();
+    auto* editor = number.getCurrentTextEditor();
+    REQUIRE(editor != nullptr);
+    SUBCASE("Return")
+    {
+        editor->insertTextAtCaret("55");
+        editor->keyPressed(juce::KeyPress{juce::KeyPress::returnKey});
+        deliverMessages();
+        CHECK(commits == 1);
+    }
+    SUBCASE("the value changed elsewhere")
+    {
+        editor->insertTextAtCaret("40");
+        strip.show(Volume{60});
+        CHECK(commits == 0);
+        CHECK(number.getText() == "60");
+    }
+}
+
 TEST_CASE("a typed volume is simply that number, also the one on the screen")
 {
     const std::vector<std::pair<juce::String, int>> cases{{"55", 55}, {"40", 40}, {"80", 80}, {"", 20}};
