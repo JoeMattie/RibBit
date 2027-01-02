@@ -11,7 +11,7 @@
 
 using namespace iconsequence;
 
-TEST_CASE("Pad offers 72 distinct sounds with Velvet Strings first")
+TEST_CASE("Pad offers 72 distinct sounds")
 {
     const auto& pads = factoryPresets(Family::pad);
     REQUIRE(pads.size() == 72);

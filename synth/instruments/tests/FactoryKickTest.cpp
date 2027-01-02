@@ -11,11 +11,11 @@
 
 using namespace iconsequence;
 
-TEST_CASE("Factory Kick has thirty-two distinct one-shots with Iron Heel first")
+TEST_CASE("Factory Kick has thirty-two distinct one-shots")
 {
     const auto& kicks = factoryPresets(Family::kick);
     REQUIRE(kicks.size() == 32);
-    CHECK(kicks.front().sound.name == "Iron Heel");
+    CHECK(factoryDefault(Family::kick).name == "Iron Heel");
 
     std::vector<std::vector<float>> hits;
     int layered = 0;

@@ -119,7 +119,8 @@ TEST_CASE("Tab and Shift+Tab bring sound folders into view without opening them 
         CAPTURE(size.x);
         ListPage rig{size};
         rig.clickInList("Bass");
-        rig.clickInList("Velvet Bass");
+        rig.clickInList("Pure Sub");
+        REQUIRE(rig.inList("Pure Sub").getToggleState());
         REQUIRE(rig.inList("Bass").getToggleState());
         CHECK_FALSE(rig.inList("Rename").isShowing());
         CHECK_FALSE(rig.inList("Delete").isShowing());

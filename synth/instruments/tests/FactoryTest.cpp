@@ -138,11 +138,11 @@ TEST_CASE("Every factory folder has exact counts, preserved Test 81 names, and v
         ExpectedFolder{"Bass", Family::bass, 104, false,
             {"Velvet Bass", "Pure Sub", "Hollow Square", "Muted Thumb", "Rubber Pluck", "Glass String", "Picked Saw",
                 "Pinched Pulse", "Brass Steps", "Reed Growl", "Organ Pedal", "Choir Bloom", "Ripped Cone", "Acid Snap",
-                "Rising Wah", "Slow Swell", "Tremolo Throb", "Rolling Filter", "Detuned Drift", "Falling Sub"}},
+                "Rising Wah", "Slow Swell", "Tremolo Throb", "Rolling Filter", "Detuned Drift", "Falling Sub", "Synth Glide"}},
         ExpectedFolder{"Lead", Family::lead, 104, false,
             {"Copper Saw", "Hollow Reed", "Glass Pin", "Arcade Pulse", "Velvet Fifth", "Neon Brass", "Rain Drop",
                 "Thin Wire", "Twin Peaks", "Paper Flute", "Chrome Bell", "Nasal Buzz", "Soft Beacon", "Electric Bow",
-                "Stair Crunch", "Amber Pluck", "Ghost Whistle", "Split Octave", "Radar Sweep", "Burning Saw"}},
+                "Stair Crunch", "Amber Pluck", "Ghost Whistle", "Split Octave", "Radar Sweep", "Burning Saw", "Chiptune Pulse"}},
         ExpectedFolder{"Pad", Family::pad, 72, false,
             {"Velvet Strings", "Glass Choir", "Low Lantern", "Reed Swell", "Silver Fifth", "Soft Organ",
                 "Breathing Brass", "Distant Bells", "Hollow Flutes", "Trembling Silk", "Frosted Pulse", "Wind Pipes",
@@ -168,12 +168,12 @@ TEST_CASE("Every factory folder has exact counts, preserved Test 81 names, and v
         CAPTURE(folderName);
         CHECK(std::string_view(folder.name) == want.name);
         CHECK(folder.presets.size() == want.count);
-        CHECK(&factoryDefault(want.family) == &folder.presets.front().sound);
+        CHECK(factoryDefault(want.family).name == want.preserved.front());
         CHECK(&factoryPresets(want.family) == &folder.presets);
         total += folder.presets.size();
 
-        for (std::size_t p = 0; p < want.preserved.size() && p < folder.presets.size(); ++p)
-            CHECK(folder.presets[p].sound.name == want.preserved[p]);
+        for (const auto name : want.preserved)
+            CHECK(std::ranges::any_of(folder.presets, [name](const Preset& preset) { return preset.sound.name == name; }));
 
         float folderMinPeak = std::numeric_limits<float>::max();
         float folderMaxPeak = 0;

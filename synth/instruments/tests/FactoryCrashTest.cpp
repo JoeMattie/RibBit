@@ -91,7 +91,7 @@ std::vector<float> normalizedMono(const RenderedPreview& audio)
 
 } // namespace
 
-TEST_CASE("Factory Crash offers 48 distinct, audible, non-clipping drum accents with Bronze Crash first")
+TEST_CASE("Factory Crash offers 48 distinct, audible, non-clipping drum accents")
 {
     const auto folders = factoryFolders();
     const auto found = std::ranges::find(folders, std::string_view("Crash"), &FactoryFolder::name);
@@ -99,9 +99,8 @@ TEST_CASE("Factory Crash offers 48 distinct, audible, non-clipping drum accents 
 
     const auto& presets = found->presets;
     REQUIRE(presets.size() == 48);
-    CHECK(presets.front().sound.name == "Bronze Crash");
+    CHECK(factoryDefault(Family::crash).name == "Bronze Crash");
     CHECK(&factoryPresets(Family::crash) == &presets);
-    CHECK(factoryDefault(Family::crash) == presets.front().sound);
 
     std::set<std::string> names;
     std::vector<std::vector<float>> waveforms;
