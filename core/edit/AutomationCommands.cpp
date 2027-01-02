@@ -189,6 +189,17 @@ ControlName inColumn(const ControlName& control, SlotPosition position)
     return control.inRow(position.track / tracksInPattern);
 }
 
+Status setValue(ControlChanges& changes, const ControlName& control, const ControlValue& value)
+{
+    const std::string name = control.text();
+    if (!ControlName::from(name))
+        return refused("An automation note cannot change this.");
+    if (!canHave(control, value))
+        return notForThisControl();
+    changes.insert_or_assign(name, rounded(control, value));
+    return Done{};
+}
+
 Command changeNote(int place, SlotPosition position, std::function<Status(ControlChanges&)> change)
 {
     return changeColumn("Automation note", place, [position, change = std::move(change)](Automation& back) -> Status {
@@ -263,13 +274,30 @@ Command setInAutomationNote(int place, SlotPosition position, const ControlName&
 {
     const ControlName control = inColumn(named, position);
     return changeNote(place, position, [control, value = std::move(value)](ControlChanges& changes) -> Status {
-        const std::string name = control.text();
-        if (!ControlName::from(name))
-            return refused("An automation note cannot change this.");
-        if (!canHave(control, value))
-            return notForThisControl();
-        changes.insert_or_assign(name, rounded(control, value));
-        return Done{};
+        return setValue(changes, control, value);
+    });
+}
+
+Command setAutomationPoint(int place, SlotPosition position, const ControlName& named, ControlValue value,
+    std::optional<int> sourceStep)
+{
+    const ControlName control = inColumn(named, position);
+    return changeColumn("Automation point", place, [=](Automation& back) -> Status {
+        if (!isInGrid(position))
+            return outsideGrid();
+        if (sourceStep) {
+            const auto source = back.find({position.track, *sourceStep});
+            if (source == back.end() || !source->second.changes.contains(control.text()))
+                return refused("There is no automation point here any more.");
+            if (*sourceStep != position.step) {
+                if (!back.contains(position))
+                    back[position].glide = source->second.glide;
+                source->second.changes.erase(control.text());
+                if (source->second.changes.empty())
+                    back.erase(source);
+            }
+        }
+        return setValue(back[position].changes, control, value);
     });
 }
 

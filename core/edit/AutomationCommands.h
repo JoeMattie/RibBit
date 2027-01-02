@@ -4,6 +4,8 @@
 #include "core/edit/Selection.h"
 #include "core/edit/SlotCommands.h"
 
+#include <optional>
+
 namespace iconsequence {
 
 /// What stands on the back of all tracks in one column. The tracks count through all rows, and so do the numbers of the
@@ -32,6 +34,11 @@ Command setAutomationNote(int place, SlotPosition position, AutomationNote note)
 /// for a value that the control cannot have, because no file keeps that. What a setting of an instrument can have is not
 /// known here, except that it is a number or a word. An own name counts for the row in which the note stands.
 Command setInAutomationNote(int place, SlotPosition position, const ControlName& control, ControlValue value);
+
+/// Creates or updates one control. With a source step, moves it along the same track.
+Command setAutomationPoint(int place, SlotPosition position, const ControlName& control, ControlValue value,
+    std::optional<int> sourceStep = std::nullopt);
+
 /// The note does not change this control any more, or none of these. An own name counts as above.
 Command takeOutOfAutomationNote(int place, SlotPosition position, const ControlName& control);
 Command takeOutOfAutomationNote(int place, SlotPosition position, const std::vector<ControlName>& controls);
