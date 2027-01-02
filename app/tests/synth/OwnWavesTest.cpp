@@ -444,3 +444,39 @@ TEST_CASE("a sound does not get the name of a wave in the same folder, so that D
     CHECK(rig.instrument.waves().allNamed("Tent").size() == 1);
     CHECK(rig.presets.allNamed("Zig").empty());
 }
+
+TEST_CASE("a note can still play the drawn wave after the sound switches to Saw")
+{
+    OwnWavesRig rig;
+    rig.keepElsewhere(tent);
+    rig.choose("Tent");
+    rig.armNote();
+    rig.choose("Saw");
+    rig.choose("Tent");
+    REQUIRE(rig.inArmedNote().at("instrument.1.waveform") == ControlValue("drawn"));
+    rig.app.workspace.showSide(PatternSide::notes);
+    rig.settle();
+    rig.choose("Saw");
+    CHECK(rig.sound().controls.at("waveform") == ControlValue("saw"));
+    REQUIRE(rig.drawnWave() != nullptr);
+    CHECK(*rig.drawnWave() == tent);
+}
+
+
+TEST_CASE("a deleted wave remains available in the other sound after choosing Saw")
+{
+    OwnWavesRig rig;
+    rig.keepElsewhere(tent);
+    rig.choose("Tent");
+    rig.openNewSound();
+    rig.choose("Tent");
+    rig.deleteButton()->onClick();
+    rig.presses.wait(1000);
+    rig.deleteButton()->onClick();
+    rig.settle();
+    rig.instrument.open(1);
+    rig.settle();
+    rig.choose("Saw");
+    REQUIRE(rig.drawnWave() != nullptr);
+    CHECK(*rig.drawnWave() == tent);
+}
