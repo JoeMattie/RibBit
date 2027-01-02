@@ -144,7 +144,8 @@ private:
     using ThenDo = std::function<void(const std::vector<juce::File>&, WhichSong pressedIn)>;
     void check(const Row* song, ThenDo then, Reason);
     static Checked lookBefore(Disk&, const std::vector<Path>& files, const Path& open);
-    static ToMove lookBeforeMove(Disk&, const std::vector<Path>& files, const Path& target, const Path& open);
+    static ToMove lookBeforeMove(Disk&, const std::vector<Path>& files, const Path& target, const Path& open,
+                                 bool mayMakeUsual);
     void moveEnded(const std::optional<SaveProblem>& whyNot);
     void severalMoved(const SeveralFilesEnd&);
     void followMove();

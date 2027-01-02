@@ -674,8 +674,11 @@ void SongBrowser::moveSong(const Row& song, const Row& onto)
     lastMoved.reset();
     changes.sendChangeMessage();
     forMove.begin(disk, true);
+    const auto mayMakeUsual = onto.where.isNotEmpty() && target == pathTo(desk.usualSongsFolder());
     lookingToMove.ask(
-        [&drive = disk.disk, files, target, open = openFile] { return lookBeforeMove(drive, files, target, open); },
+        [&drive = disk.disk, files, target, open = openFile, mayMakeUsual] {
+            return lookBeforeMove(drive, files, target, open, mayMakeUsual);
+        },
         [this, place = inView](const ToMove& now) {
             forMove.end();
             if (now.found != DiskResult::done) {
@@ -711,10 +714,12 @@ void SongBrowser::severalMoved(const SeveralFilesEnd& end)
 }
 
 SongBrowser::ToMove SongBrowser::lookBeforeMove(Disk& drive, const std::vector<Path>& files, const Path& target,
-                                                const Path& open)
+                                                const Path& open, bool mayMakeUsual)
 {
     ToMove now{.files = {}, .folder = drive.resolved(target), .found = DiskResult::unreachable};
-    if (drive.look(now.folder) != Found::folder)
+    const auto found = drive.look(now.folder);
+    const auto needsFolder = mayMakeUsual && found == Found::nothing && !drive.isLink(target);
+    if (found != Found::folder && !needsFolder)
         return now;
     const auto itsFolder = drive.resolved(files.front().parent_path());
     for (const auto& song : files) {
@@ -729,6 +734,18 @@ SongBrowser::ToMove SongBrowser::lookBeforeMove(Disk& drive, const std::vector<P
         now.files.push_back(isOpen ? open : file);
     }
     now.found = now.files.empty() ? DiskResult::missing : DiskResult::done;
+    if (needsFolder && !now.files.empty()) {
+        // Only the app's own Songs folder may be new. Its parent and the source must already be reachable.
+        const auto home = now.folder.parent_path();
+        if (drive.look(home) != Found::folder || !drive.canRenameSafely(home) ||
+            std::ranges::any_of(now.files, [&](const Path& file) { return drive.isLink(file); }))
+            now.found = DiskResult::unreachable;
+        else {
+            const auto from = drive.numberOfDrive(itsFolder), to = drive.numberOfDrive(home);
+            now.found = !from.empty() && !to.empty() && from != to ? DiskResult::otherDrive
+                                                                   : drive.makeFolder(now.folder);
+        }
+    }
     return now;
 }
 
