@@ -8,10 +8,10 @@
 
 using namespace iconsequence;
 
-TEST_CASE("Bass offers sixty-four distinct patches starting with Velvet Bass")
+TEST_CASE("Bass offers 104 distinct patches starting with Velvet Bass")
 {
     const auto& presets = factoryPresets(Family::bass);
-    REQUIRE(presets.size() == 64);
+    REQUIRE(presets.size() == 104);
     CHECK(factoryDefault(Family::bass).name == "Velvet Bass");
 
     std::vector<ControlValues> previous;

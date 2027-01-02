@@ -25,6 +25,16 @@ Preset pairOf(std::string name, std::string_view purpose, ControlValues first, C
         .otherOscillators = {std::move(second), std::move(third)}}};
 }
 
+Preset chipPad(std::string name, std::string_view purpose, double second, double third, std::string speed,
+    ControlValues controls)
+{
+    controls.emplace("arpeggio", "on");
+    controls.emplace("arpeggio_2", second);
+    controls.emplace("arpeggio_3", third);
+    controls.emplace("arpeggio_speed", std::move(speed));
+    return {purpose, {.name = std::move(name), .controls = std::move(controls)}};
+}
+
 } // namespace
 
 std::vector<Preset> pad()
@@ -156,6 +166,87 @@ std::vector<Preset> pad()
                 {"sweep_time", 1600.0}, {"pan", -26.0}}),
             layer("organ", 0.42, 540, 1900, {{"cutoff", 2100.0}, {"sweep_to_cutoff", -2.4},
                 {"sweep_time", 1400.0}, {"pan", 26.0}})),
+
+        chipPad("Chip Major", "A square major chord", 4, 7, "all_at_once",
+            layer("pulse", 0.38, 65, 340, {{"width", 50.0}, {"cutoff", 2300.0}})),
+        chipPad("Chip Minor", "A mellow triangle minor chord", 3, 7, "all_at_once",
+            layer("triangle", 0.38, 95, 540, {{"cutoff", 3600.0}})),
+        chipPad("Wide Fifth", "A pulse fifth doubled at the octave", 7, 12, "all_at_once",
+            layer("pulse", 0.38, 48, 310, {{"width", 25.0}, {"cutoff", 2900.0}})),
+        chipPad("Floating Fourth", "A suspended fourth on soft square waves", 5, 7, "all_at_once",
+            layer("pulse", 0.38, 170, 690, {{"width", 50.0}, {"cutoff", 1200.0}})),
+        chipPad("Clear Second", "A triangle chord with a suspended second", 2, 7, "all_at_once",
+            layer("triangle", 0.38, 80, 370, {{"cutoff", 6700.0}})),
+        chipPad("Moon Sixth", "A minor third and a sixth above the root", 3, 9, "all_at_once",
+            layer("pulse", 0.38, 150, 710, {{"width", 25.0}, {"cutoff", 1450.0}})),
+        chipPad("Sunny Sixth", "A major third and a sixth on narrow pulses", 4, 9, "all_at_once",
+            layer("pulse", 0.38, 74, 430, {{"width", 12.5}, {"cutoff", 3600.0}})),
+        chipPad("Quiet Seventh", "A triangle fifth with a major seventh", 7, 11, "all_at_once",
+            layer("triangle", 0.38, 210, 830, {{"cutoff", 2900.0}})),
+        chipPad("Blue Seventh", "A square seventh chord without the fifth", 4, 10, "all_at_once",
+            layer("pulse", 0.38, 57, 270, {{"width", 50.0}, {"cutoff", 1850.0}})),
+        chipPad("Dusk Seventh", "A soft minor seventh without the fifth", 3, 10, "all_at_once",
+            layer("triangle", 0.38, 135, 620, {{"cutoff", 4200.0}})),
+        chipPad("Chip Ninth", "A wide pulse chord with a ninth", 7, 14, "all_at_once",
+            layer("pulse", 0.38, 120, 570, {{"width", 37.0}, {"cutoff", 2400.0}})),
+        chipPad("High Meadow", "A fifth and a high major third", 7, 16, "all_at_once",
+            layer("triangle", 0.38, 115, 480, {{"cutoff", 5100.0}})),
+        chipPad("Low Clouds", "A low fifth beneath a minor third", -5, 3, "all_at_once",
+            layer("pulse", 0.38, 180, 780, {{"width", 25.0}, {"cutoff", 1100.0}})),
+        chipPad("Open Sky", "A high fifth above two octaves of the root", 12, 19, "all_at_once",
+            layer("triangle", 0.38, 230, 890, {{"cutoff", 3900.0}})),
+        chipPad("Bright Inversion", "A major chord with the third in the bass", 3, 8, "all_at_once",
+            layer("pulse", 0.38, 35, 220, {{"width", 19.0}, {"cutoff", 4100.0}})),
+        chipPad("Shade Inversion", "A minor chord with the third in the bass", 4, 9, "all_at_once",
+            layer("pulse", 0.38, 88, 495, {{"width", 50.0}, {"cutoff", 1350.0}})),
+        chipPad("Small Chorus", "A low octave under a pulse fifth", -12, 7, "all_at_once",
+            layer("pulse", 0.38, 68, 425, {{"width", 32.0}, {"cutoff", 2200.0}})),
+        chipPad("Glass Steps", "A diminished triangle chord", 3, 6, "all_at_once",
+            layer("triangle", 0.38, 56, 380, {{"cutoff", 6300.0}})),
+        chipPad("Tilted Tiles", "A bright augmented chord", 4, 8, "all_at_once",
+            layer("pulse", 0.38, 42, 290, {{"width", 25.0}, {"cutoff", 4700.0}})),
+        chipPad("Round Choir", "A sine chord with a low fourth and a high fifth", -5, 7, "all_at_once",
+            layer("sine", 0.38, 195, 740, {{"cutoff", 5400.0}})),
+        chipPad("Major Spin", "A fast square major arpeggio", 4, 7, "4_per_step",
+            layer("pulse", 0.68, 3, 13, {{"width", 50.0}, {"cutoff", 4900.0}})),
+        chipPad("Minor Spin", "A fast narrow minor arpeggio", 3, 7, "4_per_step",
+            layer("pulse", 0.68, 3, 12, {{"width", 25.0}, {"cutoff", 6200.0}})),
+        chipPad("Triangle Roll", "A rolling triangle fifth and octave", 7, 12, "2_per_step",
+            layer("triangle", 0.68, 5, 45, {{"cutoff", 7800.0}})),
+        chipPad("Pulse Cascade", "A descending major arpeggio", 7, 4, "2_per_step",
+            layer("pulse", 0.68, 5, 30, {{"width", 12.5}, {"cutoff", 4400.0}})),
+        chipPad("Night Cascade", "A descending minor arpeggio", 7, 3, "2_per_step",
+            layer("pulse", 0.68, 8, 36, {{"width", 50.0}, {"cutoff", 1800.0}})),
+        chipPad("Clock Tower", "A slow rising fourth and octave", 5, 12, "1_per_2_steps",
+            layer("triangle", 0.68, 48, 190, {{"cutoff", 3900.0}})),
+        chipPad("Sky Ladder", "A rising octave and high fifth", 12, 19, "1_per_step",
+            layer("pulse", 0.68, 12, 90, {{"width", 25.0}, {"cutoff", 3100.0}})),
+        chipPad("Tiny Orbit", "A quick suspended second arpeggio", 2, 7, "3_per_step",
+            layer("pulse", 0.68, 3, 17, {{"width", 50.0}, {"cutoff", 3400.0}})),
+        chipPad("Falling Stars Arp", "A high ninth falls to the fifth", 14, 7, "1_per_step",
+            layer("sine", 0.68, 22, 160, {{"cutoff", 7900.0}})),
+        chipPad("Water Wheel", "A smooth minor seventh arpeggio", 3, 10, "1_per_step",
+            layer("triangle", 0.68, 16, 150, {{"cutoff", 3200.0}})),
+        chipPad("Wide Ripple", "A fifth followed by a ninth", 7, 14, "2_per_step",
+            layer("pulse", 0.68, 7, 62, {{"width", 37.0}, {"cutoff", 2800.0}})),
+        chipPad("Silver Run", "A bright major seventh without the fifth", 4, 11, "3_per_step",
+            layer("pulse", 0.68, 4, 23, {{"width", 25.0}, {"cutoff", 5700.0}})),
+        chipPad("Quick Turn", "A major third drops to the octave below", 4, -12, "2_per_step",
+            layer("pulse", 0.68, 6, 39, {{"width", 50.0}, {"cutoff", 2600.0}})),
+        chipPad("Warm Relay", "A minor third answered by a low fifth", 3, -5, "1_per_step",
+            layer("triangle", 0.68, 15, 110, {{"cutoff", 2700.0}})),
+        chipPad("Crystal Thirds", "A rapid augmented arpeggio", 4, 8, "4_per_step",
+            layer("pulse", 0.68, 2, 14, {{"width", 12.5}, {"cutoff", 7400.0}})),
+        chipPad("Shadow Steps", "A diminished square arpeggio", 3, 6, "2_per_step",
+            layer("pulse", 0.68, 9, 48, {{"width", 50.0}, {"cutoff", 1350.0}})),
+        chipPad("Sunlit Path", "A slow major sixth arpeggio", 4, 9, "1_per_2_steps",
+            layer("pulse", 0.68, 62, 250, {{"width", 25.0}, {"cutoff", 2100.0}})),
+        chipPad("Chip Waltz", "A triangle minor triad in triplets", 3, 7, "3_per_step",
+            layer("triangle", 0.68, 4, 32, {{"cutoff", 5400.0}})),
+        chipPad("High Hurdle", "An octave jump back to a fourth", 12, 5, "2_per_step",
+            layer("pulse", 0.68, 4, 24, {{"width", 19.0}, {"cutoff", 5300.0}})),
+        chipPad("Slow Lantern", "A low octave rising to a fifth", -12, 7, "1_per_2_steps",
+            layer("pulse", 0.68, 74, 270, {{"width", 50.0}, {"cutoff", 1550.0}})),
     };
 }
 

@@ -1285,7 +1285,7 @@ void registerInstrumentsTools(ToolRegistry& registry)
             .name = "list_presets",
             .domain = "instruments",
             .description =
-                "Lists RibBit's 304 factory presets across 7 folders (Kick, Snare, Hat, Crash, Bass, Lead, Pad), user presets, built-in defaults, and song-saved sounds.",
+                "Lists RibBit's factory presets across 7 folders (Kick, Snare, Hat, Crash, Bass, Lead, Pad), user presets, built-in defaults, and song-saved sounds.",
             .inputSchema = makeObjectSchema(props),
             .handler = [](ToolContext& ctx, const juce::var& arguments) -> ToolCallResult {
                 const auto* obj = arguments.getDynamicObject();

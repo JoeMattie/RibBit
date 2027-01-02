@@ -52,9 +52,10 @@ std::string lowercase(std::string_view text)
 
 void checkNoThirdPartyBrand(std::string_view text)
 {
-    static constexpr std::array<std::string_view, 14> brands{
+    static constexpr std::array<std::string_view, 23> brands{
         "moog", "juno", "wurli", "wurlitzer", "rhodes", "hammond", "roland",
         "korg", "yamaha", "fender", "oberheim", "prophet", "minimoog", "clavinet",
+        "nintendo", "game boy", "gameboy", "sega", "atari", "commodore", "playstation", "xbox", "amiga",
     };
     const std::string lower = lowercase(text);
     for (const std::string_view brand : brands) {
@@ -134,15 +135,15 @@ TEST_CASE("Every factory folder has exact counts, preserved Test 81 names, and v
                 "Brass Knock", "Chrome Bite", "Tin Clack", "Glass Chip", "Wire Rattle", "Hollow Tick", "Bright Sizzle",
                 "Loose Chain", "Half Open", "Air Brush", "Dark Wash", "Open Brass", "Long Shimmer"}},
         ExpectedFolder{"Crash", Family::crash, 48, true, {"Bronze Crash"}},
-        ExpectedFolder{"Bass", Family::bass, 64, false,
+        ExpectedFolder{"Bass", Family::bass, 104, false,
             {"Velvet Bass", "Pure Sub", "Hollow Square", "Muted Thumb", "Rubber Pluck", "Glass String", "Picked Saw",
                 "Pinched Pulse", "Brass Steps", "Reed Growl", "Organ Pedal", "Choir Bloom", "Ripped Cone", "Acid Snap",
                 "Rising Wah", "Slow Swell", "Tremolo Throb", "Rolling Filter", "Detuned Drift", "Falling Sub"}},
-        ExpectedFolder{"Lead", Family::lead, 64, false,
+        ExpectedFolder{"Lead", Family::lead, 104, false,
             {"Copper Saw", "Hollow Reed", "Glass Pin", "Arcade Pulse", "Velvet Fifth", "Neon Brass", "Rain Drop",
                 "Thin Wire", "Twin Peaks", "Paper Flute", "Chrome Bell", "Nasal Buzz", "Soft Beacon", "Electric Bow",
                 "Stair Crunch", "Amber Pluck", "Ghost Whistle", "Split Octave", "Radar Sweep", "Burning Saw"}},
-        ExpectedFolder{"Pad", Family::pad, 32, false,
+        ExpectedFolder{"Pad", Family::pad, 72, false,
             {"Velvet Strings", "Glass Choir", "Low Lantern", "Reed Swell", "Silver Fifth", "Soft Organ",
                 "Breathing Brass", "Distant Bells", "Hollow Flutes", "Trembling Silk", "Frosted Pulse", "Wind Pipes",
                 "Tape Choir", "Deep Current", "Spinning Glass", "Bit Veil", "Muted Horns", "Cathedral Air",
@@ -153,6 +154,7 @@ TEST_CASE("Every factory folder has exact counts, preserved Test 81 names, and v
     REQUIRE(folders.size() == expected.size());
 
     std::set<std::string> names;
+    std::vector<std::vector<float>> signatures;
     std::size_t total = 0;
     float overallMinPeak = std::numeric_limits<float>::max();
     float overallMaxPeak = 0;
@@ -177,7 +179,6 @@ TEST_CASE("Every factory folder has exact counts, preserved Test 81 names, and v
         float folderMaxPeak = 0;
         float folderMinRms = std::numeric_limits<float>::max();
         float folderMaxRms = 0;
-        std::vector<std::vector<float>> signatures;
         for (std::size_t i = 0; i < folder.presets.size(); ++i) {
             const auto& preset = folder.presets[i];
             const auto& sound = preset.sound;
@@ -209,12 +210,9 @@ TEST_CASE("Every factory folder has exact counts, preserved Test 81 names, and v
             CHECK(metrics.peak <= 0.90f);
             CHECK(metrics.rms > 0.0015f);
 
-            for (const auto& prior : signatures) {
-                double maxDiff = 0;
-                for (std::size_t k = 0; k < metrics.signature.size(); ++k)
-                    maxDiff = std::max(maxDiff, static_cast<double>(std::abs(metrics.signature[k] - prior[k])));
-                CHECK(maxDiff > 0.02);
-            }
+            for (const auto& prior : signatures)
+                CHECK_FALSE(std::ranges::equal(metrics.signature, prior,
+                    [](float a, float b) { return std::abs(a - b) <= 0.02f; }));
             signatures.push_back(metrics.signature);
         }
         overallMinPeak = std::min(overallMinPeak, folderMinPeak);
@@ -226,5 +224,5 @@ TEST_CASE("Every factory folder has exact counts, preserved Test 81 names, and v
     }
     MESSAGE("Total presets=" << total << " peak=[" << overallMinPeak << ", " << overallMaxPeak << "] rms=["
                              << overallMinRms << ", " << overallMaxRms << "]");
-    CHECK(total == 304);
+    CHECK(total == 424);
 }
