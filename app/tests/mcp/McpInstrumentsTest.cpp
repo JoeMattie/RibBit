@@ -591,7 +591,7 @@ TEST_CASE("MCP reads and writes custom drawn waveforms with Undo/Redo and Instru
     server.stop();
 }
 
-TEST_CASE("MCP browses and loads all 612 factory presets across the 8 folders with Undo/Redo")
+TEST_CASE("MCP browses and loads all 644 factory presets across the 8 folders with Undo/Redo")
 {
     test::Rig rig;
     auto& server = rig.model.mcp();
@@ -599,16 +599,16 @@ TEST_CASE("MCP browses and loads all 612 factory presets across the 8 folders wi
     const int port = server.boundPort();
 
     const auto all = expectOk(callToolJson(port, 4, "list_presets", "{}"));
-    CHECK(all["presets"].size() == 612);
+    CHECK(all["presets"].size() == 644);
     REQUIRE(all["folders"].isArray());
     for (const auto& folder : *all["folders"].getArray())
         CHECK(folder["name"] != "Defaults");
 
     const auto listed = expectOk(callToolJson(port, 1, "list_presets", R"({"source":"factory"})"));
-    CHECK(static_cast<int>(listed["totalCount"]) == 612);
-    CHECK(static_cast<int>(listed["factoryTotal"]) == 612);
+    CHECK(static_cast<int>(listed["totalCount"]) == 644);
+    CHECK(static_cast<int>(listed["factoryTotal"]) == 644);
     REQUIRE(listed["folders"].size() == 8);
-    REQUIRE(listed["presets"].size() == 612);
+    REQUIRE(listed["presets"].size() == 644);
     int position = 0;
     for (const auto& family : factoryFolders()) {
         for (const auto& preset : family.presets) {
@@ -623,7 +623,7 @@ TEST_CASE("MCP browses and loads all 612 factory presets across the 8 folders wi
         {"Snare", 64},
         {"Hat", 64},
         {"Crash", 64},
-        {"Bass", 128},
+        {"Bass", 160},
         {"Lead", 128},
         {"Pad", 36},
         {"Arp", 64},
@@ -636,7 +636,7 @@ TEST_CASE("MCP browses and loads all 612 factory presets across the 8 folders wi
 
     // Filter by folder (case-insensitive) and query
     const auto bassOnly = expectOk(callToolJson(port, 2, "list_presets", R"({"source":"factory","folder":"bass"})"));
-    CHECK(static_cast<int>(bassOnly["totalCount"]) == 128);
+    CHECK(static_cast<int>(bassOnly["totalCount"]) == 160);
 
     const auto queryFiltered =
         expectOk(callToolJson(port, 3, "list_presets", R"({"source":"factory","folder":"Kick","query":"Iron Heel"})"));
@@ -718,7 +718,7 @@ TEST_CASE("MCP browses and loads all 612 factory presets across the 8 folders wi
             ++loadedCount;
         }
     }
-    CHECK(loadedCount == 612);
+    CHECK(loadedCount == 644);
 
     server.stop();
 }
