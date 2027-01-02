@@ -119,7 +119,7 @@ private:
     void movePoint(mixer::PointsOfEffect&, int place, const mixer::PointsOfEffect::Settings&, const Effect&);
     void takePointBack();
     void closeLargeViewUnlessItFits(const Song&);
-    void move(const juce::Component& slider, const ControlName&, const ControlValue&);
+    bool move(const juce::Component& slider, const ControlName&, const ControlValue&);
     void putInto(int place, const Effect&);
     void putIntoColumn(int place, const Effect&);
     void chooseWay(int place, const std::optional<EffectGoal>&); // Empty for Insert.
@@ -202,6 +202,7 @@ private:
     // One turn of a slider is one step to undo. Two sliders that are held at the same time are one step together,
     // or every small move would be a step of its own.
     int heldSliders = 0;
+    std::map<const mixer::SliderBox*, std::pair<ControlName, ControlValue>> writtenByHand;
     const juce::Component* turned = nullptr; // By the wheel or the arrow keys, a moment ago.
     std::vector<HeardControls::Token> handOnTurned;
 
