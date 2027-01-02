@@ -444,3 +444,42 @@ TEST_CASE("returning to the window keeps a sound that could not be written")
     CHECK(std::ranges::find(folders, "Beats") != folders.end());
     CHECK_FALSE(folder.exists());
 }
+
+TEST_CASE("refresh removes only folders missing from a connected sound library")
+{
+    FoldersRig rig;
+    const auto library = rig.folders.sounds.getSiblingFile("Library");
+    const auto drums = library.getChildFile("Drums");
+    REQUIRE(drums.createDirectory().wasOk());
+    rig.own->newFilesGoTo(library);
+    rig.settle();
+    REQUIRE(rig.shownFolders() == "Custom 1, Drums");
+    REQUIRE_FALSE(rig.folders.sounds.exists());
+    SUBCASE("the folder is removed while the usual Sounds folder does not exist")
+    {
+        REQUIRE(drums.deleteFile());
+        rig.own->refreshFromDisk();
+        rig.settle();
+        CHECK(rig.shownFolders() == "Custom 1");
+    }
+    SUBCASE("a second library with the same folder goes offline")
+    {
+        const auto other = library.getSiblingFile("Other");
+        REQUIRE(other.getChildFile("Drums").createDirectory().wasOk());
+        rig.own->newFilesGoTo(other);
+        rig.settle();
+        REQUIRE(other.moveFileTo(other.getSiblingFile("Offline")));
+        REQUIRE(drums.deleteFile());
+        rig.own->refreshFromDisk();
+        rig.settle();
+        CHECK(rig.shownFolders() == "Custom 1, Drums");
+    }
+    SUBCASE("the library goes offline")
+    {
+        REQUIRE(library.moveFileTo(library.getSiblingFile("Offline")));
+        REQUIRE(rig.folders.sounds.createDirectory().wasOk());
+        rig.own->refreshFromDisk();
+        rig.settle();
+        CHECK(rig.shownFolders() == "Custom 1, Drums");
+    }
+}
