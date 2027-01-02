@@ -154,6 +154,7 @@ void SongWindow::connectBrowser()
     path.setTooltip("The folder that is shown. Type or paste another one and press Return.");
     path.setSelectAllWhenFocused(true);
     path.setEscapeAndReturnKeysConsumed(false); // Escape closes the window.
+    browser.hasPathDraft = [this] { return visit == browser.visits() && path.getText() != browser.pathText(); };
     path.onReturnKey = [this] { browser.goToTyped(path.getText()); };
     path.onFocusLost = [this] { path.setText(browser.pathText(), false); };
     open.onClick = [this] { browser.openChosen(); };

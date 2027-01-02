@@ -46,6 +46,7 @@ public:
     explicit SongBrowser(SongDesk&);
     ~SongBrowser() override;
 
+    std::function<bool()> hasPathDraft = [] { return false; };
     juce::ChangeBroadcaster changes; // Tells its listeners about everything here, a moment later.
 
     // To the folder of the open song, with that song chosen. A song that was never saved leads to the folder for new

@@ -286,6 +286,81 @@ TEST_CASE("chosen folder for songs: the SONG window begins there again after it 
     }
 }
 
+TEST_CASE("A returning chosen folder leaves a path being typed in the Songs window alone")
+{
+    const test::TemporaryFolder home;
+    const auto folders = home.appFolders();
+    const auto band = home.folder.getChildFile("Band");
+    const auto typed = home.folder.getChildFile("Typed");
+    REQUIRE(folders.songs.createDirectory().wasOk());
+    REQUIRE(band.createDirectory().wasOk());
+    REQUIRE(typed.createDirectory().wasOk());
+    test::SongWindowRig rig{folders};
+    auto& chosen = *rig.desk.chosenFolders().front();
+    rig.desk.chooseFolder(chosen);
+    REQUIRE(rig.waitUntil([&] { return rig.windows->isOpen(); }));
+    rig.windows->choose(band);
+    REQUIRE(rig.waitUntil([&] { return chosen.places().chosen == band; }));
+    rig.settle();
+    REQUIRE(band.deleteRecursively());
+    chosen.look();
+    REQUIRE(rig.waitUntil([&] { return chosen.places().isGone; }));
+    auto& browser = rig.songWindow()->songBrowser();
+    browser.goTo(pathTo(folders.songs));
+    test::find<juce::TextEditor>(*rig.songWindow(), "Title").setText("Bus");
+    rig.settle();
+    auto& path = test::find<juce::TextEditor>(*rig.songWindow(), "Path");
+    REQUIRE(path.getText() == folders.songs.getFullPathName());
+    REQUIRE(browser.chosen() == nullptr);
+
+    // Hold delivery of the lookup result until the path has been entered.
+    REQUIRE(band.createDirectory().wasOk());
+    rig.desk.lookForSongsFolder();
+    REQUIRE(chosen.isWorking());
+    path.setText(typed.getFullPathName());
+    const auto reconnected = [&] {
+        REQUIRE(rig.waitUntil([&] { return !chosen.places().isGone; }));
+        rig.settle();
+        CHECK(path.getText() == typed.getFullPathName());
+    };
+    auto destination = folders.songs;
+    SUBCASE("Return before the folder comes back")
+    {
+        path.onReturnKey();
+        reconnected();
+        destination = typed;
+    }
+    SUBCASE("still typing")
+    {
+        reconnected();
+        CHECK(browser.folderToSaveIn() == pathTo(folders.songs));
+        const auto& rows = browser.rows();
+        CHECK(std::ranges::find(rows, juce::String{"Chosen folder"}, &SongBrowser::Row::name) != rows.end());
+        SUBCASE("Save before Return") {}
+        SUBCASE("Return after the folder comes back")
+        {
+            path.onReturnKey();
+            destination = typed;
+        }
+        SUBCASE("open the Chosen folder row")
+        {
+            browser.choose(pathTo(band));
+            browser.openChosen();
+            destination = band;
+        }
+        rig.settle();
+    }
+    CHECK(path.getText() == (destination == folders.songs ? typed : destination).getFullPathName());
+    CHECK(browser.pathText() == destination.getFullPathName());
+    CHECK(browser.folderToSaveIn() == pathTo(destination));
+    auto& save = rig.button("Save");
+    REQUIRE(save.isEnabled());
+    save.onClick();
+    REQUIRE(rig.waitUntil([&] { return rig.desk.file() != juce::File{} && !rig.desk.isSaving(); }));
+    for (const auto& folder : {folders.songs, typed, band})
+        CHECK(folder.getChildFile("Bus.rib").existsAsFile() == (folder == destination));
+}
+
 TEST_CASE("chosen folder for songs: Save while the app tries a slow folder says that it waits, and goes on after that")
 {
     for (const auto hasFile : {true, false})
