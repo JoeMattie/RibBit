@@ -79,6 +79,7 @@ public:
     bool addPatternIn(OrderSlot);
 
     std::vector<Column> previewRepeats(const BoxRepeats&) const;
+    bool rotate(const std::vector<Column>& order);
     bool repeatBox(const BoxRepeats&);
     bool eraseStroke(const EraseStroke&);
     bool eraseRow(const PatternBlock&);

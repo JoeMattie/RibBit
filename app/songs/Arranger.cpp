@@ -482,6 +482,21 @@ std::vector<Column> Arranger::previewRepeats(const BoxRepeats& repeats) const
     return std::move(preview.order);
 }
 
+bool Arranger::rotate(const std::vector<Column>& order)
+{
+    const auto selection = selectedCells();
+    if (!selection || order == editor.song().order)
+        return false;
+    const Command rotatePatterns{"Rotate patterns", std::nullopt, [order](Song& song) -> Status {
+                                     song.order = order;
+                                     return Done{};
+                                 }};
+    if (!workspace.change(rotatePatterns))
+        return false;
+    rememberBlock(selectedBlock(*selection));
+    return true;
+}
+
 bool Arranger::repeatBox(const BoxRepeats& repeats)
 {
     if (!workspace.change(repeatPatterns(repeats)))

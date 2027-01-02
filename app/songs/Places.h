@@ -43,6 +43,8 @@ inline PatternBlock selectedBlock(const CellSelection& cells)
     return block;
 }
 
+std::vector<Column> rotatedOrder(const std::vector<Column>&, CellSelection::Box, int steps);
+
 PatternBlock blockBetween(OrderSlot corner, OrderSlot opposite);
 
 // Its patterns, from the last column to the first. In this order, taking one out leaves the places of the others.
