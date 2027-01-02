@@ -115,7 +115,9 @@ void MouseCarry::follow()
     scrolledTo = targets.getViewPosition();
     auto& page = *title->getParentComponent();
     title->setTopLeftPosition(page.getLocalPoint(&targets, pointer) + besidePointer);
-    if (pointAt(isInView() ? std::optional{pointer} : std::nullopt))
+    const auto inSource = alsoDropOnSource && source.getLocalBounds().withWidth(source.getMaximumVisibleWidth())
+                                                   .contains(source.getLocalPoint(&targets, pointer));
+    if (pointAt(isInView() || inSource ? std::optional{pointer} : std::nullopt))
         changed();
 }
 
